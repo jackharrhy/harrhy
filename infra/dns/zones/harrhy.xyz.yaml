@@ -34,6 +34,11 @@
     value: 51.222.138.167
   - type: AAAA
     value: 2607:5300:205:200::c7e2
+"*.4orm":
+  - type: A
+    value: 51.222.138.167
+  - type: AAAA
+    value: 2607:5300:205:200::c7e2
 _nightmail.mail:
   ttl: 300
   type: TXT

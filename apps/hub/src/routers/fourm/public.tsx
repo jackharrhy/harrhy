@@ -8,6 +8,10 @@ import designHTML from "../../fourm/help/design.ts";
 import howToHTML from "../../fourm/help/how_to.ts";
 import { wantsJSON } from "../../fourm/http.ts";
 import { inviteTree } from "../../fourm/lineage.ts";
+import {
+  buildFourmUserOrigin,
+  toFourmSubdomain,
+} from "../../fourm/subdomain.ts";
 import { homeJSON } from "../../fourm/view-json.ts";
 import {
   Home,
@@ -21,6 +25,41 @@ import {
   type FourmActions,
   type FourmRouterContext,
 } from "./helpers.tsx";
+
+export async function serveFourmUpload(
+  ctx: FourmRouterContext,
+  rawPath: string,
+): Promise<Response> {
+  const bucket = ctx.bucket;
+  if (!bucket) return new Response("Media not configured", { status: 503 });
+  let key: string;
+  try {
+    key = rawPath
+      .split("/")
+      .map((s) => decodeURIComponent(s))
+      .join("/");
+  } catch {
+    return new Response("Bad path", { status: 400 });
+  }
+  if (key.includes("..")) return new Response("Bad path", { status: 400 });
+  const obj = await bucket.get(key);
+  if (!obj) return new Response("Not found", { status: 404 });
+  const headers = new Headers();
+  obj.writeHttpMetadata(headers);
+  if (!headers.has("Content-Type")) {
+    const meta = await ctx.callOrb("getMediaByPath", [key]);
+    headers.set("Content-Type", meta?.mime_type || "application/octet-stream");
+  }
+  headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  return new Response(obj.body, { status: 200, headers });
+}
+
+function encodeSlugPath(slug: string): string {
+  return slug
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+}
 
 export function createPublicActions(
   ctx: FourmRouterContext,
@@ -116,7 +155,15 @@ export function createPublicActions(
       });
     },
 
-    async profile({ request, params }) {
+    async profile({ request, url, params }) {
+      if (!wantsJSON(request) && toFourmSubdomain(params.username)) {
+        return new Response(null, {
+          status: 302,
+          headers: {
+            Location: `${buildFourmUserOrigin(url, params.username)}/`,
+          },
+        });
+      }
       const [{ profile, pages }, viewer] = await Promise.all([
         callOrb("publicProfile", [params.username]),
         resolveViewer(request),
@@ -143,16 +190,26 @@ export function createPublicActions(
       );
     },
 
-    async page({ request, params }) {
+    async page({ request, url, params }) {
       const session = await readSession(request);
-      const [{ profile, page }, viewer] = await Promise.all([
-        callOrb(
-          "publicPage",
-          [params.username, params.slug, session?.did ?? null],
-          session?.did ?? null,
-        ),
-        resolveViewer(request),
-      ]);
+      const { profile, page } = await callOrb(
+        "publicPage",
+        [params.username, params.slug, session?.did ?? null],
+        session?.did ?? null,
+      );
+      if (
+        page.is_public &&
+        !wantsJSON(request) &&
+        toFourmSubdomain(profile.username)
+      ) {
+        return new Response(null, {
+          status: 302,
+          headers: {
+            Location: `${buildFourmUserOrigin(url, profile.username)}/page/${encodeSlugPath(params.slug)}`,
+          },
+        });
+      }
+      const viewer = await resolveViewer(request);
       if (page.layout === "raw") {
         return htmlResponse(rawMemberPage(page, profile));
       }
@@ -165,16 +222,26 @@ export function createPublicActions(
       );
     },
 
-    async shortPage({ request, params }) {
+    async shortPage({ request, url, params }) {
       const session = await readSession(request);
-      const [{ profile, page }, viewer] = await Promise.all([
-        callOrb(
-          "publicPage",
-          [params.username, params.slug, session?.did ?? null],
-          session?.did ?? null,
-        ),
-        resolveViewer(request),
-      ]);
+      const { profile, page } = await callOrb(
+        "publicPage",
+        [params.username, params.slug, session?.did ?? null],
+        session?.did ?? null,
+      );
+      if (
+        page.is_public &&
+        !wantsJSON(request) &&
+        toFourmSubdomain(profile.username)
+      ) {
+        return new Response(null, {
+          status: 302,
+          headers: {
+            Location: `${buildFourmUserOrigin(url, profile.username)}/page/${encodeSlugPath(params.slug)}`,
+          },
+        });
+      }
+      const viewer = await resolveViewer(request);
       if (page.layout === "raw") {
         return htmlResponse(rawMemberPage(page, profile));
       }
@@ -217,31 +284,7 @@ export function createPublicActions(
     },
 
     async uploads({ params }) {
-      const bucket = ctx.bucket;
-      if (!bucket) return new Response("Media not configured", { status: 503 });
-      let key: string;
-      try {
-        key = params.path
-          .split("/")
-          .map((s) => decodeURIComponent(s))
-          .join("/");
-      } catch {
-        return new Response("Bad path", { status: 400 });
-      }
-      if (key.includes("..")) return new Response("Bad path", { status: 400 });
-      const obj = await bucket.get(key);
-      if (!obj) return new Response("Not found", { status: 404 });
-      const headers = new Headers();
-      obj.writeHttpMetadata(headers);
-      if (!headers.has("Content-Type")) {
-        const meta = await callOrb("getMediaByPath", [key]);
-        headers.set(
-          "Content-Type",
-          meta?.mime_type || "application/octet-stream",
-        );
-      }
-      headers.set("Cache-Control", "public, max-age=31536000, immutable");
-      return new Response(obj.body, { status: 200, headers });
+      return serveFourmUpload(ctx, params.path);
     },
   };
 }

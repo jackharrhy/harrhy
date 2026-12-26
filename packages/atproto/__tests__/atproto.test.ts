@@ -5,11 +5,16 @@ import {
   AtprotoAuthExpiredError,
   AtprotoPdsClient,
   BLOG_ENTRY_COLLECTION,
+  HOST_COOKIE_NAME,
+  LEGACY_COOKIE_NAME,
+  SESSION_COOKIE_RE,
   SITE_PAGE_COLLECTION,
   SITE_SPACE_TYPE,
   assertSafePublicUrl,
   buildBlogEntryRecord,
+  buildClearSessionCookie,
   buildOAuthClientMetadata,
+  buildSessionCookie,
   buildSitePageSpaceRecord,
   createJsonKvStateStore,
   createSsrfSafeFetch,
@@ -19,6 +24,7 @@ import {
   formatSiteSpaceUri,
   generateWebCryptoEs256Key,
   handleAuthBounceCallback,
+  hasSessionCookie,
   handleManagedSpaceCheckAccess,
   handleSpaceConfirmRegistration,
   handleSpaceUpdateNotification,
@@ -87,9 +93,68 @@ test("sealSession and unsealSession verify HMAC signatures, enforce exp, and ign
     headers: { Cookie: `harrhy_session=${encodeURIComponent(sealed)}` },
   });
   assert.deepEqual(await readSessionFromRequest(currentReq, secret), session);
+
+  // __Host-harrhy_session is preferred over legacy harrhy_session
+  const hostSession = { ...session, did: "did:plc:hostwinner" };
+  const hostSealed = await sealSession(hostSession, secret, 60);
+  const bothReq = new Request("https://cms.harrhy.xyz/", {
+    headers: {
+      Cookie: `${LEGACY_COOKIE_NAME}=${encodeURIComponent(sealed)}; ${HOST_COOKIE_NAME}=${encodeURIComponent(hostSealed)}`,
+    },
+  });
+  assert.deepEqual(await readSessionFromRequest(bothReq, secret), hostSession);
+
+  // Invalid __Host-harrhy_session falls back to valid legacy harrhy_session
+  const fallbackReq = new Request("https://cms.harrhy.xyz/", {
+    headers: {
+      Cookie: `${HOST_COOKIE_NAME}=invalid.token; ${LEGACY_COOKIE_NAME}=${encodeURIComponent(sealed)}`,
+    },
+  });
+  assert.deepEqual(await readSessionFromRequest(fallbackReq, secret), session);
+
+  // Cookie builders: HTTPS host-only uses __Host-harrhy_session without Domain
+  const httpsCookie = buildSessionCookie(sealed, "https://cms.harrhy.xyz");
+  assert.match(httpsCookie, /^__Host-harrhy_session=/);
+  assert.match(httpsCookie, /Path=\//);
+  assert.match(httpsCookie, /HttpOnly/);
+  assert.match(httpsCookie, /SameSite=Lax/);
+  assert.match(httpsCookie, /Secure/);
+  assert.doesNotMatch(httpsCookie, /Domain=/);
+
+  const httpsClear = buildClearSessionCookie("https://cms.harrhy.xyz");
+  assert.match(httpsClear, /^__Host-harrhy_session=;/);
+  assert.match(httpsClear, /Secure/);
+  assert.match(httpsClear, /Max-Age=0/);
+  assert.doesNotMatch(httpsClear, /Domain=/);
+
+  // HTTP localhost falls back to harrhy_session without Secure
+  const httpCookie = buildSessionCookie(sealed, "http://cms.localhost:4200");
+  assert.match(httpCookie, /^harrhy_session=/);
+  assert.doesNotMatch(httpCookie, /Secure/);
+  assert.doesNotMatch(httpCookie, /Domain=/);
+
+  const httpClear = buildClearSessionCookie("http://cms.localhost:4200");
+  assert.match(httpClear, /^harrhy_session=;/);
+  assert.doesNotMatch(httpClear, /Secure/);
+  assert.match(httpClear, /Max-Age=0/);
+
+  // Explicit domain uses legacy harrhy_session with Domain=
+  const domainCookie = buildSessionCookie(sealed, "https://cms.harrhy.xyz", {
+    domain: "harrhy.xyz",
+  });
+  assert.match(domainCookie, /^harrhy_session=/);
+  assert.match(domainCookie, /Domain=harrhy\.xyz/);
+
+  // hasSessionCookie & SESSION_COOKIE_RE match both cookie names
+  assert.equal(SESSION_COOKIE_RE.test("__Host-harrhy_session=abc"), true);
+  assert.equal(SESSION_COOKIE_RE.test("foo=1; harrhy_session=abc"), true);
+  assert.equal(SESSION_COOKIE_RE.test("other_harrhy_session=abc"), false);
+  assert.equal(hasSessionCookie(bothReq), true);
+  assert.equal(hasSessionCookie(currentReq), true);
+  assert.equal(hasSessionCookie(legacyReq), false);
 });
 
-test("handleAuthBounceCallback sets harrhy_session and blocks protocol-relative redirects", async () => {
+test("handleAuthBounceCallback sets __Host-harrhy_session on HTTPS and blocks protocol-relative redirects", async () => {
   const secret = "test-bounce-secret";
   const session = {
     did: "did:plc:jack123",
@@ -113,7 +178,10 @@ test("handleAuthBounceCallback sets harrhy_session and blocks protocol-relative 
   );
   assert.equal(res.status, 303);
   assert.equal(res.headers.get("Location"), "/");
-  assert.match(res.headers.get("Set-Cookie") ?? "", /^harrhy_session=/);
+  const setCookie = res.headers.get("Set-Cookie") ?? "";
+  assert.match(setCookie, /^__Host-harrhy_session=/);
+  assert.match(setCookie, /Secure/);
+  assert.doesNotMatch(setCookie, /Domain=/);
 });
 
 test("Lexicons and OAuth metadata declare ATProto Spaces scopes and schemas", () => {

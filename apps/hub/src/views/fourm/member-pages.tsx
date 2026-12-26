@@ -39,17 +39,35 @@ export function rawMemberPage(
   if (profile.custom_html) html += `\n${profile.custom_html}`;
   return html;
 }
-export async function profileBody(profile: Row, pages: Row[]) {
+export interface MemberPageRenderOptions {
+  mainOrigin?: string;
+  onSubdomain?: boolean;
+}
+
+export async function profileBody(
+  profile: Row,
+  pages: Row[],
+  options: MemberPageRenderOptions = {},
+) {
   const rendered = unsafeHTML(
     content(String(profile.content ?? ""), String(profile.content_format)),
   );
+  const profileHref = options.onSubdomain ? "/" : `/u/${profile.username}`;
+  const lineageHref = options.mainOrigin
+    ? `${options.mainOrigin}/lineage#user-${profile.username}`
+    : `/lineage#user-${profile.username}`;
+  const pageHref = (slug: unknown) =>
+    options.onSubdomain
+      ? `/page/${String(slug)}`
+      : `/u/${String(profile.username)}/page/${String(slug)}`;
+
   if (profile.layout === "cssonly") return assets(profile);
   if (profile.layout === "simple")
     return (
       assets(profile) +
       (await renderToString(
         <div class="h-card">
-          <a class="u-url" href={`/u/${profile.username}`} rel="me" hidden />
+          <a class="u-url" href={profileHref} rel="me" hidden />
           <span class="p-name" hidden>
             {profile.display_name}
           </span>
@@ -60,10 +78,10 @@ export async function profileBody(profile: Row, pages: Row[]) {
   const header = await renderToString(
     <section class="panel h-card">
       <h1 class="p-name">{profile.display_name}</h1>
-      <a class="u-url" href={`/u/${profile.username}`} rel="me" hidden />
+      <a class="u-url" href={profileHref} rel="me" hidden />
       <div class="e-note" innerHTML={rendered} />
       <p>
-        <a href={`/lineage#user-${profile.username}`}>view lineage</a>
+        <a href={lineageHref}>view lineage</a>
       </p>
     </section>,
   );
@@ -77,10 +95,7 @@ export async function profileBody(profile: Row, pages: Row[]) {
           {pages.length ? (
             pages.map((page) => (
               <li class="h-entry">
-                <a
-                  class="u-url p-name"
-                  href={`/u/${profile.username}/page/${page.slug}`}
-                >
+                <a class="u-url p-name" href={pageHref(page.slug)}>
                   {page.title}
                 </a>
               </li>
@@ -93,11 +108,19 @@ export async function profileBody(profile: Row, pages: Row[]) {
     ))
   );
 }
-export async function pageBody(record: Row, profile: Row) {
+export async function pageBody(
+  record: Row,
+  profile: Row,
+  options: MemberPageRenderOptions = {},
+) {
   if (record.layout === "cssonly") return assets(profile);
   const rendered = unsafeHTML(
     content(String(record.content ?? ""), String(record.content_format)),
   );
+  const profileHref = options.onSubdomain ? "/" : `/u/${profile.username}`;
+  const pageHref = options.onSubdomain
+    ? `/page/${record.slug}`
+    : `/u/${profile.username}/page/${record.slug}`;
   if (record.layout === "simple")
     return (
       assets(profile) +
@@ -106,14 +129,10 @@ export async function pageBody(record: Row, profile: Row) {
           <span class="p-name" hidden>
             {record.title}
           </span>
-          <a class="p-author h-card" href={`/u/${profile.username}`} hidden>
+          <a class="p-author h-card" href={profileHref} hidden>
             {profile.display_name}
           </a>
-          <a
-            class="u-url"
-            href={`/u/${profile.username}/page/${record.slug}`}
-            hidden
-          />
+          <a class="u-url" href={pageHref} hidden />
           <div class="e-content" innerHTML={rendered} />
         </article>,
       ))
@@ -125,15 +144,11 @@ export async function pageBody(record: Row, profile: Row) {
         <h1 class="p-name">{record.title}</h1>
         <p class="muted">
           by{" "}
-          <a class="p-author h-card" href={`/u/${profile.username}`}>
+          <a class="p-author h-card" href={profileHref}>
             {profile.display_name}
           </a>
         </p>
-        <a
-          class="u-url"
-          href={`/u/${profile.username}/page/${record.slug}`}
-          hidden
-        />
+        <a class="u-url" href={pageHref} hidden />
         <hr />
         <div class="e-content" innerHTML={rendered} />
       </article>,

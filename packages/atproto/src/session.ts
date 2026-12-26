@@ -1,7 +1,14 @@
 import type { PdsSession } from "./pds.ts";
 
-const COOKIE_NAME = "harrhy_session";
+export const HOST_COOKIE_NAME = "__Host-harrhy_session";
+export const LEGACY_COOKIE_NAME = "harrhy_session";
+export const SESSION_COOKIE_RE = /(?:^|;\s*)(?:__Host-)?harrhy_session=/;
 export const DEFAULT_SESSION_TTL_SECONDS = 60 * 60 * 24 * 14;
+
+export function hasSessionCookie(request: Request): boolean {
+  const cookie = request.headers.get("Cookie") ?? "";
+  return SESSION_COOKIE_RE.test(cookie);
+}
 
 function hasControlChars(raw: string): boolean {
   for (let i = 0; i < raw.length; i++) {
@@ -117,7 +124,7 @@ export async function unsealSession(
 
 export function readCookie(
   request: Request,
-  name = COOKIE_NAME,
+  name = LEGACY_COOKIE_NAME,
 ): string | null {
   const header = request.headers.get("Cookie");
   if (!header) return null;
@@ -135,9 +142,14 @@ export async function readSessionFromRequest(
   request: Request,
   secret: string,
 ): Promise<PdsSession | null> {
-  const raw = readCookie(request, COOKIE_NAME);
-  if (!raw) return null;
-  return unsealSession(raw, secret);
+  const hostRaw = readCookie(request, HOST_COOKIE_NAME);
+  if (hostRaw) {
+    const session = await unsealSession(hostRaw, secret);
+    if (session) return session;
+  }
+  const legacyRaw = readCookie(request, LEGACY_COOKIE_NAME);
+  if (!legacyRaw) return null;
+  return unsealSession(legacyRaw, secret);
 }
 
 export function buildSessionCookie(
@@ -149,21 +161,29 @@ export function buildSessionCookie(
     typeof options === "number"
       ? options
       : (options?.maxAgeSeconds ?? DEFAULT_SESSION_TTL_SECONDS);
-  const domain =
+  const domainValue =
     typeof options === "object" && options?.domain
-      ? `; Domain=${options.domain.replace(/^\.+/, "")}`
-      : "";
-  const secure = origin.startsWith("https://") ? "; Secure" : "";
-  return `${COOKIE_NAME}=${encodeURIComponent(sealed)}; Path=/${domain}; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
+      ? options.domain.replace(/^\.+/, "")
+      : undefined;
+  const isHttps = origin.startsWith("https:");
+  const cookieName =
+    isHttps && !domainValue ? HOST_COOKIE_NAME : LEGACY_COOKIE_NAME;
+  const domainAttr = domainValue ? `; Domain=${domainValue}` : "";
+  const secure = isHttps ? "; Secure" : "";
+  return `${cookieName}=${encodeURIComponent(sealed)}; Path=/${domainAttr}; HttpOnly; SameSite=Lax${secure}; Max-Age=${maxAgeSeconds}`;
 }
 
 export function buildClearSessionCookie(
   origin: string,
   domain?: string,
 ): string {
-  const domainAttr = domain ? `; Domain=${domain.replace(/^\.+/, "")}` : "";
-  const secure = origin.startsWith("https://") ? "; Secure" : "";
-  return `${COOKIE_NAME}=; Path=/${domainAttr}; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
+  const domainValue = domain ? domain.replace(/^\.+/, "") : undefined;
+  const isHttps = origin.startsWith("https:");
+  const cookieName =
+    isHttps && !domainValue ? HOST_COOKIE_NAME : LEGACY_COOKIE_NAME;
+  const domainAttr = domainValue ? `; Domain=${domainValue}` : "";
+  const secure = isHttps ? "; Secure" : "";
+  return `${cookieName}=; Path=/${domainAttr}; HttpOnly; SameSite=Lax${secure}; Max-Age=0`;
 }
 
 /**

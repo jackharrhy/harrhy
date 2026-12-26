@@ -113,6 +113,7 @@ export interface FourmRouterContext {
     body?: RemixNode,
     rawHtml?: string,
     banner?: Row | null,
+    options?: { mainOrigin?: string },
   ): Promise<Response>;
   verifyAdminBearer(request: Request): boolean;
   getSessionSecret(): string;
@@ -206,10 +207,11 @@ export function createFourmRouterContext(
     body?: RemixNode,
     rawHtml?: string,
     banner?: Row | null,
+    options?: { mainOrigin?: string },
   ): Promise<Response> {
     const resolvedBanner =
       banner !== undefined ? banner : await callOrb("getBanner", []);
-    const rendered = await renderToString(
+    let rendered = await renderToString(
       <FourmDocument
         title={title}
         member={viewer}
@@ -219,6 +221,18 @@ export function createFourmRouterContext(
         {body}
       </FourmDocument>,
     );
+    if (options?.mainOrigin) {
+      const origin = options.mainOrigin;
+      rendered = rendered
+        .replace(
+          '<a href="/" class="logo">',
+          `<a href="${origin}/" class="logo">`,
+        )
+        .replace('<a href="/forum">', `<a href="${origin}/forum">`)
+        .replace('<a href="/chat">', `<a href="${origin}/chat">`)
+        .replace('<a href="/login">', `<a href="${origin}/login">`)
+        .replace('<a href="/register">', `<a href="${origin}/register">`);
+    }
     return htmlResponse(rendered);
   }
 

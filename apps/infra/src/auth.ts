@@ -1,4 +1,9 @@
-import { readSessionFromRequest } from "@harrhy/atproto/session";
+import {
+  HOST_COOKIE_NAME,
+  LEGACY_COOKIE_NAME,
+  readCookie,
+  readSessionFromRequest,
+} from "@harrhy/atproto/session";
 import type { TelemetryEnv } from "./env.ts";
 
 /**
@@ -17,8 +22,6 @@ function timingSafeEqual(a: string, b: string): boolean {
   for (let i = 0; i < len; i++) diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
   return diff === 0;
 }
-
-const SESSION_COOKIE = "harrhy_session";
 
 function bearer(request: Request): string | null {
   const header = request.headers.get("Authorization") ?? "";
@@ -50,7 +53,9 @@ export async function verifyOperator(
   const token = bearer(request);
   const sessionRequest = token
     ? new Request(request.url, {
-        headers: { Cookie: `${SESSION_COOKIE}=${encodeURIComponent(token)}` },
+        headers: {
+          Cookie: `${HOST_COOKIE_NAME}=${encodeURIComponent(token)}`,
+        },
       })
     : request;
   const session = await readSessionFromRequest(sessionRequest, secret);
@@ -72,9 +77,11 @@ export function verifyIngest(request: Request, env: TelemetryEnv): boolean {
 export function sessionToken(request: Request): string | null {
   const auth = request.headers.get("Authorization") ?? "";
   if (auth.startsWith("Bearer ")) return auth.slice("Bearer ".length).trim();
-  const cookie = request.headers.get("Cookie") ?? "";
-  const match = /(?:^|;\s*)harrhy_session=([^;]+)/.exec(cookie);
-  return match ? decodeURIComponent(match[1]!) : null;
+  return (
+    readCookie(request, HOST_COOKIE_NAME) ||
+    readCookie(request, LEGACY_COOKIE_NAME) ||
+    null
+  );
 }
 
 export function authOrigin(url: URL, env: TelemetryEnv): string {

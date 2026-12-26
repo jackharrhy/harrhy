@@ -7,6 +7,7 @@ import {
   verifyLegacyPasswordHash,
 } from "../src/legacy-password.ts";
 import {
+  getCookieDomain,
   getSessionSecret,
   isAllowedBounceOrigin,
   isDevLocalPds,
@@ -118,6 +119,11 @@ test("isAllowedBounceOrigin blocks localhost outside dev mode and resolvePublicR
     isAllowedBounceOrigin(prodEnv, "https://teacms.harrhy.xyz", reqUrl),
     true,
   );
+  assert.equal(
+    isAllowedBounceOrigin(prodEnv, "https://alice.4orm.harrhy.xyz", reqUrl),
+    false,
+  );
+  assert.equal(getCookieDomain(reqUrl, prodEnv), undefined);
 
   const proxied = resolvePublicRequestUrl(
     new Request("http://auth.harrhy.xyz/login", {

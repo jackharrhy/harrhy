@@ -218,6 +218,7 @@ export async function createFourmStore(
     describeOrb,
     invokeOrb,
     resolveMemberByDid: ctx.resolveMemberByDid,
+    resolveUsernameBySubdomain: ctx.resolveUsernameBySubdomain,
     isAdminUser: ctx.isAdminUser,
     ...pages,
     ...forum,

@@ -3,6 +3,7 @@ import test from "node:test";
 import { unsealSession } from "@harrhy/atproto";
 import {
   checkCsrfOrigin,
+  getCookieDomain,
   isAllowedBounceOrigin,
   type HubEnv,
 } from "../src/env.ts";
@@ -20,6 +21,22 @@ test("isAllowedBounceOrigin rejects plaintext http: in production and allows htt
     true,
   );
   assert.equal(
+    isAllowedBounceOrigin(prodEnv, "https://4orm.harrhy.xyz", reqUrl),
+    true,
+  );
+  assert.equal(
+    isAllowedBounceOrigin(prodEnv, "https://alice.4orm.harrhy.xyz", reqUrl),
+    false,
+  );
+  assert.equal(
+    isAllowedBounceOrigin(
+      prodEnv,
+      "https://deep.alice.4orm.harrhy.xyz",
+      reqUrl,
+    ),
+    false,
+  );
+  assert.equal(
     isAllowedBounceOrigin(prodEnv, "http://cms.harrhy.xyz", reqUrl),
     false,
   );
@@ -30,6 +47,20 @@ test("isAllowedBounceOrigin rejects plaintext http: in production and allows htt
   assert.equal(
     isAllowedBounceOrigin(prodEnv, "https://evil.example", reqUrl),
     false,
+  );
+
+  // Host-only cookies everywhere: getCookieDomain always returns undefined
+  assert.equal(
+    getCookieDomain(new URL("https://auth.harrhy.xyz/login"), prodEnv),
+    undefined,
+  );
+  assert.equal(
+    getCookieDomain(new URL("https://cms.harrhy.xyz/"), prodEnv),
+    undefined,
+  );
+  assert.equal(
+    getCookieDomain(new URL("https://jackharrhy.com/"), prodEnv),
+    undefined,
   );
 
   const devEnv = {
@@ -44,103 +75,114 @@ test("isAllowedBounceOrigin rejects plaintext http: in production and allows htt
     ),
     true,
   );
+  assert.equal(
+    isAllowedBounceOrigin(
+      devEnv,
+      "http://alice.4orm.localhost:4200",
+      new URL("http://auth.localhost:4200/bounce"),
+    ),
+    false,
+  );
 });
 
 test("checkCsrfOrigin blocks cross-origin and same-site cookie requests while allowing same-origin and Bearer", () => {
-  const cookieHeader = "harrhy_session=abc.def";
-
-  // Same-site subdomain attack: 4orm.harrhy.xyz -> auth.harrhy.xyz
-  const sameSiteOrigin = checkCsrfOrigin(
-    new Request("https://auth.harrhy.xyz/logout", {
-      method: "POST",
-      headers: {
-        Cookie: cookieHeader,
-        Origin: "https://4orm.harrhy.xyz",
-        "Sec-Fetch-Site": "same-site",
-      },
-    }),
-  );
-  assert.equal(sameSiteOrigin?.status, 403);
-
-  // Sec-Fetch-Site: same-site without Origin header
-  const sameSiteFetch = checkCsrfOrigin(
-    new Request("https://cms.harrhy.xyz/api/pages", {
-      method: "POST",
-      headers: {
-        Cookie: cookieHeader,
-        "Sec-Fetch-Site": "same-site",
-      },
-    }),
-  );
-  assert.equal(sameSiteFetch?.status, 403);
-
-  // Cross-origin CSWSH WebSocket upgrade
-  const cswsh = checkCsrfOrigin(
-    new Request("https://lists.harrhy.xyz/ws", {
-      method: "GET",
-      headers: {
-        Upgrade: "websocket",
-        Cookie: cookieHeader,
-        Origin: "https://evil.example",
-      },
-    }),
-  );
-  assert.equal(cswsh?.status, 403);
-
-  // Same-origin POST allowed
-  assert.equal(
-    checkCsrfOrigin(
+  for (const cookieHeader of [
+    "__Host-harrhy_session=abc.def",
+    "harrhy_session=abc.def",
+  ]) {
+    // Same-site subdomain attack: 4orm.harrhy.xyz -> auth.harrhy.xyz
+    const sameSiteOrigin = checkCsrfOrigin(
       new Request("https://auth.harrhy.xyz/logout", {
         method: "POST",
         headers: {
           Cookie: cookieHeader,
-          Origin: "https://auth.harrhy.xyz",
-          "Sec-Fetch-Site": "same-origin",
+          Origin: "https://4orm.harrhy.xyz",
+          "Sec-Fetch-Site": "same-site",
         },
       }),
-    ),
-    null,
-  );
+    );
+    assert.equal(sameSiteOrigin?.status, 403);
 
-  // Bearer API request allowed even with cross-origin Origin
-  assert.equal(
-    checkCsrfOrigin(
-      new Request("https://auth.harrhy.xyz/api/orbs", {
+    // Sec-Fetch-Site: same-site without Origin header
+    const sameSiteFetch = checkCsrfOrigin(
+      new Request("https://cms.harrhy.xyz/api/pages", {
         method: "POST",
         headers: {
-          Authorization: "Bearer tok123",
+          Cookie: cookieHeader,
+          "Sec-Fetch-Site": "same-site",
+        },
+      }),
+    );
+    assert.equal(sameSiteFetch?.status, 403);
+
+    // Cross-origin CSWSH WebSocket upgrade
+    const cswsh = checkCsrfOrigin(
+      new Request("https://lists.harrhy.xyz/ws", {
+        method: "GET",
+        headers: {
+          Upgrade: "websocket",
           Cookie: cookieHeader,
           Origin: "https://evil.example",
         },
       }),
-    ),
-    null,
-  );
+    );
+    assert.equal(cswsh?.status, 403);
 
-  // Exempt public cross-origin endpoint allowed
-  assert.equal(
-    checkCsrfOrigin(
-      new Request("https://jackharrhy.com/_telemetry/vitals", {
-        method: "POST",
-        headers: {
-          Cookie: cookieHeader,
-          Origin: "https://4orm.harrhy.xyz",
-        },
-      }),
-    ),
-    null,
-  );
+    // Same-origin POST allowed
+    assert.equal(
+      checkCsrfOrigin(
+        new Request("https://auth.harrhy.xyz/logout", {
+          method: "POST",
+          headers: {
+            Cookie: cookieHeader,
+            Origin: "https://auth.harrhy.xyz",
+            "Sec-Fetch-Site": "same-origin",
+          },
+        }),
+      ),
+      null,
+    );
 
-  // Non-browser client (neither Origin nor Sec-Fetch-Site) allowed
-  assert.equal(
-    checkCsrfOrigin(
-      new Request("https://cms.harrhy.xyz/api/pages", {
-        method: "POST",
-        headers: { Cookie: cookieHeader },
-      }),
-    ),
-    null,
-  );
+    // Bearer API request allowed even with cross-origin Origin
+    assert.equal(
+      checkCsrfOrigin(
+        new Request("https://auth.harrhy.xyz/api/orbs", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer tok123",
+            Cookie: cookieHeader,
+            Origin: "https://evil.example",
+          },
+        }),
+      ),
+      null,
+    );
+
+    // Exempt public cross-origin endpoint allowed
+    assert.equal(
+      checkCsrfOrigin(
+        new Request("https://jackharrhy.com/_telemetry/vitals", {
+          method: "POST",
+          headers: {
+            Cookie: cookieHeader,
+            Origin: "https://4orm.harrhy.xyz",
+          },
+        }),
+      ),
+      null,
+    );
+
+    // Non-browser client (neither Origin nor Sec-Fetch-Site) allowed
+    assert.equal(
+      checkCsrfOrigin(
+        new Request("https://cms.harrhy.xyz/api/pages", {
+          method: "POST",
+          headers: { Cookie: cookieHeader },
+        }),
+      ),
+      null,
+    );
+  }
 });
 
 test("auth router strips PDS JWTs from session cookies and rate-limits /login and /claim", async () => {
@@ -151,7 +193,7 @@ test("auth router strips PDS JWTs from session cookies and rate-limits /login an
     getSession: async () => null,
     getLocalDomain: () => "harrhy.xyz",
     getSessionSecret: () => secret,
-    getCookieDomain: () => "harrhy.xyz",
+    getCookieDomain: () => undefined,
     getDefaultAfterLoginUrl: (u) => `${u.origin}/`,
     isDevLocalPds: () => true,
     getPdsUrl: () => undefined,
@@ -186,7 +228,9 @@ test("auth router strips PDS JWTs from session cookies and rate-limits /login an
   );
   assert.equal(loginRes.status, 303);
   const setCookie = loginRes.headers.get("Set-Cookie") ?? "";
-  const match = /harrhy_session=([^;]+)/.exec(setCookie);
+  assert.match(setCookie, /^__Host-harrhy_session=/);
+  assert.doesNotMatch(setCookie, /Domain=/);
+  const match = /(?:^|;\s*)__Host-harrhy_session=([^;]+)/.exec(setCookie);
   assert.ok(match);
   const unsealed = await unsealSession(decodeURIComponent(match[1]!), secret);
   assert.ok(unsealed);

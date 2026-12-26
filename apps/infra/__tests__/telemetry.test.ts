@@ -5,7 +5,7 @@ import { createLogger } from "@harrhy/logger";
 import { createOtlpShipper, recordToOtlpExport } from "@harrhy/logger/otlp";
 import { OrbRuntime } from "@harrhy/orbit";
 import { sealSession } from "@harrhy/atproto/session";
-import { verifyIngest, verifyOperator } from "../src/auth.ts";
+import { sessionToken, verifyIngest, verifyOperator } from "../src/auth.ts";
 import { checkInfraCsrfOrigin, createTelemetryRouter } from "../src/router.tsx";
 import { createTelemetryStore, TelemetryOrb } from "../src/store.ts";
 import { parseOtlpLogsPayload } from "../src/otlp.ts";
@@ -365,10 +365,10 @@ test("ingest needs the shared token; people need an operator session", async () 
     ORBIT_SESSION_SECRET: "s".repeat(32),
     ORBIT_HUB_OWNER_DID: "did:plc:owner",
   } as never;
-  const cookie = async (did: string) =>
+  const cookie = async (did: string, name = "__Host-harrhy_session") =>
     new Request(url, {
       headers: {
-        Cookie: `harrhy_session=${encodeURIComponent(await sealed(did))}`,
+        Cookie: `${name}=${encodeURIComponent(await sealed(did))}`,
       },
     });
 
@@ -383,6 +383,30 @@ test("ingest needs the shared token; people need an operator session", async () 
   assert.deepEqual(await verifyOperator(await cookie("did:plc:owner"), env), {
     ok: true,
   });
+  // Legacy harrhy_session cookie fallback still works
+  assert.deepEqual(
+    await verifyOperator(await cookie("did:plc:owner", "harrhy_session"), env),
+    { ok: true },
+  );
+  // sessionToken prefers __Host-harrhy_session over legacy harrhy_session
+  assert.equal(
+    sessionToken(
+      new Request(url, {
+        headers: {
+          Cookie: "harrhy_session=legacy-tok; __Host-harrhy_session=host-tok",
+        },
+      }),
+    ),
+    "host-tok",
+  );
+  assert.equal(
+    sessionToken(
+      new Request(url, {
+        headers: { Cookie: "harrhy_session=legacy-tok" },
+      }),
+    ),
+    "legacy-tok",
+  );
   assert.deepEqual(
     await verifyOperator(tokenReq(await sealed("did:plc:owner")), env),
     { ok: true },
@@ -396,8 +420,8 @@ test("ingest needs the shared token; people need an operator session", async () 
   );
 });
 
-test("infra router enforces CSRF/CSWSH origin checks and clears session cookie on POST /logout", async () => {
-  const cookieHeader = `harrhy_session=${encodeURIComponent(await sealed("did:plc:owner"))}`;
+test("infra router enforces CSRF/CSWSH origin checks and clears host-only session cookie on POST /logout", async () => {
+  const cookieHeader = `__Host-harrhy_session=${encodeURIComponent(await sealed("did:plc:owner"))}`;
   const env = {
     ORBIT_SESSION_SECRET: "s".repeat(32),
     ORBIT_HUB_OWNER_DID: "did:plc:owner",
@@ -405,18 +429,23 @@ test("infra router enforces CSRF/CSWSH origin checks and clears session cookie o
   } as never;
   const router = createTelemetryRouter(env);
 
-  // Same-site subdomain POST blocked
-  const csrfPost = await router.fetch(
-    new Request("https://infra.harrhy.xyz/api/flush", {
-      method: "POST",
-      headers: {
-        Cookie: cookieHeader,
-        Origin: "https://4orm.harrhy.xyz",
-        "Sec-Fetch-Site": "same-site",
-      },
-    }),
-  );
-  assert.equal(csrfPost.status, 403);
+  // Same-site subdomain POST blocked (both __Host-harrhy_session and legacy harrhy_session)
+  for (const hdr of [
+    cookieHeader,
+    `harrhy_session=${encodeURIComponent(await sealed("did:plc:owner"))}`,
+  ]) {
+    const csrfPost = await router.fetch(
+      new Request("https://infra.harrhy.xyz/api/flush", {
+        method: "POST",
+        headers: {
+          Cookie: hdr,
+          Origin: "https://4orm.harrhy.xyz",
+          "Sec-Fetch-Site": "same-site",
+        },
+      }),
+    );
+    assert.equal(csrfPost.status, 403);
+  }
 
   // Cross-origin /ws upgrade blocked
   const cswsh = await router.fetch(
@@ -446,7 +475,7 @@ test("infra router enforces CSRF/CSWSH origin checks and clears session cookie o
     null,
   );
 
-  // Same-origin POST /logout redirects and clears harrhy_session cookie
+  // Same-origin POST /logout redirects and clears host-only __Host-harrhy_session cookie
   const logoutRes = await router.fetch(
     new Request("https://infra.harrhy.xyz/logout", {
       method: "POST",
@@ -459,7 +488,8 @@ test("infra router enforces CSRF/CSWSH origin checks and clears session cookie o
   assert.equal(logoutRes.status, 303);
   assert.equal(logoutRes.headers.get("Location"), "https://auth.harrhy.xyz/");
   const setCookie = logoutRes.headers.get("Set-Cookie") ?? "";
-  assert.match(setCookie, /^harrhy_session=;/);
+  assert.match(setCookie, /^__Host-harrhy_session=;/);
   assert.match(setCookie, /Max-Age=0/);
-  assert.match(setCookie, /Domain=harrhy\.xyz/);
+  assert.match(setCookie, /Secure/);
+  assert.doesNotMatch(setCookie, /Domain=/);
 });

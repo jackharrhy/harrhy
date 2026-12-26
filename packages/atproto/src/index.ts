@@ -52,9 +52,13 @@ export {
 } from "./pds.ts";
 export {
   DEFAULT_SESSION_TTL_SECONDS,
+  HOST_COOKIE_NAME,
+  LEGACY_COOKIE_NAME,
+  SESSION_COOKIE_RE,
   buildClearSessionCookie,
   buildSessionCookie,
   handleAuthBounceCallback,
+  hasSessionCookie,
   isSafeRelativeRedirectPath,
   readCookie,
   readSessionFromRequest,

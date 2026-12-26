@@ -326,7 +326,7 @@ export function checkInfraCsrfOrigin(
   if (auth.startsWith("Bearer ")) return null;
 
   const cookie = request.headers.get("Cookie") ?? "";
-  if (!/(?:^|;\s*)harrhy_session=/.test(cookie)) return null;
+  if (!/(?:^|;\s*)(?:__Host-)?harrhy_session=/.test(cookie)) return null;
 
   const origin = request.headers.get("Origin");
   if (origin !== null) {
@@ -644,9 +644,7 @@ export function createTelemetryRouter(env: TelemetryEnv) {
       authCallback({ url }) {
         const secret = env.ORBIT_SESSION_SECRET?.trim();
         if (!secret) return deniedJson("misconfigured");
-        return handleAuthBounceCallback(url, secret, {
-          domain: env.ORBIT_HANDLE_DOMAIN?.trim() || undefined,
-        });
+        return handleAuthBounceCallback(url, secret);
       },
 
       logout({ url }) {
@@ -654,10 +652,7 @@ export function createTelemetryRouter(env: TelemetryEnv) {
           status: 303,
           headers: {
             Location: `${authOrigin(url, env)}/`,
-            "Set-Cookie": buildClearSessionCookie(
-              url.origin,
-              env.ORBIT_HANDLE_DOMAIN?.trim() || undefined,
-            ),
+            "Set-Cookie": buildClearSessionCookie(url.origin),
           },
         });
       },

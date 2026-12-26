@@ -132,6 +132,14 @@
 
 	@hub host artbin.harrhy.xyz plow.harrhy.xyz 4orm.harrhy.xyz lists.harrhy.xyz teacms.harrhy.xyz auth.harrhy.xyz luke.harrhy.xyz ui.harrhy.xyz
 	handle @hub {
+		@fourm_guestbook {
+			host 4orm.harrhy.xyz
+			path /u/*/guestbook
+		}
+		header @fourm_guestbook {
+			-X-Frame-Options
+			Content-Security-Policy "frame-ancestors 'self' https://*.4orm.harrhy.xyz"
+		}
 		encode zstd gzip
 		respond /api/dev/* 404
 		respond /api/admin/* 404
@@ -158,6 +166,29 @@
 	# may get claimed later).
 	handle {
 		redir https://harrhy.xyz 302
+	}
+}
+
+# -----------------------------------------------------------------------------
+# 1b. Wildcard *.4orm.harrhy.xyz (isolated per-member origins, single DNS-01 cert)
+# -----------------------------------------------------------------------------
+{$SITE_PREFIX}*.4orm.harrhy.xyz {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "frame-ancestors 'self' https://4orm.harrhy.xyz"
+		-Server
+	}
+	request_body {
+		max_size 8MB
+	}
+	encode zstd gzip
+	reverse_proxy {$HUB_UPSTREAM:127.0.0.1:4200} {
+		lb_try_duration 3s
+		lb_try_interval 100ms
+		header_up -CF-Connecting-IP
 	}
 }
 

@@ -19,6 +19,7 @@ import {
 import type { SiteId } from "@harrhy/teacms";
 import { createRemoteR2Bucket } from "@harrhy/orbit/remote-r2";
 import { BASE_DOMAIN, SITE_BRANDS, type SiteBrandId } from "./brand.gen.ts";
+import { extractFourmUserSubdomain } from "./fourm/subdomain.ts";
 import { getAuthStoreStub, type HubOrbBindings } from "./orb-bindings.gen.ts";
 import {
   REMOTE_BACKED_BUCKETS,
@@ -249,7 +250,7 @@ export function checkCsrfOrigin(
   if (auth.startsWith("Bearer ")) return null;
 
   const cookie = request.headers.get("Cookie") ?? "";
-  if (!/(?:^|;\s*)harrhy_session=/.test(cookie)) return null;
+  if (!/(?:^|;\s*)(?:__Host-)?harrhy_session=/.test(cookie)) return null;
 
   const origin = request.headers.get("Origin");
   if (origin !== null) {
@@ -281,19 +282,11 @@ function getBaseDomainForRequest(url: URL, env: HubEnv): string {
 }
 
 /**
- * Shared cookie domain for `*.harrhy.xyz` (prod).
- * Returns `undefined` for `*.localhost` and custom domains (e.g. `jackharrhy.com`)
- * so their cookie is scoped strictly to that host and handed off via `/bounce`.
+ * Always returns `undefined` so session cookies are host-only (`__Host-harrhy_session`
+ * on HTTPS) and never shared with sibling subdomains such as `*.4orm.harrhy.xyz`.
+ * Cross-origin sign-in uses the `/bounce` -> `/_auth/callback` flow.
  */
-export function getCookieDomain(url: URL, env: HubEnv): string | undefined {
-  const host = url.hostname.toLowerCase();
-  if (host === "localhost" || host.endsWith(".localhost")) {
-    return undefined;
-  }
-  const local = getLocalDomain(env).toLowerCase();
-  if (host === local || host.endsWith(`.${local}`)) {
-    return local;
-  }
+export function getCookieDomain(_url: URL, _env: HubEnv): string | undefined {
   return undefined;
 }
 
@@ -334,6 +327,7 @@ const BRAND_HOST_TARGETS: ReadonlyArray<{
 
 export function resolveHostTarget(url: URL): HostTarget {
   const host = url.hostname.toLowerCase();
+  if (extractFourmUserSubdomain(host)) return { app: "fourm" };
   const isLocal = host === "localhost" || host.endsWith(".localhost");
 
   for (const rule of BRAND_HOST_TARGETS) {
@@ -373,12 +367,19 @@ export function isAllowedBounceOrigin(
   if (!isDevLocalPds(env) && target.protocol !== "https:") {
     return false;
   }
-  if (target.origin === requestUrl.origin) return true;
   const host = target.hostname.toLowerCase();
+  const local = getLocalDomain(env).toLowerCase();
+  if (
+    host.endsWith(`.4orm.${local}`) ||
+    host.endsWith(".4orm.localhost") ||
+    host.endsWith(".4orm.harrhy.localhost")
+  ) {
+    return false;
+  }
+  if (target.origin === requestUrl.origin) return true;
   if (isDevLocalPds(env) && isLocalHostname(host)) {
     return true;
   }
-  const local = getLocalDomain(env).toLowerCase();
   if (host === local || host.endsWith(`.${local}`)) {
     return true;
   }

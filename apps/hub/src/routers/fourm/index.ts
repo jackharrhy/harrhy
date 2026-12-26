@@ -7,22 +7,313 @@ import {
   getSessionSecret,
   type HubEnv,
 } from "../../env.ts";
+import { wantsHtml } from "../../error-page.ts";
+import { counterDocument, counterJSON } from "../../fourm/counter-widget.ts";
+import { pagesFeed } from "../../fourm/feeds.ts";
+import { wantsJSON } from "../../fourm/http.ts";
+import { playerDocument, playerJSON } from "../../fourm/player-widget.ts";
+import { statusDocument, statusJSON } from "../../fourm/status-widget.ts";
+import {
+  buildFourmMainOrigin,
+  buildFourmUserOrigin,
+  extractFourmUserSubdomain,
+  toFourmSubdomain,
+} from "../../fourm/subdomain.ts";
+import { webringDocument, webringJSON } from "../../fourm/webring-widget.ts";
 import { FourmError } from "../../orbs/fourm/store/index.ts";
+import { pageBody, profileBody, rawMemberPage } from "../../views/fourm.tsx";
 import { createAdminActions } from "./admin.tsx";
 import { createForumActions } from "./forum.tsx";
 import {
   createFourmRouterContext,
   fourmRoutes,
+  htmlResponse,
   renderFourmError,
   type FourmClient,
+  type FourmRouterContext,
   type FourmRouterDeps,
 } from "./helpers.tsx";
-import { createPublicActions } from "./public.tsx";
+import { createPublicActions, serveFourmUpload } from "./public.tsx";
 import { createSettingsActions } from "./settings.tsx";
 import { createSocialActions } from "./social.tsx";
-import { wantsHtml } from "../../error-page.ts";
 
-function createFourmRouter(client: FourmClient, deps?: FourmRouterDeps) {
+const MAIN_ORIGIN_REDIRECT_PREFIXES = [
+  "/forum",
+  "/lineage",
+  "/settings",
+  "/logout",
+  "/login",
+  "/register",
+  "/how-to",
+  "/cli",
+  "/design",
+  "/chat",
+  "/guestbooks",
+  "/guestbook-universe",
+] as const;
+
+function redirect302(location: string): Response {
+  return new Response(null, { status: 302, headers: { Location: location } });
+}
+
+function decodeSegment(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
+function decodeSlugPath(raw: string): string | null {
+  try {
+    return raw
+      .split("/")
+      .map((s) => decodeURIComponent(s))
+      .join("/");
+  } catch {
+    return null;
+  }
+}
+
+function encodeSlugPath(slug: string): string {
+  return slug
+    .split("/")
+    .map((s) => encodeURIComponent(s))
+    .join("/");
+}
+
+function matchesMainRedirectPrefix(pathname: string): boolean {
+  return MAIN_ORIGIN_REDIRECT_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
+async function renderSubdomainProfile(
+  ctx: FourmRouterContext,
+  username: string,
+  mainOrigin: string,
+): Promise<Response> {
+  const { profile, pages } = await ctx.callOrb("publicProfile", [username]);
+  if (profile.layout === "raw") {
+    return htmlResponse(
+      rawMemberPage(profile, profile, {
+        username: profile.username,
+        display_name: profile.display_name,
+        pages: pages.map((item) => ({
+          slug: item.slug,
+          title: item.title,
+          url: `/page/${item.slug}`,
+        })),
+      }),
+    );
+  }
+  return ctx.renderDoc(
+    `${profile.display_name || profile.username} · 4orm`,
+    null,
+    undefined,
+    await profileBody(profile, pages, { mainOrigin, onSubdomain: true }),
+    null,
+    { mainOrigin },
+  );
+}
+
+async function renderSubdomainPage(
+  ctx: FourmRouterContext,
+  username: string,
+  slug: string,
+  mainOrigin: string,
+): Promise<Response> {
+  const { profile, page } = await ctx.callOrb("publicPage", [
+    username,
+    slug,
+    null,
+  ]);
+  if (page.layout === "raw") {
+    return htmlResponse(rawMemberPage(page, profile));
+  }
+  return ctx.renderDoc(
+    `${page.title} · ${profile.display_name || profile.username} · 4orm`,
+    null,
+    undefined,
+    await pageBody(page, profile, { mainOrigin, onSubdomain: true }),
+    null,
+    { mainOrigin },
+  );
+}
+
+async function handleSubdomainRequest(
+  ctx: FourmRouterContext,
+  request: Request,
+  url: URL,
+  userSub: string,
+): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method Not Allowed", {
+      status: 405,
+      headers: { Allow: "GET, HEAD" },
+    });
+  }
+
+  const username = await ctx.callOrb("resolveUsernameBySubdomain", [userSub]);
+  if (!username) {
+    return new Response("Not found", { status: 404 });
+  }
+
+  const mainOrigin = buildFourmMainOrigin(url);
+  const { pathname } = url;
+
+  const dispatch = async (): Promise<Response> => {
+    if (pathname === "/") {
+      return renderSubdomainProfile(ctx, username, mainOrigin);
+    }
+
+    const shortOrFullPage = /^\/(?:page|p)\/(.+)$/.exec(pathname);
+    if (shortOrFullPage) {
+      const slug = decodeSlugPath(shortOrFullPage[1]!);
+      if (!slug) return new Response("Bad path", { status: 400 });
+      return renderSubdomainPage(ctx, username, slug, mainOrigin);
+    }
+
+    const userRoot = /^\/u\/([^/]+)\/?$/.exec(pathname);
+    if (userRoot) {
+      const target = decodeSegment(userRoot[1]!);
+      if (!target) return new Response("Bad path", { status: 400 });
+      if (toFourmSubdomain(target) === userSub) {
+        return redirect302(`${url.origin}/`);
+      }
+      return redirect302(`${buildFourmUserOrigin(url, target)}/`);
+    }
+
+    const userPage = /^\/u\/([^/]+)\/(?:page|p)\/(.+)$/.exec(pathname);
+    if (userPage) {
+      const target = decodeSegment(userPage[1]!);
+      const slug = decodeSlugPath(userPage[2]!);
+      if (!target || !slug) return new Response("Bad path", { status: 400 });
+      if (toFourmSubdomain(target) === userSub) {
+        return renderSubdomainPage(ctx, username, slug, mainOrigin);
+      }
+      return redirect302(
+        `${buildFourmUserOrigin(url, target)}/page/${encodeSlugPath(slug)}`,
+      );
+    }
+
+    const userGuestbook = /^\/u\/([^/]+)\/guestbook\/?$/.exec(pathname);
+    if (userGuestbook) {
+      const target = decodeSegment(userGuestbook[1]!);
+      if (!target) return new Response("Bad path", { status: 400 });
+      return redirect302(
+        `${mainOrigin}/u/${encodeURIComponent(target)}/guestbook${url.search}`,
+      );
+    }
+
+    const userWidget =
+      /^\/u\/([^/]+)\/(counter|status|player|webring|webring\/random)$/.exec(
+        pathname,
+      );
+    if (userWidget) {
+      const target = decodeSegment(userWidget[1]!);
+      if (!target) return new Response("Bad path", { status: 400 });
+      const widget = userWidget[2]!;
+      if (widget === "counter") {
+        const data = await ctx.callOrb("counter", [target, true]);
+        if (wantsJSON(request)) {
+          return Response.json(counterJSON(data.owner, data.total_views));
+        }
+        return htmlResponse(counterDocument(data.owner, data.total_views));
+      }
+      if (widget === "status") {
+        const owner = await ctx.callOrb("status", [target]);
+        if (wantsJSON(request)) return Response.json(statusJSON(owner));
+        return htmlResponse(statusDocument(owner));
+      }
+      if (widget === "player") {
+        const [owner, tracks] = await Promise.all([
+          ctx.callOrb("status", [target]),
+          ctx.callOrb("playlist", [target]),
+        ]);
+        if (wantsJSON(request)) {
+          return Response.json(playerJSON(target, tracks));
+        }
+        return htmlResponse(playerDocument(owner, tracks));
+      }
+      if (widget === "webring") {
+        const ring = await ctx.callOrb("webring", [target]);
+        if (wantsJSON(request)) {
+          return Response.json(webringJSON(target, ring));
+        }
+        return htmlResponse(webringDocument(ring));
+      }
+      if (widget === "webring/random") {
+        const ring = await ctx.callOrb("webring", [""]);
+        if (!ring.members.length) {
+          return redirect302(`${mainOrigin}/`);
+        }
+        const pick =
+          ring.members[Math.floor(Math.random() * ring.members.length)]!;
+        return redirect302(`${buildFourmUserOrigin(url, pick.username)}/`);
+      }
+    }
+
+    if (pathname === "/webring/random") {
+      const ring = await ctx.callOrb("webring", [""]);
+      if (!ring.members.length) {
+        return redirect302(`${mainOrigin}/`);
+      }
+      const pick =
+        ring.members[Math.floor(Math.random() * ring.members.length)]!;
+      return redirect302(`${buildFourmUserOrigin(url, pick.username)}/`);
+    }
+
+    const uploadsMatch = /^\/uploads\/(.+)$/.exec(pathname);
+    if (uploadsMatch) {
+      return serveFourmUpload(ctx, uploadsMatch[1]!);
+    }
+
+    if (pathname === "/feed.xml") {
+      const [owner, rows] = await Promise.all([
+        ctx.callOrb("status", [username]),
+        ctx.callOrb("feed", [username]),
+      ]);
+      return new Response(pagesFeed(url.origin, rows, owner), {
+        headers: { "Content-Type": "application/rss+xml; charset=utf-8" },
+      });
+    }
+
+    const userFeedMatch = /^\/u\/([^/]+)\/feed\.xml$/.exec(pathname);
+    if (userFeedMatch) {
+      const target = decodeSegment(userFeedMatch[1]!);
+      if (!target) return new Response("Bad path", { status: 400 });
+      const [owner, rows] = await Promise.all([
+        ctx.callOrb("status", [target]),
+        ctx.callOrb("feed", [target]),
+      ]);
+      return new Response(pagesFeed(url.origin, rows, owner), {
+        headers: { "Content-Type": "application/rss+xml; charset=utf-8" },
+      });
+    }
+
+    if (matchesMainRedirectPrefix(pathname)) {
+      return redirect302(`${mainOrigin}${url.pathname}${url.search}`);
+    }
+
+    return new Response("Not found", { status: 404 });
+  };
+
+  try {
+    const res = await dispatch();
+    if (request.method === "HEAD") {
+      return new Response(null, { status: res.status, headers: res.headers });
+    }
+    return res;
+  } catch (err) {
+    if (err instanceof FourmError) {
+      return new Response(err.message, { status: err.status });
+    }
+    throw err;
+  }
+}
+
+export function createFourmRouter(client: FourmClient, deps?: FourmRouterDeps) {
   const ctx = createFourmRouterContext(client, deps);
   const router = createRouter({
     middleware: [
@@ -55,7 +346,16 @@ function createFourmRouter(client: FourmClient, deps?: FourmRouterDeps) {
     },
   });
 
-  return router;
+  return {
+    async fetch(request: Request): Promise<Response> {
+      const url = new URL(request.url);
+      const userSub = extractFourmUserSubdomain(url.hostname);
+      if (userSub) {
+        return handleSubdomainRequest(ctx, request, url, userSub);
+      }
+      return router.fetch(request);
+    },
+  };
 }
 
 function fourmDeps(
@@ -91,6 +391,14 @@ export function renderFourmErrorPage(
   env: HubEnv,
   status: 404 | 500,
 ): Promise<Response> {
+  const url = new URL(request.url);
+  if (extractFourmUserSubdomain(url.hostname)) {
+    return Promise.resolve(
+      new Response(status === 404 ? "Not found" : "Internal Server Error", {
+        status,
+      }),
+    );
+  }
   const ctx = createFourmRouterContext(getFourmOrbStub(env), fourmDeps(env));
   return renderFourmError(ctx, request, status);
 }

@@ -1,5 +1,6 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { OrbRuntime } from "@harrhy/orbit";
+import { toFourmSubdomain } from "../../../fourm/subdomain.ts";
 import {
   fourmChatMessages,
   fourmForumPosts,
@@ -94,6 +95,33 @@ export function createFourmContext(
     return profile;
   }
 
+  function resolveUsernameBySubdomain(subdomain: string): string | null {
+    const target = subdomain.trim().toLowerCase();
+    if (!target) return null;
+    const exact = db
+      .select({ username: fourmUsers.username })
+      .from(fourmUsers)
+      .where(
+        and(
+          eq(fourmUsers.is_disabled, 0),
+          sql`lower(${fourmUsers.username}) = ${target}`,
+        ),
+      )
+      .get();
+    if (exact) return exact.username;
+    const all = db
+      .select({ username: fourmUsers.username })
+      .from(fourmUsers)
+      .where(eq(fourmUsers.is_disabled, 0))
+      .all();
+    for (const row of all) {
+      if (toFourmSubdomain(row.username) === target) {
+        return row.username;
+      }
+    }
+    return null;
+  }
+
   return {
     db,
     ensureUserById,
@@ -102,6 +130,7 @@ export function createFourmContext(
     requireActor,
     requireAdmin,
     profileByUsername,
+    resolveUsernameBySubdomain,
   };
 }
 
