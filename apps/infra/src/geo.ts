@@ -8,8 +8,9 @@ import { openMmdb, type Mmdb } from "./mmdb.ts";
  */
 
 const GEO_DB_KEY = "geo/dbip-city-lite.mmdb";
+const ASN_DB_KEY = "geo/dbip-asn-lite.mmdb";
 export const GEO_ATTRIBUTION = {
-  text: "IP Geolocation by DB-IP",
+  text: "IP Geolocation & ASN by DB-IP",
   href: "https://db-ip.com",
 } as const;
 
@@ -18,6 +19,11 @@ export interface Place {
   city: string;
   lat: number;
   lng: number;
+}
+
+export interface AsnInfo {
+  asn: number;
+  org: string;
 }
 
 const PART_BYTES = 16 * 1024 * 1024;
@@ -32,19 +38,16 @@ export function candidateMonths(now: number): string[] {
   return [month(d), month(prev)];
 }
 
-/**
- * Downloads a month's database, gunzips it, and stores it in R2 by multipart
- * upload (the unzipped size isn't known up front). Returns the month stored,
- * or null if neither month is published yet.
- */
-export async function downloadGeoDb(
+async function downloadDbipMmdb(
   bucket: R2Bucket,
+  key: string,
+  filePrefix: string,
   now: number,
   fetchFn: typeof fetch = fetch,
 ): Promise<string | null> {
   for (const m of candidateMonths(now)) {
     const res = await fetchFn(
-      `https://download.db-ip.com/free/dbip-city-lite-${m}.mmdb.gz`,
+      `https://download.db-ip.com/free/${filePrefix}-${m}.mmdb.gz`,
     );
     if (res.status === 404) {
       await res.body?.cancel();
@@ -52,7 +55,7 @@ export async function downloadGeoDb(
     }
     if (!res.ok || !res.body) throw new Error(`DB-IP answered ${res.status}`);
 
-    const upload = await bucket.createMultipartUpload(GEO_DB_KEY, {
+    const upload = await bucket.createMultipartUpload(key, {
       customMetadata: { month: m },
     });
     try {
@@ -91,15 +94,61 @@ export async function downloadGeoDb(
   return null;
 }
 
-/** Opens the stored database for lookups; null until one has been downloaded. */
-export async function openGeoDb(bucket: R2Bucket): Promise<Mmdb | null> {
-  const head = await bucket.head(GEO_DB_KEY);
+/**
+ * Downloads a month's City Lite database, gunzips it, and stores it in R2.
+ */
+export async function downloadGeoDb(
+  bucket: R2Bucket,
+  now: number,
+  fetchFn: typeof fetch = fetch,
+): Promise<string | null> {
+  return downloadDbipMmdb(bucket, GEO_DB_KEY, "dbip-city-lite", now, fetchFn);
+}
+
+/**
+ * Downloads a month's ASN Lite database, gunzips it, and stores it in R2.
+ */
+export async function downloadAsnDb(
+  bucket: R2Bucket,
+  now: number,
+  fetchFn: typeof fetch = fetch,
+): Promise<string | null> {
+  return downloadDbipMmdb(bucket, ASN_DB_KEY, "dbip-asn-lite", now, fetchFn);
+}
+
+async function openStoredMmdb(
+  bucket: R2Bucket,
+  key: string,
+): Promise<Mmdb | null> {
+  const head = await bucket.head(key);
   if (!head) return null;
   return openMmdb(async (offset, length) => {
-    const obj = await bucket.get(GEO_DB_KEY, { range: { offset, length } });
-    if (!obj) throw new Error("geo database disappeared");
+    const obj = await bucket.get(key, { range: { offset, length } });
+    if (!obj) throw new Error(`mmdb ${key} disappeared`);
     return new Uint8Array(await obj.arrayBuffer());
   }, head.size);
+}
+
+/** Opens the stored City Lite database for lookups; null until downloaded. */
+export async function openGeoDb(bucket: R2Bucket): Promise<Mmdb | null> {
+  return openStoredMmdb(bucket, GEO_DB_KEY);
+}
+
+/** Opens the stored ASN Lite database for lookups; null until downloaded. */
+export async function openAsnDb(bucket: R2Bucket): Promise<Mmdb | null> {
+  return openStoredMmdb(bucket, ASN_DB_KEY);
+}
+
+/** A DB-IP ASN Lite record to an AsnInfo; null for private or unknown IPs. */
+export function toAsn(record: unknown): AsnInfo | null {
+  const r = record as {
+    autonomous_system_number?: number;
+    autonomous_system_organization?: string;
+  } | null;
+  const asn = r?.autonomous_system_number;
+  const org = r?.autonomous_system_organization?.trim() ?? "";
+  if (typeof asn !== "number" || !org) return null;
+  return { asn, org };
 }
 
 type Names = { names?: { en?: string } };

@@ -6,6 +6,8 @@ import { createOtlpShipper, recordToOtlpExport } from "@harrhy/logger/otlp";
 import { OrbRuntime } from "@harrhy/orbit";
 import { sealSession } from "@harrhy/atproto/session";
 import { sessionToken, verifyIngest, verifyOperator } from "../src/auth.ts";
+import { buildFireTally } from "../src/fire-tally.ts";
+import { toAsn } from "../src/geo.ts";
 import { checkInfraCsrfOrigin, createTelemetryRouter } from "../src/router.tsx";
 import { createTelemetryStore, TelemetryOrb } from "../src/store.ts";
 import { parseOtlpLogsPayload } from "../src/otlp.ts";
@@ -492,4 +494,83 @@ test("infra router enforces CSRF/CSWSH origin checks and clears host-only sessio
   assert.match(setCookie, /Max-Age=0/);
   assert.match(setCookie, /Secure/);
   assert.doesNotMatch(setCookie, /Domain=/);
+});
+
+test("buildFireTally enriches bans with country, city, and ASN/network rollups", async () => {
+  assert.deepEqual(
+    toAsn({
+      autonomous_system_number: 16509,
+      autonomous_system_organization: "Amazon.com, Inc.",
+    }),
+    { asn: 16509, org: "Amazon.com, Inc." },
+  );
+  assert.equal(toAsn({ autonomous_system_number: 16509 }), null);
+
+  const now = Date.UTC(2026, 11, 26, 4, 0, 0);
+  const tally = await buildFireTally(
+    {
+      version: 10,
+      modes: { feeds: "block", tripwire: "block" },
+      feeds: [
+        {
+          id: "spamhaus_drop",
+          label: "Spamhaus DROP",
+          entries: 1860,
+          fetched_at: now,
+          ok_at: now,
+          error: null,
+        },
+      ],
+      active_bans: 2,
+      allow: [],
+      hits: [
+        { day: "2026-12-26", rule: "tripwire", action: "block", count: 120 },
+        { day: "2026-12-25", rule: "tripwire", action: "block", count: 80 },
+        { day: "2026-12-25", rule: "tripwire", action: "log", count: 5 },
+      ],
+    },
+    [
+      {
+        ip: "167.99.210.137",
+        reason: "http-probing-404",
+        path: "/ecp/exporttool",
+        user_agent: "l9scan/2.0",
+        hits: 18,
+        created_at: now - 60_000,
+        expires_at: now + 86_400_000,
+      },
+      {
+        ip: "52.10.20.30",
+        reason: "tripwire",
+        path: "/.env",
+        user_agent: "Googlebot/2.1",
+        hits: 90,
+        created_at: now - 120_000,
+        expires_at: now + 86_400_000,
+      },
+    ],
+    14,
+    {
+      asnDbReady: true,
+      geo: async (ip) =>
+        ip.startsWith("52.")
+          ? { country: "US", city: "Ashburn" }
+          : { country: "CA", city: "Toronto" },
+      asn: async (ip) =>
+        ip.startsWith("52.")
+          ? { asn: 16509, org: "Amazon.com, Inc." }
+          : { asn: 14061, org: "DigitalOcean, LLC" },
+    },
+    now,
+  );
+
+  assert.equal(tally.totalBlocked, 200);
+  assert.equal(tally.todayBlocked, 120);
+  assert.equal(tally.uniqueCountries, 2);
+  assert.equal(tally.uniqueNetworks, 2);
+  assert.equal(tally.bans[0]?.ip, "52.10.20.30");
+  assert.equal(tally.bans[0]?.org, "Amazon.com, Inc.");
+  assert.equal(tally.bans[0]?.asn, 16509);
+  assert.equal(tally.byNetwork.length, 2);
+  assert.equal(tally.byCountry.length, 2);
 });

@@ -34,6 +34,7 @@ import {
 } from "./gear.machine.gen.ts";
 import {
   candidateMonths,
+  downloadAsnDb,
   downloadGeoDb,
   openGeoDb,
   toPlace,
@@ -993,6 +994,7 @@ export function createTelemetryStore<TPrincipal = unknown>(
     if (options?.geoBucket && geoDbDue(now)) {
       setMeta("geo_db_attempt_at", now);
       const month = await downloadGeoDb(options.geoBucket, now);
+      await downloadAsnDb(options.geoBucket, now).catch(() => null);
       if (month) {
         setMeta("geo_db_month", month);
         db.delete(ipGeo).run();

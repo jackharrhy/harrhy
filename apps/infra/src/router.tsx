@@ -22,8 +22,10 @@ import { parseTelemetryGear as parseGear } from "./gears.ts";
 import { getInfraOrbStub, type TelemetryEnv } from "./env.ts";
 import { createTelemetryMcpHandler } from "./mcp.ts";
 import { parseOtlpLogsPayload } from "./otlp.ts";
+import { loadFireTally } from "./fire-tally.ts";
 import { TelemetryAnalyticsView } from "./views/analytics.tsx";
 import { TelemetryBudgetView } from "./views/budget.tsx";
+import { TelemetryFirewallView } from "./views/firewall.tsx";
 import {
   InfraDeniedPage,
   parseWindowId,
@@ -952,10 +954,50 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         const check = await requireUiAuth(request);
         if (!check.ok) return check.response;
         const windowId = parseWindowId(url.searchParams.get("window"));
+        const activeTab =
+          url.searchParams.get("tab") === "firewall" ? "firewall" : "traffic";
         const siteId = url.searchParams.get("site") ?? "all";
         const rawDays = Number(url.searchParams.get("days") ?? "14");
         const days = [1, 7, 14, 30, 90].includes(rawDays) ? rawDays : 14;
         const { stub, stats, budget, policies } = await loadShellData();
+
+        const tabBar = (
+          <div style="display:flex;gap:0.4rem;align-items:center;margin-bottom:0.75rem">
+            <a
+              href={`/analytics?site=${encodeURIComponent(siteId)}&days=${days}`}
+              style={`display:inline-flex;align-items:center;padding:0.22rem 0.65rem;border-radius:4px;font-family:var(--hui-font-mono);font-size:0.75rem;text-decoration:none;border:1px solid ${activeTab === "traffic" ? "var(--hui-ink)" : "var(--hui-border)"};background:${activeTab === "traffic" ? "var(--hui-ink)" : "var(--hui-surface)"};color:${activeTab === "traffic" ? "var(--hui-surface)" : "var(--hui-muted)"}`}
+            >
+              Traffic
+            </a>
+            <a
+              href={`/analytics?tab=firewall&days=${days}`}
+              style={`display:inline-flex;align-items:center;padding:0.22rem 0.65rem;border-radius:4px;font-family:var(--hui-font-mono);font-size:0.75rem;text-decoration:none;border:1px solid ${activeTab === "firewall" ? "var(--hui-ink)" : "var(--hui-border)"};background:${activeTab === "firewall" ? "var(--hui-ink)" : "var(--hui-surface)"};color:${activeTab === "firewall" ? "var(--hui-surface)" : "var(--hui-muted)"}`}
+            >
+              Firewall Tally
+            </a>
+          </div>
+        );
+
+        if (activeTab === "firewall") {
+          const tally = await loadFireTally(request, env, days);
+          return renderTelemetryHtml(
+            <TelemetryShell
+              title="Firewall Tally | Analytics | Infra"
+              view="analytics"
+              requestUrl={url}
+              crumb="analytics / firewall"
+              windowId={windowId}
+              stats={stats}
+              budget={budget}
+              policies={policies}
+              devMode={isDev}
+            >
+              {tabBar}
+              <TelemetryFirewallView tally={tally} days={days} />
+            </TelemetryShell>,
+          );
+        }
+
         const analytics = await stub.getAnalytics({ siteId, days });
         return renderTelemetryHtml(
           <TelemetryShell
@@ -973,6 +1015,7 @@ export function createTelemetryRouter(env: TelemetryEnv) {
             policies={policies}
             devMode={isDev}
           >
+            {tabBar}
             <TelemetryAnalyticsView analytics={analytics} />
           </TelemetryShell>,
         );
