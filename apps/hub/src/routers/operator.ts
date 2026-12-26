@@ -25,10 +25,13 @@ export async function resolveOperatorFromBearer(
     return { status: "unauthenticated" };
   }
   const cookieName = sessionCookieName(request);
+  const headers = new Headers({
+    Cookie: `${cookieName}=${encodeURIComponent(token)}`,
+  });
+  const forwardedProto = request.headers.get("X-Forwarded-Proto");
+  if (forwardedProto) headers.set("X-Forwarded-Proto", forwardedProto);
   const session = await hub.auth.readSession(
-    new Request(request.url, {
-      headers: { Cookie: `${cookieName}=${encodeURIComponent(token)}` },
-    }),
+    new Request(request.url, { headers }),
   );
   if (!session || !session.did) {
     return { status: "unauthenticated" };

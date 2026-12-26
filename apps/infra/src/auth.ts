@@ -59,17 +59,11 @@ export async function verifyOperator(
   if (!secret || !operator) return { ok: false, reason: "misconfigured" };
 
   const token = bearer(request);
-  const cookieName = sessionCookieName(request);
-  const sessionRequest = token
-    ? new Request(request.url, {
-        headers: {
-          Cookie: `${cookieName}=${encodeURIComponent(token)}`,
-        },
-      })
-    : request;
   let session = null;
   try {
-    session = await readSessionFromRequest(sessionRequest, secret);
+    session = token
+      ? await unsealSession(token, secret)
+      : await readSessionFromRequest(request, secret);
   } catch {
     session = null;
   }

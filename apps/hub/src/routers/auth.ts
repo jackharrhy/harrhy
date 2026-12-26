@@ -774,10 +774,15 @@ export function createAuthRouter(deps: AuthRouterDeps) {
             const tok = auth.slice("Bearer ".length).trim();
             if (tok) {
               const cookieName = sessionCookieName(request);
+              const synthHeaders = new Headers({
+                Cookie: `${cookieName}=${encodeURIComponent(tok)}`,
+              });
+              const forwardedProto = request.headers.get("X-Forwarded-Proto");
+              if (forwardedProto) {
+                synthHeaders.set("X-Forwarded-Proto", forwardedProto);
+              }
               const synth = new Request(request.url, {
-                headers: {
-                  Cookie: `${cookieName}=${encodeURIComponent(tok)}`,
-                },
+                headers: synthHeaders,
               });
               session = await deps.getSession(synth);
             }
