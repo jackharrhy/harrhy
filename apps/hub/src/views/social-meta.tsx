@@ -43,6 +43,8 @@ export function SocialMeta(handle: Handle<SocialMetaProps>) {
 
 const MD_IMAGE_RE = /!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 const HTML_IMAGE_RE = /<img[^>]+src=["']([^"']+)["']/gi;
+const ASSET_SRC_RE =
+  /\bsrc=["']((?:\/|https:\/\/)[^"']+\.(?:png|jpe?g|webp|avif|gif)(?:\?[^"']*)?)["']/gi;
 
 function findImagesInContent(content: string): string[] {
   const found: string[] = [];
@@ -70,7 +72,7 @@ function findImagesInContent(content: string): string[] {
       // Not JSON — fall through to markdown/HTML scanning.
     }
   }
-  for (const re of [MD_IMAGE_RE, HTML_IMAGE_RE]) {
+  for (const re of [MD_IMAGE_RE, HTML_IMAGE_RE, ASSET_SRC_RE]) {
     re.lastIndex = 0;
     for (const match of content.matchAll(re)) {
       const src = match[1]?.trim();

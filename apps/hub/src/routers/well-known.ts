@@ -274,6 +274,7 @@ async function buildLlmsTxt(
 async function serveOgImage(
   url: URL,
   appId: string,
+  siteId: string | undefined,
   brandId: string,
   hub: HubContext,
   request: Request,
@@ -284,10 +285,9 @@ async function serveOgImage(
     return hub.media.fetchStaticAsset(new Request(assetUrl, request));
   };
 
-  if (appId === "plow") {
-    const res = await fetchAsset("/og/plow.png");
-    if (res.ok) return res;
-  }
+  const ogKey = siteId ?? appId;
+  const ogRes = await fetchAsset(`/og/${ogKey}.png`);
+  if (ogRes.ok) return ogRes;
 
   const brand = BRANDS[brandId] ?? null;
   if (!brand) return null;
@@ -348,7 +348,7 @@ export async function serveWellKnown(params: {
   }
 
   if (pathname === "/og.png") {
-    return serveOgImage(url, appId, brandId, hub, request);
+    return serveOgImage(url, appId, siteId, brandId, hub, request);
   }
 
   // Silicon Harbour owns its richer domain-specific /sitemap.xml and /llms.txt.

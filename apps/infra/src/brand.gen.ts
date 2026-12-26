@@ -133,8 +133,8 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
   },
   "hub:luke": {
     label: "Luke Blackmore",
-    emoji: "🎨",
-    color: "#b79ab4",
+    emoji: "🎵",
+    color: "#2b45d8",
     subdomain: "luke",
     description: "Portfolio and compositions of Luke Blackmore.",
     author: "Luke Blackmore",
@@ -345,8 +345,8 @@ export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
   },
   "hub:luke": {
     label: "Luke Blackmore",
-    emoji: "🎨",
-    color: "#b79ab4",
+    emoji: "🎵",
+    color: "#2b45d8",
     subdomain: "luke",
     description: "Portfolio and compositions of Luke Blackmore.",
     author: "Luke Blackmore",
