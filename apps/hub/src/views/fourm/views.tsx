@@ -197,7 +197,11 @@ function ThreadHeader(handle: Handle<ThreadProps>) {
     return (
       <>
         {thread.custom_css ? (
-          <style innerHTML={unsafeHTML(String(thread.custom_css))} />
+          <style
+            innerHTML={unsafeHTML(
+              String(thread.custom_css).replace(/<\/style/gi, "<\\/style"),
+            )}
+          />
         ) : null}
         <h1>{thread.title}</h1>
         <p class="muted">

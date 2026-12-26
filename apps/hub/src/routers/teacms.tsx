@@ -1,5 +1,9 @@
 import { currentLog } from "@harrhy/logger";
-import type { SiteId, TeaCmsRouterDeps } from "@harrhy/teacms";
+import {
+  validateTeaCmsAssetUpload,
+  type SiteId,
+  type TeaCmsRouterDeps,
+} from "@harrhy/teacms";
 import {
   pageNeedsCrossOriginIsolation,
   type SitePluginDefinition,
@@ -100,6 +104,23 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
       hub.sites.connectWs(siteId, session, request),
     async uploadSiteAssetToR2(siteId, session, file, folder) {
       currentLog()?.set({ "site.id": siteId });
+      if (!deps.isOperator(session)) {
+        const access = await hub.sites.checkManagedSpaceAccess(
+          siteId,
+          session.did,
+        );
+        if (!access.write) {
+          return {
+            ok: false,
+            status: 403,
+            error: "Forbidden: editor role required to upload assets.",
+          };
+        }
+      }
+      const uploadCheck = validateTeaCmsAssetUpload(file.name, file.type);
+      if (!uploadCheck.ok) {
+        return uploadCheck;
+      }
       const stats = await hub.sites.getStorageStats(siteId, "http://localhost");
       if (stats.totalBytes + file.size > stats.quotaBytes) {
         return {
@@ -112,6 +133,10 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
       const safeName = sanitizeAssetPath(rawPath) || "asset";
       const r2Key = hub.media.mediaKey(siteId, safeName);
       const bucket = hub.media.getBucket(siteId);
+      const existedBefore =
+        typeof bucket.head === "function"
+          ? Boolean(await bucket.head(r2Key))
+          : Boolean(await bucket.get(r2Key));
       await bucket.put(r2Key, await file.arrayBuffer(), {
         httpMetadata: { contentType: file.type || "application/octet-stream" },
       });
@@ -129,12 +154,14 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         },
       );
       if (!rpc.ok) {
-        await bucket.delete(r2Key).catch((err) => {
-          warnCurrentLog("asset.rollback_delete_failed", err, {
-            "site.id": siteId,
-            "r2.key": r2Key,
+        if (!existedBefore) {
+          await bucket.delete(r2Key).catch((err) => {
+            warnCurrentLog("asset.rollback_delete_failed", err, {
+              "site.id": siteId,
+              "r2.key": r2Key,
+            });
           });
-        });
+        }
         return {
           ok: false,
           status: rpc.status,

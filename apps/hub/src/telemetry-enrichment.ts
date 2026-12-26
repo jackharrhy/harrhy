@@ -311,10 +311,7 @@ export async function computeDailyVisitorHash(
   secret: string,
 ): Promise<string> {
   const day = new Date().toISOString().slice(0, 10);
-  const ip =
-    request.headers.get("CF-Connecting-IP") ??
-    request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ??
-    "local";
+  const ip = clientAddress(request) || "local";
   const ua = request.headers.get("User-Agent") ?? "";
   const input = `${day}|${secret}|${siteId}|${ip}|${ua}`;
   const digest = await crypto.subtle.digest(

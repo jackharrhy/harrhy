@@ -1,4 +1,13 @@
 import type { AtprotoJsonObject } from "./lexicons.ts";
+import { assertSafePublicUrl, createSsrfSafeFetch } from "./ssrf.ts";
+
+function hasControlChars(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
 
 export interface PdsSession {
   did: string;
@@ -92,9 +101,15 @@ export function displayHandle(handle: string, localDomain: string): string {
  */
 export async function resolveDidDocument(
   did: string,
-  options?: { plcDirectoryUrl?: string; fetchImpl?: typeof fetch },
+  options?: {
+    plcDirectoryUrl?: string;
+    fetchImpl?: typeof fetch;
+    allowHttpLocalhost?: boolean;
+  },
 ): Promise<DidDocument | null> {
-  const fetchImpl = options?.fetchImpl ?? fetch;
+  const safeFetch = createSsrfSafeFetch(options?.fetchImpl, {
+    allowHttpLocalhost: options?.allowHttpLocalhost,
+  });
   let docUrl: string;
   if (did.startsWith("did:plc:")) {
     const base = normalizeUrl(
@@ -103,24 +118,49 @@ export async function resolveDidDocument(
     docUrl = `${base}/${encodeURIComponent(did)}`;
   } else if (did.startsWith("did:web:")) {
     const rest = did.slice("did:web:".length);
-    const parts = rest.split(":").map(decodeURIComponent);
+    if (!rest) return null;
+    let parts: string[];
+    try {
+      parts = rest.split(":").map(decodeURIComponent);
+    } catch {
+      return null;
+    }
     const host = parts[0];
-    if (!host) return null;
+    if (!host || /[/?#@\\\s]/.test(host) || hasControlChars(host)) return null;
+    const pathSegments = parts.slice(1);
+    for (const seg of pathSegments) {
+      if (
+        !seg ||
+        seg === "." ||
+        seg === ".." ||
+        /[/?#@\\\s]/.test(seg) ||
+        hasControlChars(seg)
+      ) {
+        return null;
+      }
+    }
     const path =
-      parts.length > 1
-        ? `/${parts.slice(1).join("/")}/did.json`
+      pathSegments.length > 0
+        ? `/${pathSegments.map(encodeURIComponent).join("/")}/did.json`
         : "/.well-known/did.json";
     docUrl = `https://${host}${path}`;
   } else {
     return null;
   }
 
-  const res = await fetchImpl(docUrl, {
-    headers: { Accept: "application/did+ld+json, application/json" },
-  });
-  if (!res.ok) return null;
-  const doc = (await res.json()) as DidDocument;
-  return doc && doc.id === did ? doc : null;
+  try {
+    assertSafePublicUrl(docUrl, {
+      allowHttpLocalhost: options?.allowHttpLocalhost,
+    });
+    const res = await safeFetch(docUrl, {
+      headers: { Accept: "application/did+ld+json, application/json" },
+    });
+    if (!res.ok) return null;
+    const doc = (await res.json()) as DidDocument;
+    return doc && doc.id === did ? doc : null;
+  } catch {
+    return null;
+  }
 }
 
 export function extractPdsEndpoint(doc: DidDocument): string | null {

@@ -64,6 +64,13 @@ export {
   unsealSession,
 } from "./session.ts";
 export {
+  assertSafePublicUrl,
+  createSsrfSafeFetch,
+  isBlockedIpOrHost,
+  type AssertSafePublicUrlOptions,
+  type CreateSsrfSafeFetchOptions,
+} from "./ssrf.ts";
+export {
   Client,
   SpaceClient,
   SpaceManager,

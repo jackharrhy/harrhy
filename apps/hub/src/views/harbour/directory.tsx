@@ -1063,32 +1063,37 @@ export function HarbourEntityDetailPage(
                   Open Positions ({props.jobs.length})
                 </h2>
                 <div style="display:flex;flex-direction:column;gap:0.5rem">
-                  {props.jobs.map((job) => (
-                    <a
-                      key={job.job_id}
-                      href={job.job_url || "#"}
-                      target={job.job_url ? "_blank" : undefined}
-                      rel={job.job_url ? "noopener noreferrer" : undefined}
-                      mix={[cardStrongStyles, jobRowLinkStyles]}
-                      style="padding:0.85rem 1rem"
-                    >
-                      <div style="display:flex;flex-direction:column;gap:0.15rem;min-width:0">
-                        <span style="font-weight:500">{job.job_title}</span>
-                        <div style="display:flex;flex-wrap:wrap;gap:0.5rem;font-size:0.8125rem;color:var(--hui-muted)">
-                          {job.department ? (
-                            <span>{job.department}</span>
-                          ) : null}
-                          <span>Posted {formatShortDate(job.posted_at)}</span>
+                  {props.jobs.map((job) => {
+                    const jobHref = normalizeExternalHref(job.job_url);
+                    return (
+                      <a
+                        key={job.job_id}
+                        href={
+                          jobHref || `/jobs/${encodeURIComponent(job.job_id)}`
+                        }
+                        target={jobHref ? "_blank" : undefined}
+                        rel={jobHref ? "noopener noreferrer" : undefined}
+                        mix={[cardStrongStyles, jobRowLinkStyles]}
+                        style="padding:0.85rem 1rem"
+                      >
+                        <div style="display:flex;flex-direction:column;gap:0.15rem;min-width:0">
+                          <span style="font-weight:500">{job.job_title}</span>
+                          <div style="display:flex;flex-wrap:wrap;gap:0.5rem;font-size:0.8125rem;color:var(--hui-muted)">
+                            {job.department ? (
+                              <span>{job.department}</span>
+                            ) : null}
+                            <span>Posted {formatShortDate(job.posted_at)}</span>
+                          </div>
                         </div>
-                      </div>
-                      <div style="display:flex;align-items:center;gap:0.5rem">
-                        <WorkplaceBadge workplaceType={job.workplace_type} />
-                        <span style="color:var(--hui-muted);display:inline-flex">
-                          <ExternalLinkIcon />
-                        </span>
-                      </div>
-                    </a>
-                  ))}
+                        <div style="display:flex;align-items:center;gap:0.5rem">
+                          <WorkplaceBadge workplaceType={job.workplace_type} />
+                          <span style="color:var(--hui-muted);display:inline-flex">
+                            <ExternalLinkIcon />
+                          </span>
+                        </div>
+                      </a>
+                    );
+                  })}
                 </div>
               </section>
             ) : null}

@@ -28,7 +28,7 @@ export const ALLOWED_IMAGE_TYPES = new Set([
   "image/png",
   "image/jpeg",
   "image/gif",
-  "image/svg+xml",
+  "image/avif",
 ]);
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
@@ -205,7 +205,7 @@ export interface HarbourRouterOptions {
 
 export interface HarbourManageSessionTools {
   readViewAsDid(request: Request): Promise<string | null>;
-  serializeViewAsCookie(asDid: string): Promise<string>;
+  serializeViewAsCookie(asDid: string, secure?: boolean): Promise<string>;
   readAndConsumeFlash(request: Request): Promise<{
     notice: string | null;
     error: string | null;
@@ -214,6 +214,7 @@ export interface HarbourManageSessionTools {
   redirectWithFlash(
     location: string,
     flash: { notice?: string; error?: string },
+    secure?: boolean,
   ): Promise<Response>;
 }
 

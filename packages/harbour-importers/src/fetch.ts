@@ -20,9 +20,100 @@ export class PublicFetchError extends Error {
   }
 }
 
+function isBlockedIpv4(a: number, b: number): boolean {
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a >= 224) return true;
+  return false;
+}
+
+function parseIpv4Octets(
+  host: string,
+): [number, number, number, number] | null {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!m) return null;
+  const a = Number(m[1]);
+  const b = Number(m[2]);
+  const c = Number(m[3]);
+  const d = Number(m[4]);
+  if (a > 255 || b > 255 || c > 255 || d > 255) return null;
+  return [a, b, c, d];
+}
+
+function parseIpv6Side(part: string): number[] | null {
+  if (!part) return [];
+  const tokens = part.split(":");
+  const out: number[] = [];
+  for (const tok of tokens) {
+    if (!/^[0-9a-f]{1,4}$/i.test(tok)) return null;
+    out.push(Number.parseInt(tok, 16));
+  }
+  return out;
+}
+
+function hasControlChars(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function parseIpv6Groups(raw: string): number[] | null {
+  const zoneIdx = raw.indexOf("%");
+  const addr = zoneIdx >= 0 ? raw.slice(0, zoneIdx) : raw;
+  if (!addr) return null;
+
+  let working = addr;
+  let trailingIpv4Groups: [number, number] | null = null;
+  const lastColon = working.lastIndexOf(":");
+  if (lastColon !== -1 && working.slice(lastColon + 1).includes(".")) {
+    const octets = parseIpv4Octets(working.slice(lastColon + 1));
+    if (!octets) return null;
+    trailingIpv4Groups = [
+      (octets[0] << 8) | octets[1],
+      (octets[2] << 8) | octets[3],
+    ];
+    working = working.slice(0, lastColon);
+    if (working === ":") working = "::";
+  }
+
+  const targetCount = trailingIpv4Groups ? 6 : 8;
+  const doubleColonParts = working.split("::");
+  if (doubleColonParts.length > 2) return null;
+
+  let groups: number[];
+  if (doubleColonParts.length === 2) {
+    const left = parseIpv6Side(doubleColonParts[0]!);
+    const right = parseIpv6Side(doubleColonParts[1]!);
+    if (!left || !right) return null;
+    const missing = targetCount - (left.length + right.length);
+    if (missing < 1) return null;
+    groups = [...left, ...Array.from({ length: missing }, () => 0), ...right];
+  } else {
+    const single = parseIpv6Side(doubleColonParts[0]!);
+    if (!single || single.length !== targetCount) return null;
+    groups = single;
+  }
+
+  if (trailingIpv4Groups) {
+    groups.push(trailingIpv4Groups[0], trailingIpv4Groups[1]);
+  }
+  return groups.length === 8 ? groups : null;
+}
+
 function isBlockedHost(hostname: string): boolean {
-  const lower = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!hostname || /[/?#@\\\s]/.test(hostname) || hasControlChars(hostname))
+    return true;
+  const lower = hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.+$/, "");
   if (
+    !lower ||
     lower === "localhost" ||
     lower.endsWith(".localhost") ||
     lower.endsWith(".local") ||
@@ -31,28 +122,59 @@ function isBlockedHost(hostname: string): boolean {
     return true;
   }
   // IPv4 literal private / loopback / link-local / CGNAT ranges
-  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower);
+  const ipv4 = parseIpv4Octets(lower);
   if (ipv4) {
-    const a = Number(ipv4[1]);
-    const b = Number(ipv4[2]);
-    if (a === 0 || a === 10 || a === 127) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true;
+    return isBlockedIpv4(ipv4[0], ipv4[1]);
   }
-  // IPv6 loopback, link-local, unique-local
-  if (
-    lower === "::1" ||
-    lower === "::" ||
-    lower.startsWith("fe80:") ||
-    lower.startsWith("fc") ||
-    lower.startsWith("fd") ||
-    lower.startsWith("::ffff:127.") ||
-    lower.startsWith("::ffff:10.") ||
-    lower.startsWith("::ffff:192.168.")
-  ) {
-    return true;
+  // IPv6 loopback, unspecified, ULA, link-local, NAT64, and IPv4-mapped (hex & dotted-quad)
+  if (lower.includes(":")) {
+    const g = parseIpv6Groups(lower);
+    if (!g) return true;
+    const [g0, g1, g2, g3, g4, g5, g6, g7] = g as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    if (
+      g0 === 0 &&
+      g1 === 0 &&
+      g2 === 0 &&
+      g3 === 0 &&
+      g4 === 0 &&
+      g5 === 0 &&
+      g6 === 0 &&
+      (g7 === 0 || g7 === 1)
+    ) {
+      return true;
+    }
+    if ((g0 & 0xfe00) === 0xfc00) return true; // fc00::/7 ULA
+    if ((g0 & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+    if (
+      g0 === 0x0064 &&
+      g1 === 0xff9b &&
+      g2 === 0 &&
+      g3 === 0 &&
+      g4 === 0 &&
+      g5 === 0
+    ) {
+      return true; // 64:ff9b::/96 NAT64
+    }
+    if (
+      g0 === 0 &&
+      g1 === 0 &&
+      g2 === 0 &&
+      g3 === 0 &&
+      ((g4 === 0 && g5 === 0xffff) ||
+        (g4 === 0 && g5 === 0) ||
+        (g4 === 0xffff && g5 === 0))
+    ) {
+      return isBlockedIpv4(g6 >> 8, g6 & 0xff);
+    }
   }
   return false;
 }

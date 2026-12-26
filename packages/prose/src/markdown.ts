@@ -53,6 +53,35 @@ export function escapeHtml(str: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function stripControlChars(raw: string): string {
+  let out = "";
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code > 0x1f && code !== 0x7f) out += raw[i]!;
+  }
+  return out;
+}
+
+export function sanitizeProseLinkHref(raw: string): string | null {
+  const cleaned = stripControlChars(raw).trim();
+  if (!cleaned) return null;
+  if (cleaned.startsWith("#")) return cleaned;
+  if (cleaned.startsWith("/") && !cleaned.startsWith("//")) return cleaned;
+  try {
+    const parsed = new URL(cleaned);
+    if (
+      parsed.protocol === "http:" ||
+      parsed.protocol === "https:" ||
+      parsed.protocol === "mailto:"
+    ) {
+      return cleaned;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export function parseMediaSize(sizeSpec?: string): {
   width?: number;
   height?: number;
@@ -124,8 +153,13 @@ function renderInlineMarkdownToHtml(text: string, siteId = "jack"): string {
   // Standard markdown links [text](url)
   out = out.replace(
     /\[([^\]]+)\]\(([^)]+)\)/g,
-    (_, label: string, url: string) =>
-      stash(`<a href="${escapeHtml(url)}">${escapeHtml(label)}</a>`),
+    (_, label: string, url: string) => {
+      const safeHref = sanitizeProseLinkHref(url);
+      if (!safeHref) return stash(escapeHtml(label));
+      return stash(
+        `<a href="${escapeHtml(safeHref)}">${escapeHtml(label)}</a>`,
+      );
+    },
   );
 
   // Preserve safe inline HTML tags (<span style="...">, <em>, <strong>, <a href="...">, <br>)
@@ -136,7 +170,12 @@ function renderInlineMarkdownToHtml(text: string, siteId = "jack"): string {
   );
   out = out.replace(
     /<a\s+href=(["'])([^"']+)\1[^>]*>/gi,
-    (_, _q: string, href: string) => stash(`<a href="${escapeHtml(href)}">`),
+    (_, _q: string, href: string) => {
+      const safeHref = sanitizeProseLinkHref(href);
+      return safeHref
+        ? stash(`<a href="${escapeHtml(safeHref)}">`)
+        : stash("<a>");
+    },
   );
   out = out.replace(/<\/?(span|em|strong|b|i|u|a)\s*>/gi, (m) =>
     stash(m.toLowerCase()),
@@ -317,7 +356,7 @@ export function markdownToProseHtml(markdown: string, siteId = "jack"): string {
       )
     ) {
       blocks.push(
-        `<div data-prose-html="true" data-raw="${escapeHtml(trimmed)}" class="prose-raw-html"><div class="prose-raw-html-preview">${trimmed}</div></div>`,
+        `<div data-prose-html="true" data-raw="${escapeHtml(trimmed)}" class="prose-raw-html"><pre class="prose-raw-html-preview"><code>${escapeHtml(trimmed)}</code></pre></div>`,
       );
       i++;
       continue;

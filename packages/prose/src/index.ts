@@ -11,6 +11,7 @@ import {
   parseComponentFence,
   parseMediaSize,
   proseJsonToMarkdown,
+  sanitizeProseLinkHref,
   slugifyWikilinkTarget,
   type ProseJsonNode,
 } from "./markdown.ts";
@@ -19,6 +20,7 @@ export {
   markdownToProseHtml,
   proseJsonToMarkdown,
   encodeProseAssetSrc,
+  sanitizeProseLinkHref,
   slugifyWikilinkTarget,
 } from "./markdown.ts";
 
@@ -179,9 +181,11 @@ const RawHtmlNode = Node.create({
         dom.dataset.raw = raw;
         dom.replaceChildren();
 
-        const preview = document.createElement("div");
+        const preview = document.createElement("pre");
         preview.className = "prose-raw-html-preview";
-        preview.innerHTML = raw;
+        const code = document.createElement("code");
+        code.textContent = raw;
+        preview.appendChild(code);
         dom.appendChild(preview);
 
         const bar = document.createElement("div");
@@ -912,14 +916,20 @@ export function mountProseEditor(options: {
       editor.chain().focus().toggleCode().run();
     },
     insertLink(url: string, label?: string) {
+      const safeHref = sanitizeProseLinkHref(url);
+      if (!safeHref) return;
       if (editor.state.selection.empty) {
         editor
           .chain()
           .focus()
-          .insertContent(`<a href="${url}">${label || url}</a>`)
+          .insertContent({
+            type: "text",
+            text: label || safeHref,
+            marks: [{ type: "link", attrs: { href: safeHref } }],
+          })
           .run();
       } else {
-        editor.chain().focus().setLink({ href: url }).run();
+        editor.chain().focus().setLink({ href: safeHref }).run();
       }
     },
     insertWikilink(target: string, label?: string) {

@@ -8,7 +8,10 @@ import { OrbView } from "./views/orb.tsx";
 import { SystemView } from "./views/system.tsx";
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
-import { handleAuthBounceCallback } from "@harrhy/atproto/session";
+import {
+  buildClearSessionCookie,
+  handleAuthBounceCallback,
+} from "@harrhy/atproto/session";
 import {
   authOrigin,
   verifyIngest,
@@ -298,6 +301,49 @@ function buildSimulatedBurst() {
     );
   }
   return parseOtlpLogsPayload(events);
+}
+
+const INFRA_STATE_CHANGING_METHODS = new Set([
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+]);
+
+export function checkInfraCsrfOrigin(
+  request: Request,
+  url: URL = new URL(request.url),
+): Response | null {
+  const isStateChanging = INFRA_STATE_CHANGING_METHODS.has(
+    request.method.toUpperCase(),
+  );
+  const isWebSocket =
+    url.pathname === "/ws" ||
+    request.headers.get("Upgrade")?.toLowerCase() === "websocket";
+  if (!isStateChanging && !isWebSocket) return null;
+
+  const auth = request.headers.get("Authorization") ?? "";
+  if (auth.startsWith("Bearer ")) return null;
+
+  const cookie = request.headers.get("Cookie") ?? "";
+  if (!/(?:^|;\s*)harrhy_session=/.test(cookie)) return null;
+
+  const origin = request.headers.get("Origin");
+  if (origin !== null) {
+    if (origin !== url.origin) {
+      return new Response("Cross-origin request blocked", { status: 403 });
+    }
+    return null;
+  }
+
+  const secFetchSite = request.headers.get("Sec-Fetch-Site")?.toLowerCase();
+  if (secFetchSite) {
+    if (secFetchSite !== "same-origin" && secFetchSite !== "none") {
+      return new Response("Cross-origin request blocked", { status: 403 });
+    }
+  }
+
+  return null;
 }
 
 export function createTelemetryRouter(env: TelemetryEnv) {
@@ -604,7 +650,16 @@ export function createTelemetryRouter(env: TelemetryEnv) {
       },
 
       logout({ url }) {
-        return Response.redirect(`${authOrigin(url, env)}/`, 303);
+        return new Response(null, {
+          status: 303,
+          headers: {
+            Location: `${authOrigin(url, env)}/`,
+            "Set-Cookie": buildClearSessionCookie(
+              url.origin,
+              env.ORBIT_HANDLE_DOMAIN?.trim() || undefined,
+            ),
+          },
+        });
       },
 
       async home({ request, url }) {
@@ -956,6 +1011,15 @@ export function createTelemetryRouter(env: TelemetryEnv) {
       },
     },
   });
+
+  const originalFetch = router.fetch.bind(router);
+  router.fetch = ((request: Request, ...rest: unknown[]) => {
+    const blocked = checkInfraCsrfOrigin(request);
+    if (blocked) return Promise.resolve(blocked);
+    return (
+      originalFetch as (req: Request, ...args: unknown[]) => Promise<Response>
+    )(request, ...rest);
+  }) as typeof router.fetch;
 
   return router;
 }

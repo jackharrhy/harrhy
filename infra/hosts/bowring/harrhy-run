@@ -17,28 +17,35 @@ ENV_FILE="/etc/harrhy/${APP}.env"
 RUN_DIR="${RUNTIME_DIRECTORY:-/run/harrhy-${APP}}"
 OUT_CFG="${RUN_DIR}/wrangler.json"
 
+mkdir -p "$RUN_DIR"
+umask 077
+TMP_ENV=$(mktemp "${RUN_DIR}/.env.XXXXXX")
+trap 'rm -f "$TMP_ENV"' EXIT
+
 # KEY=value lines (comments, blanks and empty values skipped; one layer of
 # matching quotes stripped) become an object merged over the config's vars.
-env_json='{}'
 if [ -f "$ENV_FILE" ]; then
-  env_json=$(jq -Rn '
+  jq -Rn '
     [ inputs
       | select(test("^\\s*[^#\\s][^=]*="))
       | capture("^\\s*(?<k>[^=]+?)\\s*=\\s*(?<v>.*?)\\s*$")
       | .v |= (if test("^([\"\u0027]).*\\1$") then .[1:-1] else . end)
       | select(.v != "") ]
-    | map({ (.k): .v }) | add // {}' < "$ENV_FILE")
+    | map({ (.k): .v }) | add // {}' < "$ENV_FILE" > "$TMP_ENV"
+else
+  printf '{}\n' > "$TMP_ENV"
 fi
 
-mkdir -p "$RUN_DIR"
-umask 077
 # Relative main and assets paths resolve against the release's dist dir.
-jq --arg dir "$SRC_DIR" --argjson env "$env_json" '
+jq --arg dir "$SRC_DIR" --slurpfile env "$TMP_ENV" '
   def abs: if startswith("/") then . else "\($dir)/\(.)" end;
   (if .main then .main |= abs else . end)
   | (if (.assets | type) == "object" and .assets.directory then .assets.directory |= abs else . end)
-  | .vars = ((.vars // {}) + $env)
+  | .vars = ((.vars // {}) + $env[0])
 ' "$SRC_CFG" > "$OUT_CFG"
+
+rm -f "$TMP_ENV"
+trap - EXIT
 
 exec /usr/local/bin/workerd serve \
   --experimental \

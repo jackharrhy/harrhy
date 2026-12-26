@@ -311,38 +311,41 @@ export function HarbourHomePage(handle: Handle<HarbourHomeProps>) {
                   </a>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:0.75rem">
-                  {props.latestJobs.slice(0, 4).map((job) => (
-                    <a
-                      key={job.job_id}
-                      href={
-                        job.job_url ||
-                        `/jobs?entity=${encodeURIComponent(job.entity_slug)}`
-                      }
-                      target={job.job_url ? "_blank" : undefined}
-                      rel={job.job_url ? "noopener noreferrer" : undefined}
-                      mix={[cardOutlineStyles, jobRowLinkStyles]}
-                    >
-                      <div style="display:flex;align-items:center;gap:1rem;min-width:0">
-                        <OrgLogo
-                          name={job.entity_name || job.job_title}
-                          logo={job.entity_logo_r2_key}
-                          size="sm"
-                        />
-                        <div style="display:flex;flex-direction:column;gap:0.15rem;min-width:0">
-                          <h3 style="margin:0;font-weight:600;font-size:0.95rem">
-                            {job.job_title}
-                          </h3>
-                          <span style="font-size:0.875rem;color:var(--hui-muted)">
-                            {job.entity_name}
-                            {job.department ? ` · ${job.department}` : ""}
-                          </span>
+                  {props.latestJobs.slice(0, 4).map((job) => {
+                    const jobHref = normalizeExternalHref(job.job_url);
+                    return (
+                      <a
+                        key={job.job_id}
+                        href={
+                          jobHref ||
+                          `/jobs?entity=${encodeURIComponent(job.entity_slug)}`
+                        }
+                        target={jobHref ? "_blank" : undefined}
+                        rel={jobHref ? "noopener noreferrer" : undefined}
+                        mix={[cardOutlineStyles, jobRowLinkStyles]}
+                      >
+                        <div style="display:flex;align-items:center;gap:1rem;min-width:0">
+                          <OrgLogo
+                            name={job.entity_name || job.job_title}
+                            logo={job.entity_logo_r2_key}
+                            size="sm"
+                          />
+                          <div style="display:flex;flex-direction:column;gap:0.15rem;min-width:0">
+                            <h3 style="margin:0;font-weight:600;font-size:0.95rem">
+                              {job.job_title}
+                            </h3>
+                            <span style="font-size:0.875rem;color:var(--hui-muted)">
+                              {job.entity_name}
+                              {job.department ? ` · ${job.department}` : ""}
+                            </span>
+                          </div>
                         </div>
-                      </div>
-                      <div style="display:flex;flex-wrap:wrap;gap:0.4rem">
-                        <WorkplaceBadge workplaceType={job.workplace_type} />
-                      </div>
-                    </a>
-                  ))}
+                        <div style="display:flex;flex-wrap:wrap;gap:0.4rem">
+                          <WorkplaceBadge workplaceType={job.workplace_type} />
+                        </div>
+                      </a>
+                    );
+                  })}
                 </div>
               </section>
             ) : null}

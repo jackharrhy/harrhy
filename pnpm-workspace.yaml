@@ -22,6 +22,12 @@ overrides:
   "remark-parse@11.0.0>mdast-util-from-markdown": "2.0.3"
   "mdast-util-from-markdown@2.0.3>micromark": "4.0.2"
   "micromark@4.0.2>micromark-core-commonmark": "2.0.3"
+  # Security overrides for transitive advisories (domutils DoS, ws pong DoS, cross-spawn, esbuild, hono)
+  "domutils": ">=4.1.0"
+  "ws": ">=8.23.0"
+  "cross-spawn": ">=7.1.1"
+  "esbuild": ">=0.28.2"
+  "hono": ">=4.13.26"
 minimumReleaseAgeExclude:
   - "@atproto-labs/did-resolver@0.4.0"
   - "@atproto-labs/handle-resolver@0.4.12"

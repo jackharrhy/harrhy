@@ -11,6 +11,7 @@ import {
   type StateStore,
 } from "@atproto/oauth-client";
 import { BLOG_ENTRY_COLLECTION, SITE_SPACE_TYPE } from "./lexicons.ts";
+import { createSsrfSafeFetch } from "./ssrf.ts";
 
 export { OAuthClient, type OAuthSession, type SessionStore, type StateStore };
 
@@ -253,6 +254,9 @@ export function createAtprotoOAuthClient(
     redirectPath: options.redirectPath,
     scope: options.scope,
   });
+  const safeFetch = createSsrfSafeFetch(options.fetchImpl, {
+    allowHttpLocalhost: Boolean(options.allowHttp),
+  });
   return new OAuthClient({
     responseMode: "query",
     clientMetadata,
@@ -262,6 +266,6 @@ export function createAtprotoOAuthClient(
     runtimeImplementation: createWebCryptoRuntimeImplementation(),
     allowHttp: options.allowHttp,
     plcDirectoryUrl: options.plcDirectoryUrl,
-    fetch: options.fetchImpl,
+    fetch: safeFetch,
   });
 }

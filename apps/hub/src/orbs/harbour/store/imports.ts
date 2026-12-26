@@ -4,7 +4,19 @@ import {
   type HarbourJobState,
 } from "../../harbour-job.machine.gen.ts";
 import { harbourSchema } from "../../harbour-schema.gen.ts";
-import { strOrNull, writeHarbourAudit } from "./helpers.ts";
+import {
+  strOrNull,
+  validateOptionalHttpUrl,
+  writeHarbourAudit,
+} from "./helpers.ts";
+
+function sanitizeOptionalJobUrl(raw: string | null | undefined): string | null {
+  try {
+    return validateOptionalHttpUrl(raw, "Application URL");
+  } catch {
+    return null;
+  }
+}
 import {
   SYSTEM_ID,
   type HarbourImportRunInput,
@@ -102,11 +114,16 @@ export const recordImportRunMethod = {
             existingJob.job_status as HarbourJobState,
             "scraper_seen",
           );
+          const incomingUrl =
+            item.job_url !== undefined
+              ? sanitizeOptionalJobUrl(item.job_url)
+              : undefined;
+          const existingSafeUrl = sanitizeOptionalJobUrl(existingJob.job_url);
           ctx.db
             .update(harbourJobs)
             .set({
               job_title: item.job_title.trim(),
-              job_url: item.job_url ?? existingJob.job_url,
+              job_url: incomingUrl ?? existingSafeUrl,
               workplace_type: item.workplace_type ?? existingJob.workplace_type,
               department: item.department ?? existingJob.department,
               job_status: nextState ?? existingJob.job_status,
@@ -137,7 +154,7 @@ export const recordImportRunMethod = {
             job_id: jobId,
             entity_id: item.entity_id,
             job_title: item.job_title.trim(),
-            job_url: item.job_url ?? null,
+            job_url: sanitizeOptionalJobUrl(item.job_url),
             job_description: null,
             job_location: null,
             apply_instructions: null,

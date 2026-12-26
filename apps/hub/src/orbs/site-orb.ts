@@ -329,6 +329,7 @@ export class SiteOrbObject extends DurableObject<HubEnv> {
     }
 
     if (channel.startsWith("yjs:update:")) {
+      if (!hasRole(peer.principal.role, "editor")) return;
       const routeId = channel.slice("yjs:update:".length);
       const room = this.yjsRooms.get(routeId);
       if (!room || payload.length === 0) return;

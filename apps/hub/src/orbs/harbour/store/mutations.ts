@@ -107,11 +107,20 @@ export const harbourMutationHooks: Record<string, HarbourOrbHook> = {
     before(_ctx, input, existing) {
       const entityId = String(input.entity_id);
       const defaultStatus: HarbourJobState = "published";
+      let sanitizedJobUrl: string | null = null;
+      try {
+        sanitizedJobUrl = validateOptionalHttpUrl(
+          strOrNull(input.job_url),
+          "Application URL",
+        );
+      } catch {
+        sanitizedJobUrl = null;
+      }
       const base: Record<string, unknown> = {
         job_id: input.job_id,
         entity_id: entityId,
         job_title: input.job_title,
-        job_url: strOrNull(input.job_url),
+        job_url: sanitizedJobUrl,
         job_description: strOrNull(input.job_description),
         job_location: strOrNull(input.job_location),
         apply_instructions: strOrNull(input.apply_instructions),

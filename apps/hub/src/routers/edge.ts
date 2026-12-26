@@ -3,8 +3,33 @@ import { get, post, route } from "remix/routes";
 import { isDevLocalPds, resolveHostTarget, type HubEnv } from "../env.ts";
 import { parseHubSiteId } from "../shared/sites.ts";
 import { serveR2SiteAsset } from "../site-adapter.ts";
-import { TELEMETRY_BEACON_JS } from "../telemetry-enrichment.ts";
+import { clientAddress, TELEMETRY_BEACON_JS } from "../telemetry-enrichment.ts";
 import { HUB_APPS } from "./app-registry.tsx";
+
+const VITALS_RATE_LIMIT_MAX = 120;
+const VITALS_RATE_LIMIT_WINDOW_MS = 60_000;
+const vitalsRateLimits = new Map<string, { count: number; resetAt: number }>();
+
+function checkVitalsRateLimit(ip: string, now = Date.now()): boolean {
+  if (vitalsRateLimits.size > 1000) {
+    for (const [k, v] of vitalsRateLimits) {
+      if (v.resetAt <= now) vitalsRateLimits.delete(k);
+    }
+  }
+  const existing = vitalsRateLimits.get(ip);
+  if (!existing || existing.resetAt <= now) {
+    vitalsRateLimits.set(ip, {
+      count: 1,
+      resetAt: now + VITALS_RATE_LIMIT_WINDOW_MS,
+    });
+    return true;
+  }
+  if (existing.count >= VITALS_RATE_LIMIT_MAX) {
+    return false;
+  }
+  existing.count += 1;
+  return true;
+}
 
 export interface EdgeLogHandle {
   set(fields: Record<string, unknown>): void;
@@ -53,6 +78,13 @@ export function createEdgeRouter(deps: {
       },
 
       async telemetryVitals({ request, url }) {
+        const ip = clientAddress(request);
+        if (!checkVitalsRateLimit(ip)) {
+          return new Response("Too Many Requests", {
+            status: 429,
+            headers: { "Retry-After": "60" },
+          });
+        }
         const targetHost = resolveHostTarget(url);
         const app = HUB_APPS[targetHost.app];
         const siteId =
@@ -125,14 +157,32 @@ export function createEdgeRouter(deps: {
         return env.ASSETS.fetch(request);
       },
 
-      async siteAsset({ params }) {
+      async siteAsset({ url, params }) {
         log?.set({ "hub.app": "assets" });
-        const siteId = parseHubSiteId(decodeURIComponent(params.siteId ?? ""));
+        const targetHost = resolveHostTarget(url);
+        const hostname = url.hostname.toLowerCase();
+        if (
+          targetHost.app === "auth" ||
+          hostname === "auth" ||
+          hostname.startsWith("auth.") ||
+          hostname === "infra" ||
+          hostname.startsWith("infra.")
+        ) {
+          return new Response("Not found", { status: 404 });
+        }
+        let decodedSiteId: string;
+        let name: string;
+        try {
+          decodedSiteId = decodeURIComponent(params.siteId ?? "");
+          name = (params.path ?? "")
+            .split("/")
+            .map(decodeURIComponent)
+            .join("/");
+        } catch {
+          return new Response("Bad path", { status: 400 });
+        }
+        const siteId = parseHubSiteId(decodedSiteId);
         if (!siteId) return new Response("Not found", { status: 404 });
-        const name = (params.path ?? "")
-          .split("/")
-          .map(decodeURIComponent)
-          .join("/");
         return serveR2SiteAsset(env, siteId, name);
       },
     },

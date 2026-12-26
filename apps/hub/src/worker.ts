@@ -6,6 +6,7 @@ import { brandedErrorPage, isBareError, wantsHtml } from "./error-page.ts";
 import { brandIdFor, serveBrandIcon } from "./brand.ts";
 import { createHubContext, reveal, type HubContext } from "./context.ts";
 import {
+  checkCsrfOrigin,
   plowLegacyRedirect,
   resolveHostTarget,
   resolveHubEnv,
@@ -28,6 +29,8 @@ export * from "./orb-exports.gen.ts";
 
 installInspect([...HUB_DO_CLASSES]);
 
+export { checkCsrfOrigin };
+
 export default {
   async fetch(
     request: Request,
@@ -39,6 +42,8 @@ export default {
     // Blocked requests skip routing and the telemetry event; the FireOrb counts them.
     if (fire?.action === "block") return new Response(null, { status: 403 });
     const publicUrl = resolvePublicRequestUrl(request);
+    const csrfBlocked = checkCsrfOrigin(request, publicUrl);
+    if (csrfBlocked) return csrfBlocked;
     const hostTarget = resolveHostTarget(publicUrl);
     if (isOrbsApiPath(publicUrl.pathname) && hostTarget.app === "auth") {
       // Untraced on purpose: see routers/orbs-api.ts.

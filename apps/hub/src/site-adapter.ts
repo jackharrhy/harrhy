@@ -473,11 +473,29 @@ export async function getSiteThemeTokensFromOrb(
   return parseSiteThemeTokens(settings.theme_tokens);
 }
 
+const ACTIVE_ASSET_MIME_TYPES = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "image/svg+xml",
+  "text/xml",
+  "application/xml",
+  "text/javascript",
+  "application/javascript",
+  "application/x-javascript",
+]);
+
 export async function serveR2SiteAsset(
   env: HubEnv,
   siteId: SiteId,
   name: string,
 ): Promise<Response> {
+  if (
+    !name ||
+    name.includes("\0") ||
+    name.split("/").some((seg) => seg === "..")
+  ) {
+    return new Response("Bad path", { status: 400 });
+  }
   const bucket = getSiteMediaBucket(env, siteId);
   const obj = await spanCurrentLog(
     "r2.get",
@@ -491,12 +509,20 @@ export async function serveR2SiteAsset(
       (await bucket.get(siteMediaKey(siteId, sanitizeAssetPath(name)))),
   );
   if (!obj) return new Response("Not found", { status: 404 });
+  const contentType =
+    obj.httpMetadata?.contentType ?? "application/octet-stream";
+  const baseMime = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+  const headers: Record<string, string> = {
+    "Content-Type": contentType,
+    "Cache-Control": "public, max-age=3600",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+  };
+  if (ACTIVE_ASSET_MIME_TYPES.has(baseMime)) {
+    headers["Content-Disposition"] = "attachment";
+  }
   return new Response(obj.body, {
     status: 200,
-    headers: {
-      "Content-Type":
-        obj.httpMetadata?.contentType ?? "application/octet-stream",
-      "Cache-Control": "public, max-age=3600",
-    },
+    headers,
   });
 }

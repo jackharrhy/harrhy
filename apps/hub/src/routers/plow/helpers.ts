@@ -1,6 +1,7 @@
 import { FEED_USER_AGENT } from "../../feeds/fetch.ts";
 import { jsonResponse } from "@harrhy/orbit/http";
 import { IfNoneMatch } from "remix/headers/if-none-match";
+import { clientAddress } from "../../telemetry-enrichment.ts";
 import type {
   PlowLiveVehicleRow,
   PlowRequestContext,
@@ -230,10 +231,7 @@ export function selectedSources(url: URL): PlowSourceConfig[] {
 export function requestContext(request: Request, url: URL): PlowRequestContext {
   return {
     origin: url.origin,
-    ip:
-      request.headers.get("CF-Connecting-IP") ??
-      request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ??
-      null,
+    ip: clientAddress(request) || null,
     userAgent: request.headers.get("User-Agent"),
   };
 }

@@ -1,6 +1,7 @@
 import { css } from "remix/component";
 import { tokens } from "@harrhy/ui/theme";
 import { space as spacing } from "@harrhy/ui/spacing";
+import { clientAddress } from "../telemetry-enrichment.ts";
 
 export const cardMetaStyles = css({
   fontSize: "0.82rem",
@@ -78,9 +79,5 @@ export const pluginFormStyles = css({
 });
 
 export function clientIpKey(request: Request): string {
-  return (
-    request.headers.get("CF-Connecting-IP") ??
-    request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ??
-    "local"
-  );
+  return clientAddress(request) || "local";
 }

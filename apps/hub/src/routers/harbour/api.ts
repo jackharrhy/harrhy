@@ -20,7 +20,7 @@ async function listEntitiesResponse(
     kind: sp.get("kind")?.trim() || defaultKind,
     affiliation: resolveAffiliationParam(sp),
     tag: sp.get("tag")?.trim() || undefined,
-    q: sp.get("q")?.trim() || undefined,
+    q: sp.get("q")?.trim().slice(0, 120) || undefined,
     limit: 2000,
   });
   const paged = paginateItems(all, page);
@@ -140,7 +140,7 @@ export function createApiActions(
         techBoard: parseBoolParam(sp.get("techBoard")),
         // Public API strictly exposes published jobs so pending/hidden/rejected/blocked never leak.
         status: "published",
-        q: sp.get("q")?.trim() || undefined,
+        q: sp.get("q")?.trim().slice(0, 120) || undefined,
         limit: 2000,
       });
       const paged = paginateItems(rawAll, page);

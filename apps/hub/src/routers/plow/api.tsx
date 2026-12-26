@@ -13,6 +13,7 @@ import {
 } from "../../feeds/weather.ts";
 import { renderHtml } from "../../views/html.ts";
 import { PlowApiPage } from "../../views/plow/index.ts";
+import { checkRateLimit, clientRateLimitKey } from "../../rate-limit.ts";
 import type { PlowActions, PlowClient } from "./client.ts";
 import {
   cachedJson,
@@ -136,6 +137,24 @@ export function createApiActions(
     },
 
     async apiSearch({ request, url }) {
+      const rl = checkRateLimit(
+        clientRateLimitKey(request, "plow-search"),
+        20,
+        60_000,
+      );
+      if (!rl.allowed) {
+        return new Response(
+          JSON.stringify({ error: "Too many search requests" }),
+          {
+            status: 429,
+            headers: {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+              "Retry-After": String(rl.retryAfterSec),
+            },
+          },
+        );
+      }
       const q = (url.searchParams.get("q") ?? "").trim().replace(/\s+/g, " ");
       if (q.length < 3 || q.length > 120) {
         return jsonResponse({ error: "q must be 3-120 characters" }, 400);

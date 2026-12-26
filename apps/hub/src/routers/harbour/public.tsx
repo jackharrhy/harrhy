@@ -512,9 +512,12 @@ export function createPublicActions(
       if (!options?.media) {
         return new Response("Not found", { status: 404 });
       }
-      const rawPath = decodeURIComponent(
-        url.pathname.replace(/^\/media\//, ""),
-      );
+      let rawPath: string;
+      try {
+        rawPath = decodeURIComponent(url.pathname.replace(/^\/media\//, ""));
+      } catch {
+        return new Response("Bad path", { status: 400 });
+      }
       const key = normalizeHarbourMediaKey(rawPath);
       if (!key) {
         return new Response("Not found", { status: 404 });
@@ -523,12 +526,26 @@ export function createPublicActions(
       if (!obj) {
         return new Response("Not found", { status: 404 });
       }
+      const baseMime =
+        obj.contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+      const headers: Record<string, string> = {
+        "Content-Type": obj.contentType,
+        "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+      };
+      if (
+        baseMime === "image/svg+xml" ||
+        baseMime === "text/html" ||
+        baseMime === "application/xhtml+xml" ||
+        baseMime === "text/xml" ||
+        baseMime === "application/xml"
+      ) {
+        headers["Content-Disposition"] = "attachment";
+      }
       return new Response(obj.body as BodyInit, {
         status: 200,
-        headers: {
-          "Content-Type": obj.contentType,
-          "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
-        },
+        headers,
       });
     },
 

@@ -33,8 +33,8 @@ export function extForMime(mime: string): string {
       return "jpg";
     case "image/gif":
       return "gif";
-    case "image/svg+xml":
-      return "svg";
+    case "image/avif":
+      return "avif";
     default:
       return "webp";
   }
@@ -636,25 +636,41 @@ export function withFlashHeaders(
   return new Response(res.body, { status: res.status, headers });
 }
 
+function isHttpsRequest(request: Request): boolean {
+  try {
+    return new URL(request.url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function createManageSessionTools(
   auth?: HarbourAuthDeps,
 ): HarbourManageSessionTools {
   const flashStorage = createCookieSessionStorage();
+  const ephemeralFallbackSecret = crypto.randomUUID();
 
-  function getFlashCookie() {
+  function resolveCookieSecret(): string {
+    const secret = auth?.getSessionSecret()?.trim();
+    return secret || ephemeralFallbackSecret;
+  }
+
+  function getFlashCookie(secure: boolean) {
     return createCookie("__harbour_flash", {
-      secrets: [auth?.getSessionSecret() ?? "harbour-flash"],
+      secrets: [resolveCookieSecret()],
       httpOnly: true,
       sameSite: "Lax",
+      secure,
       path: "/manage",
     });
   }
 
-  function getViewAsCookie() {
+  function getViewAsCookie(secure: boolean) {
     return createCookie("__harbour_view_as", {
-      secrets: [auth?.getSessionSecret() ?? "harbour-view-as"],
+      secrets: [resolveCookieSecret()],
       httpOnly: true,
       sameSite: "Lax",
+      secure,
       path: "/manage",
       maxAge: 3600,
     });
@@ -665,7 +681,9 @@ export function createManageSessionTools(
       const cookieHeader = request.headers.get("cookie");
       if (!cookieHeader) return null;
       try {
-        const parsed = await getViewAsCookie().parse(cookieHeader);
+        const parsed = await getViewAsCookie(isHttpsRequest(request)).parse(
+          cookieHeader,
+        );
         if (typeof parsed === "string" && parsed.trim()) {
           return parsed.trim();
         }
@@ -675,8 +693,11 @@ export function createManageSessionTools(
       return null;
     },
 
-    async serializeViewAsCookie(asDid: string): Promise<string> {
-      const cookie = getViewAsCookie();
+    async serializeViewAsCookie(
+      asDid: string,
+      secure = false,
+    ): Promise<string> {
+      const cookie = getViewAsCookie(secure);
       return asDid
         ? await cookie.serialize(asDid)
         : await cookie.serialize("", { maxAge: 0 });
@@ -687,7 +708,7 @@ export function createManageSessionTools(
       if (!cookieHeader || !cookieHeader.includes("__harbour_flash=")) {
         return { notice: null, error: null, setCookie: null };
       }
-      const flashCookie = getFlashCookie();
+      const flashCookie = getFlashCookie(isHttpsRequest(request));
       const raw = await flashCookie.parse(cookieHeader);
       if (!raw) {
         return { notice: null, error: null, setCookie: null };
@@ -705,8 +726,9 @@ export function createManageSessionTools(
     async redirectWithFlash(
       location: string,
       flash: { notice?: string; error?: string },
+      secure = false,
     ): Promise<Response> {
-      const flashCookie = getFlashCookie();
+      const flashCookie = getFlashCookie(secure);
       const session = await flashStorage.read(null);
       if (flash.notice) session.flash("notice", flash.notice);
       if (flash.error) session.flash("error", flash.error);

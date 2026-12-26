@@ -8,6 +8,52 @@ export type SiteId = string;
 
 export { canonicalRouteId, sanitizeAssetPath } from "./site-orb.ts";
 
+const BLOCKED_ASSET_MIME_TYPES = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "image/svg+xml",
+  "text/javascript",
+  "application/javascript",
+  "application/x-javascript",
+  "text/xml",
+  "application/xml",
+]);
+
+const BLOCKED_ASSET_EXTENSIONS = new Set([
+  ".html",
+  ".htm",
+  ".xhtml",
+  ".svg",
+  ".js",
+  ".mjs",
+  ".xml",
+]);
+
+export function validateTeaCmsAssetUpload(
+  filename: string,
+  mimeType?: string,
+): { ok: true } | { ok: false; status: number; error: string } {
+  const baseMime = (mimeType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  if (baseMime && BLOCKED_ASSET_MIME_TYPES.has(baseMime)) {
+    return {
+      ok: false,
+      status: 415,
+      error: `Unsupported or unsafe asset media type: ${baseMime}`,
+    };
+  }
+  const cleanName = filename.trim().toLowerCase();
+  const dot = cleanName.lastIndexOf(".");
+  const ext = dot >= 0 ? cleanName.slice(dot) : "";
+  if (ext && BLOCKED_ASSET_EXTENSIONS.has(ext)) {
+    return {
+      ok: false,
+      status: 415,
+      error: `Unsupported or unsafe asset file extension: ${ext}`,
+    };
+  }
+  return { ok: true };
+}
+
 export interface TeaCmsRouterDeps {
   knownSiteIds: readonly SiteId[];
   defaultSiteId?: SiteId;
@@ -423,6 +469,13 @@ export function createTeaCmsRouter(deps: TeaCmsRouterDeps) {
         const folder = String(form.get("folder") ?? "").trim();
         if (!(file instanceof File)) {
           return new Response("Missing file", { status: 400 });
+        }
+        const uploadCheck = validateTeaCmsAssetUpload(file.name, file.type);
+        if (!uploadCheck.ok) {
+          return Response.json(
+            { error: uploadCheck.error },
+            { status: uploadCheck.status },
+          );
         }
         const res = await deps.uploadSiteAssetToR2(
           siteId,

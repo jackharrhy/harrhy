@@ -29,6 +29,58 @@ import {
   type AccountAliasRecord,
 } from "../legacy-password.ts";
 import { formatUserErrorWithRef, warnCurrentLog } from "../logging.ts";
+import { clientAddress } from "../telemetry-enrichment.ts";
+
+const AUTH_RATE_WINDOW_MS = 5 * 60_000;
+const AUTH_RATE_LIMITS = {
+  login: 20,
+  claim: 15,
+} as const;
+const authRateWindows = new Map<string, { count: number; resetAt: number }>();
+
+function checkAuthRateLimit(
+  bucket: keyof typeof AUTH_RATE_LIMITS,
+  request: Request,
+  nowMs = Date.now(),
+): Response | null {
+  if (authRateWindows.size > 1000) {
+    for (const [k, v] of authRateWindows) {
+      if (nowMs >= v.resetAt) authRateWindows.delete(k);
+    }
+  }
+  const ip = clientAddress(request) || "unknown";
+  const key = `${bucket}:${ip}`;
+  const limit = AUTH_RATE_LIMITS[bucket];
+  const entry = authRateWindows.get(key);
+  if (!entry || nowMs >= entry.resetAt) {
+    authRateWindows.set(key, {
+      count: 1,
+      resetAt: nowMs + AUTH_RATE_WINDOW_MS,
+    });
+    return null;
+  }
+  entry.count += 1;
+  if (entry.count > limit) {
+    const retryAfter = Math.max(1, Math.ceil((entry.resetAt - nowMs) / 1000));
+    return new Response("Too many requests. Please try again later.", {
+      status: 429,
+      headers: { "Retry-After": String(retryAfter) },
+    });
+  }
+  return null;
+}
+
+export function resetAuthRateLimits(): void {
+  authRateWindows.clear();
+}
+
+function stripSessionTokens(session: PdsSession): PdsSession {
+  return {
+    ...session,
+    accessJwt: "",
+    refreshJwt: "",
+  };
+}
 
 class UserFacingAuthError extends Error {
   constructor(message: string) {
@@ -181,7 +233,8 @@ export function createAuthRouter(deps: AuthRouterDeps) {
       }
     }
     const secret = deps.getSessionSecret();
-    const sealed = await sealSession(nextSession, secret);
+    const cookieSession = stripSessionTokens(nextSession);
+    const sealed = await sealSession(cookieSession, secret);
     const cookieDomain = deps.getCookieDomain(url);
     const setCookie = buildSessionCookie(sealed, url.origin, {
       domain: cookieDomain,
@@ -208,7 +261,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
           );
         if (!sharesCookie) {
           const token = await sealAuthBounce(
-            nextSession,
+            cookieSession,
             targetUrl.origin,
             secret,
           );
@@ -349,6 +402,8 @@ export function createAuthRouter(deps: AuthRouterDeps) {
       },
 
       async loginSubmit({ request, url }) {
+        const limited = checkAuthRateLimit("login", request);
+        if (limited) return limited;
         const form = await request.formData();
         const rawHandle = String(
           form.get("username") ?? form.get("handle") ?? "",
@@ -453,6 +508,8 @@ export function createAuthRouter(deps: AuthRouterDeps) {
       },
 
       async claimSubmit({ request, url }) {
+        const limited = checkAuthRateLimit("claim", request);
+        if (limited) return limited;
         const form = await request.formData();
         const inviteCode = String(form.get("inviteCode") ?? "").trim();
         const rawHandle = String(
@@ -549,7 +606,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
           "auth.bounce_origin": targetUrl.origin,
         });
         const token = await sealAuthBounce(
-          session,
+          stripSessionTokens(session),
           targetUrl.origin,
           deps.getSessionSecret(),
         );
@@ -611,7 +668,10 @@ export function createAuthRouter(deps: AuthRouterDeps) {
             303,
           );
         }
-        const sealed = await sealSession(session, deps.getSessionSecret());
+        const sealed = await sealSession(
+          stripSessionTokens(session),
+          deps.getSessionSecret(),
+        );
         const cb = new URL(`http://127.0.0.1:${port}/callback`);
         cb.searchParams.set("token", sealed);
         cb.searchParams.set("state", state);

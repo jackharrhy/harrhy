@@ -7,10 +7,12 @@ import {
   BLOG_ENTRY_COLLECTION,
   SITE_PAGE_COLLECTION,
   SITE_SPACE_TYPE,
+  assertSafePublicUrl,
   buildBlogEntryRecord,
   buildOAuthClientMetadata,
   buildSitePageSpaceRecord,
   createJsonKvStateStore,
+  createSsrfSafeFetch,
   didWebFromEndpoint,
   displayHandle,
   ensureSiteAtprotoSpace,
@@ -20,13 +22,17 @@ import {
   handleManagedSpaceCheckAccess,
   handleSpaceConfirmRegistration,
   handleSpaceUpdateNotification,
+  isBlockedIpOrHost,
+  isSafeRelativeRedirectPath,
   normalizeHandleInput,
   parseBlogEntry,
   parseSpaceUri,
   readSessionFromRequest,
+  resolveDidDocument,
   sealAuthBounce,
   sealSession,
   teacmsSiteSpace,
+  unsealAuthBounce,
   unsealSession,
   verifyAtprotoServiceAuthJwt,
 } from "../src/index.ts";
@@ -511,4 +517,159 @@ test("AtprotoPdsClient throws AtprotoAuthExpiredError when refreshSession also e
       ),
     (err: unknown) => err instanceof AtprotoAuthExpiredError,
   );
+});
+
+test("SSRF helpers block private IPv4, CGNAT, IPv6, and WHATWG hex-normalized IPv4-mapped IPv6", async () => {
+  for (const host of [
+    "localhost",
+    "sub.localhost",
+    "printer.local",
+    "metadata.google.internal",
+    "0.0.0.1",
+    "10.0.0.1",
+    "100.64.0.1",
+    "127.0.0.1",
+    "169.254.169.254",
+    "172.16.0.1",
+    "192.168.1.1",
+    "::1",
+    "::",
+    "fc00::1",
+    "fd12:3456::1",
+    "fe80::1",
+    "64:ff9b::127.0.0.1",
+    "::ffff:127.0.0.1",
+    "::ffff:7f00:1",
+    "::ffff:a9fe:a9fe",
+    "::ffff:6440:1",
+    "::ffff:a00:1",
+    "::ffff:c0a8:101",
+    "user@example.com",
+    "example.com/evil",
+  ]) {
+    assert.equal(isBlockedIpOrHost(host), true, `expected blocked: ${host}`);
+  }
+
+  assert.equal(isBlockedIpOrHost("example.com"), false);
+  assert.equal(isBlockedIpOrHost("1.1.1.1"), false);
+  assert.equal(isBlockedIpOrHost("2606:4700:4700::1111"), false);
+
+  assert.throws(() => assertSafePublicUrl("https://[::ffff:7f00:1]/x"));
+  assert.throws(() => assertSafePublicUrl("https://[::ffff:a9fe:a9fe]/latest"));
+  assert.throws(() => assertSafePublicUrl("https://100.64.0.1/api"));
+  assert.throws(() => assertSafePublicUrl("http://example.com/plain"));
+  assert.throws(() => assertSafePublicUrl("https://user:pass@example.com/"));
+  assert.equal(
+    assertSafePublicUrl("http://127.0.0.1:2583/xrpc", {
+      allowHttpLocalhost: true,
+    }).hostname,
+    "127.0.0.1",
+  );
+
+  // Redirect to loopback is blocked
+  const safeFetch = createSsrfSafeFetch(
+    async () =>
+      new Response(null, {
+        status: 302,
+        headers: { Location: "https://[::ffff:7f00:1]/secret" },
+      }),
+  );
+  await assert.rejects(() => safeFetch("https://example.com/start"));
+
+  // did:web encoded `/` injection rejected without calling fetch
+  let fetchCalled = false;
+  const neverFetch = (async () => {
+    fetchCalled = true;
+    return Response.json({});
+  }) as typeof fetch;
+  assert.equal(
+    await resolveDidDocument("did:web:example.com%2F..%2Fadmin", {
+      fetchImpl: neverFetch,
+    }),
+    null,
+  );
+  assert.equal(
+    await resolveDidDocument("did:web:user%40example.com", {
+      fetchImpl: neverFetch,
+    }),
+    null,
+  );
+  assert.equal(
+    await resolveDidDocument("did:web:127.0.0.1", {
+      fetchImpl: neverFetch,
+    }),
+    null,
+  );
+  assert.equal(fetchCalled, false);
+});
+
+test("session and bounce tokens enforce typ separation and safe relative redirect paths", async () => {
+  const secret = "token-separation-secret";
+  const session = {
+    did: "did:plc:jack123",
+    handle: "jack.harrhy.xyz",
+    accessJwt: "",
+    refreshJwt: "",
+    pdsUrl: "https://pds.harrhy.xyz",
+    isLocal: true,
+  };
+
+  const sessionToken = await sealSession(session, secret, 60);
+  const bounceToken = await sealAuthBounce(
+    session,
+    "https://cms.harrhy.xyz",
+    secret,
+    60_000,
+  );
+
+  // Cross-use rejected
+  assert.equal(
+    await unsealAuthBounce(sessionToken, "https://cms.harrhy.xyz", secret),
+    null,
+  );
+  assert.equal(await unsealSession(bounceToken, secret), null);
+
+  // Wrong target origin rejected
+  assert.equal(
+    await unsealAuthBounce(bounceToken, "https://other.harrhy.xyz", secret),
+    null,
+  );
+  // Correct target origin accepted
+  assert.deepEqual(
+    await unsealAuthBounce(bounceToken, "https://cms.harrhy.xyz", secret),
+    session,
+  );
+
+  // Backward compatibility: legacy session token without `typ` is still accepted by unsealSession
+  const legacyBody = { session, exp: Date.now() + 60_000 };
+  const legacyPayload = toBase64Url(
+    new TextEncoder().encode(JSON.stringify(legacyBody)),
+  );
+  const hmacKey = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const legacySig = new Uint8Array(
+    await crypto.subtle.sign(
+      "HMAC",
+      hmacKey,
+      new TextEncoder().encode(legacyPayload),
+    ),
+  );
+  const legacyToken = `${legacyPayload}.${toBase64Url(legacySig)}`;
+  assert.deepEqual(await unsealSession(legacyToken, secret), session);
+  assert.equal(
+    await unsealAuthBounce(legacyToken, "https://cms.harrhy.xyz", secret),
+    null,
+  );
+
+  // Relative redirect path hardening
+  assert.equal(isSafeRelativeRedirectPath("/dashboard?tab=1"), true);
+  assert.equal(isSafeRelativeRedirectPath("//evil.com"), false);
+  assert.equal(isSafeRelativeRedirectPath("/\\evil.com"), false);
+  assert.equal(isSafeRelativeRedirectPath("/ok\r\nSet-Cookie: a=b"), false);
+  assert.equal(isSafeRelativeRedirectPath("/ok\x00evil"), false);
 });

@@ -308,7 +308,10 @@ export function createManageActions(
       const mime = (file.type || "image/webp").toLowerCase();
       if (!ALLOWED_IMAGE_TYPES.has(mime)) {
         return jsonResponse(
-          { error: "Unsupported image format. Use WebP, PNG, JPEG, or SVG." },
+          {
+            error:
+              "Unsupported image format. Use WebP, PNG, JPEG, GIF, or AVIF.",
+          },
           400,
         );
       }
@@ -357,6 +360,14 @@ export function createManageActions(
       if (!session) {
         return new Response("Unauthorized", { status: 401 });
       }
+      const capabilities = await client.getActorCapabilities(session.did);
+      const hasAnyAccess =
+        capabilities.isSuperadmin ||
+        capabilities.systemCapabilities.length > 0 ||
+        capabilities.managedEntityIds.length > 0;
+      if (!hasAnyAccess) {
+        return new Response("Forbidden", { status: 403 });
+      }
       const rawUrl = url.searchParams.get("url")?.trim() ?? "";
       let parsed: URL;
       try {
@@ -372,16 +383,28 @@ export function createManageActions(
       }
       const upstream = await fetch(parsed.toString(), {
         signal: request.signal,
+        redirect: "manual",
       });
+      if (upstream.status >= 300 && upstream.status < 400) {
+        return new Response("Redirects not allowed", { status: 403 });
+      }
       if (!upstream.ok) {
         return new Response("Upstream image unavailable", {
           status: upstream.status,
         });
       }
+      const rawContentType = upstream.headers.get("Content-Type") ?? "";
+      const baseMime = rawContentType.split(";")[0]?.trim().toLowerCase() ?? "";
+      if (!ALLOWED_IMAGE_TYPES.has(baseMime)) {
+        return new Response("Unsupported upstream content type", {
+          status: 415,
+        });
+      }
       return new Response(upstream.body, {
         status: 200,
         headers: {
-          "Content-Type": upstream.headers.get("Content-Type") ?? "image/webp",
+          "Content-Type": baseMime,
+          "X-Content-Type-Options": "nosniff",
           "Cache-Control": "private, max-age=300",
         },
       });
@@ -502,7 +525,10 @@ export function createManageActions(
       const safeReturnTo = resolveSafeManageReturnPath(
         formStr(form, "return_to"),
       );
-      const setCookie = await sessionTools.serializeViewAsCookie(asDid);
+      const setCookie = await sessionTools.serializeViewAsCookie(
+        asDid,
+        url.protocol === "https:",
+      );
       const targetLocation = asDid ? "/manage" : safeReturnTo;
       return new Response(null, {
         status: 303,
@@ -600,13 +626,18 @@ export function createManageActions(
       const returnPath = resolveSafeManageReturnPath(
         formStr(form, "return_to"),
       );
+      const isHttps = url.protocol === "https:";
       const activeViewAs = await sessionTools.readViewAsDid(request);
       if (activeViewAs && activeViewAs !== session.did) {
         const realCaps = await client.getActorCapabilities(session.did);
         if (realCaps.isSuperadmin) {
-          return sessionTools.redirectWithFlash(returnPath, {
-            error: "Exit 'View as' preview mode to make changes.",
-          });
+          return sessionTools.redirectWithFlash(
+            returnPath,
+            {
+              error: "Exit 'View as' preview mode to make changes.",
+            },
+            isHttps,
+          );
         }
       }
       if (op === "deleteMediaAsset" || op === "pruneUnusedMedia") {
@@ -632,15 +663,23 @@ export function createManageActions(
           }
           const assetUrl = harbourMediaUrlForKey(key);
           if (usedUrls.has(assetUrl)) {
-            return sessionTools.redirectWithFlash(redirectUrl.toString(), {
-              error:
-                "Cannot delete an image while it is still used by a listing, event, or story.",
-            });
+            return sessionTools.redirectWithFlash(
+              redirectUrl.toString(),
+              {
+                error:
+                  "Cannot delete an image while it is still used by a listing, event, or story.",
+              },
+              isHttps,
+            );
           }
           await options.media.delete(key);
-          return sessionTools.redirectWithFlash(redirectUrl.toString(), {
-            notice: "Deleted unused image.",
-          });
+          return sessionTools.redirectWithFlash(
+            redirectUrl.toString(),
+            {
+              notice: "Deleted unused image.",
+            },
+            isHttps,
+          );
         }
 
         const allAssets = await options.media.list();
@@ -648,12 +687,16 @@ export function createManageActions(
         for (const asset of unused) {
           await options.media.delete(asset.key);
         }
-        return sessionTools.redirectWithFlash(redirectUrl.toString(), {
-          notice:
-            unused.length === 0
-              ? "No unused images to prune."
-              : `Pruned ${unused.length} unused ${unused.length === 1 ? "image" : "images"}.`,
-        });
+        return sessionTools.redirectWithFlash(
+          redirectUrl.toString(),
+          {
+            notice:
+              unused.length === 0
+                ? "No unused images to prune."
+                : `Pruned ${unused.length} unused ${unused.length === 1 ? "image" : "images"}.`,
+          },
+          isHttps,
+        );
       }
 
       let payload: Record<string, unknown>;
@@ -698,9 +741,13 @@ export function createManageActions(
       if (redirectKind) redirectUrl.searchParams.set("kind", redirectKind);
       if (q) redirectUrl.searchParams.set("q", q);
       if (entity) redirectUrl.searchParams.set("entity", entity);
-      return sessionTools.redirectWithFlash(redirectUrl.toString(), {
-        notice: FRIENDLY_OP_NOTICES[op] ?? "Changes saved.",
-      });
+      return sessionTools.redirectWithFlash(
+        redirectUrl.toString(),
+        {
+          notice: FRIENDLY_OP_NOTICES[op] ?? "Changes saved.",
+        },
+        isHttps,
+      );
     },
   };
 }

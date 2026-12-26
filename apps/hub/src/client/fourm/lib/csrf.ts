@@ -8,7 +8,7 @@ export function initHtmxErrorHandler(): void {
       if (existing) existing.remove();
       const div = document.createElement("div");
       div.className = "htmx-error";
-      div.innerHTML = e.detail.xhr.responseText;
+      div.textContent = e.detail.xhr.responseText;
       form.appendChild(div);
       setTimeout(() => div.remove(), 5000);
     }

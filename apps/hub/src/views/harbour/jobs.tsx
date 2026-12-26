@@ -494,14 +494,13 @@ export function HarbourJobsPage(handle: Handle<HarbourJobsPageProps>) {
                 const logoSrc = resolveImageSrc(
                   job.entity_logo_r2_key ?? entity?.entity_logo_r2_key ?? null,
                 );
+                const jobHref = normalizeExternalHref(job.job_url);
                 return (
                   <a
                     key={job.job_id}
-                    href={
-                      job.job_url || `/jobs/${encodeURIComponent(job.job_id)}`
-                    }
-                    target={job.job_url ? "_blank" : undefined}
-                    rel={job.job_url ? "noopener noreferrer" : undefined}
+                    href={jobHref || `/jobs/${encodeURIComponent(job.job_id)}`}
+                    target={jobHref ? "_blank" : undefined}
+                    rel={jobHref ? "noopener noreferrer" : undefined}
                     mix={[
                       jobRowLinkStyles,
                       idx > 0 ? dividerRowStyles : undefined,
@@ -599,53 +598,56 @@ export function HarbourJobsPage(handle: Handle<HarbourJobsPageProps>) {
                     </div>
 
                     <div>
-                      {group.jobs.map((job, idx) => (
-                        <a
-                          key={job.job_id}
-                          href={
-                            job.job_url ||
-                            `/jobs/${encodeURIComponent(job.job_id)}`
-                          }
-                          target={job.job_url ? "_blank" : undefined}
-                          rel={job.job_url ? "noopener noreferrer" : undefined}
-                          mix={[
-                            jobRowLinkStyles,
-                            idx > 0 ? dividerRowStyles : undefined,
-                          ]}
-                        >
-                          <div style="display:flex;flex-direction:column;gap:0.2rem;min-width:0">
-                            <h3 style="margin:0;font-weight:500;font-size:0.95rem">
-                              {job.job_title}
-                            </h3>
-                            <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.875rem;color:var(--hui-muted)">
-                              {job.job_location ? (
-                                <span>{job.job_location}</span>
-                              ) : null}
-                              {job.department ? (
-                                <span>{job.department}</span>
-                              ) : null}
-                              <span>
-                                Posted {formatShortDate(job.posted_at)}
-                              </span>
-                            </div>
-                          </div>
-                          <div style="display:flex;flex-wrap:wrap;gap:0.4rem">
-                            {job.tags.includes("non-technical") ? (
-                              <span mix={[tagPillStyles]}>Non-technical</span>
-                            ) : null}
-                            <WorkplaceBadge
-                              workplaceType={job.workplace_type}
-                            />
-                            {job.tags
-                              .filter((t) => t !== "non-technical")
-                              .map((t) => (
-                                <span key={t} mix={[tagPillStyles]}>
-                                  {t}
+                      {group.jobs.map((job, idx) => {
+                        const jobHref = normalizeExternalHref(job.job_url);
+                        return (
+                          <a
+                            key={job.job_id}
+                            href={
+                              jobHref ||
+                              `/jobs/${encodeURIComponent(job.job_id)}`
+                            }
+                            target={jobHref ? "_blank" : undefined}
+                            rel={jobHref ? "noopener noreferrer" : undefined}
+                            mix={[
+                              jobRowLinkStyles,
+                              idx > 0 ? dividerRowStyles : undefined,
+                            ]}
+                          >
+                            <div style="display:flex;flex-direction:column;gap:0.2rem;min-width:0">
+                              <h3 style="margin:0;font-weight:500;font-size:0.95rem">
+                                {job.job_title}
+                              </h3>
+                              <div style="display:flex;flex-wrap:wrap;gap:0.75rem;font-size:0.875rem;color:var(--hui-muted)">
+                                {job.job_location ? (
+                                  <span>{job.job_location}</span>
+                                ) : null}
+                                {job.department ? (
+                                  <span>{job.department}</span>
+                                ) : null}
+                                <span>
+                                  Posted {formatShortDate(job.posted_at)}
                                 </span>
-                              ))}
-                          </div>
-                        </a>
-                      ))}
+                              </div>
+                            </div>
+                            <div style="display:flex;flex-wrap:wrap;gap:0.4rem">
+                              {job.tags.includes("non-technical") ? (
+                                <span mix={[tagPillStyles]}>Non-technical</span>
+                              ) : null}
+                              <WorkplaceBadge
+                                workplaceType={job.workplace_type}
+                              />
+                              {job.tags
+                                .filter((t) => t !== "non-technical")
+                                .map((t) => (
+                                  <span key={t} mix={[tagPillStyles]}>
+                                    {t}
+                                  </span>
+                                ))}
+                            </div>
+                          </a>
+                        );
+                      })}
                     </div>
                   </div>
                 );

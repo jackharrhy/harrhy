@@ -219,10 +219,15 @@ export function createPublicActions(
     async uploads({ params }) {
       const bucket = ctx.bucket;
       if (!bucket) return new Response("Media not configured", { status: 503 });
-      const key = params.path
-        .split("/")
-        .map((s) => decodeURIComponent(s))
-        .join("/");
+      let key: string;
+      try {
+        key = params.path
+          .split("/")
+          .map((s) => decodeURIComponent(s))
+          .join("/");
+      } catch {
+        return new Response("Bad path", { status: 400 });
+      }
       if (key.includes("..")) return new Response("Bad path", { status: 400 });
       const obj = await bucket.get(key);
       if (!obj) return new Response("Not found", { status: 404 });

@@ -19,15 +19,38 @@
 	{$CADDY_GLOBAL_OPTS}
 }
 
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
+		X-Frame-Options "SAMEORIGIN"
+		-Server
+	}
+}
+
 # -----------------------------------------------------------------------------
 # 1. Wildcard *.harrhy.xyz (single DNS-01 wildcard cert — hides subdomains from CT logs)
 # -----------------------------------------------------------------------------
 {$SITE_PREFIX}*.harrhy.xyz {
+	import security_headers
+
+	@large_upload host artbin.harrhy.xyz teacms.harrhy.xyz cms.harrhy.xyz
+	request_body @large_upload {
+		max_size 256MB
+	}
+	@default_body not host artbin.harrhy.xyz teacms.harrhy.xyz cms.harrhy.xyz s3.harrhy.xyz
+	request_body @default_body {
+		max_size 32MB
+	}
+
 	@pds host pds.harrhy.xyz
 	handle @pds {
 		reverse_proxy 127.0.0.1:2583 {
 			lb_try_duration 3s
 			lb_try_interval 100ms
+			header_up -CF-Connecting-IP
 		}
 	}
 
@@ -37,6 +60,7 @@
 		reverse_proxy {$INFRA_UPSTREAM:127.0.0.1:4220} {
 			lb_try_duration 3s
 			lb_try_interval 100ms
+			header_up -CF-Connecting-IP
 		}
 	}
 
@@ -49,6 +73,7 @@
 	handle @s3_allowed {
 		reverse_proxy {$REMOTE_S3_UPSTREAM:100.123.66.70:3900} {
 			flush_interval -1
+			header_up -CF-Connecting-IP
 		}
 	}
 	@s3_denied host s3.harrhy.xyz
@@ -100,7 +125,9 @@
 
 	@newport host worldview.harrhy.xyz footbag.harrhy.xyz
 	handle @newport {
-		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80}
+		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80} {
+			header_up -CF-Connecting-IP
+		}
 	}
 
 	@hub host artbin.harrhy.xyz plow.harrhy.xyz 4orm.harrhy.xyz lists.harrhy.xyz teacms.harrhy.xyz auth.harrhy.xyz luke.harrhy.xyz ui.harrhy.xyz
@@ -109,17 +136,22 @@
 		respond /api/dev/* 404
 		respond /api/admin/* 404
 		handle /.well-known/atproto-did {
-			reverse_proxy 127.0.0.1:2583
+			reverse_proxy 127.0.0.1:2583 {
+				header_up -CF-Connecting-IP
+			}
 		}
 		reverse_proxy {$HUB_UPSTREAM:127.0.0.1:4200} {
 			lb_try_duration 3s
 			lb_try_interval 100ms
+			header_up -CF-Connecting-IP
 		}
 	}
 
 	# ATProto handle resolution for any *.harrhy.xyz handle
 	handle /.well-known/atproto-did {
-		reverse_proxy 127.0.0.1:2583
+		reverse_proxy 127.0.0.1:2583 {
+			header_up -CF-Connecting-IP
+		}
 	}
 
 	# Unclaimed names land on the garden instead of a bare 404 (302: a name
@@ -136,15 +168,22 @@
 {$SITE_PREFIX}siliconharbour.dev,
 {$SITE_PREFIX}andrewgossecomposer.com,
 {$SITE_PREFIX}www.andrewgossecomposer.com {
+	import security_headers
+	request_body {
+		max_size 32MB
+	}
 	encode zstd gzip
 	respond /api/dev/* 404
 	respond /api/admin/* 404
 	handle /.well-known/atproto-did {
-		reverse_proxy 127.0.0.1:2583
+		reverse_proxy 127.0.0.1:2583 {
+			header_up -CF-Connecting-IP
+		}
 	}
 	reverse_proxy {$HUB_UPSTREAM:127.0.0.1:4200} {
 		lb_try_duration 3s
 		lb_try_interval 100ms
+		header_up -CF-Connecting-IP
 	}
 }
 
@@ -152,12 +191,20 @@
 # 3. Harrhyification 301 Redirects (legacy domains -> harrhy.xyz)
 # -----------------------------------------------------------------------------
 {$SITE_PREFIX}jackharrhy.dev {
+	import security_headers
+	request_body {
+		max_size 32MB
+	}
 	# Legacy path mounts still served by newport until absorbed into Hub
 	handle /bar* {
-		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80}
+		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80} {
+			header_up -CF-Connecting-IP
+		}
 	}
 	handle /urandom* {
-		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80}
+		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80} {
+			header_up -CF-Connecting-IP
+		}
 	}
 	handle {
 		redir https://harrhy.xyz{uri} 301
@@ -167,6 +214,7 @@
 {$SITE_PREFIX}jackharrhy.com,
 {$SITE_PREFIX}jack.arthur.harrhy.xyz,
 {$SITE_PREFIX}jack.is.harrhy.xyz {
+	import security_headers
 	redir https://harrhy.xyz{uri} 301
 }
 
@@ -174,10 +222,16 @@
 # wildcard block (one DNS-01 wildcard cert per domain — zero subdomain CT leaks).
 {$SITE_PREFIX}*.jackharrhy.dev,
 {$SITE_PREFIX}*.jackharrhy.com {
+	import security_headers
+	request_body {
+		max_size 32MB
+	}
 	# Legacy apps still proxied to newport over Tailscale
 	@newport_dev host md.jackharrhy.dev miniflux.jackharrhy.dev lil-slug-crew.jackharrhy.dev 8ball.jackharrhy.dev cado.jackharrhy.dev adam-eats.jackharrhy.dev executor.jackharrhy.dev lore.jackharrhy.dev
 	handle @newport_dev {
-		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80}
+		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80} {
+			header_up -CF-Connecting-IP
+		}
 	}
 
 	# Temporary ZITADEL proxy until fully decommissioned
@@ -185,10 +239,14 @@
 	handle @auth_dev {
 		@auth_ui path / /login /login/* /device /device/* /account /account/* /manage /manage/* /authorize /authorize/* /logout /logout/* /assets/* /healthz /forgot-password /forgot-password/* /reset-password /reset-password/* /verify-email /verify-email/* /enroll /enroll/* /support/handoff /support/redeem /support/session /support/end /support/callback
 		handle @auth_ui {
-			reverse_proxy 100.123.66.70:18086
+			reverse_proxy 100.123.66.70:18086 {
+				header_up -CF-Connecting-IP
+			}
 		}
 		handle {
-			reverse_proxy h2c://100.123.66.70:18085
+			reverse_proxy h2c://100.123.66.70:18085 {
+				header_up -CF-Connecting-IP
+			}
 		}
 	}
 
@@ -233,9 +291,15 @@
 # -----------------------------------------------------------------------------
 # Single DNS-01 wildcard cert for *.rotund.org (hides subdomains from CT logs).
 {$SITE_PREFIX}*.rotund.org {
+	import security_headers
+	request_body {
+		max_size 32MB
+	}
 	@rotund_newport host seerr.rotund.org radarr.rotund.org sonarr.rotund.org prowlarr.rotund.org qbittorrent.rotund.org cleanuparr.rotund.org slskd.rotund.org
 	handle @rotund_newport {
-		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80}
+		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80} {
+			header_up -CF-Connecting-IP
+		}
 	}
 	handle {
 		respond 404
@@ -248,7 +312,13 @@
 {$SITE_PREFIX}steve-letter-writ.ing,
 {$SITE_PREFIX}stickertrade.ca,
 {$SITE_PREFIX}rotund.org {
-	reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80}
+	import security_headers
+	request_body {
+		max_size 32MB
+	}
+	reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80} {
+		header_up -CF-Connecting-IP
+	}
 }
 
 # -----------------------------------------------------------------------------

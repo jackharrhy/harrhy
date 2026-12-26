@@ -3,8 +3,31 @@ import type { PdsSession } from "./pds.ts";
 const COOKIE_NAME = "harrhy_session";
 export const DEFAULT_SESSION_TTL_SECONDS = 60 * 60 * 24 * 14;
 
+function hasControlChars(raw: string): boolean {
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 export function isSafeRelativeRedirectPath(raw: string): boolean {
-  return raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\");
+  if (
+    !raw.startsWith("/") ||
+    raw.startsWith("//") ||
+    raw.startsWith("/\\") ||
+    hasControlChars(raw)
+  ) {
+    return false;
+  }
+  try {
+    return (
+      new URL(raw, "https://example.invalid").origin ===
+      "https://example.invalid"
+    );
+  } catch {
+    return false;
+  }
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -32,6 +55,7 @@ async function hmacKey(secret: string): Promise<CryptoKey> {
 }
 
 interface SealedSessionBody {
+  typ?: "session" | "bounce";
   session?: PdsSession;
   exp?: number;
 }
@@ -42,6 +66,7 @@ export async function sealSession(
   ttlSeconds = DEFAULT_SESSION_TTL_SECONDS,
 ): Promise<string> {
   const body: SealedSessionBody = {
+    typ: "session",
     session,
     exp: Date.now() + ttlSeconds * 1000,
   };
@@ -75,6 +100,7 @@ export async function unsealSession(
     const json = new TextDecoder().decode(fromBase64Url(payload));
     const parsed = JSON.parse(json) as SealedSessionBody;
     if (
+      (parsed?.typ !== undefined && parsed.typ !== "session") ||
       !parsed?.session?.did ||
       !parsed.session.handle ||
       typeof parsed.exp !== "number" ||
@@ -177,6 +203,7 @@ export async function sealAuthBounce(
   ttlMs = 60_000,
 ): Promise<string> {
   const body = {
+    typ: "bounce" as const,
     session,
     targetOrigin: targetOrigin.replace(/\/+$/, ""),
     exp: Date.now() + ttlMs,
@@ -210,12 +237,23 @@ export async function unsealAuthBounce(
     if (!valid) return null;
     const parsed = JSON.parse(
       new TextDecoder().decode(fromBase64Url(payload)),
-    ) as { session?: PdsSession; targetOrigin?: string; exp?: number };
-    if (!parsed.session?.did || !parsed.exp || Date.now() > parsed.exp) {
+    ) as {
+      typ?: unknown;
+      session?: PdsSession;
+      targetOrigin?: unknown;
+      exp?: number;
+    };
+    if (
+      parsed.typ !== "bounce" ||
+      !parsed.session?.did ||
+      typeof parsed.exp !== "number" ||
+      !Number.isFinite(parsed.exp) ||
+      Date.now() > parsed.exp
+    ) {
       return null;
     }
     if (
-      parsed.targetOrigin &&
+      typeof parsed.targetOrigin !== "string" ||
       parsed.targetOrigin !== expectedOrigin.replace(/\/+$/, "")
     ) {
       return null;
