@@ -41,9 +41,9 @@ Examples:
     const [weather, power, plows] = await Promise.all([
       orbs.weather.snapshot(),
       orbs.power.snapshot(),
-      orbs.plow.live(),
+      orbs.plow.listLiveVehicles(),
     ]);
-    return { alerts: weather.alerts.length, outages: power.outages.length, plows: plows.vehicles.length };
+    return { alerts: weather.alerts.length, outages: power.outages.length, plows: plows.length };
   '
 
   # Multi-instance orb (e.g. plowSource)
