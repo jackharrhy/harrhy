@@ -8,7 +8,13 @@ import type {
   OrbSchema,
 } from "./orb.ts";
 import type { RebacModel, RebacStore } from "./rebac.ts";
-import { OrbAuthError } from "./types.ts";
+import {
+  extractNormalizedActorDid,
+  isValidOrbDid,
+  normalizeOrbPrincipal,
+  OrbAuthError,
+  OrbValidationError,
+} from "./types.ts";
 
 const AUTHORIZED_ROW_BRAND: unique symbol = Symbol("orbit.AuthorizedRow");
 
@@ -67,10 +73,11 @@ export function authorizeExistingRow<T>(
   options: AuthorizeExistingRowOptions<T>,
 ): AuthorizedRow<T> {
   const opName = options.operation ?? "mutation";
-  if (!options.actorDid) {
+  const actorDid =
+    typeof options.actorDid === "string" ? options.actorDid.trim() : "";
+  if (!actorDid) {
     throw new OrbAuthError(`Authentication required for operation '${opName}'`);
   }
-  const actorDid = options.actorDid;
   const systemId = options.systemId ?? "default";
   const persistedScope =
     options.guard.objectType === "system"
@@ -150,6 +157,28 @@ export function authorizeExistingRow<T>(
 
 export type OrbOperationKind = "upsert" | "delete" | "custom";
 
+export interface OrbOwnerTupleSpec {
+  readonly objectType: string;
+  readonly relation: string;
+  readonly subjectType: string;
+  readonly subjectCol: string;
+}
+
+export type OrbArgRule =
+  | { readonly kind: "nonEmptyString" }
+  | { readonly kind: "trimmedDid" }
+  | {
+      readonly kind: "enumValues";
+      readonly values: readonly string[];
+      readonly optional?: boolean;
+      readonly authError?: boolean;
+    };
+
+export interface OrbArgRuleEntry {
+  readonly field: string;
+  readonly rule: OrbArgRule;
+}
+
 export interface OrbOperationSpec {
   readonly name: string;
   readonly group?: string;
@@ -159,6 +188,11 @@ export interface OrbOperationSpec {
   readonly pk?: string;
   readonly lockedCols?: readonly string[];
   readonly scopeCol?: string;
+  readonly ownerTuple?: OrbOwnerTupleSpec;
+  readonly argRules?: readonly OrbArgRuleEntry[];
+  readonly validateInput?: (
+    input: Record<string, unknown>,
+  ) => Record<string, unknown>;
   readonly guard: { readonly objectType: string; readonly relation: string };
   readonly writes: readonly string[];
   readonly invalidates?: readonly string[];
@@ -289,19 +323,126 @@ export class OrbLockedColumnError extends Error {
 }
 
 function defaultResolveActorDid(principal: unknown): string | null {
-  if (typeof principal === "string" && principal.length > 0) {
-    return principal;
+  return extractNormalizedActorDid(principal);
+}
+
+function wrapNormalizedResolveActorDid<TPrincipal>(
+  resolver: ((principal: TPrincipal) => string | null) | undefined,
+): (principal: TPrincipal) => string | null {
+  const base = resolver ?? defaultResolveActorDid;
+  return (principal: TPrincipal): string | null => {
+    const raw = base(normalizeOrbPrincipal(principal));
+    if (typeof raw !== "string") return null;
+    const trimmed = raw.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  };
+}
+
+function normalizeContextPrincipal<
+  TPrincipal,
+  TViewName extends string,
+  TEnv,
+  TSchema extends OrbSchema,
+>(
+  ctx: OrbContext<TPrincipal, TViewName, TEnv, TSchema>,
+): OrbContext<TPrincipal, TViewName, TEnv, TSchema> {
+  const normalized = normalizeOrbPrincipal(ctx.principal);
+  return normalized === ctx.principal ? ctx : { ...ctx, principal: normalized };
+}
+
+/**
+ * Runs the operation's AOT-compiled `validateInput` function (or interprets
+ * declarative `argRules` with zero `eval`/`new Function` when constructed in tests)
+ * before any guard, hook, or handler executes.
+ */
+export function applyOrbOperationInputValidation(
+  op: OrbOperationSpec,
+  input: Record<string, unknown>,
+): Record<string, unknown> {
+  if (op.validateInput) {
+    return op.validateInput(input);
   }
-  if (principal && typeof principal === "object") {
-    const record = principal as Record<string, unknown>;
-    if (typeof record.did === "string" && record.did.length > 0) {
-      return record.did;
-    }
-    if (typeof record.actorDid === "string" && record.actorDid.length > 0) {
-      return record.actorDid;
+  if (!op.argRules || op.argRules.length === 0) {
+    return input;
+  }
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new OrbValidationError([
+      { message: `Expected object input for '${op.name}'` },
+    ]);
+  }
+  let out = input;
+  for (const { field, rule } of op.argRules) {
+    const val = out[field];
+    if (rule.kind === "nonEmptyString") {
+      if (typeof val !== "string") {
+        throw new OrbValidationError([
+          { path: [field], message: "Expected non-empty string" },
+        ]);
+      }
+      const trimmed = val.trim();
+      if (trimmed.length === 0) {
+        throw new OrbValidationError([
+          { path: [field], message: "Expected non-empty string" },
+        ]);
+      }
+      if (trimmed !== val) {
+        if (out === input) out = { ...input };
+        out[field] = trimmed;
+      }
+    } else if (rule.kind === "trimmedDid") {
+      if (typeof val !== "string") {
+        throw new OrbValidationError([
+          { path: [field], message: "Expected valid DID string" },
+        ]);
+      }
+      const trimmed = val.trim();
+      if (!isValidOrbDid(trimmed)) {
+        throw new OrbValidationError([
+          { path: [field], message: `Invalid DID '${trimmed}'` },
+        ]);
+      }
+      if (trimmed !== val) {
+        if (out === input) out = { ...input };
+        out[field] = trimmed;
+      }
+    } else if (rule.kind === "enumValues") {
+      if (rule.optional && (val === undefined || val === null)) {
+        continue;
+      }
+      if (typeof val !== "string") {
+        if (rule.authError) {
+          throw new OrbAuthError(
+            `Forbidden: unsupported ${field} '${String(val)}' for '${op.name}'`,
+          );
+        }
+        throw new OrbValidationError([
+          {
+            path: [field],
+            message: `Invalid ${field}: expected one of ${rule.values.join(", ")}`,
+          },
+        ]);
+      }
+      const candidate = rule.optional ? val.trim() : val;
+      if (!rule.values.includes(candidate)) {
+        if (rule.authError) {
+          throw new OrbAuthError(
+            `Forbidden: unsupported ${field} '${candidate}' for '${op.name}'`,
+          );
+        }
+        throw new OrbValidationError([
+          {
+            path: [field],
+            message: `Invalid ${field} '${candidate}': expected one of ${rule.values.join(", ")}`,
+          },
+        ]);
+      }
+      if (candidate !== val) {
+        if (out === input) out = { ...input };
+        out[field] = candidate;
+      }
     }
   }
-  return null;
+  return out;
 }
 
 function findDrizzleTable(
@@ -496,30 +637,35 @@ function buildUpsertMethod<
   const scopeEntry = op.scopeCol
     ? findColumnBySqlName(table, op.scopeCol)
     : null;
+  const ownerSubjEntry = op.ownerTuple
+    ? findColumnBySqlName(table, op.ownerTuple.subjectCol)
+    : null;
   const hasAuditReasonCol = Boolean(findColumnBySqlName(table, "audit_reason"));
 
   return {
-    async run(ctx, rawInput) {
-      const auditReason = extractInputAuditReason(rawInput);
-      let input =
-        rawInput && typeof rawInput === "object"
-          ? { ...(rawInput as Record<string, unknown>) }
-          : {};
-      if (!hasAuditReasonCol && "audit_reason" in input) {
-        delete input.audit_reason;
-      }
-      if (hook?.prepare) {
-        input = hook.prepare(ctx, input);
-        if (!hasAuditReasonCol && "audit_reason" in input) {
-          delete input.audit_reason;
-        }
-      }
-
+    async run(rawCtx, rawInput) {
+      const ctx = normalizeContextPrincipal(rawCtx);
       const actorDid = resolveActorDid(ctx.principal);
       if (!actorDid) {
         throw new OrbAuthError(
           `Authentication required for operation '${op.name}'`,
         );
+      }
+
+      const auditReason = extractInputAuditReason(rawInput);
+      let input =
+        rawInput && typeof rawInput === "object" && !Array.isArray(rawInput)
+          ? { ...(rawInput as Record<string, unknown>) }
+          : {};
+      if (!hasAuditReasonCol && "audit_reason" in input) {
+        delete input.audit_reason;
+      }
+      input = applyOrbOperationInputValidation(op, input);
+      if (hook?.prepare) {
+        input = hook.prepare(ctx, input);
+        if (!hasAuditReasonCol && "audit_reason" in input) {
+          delete input.audit_reason;
+        }
       }
 
       const pkValue = input[pkEntry.propKey] ?? input[pkName];
@@ -680,6 +826,43 @@ function buildUpsertMethod<
         .all() as Record<string, unknown>[];
       const after = afterRows[0] ?? payload;
 
+      if (op.ownerTuple && ctx.rebac) {
+        const prevRaw =
+          existing !== null
+            ? ((ownerSubjEntry
+                ? existing[ownerSubjEntry.propKey]
+                : undefined) ?? existing[op.ownerTuple.subjectCol])
+            : null;
+        const prevSubj =
+          typeof prevRaw === "string" && prevRaw.length > 0 ? prevRaw : null;
+        const nextRaw =
+          (ownerSubjEntry ? after[ownerSubjEntry.propKey] : undefined) ??
+          after[op.ownerTuple.subjectCol];
+        const nextSubj =
+          typeof nextRaw === "string" && nextRaw.length > 0 ? nextRaw : null;
+        if (prevSubj && prevSubj !== nextSubj) {
+          ctx.rebac.revoke({
+            objectType: op.ownerTuple.objectType,
+            objectId: String(pkValue),
+            relation: op.ownerTuple.relation,
+            subjectType: op.ownerTuple.subjectType,
+            subjectId: prevSubj,
+          });
+        }
+        if (nextSubj) {
+          ctx.rebac.grant(
+            {
+              objectType: op.ownerTuple.objectType,
+              objectId: String(pkValue),
+              relation: op.ownerTuple.relation,
+              subjectType: op.ownerTuple.subjectType,
+              subjectId: nextSubj,
+            },
+            verifiedActor,
+          );
+        }
+      }
+
       if (hook?.after) {
         await hook.after(ctx, payload, after, existing);
       }
@@ -767,22 +950,28 @@ function buildDeleteMethod<
   const scopeEntry = op.scopeCol
     ? findColumnBySqlName(table, op.scopeCol)
     : null;
+  const ownerSubjEntry = op.ownerTuple
+    ? findColumnBySqlName(table, op.ownerTuple.subjectCol)
+    : null;
 
   return {
-    async run(ctx, rawInput) {
-      const auditReason = extractInputAuditReason(rawInput);
-      let input =
-        rawInput && typeof rawInput === "object"
-          ? { ...(rawInput as Record<string, unknown>) }
-          : { [pkName]: rawInput };
-      if (hook?.prepare) {
-        input = hook.prepare(ctx, input);
-      }
+    async run(rawCtx, rawInput) {
+      const ctx = normalizeContextPrincipal(rawCtx);
       const actorDid = resolveActorDid(ctx.principal);
       if (!actorDid) {
         throw new OrbAuthError(
           `Authentication required for operation '${op.name}'`,
         );
+      }
+
+      const auditReason = extractInputAuditReason(rawInput);
+      let input =
+        rawInput && typeof rawInput === "object" && !Array.isArray(rawInput)
+          ? { ...(rawInput as Record<string, unknown>) }
+          : { [pkName]: rawInput };
+      input = applyOrbOperationInputValidation(op, input);
+      if (hook?.prepare) {
+        input = hook.prepare(ctx, input);
       }
 
       const pkValue = input[pkEntry.propKey] ?? input[pkName];
@@ -878,6 +1067,22 @@ function buildDeleteMethod<
           pkValue,
           authorizedExisting,
         );
+        if (existing && op.ownerTuple && ctx.rebac) {
+          const prevRaw =
+            (ownerSubjEntry ? existing[ownerSubjEntry.propKey] : undefined) ??
+            existing[op.ownerTuple.subjectCol];
+          const prevSubj =
+            typeof prevRaw === "string" && prevRaw.length > 0 ? prevRaw : null;
+          if (prevSubj) {
+            ctx.rebac.revoke({
+              objectType: op.ownerTuple.objectType,
+              objectId: String(pkValue),
+              relation: op.ownerTuple.relation,
+              subjectType: op.ownerTuple.subjectType,
+              subjectId: prevSubj,
+            });
+          }
+        }
       }
 
       const result = {
@@ -939,24 +1144,36 @@ function wrapCustomMethod<
 ): OrbMethodDef<any, any, TPrincipal, TViewName, TEnv, TSchema> {
   return {
     ...method,
-    async run(ctx, rawInput) {
-      let inputRecord =
-        rawInput && typeof rawInput === "object"
-          ? { ...(rawInput as Record<string, unknown>) }
-          : {};
-      if (hook?.prepare) {
-        inputRecord = hook.prepare(ctx, inputRecord);
+    async run(rawCtx, rawInput) {
+      const ctx = normalizeContextPrincipal(rawCtx);
+      const actorDid = resolveActorDid(ctx.principal);
+      if (!method.public && !actorDid) {
+        throw new OrbAuthError(
+          `Authentication required for operation '${op.name}'`,
+        );
       }
+      const isObjectInput = Boolean(
+        rawInput && typeof rawInput === "object" && !Array.isArray(rawInput),
+      );
+      const baseRecord = isObjectInput
+        ? { ...(rawInput as Record<string, unknown>) }
+        : {};
+      const validatedInput = applyOrbOperationInputValidation(op, baseRecord);
+      const guardInput = hook?.prepare
+        ? hook.prepare(ctx, validatedInput)
+        : validatedInput;
       if (!method.public) {
-        const actorDid = resolveActorDid(ctx.principal);
-        enforceOperationGuard(ctx.rebac, actorDid, op, inputRecord, systemId);
+        enforceOperationGuard(ctx.rebac, actorDid, op, guardInput, systemId);
       }
       if (hook?.before) {
-        await hook.before(ctx, inputRecord, null);
+        await hook.before(ctx, guardInput, null);
       }
-      const result = await method.run(ctx, rawInput);
+      const result = await method.run(
+        ctx,
+        isObjectInput ? validatedInput : rawInput,
+      );
       if (hook?.after) {
-        await hook.after(ctx, inputRecord, result, null);
+        await hook.after(ctx, guardInput, result, null);
       }
       if (op.invalidates && op.invalidates.length > 0) {
         ctx.invalidate(...(op.invalidates as TViewName[]));
@@ -986,7 +1203,7 @@ export function compileOrbOperations<
   if (!config.operations) return methods;
 
   const systemId = config.systemId ?? "default";
-  const resolveActorDid = config.resolveActorDid ?? defaultResolveActorDid;
+  const resolveActorDid = wrapNormalizedResolveActorDid(config.resolveActorDid);
   const compiled: Record<
     string,
     OrbMethodDef<any, any, any, TViewName, any, TSchema>

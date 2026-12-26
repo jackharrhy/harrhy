@@ -73,6 +73,52 @@ interface IrMachineSpec {
   readonly transitions: readonly IrTransition[];
 }
 
+interface IrOwnerTupleSpec {
+  readonly objectType: string;
+  readonly relation: string;
+  readonly subjectType: string;
+  readonly subjectCol: string;
+}
+
+type IrArgRule =
+  | { readonly kind: "nonEmptyString" }
+  | { readonly kind: "trimmedDid" }
+  | {
+      readonly kind: "enumValues";
+      readonly values: readonly string[];
+      readonly optional?: boolean;
+      readonly authError?: boolean;
+    };
+
+interface IrArgRuleEntry {
+  readonly field: string;
+  readonly rule: IrArgRule;
+}
+
+type IrReadPolicy =
+  | { readonly kind: "public" }
+  | { readonly kind: "authenticated" }
+  | { readonly kind: "operator" }
+  | {
+      readonly kind: "capability";
+      readonly objectType: string;
+      readonly relation: string;
+      readonly objectId?: string;
+    };
+
+interface IrViewPolicySpec {
+  readonly name: string;
+  readonly policy: IrReadPolicy;
+}
+
+interface IrReadPolicyCatalog {
+  readonly id: string;
+  readonly orbNodeId: string;
+  readonly systemId: string;
+  readonly viewPolicies: readonly IrViewPolicySpec[];
+  readonly queryPolicies: readonly IrViewPolicySpec[];
+}
+
 interface IrMutationSpec {
   readonly name: string;
   readonly group: string;
@@ -82,6 +128,8 @@ interface IrMutationSpec {
   readonly pk?: string;
   readonly lockedCols?: readonly string[];
   readonly scopeCol?: string;
+  readonly ownerTuple?: IrOwnerTupleSpec;
+  readonly argRules?: readonly IrArgRuleEntry[];
   readonly guard: { readonly objectType: string; readonly relation: string };
   readonly writes: readonly string[];
   readonly invalidates: readonly string[];
@@ -178,6 +226,7 @@ interface FormalIr {
   };
   readonly machines: readonly IrMachineSpec[];
   readonly operations: readonly IrMutationCatalog[];
+  readonly readPolicies: readonly IrReadPolicyCatalog[];
   readonly topology: {
     readonly nodes: readonly IrServiceNode[];
     readonly edges: readonly IrServiceEdge[];
@@ -801,25 +850,251 @@ function emitStateMachineTs(m: IrMachineSpec): string {
   ].join("\n");
 }
 
+function pascalCase(ident: string): string {
+  return ident
+    .split(/[^a-zA-Z0-9]+/)
+    .filter(Boolean)
+    .map((part) => part[0]!.toUpperCase() + part.slice(1))
+    .join("");
+}
+
+function isValidJsIdentifier(name: string): boolean {
+  return /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(name);
+}
+
+function propAccess(obj: string, field: string): string {
+  return isValidJsIdentifier(field) ? `${obj}.${field}` : `${obj}[${q(field)}]`;
+}
+
+/**
+ * AOT-compiles Lean `argRules` into a flat, zero-overhead TypeScript `validateInput`
+ * function (pure `if`/`switch` checks + `.trim()` normalization, zero `eval`/`new Function`,
+ * 100% `workerd`-safe).
+ */
+function emitAotValidatorFn(
+  op: IrMutationSpec,
+  usedValueImports: Set<string>,
+): { fnName: string; code: string } {
+  const fnName = `validate${pascalCase(op.name)}Input`;
+  usedValueImports.add("OrbValidationError");
+  const lines: string[] = [
+    `function ${fnName}(input: Record<string, unknown>): Record<string, unknown> {`,
+    '  if (!input || typeof input !== "object" || Array.isArray(input)) {',
+    `    throw new OrbValidationError([{ message: ${q(`Expected object input for '${op.name}'`)} }]);`,
+    "  }",
+    "  let out = input;",
+  ];
+
+  const rules = op.argRules ?? [];
+  for (let idx = 0; idx < rules.length; idx += 1) {
+    const { field, rule } = rules[idx]!;
+    const vVar = `v${idx}`;
+    const tVar = `t${idx}`;
+    const access = propAccess("out", field);
+    lines.push(`  const ${vVar} = ${access};`);
+
+    if (rule.kind === "nonEmptyString") {
+      lines.push(
+        `  if (typeof ${vVar} !== "string") {`,
+        `    throw new OrbValidationError([{ path: [${q(field)}], message: "Expected non-empty string" }]);`,
+        "  }",
+        `  const ${tVar} = ${vVar}.trim();`,
+        `  if (${tVar}.length === 0) {`,
+        `    throw new OrbValidationError([{ path: [${q(field)}], message: "Expected non-empty string" }]);`,
+        "  }",
+        `  if (${tVar} !== ${vVar}) {`,
+        "    if (out === input) out = { ...input };",
+        `    ${access} = ${tVar};`,
+        "  }",
+      );
+    } else if (rule.kind === "trimmedDid") {
+      usedValueImports.add("isValidOrbDid");
+      lines.push(
+        `  if (typeof ${vVar} !== "string") {`,
+        `    throw new OrbValidationError([{ path: [${q(field)}], message: "Expected valid DID string" }]);`,
+        "  }",
+        `  const ${tVar} = ${vVar}.trim();`,
+        `  if (!isValidOrbDid(${tVar})) {`,
+        `    throw new OrbValidationError([{ path: [${q(field)}], message: \`Invalid DID '\${${tVar}}'\` }]);`,
+        "  }",
+        `  if (${tVar} !== ${vVar}) {`,
+        "    if (out === input) out = { ...input };",
+        `    ${access} = ${tVar};`,
+        "  }",
+      );
+    } else if (rule.kind === "enumValues") {
+      const label = field === "job_status" ? "HarbourJob status" : field;
+      const expectedList = rule.values.join(", ");
+      const cases = rule.values
+        .map((val) => `      case ${q(val)}:`)
+        .join("\n");
+      if (rule.authError) {
+        usedValueImports.add("OrbAuthError");
+      }
+      if (rule.optional) {
+        const failStmt = rule.authError
+          ? `throw new OrbAuthError(\`Forbidden: unsupported ${field} '\${String(${vVar})}' for '${op.name}'\`);`
+          : `throw new OrbValidationError([{ path: [${q(field)}], message: ${q(`Invalid ${label}: expected one of ${expectedList}`)} }]);`;
+        const defaultStmt = rule.authError
+          ? `throw new OrbAuthError(\`Forbidden: unsupported ${field} '\${${tVar}}' for '${op.name}'\`);`
+          : `throw new OrbValidationError([{ path: [${q(field)}], message: \`Invalid ${label} '\${${tVar}}': expected one of ${expectedList}\` }]);`;
+        lines.push(
+          `  if (${vVar} !== undefined && ${vVar} !== null) {`,
+          `    if (typeof ${vVar} !== "string") {`,
+          `      ${failStmt}`,
+          "    }",
+          `    const ${tVar} = ${vVar}.trim();`,
+          `    switch (${tVar}) {`,
+          cases,
+          `        if (${tVar} !== ${vVar}) {`,
+          "          if (out === input) out = { ...input };",
+          `          ${access} = ${tVar};`,
+          "        }",
+          "        break;",
+          "      default:",
+          `        ${defaultStmt}`,
+          "    }",
+          "  }",
+        );
+      } else {
+        const defaultStmt = rule.authError
+          ? `      throw new OrbAuthError(\`Forbidden: unsupported ${field} '\${String(${vVar})}' for '${op.name}'\`);`
+          : `      throw new OrbValidationError([{ path: [${q(field)}], message: \`Invalid ${label} '\${String(${vVar})}': expected one of ${expectedList}\` }]);`;
+        lines.push(
+          `  switch (${vVar}) {`,
+          ...rule.values.map((val) => `    case ${q(val)}:`),
+          "      break;",
+          "    default:",
+          defaultStmt,
+          "  }",
+        );
+      }
+    }
+  }
+
+  lines.push("  return out;", "}");
+  return { fnName, code: lines.join("\n") };
+}
+
+function renderPolicyMapObject(
+  specs: readonly IrViewPolicySpec[],
+): Record<string, IrReadPolicy> {
+  return Object.fromEntries(specs.map((vp) => [vp.name, vp.policy]));
+}
+
 function emitOperationsTs(
   catalog: IrMutationCatalog,
+  readCatalog: IrReadPolicyCatalog | undefined,
   target: { exportName: string; nameTypeExport?: string },
 ): string {
-  const opsObj = Object.fromEntries(
-    catalog.mutations.map((op) => [op.name, op]),
-  );
-  const lines = [
-    HEADER,
-    'import type { OrbOperationSpec } from "@harrhy/orbit";',
+  const usedValueImports = new Set<string>();
+  const validatorBlocks: string[] = [];
+  const fnByOpName = new Map<string, string>();
+
+  for (const op of catalog.mutations) {
+    if (op.argRules && op.argRules.length > 0) {
+      const { fnName, code } = emitAotValidatorFn(op, usedValueImports);
+      validatorBlocks.push(code);
+      fnByOpName.set(op.name, fnName);
+    }
+  }
+
+  const opEntries = catalog.mutations.map((op) => {
+    const fnName = fnByOpName.get(op.name);
+    const jsonLines = JSON.stringify(op, null, 2).split("\n");
+    if (!fnName) {
+      return `  ${op.name}: ${jsonLines.join("\n  ")},`;
+    }
+    const inner = jsonLines.slice(1, -1).map((line) => `  ${line}`);
+    if (inner.length > 0 && !inner[inner.length - 1]!.endsWith(",")) {
+      inner[inner.length - 1] = `${inner[inner.length - 1]},`;
+    }
+    return [
+      `  ${op.name}: {`,
+      ...inner,
+      `    validateInput: ${fnName},`,
+      "  },",
+    ].join("\n");
+  });
+
+  const typeImports = ["OrbOperationSpec"];
+  if (
+    readCatalog &&
+    (readCatalog.viewPolicies.length > 0 ||
+      readCatalog.queryPolicies.length > 0)
+  ) {
+    typeImports.push("OrbReadPolicy");
+  }
+
+  const lines: string[] = [HEADER];
+  if (usedValueImports.size > 0) {
+    const sortedVals = [...usedValueImports].toSorted();
+    lines.push(
+      `import { ${sortedVals.join(", ")}, type ${typeImports.join(", type ")} } from "@harrhy/orbit";`,
+    );
+  } else {
+    lines.push(
+      `import type { ${typeImports.join(", ")} } from "@harrhy/orbit";`,
+    );
+  }
+
+  for (const block of validatorBlocks) {
+    lines.push("", block);
+  }
+
+  lines.push(
     "",
-    `export const ${target.exportName} = ${JSON.stringify(opsObj, null, 2)} as const satisfies Record<string, OrbOperationSpec>;`,
-  ];
+    `export const ${target.exportName} = {`,
+    ...opEntries,
+    "} as const satisfies Record<string, OrbOperationSpec>;",
+  );
   if (target.nameTypeExport) {
     lines.push(
       "",
       `export type ${target.nameTypeExport} = keyof typeof ${target.exportName};`,
     );
   }
+
+  if (readCatalog) {
+    const prefix = catalog.id.toUpperCase();
+    if (readCatalog.viewPolicies.length > 0) {
+      lines.push(
+        "",
+        `export const ${prefix}_VIEW_POLICIES: Readonly<Record<string, OrbReadPolicy>> = ${JSON.stringify(renderPolicyMapObject(readCatalog.viewPolicies), null, 2)};`,
+      );
+    }
+    if (readCatalog.queryPolicies.length > 0) {
+      lines.push(
+        "",
+        `export const ${prefix}_QUERY_POLICIES: Readonly<Record<string, OrbReadPolicy>> = ${JSON.stringify(renderPolicyMapObject(readCatalog.queryPolicies), null, 2)};`,
+      );
+    }
+  }
+
+  lines.push("");
+  return lines.join("\n");
+}
+
+function emitReadPoliciesTs(ir: FormalIr): string {
+  const lines: string[] = [
+    HEADER,
+    'import type { OrbReadPolicy } from "./orb.ts";',
+  ];
+
+  for (const cat of ir.readPolicies) {
+    const prefix = cat.id.toUpperCase();
+    lines.push(
+      "",
+      `export const ${prefix}_VIEW_POLICIES: Readonly<Record<string, OrbReadPolicy>> = ${JSON.stringify(renderPolicyMapObject(cat.viewPolicies), null, 2)};`,
+    );
+    if (cat.queryPolicies.length > 0) {
+      lines.push(
+        "",
+        `export const ${prefix}_QUERY_POLICIES: Readonly<Record<string, OrbReadPolicy>> = ${JSON.stringify(renderPolicyMapObject(cat.queryPolicies), null, 2)};`,
+      );
+    }
+  }
+
   lines.push("");
   return lines.join("\n");
 }
@@ -1155,6 +1430,14 @@ for (const machine of ir.machines) {
   outputs.push([outPath, emitStateMachineTs(machine)]);
 }
 
+const readPoliciesById = new Map<string, IrReadPolicyCatalog>();
+for (const rp of ir.readPolicies) {
+  readPoliciesById.set(rp.id, rp);
+  if (rp.id === "site") {
+    readPoliciesById.set("teacms", rp);
+  }
+}
+
 for (const catalog of ir.operations) {
   const target = OPERATION_TARGETS[catalog.id];
   if (!target) {
@@ -1162,10 +1445,17 @@ for (const catalog of ir.operations) {
       `Unmapped mutation catalog '${catalog.id}' in scripts/emit-formal.ts`,
     );
   }
-  outputs.push([target.outPath, emitOperationsTs(catalog, target)]);
+  outputs.push([
+    target.outPath,
+    emitOperationsTs(catalog, readPoliciesById.get(catalog.id), target),
+  ]);
 }
 
 outputs.push(["packages/orbit/src/rebac-models.gen.ts", emitRebacModelsTs(ir)]);
+outputs.push([
+  "packages/orbit/src/read-policies.gen.ts",
+  emitReadPoliciesTs(ir),
+]);
 outputs.push(["packages/orbit/src/drt-vectors.gen.ts", emitDrtVectorsTs(ir)]);
 outputs.push(["packages/orbit/src/orb-catalog.gen.ts", emitOrbCatalogTs(ir)]);
 outputs.push(["apps/hub/src/orb-bindings.gen.ts", emitHubBindingsTs(ir)]);

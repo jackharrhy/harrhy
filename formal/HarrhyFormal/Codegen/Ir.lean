@@ -89,6 +89,38 @@ private instance : ToJson MachineSpec where
     , ("governsTable", toJson m.governsTable), ("initialState", toJson m.initialState)
     , ("states", toJson m.states), ("events", toJson m.events), ("transitions", toJson m.transitions) ]
 
+private instance : ToJson OwnerTupleSpec where
+  toJson ot := Json.mkObj
+    [ ("objectType", toJson ot.objType), ("relation", toJson ot.rel)
+    , ("subjectType", toJson ot.subjectType), ("subjectCol", toJson ot.subjectCol) ]
+
+private def argRuleToJson : ArgRule → Json
+  | .nonEmptyString => Json.mkObj [("kind", "nonEmptyString")]
+  | .trimmedDid => Json.mkObj [("kind", "trimmedDid")]
+  | .enumValues vals opt authErr =>
+    Json.mkObj <|
+      [("kind", toJson "enumValues"), ("values", toJson vals)] ++
+      (if opt then [("optional", toJson true)] else []) ++
+      (if authErr then [("authError", toJson true)] else [])
+
+private instance : ToJson ReadPolicy where
+  toJson
+    | .«public» => Json.mkObj [("kind", "public")]
+    | .authenticated => Json.mkObj [("kind", "authenticated")]
+    | .operator => Json.mkObj [("kind", "operator")]
+    | .capability objType rel objIdOpt =>
+      Json.mkObj <|
+        [("kind", toJson "capability"), ("objectType", toJson objType), ("relation", toJson rel)] ++
+        match objIdOpt with | some oid => [("objectId", toJson oid)] | none => []
+
+private instance : ToJson ViewPolicySpec where
+  toJson vp := Json.mkObj [("name", toJson vp.name), ("policy", toJson vp.policy)]
+
+private instance : ToJson ReadPolicyCatalog where
+  toJson c := Json.mkObj
+    [ ("id", toJson c.id), ("orbNodeId", toJson c.orbNodeId), ("systemId", toJson c.systemId)
+    , ("viewPolicies", toJson c.viewPolicies), ("queryPolicies", toJson c.queryPolicies) ]
+
 private instance : ToJson MutationSpec where
   toJson op :=
     let kindFields : List (String × Json) := match op.kind with
@@ -96,9 +128,14 @@ private instance : ToJson MutationSpec where
       | .delete tbl pk => [("kind", "delete"), ("table", toJson tbl), ("pk", toJson pk)]
       | .custom => [("kind", "custom")]
     let scopeFields := match op.scopeCol with | some sc => [("scopeCol", toJson sc)] | none => []
+    let ownerFields := match op.ownerTuple with | some ot => [("ownerTuple", toJson ot)] | none => []
+    let argRuleFields :=
+      if op.argRules.isEmpty then []
+      else [("argRules", Json.arr (op.argRules.map fun (col, r) =>
+        Json.mkObj [("field", toJson col), ("rule", argRuleToJson r)]).toArray)]
     Json.mkObj <|
       [("name", toJson op.name), ("group", toJson op.group), ("description", toJson op.description)] ++
-      kindFields ++ scopeFields ++
+      kindFields ++ scopeFields ++ ownerFields ++ argRuleFields ++
       [ ("guard", Json.mkObj [("objectType", toJson op.guardObjType), ("relation", toJson op.guardRel)])
       , ("writes", toJson (op.writes.map (·.tableName))), ("invalidates", toJson op.invalidates), ("audits", toJson op.audits) ]
 
@@ -209,6 +246,7 @@ def buildIrJson : Json :=
         , ("entityAccessPolicies", toJson Harbour.entityAccessPolicies) ])
     , ("machines", toJson Machines.allMachines)
     , ("operations", toJson allMutationCatalogs)
+    , ("readPolicies", toJson allReadPolicyCatalogs)
     , ("topology", Json.mkObj
         [ ("nodes", toJson harrhyNodes), ("edges", toJson harrhyEdges), ("crossDbRefs", toJson harrhyCrossDbRefs)
         , ("hubBuckets", toJson hubBuckets), ("remoteDefaultS3Endpoint", toJson remoteDefaultS3Endpoint) ])

@@ -27,7 +27,7 @@ import {
   type TeaCMSPageEvent,
   type TeaCMSPageState,
 } from "./page-visibility.machine.gen.ts";
-import { TEACMS_OPERATIONS } from "./site-ops.gen.ts";
+import { TEACMS_OPERATIONS, TEACMS_VIEW_POLICIES } from "./site-ops.gen.ts";
 import {
   siteAssets,
   siteMembers,
@@ -474,6 +474,7 @@ export const SiteOrb = defineOrb({
   schema: siteSchema,
   rebac: TEACMS_REBAC_MODEL,
   systemId: TEACMS_SYSTEM_ID,
+  viewPolicies: TEACMS_VIEW_POLICIES,
   operations: TEACMS_OPERATIONS,
   hooks: SITE_OPERATION_HOOKS,
   views: {

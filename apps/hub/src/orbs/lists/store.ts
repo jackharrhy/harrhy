@@ -1,6 +1,8 @@
 import { and, asc, desc, eq } from "drizzle-orm";
 import {
   defineOrb,
+  LISTS_QUERY_POLICIES,
+  LISTS_VIEW_POLICIES,
   OrbAuthError,
   orbMethod,
   orbQuery,
@@ -273,6 +275,8 @@ const ListsOrb = defineOrb({
   schema: listsSchema,
   rebac: LISTS_REBAC_MODEL,
   systemId: LISTS_SYSTEM_ID,
+  viewPolicies: LISTS_VIEW_POLICIES,
+  queryPolicies: LISTS_QUERY_POLICIES,
   views: {},
   queries: {
     listLists: orbQuery(

@@ -1,5 +1,7 @@
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
+  ARTBIN_QUERY_POLICIES,
+  ARTBIN_VIEW_POLICIES,
   createOperatorAuthorize,
   defineOrb,
   OrbAuthError,
@@ -306,6 +308,8 @@ const fileKindSchema = z.enum(ARTBIN_FILE_KINDS);
 const ArtbinOrb = defineOrb({
   id: "harrhy.artbin",
   schema: artbinSchema,
+  viewPolicies: ARTBIN_VIEW_POLICIES,
+  queryPolicies: ARTBIN_QUERY_POLICIES,
   views: {},
   queries: {
     listFolders: orbQuery(
@@ -815,6 +819,7 @@ export async function createArtbinStore(
 
   const runtime = new OrbRuntime(storage, ArtbinOrb, {
     pollIntervalMs: 0,
+    operatorDid,
     aroundCall: options.aroundCall as
       | (<T>(info: OrbAroundCallInfo, next: () => Promise<T>) => Promise<T>)
       | undefined,

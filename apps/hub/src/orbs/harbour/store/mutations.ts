@@ -52,14 +52,6 @@ const {
 } = harbourSchema;
 
 const PARENT_RELATION_KINDS = new Set(["member", "alumni", "parent"]);
-const VALID_HARBOUR_JOB_STATES = new Set<HarbourJobState>([
-  "pending",
-  "published",
-  "hidden",
-  "rejected",
-  "blocked",
-  "archived",
-]);
 
 function extractAuditReason(input: unknown): string | null {
   if (!input || typeof input !== "object") return null;
@@ -411,70 +403,31 @@ export const harbourMutationHooks: Record<string, HarbourOrbHook> = {
         archived_at: (existing?.archived_at as number | null) ?? null,
       };
       if (!existing) {
-        const requestedStatus =
-          input.job_status !== undefined
-            ? (trimStr(input.job_status) as HarbourJobState)
+        base.job_status =
+          typeof input.job_status === "string" && input.job_status.length > 0
+            ? (input.job_status as HarbourJobState)
             : defaultStatus;
-        if (!VALID_HARBOUR_JOB_STATES.has(requestedStatus)) {
-          throw new Error(
-            `Invalid HarbourJob status: ${String(input.job_status)}`,
-          );
-        }
-        base.job_status = requestedStatus;
       } else if (input.job_status !== undefined) {
         base.job_status = input.job_status;
       }
       return base;
     },
-    after(ctx, input, _result, existing) {
-      const actorDid = String(ctx.principal);
-      const jobId = String(input.job_id);
-      const nextEntityId = String(input.entity_id);
-      const prevEntityId =
-        existing && typeof existing.entity_id === "string"
-          ? existing.entity_id
-          : null;
-      if (prevEntityId && prevEntityId !== nextEntityId) {
-        ctx.rebac?.revoke({
-          objectType: "job",
-          objectId: jobId,
-          relation: "entity",
-          subjectType: "entity",
-          subjectId: prevEntityId,
-        });
-      }
+    after(ctx, input) {
       ctx.rebac?.grant(
         {
           objectType: "job",
-          objectId: jobId,
-          relation: "entity",
-          subjectType: "entity",
-          subjectId: nextEntityId,
-        },
-        actorDid,
-      );
-      ctx.rebac?.grant(
-        {
-          objectType: "job",
-          objectId: jobId,
+          objectId: String(input.job_id),
           relation: "system",
           subjectType: "system",
           subjectId: SYSTEM_ID,
         },
-        actorDid,
+        String(ctx.principal),
       );
     },
   },
   deleteJob: {
     after(ctx, _input, _result, existing) {
       if (existing) {
-        ctx.rebac?.revoke({
-          objectType: "job",
-          objectId: String(existing.job_id),
-          relation: "entity",
-          subjectType: "entity",
-          subjectId: String(existing.entity_id),
-        });
         ctx.rebac?.revoke({
           objectType: "job",
           objectId: String(existing.job_id),

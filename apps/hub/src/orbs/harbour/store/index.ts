@@ -1,4 +1,5 @@
 import {
+  createReadPolicyAuthorize,
   defineOrb,
   OrbAuthError,
   orbQuery,
@@ -12,6 +13,8 @@ import { HARBOUR_REBAC_MODEL, type RebacStore } from "@harrhy/orbit/rebac";
 import type { HarbourJobState } from "../../harbour-job.machine.gen.ts";
 import {
   HARBOUR_OPERATIONS,
+  HARBOUR_QUERY_POLICIES,
+  HARBOUR_VIEW_POLICIES,
   type HarbourOperationName,
 } from "../../harbour-ops.gen.ts";
 import { resolveAuditScopeEntityId, writeHarbourAudit } from "./helpers.ts";
@@ -57,6 +60,8 @@ const harbourOrb = defineOrb({
   schema: harbourOrbSchema,
   rebac: HARBOUR_REBAC_MODEL,
   systemId: SYSTEM_ID,
+  viewPolicies: HARBOUR_VIEW_POLICIES,
+  queryPolicies: HARBOUR_QUERY_POLICIES,
   operations: HARBOUR_OPERATIONS,
   onAudit(ctx, event) {
     writeHarbourAudit(ctx.db, {
@@ -234,40 +239,22 @@ export async function createHarbourStore(
   options?: HarbourStoreOptions,
 ) {
   let rebacRef: RebacStore | undefined;
+  const superadminPolicy = {
+    kind: "capability",
+    objectType: "system",
+    relation: "superadmin",
+    objectId: SYSTEM_ID,
+  } as const;
   const runtime = new OrbRuntime(storage, harbourOrb, {
     aroundCall: options?.aroundCall,
-    authorize: (principal, action): boolean => {
-      if (action.kind === "connect") return true;
-      const did = extractPrincipalDid(principal);
-      const hasDid = did.length > 0;
-      if (action.kind === "query" || action.kind === "method") {
-        return action.isPublic || hasDid;
-      }
-      if (action.kind === "view") {
-        if (
-          action.name === "entities" ||
-          action.name === "directory" ||
-          action.name === "jobs" ||
-          action.name === "events" ||
-          action.name === "news" ||
-          action.name === "tags"
-        ) {
-          return true;
-        }
-        if (!hasDid || !rebacRef) return false;
-        if (action.name === "imports") {
-          return (
-            rebacRef.check("did", did, "manage_imports", "system", SYSTEM_ID) ||
-            rebacRef.check("did", did, "superadmin", "system", SYSTEM_ID)
-          );
-        }
-        return rebacRef.check("did", did, "superadmin", "system", SYSTEM_ID);
-      }
-      return Boolean(
-        hasDid &&
-        rebacRef?.check("did", did, "superadmin", "system", SYSTEM_ID),
-      );
-    },
+    authorize: createReadPolicyAuthorize({
+      viewPolicies: HARBOUR_VIEW_POLICIES,
+      queryPolicies: HARBOUR_QUERY_POLICIES,
+      getRebac: () => rebacRef,
+      systemId: SYSTEM_ID,
+      ephemeralPolicy: superadminPolicy,
+      binaryPolicy: superadminPolicy,
+    }),
   });
   rebacRef = runtime.rebac;
   await runtime.ensureMigrated();

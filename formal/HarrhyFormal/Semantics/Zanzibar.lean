@@ -116,6 +116,10 @@ def check (store : Store) (actor : Subject) (rel : String) (obj : ObjectRef) : B
 def Store.grant (store : Store) (t : Tuple) : Store :=
   { store with tuples := t :: store.tuples }
 
+/-- Pure tuple revocation removing all occurrences of `t` from `store.tuples`. -/
+def Store.revoke (store : Store) (t : Tuple) : Store :=
+  { store with tuples := store.tuples.filter fun x => decide (x ≠ t) }
+
 /-- Canonical `entity#parent` tuple linking child `entityId` to parent `relatedEntityId`. -/
 def parentTuple (entityId relatedEntityId : String) : Tuple :=
   { objType := "entity"

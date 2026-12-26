@@ -27,6 +27,39 @@ inductive OpKind where
   | custom
   deriving DecidableEq, Repr, BEq
 
+structure OwnerTupleSpec where
+  objType : String
+  rel : String
+  subjectType : String
+  subjectCol : String
+  deriving DecidableEq, Repr, BEq
+
+inductive ArgRule where
+  | nonEmptyString
+  | trimmedDid
+  | enumValues (values : List String) (optional : Bool := false) (authError : Bool := false)
+  deriving DecidableEq, Repr, BEq
+
+inductive ReadPolicy where
+  | «public»
+  | authenticated
+  | operator
+  | capability (objType : String) (rel : String) (objId : Option String := none)
+  deriving DecidableEq, Repr, BEq
+
+structure ViewPolicySpec where
+  name : String
+  policy : ReadPolicy
+  deriving DecidableEq, Repr, BEq
+
+structure ReadPolicyCatalog where
+  id : String
+  orbNodeId : String
+  systemId : String
+  viewPolicies : List ViewPolicySpec
+  queryPolicies : List ViewPolicySpec := []
+  deriving DecidableEq, Repr, BEq
+
 structure MutationSpec where
   name : String
   group : String
@@ -36,6 +69,8 @@ structure MutationSpec where
   writes : List TableWrite
   kind : OpKind := .custom
   scopeCol : Option String := none
+  ownerTuple : Option OwnerTupleSpec := none
+  argRules : List (String × ArgRule) := []
   invalidates : List String := []
   audits : Bool := true
   deriving DecidableEq, Repr, BEq
@@ -85,8 +120,11 @@ def harbourMutations : List MutationSpec :=
       guardObjType := "entity", guardRel := "moderator"
       kind := .upsert "jobs" "job_id" ["job_status"]
       scopeCol := some "entity_id"
+      ownerTuple := some { objType := "job", rel := "entity", subjectType := "entity", subjectCol := "entity_id" }
+      argRules :=
+        [ ("job_status", .enumValues ["pending", "published", "hidden", "rejected", "blocked", "archived"] (optional := true)) ]
       invalidates := ["jobs"]
-      writes := [upsert "jobs", ins "orbit_tuples"] }
+      writes := [upsert "jobs", { tableName := "orbit_tuples", effects := [.insert, .delete] }] }
   , { name := "moderateJob", group := "Jobs"
       description := "Transition a job status via the verified HarbourJob state machine"
       guardObjType := "job", guardRel := "moderate"
@@ -101,6 +139,7 @@ def harbourMutations : List MutationSpec :=
       description := "Permanently delete a job posting"
       guardObjType := "system", guardRel := "manage_jobs"
       kind := .delete "jobs" "job_id"
+      ownerTuple := some { objType := "job", rel := "entity", subjectType := "entity", subjectCol := "entity_id" }
       invalidates := ["jobs"]
       writes := [del "jobs", del "orbit_tuples"] }
 
@@ -180,6 +219,11 @@ def harbourMutations : List MutationSpec :=
       guardObjType := "entity", guardRel := "can_grant_moderator"
       kind := .custom
       scopeCol := some "entity_id"
+      argRules :=
+        [ ("entity_id", .nonEmptyString)
+        , ("relation", .enumValues ["admin", "moderator"] (authError := true))
+        , ("subject_did", .trimmedDid)
+        ]
       invalidates := ["roles"]
       writes := [ins "orbit_tuples"] }
   , { name := "revokeRole", group := "Governance & ReBAC"
@@ -187,18 +231,33 @@ def harbourMutations : List MutationSpec :=
       guardObjType := "entity", guardRel := "can_grant_moderator"
       kind := .custom
       scopeCol := some "entity_id"
+      argRules :=
+        [ ("entity_id", .nonEmptyString)
+        , ("relation", .enumValues ["admin", "moderator"] (authError := true))
+        , ("subject_did", .trimmedDid)
+        ]
       invalidates := ["roles"]
       writes := [del "orbit_tuples"] }
   , { name := "grantCapability", group := "Governance & ReBAC"
       description := "Grant a site-wide capability (e.g. manage_events) to an organization userset or DID"
       guardObjType := "system", guardRel := "superadmin"
       kind := .custom
+      argRules :=
+        [ ("capability", .enumValues ["manage_entities", "manage_jobs", "manage_events", "manage_news", "manage_imports", "read_analytics"])
+        , ("subject_type", .enumValues ["did", "entity"])
+        , ("subject_id", .nonEmptyString)
+        ]
       invalidates := ["roles"]
       writes := [ins "orbit_tuples"] }
   , { name := "revokeCapability", group := "Governance & ReBAC"
       description := "Revoke a site-wide capability from an organization userset or DID"
       guardObjType := "system", guardRel := "superadmin"
       kind := .custom
+      argRules :=
+        [ ("capability", .enumValues ["manage_entities", "manage_jobs", "manage_events", "manage_news", "manage_imports", "read_analytics"])
+        , ("subject_type", .enumValues ["did", "entity"])
+        , ("subject_id", .nonEmptyString)
+        ]
       invalidates := ["roles"]
       writes := [del "orbit_tuples"] }
   ]
@@ -360,14 +419,126 @@ def plowMutations : List MutationSpec :=
       description := "Delegate subscriber management or campaign sending to another DID"
       guardObjType := "system", guardRel := "superadmin"
       kind := .custom
+      argRules :=
+        [ ("did", .trimmedDid)
+        , ("relation", .enumValues ["manage_subscribers", "send_campaigns"])
+        ]
       invalidates := ["access"]
       writes := [ins "orbit_tuples"] }
   , { name := "revokePlowRole", group := "Access"
       description := "Revoke a delegated Where the Plow role"
       guardObjType := "system", guardRel := "superadmin"
       kind := .custom
+      argRules :=
+        [ ("did", .trimmedDid)
+        , ("relation", .enumValues ["manage_subscribers", "send_campaigns"])
+        ]
       invalidates := ["access"]
       writes := [del "orbit_tuples"] }
+  ]
+
+def harbourViewPolicies : List ViewPolicySpec :=
+  [ { name := "entities", policy := .«public» }
+  , { name := "directory", policy := .«public» }
+  , { name := "jobs", policy := .«public» }
+  , { name := "events", policy := .«public» }
+  , { name := "news", policy := .«public» }
+  , { name := "tags", policy := .«public» }
+  , { name := "imports", policy := .capability "system" "manage_imports" (some "harbour") }
+  , { name := "audit", policy := .authenticated }
+  , { name := "roles", policy := .capability "system" "superadmin" (some "harbour") }
+  ]
+
+def harbourQueryPolicies : List ViewPolicySpec :=
+  [ { name := "listEntities", policy := .«public» }
+  , { name := "listJobs", policy := .«public» }
+  , { name := "listEvents", policy := .«public» }
+  , { name := "listNews", policy := .«public» }
+  , { name := "listImportSources", policy := .capability "system" "manage_imports" (some "harbour") }
+  , { name := "getCapabilities", policy := .authenticated }
+  ]
+
+def plowViewPolicies : List ViewPolicySpec :=
+  [ { name := "live", policy := .«public» }
+  , { name := "vehicles", policy := .«public» }
+  , { name := "sources", policy := .«public» }
+  , { name := "subscribers", policy := .capability "system" "manage_subscribers" (some "plow") }
+  , { name := "campaigns", policy := .capability "system" "manage_subscribers" (some "plow") }
+  , { name := "access", policy := .capability "system" "superadmin" (some "plow") }
+  ]
+
+def plowQueryPolicies : List ViewPolicySpec :=
+  [ { name := "listLiveVehicles", policy := .«public» }
+  , { name := "getCapabilities", policy := .authenticated }
+  ]
+
+def artbinViewPolicies : List ViewPolicySpec :=
+  [ { name := "folders", policy := .«public» }
+  , { name := "files", policy := .«public» }
+  , { name := "tags", policy := .«public» }
+  , { name := "stats", policy := .«public» }
+  , { name := "admin", policy := .operator }
+  , { name := "moderation", policy := .operator }
+  ]
+
+def artbinQueryPolicies : List ViewPolicySpec :=
+  [ { name := "listFolders", policy := .«public» }
+  , { name := "getFolder", policy := .«public» }
+  , { name := "listFiles", policy := .«public» }
+  , { name := "listFolderTreeFiles", policy := .«public» }
+  , { name := "getFile", policy := .«public» }
+  , { name := "listTags", policy := .«public» }
+  , { name := "stats", policy := .«public» }
+  , { name := "lucky", policy := .«public» }
+  ]
+
+def listsViewPolicies : List ViewPolicySpec :=
+  [ { name := "lists", policy := .«public» }
+  , { name := "subscriptions", policy := .capability "system" "manage_subscribers" (some "lists") }
+  , { name := "campaigns", policy := .capability "system" "send_campaigns" (some "lists") }
+  , { name := "access", policy := .capability "system" "superadmin" (some "lists") }
+  , { name := "audit", policy := .authenticated }
+  ]
+
+def listsQueryPolicies : List ViewPolicySpec :=
+  [ { name := "listLists", policy := .«public» }
+  , { name := "getList", policy := .«public» }
+  , { name := "capabilities", policy := .authenticated }
+  , { name := "manageSnapshot", policy := .authenticated }
+  ]
+
+def siteViewPolicies : List ViewPolicySpec :=
+  [ { name := "pages", policy := .authenticated }
+  , { name := "assets", policy := .authenticated }
+  , { name := "settings", policy := .authenticated }
+  , { name := "members", policy := .authenticated }
+  ]
+
+def allReadPolicyCatalogs : List ReadPolicyCatalog :=
+  [ { id := "harbour"
+      orbNodeId := "do:HarbourOrbObject"
+      systemId := "harbour"
+      viewPolicies := harbourViewPolicies
+      queryPolicies := harbourQueryPolicies }
+  , { id := "plow"
+      orbNodeId := "do:PlowOrbObject"
+      systemId := "plow"
+      viewPolicies := plowViewPolicies
+      queryPolicies := plowQueryPolicies }
+  , { id := "artbin"
+      orbNodeId := "do:ArtbinOrbObject"
+      systemId := "artbin"
+      viewPolicies := artbinViewPolicies
+      queryPolicies := artbinQueryPolicies }
+  , { id := "lists"
+      orbNodeId := "do:ListsOrbObject"
+      systemId := "lists"
+      viewPolicies := listsViewPolicies
+      queryPolicies := listsQueryPolicies }
+  , { id := "site"
+      orbNodeId := "do:SiteOrbObject"
+      systemId := "teacms"
+      viewPolicies := siteViewPolicies }
   ]
 
 structure MutationCatalog where

@@ -13787,6 +13787,174 @@
       }
     ]
   },
+  "readPolicies": [
+    {
+      "viewPolicies": [
+        { "policy": { "kind": "public" }, "name": "entities" },
+        { "policy": { "kind": "public" }, "name": "directory" },
+        { "policy": { "kind": "public" }, "name": "jobs" },
+        { "policy": { "kind": "public" }, "name": "events" },
+        { "policy": { "kind": "public" }, "name": "news" },
+        { "policy": { "kind": "public" }, "name": "tags" },
+        {
+          "policy": {
+            "relation": "manage_imports",
+            "objectType": "system",
+            "objectId": "harbour",
+            "kind": "capability"
+          },
+          "name": "imports"
+        },
+        { "policy": { "kind": "authenticated" }, "name": "audit" },
+        {
+          "policy": {
+            "relation": "superadmin",
+            "objectType": "system",
+            "objectId": "harbour",
+            "kind": "capability"
+          },
+          "name": "roles"
+        }
+      ],
+      "systemId": "harbour",
+      "queryPolicies": [
+        { "policy": { "kind": "public" }, "name": "listEntities" },
+        { "policy": { "kind": "public" }, "name": "listJobs" },
+        { "policy": { "kind": "public" }, "name": "listEvents" },
+        { "policy": { "kind": "public" }, "name": "listNews" },
+        {
+          "policy": {
+            "relation": "manage_imports",
+            "objectType": "system",
+            "objectId": "harbour",
+            "kind": "capability"
+          },
+          "name": "listImportSources"
+        },
+        { "policy": { "kind": "authenticated" }, "name": "getCapabilities" }
+      ],
+      "orbNodeId": "do:HarbourOrbObject",
+      "id": "harbour"
+    },
+    {
+      "viewPolicies": [
+        { "policy": { "kind": "public" }, "name": "live" },
+        { "policy": { "kind": "public" }, "name": "vehicles" },
+        { "policy": { "kind": "public" }, "name": "sources" },
+        {
+          "policy": {
+            "relation": "manage_subscribers",
+            "objectType": "system",
+            "objectId": "plow",
+            "kind": "capability"
+          },
+          "name": "subscribers"
+        },
+        {
+          "policy": {
+            "relation": "manage_subscribers",
+            "objectType": "system",
+            "objectId": "plow",
+            "kind": "capability"
+          },
+          "name": "campaigns"
+        },
+        {
+          "policy": {
+            "relation": "superadmin",
+            "objectType": "system",
+            "objectId": "plow",
+            "kind": "capability"
+          },
+          "name": "access"
+        }
+      ],
+      "systemId": "plow",
+      "queryPolicies": [
+        { "policy": { "kind": "public" }, "name": "listLiveVehicles" },
+        { "policy": { "kind": "authenticated" }, "name": "getCapabilities" }
+      ],
+      "orbNodeId": "do:PlowOrbObject",
+      "id": "plow"
+    },
+    {
+      "viewPolicies": [
+        { "policy": { "kind": "public" }, "name": "folders" },
+        { "policy": { "kind": "public" }, "name": "files" },
+        { "policy": { "kind": "public" }, "name": "tags" },
+        { "policy": { "kind": "public" }, "name": "stats" },
+        { "policy": { "kind": "operator" }, "name": "admin" },
+        { "policy": { "kind": "operator" }, "name": "moderation" }
+      ],
+      "systemId": "artbin",
+      "queryPolicies": [
+        { "policy": { "kind": "public" }, "name": "listFolders" },
+        { "policy": { "kind": "public" }, "name": "getFolder" },
+        { "policy": { "kind": "public" }, "name": "listFiles" },
+        { "policy": { "kind": "public" }, "name": "listFolderTreeFiles" },
+        { "policy": { "kind": "public" }, "name": "getFile" },
+        { "policy": { "kind": "public" }, "name": "listTags" },
+        { "policy": { "kind": "public" }, "name": "stats" },
+        { "policy": { "kind": "public" }, "name": "lucky" }
+      ],
+      "orbNodeId": "do:ArtbinOrbObject",
+      "id": "artbin"
+    },
+    {
+      "viewPolicies": [
+        { "policy": { "kind": "public" }, "name": "lists" },
+        {
+          "policy": {
+            "relation": "manage_subscribers",
+            "objectType": "system",
+            "objectId": "lists",
+            "kind": "capability"
+          },
+          "name": "subscriptions"
+        },
+        {
+          "policy": {
+            "relation": "send_campaigns",
+            "objectType": "system",
+            "objectId": "lists",
+            "kind": "capability"
+          },
+          "name": "campaigns"
+        },
+        {
+          "policy": {
+            "relation": "superadmin",
+            "objectType": "system",
+            "objectId": "lists",
+            "kind": "capability"
+          },
+          "name": "access"
+        },
+        { "policy": { "kind": "authenticated" }, "name": "audit" }
+      ],
+      "systemId": "lists",
+      "queryPolicies": [
+        { "policy": { "kind": "public" }, "name": "listLists" },
+        { "policy": { "kind": "public" }, "name": "getList" },
+        { "policy": { "kind": "authenticated" }, "name": "capabilities" },
+        { "policy": { "kind": "authenticated" }, "name": "manageSnapshot" }
+      ],
+      "orbNodeId": "do:ListsOrbObject",
+      "id": "lists"
+    },
+    {
+      "viewPolicies": [
+        { "policy": { "kind": "authenticated" }, "name": "pages" },
+        { "policy": { "kind": "authenticated" }, "name": "assets" },
+        { "policy": { "kind": "authenticated" }, "name": "settings" },
+        { "policy": { "kind": "authenticated" }, "name": "members" }
+      ],
+      "systemId": "teacms",
+      "queryPolicies": [],
+      "orbNodeId": "do:SiteOrbObject",
+      "id": "site"
+    }
+  ],
   "orbs": [
     {
       "worker": "hub",
@@ -21221,6 +21389,12 @@
           "table": "jobs",
           "scopeCol": "entity_id",
           "pk": "job_id",
+          "ownerTuple": {
+            "subjectType": "entity",
+            "subjectCol": "entity_id",
+            "relation": "entity",
+            "objectType": "job"
+          },
           "name": "upsertJob",
           "lockedCols": ["job_status"],
           "kind": "upsert",
@@ -21228,7 +21402,24 @@
           "guard": { "relation": "moderator", "objectType": "entity" },
           "group": "Jobs",
           "description": "Create or update a job posting (including manual R2 PDF intake)",
-          "audits": true
+          "audits": true,
+          "argRules": [
+            {
+              "rule": {
+                "values": [
+                  "pending",
+                  "published",
+                  "hidden",
+                  "rejected",
+                  "blocked",
+                  "archived"
+                ],
+                "optional": true,
+                "kind": "enumValues"
+              },
+              "field": "job_status"
+            }
+          ]
         },
         {
           "writes": ["jobs", "imported_records"],
@@ -21245,6 +21436,12 @@
           "writes": ["jobs", "orbit_tuples"],
           "table": "jobs",
           "pk": "job_id",
+          "ownerTuple": {
+            "subjectType": "entity",
+            "subjectCol": "entity_id",
+            "relation": "entity",
+            "objectType": "job"
+          },
           "name": "deleteJob",
           "kind": "delete",
           "invalidates": ["jobs"],
@@ -21377,7 +21574,19 @@
           },
           "group": "Governance & ReBAC",
           "description": "Delegate a Zanzibar role tuple (entity#admin can grant entity#moderator)",
-          "audits": true
+          "audits": true,
+          "argRules": [
+            { "rule": { "kind": "nonEmptyString" }, "field": "entity_id" },
+            {
+              "rule": {
+                "values": ["admin", "moderator"],
+                "kind": "enumValues",
+                "authError": true
+              },
+              "field": "relation"
+            },
+            { "rule": { "kind": "trimmedDid" }, "field": "subject_did" }
+          ]
         },
         {
           "writes": ["orbit_tuples"],
@@ -21391,7 +21600,19 @@
           },
           "group": "Governance & ReBAC",
           "description": "Revoke a Zanzibar role tuple",
-          "audits": true
+          "audits": true,
+          "argRules": [
+            { "rule": { "kind": "nonEmptyString" }, "field": "entity_id" },
+            {
+              "rule": {
+                "values": ["admin", "moderator"],
+                "kind": "enumValues",
+                "authError": true
+              },
+              "field": "relation"
+            },
+            { "rule": { "kind": "trimmedDid" }, "field": "subject_did" }
+          ]
         },
         {
           "writes": ["orbit_tuples"],
@@ -21401,7 +21622,28 @@
           "guard": { "relation": "superadmin", "objectType": "system" },
           "group": "Governance & ReBAC",
           "description": "Grant a site-wide capability (e.g. manage_events) to an organization userset or DID",
-          "audits": true
+          "audits": true,
+          "argRules": [
+            {
+              "rule": {
+                "values": [
+                  "manage_entities",
+                  "manage_jobs",
+                  "manage_events",
+                  "manage_news",
+                  "manage_imports",
+                  "read_analytics"
+                ],
+                "kind": "enumValues"
+              },
+              "field": "capability"
+            },
+            {
+              "rule": { "values": ["did", "entity"], "kind": "enumValues" },
+              "field": "subject_type"
+            },
+            { "rule": { "kind": "nonEmptyString" }, "field": "subject_id" }
+          ]
         },
         {
           "writes": ["orbit_tuples"],
@@ -21411,7 +21653,28 @@
           "guard": { "relation": "superadmin", "objectType": "system" },
           "group": "Governance & ReBAC",
           "description": "Revoke a site-wide capability from an organization userset or DID",
-          "audits": true
+          "audits": true,
+          "argRules": [
+            {
+              "rule": {
+                "values": [
+                  "manage_entities",
+                  "manage_jobs",
+                  "manage_events",
+                  "manage_news",
+                  "manage_imports",
+                  "read_analytics"
+                ],
+                "kind": "enumValues"
+              },
+              "field": "capability"
+            },
+            {
+              "rule": { "values": ["did", "entity"], "kind": "enumValues" },
+              "field": "subject_type"
+            },
+            { "rule": { "kind": "nonEmptyString" }, "field": "subject_id" }
+          ]
         }
       ],
       "id": "harbour"
@@ -21648,7 +21911,17 @@
           "guard": { "relation": "superadmin", "objectType": "system" },
           "group": "Access",
           "description": "Delegate subscriber management or campaign sending to another DID",
-          "audits": true
+          "audits": true,
+          "argRules": [
+            { "rule": { "kind": "trimmedDid" }, "field": "did" },
+            {
+              "rule": {
+                "values": ["manage_subscribers", "send_campaigns"],
+                "kind": "enumValues"
+              },
+              "field": "relation"
+            }
+          ]
         },
         {
           "writes": ["orbit_tuples"],
@@ -21658,7 +21931,17 @@
           "guard": { "relation": "superadmin", "objectType": "system" },
           "group": "Access",
           "description": "Revoke a delegated Where the Plow role",
-          "audits": true
+          "audits": true,
+          "argRules": [
+            { "rule": { "kind": "trimmedDid" }, "field": "did" },
+            {
+              "rule": {
+                "values": ["manage_subscribers", "send_campaigns"],
+                "kind": "enumValues"
+              },
+              "field": "relation"
+            }
+          ]
         }
       ],
       "id": "plow"

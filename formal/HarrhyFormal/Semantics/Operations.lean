@@ -48,11 +48,11 @@ private def findTable (tables : List TableSpec) (name : String) : Option TableSp
   tables.find? fun t => t.name == name
 
 /-- Every `upsert` / `delete` op must reference a real owned table, its single-column PK,
-    valid `lockedCols` and `scopeCol`, and matching `writes` effects. -/
+    valid `lockedCols`, `scopeCol`, and `ownerTuple`, and matching `writes` effects. -/
 def allOpKindsValid (ownedTables : List TableSpec) (ops : List MutationSpec) : Bool :=
   ops.all fun op =>
     match op.kind with
-    | .custom => true
+    | .custom => op.ownerTuple.isNone
     | .upsert tableName pkCol lockedCols =>
       match findTable ownedTables tableName with
       | none => false
@@ -61,19 +61,35 @@ def allOpKindsValid (ownedTables : List TableSpec) (ops : List MutationSpec) : B
         let scopeOk := match op.scopeCol with
           | none => true
           | some sc => colNames.contains sc
+        let ownerOk := match op.ownerTuple with
+          | none => true
+          | some ot =>
+            colNames.contains ot.subjectCol &&
+            op.writes.any fun w =>
+              w.tableName == "orbit_tuples" &&
+              w.effects.contains .insert &&
+              w.effects.contains .delete
         let writesOk := op.writes.any fun w =>
           w.tableName == tableName && w.effects.contains .insert && w.effects.contains .update
         tbl.pk == [pkCol] &&
         lockedCols.all (colNames.contains ·) &&
         scopeOk &&
+        ownerOk &&
         writesOk
     | .delete tableName pkCol =>
       match findTable ownedTables tableName with
       | none => false
       | some tbl =>
+        let colNames := tbl.columns.map (·.name)
+        let ownerOk := match op.ownerTuple with
+          | none => true
+          | some ot =>
+            colNames.contains ot.subjectCol &&
+            op.writes.any fun w =>
+              w.tableName == "orbit_tuples" && w.effects.contains .delete
         let writesOk := op.writes.any fun w =>
           w.tableName == tableName && w.effects.contains .delete
-        tbl.pk == [pkCol] && writesOk
+        tbl.pk == [pkCol] && ownerOk && writesOk
 
 /-- Adversarial hardening invariant: no `upsert` operation may leave a state-machine-governed
     column unlocked (prevents bypassing state machines like `HarbourJob` via direct upsert). -/
@@ -227,5 +243,113 @@ def stepDelete (store : Store) (db : RowStore) (actor : Subject) (op : MutationS
     some (db.erase pk)
   else
     none
+
+-- ---------------------------------------------------------------------------
+-- Declarative `ownerTuple` Maintenance & `ReadPolicy` Enforcement Semantics
+-- ---------------------------------------------------------------------------
+
+/-- Canonical Zanzibar owner tuple `spec.objType:<pk>#<spec.rel>@<spec.subjectType>:<subjId>`. -/
+def ownerTupleOf (spec : OwnerTupleSpec) (pk subjId : String) : Tuple :=
+  { objType := spec.objType
+    objId := pk
+    rel := spec.rel
+    subjType := spec.subjectType
+    subjId := subjId
+    subjRel := none }
+
+/-- Automatic `ownerTuple` maintenance during `upsert`:
+    revokes `obj#rel@oldSubject` whenever `oldSubject ≠ newSubject`, then grants `obj#rel@newSubject`. -/
+def maintainOwnerTuple (store : Store) (spec : OwnerTupleSpec) (pk : String)
+    (oldSubject newSubject : Option String) : Store :=
+  let afterRevoke := match oldSubject with
+    | some oldS =>
+      if decide (newSubject ≠ some oldS) then
+        store.revoke (ownerTupleOf spec pk oldS)
+      else
+        store
+    | none => store
+  match newSubject with
+  | some newS => afterRevoke.grant (ownerTupleOf spec pk newS)
+  | none => afterRevoke
+
+/-- Automatic `ownerTuple` cleanup during `delete`: revokes `obj#rel@oldSubject`. -/
+def revokeOwnerTuple (store : Store) (spec : OwnerTupleSpec) (pk : String)
+    (oldSubject : Option String) : Store :=
+  match oldSubject with
+  | some oldS => store.revoke (ownerTupleOf spec pk oldS)
+  | none => store
+
+/-- Combined row + ReBAC tuple transition for `upsert` with automatic `op.ownerTuple` maintenance. -/
+def stepUpsertTuples (store : Store) (db : RowStore) (actor : Subject) (op : MutationSpec)
+    (pk : String) (existingScope : Option String) (inputScope : Option String) :
+    Option (RowStore × Store) :=
+  match stepUpsert store db actor op pk existingScope inputScope with
+  | none => none
+  | some db' =>
+    let prevScope := match existingScope with
+      | some s => some s
+      | none => (db.lookup pk).bind (·.scope)
+    let nextScope := match inputScope with
+      | some s2 => some s2
+      | none => prevScope
+    let store' := match op.ownerTuple with
+      | none => store
+      | some spec => maintainOwnerTuple store spec pk prevScope nextScope
+    some (db', store')
+
+/-- Combined row + ReBAC tuple transition for `delete` with automatic `op.ownerTuple` revocation. -/
+def stepDeleteTuples (store : Store) (db : RowStore) (actor : Subject) (op : MutationSpec)
+    (pk : String) (existingScope : Option String) (inputScope : Option String := none) :
+    Option (RowStore × Store) :=
+  match stepDelete store db actor op pk existingScope inputScope with
+  | none => none
+  | some db' =>
+    let prevScope := match existingScope with
+      | some s => some s
+      | none => (db.lookup pk).bind (·.scope)
+    let store' := match op.ownerTuple with
+      | none => store
+      | some spec => revokeOwnerTuple store spec pk prevScope
+    some (db', store')
+
+/-- Normalized caller principal evaluated by `checkReadPolicy` in `OrbRuntime`. -/
+structure ReadPrincipal where
+  did : Option String := none
+  isOperator : Bool := false
+  deriving DecidableEq, Repr, BEq
+
+/-- Every declared `ViewPolicySpec` list must have unique names and valid Zanzibar capability targets. -/
+def allReadPoliciesValid (model : Option ModelSpec) (specs : List ViewPolicySpec) : Bool :=
+  let names := specs.map (·.name)
+  names.eraseDups.length == names.length &&
+  specs.all fun vp =>
+    match vp.policy with
+    | .«public» | .authenticated | .operator => true
+    | .capability objType rel _ =>
+      match model with
+      | none => false
+      | some m => (lookupRewrite m objType rel).isSome
+
+/-- Centralized read/view authorization evaluator (mirrors `enforceReadPolicy` in `packages/orbit/src/orb.ts`). -/
+def checkReadPolicy (store : Store) (principal : ReadPrincipal) (policy : ReadPolicy) : Bool :=
+  match policy with
+  | .«public» => true
+  | .authenticated =>
+    match principal.did with
+    | some d => d != ""
+    | none => false
+  | .operator =>
+    match principal.did with
+    | some d => d != "" && principal.isOperator
+    | none => false
+  | .capability objType rel objIdOpt =>
+    match principal.did with
+    | none => false
+    | some d =>
+      if d == "" then
+        false
+      else
+        let targetId := objIdOpt.getD store.systemId
+        check store { subjType := "did", subjId := d } rel { objType := objType, objId := targetId }
 
 end HarrhyFormal.Semantics.Operations

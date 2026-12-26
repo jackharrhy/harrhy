@@ -27,7 +27,10 @@ export {
 export {
   createOrbMethod,
   createOrbQuery,
+  createReadPolicyAuthorize,
   defineOrb,
+  enforceReadPolicy,
+  evaluateReadPolicy,
   orbMethod,
   orbQuery,
   OrbRuntime,
@@ -55,25 +58,45 @@ export {
   type OrbQueryContext,
   type OrbQueryDef,
   type OrbQueryResult,
+  type OrbReadPolicy,
+  type OrbReadPolicyContext,
   type OrbRpcEnvelope,
   type OrbRuntimeOptions,
   type OrbSchema,
   type OrbViewResult,
   type OrbViewsMap,
   type OrbViewsOutput,
+  type ReadPolicyAuthorizeOptions,
 } from "./orb.ts";
 export {
+  applyOrbOperationInputValidation,
   assertOrbOperationSqlWrite,
   authorizeExistingRow,
+  compileOrbOperations,
   isAuthorizedRow,
   OrbLockedColumnError,
   type AuthorizedRow,
   type AuthorizeExistingRowOptions,
+  type OrbArgRule,
+  type OrbArgRuleEntry,
   type OrbOperationAuditEvent,
   type OrbOperationHook,
   type OrbOperationKind,
+  type OrbOperationsConfig,
   type OrbOperationSpec,
+  type OrbOwnerTupleSpec,
 } from "./orb-ops.ts";
+export {
+  ARTBIN_QUERY_POLICIES,
+  ARTBIN_VIEW_POLICIES,
+  HARBOUR_QUERY_POLICIES,
+  HARBOUR_VIEW_POLICIES,
+  LISTS_QUERY_POLICIES,
+  LISTS_VIEW_POLICIES,
+  PLOW_QUERY_POLICIES,
+  PLOW_VIEW_POLICIES,
+  SITE_VIEW_POLICIES,
+} from "./read-policies.gen.ts";
 export {
   createOperatorAuthorize,
   extractInputJsonSchema,
@@ -86,7 +109,10 @@ export {
 } from "./rpc.ts";
 export { DurableObjectKVStore, type OrbitKVStore } from "./store.ts";
 export {
+  extractNormalizedActorDid,
   hasRole,
+  isValidOrbDid,
+  normalizeOrbPrincipal,
   OrbAuthError,
   type JsonArray,
   type JsonObject,

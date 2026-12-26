@@ -1,6 +1,7 @@
 import { and, asc, desc, eq } from "drizzle-orm";
 import {
   createOrbMethod,
+  createReadPolicyAuthorize,
   defineOrb,
   OrbAuthError,
   orbQuery,
@@ -13,7 +14,11 @@ import {
   type OrbOperationHook,
   type OrbStorageInput,
 } from "@harrhy/orbit";
-import { orbitTuples, PLOW_REBAC_MODEL } from "@harrhy/orbit/rebac";
+import {
+  orbitTuples,
+  PLOW_REBAC_MODEL,
+  type RebacStore,
+} from "@harrhy/orbit/rebac";
 import {
   campaignBodyToBlockHtml,
   type PlowMailer,
@@ -25,7 +30,11 @@ import {
   type PlowCampaignEvent,
   type PlowCampaignState,
 } from "../plow-campaign.machine.gen.ts";
-import { PLOW_OPERATIONS } from "../plow-ops.gen.ts";
+import {
+  PLOW_OPERATIONS,
+  PLOW_QUERY_POLICIES,
+  PLOW_VIEW_POLICIES,
+} from "../plow-ops.gen.ts";
 import {
   plowCampaigns,
   plowLiveVehicles,
@@ -275,6 +284,8 @@ const PlowOrb = defineOrb({
   schema: plowSchema,
   rebac: PLOW_REBAC_MODEL,
   systemId: PLOW_SYSTEM_ID,
+  viewPolicies: PLOW_VIEW_POLICIES,
+  queryPolicies: PLOW_QUERY_POLICIES,
   operations: PLOW_OPERATIONS,
   hooks: PLOW_HOOKS,
   views: {
@@ -746,7 +757,10 @@ const PlowOrb = defineOrb({
 
     grantPlowRole: plowMethod(
       z.object({
-        did: z.string().regex(/^did:[a-z0-9]+:[a-zA-Z0-9._:%-]+$/),
+        did: z
+          .string()
+          .trim()
+          .regex(/^did:[a-z0-9]+:[a-zA-Z0-9._:%-]+$/),
         relation: z.enum(["manage_subscribers", "send_campaigns"]),
       }),
       (ctx, input) => {
@@ -807,31 +821,18 @@ export async function createPlowStore(
   storage: OrbStorageInput,
   options: PlowStoreOptions = {},
 ) {
+  let rebacRef: RebacStore | undefined;
   const runtime = new OrbRuntime(storage, PlowOrb, {
     aroundCall: options.aroundCall,
     waitUntil: options.waitUntil,
-    authorize: (principal: PlowPrincipal, action) => {
-      if (action.kind === "connect") return true;
-      const did = principal?.did?.trim() || null;
-      const hasDid = Boolean(did);
-      if (action.kind === "view") {
-        if (action.name === "live") return true;
-        if (!did) return false;
-        const caps = capabilities(did);
-        if (action.name === "subscribers") return caps.manageSubscribers;
-        if (action.name === "campaigns")
-          return caps.sendCampaigns || caps.manageSubscribers;
-        if (action.name === "access") return caps.isSuperadmin;
-        return false;
-      }
-      if (action.kind === "query") return action.isPublic || hasDid;
-      if (action.kind === "method") {
-        if (principal?.readOnly) return false;
-        return action.isPublic || hasDid;
-      }
-      return false;
-    },
+    authorize: createReadPolicyAuthorize<PlowPrincipal>({
+      viewPolicies: PLOW_VIEW_POLICIES,
+      queryPolicies: PLOW_QUERY_POLICIES,
+      getRebac: () => rebacRef,
+      systemId: PLOW_SYSTEM_ID,
+    }),
   });
+  rebacRef = runtime.rebac;
   await runtime.ensureMigrated();
   const rebac = runtime.rebac!;
   const system = { objectType: "system", objectId: PLOW_SYSTEM_ID };

@@ -669,4 +669,35 @@ test("SQL write-table conformance: all .custom operations in HarbourOrb, PlowOrb
       .toSorted();
     assert.deepEqual([...executedCustomOps].toSorted(), expectedTeaCmsCustom);
   }
+
+  // 4. Emitted AOT validateInput & ownerTuple metadata on HARBOUR_OPERATIONS / PLOW_OPERATIONS
+  assert.deepEqual(HARBOUR_OPERATIONS.upsertJob.ownerTuple, {
+    objectType: "job",
+    relation: "entity",
+    subjectType: "entity",
+    subjectCol: "entity_id",
+  });
+  assert.deepEqual(HARBOUR_OPERATIONS.deleteJob.ownerTuple, {
+    objectType: "job",
+    relation: "entity",
+    subjectType: "entity",
+    subjectCol: "entity_id",
+  });
+  assert.equal(typeof HARBOUR_OPERATIONS.grantRole.validateInput, "function");
+  assert.equal(typeof HARBOUR_OPERATIONS.revokeRole.validateInput, "function");
+  assert.equal(typeof HARBOUR_OPERATIONS.upsertJob.validateInput, "function");
+  assert.equal(typeof PLOW_OPERATIONS.grantPlowRole.validateInput, "function");
+  assert.equal(typeof PLOW_OPERATIONS.revokePlowRole.validateInput, "function");
+  assert.deepEqual(
+    HARBOUR_OPERATIONS.grantRole.validateInput({
+      entity_id: "  technl  ",
+      relation: "moderator",
+      subject_did: "  did:plc:alice  ",
+    }),
+    {
+      entity_id: "technl",
+      relation: "moderator",
+      subject_did: "did:plc:alice",
+    },
+  );
 });

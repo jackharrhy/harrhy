@@ -16,6 +16,7 @@ import {
   type OrbStorageInput,
 } from "./do-sqlite.ts";
 import {
+  applyOrbOperationInputValidation,
   compileOrbOperations,
   OrbLockedColumnError,
   type OrbOperationAuditEvent,
@@ -36,7 +37,10 @@ import {
   type OrbOperationDescriptor,
 } from "./rpc.ts";
 import {
+  extractNormalizedActorDid,
+  normalizeOrbPrincipal,
   OrbAuthError,
+  OrbValidationError,
   type JsonValue,
   type OrbBinarySink,
   type OrbEphemeralEntry,
@@ -85,25 +89,7 @@ export type OrbInputSchema<
 type InferSchemaOutput<TSchema extends OrbInputSchema<any, any>> =
   StandardSchemaV1.InferOutput<TSchema>;
 
-export class OrbValidationError extends Error {
-  readonly issues: readonly StandardSchemaV1.Issue[];
-
-  constructor(issues: readonly StandardSchemaV1.Issue[]) {
-    const summary = issues
-      .map((issue) => {
-        const path = issue.path
-          ?.map((seg) =>
-            typeof seg === "object" && seg !== null ? seg.key : seg,
-          )
-          .join(".");
-        return path ? `${path}: ${issue.message}` : issue.message;
-      })
-      .join("; ");
-    super(summary || "Invalid input");
-    this.name = "OrbValidationError";
-    this.issues = issues;
-  }
-}
+export { OrbValidationError };
 
 export async function validateOrbInput<TOutput>(
   schema: OrbInputSchema<any, TOutput>,
@@ -392,6 +378,199 @@ export function createOrbMethod<
   };
 }
 
+export type OrbReadPolicy =
+  | { readonly kind: "public" }
+  | { readonly kind: "authenticated" }
+  | { readonly kind: "operator" }
+  | {
+      readonly kind: "capability";
+      readonly objectType: string;
+      readonly relation: string;
+      readonly objectId?: string;
+    };
+
+export interface OrbReadPolicyContext {
+  readonly principal: unknown;
+  readonly rebac?: RebacStore;
+  readonly systemId?: string;
+  readonly operatorDid?: string | null;
+  readonly isOperator?: (principal: unknown, actorDid: string) => boolean;
+  readonly resolveActorDid?: (principal: unknown) => string | null;
+  readonly targetName?: string;
+}
+
+function resolveNormalizedReadActorDid(
+  ctx: OrbReadPolicyContext,
+): string | null {
+  const normalized = normalizeOrbPrincipal(ctx.principal);
+  if (ctx.resolveActorDid) {
+    const raw = ctx.resolveActorDid(normalized);
+    if (typeof raw !== "string") return null;
+    const trimmed = raw.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  return extractNormalizedActorDid(normalized);
+}
+
+/**
+ * Evaluates a Lean-verified `OrbReadPolicy` with strict fail-closed semantics:
+ * - `public`: allows all callers
+ * - `authenticated`: requires a non-empty trimmed DID
+ * - `operator`: requires a non-empty trimmed DID matching operator identity
+ * - `capability`: requires a non-empty trimmed DID holding `objectType:objectId#relation` in `rebac`
+ */
+export function evaluateReadPolicy(
+  policy: OrbReadPolicy,
+  ctx: OrbReadPolicyContext,
+): boolean {
+  switch (policy.kind) {
+    case "public":
+      return true;
+    case "authenticated":
+      return resolveNormalizedReadActorDid(ctx) !== null;
+    case "operator": {
+      const actorDid = resolveNormalizedReadActorDid(ctx);
+      if (!actorDid) return false;
+      const normalized = normalizeOrbPrincipal(ctx.principal);
+      if (ctx.isOperator) {
+        return ctx.isOperator(normalized, actorDid);
+      }
+      if (ctx.operatorDid !== undefined) {
+        const cleanOp = ctx.operatorDid?.trim() || "";
+        return cleanOp.length > 0 && actorDid === cleanOp;
+      }
+      return Boolean(
+        normalized &&
+        typeof normalized === "object" &&
+        (normalized as { isOperator?: unknown }).isOperator === true,
+      );
+    }
+    case "capability": {
+      const actorDid = resolveNormalizedReadActorDid(ctx);
+      if (!actorDid || !ctx.rebac) return false;
+      const targetId = policy.objectId ?? ctx.systemId ?? "default";
+      return (
+        ctx.rebac.check(
+          "did",
+          actorDid,
+          policy.relation,
+          policy.objectType,
+          targetId,
+        ) ||
+        (policy.objectType === "system" &&
+          ctx.rebac.check("did", actorDid, "superadmin", "system", targetId))
+      );
+    }
+    default:
+      return false;
+  }
+}
+
+/**
+ * Enforces a declarative Lean `OrbReadPolicy`, throwing `OrbAuthError` when denied.
+ */
+export function enforceReadPolicy(
+  policy: OrbReadPolicy,
+  ctx: OrbReadPolicyContext,
+): void {
+  if (evaluateReadPolicy(policy, ctx)) return;
+  const label = ctx.targetName ?? "read";
+  const actorDid = resolveNormalizedReadActorDid(ctx);
+  if (!actorDid) {
+    throw new OrbAuthError(`Authentication required for '${label}'`);
+  }
+  if (policy.kind === "operator") {
+    throw new OrbAuthError(
+      `Forbidden: operator access required for '${label}'`,
+    );
+  }
+  if (policy.kind === "capability") {
+    const targetId = policy.objectId ?? ctx.systemId ?? "default";
+    throw new OrbAuthError(
+      `Forbidden: ${actorDid} lacks ${policy.relation} on ${policy.objectType}:${targetId} for '${label}'`,
+    );
+  }
+  throw new OrbAuthError(`Unauthorized for '${label}'`);
+}
+
+export interface ReadPolicyAuthorizeOptions<TPrincipal = unknown> {
+  readonly viewPolicies?: Readonly<Record<string, OrbReadPolicy>>;
+  readonly queryPolicies?: Readonly<Record<string, OrbReadPolicy>>;
+  readonly getRebac?: () => RebacStore | undefined;
+  readonly systemId?: string;
+  readonly operatorDid?: string | null;
+  readonly isOperator?: (principal: TPrincipal, actorDid: string) => boolean;
+  readonly resolveActorDid?: (principal: TPrincipal) => string | null;
+  readonly ephemeralPolicy?: OrbReadPolicy;
+  readonly binaryPolicy?: OrbReadPolicy;
+}
+
+/**
+ * Builds an `OrbAuthorizeFn` driven by Lean-emitted `viewPolicies` / `queryPolicies`
+ * with fail-closed defaults for undeclared views, ephemeral state, and binary channels.
+ */
+export function createReadPolicyAuthorize<TPrincipal = unknown>(
+  options: ReadPolicyAuthorizeOptions<TPrincipal>,
+): OrbAuthorizeFn<TPrincipal> {
+  return (rawPrincipal, action) => {
+    const principal = normalizeOrbPrincipal(rawPrincipal);
+    if (action.kind === "connect") return true;
+    const policyCtx: OrbReadPolicyContext = {
+      principal,
+      rebac: options.getRebac?.(),
+      systemId: options.systemId,
+      operatorDid: options.operatorDid,
+      isOperator: options.isOperator as
+        | ((p: unknown, did: string) => boolean)
+        | undefined,
+      resolveActorDid: options.resolveActorDid as
+        | ((p: unknown) => string | null)
+        | undefined,
+    };
+    if (action.kind === "view") {
+      const policy =
+        options.viewPolicies && Object.hasOwn(options.viewPolicies, action.name)
+          ? options.viewPolicies[action.name]
+          : undefined;
+      return policy ? evaluateReadPolicy(policy, policyCtx) : false;
+    }
+    if (action.kind === "query") {
+      if (options.queryPolicies) {
+        const policy = Object.hasOwn(options.queryPolicies, action.name)
+          ? options.queryPolicies[action.name]
+          : undefined;
+        return policy ? evaluateReadPolicy(policy, policyCtx) : false;
+      }
+      return (
+        action.isPublic || resolveNormalizedReadActorDid(policyCtx) !== null
+      );
+    }
+    if (action.kind === "method") {
+      if (
+        principal &&
+        typeof principal === "object" &&
+        (principal as { readOnly?: unknown }).readOnly === true
+      ) {
+        return false;
+      }
+      return (
+        action.isPublic || resolveNormalizedReadActorDid(policyCtx) !== null
+      );
+    }
+    if (action.kind === "ephemeral") {
+      return options.ephemeralPolicy
+        ? evaluateReadPolicy(options.ephemeralPolicy, policyCtx)
+        : false;
+    }
+    if (action.kind === "binary") {
+      return options.binaryPolicy
+        ? evaluateReadPolicy(options.binaryPolicy, policyCtx)
+        : false;
+    }
+    return false;
+  };
+}
+
 export interface OrbDefinition<
   TSchema extends OrbSchema = OrbSchema,
   TViews extends OrbViewsMap<TSchema> = OrbViewsMap<TSchema>,
@@ -414,6 +593,8 @@ export interface OrbDefinition<
   readonly rebac?: RebacModel;
   readonly systemId?: string;
   readonly resolveActorDid?: (principal: any) => string | null;
+  readonly viewPolicies?: Readonly<Record<string, OrbReadPolicy>>;
+  readonly queryPolicies?: Readonly<Record<string, OrbReadPolicy>>;
   readonly operations?: Record<string, OrbOperationSpec>;
   readonly hooks?: Record<
     string,
@@ -495,6 +676,8 @@ export interface OrbAroundCallInfo<TPrincipal = unknown> {
 
 export interface OrbRuntimeOptions<TPrincipal = unknown> {
   authorize?: OrbAuthorizeFn<TPrincipal>;
+  operatorDid?: string | null;
+  isOperator?: (principal: TPrincipal, actorDid: string) => boolean;
   aroundCall?: <T>(
     info: OrbAroundCallInfo<TPrincipal>,
     next: () => Promise<T>,
@@ -564,6 +747,11 @@ export class OrbRuntime<
   readonly rebac?: RebacStore;
   private readonly internalDb: OrbDatabase<typeof internalSchema>;
   private readonly authorizeFn?: OrbAuthorizeFn<TPrincipal>;
+  private readonly operatorDid?: string | null;
+  private readonly isOperatorFn?: (
+    principal: TPrincipal,
+    actorDid: string,
+  ) => boolean;
   private readonly aroundCallFn?: OrbRuntimeOptions<TPrincipal>["aroundCall"];
   private readonly waitUntilFn?: (promise: Promise<unknown>) => void;
   private readonly maxMessageSize: number;
@@ -601,6 +789,8 @@ export class OrbRuntime<
     this.sql = resolveOrbSqlStorage(storage);
     this.orb = orb;
     this.authorizeFn = options?.authorize;
+    this.operatorDid = options?.operatorDid;
+    this.isOperatorFn = options?.isOperator;
     this.aroundCallFn = options?.aroundCall;
     this.waitUntilFn = options?.waitUntil;
     this.maxMessageSize = options?.maxMessageSize ?? DEFAULT_MAX_MESSAGE_SIZE;
@@ -708,9 +898,53 @@ export class OrbRuntime<
   }
 
   async checkAuthorized(
-    principal: TPrincipal,
+    rawPrincipal: TPrincipal,
     action: OrbAuthorizeAction,
   ): Promise<void> {
+    const principal = normalizeOrbPrincipal(rawPrincipal);
+    if (action.kind === "view" && this.orb.viewPolicies) {
+      if (!this.migrated && this.orb.rebac) {
+        await this.ensureMigrated();
+      }
+      const policy = Object.hasOwn(this.orb.viewPolicies, action.name)
+        ? this.orb.viewPolicies[action.name]
+        : undefined;
+      if (!policy) {
+        throw new OrbAuthError(`Unauthorized for view '${action.name}'`);
+      }
+      enforceReadPolicy(policy, {
+        principal,
+        rebac: this.rebac,
+        systemId: this.orb.systemId,
+        operatorDid: this.operatorDid,
+        isOperator: this.isOperatorFn as
+          | ((p: unknown, did: string) => boolean)
+          | undefined,
+        resolveActorDid: this.orb.resolveActorDid,
+        targetName: `view:${action.name}`,
+      });
+    } else if (action.kind === "query" && this.orb.queryPolicies) {
+      if (!this.migrated && this.orb.rebac) {
+        await this.ensureMigrated();
+      }
+      const policy = Object.hasOwn(this.orb.queryPolicies, action.name)
+        ? this.orb.queryPolicies[action.name]
+        : undefined;
+      if (!policy) {
+        throw new OrbAuthError(`Unauthorized for query '${action.name}'`);
+      }
+      enforceReadPolicy(policy, {
+        principal,
+        rebac: this.rebac,
+        systemId: this.orb.systemId,
+        operatorDid: this.operatorDid,
+        isOperator: this.isOperatorFn as
+          | ((p: unknown, did: string) => boolean)
+          | undefined,
+        resolveActorDid: this.orb.resolveActorDid,
+        targetName: `query:${action.name}`,
+      });
+    }
     if (!this.authorizeFn) return;
     const allowed = await this.authorizeFn(principal, action);
     if (!allowed) {
@@ -789,8 +1023,15 @@ export class OrbRuntime<
 
   async readView<K extends Extract<keyof TViews, string>>(
     name: K,
+    principal?: TPrincipal,
   ): Promise<OrbViewResult<TViews, K>> {
     await this.ensureMigrated();
+    if (arguments.length >= 2) {
+      await this.checkAuthorized(principal as TPrincipal, {
+        kind: "view",
+        name,
+      });
+    }
     const fn = this.orb.views[name];
     if (!fn) throw new Error(`Unknown view: ${name}`);
     return (await fn(this.db)) as OrbViewResult<TViews, K>;
@@ -880,12 +1121,13 @@ export class OrbRuntime<
   async invoke(
     op: string,
     input: unknown,
-    principal: OrbInvokePrincipal | null,
+    rawPrincipal: OrbInvokePrincipal | null,
     env?: TEnv,
   ): Promise<unknown> {
     if (typeof op !== "string") {
       throw new OrbUnknownOperationError(String(op));
     }
+    const principal = normalizeOrbPrincipal(rawPrincipal);
     const queries = this.orb.queries;
     const isQuery = Boolean(queries && Object.hasOwn(queries, op));
     const isMethod = Object.hasOwn(this.orb.methods, op);
@@ -898,21 +1140,11 @@ export class OrbRuntime<
       return this.callQuery(principal as TPrincipal, op, input, env);
     }
 
-    if (
-      !principal ||
-      typeof principal.did !== "string" ||
-      !principal.did.trim()
-    ) {
+    if (!principal || typeof principal.did !== "string" || !principal.did) {
       throw new OrbAuthError("Authentication required for Orb mutation");
     }
 
-    const trimmedDid = principal.did.trim();
-    const normalizedPrincipal =
-      trimmedDid === principal.did
-        ? principal
-        : { ...principal, did: trimmedDid };
-
-    return this.callMethod(normalizedPrincipal as TPrincipal, op, input, env);
+    return this.callMethod(principal as TPrincipal, op, input, env);
   }
 
   async callQuery<K extends Extract<keyof TQueries, string>>(
@@ -928,11 +1160,12 @@ export class OrbRuntime<
     env?: TEnv,
   ): Promise<unknown>;
   async callQuery(
-    principal: TPrincipal,
+    rawPrincipal: TPrincipal,
     queryName: string,
     rawArg: unknown,
     env?: TEnv,
   ): Promise<unknown> {
+    const principal = normalizeOrbPrincipal(rawPrincipal);
     const def =
       this.orb.queries && Object.hasOwn(this.orb.queries, queryName)
         ? this.orb.queries[queryName]
@@ -988,17 +1221,22 @@ export class OrbRuntime<
   }
 
   private async invokeMethod(
-    principal: TPrincipal,
+    rawPrincipal: TPrincipal,
     methodName: string,
     rawArg: unknown,
     env: TEnv | undefined,
     via: OrbCallTransport,
   ): Promise<unknown> {
+    const principal = normalizeOrbPrincipal(rawPrincipal);
     const def = Object.hasOwn(this.orb.methods, methodName)
       ? this.orb.methods[methodName]
       : undefined;
     if (!def) throw new Error(`Unknown method: ${methodName}`);
     const isPublic = Boolean(def.public);
+    const opSpec =
+      this.orb.operations && Object.hasOwn(this.orb.operations, methodName)
+        ? this.orb.operations[methodName]
+        : undefined;
 
     const exec = async (): Promise<unknown> => {
       await this.ensureMigrated();
@@ -1008,9 +1246,21 @@ export class OrbRuntime<
         isPublic,
       });
 
+      const preValidatedArg =
+        opSpec &&
+        (opSpec.validateInput || opSpec.argRules) &&
+        rawArg !== null &&
+        typeof rawArg === "object" &&
+        !Array.isArray(rawArg)
+          ? applyOrbOperationInputValidation(
+              opSpec,
+              rawArg as Record<string, unknown>,
+            )
+          : rawArg;
+
       const parsedArg = def.input
-        ? await validateOrbInput(def.input, rawArg)
-        : rawArg;
+        ? await validateOrbInput(def.input, preValidatedArg)
+        : preValidatedArg;
       const invalidated = new Set<Extract<keyof TViews, string>>();
       const ctx: OrbContext<TPrincipal, Extract<keyof TViews, string>, TEnv> = {
         db: this.db,
@@ -1043,9 +1293,14 @@ export class OrbRuntime<
    * Can be passed directly to `newWebSocketRpcSession` or an in-memory `RpcSession`.
    */
   createRpcTarget(
-    peer: OrbPeer<TPrincipal, TEnv>,
+    rawPeer: OrbPeer<TPrincipal, TEnv>,
     options?: { onClose?: () => void },
   ): { target: RpcTarget & OrbSessionApi; dispose(): void } {
+    const normalizedPrincipal = normalizeOrbPrincipal(rawPeer.principal);
+    const peer =
+      normalizedPrincipal === rawPeer.principal
+        ? rawPeer
+        : { ...rawPeer, principal: normalizedPrincipal };
     return buildOrbRpcSession({
       orb: this.orb,
       pollIntervalMs: this.pollIntervalMs,
@@ -1073,9 +1328,14 @@ export class OrbRuntime<
    */
   async acceptWebSocket(
     webSocket: WebSocket,
-    peer: OrbPeer<TPrincipal, TEnv>,
+    rawPeer: OrbPeer<TPrincipal, TEnv>,
     rpcOptions?: RpcSessionOptions,
   ): Promise<{ dispose(): void }> {
+    const normalizedPrincipal = normalizeOrbPrincipal(rawPeer.principal);
+    const peer =
+      normalizedPrincipal === rawPeer.principal
+        ? rawPeer
+        : { ...rawPeer, principal: normalizedPrincipal };
     await this.checkAuthorized(peer.principal, { kind: "connect" });
     await this.ensureMigrated();
     let root: Disposable | undefined;
