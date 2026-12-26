@@ -263,14 +263,18 @@ async function handleFormMutation(
 const refShellStyles = css({
   display: "grid",
   gridTemplateColumns: "232px minmax(0, 1fr)",
-  height: "calc(100vh - 52px)",
+  height: "calc(100dvh - 48px)",
   minHeight: "540px",
+  position: "relative",
+  overflow: "hidden",
   background: "var(--hui-canvas, #f4f2ee)",
   color: "var(--hui-ink, #1d1b19)",
   fontFamily: "var(--hui-font-ui, Inter, system-ui, sans-serif)",
-  "@media (max-width: 820px)": {
-    gridTemplateColumns: "1fr",
-    height: "auto",
+  "& .ref-drawer-backdrop": {
+    display: "none",
+  },
+  "& .ref-mobile-only": {
+    display: "none",
   },
   "& .ref-sidebar": {
     display: "flex",
@@ -278,6 +282,102 @@ const refShellStyles = css({
     borderRight: "1px solid var(--hui-border, #e7e4df)",
     background: "var(--hui-surface, #fbfaf8)",
     minHeight: 0,
+  },
+  "@media (max-width: 820px)": {
+    gridTemplateColumns: "minmax(0, 1fr)",
+    minHeight: 0,
+    height: "calc(100dvh - 44px)",
+    "& .ref-mobile-only": {
+      display: "inline-flex",
+    },
+    "& .ref-desktop-only": {
+      display: "none",
+    },
+    "& .ref-drawer-backdrop": {
+      position: "fixed",
+      inset: 0,
+      background: "rgba(20, 18, 15, 0.42)",
+      zIndex: 55,
+      opacity: 0,
+      pointerEvents: "none",
+      transition: "opacity 160ms ease",
+      display: "block",
+    },
+    "&[data-drawer-open='1'] .ref-drawer-backdrop": {
+      opacity: 1,
+      pointerEvents: "auto",
+    },
+    "& .ref-sidebar": {
+      position: "fixed",
+      top: 0,
+      left: 0,
+      bottom: 0,
+      width: "min(84vw, 300px)",
+      zIndex: 60,
+      boxShadow: "0 12px 36px rgba(20, 18, 15, 0.24)",
+      transform: "translateX(-100%)",
+      transition: "transform 180ms ease",
+      paddingBottom: "env(safe-area-inset-bottom, 0px)",
+    },
+    "&[data-drawer-open='1'] .ref-sidebar": {
+      transform: "translateX(0)",
+    },
+    "& .ref-input": {
+      fontSize: "16px",
+      padding: "8px 10px",
+    },
+    "& .ref-board-item": {
+      padding: "11px 12px",
+      fontSize: "14px",
+    },
+    "& .ref-toolbar": {
+      flexWrap: "nowrap",
+      padding: "6px 10px",
+      gap: "6px",
+    },
+    "& .ref-toolbar-group": {
+      flexWrap: "nowrap",
+      minWidth: 0,
+    },
+    "& .ref-toolbar-title-group": {
+      flex: "1 1 auto",
+      minWidth: 0,
+      overflow: "hidden",
+    },
+    "& .ref-board-title": {
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+      whiteSpace: "nowrap",
+      margin: 0,
+      fontSize: "13.5px",
+    },
+    "& .ref-add-tools": {
+      position: "fixed",
+      left: "50%",
+      bottom: "calc(12px + env(safe-area-inset-bottom, 0px))",
+      transform: "translateX(-50%)",
+      zIndex: 25,
+      maxWidth: "calc(100vw - 20px)",
+      overflowX: "auto",
+      flexWrap: "nowrap",
+      padding: "6px",
+      borderRadius: "12px",
+      background: "rgba(251, 250, 248, 0.94)",
+      backdropFilter: "blur(10px)",
+      border: "1px solid var(--hui-border, #dedad3)",
+      boxShadow: "0 8px 24px rgba(20, 18, 15, 0.16)",
+      gap: "6px",
+    },
+    "& .ref-add-tools .ref-btn": {
+      minHeight: "38px",
+      padding: "7px 11px",
+      fontSize: "13px",
+      flexShrink: 0,
+    },
+    "& .ref-btn": {
+      minHeight: "34px",
+      padding: "6px 10px",
+    },
   },
   "& .ref-sidebar-head": {
     padding: "12px 14px",
@@ -551,12 +651,21 @@ export const refPlugin = defineSitePlugin({
               : null;
 
           return renderHtml(
-            <div mix={refShellStyles}>
-              <aside class="ref-sidebar">
+            <div mix={refShellStyles} data-ref-shell data-drawer-open="0">
+              <div class="ref-drawer-backdrop" data-ref-drawer-backdrop />
+              <aside class="ref-sidebar" aria-label="Reference boards">
                 <div class="ref-sidebar-head">
                   <div class="ref-sidebar-title">
-                    <span>Boards</span>
-                    <span>{snapshot.boards.length}</span>
+                    <span>Boards ({snapshot.boards.length})</span>
+                    <button
+                      type="button"
+                      class="ref-btn ref-mobile-only"
+                      data-ref-drawer-close
+                      aria-label="Close boards drawer"
+                      style="min-height:28px;padding:2px 8px"
+                    >
+                      ×
+                    </button>
                   </div>
                   <form
                     method="post"
@@ -606,36 +715,54 @@ export const refPlugin = defineSitePlugin({
                 {activeBoard && activeData ? (
                   <>
                     <header class="ref-toolbar">
-                      <div class="ref-toolbar-group">
+                      <div class="ref-toolbar-group ref-toolbar-title-group">
+                        <button
+                          type="button"
+                          class="ref-btn ref-mobile-only"
+                          data-ref-drawer-open
+                          aria-label="Open boards list"
+                        >
+                          ☰ Boards
+                        </button>
                         <h2 class="ref-board-title">{activeBoard.title}</h2>
-                        <button
-                          type="button"
-                          class="ref-btn"
-                          data-ref-add-note
-                          data-ref-add-text
-                        >
-                          + Note
-                        </button>
-                        <button type="button" class="ref-btn" data-ref-add-link>
-                          + Link
-                        </button>
-                        <button
-                          type="button"
-                          class="ref-btn"
-                          data-ref-add-image
-                        >
-                          + Image
-                        </button>
-                        <button
-                          type="button"
-                          class="ref-btn"
-                          data-ref-add-group
-                        >
-                          + Group
-                        </button>
-                        <button type="button" class="ref-btn" data-ref-connect>
-                          Connect
-                        </button>
+                        <div class="ref-toolbar-group ref-add-tools">
+                          <button
+                            type="button"
+                            class="ref-btn"
+                            data-ref-add-note
+                            data-ref-add-text
+                          >
+                            + Note
+                          </button>
+                          <button
+                            type="button"
+                            class="ref-btn"
+                            data-ref-add-link
+                          >
+                            + Link
+                          </button>
+                          <button
+                            type="button"
+                            class="ref-btn"
+                            data-ref-add-image
+                          >
+                            + Image
+                          </button>
+                          <button
+                            type="button"
+                            class="ref-btn"
+                            data-ref-add-group
+                          >
+                            + Group
+                          </button>
+                          <button
+                            type="button"
+                            class="ref-btn"
+                            data-ref-connect
+                          >
+                            Connect
+                          </button>
+                        </div>
                         <input
                           type="file"
                           accept="image/*"
@@ -645,13 +772,24 @@ export const refPlugin = defineSitePlugin({
                       </div>
 
                       <div class="ref-toolbar-group">
-                        <button type="button" class="ref-btn" data-ref-zoom-out>
+                        <button
+                          type="button"
+                          class="ref-btn ref-desktop-only"
+                          data-ref-zoom-out
+                        >
                           −
                         </button>
-                        <span class="ref-zoom-label" data-ref-zoom>
+                        <span
+                          class="ref-zoom-label ref-desktop-only"
+                          data-ref-zoom
+                        >
                           100%
                         </span>
-                        <button type="button" class="ref-btn" data-ref-zoom-in>
+                        <button
+                          type="button"
+                          class="ref-btn ref-desktop-only"
+                          data-ref-zoom-in
+                        >
                           +
                         </button>
                         <button type="button" class="ref-btn" data-ref-fit>
@@ -738,6 +876,13 @@ export const refPlugin = defineSitePlugin({
                   </>
                 ) : (
                   <div class="ref-empty">
+                    <button
+                      type="button"
+                      class="ref-btn ref-btn-primary ref-mobile-only"
+                      data-ref-drawer-open
+                    >
+                      ☰ Open Boards
+                    </button>
                     <h2 style="margin:0;font-size:15px;color:#1d1b19">
                       No boards yet
                     </h2>

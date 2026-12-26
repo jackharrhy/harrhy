@@ -304,6 +304,16 @@ const rootStyles = css({
     opacity: 1,
     pointerEvents: "auto",
   },
+  "@media (pointer: coarse)": {
+    "& .hb-resize-handle": {
+      width: "24px",
+      height: "24px",
+      right: "-10px",
+      bottom: "-10px",
+      borderRadius: "6px",
+      boxShadow: "0 2px 6px rgba(0, 0, 0, 0.18)",
+    },
+  },
   "& .hb-inspector": {
     position: "absolute",
     top: "12px",
@@ -322,6 +332,51 @@ const rootStyles = css({
     userSelect: "text",
     cursor: "default",
     overflow: "hidden",
+  },
+  "@media (max-width: 820px)": {
+    "& .hb-inspector": {
+      top: "auto",
+      left: 0,
+      right: 0,
+      bottom: 0,
+      width: "100%",
+      maxWidth: "100%",
+      maxHeight: "62dvh",
+      borderRadius: "14px 14px 0 0",
+      borderLeft: "none",
+      borderRight: "none",
+      borderBottom: "none",
+      boxShadow: "0 -10px 32px rgba(20, 18, 15, 0.18)",
+      paddingBottom: "env(safe-area-inset-bottom, 0px)",
+    },
+    "& .hb-inspector-head": {
+      padding: "12px 16px",
+    },
+    "& .hb-inspector-close": {
+      width: "36px",
+      height: "36px",
+      fontSize: "22px",
+      display: "inline-flex",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    "& .hb-inspector-input, & .hb-inspector-textarea": {
+      fontSize: "16px",
+    },
+    "& .hb-swatch": {
+      width: "30px",
+      height: "30px",
+    },
+    "& .hb-inspector-btn, & .hb-inspector-danger": {
+      padding: "10px 14px",
+      fontSize: "14px",
+    },
+    "& .hb-inspector-preview": {
+      maxHeight: "180px",
+    },
+    "& .hb-inspector-embed": {
+      height: "240px",
+    },
   },
   "& .hb-inspector[hidden]": {
     display: "none",

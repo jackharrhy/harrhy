@@ -679,9 +679,45 @@ export function mountInteractiveBoard(
 
   let drag: ActiveDrag | null = null;
 
+  // Active touch pointers for 2-finger pinch-to-zoom and midpoint panning
+  const activeTouches = new Map<number, { x: number; y: number }>();
+  let pinchState: {
+    dist: number;
+    midX: number;
+    midY: number;
+  } | null = null;
+
+  function computePinch(): { dist: number; midX: number; midY: number } | null {
+    if (activeTouches.size < 2) return null;
+    const pts = [...activeTouches.values()];
+    const a = pts[0]!;
+    const b = pts[1]!;
+    return {
+      dist: Math.hypot(b.x - a.x, b.y - a.y),
+      midX: (a.x + b.x) / 2,
+      midY: (a.y + b.y) / 2,
+    };
+  }
+
   root.addEventListener(
     "pointerdown",
     (event) => {
+      if (event.pointerType === "touch") {
+        activeTouches.set(event.pointerId, {
+          x: event.clientX,
+          y: event.clientY,
+        });
+        if (activeTouches.size >= 2) {
+          // Cancel any in-progress 1-finger pan/drag and transition into pinch-zoom
+          if (drag) {
+            drag = null;
+            delete root.dataset.panning;
+          }
+          pinchState = computePinch();
+          event.preventDefault();
+          return;
+        }
+      }
       if (event.button !== 0) return;
       const target = event.target as HTMLElement | null;
       if (!target) return;
@@ -777,6 +813,36 @@ export function mountInteractiveBoard(
   root.addEventListener(
     "pointermove",
     (event) => {
+      if (event.pointerType === "touch" && activeTouches.has(event.pointerId)) {
+        activeTouches.set(event.pointerId, {
+          x: event.clientX,
+          y: event.clientY,
+        });
+        if (activeTouches.size >= 2) {
+          const next = computePinch();
+          if (next && pinchState && pinchState.dist > 1) {
+            event.preventDefault();
+            const dx = next.midX - pinchState.midX;
+            const dy = next.midY - pinchState.midY;
+            const cam = viewport.camera;
+            viewport.set({
+              ...cam,
+              offsetX: cam.offsetX + dx,
+              offsetY: cam.offsetY + dy,
+            });
+            const factor = next.dist / pinchState.dist;
+            if (Number.isFinite(factor) && factor > 0.2 && factor < 5) {
+              const rect = root.getBoundingClientRect();
+              viewport.zoomAt(factor, {
+                x: next.midX - rect.left,
+                y: next.midY - rect.top,
+              });
+            }
+          }
+          pinchState = next;
+          return;
+        }
+      }
       if (!drag) return;
       if (drag.kind === "pan") {
         drag.move(event);
@@ -806,6 +872,15 @@ export function mountInteractiveBoard(
   );
 
   function finishDrag(event: PointerEvent): void {
+    if (event.pointerType === "touch") {
+      activeTouches.delete(event.pointerId);
+      if (activeTouches.size < 2) {
+        pinchState = null;
+      } else {
+        pinchState = computePinch();
+        return;
+      }
+    }
     if (!drag) return;
     const finished = drag;
     drag = null;

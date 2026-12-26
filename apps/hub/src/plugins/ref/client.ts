@@ -38,6 +38,27 @@ async function postJson(
 }
 
 function bootRefBoard(): void {
+  const shell = document.querySelector<HTMLElement>("[data-ref-shell]");
+  if (shell) {
+    const setDrawer = (open: boolean) => {
+      shell.dataset.drawerOpen = open ? "1" : "0";
+    };
+    for (const btn of shell.querySelectorAll("[data-ref-drawer-open]")) {
+      btn.addEventListener("click", () => setDrawer(true));
+    }
+    shell
+      .querySelector("[data-ref-drawer-close]")
+      ?.addEventListener("click", () => setDrawer(false));
+    shell
+      .querySelector("[data-ref-drawer-backdrop]")
+      ?.addEventListener("click", () => setDrawer(false));
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && shell.dataset.drawerOpen === "1") {
+        setDrawer(false);
+      }
+    });
+  }
+
   const dataEl = document.getElementById("ref-board-data");
   const root = document.querySelector<HTMLElement>("[data-board-root]");
   if (!dataEl || !root) return;
