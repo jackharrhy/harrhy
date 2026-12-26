@@ -82,6 +82,11 @@
 		redir https://siliconharbour.dev{uri} 301
 	}
 
+	@andrew_redir host andrew.harrhy.xyz
+	handle @andrew_redir {
+		redir https://andrewgossecomposer.com{uri} 301
+	}
+
 	@ref host ref.harrhy.xyz
 	handle @ref {
 		@ref_board path_regexp board ^/boards?/([0-9a-fA-F-]+)
@@ -98,7 +103,7 @@
 		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80}
 	}
 
-	@hub host artbin.harrhy.xyz plow.harrhy.xyz 4orm.harrhy.xyz lists.harrhy.xyz teacms.harrhy.xyz auth.harrhy.xyz andrew.harrhy.xyz luke.harrhy.xyz ui.harrhy.xyz
+	@hub host artbin.harrhy.xyz plow.harrhy.xyz 4orm.harrhy.xyz lists.harrhy.xyz teacms.harrhy.xyz auth.harrhy.xyz luke.harrhy.xyz ui.harrhy.xyz
 	handle @hub {
 		encode zstd gzip
 		respond /api/dev/* 404
@@ -203,7 +208,7 @@
 		plow plow.harrhy.xyz
 		teacms teacms.harrhy.xyz
 		cms teacms.harrhy.xyz
-		andrew andrew.harrhy.xyz
+		andrew andrewgossecomposer.com
 		luke luke.harrhy.xyz
 		lists lists.harrhy.xyz
 		4orm 4orm.harrhy.xyz
