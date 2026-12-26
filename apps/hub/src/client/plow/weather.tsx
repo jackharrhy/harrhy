@@ -1,5 +1,7 @@
 /** ECCC radar loop, weather warning areas and St. John's conditions on the map. */
-import maplibregl from "maplibre-gl";
+import { ReactiveStore, useStore } from "@harrhy/orbit/remix";
+import type maplibregl from "maplibre-gl";
+import { createRoot, on, type Handle } from "remix/component";
 import {
   ALERT_TYPES,
   RADAR_TILE_MAX_ZOOM,
@@ -46,7 +48,6 @@ const REFRESH_MS = 2 * 60_000;
 const WEATHER_CSS = `
 .plow-radar-ctrl { display: flex; align-items: center; gap: 6px; height: 29px; padding: 0 8px 0 0;
   background: #fff; font: 11px/1 system-ui, sans-serif; color: #475569; }
-.plow-radar-ctrl[hidden] { display: none; }
 .maplibregl-ctrl-group.plow-radar-ctrl button { display: grid; place-items: center; border: 0; background: none; padding: 0; cursor: pointer; }
 .maplibregl-ctrl-group.plow-radar-ctrl .plow-radar-play { width: 29px; height: 29px; color: #1f2933; border-right: 1px solid #e2e8f0; }
 .plow-radar-play svg { width: 11px; height: 11px; fill: currentColor; }
@@ -96,49 +97,118 @@ const ABOVE = [
   "plow-power-fill",
 ];
 
-const remember = (key: string, value: string) => {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Not remembered; still applied.
-  }
-};
-const recall = (key: string) => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-
-const PLAY_ICON = `<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 0.5v9l8-4.5z"/></svg>`;
-const PAUSE_ICON = `<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5h3v9H1zM6 0.5h3v9H6z"/></svg>`;
-
 const agoShort = (at: number) => {
   const mins = Math.max(1, Math.round((Date.now() - at) / 60_000));
   return mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} hr ago`;
 };
 
-const $ = <T,>(id: string) =>
-  document.getElementById(id) as unknown as T | null;
+interface ActiveRadarFrame {
+  at: number;
+  url: string;
+  id: string;
+}
+
+class RadarPlaybackState extends ReactiveStore {
+  shown = false;
+  playing = false;
+  loading = false;
+  frames: readonly ActiveRadarFrame[] = [];
+  current = 0;
+}
+
+function RadarPlaybackBar(
+  handle: Handle<{
+    state: RadarPlaybackState;
+    onTogglePlay(): void;
+    onSelectStep(index: number): void;
+  }>,
+) {
+  useStore(handle, handle.props.state);
+
+  return () => {
+    const { state, onTogglePlay, onSelectStep } = handle.props;
+    if (!state.shown) return null;
+    const frame = state.frames[state.current];
+    const isLatest = state.current === state.frames.length - 1;
+    const whenText = state.loading
+      ? "Loading…"
+      : !frame
+        ? ""
+        : isLatest
+          ? agoShort(frame.at)
+          : CLOCK.format(frame.at);
+
+    return (
+      <div class="maplibregl-ctrl-group plow-radar-ctrl">
+        <button
+          type="button"
+          class="plow-radar-play"
+          aria-label={
+            state.playing ? "Pause radar" : "Play the past two hours of radar"
+          }
+          mix={on("click", onTogglePlay)}
+        >
+          {state.playing ? (
+            <svg viewBox="0 0 10 10" aria-hidden="true">
+              <path d="M1 0.5h3v9H1zM6 0.5h3v9H6z" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 10 10" aria-hidden="true">
+              <path d="M1.5 0.5v9l8-4.5z" />
+            </svg>
+          )}
+        </button>
+        <div
+          class="plow-radar-steps"
+          role="group"
+          aria-label="Radar scans, past two hours"
+        >
+          {state.frames.map((f, index) => (
+            <button
+              key={f.at}
+              type="button"
+              aria-current={index === state.current ? "true" : "false"}
+              aria-label={`Radar at ${CLOCK.format(f.at)}`}
+              mix={on("click", () => onSelectStep(index))}
+            />
+          ))}
+        </div>
+        <span class="plow-radar-when">{whenText}</span>
+      </div>
+    );
+  };
+}
+
+export interface WeatherHooks {
+  beforeOpen(): void;
+  beforeId: string;
+  overlays: Overlays;
+  radarEnabled: boolean;
+  alertsEnabled: boolean;
+  onWeatherUpdate(info: {
+    nowText: string;
+    alertTypes: ReadonlySet<string>;
+  }): void;
+}
+
+export interface WeatherLayer {
+  close(): void;
+  setVisible(on: boolean): void;
+  setRadarEnabled(on: boolean): void;
+  setAlertsEnabled(on: boolean): void;
+}
 
 export function installWeather(
   map: maplibregl.Map,
-  hooks: { beforeOpen(): void; beforeId: string; overlays: Overlays },
-): { close(): void; setVisible(on: boolean): void } {
-  const radarToggle = $<HTMLInputElement>("plow-radar-toggle");
-  const key = $<HTMLElement>("plow-radar-key");
-  const alertsToggle = $<HTMLInputElement>("plow-alerts-toggle");
-  const nowLine = $<HTMLElement>("plow-weather-now");
-
-  if (radarToggle) radarToggle.checked = recall("plow:radar") === "on";
-  if (alertsToggle) alertsToggle.checked = recall("plow:alerts") !== "off";
-
+  hooks: WeatherHooks,
+): WeatherLayer {
   const style = document.createElement("style");
   style.textContent = WEATHER_CSS;
   document.head.appendChild(style);
 
   let visible = true;
+  let radarEnabled = hooks.radarEnabled;
+  let alertsEnabled = hooks.alertsEnabled;
   let snapshot: Snapshot | null = null;
   let popup: maplibregl.Popup | null = null;
 
@@ -172,53 +242,58 @@ export function installWeather(
     hooks.beforeId,
   );
 
-  // ── Radar: the latest scan, still, like a weather app. Play steps through the
-  // past two hours once and stops on now; the slider picks any scan. ──
-  let frames: { at: number; url: string; id: string }[] = [];
+  // ── Radar playback control (Remix 3 component mounted into MapLibre IControl) ──
+  let frames: ActiveRadarFrame[] = [];
   let current = 0;
   let playing = false;
   let timer: number | undefined;
+  const playbackState = new RadarPlaybackState();
 
-  const ctrl = document.createElement("div");
-  ctrl.className = "maplibregl-ctrl maplibregl-ctrl-group plow-radar-ctrl";
-  ctrl.hidden = true;
-  const playButton = document.createElement("button");
-  playButton.type = "button";
-  playButton.className = "plow-radar-play";
-  const steps = document.createElement("div");
-  steps.className = "plow-radar-steps";
-  steps.setAttribute("role", "group");
-  steps.setAttribute("aria-label", "Radar scans, past two hours");
-  const label = document.createElement("span");
-  label.className = "plow-radar-when";
-  ctrl.appendChild(playButton);
-  ctrl.appendChild(steps);
-  ctrl.appendChild(label);
+  const ctrlHost = document.createElement("div");
+  ctrlHost.className = "maplibregl-ctrl";
+  const ctrlRoot = createRoot(ctrlHost);
+  ctrlRoot.render(
+    <RadarPlaybackBar
+      state={playbackState}
+      onTogglePlay={() => {
+        if (playing) {
+          playing = false;
+        } else {
+          playing = true;
+          if (current === frames.length - 1) current = 0;
+        }
+        showFrame(current);
+        schedule();
+      }}
+      onSelectStep={(index) => {
+        playing = false;
+        window.clearTimeout(timer);
+        showFrame(index);
+      }}
+    />,
+  );
+  ctrlRoot.flush();
   map.addControl(
-    { onAdd: () => ctrl, onRemove: () => ctrl.remove() },
+    {
+      onAdd: () => ctrlHost,
+      onRemove: () => {
+        ctrlRoot.dispose();
+        ctrlHost.remove();
+      },
+    },
     "bottom-left",
   );
-  playButton.addEventListener("click", () => {
-    if (playing) {
-      playing = false;
-    } else {
-      playing = true;
-      // From the start, unless already part way back in time.
-      if (current === frames.length - 1) current = 0;
-    }
-    showFrame(current);
-    schedule();
-  });
-  steps.addEventListener("click", (e) => {
-    const i = (e.target as HTMLElement).closest("button")?.dataset.step;
-    if (i === undefined) return;
-    playing = false;
-    window.clearTimeout(timer);
-    showFrame(Number(i));
-  });
 
-  const radarOn = () =>
-    visible && (radarToggle?.checked ?? false) && frames.length > 0;
+  const radarOn = () => visible && radarEnabled && frames.length > 0;
+
+  function syncPlaybackUi(loading = false) {
+    playbackState.shown = radarOn();
+    playbackState.playing = playing;
+    playbackState.loading = loading;
+    playbackState.frames = frames;
+    playbackState.current = current;
+    playbackState.notify();
+  }
 
   function syncFrames() {
     if (!snapshot) return;
@@ -260,21 +335,10 @@ export function installWeather(
             "raster-fade-duration": 0,
           },
         },
-        // Under the alerts, so warnings outline the precipitation.
         "plow-alerts-fill",
       );
       return { ...f, id };
     });
-    steps.replaceChildren(
-      ...frames.map((f, i) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.dataset.step = String(i);
-        b.setAttribute("aria-label", `Radar at ${CLOCK.format(f.at)}`);
-        return b;
-      }),
-    );
-    // A new scan arriving moves the view to it, unless someone is looking back.
     showFrame(
       atLatest && !playing
         ? frames.length - 1
@@ -284,30 +348,17 @@ export function installWeather(
 
   function showFrame(i: number) {
     current = Math.max(0, i);
-    const on = radarOn();
+    const enabled = radarOn();
     frames.forEach((f, j) => {
-      // Still, only the scan on screen fetches tiles; playing fetches every scan at once.
-      const wanted = on && (j === current || playing);
+      const wanted = enabled && (j === current || playing);
       map.setLayoutProperty(f.id, "visibility", wanted ? "visible" : "none");
       map.setPaintProperty(
         f.id,
         "raster-opacity",
-        on && j === current ? RADAR_OPACITY : 0,
+        enabled && j === current ? RADAR_OPACITY : 0,
       );
     });
-    ctrl.hidden = !on;
-    if (key) key.hidden = !(radarToggle?.checked ?? false);
-    const f = frames[current];
-    const latest = current === frames.length - 1;
-    steps
-      .querySelectorAll("button")
-      .forEach((b, j) => b.setAttribute("aria-current", String(j === current)));
-    label.textContent = !f ? "" : latest ? agoShort(f.at) : CLOCK.format(f.at);
-    playButton.innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
-    playButton.setAttribute(
-      "aria-label",
-      playing ? "Pause radar" : "Play the past two hours of radar",
-    );
+    syncPlaybackUi(false);
   }
 
   function schedule() {
@@ -316,7 +367,6 @@ export function installWeather(
     timer = window.setTimeout(advance, FRAME_MS);
   }
 
-  /** Steps forward once the next scan's tiles are in; stops on the latest. */
   function advance() {
     if (!radarOn() || !playing) return;
     const next = frames[current + 1];
@@ -326,7 +376,7 @@ export function installWeather(
       return;
     }
     if (!map.isSourceLoaded(next.id)) {
-      label.textContent = "Loading…";
+      syncPlaybackUi(true);
       timer = window.setTimeout(advance, 150);
       return;
     }
@@ -341,10 +391,10 @@ export function installWeather(
   document.addEventListener("visibilitychange", schedule);
 
   function applyAlerts() {
-    const on = visible && (alertsToggle?.checked ?? true);
+    const enabled = visible && alertsEnabled;
     for (const id of ["plow-alerts-fill", "plow-alerts-line"])
-      map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
-    if (!on) close();
+      map.setLayoutProperty(id, "visibility", enabled ? "visible" : "none");
+    if (!enabled) close();
   }
 
   function apply() {
@@ -371,21 +421,14 @@ export function installWeather(
         },
       })),
     } as unknown as Parameters<maplibregl.GeoJSONSource["setData"]>[0]);
-    // The legend lists only the kinds of warning in effect.
     const types = new Set(s.alerts.map((a) => a.type));
-    for (const row of document.querySelectorAll<HTMLElement>(
-      "[data-alert-type]",
-    ))
-      row.hidden = !types.has(row.dataset.alertType ?? "");
-    const none = $<HTMLElement>("plow-alerts-none");
-    if (none) none.hidden = types.size > 0;
-    if (nowLine) {
-      const text = s.conditions ? conditionsText(s.conditions) : "";
-      nowLine.hidden = !text;
-      nowLine.textContent = text
-        ? `St. John's: ${text}. ${ago(s.conditions!.observed_at)}.`
-        : "";
-    }
+    const condText = s.conditions ? conditionsText(s.conditions) : "";
+    hooks.onWeatherUpdate({
+      nowText: condText
+        ? `St. John's: ${condText}. ${ago(s.conditions!.observed_at)}.`
+        : "",
+      alertTypes: types,
+    });
     syncFrames();
     apply();
   }
@@ -400,17 +443,6 @@ export function installWeather(
   }
   void load();
   window.setInterval(() => void load(), REFRESH_MS);
-
-  radarToggle?.addEventListener("change", () => {
-    remember("plow:radar", radarToggle.checked ? "on" : "off");
-    playing = false;
-    current = frames.length - 1;
-    apply();
-  });
-  alertsToggle?.addEventListener("change", () => {
-    remember("plow:alerts", alertsToggle.checked ? "on" : "off");
-    applyAlerts();
-  });
 
   function close() {
     const p = popup;
@@ -453,9 +485,19 @@ export function installWeather(
 
   return {
     close,
-    setVisible(on) {
-      visible = on;
+    setVisible(enabled) {
+      visible = enabled;
       apply();
+    },
+    setRadarEnabled(enabled) {
+      radarEnabled = enabled;
+      playing = false;
+      current = Math.max(0, frames.length - 1);
+      apply();
+    },
+    setAlertsEnabled(enabled) {
+      alertsEnabled = enabled;
+      applyAlerts();
     },
   };
 }

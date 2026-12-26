@@ -1,3 +1,5 @@
+import { detectMimeType as detectStandardMimeType } from "remix/mime";
+
 export const ARTBIN_FILE_KINDS = [
   "texture",
   "model",
@@ -118,25 +120,16 @@ const EXTENSION_TO_KIND: ReadonlyMap<string, ArtbinFileKind> = (() => {
   return map;
 })();
 
-const EXTENSION_MIME_TYPES: Readonly<Record<string, string>> = {
+/**
+ * Quake / id Tech / Source game-asset MIME overrides where `remix/mime` either
+ * lacks an entry or assigns a non-game media type (e.g. `.bsp`, `.wad`, `.map`).
+ */
+const GAME_ASSET_MIME_TYPES: Readonly<Record<string, string>> = {
   // Game & legacy textures
   wal: "image/x-wal",
   pcx: "image/x-pcx",
-  tga: "image/x-tga",
   vtf: "image/x-vtf",
   dds: "image/x-dds",
-  // Standard images
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  bmp: "image/bmp",
-  svg: "image/svg+xml",
-  ico: "image/x-icon",
-  avif: "image/avif",
-  tif: "image/tiff",
-  tiff: "image/tiff",
   exr: "image/x-exr",
   hdr: "image/vnd.radiance",
 
@@ -157,17 +150,10 @@ const EXTENSION_MIME_TYPES: Readonly<Record<string, string>> = {
   aas32_flybot: "application/x-aas",
   aas_cat: "application/x-aas",
   aas_mech: "application/x-aas",
-  zip: "application/zip",
-  "7z": "application/x-7z-compressed",
-  rar: "application/vnd.rar",
-  tar: "application/x-tar",
-  gz: "application/gzip",
   tgz: "application/gzip",
-  bz2: "application/x-bzip2",
-  xz: "application/x-xz",
   zst: "application/zstd",
 
-  // 3D models
+  // Game 3D models
   mdl: "model/x-mdl",
   md2: "model/x-md2",
   md3: "model/x-md3",
@@ -176,47 +162,11 @@ const EXTENSION_MIME_TYPES: Readonly<Record<string, string>> = {
   ase: "model/x-ase",
   iqm: "model/x-iqm",
   lwo: "model/x-lwo",
-  gltf: "model/gltf+json",
-  glb: "model/gltf-binary",
-  obj: "model/obj",
-  mtl: "model/mtl",
-  stl: "model/stl",
-  dae: "model/vnd.collada+xml",
   ply: "application/x-ply",
-  fbx: "application/octet-stream",
-  blend: "application/x-blender",
 
-  // Audio
-  wav: "audio/wav",
-  mp3: "audio/mpeg",
-  ogg: "audio/ogg",
-  oga: "audio/ogg",
-  opus: "audio/opus",
-  flac: "audio/flac",
-  m4a: "audio/mp4",
-  aac: "audio/aac",
-  aiff: "audio/x-aiff",
-  aif: "audio/x-aiff",
-  mid: "audio/midi",
-  midi: "audio/midi",
-
-  // Text & config (including id Tech / Source shaders and scripts)
-  html: "text/html",
-  htm: "text/html",
-  xhtml: "application/xhtml+xml",
+  // id Tech / Source configs, shaders & scripts
   cfg: "text/plain",
-  txt: "text/plain",
-  md: "text/markdown",
-  json: "application/json",
-  xml: "application/xml",
-  ini: "text/plain",
-  yaml: "application/yaml",
-  yml: "application/yaml",
-  toml: "application/toml",
   rc: "text/plain",
-  conf: "text/plain",
-  csv: "text/csv",
-  def: "text/plain",
   mtr: "text/plain",
   script: "text/plain",
   gui: "text/plain",
@@ -248,7 +198,11 @@ function extractExtension(filename: string): string {
 export function detectMimeType(filename: string): string {
   const ext = extractExtension(filename);
   if (!ext) return "application/octet-stream";
-  return EXTENSION_MIME_TYPES[ext] ?? "application/octet-stream";
+  return (
+    GAME_ASSET_MIME_TYPES[ext] ??
+    detectStandardMimeType(ext) ??
+    "application/octet-stream"
+  );
 }
 
 export function detectFileKind(

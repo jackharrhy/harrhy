@@ -1,5 +1,6 @@
 import type { PdsSession } from "@harrhy/atproto";
 import type { OrbDefinition, OrbMethodDef, OrbViewsMap } from "@harrhy/orbit";
+import { createCrossOriginGuard } from "@harrhy/orbit/http";
 import type { SiteId } from "./router.ts";
 
 export interface SitePluginComponentSpec {
@@ -178,16 +179,17 @@ export function pageNeedsCrossOriginIsolation(
   return false;
 }
 
+const publicFormOriginGuard = createCrossOriginGuard({ allowBearer: false });
+
 /**
- * Built-in Origin check + honeypot guard for public plugin POST endpoints.
+ * Built-in cross-origin (`Sec-Fetch-Site` + `Origin`) check + honeypot guard for public plugin POST endpoints.
  */
 export function verifyPublicFormPost(
   request: Request,
   url: URL,
   honeypotValue?: string | null,
 ): { ok: true } | { ok: false; status: number; error: string } {
-  const origin = request.headers.get("Origin");
-  if (origin && origin !== url.origin) {
+  if (publicFormOriginGuard.check(request, url)) {
     return {
       ok: false,
       status: 403,

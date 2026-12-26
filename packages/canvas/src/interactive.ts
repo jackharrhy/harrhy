@@ -1,26 +1,51 @@
+import { uid } from "@harrhy/orbit/std";
+import { createElement, createRoot } from "remix/component";
 import {
   anchorForSide,
   autoSidesForEdge,
   displaySiteName,
   isImageFilePath,
+  isPlayableVideoLink,
 } from "./canvas.tsx";
 import { connectorPath, nodeStyle } from "./geometry.ts";
 import { BoardImageLoader } from "./images.ts";
 import {
-  JSON_CANVAS_PRESET_COLORS,
+  canonicalPreviewUrlKey,
+  cleanLinkUrl,
+  fitMediaDimensions,
+  lookupLinkPreview,
   resolveCanvasColorCss,
+  sanitizePreviewImageUrl,
   type BoardLinkPreview,
   type JsonCanvasDocument,
   type JsonCanvasEdge,
+  type JsonCanvasLinkNode,
   type JsonCanvasNode,
 } from "./json-canvas.ts";
+import {
+  BoardOverlays,
+  type BoardOverlaysProps,
+} from "./overlays/BoardOverlays.tsx";
+import { embedForUrl } from "./overlays/embed.ts";
 import { attachViewport } from "./viewport.ts";
 
+export interface BoardNodeMove {
+  id: string;
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+}
+
 export interface InteractiveBoardCallbacks {
-  onMoveNodes?: (
-    moves: Array<{ id: string; x: number; y: number }>,
+  onMoveNodes?: (moves: BoardNodeMove[]) => Promise<void> | void;
+  onUpsertNode?: (
+    node: JsonCanvasNode,
+    options?: { unfurl?: boolean },
   ) => Promise<void> | void;
-  onUpsertNode?: (node: JsonCanvasNode) => Promise<void> | void;
+  onRefreshLinkPreview?: (
+    node: JsonCanvasLinkNode,
+  ) => Promise<BoardLinkPreview | null | undefined> | void;
   onDeleteNode?: (nodeId: string) => Promise<void> | void;
   onUpsertEdge?: (edge: JsonCanvasEdge) => Promise<void> | void;
   onDeleteEdge?: (edgeId: string) => Promise<void> | void;
@@ -28,8 +53,13 @@ export interface InteractiveBoardCallbacks {
     file: File,
     position: { x: number; y: number },
   ) => Promise<JsonCanvasNode | null>;
+  onPasteText?: (
+    text: string,
+    position: { x: number; y: number },
+  ) => Promise<void> | void;
   onZoomChange?: (scale: number) => void;
   onConnectModeChange?: (active: boolean) => void;
+  onError?: (message: string) => void;
 }
 
 export interface InteractiveBoardOptions extends InteractiveBoardCallbacks {
@@ -39,98 +69,95 @@ export interface InteractiveBoardOptions extends InteractiveBoardCallbacks {
   signal?: AbortSignal;
 }
 
+export interface AddBoardNodeOptions {
+  select?: boolean;
+  autoSize?: boolean;
+  loading?: boolean;
+  focusEditor?: boolean;
+}
+
 export interface InteractiveBoardHandle {
   fit(): void;
   zoomBy(factor: number): void;
   setConnectMode(active: boolean): void;
   toggleConnectMode(): boolean;
-  addNode(node: JsonCanvasNode, select?: boolean): void;
-  setLinkPreview(url: string, preview: BoardLinkPreview): void;
+  addNode(node: JsonCanvasNode, options?: boolean | AddBoardNodeOptions): void;
+  setNodeLoading(nodeId: string, loading: boolean): void;
+  setLinkPreview(
+    url: string,
+    preview: BoardLinkPreview,
+    options?: { autoSize?: boolean },
+  ): void;
   centerWorldPoint(): { x: number; y: number };
   destroy(): void;
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-function uid(prefix: string): string {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function embedFor(value: string): { url: string; title: string } | null {
-  try {
-    const url = new URL(value);
-    const host = url.hostname.replace(/^www\./, "");
-    if (host === "x.com" || host === "twitter.com") {
-      const id = /\/(?:i\/web\/)?status\/(\d+)/.exec(url.pathname)?.[1];
-      if (id) {
-        return {
-          url: `https://platform.twitter.com/embed/Tweet.html?id=${id}&dnt=true`,
-          title: "Twitter post",
-        };
-      }
-    }
-    if (
-      host === "youtube.com" ||
-      host === "m.youtube.com" ||
-      host === "youtu.be"
-    ) {
-      const id =
-        host === "youtu.be"
-          ? url.pathname.slice(1)
-          : (url.searchParams.get("v") ??
-            /\/shorts\/([^/]+)/.exec(url.pathname)?.[1]);
-      if (id && /^[A-Za-z0-9_-]{11}$/.test(id)) {
-        return {
-          url: `https://www.youtube-nocookie.com/embed/${id}`,
-          title: "YouTube video",
-        };
-      }
-    }
-    if (host === "instagram.com") {
-      const match = /^\/(p|reel)\/([A-Za-z0-9_-]+)/.exec(url.pathname);
-      if (match) {
-        return {
-          url: `https://www.instagram.com/${match[1]}/${match[2]}/embed/captioned/`,
-          title: "Instagram post",
-        };
-      }
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
 function isEditableTarget(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
     (target.tagName === "INPUT" ||
       target.tagName === "TEXTAREA" ||
+      target.tagName === "SELECT" ||
       target.isContentEditable)
   );
 }
 
-function applyNodeStyle(el: HTMLElement, node: JsonCanvasNode): void {
-  let x = node.x;
-  let y = node.y;
-  let width = node.width;
-  let height = node.height;
-  if (node.type === "link") {
-    const img = el.querySelector<HTMLImageElement>(".hb-link-img");
-    if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
-      const fit = Math.min(
-        width / img.naturalWidth,
-        height / img.naturalHeight,
-      );
-      const fittedW = img.naturalWidth * fit;
-      const fittedH = img.naturalHeight * fit;
-      x = node.x + (node.width - fittedW) / 2;
-      y = node.y + (node.height - fittedH) / 2;
-      width = fittedW;
-      height = fittedH;
-    }
+function isDefaultLinkBox(node: JsonCanvasNode): boolean {
+  return (
+    node.type === "link" &&
+    ((node.width === 300 && node.height === 180) ||
+      (node.width === 320 && node.height === 200))
+  );
+}
+
+export function computeAutoSizedNodeBounds(
+  node: JsonCanvasNode,
+  naturalWidth: number,
+  naturalHeight: number,
+  flagged: boolean,
+): { x: number; y: number; width: number; height: number } | null {
+  if (node.type !== "link" || naturalWidth <= 0 || naturalHeight <= 0) {
+    return null;
   }
-  const pos = nodeStyle({ x, y, width, height });
+  const curRatio = node.width / Math.max(1, node.height);
+  const mediaRatio = naturalWidth / naturalHeight;
+  const ratioMismatch =
+    Math.abs(mediaRatio - curRatio) / Math.max(0.01, curRatio) > 0.06;
+
+  if (!flagged && !(isDefaultLinkBox(node) && ratioMismatch)) {
+    return null;
+  }
+  const fitted = fitMediaDimensions(naturalWidth, naturalHeight);
+  if (fitted.width === node.width && fitted.height === node.height) {
+    return null;
+  }
+  const cx = node.x + node.width / 2;
+  const cy = node.y + node.height / 2;
+  return {
+    x: Math.round(cx - fitted.width / 2),
+    y: Math.round(cy - fitted.height / 2),
+    width: fitted.width,
+    height: fitted.height,
+  };
+}
+
+function isMobileLayout(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(max-width: 820px)").matches
+  );
+}
+
+function hasDraggedFiles(event: DragEvent): boolean {
+  const types = event.dataTransfer?.types;
+  return Boolean(types && Array.from(types).includes("Files"));
+}
+
+function applyNodeStyle(el: HTMLElement, node: JsonCanvasNode): void {
+  const pos = nodeStyle(node);
   el.style.left = pos.left;
   el.style.top = pos.top;
   el.style.width = pos.width;
@@ -141,42 +168,137 @@ function applyNodeStyle(el: HTMLElement, node: JsonCanvasNode): void {
   el.style.borderColor = accent && node.type === "group" ? accent : "";
 }
 
-function propertyRow(label: string, value: string | HTMLElement): HTMLElement {
-  const row = document.createElement("div");
-  row.className = "hb-inspector-row";
-  const span = document.createElement("span");
-  span.textContent = label;
-  const strong =
-    typeof value === "string" ? document.createElement("strong") : value;
-  if (typeof value === "string") strong.textContent = value;
-  row.appendChild(span);
-  row.appendChild(strong);
-  return row;
+function createPlayBadgeElement(): HTMLElement {
+  const badge = document.createElement("span");
+  badge.className = "hb-play-badge";
+  badge.setAttribute("aria-hidden", "true");
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("fill", "currentColor");
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute(
+    "d",
+    "M5.2 3.4a.8.8 0 0 1 1.22-.68l6.4 4.6a.8.8 0 0 1 0 1.36l-6.4 4.6A.8.8 0 0 1 5.2 12.6V3.4Z",
+  );
+  svg.appendChild(path);
+  badge.appendChild(svg);
+  return badge;
+}
+
+function createLinkFallbackBox(
+  node: JsonCanvasLinkNode,
+  preview: BoardLinkPreview | undefined,
+  loading: boolean,
+): HTMLElement {
+  const site = displaySiteName(node.url, preview?.siteName);
+  const playable = isPlayableVideoLink(node.url, preview);
+  const box = document.createElement("div");
+  box.className = "hb-link-fallback";
+
+  const metaRow = document.createElement("div");
+  metaRow.className = "hb-link-meta-row";
+  const s = document.createElement("span");
+  s.className = "hb-link-site";
+  s.textContent = site;
+  metaRow.appendChild(s);
+  if (playable) {
+    const tag = document.createElement("span");
+    tag.className = "hb-link-video-tag";
+    tag.textContent = "▶ Video";
+    metaRow.appendChild(tag);
+  }
+  box.appendChild(metaRow);
+
+  const t = document.createElement("strong");
+  t.className = "hb-link-title";
+  t.textContent =
+    site === "Twitter"
+      ? "Post"
+      : preview?.title || node.url.replace(/^https?:\/\//, "");
+  box.appendChild(t);
+
+  if (loading) {
+    const status = document.createElement("span");
+    status.className = "hb-link-loading";
+    status.textContent = "Unfurling preview…";
+    box.appendChild(status);
+  }
+  return box;
+}
+
+function ensureBoardScaffold(root: HTMLElement): {
+  world: HTMLElement;
+  nodesLayer: HTMLElement;
+  edgesSvg: SVGSVGElement;
+  overlaysHost: HTMLElement;
+} {
+  let world = root.querySelector<HTMLElement>("[data-board-world]");
+  if (!world) {
+    world = document.createElement("div");
+    world.className = "hb-world";
+    world.dataset.boardWorld = "";
+    root.appendChild(world);
+  }
+
+  let edgesSvg = world.querySelector<SVGSVGElement>("[data-board-edges]");
+  if (!edgesSvg) {
+    edgesSvg = document.createElementNS(SVG_NS, "svg");
+    edgesSvg.setAttribute("class", "hb-edges");
+    edgesSvg.setAttribute("data-board-edges", "");
+    edgesSvg.setAttribute("width", "1");
+    edgesSvg.setAttribute("height", "1");
+    edgesSvg.setAttribute("aria-hidden", "true");
+    const defs = document.createElementNS(SVG_NS, "defs");
+    const marker = document.createElementNS(SVG_NS, "marker");
+    marker.setAttribute("id", "hb-arrow");
+    marker.setAttribute("viewBox", "0 0 10 10");
+    marker.setAttribute("refX", "8");
+    marker.setAttribute("refY", "5");
+    marker.setAttribute("markerWidth", "6");
+    marker.setAttribute("markerHeight", "6");
+    marker.setAttribute("orient", "auto-start-reverse");
+    const arrowPath = document.createElementNS(SVG_NS, "path");
+    arrowPath.setAttribute("d", "M 0 1.5 L 10 5 L 0 8.5 z");
+    arrowPath.setAttribute("fill", "#78736c");
+    marker.appendChild(arrowPath);
+    defs.appendChild(marker);
+    edgesSvg.appendChild(defs);
+    world.appendChild(edgesSvg);
+  }
+
+  let nodesLayer = world.querySelector<HTMLElement>("[data-board-nodes]");
+  if (!nodesLayer) {
+    nodesLayer = document.createElement("div");
+    nodesLayer.dataset.boardNodes = "";
+    world.appendChild(nodesLayer);
+  }
+
+  let overlaysHost = root.querySelector<HTMLElement>("[data-board-overlays]");
+  if (!overlaysHost) {
+    overlaysHost = document.createElement("div");
+    overlaysHost.dataset.boardOverlays = "";
+    // Migrate any static non-wrapped overlays if present
+    for (const legacy of Array.from(
+      root.querySelectorAll(
+        ":scope > [data-board-connect-banner], :scope > [data-board-dropzone], :scope > [data-board-inspector]",
+      ),
+    )) {
+      legacy.remove();
+    }
+    root.appendChild(overlaysHost);
+  }
+
+  return { world, nodesLayer, edgesSvg, overlaysHost };
 }
 
 export function mountInteractiveBoard(
   root: HTMLElement,
   options: InteractiveBoardOptions,
 ): InteractiveBoardHandle {
-  const world = root.querySelector<HTMLElement>("[data-board-world]");
-  const nodesLayer = root.querySelector<HTMLElement>("[data-board-nodes]");
-  const edgesSvg = root.querySelector<SVGSVGElement>("[data-board-edges]");
-  const inspectorPanel = root.querySelector<HTMLElement>(
-    "[data-board-inspector]",
-  );
-  const inspectorKind = root.querySelector<HTMLElement>(
-    "[data-board-inspector-kind]",
-  );
-  const inspectorBody = root.querySelector<HTMLElement>(
-    "[data-board-inspector-body]",
-  );
-  const inspectorClose = root.querySelector<HTMLButtonElement>(
-    "[data-board-inspector-close]",
-  );
-
-  if (!world || !nodesLayer || !edgesSvg) {
-    throw new Error("@harrhy/canvas: missing required [data-board-*] elements");
-  }
+  const { world, nodesLayer, edgesSvg, overlaysHost } =
+    ensureBoardScaffold(root);
 
   const abort = new AbortController();
   const signal = options.signal
@@ -190,14 +312,33 @@ export function mountInteractiveBoard(
   const edges = new Map<string, JsonCanvasEdge>(
     options.canvas.edges.map((e) => [e.id, { ...e }]),
   );
-  const linkPreviews: Record<string, BoardLinkPreview> = {
-    ...options.linkPreviews,
-  };
+  const linkPreviews = new Map<string, BoardLinkPreview>();
+  for (const [rawKey, preview] of Object.entries(options.linkPreviews ?? {})) {
+    if (!preview) continue;
+    const normalized: BoardLinkPreview = {
+      ...preview,
+      imageUrl: sanitizePreviewImageUrl(preview.imageUrl),
+    };
+    linkPreviews.set(rawKey, normalized);
+    const canonical = canonicalPreviewUrlKey(rawKey);
+    if (canonical) linkPreviews.set(canonical, normalized);
+    const previewCanonical = canonicalPreviewUrlKey(preview.url);
+    if (previewCanonical) linkPreviews.set(previewCanonical, normalized);
+  }
+
+  const autoSizeNodeIds = new Set<string>();
+  const loadingNodeIds = new Set<string>();
 
   let selectedNodeId: string | null = null;
   let selectedEdgeId: string | null = null;
+  let inspectorOpen = false;
+  let focusToken = 0;
+  let autoExpandEmbed = false;
   let connectMode = false;
   let connectSourceId: string | null = null;
+
+  const overlayRoot = createRoot(overlaysHost);
+  signal.addEventListener("abort", () => overlayRoot.dispose(), { once: true });
 
   const viewport = attachViewport(root, world, {
     wheelMode: options.wheelMode ?? (() => "pan"),
@@ -214,12 +355,183 @@ export function mountInteractiveBoard(
     });
   }
 
+  function persistNodeBounds(node: JsonCanvasNode): void {
+    if (options.onMoveNodes) {
+      void options.onMoveNodes([
+        {
+          id: node.id,
+          x: node.x,
+          y: node.y,
+          width: node.width,
+          height: node.height,
+        },
+      ]);
+    } else {
+      void options.onUpsertNode?.(node, { unfurl: false });
+    }
+  }
+
+  function renderOverlays(): void {
+    if (signal.aborted) return;
+    const selectedNode = selectedNodeId
+      ? (nodes.get(selectedNodeId) ?? null)
+      : null;
+    const selectedEdge = selectedEdgeId
+      ? (edges.get(selectedEdgeId) ?? null)
+      : null;
+    const selectedPreview =
+      selectedNode?.type === "link"
+        ? lookupLinkPreview(linkPreviews, selectedNode.url)
+        : undefined;
+    const selectedLoading = selectedNode
+      ? loadingNodeIds.has(selectedNode.id)
+      : false;
+
+    const overlayProps: BoardOverlaysProps = {
+      connectMode,
+      connectHasSource: Boolean(connectSourceId),
+      onCancelConnect: () => setConnectMode(false),
+      inspectorOpen,
+      selectedNode: selectedNode ? { ...selectedNode } : null,
+      selectedPreview,
+      selectedLoading,
+      selectedEdge: selectedEdge ? { ...selectedEdge } : null,
+      focusToken,
+      autoExpandEmbed,
+      canRefreshPreview: Boolean(options.onRefreshLinkPreview),
+      onCloseInspector: () => selectNode(null),
+      onUpdateNode: (next, commit) => {
+        nodes.set(next.id, next);
+        renderNodes();
+        renderOverlays();
+        if (commit) {
+          void options.onUpsertNode?.(next, { unfurl: false });
+        }
+      },
+      onChangeLinkUrl: (nodeId, nextUrl) => {
+        const cur = nodes.get(nodeId);
+        if (!cur || cur.type !== "link" || cur.url === nextUrl) return;
+        const next: JsonCanvasLinkNode = { ...cur, url: nextUrl };
+        nodes.set(next.id, next);
+        autoSizeNodeIds.add(next.id);
+        loadingNodeIds.add(next.id);
+        const curEl = nodesLayer.querySelector<HTMLElement>(
+          `[data-node-id="${CSS.escape(next.id)}"]`,
+        );
+        if (curEl) {
+          const oldImg = curEl.querySelector("img");
+          if (oldImg) images.forget(oldImg);
+          curEl.replaceWith(createNodeElement(next));
+        }
+        renderOverlays();
+        void Promise.resolve(
+          options.onUpsertNode?.(next, { unfurl: true }),
+        ).finally(() => {
+          if (loadingNodeIds.has(next.id)) {
+            setNodeLoading(next.id, false);
+          }
+        });
+      },
+      onRefreshPreview: options.onRefreshLinkPreview
+        ? async (linkNode) => {
+            setNodeLoading(linkNode.id, true);
+            try {
+              const refreshed = await options.onRefreshLinkPreview?.(linkNode);
+              if (refreshed) {
+                setLinkPreview(linkNode.url, refreshed, { autoSize: true });
+              } else {
+                setNodeLoading(linkNode.id, false);
+              }
+            } catch {
+              setNodeLoading(linkNode.id, false);
+            }
+          }
+        : undefined,
+      onDeleteNode: (nodeId) => deleteSelectedNode(nodeId),
+      onUpdateEdge: (next, commit) => {
+        edges.set(next.id, next);
+        renderEdges();
+        renderOverlays();
+        if (commit) {
+          void options.onUpsertEdge?.(next);
+        }
+      },
+      onDeleteEdge: (edgeId) => deleteSelectedEdge(edgeId),
+      onValidationError: options.onError,
+    };
+    overlayRoot.render(createElement(BoardOverlays, overlayProps));
+    overlayRoot.flush();
+  }
+
+  function applyNaturalMediaSize(
+    nodeId: string,
+    naturalWidth: number,
+    naturalHeight: number,
+  ): void {
+    const cur = nodes.get(nodeId);
+    if (!cur) return;
+    const flagged = autoSizeNodeIds.has(nodeId);
+    const nextBounds = computeAutoSizedNodeBounds(
+      cur,
+      naturalWidth,
+      naturalHeight,
+      flagged,
+    );
+    autoSizeNodeIds.delete(nodeId);
+    if (!nextBounds) return;
+
+    cur.x = nextBounds.x;
+    cur.y = nextBounds.y;
+    cur.width = nextBounds.width;
+    cur.height = nextBounds.height;
+
+    const el = nodesLayer.querySelector<HTMLElement>(
+      `[data-node-id="${CSS.escape(cur.id)}"]`,
+    );
+    if (el) applyNodeStyle(el, cur);
+    renderEdges();
+    if (selectedNodeId === cur.id) {
+      renderOverlays();
+    }
+    persistNodeBounds(cur);
+  }
+
+  function replaceBrokenLinkImage(nodeId: string, img: HTMLImageElement): void {
+    images.forget(img);
+    const cur = nodes.get(nodeId);
+    if (!cur || cur.type !== "link") return;
+    const preview = lookupLinkPreview(linkPreviews, cur.url);
+    const fallback = createLinkFallbackBox(
+      cur,
+      preview ? { ...preview, imageUrl: null } : undefined,
+      loadingNodeIds.has(cur.id),
+    );
+    const mediaWrap = img.closest(".hb-link-media") ?? img;
+    mediaWrap.replaceWith(fallback);
+  }
+
+  function replaceBrokenFileImage(nodeId: string, img: HTMLImageElement): void {
+    images.forget(img);
+    const cur = nodes.get(nodeId);
+    if (!cur || cur.type !== "file") return;
+    const fallback = document.createElement("div");
+    fallback.className = "hb-file-fallback";
+    fallback.textContent = cur.file.split("/").pop() ?? cur.file;
+    img.replaceWith(fallback);
+  }
+
   function createNodeElement(node: JsonCanvasNode): HTMLElement {
     const el = document.createElement("div");
     el.className = "hb-node";
     el.dataset.nodeId = node.id;
     el.dataset.type = node.type;
     if (selectedNodeId === node.id) el.dataset.selected = "1";
+    if (connectMode && connectSourceId === node.id) {
+      el.dataset.connectSource = "1";
+    }
+    if (loadingNodeIds.has(node.id)) {
+      el.dataset.loading = "1";
+    }
     applyNodeStyle(el, node);
 
     if (node.type === "group") {
@@ -236,6 +548,9 @@ export function mountInteractiveBoard(
         img.alt = node.file.split("/").pop() ?? "image";
         img.decoding = "async";
         img.draggable = false;
+        img.addEventListener("error", () => {
+          replaceBrokenFileImage(node.id, img);
+        });
         images.load(img, node.file);
         el.appendChild(img);
       } else {
@@ -245,7 +560,7 @@ export function mountInteractiveBoard(
         el.appendChild(fallback);
       }
     } else if (node.type === "link") {
-      const preview = linkPreviews[node.url];
+      const preview = lookupLinkPreview(linkPreviews, node.url);
       const site = displaySiteName(node.url, preview?.siteName);
       if (preview?.videoUrl) {
         const video = document.createElement("video");
@@ -256,8 +571,15 @@ export function mountInteractiveBoard(
         video.src = preview.videoUrl;
         if (preview.imageUrl) video.poster = preview.imageUrl;
         video.setAttribute("aria-label", `${site} video`);
+        video.addEventListener("loadedmetadata", () => {
+          if (video.videoWidth > 0 && video.videoHeight > 0) {
+            applyNaturalMediaSize(node.id, video.videoWidth, video.videoHeight);
+          }
+        });
         el.appendChild(video);
       } else if (preview?.imageUrl) {
+        const mediaWrap = document.createElement("div");
+        mediaWrap.className = "hb-link-media";
         const img = document.createElement("img");
         img.className = "hb-link-img";
         img.alt = site;
@@ -265,26 +587,23 @@ export function mountInteractiveBoard(
         img.referrerPolicy = "no-referrer";
         img.draggable = false;
         img.addEventListener("load", () => {
-          const cur = nodes.get(node.id);
-          if (cur) applyNodeStyle(el, cur);
+          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+            applyNaturalMediaSize(node.id, img.naturalWidth, img.naturalHeight);
+          }
+        });
+        img.addEventListener("error", () => {
+          replaceBrokenLinkImage(node.id, img);
         });
         images.load(img, preview.imageUrl);
-        el.appendChild(img);
+        mediaWrap.appendChild(img);
+        if (isPlayableVideoLink(node.url, preview)) {
+          mediaWrap.appendChild(createPlayBadgeElement());
+        }
+        el.appendChild(mediaWrap);
       } else {
-        const box = document.createElement("div");
-        box.className = "hb-link-fallback";
-        const s = document.createElement("span");
-        s.className = "hb-link-site";
-        s.textContent = site;
-        const t = document.createElement("strong");
-        t.className = "hb-link-title";
-        t.textContent =
-          site === "Twitter"
-            ? "Post"
-            : preview?.title || node.url.replace(/^https?:\/\//, "");
-        box.appendChild(s);
-        box.appendChild(t);
-        el.appendChild(box);
+        el.appendChild(
+          createLinkFallbackBox(node, preview, loadingNodeIds.has(node.id)),
+        );
       }
     } else {
       const body = document.createElement("div");
@@ -302,7 +621,7 @@ export function mountInteractiveBoard(
 
   function renderNodes(): void {
     const existing = new Map<string, HTMLElement>();
-    for (const child of Array.from(nodesLayer!.children)) {
+    for (const child of Array.from(nodesLayer.children)) {
       const el = child as HTMLElement;
       if (el.dataset.nodeId) existing.set(el.dataset.nodeId, el);
     }
@@ -323,6 +642,16 @@ export function mountInteractiveBoard(
         applyNodeStyle(cur, node);
         if (selectedNodeId === node.id) cur.dataset.selected = "1";
         else delete cur.dataset.selected;
+        if (connectMode && connectSourceId === node.id) {
+          cur.dataset.connectSource = "1";
+        } else {
+          delete cur.dataset.connectSource;
+        }
+        if (loadingNodeIds.has(node.id)) {
+          cur.dataset.loading = "1";
+        } else {
+          delete cur.dataset.loading;
+        }
         if (node.type === "text") {
           const body = cur.querySelector<HTMLElement>(".hb-text-body");
           if (body && body.textContent !== node.text) {
@@ -343,13 +672,13 @@ export function mountInteractiveBoard(
           }
         }
       } else {
-        nodesLayer!.appendChild(createNodeElement(node));
+        nodesLayer.appendChild(createNodeElement(node));
       }
     }
   }
 
   function renderEdges(): void {
-    for (const child of Array.from(edgesSvg!.children)) {
+    for (const child of Array.from(edgesSvg.children)) {
       if (child.tagName.toLowerCase() !== "defs") child.remove();
     }
     for (const edge of edges.values()) {
@@ -390,262 +719,63 @@ export function mountInteractiveBoard(
         text.textContent = edge.label;
         g.appendChild(text);
       }
-      edgesSvg!.appendChild(g);
+      edgesSvg.appendChild(g);
     }
-  }
-
-  function renderColorSwatches(
-    node: JsonCanvasNode,
-    container: HTMLElement,
-  ): void {
-    const swatches = document.createElement("div");
-    swatches.className = "hb-inspector-swatches";
-
-    const clearBtn = document.createElement("button");
-    clearBtn.type = "button";
-    clearBtn.className = "hb-swatch";
-    clearBtn.title = "Default color";
-    clearBtn.style.background = "#e7e4df";
-    if (!node.color) clearBtn.dataset.active = "1";
-    clearBtn.addEventListener("click", () => {
-      const next = { ...node };
-      delete next.color;
-      nodes.set(next.id, next);
-      renderNodes();
-      renderInspector();
-      void options.onUpsertNode?.(next);
-    });
-    swatches.appendChild(clearBtn);
-
-    for (const [key, hex] of Object.entries(JSON_CANVAS_PRESET_COLORS)) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "hb-swatch";
-      btn.title = `Color ${key}`;
-      btn.style.background = hex;
-      if (node.color === key) btn.dataset.active = "1";
-      btn.addEventListener("click", () => {
-        const next = { ...node, color: key };
-        nodes.set(next.id, next);
-        renderNodes();
-        renderInspector();
-        void options.onUpsertNode?.(next);
-      });
-      swatches.appendChild(btn);
-    }
-    container.appendChild(swatches);
   }
 
   function deleteSelectedNode(nodeId: string): void {
     nodes.delete(nodeId);
+    autoSizeNodeIds.delete(nodeId);
+    loadingNodeIds.delete(nodeId);
     for (const [edgeId, edge] of edges) {
       if (edge.fromNode === nodeId || edge.toNode === nodeId) {
         edges.delete(edgeId);
       }
     }
-    if (selectedNodeId === nodeId) selectedNodeId = null;
+    if (selectedNodeId === nodeId) {
+      selectedNodeId = null;
+      inspectorOpen = false;
+    }
+    if (connectSourceId === nodeId) connectSourceId = null;
     renderNodes();
     renderEdges();
-    renderInspector();
+    renderOverlays();
     void options.onDeleteNode?.(nodeId);
   }
 
-  function renderInspector(): void {
-    if (!inspectorPanel || !inspectorBody || !inspectorKind) return;
-    const node = selectedNodeId ? (nodes.get(selectedNodeId) ?? null) : null;
-    if (!node) {
-      inspectorPanel.hidden = true;
-      inspectorBody.replaceChildren();
-      return;
+  function deleteSelectedEdge(edgeId: string): void {
+    edges.delete(edgeId);
+    if (selectedEdgeId === edgeId) {
+      selectedEdgeId = null;
+      inspectorOpen = false;
     }
-
-    inspectorPanel.hidden = false;
-    inspectorKind.textContent =
-      node.type === "file"
-        ? "Image"
-        : node.type === "link"
-          ? "Link"
-          : node.type === "group"
-            ? "Group"
-            : "Note";
-    inspectorBody.replaceChildren();
-
-    if (node.type === "file") {
-      if (isImageFilePath(node.file)) {
-        const img = document.createElement("img");
-        img.className = "hb-inspector-preview";
-        img.src = node.file;
-        img.alt = node.file.split("/").pop() ?? "Image";
-        img.decoding = "async";
-        const origSize = document.createElement("strong");
-        origSize.textContent = "—";
-        img.addEventListener("load", () => {
-          origSize.textContent = `${img.naturalWidth} × ${img.naturalHeight} px`;
-        });
-        inspectorBody.appendChild(img);
-
-        const open = document.createElement("a");
-        open.className = "hb-inspector-open";
-        open.href = node.file;
-        open.target = "_blank";
-        open.rel = "noopener noreferrer";
-        open.textContent = "Open original ↗";
-        inspectorBody.appendChild(open);
-
-        const title = document.createElement("h3");
-        title.className = "hb-inspector-title";
-        title.textContent = node.file.split("/").pop() ?? node.file;
-        inspectorBody.appendChild(title);
-
-        const props = document.createElement("div");
-        props.className = "hb-inspector-props";
-        props.appendChild(propertyRow("Original size", origSize));
-        props.appendChild(
-          propertyRow(
-            "Board size",
-            `${Math.round(node.width)} × ${Math.round(node.height)} px`,
-          ),
-        );
-        inspectorBody.appendChild(props);
-      } else {
-        const open = document.createElement("a");
-        open.className = "hb-inspector-open";
-        open.href = node.file;
-        open.target = "_blank";
-        open.rel = "noopener noreferrer";
-        open.textContent = "Open file ↗";
-        inspectorBody.appendChild(open);
-      }
-    } else if (node.type === "link") {
-      const preview = linkPreviews[node.url];
-      const site = displaySiteName(node.url, preview?.siteName);
-
-      if (preview?.videoUrl) {
-        const video = document.createElement("video");
-        video.className = "hb-inspector-video";
-        video.controls = true;
-        video.playsInline = true;
-        video.preload = "none";
-        video.src = preview.videoUrl;
-        if (preview.imageUrl) video.poster = preview.imageUrl;
-        inspectorBody.appendChild(video);
-      } else if (preview?.imageUrl) {
-        const img = document.createElement("img");
-        img.className = "hb-inspector-preview";
-        img.src = preview.imageUrl;
-        img.alt = site;
-        img.referrerPolicy = "no-referrer";
-        img.addEventListener("error", () => img.remove());
-        inspectorBody.appendChild(img);
-      }
-
-      const open = document.createElement("a");
-      open.className = "hb-inspector-open";
-      open.href = node.url;
-      open.target = "_blank";
-      open.rel = "noopener noreferrer";
-      open.textContent = "Open original ↗";
-      inspectorBody.appendChild(open);
-
-      const siteEl = document.createElement("span");
-      siteEl.className = "hb-link-site";
-      siteEl.textContent = site;
-      inspectorBody.appendChild(siteEl);
-
-      const title = document.createElement("h3");
-      title.className = "hb-inspector-title";
-      title.textContent =
-        site === "Twitter"
-          ? "Post"
-          : preview?.title || node.url.replace(/^https?:\/\//, "");
-      inspectorBody.appendChild(title);
-
-      if (preview?.description) {
-        const desc = document.createElement("p");
-        desc.className = "hb-inspector-desc";
-        desc.textContent = preview.description;
-        inspectorBody.appendChild(desc);
-      }
-
-      const embed = embedFor(node.url);
-      if (embed) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "hb-inspector-btn";
-        btn.textContent = `View ${embed.title}`;
-        const frame = document.createElement("iframe");
-        frame.className = "hb-inspector-embed";
-        frame.hidden = true;
-        frame.title = embed.title;
-        frame.loading = "lazy";
-        frame.referrerPolicy = "no-referrer";
-        frame.allow = "fullscreen; encrypted-media; picture-in-picture";
-        btn.addEventListener("click", () => {
-          frame.hidden = !frame.hidden;
-          btn.textContent = `${frame.hidden ? "View" : "Hide"} ${embed.title}`;
-          if (!frame.hidden && !frame.hasAttribute("src")) {
-            frame.src = embed.url;
-          }
-        });
-        inspectorBody.appendChild(btn);
-        inspectorBody.appendChild(frame);
-      }
-    } else if (node.type === "text") {
-      const textarea = document.createElement("textarea");
-      textarea.className = "hb-inspector-textarea";
-      textarea.value = node.text;
-      textarea.placeholder = "Write a note...";
-      textarea.addEventListener("input", () => {
-        const next = { ...node, text: textarea.value };
-        nodes.set(next.id, next);
-        renderNodes();
-      });
-      textarea.addEventListener("blur", () => {
-        const latest = nodes.get(node.id);
-        if (latest) void options.onUpsertNode?.(latest);
-      });
-      inspectorBody.appendChild(textarea);
-      renderColorSwatches(node, inspectorBody);
-    } else if (node.type === "group") {
-      const input = document.createElement("input");
-      input.type = "text";
-      input.className = "hb-inspector-input";
-      input.value = node.label ?? "";
-      input.placeholder = "Group label";
-      input.addEventListener("input", () => {
-        const next = { ...node, label: input.value || undefined };
-        nodes.set(next.id, next);
-        renderNodes();
-      });
-      input.addEventListener("blur", () => {
-        const latest = nodes.get(node.id);
-        if (latest) void options.onUpsertNode?.(latest);
-      });
-      inspectorBody.appendChild(input);
-      renderColorSwatches(node, inspectorBody);
-    }
-
-    const delBtn = document.createElement("button");
-    delBtn.type = "button";
-    delBtn.className = "hb-inspector-danger";
-    delBtn.textContent =
-      node.type === "file"
-        ? "Remove image"
-        : node.type === "link"
-          ? "Remove link"
-          : node.type === "group"
-            ? "Remove group"
-            : "Remove note";
-    delBtn.addEventListener("click", () => deleteSelectedNode(node.id));
-    inspectorBody.appendChild(delBtn);
+    renderEdges();
+    renderOverlays();
+    void options.onDeleteEdge?.(edgeId);
   }
 
-  function selectNode(nodeId: string | null): void {
+  function selectNode(
+    nodeId: string | null,
+    opts?: {
+      deferInspector?: boolean;
+      autoExpandEmbed?: boolean;
+      focusEditor?: boolean;
+    },
+  ): void {
     selectedNodeId = nodeId;
     selectedEdgeId = null;
+    autoExpandEmbed = Boolean(opts?.autoExpandEmbed);
+    if (!nodeId) {
+      inspectorOpen = false;
+    } else if (!opts?.deferInspector) {
+      inspectorOpen = true;
+    }
+    if (opts?.focusEditor) {
+      focusToken += 1;
+    }
     renderNodes();
     renderEdges();
-    renderInspector();
+    renderOverlays();
   }
 
   function setConnectMode(active: boolean): void {
@@ -653,12 +783,77 @@ export function mountInteractiveBoard(
     connectSourceId = null;
     if (active) root.dataset.connectMode = "1";
     else delete root.dataset.connectMode;
+    renderNodes();
+    renderOverlays();
     options.onConnectModeChange?.(active);
   }
 
-  inspectorClose?.addEventListener("click", () => selectNode(null), { signal });
+  function setNodeLoading(nodeId: string, loading: boolean): void {
+    const changed = loading
+      ? !loadingNodeIds.has(nodeId)
+      : loadingNodeIds.has(nodeId);
+    if (loading) loadingNodeIds.add(nodeId);
+    else loadingNodeIds.delete(nodeId);
+    if (!changed) return;
 
-  // Pointer interactions: pan background, drag node, resize node, connect nodes, select edge
+    const node = nodes.get(nodeId);
+    const cur = nodesLayer.querySelector<HTMLElement>(
+      `[data-node-id="${CSS.escape(nodeId)}"]`,
+    );
+    if (
+      node &&
+      cur &&
+      node.type === "link" &&
+      cur.querySelector(".hb-link-fallback")
+    ) {
+      cur.replaceWith(createNodeElement(node));
+    } else {
+      renderNodes();
+    }
+    if (selectedNodeId === nodeId) {
+      renderOverlays();
+    }
+  }
+
+  function setLinkPreview(
+    url: string,
+    preview: BoardLinkPreview,
+    opts?: { autoSize?: boolean },
+  ): void {
+    const sanitized: BoardLinkPreview = {
+      ...preview,
+      imageUrl: sanitizePreviewImageUrl(preview.imageUrl),
+    };
+    const canonical = canonicalPreviewUrlKey(url);
+    linkPreviews.set(url, sanitized);
+    if (canonical) linkPreviews.set(canonical, sanitized);
+    const previewCanonical = canonicalPreviewUrlKey(sanitized.url);
+    if (previewCanonical) linkPreviews.set(previewCanonical, sanitized);
+
+    for (const node of nodes.values()) {
+      if (node.type !== "link") continue;
+      if (node.url !== url && canonicalPreviewUrlKey(node.url) !== canonical) {
+        continue;
+      }
+      loadingNodeIds.delete(node.id);
+      if (opts?.autoSize) {
+        autoSizeNodeIds.add(node.id);
+      }
+      const cur = nodesLayer.querySelector<HTMLElement>(
+        `[data-node-id="${CSS.escape(node.id)}"]`,
+      );
+      if (cur) {
+        const oldImg = cur.querySelector("img");
+        if (oldImg) images.forget(oldImg);
+        cur.replaceWith(createNodeElement(node));
+      }
+    }
+    renderNodes();
+    renderEdges();
+    renderOverlays();
+  }
+
+  // Pointer interactions: pan background, drag node (+ group contents), resize node, connect nodes, select edge
   type ActiveDrag =
     | { kind: "pan"; move: (e: PointerEvent) => void }
     | {
@@ -667,6 +862,8 @@ export function mountInteractiveBoard(
         startWorld: { x: number; y: number };
         origX: number;
         origY: number;
+        peers: Array<{ id: string; origX: number; origY: number }>;
+        deferredInspector: boolean;
         moved: boolean;
       }
     | {
@@ -675,10 +872,51 @@ export function mountInteractiveBoard(
         startWorld: { x: number; y: number };
         origW: number;
         origH: number;
+        lockAspect: boolean;
         moved: boolean;
       };
 
   let drag: ActiveDrag | null = null;
+
+  function cancelActiveDragRevert(): void {
+    if (!drag) return;
+    if (drag.kind === "move") {
+      const node = nodes.get(drag.nodeId);
+      if (node) {
+        node.x = drag.origX;
+        node.y = drag.origY;
+        const el = nodesLayer.querySelector<HTMLElement>(
+          `[data-node-id="${CSS.escape(node.id)}"]`,
+        );
+        if (el) applyNodeStyle(el, node);
+      }
+      for (const peer of drag.peers) {
+        const pn = nodes.get(peer.id);
+        if (pn) {
+          pn.x = peer.origX;
+          pn.y = peer.origY;
+          const pel = nodesLayer.querySelector<HTMLElement>(
+            `[data-node-id="${CSS.escape(pn.id)}"]`,
+          );
+          if (pel) applyNodeStyle(pel, pn);
+        }
+      }
+      renderEdges();
+    } else if (drag.kind === "resize") {
+      const node = nodes.get(drag.nodeId);
+      if (node) {
+        node.width = drag.origW;
+        node.height = drag.origH;
+        const el = nodesLayer.querySelector<HTMLElement>(
+          `[data-node-id="${CSS.escape(node.id)}"]`,
+        );
+        if (el) applyNodeStyle(el, node);
+        renderEdges();
+      }
+    }
+    drag = null;
+    delete root.dataset.panning;
+  }
 
   // Active touch pointers for 2-finger pinch-to-zoom and midpoint panning
   const activeTouches = new Map<number, { x: number; y: number }>();
@@ -700,6 +938,16 @@ export function mountInteractiveBoard(
     };
   }
 
+  window.addEventListener(
+    "blur",
+    () => {
+      activeTouches.clear();
+      pinchState = null;
+      delete root.dataset.dropActive;
+    },
+    { signal },
+  );
+
   root.addEventListener(
     "pointerdown",
     (event) => {
@@ -709,11 +957,7 @@ export function mountInteractiveBoard(
           y: event.clientY,
         });
         if (activeTouches.size >= 2) {
-          // Cancel any in-progress 1-finger pan/drag and transition into pinch-zoom
-          if (drag) {
-            drag = null;
-            delete root.dataset.panning;
-          }
+          cancelActiveDragRevert();
           pinchState = computePinch();
           event.preventDefault();
           return;
@@ -722,8 +966,12 @@ export function mountInteractiveBoard(
       if (event.button !== 0) return;
       const target = event.target as HTMLElement | null;
       if (!target) return;
-      if (target.closest("[data-board-inspector]")) return;
-      if (target.closest("video, a, button, input, textarea")) return;
+      if (
+        target.closest("[data-board-inspector], [data-board-connect-banner]")
+      ) {
+        return;
+      }
+      if (target.closest("video, a, button, input, textarea, select")) return;
 
       const resizeEl = target.closest<HTMLElement>("[data-resize]");
       if (resizeEl?.dataset.resize) {
@@ -731,12 +979,20 @@ export function mountInteractiveBoard(
         if (!node) return;
         event.preventDefault();
         event.stopPropagation();
+        const nodeEl = nodesLayer.querySelector<HTMLElement>(
+          `[data-node-id="${CSS.escape(node.id)}"]`,
+        );
+        const lockAspect =
+          (node.type === "file" && isImageFilePath(node.file)) ||
+          (node.type === "link" &&
+            Boolean(nodeEl?.querySelector(".hb-link-img, .hb-link-video")));
         drag = {
           kind: "resize",
           nodeId: node.id,
           startWorld: viewport.worldPoint(viewport.screenPoint(event)),
           origW: node.width,
           origH: node.height,
+          lockAspect,
           moved: false,
         };
         root.setPointerCapture(event.pointerId);
@@ -754,8 +1010,29 @@ export function mountInteractiveBoard(
           event.stopPropagation();
           if (!connectSourceId) {
             connectSourceId = nodeId;
-            selectNode(nodeId);
-          } else if (connectSourceId !== nodeId) {
+            selectedNodeId = nodeId;
+            selectedEdgeId = null;
+            renderNodes();
+            renderEdges();
+            renderOverlays();
+          } else if (connectSourceId === nodeId) {
+            connectSourceId = null;
+            renderNodes();
+            renderOverlays();
+          } else {
+            const existingEdge = [...edges.values()].find(
+              (e) => e.fromNode === connectSourceId && e.toNode === nodeId,
+            );
+            if (existingEdge) {
+              setConnectMode(false);
+              selectedNodeId = null;
+              selectedEdgeId = existingEdge.id;
+              inspectorOpen = true;
+              renderNodes();
+              renderEdges();
+              renderOverlays();
+              return;
+            }
             const fromNode = nodes.get(connectSourceId);
             const sides = fromNode
               ? autoSidesForEdge(fromNode, node)
@@ -771,7 +1048,12 @@ export function mountInteractiveBoard(
             };
             edges.set(edge.id, edge);
             setConnectMode(false);
+            selectedNodeId = null;
+            selectedEdgeId = edge.id;
+            inspectorOpen = !isMobileLayout();
+            renderNodes();
             renderEdges();
+            renderOverlays();
             void options.onUpsertEdge?.(edge);
           }
           return;
@@ -779,13 +1061,35 @@ export function mountInteractiveBoard(
 
         event.preventDefault();
         event.stopPropagation();
-        selectNode(nodeId);
+        const deferInspector = isMobileLayout();
+        selectNode(nodeId, { deferInspector });
+
+        const peers: Array<{ id: string; origX: number; origY: number }> = [];
+        if (node.type === "group" && !event.altKey) {
+          const right = node.x + node.width;
+          const bottom = node.y + node.height;
+          for (const candidate of nodes.values()) {
+            if (candidate.id === node.id) continue;
+            const cx = candidate.x + candidate.width / 2;
+            const cy = candidate.y + candidate.height / 2;
+            if (cx >= node.x && cx <= right && cy >= node.y && cy <= bottom) {
+              peers.push({
+                id: candidate.id,
+                origX: candidate.x,
+                origY: candidate.y,
+              });
+            }
+          }
+        }
+
         drag = {
           kind: "move",
           nodeId,
           startWorld: viewport.worldPoint(viewport.screenPoint(event)),
           origX: node.x,
           origY: node.y,
+          peers,
+          deferredInspector: deferInspector,
           moved: false,
         };
         root.setPointerCapture(event.pointerId);
@@ -794,15 +1098,18 @@ export function mountInteractiveBoard(
 
       const edgeGroup = target.closest<SVGGElement>("[data-edge-id]");
       if (edgeGroup?.dataset.edgeId) {
+        event.preventDefault();
+        event.stopPropagation();
         selectedNodeId = null;
         selectedEdgeId = edgeGroup.dataset.edgeId;
+        inspectorOpen = true;
         renderNodes();
         renderEdges();
-        renderInspector();
+        renderOverlays();
         return;
       }
 
-      // Background pan
+      // Background pan (keep connectMode active while panning to reach offscreen targets)
       selectNode(null);
       root.dataset.panning = "1";
       drag = { kind: "pan", move: viewport.startPan(event) };
@@ -852,21 +1159,61 @@ export function mountInteractiveBoard(
       const pt = viewport.worldPoint(viewport.screenPoint(event));
       const dx = pt.x - drag.startWorld.x;
       const dy = pt.y - drag.startWorld.y;
-      if (Math.hypot(dx, dy) > 2) drag.moved = true;
+      if (!drag.moved && Math.hypot(dx, dy) > 3) {
+        drag.moved = true;
+        if (drag.kind === "move" && drag.deferredInspector && inspectorOpen) {
+          inspectorOpen = false;
+          renderOverlays();
+        }
+      }
+      if (!drag.moved) return;
 
       const node = nodes.get(drag.nodeId);
       if (!node) return;
       if (drag.kind === "move") {
-        node.x = Math.round(drag.origX + dx);
-        node.y = Math.round(drag.origY + dy);
+        const rx = Math.round(dx);
+        const ry = Math.round(dy);
+        node.x = drag.origX + rx;
+        node.y = drag.origY + ry;
+        const el = nodesLayer.querySelector<HTMLElement>(
+          `[data-node-id="${CSS.escape(node.id)}"]`,
+        );
+        if (el) applyNodeStyle(el, node);
+        for (const peer of drag.peers) {
+          const pn = nodes.get(peer.id);
+          if (!pn) continue;
+          pn.x = peer.origX + rx;
+          pn.y = peer.origY + ry;
+          const pel = nodesLayer.querySelector<HTMLElement>(
+            `[data-node-id="${CSS.escape(pn.id)}"]`,
+          );
+          if (pel) applyNodeStyle(pel, pn);
+        }
       } else {
-        node.width = Math.max(80, Math.round(drag.origW + dx));
-        node.height = Math.max(60, Math.round(drag.origH + dy));
+        autoSizeNodeIds.delete(node.id);
+        if (drag.lockAspect && !event.shiftKey) {
+          const relX = dx / Math.max(1, drag.origW);
+          const relY = dy / Math.max(1, drag.origH);
+          const delta = Math.abs(relX) >= Math.abs(relY) ? relX : relY;
+          const scale = Math.max(
+            80 / Math.max(1, drag.origW),
+            60 / Math.max(1, drag.origH),
+            1 + delta,
+          );
+          node.width = Math.max(80, Math.round(drag.origW * scale));
+          node.height = Math.max(60, Math.round(drag.origH * scale));
+        } else {
+          node.width = Math.max(80, Math.round(drag.origW + dx));
+          node.height = Math.max(60, Math.round(drag.origH + dy));
+        }
+        const el = nodesLayer.querySelector<HTMLElement>(
+          `[data-node-id="${CSS.escape(node.id)}"]`,
+        );
+        if (el) applyNodeStyle(el, node);
+        if (selectedNodeId === node.id && inspectorOpen) {
+          renderOverlays();
+        }
       }
-      const el = nodesLayer.querySelector<HTMLElement>(
-        `[data-node-id="${CSS.escape(node.id)}"]`,
-      );
-      if (el) applyNodeStyle(el, node);
       renderEdges();
     },
     { signal },
@@ -889,16 +1236,34 @@ export function mountInteractiveBoard(
     if (root.hasPointerCapture(event.pointerId)) {
       root.releasePointerCapture(event.pointerId);
     }
-    if (finished.kind === "move" && finished.moved) {
-      const node = nodes.get(finished.nodeId);
-      if (node) {
-        void options.onMoveNodes?.([{ id: node.id, x: node.x, y: node.y }]);
+    if (finished.kind === "move") {
+      if (finished.moved) {
+        const node = nodes.get(finished.nodeId);
+        if (node) {
+          const moves: BoardNodeMove[] = [
+            { id: node.id, x: node.x, y: node.y },
+          ];
+          for (const peer of finished.peers) {
+            const pn = nodes.get(peer.id);
+            if (pn) moves.push({ id: pn.id, x: pn.x, y: pn.y });
+          }
+          void options.onMoveNodes?.(moves);
+        }
+      } else if (
+        finished.deferredInspector &&
+        event.type !== "pointercancel" &&
+        selectedNodeId === finished.nodeId
+      ) {
+        inspectorOpen = true;
+        renderOverlays();
       }
     } else if (finished.kind === "resize" && finished.moved) {
       const node = nodes.get(finished.nodeId);
       if (node) {
-        renderInspector();
-        void options.onUpsertNode?.(node);
+        if (selectedNodeId === node.id && inspectorOpen) {
+          renderOverlays();
+        }
+        persistNodeBounds(node);
       }
     }
   }
@@ -906,12 +1271,75 @@ export function mountInteractiveBoard(
   root.addEventListener("pointerup", finishDrag, { signal });
   root.addEventListener("pointercancel", finishDrag, { signal });
 
-  // Drag-and-drop image uploads onto the canvas
+  // Double-click node: focus text/group editor, play embeddable video/post, or open URL/file
+  root.addEventListener(
+    "dblclick",
+    (event) => {
+      if (connectMode) return;
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.closest("[data-board-inspector], [data-board-connect-banner]")
+      ) {
+        return;
+      }
+      if (target.closest("video, a, button, input, textarea")) return;
+
+      const nodeEl = target.closest<HTMLElement>("[data-node-id]");
+      if (!nodeEl?.dataset.nodeId) return;
+      const node = nodes.get(nodeEl.dataset.nodeId);
+      if (!node) return;
+
+      event.preventDefault();
+      if (node.type === "text" || node.type === "group") {
+        selectNode(node.id, { focusEditor: true });
+      } else if (node.type === "link") {
+        if (embedForUrl(node.url)) {
+          selectNode(node.id, { autoExpandEmbed: true });
+        } else {
+          selectNode(node.id);
+          window.open(node.url, "_blank", "noopener,noreferrer");
+        }
+      } else if (node.type === "file") {
+        selectNode(node.id);
+        window.open(node.file, "_blank", "noopener,noreferrer");
+      }
+    },
+    { signal },
+  );
+
+  // Drag-and-drop image uploads onto the canvas with visual dropzone overlay
+  let dragDepth = 0;
+
+  root.addEventListener(
+    "dragenter",
+    (event) => {
+      if (!hasDraggedFiles(event)) return;
+      event.preventDefault();
+      dragDepth += 1;
+      root.dataset.dropActive = "1";
+    },
+    { signal },
+  );
+
   root.addEventListener(
     "dragover",
     (event) => {
-      if (event.dataTransfer?.types.includes("Files")) {
-        event.preventDefault();
+      if (!hasDraggedFiles(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      root.dataset.dropActive = "1";
+    },
+    { signal },
+  );
+
+  root.addEventListener(
+    "dragleave",
+    (event) => {
+      if (!hasDraggedFiles(event)) return;
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) {
+        delete root.dataset.dropActive;
       }
     },
     { signal },
@@ -920,14 +1348,27 @@ export function mountInteractiveBoard(
   root.addEventListener(
     "drop",
     async (event) => {
-      const files = Array.from(event.dataTransfer?.files ?? []).filter((f) =>
-        f.type.startsWith("image/"),
-      );
-      if (!files.length || !options.onUploadFile) return;
+      dragDepth = 0;
+      delete root.dataset.dropActive;
+      const allFiles = Array.from(event.dataTransfer?.files ?? []);
+      if (!allFiles.length) return;
       event.preventDefault();
+      if (!options.onUploadFile) return;
+
+      const imageFiles = allFiles.filter((f) => f.type.startsWith("image/"));
+      if (!imageFiles.length) {
+        options.onError?.("Only image files can be dropped onto the board.");
+        return;
+      }
+      if (imageFiles.length < allFiles.length) {
+        options.onError?.(
+          `Skipped ${allFiles.length - imageFiles.length} non-image file(s).`,
+        );
+      }
+
       const dropPos = viewport.worldPoint(viewport.screenPoint(event));
-      for (let i = 0; i < files.length; i++) {
-        const created = await options.onUploadFile(files[i]!, {
+      for (let i = 0; i < imageFiles.length; i++) {
+        const created = await options.onUploadFile(imageFiles[i]!, {
           x: Math.round(dropPos.x + i * 28),
           y: Math.round(dropPos.y + i * 28),
         });
@@ -941,47 +1382,76 @@ export function mountInteractiveBoard(
     { signal },
   );
 
-  // Paste image or URL onto canvas
+  // Single unified paste handler (image or text/URL)
   window.addEventListener(
     "paste",
     async (event) => {
-      if (isEditableTarget(event.target)) return;
-      const items = Array.from(event.clipboardData?.items ?? []);
-      const imgItem = items.find((i) => i.type.startsWith("image/"));
-      if (imgItem && options.onUploadFile) {
-        const file = imgItem.getAsFile();
-        if (!file) return;
+      if (event.defaultPrevented) return;
+      if (
+        isEditableTarget(event.target) ||
+        isEditableTarget(document.activeElement)
+      ) {
+        return;
+      }
+      const cd = event.clipboardData;
+      if (!cd) return;
+
+      const fileImages = Array.from(cd.files ?? []).filter((f) =>
+        f.type.startsWith("image/"),
+      );
+      const itemImage =
+        fileImages.length === 0
+          ? (Array.from(cd.items ?? [])
+              .find((i) => i.type.startsWith("image/"))
+              ?.getAsFile() ?? null)
+          : null;
+      const imagesToUpload =
+        fileImages.length > 0 ? fileImages : itemImage ? [itemImage] : [];
+
+      if (imagesToUpload.length > 0 && options.onUploadFile) {
         event.preventDefault();
         const pos = centerWorldPoint();
-        const created = await options.onUploadFile(file, {
-          x: Math.round(pos.x - 160),
-          y: Math.round(pos.y - 120),
-        });
-        if (created) {
-          nodes.set(created.id, created);
-          renderNodes();
-          selectNode(created.id);
+        for (let i = 0; i < imagesToUpload.length; i++) {
+          const created = await options.onUploadFile(imagesToUpload[i]!, {
+            x: Math.round(pos.x - 160 + i * 28),
+            y: Math.round(pos.y - 120 + i * 28),
+          });
+          if (created) {
+            nodes.set(created.id, created);
+            renderNodes();
+            selectNode(created.id);
+          }
         }
         return;
       }
 
-      const text = event.clipboardData?.getData("text/plain")?.trim() ?? "";
+      const text = cd.getData("text/plain")?.trim() ?? "";
+      if (!text) return;
+
+      if (options.onPasteText) {
+        event.preventDefault();
+        await options.onPasteText(text, centerWorldPoint());
+        return;
+      }
+
       if (/^https?:\/\/\S+$/i.test(text)) {
         event.preventDefault();
         const pos = centerWorldPoint();
+        const cleaned = cleanLinkUrl(text);
         const node: JsonCanvasNode = {
           id: uid("n"),
           type: "link",
-          x: Math.round(pos.x - 160),
-          y: Math.round(pos.y - 100),
-          width: 320,
-          height: 200,
-          url: text,
+          x: Math.round(pos.x - 150),
+          y: Math.round(pos.y - 90),
+          width: 300,
+          height: 180,
+          url: cleaned,
         };
         nodes.set(node.id, node);
+        autoSizeNodeIds.add(node.id);
         renderNodes();
         selectNode(node.id);
-        void options.onUpsertNode?.(node);
+        void options.onUpsertNode?.(node, { unfurl: true });
       }
     },
     { signal },
@@ -991,15 +1461,51 @@ export function mountInteractiveBoard(
   window.addEventListener(
     "keydown",
     (event) => {
-      if (isEditableTarget(event.target)) return;
+      const editable = isEditableTarget(event.target)
+        ? (event.target as HTMLElement)
+        : isEditableTarget(document.activeElement)
+          ? (document.activeElement as HTMLElement)
+          : null;
+
+      if (editable) {
+        if (event.key === "Escape") {
+          const insideInspector = Boolean(
+            editable.closest("[data-board-inspector]"),
+          );
+          editable.blur();
+          if (insideInspector) {
+            event.preventDefault();
+            selectNode(null);
+          }
+        }
+        return;
+      }
+
       if (event.key === "Escape") {
-        if (connectMode) setConnectMode(false);
-        else if (selectedNodeId || selectedEdgeId) selectNode(null);
-      } else if (event.key === "0") {
-        viewport.fit(nodes.values(), 48);
-      } else if (event.key === "=" || event.key === "+") {
+        if (connectMode) {
+          event.preventDefault();
+          setConnectMode(false);
+        } else if (selectedNodeId || selectedEdgeId) {
+          event.preventDefault();
+          selectNode(null);
+        }
+      } else if (event.key === "0" && !event.altKey) {
+        if (event.metaKey || event.ctrlKey) event.preventDefault();
+        if (nodes.size > 0) viewport.fit(nodes.values(), 48);
+        else viewport.set({ scale: 1, offsetX: 0, offsetY: 0 });
+      } else if (
+        (event.key === "=" || event.key === "+") &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey
+      ) {
         viewport.zoomAt(1.2);
-      } else if (event.key === "-") {
+      } else if (
+        event.key === "-" &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey
+      ) {
         viewport.zoomAt(1 / 1.2);
       } else if (event.key === "Delete" || event.key === "Backspace") {
         if (selectedNodeId) {
@@ -1007,36 +1513,44 @@ export function mountInteractiveBoard(
           deleteSelectedNode(selectedNodeId);
         } else if (selectedEdgeId) {
           event.preventDefault();
-          const id = selectedEdgeId;
-          edges.delete(id);
-          selectedEdgeId = null;
-          renderEdges();
-          void options.onDeleteEdge?.(id);
+          deleteSelectedEdge(selectedEdgeId);
         }
       }
     },
     { signal },
   );
 
+  // Render nodes/edges (populates empty mount hosts or reconciles SSR static DOM) and Remix overlays
+  renderNodes();
+  renderEdges();
+  renderOverlays();
+
   // Hydrate existing static images through BoardImageLoader & auto-fit on mount
   for (const img of Array.from(
     nodesLayer.querySelectorAll<HTMLImageElement>("img"),
   )) {
-    if (img.classList.contains("hb-link-img")) {
-      const nodeEl = img.closest<HTMLElement>("[data-node-id]");
-      const nodeId = nodeEl?.dataset.nodeId;
-      if (nodeEl && nodeId) {
-        const fitLinkNode = () => {
-          const cur = nodes.get(nodeId);
-          if (cur) applyNodeStyle(nodeEl, cur);
-        };
-        img.addEventListener("load", fitLinkNode, { signal });
-        if (img.complete && img.naturalWidth > 0) fitLinkNode();
-      }
+    const nodeEl = img.closest<HTMLElement>("[data-node-id]");
+    const nodeId = nodeEl?.dataset.nodeId;
+    if (img.classList.contains("hb-link-img") && nodeEl && nodeId) {
+      const fitLinkNode = () => {
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          applyNaturalMediaSize(nodeId, img.naturalWidth, img.naturalHeight);
+        }
+      };
+      img.addEventListener("load", fitLinkNode, { signal });
+      img.addEventListener("error", () => replaceBrokenLinkImage(nodeId, img), {
+        signal,
+      });
+      if (img.complete && img.naturalWidth > 0) fitLinkNode();
+    } else if (img.classList.contains("hb-file-img") && nodeId) {
+      img.addEventListener("error", () => replaceBrokenFileImage(nodeId, img), {
+        signal,
+      });
     }
     const src = img.getAttribute("src");
     if (src) images.load(img, src);
   }
+
   if (nodes.size > 0) {
     viewport.fit(nodes.values(), 48);
   } else {
@@ -1045,7 +1559,11 @@ export function mountInteractiveBoard(
 
   return {
     fit() {
-      viewport.fit(nodes.values(), 48);
+      if (nodes.size > 0) {
+        viewport.fit(nodes.values(), 48);
+      } else {
+        viewport.set({ scale: 1, offsetX: 0, offsetY: 0 });
+      }
     },
     zoomBy(factor: number) {
       viewport.zoomAt(factor);
@@ -1055,29 +1573,27 @@ export function mountInteractiveBoard(
       setConnectMode(!connectMode);
       return connectMode;
     },
-    addNode(node: JsonCanvasNode, select = true) {
+    addNode(node: JsonCanvasNode, addOpts?: boolean | AddBoardNodeOptions) {
+      const normalizedOpts: AddBoardNodeOptions =
+        typeof addOpts === "boolean"
+          ? { select: addOpts }
+          : (addOpts ?? { select: true });
+      const select = normalizedOpts.select ?? true;
+      if (normalizedOpts.autoSize) {
+        autoSizeNodeIds.add(node.id);
+      }
+      if (normalizedOpts.loading) {
+        loadingNodeIds.add(node.id);
+      }
       nodes.set(node.id, { ...node });
       renderNodes();
       renderEdges();
-      if (select) selectNode(node.id);
-    },
-    setLinkPreview(url: string, preview: BoardLinkPreview) {
-      linkPreviews[url] = preview;
-      for (const node of nodes.values()) {
-        if (node.type !== "link" || node.url !== url) continue;
-        const cur = nodesLayer!.querySelector<HTMLElement>(
-          `[data-node-id="${CSS.escape(node.id)}"]`,
-        );
-        if (cur) {
-          const oldImg = cur.querySelector("img");
-          if (oldImg) images.forget(oldImg);
-          cur.replaceWith(createNodeElement(node));
-        }
+      if (select) {
+        selectNode(node.id, { focusEditor: normalizedOpts.focusEditor });
       }
-      renderNodes();
-      renderEdges();
-      renderInspector();
     },
+    setNodeLoading,
+    setLinkPreview,
     centerWorldPoint,
     destroy() {
       abort.abort();

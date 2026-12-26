@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
+import { slugify as slugifySegment } from "@harrhy/orbit/std";
 import { BASE_DOMAIN, SITE_BRANDS } from "../brand.gen.ts";
+
+export { slugifySegment };
 import {
   getAuthUrl,
   getSessionToken,
@@ -92,15 +95,6 @@ function getArtbinUrl(cfg?: HarrhyAuthConfig): string {
   if (fromEnv) return fromEnv.replace(/\/+$/, "");
   void cfg;
   return DEFAULT_ARTBIN_URL;
-}
-
-export function slugifySegment(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-+|-+$/g, "");
 }
 
 export function normalizeFolderSlug(raw: string): string {

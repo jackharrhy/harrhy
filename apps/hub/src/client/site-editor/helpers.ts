@@ -1,4 +1,8 @@
-import { connectOrbSignals } from "@harrhy/orbit/client";
+import {
+  buildOrbWsUrl,
+  connectOrbSignals,
+  type ConnectOrbOptions,
+} from "@harrhy/orbit/client";
 import type { SiteOrbMethods, SiteOrbViews } from "@harrhy/teacms/site-orb";
 import type { LiveImageGesture } from "../prose-plugins.ts";
 
@@ -21,11 +25,11 @@ export type TeaCmsEphemeral = {
 export function createSiteOrbClient(
   siteId: string,
   peerId: string = crypto.randomUUID(),
+  options?: ConnectOrbOptions,
 ) {
-  const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
-  const wsUrl = `${wsProto}//${window.location.host}/api/site/ws?site=${encodeURIComponent(siteId)}&peerId=${encodeURIComponent(peerId)}`;
   return connectOrbSignals<SiteOrbViews, TeaCmsEphemeral, SiteOrbMethods>(
-    wsUrl,
+    buildOrbWsUrl("/api/site/ws", { site: siteId, peerId }),
+    options,
   );
 }
 
@@ -49,7 +53,11 @@ export function pickPeerColor(seed: string): string {
 }
 
 export function isMobileViewport(): boolean {
-  return window.matchMedia("(max-width: 52rem)").matches;
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(max-width: 52rem)").matches
+  );
 }
 
 export function buildLivePageUrl(
@@ -61,41 +69,14 @@ export function buildLivePageUrl(
   return publicOrigin ? `${publicOrigin}${pathname}` : pathname;
 }
 
-const ASSET_HERO_VT_NAME = "teacms-asset-hero";
+export const ASSET_HERO_VT_NAME = "teacms-asset-hero";
 
 export function supportsAssetViewTransition(): boolean {
   return (
+    typeof document !== "undefined" &&
     typeof document.startViewTransition === "function" &&
     !window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
-}
-
-export function findAssetCardMediaEl(assetName: string): HTMLElement | null {
-  const card = Array.from(
-    document.querySelectorAll<HTMLElement>("[data-asset-card]"),
-  ).find((c) => c.dataset.assetCard === assetName.toLowerCase());
-  return (
-    card?.querySelector<HTMLElement>(
-      "[data-asset-open] img, [data-asset-open] video",
-    ) ??
-    card?.querySelector<HTMLElement>("[data-asset-open]") ??
-    null
-  );
-}
-
-export function clearAllAssetHeroVtNames(): void {
-  for (const el of document.querySelectorAll<HTMLElement>(
-    "[data-vt-hero='true']",
-  )) {
-    el.style.viewTransitionName = "";
-    delete el.dataset.vtHero;
-  }
-}
-
-export function markAssetHeroVt(el: HTMLElement | null): void {
-  if (!el) return;
-  el.style.viewTransitionName = ASSET_HERO_VT_NAME;
-  el.dataset.vtHero = "true";
 }
 
 export function applyImageGestureToContainer(
@@ -152,7 +133,6 @@ export function clearRemotePeerOutlines(container: HTMLElement | null): void {
 }
 
 function morphElement(target: Element, source: Element): void {
-  // Preserve live interactive/media subtrees without tearing them down.
   if (target.tagName === "IFRAME") {
     const nextSrc = source.getAttribute("src");
     if (target.getAttribute("src") !== nextSrc && nextSrc !== null) {
@@ -182,7 +162,10 @@ function morphElement(target: Element, source: Element): void {
   morphChildren(target, source);
 }
 
-function morphChildren(target: Element, source: Element): void {
+function morphChildren(
+  target: Element,
+  source: { readonly childNodes: ArrayLike<Node> },
+): void {
   const srcNodes = Array.from(source.childNodes);
   const dstNodes = Array.from(target.childNodes);
   const maxLen = Math.max(srcNodes.length, dstNodes.length);
@@ -213,13 +196,23 @@ function morphChildren(target: Element, source: Element): void {
   }
 }
 
+/**
+ * Reconciles trusted SSR HTML fragments (live preview & plugin frame responses)
+ * using DOMParser so live iframes, WebGL mug slots, and open details menus survive.
+ */
 export function hoistStylesAndMorphChildren(
   target: Element,
   html: string,
 ): void {
-  const tpl = document.createElement("template");
-  tpl.innerHTML = html;
-  for (const styleEl of Array.from(tpl.content.querySelectorAll("style"))) {
+  const parsed = new DOMParser().parseFromString(
+    `<body>${html}</body>`,
+    "text/html",
+  );
+  const styles = [
+    ...Array.from(parsed.head.querySelectorAll("style")),
+    ...Array.from(parsed.body.querySelectorAll("style")),
+  ];
+  for (const styleEl of styles) {
     const cssText = styleEl.textContent ?? "";
     const exists = Array.from(document.head.querySelectorAll("style")).some(
       (s) => s.textContent === cssText,
@@ -229,5 +222,5 @@ export function hoistStylesAndMorphChildren(
     }
     styleEl.remove();
   }
-  morphChildren(target, tpl.content as unknown as Element);
+  morphChildren(target, parsed.body);
 }

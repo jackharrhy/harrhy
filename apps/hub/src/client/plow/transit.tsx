@@ -54,26 +54,30 @@ function ink(hex: string): string {
   return lum > 0.6 ? "#0b1220" : "#ffffff";
 }
 
-const $ = <T,>(id: string) =>
-  document.getElementById(id) as unknown as T | null;
+export interface TransitHooks {
+  beforeOpen(): void;
+  beforeId: string;
+  overlays: Overlays;
+  enabled: boolean;
+  onSummary(text: string): void;
+}
+
+export interface TransitLayer {
+  close(): void;
+  setVisible(on: boolean): void;
+  setEnabled(on: boolean): void;
+}
 
 export function installTransit(
   map: maplibregl.Map,
-  hooks: { beforeOpen(): void; beforeId: string; overlays: Overlays },
-): { close(): void; setVisible(on: boolean): void } {
-  const toggle = $<HTMLInputElement>("plow-transit-toggle");
-  const summary = $<HTMLElement>("plow-transit-now");
-  try {
-    if (toggle && localStorage.getItem("plow:transit") === "on")
-      toggle.checked = true;
-  } catch {
-    // Storage blocked; default off.
-  }
+  hooks: TransitHooks,
+): TransitLayer {
   const style = document.createElement("style");
   style.textContent = TRANSIT_CSS;
   document.head.appendChild(style);
 
   let visible = true;
+  let enabled = hooks.enabled;
   let popup: maplibregl.Popup | null = null;
   let timer: number | null = null;
   let routesLoaded = false;
@@ -137,7 +141,7 @@ export function installTransit(
     hooks.beforeId,
   );
 
-  const on = () => visible && (toggle?.checked ?? false);
+  const isShown = () => visible && enabled;
 
   function render(buses: Bus[]) {
     (map.getSource("plow-buses") as maplibregl.GeoJSONSource).setData({
@@ -156,7 +160,7 @@ export function installTransit(
         };
       }),
     });
-    if (summary) summary.textContent = busSummary(buses);
+    hooks.onSummary(busSummary(buses));
   }
 
   async function loadRoutes() {
@@ -187,10 +191,9 @@ export function installTransit(
   }
 
   function apply() {
-    const shown = on();
+    const shown = isShown();
     for (const id of ["plow-bus-routes", "plow-buses", "plow-bus-labels"])
       map.setLayoutProperty(id, "visibility", shown ? "visible" : "none");
-    if (summary) summary.hidden = !shown;
     // Polls only while the layer is on: most visitors never turn it on.
     if (shown && timer === null) {
       void load();
@@ -203,15 +206,6 @@ export function installTransit(
       close();
     }
   }
-
-  toggle?.addEventListener("change", () => {
-    try {
-      localStorage.setItem("plow:transit", toggle.checked ? "on" : "off");
-    } catch {
-      // Not remembered; still applied.
-    }
-    apply();
-  });
 
   function close() {
     const p = popup;
@@ -283,6 +277,10 @@ export function installTransit(
     close,
     setVisible(v) {
       visible = v;
+      apply();
+    },
+    setEnabled(on) {
+      enabled = on;
       apply();
     },
   };

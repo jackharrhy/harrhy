@@ -5,6 +5,10 @@
  * - Evidence/provenance parsing, relative age formatting, and >2-year staleness detection
  */
 
+import { formatCompactAge, formatRelativeAge } from "@harrhy/orbit/std";
+
+export { formatCompactAge, formatRelativeAge };
+
 export const TECH_CATEGORY_META: Record<
   string,
   { label: string; order: number }
@@ -196,40 +200,6 @@ export function isTechEvidenceStale(
     return false;
   }
   return nowMs - verifiedAt > TWO_YEARS_MS;
-}
-
-export function formatRelativeAge(
-  timestampMs: number | null | undefined,
-  nowMs: number = Date.now(),
-): string | null {
-  if (typeof timestampMs !== "number" || !Number.isFinite(timestampMs)) {
-    return null;
-  }
-  const diffMs = Math.max(0, nowMs - timestampMs);
-  const days = Math.floor(diffMs / (24 * 60 * 60 * 1000));
-  if (days < 1) return "today";
-  if (days === 1) return "1 day ago";
-  if (days < 30) return `${days} days ago`;
-  const months = Math.floor(days / 30.44);
-  if (months < 12) return months === 1 ? "1 month ago" : `${months} months ago`;
-  const years = Math.floor(days / 365.25);
-  return years === 1 ? "1 year ago" : `${years} years ago`;
-}
-
-export function formatCompactAge(
-  timestampMs: number | null | undefined,
-  nowMs: number = Date.now(),
-): string | null {
-  if (typeof timestampMs !== "number" || !Number.isFinite(timestampMs)) {
-    return null;
-  }
-  const diffMs = Math.max(0, nowMs - timestampMs);
-  const days = Math.floor(diffMs / (24 * 60 * 60 * 1000));
-  if (days < 30) return `${Math.max(1, days)}d`;
-  const months = Math.floor(days / 30.44);
-  if (months < 12) return `${months}mo`;
-  const years = Math.floor(days / 365.25);
-  return `${years}y`;
 }
 
 export function formatTechEvidenceTooltip(

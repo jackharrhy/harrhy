@@ -3,6 +3,7 @@ import {
   handleAuthBounceCallback,
   isSafeRelativeRedirectPath,
 } from "@harrhy/atproto";
+import { applySandboxedAssetHeaders } from "@harrhy/orbit/http";
 import { pagesFeed } from "../../fourm/feeds.ts";
 import cliHTML from "../../fourm/help/cli.ts";
 import designHTML from "../../fourm/help/design.ts";
@@ -23,7 +24,6 @@ import {
 } from "../../views/fourm.tsx";
 import {
   htmlResponse,
-  isActiveUploadType,
   type FourmActions,
   type FourmRouterContext,
 } from "./helpers.tsx";
@@ -52,18 +52,15 @@ export async function serveFourmUpload(
   if (!obj) return new Response("Not found", { status: 404 });
   const headers = new Headers();
   obj.writeHttpMetadata(headers);
-  if (!headers.has("Content-Type")) {
-    meta ??= await ctx.callOrb("getMediaByPath", [key]);
-    headers.set("Content-Type", meta?.mime_type || "application/octet-stream");
-  }
-  headers.set("Cache-Control", "public, max-age=31536000, immutable");
-  headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
-  if (
-    isActiveUploadType(meta?.storage_path ?? key, headers.get("Content-Type"))
-  ) {
-    headers.set("Content-Disposition", "attachment");
-  }
+  const contentType =
+    headers.get("Content-Type") ||
+    (meta ??= await ctx.callOrb("getMediaByPath", [key]))?.mime_type ||
+    "application/octet-stream";
+  applySandboxedAssetHeaders(headers, {
+    filename: meta?.storage_path ?? key,
+    contentType,
+    cacheControl: { public: true, maxAge: 31536000, immutable: true },
+  });
   return new Response(obj.body, { status: 200, headers });
 }
 

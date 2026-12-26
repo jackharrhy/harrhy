@@ -17,6 +17,7 @@
     "esbuild": "0.28.2"
   },
   "dependencies": {
+    "@harrhy/orbit": "workspace:*",
     "capnweb": "0.13.0"
   }
 }

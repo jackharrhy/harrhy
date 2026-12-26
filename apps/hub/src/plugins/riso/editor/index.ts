@@ -1,3 +1,3 @@
-export { mountAdornmentEasel } from "./easel.ts";
-export { renderRisoImageNode } from "./node.ts";
+export { mountAdornmentEasel } from "./easel.tsx";
+export { renderRisoImageNode } from "./node.tsx";
 export { liveImageGesture, type LiveImageGesture } from "./state.ts";

@@ -11,7 +11,14 @@ import {
   type OrbRole,
   type OrbViewsOutput,
 } from "@harrhy/orbit";
+import {
+  ACTIVE_ASSET_EXTENSIONS,
+  ACTIVE_ASSET_MIME_TYPES,
+  extractAssetExtension,
+  isActiveAssetType,
+} from "@harrhy/orbit/http";
 import { TEACMS_REBAC_MODEL } from "@harrhy/orbit/rebac";
+import { ContentType } from "remix/headers/content-type";
 import {
   transitionTeaCMSPage,
   type TeaCMSPageEvent,
@@ -123,59 +130,23 @@ export function sanitizeAssetPath(raw: string): string {
   return parts.join("/").slice(0, 180);
 }
 
-export const BLOCKED_ASSET_MIME_TYPES = new Set([
-  "text/html",
-  "application/xhtml+xml",
-  "image/svg+xml",
-  "text/javascript",
-  "application/javascript",
-  "application/x-javascript",
-  "text/ecmascript",
-  "application/ecmascript",
-  "text/xml",
-  "application/xml",
-]);
-
-export const BLOCKED_ASSET_EXTENSIONS = new Set([
-  ".html",
-  ".htm",
-  ".xhtml",
-  ".shtml",
-  ".mhtml",
-  ".svg",
-  ".svgz",
-  ".js",
-  ".mjs",
-  ".cjs",
-  ".xml",
-]);
-
-function extractLowerExtension(candidate: string): string {
-  const trimmed = candidate
-    .trim()
-    .toLowerCase()
-    .replace(/[./\\]+$/, "");
-  const leaf = trimmed.slice(
-    Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\")) + 1,
-  );
-  const dot = leaf.lastIndexOf(".");
-  return dot >= 0 ? leaf.slice(dot) : "";
-}
+export const BLOCKED_ASSET_MIME_TYPES = ACTIVE_ASSET_MIME_TYPES;
+export const BLOCKED_ASSET_EXTENSIONS = ACTIVE_ASSET_EXTENSIONS;
 
 export function hasBlockedAssetExtension(filename: string): boolean {
-  const rawExt = extractLowerExtension(filename);
-  if (rawExt && BLOCKED_ASSET_EXTENSIONS.has(rawExt)) return true;
+  if (isActiveAssetType({ filename })) return true;
   const sanitized = sanitizeAssetPath(filename);
-  const sanitizedExt = sanitized ? extractLowerExtension(sanitized) : "";
-  return Boolean(sanitizedExt && BLOCKED_ASSET_EXTENSIONS.has(sanitizedExt));
+  return Boolean(sanitized && isActiveAssetType({ filename: sanitized }));
 }
 
 export function validateTeaCmsAssetUpload(
   filename: string,
   mimeType?: string,
 ): { ok: true } | { ok: false; status: number; error: string } {
-  const baseMime = (mimeType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-  if (baseMime && BLOCKED_ASSET_MIME_TYPES.has(baseMime)) {
+  if (mimeType && isActiveAssetType({ contentType: mimeType })) {
+    const baseMime = (
+      ContentType.from(mimeType).mediaType ?? mimeType
+    ).toLowerCase();
     return {
       ok: false,
       status: 415,
@@ -191,12 +162,11 @@ export function validateTeaCmsAssetUpload(
     };
   }
   for (const candidate of [filename, sanitized]) {
-    const ext = extractLowerExtension(candidate);
-    if (ext && BLOCKED_ASSET_EXTENSIONS.has(ext)) {
+    if (isActiveAssetType({ filename: candidate })) {
       return {
         ok: false,
         status: 415,
-        error: `Unsupported or unsafe asset file extension: ${ext}`,
+        error: `Unsupported or unsafe asset file extension: ${extractAssetExtension(candidate)}`,
       };
     }
   }

@@ -1,4 +1,5 @@
 import type { BlogEntryRecord } from "@harrhy/atproto";
+import { renderRssXml } from "@harrhy/orbit/http";
 import { canonicalRouteId, slugifySegment } from "@harrhy/teacms/site-orb";
 
 export { canonicalRouteId };
@@ -175,15 +176,6 @@ export function getRenderedTitle(
     : leaf;
 }
 
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
 export function renderRssFeed(
   notes: GardenNote[],
   source: "linkblog" | "devblog" | "posts",
@@ -197,39 +189,26 @@ export function renderRssFeed(
         ? "Linkblog"
         : "Posts";
 
-  const xmlItems = items
-    .map((item) => {
+  return renderRssXml(
+    {
+      title: `${label} — Jack Harrhy`,
+      link: `${origin}/${source}`,
+      description: `Jack Harrhy's ${label}`,
+      selfUrl: `${origin}/${source}/rss.xml`,
+    },
+    items.map((item) => {
       const id = getNoteRouteId(item);
       const url = `${origin}${getNoteUrl(item)}`;
-      const title =
-        source === "posts"
-          ? item.title
-          : `${deslugifyFeedId(id)}${item.subtitle ? ` — ${item.subtitle}` : ""}`;
-      return [
-        "    <item>",
-        `      <title>${escapeXml(title)}</title>`,
-        `      <link>${escapeXml(url)}</link>`,
-        `      <guid>${escapeXml(url)}</guid>`,
-        `      <pubDate>${new Date(item.createdAt).toUTCString()}</pubDate>`,
-        item.subtitle
-          ? `      <description>${escapeXml(item.subtitle)}</description>`
-          : "",
-        "    </item>",
-      ]
-        .filter(Boolean)
-        .join("\n");
-    })
-    .join("\n");
-
-  return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<rss version="2.0">',
-    "  <channel>",
-    `    <title>${escapeXml(`${label} — Jack Harrhy`)}</title>`,
-    `    <link>${escapeXml(`${origin}/${source}`)}</link>`,
-    `    <description>${escapeXml(`Jack Harrhy's ${label}`)}</description>`,
-    xmlItems,
-    "  </channel>",
-    "</rss>",
-  ].join("\n");
+      return {
+        title:
+          source === "posts"
+            ? item.title
+            : `${deslugifyFeedId(id)}${item.subtitle ? ` — ${item.subtitle}` : ""}`,
+        link: url,
+        guid: url,
+        pubDate: new Date(item.createdAt).toUTCString(),
+        description: item.subtitle,
+      };
+    }),
+  );
 }

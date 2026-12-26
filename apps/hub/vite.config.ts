@@ -25,7 +25,7 @@ export default defineConfig({
             "harbour-islands": "src/client/harbour-islands.tsx",
             "harbour-manage-client": "src/client/harbour-manage-client.ts",
             "eightmb-client": "src/plugins/8mb/client/main.ts",
-            "ref-canvas-client": "src/plugins/ref/client.ts",
+            "ref-canvas-client": "src/plugins/ref/client.tsx",
             "fourm-client": "src/client/fourm/app.ts",
             "fourm-codemirror": "src/client/fourm/codemirror.ts",
             "fourm-htmx": "src/client/fourm/htmx.ts",

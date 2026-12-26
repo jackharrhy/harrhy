@@ -17,6 +17,7 @@ import {
   type GardenNote,
 } from "../shared/garden.ts";
 import { extractRelMeLinks, renderMarkdown } from "../shared/markdown.tsx";
+import { GardenMug, NowPlaying } from "../client/garden/islands.tsx";
 import { PublicPluginComponent } from "../plugins/registry.tsx";
 
 const gardenShellStyles = css({
@@ -111,12 +112,6 @@ const homeMugSlotStyles = css({
     display: "block",
     margin: "4rem 0",
   },
-});
-
-const nowPlayingSlotStyles = css({
-  margin: "1.75rem 0",
-  opacity: 0,
-  transition: "opacity 0.5s ease-out",
 });
 
 const gardenMainStyles = css({
@@ -321,7 +316,7 @@ const previewFooterStyles = css({
   color: "#878580",
 });
 
-function MugView(handle: Handle<{ home: boolean }>) {
+function PreviewMugView(handle: Handle<{ home: boolean }>) {
   return () => {
     const props = handle.props;
     return (
@@ -355,17 +350,35 @@ function GardenComponent(
     props: Record<string, string>;
     notes: GardenNote[];
     isHome: boolean;
+    routeId: string;
     origin: string;
+    hydrate?: boolean;
   }>,
 ) {
   return () => {
-    const { name, props, notes, isHome, origin } = handle.props;
+    const {
+      name,
+      props,
+      notes,
+      isHome,
+      routeId,
+      origin,
+      hydrate = true,
+    } = handle.props;
     switch (name) {
       case "Mug":
-        return <MugView home={isHome} />;
+        return hydrate ? (
+          <GardenMug home={isHome} />
+        ) : (
+          <PreviewMugView home={isHome} />
+        );
 
       case "NowPlaying":
-        return <div data-now-playing="true" mix={nowPlayingSlotStyles} />;
+        return hydrate ? (
+          <NowPlaying debug={props.debug === "true"} routeKey={routeId} />
+        ) : (
+          <div data-now-playing="true" />
+        );
 
       case "Letterbird":
         return (
@@ -440,6 +453,7 @@ function GardenComponent(
             <a
               href={`${origin}/${source}/rss.xml`}
               aria-label="RSS feed"
+              data-rmx-document
               mix={rssIconLinkStyles}
             >
               <svg
@@ -503,11 +517,7 @@ function GardenComponent(
 
       default:
         return (
-          <PublicPluginComponent
-            name={name}
-            props={props}
-            ctx={{ routeId: "" }}
-          />
+          <PublicPluginComponent name={name} props={props} ctx={{ routeId }} />
         );
     }
   };
@@ -558,7 +568,7 @@ function GardenDocument(
             <header mix={gardenHeaderStyles}>
               {props.title && (
                 <div mix={headerMugSlotStyles}>
-                  <MugView home={false} />
+                  <GardenMug home={false} />
                 </div>
               )}
               <a href="/">Jack Harrhy</a>
@@ -602,6 +612,11 @@ export function GardenPage(
     const renderedTitle = getRenderedTitle(note, displayName);
     const relMeLinks = extractRelMeLinks(note.content);
 
+    const isStandaloneLayout =
+      note.customLayout === "fullpage" ||
+      note.customLayout === "standalone" ||
+      note.customLayout === "bare";
+
     const body = renderMarkdown(note.content, {
       resolveLink: (target) => index.resolveLink(target),
       renderComponent: (name, compProps) => (
@@ -610,16 +625,14 @@ export function GardenPage(
           props={compProps}
           notes={allNotes}
           isHome={isHome}
+          routeId={routeId}
           origin={origin}
+          hydrate={!isStandaloneLayout}
         />
       ),
     });
 
-    if (
-      note.customLayout === "fullpage" ||
-      note.customLayout === "standalone" ||
-      note.customLayout === "bare"
-    ) {
+    if (isStandaloneLayout) {
       return (
         <html lang="en">
           <head>
@@ -747,7 +760,7 @@ export function GardenPreview(
       <>
         <header mix={previewHeaderStyles}>
           <span mix={previewHeaderBrandStyles}>
-            {!isHome && <MugView home={false} />}
+            {!isHome && <PreviewMugView home={false} />}
             <a href="/">Jack Harrhy</a>
           </span>
           <nav aria-label="Preview navigation" mix={gardenNavLinksStyles}>
@@ -789,7 +802,9 @@ export function GardenPreview(
                 props={compProps}
                 notes={props.allNotes}
                 isHome={isHome}
+                routeId={routeId}
                 origin={props.origin}
+                hydrate={false}
               />
             ),
           })}

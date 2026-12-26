@@ -1,6 +1,60 @@
+import type { AudioMode, Crop, Metadata } from "./types.ts";
+
 export const MIB = 1024 * 1024;
 export const WASM_INPUT_LIMIT = 2 * 1024 ** 3;
 export const DEFAULT_LIMIT = 8_000_000;
+
+export function formatMegabytes(bytes: number): string {
+  return `${(bytes / 1e6).toFixed(2)} MB`;
+}
+
+export function evenPixels(n: number): number {
+  return Math.max(0, Math.floor((Number.isFinite(n) ? n : 0) / 2) * 2);
+}
+
+export function clampCrop(
+  crop: Crop,
+  mediaWidth: number,
+  mediaHeight: number,
+): Crop {
+  const maxLeft = Math.max(0, evenPixels(mediaWidth) - 2);
+  const maxTop = Math.max(0, evenPixels(mediaHeight) - 2);
+  const left = Math.min(maxLeft, evenPixels(crop.left));
+  const top = Math.min(maxTop, evenPixels(crop.top));
+  const maxWidth = Math.max(2, Math.floor((mediaWidth - left) / 2) * 2);
+  const maxHeight = Math.max(2, Math.floor((mediaHeight - top) / 2) * 2);
+  return {
+    left,
+    top,
+    width: Math.max(2, Math.min(evenPixels(crop.width), maxWidth)),
+    height: Math.max(2, Math.min(evenPixels(crop.height), maxHeight)),
+  };
+}
+
+export function fittedPreviewRect(
+  containerWidth: number,
+  containerHeight: number,
+  mediaWidth: number,
+  mediaHeight: number,
+): { left: number; top: number; scale: number } {
+  if (
+    containerWidth <= 0 ||
+    containerHeight <= 0 ||
+    mediaWidth <= 0 ||
+    mediaHeight <= 0
+  ) {
+    return { left: 0, top: 0, scale: 1 };
+  }
+  const scale = Math.min(
+    containerWidth / mediaWidth,
+    containerHeight / mediaHeight,
+  );
+  return {
+    left: (containerWidth - mediaWidth * scale) / 2,
+    top: (containerHeight - mediaHeight * scale) / 2,
+    scale,
+  };
+}
 
 export function conversionAdvice(fileSize: number): string {
   return fileSize >= WASM_INPUT_LIMIT
@@ -72,6 +126,38 @@ export function videoBudget(
   return { bytes, bitrate: Math.floor(video) };
 }
 
+export function computeVideoBitrateLabel(params: {
+  meta: Metadata | undefined;
+  trimStart: number;
+  trimEnd: number;
+  targetMb: number;
+  audioMode: AudioMode;
+  resolution: string;
+}): string {
+  const { meta, trimStart, trimEnd, targetMb, audioMode, resolution } = params;
+  if (!meta) return "-";
+  const duration = trimEnd - trimStart;
+  const audioRate = meta.audioCodec
+    ? audioMode === "keep"
+      ? meta.audioBitrate
+      : audioMode === "mute"
+        ? 0
+        : resolution === "auto"
+          ? automaticAudioBitrate(targetMb * 1e6, duration)
+          : 128000
+    : 0;
+  try {
+    const budget = videoBudget(
+      (targetMb * 1e6) / MIB,
+      duration,
+      (audioRate * duration) / 8,
+    );
+    return `${Math.round(budget.bitrate / 1000).toLocaleString()} kb/s${audioMode === "keep" ? " ≈" : ""}`;
+  } catch {
+    return "Increase size or trim";
+  }
+}
+
 export function parseCommand(
   command: string,
   inputPath: string,
@@ -136,6 +222,14 @@ export function timeLabel(seconds: number): string {
   return `${Math.floor(s / 60)}:${Math.floor(s % 60)
     .toString()
     .padStart(2, "0")}`;
+}
+
+export function formatPlayheadTime(seconds: number): string {
+  const clamped = Math.max(0, seconds || 0);
+  const hundredths = Math.floor((clamped % 1) * 100)
+    .toString()
+    .padStart(2, "0");
+  return `${timeLabel(clamped)}.${hundredths}`;
 }
 
 export function fitDimensions(

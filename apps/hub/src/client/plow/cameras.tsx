@@ -5,8 +5,14 @@
  * from the corner, and several can be open. A thin line ties each
  * window to its camera. Open windows survive a reload.
  */
+import {
+  ReactiveStore,
+  recallStorage,
+  rememberStorage,
+  useStore,
+} from "@harrhy/orbit/remix";
 import type maplibregl from "maplibre-gl";
-import { on, ref, TypedEventTarget, type Handle } from "remix/component";
+import { on, ref, type Handle } from "remix/component";
 import {
   clampWindow,
   leaderLine,
@@ -127,11 +133,7 @@ const CAM_CSS = `
 const STORE_KEY = "plow:camera-windows";
 
 function readSaved(): SavedWindow[] {
-  try {
-    return parseSavedWindows(localStorage.getItem(STORE_KEY));
-  } catch {
-    return [];
-  }
+  return parseSavedWindows(recallStorage(STORE_KEY, null));
 }
 
 /**
@@ -151,7 +153,7 @@ interface OpenWindow {
   z: number;
 }
 
-class CameraWindows extends TypedEventTarget<{ change: Event }> {
+class CameraWindows extends ReactiveStore {
   #list: OpenWindow[] = [];
   #top = 1;
 
@@ -165,20 +167,20 @@ class CameraWindows extends TypedEventTarget<{ change: Event }> {
 
   open(win: Omit<OpenWindow, "z">): void {
     this.#list = [...this.#list, { ...win, z: ++this.#top }];
-    this.dispatchEvent(new Event("change"));
+    this.notify();
   }
 
   raise(id: string): void {
     const win = this.get(id);
     if (!win) return;
     win.z = ++this.#top;
-    this.dispatchEvent(new Event("change"));
+    this.notify();
   }
 
   close(id: string): void {
     this.#list = this.#list.filter((w) => w.cam.id !== id);
     this.save();
-    this.dispatchEvent(new Event("change"));
+    this.notify();
   }
 
   save(): void {
@@ -189,11 +191,7 @@ class CameraWindows extends TypedEventTarget<{ change: Event }> {
       z: Number(w.zoom.toFixed(3)),
       w: w.width ?? 0,
     }));
-    try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(list));
-    } catch {
-      // Not remembered; the windows still work.
-    }
+    rememberStorage(STORE_KEY, list);
   }
 }
 
@@ -511,9 +509,7 @@ function CameraWindow(handle: Handle<WindowProps>) {
 function CameraLayer(
   handle: Handle<{ map: maplibregl.Map; store: CameraWindows }>,
 ) {
-  handle.props.store.addEventListener("change", () => void handle.update(), {
-    signal: handle.signal,
-  });
+  useStore(handle, handle.props.store);
   return () => {
     const { map, store } = handle.props;
     return (

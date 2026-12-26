@@ -1,4 +1,7 @@
+import { formatBytes, parseHttpUrl } from "@harrhy/orbit/std";
 import { BASE_DOMAIN, SITE_BRANDS, type SiteBrandId } from "../brand.gen.ts";
+
+export { formatBytes };
 
 function canonicalSiteDomain(brandId: SiteBrandId): string {
   const brand = SITE_BRANDS[brandId];
@@ -132,15 +135,6 @@ export function getSiteKit(id: string | undefined): SiteKit {
   return SITE_KITS.jack;
 }
 
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024) {
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  }
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-}
-
 export interface ParsedYouTube {
   id: string;
   start?: number;
@@ -172,44 +166,38 @@ export function parseYouTubeInput(raw?: string): ParsedYouTube | null {
   if (YT_ID_RE.test(trimmed)) {
     id = trimmed;
   } else {
-    try {
-      const normalized = /^https?:\/\//i.test(trimmed)
-        ? trimmed
-        : `https://${trimmed}`;
-      const u = new URL(normalized);
-      const host = u.hostname.replace(/^www\./i, "").toLowerCase();
-      if (host === "youtu.be") {
-        const seg = u.pathname.split("/").filter(Boolean)[0];
-        if (seg && YT_ID_RE.test(seg)) id = seg;
-      } else if (
-        host === "youtube.com" ||
-        host === "m.youtube.com" ||
-        host === "music.youtube.com" ||
-        host === "youtube-nocookie.com"
-      ) {
-        const v = u.searchParams.get("v");
-        if (v && YT_ID_RE.test(v)) {
-          id = v;
-        } else {
-          const segs = u.pathname.split("/").filter(Boolean);
-          if (
-            segs.length >= 2 &&
-            (segs[0] === "embed" ||
-              segs[0] === "shorts" ||
-              segs[0] === "live" ||
-              segs[0] === "v") &&
-            YT_ID_RE.test(segs[1])
-          ) {
-            id = segs[1];
-          }
+    const u = parseHttpUrl(trimmed, { defaultHttps: true });
+    if (!u) return null;
+    const host = u.hostname.replace(/^www\./i, "").toLowerCase();
+    if (host === "youtu.be") {
+      const seg = u.pathname.split("/").filter(Boolean)[0];
+      if (seg && YT_ID_RE.test(seg)) id = seg;
+    } else if (
+      host === "youtube.com" ||
+      host === "m.youtube.com" ||
+      host === "music.youtube.com" ||
+      host === "youtube-nocookie.com"
+    ) {
+      const v = u.searchParams.get("v");
+      if (v && YT_ID_RE.test(v)) {
+        id = v;
+      } else {
+        const segs = u.pathname.split("/").filter(Boolean);
+        if (
+          segs.length >= 2 &&
+          (segs[0] === "embed" ||
+            segs[0] === "shorts" ||
+            segs[0] === "live" ||
+            segs[0] === "v") &&
+          YT_ID_RE.test(segs[1])
+        ) {
+          id = segs[1];
         }
       }
-      start =
-        parseYouTubeStart(u.searchParams.get("start")) ??
-        parseYouTubeStart(u.searchParams.get("t"));
-    } catch {
-      return null;
     }
+    start =
+      parseYouTubeStart(u.searchParams.get("start")) ??
+      parseYouTubeStart(u.searchParams.get("t"));
   }
   if (!id) return null;
   const embedParams = start ? `?start=${start}` : "";

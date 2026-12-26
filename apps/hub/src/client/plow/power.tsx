@@ -70,26 +70,32 @@ interface Snapshot {
 const has = (v: unknown) =>
   v !== null && v !== undefined && v !== "null" && v !== "";
 
-const $ = <T,>(id: string) =>
-  document.getElementById(id) as unknown as T | null;
+export interface PowerHooks {
+  beforeOpen(): void;
+  beforeId: string;
+  overlays: Overlays;
+  enabled: boolean;
+  onSummary(text: string): void;
+  onEnable(): void;
+}
+
+export interface PowerLayer {
+  close(): void;
+  setVisible(on: boolean): void;
+  setEnabled(on: boolean): void;
+  show(): void;
+}
 
 export function installPower(
   map: maplibregl.Map,
-  hooks: { beforeOpen(): void; beforeId: string; overlays: Overlays },
-): { close(): void; setVisible(on: boolean): void; show(): void } {
-  const toggle = $<HTMLInputElement>("plow-power-toggle");
-  const summary = $<HTMLElement>("plow-power-now");
-  try {
-    if (toggle && localStorage.getItem("plow:power") === "off")
-      toggle.checked = false;
-  } catch {
-    // Storage blocked; default on.
-  }
+  hooks: PowerHooks,
+): PowerLayer {
   const style = document.createElement("style");
   style.textContent = POWER_CSS;
   document.head.appendChild(style);
 
   let visible = true;
+  let enabled = hooks.enabled;
   let shown: Outage[] = [];
   let popup: maplibregl.Popup | null = null;
   const empty = { type: "FeatureCollection" as const, features: [] };
@@ -149,7 +155,7 @@ export function installPower(
   );
 
   function apply() {
-    const on = visible && (toggle?.checked ?? true);
+    const on = visible && enabled;
     for (const id of [
       "plow-power-fill",
       "plow-power-line",
@@ -174,14 +180,14 @@ export function installPower(
         properties: { ...o },
       })),
     });
-    if (summary) {
-      const stale = !s.checked_at || now - s.checked_at > STALE_MS;
-      summary.textContent = stale
+    const stale = !s.checked_at || now - s.checked_at > STALE_MS;
+    hooks.onSummary(
+      stale
         ? s.checked_at
           ? `Outage map last checked ${ago(s.checked_at)}.`
           : "Outage map not checked yet."
-        : powerSummary(s.customers_out, current.length);
-    }
+        : powerSummary(s.customers_out, current.length),
+    );
   }
 
   async function load() {
@@ -196,15 +202,6 @@ export function installPower(
   window.setInterval(() => {
     if (!document.hidden) void load();
   }, REFRESH_MS);
-
-  toggle?.addEventListener("change", () => {
-    try {
-      localStorage.setItem("plow:power", toggle.checked ? "on" : "off");
-    } catch {
-      // Not remembered; still applied.
-    }
-    apply();
-  });
 
   function close() {
     const p = popup;
@@ -327,10 +324,15 @@ export function installPower(
       visible = on;
       apply();
     },
+    setEnabled(on) {
+      enabled = on;
+      apply();
+    },
     show() {
-      if (toggle && !toggle.checked) {
-        toggle.checked = true;
-        toggle.dispatchEvent(new Event("change"));
+      if (!enabled) {
+        enabled = true;
+        hooks.onEnable();
+        apply();
       }
       if (!shown.length) return;
       const lngs = shown.map((o) => o.lng);

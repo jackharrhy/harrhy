@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createElement } from "remix/component";
+import { renderToString } from "remix/component/server";
+import {
+  GardenComponentNodeView,
+  MediaEmbedNodeView,
+  RawHtmlNodeView,
+} from "../src/components.ts";
 import {
   encodeProseAssetSrc,
   markdownToProseHtml,
@@ -188,4 +195,65 @@ test("@harrhy/prose blocks unsafe link protocols, /\\ origin confusion, raw <scr
     proseJsonToMarkdown(doc),
     'evil <span style="color:blue">[good](https://harrhy.xyz)</span>',
   );
+});
+
+test("Remix 3 NodeView components render declarative markup for RawHtml, GardenComponent, and MediaEmbed", async () => {
+  const rawHtmlMarkup = await renderToString(
+    createElement(RawHtmlNodeView, {
+      raw: "<div>hello</div>",
+      onChangeRaw: () => {},
+    }),
+  );
+  assert.match(rawHtmlMarkup, /class="prose-raw-html-preview"/);
+  assert.match(rawHtmlMarkup, /&lt;div&gt;hello&lt;\/div&gt;/);
+  assert.match(rawHtmlMarkup, /Edit HTML/);
+
+  const projectMarkup = await renderToString(
+    createElement(GardenComponentNodeView, {
+      name: "Project",
+      props: {
+        name: "TeaCMS",
+        image: "demo.webp",
+        description: "Collaborative CMS",
+        date: "2026",
+        link: "https://harrhy.xyz",
+      },
+      siteId: "jack",
+      showYamlToggle: true,
+      onUpdateAttrs: () => {},
+    }),
+  );
+  assert.match(projectMarkup, /class="prose-project-thumb"/);
+  assert.match(projectMarkup, /src="\/asset\/demo\.webp"/);
+  assert.match(projectMarkup, /<strong>TeaCMS<\/strong>/);
+  assert.match(projectMarkup, /2026 · https:\/\/harrhy\.xyz/);
+
+  const feedMarkup = await renderToString(
+    createElement(GardenComponentNodeView, {
+      name: "Feed",
+      props: { source: "devblog", limit: "10" },
+      siteId: "jack",
+      showYamlToggle: false,
+      onUpdateAttrs: () => {},
+    }),
+  );
+  assert.match(feedMarkup, /class="prose-inline-select"/);
+  assert.match(feedMarkup, /value="devblog" selected/);
+  assert.match(feedMarkup, /value="10"/);
+
+  const mediaMarkup = await renderToString(
+    createElement(MediaEmbedNodeView, {
+      filename: "clip.mp4",
+      sizeSpec: "480x270",
+      siteId: "andrew",
+      onCommitSize: () => {},
+    }),
+  );
+  assert.match(
+    mediaMarkup,
+    /<video[^>]*src="\/asset\/site\/andrew\/clip\.mp4"/,
+  );
+  assert.match(mediaMarkup, /class="prose-resize-handle"/);
+  assert.match(mediaMarkup, /class="prose-media-controls"/);
+  assert.match(mediaMarkup, /disabled/);
 });

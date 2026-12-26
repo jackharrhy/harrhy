@@ -198,6 +198,7 @@ test("Infra views, router JSX, client script, and rendered HTML pages only refer
   const failures: string[] = [];
   const sourceFiles = [
     ...listTsFiles(join(INFRA_ROOT, "src/views")),
+    ...listTsFiles(join(INFRA_ROOT, "src/components")),
     ...listTsFiles(join(INFRA_ROOT, "src/client")),
     join(INFRA_ROOT, "src/router.tsx"),
   ];

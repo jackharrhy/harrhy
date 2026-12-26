@@ -1,4 +1,4 @@
-import { StudioDomainSwitcher } from "@harrhy/ui/studio";
+import { StudioDomainSwitcher, type StudioDomainItem } from "@harrhy/ui/studio";
 import type { Handle, RemixNode } from "remix/component";
 import {
   brandDomain,
@@ -15,6 +15,21 @@ export interface DomainSwitcherProps {
   icon?: RemixNode;
 }
 
+export function resolveDomainSwitcherData(
+  currentId: SiteBrandId,
+  requestUrl?: URL,
+  enabled = true,
+): { currentDomain: string; items: StudioDomainItem[] } {
+  const currentDomain = requestUrl
+    ? currentDomainLabel(requestUrl, currentId)
+    : brandDomain(currentId, new URL("https://harrhy.xyz"));
+  const items =
+    requestUrl && enabled
+      ? buildDomainSwitcherItems(requestUrl, { currentId })
+      : [];
+  return { currentDomain, items };
+}
+
 export function DomainSwitcher(handle: Handle<DomainSwitcherProps>) {
   return () => {
     const {
@@ -24,19 +39,17 @@ export function DomainSwitcher(handle: Handle<DomainSwitcherProps>) {
       homeHref,
       icon,
     } = handle.props;
-    const currentDomain = requestUrl
-      ? currentDomainLabel(requestUrl, currentId)
-      : brandDomain(currentId, new URL("https://harrhy.xyz"));
+    const { currentDomain, items } = resolveDomainSwitcherData(
+      currentId,
+      requestUrl,
+      enabled,
+    );
     return (
       <StudioDomainSwitcher
         currentDomain={currentDomain}
         homeHref={homeHref ?? "/"}
         icon={icon}
-        items={
-          requestUrl && enabled
-            ? buildDomainSwitcherItems(requestUrl, { currentId })
-            : undefined
-        }
+        items={items}
       />
     );
   };

@@ -182,7 +182,7 @@ test("zip: buildZipBytes and createZipStream produce valid store-mode ZIP with m
   assert.equal(resp.headers.get("Content-Type"), "application/zip");
   assert.match(
     resp.headers.get("Content-Disposition") ?? "",
-    /attachment; filename="quake-pack\.zip"/,
+    /attachment; filename="?quake-pack\.zip"?/,
   );
   const streamedBytes = new Uint8Array(await resp.arrayBuffer());
   assert.deepEqual(streamedBytes, zipBytes);

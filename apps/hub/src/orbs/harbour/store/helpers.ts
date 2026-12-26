@@ -1,5 +1,6 @@
 import { asc } from "drizzle-orm";
 import type { OrbOperationAuditEvent } from "@harrhy/orbit";
+import { sanitizeHttpUrl, slugify } from "@harrhy/orbit/std";
 import type { HarbourOperationName } from "../../harbour-ops.gen.ts";
 import { harbourSchema } from "../../harbour-schema.gen.ts";
 import {
@@ -35,24 +36,11 @@ export function trimStr(val: unknown): string {
 }
 
 export function slugifyCompanyName(companyName: string): string {
-  return (
-    companyName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "") || "company"
-  );
+  return slugify(companyName) || "company";
 }
 
 export function isCapability(value: string): value is HarbourCapability {
   return (HARBOUR_CAPABILITIES as readonly string[]).includes(value);
-}
-
-function hasControlChars(s: string): boolean {
-  for (let i = 0; i < s.length; i++) {
-    const code = s.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) return true;
-  }
-  return false;
 }
 
 export function validateOptionalHttpUrl(
@@ -61,36 +49,32 @@ export function validateOptionalHttpUrl(
 ): string | null {
   const val = trimStr(raw);
   if (!val) return null;
-  if (val.length > 2000 || hasControlChars(val)) {
-    throw new Error(`${label} is invalid or too long.`);
+  const sanitized = sanitizeHttpUrl(val, { maxLength: 2000 });
+  if (!sanitized) {
+    throw new Error(`${label} must be a valid http:// or https:// URL.`);
   }
-  let parsed: URL;
-  try {
-    parsed = new URL(val);
-  } catch {
-    throw new Error(`${label} must be a valid http(s) URL.`);
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error(`${label} must start with http:// or https://.`);
-  }
-  return parsed.toString();
+  return sanitized;
 }
 
 export function sanitizeOptionalHttpUrl(
   raw: string | null | undefined,
 ): string | null {
-  try {
-    return validateOptionalHttpUrl(raw, "URL");
-  } catch {
-    return null;
+  return sanitizeHttpUrl(raw, { maxLength: 2000 });
+}
+
+function hasControlOrBackslash(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || code === 0x5c) return true;
   }
+  return false;
 }
 
 export function sanitizeOptionalMediaSrc(
   raw: string | null | undefined,
 ): string | null {
   const val = trimStr(raw);
-  if (!val || val.length > 2000 || hasControlChars(val) || val.includes("\\")) {
+  if (!val || val.length > 2000 || hasControlOrBackslash(val)) {
     return null;
   }
   if (val.startsWith("/")) {

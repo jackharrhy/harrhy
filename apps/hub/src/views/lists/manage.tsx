@@ -3,7 +3,6 @@ import {
   Button,
   ButtonLink,
   Checkbox,
-  CopyButton,
   Field,
   Input,
   Notice,
@@ -33,6 +32,7 @@ import {
 import { cleanTheme } from "@harrhy/ui/theme";
 import type { Handle, RemixNode } from "remix/component";
 import { campaignBodyToBlockHtml } from "../../orbs/lists/nightmail.ts";
+import { HarbourCopyButton } from "../../client/harbour-islands.tsx";
 import { DomainSwitcher } from "../domain-switcher.tsx";
 import type {
   EnrichedListSubscription,
@@ -280,7 +280,7 @@ function OverviewTab(handle: Handle<ListsManagePageProps>) {
                           >
                             Subscribers
                           </ButtonLink>
-                          <CopyButton
+                          <HarbourCopyButton
                             value={publicUrl}
                             label="Copy link"
                             copiedLabel="Copied"

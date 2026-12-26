@@ -12,10 +12,11 @@
     "./interactive": "./src/interactive.ts"
   },
   "dependencies": {
+    "@harrhy/orbit": "workspace:*",
     "remix": "3.4.0"
   },
   "scripts": {
-    "check": "tsrs --noEmit && node --test __tests__/*.test.ts"
+    "check": "tsrs --noEmit && node --import remix/node-tsx --test __tests__/*.test.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.6"

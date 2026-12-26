@@ -985,15 +985,23 @@ test("parity routes: .thumbnail.webp + .preview.png fallback, WAD2 sibling palet
   const texturesBrowseHtml = await (
     await fetch("/folders?view=textures&limit=2")
   ).text();
-  assert.match(texturesBrowseHtml, /data-artbin-island="infinite-files"/);
-  assert.match(texturesBrowseHtml, /&quot;kind&quot;:&quot;texture&quot;/);
+  assert.match(
+    texturesBrowseHtml,
+    /<script type="application\/json" id="rmx-data">/,
+  );
+  assert.match(texturesBrowseHtml, /"exportName":"InfiniteFiles"/);
+  assert.match(texturesBrowseHtml, /"kind":"texture"/);
 
   const folderPaginatedHtml = await (
     await fetch("/folder/copper-pack?limit=3")
   ).text();
-  assert.match(folderPaginatedHtml, /data-artbin-island="infinite-files"/);
-  assert.match(folderPaginatedHtml, /&quot;directOnly&quot;:true/);
-  assert.match(folderPaginatedHtml, /&quot;sort&quot;:&quot;name&quot;/);
+  assert.match(
+    folderPaginatedHtml,
+    /<script type="application\/json" id="rmx-data">/,
+  );
+  assert.match(folderPaginatedHtml, /"exportName":"InfiniteFiles"/);
+  assert.match(folderPaginatedHtml, /"directOnly":true/);
+  assert.match(folderPaginatedHtml, /"sort":"name"/);
 
   const apiAssetsRes = await fetch(
     `/api/assets?folderId=${encodeURIComponent(pack.id)}&directOnly=1&sort=name&offset=3&limit=3`,

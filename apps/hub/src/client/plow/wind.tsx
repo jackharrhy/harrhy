@@ -22,46 +22,39 @@ const WHEN = new Intl.DateTimeFormat("en-CA", {
   minute: "2-digit",
 });
 
-const $ = <T,>(id: string) =>
-  document.getElementById(id) as unknown as T | null;
-
-function recall(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
+export interface ForecastHooks {
+  beforeId: string;
+  windEnabled: boolean;
+  snowEnabled: boolean;
+  onForecastUpdate(info: {
+    windWhen: string;
+    snowWhen: string;
+    snowLegendUrl: string | null;
+  }): void;
 }
-function remember(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Not remembered; still applied.
-  }
+
+export interface ForecastLayer {
+  setVisible(on: boolean): void;
+  setWindEnabled(on: boolean): void;
+  setSnowEnabled(on: boolean): void;
 }
 
 export function installForecast(
   map: maplibregl.Map,
-  hooks: { beforeId: string },
-): { setVisible(on: boolean): void } {
-  const windToggle = $<HTMLInputElement>("plow-wind-toggle");
-  const snowToggle = $<HTMLInputElement>("plow-snow-toggle");
-  const windWhen = $<HTMLElement>("plow-wind-when");
-  const snowWhen = $<HTMLElement>("plow-snow-when");
-  const snowKey = $<HTMLImageElement>("plow-snow-key");
-  const windKey = $<HTMLElement>("plow-wind-key");
-  if (windToggle) windToggle.checked = recall("plow:wind") === "on";
-  if (snowToggle) snowToggle.checked = recall("plow:snow") === "on";
+  hooks: ForecastHooks,
+): ForecastLayer {
   const still = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   let visible = true;
+  let windEnabled = hooks.windEnabled;
+  let snowEnabled = hooks.snowEnabled;
   let forecast: WeatherForecast | null = null;
   let loadedAt = 0;
 
   // ── Snow: raster tiles straight from GeoMet ──
   let snowTiles: string | null = null;
   function syncSnow() {
-    const on = visible && (snowToggle?.checked ?? false) && forecast?.snow;
+    const on = visible && snowEnabled && Boolean(forecast?.snow);
     if (forecast?.snow && forecast.snow.tiles !== snowTiles) {
       snowTiles = forecast.snow.tiles;
       if (map.getLayer("plow-snow")) map.removeLayer("plow-snow");
@@ -85,17 +78,6 @@ export function installForecast(
     }
     if (map.getLayer("plow-snow"))
       map.setLayoutProperty("plow-snow", "visibility", on ? "visible" : "none");
-    if (snowWhen) {
-      snowWhen.hidden = !(snowToggle?.checked && forecast?.snow);
-      snowWhen.textContent = forecast?.snow
-        ? `Snow expected by ${WHEN.format(forecast.snow.until)}, from ECCC's ${WHEN.format(forecast.snow.run)} forecast.`
-        : "";
-    }
-    if (snowKey) {
-      snowKey.hidden = !(snowToggle?.checked && forecast?.snow);
-      if (forecast?.snow && snowKey.src !== forecast.snow.legend)
-        snowKey.src = forecast.snow.legend;
-    }
   }
 
   // ── Wind: deck.gl particles, fetched the first time wind is switched on ──
@@ -160,28 +142,31 @@ export function installForecast(
       }
   }
 
-  const windOn = () =>
-    visible && (windToggle?.checked ?? false) && field() !== null;
+  const windOn = () => visible && windEnabled && field() !== null;
 
   function syncWind() {
     const on = windOn();
     const f = field();
-    if (windKey) windKey.hidden = !(windToggle?.checked ?? false);
-    if (windWhen) {
-      windWhen.hidden = !(windToggle?.checked && forecast?.wind);
-      windWhen.textContent = forecast?.wind
-        ? `Wind forecast for ${WHEN.format(forecast.wind.at)}, from ECCC's ${WHEN.format(forecast.wind.run)} run.`
-        : "";
-    }
     arrowCanvas.style.display = on && still.matches ? "block" : "none";
     if (on && still.matches && frame === null)
       frame = requestAnimationFrame(arrows);
     if (on && !still.matches && f)
       void windLayer().then((layer) => {
-        // Still wanted once the code has arrived?
         if (windOn() && !still.matches) layer?.update(f, true);
       });
     else if (deck) void deck.then((layer) => layer?.hide());
+  }
+
+  function reportForecast() {
+    hooks.onForecastUpdate({
+      windWhen: forecast?.wind
+        ? `Wind forecast for ${WHEN.format(forecast.wind.at)}, from ECCC's ${WHEN.format(forecast.wind.run)} run.`
+        : "",
+      snowWhen: forecast?.snow
+        ? `Snow expected by ${WHEN.format(forecast.snow.until)}, from ECCC's ${WHEN.format(forecast.snow.run)} forecast.`
+        : "",
+      snowLegendUrl: forecast?.snow?.legend ?? null,
+    });
   }
 
   map.on("move", () => {
@@ -196,25 +181,18 @@ export function installForecast(
       if (!res.ok) return;
       forecast = (await res.json()) as WeatherForecast;
       loadedAt = Date.now();
+      reportForecast();
     } catch {
       // Leave the last forecast up.
     }
   }
 
   async function apply() {
-    if ((windToggle?.checked || snowToggle?.checked) && visible) await load();
+    if ((windEnabled || snowEnabled) && visible) await load();
     syncSnow();
     syncWind();
   }
 
-  windToggle?.addEventListener("change", () => {
-    remember("plow:wind", windToggle.checked ? "on" : "off");
-    void apply();
-  });
-  snowToggle?.addEventListener("change", () => {
-    remember("plow:snow", snowToggle.checked ? "on" : "off");
-    void apply();
-  });
   window.setInterval(() => {
     if (!document.hidden) void apply();
   }, REFRESH_MS);
@@ -223,6 +201,14 @@ export function installForecast(
   return {
     setVisible(on) {
       visible = on;
+      void apply();
+    },
+    setWindEnabled(on) {
+      windEnabled = on;
+      void apply();
+    },
+    setSnowEnabled(on) {
+      snowEnabled = on;
       void apply();
     },
   };

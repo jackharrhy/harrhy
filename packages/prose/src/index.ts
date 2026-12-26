@@ -1,15 +1,17 @@
 import { Editor, Extension, Mark, Node, mergeAttributes } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
+import { createElement, createRoot, type VirtualRoot } from "remix/component";
 import { yCursorPlugin, ySyncPlugin, yUndoPlugin } from "y-prosemirror";
 import type * as Y from "yjs";
 import type { Awareness } from "y-protocols/awareness";
 import {
-  encodeProseAssetSrc,
-  isVideoFilename,
+  GardenComponentNodeView,
+  MediaEmbedNodeView,
+  RawHtmlNodeView,
+} from "./components.ts";
+import {
   markdownToProseHtml,
-  parseComponentFence,
-  parseMediaSize,
   proseJsonToMarkdown,
   sanitizeInlineStyle,
   sanitizeProseLinkHref,
@@ -151,10 +153,10 @@ const RawHtmlNode = Node.create({
   addNodeView() {
     return ({ node, editor, getPos }) => {
       let currentNode = node;
-      let editing = false;
       const dom = document.createElement("div");
       dom.className = "prose-raw-html";
       dom.dataset.proseHtml = "true";
+      const root = createRoot(dom);
 
       const updateRaw = (nextRaw: string) => {
         const pos = typeof getPos === "function" ? getPos() : undefined;
@@ -168,42 +170,13 @@ const RawHtmlNode = Node.create({
       const render = () => {
         const raw = String(currentNode.attrs.raw ?? "");
         dom.dataset.raw = raw;
-        dom.replaceChildren();
-
-        const preview = document.createElement("pre");
-        preview.className = "prose-raw-html-preview";
-        const code = document.createElement("code");
-        code.textContent = raw;
-        preview.appendChild(code);
-        dom.appendChild(preview);
-
-        const bar = document.createElement("div");
-        bar.className = "prose-raw-html-bar";
-        const badge = document.createElement("span");
-        badge.className = "prose-pill";
-        badge.textContent = "HTML";
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "prose-mini-btn";
-        btn.textContent = editing ? "Done" : "Edit HTML";
-        btn.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          editing = !editing;
-          render();
-        });
-        bar.appendChild(badge);
-        bar.appendChild(btn);
-        dom.appendChild(bar);
-
-        if (editing) {
-          const ta = document.createElement("textarea");
-          ta.className = "prose-raw-html-input";
-          ta.rows = Math.max(3, raw.split("\n").length + 1);
-          ta.value = raw;
-          ta.addEventListener("change", () => updateRaw(ta.value));
-          dom.appendChild(ta);
-        }
+        root.render(
+          createElement(RawHtmlNodeView, {
+            raw,
+            onChangeRaw: updateRaw,
+          }),
+        );
+        root.flush();
       };
 
       render();
@@ -211,11 +184,15 @@ const RawHtmlNode = Node.create({
       return {
         dom,
         stopEvent: () => true,
+        ignoreMutation: () => true,
         update(updatedNode) {
           if (updatedNode.type.name !== "rawHtml") return false;
           currentNode = updatedNode;
           render();
           return true;
+        },
+        destroy() {
+          root.dispose();
         },
       };
     };
@@ -234,7 +211,7 @@ export interface ProseComponentRendererContext {
 export type ProseComponentRenderer = (
   dom: HTMLElement,
   ctx: ProseComponentRendererContext,
-) => void;
+) => (() => void) | void;
 
 function createGardenComponentNode(nodeOptions: {
   siteId: string;
@@ -300,7 +277,9 @@ function createGardenComponentNode(nodeOptions: {
     addNodeView() {
       return ({ node, editor, getPos }) => {
         let currentNode = node;
-        let editingYaml = false;
+        let builtInRoot: VirtualRoot | null = null;
+        let customDispose: (() => void) | null = null;
+        let activeCustomName: string | null = null;
         const dom = document.createElement("div");
 
         const updateAttrs = (
@@ -330,12 +309,23 @@ function createGardenComponentNode(nodeOptions: {
           };
           dom.dataset.proseComponent = "true";
           dom.dataset.name = name;
-          dom.replaceChildren();
+          dom.dataset.props = JSON.stringify(props);
 
           const customRenderer = nodeOptions.componentRenderers?.[name];
           if (customRenderer) {
+            if (builtInRoot) {
+              builtInRoot.dispose();
+              builtInRoot = null;
+              dom.replaceChildren();
+            }
+            if (activeCustomName !== null && activeCustomName !== name) {
+              customDispose?.();
+              customDispose = null;
+              dom.replaceChildren();
+            }
+            activeCustomName = name;
             dom.className = `prose-component prose-component-custom prose-component-${name.toLowerCase()}`;
-            customRenderer(dom, {
+            const cleanup = customRenderer(dom, {
               name,
               props,
               siteId: nodeOptions.siteId,
@@ -343,7 +333,17 @@ function createGardenComponentNode(nodeOptions: {
               deleteNode: deleteSelf,
               pickAsset: nodeOptions.onPickAsset,
             });
+            if (typeof cleanup === "function") {
+              customDispose = cleanup;
+            }
             return;
+          }
+
+          if (activeCustomName !== null) {
+            customDispose?.();
+            customDispose = null;
+            activeCustomName = null;
+            dom.replaceChildren();
           }
 
           dom.className =
@@ -351,136 +351,21 @@ function createGardenComponentNode(nodeOptions: {
               ? "prose-component prose-component-project"
               : "prose-component";
 
-          if (name === "Project") {
-            if (props.image) {
-              const img = document.createElement("img");
-              img.className = "prose-project-thumb";
-              img.src = encodeProseAssetSrc(props.image, nodeOptions.siteId);
-              img.alt = "";
-              dom.appendChild(img);
-            }
-            const meta = document.createElement("div");
-            meta.className = "prose-project-meta";
-
-            const head = document.createElement("div");
-            head.className = "prose-project-head";
-            const pill = document.createElement("span");
-            pill.className = "prose-pill";
-            pill.textContent = "Project";
-            const strong = document.createElement("strong");
-            strong.textContent = props.name || "Untitled project";
-            head.appendChild(pill);
-            head.appendChild(strong);
-            meta.appendChild(head);
-
-            if (props.description) {
-              const desc = document.createElement("div");
-              desc.className = "prose-project-desc";
-              desc.textContent = props.description;
-              meta.appendChild(desc);
-            }
-
-            const foot = document.createElement("div");
-            foot.className = "prose-project-foot";
-            foot.textContent = [props.date, props.link]
-              .filter(Boolean)
-              .join(" · ");
-            meta.appendChild(foot);
-            dom.appendChild(meta);
-          } else {
-            const pill = document.createElement("span");
-            pill.className = "prose-pill";
-            pill.textContent = name;
-            dom.appendChild(pill);
-
-            if (name === "Feed" || name === "FeedTree") {
-              const srcSelect = document.createElement("select");
-              srcSelect.className = "prose-inline-select";
-              for (const opt of ["devblog", "linkblog", "posts"]) {
-                const o = document.createElement("option");
-                o.value = opt;
-                o.textContent = opt;
-                o.selected = (props.source ?? "linkblog") === opt;
-                srcSelect.appendChild(o);
-              }
-              srcSelect.addEventListener("change", () => {
-                props.source = srcSelect.value;
-                updateAttrs(name, props);
-              });
-              dom.appendChild(srcSelect);
-
-              if (name === "Feed") {
-                const lbl = document.createElement("span");
-                lbl.className = "prose-component-summary";
-                lbl.style.flex = "0";
-                lbl.textContent = "limit";
-                const limInput = document.createElement("input");
-                limInput.type = "number";
-                limInput.min = "1";
-                limInput.max = "50";
-                limInput.className = "prose-num";
-                limInput.value = props.limit ?? "5";
-                limInput.addEventListener("change", () => {
-                  props.limit = limInput.value || "5";
-                  updateAttrs(name, props);
-                });
-                dom.appendChild(lbl);
-                dom.appendChild(limInput);
-              }
-              const spacer = document.createElement("span");
-              spacer.className = "prose-component-summary";
-              dom.appendChild(spacer);
-            } else {
-              const summary = document.createElement("span");
-              summary.className = "prose-component-summary";
-              summary.textContent =
-                name === "Mug"
-                  ? "3D spinning tea mug"
-                  : name === "NowPlaying"
-                    ? "Last.fm currently playing track"
-                    : name === "Letterbird"
-                      ? "Contact form embed"
-                      : Object.entries(props)
-                          .map(([k, v]) => `${k}: ${v}`)
-                          .join(" · ");
-              dom.appendChild(summary);
-            }
+          if (!builtInRoot) {
+            dom.replaceChildren();
+            builtInRoot = createRoot(dom);
           }
 
-          if (nodeOptions.showYamlToggle !== false) {
-            const toggleBtn = document.createElement("button");
-            toggleBtn.type = "button";
-            toggleBtn.className = "prose-mini-btn";
-            toggleBtn.textContent = editingYaml
-              ? "Done"
-              : name === "Project"
-                ? "Edit"
-                : "YAML";
-            toggleBtn.addEventListener("click", (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              editingYaml = !editingYaml;
-              render();
-            });
-            dom.appendChild(toggleBtn);
-
-            if (editingYaml) {
-              const editBox = document.createElement("div");
-              editBox.className = "prose-component-editor";
-              const ta = document.createElement("textarea");
-              ta.rows = Math.max(3, Object.keys(props).length + 2);
-              ta.value = [
-                name,
-                ...Object.entries(props).map(([k, v]) => `${k}: ${v}`),
-              ].join("\n");
-              ta.addEventListener("change", () => {
-                const parsed = parseComponentFence(ta.value.split("\n"));
-                updateAttrs(parsed.name, parsed.props);
-              });
-              editBox.appendChild(ta);
-              dom.appendChild(editBox);
-            }
-          }
+          builtInRoot.render(
+            createElement(GardenComponentNodeView, {
+              name,
+              props,
+              siteId: nodeOptions.siteId,
+              showYamlToggle: nodeOptions.showYamlToggle !== false,
+              onUpdateAttrs: updateAttrs,
+            }),
+          );
+          builtInRoot.flush();
         };
 
         render();
@@ -488,11 +373,18 @@ function createGardenComponentNode(nodeOptions: {
         return {
           dom,
           stopEvent: () => true,
+          ignoreMutation: () => true,
           update(updatedNode) {
             if (updatedNode.type.name !== "gardenComponent") return false;
             currentNode = updatedNode;
             render();
             return true;
+          },
+          destroy() {
+            customDispose?.();
+            customDispose = null;
+            builtInRoot?.dispose();
+            builtInRoot = null;
           },
         };
       };
@@ -545,11 +437,10 @@ function createMediaEmbedNode(siteId: string) {
     addNodeView() {
       return ({ node, editor, getPos }) => {
         let currentNode = node;
-        let locked = true;
-        let aspectRatio = 1.5;
         const dom = document.createElement("figure");
         dom.className = "prose-media";
         dom.dataset.proseMedia = "true";
+        const root = createRoot(dom);
 
         const commitSize = (nextSize: string) => {
           const pos = typeof getPos === "function" ? getPos() : undefined;
@@ -564,161 +455,17 @@ function createMediaEmbedNode(siteId: string) {
         const render = () => {
           const filename = String(currentNode.attrs.filename ?? "");
           const sizeSpec = String(currentNode.attrs.size ?? "");
-          const { width, height } = parseMediaSize(sizeSpec || undefined);
-          const src = encodeProseAssetSrc(filename, siteId);
-          dom.replaceChildren();
-
-          const stage = document.createElement("div");
-          stage.className = "prose-media-stage";
-
-          let mediaEl: HTMLImageElement | HTMLVideoElement;
-          if (isVideoFilename(filename)) {
-            const vid = document.createElement("video");
-            vid.src = src;
-            vid.controls = true;
-            vid.playsInline = true;
-            vid.preload = "metadata";
-            vid.addEventListener("loadedmetadata", () => {
-              if (vid.videoWidth && vid.videoHeight) {
-                aspectRatio = vid.videoWidth / vid.videoHeight;
-              }
-            });
-            mediaEl = vid;
-          } else {
-            const img = document.createElement("img");
-            img.src = src;
-            img.alt = filename;
-            img.loading = "lazy";
-            img.addEventListener("load", () => {
-              if (img.naturalWidth && img.naturalHeight) {
-                aspectRatio = img.naturalWidth / img.naturalHeight;
-              }
-            });
-            mediaEl = img;
-          }
-          mediaEl.className = "prose-media-el";
-          if (width) mediaEl.style.width = `${width}px`;
-          if (height) mediaEl.style.height = `${height}px`;
-          stage.appendChild(mediaEl);
-
-          const handle = document.createElement("div");
-          handle.className = "prose-resize-handle";
-          handle.title = "Drag to resize";
-          handle.addEventListener("pointerdown", (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            const startX = ev.clientX;
-            const startW =
-              mediaEl.getBoundingClientRect().width || width || 320;
-            const onMove = (moveEv: PointerEvent) => {
-              const nextW = Math.max(
-                80,
-                Math.min(900, Math.round(startW + (moveEv.clientX - startX))),
-              );
-              mediaEl.style.width = `${nextW}px`;
-              if (!locked && height) {
-                mediaEl.style.height = `${height}px`;
-              } else {
-                mediaEl.style.height = "";
-              }
-            };
-            const onUp = () => {
-              window.removeEventListener("pointermove", onMove);
-              window.removeEventListener("pointerup", onUp);
-              const finalW = Math.max(
-                80,
-                Math.round(mediaEl.getBoundingClientRect().width),
-              );
-              commitSize(
-                locked
-                  ? String(finalW)
-                  : `${finalW}x${Math.round(finalW / aspectRatio)}`,
-              );
-            };
-            window.addEventListener("pointermove", onMove);
-            window.addEventListener("pointerup", onUp);
-          });
-          stage.appendChild(handle);
-          dom.appendChild(stage);
-
-          const controls = document.createElement("div");
-          controls.className = "prose-media-controls";
-
-          const slider = document.createElement("input");
-          slider.type = "range";
-          slider.min = "80";
-          slider.max = "760";
-          slider.step = "10";
-          slider.value = String(width ?? 360);
-          slider.style.width = "92px";
-          slider.addEventListener("change", () => {
-            commitSize(slider.value);
-          });
-          controls.appendChild(slider);
-
-          const wInput = document.createElement("input");
-          wInput.type = "number";
-          wInput.className = "prose-num";
-          wInput.placeholder = "auto";
-          wInput.value = width ? String(width) : "";
-          wInput.addEventListener("change", () => {
-            const w = Number(wInput.value);
-            if (!w) commitSize("");
-            else
-              commitSize(
-                locked || !hInput.value ? String(w) : `${w}x${hInput.value}`,
-              );
-          });
-          controls.appendChild(wInput);
-
-          const xSpan = document.createElement("span");
-          xSpan.textContent = "×";
-          controls.appendChild(xSpan);
-
-          const hInput = document.createElement("input");
-          hInput.type = "number";
-          hInput.className = "prose-num";
-          hInput.placeholder = "auto";
-          hInput.value = height ? String(height) : "";
-          hInput.disabled = locked;
-          hInput.addEventListener("change", () => {
-            const w =
-              Number(wInput.value) ||
-              Math.round(mediaEl.getBoundingClientRect().width) ||
-              320;
-            const h = Number(hInput.value);
-            commitSize(h ? `${w}x${h}` : String(w));
-          });
-          controls.appendChild(hInput);
-
-          const lockLabel = document.createElement("label");
-          lockLabel.style.display = "inline-flex";
-          lockLabel.style.alignItems = "center";
-          lockLabel.style.gap = "0.2rem";
-          const lockCb = document.createElement("input");
-          lockCb.type = "checkbox";
-          lockCb.checked = locked;
-          lockCb.addEventListener("change", () => {
-            locked = lockCb.checked;
-            hInput.disabled = locked;
-          });
-          lockLabel.appendChild(lockCb);
-          lockLabel.appendChild(document.createTextNode("Lock"));
-          controls.appendChild(lockLabel);
-
-          const resetBtn = document.createElement("button");
-          resetBtn.type = "button";
-          resetBtn.className = "prose-mini-btn";
-          resetBtn.textContent = "Reset";
-          resetBtn.addEventListener("click", () => commitSize(""));
-          controls.appendChild(resetBtn);
-
-          const cap = document.createElement("span");
-          cap.className = "prose-media-caption";
-          cap.textContent = filename;
-          controls.appendChild(cap);
-
-          dom.appendChild(controls);
+          dom.dataset.filename = filename;
+          dom.dataset.size = sizeSpec;
+          root.render(
+            createElement(MediaEmbedNodeView, {
+              filename,
+              sizeSpec,
+              siteId,
+              onCommitSize: commitSize,
+            }),
+          );
+          root.flush();
         };
 
         render();
@@ -726,11 +473,15 @@ function createMediaEmbedNode(siteId: string) {
         return {
           dom,
           stopEvent: () => true,
+          ignoreMutation: () => true,
           update(updatedNode) {
             if (updatedNode.type.name !== "mediaEmbed") return false;
             currentNode = updatedNode;
             render();
             return true;
+          },
+          destroy() {
+            root.dispose();
           },
         };
       };

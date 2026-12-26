@@ -695,6 +695,38 @@ export const legacyStyles = [
     },
   } as Parameters<typeof css>[0]),
   css({
+    "& .favorite-inline-panel": {
+      display: "flex",
+      "flex-wrap": "wrap",
+      gap: "10px",
+      "align-items": "end",
+      "margin-bottom": "20px",
+      padding: "12px",
+      background: "var(--panel)",
+      border: "1px solid var(--line)",
+      "border-radius": "6px",
+    },
+  } as Parameters<typeof css>[0]),
+  css({
+    "& .favorite-inline-panel label": {
+      flex: "1 1 220px",
+      margin: "0",
+    },
+  } as Parameters<typeof css>[0]),
+  css({
+    "& .favorite-inline-panel > span": {
+      flex: "1 1 220px",
+      "align-self": "center",
+      "font-size": "13px",
+    },
+  } as Parameters<typeof css>[0]),
+  css({
+    "& button.danger": {
+      color: "var(--error)",
+      "border-color": "var(--error)",
+    },
+  } as Parameters<typeof css>[0]),
+  css({
     "& .advanced-actions": {
       display: "flex",
       "align-items": "center",

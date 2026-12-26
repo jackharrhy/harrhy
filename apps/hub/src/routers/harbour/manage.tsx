@@ -2,8 +2,13 @@ import {
   buildClearSessionCookies,
   handleAuthBounceCallback,
 } from "@harrhy/atproto";
-import { jsonResponse, redirectToAuthBounce } from "@harrhy/orbit/http";
+import {
+  applySandboxedAssetHeaders,
+  jsonResponse,
+  redirectToAuthBounce,
+} from "@harrhy/orbit/http";
 import type { AnalyticsSummaryData } from "@harrhy/ui/analytics";
+import { ContentDisposition } from "remix/headers/content-disposition";
 import { HARBOUR_CAPABILITIES } from "../../orbs/harbour/store/index.ts";
 import {
   HarbourManageForbidden,
@@ -480,12 +485,10 @@ export function createManageActions(
       }
       return new Response(upstream.body, {
         status: 200,
-        headers: {
-          "Content-Type": baseMime,
-          "X-Content-Type-Options": "nosniff",
-          "Content-Security-Policy": "default-src 'none'; sandbox",
-          "Cache-Control": "private, max-age=300",
-        },
+        headers: applySandboxedAssetHeaders(new Headers(), {
+          contentType: baseMime,
+          cacheControl: { private: true, maxAge: 300 },
+        }),
       });
     },
 
@@ -644,7 +647,10 @@ export function createManageActions(
         status: 200,
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
-          "Content-Disposition": `attachment; filename="silicon-harbour-jobs-${dateStamp}.csv"`,
+          "Content-Disposition": new ContentDisposition({
+            type: "attachment",
+            filename: `silicon-harbour-jobs-${dateStamp}.csv`,
+          }).toString(),
           "Cache-Control": "no-store",
         },
       });

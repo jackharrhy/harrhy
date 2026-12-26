@@ -1,29 +1,28 @@
 import {
-  Badge,
   Button,
   ButtonLink,
   Inline,
   Input,
   Panel,
   Stack,
-  Text,
 } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
+import {
+  tableStyles,
+  TelemetryEventsPane,
+  type TelemetryEventsPaneProps,
+} from "../components/events-table.tsx";
+import { TelemetryIsland } from "../components/island.tsx";
 import type { TelemetryEventRow } from "../otlp.ts";
 import type {
   TelemetryBubbleUpDimension,
   TelemetryHistogramBucket,
   TelemetryStatsSnapshot,
 } from "../store.ts";
-import {
-  expandablePaneStyles,
-  formatDuration,
-  formatIsoShort,
-  OutcomeBadge,
-  PaneExpandButton,
-  type TelemetryWindowId,
-} from "./shell.tsx";
+import { formatIsoShort, type TelemetryWindowId } from "./shell.tsx";
+
+export { tableStyles };
 
 const filterBarStyles = css({
   display: "flex",
@@ -61,166 +60,6 @@ const bubbleCardStyles = css({
   borderRadius: "6px",
   padding: "0.55rem 0.7rem",
 });
-
-export const tableStyles = css({
-  width: "100%",
-  borderCollapse: "collapse",
-  fontFamily: tokens.font.mono,
-  fontSize: "0.72rem",
-  lineHeight: 1.4,
-  "& th, & td": {
-    textAlign: "left",
-    padding: "0.38rem 0.4rem",
-    borderBottom: `1px solid ${tokens.border}`,
-    verticalAlign: "middle",
-  },
-  "& th": {
-    color: tokens.muted,
-    fontFamily: tokens.font.ui,
-    fontSize: "0.67rem",
-    textTransform: "uppercase",
-    letterSpacing: "0.05em",
-    fontWeight: 600,
-    whiteSpace: "nowrap",
-    background: tokens.canvas,
-  },
-  "& tbody tr": {
-    cursor: "pointer",
-  },
-  "& tbody tr:hover": {
-    background: tokens.canvas,
-  },
-});
-
-/** The wide-events table; rows open the inspector drawer. */
-export function EventsTable(handle: Handle<{ events: TelemetryEventRow[] }>) {
-  return () => {
-    const { events } = handle.props;
-    return (
-      <div mix={css({ overflow: "auto", flex: "1 1 auto", minHeight: 0 })}>
-        <table mix={tableStyles}>
-          <thead>
-            <tr>
-              <th>Time (UTC)</th>
-              <th>Outcome</th>
-              <th>Kind</th>
-              <th>Service</th>
-              <th>Operation / Route</th>
-              <th>Duration</th>
-              <th>Site / Geo</th>
-              <th>Trace</th>
-            </tr>
-          </thead>
-          <tbody id="telemetry-stream-body">
-            {events.map((ev) => (
-              <tr
-                key={ev.id}
-                data-event-row="true"
-                data-event-title={`${ev.service} · ${ev.operation}`}
-                data-event-trace={ev.trace_id}
-                data-event-json={ev.raw_json}
-              >
-                <td
-                  mix={css({ whiteSpace: "nowrap" })}
-                  title={formatIsoShort(ev.ts)}
-                >
-                  {formatIsoShort(ev.ts).slice(11)}
-                </td>
-                <td>
-                  <OutcomeBadge outcome={ev.outcome} />
-                </td>
-                <td>
-                  <Badge>{ev.event_kind}</Badge>
-                </td>
-                <td
-                  mix={css({
-                    maxWidth: "10rem",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  })}
-                  title={
-                    ev.peer_service
-                      ? `${ev.service} → ${ev.peer_service}`
-                      : ev.service
-                  }
-                >
-                  {ev.service}
-                  {ev.peer_service ? (
-                    <span mix={css({ color: tokens.muted })}>
-                      {` → ${ev.peer_service}`}
-                    </span>
-                  ) : null}
-                </td>
-                <td
-                  mix={css({
-                    maxWidth: "15rem",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  })}
-                >
-                  <div>{ev.operation}</div>
-                  {(ev.http_route || ev.http_status) && (
-                    <div
-                      mix={css({
-                        color: tokens.muted,
-                        fontSize: "0.69rem",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      })}
-                    >
-                      {[
-                        ev.http_method,
-                        ev.http_route,
-                        ev.http_status ? String(ev.http_status) : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                    </div>
-                  )}
-                  {ev.error_message && (
-                    <div
-                      mix={css({
-                        color: tokens.danger,
-                        fontSize: "0.69rem",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      })}
-                    >
-                      {ev.error_type ? `${ev.error_type}: ` : ""}
-                      {ev.error_message}
-                    </div>
-                  )}
-                </td>
-                <td mix={css({ whiteSpace: "nowrap" })}>
-                  {formatDuration(ev.duration_ms)}
-                </td>
-                <td mix={css({ whiteSpace: "nowrap" })}>
-                  {[ev.site_id, ev.geo_colo, ev.geo_country]
-                    .filter(Boolean)
-                    .join(" · ") || "-"}
-                </td>
-                <td mix={css({ whiteSpace: "nowrap" })}>
-                  {ev.trace_id ? (
-                    <a
-                      href={`/traces/${encodeURIComponent(ev.trace_id)}`}
-                      data-stop-inspect="true"
-                    >
-                      {ev.trace_id.slice(0, 8)}…
-                    </a>
-                  ) : (
-                    "-"
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
-  };
-}
 
 function EventHistogram(
   handle: Handle<{
@@ -298,7 +137,7 @@ function EventHistogram(
             return (
               <a key={b.ts} href={href}>
                 <g>
-                  {okH > 0 && (
+                  {okH > 0 ? (
                     <rect
                       x={x}
                       y={(y -= okH)}
@@ -307,8 +146,8 @@ function EventHistogram(
                       rx={1}
                       fill="#2f6fed"
                     />
-                  )}
-                  {degH > 0 && (
+                  ) : null}
+                  {degH > 0 ? (
                     <rect
                       x={x}
                       y={(y -= degH)}
@@ -317,8 +156,8 @@ function EventHistogram(
                       rx={1}
                       fill="#d97706"
                     />
-                  )}
-                  {errH > 0 && (
+                  ) : null}
+                  {errH > 0 ? (
                     <rect
                       x={x}
                       y={(y -= errH)}
@@ -327,7 +166,7 @@ function EventHistogram(
                       rx={1}
                       fill="#dc2626"
                     />
-                  )}
+                  ) : null}
                   <title>{`${formatIsoShort(b.ts)} · ok:${b.ok} degraded:${b.degraded} error:${b.error}`}</title>
                 </g>
               </a>
@@ -451,6 +290,12 @@ export function TelemetryStreamView(handle: Handle<TelemetryStreamViewProps>) {
       filters.kind ||
       filters.q,
     );
+    const eventsPaneProps: TelemetryEventsPaneProps = {
+      initialEvents: events,
+      liveStream: !hasFilter,
+      expandable: true,
+      paneId: "stream-events",
+    };
 
     return (
       <Stack mix={css({ gap: "0.85rem" })}>
@@ -511,67 +356,17 @@ export function TelemetryStreamView(handle: Handle<TelemetryStreamViewProps>) {
             <Button type="submit" variant="primary">
               Filter
             </Button>
-            {hasFilter && (
+            {hasFilter ? (
               <ButtonLink href={`/stream?window=${windowId}`} variant="quiet">
                 Clear
               </ButtonLink>
-            )}
+            ) : null}
           </form>
         </Panel>
 
-        <section
-          data-pane="stream-events"
-          data-expanded="false"
-          mix={[
-            css({
-              background: tokens.surface,
-              border: `1px solid ${tokens.border}`,
-              borderRadius: "8px",
-              padding: "0.85rem",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.5rem",
-            }),
-            expandablePaneStyles,
-          ]}
-        >
-          <Inline
-            mix={css({
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "0.5rem",
-            })}
-          >
-            <strong mix={css({ fontSize: "0.86rem" })}>
-              Wide Events ({events.length})
-            </strong>
-            <Inline mix={css({ alignItems: "center", gap: "0.5rem" })}>
-              <span
-                mix={css({
-                  fontFamily: tokens.font.mono,
-                  fontSize: "0.7rem",
-                  color: tokens.muted,
-                })}
-              >
-                Click a row to inspect
-              </span>
-              <PaneExpandButton
-                paneId="stream-events"
-                label="Wide Events"
-                tone="light"
-              />
-            </Inline>
-          </Inline>
-
-          {events.length === 0 ? (
-            <Text tone="muted">
-              No events matched in this window. Browse a site or click{" "}
-              <strong>Simulate</strong> in the sidebar.
-            </Text>
-          ) : (
-            <EventsTable events={events} />
-          )}
-        </section>
+        <TelemetryIsland kind="events-pane" props={eventsPaneProps}>
+          <TelemetryEventsPane {...eventsPaneProps} />
+        </TelemetryIsland>
       </Stack>
     );
   };

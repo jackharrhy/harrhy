@@ -1,6 +1,12 @@
 import type { OrbSummary, TableRows } from "@harrhy/orbit/inspect";
 import type { OrbManifest, OrbOperationDescriptor } from "@harrhy/orbit/rpc";
 import {
+  formatBytes,
+  formatDuration,
+  formatIsoShort,
+  formatRelativeTime,
+} from "@harrhy/orbit/std";
+import {
   Badge,
   ButtonLink,
   Inline,
@@ -15,8 +21,9 @@ import type { InspectResult } from "../hub-inspect.ts";
 import type { OrbCatalogEntry } from "../orb-catalog.gen.ts";
 import type { TelemetryEventRow } from "../otlp.ts";
 import type { SystemNode } from "../system.ts";
-import { formatBytes, formatIsoShort } from "./shell.tsx";
-import { EventsTable, tableStyles } from "./stream.tsx";
+import { TelemetryEventsPane } from "../components/events-table.tsx";
+import { TelemetryIsland } from "../components/island.tsx";
+import { tableStyles } from "./stream.tsx";
 
 const PAGE = 50;
 
@@ -45,22 +52,6 @@ const cellStyles = css({
 });
 
 const scrollStyles = css({ overflow: "auto", maxWidth: "100%" });
-
-function every(ms: number): string {
-  if (ms % 3_600_000 === 0) return `${ms / 3_600_000}h`;
-  if (ms % 60_000 === 0) return `${ms / 60_000}m`;
-  return `${ms / 1000}s`;
-}
-
-function ago(ms: number | null): string {
-  if (!ms) return "never";
-  const s = Math.round((Date.now() - ms) / 1000);
-  if (s < 0) return `in ${Math.round(-s / 60)}m`;
-  if (s < 90) return `${s}s ago`;
-  if (s < 5400) return `${Math.round(s / 60)}m ago`;
-  if (s < 172_800) return `${Math.round(s / 3600)}h ago`;
-  return `${Math.round(s / 86_400)}d ago`;
-}
 
 function cellText(v: unknown): string {
   if (v === null || v === undefined) return "∅";
@@ -110,7 +101,7 @@ function OrbSchedule(
               })}
             >
               {summary?.alarmAt
-                ? `next alarm ${formatIsoShort(summary.alarmAt)} (${ago(summary.alarmAt)})`
+                ? `next alarm ${formatIsoShort(summary.alarmAt)} (${formatRelativeTime(summary.alarmAt) ?? "never"})`
                 : "no alarm set"}
             </span>
           </Inline>
@@ -132,12 +123,14 @@ function OrbSchedule(
                   return (
                     <tr key={j.name}>
                       <td>{j.name}</td>
-                      <td>{every(j.everyMs)}</td>
+                      <td>{formatDuration(j.everyMs)}</td>
                       <td>{j.calls ?? "-"}</td>
                       <td
                         title={typeof at === "number" ? formatIsoShort(at) : ""}
                       >
-                        {ago(typeof at === "number" ? at : null)}
+                        {(typeof at === "number"
+                          ? formatRelativeTime(at)
+                          : null) ?? "never"}
                       </td>
                     </tr>
                   );
@@ -554,7 +547,20 @@ export function OrbView(handle: Handle<OrbViewProps>) {
                 Nothing logged for this Orb in this window.
               </Text>
             ) : (
-              <EventsTable events={props.events} />
+              <TelemetryIsland
+                kind="events-pane"
+                props={{
+                  initialEvents: props.events,
+                  expandable: false,
+                  liveStream: false,
+                }}
+              >
+                <TelemetryEventsPane
+                  initialEvents={props.events}
+                  expandable={false}
+                  liveStream={false}
+                />
+              </TelemetryIsland>
             )}
           </Stack>
         </Panel>

@@ -1,8 +1,10 @@
+import { ContentDisposition } from "remix/headers/content-disposition";
+
 /**
  * Pure-TypeScript, `workerd`-compatible store-mode (method 0) ZIP archive builder.
  *
  * Uses only Web Platform APIs (`Uint8Array`, `DataView`, `TextEncoder`,
- * `ReadableStream`, `Response`) — zero Node.js built-ins and zero dependencies.
+ * `ReadableStream`, `Response`) — zero Node.js built-ins.
  */
 
 export interface ZipEntry {
@@ -288,7 +290,11 @@ export function createStreamingZipResponse(
   if (!headers.has("Content-Disposition")) {
     headers.set(
       "Content-Disposition",
-      `attachment; filename="${safeName}"; filename*=UTF-8''${encodeURIComponent(safeName)}`,
+      new ContentDisposition({
+        type: "attachment",
+        filename: safeName,
+        filenameSplat: `UTF-8''${encodeURIComponent(safeName)}`,
+      }).toString(),
     );
   }
   return new Response(createZipStream(entries), {

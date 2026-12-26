@@ -26,6 +26,7 @@
  *      but no rich description.
  */
 
+import { escapeHtml } from "@harrhy/orbit/std";
 import type { FetchedJob, WorkplaceType } from "../types.ts";
 import {
   fetchPage,
@@ -380,13 +381,6 @@ function renderInline(text: string): string {
   let html = escapeHtml(text);
   html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   return html;
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
 }
 
 /**

@@ -1,3 +1,4 @@
+import { ReactiveStore } from "@harrhy/orbit/remix";
 import { signal, type Signal } from "@harrhy/orbit/signal";
 
 interface LiveAdornmentGesture {
@@ -110,6 +111,22 @@ export interface SelectedImageTarget {
   addSticker(kind: string): void;
 }
 
+export interface SelectedAdornmentState {
+  dom: HTMLElement;
+  key: string;
+  leftPct: number;
+  topPct: number;
+}
+
+class RisoUiStore extends ReactiveStore {
+  easelOpen = false;
+  trashActive = false;
+  trashHover = false;
+  selectedAdornment: SelectedAdornmentState | null = null;
+}
+
+export const risoUiStore = new RisoUiStore();
+
 let activeDrag: DragPayload | null = null;
 let selectedImage: SelectedImageTarget | null = null;
 
@@ -135,29 +152,77 @@ export function selectImageTarget(target: SelectedImageTarget | null): void {
   }
 }
 
+export function isEaselOpen(): boolean {
+  return risoUiStore.easelOpen;
+}
+
+export function setEaselOpen(open: boolean): void {
+  if (risoUiStore.easelOpen === open) {
+    document
+      .getElementById("easel-toggle-btn")
+      ?.setAttribute("aria-pressed", String(open));
+    return;
+  }
+  risoUiStore.easelOpen = open;
+  document
+    .getElementById("easel-toggle-btn")
+    ?.setAttribute("aria-pressed", String(open));
+  risoUiStore.notify();
+}
+
+export function toggleEaselOpen(): void {
+  setEaselOpen(!risoUiStore.easelOpen);
+}
+
+export function isTrashActive(): boolean {
+  return risoUiStore.trashActive;
+}
+
 export function setTrashActive(active: boolean): void {
-  const trash = document.getElementById("adornment-easel-trash");
-  if (trash) trash.dataset.active = active ? "true" : "false";
+  if (risoUiStore.trashActive === active) return;
+  risoUiStore.trashActive = active;
+  if (!active) risoUiStore.trashHover = false;
+  risoUiStore.notify();
+}
+
+export function isTrashHover(): boolean {
+  return risoUiStore.trashHover;
+}
+
+export function setTrashHover(hover: boolean): void {
+  if (risoUiStore.trashHover === hover) return;
+  risoUiStore.trashHover = hover;
+  risoUiStore.notify();
+}
+
+export function getSelectedAdornment(): SelectedAdornmentState | null {
+  return risoUiStore.selectedAdornment;
+}
+
+export function selectAdornment(next: SelectedAdornmentState | null): void {
+  const cur = risoUiStore.selectedAdornment;
+  if (
+    cur?.dom === next?.dom &&
+    cur?.key === next?.key &&
+    cur?.leftPct === next?.leftPct &&
+    cur?.topPct === next?.topPct
+  ) {
+    return;
+  }
+  risoUiStore.selectedAdornment = next;
+  risoUiStore.notify();
 }
 
 export function clearSelectedAdornments(): void {
-  for (const el of document.querySelectorAll<HTMLElement>(
-    "[data-adorn-selected='true']",
-  )) {
-    delete el.dataset.adornSelected;
-  }
-  for (const gizmo of document.querySelectorAll<HTMLElement>(
-    ".riso-adorn-gizmo",
-  )) {
-    gizmo.remove();
-  }
+  if (!risoUiStore.selectedAdornment) return;
+  risoUiStore.selectedAdornment = null;
+  risoUiStore.notify();
 }
 
 export function isPointerOverTrash(clientX: number, clientY: number): boolean {
+  if (!risoUiStore.easelOpen) return false;
   const trash = document.getElementById("adornment-easel-trash");
   if (!trash) return false;
-  const easel = document.getElementById("adornment-easel");
-  if (easel && easel.dataset.open !== "true") return false;
   const r = trash.getBoundingClientRect();
   return (
     r.width > 0 &&

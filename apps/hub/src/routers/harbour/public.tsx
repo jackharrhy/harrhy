@@ -1,9 +1,12 @@
 import {
+  applySandboxedAssetHeaders,
+  escapeXml,
   jsonResponse,
   renderRssXml,
   rssResponse,
   toRssDate,
 } from "@harrhy/orbit/http";
+import { ContentDisposition } from "remix/headers/content-disposition";
 import {
   parseTechEvidence,
   type HarbourTechEvidence,
@@ -40,7 +43,6 @@ import { normalizeExternalHref } from "../../views/harbour/helpers.ts";
 import { renderHtml } from "../../views/html.ts";
 import {
   capSearchQuery,
-  escapeXml,
   formatIcsDate,
   formOptStr,
   formStr,
@@ -591,23 +593,11 @@ export function createPublicActions(
       if (!obj) {
         return new Response("Not found", { status: 404 });
       }
-      const baseMime =
-        obj.contentType.split(";")[0]?.trim().toLowerCase() ?? "";
-      const headers: Record<string, string> = {
-        "Content-Type": obj.contentType,
-        "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
-        "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'none'; sandbox",
-      };
-      if (
-        baseMime === "image/svg+xml" ||
-        baseMime === "text/html" ||
-        baseMime === "application/xhtml+xml" ||
-        baseMime === "text/xml" ||
-        baseMime === "application/xml"
-      ) {
-        headers["Content-Disposition"] = "attachment";
-      }
+      const headers = applySandboxedAssetHeaders(new Headers(), {
+        filename: key,
+        contentType: obj.contentType,
+        cacheControl: { public: true, maxAge: 60, staleWhileRevalidate: 300 },
+      });
       return new Response(obj.body as BodyInit, {
         status: 200,
         headers,
@@ -1046,7 +1036,10 @@ export function createPublicActions(
       return new Response(lines.join("\r\n"), {
         headers: {
           "Content-Type": "text/calendar; charset=utf-8",
-          "Content-Disposition": 'inline; filename="siliconharbour.ics"',
+          "Content-Disposition": new ContentDisposition({
+            type: "inline",
+            filename: "siliconharbour.ics",
+          }).toString(),
         },
       });
     },

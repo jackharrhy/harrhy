@@ -5,6 +5,8 @@
  * storage, auth, or framework dependencies.
  */
 
+import { parseHttpUrl } from "@harrhy/orbit/std";
+
 export type JsonCanvasSide = "top" | "right" | "bottom" | "left";
 export type JsonCanvasEnd = "none" | "arrow";
 export type JsonCanvasBackgroundStyle = "cover" | "ratio" | "repeat";
@@ -71,6 +73,209 @@ export interface BoardLinkPreview {
   imageUrl: string | null;
   videoUrl: string | null;
   siteName: string;
+}
+
+const GLOBAL_TRACKING_PARAMS = new Set([
+  "avpt",
+  "dclid",
+  "fbclid",
+  "gbraid",
+  "gclid",
+  "igsh",
+  "igshid",
+  "li_fat_id",
+  "mc_cid",
+  "mc_eid",
+  "mkt_tok",
+  "msclkid",
+  "oly_anon_id",
+  "oly_enc_id",
+  "ref_src",
+  "ref_url",
+  "spm",
+  "ttclid",
+  "twclid",
+  "vero_id",
+  "wbraid",
+  "wickedid",
+  "yclid",
+  "_hsenc",
+  "_hsmi",
+]);
+
+const HOST_TRACKING_PARAMS: Record<string, ReadonlySet<string>> = {
+  "instagram.com": new Set(["__a", "__d", "hl"]),
+  "x.com": new Set(["s", "t", "src"]),
+  "twitter.com": new Set(["s", "t", "src"]),
+  "youtube.com": new Set(["si", "pp", "feature", "ab_channel"]),
+  "youtu.be": new Set(["si", "pp", "feature"]),
+  "tiktok.com": new Set([
+    "_t",
+    "_r",
+    "is_from_webapp",
+    "sender_device",
+    "checksum",
+    "sec_uid",
+    "share_app_id",
+    "share_author_id",
+    "share_link_id",
+  ]),
+  "reddit.com": new Set(["rdt", "share_id"]),
+  "spotify.com": new Set(["si", "nd"]),
+};
+
+export function stripTrackingSearchParams(url: URL): void {
+  const host = url.hostname
+    .toLowerCase()
+    .replace(/\.$/, "")
+    .replace(/^(?:www|m|mobile)\./, "");
+  const hostParams = HOST_TRACKING_PARAMS[host];
+  for (const key of Array.from(url.searchParams.keys())) {
+    const lower = key.toLowerCase();
+    if (
+      lower.startsWith("utm_") ||
+      GLOBAL_TRACKING_PARAMS.has(lower) ||
+      hostParams?.has(lower)
+    ) {
+      url.searchParams.delete(key);
+    }
+  }
+}
+
+export function cleanLinkUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return "";
+  const url = parseHttpUrl(trimmed);
+  if (!url) return trimmed;
+  url.hash = "";
+  stripTrackingSearchParams(url);
+  return url.href;
+}
+
+export function canonicalPreviewUrlKey(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return "";
+  const url = parseHttpUrl(trimmed);
+  if (!url) return trimmed;
+  let host = url.hostname
+    .toLowerCase()
+    .replace(/\.$/, "")
+    .replace(/^www\./, "");
+  if (
+    host === "twitter.com" ||
+    host === "mobile.twitter.com" ||
+    host === "m.twitter.com"
+  ) {
+    host = "x.com";
+  } else if (host === "m.youtube.com") {
+    host = "youtube.com";
+  } else if (host === "m.instagram.com") {
+    host = "instagram.com";
+  }
+  url.hostname = host;
+  url.hash = "";
+  stripTrackingSearchParams(url);
+  url.searchParams.sort();
+
+  if (host === "instagram.com") {
+    const reelsMatch = /^\/reels\/([A-Za-z0-9_-]+)\/?$/.exec(url.pathname);
+    if (reelsMatch) {
+      url.pathname = `/reel/${reelsMatch[1]}`;
+    }
+  }
+
+  if (url.pathname.length > 1) {
+    url.pathname = url.pathname.replace(/\/+$/, "") || "/";
+  }
+  return url.href;
+}
+
+export function sanitizePreviewImageUrl(
+  imageUrl: string | null | undefined,
+): string | null {
+  if (typeof imageUrl !== "string") return null;
+  const trimmed = imageUrl.trim();
+  if (!trimmed || trimmed.startsWith("/previews/")) return null;
+  return trimmed;
+}
+
+function normalizePreviewEntry(preview: BoardLinkPreview): BoardLinkPreview {
+  const sanitized = sanitizePreviewImageUrl(preview.imageUrl);
+  return sanitized === preview.imageUrl
+    ? preview
+    : { ...preview, imageUrl: sanitized };
+}
+
+export function lookupLinkPreview(
+  previews:
+    | ReadonlyMap<string, BoardLinkPreview>
+    | Record<string, BoardLinkPreview>
+    | undefined,
+  url: string,
+): BoardLinkPreview | undefined {
+  if (!previews || !url) return undefined;
+  if (previews instanceof Map) {
+    const exact = previews.get(url);
+    if (exact) return normalizePreviewEntry(exact);
+    const key = canonicalPreviewUrlKey(url);
+    const byCanonical = previews.get(key);
+    if (byCanonical) return normalizePreviewEntry(byCanonical);
+    for (const [k, v] of previews) {
+      if (canonicalPreviewUrlKey(k) === key) return normalizePreviewEntry(v);
+    }
+    return undefined;
+  }
+
+  const record = previews as Record<string, BoardLinkPreview>;
+  if (Object.hasOwn(record, url) && record[url]) {
+    return normalizePreviewEntry(record[url]!);
+  }
+  const key = canonicalPreviewUrlKey(url);
+  if (Object.hasOwn(record, key) && record[key]) {
+    return normalizePreviewEntry(record[key]!);
+  }
+  for (const [k, v] of Object.entries(record)) {
+    if (v && canonicalPreviewUrlKey(k) === key) {
+      return normalizePreviewEntry(v);
+    }
+  }
+  return undefined;
+}
+
+export function fitMediaDimensions(
+  naturalWidth: number,
+  naturalHeight: number,
+  options?: {
+    maxWidth?: number;
+    maxHeight?: number;
+    targetArea?: number;
+    minWidth?: number;
+    minHeight?: number;
+  },
+): { width: number; height: number } {
+  if (
+    !Number.isFinite(naturalWidth) ||
+    !Number.isFinite(naturalHeight) ||
+    naturalWidth <= 0 ||
+    naturalHeight <= 0
+  ) {
+    return { width: 300, height: 180 };
+  }
+  const maxWidth = options?.maxWidth ?? 320;
+  const maxHeight = options?.maxHeight ?? 420;
+  const targetArea = options?.targetArea ?? 76_800;
+  const minWidth = options?.minWidth ?? 96;
+  const minHeight = options?.minHeight ?? 72;
+
+  const scale = Math.min(
+    maxWidth / naturalWidth,
+    maxHeight / naturalHeight,
+    Math.sqrt(targetArea / (naturalWidth * naturalHeight)),
+  );
+  return {
+    width: Math.max(minWidth, Math.round(naturalWidth * scale)),
+    height: Math.max(minHeight, Math.round(naturalHeight * scale)),
+  };
 }
 
 /**

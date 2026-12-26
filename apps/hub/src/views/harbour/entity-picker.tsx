@@ -9,11 +9,9 @@ import {
   searchableSelectStyles,
   searchableSelectTriggerStyles,
 } from "@harrhy/ui/combobox";
-import {
-  SearchableSelect,
-  type SearchableSelectOption,
-} from "@harrhy/ui/native";
+import type { SearchableSelectOption } from "@harrhy/ui/native";
 import type { Handle, RemixNode } from "remix/component";
+import { HarbourSearchableSelect } from "../../client/harbour-islands.tsx";
 
 export {
   searchableSelectIconStyles,
@@ -88,7 +86,7 @@ export function HarbourEntityPicker(handle: Handle<HarbourEntityPickerProps>) {
     }));
 
     return (
-      <SearchableSelect
+      <HarbourSearchableSelect
         id={props.id}
         name={props.name}
         options={options}

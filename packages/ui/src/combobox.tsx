@@ -777,8 +777,12 @@ export interface TagComboboxProps {
   id?: string;
   /** Form field name submitted as a comma-separated tag list on the hidden `<input>`. */
   name: string;
-  /** Initial selected tag slugs. */
+  /** Initial selected tag slugs (uncontrolled). */
   defaultTags?: readonly string[];
+  /** Controlled selected tag slugs. */
+  tags?: readonly string[];
+  /** Fired whenever the selected tag list changes inside a mounted/hydrated Remix tree. */
+  onTagsChange?: (tags: string[]) => void;
   /** Flat tag suggestions pool. */
   suggestions?: readonly (string | TagComboboxSuggestion)[];
   /** Kind-scoped tag suggestions pool (keyed by kind value, e.g. `"company"`, `"group"`). */
@@ -787,40 +791,70 @@ export interface TagComboboxProps {
   >;
   /** Initial active kind key when using `suggestionsByKind`. */
   initialKind?: string;
+  /** Controlled active kind key when using `suggestionsByKind`. */
+  kind?: string;
   /** Optional CSS selector within the enclosing `<form>` for the kind `<select>`. */
   kindSelectSelector?: string;
   placeholder?: string;
   disabled?: boolean;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: Props<"input">["aria-invalid"];
   class?: string;
   style?: Props<"div">["style"];
   mix?: Props<"div">["mix"];
 }
 
-const tagComboboxWrapStyles = css({
+interface TagDropdownOption {
+  slug: string;
+  count?: number;
+  isNew: boolean;
+}
+
+const DEFAULT_KIND_SELECT_SELECTOR =
+  "[data-tag-kind-select], [data-entity-kind-select]";
+
+export const tagComboboxWrapStyles = css({
+  position: "relative",
   boxSizing: "border-box",
   display: "flex",
   flexWrap: "wrap",
   alignItems: "center",
   gap: space(0.75),
+  width: "100%",
+  minWidth: 0,
   minHeight: tokens.control.height,
   padding: `${space(0.5)} ${space(1)}`,
   border: `${tokens.borderWidth} solid ${tokens.control.border}`,
   borderRadius: tokens.control.radius,
   background: tokens.surface,
+  boxShadow: tokens.control.shadow,
   fontFamily: tokens.font.ui,
   cursor: "text",
+  "&:hover:not([data-disabled='true'])": {
+    borderColor: tokens.accent,
+  },
   "&:focus-within": {
     borderColor: tokens.accent,
-    outline: `1px solid ${tokens.focus}`,
+    outline: `2px solid ${tokens.focus}`,
     outlineOffset: "2px",
+  },
+  '&[data-invalid="true"]': {
+    borderColor: tokens.danger,
+  },
+  '&[data-disabled="true"]': {
+    color: tokens.muted,
+    backgroundColor: tokens.disabledSurface,
+    cursor: "not-allowed",
   },
 });
 
-const tagChipsContainerStyles = css({
+export const tagChipsContainerStyles = css({
   display: "contents",
 });
 
-const tagChipStyles = css({
+export const tagChipStyles = css({
   display: "inline-flex",
   alignItems: "center",
   gap: space(0.6),
@@ -833,22 +867,30 @@ const tagChipStyles = css({
   lineHeight: "1.3",
 });
 
-const tagChipRemoveStyles = css({
+export const tagChipRemoveStyles = css({
   appearance: "none",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
   border: "none",
+  borderRadius: "2px",
   background: "transparent",
   color: "inherit",
   fontSize: "0.85rem",
   lineHeight: 1,
-  padding: 0,
+  padding: `0 ${space(0.2)}`,
   cursor: "pointer",
   opacity: 0.72,
-  "&:hover": {
+  "&:hover:not(:disabled)": {
     opacity: 1,
+  },
+  "&:disabled": {
+    cursor: "not-allowed",
+    opacity: 0.45,
   },
 });
 
-const tagEntryInputStyles = css({
+export const tagEntryInputStyles = css({
   flex: "1 1 8rem",
   minWidth: "6rem",
   border: "none",
@@ -857,57 +899,262 @@ const tagEntryInputStyles = css({
   background: "transparent",
   padding: `${space(0.25)} ${space(0.4)}`,
   fontSize: "0.875rem",
+  lineHeight: "1.35",
   fontFamily: "inherit",
   color: tokens.ink,
+  "&:focus, &:focus-visible": {
+    outline: "none",
+    boxShadow: "none",
+  },
   "&::placeholder": {
     color: tokens.muted,
     opacity: 1,
   },
+  "&:disabled": {
+    cursor: "not-allowed",
+    color: tokens.muted,
+  },
 });
 
-const tagPopoverStyles = css({
-  position: "fixed",
-  zIndex: 9999,
-  width: "17rem",
-  maxWidth: "calc(100vw - 1.5rem)",
+export const tagPopoverStyles = css({
+  position: "absolute",
+  top: `calc(100% + ${tokens.popup.offset})`,
+  left: 0,
+  boxSizing: "border-box",
+  minWidth: "min(17rem, 100%)",
+  width: "100%",
+  maxWidth: "min(26rem, calc(100vw - 1.5rem))",
   background: tokens.elevated,
   color: tokens.ink,
-  border: `${tokens.borderWidth} solid ${tokens.border}`,
+  border: `${tokens.borderWidth} solid ${tokens.control.border}`,
   borderRadius: tokens.popup.radius,
   boxShadow: tokens.overlayShadow,
-  display: "none",
-  flexDirection: "column",
-  overflow: "hidden",
-});
-
-const tagResultsStyles = css({
-  maxHeight: "11.5rem",
-  overflowY: "auto",
   display: "flex",
   flexDirection: "column",
+  overflow: "hidden",
+  cursor: "default",
+  zIndex: 60,
+  "&[hidden]": {
+    display: "none",
+  },
 });
 
+export const tagResultsStyles = css({
+  maxHeight: "12.5rem",
+  overflowY: "auto",
+  padding: tokens.popup.padding,
+  display: "flex",
+  flexDirection: "column",
+  gap: tokens.option.gap,
+});
+
+export const tagOptionStyles = css({
+  appearance: "none",
+  boxSizing: "border-box",
+  width: "100%",
+  border: "none",
+  borderRadius: tokens.option.radius,
+  background: "transparent",
+  padding: `${space(0.75)} ${space(1.1)}`,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: space(1),
+  textAlign: "left",
+  cursor: "pointer",
+  fontFamily: tokens.font.ui,
+  fontSize: "0.8125rem",
+  lineHeight: "1.35",
+  color: tokens.ink,
+  transition: `background-color ${tokens.motion}`,
+  "&:hover, &[data-active='true']": {
+    background: tokens.hoverSurface,
+  },
+  "&[data-new='true']": {
+    color: tokens.selectedInk,
+    fontWeight: 500,
+  },
+});
+
+export const tagCountBadgeStyles = css({
+  flexShrink: 0,
+  padding: `${space(0.15)} ${space(0.7)}`,
+  fontFamily: tokens.font.detail,
+  fontSize: "0.7rem",
+  fontWeight: 500,
+  fontVariantNumeric: "tabular-nums",
+  background: tokens.selectedSurface,
+  color: tokens.selectedInk,
+  borderRadius: tokens.option.radius,
+});
+
+const tagEmptyStyles = css({
+  padding: `${space(0.9)} ${space(1.1)}`,
+  fontSize: "0.8125rem",
+  color: tokens.muted,
+});
+
+/** Normalizes user-entered or suggested tag text into a lowercase kebab-case slug. */
+export function sanitizeTagSlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function normalizeTagList(raw: readonly string[] | undefined): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const slug = sanitizeTagSlug(item);
+    if (slug && !seen.has(slug)) {
+      seen.add(slug);
+      out.push(slug);
+    }
+  }
+  return out;
+}
+
 function normalizeSuggestionList(
-  list: readonly (string | TagComboboxSuggestion)[],
+  list: readonly (string | TagComboboxSuggestion)[] | undefined,
 ): TagComboboxSuggestion[] {
-  return list.map((item) => (typeof item === "string" ? { slug: item } : item));
+  if (!list) return [];
+  const seen = new Set<string>();
+  const out: TagComboboxSuggestion[] = [];
+  for (const item of list) {
+    const slug = sanitizeTagSlug(typeof item === "string" ? item : item.slug);
+    if (!slug || seen.has(slug)) continue;
+    seen.add(slug);
+    const count =
+      typeof item === "object" && typeof item.count === "number"
+        ? item.count
+        : undefined;
+    out.push(count !== undefined ? { slug, count } : { slug });
+  }
+  return out;
 }
 
 /**
- * Multi-tag chip input + suggestion combobox that pairs with `bindTagComboboxes` / `bindUiEnhancements`.
+ * Multi-tag chip input + suggestion combobox Remix 3 component.
  * Submits selected tag slugs as a comma-separated value on a hidden `<input name={name}>`.
  */
 export function TagCombobox(handle: Handle<TagComboboxProps>) {
+  let internalTags: string[] | undefined;
+  let lastControlledTags = handle.props.tags;
+  let query = "";
+  let isOpen = false;
+  let activeIndex = 0;
+  let formKind: string | undefined;
+
+  let rootEl: HTMLDivElement | undefined;
+  let chipsEl: HTMLDivElement | undefined;
+  let entryInputEl: HTMLInputElement | undefined;
+  let hiddenInputEl: HTMLInputElement | undefined;
+
+  function resolveSelectedTags(props: TagComboboxProps): string[] {
+    if (props.tags !== lastControlledTags) {
+      lastControlledTags = props.tags;
+      internalTags = props.tags ? normalizeTagList(props.tags) : undefined;
+    }
+    if (internalTags !== undefined) return internalTags;
+    return normalizeTagList(props.tags ?? props.defaultTags);
+  }
+
+  function commitTags(nextTags: string[]) {
+    internalTags = nextTags;
+    if (hiddenInputEl) {
+      hiddenInputEl.value = nextTags.join(", ");
+      hiddenInputEl.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    handle.props.onTagsChange?.([...nextTags]);
+    handle.update();
+  }
+
+  function addTag(raw: string) {
+    const clean = sanitizeTagSlug(raw);
+    const current = resolveSelectedTags(handle.props);
+    query = "";
+    activeIndex = 0;
+    if (entryInputEl) {
+      entryInputEl.value = "";
+    }
+    if (clean && !current.includes(clean)) {
+      commitTags([...current, clean]);
+    } else {
+      handle.update();
+    }
+  }
+
+  function removeTag(slug: string) {
+    const current = resolveSelectedTags(handle.props);
+    if (!current.includes(slug)) return;
+    activeIndex = 0;
+    commitTags(current.filter((t) => t !== slug));
+  }
+
   return (): RemixNode => {
     const props = handle.props;
     const field = handle.context.get(Field);
     const entryId = field?.controlId ?? props.id ?? `${handle.id}-tags`;
-    const tags = (props.defaultTags ?? [])
-      .map((t) => t.trim().toLowerCase())
-      .filter(Boolean);
+    const listboxId = `${entryId}-listbox`;
+    const selectedTags = resolveSelectedTags(props);
+    const selectedSet = new Set(selectedTags);
+
+    const flatPool = normalizeSuggestionList(props.suggestions);
+    const hasKindMap = Boolean(
+      props.suggestionsByKind &&
+      Object.keys(props.suggestionsByKind).length > 0,
+    );
+    const rawKind = props.kind ?? formKind ?? props.initialKind ?? "";
+    const activeKind = hasKindMap ? rawKind || "company" : rawKind;
+    const activePool = hasKindMap
+      ? props.suggestionsByKind?.[activeKind]
+        ? normalizeSuggestionList(props.suggestionsByKind[activeKind])
+        : flatPool
+      : flatPool;
+
+    const normalizedQuery = query.trim().toLowerCase();
+    const filtered = activePool.filter(
+      (item) =>
+        !selectedSet.has(item.slug) &&
+        (!normalizedQuery || item.slug.includes(normalizedQuery)),
+    );
+    const options: TagDropdownOption[] = filtered.slice(0, 12).map((item) => ({
+      slug: item.slug,
+      count: item.count,
+      isNew: false,
+    }));
+    const cleanQuery = sanitizeTagSlug(normalizedQuery);
+    if (
+      cleanQuery &&
+      !selectedSet.has(cleanQuery) &&
+      !options.some((opt) => opt.slug === cleanQuery)
+    ) {
+      options.push({ slug: cleanQuery, isNew: true });
+    }
+
+    const showPopover = isOpen && !props.disabled;
+    const clampedActiveIndex =
+      options.length > 0
+        ? Math.min(Math.max(0, activeIndex), options.length - 1)
+        : -1;
+    const activeOptionId =
+      showPopover && clampedActiveIndex >= 0
+        ? `${listboxId}-opt-${clampedActiveIndex}`
+        : undefined;
+
+    const emptyMessage = normalizedQuery
+      ? cleanQuery && selectedSet.has(cleanQuery)
+        ? "Tag already added"
+        : "Enter letters or numbers to create a tag."
+      : activeKind
+        ? `No existing ${activeKind} tags yet. Type to create one.`
+        : "No existing tags yet. Type to create one.";
 
     const flatSuggestionsJson = props.suggestions
-      ? JSON.stringify(normalizeSuggestionList(props.suggestions))
+      ? JSON.stringify(flatPool)
       : undefined;
     const byKindJson = props.suggestionsByKind
       ? JSON.stringify(
@@ -920,6 +1167,9 @@ export function TagCombobox(handle: Handle<TagComboboxProps>) {
         )
       : undefined;
 
+    const ariaInvalid = field?.errorId ? true : props["aria-invalid"];
+    const isInvalid = ariaInvalid === true || ariaInvalid === "true";
+
     return (
       <div
         class={props.class}
@@ -929,10 +1179,126 @@ export function TagCombobox(handle: Handle<TagComboboxProps>) {
         data-tags-by-kind={byKindJson}
         data-initial-kind={props.initialKind}
         data-kind-selector={props.kindSelectSelector}
-        mix={[tagComboboxWrapStyles, props.mix]}
+        data-disabled={props.disabled ? "true" : undefined}
+        data-invalid={isInvalid ? "true" : undefined}
+        mix={[
+          tagComboboxWrapStyles,
+          props.mix,
+          ref((node, signal) => {
+            rootEl = node;
+            node.dataset.huiHydrated = "1";
+            const doc = node.ownerDocument;
+            const listenerSignal =
+              typeof AbortSignal.any === "function"
+                ? AbortSignal.any([signal, handle.signal])
+                : handle.signal;
+
+            const syncFormKind = () => {
+              const selector =
+                handle.props.kindSelectSelector || DEFAULT_KIND_SELECT_SELECTOR;
+              const control = node.closest("form")?.querySelector(selector);
+              if (
+                control &&
+                "value" in control &&
+                typeof (control as HTMLSelectElement | HTMLInputElement)
+                  .value === "string"
+              ) {
+                const nextKind = (
+                  control as HTMLSelectElement | HTMLInputElement
+                ).value;
+                if (nextKind && nextKind !== formKind) {
+                  formKind = nextKind;
+                  activeIndex = 0;
+                  handle.update();
+                }
+              }
+            };
+
+            syncFormKind();
+
+            const onOutsidePointer = (event: Event) => {
+              if (!isOpen) return;
+              const target = event.target;
+              if (!(target instanceof Node) || !node.contains(target)) {
+                isOpen = false;
+                handle.update();
+              }
+            };
+
+            const onDocFocusIn = (event: FocusEvent) => {
+              if (!isOpen) return;
+              const target = event.target;
+              if (target instanceof Node && !node.contains(target)) {
+                isOpen = false;
+                handle.update();
+              }
+            };
+
+            const onDocChange = (event: Event) => {
+              const form = node.closest("form");
+              const target = event.target;
+              if (
+                !form ||
+                !(target instanceof Element) ||
+                !form.contains(target)
+              ) {
+                return;
+              }
+              const selector =
+                handle.props.kindSelectSelector || DEFAULT_KIND_SELECT_SELECTOR;
+              if (target.matches(selector)) {
+                syncFormKind();
+              }
+            };
+
+            doc.addEventListener("mousedown", onOutsidePointer, {
+              capture: true,
+              signal: listenerSignal,
+            });
+            doc.addEventListener("click", onOutsidePointer, {
+              signal: listenerSignal,
+            });
+            doc.addEventListener("focusin", onDocFocusIn, {
+              signal: listenerSignal,
+            });
+            doc.addEventListener("change", onDocChange, {
+              signal: listenerSignal,
+            });
+
+            signal.addEventListener(
+              "abort",
+              () => {
+                delete node.dataset.huiHydrated;
+                rootEl = undefined;
+              },
+              { once: true },
+            );
+          }),
+          on("click", (event) => {
+            if (props.disabled) return;
+            if (event.target === rootEl || event.target === chipsEl) {
+              entryInputEl?.focus();
+            }
+          }),
+        ]}
       >
-        <div data-hui-tag-chips="" mix={tagChipsContainerStyles}>
-          {tags.map((tag) => (
+        <div
+          data-hui-tag-chips=""
+          mix={[
+            tagChipsContainerStyles,
+            ref((node, signal) => {
+              chipsEl = node;
+              signal.addEventListener(
+                "abort",
+                () => {
+                  chipsEl = undefined;
+                },
+                { once: true },
+              );
+            }),
+          ]}
+        >
+          {selectedTags.map((tag) => (
             <span
               key={tag}
               data-hui-tag-chip=""
@@ -945,7 +1311,17 @@ export function TagCombobox(handle: Handle<TagComboboxProps>) {
                 data-hui-tag-remove={tag}
                 aria-label={`Remove ${tag}`}
                 disabled={props.disabled}
-                mix={tagChipRemoveStyles}
+                mix={[
+                  tagChipRemoveStyles,
+                  focusStyles,
+                  on("mousedown", (event) => {
+                    event.preventDefault();
+                  }),
+                  on("click", () => {
+                    if (props.disabled) return;
+                    removeTag(tag);
+                  }),
+                ]}
               >
                 ×
               </button>
@@ -955,23 +1331,203 @@ export function TagCombobox(handle: Handle<TagComboboxProps>) {
         <input
           id={entryId}
           type="text"
+          value={query}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={showPopover ? "true" : "false"}
+          aria-controls={listboxId}
+          aria-activedescendant={activeOptionId}
+          aria-label={props["aria-label"]}
+          aria-labelledby={props["aria-labelledby"]}
+          aria-describedby={mergeIds(
+            props["aria-describedby"],
+            field?.descriptionId,
+            field?.errorId,
+          )}
+          aria-invalid={ariaInvalid}
           data-hui-tag-entry=""
           placeholder={props.placeholder ?? "Select or type a tag..."}
           autocomplete="off"
           disabled={props.disabled}
-          aria-describedby={mergeIds(field?.descriptionId, field?.errorId)}
-          aria-invalid={field?.errorId ? true : undefined}
-          mix={tagEntryInputStyles}
+          mix={[
+            tagEntryInputStyles,
+            ref((node, signal) => {
+              entryInputEl = node;
+              signal.addEventListener(
+                "abort",
+                () => {
+                  entryInputEl = undefined;
+                },
+                { once: true },
+              );
+            }),
+            on("focus", () => {
+              if (props.disabled) return;
+              if (!isOpen) {
+                isOpen = true;
+                activeIndex = 0;
+                handle.update();
+              }
+            }),
+            on("click", () => {
+              if (props.disabled) return;
+              if (!isOpen) {
+                isOpen = true;
+                activeIndex = 0;
+                handle.update();
+              }
+            }),
+            on("input", (event) => {
+              if (props.disabled) return;
+              query = event.currentTarget.value;
+              isOpen = true;
+              activeIndex = 0;
+              handle.update();
+            }),
+            on("keydown", (event) => {
+              if (props.disabled) return;
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                if (!isOpen) {
+                  isOpen = true;
+                  activeIndex = 0;
+                } else if (options.length > 0) {
+                  activeIndex = (clampedActiveIndex + 1) % options.length;
+                }
+                handle.update();
+              } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                if (!isOpen) {
+                  isOpen = true;
+                  activeIndex = Math.max(0, options.length - 1);
+                } else if (options.length > 0) {
+                  activeIndex =
+                    (clampedActiveIndex - 1 + options.length) % options.length;
+                }
+                handle.update();
+              } else if (event.key === "Enter") {
+                event.preventDefault();
+                event.stopPropagation();
+                const chosen =
+                  isOpen && clampedActiveIndex >= 0
+                    ? options[clampedActiveIndex]
+                    : undefined;
+                if (chosen) {
+                  addTag(chosen.slug);
+                } else if (query.trim()) {
+                  addTag(query);
+                }
+              } else if (event.key === ",") {
+                event.preventDefault();
+                event.stopPropagation();
+                if (query.trim()) {
+                  addTag(query);
+                } else if (
+                  isOpen &&
+                  clampedActiveIndex >= 0 &&
+                  options[clampedActiveIndex]
+                ) {
+                  addTag(options[clampedActiveIndex].slug);
+                }
+              } else if (
+                event.key === "Backspace" &&
+                query === "" &&
+                selectedTags.length > 0
+              ) {
+                event.preventDefault();
+                commitTags(selectedTags.slice(0, -1));
+              } else if (event.key === "Escape") {
+                if (isOpen) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  isOpen = false;
+                  handle.update();
+                }
+              }
+            }),
+          ]}
         />
         <input
           type="hidden"
           name={props.name}
-          value={tags.join(", ")}
+          value={selectedTags.join(", ")}
           disabled={props.disabled}
           data-hui-tag-hidden=""
+          mix={ref((node, signal) => {
+            hiddenInputEl = node;
+            signal.addEventListener(
+              "abort",
+              () => {
+                hiddenInputEl = undefined;
+              },
+              { once: true },
+            );
+          })}
         />
-        <div data-hui-tag-popover="" mix={tagPopoverStyles}>
-          <div data-hui-tag-results="" mix={tagResultsStyles} />
+        <div
+          data-hui-tag-popover=""
+          hidden={!showPopover}
+          mix={tagPopoverStyles}
+        >
+          <div
+            id={listboxId}
+            role="listbox"
+            aria-label={props["aria-label"] ?? "Tag suggestions"}
+            data-hui-tag-results=""
+            mix={tagResultsStyles}
+          >
+            {showPopover ? (
+              options.length === 0 ? (
+                <div data-hui-tag-empty="" mix={tagEmptyStyles}>
+                  {emptyMessage}
+                </div>
+              ) : (
+                options.map((opt, idx) => {
+                  const isActive = idx === clampedActiveIndex;
+                  return (
+                    <button
+                      key={opt.isNew ? `__new__:${opt.slug}` : opt.slug}
+                      id={`${listboxId}-opt-${idx}`}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive ? "true" : "false"}
+                      data-hui-tag-option=""
+                      data-value={opt.slug}
+                      data-new={opt.isNew ? "true" : undefined}
+                      data-active={isActive ? "true" : "false"}
+                      mix={[
+                        tagOptionStyles,
+                        focusStyles,
+                        on("mousedown", (event) => {
+                          event.preventDefault();
+                        }),
+                        on("mouseenter", () => {
+                          if (activeIndex !== idx) {
+                            activeIndex = idx;
+                            handle.update();
+                          }
+                        }),
+                        on("click", () => {
+                          if (props.disabled) return;
+                          addTag(opt.slug);
+                          entryInputEl?.focus();
+                        }),
+                      ]}
+                    >
+                      <span mix={truncateTextStyles}>
+                        {opt.isNew ? `+ Create "${opt.slug}"` : opt.slug}
+                      </span>
+                      {typeof opt.count === "number" ? (
+                        <span data-hui-tag-count="" mix={tagCountBadgeStyles}>
+                          {opt.count}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })
+              )
+            ) : null}
+          </div>
         </div>
       </div>
     );

@@ -1,4 +1,4 @@
-import { Button, ButtonLink, Input, Notice, Textarea } from "@harrhy/ui/native";
+import { Button, ButtonLink, Input, Notice } from "@harrhy/ui/native";
 import {
   StudioAccessDenied,
   StudioDocument,
@@ -27,6 +27,7 @@ import {
   type HarbourManageTab,
   type HarbourPortalTab,
 } from "./helpers.ts";
+import { HarbourRichEditor } from "./prose-editor.tsx";
 import {
   brandLinkStyles,
   compactHarbourTheme,
@@ -294,87 +295,7 @@ export function ViewAsSwitcher(
   };
 }
 
-export function HarbourRichEditor(
-  handle: Handle<{
-    id: string;
-    name: string;
-    value?: string | null;
-    placeholder?: string;
-    rows?: number;
-  }>,
-) {
-  return () => {
-    const props = handle.props;
-    const initial = props.value ?? "";
-    return (
-      <div
-        class="sh-prose-wrap"
-        data-harbour-prose=""
-        data-placeholder={
-          props.placeholder ??
-          "Write a description or link Silicon Harbour listings."
-        }
-      >
-        <div class="sh-prose-toolbar">
-          <button
-            type="button"
-            class="sh-prose-btn"
-            data-prose-cmd="bold"
-            title="Bold"
-          >
-            B
-          </button>
-          <button
-            type="button"
-            class="sh-prose-btn"
-            data-prose-cmd="italic"
-            title="Italic"
-            style="font-style:italic"
-          >
-            I
-          </button>
-          <button
-            type="button"
-            class="sh-prose-btn"
-            data-prose-cmd="code"
-            title="Inline code"
-            style="font-family:var(--hui-font-mono)"
-          >
-            {"</>"}
-          </button>
-          <button
-            type="button"
-            class="sh-prose-btn"
-            data-prose-cmd="link"
-            title="Insert external link"
-          >
-            Link
-          </button>
-          <button
-            type="button"
-            class="sh-prose-btn sh-prose-btn-wiki"
-            data-prose-cmd="wikilink"
-            title="Link a Silicon Harbour listing"
-          >
-            + Link Listing
-          </button>
-        </div>
-        <div class="sh-wiki-popover" data-wiki-popover="" style="display:none">
-          <div class="sh-wiki-results" data-wiki-results="" />
-        </div>
-        <div class="sh-prose-surface" data-prose-mount="" />
-        <Textarea
-          id={props.id}
-          name={props.name}
-          rows={props.rows ?? 4}
-          value={initial}
-          placeholder={props.placeholder}
-          data-prose-input=""
-        />
-      </div>
-    );
-  };
-}
+export { HarbourRichEditor };
 
 export function ManageDocument(
   handle: Handle<{ title: string; children: RemixNode }>,

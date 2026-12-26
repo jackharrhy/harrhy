@@ -7,10 +7,14 @@
  * World, and Slides.
  */
 
+export interface SignalOptions {
+  signal?: AbortSignal;
+}
+
 export interface ReadonlySignal<T> {
   get(): T;
   peek(): T;
-  subscribe(listener: (value: T) => void): () => void;
+  subscribe(listener: (value: T) => void, options?: SignalOptions): () => void;
 }
 
 export interface Signal<T> extends ReadonlySignal<T> {
@@ -111,11 +115,16 @@ export function signal<T>(initialValue: T): Signal<T> {
     update(fn: (prev: T) => T) {
       sig.set(fn(value));
     },
-    subscribe(listener: (v: T) => void) {
+    subscribe(listener: (v: T) => void, options?: SignalOptions) {
+      const abortSignal = options?.signal;
+      if (abortSignal?.aborted) return () => {};
       directListeners.add(listener);
-      return () => {
+      const unsub = () => {
+        abortSignal?.removeEventListener("abort", unsub);
         directListeners.delete(listener);
       };
+      abortSignal?.addEventListener("abort", unsub, { once: true });
+      return unsub;
     },
   };
 
@@ -185,19 +194,44 @@ export function computed<T>(fn: () => T): ReadonlySignal<T> {
       if (dirty) return recompute();
       return value;
     },
-    subscribe(listener: (v: T) => void) {
+    subscribe(listener: (v: T) => void, options?: SignalOptions) {
+      const abortSignal = options?.signal;
+      if (abortSignal?.aborted) return () => {};
       if (dirty) recompute();
       directListeners.add(listener);
-      return () => {
+      const unsub = () => {
+        abortSignal?.removeEventListener("abort", unsub);
         directListeners.delete(listener);
       };
+      abortSignal?.addEventListener("abort", unsub, { once: true });
+      return unsub;
     },
   };
 }
 
-export function effect(fn: () => void | (() => void)): () => void {
+export function effect(
+  fn: () => void | (() => void),
+  options?: SignalOptions,
+): () => void {
+  const abortSignal = options?.signal;
+  if (abortSignal?.aborted) {
+    return () => {};
+  }
+
   let disposed = false;
   let cleanup: (() => void) | void;
+
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    abortSignal?.removeEventListener("abort", dispose);
+    cleanupDeps(sub);
+    pendingSubscribers.delete(sub);
+    if (typeof cleanup === "function") {
+      cleanup();
+      cleanup = undefined;
+    }
+  };
 
   const run = () => {
     if (disposed) return;
@@ -220,16 +254,11 @@ export function effect(fn: () => void | (() => void)): () => void {
     notify: run,
   };
 
+  abortSignal?.addEventListener("abort", dispose, { once: true });
   run();
+  if (abortSignal?.aborted) {
+    dispose();
+  }
 
-  return () => {
-    if (disposed) return;
-    disposed = true;
-    cleanupDeps(sub);
-    pendingSubscribers.delete(sub);
-    if (typeof cleanup === "function") {
-      cleanup();
-      cleanup = undefined;
-    }
-  };
+  return dispose;
 }

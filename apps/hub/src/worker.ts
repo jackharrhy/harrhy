@@ -1,3 +1,4 @@
+import { resolvePublicRequestUrl } from "@harrhy/orbit/http";
 import { installInspect } from "@harrhy/orbit/inspect";
 import { handleOrbsApi, isOrbsApiPath } from "./routers/orbs-api.ts";
 import { handleOrbsMcp } from "./routers/orbs-mcp.ts";
@@ -6,11 +7,10 @@ import { brandedErrorPage, isBareError, wantsHtml } from "./error-page.ts";
 import { brandIdFor, serveBrandIcon } from "./brand.ts";
 import { createHubContext, reveal, type HubContext } from "./context.ts";
 import {
-  checkCsrfOrigin,
+  hubCrossOriginGuard,
   plowLegacyRedirect,
   resolveHostTarget,
   resolveHubEnv,
-  resolvePublicRequestUrl,
   type HubEnv,
 } from "./env.ts";
 import { fireCheck } from "./fire/guard.ts";
@@ -29,8 +29,6 @@ export * from "./orb-exports.gen.ts";
 
 installInspect([...HUB_DO_CLASSES]);
 
-export { checkCsrfOrigin };
-
 export default {
   async fetch(
     request: Request,
@@ -42,8 +40,8 @@ export default {
     // Blocked requests skip routing and the telemetry event; the FireOrb counts them.
     if (fire?.action === "block") return new Response(null, { status: 403 });
     const publicUrl = resolvePublicRequestUrl(request);
-    const csrfBlocked = checkCsrfOrigin(request, publicUrl);
-    if (csrfBlocked) return csrfBlocked;
+    const crossOriginBlocked = hubCrossOriginGuard.check(request, publicUrl);
+    if (crossOriginBlocked) return crossOriginBlocked;
     const hostTarget = resolveHostTarget(publicUrl);
     if (isOrbsApiPath(publicUrl.pathname) && hostTarget.app === "auth") {
       // Untraced on purpose: see routers/orbs-api.ts.

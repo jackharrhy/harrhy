@@ -84,6 +84,16 @@ export function createGardenRouter(deps: GardenRouterDeps) {
       if (!session) {
         const bounce = new URL("/bounce", deps.getAuthOrigin(url));
         bounce.searchParams.set("next", url.toString());
+        if (request.headers.get("X-Remix-Frame") === "true") {
+          return new Response("", {
+            status: 200,
+            headers: {
+              "Content-Type": "text/html; charset=utf-8",
+              "Cache-Control": "no-store",
+              "X-Garden-Redirect": bounce.toString(),
+            },
+          });
+        }
         return Response.redirect(bounce.toString(), 303);
       }
       return new Response("Private page", { status: 403 });
@@ -94,11 +104,19 @@ export function createGardenRouter(deps: GardenRouterDeps) {
       : allNotes.filter((n) => n.visibility !== "private");
 
     if (matched) {
-      return deps.renderGardenPageHtml({
+      const response = await deps.renderGardenPageHtml({
         note: matched,
         allNotes: visibleNotes,
         origin: url.origin,
       });
+      if (
+        matched.customLayout === "fullpage" ||
+        matched.customLayout === "standalone" ||
+        matched.customLayout === "bare"
+      ) {
+        response.headers.set("X-Garden-Layout", "standalone");
+      }
+      return response;
     }
     return deps.renderGardenNotFoundHtml({
       allNotes: visibleNotes,
@@ -135,7 +153,20 @@ export function createGardenRouter(deps: GardenRouterDeps) {
         return deps.serveGardenAsset(request, name);
       },
 
-      async lastFm() {
+      async lastFm({ request, url }) {
+        const wantsJson =
+          url.searchParams.get("format") === "json" ||
+          (request.headers.get("Accept") ?? "")
+            .toLowerCase()
+            .includes("application/json");
+        let nowPlayingTrack: {
+          name: string;
+          artist: string;
+          album?: string;
+          url: string;
+          image?: string;
+        } | null = null;
+
         const apiKey = deps.getLastFmApiKey();
         if (apiKey) {
           try {
@@ -148,7 +179,10 @@ export function createGardenRouter(deps: GardenRouterDeps) {
               limit: "1",
             }).toString();
             const res = await fetch(fmUrl, {
-              signal: AbortSignal.timeout(5000),
+              signal: AbortSignal.any([
+                request.signal,
+                AbortSignal.timeout(5000),
+              ]),
             });
             if (res.ok) {
               const data = (await res.json()) as {
@@ -165,22 +199,36 @@ export function createGardenRouter(deps: GardenRouterDeps) {
               };
               const track = data.recenttracks?.track?.[0];
               if (track?.["@attr"]?.nowplaying) {
-                return deps.renderNowPlayingFragment({
+                nowPlayingTrack = {
                   name: track.name ?? "",
                   artist: track.artist?.["#text"] ?? "",
                   album: track.album?.["#text"] || undefined,
                   url: track.url ?? "https://www.last.fm/user/jackharrhy",
                   image: track.image?.[2]?.["#text"] || undefined,
-                });
+                };
               }
             }
           } catch (err) {
             warnCurrentLog("garden.lastfm_failed", err);
           }
         }
+
+        if (wantsJson) {
+          return Response.json(
+            { track: nowPlayingTrack },
+            { headers: { "Cache-Control": "no-store" } },
+          );
+        }
+
+        if (nowPlayingTrack) {
+          return deps.renderNowPlayingFragment(nowPlayingTrack);
+        }
         return new Response("", {
           status: 200,
-          headers: { "Content-Type": "text/html; charset=utf-8" },
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+          },
         });
       },
 

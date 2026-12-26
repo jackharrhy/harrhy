@@ -5,35 +5,142 @@ import {
   tokens,
   type SiteThemeTokens,
 } from "@harrhy/ui/theme";
-import { css, type Handle } from "remix/component";
+import { css, on, type Handle } from "remix/component";
 
-export function TeaCmsVibeControls(
-  handle: Handle<{ themeTokens?: SiteThemeTokens }>,
-) {
+export type SiteVibeViewport = "desktop" | "tablet" | "mobile";
+
+const vibePanelStyles = css({
+  position: "sticky",
+  bottom: "3.25rem",
+  marginLeft: "auto",
+  marginRight: "0.75rem",
+  width: "min(20rem, calc(100% - 1.5rem))",
+  padding: "0.75rem",
+  background: tokens.surface,
+  color: tokens.ink,
+  border: `1px solid ${tokens.border}`,
+  fontFamily: tokens.font.ui,
+  fontSize: "0.78rem",
+  zIndex: 30,
+  display: "grid",
+  gap: "0.65rem",
+  "&[hidden]": {
+    display: "none",
+  },
+});
+
+const vibeOptionBtnStyles = css({
+  padding: "0.2rem 0.5rem",
+  border: `1px solid ${tokens.border}`,
+  background: "transparent",
+  color: tokens.ink,
+  fontSize: "0.74rem",
+  cursor: "pointer",
+  "&[aria-pressed='true']": {
+    background: tokens.accent,
+    color: tokens.onAccent,
+    borderColor: tokens.accent,
+  },
+});
+
+const vibeCompactBtnStyles = css({
+  padding: "0.18rem 0.38rem",
+  border: `1px solid ${tokens.border}`,
+  background: "transparent",
+  color: tokens.ink,
+  fontSize: "0.7rem",
+  cursor: "pointer",
+  "&[aria-pressed='true']": {
+    background: tokens.accent,
+    color: tokens.onAccent,
+    borderColor: tokens.accent,
+  },
+});
+
+const vibeSwatchBtnStyles = css({
+  width: "1.35rem",
+  height: "1.35rem",
+  border: `1px solid ${tokens.border}`,
+  cursor: "pointer",
+  "&[aria-pressed='true']": {
+    outline: `2px solid ${tokens.ink}`,
+    outlineOffset: "1px",
+  },
+});
+
+const vibeBarStyles = css({
+  position: "sticky",
+  bottom: "0.75rem",
+  marginInline: "auto",
+  width: "fit-content",
+  display: "flex",
+  alignItems: "center",
+  gap: "0.35rem",
+  padding: "0.3rem 0.45rem",
+  background: tokens.surface,
+  color: tokens.ink,
+  border: `1px solid ${tokens.border}`,
+  fontFamily: tokens.font.ui,
+  fontSize: "0.74rem",
+  zIndex: 31,
+});
+
+const vibeToggleBtnStyles = css({
+  padding: "0.2rem 0.55rem",
+  border: `1px solid ${tokens.border}`,
+  background: "transparent",
+  color: tokens.ink,
+  fontWeight: 600,
+  fontSize: "0.74rem",
+  cursor: "pointer",
+  "&[aria-expanded='true']": {
+    background: tokens.accent,
+    color: tokens.onAccent,
+    borderColor: tokens.accent,
+  },
+});
+
+const vibeViewportBtnStyles = css({
+  padding: "0.2rem 0.45rem",
+  border: "1px solid transparent",
+  background: "transparent",
+  color: tokens.muted,
+  fontFamily: tokens.font.mono,
+  fontSize: "0.7rem",
+  cursor: "pointer",
+  "&[aria-pressed='true']": {
+    borderColor: tokens.border,
+    color: tokens.ink,
+  },
+});
+
+export interface TeaCmsVibeControlsProps {
+  themeTokens?: SiteThemeTokens;
+  open?: boolean;
+  statusText?: string;
+  viewport?: SiteVibeViewport;
+  onToggleOpen?: () => void;
+  onUpdateToken?: (key: keyof SiteThemeTokens, value: string) => void;
+  onReset?: () => void;
+  onSelectViewport?: (viewport: SiteVibeViewport) => void;
+}
+
+export function TeaCmsVibeControls(handle: Handle<TeaCmsVibeControlsProps>) {
   return () => {
-    const { themeTokens } = handle.props;
+    const {
+      themeTokens,
+      open = false,
+      statusText = "",
+      viewport = "desktop",
+      onToggleOpen,
+      onUpdateToken,
+      onReset,
+      onSelectViewport,
+    } = handle.props;
+
     return (
       <>
-        <div
-          data-vibe-panel="true"
-          hidden
-          mix={css({
-            position: "sticky",
-            bottom: "3.25rem",
-            marginLeft: "auto",
-            marginRight: "0.75rem",
-            width: "min(20rem, calc(100% - 1.5rem))",
-            padding: "0.75rem",
-            background: tokens.surface,
-            color: tokens.ink,
-            border: `1px solid ${tokens.border}`,
-            fontFamily: tokens.font.ui,
-            fontSize: "0.78rem",
-            zIndex: 30,
-            display: "grid",
-            gap: "0.65rem",
-          })}
-        >
+        <div data-vibe-panel="true" hidden={!open} mix={vibePanelStyles}>
           <div
             mix={css({
               display: "flex",
@@ -53,18 +160,23 @@ export function TeaCmsVibeControls(
               <span
                 data-vibe-status="true"
                 mix={css({ color: tokens.muted, fontSize: "0.72rem" })}
-              />
+              >
+                {statusText}
+              </span>
               <button
                 type="button"
                 data-vibe-reset="true"
-                mix={css({
-                  background: "transparent",
-                  color: tokens.muted,
-                  border: `1px solid ${tokens.border}`,
-                  padding: "0.15rem 0.45rem",
-                  fontSize: "0.72rem",
-                  cursor: "pointer",
-                })}
+                mix={[
+                  css({
+                    background: "transparent",
+                    color: tokens.muted,
+                    border: `1px solid ${tokens.border}`,
+                    padding: "0.15rem 0.45rem",
+                    fontSize: "0.72rem",
+                    cursor: "pointer",
+                  }),
+                  on("click", () => onReset?.()),
+                ]}
               >
                 Reset
               </button>
@@ -76,11 +188,7 @@ export function TeaCmsVibeControls(
               Preset
             </span>
             <div
-              mix={css({
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "0.25rem",
-              })}
+              mix={css({ display: "flex", flexWrap: "wrap", gap: "0.25rem" })}
             >
               {(
                 [
@@ -97,19 +205,10 @@ export function TeaCmsVibeControls(
                   data-vibe-key="preset"
                   data-vibe-val={val}
                   aria-pressed={(themeTokens?.preset ?? "") === val}
-                  mix={css({
-                    padding: "0.2rem 0.5rem",
-                    border: `1px solid ${tokens.border}`,
-                    background: "transparent",
-                    color: tokens.ink,
-                    fontSize: "0.74rem",
-                    cursor: "pointer",
-                    "&[aria-pressed='true']": {
-                      background: tokens.accent,
-                      color: tokens.onAccent,
-                      borderColor: tokens.accent,
-                    },
-                  })}
+                  mix={[
+                    vibeOptionBtnStyles,
+                    on("click", () => onUpdateToken?.("preset", val)),
+                  ]}
                 >
                   {label}
                 </button>
@@ -122,11 +221,7 @@ export function TeaCmsVibeControls(
               Accent
             </span>
             <div
-              mix={css({
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "0.35rem",
-              })}
+              mix={css({ display: "flex", flexWrap: "wrap", gap: "0.35rem" })}
             >
               {SITE_THEME_ACCENT_SWATCHES.map((swatch) => (
                 <button
@@ -138,16 +233,10 @@ export function TeaCmsVibeControls(
                   data-vibe-val={swatch.value}
                   aria-pressed={themeTokens?.accent === swatch.value}
                   style={{ background: swatch.value }}
-                  mix={css({
-                    width: "1.35rem",
-                    height: "1.35rem",
-                    border: `1px solid ${tokens.border}`,
-                    cursor: "pointer",
-                    "&[aria-pressed='true']": {
-                      outline: `2px solid ${tokens.ink}`,
-                      outlineOffset: "1px",
-                    },
-                  })}
+                  mix={[
+                    vibeSwatchBtnStyles,
+                    on("click", () => onUpdateToken?.("accent", swatch.value)),
+                  ]}
                 />
               ))}
             </div>
@@ -158,11 +247,7 @@ export function TeaCmsVibeControls(
               Typography
             </span>
             <div
-              mix={css({
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "0.25rem",
-              })}
+              mix={css({ display: "flex", flexWrap: "wrap", gap: "0.25rem" })}
             >
               {(
                 [
@@ -179,19 +264,11 @@ export function TeaCmsVibeControls(
                   data-vibe-key="fontPair"
                   data-vibe-val={val}
                   aria-pressed={(themeTokens?.fontPair ?? "") === val}
-                  mix={css({
-                    padding: "0.2rem 0.45rem",
-                    border: `1px solid ${tokens.border}`,
-                    background: "transparent",
-                    color: tokens.ink,
-                    fontSize: "0.72rem",
-                    cursor: "pointer",
-                    "&[aria-pressed='true']": {
-                      background: tokens.accent,
-                      color: tokens.onAccent,
-                      borderColor: tokens.accent,
-                    },
-                  })}
+                  mix={[
+                    vibeOptionBtnStyles,
+                    css({ fontSize: "0.72rem", padding: "0.2rem 0.45rem" }),
+                    on("click", () => onUpdateToken?.("fontPair", val)),
+                  ]}
                 >
                   {label}
                 </button>
@@ -218,19 +295,10 @@ export function TeaCmsVibeControls(
                     data-vibe-key="radius"
                     data-vibe-val={r}
                     aria-pressed={themeTokens?.radius === r}
-                    mix={css({
-                      padding: "0.18rem 0.35rem",
-                      border: `1px solid ${tokens.border}`,
-                      background: "transparent",
-                      color: tokens.ink,
-                      fontSize: "0.7rem",
-                      cursor: "pointer",
-                      "&[aria-pressed='true']": {
-                        background: tokens.accent,
-                        color: tokens.onAccent,
-                        borderColor: tokens.accent,
-                      },
-                    })}
+                    mix={[
+                      vibeCompactBtnStyles,
+                      on("click", () => onUpdateToken?.("radius", r)),
+                    ]}
                   >
                     {r}
                   </button>
@@ -256,19 +324,10 @@ export function TeaCmsVibeControls(
                     data-vibe-key="density"
                     data-vibe-val={d}
                     aria-pressed={themeTokens?.density === d}
-                    mix={css({
-                      padding: "0.18rem 0.4rem",
-                      border: `1px solid ${tokens.border}`,
-                      background: "transparent",
-                      color: tokens.ink,
-                      fontSize: "0.7rem",
-                      cursor: "pointer",
-                      "&[aria-pressed='true']": {
-                        background: tokens.accent,
-                        color: tokens.onAccent,
-                        borderColor: tokens.accent,
-                      },
-                    })}
+                    mix={[
+                      vibeCompactBtnStyles,
+                      on("click", () => onUpdateToken?.("density", d)),
+                    ]}
                   >
                     {label}
                   </button>
@@ -278,43 +337,12 @@ export function TeaCmsVibeControls(
           </div>
         </div>
 
-        <div
-          data-vibe-bar="true"
-          mix={css({
-            position: "sticky",
-            bottom: "0.75rem",
-            marginInline: "auto",
-            width: "fit-content",
-            display: "flex",
-            alignItems: "center",
-            gap: "0.35rem",
-            padding: "0.3rem 0.45rem",
-            background: tokens.surface,
-            color: tokens.ink,
-            border: `1px solid ${tokens.border}`,
-            fontFamily: tokens.font.ui,
-            fontSize: "0.74rem",
-            zIndex: 31,
-          })}
-        >
+        <div data-vibe-bar="true" mix={vibeBarStyles}>
           <button
             type="button"
             data-vibe-toggle="true"
-            aria-expanded="false"
-            mix={css({
-              padding: "0.2rem 0.55rem",
-              border: `1px solid ${tokens.border}`,
-              background: "transparent",
-              color: tokens.ink,
-              fontWeight: 600,
-              fontSize: "0.74rem",
-              cursor: "pointer",
-              "&[aria-expanded='true']": {
-                background: tokens.accent,
-                color: tokens.onAccent,
-                borderColor: tokens.accent,
-              },
-            })}
+            aria-expanded={open}
+            mix={[vibeToggleBtnStyles, on("click", () => onToggleOpen?.())]}
           >
             Site Vibe
           </button>
@@ -337,20 +365,11 @@ export function TeaCmsVibeControls(
               key={vp}
               type="button"
               data-vibe-viewport={vp}
-              aria-pressed={vp === "desktop"}
-              mix={css({
-                padding: "0.2rem 0.45rem",
-                border: "1px solid transparent",
-                background: "transparent",
-                color: tokens.muted,
-                fontFamily: tokens.font.mono,
-                fontSize: "0.7rem",
-                cursor: "pointer",
-                "&[aria-pressed='true']": {
-                  borderColor: tokens.border,
-                  color: tokens.ink,
-                },
-              })}
+              aria-pressed={viewport === vp}
+              mix={[
+                vibeViewportBtnStyles,
+                on("click", () => onSelectViewport?.(vp)),
+              ]}
             >
               {label}
             </button>

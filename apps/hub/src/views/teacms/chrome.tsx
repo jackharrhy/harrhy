@@ -1,6 +1,12 @@
-import { studioTopSlashStyles } from "@harrhy/ui/studio";
+import { dismissOnOutsideOrEscape } from "@harrhy/ui/interactive";
+import { studioTopSlashStyles, type StudioDomainItem } from "@harrhy/ui/studio";
 import { tokens } from "@harrhy/ui/theme";
-import { css, type Handle } from "remix/component";
+import { css, on, ref, type Handle } from "remix/component";
+import {
+  brandDomain,
+  buildDomainSwitcherItems,
+  currentDomainLabel,
+} from "../../brand.ts";
 import type { SiteKit } from "../../shared/sites.ts";
 import { DomainSwitcher } from "../domain-switcher.tsx";
 
@@ -17,6 +23,17 @@ export interface TeaCmsPageInspectorItem {
   id: string;
   label: string;
   text: string;
+}
+
+export interface TeaCmsDomainSwitcherData {
+  currentDomain: string;
+  homeHref: string;
+  items?: readonly StudioDomainItem[];
+}
+
+export interface TeaCmsSiteRef {
+  id: string;
+  domain: string;
 }
 
 const cmsBrandStyles = css({
@@ -110,6 +127,50 @@ const cmsSiteMenuStyles = css({
   },
 });
 
+function resolveCmsRequestUrl(
+  origin?: string,
+  authOrigin?: string,
+): URL | undefined {
+  if (origin) {
+    try {
+      return new URL(origin);
+    } catch {
+      // fall through
+    }
+  }
+  if (authOrigin) {
+    try {
+      const parsed = new URL(authOrigin);
+      if (parsed.hostname.startsWith("auth.")) {
+        parsed.hostname = `teacms.${parsed.hostname.slice("auth.".length)}`;
+      }
+      return parsed;
+    } catch {
+      // fall through
+    }
+  }
+  return undefined;
+}
+
+export function resolveTeaCmsDomainSwitcherData(opts: {
+  origin?: string;
+  authOrigin?: string;
+  isOperator?: boolean;
+}): TeaCmsDomainSwitcherData {
+  const requestUrl = resolveCmsRequestUrl(opts.origin, opts.authOrigin);
+  const currentDomain = requestUrl
+    ? currentDomainLabel(requestUrl, "app:cms")
+    : brandDomain("app:cms", new URL("https://harrhy.xyz"));
+  return {
+    currentDomain,
+    homeHref: "/",
+    items:
+      requestUrl && opts.isOperator
+        ? buildDomainSwitcherItems(requestUrl, { currentId: "app:cms" })
+        : undefined,
+  };
+}
+
 export function TeaCmsDomainSwitcher(
   handle: Handle<{
     origin?: string;
@@ -119,28 +180,7 @@ export function TeaCmsDomainSwitcher(
 ) {
   return () => {
     const { origin, authOrigin, isOperator } = handle.props;
-    const requestUrl = (() => {
-      if (origin) {
-        try {
-          return new URL(origin);
-        } catch {
-          // fall through
-        }
-      }
-      if (authOrigin) {
-        try {
-          const parsed = new URL(authOrigin);
-          if (parsed.hostname.startsWith("auth.")) {
-            parsed.hostname = `teacms.${parsed.hostname.slice("auth.".length)}`;
-          }
-          return parsed;
-        } catch {
-          // fall through
-        }
-      }
-      return undefined;
-    })();
-
+    const requestUrl = resolveCmsRequestUrl(origin, authOrigin);
     return (
       <>
         <DomainSwitcher
@@ -155,30 +195,83 @@ export function TeaCmsDomainSwitcher(
   };
 }
 
-export function TeaCmsSiteTrigger(
-  handle: Handle<{
-    site: SiteKit;
-    sites: SiteKit[];
-    hrefSuffix?: string;
-  }>,
-) {
+export interface TeaCmsSiteTriggerProps {
+  site: TeaCmsSiteRef | SiteKit;
+  sites: ReadonlyArray<TeaCmsSiteRef | SiteKit>;
+  hrefSuffix?: string;
+  standalone?: boolean;
+}
+
+export function TeaCmsSiteTrigger(handle: Handle<TeaCmsSiteTriggerProps>) {
+  let menuOpen = false;
+  let triggerBtn: HTMLButtonElement | null = null;
+
   return () => {
-    const { site, sites, hrefSuffix = "" } = handle.props;
+    const { site, sites, hrefSuffix = "", standalone = true } = handle.props;
+    if (standalone) {
+      const serialized = JSON.stringify({
+        site: { id: site.id, domain: site.domain },
+        sites: sites.map((s) => ({ id: s.id, domain: s.domain })),
+        hrefSuffix,
+      });
+      return (
+        <span
+          data-teacms-site-trigger="true"
+          data-props={serialized}
+          style={{ display: "contents" }}
+        >
+          <TeaCmsSiteTrigger
+            site={site}
+            sites={sites}
+            hrefSuffix={hrefSuffix}
+            standalone={false}
+          />
+        </span>
+      );
+    }
+
     return (
-      <span mix={cmsTopSiteWrapStyles}>
+      <span
+        mix={[
+          cmsTopSiteWrapStyles,
+          dismissOnOutsideOrEscape({
+            isOpen: () => menuOpen,
+            returnFocusTo: () => triggerBtn,
+            onDismiss: () => {
+              menuOpen = false;
+              handle.update();
+            },
+          }),
+        ]}
+      >
         {sites.length > 1 ? (
           <>
             <button
               id="cms-site-trigger"
               type="button"
               aria-haspopup="menu"
-              aria-expanded="false"
+              aria-expanded={menuOpen}
               aria-controls="cms-site-menu"
-              mix={cmsSecretSiteTriggerStyles}
+              mix={[
+                cmsSecretSiteTriggerStyles,
+                ref((el) => {
+                  triggerBtn = el;
+                }),
+                on("click", (e) => {
+                  e.stopPropagation();
+                  menuOpen = !menuOpen;
+                  handle.update();
+                }),
+              ]}
             >
               {site.domain}
             </button>
-            <div id="cms-site-menu" role="menu" hidden mix={cmsSiteMenuStyles}>
+            <div
+              id="cms-site-menu"
+              role="menu"
+              hidden={!menuOpen}
+              mix={cmsSiteMenuStyles}
+            >
               {sites.map((s) => (
                 <a
                   key={s.id}

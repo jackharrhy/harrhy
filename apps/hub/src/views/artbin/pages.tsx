@@ -1,8 +1,17 @@
 import { CodeBlock } from "@harrhy/ui/code";
-import { CopyButton } from "@harrhy/ui/copy-button";
 import { Input } from "@harrhy/ui/native";
 import { space } from "@harrhy/ui/styles";
 import { css, type Handle } from "remix/component";
+import {
+  BspViewer,
+  type BspViewerProps,
+} from "../../client/artbin/bsp-viewer.tsx";
+import { InfiniteFiles } from "../../client/artbin/infinite-files.tsx";
+import {
+  ModelViewer,
+  type ModelViewerProps,
+} from "../../client/artbin/model-viewer.tsx";
+import { HarbourCopyButton } from "../../client/harbour-islands.tsx";
 import type {
   ArtbinBreadcrumb,
   ArtbinFileDetail,
@@ -16,7 +25,6 @@ import {
   Alert,
   ArtbinDocument,
   ArtbinHeader,
-  ArtbinIsland,
   Badge,
   Breadcrumbs,
   BrowseTabs,
@@ -51,8 +59,6 @@ import {
   type ArtbinViewer,
   type BrowseViewMode,
 } from "./chrome.tsx";
-import type { BspViewerProps } from "../../client/artbin/bsp-viewer.tsx";
-import type { ModelViewerProps } from "../../client/artbin/model-viewer.tsx";
 import {
   cardStyle,
   monoTextStyle,
@@ -232,13 +238,8 @@ const relatedTexturesListStyle = css({
   paddingLeft: space(2.5),
 });
 
-const copyDirectButtonStyle = css({
-  display: "block",
-  fontSize: "0.75rem",
-  padding: `${space(0.5)} ${space(1)}`,
-  textAlign: "center",
-  width: "100%",
-});
+const COPY_DIRECT_BUTTON_STYLE =
+  "display:block;font-size:0.75rem;padding:0.5rem 1rem;text-align:center;width:100%";
 
 const detailImageStyle = css({
   display: "block",
@@ -609,17 +610,14 @@ export function ArtbinFoldersPage(handle: Handle<ArtbinFoldersPageProps>) {
             <>
               <FileGrid files={files} />
               {hasMore ? (
-                <ArtbinIsland
-                  name="infinite-files"
-                  props={{
-                    initialCount: offset + files.length,
-                    total: totalFiles,
-                    hasMore,
-                    limit,
-                    ...browseViewToIslandFilter(view),
-                    tag: tag ?? undefined,
-                    q: query || undefined,
-                  }}
+                <InfiniteFiles
+                  initialCount={offset + files.length}
+                  total={totalFiles}
+                  hasMore={hasMore}
+                  limit={limit}
+                  {...browseViewToIslandFilter(view)}
+                  tag={tag ?? undefined}
+                  q={query || undefined}
                 />
               ) : null}
               {offset > 0 || hasMore ? (
@@ -1098,20 +1096,17 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
                 emptyDescription="Try another tab or clear the folder search filter."
               />
               {hasMore ? (
-                <ArtbinIsland
-                  name="infinite-files"
-                  props={{
-                    initialCount: offset + activeFiles.length,
-                    total: totalFiles,
-                    hasMore,
-                    limit,
-                    folderId: folder.id,
-                    directOnly: !isFiltered,
-                    sort: "name",
-                    ...browseViewToIslandFilter(view),
-                    tag: tag ?? undefined,
-                    q: query || undefined,
-                  }}
+                <InfiniteFiles
+                  initialCount={offset + activeFiles.length}
+                  total={totalFiles}
+                  hasMore={hasMore}
+                  limit={limit}
+                  folderId={folder.id}
+                  directOnly={!isFiltered}
+                  sort="name"
+                  {...browseViewToIslandFilter(view)}
+                  tag={tag ?? undefined}
+                  q={query || undefined}
                 />
               ) : null}
               {offset > 0 || hasMore ? (
@@ -1323,15 +1318,9 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
               mix={isInteractiveStage ? fullBleedStageStyle : previewStageStyle}
             >
               {bspViewerProps ? (
-                <ArtbinIsland
-                  name="bsp-viewer"
-                  props={bspViewerProps as unknown as Record<string, unknown>}
-                />
+                <BspViewer {...bspViewerProps} />
               ) : modelViewerProps ? (
-                <ArtbinIsland
-                  name="model-viewer"
-                  props={modelViewerProps as unknown as Record<string, unknown>}
-                />
+                <ModelViewer {...modelViewerProps} />
               ) : hasWadView ? (
                 <div mix={wadGalleryWrapStyle}>
                   <p mix={mutedTextStyle}>
@@ -1597,11 +1586,11 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
                   </ButtonLink>
                 ) : null}
 
-                <CopyButton
+                <HarbourCopyButton
                   value={directMediaUrl}
                   label="Copy direct link"
                   copiedLabel="Copied link"
-                  mix={copyDirectButtonStyle}
+                  style={COPY_DIRECT_BUTTON_STYLE}
                 />
 
                 {viewer?.isOperator ? (

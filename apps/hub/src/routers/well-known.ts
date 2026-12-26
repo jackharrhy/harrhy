@@ -1,3 +1,4 @@
+import { escapeXml } from "@harrhy/orbit/http";
 import { brandTileSvg } from "@harrhy/ui/brand-tile";
 import type { SiteId } from "@harrhy/teacms";
 import { brandIdFor } from "../brand.ts";
@@ -19,15 +20,6 @@ const WELL_KNOWN_PATHS = new Set([
   "/sitemap.xml",
   "/og.png",
 ]);
-
-function escapeXml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
-}
 
 function brandSlug(id: string): string {
   return id.replace(/[^a-z0-9]+/gi, "-");

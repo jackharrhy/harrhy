@@ -46,6 +46,44 @@ export interface OrbClient<
 export interface ConnectOrbOptions {
   scope?: string;
   rpcOptions?: RpcSessionOptions;
+  signal?: AbortSignal;
+}
+
+/**
+ * Resolves a same-origin `ws:` / `wss:` WebSocket URL for an Orb endpoint with
+ * optional query parameters (`null` and `undefined` parameter values are omitted).
+ */
+export function buildOrbWsUrl(
+  path: string,
+  params?: Readonly<
+    Record<string, string | number | boolean | null | undefined>
+  >,
+  baseLocation?: string | URL | Pick<Location, "protocol" | "host">,
+): string {
+  const loc =
+    baseLocation ??
+    (typeof window !== "undefined" ? window.location : undefined);
+  let base: string;
+  if (typeof loc === "string" || loc instanceof URL) {
+    base = loc.toString();
+  } else if (loc) {
+    base = `${loc.protocol}//${loc.host}`;
+  } else {
+    throw new Error(
+      "buildOrbWsUrl requires a base location outside browser environments",
+    );
+  }
+  const url = new URL(path, base);
+  url.protocol =
+    url.protocol === "https:" || url.protocol === "wss:" ? "wss:" : "ws:";
+  if (params) {
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null) {
+        url.searchParams.set(key, String(value));
+      }
+    }
+  }
+  return url.toString();
 }
 
 function makeViewPort(
@@ -105,7 +143,7 @@ export function connectOrb<
   let socket: WebSocket | null = null;
   let api: RpcStub<OrbSessionApi> | null = null;
   let isConnected = false;
-  let closed = false;
+  let closed = Boolean(options?.signal?.aborted);
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   let retries = 0;
 
@@ -244,7 +282,37 @@ export function connectOrb<
     });
   }
 
-  open();
+  const closeClient = () => {
+    if (closed && !socket && !api) {
+      options?.signal?.removeEventListener("abort", closeClient);
+      return;
+    }
+    closed = true;
+    options?.signal?.removeEventListener("abort", closeClient);
+    if (reconnectTimer !== undefined) clearTimeout(reconnectTimer);
+    if (ephemeralTimer !== undefined) clearTimeout(ephemeralTimer);
+    for (const sub of viewSubs.values()) {
+      void sub.watcher.dispose();
+    }
+    viewSubs.clear();
+    if (ephemeralWatcher) {
+      void ephemeralWatcher.dispose();
+      ephemeralWatcher = null;
+    }
+    socket?.close();
+    api?.[Symbol.dispose]();
+    api = null;
+    socket = null;
+    setConnected(false);
+    connectionListeners.clear();
+    binaryListeners.clear();
+    ephemeralListeners.clear();
+  };
+
+  if (!closed) {
+    options?.signal?.addEventListener("abort", closeClient, { once: true });
+    open();
+  }
 
   const callImpl = (async (method: string, arg?: unknown): Promise<unknown> => {
     await waitUntilConnected();
@@ -351,26 +419,7 @@ export function connectOrb<
         binaryListeners.delete(listener);
       };
     },
-    close() {
-      closed = true;
-      if (reconnectTimer !== undefined) clearTimeout(reconnectTimer);
-      if (ephemeralTimer !== undefined) clearTimeout(ephemeralTimer);
-      for (const sub of viewSubs.values()) {
-        void sub.watcher.dispose();
-      }
-      viewSubs.clear();
-      if (ephemeralWatcher) {
-        void ephemeralWatcher.dispose();
-        ephemeralWatcher = null;
-      }
-      socket?.close();
-      api?.[Symbol.dispose]();
-      api = null;
-      socket = null;
-      connectionListeners.clear();
-      binaryListeners.clear();
-      ephemeralListeners.clear();
-    },
+    close: closeClient,
   };
 }
 
@@ -426,6 +475,20 @@ export function connectOrbSignals<
     }),
   );
 
+  const closeSignals = () => {
+    options?.signal?.removeEventListener("abort", closeSignals);
+    for (const unsub of unsubs) unsub();
+    unsubs.length = 0;
+    viewSignals.clear();
+    client.close();
+  };
+
+  if (options?.signal?.aborted) {
+    closeSignals();
+  } else {
+    options?.signal?.addEventListener("abort", closeSignals, { once: true });
+  }
+
   return {
     connected,
     ephemeral,
@@ -438,11 +501,13 @@ export function connectOrbSignals<
       if (!sig) {
         sig = signal<TViews[K] | undefined>(undefined);
         viewSignals.set(name, sig as Signal<unknown>);
-        unsubs.push(
-          client.watchView(name, (data) => {
-            sig!.set(data);
-          }),
-        );
+        if (!options?.signal?.aborted) {
+          unsubs.push(
+            client.watchView(name, (data) => {
+              sig!.set(data);
+            }),
+          );
+        }
       }
       return sig;
     },
@@ -456,11 +521,6 @@ export function connectOrbSignals<
     onBinary(listener: (channel: string, payload: Uint8Array) => void) {
       return client.onBinary(listener);
     },
-    close() {
-      for (const unsub of unsubs) unsub();
-      unsubs.length = 0;
-      viewSignals.clear();
-      client.close();
-    },
+    close: closeSignals,
   };
 }

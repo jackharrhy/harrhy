@@ -1,13 +1,19 @@
-const ENTITY_KIND_PLACEHOLDERS: Record<
-  string,
-  { name: string; slug: string; website: string; descLabel: string }
-> = {
-  company: {
-    name: "CoLab Software",
-    slug: "colab",
-    website: "https://colabsoftware.com",
-    descLabel: "Description",
-  },
+interface EntityKindMeta {
+  name: string;
+  slug: string;
+  website: string;
+  descLabel: string;
+}
+
+const DEFAULT_ENTITY_KIND_META: EntityKindMeta = {
+  name: "CoLab Software",
+  slug: "colab",
+  website: "https://colabsoftware.com",
+  descLabel: "Description",
+};
+
+const ENTITY_KIND_PLACEHOLDERS: Readonly<Record<string, EntityKindMeta>> = {
+  company: DEFAULT_ENTITY_KIND_META,
   person: {
     name: "Jane Doe",
     slug: "jane-doe",
@@ -46,39 +52,6 @@ const ENTITY_KIND_PLACEHOLDERS: Record<
   },
 };
 
-function syncEntityKindForm(form: HTMLFormElement, kind: string): void {
-  const sections = form.querySelectorAll<HTMLElement>("[data-show-for-kinds]");
-  for (const section of sections) {
-    const allowed = (section.dataset.showForKinds || "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    section.style.display = allowed.includes(kind) ? "" : "none";
-  }
-  const ph = ENTITY_KIND_PLACEHOLDERS[kind] ?? ENTITY_KIND_PLACEHOLDERS.company;
-  if (ph) {
-    const nameInput = form.querySelector<HTMLInputElement>("#e-name");
-    const slugInput = form.querySelector<HTMLInputElement>("#e-slug");
-    const webInput = form.querySelector<HTMLInputElement>("#e-website");
-    const descLabel = form.querySelector<HTMLLabelElement>(
-      'label[for="e-desc"]',
-    );
-    if (nameInput) nameInput.placeholder = ph.name;
-    if (slugInput) slugInput.placeholder = ph.slug;
-    if (webInput) webInput.placeholder = ph.website;
-    if (descLabel) descLabel.textContent = ph.descLabel;
-  }
-}
-
-export function bindEntityKindForms(): void {
-  document.addEventListener("change", (event) => {
-    const target = event.target;
-    if (
-      target instanceof HTMLSelectElement &&
-      target.hasAttribute("data-entity-kind-select") &&
-      target.form
-    ) {
-      syncEntityKindForm(target.form, target.value);
-    }
-  });
+export function getEntityKindMeta(kind: string): EntityKindMeta {
+  return ENTITY_KIND_PLACEHOLDERS[kind] ?? DEFAULT_ENTITY_KIND_META;
 }

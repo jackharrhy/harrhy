@@ -1,8 +1,11 @@
 /** "Storm today": warnings, power, school closures, ferries and town notices in one place. */
-import { createRoot, on, type RemixNode } from "remix/component";
+import { useStore } from "@harrhy/orbit/remix";
+import { on, ref, type Handle, type RemixNode } from "remix/component";
 import { FERRY_LEVELS, type FerryFeature } from "../../feeds/closures.ts";
+import { stormStyles } from "../../views/plow/map-styles.ts";
 import { ago } from "./ago.ts";
 import { powerSummary } from "./power-text.ts";
+import type { PlowStore } from "./store.ts";
 import { isHoliday, isLocalAlert, stormHeadline } from "./storm-text.ts";
 import { busSummary } from "./transit-text.ts";
 
@@ -45,7 +48,6 @@ interface Power {
   customers_out: number;
   outages: { started_at: number }[];
 }
-
 interface Transit {
   buses: { status: string; mins_off: number | null }[];
   notices: { route: string; text: string }[];
@@ -59,9 +61,9 @@ interface State {
   transit: Transit | null;
 }
 
-async function get<T>(url: string): Promise<T | null> {
+async function get<T>(url: string, signal?: AbortSignal): Promise<T | null> {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, { signal });
     return res.ok ? ((await res.json()) as T) : null;
   } catch {
     return null;
@@ -90,7 +92,7 @@ function disruptedFerries(ferries: FerryFeature[]) {
   );
 }
 
-function body(s: State, onPower: () => void): RemixNode {
+function renderStormBody(s: State, onPower: () => void): RemixNode {
   const now = Date.now();
   const alerts = (s.alerts ?? [])
     .filter((a) => a.type !== "statement")
@@ -110,8 +112,8 @@ function body(s: State, onPower: () => void): RemixNode {
         <h3>Weather</h3>
         {alerts.length ? (
           <ul>
-            {alerts.map((a) => (
-              <li>
+            {alerts.map((a, i) => (
+              <li key={`${a.name}-${a.area}-${i}`}>
                 <strong>{a.name}</strong>
                 <span class="muted">{`${a.area}. Until ${UNTIL.format(a.expires_at)}.`}</span>
               </li>
@@ -144,7 +146,7 @@ function body(s: State, onPower: () => void): RemixNode {
           {weatherSchools.length ? (
             <ul>
               {weatherSchools.slice(0, SCHOOLS_SHOWN).map((x) => (
-                <li>
+                <li key={`${x.name}-${x.town}`}>
                   <strong>{x.name}</strong>
                   <span>{`${x.town}: ${x.status}`}</span>
                   {x.notes && x.notes !== `${x.status}.` ? (
@@ -174,8 +176,8 @@ function body(s: State, onPower: () => void): RemixNode {
           <p>{busSummary(s.transit.buses)}</p>
           {s.transit.notices.length ? (
             <ul>
-              {s.transit.notices.map((n) => (
-                <li>
+              {s.transit.notices.map((n, i) => (
+                <li key={`${n.route}-${i}`}>
                   <strong>{`Route ${n.route}`}</strong>
                   <span class="muted">{n.text}</span>
                 </li>
@@ -191,7 +193,7 @@ function body(s: State, onPower: () => void): RemixNode {
           <h3>Ferries</h3>
           <ul>
             {ferries.map((f) => (
-              <li>
+              <li key={f.service}>
                 <strong>{f.service}</strong>
                 <span>
                   <span
@@ -218,7 +220,7 @@ function body(s: State, onPower: () => void): RemixNode {
           <h3>Town notices</h3>
           <ul>
             {notices.map((x) => (
-              <li>
+              <li key={x.url}>
                 <a href={x.url} target="_blank" rel="noopener">
                   {x.title}
                 </a>
@@ -232,21 +234,11 @@ function body(s: State, onPower: () => void): RemixNode {
   );
 }
 
-export function installStorm(hooks: {
-  /** Opens the panel (on phones it folds away) and shows this section. */
-  reveal(): void;
-  /** Turns the power layer on and fits it. */
-  showPower(): void;
-}): void {
-  const section = document.getElementById(
-    "plow-sec-storm",
-  ) as HTMLDetailsElement | null;
-  const target = document.getElementById("plow-storm-body");
-  const line = document.getElementById(
-    "plow-storm-line",
-  ) as HTMLButtonElement | null;
-  if (!section || !target) return;
-  const root = createRoot(target);
+export function StormSection(handle: Handle<{ store: PlowStore }>) {
+  const { store } = handle.props;
+  let loaded = false;
+  let detailsEl: HTMLDetailsElement | undefined;
+  let lastRevealSeq = store.stormRevealSeq;
   const state: State = {
     alerts: null,
     power: null,
@@ -255,45 +247,68 @@ export function installStorm(hooks: {
     transit: null,
   };
 
-  function render() {
-    const chips = stormHeadline({
-      alerts: state.alerts ?? [],
-      customersOut: state.power?.customers_out ?? 0,
-      schools: state.closures?.schools.list ?? [],
-    });
-    if (line) {
-      line.hidden = chips.length === 0;
-      line.textContent = chips.join(" · ");
+  useStore(handle, store, () => {
+    const shouldScroll = store.stormRevealSeq !== lastRevealSeq;
+    lastRevealSeq = store.stormRevealSeq;
+    void handle.update();
+    if (shouldScroll) {
+      handle.queueTask(() => {
+        detailsEl?.scrollIntoView({ block: "start", behavior: "smooth" });
+      });
     }
-    section!.hidden = false;
-    root.render(body(state, hooks.showPower));
-    root.flush();
-  }
+  });
 
   async function load() {
     const [weather, power, closures, ferries, transit] = await Promise.all([
-      get<{ alerts: Alert[] }>("/api/weather"),
-      get<Power>("/api/power"),
-      get<Closures>("/api/closures"),
-      get<{ features: FerryFeature[] }>("/api/ferries"),
-      get<Transit>("/api/transit"),
+      get<{ alerts: Alert[] }>("/api/weather", handle.signal),
+      get<Power>("/api/power", handle.signal),
+      get<Closures>("/api/closures", handle.signal),
+      get<{ features: FerryFeature[] }>("/api/ferries", handle.signal),
+      get<Transit>("/api/transit", handle.signal),
     ]);
-    // Keep the last good copy of anything that failed this time.
+    if (handle.signal.aborted) return;
     state.alerts = weather?.alerts ?? state.alerts;
     state.power = power ?? state.power;
     state.closures = closures ?? state.closures;
     state.ferries = ferries?.features ?? state.ferries;
     state.transit = transit ?? state.transit;
-    render();
+    loaded = true;
+    const chips = stormHeadline({
+      alerts: state.alerts ?? [],
+      customersOut: state.power?.customers_out ?? 0,
+      schools: state.closures?.schools.list ?? [],
+    });
+    store.setStormChips(chips);
+    void handle.update();
   }
 
-  line?.addEventListener("click", () => {
-    section.open = true;
-    hooks.reveal();
-    section.scrollIntoView({ block: "start", behavior: "smooth" });
-  });
   void load();
-  window.setInterval(() => {
+  const timer = window.setInterval(() => {
     if (!document.hidden) void load();
   }, REFRESH_MS);
+  handle.signal.addEventListener("abort", () => window.clearInterval(timer));
+
+  return () => (
+    <details
+      id="plow-sec-storm"
+      hidden={!loaded}
+      open={handle.props.store.stormOpen}
+      mix={[
+        stormStyles,
+        ref((node) => {
+          detailsEl = node;
+        }),
+        on("toggle", (event) => {
+          handle.props.store.setStormOpen(event.currentTarget.open);
+        }),
+      ]}
+    >
+      <summary>Storm today</summary>
+      <div id="plow-storm-body">
+        {loaded
+          ? renderStormBody(state, () => handle.props.store.showPowerOnMap())
+          : null}
+      </div>
+    </details>
+  );
 }

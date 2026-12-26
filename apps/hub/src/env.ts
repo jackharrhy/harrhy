@@ -1,6 +1,7 @@
 import {
   AtprotoPdsClient,
   BLOG_ENTRY_COLLECTION,
+  SESSION_COOKIE_RE,
   SITE_PAGE_COLLECTION,
   SITE_SPACE_TYPE,
   buildBlogEntryRecord,
@@ -16,6 +17,10 @@ import {
   type PdsSession,
   type SiteAtprotoSync,
 } from "@harrhy/atproto";
+import {
+  createCrossOriginGuard,
+  resolvePublicRequestUrl,
+} from "@harrhy/orbit/http";
 import type { SiteId } from "@harrhy/teacms";
 import { createRemoteR2Bucket } from "@harrhy/orbit/remote-r2";
 import { BASE_DOMAIN, SITE_BRANDS, type SiteBrandId } from "./brand.gen.ts";
@@ -203,72 +208,23 @@ export function siteMediaKey(siteId: SiteId, assetPath: string): string {
   return siteId === "jack" ? `jack/${clean}` : clean;
 }
 
-export function resolvePublicRequestUrl(request: Request): URL {
-  const url = new URL(request.url);
-  const forwardedProto = request.headers
-    .get("X-Forwarded-Proto")
-    ?.split(",")[0]
-    ?.trim()
-    .toLowerCase();
-  if (forwardedProto === "https") {
-    url.protocol = "https:";
-    if (url.port === "80" || url.port === "443") url.port = "";
-  }
-  return url;
-}
+export { resolvePublicRequestUrl };
 
-const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const CSRF_EXEMPT_PATHS = new Set([
-  "/_telemetry/vitals",
-  "/api/contact",
-  "/api/guestbook",
-  "/api/subscribe",
-  "/confirm",
-  "/unsubscribe",
-  "/oauth/callback",
-  "/_auth/callback",
-]);
+export const hubCrossOriginGuard = createCrossOriginGuard({
+  cookiePattern: SESSION_COOKIE_RE,
+  insecureBypassPatterns: [
+    "/_telemetry/vitals",
+    "/api/contact",
+    "/api/guestbook",
+    "/api/subscribe",
+    "/confirm",
+    "/unsubscribe",
+    "/oauth/callback",
+    "/_auth/callback",
+  ],
+});
 
-/**
- * Blocks cross-origin and cross-subdomain (`same-site`) CSRF and CSWSH
- * requests that rely on the `harrhy_session` cookie (without Bearer auth).
- */
-export function checkCsrfOrigin(
-  request: Request,
-  url: URL = resolvePublicRequestUrl(request),
-): Response | null {
-  const isStateChanging = STATE_CHANGING_METHODS.has(
-    request.method.toUpperCase(),
-  );
-  const isWebSocket =
-    request.headers.get("Upgrade")?.toLowerCase() === "websocket";
-  if (!isStateChanging && !isWebSocket) return null;
-
-  if (CSRF_EXEMPT_PATHS.has(url.pathname)) return null;
-
-  const auth = request.headers.get("Authorization") ?? "";
-  if (auth.startsWith("Bearer ")) return null;
-
-  const cookie = request.headers.get("Cookie") ?? "";
-  if (!/(?:^|;\s*)(?:__Host-)?harrhy_session=/.test(cookie)) return null;
-
-  const origin = request.headers.get("Origin");
-  if (origin !== null) {
-    if (origin !== url.origin) {
-      return new Response("Cross-origin request blocked", { status: 403 });
-    }
-    return null;
-  }
-
-  const secFetchSite = request.headers.get("Sec-Fetch-Site")?.toLowerCase();
-  if (secFetchSite) {
-    if (secFetchSite !== "same-origin" && secFetchSite !== "none") {
-      return new Response("Cross-origin request blocked", { status: 403 });
-    }
-  }
-
-  return null;
-}
+export const checkCsrfOrigin = hubCrossOriginGuard.check;
 
 function getBaseDomainForRequest(url: URL, env: HubEnv): string {
   const host = url.hostname.toLowerCase();

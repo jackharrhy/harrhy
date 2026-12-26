@@ -563,15 +563,6 @@ export function formatIcsDate(ms: number): string {
     .replace(/\.\d{3}Z$/, "Z");
 }
 
-export function escapeXml(raw: string): string {
-  return raw
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
 function escapeCsvCell(value: unknown): string {
   let s = value == null ? "" : String(value);
   // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)

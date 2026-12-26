@@ -1,7 +1,9 @@
 import {
   CopyButton,
   SearchableSelect,
+  TagCombobox,
   type ButtonVariant,
+  type TagComboboxSuggestion,
 } from "@harrhy/ui/native";
 import { clientEntry, type Handle } from "remix/component";
 import { chipActiveStyles, chipLinkStyles } from "../views/harbour/styles.ts";
@@ -89,5 +91,34 @@ export const HarbourSearchableSelect = clientEntry(
         (props.name ? `harbour-select-${props.name}` : "harbour-select");
       return <SearchableSelect {...props} id={controlId} />;
     };
+  },
+);
+
+export type HarbourTagComboboxProps = {
+  id?: string;
+  name: string;
+  defaultTags?: readonly string[];
+  tags?: readonly string[];
+  suggestions?: readonly (string | TagComboboxSuggestion)[];
+  suggestionsByKind?: Readonly<
+    Record<string, readonly (string | TagComboboxSuggestion)[]>
+  >;
+  initialKind?: string;
+  kind?: string;
+  kindSelectSelector?: string;
+  placeholder?: string;
+  disabled?: boolean;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean | "true" | "false" | "grammar" | "spelling";
+  class?: string;
+  style?: string;
+};
+
+export const HarbourTagCombobox = clientEntry(
+  `${HARBOUR_ISLANDS_MODULE_URL}#HarbourTagCombobox`,
+  function HarbourTagCombobox(handle: Handle<HarbourTagComboboxProps>) {
+    return () => <TagCombobox {...handle.props} />;
   },
 );

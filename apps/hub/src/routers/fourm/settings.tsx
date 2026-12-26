@@ -1,4 +1,6 @@
+import { isActiveAssetType } from "@harrhy/orbit/http";
 import { renderToString } from "remix/component/server";
+import { ContentDisposition } from "remix/headers/content-disposition";
 import { wantsJSON } from "../../fourm/http.ts";
 import { settingsJSON } from "../../fourm/view-json.ts";
 import { FourmError } from "../../orbs/fourm/store/index.ts";
@@ -14,7 +16,6 @@ import {
 import {
   escapeHtml,
   htmlFragment,
-  isActiveUploadType,
   notMemberResponse,
   type FourmActions,
   type FourmRouterContext,
@@ -125,7 +126,7 @@ export function createSettingsActions(
     if (file.size > MAX_UPLOAD_BYTES) {
       throw new FourmError(413, "File exceeds 25 MB limit");
     }
-    if (isActiveUploadType(file.name, file.type)) {
+    if (isActiveAssetType({ filename: file.name, contentType: file.type })) {
       throw new FourmError(415, "Unsupported file type");
     }
     const stats = await callOrb("userStorageStats", [userId], actorDid);
@@ -745,7 +746,10 @@ export function createSettingsActions(
         status: 200,
         headers: {
           "Content-Type": "application/json; charset=utf-8",
-          "Content-Disposition": `attachment; filename="${safeName}-4orm-export.json"`,
+          "Content-Disposition": new ContentDisposition({
+            type: "attachment",
+            filename: `${safeName}-4orm-export.json`,
+          }).toString(),
         },
       });
     },

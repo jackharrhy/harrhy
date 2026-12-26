@@ -6,7 +6,10 @@ import {
   type PdsSession,
 } from "@harrhy/atproto";
 import { OrbAuthError, OrbValidationError } from "@harrhy/orbit";
-import { redirectToAuthBounce } from "@harrhy/orbit/http";
+import {
+  applySandboxedAssetHeaders,
+  redirectToAuthBounce,
+} from "@harrhy/orbit/http";
 import { redirect } from "remix/response/redirect";
 import { createRouter } from "remix/router";
 import { form, get, post, route } from "remix/routes";
@@ -255,26 +258,6 @@ export const MAX_ZIP_FILES = 2000;
 export const MAX_ZIP_BYTES = 512 * 1024 * 1024;
 export const MAX_ARTBIN_UPLOAD_BYTES = 256 * 1024 * 1024;
 const MULTIPART_OVERHEAD_ALLOWANCE_BYTES = 1024 * 1024;
-
-const ARTBIN_ATTACHMENT_MIMES = new Set([
-  "text/html",
-  "application/xhtml+xml",
-  "image/svg+xml",
-  "text/xml",
-  "application/xml",
-]);
-
-function applyArtbinSandboxHeaders(
-  headers: Headers,
-  contentType: string,
-): void {
-  headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
-  const baseMime = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
-  if (ARTBIN_ATTACHMENT_MIMES.has(baseMime) || baseMime.endsWith("+xml")) {
-    headers.set("Content-Disposition", "attachment");
-  }
-}
 
 function resolveStoredAssetContentType(
   file: Pick<ArtbinFileRow, "name" | "mime_type">,
@@ -1486,10 +1469,10 @@ export function createArtbinRouter(
     const contentType = detectedMime.startsWith("image/")
       ? detectedMime
       : obj.httpMetadata?.contentType || "image/png";
-    const headers = new Headers();
-    headers.set("Content-Type", contentType);
-    headers.set("Cache-Control", "public, max-age=86400");
-    applyArtbinSandboxHeaders(headers, contentType);
+    const headers = applySandboxedAssetHeaders(new Headers(), {
+      contentType,
+      cacheControl: { public: true, maxAge: 86400 },
+    });
     const etag =
       obj.httpEtag ||
       (obj.etag ? `"${obj.etag.replace(/^"+|"+$/g, "")}"` : null);
@@ -1590,11 +1573,10 @@ export function createArtbinRouter(
     if (!obj) {
       return new Response("Walkability navmesh not found", { status: 404 });
     }
-    const walkHeaders = new Headers({
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "public, max-age=86400",
+    const walkHeaders = applySandboxedAssetHeaders(new Headers(), {
+      contentType: "application/json; charset=utf-8",
+      cacheControl: { public: true, maxAge: 86400 },
     });
-    applyArtbinSandboxHeaders(walkHeaders, "application/json; charset=utf-8");
     return new Response(obj.body as BodyInit | null, {
       status: 200,
       headers: walkHeaders,
@@ -1650,11 +1632,10 @@ export function createArtbinRouter(
     if (!png) {
       return new Response("WAD texture not found", { status: 404 });
     }
-    const wadHeaders = new Headers({
-      "Content-Type": "image/png",
-      "Cache-Control": "public, max-age=86400",
+    const wadHeaders = applySandboxedAssetHeaders(new Headers(), {
+      contentType: "image/png",
+      cacheControl: { public: true, maxAge: 86400 },
     });
-    applyArtbinSandboxHeaders(wadHeaders, "image/png");
     return new Response(
       png.png.buffer.slice(
         png.png.byteOffset,
@@ -1747,11 +1728,10 @@ export function createArtbinRouter(
         decoded = null;
       }
       if (decoded) {
-        const decodedHeaders = new Headers({
-          "Content-Type": "image/png",
-          "Cache-Control": "public, max-age=31536000, immutable",
+        const decodedHeaders = applySandboxedAssetHeaders(new Headers(), {
+          contentType: "image/png",
+          cacheControl: { public: true, maxAge: 31536000, immutable: true },
         });
-        applyArtbinSandboxHeaders(decodedHeaders, "image/png");
         return new Response(
           decoded.png.buffer.slice(
             decoded.png.byteOffset,
@@ -1775,8 +1755,11 @@ export function createArtbinRouter(
         detail.file,
         obj.httpMetadata?.contentType ?? headers.get("Content-Type"),
       );
-    headers.set("Content-Type", resolvedContentType);
-    applyArtbinSandboxHeaders(headers, resolvedContentType);
+    applySandboxedAssetHeaders(headers, {
+      filename: derivativeKind ? undefined : detail.file.name,
+      contentType: resolvedContentType,
+      cacheControl: { public: true, maxAge: 31536000, immutable: true },
+    });
     const etagSuffix = derivativeKind ? `-${derivativeKind}` : "";
     const etag =
       obj.httpEtag ||
@@ -1785,7 +1768,6 @@ export function createArtbinRouter(
         ? `"${detail.file.sha256}${etagSuffix}"`
         : `"${detail.file.id}${etagSuffix}"`);
     headers.set("ETag", etag);
-    headers.set("Cache-Control", "public, max-age=31536000, immutable");
 
     const ifNoneMatch = request.headers.get("If-None-Match");
     if (ifNoneMatch && ifNoneMatch === etag) {
@@ -2006,8 +1988,11 @@ export function createArtbinRouter(
           detail.file,
           obj.httpMetadata?.contentType ?? headers.get("Content-Type"),
         );
-        headers.set("Content-Type", resolvedContentType);
-        applyArtbinSandboxHeaders(headers, resolvedContentType);
+        applySandboxedAssetHeaders(headers, {
+          filename: detail.file.name,
+          contentType: resolvedContentType,
+          cacheControl: { public: true, maxAge: 31536000, immutable: true },
+        });
         const etag =
           obj.httpEtag ||
           (obj.etag ? `"${obj.etag.replace(/^"+|"+$/g, "")}"` : null) ||
@@ -2015,7 +2000,6 @@ export function createArtbinRouter(
             ? `"${detail.file.sha256}"`
             : `"${detail.file.id}"`);
         headers.set("ETag", etag);
-        headers.set("Cache-Control", "public, max-age=31536000, immutable");
         headers.set("X-Artbin-Asset-Id", detail.file.id);
         if (detail.file.sha256) {
           headers.set("X-Artbin-SHA256", detail.file.sha256);

@@ -1,6 +1,7 @@
 import { css, type Handle } from "remix/component";
 import { connectorPath, nodeStyle, type Point } from "./geometry.ts";
 import {
+  lookupLinkPreview,
   resolveCanvasColorCss,
   type BoardLinkPreview,
   type JsonCanvasDocument,
@@ -30,6 +31,54 @@ export function displaySiteName(url: string, siteName?: string): string {
   } catch {
     return siteName || url;
   }
+}
+
+export function isPlayableVideoLink(
+  url: string,
+  preview?: BoardLinkPreview,
+): boolean {
+  if (preview?.videoUrl) return true;
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname
+      .toLowerCase()
+      .replace(/\.$/, "")
+      .replace(/^(?:www|m|mobile)\./, "");
+    if (host === "youtu.be") {
+      return parsed.pathname.slice(1).split("/")[0]?.length === 11;
+    }
+    if (host === "youtube.com") {
+      if (parsed.pathname === "/watch") {
+        return Boolean(parsed.searchParams.get("v"));
+      }
+      return /^\/(?:shorts|live|embed)\/[A-Za-z0-9_-]{6,}/.test(
+        parsed.pathname,
+      );
+    }
+    if (host === "instagram.com") {
+      return /^(?:\/share)?\/(?:reel|reels|tv)\/[A-Za-z0-9_-]+/.test(
+        parsed.pathname,
+      );
+    }
+    if (host === "tiktok.com" || host === "vm.tiktok.com") {
+      return (
+        host === "vm.tiktok.com" ||
+        /^\/(?:@[^/]+\/video\/\d+|t\/[A-Za-z0-9_-]+)/.test(parsed.pathname)
+      );
+    }
+    if (host === "vimeo.com") {
+      return /^\/\d+/.test(parsed.pathname);
+    }
+    if (host === "twitch.tv" || host === "clips.twitch.tv") {
+      return (
+        host === "clips.twitch.tv" ||
+        /^\/(?:videos\/\d+|[^/]+\/clip\/[A-Za-z0-9_-]+)/.test(parsed.pathname)
+      );
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
 
 export function anchorForSide(
@@ -68,16 +117,7 @@ export function autoSidesForEdge(
     : { fromSide: "top", toSide: "bottom" };
 }
 
-function getPreview(
-  previews: BoardCanvasProps["linkPreviews"],
-  url: string,
-): BoardLinkPreview | undefined {
-  if (!previews) return undefined;
-  if (previews instanceof Map) return previews.get(url);
-  return (previews as Record<string, BoardLinkPreview>)[url];
-}
-
-const rootStyles = css({
+export const boardRootStyles = css({
   position: "relative",
   flex: "1 1 auto",
   minHeight: 0,
@@ -97,6 +137,9 @@ const rootStyles = css({
   "&[data-connect-mode='1']": {
     cursor: "crosshair",
   },
+  "&[data-connect-mode='1'] .hb-node": {
+    cursor: "pointer",
+  },
   "& .hb-world": {
     position: "absolute",
     top: 0,
@@ -110,12 +153,12 @@ const rootStyles = css({
     left: 0,
     overflow: "visible",
     pointerEvents: "none",
-    zIndex: 0,
+    zIndex: 1,
   },
   "& .hb-edge-hit": {
     fill: "none",
     stroke: "transparent",
-    strokeWidth: "16",
+    strokeWidth: "18",
     pointerEvents: "stroke",
     cursor: "pointer",
   },
@@ -140,6 +183,7 @@ const rootStyles = css({
     boxSizing: "border-box",
     cursor: "grab",
     borderRadius: "4px",
+    zIndex: 2,
   },
   "& .hb-node:active": {
     cursor: "grabbing",
@@ -183,6 +227,7 @@ const rootStyles = css({
   "& .hb-file-fallback": {
     width: "100%",
     height: "100%",
+    boxSizing: "border-box",
     display: "grid",
     placeItems: "center",
     padding: "12px",
@@ -201,18 +246,48 @@ const rootStyles = css({
     placeItems: "center",
     overflow: "visible",
   },
+  "& .hb-link-media": {
+    position: "relative",
+    width: "100%",
+    height: "100%",
+    minWidth: 0,
+    minHeight: 0,
+    display: "grid",
+    placeItems: "center",
+  },
   "& .hb-link-img": {
-    width: "auto",
-    height: "auto",
-    maxWidth: "100%",
-    maxHeight: "100%",
+    width: "100%",
+    height: "100%",
     minWidth: 0,
     minHeight: 0,
     objectFit: "contain",
     display: "block",
     pointerEvents: "none",
     boxShadow: "0 4px 16px rgba(0, 0, 0, 0.1)",
-    borderRadius: "2px",
+    borderRadius: "4px",
+  },
+  "& .hb-play-badge": {
+    position: "absolute",
+    top: "50%",
+    left: "50%",
+    transform: "translate(-50%, -50%)",
+    width: "42px",
+    height: "42px",
+    borderRadius: "999px",
+    background: "rgba(20, 18, 15, 0.72)",
+    backdropFilter: "blur(4px)",
+    border: "1.5px solid rgba(255, 255, 255, 0.36)",
+    boxShadow: "0 4px 16px rgba(0, 0, 0, 0.28)",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    color: "#fff",
+    pointerEvents: "none",
+    transition: "transform 140ms ease, background 140ms ease",
+  },
+  "& .hb-node[data-type='link']:hover .hb-play-badge": {
+    transform: "translate(-50%, -50%) scale(1.06)",
+    background: "rgba(20, 18, 15, 0.84)",
   },
   "& .hb-link-video": {
     display: "block",
@@ -222,7 +297,7 @@ const rootStyles = css({
     minHeight: 0,
     objectFit: "contain",
     background: "#161816",
-    borderRadius: "2px",
+    borderRadius: "4px",
     boxShadow: "0 4px 16px rgba(0, 0, 0, 0.14)",
   },
   "& .hb-link-fallback": {
@@ -239,12 +314,34 @@ const rootStyles = css({
     flexDirection: "column",
     gap: "6px",
   },
+  "& .hb-link-meta-row": {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "6px",
+  },
   "& .hb-link-site": {
     display: "block",
     fontSize: "11px",
     color: "#6a786d",
     textTransform: "uppercase",
     letterSpacing: "0.04em",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  "& .hb-link-video-tag": {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "3px",
+    fontSize: "10.5px",
+    fontWeight: 600,
+    color: "#1d1b19",
+    background: "#f1efeb",
+    border: "1px solid #dedad3",
+    borderRadius: "999px",
+    padding: "1px 7px",
+    flexShrink: 0,
   },
   "& .hb-link-title": {
     display: "-webkit-box",
@@ -256,6 +353,16 @@ const rootStyles = css({
     lineHeight: 1.32,
     color: "#1d1b19",
     overflowWrap: "anywhere",
+  },
+  "& .hb-node[data-loading='1'] .hb-link-fallback": {
+    borderColor: "var(--hui-accent, #4b7862)",
+    background: "rgba(255, 255, 255, 0.92)",
+  },
+  "& .hb-link-loading": {
+    marginTop: "auto",
+    fontSize: "11.5px",
+    color: "var(--hui-accent, #4b7862)",
+    fontWeight: 500,
   },
   "& .hb-node[data-type='text']": {
     background: "#fff",
@@ -279,12 +386,12 @@ const rootStyles = css({
     outline: "2px solid var(--hui-accent, #4b7862)",
     outlineOffset: "2px",
   },
-  "& .hb-node[data-type='link'][data-selected='1']:has(.hb-link-img)": {
-    outline: "none",
+  "& .hb-node[data-selected='1']:not([data-type='group'])": {
+    zIndex: 3,
   },
-  "& .hb-node[data-type='link'][data-selected='1'] .hb-link-img": {
-    outline: "2px solid var(--hui-accent, #4b7862)",
-    outlineOffset: "2px",
+  "& .hb-node[data-connect-source='1']": {
+    outline: "2.5px dashed var(--hui-accent, #4b7862)",
+    outlineOffset: "3px",
   },
   "& .hb-resize-handle": {
     position: "absolute",
@@ -313,6 +420,69 @@ const rootStyles = css({
       borderRadius: "6px",
       boxShadow: "0 2px 6px rgba(0, 0, 0, 0.18)",
     },
+  },
+  "& .hb-connect-banner": {
+    position: "absolute",
+    top: "12px",
+    left: "50%",
+    transform: "translateX(-50%)",
+    zIndex: 28,
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "10px",
+    padding: "7px 10px 7px 14px",
+    borderRadius: "999px",
+    background: "#1d1b19",
+    color: "#fff",
+    fontSize: "12.5px",
+    fontWeight: 500,
+    boxShadow: "0 8px 24px rgba(20, 18, 15, 0.22)",
+    maxWidth: "calc(100% - 24px)",
+    whiteSpace: "nowrap",
+  },
+  "& .hb-connect-banner[hidden]": {
+    display: "none",
+  },
+  "& .hb-connect-cancel": {
+    appearance: "none",
+    border: "1px solid rgba(255, 255, 255, 0.24)",
+    background: "rgba(255, 255, 255, 0.12)",
+    color: "#fff",
+    borderRadius: "999px",
+    padding: "3px 10px",
+    fontSize: "11.5px",
+    fontWeight: 600,
+    cursor: "pointer",
+  },
+  "& .hb-connect-cancel:hover": {
+    background: "rgba(255, 255, 255, 0.22)",
+  },
+  "& .hb-dropzone": {
+    position: "absolute",
+    inset: "12px",
+    zIndex: 35,
+    borderRadius: "12px",
+    border: "2px dashed var(--hui-accent, #4b7862)",
+    background: "rgba(75, 120, 98, 0.1)",
+    backdropFilter: "blur(2px)",
+    display: "grid",
+    placeItems: "center",
+    opacity: 0,
+    pointerEvents: "none",
+    transition: "opacity 120ms ease",
+  },
+  "& .hb-dropzone span": {
+    padding: "10px 18px",
+    borderRadius: "999px",
+    background: "rgba(251, 250, 248, 0.96)",
+    border: "1px solid var(--hui-accent, #4b7862)",
+    color: "#1d1b19",
+    fontSize: "13.5px",
+    fontWeight: 600,
+    boxShadow: "0 8px 24px rgba(20, 18, 15, 0.12)",
+  },
+  "&[data-drop-active='1'] .hb-dropzone": {
+    opacity: 1,
   },
   "& .hb-inspector": {
     position: "absolute",
@@ -375,7 +545,10 @@ const rootStyles = css({
       maxHeight: "180px",
     },
     "& .hb-inspector-embed": {
-      height: "240px",
+      height: "280px",
+    },
+    "& .hb-inspector-embed[data-aspect='wide']": {
+      height: "190px",
     },
   },
   "& .hb-inspector[hidden]": {
@@ -411,6 +584,7 @@ const rootStyles = css({
   "& .hb-inspector-body": {
     flex: "1 1 auto",
     overflowY: "auto",
+    overflowX: "hidden",
     padding: "14px",
     display: "flex",
     flexDirection: "column",
@@ -432,6 +606,13 @@ const rootStyles = css({
     borderRadius: "6px",
     background: "#161816",
     display: "block",
+  },
+  "& .hb-inspector-actions": {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "8px",
+    flexWrap: "wrap",
   },
   "& .hb-inspector-open": {
     display: "inline-flex",
@@ -459,6 +640,18 @@ const rootStyles = css({
     color: "#515650",
     whiteSpace: "pre-wrap",
     overflowWrap: "anywhere",
+  },
+  "& .hb-inspector-field": {
+    display: "flex",
+    flexDirection: "column",
+    gap: "5px",
+  },
+  "& .hb-inspector-label": {
+    fontSize: "11px",
+    fontWeight: 600,
+    letterSpacing: "0.04em",
+    textTransform: "uppercase",
+    color: "#6b665f",
   },
   "& .hb-inspector-props": {
     display: "flex",
@@ -520,7 +713,7 @@ const rootStyles = css({
   },
   "& .hb-inspector-btn": {
     appearance: "none",
-    padding: "7px 11px",
+    padding: "6px 11px",
     borderRadius: "6px",
     border: "1px solid #d5d0c8",
     background: "#fff",
@@ -530,8 +723,12 @@ const rootStyles = css({
     cursor: "pointer",
     textAlign: "center",
   },
-  "& .hb-inspector-btn:hover": {
+  "& .hb-inspector-btn:hover:not(:disabled)": {
     background: "#f4f2ee",
+  },
+  "& .hb-inspector-btn:disabled": {
+    opacity: 0.6,
+    cursor: "wait",
   },
   "& .hb-inspector-danger": {
     appearance: "none",
@@ -550,15 +747,30 @@ const rootStyles = css({
   },
   "& .hb-inspector-embed": {
     width: "100%",
-    height: "360px",
+    height: "380px",
+    boxSizing: "border-box",
+    display: "block",
     border: "1px solid #e2e3de",
     borderRadius: "6px",
     background: "#fff",
+  },
+  "& .hb-inspector-embed[data-aspect='wide']": {
+    height: "196px",
   },
   "& .hb-inspector-embed[hidden]": {
     display: "none",
   },
 });
+
+function renderStaticPlayBadge() {
+  return (
+    <span class="hb-play-badge" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+        <path d="M5.2 3.4a.8.8 0 0 1 1.22-.68l6.4 4.6a.8.8 0 0 1 0 1.36l-6.4 4.6A.8.8 0 0 1 5.2 12.6V3.4Z" />
+      </svg>
+    </span>
+  );
+}
 
 function renderStaticNode(
   node: JsonCanvasNode,
@@ -600,8 +812,9 @@ function renderStaticNode(
       </div>
     );
   } else if (node.type === "link") {
-    const preview = getPreview(previews, node.url);
+    const preview = lookupLinkPreview(previews, node.url);
     const site = displaySiteName(node.url, preview?.siteName);
+    const playable = isPlayableVideoLink(node.url, preview);
     if (preview?.videoUrl) {
       content = (
         <video
@@ -616,20 +829,26 @@ function renderStaticNode(
       );
     } else if (preview?.imageUrl) {
       content = (
-        <img
-          class="hb-link-img"
-          src={preview.imageUrl}
-          alt={site}
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          draggable={false}
-        />
+        <div class="hb-link-media">
+          <img
+            class="hb-link-img"
+            src={preview.imageUrl}
+            alt={site}
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            draggable={false}
+          />
+          {playable ? renderStaticPlayBadge() : null}
+        </div>
       );
     } else {
       content = (
         <div class="hb-link-fallback">
-          <span class="hb-link-site">{site}</span>
+          <div class="hb-link-meta-row">
+            <span class="hb-link-site">{site}</span>
+            {playable ? <span class="hb-link-video-tag">▶ Video</span> : null}
+          </div>
           <strong class="hb-link-title">
             {site === "Twitter"
               ? "Post"
@@ -700,7 +919,7 @@ export function BoardCanvas(handle: Handle<BoardCanvasProps>) {
     const nodeMap = new Map(props.canvas.nodes.map((n) => [n.id, n]));
     return (
       <div
-        mix={rootStyles}
+        mix={boardRootStyles}
         data-board-root
         data-board-id={props.boardId ?? ""}
         data-readonly={readOnly ? "1" : "0"}
@@ -735,20 +954,37 @@ export function BoardCanvas(handle: Handle<BoardCanvasProps>) {
           </div>
         </div>
         {!readOnly ? (
-          <aside class="hb-inspector" data-board-inspector hidden>
-            <div class="hb-inspector-head">
-              <span data-board-inspector-kind>Item</span>
+          <div data-board-overlays>
+            <div class="hb-connect-banner" data-board-connect-banner hidden>
+              <span data-board-connect-text>
+                Connect mode: click first item
+              </span>
               <button
                 type="button"
-                class="hb-inspector-close"
-                data-board-inspector-close
-                aria-label="Close inspector"
+                class="hb-connect-cancel"
+                data-board-connect-cancel
               >
-                ×
+                Cancel
               </button>
             </div>
-            <div class="hb-inspector-body" data-board-inspector-body />
-          </aside>
+            <div class="hb-dropzone" data-board-dropzone aria-hidden="true">
+              <span>Drop images to add to board</span>
+            </div>
+            <aside class="hb-inspector" data-board-inspector hidden>
+              <div class="hb-inspector-head">
+                <span data-board-inspector-kind>Item</span>
+                <button
+                  type="button"
+                  class="hb-inspector-close"
+                  data-board-inspector-close
+                  aria-label="Close inspector"
+                >
+                  ×
+                </button>
+              </div>
+              <div class="hb-inspector-body" data-board-inspector-body />
+            </aside>
+          </div>
         ) : null}
       </div>
     );

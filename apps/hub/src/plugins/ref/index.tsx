@@ -1,7 +1,10 @@
-import { css, unsafeHTML } from "remix/component";
-import { BoardCanvas } from "@harrhy/canvas/canvas";
+import { JsonScript } from "@harrhy/orbit/remix";
+import { css } from "remix/component";
+import { ContentDisposition } from "remix/headers/content-disposition";
 import {
+  canonicalPreviewUrlKey,
   parseJsonCanvas,
+  sanitizePreviewImageUrl,
   serializeBoardToJsonCanvas,
   type BoardLinkPreview,
   type JsonCanvasDocument,
@@ -20,22 +23,24 @@ import {
   type RefLinkPreviewRow,
   type RefNodeRow,
 } from "./orb.ts";
+import { RefBoardApp, type RefInitialState } from "./view.tsx";
 
-interface RefBoardSnapshot {
+export interface RefBoardSnapshot {
   boards: RefBoardRow[];
   nodes: RefNodeRow[];
   edges: RefEdgeRow[];
   linkPreviews: RefLinkPreviewRow[];
 }
 
-function safeJsonForScript(value: unknown): string {
-  return JSON.stringify(value)
-    .replace(/</g, "\\u003c")
-    .replace(/>/g, "\\u003e")
-    .replace(/&/g, "\\u0026")
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
-}
+const refAppMountStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  flex: "1 1 auto",
+  width: "100%",
+  height: "100%",
+  minHeight: 0,
+  minWidth: 0,
+});
 
 async function readRefSnapshot(
   ctx: SitePluginAdminContext,
@@ -52,7 +57,33 @@ async function readRefSnapshot(
   };
 }
 
-function buildBoardCanvas(
+function rowToBoardPreview(row: RefLinkPreviewRow): BoardLinkPreview {
+  return {
+    url: row.url,
+    title: row.title,
+    description: row.description,
+    imageUrl: sanitizePreviewImageUrl(row.image_url),
+    videoUrl: row.video_url,
+    siteName: row.site_name,
+  };
+}
+
+function isBetterPreviewCandidate(
+  candidate: { preview: BoardLinkPreview; fetchedAt: number },
+  existing: { preview: BoardLinkPreview; fetchedAt: number } | undefined,
+): boolean {
+  if (!existing) return true;
+  const candMedia = Boolean(
+    candidate.preview.imageUrl || candidate.preview.videoUrl,
+  );
+  const existMedia = Boolean(
+    existing.preview.imageUrl || existing.preview.videoUrl,
+  );
+  if (candMedia !== existMedia) return candMedia;
+  return candidate.fetchedAt >= existing.fetchedAt;
+}
+
+export function buildBoardCanvas(
   snapshot: RefBoardSnapshot,
   boardId: string,
 ): {
@@ -62,26 +93,127 @@ function buildBoardCanvas(
   const boardNodes = snapshot.nodes.filter((n) => n.board_id === boardId);
   const boardEdges = snapshot.edges.filter((e) => e.board_id === boardId);
   const canvas = serializeBoardToJsonCanvas(boardNodes, boardEdges);
+
+  const byCanonical = new Map<
+    string,
+    { preview: BoardLinkPreview; fetchedAt: number }
+  >();
   const linkPreviews: Record<string, BoardLinkPreview> = {};
+
   for (const row of snapshot.linkPreviews) {
-    linkPreviews[row.url] = {
-      url: row.url,
-      title: row.title,
-      description: row.description,
-      imageUrl: row.image_url,
-      videoUrl: row.video_url,
-      siteName: row.site_name,
-    };
+    const preview = rowToBoardPreview(row);
+    linkPreviews[row.url] = preview;
+    const key = canonicalPreviewUrlKey(row.url);
+    if (!key) continue;
+    const candidate = { preview, fetchedAt: row.fetched_at };
+    if (isBetterPreviewCandidate(candidate, byCanonical.get(key))) {
+      byCanonical.set(key, candidate);
+    }
   }
+
+  for (const [key, entry] of byCanonical) {
+    linkPreviews[key] = entry.preview;
+  }
+
+  for (const node of canvas.nodes) {
+    if (node.type !== "link") continue;
+    const key = canonicalPreviewUrlKey(node.url);
+    const matched = byCanonical.get(key);
+    if (matched) {
+      linkPreviews[node.url] = matched.preview;
+    }
+  }
+
   return { canvas, linkPreviews };
+}
+
+async function unfurlAndStoreLinkPreview(
+  ctx: SitePluginAdminContext,
+  boardId: string,
+  targetUrl: string,
+  fetchFn?: typeof fetch,
+): Promise<BoardLinkPreview | null> {
+  if (!ctx.orb) return null;
+  const fetched = await previewLink(targetUrl, fetchFn);
+  if (!fetched) return null;
+  const cached = await cacheLinkPreviewImage(
+    fetched,
+    boardId,
+    ctx.uploadSiteAsset,
+    fetchFn,
+  );
+  const canonicalUrl = canonicalPreviewUrlKey(targetUrl) || targetUrl;
+  const sanitizedImage = sanitizePreviewImageUrl(cached.imageUrl);
+  await ctx.orb.callRpc(ctx.session, "upsertLinkPreview", {
+    url: canonicalUrl,
+    title: cached.title || targetUrl,
+    description: cached.description ?? "",
+    imageUrl: sanitizedImage,
+    videoUrl: cached.videoUrl ?? null,
+    siteName: cached.siteName ?? "",
+  });
+  return {
+    ...cached,
+    url: canonicalUrl,
+    imageUrl: sanitizedImage,
+  };
+}
+
+async function findCachedLinkPreview(
+  ctx: SitePluginAdminContext,
+  targetUrl: string,
+): Promise<BoardLinkPreview | null> {
+  const snapshot = await readRefSnapshot(ctx);
+  const key = canonicalPreviewUrlKey(targetUrl);
+  if (!key) return null;
+  let best: { preview: BoardLinkPreview; fetchedAt: number } | undefined;
+  for (const row of snapshot.linkPreviews) {
+    if (row.url !== targetUrl && canonicalPreviewUrlKey(row.url) !== key) {
+      continue;
+    }
+    const candidate = {
+      preview: rowToBoardPreview(row),
+      fetchedAt: row.fetched_at,
+    };
+    if (isBetterPreviewCandidate(candidate, best)) {
+      best = candidate;
+    }
+  }
+  if (!best) return null;
+  if (!best.preview.imageUrl && !best.preview.videoUrl) return null;
+  return best.preview;
 }
 
 async function handleJsonMutation(
   ctx: SitePluginAdminContext,
   body: Record<string, unknown>,
+  fetchFn?: typeof fetch,
 ): Promise<Response> {
-  if (!ctx.orb) return Response.json({ error: "Missing orb" }, { status: 500 });
+  if (!ctx.orb) {
+    return Response.json({ ok: false, error: "Missing orb" }, { status: 500 });
+  }
   const intent = String(body.intent ?? "");
+
+  if (intent === "renameBoard") {
+    const id = String(body.id ?? body.boardId ?? "").trim();
+    const title = String(body.title ?? "").trim();
+    if (!id || !title) {
+      return Response.json(
+        { ok: false, error: "Board id and title are required." },
+        { status: 400 },
+      );
+    }
+    const rpc = await ctx.orb.callRpc(ctx.session, "renameBoard", {
+      id,
+      title,
+    });
+    return Response.json(
+      rpc.ok
+        ? { ok: true, result: rpc.result }
+        : { ok: false, error: rpc.error ?? "Could not rename board." },
+      { status: rpc.ok ? 200 : rpc.status },
+    );
+  }
 
   if (intent === "moveNodes") {
     const rpc = await ctx.orb.callRpc(ctx.session, "moveNodes", {
@@ -115,33 +247,53 @@ async function handleJsonMutation(
     let linkPreview: BoardLinkPreview | null = null;
     const rawNode = body.node as { type?: unknown; url?: unknown } | null;
     if (
+      body.unfurl !== false &&
       rawNode?.type === "link" &&
       typeof rawNode.url === "string" &&
       rawNode.url.trim()
     ) {
       const targetUrl = rawNode.url.trim();
-      const fetched = await previewLink(targetUrl);
-      if (fetched) {
-        const cached = await cacheLinkPreviewImage(
-          fetched,
+      const forceRefresh = body.refreshPreview === true;
+      linkPreview = forceRefresh
+        ? null
+        : await findCachedLinkPreview(ctx, targetUrl);
+      if (!linkPreview) {
+        linkPreview = await unfurlAndStoreLinkPreview(
+          ctx,
           boardId,
-          ctx.uploadSiteAsset,
+          targetUrl,
+          fetchFn,
         );
-        await ctx.orb.callRpc(ctx.session, "upsertLinkPreview", {
-          url: targetUrl,
-          title: cached.title || targetUrl,
-          description: cached.description ?? "",
-          imageUrl: cached.imageUrl ?? null,
-          videoUrl: cached.videoUrl ?? null,
-          siteName: cached.siteName ?? "",
-        });
-        linkPreview = { ...cached, url: targetUrl };
       }
     }
     return Response.json(
       { ok: true, result: rpc.result, ...(linkPreview ? { linkPreview } : {}) },
       { status: 200 },
     );
+  }
+
+  if (intent === "refreshLinkPreview") {
+    const boardId = String(body.boardId ?? "").trim();
+    const targetUrl = String(body.url ?? "").trim();
+    if (!boardId || !targetUrl) {
+      return Response.json(
+        { ok: false, error: "boardId and url are required." },
+        { status: 400 },
+      );
+    }
+    const linkPreview = await unfurlAndStoreLinkPreview(
+      ctx,
+      boardId,
+      targetUrl,
+      fetchFn,
+    );
+    if (!linkPreview) {
+      return Response.json(
+        { ok: false, error: "Could not fetch a preview for that URL." },
+        { status: 422 },
+      );
+    }
+    return Response.json({ ok: true, linkPreview }, { status: 200 });
   }
 
   if (intent === "deleteNode") {
@@ -189,7 +341,9 @@ async function handleJsonMutation(
 async function handleFormMutation(
   ctx: SitePluginAdminContext,
 ): Promise<Response> {
-  if (!ctx.orb) return Response.json({ error: "Missing orb" }, { status: 500 });
+  if (!ctx.orb) {
+    return Response.json({ ok: false, error: "Missing orb" }, { status: 500 });
+  }
   const form = await ctx.request.formData();
   const intent = String(form.get("intent") ?? "");
   const baseUrl = `${ctx.url.origin}/${ctx.siteId}/plugins/ref/boards`;
@@ -201,6 +355,16 @@ async function handleFormMutation(
     const dest = created?.id
       ? `${baseUrl}?board=${encodeURIComponent(created.id)}`
       : baseUrl;
+    return Response.redirect(dest, 303);
+  }
+
+  if (intent === "renameBoard") {
+    const id = String(form.get("id") ?? "").trim();
+    const title = String(form.get("title") ?? "").trim();
+    if (id && title) {
+      await ctx.orb.callRpc(ctx.session, "renameBoard", { id, title });
+    }
+    const dest = id ? `${baseUrl}?board=${encodeURIComponent(id)}` : baseUrl;
     return Response.redirect(dest, 303);
   }
 
@@ -234,35 +398,48 @@ async function handleFormMutation(
         { status: uploaded.status },
       );
     }
-    const x = Number(form.get("x") ?? 120);
-    const y = Number(form.get("y") ?? 120);
-    const width = Number(form.get("width") ?? 320);
-    const height = Number(form.get("height") ?? 240);
+    const xRaw = Number(form.get("x") ?? 120);
+    const yRaw = Number(form.get("y") ?? 120);
+    const wRaw = Number(form.get("width") ?? 320);
+    const hRaw = Number(form.get("height") ?? 240);
+    const x = Number.isFinite(xRaw) ? Math.round(xRaw) : 120;
+    const y = Number.isFinite(yRaw) ? Math.round(yRaw) : 120;
+    const width = Number.isFinite(wRaw)
+      ? Math.max(80, Math.min(1200, Math.round(wRaw)))
+      : 320;
+    const height = Number.isFinite(hRaw)
+      ? Math.max(60, Math.min(1200, Math.round(hRaw)))
+      : 240;
+
     const rpc = await ctx.orb.callRpc(ctx.session, "upsertNode", {
       boardId,
       node: {
         type: "file",
-        x: Number.isFinite(x) ? x : 120,
-        y: Number.isFinite(y) ? y : 120,
-        width: Number.isFinite(width) ? width : 320,
-        height: Number.isFinite(height) ? height : 240,
+        x,
+        y,
+        width,
+        height,
         file: uploaded.asset.url,
       },
     });
     const created = rpc.result as { id?: string } | undefined;
+    if (!rpc.ok || !created?.id) {
+      return Response.json(
+        { ok: false, error: rpc.error ?? "Failed to save uploaded image." },
+        { status: rpc.ok ? 500 : rpc.status },
+      );
+    }
     return Response.json({
-      ok: rpc.ok,
-      node: created?.id
-        ? {
-            id: created.id,
-            type: "file",
-            x: Number.isFinite(x) ? x : 120,
-            y: Number.isFinite(y) ? y : 120,
-            width: Number.isFinite(width) ? width : 320,
-            height: Number.isFinite(height) ? height : 240,
-            file: uploaded.asset.url,
-          }
-        : undefined,
+      ok: true,
+      node: {
+        id: created.id,
+        type: "file",
+        x,
+        y,
+        width,
+        height,
+        file: uploaded.asset.url,
+      },
     });
   }
 
@@ -271,8 +448,14 @@ async function handleFormMutation(
     if (!(file instanceof File)) {
       return Response.redirect(baseUrl, 303);
     }
-    const rawText = await file.text();
-    const parsed = parseJsonCanvas(JSON.parse(rawText));
+    let parsedJson: unknown;
+    try {
+      const rawText = await file.text();
+      parsedJson = JSON.parse(rawText);
+    } catch {
+      return Response.redirect(`${baseUrl}?notice=invalid-canvas`, 303);
+    }
+    const parsed = parseJsonCanvas(parsedJson);
     const title =
       String(form.get("title") ?? "").trim() ||
       file.name.replace(/\.canvas$|\.json$/i, "") ||
@@ -292,348 +475,20 @@ async function handleFormMutation(
   return Response.redirect(baseUrl, 303);
 }
 
-const refShellStyles = css({
-  display: "grid",
-  gridTemplateColumns: "232px minmax(0, 1fr)",
-  height: "calc(100dvh - 48px)",
-  minHeight: "540px",
-  position: "relative",
-  overflow: "hidden",
-  background: "var(--hui-canvas, #f4f2ee)",
-  color: "var(--hui-ink, #1d1b19)",
-  fontFamily: "var(--hui-font-ui, Inter, system-ui, sans-serif)",
-  "& .ref-drawer-backdrop": {
-    display: "none",
-  },
-  "& .ref-sidebar": {
-    display: "flex",
-    flexDirection: "column",
-    borderRight: "1px solid var(--hui-border, #e7e4df)",
-    background: "var(--hui-surface, #fbfaf8)",
-    minHeight: 0,
-  },
-  "& .ref-add-form": {
-    display: "flex",
-    alignItems: "center",
-    gap: "6px",
-    flex: "1 1 260px",
-    maxWidth: "460px",
-    minWidth: 0,
-  },
-  "& .ref-add-input": {
-    flex: "1 1 auto",
-    minWidth: "120px",
-    padding: "5px 10px",
-    borderRadius: "6px",
-    border: "1px solid var(--hui-control-border, #d5d0c8)",
-    background: "#fff",
-    fontSize: "12.5px",
-    color: "inherit",
-    boxSizing: "border-box",
-  },
-  "& .ref-add-input:focus": {
-    outline: "2px solid var(--hui-accent, #4b7862)",
-    outlineOffset: "-1px",
-  },
-  "& .ref-sidebar-head": {
-    padding: "12px 14px",
-    borderBottom: "1px solid var(--hui-border, #e7e4df)",
-    display: "flex",
-    flexDirection: "column",
-    gap: "8px",
-  },
-  "& .ref-sidebar-title": {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    fontSize: "11px",
-    fontWeight: 600,
-    letterSpacing: "0.05em",
-    textTransform: "uppercase",
-    color: "var(--hui-muted, #6b665f)",
-  },
-  "& .ref-create-form": {
-    display: "flex",
-    gap: "6px",
-  },
-  "& .ref-input": {
-    flex: "1 1 auto",
-    minWidth: 0,
-    padding: "6px 9px",
-    borderRadius: "6px",
-    border: "1px solid var(--hui-control-border, #d5d0c8)",
-    background: "#fff",
-    fontSize: "12.5px",
-    color: "inherit",
-  },
-  "& .ref-btn": {
-    appearance: "none",
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: "5px",
-    padding: "5px 10px",
-    borderRadius: "6px",
-    border: "1px solid var(--hui-control-border, #d5d0c8)",
-    background: "#fff",
-    color: "inherit",
-    fontSize: "12.5px",
-    fontWeight: 500,
-    cursor: "pointer",
-    textDecoration: "none",
-    whiteSpace: "nowrap",
-  },
-  "& .ref-btn:hover": {
-    background: "#f2efe9",
-  },
-  "& .ref-btn-primary": {
-    background: "#1d1b19",
-    color: "#fff",
-    borderColor: "#1d1b19",
-  },
-  "& .ref-btn-primary:hover": {
-    background: "#35312c",
-  },
-  "& .ref-btn[data-active='1']": {
-    background: "var(--hui-accent, #4b7862)",
-    color: "#fff",
-    borderColor: "var(--hui-accent, #4b7862)",
-  },
-  "& .ref-board-list": {
-    flex: "1 1 auto",
-    overflowY: "auto",
-    padding: "8px",
-    display: "flex",
-    flexDirection: "column",
-    gap: "2px",
-  },
-  "& .ref-board-item": {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "8px",
-    padding: "7px 10px",
-    borderRadius: "6px",
-    textDecoration: "none",
-    color: "inherit",
-    fontSize: "13px",
-  },
-  "& .ref-board-item:hover": {
-    background: "rgba(29, 27, 25, 0.05)",
-  },
-  "& .ref-board-item[data-active='1']": {
-    background: "rgba(29, 27, 25, 0.08)",
-    fontWeight: 600,
-  },
-  "& .ref-board-name": {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  "& .ref-board-count": {
-    fontSize: "11px",
-    color: "var(--hui-muted, #6b665f)",
-    flexShrink: 0,
-  },
-  "& .ref-main": {
-    display: "flex",
-    flexDirection: "column",
-    minWidth: 0,
-    minHeight: 0,
-    position: "relative",
-  },
-  "& .ref-toolbar": {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "8px",
-    padding: "6px 12px",
-    minHeight: "42px",
-    borderBottom: "1px solid var(--hui-border, #e7e4df)",
-    background: "var(--hui-surface, #fbfaf8)",
-    flexWrap: "nowrap",
-  },
-  "& .ref-toolbar-group": {
-    display: "flex",
-    alignItems: "center",
-    gap: "6px",
-    flexWrap: "nowrap",
-    minWidth: 0,
-  },
-  "& .ref-toolbar-title-group": {
-    flex: "1 1 auto",
-    minWidth: 0,
-  },
-  "& .ref-board-title": {
-    fontSize: "13px",
-    fontWeight: 600,
-    margin: "0 4px 0 0",
-    whiteSpace: "nowrap",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    maxWidth: "180px",
-    flexShrink: 0,
-  },
-  "& .ref-zoom-label": {
-    fontSize: "12px",
-    color: "var(--hui-muted, #6b665f)",
-    minWidth: "40px",
-    textAlign: "center",
-    fontVariantNumeric: "tabular-nums",
-  },
-  "& .ref-menu": {
-    position: "relative",
-  },
-  "& .ref-menu summary": {
-    listStyle: "none",
-  },
-  "& .ref-menu summary::-webkit-details-marker": {
-    display: "none",
-  },
-  "& .ref-menu-panel": {
-    position: "absolute",
-    right: 0,
-    top: "calc(100% + 6px)",
-    minWidth: "172px",
-    padding: "5px",
-    background: "#fff",
-    border: "1px solid var(--hui-border, #dedad3)",
-    borderRadius: "8px",
-    boxShadow: "0 10px 28px rgba(20, 18, 15, 0.12)",
-    display: "flex",
-    flexDirection: "column",
-    gap: "2px",
-    zIndex: 40,
-  },
-  "& .ref-menu-item": {
-    appearance: "none",
-    display: "flex",
-    alignItems: "center",
-    width: "100%",
-    padding: "7px 10px",
-    border: "none",
-    borderRadius: "6px",
-    background: "transparent",
-    color: "#1d1b19",
-    fontSize: "12.5px",
-    textAlign: "left",
-    textDecoration: "none",
-    cursor: "pointer",
-    boxSizing: "border-box",
-  },
-  "& .ref-menu-item:hover": {
-    background: "#f4f2ee",
-  },
-  "& .ref-menu-danger": {
-    color: "#b42318",
-  },
-  "& .ref-menu-danger:hover": {
-    background: "rgba(180, 35, 24, 0.08)",
-  },
-  "& .ref-empty": {
-    flex: "1 1 auto",
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: "8px",
-    padding: "32px",
-    textAlign: "center",
-    color: "var(--hui-muted, #6b665f)",
-  },
-  "& .ref-mobile-only": {
-    display: "none",
-  },
-  "@media (max-width: 820px)": {
-    gridTemplateColumns: "minmax(0, 1fr)",
-    minHeight: 0,
-    height: "calc(100dvh - 44px)",
-    "& .ref-mobile-only": {
-      display: "inline-flex",
-    },
-    "& .ref-desktop-only": {
-      display: "none",
-    },
-    "& .ref-drawer-backdrop": {
-      position: "fixed",
-      inset: 0,
-      background: "rgba(20, 18, 15, 0.42)",
-      zIndex: 55,
-      opacity: 0,
-      pointerEvents: "none",
-      transition: "opacity 160ms ease",
-      display: "block",
-    },
-    "&[data-drawer-open='1'] .ref-drawer-backdrop": {
-      opacity: 1,
-      pointerEvents: "auto",
-    },
-    "& .ref-sidebar": {
-      position: "fixed",
-      top: 0,
-      left: 0,
-      bottom: 0,
-      width: "min(84vw, 300px)",
-      zIndex: 60,
-      boxShadow: "0 12px 36px rgba(20, 18, 15, 0.24)",
-      transform: "translateX(-100%)",
-      transition: "transform 180ms ease",
-      paddingBottom: "env(safe-area-inset-bottom, 0px)",
-    },
-    "&[data-drawer-open='1'] .ref-sidebar": {
-      transform: "translateX(0)",
-    },
-    "& .ref-input": {
-      fontSize: "16px",
-      padding: "8px 10px",
-    },
-    "& .ref-board-item": {
-      padding: "11px 12px",
-      fontSize: "14px",
-    },
-    "& .ref-toolbar": {
-      padding: "6px 10px",
-      gap: "6px",
-    },
-    "& .ref-board-title": {
-      maxWidth: "none",
-      margin: 0,
-    },
-    "& .ref-add-tools": {
-      position: "fixed",
-      left: "10px",
-      right: "10px",
-      bottom: "calc(12px + env(safe-area-inset-bottom, 0px))",
-      zIndex: 25,
-      padding: "6px",
-      borderRadius: "14px",
-      background: "rgba(251, 250, 248, 0.96)",
-      backdropFilter: "blur(10px)",
-      border: "1px solid var(--hui-border, #dedad3)",
-      boxShadow: "0 8px 28px rgba(20, 18, 15, 0.18)",
-      gap: "6px",
-    },
-    "& .ref-add-form": {
-      width: "100%",
-      maxWidth: "none",
-    },
-    "& .ref-add-tools .ref-btn": {
-      minHeight: "40px",
-      padding: "7px 12px",
-      fontSize: "13.5px",
-      flexShrink: 0,
-    },
-    "& .ref-add-input": {
-      fontSize: "16px",
-      minHeight: "40px",
-      padding: "8px 10px",
-    },
-    "& .ref-btn": {
-      minHeight: "34px",
-      padding: "6px 10px",
-    },
-  },
-});
+export async function handleRefPluginAction(
+  ctx: SitePluginAdminContext,
+  fetchFn?: typeof fetch,
+): Promise<Response> {
+  const contentType = ctx.request.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    const body = (await ctx.request.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+    return handleJsonMutation(ctx, body, fetchFn);
+  }
+  return handleFormMutation(ctx);
+}
 
 export const refPlugin = defineSitePlugin({
   id: "ref",
@@ -647,16 +502,8 @@ export const refPlugin = defineSitePlugin({
         id: "boards",
         label: "Ref",
         slot: "full",
-        async handleAction(ctx: SitePluginAdminContext) {
-          const contentType = ctx.request.headers.get("content-type") ?? "";
-          if (contentType.includes("application/json")) {
-            const body = (await ctx.request.json().catch(() => ({}))) as Record<
-              string,
-              unknown
-            >;
-            return handleJsonMutation(ctx, body);
-          }
-          return handleFormMutation(ctx);
+        handleAction(ctx: SitePluginAdminContext) {
+          return handleRefPluginAction(ctx);
         },
         async render(ctx: SitePluginAdminContext) {
           const snapshot = await readRefSnapshot(ctx);
@@ -680,7 +527,10 @@ export const refPlugin = defineSitePlugin({
               status: 200,
               headers: {
                 "Content-Type": "application/json; charset=utf-8",
-                "Content-Disposition": `attachment; filename="${slug}.canvas"`,
+                "Content-Disposition": new ContentDisposition({
+                  type: "attachment",
+                  filename: `${slug}.canvas`,
+                }).toString(),
                 "Cache-Control": "no-store",
               },
             });
@@ -699,264 +549,43 @@ export const refPlugin = defineSitePlugin({
             ? buildBoardCanvas(snapshot, activeBoard.id)
             : null;
 
-          const bootPayload =
-            activeBoard && activeData
+          const noticeCode = ctx.url.searchParams.get("notice");
+          const initialNotice =
+            noticeCode === "invalid-canvas"
               ? {
-                  boardId: activeBoard.id,
-                  postUrl: basePath,
-                  canvas: activeData.canvas,
-                  linkPreviews: activeData.linkPreviews,
+                  kind: "error" as const,
+                  message:
+                    "Could not import file — invalid JSON Canvas format.",
                 }
-              : null;
+              : undefined;
+
+          const initialState: RefInitialState = {
+            basePath,
+            boards: snapshot.boards.map((b) => ({
+              id: b.id,
+              title: b.title,
+              itemCount: countByBoard.get(b.id) ?? 0,
+            })),
+            activeBoard:
+              activeBoard && activeData
+                ? {
+                    id: activeBoard.id,
+                    title: activeBoard.title,
+                    canvas: activeData.canvas,
+                    linkPreviews: activeData.linkPreviews,
+                  }
+                : null,
+            ...(initialNotice ? { initialNotice } : {}),
+          };
 
           return renderHtml(
-            <div mix={refShellStyles} data-ref-shell data-drawer-open="0">
-              <div class="ref-drawer-backdrop" data-ref-drawer-backdrop />
-              <aside class="ref-sidebar" aria-label="Reference boards">
-                <div class="ref-sidebar-head">
-                  <div class="ref-sidebar-title">
-                    <span>Boards ({snapshot.boards.length})</span>
-                    <button
-                      type="button"
-                      class="ref-btn ref-mobile-only"
-                      data-ref-drawer-close
-                      aria-label="Close boards drawer"
-                      style="min-height:28px;padding:2px 8px"
-                    >
-                      ×
-                    </button>
-                  </div>
-                  <form
-                    method="post"
-                    action={basePath}
-                    class="ref-create-form"
-                    data-rmx-document
-                  >
-                    <input type="hidden" name="intent" value="createBoard" />
-                    <input
-                      type="text"
-                      name="title"
-                      placeholder="New board..."
-                      class="ref-input"
-                      required
-                    />
-                    <button type="submit" class="ref-btn ref-btn-primary">
-                      + New
-                    </button>
-                  </form>
-                </div>
-
-                <div class="ref-board-list">
-                  {snapshot.boards.length === 0 ? (
-                    <p style="font-size:12.5px;color:#6b665f;padding:12px 8px;margin:0">
-                      Create a board to start collecting images and links.
-                    </p>
-                  ) : (
-                    snapshot.boards.map((board) => (
-                      <a
-                        key={board.id}
-                        href={`${basePath}?board=${encodeURIComponent(board.id)}`}
-                        class="ref-board-item"
-                        data-active={activeBoard?.id === board.id ? "1" : "0"}
-                        data-rmx-document
-                      >
-                        <span class="ref-board-name">{board.title}</span>
-                        <span class="ref-board-count">
-                          {countByBoard.get(board.id) ?? 0}
-                        </span>
-                      </a>
-                    ))
-                  )}
-                </div>
-              </aside>
-
-              <section class="ref-main">
-                {activeBoard && activeData ? (
-                  <>
-                    <header class="ref-toolbar">
-                      <div class="ref-toolbar-group ref-toolbar-title-group">
-                        <button
-                          type="button"
-                          class="ref-btn ref-mobile-only"
-                          data-ref-drawer-open
-                          aria-label="Open boards list"
-                        >
-                          ☰ Boards
-                        </button>
-                        <h2 class="ref-board-title">{activeBoard.title}</h2>
-                        <div class="ref-toolbar-group ref-add-tools">
-                          <form class="ref-add-form" data-ref-add-form>
-                            <button
-                              type="button"
-                              class="ref-btn"
-                              data-ref-add-image
-                              title="Upload image"
-                              aria-label="Upload image"
-                            >
-                              + Img
-                            </button>
-                            <input
-                              type="text"
-                              class="ref-add-input"
-                              placeholder="Paste link or note..."
-                              autoComplete="off"
-                              data-ref-add-input
-                            />
-                            <button
-                              type="submit"
-                              class="ref-btn ref-btn-primary"
-                              data-ref-add-submit
-                            >
-                              Add
-                            </button>
-                          </form>
-                        </div>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          multiple
-                          style="display:none"
-                          data-ref-upload-input
-                        />
-                      </div>
-
-                      <div class="ref-toolbar-group">
-                        <button
-                          type="button"
-                          class="ref-btn ref-desktop-only"
-                          data-ref-zoom-out
-                        >
-                          −
-                        </button>
-                        <span
-                          class="ref-zoom-label ref-desktop-only"
-                          data-ref-zoom
-                        >
-                          100%
-                        </span>
-                        <button
-                          type="button"
-                          class="ref-btn ref-desktop-only"
-                          data-ref-zoom-in
-                        >
-                          +
-                        </button>
-                        <button type="button" class="ref-btn" data-ref-fit>
-                          Fit
-                        </button>
-
-                        <details class="ref-menu">
-                          <summary class="ref-btn" aria-label="Board menu">
-                            ···
-                          </summary>
-                          <div class="ref-menu-panel">
-                            <button
-                              type="button"
-                              class="ref-menu-item"
-                              data-ref-add-group
-                            >
-                              + Add group
-                            </button>
-                            <button
-                              type="button"
-                              class="ref-menu-item"
-                              data-ref-connect
-                            >
-                              Connect items
-                            </button>
-                            <a
-                              class="ref-menu-item"
-                              href={`${basePath}?board=${encodeURIComponent(activeBoard.id)}&download=canvas`}
-                              download
-                            >
-                              Export .canvas
-                            </a>
-                            <form
-                              method="post"
-                              action={basePath}
-                              encType="multipart/form-data"
-                              data-rmx-document
-                            >
-                              <input
-                                type="hidden"
-                                name="intent"
-                                value="importCanvasFile"
-                              />
-                              <input
-                                type="file"
-                                name="file"
-                                accept=".canvas,.json,application/json"
-                                style="display:none"
-                                data-ref-import-canvas-input
-                              />
-                              <button
-                                type="button"
-                                class="ref-menu-item"
-                                data-ref-import-canvas-btn
-                              >
-                                Import .canvas
-                              </button>
-                            </form>
-                            <form
-                              method="post"
-                              action={basePath}
-                              data-rmx-document
-                            >
-                              <input
-                                type="hidden"
-                                name="intent"
-                                value="deleteBoard"
-                              />
-                              <input
-                                type="hidden"
-                                name="id"
-                                value={activeBoard.id}
-                              />
-                              <button
-                                type="submit"
-                                class="ref-menu-item ref-menu-danger"
-                              >
-                                Delete board
-                              </button>
-                            </form>
-                          </div>
-                        </details>
-                      </div>
-                    </header>
-
-                    <BoardCanvas
-                      canvas={activeData.canvas}
-                      linkPreviews={activeData.linkPreviews}
-                      boardId={activeBoard.id}
-                    />
-
-                    <script
-                      id="ref-board-data"
-                      type="application/json"
-                      innerHTML={unsafeHTML(safeJsonForScript(bootPayload))}
-                    />
-                    <script type="module" src="/assets/ref-canvas-client.js" />
-                  </>
-                ) : (
-                  <div class="ref-empty">
-                    <button
-                      type="button"
-                      class="ref-btn ref-btn-primary ref-mobile-only"
-                      data-ref-drawer-open
-                    >
-                      ☰ Open Boards
-                    </button>
-                    <h2 style="margin:0;font-size:15px;color:#1d1b19">
-                      No boards yet
-                    </h2>
-                    <p style="margin:0;font-size:13px;max-width:300px">
-                      Create a board in the sidebar to start collecting images,
-                      links, and notes.
-                    </p>
-                  </div>
-                )}
-              </section>
-            </div>,
+            <>
+              <div id="ref-app-root" mix={refAppMountStyles}>
+                <RefBoardApp {...initialState} />
+              </div>
+              <JsonScript id="ref-state" data={initialState} />
+              <script type="module" src="/assets/ref-canvas-client.js" />
+            </>,
           );
         },
       },

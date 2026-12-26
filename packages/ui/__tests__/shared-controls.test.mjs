@@ -39,19 +39,33 @@ const companyOptions = [
   },
 ];
 
-test("SearchableSelect and Combobox alias match across native, interactive, and direct entries", () => {
+test("SearchableSelect, Combobox, and TagCombobox exports match across native, interactive, and direct entries", () => {
   assert.equal(SearchableSelect, Combobox);
   assert.equal(directCombobox.SearchableSelect, SearchableSelect);
+  assert.equal(directCombobox.TagCombobox, TagCombobox);
+  assert.equal(typeof directCombobox.sanitizeTagSlug, "function");
   assert.equal(directCopyButton.CopyButton, CopyButton);
   assert.equal(directPagination.Pagination, Pagination);
   assert.equal(interactive.SearchableSelect, SearchableSelect);
   assert.equal(interactive.Combobox, Combobox);
+  assert.equal(interactive.TagCombobox, TagCombobox);
+  assert.equal(typeof interactive.FileDropzone, "function");
+  assert.equal(typeof interactive.InlineRename, "function");
+  assert.equal(typeof interactive.InlineConfirmDelete, "function");
+  assert.equal(typeof interactive.Toast, "function");
+  assert.equal(typeof interactive.createToastController, "function");
+  assert.equal(typeof interactive.dismissOnOutsideOrEscape, "function");
   assert.equal(typeof client.bindUiEnhancements, "function");
-  assert.equal(typeof client.bindSearchableSelects, "function");
-  assert.equal(typeof client.bindCopyButtons, "function");
   assert.equal(typeof client.bindAutoSubmitSelects, "function");
-  assert.equal(typeof client.bindTagComboboxes, "function");
-  assert.equal(typeof client.bindStudioChrome, "function");
+  assert.equal(typeof client.createIslandRuntime, "function");
+  assert.equal(typeof client.createModuleLoader, "function");
+  assert.equal(typeof client.handOffToDocumentNavigation, "function");
+  assert.equal(typeof client.commitWithViewTransition, "function");
+  assert.equal("bindSearchableSelects" in client, false);
+  assert.equal("bindCopyButtons" in client, false);
+  assert.equal("bindTagComboboxes" in client, false);
+  assert.equal("bindDomainSwitcher" in client, false);
+  assert.equal("bindStudioChrome" in client, false);
 });
 
 test("SearchableSelect SSR renders hidden input, Field wiring, icon/monogram, badge search data, and clear option", async () => {

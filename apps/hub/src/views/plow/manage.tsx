@@ -2,7 +2,6 @@ import {
   Badge,
   Button,
   ButtonLink,
-  CopyButton,
   Field,
   Input,
   Notice,
@@ -29,6 +28,7 @@ import {
 } from "@harrhy/ui/studio";
 import { cleanTheme, extendTheme, tokens } from "@harrhy/ui/theme";
 import { css, type Handle, type RemixNode } from "remix/component";
+import { HarbourCopyButton } from "../../client/harbour-islands.tsx";
 import { DomainSwitcher } from "../domain-switcher.tsx";
 import type { ListWithCounts } from "../../orbs/lists/store.ts";
 import type {
@@ -270,7 +270,7 @@ function MailingListCard(
               >
                 Public signup page ↗
               </a>
-              <CopyButton
+              <HarbourCopyButton
                 value={publicListUrl}
                 label="Copy signup URL"
                 copiedLabel="Copied"

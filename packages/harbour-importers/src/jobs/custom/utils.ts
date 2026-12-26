@@ -1,3 +1,4 @@
+import { slugify } from "@harrhy/orbit/std";
 import { parseHTML } from "linkedom";
 import { publicFetch } from "../../fetch.ts";
 import {
@@ -5,6 +6,8 @@ import {
   normalizeTextForDisplay,
 } from "../../text.ts";
 import type { FetchedJob } from "../types.ts";
+
+export { slugify };
 
 export type CustomScraper = (careersUrl: string) => Promise<FetchedJob[]>;
 
@@ -67,11 +70,4 @@ export function stripShortcodes(html: string): string {
     .replace(/\[\/?et_pb_\w+[^\]]*\]/g, "")
     .replace(/\[\/?\w+_\w+[^\]]*\]/g, "")
     .trim();
-}
-
-export function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
 }

@@ -1,5 +1,9 @@
 import { isBlockedIpOrHost } from "@harrhy/atproto";
-import type { BoardLinkPreview } from "@harrhy/canvas/json-canvas";
+import {
+  cleanLinkUrl,
+  type BoardLinkPreview,
+} from "@harrhy/canvas/json-canvas";
+import { parseHttpUrl } from "@harrhy/orbit/std";
 
 const MAX_URL_LENGTH = 2048;
 const MAX_HTML_BYTES = 256 * 1024;
@@ -18,16 +22,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function normalizeLinkUrl(value: string): string | null {
-  const input = value.trim();
-  if (!input || input.length > MAX_URL_LENGTH) return null;
-  let url: URL;
-  try {
-    url = new URL(input);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  if (url.username || url.password || url.port) return null;
+  const url = parseHttpUrl(value, { maxLength: MAX_URL_LENGTH });
+  if (!url || url.username || url.password || url.port) return null;
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
   if (
     !host.includes(".") ||
@@ -378,15 +374,22 @@ async function youtubePreview(
 
 function previewCandidates(url: string): string[] {
   const parsed = new URL(url);
-  const host = parsed.hostname.replace(/^www\./, "");
+  const host = parsed.hostname.replace(/^(?:www|m)\./, "");
   if (host === "instagram.com") {
-    const reel = /^\/reel\/([A-Za-z0-9_-]+)\/?$/.exec(parsed.pathname);
-    if (reel) {
-      return [
-        url,
-        `https://www.instagram.com/p/${reel[1]}/`,
-        `https://ddinstagram.com/reel/${reel[1]}/`,
-      ];
+    const ig = /^(?:\/share)?\/(reel|reels|p|tv)\/([A-Za-z0-9_-]+)\/?$/.exec(
+      parsed.pathname,
+    );
+    if (ig) {
+      const kind = ig[1] === "reels" ? "reel" : ig[1]!;
+      const code = ig[2]!;
+      const canonical = `https://www.instagram.com/${kind}/${code}/`;
+      const out = [url];
+      if (canonical !== url) out.push(canonical);
+      if (kind === "reel") {
+        out.push(`https://www.instagram.com/p/${code}/`);
+      }
+      out.push(`https://ddinstagram.com/${kind}/${code}/`);
+      return out;
     }
   }
   if (host === "x.com" || host === "twitter.com") {
@@ -403,12 +406,15 @@ function previewCandidates(url: string): string[] {
 }
 
 function isGenericSocialPreview(preview: BoardLinkPreview): boolean {
-  const host = new URL(preview.url).hostname.replace(/^www\./, "");
+  const host = new URL(preview.url).hostname.replace(/^(?:www|m)\./, "");
   const title = (preview.title ?? "").trim().toLowerCase();
   if (host === "instagram.com") {
     return (
       !preview.imageUrl &&
-      (title === "instagram" || title === "login • instagram" || title === host)
+      (title === "instagram" ||
+        title === "login • instagram" ||
+        title.includes("log in to instagram") ||
+        title === host)
     );
   }
   if (host === "x.com" || host === "twitter.com") {
@@ -427,8 +433,9 @@ export async function previewLink(
   rawUrl: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<BoardLinkPreview | null> {
-  const url = normalizeLinkUrl(rawUrl);
-  if (!url) return null;
+  const validated = normalizeLinkUrl(rawUrl);
+  if (!validated) return null;
+  const url = normalizeLinkUrl(cleanLinkUrl(validated)) ?? validated;
   const host = new URL(url).hostname.replace(/^www\./, "");
   const selectedPhoto = xPhotoSelection(url);
   const selectedImage = selectedPhoto

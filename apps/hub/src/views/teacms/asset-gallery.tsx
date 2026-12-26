@@ -1,5 +1,22 @@
 import { tokens } from "@harrhy/ui/theme";
-import { css, type Handle } from "remix/component";
+import { css, on, ref, type Handle } from "remix/component";
+
+export interface AssetUsageRef {
+  routeId: string;
+  title: string;
+  href: string;
+}
+
+export interface AssetCardItem {
+  name: string;
+  url: string;
+  kind: string;
+  size: number;
+  sizeLabel: string;
+  source: string;
+  copyText: string;
+  usedBy: AssetUsageRef[];
+}
 
 export const cmsAssetFilterBtnStyles = css({
   padding: "0.24rem 0.6rem",
@@ -114,154 +131,262 @@ const cmsAssetGallerySidebarStyles = css({
   },
 });
 
-export function TeaCmsAssetGallery(_handle: Handle) {
-  return () => (
-    <div
-      id="assets-gallery-stage"
-      role="dialog"
-      aria-modal="false"
-      aria-label="Expanded asset preview"
-      hidden
-      mix={cmsAssetGalleryBackdropStyles}
-    >
-      <section data-gallery-card="true" mix={cmsAssetGalleryDialogStyles}>
-        <div mix={cmsAssetGalleryHeaderStyles}>
-          <div
-            mix={css({
-              display: "flex",
-              alignItems: "center",
-              gap: "0.6rem",
-              minWidth: 0,
-            })}
-          >
-            <strong
-              id="assets-gallery-name"
-              mix={css({
-                fontFamily: tokens.font.mono,
-                fontSize: "0.8rem",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              })}
-            />
-            <span
-              id="assets-gallery-counter"
-              mix={css({
-                fontFamily: tokens.font.mono,
-                fontSize: "0.72rem",
-                color: tokens.muted,
-              })}
-            />
-          </div>
-          <div mix={css({ display: "flex", gap: "0.35rem" })}>
-            <button
-              type="button"
-              id="assets-gallery-prev"
-              mix={cmsAssetFilterBtnStyles}
-            >
-              Prev
-            </button>
-            <button
-              type="button"
-              id="assets-gallery-next"
-              mix={cmsAssetFilterBtnStyles}
-            >
-              Next
-            </button>
-            <button
-              type="button"
-              id="assets-gallery-close"
-              mix={cmsAssetFilterBtnStyles}
-            >
-              Close
-            </button>
-          </div>
-        </div>
-        <div mix={cmsAssetGalleryBodyStyles}>
-          <div id="assets-gallery-media" mix={cmsAssetGalleryMediaStyles} />
-          <aside mix={cmsAssetGallerySidebarStyles}>
-            <div mix={css({ display: "grid", gap: "0.25rem" })}>
-              <span
-                mix={css({
-                  fontSize: "0.7rem",
-                  textTransform: "uppercase",
-                  letterSpacing: "0.05em",
-                  color: tokens.muted,
-                })}
-              >
-                Details
-              </span>
-              <div
-                id="assets-gallery-details"
-                mix={css({
-                  fontSize: "0.78rem",
-                  color: tokens.ink,
-                  fontFamily: tokens.font.mono,
-                })}
-              />
-            </div>
+export interface TeaCmsAssetGalleryProps {
+  asset?: AssetCardItem | null;
+  index?: number;
+  total?: number;
+  copied?: boolean;
+  onPrev?: () => void;
+  onNext?: () => void;
+  onClose?: () => void;
+  onCopy?: (copyText: string) => void;
+  onDelete?: (assetName: string) => void;
+  onMediaRef?: (el: HTMLElement | null) => void;
+}
+
+export function TeaCmsAssetGallery(handle: Handle<TeaCmsAssetGalleryProps>) {
+  return () => {
+    const {
+      asset = null,
+      index = 0,
+      total = 0,
+      copied = false,
+      onPrev,
+      onNext,
+      onClose,
+      onCopy,
+      onDelete,
+      onMediaRef,
+    } = handle.props;
+
+    return (
+      <div
+        id="assets-gallery-stage"
+        role="dialog"
+        aria-modal="false"
+        aria-label="Expanded asset preview"
+        hidden={!asset}
+        mix={[
+          cmsAssetGalleryBackdropStyles,
+          on("click", (e) => {
+            if (e.target === e.currentTarget) {
+              onClose?.();
+            }
+          }),
+        ]}
+      >
+        <section data-gallery-card="true" mix={cmsAssetGalleryDialogStyles}>
+          <div mix={cmsAssetGalleryHeaderStyles}>
             <div
               mix={css({
                 display: "flex",
-                flexWrap: "wrap",
-                gap: "0.35rem",
+                alignItems: "center",
+                gap: "0.6rem",
+                minWidth: 0,
               })}
             >
-              <button
-                type="button"
-                id="assets-gallery-copy"
-                mix={cmsAssetFilterBtnStyles}
-              >
-                Copy link
-              </button>
-              <a
-                id="assets-gallery-raw"
-                href="#"
-                target="_blank"
-                rel="noreferrer"
-                mix={[cmsAssetFilterBtnStyles, css({ textDecoration: "none" })]}
-              >
-                Open raw
-              </a>
-              <button
-                type="button"
-                id="assets-gallery-delete"
-                hidden
-                mix={[
-                  cmsAssetFilterBtnStyles,
-                  css({
-                    color: tokens.danger,
-                    borderColor: tokens.danger,
-                  }),
-                ]}
-              >
-                Delete
-              </button>
-            </div>
-            <div mix={css({ display: "grid", gap: "0.4rem" })}>
-              <span
+              <strong
+                id="assets-gallery-name"
                 mix={css({
-                  fontSize: "0.7rem",
-                  textTransform: "uppercase",
-                  letterSpacing: "0.05em",
+                  fontFamily: tokens.font.mono,
+                  fontSize: "0.8rem",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                })}
+              >
+                {asset?.name ?? ""}
+              </strong>
+              <span
+                id="assets-gallery-counter"
+                mix={css({
+                  fontFamily: tokens.font.mono,
+                  fontSize: "0.72rem",
                   color: tokens.muted,
                 })}
               >
-                Used on
+                {asset && total > 0 ? `${index + 1} / ${total}` : ""}
               </span>
+            </div>
+            <div mix={css({ display: "flex", gap: "0.35rem" })}>
+              <button
+                type="button"
+                id="assets-gallery-prev"
+                mix={[cmsAssetFilterBtnStyles, on("click", () => onPrev?.())]}
+              >
+                Prev
+              </button>
+              <button
+                type="button"
+                id="assets-gallery-next"
+                mix={[cmsAssetFilterBtnStyles, on("click", () => onNext?.())]}
+              >
+                Next
+              </button>
+              <button
+                type="button"
+                id="assets-gallery-close"
+                mix={[cmsAssetFilterBtnStyles, on("click", () => onClose?.())]}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+          <div mix={cmsAssetGalleryBodyStyles}>
+            <div id="assets-gallery-media" mix={cmsAssetGalleryMediaStyles}>
+              {asset ? (
+                asset.kind === "image" ? (
+                  <img
+                    key={asset.url}
+                    src={asset.url}
+                    alt={asset.name}
+                    mix={ref((el, signal) => {
+                      onMediaRef?.(el);
+                      signal.addEventListener("abort", () =>
+                        onMediaRef?.(null),
+                      );
+                    })}
+                  />
+                ) : asset.kind === "video" ? (
+                  <video
+                    key={asset.url}
+                    src={asset.url}
+                    controls
+                    mix={ref((el, signal) => {
+                      onMediaRef?.(el);
+                      signal.addEventListener("abort", () =>
+                        onMediaRef?.(null),
+                      );
+                    })}
+                  />
+                ) : asset.kind === "audio" ? (
+                  <audio key={asset.url} src={asset.url} controls />
+                ) : (
+                  <div>{asset.name}</div>
+                )
+              ) : null}
+            </div>
+            <aside mix={cmsAssetGallerySidebarStyles}>
+              <div mix={css({ display: "grid", gap: "0.25rem" })}>
+                <span
+                  mix={css({
+                    fontSize: "0.7rem",
+                    textTransform: "uppercase",
+                    letterSpacing: "0.05em",
+                    color: tokens.muted,
+                  })}
+                >
+                  Details
+                </span>
+                <div
+                  id="assets-gallery-details"
+                  mix={css({
+                    fontSize: "0.78rem",
+                    color: tokens.ink,
+                    fontFamily: tokens.font.mono,
+                  })}
+                >
+                  {asset
+                    ? `${asset.kind.toUpperCase()} · ${asset.sizeLabel} · ${asset.source}`
+                    : ""}
+                </div>
+              </div>
               <div
-                id="assets-gallery-usage"
                 mix={css({
                   display: "flex",
-                  flexDirection: "column",
+                  flexWrap: "wrap",
                   gap: "0.35rem",
-                  fontSize: "0.8rem",
                 })}
-              />
-            </div>
-          </aside>
-        </div>
-      </section>
-    </div>
-  );
+              >
+                <button
+                  type="button"
+                  id="assets-gallery-copy"
+                  mix={[
+                    cmsAssetFilterBtnStyles,
+                    on("click", () => {
+                      if (asset) onCopy?.(asset.copyText);
+                    }),
+                  ]}
+                >
+                  {copied ? "Copied" : "Copy link"}
+                </button>
+                {asset ? (
+                  <a
+                    id="assets-gallery-raw"
+                    href={asset.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    mix={[
+                      cmsAssetFilterBtnStyles,
+                      css({ textDecoration: "none" }),
+                    ]}
+                  >
+                    Open raw
+                  </a>
+                ) : null}
+                {asset?.source === "uploaded" ? (
+                  <button
+                    type="button"
+                    id="assets-gallery-delete"
+                    mix={[
+                      cmsAssetFilterBtnStyles,
+                      css({
+                        color: tokens.danger,
+                        borderColor: tokens.danger,
+                      }),
+                      on("click", () => onDelete?.(asset.name)),
+                    ]}
+                  >
+                    Delete
+                  </button>
+                ) : null}
+              </div>
+              <div mix={css({ display: "grid", gap: "0.4rem" })}>
+                <span
+                  mix={css({
+                    fontSize: "0.7rem",
+                    textTransform: "uppercase",
+                    letterSpacing: "0.05em",
+                    color: tokens.muted,
+                  })}
+                >
+                  Used on
+                </span>
+                <div
+                  id="assets-gallery-usage"
+                  mix={css({
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.35rem",
+                    fontSize: "0.8rem",
+                  })}
+                >
+                  {asset ? (
+                    asset.usedBy.length === 0 ? (
+                      <span style={{ opacity: 0.75 }}>
+                        Orphaned — not referenced by any page.
+                      </span>
+                    ) : (
+                      asset.usedBy.map((usage) => (
+                        <a
+                          key={usage.routeId}
+                          href={usage.href}
+                          style={{
+                            color: "inherit",
+                            textDecoration: "underline",
+                          }}
+                        >
+                          {`${usage.title} (${usage.routeId})`}
+                        </a>
+                      ))
+                    )
+                  ) : null}
+                </div>
+              </div>
+            </aside>
+          </div>
+        </section>
+      </div>
+    );
+  };
 }

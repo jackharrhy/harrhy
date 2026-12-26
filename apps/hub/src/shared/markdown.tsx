@@ -1,5 +1,10 @@
+import { parseHttpUrl } from "@harrhy/orbit/std";
+import {
+  parseMediaSize,
+  sanitizeInlineStyle,
+  sanitizeProseLinkHref,
+} from "@harrhy/prose/markdown";
 import { css, type RemixNode } from "remix/component";
-import { parseMediaSize } from "@harrhy/prose/markdown";
 import { CodeBlock, type CodeToken } from "@harrhy/ui/code";
 import { highlightCode } from "@harrhy/ui/highlight";
 import { space } from "@harrhy/ui/spacing";
@@ -179,13 +184,8 @@ const youtubeEmbedWrapStyles = css({
 const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
 function extractYouTubeEmbedUrl(rawUrl: string): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl.trim());
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  const parsed = parseHttpUrl(rawUrl);
+  if (!parsed) return null;
   const host = parsed.hostname.toLowerCase();
   let videoId: string | null = null;
   if (host === "youtu.be") {
@@ -259,14 +259,7 @@ function encodeAssetPath(filename: string): string {
 }
 
 function isSafeHref(href: string): boolean {
-  const trimmed = href.trim().toLowerCase();
-  return (
-    trimmed.startsWith("http://") ||
-    trimmed.startsWith("https://") ||
-    trimmed.startsWith("/") ||
-    trimmed.startsWith("#") ||
-    trimmed.startsWith("mailto:")
-  );
+  return sanitizeProseLinkHref(href) !== null;
 }
 
 function renderEmbed(inner: string, key: string): RemixNode {
@@ -295,28 +288,17 @@ function renderEmbed(inner: string, key: string): RemixNode {
   );
 }
 
-const SAFE_INLINE_STYLE_PROPS = new Set([
-  "color",
-  "font-size",
-  "font-family",
-  "background-color",
-  "letter-spacing",
-  "text-decoration",
-]);
-
 function parseSafeInlineStyle(raw: string): Record<string, string> | undefined {
+  const sanitized = sanitizeInlineStyle(raw);
+  if (!sanitized) return undefined;
   const out: Record<string, string> = {};
-  for (const decl of raw.split(";")) {
+  for (const decl of sanitized.split(";")) {
     const idx = decl.indexOf(":");
     if (idx < 0) continue;
-    const prop = decl.slice(0, idx).trim().toLowerCase();
-    const val = decl.slice(idx + 1).trim();
-    if (!SAFE_INLINE_STYLE_PROPS.has(prop) || !val) continue;
-    if (/url\s*\(|expression\s*\(|javascript:/i.test(val)) continue;
-    const camel = prop.replace(/-([a-z])/g, (_, ch: string) =>
-      ch.toUpperCase(),
-    );
-    out[camel] = val;
+    const camel = decl
+      .slice(0, idx)
+      .replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase());
+    out[camel] = decl.slice(idx + 1);
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }

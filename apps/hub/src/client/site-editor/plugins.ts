@@ -1,23 +1,33 @@
 import { hoistStylesAndMorphChildren } from "./helpers.ts";
 
+export const PLUGIN_NAV_EVENT = "teacms:plugin-nav";
+
+export interface PluginNavDetail {
+  pathname: string;
+  pluginKey?: string;
+}
+
 export function initPluginFrames(): void {
-  // Progressive Frame navigation & in-place form actions for TeaCMS plugin panes.
-  // Full-slot interactive plugins (like Ref JSON Canvas) manage their own client runtime.
   const pluginFrame = document.getElementById("cms-plugin-frame");
   if (!pluginFrame || pluginFrame.dataset.pluginSlot === "full") return;
 
-  const loadPluginFrame = async (href: string, pushHistory: boolean) => {
+  const loadPluginFrame = async (
+    href: string,
+    pushHistory: boolean,
+    pluginKeyHint?: string,
+  ) => {
     const u = new URL(href, window.location.origin);
     const frameUrl = new URL(u.toString());
     frameUrl.searchParams.set("frame", "1");
     const res = await fetch(frameUrl.toString(), {
       headers: { "X-Remix-Frame": "cms-main" },
     });
-    if (!res.ok) {
+    const text = res.ok ? await res.text() : "";
+    if (!res.ok || text.includes('id="ref-app-root"')) {
       window.location.href = href;
       return;
     }
-    hoistStylesAndMorphChildren(pluginFrame, await res.text());
+    hoistStylesAndMorphChildren(pluginFrame, text);
     if (pushHistory) {
       window.history.pushState(
         { pluginFrame: true },
@@ -25,23 +35,30 @@ export function initPluginFrames(): void {
         u.pathname + u.search,
       );
     }
-    for (const link of document.querySelectorAll<HTMLAnchorElement>(
-      "a[data-cms-frame-link]",
-    )) {
-      const linkPath = new URL(link.href, window.location.origin).pathname;
-      if (linkPath === u.pathname) {
-        link.setAttribute("aria-current", "page");
-        const crumb = document.getElementById("cms-plugin-crumb");
-        if (crumb) {
-          crumb.textContent = (link.textContent ?? "")
-            .replace(/\s*\(\d+\)\s*$/, "")
-            .trim()
-            .toLowerCase();
-        }
-      } else {
-        link.removeAttribute("aria-current");
+    const segs = u.pathname.split("/").filter(Boolean);
+    const pluginsIdx = segs.indexOf("plugins");
+    const derivedKey =
+      pluginKeyHint ??
+      (pluginsIdx >= 0 && segs[pluginsIdx + 1] && segs[pluginsIdx + 2]
+        ? `${segs[pluginsIdx + 1]}:${segs[pluginsIdx + 2]}`
+        : undefined);
+    const crumb = document.getElementById("cms-plugin-crumb");
+    if (crumb && derivedKey) {
+      const activeLink = document.querySelector<HTMLAnchorElement>(
+        `a[data-plugin-key="${CSS.escape(derivedKey)}"]`,
+      );
+      if (activeLink) {
+        crumb.textContent = (activeLink.textContent ?? "")
+          .replace(/\s*\(\d+\)\s*$/, "")
+          .trim()
+          .toLowerCase();
       }
     }
+    window.dispatchEvent(
+      new CustomEvent<PluginNavDetail>(PLUGIN_NAV_EVENT, {
+        detail: { pathname: u.pathname, pluginKey: derivedKey },
+      }),
+    );
   };
 
   document.addEventListener("click", (e) => {
@@ -59,7 +76,7 @@ export function initPluginFrames(): void {
       return;
     }
     e.preventDefault();
-    void loadPluginFrame(link.href, true);
+    void loadPluginFrame(link.href, true, link.dataset.pluginKey);
   });
 
   pluginFrame.addEventListener("submit", (e) => {

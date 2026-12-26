@@ -1,10 +1,19 @@
-import { type FeedFetch } from "../feeds/fetch.ts";
+import type { FeedFetch } from "../feeds/fetch.ts";
+import {
+  campaignBodyToBlockHtml,
+  createListsNightmailMailer,
+  createListsOutboxMailer,
+  NightmailError,
+  type ListsMailer,
+  type ListsOutboxMessage,
+} from "../orbs/lists/nightmail.ts";
+
+export { campaignBodyToBlockHtml, NightmailError };
+export type PlowOutboxMessage = ListsOutboxMessage;
+
 /**
- * Nightmail (nightmail.dev) client for Where the Plow mail.
- *
- * Double opt-in is owned here: Nightmail sends our transactional confirmation
- * email, and only confirmed subscribers become members of the Nightmail list
- * that campaigns target (with consent evidence recorded on the contact).
+ * List-bound Nightmail adapter for Where the Plow mail, delegating all HTTP
+ * transport and dev-outbox recording to `orbs/lists/nightmail.ts`.
  */
 
 interface PlowConfirmationEmail {
@@ -41,17 +50,6 @@ export interface PlowMailer {
   sendCampaign(campaign: PlowCampaignSend): Promise<{ campaignId: string }>;
 }
 
-export class NightmailError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code: string | null,
-  ) {
-    super(message);
-    this.name = "NightmailError";
-  }
-}
-
 export interface NightmailConfig {
   readonly apiKey: string;
   readonly listId: string;
@@ -60,6 +58,9 @@ export interface NightmailConfig {
   readonly baseUrl?: string;
   readonly fetchFn?: FeedFetch;
 }
+
+const PLOW_LIST_NAME = "Where the Plow";
+const PLOW_UNSUBSCRIBE_SOURCE = "Where the Plow unsubscribe link";
 
 function renderConfirmationText(email: PlowConfirmationEmail): string {
   return [
@@ -74,218 +75,63 @@ function renderConfirmationText(email: PlowConfirmationEmail): string {
   ].join("\n");
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
-/** Plain-text campaign body → Nightmail block HTML (paragraphs only, escaped). */
-export function campaignBodyToBlockHtml(body: string): string {
-  return body
-    .trim()
-    .split(/\n{2,}/)
-    .map((para) => `<p>${escapeHtml(para.trim()).replaceAll("\n", "<br>")}</p>`)
-    .join("\n");
-}
-
-export function createNightmailMailer(config: NightmailConfig): PlowMailer {
-  const baseUrl = config.baseUrl ?? "https://nightmail.dev";
-  const fetchFn = config.fetchFn ?? fetch;
-
-  async function call<T>(
-    method: string,
-    path: string,
-    body?: unknown,
-    headers: Record<string, string> = {},
-  ): Promise<T> {
-    const res = await fetchFn(`${baseUrl}${path}`, {
-      method,
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        "Content-Type": "application/json",
-        ...headers,
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (res.status === 204) return undefined as T;
-    const payload = (await res.json().catch(() => null)) as
-      | (T & { error?: { code?: string; message?: string } })
-      | null;
-    if (!res.ok) {
-      throw new NightmailError(
-        payload?.error?.message ??
-          `Nightmail ${method} ${path} failed (${res.status})`,
-        res.status,
-        payload?.error?.code ?? null,
-      );
-    }
-    return payload as T;
-  }
-
-  async function findContactId(email: string): Promise<string | null> {
-    const found = await call<{ data: { id: string }[] }>(
-      "GET",
-      `/v1/contacts?email=${encodeURIComponent(email)}&limit=1`,
-    );
-    return found.data[0]?.id ?? null;
-  }
-
+function bindPlowMailer(
+  inner: ListsMailer,
+  defaults: { listId: string; from: string; fromName: string },
+): PlowMailer {
   return {
-    kind: "nightmail",
-
-    async sendConfirmation(email) {
-      const queued = await call<{ id: string }>(
-        "POST",
-        "/v1/emails/send",
-        {
-          from: config.from,
-          fromName: config.fromName,
-          to: email.to,
-          subject: "Confirm your Where the Plow signup",
-          text: renderConfirmationText(email),
-          kind: "transactional",
-          unsubscribe: { url: email.unsubscribeUrl },
-        },
-        { "Idempotency-Key": email.idempotencyKey },
-      );
-      return { id: queued.id };
-    },
-
-    async addToList(contact) {
-      let contactId: string;
-      try {
-        const created = await call<{ id: string }>("POST", "/v1/contacts", {
-          email: contact.email,
-          ...(contact.name ? { name: contact.name } : {}),
-          properties: contact.properties,
-          listIds: [config.listId],
-        });
-        contactId = created.id;
-      } catch (err) {
-        if (!(err instanceof NightmailError) || err.status !== 409) throw err;
-        const existing = await findContactId(contact.email);
-        if (!existing) throw err;
-        contactId = existing;
-        await call(
-          "POST",
-          `/v1/lists/${encodeURIComponent(config.listId)}/members`,
-          {
-            contactIds: [contactId],
-          },
-        );
-      }
-      await call(
-        "POST",
-        `/v1/contacts/${encodeURIComponent(contactId)}/consent`,
-        {
-          status: "subscribed",
-          source: contact.source.slice(0, 200),
-          evidence: contact.evidence.slice(0, 2000),
-          occurredAt: new Date(contact.occurredAt).toISOString(),
-          confirmResubscribe: true,
-        },
-      );
-      return { contactId };
-    },
-
-    async removeFromList(contactId, occurredAt) {
-      await call(
-        "POST",
-        `/v1/contacts/${encodeURIComponent(contactId)}/consent`,
-        {
-          status: "unsubscribed",
-          source: "Where the Plow unsubscribe link",
-          occurredAt: new Date(occurredAt).toISOString(),
-        },
-      );
-      await call(
-        "DELETE",
-        `/v1/lists/${encodeURIComponent(config.listId)}/members/${encodeURIComponent(contactId)}`,
-      ).catch((err: unknown) => {
-        if (!(err instanceof NightmailError) || err.status !== 404) throw err;
+    kind: inner.kind,
+    sendConfirmation(email) {
+      return inner.sendConfirmation({
+        ...email,
+        listName: PLOW_LIST_NAME,
+        from: defaults.from,
+        fromName: defaults.fromName,
+        text: renderConfirmationText(email),
       });
     },
-
-    async sendCampaign(campaign) {
-      const created = await call<{ id: string; revision: number }>(
-        "POST",
-        "/v1/campaigns",
-        {
-          name: campaign.name,
-          from: config.from,
-          fromName: config.fromName,
-          subject: campaign.subject,
-          html: campaign.html,
-          audience: { listId: config.listId },
-        },
-      );
-      await call(
-        "POST",
-        `/v1/campaigns/${encodeURIComponent(created.id)}/send`,
-        {
-          revision: created.revision,
-          ...(campaign.consentSource
-            ? { consent: { confirmed: true, source: campaign.consentSource } }
-            : {}),
-        },
-      );
-      return { campaignId: created.id };
+    addToList(contact) {
+      return inner.addToList({
+        ...contact,
+        nightmailListId: defaults.listId,
+      });
+    },
+    removeFromList(contactId, occurredAt) {
+      return inner.removeFromList({
+        nightmailListId: defaults.listId,
+        contactId,
+        occurredAt,
+        unsubscribeSource: PLOW_UNSUBSCRIBE_SOURCE,
+      });
+    },
+    sendCampaign(campaign) {
+      return inner.sendCampaign({
+        ...campaign,
+        nightmailListId: defaults.listId,
+        from: defaults.from,
+        fromName: defaults.fromName,
+      });
     },
   };
 }
 
-export interface PlowOutboxMessage {
-  readonly kind: "confirmation" | "list_add" | "list_remove" | "campaign";
-  readonly to?: string;
-  readonly subject?: string;
-  readonly body: string;
-  readonly at: number;
+export function createNightmailMailer(config: NightmailConfig): PlowMailer {
+  return bindPlowMailer(createListsNightmailMailer(config), config);
 }
 
 /** Local development / test mailer: records everything, sends nothing. */
 export function createOutboxMailer(now: () => number = Date.now) {
-  const messages: PlowOutboxMessage[] = [];
-  let seq = 0;
+  const inner = createListsOutboxMailer(now);
+  const bound = bindPlowMailer(inner, {
+    listId: "plow",
+    from: "plow@harrhy.xyz",
+    fromName: PLOW_LIST_NAME,
+  });
   const mailer: PlowMailer & {
     readonly messages: readonly PlowOutboxMessage[];
   } = {
-    kind: "outbox",
-    messages,
-    async sendConfirmation(email) {
-      messages.push({
-        kind: "confirmation",
-        to: email.to,
-        subject: "Confirm your Where the Plow signup",
-        body: renderConfirmationText(email),
-        at: now(),
-      });
-      return { id: `outbox-${++seq}` };
-    },
-    async addToList(contact) {
-      messages.push({
-        kind: "list_add",
-        to: contact.email,
-        body: contact.evidence,
-        at: now(),
-      });
-      return { contactId: `outbox-contact-${++seq}` };
-    },
-    async removeFromList(contactId) {
-      messages.push({ kind: "list_remove", body: contactId, at: now() });
-    },
-    async sendCampaign(campaign) {
-      messages.push({
-        kind: "campaign",
-        subject: campaign.subject,
-        body: campaign.html,
-        at: now(),
-      });
-      return { campaignId: `outbox-campaign-${++seq}` };
-    },
+    ...bound,
+    messages: inner.messages,
   };
   return mailer;
 }

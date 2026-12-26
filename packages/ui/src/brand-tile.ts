@@ -12,8 +12,7 @@ export interface BrandDomainSwitcherItem {
   readonly domain: string;
   readonly label: string;
   readonly href: string;
-  readonly emoji: string;
-  readonly color: string;
+  readonly iconUrl: string;
   readonly current: boolean;
 }
 
@@ -97,7 +96,8 @@ export function createBrandUrlHelpers<Id extends string>(
     const activeHost = requestUrl.hostname.trim().toLowerCase();
     return ids.map((id) => {
       const brand = siteBrands[id];
-      const domain = brandDomain(id, requestUrl, options?.baseDomain);
+      const origin = brandOrigin(id, requestUrl, options?.baseDomain);
+      const domain = new URL(origin).hostname;
       const href = brandHref(id, requestUrl, {
         manage: true,
         baseDomain: options?.baseDomain,
@@ -107,8 +107,7 @@ export function createBrandUrlHelpers<Id extends string>(
         domain,
         label: brand.label,
         href,
-        emoji: brand.emoji,
-        color: brand.color,
+        iconUrl: `${origin}/favicon.png`,
         current:
           options?.currentId === id || domain.toLowerCase() === activeHost,
       };

@@ -9,6 +9,7 @@
     "./brand-tile": "./src/brand-tile.ts",
     "./native": "./src/components.tsx",
     "./interactive": "./src/interactive.ts",
+    "./primitives": "./src/primitives.tsx",
     "./client": "./src/client.ts",
     "./combobox": "./src/combobox.tsx",
     "./copy-button": "./src/copy-button.tsx",

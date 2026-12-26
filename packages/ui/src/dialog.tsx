@@ -16,7 +16,9 @@ export interface DialogProps extends Omit<
 > {
   open: boolean;
   title: string;
-  description?: string;
+  description?: RemixNode;
+  /** Visually omit the built-in heading and body margin while keeping `aria-label={title}`. */
+  hideTitle?: boolean;
   children: RemixNode;
   onClose: (details: { reason: "cancel" | "native"; value: string }) => void;
   /** A selector within this dialog. Otherwise native autofocus rules apply. */
@@ -45,6 +47,7 @@ export function Dialog(handle: Handle<DialogProps>) {
       open: _open,
       title,
       description,
+      hideTitle = false,
       children,
       closedby,
       closedBy,
@@ -58,7 +61,8 @@ export function Dialog(handle: Handle<DialogProps>) {
       <dialog
         {...props}
         closedby={closedby ?? closedBy ?? "any"}
-        aria-labelledby={titleId}
+        aria-label={hideTitle ? title : props["aria-label"]}
+        aria-labelledby={hideTitle ? undefined : titleId}
         aria-describedby={mergeIds(
           props["aria-describedby"],
           description ? descriptionId : undefined,
@@ -100,20 +104,29 @@ export function Dialog(handle: Handle<DialogProps>) {
           }),
         ]}
       >
-        <h2 id={titleId} mix={titleStyles}>
-          {title}
-        </h2>
-        {description && (
-          <p
-            id={descriptionId}
-            mix={css({ margin: `${space(1)} 0 0`, color: "var(--hui-muted)" })}
-          >
-            {description}
-          </p>
+        {hideTitle ? (
+          children
+        ) : (
+          <>
+            <h2 id={titleId} mix={titleStyles}>
+              {title}
+            </h2>
+            {description && (
+              <p
+                id={descriptionId}
+                mix={css({
+                  margin: `${space(1)} 0 0`,
+                  color: "var(--hui-muted)",
+                })}
+              >
+                {description}
+              </p>
+            )}
+            <div mix={css({ marginTop: space(2), "& > form": { margin: 0 } })}>
+              {children}
+            </div>
+          </>
         )}
-        <div mix={css({ marginTop: space(2), "& > form": { margin: 0 } })}>
-          {children}
-        </div>
       </dialog>
     );
   };

@@ -1,3 +1,4 @@
+import { safeJsonForScript } from "@harrhy/orbit/std";
 import { unsafeHTML } from "remix/component";
 import { renderToString } from "remix/component/server";
 import type { Row } from "../../fourm/types.ts";
@@ -25,7 +26,7 @@ export function rawMemberPage(
     String(record.content_format),
   );
   if (data) {
-    const snippet = `<script>window.__4ORM = ${JSON.stringify(data).replaceAll("<", "\\u003c")};</script>`;
+    const snippet = `<script>window.__4ORM = ${safeJsonForScript(data)};</script>`;
     const head = ["<head>", "<HEAD>", "<head >"].find((tag) =>
       html.includes(tag),
     );

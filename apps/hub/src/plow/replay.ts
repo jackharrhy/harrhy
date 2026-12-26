@@ -4,7 +4,10 @@
  * forward, visits play at a steady pace). Pure, shared by browser and tests.
  */
 
+import { formatDuration } from "@harrhy/orbit/std";
 import { inBbox, parseBbox, type PlowBbox } from "./coverage.ts";
+
+export { formatDuration };
 
 export type ReplayAspect = "16:9" | "1:1" | "9:16";
 export type ReplayPacing = "smart" | "uniform";
@@ -292,11 +295,4 @@ export function videoTimeAt(
     }
   }
   return timeline.at(-1)!.videoEnd;
-}
-
-export function formatDuration(ms: number): string {
-  const mins = Math.round(ms / 60_000);
-  if (mins < 60) return `${mins}m`;
-  const h = Math.floor(mins / 60);
-  return mins % 60 ? `${h}h ${mins % 60}m` : `${h}h`;
 }

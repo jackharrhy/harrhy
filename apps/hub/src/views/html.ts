@@ -1,5 +1,6 @@
 import { type RemixNode } from "remix/component";
 import { renderToString } from "remix/component/server";
+import { createHtmlResponse } from "remix/response/html";
 import { displayHandle } from "@harrhy/atproto";
 import {
   composeTheme,
@@ -26,8 +27,7 @@ export async function renderHtml(
   node: RemixNode,
   status = 200,
 ): Promise<Response> {
-  const html = await renderToString(node);
-  return new Response(`<!doctype html>${html}`, {
+  return createHtmlResponse(`<!doctype html>${await renderToString(node)}`, {
     status,
     headers: {
       "Content-Type": "text/html; charset=utf-8",

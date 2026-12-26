@@ -1,9 +1,246 @@
+import {
+  CacheControl,
+  type CacheControlInit,
+} from "remix/headers/cache-control";
+import { ContentDisposition } from "remix/headers/content-disposition";
+import { ContentSecurityPolicy } from "remix/headers/content-security-policy";
+import { ContentType } from "remix/headers/content-type";
+import { cop, type CopOptions } from "remix/middleware/cop";
+import type { Middleware, RequestContext } from "remix/router";
+
 export const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers":
     "Content-Type, Authorization, Accept, Mcp-Session-Id, MCP-Protocol-Version",
 };
+
+export function resolvePublicRequestUrl(request: Request): URL {
+  const url = new URL(request.url);
+  const forwardedProto = request.headers
+    .get("X-Forwarded-Proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (forwardedProto === "https") {
+    url.protocol = "https:";
+    if (url.port === "80" || url.port === "443") url.port = "";
+  }
+  return url;
+}
+
+export interface CrossOriginGuardOptions extends CopOptions {
+  /**
+   * When set, only enforces cross-origin checks on requests carrying a matching cookie
+   * (allowing cookieless public POST endpoints while protecting ambient-cookie auth).
+   */
+  readonly cookiePattern?: RegExp;
+  /**
+   * Exempt requests authenticated with an explicit `Authorization: Bearer <token>` header.
+   * Defaults to `true`.
+   */
+  readonly allowBearer?: boolean;
+  /**
+   * Additional pathnames treated as WebSocket endpoints alongside `Upgrade: websocket`.
+   */
+  readonly websocketPaths?: readonly string[];
+}
+
+export interface CrossOriginGuard {
+  readonly check: (request: Request, url?: URL) => Response | null;
+  readonly middleware: Middleware;
+}
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const COP_OK = new Response(null, { status: 200 });
+const BEARER_HEADER_RE = /^Bearer\s+\S/;
+
+export function createCrossOriginGuard(
+  options: CrossOriginGuardOptions = {},
+): CrossOriginGuard {
+  const allowBearer = options.allowBearer ?? true;
+  const wsPaths = options.websocketPaths
+    ? new Set(options.websocketPaths)
+    : null;
+  let lastDenied: Response | null = null;
+  const copMiddleware = cop({
+    trustedOrigins: options.trustedOrigins,
+    insecureBypassPatterns: options.insecureBypassPatterns,
+    onDeny: (reason, ctx) => {
+      const res = options.onDeny
+        ? options.onDeny(reason, ctx)
+        : new Response("Cross-origin request blocked", { status: 403 });
+      if (res instanceof Response) lastDenied = res;
+      return res;
+    },
+  });
+
+  function check(
+    request: Request,
+    url: URL = resolvePublicRequestUrl(request),
+  ): Response | null {
+    const method = request.method.toUpperCase();
+    const isWebSocket =
+      request.headers.get("Upgrade")?.toLowerCase() === "websocket" ||
+      Boolean(wsPaths?.has(url.pathname));
+    if (!isWebSocket && SAFE_METHODS.has(method)) return null;
+
+    if (
+      allowBearer &&
+      BEARER_HEADER_RE.test(request.headers.get("Authorization") ?? "")
+    ) {
+      return null;
+    }
+
+    if (
+      options.cookiePattern &&
+      !options.cookiePattern.test(request.headers.get("Cookie") ?? "")
+    ) {
+      return null;
+    }
+
+    const rawOrigin = request.headers.get("Origin")?.trim() ?? "";
+    let headers = request.headers;
+    if (rawOrigin !== "" && rawOrigin !== url.origin) {
+      headers = new Headers(request.headers);
+      headers.set("Sec-Fetch-Site", "cross-site");
+    }
+    const copRequest =
+      isWebSocket && SAFE_METHODS.has(method)
+        ? ({ method: "POST" } as Request)
+        : request;
+
+    lastDenied = null;
+    let allowed = false;
+    void copMiddleware(
+      { request: copRequest, headers, url } as RequestContext<any, any>,
+      async () => {
+        allowed = true;
+        return COP_OK;
+      },
+    );
+    if (allowed) return null;
+    const denied = lastDenied;
+    lastDenied = null;
+    return (
+      denied ?? new Response("Cross-origin request blocked", { status: 403 })
+    );
+  }
+
+  const middleware: Middleware = (context, next) => {
+    const blocked = check(
+      context.request,
+      resolvePublicRequestUrl(context.request),
+    );
+    return blocked ?? next();
+  };
+
+  return { check, middleware };
+}
+
+export const ACTIVE_ASSET_MIME_TYPES = new Set<string>([
+  "text/html",
+  "application/xhtml+xml",
+  "image/svg+xml",
+  "text/xml",
+  "application/xml",
+  "text/javascript",
+  "application/javascript",
+  "application/x-javascript",
+  "text/ecmascript",
+  "application/ecmascript",
+]);
+
+export const ACTIVE_ASSET_EXTENSIONS = new Set<string>([
+  ".html",
+  ".htm",
+  ".xhtml",
+  ".shtml",
+  ".mht",
+  ".mhtml",
+  ".svg",
+  ".svgz",
+  ".xml",
+  ".xsl",
+  ".js",
+  ".mjs",
+  ".cjs",
+]);
+
+export function extractAssetExtension(candidate: string): string {
+  const trimmed = candidate
+    .trim()
+    .toLowerCase()
+    .replace(/[./\\]+$/, "");
+  const leaf = trimmed.slice(
+    Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\")) + 1,
+  );
+  const dot = leaf.lastIndexOf(".");
+  return dot >= 0 ? leaf.slice(dot) : "";
+}
+
+export function isActiveAssetType(input: {
+  readonly filename?: string | null;
+  readonly contentType?: string | null;
+}): boolean {
+  if (input.contentType) {
+    const baseMime = (
+      ContentType.from(input.contentType).mediaType ?? ""
+    ).toLowerCase();
+    if (ACTIVE_ASSET_MIME_TYPES.has(baseMime) || baseMime.endsWith("+xml")) {
+      return true;
+    }
+  }
+  if (input.filename) {
+    const ext = extractAssetExtension(input.filename);
+    if (ext && ACTIVE_ASSET_EXTENSIONS.has(ext)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const SANDBOX_ASSET_CSP = new ContentSecurityPolicy({
+  defaultSrc: ["'none'"],
+  sandbox: [],
+}).toString();
+
+const ATTACHMENT_DISPOSITION = new ContentDisposition({
+  type: "attachment",
+}).toString();
+
+export interface SandboxedAssetHeaderOptions {
+  readonly contentType?: string | null;
+  readonly filename?: string | null;
+  readonly cacheControl?: string | CacheControlInit;
+}
+
+export function applySandboxedAssetHeaders(
+  headers: Headers,
+  options: SandboxedAssetHeaderOptions = {},
+): Headers {
+  const rawType = options.contentType?.trim() || "application/octet-stream";
+  const resolvedContentType =
+    ContentType.from(rawType).toString() || "application/octet-stream";
+  headers.set("Content-Type", resolvedContentType);
+  if (options.cacheControl !== undefined) {
+    headers.set(
+      "Cache-Control",
+      new CacheControl(options.cacheControl).toString(),
+    );
+  }
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Content-Security-Policy", SANDBOX_ASSET_CSP);
+  if (
+    isActiveAssetType({
+      filename: options.filename,
+      contentType: resolvedContentType,
+    })
+  ) {
+    headers.set("Content-Disposition", ATTACHMENT_DISPOSITION);
+  }
+  return headers;
+}
 
 export function withCors(response: Response): Response {
   const headers = new Headers(response.headers);

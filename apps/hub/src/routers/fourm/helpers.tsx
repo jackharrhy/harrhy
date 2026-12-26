@@ -2,6 +2,7 @@ import type { PdsSession } from "@harrhy/atproto";
 import { redirectToAuthBounce } from "@harrhy/orbit/http";
 import type { RemixNode } from "remix/component";
 import { renderToString } from "remix/component/server";
+import { createHtmlResponse } from "remix/response/html";
 import type { Action, RequestContext } from "remix/router";
 import { get, post, put, route } from "remix/routes";
 import type { HubEnv } from "../../env.ts";
@@ -183,10 +184,7 @@ function verifyAdminBearer(
 }
 
 export function htmlResponse(body: string, status = 200): Response {
-  const content = body.trimStart().toLowerCase().startsWith("<!doctype")
-    ? body
-    : `<!doctype html>\n${body}`;
-  return new Response(content, {
+  return createHtmlResponse(body, {
     status,
     headers: { "Content-Type": "text/html; charset=utf-8" },
   });
@@ -220,48 +218,6 @@ export function notMemberResponse(): Response {
   return new Response("Your account is not a 4orm member yet.", {
     status: 403,
   });
-}
-
-const ACTIVE_UPLOAD_MIME_TYPES = new Set([
-  "text/html",
-  "application/xhtml+xml",
-  "image/svg+xml",
-  "text/xml",
-  "application/xml",
-  "text/javascript",
-  "application/javascript",
-  "application/x-javascript",
-  "application/ecmascript",
-]);
-
-const ACTIVE_UPLOAD_EXTENSIONS = new Set([
-  ".html",
-  ".htm",
-  ".xhtml",
-  ".svg",
-  ".svgz",
-  ".xml",
-  ".xsl",
-  ".js",
-  ".mjs",
-  ".cjs",
-  ".mht",
-  ".mhtml",
-]);
-
-export function isActiveUploadType(
-  filenameOrKey: string,
-  contentType?: string | null,
-): boolean {
-  const baseMime =
-    (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-  if (ACTIVE_UPLOAD_MIME_TYPES.has(baseMime)) return true;
-  const dot = filenameOrKey.lastIndexOf(".");
-  if (dot >= 0) {
-    const ext = filenameOrKey.slice(dot).toLowerCase();
-    if (ACTIVE_UPLOAD_EXTENSIONS.has(ext)) return true;
-  }
-  return false;
 }
 
 export function escapeHtml(value: string): string {

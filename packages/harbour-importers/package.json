@@ -16,6 +16,7 @@
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {
+    "@harrhy/orbit": "workspace:*",
     "linkedom": "^0.18.15"
   },
   "devDependencies": {

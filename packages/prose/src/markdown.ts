@@ -1,3 +1,7 @@
+import { escapeHtml, parseHttpUrl, slugify } from "@harrhy/orbit/std";
+
+export { escapeHtml };
+
 const VIDEO_EXTS = new Set([".mp4", ".webm", ".mov", ".m4v"]);
 
 export function isVideoFilename(filename: string): boolean {
@@ -45,27 +49,9 @@ export function slugifyWikilinkTarget(rawTarget: string): string {
     .replace(/\.(md|mdx)$/i, "");
   return target
     .split("/")
-    .map((seg) =>
-      seg
-        .normalize("NFKD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .replace(/&/g, " and ")
-        .replace(/['’]/g, "")
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, ""),
-    )
+    .map((seg) => slugify(seg.replace(/&/g, " and ").replace(/['’]/g, "")))
     .filter(Boolean)
     .join("/");
-}
-
-export function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 function stripControlChars(raw: string): string {
@@ -92,17 +78,13 @@ export function sanitizeProseLinkHref(raw: string): string | null {
       return null;
     }
   }
-  try {
-    const parsed = new URL(cleaned);
-    if (
-      parsed.protocol === "http:" ||
-      parsed.protocol === "https:" ||
-      parsed.protocol === "mailto:"
-    ) {
-      return cleaned;
+  if (parseHttpUrl(cleaned)) return cleaned;
+  if (/^mailto:/i.test(cleaned)) {
+    try {
+      return new URL(cleaned).protocol === "mailto:" ? cleaned : null;
+    } catch {
+      return null;
     }
-  } catch {
-    return null;
   }
   return null;
 }

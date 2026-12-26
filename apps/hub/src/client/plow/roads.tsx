@@ -53,24 +53,28 @@ const FRESHNESS: maplibregl.ExpressionSpecification = [
 /** Layers that must win a click over a road underneath them. */
 const ABOVE = ["plow-live", "plow-cameras"];
 
+export interface RoadsHooks {
+  beforeOpen(): void;
+  beforeId: string;
+  overlays: Overlays;
+  enabled?: boolean;
+  onUnavailable?: () => void;
+}
+
+export interface RoadsLayer {
+  close(): void;
+  setVisible(on: boolean): void;
+  setEnabled(on: boolean): void;
+}
+
 export function installRoads(
   map: maplibregl.Map,
-  hooks: { beforeOpen(): void; beforeId: string; overlays: Overlays },
-): { close(): void; setVisible(on: boolean): void } {
+  hooks: RoadsHooks,
+): RoadsLayer {
   let popup: maplibregl.Popup | null = null;
   let visible = true;
+  let enabled = hooks.enabled ?? true;
   let available = false;
-  const legend = document.getElementById("plow-roads-legend");
-  const toggle = document.getElementById(
-    "plow-roads-toggle",
-  ) as HTMLInputElement | null;
-
-  try {
-    if (toggle && localStorage.getItem("plow:roads") === "off")
-      toggle.checked = false;
-  } catch {
-    // Storage blocked; default on.
-  }
 
   const style = document.createElement("style");
   style.textContent = ROADS_CSS;
@@ -150,8 +154,7 @@ export function installRoads(
   );
 
   function apply() {
-    const v =
-      visible && available && (toggle?.checked ?? true) ? "visible" : "none";
+    const v = visible && available && enabled ? "visible" : "none";
     map.setLayoutProperty("plow-roads", "visibility", v);
     map.setLayoutProperty("plow-road-events", "visibility", v);
     if (v === "none") close();
@@ -165,7 +168,7 @@ export function installRoads(
       ]);
       // 503: this server has no 511 key. Hide the legend and stop asking.
       if (roads.status === 503) {
-        if (legend) legend.hidden = true;
+        hooks.onUnavailable?.();
         return false;
       }
       if (roads.ok) {
@@ -197,15 +200,6 @@ export function installRoads(
   }
   void load().then((more) => {
     if (more) window.setInterval(() => void load(), 5 * 60_000);
-  });
-
-  toggle?.addEventListener("change", () => {
-    try {
-      localStorage.setItem("plow:roads", toggle.checked ? "on" : "off");
-    } catch {
-      // Not remembered; still applied.
-    }
-    apply();
   });
 
   function close() {
@@ -310,6 +304,10 @@ export function installRoads(
     close,
     setVisible(on) {
       visible = on;
+      apply();
+    },
+    setEnabled(on) {
+      enabled = on;
       apply();
     },
   };

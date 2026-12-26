@@ -5,7 +5,7 @@ import {
   studioTopSlashStyles,
 } from "@harrhy/ui/studio";
 import { themeRoot, themeStyles } from "@harrhy/ui/theme";
-import { unsafeHTML, type Handle } from "remix/component";
+import { css, unsafeHTML, type Handle } from "remix/component";
 import type { GardenNote } from "../../shared/garden.ts";
 import type { SiteKit } from "../../shared/sites.ts";
 import type { SiteStorageStats } from "../../site-adapter.ts";
@@ -21,6 +21,18 @@ import {
   cmsBodyStyles,
   cmsTopLinkStyles,
 } from "./styles.ts";
+
+const cmsFullPluginMainStyles = css({
+  gridColumn: "1 / -1",
+  display: "flex",
+  flexDirection: "column",
+  height: "100%",
+  minHeight: 0,
+  minWidth: 0,
+  padding: 0,
+  overflow: "hidden",
+  maxWidth: "none",
+});
 
 export function TeaCmsPluginPage(
   handle: Handle<{
@@ -101,11 +113,10 @@ export function TeaCmsPluginPage(
             <main
               id="cms-plugin-frame"
               data-plugin-slot={slot}
-              mix={cmsAssetsMainStyles}
-              style={
+              mix={
                 collapseSidebar
-                  ? "grid-column:1 / -1;padding:0;overflow:hidden;max-width:none"
-                  : undefined
+                  ? [cmsAssetsMainStyles, cmsFullPluginMainStyles]
+                  : cmsAssetsMainStyles
               }
               innerHTML={unsafeHTML(props.fragmentHtml)}
             />

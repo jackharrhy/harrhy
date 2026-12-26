@@ -1,41 +1,54 @@
-import { navigate } from "remix/component";
+export const HARBOUR_MANAGE_CLIENT_URL = "/assets/harbour-manage-client.js";
 
-function initCropperRoot(root: HTMLElement): void {
-  if (root.dataset.cropBound === "1") return;
-  root.dataset.cropBound = "1";
+export type CropBg = "transparent" | "#ffffff" | "#18181b";
+type CropFitMode = "fit" | "fill";
 
-  const uploadPath = root.dataset.uploadPath || "/manage/upload";
-  const folder = root.dataset.folder || "entities";
-  const slug = root.dataset.slug || "image";
-  const replaceKey = root.dataset.replaceKey || "";
-  const outW = Number(root.dataset.outW || "512");
-  const outH = Number(root.dataset.outH || "512");
-  let currentUrl = root.dataset.currentUrl || "";
+interface CropZoomBounds {
+  min: number;
+  max: number;
+  step: number;
+}
 
-  const compact = root.querySelector<HTMLElement>("[data-crop-compact]");
-  const workspace = root.querySelector<HTMLElement>("[data-crop-workspace]");
-  const openBtn = root.querySelector<HTMLButtonElement>("[data-crop-open]");
-  const cancelBtn = root.querySelector<HTMLButtonElement>("[data-crop-cancel]");
-  const clearBtn = root.querySelector<HTMLButtonElement>("[data-crop-clear]");
-  const fileInputs = root.querySelectorAll<HTMLInputElement>(
-    "[data-crop-file], [data-crop-file-alt]",
-  );
-  const hiddenInput = root.querySelector<HTMLInputElement>("[data-crop-input]");
-  const statusEl = root.querySelector<HTMLElement>("[data-crop-status]");
-  const thumbEl = root.querySelector<HTMLElement>("[data-crop-current-thumb]");
-  const canvas = root.querySelector<HTMLCanvasElement>("[data-crop-canvas]");
-  const zoomInput = root.querySelector<HTMLInputElement>("[data-crop-zoom]");
-  const uploadBtn = root.querySelector<HTMLButtonElement>("[data-crop-upload]");
-  const uploadMsg = root.querySelector<HTMLElement>("[data-crop-upload-msg]");
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
+interface CropUploadOptions {
+  uploadPath: string;
+  folder: string;
+  slug: string;
+  replaceKey: string;
+  outW: number;
+  outH: number;
+  signal?: AbortSignal;
+}
 
+interface CropStageCallbacks {
+  getOutSize(): { outW: number; outH: number };
+  onZoomChange(zoom: number, bounds?: CropZoomBounds): void;
+  onImageError(): void;
+}
+
+interface CropStageController {
+  attach(canvas: HTMLCanvasElement, signal: AbortSignal): void;
+  loadSrc(src: string, fromUserFile: boolean): void;
+  fit(mode: CropFitMode): void;
+  setZoom(nextZoom: number): void;
+  setBg(nextBg: CropBg): void;
+  clear(): void;
+  hasImage(): boolean;
+  exportAndUpload(options: CropUploadOptions): Promise<string>;
+}
+
+export function createCropStageController(
+  callbacks: CropStageCallbacks,
+): CropStageController {
+  let canvas: HTMLCanvasElement | null = null;
+  let ctx: CanvasRenderingContext2D | null = null;
   let img: HTMLImageElement | null = null;
+  let pendingLoad: { src: string; fromUserFile: boolean } | null = null;
+  let loadSeq = 0;
+
   let zoom = 1;
   let panX = 0;
   let panY = 0;
-  let bg = "transparent";
+  let bg: CropBg = "transparent";
   let dragging = false;
   let startX = 0;
   let startY = 0;
@@ -46,14 +59,15 @@ function initCropperRoot(root: HTMLElement): void {
     targetCtx: CanvasRenderingContext2D,
     w: number,
     h: number,
+    stageWidth: number,
   ): void {
     targetCtx.clearRect(0, 0, w, h);
     if (bg !== "transparent") {
       targetCtx.fillStyle = bg;
       targetCtx.fillRect(0, 0, w, h);
     }
-    if (!img || !canvas) return;
-    const ratio = w / canvas.width;
+    if (!img || stageWidth <= 0) return;
+    const ratio = w / stageWidth;
     const drawW = img.naturalWidth * zoom * ratio;
     const drawH = img.naturalHeight * zoom * ratio;
     const dx = (w - drawW) / 2 + panX * ratio;
@@ -65,30 +79,27 @@ function initCropperRoot(root: HTMLElement): void {
 
   function draw(): void {
     if (!ctx || !canvas) return;
-    renderToCanvas(ctx, canvas.width, canvas.height);
+    renderToCanvas(ctx, canvas.width, canvas.height, canvas.width);
   }
 
-  function fitImage(mode: "fit" | "fill"): void {
+  function fit(mode: CropFitMode): void {
     if (!img || !canvas) return;
-    const scaleX = canvas.width / img.naturalWidth;
-    const scaleY = canvas.height / img.naturalHeight;
+    const scaleX = canvas.width / Math.max(1, img.naturalWidth);
+    const scaleY = canvas.height / Math.max(1, img.naturalHeight);
     zoom =
       mode === "fill" ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY);
     panX = 0;
     panY = 0;
-    if (zoomInput) {
-      const minZ = Math.min(0.2, zoom * 0.4);
-      const maxZ = Math.max(3, zoom * 3);
-      zoomInput.min = String(minZ);
-      zoomInput.max = String(maxZ);
-      zoomInput.step = String((maxZ - minZ) / 140);
-      zoomInput.value = String(zoom);
-    }
+    const min = Math.min(0.2, zoom * 0.4);
+    const max = Math.max(3, zoom * 3);
+    const step = (max - min) / 140;
     draw();
+    callbacks.onZoomChange(zoom, { min, max, step });
   }
 
-  function loadSrc(src: string, fromUserFile: boolean): void {
+  function startImageLoad(src: string, fromUserFile: boolean): void {
     if (!src) return;
+    const seq = ++loadSeq;
     const next = new Image();
     let resolved = src;
     if (!fromUserFile && src.startsWith("https://siliconharbour.dev/")) {
@@ -97,144 +108,138 @@ function initCropperRoot(root: HTMLElement): void {
       next.crossOrigin = "anonymous";
     }
     next.addEventListener("load", () => {
+      if (seq !== loadSeq) return;
       img = next;
-      fitImage(outW === outH ? "fit" : "fill");
+      const { outW, outH } = callbacks.getOutSize();
+      if (canvas) {
+        fit(outW === outH ? "fit" : "fill");
+      }
     });
     next.addEventListener("error", () => {
-      if (uploadMsg) uploadMsg.textContent = "Choose a file to crop.";
+      if (seq !== loadSeq) return;
+      callbacks.onImageError();
     });
     next.src = resolved;
   }
 
-  function openWorkspace(): void {
-    if (compact) compact.style.display = "none";
-    if (workspace) workspace.style.display = "";
-    if (!img && currentUrl) loadSrc(currentUrl, false);
-  }
-
-  function closeWorkspace(): void {
-    if (workspace) workspace.style.display = "none";
-    if (compact) compact.style.display = "";
-  }
-
-  openBtn?.addEventListener("click", openWorkspace);
-  cancelBtn?.addEventListener("click", closeWorkspace);
-
-  if (workspace && workspace.style.display !== "none" && currentUrl) {
-    loadSrc(currentUrl, false);
-  }
-
-  clearBtn?.addEventListener("click", () => {
-    if (hiddenInput) hiddenInput.value = "";
-    currentUrl = "";
-    img = null;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (thumbEl) {
-      const placeholder = document.createElement("span");
-      placeholder.style.fontSize = "0.7rem";
-      placeholder.style.fontFamily = "var(--hui-font-mono)";
-      placeholder.style.color = "var(--hui-muted)";
-      placeholder.textContent = "-";
-      thumbEl.replaceChildren(placeholder);
-    }
-    if (statusEl) statusEl.textContent = "Removed (save to apply)";
-  });
-
-  function handleFile(file: File | undefined): void {
-    if (!file) return;
-    openWorkspace();
-    loadSrc(URL.createObjectURL(file), true);
-    if (uploadMsg) uploadMsg.textContent = "Drag to pan, then click Apply";
-  }
-
-  for (const input of fileInputs) {
-    input.addEventListener("change", () => handleFile(input.files?.[0]));
-  }
-
-  root.addEventListener("dragover", (e) => e.preventDefault());
-  root.addEventListener("drop", (e) => {
-    e.preventDefault();
-    const f = e.dataTransfer?.files?.[0];
-    if (f?.type.startsWith("image/")) handleFile(f);
-  });
-
-  canvas.addEventListener("pointerdown", (e) => {
-    if (!img) return;
-    dragging = true;
-    startX = e.clientX;
-    startY = e.clientY;
-    basePanX = panX;
-    basePanY = panY;
-    canvas.setPointerCapture(e.pointerId);
-  });
-  canvas.addEventListener("pointermove", (e) => {
-    if (!dragging) return;
-    const rect = canvas.getBoundingClientRect();
-    const scale = canvas.width / Math.max(1, rect.width);
-    panX = basePanX + (e.clientX - startX) * scale;
-    panY = basePanY + (e.clientY - startY) * scale;
-    draw();
-  });
-  const endDrag = () => {
-    dragging = false;
-  };
-  canvas.addEventListener("pointerup", endDrag);
-  canvas.addEventListener("pointercancel", endDrag);
-
-  canvas.addEventListener(
-    "wheel",
-    (e) => {
-      if (!img) return;
-      e.preventDefault();
-      zoom = Math.max(0.1, Math.min(8, zoom * (e.deltaY < 0 ? 1.08 : 0.92)));
-      if (zoomInput) zoomInput.value = String(zoom);
-      draw();
-    },
-    { passive: false },
-  );
-
-  zoomInput?.addEventListener("input", () => {
-    zoom = Number(zoomInput.value) || 1;
-    draw();
-  });
-
-  for (const btn of root.querySelectorAll<HTMLButtonElement>(
-    "[data-crop-action]",
-  )) {
-    btn.addEventListener("click", () => {
-      fitImage(btn.dataset.cropAction === "fill" ? "fill" : "fit");
-    });
-  }
-
-  for (const btn of root.querySelectorAll<HTMLButtonElement>(
-    "[data-crop-bg]",
-  )) {
-    btn.addEventListener("click", () => {
-      bg = btn.dataset.cropBg || "transparent";
-      for (const b of root.querySelectorAll<HTMLButtonElement>(
-        "[data-crop-bg]",
-      )) {
-        if (b === btn) b.dataset.active = "true";
-        else delete b.dataset.active;
-      }
-      draw();
-    });
-  }
-
-  uploadBtn?.addEventListener("click", async () => {
-    if (!img) {
-      if (uploadMsg) uploadMsg.textContent = "Choose an image first.";
+  function loadSrc(src: string, fromUserFile: boolean): void {
+    if (!src) return;
+    if (!canvas) {
+      pendingLoad = { src, fromUserFile };
       return;
     }
-    uploadBtn.disabled = true;
-    if (uploadMsg) uploadMsg.textContent = "Saving…";
-    try {
+    pendingLoad = null;
+    startImageLoad(src, fromUserFile);
+  }
+
+  function attach(canvasEl: HTMLCanvasElement, signal: AbortSignal): void {
+    canvas = canvasEl;
+    ctx = canvasEl.getContext("2d");
+    dragging = false;
+
+    canvasEl.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (!img) return;
+        dragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        basePanX = panX;
+        basePanY = panY;
+        canvasEl.setPointerCapture(e.pointerId);
+      },
+      { signal },
+    );
+
+    canvasEl.addEventListener(
+      "pointermove",
+      (e) => {
+        if (!dragging || !canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        const scale = canvas.width / Math.max(1, rect.width);
+        panX = basePanX + (e.clientX - startX) * scale;
+        panY = basePanY + (e.clientY - startY) * scale;
+        draw();
+      },
+      { signal },
+    );
+
+    const endDrag = () => {
+      dragging = false;
+    };
+    canvasEl.addEventListener("pointerup", endDrag, { signal });
+    canvasEl.addEventListener("pointercancel", endDrag, { signal });
+
+    canvasEl.addEventListener(
+      "wheel",
+      (e) => {
+        if (!img) return;
+        e.preventDefault();
+        zoom = Math.max(0.1, Math.min(8, zoom * (e.deltaY < 0 ? 1.08 : 0.92)));
+        draw();
+        callbacks.onZoomChange(zoom);
+      },
+      { passive: false, signal },
+    );
+
+    signal.addEventListener(
+      "abort",
+      () => {
+        if (canvas === canvasEl) {
+          canvas = null;
+          ctx = null;
+          dragging = false;
+        }
+      },
+      { once: true },
+    );
+
+    if (pendingLoad) {
+      const next = pendingLoad;
+      pendingLoad = null;
+      startImageLoad(next.src, next.fromUserFile);
+    } else if (img) {
+      draw();
+    }
+  }
+
+  return {
+    attach,
+    loadSrc,
+    fit,
+    setZoom(nextZoom) {
+      zoom = nextZoom;
+      draw();
+    },
+    setBg(nextBg) {
+      bg = nextBg;
+      draw();
+    },
+    clear() {
+      loadSeq++;
+      pendingLoad = null;
+      img = null;
+      if (ctx && canvas) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    },
+    hasImage() {
+      return Boolean(img);
+    },
+    async exportAndUpload(options) {
+      if (!img) {
+        throw new Error("Choose an image first.");
+      }
+      const stageWidth =
+        canvas?.width ?? (options.outW > options.outH ? 480 : 296);
       const outCanvas = document.createElement("canvas");
-      outCanvas.width = outW;
-      outCanvas.height = outH;
+      outCanvas.width = options.outW;
+      outCanvas.height = options.outH;
       const outCtx = outCanvas.getContext("2d");
-      if (!outCtx) throw new Error("Canvas unavailable");
-      renderToCanvas(outCtx, outW, outH);
+      if (!outCtx) {
+        throw new Error("Canvas unavailable");
+      }
+      renderToCanvas(outCtx, options.outW, options.outH, stageWidth);
       const blob = await new Promise<Blob>((resolve, reject) => {
         outCanvas.toBlob(
           (b) => (b ? resolve(b) : reject(new Error("Export failed"))),
@@ -243,46 +248,22 @@ function initCropperRoot(root: HTMLElement): void {
         );
       });
       const fd = new FormData();
-      fd.append("file", blob, `${slug}.webp`);
-      fd.append("folder", folder);
-      fd.append("slug", slug);
-      if (replaceKey) fd.append("replace_key", replaceKey);
-      const res = await fetch(uploadPath, { method: "POST", body: fd });
+      fd.append("file", blob, `${options.slug}.webp`);
+      fd.append("folder", options.folder);
+      fd.append("slug", options.slug);
+      if (options.replaceKey) {
+        fd.append("replace_key", options.replaceKey);
+      }
+      const res = await fetch(options.uploadPath, {
+        method: "POST",
+        body: fd,
+        signal: options.signal,
+      });
       const json = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !json.url) throw new Error(json.error || "Upload failed");
-      currentUrl = json.url;
-      if (hiddenInput) hiddenInput.value = json.url;
-      if (thumbEl) {
-        const previewImg = document.createElement("img");
-        const sep = json.url.includes("?") ? "&" : "?";
-        previewImg.src = `${json.url}${sep}v=${Date.now()}`;
-        previewImg.alt = "";
-        previewImg.style.cssText =
-          "width:100%;height:100%;object-fit:cover;display:block";
-        thumbEl.replaceChildren(previewImg);
+      if (!res.ok || !json.url) {
+        throw new Error(json.error || "Upload failed");
       }
-      if (statusEl) statusEl.textContent = "Updated. Save the form to keep.";
-      if (uploadMsg) uploadMsg.textContent = "Saved";
-      if (replaceKey) {
-        await navigate(window.location.href, { history: "replace" });
-      } else {
-        closeWorkspace();
-      }
-    } catch (err) {
-      if (uploadMsg) {
-        uploadMsg.textContent =
-          err instanceof Error ? err.message : "Upload failed";
-      }
-    } finally {
-      uploadBtn.disabled = false;
-    }
-  });
-}
-
-export function hydrateMediaCroppers(): void {
-  for (const el of document.querySelectorAll<HTMLElement>(
-    "[data-harbour-cropper]",
-  )) {
-    initCropperRoot(el);
-  }
+      return json.url;
+    },
+  };
 }

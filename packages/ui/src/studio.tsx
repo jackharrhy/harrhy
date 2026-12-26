@@ -1,6 +1,27 @@
-import { css, type Handle, type RemixNode } from "remix/component";
+import {
+  clientEntry,
+  css,
+  navigate,
+  on,
+  ref,
+  type Handle,
+  type RemixNode,
+} from "remix/component";
 import { Badge, Button, ButtonLink, Input, Notice } from "./components.tsx";
+import { dismissOnOutsideOrEscape } from "./primitives.tsx";
 import { themeRoot, themeStyles, tokens, type ThemeTokens } from "./theme.ts";
+
+export const HUI_STUDIO_CLIENT_MODULE_URL = "/@harrhy/ui/studio.js";
+
+function isMobileStudioViewport(ownerDoc?: Document | null): boolean {
+  const win =
+    ownerDoc?.defaultView ??
+    (typeof window !== "undefined" ? window : undefined);
+  return (
+    typeof win?.matchMedia === "function" &&
+    win.matchMedia("(max-width: 52rem)").matches
+  );
+}
 
 export const studioBodyStyles = css({
   margin: 0,
@@ -14,7 +35,7 @@ export const studioBodyStyles = css({
   fontSize: "0.875rem",
 });
 
-const studioTopBarStyles = css({
+export const studioTopBarStyles = css({
   height: "2.75rem",
   flexShrink: 0,
   display: "flex",
@@ -27,14 +48,14 @@ const studioTopBarStyles = css({
   minWidth: 0,
 });
 
-const studioTopGroupStyles = css({
+export const studioTopGroupStyles = css({
   display: "flex",
   alignItems: "center",
   gap: "0.35rem",
   minWidth: 0,
 });
 
-const studioIconBtnStyles = css({
+export const studioIconBtnStyles = css({
   appearance: "none",
   border: `1px solid ${tokens.border}`,
   background: tokens.surface,
@@ -51,6 +72,26 @@ const studioIconBtnStyles = css({
     background: tokens.canvas,
   },
 });
+
+export function StudioSidebarToggleIcon(_handle: Handle) {
+  return () => (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M2.5 3.5h11v9h-11v-9ZM6 3.5v9"
+        stroke="currentColor"
+        strokeWidth="1.35"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export const studioTopSlashStyles = css({
   color: tokens.border,
@@ -76,8 +117,7 @@ export interface StudioDomainItem {
   domain: string;
   label: string;
   href: string;
-  emoji?: string;
-  color?: string;
+  iconUrl?: string;
   current?: boolean;
 }
 
@@ -190,18 +230,13 @@ const studioDomainItemStyles = css({
   },
 });
 
-const studioDomainTileStyles = css({
+const studioDomainIconStyles = css({
   width: "1.45rem",
   height: "1.45rem",
   borderRadius: "4px",
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  fontSize: "0.8rem",
-  lineHeight: 1,
+  objectFit: "contain",
   flexShrink: 0,
-  background: tokens.canvas,
-  border: "1px solid rgb(0 0 0 / 0.08)",
+  display: "block",
 });
 
 const studioDomainTextStyles = css({
@@ -240,87 +275,141 @@ const studioDomainCheckStyles = css({
   flexShrink: 0,
 });
 
-export function StudioDomainSwitcher(
-  handle: Handle<StudioDomainSwitcherProps>,
-) {
-  return () => {
-    const props = handle.props;
-    const items = props.items ?? [];
-    if (items.length <= 1) {
-      return (
-        <a href={props.homeHref ?? "/"} mix={studioDomainLinkStyles}>
-          {props.icon}
-          <span>{props.currentDomain}</span>
-        </a>
-      );
-    }
-    return (
-      <details data-hui-domain-switcher="" mix={studioDomainDetailsStyles}>
-        <summary
-          aria-label={`Switch domain (current: ${props.currentDomain})`}
-          mix={studioDomainSummaryStyles}
-        >
-          {props.icon}
-          <span>{props.currentDomain}</span>
-          <svg
-            data-domain-chevron=""
-            width="11"
-            height="11"
-            viewBox="0 0 12 12"
-            fill="none"
-            aria-hidden="true"
-            mix={studioDomainChevronStyles}
-          >
-            <path
-              d="M3 4.5 6 7.5 9 4.5"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </summary>
-        <div
-          role="menu"
-          aria-label="Switch domain"
-          mix={studioDomainMenuStyles}
-        >
-          {items.map((item) => (
-            <a
-              key={item.id}
-              role="menuitem"
-              href={item.href}
-              data-rmx-document=""
-              aria-current={item.current ? "page" : undefined}
-              mix={studioDomainItemStyles}
-            >
-              {item.emoji ? (
-                <span
-                  aria-hidden="true"
-                  mix={studioDomainTileStyles}
-                  style={item.color ? `background:${item.color}` : undefined}
-                >
-                  {item.emoji}
-                </span>
-              ) : null}
-              <span mix={studioDomainTextStyles}>
-                <span mix={studioDomainHostStyles}>{item.domain}</span>
-                <span mix={studioDomainLabelStyles}>{item.label}</span>
-              </span>
-              {item.current ? (
-                <span aria-hidden="true" mix={studioDomainCheckStyles}>
-                  ✓
-                </span>
-              ) : null}
-            </a>
-          ))}
-        </div>
-      </details>
-    );
-  };
-}
+export const StudioDomainSwitcher = clientEntry(
+  `${HUI_STUDIO_CLIENT_MODULE_URL}#StudioDomainSwitcher`,
+  function StudioDomainSwitcher(handle: Handle<StudioDomainSwitcherProps>) {
+    let isOpen = false;
+    let detailsEl: HTMLDetailsElement | null = null;
+    let summaryEl: HTMLElement | null = null;
 
-const studioWorkspaceGridStyles = css({
+    function closeMenu(): void {
+      if (!isOpen && !detailsEl?.open) return;
+      isOpen = false;
+      detailsEl?.removeAttribute("open");
+      handle.update();
+    }
+
+    return () => {
+      const props = handle.props;
+      const items = props.items ?? [];
+      if (items.length <= 1) {
+        return (
+          <a href={props.homeHref ?? "/"} mix={studioDomainLinkStyles}>
+            {props.icon}
+            <span>{props.currentDomain}</span>
+          </a>
+        );
+      }
+      return (
+        <details
+          data-hui-domain-switcher=""
+          open={isOpen || undefined}
+          mix={[
+            studioDomainDetailsStyles,
+            ref((node, signal) => {
+              detailsEl = node;
+              signal.addEventListener(
+                "abort",
+                () => {
+                  if (detailsEl === node) detailsEl = null;
+                },
+                { once: true },
+              );
+            }),
+            dismissOnOutsideOrEscape({
+              isOpen: () => isOpen || Boolean(detailsEl?.open),
+              returnFocusTo: () => summaryEl,
+              onDismiss: closeMenu,
+            }),
+            on("toggle", (event) => {
+              if (isOpen !== event.currentTarget.open) {
+                isOpen = event.currentTarget.open;
+                handle.update();
+              }
+            }),
+          ]}
+        >
+          <summary
+            aria-label={`Switch domain (current: ${props.currentDomain})`}
+            mix={[
+              studioDomainSummaryStyles,
+              ref((node, signal) => {
+                summaryEl = node;
+                signal.addEventListener(
+                  "abort",
+                  () => {
+                    if (summaryEl === node) summaryEl = null;
+                  },
+                  { once: true },
+                );
+              }),
+            ]}
+          >
+            {props.icon}
+            <span>{props.currentDomain}</span>
+            <svg
+              data-domain-chevron=""
+              width="11"
+              height="11"
+              viewBox="0 0 12 12"
+              fill="none"
+              aria-hidden="true"
+              mix={studioDomainChevronStyles}
+            >
+              <path
+                d="M3 4.5 6 7.5 9 4.5"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </summary>
+          <div
+            role="menu"
+            aria-label="Switch domain"
+            mix={studioDomainMenuStyles}
+          >
+            {items.map((item) => (
+              <a
+                key={item.id}
+                role="menuitem"
+                href={item.href}
+                data-rmx-document=""
+                aria-current={item.current ? "page" : undefined}
+                mix={studioDomainItemStyles}
+              >
+                {item.iconUrl ? (
+                  <img
+                    src={item.iconUrl}
+                    alt=""
+                    width={24}
+                    height={24}
+                    loading="lazy"
+                    decoding="async"
+                    aria-hidden="true"
+                    mix={studioDomainIconStyles}
+                  />
+                ) : null}
+                <span mix={studioDomainTextStyles}>
+                  <span mix={studioDomainHostStyles}>{item.domain}</span>
+                  <span mix={studioDomainLabelStyles}>{item.label}</span>
+                </span>
+                {item.current ? (
+                  <span aria-hidden="true" mix={studioDomainCheckStyles}>
+                    ✓
+                  </span>
+                ) : null}
+              </a>
+            ))}
+          </div>
+        </details>
+      );
+    };
+  },
+);
+
+export const studioWorkspaceGridStyles = css({
   flex: 1,
   minHeight: 0,
   position: "relative",
@@ -335,20 +424,22 @@ const studioWorkspaceGridStyles = css({
 });
 
 export const studioSidebarStyles = css({
+  width: "15.5rem",
+  flexShrink: 0,
   display: "flex",
   flexDirection: "column",
   minHeight: 0,
   background: tokens.canvas,
   borderRight: `1px solid ${tokens.border}`,
-  "[data-sidebar-collapsed='true'] &": {
+  "&[data-collapsed='true'], [data-sidebar-collapsed='true'] &": {
     display: "none",
   },
   "@media (max-width: 52rem)": {
-    "[data-sidebar-collapsed='true'] &": {
+    "&[data-collapsed='true'], [data-sidebar-collapsed='true'] &": {
       display: "flex",
     },
     position: "fixed",
-    top: "2.75rem",
+    top: "var(--hui-studio-drawer-top, 2.75rem)",
     bottom: 0,
     left: 0,
     width: "min(17.5rem, 85vw)",
@@ -357,27 +448,108 @@ export const studioSidebarStyles = css({
     transform: "translateX(-100%)",
     transition: "transform 160ms ease",
   },
-  "&[data-open='true']": {
+  "&[data-open='true'], [data-sidebar-open='true'] &": {
     "@media (max-width: 52rem)": {
       transform: "translateX(0)",
     },
   },
 });
 
-const studioSidebarBackdropStyles = css({
+export const studioSidebarBackdropStyles = css({
   display: "none",
   "@media (max-width: 52rem)": {
     position: "fixed",
-    inset: "2.75rem 0 0 0",
+    inset: "var(--hui-studio-drawer-top, 2.75rem) 0 0 0",
     background: "rgb(29 27 25 / 0.3)",
     zIndex: 35,
   },
-  "&[data-open='true']": {
+  "&[data-open='true'], [data-sidebar-open='true'] > &": {
     "@media (max-width: 52rem)": {
       display: "block",
     },
   },
 });
+
+export interface StudioSidebarDrawerProps {
+  id?: string;
+  backdropId?: string;
+  ariaLabel?: string;
+  open?: boolean;
+  collapsed?: boolean;
+  /** Top offset on mobile viewports (defaults to `"2.75rem"`; pass `"0"` for full-height panes). */
+  mobileTop?: string;
+  onClose?: () => void;
+  children: RemixNode;
+}
+
+export function StudioSidebarDrawer(handle: Handle<StudioSidebarDrawerProps>) {
+  return () => {
+    const {
+      id = "studio-sidebar",
+      backdropId = "studio-sidebar-backdrop",
+      ariaLabel,
+      open = false,
+      collapsed = false,
+      mobileTop,
+      onClose,
+      children,
+    } = handle.props;
+    const topStyle = mobileTop
+      ? `--hui-studio-drawer-top:${mobileTop}`
+      : undefined;
+
+    return (
+      <>
+        <div
+          id={backdropId}
+          data-studio-sidebar-backdrop=""
+          data-open={open ? "true" : "false"}
+          style={topStyle}
+          mix={[
+            studioSidebarBackdropStyles,
+            on("click", () => {
+              onClose?.();
+            }),
+          ]}
+        />
+        <aside
+          id={id}
+          data-studio-sidebar=""
+          aria-label={ariaLabel}
+          data-open={open ? "true" : "false"}
+          data-collapsed={collapsed ? "true" : "false"}
+          style={topStyle}
+          mix={[
+            studioSidebarStyles,
+            ref((node, signal) => {
+              const ownerDoc = node.ownerDocument;
+              if (!ownerDoc) return;
+              ownerDoc.addEventListener(
+                "keydown",
+                (event) => {
+                  if (
+                    event.key !== "Escape" ||
+                    event.defaultPrevented ||
+                    !handle.props.open ||
+                    !handle.props.onClose
+                  ) {
+                    return;
+                  }
+                  event.preventDefault();
+                  event.stopImmediatePropagation();
+                  handle.props.onClose();
+                },
+                { signal },
+              );
+            }),
+          ]}
+        >
+          {children}
+        </aside>
+      </>
+    );
+  };
+}
 
 export const studioSidebarFooterStyles = css({
   flexShrink: 0,
@@ -417,76 +589,175 @@ export interface StudioShellProps {
   workspaceId?: string;
   workspaceAttrs?: Record<string, string | undefined>;
   hideSidebar?: boolean;
+  /** Optional `sessionStorage` key used to persist desktop sidebar collapse state. */
+  storageKey?: string;
   sidebarToggleId?: string;
   sidebarBackdropId?: string;
   sidebarToggleLabel?: string;
 }
 
-export function StudioShell(handle: Handle<StudioShellProps>) {
-  return () => {
-    const props = handle.props;
-    const toggleId = props.sidebarToggleId ?? "studio-sidebar-toggle";
-    const backdropId = props.sidebarBackdropId ?? "studio-sidebar-backdrop";
-    const toggleLabel = props.sidebarToggleLabel ?? "Toggle sidebar";
-    return (
-      <>
-        <header mix={studioTopBarStyles}>
-          <div mix={studioTopGroupStyles}>
-            {!props.hideSidebar && (
-              <button
-                id={toggleId}
-                type="button"
-                data-studio-sidebar-toggle=""
-                aria-label={toggleLabel}
-                title={toggleLabel}
-                mix={studioIconBtnStyles}
-              >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M2.5 3.5h11v9h-11v-9ZM6 3.5v9"
-                    stroke="currentColor"
-                    strokeWidth="1.35"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
-            )}
-            {props.topLeft}
-          </div>
-          {props.topRight && (
-            <div mix={studioTopGroupStyles}>{props.topRight}</div>
-          )}
-        </header>
+export const StudioShell = clientEntry(
+  `${HUI_STUDIO_CLIENT_MODULE_URL}#StudioShell`,
+  function StudioShell(handle: Handle<StudioShellProps>) {
+    let desktopCollapsed = false;
+    let mobileOpen = false;
+    let storageHydrated = false;
 
-        <div
-          id={props.workspaceId}
-          data-workspace-grid="true"
-          data-sidebar-collapsed={props.hideSidebar ? "true" : undefined}
-          {...props.workspaceAttrs}
-          mix={studioWorkspaceGridStyles}
-        >
-          {!props.hideSidebar && (
-            <div
-              id={backdropId}
-              data-studio-sidebar-backdrop=""
-              data-open="false"
-              mix={studioSidebarBackdropStyles}
-            />
-          )}
-          {!props.hideSidebar && props.sidebar}
-          {props.children}
-        </div>
-      </>
-    );
-  };
-}
+    return () => {
+      const props = handle.props;
+      const toggleId = props.sidebarToggleId ?? "studio-sidebar-toggle";
+      const backdropId = props.sidebarBackdropId ?? "studio-sidebar-backdrop";
+      const toggleLabel = props.sidebarToggleLabel ?? "Toggle sidebar";
+
+      if (!storageHydrated && props.storageKey) {
+        handle.queueTask(() => {
+          if (storageHydrated) return;
+          storageHydrated = true;
+          if (!isMobileStudioViewport() && handle.props.storageKey) {
+            try {
+              if (
+                sessionStorage.getItem(handle.props.storageKey) === "true" &&
+                !desktopCollapsed
+              ) {
+                desktopCollapsed = true;
+                handle.update();
+              }
+            } catch {
+              // Ignore storage quota/privacy restrictions
+            }
+          }
+        });
+      }
+
+      const collapsed = Boolean(props.hideSidebar) || desktopCollapsed;
+      const expanded = isMobileStudioViewport() ? mobileOpen : !collapsed;
+
+      return (
+        <>
+          <header mix={studioTopBarStyles}>
+            <div mix={studioTopGroupStyles}>
+              {!props.hideSidebar && (
+                <button
+                  id={toggleId}
+                  type="button"
+                  data-studio-sidebar-toggle=""
+                  aria-label={toggleLabel}
+                  title={toggleLabel}
+                  aria-expanded={expanded}
+                  mix={[
+                    studioIconBtnStyles,
+                    on("click", (event) => {
+                      const ownerDoc = event.currentTarget.ownerDocument;
+                      if (isMobileStudioViewport(ownerDoc)) {
+                        mobileOpen = !mobileOpen;
+                      } else {
+                        desktopCollapsed = !desktopCollapsed;
+                        if (handle.props.storageKey) {
+                          try {
+                            sessionStorage.setItem(
+                              handle.props.storageKey,
+                              String(desktopCollapsed),
+                            );
+                          } catch {
+                            // Ignore storage restrictions
+                          }
+                        }
+                      }
+                      handle.update();
+                    }),
+                  ]}
+                >
+                  <StudioSidebarToggleIcon />
+                </button>
+              )}
+              {props.topLeft}
+            </div>
+            {props.topRight && (
+              <div mix={studioTopGroupStyles}>{props.topRight}</div>
+            )}
+          </header>
+
+          <div
+            id={props.workspaceId}
+            data-workspace-grid="true"
+            data-sidebar-collapsed={collapsed ? "true" : "false"}
+            data-sidebar-open={mobileOpen ? "true" : "false"}
+            {...props.workspaceAttrs}
+            mix={[
+              studioWorkspaceGridStyles,
+              ref((node, signal) => {
+                const ownerDoc = node.ownerDocument;
+                if (!ownerDoc) return;
+                ownerDoc.addEventListener(
+                  "keydown",
+                  (event) => {
+                    if (
+                      event.key !== "Escape" ||
+                      event.defaultPrevented ||
+                      !mobileOpen
+                    ) {
+                      return;
+                    }
+                    const openPopover = ownerDoc.querySelector<HTMLElement>(
+                      "[data-hui-tag-popover]",
+                    );
+                    if (
+                      ownerDoc.querySelector(
+                        "[data-studio-dialog-backdrop], dialog[open], details[data-hui-domain-switcher][open], details[data-hui-combobox][open]",
+                      ) ||
+                      (openPopover &&
+                        !openPopover.hidden &&
+                        !openPopover.hasAttribute("hidden"))
+                    ) {
+                      return;
+                    }
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    mobileOpen = false;
+                    handle.update();
+                  },
+                  { signal },
+                );
+              }),
+              on("click", (event) => {
+                const target = event.target;
+                if (!(target instanceof Element)) return;
+                const heroLink =
+                  target.closest<HTMLAnchorElement>("a[data-vt-hero]");
+                if (!heroLink) return;
+                const row = heroLink.closest("[data-vt-row]");
+                const thumb =
+                  row?.querySelector<HTMLElement>("[data-vt-thumb]");
+                if (thumb) {
+                  thumb.style.viewTransitionName = "studio-record-hero";
+                }
+              }),
+            ]}
+          >
+            {!props.hideSidebar && (
+              <div
+                id={backdropId}
+                data-studio-sidebar-backdrop=""
+                data-open={mobileOpen ? "true" : "false"}
+                mix={[
+                  studioSidebarBackdropStyles,
+                  on("click", () => {
+                    if (mobileOpen) {
+                      mobileOpen = false;
+                      handle.update();
+                    }
+                  }),
+                ]}
+              />
+            )}
+            {!props.hideSidebar && props.sidebar}
+            {props.children}
+          </div>
+        </>
+      );
+    };
+  },
+);
 
 // =============================================================================
 // Studio Sidebar Navigation & Reusable Orb CRUD Primitives
@@ -498,7 +769,7 @@ export interface StudioNavItem {
   href: string;
   active?: boolean;
   badge?: string | number | null;
-  badgeTone?: "default" | "accent";
+  badgeTone?: "default" | "accent" | "danger";
 }
 
 export interface StudioNavSection {
@@ -506,7 +777,7 @@ export interface StudioNavSection {
   items: readonly StudioNavItem[];
 }
 
-const studioNavScrollStyles = css({
+export const studioNavScrollStyles = css({
   flex: 1,
   minHeight: 0,
   overflowY: "auto",
@@ -516,7 +787,7 @@ const studioNavScrollStyles = css({
   gap: "0.95rem",
 });
 
-const studioNavGroupTitleStyles = css({
+export const studioNavGroupTitleStyles = css({
   fontSize: "0.65rem",
   fontWeight: 600,
   fontFamily: tokens.font.mono,
@@ -526,7 +797,7 @@ const studioNavGroupTitleStyles = css({
   padding: "0 0.45rem 0.25rem",
 });
 
-const studioNavLinkStyles = css({
+export const studioNavLinkStyles = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
@@ -548,7 +819,7 @@ const studioNavLinkStyles = css({
   },
 });
 
-const studioNavBadgeStyles = css({
+export const studioNavBadgeStyles = css({
   fontSize: "0.67rem",
   fontFamily: tokens.font.mono,
   padding: "0.05rem 0.38rem",
@@ -556,10 +827,16 @@ const studioNavBadgeStyles = css({
   border: `1px solid ${tokens.border}`,
   color: tokens.muted,
   background: tokens.canvas,
+  flexShrink: 0,
   "&[data-tone='accent']": {
     background: tokens.ink,
     color: tokens.surface,
     borderColor: tokens.ink,
+  },
+  "&[data-tone='danger']": {
+    background: "#fde8e8",
+    color: "#9b1c1c",
+    borderColor: "#f5bcbc",
   },
 });
 
@@ -912,57 +1189,108 @@ const studioDialogBodyStyles = css({
   gap: "0.85rem",
 });
 
-export function StudioEditorDialog(
-  handle: Handle<{
-    title: string;
-    subtitle?: string;
-    heroSlot?: RemixNode;
-    closeHref: string;
-    children: RemixNode;
-  }>,
-) {
-  return () => {
-    const { title, subtitle, heroSlot, closeHref, children } = handle.props;
-    return (
-      <div
-        data-studio-dialog-backdrop={closeHref}
-        mix={studioDialogBackdropStyles}
-      >
-        <section
-          role="dialog"
-          aria-modal="true"
-          aria-label={title}
-          mix={studioDialogCardStyles}
-          style="view-transition-name:studio-editor-dialog"
-        >
-          <div mix={studioDialogHeaderStyles}>
-            <div style="display:flex;align-items:center;gap:0.7rem;min-width:0">
-              {heroSlot}
-              <div style="min-width:0">
-                <h2 style="margin:0;font-size:0.98rem;font-weight:650;line-height:1.25">
-                  {title}
-                </h2>
-                {subtitle && (
-                  <p style="margin:0.15rem 0 0;font-size:0.76rem;color:var(--hui-muted);font-family:var(--hui-font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-                    {subtitle}
-                  </p>
-                )}
-              </div>
-            </div>
-            <ButtonLink
-              href={closeHref}
-              data-studio-dialog-close=""
-              variant="quiet"
-            >
-              Close
-            </ButtonLink>
-          </div>
-          <div mix={studioDialogBodyStyles}>{children}</div>
-        </section>
-      </div>
-    );
-  };
+export interface StudioEditorDialogProps {
+  title: string;
+  subtitle?: string;
+  heroSlot?: RemixNode;
+  closeHref: string;
+  children: RemixNode;
 }
+
+export const StudioEditorDialog = clientEntry(
+  `${HUI_STUDIO_CLIENT_MODULE_URL}#StudioEditorDialog`,
+  function StudioEditorDialog(handle: Handle<StudioEditorDialogProps>) {
+    function dismiss(): void {
+      if (handle.props.closeHref) {
+        void navigate(handle.props.closeHref);
+      }
+    }
+
+    return () => {
+      const { title, subtitle, heroSlot, closeHref, children } = handle.props;
+      return (
+        <div
+          data-studio-dialog-backdrop={closeHref}
+          mix={[
+            studioDialogBackdropStyles,
+            ref((node, signal) => {
+              const ownerDoc = node.ownerDocument;
+              if (!ownerDoc) return;
+              ownerDoc.addEventListener(
+                "keydown",
+                (event) => {
+                  if (event.key !== "Escape" || event.defaultPrevented) return;
+                  const openPopover = node.querySelector<HTMLElement>(
+                    "[data-hui-tag-popover]",
+                  );
+                  if (
+                    node.querySelector("details[open]") ||
+                    (openPopover &&
+                      !openPopover.hidden &&
+                      !openPopover.hasAttribute("hidden"))
+                  ) {
+                    return;
+                  }
+                  const allDialogs = ownerDoc.querySelectorAll(
+                    "[data-studio-dialog-backdrop]",
+                  );
+                  if (
+                    allDialogs.length > 0 &&
+                    allDialogs[allDialogs.length - 1] !== node
+                  ) {
+                    return;
+                  }
+                  event.preventDefault();
+                  event.stopImmediatePropagation();
+                  dismiss();
+                },
+                { signal },
+              );
+            }),
+            on("click", (event) => {
+              if (event.target === event.currentTarget) {
+                event.stopImmediatePropagation();
+                dismiss();
+              }
+            }),
+          ]}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={title}
+            mix={studioDialogCardStyles}
+            style="view-transition-name:studio-editor-dialog"
+          >
+            <div mix={studioDialogHeaderStyles}>
+              <div style="display:flex;align-items:center;gap:0.7rem;min-width:0">
+                {heroSlot}
+                <div style="min-width:0">
+                  <h2 style="margin:0;font-size:0.98rem;font-weight:650;line-height:1.25">
+                    {title}
+                  </h2>
+                  {subtitle && (
+                    <p style="margin:0.15rem 0 0;font-size:0.76rem;color:var(--hui-muted);font-family:var(--hui-font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                      {subtitle}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <ButtonLink
+                href={closeHref}
+                data-studio-dialog-close=""
+                variant="quiet"
+              >
+                Close
+              </ButtonLink>
+            </div>
+            <div mix={studioDialogBodyStyles}>{children}</div>
+          </section>
+        </div>
+      );
+    };
+  },
+);
 
 export const STUDIO_VIEW_TRANSITION_CSS = `
 @view-transition { navigation: auto; }

@@ -1,9 +1,10 @@
-import { GEAR_SPECS } from "../gears.ts";
-import { EDGE_HOST } from "../hosts.gen.ts";
+import type { TelemetryGear } from "@harrhy/logger/otlp";
 import { Badge, Button, Inline, Panel, Stack, Text } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
-import type { TelemetryGear } from "@harrhy/logger/otlp";
+import { TelemetryIsland } from "../components/island.tsx";
+import { TelemetryPolicyList } from "../components/policy-card.tsx";
+import { EDGE_HOST } from "../hosts.gen.ts";
 import type {
   TelemetryArchiveRow,
   TelemetryBudgetSnapshot,
@@ -24,40 +25,6 @@ const meterTrackStyles = css({
   background: tokens.canvas,
   border: `1px solid ${tokens.border}`,
   overflow: "hidden",
-});
-
-const gearGridStyles = css({
-  display: "grid",
-  gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-  gap: "0.45rem",
-  "@media (max-width: 48rem)": {
-    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-  },
-});
-
-const gearBtnStyles = css({
-  appearance: "none",
-  textAlign: "left",
-  padding: "0.55rem 0.65rem",
-  borderRadius: "6px",
-  border: `1px solid ${tokens.border}`,
-  background: tokens.canvas,
-  color: tokens.ink,
-  cursor: "pointer",
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.2rem",
-  "&:hover": { background: tokens.surface },
-  "&[data-active='true']": {
-    background: tokens.ink,
-    color: tokens.surface,
-    borderColor: tokens.ink,
-  },
-  "& small": {
-    fontSize: "0.69rem",
-    opacity: 0.78,
-    lineHeight: 1.3,
-  },
 });
 
 export function TelemetryBudgetView(
@@ -212,140 +179,9 @@ export function TelemetryBudgetView(
             <code>POST /v1/logs</code> response, with no redeploy needed.
           </Text>
 
-          {policies.map((p) => (
-            <Panel key={p.service}>
-              <form
-                method="post"
-                action="/api/policy"
-                data-policy-form={p.service}
-              >
-                <input type="hidden" name="service" value={p.service} />
-                <input
-                  type="hidden"
-                  name="gear"
-                  value={p.gear}
-                  data-gear-input={p.service}
-                />
-                <Stack mix={css({ gap: "0.65rem" })}>
-                  <Inline
-                    mix={css({
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      flexWrap: "wrap",
-                      gap: "0.5rem",
-                    })}
-                  >
-                    <Inline mix={css({ alignItems: "center", gap: "0.45rem" })}>
-                      <code mix={css({ fontSize: "0.9rem", fontWeight: 700 })}>
-                        {p.service}
-                      </code>
-                      <Badge>{`v${p.version}`}</Badge>
-                      <span
-                        data-policy-status={p.service}
-                        mix={css({
-                          fontFamily: tokens.font.mono,
-                          fontSize: "0.72rem",
-                          color: tokens.muted,
-                        })}
-                      >
-                        {p.version === 0 ? "standby default" : "active"}
-                      </span>
-                    </Inline>
-
-                    <Inline
-                      mix={css({
-                        gap: "0.75rem",
-                        alignItems: "center",
-                        flexWrap: "wrap",
-                        fontFamily: tokens.font.mono,
-                        fontSize: "0.74rem",
-                      })}
-                    >
-                      <label>
-                        Asset sample{" "}
-                        <input
-                          name="sampleAssetRate"
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          max="1"
-                          value={String(p.sample_asset_rate)}
-                          mix={css({
-                            width: "4.2rem",
-                            padding: "0.18rem 0.35rem",
-                            border: `1px solid ${tokens.border}`,
-                            borderRadius: "4px",
-                            fontFamily: tokens.font.mono,
-                            fontSize: "0.74rem",
-                          })}
-                        />
-                      </label>
-                      <label>
-                        Slow (ms){" "}
-                        <input
-                          name="slowMs"
-                          type="number"
-                          min="10"
-                          max="60000"
-                          value={String(p.slow_ms)}
-                          mix={css({
-                            width: "4.8rem",
-                            padding: "0.18rem 0.35rem",
-                            border: `1px solid ${tokens.border}`,
-                            borderRadius: "4px",
-                            fontFamily: tokens.font.mono,
-                            fontSize: "0.74rem",
-                          })}
-                        />
-                      </label>
-                      <label
-                        mix={css({
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "0.3rem",
-                        })}
-                      >
-                        <input
-                          name="autoBrake"
-                          type="checkbox"
-                          value="1"
-                          checked={p.auto_brake === 1}
-                        />
-                        Auto-Brake
-                      </label>
-                      <Button type="submit" variant="secondary">
-                        Save
-                      </Button>
-                    </Inline>
-                  </Inline>
-
-                  <div mix={gearGridStyles}>
-                    {GEAR_SPECS.map((g) => (
-                      <button
-                        key={g.id}
-                        type="button"
-                        data-gear-pick={g.id}
-                        data-gear-service={p.service}
-                        data-active={p.gear === g.id ? "true" : "false"}
-                        mix={gearBtnStyles}
-                      >
-                        <span
-                          mix={css({
-                            fontFamily: tokens.font.mono,
-                            fontSize: "0.78rem",
-                            fontWeight: 700,
-                          })}
-                        >
-                          {`Gear ${g.num} · ${g.label}`}
-                        </span>
-                        <small>{g.desc}</small>
-                      </button>
-                    ))}
-                  </div>
-                </Stack>
-              </form>
-            </Panel>
-          ))}
+          <TelemetryIsland kind="policy-list" props={{ policies }}>
+            <TelemetryPolicyList policies={policies} />
+          </TelemetryIsland>
         </Stack>
 
         <Stack id="archives" mix={css({ gap: "0.75rem", marginTop: "0.5rem" })}>

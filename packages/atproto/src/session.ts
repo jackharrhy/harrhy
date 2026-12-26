@@ -1,3 +1,5 @@
+import { Cookie } from "remix/headers/cookie";
+import { SetCookie } from "remix/headers/set-cookie";
 import type { PdsSession } from "./pds.ts";
 
 export const HOST_COOKIE_NAME = "__Host-harrhy_session";
@@ -126,16 +128,13 @@ export function readCookie(
   request: Request,
   name = LEGACY_COOKIE_NAME,
 ): string | null {
-  const header = request.headers.get("Cookie");
-  if (!header) return null;
-  for (const part of header.split(";")) {
-    const eq = part.indexOf("=");
-    if (eq === -1) continue;
-    if (part.slice(0, eq).trim() === name) {
-      return decodeURIComponent(part.slice(eq + 1).trim());
-    }
+  const raw = Cookie.from(request.headers.get("Cookie")).get(name);
+  if (raw === null) return null;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
   }
-  return null;
 }
 
 export async function readSessionFromRequest(
@@ -168,9 +167,16 @@ export function buildSessionCookie(
   const isHttps = origin.startsWith("https:");
   const cookieName =
     isHttps && !domainValue ? HOST_COOKIE_NAME : LEGACY_COOKIE_NAME;
-  const domainAttr = domainValue ? `; Domain=${domainValue}` : "";
-  const secure = isHttps ? "; Secure" : "";
-  return `${cookieName}=${encodeURIComponent(sealed)}; Path=/${domainAttr}; HttpOnly; SameSite=Lax${secure}; Max-Age=${maxAgeSeconds}`;
+  return new SetCookie({
+    name: cookieName,
+    value: encodeURIComponent(sealed),
+    path: "/",
+    domain: domainValue,
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: isHttps,
+    maxAge: maxAgeSeconds,
+  }).toString();
 }
 
 export function buildClearSessionCookie(

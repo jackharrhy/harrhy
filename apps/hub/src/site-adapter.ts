@@ -1,9 +1,9 @@
 import { AtprotoAuthExpiredError, type PdsSession } from "@harrhy/atproto";
 import {
-  hasBlockedAssetExtension,
-  sanitizeAssetPath,
-  type SiteId,
-} from "@harrhy/teacms";
+  applySandboxedAssetHeaders,
+  resolvePublicRequestUrl,
+} from "@harrhy/orbit/http";
+import { sanitizeAssetPath, type SiteId } from "@harrhy/teacms";
 import { parseSiteThemeTokens, type SiteThemeTokens } from "@harrhy/ui/theme";
 import type {
   SiteAssetRow,
@@ -18,7 +18,6 @@ import {
   buildSubdomainOrigin,
   getOperatorDid,
   getSiteMediaBucket,
-  resolvePublicRequestUrl,
   resolveSiteAtprotoSync,
   siteMediaKey,
   type HubEnv,
@@ -477,19 +476,6 @@ export async function getSiteThemeTokensFromOrb(
   return parseSiteThemeTokens(settings.theme_tokens);
 }
 
-const ACTIVE_ASSET_MIME_TYPES = new Set([
-  "text/html",
-  "application/xhtml+xml",
-  "image/svg+xml",
-  "text/xml",
-  "application/xml",
-  "text/javascript",
-  "application/javascript",
-  "application/x-javascript",
-  "text/ecmascript",
-  "application/ecmascript",
-]);
-
 export async function serveR2SiteAsset(
   env: HubEnv,
   siteId: SiteId,
@@ -518,18 +504,11 @@ export async function serveR2SiteAsset(
       (await bucket.get(siteMediaKey(siteId, sanitizeAssetPath(name)))),
   );
   if (!obj) return new Response("Not found", { status: 404 });
-  const contentType =
-    obj.httpMetadata?.contentType ?? "application/octet-stream";
-  const baseMime = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
-  const headers: Record<string, string> = {
-    "Content-Type": contentType,
-    "Cache-Control": "public, max-age=3600",
-    "X-Content-Type-Options": "nosniff",
-    "Content-Security-Policy": "default-src 'none'; sandbox",
-  };
-  if (ACTIVE_ASSET_MIME_TYPES.has(baseMime) || hasBlockedAssetExtension(name)) {
-    headers["Content-Disposition"] = "attachment";
-  }
+  const headers = applySandboxedAssetHeaders(new Headers(), {
+    filename: name,
+    contentType: obj.httpMetadata?.contentType,
+    cacheControl: { public: true, maxAge: 3600 },
+  });
   return new Response(obj.body, {
     status: 200,
     headers,

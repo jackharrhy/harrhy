@@ -1,5 +1,7 @@
+import { escapeHtml } from "@harrhy/orbit/std";
+
 /**
- * Generalized per-list Nightmail (nightmail.dev) v1 client for `ListsOrb`.
+ * Generalized per-list Nightmail (nightmail.dev) v1 client for `ListsOrb` and `PlowOrb`.
  *
  * Double opt-in is owned by `ListsOrb`: transactional confirmation emails go
  * out on signup, and only confirmed subscriptions join the target Nightmail
@@ -20,6 +22,8 @@ interface ListsConfirmationEmail {
   readonly unsubscribeUrl: string;
   /** Stable per subscription+token so a retried request never double-sends. */
   readonly idempotencyKey: string;
+  /** Optional custom plain-text confirmation body override. */
+  readonly text?: string;
 }
 
 interface ListsListContact {
@@ -36,6 +40,8 @@ interface ListsRemoveFromListInput {
   readonly nightmailListId: string;
   readonly contactId: string;
   readonly occurredAt: number;
+  /** When set, records an explicit `unsubscribed` consent event on the contact before removing list membership. */
+  readonly unsubscribeSource?: string;
 }
 
 interface ListsCampaignSend {
@@ -90,14 +96,6 @@ function renderConfirmationText(email: ListsConfirmationEmail): string {
     "If this wasn't you, ignore this email and you won't hear from us again.",
     `Unsubscribe at any time: ${email.unsubscribeUrl}`,
   ].join("\n");
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 }
 
 /** Plain-text campaign body -> Nightmail block HTML (paragraphs only, escaped). */
@@ -185,7 +183,7 @@ export function createListsNightmailMailer(
           fromName: email.fromName,
           to: email.to,
           subject: `Confirm your ${email.listName} signup`,
-          text: renderConfirmationText(email),
+          text: email.text ?? renderConfirmationText(email),
           kind: "transactional",
           unsubscribe: { url: email.unsubscribeUrl },
         },
@@ -240,6 +238,17 @@ export function createListsNightmailMailer(
     },
 
     async removeFromList(input) {
+      if (input.unsubscribeSource) {
+        await call(
+          "POST",
+          `/v1/contacts/${encodeURIComponent(input.contactId)}/consent`,
+          {
+            status: "unsubscribed",
+            source: input.unsubscribeSource,
+            occurredAt: new Date(input.occurredAt).toISOString(),
+          },
+        );
+      }
       await call(
         "DELETE",
         `/v1/lists/${encodeURIComponent(input.nightmailListId)}/members/${encodeURIComponent(input.contactId)}`,
@@ -304,7 +313,7 @@ export function createListsOutboxMailer(now: () => number = Date.now) {
         from: `${email.fromName} <${email.from}>`,
         to: email.to,
         subject: `Confirm your ${email.listName} signup`,
-        body: renderConfirmationText(email),
+        body: email.text ?? renderConfirmationText(email),
         at: now(),
       });
       return { id: `outbox-${++seq}` };

@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { formatBytes } from "@harrhy/orbit/std";
 import {
   getAuthUrl,
   getSessionToken,
@@ -576,12 +577,6 @@ function formatTable(
     ...rows.map((r) => fmt(r)),
   ];
   return `${lines.join("\n")}\n`;
-}
-
-function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function formatCell(v: unknown): string {

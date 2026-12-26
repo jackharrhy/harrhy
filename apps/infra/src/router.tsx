@@ -1,6 +1,10 @@
 import { hostSampleSchema, type HostSnapshot } from "./host.ts";
 import { HOSTS } from "./hosts.gen.ts";
 import { HostsOverviewView, HostView } from "./views/host.tsx";
+import {
+  createCrossOriginGuard,
+  resolvePublicRequestUrl,
+} from "@harrhy/orbit/http";
 import type { OrbSummary, TableRows } from "@harrhy/orbit/inspect";
 import { inspectOrb, inspectOrbOps, listInstances } from "./hub-inspect.ts";
 import { ORB_CATALOG } from "./orb-catalog.gen.ts";
@@ -11,6 +15,7 @@ import { get, post, route } from "remix/routes";
 import {
   buildClearSessionCookies,
   handleAuthBounceCallback,
+  SESSION_COOKIE_RE,
 } from "@harrhy/atproto/session";
 import {
   authOrigin,
@@ -305,65 +310,19 @@ function buildSimulatedBurst() {
   return parseOtlpLogsPayload(events);
 }
 
-const INFRA_STATE_CHANGING_METHODS = new Set([
-  "POST",
-  "PUT",
-  "PATCH",
-  "DELETE",
-]);
+export const resolveInfraPublicUrl = resolvePublicRequestUrl;
 
-export function resolveInfraPublicUrl(request: Request): URL {
-  const url = new URL(request.url);
-  const forwardedProto = request.headers
-    .get("X-Forwarded-Proto")
-    ?.split(",")[0]
-    ?.trim()
-    .toLowerCase();
-  if (forwardedProto === "https") {
-    url.protocol = "https:";
-    if (url.port === "80" || url.port === "443") url.port = "";
-  }
-  return url;
-}
+const infraCrossOriginGuard = createCrossOriginGuard({
+  cookiePattern: SESSION_COOKIE_RE,
+  websocketPaths: ["/ws"],
+});
 
-export function checkInfraCsrfOrigin(
-  request: Request,
-  url: URL = resolveInfraPublicUrl(request),
-): Response | null {
-  const isStateChanging = INFRA_STATE_CHANGING_METHODS.has(
-    request.method.toUpperCase(),
-  );
-  const isWebSocket =
-    url.pathname === "/ws" ||
-    request.headers.get("Upgrade")?.toLowerCase() === "websocket";
-  if (!isStateChanging && !isWebSocket) return null;
-
-  const auth = request.headers.get("Authorization") ?? "";
-  if (auth.startsWith("Bearer ")) return null;
-
-  const cookie = request.headers.get("Cookie") ?? "";
-  if (!/(?:^|;\s*)(?:__Host-)?harrhy_session=/.test(cookie)) return null;
-
-  const origin = request.headers.get("Origin");
-  if (origin !== null) {
-    if (origin !== url.origin) {
-      return new Response("Cross-origin request blocked", { status: 403 });
-    }
-    return null;
-  }
-
-  const secFetchSite = request.headers.get("Sec-Fetch-Site")?.toLowerCase();
-  if (secFetchSite) {
-    if (secFetchSite !== "same-origin" && secFetchSite !== "none") {
-      return new Response("Cross-origin request blocked", { status: 403 });
-    }
-  }
-
-  return null;
-}
+export const checkInfraCsrfOrigin = infraCrossOriginGuard.check;
 
 export function createTelemetryRouter(env: TelemetryEnv) {
-  const router = createRouter();
+  const router = createRouter({
+    middleware: [infraCrossOriginGuard.middleware],
+  });
   const isDev =
     env.INFRA_DEV_ALLOW_UNAUTH === "1" &&
     env.NODE_ENV?.trim().toLowerCase() !== "production";
@@ -690,7 +649,7 @@ export function createTelemetryRouter(env: TelemetryEnv) {
             policies={policies}
             devMode={isDev}
           >
-            <SystemView system={system} />
+            <SystemView system={system} windowId={windowId} />
           </TelemetryShell>,
         );
       },
@@ -1063,15 +1022,6 @@ export function createTelemetryRouter(env: TelemetryEnv) {
       },
     },
   });
-
-  const originalFetch = router.fetch.bind(router);
-  router.fetch = ((request: Request, ...rest: unknown[]) => {
-    const blocked = checkInfraCsrfOrigin(request);
-    if (blocked) return Promise.resolve(blocked);
-    return (
-      originalFetch as (req: Request, ...args: unknown[]) => Promise<Response>
-    )(request, ...rest);
-  }) as typeof router.fetch;
 
   return router;
 }

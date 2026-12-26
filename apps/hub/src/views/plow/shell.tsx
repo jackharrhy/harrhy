@@ -1,4 +1,4 @@
-import { Button, Input, Panel } from "@harrhy/ui/native";
+import { Button, Panel } from "@harrhy/ui/native";
 import { space } from "@harrhy/ui/spacing";
 import { plowTheme, themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
 import { css, type Handle, type RemixNode } from "remix/component";
@@ -103,7 +103,7 @@ export const segmentedStyles = css({
   },
 });
 
-/** Segmented-control buttons that set `attr` (a data-* name) to one of `options`. */
+/** Segmented-control buttons for initial SSR markup. */
 export function segmentButtons(
   attr: string,
   options: readonly (readonly [value: string, label: string])[],
@@ -111,6 +111,7 @@ export function segmentButtons(
 ): RemixNode[] {
   return options.map(([value, label]) => (
     <button
+      key={value}
       type="button"
       {...{ [attr]: value }}
       aria-pressed={value === selected ? "true" : "false"}
@@ -146,48 +147,6 @@ export const mutedStyles = css({
 });
 
 export const growStyles = css({ flex: 1 });
-
-const searchResultsStyles = css({
-  listStyle: "none",
-  margin: `${space(0.5)} 0 0`,
-  padding: 0,
-  border: `1px solid ${tokens.border}`,
-  borderRadius: tokens.control.radius,
-  "&:empty": { display: "none" },
-  "& button": {
-    width: "100%",
-    textAlign: "left",
-    background: "none",
-    border: "none",
-    color: tokens.ink,
-    font: "inherit",
-    padding: `${space(0.75)} ${space(1)}`,
-    cursor: "pointer",
-  },
-  "& li + li": { borderTop: `1px solid ${tokens.border}` },
-  "& button:hover": { background: tokens.hoverSurface },
-});
-
-/** Address search used on the map page and in the replay studio. */
-export function SearchBox(handle: Handle<{ id: string }>) {
-  return () => (
-    <form id={`${handle.props.id}-form`} role="search">
-      <Input
-        id={`${handle.props.id}-input`}
-        type="search"
-        placeholder="Search your street…"
-        aria-label="Search an address"
-        enterKeyHint="search"
-        autocomplete="off"
-      />
-      <ul
-        id={`${handle.props.id}-results`}
-        mix={[searchResultsStyles]}
-        aria-live="polite"
-      />
-    </form>
-  );
-}
 
 // ── Simple pages ────────────────────────────────────────────────────────
 

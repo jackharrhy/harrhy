@@ -9,8 +9,10 @@
     "./http": "./src/http.ts",
     "./mcp": "./src/mcp.ts",
     "./rebac": "./src/rebac.ts",
+    "./remix": "./src/remix.tsx",
     "./rpc": "./src/rpc.ts",
     "./signal": "./src/signal.ts",
+    "./std": "./src/std.ts",
     "./watch": "./src/watch.ts",
     "./channel": "./src/channel.ts",
     "./eval": "./src/eval.ts",
@@ -19,7 +21,7 @@
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit",
-    "test": "node --test __tests__/*.test.ts",
+    "test": "node --import remix/node-tsx --test __tests__/*.test.ts",
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {
@@ -28,6 +30,7 @@
     "capnweb": "0.13.0",
     "drizzle-orm": "0.45.4",
     "psychoscript": "^0.21.0",
+    "remix": "3.4.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

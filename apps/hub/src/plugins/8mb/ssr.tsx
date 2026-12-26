@@ -4,9 +4,10 @@ import {
   themeRoot,
   themeStyles,
 } from "@harrhy/ui/theme";
-import { css, unsafeHTML, type Handle } from "remix/component";
+import { css, type Handle } from "remix/component";
+import { EightMbApp } from "./client/app.tsx";
+import { DEFAULT_LIMIT } from "./client/domain.ts";
 import { legacyStyles } from "./styles.ts";
-import { EIGHT_MB_WORKSPACE_HTML } from "./workspace-html.ts";
 
 const eightMbTheme = themeStyles(
   extendTheme(cleanTheme, {
@@ -41,14 +42,23 @@ export function EightMbPublic(
 ) {
   return () => {
     const { props } = handle.props;
-    const defaultTargetMb = props.targetMb || "8";
+    const rawTarget = Number(props.targetMb ?? "");
+    const defaultTargetMb =
+      Number.isFinite(rawTarget) && rawTarget > 0
+        ? rawTarget
+        : DEFAULT_LIMIT / 1e6;
+
     return (
       <div
-        className="eightmb-plugin-root"
-        data-default-target-mb={defaultTargetMb}
+        class="eightmb-plugin-root"
         mix={[eightMbTheme, themeRoot, ...legacyStyles, eightMbHostStyles]}
       >
-        <div innerHTML={unsafeHTML(EIGHT_MB_WORKSPACE_HTML)} />
+        <div
+          class="eightmb-app-mount"
+          data-default-target-mb={String(defaultTargetMb)}
+        >
+          <EightMbApp defaultTargetMb={defaultTargetMb} />
+        </div>
         <script type="module" src="/assets/eightmb-client.js" />
       </div>
     );

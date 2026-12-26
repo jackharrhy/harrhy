@@ -582,23 +582,6 @@ export function FolderCollagePreview(
   };
 }
 
-export interface ArtbinIslandProps {
-  name: "bsp-viewer" | "model-viewer" | "infinite-files";
-  props: Record<string, unknown>;
-}
-
-const islandHostStyle = css({ width: "100%" });
-
-export function ArtbinIsland(handle: Handle<ArtbinIslandProps>) {
-  return () => (
-    <div
-      data-artbin-island={handle.props.name}
-      data-props={JSON.stringify(handle.props.props)}
-      mix={islandHostStyle}
-    />
-  );
-}
-
 export function MediaCard(handle: Handle<MediaCardProps>) {
   return () =>
     handle.props.href ? (

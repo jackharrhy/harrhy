@@ -58,46 +58,38 @@ const PRIORITY_COLOR = [
   "#cbd5e1",
 ] as unknown as maplibregl.ExpressionSpecification;
 
-const remember = (key: string, value: string) => {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Not remembered; still applied.
-  }
-};
-const recall = (key: string) => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
+export type StreetsColour = "age" | "priority";
 
-const $ = <T,>(id: string) =>
-  document.getElementById(id) as unknown as T | null;
+export interface StreetsHooks {
+  beforeOpen(): void;
+  beforeId: string;
+  overlays: Overlays;
+  streetsEnabled: boolean;
+  streetsColour: StreetsColour;
+  removalEnabled: boolean;
+  onRemovalUpdate(info: { hasNotices: boolean; whenText: string }): void;
+}
+
+export interface StreetsLayer {
+  close(): void;
+  setVisible(on: boolean): void;
+  setStreetsEnabled(on: boolean): void;
+  setStreetsColour(colour: StreetsColour): void;
+  setRemovalEnabled(on: boolean): void;
+}
 
 export function installStreets(
   map: maplibregl.Map,
-  hooks: { beforeOpen(): void; beforeId: string; overlays: Overlays },
-): { close(): void; setVisible(on: boolean): void } {
-  const toggle = $<HTMLInputElement>("plow-streets-toggle");
-  const colour = $<HTMLSelectElement>("plow-streets-colour");
-  const ageKey = $<HTMLElement>("plow-streets-age-key");
-  const priorityKey = $<HTMLElement>("plow-streets-priority-key");
-  const removalLegend = $<HTMLElement>("plow-removal-legend");
-  const removalToggle = $<HTMLInputElement>("plow-removal-toggle");
-  const removalWhenLine = $<HTMLElement>("plow-removal-when");
-
-  if (toggle) toggle.checked = recall("plow:streets") === "on";
-  if (colour && recall("plow:streets-colour") === "priority")
-    colour.value = "priority";
-  if (removalToggle) removalToggle.checked = recall("plow:removal") !== "off";
-
+  hooks: StreetsHooks,
+): StreetsLayer {
   const style = document.createElement("style");
   style.textContent = STREETS_CSS;
   document.head.appendChild(style);
 
   let visible = true;
+  let streetsEnabled = hooks.streetsEnabled;
+  let streetsColour: StreetsColour = hooks.streetsColour;
+  let removalEnabled = hooks.removalEnabled;
   let loaded = false;
   let last: Record<string, number> = {};
   let ids: number[] = [];
@@ -184,9 +176,8 @@ export function installStreets(
     hooks.beforeId,
   );
 
-  const streetsOn = () => visible && (toggle?.checked ?? false);
-  const removalOn = () =>
-    visible && notices.length > 0 && (removalToggle?.checked ?? true);
+  const streetsOn = () => visible && streetsEnabled;
+  const removalOn = () => visible && notices.length > 0 && removalEnabled;
 
   function restate() {
     if (!loaded) return;
@@ -246,6 +237,17 @@ export function installStreets(
           })),
         ),
       } as unknown as Parameters<maplibregl.GeoJSONSource["setData"]>[0]);
+      const n = notices[0];
+      const count = notices.reduce(
+        (sum, x) => sum + x.streets.features.length,
+        0,
+      );
+      hooks.onRemovalUpdate({
+        hasNotices: notices.length > 0,
+        whenText: n
+          ? `${count} ${count === 1 ? "street" : "streets"}, ${removalWhen(n.starts_at, n.ends_at)}.`
+          : "",
+      });
       apply();
     } catch {
       // Snow removal is an extra.
@@ -254,10 +256,7 @@ export function installStreets(
 
   function apply() {
     const on = streetsOn();
-    const byAge = colour?.value !== "priority";
-    if (colour) colour.hidden = !on;
-    if (ageKey) ageKey.hidden = !on || !byAge;
-    if (priorityKey) priorityKey.hidden = !on || byAge;
+    const byAge = streetsColour !== "priority";
     for (const id of ["plow-streets", "plow-streets-hit"])
       map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
     map.setPaintProperty(
@@ -267,17 +266,6 @@ export function installStreets(
     );
     if (on) void loadStreets();
 
-    if (removalLegend) removalLegend.hidden = notices.length === 0;
-    if (removalWhenLine) {
-      const n = notices[0];
-      const streets = notices.reduce(
-        (sum, x) => sum + x.streets.features.length,
-        0,
-      );
-      removalWhenLine.textContent = n
-        ? `${streets} ${streets === 1 ? "street" : "streets"}, ${removalWhen(n.starts_at, n.ends_at)}.`
-        : "";
-    }
     map.setLayoutProperty(
       "plow-removal",
       "visibility",
@@ -292,19 +280,6 @@ export function installStreets(
     if (streetsOn() && !document.hidden) void loadPasses();
   }, REFRESH_MS);
   window.setInterval(restate, RESTATE_MS);
-
-  toggle?.addEventListener("change", () => {
-    remember("plow:streets", toggle.checked ? "on" : "off");
-    apply();
-  });
-  colour?.addEventListener("change", () => {
-    remember("plow:streets-colour", colour.value);
-    apply();
-  });
-  removalToggle?.addEventListener("change", () => {
-    remember("plow:removal", removalToggle.checked ? "on" : "off");
-    apply();
-  });
 
   function close() {
     const p = popup;
@@ -374,7 +349,6 @@ export function installStreets(
       </div>
     );
     const opened = show(at, render(null));
-    // The week's count arrives a moment later; redraw if the popup is still open.
     void fetch(`/api/streets/${id}/passes`)
       .then((r) => (r.ok ? (r.json() as Promise<{ passes: number[] }>) : null))
       .then((h) => {
@@ -417,6 +391,18 @@ export function installStreets(
     close,
     setVisible(on) {
       visible = on;
+      apply();
+    },
+    setStreetsEnabled(on) {
+      streetsEnabled = on;
+      apply();
+    },
+    setStreetsColour(colour) {
+      streetsColour = colour;
+      apply();
+    },
+    setRemovalEnabled(on) {
+      removalEnabled = on;
       apply();
     },
   };

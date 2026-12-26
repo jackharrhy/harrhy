@@ -2,13 +2,12 @@ import {
   Button,
   ButtonLink,
   Field,
-  Input,
-  TagCombobox,
   Text,
   type TagComboboxSuggestion,
 } from "@harrhy/ui/native";
 import { StudioEditorDialog } from "@harrhy/ui/studio";
 import type { Handle } from "remix/component";
+import { HarbourTagCombobox } from "../../client/harbour-islands.tsx";
 import {
   formatTechCategory,
   getBundledTechIconSrc,
@@ -18,85 +17,33 @@ import type {
   EnrichedHarbourEntity,
   HarbourManageSnapshot,
 } from "../../orbs/harbour/store/index.ts";
-import { HarbourEntityPicker } from "../harbour/entity-picker.tsx";
 import { HarbourImageField } from "../harbour/media-cropper.tsx";
+import {
+  HarbourEntityDescriptionField,
+  HarbourEntityKindFields,
+  type BuilderEntityOption,
+} from "./entity-form.tsx";
 import {
   ENTITY_KIND_TABS,
   formatEntityKind,
   normalizeTabKind,
   resolveImageSrc,
-  TECH_CATEGORY_OPTIONS,
   TECH_CATEGORY_SLUGS,
   type HarbourHrefBuilder,
 } from "./helpers.ts";
-import {
-  HarbourBadge,
-  HarbourPageHeader,
-  HarbourRichEditor,
-  RecordThumb,
-} from "./shell.tsx";
+import { HarbourBadge, HarbourPageHeader, RecordThumb } from "./shell.tsx";
 import {
   dialogFooterStyles,
   emptyStateStyles,
   entityRowChevronStyles,
   entityRowLinkStyles,
   entityRowStaticStyles,
-  formGridStyles,
   formStackStyles,
   listCardStyles,
   manageTechCardStyles,
   manageTechCategoryHeaderStyles,
   manageTechGridStyles,
-  SELECT_STYLE,
 } from "./styles.ts";
-
-const KIND_PLACEHOLDERS: Record<
-  string,
-  { name: string; slug: string; website: string; descLabel: string }
-> = {
-  company: {
-    name: "CoLab Software",
-    slug: "colab",
-    website: "https://colabsoftware.com",
-    descLabel: "Description",
-  },
-  person: {
-    name: "Jane Doe",
-    slug: "jane-doe",
-    website: "https://janedoe.dev",
-    descLabel: "Bio",
-  },
-  technology: {
-    name: "TypeScript",
-    slug: "typescript",
-    website: "https://www.typescriptlang.org",
-    descLabel: "Description",
-  },
-  project: {
-    name: "Silicon Harbour",
-    slug: "silicon-harbour",
-    website: "https://siliconharbour.dev",
-    descLabel: "Description",
-  },
-  product: {
-    name: "Spellbook",
-    slug: "spellbook",
-    website: "https://spellbook.legal",
-    descLabel: "Description",
-  },
-  group: {
-    name: "CTSNL",
-    slug: "ctsnl",
-    website: "https://ctsnl.ca",
-    descLabel: "About",
-  },
-  education: {
-    name: "Memorial University",
-    slug: "mun",
-    website: "https://mun.ca",
-    descLabel: "About",
-  },
-};
 
 export function EntityEditorDialog(
   handle: Handle<{
@@ -176,15 +123,21 @@ export function EntityEditorDialog(
             r.relation_kind === "built_by",
         )?.related_entity_id ?? "")
       : "";
-    const builderEntities = snapshot.entities
+    const builderEntities: BuilderEntityOption[] = snapshot.entities
       .filter(
         (e) =>
           e.entity_kind === "company" ||
           e.entity_kind === "group" ||
           e.entity_kind === "education",
       )
-      .toSorted((a, b) => a.entity_name.localeCompare(b.entity_name));
-    const ph = KIND_PLACEHOLDERS[initialKind] ?? KIND_PLACEHOLDERS.company!;
+      .toSorted((a, b) => a.entity_name.localeCompare(b.entity_name))
+      .map((e) => ({
+        entity_id: e.entity_id,
+        entity_name: e.entity_name,
+        entity_kind: e.entity_kind,
+        entity_logo_r2_key: e.entity_logo_r2_key ?? null,
+      }));
+    const recordKey = editingEntity?.entity_id ?? `new-${activeKind}`;
 
     return (
       <StudioEditorDialog
@@ -201,10 +154,10 @@ export function EntityEditorDialog(
         closeHref={closeEntitiesHref}
       >
         <form
+          key={recordKey}
           method="post"
           action={actionPath}
           mix={formStackStyles}
-          data-entity-kind-form=""
         >
           <input type="hidden" name="op" value="upsertEntity" />
           <input type="hidden" name="tab" value="entities" />
@@ -234,120 +187,20 @@ export function EntityEditorDialog(
               editingEntity?.entity_name ?? formatEntityKind(initialKind)
             }
           />
-          <div mix={formGridStyles}>
-            <Field id="e-name" label="Name">
-              <Input
-                id="e-name"
-                name="entity_name"
-                required
-                value={editingEntity?.entity_name ?? ""}
-                placeholder={ph.name}
-              />
-            </Field>
-            <Field id="e-slug" label="URL Path">
-              <Input
-                id="e-slug"
-                name="entity_slug"
-                required
-                value={editingEntity?.entity_slug ?? ""}
-                placeholder={ph.slug}
-              />
-            </Field>
-            <Field id="e-kind" label="Type">
-              <select
-                id="e-kind"
-                name="entity_kind"
-                required
-                data-entity-kind-select=""
-                style={SELECT_STYLE}
-              >
-                {ENTITY_KIND_TABS.map(([k]) => (
-                  <option key={k} value={k} selected={initialKind === k}>
-                    {formatEntityKind(k)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <div style="grid-column:1/-1">
-              <Field id="e-website" label="Website">
-                <Input
-                  id="e-website"
-                  name="entity_website"
-                  type="url"
-                  value={editingEntity?.entity_website ?? ""}
-                  placeholder={ph.website}
-                />
-              </Field>
-            </div>
-          </div>
-
-          {/* Company-specific properties */}
-          <div
-            data-show-for-kinds="company"
-            style={initialKind === "company" ? "" : "display:none"}
-          >
-            <label style="display:inline-flex;align-items:center;gap:0.55rem;font-size:0.86rem;cursor:pointer;color:var(--hui-ink)">
-              <input
-                type="checkbox"
-                name="is_tech_company"
-                value="1"
-                checked={isTechCompany}
-              />
-              <span>
-                Tech company (include all roles from this company on community
-                tech job boards)
-              </span>
-            </label>
-          </div>
-
-          {/* Technology-specific properties */}
-          <div
-            data-show-for-kinds="technology"
-            style={initialKind === "technology" ? "" : "display:none"}
-          >
-            <Field id="e-tech-cat" label="Technology Category">
-              <select id="e-tech-cat" name="tech_category" style={SELECT_STYLE}>
-                <option value="">Uncategorized (Other)</option>
-                {TECH_CATEGORY_OPTIONS.map(([slug, label]) => (
-                  <option
-                    key={slug}
-                    value={slug}
-                    selected={existingTechCategory === slug}
-                  >
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-
-          {/* Project / Product-specific properties */}
-          <div
-            data-show-for-kinds="project,product"
-            style={
-              initialKind === "project" || initialKind === "product"
-                ? ""
-                : "display:none"
-            }
-          >
-            <Field id="e-built-by" label="Built By">
-              <HarbourEntityPicker
-                id="e-built-by"
-                name="built_by_entity_id"
-                entities={builderEntities}
-                selectedId={existingBuiltBy}
-                emptyLabel="Independent / Not linked"
-                placeholder="Independent / Not linked"
-                showKind
-                searchPlaceholder="Search companies, groups, or people..."
-                ariaLabel="Built By"
-                resolveLogoSrc={resolveImageSrc}
-              />
-            </Field>
-          </div>
+          <HarbourEntityKindFields
+            recordKey={recordKey}
+            initialKind={initialKind}
+            entityName={editingEntity?.entity_name ?? ""}
+            entitySlug={editingEntity?.entity_slug ?? ""}
+            entityWebsite={editingEntity?.entity_website ?? ""}
+            isTechCompany={isTechCompany}
+            existingTechCategory={existingTechCategory}
+            existingBuiltBy={existingBuiltBy}
+            builderEntities={builderEntities}
+          />
 
           <Field id="e-tags-entry" label="Tags">
-            <TagCombobox
+            <HarbourTagCombobox
               id="e-tags-entry"
               name="entity_tags_csv"
               defaultTags={extraTags}
@@ -358,15 +211,11 @@ export function EntityEditorDialog(
             />
           </Field>
 
-          <Field id="e-desc" label={ph.descLabel}>
-            <HarbourRichEditor
-              id="e-desc"
-              name="entity_description"
-              rows={4}
-              value={editingEntity?.entity_description ?? ""}
-              placeholder="Write a description."
-            />
-          </Field>
+          <HarbourEntityDescriptionField
+            recordKey={recordKey}
+            initialKind={initialKind}
+            value={editingEntity?.entity_description ?? ""}
+          />
           <div mix={dialogFooterStyles}>
             <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
               <Button type="submit" variant="primary">

@@ -108,9 +108,10 @@ export interface SavedWindow {
 }
 
 /** Saved windows from storage; anything malformed is dropped. */
-export function parseSavedWindows(raw: string | null): SavedWindow[] {
+export function parseSavedWindows(raw: unknown): SavedWindow[] {
   try {
-    const list = JSON.parse(raw ?? "[]") as unknown;
+    const list =
+      typeof raw === "string" ? (JSON.parse(raw) as unknown) : (raw ?? []);
     if (!Array.isArray(list)) return [];
     return (list as Partial<SavedWindow>[]).flatMap((w) =>
       typeof w?.id === "string" &&
