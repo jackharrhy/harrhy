@@ -105,11 +105,16 @@ function isErrorNamed(
   name: string,
 ): boolean {
   if (error instanceof ctor) return true;
+  if (typeof error !== "object" || error === null) return false;
+  if ("name" in error && (error as { name?: unknown }).name === name) {
+    return true;
+  }
+  // Cloudflare workerd DO RPC serializes custom Error subclasses as plain
+  // Error instances with "<ClassName>: <message>" in error.message.
+  const msg =
+    "message" in error ? (error as { message?: unknown }).message : undefined;
   return (
-    typeof error === "object" &&
-    error !== null &&
-    "name" in error &&
-    (error as { name?: unknown }).name === name
+    typeof msg === "string" && (msg === name || msg.startsWith(`${name}:`))
   );
 }
 

@@ -903,10 +903,15 @@ export async function createArtbinStore(
   function loadFallbackPreviewsForFolders(
     folders: readonly ArtbinFolderRow[],
     totalCountById: Map<string, number>,
+    opts?: { includeWithPreviewPath?: boolean },
   ): Map<string, ArtbinFolderPreviewFile[]> {
+    const includeWithPreviewPath = opts?.includeWithPreviewPath ?? false;
     const map = new Map<string, ArtbinFolderPreviewFile[]>();
     for (const folder of folders) {
-      if ((totalCountById.get(folder.id) ?? 0) === 0) {
+      if (
+        (!includeWithPreviewPath && folder.preview_path) ||
+        (totalCountById.get(folder.id) ?? 0) === 0
+      ) {
         continue;
       }
       const rows = db
@@ -1885,6 +1890,7 @@ export async function createArtbinStore(
     const refreshedPreviews = loadFallbackPreviewsForFolders(
       [updatedFolder],
       refreshed.totalCountById,
+      { includeWithPreviewPath: true },
     );
     return {
       folder: toFolderWithCounts(

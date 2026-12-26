@@ -1486,3 +1486,51 @@ test("inner Hub Orb stores and PluginOrbObject enforce operator gating on direct
     OrbAuthError,
   );
 });
+
+test("handleOrbsApi maps workerd DO-RPC serialized Orb errors to 400/403/404", async () => {
+  const { env } = await createOrbsSecurityHarness();
+  const operatorToken = await sealSession(OPERATOR_SESSION, SESSION_SECRET);
+  const cases = [
+    {
+      thrown: new Error("OrbValidationError: Either id or path is required"),
+      expectedStatus: 400,
+    },
+    {
+      thrown: new Error("OrbAuthError: operator required"),
+      expectedStatus: 403,
+    },
+    {
+      thrown: new Error("OrbUnknownOperationError: no such op"),
+      expectedStatus: 404,
+    },
+  ];
+
+  for (const { thrown, expectedStatus } of cases) {
+    const customEnv: HubEnv = {
+      ...env,
+      FIRE_ORBS: {
+        getByName: () => ({
+          async invokeOrb() {
+            throw thrown;
+          },
+        }),
+      } as unknown as HubEnv["FIRE_ORBS"],
+    };
+    const hub = createHubContext(customEnv);
+    const url = new URL(
+      "https://auth.harrhy.xyz/api/orbs/do:FireOrbObject/fire:default/call/check",
+    );
+    const req = new Request(url, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${operatorToken}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({}),
+    });
+    const res = await handleOrbsApi(req, url, hub);
+    assert.equal(res.status, expectedStatus);
+    const body = (await res.json()) as { error: string };
+    assert.equal(body.error, thrown.message);
+  }
+});
