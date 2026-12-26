@@ -18,6 +18,8 @@ export interface FireSnapshot {
   readonly banV4: readonly number[];
   /** IPv6 bans as the hex of their /64. */
   readonly banV6: readonly string[];
+  /** Upstream OWASP CRS + CrowdSec probe paths refreshed by FireOrb. */
+  readonly tripwirePaths?: readonly string[];
 }
 
 interface FireHit {

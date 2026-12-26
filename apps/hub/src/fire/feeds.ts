@@ -58,6 +58,41 @@ export const FIRE_FEEDS: readonly FireFeed[] = [
   },
 ];
 
+/** Plain-text probe path list: one path/filename/extension a line, `#` comments. */
+export function parsePathList(body: string): string[] {
+  const out: string[] = [];
+  for (const line of body.split("\n")) {
+    const t = line.trim().toLowerCase();
+    if (t && !t.startsWith("#")) out.push(t);
+  }
+  return out;
+}
+
+/**
+ * Upstream scanner probe path lists pulled on FireOrb's feed schedule:
+ *   - OWASP Core Rule Set `restricted-files.data` (~640 dotfiles, creds, configs)
+ *   - CrowdSec `sensitive_data.txt` (~110 backup/dump/secret suffixes & dotfiles)
+ * Local site-specific additions & allowlist exclusions splice on top in `tripwire.ts`.
+ */
+export const TRIPWIRE_FEEDS: readonly FireFeed[] = [
+  {
+    id: "owasp_restricted_files",
+    label: "OWASP CRS restricted-files",
+    urls: [
+      "https://raw.githubusercontent.com/coreruleset/coreruleset/main/rules/restricted-files.data",
+    ],
+    parse: parsePathList,
+  },
+  {
+    id: "crowdsec_sensitive_data",
+    label: "CrowdSec sensitive_data",
+    urls: [
+      "https://raw.githubusercontent.com/crowdsecurity/sec-lists/master/web/sensitive_data.txt",
+    ],
+    parse: parsePathList,
+  },
+];
+
 /**
  * Always allowed, whatever a feed says: FireHOL level1 lists private and
  * reserved space as bogons, which is where local dev, Caddy and Tailscale live.

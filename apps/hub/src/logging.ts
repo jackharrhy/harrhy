@@ -12,7 +12,7 @@ import {
   type Logger,
 } from "@harrhy/logger";
 import { isDevLocalPds, type HubEnv } from "./env.ts";
-import { isTripwirePath } from "./fire/tripwire.ts";
+import { isActiveTripwirePath, recordNotFoundProbe } from "./fire/guard.ts";
 import {
   extractCampaignSource,
   extractGeoFields,
@@ -277,7 +277,7 @@ export async function runHubRequestLog(
   const geo = extractGeoFields(request, isDevLocalPds(env));
   const parsedUa = parseUserAgent(request.headers.get("User-Agent"));
   const ua =
-    !parsedUa.isBot && isTripwirePath(url.pathname)
+    !parsedUa.isBot && isActiveTripwirePath(url.pathname)
       ? { browser: "Scanner", os: "Probe", device: "bot" as const, isBot: true }
       : parsedUa;
   const refererHost = extractRefererHost(request, url.hostname);
@@ -350,6 +350,9 @@ export async function runHubRequestLog(
       });
     } else if (response.status >= 400 && log.outcome === "ok") {
       log.warn("http.rejected");
+    }
+    if (response.status === 404) {
+      recordNotFoundProbe(request, response.status, env, waitUntil);
     }
 
     const traceparent = formatTraceparent(trace);

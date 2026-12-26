@@ -4,13 +4,22 @@ import test from "node:test";
 import { createNodeSqlStorage } from "@harrhy/orbit";
 import {
   parseNetset,
+  parsePathList,
   parseSpamhausNdjson,
   type FireFeed,
 } from "../src/fire/feeds.ts";
-import { fireCheck, resetFireGuard } from "../src/fire/guard.ts";
+import {
+  fireCheck,
+  recordNotFoundProbe,
+  resetFireGuard,
+} from "../src/fire/guard.ts";
 import { ipKey, parseCidr, parseIp } from "../src/fire/ip.ts";
 import { compileTable, lookup } from "../src/fire/table.ts";
-import { isTripwirePath } from "../src/fire/tripwire.ts";
+import {
+  compileTripwireMatcher,
+  isTripwirePath,
+  PROBE_404_THRESHOLD,
+} from "../src/fire/tripwire.ts";
 import type { HubEnv } from "../src/env.ts";
 import { createFireStore } from "../src/orbs/fire/store.ts";
 
@@ -108,6 +117,48 @@ test("feed parsers read Spamhaus NDJSON and FireHOL netsets", () => {
     "1.2.3.0/24",
     "5.6.7.8",
   ]);
+  assert.deepEqual(
+    parsePathList("# OWASP CRS\n\n .env \n/server-status\n.sql.gz\n"),
+    [".env", "/server-status", ".sql.gz"],
+  );
+});
+
+test("compileTripwireMatcher merges upstream feed entries, local splices, and safe exclusions", () => {
+  const m = compileTripwireMatcher([
+    "server-status",
+    ".sql",
+    ".bak",
+    "backup/db.tar",
+    "admin",
+    "about",
+    "contact",
+    "robots.txt",
+    ".well-known/security.txt",
+  ]);
+  for (const p of [
+    "/server-status",
+    "/dump.sql",
+    "/site/config.bak",
+    "/backup/db.tar",
+    "/.dev.vars",
+    "/.env.production",
+    "/app/.env.local",
+  ]) {
+    assert.ok(isTripwirePath(p, m), `expected tripwire: ${p}`);
+  }
+  for (const p of [
+    "/about",
+    "/contact",
+    "/admin",
+    "/robots.txt",
+    "/.well-known/security.txt",
+    "/humans.txt",
+    "/sitemap.xml",
+    "/llms.txt",
+    "/mcp",
+  ]) {
+    assert.ok(!isTripwirePath(p, m), `expected safe path: ${p}`);
+  }
 });
 
 test("tripwire catches scanner paths but not real hub routes", () => {
@@ -372,6 +423,59 @@ test("tripwire strikes reset after the window", async () => {
   } finally {
     Date.now = realNow;
   }
+});
+
+test("recordNotFoundProbe auto-bans after distinct non-static 404s but ignores static or repeated paths", async () => {
+  resetFireGuard();
+  const { store } = await fireStore();
+  const calls: string[] = [];
+  const env = fakeEnv(store, calls);
+  const pending: Promise<unknown>[] = [];
+  const waitUntil = (p: Promise<unknown>) => void pending.push(p);
+
+  fireCheck(req("8.8.8.8"), env, waitUntil);
+  await Promise.all(pending.splice(0));
+
+  // Static asset 404s and repeated hits on the same path must not trigger a ban.
+  for (let i = 0; i < PROBE_404_THRESHOLD + 5; i++) {
+    recordNotFoundProbe(
+      req("198.51.100.1", `/img-${i}.png`),
+      404,
+      env,
+      waitUntil,
+    );
+    recordNotFoundProbe(
+      req("198.51.100.2", "/same-missing-page"),
+      404,
+      env,
+      waitUntil,
+    );
+  }
+  await Promise.all(pending.splice(0));
+  assert.deepEqual(calls, []);
+
+  // Distinct non-static 404 paths from one IP trigger a 24h http-probing-404 ban.
+  for (let i = 1; i < PROBE_404_THRESHOLD; i++) {
+    recordNotFoundProbe(
+      req("198.51.100.9", `/probe-${i}`),
+      404,
+      env,
+      waitUntil,
+    );
+  }
+  assert.equal(calls.length, 0, "below threshold");
+  recordNotFoundProbe(
+    req("198.51.100.9", `/probe-${PROBE_404_THRESHOLD}`),
+    404,
+    env,
+    waitUntil,
+  );
+  await Promise.all(pending.splice(0));
+  assert.deepEqual(calls, [`ban:198.51.100.9:/probe-${PROBE_404_THRESHOLD}`]);
+  assert.deepEqual(fireCheck(req("198.51.100.9", "/"), env, waitUntil), {
+    rule: "tripwire",
+    action: "log",
+  });
 });
 
 test("lookup over 10k ranges stays well under a microsecond", () => {

@@ -4,10 +4,14 @@ import { ipKey, parseIp } from "./ip.ts";
 import type { FireSnapshot } from "./snapshot.ts";
 import { lookup } from "./table.ts";
 import {
+  compileTripwireMatcher,
   isTripwirePath,
+  PROBE_404_THRESHOLD,
+  PROBE_404_WINDOW_MS,
   TRIPWIRE_BAN_MS,
   TRIPWIRE_STRIKES,
   TRIPWIRE_WINDOW_MS,
+  type TripwireMatcher,
 } from "./tripwire.ts";
 
 /**
@@ -29,6 +33,7 @@ interface Matcher {
   readonly snap: FireSnapshot;
   readonly banV4: Set<number>;
   readonly banV6: Set<bigint>;
+  readonly tripwire: TripwireMatcher;
 }
 
 let matcher: Matcher | null = null;
@@ -38,6 +43,11 @@ const hitCounts = new Map<string, number>();
 const banHitCounts = new Map<string, number>();
 /** Tripwire hits per address that isn't banned yet: count and first hit time. */
 const strikes = new Map<string, { count: number; since: number }>();
+/** Distinct non-static 404 paths per address (CrowdSec http-probing style). */
+const probes404 = new Map<string, { paths: Set<string>; since: number }>();
+
+const STATIC_EXT_RE =
+  /\.(?:js|mjs|css|map|png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|eot|mp4|webm|mp3|ogg|wav)$/i;
 
 /** Counts a tripwire hit; true once the address reaches the ban threshold. */
 function strike(key: string, now: number): boolean {
@@ -58,7 +68,13 @@ function buildMatcher(snap: FireSnapshot): Matcher {
     snap,
     banV4: new Set(snap.banV4),
     banV6: new Set(snap.banV6.map((h) => BigInt(`0x${h}`))),
+    tripwire: compileTripwireMatcher(snap.tripwirePaths ?? []),
   };
+}
+
+/** Uses the active isolate's OWASP+CrowdSec+local tripwire matcher when synced. */
+export function isActiveTripwirePath(pathname: string): boolean {
+  return isTripwirePath(pathname, matcher?.tripwire);
 }
 
 function bump(map: Map<string, number>, key: string): void {
@@ -124,7 +140,7 @@ export function fireCheck(
       verdict = { rule: "tripwire", action: tripMode };
       if (tripMode === "block") bump(banHitCounts, ipKey(ip));
     } else if (
-      isTripwirePath(new URL(request.url).pathname) &&
+      isTripwirePath(new URL(request.url).pathname, m.tripwire) &&
       strike(ipKey(ip), Date.now())
     ) {
       // Takes effect in this isolate now; the others pick it up on their next sync.
@@ -161,6 +177,55 @@ export function fireCheck(
   return verdict;
 }
 
+/**
+ * CrowdSec `http-probing` style behavioral tripwire: if a single non-allowlisted
+ * IP hits `PROBE_404_THRESHOLD` distinct non-static 404 paths inside
+ * `PROBE_404_WINDOW_MS`, ban it for 24h regardless of whether the paths appear
+ * on any wordlist.
+ */
+export function recordNotFoundProbe(
+  request: Request,
+  status: number,
+  env: HubEnv,
+  waitUntil: ((p: Promise<unknown>) => void) | undefined,
+): void {
+  if (status !== 404 || !env.FIRE_ORBS || !waitUntil) return;
+  const m = matcher;
+  if (!m || m.snap.modes.tripwire === "off") return;
+  const pathname = new URL(request.url).pathname;
+  if (STATIC_EXT_RE.test(pathname)) return;
+  const ip = parseIp(clientAddress(request));
+  if (!ip || lookup(m.snap.allow, ip) >= 0) return;
+
+  const key = ipKey(ip);
+  const now = Date.now();
+  let bucket = probes404.get(key);
+  if (!bucket || now - bucket.since > PROBE_404_WINDOW_MS) {
+    if (probes404.size >= MAX_STRIKE_KEYS) probes404.clear();
+    bucket = { paths: new Set(), since: now };
+    probes404.set(key, bucket);
+  }
+  bucket.paths.add(pathname.toLowerCase());
+  if (bucket.paths.size < PROBE_404_THRESHOLD) return;
+
+  probes404.delete(key);
+  if (ip.v === 4) m.banV4.add(ip.n);
+  else m.banV6.add(ip.hi);
+  const ua = request.headers.get("User-Agent") ?? undefined;
+  waitUntil(
+    getFireOrbStub(env)
+      .ban({
+        ip: clientAddress(request),
+        reason: "http-probing-404",
+        path: pathname,
+        ...(ua ? { userAgent: ua } : {}),
+        ttlMs: TRIPWIRE_BAN_MS,
+      })
+      .catch(() => {}),
+  );
+  bump(hitCounts, `${m.snap.modes.tripwire}|tripwire`);
+}
+
 /** Test hook: forget the cached snapshot and counters. */
 export function resetFireGuard(): void {
   matcher = null;
@@ -169,4 +234,5 @@ export function resetFireGuard(): void {
   hitCounts.clear();
   banHitCounts.clear();
   strikes.clear();
+  probes404.clear();
 }
