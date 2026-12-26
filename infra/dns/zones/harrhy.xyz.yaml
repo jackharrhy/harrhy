@@ -29,12 +29,12 @@
     value: 51.222.138.167
   - type: AAAA
     value: 2607:5300:205:200::c7e2
-"*.arthur":
+"*.4orm":
   - type: A
     value: 51.222.138.167
   - type: AAAA
     value: 2607:5300:205:200::c7e2
-"*.4orm":
+"*.arthur":
   - type: A
     value: 51.222.138.167
   - type: AAAA
