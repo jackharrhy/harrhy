@@ -1,4 +1,5 @@
 import type { StandardJSONSchemaV1 } from "@standard-schema/spec";
+export { newHttpBatchRpcResponse, RpcTarget } from "capnweb";
 
 export interface OrbOperationDescriptor {
   readonly name: string;

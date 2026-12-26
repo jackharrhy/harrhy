@@ -1,0 +1,389 @@
+import {
+  newHttpBatchRpcResponse,
+  OrbAuthError,
+  OrbUnknownOperationError,
+  OrbValidationError,
+  RpcTarget,
+  type OrbInvokePrincipal,
+  type OrbManifest,
+} from "@harrhy/orbit";
+import {
+  evalOrbsScript,
+  renderOrbsDts,
+  type OrbEvalOptions,
+  type OrbEvalResult,
+  type OrbEvalTarget,
+} from "@harrhy/orbit/eval";
+import type { InspectQuery } from "@harrhy/orbit/inspect";
+import type { HubContext } from "../context.ts";
+import { ORB_CATALOG, type OrbCatalogEntry } from "../orbs/orb-catalog.gen.ts";
+import { PLOW_SOURCES } from "../plow/sources.ts";
+import { KNOWN_SITE_IDS } from "../shared/sites.ts";
+
+export interface OrbApiStub {
+  inspect(q: InspectQuery): Promise<unknown>;
+  describeOrb?(instance?: string): Promise<OrbManifest>;
+  invokeOrb?(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+    instance?: string,
+  ): Promise<unknown>;
+}
+
+export interface HubOrbListItem {
+  readonly nodeId: string;
+  readonly key: string;
+  readonly label: string;
+  readonly telemetryId: string;
+  readonly instancing: OrbCatalogEntry["instancing"]["kind"];
+  readonly instances: readonly string[];
+  readonly callable: boolean;
+}
+
+function orbEvalKey(entry: OrbCatalogEntry): string {
+  const base = entry.telemetryId.startsWith("plugin.")
+    ? entry.telemetryId.slice("plugin.".length)
+    : entry.telemetryId;
+  return base.replace(/[-_]([a-zA-Z0-9])/g, (_, ch: string) =>
+    ch.toUpperCase(),
+  );
+}
+
+export function hubCatalogOrbs(): readonly OrbCatalogEntry[] {
+  return ORB_CATALOG.filter((o) => o.worker === "hub");
+}
+
+function resolveHubOrbEntry(orbRef: string): OrbCatalogEntry | null {
+  const trimmed = orbRef.trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  const normalized = lower.replace(/[-_]/g, "");
+  for (const entry of hubCatalogOrbs()) {
+    if (
+      entry.nodeId === trimmed ||
+      entry.nodeId.toLowerCase() === lower ||
+      entry.telemetryId.toLowerCase() === lower ||
+      entry.className.toLowerCase() === lower ||
+      orbEvalKey(entry).toLowerCase() === lower ||
+      orbEvalKey(entry).toLowerCase() === normalized ||
+      entry.telemetryId.toLowerCase().replace(/[-_.]/g, "") === normalized
+    ) {
+      return entry;
+    }
+  }
+  return null;
+}
+
+export async function instancesOf(
+  entry: OrbCatalogEntry,
+  hub: HubContext,
+): Promise<string[]> {
+  const inst = entry.instancing;
+  switch (inst.kind) {
+    case "singleton":
+      return [inst.name];
+    case "keyed":
+      return entry.className === "PlowSourceOrbObject"
+        ? PLOW_SOURCES.map((s) => `${inst.prefix}${s.id}`)
+        : [];
+    case "custom": {
+      if (entry.className === "SiteOrbObject") {
+        return KNOWN_SITE_IDS.map((id) => `site:${id}`);
+      }
+      const pluginId = entry.pluginId;
+      if (!pluginId) return [];
+      const out: string[] = [];
+      for (const siteId of KNOWN_SITE_IDS) {
+        const enabled = await hub.plugins.getEnabled(siteId);
+        if (enabled.some((p) => p.id === pluginId)) {
+          out.push(`site:${siteId}:plugin:${pluginId}`);
+        }
+      }
+      return out;
+    }
+  }
+}
+
+export async function resolveAllowedInstance(
+  entry: OrbCatalogEntry,
+  requested: string | undefined,
+  hub: HubContext,
+): Promise<string | null> {
+  const allowed = await instancesOf(entry, hub);
+  if (!requested) {
+    if (entry.instancing.kind === "singleton") return entry.instancing.name;
+    return allowed.length === 1 ? (allowed[0] ?? null) : null;
+  }
+  if (allowed.includes(requested)) return requested;
+  if (entry.instancing.kind === "singleton") {
+    const canonical = entry.instancing.name;
+    if (
+      requested === `${entry.telemetryId}:default` ||
+      requested === `${canonical}:default`
+    ) {
+      return canonical;
+    }
+  }
+  return null;
+}
+
+export function stubFor(
+  entry: OrbCatalogEntry,
+  instance: string,
+  env: HubContext["env"],
+): OrbApiStub | null {
+  const ns = (env as unknown as Record<string, unknown>)[entry.binding] as
+    | DurableObjectNamespace
+    | undefined;
+  if (!ns) return null;
+  return ns.getByName(instance) as unknown as OrbApiStub;
+}
+
+export function isErrorNamed(
+  error: unknown,
+  ctor: abstract new (...args: never[]) => Error,
+  name: string,
+): boolean {
+  if (error instanceof ctor) return true;
+  if (typeof error !== "object" || error === null) return false;
+  if ("name" in error && (error as { name?: unknown }).name === name) {
+    return true;
+  }
+  // Cloudflare workerd DO RPC serializes custom Error subclasses as plain
+  // Error instances with "<ClassName>: <message>" in error.message.
+  const msg =
+    "message" in error ? (error as { message?: unknown }).message : undefined;
+  return (
+    typeof msg === "string" && (msg === name || msg.startsWith(`${name}:`))
+  );
+}
+
+export function isMissingRpcMethodError(
+  error: unknown,
+  methodName: string,
+): boolean {
+  if (!(error instanceof Error)) return false;
+  return (
+    error.message.includes("does not implement the method") &&
+    error.message.includes(methodName)
+  );
+}
+
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function matchesFilter(
+  entry: OrbCatalogEntry,
+  filterOrbs?: readonly string[],
+): boolean {
+  if (!filterOrbs || filterOrbs.length === 0) return true;
+  const key = orbEvalKey(entry).toLowerCase();
+  const telemetry = entry.telemetryId.toLowerCase();
+  const nodeId = entry.nodeId.toLowerCase();
+  const className = entry.className.toLowerCase();
+  return filterOrbs.some((raw) => {
+    const q = raw.trim().toLowerCase();
+    const norm = q.replace(/[-_]/g, "");
+    return (
+      q === key ||
+      q === telemetry ||
+      q === nodeId ||
+      q === className ||
+      norm === key ||
+      norm === telemetry.replace(/[-_.]/g, "")
+    );
+  });
+}
+
+export async function buildHubOrbEvalTargets(
+  hub: HubContext,
+  principal: OrbInvokePrincipal,
+  filterOrbs?: readonly string[],
+): Promise<OrbEvalTarget[]> {
+  const entries = hubCatalogOrbs().filter(
+    (entry) => entry.callable && matchesFilter(entry, filterOrbs),
+  );
+
+  const built = await Promise.all(
+    entries.map(async (entry): Promise<OrbEvalTarget | null> => {
+      const instances = await instancesOf(entry, hub);
+      const sampleInstance =
+        entry.instancing.kind === "singleton"
+          ? entry.instancing.name
+          : instances[0];
+      if (!sampleInstance) return null;
+
+      const sampleStub = stubFor(entry, sampleInstance, hub.env);
+      if (!sampleStub || typeof sampleStub.describeOrb !== "function") {
+        return null;
+      }
+
+      let manifest: OrbManifest;
+      try {
+        manifest = await sampleStub.describeOrb(sampleInstance);
+      } catch (error) {
+        if (isMissingRpcMethodError(error, "describeOrb")) return null;
+        throw error;
+      }
+
+      return {
+        key: orbEvalKey(entry),
+        nodeId: entry.nodeId,
+        label: entry.label,
+        instancing:
+          entry.instancing.kind === "singleton" ? "singleton" : "multi",
+        ...(entry.instancing.kind === "singleton"
+          ? { defaultInstance: entry.instancing.name }
+          : {}),
+        instances,
+        manifest,
+        async invoke(instance: string, op: string, input: unknown) {
+          const canonical = await resolveAllowedInstance(entry, instance, hub);
+          if (!canonical) {
+            throw new OrbValidationError([
+              {
+                message: `Unknown instance "${instance}" for orb "${orbEvalKey(entry)}"`,
+              },
+            ]);
+          }
+          const stub = stubFor(entry, canonical, hub.env);
+          if (!stub || typeof stub.invokeOrb !== "function") {
+            throw new OrbUnknownOperationError(op);
+          }
+          return await stub.invokeOrb(op, input, principal, canonical);
+        },
+      };
+    }),
+  );
+
+  return built.filter((t): t is OrbEvalTarget => t !== null);
+}
+
+/**
+ * Cap'n Web RPC target for operator-authenticated Hub Orb inspection, direct
+ * operation calls, `.d.ts` type discovery, and sandboxed Psychoscript eval.
+ */
+export class HubOrbsRpcTarget extends RpcTarget {
+  readonly #hub: HubContext;
+  readonly #principal: OrbInvokePrincipal;
+
+  constructor(hub: HubContext, principal: OrbInvokePrincipal) {
+    super();
+    this.#hub = hub;
+    this.#principal = principal;
+  }
+
+  async list(): Promise<HubOrbListItem[]> {
+    return await Promise.all(
+      hubCatalogOrbs().map(async (o) => ({
+        nodeId: o.nodeId,
+        key: orbEvalKey(o),
+        label: o.label,
+        telemetryId: o.telemetryId,
+        instancing: o.instancing.kind,
+        instances: await instancesOf(o, this.#hub),
+        callable: o.callable,
+      })),
+    );
+  }
+
+  async describe(orbRef: string, instance?: string): Promise<OrbManifest> {
+    const entry = resolveHubOrbEntry(orbRef);
+    if (!entry) throw new Error(`Unknown orb: ${orbRef}`);
+    const canonical = await resolveAllowedInstance(entry, instance, this.#hub);
+    if (!canonical) {
+      throw new Error(
+        `Unknown or missing instance for orb "${orbRef}"${instance ? `: ${instance}` : ""}`,
+      );
+    }
+    const stub = stubFor(entry, canonical, this.#hub.env);
+    if (!stub || typeof stub.describeOrb !== "function") {
+      throw new Error(`Orb "${orbRef}" does not expose RPC operations`);
+    }
+    return await stub.describeOrb(canonical);
+  }
+
+  async inspect(
+    orbRef: string,
+    instance: string | undefined,
+    query: InspectQuery,
+  ): Promise<unknown> {
+    const entry = resolveHubOrbEntry(orbRef);
+    if (!entry) throw new Error(`Unknown orb: ${orbRef}`);
+    const canonical = await resolveAllowedInstance(entry, instance, this.#hub);
+    if (!canonical) {
+      throw new Error(
+        `Unknown or missing instance for orb "${orbRef}"${instance ? `: ${instance}` : ""}`,
+      );
+    }
+    const stub = stubFor(entry, canonical, this.#hub.env);
+    if (!stub) throw new Error(`No binding for orb "${orbRef}"`);
+    return await stub.inspect(query);
+  }
+
+  async call(
+    orbRef: string,
+    op: string,
+    input: unknown = {},
+    instance?: string,
+  ): Promise<unknown> {
+    const entry = resolveHubOrbEntry(orbRef);
+    if (!entry) throw new OrbUnknownOperationError(op);
+    const canonical = await resolveAllowedInstance(entry, instance, this.#hub);
+    if (!canonical) {
+      throw new OrbValidationError([
+        {
+          message: `Unknown or missing instance for orb "${orbRef}"${instance ? `: ${instance}` : ""}`,
+        },
+      ]);
+    }
+    const stub = stubFor(entry, canonical, this.#hub.env);
+    if (!stub || typeof stub.invokeOrb !== "function") {
+      throw new Error(`Orb "${orbRef}" does not expose RPC operations`);
+    }
+    try {
+      return await stub.invokeOrb(op, input, this.#principal, canonical);
+    } catch (error) {
+      if (isErrorNamed(error, OrbAuthError, "OrbAuthError")) {
+        throw new OrbAuthError(errorMessage(error));
+      }
+      if (isErrorNamed(error, OrbValidationError, "OrbValidationError")) {
+        throw new OrbValidationError([{ message: errorMessage(error) }]);
+      }
+      if (
+        isErrorNamed(
+          error,
+          OrbUnknownOperationError,
+          "OrbUnknownOperationError",
+        )
+      ) {
+        throw new OrbUnknownOperationError(op);
+      }
+      throw error;
+    }
+  }
+
+  async types(filterOrbs?: readonly string[]): Promise<string> {
+    const targets = await buildHubOrbEvalTargets(
+      this.#hub,
+      this.#principal,
+      filterOrbs,
+    );
+    return renderOrbsDts(targets);
+  }
+
+  async eval(code: string, options?: OrbEvalOptions): Promise<OrbEvalResult> {
+    const targets = await buildHubOrbEvalTargets(this.#hub, this.#principal);
+    return await evalOrbsScript(code, targets, options);
+  }
+}
+
+export function handleOrbsRpc(
+  request: Request,
+  hub: HubContext,
+  principal: OrbInvokePrincipal,
+): Promise<Response> {
+  return newHttpBatchRpcResponse(request, new HubOrbsRpcTarget(hub, principal));
+}

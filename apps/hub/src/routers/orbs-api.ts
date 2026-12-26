@@ -2,18 +2,24 @@ import {
   OrbAuthError,
   OrbUnknownOperationError,
   OrbValidationError,
-  type OrbInvokePrincipal,
-  type OrbManifest,
 } from "@harrhy/orbit";
-import type { InspectQuery } from "@harrhy/orbit/inspect";
 import type { HubContext } from "../context.ts";
-import { ORB_CATALOG, type OrbCatalogEntry } from "../orbs/orb-catalog.gen.ts";
-import { PLOW_SOURCES } from "../plow/sources.ts";
-import { KNOWN_SITE_IDS } from "../shared/sites.ts";
 import { resolveOperatorFromBearer } from "./operator.ts";
+import {
+  errorMessage,
+  handleOrbsRpc,
+  hubCatalogOrbs,
+  instancesOf,
+  isErrorNamed,
+  isMissingRpcMethodError,
+  resolveAllowedInstance,
+  stubFor,
+} from "./orbs-rpc.ts";
 
 /**
- * Operator-only Orb inspection & schema-driven RPC on the auth host:
+ * Operator-only Orb inspection, schema-driven RPC, and Cap'n Web / Psychoscript
+ * Code Mode on the auth host:
+ *   POST /api/orbs/rpc                               Cap'n Web batch RPC (list, describe, inspect, call, types, eval)
  *   GET  /api/orbs                                   instances of every hub Orb
  *   GET  /api/orbs/:nodeId/:instance                 summary
  *   GET  /api/orbs/:nodeId/:instance/tables/:table   rows (?offset, ?limit)
@@ -23,111 +29,8 @@ import { resolveOperatorFromBearer } from "./operator.ts";
  * events straight back into infra.
  */
 
-interface OrbApiStub {
-  inspect(q: InspectQuery): Promise<unknown>;
-  describeOrb?(instance?: string): Promise<OrbManifest>;
-  invokeOrb?(
-    op: string,
-    input: unknown,
-    principal: OrbInvokePrincipal | null,
-    instance?: string,
-  ): Promise<unknown>;
-}
-
 export function isOrbsApiPath(pathname: string): boolean {
   return pathname === "/api/orbs" || pathname.startsWith("/api/orbs/");
-}
-
-async function instancesOf(
-  entry: OrbCatalogEntry,
-  hub: HubContext,
-): Promise<string[]> {
-  const inst = entry.instancing;
-  switch (inst.kind) {
-    case "singleton":
-      return [inst.name];
-    case "keyed":
-      return entry.className === "PlowSourceOrbObject"
-        ? PLOW_SOURCES.map((s) => `${inst.prefix}${s.id}`)
-        : [];
-    case "custom": {
-      if (entry.className === "SiteOrbObject") {
-        return KNOWN_SITE_IDS.map((id) => `site:${id}`);
-      }
-      const pluginId = entry.pluginId;
-      if (!pluginId) return [];
-      const out: string[] = [];
-      for (const siteId of KNOWN_SITE_IDS) {
-        const enabled = await hub.plugins.getEnabled(siteId);
-        if (enabled.some((p) => p.id === pluginId)) {
-          out.push(`site:${siteId}:plugin:${pluginId}`);
-        }
-      }
-      return out;
-    }
-  }
-}
-
-async function resolveAllowedInstance(
-  entry: OrbCatalogEntry,
-  requested: string,
-  hub: HubContext,
-): Promise<string | null> {
-  const allowed = await instancesOf(entry, hub);
-  if (allowed.includes(requested)) return requested;
-  if (entry.instancing.kind === "singleton") {
-    const canonical = entry.instancing.name;
-    if (
-      requested === `${entry.telemetryId}:default` ||
-      requested === `${canonical}:default`
-    ) {
-      return canonical;
-    }
-  }
-  return null;
-}
-
-function stubFor(
-  entry: OrbCatalogEntry,
-  instance: string,
-  env: HubContext["env"],
-): OrbApiStub | null {
-  const ns = (env as unknown as Record<string, unknown>)[entry.binding] as
-    | DurableObjectNamespace
-    | undefined;
-  if (!ns) return null;
-  return ns.getByName(instance) as unknown as OrbApiStub;
-}
-
-function isErrorNamed(
-  error: unknown,
-  ctor: abstract new (...args: never[]) => Error,
-  name: string,
-): boolean {
-  if (error instanceof ctor) return true;
-  if (typeof error !== "object" || error === null) return false;
-  if ("name" in error && (error as { name?: unknown }).name === name) {
-    return true;
-  }
-  // Cloudflare workerd DO RPC serializes custom Error subclasses as plain
-  // Error instances with "<ClassName>: <message>" in error.message.
-  const msg =
-    "message" in error ? (error as { message?: unknown }).message : undefined;
-  return (
-    typeof msg === "string" && (msg === name || msg.startsWith(`${name}:`))
-  );
-}
-
-function isMissingRpcMethodError(error: unknown, methodName: string): boolean {
-  if (!(error instanceof Error)) return false;
-  return (
-    error.message.includes("does not implement the method") &&
-    error.message.includes(methodName)
-  );
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 export async function handleOrbsApi(
@@ -164,7 +67,18 @@ export async function handleOrbsApi(
     return Response.json({ error: "malformed path" }, { status: 400 });
   }
 
-  const hubOrbs = ORB_CATALOG.filter((o) => o.worker === "hub");
+  const hubOrbs = hubCatalogOrbs();
+
+  if (parts.length === 1 && parts[0] === "rpc") {
+    if (request.method !== "POST") {
+      return Response.json({ error: "method not allowed" }, { status: 405 });
+    }
+    return handleOrbsRpc(request, hub, {
+      did: auth.session.did,
+      handle: auth.session.handle,
+      channel: "cli",
+    });
+  }
 
   if (parts.length === 0) {
     if (request.method !== "GET") {

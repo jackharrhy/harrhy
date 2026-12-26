@@ -1,5 +1,6 @@
 import { installInspect } from "@harrhy/orbit/inspect";
 import { handleOrbsApi, isOrbsApiPath } from "./routers/orbs-api.ts";
+import { handleOrbsMcp } from "./routers/orbs-mcp.ts";
 import { brandedErrorPage, isBareError, wantsHtml } from "./error-page.ts";
 import { brandIdFor, serveBrandIcon } from "./brand.ts";
 import { createHubContext, reveal, type HubContext } from "./context.ts";
@@ -85,12 +86,13 @@ export default {
     // Blocked requests skip routing and the telemetry event; the FireOrb counts them.
     if (fire?.action === "block") return new Response(null, { status: 403 });
     const publicUrl = resolvePublicRequestUrl(request);
-    if (
-      isOrbsApiPath(publicUrl.pathname) &&
-      resolveHostTarget(publicUrl).app === "auth"
-    ) {
+    const hostTarget = resolveHostTarget(publicUrl);
+    if (isOrbsApiPath(publicUrl.pathname) && hostTarget.app === "auth") {
       // Untraced on purpose: see routers/orbs-api.ts.
       return handleOrbsApi(request, publicUrl, createHubContext(env));
+    }
+    if (publicUrl.pathname === "/mcp" && hostTarget.app === "auth") {
+      return handleOrbsMcp(request, createHubContext(env));
     }
     return runHubRequestLog(
       request,

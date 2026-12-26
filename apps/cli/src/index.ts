@@ -1,5 +1,6 @@
 import { runArtbin } from "./artbin/index.ts";
 import { runLogin, runLogout, runWhoami } from "./commands/auth.ts";
+import { runEval } from "./commands/eval.ts";
 import { runFire } from "./commands/fire.ts";
 import { runInfra } from "./commands/infra.ts";
 import { runOrb, type OrbIo } from "./commands/orb.ts";
@@ -70,6 +71,15 @@ const STATIC_CLI_COMMANDS: readonly CliCommandDef[] = [
     summary: "Query infra: events, errors, traces, analytics & budget",
     visibility: "operator",
     run: runInfra,
+  },
+  {
+    name: "eval",
+    aliases: ["run", "js"],
+    usage: "eval <code | file.js | --types>",
+    summary:
+      "Run sandboxed JS/TS against live Orbs in 1 round-trip (read-only by default)",
+    visibility: "operator",
+    run: (rest) => runEval(rest, activeDispatchCtx),
   },
   {
     name: "orb",

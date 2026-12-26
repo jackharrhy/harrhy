@@ -78,6 +78,10 @@ Shorthands:
   harrhy orb <orb> --help            Show operations & typed flags for <orb>
   harrhy orb <orb> <op> [--flags]    Invoke <op> on <orb>
   harrhy <${SHORTHAND_COMMANDS.join("|")}> <op> [--flags]
+
+Compositional Code Mode (1 round-trip across multiple Orbs):
+  harrhy eval --types [orb ...]      Print TypeScript definitions for \`orbs\`
+  harrhy eval '<code>'               Run sandboxed JS/TS (read-only; add --write to mutate)
 `;
 
 function isRecord(v: unknown): v is Record<string, unknown> {

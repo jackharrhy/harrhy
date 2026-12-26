@@ -58,7 +58,9 @@ export {
 } from "./orb-ops.ts";
 export {
   extractInputJsonSchema,
+  newHttpBatchRpcResponse,
   OrbUnknownOperationError,
+  RpcTarget,
   type OrbInvokePrincipal,
   type OrbManifest,
   type OrbOperationDescriptor,
