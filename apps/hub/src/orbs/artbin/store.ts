@@ -1060,7 +1060,14 @@ export async function createArtbinStore(
       return inArray(artbinFiles.folder_id, folderSubquery);
     }
 
-    return inArray(artbinFiles.folder_id, ids);
+    return sql`${artbinFiles.folder_id} IN (
+      WITH RECURSIVE subtree(id) AS (
+        SELECT ${rootFolderId}
+        UNION ALL
+        SELECT f.id FROM artbin_folders f JOIN subtree s ON f.parent_id = s.id
+      )
+      SELECT id FROM subtree
+    )`;
   }
 
   function getTagsByFileIds(

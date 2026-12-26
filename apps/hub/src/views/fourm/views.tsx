@@ -6,6 +6,7 @@ import { postContent } from "../../fourm/rendering.ts";
 import { chatMessageHTML } from "../../fourm/chat-html.ts";
 import { MediaPicker } from "./settings-view.tsx";
 import { LocalTime } from "./time.tsx";
+import { SocialMeta } from "../social-meta.tsx";
 
 // Paint the document canvas from SSR, before the external stylesheet arrives.
 // Ordinary links/history stay browser-owned (including form/scroll restoration).
@@ -34,6 +35,11 @@ export function FourmDocument(
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>{handle.props.title}</title>
+        <SocialMeta
+          title={handle.props.title}
+          description="4orm community forum and chat on harrhy.xyz."
+          image="/og.png"
+        />
         <link rel="icon" type="image/png" href="/favicon.png" />
         <link rel="stylesheet" href="/static/style.css" />
         <link rel="manifest" href="/static/manifest.json" />

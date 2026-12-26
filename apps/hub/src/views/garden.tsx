@@ -1,6 +1,7 @@
 import { css, type Handle, type RemixNode } from "remix/component";
 import { space } from "@harrhy/ui/spacing";
 import { gardenTheme, themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
+import { SocialMeta } from "./social-meta.tsx";
 import {
   buildNoteIndex,
   deslugifyFeedId,
@@ -532,9 +533,13 @@ function GardenDocument(
           <meta charSet="utf-8" />
           <meta name="viewport" content="width=device-width,initial-scale=1" />
           <title>{docTitle}</title>
-          {props.description && (
-            <meta name="description" content={props.description} />
-          )}
+          <SocialMeta
+            title={docTitle}
+            description={
+              props.description ?? "Jack Harrhy's digital garden and notes."
+            }
+            image="/og.png"
+          />
           {["linkblog", "posts", "devblog"].map((source) => (
             <link
               key={source}

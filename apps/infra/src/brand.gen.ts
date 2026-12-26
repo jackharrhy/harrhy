@@ -8,6 +8,8 @@ export interface Brand {
   readonly subdomain?: string;
   readonly customDomain?: string;
   readonly managePath?: string;
+  readonly description?: string;
+  readonly author?: string;
 }
 
 /** Sites and apps that get favicons and typed cross-app links, keyed `hub:<site.id>`, `app:<id>`, or `infra`. */
@@ -29,12 +31,19 @@ export const SITE_BRAND_IDS = [
 export type SiteBrandId = (typeof SITE_BRAND_IDS)[number];
 
 export const BRANDS: Readonly<Record<string, Brand>> = {
-  infra: { label: "Infra", emoji: "📡", color: "#5c8a8c", subdomain: "infra" },
+  infra: {
+    label: "Infra",
+    emoji: "📡",
+    color: "#5c8a8c",
+    subdomain: "infra",
+    description: "Telemetry, topology, and Orb observability for harrhy.xyz.",
+  },
   "app:cms": {
     label: "TeaCMS",
     emoji: "🫖",
     color: "#767755",
     subdomain: "teacms",
+    description: "Site editor and CMS for harrhy.xyz sites.",
   },
   "hub:lists": {
     label: "Lists",
@@ -42,6 +51,7 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
     color: "#7986a2",
     subdomain: "lists",
     managePath: "/manage",
+    description: "Mailing lists hub for harrhy.xyz projects.",
   },
   "hub:plow": {
     label: "Where the Plow",
@@ -49,6 +59,8 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
     color: "#627e96",
     subdomain: "plow",
     managePath: "/manage",
+    description:
+      "Live snowplow tracking, 24-hour street pass coverage, road cameras, Newfoundland Power outages, Metrobus transit, and ECCC weather radar for St. John's & Newfoundland.",
   },
   "hub:siliconharbour": {
     label: "Silicon Harbour",
@@ -57,35 +69,45 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
     subdomain: "siliconharbour",
     customDomain: "siliconharbour.dev",
     managePath: "/manage",
+    description:
+      "Newfoundland & Labrador tech directory, jobs, events, and news.",
   },
   "hub:fourm": {
     label: "4orm",
     emoji: "💬",
     color: "#638e99",
     subdomain: "4orm",
+    description:
+      "4orm community forum, member pages, and live chat on harrhy.xyz.",
   },
   "hub:artbin": {
     label: "Artbin",
     emoji: "🎨",
     color: "#5f6368",
     subdomain: "artbin",
+    description:
+      "Curated public archive of textures, 3D models, Quake/GoldSrc/Source BSP maps, sounds, and early-web graphics with interactive 3D and BSP viewers.",
   },
   "app:ui": {
     label: "UI showcase",
     emoji: "🧩",
     color: "#dcb9c8",
     subdomain: "ui",
+    description: "Component library showcase for @harrhy/ui.",
   },
   "app:auth": {
     label: "Auth",
     emoji: "🔑",
     color: "#7f8793",
     subdomain: "auth",
+    description: "ATProto authentication gateway for harrhy.xyz.",
   },
   "hub:jack": {
     label: "harrhy.xyz (Jack's garden)",
     emoji: "🍵",
     color: "#698977",
+    description:
+      "Jack Harrhy's personal digital garden, projects, and notes from St. John's, Newfoundland.",
   },
   "hub:andrew": {
     label: "Andrew Gosse, composer",
@@ -93,12 +115,16 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
     color: "#c2b8d7",
     subdomain: "andrew",
     customDomain: "andrewgossecomposer.com",
+    description: "Portfolio and compositions of Andrew Gosse.",
+    author: "Andrew Gosse",
   },
   "hub:luke": {
     label: "Luke Blackmore",
     emoji: "🎨",
     color: "#b79ab4",
     subdomain: "luke",
+    description: "Portfolio and artwork of Luke Blackmore.",
+    author: "Luke Blackmore",
   },
   edge: { label: "Caddy on bowring", emoji: "🛡️", color: "#bbc5d1" },
   "host:newport": {
@@ -204,12 +230,19 @@ export const BRANDS: Readonly<Record<string, Brand>> = {
 };
 
 export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
-  infra: { label: "Infra", emoji: "📡", color: "#5c8a8c", subdomain: "infra" },
+  infra: {
+    label: "Infra",
+    emoji: "📡",
+    color: "#5c8a8c",
+    subdomain: "infra",
+    description: "Telemetry, topology, and Orb observability for harrhy.xyz.",
+  },
   "app:cms": {
     label: "TeaCMS",
     emoji: "🫖",
     color: "#767755",
     subdomain: "teacms",
+    description: "Site editor and CMS for harrhy.xyz sites.",
   },
   "hub:lists": {
     label: "Lists",
@@ -217,6 +250,7 @@ export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
     color: "#7986a2",
     subdomain: "lists",
     managePath: "/manage",
+    description: "Mailing lists hub for harrhy.xyz projects.",
   },
   "hub:plow": {
     label: "Where the Plow",
@@ -224,6 +258,8 @@ export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
     color: "#627e96",
     subdomain: "plow",
     managePath: "/manage",
+    description:
+      "Live snowplow tracking, 24-hour street pass coverage, road cameras, Newfoundland Power outages, Metrobus transit, and ECCC weather radar for St. John's & Newfoundland.",
   },
   "hub:siliconharbour": {
     label: "Silicon Harbour",
@@ -232,35 +268,45 @@ export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
     subdomain: "siliconharbour",
     customDomain: "siliconharbour.dev",
     managePath: "/manage",
+    description:
+      "Newfoundland & Labrador tech directory, jobs, events, and news.",
   },
   "hub:fourm": {
     label: "4orm",
     emoji: "💬",
     color: "#638e99",
     subdomain: "4orm",
+    description:
+      "4orm community forum, member pages, and live chat on harrhy.xyz.",
   },
   "hub:artbin": {
     label: "Artbin",
     emoji: "🎨",
     color: "#5f6368",
     subdomain: "artbin",
+    description:
+      "Curated public archive of textures, 3D models, Quake/GoldSrc/Source BSP maps, sounds, and early-web graphics with interactive 3D and BSP viewers.",
   },
   "app:ui": {
     label: "UI showcase",
     emoji: "🧩",
     color: "#dcb9c8",
     subdomain: "ui",
+    description: "Component library showcase for @harrhy/ui.",
   },
   "app:auth": {
     label: "Auth",
     emoji: "🔑",
     color: "#7f8793",
     subdomain: "auth",
+    description: "ATProto authentication gateway for harrhy.xyz.",
   },
   "hub:jack": {
     label: "harrhy.xyz (Jack's garden)",
     emoji: "🍵",
     color: "#698977",
+    description:
+      "Jack Harrhy's personal digital garden, projects, and notes from St. John's, Newfoundland.",
   },
   "hub:andrew": {
     label: "Andrew Gosse, composer",
@@ -268,11 +314,15 @@ export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
     color: "#c2b8d7",
     subdomain: "andrew",
     customDomain: "andrewgossecomposer.com",
+    description: "Portfolio and compositions of Andrew Gosse.",
+    author: "Andrew Gosse",
   },
   "hub:luke": {
     label: "Luke Blackmore",
     emoji: "🎨",
     color: "#b79ab4",
     subdomain: "luke",
+    description: "Portfolio and artwork of Luke Blackmore.",
+    author: "Luke Blackmore",
   },
 };

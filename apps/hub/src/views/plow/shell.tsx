@@ -3,6 +3,7 @@ import { space } from "@harrhy/ui/spacing";
 import { plowTheme, themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
 import { css, type Handle, type RemixNode } from "remix/component";
 import { plowRoutes } from "../../plow/routes.ts";
+import { SocialMeta } from "../social-meta.tsx";
 
 export interface PlowPublicSource {
   readonly id: string;
@@ -60,10 +61,12 @@ export function PlowShell(
             content="width=device-width, initial-scale=1, viewport-fit=cover"
           />
           <meta name="theme-color" content="#f2efe9" />
-          <meta name="description" content={DESCRIPTION} />
-          <meta property="og:title" content={props.title} />
-          <meta property="og:description" content={DESCRIPTION} />
-          <meta property="og:type" content="website" />
+          <SocialMeta
+            title={props.title}
+            description={DESCRIPTION}
+            image="/og.png"
+            card="summary_large_image"
+          />
           <link rel="icon" type="image/png" href="/favicon.png" />
           <title>{props.title}</title>
         </head>

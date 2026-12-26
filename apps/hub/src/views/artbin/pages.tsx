@@ -784,7 +784,14 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
     const eyebrowText = `${folder.slug} · ${treeSummary}`;
 
     return (
-      <ArtbinDocument title={`${folder.name} - artbin`}>
+      <ArtbinDocument
+        title={`${folder.name} - artbin`}
+        description={
+          folder.description ??
+          `${folder.name} (${folder.totalFileCount} files) on artbin.`
+        }
+        ogImage={`/folder-preview/${encodeURI(folder.slug)}`}
+      >
         <ArtbinHeader
           viewer={viewer}
           requestUrl={requestUrl}
@@ -1243,7 +1250,15 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
     ];
 
     return (
-      <ArtbinDocument title={`${file.name} - artbin`}>
+      <ArtbinDocument
+        title={`${file.name} - artbin`}
+        description={`${file.name} (${file.mime_type}) in artbin.`}
+        ogImage={
+          file.kind === "texture" || file.mime_type.startsWith("image/")
+            ? `/media/${encodeURI(file.path)}?thumbnail=1`
+            : "/og.png"
+        }
+      >
         <ArtbinHeader
           viewer={viewer}
           requestUrl={requestUrl}

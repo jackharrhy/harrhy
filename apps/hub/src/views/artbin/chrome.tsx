@@ -23,6 +23,7 @@ import {
 import { space } from "@harrhy/ui/styles";
 import { displayStyles } from "@harrhy/ui/theme";
 import { css, type Handle, type RemixNode } from "remix/component";
+import { SocialMeta } from "../social-meta.tsx";
 import type {
   ArtbinFileRow,
   ArtbinFileWithTags,
@@ -211,6 +212,8 @@ export function fileKindPlaceholder(kind: string | null | undefined): string {
 
 export interface ArtbinDocumentProps {
   title?: string;
+  description?: string;
+  ogImage?: string;
   head?: RemixNode;
   children?: RemixNode;
 }
@@ -219,6 +222,8 @@ export function ArtbinDocument(handle: Handle<ArtbinDocumentProps>) {
   return () => {
     const {
       title = "artbin: game texture and asset archive",
+      description = "Curated archive of textures, 3D models, Quake/GoldSrc/Source BSP maps, sounds, and early-web graphics.",
+      ogImage = "/og.png",
       head,
       children,
     } = handle.props;
@@ -229,6 +234,12 @@ export function ArtbinDocument(handle: Handle<ArtbinDocumentProps>) {
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <link rel="icon" type="image/png" href="/favicon.png" />
           <title>{title}</title>
+          <SocialMeta
+            title={title}
+            description={description}
+            image={ogImage}
+            card={ogImage === "/og.png" ? "summary" : "summary_large_image"}
+          />
           <link rel="stylesheet" href="/assets/hui/fonts.css" />
           {head}
         </head>

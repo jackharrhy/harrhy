@@ -1,7 +1,9 @@
 import { css, type Handle } from "remix/component";
 import { renderToString } from "remix/component/server";
 import { siteThemeCssVars, type SiteThemeTokens } from "@harrhy/ui/theme";
+import { BRANDS } from "../brand.gen.ts";
 import { getNoteRouteId, type GardenNote } from "../shared/garden.ts";
+import { extractFirstSiteImage, SocialMeta } from "./social-meta.tsx";
 import { renderMarkdown } from "../shared/markdown.tsx";
 import {
   adornmentStyles,
@@ -314,12 +316,24 @@ export function StandaloneSitePage(
     } = handle.props;
     const themeVars = themeTokens ? siteThemeCssVars(themeTokens) : {};
     const bodyStyle = Object.keys(themeVars).length > 0 ? themeVars : undefined;
+    const brand = BRANDS[`hub:${site.id}`];
+    const ogImage =
+      extractFirstSiteImage(content, allNotes) ??
+      chrome?.portraitUrl ??
+      "/og.png";
+    const docTitle = `${title} | ${site.name}`;
     return (
       <html lang="en">
         <head>
           <meta charSet="utf-8" />
           <meta name="viewport" content="width=device-width,initial-scale=1" />
-          <title>{`${title} | ${site.name}`}</title>
+          <title>{docTitle}</title>
+          <SocialMeta
+            title={docTitle}
+            description={brand?.description ?? site.name}
+            image={ogImage}
+            card={ogImage === "/og.png" ? "summary" : "summary_large_image"}
+          />
           {site.id === "luke" && (
             <link
               rel="stylesheet"

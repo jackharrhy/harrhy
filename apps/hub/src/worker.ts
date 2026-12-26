@@ -1,6 +1,7 @@
 import { installInspect } from "@harrhy/orbit/inspect";
 import { handleOrbsApi, isOrbsApiPath } from "./routers/orbs-api.ts";
 import { handleOrbsMcp } from "./routers/orbs-mcp.ts";
+import { serveWellKnown } from "./routers/well-known.ts";
 import { brandedErrorPage, isBareError, wantsHtml } from "./error-page.ts";
 import { brandIdFor, serveBrandIcon } from "./brand.ts";
 import { createHubContext, reveal, type HubContext } from "./context.ts";
@@ -174,31 +175,77 @@ async function dispatchHostApp(
     ...(siteId ? { "site.id": siteId } : {}),
   });
 
-  if (routedRequest.method === "GET") {
+  const isGetOrHead =
+    routedRequest.method === "GET" || routedRequest.method === "HEAD";
+  const stripHeadBody = (response: Response) =>
+    routedRequest.method === "HEAD"
+      ? new Response(null, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        })
+      : response;
+
+  if (isGetOrHead) {
+    const getReq =
+      routedRequest.method === "HEAD"
+        ? new Request(routedRequest.url, {
+            method: "GET",
+            headers: routedRequest.headers,
+          })
+        : routedRequest;
     const icon = await serveBrandIcon(
       url.pathname,
       brandIdFor(app.id, siteId),
       (path) => {
         const assetUrl = new URL(url.toString());
         assetUrl.pathname = path;
-        return hub.media.fetchStaticAsset(new Request(assetUrl, routedRequest));
+        return hub.media.fetchStaticAsset(new Request(assetUrl, getReq));
       },
     );
-    if (icon) return icon;
+    if (icon) return stripHeadBody(icon);
+
+    const wellKnown = await serveWellKnown({
+      url,
+      appId: app.id,
+      siteId,
+      hub,
+      request: getReq,
+    });
+    if (wellKnown) return stripHeadBody(wellKnown);
+
     const assetPath = app.resolveStaticAsset?.(url.pathname);
     if (assetPath) {
       if (assetPath === url.pathname) {
-        return hub.media.fetchStaticAsset(routedRequest);
+        return stripHeadBody(await hub.media.fetchStaticAsset(getReq));
       }
       const assetUrl = new URL(url.toString());
       assetUrl.pathname = assetPath;
-      return hub.media.fetchStaticAsset(new Request(assetUrl, routedRequest));
+      return stripHeadBody(
+        await hub.media.fetchStaticAsset(new Request(assetUrl, getReq)),
+      );
     }
   }
 
   let res: Response;
   try {
     res = await app.handle(ctx);
+    // Remix GET routes return 405 on HEAD by default; re-dispatch as GET and
+    // strip the body so uptime monitors and link unfurlers get 200 + headers.
+    if (res.status === 405 && routedRequest.method === "HEAD") {
+      const getRes = await app.handle({
+        ...ctx,
+        request: new Request(routedRequest.url, {
+          method: "GET",
+          headers: routedRequest.headers,
+        }),
+      });
+      res = new Response(null, {
+        status: getRes.status,
+        statusText: getRes.statusText,
+        headers: getRes.headers,
+      });
+    }
   } catch (error) {
     // Logged as the request's error; the visitor gets a page, not a dropped connection.
     log.fail(error);

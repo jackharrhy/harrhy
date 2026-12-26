@@ -16,7 +16,7 @@ private def optField (name : String) : Option String → String
   | none => ""
 
 private def entry (x : Brand) : String :=
-  s!"  \"{x.id}\": \{ label: \"{x.label}\", emoji: \"{x.emoji}\", color: \"{x.color}\"{optField "subdomain" x.subdomain}{optField "customDomain" x.customDomain}{optField "managePath" x.managePath} },"
+  s!"  \"{x.id}\": \{ label: \"{x.label}\", emoji: \"{x.emoji}\", color: \"{x.color}\"{optField "subdomain" x.subdomain}{optField "customDomain" x.customDomain}{optField "managePath" x.managePath}{optField "description" x.description}{optField "author" x.author} },"
 
 def emitBrandTs : String :=
   String.intercalate "\n" (
@@ -30,6 +30,8 @@ def emitBrandTs : String :=
     , "  readonly subdomain?: string;"
     , "  readonly customDomain?: string;"
     , "  readonly managePath?: string;"
+    , "  readonly description?: string;"
+    , "  readonly author?: string;"
     , "}"
     , ""
     , "/** Sites and apps that get favicons and typed cross-app links, keyed `hub:<site.id>`, `app:<id>`, or `infra`. */"
