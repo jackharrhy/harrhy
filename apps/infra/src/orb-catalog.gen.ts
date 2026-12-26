@@ -785,7 +785,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     cliCommand: null,
     cliAliases: [],
     doc: "Polls 511 NL, City of St. John's, and NTV webcams, stores recent frames in R2, and tags plow sightings.",
-    schedule: "custom",
+    schedule: "jobs",
     tables: [
       {
         name: "cameras",
@@ -830,7 +830,11 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
         ],
       },
     ],
-    jobs: [],
+    jobs: [
+      { name: "poll", everyMs: 300000, calls: "ext:nl511" },
+      { name: "registry", everyMs: 21600000, calls: "ext:nl511" },
+      { name: "prune", everyMs: 3600000, calls: null },
+    ],
   },
   {
     nodeId: "do:WeatherOrbObject",
@@ -1461,6 +1465,35 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
           { name: "action", type: "text", pk: false },
           { name: "target_id", type: "text", pk: false },
           { name: "detail_json", type: "text", pk: false },
+          { name: "created_at", type: "integer", pk: false },
+        ],
+      },
+      {
+        name: "orbit_tuples",
+        columns: [
+          { name: "object_type", type: "text", pk: true },
+          { name: "object_id", type: "text", pk: true },
+          { name: "relation", type: "text", pk: true },
+          { name: "subject_type", type: "text", pk: true },
+          { name: "subject_id", type: "text", pk: true },
+          { name: "subject_relation", type: "text", pk: true },
+          { name: "created_by", type: "text", pk: false },
+          { name: "created_at", type: "integer", pk: false },
+        ],
+      },
+      {
+        name: "orbit_audit_log",
+        columns: [
+          { name: "audit_id", type: "text", pk: true },
+          { name: "actor_did", type: "text", pk: false },
+          { name: "action", type: "text", pk: false },
+          { name: "entity_kind", type: "text", pk: false },
+          { name: "entity_id", type: "text", pk: false },
+          { name: "scope_type", type: "text", pk: false },
+          { name: "scope_id", type: "text", pk: false },
+          { name: "reason", type: "text", pk: false },
+          { name: "before_json", type: "text", pk: false },
+          { name: "after_json", type: "text", pk: false },
           { name: "created_at", type: "integer", pk: false },
         ],
       },

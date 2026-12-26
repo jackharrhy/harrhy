@@ -10,6 +10,7 @@ import {
 import { cleanTheme, themeRoot, themeStyles } from "@harrhy/ui/theme";
 import type { Handle, RemixNode } from "remix/component";
 import type { ListWithCounts } from "../../orbs/lists/store.ts";
+import { siteBrand } from "../../brand.ts";
 import { SocialMeta } from "../social-meta.tsx";
 import {
   honeypotWrapStyles,
@@ -36,7 +37,8 @@ function ListsPublicShell(
 ) {
   return () => {
     const props = handle.props;
-    const metaDesc = props.description ?? "Mailing lists on harrhy.xyz.";
+    const metaDesc =
+      props.description ?? siteBrand("hub:lists").description ?? "";
     return (
       <html lang="en">
         <head>

@@ -96,7 +96,11 @@ def allOrbs : List OrbSpec :=
       sqliteScope := "singleton DO SQLite"
       doc := "Polls 511 NL, City of St. John's, and NTV webcams, stores recent frames in R2, and tags plow sightings."
       tables := Cameras.cameraTableSpecs, relations := Cameras.cameraRelations
-      schedule := .custom, watchdog := true }
+      watchdog := true
+      schedule := .jobs
+        [ { name := "poll", everyMs := 5 * minute, calls := some "ext:nl511" }
+        , { name := "registry", everyMs := 6 * hour, calls := some "ext:nl511" }
+        , { name := "prune", everyMs := hour } ] }
   , { nodeId := "do:WeatherOrbObject", telemetryId := "weather", label := "WeatherOrb (Radar Frames, Warnings, Observations)"
       className := "WeatherOrbObject", binding := "WEATHER_ORBS", tsModule := "./orbs/weather/index.ts"
       instancing := .singleton "weather", stubFn := some "getWeatherStub"
@@ -167,7 +171,8 @@ def allOrbs : List OrbSpec :=
       instancing := .singleton "lists", stubFn := some "getListsOrbStub"
       sqliteScope := "singleton DO SQLite"
       doc := "Unified mailing list hub for double opt-in subscriptions, deduplicated subscribers, campaigns, and Nightmail audience sync."
-      tables := Lists.tableSpecs }
+      tables := Lists.tableSpecs ++ Orbit.tableSpecs
+      relations := Orbit.relations }
   , { nodeId := "do:FireOrbObject", telemetryId := "fire", label := "FireOrb (Blocklists, Tripwire Bans, Allow List)"
       className := "FireOrbObject", binding := "FIRE_ORBS", tsModule := "./orbs/fire/index.ts"
       instancing := .singleton "fire", stubFn := some "getFireOrbStub"

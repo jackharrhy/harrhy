@@ -5,6 +5,7 @@ import {
 } from "@harrhy/ui/native";
 import { harbourTheme, themeRoot, themeStyles } from "@harrhy/ui/theme";
 import type { Handle, RemixNode } from "remix/component";
+import { siteBrand } from "../../brand.ts";
 import { SocialMeta } from "../social-meta.tsx";
 import {
   entityDetailHref,
@@ -113,7 +114,7 @@ export function HarbourShell(
           <title>{props.title}</title>
           <SocialMeta
             title={props.title}
-            description="Silicon Harbour — Newfoundland & Labrador tech directory, jobs, events, and news."
+            description={siteBrand("hub:siliconharbour").description}
             image="/og.png"
           />
           <link rel="icon" href="/siliconharbour.svg" type="image/svg+xml" />

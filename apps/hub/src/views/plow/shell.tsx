@@ -2,6 +2,7 @@ import { Button, Input, Panel } from "@harrhy/ui/native";
 import { space } from "@harrhy/ui/spacing";
 import { plowTheme, themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
 import { css, type Handle, type RemixNode } from "remix/component";
+import { siteBrand } from "../../brand.ts";
 import { plowRoutes } from "../../plow/routes.ts";
 import { SocialMeta } from "../social-meta.tsx";
 
@@ -63,7 +64,7 @@ export function PlowShell(
           <meta name="theme-color" content="#f2efe9" />
           <SocialMeta
             title={props.title}
-            description={DESCRIPTION}
+            description={siteBrand("hub:plow").description ?? DESCRIPTION}
             image="/og.png"
             card="summary_large_image"
           />

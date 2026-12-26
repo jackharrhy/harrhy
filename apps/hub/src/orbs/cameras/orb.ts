@@ -5,24 +5,62 @@ import type {
   OrbManifest,
 } from "@harrhy/orbit";
 import { getOperatorDid, getPlowOrbStub, type HubEnv } from "../../env.ts";
-import { runHubOrbOperationLog } from "../../logging.ts";
 import { depotAt, getPlowSource } from "../../plow/sources.ts";
 import {
   ARCHIVE_THIN_AFTER_MS,
   resolveNtvStream,
 } from "../../feeds/cameras.ts";
+import { armAlarm, defineSchedule, runSchedule } from "../schedule.ts";
 import { createCameraStore, type CameraStore } from "./store.ts";
 
-/** Camera poll cadence: provincial images refresh every 5-10 minutes. */
-const CAMERA_POLL_MS = 5 * 60_000;
-const CAMERA_REGISTRY_MS = 6 * 60 * 60_000;
 /**
- * Bump when camera placements or parsing change in code (e.g. NTV_PLACES), so the
- * next poll re-syncs the registry instead of waiting out CAMERA_REGISTRY_MS.
+ * Bump when camera placements or parsing change in code (e.g. NTV_PLACES), so
+ * the next tick forces a registry re-sync instead of waiting out the 6h cadence.
  */
 const CAMERA_REGISTRY_VERSION = 3;
-/** Prune cadence; each run only scans frames newer than the last run's cursor. */
-const CAMERA_PRUNE_MS = 60 * 60_000;
+
+const schedule = defineSchedule<"CameraOrbObject", CameraStore>({
+  className: "CameraOrbObject",
+  jobs: {
+    async registry({ store, storage, log }) {
+      const reg = await store.syncRegistry();
+      await storage.put("registry_version", CAMERA_REGISTRY_VERSION);
+      log.set({
+        "plow.cameras_added": reg.added,
+        "plow.cameras_pending": reg.pending,
+      });
+      for (const e of reg.errors.slice(0, 3)) {
+        log.warn("plow.camera_registry", { error: e });
+      }
+    },
+    async poll({ store, storage, log }) {
+      const ver = await storage.get<number>("registry_version");
+      if (ver !== CAMERA_REGISTRY_VERSION || store.cameraCount() === 0) {
+        const reg = await store.syncRegistry();
+        await storage.put("registry_version", CAMERA_REGISTRY_VERSION);
+        log.set({
+          "plow.cameras_added": reg.added,
+          "plow.cameras_pending": reg.pending,
+        });
+      }
+      const poll = await store.pollFrames();
+      log.set({
+        "plow.cameras_checked": poll.checked,
+        "plow.frames_stored": poll.stored,
+        "plow.sightings": poll.sightings,
+      });
+    },
+    async prune({ store, storage, log }) {
+      const pruneFrom = (await storage.get<number>("prune_through")) ?? 0;
+      const now = Date.now();
+      if (now - ARCHIVE_THIN_AFTER_MS > pruneFrom) {
+        const prune = await store.pruneFrames(pruneFrom);
+        await storage.put("prune_through", prune.through);
+        log.set({ "plow.frames_pruned": prune.pruned });
+      }
+    },
+  },
+});
 
 /** Singleton: highway + NTV camera registry, R2 frame archive, and plow sightings (#23). */
 export class CameraOrbObject extends DurableObject<HubEnv> {
@@ -47,9 +85,7 @@ export class CameraOrbObject extends DurableObject<HubEnv> {
 
   /** Idempotent: arms the polling alarm. */
   async start(): Promise<void> {
-    if ((await this.ctx.storage.getAlarm()) === null) {
-      await this.ctx.storage.setAlarm(Date.now());
-    }
+    await armAlarm(this.ctx.storage);
   }
 
   async listCameras() {
@@ -84,61 +120,10 @@ export class CameraOrbObject extends DurableObject<HubEnv> {
   }
 
   async alarm(): Promise<void> {
-    const store = await this.storePromise;
-    const saved = await this.ctx.storage.get<number>([
-      "registry_at",
-      "registry_pending",
-      "registry_version",
-      "prune_through",
-    ]);
-    let pending = saved.get("registry_pending") ?? 0;
-    try {
-      await runHubOrbOperationLog(
-        this.env,
-        (p) => this.ctx.waitUntil(p),
-        { orb: "do:CameraOrbObject", op: "poll" },
-        async (log) => {
-          const now = Date.now();
-          if (
-            pending > 0 ||
-            saved.get("registry_version") !== CAMERA_REGISTRY_VERSION ||
-            now - (saved.get("registry_at") ?? 0) >= CAMERA_REGISTRY_MS ||
-            store.cameraCount() === 0
-          ) {
-            const reg = await store.syncRegistry();
-            pending = reg.pending;
-            await this.ctx.storage.put({
-              registry_at: now,
-              registry_version: CAMERA_REGISTRY_VERSION,
-              registry_pending: pending,
-            });
-            log.set({
-              "plow.cameras_added": reg.added,
-              "plow.cameras_pending": reg.pending,
-            });
-            for (const e of reg.errors.slice(0, 3))
-              log.warn("plow.camera_registry", { error: e });
-          }
-          const poll = await store.pollFrames();
-          log.set({
-            "plow.cameras_checked": poll.checked,
-            "plow.frames_stored": poll.stored,
-            "plow.sightings": poll.sightings,
-          });
-          // Hourly; a backlog more than an hour deep keeps it running every alarm.
-          const pruneFrom = saved.get("prune_through") ?? 0;
-          if (now - ARCHIVE_THIN_AFTER_MS - pruneFrom >= CAMERA_PRUNE_MS) {
-            const prune = await store.pruneFrames(pruneFrom);
-            await this.ctx.storage.put("prune_through", prune.through);
-            log.set({ "plow.frames_pruned": prune.pruned });
-          }
-        },
-      );
-    } finally {
-      // Finish a partial registry sync quickly, then settle into the poll cadence.
-      await this.ctx.storage.setAlarm(
-        Date.now() + (pending > 0 ? 15_000 : CAMERA_POLL_MS),
-      );
-    }
+    await runSchedule(schedule, {
+      ctx: this.ctx,
+      env: this.env,
+      store: await this.storePromise,
+    });
   }
 }

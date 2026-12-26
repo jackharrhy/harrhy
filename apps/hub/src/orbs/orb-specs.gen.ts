@@ -3,6 +3,14 @@
 
 /** Each scheduled Orb's jobs (cadence in ms) and alarm tick (its fastest job). */
 export const ORB_SCHEDULES = {
+  CameraOrbObject: {
+    tickMs: 300000,
+    jobs: {
+      poll: 300000,
+      registry: 21600000,
+      prune: 3600000,
+    },
+  },
   WeatherOrbObject: {
     tickMs: 240000,
     jobs: {

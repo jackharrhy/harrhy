@@ -12,7 +12,7 @@ import {
   type OrbManifest,
   type OrbStorageInput,
 } from "@harrhy/orbit";
-import { orbitTuples, type RebacModel } from "@harrhy/orbit/rebac";
+import { LISTS_REBAC_MODEL, orbitTuples } from "@harrhy/orbit/rebac";
 import {
   listAuditLog,
   listCampaigns,
@@ -30,48 +30,6 @@ import {
 
 const LISTS_SYSTEM_ID = "lists";
 const CONFIRMATION_COOLDOWN_MS = 5 * 60_000;
-
-const LISTS_REBAC_MODEL: RebacModel = {
-  system: {
-    admin: { kind: "direct" },
-    superadmin: {
-      kind: "union",
-      rules: [{ kind: "direct" }, { kind: "computed", relation: "admin" }],
-    },
-    manage_subscribers: {
-      kind: "union",
-      rules: [{ kind: "direct" }, { kind: "computed", relation: "superadmin" }],
-    },
-    send_campaigns: {
-      kind: "union",
-      rules: [{ kind: "direct" }, { kind: "computed", relation: "superadmin" }],
-    },
-  },
-  list: {
-    manage_subscribers: {
-      kind: "union",
-      rules: [
-        { kind: "direct" },
-        {
-          kind: "tupleToUserset",
-          tuplesetRelation: "system",
-          computedRelation: "manage_subscribers",
-        },
-      ],
-    },
-    send_campaigns: {
-      kind: "union",
-      rules: [
-        { kind: "direct" },
-        {
-          kind: "tupleToUserset",
-          tuplesetRelation: "system",
-          computedRelation: "send_campaigns",
-        },
-      ],
-    },
-  },
-};
 
 export class ListsError extends Error {
   readonly status: number;

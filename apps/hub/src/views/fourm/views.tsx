@@ -6,6 +6,7 @@ import { postContent } from "../../fourm/rendering.ts";
 import { chatMessageHTML } from "../../fourm/chat-html.ts";
 import { MediaPicker } from "./settings-view.tsx";
 import { LocalTime } from "./time.tsx";
+import { siteBrand } from "../../brand.ts";
 import { SocialMeta } from "../social-meta.tsx";
 
 // Paint the document canvas from SSR, before the external stylesheet arrives.
@@ -37,7 +38,7 @@ export function FourmDocument(
         <title>{handle.props.title}</title>
         <SocialMeta
           title={handle.props.title}
-          description="4orm community forum and chat on harrhy.xyz."
+          description={siteBrand("hub:fourm").description}
           image="/og.png"
         />
         <link rel="icon" type="image/png" href="/favicon.png" />

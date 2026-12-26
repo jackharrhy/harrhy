@@ -8,20 +8,28 @@ export function printJson(data: unknown): void {
   process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
 }
 
-export function printTable(
+export function formatTable(
   headers: readonly string[],
   rows: readonly (readonly string[])[],
-): void {
+): string {
   const widths = headers.map((h, i) =>
     Math.max(h.length, ...rows.map((r) => (r[i] ?? "").length)),
   );
   const fmt = (cols: readonly string[]) =>
     cols.map((c, i) => (c ?? "").padEnd(widths[i] ?? 0)).join("  ");
-  process.stdout.write(`${fmt(headers)}\n`);
-  process.stdout.write(`${widths.map((w) => "-".repeat(w)).join("  ")}\n`);
-  for (const row of rows) {
-    process.stdout.write(`${fmt(row)}\n`);
-  }
+  const lines = [
+    fmt(headers),
+    widths.map((w) => "-".repeat(w)).join("  "),
+    ...rows.map((row) => fmt(row)),
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
+export function printTable(
+  headers: readonly string[],
+  rows: readonly (readonly string[])[],
+): void {
+  process.stdout.write(formatTable(headers, rows));
 }
 
 export function truncate(str: string, max: number): string {

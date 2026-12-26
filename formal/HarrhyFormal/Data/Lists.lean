@@ -88,4 +88,19 @@ def tableSpecs : List TableSpec :=
       pk := ["audit_id"] }
   ]
 
+/-- Canonical Zanzibar ReBAC model for `ListsOrb` (`lists.harrhy.xyz`). -/
+def listsModel : ModelSpec :=
+  [ { objType := "system", rel := "admin", rewrite := .direct }
+  , { objType := "system", rel := "superadmin"
+      rewrite := .union [.direct, .computed "admin"] }
+  , { objType := "system", rel := "manage_subscribers"
+      rewrite := .union [.direct, .computed "superadmin"] }
+  , { objType := "system", rel := "send_campaigns"
+      rewrite := .union [.direct, .computed "superadmin"] }
+  , { objType := "list", rel := "manage_subscribers"
+      rewrite := .union [.direct, .tupleToUserset "system" "manage_subscribers"] }
+  , { objType := "list", rel := "send_campaigns"
+      rewrite := .union [.direct, .tupleToUserset "system" "send_campaigns"] }
+  ]
+
 end HarrhyFormal.Data.Lists

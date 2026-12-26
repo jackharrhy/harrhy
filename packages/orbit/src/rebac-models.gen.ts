@@ -297,3 +297,45 @@ export const PLOW_REBAC_MODEL: RebacModel = {
     ingest_live: { kind: "direct" },
   },
 };
+
+export const LISTS_REBAC_MODEL: RebacModel = {
+  system: {
+    admin: { kind: "direct" },
+    superadmin: {
+      kind: "union",
+      rules: [{ kind: "direct" }, { kind: "computed", relation: "admin" }],
+    },
+    manage_subscribers: {
+      kind: "union",
+      rules: [{ kind: "direct" }, { kind: "computed", relation: "superadmin" }],
+    },
+    send_campaigns: {
+      kind: "union",
+      rules: [{ kind: "direct" }, { kind: "computed", relation: "superadmin" }],
+    },
+  },
+  list: {
+    manage_subscribers: {
+      kind: "union",
+      rules: [
+        { kind: "direct" },
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "system",
+          computedRelation: "manage_subscribers",
+        },
+      ],
+    },
+    send_campaigns: {
+      kind: "union",
+      rules: [
+        { kind: "direct" },
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "system",
+          computedRelation: "send_campaigns",
+        },
+      ],
+    },
+  },
+};

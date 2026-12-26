@@ -2,6 +2,7 @@ import HarrhyFormal.Data.Types
 import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.TeaCMS
 import HarrhyFormal.Data.Plow
+import HarrhyFormal.Data.Lists
 import HarrhyFormal.Codegen.ReflectTs
 
 /-!
@@ -93,6 +94,8 @@ def emitRebacModelsTs : String :=
     , renderModel "TEACMS_REBAC_MODEL" Data.TeaCMS.teacmsModel
     , ""
     , renderModel "PLOW_REBAC_MODEL" Data.Plow.plowModel
+    , ""
+    , renderModel "LISTS_REBAC_MODEL" Data.Lists.listsModel
     , ""
     ]
 

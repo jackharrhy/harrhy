@@ -263,47 +263,6 @@ services:
       - "traefik.http.routers.cado.rule=Host(`cado.jackharrhy.dev`)"
       - "traefik.http.routers.cado.entrypoints=web"
 
-  4orm:
-    image: ghcr.io/jackharrhy/4orm:main
-    restart: unless-stopped
-    networks: [web]
-    env_file:
-      - ./.runtime-secrets/4orm.env
-    environment:
-      - FOURM_ENV=production
-      - SITE_URL=https://4orm.harrhy.xyz
-      - OIDC_ISSUER=https://auth.jackharrhy.dev
-      - OIDC_CLIENT_ID=396747761673830403
-      - OIDC_REDIRECT_URI=https://4orm.harrhy.xyz/auth/callback
-      - CENTRAL_AUTH_ENROLLMENT_KEY_FILE=/run/secrets/enrollment.json
-      - OIDC_PROJECT_ID=396747759928999939
-      - OIDC_ORGANIZATION_ID=396722364273983491
-      - OIDC_CLI_CLIENT_ID=398729205979873283
-      - OIDC_API_CREDENTIALS_FILE=/run/secrets/fourm-api.json
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=5)"
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-    volumes:
-      - /mnt/terrabud/docker-data/newport/4orm_data:/app/data
-      - /mnt/terrabud/docker-data/newport/4orm_uploads:/app/uploads
-      - /mnt/terrabud/docker-data/newport/4orm_backups:/app/backups
-      - ./jack-auth/.runtime-secrets/fourm-enrollment-key.json:/run/secrets/enrollment.json:ro
-      - ./.runtime-secrets/fourm-api.json:/run/secrets/fourm-api.json:ro
-    labels:
-      - "traefik.docker.network=newport_web"
-      - "traefik.enable=true"
-      - "traefik.http.services.4orm.loadbalancer.server.port=8000"
-      - "traefik.http.routers.4orm.rule=Host(`4orm.harrhy.xyz`)"
-      - "traefik.http.routers.4orm.entrypoints=web"
-      - "com.centurylinklabs.watchtower.enable=true"
-
   adam_eats:
     image: ghcr.io/jackharrhy/adam__eats:main
     restart: unless-stopped
@@ -320,28 +279,6 @@ services:
       - "traefik.http.services.adam_eats.loadbalancer.server.port=4321"
       - "traefik.http.routers.adam_eats.rule=Host(`adam-eats.jackharrhy.dev`)"
       - "traefik.http.routers.adam_eats.entrypoints=web"
-
-  artbin:
-    image: ghcr.io/jackharrhy/artbin:latest
-    restart: unless-stopped
-    networks: [web]
-    env_file:
-      - ./.runtime-secrets/artbin-central-auth.env
-      - ./.runtime-secrets/artbin-support.env
-    environment:
-      - ARTBIN_URL=https://artbin.jackharrhy.dev
-      - HARRHY_ARTBIN_BROWSER_ORIGIN=https://artbin.harrhy.xyz
-    volumes:
-      - /mnt/terrabud/docker-data/newport/artbin_tea_data/data:/app/apps/artbin/data
-      - /mnt/terrabud/docker-data/newport/artbin_tea_data/uploads:/app/apps/artbin/public/uploads
-      - /mnt/terrabud/docker-data/newport/artbin_tea_data/tmp:/app/apps/artbin/tmp/uploads
-    labels:
-      - "com.centurylinklabs.watchtower.enable=true"
-      - "traefik.docker.network=newport_web"
-      - "traefik.enable=true"
-      - "traefik.http.services.artbin.loadbalancer.server.port=3000"
-      - "traefik.http.routers.artbin.rule=Host(`artbin.jackharrhy.dev`) || Host(`artbin.harrhy.xyz`)"
-      - "traefik.http.routers.artbin.entrypoints=web"
 
   footbag-web:
     image: footbag-web:latest
@@ -530,42 +467,6 @@ services:
     cpus: 6
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
-
-  ref-celld:
-    image: ghcr.io/jackharrhy/ref:latest
-    restart: unless-stopped
-    networks: [web]
-    ports:
-      - "127.0.0.1:8794:8080"
-    environment:
-      - CELLD_VARS_FILE=/run/secrets/ref.env
-      - CELLD_VAR_HARRHY_REF_ALTERNATE_BROWSER_ORIGIN=https://ref.harrhy.xyz
-      - CELLD_TRUST_FORWARDED_HEADERS=1
-    volumes:
-      - /mnt/terrabud/docker-data/newport/ref_celld_tea:/app/.celld
-      - ./.runtime-secrets/ref.env:/run/secrets/ref.env:ro
-    pids_limit: 128
-    mem_limit: 512m
-    cpus: 1
-    stop_grace_period: 90s
-    labels:
-      - "com.centurylinklabs.watchtower.enable=true"
-      - "traefik.docker.network=newport_web"
-      - "traefik.enable=true"
-      - "traefik.http.services.ref-celld.loadbalancer.server.port=8080"
-      - "traefik.http.routers.ref-celld.rule=Host(`ref.jackharrhy.dev`)"
-      - "traefik.http.routers.ref-celld.entrypoints=web"
-      - "traefik.http.routers.ref-celld.service=ref-celld"
-      # Mug terminates TLS; Celld needs the browser origin for WebSocket checks.
-      - "traefik.http.routers.ref-celld.middlewares=ref-public-origin"
-      - "traefik.http.middlewares.ref-public-origin.headers.customrequestheaders.X-Forwarded-Host=ref.jackharrhy.dev"
-      - "traefik.http.middlewares.ref-public-origin.headers.customrequestheaders.X-Forwarded-Proto=https"
-      - "traefik.http.routers.ref-alternate.rule=Host(`ref.harrhy.xyz`)"
-      - "traefik.http.routers.ref-alternate.entrypoints=web"
-      - "traefik.http.routers.ref-alternate.service=ref-celld"
-      - "traefik.http.routers.ref-alternate.middlewares=ref-alternate-origin"
-      - "traefik.http.middlewares.ref-alternate-origin.headers.customrequestheaders.X-Forwarded-Host=ref.harrhy.xyz"
-      - "traefik.http.middlewares.ref-alternate-origin.headers.customrequestheaders.X-Forwarded-Proto=https"
 
   marky:
     image: ghcr.io/jackharrhy/marky:latest

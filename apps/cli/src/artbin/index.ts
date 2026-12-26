@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { loadConfig, type HarrhyAuthConfig } from "../config.ts";
-import { wantsJson } from "../format.ts";
+import { formatTable, wantsJson } from "../format.ts";
 import { ArtbinHttpClient } from "./client.ts";
 import { runArtbinScrape } from "./scrapers.ts";
 import { runArtbinUpload, type ArtbinIo } from "./upload.ts";
@@ -24,25 +24,6 @@ const FOLDERS_USAGE = `Usage: harrhy artbin folders [--json]
 
 List all folders in Artbin with direct and recursive file counts.
 `;
-
-function formatTable(
-  headers: readonly string[],
-  rows: readonly (readonly string[])[],
-): string {
-  const widths = headers.map((h, i) =>
-    Math.max(h.length, ...rows.map((r) => (r[i] ?? "").length)),
-  );
-  const fmt = (cols: readonly string[]) =>
-    cols
-      .map((c, i) => (c ?? "").padEnd(widths[i] ?? 0))
-      .join("  ")
-      .trimEnd();
-  return `${[
-    fmt(headers),
-    widths.map((w) => "-".repeat(w)).join("  "),
-    ...rows.map((r) => fmt(r)),
-  ].join("\n")}\n`;
-}
 
 async function runArtbinFolders(
   argv: readonly string[],
