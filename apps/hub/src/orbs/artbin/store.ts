@@ -829,20 +829,6 @@ export async function createArtbinStore(
   await runtime.ensureMigrated();
   const db = runtime.db;
 
-  // Ensure Lean-declared secondary indexes exist on pre-existing SQLite DBs.
-  db.run(
-    sql`CREATE INDEX IF NOT EXISTS idx_artbin_folders_parent_id ON artbin_folders (parent_id)`,
-  );
-  db.run(
-    sql`CREATE INDEX IF NOT EXISTS idx_artbin_files_folder_status_name ON artbin_files (folder_id, status, name, id)`,
-  );
-  db.run(
-    sql`CREATE INDEX IF NOT EXISTS idx_artbin_files_status_kind_created ON artbin_files (status, kind, created_at)`,
-  );
-  db.run(
-    sql`CREATE INDEX IF NOT EXISTS idx_artbin_files_status_created ON artbin_files (status, created_at)`,
-  );
-
   function syncFolderFileCount(folderId: string): void {
     const count =
       db
