@@ -195,6 +195,7 @@ async function createOrbsSecurityHarness(options?: {
   const fireSql = createNodeSqlStorage(new DatabaseSync(":memory:"));
   const fireStore = await createFireStore(fireSql, {
     fetchFn: async () => new Response("", { status: 200 }),
+    operatorDid: configuredOperatorDid ?? null,
   });
 
   const fourmSql = createNodeSqlStorage(new DatabaseSync(":memory:"));

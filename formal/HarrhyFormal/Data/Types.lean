@@ -251,6 +251,10 @@ structure OrbSpec where
   callable : Bool := true
   /-- Concise live documentation shown on `infra.harrhy.xyz` and CLI help. -/
   doc : String := ""
+  /-- Optional top-level `harrhy <cmd>` shorthand override (e.g. `teacms` for `SiteOrbObject`). -/
+  cliCommand : Option String := none
+  /-- Optional CLI aliases for resolving this Orb (e.g. `["site"]`). -/
+  cliAliases : List String := []
   deriving Repr, BEq
 
 def OrbSpec.jobs (o : OrbSpec) : List JobSpec :=

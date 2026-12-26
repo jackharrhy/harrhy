@@ -1,3 +1,11 @@
+import { BASE_DOMAIN, SITE_BRANDS, type SiteBrandId } from "../brand.gen.ts";
+
+function canonicalSiteDomain(brandId: SiteBrandId): string {
+  const brand = SITE_BRANDS[brandId];
+  if (brand.customDomain) return brand.customDomain;
+  return brand.subdomain ? `${brand.subdomain}.${BASE_DOMAIN}` : BASE_DOMAIN;
+}
+
 export interface SiteFeatures {
   adornments: boolean;
   riso: boolean;
@@ -67,7 +75,7 @@ const SITE_KITS: Record<SiteKit["id"], SiteKit> = {
   jack: {
     id: "jack",
     name: "Jack Harrhy",
-    domain: "jackharrhy.com",
+    domain: canonicalSiteDomain("hub:jack"),
     collection: "com.whtwnd.blog.entry",
     defaultQuotaBytes: 500 * 1024 * 1024, // 500 MB
     background: "#fffcf0",
@@ -83,7 +91,7 @@ const SITE_KITS: Record<SiteKit["id"], SiteKit> = {
   andrew: {
     id: "andrew",
     name: "Andrew Gosse Composer",
-    domain: "andrewgossecomposer.com",
+    domain: canonicalSiteDomain("hub:andrew"),
     collection: "site.andrew.page",
     defaultQuotaBytes: 250 * 1024 * 1024, // 250 MB
     background: "#f2f2f2",
@@ -99,7 +107,7 @@ const SITE_KITS: Record<SiteKit["id"], SiteKit> = {
   luke: {
     id: "luke",
     name: "Luke Blackmore",
-    domain: "luke.jackharrhy.dev",
+    domain: canonicalSiteDomain("hub:luke"),
     collection: "site.luke.page",
     defaultQuotaBytes: 250 * 1024 * 1024, // 250 MB
     background: "#0b080f",

@@ -36,6 +36,7 @@ def allOrbs : List OrbSpec :=
   [ { nodeId := "do:SiteOrbObject", telemetryId := "site", label := "SiteOrb (TeaCMS)"
       className := "SiteOrbObject", binding := "SITE_ORBS", tsModule := "./orbs/site-orb.ts"
       instancing := .custom, sqliteScope := "per-site DO SQLite"
+      cliCommand := some "teacms", cliAliases := ["site"]
       doc := "Stores a TeaCMS site's Markdown pages, visibility state, chrome settings, and R2 asset metadata with multiplayer Yjs sync."
       tables := TeaCMS.siteTableSpecs
       relations := TeaCMS.siteRelations }
@@ -70,7 +71,7 @@ def allOrbs : List OrbSpec :=
       schedule := .custom }
   , { nodeId := "do:InfraOrbObject", telemetryId := "infra", label := "InfraOrb"
       className := "InfraOrbObject", binding := "INFRA_ORBS", worker := .infra
-      tsModule := "./orb.ts", instancing := .custom, sqliteScope := "singleton DO SQLite"
+      tsModule := "./orb.ts", instancing := .singleton "default", sqliteScope := "singleton DO SQLite"
       doc := "Ingests OTLP wide events, traces, privacy-first analytics, hostd metrics, and budget gears, archiving NDJSON batches to R2."
       tables := Telemetry.tableSpecs, relations := Telemetry.relations
       schedule := .custom }

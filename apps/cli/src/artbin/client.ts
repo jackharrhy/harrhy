@@ -1,14 +1,22 @@
 import { createHash } from "node:crypto";
+import { BASE_DOMAIN, SITE_BRANDS } from "../brand.gen.ts";
 import {
   getAuthUrl,
   getSessionToken,
   loadConfig,
   type HarrhyAuthConfig,
 } from "../config.ts";
+import { ORB_CATALOG } from "../orb-catalog.gen.ts";
 
-const DEFAULT_ARTBIN_URL = "https://artbin.harrhy.xyz";
-const ARTBIN_ORB_NODE_ID = "do:ArtbinOrbObject";
-const ARTBIN_ORB_INSTANCE = "artbin";
+const DEFAULT_ARTBIN_URL = `https://${SITE_BRANDS["hub:artbin"].subdomain}.${BASE_DOMAIN}`;
+const ARTBIN_CATALOG_ENTRY = ORB_CATALOG.find(
+  (o) => o.telemetryId === "artbin",
+)!;
+const ARTBIN_ORB_NODE_ID = ARTBIN_CATALOG_ENTRY.nodeId;
+const ARTBIN_ORB_INSTANCE =
+  ARTBIN_CATALOG_ENTRY.instancing.kind === "singleton"
+    ? ARTBIN_CATALOG_ENTRY.instancing.name
+    : "artbin";
 
 export interface ArtbinFolder {
   id: string;

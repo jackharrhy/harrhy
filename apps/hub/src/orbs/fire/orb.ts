@@ -4,7 +4,7 @@ import type {
   OrbInvokePrincipal,
   OrbManifest,
 } from "@harrhy/orbit";
-import type { HubEnv } from "../../env.ts";
+import { getOperatorDid, type HubEnv } from "../../env.ts";
 import type {
   FireBanInput,
   FireLayer,
@@ -38,7 +38,10 @@ export class FireOrbObject extends DurableObject<HubEnv> {
     super(ctx, env);
     this.storePromise = createFireStore(
       ctx.storage.sql as unknown as DurableSqlStorage,
-      { fetchFn: (input, init) => fetch(input, init) },
+      {
+        fetchFn: (input, init) => fetch(input, init),
+        operatorDid: getOperatorDid(env),
+      },
     );
   }
 

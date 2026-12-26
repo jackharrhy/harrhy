@@ -1,3 +1,4 @@
+import { BASE_DOMAIN, BRANDS } from "../brand.gen.ts";
 import { printJson, printTable, wantsJson } from "../format.ts";
 
 interface ServiceCheck {
@@ -9,14 +10,22 @@ interface ServiceCheck {
   detail?: string;
 }
 
-const ENDPOINTS: ReadonlyArray<{ name: string; url: string }> = [
-  { name: "garden", url: "https://harrhy.xyz/healthz" },
-  { name: "auth", url: "https://auth.harrhy.xyz/login" },
-  { name: "pds", url: "https://pds.harrhy.xyz/xrpc/_health" },
-  { name: "infra", url: "https://infra.harrhy.xyz/healthz" },
-  { name: "plow", url: "https://plow.harrhy.xyz/" },
-  { name: "teacms", url: "https://teacms.harrhy.xyz/" },
-];
+const ENDPOINTS: ReadonlyArray<{ name: string; url: string }> = Object.entries(
+  BRANDS,
+)
+  .filter(([, brand]) => Boolean(brand.healthPath))
+  .map(([id, brand]) => {
+    const host = brand.customDomain
+      ? brand.customDomain
+      : brand.subdomain
+        ? `${brand.subdomain}.${BASE_DOMAIN}`
+        : BASE_DOMAIN;
+    const shortName = id.includes(":") ? id.split(":")[1]! : id;
+    return {
+      name: shortName === "jack" ? "garden" : shortName,
+      url: `https://${host}${brand.healthPath}`,
+    };
+  });
 
 async function probe(ep: { name: string; url: string }): Promise<ServiceCheck> {
   const start = performance.now();

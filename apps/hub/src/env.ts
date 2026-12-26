@@ -18,7 +18,7 @@ import {
 } from "@harrhy/atproto";
 import type { SiteId } from "@harrhy/teacms";
 import { createRemoteR2Bucket } from "@harrhy/orbit/remote-r2";
-import { getSiteKit, KNOWN_SITE_IDS } from "./shared/sites.ts";
+import { BASE_DOMAIN, SITE_BRANDS, type SiteBrandId } from "./brand.gen.ts";
 import { getAuthStoreStub, type HubOrbBindings } from "./orb-bindings.gen.ts";
 import {
   REMOTE_BACKED_BUCKETS,
@@ -262,46 +262,51 @@ export function buildSubdomainOrigin(
   return `${url.protocol}//${sub}.${base}${port}`;
 }
 
+const BRAND_HOST_TARGETS: ReadonlyArray<{
+  readonly brandId: SiteBrandId;
+  readonly target: HostTarget;
+  readonly subdomainAliases?: readonly string[];
+}> = [
+  { brandId: "app:auth", target: { app: "auth" } },
+  { brandId: "app:ui", target: { app: "ui" } },
+  { brandId: "app:cms", target: { app: "cms" }, subdomainAliases: ["cms"] },
+  {
+    brandId: "hub:siliconharbour",
+    target: { app: "harbour" },
+    subdomainAliases: ["harbour"],
+  },
+  { brandId: "hub:andrew", target: { app: "site", siteId: "andrew" } },
+  { brandId: "hub:plow", target: { app: "plow" } },
+  { brandId: "hub:lists", target: { app: "lists" } },
+  {
+    brandId: "hub:fourm",
+    target: { app: "fourm" },
+    subdomainAliases: ["4orm-next"],
+  },
+  { brandId: "hub:artbin", target: { app: "artbin" } },
+  { brandId: "hub:luke", target: { app: "site", siteId: "luke" } },
+];
+
 export function resolveHostTarget(url: URL): HostTarget {
   const host = url.hostname.toLowerCase();
-  if (host.startsWith("auth.")) return { app: "auth" };
-  if (host.startsWith("ui.")) return { app: "ui" };
-  if (host.startsWith("cms.") || host.startsWith("teacms.")) {
-    return { app: "cms" };
-  }
-  if (
-    host === "siliconharbour.dev" ||
-    host === "www.siliconharbour.dev" ||
-    host === "siliconharbour.localhost" ||
-    host.startsWith("harbour.")
-  ) {
-    return { app: "harbour" };
-  }
-  if (
-    host.startsWith("andrew.") ||
-    host === "andrewgossecomposer.com" ||
-    host === "www.andrewgossecomposer.com"
-  ) {
-    return { app: "site", siteId: "andrew" };
-  }
-  if (host === "plow.localhost" || host.startsWith("plow.")) {
-    return { app: "plow" };
-  }
-  if (host === "lists.localhost" || host.startsWith("lists.")) {
-    return { app: "lists" };
-  }
-  if (
-    host === "4orm.localhost" ||
-    host.startsWith("4orm.") ||
-    host.startsWith("4orm-next.")
-  ) {
-    return { app: "fourm" };
-  }
-  if (host === "artbin" || host.startsWith("artbin.")) {
-    return { app: "artbin" };
-  }
-  if (host.startsWith("luke.") || host === "luke.jackharrhy.dev") {
-    return { app: "site", siteId: "luke" };
+  const isLocal = host === "localhost" || host.endsWith(".localhost");
+
+  for (const rule of BRAND_HOST_TARGETS) {
+    const brand = SITE_BRANDS[rule.brandId];
+    if (brand.customDomain) {
+      const custom = brand.customDomain.toLowerCase();
+      if (host === custom || host === `www.${custom}`) return rule.target;
+    }
+    const sub = brand.subdomain?.toLowerCase();
+    if (sub) {
+      if (isLocal && host === `${sub}.localhost`) return rule.target;
+      if (!brand.customDomain && (host === sub || host.startsWith(`${sub}.`))) {
+        return rule.target;
+      }
+    }
+    for (const alias of rule.subdomainAliases ?? []) {
+      if (host === alias || host.startsWith(`${alias}.`)) return rule.target;
+    }
   }
   return { app: "garden" };
 }
@@ -329,17 +334,15 @@ export function isAllowedBounceOrigin(
   if (host === local || host.endsWith(`.${local}`)) {
     return true;
   }
-  for (const id of KNOWN_SITE_IDS) {
-    const domain = getSiteKit(id).domain.toLowerCase();
+  for (const brand of Object.values(SITE_BRANDS)) {
+    if (!brand.customDomain) continue;
+    const domain = brand.customDomain.toLowerCase();
     if (host === domain || host === `www.${domain}`) return true;
-  }
-  if (host === "siliconharbour.dev" || host === "www.siliconharbour.dev") {
-    return true;
   }
   return false;
 }
 
-export const PLOW_ORIGIN = "https://plow.harrhy.xyz";
+export const PLOW_ORIGIN = `https://${SITE_BRANDS["hub:plow"].subdomain}.${BASE_DOMAIN}`;
 const PLOW_LEGACY_HOSTS = new Set(["plow.jackharrhy.dev"]);
 
 /** Where the Plow moved to plow.harrhy.xyz; the old host keeps working via 308. */

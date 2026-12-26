@@ -124,7 +124,7 @@ test("serveWellKnown derives humans.txt, security.txt, sitemap.xml, and llms.txt
   assert.ok(llmsRes);
   const llms = await llmsRes.text();
   assert.match(llms, /# Luke Blackmore/);
-  assert.match(llms, /Portfolio and artwork of Luke Blackmore/);
+  assert.match(llms, /Portfolio and compositions of Luke Blackmore/);
   assert.match(llms, /Selected Work/);
 
   // Silicon Harbour retains its own custom /sitemap.xml and /llms.txt

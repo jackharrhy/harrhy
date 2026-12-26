@@ -98,32 +98,21 @@ const RESERVED_COMMAND_NAMES = new Set(
 const CATALOG_ORB_COMMANDS: readonly CliCommandDef[] = ORB_CATALOG.flatMap(
   (orb): CliCommandDef[] => {
     if (orb.worker !== "hub" || !orb.callable) return [];
-    if (orb.telemetryId === "site") {
-      return [
-        {
-          name: "teacms",
-          aliases: ["site"],
-          usage: "teacms <op>",
-          summary: `${orb.label} operations (\`harrhy teacms --help\`)`,
-          visibility: "operator",
-          run: (rest) => invokeOrb([orb.telemetryId, ...rest]),
-        },
-      ];
-    }
-    if (
-      orb.instancing.kind !== "singleton" ||
-      RESERVED_COMMAND_NAMES.has(orb.telemetryId)
-    ) {
-      return [];
-    }
-    const cmdName = orb.telemetryId;
+    const cmdName =
+      orb.cliCommand ??
+      (orb.instancing.kind === "singleton" ? orb.telemetryId : null);
+    if (!cmdName || RESERVED_COMMAND_NAMES.has(cmdName)) return [];
+    const aliases = orb.cliAliases.filter(
+      (a) => a !== cmdName && !RESERVED_COMMAND_NAMES.has(a),
+    );
     return [
       {
         name: cmdName,
+        ...(aliases.length > 0 ? { aliases } : {}),
         usage: `${cmdName} <op>`,
         summary: `${orb.label} operations (\`harrhy ${cmdName} --help\`)`,
         visibility: "operator",
-        run: (rest) => invokeOrb([cmdName, ...rest]),
+        run: (rest) => invokeOrb([orb.telemetryId, ...rest]),
       },
     ];
   },

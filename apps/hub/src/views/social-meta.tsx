@@ -46,6 +46,30 @@ const HTML_IMAGE_RE = /<img[^>]+src=["']([^"']+)["']/gi;
 
 function findImagesInContent(content: string): string[] {
   const found: string[] = [];
+  const trimmed = content.trim();
+  // TeaCMS standalone sites store structured PageBlock[] JSON (image / riso blocks).
+  if (trimmed.startsWith("[")) {
+    try {
+      const blocks = JSON.parse(trimmed) as unknown;
+      if (Array.isArray(blocks)) {
+        for (const block of blocks) {
+          if (
+            block &&
+            typeof block === "object" &&
+            "src" in block &&
+            typeof (block as { src?: unknown }).src === "string"
+          ) {
+            const src = (block as { src: string }).src.trim();
+            if (src.startsWith("/") || src.startsWith("https://")) {
+              found.push(src);
+            }
+          }
+        }
+      }
+    } catch {
+      // Not JSON — fall through to markdown/HTML scanning.
+    }
+  }
   for (const re of [MD_IMAGE_RE, HTML_IMAGE_RE]) {
     re.lastIndex = 0;
     for (const match of content.matchAll(re)) {

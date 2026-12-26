@@ -24,6 +24,8 @@ export interface OrbCatalogEntry {
   readonly telemetryId: string;
   readonly pluginId: string | null;
   readonly callable: boolean;
+  readonly cliCommand: string | null;
+  readonly cliAliases: readonly string[];
   readonly doc: string;
   readonly schedule: "none" | "custom" | "jobs";
   readonly tables: readonly {
@@ -49,6 +51,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "site",
     pluginId: null,
     callable: true,
+    cliCommand: "teacms",
+    cliAliases: ["site"],
     doc: "Stores a TeaCMS site's Markdown pages, visibility state, chrome settings, and R2 asset metadata with multiplayer Yjs sync.",
     schedule: "none",
     tables: [
@@ -110,6 +114,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "plugin.contact-form",
     pluginId: "contact-form",
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Collects and moderates per-site contact form submissions behind TeaCMS plugin access rules.",
     schedule: "none",
     tables: [
@@ -139,6 +145,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "plugin.guestbook",
     pluginId: "guestbook",
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Stores and moderates per-site guestbook entries signed by visitors.",
     schedule: "none",
     tables: [
@@ -167,6 +175,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "plugin.ref",
     pluginId: "ref",
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Persists JSON Canvas 1.0 reference boards, nodes, edges, and fetched OpenGraph link previews.",
     schedule: "none",
     tables: [
@@ -242,6 +252,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "auth",
     pluginId: null,
     callable: false,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Holds ATProto OAuth transactions, PKCE state, and magic-link tokens in Durable Object KV (intentionally non-callable over RPC).",
     schedule: "none",
     tables: [],
@@ -258,6 +270,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "harbour",
     pluginId: null,
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Canonical Silicon Harbour directory, job board, events, news, ATS scrapers, Zanzibar ReBAC portals, and append-only audit log.",
     schedule: "custom",
     tables: [
@@ -451,11 +465,13 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     className: "InfraOrbObject",
     binding: "INFRA_ORBS",
     worker: "infra",
-    instancing: { kind: "custom" },
+    instancing: { kind: "singleton", name: "default" },
     sqliteScope: "singleton DO SQLite",
     telemetryId: "infra",
     pluginId: null,
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Ingests OTLP wide events, traces, privacy-first analytics, hostd metrics, and budget gears, archiving NDJSON batches to R2.",
     schedule: "custom",
     tables: [
@@ -607,6 +623,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "plow",
     pluginId: null,
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Aggregates live Newfoundland snowplow positions across PlowSourceOrbs, coordinates watchdog alarms, and manages access/audit state.",
     schedule: "custom",
     tables: [
@@ -703,6 +721,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "plow_source",
     pluginId: null,
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Polls one municipal or provincial AVL snowplow feed on a jittered alarm schedule and archives historical vehicle trails to R2.",
     schedule: "custom",
     tables: [
@@ -762,6 +782,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "cameras",
     pluginId: null,
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Polls 511 NL, City of St. John's, and NTV webcams, stores recent frames in R2, and tags plow sightings.",
     schedule: "custom",
     tables: [
@@ -821,6 +843,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "weather",
     pluginId: null,
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Fetches ECCC radar frames, weather alerts, observations, and HRDPS wind/snowfall forecasts for Where the Plow.",
     schedule: "jobs",
     tables: [
@@ -887,6 +911,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "streets",
     pluginId: null,
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Syncs St. John's street clearing priorities and snow-removal notices, and matches plow trails to plowed street segments.",
     schedule: "jobs",
     tables: [
@@ -949,6 +975,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "power",
     pluginId: null,
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Polls Newfoundland Power outage polygons and retains restored outage history with peak customer counts.",
     schedule: "jobs",
     tables: [
@@ -1014,6 +1042,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "closures",
     pluginId: null,
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Tracks Newfoundland school closures and municipal storm notices for the Where the Plow storm summary.",
     schedule: "jobs",
     tables: [
@@ -1058,6 +1088,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "transit",
     pluginId: null,
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Polls Metrobus FleetView bus positions and GTFS route shapes, tracks schedule lateness, and archives old positions to R2.",
     schedule: "jobs",
     tables: [
@@ -1123,6 +1155,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "fourm",
     pluginId: null,
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Hosts 4orm community forum threads, posts, realtime chat, personal pages, invites, and moderation.",
     schedule: "none",
     tables: [
@@ -1351,6 +1385,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "lists",
     pluginId: null,
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Unified mailing list hub for double opt-in subscriptions, deduplicated subscribers, campaigns, and Nightmail audience sync.",
     schedule: "none",
     tables: [
@@ -1442,6 +1478,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "fire",
     pluginId: null,
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Edge firewall managing Spamhaus/blocklist feeds, tripwire IP bans, and operator allow lists.",
     schedule: "jobs",
     tables: [
@@ -1511,6 +1549,8 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "artbin",
     pluginId: null,
     callable: true,
+    cliCommand: null,
+    cliAliases: [],
     doc: "Game asset archive, folder organizer, tagging, and R2 media store for artbin.harrhy.xyz.",
     schedule: "none",
     tables: [

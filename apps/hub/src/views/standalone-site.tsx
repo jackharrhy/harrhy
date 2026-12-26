@@ -320,6 +320,7 @@ export function StandaloneSitePage(
     const ogImage =
       extractFirstSiteImage(content, allNotes) ??
       chrome?.portraitUrl ??
+      chrome?.homeBackgroundUrl ??
       "/og.png";
     const docTitle = `${title} | ${site.name}`;
     return (

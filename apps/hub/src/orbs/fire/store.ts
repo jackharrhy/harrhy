@@ -1,5 +1,6 @@
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import {
+  createOperatorAuthorize,
   defineOrb,
   orbMethod,
   orbQuery,
@@ -52,6 +53,7 @@ export interface FireStoreOptions {
   readonly fetchFn: FireFetch;
   readonly now?: () => number;
   readonly feeds?: readonly FireFeed[];
+  readonly operatorDid?: string | null;
 }
 
 export interface FireFeedStatus {
@@ -264,7 +266,10 @@ export async function createFireStore(
       ),
     },
   });
-  const runtime = new OrbRuntime(storage, fireOrb, { pollIntervalMs: 0 });
+  const runtime = new OrbRuntime(storage, fireOrb, {
+    pollIntervalMs: 0,
+    authorize: createOperatorAuthorize(options.operatorDid),
+  });
   await runtime.ensureMigrated();
   const db = runtime.db;
 

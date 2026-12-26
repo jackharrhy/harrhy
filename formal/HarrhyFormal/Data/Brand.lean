@@ -31,9 +31,15 @@ structure Brand where
   description : Option String := none
   /-- Primary creator/owner when distinct from Jack Harrhy (e.g. `"Luke Blackmore"`). -/
   author : Option String := none
+  /-- Health-check endpoint path probed by `harrhy status` (e.g. `"/healthz"` or `"/"`). -/
+  healthPath : Option String := none
   deriving DecidableEq, Repr, BEq
 
-def b (id label emoji color : String) : Brand := { id, label, emoji, color }
+def b
+    (id label emoji color : String)
+    (subdomain : Option String := none)
+    (healthPath : Option String := none) : Brand :=
+  { id, label, emoji, color, subdomain, healthPath }
 
 def site
     (id label emoji color : String)
@@ -41,37 +47,49 @@ def site
     (customDomain : Option String := none)
     (managePath : Option String := none)
     (description : Option String := none)
-    (author : Option String := none) : Brand :=
-  { id, label, emoji, color, subdomain, customDomain, managePath, description, author }
+    (author : Option String := none)
+    (healthPath : Option String := none) : Brand :=
+  { id, label, emoji, color, subdomain, customDomain, managePath, description, author, healthPath }
 
 /-- Sites and apps served by the hub (and the infra studio): these get favicons, typed URLs, and switcher order. -/
 def siteBrands : List Brand :=
   [ site "infra" "Infra" "📡" "#5c8a8c" (subdomain := some "infra")
       (description := some "Telemetry, topology, and Orb observability for harrhy.xyz.")
+      (healthPath := some "/healthz")
   , site "app:cms" "TeaCMS" "🫖" "#767755" (subdomain := some "teacms")
       (description := some "Site editor and CMS for harrhy.xyz sites.")
+      (healthPath := some "/")
   , site "hub:lists" "Lists" "🕊️" "#7986a2" (subdomain := some "lists") (managePath := some "/manage")
       (description := some "Mailing lists hub for harrhy.xyz projects.")
+      (healthPath := some "/")
   , site "hub:plow" "Where the Plow" "🌨️" "#627e96" (subdomain := some "plow") (managePath := some "/manage")
       (description := some "Live snowplow tracking, 24-hour street pass coverage, road cameras, Newfoundland Power outages, Metrobus transit, and ECCC weather radar for St. John's & Newfoundland.")
+      (healthPath := some "/")
   , site "hub:siliconharbour" "Silicon Harbour" "⛵" "#a3c4d1" (subdomain := some "siliconharbour") (customDomain := some "siliconharbour.dev") (managePath := some "/manage")
       (description := some "Newfoundland & Labrador tech directory, jobs, events, and news.")
+      (healthPath := some "/")
   , site "hub:fourm" "4orm" "💬" "#638e99" (subdomain := some "4orm")
       (description := some "4orm community forum, member pages, and live chat on harrhy.xyz.")
+      (healthPath := some "/")
   , site "hub:artbin" "Artbin" "🎨" "#5f6368" (subdomain := some "artbin")
       (description := some "Curated public archive of textures, 3D models, Quake/GoldSrc/Source BSP maps, sounds, and early-web graphics with interactive 3D and BSP viewers.")
+      (healthPath := some "/")
   , site "app:ui" "UI showcase" "🧩" "#dcb9c8" (subdomain := some "ui")
       (description := some "Component library showcase for @harrhy/ui.")
   , site "app:auth" "Auth" "🔑" "#7f8793" (subdomain := some "auth")
       (description := some "ATProto authentication gateway for harrhy.xyz.")
+      (healthPath := some "/login")
   , site "hub:jack" "harrhy.xyz (Jack's garden)" "🍵" "#698977"
       (description := some "Jack Harrhy's personal digital garden, projects, and notes from St. John's, Newfoundland.")
+      (healthPath := some "/healthz")
   , site "hub:andrew" "Andrew Gosse, composer" "🎻" "#c2b8d7" (subdomain := some "andrew") (customDomain := some "andrewgossecomposer.com")
       (description := some "Portfolio and compositions of Andrew Gosse.")
       (author := some "Andrew Gosse")
+      (healthPath := some "/")
   , site "hub:luke" "Luke Blackmore" "🎨" "#b79ab4" (subdomain := some "luke")
-      (description := some "Portfolio and artwork of Luke Blackmore.")
+      (description := some "Portfolio and compositions of Luke Blackmore.")
       (author := some "Luke Blackmore")
+      (healthPath := some "/")
   ]
 
 /-- Everything else on the system graph. -/
@@ -86,7 +104,7 @@ def nodeBrands : List Brand :=
   , b "r2:plow_archives" "R2 plow archives" "⛄" "#627e93"
   , b "r2:fourm_media" "R2 4orm uploads" "🧺" "#9cc7c9"
   , b "r2:artbin_media" "R2 Artbin assets" "🎨" "#5f6368"
-  , b "atproto:pds" "ATProto PDS & Spaces" "🦋" "#b1d0e0"
+  , b "atproto:pds" "ATProto PDS & Spaces" "🦋" "#b1d0e0" (subdomain := some "pds") (healthPath := some "/xrpc/_health")
   , b "ext:blocklists" "IP blocklists" "🚫" "#c1ccd7"
   , b "ext:nightmail" "nightmail.dev" "🌙" "#4d5371"
   , b "ext:plow_avl" "Plow AVL feeds" "🚜" "#cdc4a4"

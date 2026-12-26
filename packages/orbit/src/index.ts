@@ -57,6 +57,7 @@ export {
   type OrbOperationSpec,
 } from "./orb-ops.ts";
 export {
+  createOperatorAuthorize,
   extractInputJsonSchema,
   newHttpBatchRpcResponse,
   OrbUnknownOperationError,

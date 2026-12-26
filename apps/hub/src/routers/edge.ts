@@ -4,6 +4,7 @@ import { isDevLocalPds, resolveHostTarget, type HubEnv } from "../env.ts";
 import { parseHubSiteId } from "../shared/sites.ts";
 import { serveR2SiteAsset } from "../site-adapter.ts";
 import { TELEMETRY_BEACON_JS } from "../telemetry-enrichment.ts";
+import { HUB_APPS } from "./app-registry.tsx";
 
 export interface EdgeLogHandle {
   set(fields: Record<string, unknown>): void;
@@ -53,14 +54,13 @@ export function createEdgeRouter(deps: {
 
       async telemetryVitals({ request, url }) {
         const targetHost = resolveHostTarget(url);
+        const app = HUB_APPS[targetHost.app];
         const siteId =
           targetHost.app === "site"
             ? targetHost.siteId
-            : targetHost.app === "garden"
-              ? "jack"
-              : targetHost.app === "harbour"
-                ? "siliconharbour"
-                : "";
+            : typeof app.siteId === "string"
+              ? app.siteId
+              : "";
         log?.set({
           "hub.app": "vitals",
           "event.kind": "vitals",

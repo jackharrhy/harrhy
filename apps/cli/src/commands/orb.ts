@@ -21,7 +21,7 @@ const DEFAULT_IO: OrbIo = {
 function topLevelCommandForCatalogOrb(entry: OrbCatalogEntry): string | null {
   if (entry.worker !== "hub" || !entry.callable) return null;
   if (entry.telemetryId === "fire") return null;
-  if (entry.telemetryId === "site") return "teacms";
+  if (entry.cliCommand) return entry.cliCommand;
   if (entry.instancing.kind === "singleton") return entry.telemetryId;
   return null;
 }
@@ -391,9 +391,12 @@ export function resolveCatalogOrb(input: string): OrbCatalogEntry | undefined {
   const q = input.trim().toLowerCase();
   if (!q) return undefined;
 
-  if (q === "teacms") {
-    return ORB_CATALOG.find((o) => o.telemetryId === "site");
-  }
+  const byCli = ORB_CATALOG.find(
+    (o) =>
+      o.cliCommand?.toLowerCase() === q ||
+      o.cliAliases.some((a) => a.toLowerCase() === q),
+  );
+  if (byCli) return byCli;
 
   const exact =
     ORB_CATALOG.find((o) => o.telemetryId.toLowerCase() === q) ??

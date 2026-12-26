@@ -7,6 +7,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { BASE_DOMAIN, SITE_BRANDS } from "./brand.gen.ts";
 
 export interface HarrhyAuthConfig {
   token?: string;
@@ -17,8 +18,8 @@ export interface HarrhyAuthConfig {
   infraUrl?: string;
 }
 
-const DEFAULT_AUTH_URL = "https://auth.harrhy.xyz";
-const DEFAULT_INFRA_URL = "https://infra.harrhy.xyz";
+const DEFAULT_AUTH_URL = `https://${SITE_BRANDS["app:auth"].subdomain}.${BASE_DOMAIN}`;
+const DEFAULT_INFRA_URL = `https://${SITE_BRANDS.infra.subdomain}.${BASE_DOMAIN}`;
 
 export function configPath(): string {
   const base =

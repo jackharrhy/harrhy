@@ -335,10 +335,12 @@ function formatCliCommand(
     .slice(0, 3)
     .map((k) => `--${k} <val>`)
     .join(" ");
-  const prefix =
-    entry.instancing.kind === "singleton"
-      ? `harrhy ${alias} ${op.name}`
-      : `harrhy orb ${alias} ${op.name}${instFlag}`;
+  const topCmd =
+    entry.cliCommand ??
+    (entry.instancing.kind === "singleton" ? entry.telemetryId : null);
+  const prefix = topCmd
+    ? `harrhy ${topCmd} ${op.name}${instFlag}`
+    : `harrhy orb ${alias} ${op.name}${instFlag}`;
   return flags ? `${prefix} ${flags}` : prefix;
 }
 

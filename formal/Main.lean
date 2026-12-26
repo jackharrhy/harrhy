@@ -78,6 +78,7 @@ def main (args : List String) : IO Unit := do
       , (s!"{repoRoot}/apps/hub/src/buckets.gen.ts", Codegen.Topology.emitHubBucketsTs)
       , (s!"{repoRoot}/apps/hub/src/brand.gen.ts", Codegen.Brand.emitBrandTs)
       , (s!"{repoRoot}/apps/infra/src/brand.gen.ts", Codegen.Brand.emitBrandTs)
+      , (s!"{repoRoot}/apps/cli/src/brand.gen.ts", Codegen.Brand.emitBrandTs)
       , (s!"{repoRoot}/apps/hub/src/orbs/orb-specs.gen.ts", Codegen.Orbs.emitSpecs)
       , (s!"{repoRoot}/apps/hub/src/orbs/orb-catalog.gen.ts", Codegen.Orbs.emitCatalog)
       , (s!"{repoRoot}/apps/infra/src/orb-catalog.gen.ts", Codegen.Orbs.emitCatalog)

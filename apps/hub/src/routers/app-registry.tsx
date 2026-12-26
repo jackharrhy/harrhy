@@ -105,17 +105,16 @@ const authApp: HubAppModule = {
         const services: AuthServiceItem[] = [];
         const addBrandedService = (
           brandId: SiteBrandId,
-          description: string,
           badge: string,
-          manage = false,
+          options?: { description?: string; manage?: boolean },
         ) => {
           const brand = siteBrand(brandId);
           services.push({
             name: brand.label,
             emoji: brand.emoji,
             color: brand.color,
-            description,
-            href: brandHref(brandId, url, { manage }),
+            description: options?.description ?? brand.description ?? "",
+            href: brandHref(brandId, url, { manage: options?.manage }),
             badge,
           });
         };
@@ -146,11 +145,9 @@ const authApp: HubAppModule = {
           .filter((s) => s.allowed)
           .map((s) => s.siteId);
         if (accessibleSites.length > 0) {
-          addBrandedService(
-            "app:cms",
-            `Manage sites: ${accessibleSites.join(", ")}`,
-            isOperator ? "Operator" : "Editor",
-          );
+          addBrandedService("app:cms", isOperator ? "Operator" : "Editor", {
+            description: `Manage sites: ${accessibleSites.join(", ")}`,
+          });
         }
 
         const hasHarbourAccess =
@@ -167,13 +164,12 @@ const authApp: HubAppModule = {
         if (hasHarbourAccess) {
           addBrandedService(
             "hub:siliconharbour",
-            "Directory, jobs, events, and moderation portal",
             isOperator || harbourCaps?.isSuperadmin
               ? "Admin"
               : harbourCaps?.canManageJobs
                 ? "Moderator"
                 : "Portal",
-            true,
+            { manage: true },
           );
         }
 
@@ -186,45 +182,23 @@ const authApp: HubAppModule = {
               plowCaps.sendCampaigns),
           );
         if (hasPlowAccess) {
-          addBrandedService(
-            "hub:plow",
-            "Feeds, operations, and snowplow tracking",
-            "Admin",
-            true,
-          );
+          addBrandedService("hub:plow", "Admin", { manage: true });
         }
 
         const hasListsAccess = isOperator || Boolean(listsCaps?.canManageAny);
         if (hasListsAccess) {
           addBrandedService(
             "hub:lists",
-            "Mailing lists, subscribers, and Nightmail campaigns",
             isOperator || listsCaps?.isSuperadmin ? "Admin" : "Manager",
-            true,
+            { manage: true },
           );
         }
 
-        addBrandedService(
-          "hub:fourm",
-          "Community forum, member pages, and chat",
-          isOperator ? "Admin" : "Member",
-        );
+        addBrandedService("hub:fourm", isOperator ? "Admin" : "Member");
 
         if (isOperator) {
-          const artbinBrand = siteBrand("hub:artbin");
-          services.push({
-            name: artbinBrand.label,
-            emoji: artbinBrand.emoji,
-            color: artbinBrand.color,
-            description: "Game textures, models, maps, and sound archive",
-            href: brandHref("hub:artbin", url),
-            badge: "Operator",
-          });
-          addBrandedService(
-            "infra",
-            "Orbs, traces, logs, and visitor globe",
-            "Operator",
-          );
+          addBrandedService("hub:artbin", "Operator");
+          addBrandedService("infra", "Operator");
         }
 
         return renderHtml(

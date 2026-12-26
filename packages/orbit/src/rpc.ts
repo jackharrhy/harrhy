@@ -1,4 +1,5 @@
 import type { StandardJSONSchemaV1 } from "@standard-schema/spec";
+import type { OrbAuthorizeFn } from "./orb.ts";
 export { newHttpBatchRpcResponse, RpcTarget } from "capnweb";
 
 export interface OrbOperationDescriptor {
@@ -19,6 +20,25 @@ export interface OrbInvokePrincipal {
   readonly did: string;
   readonly handle?: string;
   readonly channel?: "ui" | "mcp" | "cli" | "rpc";
+}
+
+/**
+ * Standard operator-only `OrbRuntime` authorization guard: public queries and
+ * views are open, while private queries and all mutating methods/operations
+ * require `principal.did === operatorDid`.
+ */
+export function createOperatorAuthorize(
+  operatorDid: string | null | undefined,
+): OrbAuthorizeFn {
+  const cleanOperator = operatorDid?.trim() || null;
+  return (rawPrincipal, action) => {
+    const principal = rawPrincipal as OrbInvokePrincipal | null;
+    const actorDid = principal?.did?.trim() || null;
+    const isOperator = Boolean(cleanOperator && actorDid === cleanOperator);
+    if (action.kind === "query") return action.isPublic || isOperator;
+    if (action.kind === "view" || action.kind === "connect") return true;
+    return isOperator;
+  };
 }
 
 export class OrbUnknownOperationError extends Error {

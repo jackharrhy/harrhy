@@ -11,6 +11,7 @@ import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
 import type { TelemetryEventRow } from "../otlp.ts";
 import type { TelemetryTraceDetail } from "../store.ts";
+import { BRANDS } from "../brand.gen.ts";
 import {
   expandablePaneStyles,
   formatDuration,
@@ -31,11 +32,8 @@ const TARGET_COLORS = [
 function colorForTarget(target: string, outcome?: string): string {
   if (outcome === "error") return "#dc2626";
   if (outcome === "degraded") return "#d97706";
-  if (target.startsWith("do:Site")) return "#2563eb";
-  if (target.startsWith("do:Plugin")) return "#0891b2";
-  if (target.startsWith("do:Auth")) return "#4f46e5";
-  if (target.startsWith("r2:")) return "#059669";
-  if (target.startsWith("atproto:")) return "#7c3aed";
+  const brandColor = BRANDS[target]?.color;
+  if (brandColor) return brandColor;
   let hash = 0;
   for (let i = 0; i < target.length; i++) {
     hash = (hash * 31 + target.charCodeAt(i)) | 0;

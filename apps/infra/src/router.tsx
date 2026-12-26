@@ -231,12 +231,7 @@ function buildSimulatedBurst() {
     const doDur = 6 + (i % 4) * 3;
     const r2Dur = 4 + (i % 3) * 2;
     const totalDur = doDur + r2Dur + 9;
-    const bucket =
-      s.site === "andrew"
-        ? "r2:harrhy-media-andrew"
-        : s.site === "luke"
-          ? "r2:harrhy-media-luke"
-          : "r2:harrhy-media";
+    const bucket = "r2:site_media";
 
     events.push(
       {

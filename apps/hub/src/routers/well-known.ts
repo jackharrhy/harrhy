@@ -127,7 +127,7 @@ async function collectSitemapEntries(
   const entries: SitemapEntry[] = [{ loc: `${origin}/` }];
 
   try {
-    if (appId === "site" && siteId) {
+    if ((appId === "site" || appId === "garden") && siteId) {
       const views = await hub.sites.getViews(siteId as SiteId);
       const seen = new Set<string>(["/"]);
       for (const page of views.pages) {
@@ -247,7 +247,7 @@ async function buildLlmsTxt(
       `- [Directory](${origin}/): Browse and subscribe to public mailing lists`,
       `- [Sitemap](${origin}/sitemap.xml)`,
     );
-  } else if (appId === "site" && siteId) {
+  } else if ((appId === "site" || appId === "garden") && siteId) {
     lines.push("## Pages");
     try {
       const views = await hub.sites.getViews(siteId as SiteId);
