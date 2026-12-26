@@ -52,6 +52,14 @@ const {
 } = harbourSchema;
 
 const PARENT_RELATION_KINDS = new Set(["member", "alumni", "parent"]);
+const VALID_HARBOUR_JOB_STATES = new Set<HarbourJobState>([
+  "pending",
+  "published",
+  "hidden",
+  "rejected",
+  "blocked",
+  "archived",
+]);
 
 function extractAuditReason(input: unknown): string | null {
   if (!input || typeof input !== "object") return null;
@@ -403,29 +411,52 @@ export const harbourMutationHooks: Record<string, HarbourOrbHook> = {
         archived_at: (existing?.archived_at as number | null) ?? null,
       };
       if (!existing) {
-        base.job_status =
-          (input.job_status as HarbourJobState | undefined) ?? defaultStatus;
+        const requestedStatus =
+          input.job_status !== undefined
+            ? (trimStr(input.job_status) as HarbourJobState)
+            : defaultStatus;
+        if (!VALID_HARBOUR_JOB_STATES.has(requestedStatus)) {
+          throw new Error(
+            `Invalid HarbourJob status: ${String(input.job_status)}`,
+          );
+        }
+        base.job_status = requestedStatus;
       } else if (input.job_status !== undefined) {
         base.job_status = input.job_status;
       }
       return base;
     },
-    after(ctx, input) {
+    after(ctx, input, _result, existing) {
       const actorDid = String(ctx.principal);
+      const jobId = String(input.job_id);
+      const nextEntityId = String(input.entity_id);
+      const prevEntityId =
+        existing && typeof existing.entity_id === "string"
+          ? existing.entity_id
+          : null;
+      if (prevEntityId && prevEntityId !== nextEntityId) {
+        ctx.rebac?.revoke({
+          objectType: "job",
+          objectId: jobId,
+          relation: "entity",
+          subjectType: "entity",
+          subjectId: prevEntityId,
+        });
+      }
       ctx.rebac?.grant(
         {
           objectType: "job",
-          objectId: String(input.job_id),
+          objectId: jobId,
           relation: "entity",
           subjectType: "entity",
-          subjectId: String(input.entity_id),
+          subjectId: nextEntityId,
         },
         actorDid,
       );
       ctx.rebac?.grant(
         {
           objectType: "job",
-          objectId: String(input.job_id),
+          objectId: jobId,
           relation: "system",
           subjectType: "system",
           subjectId: SYSTEM_ID,
@@ -837,6 +868,15 @@ export const harbourMutationMethods = {
       },
     ): void {
       const actorDid = String(ctx.principal);
+      if (input.relation !== "admin" && input.relation !== "moderator") {
+        throw new OrbAuthError(
+          `Forbidden: unsupported entity role relation '${String(input.relation)}'`,
+        );
+      }
+      const subjectDid = trimStr(input.subject_did);
+      if (!subjectDid) {
+        throw new Error("grantRole requires a non-empty subject_did");
+      }
       const isSuper = Boolean(
         ctx.rebac?.check("did", actorDid, "superadmin", "system", SYSTEM_ID),
       );
@@ -866,7 +906,7 @@ export const harbourMutationMethods = {
           objectId: input.entity_id,
           relation: input.relation,
           subjectType: "did",
-          subjectId: input.subject_did,
+          subjectId: subjectDid,
         },
         actorDid,
       );
@@ -874,9 +914,9 @@ export const harbourMutationMethods = {
         actorDid,
         action: "grantRole",
         entityKind: "role",
-        entityId: `entity:${input.entity_id}#${input.relation}@${input.subject_did}`,
+        entityId: `entity:${input.entity_id}#${input.relation}@${subjectDid}`,
         scopeEntityId: input.entity_id,
-        after: input,
+        after: { ...input, subject_did: subjectDid },
       });
     },
   },
@@ -891,6 +931,15 @@ export const harbourMutationMethods = {
       },
     ): void {
       const actorDid = String(ctx.principal);
+      if (input.relation !== "admin" && input.relation !== "moderator") {
+        throw new OrbAuthError(
+          `Forbidden: unsupported entity role relation '${String(input.relation)}'`,
+        );
+      }
+      const subjectDid = trimStr(input.subject_did);
+      if (!subjectDid) {
+        throw new Error("revokeRole requires a non-empty subject_did");
+      }
       const isSuper = Boolean(
         ctx.rebac?.check("did", actorDid, "superadmin", "system", SYSTEM_ID),
       );
@@ -919,15 +968,15 @@ export const harbourMutationMethods = {
         objectId: input.entity_id,
         relation: input.relation,
         subjectType: "did",
-        subjectId: input.subject_did,
+        subjectId: subjectDid,
       });
       writeHarbourAudit(ctx.db, {
         actorDid,
         action: "revokeRole",
         entityKind: "role",
-        entityId: `entity:${input.entity_id}#${input.relation}@${input.subject_did}`,
+        entityId: `entity:${input.entity_id}#${input.relation}@${subjectDid}`,
         scopeEntityId: input.entity_id,
-        after: input,
+        after: { ...input, subject_did: subjectDid },
       });
     },
   },
@@ -947,6 +996,15 @@ export const harbourMutationMethods = {
           `Unknown Harbour capability: ${String(input.capability)}`,
         );
       }
+      if (input.subject_type !== "did" && input.subject_type !== "entity") {
+        throw new Error(
+          `Invalid capability subject_type: ${String(input.subject_type)}`,
+        );
+      }
+      const subjectId = trimStr(input.subject_id);
+      if (!subjectId) {
+        throw new Error("grantCapability requires a non-empty subject_id");
+      }
       const actorDid = String(ctx.principal);
       ctx.rebac?.grant(
         {
@@ -954,7 +1012,7 @@ export const harbourMutationMethods = {
           objectId: SYSTEM_ID,
           relation: input.capability,
           subjectType: input.subject_type,
-          subjectId: input.subject_id,
+          subjectId,
           subjectRelation: input.subject_relation,
         },
         actorDid,
@@ -963,10 +1021,9 @@ export const harbourMutationMethods = {
         actorDid,
         action: "grantCapability",
         entityKind: "capability",
-        entityId: `system:${SYSTEM_ID}#${input.capability}@${input.subject_type}:${input.subject_id}${input.subject_relation ? `#${input.subject_relation}` : ""}`,
-        scopeEntityId:
-          input.subject_type === "entity" ? input.subject_id : null,
-        after: input,
+        entityId: `system:${SYSTEM_ID}#${input.capability}@${input.subject_type}:${subjectId}${input.subject_relation ? `#${input.subject_relation}` : ""}`,
+        scopeEntityId: input.subject_type === "entity" ? subjectId : null,
+        after: { ...input, subject_id: subjectId },
       });
     },
   },
@@ -986,23 +1043,31 @@ export const harbourMutationMethods = {
           `Unknown Harbour capability: ${String(input.capability)}`,
         );
       }
+      if (input.subject_type !== "did" && input.subject_type !== "entity") {
+        throw new Error(
+          `Invalid capability subject_type: ${String(input.subject_type)}`,
+        );
+      }
+      const subjectId = trimStr(input.subject_id);
+      if (!subjectId) {
+        throw new Error("revokeCapability requires a non-empty subject_id");
+      }
       const actorDid = String(ctx.principal);
       ctx.rebac?.revoke({
         objectType: "system",
         objectId: SYSTEM_ID,
         relation: input.capability,
         subjectType: input.subject_type,
-        subjectId: input.subject_id,
+        subjectId,
         subjectRelation: input.subject_relation,
       });
       writeHarbourAudit(ctx.db, {
         actorDid,
         action: "revokeCapability",
         entityKind: "capability",
-        entityId: `system:${SYSTEM_ID}#${input.capability}@${input.subject_type}:${input.subject_id}${input.subject_relation ? `#${input.subject_relation}` : ""}`,
-        scopeEntityId:
-          input.subject_type === "entity" ? input.subject_id : null,
-        after: input,
+        entityId: `system:${SYSTEM_ID}#${input.capability}@${input.subject_type}:${subjectId}${input.subject_relation ? `#${input.subject_relation}` : ""}`,
+        scopeEntityId: input.subject_type === "entity" ? subjectId : null,
+        after: { ...input, subject_id: subjectId },
       });
     },
   },

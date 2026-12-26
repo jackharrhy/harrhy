@@ -982,7 +982,9 @@ export const SiteOrb = defineOrb({
       z.object({ key: z.string(), value: z.string() }),
       (ctx, input) => {
         const principal = ctx.principal;
-        if (input.key === "quota_bytes") {
+        const isQuotaKey = input.key.trim().toLowerCase() === "quota_bytes";
+        const settingKey = isQuotaKey ? "quota_bytes" : input.key;
+        if (isQuotaKey) {
           if (!principal.isOperator) {
             throw new OrbAuthError("Only operator can adjust site quotas");
           }
@@ -997,7 +999,7 @@ export const SiteOrb = defineOrb({
         }
         ctx.db
           .insert(siteSettings)
-          .values({ key: input.key, value: input.value })
+          .values({ key: settingKey, value: input.value })
           .onConflictDoUpdate({
             target: siteSettings.key,
             set: { value: input.value },

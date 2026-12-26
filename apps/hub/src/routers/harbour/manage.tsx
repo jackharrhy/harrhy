@@ -786,9 +786,20 @@ export function createManageActions(
 
       let payload: Record<string, unknown>;
       let mutateResult: unknown;
+      let redirectKind = kind;
       try {
         payload = buildManagePayload(op, form);
         mutateResult = await client.mutate(op, session.did, payload);
+        if (op === "upsertEntity") {
+          redirectKind = await applyEntityMutationFollowups(
+            client,
+            session.did,
+            form,
+            payload,
+            mutateResult,
+            kind,
+          );
+        }
       } catch (err) {
         if (isAuthError(err)) {
           return new Response(err.message, {
@@ -803,18 +814,6 @@ export function createManageActions(
           });
         }
         throw err;
-      }
-
-      let redirectKind = kind;
-      if (op === "upsertEntity") {
-        redirectKind = await applyEntityMutationFollowups(
-          client,
-          session.did,
-          form,
-          payload,
-          mutateResult,
-          kind,
-        );
       }
 
       const redirectUrl = new URL(returnPath, url.origin);

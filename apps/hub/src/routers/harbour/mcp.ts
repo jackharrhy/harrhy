@@ -756,9 +756,10 @@ function createHarbourMcpHandler(
                       true,
                     );
                   }
+                  const normalizedEvent = ev === "unhide" ? "approve" : ev;
                   const res = await client.mutate("moderateJob", actorDid, {
                     job_id: jobId,
-                    event: ev,
+                    event: normalizedEvent,
                     reason: mcpReason(optString(args, "reason")),
                   });
                   return mcpJsonResult({

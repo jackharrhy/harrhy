@@ -131,15 +131,19 @@ export function buildBoardCanvas(
   return { canvas, linkPreviews };
 }
 
+type UnfurlPreviewOutcome =
+  | { readonly ok: true; readonly preview: BoardLinkPreview | null }
+  | { readonly ok: false; readonly status: number; readonly error: string };
+
 async function unfurlAndStoreLinkPreview(
   ctx: SitePluginAdminContext,
   boardId: string,
   targetUrl: string,
   fetchFn?: typeof fetch,
-): Promise<BoardLinkPreview | null> {
-  if (!ctx.orb) return null;
+): Promise<UnfurlPreviewOutcome> {
+  if (!ctx.orb) return { ok: true, preview: null };
   const fetched = await previewLink(targetUrl, fetchFn);
-  if (!fetched) return null;
+  if (!fetched) return { ok: true, preview: null };
   const cached = await cacheLinkPreviewImage(
     fetched,
     boardId,
@@ -149,10 +153,10 @@ async function unfurlAndStoreLinkPreview(
   const canonicalUrl =
     sanitizeHttpUrl(canonicalPreviewUrlKey(targetUrl)) ??
     sanitizeHttpUrl(targetUrl);
-  if (!canonicalUrl) return null;
+  if (!canonicalUrl) return { ok: true, preview: null };
   const sanitizedImage = sanitizePreviewImageUrl(cached.imageUrl);
   const sanitizedVideo = sanitizePreviewVideoUrl(cached.videoUrl);
-  await ctx.orb.callRpc(ctx.session, "upsertLinkPreview", {
+  const rpc = await ctx.orb.callRpc(ctx.session, "upsertLinkPreview", {
     url: canonicalUrl,
     title: cached.title || targetUrl,
     description: cached.description ?? "",
@@ -160,11 +164,21 @@ async function unfurlAndStoreLinkPreview(
     videoUrl: sanitizedVideo,
     siteName: cached.siteName ?? "",
   });
+  if (!rpc.ok) {
+    return {
+      ok: false,
+      status: rpc.status,
+      error: rpc.error ?? "Could not store link preview.",
+    };
+  }
   return {
-    ...cached,
-    url: canonicalUrl,
-    imageUrl: sanitizedImage,
-    videoUrl: sanitizedVideo,
+    ok: true,
+    preview: {
+      ...cached,
+      url: canonicalUrl,
+      imageUrl: sanitizedImage,
+      videoUrl: sanitizedVideo,
+    },
   };
 }
 
@@ -273,12 +287,15 @@ async function handleJsonMutation(
         ? null
         : await findCachedLinkPreview(ctx, targetUrl);
       if (!linkPreview) {
-        linkPreview = await unfurlAndStoreLinkPreview(
+        const unfurled = await unfurlAndStoreLinkPreview(
           ctx,
           boardId,
           targetUrl,
           fetchFn,
         );
+        if (unfurled.ok) {
+          linkPreview = unfurled.preview;
+        }
       }
     }
     return Response.json(
@@ -297,16 +314,34 @@ async function handleJsonMutation(
       );
     }
     const targetUrl = sanitizeHttpUrl(rawUrl);
-    const linkPreview = targetUrl
-      ? await unfurlAndStoreLinkPreview(ctx, boardId, targetUrl, fetchFn)
-      : null;
-    if (!linkPreview) {
+    if (!targetUrl) {
       return Response.json(
         { ok: false, error: "Could not fetch a preview for that URL." },
         { status: 422 },
       );
     }
-    return Response.json({ ok: true, linkPreview }, { status: 200 });
+    const unfurled = await unfurlAndStoreLinkPreview(
+      ctx,
+      boardId,
+      targetUrl,
+      fetchFn,
+    );
+    if (!unfurled.ok) {
+      return Response.json(
+        { ok: false, error: unfurled.error },
+        { status: unfurled.status },
+      );
+    }
+    if (!unfurled.preview) {
+      return Response.json(
+        { ok: false, error: "Could not fetch a preview for that URL." },
+        { status: 422 },
+      );
+    }
+    return Response.json(
+      { ok: true, linkPreview: unfurled.preview },
+      { status: 200 },
+    );
   }
 
   if (intent === "deleteNode") {
@@ -364,6 +399,12 @@ async function handleFormMutation(
   if (intent === "createBoard") {
     const title = String(form.get("title") ?? "").trim() || "Untitled Board";
     const rpc = await ctx.orb.callRpc(ctx.session, "createBoard", { title });
+    if (!rpc.ok && (rpc.status === 401 || rpc.status === 403)) {
+      return Response.json(
+        { ok: false, error: rpc.error ?? "Forbidden" },
+        { status: rpc.status },
+      );
+    }
     const created = rpc.result as { id?: string } | undefined;
     const dest = created?.id
       ? `${baseUrl}?board=${encodeURIComponent(created.id)}`
@@ -375,7 +416,16 @@ async function handleFormMutation(
     const id = String(form.get("id") ?? "").trim();
     const title = String(form.get("title") ?? "").trim();
     if (id && title) {
-      await ctx.orb.callRpc(ctx.session, "renameBoard", { id, title });
+      const rpc = await ctx.orb.callRpc(ctx.session, "renameBoard", {
+        id,
+        title,
+      });
+      if (!rpc.ok && (rpc.status === 401 || rpc.status === 403)) {
+        return Response.json(
+          { ok: false, error: rpc.error ?? "Forbidden" },
+          { status: rpc.status },
+        );
+      }
     }
     const dest = id ? `${baseUrl}?board=${encodeURIComponent(id)}` : baseUrl;
     return Response.redirect(dest, 303);
@@ -384,7 +434,13 @@ async function handleFormMutation(
   if (intent === "deleteBoard") {
     const id = String(form.get("id") ?? "");
     if (id) {
-      await ctx.orb.callRpc(ctx.session, "deleteBoard", { id });
+      const rpc = await ctx.orb.callRpc(ctx.session, "deleteBoard", { id });
+      if (!rpc.ok && (rpc.status === 401 || rpc.status === 403)) {
+        return Response.json(
+          { ok: false, error: rpc.error ?? "Forbidden" },
+          { status: rpc.status },
+        );
+      }
     }
     return Response.redirect(baseUrl, 303);
   }
@@ -494,6 +550,12 @@ async function handleFormMutation(
       replace: true,
     });
     if (!rpc.ok) {
+      if (rpc.status === 401 || rpc.status === 403) {
+        return Response.json(
+          { ok: false, error: rpc.error ?? "Forbidden" },
+          { status: rpc.status },
+        );
+      }
       return Response.redirect(`${baseUrl}?notice=invalid-canvas`, 303);
     }
     const result = rpc.result as { boardId?: string } | undefined;

@@ -52,9 +52,24 @@ const {
 export const harbourOrbViews = {
   entities: (db: HarbourOrbDb) => db.select().from(harbourEntities).all(),
   directory: (db: HarbourOrbDb) => db.select().from(harbourEntities).all(),
-  jobs: (db: HarbourOrbDb) => db.select().from(harbourJobs).all(),
-  events: (db: HarbourOrbDb) => db.select().from(harbourEvents).all(),
-  news: (db: HarbourOrbDb) => db.select().from(harbourNewsItems).all(),
+  jobs: (db: HarbourOrbDb) =>
+    db
+      .select()
+      .from(harbourJobs)
+      .where(eq(harbourJobs.job_status, "published"))
+      .all(),
+  events: (db: HarbourOrbDb) =>
+    db
+      .select()
+      .from(harbourEvents)
+      .where(eq(harbourEvents.event_status, "published"))
+      .all(),
+  news: (db: HarbourOrbDb) =>
+    db
+      .select()
+      .from(harbourNewsItems)
+      .where(eq(harbourNewsItems.news_status, "published"))
+      .all(),
   tags: (db: HarbourOrbDb) => db.select().from(harbourTags).all(),
   imports: (db: HarbourOrbDb) => db.select().from(harbourImportSources).all(),
   roles: () => [],
@@ -295,22 +310,27 @@ export function createHarbourQueries(db: HarbourOrbDb, rebac: RebacStore) {
     actorDid: string;
     limit?: number;
   }): HarbourAuditRow[] {
+    const actorDid = params.actorDid.trim();
+    if (!actorDid) return [];
     const limit = clampLimit(params.limit, 100);
     const isSuperadmin = rebac.check(
       "did",
-      params.actorDid,
+      actorDid,
       "superadmin",
       "system",
       SYSTEM_ID,
     );
     const hasSharedAuditAccess =
       isSuperadmin ||
-      rebac.check("did", params.actorDid, "manage_jobs", "system", SYSTEM_ID);
+      rebac.check("did", actorDid, "manage_jobs", "system", SYSTEM_ID);
+    const scanLimit = hasSharedAuditAccess
+      ? limit
+      : Math.min(2000, Math.max(limit * 8, 500));
     const rows = db
       .select()
       .from(harbourAuditLog)
       .orderBy(desc(harbourAuditLog.created_at))
-      .limit(hasSharedAuditAccess ? limit : limit * 4)
+      .limit(scanLimit)
       .all();
     if (hasSharedAuditAccess) return rows.slice(0, limit);
     return rows
@@ -319,7 +339,7 @@ export function createHarbourQueries(db: HarbourOrbDb, rebac: RebacStore) {
           r.scope_entity_id !== null &&
           rebac.check(
             "did",
-            params.actorDid,
+            actorDid,
             "moderator",
             "entity",
             r.scope_entity_id,

@@ -1,6 +1,6 @@
 import { createCookie } from "remix/cookie";
 import { createCookieSessionStorage } from "remix/session-storage/cookie";
-import { OrbAuthError } from "@harrhy/orbit";
+import { OrbAuthError, OrbLockedColumnError } from "@harrhy/orbit";
 import type { HubEnv } from "../../env.ts";
 import type { HarbourJobState } from "../../orbs/harbour-job.machine.gen.ts";
 import type {
@@ -164,12 +164,16 @@ export class InvalidManageInputError extends Error {
 }
 
 export function isAuthError(err: unknown): err is Error {
-  if (err instanceof OrbAuthError) return true;
+  if (err instanceof OrbAuthError || err instanceof OrbLockedColumnError) {
+    return true;
+  }
   if (err instanceof Error) {
     return (
       err.name === "OrbAuthError" ||
+      err.name === "OrbLockedColumnError" ||
       err.message.startsWith("Forbidden:") ||
-      err.message.includes("OrbAuthError")
+      err.message.includes("OrbAuthError") ||
+      err.message.includes("Cannot overwrite locked column")
     );
   }
   return false;

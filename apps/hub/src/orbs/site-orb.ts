@@ -113,12 +113,13 @@ export class SiteOrbObject extends DurableObject<HubEnv> {
     await this.runtime.ensureMigrated();
     const members = await this.runtime.readView("members");
     const found = members.find((m) => m.did === did);
-    if (found) return found;
     const operatorDid = getOperatorDid(this.env);
     if (did && operatorDid && did === operatorDid) {
-      return { did, handle: "operator", role: "owner", joined_at: 0 };
+      return found
+        ? { ...found, role: "owner" }
+        : { did, handle: "operator", role: "owner", joined_at: 0 };
     }
-    return null;
+    return found ?? null;
   }
 
   private buildSiteEnv(

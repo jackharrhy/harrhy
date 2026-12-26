@@ -766,11 +766,11 @@ const PlowOrb = defineOrb({
 
     revokePlowRole: plowMethod(
       z.object({
-        did: z.string().min(1),
+        did: z.string().trim().min(1),
         relation: z.enum(["manage_subscribers", "send_campaigns"]),
       }),
       (ctx, input) => {
-        if (input.did === ctx.principal.did) {
+        if (input.did === ctx.principal.did?.trim()) {
           throw new OrbAuthError("You cannot revoke your own access");
         }
         ctx.rebac!.revoke({

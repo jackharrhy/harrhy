@@ -580,7 +580,21 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         const auth = await verifyOperator(request, env);
         if (!auth.ok) return deniedJson(auth.reason);
         const key = (url.searchParams.get("key") ?? "").replace(/^\/+/, "");
-        if (!key || key.includes("..") || !key.startsWith("logs/")) {
+        const segments = key.split("/");
+        const validKey =
+          segments.length >= 2 &&
+          segments[0] === "logs" &&
+          !key.includes("..") &&
+          segments
+            .slice(1)
+            .every(
+              (seg) =>
+                seg.length > 0 &&
+                seg !== "." &&
+                seg !== ".." &&
+                /^[A-Za-z0-9._-]+$/.test(seg),
+            );
+        if (!validKey) {
           return new Response("Invalid archive key", { status: 400 });
         }
         const obj = await env.TELEMETRY_BUCKET.get(key);
@@ -592,6 +606,7 @@ export function createTelemetryRouter(env: TelemetryEnv) {
             obj.httpMetadata?.contentType ??
             "application/x-ndjson; charset=utf-8",
           "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
         };
         if (isGzip) {
           headers["Content-Encoding"] = "gzip";

@@ -282,7 +282,22 @@ const ListsOrb = defineOrb({
           .optional()
           .describe("Only return lists with public signup enabled"),
       }),
-      (ctx, input) => (ctx.env as ListsRpcDelegate).listLists(input),
+      (ctx, input) => {
+        const delegate = ctx.env as ListsRpcDelegate;
+        const principal = ctx.principal as OrbInvokePrincipal | null;
+        const callerDid = principal?.did?.trim() ?? "";
+        const caps = callerDid ? delegate.capabilities(callerDid) : null;
+        if (caps?.isSuperadmin) {
+          return delegate.listLists(input);
+        }
+        if (input.publicOnly) {
+          return delegate.listLists({ publicOnly: true });
+        }
+        const managed = new Set(caps?.managedListIds ?? []);
+        return delegate
+          .listLists()
+          .filter((l) => l.public_signup === 1 || managed.has(l.list_id));
+      },
       {
         public: true,
         description: "List mailing lists with subscriber counts",
@@ -292,7 +307,20 @@ const ListsOrb = defineOrb({
       z.object({
         listId: z.string().min(1).describe("Mailing list slug ID"),
       }),
-      (ctx, input) => (ctx.env as ListsRpcDelegate).getList(input.listId),
+      (ctx, input) => {
+        const delegate = ctx.env as ListsRpcDelegate;
+        const list = delegate.getList(input.listId);
+        if (!list) return null;
+        if (list.public_signup === 1) return list;
+        const principal = ctx.principal as OrbInvokePrincipal | null;
+        const callerDid = principal?.did?.trim() ?? "";
+        if (!callerDid) return null;
+        const caps = delegate.capabilities(callerDid);
+        if (caps.isSuperadmin || caps.managedListIds.includes(list.list_id)) {
+          return list;
+        }
+        return null;
+      },
       { public: true, description: "Get a mailing list by ID" },
     ),
     capabilities: orbQuery(
@@ -303,10 +331,20 @@ const ListsOrb = defineOrb({
           .describe("Actor DID (defaults to authenticated caller)"),
       }),
       (ctx, input) => {
+        const delegate = ctx.env as ListsRpcDelegate;
         const principal = ctx.principal as OrbInvokePrincipal | null;
-        return (ctx.env as ListsRpcDelegate).capabilities(
-          input.actorDid ?? principal?.did ?? "",
-        );
+        const callerDid = principal?.did?.trim() ?? "";
+        const targetDid = input.actorDid?.trim() || callerDid;
+        if (
+          input.actorDid &&
+          targetDid !== callerDid &&
+          (!callerDid || !delegate.capabilities(callerDid).isSuperadmin)
+        ) {
+          throw new OrbAuthError(
+            "Only superadmins can inspect another DID's capabilities",
+          );
+        }
+        return delegate.capabilities(targetDid);
       },
       { description: "Inspect mailing list capabilities for an actor DID" },
     ),
@@ -468,6 +506,9 @@ const ListsOrb = defineOrb({
       }),
       (ctx, input) => {
         const principal = ctx.principal as OrbInvokePrincipal;
+        if (principal.did === "system:admin-sync") {
+          throw new OrbAuthError("Forbidden: superadmin access required");
+        }
         return wrapListsRpcError(() =>
           (ctx.env as ListsRpcDelegate).syncAllToNightmail(
             principal.did,

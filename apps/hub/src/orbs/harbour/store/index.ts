@@ -8,7 +8,7 @@ import {
   type OrbManifest,
   type OrbStorageInput,
 } from "@harrhy/orbit";
-import { HARBOUR_REBAC_MODEL } from "@harrhy/orbit/rebac";
+import { HARBOUR_REBAC_MODEL, type RebacStore } from "@harrhy/orbit/rebac";
 import type { HarbourJobState } from "../../harbour-job.machine.gen.ts";
 import {
   HARBOUR_OPERATIONS,
@@ -233,27 +233,43 @@ export async function createHarbourStore(
   storage: OrbStorageInput,
   options?: HarbourStoreOptions,
 ) {
+  let rebacRef: RebacStore | undefined;
   const runtime = new OrbRuntime(storage, harbourOrb, {
     aroundCall: options?.aroundCall,
-    authorize: (principal, action) => {
+    authorize: (principal, action): boolean => {
       if (action.kind === "connect") return true;
-      const hasDid = extractPrincipalDid(principal).length > 0;
+      const did = extractPrincipalDid(principal);
+      const hasDid = did.length > 0;
       if (action.kind === "query" || action.kind === "method") {
         return action.isPublic || hasDid;
       }
       if (action.kind === "view") {
-        return (
+        if (
           action.name === "entities" ||
           action.name === "directory" ||
+          action.name === "jobs" ||
           action.name === "events" ||
           action.name === "news" ||
-          action.name === "tags" ||
-          hasDid
-        );
+          action.name === "tags"
+        ) {
+          return true;
+        }
+        if (!hasDid || !rebacRef) return false;
+        if (action.name === "imports") {
+          return (
+            rebacRef.check("did", did, "manage_imports", "system", SYSTEM_ID) ||
+            rebacRef.check("did", did, "superadmin", "system", SYSTEM_ID)
+          );
+        }
+        return rebacRef.check("did", did, "superadmin", "system", SYSTEM_ID);
       }
-      return hasDid;
+      return Boolean(
+        hasDid &&
+        rebacRef?.check("did", did, "superadmin", "system", SYSTEM_ID),
+      );
     },
   });
+  rebacRef = runtime.rebac;
   await runtime.ensureMigrated();
   const db = runtime.db;
   const rebac = runtime.rebac!;

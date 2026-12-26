@@ -807,10 +807,8 @@ export async function createArtbinStore(
     return clean === operatorDid;
   }
 
-  function requireOperatorIfProvided(
-    actorDid: string | null | undefined,
-  ): void {
-    if (actorDid !== undefined && !isOperator(actorDid)) {
+  function requireOperator(actorDid: string | null | undefined): void {
+    if (!isOperator(actorDid)) {
       throw new OrbAuthError("Forbidden: operator access required");
     }
   }
@@ -1630,7 +1628,7 @@ export async function createArtbinStore(
     input: CreateArtbinFolderInput,
     actorDid?: string | null,
   ): ArtbinFolderWithCounts {
-    requireOperatorIfProvided(actorDid);
+    requireOperator(actorDid);
     const name = input.name.trim();
     if (!name) {
       throw new OrbValidationError([{ message: "Folder name is required" }]);
@@ -1676,7 +1674,7 @@ export async function createArtbinStore(
     input: UpdateArtbinFolderInput,
     actorDid?: string | null,
   ): ArtbinFolderWithCounts {
-    requireOperatorIfProvided(actorDid);
+    requireOperator(actorDid);
     const folderId = input.id.trim();
     const existing = db
       .select()
@@ -1725,7 +1723,7 @@ export async function createArtbinStore(
     input: MoveArtbinFolderInput,
     actorDid?: string | null,
   ): MoveArtbinFolderResult {
-    requireOperatorIfProvided(actorDid);
+    requireOperator(actorDid);
     const folderId = input.id.trim();
     const { byId, childrenByParent, totalCountById, previewFilesById } =
       buildFolderTreeState();
@@ -1919,7 +1917,7 @@ export async function createArtbinStore(
     input: DeleteArtbinFolderInput,
     actorDid?: string | null,
   ): DeleteArtbinFolderResult {
-    requireOperatorIfProvided(actorDid);
+    requireOperator(actorDid);
     const folderId = input.id.trim();
     const targetFolderIds = getDescendantFolderIds(folderId);
     if (targetFolderIds.length === 0) {
@@ -1987,7 +1985,7 @@ export async function createArtbinStore(
     input: RegisterArtbinFileInput,
     actorDid?: string | null,
   ): ArtbinFileWithTags {
-    requireOperatorIfProvided(actorDid);
+    requireOperator(actorDid);
     const folderId = input.folderId.trim();
     const folder = db
       .select()
@@ -2092,7 +2090,7 @@ export async function createArtbinStore(
     input: UpdateArtbinFileInput,
     actorDid?: string | null,
   ): ArtbinFileWithTags {
-    requireOperatorIfProvided(actorDid);
+    requireOperator(actorDid);
     const fileId = input.id.trim();
     const existing = db
       .select()
@@ -2145,7 +2143,7 @@ export async function createArtbinStore(
     input: DeleteArtbinFileInput,
     actorDid?: string | null,
   ): DeleteArtbinFileResult {
-    requireOperatorIfProvided(actorDid);
+    requireOperator(actorDid);
     const fileId = input.id.trim();
     const existing = db
       .select()
@@ -2179,7 +2177,7 @@ export async function createArtbinStore(
     input: CreateArtbinTagInput,
     actorDid?: string | null,
   ): ArtbinTagRow {
-    requireOperatorIfProvided(actorDid);
+    requireOperator(actorDid);
     const cleanName = input.name.trim();
     const slug = slugifySegment(cleanName);
     if (!cleanName || !slug) {
@@ -2214,7 +2212,7 @@ export async function createArtbinStore(
     input: TagArtbinFileInput,
     actorDid?: string | null,
   ): TagArtbinFileResult {
-    requireOperatorIfProvided(actorDid);
+    requireOperator(actorDid);
     const fileId = input.fileId.trim();
     const file = db
       .select({ id: artbinFiles.id })
@@ -2239,7 +2237,7 @@ export async function createArtbinStore(
     input: UntagArtbinFileInput,
     actorDid?: string | null,
   ): UntagArtbinFileResult {
-    requireOperatorIfProvided(actorDid);
+    requireOperator(actorDid);
     const fileId = input.fileId.trim();
     const rawSlug = input.tagSlug.trim();
     const normalizedSlug = slugifySegment(rawSlug) || rawSlug.toLowerCase();
