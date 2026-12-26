@@ -165,11 +165,28 @@
 	redir https://harrhy.xyz{uri} 301
 }
 
-# Every other *.jackharrhy.dev / *.jackharrhy.com name: one wildcard cert per
-# domain (DNS-01), so old links never hit a TLS error. Names still proxied to
-# newport (section 4) are more specific and win over these wildcards.
+# Every *.jackharrhy.dev / *.jackharrhy.com subdomain lives inside this single
+# wildcard block (one DNS-01 wildcard cert per domain — zero subdomain CT leaks).
 {$SITE_PREFIX}*.jackharrhy.dev,
 {$SITE_PREFIX}*.jackharrhy.com {
+	# Legacy apps still proxied to newport over Tailscale
+	@newport_dev host md.jackharrhy.dev miniflux.jackharrhy.dev lil-slug-crew.jackharrhy.dev 8ball.jackharrhy.dev cado.jackharrhy.dev adam-eats.jackharrhy.dev executor.jackharrhy.dev lore.jackharrhy.dev
+	handle @newport_dev {
+		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80}
+	}
+
+	# Temporary ZITADEL proxy until fully decommissioned
+	@auth_dev host auth.jackharrhy.dev
+	handle @auth_dev {
+		@auth_ui path / /login /login/* /device /device/* /account /account/* /manage /manage/* /authorize /authorize/* /logout /logout/* /assets/* /healthz /forgot-password /forgot-password/* /reset-password /reset-password/* /verify-email /verify-email/* /enroll /enroll/* /support/handoff /support/redeem /support/session /support/end /support/callback
+		handle @auth_ui {
+			reverse_proxy 100.123.66.70:18086
+		}
+		handle {
+			reverse_proxy h2c://100.123.66.70:18085
+		}
+	}
+
 	@ref host ref.jackharrhy.dev ref.jackharrhy.com
 	handle @ref {
 		@board path_regexp board ^/boards?/([0-9a-fA-F-]+)
@@ -182,6 +199,7 @@
 	}
 
 	map {labels.2} {harrhy_host} {
+		artbin artbin.harrhy.xyz
 		plow plow.harrhy.xyz
 		teacms teacms.harrhy.xyz
 		cms teacms.harrhy.xyz
@@ -205,44 +223,25 @@
 }
 
 # -----------------------------------------------------------------------------
-{$SITE_PREFIX}artbin.jackharrhy.dev {
-	redir https://artbin.harrhy.xyz{uri} 301
-}
-
 # 4. Proxied Public Apps on newport (over Tailscale)
 #    Delete any domain here as soon as @harrhy/hub absorbs it.
 # -----------------------------------------------------------------------------
+# Single DNS-01 wildcard cert for *.rotund.org (hides subdomains from CT logs).
+{$SITE_PREFIX}*.rotund.org {
+	@rotund_newport host seerr.rotund.org radarr.rotund.org sonarr.rotund.org prowlarr.rotund.org qbittorrent.rotund.org cleanuparr.rotund.org slskd.rotund.org
+	handle @rotund_newport {
+		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80}
+	}
+	handle {
+		respond 404
+	}
+}
+
 {$SITE_PREFIX}stackcoin.world,
 {$SITE_PREFIX}big.burger.beauty,
 {$SITE_PREFIX}notsca.red,
 {$SITE_PREFIX}steve-letter-writ.ing,
 {$SITE_PREFIX}stickertrade.ca,
-{$SITE_PREFIX}rotund.org,
-{$SITE_PREFIX}seerr.rotund.org,
-{$SITE_PREFIX}radarr.rotund.org,
-{$SITE_PREFIX}sonarr.rotund.org,
-{$SITE_PREFIX}prowlarr.rotund.org,
-{$SITE_PREFIX}qbittorrent.rotund.org,
-{$SITE_PREFIX}cleanuparr.rotund.org,
-{$SITE_PREFIX}slskd.rotund.org,
-{$SITE_PREFIX}md.jackharrhy.dev,
-{$SITE_PREFIX}miniflux.jackharrhy.dev,
-{$SITE_PREFIX}lil-slug-crew.jackharrhy.dev,
-{$SITE_PREFIX}8ball.jackharrhy.dev,
-{$SITE_PREFIX}cado.jackharrhy.dev,
-{$SITE_PREFIX}adam-eats.jackharrhy.dev,
-{$SITE_PREFIX}executor.jackharrhy.dev,
-{$SITE_PREFIX}lore.jackharrhy.dev {
+{$SITE_PREFIX}rotund.org {
 	reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80}
-}
-
-# Temporary ZITADEL proxy until 4orm migrates to auth.harrhy.xyz
-{$SITE_PREFIX}auth.jackharrhy.dev {
-	@auth_ui path / /login /login/* /device /device/* /account /account/* /manage /manage/* /authorize /authorize/* /logout /logout/* /assets/* /healthz /forgot-password /forgot-password/* /reset-password /reset-password/* /verify-email /verify-email/* /enroll /enroll/* /support/handoff /support/redeem /support/session /support/end /support/callback
-	handle @auth_ui {
-		reverse_proxy 100.123.66.70:18086
-	}
-	handle {
-		reverse_proxy h2c://100.123.66.70:18085
-	}
 }
