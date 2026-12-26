@@ -1,5 +1,9 @@
 import { formatBytes, parseHttpUrl } from "@harrhy/orbit/std";
-import { BASE_DOMAIN, SITE_BRANDS, type SiteBrandId } from "../brand.gen.ts";
+import {
+  BASE_DOMAIN,
+  SITE_BRANDS,
+  type SiteBrandId,
+} from "@harrhy/orbit/brand";
 
 export { formatBytes };
 

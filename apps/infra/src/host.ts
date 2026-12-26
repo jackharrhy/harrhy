@@ -1,5 +1,4 @@
-import type { HostSample } from "@harrhy/host";
-import { HOSTS } from "./hosts.gen.ts";
+import { HOSTS, type HostSample } from "@harrhy/host";
 
 export { hostSampleSchema, type HostSample } from "@harrhy/host";
 

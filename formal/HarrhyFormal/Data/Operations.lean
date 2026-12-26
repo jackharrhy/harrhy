@@ -93,7 +93,10 @@ def harbourMutations : List MutationSpec :=
       kind := .custom
       scopeCol := some "job_id"
       invalidates := ["jobs"]
-      writes := [{ tableName := "jobs", effects := [.update] }] }
+      writes :=
+        [ { tableName := "jobs", effects := [.update] }
+        , { tableName := "imported_records", effects := [.update] }
+        ] }
   , { name := "deleteJob", group := "Jobs"
       description := "Permanently delete a job posting"
       guardObjType := "system", guardRel := "manage_jobs"
@@ -143,7 +146,8 @@ def harbourMutations : List MutationSpec :=
       scopeCol := some "entity_id"
       invalidates := ["tags"]
       writes :=
-        [ { tableName := "entity_tags", effects := [.insert, .delete] }
+        [ ins "tags"
+        , { tableName := "entity_tags", effects := [.insert, .delete] }
         , { tableName := "job_tags", effects := [.insert, .delete] }
         , { tableName := "event_tags", effects := [.insert, .delete] }
         , { tableName := "news_tags", effects := [.insert, .delete] }
@@ -364,6 +368,33 @@ def plowMutations : List MutationSpec :=
       kind := .custom
       invalidates := ["access"]
       writes := [del "orbit_tuples"] }
+  ]
+
+structure MutationCatalog where
+  id : String
+  orbNodeId : String
+  title : String
+  summary : String
+  mutations : List MutationSpec
+  deriving DecidableEq, Repr, BEq
+
+/-- Unified registry of all verified Orb mutation catalogs. -/
+def allMutationCatalogs : List MutationCatalog :=
+  [ { id := "harbour"
+      orbNodeId := "do:HarbourOrbObject"
+      title := "HarbourOrb"
+      summary := "Every mutable table in `HarbourOrb` is covered, every Zanzibar guard exists in `harbourModel`, every mutation is audited, and `audit_log` is strictly append-only."
+      mutations := harbourMutations }
+  , { id := "teacms"
+      orbNodeId := "do:SiteOrbObject"
+      title := "SiteOrb (TeaCMS)"
+      summary := "Every mutable table in `SiteOrb` is covered, every Zanzibar guard exists in `teacmsModel`, every mutation is audited, and `orbit_audit_log` is strictly append-only."
+      mutations := teacmsMutations }
+  , { id := "plow"
+      orbNodeId := "do:PlowOrbObject"
+      title := "PlowOrb"
+      summary := "Every mutable `PlowOrb` table is covered, every guard exists in `plowModel`, `campaign_state` is locked to the verified machine, and every mutation except high-frequency live ingest is audited."
+      mutations := plowMutations }
   ]
 
 end HarrhyFormal.Data.Operations

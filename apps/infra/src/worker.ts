@@ -1,5 +1,5 @@
 import { brandTileSvg } from "@harrhy/ui/brand-tile";
-import { BRANDS } from "./brand.gen.ts";
+import { BRANDS } from "@harrhy/orbit/brand";
 import type { TelemetryEnv } from "./env.ts";
 import { InfraOrbObject } from "./orb.ts";
 import { createTelemetryRouter, resolveInfraPublicUrl } from "./router.tsx";

@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/HarrhyFormal/`). All 66 SQLite tables (BCNF), 32 typed intra-Orb relationships (`SqlType`-matched), 58 runtime edges, 27 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, and 7 domain state machines are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 88 SQLite tables (BCNF), 56 typed intra-Orb relationships (`SqlType`-matched), 58 runtime edges, 27 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 7 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -182,7 +182,7 @@ flowchart LR
 | `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
 | `do:ArtbinOrbObject`     | `artbin_files.path`                     | `r2:artbin_media`        | R2 / Remote VersityGW object key      | Uploaded Artbin game asset blob                     |
 
-## 3. All 66 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 88 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -247,7 +247,7 @@ Indexes: `idx_orbit_audit_scope` (scope_type, scope_id, created_at); `idx_orbit_
 | `after_json`  | `TEXT`    | nullable    | —       |
 | `created_at`  | `INTEGER` | NOT NULL    | —       |
 
-### TeaCMS & Hub Plugins (`packages/teacms`, `apps/hub`) (10 tables — BCNF verified)
+### SiteOrb (TeaCMS) (`do:SiteOrbObject`) (4 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -283,74 +283,7 @@ erDiagram
         TEXT role
         INTEGER joined_at
     }
-    CONTACT_SUBMISSIONS {
-        TEXT id PK
-        TEXT name
-        TEXT email
-        TEXT subject
-        TEXT message
-        TEXT status
-        TEXT created_at
-    }
-    GUESTBOOK_ENTRIES {
-        TEXT id PK
-        TEXT author
-        TEXT website
-        TEXT message
-        TEXT status
-        TEXT created_at
-    }
-    REF_BOARDS {
-        TEXT id PK
-        TEXT title
-        INTEGER created_at
-        INTEGER updated_at
-    }
-    REF_NODES {
-        TEXT id PK
-        TEXT board_id
-        TEXT type
-        INTEGER x
-        INTEGER y
-        INTEGER width
-        INTEGER height
-        INTEGER z_index
-        TEXT color
-        TEXT text
-        TEXT file
-        TEXT subpath
-        TEXT url
-        TEXT label
-        TEXT background
-        TEXT background_style
-        INTEGER updated_at
-    }
-    REF_EDGES {
-        TEXT id PK
-        TEXT board_id
-        TEXT from_node
-        TEXT from_side
-        TEXT from_end
-        TEXT to_node
-        TEXT to_side
-        TEXT to_end
-        TEXT color
-        TEXT label
-    }
-    REF_LINK_PREVIEWS {
-        TEXT url PK
-        TEXT title
-        TEXT description
-        TEXT image_url
-        TEXT video_url
-        TEXT site_name
-        INTEGER fetched_at
-    }
     SITE_ASSETS }o--o{ SITE_PAGES : "embeds_media_asset"
-    REF_BOARDS ||--o{ REF_NODES : "on_board"
-    REF_BOARDS ||--o{ REF_EDGES : "on_board"
-    REF_NODES ||--o{ REF_EDGES : "from"
-    REF_NODES ||--o{ REF_EDGES : "to"
 ```
 
 #### `site_pages` (PK: `rkey`)
@@ -399,6 +332,21 @@ Indexes: `idx_site_pages_path` (path)
 | `role`      | `TEXT` (`OrbRole`) | NOT NULL    | —       |
 | `joined_at` | `INTEGER`          | NOT NULL    | —       |
 
+### ContactFormOrb (`do:ContactFormOrbObject`) (1 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    CONTACT_SUBMISSIONS {
+        TEXT id PK
+        TEXT name
+        TEXT email
+        TEXT subject
+        TEXT message
+        TEXT status
+        TEXT created_at
+    }
+```
+
 #### `contact_submissions` (PK: `id`)
 
 | Column       | Type   | Constraints | Default    |
@@ -411,6 +359,20 @@ Indexes: `idx_site_pages_path` (path)
 | `status`     | `TEXT` | NOT NULL    | `"unread"` |
 | `created_at` | `TEXT` | NOT NULL    | —          |
 
+### GuestbookOrb (`do:GuestbookOrbObject`) (1 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    GUESTBOOK_ENTRIES {
+        TEXT id PK
+        TEXT author
+        TEXT website
+        TEXT message
+        TEXT status
+        TEXT created_at
+    }
+```
+
 #### `guestbook_entries` (PK: `id`)
 
 | Column       | Type   | Constraints | Default     |
@@ -421,6 +383,62 @@ Indexes: `idx_site_pages_path` (path)
 | `message`    | `TEXT` | NOT NULL    | —           |
 | `status`     | `TEXT` | NOT NULL    | `"pending"` |
 | `created_at` | `TEXT` | NOT NULL    | —           |
+
+### RefBoardOrb (Reference Boards, Link Previews) (`do:RefBoardOrbObject`) (4 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    REF_BOARDS {
+        TEXT id PK
+        TEXT title
+        INTEGER created_at
+        INTEGER updated_at
+    }
+    REF_NODES {
+        TEXT id PK
+        TEXT board_id
+        TEXT type
+        INTEGER x
+        INTEGER y
+        INTEGER width
+        INTEGER height
+        INTEGER z_index
+        TEXT color
+        TEXT text
+        TEXT file
+        TEXT subpath
+        TEXT url
+        TEXT label
+        TEXT background
+        TEXT background_style
+        INTEGER updated_at
+    }
+    REF_EDGES {
+        TEXT id PK
+        TEXT board_id
+        TEXT from_node
+        TEXT from_side
+        TEXT from_end
+        TEXT to_node
+        TEXT to_side
+        TEXT to_end
+        TEXT color
+        TEXT label
+    }
+    REF_LINK_PREVIEWS {
+        TEXT url PK
+        TEXT title
+        TEXT description
+        TEXT image_url
+        TEXT video_url
+        TEXT site_name
+        INTEGER fetched_at
+    }
+    REF_BOARDS ||--o{ REF_NODES : "on_board"
+    REF_BOARDS ||--o{ REF_EDGES : "on_board"
+    REF_NODES ||--o{ REF_EDGES : "from"
+    REF_NODES ||--o{ REF_EDGES : "to"
+```
 
 #### `ref_boards` (PK: `id`)
 
@@ -484,264 +502,7 @@ Indexes: `idx_ref_edges_board` (board_id)
 | `site_name`   | `TEXT`    | NOT NULL    | `""`    |
 | `fetched_at`  | `INTEGER` | NOT NULL    | —       |
 
-### Telemetry (`apps/infra`) (9 tables — BCNF verified)
-
-```mermaid
-erDiagram
-    TELEMETRY_EVENTS {
-        TEXT id PK
-        INTEGER ts
-        INTEGER start_ms
-        INTEGER received_at
-        TEXT severity
-        TEXT service
-        TEXT environment
-        TEXT event_kind
-        TEXT operation
-        TEXT outcome
-        TEXT trace_id
-        TEXT span_id
-        TEXT parent_span_id
-        TEXT peer_service
-        TEXT span_kind
-        TEXT request_id
-        REAL duration_ms
-        TEXT site_id
-        TEXT actor_did
-        TEXT http_method
-        TEXT http_route
-        INTEGER http_status
-        TEXT error_type
-        TEXT error_message
-        TEXT geo_country
-        TEXT geo_city
-        TEXT geo_colo
-        REAL geo_lat
-        REAL geo_lng
-        TEXT referer_host
-        TEXT ua_browser
-        TEXT ua_os
-        TEXT ua_device
-        INTEGER is_bot
-        TEXT visitor_hash
-        TEXT viewport_bucket
-        REAL lcp_ms
-        REAL inp_ms
-        REAL cls
-        INTEGER archived
-        TEXT raw_json
-    }
-    TELEMETRY_ARCHIVES {
-        TEXT key PK
-        INTEGER event_count
-        INTEGER byte_size
-        INTEGER created_at
-    }
-    TELEMETRY_META {
-        TEXT key PK
-        TEXT value
-    }
-    SOURCE_POLICIES {
-        TEXT service PK
-        TEXT gear
-        REAL sample_asset_rate
-        INTEGER slow_ms
-        INTEGER auto_brake
-        INTEGER version
-        INTEGER updated_at
-    }
-    HOST_SAMPLES {
-        TEXT host PK
-        INTEGER ts PK
-        TEXT sample_json
-    }
-    IP_GEO {
-        TEXT ip PK
-        TEXT country
-        TEXT city
-        REAL lat
-        REAL lng
-        INTEGER looked_up_at
-    }
-    ANALYTICS_HOURLY {
-        TEXT bucket_key PK
-        INTEGER hour_ts
-        TEXT site_id
-        TEXT path
-        TEXT country
-        TEXT referer_host
-        TEXT browser
-        TEXT os
-        TEXT device
-        TEXT viewport_bucket
-        INTEGER views
-        INTEGER errors
-        REAL duration_sum_ms
-        REAL lcp_sum_ms
-        INTEGER lcp_count
-        REAL inp_sum_ms
-        INTEGER inp_count
-        REAL cls_sum
-        INTEGER cls_count
-    }
-    ANALYTICS_DAILY_VISITORS {
-        TEXT day_utc PK
-        TEXT site_id PK
-        TEXT visitor_hash PK
-    }
-    ANALYTICS_DAILY_TOTALS {
-        TEXT day_utc PK
-        TEXT site_id PK
-        INTEGER views
-        INTEGER unique_visitors
-    }
-    SOURCE_POLICIES ||--o{ TELEMETRY_EVENTS : "governed_by_policy"
-    ANALYTICS_HOURLY }o--o{ TELEMETRY_EVENTS : "rolls_up_hourly"
-    ANALYTICS_DAILY_VISITORS }o--o{ TELEMETRY_EVENTS : "dedupes_daily_visitor"
-    ANALYTICS_DAILY_TOTALS }o--o{ ANALYTICS_DAILY_VISITORS : "increments_daily_uniques"
-```
-
-#### `telemetry_events` (PK: `id`)
-
-Indexes: `idx_telemetry_ts` (ts, received_at); `idx_telemetry_trace` (trace_id, ts); `idx_telemetry_service_outcome` (service, outcome, ts)
-
-| Column            | Type      | Constraints | Default    |
-| ----------------- | --------- | ----------- | ---------- |
-| `id`              | `TEXT`    | PK          | —          |
-| `ts`              | `INTEGER` | NOT NULL    | —          |
-| `start_ms`        | `INTEGER` | NOT NULL    | `0`        |
-| `received_at`     | `INTEGER` | NOT NULL    | —          |
-| `severity`        | `TEXT`    | NOT NULL    | —          |
-| `service`         | `TEXT`    | NOT NULL    | `""`       |
-| `environment`     | `TEXT`    | NOT NULL    | `""`       |
-| `event_kind`      | `TEXT`    | NOT NULL    | `"event"`  |
-| `operation`       | `TEXT`    | NOT NULL    | `""`       |
-| `outcome`         | `TEXT`    | NOT NULL    | `"ok"`     |
-| `trace_id`        | `TEXT`    | NOT NULL    | `""`       |
-| `span_id`         | `TEXT`    | NOT NULL    | `""`       |
-| `parent_span_id`  | `TEXT`    | NOT NULL    | `""`       |
-| `peer_service`    | `TEXT`    | NOT NULL    | `""`       |
-| `span_kind`       | `TEXT`    | NOT NULL    | `"server"` |
-| `request_id`      | `TEXT`    | NOT NULL    | `""`       |
-| `duration_ms`     | `REAL`    | nullable    | —          |
-| `site_id`         | `TEXT`    | NOT NULL    | `""`       |
-| `actor_did`       | `TEXT`    | NOT NULL    | `""`       |
-| `http_method`     | `TEXT`    | NOT NULL    | `""`       |
-| `http_route`      | `TEXT`    | NOT NULL    | `""`       |
-| `http_status`     | `INTEGER` | nullable    | —          |
-| `error_type`      | `TEXT`    | NOT NULL    | `""`       |
-| `error_message`   | `TEXT`    | NOT NULL    | `""`       |
-| `geo_country`     | `TEXT`    | NOT NULL    | `""`       |
-| `geo_city`        | `TEXT`    | NOT NULL    | `""`       |
-| `geo_colo`        | `TEXT`    | NOT NULL    | `""`       |
-| `geo_lat`         | `REAL`    | nullable    | —          |
-| `geo_lng`         | `REAL`    | nullable    | —          |
-| `referer_host`    | `TEXT`    | NOT NULL    | `""`       |
-| `ua_browser`      | `TEXT`    | NOT NULL    | `""`       |
-| `ua_os`           | `TEXT`    | NOT NULL    | `""`       |
-| `ua_device`       | `TEXT`    | NOT NULL    | `""`       |
-| `is_bot`          | `INTEGER` | NOT NULL    | `0`        |
-| `visitor_hash`    | `TEXT`    | NOT NULL    | `""`       |
-| `viewport_bucket` | `TEXT`    | NOT NULL    | `""`       |
-| `lcp_ms`          | `REAL`    | nullable    | —          |
-| `inp_ms`          | `REAL`    | nullable    | —          |
-| `cls`             | `REAL`    | nullable    | —          |
-| `archived`        | `INTEGER` | NOT NULL    | `0`        |
-| `raw_json`        | `TEXT`    | NOT NULL    | —          |
-
-#### `telemetry_archives` (PK: `key`)
-
-Indexes: `idx_telemetry_archives_created` (created_at)
-
-| Column        | Type      | Constraints | Default |
-| ------------- | --------- | ----------- | ------- |
-| `key`         | `TEXT`    | PK          | —       |
-| `event_count` | `INTEGER` | NOT NULL    | —       |
-| `byte_size`   | `INTEGER` | NOT NULL    | —       |
-| `created_at`  | `INTEGER` | NOT NULL    | —       |
-
-#### `telemetry_meta` (PK: `key`)
-
-| Column  | Type   | Constraints | Default |
-| ------- | ------ | ----------- | ------- |
-| `key`   | `TEXT` | PK          | —       |
-| `value` | `TEXT` | NOT NULL    | —       |
-
-#### `source_policies` (PK: `service`)
-
-| Column              | Type      | Constraints | Default    |
-| ------------------- | --------- | ----------- | ---------- |
-| `service`           | `TEXT`    | PK          | —          |
-| `gear`              | `TEXT`    | NOT NULL    | `"sneeze"` |
-| `sample_asset_rate` | `REAL`    | NOT NULL    | `0.05`     |
-| `slow_ms`           | `INTEGER` | NOT NULL    | `250`      |
-| `auto_brake`        | `INTEGER` | NOT NULL    | `1`        |
-| `version`           | `INTEGER` | NOT NULL    | `1`        |
-| `updated_at`        | `INTEGER` | NOT NULL    | `0`        |
-
-#### `host_samples` (PK: `host`, `ts`)
-
-| Column        | Type      | Constraints | Default |
-| ------------- | --------- | ----------- | ------- |
-| `host`        | `TEXT`    | PK          | —       |
-| `ts`          | `INTEGER` | PK          | —       |
-| `sample_json` | `TEXT`    | NOT NULL    | —       |
-
-#### `ip_geo` (PK: `ip`)
-
-| Column         | Type      | Constraints | Default |
-| -------------- | --------- | ----------- | ------- |
-| `ip`           | `TEXT`    | PK          | —       |
-| `country`      | `TEXT`    | NOT NULL    | `""`    |
-| `city`         | `TEXT`    | NOT NULL    | `""`    |
-| `lat`          | `REAL`    | nullable    | —       |
-| `lng`          | `REAL`    | nullable    | —       |
-| `looked_up_at` | `INTEGER` | NOT NULL    | —       |
-
-#### `analytics_hourly` (PK: `bucket_key`)
-
-Indexes: `idx_analytics_hourly_site_hour` (site_id, hour_ts)
-
-| Column            | Type      | Constraints | Default |
-| ----------------- | --------- | ----------- | ------- |
-| `bucket_key`      | `TEXT`    | PK          | —       |
-| `hour_ts`         | `INTEGER` | NOT NULL    | —       |
-| `site_id`         | `TEXT`    | NOT NULL    | —       |
-| `path`            | `TEXT`    | NOT NULL    | —       |
-| `country`         | `TEXT`    | NOT NULL    | `""`    |
-| `referer_host`    | `TEXT`    | NOT NULL    | `""`    |
-| `browser`         | `TEXT`    | NOT NULL    | `""`    |
-| `os`              | `TEXT`    | NOT NULL    | `""`    |
-| `device`          | `TEXT`    | NOT NULL    | `""`    |
-| `viewport_bucket` | `TEXT`    | NOT NULL    | `""`    |
-| `views`           | `INTEGER` | NOT NULL    | `0`     |
-| `errors`          | `INTEGER` | NOT NULL    | `0`     |
-| `duration_sum_ms` | `REAL`    | NOT NULL    | `0`     |
-| `lcp_sum_ms`      | `REAL`    | NOT NULL    | `0`     |
-| `lcp_count`       | `INTEGER` | NOT NULL    | `0`     |
-| `inp_sum_ms`      | `REAL`    | NOT NULL    | `0`     |
-| `inp_count`       | `INTEGER` | NOT NULL    | `0`     |
-| `cls_sum`         | `REAL`    | NOT NULL    | `0`     |
-| `cls_count`       | `INTEGER` | NOT NULL    | `0`     |
-
-#### `analytics_daily_visitors` (PK: `day_utc`, `site_id`, `visitor_hash`)
-
-| Column         | Type   | Constraints | Default |
-| -------------- | ------ | ----------- | ------- |
-| `day_utc`      | `TEXT` | PK          | —       |
-| `site_id`      | `TEXT` | PK          | —       |
-| `visitor_hash` | `TEXT` | PK          | —       |
-
-#### `analytics_daily_totals` (PK: `day_utc`, `site_id`)
-
-| Column            | Type      | Constraints | Default |
-| ----------------- | --------- | ----------- | ------- |
-| `day_utc`         | `TEXT`    | PK          | —       |
-| `site_id`         | `TEXT`    | PK          | —       |
-| `views`           | `INTEGER` | NOT NULL    | `0`     |
-| `unique_visitors` | `INTEGER` | NOT NULL    | `0`     |
-
-### Harbour (`apps/hub`) (13 tables — BCNF verified)
+### HarbourOrb (Silicon Harbour) (`do:HarbourOrbObject`) (13 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -1028,7 +789,264 @@ erDiagram
 | `after_json`      | `TEXT`    | nullable    | —       |
 | `created_at`      | `INTEGER` | NOT NULL    | —       |
 
-### Where the Plow: PlowOrb (`apps/hub`) (3 tables — BCNF verified)
+### InfraOrb (`do:InfraOrbObject`) (9 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    TELEMETRY_EVENTS {
+        TEXT id PK
+        INTEGER ts
+        INTEGER start_ms
+        INTEGER received_at
+        TEXT severity
+        TEXT service
+        TEXT environment
+        TEXT event_kind
+        TEXT operation
+        TEXT outcome
+        TEXT trace_id
+        TEXT span_id
+        TEXT parent_span_id
+        TEXT peer_service
+        TEXT span_kind
+        TEXT request_id
+        REAL duration_ms
+        TEXT site_id
+        TEXT actor_did
+        TEXT http_method
+        TEXT http_route
+        INTEGER http_status
+        TEXT error_type
+        TEXT error_message
+        TEXT geo_country
+        TEXT geo_city
+        TEXT geo_colo
+        REAL geo_lat
+        REAL geo_lng
+        TEXT referer_host
+        TEXT ua_browser
+        TEXT ua_os
+        TEXT ua_device
+        INTEGER is_bot
+        TEXT visitor_hash
+        TEXT viewport_bucket
+        REAL lcp_ms
+        REAL inp_ms
+        REAL cls
+        INTEGER archived
+        TEXT raw_json
+    }
+    TELEMETRY_ARCHIVES {
+        TEXT key PK
+        INTEGER event_count
+        INTEGER byte_size
+        INTEGER created_at
+    }
+    TELEMETRY_META {
+        TEXT key PK
+        TEXT value
+    }
+    SOURCE_POLICIES {
+        TEXT service PK
+        TEXT gear
+        REAL sample_asset_rate
+        INTEGER slow_ms
+        INTEGER auto_brake
+        INTEGER version
+        INTEGER updated_at
+    }
+    HOST_SAMPLES {
+        TEXT host PK
+        INTEGER ts PK
+        TEXT sample_json
+    }
+    IP_GEO {
+        TEXT ip PK
+        TEXT country
+        TEXT city
+        REAL lat
+        REAL lng
+        INTEGER looked_up_at
+    }
+    ANALYTICS_HOURLY {
+        TEXT bucket_key PK
+        INTEGER hour_ts
+        TEXT site_id
+        TEXT path
+        TEXT country
+        TEXT referer_host
+        TEXT browser
+        TEXT os
+        TEXT device
+        TEXT viewport_bucket
+        INTEGER views
+        INTEGER errors
+        REAL duration_sum_ms
+        REAL lcp_sum_ms
+        INTEGER lcp_count
+        REAL inp_sum_ms
+        INTEGER inp_count
+        REAL cls_sum
+        INTEGER cls_count
+    }
+    ANALYTICS_DAILY_VISITORS {
+        TEXT day_utc PK
+        TEXT site_id PK
+        TEXT visitor_hash PK
+    }
+    ANALYTICS_DAILY_TOTALS {
+        TEXT day_utc PK
+        TEXT site_id PK
+        INTEGER views
+        INTEGER unique_visitors
+    }
+    SOURCE_POLICIES ||--o{ TELEMETRY_EVENTS : "governed_by_policy"
+    ANALYTICS_HOURLY }o--o{ TELEMETRY_EVENTS : "rolls_up_hourly"
+    ANALYTICS_DAILY_VISITORS }o--o{ TELEMETRY_EVENTS : "dedupes_daily_visitor"
+    ANALYTICS_DAILY_TOTALS }o--o{ ANALYTICS_DAILY_VISITORS : "increments_daily_uniques"
+```
+
+#### `telemetry_events` (PK: `id`)
+
+Indexes: `idx_telemetry_ts` (ts, received_at); `idx_telemetry_trace` (trace_id, ts); `idx_telemetry_service_outcome` (service, outcome, ts)
+
+| Column            | Type      | Constraints | Default    |
+| ----------------- | --------- | ----------- | ---------- |
+| `id`              | `TEXT`    | PK          | —          |
+| `ts`              | `INTEGER` | NOT NULL    | —          |
+| `start_ms`        | `INTEGER` | NOT NULL    | `0`        |
+| `received_at`     | `INTEGER` | NOT NULL    | —          |
+| `severity`        | `TEXT`    | NOT NULL    | —          |
+| `service`         | `TEXT`    | NOT NULL    | `""`       |
+| `environment`     | `TEXT`    | NOT NULL    | `""`       |
+| `event_kind`      | `TEXT`    | NOT NULL    | `"event"`  |
+| `operation`       | `TEXT`    | NOT NULL    | `""`       |
+| `outcome`         | `TEXT`    | NOT NULL    | `"ok"`     |
+| `trace_id`        | `TEXT`    | NOT NULL    | `""`       |
+| `span_id`         | `TEXT`    | NOT NULL    | `""`       |
+| `parent_span_id`  | `TEXT`    | NOT NULL    | `""`       |
+| `peer_service`    | `TEXT`    | NOT NULL    | `""`       |
+| `span_kind`       | `TEXT`    | NOT NULL    | `"server"` |
+| `request_id`      | `TEXT`    | NOT NULL    | `""`       |
+| `duration_ms`     | `REAL`    | nullable    | —          |
+| `site_id`         | `TEXT`    | NOT NULL    | `""`       |
+| `actor_did`       | `TEXT`    | NOT NULL    | `""`       |
+| `http_method`     | `TEXT`    | NOT NULL    | `""`       |
+| `http_route`      | `TEXT`    | NOT NULL    | `""`       |
+| `http_status`     | `INTEGER` | nullable    | —          |
+| `error_type`      | `TEXT`    | NOT NULL    | `""`       |
+| `error_message`   | `TEXT`    | NOT NULL    | `""`       |
+| `geo_country`     | `TEXT`    | NOT NULL    | `""`       |
+| `geo_city`        | `TEXT`    | NOT NULL    | `""`       |
+| `geo_colo`        | `TEXT`    | NOT NULL    | `""`       |
+| `geo_lat`         | `REAL`    | nullable    | —          |
+| `geo_lng`         | `REAL`    | nullable    | —          |
+| `referer_host`    | `TEXT`    | NOT NULL    | `""`       |
+| `ua_browser`      | `TEXT`    | NOT NULL    | `""`       |
+| `ua_os`           | `TEXT`    | NOT NULL    | `""`       |
+| `ua_device`       | `TEXT`    | NOT NULL    | `""`       |
+| `is_bot`          | `INTEGER` | NOT NULL    | `0`        |
+| `visitor_hash`    | `TEXT`    | NOT NULL    | `""`       |
+| `viewport_bucket` | `TEXT`    | NOT NULL    | `""`       |
+| `lcp_ms`          | `REAL`    | nullable    | —          |
+| `inp_ms`          | `REAL`    | nullable    | —          |
+| `cls`             | `REAL`    | nullable    | —          |
+| `archived`        | `INTEGER` | NOT NULL    | `0`        |
+| `raw_json`        | `TEXT`    | NOT NULL    | —          |
+
+#### `telemetry_archives` (PK: `key`)
+
+Indexes: `idx_telemetry_archives_created` (created_at)
+
+| Column        | Type      | Constraints | Default |
+| ------------- | --------- | ----------- | ------- |
+| `key`         | `TEXT`    | PK          | —       |
+| `event_count` | `INTEGER` | NOT NULL    | —       |
+| `byte_size`   | `INTEGER` | NOT NULL    | —       |
+| `created_at`  | `INTEGER` | NOT NULL    | —       |
+
+#### `telemetry_meta` (PK: `key`)
+
+| Column  | Type   | Constraints | Default |
+| ------- | ------ | ----------- | ------- |
+| `key`   | `TEXT` | PK          | —       |
+| `value` | `TEXT` | NOT NULL    | —       |
+
+#### `source_policies` (PK: `service`)
+
+| Column              | Type      | Constraints | Default    |
+| ------------------- | --------- | ----------- | ---------- |
+| `service`           | `TEXT`    | PK          | —          |
+| `gear`              | `TEXT`    | NOT NULL    | `"sneeze"` |
+| `sample_asset_rate` | `REAL`    | NOT NULL    | `0.05`     |
+| `slow_ms`           | `INTEGER` | NOT NULL    | `250`      |
+| `auto_brake`        | `INTEGER` | NOT NULL    | `1`        |
+| `version`           | `INTEGER` | NOT NULL    | `1`        |
+| `updated_at`        | `INTEGER` | NOT NULL    | `0`        |
+
+#### `host_samples` (PK: `host`, `ts`)
+
+| Column        | Type      | Constraints | Default |
+| ------------- | --------- | ----------- | ------- |
+| `host`        | `TEXT`    | PK          | —       |
+| `ts`          | `INTEGER` | PK          | —       |
+| `sample_json` | `TEXT`    | NOT NULL    | —       |
+
+#### `ip_geo` (PK: `ip`)
+
+| Column         | Type      | Constraints | Default |
+| -------------- | --------- | ----------- | ------- |
+| `ip`           | `TEXT`    | PK          | —       |
+| `country`      | `TEXT`    | NOT NULL    | `""`    |
+| `city`         | `TEXT`    | NOT NULL    | `""`    |
+| `lat`          | `REAL`    | nullable    | —       |
+| `lng`          | `REAL`    | nullable    | —       |
+| `looked_up_at` | `INTEGER` | NOT NULL    | —       |
+
+#### `analytics_hourly` (PK: `bucket_key`)
+
+Indexes: `idx_analytics_hourly_site_hour` (site_id, hour_ts)
+
+| Column            | Type      | Constraints | Default |
+| ----------------- | --------- | ----------- | ------- |
+| `bucket_key`      | `TEXT`    | PK          | —       |
+| `hour_ts`         | `INTEGER` | NOT NULL    | —       |
+| `site_id`         | `TEXT`    | NOT NULL    | —       |
+| `path`            | `TEXT`    | NOT NULL    | —       |
+| `country`         | `TEXT`    | NOT NULL    | `""`    |
+| `referer_host`    | `TEXT`    | NOT NULL    | `""`    |
+| `browser`         | `TEXT`    | NOT NULL    | `""`    |
+| `os`              | `TEXT`    | NOT NULL    | `""`    |
+| `device`          | `TEXT`    | NOT NULL    | `""`    |
+| `viewport_bucket` | `TEXT`    | NOT NULL    | `""`    |
+| `views`           | `INTEGER` | NOT NULL    | `0`     |
+| `errors`          | `INTEGER` | NOT NULL    | `0`     |
+| `duration_sum_ms` | `REAL`    | NOT NULL    | `0`     |
+| `lcp_sum_ms`      | `REAL`    | NOT NULL    | `0`     |
+| `lcp_count`       | `INTEGER` | NOT NULL    | `0`     |
+| `inp_sum_ms`      | `REAL`    | NOT NULL    | `0`     |
+| `inp_count`       | `INTEGER` | NOT NULL    | `0`     |
+| `cls_sum`         | `REAL`    | NOT NULL    | `0`     |
+| `cls_count`       | `INTEGER` | NOT NULL    | `0`     |
+
+#### `analytics_daily_visitors` (PK: `day_utc`, `site_id`, `visitor_hash`)
+
+| Column         | Type   | Constraints | Default |
+| -------------- | ------ | ----------- | ------- |
+| `day_utc`      | `TEXT` | PK          | —       |
+| `site_id`      | `TEXT` | PK          | —       |
+| `visitor_hash` | `TEXT` | PK          | —       |
+
+#### `analytics_daily_totals` (PK: `day_utc`, `site_id`)
+
+| Column            | Type      | Constraints | Default |
+| ----------------- | --------- | ----------- | ------- |
+| `day_utc`         | `TEXT`    | PK          | —       |
+| `site_id`         | `TEXT`    | PK          | —       |
+| `views`           | `INTEGER` | NOT NULL    | `0`     |
+| `unique_visitors` | `INTEGER` | NOT NULL    | `0`     |
+
+### PlowOrb (Live Board, Subscribers, Campaigns) (`do:PlowOrbObject`) (3 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -1127,7 +1145,7 @@ Indexes: `idx_plow_subscribers_confirm` (confirm_token_hash); `idx_plow_subscrib
 | `created_at`            | `INTEGER`                    | NOT NULL    | —       |
 | `sent_at`               | `INTEGER`                    | nullable    | —       |
 
-### Where the Plow: PlowSourceOrb (`apps/hub`) (4 tables — BCNF verified)
+### PlowSourceOrb (AVL Poller + Positions) (`do:PlowSourceOrbObject`) (4 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -1208,7 +1226,7 @@ Indexes: `idx_plow_positions_observed` (observed_at); `idx_plow_positions_lat_ln
 | `position_count` | `INTEGER` | NOT NULL         | —       |
 | `archived_at`    | `INTEGER` | NOT NULL         | —       |
 
-### CameraOrb (`apps/hub`) (3 tables — BCNF verified)
+### CameraOrb (Cameras, Frames, Plow Sightings) (`do:CameraOrbObject`) (3 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -1295,7 +1313,7 @@ Indexes: `idx_camera_sightings_captured` (captured_at)
 | `vehicle_type` | `TEXT`    | NOT NULL    | —       |
 | `distance_m`   | `INTEGER` | NOT NULL    | —       |
 
-### WeatherOrb (`apps/hub`) (3 tables — BCNF verified)
+### WeatherOrb (Radar Frames, Warnings, Observations) (`do:WeatherOrbObject`) (3 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -1384,7 +1402,7 @@ Indexes: `idx_weather_obs_at` (observed_at)
 | `precip_1h_mm`  | `REAL`    | nullable    | —       |
 | `precip_24h_mm` | `REAL`    | nullable    | —       |
 
-### StreetsOrb (`apps/hub`) (4 tables — BCNF verified)
+### StreetsOrb (Street Priority, Plow Passes, Snow Removal) (`do:StreetsOrbObject`) (4 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -1464,7 +1482,7 @@ Indexes: `idx_snow_removal_notices_ends` (ends_at)
 | `to_street`   | `TEXT`    | nullable    | —       |
 | `geometry`    | `TEXT`    | NOT NULL    | —       |
 
-### PowerOrb (`apps/hub`) (4 tables — BCNF verified)
+### PowerOrb (Power Outages + History) (`do:PowerOrbObject`) (4 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -1561,7 +1579,633 @@ Indexes: `idx_power_area_outages_started` (started_at); `idx_power_area_outages_
 | `customers_out` | `INTEGER` | NOT NULL    | —       |
 | `areas_out`     | `INTEGER` | NOT NULL    | —       |
 
-### FireOrb (`apps/hub`) (5 tables — BCNF verified)
+### ClosuresOrb (School Closures + Town Notices) (`do:ClosuresOrbObject`) (2 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    SCHOOL_CLOSURES {
+        TEXT school_name PK
+        TEXT town PK
+        INTEGER started_at PK
+        TEXT status
+        TEXT notes
+        TEXT region
+        INTEGER last_seen_at
+        INTEGER ended_at
+    }
+    TOWN_NOTICES {
+        TEXT url PK
+        TEXT source
+        TEXT title
+        INTEGER published_at
+        INTEGER storm
+        INTEGER first_seen_at
+    }
+```
+
+#### `school_closures` (PK: `school_name`, `town`, `started_at`)
+
+Indexes: `idx_school_closures_started` (started_at); `idx_school_closures_ended` (ended_at)
+
+| Column         | Type      | Constraints | Default |
+| -------------- | --------- | ----------- | ------- |
+| `school_name`  | `TEXT`    | PK          | —       |
+| `town`         | `TEXT`    | PK          | —       |
+| `started_at`   | `INTEGER` | PK          | —       |
+| `status`       | `TEXT`    | NOT NULL    | —       |
+| `notes`        | `TEXT`    | nullable    | —       |
+| `region`       | `TEXT`    | nullable    | —       |
+| `last_seen_at` | `INTEGER` | NOT NULL    | —       |
+| `ended_at`     | `INTEGER` | nullable    | —       |
+
+#### `town_notices` (PK: `url`)
+
+Indexes: `idx_town_notices_published` (published_at)
+
+| Column          | Type      | Constraints | Default |
+| --------------- | --------- | ----------- | ------- |
+| `url`           | `TEXT`    | PK          | —       |
+| `source`        | `TEXT`    | NOT NULL    | —       |
+| `title`         | `TEXT`    | NOT NULL    | —       |
+| `published_at`  | `INTEGER` | NOT NULL    | —       |
+| `storm`         | `INTEGER` | NOT NULL    | —       |
+| `first_seen_at` | `INTEGER` | NOT NULL    | —       |
+
+### TransitOrb (Metrobus Positions + History) (`do:TransitOrbObject`) (4 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    BUS_ROUTES {
+        TEXT route_id PK
+        TEXT short_name
+        TEXT long_name
+        TEXT color
+        TEXT url
+        TEXT shape
+        INTEGER synced_at
+    }
+    BUS_POSITIONS {
+        TEXT vehicle_id PK
+        INTEGER observed_at PK
+        TEXT route_id
+        REAL lng
+        REAL lat
+        INTEGER heading
+        INTEGER speed
+        INTEGER mins_off
+    }
+    BUS_POLLS {
+        INTEGER polled_at PK
+        INTEGER buses
+        INTEGER late
+        INTEGER early
+        INTEGER mins_late_total
+    }
+    BUS_ARCHIVES {
+        TEXT archive_day PK
+        TEXT r2_key UK
+        INTEGER position_count
+        INTEGER archived_at
+    }
+```
+
+#### `bus_routes` (PK: `route_id`)
+
+| Column       | Type      | Constraints | Default |
+| ------------ | --------- | ----------- | ------- |
+| `route_id`   | `TEXT`    | PK          | —       |
+| `short_name` | `TEXT`    | NOT NULL    | —       |
+| `long_name`  | `TEXT`    | NOT NULL    | —       |
+| `color`      | `TEXT`    | nullable    | —       |
+| `url`        | `TEXT`    | nullable    | —       |
+| `shape`      | `TEXT`    | NOT NULL    | —       |
+| `synced_at`  | `INTEGER` | NOT NULL    | —       |
+
+#### `bus_positions` (PK: `vehicle_id`, `observed_at`)
+
+Indexes: `idx_bus_positions_observed` (observed_at)
+
+| Column        | Type      | Constraints | Default |
+| ------------- | --------- | ----------- | ------- |
+| `vehicle_id`  | `TEXT`    | PK          | —       |
+| `observed_at` | `INTEGER` | PK          | —       |
+| `route_id`    | `TEXT`    | nullable    | —       |
+| `lng`         | `REAL`    | NOT NULL    | —       |
+| `lat`         | `REAL`    | NOT NULL    | —       |
+| `heading`     | `INTEGER` | nullable    | —       |
+| `speed`       | `INTEGER` | nullable    | —       |
+| `mins_off`    | `INTEGER` | nullable    | —       |
+
+#### `bus_polls` (PK: `polled_at`)
+
+| Column            | Type      | Constraints | Default |
+| ----------------- | --------- | ----------- | ------- |
+| `polled_at`       | `INTEGER` | PK          | —       |
+| `buses`           | `INTEGER` | NOT NULL    | —       |
+| `late`            | `INTEGER` | NOT NULL    | —       |
+| `early`           | `INTEGER` | NOT NULL    | —       |
+| `mins_late_total` | `INTEGER` | NOT NULL    | —       |
+
+#### `bus_archives` (PK: `archive_day`)
+
+| Column           | Type      | Constraints      | Default |
+| ---------------- | --------- | ---------------- | ------- |
+| `archive_day`    | `TEXT`    | PK               | —       |
+| `r2_key`         | `TEXT`    | UNIQUE, NOT NULL | —       |
+| `position_count` | `INTEGER` | NOT NULL         | —       |
+| `archived_at`    | `INTEGER` | NOT NULL         | —       |
+
+### FourmOrb (4orm Community Forum, Profiles, Chat) (`do:FourmOrbObject`) (13 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    FOURM_SITE_SETTINGS {
+        INTEGER id PK
+        INTEGER banner_enabled
+        TEXT banner_html
+        TEXT banner_css
+    }
+    FOURM_USERS {
+        INTEGER id PK
+        TEXT did
+        TEXT username UK
+        TEXT display_name
+        TEXT content
+        TEXT content_format
+        INTEGER avatar_media_id
+        TEXT custom_css
+        TEXT custom_html
+        TEXT layout
+        TEXT guestbook_css
+        TEXT guestbook_html
+        TEXT counter_css
+        TEXT counter_html
+        INTEGER in_webring
+        TEXT status_emoji
+        TEXT status_text
+        TEXT status_updated_at
+        TEXT status_css
+        TEXT status_html
+        TEXT player_css
+        TEXT player_html
+        TEXT forum_signature
+        INTEGER is_admin
+        INTEGER has_accepted_trust
+        INTEGER notifications_enabled
+        INTEGER watch_all_threads
+        INTEGER is_disabled
+        INTEGER invited_by_user_id
+        INTEGER invite_id
+        TEXT created_at
+        TEXT updated_at
+    }
+    FOURM_INVITES {
+        INTEGER id PK
+        TEXT code UK
+        INTEGER created_by_user_id
+        INTEGER used_by_user_id
+        INTEGER max_uses
+        INTEGER uses_count
+        TEXT expires_at
+        INTEGER disabled
+        TEXT created_at
+        TEXT used_at
+    }
+    FOURM_MEDIA {
+        INTEGER id PK
+        INTEGER user_id
+        TEXT storage_path
+        TEXT mime_type
+        INTEGER width
+        INTEGER height
+        INTEGER size_bytes
+        TEXT alt_text
+        TEXT created_at
+    }
+    FOURM_PAGES {
+        INTEGER id PK
+        INTEGER user_id
+        TEXT slug
+        TEXT title
+        TEXT content
+        TEXT content_format
+        TEXT layout
+        INTEGER is_public
+        TEXT created_at
+        TEXT updated_at
+    }
+    FOURM_PROFILE_CARDS {
+        INTEGER user_id PK
+        TEXT headline
+        TEXT content
+        TEXT content_format
+        TEXT accent_color
+        TEXT border_style
+        TEXT card_css
+        TEXT updated_at
+    }
+    FOURM_VISITOR_COUNTERS {
+        INTEGER user_id PK
+        INTEGER total_views
+        TEXT updated_at
+    }
+    FOURM_GUESTBOOK_ENTRIES {
+        INTEGER id PK
+        INTEGER user_id
+        INTEGER author_id
+        TEXT message
+        TEXT created_at
+    }
+    FOURM_PLAYLIST_ITEMS {
+        INTEGER id PK
+        INTEGER user_id
+        INTEGER media_id
+        INTEGER position
+        TEXT title
+    }
+    FOURM_FORUM_THREADS {
+        INTEGER id PK
+        INTEGER author_id
+        TEXT title
+        TEXT custom_css
+        TEXT custom_html
+        INTEGER is_pinned
+        INTEGER is_locked
+        INTEGER reply_count
+        TEXT last_reply_at
+        INTEGER last_reply_by_id
+        TEXT created_at
+    }
+    FOURM_FORUM_POSTS {
+        INTEGER id PK
+        INTEGER thread_id
+        INTEGER author_id
+        TEXT content
+        TEXT content_format
+        INTEGER quoted_post_id
+        TEXT quoted_content
+        TEXT quoted_content_format
+        TEXT quoted_author
+        INTEGER is_edited
+        TEXT created_at
+        TEXT updated_at
+    }
+    FOURM_THREAD_WATCHERS {
+        INTEGER id PK
+        INTEGER user_id
+        INTEGER thread_id
+        TEXT created_at
+    }
+    FOURM_CHAT_MESSAGES {
+        INTEGER id PK
+        INTEGER author_id
+        TEXT message
+        TEXT created_at
+    }
+    FOURM_MEDIA ||--o{ FOURM_USERS : "avatar"
+    FOURM_USERS ||--o{ FOURM_USERS : "invited_by"
+    FOURM_INVITES ||--o{ FOURM_USERS : "invite"
+    FOURM_USERS ||--o{ FOURM_INVITES : "created_by"
+    FOURM_USERS ||--o{ FOURM_INVITES : "used_by"
+    FOURM_USERS ||--o{ FOURM_MEDIA : "owner"
+    FOURM_USERS ||--o{ FOURM_PAGES : "owner"
+    FOURM_USERS ||--o{ FOURM_PROFILE_CARDS : "card_of"
+    FOURM_USERS ||--o{ FOURM_VISITOR_COUNTERS : "counter_of"
+    FOURM_USERS ||--o{ FOURM_GUESTBOOK_ENTRIES : "target"
+    FOURM_USERS ||--o{ FOURM_GUESTBOOK_ENTRIES : "author"
+    FOURM_USERS ||--o{ FOURM_PLAYLIST_ITEMS : "owner"
+    FOURM_MEDIA ||--o{ FOURM_PLAYLIST_ITEMS : "track"
+    FOURM_USERS ||--o{ FOURM_FORUM_THREADS : "author"
+    FOURM_USERS ||--o{ FOURM_FORUM_THREADS : "last_replier"
+    FOURM_FORUM_THREADS ||--o{ FOURM_FORUM_POSTS : "in_thread"
+    FOURM_USERS ||--o{ FOURM_FORUM_POSTS : "author"
+    FOURM_USERS ||--o{ FOURM_THREAD_WATCHERS : "watcher"
+    FOURM_FORUM_THREADS ||--o{ FOURM_THREAD_WATCHERS : "watches"
+    FOURM_USERS ||--o{ FOURM_CHAT_MESSAGES : "author"
+```
+
+#### `fourm_site_settings` (PK: `id`)
+
+| Column           | Type      | Constraints | Default |
+| ---------------- | --------- | ----------- | ------- |
+| `id`             | `INTEGER` | PK          | —       |
+| `banner_enabled` | `INTEGER` | NOT NULL    | —       |
+| `banner_html`    | `TEXT`    | NOT NULL    | —       |
+| `banner_css`     | `TEXT`    | NOT NULL    | —       |
+
+#### `fourm_users` (PK: `id`)
+
+| Column                  | Type      | Constraints      | Default |
+| ----------------------- | --------- | ---------------- | ------- |
+| `id`                    | `INTEGER` | PK               | —       |
+| `did`                   | `TEXT`    | nullable         | —       |
+| `username`              | `TEXT`    | UNIQUE, NOT NULL | —       |
+| `display_name`          | `TEXT`    | NOT NULL         | —       |
+| `content`               | `TEXT`    | NOT NULL         | —       |
+| `content_format`        | `TEXT`    | NOT NULL         | —       |
+| `avatar_media_id`       | `INTEGER` | nullable         | —       |
+| `custom_css`            | `TEXT`    | NOT NULL         | —       |
+| `custom_html`           | `TEXT`    | NOT NULL         | —       |
+| `layout`                | `TEXT`    | NOT NULL         | —       |
+| `guestbook_css`         | `TEXT`    | NOT NULL         | —       |
+| `guestbook_html`        | `TEXT`    | NOT NULL         | —       |
+| `counter_css`           | `TEXT`    | NOT NULL         | —       |
+| `counter_html`          | `TEXT`    | NOT NULL         | —       |
+| `in_webring`            | `INTEGER` | NOT NULL         | —       |
+| `status_emoji`          | `TEXT`    | NOT NULL         | —       |
+| `status_text`           | `TEXT`    | NOT NULL         | —       |
+| `status_updated_at`     | `TEXT`    | nullable         | —       |
+| `status_css`            | `TEXT`    | NOT NULL         | —       |
+| `status_html`           | `TEXT`    | NOT NULL         | —       |
+| `player_css`            | `TEXT`    | NOT NULL         | —       |
+| `player_html`           | `TEXT`    | NOT NULL         | —       |
+| `forum_signature`       | `TEXT`    | NOT NULL         | —       |
+| `is_admin`              | `INTEGER` | NOT NULL         | —       |
+| `has_accepted_trust`    | `INTEGER` | NOT NULL         | —       |
+| `notifications_enabled` | `INTEGER` | NOT NULL         | —       |
+| `watch_all_threads`     | `INTEGER` | NOT NULL         | —       |
+| `is_disabled`           | `INTEGER` | NOT NULL         | —       |
+| `invited_by_user_id`    | `INTEGER` | nullable         | —       |
+| `invite_id`             | `INTEGER` | nullable         | —       |
+| `created_at`            | `TEXT`    | NOT NULL         | —       |
+| `updated_at`            | `TEXT`    | NOT NULL         | —       |
+
+#### `fourm_invites` (PK: `id`)
+
+| Column               | Type      | Constraints      | Default |
+| -------------------- | --------- | ---------------- | ------- |
+| `id`                 | `INTEGER` | PK               | —       |
+| `code`               | `TEXT`    | UNIQUE, NOT NULL | —       |
+| `created_by_user_id` | `INTEGER` | NOT NULL         | —       |
+| `used_by_user_id`    | `INTEGER` | nullable         | —       |
+| `max_uses`           | `INTEGER` | NOT NULL         | —       |
+| `uses_count`         | `INTEGER` | NOT NULL         | —       |
+| `expires_at`         | `TEXT`    | nullable         | —       |
+| `disabled`           | `INTEGER` | NOT NULL         | —       |
+| `created_at`         | `TEXT`    | NOT NULL         | —       |
+| `used_at`            | `TEXT`    | nullable         | —       |
+
+#### `fourm_media` (PK: `id`)
+
+| Column         | Type      | Constraints | Default |
+| -------------- | --------- | ----------- | ------- |
+| `id`           | `INTEGER` | PK          | —       |
+| `user_id`      | `INTEGER` | NOT NULL    | —       |
+| `storage_path` | `TEXT`    | NOT NULL    | —       |
+| `mime_type`    | `TEXT`    | NOT NULL    | —       |
+| `width`        | `INTEGER` | nullable    | —       |
+| `height`       | `INTEGER` | nullable    | —       |
+| `size_bytes`   | `INTEGER` | NOT NULL    | —       |
+| `alt_text`     | `TEXT`    | NOT NULL    | —       |
+| `created_at`   | `TEXT`    | NOT NULL    | —       |
+
+#### `fourm_pages` (PK: `id`)
+
+| Column           | Type      | Constraints | Default |
+| ---------------- | --------- | ----------- | ------- |
+| `id`             | `INTEGER` | PK          | —       |
+| `user_id`        | `INTEGER` | NOT NULL    | —       |
+| `slug`           | `TEXT`    | NOT NULL    | —       |
+| `title`          | `TEXT`    | NOT NULL    | —       |
+| `content`        | `TEXT`    | NOT NULL    | —       |
+| `content_format` | `TEXT`    | NOT NULL    | —       |
+| `layout`         | `TEXT`    | NOT NULL    | —       |
+| `is_public`      | `INTEGER` | NOT NULL    | —       |
+| `created_at`     | `TEXT`    | NOT NULL    | —       |
+| `updated_at`     | `TEXT`    | NOT NULL    | —       |
+
+#### `fourm_profile_cards` (PK: `user_id`)
+
+| Column           | Type      | Constraints | Default |
+| ---------------- | --------- | ----------- | ------- |
+| `user_id`        | `INTEGER` | PK          | —       |
+| `headline`       | `TEXT`    | NOT NULL    | —       |
+| `content`        | `TEXT`    | NOT NULL    | —       |
+| `content_format` | `TEXT`    | NOT NULL    | —       |
+| `accent_color`   | `TEXT`    | NOT NULL    | —       |
+| `border_style`   | `TEXT`    | NOT NULL    | —       |
+| `card_css`       | `TEXT`    | NOT NULL    | —       |
+| `updated_at`     | `TEXT`    | NOT NULL    | —       |
+
+#### `fourm_visitor_counters` (PK: `user_id`)
+
+| Column        | Type      | Constraints | Default |
+| ------------- | --------- | ----------- | ------- |
+| `user_id`     | `INTEGER` | PK          | —       |
+| `total_views` | `INTEGER` | NOT NULL    | —       |
+| `updated_at`  | `TEXT`    | NOT NULL    | —       |
+
+#### `fourm_guestbook_entries` (PK: `id`)
+
+| Column       | Type      | Constraints | Default |
+| ------------ | --------- | ----------- | ------- |
+| `id`         | `INTEGER` | PK          | —       |
+| `user_id`    | `INTEGER` | NOT NULL    | —       |
+| `author_id`  | `INTEGER` | NOT NULL    | —       |
+| `message`    | `TEXT`    | NOT NULL    | —       |
+| `created_at` | `TEXT`    | NOT NULL    | —       |
+
+#### `fourm_playlist_items` (PK: `id`)
+
+| Column     | Type      | Constraints | Default |
+| ---------- | --------- | ----------- | ------- |
+| `id`       | `INTEGER` | PK          | —       |
+| `user_id`  | `INTEGER` | NOT NULL    | —       |
+| `media_id` | `INTEGER` | NOT NULL    | —       |
+| `position` | `INTEGER` | NOT NULL    | —       |
+| `title`    | `TEXT`    | nullable    | —       |
+
+#### `fourm_forum_threads` (PK: `id`)
+
+| Column             | Type      | Constraints | Default |
+| ------------------ | --------- | ----------- | ------- |
+| `id`               | `INTEGER` | PK          | —       |
+| `author_id`        | `INTEGER` | NOT NULL    | —       |
+| `title`            | `TEXT`    | NOT NULL    | —       |
+| `custom_css`       | `TEXT`    | NOT NULL    | —       |
+| `custom_html`      | `TEXT`    | NOT NULL    | —       |
+| `is_pinned`        | `INTEGER` | NOT NULL    | —       |
+| `is_locked`        | `INTEGER` | NOT NULL    | —       |
+| `reply_count`      | `INTEGER` | NOT NULL    | —       |
+| `last_reply_at`    | `TEXT`    | nullable    | —       |
+| `last_reply_by_id` | `INTEGER` | nullable    | —       |
+| `created_at`       | `TEXT`    | NOT NULL    | —       |
+
+#### `fourm_forum_posts` (PK: `id`)
+
+| Column                  | Type      | Constraints | Default |
+| ----------------------- | --------- | ----------- | ------- |
+| `id`                    | `INTEGER` | PK          | —       |
+| `thread_id`             | `INTEGER` | NOT NULL    | —       |
+| `author_id`             | `INTEGER` | NOT NULL    | —       |
+| `content`               | `TEXT`    | NOT NULL    | —       |
+| `content_format`        | `TEXT`    | NOT NULL    | —       |
+| `quoted_post_id`        | `INTEGER` | nullable    | —       |
+| `quoted_content`        | `TEXT`    | nullable    | —       |
+| `quoted_content_format` | `TEXT`    | nullable    | —       |
+| `quoted_author`         | `TEXT`    | nullable    | —       |
+| `is_edited`             | `INTEGER` | NOT NULL    | —       |
+| `created_at`            | `TEXT`    | NOT NULL    | —       |
+| `updated_at`            | `TEXT`    | NOT NULL    | —       |
+
+#### `fourm_thread_watchers` (PK: `id`)
+
+| Column       | Type      | Constraints | Default |
+| ------------ | --------- | ----------- | ------- |
+| `id`         | `INTEGER` | PK          | —       |
+| `user_id`    | `INTEGER` | NOT NULL    | —       |
+| `thread_id`  | `INTEGER` | NOT NULL    | —       |
+| `created_at` | `TEXT`    | NOT NULL    | —       |
+
+#### `fourm_chat_messages` (PK: `id`)
+
+| Column       | Type      | Constraints | Default |
+| ------------ | --------- | ----------- | ------- |
+| `id`         | `INTEGER` | PK          | —       |
+| `author_id`  | `INTEGER` | NOT NULL    | —       |
+| `message`    | `TEXT`    | NOT NULL    | —       |
+| `created_at` | `TEXT`    | NOT NULL    | —       |
+
+### ListsOrb (Mailing Lists, Subscriptions, Campaigns) (`do:ListsOrbObject`) (5 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    LISTS {
+        TEXT list_id PK
+        TEXT name
+        TEXT description
+        TEXT from_email
+        TEXT from_name
+        TEXT nightmail_list_id
+        TEXT default_consent_source
+        INTEGER public_signup
+        INTEGER created_at
+        INTEGER updated_at
+    }
+    LIST_SUBSCRIBERS {
+        TEXT subscriber_id PK
+        TEXT email UK
+        TEXT display_name
+        TEXT nightmail_contact_id
+        INTEGER created_at
+        INTEGER updated_at
+    }
+    LIST_SUBSCRIPTIONS {
+        TEXT subscription_id PK
+        TEXT list_id
+        TEXT subscriber_id
+        TEXT state
+        TEXT confirm_token
+        TEXT unsubscribe_token UK
+        TEXT consent_source
+        TEXT note
+        TEXT metadata_json
+        INTEGER confirmed_at
+        INTEGER unsubscribed_at
+        INTEGER created_at
+        INTEGER updated_at
+    }
+    LIST_CAMPAIGNS {
+        TEXT campaign_id PK
+        TEXT list_id
+        TEXT subject
+        TEXT body
+        TEXT state
+        TEXT consent_source
+        TEXT nightmail_campaign_id
+        INTEGER recipient_count
+        TEXT last_error
+        TEXT created_by
+        INTEGER sent_at
+        INTEGER created_at
+        INTEGER updated_at
+    }
+    LIST_AUDIT_LOG {
+        TEXT audit_id PK
+        TEXT list_id
+        TEXT actor_did
+        TEXT action
+        TEXT target_id
+        TEXT detail_json
+        INTEGER created_at
+    }
+```
+
+#### `lists` (PK: `list_id`)
+
+| Column                   | Type      | Constraints | Default |
+| ------------------------ | --------- | ----------- | ------- |
+| `list_id`                | `TEXT`    | PK          | —       |
+| `name`                   | `TEXT`    | NOT NULL    | —       |
+| `description`            | `TEXT`    | NOT NULL    | —       |
+| `from_email`             | `TEXT`    | NOT NULL    | —       |
+| `from_name`              | `TEXT`    | NOT NULL    | —       |
+| `nightmail_list_id`      | `TEXT`    | nullable    | —       |
+| `default_consent_source` | `TEXT`    | NOT NULL    | —       |
+| `public_signup`          | `INTEGER` | NOT NULL    | —       |
+| `created_at`             | `INTEGER` | NOT NULL    | —       |
+| `updated_at`             | `INTEGER` | NOT NULL    | —       |
+
+#### `list_subscribers` (PK: `subscriber_id`)
+
+| Column                 | Type      | Constraints      | Default |
+| ---------------------- | --------- | ---------------- | ------- |
+| `subscriber_id`        | `TEXT`    | PK               | —       |
+| `email`                | `TEXT`    | UNIQUE, NOT NULL | —       |
+| `display_name`         | `TEXT`    | nullable         | —       |
+| `nightmail_contact_id` | `TEXT`    | nullable         | —       |
+| `created_at`           | `INTEGER` | NOT NULL         | —       |
+| `updated_at`           | `INTEGER` | NOT NULL         | —       |
+
+#### `list_subscriptions` (PK: `subscription_id`)
+
+| Column              | Type      | Constraints      | Default |
+| ------------------- | --------- | ---------------- | ------- |
+| `subscription_id`   | `TEXT`    | PK               | —       |
+| `list_id`           | `TEXT`    | NOT NULL         | —       |
+| `subscriber_id`     | `TEXT`    | NOT NULL         | —       |
+| `state`             | `TEXT`    | NOT NULL         | —       |
+| `confirm_token`     | `TEXT`    | nullable         | —       |
+| `unsubscribe_token` | `TEXT`    | UNIQUE, NOT NULL | —       |
+| `consent_source`    | `TEXT`    | NOT NULL         | —       |
+| `note`              | `TEXT`    | nullable         | —       |
+| `metadata_json`     | `TEXT`    | nullable         | —       |
+| `confirmed_at`      | `INTEGER` | nullable         | —       |
+| `unsubscribed_at`   | `INTEGER` | nullable         | —       |
+| `created_at`        | `INTEGER` | NOT NULL         | —       |
+| `updated_at`        | `INTEGER` | NOT NULL         | —       |
+
+#### `list_campaigns` (PK: `campaign_id`)
+
+| Column                  | Type      | Constraints | Default |
+| ----------------------- | --------- | ----------- | ------- |
+| `campaign_id`           | `TEXT`    | PK          | —       |
+| `list_id`               | `TEXT`    | NOT NULL    | —       |
+| `subject`               | `TEXT`    | NOT NULL    | —       |
+| `body`                  | `TEXT`    | NOT NULL    | —       |
+| `state`                 | `TEXT`    | NOT NULL    | —       |
+| `consent_source`        | `TEXT`    | nullable    | —       |
+| `nightmail_campaign_id` | `TEXT`    | nullable    | —       |
+| `recipient_count`       | `INTEGER` | nullable    | —       |
+| `last_error`            | `TEXT`    | nullable    | —       |
+| `created_by`            | `TEXT`    | NOT NULL    | —       |
+| `sent_at`               | `INTEGER` | nullable    | —       |
+| `created_at`            | `INTEGER` | NOT NULL    | —       |
+| `updated_at`            | `INTEGER` | NOT NULL    | —       |
+
+#### `list_audit_log` (PK: `audit_id`)
+
+| Column        | Type      | Constraints | Default |
+| ------------- | --------- | ----------- | ------- |
+| `audit_id`    | `TEXT`    | PK          | —       |
+| `list_id`     | `TEXT`    | nullable    | —       |
+| `actor_did`   | `TEXT`    | NOT NULL    | —       |
+| `action`      | `TEXT`    | NOT NULL    | —       |
+| `target_id`   | `TEXT`    | nullable    | —       |
+| `detail_json` | `TEXT`    | nullable    | —       |
+| `created_at`  | `INTEGER` | NOT NULL    | —       |
+
+### FireOrb (Blocklists, Tripwire Bans, Allow List) (`do:FireOrbObject`) (5 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -1650,141 +2294,107 @@ erDiagram
 | `action` | `TEXT`    | PK          | —       |
 | `count`  | `INTEGER` | NOT NULL    | —       |
 
-### ClosuresOrb (`apps/hub`) (2 tables — BCNF verified)
+### ArtbinOrb (Game Asset & Texture Archive) (`do:ArtbinOrbObject`) (4 tables — BCNF verified)
 
 ```mermaid
 erDiagram
-    SCHOOL_CLOSURES {
-        TEXT school_name PK
-        TEXT town PK
-        INTEGER started_at PK
-        TEXT status
-        TEXT notes
-        TEXT region
-        INTEGER last_seen_at
-        INTEGER ended_at
+    ARTBIN_FOLDERS {
+        TEXT id PK
+        TEXT name
+        TEXT slug UK
+        TEXT description
+        TEXT preview_path
+        TEXT parent_id
+        TEXT owner_did
+        INTEGER file_count
+        INTEGER created_at
     }
-    TOWN_NOTICES {
-        TEXT url PK
+    ARTBIN_FILES {
+        TEXT id PK
+        TEXT path UK
+        TEXT name
+        TEXT mime_type
+        INTEGER size
+        TEXT kind
+        INTEGER width
+        INTEGER height
+        INTEGER has_preview
+        TEXT folder_id
+        TEXT uploader_did
         TEXT source
-        TEXT title
-        INTEGER published_at
-        INTEGER storm
-        INTEGER first_seen_at
+        TEXT source_archive
+        TEXT sha256
+        TEXT status
+        INTEGER created_at
     }
+    ARTBIN_TAGS {
+        TEXT id PK
+        TEXT name UK
+        TEXT slug UK
+    }
+    ARTBIN_FILE_TAGS {
+        TEXT file_id PK
+        TEXT tag_id PK
+    }
+    ARTBIN_FOLDERS ||--o{ ARTBIN_FOLDERS : "parent"
+    ARTBIN_FOLDERS ||--o{ ARTBIN_FILES : "folder"
+    ARTBIN_FILES ||--o{ ARTBIN_FILE_TAGS : "file"
+    ARTBIN_TAGS ||--o{ ARTBIN_FILE_TAGS : "tag"
 ```
 
-#### `school_closures` (PK: `school_name`, `town`, `started_at`)
+#### `artbin_folders` (PK: `id`)
 
-Indexes: `idx_school_closures_started` (started_at); `idx_school_closures_ended` (ended_at)
+Indexes: `idx_artbin_folders_parent_id` (parent_id)
 
-| Column         | Type      | Constraints | Default |
-| -------------- | --------- | ----------- | ------- |
-| `school_name`  | `TEXT`    | PK          | —       |
-| `town`         | `TEXT`    | PK          | —       |
-| `started_at`   | `INTEGER` | PK          | —       |
-| `status`       | `TEXT`    | NOT NULL    | —       |
-| `notes`        | `TEXT`    | nullable    | —       |
-| `region`       | `TEXT`    | nullable    | —       |
-| `last_seen_at` | `INTEGER` | NOT NULL    | —       |
-| `ended_at`     | `INTEGER` | nullable    | —       |
+| Column         | Type      | Constraints      | Default |
+| -------------- | --------- | ---------------- | ------- |
+| `id`           | `TEXT`    | PK               | —       |
+| `name`         | `TEXT`    | NOT NULL         | —       |
+| `slug`         | `TEXT`    | UNIQUE, NOT NULL | —       |
+| `description`  | `TEXT`    | nullable         | —       |
+| `preview_path` | `TEXT`    | nullable         | —       |
+| `parent_id`    | `TEXT`    | nullable         | —       |
+| `owner_did`    | `TEXT`    | nullable         | —       |
+| `file_count`   | `INTEGER` | NOT NULL         | —       |
+| `created_at`   | `INTEGER` | NOT NULL         | —       |
 
-#### `town_notices` (PK: `url`)
+#### `artbin_files` (PK: `id`)
 
-Indexes: `idx_town_notices_published` (published_at)
-
-| Column          | Type      | Constraints | Default |
-| --------------- | --------- | ----------- | ------- |
-| `url`           | `TEXT`    | PK          | —       |
-| `source`        | `TEXT`    | NOT NULL    | —       |
-| `title`         | `TEXT`    | NOT NULL    | —       |
-| `published_at`  | `INTEGER` | NOT NULL    | —       |
-| `storm`         | `INTEGER` | NOT NULL    | —       |
-| `first_seen_at` | `INTEGER` | NOT NULL    | —       |
-
-### TransitOrb (`apps/hub`) (4 tables — BCNF verified)
-
-```mermaid
-erDiagram
-    BUS_ROUTES {
-        TEXT route_id PK
-        TEXT short_name
-        TEXT long_name
-        TEXT color
-        TEXT url
-        TEXT shape
-        INTEGER synced_at
-    }
-    BUS_POSITIONS {
-        TEXT vehicle_id PK
-        INTEGER observed_at PK
-        TEXT route_id
-        REAL lng
-        REAL lat
-        INTEGER heading
-        INTEGER speed
-        INTEGER mins_off
-    }
-    BUS_POLLS {
-        INTEGER polled_at PK
-        INTEGER buses
-        INTEGER late
-        INTEGER early
-        INTEGER mins_late_total
-    }
-    BUS_ARCHIVES {
-        TEXT archive_day PK
-        TEXT r2_key UK
-        INTEGER position_count
-        INTEGER archived_at
-    }
-```
-
-#### `bus_routes` (PK: `route_id`)
-
-| Column       | Type      | Constraints | Default |
-| ------------ | --------- | ----------- | ------- |
-| `route_id`   | `TEXT`    | PK          | —       |
-| `short_name` | `TEXT`    | NOT NULL    | —       |
-| `long_name`  | `TEXT`    | NOT NULL    | —       |
-| `color`      | `TEXT`    | nullable    | —       |
-| `url`        | `TEXT`    | nullable    | —       |
-| `shape`      | `TEXT`    | NOT NULL    | —       |
-| `synced_at`  | `INTEGER` | NOT NULL    | —       |
-
-#### `bus_positions` (PK: `vehicle_id`, `observed_at`)
-
-Indexes: `idx_bus_positions_observed` (observed_at)
-
-| Column        | Type      | Constraints | Default |
-| ------------- | --------- | ----------- | ------- |
-| `vehicle_id`  | `TEXT`    | PK          | —       |
-| `observed_at` | `INTEGER` | PK          | —       |
-| `route_id`    | `TEXT`    | nullable    | —       |
-| `lng`         | `REAL`    | NOT NULL    | —       |
-| `lat`         | `REAL`    | NOT NULL    | —       |
-| `heading`     | `INTEGER` | nullable    | —       |
-| `speed`       | `INTEGER` | nullable    | —       |
-| `mins_off`    | `INTEGER` | nullable    | —       |
-
-#### `bus_polls` (PK: `polled_at`)
-
-| Column            | Type      | Constraints | Default |
-| ----------------- | --------- | ----------- | ------- |
-| `polled_at`       | `INTEGER` | PK          | —       |
-| `buses`           | `INTEGER` | NOT NULL    | —       |
-| `late`            | `INTEGER` | NOT NULL    | —       |
-| `early`           | `INTEGER` | NOT NULL    | —       |
-| `mins_late_total` | `INTEGER` | NOT NULL    | —       |
-
-#### `bus_archives` (PK: `archive_day`)
+Indexes: `idx_artbin_files_folder_status_name` (folder_id, status, name, id); `idx_artbin_files_status_kind_created` (status, kind, created_at); `idx_artbin_files_status_created` (status, created_at)
 
 | Column           | Type      | Constraints      | Default |
 | ---------------- | --------- | ---------------- | ------- |
-| `archive_day`    | `TEXT`    | PK               | —       |
-| `r2_key`         | `TEXT`    | UNIQUE, NOT NULL | —       |
-| `position_count` | `INTEGER` | NOT NULL         | —       |
-| `archived_at`    | `INTEGER` | NOT NULL         | —       |
+| `id`             | `TEXT`    | PK               | —       |
+| `path`           | `TEXT`    | UNIQUE, NOT NULL | —       |
+| `name`           | `TEXT`    | NOT NULL         | —       |
+| `mime_type`      | `TEXT`    | NOT NULL         | —       |
+| `size`           | `INTEGER` | NOT NULL         | —       |
+| `kind`           | `TEXT`    | NOT NULL         | —       |
+| `width`          | `INTEGER` | nullable         | —       |
+| `height`         | `INTEGER` | nullable         | —       |
+| `has_preview`    | `INTEGER` | NOT NULL         | —       |
+| `folder_id`      | `TEXT`    | NOT NULL         | —       |
+| `uploader_did`   | `TEXT`    | nullable         | —       |
+| `source`         | `TEXT`    | nullable         | —       |
+| `source_archive` | `TEXT`    | nullable         | —       |
+| `sha256`         | `TEXT`    | nullable         | —       |
+| `status`         | `TEXT`    | NOT NULL         | —       |
+| `created_at`     | `INTEGER` | NOT NULL         | —       |
+
+#### `artbin_tags` (PK: `id`)
+
+| Column | Type   | Constraints      | Default |
+| ------ | ------ | ---------------- | ------- |
+| `id`   | `TEXT` | PK               | —       |
+| `name` | `TEXT` | UNIQUE, NOT NULL | —       |
+| `slug` | `TEXT` | UNIQUE, NOT NULL | —       |
+
+#### `artbin_file_tags` (PK: `file_id`, `tag_id`)
+
+| Column    | Type   | Constraints | Default |
+| --------- | ------ | ----------- | ------- |
+| `file_id` | `TEXT` | PK          | —       |
+| `tag_id`  | `TEXT` | PK          | —       |
 
 ## 4. Verified Domain State Machines
 
@@ -1948,7 +2558,9 @@ stateDiagram-v2
     offline --> offline: failed
 ```
 
-## 5. Verified `HarbourOrb` Mutation Catalog (19 Operations)
+## 5. Verified Orb Mutation Catalogs (40 Operations Across 3 Orbs)
+
+### 5.1. `HarbourOrb` (`do:HarbourOrbObject` — 19 Operations)
 
 Every mutable table in `HarbourOrb` is covered, every Zanzibar guard exists in `harbourModel`, every mutation is audited, and `audit_log` is strictly append-only.
 
@@ -1959,14 +2571,14 @@ Every mutable table in `HarbourOrb` is covered, every Zanzibar guard exists in `
 | `setEntityRelation`    | Entities           | `entity#manage_entities`     | `entity_relations`, `orbit_tuples`                                                   | true    |
 | `removeEntityRelation` | Entities           | `entity#manage_entities`     | `entity_relations`, `orbit_tuples`                                                   | true    |
 | `upsertJob`            | Jobs               | `entity#moderator`           | `jobs`, `orbit_tuples`                                                               | true    |
-| `moderateJob`          | Jobs               | `job#moderate`               | `jobs`                                                                               | true    |
+| `moderateJob`          | Jobs               | `job#moderate`               | `jobs`, `imported_records`                                                           | true    |
 | `deleteJob`            | Jobs               | `system#manage_jobs`         | `jobs`, `orbit_tuples`                                                               | true    |
 | `upsertEvent`          | Events & News      | `entity#manage_events`       | `events`                                                                             | true    |
 | `deleteEvent`          | Events & News      | `system#manage_events`       | `events`                                                                             | true    |
 | `upsertNewsItem`       | Events & News      | `entity#manage_news`         | `news_items`                                                                         | true    |
 | `deleteNewsItem`       | Events & News      | `system#manage_news`         | `news_items`                                                                         | true    |
 | `upsertTag`            | Taxonomy           | `system#manage_entities`     | `tags`                                                                               | true    |
-| `setEntityTags`        | Taxonomy           | `entity#moderator`           | `entity_tags`, `job_tags`, `event_tags`, `news_tags`                                 | true    |
+| `setEntityTags`        | Taxonomy           | `entity#moderator`           | `tags`, `entity_tags`, `job_tags`, `event_tags`, `news_tags`                         | true    |
 | `upsertImportSource`   | Ingestion          | `system#manage_imports`      | `import_sources`                                                                     | true    |
 | `recordImportRun`      | Ingestion          | `system#manage_imports`      | `import_sources`, `imported_records`, `jobs`, `events`, `news_items`, `orbit_tuples` | true    |
 | `grantRole`            | Governance & ReBAC | `entity#can_grant_moderator` | `orbit_tuples`                                                                       | true    |
@@ -1974,24 +2586,42 @@ Every mutable table in `HarbourOrb` is covered, every Zanzibar guard exists in `
 | `grantCapability`      | Governance & ReBAC | `system#superadmin`          | `orbit_tuples`                                                                       | true    |
 | `revokeCapability`     | Governance & ReBAC | `system#superadmin`          | `orbit_tuples`                                                                       | true    |
 
-## 6. Verified `PlowOrb` Mutation Catalog (10 Operations)
+### 5.2. `SiteOrb (TeaCMS)` (`do:SiteOrbObject` — 11 Operations)
+
+Every mutable table in `SiteOrb` is covered, every Zanzibar guard exists in `teacmsModel`, every mutation is audited, and `orbit_audit_log` is strictly append-only.
+
+| Operation       | Group    | Zanzibar Guard | Tables Written                               | Audited |
+| --------------- | -------- | -------------- | -------------------------------------------- | ------- |
+| `savePage`      | Pages    | `site#editor`  | `site_pages`                                 | true    |
+| `movePage`      | Pages    | `site#editor`  | `site_pages`                                 | true    |
+| `deletePage`    | Pages    | `site#editor`  | `site_pages`                                 | true    |
+| `clearPages`    | Pages    | `site#owner`   | `site_pages`                                 | true    |
+| `registerAsset` | Assets   | `site#editor`  | `site_assets`                                | true    |
+| `deleteAsset`   | Assets   | `site#editor`  | `site_assets`                                | true    |
+| `renameAsset`   | Assets   | `site#editor`  | `site_assets`, `site_pages`, `site_settings` | true    |
+| `clearAssets`   | Assets   | `site#owner`   | `site_assets`                                | true    |
+| `setSetting`    | Settings | `site#owner`   | `site_settings`                              | true    |
+| `upsertMember`  | Members  | `site#owner`   | `site_members`, `orbit_tuples`               | true    |
+| `removeMember`  | Members  | `site#owner`   | `site_members`, `orbit_tuples`               | true    |
+
+### 5.3. `PlowOrb` (`do:PlowOrbObject` — 10 Operations)
 
 Every mutable `PlowOrb` table is covered, every guard exists in `plowModel`, `campaign_state` is locked to the verified machine, and every mutation except high-frequency live ingest is audited.
 
-| Operation             | Group       | Zanzibar Guard              | Tables Written                             | Audited |
-| --------------------- | ----------- | --------------------------- | ------------------------------------------ | ------- |
-| `ingestLiveSnapshot`  | Live        | `system#ingest_live`        | `plow_live_vehicles`, `plow_live_vehicles` | false   |
-| `subscribe`           | Subscribers | `system#manage_subscribers` | `plow_subscribers`                         | true    |
-| `confirmSubscription` | Subscribers | `system#manage_subscribers` | `plow_subscribers`                         | true    |
-| `unsubscribe`         | Subscribers | `system#manage_subscribers` | `plow_subscribers`                         | true    |
-| `importSubscribers`   | Subscribers | `system#manage_subscribers` | `plow_subscribers`                         | true    |
-| `deleteSubscriber`    | Subscribers | `system#manage_subscribers` | `plow_subscribers`                         | true    |
-| `draftCampaign`       | Campaigns   | `system#send_campaigns`     | `plow_campaigns`                           | true    |
-| `sendCampaign`        | Campaigns   | `system#send_campaigns`     | `plow_campaigns`                           | true    |
-| `grantPlowRole`       | Access      | `system#superadmin`         | `orbit_tuples`                             | true    |
-| `revokePlowRole`      | Access      | `system#superadmin`         | `orbit_tuples`                             | true    |
+| Operation             | Group       | Zanzibar Guard              | Tables Written       | Audited |
+| --------------------- | ----------- | --------------------------- | -------------------- | ------- |
+| `ingestLiveSnapshot`  | Live        | `system#ingest_live`        | `plow_live_vehicles` | false   |
+| `subscribe`           | Subscribers | `system#manage_subscribers` | `plow_subscribers`   | true    |
+| `confirmSubscription` | Subscribers | `system#manage_subscribers` | `plow_subscribers`   | true    |
+| `unsubscribe`         | Subscribers | `system#manage_subscribers` | `plow_subscribers`   | true    |
+| `importSubscribers`   | Subscribers | `system#manage_subscribers` | `plow_subscribers`   | true    |
+| `deleteSubscriber`    | Subscribers | `system#manage_subscribers` | `plow_subscribers`   | true    |
+| `draftCampaign`       | Campaigns   | `system#send_campaigns`     | `plow_campaigns`     | true    |
+| `sendCampaign`        | Campaigns   | `system#send_campaigns`     | `plow_campaigns`     | true    |
+| `grantPlowRole`       | Access      | `system#superadmin`         | `orbit_tuples`       | true    |
+| `revokePlowRole`      | Access      | `system#superadmin`         | `orbit_tuples`       | true    |
 
-## 7. Verified Silicon Harbour Entity-Kind Access Matrix
+## 6. Verified Silicon Harbour Entity-Kind Access Matrix
 
 Granting access to an entity implies a fixed capability profile determined by its kind (proven in `Proofs/Zanzibar.lean`; affiliation edges never escalate edit rights).
 
@@ -2001,3 +2631,4 @@ Granting access to an entity implies a fixed capability profile determined by it
 | `group` (Group)         | Yes       | Yes            | No   | Yes    | No   | No           | No               | No                 | Yes  |
 | `company` (Company)     | Yes       | Yes            | Yes  | Yes    | No   | Yes          | Yes              | Yes                | Yes  |
 | `education` (Education) | Yes       | Yes            | Yes  | Yes    | No   | Yes          | No               | No                 | Yes  |
+| `umbrella` (Umbrella)   | Yes       | Yes            | Yes  | Yes    | No   | Yes          | Yes              | Yes                | Yes  |

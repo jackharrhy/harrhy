@@ -65,3 +65,17 @@ export const hostSampleSchema = z.object({
 });
 
 export type HostSample = z.infer<typeof hostSampleSchema>;
+
+export {
+  BOWRING_HOST,
+  EDGE_HOST,
+  EDGE_PEERS,
+  HOSTS,
+  NEWPORT_HOST,
+  STASH_HOST,
+  emitHostdCapnpFor,
+  emitHostdUnitFor,
+  emitNodeExporterDefaultsFor,
+  emitWorkerdUnit,
+  type HostSpec,
+} from "./hosts.ts";

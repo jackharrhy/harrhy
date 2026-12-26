@@ -2,6 +2,7 @@
 // Do not hand-edit — edit the Lean 4 canonical schema and run `mise run formal`.
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import type { OrbRole } from "@harrhy/orbit";
+
 export const sitePages = sqliteTable(
   "site_pages",
   {

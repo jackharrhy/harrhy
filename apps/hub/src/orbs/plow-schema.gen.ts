@@ -10,6 +10,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 import type { PlowSubscriberState } from "./plow-subscriber.machine.gen.ts";
 import type { PlowCampaignState } from "./plow-campaign.machine.gen.ts";
+
 export const plowLiveVehicles = sqliteTable(
   "plow_live_vehicles",
   {

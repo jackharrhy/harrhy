@@ -7,6 +7,7 @@ import {
   sqliteTable,
   text,
 } from "drizzle-orm/sqlite-core";
+
 export const streetSegments = sqliteTable("street_segments", {
   segment_id: integer("segment_id").primaryKey(),
   street_name: text("street_name").notNull(),

@@ -1,4 +1,4 @@
-import { BASE_DOMAIN, BRANDS } from "../brand.gen.ts";
+import { BASE_DOMAIN, BRANDS } from "@harrhy/orbit/brand";
 import { printJson, printTable, wantsJson } from "../format.ts";
 
 interface ServiceCheck {

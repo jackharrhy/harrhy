@@ -12,12 +12,15 @@ DISABLE_TELEMETRY=1 skills install --frozen-lockfile --agent pi
 """
 
 [tasks.formal]
-description = "Build and verify Lean 4 formal proofs and regenerate all Drizzle schemas"
+description = "Build and verify Lean 4 formal proofs, emit formal/ir.gen.json, and regenerate all TypeScript/Markdown artifacts"
 run = """
-cd "{{config_root}}/formal"
-lake build && lake exe harrhy-formal && lake exe harrhy-formal --emit-all "{{config_root}}"
 cd "{{config_root}}"
-pnpm --filter @harrhy/hub run render:harbour-diagrams
-# Generated output is committed formatted, so a plain `mise run formal` leaves no drift.
-pnpm exec vp fmt '**/*.gen.ts' formal/TOPOLOGY.md > /dev/null
+lake -d formal build && lake -d formal exe harrhy-formal --emit-ir formal/ir.gen.json && node --import remix/node-tsx scripts/emit-formal.ts && pnpm run render:harbour-diagrams && pnpm exec vp fmt '**/*.gen.ts' formal/ir.gen.json formal/TOPOLOGY.md > /dev/null
+"""
+
+[tasks.hosts]
+description = "Regenerate hostd capnp, systemd units, and node-exporter defaults from @harrhy/host"
+run = """
+cd "{{config_root}}"
+node --import remix/node-tsx scripts/emit-hosts.ts
 """

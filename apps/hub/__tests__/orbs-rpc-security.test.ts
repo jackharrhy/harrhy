@@ -28,7 +28,7 @@ import { createFourmStore } from "../src/orbs/fourm/store/index.ts";
 import { createHarbourStore } from "../src/orbs/harbour/store/index.ts";
 import { createListsOutboxMailer } from "../src/orbs/lists/nightmail.ts";
 import { createListsStore } from "../src/orbs/lists/store.ts";
-import { ORB_CATALOG } from "../src/orbs/orb-catalog.gen.ts";
+import { ORB_CATALOG } from "@harrhy/orbit/catalog";
 import { createPlowSourceStore } from "../src/orbs/plow/source-store.ts";
 import { createPlowStore } from "../src/orbs/plow/store.ts";
 import { createPowerStore } from "../src/orbs/power/store.ts";

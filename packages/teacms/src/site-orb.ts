@@ -22,6 +22,7 @@ import {
 import { TEACMS_REBAC_MODEL } from "@harrhy/orbit/rebac";
 import { ContentType } from "remix/headers/content-type";
 import {
+  TEACMSPAGE_INITIAL_STATE,
   transitionTeaCMSPage,
   type TeaCMSPageEvent,
   type TeaCMSPageState,
@@ -341,17 +342,20 @@ function prepareSiteOperation(
   const rebac = ctx.rebac;
   const principal = ctx.principal;
   if (rebac && principal?.did) {
-    rebac.grant(
-      {
-        objectType: "site",
-        objectId: SITE_OBJECT_ID,
-        relation: "system",
-        subjectType: "system",
-        subjectId: TEACMS_SYSTEM_ID,
-      },
-      "system",
-    );
-    if (principal.isOperator) {
+    if (
+      principal.isOperator &&
+      !rebac.check("did", principal.did, "owner", "site", SITE_OBJECT_ID)
+    ) {
+      rebac.grant(
+        {
+          objectType: "site",
+          objectId: SITE_OBJECT_ID,
+          relation: "system",
+          subjectType: "system",
+          subjectId: TEACMS_SYSTEM_ID,
+        },
+        "system",
+      );
       rebac.grant(
         {
           objectType: "system",
@@ -365,7 +369,9 @@ function prepareSiteOperation(
     }
     const members = ctx.db.select().from(siteMembers).all();
     if (members.length === 0 && principal.role === "owner") {
-      syncMemberRebacTuple(ctx, principal.did, "owner", "bootstrap");
+      if (!rebac.check("did", principal.did, "owner", "site", SITE_OBJECT_ID)) {
+        syncMemberRebacTuple(ctx, principal.did, "owner", "bootstrap");
+      }
     } else {
       for (const m of members) {
         if (m.role === "owner" || m.role === "editor") {
@@ -446,7 +452,17 @@ function requireRole(
   return principal;
 }
 
-export { siteAssets, siteMembers, sitePages, siteSettings };
+export {
+  siteAssets,
+  siteMembers,
+  sitePages,
+  siteSettings,
+  TEACMS_OPERATIONS,
+  TEACMSPAGE_INITIAL_STATE,
+  transitionTeaCMSPage,
+  type TeaCMSPageEvent,
+  type TeaCMSPageState,
+};
 
 export type SitePageRow = typeof sitePages.$inferSelect;
 export type SiteAssetRow = typeof siteAssets.$inferSelect;

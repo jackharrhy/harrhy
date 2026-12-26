@@ -142,24 +142,6 @@ structure BucketSpec where
   tier : BucketTier := .vps
   deriving DecidableEq, Repr, BEq
 
-/-- A machine in the deployment. `units` are systemd units its agent reports on. -/
-structure HostSpec where
-  /-- Topology node id, `host:<name>`. -/
-  nodeId : String
-  name : String
-  provider : String
-  location : String
-  role : String
-  /-- Tailscale address other hosts reach it on. -/
-  tailnetAddr : Option String := none
-  units : List String := []
-  /-- Public hostnames Caddy on the edge proxies to this host. -/
-  proxiedHosts : List String := []
-  /-- Where it physically is, in hundredths of a degree (lat, lng). The
-      visitor globe draws arcs to the edge host's spot. -/
-  coordsE2 : Option (Int × Int) := none
-  deriving DecidableEq, Repr, BEq
-
 structure ServiceNode where
   id : String
   label : String

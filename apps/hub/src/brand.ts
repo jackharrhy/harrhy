@@ -5,13 +5,13 @@ import {
   SITE_BRANDS,
   type Brand,
   type SiteBrandId,
-} from "./brand.gen.ts";
+} from "@harrhy/orbit/brand";
 
 export { type Brand, type SiteBrandId };
 
 /**
  * Favicons, home-screen icons, and typed cross-app URLs for every hub site,
- * derived from the Lean brand list (`formal/HarrhyFormal/Data/Brand.lean`).
+ * derived from `@harrhy/orbit/brand`.
  * Brand ids match telemetry/infra node ids: `hub:<site.id>`, `app:<id>`, or `infra`.
  */
 

@@ -2,7 +2,7 @@ import { Badge, Inline, Panel, Stack, Text } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
 import type { HostSample, HostSnapshot } from "../host.ts";
-import type { HostSpec } from "../hosts.gen.ts";
+import type { HostSpec } from "@harrhy/host";
 import { formatBytes, formatIsoShort } from "./shell.tsx";
 import { tableStyles } from "./stream.tsx";
 

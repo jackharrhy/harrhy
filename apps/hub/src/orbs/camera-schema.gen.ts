@@ -9,6 +9,7 @@ import {
   text,
 } from "drizzle-orm/sqlite-core";
 import type { CameraState } from "./camera.machine.gen.ts";
+
 export const cameras = sqliteTable("cameras", {
   camera_id: text("camera_id").primaryKey(),
   provider: text("provider").notNull(),

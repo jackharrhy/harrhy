@@ -1,5 +1,5 @@
 import type { Box, Point } from "@harrhy/canvas/geometry";
-import { BRANDS } from "../brand.gen.ts";
+import { BRANDS } from "@harrhy/orbit/brand";
 import type {
   TelemetryGeoPulse,
   TelemetryTopologyNode,

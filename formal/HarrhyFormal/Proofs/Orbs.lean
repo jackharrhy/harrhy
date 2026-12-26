@@ -1,7 +1,6 @@
 import HarrhyFormal.Data.Orbs
 import HarrhyFormal.Data.Topology
 import HarrhyFormal.Semantics.NormalForm
-import HarrhyFormal.Data.Brand
 
 /-!
 # Orb Spec Proofs
@@ -28,6 +27,14 @@ theorem all_orb_tables_bcnf : allOrbs.all (fun o => o.tables.all isBCNF) = true 
 /-- Every intra-Orb relation joins existing, type-matched columns of that Orb's own tables. -/
 theorem all_orb_relations_valid :
     allOrbs.all (fun o => o.relations.all (tableRelValid o.tables)) = true := by decide
+
+/-- Every table in `allSchemas` is owned by at least one Orb in `allOrbs`, and vice versa. -/
+theorem all_schema_tables_match_orbs :
+    let schemaNames := allTables.map (·.name)
+    let orbNames := allOrbs.flatMap fun o => o.tables.map (·.name)
+    nodupStrings schemaNames &&
+    schemaNames.all (orbNames.contains ·) &&
+    orbNames.all (schemaNames.contains ·) = true := by decide
 
 /-- Topology node ids are unique. -/
 theorem orb_node_ids_unique : nodupStrings (allOrbs.map (·.nodeId)) = true := by decide
@@ -67,10 +74,6 @@ theorem scheduled_orbs_tick : scheduledOrbs.all (fun o => o.tickMs > 0) = true :
 theorem watchdog_orbs_have_alarms :
     watchdogOrbs.all (fun o => o.schedule != .none) = true := by decide
 
-/-- Every node on the system graph, Orbs included, has an emoji and a colour. -/
-theorem every_node_branded :
-    harrhyNodes.all (fun n => (Brand.brandFor n.id).isSome) = true := by decide
-
 /-- No telemetry id is another's dotted prefix, so `orb.<id>.` names one Orb. -/
 def telemetryIdsDistinct : Bool :=
   allOrbs.all fun a => allOrbs.all fun b =>
@@ -84,12 +87,5 @@ theorem telemetry_ids_distinct : telemetryIdsDistinct = true := by decide
 theorem plugin_orbs_named :
     allOrbs.all (fun o => (o.className == "PluginOrbObject") == o.pluginId.isSome) = true := by
   decide
-
-/-- Brand ids are unique. -/
-theorem brand_ids_unique : nodupStrings (Brand.allBrands.map (·.id)) = true := by decide
-
-/-- Site subdomains are unique so no two hosted apps collide on a subdomain. -/
-theorem site_brand_subdomains_unique :
-    nodupStrings (Brand.siteBrands.filterMap (·.subdomain)) = true := by decide
 
 end HarrhyFormal.Proofs.Orbs

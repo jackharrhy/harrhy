@@ -7,7 +7,6 @@ import HarrhyFormal.Data.Plow
 import HarrhyFormal.Data.Fourm
 import HarrhyFormal.Data.Fire
 import HarrhyFormal.Data.Orbs
-import HarrhyFormal.Data.Hosts
 
 /-!
 # Harrhy Distributed Topology, Explicit Orb → Table Ownership & Cross-SQLite References
@@ -15,20 +14,34 @@ import HarrhyFormal.Data.Hosts
 
 namespace HarrhyFormal.Data.Topology
 
+/-- Canonical R2 bucket placement for `apps/hub`.
+    `vps` is the default for speed; `remote` is for large, non-realtime archives
+    backed by VersityGW S3 over Tailscale (currently `newport` terrabud, movable to `stash`). -/
+def hubBuckets : List BucketSpec :=
+  [ { binding := "MEDIA_BUCKET", bucketName := "harrhy-media", nodeId := "r2:site_media", tier := .vps }
+  , { binding := "ANDREW_MEDIA_BUCKET", bucketName := "andrew-media", nodeId := "r2:site_media", tier := .vps }
+  , { binding := "LUKE_MEDIA_BUCKET", bucketName := "luke-media", nodeId := "r2:site_media", tier := .vps }
+  , { binding := "PLOW_BUCKET", bucketName := "harrhy-plow", nodeId := "r2:plow_archives", tier := .vps }
+  , { binding := "FOURM_BUCKET", bucketName := "harrhy-fourm", nodeId := "r2:fourm_media", tier := .vps }
+  , { binding := "ARTBIN_BUCKET", bucketName := "harrhy-artbin", nodeId := "r2:artbin_media", tier := .remote }
+  ]
+
+def remoteDefaultS3Endpoint : String := "http://100.123.66.70:3900"
+
 /-- Non-Orb nodes; Orb nodes come from `Orbs.allOrbs`. -/
 def baseNodes : List ServiceNode :=
   [ { id := "edge"
-      label := s!"Caddy on {Hosts.edgeHost.name} ({Hosts.edgeHost.provider}, {Hosts.edgeHost.location})"
+      label := "Caddy on bowring (OVH VPS, Quebec)"
       tier := .edge }
-  , { id := Hosts.newport.nodeId
-      label := s!"{Hosts.newport.name} ({Hosts.newport.provider.toLower}, {Hosts.newport.location})"
+  , { id := "host:newport"
+      label := "newport (home server, over Tailscale)"
       tier := .external }
-  , { id := Hosts.stash.nodeId
-      label := s!"{Hosts.stash.name} ({Hosts.stash.provider}, {Hosts.stash.location})"
+  , { id := "host:stash"
+      label := "stash (Synology DS920+, over Tailscale)"
       tier := .external }
   , { id := "hub", label := "Hub Worker (TeaCMS + Harbour + Auth)", tier := .app }
   , { id := "infra", label := "Infra (OTLP, traces, Orb inspector)", tier := .app }
-  , { id := "hostd", label := s!"hostd (host stats on {Hosts.edgeHost.name})", tier := .app }
+  , { id := "hostd", label := "hostd (host stats on bowring)", tier := .app }
   , { id := "r2:site_media", label := "R2 Media Buckets (per-site + Harbour PDFs)", tier := .storage }
   , { id := "r2:telemetry_archives", label := "R2 Telemetry NDJSON.gz Archives", tier := .storage }
   , { id := "r2:plow_archives", label := "R2 Plow Archives (Positions, Camera + Radar Frames)", tier := .storage }
@@ -55,10 +68,10 @@ def orbTableOwnership : List (String × List TableSpec) :=
 def baseEdges : List ServiceEdge :=
   [ { fromId := "edge", toId := "hub", protocol := "http", label := "SSR, API, RSS, MCP, Cap'n Web WS" }
   , { fromId := "edge", toId := "infra", protocol := "http", label := "Infra UI, OTLP /v1/logs, Cap'n Web WS" }
-  , { fromId := "edge", toId := Hosts.newport.nodeId, protocol := "tailscale", label := "Proxied side apps" }
+  , { fromId := "edge", toId := "host:newport", protocol := "tailscale", label := "Proxied side apps" }
   , { fromId := "hostd", toId := "infra", protocol := "http", label := "Host stats every 30s" }
-  , { fromId := "hostd", toId := Hosts.newport.nodeId, protocol := "tailscale", label := "Ping & HTTP probe" }
-  , { fromId := "hostd", toId := Hosts.stash.nodeId, protocol := "tailscale", label := "Ping & HTTP probe" }
+  , { fromId := "hostd", toId := "host:newport", protocol := "tailscale", label := "Ping & HTTP probe" }
+  , { fromId := "hostd", toId := "host:stash", protocol := "tailscale", label := "Ping & HTTP probe" }
   , { fromId := "hub", toId := "do:SiteOrbObject", protocol := "do_rpc", label := "TeaCMS pages, assets, members" }
   , { fromId := "hub", toId := "do:ContactFormOrbObject", protocol := "do_rpc", label := "Contact submissions" }
   , { fromId := "hub", toId := "do:RefBoardOrbObject", protocol := "do_rpc", label := "Reference boards & link previews" }
@@ -100,7 +113,7 @@ def baseEdges : List ServiceEdge :=
   , { fromId := "hub", toId := "do:FourmOrbObject", protocol := "do_rpc", label := "Members, profiles, pages, forum, chat, invites" }
   , { fromId := "hub", toId := "do:ArtbinOrbObject", protocol := "do_rpc", label := "Artbin folders, assets, tags & search" }
   , { fromId := "hub", toId := "r2:artbin_media", protocol := "r2", label := "Artbin asset uploads & previews" }
-  , { fromId := "r2:artbin_media", toId := Hosts.newport.nodeId, protocol := "s3", label := "VersityGW on terrabud over Tailscale (cached on VPS)" }
+  , { fromId := "r2:artbin_media", toId := "host:newport", protocol := "s3", label := "VersityGW on terrabud over Tailscale (cached on VPS)" }
   , { fromId := "hub", toId := "r2:fourm_media", protocol := "r2", label := "4orm member media uploads" }
   , { fromId := "infra", toId := "do:InfraOrbObject", protocol := "do_rpc", label := "Hot SQLite ingest, rollups, policies" }
   , { fromId := "infra", toId := "hub", protocol := "inspect", label := "Read-only Orb inspection (untraced, operator only)" }

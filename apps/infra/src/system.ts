@@ -1,5 +1,5 @@
 import { proxiedTo, type HostSample } from "./host.ts";
-import { ORB_CATALOG } from "./orb-catalog.gen.ts";
+import { ORB_CATALOG } from "@harrhy/orbit/catalog";
 import {
   CANONICAL_TOPOLOGY_EDGES,
   CANONICAL_TOPOLOGY_NODES,

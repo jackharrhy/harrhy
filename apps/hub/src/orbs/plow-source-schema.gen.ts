@@ -9,6 +9,7 @@ import {
   text,
 } from "drizzle-orm/sqlite-core";
 import type { PlowSourceHealthState } from "./plow-source-health.machine.gen.ts";
+
 export const plowVehicles = sqliteTable("plow_vehicles", {
   vehicle_id: text("vehicle_id").primaryKey(),
   description: text("description").notNull(),

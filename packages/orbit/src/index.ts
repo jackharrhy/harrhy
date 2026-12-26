@@ -9,8 +9,21 @@ export {
   type DurableSqlStorage,
   type NodeSqliteDatabase,
   type NodeSqliteStatement,
+  type NodeSqlStorageOptions,
   type OrbStorageInput,
+  type SqlWriteInfo,
+  type SqlWriteVerb,
 } from "./do-sqlite.ts";
+export {
+  MACHINE_DRT_SUITES,
+  PARENT_MINT_DRT_VECTORS,
+  REBAC_DRT_SCENARIOS,
+  ROW_TRANSITION_DRT_VECTORS,
+  type MachineDrtSuite,
+  type ParentMintDrtVector,
+  type RebacDrtScenario,
+  type RowTransitionDrtVector,
+} from "./drt-vectors.gen.ts";
 export {
   createOrbMethod,
   createOrbQuery,
@@ -50,6 +63,7 @@ export {
   type OrbViewsOutput,
 } from "./orb.ts";
 export {
+  assertOrbOperationSqlWrite,
   authorizeExistingRow,
   isAuthorizedRow,
   OrbLockedColumnError,

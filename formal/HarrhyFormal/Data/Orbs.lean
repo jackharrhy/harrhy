@@ -201,4 +201,48 @@ def scheduledOrbs : List OrbSpec := allOrbs.filter (·.isScheduled)
 
 def watchdogOrbs : List OrbSpec := allOrbs.filter (·.watchdog)
 
+structure DomainSchema where
+  id : String
+  sourceModule : String
+  tables : List TableSpec
+  relations : List TableRelSpec
+  deriving Repr, BEq
+
+/-- Unified registry of all 19 Drizzle schema bundles across all 15 domains + `Orbit`. -/
+def allSchemas : List DomainSchema :=
+  [ { id := "orbit", sourceModule := "Orbit", tables := Orbit.tableSpecs, relations := Orbit.relations }
+  , { id := "teacms_site", sourceModule := "TeaCMS", tables := TeaCMS.siteTableSpecs, relations := TeaCMS.siteRelations }
+  , { id := "teacms_contact_form", sourceModule := "TeaCMS", tables := [TeaCMS.contactSubmissionsSpec], relations := [] }
+  , { id := "teacms_guestbook", sourceModule := "TeaCMS", tables := [TeaCMS.guestbookEntriesSpec], relations := [] }
+  , { id := "teacms_ref", sourceModule := "TeaCMS", tables := TeaCMS.refTableSpecs, relations := TeaCMS.refRelations }
+  , { id := "telemetry", sourceModule := "Telemetry", tables := Telemetry.tableSpecs, relations := Telemetry.relations }
+  , { id := "harbour", sourceModule := "Harbour", tables := Harbour.tableSpecs, relations := Harbour.relations }
+  , { id := "plow", sourceModule := "Plow", tables := Plow.tableSpecs, relations := Plow.relations }
+  , { id := "plow_source", sourceModule := "Plow", tables := Plow.sourceTableSpecs, relations := Plow.sourceRelations }
+  , { id := "cameras", sourceModule := "Cameras", tables := Cameras.cameraTableSpecs, relations := Cameras.cameraRelations }
+  , { id := "weather", sourceModule := "Weather", tables := Weather.weatherTableSpecs, relations := Weather.weatherRelations }
+  , { id := "streets", sourceModule := "Streets", tables := Streets.streetsTableSpecs, relations := Streets.streetsRelations }
+  , { id := "power", sourceModule := "Power", tables := Power.powerTableSpecs, relations := Power.powerRelations }
+  , { id := "closures", sourceModule := "Closures", tables := Closures.closuresTableSpecs, relations := Closures.closuresRelations }
+  , { id := "transit", sourceModule := "Transit", tables := Transit.transitTableSpecs, relations := Transit.transitRelations }
+  , { id := "fire", sourceModule := "Fire", tables := Fire.tableSpecs, relations := Fire.relations }
+  , { id := "fourm", sourceModule := "Fourm", tables := Fourm.tableSpecs, relations := Fourm.relations }
+  , { id := "lists", sourceModule := "Lists", tables := Lists.tableSpecs, relations := [] }
+  , { id := "artbin", sourceModule := "Artbin", tables := Artbin.tableSpecs, relations := Artbin.relations }
+  ]
+
+def allTables : List TableSpec :=
+  allSchemas.flatMap (·.tables)
+
+def allRelations : List TableRelSpec :=
+  allSchemas.flatMap (·.relations)
+
+/-- Unified registry of all mini-Zanzibar ReBAC models. -/
+def allRebacModels : List (String × ModelSpec) :=
+  [ ("harbour", Harbour.harbourModel)
+  , ("teacms", TeaCMS.teacmsModel)
+  , ("plow", Plow.plowModel)
+  , ("lists", Lists.listsModel)
+  ]
+
 end HarrhyFormal.Data.Orbs

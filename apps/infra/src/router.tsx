@@ -1,5 +1,5 @@
 import { hostSampleSchema, type HostSnapshot } from "./host.ts";
-import { HOSTS } from "./hosts.gen.ts";
+import { HOSTS } from "@harrhy/host";
 import { HostsOverviewView, HostView } from "./views/host.tsx";
 import {
   createCrossOriginGuard,
@@ -7,7 +7,7 @@ import {
 } from "@harrhy/orbit/http";
 import type { OrbSummary, TableRows } from "@harrhy/orbit/inspect";
 import { inspectOrb, inspectOrbOps, listInstances } from "./hub-inspect.ts";
-import { ORB_CATALOG } from "./orb-catalog.gen.ts";
+import { ORB_CATALOG } from "@harrhy/orbit/catalog";
 import { OrbView } from "./views/orb.tsx";
 import { SystemView } from "./views/system.tsx";
 import { createRouter } from "remix/router";

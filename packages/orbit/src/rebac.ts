@@ -375,3 +375,60 @@ export function createRebacStore<TSchema extends Record<string, unknown>>(
 }
 
 export type RebacStore = ReturnType<typeof createRebacStore>;
+
+export interface RebacDrtQuery {
+  readonly label: string;
+  readonly objectType: string;
+  readonly objectId: string;
+  readonly relation: string;
+  readonly subjectType: string;
+  readonly subjectId: string;
+  readonly expected: boolean;
+}
+
+export interface RebacDrtScenario<TModel extends string = string> {
+  readonly name: string;
+  readonly model: TModel;
+  readonly tuples: readonly RelationTuple[];
+  readonly queries: readonly RebacDrtQuery[];
+}
+
+export interface MachineDrtVector {
+  readonly state: string;
+  readonly event: string;
+  readonly expected: string | null;
+}
+
+export interface MachineDrtSuite<TMachine extends string = string> {
+  readonly machine: TMachine;
+  readonly vectors: readonly MachineDrtVector[];
+}
+
+export interface RowTransitionDrtVector {
+  readonly label: string;
+  readonly kind: "upsert" | "delete";
+  readonly actorDid: string;
+  readonly guardObjType: string;
+  readonly guardRel: string;
+  readonly pk: string;
+  readonly dbHasRow: boolean;
+  readonly dbScope: string | null;
+  readonly existingScope: string | null;
+  readonly inputScope: string | null;
+  readonly expectedAllowed: boolean;
+  readonly expectedNextScope: string | null;
+}
+
+export interface ParentMintDrtVector {
+  readonly label: string;
+  readonly actorDid: string;
+  readonly entityId: string;
+  readonly entityKind: string;
+  readonly relatedEntityId: string;
+  readonly relatedEntityKind: string;
+  readonly expectedAllowed: boolean;
+  readonly probeEntityId: string;
+  readonly probeRel: string;
+  readonly probeBefore: boolean;
+  readonly probeAfter: boolean;
+}

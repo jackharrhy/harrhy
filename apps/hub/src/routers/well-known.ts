@@ -2,7 +2,7 @@ import { escapeXml } from "@harrhy/orbit/http";
 import { brandTileSvg } from "@harrhy/ui/brand-tile";
 import type { SiteId } from "@harrhy/teacms";
 import { brandIdFor } from "../brand.ts";
-import { BRANDS, type Brand } from "../brand.gen.ts";
+import { BRANDS, type Brand } from "@harrhy/orbit/brand";
 import type { HubContext } from "../context.ts";
 import {
   getArtbinOrbStub,

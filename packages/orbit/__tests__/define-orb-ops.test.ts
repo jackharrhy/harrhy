@@ -4,26 +4,30 @@ import test from "node:test";
 import { eq } from "drizzle-orm";
 import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import {
+  assertOrbOperationSqlWrite,
   createNodeSqlStorage,
   createOrbDrizzle,
-  syncDrizzleSchema,
-} from "../src/do-sqlite.ts";
-import {
+  defineOrb,
   MACHINE_DRT_SUITES,
+  OrbAuthError,
+  OrbLockedColumnError,
+  OrbRuntime,
   REBAC_DRT_SCENARIOS,
-} from "../src/drt-vectors.gen.ts";
-import { OrbLockedColumnError, type OrbOperationSpec } from "../src/orb-ops.ts";
-import { defineOrb, OrbRuntime } from "../src/orb.ts";
+  syncDrizzleSchema,
+  type OrbOperationSpec,
+  type SqlWriteInfo,
+} from "../src/index.ts";
 import {
   createRebacStore,
   evaluateRebacCheck,
   HARBOUR_REBAC_MODEL,
+  LISTS_REBAC_MODEL,
   orbitAuditLog,
   orbitRebacSchema,
   PLOW_REBAC_MODEL,
   TEACMS_REBAC_MODEL,
+  type RebacModel,
 } from "../src/rebac.ts";
-import { OrbAuthError } from "../src/types.ts";
 
 const organizations = sqliteTable("organizations", {
   org_id: text("org_id").primaryKey(),
@@ -103,33 +107,15 @@ const TEST_OPERATIONS: Record<string, OrbOperationSpec> = {
   },
 };
 
-const VALID_JOB_TRANSITIONS: Record<string, Record<string, string>> = {
-  pending: {
-    approve: "published",
-    hide: "hidden",
-    reject: "rejected",
-    block: "blocked",
-  },
-  published: {
-    hide: "hidden",
-    reject: "rejected",
-    block: "blocked",
-    archive: "archived",
-  },
-  hidden: {
-    approve: "published",
-    reject: "rejected",
-    block: "blocked",
-  },
-  rejected: {
-    reopen: "pending",
-    block: "blocked",
-  },
-  archived: {
-    reopen: "pending",
-  },
-  blocked: {},
-};
+const HARBOUR_JOB_DRT_TRANSITIONS = new Map(
+  MACHINE_DRT_SUITES.find((s) => s.machine === "HarbourJob")!.vectors.map(
+    (v) => [`${v.state}:${v.event}`, v.expected] as const,
+  ),
+);
+
+function stepHarbourJobDrt(state: string, event: string): string | null {
+  return HARBOUR_JOB_DRT_TRANSITIONS.get(`${state}:${event}`) ?? null;
+}
 
 function createTestHarbourOrb() {
   return defineOrb({
@@ -174,8 +160,10 @@ function createTestHarbourOrb() {
           if (!existing) {
             throw new Error(`Unknown job: ${rawInput.job_id}`);
           }
-          const nextStatus =
-            VALID_JOB_TRANSITIONS[existing.job_status]?.[rawInput.event];
+          const nextStatus = stepHarbourJobDrt(
+            existing.job_status,
+            rawInput.event,
+          );
           if (!nextStatus) {
             throw new Error(
               `Illegal HarbourJob transition: ${existing.job_status} --${rawInput.event}--> ?`,
@@ -319,15 +307,30 @@ function pick<T>(rng: () => number, items: readonly T[]): T {
   return items[Math.floor(rng() * items.length)]!;
 }
 
+const REBAC_MODELS_BY_NAME: Record<
+  (typeof REBAC_DRT_SCENARIOS)[number]["model"],
+  RebacModel
+> = {
+  harbour: HARBOUR_REBAC_MODEL,
+  teacms: TEACMS_REBAC_MODEL,
+  plow: PLOW_REBAC_MODEL,
+  lists: LISTS_REBAC_MODEL,
+};
+
 test("Cedar-style DRT: TypeScript ReBAC evaluator & SQLite store match 100% of Lean 4 oracle vectors", () => {
-  assert.ok(REBAC_DRT_SCENARIOS.length >= 2);
+  assert.ok(REBAC_DRT_SCENARIOS.length >= 5);
+  assert.ok(
+    REBAC_DRT_SCENARIOS.some((s) => s.model === "lists"),
+    "Expected ListsOrb ReBAC DRT scenario",
+  );
+  assert.ok(
+    REBAC_DRT_SCENARIOS.some(
+      (s) => s.name === "harbour_cyclic_parent_termination",
+    ),
+    "Expected cyclic-tuple ReBAC DRT scenario",
+  );
   for (const scenario of REBAC_DRT_SCENARIOS) {
-    const model =
-      scenario.model === "harbour"
-        ? HARBOUR_REBAC_MODEL
-        : scenario.model === "plow"
-          ? PLOW_REBAC_MODEL
-          : TEACMS_REBAC_MODEL;
+    const model = REBAC_MODELS_BY_NAME[scenario.model];
 
     const raw = new DatabaseSync(":memory:");
     const sql = createNodeSqlStorage(raw);
@@ -858,4 +861,179 @@ test("compileOrbOperations blocks cross-tenant PK overwrites, cross-tenant delet
     job_id: "job-acme-1",
   });
   assert.deepEqual(delRes, { deleted: true, id: "job-acme-1" });
+});
+
+test("createNodeSqlStorage onSqlWrite interceptor enforces op.writes and append-only audit logs on .custom operations", async () => {
+  const rogueAuditLog = sqliteTable("audit_log", {
+    audit_id: text("audit_id").primaryKey(),
+    reason: text("reason"),
+  });
+
+  const interceptorOps: Record<string, OrbOperationSpec> = {
+    ...TEST_OPERATIONS,
+    rogueUndeclaredWrite: {
+      name: "rogueUndeclaredWrite",
+      kind: "custom",
+      guard: { objectType: "system", relation: "superadmin" },
+      writes: ["jobs"],
+      audits: true,
+    },
+    rogueAuditUpdate: {
+      name: "rogueAuditUpdate",
+      kind: "custom",
+      guard: { objectType: "system", relation: "superadmin" },
+      writes: ["orbit_audit_log"],
+      audits: true,
+    },
+    rogueAuditDelete: {
+      name: "rogueAuditDelete",
+      kind: "custom",
+      guard: { objectType: "system", relation: "superadmin" },
+      writes: ["audit_log"],
+      audits: true,
+    },
+  };
+
+  let activeOp: OrbOperationSpec | null = null;
+  const writes: SqlWriteInfo[] = [];
+  const raw = new DatabaseSync(":memory:");
+  const sql = createNodeSqlStorage(raw, {
+    onSqlWrite(info) {
+      if (activeOp) {
+        writes.push(info);
+        assertOrbOperationSqlWrite(activeOp, info);
+      }
+    },
+  });
+
+  const baseOrb = createTestHarbourOrb();
+  const orb = defineOrb({
+    id: "write-interceptor-test-orb",
+    schema: testSchema,
+    rebac: HARBOUR_REBAC_MODEL,
+    systemId: "harbour",
+    operations: interceptorOps,
+    hooks: baseOrb.hooks,
+    views: baseOrb.views,
+    methods: {
+      moderateJob: baseOrb.methods.moderateJob,
+      grantRole: baseOrb.methods.grantRole,
+      rogueUndeclaredWrite: {
+        run(ctx) {
+          ctx.db
+            .insert(organizations)
+            .values({ org_id: "sneaky", org_name: "Undeclared Write" })
+            .run();
+          return { ok: true };
+        },
+      },
+      rogueAuditUpdate: {
+        run(_ctx) {
+          const auditDb = createOrbDrizzle(sql, orbitRebacSchema);
+          auditDb
+            .update(orbitAuditLog)
+            .set({ reason: "tampered" })
+            .where(eq(orbitAuditLog.action, "moderateJob"))
+            .run();
+          return { ok: true };
+        },
+      },
+      rogueAuditDelete: {
+        run(_ctx) {
+          const rogueDb = createOrbDrizzle(sql, { rogueAuditLog });
+          rogueDb.delete(rogueAuditLog).run();
+          return { ok: true };
+        },
+      },
+    },
+  });
+
+  const runtime = new OrbRuntime(sql, orb, {
+    aroundCall: async (info, next) => {
+      const prev = activeOp;
+      activeOp = interceptorOps[info.method] ?? null;
+      try {
+        return await next();
+      } finally {
+        activeOp = prev;
+      }
+    },
+  });
+  await runtime.ensureMigrated();
+  runtime.rebac!.grant({
+    objectType: "system",
+    objectId: "harbour",
+    relation: "superadmin",
+    subjectType: "did",
+    subjectId: "did:plc:jack",
+  });
+  runtime.rebac!.grant({
+    objectType: "entity",
+    objectId: "technl",
+    relation: "system",
+    subjectType: "system",
+    subjectId: "harbour",
+  });
+  runtime.rebac!.grant({
+    objectType: "entity",
+    objectId: "technl",
+    relation: "admin",
+    subjectType: "did",
+    subjectId: "did:plc:alice",
+  });
+
+  // Legitimate .upsert (with audit_reason) + .custom (`moderateJob`, `grantRole`) pass cleanly
+  await runtime.callMethod("did:plc:jack", "upsertJob", {
+    job_id: "job-w1",
+    org_id: "technl",
+    job_title: "Verified Engineer",
+    job_status: "pending",
+    audit_reason: "initial seed",
+  });
+  writes.length = 0;
+  await runtime.callMethod("did:plc:alice", "moderateJob", {
+    job_id: "job-w1",
+    event: "approve",
+  });
+  assert.ok(writes.some((w) => w.verb === "UPDATE" && w.table === "jobs"));
+  assert.ok(
+    writes.some((w) => w.verb === "INSERT" && w.table === "orbit_audit_log"),
+  );
+
+  writes.length = 0;
+  await runtime.callMethod("did:plc:alice", "grantRole", {
+    object_id: "technl",
+    subject_id: "did:plc:bob",
+    relation: "moderator",
+  });
+  assert.ok(
+    writes.some((w) => w.verb === "INSERT" && w.table === "orbit_tuples"),
+  );
+
+  // Adversarial 1: .custom op mutating undeclared table `organizations` is blocked
+  await assert.rejects(
+    () => runtime.callMethod("did:plc:jack", "rogueUndeclaredWrite", {}),
+    /mutated undeclared table 'organizations'/,
+  );
+
+  // Adversarial 2: .custom op attempting UPDATE on `orbit_audit_log` is blocked
+  await assert.rejects(
+    () => runtime.callMethod("did:plc:jack", "rogueAuditUpdate", {}),
+    /Illegal UPDATE on append-only audit table 'orbit_audit_log'/,
+  );
+
+  // Adversarial 3: .custom op attempting DELETE on `audit_log` is blocked
+  await assert.rejects(
+    () => runtime.callMethod("did:plc:jack", "rogueAuditDelete", {}),
+    /Illegal DELETE on append-only audit table 'audit_log'/,
+  );
+
+  // Verify `audit_reason` was persisted directly on INSERT without any UPDATE
+  const auditDb = createOrbDrizzle(sql, orbitRebacSchema);
+  const seededAudit = auditDb
+    .select()
+    .from(orbitAuditLog)
+    .where(eq(orbitAuditLog.action, "upsertJob"))
+    .get();
+  assert.equal(seededAudit?.reason, "initial seed");
 });

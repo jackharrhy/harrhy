@@ -3,7 +3,7 @@ import { Inline } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { css, on, ref, type Handle } from "remix/component";
 import { GEO_ATTRIBUTION } from "../geo.ts";
-import { EDGE_HOST } from "../hosts.gen.ts";
+import { EDGE_HOST } from "@harrhy/host";
 import type { TelemetryGeoPulse, VisitorPlace } from "../store.ts";
 import { mountCobeGlobe, type GlobeCameraRef } from "./globe-engine.ts";
 import { expandablePaneStyles, PaneExpandButton } from "./pane-expand.tsx";

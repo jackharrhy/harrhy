@@ -7,7 +7,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { BASE_DOMAIN, SITE_BRANDS } from "./brand.gen.ts";
+import { BASE_DOMAIN, SITE_BRANDS } from "@harrhy/orbit/brand";
 
 export interface HarrhyAuthConfig {
   token?: string;

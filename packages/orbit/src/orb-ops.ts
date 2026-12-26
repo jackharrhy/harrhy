@@ -1,5 +1,6 @@
 import { eq, getTableColumns, getTableName, isTable } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
+import type { SqlWriteInfo } from "./do-sqlite.ts";
 import type {
   OrbContext,
   OrbDatabase,
@@ -195,8 +196,57 @@ export interface OrbOperationAuditEvent {
   readonly entityId: string;
   readonly scopeType: string;
   readonly scopeId: string;
+  readonly reason?: string | null;
   readonly before: Record<string, unknown> | null;
   readonly after: Record<string, unknown> | null;
+}
+
+const APPEND_ONLY_AUDIT_TABLES = new Set(["audit_log", "orbit_audit_log"]);
+const INTERNAL_ORBIT_TABLES = new Set([
+  "_orbit_revisions",
+  "_orbit_migrations",
+]);
+
+/**
+ * Verifies at runtime that a SQL write statement executed during `op` conforms
+ * to Lean 4's `MutationSpec` invariants:
+ * 1. `audit_log` and `orbit_audit_log` are strictly append-only (never `UPDATE` or `DELETE`,
+ *    and only inserted when `op.audits` is true or explicitly declared in `op.writes`).
+ * 2. Every mutated non-internal table is declared in `op.writes`.
+ */
+export function assertOrbOperationSqlWrite(
+  op: OrbOperationSpec,
+  write: SqlWriteInfo,
+): void {
+  if (APPEND_ONLY_AUDIT_TABLES.has(write.table)) {
+    if (write.verb !== "INSERT") {
+      throw new Error(
+        `Illegal ${write.verb} on append-only audit table '${write.table}' during operation '${op.name}'`,
+      );
+    }
+    if (!op.audits && !op.writes.includes(write.table)) {
+      throw new Error(
+        `Unaudited operation '${op.name}' unexpectedly wrote to '${write.table}'`,
+      );
+    }
+    return;
+  }
+  if (INTERNAL_ORBIT_TABLES.has(write.table)) {
+    return;
+  }
+  if (!op.writes.includes(write.table)) {
+    throw new Error(
+      `Operation '${op.name}' (${op.kind}) mutated undeclared table '${write.table}' (${write.verb}); declared writes: [${op.writes.join(", ")}]`,
+    );
+  }
+}
+
+function extractInputAuditReason(rawInput: unknown): string | null {
+  if (!rawInput || typeof rawInput !== "object") return null;
+  const candidate = (rawInput as Record<string, unknown>).audit_reason;
+  if (typeof candidate !== "string") return null;
+  const trimmed = candidate.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 export interface OrbOperationsConfig<
@@ -446,15 +496,23 @@ function buildUpsertMethod<
   const scopeEntry = op.scopeCol
     ? findColumnBySqlName(table, op.scopeCol)
     : null;
+  const hasAuditReasonCol = Boolean(findColumnBySqlName(table, "audit_reason"));
 
   return {
     async run(ctx, rawInput) {
+      const auditReason = extractInputAuditReason(rawInput);
       let input =
         rawInput && typeof rawInput === "object"
           ? { ...(rawInput as Record<string, unknown>) }
           : {};
+      if (!hasAuditReasonCol && "audit_reason" in input) {
+        delete input.audit_reason;
+      }
       if (hook?.prepare) {
         input = hook.prepare(ctx, input);
+        if (!hasAuditReasonCol && "audit_reason" in input) {
+          delete input.audit_reason;
+        }
       }
 
       const actorDid = resolveActorDid(ctx.principal);
@@ -635,6 +693,7 @@ function buildUpsertMethod<
             entityId: String(pkValue),
             scopeType,
             scopeId,
+            reason: auditReason,
             beforeJson: existing ? JSON.stringify(existing) : null,
             afterJson: JSON.stringify(after),
           });
@@ -646,6 +705,7 @@ function buildUpsertMethod<
           entityId: String(pkValue),
           scopeType,
           scopeId,
+          reason: auditReason,
           before: existing,
           after,
         });
@@ -710,6 +770,7 @@ function buildDeleteMethod<
 
   return {
     async run(ctx, rawInput) {
+      const auditReason = extractInputAuditReason(rawInput);
       let input =
         rawInput && typeof rawInput === "object"
           ? { ...(rawInput as Record<string, unknown>) }
@@ -837,6 +898,7 @@ function buildDeleteMethod<
             entityId: String(pkValue),
             scopeType,
             scopeId,
+            reason: auditReason,
             beforeJson: JSON.stringify(existing),
             afterJson: null,
           });
@@ -848,6 +910,7 @@ function buildDeleteMethod<
           entityId: String(pkValue),
           scopeType,
           scopeId,
+          reason: auditReason,
           before: existing,
           after: null,
         });

@@ -2,7 +2,7 @@ import type { Log } from "@harrhy/logger";
 import type { HubEnv } from "../env.ts";
 import { peer, runHubOrbOperationLog } from "../logging.ts";
 import type { TopologyNodeId } from "../topology-ids.gen.ts";
-import { ORB_CATALOG, type OrbNodeId } from "./orb-catalog.gen.ts";
+import { ORB_CATALOG, type OrbNodeId } from "@harrhy/orbit/catalog";
 import {
   ORB_SCHEDULES,
   type OrbJobName,

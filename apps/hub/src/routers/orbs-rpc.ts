@@ -16,7 +16,7 @@ import {
 } from "@harrhy/orbit/eval";
 import type { InspectQuery } from "@harrhy/orbit/inspect";
 import type { HubContext } from "../context.ts";
-import { ORB_CATALOG, type OrbCatalogEntry } from "../orbs/orb-catalog.gen.ts";
+import { ORB_CATALOG, type OrbCatalogEntry } from "@harrhy/orbit/catalog";
 import { PLOW_SOURCES } from "../plow/sources.ts";
 import { KNOWN_SITE_IDS } from "../shared/sites.ts";
 

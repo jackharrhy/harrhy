@@ -8,6 +8,7 @@ import {
   sqliteTable,
   text,
 } from "drizzle-orm/sqlite-core";
+
 export const weatherFrames = sqliteTable(
   "weather_frames",
   {

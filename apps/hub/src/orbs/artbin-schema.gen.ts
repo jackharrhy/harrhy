@@ -7,6 +7,7 @@ import {
   sqliteTable,
   text,
 } from "drizzle-orm/sqlite-core";
+
 export const artbinFolders = sqliteTable(
   "artbin_folders",
   {

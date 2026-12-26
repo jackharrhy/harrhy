@@ -1,5 +1,6 @@
 import HarrhyFormal.Semantics.Zanzibar
 import HarrhyFormal.Data.Harbour
+import HarrhyFormal.Data.Lists
 import HarrhyFormal.Data.TeaCMS
 
 /-!
@@ -238,6 +239,296 @@ theorem teacms_plugin_viewer_cannot_edit_site (tuples : List Tuple) (siteId did 
                     | directExact hm => exact hNoSuperadmin _ hm ⟨rfl, rfl⟩
                     | directUserset hm _ => exact hNoSuperadmin _ hm ⟨rfl, rfl⟩
 
+-- ---------------------------------------------------------------------------
+-- Universal `listsModel` (`ListsOrb`) Non-Escalation & Per-List Scope Isolation
+-- ---------------------------------------------------------------------------
+
+private theorem lookup_lists_admin {pType : String} {rw : Rewrite}
+    (h : lookupRewrite Data.Lists.listsModel pType "admin" = some rw) :
+    pType = "system" ∧ rw = .direct := by
+  unfold lookupRewrite Data.Lists.listsModel at h
+  by_cases hSys : pType = "system"
+  · subst hSys; simp at h; exact ⟨rfl, h.symm⟩
+  · have hne : ("system" == pType) = false := by
+      rw [beq_eq_false_iff_ne]; exact fun heq => hSys heq.symm
+    simp [hne] at h
+
+private theorem lookup_lists_superadmin {pType : String} {rw : Rewrite}
+    (h : lookupRewrite Data.Lists.listsModel pType "superadmin" = some rw) :
+    pType = "system" ∧ rw = .union [.direct, .computed "admin"] := by
+  unfold lookupRewrite Data.Lists.listsModel at h
+  by_cases hSys : pType = "system"
+  · subst hSys; simp at h; exact ⟨rfl, h.symm⟩
+  · have hne : ("system" == pType) = false := by
+      rw [beq_eq_false_iff_ne]; exact fun heq => hSys heq.symm
+    simp [hne] at h
+
+private theorem lookup_lists_manage_subscribers {pType : String} {rw : Rewrite}
+    (h : lookupRewrite Data.Lists.listsModel pType "manage_subscribers" = some rw) :
+    (pType = "system" ∧ rw = .union [.direct, .computed "superadmin"]) ∨
+    (pType = "list" ∧ rw = .union [.direct, .tupleToUserset "system" "manage_subscribers"]) := by
+  unfold lookupRewrite Data.Lists.listsModel at h
+  by_cases hSys : pType = "system"
+  · subst hSys; simp at h; exact Or.inl ⟨rfl, h.symm⟩
+  · have hneSys : ("system" == pType) = false := by
+      rw [beq_eq_false_iff_ne]; exact fun heq => hSys heq.symm
+    by_cases hLst : pType = "list"
+    · subst hLst; simp [hneSys] at h; exact Or.inr ⟨rfl, h.symm⟩
+    · have hneLst : ("list" == pType) = false := by
+        rw [beq_eq_false_iff_ne]; exact fun heq => hLst heq.symm
+      simp [hneSys, hneLst] at h
+
+private theorem lookup_lists_send_campaigns {pType : String} {rw : Rewrite}
+    (h : lookupRewrite Data.Lists.listsModel pType "send_campaigns" = some rw) :
+    (pType = "system" ∧ rw = .union [.direct, .computed "superadmin"]) ∨
+    (pType = "list" ∧ rw = .union [.direct, .tupleToUserset "system" "send_campaigns"]) := by
+  unfold lookupRewrite Data.Lists.listsModel at h
+  by_cases hSys : pType = "system"
+  · subst hSys; simp at h; exact Or.inl ⟨rfl, h.symm⟩
+  · have hneSys : ("system" == pType) = false := by
+      rw [beq_eq_false_iff_ne]; exact fun heq => hSys heq.symm
+    by_cases hLst : pType = "list"
+    · subst hLst; simp [hneSys] at h; exact Or.inr ⟨rfl, h.symm⟩
+    · have hneLst : ("list" == pType) = false := by
+        rw [beq_eq_false_iff_ne]; exact fun heq => hLst heq.symm
+      simp [hneSys, hneLst] at h
+
+/-- Universal non-escalation (Lists): for ANY tuple graph, no combination of
+    `list#manage_subscribers`, `list#send_campaigns`, `system#manage_subscribers`,
+    `system#send_campaigns`, or `list#system` tuples can ever grant `system#superadmin`
+    unless an explicit `system:<sysId>#superadmin` or `system:<sysId>#admin` tuple exists. -/
+theorem lists_no_superadmin_escalation (tuples : List Tuple) (sysId did : String)
+    (hNoSuperadmin : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.objId = sysId ∧ t.rel = "superadmin"))
+    (hNoAdmin : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.objId = sysId ∧ t.rel = "admin")) :
+    ¬ Derives Data.Lists.listsModel tuples "system" sysId "superadmin" "did" did := by
+  intro h
+  cases h with
+  | step hlk hrw =>
+    simp [lookupRewrite, Data.Lists.listsModel] at hlk
+    subst hlk
+    cases hrw with
+    | union hmem hinner =>
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+      rcases hmem with rfl | rfl
+      · cases hinner with
+        | directExact hm => exact hNoSuperadmin _ hm ⟨rfl, rfl, rfl⟩
+        | directUserset hm _ => exact hNoSuperadmin _ hm ⟨rfl, rfl, rfl⟩
+      · cases hinner with
+        | computed hadmin =>
+          cases hadmin with
+          | step hlk2 hrw2 =>
+            simp [lookupRewrite, Data.Lists.listsModel] at hlk2
+            subst hlk2
+            cases hrw2 with
+            | directExact hm => exact hNoAdmin _ hm ⟨rfl, rfl, rfl⟩
+            | directUserset hm _ => exact hNoAdmin _ hm ⟨rfl, rfl, rfl⟩
+
+/-- Universal per-list `manage_subscribers` scope isolation (Lists): for ANY tuple graph
+    where no tuple grants `list:<listId>#manage_subscribers`, `list:<listId>#system` edges
+    are well-typed to `"system"`, and no system-wide `manage_subscribers`/`superadmin`/`admin`
+    tuple exists, `did` can NEVER derive `list:<listId>#manage_subscribers`. -/
+theorem lists_manage_subscribers_scope_isolation (tuples : List Tuple) (listId did : String)
+    (hNoDirectList : ∀ t ∈ tuples, ¬(t.objType = "list" ∧ t.objId = listId ∧ t.rel = "manage_subscribers"))
+    (hSystemEdgeTyped : ∀ t ∈ tuples, t.objType = "list" ∧ t.objId = listId ∧ t.rel = "system" → t.subjType = "system")
+    (hNoSysManage : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.rel = "manage_subscribers"))
+    (hNoSuperadmin : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.rel = "superadmin"))
+    (hNoAdmin : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.rel = "admin")) :
+    ¬ Derives Data.Lists.listsModel tuples "list" listId "manage_subscribers" "did" did := by
+  intro h
+  cases h with
+  | step hlk hrw =>
+    simp [lookupRewrite, Data.Lists.listsModel] at hlk
+    subst hlk
+    cases hrw with
+    | union hmem hinner =>
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+      rcases hmem with rfl | rfl
+      · cases hinner with
+        | directExact hm => exact hNoDirectList _ hm ⟨rfl, rfl, rfl⟩
+        | directUserset hm _ => exact hNoDirectList _ hm ⟨rfl, rfl, rfl⟩
+      · cases hinner with
+        | tupleToUserset hm hsys =>
+          have hSubjSys := hSystemEdgeTyped _ hm ⟨rfl, rfl, rfl⟩
+          cases hsys with
+          | step hlk2 hrw2 =>
+            rcases lookup_lists_manage_subscribers hlk2 with ⟨hp, hr2⟩ | ⟨hp, _⟩
+            · subst hp; subst hr2
+              cases hrw2 with
+              | union hmem2 hinner2 =>
+                simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem2
+                rcases hmem2 with rfl | rfl
+                · cases hinner2 with
+                  | directExact hm2 => exact hNoSysManage _ hm2 ⟨rfl, rfl⟩
+                  | directUserset hm2 _ => exact hNoSysManage _ hm2 ⟨rfl, rfl⟩
+                · cases hinner2 with
+                  | computed hsup =>
+                    cases hsup with
+                    | step hlk3 hrw3 =>
+                      rcases lookup_lists_superadmin hlk3 with ⟨_, hr3⟩
+                      subst hr3
+                      cases hrw3 with
+                      | union hmem3 hinner3 =>
+                        simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem3
+                        rcases hmem3 with rfl | rfl
+                        · cases hinner3 with
+                          | directExact hm3 => exact hNoSuperadmin _ hm3 ⟨rfl, rfl⟩
+                          | directUserset hm3 _ => exact hNoSuperadmin _ hm3 ⟨rfl, rfl⟩
+                        · cases hinner3 with
+                          | computed hadm =>
+                            cases hadm with
+                            | step hlk4 hrw4 =>
+                              rcases lookup_lists_admin hlk4 with ⟨_, hr4⟩
+                              subst hr4
+                              cases hrw4 with
+                              | directExact hm4 => exact hNoAdmin _ hm4 ⟨rfl, rfl⟩
+                              | directUserset hm4 _ => exact hNoAdmin _ hm4 ⟨rfl, rfl⟩
+            · simp at hSubjSys; rw [hSubjSys] at hp; exact absurd hp (by decide)
+
+/-- Universal per-list `send_campaigns` scope isolation (Lists): for ANY tuple graph
+    where no tuple grants `list:<listId>#send_campaigns`, `list:<listId>#system` edges
+    are well-typed to `"system"`, and no system-wide `send_campaigns`/`superadmin`/`admin`
+    tuple exists, `did` can NEVER derive `list:<listId>#send_campaigns`. -/
+theorem lists_send_campaigns_scope_isolation (tuples : List Tuple) (listId did : String)
+    (hNoDirectList : ∀ t ∈ tuples, ¬(t.objType = "list" ∧ t.objId = listId ∧ t.rel = "send_campaigns"))
+    (hSystemEdgeTyped : ∀ t ∈ tuples, t.objType = "list" ∧ t.objId = listId ∧ t.rel = "system" → t.subjType = "system")
+    (hNoSysSend : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.rel = "send_campaigns"))
+    (hNoSuperadmin : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.rel = "superadmin"))
+    (hNoAdmin : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.rel = "admin")) :
+    ¬ Derives Data.Lists.listsModel tuples "list" listId "send_campaigns" "did" did := by
+  intro h
+  cases h with
+  | step hlk hrw =>
+    simp [lookupRewrite, Data.Lists.listsModel] at hlk
+    subst hlk
+    cases hrw with
+    | union hmem hinner =>
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+      rcases hmem with rfl | rfl
+      · cases hinner with
+        | directExact hm => exact hNoDirectList _ hm ⟨rfl, rfl, rfl⟩
+        | directUserset hm _ => exact hNoDirectList _ hm ⟨rfl, rfl, rfl⟩
+      · cases hinner with
+        | tupleToUserset hm hsys =>
+          have hSubjSys := hSystemEdgeTyped _ hm ⟨rfl, rfl, rfl⟩
+          cases hsys with
+          | step hlk2 hrw2 =>
+            rcases lookup_lists_send_campaigns hlk2 with ⟨hp, hr2⟩ | ⟨hp, _⟩
+            · subst hp; subst hr2
+              cases hrw2 with
+              | union hmem2 hinner2 =>
+                simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem2
+                rcases hmem2 with rfl | rfl
+                · cases hinner2 with
+                  | directExact hm2 => exact hNoSysSend _ hm2 ⟨rfl, rfl⟩
+                  | directUserset hm2 _ => exact hNoSysSend _ hm2 ⟨rfl, rfl⟩
+                · cases hinner2 with
+                  | computed hsup =>
+                    cases hsup with
+                    | step hlk3 hrw3 =>
+                      rcases lookup_lists_superadmin hlk3 with ⟨_, hr3⟩
+                      subst hr3
+                      cases hrw3 with
+                      | union hmem3 hinner3 =>
+                        simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem3
+                        rcases hmem3 with rfl | rfl
+                        · cases hinner3 with
+                          | directExact hm3 => exact hNoSuperadmin _ hm3 ⟨rfl, rfl⟩
+                          | directUserset hm3 _ => exact hNoSuperadmin _ hm3 ⟨rfl, rfl⟩
+                        · cases hinner3 with
+                          | computed hadm =>
+                            cases hadm with
+                            | step hlk4 hrw4 =>
+                              rcases lookup_lists_admin hlk4 with ⟨_, hr4⟩
+                              subst hr4
+                              cases hrw4 with
+                              | directExact hm4 => exact hNoAdmin _ hm4 ⟨rfl, rfl⟩
+                              | directUserset hm4 _ => exact hNoAdmin _ hm4 ⟨rfl, rfl⟩
+            · simp at hSubjSys; rw [hSubjSys] at hp; exact absurd hp (by decide)
+
+/-- Universal cross-list isolation across distinct lists `L1 ≠ L2` (Lists):
+    for ANY tuple graph consisting solely of per-list grants on `L1` and well-typed
+    `list:*#system@system:*` structural links, `did` can NEVER derive `manage_subscribers`
+    or `send_campaigns` on any distinct list `L2 ≠ L1`, nor escalate to `system#superadmin`. -/
+theorem lists_distinct_list_scope_isolation
+    (tuples : List Tuple) (sysId L1 L2 did : String)
+    (hNe : L1 ≠ L2)
+    (hTuples : ∀ t ∈ tuples,
+      (t.objType = "list" ∧ t.objId = L1) ∨
+      (t.objType = "list" ∧ t.rel = "system" ∧ t.subjType = "system")) :
+    ¬ Derives Data.Lists.listsModel tuples "list" L2 "manage_subscribers" "did" did ∧
+    ¬ Derives Data.Lists.listsModel tuples "list" L2 "send_campaigns" "did" did ∧
+    ¬ Derives Data.Lists.listsModel tuples "system" sysId "superadmin" "did" did := by
+  have hNotSys : ∀ t ∈ tuples, t.objType ≠ "system" := by
+    intro t ht hoT
+    rcases hTuples t ht with ⟨hLst, _⟩ | ⟨hLst, _, _⟩ <;>
+      (rw [hoT] at hLst; exact absurd hLst (by decide))
+  refine ⟨?_, ?_, ?_⟩
+  · apply lists_manage_subscribers_scope_isolation tuples L2 did
+    · intro t ht ⟨_, hoI, hrel⟩
+      rcases hTuples t ht with ⟨_, hL1⟩ | ⟨_, hSysRel, _⟩
+      · exact hNe (hL1.symm.trans hoI)
+      · rw [hrel] at hSysRel; exact absurd hSysRel (by decide)
+    · intro t ht ⟨_, hoI, _⟩
+      rcases hTuples t ht with ⟨_, hL1⟩ | ⟨_, _, hSubj⟩
+      · exact absurd (hL1.symm.trans hoI) hNe
+      · exact hSubj
+    · intro t ht ⟨hoT, _⟩; exact hNotSys t ht hoT
+    · intro t ht ⟨hoT, _⟩; exact hNotSys t ht hoT
+    · intro t ht ⟨hoT, _⟩; exact hNotSys t ht hoT
+  · apply lists_send_campaigns_scope_isolation tuples L2 did
+    · intro t ht ⟨_, hoI, hrel⟩
+      rcases hTuples t ht with ⟨_, hL1⟩ | ⟨_, hSysRel, _⟩
+      · exact hNe (hL1.symm.trans hoI)
+      · rw [hrel] at hSysRel; exact absurd hSysRel (by decide)
+    · intro t ht ⟨_, hoI, _⟩
+      rcases hTuples t ht with ⟨_, hL1⟩ | ⟨_, _, hSubj⟩
+      · exact absurd (hL1.symm.trans hoI) hNe
+      · exact hSubj
+    · intro t ht ⟨hoT, _⟩; exact hNotSys t ht hoT
+    · intro t ht ⟨hoT, _⟩; exact hNotSys t ht hoT
+    · intro t ht ⟨hoT, _⟩; exact hNotSys t ht hoT
+  · apply lists_no_superadmin_escalation tuples sysId did
+    · intro t ht ⟨hoT, _, _⟩; exact hNotSys t ht hoT
+    · intro t ht ⟨hoT, _, _⟩; exact hNotSys t ht hoT
+
+/-- Universal capability separation (Lists): for ANY tuple graph lacking `send_campaigns`,
+    `superadmin`, and `admin` tuples (even when `did` holds `system#manage_subscribers`
+    and `list#manage_subscribers` on every list), `did` can NEVER derive `send_campaigns`
+    on any list or on the system. -/
+theorem lists_manage_subscribers_never_sends_campaigns
+    (tuples : List Tuple) (sysId listId did : String)
+    (hSystemEdgeTyped : ∀ t ∈ tuples, t.objType = "list" ∧ t.objId = listId ∧ t.rel = "system" → t.subjType = "system")
+    (hNoSend : ∀ t ∈ tuples, t.rel ≠ "send_campaigns")
+    (hNoSuperadmin : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.rel = "superadmin"))
+    (hNoAdmin : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.rel = "admin")) :
+    ¬ Derives Data.Lists.listsModel tuples "list" listId "send_campaigns" "did" did ∧
+    ¬ Derives Data.Lists.listsModel tuples "system" sysId "send_campaigns" "did" did := by
+  refine ⟨?_, ?_⟩
+  · apply lists_send_campaigns_scope_isolation tuples listId did
+    · intro t ht ⟨_, _, hrel⟩; exact hNoSend t ht hrel
+    · exact hSystemEdgeTyped
+    · intro t ht ⟨_, hrel⟩; exact hNoSend t ht hrel
+    · exact hNoSuperadmin
+    · exact hNoAdmin
+  · intro h
+    cases h with
+    | step hlk hrw =>
+      simp [lookupRewrite, Data.Lists.listsModel] at hlk
+      subst hlk
+      cases hrw with
+      | union hmem hinner =>
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+        rcases hmem with rfl | rfl
+        · cases hinner with
+          | directExact hm => exact hNoSend _ hm rfl
+          | directUserset hm _ => exact hNoSend _ hm rfl
+        · cases hinner with
+          | computed hsup =>
+            exact lists_no_superadmin_escalation tuples sysId did
+              (fun t ht ⟨hoT, _, hr⟩ => hNoSuperadmin t ht ⟨hoT, hr⟩)
+              (fun t ht ⟨hoT, _, hr⟩ => hNoAdmin t ht ⟨hoT, hr⟩)
+              hsup
+
 /-- No entity kind can manage News (News stays superadmin-only). -/
 theorem harbour_no_entity_kind_manages_news :
     ∀ p ∈ Data.Harbour.entityAccessPolicies, p.manageNews = false := by
@@ -248,12 +539,18 @@ theorem harbour_all_kinds_direct_publish :
     ∀ p ∈ Data.Harbour.entityAccessPolicies, p.editSelf = true ∧ p.directPublish = true := by
   decide
 
-/-- Only Company entities (e.g. techNL, Genesis) manage member companies and review member jobs. -/
+/-- Only Company or Umbrella entities (e.g. techNL, Genesis) manage member companies and review member jobs. -/
 theorem harbour_only_company_manages_companies :
     ∀ p ∈ Data.Harbour.entityAccessPolicies,
-      (p.manageCompanies = true ↔ p.kind = .company) ∧
-      (p.reviewMemberJobs = true ↔ p.kind = .company) := by
+      (p.manageCompanies = true ↔ (p.kind = .company ∨ p.kind = .umbrella)) ∧
+      (p.reviewMemberJobs = true ↔ (p.kind = .company ∨ p.kind = .umbrella)) := by
   decide
+
+/-- Every canonical `EntityKind` has a matching policy entry whose `slug` equals `kind.slug`. -/
+theorem harbour_all_entity_kinds_covered :
+    ∀ k : Data.Harbour.EntityKind,
+      ∃ p ∈ Data.Harbour.entityAccessPolicies, p.kind = k ∧ p.slug = k.slug := by
+  intro k; cases k <;> decide
 
 /-- Person access never grants job management, company management, or team delegation. -/
 theorem harbour_person_boundaries :

@@ -6,6 +6,7 @@ import {
   sqliteTable,
   text,
 } from "drizzle-orm/sqlite-core";
+
 const harbourEntities = sqliteTable("entities", {
   entity_id: text("entity_id").primaryKey(),
   entity_slug: text("entity_slug").notNull().unique(),

@@ -7,7 +7,7 @@ import {
   type HarrhyAuthConfig,
 } from "../config.ts";
 import { truncate, wantsJson } from "../format.ts";
-import { ORB_CATALOG, type OrbCatalogEntry } from "../orb-catalog.gen.ts";
+import { ORB_CATALOG, type OrbCatalogEntry } from "@harrhy/orbit/catalog";
 
 export interface OrbIo {
   stdout: (text: string) => void;

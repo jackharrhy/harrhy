@@ -213,7 +213,18 @@ inductive EntityKind where
   | group
   | company
   | education
+  | umbrella
   deriving Repr, DecidableEq, BEq
+
+def EntityKind.slug : EntityKind → String
+  | .person => "person"
+  | .group => "group"
+  | .company => "company"
+  | .education => "education"
+  | .umbrella => "umbrella"
+
+def allEntityKinds : List EntityKind :=
+  [.person, .group, .company, .education, .umbrella]
 
 /-- Fixed capability profile implied by granting a user access to an entity of a given kind. -/
 structure EntityAccessPolicy where
@@ -253,6 +264,11 @@ def entityAccessPolicies : List EntityAccessPolicy :=
     , manageJobs := true, manageEvents := true, manageNews := false
     , manageAffiliations := true, manageCompanies := false
     , reviewMemberJobs := false, manageTeam := true }
+  , { kind := .umbrella, slug := "umbrella", label := "Umbrella"
+    , editSelf := true, directPublish := true
+    , manageJobs := true, manageEvents := true, manageNews := false
+    , manageAffiliations := true, manageCompanies := true
+    , reviewMemberJobs := true, manageTeam := true }
   ]
 
 end HarrhyFormal.Data.Harbour

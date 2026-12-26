@@ -1,49 +1,41 @@
 import HarrhyFormal.Data.Types
 import HarrhyFormal.Data.Harbour
+import HarrhyFormal.Data.Lists
 import HarrhyFormal.Data.TeaCMS
 import HarrhyFormal.Data.Plow
-import HarrhyFormal.Data.Machines
-import HarrhyFormal.Data.Operations
-import HarrhyFormal.Semantics.Zanzibar
-import HarrhyFormal.Semantics.Operations
-import HarrhyFormal.Semantics.StateMachine
 
 /-!
-# Cedar-Style Differential Regression Testing (DRT) Vector Codegen
+# Cedar-Style Differential Regression Testing (DRT) Scenario Definitions
 
-Evaluates canonical ReBAC queries (positive, inherited, delegated, and adversarial
-escalation / cross-tenant isolation cases) and full state-machine transition matrices
-inside Lean 4, emitting `packages/orbit/src/drt-vectors.gen.ts` so the TypeScript
-runtime is differentially tested against Lean's exact mathematical semantics.
+Pure declarative ReBAC, row-transition, and parent-minting test fixtures
+evaluated by `HarrhyFormal.Codegen.Ir` against Lean's exact mathematical semantics.
 -/
 
-namespace HarrhyFormal.Codegen.Drt
+namespace HarrhyFormal.Data.Drt
 
 open HarrhyFormal.Data
-open HarrhyFormal.Data.Operations
-open HarrhyFormal.Semantics.Zanzibar
-open HarrhyFormal.Semantics.Operations
-open HarrhyFormal.Semantics.StateMachine
 
-private structure RebacQuery where
+structure RebacQuery where
   label : String
   objType : String
   objId : String
   rel : String
   subjType : String
   subjId : String
+  deriving DecidableEq, Repr, BEq
 
-private structure RebacScenario where
+structure RebacScenario where
   name : String
   modelName : String
   model : ModelSpec
   tuples : List Tuple
   queries : List RebacQuery
+  deriving Repr, BEq
 
-private def harbourScenario : RebacScenario :=
+def harbourScenario : RebacScenario :=
   { name := "harbour_multi_partner_delegation"
     modelName := "harbour"
-    model := Data.Harbour.harbourModel
+    model := Harbour.harbourModel
     tuples :=
       [ { objType := "system", objId := "harbour", rel := "superadmin", subjType := "did", subjId := "did:plc:jack" }
       , { objType := "system", objId := "harbour", rel := "manage_events", subjType := "entity", subjId := "technl", subjRel := some "admin" }
@@ -94,10 +86,10 @@ private def harbourScenario : RebacScenario :=
           objType := "job", objId := "job-acme-1", rel := "moderate", subjType := "did", subjId := "did:plc:mallory" }
       ] }
 
-private def teacmsScenario : RebacScenario :=
+def teacmsScenario : RebacScenario :=
   { name := "teacms_site_folder_plugin_isolation"
     modelName := "teacms"
-    model := Data.TeaCMS.teacmsModel
+    model := TeaCMS.teacmsModel
     tuples :=
       [ { objType := "system", objId := "teacms", rel := "superadmin", subjType := "did", subjId := "did:plc:jack" }
       , { objType := "site", objId := "site-a", rel := "system", subjType := "system", subjId := "teacms" }
@@ -122,10 +114,10 @@ private def teacmsScenario : RebacScenario :=
           objType := "site", objId := "site-a", rel := "owner", subjType := "did", subjId := "did:plc:jack" }
       ] }
 
-private def plowScenario : RebacScenario :=
+def plowScenario : RebacScenario :=
   { name := "plow_owner_delegates_and_ingest_isolation"
     modelName := "plow"
-    model := Data.Plow.plowModel
+    model := Plow.plowModel
     tuples :=
       [ { objType := "system", objId := "plow", rel := "superadmin", subjType := "did", subjId := "did:plc:jack" }
       , { objType := "system", objId := "plow", rel := "manage_subscribers", subjType := "did", subjId := "did:plc:helper" }
@@ -146,51 +138,93 @@ private def plowScenario : RebacScenario :=
           objType := "system", objId := "plow", rel := "ingest_live", subjType := "did", subjId := "did:web:plow-source" }
       ] }
 
-private def renderTuple (t : Tuple) : String :=
-  let subjRelPart := match t.subjRel with
-    | none => ""
-    | some sr => s!", subjectRelation: \"{sr}\""
-  s!"      \{ objectType: \"{t.objType}\", objectId: \"{t.objId}\", relation: \"{t.rel}\", subjectType: \"{t.subjType}\", subjectId: \"{t.subjId}\"{subjRelPart} },"
+def harbourCyclicParentScenario : RebacScenario :=
+  { name := "harbour_cyclic_parent_termination"
+    modelName := "harbour"
+    model := Harbour.harbourModel
+    tuples :=
+      [ { objType := "system", objId := "harbour", rel := "superadmin", subjType := "did", subjId := "did:plc:jack" }
+      , { objType := "entity", objId := "a", rel := "system", subjType := "system", subjId := "harbour" }
+      , { objType := "entity", objId := "b", rel := "system", subjType := "system", subjId := "harbour" }
+      , { objType := "entity", objId := "a", rel := "parent", subjType := "entity", subjId := "b" }
+      , { objType := "entity", objId := "b", rel := "parent", subjType := "entity", subjId := "a" }
+      , { objType := "entity", objId := "b", rel := "admin", subjType := "did", subjId := "did:plc:alice" }
+      , { objType := "entity", objId := "b", rel := "moderator", subjType := "did", subjId := "did:plc:bob" }
+      , { objType := "job", objId := "job-a", rel := "entity", subjType := "entity", subjId := "a" }
+      , { objType := "entity", objId := "cycle-x", rel := "system", subjType := "system", subjId := "harbour" }
+      , { objType := "entity", objId := "cycle-y", rel := "system", subjType := "system", subjId := "harbour" }
+      , { objType := "entity", objId := "cycle-x", rel := "parent", subjType := "entity", subjId := "cycle-y" }
+      , { objType := "entity", objId := "cycle-y", rel := "parent", subjType := "entity", subjId := "cycle-x" }
+      , { objType := "job", objId := "job-cycle-x", rel := "entity", subjType := "entity", subjId := "cycle-x" }
+      ]
+    queries :=
+      [ { label := "cycle: entity:b admin inherits entity:a moderator across a<->b parent cycle"
+          objType := "entity", objId := "a", rel := "moderator", subjType := "did", subjId := "did:plc:alice" }
+      , { label := "cycle: entity:b admin inherits entity:a manage_entities across a->b parent edge"
+          objType := "entity", objId := "a", rel := "manage_entities", subjType := "did", subjId := "did:plc:alice" }
+      , { label := "cycle: entity:b moderator moderates job on entity:a across a<->b parent cycle"
+          objType := "job", objId := "job-a", rel := "moderate", subjType := "did", subjId := "did:plc:bob" }
+      , { label := "cycle adversarial: entity:b admin does NOT escalate to entity:a admin across cycle"
+          objType := "entity", objId := "a", rel := "admin", subjType := "did", subjId := "did:plc:alice" }
+      , { label := "cycle adversarial: entity:b admin does NOT escalate to superadmin across cycle"
+          objType := "system", objId := "harbour", rel := "superadmin", subjType := "did", subjId := "did:plc:alice" }
+      , { label := "cycle adversarial: entity:b moderator does NOT escalate to entity:a manage_entities"
+          objType := "entity", objId := "a", rel := "manage_entities", subjType := "did", subjId := "did:plc:bob" }
+      , { label := "cycle adversarial: unprivileged cycle-x<->cycle-y terminates false for alice"
+          objType := "entity", objId := "cycle-x", rel := "moderator", subjType := "did", subjId := "did:plc:alice" }
+      , { label := "cycle adversarial: unprivileged cycle-x<->cycle-y job moderate terminates false"
+          objType := "job", objId := "job-cycle-x", rel := "moderate", subjType := "did", subjId := "did:plc:bob" }
+      , { label := "cycle adversarial: outsider terminates false on a<->b parent cycle"
+          objType := "entity", objId := "a", rel := "moderator", subjType := "did", subjId := "did:plc:mallory" }
+      ] }
 
-private def renderQuery (sc : RebacScenario) (q : RebacQuery) : String :=
-  let expected := evalRebac 16 sc.model sc.tuples q.objType q.objId q.rel q.subjType q.subjId
-  s!"      \{ label: \"{q.label}\", objectType: \"{q.objType}\", objectId: \"{q.objId}\", relation: \"{q.rel}\", subjectType: \"{q.subjType}\", subjectId: \"{q.subjId}\", expected: {expected} },"
+def listsScenario : RebacScenario :=
+  { name := "lists_per_list_delegation_and_isolation"
+    modelName := "lists"
+    model := Lists.listsModel
+    tuples :=
+      [ { objType := "system", objId := "lists", rel := "admin", subjType := "did", subjId := "did:plc:jack" }
+      , { objType := "list", objId := "plow-alerts", rel := "system", subjType := "system", subjId := "lists" }
+      , { objType := "list", objId := "harbour-weekly", rel := "system", subjType := "system", subjId := "lists" }
+      , { objType := "system", objId := "lists", rel := "manage_subscribers", subjType := "did", subjId := "did:plc:sys-helper" }
+      , { objType := "list", objId := "harbour-weekly", rel := "manage_subscribers", subjType := "did", subjId := "did:plc:harbour-sub-mgr" }
+      , { objType := "list", objId := "harbour-weekly", rel := "send_campaigns", subjType := "did", subjId := "did:plc:harbour-sender" }
+      ]
+    queries :=
+      [ { label := "system admin derives superadmin"
+          objType := "system", objId := "lists", rel := "superadmin", subjType := "did", subjId := "did:plc:jack" }
+      , { label := "system admin sends campaigns on plow-alerts via list#system"
+          objType := "list", objId := "plow-alerts", rel := "send_campaigns", subjType := "did", subjId := "did:plc:jack" }
+      , { label := "system admin manages subscribers on harbour-weekly via list#system"
+          objType := "list", objId := "harbour-weekly", rel := "manage_subscribers", subjType := "did", subjId := "did:plc:jack" }
+      , { label := "system manage_subscribers delegate inherits manage_subscribers on every list"
+          objType := "list", objId := "plow-alerts", rel := "manage_subscribers", subjType := "did", subjId := "did:plc:sys-helper" }
+      , { label := "adversarial: system manage_subscribers delegate CANNOT send campaigns"
+          objType := "list", objId := "plow-alerts", rel := "send_campaigns", subjType := "did", subjId := "did:plc:sys-helper" }
+      , { label := "adversarial: system manage_subscribers delegate CANNOT escalate to superadmin"
+          objType := "system", objId := "lists", rel := "superadmin", subjType := "did", subjId := "did:plc:sys-helper" }
+      , { label := "per-list subscriber manager manages own list"
+          objType := "list", objId := "harbour-weekly", rel := "manage_subscribers", subjType := "did", subjId := "did:plc:harbour-sub-mgr" }
+      , { label := "adversarial: per-list subscriber manager CANNOT manage distinct list (L1 != L2)"
+          objType := "list", objId := "plow-alerts", rel := "manage_subscribers", subjType := "did", subjId := "did:plc:harbour-sub-mgr" }
+      , { label := "adversarial: per-list subscriber manager CANNOT send campaigns on own list"
+          objType := "list", objId := "harbour-weekly", rel := "send_campaigns", subjType := "did", subjId := "did:plc:harbour-sub-mgr" }
+      , { label := "per-list campaign sender sends on own list"
+          objType := "list", objId := "harbour-weekly", rel := "send_campaigns", subjType := "did", subjId := "did:plc:harbour-sender" }
+      , { label := "adversarial: per-list campaign sender CANNOT send on distinct list (L1 != L2)"
+          objType := "list", objId := "plow-alerts", rel := "send_campaigns", subjType := "did", subjId := "did:plc:harbour-sender" }
+      , { label := "adversarial: per-list campaign sender CANNOT manage subscribers on own list"
+          objType := "list", objId := "harbour-weekly", rel := "manage_subscribers", subjType := "did", subjId := "did:plc:harbour-sender" }
+      , { label := "adversarial: outsider denied everything"
+          objType := "list", objId := "harbour-weekly", rel := "manage_subscribers", subjType := "did", subjId := "did:plc:mallory" }
+      ] }
 
-private def renderScenario (sc : RebacScenario) : String :=
-  let tuplesStr := String.intercalate "\n" (sc.tuples.map renderTuple)
-  let queriesStr := String.intercalate "\n" (sc.queries.map (renderQuery sc))
-  String.intercalate "\n"
-    [ "  {"
-    , s!"    name: \"{sc.name}\","
-    , s!"    model: \"{sc.modelName}\","
-    , "    tuples: ["
-    , tuplesStr
-    , "    ],"
-    , "    queries: ["
-    , queriesStr
-    , "    ],"
-    , "  },"
-    ]
+def allRebacScenarios : List RebacScenario :=
+  [harbourScenario, harbourCyclicParentScenario, teacmsScenario, plowScenario, listsScenario]
 
-private def renderMachineVectors (m : MachineSpec) : String :=
-  let pairs := m.states.flatMap fun st =>
-    m.events.map fun ev =>
-      let res := match step m st ev with
-        | some next => s!"\"{next}\""
-        | none => "null"
-      s!"      \{ state: \"{st}\", event: \"{ev}\", expected: {res} },"
-  String.intercalate "\n"
-    [ "  {"
-    , s!"    machine: \"{m.tsPrefix}\","
-    , "    vectors: ["
-    , String.intercalate "\n" pairs
-    , "    ],"
-    , "  },"
-    ]
-
-private structure RowTransitionCase where
+structure RowTransitionCase where
   label : String
-  kind : String -- "upsert" | "delete"
+  kind : String
   actorDid : String
   guardObjType : String
   guardRel : String
@@ -199,8 +233,9 @@ private structure RowTransitionCase where
   dbScope : Option String
   existingScope : Option String
   inputScope : Option String
+  deriving DecidableEq, Repr, BEq
 
-private def rowTransitionCases : List RowTransitionCase :=
+def rowTransitionCases : List RowTransitionCase :=
   [ { label := "insert into authorized tenant scope"
       kind := "upsert", actorDid := "did:plc:bob", guardObjType := "entity", guardRel := "moderator"
       pk := "job-new-1", dbHasRow := false, dbScope := none, existingScope := none, inputScope := some "acme" }
@@ -236,34 +271,7 @@ private def rowTransitionCases : List RowTransitionCase :=
       pk := "job-acme-1", dbHasRow := true, dbScope := some "acme", existingScope := some "acme", inputScope := none }
   ]
 
-private def renderOptStr : Option String → String
-  | none => "null"
-  | some s => s!"\"{s}\""
-
-private def renderRowTransitionVector (c : RowTransitionCase) : String :=
-  let store : Store := { model := harbourScenario.model, tuples := harbourScenario.tuples, systemId := "harbour" }
-  let db : RowStore := if c.dbHasRow then [{ pk := c.pk, scope := c.dbScope, rev := 1 }] else []
-  let actor : Subject := { subjType := "did", subjId := c.actorDid }
-  let op : MutationSpec :=
-    { name := s!"test_{c.kind}"
-      group := "DRT"
-      description := c.label
-      guardObjType := c.guardObjType
-      guardRel := c.guardRel
-      scopeCol := some "scope_id"
-      writes := [] }
-  let (allowed, nextScope) :=
-    if c.kind == "upsert" then
-      match stepUpsert store db actor op c.pk c.existingScope c.inputScope with
-      | none => (false, none)
-      | some db' => (true, (db'.lookup c.pk).bind (·.scope))
-    else
-      match stepDelete store db actor op c.pk c.existingScope c.inputScope with
-      | none => (false, none)
-      | some _ => (true, none)
-  s!"  \{ label: \"{c.label}\", kind: \"{c.kind}\", actorDid: \"{c.actorDid}\", guardObjType: \"{c.guardObjType}\", guardRel: \"{c.guardRel}\", pk: \"{c.pk}\", dbHasRow: {c.dbHasRow}, dbScope: {renderOptStr c.dbScope}, existingScope: {renderOptStr c.existingScope}, inputScope: {renderOptStr c.inputScope}, expectedAllowed: {allowed}, expectedNextScope: {renderOptStr nextScope} },"
-
-private structure ParentMintCase where
+structure ParentMintCase where
   label : String
   actorDid : String
   entityId : String
@@ -272,8 +280,9 @@ private structure ParentMintCase where
   relatedEntityKind : String
   probeEntityId : String
   probeRel : String
+  deriving DecidableEq, Repr, BEq
 
-private def parentMintCases : List ParentMintCase :=
+def parentMintCases : List ParentMintCase :=
   [ { label := "superadmin may link company under company"
       actorDid := "did:plc:jack", entityId := "acme", entityKind := "company"
       relatedEntityId := "technl", relatedEntityKind := "company"
@@ -296,108 +305,4 @@ private def parentMintCases : List ParentMintCase :=
       probeEntityId := "beta", probeRel := "moderator" }
   ]
 
-private def renderParentMintVector (c : ParentMintCase) : String :=
-  let store : Store := { model := harbourScenario.model, tuples := harbourScenario.tuples, systemId := "harbour" }
-  let actor : Subject := { subjType := "did", subjId := c.actorDid }
-  let allowed := canGrantParentTuple store actor c.entityId c.entityKind c.relatedEntityId c.relatedEntityKind
-  let probeBefore := check store actor c.probeRel { objType := "entity", objId := c.probeEntityId }
-  let probeAfter := match stepGrantParentTuple store actor c.entityId c.entityKind c.relatedEntityId c.relatedEntityKind with
-    | none => probeBefore
-    | some store' => check store' actor c.probeRel { objType := "entity", objId := c.probeEntityId }
-  s!"  \{ label: \"{c.label}\", actorDid: \"{c.actorDid}\", entityId: \"{c.entityId}\", entityKind: \"{c.entityKind}\", relatedEntityId: \"{c.relatedEntityId}\", relatedEntityKind: \"{c.relatedEntityKind}\", expectedAllowed: {allowed}, probeEntityId: \"{c.probeEntityId}\", probeRel: \"{c.probeRel}\", probeBefore: {probeBefore}, probeAfter: {probeAfter} },"
-
-def emitDrtVectorsTs : String :=
-  let rebacScenarios := [harbourScenario, teacmsScenario, plowScenario]
-  let rebacBody := String.intercalate "\n" (rebacScenarios.map renderScenario)
-  let machineBody := String.intercalate "\n" (Data.Machines.allMachines.map renderMachineVectors)
-  let rowTransBody := String.intercalate "\n" (rowTransitionCases.map renderRowTransitionVector)
-  let parentMintBody := String.intercalate "\n" (parentMintCases.map renderParentMintVector)
-  String.intercalate "\n"
-    [ "// AUTO-GENERATED by `mise run formal` from `formal/HarrhyFormal/Codegen/Drt.lean`."
-    , "// Cedar-style Differential Regression Testing (DRT) oracle vectors evaluated in Lean 4."
-    , ""
-    , "interface RebacDrtTuple {"
-    , "  readonly objectType: string;"
-    , "  readonly objectId: string;"
-    , "  readonly relation: string;"
-    , "  readonly subjectType: string;"
-    , "  readonly subjectId: string;"
-    , "  readonly subjectRelation?: string;"
-    , "}"
-    , ""
-    , "interface RebacDrtQuery {"
-    , "  readonly label: string;"
-    , "  readonly objectType: string;"
-    , "  readonly objectId: string;"
-    , "  readonly relation: string;"
-    , "  readonly subjectType: string;"
-    , "  readonly subjectId: string;"
-    , "  readonly expected: boolean;"
-    , "}"
-    , ""
-    , "export interface RebacDrtScenario {"
-    , "  readonly name: string;"
-    , "  readonly model: \"harbour\" | \"teacms\" | \"plow\";"
-    , "  readonly tuples: readonly RebacDrtTuple[];"
-    , "  readonly queries: readonly RebacDrtQuery[];"
-    , "}"
-    , ""
-    , "interface MachineDrtVector {"
-    , "  readonly state: string;"
-    , "  readonly event: string;"
-    , "  readonly expected: string | null;"
-    , "}"
-    , ""
-    , "export interface MachineDrtSuite {"
-    , "  readonly machine: " ++ String.intercalate " | " (Data.Machines.allMachines.map fun m => s!"\"{m.tsPrefix}\"") ++ ";"
-    , "  readonly vectors: readonly MachineDrtVector[];"
-    , "}"
-    , ""
-    , "export interface RowTransitionDrtVector {"
-    , "  readonly label: string;"
-    , "  readonly kind: \"upsert\" | \"delete\";"
-    , "  readonly actorDid: string;"
-    , "  readonly guardObjType: string;"
-    , "  readonly guardRel: string;"
-    , "  readonly pk: string;"
-    , "  readonly dbHasRow: boolean;"
-    , "  readonly dbScope: string | null;"
-    , "  readonly existingScope: string | null;"
-    , "  readonly inputScope: string | null;"
-    , "  readonly expectedAllowed: boolean;"
-    , "  readonly expectedNextScope: string | null;"
-    , "}"
-    , ""
-    , "export interface ParentMintDrtVector {"
-    , "  readonly label: string;"
-    , "  readonly actorDid: string;"
-    , "  readonly entityId: string;"
-    , "  readonly entityKind: string;"
-    , "  readonly relatedEntityId: string;"
-    , "  readonly relatedEntityKind: string;"
-    , "  readonly expectedAllowed: boolean;"
-    , "  readonly probeEntityId: string;"
-    , "  readonly probeRel: string;"
-    , "  readonly probeBefore: boolean;"
-    , "  readonly probeAfter: boolean;"
-    , "}"
-    , ""
-    , "export const REBAC_DRT_SCENARIOS: readonly RebacDrtScenario[] = ["
-    , rebacBody
-    , "];"
-    , ""
-    , "export const MACHINE_DRT_SUITES: readonly MachineDrtSuite[] = ["
-    , machineBody
-    , "];"
-    , ""
-    , "export const ROW_TRANSITION_DRT_VECTORS: readonly RowTransitionDrtVector[] = ["
-    , rowTransBody
-    , "];"
-    , ""
-    , "export const PARENT_MINT_DRT_VECTORS: readonly ParentMintDrtVector[] = ["
-    , parentMintBody
-    , "];"
-    , ""
-    ]
-
-end HarrhyFormal.Codegen.Drt
+end HarrhyFormal.Data.Drt

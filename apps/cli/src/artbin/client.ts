@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { slugify as slugifySegment } from "@harrhy/orbit/std";
-import { BASE_DOMAIN, SITE_BRANDS } from "../brand.gen.ts";
+import { BASE_DOMAIN, SITE_BRANDS } from "@harrhy/orbit/brand";
 
 export { slugifySegment };
 import {
@@ -9,7 +9,7 @@ import {
   loadConfig,
   type HarrhyAuthConfig,
 } from "../config.ts";
-import { ORB_CATALOG } from "../orb-catalog.gen.ts";
+import { ORB_CATALOG } from "@harrhy/orbit/catalog";
 
 const DEFAULT_ARTBIN_URL = `https://${SITE_BRANDS["hub:artbin"].subdomain}.${BASE_DOMAIN}`;
 const ARTBIN_CATALOG_ENTRY = ORB_CATALOG.find(

@@ -4,23 +4,20 @@ import test from "node:test";
 import { eq } from "drizzle-orm";
 import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import {
+  authorizeExistingRow,
   createNodeSqlStorage,
   createOrbDrizzle,
-  syncDrizzleSchema,
-} from "../src/do-sqlite.ts";
-import {
+  defineOrb,
+  isAuthorizedRow,
+  OrbAuthError,
+  OrbRuntime,
   PARENT_MINT_DRT_VECTORS,
   REBAC_DRT_SCENARIOS,
   ROW_TRANSITION_DRT_VECTORS,
-} from "../src/drt-vectors.gen.ts";
-import {
-  authorizeExistingRow,
-  isAuthorizedRow,
-  OrbAuthError,
+  syncDrizzleSchema,
   type AuthorizedRow,
   type OrbOperationSpec,
 } from "../src/index.ts";
-import { defineOrb, OrbRuntime } from "../src/orb.ts";
 import {
   createRebacStore,
   HARBOUR_REBAC_MODEL,

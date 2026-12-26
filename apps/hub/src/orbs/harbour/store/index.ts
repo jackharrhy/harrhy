@@ -65,6 +65,7 @@ const harbourOrb = defineOrb({
       entityKind: event.entityKind,
       entityId: event.entityId,
       scopeEntityId: resolveAuditScopeEntityId(event),
+      reason: event.reason ?? null,
       before: event.before,
       after: event.after,
     });

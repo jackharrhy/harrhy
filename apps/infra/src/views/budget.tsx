@@ -4,7 +4,7 @@ import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
 import { TelemetryIsland } from "../components/island.tsx";
 import { TelemetryPolicyList } from "../components/policy-card.tsx";
-import { EDGE_HOST } from "../hosts.gen.ts";
+import { EDGE_HOST } from "@harrhy/host";
 import type {
   TelemetryArchiveRow,
   TelemetryBudgetSnapshot,

@@ -12,7 +12,7 @@ import {
 import { tokens } from "@harrhy/ui/theme";
 import { css, on, type Handle } from "remix/component";
 import { gearShortLabel } from "../gears.ts";
-import { HOSTS } from "../hosts.gen.ts";
+import { HOSTS } from "@harrhy/host";
 import type { SourcePolicyRow, TelemetryStatsSnapshot } from "../store.ts";
 import type { TelemetryViewId, TelemetryWindowId } from "./format.ts";
 import type { TelemetryStudioStore } from "./studio-store.ts";

@@ -36,6 +36,17 @@ export interface NodeSqliteDatabase {
   exec(sql: string): unknown;
 }
 
+export type SqlWriteVerb = "INSERT" | "UPDATE" | "DELETE";
+
+export interface SqlWriteInfo {
+  readonly verb: SqlWriteVerb;
+  readonly table: string;
+}
+
+export interface NodeSqlStorageOptions {
+  readonly onSqlWrite?: (info: SqlWriteInfo) => void;
+}
+
 export type OrbStorageInput =
   | DurableSqlStorage
   | { readonly sql: DurableSqlStorage }
@@ -43,6 +54,92 @@ export type OrbStorageInput =
 
 const READER_SQL_RE = /^\s*(SELECT|PRAGMA|WITH|EXPLAIN)\b/i;
 const RETURNING_RE = /\bRETURNING\b/i;
+const INSERT_PREFIX_RE = /^(?:INSERT(?:\s+OR\s+\w+)?|REPLACE)\s+INTO\s+/i;
+const UPDATE_PREFIX_RE = /^UPDATE(?:\s+OR\s+\w+)?\s+/i;
+const DELETE_PREFIX_RE = /^DELETE\s+FROM\s+/i;
+
+function stripLeadingSqlTrivia(sql: string): string {
+  return sql.replace(/^(?:\s|--[^\r\n]*(?:\r?\n|$)|\/\*[\s\S]*?\*\/)+/, "");
+}
+
+function parseLeadingSqlIdent(
+  src: string,
+): { ident: string; rest: string } | null {
+  const s = src.trimStart();
+  if (s.startsWith('"')) {
+    let i = 1;
+    let out = "";
+    while (i < s.length) {
+      if (s[i] === '"') {
+        if (s[i + 1] === '"') {
+          out += '"';
+          i += 2;
+          continue;
+        }
+        return { ident: out, rest: s.slice(i + 1) };
+      }
+      out += s[i];
+      i += 1;
+    }
+    return null;
+  }
+  if (s.startsWith("`")) {
+    const end = s.indexOf("`", 1);
+    return end === -1
+      ? null
+      : { ident: s.slice(1, end), rest: s.slice(end + 1) };
+  }
+  if (s.startsWith("[")) {
+    const end = s.indexOf("]", 1);
+    return end === -1
+      ? null
+      : { ident: s.slice(1, end), rest: s.slice(end + 1) };
+  }
+  const match = /^([A-Za-z_][\w$]*)/.exec(s);
+  return match ? { ident: match[1]!, rest: s.slice(match[0].length) } : null;
+}
+
+function parseSqlTargetTable(afterVerb: string): string | null {
+  const first = parseLeadingSqlIdent(afterVerb);
+  if (!first) return null;
+  const afterFirst = first.rest.trimStart();
+  if (afterFirst.startsWith(".")) {
+    const second = parseLeadingSqlIdent(afterFirst.slice(1));
+    return second ? second.ident : null;
+  }
+  return first.ident;
+}
+
+function parseSqlWrite(statement: string): SqlWriteInfo | null {
+  const cleaned = stripLeadingSqlTrivia(statement);
+  const ins = INSERT_PREFIX_RE.exec(cleaned);
+  if (ins) {
+    const table = parseSqlTargetTable(cleaned.slice(ins[0].length));
+    return table ? { verb: "INSERT", table } : null;
+  }
+  const upd = UPDATE_PREFIX_RE.exec(cleaned);
+  if (upd) {
+    const table = parseSqlTargetTable(cleaned.slice(upd[0].length));
+    return table ? { verb: "UPDATE", table } : null;
+  }
+  const del = DELETE_PREFIX_RE.exec(cleaned);
+  if (del) {
+    const table = parseSqlTargetTable(cleaned.slice(del[0].length));
+    return table ? { verb: "DELETE", table } : null;
+  }
+  return null;
+}
+
+function notifySqlWrite(
+  statement: string,
+  onSqlWrite: ((info: SqlWriteInfo) => void) | undefined,
+): void {
+  if (!onSqlWrite) return;
+  const info = parseSqlWrite(statement);
+  if (info) {
+    onSqlWrite(info);
+  }
+}
 
 function isDurableSqlStorage(value: unknown): value is DurableSqlStorage {
   return (
@@ -71,6 +168,7 @@ function isStorageWrapper(
  */
 export function createNodeSqlStorage(
   db: NodeSqliteDatabase,
+  options?: NodeSqlStorageOptions,
 ): DurableSqlStorage {
   return {
     exec(query: string, ...bindings: unknown[]): DurableSqlCursor {
@@ -81,10 +179,14 @@ export function createNodeSqlStorage(
           .map((s) => s.trim())
           .filter(Boolean);
         if (statements.length > 1) {
+          for (const statement of statements) {
+            notifySqlWrite(statement, options?.onSqlWrite);
+          }
           db.exec(query);
           return makeCursor([], [], 0, 0);
         }
       }
+      notifySqlWrite(trimmed, options?.onSqlWrite);
       const stmt = db.prepare(query);
       const isReader =
         READER_SQL_RE.test(trimmed) || RETURNING_RE.test(trimmed);

@@ -29,4 +29,9 @@ theorem system_cross_db_refs_valid :
 theorem all_machines_have_valid_owner_orb :
     allMachines.all (fun m => hasNode harrhyNodes m.ownerOrb) = true := by decide
 
+/-- Every hub R2 bucket maps to a declared `.storage` topology node. -/
+theorem system_hub_buckets_valid :
+    hubBuckets.all (fun b =>
+      harrhyNodes.any (fun n => n.id == b.nodeId && n.tier == .storage)) = true := by decide
+
 end HarrhyFormal.Proofs.System

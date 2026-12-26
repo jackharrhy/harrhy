@@ -1,5 +1,9 @@
 import { createBrandUrlHelpers } from "@harrhy/ui/brand-tile";
-import { SITE_BRAND_IDS, SITE_BRANDS, type SiteBrandId } from "./brand.gen.ts";
+import {
+  SITE_BRAND_IDS,
+  SITE_BRANDS,
+  type SiteBrandId,
+} from "@harrhy/orbit/brand";
 
 export { type SiteBrandId };
 

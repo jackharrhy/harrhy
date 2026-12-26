@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   authorizeExistingRow,
   OrbAuthError,
@@ -49,10 +49,15 @@ const {
   harbourEventTags,
   harbourNewsTags,
   harbourImportedRecords,
-  harbourAuditLog,
 } = harbourSchema;
 
 const PARENT_RELATION_KINDS = new Set(["member", "alumni", "parent"]);
+
+function extractAuditReason(input: unknown): string | null {
+  if (!input || typeof input !== "object") return null;
+  const record = input as Record<string, unknown>;
+  return strOrNull(record.reason) ?? strOrNull(record.audit_reason);
+}
 
 function hasSystemEntityManagement(
   rebac: RebacStore | undefined,
@@ -178,6 +183,7 @@ function upsertAuthorizedEntityRelation(
     entityKind: "relation",
     entityId: `${target.row.entity_id}:${related.row.entity_id}:${input.relation_kind}`,
     scopeEntityId: target.row.entity_id,
+    reason: extractAuditReason(input),
     after: row,
   });
 }
@@ -684,7 +690,7 @@ export const harbourMutationMethods = {
         entityKind: "job",
         entityId: input.job_id,
         scopeEntityId: existing.entity_id,
-        reason: input.reason ?? null,
+        reason: extractAuditReason(input),
         before: { job_status: existing.job_status },
         after: { job_status: nextStatus, event: input.event },
       });
@@ -815,6 +821,7 @@ export const harbourMutationMethods = {
         entityKind: input.entityKind,
         entityId: input.entityId,
         scopeEntityId: authorizedTarget.row.owningEntityId ?? authorizedScope,
+        reason: extractAuditReason(input),
         after: { tagSlugs: cleanSlugs },
       });
     },
@@ -1190,32 +1197,7 @@ export function createHarbourMutations(params: {
     if (!(opName in HARBOUR_OPERATIONS)) {
       throw new Error(`Unknown HarbourOrb operation: ${opName}`);
     }
-    const auditReason = strOrNull(payload.audit_reason);
-    const result = await callMethod(actorDid, opName, payload);
-    if (auditReason) {
-      const latest = db
-        .select({
-          audit_id: harbourAuditLog.audit_id,
-          reason: harbourAuditLog.reason,
-        })
-        .from(harbourAuditLog)
-        .where(
-          and(
-            eq(harbourAuditLog.actor_did, actorDid),
-            eq(harbourAuditLog.action, opName),
-          ),
-        )
-        .orderBy(desc(harbourAuditLog.created_at))
-        .limit(1)
-        .get();
-      if (latest && !latest.reason) {
-        db.update(harbourAuditLog)
-          .set({ reason: auditReason })
-          .where(eq(harbourAuditLog.audit_id, latest.audit_id))
-          .run();
-      }
-    }
-    return result;
+    return callMethod(actorDid, opName, payload);
   }
 
   return {

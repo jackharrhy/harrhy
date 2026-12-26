@@ -1,6 +1,6 @@
 import { buildSystemSnapshot, type SystemSnapshot } from "./system.ts";
 import type { HostSample, HostSnapshot } from "./host.ts";
-import { EDGE_HOST, HOSTS } from "./hosts.gen.ts";
+import { EDGE_HOST, HOSTS } from "@harrhy/host";
 import {
   and,
   asc,

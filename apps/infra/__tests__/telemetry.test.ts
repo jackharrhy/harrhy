@@ -14,7 +14,7 @@ import {
 } from "../src/auth.ts";
 import { buildFireTally, loadFireTally } from "../src/fire-tally.ts";
 import { toAsn } from "../src/geo.ts";
-import { EDGE_HOST } from "../src/hosts.gen.ts";
+import { EDGE_HOST } from "@harrhy/host";
 import { createTelemetryMcpHandler } from "../src/mcp.ts";
 import { checkInfraCsrfOrigin, createTelemetryRouter } from "../src/router.tsx";
 import { createTelemetryStore, TelemetryOrb } from "../src/store.ts";

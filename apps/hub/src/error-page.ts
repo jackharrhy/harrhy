@@ -1,4 +1,4 @@
-import { BRANDS } from "./brand.gen.ts";
+import { BRANDS } from "@harrhy/orbit/brand";
 
 /**
  * Friendly 404 and 500 pages for hub apps that don't draw their own: the
