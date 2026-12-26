@@ -71,6 +71,7 @@ test("telemetry enrichment rounds geo coords, classifies UA/bots, and hashes dai
   const desktop = parseUserAgent(cfReq.headers.get("User-Agent"));
   assert.deepEqual(desktop, {
     browser: "Chrome",
+    browserVersion: "131",
     os: "macOS",
     device: "desktop",
     isBot: false,
@@ -100,10 +101,11 @@ test("telemetry enrichment rounds geo coords, classifies UA/bots, and hashes dai
   assert.ok(!hashA.includes("198.51.100.7"));
 });
 
-test("TELEMETRY_BEACON_JS stays under 1 KB and parses cleanly", () => {
+test("TELEMETRY_BEACON_JS stays under 3.5 KB and parses cleanly", () => {
+  const bytes = Buffer.byteLength(TELEMETRY_BEACON_JS, "utf8");
   assert.ok(
-    Buffer.byteLength(TELEMETRY_BEACON_JS, "utf8") < 1024,
-    `Expected beacon < 1024 bytes, got ${Buffer.byteLength(TELEMETRY_BEACON_JS, "utf8")}`,
+    bytes < 3584,
+    `Expected beacon < 3584 bytes (3.5 KB), got ${bytes}`,
   );
   assert.doesNotThrow(() => new Script(TELEMETRY_BEACON_JS));
 });

@@ -331,13 +331,20 @@ export function TelemetryStreamView(handle: Handle<TelemetryStreamViewProps>) {
             </select>
             <select name="kind" aria-label="Event kind">
               <option value="">All kinds</option>
-              {["request", "pageview", "vitals", "span", "job", "event"].map(
-                (val) => (
-                  <option key={val} value={val} selected={filters.kind === val}>
-                    {val}
-                  </option>
-                ),
-              )}
+              {[
+                "request",
+                "pageview",
+                "vitals",
+                "client_error",
+                "client_perf",
+                "span",
+                "job",
+                "event",
+              ].map((val) => (
+                <option key={val} value={val} selected={filters.kind === val}>
+                  {val}
+                </option>
+              ))}
             </select>
             <Input
               name="site"

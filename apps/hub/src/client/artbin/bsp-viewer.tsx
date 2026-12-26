@@ -2,6 +2,10 @@ import type { WorldSource } from "@harrhy/worldview-renderer";
 import type { BspFormat } from "@harrhy/worldview-renderer/core";
 import type { MapsViewElement } from "@harrhy/worldview-renderer/element";
 import { clientEntry, css, ref, type Handle } from "remix/component";
+import {
+  createRenderPerfTracker,
+  reportClientError,
+} from "../client-telemetry.ts";
 
 const ARTBIN_CLIENT_MODULE_URL = "/assets/artbin-client.js";
 
@@ -49,6 +53,10 @@ export const BspViewer = clientEntry(
                   (cause: unknown) => {
                     if (signal.aborted) return;
                     console.error("Maps: failed to initialize", cause);
+                    reportClientError(cause, {
+                      component: "artbin-bsp",
+                      source: handle.props.bspUrl,
+                    });
                     element.textContent =
                       "The interactive map could not be loaded.";
                     element.setAttribute("role", "alert");
@@ -74,6 +82,7 @@ async function mountMapsView(
   height: number,
   signal: AbortSignal,
 ): Promise<void> {
+  const initStart = performance.now();
   const { defineMapsViewElement } =
     await import("@harrhy/worldview-renderer/element");
   if (signal.aborted) return;
@@ -86,6 +95,22 @@ async function mountMapsView(
     "controls",
     props.format === "quake2-bsp38" ? "fly" : "walk",
   );
+  const perfTracker = createRenderPerfTracker({
+    engine: "webgpu",
+    component: "artbin-bsp",
+    canvas: mapsView.shadowRoot?.querySelector("canvas") ?? null,
+  });
+  mapsView.addEventListener("ready", () => {
+    perfTracker.setInitMs(performance.now() - initStart);
+    perfTracker.start();
+  });
+  mapsView.addEventListener("error", (event) => {
+    if (signal.aborted) return;
+    reportClientError(event.detail.error, {
+      component: "artbin-bsp",
+      source: props.bspUrl,
+    });
+  });
   mapsView.source = worldSource(props);
   mapsView.walkabilitySource = props.walkabilityUrl ?? null;
   mapsView.addEventListener("warning", (event) => {
@@ -97,7 +122,14 @@ async function mountMapsView(
     mapsView.walkabilityVisible = !mapsView.walkabilityVisible;
   });
   mount.appendChild(mapsView);
-  signal.addEventListener("abort", () => mapsView.remove(), { once: true });
+  signal.addEventListener(
+    "abort",
+    () => {
+      perfTracker.dispose();
+      mapsView.remove();
+    },
+    { once: true },
+  );
 }
 
 function worldSource(props: BspViewerProps): WorldSource {

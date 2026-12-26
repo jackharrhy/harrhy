@@ -214,6 +214,8 @@ export const hubCrossOriginGuard = createCrossOriginGuard({
   cookiePattern: SESSION_COOKIE_RE,
   insecureBypassPatterns: [
     "/_telemetry/vitals",
+    "/_telemetry/error",
+    "/_telemetry/perf",
     "/api/contact",
     "/api/guestbook",
     "/api/subscribe",

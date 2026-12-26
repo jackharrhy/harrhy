@@ -10,6 +10,7 @@ export interface RequestGeoInfo {
 
 export interface ParsedUserAgent {
   browser: string;
+  browserVersion: string;
   os: string;
   device: "desktop" | "mobile" | "tablet" | "bot";
   isBot: boolean;
@@ -190,6 +191,7 @@ export function parseUserAgent(rawUa: string | null): ParsedUserAgent {
   if (!ua) {
     return {
       browser: "Empty UA",
+      browserVersion: "",
       os: "CLI / Script",
       device: "bot",
       isBot: true,
@@ -199,6 +201,7 @@ export function parseUserAgent(rawUa: string | null): ParsedUserAgent {
     if (sig.pattern.test(ua)) {
       return {
         browser: sig.name,
+        browserVersion: "",
         os: sig.category,
         device: "bot",
         isBot: true,
@@ -206,21 +209,62 @@ export function parseUserAgent(rawUa: string | null): ParsedUserAgent {
     }
   }
   if (BOT_RE.test(ua)) {
-    return { browser: "Other Bot", os: "Bot", device: "bot", isBot: true };
+    return {
+      browser: "Other Bot",
+      browserVersion: "",
+      os: "Bot",
+      device: "bot",
+      isBot: true,
+    };
   }
 
   let browser = "Other";
-  if (/Edg\//i.test(ua)) browser = "Edge";
-  else if (/OPR\/|Opera/i.test(ua)) browser = "Opera";
-  else if (/Firefox\//i.test(ua)) browser = "Firefox";
-  else if (/Chrome\/|CriOS\//i.test(ua)) browser = "Chrome";
-  else if (/Safari\//i.test(ua)) browser = "Safari";
+  let major = "";
+  let m: RegExpExecArray | null = null;
+  if ((m = /\bMSIE\s+(\d+)/i.exec(ua))) {
+    browser = "IE";
+    major = m[1]!;
+  } else if (/Trident\//i.test(ua)) {
+    browser = "IE";
+    major =
+      /\brv:(\d+)/i.exec(ua)?.[1] ?? (/Trident\/7\./i.test(ua) ? "11" : "");
+  } else if ((m = /\bEdg(?:e|A|iOS)?\/(\d+)/i.exec(ua)) || /Edg\//i.test(ua)) {
+    browser = "Edge";
+    major = m?.[1] ?? "";
+  } else if ((m = /\bOPR\/(\d+)/i.exec(ua)) || /OPR\/|Opera/i.test(ua)) {
+    browser = "Opera";
+    major =
+      m?.[1] ??
+      /\bVersion\/(\d+)/i.exec(ua)?.[1] ??
+      /\bOpera[\s/](\d+)/i.exec(ua)?.[1] ??
+      "";
+  } else if (
+    (m = /\b(?:Firefox|FxiOS)\/(\d+)/i.exec(ua)) ||
+    /Firefox\/|FxiOS\//i.test(ua)
+  ) {
+    browser = "Firefox";
+    major = m?.[1] ?? "";
+  } else if (
+    (m = /\b(?:Chrome|CriOS)\/(\d+)/i.exec(ua)) ||
+    /Chrome\/|CriOS\//i.test(ua)
+  ) {
+    browser = "Chrome";
+    major = m?.[1] ?? "";
+  } else if (/Safari\//i.test(ua)) {
+    browser = "Safari";
+    major =
+      /\bVersion\/(\d+)/i.exec(ua)?.[1] ??
+      /\bCPU (?:iPhone )?OS (\d+)_/i.exec(ua)?.[1] ??
+      "";
+  }
+
+  const browserVersion = browser === "Other" ? "" : major;
 
   let os = "Other";
   if (/iPhone|iPad|iPod/i.test(ua)) os = "iOS";
   else if (/Android/i.test(ua)) os = "Android";
   else if (/Mac OS X|Macintosh/i.test(ua)) os = "macOS";
-  else if (/Windows NT/i.test(ua)) os = "Windows";
+  else if (/Windows NT|Win64|WOW64/i.test(ua)) os = "Windows";
   else if (/Linux/i.test(ua)) os = "Linux";
 
   const device: ParsedUserAgent["device"] = /iPad|Tablet/i.test(ua)
@@ -229,7 +273,7 @@ export function parseUserAgent(rawUa: string | null): ParsedUserAgent {
       ? "mobile"
       : "desktop";
 
-  return { browser, os, device, isBot: false };
+  return { browser, browserVersion, os, device, isBot: false };
 }
 
 export function extractRefererHost(
@@ -362,8 +406,9 @@ export async function fetchSiteAnalyticsFromTelemetry(
 }
 
 /**
- * Tiny (~900 B) privacy-first Core Web Vitals & viewport beacon for public sites.
- * Zero cookies, zero storage, zero PII — fires once on pagehide via sendBeacon.
+ * Compact (~2.5 KB), ES5-compatible, privacy-first telemetry beacon for public sites.
+ * Zero cookies, zero storage, zero PII — reports Core Web Vitals, uncaught JS /
+ * resource errors, and opt-in WebGL/WebGPU/MapLibre render performance samples.
  */
 export const TELEMETRY_BEACON_OPT_OUT_HEADER = "X-Telemetry-Beacon";
 
@@ -419,4 +464,4 @@ export async function injectTelemetryBeacon(
   });
 }
 
-export const TELEMETRY_BEACON_JS = `(()=>{if(navigator.doNotTrack==="1")return;let lcp=null,inp=null,cls=0,sent=false;const obs=(t,fn)=>{try{const o=new PerformanceObserver(l=>{for(const e of l.getEntries())fn(e)});o.observe({type:t,buffered:true})}catch{}};obs("largest-contentful-paint",e=>{lcp=Math.round(e.startTime)});obs("layout-shift",e=>{if(!e.hadRecentInput)cls+=e.value});obs("event",e=>{const d=Math.round(e.duration);if(d>0&&(inp===null||d>inp))inp=d});const vp=()=>{const w=window.innerWidth;return w<640?"mobile":w<1024?"tablet":w<1440?"desktop":"wide"};const send=()=>{if(sent)return;sent=true;const body=JSON.stringify({path:location.pathname||"/",viewport:vp(),lcp,inp,cls:Math.round(cls*1000)/1000});try{if(!navigator.sendBeacon("/_telemetry/vitals",new Blob([body],{type:"application/json"}))){fetch("/_telemetry/vitals",{method:"POST",headers:{"Content-Type":"application/json"},body,keepalive:true})}}catch{}};addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")send()});addEventListener("pagehide",send);})();`;
+export const TELEMETRY_BEACON_JS = `(function(){var W=window,N=W.navigator||{},R=Math.round,J="application/json";if(N.doNotTrack==="1")return;var lcp=null,inp=null,cls=0,vs=0,ec=0,seen={},pc=0,ext=/(?:chrome|moz|safari(?:-web)?)-extension:\\/\\//i;function S(v){return v==null?"":String(v)}function io(v){return!!v&&typeof v==="object"}function cl(s){return typeof s==="string"?s.split("?")[0].split("#")[0]:""}function pt(){return cl(W.location&&W.location.pathname)||"/"}function vp(){var w=W.innerWidth||0;return w<640?"mobile":w<1024?"tablet":w<1440?"desktop":"wide"}function tx(k,d){var u="/_telemetry/"+k,b=JSON.stringify(d);try{if(N.sendBeacon&&W.Blob&&N.sendBeacon(u,new W.Blob([b],{type:J})))return;if(W.fetch){var p=W.fetch(u,{method:"POST",headers:{"Content-Type":J},body:b,keepalive:!0});if(p&&p.catch)p.catch(function(){});return}if(W.XMLHttpRequest){var x=new W.XMLHttpRequest();x.open("POST",u,!0);x.setRequestHeader("Content-Type",J);x.send(b)}}catch(e){}}function ob(t,fn){try{var o=new W.PerformanceObserver(function(l){var a=l.getEntries();for(var i=0;i<a.length;i++)fn(a[i])});o.observe({type:t,buffered:!0})}catch(e){}}ob("largest-contentful-paint",function(e){lcp=R(e.startTime)});ob("layout-shift",function(e){if(!e.hadRecentInput)cls+=e.value});ob("event",function(e){var d=R(e.duration);if(d>0&&(inp===null||d>inp))inp=d});function sv(){if(vs)return;vs=1;tx("vitals",{path:pt(),viewport:vp(),lcp:lcp,inp:inp,cls:R(cls*1000)/1000})}function on(t,fn,c){if(W.addEventListener)W.addEventListener(t,fn,!!c)}on("visibilitychange",function(){if(W.document&&W.document.visibilityState==="hidden")sv()});on("pagehide",sv);function se(ty,m,sr,ln,co,st,cp){if(ec>=5)return;ty=S(ty||"Error").slice(0,80);m=S(m).slice(0,300);sr=cl(sr).slice(0,300);st=S(st).slice(0,1500);if((!m&&!sr)||m.indexOf("ResizeObserver loop")!==-1||((m==="Script error."||m==="Script error")&&!sr)||ext.test(sr)||(!sr&&(ext.test(st)||ext.test(m))))return;var l=typeof ln==="number"&&ln>=0?Math.floor(ln):null,c=typeof co==="number"&&co>=0?Math.floor(co):null,k=ty+"|"+m+"|"+sr+"|"+(l==null?"":l);if(seen[k])return;seen[k]=1;ec++;var d={path:pt(),viewport:vp(),type:ty,message:m};if(sr)d.source=sr;if(l!=null)d.line=l;if(c!=null)d.col=c;if(st)d.stack=st;if(cp)d.component=S(cp).slice(0,64);tx("error",d)}on("error",function(e){var el=e&&e.target;if(!el||el===W||!el.tagName)return;var tg=S(el.tagName).toUpperCase();if(tg==="SCRIPT"||tg==="VIDEO"||tg==="AUDIO"||(tg==="LINK"&&S(el.rel).toLowerCase().indexOf("stylesheet")!==-1)){var u=el.src||el.href||"";if(u)se("ResourceError","Failed to load "+tg.toLowerCase(),u)}},!0);on("error",function(e){if(!e||(e.target&&e.target!==W&&e.target.tagName))return;var r=e.error,o=io(r);se((o&&r.name)||"Error",(o&&r.message)||e.message||S(r),e.filename||"",e.lineno,e.colno,(o&&r.stack)||"")});on("unhandledrejection",function(e){var r=e?e.reason:null,o=io(r),n=o?S(r.name):"",m=o?S(r.message):"";se("UnhandledRejection",o?(n&&m&&n!=="Error"&&m.indexOf(n)!==0?n+": "+m:m||n||"Unhandled rejection"):(r==null?"Unhandled rejection":S(r)),"",null,null,(o&&r.stack)||"")});W.__harrhyReportError=function(r,x){x=x||{};var o=io(r);se(x.type||(o&&r.name)||"Error",o&&r.message?S(r.message):S(r||"Unknown error"),x.source||"",x.line,x.col,(o&&r.stack)||"",x.component)};W.__harrhyReportPerf=function(m){if(pc>=3||!io(m))return;pc++;var d={},k;for(k in m)if(Object.prototype.hasOwnProperty.call(m,k))d[k]=m[k];d.path=cl(m.path)||pt();d.viewport=m.viewport||vp();tx("perf",d)};})();`;

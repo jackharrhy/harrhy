@@ -19,6 +19,7 @@ import {
   type TelemetryArchiveRow,
   type TelemetryBubbleUpDimension,
   type TelemetryBudgetSnapshot,
+  type TelemetryClientHealthSummary,
   type TelemetryFlushResult,
   type TelemetryGeoPulse,
   type VisitorPlace,
@@ -103,6 +104,13 @@ export class InfraOrbObject extends DurableObject<TelemetryEnv> {
     days?: number;
   }): Promise<TelemetryAnalyticsSnapshot> {
     return this.store.getAnalytics(params);
+  }
+
+  async getClientHealthSummary(
+    sinceMs?: number,
+    siteId?: string,
+  ): Promise<TelemetryClientHealthSummary> {
+    return this.store.getClientHealthSummary(sinceMs, siteId);
   }
 
   async getTopology(params?: {

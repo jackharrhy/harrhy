@@ -278,7 +278,13 @@ export async function runHubRequestLog(
   const parsedUa = parseUserAgent(request.headers.get("User-Agent"));
   const ua =
     !parsedUa.isBot && isActiveTripwirePath(url.pathname)
-      ? { browser: "Scanner", os: "Probe", device: "bot" as const, isBot: true }
+      ? {
+          browser: "Scanner",
+          browserVersion: "",
+          os: "Probe",
+          device: "bot" as const,
+          isBot: true,
+        }
       : parsedUa;
   const refererHost = extractRefererHost(request, url.hostname);
   const refererUrl = extractRefererUrl(request, url.hostname);
@@ -306,6 +312,7 @@ export async function runHubRequestLog(
     ...(geo.lat !== null ? { "geo.lat": geo.lat } : {}),
     ...(geo.lng !== null ? { "geo.lng": geo.lng } : {}),
     "ua.browser": ua.browser,
+    ...(ua.browserVersion ? { "ua.browser_version": ua.browserVersion } : {}),
     "ua.os": ua.os,
     "ua.device": ua.device,
     is_bot: ua.isBot,

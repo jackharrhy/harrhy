@@ -30,6 +30,54 @@ const pillStyles = css({
   },
 });
 
+export type AnalyticsTabId = "traffic" | "client" | "firewall";
+
+const tabRowStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  gap: "0.4rem",
+  alignItems: "center",
+  marginBottom: "0.75rem",
+});
+
+export function AnalyticsTabBar(
+  handle: Handle<{
+    activeTab: AnalyticsTabId;
+    siteId: string;
+    days: number;
+  }>,
+) {
+  return () => {
+    const { activeTab, siteId, days } = handle.props;
+    const encodedSite = encodeURIComponent(siteId);
+    return (
+      <div mix={tabRowStyles}>
+        <a
+          href={`/analytics?site=${encodedSite}&days=${days}`}
+          data-active={activeTab === "traffic" ? "true" : "false"}
+          mix={pillStyles}
+        >
+          Traffic
+        </a>
+        <a
+          href={`/analytics?tab=client&site=${encodedSite}&days=${days}`}
+          data-active={activeTab === "client" ? "true" : "false"}
+          mix={pillStyles}
+        >
+          Client Health
+        </a>
+        <a
+          href={`/analytics?tab=firewall&days=${days}`}
+          data-active={activeTab === "firewall" ? "true" : "false"}
+          mix={pillStyles}
+        >
+          Firewall Tally
+        </a>
+      </div>
+    );
+  };
+}
+
 export function TelemetryAnalyticsView(
   handle: Handle<{ analytics: TelemetryAnalyticsSnapshot }>,
 ) {

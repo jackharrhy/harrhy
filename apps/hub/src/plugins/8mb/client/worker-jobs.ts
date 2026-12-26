@@ -1,3 +1,4 @@
+import { reportClientError } from "../../../client/client-telemetry.ts";
 import { diagnosticReason } from "./diagnostics.ts";
 import { conversionAdvice, timeLabel } from "./domain.ts";
 import type {
@@ -25,7 +26,7 @@ export function startInspectWorker(cb: InspectJobCallbacks): Worker {
   const worker = runtime.createMediaWorker();
   let currentMeta: Metadata | undefined;
 
-  worker.addEventListener("error", () => {
+  worker.addEventListener("error", (event) => {
     if (!isCurrent(worker)) return;
     runtime.reportDiagnostic({
       stage: "inspect",
@@ -34,6 +35,10 @@ export function startInspectWorker(cb: InspectJobCallbacks): Worker {
       file,
       meta: currentMeta,
     });
+    reportClientError(
+      event.error ?? new Error(event.message || "Media inspect worker stopped"),
+      { component: "8mb-worker", type: "WorkerError" },
+    );
     cb.onWorkerCrash();
   });
 
@@ -125,6 +130,10 @@ export function startExportWorker(cb: ExportJobCallbacks): {
     if (!isCurrent(worker)) return;
     stopTimer();
     report("failed", "worker-stopped");
+    reportClientError(
+      event.error ?? new Error(event.message || "Media export worker stopped"),
+      { component: "8mb-worker", type: "WorkerError" },
+    );
     cb.onFailed(
       `The export stopped unexpectedly. Please retry. ${event.message}`,
     );

@@ -243,6 +243,72 @@ export interface TelemetryGeoPulse {
   durationMs: number | null;
 }
 
+interface ClientErrorGroup {
+  host: string;
+  siteId: string;
+  errorType: string;
+  errorMessage: string;
+  httpRoute: string;
+  component: string;
+  count: number;
+  firstSeenMs: number;
+  lastSeenMs: number;
+  browsers: string[];
+  devices: string[];
+  sampleStack: string | null;
+  sampleSource: string | null;
+  latestTraceId: string | null;
+}
+
+interface ClientPerfBreakdownItem {
+  gpu: string;
+  browser: string;
+  device: string;
+  samples: number;
+  avgFps: number;
+  p95FrameMs: number;
+  slowSessions: number;
+}
+
+export interface ClientPerfGroup {
+  component: string;
+  engine: string;
+  host: string;
+  siteId: string;
+  samples: number;
+  avgFps: number;
+  p95FrameMs: number;
+  avgJankPct: number;
+  avgInitMs: number | null;
+  totalSampleS: number;
+  slowSessions: number;
+  lastSeenMs: number;
+  latestTraceId: string | null;
+  topGpus: Array<{ gpu: string; samples: number; avgFps: number }>;
+  topBrowsers: Array<{ browser: string; samples: number; avgFps: number }>;
+  breakdown: ClientPerfBreakdownItem[];
+  slowestProfile: {
+    label: string;
+    avgFps: number;
+    p95FrameMs: number;
+    samples: number;
+  } | null;
+}
+
+export interface TelemetryClientHealthSummary {
+  sinceMs: number;
+  siteId: string;
+  sites: string[];
+  totals: {
+    totalErrors: number;
+    uniqueErrorGroups: number;
+    perfSamples: number;
+    slowSessions: number;
+  };
+  errors: ClientErrorGroup[];
+  perf: ClientPerfGroup[];
+}
+
 export interface TelemetryBudgetSnapshot {
   databaseSizeBytes: number;
   softCapStorageBytes: number;
@@ -454,6 +520,78 @@ function parseRawJsonSafe(raw: string): Record<string, unknown> {
     // Fall back to empty payload object
   }
   return {};
+}
+
+function attrStr(attrs: Record<string, unknown>, ...keys: string[]): string {
+  for (const k of keys) {
+    const v = attrs[k];
+    if (typeof v === "string" && v.trim().length > 0) return v.trim();
+    if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  }
+  return "";
+}
+
+function attrNum(
+  attrs: Record<string, unknown>,
+  ...keys: string[]
+): number | null {
+  for (const k of keys) {
+    const v = attrs[k];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v === "string" && v.trim().length > 0) {
+      const n = Number(v);
+      if (Number.isFinite(n)) return n;
+    }
+  }
+  return null;
+}
+
+function formatBrowserVersion(
+  uaBrowser: string,
+  browserVersion: string,
+): string {
+  const b = uaBrowser.trim();
+  const v = browserVersion.trim();
+  if (b && v) return `${b} ${v}`;
+  return b || v;
+}
+
+function formatOsDevice(uaOs: string, uaDevice: string): string {
+  const os = uaOs.trim();
+  const dev = uaDevice.trim();
+  if (os && dev) return `${os} / ${dev}`;
+  return os || dev;
+}
+
+function formatClientSource(attrs: Record<string, unknown>): string | null {
+  const src = attrStr(attrs, "client.source");
+  if (!src) return null;
+  const line = attrNum(attrs, "client.line");
+  const col = attrNum(attrs, "client.col");
+  if (line !== null && col !== null) {
+    return `${src}:${Math.trunc(line)}:${Math.trunc(col)}`;
+  }
+  if (line !== null) {
+    return `${src}:${Math.trunc(line)}`;
+  }
+  return src;
+}
+
+function roundOneDecimal(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function meanRounded(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  let sum = 0;
+  for (const v of values) sum += v;
+  return roundOneDecimal(sum / values.length);
+}
+
+function sortCountMapKeys(counts: Map<string, number>): string[] {
+  return [...counts.entries()]
+    .toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([k]) => k);
 }
 
 function utcDayString(ms: number): string {
@@ -2013,6 +2151,424 @@ export function createTelemetryStore<TPrincipal = unknown>(
     };
   }
 
+  async function getClientHealthSummary(
+    sinceMs = Date.now() - 14 * 24 * 60 * 60 * 1000,
+    siteId = "all",
+  ): Promise<TelemetryClientHealthSummary> {
+    await runtime.ensureMigrated();
+    const normalizedSince = Number.isFinite(sinceMs)
+      ? Math.trunc(sinceMs)
+      : Date.now() - 14 * 24 * 60 * 60 * 1000;
+    const normalizedSite = siteId.trim() || "all";
+
+    const windowWhere = and(
+      gte(telemetryEvents.ts, normalizedSince),
+      inArray(telemetryEvents.event_kind, ["client_error", "client_perf"]),
+    );
+    const filteredWhere =
+      normalizedSite === "all"
+        ? windowWhere
+        : and(windowWhere, eq(telemetryEvents.site_id, normalizedSite));
+
+    const siteRows = db
+      .selectDistinct({ site_id: telemetryEvents.site_id })
+      .from(telemetryEvents)
+      .where(and(windowWhere, ne(telemetryEvents.site_id, "")))
+      .orderBy(asc(telemetryEvents.site_id))
+      .all();
+
+    const rows = db
+      .select({
+        ts: telemetryEvents.ts,
+        event_kind: telemetryEvents.event_kind,
+        trace_id: telemetryEvents.trace_id,
+        http_route: telemetryEvents.http_route,
+        site_id: telemetryEvents.site_id,
+        error_type: telemetryEvents.error_type,
+        error_message: telemetryEvents.error_message,
+        ua_browser: telemetryEvents.ua_browser,
+        ua_os: telemetryEvents.ua_os,
+        ua_device: telemetryEvents.ua_device,
+        raw_json: telemetryEvents.raw_json,
+      })
+      .from(telemetryEvents)
+      .where(filteredWhere)
+      .orderBy(desc(telemetryEvents.ts), desc(rowidCol))
+      .limit(10_000)
+      .all();
+
+    interface ErrorAcc {
+      host: string;
+      siteId: string;
+      errorType: string;
+      errorMessage: string;
+      httpRoute: string;
+      component: string;
+      count: number;
+      firstSeenMs: number;
+      lastSeenMs: number;
+      browserCounts: Map<string, number>;
+      deviceCounts: Map<string, number>;
+      sampleStack: string | null;
+      sampleSource: string | null;
+      latestTraceId: string | null;
+    }
+
+    interface PerfBreakdownAcc {
+      gpu: string;
+      browser: string;
+      device: string;
+      samples: number;
+      fpsValues: number[];
+      frameP95Values: number[];
+      slowSessions: number;
+    }
+
+    interface PerfAcc {
+      component: string;
+      engine: string;
+      host: string;
+      siteId: string;
+      samples: number;
+      fpsValues: number[];
+      frameP95Values: number[];
+      jankValues: number[];
+      initValues: number[];
+      totalSampleS: number;
+      slowSessions: number;
+      lastSeenMs: number;
+      latestTraceId: string | null;
+      gpuMap: Map<string, { samples: number; fpsValues: number[] }>;
+      browserMap: Map<string, { samples: number; fpsValues: number[] }>;
+      breakdownMap: Map<string, PerfBreakdownAcc>;
+    }
+
+    const errorMap = new Map<string, ErrorAcc>();
+    const perfMap = new Map<string, PerfAcc>();
+    let totalErrors = 0;
+    let perfSamples = 0;
+    let totalSlowSessions = 0;
+
+    for (const row of rows) {
+      const attrs = parseRawJsonSafe(row.raw_json);
+      const host = attrStr(attrs, "http.host") || row.site_id || "";
+      const browserLabel = formatBrowserVersion(
+        row.ua_browser,
+        attrStr(attrs, "ua.browser_version"),
+      );
+      const deviceLabel = formatOsDevice(row.ua_os, row.ua_device);
+
+      if (row.event_kind === "client_error") {
+        totalErrors += 1;
+        const errorType =
+          row.error_type || attrStr(attrs, "error.type") || "Error";
+        const errorMessage =
+          row.error_message ||
+          (typeof attrs["error.message"] === "string"
+            ? attrs["error.message"]
+            : "") ||
+          "(no message)";
+        const httpRoute = row.http_route || "/";
+        const component = attrStr(attrs, "client.component");
+        const key = JSON.stringify([
+          host,
+          errorType,
+          errorMessage,
+          httpRoute,
+          component,
+        ]);
+
+        let acc = errorMap.get(key);
+        if (!acc) {
+          acc = {
+            host,
+            siteId: row.site_id,
+            errorType,
+            errorMessage,
+            httpRoute,
+            component,
+            count: 0,
+            firstSeenMs: row.ts,
+            lastSeenMs: row.ts,
+            browserCounts: new Map(),
+            deviceCounts: new Map(),
+            sampleStack: null,
+            sampleSource: null,
+            latestTraceId: null,
+          };
+          errorMap.set(key, acc);
+        }
+
+        acc.count += 1;
+        if (row.ts < acc.firstSeenMs) acc.firstSeenMs = row.ts;
+        if (row.ts > acc.lastSeenMs) acc.lastSeenMs = row.ts;
+        if (!acc.siteId && row.site_id) acc.siteId = row.site_id;
+        if (browserLabel) {
+          acc.browserCounts.set(
+            browserLabel,
+            (acc.browserCounts.get(browserLabel) ?? 0) + 1,
+          );
+        }
+        if (deviceLabel) {
+          acc.deviceCounts.set(
+            deviceLabel,
+            (acc.deviceCounts.get(deviceLabel) ?? 0) + 1,
+          );
+        }
+        if (acc.latestTraceId === null && row.trace_id) {
+          acc.latestTraceId = row.trace_id;
+        }
+        if (acc.sampleStack === null) {
+          const stack = attrStr(attrs, "client.stack");
+          if (stack) acc.sampleStack = stack;
+        }
+        if (acc.sampleSource === null) {
+          const src = formatClientSource(attrs);
+          if (src) acc.sampleSource = src;
+        }
+        continue;
+      }
+
+      if (row.event_kind === "client_perf") {
+        perfSamples += 1;
+        const component =
+          attrStr(attrs, "perf.component", "client.component") || "unknown";
+        const engine = attrStr(attrs, "perf.engine") || "unknown";
+        const fpsAvg = attrNum(attrs, "perf.fps_avg");
+        const frameP95Ms = attrNum(attrs, "perf.frame_p95_ms");
+        const jankPct = attrNum(attrs, "perf.jank_pct");
+        const initMs = attrNum(attrs, "perf.init_ms");
+        const sampleS = attrNum(attrs, "perf.sample_s");
+        const gpu = attrStr(attrs, "perf.gpu");
+
+        const isSlow =
+          (fpsAvg !== null && fpsAvg < 30) ||
+          (frameP95Ms !== null && frameP95Ms > 50);
+        if (isSlow) totalSlowSessions += 1;
+
+        const key = JSON.stringify([component, engine, host]);
+        let acc = perfMap.get(key);
+        if (!acc) {
+          acc = {
+            component,
+            engine,
+            host,
+            siteId: row.site_id,
+            samples: 0,
+            fpsValues: [],
+            frameP95Values: [],
+            jankValues: [],
+            initValues: [],
+            totalSampleS: 0,
+            slowSessions: 0,
+            lastSeenMs: row.ts,
+            latestTraceId: null,
+            gpuMap: new Map(),
+            browserMap: new Map(),
+            breakdownMap: new Map(),
+          };
+          perfMap.set(key, acc);
+        }
+
+        acc.samples += 1;
+        if (row.ts > acc.lastSeenMs) acc.lastSeenMs = row.ts;
+        if (!acc.siteId && row.site_id) acc.siteId = row.site_id;
+        if (acc.latestTraceId === null && row.trace_id) {
+          acc.latestTraceId = row.trace_id;
+        }
+        if (fpsAvg !== null) acc.fpsValues.push(fpsAvg);
+        if (frameP95Ms !== null) acc.frameP95Values.push(frameP95Ms);
+        if (jankPct !== null) acc.jankValues.push(jankPct);
+        if (initMs !== null) acc.initValues.push(initMs);
+        if (sampleS !== null && sampleS > 0) acc.totalSampleS += sampleS;
+        if (isSlow) acc.slowSessions += 1;
+
+        if (gpu) {
+          const gEntry = acc.gpuMap.get(gpu) ?? { samples: 0, fpsValues: [] };
+          gEntry.samples += 1;
+          if (fpsAvg !== null) gEntry.fpsValues.push(fpsAvg);
+          acc.gpuMap.set(gpu, gEntry);
+        }
+        if (browserLabel) {
+          const bEntry = acc.browserMap.get(browserLabel) ?? {
+            samples: 0,
+            fpsValues: [],
+          };
+          bEntry.samples += 1;
+          if (fpsAvg !== null) bEntry.fpsValues.push(fpsAvg);
+          acc.browserMap.set(browserLabel, bEntry);
+        }
+
+        const bGpu = gpu || "Unknown GPU";
+        const bBrowser = browserLabel || "Unknown Browser";
+        const bDevice = deviceLabel || "Unknown OS";
+        const bKey = JSON.stringify([bGpu, bBrowser, bDevice]);
+        let bAcc = acc.breakdownMap.get(bKey);
+        if (!bAcc) {
+          bAcc = {
+            gpu: bGpu,
+            browser: bBrowser,
+            device: bDevice,
+            samples: 0,
+            fpsValues: [],
+            frameP95Values: [],
+            slowSessions: 0,
+          };
+          acc.breakdownMap.set(bKey, bAcc);
+        }
+        bAcc.samples += 1;
+        if (fpsAvg !== null) bAcc.fpsValues.push(fpsAvg);
+        if (frameP95Ms !== null) bAcc.frameP95Values.push(frameP95Ms);
+        if (isSlow) bAcc.slowSessions += 1;
+      }
+    }
+
+    const errors: ClientErrorGroup[] = [...errorMap.values()]
+      .map((acc) => ({
+        host: acc.host,
+        siteId: acc.siteId,
+        errorType: acc.errorType,
+        errorMessage: acc.errorMessage,
+        httpRoute: acc.httpRoute,
+        component: acc.component,
+        count: acc.count,
+        firstSeenMs: acc.firstSeenMs,
+        lastSeenMs: acc.lastSeenMs,
+        browsers: sortCountMapKeys(acc.browserCounts),
+        devices: sortCountMapKeys(acc.deviceCounts),
+        sampleStack: acc.sampleStack,
+        sampleSource: acc.sampleSource,
+        latestTraceId: acc.latestTraceId,
+      }))
+      .toSorted((a, b) => b.count - a.count || b.lastSeenMs - a.lastSeenMs);
+
+    const perf: ClientPerfGroup[] = [...perfMap.values()]
+      .map((acc) => {
+        const sortedP95 = acc.frameP95Values.toSorted((a, b) => a - b);
+        const topGpus = [...acc.gpuMap.entries()]
+          .map(([gpu, g]) => ({
+            gpu,
+            samples: g.samples,
+            avgFps: meanRounded(g.fpsValues),
+          }))
+          .toSorted((a, b) => b.samples - a.samples || a.avgFps - b.avgFps)
+          .slice(0, 6);
+
+        const topBrowsers = [...acc.browserMap.entries()]
+          .map(([browser, b]) => ({
+            browser,
+            samples: b.samples,
+            avgFps: meanRounded(b.fpsValues),
+          }))
+          .toSorted((a, b) => b.samples - a.samples || a.avgFps - b.avgFps)
+          .slice(0, 6);
+
+        const breakdown: ClientPerfBreakdownItem[] = [
+          ...acc.breakdownMap.values(),
+        ]
+          .map((b) => ({
+            gpu: b.gpu,
+            browser: b.browser,
+            device: b.device,
+            samples: b.samples,
+            avgFps: meanRounded(b.fpsValues),
+            p95FrameMs: computePercentile(
+              b.frameP95Values.toSorted((x, y) => x - y),
+              0.95,
+            ),
+            slowSessions: b.slowSessions,
+          }))
+          .toSorted(
+            (a, b) =>
+              b.slowSessions - a.slowSessions ||
+              a.avgFps - b.avgFps ||
+              b.samples - a.samples,
+          );
+
+        const measuredBreakdowns = [...acc.breakdownMap.values()].filter(
+          (b) => b.fpsValues.length > 0 || b.frameP95Values.length > 0,
+        );
+        let slowestProfile: ClientPerfGroup["slowestProfile"] = null;
+        if (measuredBreakdowns.length > 0) {
+          const candidates = measuredBreakdowns
+            .map((b) => ({
+              gpu: b.gpu,
+              browser: b.browser,
+              device: b.device,
+              samples: b.samples,
+              hasFps: b.fpsValues.length > 0,
+              avgFps: meanRounded(b.fpsValues),
+              p95FrameMs: computePercentile(
+                b.frameP95Values.toSorted((x, y) => x - y),
+                0.95,
+              ),
+            }))
+            .toSorted((a, b) => {
+              if (a.hasFps && b.hasFps && a.avgFps !== b.avgFps) {
+                return a.avgFps - b.avgFps;
+              }
+              return b.p95FrameMs - a.p95FrameMs;
+            });
+          const worst = candidates[0]!;
+          const label =
+            [
+              worst.gpu !== "Unknown GPU" ? worst.gpu : "",
+              worst.browser !== "Unknown Browser" ? worst.browser : "",
+              worst.device !== "Unknown OS" ? worst.device : "",
+            ]
+              .filter(Boolean)
+              .join(" · ") || "Unknown";
+          slowestProfile = {
+            label,
+            avgFps: worst.avgFps,
+            p95FrameMs: worst.p95FrameMs,
+            samples: worst.samples,
+          };
+        }
+
+        return {
+          component: acc.component,
+          engine: acc.engine,
+          host: acc.host,
+          siteId: acc.siteId,
+          samples: acc.samples,
+          avgFps: meanRounded(acc.fpsValues),
+          p95FrameMs: computePercentile(sortedP95, 0.95),
+          avgJankPct: meanRounded(acc.jankValues),
+          avgInitMs:
+            acc.initValues.length > 0 ? meanRounded(acc.initValues) : null,
+          totalSampleS: roundOneDecimal(acc.totalSampleS),
+          slowSessions: acc.slowSessions,
+          lastSeenMs: acc.lastSeenMs,
+          latestTraceId: acc.latestTraceId,
+          topGpus,
+          topBrowsers,
+          breakdown,
+          slowestProfile,
+        };
+      })
+      .toSorted(
+        (a, b) =>
+          b.slowSessions - a.slowSessions ||
+          b.samples - a.samples ||
+          a.avgFps - b.avgFps,
+      );
+
+    return {
+      sinceMs: normalizedSince,
+      siteId: normalizedSite,
+      sites: siteRows.map((r) => r.site_id),
+      totals: {
+        totalErrors,
+        uniqueErrorGroups: errors.length,
+        perfSamples,
+        slowSessions: totalSlowSessions,
+      },
+      errors,
+      perf,
+    };
+  }
+
   async function getTopology(params?: {
     sinceMs?: number;
   }): Promise<TelemetryTopologySnapshot> {
@@ -2468,6 +3024,7 @@ export function createTelemetryStore<TPrincipal = unknown>(
     getBubbleUp,
     getTrace,
     getAnalytics,
+    getClientHealthSummary,
     getTopology,
     getSystem,
     getHost,

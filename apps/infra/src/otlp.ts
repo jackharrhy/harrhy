@@ -261,9 +261,13 @@ export function parseOtlpLogsPayload(body: unknown): TelemetryEventRow[] {
             ...(lr?.spanId ? { span_id: lr.spanId } : {}),
             ...(lr?.severityText ? { severity: lr.severityText } : {}),
           };
+          const attrTs = numField(recAttrs, "ts");
           rows.push(
             buildRow(merged, {
-              ts: nanoToMs(lr?.timeUnixNano ?? lr?.observedTimeUnixNano),
+              ts:
+                attrTs !== null && attrTs > 0
+                  ? attrTs
+                  : nanoToMs(lr?.timeUnixNano ?? lr?.observedTimeUnixNano),
               receivedAt,
               severityText: lr?.severityText,
               traceId: lr?.traceId,

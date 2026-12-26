@@ -1,3 +1,4 @@
+import { createRenderPerfTracker } from "../client-telemetry.ts";
 import type PicoCADViewer from "../mug/pico-cad-viewer.js";
 
 type PicoViewerConstructor = typeof PicoCADViewer;
@@ -41,6 +42,7 @@ function getOrCreateMugRuntime(
   if (mugRuntime) return mugRuntime;
   if (!engineConfig || typeof document === "undefined") return null;
 
+  const initStart = performance.now();
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-label", "Spinning tea mug");
 
@@ -51,6 +53,13 @@ function getOrCreateMugRuntime(
   }) as PicoViewer;
   viewer.backgroundColor = [0, 0, 0, 0];
   viewer.load(engineConfig.model);
+
+  const perfTracker = createRenderPerfTracker({
+    engine: "webgl",
+    component: "garden-mug",
+    canvas,
+    initMs: performance.now() - initStart,
+  });
 
   let spin = 0;
   let loopRunning = false;
@@ -67,12 +76,15 @@ function getOrCreateMugRuntime(
     startLoop() {
       if (loopRunning) return;
       loopRunning = true;
-      viewer.startDrawLoop(updateCamera);
+      viewer.startDrawLoop(updateCamera, () => {
+        perfTracker.recordFrame();
+      });
     },
     stopLoop() {
       if (!loopRunning) return;
       loopRunning = false;
       viewer.stopDrawLoop();
+      perfTracker.pause();
     },
     renderNow() {
       updateCamera(0);

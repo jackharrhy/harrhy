@@ -13,6 +13,10 @@ import maplibreCss from "maplibre-gl/dist/maplibre-gl.css?inline";
 import { ref, type Handle } from "remix/component";
 import type { PlowPublicSource } from "../../views/plow/index.ts";
 import { mapFrameStyles, mapStyles } from "../../views/plow/map-styles.ts";
+import {
+  createRenderPerfTracker,
+  reportClientError,
+} from "../client-telemetry.ts";
 import { installCameras } from "./cameras.tsx";
 import {
   createCoverageController,
@@ -229,18 +233,43 @@ mountClientRoot(
     };
 
     function onMapMount(container: HTMLElement, signal: AbortSignal) {
+      const initStart = performance.now();
       const savedView = recallStorage<{
         center: [number, number];
         zoom: number;
       } | null>("plow:view", null);
-      const m = new maplibregl.Map({
-        container,
-        style: "https://tiles.openfreemap.org/styles/liberty",
-        center: savedView?.center ?? [-52.71, 47.56],
-        zoom: savedView?.zoom ?? 12,
-        attributionControl: { compact: true },
-      });
+      let m: maplibregl.Map;
+      try {
+        m = new maplibregl.Map({
+          container,
+          style: "https://tiles.openfreemap.org/styles/liberty",
+          center: savedView?.center ?? [-52.71, 47.56],
+          zoom: savedView?.zoom ?? 12,
+          attributionControl: { compact: true },
+        });
+      } catch (err) {
+        reportClientError(err, { component: "plow-map" });
+        throw err;
+      }
       map = m;
+      const perfTracker = createRenderPerfTracker({
+        engine: "maplibre",
+        component: "plow-map",
+        canvas: m.getCanvas(),
+      });
+      m.on("render", () => {
+        perfTracker.recordFrame();
+      });
+      m.on("error", (event) => {
+        const err: unknown = event?.error ?? event;
+        if (err instanceof Error && err.name === "AbortError") return;
+        const sourceId = (event as { sourceId?: unknown } | undefined)
+          ?.sourceId;
+        reportClientError(err, {
+          component: "plow-map",
+          source: typeof sourceId === "string" ? sourceId : undefined,
+        });
+      });
       coverageCtrl = createCoverageController(m, store, typeKey);
 
       m.addControl(
@@ -274,7 +303,10 @@ mountClientRoot(
         void vehiclesCtrl.refreshRecentTrails();
       });
 
-      signal.addEventListener("abort", () => m.remove());
+      signal.addEventListener("abort", () => {
+        perfTracker.dispose();
+        m.remove();
+      });
 
       m.once("idle", () => {
         if (!phone.matches) return;
@@ -288,6 +320,7 @@ mountClientRoot(
       });
 
       m.on("load", () => {
+        perfTracker.setInitMs(performance.now() - initStart);
         addPlowBaseSourcesAndLayers(
           m,
           store.sources,

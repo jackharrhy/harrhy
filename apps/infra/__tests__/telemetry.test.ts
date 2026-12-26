@@ -995,3 +995,387 @@ test("Infra router serves /api/traces/:traceId with events+spans, multi-disk aut
   });
   assert.equal((badGearRpc.result as { isError?: boolean }).isError, true);
 });
+
+test("Client Health ingests client_error + client_perf OTLP events, aggregates groups/FPS/p95/slow sessions, and SSR renders /analytics?tab=client", async () => {
+  const runtime = new OrbRuntime(new DatabaseSync(":memory:"), TelemetryOrb, {
+    pollIntervalMs: 0,
+    authorize: () => true,
+  });
+  const store = createTelemetryStore(runtime, { defaultGear: "cruise" });
+  const ownerTok = await sealed("did:plc:owner");
+  const cookieHeader = `__Host-harrhy_session=${encodeURIComponent(ownerTok)}`;
+  const env = {
+    ORBIT_SESSION_SECRET: "s".repeat(32),
+    ORBIT_HUB_OWNER_DID: "did:plc:owner",
+    TELEMETRY_TOKEN: "ingest-secret",
+    INFRA_ORBS: {
+      idFromName: () => "default",
+      get: () => store,
+    },
+  } as never;
+  const router = createTelemetryRouter(env);
+
+  // Empty state renders cleanly with zeroed KPIs and no NaN
+  const emptyRes = await router.fetch(
+    new Request("https://infra.harrhy.xyz/analytics?tab=client&days=7", {
+      headers: { Cookie: cookieHeader },
+    }),
+  );
+  assert.equal(emptyRes.status, 200);
+  const emptyHtml = await emptyRes.text();
+  assert.doesNotMatch(emptyHtml, /NaN|-Infinity/);
+  assert.match(
+    emptyHtml,
+    /No frontend client errors recorded in this window\./,
+  );
+  assert.match(
+    emptyHtml,
+    /No WebGL, WebGPU, or MapLibre performance samples recorded in this window\./,
+  );
+
+  const now = Date.now();
+  const traceOld = "11111111111111111111111111111111";
+  const traceNewest = "22222222222222222222222222222222";
+  const traceOther = "33333333333333333333333333333333";
+  const tracePerf = "44444444444444444444444444444444";
+
+  // Verify OTLP ExportLogsServiceRequest wire format ingestion via POST /v1/logs
+  const otlpWireError = recordToOtlpExport(
+    {
+      ts: now - 30_000,
+      kind: "client_error",
+      service: "hub",
+      environment: "production",
+      operation: "client.error",
+      outcome: "error",
+      trace_id: traceOld,
+      "site.id": "jack",
+      "http.host": "jack.harrhy.xyz",
+      "http.route": "/atlas",
+      "error.type": "TypeError",
+      "error.message": "Cannot read properties of null (reading 'getContext')",
+      "ua.browser": "Safari",
+      "ua.browser_version": "18.2",
+      "ua.os": "iOS",
+      "ua.device": "mobile",
+      "viewport.bucket": "mobile",
+      "client.component": "MapLibreAtlas",
+      "client.source": "/assets/atlas.js",
+      "client.line": 142,
+      "client.col": 27,
+      "client.stack":
+        "TypeError: Cannot read properties of null (reading 'getContext')\n    at initAtlas (/assets/atlas.js:142:27)",
+    },
+    "error",
+  );
+  const ingestWireRes = await router.fetch(
+    new Request("https://infra.harrhy.xyz/v1/logs", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer ingest-secret",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(otlpWireError),
+    }),
+  );
+  assert.equal(ingestWireRes.status, 200);
+  assert.equal(
+    ((await ingestWireRes.json()) as { accepted: number }).accepted,
+    1,
+  );
+
+  // Ingest remaining client_error and client_perf events (including an expired event outside window)
+  const batch = [
+    // Out-of-window error (20 days ago) — must be excluded by 7d sinceMs query
+    {
+      ts: now - 20 * 24 * 60 * 60 * 1000,
+      service: "hub",
+      environment: "production",
+      "event.kind": "client_error",
+      operation: "client.error",
+      outcome: "error",
+      "site.id": "jack",
+      "http.host": "jack.harrhy.xyz",
+      "http.route": "/atlas",
+      "error.type": "TypeError",
+      "error.message": "Cannot read properties of null (reading 'getContext')",
+      "client.component": "MapLibreAtlas",
+    },
+    // Duplicate Safari 18.2 / iOS mobile occurrence of same error group
+    {
+      ts: now - 20_000,
+      service: "hub",
+      environment: "production",
+      "event.kind": "client_error",
+      operation: "client.error",
+      outcome: "error",
+      trace_id: traceOld,
+      "site.id": "jack",
+      "http.host": "jack.harrhy.xyz",
+      "http.route": "/atlas",
+      "error.type": "TypeError",
+      "error.message": "Cannot read properties of null (reading 'getContext')",
+      "ua.browser": "Safari",
+      "ua.browser_version": "18.2",
+      "ua.os": "iOS",
+      "ua.device": "mobile",
+      "client.component": "MapLibreAtlas",
+    },
+    // Latest occurrence on Chrome 131.0 / macOS desktop (no stack -> group retains sampleStack from earlier event, updates latestTraceId & lastSeenMs)
+    {
+      ts: now - 5_000,
+      service: "hub",
+      environment: "production",
+      "event.kind": "client_error",
+      operation: "client.error",
+      outcome: "error",
+      trace_id: traceNewest,
+      "site.id": "jack",
+      "http.host": "jack.harrhy.xyz",
+      "http.route": "/atlas",
+      "error.type": "TypeError",
+      "error.message": "Cannot read properties of null (reading 'getContext')",
+      "ua.browser": "Chrome",
+      "ua.browser_version": "131.0",
+      "ua.os": "macOS",
+      "ua.device": "desktop",
+      "client.component": "MapLibreAtlas",
+    },
+    // Distinct second error group on another subdomain/component
+    {
+      ts: now - 10_000,
+      service: "hub",
+      environment: "production",
+      "event.kind": "client_error",
+      operation: "client.error",
+      outcome: "error",
+      trace_id: traceOther,
+      "site.id": "andrew",
+      "http.host": "4orm.harrhy.xyz",
+      "http.route": "/studio",
+      "error.type": "GPUOutOfMemoryError",
+      "error.message": "Buffer allocation failed",
+      "ua.browser": "Firefox",
+      "ua.browser_version": "133.0",
+      "ua.os": "Linux",
+      "ua.device": "desktop",
+      "client.component": "ShaderStage",
+    },
+    // Render perf group 1 (MapLibreAtlas / maplibre / jack.harrhy.xyz): 3 samples -> avgFps = 40 (amber), p95 = 58, slowSessions = 2
+    {
+      ts: now - 15_000,
+      service: "hub",
+      environment: "production",
+      "event.kind": "client_perf",
+      operation: "client.perf",
+      outcome: "ok",
+      trace_id: tracePerf,
+      "site.id": "jack",
+      "http.host": "jack.harrhy.xyz",
+      "http.route": "/atlas",
+      "ua.browser": "Safari",
+      "ua.browser_version": "18.2",
+      "ua.os": "macOS",
+      "ua.device": "desktop",
+      "viewport.bucket": "desktop",
+      "perf.engine": "maplibre",
+      "perf.component": "MapLibreAtlas",
+      "perf.fps_avg": 60,
+      "perf.frame_p95_ms": 16.5,
+      "perf.jank_pct": 0.5,
+      "perf.init_ms": 200,
+      "perf.sample_s": 10,
+      "perf.gpu": "Apple M3 Max",
+    },
+    {
+      ts: now - 12_000,
+      service: "hub",
+      environment: "production",
+      "event.kind": "client_perf",
+      operation: "client.perf",
+      outcome: "degraded",
+      "site.id": "jack",
+      "http.host": "jack.harrhy.xyz",
+      "http.route": "/atlas",
+      "ua.browser": "Chrome",
+      "ua.browser_version": "131.0",
+      "ua.os": "Windows",
+      "ua.device": "desktop",
+      "viewport.bucket": "desktop",
+      "perf.engine": "maplibre",
+      "perf.component": "MapLibreAtlas",
+      "perf.fps_avg": 24,
+      "perf.frame_p95_ms": 58.0,
+      "perf.jank_pct": 18.5,
+      "perf.init_ms": 600,
+      "perf.sample_s": 10,
+      "perf.gpu": "Intel UHD 620",
+    },
+    {
+      ts: now - 8_000,
+      service: "hub",
+      environment: "production",
+      "event.kind": "client_perf",
+      operation: "client.perf",
+      outcome: "degraded",
+      "site.id": "jack",
+      "http.host": "jack.harrhy.xyz",
+      "http.route": "/atlas",
+      "ua.browser": "Chrome",
+      "ua.browser_version": "131.0",
+      "ua.os": "Windows",
+      "ua.device": "desktop",
+      "viewport.bucket": "desktop",
+      "perf.engine": "maplibre",
+      "perf.component": "MapLibreAtlas",
+      "perf.fps_avg": 36,
+      "perf.frame_p95_ms": 54.0,
+      "perf.jank_pct": 11.0,
+      "perf.init_ms": 400,
+      "perf.sample_s": 10,
+      "perf.gpu": "Intel UHD 620",
+    },
+    // Render perf group 2 (ParticleField / webgpu / 4orm.harrhy.xyz): avgFps = 58.5 (green >= 50)
+    {
+      ts: now - 6_000,
+      service: "hub",
+      environment: "production",
+      "event.kind": "client_perf",
+      operation: "client.perf",
+      outcome: "ok",
+      "site.id": "andrew",
+      "http.host": "4orm.harrhy.xyz",
+      "http.route": "/studio",
+      "ua.browser": "Chrome",
+      "ua.browser_version": "131.0",
+      "ua.os": "macOS",
+      "ua.device": "desktop",
+      "perf.engine": "webgpu",
+      "perf.component": "ParticleField",
+      "perf.fps_avg": 58.5,
+      "perf.frame_p95_ms": 17.2,
+      "perf.jank_pct": 0.8,
+      "perf.init_ms": 140,
+      "perf.sample_s": 15,
+      "perf.gpu": "Apple M3 Pro",
+    },
+    // Render perf group 3 (FallbackMesh / webgl / 4orm.harrhy.xyz): avgFps = 22.0 (red < 30)
+    {
+      ts: now - 4_000,
+      service: "hub",
+      environment: "production",
+      "event.kind": "client_perf",
+      operation: "client.perf",
+      outcome: "degraded",
+      "site.id": "andrew",
+      "http.host": "4orm.harrhy.xyz",
+      "http.route": "/studio",
+      "ua.browser": "Safari",
+      "ua.browser_version": "17.6",
+      "ua.os": "iOS",
+      "ua.device": "mobile",
+      "perf.engine": "webgl",
+      "perf.component": "FallbackMesh",
+      "perf.fps_avg": 22,
+      "perf.frame_p95_ms": 48.0,
+      "perf.jank_pct": 26.4,
+      "perf.init_ms": 510,
+      "perf.sample_s": 10,
+      "perf.gpu": "Apple A15 GPU",
+    },
+  ];
+
+  const batchRes = await router.fetch(
+    new Request("https://infra.harrhy.xyz/v1/logs", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer ingest-secret",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(batch),
+    }),
+  );
+  assert.equal(batchRes.status, 200);
+  assert.equal(((await batchRes.json()) as { accepted: number }).accepted, 9);
+
+  // Client events must never inflate GoatCounter human pageviews
+  const jackAnalytics = await store.getAnalytics({ siteId: "jack", days: 7 });
+  assert.equal(jackAnalytics.totals.views, 0);
+
+  // Verify getClientHealthSummary(sinceMs) grouping & math over 7d window
+  const since7d = now - 7 * 24 * 60 * 60 * 1000;
+  const summary = await store.getClientHealthSummary(since7d);
+  assert.equal(summary.totals.totalErrors, 4);
+  assert.equal(summary.totals.uniqueErrorGroups, 2);
+  assert.equal(summary.totals.perfSamples, 5);
+  assert.equal(summary.totals.slowSessions, 3);
+  assert.deepEqual(summary.sites, ["andrew", "jack"]);
+
+  const topErr = summary.errors[0]!;
+  assert.equal(topErr.host, "jack.harrhy.xyz");
+  assert.equal(topErr.errorType, "TypeError");
+  assert.equal(
+    topErr.errorMessage,
+    "Cannot read properties of null (reading 'getContext')",
+  );
+  assert.equal(topErr.httpRoute, "/atlas");
+  assert.equal(topErr.component, "MapLibreAtlas");
+  assert.equal(topErr.count, 3);
+  assert.equal(topErr.lastSeenMs, now - 5_000);
+  assert.equal(topErr.latestTraceId, traceNewest);
+  assert.equal(topErr.sampleSource, "/assets/atlas.js:142:27");
+  assert.match(topErr.sampleStack ?? "", /at initAtlas/);
+  // Deduplicated browsers & OS/devices ordered by frequency desc
+  assert.deepEqual(topErr.browsers, ["Safari 18.2", "Chrome 131.0"]);
+  assert.deepEqual(topErr.devices, ["iOS / mobile", "macOS / desktop"]);
+
+  const atlasPerf = summary.perf.find((p) => p.component === "MapLibreAtlas")!;
+  assert.ok(atlasPerf);
+  assert.equal(atlasPerf.engine, "maplibre");
+  assert.equal(atlasPerf.host, "jack.harrhy.xyz");
+  assert.equal(atlasPerf.samples, 3);
+  assert.equal(atlasPerf.avgFps, 40);
+  assert.equal(atlasPerf.p95FrameMs, 58);
+  assert.equal(atlasPerf.avgJankPct, 10);
+  assert.equal(atlasPerf.avgInitMs, 400);
+  assert.equal(atlasPerf.slowSessions, 2);
+  assert.equal(atlasPerf.topGpus[0]?.gpu, "Intel UHD 620");
+  assert.equal(atlasPerf.topGpus[0]?.samples, 2);
+  assert.equal(atlasPerf.topGpus[0]?.avgFps, 30);
+  assert.equal(atlasPerf.slowestProfile?.avgFps, 30);
+  assert.match(atlasPerf.slowestProfile?.label ?? "", /Intel UHD 620/);
+
+  // Optional siteId filter scopes summary cleanly while keeping site list intact
+  const jackOnly = await store.getClientHealthSummary(since7d, "jack");
+  assert.equal(jackOnly.totals.totalErrors, 3);
+  assert.equal(jackOnly.totals.uniqueErrorGroups, 1);
+  assert.equal(jackOnly.totals.perfSamples, 3);
+  assert.deepEqual(jackOnly.sites, ["andrew", "jack"]);
+
+  // Verify SSR rendering of /analytics?tab=client
+  const pageRes = await router.fetch(
+    new Request("https://infra.harrhy.xyz/analytics?tab=client&days=7", {
+      headers: { Cookie: cookieHeader },
+    }),
+  );
+  assert.equal(pageRes.status, 200);
+  const html = await pageRes.text();
+  assert.match(html, /Client Health \| Analytics \| Infra/);
+  assert.match(html, /Total Client Errors/);
+  assert.match(html, /Unique Error Groups/);
+  assert.match(html, /Render Perf Samples/);
+  assert.match(html, /Slow Render Sessions/);
+  assert.match(html, /Grouped Frontend Errors \(2\)/);
+  assert.match(html, /WebGL \/ WebGPU \/ MapLibre Performance \(3\)/);
+  assert.match(html, /MapLibreAtlas/);
+  assert.match(html, /\/assets\/atlas\.js:142:27/);
+  assert.match(html, /Stack preview/);
+  assert.match(html, new RegExp(`/traces/${traceNewest}`));
+  assert.match(html, /Safari 18\.2, Chrome 131\.0/);
+  assert.match(html, /iOS \/ mobile, macOS \/ desktop/);
+  // All three FPS badge tiers render: green (>=50), amber (30-49), red (<30)
+  assert.match(html, /data-fps-tier="good"[^>]*>58\.5 fps/);
+  assert.match(html, /data-fps-tier="warn"[^>]*>40\.0 fps/);
+  assert.match(html, /data-fps-tier="bad"[^>]*>22\.0 fps/);
+  assert.match(html, /Intel UHD 620/);
+});

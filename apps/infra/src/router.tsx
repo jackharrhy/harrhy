@@ -28,8 +28,13 @@ import { getInfraOrbStub, type TelemetryEnv } from "./env.ts";
 import { createTelemetryMcpHandler } from "./mcp.ts";
 import { parseOtlpLogsPayload } from "./otlp.ts";
 import { loadFireTally } from "./fire-tally.ts";
-import { TelemetryAnalyticsView } from "./views/analytics.tsx";
+import {
+  AnalyticsTabBar,
+  TelemetryAnalyticsView,
+  type AnalyticsTabId,
+} from "./views/analytics.tsx";
 import { TelemetryBudgetView } from "./views/budget.tsx";
+import { TelemetryClientHealthView } from "./views/client-health.tsx";
 import { TelemetryFirewallView } from "./views/firewall.tsx";
 import {
   InfraDeniedPage,
@@ -307,6 +312,62 @@ function buildSimulatedBurst() {
       },
     );
   }
+
+  const simTraceId = crypto.randomUUID().replaceAll("-", "");
+  events.push(
+    {
+      ts: now - 500,
+      start_ms: now - 500,
+      service: "hub",
+      environment: "development",
+      "event.kind": "client_error",
+      operation: "client.error",
+      outcome: "error",
+      trace_id: simTraceId,
+      "site.id": "jack",
+      "http.host": "jack.harrhy.xyz",
+      "http.route": "/about",
+      "error.type": "TypeError",
+      "error.message": "Cannot read properties of null (reading 'getContext')",
+      "ua.browser": "Safari",
+      "ua.browser_version": "18.2",
+      "ua.os": "iOS",
+      "ua.device": "mobile",
+      "viewport.bucket": "mobile",
+      "client.component": "GlobeCanvas",
+      "client.source": "/assets/globe.js",
+      "client.line": 142,
+      "client.col": 19,
+      "client.stack":
+        "TypeError: Cannot read properties of null (reading 'getContext')\n    at mountGlobe (/assets/globe.js:142:19)",
+    },
+    {
+      ts: now - 300,
+      start_ms: now - 300,
+      service: "hub",
+      environment: "development",
+      "event.kind": "client_perf",
+      operation: "client.perf",
+      outcome: "ok",
+      trace_id: simTraceId,
+      "site.id": "jack",
+      "http.host": "jack.harrhy.xyz",
+      "http.route": "/about",
+      "ua.browser": "Chrome",
+      "ua.browser_version": "131.0",
+      "ua.os": "macOS",
+      "ua.device": "desktop",
+      "viewport.bucket": "desktop",
+      "perf.engine": "webgl2",
+      "perf.component": "GlobeCanvas",
+      "perf.fps_avg": 58.6,
+      "perf.frame_p95_ms": 17.8,
+      "perf.jank_pct": 1.2,
+      "perf.init_ms": 185,
+      "perf.sample_s": 10,
+      "perf.gpu": "Apple M3 Pro",
+    },
+  );
   return parseOtlpLogsPayload(events);
 }
 
@@ -942,28 +1003,20 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         const check = await requireUiAuth(request);
         if (!check.ok) return check.response;
         const windowId = parseWindowId(url.searchParams.get("window"));
-        const activeTab =
-          url.searchParams.get("tab") === "firewall" ? "firewall" : "traffic";
+        const rawTab = url.searchParams.get("tab");
+        const activeTab: AnalyticsTabId =
+          rawTab === "firewall"
+            ? "firewall"
+            : rawTab === "client"
+              ? "client"
+              : "traffic";
         const siteId = url.searchParams.get("site") ?? "all";
         const rawDays = Number(url.searchParams.get("days") ?? "14");
         const days = [1, 7, 14, 30, 90].includes(rawDays) ? rawDays : 14;
         const { stub, stats, budget, policies } = await loadShellData();
 
         const tabBar = (
-          <div style="display:flex;gap:0.4rem;align-items:center;margin-bottom:0.75rem">
-            <a
-              href={`/analytics?site=${encodeURIComponent(siteId)}&days=${days}`}
-              style={`display:inline-flex;align-items:center;padding:0.22rem 0.65rem;border-radius:4px;font-family:var(--hui-font-mono);font-size:0.75rem;text-decoration:none;border:1px solid ${activeTab === "traffic" ? "var(--hui-ink)" : "var(--hui-border)"};background:${activeTab === "traffic" ? "var(--hui-ink)" : "var(--hui-surface)"};color:${activeTab === "traffic" ? "var(--hui-surface)" : "var(--hui-muted)"}`}
-            >
-              Traffic
-            </a>
-            <a
-              href={`/analytics?tab=firewall&days=${days}`}
-              style={`display:inline-flex;align-items:center;padding:0.22rem 0.65rem;border-radius:4px;font-family:var(--hui-font-mono);font-size:0.75rem;text-decoration:none;border:1px solid ${activeTab === "firewall" ? "var(--hui-ink)" : "var(--hui-border)"};background:${activeTab === "firewall" ? "var(--hui-ink)" : "var(--hui-surface)"};color:${activeTab === "firewall" ? "var(--hui-surface)" : "var(--hui-muted)"}`}
-            >
-              Firewall Tally
-            </a>
-          </div>
+          <AnalyticsTabBar activeTab={activeTab} siteId={siteId} days={days} />
         );
 
         if (activeTab === "firewall") {
@@ -982,6 +1035,30 @@ export function createTelemetryRouter(env: TelemetryEnv) {
             >
               {tabBar}
               <TelemetryFirewallView tally={tally} days={days} />
+            </TelemetryShell>,
+          );
+        }
+
+        if (activeTab === "client") {
+          const sinceMs =
+            !url.searchParams.has("days") && url.searchParams.has("window")
+              ? Date.now() - WINDOW_MS[windowId]
+              : Date.now() - days * 24 * 60 * 60 * 1000;
+          const summary = await stub.getClientHealthSummary(sinceMs, siteId);
+          return renderTelemetryHtml(
+            <TelemetryShell
+              title="Client Health | Analytics | Infra"
+              view="analytics"
+              requestUrl={url}
+              crumb="analytics / client health"
+              windowId={windowId}
+              stats={stats}
+              budget={budget}
+              policies={policies}
+              devMode={isDev}
+            >
+              {tabBar}
+              <TelemetryClientHealthView summary={summary} days={days} />
             </TelemetryShell>,
           );
         }

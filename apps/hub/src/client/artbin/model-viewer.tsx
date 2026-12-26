@@ -12,6 +12,11 @@ import {
   smallButtonStyle,
   theme,
 } from "../../views/artbin/styles.ts";
+import {
+  createRenderPerfTracker,
+  reportClientError,
+  type RenderPerfTracker,
+} from "../client-telemetry.ts";
 import { ASELoader } from "./loaders/ASELoader.ts";
 import { MD5Loader } from "./loaders/MD5Loader.ts";
 
@@ -168,10 +173,24 @@ export const ModelViewer = clientEntry(
                 mix={[
                   canvasStyle,
                   ref((element, signal) => {
-                    scene = new ModelScene(
-                      element as HTMLCanvasElement,
-                      height,
-                    );
+                    try {
+                      scene = new ModelScene(
+                        element as HTMLCanvasElement,
+                        height,
+                      );
+                    } catch (caught) {
+                      reportClientError(caught, {
+                        component: "artbin-model",
+                        source: handle.props.modelUrl,
+                      });
+                      loading = false;
+                      error =
+                        caught instanceof Error
+                          ? caught.message
+                          : "Failed to initialize WebGL viewer";
+                      void handle.update();
+                      return;
+                    }
                     scene.onLoadStart = () => {
                       loading = true;
                       error = null;
@@ -309,6 +328,7 @@ class ModelScene {
   private clips: THREE.AnimationClip[] = [];
   private currentClipIndex = 0;
   private isPlaying = true;
+  private perfTracker: RenderPerfTracker;
 
   onAnimationChange?: (info: AnimationInfo) => void;
   onLoadStart?: () => void;
@@ -319,6 +339,7 @@ class ModelScene {
     private canvas: HTMLCanvasElement,
     private height: number,
   ) {
+    const initStart = performance.now();
     this.scene.background = new THREE.Color(0xf5f5f5);
     this.timer.connect(document);
     const container = canvas.parentElement ?? canvas;
@@ -328,6 +349,13 @@ class ModelScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, canvas });
     this.renderer.setSize(width, height);
     this.renderer.setPixelRatio(window.devicePixelRatio);
+    this.perfTracker = createRenderPerfTracker({
+      engine: "webgl",
+      component: "artbin-model",
+      canvas,
+      gl: this.renderer.getContext(),
+      initMs: performance.now() - initStart,
+    });
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.05;
@@ -359,6 +387,7 @@ class ModelScene {
     this.mixer?.update(this.timer.getDelta());
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
+    this.perfTracker.recordFrame(timestamp);
   };
 
   async loadModel(
@@ -370,6 +399,7 @@ class ModelScene {
     resourceMap?: Record<string, string>,
     textureOverridden = false,
   ) {
+    const loadStart = performance.now();
     this.onLoadStart?.();
     this.clearModel();
     try {
@@ -386,9 +416,11 @@ class ModelScene {
           textureOverridden,
         );
       } else await this.loadGLTF(url, resourceMap);
+      this.perfTracker.setInitMs(performance.now() - loadStart);
       this.onLoadComplete?.();
     } catch (caught) {
       console.error("Model load error", caught);
+      reportClientError(caught, { component: "artbin-model", source: url });
       this.onLoadError?.(
         caught instanceof Error ? caught.message : "Failed to load model",
       );
@@ -583,6 +615,7 @@ class ModelScene {
   dispose() {
     if (this.animationFrameId !== null)
       cancelAnimationFrame(this.animationFrameId);
+    this.perfTracker.dispose();
     this.timer.dispose();
     this.resizeObserver.disconnect();
     this.clearModel();
