@@ -19,6 +19,27 @@ function uid(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function parseAsUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+  const candidate = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/.*)?$/i.test(trimmed)
+      ? `https://${trimmed}`
+      : null;
+  if (!candidate) return null;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    if (!parsed.hostname.includes(".")) return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
 async function postJson(
   url: string,
   payload: Record<string, unknown>,
@@ -67,13 +88,23 @@ function bootRefBoard(): void {
   if (!boot.boardId || !boot.postUrl) return;
 
   const zoomLabel = document.querySelector<HTMLElement>("[data-ref-zoom]");
-  const connectBtn =
-    document.querySelector<HTMLButtonElement>("[data-ref-connect]");
+  const connectBtns = Array.from(
+    document.querySelectorAll<HTMLButtonElement>("[data-ref-connect]"),
+  );
   const uploadInput = document.querySelector<HTMLInputElement>(
     "[data-ref-upload-input]",
   );
   const importCanvasInput = document.querySelector<HTMLInputElement>(
     "[data-ref-import-canvas-input]",
+  );
+  const addForm = document.querySelector<HTMLFormElement>(
+    "[data-ref-add-form]",
+  );
+  const addInput = document.querySelector<HTMLInputElement>(
+    "[data-ref-add-input]",
+  );
+  const addSubmit = document.querySelector<HTMLButtonElement>(
+    "[data-ref-add-submit]",
   );
 
   async function uploadFile(
@@ -108,9 +139,9 @@ function bootRefBoard(): void {
       if (zoomLabel) zoomLabel.textContent = `${Math.round(scale * 100)}%`;
     },
     onConnectModeChange(active) {
-      if (connectBtn) {
-        connectBtn.dataset.active = active ? "1" : "0";
-        connectBtn.textContent = active ? "Connecting..." : "Connect";
+      for (const btn of connectBtns) {
+        btn.dataset.active = active ? "1" : "0";
+        btn.textContent = active ? "Connecting..." : "Connect";
       }
     },
     async onMoveNodes(moves) {
@@ -159,35 +190,12 @@ function bootRefBoard(): void {
     onUploadFile: uploadFile,
   });
 
-  document
-    .querySelector("[data-ref-add-text]")
-    ?.addEventListener("click", () => {
-      const text = window.prompt("Note text:", "");
-      if (text === null) return;
-      const pos = board.centerWorldPoint();
-      const node: JsonCanvasNode = {
-        id: uid("n"),
-        type: "text",
-        x: Math.round(pos.x - 140),
-        y: Math.round(pos.y - 80),
-        width: 280,
-        height: 160,
-        text: text || "New note",
-      };
-      board.addNode(node, true);
-      void postJson(boot.postUrl, {
-        intent: "upsertNode",
-        boardId: boot.boardId,
-        node,
-      });
-    });
-
-  document
-    .querySelector("[data-ref-add-link]")
-    ?.addEventListener("click", () => {
-      const raw = window.prompt("Link URL:", "https://");
-      if (!raw || !raw.trim() || raw.trim() === "https://") return;
-      const pos = board.centerWorldPoint();
+  async function addFromText(raw: string): Promise<void> {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const pos = board.centerWorldPoint();
+    const url = parseAsUrl(trimmed);
+    if (url) {
       const node: JsonCanvasNode = {
         id: uid("n"),
         type: "link",
@@ -195,25 +203,95 @@ function bootRefBoard(): void {
         y: Math.round(pos.y - 90),
         width: 300,
         height: 180,
-        url: raw.trim(),
+        url,
       };
       board.addNode(node, false);
-      void postJson(boot.postUrl, {
+      const res = await postJson(boot.postUrl, {
         intent: "upsertNode",
         boardId: boot.boardId,
         node,
-      }).then((res) => {
-        if (res.ok && res.linkPreview && typeof res.linkPreview === "object") {
-          board.setLinkPreview(node.url, res.linkPreview as BoardLinkPreview);
-        }
       });
-    });
+      if (res.ok && res.linkPreview && typeof res.linkPreview === "object") {
+        board.setLinkPreview(node.url, res.linkPreview as BoardLinkPreview);
+      }
+      return;
+    }
 
-  document
-    .querySelector("[data-ref-add-group]")
-    ?.addEventListener("click", () => {
-      const label = window.prompt("Group label:", "Group");
-      if (label === null) return;
+    const lines = trimmed.split("\n").length;
+    const height = Math.min(360, Math.max(120, 64 + lines * 24));
+    const node: JsonCanvasNode = {
+      id: uid("n"),
+      type: "text",
+      x: Math.round(pos.x - 140),
+      y: Math.round(pos.y - height / 2),
+      width: 280,
+      height,
+      text: trimmed,
+    };
+    board.addNode(node, false);
+    await postJson(boot.postUrl, {
+      intent: "upsertNode",
+      boardId: boot.boardId,
+      node,
+    });
+  }
+
+  async function uploadFiles(files: File[]): Promise<void> {
+    const images = files.filter((f) => f.type.startsWith("image/"));
+    if (!images.length) return;
+    const center = board.centerWorldPoint();
+    for (let i = 0; i < images.length; i++) {
+      const created = await uploadFile(images[i]!, {
+        x: Math.round(center.x - 160 + i * 28),
+        y: Math.round(center.y - 120 + i * 28),
+      });
+      if (created) board.addNode(created, false);
+    }
+  }
+
+  addForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const value = addInput?.value ?? "";
+    if (!value.trim()) return;
+    if (addInput) addInput.value = "";
+    if (addSubmit) addSubmit.disabled = true;
+    try {
+      await addFromText(value);
+    } finally {
+      if (addSubmit) addSubmit.disabled = false;
+    }
+  });
+
+  // Global Cmd/Ctrl+V paste anywhere on the canvas
+  window.addEventListener("paste", (event) => {
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      (active.tagName === "INPUT" ||
+        active.tagName === "TEXTAREA" ||
+        active.isContentEditable)
+    ) {
+      return;
+    }
+    const cd = event.clipboardData;
+    if (!cd) return;
+    const imageFiles = Array.from(cd.files).filter((f) =>
+      f.type.startsWith("image/"),
+    );
+    if (imageFiles.length > 0) {
+      event.preventDefault();
+      void uploadFiles(imageFiles);
+      return;
+    }
+    const text = cd.getData("text/plain").trim();
+    if (text) {
+      event.preventDefault();
+      void addFromText(text);
+    }
+  });
+
+  for (const btn of document.querySelectorAll("[data-ref-add-group]")) {
+    btn.addEventListener("click", () => {
       const pos = board.centerWorldPoint();
       const node: JsonCanvasNode = {
         id: uid("n"),
@@ -222,7 +300,7 @@ function bootRefBoard(): void {
         y: Math.round(pos.y - 160),
         width: 440,
         height: 320,
-        label: label.trim() || undefined,
+        label: "Group",
       };
       board.addNode(node, true);
       void postJson(boot.postUrl, {
@@ -230,25 +308,29 @@ function bootRefBoard(): void {
         boardId: boot.boardId,
         node,
       });
+      const details = btn.closest("details");
+      if (details) details.open = false;
     });
+  }
 
   document
     .querySelector("[data-ref-add-image]")
     ?.addEventListener("click", () => uploadInput?.click());
 
   uploadInput?.addEventListener("change", async () => {
-    const file = uploadInput.files?.[0];
+    const files = Array.from(uploadInput.files ?? []);
     uploadInput.value = "";
-    if (!file) return;
-    const pos = board.centerWorldPoint();
-    const created = await uploadFile(file, {
-      x: Math.round(pos.x - 160),
-      y: Math.round(pos.y - 120),
-    });
-    if (created) board.addNode(created, true);
+    if (!files.length) return;
+    await uploadFiles(files);
   });
 
-  connectBtn?.addEventListener("click", () => board.toggleConnectMode());
+  for (const btn of connectBtns) {
+    btn.addEventListener("click", () => {
+      board.toggleConnectMode();
+      const details = btn.closest("details");
+      if (details) details.open = false;
+    });
+  }
   document
     .querySelector("[data-ref-zoom-in]")
     ?.addEventListener("click", () => board.zoomBy(1.2));

@@ -385,31 +385,58 @@ const refShellStyles = css({
     },
     "& .ref-add-tools": {
       position: "fixed",
-      left: "50%",
+      left: "10px",
+      right: "10px",
       bottom: "calc(12px + env(safe-area-inset-bottom, 0px))",
-      transform: "translateX(-50%)",
       zIndex: 25,
-      maxWidth: "calc(100vw - 20px)",
-      overflowX: "auto",
-      flexWrap: "nowrap",
       padding: "6px",
-      borderRadius: "12px",
-      background: "rgba(251, 250, 248, 0.94)",
+      borderRadius: "14px",
+      background: "rgba(251, 250, 248, 0.96)",
       backdropFilter: "blur(10px)",
       border: "1px solid var(--hui-border, #dedad3)",
-      boxShadow: "0 8px 24px rgba(20, 18, 15, 0.16)",
+      boxShadow: "0 8px 28px rgba(20, 18, 15, 0.18)",
       gap: "6px",
     },
+    "& .ref-add-form": {
+      width: "100%",
+    },
     "& .ref-add-tools .ref-btn": {
-      minHeight: "38px",
-      padding: "7px 11px",
-      fontSize: "13px",
+      minHeight: "40px",
+      padding: "7px 12px",
+      fontSize: "13.5px",
       flexShrink: 0,
+    },
+    "& .ref-add-input": {
+      fontSize: "16px",
+      minHeight: "40px",
+      padding: "8px 10px",
     },
     "& .ref-btn": {
       minHeight: "34px",
       padding: "6px 10px",
     },
+  },
+  "& .ref-add-form": {
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    flex: "1 1 280px",
+    minWidth: 0,
+  },
+  "& .ref-add-input": {
+    flex: "1 1 auto",
+    minWidth: "140px",
+    padding: "5px 10px",
+    borderRadius: "6px",
+    border: "1px solid var(--hui-control-border, #d5d0c8)",
+    background: "#fff",
+    fontSize: "12.5px",
+    color: "inherit",
+    boxSizing: "border-box",
+  },
+  "& .ref-add-input:focus": {
+    outline: "2px solid var(--hui-accent, #4b7862)",
+    outlineOffset: "-1px",
   },
   "& .ref-sidebar-head": {
     padding: "12px 14px",
@@ -758,38 +785,41 @@ export const refPlugin = defineSitePlugin({
                         </button>
                         <h2 class="ref-board-title">{activeBoard.title}</h2>
                         <div class="ref-toolbar-group ref-add-tools">
+                          <form class="ref-add-form" data-ref-add-form>
+                            <button
+                              type="button"
+                              class="ref-btn"
+                              data-ref-add-image
+                              title="Upload image"
+                              aria-label="Upload image"
+                            >
+                              + Img
+                            </button>
+                            <input
+                              type="text"
+                              class="ref-add-input"
+                              placeholder="Paste link or note..."
+                              autoComplete="off"
+                              data-ref-add-input
+                            />
+                            <button
+                              type="submit"
+                              class="ref-btn ref-btn-primary"
+                              data-ref-add-submit
+                            >
+                              Add
+                            </button>
+                          </form>
                           <button
                             type="button"
-                            class="ref-btn"
-                            data-ref-add-note
-                            data-ref-add-text
-                          >
-                            + Note
-                          </button>
-                          <button
-                            type="button"
-                            class="ref-btn"
-                            data-ref-add-link
-                          >
-                            + Link
-                          </button>
-                          <button
-                            type="button"
-                            class="ref-btn"
-                            data-ref-add-image
-                          >
-                            + Image
-                          </button>
-                          <button
-                            type="button"
-                            class="ref-btn"
+                            class="ref-btn ref-desktop-only"
                             data-ref-add-group
                           >
                             + Group
                           </button>
                           <button
                             type="button"
-                            class="ref-btn"
+                            class="ref-btn ref-desktop-only"
                             data-ref-connect
                           >
                             Connect
@@ -798,6 +828,7 @@ export const refPlugin = defineSitePlugin({
                         <input
                           type="file"
                           accept="image/*"
+                          multiple
                           style="display:none"
                           data-ref-upload-input
                         />
@@ -833,6 +864,20 @@ export const refPlugin = defineSitePlugin({
                             ···
                           </summary>
                           <div class="ref-menu-panel">
+                            <button
+                              type="button"
+                              class="ref-menu-item ref-mobile-only"
+                              data-ref-add-group
+                            >
+                              + Add group
+                            </button>
+                            <button
+                              type="button"
+                              class="ref-menu-item ref-mobile-only"
+                              data-ref-connect
+                            >
+                              Connect items
+                            </button>
                             <a
                               class="ref-menu-item"
                               href={`${basePath}?board=${encodeURIComponent(activeBoard.id)}&download=canvas`}
