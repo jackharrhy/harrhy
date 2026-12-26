@@ -27,6 +27,7 @@ def newport : HostSpec :=
     provider := "Home server", location := "over Tailscale"
     role := "Side apps not yet absorbed into the hub, game servers"
     tailnetAddr := some newportAddr
+    units := ["tailscaled", "docker", "ssh", "harrhy-hostd"]
     proxiedHosts :=
       [ "worldview.harrhy.xyz", "footbag.harrhy.xyz"
       , "stackcoin.world", "big.burger.beauty", "notsca.red", "steve-letter-writ.ing"

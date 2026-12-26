@@ -18,9 +18,9 @@ import {
 
 interface Env {
   NODE_EXPORTER: Fetcher;
-  CADDY_ADMIN: Fetcher;
+  CADDY_ADMIN?: Fetcher;
   TAILSCALED: Fetcher;
-  DATA: Fetcher;
+  DATA?: Fetcher;
   HOSTD: DurableObjectNamespace<Hostd>;
   TELEMETRY_TOKEN: string;
   INFRA_URL: string;
@@ -118,15 +118,17 @@ async function treeBytes(
 }
 
 async function dataDirs(env: Env): Promise<{ path: string; bytes: number }[]> {
+  if (!env.DATA) return [];
   const res = await env.DATA.fetch("http://data/");
   if (!res.ok) return [];
   const entries = (await res.json()) as Entry[];
+  const data = env.DATA;
   return Promise.all(
     entries
       .filter((e) => e.type === "directory")
       .map(async (e) => ({
         path: `${env.HOST.dataRoot}/${e.name}`,
-        bytes: await treeBytes(env.DATA, `/${encodeURIComponent(e.name)}/`, 3),
+        bytes: await treeBytes(data, `/${encodeURIComponent(e.name)}/`, 3),
       })),
   );
 }
@@ -187,7 +189,9 @@ export class Hostd extends DurableObject<Env> {
     const [nodeExporter, caddy, tsPeers, pings, probes, dirs] =
       await Promise.all([
         text(env.NODE_EXPORTER, "http://127.0.0.1:9100/metrics"),
-        text(env.CADDY_ADMIN, "http://127.0.0.1:2019/metrics"),
+        env.CADDY_ADMIN
+          ? text(env.CADDY_ADMIN, "http://127.0.0.1:2019/metrics")
+          : Promise.resolve(""),
         tailscalePeers(env),
         Promise.all(
           peers.map(async (p) => [p.name, await ping(env, p.addr)] as const),

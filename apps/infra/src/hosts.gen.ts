@@ -39,7 +39,7 @@ export const HOSTS: readonly HostSpec[] = [
     location: "over Tailscale",
     role: "Side apps not yet absorbed into the hub, game servers",
     tailnetAddr: "100.123.66.70",
-    units: [],
+    units: ["tailscaled", "docker", "ssh", "harrhy-hostd"],
     proxiedHosts: [
       "worldview.harrhy.xyz",
       "footbag.harrhy.xyz",

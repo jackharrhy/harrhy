@@ -89,10 +89,13 @@ def main (args : List String) : IO Unit := do
       , (s!"{repoRoot}/apps/hub/src/topology-ids.gen.ts", Codegen.Topology.emitTopologyIdsTs)
       , (s!"{repoRoot}/apps/infra/src/hosts.gen.ts", Codegen.Topology.emitHostsTs)
       , (s!"{repoRoot}/apps/hostd/hostd.gen.capnp", Codegen.Topology.emitHostdCapnp)
+      , (s!"{repoRoot}/apps/hostd/hostd-newport.gen.capnp", Codegen.Topology.emitNewportHostdCapnp)
       , (s!"{repoRoot}/infra/hosts/bowring/systemd/harrhy-hostd.service", Codegen.Topology.emitHostdUnit)
+      , (s!"{repoRoot}/infra/hosts/newport/systemd/harrhy-hostd.service", Codegen.Topology.emitNewportHostdUnit)
       , (s!"{repoRoot}/infra/hosts/bowring/systemd/harrhy-hub.service", Codegen.Topology.emitWorkerdUnit "hub" "Harrhy Hub" 4200)
       , (s!"{repoRoot}/infra/hosts/bowring/systemd/harrhy-infra.service", Codegen.Topology.emitWorkerdUnit "infra" "Harrhy Infra" 4220)
       , (s!"{repoRoot}/infra/hosts/bowring/node-exporter.gen.env", Codegen.Topology.emitNodeExporterDefaults)
+      , (s!"{repoRoot}/infra/hosts/newport/node-exporter.gen.env", Codegen.Topology.emitNewportNodeExporterDefaults)
       , (s!"{repoRoot}/apps/infra/src/topology-spec.gen.ts",
           Codegen.Topology.emitTelemetryTopologySpecTs)
       , (s!"{repoRoot}/apps/hub/src/orbs/harbour-job.machine.gen.ts",
