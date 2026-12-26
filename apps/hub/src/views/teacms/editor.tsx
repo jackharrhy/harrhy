@@ -274,12 +274,9 @@ export function TeaCmsEditor(
           <meta name="viewport" content="width=device-width,initial-scale=1" />
           <title>{`${isObsidian ? `${routeId}.md` : title} | TeaCMS`}</title>
           <link rel="modulepreload" href="/assets/site-editor-client.js" />
-          {site.id === "luke" && (
-            <link
-              rel="stylesheet"
-              href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..600;1,400..600&display=swap"
-            />
-          )}
+          {(site.fontStylesheets ?? []).map((href) => (
+            <link key={href} rel="stylesheet" href={href} />
+          ))}
           <script type="module" src="/assets/site-editor-client.js" />
         </head>
         <body

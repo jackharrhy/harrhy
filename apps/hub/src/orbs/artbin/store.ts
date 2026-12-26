@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
+  createOperatorAuthorize,
   defineOrb,
   OrbAuthError,
   orbMethod,
@@ -814,16 +815,7 @@ export async function createArtbinStore(
       | (<T>(info: OrbAroundCallInfo, next: () => Promise<T>) => Promise<T>)
       | undefined,
     waitUntil: options.waitUntil,
-    authorize: (rawPrincipal, action) => {
-      const principal = rawPrincipal as OrbInvokePrincipal | null;
-      if (action.kind === "query") {
-        return action.isPublic || isOperator(principal?.did);
-      }
-      if (action.kind === "view" || action.kind === "connect") {
-        return true;
-      }
-      return isOperator(principal?.did);
-    },
+    authorize: createOperatorAuthorize(operatorDid),
   });
 
   await runtime.ensureMigrated();

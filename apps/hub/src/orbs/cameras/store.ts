@@ -13,6 +13,7 @@ import {
   sql,
 } from "drizzle-orm";
 import {
+  createOperatorAuthorize,
   defineOrb,
   orbMethod,
   orbQuery,
@@ -176,13 +177,7 @@ export async function createCameraStore(
     pollIntervalMs: 0,
     authorize:
       options.operatorDid !== undefined
-        ? (principal: OrbInvokePrincipal | null, action) =>
-            action.kind !== "method" ||
-            Boolean(
-              options.operatorDid &&
-              principal?.did &&
-              principal.did === options.operatorDid,
-            )
+        ? createOperatorAuthorize(options.operatorDid)
         : undefined,
   });
   await runtime.ensureMigrated();

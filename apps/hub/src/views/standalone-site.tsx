@@ -335,12 +335,9 @@ export function StandaloneSitePage(
             image={ogImage}
             card={ogImage === "/og.png" ? "summary" : "summary_large_image"}
           />
-          {site.id === "luke" && (
-            <link
-              rel="stylesheet"
-              href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..600;1,400..600&display=swap"
-            />
-          )}
+          {(site.fontStylesheets ?? []).map((href) => (
+            <link key={href} rel="stylesheet" href={href} />
+          ))}
         </head>
         <body
           style={bodyStyle}

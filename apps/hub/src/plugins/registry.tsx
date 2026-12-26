@@ -1,4 +1,4 @@
-import type { Handle } from "remix/component";
+import type { Handle, RemixNode } from "remix/component";
 import type { OrbDefinition, OrbMethodDef, OrbViewsMap } from "@harrhy/orbit";
 import type { SiteId } from "@harrhy/teacms";
 import type {
@@ -6,7 +6,7 @@ import type {
   SitePluginOrbClient,
 } from "@harrhy/teacms/plugins";
 import type { HubEnv } from "../env.ts";
-import { spanCurrentLog } from "../logging.ts";
+import { pluginOrbNode, spanCurrentLog } from "../logging.ts";
 import { CoreMediaComponent } from "../views/core-components.tsx";
 import { eightMbPlugin } from "./8mb/index.tsx";
 import { EightMbPublic } from "./8mb/ssr.tsx";
@@ -60,6 +60,20 @@ export interface PublicPluginRenderContext {
   guestbookEntries?: GuestbookEntryRow[];
 }
 
+const PUBLIC_PLUGIN_RENDERERS: Readonly<
+  Record<
+    string,
+    (props: Record<string, string>, ctx: PublicPluginRenderContext) => RemixNode
+  >
+> = {
+  YouTube: (props) => <CoreMediaComponent name="YouTube" props={props} />,
+  AudioEmbed: (props) => <CoreMediaComponent name="AudioEmbed" props={props} />,
+  RisoImage: (props) => <RisoImagePublic props={props} />,
+  ContactForm: (props, ctx) => <ContactFormPublic props={props} ctx={ctx} />,
+  Guestbook: (props, ctx) => <GuestbookPublic props={props} ctx={ctx} />,
+  EightMb: (props) => <EightMbPublic props={props} />,
+};
+
 export function PublicPluginComponent(
   handle: Handle<{
     name: string;
@@ -69,18 +83,8 @@ export function PublicPluginComponent(
 ) {
   return () => {
     const { name, props, ctx } = handle.props;
-    if (name === "YouTube" || name === "AudioEmbed") {
-      return <CoreMediaComponent name={name} props={props} />;
-    }
-    if (name === "RisoImage") return <RisoImagePublic props={props} />;
-    if (name === "ContactForm") {
-      return <ContactFormPublic props={props} ctx={ctx} />;
-    }
-    if (name === "Guestbook") {
-      return <GuestbookPublic props={props} ctx={ctx} />;
-    }
-    if (name === "EightMb") return <EightMbPublic props={props} />;
-    return null;
+    const render = PUBLIC_PLUGIN_RENDERERS[name];
+    return render ? render(props, ctx) : null;
   };
 }
 
@@ -90,13 +94,14 @@ export function createPluginOrbClient(
   pluginId: string,
 ): SitePluginOrbClient {
   const stub = env.PLUGIN_ORBS.getByName(`site:${siteId}:plugin:${pluginId}`);
+  const peerNode = pluginOrbNode(pluginId);
 
   return {
     readViews: () =>
       spanCurrentLog(
         `do.plugin.readViews`,
         {
-          "peer.service": "do:PluginOrbObject",
+          "peer.service": peerNode,
           "span.kind": "client",
           "plugin.id": pluginId,
           "site.id": siteId,
@@ -108,7 +113,7 @@ export function createPluginOrbClient(
       spanCurrentLog(
         `do.plugin.${method}`,
         {
-          "peer.service": "do:PluginOrbObject",
+          "peer.service": peerNode,
           "span.kind": "client",
           "plugin.id": pluginId,
           "site.id": siteId,
@@ -127,7 +132,7 @@ export function createPluginOrbClient(
       spanCurrentLog(
         `do.plugin.public.${method}`,
         {
-          "peer.service": "do:PluginOrbObject",
+          "peer.service": peerNode,
           "span.kind": "client",
           "plugin.id": pluginId,
           "site.id": siteId,

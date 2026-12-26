@@ -22,59 +22,11 @@ import {
   injectTelemetryBeacon,
 } from "./telemetry-enrichment.ts";
 
-import { AuthStoreOrbObject } from "./orbs/auth-store-orb.ts";
-import { ArtbinOrbObject } from "./orbs/artbin/index.ts";
-import { FourmOrbObject } from "./orbs/fourm/index.ts";
-import { HarbourOrbObject } from "./orbs/harbour/index.ts";
-import { ListsOrbObject } from "./orbs/lists/index.ts";
-import { FireOrbObject } from "./orbs/fire/index.ts";
-import { CameraOrbObject } from "./orbs/cameras/index.ts";
-import { ClosuresOrbObject } from "./orbs/closures/index.ts";
-import { PlowOrbObject, PlowSourceOrbObject } from "./orbs/plow/index.ts";
-import { PowerOrbObject } from "./orbs/power/index.ts";
-import { StreetsOrbObject } from "./orbs/streets/index.ts";
-import { TransitOrbObject } from "./orbs/transit/index.ts";
-import { WeatherOrbObject } from "./orbs/weather/index.ts";
-import { PluginOrbObject } from "./orbs/plugin-orb.ts";
-import { SiteOrbObject } from "./orbs/site-orb.ts";
+import { HUB_DO_CLASSES } from "./orb-exports.gen.ts";
 
-export {
-  AuthStoreOrbObject,
-  ArtbinOrbObject,
-  FourmOrbObject,
-  HarbourOrbObject,
-  ListsOrbObject,
-  FireOrbObject,
-  CameraOrbObject,
-  ClosuresOrbObject,
-  PlowOrbObject,
-  PlowSourceOrbObject,
-  PowerOrbObject,
-  StreetsOrbObject,
-  TransitOrbObject,
-  WeatherOrbObject,
-  PluginOrbObject,
-  SiteOrbObject,
-};
+export * from "./orb-exports.gen.ts";
 
-installInspect([
-  AuthStoreOrbObject,
-  ArtbinOrbObject,
-  FourmOrbObject,
-  HarbourOrbObject,
-  ListsOrbObject,
-  FireOrbObject,
-  CameraOrbObject,
-  ClosuresOrbObject,
-  PlowOrbObject,
-  PlowSourceOrbObject,
-  PowerOrbObject,
-  StreetsOrbObject,
-  TransitOrbObject,
-  WeatherOrbObject,
-  PluginOrbObject,
-  SiteOrbObject,
-]);
+installInspect([...HUB_DO_CLASSES]);
 
 export default {
   async fetch(

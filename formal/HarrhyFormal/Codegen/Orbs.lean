@@ -66,6 +66,27 @@ private def jobEntry (o : OrbSpec) : String :=
     ++ jobs ++
     [ "    },", "  }," ])
 
+/-- Value imports & re-exports of every Hub DO class for `apps/hub/src/worker.ts`. -/
+def emitHubExports : String :=
+  let classes := hubOrbClasses
+  let mods := classes.foldl (fun acc o => if acc.contains o.tsModule then acc else acc ++ [o.tsModule]) []
+  let valueImports := mods.map fun m =>
+    let names := (classes.filter (·.tsModule == m)).map (·.className)
+    s!"import \{ {String.intercalate ", " names} } from \"{m}\";"
+  let classNames := classes.map (·.className)
+  lines (
+    [ header ]
+    ++ valueImports ++
+    [ ""
+    , "export {" ]
+    ++ classNames.map (fun n => s!"  {n},") ++
+    [ "};"
+    , ""
+    , "/** Every Hub Durable Object class, for `installInspect(HUB_DO_CLASSES)` in `worker.ts`. */"
+    , "export const HUB_DO_CLASSES = [" ]
+    ++ classNames.map (fun n => s!"  {n},") ++
+    [ "] as const;", "" ])
+
 def emitSpecs : String :=
   let scheduled := scheduledOrbs.filter (·.worker == .hub)
   lines (

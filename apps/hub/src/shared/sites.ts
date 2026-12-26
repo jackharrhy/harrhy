@@ -30,6 +30,7 @@ export interface SiteKit {
   background: string;
   ink: string;
   accent: string;
+  fontStylesheets?: readonly string[];
   features: SiteFeatures;
 }
 
@@ -113,6 +114,9 @@ const SITE_KITS: Record<SiteKit["id"], SiteKit> = {
     background: "#0b080f",
     ink: "#f3eff7",
     accent: "#b794f4",
+    fontStylesheets: [
+      "https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..600;1,400..600&display=swap",
+    ],
     features: {
       adornments: false,
       riso: false,

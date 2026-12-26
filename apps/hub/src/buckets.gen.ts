@@ -3,6 +3,16 @@
 
 export type BucketTier = "vps" | "remote";
 
+/** Every hub R2 bucket binding; `HubEnv` extends this. */
+export interface HubBucketBindings {
+  MEDIA_BUCKET: R2Bucket;
+  ANDREW_MEDIA_BUCKET: R2Bucket;
+  LUKE_MEDIA_BUCKET: R2Bucket;
+  PLOW_BUCKET?: R2Bucket;
+  FOURM_BUCKET?: R2Bucket;
+  ARTBIN_BUCKET?: R2Bucket;
+}
+
 export interface HubBucketSpec {
   readonly binding: string;
   readonly bucketName: string;

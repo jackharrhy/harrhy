@@ -23,19 +23,11 @@ import { getAuthStoreStub, type HubOrbBindings } from "./orb-bindings.gen.ts";
 import {
   REMOTE_BACKED_BUCKETS,
   REMOTE_DEFAULT_S3_ENDPOINT,
+  type HubBucketBindings,
   type RemoteBackedBucketBinding,
 } from "./buckets.gen.ts";
 
-export interface HubEnv extends HubOrbBindings {
-  MEDIA_BUCKET: R2Bucket;
-  ANDREW_MEDIA_BUCKET: R2Bucket;
-  LUKE_MEDIA_BUCKET: R2Bucket;
-  /** Daily gzipped NDJSON plow position archives. */
-  PLOW_BUCKET?: R2Bucket;
-  /** 4orm community member media uploads. */
-  FOURM_BUCKET?: R2Bucket;
-  /** Artbin game asset & preview media objects. */
-  ARTBIN_BUCKET?: R2Bucket;
+export interface HubEnv extends HubOrbBindings, HubBucketBindings {
   ASSETS: Fetcher;
   NODE_ENV?: string;
   BASE_URL?: string;
