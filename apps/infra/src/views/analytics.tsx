@@ -2,6 +2,7 @@ import { AnalyticsBody } from "@harrhy/ui/analytics";
 import { Badge, Inline, Stack } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
+import { GEO_ATTRIBUTION } from "../geo.ts";
 import type { TelemetryAnalyticsSnapshot } from "../store.ts";
 
 const pillRowStyles = css({
@@ -81,6 +82,22 @@ export function TelemetryAnalyticsView(
         </Inline>
 
         <AnalyticsBody data={analytics} />
+        <div
+          mix={css({
+            fontFamily: tokens.font.mono,
+            fontSize: "0.7rem",
+            color: tokens.muted,
+          })}
+        >
+          <a
+            href={GEO_ATTRIBUTION.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            mix={css({ color: tokens.muted })}
+          >
+            {GEO_ATTRIBUTION.text}
+          </a>
+        </div>
       </Stack>
     );
   };

@@ -1,6 +1,6 @@
 import { hostSampleSchema, type HostSnapshot } from "./host.ts";
 import { HOSTS } from "./hosts.gen.ts";
-import { HostView } from "./views/host.tsx";
+import { HostsOverviewView, HostView } from "./views/host.tsx";
 import type { OrbSummary, TableRows } from "@harrhy/orbit/inspect";
 import { inspectOrb, inspectOrbOps, listInstances } from "./hub-inspect.ts";
 import { ORB_CATALOG } from "./orb-catalog.gen.ts";
@@ -20,9 +20,7 @@ import { getInfraOrbStub, type TelemetryEnv } from "./env.ts";
 import { createTelemetryMcpHandler } from "./mcp.ts";
 import { parseOtlpLogsPayload } from "./otlp.ts";
 import { TelemetryAnalyticsView } from "./views/analytics.tsx";
-import { TelemetryArchivesView } from "./views/archives.tsx";
 import { TelemetryBudgetView } from "./views/budget.tsx";
-import { TelemetryMapGlobeView } from "./views/map-globe.tsx";
 import {
   InfraDeniedPage,
   parseWindowId,
@@ -48,7 +46,6 @@ const telemetryRoutes = route({
   apiAnalytics: get("/api/analytics"),
   apiTopology: get("/api/topology"),
   apiSystem: get("/api/system"),
-  apiPulses: get("/api/pulses"),
   apiBudget: get("/api/budget"),
   apiPolicy: post("/api/policy"),
   apiSimulate: post("/api/simulate"),
@@ -57,13 +54,11 @@ const telemetryRoutes = route({
   apiFlush: post("/api/flush"),
   authCallback: get("/_auth/callback"),
   logout: post("/logout"),
-  tracesIndex: get("/traces"),
   tracePage: get("/traces/:traceId"),
   analyticsPage: get("/analytics"),
-  mapPage: get("/map"),
   budgetPage: get("/budget"),
-  archivesPage: get("/archives"),
   orbPage: get("/orbs/:nodeId"),
+  hostsIndex: get("/hosts"),
   hostPage: get("/hosts/:name"),
   streamPage: get("/stream"),
   home: get("/"),
@@ -475,16 +470,6 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         return Response.json(topo);
       },
 
-      async apiPulses({ request, url }) {
-        const auth = await verifyOperator(request, env);
-        if (!auth.ok) return deniedJson(auth.reason);
-        const rawLimit = Number(url.searchParams.get("limit") ?? "60");
-        const pulses = await getInfraOrbStub(env).getRecentGeoPulses(
-          Number.isFinite(rawLimit) ? rawLimit : 60,
-        );
-        return Response.json({ pulses });
-      },
-
       async apiBudget({ request }) {
         const auth = await verifyOperator(request, env);
         if (!auth.ok) return deniedJson(auth.reason);
@@ -603,7 +588,7 @@ export function createTelemetryRouter(env: TelemetryEnv) {
             ? `Flushed ${result.flushed} event(s) to ${result.key}`
             : "No unarchived events to flush";
           return Response.redirect(
-            `${url.origin}/archives?flash=${encodeURIComponent(msg)}`,
+            `${url.origin}/budget?flash=${encodeURIComponent(msg)}#archives`,
             303,
           );
         }
@@ -721,6 +706,34 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         );
       },
 
+      async hostsIndex({ request, url }) {
+        const check = await requireUiAuth(request);
+        if (!check.ok) return check.response;
+        const windowId = parseWindowId(url.searchParams.get("window"));
+        const sinceMs = Date.now() - WINDOW_MS[windowId];
+        const { stub, stats, budget, policies } = await loadShellData();
+        const hosts = await Promise.all(
+          HOSTS.map(async (spec) => ({
+            spec,
+            snapshot: await stub.getHost(spec.name, sinceMs),
+          })),
+        );
+        return renderTelemetryHtml(
+          <TelemetryShell
+            title="Hosts | Infra"
+            view="host"
+            requestUrl={url}
+            windowId={windowId}
+            stats={stats}
+            budget={budget}
+            policies={policies}
+            devMode={isDev}
+          >
+            <HostsOverviewView hosts={hosts} windowId={windowId} />
+          </TelemetryShell>,
+        );
+      },
+
       async hostPage({ request, url, params }) {
         const check = await requireUiAuth(request);
         if (!check.ok) return check.response;
@@ -736,7 +749,7 @@ export function createTelemetryRouter(env: TelemetryEnv) {
           <TelemetryShell
             title={`${spec.name} | Infra`}
             view="host"
-            crumb={spec.name}
+            crumb={`hosts / ${spec.name}`}
             requestUrl={url}
             windowId={windowId}
             stats={stats}
@@ -744,7 +757,12 @@ export function createTelemetryRouter(env: TelemetryEnv) {
             policies={policies}
             devMode={isDev}
           >
-            <HostView spec={spec} snapshot={snapshot} peers={HOSTS} />
+            <HostView
+              spec={spec}
+              snapshot={snapshot}
+              peers={HOSTS}
+              windowId={windowId}
+            />
           </TelemetryShell>,
         );
       },
@@ -753,6 +771,50 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         const check = await requireUiAuth(request);
         if (!check.ok) return check.response;
         const windowId = parseWindowId(url.searchParams.get("window"));
+        const activeTab =
+          url.searchParams.get("tab") === "traces" ? "traces" : "events";
+        const { stub, stats, budget, policies } = await loadShellData();
+
+        const tabBar = (
+          <div style="display:flex;gap:0.4rem;align-items:center;margin-bottom:0.85rem">
+            <a
+              href={`/stream?window=${encodeURIComponent(windowId)}`}
+              style={`display:inline-flex;align-items:center;padding:0.22rem 0.65rem;border-radius:4px;font-family:var(--hui-font-mono);font-size:0.75rem;text-decoration:none;border:1px solid ${activeTab === "events" ? "var(--hui-ink)" : "var(--hui-border)"};background:${activeTab === "events" ? "var(--hui-ink)" : "var(--hui-surface)"};color:${activeTab === "events" ? "var(--hui-surface)" : "var(--hui-muted)"}`}
+            >
+              Events
+            </a>
+            <a
+              href={`/stream?tab=traces&window=${encodeURIComponent(windowId)}`}
+              style={`display:inline-flex;align-items:center;padding:0.22rem 0.65rem;border-radius:4px;font-family:var(--hui-font-mono);font-size:0.75rem;text-decoration:none;border:1px solid ${activeTab === "traces" ? "var(--hui-ink)" : "var(--hui-border)"};background:${activeTab === "traces" ? "var(--hui-ink)" : "var(--hui-surface)"};color:${activeTab === "traces" ? "var(--hui-surface)" : "var(--hui-muted)"}`}
+            >
+              Traces
+            </a>
+          </div>
+        );
+
+        if (activeTab === "traces") {
+          const events = await stub.queryEvents({
+            sinceMs: Date.now() - WINDOW_MS[windowId],
+            limit: 250,
+          });
+          return renderTelemetryHtml(
+            <TelemetryShell
+              title="Traces | Explorer | Infra"
+              view="stream"
+              crumb="explorer / traces"
+              requestUrl={url}
+              windowId={windowId}
+              stats={stats}
+              budget={budget}
+              policies={policies}
+              devMode={isDev}
+            >
+              {tabBar}
+              <TelemetryTracesIndexView events={events} />
+            </TelemetryShell>,
+          );
+        }
+
         const rawSince = Number(url.searchParams.get("since") ?? "");
         const rawUntil = Number(url.searchParams.get("until") ?? "");
         const now = Date.now();
@@ -781,7 +843,6 @@ export function createTelemetryRouter(env: TelemetryEnv) {
           limit: 100,
         };
 
-        const { stub, stats, budget, policies } = await loadShellData();
         const [events, histogram, bubbleUp] = await Promise.all([
           stub.queryEvents(queryFilters),
           stub.getHistogram(queryFilters, 36),
@@ -790,7 +851,7 @@ export function createTelemetryRouter(env: TelemetryEnv) {
 
         return renderTelemetryHtml(
           <TelemetryShell
-            title="Stream | Infra"
+            title="Explorer | Infra"
             view="stream"
             requestUrl={url}
             windowId={windowId}
@@ -800,6 +861,7 @@ export function createTelemetryRouter(env: TelemetryEnv) {
             devMode={isDev}
             flash={url.searchParams.get("flash") ?? undefined}
           >
+            {tabBar}
             <TelemetryStreamView
               events={events}
               stats={stats}
@@ -808,31 +870,6 @@ export function createTelemetryRouter(env: TelemetryEnv) {
               windowId={windowId}
               filters={filters}
             />
-          </TelemetryShell>,
-        );
-      },
-
-      async tracesIndex({ request, url }) {
-        const check = await requireUiAuth(request);
-        if (!check.ok) return check.response;
-        const windowId = parseWindowId(url.searchParams.get("window"));
-        const { stub, stats, budget, policies } = await loadShellData();
-        const events = await stub.queryEvents({
-          sinceMs: Date.now() - WINDOW_MS[windowId],
-          limit: 250,
-        });
-        return renderTelemetryHtml(
-          <TelemetryShell
-            title="Traces | Infra"
-            view="traces"
-            requestUrl={url}
-            windowId={windowId}
-            stats={stats}
-            budget={budget}
-            policies={policies}
-            devMode={isDev}
-          >
-            <TelemetryTracesIndexView events={events} />
           </TelemetryShell>,
         );
       },
@@ -847,8 +884,8 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         return renderTelemetryHtml(
           <TelemetryShell
             title={`Trace ${traceId.slice(0, 12)} | Infra`}
-            view="traces"
-            crumb={`traces / ${traceId.slice(0, 12)}`}
+            view="stream"
+            crumb={`explorer / traces / ${traceId.slice(0, 12)}`}
             requestUrl={url}
             windowId={windowId}
             stats={stats}
@@ -891,47 +928,15 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         );
       },
 
-      async mapPage({ request, url }) {
-        const check = await requireUiAuth(request);
-        if (!check.ok) return check.response;
-        const windowId = parseWindowId(url.searchParams.get("window"));
-        const { stub, stats, budget, policies } = await loadShellData();
-        const sinceMs = Date.now() - WINDOW_MS[windowId];
-        const [topology, pulses, places] = await Promise.all([
-          stub.getTopology({ sinceMs }),
-          stub.getRecentGeoPulses(60),
-          stub.getVisitorPlaces(sinceMs),
-        ]);
-        return renderTelemetryHtml(
-          <TelemetryShell
-            title="Map & Globe | Infra"
-            view="map"
-            requestUrl={url}
-            windowId={windowId}
-            stats={stats}
-            budget={budget}
-            policies={policies}
-            devMode={isDev}
-          >
-            <TelemetryMapGlobeView
-              topology={topology}
-              pulses={pulses}
-              places={places}
-              windowLabel={windowId}
-              devMode={isDev}
-            />
-          </TelemetryShell>,
-        );
-      },
-
       async budgetPage({ request, url }) {
         const check = await requireUiAuth(request);
         if (!check.ok) return check.response;
         const windowId = parseWindowId(url.searchParams.get("window"));
-        const { stats, budget, policies } = await loadShellData();
+        const { stub, stats, budget, policies } = await loadShellData();
+        const archives = await stub.listArchives(50);
         return renderTelemetryHtml(
           <TelemetryShell
-            title="Budget & Gears | Infra"
+            title="Budget & Archives | Infra"
             view="budget"
             requestUrl={url}
             windowId={windowId}
@@ -941,30 +946,11 @@ export function createTelemetryRouter(env: TelemetryEnv) {
             devMode={isDev}
             flash={url.searchParams.get("flash") ?? undefined}
           >
-            <TelemetryBudgetView budget={budget} />
-          </TelemetryShell>,
-        );
-      },
-
-      async archivesPage({ request, url }) {
-        const check = await requireUiAuth(request);
-        if (!check.ok) return check.response;
-        const windowId = parseWindowId(url.searchParams.get("window"));
-        const { stub, stats, budget, policies } = await loadShellData();
-        const archives = await stub.listArchives(50);
-        return renderTelemetryHtml(
-          <TelemetryShell
-            title="Archives | Infra"
-            view="archives"
-            requestUrl={url}
-            windowId={windowId}
-            stats={stats}
-            budget={budget}
-            policies={policies}
-            devMode={isDev}
-            flash={url.searchParams.get("flash") ?? undefined}
-          >
-            <TelemetryArchivesView archives={archives} stats={stats} />
+            <TelemetryBudgetView
+              budget={budget}
+              archives={archives}
+              stats={stats}
+            />
           </TelemetryShell>,
         );
       },

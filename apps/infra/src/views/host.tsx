@@ -105,33 +105,222 @@ function rate(bytes: number, seconds: number | null): string {
   return seconds ? `${formatBytes(bytes / seconds)}/s` : "-";
 }
 
+const hostSwitcherStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  gap: "0.4rem",
+  alignItems: "center",
+});
+
+const hostPillStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.35rem",
+  padding: "0.22rem 0.65rem",
+  borderRadius: "4px",
+  fontFamily: tokens.font.mono,
+  fontSize: "0.75rem",
+  textDecoration: "none",
+  border: `1px solid ${tokens.border}`,
+  color: tokens.muted,
+  background: tokens.surface,
+  "&[data-active='true']": {
+    background: tokens.ink,
+    color: tokens.surface,
+    borderColor: tokens.ink,
+  },
+});
+
+function HostSwitcher(
+  handle: Handle<{
+    peers: readonly HostSpec[];
+    activeHost?: string;
+    windowId: string;
+  }>,
+) {
+  return () => {
+    const { peers, activeHost, windowId } = handle.props;
+    const wq = `?window=${encodeURIComponent(windowId)}`;
+    return (
+      <div mix={hostSwitcherStyles}>
+        <a
+          href={`/hosts${wq}`}
+          data-active={!activeHost ? "true" : "false"}
+          mix={hostPillStyles}
+        >
+          All Hosts ({peers.length})
+        </a>
+        {peers.map((p) => (
+          <a
+            key={p.name}
+            href={`/hosts/${encodeURIComponent(p.name)}${wq}`}
+            data-active={activeHost === p.name ? "true" : "false"}
+            mix={hostPillStyles}
+          >
+            {p.name}
+          </a>
+        ))}
+      </div>
+    );
+  };
+}
+
+export interface HostsOverviewProps {
+  hosts: ReadonlyArray<{ spec: HostSpec; snapshot: HostSnapshot }>;
+  windowId: string;
+}
+
+export function HostsOverviewView(handle: Handle<HostsOverviewProps>) {
+  return () => {
+    const { hosts, windowId } = handle.props;
+    const peers = hosts.map((h) => h.spec);
+    const wq = `?window=${encodeURIComponent(windowId)}`;
+    return (
+      <Stack mix={css({ gap: "0.95rem" })}>
+        <HostSwitcher peers={peers} windowId={windowId} />
+        <div mix={gridStyles}>
+          {hosts.map(({ spec, snapshot }) => {
+            const s = snapshot.latest;
+            const memPct = s ? memUsedPct(s) : null;
+            const diskPct =
+              s?.disk && s.disk.totalB > 0
+                ? (s.disk.usedB / s.disk.totalB) * 100
+                : null;
+            return (
+              <Panel key={spec.name}>
+                <Stack mix={css({ gap: "0.5rem" })}>
+                  <Inline
+                    mix={css({
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "0.5rem",
+                    })}
+                  >
+                    <a
+                      href={`/hosts/${encodeURIComponent(spec.name)}${wq}`}
+                      mix={css({
+                        fontFamily: tokens.font.mono,
+                        fontSize: "0.95rem",
+                        fontWeight: 700,
+                        color: tokens.ink,
+                        textDecoration: "none",
+                        "&:hover": { textDecoration: "underline" },
+                      })}
+                    >
+                      {spec.name}
+                    </a>
+                    <Badge>
+                      {s ? `up ${uptime(s.uptimeS)}` : spec.provider}
+                    </Badge>
+                  </Inline>
+                  <span mix={subStyles}>
+                    {`${spec.provider} · ${spec.location}${spec.tailnetAddr ? ` · ${spec.tailnetAddr}` : ""}`}
+                  </span>
+                  <Text mix={css({ fontSize: "0.8rem", color: tokens.muted })}>
+                    {spec.role}
+                  </Text>
+                  {s ? (
+                    <Stack mix={css({ gap: "0.35rem" })}>
+                      <Inline mix={css({ justifyContent: "space-between" })}>
+                        <span mix={subStyles}>CPU</span>
+                        <span mix={subStyles}>
+                          {s.cpuPct === null ? "-" : `${s.cpuPct.toFixed(0)}%`}
+                        </span>
+                      </Inline>
+                      <Meter pct={s.cpuPct ?? 0} />
+                      <Inline mix={css({ justifyContent: "space-between" })}>
+                        <span mix={subStyles}>Memory</span>
+                        <span mix={subStyles}>
+                          {memPct !== null ? `${memPct.toFixed(0)}%` : "-"}
+                        </span>
+                      </Inline>
+                      <Meter pct={memPct ?? 0} />
+                      {diskPct !== null ? (
+                        <>
+                          <Inline
+                            mix={css({ justifyContent: "space-between" })}
+                          >
+                            <span mix={subStyles}>Disk</span>
+                            <span
+                              mix={subStyles}
+                            >{`${diskPct.toFixed(0)}%`}</span>
+                          </Inline>
+                          <Meter pct={diskPct} />
+                        </>
+                      ) : null}
+                      <span mix={subStyles}>
+                        {`${s.units.filter((u) => u.active).length}/${s.units.length} units active · ${s.cpus} CPUs`}
+                      </span>
+                    </Stack>
+                  ) : (
+                    <span mix={subStyles}>
+                      {spec.proxiedHosts.length > 0
+                        ? `${spec.proxiedHosts.length} proxied domains · hostd not reporting`
+                        : "hostd not reporting on this host"}
+                    </span>
+                  )}
+                </Stack>
+              </Panel>
+            );
+          })}
+        </div>
+      </Stack>
+    );
+  };
+}
+
 export interface HostViewProps {
   spec: HostSpec;
   snapshot: HostSnapshot;
   peers: readonly HostSpec[];
+  windowId?: string;
 }
 
 export function HostView(handle: Handle<HostViewProps>) {
   return () => {
-    const { spec, snapshot, peers } = handle.props;
+    const { spec, snapshot, peers, windowId = "24h" } = handle.props;
     const s = snapshot.latest;
     const header = (
-      <Inline
-        mix={css({ alignItems: "baseline", gap: "0.6rem", flexWrap: "wrap" })}
-      >
-        <strong mix={css({ fontSize: "1.1rem" })}>{spec.name}</strong>
-        <Badge>{`${spec.provider} · ${spec.location}`}</Badge>
-        <span mix={subStyles}>{spec.role}</span>
-      </Inline>
+      <Stack mix={css({ gap: "0.6rem" })}>
+        <HostSwitcher
+          peers={peers}
+          activeHost={spec.name}
+          windowId={windowId}
+        />
+        <Inline
+          mix={css({ alignItems: "baseline", gap: "0.6rem", flexWrap: "wrap" })}
+        >
+          <strong mix={css({ fontSize: "1.1rem" })}>{spec.name}</strong>
+          <Badge>{`${spec.provider} · ${spec.location}`}</Badge>
+          {spec.tailnetAddr ? <Badge>{spec.tailnetAddr}</Badge> : null}
+          <span mix={subStyles}>{spec.role}</span>
+        </Inline>
+      </Stack>
     );
     if (!s) {
       return (
         <Stack mix={css({ gap: "0.9rem" })}>
           {header}
-          <Text tone="muted">
-            No readings yet. hostd posts every 30 seconds once it's running on
-            this host.
-          </Text>
+          <Panel>
+            <Stack mix={css({ gap: "0.45rem" })}>
+              <Text tone="muted">
+                No hostd readings yet for {spec.name}. hostd posts every 30
+                seconds once enabled on this host.
+              </Text>
+              {spec.proxiedHosts.length > 0 ? (
+                <>
+                  <strong mix={css({ fontSize: "0.84rem" })}>
+                    Proxied Domains ({spec.proxiedHosts.length})
+                  </strong>
+                  <Inline mix={css({ gap: "0.35rem", flexWrap: "wrap" })}>
+                    {spec.proxiedHosts.map((h) => (
+                      <Badge key={h}>{h}</Badge>
+                    ))}
+                  </Inline>
+                </>
+              ) : null}
+            </Stack>
+          </Panel>
         </Stack>
       );
     }

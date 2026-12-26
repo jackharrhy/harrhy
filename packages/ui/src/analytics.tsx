@@ -63,6 +63,11 @@ export interface AnalyticsSummaryData {
     readonly country: string;
     readonly views: number;
   }>;
+  readonly topCities?: ReadonlyArray<{
+    readonly city: string;
+    readonly country: string;
+    readonly views: number;
+  }>;
   readonly topBrowsers: ReadonlyArray<{
     readonly browser: string;
     readonly views: number;
@@ -651,6 +656,14 @@ export function AnalyticsBody(handle: Handle<{ data: AnalyticsSummaryData }>) {
               label: c.country,
               count: c.views,
             }))}
+          />
+          <AnalyticsBarPanel
+            title="Cities (GeoIP)"
+            rows={(data.topCities ?? []).map((c) => ({
+              label: c.country ? `${c.city}, ${c.country}` : c.city,
+              count: c.views,
+            }))}
+            emptyText="No city GeoIP data in this window."
           />
           <AnalyticsBarPanel
             title="Browsers (Humans)"

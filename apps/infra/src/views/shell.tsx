@@ -1,5 +1,5 @@
 import { gearShortLabel } from "../gears.ts";
-import { EDGE_HOST } from "../hosts.gen.ts";
+import { HOSTS } from "../hosts.gen.ts";
 import { Badge, Button, Notice } from "@harrhy/ui/native";
 import {
   StudioAccessDenied,
@@ -32,11 +32,8 @@ type TelemetryViewId =
   | "orbs"
   | "host"
   | "stream"
-  | "traces"
   | "analytics"
-  | "map"
-  | "budget"
-  | "archives";
+  | "budget";
 
 export type TelemetryWindowId = "15m" | "1h" | "24h" | "7d" | "14d";
 
@@ -398,25 +395,19 @@ export interface TelemetryShellProps {
 const VIEW_ROUTES: Record<TelemetryViewId, string> = {
   system: "/",
   orbs: "/",
-  host: `/hosts/${EDGE_HOST}`,
+  host: "/hosts",
   stream: "/stream",
-  traces: "/traces",
   analytics: "/analytics",
-  map: "/map",
   budget: "/budget",
-  archives: "/archives",
 };
 
 const VIEW_LABELS: Record<TelemetryViewId, string> = {
   system: "System",
   orbs: "Orbs",
-  host: EDGE_HOST,
-  stream: "Stream",
-  traces: "Traces",
+  host: "Hosts",
+  stream: "Explorer",
   analytics: "Analytics",
-  map: "Map & Globe",
-  budget: "Budget & Gears",
-  archives: "Archives",
+  budget: "Budget & Archives",
 };
 
 export function TelemetryShell(handle: Handle<TelemetryShellProps>) {
@@ -438,13 +429,10 @@ export function TelemetryShell(handle: Handle<TelemetryShellProps>) {
             {(
               [
                 ["system", "System", null],
-                ["host", `Host (${EDGE_HOST})`, null],
-                ["stream", "Stream", String(stats.totalBuffered)],
-                ["traces", "Traces", null],
+                ["host", "Hosts", String(HOSTS.length)],
                 ["analytics", "Analytics", null],
-                ["map", "Map & Globe", "Live"],
-                ["budget", "Budget & Gears", primaryGear],
-                ["archives", "Archives (R2)", String(stats.archiveCount)],
+                ["stream", "Explorer", String(stats.totalBuffered)],
+                ["budget", "Budget & Archives", primaryGear],
               ] as const
             ).map(([id, label, badge]) => (
               <a

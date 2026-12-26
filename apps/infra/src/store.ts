@@ -189,6 +189,7 @@ export interface TelemetryAnalyticsSnapshot {
   topBots: Array<{ name: string; category: string; requests: number }>;
   top404s: Array<{ path: string; human: number; bot: number }>;
   topCountries: Array<{ country: string; views: number }>;
+  topCities: Array<{ city: string; country: string; views: number }>;
   topBrowsers: Array<{ browser: string; views: number }>;
   topDevices: Array<{ device: string; views: number }>;
   topViewports: Array<{ bucket: string; views: number }>;
@@ -1892,6 +1893,31 @@ export function createTelemetryStore<TPrincipal = unknown>(
     const topEntryPages = tallyVisitorPaths(firstByVisitor);
     const topExitPages = tallyVisitorPaths(lastByVisitor);
 
+    const topCities = db
+      .select({
+        city: telemetryEvents.geo_city,
+        country: telemetryEvents.geo_country,
+        views: botCountExpr,
+      })
+      .from(telemetryEvents)
+      .where(
+        and(
+          eventsWindowWhere,
+          eq(telemetryEvents.is_bot, 0),
+          eq(telemetryEvents.event_kind, "pageview"),
+          ne(telemetryEvents.geo_city, ""),
+        ),
+      )
+      .groupBy(telemetryEvents.geo_city, telemetryEvents.geo_country)
+      .orderBy(desc(botCountExpr))
+      .limit(12)
+      .all()
+      .map((r) => ({
+        city: r.city,
+        country: r.country,
+        views: r.views,
+      }));
+
     return {
       siteId,
       days,
@@ -1932,6 +1958,7 @@ export function createTelemetryStore<TPrincipal = unknown>(
       topBots,
       top404s,
       topCountries,
+      topCities,
       topBrowsers,
       topDevices,
       topViewports,
