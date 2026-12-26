@@ -23,7 +23,10 @@ def tableSpecs : List TableSpec :=
         , { name := "created_at", sqlType := .integer }
         ]
       pk := ["id"]
-      uniqueCols := ["slug"] }
+      uniqueCols := ["slug"]
+      indexes :=
+        [ { name := "idx_artbin_folders_parent_id", columns := ["parent_id"] }
+        ] }
   , { name := "artbin_files"
       tsIdent := "artbinFiles"
       columns :=
@@ -45,7 +48,12 @@ def tableSpecs : List TableSpec :=
         , { name := "created_at", sqlType := .integer }
         ]
       pk := ["id"]
-      uniqueCols := ["path"] }
+      uniqueCols := ["path"]
+      indexes :=
+        [ { name := "idx_artbin_files_folder_status_name", columns := ["folder_id", "status", "name", "id"] }
+        , { name := "idx_artbin_files_status_kind_created", columns := ["status", "kind", "created_at"] }
+        , { name := "idx_artbin_files_status_created", columns := ["status", "created_at"] }
+        ] }
   , { name := "artbin_tags"
       tsIdent := "artbinTags"
       columns :=

@@ -71,14 +71,29 @@ function getSiteOrbStub(env: HubEnv, siteId: SiteId) {
   return env.SITE_ORBS.getByName(`site:${siteId}`);
 }
 
-export async function getSiteViews(
-  env: HubEnv,
-  siteId: SiteId,
-): Promise<{
+type CachedSiteViews = {
   pages: SitePageRow[];
   assets: SiteAssetRow[];
   settings: Record<string, string>;
-}> {
+};
+
+const SITE_VIEWS_CACHE_TTL_MS = 5_000;
+const siteViewsCache = new Map<
+  SiteId,
+  { value: CachedSiteViews; expiresAt: number }
+>();
+
+export async function getSiteViews(
+  env: HubEnv,
+  siteId: SiteId,
+): Promise<CachedSiteViews> {
+  const useCache = env.NODE_ENV?.trim().toLowerCase() === "production";
+  if (useCache) {
+    const cached = siteViewsCache.get(siteId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
+  }
   const orb = getSiteOrbStub(env, siteId);
   const views = await spanCurrentLog(
     "do.site.getViews",
@@ -89,11 +104,18 @@ export async function getSiteViews(
     },
     () => orb.getViews(siteId),
   );
-  return {
+  const result: CachedSiteViews = {
     pages: views.pages,
     assets: views.assets,
     settings: views.settings,
   };
+  if (useCache) {
+    siteViewsCache.set(siteId, {
+      value: result,
+      expiresAt: Date.now() + SITE_VIEWS_CACHE_TTL_MS,
+    });
+  }
+  return result;
 }
 
 export async function canMemberAccessSite(
@@ -165,6 +187,7 @@ export async function callSiteOrbRpc(
   arg: Record<string, unknown> = {},
   options?: { session?: PdsSession; authOrigin?: string },
 ): Promise<{ ok: boolean; status: number; result?: unknown; error?: string }> {
+  siteViewsCache.delete(siteId);
   const orb = getSiteOrbStub(env, siteId);
   return orb.callRpc(siteId, actor, method, arg, options);
 }

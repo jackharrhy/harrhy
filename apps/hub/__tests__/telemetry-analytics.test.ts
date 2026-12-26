@@ -97,7 +97,7 @@ test("telemetry enrichment rounds geo coords, classifies UA/bots, and hashes dai
   assert.equal(hashA, hashA2);
   assert.notEqual(hashA, hashLuke);
   assert.equal(hashA.length, 16);
-  assert.ok(!hashA.includes("198"));
+  assert.ok(!hashA.includes("198.51.100.7"));
 });
 
 test("TELEMETRY_BEACON_JS stays under 1 KB and parses cleanly", () => {

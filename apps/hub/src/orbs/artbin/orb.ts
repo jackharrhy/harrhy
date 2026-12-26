@@ -91,6 +91,18 @@ export class ArtbinOrbObject extends DurableObject<HubEnv> {
     return this.runLogged("getFolder", null, (s) => s.getFolder(input));
   }
 
+  getFolderPreviewPath(slug: string): Promise<string | null> {
+    return this.runLogged("getFolderPreviewPath", null, (s) =>
+      s.getFolderPreviewPath(slug),
+    );
+  }
+
+  getFileMediaMeta(id: string): Promise<ArtbinFileRow | null> {
+    return this.runLogged("getFileMediaMeta", null, (s) =>
+      s.getFileMediaMeta(id),
+    );
+  }
+
   listFiles(input?: ListArtbinFilesInput): Promise<ArtbinFileListResult> {
     return this.runLogged("listFiles", null, (s) => s.listFiles(input));
   }

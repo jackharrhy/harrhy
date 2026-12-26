@@ -829,6 +829,20 @@ export async function createArtbinStore(
   await runtime.ensureMigrated();
   const db = runtime.db;
 
+  // Ensure Lean-declared secondary indexes exist on pre-existing SQLite DBs.
+  db.run(
+    sql`CREATE INDEX IF NOT EXISTS idx_artbin_folders_parent_id ON artbin_folders (parent_id)`,
+  );
+  db.run(
+    sql`CREATE INDEX IF NOT EXISTS idx_artbin_files_folder_status_name ON artbin_files (folder_id, status, name, id)`,
+  );
+  db.run(
+    sql`CREATE INDEX IF NOT EXISTS idx_artbin_files_status_kind_created ON artbin_files (status, kind, created_at)`,
+  );
+  db.run(
+    sql`CREATE INDEX IF NOT EXISTS idx_artbin_files_status_created ON artbin_files (status, created_at)`,
+  );
+
   function syncFolderFileCount(folderId: string): void {
     const count =
       db
@@ -1118,6 +1132,35 @@ export async function createArtbinStore(
     );
     return matching.map((f) =>
       toFolderWithCounts(f, totalCountById, fallbackPreviews),
+    );
+  }
+
+  function getFolderPreviewPath(slug: string): string | null {
+    const rawSlug = slug.trim().replace(/^\/+|\/+$/g, "");
+    if (!rawSlug) return null;
+    const row = db
+      .select({ preview_path: artbinFolders.preview_path })
+      .from(artbinFolders)
+      .where(eq(artbinFolders.slug, rawSlug))
+      .get();
+    if (row) return row.preview_path;
+    const normalized = normalizeFolderSlug(rawSlug);
+    if (!normalized || normalized === rawSlug) return null;
+    return (
+      db
+        .select({ preview_path: artbinFolders.preview_path })
+        .from(artbinFolders)
+        .where(eq(artbinFolders.slug, normalized))
+        .get()?.preview_path ?? null
+    );
+  }
+
+  function getFileMediaMeta(id: string): ArtbinFileRow | null {
+    const cleanId = id.trim();
+    if (!cleanId) return null;
+    return (
+      db.select().from(artbinFiles).where(eq(artbinFiles.id, cleanId)).get() ??
+      null
     );
   }
 
@@ -2270,9 +2313,11 @@ export async function createArtbinStore(
     isOperator,
     listFolders,
     getFolder,
+    getFolderPreviewPath,
     listFiles,
     listFolderTreeFiles,
     getFile,
+    getFileMediaMeta,
     listTags,
     stats,
     lucky,

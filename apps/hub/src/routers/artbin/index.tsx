@@ -127,11 +127,13 @@ export interface ArtbinClient {
   getFolder(
     input: GetArtbinFolderInput,
   ): MaybePromise<ArtbinFolderDetail | null>;
+  getFolderPreviewPath?(slug: string): MaybePromise<string | null>;
   listFiles(input?: ListArtbinFilesInput): MaybePromise<ArtbinFileListResult>;
   listFolderTreeFiles?(
     input: ListArtbinFolderTreeFilesInput,
   ): MaybePromise<ArtbinFileRow[]>;
   getFile(input: GetArtbinFileInput): MaybePromise<ArtbinFileDetail | null>;
+  getFileMediaMeta?(id: string): MaybePromise<ArtbinFileRow | null>;
   listTags(): MaybePromise<ArtbinTagWithCount[]>;
   stats(): MaybePromise<ArtbinStats>;
   lucky(input?: LuckyArtbinInput): MaybePromise<ArtbinFileWithTags | null>;
@@ -484,7 +486,9 @@ export function createArtbinRouter(
   async function resolveViewer(request: Request): Promise<ArtbinViewer | null> {
     const session = await readSession(request);
     if (!session?.did) return null;
-    const isOperator = await client.isOperator(session.did);
+    const isOperator = deps.operatorDid
+      ? session.did === deps.operatorDid
+      : await client.isOperator(session.did);
     return {
       did: session.did,
       handle: session.handle,
@@ -1389,8 +1393,10 @@ export function createArtbinRouter(
     if (!slug) {
       return new Response("Folder preview not found", { status: 404 });
     }
-    const detail = await client.getFolder({ slug, limit: 1 });
-    const previewPath = detail?.folder.preview_path;
+    const previewPath = client.getFolderPreviewPath
+      ? await client.getFolderPreviewPath(slug)
+      : ((await client.getFolder({ slug, limit: 1 }))?.folder.preview_path ??
+        null);
     if (!previewPath) {
       return new Response("Folder preview not found", { status: 404 });
     }
@@ -1464,11 +1470,13 @@ export function createArtbinRouter(
     if (!bucket) {
       return new Response("Media storage not configured", { status: 503 });
     }
-    const detail = await client.getFile({ id: params.fileId });
-    if (!detail) {
+    const file = client.getFileMediaMeta
+      ? await client.getFileMediaMeta(params.fileId)
+      : ((await client.getFile({ id: params.fileId }))?.file ?? null);
+    if (!file) {
       return new Response("Map not found", { status: 404 });
     }
-    const walkabilityPath = detail.file.path.replace(
+    const walkabilityPath = file.path.replace(
       /\.bsp$/i,
       ".tea-maps-walkability.json",
     );
@@ -1553,14 +1561,19 @@ export function createArtbinRouter(
     if (!bucket) {
       return new Response("Media storage not configured", { status: 503 });
     }
-    const detail = await client.getFile({ id: params.fileId });
-    if (!detail) {
-      return new Response("Media not found", { status: 404 });
-    }
-
     const wantThumbnail = url.searchParams.get("thumbnail") === "1";
     const wantPreview = url.searchParams.get("preview") === "1";
     const wantDecode = url.searchParams.get("decode") === "1";
+    const file =
+      !wantDecode && client.getFileMediaMeta
+        ? await client.getFileMediaMeta(params.fileId)
+        : null;
+    const detail = file
+      ? ({ file, folder: null, breadcrumbs: [], tags: [] } as ArtbinFileDetail)
+      : await client.getFile({ id: params.fileId });
+    if (!detail) {
+      return new Response("Media not found", { status: 404 });
+    }
     let obj = null;
     let derivativeKind: "thumbnail" | "preview" | null = null;
     let derivativeContentType: "image/webp" | "image/png" | null = null;
