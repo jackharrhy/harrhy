@@ -56,6 +56,7 @@ export {
   LEGACY_COOKIE_NAME,
   SESSION_COOKIE_RE,
   buildClearSessionCookie,
+  buildClearSessionCookies,
   buildSessionCookie,
   handleAuthBounceCallback,
   hasSessionCookie,

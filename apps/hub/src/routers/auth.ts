@@ -3,7 +3,7 @@ import { get, post, route } from "remix/routes";
 import { currentLog } from "@harrhy/logger";
 import {
   AtprotoPdsClient,
-  buildClearSessionCookie,
+  buildClearSessionCookies,
   buildOAuthClientMetadata,
   buildSessionCookie,
   handleManagedSpaceCheckAccess,
@@ -561,16 +561,14 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         const form = await request.formData().catch(() => null);
         const rawNext = form ? String(form.get("next") ?? "") : "";
         const next = sanitizeNext(rawNext, `${url.origin}/login`, url);
-        return new Response(null, {
-          status: 303,
-          headers: {
-            Location: next,
-            "Set-Cookie": buildClearSessionCookie(
-              url.origin,
-              deps.getCookieDomain(url),
-            ),
-          },
-        });
+        const headers = new Headers({ Location: next });
+        for (const cookie of buildClearSessionCookies(
+          url.origin,
+          deps.getCookieDomain(url),
+        )) {
+          headers.append("Set-Cookie", cookie);
+        }
+        return new Response(null, { status: 303, headers });
       },
 
       async bounce({ request, url }) {

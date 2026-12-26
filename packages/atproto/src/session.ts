@@ -187,6 +187,38 @@ export function buildClearSessionCookie(
 }
 
 /**
+ * Returns every `Set-Cookie` header needed to clear both the current host-only
+ * `__Host-harrhy_session` cookie and any legacy `harrhy_session` cookie
+ * (host-only or parent-domain `Domain=harrhy.xyz`) left over from prior sessions.
+ */
+export function buildClearSessionCookies(
+  origin: string,
+  domain?: string,
+): string[] {
+  const isHttps = origin.startsWith("https:");
+  const secure = isHttps ? "; Secure" : "";
+  const out: string[] = [buildClearSessionCookie(origin, domain)];
+  if (isHttps && !domain) {
+    out.push(
+      `${LEGACY_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax${secure}; Max-Age=0`,
+    );
+    try {
+      const host = new URL(origin).hostname.toLowerCase();
+      const parts = host.split(".");
+      if (parts.length >= 3 && !/^\d+$/.test(parts[parts.length - 1] ?? "")) {
+        const parentDomain = parts.slice(-2).join(".");
+        out.push(
+          `${LEGACY_COOKIE_NAME}=; Path=/; Domain=${parentDomain}; HttpOnly; SameSite=Lax${secure}; Max-Age=0`,
+        );
+      }
+    } catch {
+      // Ignore malformed origin
+    }
+  }
+  return out;
+}
+
+/**
  * Redeems a short-lived cross-origin bounce token on `/_auth/callback` and
  * sets the host-scoped `harrhy_session` cookie before redirecting locally.
  */

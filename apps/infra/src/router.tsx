@@ -9,7 +9,7 @@ import { SystemView } from "./views/system.tsx";
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
 import {
-  buildClearSessionCookie,
+  buildClearSessionCookies,
   handleAuthBounceCallback,
 } from "@harrhy/atproto/session";
 import {
@@ -650,13 +650,11 @@ export function createTelemetryRouter(env: TelemetryEnv) {
       },
 
       logout({ url }) {
-        return new Response(null, {
-          status: 303,
-          headers: {
-            Location: `${authOrigin(url, env)}/`,
-            "Set-Cookie": buildClearSessionCookie(url.origin),
-          },
-        });
+        const headers = new Headers({ Location: `${authOrigin(url, env)}/` });
+        for (const cookie of buildClearSessionCookies(url.origin)) {
+          headers.append("Set-Cookie", cookie);
+        }
+        return new Response(null, { status: 303, headers });
       },
 
       async home({ request, url }) {

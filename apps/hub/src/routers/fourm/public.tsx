@@ -1,5 +1,5 @@
 import {
-  buildClearSessionCookie,
+  buildClearSessionCookies,
   handleAuthBounceCallback,
 } from "@harrhy/atproto";
 import { pagesFeed } from "../../fourm/feeds.ts";
@@ -143,16 +143,14 @@ export function createPublicActions(
     },
 
     logout({ url }) {
-      return new Response(null, {
-        status: 303,
-        headers: {
-          Location: "/",
-          "Set-Cookie": buildClearSessionCookie(
-            url.origin,
-            getCookieDomain(url),
-          ),
-        },
-      });
+      const headers = new Headers({ Location: "/" });
+      for (const cookie of buildClearSessionCookies(
+        url.origin,
+        getCookieDomain(url),
+      )) {
+        headers.append("Set-Cookie", cookie);
+      }
+      return new Response(null, { status: 303, headers });
     },
 
     async profile({ request, url, params }) {

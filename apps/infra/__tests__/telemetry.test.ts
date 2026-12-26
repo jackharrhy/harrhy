@@ -489,11 +489,14 @@ test("infra router enforces CSRF/CSWSH origin checks and clears host-only sessio
   );
   assert.equal(logoutRes.status, 303);
   assert.equal(logoutRes.headers.get("Location"), "https://auth.harrhy.xyz/");
-  const setCookie = logoutRes.headers.get("Set-Cookie") ?? "";
-  assert.match(setCookie, /^__Host-harrhy_session=;/);
-  assert.match(setCookie, /Max-Age=0/);
-  assert.match(setCookie, /Secure/);
-  assert.doesNotMatch(setCookie, /Domain=/);
+  const setCookies = logoutRes.headers.getSetCookie();
+  assert.equal(setCookies.length, 3);
+  assert.match(setCookies[0]!, /^__Host-harrhy_session=;/);
+  assert.match(setCookies[0]!, /Max-Age=0/);
+  assert.match(setCookies[0]!, /Secure/);
+  assert.doesNotMatch(setCookies[0]!, /Domain=/);
+  assert.match(setCookies[1]!, /^harrhy_session=;/);
+  assert.match(setCookies[2]!, /^harrhy_session=;.*Domain=harrhy\.xyz/);
 });
 
 test("buildFireTally enriches bans with country, city, and ASN/network rollups", async () => {

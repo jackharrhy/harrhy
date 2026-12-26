@@ -1,5 +1,5 @@
 import {
-  buildClearSessionCookie,
+  buildClearSessionCookies,
   handleAuthBounceCallback,
   readSessionFromRequest,
   type PdsSession,
@@ -2081,16 +2081,14 @@ export function createArtbinRouter(
   router.map(artbinRoutes.internalAuthCallback, handleCallback);
 
   router.map(artbinRoutes.logout, ({ url }) => {
-    return new Response(null, {
-      status: 303,
-      headers: {
-        Location: "/",
-        "Set-Cookie": buildClearSessionCookie(
-          url.origin,
-          getCookieDomainFn(url),
-        ),
-      },
-    });
+    const headers = new Headers({ Location: "/" });
+    for (const cookie of buildClearSessionCookies(
+      url.origin,
+      getCookieDomainFn(url),
+    )) {
+      headers.append("Set-Cookie", cookie);
+    }
+    return new Response(null, { status: 303, headers });
   });
 
   return router;
