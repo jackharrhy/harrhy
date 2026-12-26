@@ -8,6 +8,10 @@ import {
 } from "@harrhy/canvas/json-canvas";
 import { OrbRuntime } from "@harrhy/orbit";
 import {
+  normalizeLinkUrl,
+  previewLink,
+} from "../src/plugins/ref/link-preview.ts";
+import {
   RefOrb,
   type RefBoardRow,
   type RefEdgeRow,
@@ -130,4 +134,35 @@ test("RefOrb persists JSON Canvas 1.0 nodes & edges cleanly and round-trips to s
   const edgesAfterDelete = (await runtime.readView("edges")) as RefEdgeRow[];
   assert.equal(edgesAfterDelete.length, 0);
   assert.ok(edge.id);
+});
+
+test("Ref link-preview unfurls OpenGraph HTML and blocks private SSRF hosts", async () => {
+  assert.equal(normalizeLinkUrl("http://127.0.0.1/secret"), null);
+  assert.equal(normalizeLinkUrl("https://[::ffff:7f00:1]/secret"), null);
+  assert.equal(normalizeLinkUrl("http://100.64.0.1/tailscale"), null);
+  assert.equal(normalizeLinkUrl("javascript:alert(1)"), null);
+  assert.equal(
+    normalizeLinkUrl("https://example.com/post#frag"),
+    "https://example.com/post",
+  );
+
+  const preview = await previewLink(
+    "https://example.com/reel/abc",
+    (async () =>
+      new Response(
+        `<!doctype html><html><head>
+        <meta property="og:title" content="Cool Reference &amp; Stuff" />
+        <meta property="og:description" content="Nice lighting" />
+        <meta property="og:image" content="https://cdn.example.com/thumb.jpg" />
+        <meta property="og:site_name" content="Example" />
+      </head></html>`,
+        { headers: { "Content-Type": "text/html; charset=utf-8" } },
+      )) as unknown as typeof fetch,
+  );
+
+  assert.ok(preview);
+  assert.equal(preview.title, "Cool Reference & Stuff");
+  assert.equal(preview.description, "Nice lighting");
+  assert.equal(preview.imageUrl, "https://cdn.example.com/thumb.jpg");
+  assert.equal(preview.siteName, "Example");
 });

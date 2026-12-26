@@ -12,6 +12,7 @@ import {
   type SitePluginDefinition,
 } from "@harrhy/teacms/plugins";
 import { renderHtml } from "../../views/html.ts";
+import { cacheLinkPreviewImage, previewLink } from "./link-preview.ts";
 import {
   RefOrb,
   type RefBoardRow,
@@ -100,15 +101,46 @@ async function handleJsonMutation(
   }
 
   if (intent === "upsertNode") {
+    const boardId = String(body.boardId ?? "");
     const rpc = await ctx.orb.callRpc(ctx.session, "upsertNode", {
-      boardId: String(body.boardId ?? ""),
+      boardId,
       node: body.node,
     });
+    if (!rpc.ok) {
+      return Response.json(
+        { ok: false, error: rpc.error },
+        { status: rpc.status },
+      );
+    }
+    let linkPreview: BoardLinkPreview | null = null;
+    const rawNode = body.node as { type?: unknown; url?: unknown } | null;
+    if (
+      rawNode?.type === "link" &&
+      typeof rawNode.url === "string" &&
+      rawNode.url.trim()
+    ) {
+      const targetUrl = rawNode.url.trim();
+      const fetched = await previewLink(targetUrl);
+      if (fetched) {
+        const cached = await cacheLinkPreviewImage(
+          fetched,
+          boardId,
+          ctx.uploadSiteAsset,
+        );
+        await ctx.orb.callRpc(ctx.session, "upsertLinkPreview", {
+          url: targetUrl,
+          title: cached.title || targetUrl,
+          description: cached.description ?? "",
+          imageUrl: cached.imageUrl ?? null,
+          videoUrl: cached.videoUrl ?? null,
+          siteName: cached.siteName ?? "",
+        });
+        linkPreview = { ...cached, url: targetUrl };
+      }
+    }
     return Response.json(
-      rpc.ok
-        ? { ok: true, result: rpc.result }
-        : { ok: false, error: rpc.error },
-      { status: rpc.ok ? 200 : rpc.status },
+      { ok: true, result: rpc.result, ...(linkPreview ? { linkPreview } : {}) },
+      { status: 200 },
     );
   }
 

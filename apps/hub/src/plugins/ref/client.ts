@@ -121,11 +121,19 @@ function bootRefBoard(): void {
       });
     },
     async onUpsertNode(node) {
-      await postJson(boot.postUrl, {
+      const res = await postJson(boot.postUrl, {
         intent: "upsertNode",
         boardId: boot.boardId,
         node,
       });
+      if (
+        node.type === "link" &&
+        res.ok &&
+        res.linkPreview &&
+        typeof res.linkPreview === "object"
+      ) {
+        board.setLinkPreview(node.url, res.linkPreview as BoardLinkPreview);
+      }
     },
     async onDeleteNode(nodeId) {
       await postJson(boot.postUrl, {
@@ -189,11 +197,15 @@ function bootRefBoard(): void {
         height: 180,
         url: raw.trim(),
       };
-      board.addNode(node, true);
+      board.addNode(node, false);
       void postJson(boot.postUrl, {
         intent: "upsertNode",
         boardId: boot.boardId,
         node,
+      }).then((res) => {
+        if (res.ok && res.linkPreview && typeof res.linkPreview === "object") {
+          board.setLinkPreview(node.url, res.linkPreview as BoardLinkPreview);
+        }
       });
     });
 

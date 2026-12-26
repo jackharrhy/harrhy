@@ -45,6 +45,7 @@ export interface InteractiveBoardHandle {
   setConnectMode(active: boolean): void;
   toggleConnectMode(): boolean;
   addNode(node: JsonCanvasNode, select?: boolean): void;
+  setLinkPreview(url: string, preview: BoardLinkPreview): void;
   centerWorldPoint(): { x: number; y: number };
   destroy(): void;
 }
@@ -1059,6 +1060,12 @@ export function mountInteractiveBoard(
       renderNodes();
       renderEdges();
       if (select) selectNode(node.id);
+    },
+    setLinkPreview(url: string, preview: BoardLinkPreview) {
+      linkPreviews[url] = preview;
+      renderNodes();
+      renderEdges();
+      renderInspector();
     },
     centerWorldPoint,
     destroy() {
