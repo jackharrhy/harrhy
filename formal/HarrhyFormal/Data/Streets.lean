@@ -1,4 +1,4 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # Streets Data Definitions (`StreetsOrb`)
@@ -8,6 +8,8 @@ this Orb.
 -/
 
 namespace HarrhyFormal.Data.Streets
+
+open OrbitFormal
 
 -- ── StreetsOrb: St. John's street segments, plow passes, snow-removal notices ──
 

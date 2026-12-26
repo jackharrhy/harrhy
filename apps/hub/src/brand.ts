@@ -5,13 +5,13 @@ import {
   SITE_BRANDS,
   type Brand,
   type SiteBrandId,
-} from "@harrhy/orbit/brand";
+} from "@harrhy/spec/brand";
 
 export { type Brand, type SiteBrandId };
 
 /**
  * Favicons, home-screen icons, and typed cross-app URLs for every hub site,
- * derived from `@harrhy/orbit/brand`.
+ * derived from `@harrhy/spec/brand`.
  * Brand ids match telemetry/infra node ids: `hub:<site.id>`, `app:<id>`, or `infra`.
  */
 

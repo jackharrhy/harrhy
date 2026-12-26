@@ -1,4 +1,4 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # Cameras Data Definitions (`CameraOrb`)
@@ -8,6 +8,8 @@ this Orb.
 -/
 
 namespace HarrhyFormal.Data.Cameras
+
+open OrbitFormal
 
 -- ── CameraOrb: highway & webcam registry, R2 frame archive, plow sightings ──
 

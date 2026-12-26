@@ -23,11 +23,7 @@ import {
 } from "@harrhy/orbit/http";
 import type { SiteId } from "@harrhy/teacms";
 import { createRemoteR2Bucket } from "@harrhy/orbit/remote-r2";
-import {
-  BASE_DOMAIN,
-  SITE_BRANDS,
-  type SiteBrandId,
-} from "@harrhy/orbit/brand";
+import { BASE_DOMAIN, SITE_BRANDS, type SiteBrandId } from "@harrhy/spec/brand";
 import { extractFourmUserSubdomain } from "./fourm/subdomain.ts";
 import { getAuthStoreStub, type HubOrbBindings } from "./orb-bindings.gen.ts";
 import {

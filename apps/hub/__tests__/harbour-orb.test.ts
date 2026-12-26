@@ -1299,7 +1299,7 @@ test("Harbour /manage/upload, /media/*, Media Library usage tracking, and safe u
 });
 
 test("Lean entity-kind access policy enforces affiliation non-escalation and person delegation boundary", async () => {
-  const { getHarbourEntityAccessPolicy } = await import("@harrhy/orbit/rebac");
+  const { getHarbourEntityAccessPolicy } = await import("@harrhy/spec/rebac");
   const personPolicy = getHarbourEntityAccessPolicy("person");
   assert.equal(personPolicy.editSelf, true);
   assert.equal(personPolicy.directPublish, true);

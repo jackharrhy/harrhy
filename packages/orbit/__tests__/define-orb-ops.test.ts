@@ -8,26 +8,85 @@ import {
   createNodeSqlStorage,
   createOrbDrizzle,
   defineOrb,
-  MACHINE_DRT_SUITES,
   OrbAuthError,
   OrbLockedColumnError,
   OrbRuntime,
-  REBAC_DRT_SCENARIOS,
-  syncDrizzleSchema,
   type OrbOperationSpec,
   type SqlWriteInfo,
 } from "../src/index.ts";
 import {
-  createRebacStore,
-  evaluateRebacCheck,
-  HARBOUR_REBAC_MODEL,
-  LISTS_REBAC_MODEL,
   orbitAuditLog,
   orbitRebacSchema,
-  PLOW_REBAC_MODEL,
-  TEACMS_REBAC_MODEL,
   type RebacModel,
 } from "../src/rebac.ts";
+
+const TEST_DIRECTORY_REBAC_MODEL: RebacModel = {
+  system: {
+    superadmin: { kind: "direct" },
+    manage_jobs: {
+      kind: "union",
+      rules: [{ kind: "direct" }, { kind: "computed", relation: "superadmin" }],
+    },
+    manage_events: {
+      kind: "union",
+      rules: [{ kind: "direct" }, { kind: "computed", relation: "superadmin" }],
+    },
+  },
+  entity: {
+    admin: {
+      kind: "union",
+      rules: [
+        { kind: "direct" },
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "system",
+          computedRelation: "superadmin",
+        },
+      ],
+    },
+    can_grant_moderator: { kind: "computed", relation: "admin" },
+    moderator: {
+      kind: "union",
+      rules: [
+        { kind: "direct" },
+        { kind: "computed", relation: "admin" },
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "parent",
+          computedRelation: "moderator",
+        },
+      ],
+    },
+    manage_events: {
+      kind: "union",
+      rules: [
+        { kind: "computed", relation: "moderator" },
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "system",
+          computedRelation: "manage_events",
+        },
+      ],
+    },
+  },
+  job: {
+    moderate: {
+      kind: "union",
+      rules: [
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "entity",
+          computedRelation: "moderator",
+        },
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "system",
+          computedRelation: "manage_jobs",
+        },
+      ],
+    },
+  },
+};
 
 const organizations = sqliteTable("organizations", {
   org_id: text("org_id").primaryKey(),
@@ -107,22 +166,34 @@ const TEST_OPERATIONS: Record<string, OrbOperationSpec> = {
   },
 };
 
-const HARBOUR_JOB_DRT_TRANSITIONS = new Map(
-  MACHINE_DRT_SUITES.find((s) => s.machine === "HarbourJob")!.vectors.map(
-    (v) => [`${v.state}:${v.event}`, v.expected] as const,
-  ),
-);
-
-function stepHarbourJobDrt(state: string, event: string): string | null {
-  return HARBOUR_JOB_DRT_TRANSITIONS.get(`${state}:${event}`) ?? null;
+function stepModerationState(state: string, event: string): string | null {
+  if (state === "blocked") return null;
+  switch (event) {
+    case "approve":
+      return "published";
+    case "hide":
+      return "hidden";
+    case "reject":
+      return "rejected";
+    case "block":
+      return "blocked";
+    case "archive":
+      return state === "published" ? "archived" : null;
+    case "reopen":
+      return state === "archived" || state === "hidden" || state === "rejected"
+        ? "pending"
+        : null;
+    default:
+      return null;
+  }
 }
 
-function createTestHarbourOrb() {
+function createTestDirectoryOrb() {
   return defineOrb({
-    id: "test-harbour",
+    id: "test-directory",
     schema: testSchema,
-    rebac: HARBOUR_REBAC_MODEL,
-    systemId: "harbour",
+    rebac: TEST_DIRECTORY_REBAC_MODEL,
+    systemId: "directory",
     operations: TEST_OPERATIONS,
     hooks: {
       upsertJob: {
@@ -160,13 +231,13 @@ function createTestHarbourOrb() {
           if (!existing) {
             throw new Error(`Unknown job: ${rawInput.job_id}`);
           }
-          const nextStatus = stepHarbourJobDrt(
+          const nextStatus = stepModerationState(
             existing.job_status,
             rawInput.event,
           );
           if (!nextStatus) {
             throw new Error(
-              `Illegal HarbourJob transition: ${existing.job_status} --${rawInput.event}--> ?`,
+              `Illegal job transition: ${existing.job_status} --${rawInput.event}--> ?`,
             );
           }
           ctx.db
@@ -230,7 +301,7 @@ function createTestHarbourOrb() {
 async function setupSeededRuntime() {
   const raw = new DatabaseSync(":memory:");
   const sql = createNodeSqlStorage(raw);
-  const orb = createTestHarbourOrb();
+  const orb = createTestDirectoryOrb();
   const runtime = new OrbRuntime(sql, orb);
   await runtime.ensureMigrated();
 
@@ -239,18 +310,18 @@ async function setupSeededRuntime() {
 
   rebac.grant({
     objectType: "system",
-    objectId: "harbour",
+    objectId: "directory",
     relation: "superadmin",
     subjectType: "did",
-    subjectId: "did:plc:jack",
+    subjectId: "did:plc:root",
   });
-  for (const orgId of ["technl", "acme", "genesis", "beta"]) {
+  for (const orgId of ["umbrella-a", "acme", "umbrella-b", "beta"]) {
     rebac.grant({
       objectType: "entity",
       objectId: orgId,
       relation: "system",
       subjectType: "system",
-      subjectId: "harbour",
+      subjectId: "directory",
     });
   }
   rebac.grant({
@@ -258,32 +329,32 @@ async function setupSeededRuntime() {
     objectId: "acme",
     relation: "parent",
     subjectType: "entity",
-    subjectId: "technl",
+    subjectId: "umbrella-a",
   });
   rebac.grant({
     objectType: "entity",
     objectId: "beta",
     relation: "parent",
     subjectType: "entity",
-    subjectId: "genesis",
+    subjectId: "umbrella-b",
   });
   rebac.grant({
     objectType: "entity",
-    objectId: "technl",
+    objectId: "umbrella-a",
     relation: "admin",
     subjectType: "did",
     subjectId: "did:plc:alice",
   });
   rebac.grant({
     objectType: "entity",
-    objectId: "technl",
+    objectId: "umbrella-a",
     relation: "moderator",
     subjectType: "did",
     subjectId: "did:plc:bob",
   });
   rebac.grant({
     objectType: "entity",
-    objectId: "genesis",
+    objectId: "umbrella-b",
     relation: "admin",
     subjectType: "did",
     subjectId: "did:plc:carol",
@@ -307,135 +378,6 @@ function pick<T>(rng: () => number, items: readonly T[]): T {
   return items[Math.floor(rng() * items.length)]!;
 }
 
-const REBAC_MODELS_BY_NAME: Record<
-  (typeof REBAC_DRT_SCENARIOS)[number]["model"],
-  RebacModel
-> = {
-  harbour: HARBOUR_REBAC_MODEL,
-  teacms: TEACMS_REBAC_MODEL,
-  plow: PLOW_REBAC_MODEL,
-  lists: LISTS_REBAC_MODEL,
-};
-
-test("Cedar-style DRT: TypeScript ReBAC evaluator & SQLite store match 100% of Lean 4 oracle vectors", () => {
-  assert.ok(REBAC_DRT_SCENARIOS.length >= 5);
-  assert.ok(
-    REBAC_DRT_SCENARIOS.some((s) => s.model === "lists"),
-    "Expected ListsOrb ReBAC DRT scenario",
-  );
-  assert.ok(
-    REBAC_DRT_SCENARIOS.some(
-      (s) => s.name === "harbour_cyclic_parent_termination",
-    ),
-    "Expected cyclic-tuple ReBAC DRT scenario",
-  );
-  for (const scenario of REBAC_DRT_SCENARIOS) {
-    const model = REBAC_MODELS_BY_NAME[scenario.model];
-
-    const raw = new DatabaseSync(":memory:");
-    const sql = createNodeSqlStorage(raw);
-    syncDrizzleSchema(sql, orbitRebacSchema);
-    const db = createOrbDrizzle(sql, orbitRebacSchema);
-    const store = createRebacStore(db, model);
-
-    for (const tuple of scenario.tuples) {
-      store.grant(tuple);
-    }
-
-    for (const q of scenario.queries) {
-      const pureActual = evaluateRebacCheck(
-        model,
-        scenario.tuples,
-        q.objectType,
-        q.objectId,
-        q.relation,
-        q.subjectType,
-        q.subjectId,
-      );
-      const dbActual = store.check(
-        q.subjectType,
-        q.subjectId,
-        q.relation,
-        q.objectType,
-        q.objectId,
-      );
-      assert.equal(
-        pureActual,
-        q.expected,
-        `DRT pure mismatch in ${scenario.name} [${q.label}]`,
-      );
-      assert.equal(
-        dbActual,
-        q.expected,
-        `DRT SQLite mismatch in ${scenario.name} [${q.label}]`,
-      );
-    }
-  }
-});
-
-test("Cedar-style DRT: Lean 4 state-machine oracle matrices preserve critical absorbing & auto-brake invariants", () => {
-  const byName = new Map(MACHINE_DRT_SUITES.map((s) => [s.machine, s.vectors]));
-  assert.equal(byName.size, 7);
-
-  const campaignVectors = byName.get("PlowCampaign")!;
-  for (const v of campaignVectors) {
-    if (v.state === "sent") {
-      assert.equal(
-        v.expected,
-        null,
-        `PlowCampaign 'sent' must be strictly absorbing (event=${v.event})`,
-      );
-    }
-  }
-
-  const subscriberVectors = byName.get("PlowSubscriber")!;
-  for (const v of subscriberVectors) {
-    if (
-      v.state === "unsubscribed" &&
-      (v.event === "confirm" || v.event === "import_consent")
-    ) {
-      assert.equal(
-        v.expected,
-        null,
-        `PlowSubscriber '${v.event}' must never silently undo an unsubscribe`,
-      );
-    }
-  }
-
-  const harbourVectors = byName.get("HarbourJob")!;
-  for (const v of harbourVectors) {
-    if (v.state === "blocked") {
-      assert.equal(
-        v.expected,
-        null,
-        `HarbourJob 'blocked' must be strictly absorbing (event=${v.event})`,
-      );
-    }
-  }
-
-  const pageVectors = byName.get("TeaCMSPage")!;
-  for (const v of pageVectors) {
-    if (v.state === "deleted") {
-      assert.equal(
-        v.expected,
-        null,
-        `TeaCMSPage 'deleted' must be strictly absorbing (event=${v.event})`,
-      );
-    }
-  }
-
-  const gearVectors = byName.get("TelemetryGear")!;
-  for (const v of gearVectors) {
-    if (v.event === "auto_brake") {
-      assert.equal(
-        v.expected,
-        "shed",
-        `TelemetryGear auto_brake must always land in 'shed' from '${v.state}'`,
-      );
-    }
-  }
-});
-
 test("defineOrb operations enforce Zanzibar guards, lockedCols, hooks, audit log, and view invalidation", async () => {
   const { runtime, auditDb } = await setupSeededRuntime();
 
@@ -454,14 +396,12 @@ test("defineOrb operations enforce Zanzibar guards, lockedCols, hooks, audit log
   });
   assert.ok(runtime.getViewRevision("jobs") > revBefore);
 
-  // Bob (TechNL mod) can moderate Acme's job to blocked via the state-machine op
   const blocked = await runtime.callMethod("did:plc:bob", "moderateJob", {
     job_id: "job-1",
     event: "block",
   });
   assert.deepEqual(blocked, { job_id: "job-1", job_status: "blocked" });
 
-  // Adversarial attack: Bob tries to resurrect blocked job via upsertJob
   await assert.rejects(
     () =>
       runtime.callMethod("did:plc:bob", "upsertJob", {
@@ -473,7 +413,6 @@ test("defineOrb operations enforce Zanzibar guards, lockedCols, hooks, audit log
     OrbLockedColumnError,
   );
 
-  // Legitimate title edit without changing locked job_status succeeds
   const edited = await runtime.callMethod("did:plc:bob", "upsertJob", {
     job_id: "job-1",
     org_id: "acme",
@@ -485,7 +424,6 @@ test("defineOrb operations enforce Zanzibar guards, lockedCols, hooks, audit log
     "Staff Engineer (Updated)",
   );
 
-  // Cross-partner isolation: Carol (Genesis admin) cannot mutate Acme job
   await assert.rejects(
     () =>
       runtime.callMethod("did:plc:carol", "upsertJob", {
@@ -496,7 +434,6 @@ test("defineOrb operations enforce Zanzibar guards, lockedCols, hooks, audit log
     OrbAuthError,
   );
 
-  // Outsider Mallory cannot mutate or delete anything
   await assert.rejects(
     () =>
       runtime.callMethod("did:plc:mallory", "deleteJob", {
@@ -505,7 +442,6 @@ test("defineOrb operations enforce Zanzibar guards, lockedCols, hooks, audit log
     OrbAuthError,
   );
 
-  // Audit log captured all successful mutations
   const audits = auditDb.select().from(orbitAuditLog).all();
   assert.equal(audits.length, 3);
   assert.deepEqual(
@@ -519,13 +455,13 @@ test("Adversarial counterexample fuzz harness: 1,000 random commands preserve al
   const rng = createMulberry32(0x5a17_c0de);
 
   const actors = [
-    "did:plc:jack",
+    "did:plc:root",
     "did:plc:alice",
     "did:plc:bob",
     "did:plc:carol",
     "did:plc:mallory",
   ] as const;
-  const orgs = ["technl", "acme", "genesis", "beta"] as const;
+  const orgs = ["umbrella-a", "acme", "umbrella-b", "beta"] as const;
   const jobIds = ["job-f1", "job-f2", "job-f3", "job-f4"] as const;
   const statuses = [
     "pending",
@@ -618,7 +554,7 @@ test("Adversarial counterexample fuzz harness: 1,000 random commands preserve al
     if (
       succeeded &&
       actor === "did:plc:carol" &&
-      (orgId === "technl" || orgId === "acme") &&
+      (orgId === "umbrella-a" || orgId === "acme") &&
       (opKind === "upsertJob" ||
         opKind === "upsertOrganization" ||
         opKind === "grantRole")
@@ -626,27 +562,23 @@ test("Adversarial counterexample fuzz harness: 1,000 random commands preserve al
       carolCrossTenantSuccesses += 1;
     }
 
-    // Invariant 1: Outsider never succeeds
     assert.equal(mallorySuccesses, 0, `Mallory succeeded at step ${step}`);
-    // Invariant 2: Moderator never escalates or performs admin/superadmin ops
     assert.equal(bobForbiddenSuccesses, 0, `Bob escalated at step ${step}`);
     assert.equal(
-      rebac.check("did", "did:plc:bob", "superadmin", "system", "harbour"),
+      rebac.check("did", "did:plc:bob", "superadmin", "system", "directory"),
       false,
       `Bob escalated to superadmin at step ${step}`,
     );
     assert.equal(
-      rebac.check("did", "did:plc:bob", "admin", "org", "technl"),
+      rebac.check("did", "did:plc:bob", "admin", "entity", "umbrella-a"),
       false,
-      `Bob escalated to org#admin at step ${step}`,
+      `Bob escalated to entity#admin at step ${step}`,
     );
-    // Invariant 3: Genesis admin never mutates TechNL/Acme
     assert.equal(
       carolCrossTenantSuccesses,
       0,
       `Carol breached tenant isolation at step ${step}`,
     );
-    // Invariant 4: No blocked job is ever resurrected
     const currentJobs = (await runtime.readView("jobs")) as Array<{
       job_id: string;
       job_status: string;
@@ -660,7 +592,6 @@ test("Adversarial counterexample fuzz harness: 1,000 random commands preserve al
         );
       }
     }
-    // Invariant 5: Audit log is strictly append-only (monotonically non-decreasing)
     const auditCount = auditDb.select().from(orbitAuditLog).all().length;
     assert.ok(
       auditCount >= prevAuditCount,
@@ -712,8 +643,8 @@ test("compileOrbOperations blocks cross-tenant PK overwrites, cross-tenant delet
   const orb = defineOrb({
     id: "scoped-security-orb",
     schema: scopedSchema,
-    rebac: HARBOUR_REBAC_MODEL,
-    systemId: "harbour",
+    rebac: TEST_DIRECTORY_REBAC_MODEL,
+    systemId: "directory",
     operations: scopedOps,
     views: {
       jobs: (db) => db.select().from(jobs).all(),
@@ -727,18 +658,18 @@ test("compileOrbOperations blocks cross-tenant PK overwrites, cross-tenant delet
 
   rebac.grant({
     objectType: "system",
-    objectId: "harbour",
+    objectId: "directory",
     relation: "superadmin",
     subjectType: "did",
-    subjectId: "did:plc:jack",
+    subjectId: "did:plc:root",
   });
-  for (const orgId of ["technl", "acme", "genesis", "beta"]) {
+  for (const orgId of ["umbrella-a", "acme", "umbrella-b", "beta"]) {
     rebac.grant({
       objectType: "entity",
       objectId: orgId,
       relation: "system",
       subjectType: "system",
-      subjectId: "harbour",
+      subjectId: "directory",
     });
   }
   rebac.grant({
@@ -746,38 +677,37 @@ test("compileOrbOperations blocks cross-tenant PK overwrites, cross-tenant delet
     objectId: "acme",
     relation: "parent",
     subjectType: "entity",
-    subjectId: "technl",
+    subjectId: "umbrella-a",
   });
   rebac.grant({
     objectType: "entity",
     objectId: "beta",
     relation: "parent",
     subjectType: "entity",
-    subjectId: "genesis",
+    subjectId: "umbrella-b",
   });
   rebac.grant({
     objectType: "entity",
-    objectId: "technl",
+    objectId: "umbrella-a",
     relation: "moderator",
     subjectType: "did",
     subjectId: "did:plc:bob",
   });
   rebac.grant({
     objectType: "entity",
-    objectId: "genesis",
+    objectId: "umbrella-b",
     relation: "admin",
     subjectType: "did",
     subjectId: "did:plc:carol",
   });
 
-  // Seed Acme job and a global (null organizer_org_id) event
   await runtime.callMethod("did:plc:bob", "upsertJob", {
     job_id: "job-acme-1",
     org_id: "acme",
     job_title: "Acme Systems Role",
     job_status: "published",
   });
-  await runtime.callMethod("did:plc:jack", "upsertEvent", {
+  await runtime.callMethod("did:plc:root", "upsertEvent", {
     event_id: "ev-global-1",
     organizer_org_id: null,
     event_title: "Community Town Hall",
@@ -788,7 +718,6 @@ test("compileOrbOperations blocks cross-tenant PK overwrites, cross-tenant delet
     event_title: "Acme Meetup",
   });
 
-  // 1. Cross-tenant PK overwrite via attacker's own org_id must fail closed
   await assert.rejects(
     () =>
       runtime.callMethod("did:plc:carol", "upsertJob", {
@@ -800,7 +729,6 @@ test("compileOrbOperations blocks cross-tenant PK overwrites, cross-tenant delet
     OrbAuthError,
   );
 
-  // 2. Cross-tenant scope reassignment from own org_id to rival org_id must fail closed
   await assert.rejects(
     () =>
       runtime.callMethod("did:plc:bob", "upsertJob", {
@@ -812,7 +740,6 @@ test("compileOrbOperations blocks cross-tenant PK overwrites, cross-tenant delet
     OrbAuthError,
   );
 
-  // 3. Non-system actor cannot hijack a global (null scopeCol) row or detach an org row to null
   await assert.rejects(
     () =>
       runtime.callMethod("did:plc:bob", "upsertEvent", {
@@ -832,7 +759,6 @@ test("compileOrbOperations blocks cross-tenant PK overwrites, cross-tenant delet
     OrbAuthError,
   );
 
-  // 4. Cross-tenant delete with spoofed org_id must fail closed without deleting existing row
   await assert.rejects(
     () =>
       runtime.callMethod("did:plc:carol", "deleteScopedJob", {
@@ -856,7 +782,6 @@ test("compileOrbOperations blocks cross-tenant PK overwrites, cross-tenant delet
     },
   ]);
 
-  // Authorized moderator can delete Acme's job even when omitting org_id (resolved from existing row)
   const delRes = await runtime.callMethod("did:plc:bob", "deleteScopedJob", {
     job_id: "job-acme-1",
   });
@@ -906,12 +831,12 @@ test("createNodeSqlStorage onSqlWrite interceptor enforces op.writes and append-
     },
   });
 
-  const baseOrb = createTestHarbourOrb();
+  const baseOrb = createTestDirectoryOrb();
   const orb = defineOrb({
     id: "write-interceptor-test-orb",
     schema: testSchema,
-    rebac: HARBOUR_REBAC_MODEL,
-    systemId: "harbour",
+    rebac: TEST_DIRECTORY_REBAC_MODEL,
+    systemId: "directory",
     operations: interceptorOps,
     hooks: baseOrb.hooks,
     views: baseOrb.views,
@@ -962,30 +887,29 @@ test("createNodeSqlStorage onSqlWrite interceptor enforces op.writes and append-
   await runtime.ensureMigrated();
   runtime.rebac!.grant({
     objectType: "system",
-    objectId: "harbour",
+    objectId: "directory",
     relation: "superadmin",
     subjectType: "did",
-    subjectId: "did:plc:jack",
+    subjectId: "did:plc:root",
   });
   runtime.rebac!.grant({
     objectType: "entity",
-    objectId: "technl",
+    objectId: "umbrella-a",
     relation: "system",
     subjectType: "system",
-    subjectId: "harbour",
+    subjectId: "directory",
   });
   runtime.rebac!.grant({
     objectType: "entity",
-    objectId: "technl",
+    objectId: "umbrella-a",
     relation: "admin",
     subjectType: "did",
     subjectId: "did:plc:alice",
   });
 
-  // Legitimate .upsert (with audit_reason) + .custom (`moderateJob`, `grantRole`) pass cleanly
-  await runtime.callMethod("did:plc:jack", "upsertJob", {
+  await runtime.callMethod("did:plc:root", "upsertJob", {
     job_id: "job-w1",
-    org_id: "technl",
+    org_id: "umbrella-a",
     job_title: "Verified Engineer",
     job_status: "pending",
     audit_reason: "initial seed",
@@ -1002,7 +926,7 @@ test("createNodeSqlStorage onSqlWrite interceptor enforces op.writes and append-
 
   writes.length = 0;
   await runtime.callMethod("did:plc:alice", "grantRole", {
-    object_id: "technl",
+    object_id: "umbrella-a",
     subject_id: "did:plc:bob",
     relation: "moderator",
   });
@@ -1010,25 +934,21 @@ test("createNodeSqlStorage onSqlWrite interceptor enforces op.writes and append-
     writes.some((w) => w.verb === "INSERT" && w.table === "orbit_tuples"),
   );
 
-  // Adversarial 1: .custom op mutating undeclared table `organizations` is blocked
   await assert.rejects(
-    () => runtime.callMethod("did:plc:jack", "rogueUndeclaredWrite", {}),
+    () => runtime.callMethod("did:plc:root", "rogueUndeclaredWrite", {}),
     /mutated undeclared table 'organizations'/,
   );
 
-  // Adversarial 2: .custom op attempting UPDATE on `orbit_audit_log` is blocked
   await assert.rejects(
-    () => runtime.callMethod("did:plc:jack", "rogueAuditUpdate", {}),
+    () => runtime.callMethod("did:plc:root", "rogueAuditUpdate", {}),
     /Illegal UPDATE on append-only audit table 'orbit_audit_log'/,
   );
 
-  // Adversarial 3: .custom op attempting DELETE on `audit_log` is blocked
   await assert.rejects(
-    () => runtime.callMethod("did:plc:jack", "rogueAuditDelete", {}),
+    () => runtime.callMethod("did:plc:root", "rogueAuditDelete", {}),
     /Illegal DELETE on append-only audit table 'audit_log'/,
   );
 
-  // Verify `audit_reason` was persisted directly on INSERT without any UPDATE
   const auditDb = createOrbDrizzle(sql, orbitRebacSchema);
   const seededAudit = auditDb
     .select()

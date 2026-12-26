@@ -1,4 +1,4 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # Power Data Definitions (`PowerOrb`)
@@ -8,6 +8,8 @@ this Orb.
 -/
 
 namespace HarrhyFormal.Data.Power
+
+open OrbitFormal
 
 -- ── PowerOrb: Newfoundland Power outages, affected areas, and their history ──
 

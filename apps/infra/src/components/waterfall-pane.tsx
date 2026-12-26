@@ -2,7 +2,7 @@ import { useStore } from "@harrhy/orbit/remix";
 import { Inline } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { css, on, type Handle } from "remix/component";
-import { BRANDS } from "@harrhy/orbit/brand";
+import { BRANDS } from "@harrhy/spec/brand";
 import type { TelemetryEventRow } from "../otlp.ts";
 import type { TelemetryTraceDetail } from "../store.ts";
 import { formatDuration } from "./format.ts";

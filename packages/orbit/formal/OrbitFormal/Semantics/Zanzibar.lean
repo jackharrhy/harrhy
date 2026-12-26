@@ -1,4 +1,4 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # Mini-Zanzibar (ReBAC) Formal Semantics (Inductive `Derives` — Zero Fuel Bounds)
@@ -8,9 +8,9 @@ so we can prove **universal `∀ tuples` security theorems** (monotonicity, non-
 delegation boundaries, cross-tenant isolation) over EVERY possible graph, not just sample fixtures.
 -/
 
-namespace HarrhyFormal.Semantics.Zanzibar
+namespace OrbitFormal.Semantics.Zanzibar
 
-open HarrhyFormal.Data
+open OrbitFormal
 
 def lookupRewrite (model : ModelSpec) (objType rel : String) : Option Rewrite :=
   match model.find? fun r => r.objType == objType && r.rel == rel with
@@ -88,7 +88,7 @@ mutual
   termination_by rs => (fuel, sizeOf rs + 1)
 end
 
-/-- Typed ReBAC subject principal (defaults to ATProto DID subject type `"did"`). -/
+/-- Typed ReBAC subject principal (defaults to DID subject type `"did"`). -/
 structure Subject where
   subjType : String := "did"
   subjId : String
@@ -104,7 +104,7 @@ structure ObjectRef where
 structure Store where
   model : ModelSpec
   tuples : List Tuple
-  systemId : String := "harbour"
+  systemId : String := "system"
   fuel : Nat := 16
   deriving Repr, BEq
 
@@ -134,8 +134,7 @@ def hasSystemManageEntities (store : Store) (actor : Subject) : Bool :=
   check store actor "manage_entities" { objType := "system", objId := store.systemId } ||
   check store actor "superadmin" { objType := "system", objId := store.systemId }
 
-/-- Meta-authorization predicate for minting `entity:<entityId>#parent@entity:<relatedEntityId>`
-    (mirrors `setEntityRelation` in `apps/hub/src/orbs/harbour/store/mutations.ts`).
+/-- Bilateral meta-authorization predicate for minting `entity:<entityId>#parent@entity:<relatedEntityId>`:
     Requires:
     1. Distinct endpoints (`entityId != relatedEntityId`),
     2. Either `system#manage_entities` (including `superadmin`) OR `entity#manage_entities`
@@ -163,4 +162,4 @@ def stepGrantParentTuple (store : Store) (actor : Subject)
   else
     none
 
-end HarrhyFormal.Semantics.Zanzibar
+end OrbitFormal.Semantics.Zanzibar

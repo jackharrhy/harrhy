@@ -1,12 +1,12 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # Finite State Machine Semantics (Pure Lean 4 Core)
 -/
 
-namespace HarrhyFormal.Semantics.StateMachine
+namespace OrbitFormal.Semantics.StateMachine
 
-open HarrhyFormal.Data
+open OrbitFormal
 
 def isValid (m : MachineSpec) : Bool :=
   m.states.contains m.initialState &&
@@ -41,4 +41,4 @@ def isReachableFrom (m : MachineSpec) (start target : String) : Bool :=
 def isAbsorbing (m : MachineSpec) (state : String) : Bool :=
   (m.transitions.filter fun t => t.fromState == state && t.toState != state).isEmpty
 
-end HarrhyFormal.Semantics.StateMachine
+end OrbitFormal.Semantics.StateMachine

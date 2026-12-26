@@ -1,0 +1,254 @@
+export type SqlType = "text" | "integer" | "real";
+
+export interface IrColumnSpec {
+  readonly name: string;
+  readonly sqlType: SqlType;
+  readonly notNull: boolean;
+  readonly defaultVal: string | null;
+  readonly tsType: string | null;
+}
+
+export interface IrIndexSpec {
+  readonly name: string;
+  readonly columns: readonly string[];
+}
+
+export interface IrTableSpec {
+  readonly name: string;
+  readonly tsIdent: string;
+  readonly columns: readonly IrColumnSpec[];
+  readonly pk: readonly string[];
+  readonly uniqueCols: readonly string[];
+  readonly indexes: readonly IrIndexSpec[];
+}
+
+export interface IrTableRelSpec {
+  readonly fromTable: string;
+  readonly fromCol: string;
+  readonly toTable: string;
+  readonly toCol: string;
+  readonly label: string;
+  readonly cardinality: "oneToMany" | "oneToOne" | "manyToMany";
+  readonly enforcedFk: boolean;
+}
+
+export interface IrDomainSchema {
+  readonly id: string;
+  readonly sourceModule: string;
+  readonly tables: readonly IrTableSpec[];
+  readonly relations: readonly IrTableRelSpec[];
+}
+
+export interface IrTransition {
+  readonly fromState: string;
+  readonly event: string;
+  readonly toState: string;
+}
+
+export interface IrMachineSpec {
+  readonly name: string;
+  readonly tsPrefix: string;
+  readonly ownerOrb: string;
+  readonly governsTable: string;
+  readonly initialState: string;
+  readonly states: readonly string[];
+  readonly events: readonly string[];
+  readonly transitions: readonly IrTransition[];
+}
+
+export interface IrOwnerTupleSpec {
+  readonly objectType: string;
+  readonly relation: string;
+  readonly subjectType: string;
+  readonly subjectCol: string;
+}
+
+export type IrArgRule =
+  | { readonly kind: "nonEmptyString" }
+  | { readonly kind: "trimmedDid" }
+  | {
+      readonly kind: "enumValues";
+      readonly values: readonly string[];
+      readonly optional?: boolean;
+      readonly authError?: boolean;
+    };
+
+export interface IrArgRuleEntry {
+  readonly field: string;
+  readonly rule: IrArgRule;
+}
+
+export type IrReadPolicy =
+  | { readonly kind: "public" }
+  | { readonly kind: "authenticated" }
+  | { readonly kind: "operator" }
+  | {
+      readonly kind: "capability";
+      readonly objectType: string;
+      readonly relation: string;
+      readonly objectId?: string;
+    };
+
+export interface IrViewPolicySpec {
+  readonly name: string;
+  readonly policy: IrReadPolicy;
+}
+
+export interface IrReadPolicyCatalog {
+  readonly id: string;
+  readonly orbNodeId: string;
+  readonly systemId: string;
+  readonly viewPolicies: readonly IrViewPolicySpec[];
+  readonly queryPolicies: readonly IrViewPolicySpec[];
+}
+
+export interface IrMutationSpec {
+  readonly name: string;
+  readonly group: string;
+  readonly description: string;
+  readonly kind: "upsert" | "delete" | "custom";
+  readonly table?: string;
+  readonly pk?: string;
+  readonly lockedCols?: readonly string[];
+  readonly scopeCol?: string;
+  readonly ownerTuple?: IrOwnerTupleSpec;
+  readonly argRules?: readonly IrArgRuleEntry[];
+  readonly guard: { readonly objectType: string; readonly relation: string };
+  readonly writes: readonly string[];
+  readonly invalidates: readonly string[];
+  readonly audits: boolean;
+}
+
+export interface IrMutationCatalog {
+  readonly id: string;
+  readonly orbNodeId: string;
+  readonly title: string;
+  readonly summary: string;
+  readonly mutations: readonly IrMutationSpec[];
+}
+
+export type IrOrbInstancing =
+  | { readonly kind: "singleton"; readonly name: string }
+  | {
+      readonly kind: "keyed";
+      readonly prefix: string;
+      readonly param: string;
+    }
+  | { readonly kind: "custom" };
+
+export interface IrJobSpec {
+  readonly name: string;
+  readonly everyMs: number;
+  readonly calls: string | null;
+  readonly minIntervalMs: number;
+}
+
+export interface IrOrbSpec {
+  readonly nodeId: string;
+  readonly label: string;
+  readonly className: string;
+  readonly binding: string;
+  readonly worker: string;
+  readonly tsModule: string;
+  readonly instancing: IrOrbInstancing;
+  readonly stubFn: string | null;
+  readonly sqliteScope: string;
+  readonly telemetryId: string;
+  readonly pluginId: string | null;
+  readonly callable: boolean;
+  readonly cliCommand: string | null;
+  readonly cliAliases: readonly string[];
+  readonly doc: string;
+  readonly schedule: "none" | "custom" | "jobs";
+  readonly watchdog: boolean;
+  readonly tickMs: number;
+  readonly tables: readonly IrTableSpec[];
+  readonly relations: readonly IrTableRelSpec[];
+  readonly jobs: readonly IrJobSpec[];
+}
+
+export type IrNodeTier = "edge" | "app" | "orb" | "storage" | "external";
+
+export interface IrTopologyNode {
+  readonly id: string;
+  readonly label: string;
+  readonly tier: IrNodeTier;
+  readonly sqliteScope: string | null;
+}
+
+export interface IrTopologyEdge {
+  readonly from: string;
+  readonly to: string;
+  readonly protocol: string;
+  readonly label: string;
+}
+
+export interface IrCrossDbRef {
+  readonly fromOrb: string;
+  readonly fromTable: string;
+  readonly fromCol: string;
+  readonly toNodeId: string;
+  readonly toDetail: string;
+  readonly note: string;
+}
+
+export interface IrBucketSpec {
+  readonly binding: string;
+  readonly bucketName: string;
+  readonly nodeId: string;
+  readonly tier: "vps" | "remote";
+}
+
+export interface OrbitFormalIr {
+  readonly schemas: readonly IrDomainSchema[];
+  readonly tables: readonly IrTableSpec[];
+  readonly relations: readonly IrTableRelSpec[];
+  readonly orbs: readonly IrOrbSpec[];
+  readonly rebacModels: {
+    readonly models: Readonly<Record<string, unknown>>;
+    readonly [extraKey: string]: unknown;
+  };
+  readonly machines: readonly IrMachineSpec[];
+  readonly operations: readonly IrMutationCatalog[];
+  readonly readPolicies: readonly IrReadPolicyCatalog[];
+  readonly topology: {
+    readonly nodes: readonly IrTopologyNode[];
+    readonly edges: readonly IrTopologyEdge[];
+    readonly crossDbRefs: readonly IrCrossDbRef[];
+    readonly buckets: readonly IrBucketSpec[];
+    readonly remoteDefaultS3Endpoint: string;
+  };
+  readonly drt: {
+    readonly rebacScenarios: readonly { readonly model: string }[];
+    readonly machineSuites: readonly { readonly machine: string }[];
+    readonly rowTransitions: readonly unknown[];
+    readonly parentMints: readonly unknown[];
+  };
+}
+
+export interface SchemaTarget {
+  readonly outPath: string;
+  readonly schemaExportName: string;
+  readonly exportIndividual?: boolean;
+  readonly extraImports?: readonly string[];
+  readonly sourcePath?: string;
+}
+
+export interface OperationTarget {
+  readonly outPath: string;
+  readonly exportName: string;
+  readonly nameTypeExport?: string;
+  readonly readPolicyId?: string;
+  readonly fieldLabels?: Readonly<Record<string, string>>;
+}
+
+export interface AccessMatrixConfig {
+  readonly kindTypeName: string;
+  readonly policyInterfaceName: string;
+  readonly policiesConstName: string;
+  readonly normalizeFnName: string;
+  readonly getterFnName: string;
+  readonly defaultKind: string;
+  readonly kinds: readonly string[];
+  readonly policies: readonly Readonly<Record<string, string | boolean>>[];
+}

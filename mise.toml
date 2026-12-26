@@ -12,10 +12,10 @@ DISABLE_TELEMETRY=1 skills install --frozen-lockfile --agent pi
 """
 
 [tasks.formal]
-description = "Build and verify Lean 4 formal proofs, emit formal/ir.gen.json, and regenerate all TypeScript/Markdown artifacts"
+description = "Build and verify OrbitFormal + HarrhyFormal Lean 4 proofs, emit formal/ir.gen.json, and regenerate all TypeScript/Markdown artifacts"
 run = """
 cd "{{config_root}}"
-lake -d formal build && lake -d formal exe harrhy-formal --emit-ir formal/ir.gen.json && node --import remix/node-tsx scripts/emit-formal.ts && pnpm run render:harbour-diagrams && pnpm exec vp fmt '**/*.gen.ts' formal/ir.gen.json formal/TOPOLOGY.md > /dev/null
+lake -d packages/orbit/formal build && lake -d formal build && lake -d formal exe harrhy-formal --emit-ir formal/ir.gen.json && node --import remix/node-tsx scripts/emit-formal.ts && pnpm run render:harbour-diagrams && pnpm exec vp fmt '**/*.gen.ts' formal/ir.gen.json formal/TOPOLOGY.md > /dev/null
 """
 
 [tasks.hosts]

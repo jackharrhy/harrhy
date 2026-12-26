@@ -1,8 +1,8 @@
 /-!
-# Shared Data Types for `HarrhyFormal` (Pure Definitions — Zero Proofs, Zero Emitters)
+# Shared Data Types for `OrbitFormal` (Pure Generic Definitions — Zero Proofs, Zero App Coupling)
 -/
 
-namespace HarrhyFormal.Data
+namespace OrbitFormal
 
 inductive SqlType where
   | text
@@ -47,7 +47,7 @@ inductive Cardinality where
   deriving DecidableEq, Repr, BEq
 
 /-- Typed intra-Orb foreign key (enforced) or logical rollup relationship.
-    Drives BOTH formal validation (`fkValid`: column existence + `SqlType` equality + superkey target)
+    Drives BOTH formal validation (`tableRelValid`: column existence + `SqlType` equality + superkey target)
     AND Mermaid ER diagram generation (zero hardcoded ER strings). -/
 structure TableRelSpec where
   fromTable : String
@@ -58,6 +58,13 @@ structure TableRelSpec where
   cardinality : Cardinality := .oneToMany
   enforcedFk : Bool := true
   deriving DecidableEq, Repr, BEq
+
+structure DomainSchema where
+  id : String
+  sourceModule : String
+  tables : List TableSpec
+  relations : List TableRelSpec
+  deriving Repr, BEq
 
 /-- Mini-Zanzibar ReBAC tuple & rewrite AST (emitted to TS & verified universally in Lean). -/
 structure Tuple where
@@ -84,7 +91,7 @@ structure RelationRule where
 
 abbrev ModelSpec := List RelationRule
 
-/-- Finite state machine specification (only for machines actually wired into `src/`). -/
+/-- Finite state machine specification. -/
 structure Transition where
   fromState : String
   event : String
@@ -102,7 +109,126 @@ structure MachineSpec where
   transitions : List Transition
   deriving DecidableEq, Repr, BEq
 
-/-- Distributed runtime topology & cross-SQLite boundary reference specs. -/
+/-! ## Mutation, Owner-Tuple & Read-Policy Catalog Specs -/
+
+inductive WriteEffect where
+  | insert
+  | update
+  | delete
+  deriving DecidableEq, Repr, BEq
+
+structure TableWrite where
+  tableName : String
+  effects : List WriteEffect
+  deriving DecidableEq, Repr, BEq
+
+inductive OpKind where
+  | upsert (tableName : String) (pkCol : String) (lockedCols : List String := [])
+  | delete (tableName : String) (pkCol : String)
+  | custom
+  deriving DecidableEq, Repr, BEq
+
+structure OwnerTupleSpec where
+  objType : String
+  rel : String
+  subjectType : String
+  subjectCol : String
+  deriving DecidableEq, Repr, BEq
+
+inductive ArgRule where
+  | nonEmptyString
+  | trimmedDid
+  | enumValues (values : List String) (optional : Bool := false) (authError : Bool := false)
+  deriving DecidableEq, Repr, BEq
+
+inductive ReadPolicy where
+  | «public»
+  | authenticated
+  | operator
+  | capability (objType : String) (rel : String) (objId : Option String := none)
+  deriving DecidableEq, Repr, BEq
+
+structure ViewPolicySpec where
+  name : String
+  policy : ReadPolicy
+  deriving DecidableEq, Repr, BEq
+
+structure ReadPolicyCatalog where
+  id : String
+  orbNodeId : String
+  systemId : String
+  viewPolicies : List ViewPolicySpec
+  queryPolicies : List ViewPolicySpec := []
+  deriving DecidableEq, Repr, BEq
+
+structure MutationSpec where
+  name : String
+  group : String
+  description : String
+  guardObjType : String
+  guardRel : String
+  writes : List TableWrite
+  kind : OpKind := .custom
+  scopeCol : Option String := none
+  ownerTuple : Option OwnerTupleSpec := none
+  argRules : List (String × ArgRule) := []
+  invalidates : List String := []
+  audits : Bool := true
+  deriving DecidableEq, Repr, BEq
+
+structure MutationCatalog where
+  id : String
+  orbNodeId : String
+  title : String
+  summary : String
+  mutations : List MutationSpec
+  deriving DecidableEq, Repr, BEq
+
+/-! ## Differential Regression Testing (DRT) Vector Specs -/
+
+structure RebacQuery where
+  label : String
+  objType : String
+  objId : String
+  rel : String
+  subjType : String
+  subjId : String
+  deriving DecidableEq, Repr, BEq
+
+structure RebacScenario where
+  name : String
+  modelName : String
+  model : ModelSpec
+  tuples : List Tuple
+  queries : List RebacQuery
+  deriving Repr, BEq
+
+structure RowTransitionCase where
+  label : String
+  kind : String
+  actorDid : String
+  guardObjType : String
+  guardRel : String
+  pk : String
+  dbHasRow : Bool
+  dbScope : Option String
+  existingScope : Option String
+  inputScope : Option String
+  deriving DecidableEq, Repr, BEq
+
+structure ParentMintCase where
+  label : String
+  actorDid : String
+  entityId : String
+  entityKind : String
+  relatedEntityId : String
+  relatedEntityKind : String
+  probeEntityId : String
+  probeRel : String
+  deriving DecidableEq, Repr, BEq
+
+/-! ## Distributed Runtime Topology & Cross-SQLite Reference Specs -/
+
 inductive NodeTier where
   | edge
   | app
@@ -119,9 +245,8 @@ def NodeTier.label : NodeTier → String
   | .external => "external"
 
 /-- Where an R2 bucket stores its objects in production.
-    `vps` (default) uses local `workerd` R2 on the edge VPS for low-latency realtime access;
-    `remote` routes through a remote S3-compatible gateway (e.g. VersityGW on `newport` terrabud
-    or `stash`) over Tailscale with a local read-through cache for large, non-realtime archives. -/
+    `vps` (default) uses local `workerd` R2 on the edge host for low-latency realtime access;
+    `remote` routes through a remote S3-compatible gateway with a local read-through cache. -/
 inductive BucketTier where
   | vps
   | remote
@@ -132,29 +257,33 @@ def BucketTier.label : BucketTier → String
   | .remote => "remote"
 
 structure BucketSpec where
-  /-- Wrangler `r2_buckets` binding name, e.g. `ARTBIN_BUCKET`. -/
+  /-- Wrangler `r2_buckets` binding name. -/
   binding : String
-  /-- Physical bucket name (both in `wrangler.jsonc` and VersityGW). -/
+  /-- Physical bucket name. -/
   bucketName : String
-  /-- Topology node id, e.g. `r2:artbin_media`. -/
+  /-- Topology node id. -/
   nodeId : String
   /-- Storage placement tier (defaults to `.vps`). -/
   tier : BucketTier := .vps
   deriving DecidableEq, Repr, BEq
 
-structure ServiceNode where
+structure TopologyNode where
   id : String
   label : String
   tier : NodeTier
   sqliteScope : Option String := none
   deriving DecidableEq, Repr, BEq
 
-structure ServiceEdge where
+abbrev ServiceNode := TopologyNode
+
+structure TopologyEdge where
   fromId : String
   toId : String
   protocol : String
   label : String
   deriving DecidableEq, Repr, BEq
+
+abbrev ServiceEdge := TopologyEdge
 
 structure CrossDbRef where
   fromOrb : String
@@ -165,12 +294,7 @@ structure CrossDbRef where
   note : String
   deriving DecidableEq, Repr, BEq
 
-/-! ## Orb specs
-
-One `OrbSpec` per Durable Object Orb is the single place an Orb is declared.
-Topology nodes, table ownership, BCNF coverage, the hub's DO bindings and
-stub getters, the PlowOrb watchdog list, and every scheduled Orb's job
-intervals all derive from `Orbs.allOrbs`. -/
+/-! ## Orb Specs -/
 
 /-- How callers address instances of an Orb class. -/
 inductive OrbInstancing where
@@ -178,17 +302,12 @@ inductive OrbInstancing where
   | singleton (name : String)
   /-- One per key, `getByName (keyPrefix ++ key)`. -/
   | keyed (keyPrefix : String) (keyParam : String)
-  /-- Addressed by code that owns its own naming (per site, per plugin). -/
+  /-- Addressed by code that owns its own naming. -/
   | custom
   deriving DecidableEq, Repr, BEq
 
-inductive OrbWorker where
-  | hub
-  | infra
-  deriving DecidableEq, Repr, BEq
-
 /-- One recurring job of a scheduled Orb (`runSchedule`). `minIntervalMs` is the slowest
-    cadence the upstream asks for (e.g. Spamhaus: at most hourly). -/
+    cadence the upstream asks for. -/
 structure JobSpec where
   name : String
   everyMs : Nat
@@ -209,11 +328,12 @@ structure OrbSpec where
   /-- Topology node id, `do:<Name>`. -/
   nodeId : String
   label : String
-  /-- The TS class implementing it (several nodes may share one, e.g. plugins). -/
+  /-- The TS class implementing it (several nodes may share one). -/
   className : String
   /-- Wrangler `durable_objects` binding. -/
   binding : String
-  worker : OrbWorker := .hub
+  /-- Worker owning this Durable Object binding. -/
+  worker : String
   /-- Module exporting `className`, relative to the worker's `src/`. -/
   tsModule : String
   instancing : OrbInstancing
@@ -223,19 +343,19 @@ structure OrbSpec where
   tables : List TableSpec := []
   relations : List TableRelSpec := []
   schedule : OrbSchedule := .none
-  /-- Armed by `PlowOrb`'s watchdog alarm (calls `start()`). -/
+  /-- Armed by a watchdog alarm (`start()`). -/
   watchdog : Bool := false
-  /-- Every operation it logs is `orb.<telemetryId>.<op>`, so infra can attribute it. -/
+  /-- Every operation it logs is `orb.<telemetryId>.<op>`. -/
   telemetryId : String
-  /-- For plugin Orbs: the hub plugin id that owns its instances. -/
+  /-- Optional plugin identifier for plugin-hosted Orbs. -/
   pluginId : Option String := none
   /-- Whether this Orb exposes `describeOrb()` / `invokeOrb()` RPC operations. -/
   callable : Bool := true
-  /-- Concise live documentation shown on `infra.harrhy.xyz` and CLI help. -/
+  /-- Concise live documentation shown in inspection UIs and CLI help. -/
   doc : String := ""
-  /-- Optional top-level `harrhy <cmd>` shorthand override (e.g. `teacms` for `SiteOrbObject`). -/
+  /-- Optional top-level CLI subcommand shorthand override. -/
   cliCommand : Option String := none
-  /-- Optional CLI aliases for resolving this Orb (e.g. `["site"]`). -/
+  /-- Optional CLI aliases for resolving this Orb. -/
   cliAliases : List String := []
   deriving Repr, BEq
 
@@ -253,4 +373,4 @@ def OrbSpec.isScheduled (o : OrbSpec) : Bool :=
 def OrbSpec.tickMs (o : OrbSpec) : Nat :=
   o.jobs.foldl (fun acc j => if acc == 0 || j.everyMs < acc then j.everyMs else acc) 0
 
-end HarrhyFormal.Data
+end OrbitFormal

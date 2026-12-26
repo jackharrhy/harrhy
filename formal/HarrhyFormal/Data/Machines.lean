@@ -1,4 +1,4 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # Verified State Machine Definitions (Only High-Value Domain Lifecycles)
@@ -14,6 +14,8 @@ Only state machines with real safety invariants live here:
 -/
 
 namespace HarrhyFormal.Data.Machines
+
+open OrbitFormal
 
 def harbourJobMachine : MachineSpec :=
   { name := "Harbour Job Moderation & Ingestion"

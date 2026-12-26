@@ -1,4 +1,4 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # `FourmOrb` Data Definitions (13 Tables, 18 Enforced Intra-Orb FKs)
@@ -6,6 +6,8 @@ First-class community Hub Orb (`4orm.harrhy.xyz`) authenticated via ATProto DIDs
 -/
 
 namespace HarrhyFormal.Data.Fourm
+
+open OrbitFormal
 
 def tableSpecs : List TableSpec :=
   [ { name := "fourm_site_settings"

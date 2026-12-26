@@ -16,9 +16,9 @@ import {
 } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
-import { BRANDS } from "@harrhy/orbit/brand";
+import { BRANDS } from "@harrhy/spec/brand";
 import type { InspectResult } from "../hub-inspect.ts";
-import type { OrbCatalogEntry } from "@harrhy/orbit/catalog";
+import type { OrbCatalogEntry } from "@harrhy/spec/catalog";
 import type { TelemetryEventRow } from "../otlp.ts";
 import type { SystemNode } from "../system.ts";
 import { TelemetryEventsPane } from "../components/events-table.tsx";

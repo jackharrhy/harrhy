@@ -1,4 +1,4 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # `ArtbinOrb` Data Definitions (4 Tables)
@@ -7,6 +7,8 @@ Auth and CLI sessions are owned by Hub (`auth.harrhy.xyz`); no local user/sessio
 -/
 
 namespace HarrhyFormal.Data.Artbin
+
+open OrbitFormal
 
 def tableSpecs : List TableSpec :=
   [ { name := "artbin_folders"

@@ -1,4 +1,4 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # Relational Normal Form Semantics (Pure Lean 4 Core — Zero Mathlib)
@@ -8,9 +8,9 @@ attribute closure (`closure`), non-vacuous `isBCNF` (checks `pk ≠ []`, column
 membership, and all declared `nonKeyFds`), and type-checked `tableRelValid`.
 -/
 
-namespace HarrhyFormal.Semantics.NormalForm
+namespace OrbitFormal.Semantics.NormalForm
 
-open HarrhyFormal.Data
+open OrbitFormal
 
 def listSub (xs ys : List String) : Bool :=
   xs.all (ys.contains ·)
@@ -87,4 +87,4 @@ def tableRelValid (tables : List TableSpec) (r : TableRelSpec) : Bool :=
     | _, _ => false
   | _, _ => false
 
-end HarrhyFormal.Semantics.NormalForm
+end OrbitFormal.Semantics.NormalForm

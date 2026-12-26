@@ -6,7 +6,7 @@ import { runInfra } from "./commands/infra.ts";
 import { runOrb, type OrbIo } from "./commands/orb.ts";
 import { runStatus } from "./commands/status.ts";
 import { loadConfig, type HarrhyAuthConfig } from "./config.ts";
-import { ORB_CATALOG } from "@harrhy/orbit/catalog";
+import { ORB_CATALOG } from "@harrhy/spec/catalog";
 import {
   findVisibleCommand,
   renderHelp,

@@ -1,4 +1,4 @@
-import type { HarbourEntityAccessPolicy } from "@harrhy/orbit/rebac";
+import type { HarbourEntityAccessPolicy } from "@harrhy/spec/rebac";
 import { Button, ButtonLink, Field, Input, Text } from "@harrhy/ui/native";
 import { StudioEditorDialog, type StudioNavSection } from "@harrhy/ui/studio";
 import type { Handle } from "remix/component";

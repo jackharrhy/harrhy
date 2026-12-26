@@ -1,10 +1,12 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # TeaCMS (`SiteOrb`) & Hub Plugin (`ContactFormOrb`, `GuestbookOrb`) Data Definitions
 -/
 
 namespace HarrhyFormal.Data.TeaCMS
+
+open OrbitFormal
 
 def sitePagesSpec : TableSpec :=
   { name := "site_pages"

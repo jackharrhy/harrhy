@@ -1,7 +1,5 @@
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
-  ARTBIN_QUERY_POLICIES,
-  ARTBIN_VIEW_POLICIES,
   createOperatorAuthorize,
   defineOrb,
   OrbAuthError,
@@ -15,6 +13,10 @@ import {
   type OrbManifest,
   type OrbStorageInput,
 } from "@harrhy/orbit";
+import {
+  ARTBIN_QUERY_POLICIES,
+  ARTBIN_VIEW_POLICIES,
+} from "@harrhy/spec/read-policies";
 import {
   artbinFiles,
   artbinFileTags,

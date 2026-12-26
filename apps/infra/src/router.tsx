@@ -7,7 +7,7 @@ import {
 } from "@harrhy/orbit/http";
 import type { OrbSummary, TableRows } from "@harrhy/orbit/inspect";
 import { inspectOrb, inspectOrbOps, listInstances } from "./hub-inspect.ts";
-import { ORB_CATALOG } from "@harrhy/orbit/catalog";
+import { ORB_CATALOG } from "@harrhy/spec/catalog";
 import { OrbView } from "./views/orb.tsx";
 import { SystemView } from "./views/system.tsx";
 import { createRouter } from "remix/router";

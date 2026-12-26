@@ -1,35 +1,12 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import {
-  getHarbourEntityAccessPolicy,
-  HARBOUR_ENTITY_ACCESS_POLICIES,
-  HARBOUR_REBAC_MODEL,
-  type HarbourEntityAccessPolicy,
-  type HarbourEntityKind,
-  LISTS_REBAC_MODEL,
-  normalizeHarbourEntityKind,
-  PLOW_REBAC_MODEL,
-  TEACMS_REBAC_MODEL,
-} from "./rebac-models.gen.ts";
-import {
   orbitAuditLog,
   orbitRebacSchema,
   orbitTuples,
 } from "./rebac-schema.gen.ts";
 
-export {
-  getHarbourEntityAccessPolicy,
-  HARBOUR_ENTITY_ACCESS_POLICIES,
-  HARBOUR_REBAC_MODEL,
-  LISTS_REBAC_MODEL,
-  normalizeHarbourEntityKind,
-  orbitAuditLog,
-  orbitRebacSchema,
-  orbitTuples,
-  PLOW_REBAC_MODEL,
-  TEACMS_REBAC_MODEL,
-};
-export type { HarbourEntityAccessPolicy, HarbourEntityKind };
+export { orbitAuditLog, orbitRebacSchema, orbitTuples };
 
 export interface RelationTuple {
   objectType: string;
@@ -69,7 +46,7 @@ export type RewriteRule =
 export type RebacModel = Record<string, Record<string, RewriteRule>>;
 
 /**
- * Pure, cycle-safe mini-Zanzibar evaluator matching `HarrhyFormal/Semantics/Zanzibar.lean`.
+ * Pure, cycle-safe mini-Zanzibar evaluator matching `OrbitFormal/Semantics/Zanzibar.lean`.
  */
 export function evaluateRebacCheck(
   model: RebacModel,

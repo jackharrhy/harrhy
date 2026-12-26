@@ -502,7 +502,7 @@ test("OrbRuntime fans one view read per revision out to every subscribed peer", 
   const runtime = new OrbRuntime(new DatabaseSync(":memory:"), CountingOrb, {
     pollIntervalMs: 0,
   });
-  await runtime.callMethod(owner, "addTask", { id: "t1", title: "Plow" });
+  await runtime.callMethod(owner, "addTask", { id: "t1", title: "Ship v1" });
 
   const peers = Array.from({ length: 25 }, (_, i) => {
     const [clientTransport, serverTransport] = createTransportPair();

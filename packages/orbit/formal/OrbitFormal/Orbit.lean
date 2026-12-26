@@ -1,10 +1,10 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
-# `@harrhy/orbit` ReBAC & Audit Log Data Definitions
+# Orbit Generic ReBAC & Audit Log Table Definitions
 -/
 
-namespace HarrhyFormal.Data.Orbit
+namespace OrbitFormal.Orbit
 
 def orbitTuplesSpec : TableSpec :=
   { name := "orbit_tuples"
@@ -55,4 +55,7 @@ def relations : List TableRelSpec :=
       label := "scoped_by_rebac_tuples", cardinality := .manyToMany, enforcedFk := false }
   ]
 
-end HarrhyFormal.Data.Orbit
+def domainSchema : DomainSchema :=
+  { id := "orbit", sourceModule := "Orbit", tables := tableSpecs, relations := relations }
+
+end OrbitFormal.Orbit

@@ -15,6 +15,7 @@
     "infra:serve": "pnpm --filter @harrhy/infra run serve",
     "ui:check": "pnpm run tooling:check && pnpm --filter @harrhy/ui run check",
     "orbit:check": "pnpm run tooling:check && pnpm --filter @harrhy/orbit run check",
+    "spec:check": "pnpm run tooling:check && pnpm --filter @harrhy/spec run check",
     "prose:check": "pnpm run tooling:check && pnpm --filter @harrhy/prose run check",
     "emit:formal": "node --import remix/node-tsx scripts/emit-formal.ts",
     "emit:hosts": "node --import remix/node-tsx scripts/emit-hosts.ts",
@@ -32,6 +33,7 @@
   "devDependencies": {
     "@maschwenk/tsrslint": "0.1.6",
     "@types/node": "^26.6.6",
+    "@harrhy/orbit": "workspace:*",
     "knip": "6.45.1",
     "remix": "3.4.0",
     "tsrs": "0.25.0-ts7.1.0-beta",

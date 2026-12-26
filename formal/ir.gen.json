@@ -249,44 +249,6 @@
         "id": "do:ArtbinOrbObject"
       }
     ],
-    "hubBuckets": [
-      {
-        "tier": "vps",
-        "nodeId": "r2:site_media",
-        "bucketName": "harrhy-media",
-        "binding": "MEDIA_BUCKET"
-      },
-      {
-        "tier": "vps",
-        "nodeId": "r2:site_media",
-        "bucketName": "andrew-media",
-        "binding": "ANDREW_MEDIA_BUCKET"
-      },
-      {
-        "tier": "vps",
-        "nodeId": "r2:site_media",
-        "bucketName": "luke-media",
-        "binding": "LUKE_MEDIA_BUCKET"
-      },
-      {
-        "tier": "vps",
-        "nodeId": "r2:plow_archives",
-        "bucketName": "harrhy-plow",
-        "binding": "PLOW_BUCKET"
-      },
-      {
-        "tier": "vps",
-        "nodeId": "r2:fourm_media",
-        "bucketName": "harrhy-fourm",
-        "binding": "FOURM_BUCKET"
-      },
-      {
-        "tier": "remote",
-        "nodeId": "r2:artbin_media",
-        "bucketName": "harrhy-artbin",
-        "binding": "ARTBIN_BUCKET"
-      }
-    ],
     "edges": [
       {
         "to": "hub",
@@ -853,6 +815,44 @@
         "fromTable": "artbin_files",
         "fromOrb": "do:ArtbinOrbObject",
         "fromCol": "path"
+      }
+    ],
+    "buckets": [
+      {
+        "tier": "vps",
+        "nodeId": "r2:site_media",
+        "bucketName": "harrhy-media",
+        "binding": "MEDIA_BUCKET"
+      },
+      {
+        "tier": "vps",
+        "nodeId": "r2:site_media",
+        "bucketName": "andrew-media",
+        "binding": "ANDREW_MEDIA_BUCKET"
+      },
+      {
+        "tier": "vps",
+        "nodeId": "r2:site_media",
+        "bucketName": "luke-media",
+        "binding": "LUKE_MEDIA_BUCKET"
+      },
+      {
+        "tier": "vps",
+        "nodeId": "r2:plow_archives",
+        "bucketName": "harrhy-plow",
+        "binding": "PLOW_BUCKET"
+      },
+      {
+        "tier": "vps",
+        "nodeId": "r2:fourm_media",
+        "bucketName": "harrhy-fourm",
+        "binding": "FOURM_BUCKET"
+      },
+      {
+        "tier": "remote",
+        "nodeId": "r2:artbin_media",
+        "bucketName": "harrhy-artbin",
+        "binding": "ARTBIN_BUCKET"
       }
     ]
   },

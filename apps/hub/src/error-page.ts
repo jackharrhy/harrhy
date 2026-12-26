@@ -1,4 +1,4 @@
-import { BRANDS } from "@harrhy/orbit/brand";
+import { BRANDS } from "@harrhy/spec/brand";
 
 /**
  * Friendly 404 and 500 pages for hub apps that don't draw their own: the

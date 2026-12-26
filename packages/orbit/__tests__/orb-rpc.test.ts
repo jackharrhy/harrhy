@@ -17,7 +17,51 @@ import {
   type OrbInvokePrincipal,
   type OrbOperationSpec,
 } from "../src/index.ts";
-import { HARBOUR_REBAC_MODEL } from "../src/rebac.ts";
+import type { RebacModel } from "../src/rebac.ts";
+
+const RPC_TEST_REBAC_MODEL: RebacModel = {
+  system: {
+    superadmin: { kind: "direct" },
+    manage_jobs: {
+      kind: "union",
+      rules: [{ kind: "direct" }, { kind: "computed", relation: "superadmin" }],
+    },
+  },
+  entity: {
+    admin: {
+      kind: "union",
+      rules: [
+        { kind: "direct" },
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "system",
+          computedRelation: "superadmin",
+        },
+      ],
+    },
+    moderator: {
+      kind: "union",
+      rules: [{ kind: "direct" }, { kind: "computed", relation: "admin" }],
+    },
+  },
+  job: {
+    moderate: {
+      kind: "union",
+      rules: [
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "entity",
+          computedRelation: "moderator",
+        },
+        {
+          kind: "tupleToUserset",
+          tuplesetRelation: "system",
+          computedRelation: "manage_jobs",
+        },
+      ],
+    },
+  },
+};
 
 const organizations = sqliteTable("organizations", {
   org_id: text("org_id").primaryKey(),
@@ -76,10 +120,10 @@ const RPC_OPERATIONS: Record<string, OrbOperationSpec> = {
 
 function createRpcTestOrb() {
   return defineOrb({
-    id: "harrhy.test.rpc-harbour",
+    id: "orbit.test.rpc-directory",
     schema: rpcTestSchema,
-    rebac: HARBOUR_REBAC_MODEL,
-    systemId: "harbour",
+    rebac: RPC_TEST_REBAC_MODEL,
+    systemId: "directory",
     operations: RPC_OPERATIONS,
     hooks: {
       upsertJob: {
@@ -182,30 +226,30 @@ async function createSeededRpcRuntime() {
 
   rebac.grant({
     objectType: "system",
-    objectId: "harbour",
+    objectId: "directory",
     relation: "superadmin",
     subjectType: "did",
     subjectId: "did:plc:jack",
   });
-  for (const orgId of ["technl", "genesis"]) {
+  for (const orgId of ["org-a", "genesis"]) {
     rebac.grant({
       objectType: "entity",
       objectId: orgId,
       relation: "system",
       subjectType: "system",
-      subjectId: "harbour",
+      subjectId: "directory",
     });
   }
   rebac.grant({
     objectType: "entity",
-    objectId: "technl",
+    objectId: "org-a",
     relation: "admin",
     subjectType: "did",
     subjectId: "did:plc:alice",
   });
   rebac.grant({
     objectType: "entity",
-    objectId: "technl",
+    objectId: "org-a",
     relation: "moderator",
     subjectType: "did",
     subjectId: "did:plc:bob",
@@ -225,7 +269,7 @@ test("describe() projects canonical manifest & JSON Schemas for queries, methods
   const { runtime } = await createSeededRpcRuntime();
   const manifest = runtime.describe();
 
-  assert.equal(manifest.id, "harrhy.test.rpc-harbour");
+  assert.equal(manifest.id, "orbit.test.rpc-directory");
 
   const byName = new Map(manifest.operations.map((op) => [op.name, op]));
   assert.deepEqual(
@@ -259,7 +303,7 @@ test("describe() projects canonical manifest & JSON Schemas for queries, methods
   const whoami = byName.get("whoami")!;
   assert.equal(whoami.kind, "query");
   assert.equal(whoami.readOnly, true);
-  assert.equal(whoami.description, "Query whoami on harrhy.test.rpc-harbour");
+  assert.equal(whoami.description, "Query whoami on orbit.test.rpc-directory");
 
   // Regular method descriptor
   const pingNote = byName.get("pingNote")!;
@@ -375,7 +419,7 @@ test("invoke() default-denies missing, null, or blank-DID principals on all muta
       () =>
         runtime.invoke(
           "pingNote",
-          { org_id: "technl", org_name: "TechNL" },
+          { org_id: "org-a", org_name: "Org A" },
           badPrincipal,
         ),
       (err: unknown) => {
@@ -389,7 +433,7 @@ test("invoke() default-denies missing, null, or blank-DID principals on all muta
       () =>
         runtime.invoke(
           "upsertOrganization",
-          { org_id: "technl", org_name: "TechNL" },
+          { org_id: "org-a", org_name: "Org A" },
           badPrincipal,
         ),
       OrbAuthError,
@@ -418,18 +462,18 @@ test("invoke() enforces Zanzibar ReBAC authorization and rejects unauthorized pr
     () =>
       runtime.invoke(
         "upsertOrganization",
-        { org_id: "technl", org_name: "Hijacked" },
+        { org_id: "org-a", org_name: "Hijacked" },
         mallory,
       ),
     OrbAuthError,
   );
 
-  // Cross-tenant isolation: Genesis admin Carol cannot mutate TechNL
+  // Cross-tenant isolation: Genesis admin Carol cannot mutate Org A
   await assert.rejects(
     () =>
       runtime.invoke(
         "upsertOrganization",
-        { org_id: "technl", org_name: "Cross-tenant" },
+        { org_id: "org-a", org_name: "Cross-tenant" },
         carol,
       ),
     OrbAuthError,
@@ -440,7 +484,7 @@ test("invoke() enforces Zanzibar ReBAC authorization and rejects unauthorized pr
     () =>
       runtime.invoke(
         "upsertOrganization",
-        { org_id: "technl", org_name: "Escalation" },
+        { org_id: "org-a", org_name: "Escalation" },
         bob,
       ),
     OrbAuthError,
@@ -452,12 +496,12 @@ test("invoke() validates Zod inputs and executes authorized mutations & queries 
 
   const alice: OrbInvokePrincipal = {
     did: "did:plc:alice",
-    handle: "alice.technl.ca",
+    handle: "alice.org-a.ca",
     channel: "ui",
   };
   const bob: OrbInvokePrincipal = {
     did: "did:plc:bob",
-    handle: "bob.technl.ca",
+    handle: "bob.org-a.ca",
     channel: "cli",
   };
 
@@ -469,36 +513,36 @@ test("invoke() validates Zod inputs and executes authorized mutations & queries 
 
   // Invalid input on regular method throws OrbValidationError
   await assert.rejects(
-    () => runtime.invoke("pingNote", { org_id: "technl" }, alice),
+    () => runtime.invoke("pingNote", { org_id: "org-a" }, alice),
     OrbValidationError,
   );
 
   // Valid regular method succeeds and forwards principal metadata
   const note = await runtime.invoke(
     "pingNote",
-    { org_id: "technl", org_name: "TechNL" },
+    { org_id: "org-a", org_name: "Org A" },
     alice,
   );
   assert.deepEqual(note, {
     actor: "did:plc:alice",
     channel: "ui",
-    org_id: "technl",
-    org_name: "TechNL",
+    org_id: "org-a",
+    org_name: "Org A",
   });
 
   // Authorized admin Alice upserts organization & job
   const org = await runtime.invoke(
     "upsertOrganization",
-    { org_id: "technl", org_name: "TechNL" },
+    { org_id: "org-a", org_name: "Org A" },
     alice,
   );
-  assert.deepEqual(org, { org_id: "technl", org_name: "TechNL" });
+  assert.deepEqual(org, { org_id: "org-a", org_name: "Org A" });
 
   const job = await runtime.invoke(
     "upsertJob",
     {
       job_id: "job-42",
-      org_id: "technl",
+      org_id: "org-a",
       job_title: "Distributed Systems Engineer",
       job_status: "pending",
     },
@@ -506,7 +550,7 @@ test("invoke() validates Zod inputs and executes authorized mutations & queries 
   );
   assert.deepEqual(job, {
     job_id: "job-42",
-    org_id: "technl",
+    org_id: "org-a",
     job_title: "Distributed Systems Engineer",
     job_status: "pending",
   });
@@ -537,7 +581,7 @@ test("invoke() validates Zod inputs and executes authorized mutations & queries 
   const fetched = await runtime.invoke("findJob", { job_id: "job-42" }, null);
   assert.deepEqual(fetched, {
     job_id: "job-42",
-    org_id: "technl",
+    org_id: "org-a",
     job_title: "Distributed Systems Engineer",
     job_status: "published",
   });

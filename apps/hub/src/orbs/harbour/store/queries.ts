@@ -1,9 +1,6 @@
 import { and, asc, desc, eq, gte, isNotNull, or } from "drizzle-orm";
-import {
-  getHarbourEntityAccessPolicy,
-  orbitRebacSchema,
-  type RebacStore,
-} from "@harrhy/orbit/rebac";
+import { orbitRebacSchema, type RebacStore } from "@harrhy/orbit/rebac";
+import { getHarbourEntityAccessPolicy } from "@harrhy/spec/rebac";
 import { harbourSchema } from "../../harbour-schema.gen.ts";
 import {
   clampLimit,

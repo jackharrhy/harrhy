@@ -1,5 +1,4 @@
-import HarrhyFormal.Data.Types
-import HarrhyFormal.Data.Orbit
+import OrbitFormal.Types
 import HarrhyFormal.Data.TeaCMS
 import HarrhyFormal.Data.Telemetry
 import HarrhyFormal.Data.Harbour
@@ -13,6 +12,8 @@ import HarrhyFormal.Data.Orbs
 -/
 
 namespace HarrhyFormal.Data.Topology
+
+open OrbitFormal
 
 /-- Canonical R2 bucket placement for `apps/hub`.
     `vps` is the default for speed; `remote` is for large, non-realtime archives

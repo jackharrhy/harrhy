@@ -19,7 +19,7 @@ import {
   extractAssetExtension,
   isActiveAssetType,
 } from "@harrhy/orbit/http";
-import { TEACMS_REBAC_MODEL } from "@harrhy/orbit/rebac";
+import { TEACMS_REBAC_MODEL } from "@harrhy/spec/rebac";
 import { ContentType } from "remix/headers/content-type";
 import {
   TEACMSPAGE_INITIAL_STATE,

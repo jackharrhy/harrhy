@@ -35,7 +35,7 @@ export {
   ArtbinOrbObject,
 };
 
-/** Every Hub Durable Object class, for `installInspect(HUB_DO_CLASSES)` in `worker.ts`. */
+/** Every `hub` Durable Object class, for `installInspect(HUB_DO_CLASSES)`. */
 export const HUB_DO_CLASSES = [
   SiteOrbObject,
   PluginOrbObject,

@@ -1,4 +1,4 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # Where the Plow Data Definitions (`PlowSourceOrb` × N + singleton `PlowOrb`)
@@ -10,6 +10,8 @@ import HarrhyFormal.Data.Types
 -/
 
 namespace HarrhyFormal.Data.Plow
+
+open OrbitFormal
 
 def vehiclesSpec : TableSpec :=
   { name := "plow_vehicles"

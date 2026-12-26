@@ -37,6 +37,7 @@
     "@harrhy/logger": "workspace:*",
     "@harrhy/orbit": "workspace:*",
     "@harrhy/prose": "workspace:*",
+    "@harrhy/spec": "workspace:*",
     "@harrhy/teacms": "workspace:*",
     "@harrhy/ui": "workspace:*",
     "@harrhy/worldview-renderer": "workspace:*",

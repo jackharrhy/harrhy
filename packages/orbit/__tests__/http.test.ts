@@ -24,13 +24,13 @@ test("@harrhy/orbit/http helpers produce valid CORS, auth bounce, RSS, and FormD
   assert.deepEqual(await res.json(), { ok: true });
 
   const bounce = redirectToAuthBounce(
-    "https://auth.harrhy.xyz",
-    "https://siliconharbour.dev/manage",
+    "https://auth.example.test",
+    "https://app.example.test/manage",
   );
   assert.equal(bounce.status, 303);
   assert.equal(
     bounce.headers.get("Location"),
-    "https://auth.harrhy.xyz/bounce?next=https%3A%2F%2Fsiliconharbour.dev%2Fmanage",
+    "https://auth.example.test/bounce?next=https%3A%2F%2Fapp.example.test%2Fmanage",
   );
 
   const xml = renderRssXml(
@@ -210,7 +210,7 @@ test("isActiveAssetType and applySandboxedAssetHeaders enforce nosniff, sandbox 
   );
 
   const svgHeaders = applySandboxedAssetHeaders(new Headers(), {
-    filename: "harbour/legacy.svg",
+    filename: "assets/legacy.svg",
     contentType: "application/octet-stream",
     cacheControl: { public: true, maxAge: 60, staleWhileRevalidate: 300 },
   });

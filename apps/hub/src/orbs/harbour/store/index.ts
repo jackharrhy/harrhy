@@ -9,7 +9,8 @@ import {
   type OrbManifest,
   type OrbStorageInput,
 } from "@harrhy/orbit";
-import { HARBOUR_REBAC_MODEL, type RebacStore } from "@harrhy/orbit/rebac";
+import type { RebacStore } from "@harrhy/orbit/rebac";
+import { HARBOUR_REBAC_MODEL } from "@harrhy/spec/rebac";
 import type { HarbourJobState } from "../../harbour-job.machine.gen.ts";
 import {
   HARBOUR_OPERATIONS,

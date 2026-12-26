@@ -8,7 +8,7 @@ import {
   runOrb,
 } from "../src/commands/orb.ts";
 import { CLI_COMMANDS, dispatchCli } from "../src/index.ts";
-import { ORB_CATALOG } from "@harrhy/orbit/catalog";
+import { ORB_CATALOG } from "@harrhy/spec/catalog";
 
 const OPERATOR_CFG: HarrhyAuthConfig = {
   token: "op-secret-token-123",

@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@harrhy/orbit": "workspace:*",
+    "@harrhy/spec": "workspace:*",
     "capnweb": "0.13.0"
   }
 }

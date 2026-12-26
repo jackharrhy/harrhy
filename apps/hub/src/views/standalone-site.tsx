@@ -1,7 +1,7 @@
 import { css, type Handle } from "remix/component";
 import { renderToString } from "remix/component/server";
 import { siteThemeCssVars, type SiteThemeTokens } from "@harrhy/ui/theme";
-import { BRANDS } from "@harrhy/orbit/brand";
+import { BRANDS } from "@harrhy/spec/brand";
 import { getNoteRouteId, type GardenNote } from "../shared/garden.ts";
 import { extractFirstSiteImage, SocialMeta } from "./social-meta.tsx";
 import { renderMarkdown } from "../shared/markdown.tsx";

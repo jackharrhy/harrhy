@@ -2,6 +2,10 @@ name = "harrhy_formal"
 version = "0.2.0"
 defaultTargets = ["HarrhyFormal", "harrhy-formal"]
 
+[[require]]
+name = "orbit_formal"
+path = "../packages/orbit/formal"
+
 [[lean_lib]]
 name = "HarrhyFormal"
 

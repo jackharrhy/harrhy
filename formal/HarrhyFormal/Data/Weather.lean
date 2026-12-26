@@ -1,4 +1,4 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # Weather Data Definitions (`WeatherOrb`)
@@ -8,6 +8,8 @@ this Orb.
 -/
 
 namespace HarrhyFormal.Data.Weather
+
+open OrbitFormal
 
 -- ── WeatherOrb: ECCC radar frames (R2), weather warnings, station observations ──
 

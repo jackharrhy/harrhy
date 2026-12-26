@@ -1,4 +1,4 @@
-import { ORB_CATALOG, type OrbNodeId } from "@harrhy/orbit/catalog";
+import { ORB_CATALOG, type OrbNodeId } from "@harrhy/spec/catalog";
 import type { TopologyNodeId } from "./topology-ids.gen.ts";
 import {
   createLogger,

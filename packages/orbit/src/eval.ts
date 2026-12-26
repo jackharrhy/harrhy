@@ -2,9 +2,9 @@ import { Host, Runtime, formatLocation, type Json } from "psychoscript";
 import type { OrbManifest, OrbOperationDescriptor } from "./rpc.ts";
 
 export interface OrbEvalTarget {
-  /** JS identifier exposed on the `orbs` global (e.g. "artbin", "plowSource"). */
+  /** JS identifier exposed on the `orbs` global (e.g. "catalog", "feedSource"). */
   readonly key: string;
-  /** Canonical nodeId (e.g. "do:ArtbinOrbObject"). */
+  /** Canonical nodeId (e.g. "do:CatalogOrbObject"). */
   readonly nodeId: string;
   readonly label: string;
   readonly instancing: "singleton" | "multi";

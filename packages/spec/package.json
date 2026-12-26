@@ -1,0 +1,27 @@
+{
+  "name": "@harrhy/spec",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Canonical Harrhy brand metadata, Lean-generated Orb catalog, ReBAC models, read policies, and DRT oracle vectors.",
+  "exports": {
+    "./brand": "./src/brand.ts",
+    "./catalog": "./src/orb-catalog.gen.ts",
+    "./rebac": "./src/rebac-models.gen.ts",
+    "./read-policies": "./src/read-policies.gen.ts",
+    "./drt": "./src/drt-vectors.gen.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "test": "node --import remix/node-tsx --test __tests__/*.test.ts",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "@harrhy/orbit": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "drizzle-orm": "0.45.4",
+    "remix": "3.4.0"
+  }
+}

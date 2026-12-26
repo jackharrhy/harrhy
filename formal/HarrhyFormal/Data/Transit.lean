@@ -1,4 +1,4 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # Transit Data Definitions (`TransitOrb`)
@@ -8,6 +8,8 @@ this Orb.
 -/
 
 namespace HarrhyFormal.Data.Transit
+
+open OrbitFormal
 
 def busRoutesSpec : TableSpec :=
   { name := "bus_routes"

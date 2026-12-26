@@ -1,6 +1,6 @@
+import OrbitFormal.Semantics.NormalForm
 import HarrhyFormal.Data.Orbs
 import HarrhyFormal.Data.Topology
-import HarrhyFormal.Semantics.NormalForm
 
 /-!
 # Orb Spec Proofs
@@ -12,10 +12,10 @@ and if it is scheduled its jobs are sane and polite to upstreams.
 
 namespace HarrhyFormal.Proofs.Orbs
 
-open HarrhyFormal.Data
+open OrbitFormal
+open OrbitFormal.Semantics.NormalForm
 open HarrhyFormal.Data.Orbs
 open HarrhyFormal.Data.Topology
-open HarrhyFormal.Semantics.NormalForm
 
 def nodupStrings : List String → Bool
   | [] => true

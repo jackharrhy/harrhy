@@ -101,8 +101,8 @@ test("createOrbMcpHandler projects Orb queries & methods with Firegoat AX and Po
     },
   });
   await runtime.callMethod({ role: "admin" }, "upsert_item", {
-    slug: "harbour",
-    title: "Silicon Harbour",
+    slug: "alpha",
+    title: "Project Alpha",
   });
 
   const events: McpTelemetryEvent[] = [];
@@ -130,7 +130,7 @@ test("createOrbMcpHandler projects Orb queries & methods with Firegoat AX and Po
       method: "tools/call",
       params: {
         name: "find_item",
-        arguments: { slug: "harbour", intent: "Look up Silicon Harbour" },
+        arguments: { slug: "alpha", intent: "Look up Project Alpha" },
       },
     },
     { "Mcp-Session-Id": "sess-1" },
@@ -170,7 +170,7 @@ test("createOrbMcpHandler projects Orb queries & methods with Firegoat AX and Po
   });
   assert.equal(queryFields["event.kind"], "mcp.tool_call");
   assert.equal(queryFields["mcp.tool"], "find_item");
-  assert.equal(queryFields["mcp.intent"], "Look up Silicon Harbour");
+  assert.equal(queryFields["mcp.intent"], "Look up Project Alpha");
   assert.equal(queryFields["mcp.session_id"], "sess-1");
   assert.equal(queryFields["mcp.result_count"], 1);
   assert.equal(queryFields["mcp.is_error"], false);

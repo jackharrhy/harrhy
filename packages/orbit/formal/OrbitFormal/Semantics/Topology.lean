@@ -1,25 +1,24 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # Distributed Topology Semantics (Transitive Reachability & Orb Ownership)
 
-Fixes both gaps found in the audit:
-1. `noTelemetryFeedbackLoop` checks **transitive reachability** (catches 2-hop, 3-hop, N-hop cycles!).
+1. `noTelemetryFeedbackLoop` checks **transitive reachability** across arbitrary hop counts.
 2. `crossDbRefsValid` verifies **explicit Orb → Table ownership**, not just global table existence.
 -/
 
-namespace HarrhyFormal.Semantics.Topology
+namespace OrbitFormal.Semantics.Topology
 
-open HarrhyFormal.Data
+open OrbitFormal
 
-def hasNode (nodes : List ServiceNode) (id : String) : Bool :=
+def hasNode (nodes : List TopologyNode) (id : String) : Bool :=
   nodes.any (·.id == id)
 
-def edgesValid (nodes : List ServiceNode) (edges : List ServiceEdge) : Bool :=
+def edgesValid (nodes : List TopologyNode) (edges : List TopologyEdge) : Bool :=
   edges.all fun e => e.fromId != e.toId && hasNode nodes e.fromId && hasNode nodes e.toId
 
 /-- Deduplicated transitive reachability over the directed service graph. -/
-def reachesAux (edges : List ServiceEdge) : Nat → List String → String → Bool
+def reachesAux (edges : List TopologyEdge) : Nat → List String → String → Bool
   | 0, _, _ => false
   | fuel + 1, visited, target =>
     if visited.contains target then
@@ -31,30 +30,31 @@ def reachesAux (edges : List ServiceEdge) : Nat → List String → String → B
       if added.isEmpty then false
       else reachesAux edges fuel (visited ++ added.eraseDups) target
 
-def reaches (nodes : List ServiceNode) (edges : List ServiceEdge) (src dst : String) : Bool :=
+def reaches (nodes : List TopologyNode) (edges : List TopologyEdge) (src dst : String) : Bool :=
   let firstHops := (edges.filter (·.fromId == src)).map (·.toId)
   reachesAux edges (nodes.length + 1) firstHops.eraseDups dst
 
-/-- Edges that carry no telemetry back: the hub serves `inspect` calls without
-    emitting events, so they can't feed the collector. -/
-def tracedEdges (edges : List ServiceEdge) : List ServiceEdge :=
+/-- Edges that carry no telemetry back (`inspect` calls do not emit traced events). -/
+def tracedEdges (edges : List TopologyEdge) : List TopologyEdge :=
   edges.filter (·.protocol != "inspect")
 
-/-- Transitive zero-feedback-loop check: over traced edges, neither `infra` nor
-    `do:InfraOrbObject` can reach `hub` or `edge` in ANY number of hops. -/
-def noTelemetryFeedbackLoop (nodes : List ServiceNode) (edges : List ServiceEdge) : Bool :=
+/-- Transitive zero-feedback-loop check: over traced edges, no collector node in `collectorIds`
+    can reach any entry node in `entryIds` in ANY number of hops. -/
+def noTelemetryFeedbackLoop
+    (nodes : List TopologyNode)
+    (edges : List TopologyEdge)
+    (collectorIds entryIds : List String) : Bool :=
   let traced := tracedEdges edges
-  !reaches nodes traced "infra" "hub" &&
-  !reaches nodes traced "infra" "edge" &&
-  !reaches nodes traced "do:InfraOrbObject" "hub" &&
-  !reaches nodes traced "do:InfraOrbObject" "edge"
+  collectorIds.all fun src =>
+    entryIds.all fun dst =>
+      !reaches nodes traced src dst
 
 /-- Ownership-aware cross-SQLite reference check:
     - `fromOrb` must own `fromTable` in `ownership`.
     - `fromCol` must exist in `fromTable`.
     - `toNodeId` must be a declared system node. -/
 def crossDbRefsValid
-    (nodes : List ServiceNode)
+    (nodes : List TopologyNode)
     (ownership : List (String × List TableSpec))
     (refs : List CrossDbRef) : Bool :=
   refs.all fun r =>
@@ -67,4 +67,4 @@ def crossDbRefsValid
       | none => false
     | none => false
 
-end HarrhyFormal.Semantics.Topology
+end OrbitFormal.Semantics.Topology

@@ -1,8 +1,6 @@
 import { and, asc, desc, eq } from "drizzle-orm";
 import {
   defineOrb,
-  LISTS_QUERY_POLICIES,
-  LISTS_VIEW_POLICIES,
   OrbAuthError,
   orbMethod,
   orbQuery,
@@ -14,7 +12,12 @@ import {
   type OrbManifest,
   type OrbStorageInput,
 } from "@harrhy/orbit";
-import { LISTS_REBAC_MODEL, orbitTuples } from "@harrhy/orbit/rebac";
+import { orbitTuples } from "@harrhy/orbit/rebac";
+import {
+  LISTS_QUERY_POLICIES,
+  LISTS_VIEW_POLICIES,
+} from "@harrhy/spec/read-policies";
+import { LISTS_REBAC_MODEL } from "@harrhy/spec/rebac";
 import {
   listAuditLog,
   listCampaigns,

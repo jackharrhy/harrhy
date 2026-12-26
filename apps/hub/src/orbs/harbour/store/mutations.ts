@@ -4,10 +4,8 @@ import {
   OrbAuthError,
   type AuthorizedRow,
 } from "@harrhy/orbit";
-import {
-  getHarbourEntityAccessPolicy,
-  type RebacStore,
-} from "@harrhy/orbit/rebac";
+import type { RebacStore } from "@harrhy/orbit/rebac";
+import { getHarbourEntityAccessPolicy } from "@harrhy/spec/rebac";
 import {
   transitionHarbourJob,
   type HarbourJobEvent,

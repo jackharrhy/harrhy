@@ -66,7 +66,7 @@ export type OrbJobName<C extends ScheduledOrbClass> = Extract<
   string
 >;
 
-/** Hub DO classes and their bindings, checked against `wrangler.jsonc`. */
+/** Worker DO classes and their bindings, checked against `wrangler.jsonc`. */
 export const HUB_ORB_CLASSES = [
   {
     className: "SiteOrbObject",

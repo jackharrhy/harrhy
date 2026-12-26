@@ -50,7 +50,7 @@ describe("createRemoteR2Bucket", () => {
 
       const parsed = new URL(url);
       const key = decodeURIComponent(
-        parsed.pathname.replace(/^\/harrhy-artbin\/?/, ""),
+        parsed.pathname.replace(/^\/media-archive\/?/, ""),
       );
 
       if (method === "PUT") {
@@ -125,7 +125,7 @@ describe("createRemoteR2Bucket", () => {
     const { cache } = createFakeCache();
     const bucket = createRemoteR2Bucket({
       endpoint: "http://100.123.66.70:3900",
-      bucket: "harrhy-artbin",
+      bucket: "media-archive",
       accessKeyId: "testkey",
       secretAccessKey: "testsecret",
       cache,
@@ -142,7 +142,7 @@ describe("createRemoteR2Bucket", () => {
     // PUT stores object + metadata
     const putObj = await bucket.put("sprites/hero.png", "hello", {
       httpMetadata: { contentType: "image/png" },
-      customMetadata: { source: "artbin" },
+      customMetadata: { source: "archive" },
     });
     assert.ok(putObj);
     assert.equal(putObj.etag, "abc123");
@@ -152,7 +152,7 @@ describe("createRemoteR2Bucket", () => {
     assert.ok(first && "text" in first);
     assert.equal(await first.text(), "hello");
     assert.equal(first.httpMetadata?.contentType, "image/png");
-    assert.equal(first.customMetadata?.source, "artbin");
+    assert.equal(first.customMetadata?.source, "archive");
     await Promise.all(pending.splice(0));
 
     const callsBeforeCachedGet = calls.length;

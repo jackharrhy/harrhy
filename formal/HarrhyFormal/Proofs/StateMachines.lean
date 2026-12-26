@@ -1,4 +1,4 @@
-import HarrhyFormal.Semantics.StateMachine
+import OrbitFormal.Semantics.StateMachine
 import HarrhyFormal.Data.Machines
 
 /-!
@@ -7,9 +7,9 @@ import HarrhyFormal.Data.Machines
 
 namespace HarrhyFormal.Proofs.StateMachines
 
-open HarrhyFormal.Data
+open OrbitFormal
+open OrbitFormal.Semantics.StateMachine
 open HarrhyFormal.Data.Machines
-open HarrhyFormal.Semantics.StateMachine
 
 theorem all_machines_valid : allMachines.all isValid = true := by decide
 

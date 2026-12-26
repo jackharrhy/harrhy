@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MACHINE_DRT_SUITES } from "@harrhy/orbit";
+import { MACHINE_DRT_SUITES } from "@harrhy/spec/drt";
 import {
   TELEMETRYGEAR_INITIAL_STATE,
   transitionTelemetryGear,

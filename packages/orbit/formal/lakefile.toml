@@ -1,0 +1,6 @@
+name = "orbit_formal"
+version = "0.1.0"
+defaultTargets = ["OrbitFormal"]
+
+[[lean_lib]]
+name = "OrbitFormal"

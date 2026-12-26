@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { sealSession } from "@harrhy/atproto/session";
 import { OrbRuntime } from "@harrhy/orbit";
 import { HOSTS } from "@harrhy/host";
-import { ORB_CATALOG } from "@harrhy/orbit/catalog";
+import { ORB_CATALOG } from "@harrhy/spec/catalog";
 import { parseOtlpLogsPayload } from "../src/otlp.ts";
 import { createTelemetryRouter, telemetryRoutes } from "../src/router.tsx";
 import { createTelemetryStore, TelemetryOrb } from "../src/store.ts";

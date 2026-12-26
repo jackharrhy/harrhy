@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToString } from "remix/component/server";
-import { BRANDS, SITE_BRAND_IDS } from "@harrhy/orbit/brand";
+import { BRANDS, SITE_BRAND_IDS } from "@harrhy/spec/brand";
 import {
   brandHref,
   brandIdFor,

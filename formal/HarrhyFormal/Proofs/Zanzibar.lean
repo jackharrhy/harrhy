@@ -1,52 +1,21 @@
-import HarrhyFormal.Semantics.Zanzibar
+import OrbitFormal.Semantics.Zanzibar
+import OrbitFormal.Proofs.Zanzibar
 import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.Lists
 import HarrhyFormal.Data.TeaCMS
 
 /-!
-# Universal (`∀ tuples`) Mini-Zanzibar Security Proofs
+# Harrhy App-Specific (`∀ tuples`) Mini-Zanzibar Security Proofs
 
-Unlike fixture-only `by decide` unit tests, every theorem below holds for
-**ARBITRARY tuple graphs `tuples : List Tuple`**!
+Proves domain-specific non-escalation, delegation boundaries, and scope isolation
+for `harbourModel`, `teacmsModel`, and `listsModel` on top of `OrbitFormal.Proofs.Zanzibar`.
 -/
 
 namespace HarrhyFormal.Proofs.Zanzibar
 
-open HarrhyFormal.Data
-open HarrhyFormal.Semantics.Zanzibar
-
-/-- Universal monotonicity: adding tuples to ANY Zanzibar graph never revokes an existing permission. -/
-theorem derives_monotone {model : ModelSpec} {t1 t2 : List Tuple}
-    (hsub : ∀ t, t ∈ t1 → t ∈ t2) :
-    (∀ objType objId rel subjType subjId,
-      Derives model t1 objType objId rel subjType subjId →
-      Derives model t2 objType objId rel subjType subjId) ∧
-    (∀ objType objId rel subjType subjId rw,
-      DerivesRw model t1 objType objId rel subjType subjId rw →
-      DerivesRw model t2 objType objId rel subjType subjId rw) := by
-  refine ⟨?_, ?_⟩
-  · intro objType objId rel subjType subjId h
-    exact (Derives.rec
-      (motive_1 := fun oT oI r sT sI _ => Derives model t2 oT oI r sT sI)
-      (motive_2 := fun oT oI r sT sI rw _ => DerivesRw model t2 oT oI r sT sI rw)
-      (fun hlk _ ih => Derives.step hlk ih)
-      (fun hmem => DerivesRw.directExact (hsub _ hmem))
-      (fun hmem _ ih => DerivesRw.directUserset (hsub _ hmem) ih)
-      (fun _ ih => DerivesRw.computed ih)
-      (fun hmem _ ih => DerivesRw.tupleToUserset (hsub _ hmem) ih)
-      (fun hmem _ ih => DerivesRw.union hmem ih)
-      h)
-  · intro objType objId rel subjType subjId rw h
-    exact (DerivesRw.rec
-      (motive_1 := fun oT oI r sT sI _ => Derives model t2 oT oI r sT sI)
-      (motive_2 := fun oT oI r sT sI rw _ => DerivesRw model t2 oT oI r sT sI rw)
-      (fun hlk _ ih => Derives.step hlk ih)
-      (fun hmem => DerivesRw.directExact (hsub _ hmem))
-      (fun hmem _ ih => DerivesRw.directUserset (hsub _ hmem) ih)
-      (fun _ ih => DerivesRw.computed ih)
-      (fun hmem _ ih => DerivesRw.tupleToUserset (hsub _ hmem) ih)
-      (fun hmem _ ih => DerivesRw.union hmem ih)
-      h)
+open OrbitFormal
+open OrbitFormal.Semantics.Zanzibar
+open OrbitFormal.Proofs.Zanzibar
 
 /-- Universal non-escalation (Harbour): for ANY tuple graph, no combination of
     `entity#admin`, `entity#moderator`, `parent`, or `system#manage_*` tuples can ever grant
@@ -572,147 +541,8 @@ theorem harbour_affiliation_never_escalates_edit (tuples : List Tuple) (entityId
   · intro t ht h; rcases hOnlyAffiliations t ht with hr | hr <;> rw [hr] at h <;> exact absurd h.2 (by decide)
 
 -- ---------------------------------------------------------------------------
--- Evaluator Soundness (`evalRebac = true → Derives`) & Meta-Auth Non-Escalation
+-- Harbour Instantiation of `OrbitFormal.Proofs.Zanzibar.no_unilateral_parent_escalation`
 -- ---------------------------------------------------------------------------
-
-mutual
-  private theorem evalRw_sound {fuel : Nat} {model : ModelSpec} {tuples : List Tuple}
-      (ih : ∀ oT oI r sT sI, evalRebac fuel model tuples oT oI r sT sI = true →
-            Derives model tuples oT oI r sT sI)
-      (oT oI r sT sI : String) :
-      (rw : Rewrite) → evalRw fuel model tuples oT oI r sT sI rw = true →
-      DerivesRw model tuples oT oI r sT sI rw
-    | .direct, h => by
-      simp only [evalRw, List.any_eq_true] at h
-      rcases h with ⟨⟨tObjT, tObjI, tRel, tSubjT, tSubjI, tSubjRel⟩, hmem, ht⟩
-      by_cases head : ((tObjT == oT && tObjI == oI) && tRel == r) = true
-      · simp only [head, ↓reduceIte] at ht
-        simp only [Bool.and_eq_true, beq_iff_eq] at head
-        rcases head with ⟨⟨hoT, hoI⟩, hr⟩
-        subst hoT; subst hoI; subst hr
-        cases tSubjRel with
-        | none =>
-          simp only [Bool.and_eq_true, beq_iff_eq] at ht
-          rcases ht with ⟨hsT, hsI⟩
-          subst hsT; subst hsI
-          exact DerivesRw.directExact hmem
-        | some uRel =>
-          simp only at ht
-          exact DerivesRw.directUserset hmem (ih tSubjT tSubjI uRel sT sI ht)
-      · simp [head] at ht
-    | .computed targetRel, h =>
-      DerivesRw.computed (ih oT oI targetRel sT sI (by simpa [evalRw] using h))
-    | .tupleToUserset tuplesetRel computedRel, h => by
-      simp only [evalRw, List.any_eq_true] at h
-      rcases h with ⟨⟨tObjT, tObjI, tRel, tSubjT, tSubjI, tSubjRel⟩, hmem, ht⟩
-      cases tSubjRel with
-      | some uRel => simp [Option.isNone] at ht
-      | none =>
-        simp only [Option.isNone, Bool.and_true, Bool.and_eq_true, beq_iff_eq] at ht
-        rcases ht with ⟨⟨⟨hoT, hoI⟩, hr⟩, heval⟩
-        subst hoT; subst hoI; subst hr
-        exact DerivesRw.tupleToUserset hmem (ih tSubjT tSubjI computedRel sT sI heval)
-    | .union rules, h =>
-      let ⟨rw', hmem, hrw'⟩ := evalRwList_sound ih oT oI r sT sI rules (by simpa [evalRw] using h)
-      DerivesRw.union hmem hrw'
-  termination_by rw => sizeOf rw
-
-  private theorem evalRwList_sound {fuel : Nat} {model : ModelSpec} {tuples : List Tuple}
-      (ih : ∀ oT oI r sT sI, evalRebac fuel model tuples oT oI r sT sI = true →
-            Derives model tuples oT oI r sT sI)
-      (oT oI r sT sI : String) :
-      (rs : List Rewrite) → evalRwList fuel model tuples oT oI r sT sI rs = true →
-      ∃ rw ∈ rs, DerivesRw model tuples oT oI r sT sI rw
-    | [], h => by simp [evalRwList] at h
-    | rw :: rs, h => by
-      simp only [evalRwList, Bool.or_eq_true] at h
-      rcases h with hrw | hrs
-      · exact ⟨rw, List.mem_cons_self .., evalRw_sound ih oT oI r sT sI rw hrw⟩
-      · rcases evalRwList_sound ih oT oI r sT sI rs hrs with ⟨rw', hmem, hd⟩
-        exact ⟨rw', List.mem_cons_of_mem rw hmem, hd⟩
-  termination_by rs => sizeOf rs
-end
-
-/-- Universal soundness of the executable fuel-bounded evaluator: whenever `evalRebac`
-    (or `check`) returns `true` for ANY fuel bound, `Derives` holds mathematically. -/
-theorem evalRebac_sound (fuel : Nat) (model : ModelSpec) (tuples : List Tuple) :
-    ∀ oT oI r sT sI,
-      evalRebac fuel model tuples oT oI r sT sI = true →
-      Derives model tuples oT oI r sT sI := by
-  induction fuel with
-  | zero =>
-    intro oT oI r sT sI h
-    simp [evalRebac] at h
-  | succ fuel' ih =>
-    intro oT oI r sT sI h
-    simp only [evalRebac] at h
-    cases hlk : lookupRewrite model oT r with
-    | none => simp [hlk] at h
-    | some rw =>
-      simp only [hlk] at h
-      exact Derives.step hlk (evalRw_sound ih oT oI r sT sI rw h)
-
-theorem check_sound (store : Store) (actor : Subject) (rel : String) (obj : ObjectRef)
-    (h : check store actor rel obj = true) :
-    Derives store.model store.tuples obj.objType obj.objId rel actor.subjType actor.subjId :=
-  evalRebac_sound store.fuel store.model store.tuples obj.objType obj.objId rel actor.subjType actor.subjId h
-
-theorem check_eq_false_of_not_derives (store : Store) (actor : Subject) (rel : String) (obj : ObjectRef)
-    (h : ¬ Derives store.model store.tuples obj.objType obj.objId rel actor.subjType actor.subjId) :
-    check store actor rel obj = false := by
-  cases hc : check store actor rel obj with
-  | false => rfl
-  | true => exact absurd (check_sound store actor rel obj hc) h
-
-private theorem list_find?_mem {α : Type} (p : α → Bool) {x : α} :
-    ∀ (xs : List α), xs.find? p = some x → x ∈ xs ∧ p x = true
-  | [], h => by cases h
-  | y :: ys, h => by
-    simp only [List.find?] at h
-    cases hpy : p y with
-    | true =>
-      simp [hpy] at h
-      subst h
-      exact ⟨List.mem_cons_self .., hpy⟩
-    | false =>
-      simp [hpy] at h
-      rcases list_find?_mem p ys h with ⟨hm, hp⟩
-      exact ⟨List.mem_cons_of_mem y hm, hp⟩
-
-private theorem lookupRewrite_mem {model : ModelSpec} {oT rel : String} {rw : Rewrite}
-    (h : lookupRewrite model oT rel = some rw) :
-    ∃ rule ∈ model, rule.objType = oT ∧ rule.rel = rel ∧ rule.rewrite = rw := by
-  unfold lookupRewrite at h
-  cases hfind : model.find? (fun r => r.objType == oT && r.rel == rel) with
-  | none => simp [hfind] at h
-  | some rule =>
-    simp only [hfind, Option.some.injEq] at h
-    rcases list_find?_mem _ model hfind with ⟨hmem, hp⟩
-    simp only [Bool.and_eq_true, beq_iff_eq] at hp
-    exact ⟨rule, hmem, hp.1, hp.2, h⟩
-
-mutual
-  private def rwHasParent : Rewrite → Bool
-    | .direct => false
-    | .computed _ => false
-    | .tupleToUserset tRel _ => tRel == "parent"
-    | .union rs => rwListHasParent rs
-  termination_by rw => sizeOf rw
-
-  private def rwListHasParent : List Rewrite → Bool
-    | [] => false
-    | r :: rs => rwHasParent r || rwListHasParent rs
-  termination_by rs => sizeOf rs
-end
-
-private theorem rwListHasParent_of_mem :
-    ∀ {rs : List Rewrite} {rw : Rewrite}, rw ∈ rs → rwHasParent rw = true → rwListHasParent rs = true
-  | [], _, hmem, _ => by simp at hmem
-  | r :: rs, rw, hmem, hrw => by
-    simp only [rwListHasParent, Bool.or_eq_true]
-    rcases List.mem_cons.mp hmem with rfl | htail
-    · exact Or.inl hrw
-    · exact Or.inr (rwListHasParent_of_mem htail hrw)
 
 private theorem lookup_harbour_parent_none (oT : String) (rw : Rewrite) :
     lookupRewrite Data.Harbour.harbourModel oT "parent" ≠ some rw := by
@@ -789,147 +619,40 @@ private theorem harbour_manage_entities_implies_moderator
           subst hpT; subst hpI
           exact absurd hsys hNoSysManage
 
-private theorem harbour_authorized_parent_grant_preserves_derives
-    (tuples : List Tuple) (childId parentId actorT actorI : String)
-    (hMod : Derives Data.Harbour.harbourModel tuples "entity" childId "moderator" actorT actorI)
-    (hManage : Derives Data.Harbour.harbourModel tuples "entity" childId "manage_entities" actorT actorI) :
-    ∀ oT oI rel,
-      Derives Data.Harbour.harbourModel (parentTuple childId parentId :: tuples) oT oI rel actorT actorI →
-      Derives Data.Harbour.harbourModel tuples oT oI rel actorT actorI := by
-  intro oT oI rel h
-  exact (Derives.rec
-    (motive_1 := fun oT oI rel sT sI _ =>
-      sT = actorT → sI = actorI →
-      Derives Data.Harbour.harbourModel tuples oT oI rel actorT actorI)
-    (motive_2 := fun oT oI rel sT sI rw _ =>
-      sT = actorT → sI = actorI →
-      DerivesRw Data.Harbour.harbourModel tuples oT oI rel actorT actorI rw ∨
-      (oT = "entity" ∧ oI = childId ∧ (rel = "parent" ∨ rwHasParent rw = true)))
-    (fun {oT oI rel sT sI rw} hlk _ ih hsT hsI => by
-      rcases ih hsT hsI with hrw' | ⟨hoT, hoI, hpar | hrwPar⟩
-      · exact Derives.step hlk hrw'
-      · subst hpar; exact absurd hlk (lookup_harbour_parent_none oT rw)
-      · rcases lookup_harbour_rwHasParent hlk hrwPar with ⟨_, hrel | hrel⟩ <;>
-          subst hoT <;> subst hoI <;> subst hrel
-        · exact hMod
-        · exact hManage)
-    (fun {oT oI rel sT sI} hmem hsT hsI => by
-      subst hsT; subst hsI
-      rcases List.mem_cons.mp hmem with heq | hmem'
-      · simp [parentTuple] at heq
-        rcases heq with ⟨hoT, hoI, hrel, _, _⟩
-        exact Or.inr ⟨hoT, hoI, Or.inl hrel⟩
-      · exact Or.inl (DerivesRw.directExact hmem'))
-    (fun {oT oI rel uType uId uRel sT sI} hmem _ ih hsT hsI => by
-      rcases List.mem_cons.mp hmem with heq | hmem'
-      · simp [parentTuple] at heq
-      · have hd := ih hsT hsI
-        subst hsT; subst hsI
-        exact Or.inl (DerivesRw.directUserset hmem' hd))
-    (fun _ ih hsT hsI => Or.inl (DerivesRw.computed (ih hsT hsI)))
-    (fun {oT oI rel tuplesetRel computedRel pType pId sT sI} hmem _ ih hsT hsI => by
-      rcases List.mem_cons.mp hmem with heq | hmem'
-      · simp [parentTuple] at heq
-        rcases heq with ⟨hoT, hoI, htRel, _, _⟩
-        subst htRel
-        exact Or.inr ⟨hoT, hoI, Or.inr (by simp [rwHasParent])⟩
-      · have hd := ih hsT hsI
-        subst hsT; subst hsI
-        exact Or.inl (DerivesRw.tupleToUserset hmem' hd))
-    (fun {oT oI rel sT sI rules rw} hmem_rw _ ih hsT hsI => by
-      rcases ih hsT hsI with hrw' | ⟨hoT, hoI, hpar | hrwPar⟩
-      · exact Or.inl (DerivesRw.union hmem_rw hrw')
-      · exact Or.inr ⟨hoT, hoI, Or.inl hpar⟩
-      · exact Or.inr ⟨hoT, hoI, Or.inr (by simp [rwHasParent, rwListHasParent_of_mem hmem_rw hrwPar])⟩)
-    h) rfl rfl
-
-/-- Direct unilateral hijack block: an actor lacking `system#manage_entities` (and `superadmin`)
-    and lacking `entity:E2#manage_entities` can NEVER pass `canGrantParentTuple` with child `E2`. -/
-theorem cannot_reparent_foreign_entity
-    (store : Store) (actor : Subject) (E2 childKind parentId parentKind : String)
-    (hNoSys : hasSystemManageEntities store actor = false)
-    (hNoE2 : check store actor "manage_entities" { objType := "entity", objId := E2 } = false) :
-    canGrantParentTuple store actor E2 childKind parentId parentKind = false := by
-  simp [canGrantParentTuple, hNoSys, hNoE2]
-
-/-- Single-entity admin isolation: an actor holding `manage_entities` ONLY on `E1`
-    (and lacking `system#manage_entities`) cannot pass `canGrantParentTuple` for ANY
-    `(childId, parentId)` pair, because distinct endpoints force at least one endpoint `≠ E1`. -/
-theorem single_entity_admin_cannot_mint_parent
-    (store : Store) (actor : Subject) (E1 : String)
-    (hNoSys : hasSystemManageEntities store actor = false)
-    (hOnlyE1 : ∀ e, e ≠ E1 → check store actor "manage_entities" { objType := "entity", objId := e } = false)
-    (childId childKind parentId parentKind : String) :
-    canGrantParentTuple store actor childId childKind parentId parentKind = false ∧
-    stepGrantParentTuple store actor childId childKind parentId parentKind = none := by
-  have hFalse : canGrantParentTuple store actor childId childKind parentId parentKind = false := by
-    by_cases hc : childId = E1
-    · subst hc
-      by_cases hp : parentId = childId
-      · subst hp; simp [canGrantParentTuple]
-      · have hpFalse := hOnlyE1 parentId hp
-        simp [canGrantParentTuple, hNoSys, hpFalse]
-    · have hcFalse := hOnlyE1 childId hc
-      simp [canGrantParentTuple, hNoSys, hcFalse]
-  exact ⟨hFalse, by simp [stepGrantParentTuple, hFalse]⟩
-
-/-- Universal non-escalation theorem (`no_unilateral_parent_escalation`):
-    An actor holding `entity:E1#admin` (and not `system#manage_entities` and not
-    `entity:E2#manage_entities`) can NEVER mint an `entity#parent` tuple via
-    `stepGrantParentTuple` that flips `check(store, actor, r, entity:E2)` from `false`
-    to `true` for any unrelated `E2 ≠ E1`. -/
-theorem no_unilateral_parent_escalation
+/-- Concrete `harbourModel` corollary of `OrbitFormal.Proofs.Zanzibar.no_unilateral_parent_escalation`. -/
+theorem harbour_no_unilateral_parent_escalation
     (store store' : Store) (actor : Subject)
     (E1 E2 r childId childKind parentId parentKind : String)
-    (_hNe : E2 ≠ E1)
+    (hNe : E2 ≠ E1)
     (hModel : store.model = Data.Harbour.harbourModel)
     (hSysTyped : ∀ t ∈ store.tuples,
       t.objType = "entity" ∧ t.rel = "system" →
       t.subjType = "system" ∧ t.subjId = store.systemId)
     (hNoSysManage : ¬ Derives Data.Harbour.harbourModel store.tuples
       "system" store.systemId "manage_entities" actor.subjType actor.subjId)
-    (_hNoE2Manage : ¬ Derives Data.Harbour.harbourModel store.tuples
+    (hNoE2Manage : ¬ Derives Data.Harbour.harbourModel store.tuples
       "entity" E2 "manage_entities" actor.subjType actor.subjId)
     (hNotBefore : ¬ Derives Data.Harbour.harbourModel store.tuples
       "entity" E2 r actor.subjType actor.subjId)
     (hStep : stepGrantParentTuple store actor childId childKind parentId parentKind = some store') :
     check store actor r { objType := "entity", objId := E2 } = false ∧
     check store' actor r { objType := "entity", objId := E2 } = false := by
-  have hBeforeFalse : check store actor r { objType := "entity", objId := E2 } = false := by
-    apply check_eq_false_of_not_derives
-    simpa [hModel] using hNotBefore
-  have hNoSuper : ¬ Derives Data.Harbour.harbourModel store.tuples
-      "system" store.systemId "superadmin" actor.subjType actor.subjId :=
-    fun hSup => hNoSysManage (harbour_superadmin_implies_manage_entities _ _ _ _ hSup)
-  have hSysFalse : hasSystemManageEntities store actor = false := by
-    have h1 : check store actor "manage_entities" { objType := "system", objId := store.systemId } = false :=
-      check_eq_false_of_not_derives _ _ _ _ (by simpa [hModel] using hNoSysManage)
-    have h2 : check store actor "superadmin" { objType := "system", objId := store.systemId } = false :=
-      check_eq_false_of_not_derives _ _ _ _ (by simpa [hModel] using hNoSuper)
-    simp [hasSystemManageEntities, h1, h2]
-  unfold stepGrantParentTuple at hStep
-  cases hCan : canGrantParentTuple store actor childId childKind parentId parentKind with
-  | false => simp [hCan] at hStep
-  | true =>
-    simp only [hCan, ↓reduceIte, Option.some.injEq] at hStep
-    unfold canGrantParentTuple at hCan
-    simp only [hSysFalse, Bool.false_or, Bool.and_eq_true] at hCan
-    have hChildCheck : check store actor "manage_entities" { objType := "entity", objId := childId } = true :=
-      hCan.1.2.1
-    have hChildManage : Derives Data.Harbour.harbourModel store.tuples
-        "entity" childId "manage_entities" actor.subjType actor.subjId := by
-      simpa [hModel] using check_sound store actor "manage_entities" { objType := "entity", objId := childId } hChildCheck
-    have hChildMod : Derives Data.Harbour.harbourModel store.tuples
-        "entity" childId "moderator" actor.subjType actor.subjId :=
-      harbour_manage_entities_implies_moderator store.tuples store.systemId childId
-        actor.subjType actor.subjId hSysTyped hNoSysManage hChildManage
-    have hNotAfter : ¬ Derives store'.model store'.tuples "entity" E2 r actor.subjType actor.subjId := by
-      subst hStep
-      simp only [Store.grant, hModel]
-      intro hDerAfter
-      exact hNotBefore
-        (harbour_authorized_parent_grant_preserves_derives store.tuples childId parentId
-          actor.subjType actor.subjId hChildMod hChildManage "entity" E2 r hDerAfter)
-    exact ⟨hBeforeFalse, check_eq_false_of_not_derives store' actor r { objType := "entity", objId := E2 } hNotAfter⟩
+  refine no_unilateral_parent_escalation store store' actor E1 E2 r childId childKind parentId parentKind
+    hNe
+    (by simpa [hModel] using lookup_harbour_parent_none)
+    (by simpa [hModel] using harbour_superadmin_implies_manage_entities store.tuples store.systemId actor.subjType actor.subjId)
+    (fun cId hManage oT rel rw hlk hpar => by
+      have hlkH : lookupRewrite Data.Harbour.harbourModel oT rel = some rw := by simpa [hModel] using hlk
+      have hManageH : Derives Data.Harbour.harbourModel store.tuples "entity" cId "manage_entities" actor.subjType actor.subjId := by
+        simpa [hModel] using hManage
+      rcases lookup_harbour_rwHasParent hlkH hpar with ⟨hoT, hrel | hrel⟩
+      · subst hoT; subst hrel
+        exact ⟨rfl, by simpa [hModel] using harbour_manage_entities_implies_moderator store.tuples store.systemId cId actor.subjType actor.subjId hSysTyped hNoSysManage hManageH⟩
+      · subst hoT; subst hrel
+        exact ⟨rfl, hManage⟩)
+    (by simpa [hModel] using hNoSysManage)
+    (by simpa [hModel] using hNoE2Manage)
+    (by simpa [hModel] using hNotBefore)
+    hStep
 
 end HarrhyFormal.Proofs.Zanzibar

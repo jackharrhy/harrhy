@@ -5,8 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./brand": "./src/brand.ts",
-    "./catalog": "./src/orb-catalog.gen.ts",
+    "./codegen": "./src/codegen/index.ts",
     "./client": "./src/client.ts",
     "./http": "./src/http.ts",
     "./mcp": "./src/mcp.ts",

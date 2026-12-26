@@ -15,16 +15,6 @@ export {
   type SqlWriteVerb,
 } from "./do-sqlite.ts";
 export {
-  MACHINE_DRT_SUITES,
-  PARENT_MINT_DRT_VECTORS,
-  REBAC_DRT_SCENARIOS,
-  ROW_TRANSITION_DRT_VECTORS,
-  type MachineDrtSuite,
-  type ParentMintDrtVector,
-  type RebacDrtScenario,
-  type RowTransitionDrtVector,
-} from "./drt-vectors.gen.ts";
-export {
   createOrbMethod,
   createOrbQuery,
   createReadPolicyAuthorize,
@@ -86,17 +76,6 @@ export {
   type OrbOperationSpec,
   type OrbOwnerTupleSpec,
 } from "./orb-ops.ts";
-export {
-  ARTBIN_QUERY_POLICIES,
-  ARTBIN_VIEW_POLICIES,
-  HARBOUR_QUERY_POLICIES,
-  HARBOUR_VIEW_POLICIES,
-  LISTS_QUERY_POLICIES,
-  LISTS_VIEW_POLICIES,
-  PLOW_QUERY_POLICIES,
-  PLOW_VIEW_POLICIES,
-  SITE_VIEW_POLICIES,
-} from "./read-policies.gen.ts";
 export {
   createOperatorAuthorize,
   extractInputJsonSchema,

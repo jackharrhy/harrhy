@@ -14,11 +14,8 @@ import {
   type OrbOperationHook,
   type OrbStorageInput,
 } from "@harrhy/orbit";
-import {
-  orbitTuples,
-  PLOW_REBAC_MODEL,
-  type RebacStore,
-} from "@harrhy/orbit/rebac";
+import { orbitTuples, type RebacStore } from "@harrhy/orbit/rebac";
+import { PLOW_REBAC_MODEL } from "@harrhy/spec/rebac";
 import {
   campaignBodyToBlockHtml,
   type PlowMailer,

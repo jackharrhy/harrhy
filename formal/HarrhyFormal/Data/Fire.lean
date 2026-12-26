@@ -1,4 +1,4 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # `FireOrb` Data Definitions (5 Tables)
@@ -9,6 +9,8 @@ asks the DO per request: it caches the compiled table in memory.
 -/
 
 namespace HarrhyFormal.Data.Fire
+
+open OrbitFormal
 
 def tableSpecs : List TableSpec :=
   [ { name := "fire_settings"

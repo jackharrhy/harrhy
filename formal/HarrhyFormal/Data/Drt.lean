@@ -1,4 +1,4 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.Lists
 import HarrhyFormal.Data.TeaCMS
@@ -13,24 +13,7 @@ evaluated by `HarrhyFormal.Codegen.Ir` against Lean's exact mathematical semanti
 
 namespace HarrhyFormal.Data.Drt
 
-open HarrhyFormal.Data
-
-structure RebacQuery where
-  label : String
-  objType : String
-  objId : String
-  rel : String
-  subjType : String
-  subjId : String
-  deriving DecidableEq, Repr, BEq
-
-structure RebacScenario where
-  name : String
-  modelName : String
-  model : ModelSpec
-  tuples : List Tuple
-  queries : List RebacQuery
-  deriving Repr, BEq
+open OrbitFormal
 
 def harbourScenario : RebacScenario :=
   { name := "harbour_multi_partner_delegation"
@@ -222,19 +205,6 @@ def listsScenario : RebacScenario :=
 def allRebacScenarios : List RebacScenario :=
   [harbourScenario, harbourCyclicParentScenario, teacmsScenario, plowScenario, listsScenario]
 
-structure RowTransitionCase where
-  label : String
-  kind : String
-  actorDid : String
-  guardObjType : String
-  guardRel : String
-  pk : String
-  dbHasRow : Bool
-  dbScope : Option String
-  existingScope : Option String
-  inputScope : Option String
-  deriving DecidableEq, Repr, BEq
-
 def rowTransitionCases : List RowTransitionCase :=
   [ { label := "insert into authorized tenant scope"
       kind := "upsert", actorDid := "did:plc:bob", guardObjType := "entity", guardRel := "moderator"
@@ -270,17 +240,6 @@ def rowTransitionCases : List RowTransitionCase :=
       kind := "delete", actorDid := "did:plc:bob", guardObjType := "entity", guardRel := "moderator"
       pk := "job-acme-1", dbHasRow := true, dbScope := some "acme", existingScope := some "acme", inputScope := none }
   ]
-
-structure ParentMintCase where
-  label : String
-  actorDid : String
-  entityId : String
-  entityKind : String
-  relatedEntityId : String
-  relatedEntityKind : String
-  probeEntityId : String
-  probeRel : String
-  deriving DecidableEq, Repr, BEq
 
 def parentMintCases : List ParentMintCase :=
   [ { label := "superadmin may link company under company"

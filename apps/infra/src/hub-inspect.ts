@@ -2,7 +2,7 @@ import type { InspectQuery } from "@harrhy/orbit/inspect";
 import type { OrbManifest } from "@harrhy/orbit/rpc";
 import { authOrigin, resolveSessionToken } from "./auth.ts";
 import { getInfraOrbStub, type TelemetryEnv } from "./env.ts";
-import type { OrbCatalogEntry } from "@harrhy/orbit/catalog";
+import type { OrbCatalogEntry } from "@harrhy/spec/catalog";
 
 /**
  * Reads Orb storage for the Orb pages. Hub Orbs go through the hub's

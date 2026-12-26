@@ -1,7 +1,18 @@
 {
   "version": "1.3.0",
   "packagesDir": ".lake/packages",
-  "packages": [],
+  "packages": [
+    {
+      "type": "path",
+      "scope": "",
+      "name": "orbit_formal",
+      "manifestFile": "lake-manifest.json",
+      "inherited": false,
+      "dir": "../packages/orbit/formal",
+      "copy": false,
+      "configFile": "lakefile.toml"
+    }
+  ],
   "name": "harrhy_formal",
   "lakeDir": ".lake",
   "fixedToolchain": false

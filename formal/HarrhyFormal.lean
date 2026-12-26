@@ -1,5 +1,4 @@
-import HarrhyFormal.Data.Types
-import HarrhyFormal.Data.Orbit
+import OrbitFormal
 import HarrhyFormal.Data.TeaCMS
 import HarrhyFormal.Data.Telemetry
 import HarrhyFormal.Data.Harbour
@@ -19,15 +18,9 @@ import HarrhyFormal.Data.Machines
 import HarrhyFormal.Data.Topology
 import HarrhyFormal.Data.Operations
 import HarrhyFormal.Data.Drt
-import HarrhyFormal.Semantics.NormalForm
-import HarrhyFormal.Semantics.Zanzibar
-import HarrhyFormal.Semantics.StateMachine
-import HarrhyFormal.Semantics.Topology
-import HarrhyFormal.Semantics.Operations
 import HarrhyFormal.Proofs.NormalForm
 import HarrhyFormal.Proofs.Zanzibar
 import HarrhyFormal.Proofs.StateMachines
 import HarrhyFormal.Proofs.System
 import HarrhyFormal.Proofs.Orbs
 import HarrhyFormal.Proofs.Operations
-import HarrhyFormal.Codegen.Ir

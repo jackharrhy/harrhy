@@ -1,4 +1,4 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # Canonical `HarbourOrb` Mutation Catalog (20 Operations)
@@ -10,70 +10,7 @@ while keeping `audit_log` strictly append-only.
 
 namespace HarrhyFormal.Data.Operations
 
-inductive WriteEffect where
-  | insert
-  | update
-  | delete
-  deriving DecidableEq, Repr, BEq
-
-structure TableWrite where
-  tableName : String
-  effects : List WriteEffect
-  deriving DecidableEq, Repr, BEq
-
-inductive OpKind where
-  | upsert (tableName : String) (pkCol : String) (lockedCols : List String := [])
-  | delete (tableName : String) (pkCol : String)
-  | custom
-  deriving DecidableEq, Repr, BEq
-
-structure OwnerTupleSpec where
-  objType : String
-  rel : String
-  subjectType : String
-  subjectCol : String
-  deriving DecidableEq, Repr, BEq
-
-inductive ArgRule where
-  | nonEmptyString
-  | trimmedDid
-  | enumValues (values : List String) (optional : Bool := false) (authError : Bool := false)
-  deriving DecidableEq, Repr, BEq
-
-inductive ReadPolicy where
-  | «public»
-  | authenticated
-  | operator
-  | capability (objType : String) (rel : String) (objId : Option String := none)
-  deriving DecidableEq, Repr, BEq
-
-structure ViewPolicySpec where
-  name : String
-  policy : ReadPolicy
-  deriving DecidableEq, Repr, BEq
-
-structure ReadPolicyCatalog where
-  id : String
-  orbNodeId : String
-  systemId : String
-  viewPolicies : List ViewPolicySpec
-  queryPolicies : List ViewPolicySpec := []
-  deriving DecidableEq, Repr, BEq
-
-structure MutationSpec where
-  name : String
-  group : String
-  description : String
-  guardObjType : String
-  guardRel : String
-  writes : List TableWrite
-  kind : OpKind := .custom
-  scopeCol : Option String := none
-  ownerTuple : Option OwnerTupleSpec := none
-  argRules : List (String × ArgRule) := []
-  invalidates : List String := []
-  audits : Bool := true
-  deriving DecidableEq, Repr, BEq
+open OrbitFormal
 
 private def upsert (t : String) : TableWrite :=
   { tableName := t, effects := [.insert, .update] }
@@ -540,14 +477,6 @@ def allReadPolicyCatalogs : List ReadPolicyCatalog :=
       systemId := "teacms"
       viewPolicies := siteViewPolicies }
   ]
-
-structure MutationCatalog where
-  id : String
-  orbNodeId : String
-  title : String
-  summary : String
-  mutations : List MutationSpec
-  deriving DecidableEq, Repr, BEq
 
 /-- Unified registry of all verified Orb mutation catalogs. -/
 def allMutationCatalogs : List MutationCatalog :=

@@ -192,6 +192,9 @@ importers:
 
   .:
     devDependencies:
+      '@harrhy/orbit':
+        specifier: workspace:*
+        version: link:packages/orbit
       '@maschwenk/tsrslint':
         specifier: 0.1.6
         version: 0.1.6
@@ -216,6 +219,9 @@ importers:
       '@harrhy/orbit':
         specifier: workspace:*
         version: link:../../packages/orbit
+      '@harrhy/spec':
+        specifier: workspace:*
+        version: link:../../packages/spec
       capnweb:
         specifier: 0.13.0
         version: 0.13.0
@@ -308,6 +314,9 @@ importers:
       '@harrhy/prose':
         specifier: workspace:*
         version: link:../../packages/prose
+      '@harrhy/spec':
+        specifier: workspace:*
+        version: link:../../packages/spec
       '@harrhy/teacms':
         specifier: workspace:*
         version: link:../../packages/teacms
@@ -426,6 +435,9 @@ importers:
       '@harrhy/orbit':
         specifier: workspace:*
         version: link:../../packages/orbit
+      '@harrhy/spec':
+        specifier: workspace:*
+        version: link:../../packages/spec
       '@harrhy/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -620,6 +632,22 @@ importers:
 
   packages/schmovement: {}
 
+  packages/spec:
+    dependencies:
+      '@harrhy/orbit':
+        specifier: workspace:*
+        version: link:../orbit
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261202.1)(pg@8.16.3)
+      remix:
+        specifier: 3.4.0
+        version: 3.4.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(pg@8.16.3)(playwright@1.65.0)
+
   packages/teacms:
     dependencies:
       '@harrhy/atproto':
@@ -628,6 +656,9 @@ importers:
       '@harrhy/orbit':
         specifier: workspace:*
         version: link:../orbit
+      '@harrhy/spec':
+        specifier: workspace:*
+        version: link:../spec
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261202.1)(pg@8.16.3)

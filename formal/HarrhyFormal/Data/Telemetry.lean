@@ -1,10 +1,12 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # `TelemetryOrb` Data Definitions (7 Tables + Typed Intra-Orb Relationships)
 -/
 
 namespace HarrhyFormal.Data.Telemetry
+
+open OrbitFormal
 
 def telemetryEventsSpec : TableSpec :=
   { name := "telemetry_events"

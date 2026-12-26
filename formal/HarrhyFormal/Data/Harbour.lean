@@ -1,10 +1,12 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # `HarbourOrb` Data Definitions (14 Tables, 17 Enforced FKs, Zanzibar ReBAC Model)
 -/
 
 namespace HarrhyFormal.Data.Harbour
+
+open OrbitFormal
 
 def tableSpecs : List TableSpec :=
   [ { name := "entities"

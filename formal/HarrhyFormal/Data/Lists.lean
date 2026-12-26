@@ -1,4 +1,4 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # `ListsOrb` Data Definitions (5 Tables)
@@ -8,6 +8,8 @@ Nightmail delivery across all Hub apps (Plow, Silicon Harbour, Garden, etc.).
 -/
 
 namespace HarrhyFormal.Data.Lists
+
+open OrbitFormal
 
 def tableSpecs : List TableSpec :=
   [ { name := "lists"

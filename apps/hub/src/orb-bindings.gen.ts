@@ -16,7 +16,7 @@ import type { ListsOrbObject } from "./orbs/lists/index.ts";
 import type { FireOrbObject } from "./orbs/fire/index.ts";
 import type { ArtbinOrbObject } from "./orbs/artbin/index.ts";
 
-/** Every hub Durable Object binding; `HubEnv` extends this. */
+/** Every `hub` worker Durable Object binding. */
 export interface HubOrbBindings {
   SITE_ORBS: DurableObjectNamespace<SiteOrbObject>;
   PLUGIN_ORBS: DurableObjectNamespace<PluginOrbObject>;
@@ -121,7 +121,7 @@ export function getArtbinOrbStub(
   return env.ARTBIN_ORBS.getByName("artbin");
 }
 
-/** `PlowOrb`'s watchdog: arms every singleton Orb marked `watchdog` (keyed ones are armed per key). */
+/** Watchdog helper: arms every singleton Orb marked `watchdog` (keyed ones are armed per key). */
 export function armWatchdogOrbs(env: HubOrbBindings): Promise<void>[] {
   return [
     getCameraStub(env).start(),

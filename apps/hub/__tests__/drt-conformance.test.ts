@@ -4,14 +4,16 @@ import test from "node:test";
 import {
   assertOrbOperationSqlWrite,
   createNodeSqlStorage,
-  MACHINE_DRT_SUITES,
   OrbAuthError,
   OrbRuntime,
-  PARENT_MINT_DRT_VECTORS,
-  REBAC_DRT_SCENARIOS,
   type OrbOperationSpec,
   type SqlWriteInfo,
 } from "@harrhy/orbit";
+import {
+  MACHINE_DRT_SUITES,
+  PARENT_MINT_DRT_VECTORS,
+  REBAC_DRT_SCENARIOS,
+} from "@harrhy/spec/drt";
 import {
   SiteOrb,
   TEACMS_OPERATIONS,

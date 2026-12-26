@@ -1,16 +1,14 @@
-import HarrhyFormal.Data.Types
-import HarrhyFormal.Data.Operations
-import HarrhyFormal.Semantics.Zanzibar
+import OrbitFormal.Types
+import OrbitFormal.Semantics.Zanzibar
 
 /-!
-# Mutation Catalog Semantics (Coverage, Append-Only Audit, Zanzibar Guard Validity)
+# Mutation Catalog Semantics (Coverage, Append-Only Audit, Zanzibar Guard Validity & Row Isolation)
 -/
 
-namespace HarrhyFormal.Semantics.Operations
+namespace OrbitFormal.Semantics.Operations
 
-open HarrhyFormal.Data
-open HarrhyFormal.Data.Operations
-open HarrhyFormal.Semantics.Zanzibar
+open OrbitFormal
+open OrbitFormal.Semantics.Zanzibar
 
 /-- Every mutation's `(guardObjType, guardRel)` must exist in the Zanzibar `model`. -/
 def allGuardsValid (model : ModelSpec) (ops : List MutationSpec) : Bool :=
@@ -28,7 +26,7 @@ def allMutableTablesCovered (ownedTables : List TableSpec) (appendOnlyNames : Li
   ownedTables.all fun t =>
     appendOnlyNames.contains t.name || written.contains t.name
 
-/-- No mutation may directly `update` or `delete` an append-only table (such as `audit_log`). -/
+/-- No mutation may directly `update` or `delete` an append-only table (such as `orbit_audit_log`). -/
 def tableIsAppendOnly (tableName : String) (ops : List MutationSpec) : Bool :=
   ops.all fun op =>
     op.writes.all fun w =>
@@ -92,7 +90,7 @@ def allOpKindsValid (ownedTables : List TableSpec) (ops : List MutationSpec) : B
         tbl.pk == [pkCol] && ownerOk && writesOk
 
 /-- Adversarial hardening invariant: no `upsert` operation may leave a state-machine-governed
-    column unlocked (prevents bypassing state machines like `HarbourJob` via direct upsert). -/
+    column unlocked (prevents bypassing state machines via direct upsert). -/
 def stateMachineColsLocked (governedCols : List (String × String)) (ops : List MutationSpec) : Bool :=
   ops.all fun op =>
     match op.kind with
@@ -109,7 +107,7 @@ def noDirectProtectedTableCrud (protectedTables : List String) (ops : List Mutat
     | .delete tableName _ => !protectedTables.contains tableName
     | .custom => true
 
-/-- Every non-system guard (`org`, `job`, etc.) must declare an explicit `scopeCol`
+/-- Every non-system guard must declare an explicit `scopeCol`
     so the runtime never falls back to an implicit scope ID. -/
 def allNonSystemGuardsScoped (ops : List MutationSpec) : Bool :=
   ops.all fun op =>
@@ -142,8 +140,7 @@ def checkOpSystemFallback (store : Store) (actor : Subject) (op : MutationSpec) 
   check store actor op.guardRel { objType := "system", objId := store.systemId } ||
   check store actor "superadmin" { objType := "system", objId := store.systemId }
 
-/-- Row-level authorization guard for `stepUpsert` (mirrors `buildUpsertMethod` + `authorizeExistingRow`
-    in `packages/orbit/src/orb-ops.ts`):
+/-- Row-level authorization guard for `stepUpsert`:
     - On update of an existing row (`existingScope = some s1` or `db.lookup pk = some r`),
       authorization MUST check the persisted scope (`s1`), never only caller-supplied `inputScope`.
     - On reparenting (`existingScope = some s1`, `inputScope = some s2`, `s1 ≠ s2`),
@@ -184,8 +181,7 @@ def authorizeUpsert (store : Store) (db : RowStore) (actor : Subject) (op : Muta
           check store actor op.guardRel { objType := op.guardObjType, objId := s2 } ||
           checkOpSystemFallback store actor op
 
-/-- Row-level authorization guard for `stepDelete` (mirrors `buildDeleteMethod` + `authorizeExistingRow`
-    in `packages/orbit/src/orb-ops.ts`). -/
+/-- Row-level authorization guard for `stepDelete`. -/
 def authorizeDelete (store : Store) (db : RowStore) (actor : Subject) (op : MutationSpec)
     (pk : String) (existingScope : Option String) (inputScope : Option String) : Bool :=
   if op.guardObjType == "system" then
@@ -330,7 +326,7 @@ def allReadPoliciesValid (model : Option ModelSpec) (specs : List ViewPolicySpec
       | none => false
       | some m => (lookupRewrite m objType rel).isSome
 
-/-- Centralized read/view authorization evaluator (mirrors `enforceReadPolicy` in `packages/orbit/src/orb.ts`). -/
+/-- Centralized read/view authorization evaluator. -/
 def checkReadPolicy (store : Store) (principal : ReadPrincipal) (policy : ReadPolicy) : Bool :=
   match policy with
   | .«public» => true
@@ -352,4 +348,4 @@ def checkReadPolicy (store : Store) (principal : ReadPrincipal) (policy : ReadPo
         let targetId := objIdOpt.getD store.systemId
         check store { subjType := "did", subjId := d } rel { objType := objType, objId := targetId }
 
-end HarrhyFormal.Semantics.Operations
+end OrbitFormal.Semantics.Operations

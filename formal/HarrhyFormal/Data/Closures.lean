@@ -1,4 +1,4 @@
-import HarrhyFormal.Data.Types
+import OrbitFormal.Types
 
 /-!
 # Closures Data Definitions (`ClosuresOrb`)
@@ -8,6 +8,8 @@ this Orb.
 -/
 
 namespace HarrhyFormal.Data.Closures
+
+open OrbitFormal
 
 def schoolClosuresSpec : TableSpec :=
   { name := "school_closures"

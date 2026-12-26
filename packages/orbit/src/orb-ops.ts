@@ -305,7 +305,7 @@ export interface OrbOperationsConfig<
 
 /**
  * Thrown when an `upsert` operation attempts to modify a Lean-locked column
- * (e.g. `jobs.job_status`, which is exclusively governed by `HarbourJob` state machine)
+ * (e.g. a status column exclusively governed by a verified domain state machine)
  * on an existing row.
  */
 export class OrbLockedColumnError extends Error {

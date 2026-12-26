@@ -24,8 +24,9 @@ Personal platform monorepo: `workerd` / Cloudflare Worker Hub, Infra observabili
 | [`@harrhy/harbour-importers`](packages/harbour-importers/) | ATS, career-page, event, news, and TechNL RSS importers for Silicon Harbour |
 | [`@harrhy/host`](packages/host/) | Shared host-metrics types and wire format between `hostd` and `infra` |
 | [`@harrhy/logger`](packages/logger/) | Structured OTLP wide-event logging and span primitives |
-| [`@harrhy/orbit`](packages/orbit/) | Durable Object Orbs over Drizzle SQLite, Cap'n Web RPC, Zanzibar ReBAC, MCP, and `describe()`/`invoke()` |
+| [`@harrhy/orbit`](packages/orbit/) | Generic Durable Object Orbs over Drizzle SQLite, Cap'n Web RPC, Zanzibar ReBAC, MCP, `OrbitFormal` Lean 4 kernel (`packages/orbit/formal/`), and `@harrhy/orbit/codegen` |
 | [`@harrhy/prose`](packages/prose/) | TipTap 3 Obsidian-flavored Markdown editor and SSR renderer |
+| [`@harrhy/spec`](packages/spec/) | Harrhy brand metadata (`@harrhy/spec/brand`) and Lean-generated Orb catalog, ReBAC models, read policies, and DRT vectors |
 | [`@harrhy/teacms`](packages/teacms/) | Multi-site Remix 3 CMS router and `SiteOrb` data model |
 | [`@harrhy/ui`](packages/ui/) | Shared Remix 3 design system, themes, and `@harrhy/ui/studio` workbench primitives |
 

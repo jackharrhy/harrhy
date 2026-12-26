@@ -1,6 +1,6 @@
 /**
  * R2Bucket-compatible adapter backed by a remote S3-compatible endpoint
- * (e.g. VersityGW running on `newport` terrabud or `stash` over Tailscale),
+ * (e.g. VersityGW or MinIO running over a private network),
  * with optional local read-through caching via Cloudflare's `Cache` API (`caches.default`).
  *
  * Zero external runtime dependencies: uses Web Crypto (`crypto.subtle`) for
@@ -122,7 +122,7 @@ export interface RemoteR2Bucket {
 export interface RemoteR2Options {
   /** Base S3 endpoint URL, e.g. `http://100.123.66.70:3900`. */
   endpoint: string;
-  /** Target bucket name on the S3 server, e.g. `harrhy-artbin`. */
+  /** Target bucket name on the S3 server, e.g. `media-archive`. */
   bucket: string;
   accessKeyId: string;
   secretAccessKey: string;

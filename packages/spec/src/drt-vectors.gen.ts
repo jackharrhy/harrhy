@@ -5,7 +5,7 @@ import type {
   ParentMintDrtVector,
   RebacDrtScenario,
   RowTransitionDrtVector,
-} from "./rebac.ts";
+} from "@harrhy/orbit/rebac";
 
 export type {
   MachineDrtSuite,

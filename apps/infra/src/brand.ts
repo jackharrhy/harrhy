@@ -3,7 +3,7 @@ import {
   SITE_BRAND_IDS,
   SITE_BRANDS,
   type SiteBrandId,
-} from "@harrhy/orbit/brand";
+} from "@harrhy/spec/brand";
 
 export { type SiteBrandId };
 

@@ -3,7 +3,7 @@
 
 export type BucketTier = "vps" | "remote";
 
-/** Every hub R2 bucket binding; `HubEnv` extends this. */
+/** Worker R2 bucket bindings. */
 export interface HubBucketBindings {
   MEDIA_BUCKET: R2Bucket;
   ANDREW_MEDIA_BUCKET: R2Bucket;

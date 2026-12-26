@@ -17,6 +17,7 @@
     "@harrhy/host": "workspace:*",
     "@harrhy/logger": "workspace:*",
     "@harrhy/orbit": "workspace:*",
+    "@harrhy/spec": "workspace:*",
     "@harrhy/ui": "workspace:*",
     "cobe": "2.0.1",
     "drizzle-orm": "0.45.4",

@@ -1,4 +1,4 @@
-import { getHarbourEntityAccessPolicy } from "@harrhy/orbit/rebac";
+import { getHarbourEntityAccessPolicy } from "@harrhy/spec/rebac";
 import {
   Button,
   ButtonLink,

@@ -1,7 +1,7 @@
 import {
   getHarbourEntityAccessPolicy,
   type HarbourEntityAccessPolicy,
-} from "@harrhy/orbit/rebac";
+} from "@harrhy/spec/rebac";
 import type { AnalyticsSummaryData } from "@harrhy/ui/analytics";
 import type { StudioNavSection } from "@harrhy/ui/studio";
 import type { RemixNode } from "remix/component";
