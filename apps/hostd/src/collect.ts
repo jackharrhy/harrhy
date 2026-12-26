@@ -153,8 +153,59 @@ export function buildSample(
     };
   });
 
-  const root = { mountpoint: "/" };
-  const diskTotal = one("node_filesystem_size_bytes", root);
+  const SKIP_FSTYPES = new Set([
+    "tmpfs",
+    "devtmpfs",
+    "squashfs",
+    "overlay",
+    "proc",
+    "sysfs",
+    "cgroup",
+    "cgroup2",
+    "autofs",
+    "nsfs",
+    "ramfs",
+    "fuse.lxcfs",
+    "fuse.portal",
+    "vfat",
+  ]);
+  const isRealMount = (mount: string, fstype: string) =>
+    mount === "/" ||
+    (!SKIP_FSTYPES.has(fstype) &&
+      !mount.startsWith("/boot") &&
+      !mount.startsWith("/run") &&
+      !mount.startsWith("/sys") &&
+      !mount.startsWith("/proc") &&
+      !mount.startsWith("/dev") &&
+      !mount.startsWith("/snap") &&
+      !mount.startsWith("/var/lib/docker"));
+
+  const availByMount = new Map<string, number>();
+  for (const m of node) {
+    if (m.name !== "node_filesystem_avail_bytes") continue;
+    const mp = m.labels.mountpoint;
+    if (mp) availByMount.set(mp, m.value);
+  }
+  const diskByMount = new Map<
+    string,
+    { mount: string; totalB: number; usedB: number }
+  >();
+  for (const m of node) {
+    if (m.name !== "node_filesystem_size_bytes" || m.value <= 0) continue;
+    const mp = m.labels.mountpoint ?? "";
+    const fstype = m.labels.fstype ?? "";
+    if (!mp || !isRealMount(mp, fstype) || diskByMount.has(mp)) continue;
+    const avail = availByMount.get(mp) ?? 0;
+    diskByMount.set(mp, {
+      mount: mp,
+      totalB: m.value,
+      usedB: Math.max(0, m.value - avail),
+    });
+  }
+  const disks = Array.from(diskByMount.values()).toSorted((a, b) =>
+    a.mount === "/" ? -1 : b.mount === "/" ? 1 : a.mount.localeCompare(b.mount),
+  );
+  const rootDisk = diskByMount.get("/") ?? null;
   const intervalS = prev ? Math.round((r.now - prev.ts) / 100) / 10 : null;
 
   const sample: HostSample = {
@@ -174,13 +225,8 @@ export function buildSample(
       swapUsedB:
         one("node_memory_SwapTotal_bytes") - one("node_memory_SwapFree_bytes"),
     },
-    disk:
-      diskTotal > 0
-        ? {
-            totalB: diskTotal,
-            usedB: diskTotal - one("node_filesystem_avail_bytes", root),
-          }
-        : null,
+    disk: rootDisk ? { totalB: rootDisk.totalB, usedB: rootDisk.usedB } : null,
+    disks,
     dataDirs: r.dataDirs,
     net: prev
       ? Object.entries(net).map(([iface, [rx, tx]]) => ({

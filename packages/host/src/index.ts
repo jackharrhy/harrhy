@@ -22,6 +22,16 @@ export const hostSampleSchema = z.object({
   }),
   /** The root filesystem. */
   disk: z.object({ totalB: z.number(), usedB: z.number() }).nullable(),
+  /** All real mounted filesystems, primary `/` first (e.g. `/`, `/mnt/terrabud`). */
+  disks: z
+    .array(
+      z.object({
+        mount: z.string(),
+        totalB: z.number(),
+        usedB: z.number(),
+      }),
+    )
+    .optional(),
   dataDirs: z.array(z.object({ path: z.string(), bytes: z.number() })),
   /** Bytes moved this interval, per interface. */
   net: z.array(

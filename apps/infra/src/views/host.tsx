@@ -165,6 +165,17 @@ function HostSwitcher(
   };
 }
 
+function sampleDisks(s: HostSample): Array<{
+  mount: string;
+  totalB: number;
+  usedB: number;
+}> {
+  if (s.disks && s.disks.length > 0) return s.disks;
+  if (s.disk)
+    return [{ mount: "/", totalB: s.disk.totalB, usedB: s.disk.usedB }];
+  return [];
+}
+
 export interface HostsOverviewProps {
   hosts: ReadonlyArray<{ spec: HostSpec; snapshot: HostSnapshot }>;
   windowId: string;
@@ -182,10 +193,7 @@ export function HostsOverviewView(handle: Handle<HostsOverviewProps>) {
           {hosts.map(({ spec, snapshot }) => {
             const s = snapshot.latest;
             const memPct = s ? memUsedPct(s) : null;
-            const diskPct =
-              s?.disk && s.disk.totalB > 0
-                ? (s.disk.usedB / s.disk.totalB) * 100
-                : null;
+            const disks = s ? sampleDisks(s) : [];
             return (
               <Panel key={spec.name}>
                 <Stack mix={css({ gap: "0.5rem" })}>
@@ -235,19 +243,27 @@ export function HostsOverviewView(handle: Handle<HostsOverviewProps>) {
                         </span>
                       </Inline>
                       <Meter pct={memPct ?? 0} />
-                      {diskPct !== null ? (
-                        <>
-                          <Inline
-                            mix={css({ justifyContent: "space-between" })}
-                          >
-                            <span mix={subStyles}>Disk</span>
-                            <span
-                              mix={subStyles}
-                            >{`${diskPct.toFixed(0)}%`}</span>
-                          </Inline>
-                          <Meter pct={diskPct} />
-                        </>
-                      ) : null}
+                      {disks.map((d) => {
+                        const pct =
+                          d.totalB > 0 ? (d.usedB / d.totalB) * 100 : 0;
+                        return (
+                          <Stack key={d.mount} mix={css({ gap: "0.2rem" })}>
+                            <Inline
+                              mix={css({ justifyContent: "space-between" })}
+                            >
+                              <span mix={subStyles}>
+                                {d.mount === "/"
+                                  ? "Disk (/)"
+                                  : `Disk (${d.mount})`}
+                              </span>
+                              <span mix={subStyles}>
+                                {`${pct.toFixed(0)}% · ${formatBytes(d.totalB - d.usedB)} free`}
+                              </span>
+                            </Inline>
+                            <Meter pct={pct} />
+                          </Stack>
+                        );
+                      })}
                       <span mix={subStyles}>
                         {`${s.units.filter((u) => u.active).length}/${s.units.length} units active · ${s.cpus} CPUs`}
                       </span>
@@ -325,8 +341,7 @@ export function HostView(handle: Handle<HostViewProps>) {
       );
     }
     const memPct = memUsedPct(s);
-    const root = s.disk;
-    const diskPct = root ? (root.usedB / root.totalB) * 100 : 0;
+    const disks = sampleDisks(s);
     const series = snapshot.series;
     const proxied = Object.entries(s.caddyRequests);
 
@@ -363,15 +378,44 @@ export function HostView(handle: Handle<HostViewProps>) {
             </Stack>
           </Panel>
           <Panel>
-            <Stack mix={css({ gap: "0.35rem" })}>
-              <strong>Disk</strong>
-              <span mix={statStyles}>{`${diskPct.toFixed(0)}%`}</span>
-              <Meter pct={diskPct} />
-              <span mix={subStyles}>
-                {root
-                  ? `${formatBytes(root.usedB)} used of ${formatBytes(root.totalB)} · ${formatBytes(root.totalB - root.usedB)} free`
-                  : "-"}
-              </span>
+            <Stack mix={css({ gap: "0.55rem" })}>
+              <strong>{disks.length > 1 ? "Disks" : "Disk"}</strong>
+              {disks.length === 0 ? (
+                <span mix={subStyles}>-</span>
+              ) : (
+                disks.map((d) => {
+                  const pct = d.totalB > 0 ? (d.usedB / d.totalB) * 100 : 0;
+                  return (
+                    <Stack key={d.mount} mix={css({ gap: "0.25rem" })}>
+                      <Inline
+                        mix={css({
+                          justifyContent: "space-between",
+                          alignItems: "baseline",
+                        })}
+                      >
+                        <span mix={subStyles}>
+                          {d.mount === "/" ? "/ (primary)" : d.mount}
+                        </span>
+                        <span
+                          mix={
+                            d.mount === "/"
+                              ? statStyles
+                              : css({
+                                  fontFamily: tokens.font.mono,
+                                  fontSize: "1.05rem",
+                                  fontWeight: 700,
+                                })
+                          }
+                        >{`${pct.toFixed(0)}%`}</span>
+                      </Inline>
+                      <Meter pct={pct} />
+                      <span mix={subStyles}>
+                        {`${formatBytes(d.usedB)} used of ${formatBytes(d.totalB)} · ${formatBytes(d.totalB - d.usedB)} free`}
+                      </span>
+                    </Stack>
+                  );
+                })
+              )}
               {s.dataDirs.map((d) => (
                 <span key={d.path} mix={subStyles}>
                   {`${d.path} ${formatBytes(d.bytes)}`}
