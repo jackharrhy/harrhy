@@ -12,6 +12,7 @@ import {
   type Logger,
 } from "@harrhy/logger";
 import { isDevLocalPds, type HubEnv } from "./env.ts";
+import { isTripwirePath } from "./fire/tripwire.ts";
 import {
   extractCampaignSource,
   extractGeoFields,
@@ -274,7 +275,11 @@ export async function runHubRequestLog(
   const secrets = privateRequestValues(request);
   const route = classifyHubRoute(url.pathname);
   const geo = extractGeoFields(request, isDevLocalPds(env));
-  const ua = parseUserAgent(request.headers.get("User-Agent"));
+  const parsedUa = parseUserAgent(request.headers.get("User-Agent"));
+  const ua =
+    !parsedUa.isBot && isTripwirePath(url.pathname)
+      ? { browser: "Scanner", os: "Probe", device: "bot" as const, isBot: true }
+      : parsedUa;
   const refererHost = extractRefererHost(request, url.hostname);
   const refererUrl = extractRefererUrl(request, url.hostname);
   const campaign = extractCampaignSource(url);
@@ -391,6 +396,33 @@ export function pluginOrbNode(pluginId: string): OrbNodeId | null {
 /** A `peer.service` value: only nodes the Lean model declares. */
 export const peer = (id: TopologyNodeId) => ({ "peer.service": id });
 
+function clientErrorStatus(err: unknown): number | null {
+  if (!err || typeof err !== "object") return null;
+  const status = (err as { status?: unknown }).status;
+  if (typeof status === "number" && status >= 400 && status < 500) {
+    return status;
+  }
+  const name = (err as { name?: unknown }).name;
+  if (name === "OrbValidationError") return 400;
+  if (name === "OrbAuthError") return 403;
+  if (name === "OrbUnknownOperationError") return 404;
+  return null;
+}
+
+function recordOrbError(log: Log, err: unknown): void {
+  const status = clientErrorStatus(err);
+  if (status !== null) {
+    log.set({
+      outcome: "degraded",
+      "http.status_code": status,
+      "error.type": err instanceof Error ? err.name : "ClientError",
+      "error.message": err instanceof Error ? err.message : String(err),
+    });
+    return;
+  }
+  log.fail(err, scrubErrorContext(err));
+}
+
 export async function runHubOrbOperationLog<T>(
   env: HubEnv,
   waitUntil: ((promise: Promise<unknown>) => void) | undefined,
@@ -412,7 +444,7 @@ export async function runHubOrbOperationLog<T>(
         try {
           return await fn(log);
         } catch (err) {
-          log.fail(err, scrubErrorContext(err));
+          recordOrbError(log, err);
           throw err;
         }
       });
@@ -431,7 +463,7 @@ export async function runHubOrbOperationLog<T>(
       try {
         return await fn(log);
       } catch (err) {
-        log.fail(err, scrubErrorContext(err));
+        recordOrbError(log, err);
         throw err;
       }
     });
