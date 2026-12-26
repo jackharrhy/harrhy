@@ -429,26 +429,93 @@ export function TelemetryShell(handle: Handle<TelemetryShellProps>) {
             {(
               [
                 ["system", "System", null],
-                ["host", "Hosts", String(HOSTS.length)],
+                ["host", "Hosts", null],
                 ["analytics", "Analytics", null],
                 ["stream", "Explorer", String(stats.totalBuffered)],
                 ["budget", "Budget & Archives", primaryGear],
               ] as const
-            ).map(([id, label, badge]) => (
-              <a
-                key={id}
-                href={`${VIEW_ROUTES[id]}?window=${windowId}`}
-                data-active={
-                  view === id || (view === "orbs" && id === "system")
-                    ? "true"
-                    : "false"
-                }
-                mix={railLinkStyles}
-              >
-                <span>{label}</span>
-                {badge !== null && <span mix={railBadgeStyles}>{badge}</span>}
-              </a>
-            ))}
+            ).map(([id, label, badge]) =>
+              id === "host" ? (
+                <details
+                  key={id}
+                  open
+                  mix={css({
+                    "& > summary": {
+                      listStyle: "none",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                    },
+                    "& > summary::-webkit-details-marker": {
+                      display: "none",
+                    },
+                  })}
+                >
+                  <summary
+                    data-active={
+                      view === "host" && props.requestUrl?.pathname === "/hosts"
+                        ? "true"
+                        : "false"
+                    }
+                    mix={railLinkStyles}
+                  >
+                    <a
+                      href={`/hosts?window=${windowId}`}
+                      mix={css({
+                        color: "inherit",
+                        textDecoration: "none",
+                        flex: 1,
+                      })}
+                    >
+                      {label}
+                    </a>
+                    <span mix={railBadgeStyles}>{HOSTS.length}</span>
+                  </summary>
+                  <div
+                    mix={css({
+                      paddingLeft: "0.75rem",
+                      display: "flex",
+                      flexDirection: "column",
+                    })}
+                  >
+                    {HOSTS.map((h) => (
+                      <a
+                        key={h.name}
+                        href={`/hosts/${encodeURIComponent(h.name)}?window=${windowId}`}
+                        data-active={
+                          props.requestUrl?.pathname === `/hosts/${h.name}`
+                            ? "true"
+                            : "false"
+                        }
+                        mix={railLinkStyles}
+                      >
+                        <span mix={css({ fontFamily: tokens.font.mono })}>
+                          {h.name}
+                        </span>
+                        <span mix={railBadgeStyles}>
+                          {h.tailnetAddr ? "ts" : "edge"}
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                </details>
+              ) : (
+                <a
+                  key={id}
+                  href={`${VIEW_ROUTES[id]}?window=${windowId}`}
+                  data-active={
+                    view === id || (view === "orbs" && id === "system")
+                      ? "true"
+                      : "false"
+                  }
+                  mix={railLinkStyles}
+                >
+                  <span>{label}</span>
+                  {badge !== null && <span mix={railBadgeStyles}>{badge}</span>}
+                </a>
+              ),
+            )}
           </div>
 
           <div>
