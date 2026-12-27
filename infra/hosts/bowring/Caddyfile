@@ -260,7 +260,7 @@
 		max_size 32MB
 	}
 	# Legacy apps still proxied to newport over Tailscale
-	@newport_dev host md.jackharrhy.dev miniflux.jackharrhy.dev lil-slug-crew.jackharrhy.dev 8ball.jackharrhy.dev cado.jackharrhy.dev adam-eats.jackharrhy.dev executor.jackharrhy.dev lore.jackharrhy.dev
+	@newport_dev host miniflux.jackharrhy.dev lil-slug-crew.jackharrhy.dev 8ball.jackharrhy.dev cado.jackharrhy.dev adam-eats.jackharrhy.dev executor.jackharrhy.dev lore.jackharrhy.dev
 	handle @newport_dev {
 		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80} {
 			header_up -CF-Connecting-IP
@@ -299,6 +299,7 @@
 		plow plow.harrhy.xyz
 		teacms teacms.harrhy.xyz
 		cms teacms.harrhy.xyz
+		md teacms.harrhy.xyz
 		andrew andrewgossecomposer.com
 		luke luke.harrhy.xyz
 		lists lists.harrhy.xyz
@@ -322,23 +323,6 @@
 # 4. Proxied Public Apps on newport (over Tailscale)
 #    Delete any domain here as soon as @harrhy/hub absorbs it.
 # -----------------------------------------------------------------------------
-# Single DNS-01 wildcard cert for *.rotund.org (hides subdomains from CT logs).
-{$SITE_PREFIX}*.rotund.org {
-	import security_headers
-	request_body {
-		max_size 32MB
-	}
-	@rotund_newport host seerr.rotund.org radarr.rotund.org sonarr.rotund.org prowlarr.rotund.org qbittorrent.rotund.org cleanuparr.rotund.org slskd.rotund.org
-	handle @rotund_newport {
-		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80} {
-			header_up -CF-Connecting-IP
-		}
-	}
-	handle {
-		respond 404
-	}
-}
-
 {$SITE_PREFIX}stackcoin.world,
 {$SITE_PREFIX}big.burger.beauty,
 {$SITE_PREFIX}notsca.red,

@@ -468,29 +468,6 @@ services:
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
 
-  marky:
-    image: ghcr.io/jackharrhy/marky:latest
-    restart: unless-stopped
-    networks: [web]
-    env_file:
-      - ./.runtime-secrets/marky-central-auth.env
-    environment:
-      - MARKY_AUTH=central
-      - MARKY_BASE_URL=https://md.jackharrhy.dev
-      - MARKY_CONTENT_DIR=/app/data/content
-      - MARKY_SESSION_DIR=/app/data/sessions
-    volumes:
-      - /mnt/terrabud/docker-data/newport/marky_tea:/app/data
-    pids_limit: 128
-    mem_limit: 512m
-    labels:
-      - "traefik.docker.network=newport_web"
-      - "traefik.enable=true"
-      - "traefik.http.services.marky.loadbalancer.server.port=44100"
-      - "traefik.http.routers.marky.rule=Host(`md.jackharrhy.dev`)"
-      - "traefik.http.routers.marky.entrypoints=web"
-      - "com.centurylinklabs.watchtower.enable=true"
-
   rotund_org:
     image: ghcr.io/jackharrhy/rotund:latest
     restart: unless-stopped
@@ -688,22 +665,10 @@ services:
       - traefik.http.routers.burger.entrypoints=web
 
 networks:
-  slskd_disconnected:
-    internal: true
-    ipam:
-      config:
-        - subnet: 172.30.34.0/29
   dns:
-  navidrome_backend:
-    ipam:
-      config:
-        - subnet: 172.30.33.0/29
-          gateway: 172.30.33.1
   jack_auth_backend:
     internal: true
   web:
   maps_backend:
     internal: true
-
   miniflux:
-  sluggers_super_draft:
