@@ -198,7 +198,9 @@
 {$SITE_PREFIX}harrhy.xyz,
 {$SITE_PREFIX}siliconharbour.dev,
 {$SITE_PREFIX}andrewgossecomposer.com,
-{$SITE_PREFIX}www.andrewgossecomposer.com {
+{$SITE_PREFIX}www.andrewgossecomposer.com,
+{$SITE_PREFIX}steve-letter-writ.ing,
+{$SITE_PREFIX}www.steve-letter-writ.ing {
 	import security_headers
 	request_body {
 		max_size 32MB
@@ -340,7 +342,6 @@
 {$SITE_PREFIX}stackcoin.world,
 {$SITE_PREFIX}big.burger.beauty,
 {$SITE_PREFIX}notsca.red,
-{$SITE_PREFIX}steve-letter-writ.ing,
 {$SITE_PREFIX}stickertrade.ca,
 {$SITE_PREFIX}rotund.org {
 	import security_headers

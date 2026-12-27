@@ -45,7 +45,7 @@ Verify every zone file before switching A/AAAA records to `bowring` (`51.222.138
   - [x] `stackcoin.world` _(future migration target)_
   - [x] `burger.beauty` (`big.burger.beauty`)
   - [x] `notsca.red`
-  - [x] `steve-letter-writ.ing` _(future Hub TeaCMS plugin)_
+  - [x] `steve-letter-writ.ing` _(cut over to Hub TeaCMS `steve` site + `letters` plugin)_
   - [x] `stickertrade.ca` _(future Hub absorption)_
 - [ ] **Other zones to verify** (check if still pointing at `mug`, `newport`, or external):
   - [ ] `cheesetown.rocks`
