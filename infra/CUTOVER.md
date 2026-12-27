@@ -100,10 +100,10 @@ Verify every zone file before switching A/AAAA records to `bowring` (`51.222.138
 ## 5. Final Cutover & Decommission `mug`
 
 - [x] Lower DNS TTLs on `mug`-pointed zones (`default_ttl: 3600` → `300`, synced live via `octoDNS`)
-- [ ] Verify every domain in Section 2 responds cleanly on `bowring` using `curl --resolve <domain>:443:51.222.138.167`
-- [ ] Apply `octoDNS` DNS switch (`142.93.144.29` → `51.222.138.167`)
-- [ ] Verify live TLS certs, 301 redirects (`jackharrhy.dev/com` → `harrhy.xyz`), Silicon Harbour, Plow, Andrew, Luke, Telemetry, and `newport`-proxied apps
-- [ ] Let `mug` sit idle for 48–72h (confirm zero stray traffic in Traefik logs)
-- [ ] Archive final `mug` volumes tarball to `stash` NAS
-- [ ] **Destroy `mug` droplet on DigitalOcean** (saves ~\$17/mo!)
+- [x] Verify every domain in Section 2 responds cleanly on `bowring` using `curl --resolve <domain>:443:51.222.138.167`
+- [x] Apply `octoDNS` DNS switch (`142.93.144.29` → `51.222.138.167`)
+- [x] Verify live TLS certs, 301 redirects (`jackharrhy.dev/com` → `harrhy.xyz`), Silicon Harbour, Plow, Andrew, Luke, Steve, Telemetry, and `newport`-proxied apps
+- [x] Let `mug` sit idle and confirm zero real traffic in Traefik logs
+- [x] Archive `mug` volumes & backups tarball to `stash` NAS (`/mnt/stash/newport/mug-archive/2026-12-24/`)
+- [x] **Destroy `mug` droplet on DigitalOcean** (saves ~\$17/mo — destroyed 2026-12-27!)
 - [x] Fold `infra-v2` into `harrhy/infra/` + unified `deploy-bowring.yml` CI syncing Caddyfile, scripts, systemd units, and bundles in one run
