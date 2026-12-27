@@ -100,7 +100,7 @@ const MCP_CALL = {
   method: "tools/call",
   params: {
     name: "call_endpoint",
-    arguments: { path: "/power/outages", query: { view: "live" } },
+    arguments: { path: "/power/outages", query: { days: 7 } },
   },
 };
 
@@ -269,7 +269,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           {
             name: "provider",
             type: "string",
-            description: "Filter by provider (e.g. nl511, ntv).",
+            description: "Filter by provider (gov_nl, ntv, city).",
           },
           ...PAGINATION_PARAMS,
         ],
@@ -283,7 +283,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           value: [
             {
               id: "nl511:6",
-              provider: "nl511",
+              provider: "gov_nl",
               name: "TCH @ Outer Ring Road",
               lng: -52.78,
               lat: 47.55,

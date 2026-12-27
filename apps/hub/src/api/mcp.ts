@@ -36,7 +36,7 @@ const callEndpointInputSchema = z.object({
     .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
     .optional()
     .describe(
-      "Optional query parameters (e.g. { view: 'history', days: 7, limit: 50 }).",
+      "Optional query parameters (e.g. { days: 7, limit: 50, provider: 'gov_nl' }).",
     ),
   intent: mcpIntentField,
 });
@@ -86,10 +86,11 @@ function listPublicEndpoints(domain?: string) {
           path: e.path,
           title: e.title,
           summary: e.summary,
-          binary: e.example?.kind === "image",
+          binary: e.example?.kind === "image" || e.id === "camera-frame-bytes",
           params: (e.params ?? []).map((p) => ({
             name: p.name,
             type: p.type,
+            required: Boolean(p.required),
             description: p.description,
           })),
         })),
@@ -118,10 +119,22 @@ async function invokePublicGet(
   if (target.origin !== API_ORIGIN) {
     return mcpJsonResult({ error: "External URLs are not allowed" }, true);
   }
-  if (DISALLOWED_CALL_PATHS.has(target.pathname)) {
+  let decodedPathname: string;
+  try {
+    decodedPathname = decodeURIComponent(target.pathname);
+  } catch {
+    return mcpJsonResult(
+      { error: `Malformed percent-encoding in path: ${trimmed}` },
+      true,
+    );
+  }
+  if (
+    DISALLOWED_CALL_PATHS.has(target.pathname) ||
+    DISALLOWED_CALL_PATHS.has(decodedPathname)
+  ) {
     return mcpJsonResult(
       {
-        error: `Endpoint '${target.pathname}' cannot be called via call_endpoint. Use list_endpoints to see callable data endpoints.`,
+        error: `Endpoint '${decodedPathname}' cannot be called via call_endpoint. Use list_endpoints to see callable data endpoints.`,
       },
       true,
     );
@@ -142,12 +155,13 @@ async function invokePublicGet(
     }),
   );
 
-  const contentType = res.headers.get("Content-Type") ?? "";
+  const contentType = (res.headers.get("Content-Type") ?? "").toLowerCase();
   if (
     !contentType.includes("json") &&
     !contentType.includes("geo+json") &&
     !contentType.includes("text/")
   ) {
+    await res.body?.cancel().catch(() => {});
     return mcpJsonResult(
       {
         status: res.status,
@@ -193,39 +207,55 @@ export function createPublicApiMcpHandler(opts: PublicApiMcpOptions) {
         tools: PUBLIC_API_MCP_TOOL_DEFS.map((d) => d.descriptor),
       }));
       server.setRequestHandler("tools/call", async (message) => {
-        const rawArgs = (message.params.arguments ?? {}) as Record<
-          string,
-          unknown
-        >;
-        if (message.params.name === "list_endpoints") {
-          const parsed = listEndpointsInputSchema.safeParse(rawArgs);
-          if (!parsed.success) {
-            return mcpJsonResult({ error: formatZodError(parsed.error) }, true);
+        try {
+          const rawArgs = (message.params.arguments ?? {}) as Record<
+            string,
+            unknown
+          >;
+          if (message.params.name === "list_endpoints") {
+            const parsed = listEndpointsInputSchema.safeParse(rawArgs);
+            if (!parsed.success) {
+              return mcpJsonResult(
+                { error: formatZodError(parsed.error) },
+                true,
+              );
+            }
+            return mcpJsonResult(listPublicEndpoints(parsed.data.domain));
           }
-          return mcpJsonResult(listPublicEndpoints(parsed.data.domain));
-        }
-        if (message.params.name === "call_endpoint") {
-          const parsed = callEndpointInputSchema.safeParse(rawArgs);
-          if (!parsed.success) {
-            return mcpJsonResult({ error: formatZodError(parsed.error) }, true);
+          if (message.params.name === "call_endpoint") {
+            const parsed = callEndpointInputSchema.safeParse(rawArgs);
+            if (!parsed.success) {
+              return mcpJsonResult(
+                { error: formatZodError(parsed.error) },
+                true,
+              );
+            }
+            return await invokePublicGet(
+              opts.dispatchGet,
+              parsed.data.path,
+              parsed.data.query,
+            );
           }
-          return invokePublicGet(
-            opts.dispatchGet,
-            parsed.data.path,
-            parsed.data.query,
+          const plowResult = await callPlowMcpTool(
+            message.params.name,
+            rawArgs,
+            opts.plows,
+            opts.now,
+          );
+          if (plowResult) return plowResult;
+          return mcpJsonResult(
+            { error: `Unknown tool ${message.params.name}` },
+            true,
+          );
+        } catch (err) {
+          return mcpJsonResult(
+            {
+              error:
+                err instanceof Error ? err.message : "Tool execution failed",
+            },
+            true,
           );
         }
-        const plowResult = await callPlowMcpTool(
-          message.params.name,
-          rawArgs,
-          opts.plows,
-          opts.now,
-        );
-        if (plowResult) return plowResult;
-        return mcpJsonResult(
-          { error: `Unknown tool ${message.params.name}` },
-          true,
-        );
       });
       return server;
     },

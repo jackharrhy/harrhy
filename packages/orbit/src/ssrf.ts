@@ -155,16 +155,25 @@ function isBlockedIpv6Groups(
   if ((g0 & 0xfe00) === 0xfc00) return true;
   // Link-local `fe80::/10`
   if ((g0 & 0xffc0) === 0xfe80) return true;
-  // NAT64 well-known prefix `64:ff9b::/96`
+  // Multicast `ff00::/8`
+  if ((g0 & 0xff00) === 0xff00) return true;
+  // NAT64 well-known `64:ff9b::/96` or local-use `64:ff9b:1::/48`
   if (
     g0 === 0x0064 &&
     g1 === 0xff9b &&
-    g2 === 0 &&
-    g3 === 0 &&
-    g4 === 0 &&
-    g5 === 0
+    ((g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) || g2 === 0x0001)
   ) {
     return true;
+  }
+  // 6to4 `2002::/16` (embeds IPv4 in g1..g2)
+  if (g0 === 0x2002) {
+    return isBlockedIpv4(
+      g1 >> 8,
+      g1 & 0xff,
+      g2 >> 8,
+      g2 & 0xff,
+      options?.extraBlockedIpv4,
+    );
   }
   if (options?.extraBlockedIpv6) {
     for (const ex of options.extraBlockedIpv6) {
@@ -230,7 +239,8 @@ export function isBlockedPublicHost(
   }
 
   if (options?.extraBlockedHosts) {
-    for (const pattern of options.extraBlockedHosts) {
+    for (const rawPattern of options.extraBlockedHosts) {
+      const pattern = rawPattern.toLowerCase().replace(/\.+$/, "");
       if (
         normalized === pattern ||
         normalized.endsWith(pattern.startsWith(".") ? pattern : `.${pattern}`)
@@ -259,3 +269,10 @@ export function isBlockedPublicHost(
 
   return false;
 }
+
+/** Shared Harrhy infra SSRF blocklist (bowring public IPs + internal S3 bridge). */
+export const HARRHY_BLOCKED_HOST_OPTIONS: BlockedHostOptions = {
+  extraBlockedHosts: ["s3.harrhy.xyz"],
+  extraBlockedIpv4: [[51, 222, 138, 167]],
+  extraBlockedIpv6: [[0x2607, 0x5300, 0x0205, 0x0200, 0, 0, 0, 0xc7e2]],
+};

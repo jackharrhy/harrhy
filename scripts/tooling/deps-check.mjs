@@ -3,7 +3,7 @@
  * Tach-style dependency boundary and cycle checker for the Harrhy monorepo.
  *
  * Scans TS/TSX source files across `apps/*\/src` and `packages/*\/src`, enforces
- * acyclic imports and architectural boundaries, and can emit a folder-level
+ * acyclic runtime imports and architectural boundaries, and can emit a folder-level
  * Mermaid graph (`--mermaid`).
  */
 
@@ -16,14 +16,19 @@ const ROOT = path.resolve(
   "../..",
 );
 
-const SCAN_ROOTS = [
-  "apps/hub/src",
-  "apps/infra/src",
-  ...fs
-    .readdirSync(path.join(ROOT, "packages"), { withFileTypes: true })
+function discoverSrcRoots(parentDir) {
+  const full = path.join(ROOT, parentDir);
+  if (!fs.existsSync(full)) return [];
+  return fs
+    .readdirSync(full, { withFileTypes: true })
     .filter((d) => d.isDirectory())
-    .map((d) => `packages/${d.name}/src`)
-    .filter((pkgRel) => fs.existsSync(path.join(ROOT, pkgRel))),
+    .map((d) => `${parentDir}/${d.name}/src`)
+    .filter((pkgRel) => fs.existsSync(path.join(ROOT, pkgRel)));
+}
+
+const SCAN_ROOTS = [
+  ...discoverSrcRoots("apps"),
+  ...discoverSrcRoots("packages"),
 ];
 
 const SOURCE_EXTS = new Set([".ts", ".tsx", ".mts", ".cts"]);
@@ -52,18 +57,62 @@ function walk(dir, out = []) {
   return out;
 }
 
+/**
+ * Strips `//` and `/* ... *\/` comments while respecting single, double, and
+ * template string literals so `"//"` inside strings is never truncated.
+ */
 function stripComments(source) {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
-    .replace(/(^|[^:\\])\/\/[^\n]*/g, "$1");
+  let out = "";
+  let i = 0;
+  const n = source.length;
+  while (i < n) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (ch === "'" || ch === '"' || ch === "`") {
+      const quote = ch;
+      out += ch;
+      i++;
+      while (i < n) {
+        const c = source[i];
+        out += c;
+        if (c === "\\" && i + 1 < n) {
+          out += source[i + 1];
+          i += 2;
+          continue;
+        }
+        i++;
+        if (c === quote) break;
+      }
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < n && source[i] !== "\n") i++;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < n && !(source[i] === "*" && source[i + 1] === "/")) {
+        out += source[i] === "\n" ? "\n" : " ";
+        i++;
+      }
+      i += 2;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
 }
 
-const IMPORT_RE =
-  /(?:^|\n)\s*(?:import|export)\s+(type\s+)?([\s\S]*?\s+from\s+)?["']([^"']+)["']/g;
+const FROM_IMPORT_RE =
+  /(?:^|\n)\s*(?:import|export)\s+(type\s+)?([^;]*?)\s+from\s+["']([^"']+)["']/g;
+const SIDE_EFFECT_IMPORT_RE = /(?:^|\n)\s*import\s+["']([^"']+)["']/g;
+const DYNAMIC_IMPORT_RE = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
 
 function isAllInlineTypeClause(clause) {
   if (!clause) return false;
-  const trimmed = clause.replace(/\s+from\s+$/, "").trim();
+  const trimmed = clause.trim();
   if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return false;
   const body = trimmed.slice(1, -1).trim();
   if (!body) return false;
@@ -78,15 +127,29 @@ function extractImports(filePath) {
   const raw = fs.readFileSync(filePath, "utf8");
   const clean = stripComments(raw);
   const edges = [];
-  for (const match of clean.matchAll(IMPORT_RE)) {
+
+  for (const match of clean.matchAll(FROM_IMPORT_RE)) {
     const isTypeOnly = Boolean(match[1]) || isAllInlineTypeClause(match[2]);
     const spec = match[3];
     if (!spec.startsWith(".")) continue;
     const resolved = resolveRelative(filePath, spec);
-    if (resolved) {
-      edges.push({ to: resolved, isTypeOnly, spec });
-    }
+    if (resolved) edges.push({ to: resolved, isTypeOnly, spec });
   }
+
+  for (const match of clean.matchAll(SIDE_EFFECT_IMPORT_RE)) {
+    const spec = match[1];
+    if (!spec.startsWith(".")) continue;
+    const resolved = resolveRelative(filePath, spec);
+    if (resolved) edges.push({ to: resolved, isTypeOnly: false, spec });
+  }
+
+  for (const match of clean.matchAll(DYNAMIC_IMPORT_RE)) {
+    const spec = match[1];
+    if (!spec.startsWith(".")) continue;
+    const resolved = resolveRelative(filePath, spec);
+    if (resolved) edges.push({ to: resolved, isTypeOnly: false, spec });
+  }
+
   return edges;
 }
 
@@ -191,16 +254,8 @@ const HUB_DOMAIN_LAYERS = new Set([
   "api",
   "shared",
 ]);
-const HUB_SERVER_ROOT_FILES = new Set([
-  "apps/hub/src/env.ts",
-  "apps/hub/src/atproto-sync.ts",
-  "apps/hub/src/host-routing.ts",
-  "apps/hub/src/context.ts",
-  "apps/hub/src/logging.ts",
-  "apps/hub/src/site-adapter.ts",
-  "apps/hub/src/telemetry-enrichment.ts",
-  "apps/hub/src/worker.ts",
-]);
+/** Fail-closed allowlist of root files in `apps/hub/src/` safe for browser bundles. */
+const HUB_CLIENT_SAFE_ROOT_FILES = new Set(["apps/hub/src/brand.ts"]);
 const INFRA_SERVER_FILES = new Set([
   "apps/infra/src/store.ts",
   "apps/infra/src/orb.ts",
@@ -234,6 +289,7 @@ function checkBoundaries(adj) {
     for (const { to, isTypeOnly } of edges) {
       const toRouter = hubSubdomain(to, "routers");
       const toOrb = hubSubdomain(to, "orbs", true);
+      const toHubLayer = hubTopLayer(to);
       const isToHubOrb = to.startsWith("apps/hub/src/orbs/");
       const isToHubView = to.startsWith("apps/hub/src/views/");
       const isToHubClient = to.startsWith("apps/hub/src/client/");
@@ -299,13 +355,11 @@ function checkBoundaries(adj) {
         });
       }
 
-      // 6. Client bundles must never import root server modules
+      // 6. Client bundles must never import non-allowlisted root modules in apps/hub/src/
       if (
         isHubClient &&
-        (HUB_SERVER_ROOT_FILES.has(to) ||
-          (to.startsWith("apps/hub/src/") &&
-            !to.slice("apps/hub/src/".length).includes("/") &&
-            to.endsWith(".gen.ts")))
+        toHubLayer === "(root)" &&
+        !HUB_CLIENT_SAFE_ROOT_FILES.has(to)
       ) {
         violations.push({
           rule: "no-client-to-server-root",
@@ -367,8 +421,9 @@ function mermaidId(name) {
   return name.replace(/[^a-zA-Z0-9_]/g, "_");
 }
 
-function renderMermaid(adj, scope) {
-  const scopePrefix = scope.endsWith("/") ? scope : `${scope}/`;
+function renderMermaid(adj, rawScope) {
+  const normalized = rawScope.replace(/^\.\//, "").replace(/\/+$/, "");
+  const scopePrefix = `${normalized}/`;
   const counts = new Map();
   for (const [from, edges] of adj.entries()) {
     const a = folderBucket(from, scopePrefix);

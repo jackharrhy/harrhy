@@ -1,5 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { isBlockedPublicHost } from "@harrhy/orbit/ssrf";
+import {
+  HARRHY_BLOCKED_HOST_OPTIONS,
+  isBlockedPublicHost,
+} from "@harrhy/orbit/ssrf";
 
 export type ImporterFetcher = (
   input: RequestInfo | URL,
@@ -32,7 +35,7 @@ export function assertPublicUrl(raw: string | URL): URL {
   if (url.username || url.password) {
     throw new PublicFetchError("Credentials in URL are not allowed");
   }
-  if (isBlockedPublicHost(url.hostname)) {
+  if (isBlockedPublicHost(url.hostname, HARRHY_BLOCKED_HOST_OPTIONS)) {
     throw new PublicFetchError(`Blocked non-public host: ${url.hostname}`);
   }
   return url;

@@ -3,6 +3,7 @@ import type { AppRuntime } from "remix/component";
 
 const CLIENT_ISLAND_MODULES = {
   "/assets/harbour-islands.js": () => import("./harbour-islands.tsx"),
+  "/assets/ui-islands.js": () => import("./ui-islands.tsx"),
 };
 
 const NON_PUBLIC_FRAME_PATH_RE =

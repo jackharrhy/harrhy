@@ -1,22 +1,16 @@
-import { isBlockedPublicHost } from "@harrhy/orbit/ssrf";
+import {
+  HARRHY_BLOCKED_HOST_OPTIONS,
+  isBlockedPublicHost,
+} from "@harrhy/orbit/ssrf";
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
-
-const ATPROTO_BLOCKED_HOST_OPTIONS = {
-  extraBlockedHosts: ["s3.harrhy.xyz"],
-  // bowring public IPv4 / IPv6
-  extraBlockedIpv4: [[51, 222, 138, 167] as const],
-  extraBlockedIpv6: [
-    [0x2607, 0x5300, 0x0205, 0x0200, 0, 0, 0, 0xc7e2] as const,
-  ],
-} as const;
 
 /**
  * Returns `true` if `hostname` is an invalid, local, private, link-local,
  * CGNAT/Tailscale, loopback, ULA, NAT64, or IPv4-mapped private IPv6 host.
  */
 export function isBlockedIpOrHost(hostname: string): boolean {
-  return isBlockedPublicHost(hostname, ATPROTO_BLOCKED_HOST_OPTIONS);
+  return isBlockedPublicHost(hostname, HARRHY_BLOCKED_HOST_OPTIONS);
 }
 
 export interface AssertSafePublicUrlOptions {

@@ -16,7 +16,7 @@ import {
   type PdsSession,
   type SiteAtprotoSync,
 } from "@harrhy/atproto";
-import { isDevLocalPds, type HubEnv } from "./env.ts";
+import { isDevLocalPds, isLocalHostname, type HubEnv } from "./env.ts";
 import { getAuthStoreStub } from "./orb-bindings.gen.ts";
 
 export function createAuthStoreKv(env: HubEnv): AsyncKvAdapter {
@@ -32,10 +32,9 @@ export function createHubOAuthClient(env: HubEnv, origin: string): OAuthClient {
   const kv = createAuthStoreKv(env);
   const handleResolver =
     env.ATPROTO_HANDLE_RESOLVER ?? env.ORBIT_PDS_URL ?? "https://bsky.social";
+  const parsedOrigin = new URL(origin);
   const allowHttp =
-    origin.startsWith("http://127.0.0.1") ||
-    origin.startsWith("http://localhost") ||
-    new URL(origin).hostname.endsWith(".localhost");
+    parsedOrigin.protocol === "http:" && isLocalHostname(parsedOrigin.hostname);
   return createAtprotoOAuthClient({
     origin,
     handleResolver,

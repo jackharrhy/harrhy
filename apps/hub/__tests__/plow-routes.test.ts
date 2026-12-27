@@ -1189,4 +1189,25 @@ test("api.harrhy.xyz POST /mcp exposes generic list_endpoints + call_endpoint ac
     params: { name: "call_endpoint", arguments: { path: "/mcp" } },
   });
   assert.equal(blockedRes.result.isError, true);
+
+  const encodedBlockedRes = await postMcp({
+    jsonrpc: "2.0",
+    id: 5,
+    method: "tools/call",
+    params: { name: "call_endpoint", arguments: { path: "/%6dcp" } },
+  });
+  assert.equal(encodedBlockedRes.result.isError, true);
+
+  const camEndpointsRes = await postMcp({
+    jsonrpc: "2.0",
+    id: 6,
+    method: "tools/call",
+    params: { name: "list_endpoints", arguments: { domain: "cameras" } },
+  });
+  const camEndpoints = camEndpointsRes.result.structuredContent
+    .endpoints as Array<{ id: string; binary: boolean }>;
+  assert.equal(
+    camEndpoints.find((e) => e.id === "camera-frame-bytes")?.binary,
+    true,
+  );
 });

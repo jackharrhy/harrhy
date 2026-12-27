@@ -9,7 +9,7 @@ import type {
   BspViewerProps,
   ModelViewerProps,
 } from "../../shared/artbin-viewer-types.ts";
-import { CopyButtonIsland as HarbourCopyButton } from "../../client/ui-islands.tsx";
+import { CopyButtonIsland } from "../../client/ui-islands.tsx";
 import type {
   ArtbinBreadcrumb,
   ArtbinFileDetail,
@@ -1584,7 +1584,7 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
                   </ButtonLink>
                 ) : null}
 
-                <HarbourCopyButton
+                <CopyButtonIsland
                   value={directMediaUrl}
                   label="Copy direct link"
                   copiedLabel="Copied link"
