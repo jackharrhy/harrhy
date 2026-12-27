@@ -1,19 +1,7 @@
 import { jsonResponse } from "@harrhy/orbit/http";
 import { API_ORIGIN } from "../env.ts";
+import { isCustomApiUserAgent } from "../telemetry-enrichment.ts";
 
-/** Browsers and uncustomized default HTTP client UAs blocked on data endpoints. */
-const DISALLOWED_UA_PATTERNS: readonly RegExp[] = [
-  /^mozilla\/[45]\.0\b/i,
-  /\b(chrome|crios|firefox|fxios|safari|edg|edga|edgios|opr|opera|msie|trident)\//i,
-  /^curl(?:\/|$|\s)/i,
-  /^wget(?:\/|$|\s)/i,
-  /^python-(?:requests|urllib|httpx|aiohttp)(?:\/|$|\s)/i,
-  /^python\/\d/i,
-  /^go-http-client(?:\/|$|\s)/i,
-  /^(?:node|undici|axios|got|superagent|fetch|okhttp|java|libwww-perl|httpie|postmanruntime|insomnia|ruby|php|dart|swift|reqwest)(?:\/|$|\s)/i,
-];
-
-/** Uniform Microsoft REST API Guidelines error envelope. */
 export function apiError(
   code: string,
   message: string,
@@ -34,10 +22,7 @@ export function apiError(
 }
 
 export function validateApiUserAgent(request: Request): Response | null {
-  const ua = (request.headers.get("User-Agent") ?? "").trim();
-  const bad =
-    ua.length < 3 || DISALLOWED_UA_PATTERNS.some((pattern) => pattern.test(ua));
-  if (!bad) return null;
+  if (isCustomApiUserAgent(request.headers.get("User-Agent"))) return null;
   return apiError(
     "UserAgentRequired",
     `Set a descriptive User-Agent header identifying your script or app, e.g. 'my-app/1.0 (you@example.com)'. Docs: ${API_ORIGIN}/`,

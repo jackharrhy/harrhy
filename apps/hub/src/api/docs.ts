@@ -1,13 +1,4 @@
-/**
- * Canonical REST API documentation for `api.harrhy.xyz`.
- *
- * Follows Microsoft REST API Guidelines:
- * - Plural resource collections under `/{domain}/{resource}`
- * - Filtering & time windows via query params (`?days=`, `?since=&until=`, `?area=`, `?source=`)
- * - Cursor pagination (`?limit=&cursor=`) with `{ value, count, total, nextLink }`
- *   (or `{ type: "FeatureCollection", features, count, total, nextLink }` for GeoJSON)
- * - Uniform error envelope: `{ error: { code, message, target? } }`
- */
+/** Public API docs for `api.harrhy.xyz`. */
 
 interface PublicApiParam {
   readonly name: string;

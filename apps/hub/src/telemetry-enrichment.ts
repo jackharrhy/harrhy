@@ -277,6 +277,16 @@ export function parseUserAgent(rawUa: string | null): ParsedUserAgent {
   return { browser, browserVersion, os, device, isBot: false };
 }
 
+/** True when `rawUa` is a descriptive custom UA (not empty, browser, or generic HTTP client). */
+export function isCustomApiUserAgent(rawUa: string | null): boolean {
+  const ua = (rawUa ?? "").trim();
+  if (ua.length < 3 || /^mozilla\/[45]\.0\b/i.test(ua)) return false;
+  const parsed = parseUserAgent(ua);
+  if (parsed.os === "CLI / Script" || parsed.os === "Automation") return false;
+  if (!parsed.isBot && parsed.browser !== "Other") return false;
+  return true;
+}
+
 export function extractRefererHost(
   request: Request,
   requestHost: string,

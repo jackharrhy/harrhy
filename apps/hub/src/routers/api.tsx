@@ -97,7 +97,6 @@ import {
 } from "./plow/helpers.ts";
 import { createPlowMcpHandler } from "./plow/mcp.ts";
 
-/** Consolidated Microsoft-REST-style routes served at `api.harrhy.xyz`. */
 const publicApiRoutes = route({
   home: get("/"),
   llmsTxt: get("/llms.txt"),
