@@ -88,144 +88,138 @@ export function EightMbApp(handle: Handle<EightMbAppProps>) {
         <AlertBanner message={state.errorMessage} />
 
         <section id="edit-panel" aria-label="Video editor">
-          <div class="editor">
-            <div class="editing">
-              <PreviewStage
-                hasFile={Boolean(state.file)}
-                busy={state.busy}
-                previewMode={state.previewMode}
-                meta={state.meta}
-                cropActive={state.cropActive}
-                crop={state.crop}
-                onOpenFile={openFilePicker}
-                onDropFile={controller.loadFile}
-                onChangeCrop={controller.setCrop}
-                onVideoElement={controller.setPreviewVideo}
-                onCanvasElement={controller.setPreviewCanvas}
-              />
+          <PreviewStage
+            hasFile={Boolean(state.file)}
+            busy={state.busy}
+            previewMode={state.previewMode}
+            meta={state.meta}
+            cropActive={state.cropActive}
+            crop={state.crop}
+            onOpenFile={openFilePicker}
+            onDropFile={controller.loadFile}
+            onChangeCrop={controller.setCrop}
+            onVideoElement={controller.setPreviewVideo}
+            onCanvasElement={controller.setPreviewCanvas}
+          />
 
-              {state.meta ? (
-                <TrimTimeline
+          {state.meta ? (
+            <TrimTimeline
+              meta={state.meta}
+              peaks={state.peaks}
+              waveformStatus={state.waveformStatus}
+              trimStart={state.trimStart}
+              trimEnd={state.trimEnd}
+              playhead={state.playhead}
+              busy={state.busy}
+              encodeProgress={state.encodeProgress}
+              onScrub={controller.scrub}
+              onTrimStartChange={(nextStart) =>
+                controller.applyTrimStart(nextStart, true)
+              }
+              onTrimEndChange={(nextEnd) =>
+                controller.applyTrimEnd(nextEnd, true)
+              }
+            />
+          ) : null}
+
+          <ExportPanel
+            hasFile={Boolean(state.file)}
+            meta={state.meta}
+            busy={state.busy}
+            canCancelExport={state.busy && state.activeKind === "edit"}
+            cancelCoolingDown={state.cancelCoolingDown}
+            targetMbLabel={controller.getTargetMbLabel()}
+            jobStatus={state.jobStatus}
+            elapsedText={state.elapsedText}
+            encodingFrameTime={state.encodingFrameTime}
+            result={state.result}
+            onExport={() => void controller.startExport()}
+            onCancel={controller.cancelExport}
+            onEncoderCanvasElement={controller.setEncoderCanvas}
+          />
+
+          {state.file ? (
+            <details id="advanced-settings">
+              <summary id="advanced-tab">Advanced</summary>
+              <div class="advanced-controls">
+                <CropControls
                   meta={state.meta}
-                  peaks={state.peaks}
-                  waveformStatus={state.waveformStatus}
+                  busy={state.busy}
+                  cropActive={state.cropActive}
+                  crop={state.crop}
+                  onToggleCrop={controller.toggleCrop}
+                  onClearCrop={controller.clearCrop}
+                  onChangeCrop={controller.setCrop}
+                />
+
+                <ExportSettings
+                  meta={state.meta}
+                  busy={state.busy}
                   trimStart={state.trimStart}
                   trimEnd={state.trimEnd}
-                  playhead={state.playhead}
-                  busy={state.busy}
-                  encodeProgress={state.encodeProgress}
-                  onScrub={controller.scrub}
-                  onTrimStartChange={(nextStart) =>
-                    controller.applyTrimStart(nextStart, true)
+                  startInput={state.startInput}
+                  endInput={state.endInput}
+                  targetInput={state.targetInput}
+                  format={state.format}
+                  audioMode={state.audioMode}
+                  resolution={state.resolution}
+                  fps={state.fps}
+                  onStartInput={(raw) => {
+                    state.startInput = raw;
+                    const parsed = Number(raw);
+                    if (raw.trim() !== "" && Number.isFinite(parsed)) {
+                      controller.applyTrimStart(parsed, false);
+                    } else {
+                      handle.update();
+                    }
+                  }}
+                  onStartCommit={controller.commitStartInput}
+                  onEndInput={(raw) => {
+                    state.endInput = raw;
+                    const parsed = Number(raw);
+                    if (raw.trim() !== "" && Number.isFinite(parsed)) {
+                      controller.applyTrimEnd(parsed, false);
+                    } else {
+                      handle.update();
+                    }
+                  }}
+                  onEndCommit={controller.commitEndInput}
+                  onPreviewClip={controller.previewClip}
+                  onTargetInput={(raw) =>
+                    controller.updateSetting("targetInput", raw)
                   }
-                  onTrimEndChange={(nextEnd) =>
-                    controller.applyTrimEnd(nextEnd, true)
+                  onFormatChange={(next) =>
+                    controller.updateSetting("format", next)
                   }
+                  onAudioModeChange={(next) =>
+                    controller.updateSetting("audioMode", next)
+                  }
+                  onResolutionChange={(next) =>
+                    controller.updateSetting("resolution", next)
+                  }
+                  onFpsChange={(next) => controller.updateSetting("fps", next)}
                 />
-              ) : null}
 
-              <ExportPanel
-                hasFile={Boolean(state.file)}
-                meta={state.meta}
-                busy={state.busy}
-                canCancelExport={state.busy && state.activeKind === "edit"}
-                cancelCoolingDown={state.cancelCoolingDown}
-                targetMbLabel={controller.getTargetMbLabel()}
-                jobStatus={state.jobStatus}
-                elapsedText={state.elapsedText}
-                encodingFrameTime={state.encodingFrameTime}
-                result={state.result}
-                onExport={() => void controller.startExport()}
-                onCancel={controller.cancelExport}
-                onEncoderCanvasElement={controller.setEncoderCanvas}
-              />
-
-              {state.file ? (
-                <details id="advanced-settings">
-                  <summary id="advanced-tab">Advanced</summary>
-                  <div class="advanced-controls">
-                    <CropControls
-                      meta={state.meta}
-                      busy={state.busy}
-                      cropActive={state.cropActive}
-                      crop={state.crop}
-                      onToggleCrop={controller.toggleCrop}
-                      onClearCrop={controller.clearCrop}
-                      onChangeCrop={controller.setCrop}
-                    />
-
-                    <ExportSettings
-                      meta={state.meta}
-                      busy={state.busy}
-                      trimStart={state.trimStart}
-                      trimEnd={state.trimEnd}
-                      startInput={state.startInput}
-                      endInput={state.endInput}
-                      targetInput={state.targetInput}
-                      format={state.format}
-                      audioMode={state.audioMode}
-                      resolution={state.resolution}
-                      fps={state.fps}
-                      onStartInput={(raw) => {
-                        state.startInput = raw;
-                        const parsed = Number(raw);
-                        if (raw.trim() !== "" && Number.isFinite(parsed)) {
-                          controller.applyTrimStart(parsed, false);
-                        } else {
-                          handle.update();
-                        }
-                      }}
-                      onStartCommit={controller.commitStartInput}
-                      onEndInput={(raw) => {
-                        state.endInput = raw;
-                        const parsed = Number(raw);
-                        if (raw.trim() !== "" && Number.isFinite(parsed)) {
-                          controller.applyTrimEnd(parsed, false);
-                        } else {
-                          handle.update();
-                        }
-                      }}
-                      onEndCommit={controller.commitEndInput}
-                      onPreviewClip={controller.previewClip}
-                      onTargetInput={(raw) =>
-                        controller.updateSetting("targetInput", raw)
-                      }
-                      onFormatChange={(next) =>
-                        controller.updateSetting("format", next)
-                      }
-                      onAudioModeChange={(next) =>
-                        controller.updateSetting("audioMode", next)
-                      }
-                      onResolutionChange={(next) =>
-                        controller.updateSetting("resolution", next)
-                      }
-                      onFpsChange={(next) =>
-                        controller.updateSetting("fps", next)
-                      }
-                    />
-
-                    <AdvancedFfmpegPanel
-                      file={state.file}
-                      busy={state.busy}
-                      onBusyChange={controller.setAdvancedBusy}
-                      onError={controller.setError}
-                      runFfmpegCommand={runtime?.runFfmpegCommand}
-                      onDiagnostic={(outcome, reason, elapsedSeconds) => {
-                        runtime?.reportDiagnostic({
-                          stage: "ffmpeg",
-                          outcome,
-                          reason,
-                          elapsedSeconds,
-                          file: state.file,
-                          meta: state.meta,
-                        });
-                      }}
-                    />
-                  </div>
-                </details>
-              ) : null}
-            </div>
-          </div>
+                <AdvancedFfmpegPanel
+                  file={state.file}
+                  busy={state.busy}
+                  onBusyChange={controller.setAdvancedBusy}
+                  onError={controller.setError}
+                  runFfmpegCommand={runtime?.runFfmpegCommand}
+                  onDiagnostic={(outcome, reason, elapsedSeconds) => {
+                    runtime?.reportDiagnostic({
+                      stage: "ffmpeg",
+                      outcome,
+                      reason,
+                      elapsedSeconds,
+                      file: state.file,
+                      meta: state.meta,
+                    });
+                  }}
+                />
+              </div>
+            </details>
+          ) : null}
         </section>
       </main>
     );

@@ -68,36 +68,39 @@ export function ExportPanel(handle: Handle<ExportPanelProps>) {
           </div>
         ) : null}
 
-        <div class="job-status">
-          <p id="status" class="hint" role="status">
-            {jobStatus}
-          </p>
-          <output id="elapsed" class="hint">
-            {elapsedText}
-          </output>
-          <div id="encoding-preview" hidden={encodingFrameTime === null}>
-            <canvas
-              id="encoder-frame"
-              width={240}
-              height={135}
-              aria-label="Frame being encoded"
-              mix={ref((node, signal) => {
-                const canvas = node as HTMLCanvasElement;
-                onEncoderCanvasElement(canvas);
-                signal.addEventListener(
-                  "abort",
-                  () => onEncoderCanvasElement(null),
-                  { once: true },
-                );
-              })}
-            />
-            <span id="encoder-time" class="hint">
-              {encodingFrameTime !== null
-                ? `Encoding frame · ${timeLabel(encodingFrameTime)}`
-                : ""}
-            </span>
+        {hasFile || jobStatus || elapsedText || encodingFrameTime !== null ? (
+          <div class="job-status">
+            <p id="status" class="hint" role="status" aria-live="polite">
+              {jobStatus}
+            </p>
+            <output id="elapsed" class="hint" aria-label="Elapsed time">
+              {elapsedText}
+            </output>
+            <div id="encoding-preview" hidden={encodingFrameTime === null}>
+              <canvas
+                id="encoder-frame"
+                role="img"
+                width={240}
+                height={135}
+                aria-label="Frame being encoded"
+                mix={ref((node, signal) => {
+                  const canvas = node as HTMLCanvasElement;
+                  onEncoderCanvasElement(canvas);
+                  signal.addEventListener(
+                    "abort",
+                    () => onEncoderCanvasElement(null),
+                    { once: true },
+                  );
+                })}
+              />
+              <span id="encoder-time" class="hint">
+                {encodingFrameTime !== null
+                  ? `Encoding frame · ${timeLabel(encodingFrameTime)}`
+                  : ""}
+              </span>
+            </div>
           </div>
-        </div>
+        ) : null}
 
         {result ? (
           <div id="result">

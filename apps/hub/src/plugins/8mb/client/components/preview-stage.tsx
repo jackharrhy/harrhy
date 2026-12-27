@@ -122,11 +122,14 @@ export function PreviewStage(handle: Handle<PreviewStageProps>) {
               id="empty-choose"
               type="button"
               class="primary"
+              aria-describedby="empty-hint"
               mix={on("click", onOpenFile)}
             >
               Open video
             </button>
-            <span class="hint">Files stay on this device.</span>
+            <span id="empty-hint" class="hint">
+              Files stay on this device.
+            </span>
           </div>
         ) : null}
 
@@ -147,6 +150,7 @@ export function PreviewStage(handle: Handle<PreviewStageProps>) {
 
         <canvas
           id="frame"
+          role="img"
           hidden={previewMode !== "canvas"}
           aria-label="Source frame preview"
           mix={ref((node, signal) => {

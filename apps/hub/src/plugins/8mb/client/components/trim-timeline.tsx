@@ -147,6 +147,7 @@ export function TrimTimeline(handle: Handle<TrimTimelineProps>) {
         >
           <canvas
             id="waveform"
+            role="img"
             aria-label="Audio waveform"
             mix={ref((node, signal) => {
               const canvas = node as HTMLCanvasElement;
@@ -198,6 +199,7 @@ export function TrimTimeline(handle: Handle<TrimTimelineProps>) {
             step="0.001"
             value={String(playhead)}
             aria-label="Playhead"
+            aria-valuetext={formatPlayheadTime(playhead)}
             disabled={busy}
             mix={on("input", (event) => {
               if (!handle.props.busy) {
@@ -214,6 +216,7 @@ export function TrimTimeline(handle: Handle<TrimTimelineProps>) {
             step="0.01"
             value={String(trimStart)}
             aria-label="Trim start"
+            aria-valuetext={timeLabel(trimStart)}
             disabled={busy}
             mix={on("input", (event) => {
               onTrimStartChange(Number(event.currentTarget.value));
@@ -228,6 +231,7 @@ export function TrimTimeline(handle: Handle<TrimTimelineProps>) {
             step="0.01"
             value={String(trimEnd)}
             aria-label="Trim end"
+            aria-valuetext={timeLabel(trimEnd)}
             disabled={busy}
             mix={on("input", (event) => {
               onTrimEndChange(Number(event.currentTarget.value));

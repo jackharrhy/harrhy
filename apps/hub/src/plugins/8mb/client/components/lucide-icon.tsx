@@ -21,6 +21,7 @@ export function LucideIcon(handle: Handle<LucideIconProps>) {
         strokeLinecap="round"
         strokeLinejoin="round"
         aria-hidden="true"
+        focusable="false"
         class={className}
       >
         {icon.map(([tag, attrs], index) => {

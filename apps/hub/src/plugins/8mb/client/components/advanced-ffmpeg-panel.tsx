@@ -239,6 +239,7 @@ export function AdvancedFfmpegPanel(handle: Handle<AdvancedFfmpegPanelProps>) {
 
           <pre
             id="logs"
+            role="log"
             tabIndex={0}
             aria-label="FFmpeg output"
             mix={ref((node, signal) => {
@@ -273,7 +274,7 @@ export function AdvancedFfmpegPanel(handle: Handle<AdvancedFfmpegPanelProps>) {
                 <img
                   id="advanced-image"
                   src={output.url}
-                  alt="Converted GIF preview"
+                  alt={`Converted image preview: ${output.filename}`}
                   width={output.width}
                   height={output.height}
                   mix={on("load", (event) => {
