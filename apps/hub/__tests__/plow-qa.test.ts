@@ -898,8 +898,41 @@ test("every root-relative API and page path in src/client/plow matches plowRoute
   }
 
   assert.ok(
-    checked.length >= 15,
+    checked.length >= 3,
     `expected client paths, saw ${checked.length}`,
   );
   assert.deepEqual(failures, []);
+});
+
+test("Plow Cap'n Web POST /rpc batches concurrent getPlowRpc() calls into one HTTP POST", async () => {
+  const { getPlowRpc } = await import("../src/plow/rpc.ts");
+  const router = createPlowRouter({
+    listCameras: async () => [],
+    coverage: async () => [],
+  } as unknown as Parameters<typeof createPlowRouter>[0]);
+  const realFetch = globalThis.fetch;
+  let posts = 0;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    posts += 1;
+    const req = new Request(
+      typeof input === "string" && input.startsWith("/")
+        ? `https://plow.harrhy.xyz${input}`
+        : input,
+      init,
+    );
+    return router.fetch(req);
+  }) as typeof fetch;
+
+  try {
+    // Two independent getPlowRpc() calls in the same microtask tick share one HTTP batch
+    const [cams, cov] = await Promise.all([
+      getPlowRpc().cameras<{ cameras: unknown[] }>(),
+      getPlowRpc().coverage<{ features: unknown[] }>({ hours: 1 }),
+    ]);
+    assert.equal(posts, 1, "Expected 1 batched POST /rpc for both calls");
+    assert.ok(Array.isArray(cams.cameras));
+    assert.ok(Array.isArray(cov.features));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

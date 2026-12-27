@@ -2,6 +2,7 @@
 import { connectOrb } from "@harrhy/orbit/client";
 import type maplibregl from "maplibre-gl";
 import type { PlowLiveVehicleRow } from "../../orbs/plow/store.ts";
+import { getPlowRpc } from "../../plow/rpc.ts";
 import { depotAt, getPlowSource } from "../../plow/sources.ts";
 import {
   EMPTY,
@@ -168,15 +169,12 @@ export function createVehiclesController(
   async function showTrail(p: Record<string, unknown>) {
     const request = ++trailRequest;
     trailType = typeKey(String(p.vehicle_type ?? ""));
-    const params = new URLSearchParams({
-      hours: "2",
-      source: String(p.source),
-      vehicle: String(p.vehicle_id),
-    });
     try {
-      const fc = (await (
-        await fetch(`/api/coverage?${params}`, { cache: "no-store" })
-      ).json()) as Collection<LineFeature>;
+      const fc = await getPlowRpc().coverage<Collection<LineFeature>>({
+        hours: 2,
+        source: String(p.source),
+        vehicle: String(p.vehicle_id),
+      });
       if (request !== trailRequest) return;
       trail = fc.features;
       trailTail = trimTail(
@@ -300,9 +298,10 @@ export function createVehiclesController(
     recentKey = key;
     recentAt = Date.now();
     try {
-      const fc = (await (
-        await fetch(`/api/coverage?hours=1&bbox=${key}`)
-      ).json()) as Collection<LineFeature>;
+      const fc = await getPlowRpc().coverage<Collection<LineFeature>>({
+        hours: 1,
+        bbox: key,
+      });
       if (key !== recentKey) return;
       src.setData({
         type: "FeatureCollection",

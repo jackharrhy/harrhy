@@ -2,6 +2,7 @@
 import type maplibregl from "maplibre-gl";
 import type { RemixNode } from "remix/component";
 import { ROAD_EVENT_KINDS, ROAD_LEVELS } from "../../plow/roads.ts";
+import { getPlowRpc } from "../../plow/rpc.ts";
 import { ageHours, ago } from "./ago.ts";
 import type { Overlays } from "./overlays.tsx";
 
@@ -161,40 +162,48 @@ export function installRoads(
   }
 
   async function load() {
-    try {
-      const [roads, events] = await Promise.all([
-        fetch("/api/roads"),
-        fetch("/api/road-events"),
-      ]);
-      // 503: this server has no 511 key. Hide the legend and stop asking.
-      if (roads.status === 503) {
-        hooks.onUnavailable?.();
-        return false;
-      }
-      if (roads.ok) {
-        const fc = (await roads.json()) as {
+    const rpc = getPlowRpc();
+    let unavailable = false;
+    const [fc, evFc] = await Promise.all([
+      Promise.resolve(
+        rpc.roads<{
           type: "FeatureCollection";
           features: { properties: Record<string, unknown> | null }[];
-        };
-        const now = Date.now();
-        for (const f of fc.features) {
-          f.properties = {
-            ...f.properties,
-            age_h: ageHours(f.properties?.updated_at, now),
-          };
+        }>(),
+      ).catch((err: unknown) => {
+        if (err instanceof Error && err.message.includes("(503)")) {
+          unavailable = true;
         }
-        (map.getSource("plow-roads") as maplibregl.GeoJSONSource).setData(
-          fc as unknown as Parameters<maplibregl.GeoJSONSource["setData"]>[0],
-        );
+        return null;
+      }),
+      Promise.resolve(
+        rpc.roadEvents<Parameters<maplibregl.GeoJSONSource["setData"]>[0]>(),
+      ).catch(() => null),
+    ]);
+    if (unavailable) {
+      hooks.onUnavailable?.();
+      return false;
+    }
+    if (fc) {
+      const now = Date.now();
+      for (const f of fc.features) {
+        f.properties = {
+          ...f.properties,
+          age_h: ageHours(f.properties?.updated_at, now),
+        };
       }
-      if (events.ok)
-        (map.getSource("plow-road-events") as maplibregl.GeoJSONSource).setData(
-          await events.json(),
-        );
+      (map.getSource("plow-roads") as maplibregl.GeoJSONSource).setData(
+        fc as unknown as Parameters<maplibregl.GeoJSONSource["setData"]>[0],
+      );
+    }
+    if (evFc) {
+      (map.getSource("plow-road-events") as maplibregl.GeoJSONSource).setData(
+        evFc,
+      );
+    }
+    if (fc || evFc) {
       available = true;
       apply();
-    } catch {
-      // Road conditions are an extra; the map works without them.
     }
     return true;
   }

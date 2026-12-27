@@ -13,6 +13,7 @@ import {
 } from "@harrhy/orbit/remix";
 import type maplibregl from "maplibre-gl";
 import { on, ref, type Handle } from "remix/component";
+import { getPlowRpc } from "../../plow/rpc.ts";
 import {
   clampWindow,
   leaderLine,
@@ -343,11 +344,10 @@ function CameraWindow(handle: Handle<WindowProps>) {
   if (cam.archived) {
     void (async () => {
       try {
-        const res = await fetch(
-          `/api/cameras/${encodeURIComponent(cam.id)}?hours=24`,
-          { signal: handle.signal },
+        const detail = await getPlowRpc().cameraDetail<{ frames: Frame[] }>(
+          cam.id,
+          24,
         );
-        const detail = (await res.json()) as { frames: Frame[] };
         if (handle.signal.aborted || detail.frames.length < 2) return;
         frames = detail.frames;
         void handle.update();
@@ -620,9 +620,9 @@ export function installCameras(
 
   async function load() {
     try {
-      const body = (await (await fetch("/api/cameras")).json()) as {
+      const body = await getPlowRpc().cameras<{
         cameras: CameraSummary[];
-      };
+      }>();
       const first = cameras.length === 0;
       cameras = body.cameras;
       map.getSource<maplibregl.GeoJSONSource>("plow-cameras")?.setData({

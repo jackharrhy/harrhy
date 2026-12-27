@@ -1,6 +1,7 @@
 /** Canvas frame renderer, basemap snapshot capture, and geometry helpers for Replay Studio. */
 import type maplibregl from "maplibre-gl";
 import type { PlowBbox } from "../../plow/coverage.ts";
+import { getPlowRpc } from "../../plow/rpc.ts";
 import {
   buildReplayTimeline,
   findVisits,
@@ -139,15 +140,7 @@ export async function captureAndLoadReplay(
 
   const bounds = map.getBounds();
   const view = `${bounds.getWest()},${bounds.getSouth()},${bounds.getEast()},${bounds.getNorth()}`;
-  const res = await fetch(
-    `/api/coverage?since=${loading.since}&until=${loading.until}&bbox=${encodeURIComponent(view)}`,
-  );
-  if (!res.ok) {
-    throw new Error(
-      ((await res.json()) as { error?: string }).error ?? `HTTP ${res.status}`,
-    );
-  }
-  const fc = (await res.json()) as {
+  const fc = await getPlowRpc().coverage<{
     features: {
       geometry: { coordinates: [number, number][] };
       properties: {
@@ -158,7 +151,7 @@ export async function captureAndLoadReplay(
         timestamps: number[];
       };
     }[];
-  };
+  }>({ since: loading.since, until: loading.until, bbox: view });
   const trails: ReplayTrail[] = fc.features.map((f) => ({
     sourceId: f.properties.source,
     vehicleId: f.properties.vehicle_id,

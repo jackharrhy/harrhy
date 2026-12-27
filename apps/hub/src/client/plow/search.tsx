@@ -3,6 +3,7 @@ import { Input } from "@harrhy/ui/native";
 import { space } from "@harrhy/ui/spacing";
 import { tokens } from "@harrhy/ui/theme";
 import { css, on, ref, type Handle } from "remix/component";
+import { getPlowRpc } from "../../plow/rpc.ts";
 
 export interface PlowSearchResult {
   readonly label: string;
@@ -67,15 +68,12 @@ export function PlowAddressSearch(
     note = "Searching…";
     void handle.update();
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, {
-        signal,
-      });
-      const body = (await res.json()) as {
+      const body = await getPlowRpc().search<{
         results?: PlowSearchResult[];
         error?: string;
-      };
+      }>(q);
       if (signal.aborted) return;
-      if (!res.ok || !body.results) {
+      if (!body.results) {
         note = body.error ?? "Search failed.";
         results = [];
       } else if (body.results.length === 0) {

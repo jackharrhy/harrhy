@@ -2,6 +2,7 @@
 import { useStore } from "@harrhy/orbit/remix";
 import { on, ref, type Handle, type RemixNode } from "remix/component";
 import { FERRY_LEVELS, type FerryFeature } from "../../feeds/closures.ts";
+import { getPlowRpc } from "../../plow/rpc.ts";
 import { stormStyles } from "../../views/plow/map-styles.ts";
 import { ago } from "./ago.ts";
 import { powerSummary } from "./power-text.ts";
@@ -61,14 +62,8 @@ interface State {
   transit: Transit | null;
 }
 
-async function get<T>(url: string, signal?: AbortSignal): Promise<T | null> {
-  try {
-    const res = await fetch(url, { signal });
-    return res.ok ? ((await res.json()) as T) : null;
-  } catch {
-    return null;
-  }
-}
+const safeRpc = <T,>(p: PromiseLike<T>): Promise<T | null> =>
+  Promise.resolve(p).catch(() => null);
 
 const levelOf = (level: string) =>
   FERRY_LEVELS.find((l) => l.level === level) ?? FERRY_LEVELS[3]!;
@@ -259,12 +254,13 @@ export function StormSection(handle: Handle<{ store: PlowStore }>) {
   });
 
   async function load() {
+    const rpc = getPlowRpc();
     const [weather, power, closures, ferries, transit] = await Promise.all([
-      get<{ alerts: Alert[] }>("/api/weather", handle.signal),
-      get<Power>("/api/power", handle.signal),
-      get<Closures>("/api/closures", handle.signal),
-      get<{ features: FerryFeature[] }>("/api/ferries", handle.signal),
-      get<Transit>("/api/transit", handle.signal),
+      safeRpc(rpc.weather<{ alerts: Alert[] }>()),
+      safeRpc(rpc.power<Power>()),
+      safeRpc(rpc.closures<Closures>()),
+      safeRpc(rpc.ferries<{ features: FerryFeature[] }>()),
+      safeRpc(rpc.transit<Transit>()),
     ]);
     if (handle.signal.aborted) return;
     state.alerts = weather?.alerts ?? state.alerts;

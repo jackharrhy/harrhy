@@ -3,6 +3,7 @@
  * map (loaded on first use), and the next 24 hours of snowfall as WMS tiles. Both off by default.
  */
 import type maplibregl from "maplibre-gl";
+import { getPlowRpc } from "../../plow/rpc.ts";
 import {
   WEATHER_TILE_BOUNDS,
   WIND_BANDS,
@@ -177,9 +178,7 @@ export function installForecast(
   async function load() {
     if (Date.now() - loadedAt < REFRESH_MS && forecast) return;
     try {
-      const res = await fetch("/api/weather/forecast");
-      if (!res.ok) return;
-      forecast = (await res.json()) as WeatherForecast;
+      forecast = await getPlowRpc().weatherForecast<WeatherForecast>();
       loadedAt = Date.now();
       reportForecast();
     } catch {

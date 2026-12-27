@@ -2,6 +2,7 @@
 import { ReactiveStore, useStore } from "@harrhy/orbit/remix";
 import type maplibregl from "maplibre-gl";
 import { createRoot, on, type Handle } from "remix/component";
+import { getPlowRpc } from "../../plow/rpc.ts";
 import {
   ALERT_TYPES,
   RADAR_TILE_MAX_ZOOM,
@@ -435,8 +436,7 @@ export function installWeather(
 
   async function load() {
     try {
-      const res = await fetch("/api/weather");
-      if (res.ok) render((await res.json()) as Snapshot);
+      render(await getPlowRpc().weather<Snapshot>());
     } catch {
       // Weather is an extra; the map works without it.
     }

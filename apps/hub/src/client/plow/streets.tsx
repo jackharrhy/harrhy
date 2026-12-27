@@ -1,6 +1,7 @@
 /** St. John's streets coloured by time since a plow passed (or clearing priority), and snow-removal streets. */
 import type maplibregl from "maplibre-gl";
 import type { RemixNode } from "remix/component";
+import { getPlowRpc } from "../../plow/rpc.ts";
 import {
   PRIORITY_COLORS,
   STREET_AGES,
@@ -191,9 +192,10 @@ export function installStreets(
 
   async function loadPasses() {
     try {
-      const res = await fetch("/api/streets/passes");
-      if (!res.ok) return;
-      last = ((await res.json()) as { last: Record<string, number> }).last;
+      const data = await getPlowRpc().streetPasses<{
+        last: Record<string, number>;
+      }>();
+      last = data.last;
       restate();
     } catch {
       // Passes are an extra; the map works without them.
@@ -203,17 +205,17 @@ export function installStreets(
   async function loadStreets() {
     if (loaded) return;
     try {
-      const res = await fetch("/api/streets");
-      if (!res.ok) return;
-      const fc = (await res.json()) as {
-        features: { id: number }[];
-      };
+      const rpc = getPlowRpc();
+      const [fc] = await Promise.all([
+        rpc.streets<{ features: { id: number }[] }>(),
+        loadPasses(),
+      ]);
       ids = fc.features.map((f) => f.id);
       (map.getSource("plow-streets") as maplibregl.GeoJSONSource).setData(
         fc as unknown as Parameters<maplibregl.GeoJSONSource["setData"]>[0],
       );
       loaded = true;
-      await loadPasses();
+      restate();
     } catch {
       // Try again next time the layer is switched on.
     }
@@ -221,9 +223,8 @@ export function installStreets(
 
   async function loadRemoval() {
     try {
-      const res = await fetch("/api/snow-removal");
-      if (!res.ok) return;
-      notices = ((await res.json()) as { notices: Notice[] }).notices;
+      notices = (await getPlowRpc().snowRemoval<{ notices: Notice[] }>())
+        .notices;
       (map.getSource("plow-removal") as maplibregl.GeoJSONSource).setData({
         type: "FeatureCollection",
         features: notices.flatMap((n) =>
@@ -349,8 +350,9 @@ export function installStreets(
       </div>
     );
     const opened = show(at, render(null));
-    void fetch(`/api/streets/${id}/passes`)
-      .then((r) => (r.ok ? (r.json() as Promise<{ passes: number[] }>) : null))
+    void Promise.resolve(
+      getPlowRpc().streetHistory<{ passes: number[] }>(String(id)),
+    )
       .then((h) => {
         if (h && popup === opened)
           show(at, render(passesText(h.passes.length)));

@@ -15,6 +15,7 @@ export const plowRoutes = route({
   llmsTxt: get("/llms.txt"),
   docs: get("/docs"),
   mcp: "/mcp",
+  rpc: post("/rpc"),
   apiIndex: get("/api"),
   apiVehicles: get("/api/vehicles"),
   apiCoverage: get("/api/coverage"),

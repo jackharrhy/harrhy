@@ -1,5 +1,6 @@
 /** Coverage trails loading, time-window clipping, and playback controller. */
 import type maplibregl from "maplibre-gl";
+import { getPlowRpc } from "../../plow/rpc.ts";
 import type { CoveragePreset, PlowStore, PlowTypeKey } from "./store.ts";
 
 interface CoverageFeature {
@@ -124,12 +125,12 @@ export function createCoverageController(
     windowEnd = customRange?.until ?? Date.now();
     windowStart =
       customRange?.since ?? windowEnd - store.coverageHours * 3_600_000;
-    const query = customRange
-      ? `since=${customRange.since}&until=${customRange.until}`
-      : `hours=${store.coverageHours}`;
     try {
-      const res = await fetch(`/api/coverage?${query}`);
-      const data = (await res.json()) as { features: CoverageFeature[] };
+      const data = await getPlowRpc().coverage<{ features: CoverageFeature[] }>(
+        customRange
+          ? { since: customRange.since, until: customRange.until }
+          : { hours: store.coverageHours },
+      );
       coverage = data.features;
       store.coverageStatusText = `${coverage.length} trails`;
     } catch {

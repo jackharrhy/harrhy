@@ -1,5 +1,6 @@
 import { readSessionFromRequest, type PdsSession } from "@harrhy/atproto";
 import { CORS_HEADERS, withCors } from "@harrhy/orbit/http";
+import { newHttpBatchRpcResponse } from "@harrhy/orbit/rpc";
 import { createRouter } from "remix/router";
 import { brandOrigin } from "../../brand.ts";
 import {
@@ -11,6 +12,7 @@ import {
   type HubEnv,
 } from "../../env.ts";
 import { plowRoutes } from "../../plow/routes.ts";
+import { createPlowRpcTarget } from "../../plow/rpc.ts";
 import { createApiActions } from "./api.tsx";
 import {
   createDurablePlowClient,
@@ -84,11 +86,30 @@ export function createPlowRouter(
     ],
   });
 
+  const apiActions = createApiActions(client, { now, fetchFn });
+
   router.map(plowRoutes, {
     actions: {
       ...createManageActions(client, auth, listsDeps),
       ...createPublicActions(client, mcpHandler, listsDeps, { now }),
-      ...createApiActions(client, { now, fetchFn }),
+      ...apiActions,
+      async rpc({ request, url }) {
+        const target = createPlowRpcTarget({
+          async callJson(path) {
+            const subUrl = new URL(path, url.origin);
+            const subReq = new Request(subUrl, {
+              method: "GET",
+              headers: request.headers,
+            });
+            const res = await router.fetch(subReq);
+            if (!res.ok) {
+              throw new Error(`Plow RPC ${path} failed (${res.status})`);
+            }
+            return res.json();
+          },
+        });
+        return newHttpBatchRpcResponse(request, target);
+      },
     },
   });
 

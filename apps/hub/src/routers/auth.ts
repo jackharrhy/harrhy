@@ -31,7 +31,6 @@ import {
 import {
   accountAliasKvKey,
   adminUpdatePdsPassword,
-  timingSafeEqualString,
   verifyLegacyPasswordHash,
   type AccountAliasRecord,
 } from "../legacy-password.ts";
@@ -178,7 +177,6 @@ const authRoutes = route({
   xrpcCheckAccess: "/xrpc/com.atproto.managedspace.checkAccess",
   xrpcConfirmRegistration: "/xrpc/com.atproto.space.confirmRegistration",
   xrpcNotifySpaceUpdate: "/xrpc/com.atproto.space.notifySpaceUpdate",
-  apiAdminImportAliases: post("/api/admin/import-aliases"),
 });
 
 export function createAuthRouter(deps: AuthRouterDeps) {
@@ -940,41 +938,6 @@ export function createAuthRouter(deps: AuthRouterDeps) {
             );
           },
         });
-      },
-
-      async apiAdminImportAliases({ request }) {
-        const expected = deps.getPdsAdminPassword?.()?.trim();
-        const kv = deps.getAuthKv?.();
-        if (!expected || !kv) {
-          return new Response("Not configured", { status: 503 });
-        }
-        const auth = request.headers.get("Authorization") ?? "";
-        const provided = auth.startsWith("Bearer ")
-          ? auth.slice("Bearer ".length).trim()
-          : "";
-        if (!provided || !timingSafeEqualString(provided, expected)) {
-          return new Response("Unauthorized", { status: 401 });
-        }
-        const body = (await request.json()) as {
-          aliases?: AccountAliasRecord[];
-        };
-        let imported = 0;
-        for (const item of body.aliases ?? []) {
-          if (!item.loginName || !item.handle || !item.did) continue;
-          const record: AccountAliasRecord = {
-            loginName: item.loginName.trim().toLowerCase(),
-            handle: item.handle.trim().toLowerCase(),
-            did: item.did.trim(),
-            ...(item.legacyId ? { legacyId: item.legacyId } : {}),
-            ...(item.legacyHash ? { legacyHash: item.legacyHash } : {}),
-          };
-          await kv.put(
-            accountAliasKvKey(record.loginName),
-            JSON.stringify(record),
-          );
-          imported += 1;
-        }
-        return Response.json({ ok: true, imported });
       },
     },
   });

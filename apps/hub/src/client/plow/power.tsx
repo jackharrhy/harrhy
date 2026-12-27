@@ -2,6 +2,7 @@
 import type maplibregl from "maplibre-gl";
 import type { RemixNode } from "remix/component";
 import { POWER_BACK, POWER_OUT } from "../../feeds/power.ts";
+import { getPlowRpc } from "../../plow/rpc.ts";
 import { ago } from "./ago.ts";
 import type { Overlays } from "./overlays.tsx";
 import { duration, powerSummary } from "./power-text.ts";
@@ -192,8 +193,7 @@ export function installPower(
 
   async function load() {
     try {
-      const res = await fetch("/api/power");
-      if (res.ok) render((await res.json()) as Snapshot);
+      render(await getPlowRpc().power<Snapshot>());
     } catch {
       // Outages are an extra; the map works without them.
     }
@@ -298,14 +298,11 @@ export function installPower(
       </>
     );
     const opened = show(at, body(null));
-    void fetch(`/api/power/areas/${key}`)
-      .then((r) =>
-        r.ok
-          ? (r.json() as Promise<{
-              outages: { started_at: number; ended_at: number | null }[];
-            }>)
-          : null,
-      )
+    void Promise.resolve(
+      getPlowRpc().powerArea<{
+        outages: { started_at: number; ended_at: number | null }[];
+      }>(key),
+    )
       .then((h) => {
         if (h && popup === opened) show(at, body(h.outages));
       })

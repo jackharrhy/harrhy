@@ -1,6 +1,7 @@
 /** Metrobus: route outlines and live buses, ringed when running late. Off by default. */
 import type maplibregl from "maplibre-gl";
 import { BUS_LATE } from "../../feeds/transit.ts";
+import { getPlowRpc } from "../../plow/rpc.ts";
 import { ago } from "./ago.ts";
 import type { Overlays } from "./overlays.tsx";
 import { busSummary, busTiming, LATE_MINUTES } from "./transit-text.ts";
@@ -166,9 +167,7 @@ export function installTransit(
   async function loadRoutes() {
     if (routesLoaded) return;
     try {
-      const res = await fetch("/api/transit/routes");
-      if (!res.ok) return;
-      const data = (await res.json()) as { features: Route[] };
+      const data = await getPlowRpc().transitRoutes<{ features: Route[] }>();
       for (const f of data.features)
         routeInfo.set(f.properties.id, f.properties);
       (map.getSource("plow-bus-routes") as maplibregl.GeoJSONSource).setData(
@@ -182,9 +181,12 @@ export function installTransit(
 
   async function load() {
     try {
-      await loadRoutes();
-      const res = await fetch("/api/transit");
-      if (res.ok) render(((await res.json()) as { buses: Bus[] }).buses);
+      const rpc = getPlowRpc();
+      const [, data] = await Promise.all([
+        loadRoutes(),
+        rpc.transit<{ buses: Bus[] }>(),
+      ]);
+      render(data.buses);
     } catch {
       // Try again next tick.
     }
