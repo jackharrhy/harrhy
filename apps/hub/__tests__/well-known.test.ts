@@ -64,6 +64,19 @@ test("serveWellKnown serves permissive robots.txt on public hosts and disallows 
   });
   assert.ok(authRes);
   assert.match(await authRes.text(), /Disallow: \//);
+
+  const harbourUrl = new URL("https://siliconharbour.dev/robots.txt");
+  const harbourRes = await serveWellKnown({
+    url: harbourUrl,
+    appId: "harbour",
+    hub,
+    request: new Request(harbourUrl),
+  });
+  assert.ok(harbourRes);
+  const harbourText = await harbourRes.text();
+  assert.match(harbourText, /Disallow: \/jobs\?\*/);
+  assert.match(harbourText, /Disallow: \/events\?\*/);
+  assert.match(harbourText, /Disallow: \/directory\?\*/);
 });
 
 test("serveWellKnown derives humans.txt, security.txt, sitemap.xml, and llms.txt from Lean Brand + SiteOrb", async () => {

@@ -883,14 +883,34 @@ test("URL/media sanitization, .ics CRLF guard, ?q= 120-char cap across public/AP
   assert.ok(jobsHtml.includes("Harbour Engineer #35"));
   assert.equal(/page=2|offset=24/i.test(jobsHtml), false);
 
-  const taggedJobsHtml = await (
-    await router.fetch(
-      new Request("https://siliconharbour.dev/jobs?tag=rust&workplace=hybrid"),
-    )
-  ).text();
+  const taggedJobsRes = await router.fetch(
+    new Request("https://siliconharbour.dev/jobs?tag=rust&workplace=hybrid"),
+  );
+  assert.equal(taggedJobsRes.headers.get("X-Robots-Tag"), "noindex, follow");
+  assert.equal(
+    taggedJobsRes.headers.get("Link"),
+    '<https://siliconharbour.dev/jobs>; rel="canonical"',
+  );
+  const taggedJobsHtml = await taggedJobsRes.text();
   assert.ok(taggedJobsHtml.includes('name="tag" value="rust"'));
-  // Toggling off the only active workplace chip ("hybrid") links back to /jobs?tag=rust (resetting workplace!)
-  assert.ok(taggedJobsHtml.includes('href="/jobs?tag=rust"'));
+  // Toggling off the only active workplace chip ("hybrid") links back to /jobs?tag=rust (resetting workplace!) with rel="nofollow"
+  assert.ok(taggedJobsHtml.includes('href="/jobs?tag=rust" rel="nofollow"'));
+
+  // Bots crawling combinatorial filter query params on /jobs get a fast 301 to /jobs (zero SSR)
+  const botFilteredRes = await router.fetch(
+    new Request(
+      "https://siliconharbour.dev/jobs?company=a|b|c&workplace=remote",
+      {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.4; +https://openai.com/gptbot)",
+        },
+      },
+    ),
+  );
+  assert.equal(botFilteredRes.status, 301);
+  assert.equal(botFilteredRes.headers.get("Location"), "/jobs");
+  assert.equal(botFilteredRes.headers.get("X-Robots-Tag"), "noindex, nofollow");
 
   // Home page links hosted job (no external job_url) directly to /jobs/job-bulk-1
   const homeHtml = await (

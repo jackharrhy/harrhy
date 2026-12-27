@@ -43,13 +43,17 @@ function buildRobotsTxt(url: URL, appId: string): string {
   if (INTERNAL_APPS.has(appId)) {
     return "User-agent: *\nDisallow: /\n";
   }
-  return [
-    "User-agent: *",
-    "Allow: /",
-    "",
-    `Sitemap: ${url.origin}/sitemap.xml`,
-    "",
-  ].join("\n");
+  const lines = ["User-agent: *", "Allow: /"];
+  if (appId === "harbour") {
+    // Prevent crawlers from exploring combinatorial multi-select filter URLs.
+    lines.push(
+      "Disallow: /jobs?*",
+      "Disallow: /events?*",
+      "Disallow: /directory?*",
+    );
+  }
+  lines.push("", `Sitemap: ${url.origin}/sitemap.xml`, "");
+  return lines.join("\n");
 }
 
 async function buildHumansTxt(

@@ -11,6 +11,7 @@ import {
   parseTechEvidence,
   type HarbourTechEvidence,
 } from "../../lib/harbour-tech-icons.ts";
+import { parseUserAgent } from "../../telemetry-enrichment.ts";
 import type {
   EnrichedHarbourEntity,
   EnrichedHarbourEvent,
@@ -636,8 +637,21 @@ export function createPublicActions(
       );
     },
 
-    async jobs({ url }) {
+    async jobs({ request, url }) {
       const sp = url.searchParams;
+      // Short-circuit crawlers trapped in combinatorial multi-select filter URLs
+      // (e.g. GPTBot crawling 2^N company/workplace subsets) before any Orb RPC or SSR.
+      const rawUa = request.headers.get("User-Agent");
+      if (sp.size > 0 && rawUa && parseUserAgent(rawUa).isBot) {
+        return new Response(null, {
+          status: 301,
+          headers: {
+            Location: "/jobs",
+            "X-Robots-Tag": "noindex, nofollow",
+            "Cache-Control": "public, max-age=86400",
+          },
+        });
+      }
       const q = capSearchQuery(sp.get("q"));
       const affiliation = resolveAffiliationParam(sp);
       const rawCompany =
@@ -708,7 +722,7 @@ export function createPublicActions(
         return workplaceSet.has(normWt);
       });
 
-      return renderHtml(
+      const res = await renderHtml(
         <HarbourJobsPage
           jobs={jobs}
           entities={allEntities}
@@ -725,6 +739,11 @@ export function createPublicActions(
           }}
         />,
       );
+      if (sp.size > 0) {
+        res.headers.set("X-Robots-Tag", "noindex, follow");
+        res.headers.set("Link", `<${url.origin}/jobs>; rel="canonical"`);
+      }
+      return res;
     },
 
     async jobSubmit({ url }) {

@@ -342,6 +342,7 @@ export function HarbourJobsPage(handle: Handle<HarbourJobsPageProps>) {
                   <div role="listbox" mix={[searchableSelectListStyles]}>
                     <a
                       href={jobFilterUrl({ company: undefined })}
+                      rel="nofollow"
                       role="option"
                       aria-selected={
                         selectedCompanySlugs.length === 0 ? "true" : "false"
@@ -371,6 +372,7 @@ export function HarbourJobsPage(handle: Handle<HarbourJobsPageProps>) {
                         <a
                           key={c.entity_slug}
                           href={toggleCompanyHref(c.entity_slug)}
+                          rel="nofollow"
                           role="option"
                           aria-selected={isSelected ? "true" : "false"}
                           data-active={isSelected ? "1" : "0"}
@@ -436,7 +438,7 @@ export function HarbourJobsPage(handle: Handle<HarbourJobsPageProps>) {
                 Filter
               </Button>
               {hasActiveFilter ? (
-                <a href="/jobs" mix={[chipLinkStyles]}>
+                <a href="/jobs" rel="nofollow" mix={[chipLinkStyles]}>
                   Clear
                 </a>
               ) : null}
@@ -447,6 +449,7 @@ export function HarbourJobsPage(handle: Handle<HarbourJobsPageProps>) {
                 href={jobFilterUrl({
                   technical: showNonTechnical ? undefined : "false",
                 })}
+                rel="nofollow"
                 style="display:inline-flex;align-items:center;gap:0.5rem;font-size:0.875rem;color:var(--hui-ink);text-decoration:none;cursor:pointer;user-select:none"
               >
                 <span
@@ -468,6 +471,7 @@ export function HarbourJobsPage(handle: Handle<HarbourJobsPageProps>) {
                     <a
                       key={wf.value}
                       href={toggleWorkplaceHref(wf.value)}
+                      rel="nofollow"
                       mix={[
                         chipLinkStyles,
                         isSelected ? chipActiveStyles : undefined,
