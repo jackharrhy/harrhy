@@ -1,6 +1,7 @@
 import type { ProseComponentRenderer } from "@harrhy/prose";
 import { CORE_PROSE_COMPONENT_RENDERERS } from "./prose-core-components.ts";
 import { createPluginCardNodeRenderer } from "./prose-node-ui.ts";
+import { renderLettersNode } from "../plugins/letters/editor.tsx";
 import {
   liveImageGesture,
   mountAdornmentEasel,
@@ -50,19 +51,7 @@ export const HUB_PROSE_COMPONENT_RENDERERS: Record<
       },
     ],
   }),
-  Letters: createPluginCardNodeRenderer({
-    title: "Letters Board & Dialog",
-    subtitle:
-      "Shows the write-to-steve button & dialog (when open) plus published replies",
-    fields: [
-      { label: "Dialog heading", prop: "heading", fallback: "dear steve," },
-      {
-        label: "Button label",
-        prop: "buttonLabel",
-        fallback: "write to steve",
-      },
-    ],
-  }),
+  Letters: renderLettersNode,
   SlidesDeck: createPluginCardNodeRenderer({
     title: "Slides Deck",
     subtitle: "Embeds a published slide deck with link to fullscreen view",

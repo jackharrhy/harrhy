@@ -68,7 +68,8 @@ export const lettersPlugin = defineSitePlugin({
       description:
         "Public letter submission form and published grouped replies",
       defaultProps: {
-        heading: "Write a letter to Steve",
+        heading: "dear steve,",
+        buttonLabel: "write to steve",
       },
     },
   ],

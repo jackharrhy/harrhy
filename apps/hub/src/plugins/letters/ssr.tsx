@@ -1,4 +1,5 @@
 import { css, type Handle } from "remix/component";
+import { LETTER_FONT_LABELS, parseLettersConfig } from "./config.ts";
 import {
   LETTER_FONTS,
   type LetterIssueRow,
@@ -118,6 +119,9 @@ const lettersSectionStyles = css({
     "@media (max-width: 520px)": {
       gridTemplateColumns: "1fr",
     },
+  },
+  "& .field-row[data-single='true']": {
+    gridTemplateColumns: "1fr",
   },
   "& input[type='text'], & input[type='email'], & textarea, & select": {
     font: "inherit",
@@ -275,12 +279,6 @@ const lettersSectionStyles = css({
   },
 });
 
-const FONT_LABELS: Record<(typeof LETTER_FONTS)[number], string> = {
-  handwritten: "Handwritten",
-  book: "Book",
-  plain: "Plain",
-};
-
 export function LettersPublic(
   handle: Handle<{
     props: Record<string, string>;
@@ -294,8 +292,7 @@ export function LettersPublic(
 ) {
   return () => {
     const { props, ctx } = handle.props;
-    const heading = props.heading || "dear steve,";
-    const buttonLabel = props.buttonLabel || "write to steve";
+    const cfg = parseLettersConfig(props);
     const sent = ctx.searchParams?.get("letterSent") === "1";
     const err = ctx.searchParams?.get("letterError") ?? "";
     const returnTo = ctx.routeId === "home" ? "/" : `/${ctx.routeId}`;
@@ -325,11 +322,11 @@ export function LettersPublic(
               className="write-trigger"
               popoverTarget={DIALOG_ID}
             >
-              {buttonLabel}
+              {cfg.buttonLabel}
             </button>
             {sent && (
               <p className="form-notice" role="status">
-                letter sent — thank you.
+                {cfg.sentNotice}
               </p>
             )}
             {err && (
@@ -340,7 +337,7 @@ export function LettersPublic(
 
             <div id={DIALOG_ID} popover="auto" className="letter-dialog">
               <div className="dialog-head">
-                <h2>{heading}</h2>
+                <h2>{cfg.heading}</h2>
                 <button
                   type="button"
                   className="dialog-close"
@@ -363,92 +360,111 @@ export function LettersPublic(
                   />
                 </label>
                 <label className="field">
-                  letter
+                  {cfg.letterLabel}
                   <textarea
                     name="body"
                     rows={6}
                     required
                     maxLength={10000}
-                    placeholder="Dear Steve…"
+                    placeholder={cfg.letterPlaceholder}
                   />
                 </label>
-                <div className="field-row">
+                <div
+                  className="field-row"
+                  data-single={!cfg.showEmail ? "true" : undefined}
+                >
                   <label className="field">
-                    name
+                    {cfg.nameLabel}
                     <input type="text" name="author" required maxLength={120} />
                   </label>
-                  <label className="field">
-                    email (optional, private)
-                    <input type="email" name="email" maxLength={200} />
-                  </label>
+                  {cfg.showEmail && (
+                    <label className="field">
+                      {cfg.emailLabel}
+                      <input type="email" name="email" maxLength={200} />
+                    </label>
+                  )}
                 </div>
-                <label className="field">
-                  font
-                  <select name="fontKey" value="handwritten">
-                    {LETTER_FONTS.map((key) => (
-                      <option key={key} value={key}>
-                        {FONT_LABELS[key]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="permission">
-                  <input
-                    type="checkbox"
-                    name="canPublish"
-                    value="1"
-                    defaultChecked
-                  />
-                  <span>Steve may publish this letter and my name.</span>
-                </label>
+                {cfg.showFontPicker ? (
+                  <label className="field">
+                    {cfg.fontLabel}
+                    <select name="fontKey" value={cfg.defaultFont}>
+                      {LETTER_FONTS.map((key) => (
+                        <option key={key} value={key}>
+                          {LETTER_FONT_LABELS[key]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <input type="hidden" name="fontKey" value={cfg.defaultFont} />
+                )}
+                {cfg.showPermission ? (
+                  <label className="permission">
+                    <input
+                      type="checkbox"
+                      name="canPublish"
+                      value="1"
+                      defaultChecked={cfg.permissionDefault}
+                    />
+                    <span>{cfg.permissionLabel}</span>
+                  </label>
+                ) : cfg.permissionDefault ? (
+                  <input type="hidden" name="canPublish" value="1" />
+                ) : null}
                 <button type="submit" className="send-btn">
-                  send letter
+                  {cfg.submitLabel}
                 </button>
               </form>
             </div>
           </div>
         )}
 
-        <section className="letters-list" aria-label="Letters from Steve">
-          <h2>letters from steve</h2>
-          {publishedIssues.length === 0 ? (
-            <p className="empty">none yet.</p>
-          ) : (
-            publishedIssues.map((issue) => {
-              const letters = submissionsByIssue.get(issue.id) ?? [];
-              return (
-                <article key={issue.id} className="issue-card">
-                  <header className="issue-header">
-                    <h3>{issue.title}</h3>
-                    {issue.published_at && (
-                      <span className="issue-date">
-                        {new Date(issue.published_at).toLocaleDateString(
-                          "en-CA",
+        {cfg.showBoard && (
+          <section className="letters-list" aria-label={cfg.boardHeading}>
+            <h2>{cfg.boardHeading}</h2>
+            {publishedIssues.length === 0 ? (
+              cfg.emptyText ? (
+                <p className="empty">{cfg.emptyText}</p>
+              ) : null
+            ) : (
+              publishedIssues.map((issue) => {
+                const letters = submissionsByIssue.get(issue.id) ?? [];
+                return (
+                  <article key={issue.id} className="issue-card">
+                    <header className="issue-header">
+                      <h3>{issue.title}</h3>
+                      {issue.published_at && (
+                        <span className="issue-date">
+                          {new Date(issue.published_at).toLocaleDateString(
+                            "en-CA",
+                          )}
+                        </span>
+                      )}
+                    </header>
+                    {letters.map((letter) => (
+                      <blockquote
+                        key={letter.id}
+                        className="letter-quote"
+                        data-font={letter.font_key}
+                      >
+                        <p>{letter.body}</p>
+                        <footer>— {letter.author}</footer>
+                      </blockquote>
+                    ))}
+                    {issue.response && (
+                      <>
+                        <p className="steve-reply">{issue.response}</p>
+                        {cfg.replySignature && (
+                          <strong>{cfg.replySignature}</strong>
                         )}
-                      </span>
+                      </>
                     )}
-                  </header>
-                  {letters.map((letter) => (
-                    <blockquote
-                      key={letter.id}
-                      className="letter-quote"
-                      data-font={letter.font_key}
-                    >
-                      <p>{letter.body}</p>
-                      <footer>— {letter.author}</footer>
-                    </blockquote>
-                  ))}
-                  {issue.response && (
-                    <>
-                      <p className="steve-reply">{issue.response}</p>
-                      <strong>Steve</strong>
-                    </>
-                  )}
-                </article>
-              );
-            })
-          )}
-        </section>
+                  </article>
+                );
+              })
+            )}
+          </section>
+        )}
       </div>
     );
   };

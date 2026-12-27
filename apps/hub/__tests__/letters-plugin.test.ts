@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { OrbAuthError, OrbRuntime } from "@harrhy/orbit";
+import { createElement } from "remix/component";
+import { renderToString } from "remix/component/server";
 import { brandOrigin } from "../src/brand.ts";
 import { resolveHostTarget } from "../src/env.ts";
 import { lettersPlugin } from "../src/plugins/letters/index.tsx";
+import { LettersPublic } from "../src/plugins/letters/ssr.tsx";
 import {
   LettersOrb,
   type LetterIssueRow,
@@ -194,4 +197,67 @@ test("LettersOrb starts closed, enforces authz, accepts letters when open, and p
   } finally {
     db.close();
   }
+});
+
+test("LettersPublic honors all copy overrides and dialog/board feature toggles", async () => {
+  const customHtml = await renderToString(
+    createElement(LettersPublic, {
+      props: {
+        buttonLabel: "drop a note",
+        heading: "hi steve,",
+        letterLabel: "your note",
+        letterPlaceholder: "Say hi…",
+        nameLabel: "signed",
+        submitLabel: "post it",
+        sentNotice: "got it!",
+        showEmail: "false",
+        showFontPicker: "false",
+        defaultFont: "book",
+        showPermission: "false",
+        permissionDefault: "false",
+        showBoard: "false",
+      },
+      ctx: {
+        routeId: "home",
+        searchParams: new URLSearchParams("letterSent=1"),
+        isPreview: true,
+      },
+    }),
+  );
+
+  assert.match(customHtml, /drop a note/);
+  assert.match(customHtml, /hi steve,/);
+  assert.match(customHtml, /your note/);
+  assert.match(customHtml, /placeholder="Say hi…"/);
+  assert.match(customHtml, /signed/);
+  assert.match(customHtml, /post it/);
+  assert.match(customHtml, /got it!/);
+  assert.doesNotMatch(customHtml, /type="email"/);
+  assert.doesNotMatch(customHtml, /<select/);
+  assert.match(
+    customHtml,
+    /<input[^>]*type="hidden"[^>]*name="fontKey"[^>]*value="book"/,
+  );
+  assert.doesNotMatch(customHtml, /name="canPublish"/);
+  assert.doesNotMatch(customHtml, /<section[^>]*class="letters-list"/);
+
+  const boardHtml = await renderToString(
+    createElement(LettersPublic, {
+      props: {
+        boardHeading: "past correspondence",
+        emptyText: "check back soon.",
+        replySignature: "— S.",
+      },
+      ctx: {
+        routeId: "home",
+        isPreview: true,
+      },
+    }),
+  );
+
+  assert.match(boardHtml, /past correspondence/);
+  assert.match(boardHtml, /check back soon\./);
+  assert.match(boardHtml, /type="email"/);
+  assert.match(boardHtml, /<select[^>]*name="fontKey"/);
+  assert.match(boardHtml, /name="canPublish"/);
 });
