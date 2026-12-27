@@ -392,12 +392,10 @@ function RisoImageNodeView(
                     let delta = angle - rotateStartAngle;
                     if (delta > 180) delta -= 360;
                     if (delta < -180) delta += 360;
-                    let next = Math.max(
-                      -45,
-                      Math.min(45, rotateBaseDeg + delta),
-                    );
+                    let next = rotateBaseDeg + delta;
+                    next = ((((next + 180) % 360) + 360) % 360) - 180;
                     if (e.shiftKey) {
-                      next = Math.round(next / 5) * 5;
+                      next = Math.round(next / 15) * 15;
                     } else if (Math.abs(next) < 0.6) {
                       next = 0;
                     } else {
