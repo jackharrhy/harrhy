@@ -62,11 +62,13 @@ test("api.harrhy.xyz serves collapsible docs, enforces custom User-Agent, and su
   });
   assert.equal(htmlRes.status, 200);
   const html = await htmlRes.text();
-  assert.match(html, /Harrhy API/);
+  assert.match(html, /api\.harrhy\.xyz/);
+  assert.match(html, /data-nav-domain="cameras"/);
   assert.match(html, /data-domain-section="cameras"/);
   assert.match(html, /data-notify-domain="cameras"/);
+  assert.match(html, /apps\/hub\/src\/feeds\/cameras\.ts/);
   assert.match(html, /id="api-notify-dialog"/);
-  assert.match(html, /Custom User-Agent required/);
+  assert.match(html, /scripts only:/);
   assert.match(html, /<code>\/plows\/vehicles<\/code>/);
   assert.match(html, /<code>\/cameras<\/code>/);
   assert.match(html, /<code>\/cameras\/frames\/\*<\/code>/);
@@ -99,7 +101,7 @@ test("api.harrhy.xyz serves collapsible docs, enforces custom User-Agent, and su
   const llms = await (
     await apiFetch("/llms.txt", { headers: { "User-Agent": BROWSER_UA } })
   ).text();
-  assert.match(llms, /# Harrhy API/);
+  assert.match(llms, /# api\.harrhy\.xyz/);
   assert.match(llms, /GET \/plows\/vehicles\./);
   assert.match(llms, /GET \/roads\/events\./);
   assert.match(llms, /GET \/power\/outages\./);

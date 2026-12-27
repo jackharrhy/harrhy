@@ -43,6 +43,8 @@ export interface ApiEndpoint {
 interface ApiGroup {
   readonly id: string;
   readonly title: string;
+  readonly description: string;
+  readonly sourcePath: string;
   readonly endpoints: readonly ApiEndpoint[];
 }
 
@@ -70,6 +72,9 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
   {
     id: "plows",
     title: "Plows",
+    description:
+      "live avl positions and up to 7 days of cleaned vehicle trails across municipal and provincial snowplow feeds.",
+    sourcePath: "apps/hub/src/plow/sources.ts",
     endpoints: [
       {
         id: "list-vehicles",
@@ -210,6 +215,9 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
   {
     id: "cameras",
     title: "Cameras",
+    description:
+      "511 nl highway cameras and ntv webcams with live stills, hls streams, and a rolling archive of frames stored every 30 minutes.",
+    sourcePath: "apps/hub/src/feeds/cameras.ts",
     endpoints: [
       {
         id: "list-cameras",
@@ -428,6 +436,9 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
   {
     id: "roads",
     title: "Roads",
+    description:
+      "normalized 511 nl winter road conditions and road events as geojson.",
+    sourcePath: "apps/hub/src/plow/roads.ts",
     endpoints: [
       {
         id: "road-conditions",
@@ -513,6 +524,9 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
   {
     id: "streets",
     title: "St. John's streets",
+    description:
+      "city of st. john's street segments matched against plow trails so you can query when a street was last plowed, plus snow-removal notices.",
+    sourcePath: "apps/hub/src/feeds/streets.ts",
     endpoints: [
       {
         id: "street-passes",
@@ -632,6 +646,9 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
   {
     id: "closures",
     title: "Closures",
+    description:
+      "nl school closures, storm notices, and historical closure counts over time.",
+    sourcePath: "apps/hub/src/feeds/closures.ts",
     endpoints: [
       {
         id: "closures",
@@ -714,6 +731,9 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
   {
     id: "ferries",
     title: "Ferries",
+    description:
+      "provincial ferry terminal statuses pulled from 511 nl as geojson.",
+    sourcePath: "apps/hub/src/plow/roads.ts",
     endpoints: [
       {
         id: "ferries",
@@ -752,6 +772,9 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
   {
     id: "weather",
     title: "Weather",
+    description:
+      "eccc conditions, active alert polygons, radar frame timestamps, and hourly forecast grids.",
+    sourcePath: "apps/hub/src/feeds/weather.ts",
     endpoints: [
       {
         id: "weather",
@@ -796,6 +819,9 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
   {
     id: "power",
     title: "Power",
+    description:
+      "newfoundland power live outages plus historical outage logs by area.",
+    sourcePath: "apps/hub/src/feeds/power.ts",
     endpoints: [
       {
         id: "power",
@@ -869,6 +895,9 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
   {
     id: "transit",
     title: "Transit",
+    description:
+      "st. john's metrobus live positions joined with gtfs routes and historical schedule lateness.",
+    sourcePath: "apps/hub/src/feeds/transit.ts",
     endpoints: [
       {
         id: "transit",
@@ -927,6 +956,9 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
   {
     id: "mcp",
     title: "MCP",
+    description:
+      "streamable http mcp server exposing plow proximity and recent street-pass tools.",
+    sourcePath: "apps/hub/src/routers/plow/mcp.ts",
     endpoints: [
       {
         id: "mcp",
@@ -1154,9 +1186,9 @@ export function requestSnippets(
 /** The /llms.txt body for api.harrhy.xyz, generated from the same docs. */
 export function publicApiLlmsTxt(origin: string): string {
   return [
-    "# Harrhy API",
+    "# api.harrhy.xyz",
     "",
-    "> Public Newfoundland & Labrador civic data APIs: snowplows, highway and NTV cameras, winter road conditions, ECCC weather, Newfoundland Power outages, Metrobus transit, school closures, and ferries.",
+    "> APIs built from data my services already collect, cleaned up and archived in case anyone finds them useful. Custom User-Agent header required on data endpoints.",
     "",
     `Docs: ${origin}/. No API contract: ${PLOW_API_NOTICE}`,
     "",

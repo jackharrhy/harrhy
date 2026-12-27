@@ -15,6 +15,8 @@ import {
 import { plowRoutes } from "../../plow/routes.ts";
 import { PlowShell, SITE_TITLE, SOURCE_URL } from "./shell.tsx";
 
+const REPO_BLOB_BASE = "https://github.com/jackharrhy/harrhy/blob/main/";
+
 const highlighted = new Map<string, readonly CodeToken[]>();
 /** Highlighting is pure and the docs are static, so each snippet is done once. */
 function tokensFor(source: string, language: string): readonly CodeToken[] {
@@ -34,8 +36,7 @@ const docsRootStyles = css({
   fontSize: "0.9375rem",
   lineHeight: 1.6,
   "& a": { color: tokens.accent },
-  "& code": { fontFamily: tokens.font.mono, fontSize: "0.875em" },
-  // One language picker drives every example on the page (no JS needed).
+  "& code": { fontFamily: tokens.font.mono, fontSize: "0.85em" },
   ...Object.fromEntries(
     SNIPPET_LANGUAGES.map((l) => [
       `&:has(#lang-${l.id}:checked) [data-lang]:not([data-lang='${l.id}'])`,
@@ -51,27 +52,38 @@ const docsTopStyles = css({
   display: "flex",
   alignItems: "center",
   gap: space(2),
-  height: "3.25rem",
-  padding: `0 ${space(2)}`,
+  height: "3rem",
+  padding: `0 ${space(2.5)}`,
   background: tokens.surface,
   borderBottom: `1px solid ${tokens.border}`,
-  "& strong": { fontSize: "0.9375rem", whiteSpace: "nowrap" },
+  "& strong": {
+    fontFamily: tokens.font.mono,
+    fontSize: "0.875rem",
+    fontWeight: 600,
+    whiteSpace: "nowrap",
+  },
   "& [data-spacer]": { flex: 1 },
-  "& > a": { fontSize: "0.875rem" },
+  "& > a": {
+    fontSize: "0.8125rem",
+    color: tokens.muted,
+    textDecoration: "none",
+  },
+  "& > a:hover": { color: tokens.ink },
   "@media (max-width: 720px)": {
     gap: space(1),
     padding: `0 ${space(1.5)}`,
-    "& [data-base]": { display: "none" },
   },
 });
 
 const langPickerStyles = css({
   display: "flex",
-  border: `1px solid ${tokens.control.border}`,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "3px",
+  overflow: "hidden",
   "& input": { position: "absolute", opacity: 0, pointerEvents: "none" },
   "& label": {
-    padding: `${space(0.375)} ${space(1)}`,
-    fontSize: "0.8125rem",
+    padding: `${space(0.25)} ${space(0.875)}`,
+    fontSize: "0.75rem",
     color: tokens.muted,
     cursor: "pointer",
   },
@@ -88,183 +100,284 @@ const langPickerStyles = css({
 
 const docsLayoutStyles = css({
   display: "grid",
-  gridTemplateColumns: "15rem minmax(0, 1fr)",
+  gridTemplateColumns: "14.5rem minmax(0, 1fr)",
   "@media (max-width: 960px)": { gridTemplateColumns: "minmax(0, 1fr)" },
 });
 
 const docsNavStyles = css({
   position: "sticky",
-  top: "3.25rem",
+  top: "3rem",
   alignSelf: "start",
-  maxHeight: "calc(100dvh - 3.25rem)",
+  maxHeight: "calc(100dvh - 3rem)",
   overflowY: "auto",
   padding: `${space(2)} ${space(1.5)}`,
   borderRight: `1px solid ${tokens.border}`,
-  fontSize: "0.875rem",
-  "& p": {
-    margin: `${space(1.5)} 0 ${space(0.5)}`,
-    fontSize: "0.6875rem",
-    fontWeight: 600,
-    letterSpacing: "0.06em",
-    textTransform: "uppercase",
-    color: tokens.muted,
-  },
-  "& p:first-child": { marginTop: 0 },
+  fontSize: "0.8125rem",
   "& ul": { listStyle: "none", margin: 0, padding: 0 },
   "& a": {
     display: "flex",
     alignItems: "center",
-    gap: space(0.75),
-    padding: `${space(0.25)} 0`,
-    color: tokens.ink,
+    gap: space(0.5),
+    padding: `${space(0.25)} ${space(0.5)}`,
+    borderRadius: "3px",
+    color: tokens.muted,
     textDecoration: "none",
   },
-  "& a:hover": { color: tokens.accent },
+  "& a:hover": { color: tokens.ink },
+  "& a[data-active='true']": {
+    color: tokens.ink,
+    fontWeight: 600,
+    background: "#f1f5f9",
+  },
   "@media (max-width: 960px)": { display: "none" },
 });
 
+const navTopLinksStyles = css({
+  marginBottom: space(1.5),
+  paddingBottom: space(1),
+  borderBottom: `1px solid ${tokens.border}`,
+});
+
 const navGroupStyles = css({
-  marginTop: space(1),
-  "&:first-of-type": { marginTop: space(1.5) },
+  marginTop: space(0.5),
   "& > summary": {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: space(0.75),
-    padding: `${space(0.375)} 0`,
-    fontSize: "0.75rem",
-    fontWeight: 600,
-    letterSpacing: "0.05em",
-    textTransform: "uppercase",
+    gap: space(0.5),
+    padding: `${space(0.375)} ${space(0.5)}`,
+    fontSize: "0.8125rem",
+    fontWeight: 500,
     color: tokens.muted,
     cursor: "pointer",
     listStyle: "none",
     userSelect: "none",
+    borderRadius: "3px",
   },
   "& > summary::-webkit-details-marker": { display: "none" },
   "& > summary:hover": { color: tokens.ink },
+  "&[open] > summary": { color: tokens.ink, fontWeight: 600 },
   "& > summary [data-count]": {
     fontFamily: tokens.font.mono,
     fontSize: "0.6875rem",
-    fontWeight: 500,
     color: tokens.muted,
+    fontWeight: 400,
   },
-  "&[open] > summary": { color: tokens.ink },
   "& > ul": {
     paddingLeft: space(0.5),
-    paddingBottom: space(0.5),
+    marginTop: space(0.25),
+    marginBottom: space(0.75),
   },
 });
 
-const domainDetailsStyles = css({
+const docsMainStyles = css({
+  minWidth: 0,
+  "& h1": {
+    margin: `0 0 ${space(1.25)}`,
+    fontSize: "1.5rem",
+    fontWeight: 600,
+    lineHeight: 1.25,
+  },
+  "& h2": {
+    margin: `0 0 ${space(0.75)}`,
+    fontSize: "1.25rem",
+    fontWeight: 600,
+    lineHeight: 1.3,
+  },
+  "& h3": {
+    margin: `0 0 ${space(0.5)}`,
+    fontSize: "1rem",
+    fontWeight: 600,
+    lineHeight: 1.35,
+  },
+  "& p": { margin: `0 0 ${space(1)}`, maxWidth: "40rem" },
+  "& pre": { background: "#f8fafc", maxHeight: "22rem" },
+  "& figure + figure, & [data-lang] + figure, & figure + [data-lang]": {
+    marginTop: space(1.25),
+  },
+});
+
+const introSectionStyles = css({
+  padding: `${space(3.5)} ${space(3.5)} ${space(3)}`,
   borderBottom: `1px solid ${tokens.border}`,
-  "& > summary": {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: space(1.5),
-    padding: `${space(1.75)} ${space(3)}`,
-    cursor: "pointer",
-    listStyle: "none",
-    userSelect: "none",
-    background: tokens.surface,
-    "@media (max-width: 720px)": {
-      padding: `${space(1.5)} ${space(1.5)}`,
-    },
-  },
-  "& > summary::-webkit-details-marker": { display: "none" },
-  "& > summary:hover": { background: "#f8fafc" },
-  "&[open] > summary": {
-    borderBottom: `1px solid ${tokens.border}`,
-    background: "#f8fafc",
-  },
-  "& > div > section": {
-    padding: space(3),
-    borderBottom: `1px solid ${tokens.border}`,
-    scrollMarginTop: "3.25rem",
-    "@media (max-width: 720px)": {
-      padding: `${space(2)} ${space(1.5)}`,
-    },
-  },
-  "& > div > section:last-child": {
-    borderBottom: "none",
+  scrollMarginTop: "3rem",
+  "@media (max-width: 720px)": {
+    padding: `${space(2)} ${space(1.5)}`,
   },
 });
 
-const domainTitleWrapStyles = css({
+const domainSectionStyles = css({
+  padding: `${space(3.5)} ${space(3.5)} ${space(2.5)}`,
+  borderBottom: `2px solid ${tokens.border}`,
+  scrollMarginTop: "3rem",
+  "@media (max-width: 720px)": {
+    padding: `${space(2.5)} ${space(1.5)} ${space(2)}`,
+  },
+});
+
+const domainHeaderStyles = css({
+  marginBottom: space(2.5),
+  paddingBottom: space(2),
+  borderBottom: `1px solid ${tokens.border}`,
+});
+
+const domainHeadingRowStyles = css({
+  display: "flex",
+  alignItems: "baseline",
+  flexWrap: "wrap",
+  gap: `${space(0.5)} ${space(1.25)}`,
+  marginBottom: space(0.5),
+  "& h2": { margin: 0 },
+  "& code": { color: tokens.muted, fontSize: "0.875rem" },
+  "& a": {
+    fontFamily: tokens.font.mono,
+    fontSize: "0.75rem",
+    color: tokens.muted,
+    textDecoration: "none",
+    marginLeft: "auto",
+  },
+  "& a:hover": { color: tokens.accent, textDecoration: "underline" },
+  "@media (max-width: 720px)": {
+    "& a": { marginLeft: 0 },
+  },
+});
+
+const domainDescStyles = css({
+  margin: `0 0 ${space(1.25)}`,
+  color: tokens.muted,
+  fontSize: "0.9375rem",
+});
+
+const usingBannerStyles = css({
   display: "flex",
   alignItems: "center",
-  gap: space(1),
+  justifyContent: "space-between",
   flexWrap: "wrap",
-  minWidth: 0,
-  "& [data-chevron]": {
-    display: "inline-block",
-    fontSize: "0.75rem",
-    color: tokens.muted,
-    transition: "transform 120ms ease",
-  },
-  "details[open] > summary & [data-chevron]": {
-    transform: "rotate(90deg)",
-  },
-  "& strong": {
-    fontSize: "1.0625rem",
-    fontWeight: 600,
-    color: tokens.ink,
-  },
-  "& code": {
-    fontSize: "0.75rem",
-    color: tokens.muted,
-    background: "#f1f5f9",
-    padding: `0.1rem ${space(0.5)}`,
-  },
-  "& [data-count]": {
+  gap: space(1.25),
+  padding: `${space(0.875)} ${space(1.25)}`,
+  background: "#f8fafc",
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "4px",
+  maxWidth: "46rem",
+  "& span": {
     fontSize: "0.8125rem",
     color: tokens.muted,
   },
-});
-
-const notifyTriggerStyles = css({
-  flex: "0 0 auto",
-  fontFamily: tokens.font.ui,
-  fontSize: "0.75rem",
-  fontWeight: 500,
-  padding: `${space(0.375)} ${space(0.875)}`,
-  background: tokens.surface,
-  color: tokens.ink,
-  border: `1px solid ${tokens.control.border}`,
-  cursor: "pointer",
-  "&:hover": {
+  "& button": {
+    flex: "0 0 auto",
+    fontFamily: tokens.font.ui,
+    fontSize: "0.8125rem",
+    fontWeight: 500,
+    padding: `${space(0.375)} ${space(1)}`,
+    background: tokens.surface,
+    color: tokens.ink,
+    border: `1px solid ${tokens.control.border}`,
+    borderRadius: "3px",
+    cursor: "pointer",
+  },
+  "& button:hover": {
     background: tokens.selectedSurface,
     color: tokens.selectedInk,
     borderColor: tokens.selectedSurface,
   },
 });
 
+const endpointBlockStyles = css({
+  padding: `${space(2)} 0`,
+  borderBottom: `1px solid ${tokens.border}`,
+  scrollMarginTop: "3.5rem",
+  "&:first-of-type": { paddingTop: 0 },
+  "&:last-of-type": { borderBottom: "none", paddingBottom: 0 },
+});
+
+const endpointGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+  gap: space(3),
+  alignItems: "start",
+  "@media (max-width: 1180px)": { gridTemplateColumns: "minmax(0, 1fr)" },
+});
+
+const endpointLineStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: space(0.75),
+  margin: `0 0 ${space(1)}`,
+  "& code": { fontSize: "0.875rem", fontWeight: 500 },
+});
+
+const methodStyles = css({
+  fontFamily: tokens.font.mono,
+  fontSize: "0.6875rem",
+  fontWeight: 600,
+  color: "#1d4ed8",
+  "&[data-method='POST']": { color: "#15803d" },
+  "&[data-method='WS']": { color: "#7c3aed" },
+});
+
+const paramTableStyles = css({
+  width: "100%",
+  borderCollapse: "collapse",
+  fontSize: "0.8125rem",
+  marginTop: space(1),
+  marginBottom: space(1),
+  "& td": {
+    verticalAlign: "top",
+    padding: `${space(0.5)} ${space(1)} ${space(0.5)} 0`,
+    borderTop: `1px solid ${tokens.border}`,
+  },
+  "& td:first-child": { whiteSpace: "nowrap" },
+  "& [data-type]": {
+    fontFamily: tokens.font.mono,
+    fontSize: "0.75rem",
+    color: tokens.muted,
+  },
+  "& [data-required]": {
+    marginLeft: space(0.5),
+    fontSize: "0.6875rem",
+    fontWeight: 600,
+    color: "#b45309",
+  },
+});
+
+const returnsLineStyles = css({
+  fontSize: "0.875rem",
+  color: tokens.muted,
+  margin: `${space(0.75)} 0 0`,
+});
+
+const metaLinksStyles = css({
+  marginTop: space(1.5),
+  fontSize: "0.8125rem",
+  color: tokens.muted,
+});
+
 const notifyDialogStyles = css({
-  width: "min(26rem, calc(100vw - 2rem))",
+  width: "min(25rem, calc(100vw - 2rem))",
   padding: space(2.5),
   border: `1px solid ${tokens.border}`,
+  borderRadius: "4px",
   background: tokens.surface,
   color: tokens.ink,
   fontFamily: tokens.font.ui,
-  boxShadow: "0 20px 50px rgba(0, 0, 0, 0.18)",
+  boxShadow: "0 20px 50px rgba(0, 0, 0, 0.16)",
   "&::backdrop": {
-    background: "rgba(15, 23, 42, 0.45)",
+    background: "rgba(15, 23, 42, 0.4)",
   },
   "& h2": {
     margin: `0 0 ${space(0.75)}`,
-    fontSize: "1.125rem",
+    fontSize: "1.0625rem",
   },
   "& p": {
     margin: `0 0 ${space(1.5)}`,
-    fontSize: "0.875rem",
+    fontSize: "0.8125rem",
     color: tokens.muted,
     lineHeight: 1.5,
   },
   "& label": {
     display: "block",
     fontSize: "0.8125rem",
-    fontWeight: 600,
+    fontWeight: 500,
     marginBottom: space(1.25),
   },
   "& input": {
@@ -278,6 +391,7 @@ const notifyDialogStyles = css({
     color: tokens.ink,
     background: tokens.surface,
     border: `1px solid ${tokens.control.border}`,
+    borderRadius: "3px",
   },
   "& [data-actions]": {
     display: "flex",
@@ -289,8 +403,9 @@ const notifyDialogStyles = css({
     fontFamily: tokens.font.ui,
     fontSize: "0.8125rem",
     fontWeight: 500,
-    padding: `${space(0.5)} ${space(1.25)}`,
+    padding: `${space(0.5)} ${space(1.125)}`,
     border: `1px solid ${tokens.control.border}`,
+    borderRadius: "3px",
     background: tokens.surface,
     color: tokens.ink,
     cursor: "pointer",
@@ -308,22 +423,72 @@ const notifyDialogStyles = css({
 });
 
 const API_DOCS_CLIENT_JS = `(() => {
-  const openForHash = (hash) => {
-    if (!hash || hash.length < 2) return;
-    const target = document.getElementById(hash.slice(1));
-    if (!target) return;
-    const details = target.closest('details[data-domain-section]');
-    if (details) details.open = true;
+  const navGroups = Array.from(document.querySelectorAll('details[data-nav-domain]'));
+  const navLinks = Array.from(document.querySelectorAll('nav[data-api-nav] a[href^="#"]'));
+
+  const setActiveDomain = (domainId) => {
+    for (const d of navGroups) {
+      d.open = d.getAttribute('data-nav-domain') === domainId;
+    }
   };
-  openForHash(location.hash);
-  window.addEventListener('hashchange', () => openForHash(location.hash));
+
+  const setActiveLink = (id) => {
+    for (const a of navLinks) {
+      a.setAttribute('data-active', a.getAttribute('href') === '#' + id ? 'true' : 'false');
+    }
+  };
+
+  const syncForHash = (hash) => {
+    if (!hash || hash.length < 2) return;
+    const id = hash.slice(1);
+    const el = document.getElementById(id);
+    if (!el) return;
+    const domain = el.closest('[data-domain-section]');
+    if (domain) setActiveDomain(domain.getAttribute('data-domain-section'));
+    setActiveLink(id);
+  };
+
+  syncForHash(location.hash);
+  window.addEventListener('hashchange', () => syncForHash(location.hash));
+
+  if ('IntersectionObserver' in window) {
+    const sections = Array.from(document.querySelectorAll('[data-domain-section]'));
+    const domainObserver = new IntersectionObserver(
+      (entries) => {
+        let best = null;
+        for (const entry of entries) {
+          if (entry.isIntersecting && (!best || entry.boundingClientRect.top < best.boundingClientRect.top)) {
+            best = entry;
+          }
+        }
+        if (best) {
+          const id = best.target.getAttribute('data-domain-section');
+          if (id) setActiveDomain(id);
+        }
+      },
+      { rootMargin: '-15% 0px -70% 0px', threshold: 0 }
+    );
+    for (const s of sections) domainObserver.observe(s);
+
+    const endpoints = Array.from(document.querySelectorAll('[data-endpoint-id]'));
+    const epObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            const id = entry.target.getAttribute('data-endpoint-id');
+            if (id) setActiveLink(id);
+            break;
+          }
+        }
+      },
+      { rootMargin: '-12% 0px -75% 0px', threshold: 0 }
+    );
+    for (const ep of endpoints) epObserver.observe(ep);
+  }
+
   document.addEventListener('click', (ev) => {
-    const link = ev.target instanceof Element ? ev.target.closest('a[href^="#"]') : null;
-    if (link) openForHash(link.getAttribute('href'));
     const btn = ev.target instanceof Element ? ev.target.closest('button[data-notify-domain]') : null;
     if (!btn) return;
-    ev.preventDefault();
-    ev.stopPropagation();
     const dlg = document.getElementById('api-notify-dialog');
     if (!(dlg instanceof HTMLDialogElement)) return;
     const domain = btn.getAttribute('data-notify-domain') || '';
@@ -332,10 +497,11 @@ const API_DOCS_CLIENT_JS = `(() => {
     const heading = dlg.querySelector('[data-dialog-title]');
     const status = dlg.querySelector('[data-status]');
     if (domainInput instanceof HTMLInputElement) domainInput.value = domain;
-    if (heading) heading.textContent = 'Using the ' + title + ' API?';
+    if (heading) heading.textContent = 'using ' + title.toLowerCase() + '?';
     if (status) status.textContent = '';
     dlg.showModal();
   });
+
   const dlg = document.getElementById('api-notify-dialog');
   if (dlg instanceof HTMLDialogElement) {
     const cancel = dlg.querySelector('[data-cancel]');
@@ -350,7 +516,7 @@ const API_DOCS_CLIENT_JS = `(() => {
         const status = dlg.querySelector('[data-status]');
         const submit = form.querySelector('button[type="submit"]');
         if (submit instanceof HTMLButtonElement) submit.disabled = true;
-        if (status) status.textContent = 'Sending…';
+        if (status) status.textContent = 'sending…';
         try {
           const data = Object.fromEntries(new FormData(form).entries());
           const res = await fetch('/notify', {
@@ -360,15 +526,15 @@ const API_DOCS_CLIENT_JS = `(() => {
           });
           const body = await res.json().catch(() => ({}));
           if (!res.ok) {
-            if (status) status.textContent = body.error || 'Could not save subscription.';
+            if (status) status.textContent = body.error || 'could not save subscription.';
           } else if (body.status === 'confirmed') {
-            if (status) status.textContent = "You're already on this API's update list.";
+            if (status) status.textContent = "you're already on this list.";
           } else {
-            if (status) status.textContent = 'Check your email to confirm.';
+            if (status) status.textContent = 'check your email to confirm.';
             form.reset();
           }
         } catch {
-          if (status) status.textContent = 'Network error — try again.';
+          if (status) status.textContent = 'network error, try again.';
         } finally {
           if (submit instanceof HTMLButtonElement) submit.disabled = false;
         }
@@ -377,110 +543,6 @@ const API_DOCS_CLIENT_JS = `(() => {
   }
 })();`;
 
-const docsMainStyles = css({
-  minWidth: 0,
-  "& > section": {
-    padding: space(3),
-    borderBottom: `1px solid ${tokens.border}`,
-    scrollMarginTop: "3.25rem",
-  },
-  "& h1": { margin: `0 0 ${space(1)}`, fontSize: "1.75rem", lineHeight: 1.2 },
-  "& h2": { margin: `0 0 ${space(1)}`, fontSize: "1.25rem" },
-  "& h3": {
-    margin: `${space(2)} 0 ${space(0.75)}`,
-    fontSize: "0.75rem",
-    letterSpacing: "0.06em",
-    textTransform: "uppercase",
-    color: tokens.muted,
-  },
-  "& p": { margin: `0 0 ${space(1)}`, maxWidth: "42rem" },
-  "& pre": { background: "#f6f8fa", maxHeight: "24rem" },
-  "& figure + figure, & [data-lang] + figure, & figure + [data-lang]": {
-    marginTop: space(1.5),
-  },
-  "@media (max-width: 720px)": {
-    "& > section": { padding: `${space(2)} ${space(1.5)}` },
-  },
-});
-
-/** Description on the left, request and response on the right, like most API references. */
-const endpointGridStyles = css({
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-  gap: space(3),
-  alignItems: "start",
-  "@media (max-width: 1200px)": { gridTemplateColumns: "minmax(0, 1fr)" },
-});
-
-const endpointLineStyles = css({
-  display: "flex",
-  alignItems: "center",
-  gap: space(1),
-  flexWrap: "wrap",
-  margin: `0 0 ${space(1.5)}`,
-  padding: `${space(0.75)} ${space(1)}`,
-  background: "#f6f8fa",
-  border: `1px solid ${tokens.border}`,
-  "& code": { fontSize: "0.875rem" },
-});
-
-const methodStyles = css({
-  fontFamily: tokens.font.mono,
-  fontSize: "0.6875rem",
-  fontWeight: 700,
-  letterSpacing: "0.04em",
-  minWidth: "2.5rem",
-  textAlign: "center",
-  padding: `${space(0.125)} ${space(0.5)}`,
-  color: "#ffffff",
-  background: "#1d4ed8",
-  "&[data-method='POST']": { background: "#15803d" },
-  "&[data-method='WS']": { background: "#7c3aed" },
-});
-
-const paramTableStyles = css({
-  width: "100%",
-  borderCollapse: "collapse",
-  fontSize: "0.875rem",
-  "& th": {
-    textAlign: "left",
-    fontWeight: 600,
-    color: tokens.muted,
-    fontSize: "0.75rem",
-    padding: `${space(0.5)} ${space(1)} ${space(0.5)} 0`,
-    borderBottom: `1px solid ${tokens.border}`,
-  },
-  "& td": {
-    verticalAlign: "top",
-    padding: `${space(0.75)} ${space(1)} ${space(0.75)} 0`,
-    borderBottom: `1px solid ${tokens.border}`,
-  },
-  "& td:first-child": { whiteSpace: "nowrap" },
-  "& td:first-child code": { fontWeight: 600 },
-  "& [data-type]": {
-    color: tokens.muted,
-    fontFamily: tokens.font.mono,
-    fontSize: "0.8125rem",
-  },
-  "& [data-required]": {
-    color: "#b91c1c",
-    fontSize: "0.75rem",
-    marginLeft: space(0.5),
-  },
-});
-
-const noteStyles = css({
-  margin: `${space(1.5)} 0 0`,
-  padding: `${space(1)} ${space(1.25)}`,
-  borderLeft: "3px solid #d4a514",
-  background: "#fef9e7",
-  fontSize: "0.875rem",
-  maxWidth: "42rem",
-});
-
-const gapAboveStyles = css({ marginTop: "1rem" });
-
-/** A CodeBlock highlighted as `highlight` (an @harrhy/ui/highlight language). */
 function HighlightedCode(
   handle: Handle<{
     label: string;
@@ -510,7 +572,7 @@ function Method(handle: Handle<{ method: string }>) {
   );
 }
 
-function EndpointSection(
+function EndpointBlock(
   handle: Handle<{
     endpoint: ApiEndpoint;
     origin: string;
@@ -526,44 +588,39 @@ function EndpointSection(
     const response =
       e.response === undefined ? null : JSON.stringify(e.response, null, 2);
     return (
-      <section id={e.id} aria-labelledby={`${e.id}-title`}>
+      <article
+        id={e.id}
+        data-endpoint-id={e.id}
+        mix={[endpointBlockStyles]}
+        aria-labelledby={`${e.id}-title`}
+      >
         <div mix={[endpointGridStyles]}>
           <div>
-            <h2 id={`${e.id}-title`}>{e.title}</h2>
+            <h3 id={`${e.id}-title`}>{e.title}</h3>
             <div mix={[endpointLineStyles]}>
               <Method method={e.method} />
               <code>{displayPath}</code>
             </div>
             <p>{e.summary}</p>
             {e.params?.length ? (
-              <>
-                <h3>Parameters</h3>
-                <table mix={[paramTableStyles]}>
-                  <thead>
+              <table mix={[paramTableStyles]}>
+                <tbody>
+                  {e.params.map((p) => (
                     <tr>
-                      <th scope="col">Name</th>
-                      <th scope="col">Description</th>
+                      <td>
+                        <code>{p.name}</code>
+                        {p.required ? (
+                          <span data-required>required</span>
+                        ) : null}
+                        <div data-type>{p.type}</div>
+                      </td>
+                      <td>{p.description}</td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {e.params.map((p) => (
-                      <tr>
-                        <td>
-                          <code>{p.name}</code>
-                          {p.required ? (
-                            <span data-required>required</span>
-                          ) : null}
-                          <div data-type>{p.type}</div>
-                        </td>
-                        <td>{p.description}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </>
+                  ))}
+                </tbody>
+              </table>
             ) : null}
-            <h3>Returns</h3>
-            <p>{e.returns}</p>
+            <p mix={[returnsLineStyles]}>{e.returns}</p>
           </div>
           <div>
             {snippets
@@ -588,7 +645,7 @@ function EndpointSection(
             ) : null}
           </div>
         </div>
-      </section>
+      </article>
     );
   };
 }
@@ -603,9 +660,8 @@ export function PlowApiPage(
   return () => {
     const props = handle.props;
     const isApiHost = props.mode === "api";
-    const siteTitle = isApiHost ? "Harrhy API" : `${SITE_TITLE} API`;
     const pageTitle = isApiHost
-      ? "Harrhy API · Newfoundland & Labrador Civic Data"
+      ? "api.harrhy.xyz"
       : `API reference · ${SITE_TITLE}`;
     const mapHref = isApiHost
       ? (props.plowOrigin ?? "https://plow.harrhy.xyz/")
@@ -630,8 +686,9 @@ export function PlowApiPage(
       <PlowShell title={pageTitle}>
         <div mix={[docsRootStyles]}>
           <header mix={[docsTopStyles]}>
-            <strong>{siteTitle}</strong>
-            <code data-base>{props.origin}</code>
+            <strong>
+              {isApiHost ? "api.harrhy.xyz" : `${SITE_TITLE} api`}
+            </strong>
             <span data-spacer />
             <div
               mix={[langPickerStyles]}
@@ -651,24 +708,27 @@ export function PlowApiPage(
                 </>
               ))}
             </div>
-            <a href={mapHref}>{isApiHost ? "Where the Plow" : "Map"}</a>
+            <a href={mapHref}>{isApiHost ? "plow" : "map"}</a>
           </header>
 
           <div mix={[docsLayoutStyles]}>
-            <nav mix={[docsNavStyles]} aria-label="API reference">
-              <p>Overview</p>
-              <ul>
+            <nav mix={[docsNavStyles]} data-api-nav aria-label="API reference">
+              <ul mix={[navTopLinksStyles]}>
                 <li>
-                  <a href="#introduction">Introduction</a>
+                  <a href="#introduction">intro</a>
                 </li>
                 <li>
-                  <a href="#errors">Errors</a>
+                  <a href="#errors">errors</a>
                 </li>
               </ul>
               {PLOW_API_GROUPS.map((g) => (
-                <details mix={[navGroupStyles]} open={!isApiHost}>
+                <details
+                  mix={[navGroupStyles]}
+                  data-nav-domain={g.id}
+                  open={!isApiHost}
+                >
                   <summary>
-                    <span>{g.title}</span>
+                    <span>{g.title.toLowerCase()}</span>
                     <span data-count>{g.endpoints.length}</span>
                   </summary>
                   <ul>
@@ -686,37 +746,52 @@ export function PlowApiPage(
             </nav>
 
             <main mix={[docsMainStyles]}>
-              <section id="introduction">
+              <section id="introduction" mix={[introSectionStyles]}>
                 <div mix={[endpointGridStyles]}>
                   <div>
-                    <h1>{isApiHost ? "Harrhy API" : "API reference"}</h1>
-                    <p>
-                      {isApiHost
-                        ? "Public Newfoundland & Labrador civic data for scripts, backends, and CLIs: snowplows, highway and NTV cameras, winter road conditions, ECCC weather, Newfoundland Power outages, Metrobus transit, school closures, and ferries. Responses are JSON or GeoJSON over HTTPS with no API key."
-                        : "Live and historical positions of snowplows and other winter maintenance vehicles across Newfoundland, plus highway cameras, roads, weather, power outages, transit, closures, and ferries. Responses are JSON or GeoJSON over HTTPS."}
-                    </p>
+                    <h1>{isApiHost ? "api.harrhy.xyz" : "api reference"}</h1>
                     {isApiHost ? (
-                      <p>
-                        <strong>Custom User-Agent required.</strong> Every
-                        request to a data endpoint must send a descriptive{" "}
-                        <code>User-Agent</code> header identifying your script
-                        or app (e.g. <code>my-app/1.0 (you@example.com)</code>).
-                        Missing, default browser, and generic HTTP client
-                        User-Agents return <code>403</code>.
-                      </p>
-                    ) : null}
-                    <p>
-                      Times are epoch milliseconds and coordinates are
-                      [longitude, latitude]. Responses are cached at the edge;
-                      please cache on your side too and poll no faster than
-                      every few seconds.
-                    </p>
-                    <p mix={[noteStyles]} role="note">
-                      <strong>No API contract.</strong> {PLOW_API_NOTICE}
-                    </p>
-                    <p mix={[gapAboveStyles]}>
-                      Also: <a href={plowRoutes.llmsTxt.href()}>llms.txt</a> ·{" "}
-                      <a href={SOURCE_URL}>Source</a>
+                      <>
+                        <p>
+                          here are some apis built from data my different
+                          services produce. mostly just putting this stuff back
+                          out into the world in case anyone gets use out of it.
+                        </p>
+                        <p>
+                          each section links to its implementation on github if
+                          you'd rather just see how i'm hitting the upstream
+                          apis yourself. i'm also storing more historical data
+                          and doing some cleanup along the way, which might be
+                          useful if you'd rather just hit these directly.
+                        </p>
+                        <p>
+                          <strong>scripts only:</strong> set a custom{" "}
+                          <code>User-Agent</code> header (like{" "}
+                          <code>my-app/1.0 (you@example.com)</code>). missing,
+                          browser, and default curl/python user-agents return{" "}
+                          <code>403</code>.
+                        </p>
+                        <p>
+                          <strong>no api contract:</strong> {PLOW_API_NOTICE}{" "}
+                          each section has a way to drop your email if you're
+                          actually using it, so i know not to silently break
+                          things and can reach out ahead of time.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p>
+                          live and historical data from where the plow.
+                          responses are json or geojson over https.
+                        </p>
+                        <p>
+                          <strong>No API contract.</strong> {PLOW_API_NOTICE}
+                        </p>
+                      </>
+                    )}
+                    <p mix={[metaLinksStyles]}>
+                      <a href={plowRoutes.llmsTxt.href()}>llms.txt</a> ·{" "}
+                      <a href={SOURCE_URL}>source</a>
                     </p>
                   </div>
                   <div>
@@ -735,7 +810,7 @@ export function PlowApiPage(
                       />
                     ) : null}
                     <HighlightedCode
-                      label="MCP client config"
+                      label="MCP config"
                       language="JSON"
                       source={mcpConfig}
                       highlight="json"
@@ -744,21 +819,15 @@ export function PlowApiPage(
                 </div>
               </section>
 
-              <section id="errors">
+              <section id="errors" mix={[introSectionStyles]}>
                 <div mix={[endpointGridStyles]}>
                   <div>
-                    <h2>Errors</h2>
+                    <h2>errors</h2>
                     <p>
-                      Failures use ordinary HTTP status codes with a JSON body
-                      holding a readable message.
+                      failures return standard http status codes with a json
+                      body explaining what went wrong.
                     </p>
                     <table mix={[paramTableStyles]}>
-                      <thead>
-                        <tr>
-                          <th scope="col">Status</th>
-                          <th scope="col">Meaning</th>
-                        </tr>
-                      </thead>
                       <tbody>
                         {PLOW_API_ERRORS.map((err) => (
                           <tr>
@@ -783,61 +852,65 @@ export function PlowApiPage(
               </section>
 
               {PLOW_API_GROUPS.map((g) => (
-                <details
+                <section
                   id={`domain-${g.id}`}
                   data-domain-section={g.id}
-                  mix={[domainDetailsStyles]}
-                  open={!isApiHost}
+                  mix={[domainSectionStyles]}
                 >
-                  <summary>
-                    <span mix={[domainTitleWrapStyles]}>
-                      <span data-chevron aria-hidden="true">
-                        ▸
-                      </span>
-                      <strong>{g.title}</strong>
+                  <header mix={[domainHeaderStyles]}>
+                    <div mix={[domainHeadingRowStyles]}>
+                      <h2>{g.title.toLowerCase()}</h2>
                       <code>{g.id === "mcp" ? "/mcp" : `/${g.id}`}</code>
-                      <span data-count>
-                        {g.endpoints.length}{" "}
-                        {g.endpoints.length === 1 ? "endpoint" : "endpoints"}
-                      </span>
-                    </span>
-                    {isApiHost ? (
-                      <button
-                        type="button"
-                        mix={[notifyTriggerStyles]}
-                        data-notify-domain={g.id}
-                        data-notify-title={g.title}
+                      <a
+                        href={`${REPO_BLOB_BASE}${g.sourcePath}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
                       >
-                        Using this?
-                      </button>
+                        implementation:{" "}
+                        {g.sourcePath.replace("apps/hub/src/", "")} →
+                      </a>
+                    </div>
+                    <p mix={[domainDescStyles]}>{g.description}</p>
+                    {isApiHost ? (
+                      <div mix={[usingBannerStyles]}>
+                        <span>
+                          actually using {g.title.toLowerCase()}? drop your
+                          email so i can reach out before changing anything.
+                        </span>
+                        <button
+                          type="button"
+                          data-notify-domain={g.id}
+                          data-notify-title={g.title}
+                        >
+                          using this?
+                        </button>
+                      </div>
                     ) : null}
-                  </summary>
-                  <div>
-                    {g.endpoints.map((e) => (
-                      <EndpointSection
-                        endpoint={e}
-                        origin={props.origin}
-                        stripApiPrefix={isApiHost}
-                      />
-                    ))}
-                  </div>
-                </details>
+                  </header>
+                  {g.endpoints.map((e) => (
+                    <EndpointBlock
+                      endpoint={e}
+                      origin={props.origin}
+                      stripApiPrefix={isApiHost}
+                    />
+                  ))}
+                </section>
               ))}
             </main>
           </div>
           {isApiHost ? (
             <>
               <dialog id="api-notify-dialog" mix={[notifyDialogStyles]}>
-                <h2 data-dialog-title>Using this API?</h2>
+                <h2 data-dialog-title>using this?</h2>
                 <p>
-                  Leave your email and I'll send a heads-up if these endpoints
-                  change or break. Separate list per API domain; double opt-in
-                  and easy unsubscribe.
+                  drop your email and i'll reach out ahead of time if these
+                  endpoints change. separate list per section, double opt-in,
+                  unsubscribe anytime.
                 </p>
                 <form method="post" action={`${props.origin}/notify`}>
                   <input type="hidden" name="domain" value="" />
                   <label>
-                    Email
+                    email
                     <input
                       type="email"
                       name="email"
@@ -847,20 +920,20 @@ export function PlowApiPage(
                     />
                   </label>
                   <label>
-                    What are you building? (optional)
+                    what are you building? (optional)
                     <input
                       type="text"
                       name="project"
                       maxLength={200}
-                      placeholder="e.g. Discord bot, transit display, script"
+                      placeholder="e.g. discord bot, transit display, script"
                     />
                   </label>
                   <div data-status role="status" aria-live="polite" />
                   <div data-actions>
                     <button type="button" data-cancel>
-                      Cancel
+                      cancel
                     </button>
-                    <button type="submit">Notify me</button>
+                    <button type="submit">notify me</button>
                   </div>
                 </form>
               </dialog>
