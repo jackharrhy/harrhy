@@ -35,7 +35,6 @@ export const cameraFrames = sqliteTable(
     captured_at: integer("captured_at").notNull(),
     r2_key: text("r2_key").notNull().unique(),
     byte_size: integer("byte_size").notNull(),
-    plow_count: integer("plow_count").notNull().default(0),
     content_type: text("content_type").notNull().default("image/jpeg"),
   },
   (table) => [
@@ -50,7 +49,6 @@ export const cameraDailyCoverage = sqliteTable(
     camera_id: text("camera_id").notNull(),
     day_local: text("day_local").notNull(),
     frame_count: integer("frame_count").notNull().default(0),
-    plow_frame_count: integer("plow_frame_count").notNull().default(0),
     first_at: integer("first_at").notNull(),
     last_at: integer("last_at").notNull(),
   },
@@ -60,33 +58,8 @@ export const cameraDailyCoverage = sqliteTable(
   ],
 );
 
-export const cameraSightings = sqliteTable(
-  "camera_sightings",
-  {
-    camera_id: text("camera_id").notNull(),
-    captured_at: integer("captured_at").notNull(),
-    source_id: text("source_id").notNull(),
-    vehicle_id: text("vehicle_id").notNull(),
-    description: text("description").notNull(),
-    vehicle_type: text("vehicle_type").notNull(),
-    distance_m: integer("distance_m").notNull(),
-  },
-  (table) => [
-    primaryKey({
-      columns: [
-        table.camera_id,
-        table.captured_at,
-        table.source_id,
-        table.vehicle_id,
-      ],
-    }),
-    index("idx_camera_sightings_captured").on(table.captured_at),
-  ],
-);
-
 export const cameraSchema = {
   cameras,
   cameraFrames,
   cameraDailyCoverage,
-  cameraSightings,
 };

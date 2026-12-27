@@ -174,7 +174,7 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
   },
   {
     id: "do:CameraOrbObject",
-    label: "CameraOrb (Cameras, Frames, Plow Sightings)",
+    label: "CameraOrb (Cameras & Frame Archive)",
     tier: "orb",
   },
   {
@@ -360,7 +360,7 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
   {
     to: "do:CameraOrbObject",
     protocol: "do_rpc",
-    label: "Camera list, frames, sightings",
+    label: "Camera list, frames, coverage",
     from: "hub",
   },
   {
@@ -372,13 +372,7 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
   {
     to: "ext:ntv",
     protocol: "http",
-    label: "Webcam registry",
-    from: "do:CameraOrbObject",
-  },
-  {
-    to: "do:PlowOrbObject",
-    protocol: "do_rpc",
-    label: "Live board for plow sightings",
+    label: "Webcam registry & HLS keyframe polling",
     from: "do:CameraOrbObject",
   },
   {

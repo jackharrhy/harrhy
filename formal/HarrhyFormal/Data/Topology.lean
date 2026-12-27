@@ -89,10 +89,9 @@ def baseEdges : List ServiceEdge :=
   , { fromId := "do:PlowSourceOrbObject", toId := "do:PlowOrbObject", protocol := "do_rpc", label := "Live snapshot push" }
   , { fromId := "do:PlowSourceOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Daily gzipped NDJSON position archives" }
   , { fromId := "do:PlowOrbObject", toId := "ext:nightmail", protocol := "nightmail", label := "Double opt-in confirmations & campaigns" }
-  , { fromId := "hub", toId := "do:CameraOrbObject", protocol := "do_rpc", label := "Camera list, frames, sightings" }
+  , { fromId := "hub", toId := "do:CameraOrbObject", protocol := "do_rpc", label := "Camera list, frames, coverage" }
   , { fromId := "do:CameraOrbObject", toId := "ext:nl511", protocol := "http", label := "Camera registry & still polling" }
-  , { fromId := "do:CameraOrbObject", toId := "ext:ntv", protocol := "http", label := "Webcam registry" }
-  , { fromId := "do:CameraOrbObject", toId := "do:PlowOrbObject", protocol := "do_rpc", label := "Live board for plow sightings" }
+  , { fromId := "do:CameraOrbObject", toId := "ext:ntv", protocol := "http", label := "Webcam registry & HLS keyframe polling" }
   , { fromId := "do:CameraOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Camera frame archive" }
   , { fromId := "hub", toId := "do:WeatherOrbObject", protocol := "do_rpc", label := "Radar frames, warnings, conditions" }
   , { fromId := "do:WeatherOrbObject", toId := "ext:eccc", protocol := "http", label := "Radar WMS, alerts & SWOB polling" }
@@ -167,13 +166,11 @@ def harrhyCrossDbRefs : List CrossDbRef :=
   , { fromOrb := "do:PlowSourceOrbObject", fromTable := "plow_archives", fromCol := "r2_key"
       toNodeId := "r2:plow_archives", toDetail := "R2 NDJSON.gz object key", note := "Archived day of plow positions" }
   , { fromOrb := "do:CameraOrbObject", fromTable := "camera_frames", fromCol := "r2_key"
-      toNodeId := "r2:plow_archives", toDetail := "R2 JPEG object key", note := "Archived camera frame" }
+      toNodeId := "r2:plow_archives", toDetail := "R2 JPEG or H.264 object key", note := "Archived camera frame" }
   , { fromOrb := "do:WeatherOrbObject", fromTable := "weather_frames", fromCol := "r2_key"
       toNodeId := "r2:plow_archives", toDetail := "R2 PNG object key", note := "Archived radar frame" }
   , { fromOrb := "do:StreetsOrbObject", fromTable := "street_passes", fromCol := "vehicle_id"
       toNodeId := "do:PlowSourceOrbObject", toDetail := "Vehicle id in source `st_johns`", note := "The plow that passed" }
-  , { fromOrb := "do:CameraOrbObject", fromTable := "camera_sightings", fromCol := "source_id"
-      toNodeId := "do:PlowSourceOrbObject", toDetail := "DO instance key (sourceId)", note := "Which fleet the sighted plow belongs to" }
   , { fromOrb := "do:PlowOrbObject", fromTable := "plow_live_vehicles", fromCol := "source_id"
       toNodeId := "do:PlowSourceOrbObject", toDetail := "DO instance key (sourceId)", note := "Live vehicle pushed by its source poller" }
   , { fromOrb := "do:PlowOrbObject", fromTable := "plow_subscribers", fromCol := "nightmail_contact_id"

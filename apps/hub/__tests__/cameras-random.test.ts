@@ -14,15 +14,10 @@ import {
   parse511Detail,
   parse511Icons,
   parseNtvFeed,
-  plowsNearCamera,
   type CameraRecord,
-  type LiveVehicleLike,
 } from "../src/feeds/cameras.ts";
 import { createCameraStore } from "../src/orbs/cameras/store.ts";
-import {
-  cameraFrames,
-  cameraSightings,
-} from "../src/orbs/camera-schema.gen.ts";
+import { cameraFrames } from "../src/orbs/camera-schema.gen.ts";
 import { property, type Rng } from "./random.ts";
 
 function assertCameraRecord(c: CameraRecord) {
@@ -233,64 +228,6 @@ test("contractor sites match regardless of case, apostrophes, dots and dashes", 
   });
 });
 
-/** Haversine metres: a different formula from the equirectangular one under test. */
-function haversine(
-  a: { lng: number; lat: number },
-  b: { lng: number; lat: number },
-) {
-  const rad = Math.PI / 180;
-  const h =
-    Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 +
-    Math.cos(a.lat * rad) *
-      Math.cos(b.lat * rad) *
-      Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
-  return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
-}
-
-test("plowsNearCamera returns fresh on-road vehicles within 300 m, nearest first", async () => {
-  await property(400, (r) => {
-    const now = r.int(1e12, 2e12);
-    const camera = { lng: r.float(-60, -52), lat: r.float(46, 52) };
-    const live: LiveVehicleLike[] = Array.from(
-      { length: r.int(0, 25) },
-      (_, i) => ({
-        source_id: r.pick(["st_johns", "provincial"]),
-        vehicle_id: String(i),
-        description: `Truck ${i}`,
-        vehicle_type: "SA PLOW TRUCK",
-        lng: camera.lng + r.float(-0.008, 0.008),
-        lat: camera.lat + r.float(-0.005, 0.005),
-        observed_at: now - r.int(-60_000, 20 * 60_000),
-        depot: r.bool(0.2) ? "Yard" : r.pick([null, undefined, ""]),
-      }),
-    );
-    const near = plowsNearCamera(camera, live, now);
-    const ids = new Set(near.map((s) => s.vehicleId));
-    for (let i = 1; i < near.length; i++)
-      assert.ok(
-        near[i - 1]!.distanceM <= near[i]!.distanceM,
-        "sorted nearest first",
-      );
-    for (const v of live) {
-      const eligible = !v.depot && now - v.observed_at <= 10 * 60_000;
-      const d = haversine(camera, v);
-      if (!eligible)
-        assert.ok(
-          !ids.has(v.vehicle_id),
-          "parked or stale vehicles are skipped",
-        );
-      else if (d < 295)
-        assert.ok(ids.has(v.vehicle_id), `missed a plow ${d} m away`);
-      else if (d > 305)
-        assert.ok(!ids.has(v.vehicle_id), `kept a plow ${d} m away`);
-    }
-    for (const s of near) {
-      const v = live.find((x) => x.vehicle_id === s.vehicleId)!;
-      assert.ok(Math.abs(s.distanceM - haversine(camera, v)) <= 2);
-    }
-  });
-});
-
 test("frame keys are valid archive paths that encode camera and capture second", async () => {
   const route = /^plow\/cameras\/[\w-]+\/\d{4}-\d{2}-\d{2}\/\d{6}\.jpg$/;
   await property(500, (r) => {
@@ -324,7 +261,7 @@ test("511 API URLs stay on 511 and carry any key verbatim", async () => {
 });
 
 test("random weeks of polling archive and prune frames consistently", async () => {
-  await property(4, async (r, run) => {
+  await property(4, async (r) => {
     const cams = [
       { Id: 1, Location: "Foxtrap Route 1", Latitude: 47.5, Longitude: -53 },
       { Id: 2, Location: "Holyrood Route 1", Latitude: 47.4, Longitude: -53.1 },
@@ -342,7 +279,6 @@ test("random weeks of polling archive and prune frames consistently", async () =
     const start = Date.UTC(2026, 11, 1) + r.int(0, 86_400_000);
     let now = start;
     let modified = 0;
-    let plowAt: (typeof cams)[number] | null = null;
     const objects = new Map<string, Uint8Array>();
     const store = await createCameraStore(
       createNodeSqlStorage(new DatabaseSync(":memory:")),
@@ -357,21 +293,6 @@ test("random weeks of polling archive and prune frames consistently", async () =
             for (const k of [keys].flat()) objects.delete(k);
           },
         },
-        readLive: async () =>
-          plowAt
-            ? [
-                {
-                  source_id: "provincial",
-                  vehicle_id: `v${run}`,
-                  description: "Plow",
-                  vehicle_type: "SA PLOW TRUCK",
-                  lng: plowAt.Longitude,
-                  lat: plowAt.Latitude + 0.001,
-                  observed_at: now - 30_000,
-                  depot: null,
-                },
-              ]
-            : [],
         fetchFn: async (url, init) => {
           if (url.includes("/api/v2/get/cameras")) return Response.json(cams);
           if (url.includes("/map/Cctv/")) {
@@ -388,12 +309,10 @@ test("random weeks of polling archive and prune frames consistently", async () =
       },
     );
     await store.syncRegistry();
-    const end = start + 9 * 86_400_000;
+    const end = start + 33 * 86_400_000;
     while (now < end) {
-      now +=
-        r.pick([1, 2, 5, 10, 14, 15, 16, 30, 61]) * 60_000 + r.int(0, 59_999);
+      now += r.pick([2, 5, 10, 15, 30, 61, 180]) * 60_000 + r.int(0, 59_999);
       if (r.bool(0.8)) modified = now - 30_000;
-      plowAt = r.bool(0.1) ? r.pick(cams) : null;
       await store.pollFrames();
     }
     const db = store.runtime.db;
@@ -412,22 +331,11 @@ test("random weeks of polling archive and prune frames consistently", async () =
     );
     for (const frames of byCamera.values())
       for (let i = 1; i < frames.length; i++)
-        if (frames[i]!.plow_count === 0)
-          assert.ok(
-            frames[i]!.captured_at - frames[i - 1]!.captured_at >=
-              ARCHIVE_INTERVAL_MS,
-            "quiet frames are at least ARCHIVE_INTERVAL_MS apart",
-          );
-    const sightings = db.select().from(cameraSightings).all();
-    for (const frame of before.filter((f) => f.plow_count > 0))
-      assert.ok(
-        sightings.some(
-          (s) =>
-            s.camera_id === frame.camera_id &&
-            s.captured_at === frame.captured_at,
-        ),
-        "every plow frame has its sighting",
-      );
+        assert.ok(
+          frames[i]!.captured_at - frames[i - 1]!.captured_at >=
+            ARCHIVE_INTERVAL_MS,
+          "archived frames are at least ARCHIVE_INTERVAL_MS apart",
+        );
 
     let cursor = 0;
     for (;;) {
@@ -445,19 +353,17 @@ test("random weeks of polling archive and prune frames consistently", async () =
     const kept = new Set(after.map((f) => f.r2_key));
     const cutoff = now - ARCHIVE_THIN_AFTER_MS;
     for (const f of before)
-      if (f.plow_count > 0 || f.captured_at >= cutoff)
+      if (f.captured_at >= cutoff)
         assert.ok(
           kept.has(f.r2_key),
-          "plow frames and the last week are never pruned",
+          "frames in the last 30 days are never pruned",
         );
     const slots = new Set<string>();
-    for (const f of after.filter(
-      (frame) => frame.plow_count === 0 && frame.captured_at < cutoff,
-    )) {
+    for (const f of after.filter((frame) => frame.captured_at < cutoff)) {
       const slot = `${f.camera_id}@${Math.floor(f.captured_at / ARCHIVE_THIN_INTERVAL_MS)}`;
       assert.ok(
         !slots.has(slot),
-        "at most one quiet old frame per camera per 30 minutes",
+        "at most one old frame per camera per 30 minutes",
       );
       slots.add(slot);
     }

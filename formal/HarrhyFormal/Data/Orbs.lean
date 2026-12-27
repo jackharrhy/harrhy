@@ -90,11 +90,11 @@ def allOrbs : List OrbSpec :=
       doc := "Polls one municipal or provincial AVL snowplow feed on a jittered alarm schedule and archives historical vehicle trails to R2."
       tables := Plow.sourceTableSpecs, relations := Plow.sourceRelations
       schedule := .custom }
-  , { nodeId := "do:CameraOrbObject", telemetryId := "cameras", label := "CameraOrb (Cameras, Frames, Plow Sightings)"
+  , { nodeId := "do:CameraOrbObject", telemetryId := "cameras", label := "CameraOrb (Cameras & Frame Archive)"
       className := "CameraOrbObject", binding := "CAMERA_ORBS", worker := "hub", tsModule := "./orbs/cameras/index.ts"
       instancing := .singleton "cameras", stubFn := some "getCameraStub"
       sqliteScope := "singleton DO SQLite"
-      doc := "Polls 511 NL, City of St. John's, and NTV webcams, stores recent frames in R2, and tags plow sightings."
+      doc := "Polls 511 NL, City of St. John's, and NTV webcams and archives frames in R2."
       tables := Cameras.cameraTableSpecs, relations := Cameras.cameraRelations
       watchdog := true
       schedule := .jobs

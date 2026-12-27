@@ -91,8 +91,8 @@ const CAMERAS = [
   },
 ];
 const FRAMES = [
-  { at: Date.UTC(2026, 11, 22, 14, 0), url: "/f/1.jpg", plows: 0 },
-  { at: Date.UTC(2026, 11, 22, 14, 15), url: "/f/2.jpg", plows: 2 },
+  { at: Date.UTC(2026, 11, 22, 14, 0), url: "/f/1.jpg" },
+  { at: Date.UTC(2026, 11, 22, 14, 15), url: "/f/2.jpg" },
 ];
 
 async function setup(t: TestContext, initial?: unknown) {
@@ -264,7 +264,7 @@ describe("camera windows", () => {
     assert.equal(s.featureState.get("nl511:9"), false, "the ring goes with it");
   });
 
-  it("scrub archived frames and mark the ones with plows", async (t) => {
+  it("scrub archived frames", async (t) => {
     const s = await setup(t, [
       { id: "nl511:7", lng: -52.79, lat: 47.51, z: 10, w: 0 },
     ]);
@@ -281,7 +281,6 @@ describe("camera windows", () => {
     slider.value = "1";
     slider.dispatchEvent(new Event("input", { bubbles: true }));
     await s.act();
-    assert.ok(caption().querySelector("mark"), "frames with plows are marked");
     assert.equal(
       s.win("Foxtrap Route 1")!.querySelector("img")!.getAttribute("src"),
       "/f/2.jpg",

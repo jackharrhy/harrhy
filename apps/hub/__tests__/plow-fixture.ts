@@ -209,7 +209,6 @@ export async function setup(
     cameraCoverage: async (id) => cameras.cameraCoverage(id),
     cameraFramesInRange: async (id, since, until, limit) =>
       cameras.cameraFramesInRange(id, since, until, limit),
-    recentSightings: async (limit) => cameras.recentSightings(limit),
     cameraStream: async (id) => {
       const feed = cameras.getCamera(id)?.feed_url;
       if (!feed) return null;

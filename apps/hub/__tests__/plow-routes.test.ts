@@ -792,7 +792,7 @@ test("every ETag revalidates to 304, strong or weak, alone or in a list", async 
     "/api/sources",
     "/api/cameras",
     "/api/cameras/nl511%3A7",
-    "/api/sightings",
+    "/api/cameras/nl511%3A7/coverage",
     "/api/roads",
     "/api/coverage?hours=6",
   ];

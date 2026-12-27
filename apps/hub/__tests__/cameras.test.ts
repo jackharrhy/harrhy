@@ -10,7 +10,6 @@ import {
   parse511Detail,
   parse511Icons,
   parseNtvFeed,
-  plowsNearCamera,
   shouldArchiveFrame,
   cameraCredit,
   cityCameras,
@@ -124,68 +123,10 @@ test("NTV cameras get hand-placed locations and are archived as H.264 keyframes"
   );
 });
 
-test("sightings take fresh on-road plows within 300 m, nearest first", () => {
-  const base = {
-    source_id: "provincial",
-    vehicle_type: "SA PLOW TRUCK",
-    observed_at: NOW - 60_000,
-    depot: null,
-  };
-  const near = plowsNearCamera(
-    FOXTRAP,
-    [
-      {
-        ...base,
-        vehicle_id: "far",
-        description: "Far",
-        lng: FOXTRAP.lng + 0.01,
-        lat: FOXTRAP.lat,
-      },
-      {
-        ...base,
-        vehicle_id: "b",
-        description: "B",
-        lng: FOXTRAP.lng + 0.002,
-        lat: FOXTRAP.lat,
-      },
-      {
-        ...base,
-        vehicle_id: "a",
-        description: "A",
-        lng: FOXTRAP.lng + 0.0005,
-        lat: FOXTRAP.lat,
-      },
-      {
-        ...base,
-        vehicle_id: "stale",
-        description: "Stale",
-        lng: FOXTRAP.lng,
-        lat: FOXTRAP.lat,
-        observed_at: NOW - 3_600_000,
-      },
-      {
-        ...base,
-        vehicle_id: "parked",
-        description: "Parked",
-        lng: FOXTRAP.lng,
-        lat: FOXTRAP.lat,
-        depot: "Yard",
-      },
-    ],
-    NOW,
-  );
-  assert.deepEqual(
-    near.map((s) => s.vehicleId),
-    ["a", "b"],
-  );
-  assert.ok(near[0]!.distanceM < near[1]!.distanceM);
-});
-
-test("archive cadence: every 5 minutes when quiet, every frame with a plow", () => {
-  assert.equal(shouldArchiveFrame(null, NOW, 0), true);
-  assert.equal(shouldArchiveFrame(NOW - 2 * 60_000, NOW, 0), false);
-  assert.equal(shouldArchiveFrame(NOW - 2 * 60_000, NOW, 1), true);
-  assert.equal(shouldArchiveFrame(NOW - 6 * 60_000, NOW, 0), true);
+test("archive cadence: every 5 minutes", () => {
+  assert.equal(shouldArchiveFrame(null, NOW), true);
+  assert.equal(shouldArchiveFrame(NOW - 2 * 60_000, NOW), false);
+  assert.equal(shouldArchiveFrame(NOW - 6 * 60_000, NOW), true);
   assert.equal(
     frameKey("nl511:7", NOW),
     "plow/cameras/nl511_7/2026-12-22/120000.jpg",
@@ -241,22 +182,10 @@ function memoryBucket(): CameraBucket & {
   };
 }
 
-test("CameraOrb syncs the registry, archives changed frames, and records plow sightings", async () => {
+test("CameraOrb syncs the registry and archives changed frames", async () => {
   let now = NOW;
   const up = fakeUpstream();
   const bucket = memoryBucket();
-  let live = [
-    {
-      source_id: "provincial",
-      vehicle_id: "7452",
-      description: "7452 F (Large Plow)",
-      vehicle_type: "SA PLOW TRUCK",
-      lng: FOXTRAP.lng + 0.001,
-      lat: FOXTRAP.lat,
-      observed_at: NOW - 30_000,
-      depot: null,
-    },
-  ];
   const store = await createCameraStore(
     createNodeSqlStorage(new DatabaseSync(":memory:")),
     {
@@ -264,7 +193,6 @@ test("CameraOrb syncs the registry, archives changed frames, and records plow si
       fetchFn: up.fetchFn,
       now: () => now,
       bucket,
-      readLive: async () => live,
     },
   );
 
@@ -278,30 +206,22 @@ test("CameraOrb syncs the registry, archives changed frames, and records plow si
   const first = await store.pollFrames();
   assert.deepEqual(
     first,
-    { checked: 3, stored: 1, sightings: 1 },
+    { checked: 3, stored: 1 },
     "Badger is live-only, Foxtrap archives, NTV is also checked",
   );
   assert.equal(bucket.objects.size, 1);
   const detail = store.cameraDetail("nl511:7", NOW - 1)!;
   assert.equal(detail.camera.camera_state, "live");
-  assert.equal(detail.frames[0]!.plow_count, 1);
-  assert.equal(detail.sightings[0]!.description, "7452 F (Large Plow)");
-  assert.equal(
-    store.recentSightings(5)[0]!.frame_key,
-    detail.frames[0]!.r2_key,
-  );
+  assert.equal(detail.frames.length, 1);
 
-  // Same image (Last-Modified unchanged) is a cheap HEAD and stores nothing.
   // Unchanged image 2 minutes later: HEAD only, no download.
   now += 2 * 60_000;
-  live = [];
   const gets = up.calls.filter((c) =>
     c.startsWith("GET https://511nl.ca/map/Cctv/"),
   ).length;
   assert.deepEqual(await store.pollFrames(), {
     checked: 3,
     stored: 0,
-    sightings: 0,
   });
   assert.equal(
     up.calls.filter((c) => c.startsWith("GET https://511nl.ca/map/Cctv/"))
@@ -309,7 +229,7 @@ test("CameraOrb syncs the registry, archives changed frames, and records plow si
     gets,
   );
 
-  // A new image within 5 minutes and no plows: not archived.
+  // A new image within 5 minutes: not archived.
   up.setLastModified("Tue, 22 Dec 2026 12:04:00 GMT");
   now += 2 * 60_000;
   assert.equal((await store.pollFrames()).stored, 0);
@@ -421,7 +341,7 @@ test("with a 511 key the registry loads every camera from the API in one call", 
   );
 });
 
-test("pruning thins quiet week-old frames to one per 30 minutes and resumes from its cursor", async () => {
+test("pruning thins month-old frames to one per 30 minutes and resumes from its cursor", async () => {
   const bucket = memoryBucket();
   const store = await createCameraStore(
     createNodeSqlStorage(new DatabaseSync(":memory:")),
@@ -432,13 +352,13 @@ test("pruning thins quiet week-old frames to one per 30 minutes and resumes from
       bucket,
     },
   );
-  const hour = Math.floor((NOW - 8 * 86_400_000) / 3_600_000) * 3_600_000;
+  const hour = Math.floor((NOW - 35 * 86_400_000) / 3_600_000) * 3_600_000;
   const frames = [
-    { at: hour + 60_000, plows: 0 }, // first of :00 slot: kept
-    { at: hour + 20 * 60_000, plows: 0 }, // quiet mid-slot: pruned
-    { at: hour + 31 * 60_000, plows: 0 }, // first of :30 slot: kept
-    { at: hour + 45 * 60_000, plows: 2 }, // plows in view: kept
-    { at: NOW - 20 * 60_000, plows: 0 }, // under a week old: kept
+    { at: hour + 60_000 }, // first of :00 slot: kept
+    { at: hour + 20 * 60_000 }, // mid-slot: pruned
+    { at: hour + 31 * 60_000 }, // first of :30 slot: kept
+    { at: hour + 45 * 60_000 }, // mid-slot: pruned
+    { at: NOW - 10 * 86_400_000 }, // under 30 days old: kept
   ];
   for (const f of frames) {
     const key = `plow/cameras/nl511_7/${f.at}.jpg`;
@@ -450,21 +370,17 @@ test("pruning thins quiet week-old frames to one per 30 minutes and resumes from
         captured_at: f.at,
         r2_key: key,
         byte_size: 1,
-        plow_count: f.plows,
       })
       .run();
   }
   const first = await store.pruneFrames(0);
-  assert.equal(first.pruned, 1);
-  assert.equal(first.through, NOW - 7 * 86_400_000);
+  assert.equal(first.pruned, 2);
+  assert.equal(first.through, NOW - 30 * 86_400_000);
   assert.deepEqual(
     [...bucket.objects.keys()],
-    [
-      hour + 60_000,
-      hour + 31 * 60_000,
-      hour + 45 * 60_000,
-      NOW - 20 * 60_000,
-    ].map((at) => `plow/cameras/nl511_7/${at}.jpg`),
+    [hour + 60_000, hour + 31 * 60_000, NOW - 10 * 86_400_000].map(
+      (at) => `plow/cameras/nl511_7/${at}.jpg`,
+    ),
   );
   assert.equal((await store.pruneFrames(first.through)).pruned, 0);
 });

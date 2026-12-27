@@ -37,13 +37,11 @@ interface CameraSummary {
   live_image: string | null;
   stream: string | null;
   archived: boolean;
-  last_sighting_at: number | null;
 }
 
 interface Frame {
   at: number;
   url: string;
-  plows: number;
   content_type?: string;
 }
 
@@ -123,7 +121,6 @@ const CAM_CSS = `
 }
 .plow-cam figcaption span { display: flex; justify-content: space-between; gap: 6px; }
 .plow-cam figcaption small { opacity: 0.8; font-size: 10px; white-space: nowrap; }
-.plow-cam figcaption mark { background: #facc15; color: #1f2933; padding: 0 4px; font-weight: 600; }
 .plow-cam input[type=range] {
   width: 100%; height: 14px; margin: 0; accent-color: #facc15; opacity: 0; transition: opacity 120ms;
 }
@@ -482,11 +479,7 @@ function CameraWindow(handle: Handle<WindowProps>) {
           )}
           <figcaption>
             <span>
-              <span>
-                {frame ? TIME.format(frame.at) : label}
-                {frame?.plows ? " " : null}
-                {frame?.plows ? <mark>plow</mark> : null}
-              </span>
+              <span>{frame ? TIME.format(frame.at) : label}</span>
               <small>{credit}</small>
             </span>
             {frames ? (
@@ -547,29 +540,6 @@ export function installCameras(
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
     promoteId: "id",
-  });
-  map.addLayer({
-    id: "plow-camera-sighted",
-    type: "circle",
-    source: "plow-cameras",
-    filter: ["==", ["get", "sighted"], true],
-    minzoom: 6,
-    paint: {
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, 10, 13, 18],
-      "circle-color": "#facc15",
-      "circle-opacity": ["interpolate", ["linear"], ["zoom"], 6, 0, 8, 0.35],
-      "circle-stroke-opacity": [
-        "interpolate",
-        ["linear"],
-        ["zoom"],
-        6,
-        0,
-        8,
-        1,
-      ],
-      "circle-stroke-color": "#facc15",
-      "circle-stroke-width": 2,
-    },
   });
   // A dark ring marks cameras whose window is open.
   map.addLayer({
@@ -655,7 +625,6 @@ export function installCameras(
       };
       const first = cameras.length === 0;
       cameras = body.cameras;
-      const hourAgo = Date.now() - 3_600_000;
       map.getSource<maplibregl.GeoJSONSource>("plow-cameras")?.setData({
         type: "FeatureCollection",
         features: cameras.map((c) => ({
@@ -665,7 +634,6 @@ export function installCameras(
             id: c.id,
             provider: c.provider,
             state: c.state,
-            sighted: (c.last_sighting_at ?? 0) > hourAgo,
           },
         })),
       });

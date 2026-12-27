@@ -2182,7 +2182,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
   },
   {
     nodeId: "do:CameraOrbObject",
-    label: "CameraOrb (Cameras, Frames, Plow Sightings)",
+    label: "CameraOrb (Cameras & Frame Archive)",
     className: "CameraOrbObject",
     binding: "CAMERA_ORBS",
     worker: "hub",
@@ -2196,7 +2196,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     callable: true,
     cliCommand: null,
     cliAliases: [],
-    doc: "Polls 511 NL, City of St. John's, and NTV webcams, stores recent frames in R2, and tags plow sightings.",
+    doc: "Polls 511 NL, City of St. John's, and NTV webcams and archives frames in R2.",
     schedule: "jobs",
     tables: [
       {
@@ -2303,11 +2303,6 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
             pk: false,
           },
           {
-            name: "plow_count",
-            type: "integer",
-            pk: false,
-          },
-          {
             name: "content_type",
             type: "text",
             pk: false,
@@ -2333,57 +2328,12 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
             pk: false,
           },
           {
-            name: "plow_frame_count",
-            type: "integer",
-            pk: false,
-          },
-          {
             name: "first_at",
             type: "integer",
             pk: false,
           },
           {
             name: "last_at",
-            type: "integer",
-            pk: false,
-          },
-        ],
-      },
-      {
-        name: "camera_sightings",
-        columns: [
-          {
-            name: "camera_id",
-            type: "text",
-            pk: true,
-          },
-          {
-            name: "captured_at",
-            type: "integer",
-            pk: true,
-          },
-          {
-            name: "source_id",
-            type: "text",
-            pk: true,
-          },
-          {
-            name: "vehicle_id",
-            type: "text",
-            pk: true,
-          },
-          {
-            name: "description",
-            type: "text",
-            pk: false,
-          },
-          {
-            name: "vehicle_type",
-            type: "text",
-            pk: false,
-          },
-          {
-            name: "distance_m",
             type: "integer",
             pk: false,
           },

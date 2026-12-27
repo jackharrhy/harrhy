@@ -49,7 +49,6 @@ export function createApiActions(
   | "apiCameraCoverage"
   | "apiCameraFrames"
   | "apiCameraStream"
-  | "apiSightings"
   | "cameraLive"
   | "cameraFrame"
   | "apiRoads"
@@ -225,7 +224,6 @@ export function createApiActions(
             last_frame_at: c.last_frame_at,
             total_frames: c.total_frames,
             coverage_days: c.coverage_days,
-            last_sighting_at: c.last_sighting_at,
           })),
         },
         "public, max-age=60",
@@ -255,17 +253,8 @@ export function createApiActions(
           frames: detail.frames.map((f) => ({
             at: f.captured_at,
             url: plowRoutes.cameraFrame.href({ key: f.r2_key }),
-            plows: f.plow_count,
             content_type: f.content_type,
             bytes: f.byte_size,
-          })),
-          sightings: detail.sightings.map((s) => ({
-            at: s.captured_at,
-            source: s.source_id,
-            vehicle_id: s.vehicle_id,
-            vehicle: s.description,
-            type: s.vehicle_type,
-            distance_m: s.distance_m,
           })),
         },
         "public, max-age=60",
@@ -286,13 +275,11 @@ export function createApiActions(
           credit: cameraCredit(cov.camera.provider),
           timezone: CAMERA_TIMEZONE,
           total_frames: cov.total_frames,
-          total_plow_frames: cov.total_plow_frames,
           first_frame_at: cov.first_frame_at,
           last_frame_at: cov.last_frame_at,
           days: cov.days.map((d) => ({
             day_local: d.day_local,
             frame_count: d.frame_count,
-            plow_frame_count: d.plow_frame_count,
             first_at: d.first_at,
             last_at: d.last_at,
           })),
@@ -347,17 +334,8 @@ export function createApiActions(
           frames: detail.frames.map((f) => ({
             at: f.captured_at,
             url: plowRoutes.cameraFrame.href({ key: f.r2_key }),
-            plows: f.plow_count,
             content_type: f.content_type,
             bytes: f.byte_size,
-          })),
-          sightings: detail.sightings.map((s) => ({
-            at: s.captured_at,
-            source: s.source_id,
-            vehicle_id: s.vehicle_id,
-            vehicle: s.description,
-            type: s.vehicle_type,
-            distance_m: s.distance_m,
           })),
         },
         current - until > 3_600_000
@@ -383,29 +361,6 @@ export function createApiActions(
           "no-store",
         );
       }
-    },
-
-    async apiSightings({ request, url }) {
-      const limit = clampIntParam(url.searchParams.get("limit"), 30, 1, 100);
-      const rows = await client.recentSightings(limit);
-      return cachedJson(
-        request,
-        {
-          sightings: rows.map((s) => ({
-            at: s.captured_at,
-            camera_id: s.camera_id,
-            camera: s.camera_name,
-            source: s.source_id,
-            vehicle: s.description,
-            type: s.vehicle_type,
-            distance_m: s.distance_m,
-            frame: s.frame_key
-              ? plowRoutes.cameraFrame.href({ key: s.frame_key })
-              : null,
-          })),
-        },
-        "public, max-age=60",
-      );
     },
 
     async cameraLive({ request, params }) {

@@ -17,7 +17,6 @@ import type {
   CameraCoverageDetail,
   CameraFrameRow,
   CameraRow,
-  CameraSightingRow,
   CameraSummaryRow,
 } from "../../orbs/cameras/store.ts";
 import type { ClosuresSnapshot } from "../../orbs/closures/store.ts";
@@ -101,7 +100,6 @@ export interface PlowClient {
   ): Promise<{
     camera: CameraRow;
     frames: CameraFrameRow[];
-    sightings: CameraSightingRow[];
   } | null>;
   cameraCoverage(cameraId: string): Promise<CameraCoverageDetail | null>;
   cameraFramesInRange(
@@ -112,14 +110,7 @@ export interface PlowClient {
   ): Promise<{
     camera: CameraRow;
     frames: CameraFrameRow[];
-    sightings: CameraSightingRow[];
   } | null>;
-  recentSightings(limit: number): Promise<
-    (CameraSightingRow & {
-      camera_name: string;
-      frame_key: string | null;
-    })[]
-  >;
   cameraStream(cameraId: string): Promise<string | null>;
   readCameraFrame(key: string): Promise<ReadableStream | null>;
   /** 511 winter road conditions; null when no 511 key is configured. */
@@ -254,7 +245,6 @@ export function createDurablePlowClient(env: HubEnv): PlowClient {
     cameraCoverage: (id) => getCameraStub(env).cameraCoverage(id),
     cameraFramesInRange: (id, since, until, limit) =>
       getCameraStub(env).cameraFramesInRange(id, since, until, limit),
-    recentSightings: (limit) => getCameraStub(env).recentSightings(limit),
     cameraStream: (id) => getCameraStub(env).streamUrl(id),
     readCameraFrame: async (key) =>
       (await env.PLOW_BUCKET?.get(key))?.body ?? null,

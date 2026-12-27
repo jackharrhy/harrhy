@@ -4,8 +4,7 @@ import type {
   OrbInvokePrincipal,
   OrbManifest,
 } from "@harrhy/orbit";
-import { getOperatorDid, getPlowOrbStub, type HubEnv } from "../../env.ts";
-import { depotAt, getPlowSource } from "../../plow/sources.ts";
+import { getOperatorDid, type HubEnv } from "../../env.ts";
 import {
   ARCHIVE_THIN_AFTER_MS,
   resolveNtvStream,
@@ -47,7 +46,6 @@ const schedule = defineSchedule<"CameraOrbObject", CameraStore>({
       log.set({
         "plow.cameras_checked": poll.checked,
         "plow.frames_stored": poll.stored,
-        "plow.sightings": poll.sightings,
       });
     },
     async prune({ store, storage, log }) {
@@ -62,7 +60,7 @@ const schedule = defineSchedule<"CameraOrbObject", CameraStore>({
   },
 });
 
-/** Singleton: highway + NTV camera registry, R2 frame archive, and plow sightings (#23). */
+/** Singleton: highway, city, and NTV camera registry and R2 frame archive (#23). */
 export class CameraOrbObject extends DurableObject<HubEnv> {
   private readonly storePromise: Promise<CameraStore>;
 
@@ -74,12 +72,6 @@ export class CameraOrbObject extends DurableObject<HubEnv> {
       bucket: env.PLOW_BUCKET,
       nl511Key: env.NL511_API_KEY?.trim() || undefined,
       operatorDid: getOperatorDid(env),
-      readLive: async () =>
-        (await getPlowOrbStub(this.env).readLive()).map((v) => ({
-          ...v,
-          depot:
-            depotAt(getPlowSource(v.source_id), v.lng, v.lat)?.name ?? null,
-        })),
     });
   }
 
@@ -112,10 +104,6 @@ export class CameraOrbObject extends DurableObject<HubEnv> {
       until,
       limit,
     );
-  }
-
-  async recentSightings(limit = 30) {
-    return (await this.storePromise).recentSightings(limit);
   }
 
   async streamUrl(cameraId: string): Promise<string | null> {

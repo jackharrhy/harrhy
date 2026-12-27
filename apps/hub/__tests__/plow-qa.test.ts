@@ -639,9 +639,9 @@ test("numeric & timestamp edge cases never 500, and 4xx/5xx/POST responses set C
   resetRateLimits();
   const { fetch } = await setup();
 
-  // Float limit on /api/sightings truncates cleanly instead of crashing SQLite LIMIT with datatype mismatch
-  const sightingsFloat = await fetch("/api/sightings?limit=1.5");
-  assert.equal(sightingsFloat.status, 200);
+  // Float limit on /api/cameras/:id/frames truncates cleanly instead of crashing SQLite LIMIT with datatype mismatch
+  const framesFloat = await fetch("/api/cameras/nl511%3A7/frames?limit=1.5");
+  assert.equal(framesFloat.status, 200);
 
   // Huge timestamps on /weather-tiles and /api/coverage never throw RangeError: Invalid time value
   const hugeTile = await fetch(

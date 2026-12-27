@@ -21,7 +21,6 @@ export const plowRoutes = route({
   apiSources: get("/api/sources"),
   apiSearch: get("/api/search"),
   apiCameras: get("/api/cameras"),
-  apiSightings: get("/api/sightings"),
   apiCamera: get("/api/cameras/:id"),
   apiCameraCoverage: get("/api/cameras/:id/coverage"),
   apiCameraFrames: get("/api/cameras/:id/frames"),

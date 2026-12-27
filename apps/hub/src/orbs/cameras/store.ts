@@ -10,7 +10,6 @@ import {
   isNotNull,
   lt,
   lte,
-  max,
   min,
   sql,
   sum,
@@ -40,11 +39,9 @@ import {
   parse511Detail,
   parse511Icons,
   parseNtvFeed,
-  plowsNearCamera,
   resolveNtvStream,
   shouldArchiveFrame,
   type CameraRecord,
-  type LiveVehicleLike,
 } from "../../feeds/cameras.ts";
 import { extractHlsKeyframe } from "../../feeds/hls-keyframe.ts";
 import {
@@ -58,7 +55,6 @@ import {
   cameraFrames,
   cameraSchema,
   cameras,
-  cameraSightings,
 } from "../camera-schema.gen.ts";
 
 /** Consecutive failures before a stale camera is called offline. */
@@ -75,10 +71,8 @@ const PRUNE_BATCH = 1000;
 export type CameraRow = typeof cameras.$inferSelect;
 export type CameraFrameRow = typeof cameraFrames.$inferSelect;
 type CameraDailyCoverageRow = typeof cameraDailyCoverage.$inferSelect;
-export type CameraSightingRow = typeof cameraSightings.$inferSelect;
 
 export type CameraSummaryRow = CameraRow & {
-  last_sighting_at: number | null;
   first_frame_at: number | null;
   total_frames: number;
   coverage_days: number;
@@ -88,7 +82,6 @@ export interface CameraCoverageDetail {
   readonly camera: CameraRow;
   readonly days: CameraDailyCoverageRow[];
   readonly total_frames: number;
-  readonly total_plow_frames: number;
   readonly first_frame_at: number | null;
   readonly last_frame_at: number | null;
 }
@@ -106,8 +99,6 @@ export interface CameraStoreOptions {
   readonly fetchFn: FeedFetch;
   readonly now?: () => number;
   readonly bucket?: CameraBucket;
-  /** The live board (with depots resolved), for plow sightings. */
-  readonly readLive?: () => Promise<LiveVehicleLike[]>;
   /** 511 NL developer API key; without it the registry scrapes the public map. */
   readonly nl511Key?: string;
   /** Cameras with fixed places; the City of St. John's unless a test says otherwise. */
@@ -132,8 +123,7 @@ export async function createCameraStore(
     },
     queries: {
       listCameras: orbQuery(z.object({}), () => listCameras(), {
-        description:
-          "List highway, city, and NTV cameras with recent plow sighting timestamps",
+        description: "List highway, city, and NTV cameras with archive stats",
       }),
       cameraDetail: orbQuery(
         z.object({
@@ -154,8 +144,7 @@ export async function createCameraStore(
         (_ctx, input) =>
           cameraDetail(input.cameraId, input.since ?? clock() - 86_400_000),
         {
-          description:
-            "Read a camera with its archived frames and recent plow sightings",
+          description: "Read a camera with its archived frames",
         },
       ),
       cameraCoverage: orbQuery(
@@ -184,21 +173,8 @@ export async function createCameraStore(
           ),
         {
           description:
-            "Read archived frames and sightings for a camera within an explicit time window",
+            "Read archived frames for a camera within an explicit time window",
         },
-      ),
-      recentSightings: orbQuery(
-        z.object({
-          limit: z
-            .number()
-            .int()
-            .min(1)
-            .max(100)
-            .optional()
-            .describe("Max sightings to return (1-100, default 30)"),
-        }),
-        (_ctx, input) => recentSightings(input.limit ?? 30),
-        { description: "List recent plow sightings captured near cameras" },
       ),
       status: orbQuery(z.object({}), () => ({ cameraCount: cameraCount() }), {
         description: "Read camera registry count",
@@ -210,7 +186,7 @@ export async function createCameraStore(
           "Sync camera registry from 511 NL, City of St. John's, and NTV",
       }),
       pollFrames: orbMethod(z.object({}), () => pollFrames(), {
-        description: "Poll due cameras for updated frames and plow sightings",
+        description: "Poll due cameras for updated frames",
       }),
       pruneFrames: orbMethod(
         z.object({
@@ -224,7 +200,7 @@ export async function createCameraStore(
         (_ctx, input) => pruneFrames(input.from ?? 0),
         {
           description:
-            "Thin quiet archived camera frames older than retention cutoff",
+            "Thin archived camera frames older than retention cutoff",
         },
       ),
     },
@@ -241,19 +217,13 @@ export async function createCameraStore(
   const headers = { "User-Agent": FEED_USER_AGENT };
   let coverageBackfilled = false;
 
-  function recordDailyCoverage(
-    cameraId: string,
-    capturedAt: number,
-    plowCount: number,
-  ) {
+  function recordDailyCoverage(cameraId: string, capturedAt: number) {
     const dayLocal = cameraLocalDay(capturedAt);
-    const plowInc = plowCount > 0 ? 1 : 0;
     db.insert(cameraDailyCoverage)
       .values({
         camera_id: cameraId,
         day_local: dayLocal,
         frame_count: 1,
-        plow_frame_count: plowInc,
         first_at: capturedAt,
         last_at: capturedAt,
       })
@@ -261,7 +231,6 @@ export async function createCameraStore(
         target: [cameraDailyCoverage.camera_id, cameraDailyCoverage.day_local],
         set: {
           frame_count: sql`${cameraDailyCoverage.frame_count} + 1`,
-          plow_frame_count: sql`${cameraDailyCoverage.plow_frame_count} + ${plowInc}`,
           first_at: sql`MIN(${cameraDailyCoverage.first_at}, ${capturedAt})`,
           last_at: sql`MAX(${cameraDailyCoverage.last_at}, ${capturedAt})`,
         },
@@ -285,7 +254,6 @@ export async function createCameraStore(
         camera_id: string;
         day_local: string;
         frame_count: number;
-        plow_frame_count: number;
         first_at: number;
         last_at: number;
       }
@@ -294,7 +262,6 @@ export async function createCameraStore(
       .select({
         camera_id: cameraFrames.camera_id,
         captured_at: cameraFrames.captured_at,
-        plow_count: cameraFrames.plow_count,
       })
       .from(cameraFrames)
       .all();
@@ -302,19 +269,16 @@ export async function createCameraStore(
       const dayLocal = cameraLocalDay(f.captured_at);
       const k = `${f.camera_id}|${dayLocal}`;
       const cur = buckets.get(k);
-      const plowInc = f.plow_count > 0 ? 1 : 0;
       if (!cur) {
         buckets.set(k, {
           camera_id: f.camera_id,
           day_local: dayLocal,
           frame_count: 1,
-          plow_frame_count: plowInc,
           first_at: f.captured_at,
           last_at: f.captured_at,
         });
       } else {
         cur.frame_count += 1;
-        cur.plow_frame_count += plowInc;
         if (f.captured_at < cur.first_at) cur.first_at = f.captured_at;
         if (f.captured_at > cur.last_at) cur.last_at = f.captured_at;
       }
@@ -331,7 +295,6 @@ export async function createCameraStore(
     const rows = db
       .select({
         captured_at: cameraFrames.captured_at,
-        plow_count: cameraFrames.plow_count,
       })
       .from(cameraFrames)
       .where(
@@ -357,18 +320,15 @@ export async function createCameraStore(
     }
     let firstAt = rows[0]!.captured_at;
     let lastAt = rows[0]!.captured_at;
-    let plowFrames = 0;
     for (const r of rows) {
       if (r.captured_at < firstAt) firstAt = r.captured_at;
       if (r.captured_at > lastAt) lastAt = r.captured_at;
-      if (r.plow_count > 0) plowFrames += 1;
     }
     db.insert(cameraDailyCoverage)
       .values({
         camera_id: cameraId,
         day_local: dayLocal,
         frame_count: rows.length,
-        plow_frame_count: plowFrames,
         first_at: firstAt,
         last_at: lastAt,
       })
@@ -376,7 +336,6 @@ export async function createCameraStore(
         target: [cameraDailyCoverage.camera_id, cameraDailyCoverage.day_local],
         set: {
           frame_count: rows.length,
-          plow_frame_count: plowFrames,
           first_at: firstAt,
           last_at: lastAt,
         },
@@ -525,14 +484,13 @@ export async function createCameraStore(
   }
 
   /**
-   * Checks the oldest-checked provincial and city cameras in parallel; archives new frames
-   * and records plow sightings. A frame only counts as seen once it is archived,
-   * so a failed download is retried on the next poll.
+   * Checks the oldest-checked provincial, city, and NTV cameras in parallel and
+   * archives new frames on the uniform 5-minute cadence. A frame only counts as
+   * seen once it is archived, so a failed download is retried on the next poll.
    */
   async function pollFrames(): Promise<{
     checked: number;
     stored: number;
-    sightings: number;
   }> {
     const now = clock();
     const due = db
@@ -561,36 +519,10 @@ export async function createCameraStore(
           .orderBy(asc(cameras.updated_at))
           .all()
       : [];
-    const live = (await options.readLive?.().catch(() => [])) ?? [];
     const dueNtv = ntvCandidates
-      .filter((cam) => {
-        const near = plowsNearCamera(cam, live, now);
-        return shouldArchiveFrame(cam.last_frame_at, now, near.length);
-      })
+      .filter((cam) => shouldArchiveFrame(cam.last_frame_at, now))
       .slice(0, NTV_POLL_BATCH);
     let stored = 0;
-    let sightings = 0;
-
-    function recordSightings(
-      cameraId: string,
-      near: ReturnType<typeof plowsNearCamera>,
-    ) {
-      for (const s of near) {
-        db.insert(cameraSightings)
-          .values({
-            camera_id: cameraId,
-            captured_at: now,
-            source_id: s.sourceId,
-            vehicle_id: s.vehicleId,
-            description: s.description,
-            vehicle_type: s.vehicleType,
-            distance_m: s.distanceM,
-          })
-          .onConflictDoNothing()
-          .run();
-        sightings += 1;
-      }
-    }
 
     async function pollOne(cam: CameraRow) {
       let state = cam.camera_state;
@@ -608,11 +540,10 @@ export async function createCameraStore(
         if (lastModified && lastModified === cam.last_modified) {
           state = step(state, "unchanged");
         } else {
-          const near = plowsNearCamera(cam, live, now);
           if (
             options.bucket &&
             cam.archive_enabled &&
-            shouldArchiveFrame(cam.last_frame_at, now, near.length)
+            shouldArchiveFrame(cam.last_frame_at, now)
           ) {
             const img = await options.fetchFn(cam.image_url!, {
               headers,
@@ -632,20 +563,18 @@ export async function createCameraStore(
                   captured_at: now,
                   r2_key: key,
                   byte_size: bytes.byteLength,
-                  plow_count: near.length,
                   content_type: "image/jpeg",
                 })
                 .onConflictDoNothing()
                 .returning({ id: cameraFrames.camera_id })
                 .all();
               if (inserted.length > 0) {
-                recordDailyCoverage(cam.camera_id, now, near.length);
+                recordDailyCoverage(cam.camera_id, now);
               }
               patch.last_frame_at = now;
               stored += 1;
             }
           }
-          recordSightings(cam.camera_id, near);
           state = step(state, "frame");
           patch.last_modified = lastModified;
         }
@@ -666,7 +595,6 @@ export async function createCameraStore(
       let failures = cam.consecutive_failures;
       const patch: Partial<CameraRow> = { updated_at: now };
       try {
-        const near = plowsNearCamera(cam, live, now);
         const hlsUrl = await resolveNtvStream(cam.feed_url!, options.fetchFn);
         const { annexB } = await extractHlsKeyframe(hlsUrl, options.fetchFn, {
           headers,
@@ -683,19 +611,17 @@ export async function createCameraStore(
               captured_at: now,
               r2_key: key,
               byte_size: annexB.byteLength,
-              plow_count: near.length,
               content_type: "video/h264",
             })
             .onConflictDoNothing()
             .returning({ id: cameraFrames.camera_id })
             .all();
           if (inserted.length > 0) {
-            recordDailyCoverage(cam.camera_id, now, near.length);
+            recordDailyCoverage(cam.camera_id, now);
           }
           patch.last_frame_at = now;
           stored += 1;
         }
-        recordSightings(cam.camera_id, near);
         failures = 0;
         state = step(state, "frame");
       } catch {
@@ -713,14 +639,13 @@ export async function createCameraStore(
     await Promise.all([...due.map(pollOne), ...dueNtv.map(pollOneNtv)]);
     const checked = due.length + dueNtv.length;
     if (checked) runtime.invalidateViews("cameras");
-    return { checked, stored, sightings };
+    return { checked, stored };
   }
 
   /**
-   * Thins quiet frames older than a week to the first of each 30-minute window
-   * (48 frames/day; plow frames are kept forever), working forward from `from`.
-   * Returns how far it got, so the next run skips frames already handled rather
-   * than rescanning every kept one.
+   * Thins frames older than 30 days to the first of each 30-minute window
+   * (48 frames/day), working forward from `from`. Returns how far it got, so
+   * the next run skips frames already handled rather than rescanning every kept one.
    */
   async function pruneFrames(
     from: number,
@@ -737,7 +662,6 @@ export async function createCameraStore(
         and(
           gte(cameraFrames.captured_at, from),
           lt(cameraFrames.captured_at, cutoff),
-          eq(cameraFrames.plow_count, 0),
           sql`${cameraFrames.captured_at} % ${ARCHIVE_THIN_INTERVAL_MS} >= ${ARCHIVE_INTERVAL_MS}`,
         ),
       )
@@ -773,24 +697,11 @@ export async function createCameraStore(
 
   function listCameras(): CameraSummaryRow[] {
     ensureDailyCoverageBackfilled();
-    const now = clock();
     const cams = db
       .select()
       .from(cameras)
       .orderBy(asc(cameras.camera_name))
       .all();
-    const sightedAt = new Map(
-      db
-        .select({
-          id: cameraSightings.camera_id,
-          at: max(cameraSightings.captured_at),
-        })
-        .from(cameraSightings)
-        .where(gte(cameraSightings.captured_at, now - 86_400_000))
-        .groupBy(cameraSightings.camera_id)
-        .all()
-        .map((r) => [r.id, r.at]),
-    );
     const covStats = new Map(
       db
         .select({
@@ -815,7 +726,6 @@ export async function createCameraStore(
       const stats = covStats.get(c.camera_id);
       return {
         ...c,
-        last_sighting_at: sightedAt.get(c.camera_id) ?? null,
         first_frame_at: stats?.firstAt ?? null,
         total_frames: stats?.totalFrames ?? 0,
         coverage_days: stats?.days ?? 0,
@@ -834,12 +744,10 @@ export async function createCameraStore(
       .orderBy(asc(cameraDailyCoverage.day_local))
       .all();
     let totalFrames = 0;
-    let totalPlowFrames = 0;
     let firstFrameAt: number | null = null;
     let lastFrameAt: number | null = null;
     for (const d of days) {
       totalFrames += d.frame_count;
-      totalPlowFrames += d.plow_frame_count;
       if (firstFrameAt === null || d.first_at < firstFrameAt)
         firstFrameAt = d.first_at;
       if (lastFrameAt === null || d.last_at > lastFrameAt)
@@ -849,7 +757,6 @@ export async function createCameraStore(
       camera,
       days,
       total_frames: totalFrames,
-      total_plow_frames: totalPlowFrames,
       first_frame_at: firstFrameAt,
       last_frame_at: lastFrameAt,
     };
@@ -863,7 +770,6 @@ export async function createCameraStore(
   ): {
     camera: CameraRow;
     frames: CameraFrameRow[];
-    sightings: CameraSightingRow[];
   } | null {
     const camera = getCamera(cameraId);
     if (!camera) return null;
@@ -881,20 +787,7 @@ export async function createCameraStore(
       .orderBy(asc(cameraFrames.captured_at))
       .limit(capped)
       .all();
-    const sightings = db
-      .select()
-      .from(cameraSightings)
-      .where(
-        and(
-          eq(cameraSightings.camera_id, cameraId),
-          gte(cameraSightings.captured_at, since),
-          lte(cameraSightings.captured_at, until),
-        ),
-      )
-      .orderBy(asc(cameraSightings.captured_at))
-      .limit(500)
-      .all();
-    return { camera, frames, sightings };
+    return { camera, frames };
   }
 
   function getCamera(cameraId: string): CameraRow | undefined {
@@ -905,14 +798,13 @@ export async function createCameraStore(
       .get();
   }
 
-  /** The camera, its newest 500 frames since `since` (oldest first), and a week of sightings. */
+  /** The camera and its newest 500 frames since `since` (oldest first). */
   function cameraDetail(
     cameraId: string,
     since: number,
   ): {
     camera: CameraRow;
     frames: CameraFrameRow[];
-    sightings: CameraSightingRow[];
   } | null {
     const camera = getCamera(cameraId);
     if (!camera) return null;
@@ -929,60 +821,7 @@ export async function createCameraStore(
       .limit(500)
       .all()
       .toReversed();
-    const sightings = db
-      .select()
-      .from(cameraSightings)
-      .where(
-        and(
-          eq(cameraSightings.camera_id, cameraId),
-          gte(cameraSightings.captured_at, clock() - 7 * 86_400_000),
-        ),
-      )
-      .orderBy(desc(cameraSightings.captured_at))
-      .limit(50)
-      .all();
-    return { camera, frames, sightings };
-  }
-
-  function recentSightings(limit = 30): (CameraSightingRow & {
-    camera_name: string;
-    frame_key: string | null;
-  })[] {
-    const rows = db
-      .select()
-      .from(cameraSightings)
-      .orderBy(desc(cameraSightings.captured_at))
-      .limit(Math.min(Math.max(limit, 1), 100))
-      .all();
-    if (!rows.length) return [];
-    // DO SQLite allows 100 bound parameters per statement.
-    const ids = [...new Set(rows.map((r) => r.camera_id))].slice(0, 90);
-    const cams = new Map(
-      db
-        .select()
-        .from(cameras)
-        .where(inArray(cameras.camera_id, ids))
-        .all()
-        .map((c) => [c.camera_id, c]),
-    );
-    const frames = new Map(
-      db
-        .select()
-        .from(cameraFrames)
-        .where(
-          and(
-            inArray(cameraFrames.camera_id, ids),
-            gte(cameraFrames.captured_at, rows.at(-1)!.captured_at),
-          ),
-        )
-        .all()
-        .map((f) => [`${f.camera_id}@${f.captured_at}`, f.r2_key]),
-    );
-    return rows.map((r) => ({
-      ...r,
-      camera_name: cams.get(r.camera_id)?.camera_name ?? r.camera_id,
-      frame_key: frames.get(`${r.camera_id}@${r.captured_at}`) ?? null,
-    }));
+    return { camera, frames };
   }
 
   function cameraCount(): number {
@@ -1013,7 +852,6 @@ export async function createCameraStore(
     cameraDetail,
     cameraCoverage,
     cameraFramesInRange,
-    recentSightings,
     cameraCount,
   };
 }

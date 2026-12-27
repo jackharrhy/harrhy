@@ -191,7 +191,7 @@
       {
         "tier": "orb",
         "sqliteScope": "singleton DO SQLite",
-        "label": "CameraOrb (Cameras, Frames, Plow Sightings)",
+        "label": "CameraOrb (Cameras & Frame Archive)",
         "id": "do:CameraOrbObject"
       },
       {
@@ -385,7 +385,7 @@
       {
         "to": "do:CameraOrbObject",
         "protocol": "do_rpc",
-        "label": "Camera list, frames, sightings",
+        "label": "Camera list, frames, coverage",
         "from": "hub"
       },
       {
@@ -397,13 +397,7 @@
       {
         "to": "ext:ntv",
         "protocol": "http",
-        "label": "Webcam registry",
-        "from": "do:CameraOrbObject"
-      },
-      {
-        "to": "do:PlowOrbObject",
-        "protocol": "do_rpc",
-        "label": "Live board for plow sightings",
+        "label": "Webcam registry & HLS keyframe polling",
         "from": "do:CameraOrbObject"
       },
       {
@@ -730,7 +724,7 @@
       },
       {
         "toNodeId": "r2:plow_archives",
-        "toDetail": "R2 JPEG object key",
+        "toDetail": "R2 JPEG or H.264 object key",
         "note": "Archived camera frame",
         "fromTable": "camera_frames",
         "fromOrb": "do:CameraOrbObject",
@@ -751,14 +745,6 @@
         "fromTable": "street_passes",
         "fromOrb": "do:StreetsOrbObject",
         "fromCol": "vehicle_id"
-      },
-      {
-        "toNodeId": "do:PlowSourceOrbObject",
-        "toDetail": "DO instance key (sourceId)",
-        "note": "Which fleet the sighted plow belongs to",
-        "fromTable": "camera_sightings",
-        "fromOrb": "do:CameraOrbObject",
-        "fromCol": "source_id"
       },
       {
         "toNodeId": "do:PlowSourceOrbObject",
@@ -3718,13 +3704,6 @@
         },
         {
           "tsType": null,
-          "sqlType": "integer",
-          "notNull": true,
-          "name": "plow_count",
-          "defaultVal": "0"
-        },
-        {
-          "tsType": null,
           "sqlType": "text",
           "notNull": true,
           "name": "content_type",
@@ -3766,13 +3745,6 @@
           "tsType": null,
           "sqlType": "integer",
           "notNull": true,
-          "name": "plow_frame_count",
-          "defaultVal": "0"
-        },
-        {
-          "tsType": null,
-          "sqlType": "integer",
-          "notNull": true,
           "name": "first_at",
           "defaultVal": null
         },
@@ -3781,66 +3753,6 @@
           "sqlType": "integer",
           "notNull": true,
           "name": "last_at",
-          "defaultVal": null
-        }
-      ]
-    },
-    {
-      "uniqueCols": [],
-      "tsIdent": "cameraSightings",
-      "pk": ["camera_id", "captured_at", "source_id", "vehicle_id"],
-      "name": "camera_sightings",
-      "indexes": [
-        { "name": "idx_camera_sightings_captured", "columns": ["captured_at"] }
-      ],
-      "columns": [
-        {
-          "tsType": null,
-          "sqlType": "text",
-          "notNull": true,
-          "name": "camera_id",
-          "defaultVal": null
-        },
-        {
-          "tsType": null,
-          "sqlType": "integer",
-          "notNull": true,
-          "name": "captured_at",
-          "defaultVal": null
-        },
-        {
-          "tsType": null,
-          "sqlType": "text",
-          "notNull": true,
-          "name": "source_id",
-          "defaultVal": null
-        },
-        {
-          "tsType": null,
-          "sqlType": "text",
-          "notNull": true,
-          "name": "vehicle_id",
-          "defaultVal": null
-        },
-        {
-          "tsType": null,
-          "sqlType": "text",
-          "notNull": true,
-          "name": "description",
-          "defaultVal": null
-        },
-        {
-          "tsType": null,
-          "sqlType": "text",
-          "notNull": true,
-          "name": "vehicle_type",
-          "defaultVal": null
-        },
-        {
-          "tsType": null,
-          "sqlType": "integer",
-          "notNull": true,
-          "name": "distance_m",
           "defaultVal": null
         }
       ]
@@ -9801,13 +9713,6 @@
             },
             {
               "tsType": null,
-              "sqlType": "integer",
-              "notNull": true,
-              "name": "plow_count",
-              "defaultVal": "0"
-            },
-            {
-              "tsType": null,
               "sqlType": "text",
               "notNull": true,
               "name": "content_type",
@@ -9852,13 +9757,6 @@
               "tsType": null,
               "sqlType": "integer",
               "notNull": true,
-              "name": "plow_frame_count",
-              "defaultVal": "0"
-            },
-            {
-              "tsType": null,
-              "sqlType": "integer",
-              "notNull": true,
               "name": "first_at",
               "defaultVal": null
             },
@@ -9867,69 +9765,6 @@
               "sqlType": "integer",
               "notNull": true,
               "name": "last_at",
-              "defaultVal": null
-            }
-          ]
-        },
-        {
-          "uniqueCols": [],
-          "tsIdent": "cameraSightings",
-          "pk": ["camera_id", "captured_at", "source_id", "vehicle_id"],
-          "name": "camera_sightings",
-          "indexes": [
-            {
-              "name": "idx_camera_sightings_captured",
-              "columns": ["captured_at"]
-            }
-          ],
-          "columns": [
-            {
-              "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "camera_id",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "integer",
-              "notNull": true,
-              "name": "captured_at",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "source_id",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "vehicle_id",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "description",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "vehicle_type",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "integer",
-              "notNull": true,
-              "name": "distance_m",
               "defaultVal": null
             }
           ]
@@ -9951,15 +9786,6 @@
           "toCol": "camera_id",
           "label": "coverage",
           "fromTable": "camera_daily_coverage",
-          "fromCol": "camera_id",
-          "enforcedFk": true,
-          "cardinality": "oneToMany"
-        },
-        {
-          "toTable": "cameras",
-          "toCol": "camera_id",
-          "label": "spotted",
-          "fromTable": "camera_sightings",
           "fromCol": "camera_id",
           "enforcedFk": true,
           "cardinality": "oneToMany"
@@ -13319,15 +13145,6 @@
       "toCol": "camera_id",
       "label": "coverage",
       "fromTable": "camera_daily_coverage",
-      "fromCol": "camera_id",
-      "enforcedFk": true,
-      "cardinality": "oneToMany"
-    },
-    {
-      "toTable": "cameras",
-      "toCol": "camera_id",
-      "label": "spotted",
-      "fromTable": "camera_sightings",
       "fromCol": "camera_id",
       "enforcedFk": true,
       "cardinality": "oneToMany"
@@ -17626,13 +17443,6 @@
             },
             {
               "tsType": null,
-              "sqlType": "integer",
-              "notNull": true,
-              "name": "plow_count",
-              "defaultVal": "0"
-            },
-            {
-              "tsType": null,
               "sqlType": "text",
               "notNull": true,
               "name": "content_type",
@@ -17677,13 +17487,6 @@
               "tsType": null,
               "sqlType": "integer",
               "notNull": true,
-              "name": "plow_frame_count",
-              "defaultVal": "0"
-            },
-            {
-              "tsType": null,
-              "sqlType": "integer",
-              "notNull": true,
               "name": "first_at",
               "defaultVal": null
             },
@@ -17692,69 +17495,6 @@
               "sqlType": "integer",
               "notNull": true,
               "name": "last_at",
-              "defaultVal": null
-            }
-          ]
-        },
-        {
-          "uniqueCols": [],
-          "tsIdent": "cameraSightings",
-          "pk": ["camera_id", "captured_at", "source_id", "vehicle_id"],
-          "name": "camera_sightings",
-          "indexes": [
-            {
-              "name": "idx_camera_sightings_captured",
-              "columns": ["captured_at"]
-            }
-          ],
-          "columns": [
-            {
-              "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "camera_id",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "integer",
-              "notNull": true,
-              "name": "captured_at",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "source_id",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "vehicle_id",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "description",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "vehicle_type",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "integer",
-              "notNull": true,
-              "name": "distance_m",
               "defaultVal": null
             }
           ]
@@ -17781,20 +17521,11 @@
           "fromCol": "camera_id",
           "enforcedFk": true,
           "cardinality": "oneToMany"
-        },
-        {
-          "toTable": "cameras",
-          "toCol": "camera_id",
-          "label": "spotted",
-          "fromTable": "camera_sightings",
-          "fromCol": "camera_id",
-          "enforcedFk": true,
-          "cardinality": "oneToMany"
         }
       ],
       "pluginId": null,
       "nodeId": "do:CameraOrbObject",
-      "label": "CameraOrb (Cameras, Frames, Plow Sightings)",
+      "label": "CameraOrb (Cameras & Frame Archive)",
       "jobs": [
         {
           "name": "poll",
@@ -17816,7 +17547,7 @@
         }
       ],
       "instancing": { "name": "cameras", "kind": "singleton" },
-      "doc": "Polls 511 NL, City of St. John's, and NTV webcams, stores recent frames in R2, and tags plow sightings.",
+      "doc": "Polls 511 NL, City of St. John's, and NTV webcams and archives frames in R2.",
       "cliCommand": null,
       "cliAliases": [],
       "className": "CameraOrbObject",

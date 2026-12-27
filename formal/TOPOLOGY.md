@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 89 SQLite tables (BCNF), 57 typed intra-Orb relationships (`SqlType`-matched), 58 runtime edges, 27 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 7 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 88 SQLite tables (BCNF), 56 typed intra-Orb relationships (`SqlType`-matched), 57 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 7 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -24,7 +24,7 @@ flowchart LR
     do_InfraOrbObject["InfraOrb"]
     do_PlowOrbObject["PlowOrb (Live Board, Subscribers, Campaigns)"]
     do_PlowSourceOrbObject["PlowSourceOrb (AVL Poller + Positions)"]
-    do_CameraOrbObject["CameraOrb (Cameras, Frames, Plow Sightings)"]
+    do_CameraOrbObject["CameraOrb (Cameras & Frame Archive)"]
     do_WeatherOrbObject["WeatherOrb (Radar Frames, Warnings, Observations)"]
     do_StreetsOrbObject["StreetsOrb (Street Priority, Plow Passes, Snow Removal)"]
     do_PowerOrbObject["PowerOrb (Power Outages + History)"]
@@ -79,10 +79,9 @@ flowchart LR
   do_PlowSourceOrbObject -->|"do_rpc: Live snapshot push"| do_PlowOrbObject
   do_PlowSourceOrbObject -->|"r2: Daily gzipped NDJSON position archives"| r2_plow_archives
   do_PlowOrbObject -->|"nightmail: Double opt-in confirmations & campaigns"| ext_nightmail
-  hub -->|"do_rpc: Camera list, frames, sightings"| do_CameraOrbObject
+  hub -->|"do_rpc: Camera list, frames, coverage"| do_CameraOrbObject
   do_CameraOrbObject -->|"http: Camera registry & still polling"| ext_nl511
-  do_CameraOrbObject -->|"http: Webcam registry"| ext_ntv
-  do_CameraOrbObject -->|"do_rpc: Live board for plow sightings"| do_PlowOrbObject
+  do_CameraOrbObject -->|"http: Webcam registry & HLS keyframe polling"| ext_ntv
   do_CameraOrbObject -->|"r2: Camera frame archive"| r2_plow_archives
   hub -->|"do_rpc: Radar frames, warnings, conditions"| do_WeatherOrbObject
   do_WeatherOrbObject -->|"http: Radar WMS, alerts & SWOB polling"| ext_eccc
@@ -142,7 +141,6 @@ flowchart LR
   do_CameraOrbObject -.->|"camera_frames.r2_key"| r2_plow_archives
   do_WeatherOrbObject -.->|"weather_frames.r2_key"| r2_plow_archives
   do_StreetsOrbObject -.->|"street_passes.vehicle_id"| do_PlowSourceOrbObject
-  do_CameraOrbObject -.->|"camera_sightings.source_id"| do_PlowSourceOrbObject
   do_PlowOrbObject -.->|"plow_live_vehicles.source_id"| do_PlowSourceOrbObject
   do_PlowOrbObject -.->|"plow_subscribers.nightmail_contact_id"| ext_nightmail
   do_PlowOrbObject -.->|"plow_campaigns.nightmail_campaign_id"| ext_nightmail
@@ -170,10 +168,9 @@ flowchart LR
 | `do:HarbourOrbObject`    | `events.cover_r2_key`                   | `r2:site_media`          | R2 object key                         | Event cover image                                   |
 | `do:InfraOrbObject`      | `telemetry_archives.key`                | `r2:telemetry_archives`  | R2 NDJSON.gz object key               | Archived wide-event batch                           |
 | `do:PlowSourceOrbObject` | `plow_archives.r2_key`                  | `r2:plow_archives`       | R2 NDJSON.gz object key               | Archived day of plow positions                      |
-| `do:CameraOrbObject`     | `camera_frames.r2_key`                  | `r2:plow_archives`       | R2 JPEG object key                    | Archived camera frame                               |
+| `do:CameraOrbObject`     | `camera_frames.r2_key`                  | `r2:plow_archives`       | R2 JPEG or H.264 object key           | Archived camera frame                               |
 | `do:WeatherOrbObject`    | `weather_frames.r2_key`                 | `r2:plow_archives`       | R2 PNG object key                     | Archived radar frame                                |
 | `do:StreetsOrbObject`    | `street_passes.vehicle_id`              | `do:PlowSourceOrbObject` | Vehicle id in source `st_johns`       | The plow that passed                                |
-| `do:CameraOrbObject`     | `camera_sightings.source_id`            | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Which fleet the sighted plow belongs to             |
 | `do:PlowOrbObject`       | `plow_live_vehicles.source_id`          | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Live vehicle pushed by its source poller            |
 | `do:PlowOrbObject`       | `plow_subscribers.nightmail_contact_id` | `ext:nightmail`          | Nightmail contact id                  | Confirmed subscriber mirrored to the Nightmail list |
 | `do:PlowOrbObject`       | `plow_campaigns.nightmail_campaign_id`  | `ext:nightmail`          | Nightmail campaign id                 | Campaign delivered by Nightmail                     |
@@ -182,7 +179,7 @@ flowchart LR
 | `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
 | `do:ArtbinOrbObject`     | `artbin_files.path`                     | `r2:artbin_media`        | R2 / Remote VersityGW object key      | Uploaded Artbin game asset blob                     |
 
-## 3. All 89 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 88 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -1226,7 +1223,7 @@ Indexes: `idx_plow_positions_observed` (observed_at); `idx_plow_positions_lat_ln
 | `position_count` | `INTEGER` | NOT NULL         | —       |
 | `archived_at`    | `INTEGER` | NOT NULL         | —       |
 
-### CameraOrb (Cameras, Frames, Plow Sightings) (`do:CameraOrbObject`) (4 tables — BCNF verified)
+### CameraOrb (Cameras & Frame Archive) (`do:CameraOrbObject`) (3 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -1252,29 +1249,17 @@ erDiagram
         INTEGER captured_at PK
         TEXT r2_key UK
         INTEGER byte_size
-        INTEGER plow_count
         TEXT content_type
     }
     CAMERA_DAILY_COVERAGE {
         TEXT camera_id PK
         TEXT day_local PK
         INTEGER frame_count
-        INTEGER plow_frame_count
         INTEGER first_at
         INTEGER last_at
     }
-    CAMERA_SIGHTINGS {
-        TEXT camera_id PK
-        INTEGER captured_at PK
-        TEXT source_id PK
-        TEXT vehicle_id PK
-        TEXT description
-        TEXT vehicle_type
-        INTEGER distance_m
-    }
     CAMERAS ||--o{ CAMERA_FRAMES : "captured"
     CAMERAS ||--o{ CAMERA_DAILY_COVERAGE : "coverage"
-    CAMERAS ||--o{ CAMERA_SIGHTINGS : "spotted"
 ```
 
 #### `cameras` (PK: `camera_id`)
@@ -1307,35 +1292,19 @@ Indexes: `idx_camera_frames_captured` (captured_at)
 | `captured_at`  | `INTEGER` | PK               | —              |
 | `r2_key`       | `TEXT`    | UNIQUE, NOT NULL | —              |
 | `byte_size`    | `INTEGER` | NOT NULL         | —              |
-| `plow_count`   | `INTEGER` | NOT NULL         | `0`            |
 | `content_type` | `TEXT`    | NOT NULL         | `"image/jpeg"` |
 
 #### `camera_daily_coverage` (PK: `camera_id`, `day_local`)
 
 Indexes: `idx_camera_daily_coverage_day` (day_local)
 
-| Column             | Type      | Constraints | Default |
-| ------------------ | --------- | ----------- | ------- |
-| `camera_id`        | `TEXT`    | PK          | —       |
-| `day_local`        | `TEXT`    | PK          | —       |
-| `frame_count`      | `INTEGER` | NOT NULL    | `0`     |
-| `plow_frame_count` | `INTEGER` | NOT NULL    | `0`     |
-| `first_at`         | `INTEGER` | NOT NULL    | —       |
-| `last_at`          | `INTEGER` | NOT NULL    | —       |
-
-#### `camera_sightings` (PK: `camera_id`, `captured_at`, `source_id`, `vehicle_id`)
-
-Indexes: `idx_camera_sightings_captured` (captured_at)
-
-| Column         | Type      | Constraints | Default |
-| -------------- | --------- | ----------- | ------- |
-| `camera_id`    | `TEXT`    | PK          | —       |
-| `captured_at`  | `INTEGER` | PK          | —       |
-| `source_id`    | `TEXT`    | PK          | —       |
-| `vehicle_id`   | `TEXT`    | PK          | —       |
-| `description`  | `TEXT`    | NOT NULL    | —       |
-| `vehicle_type` | `TEXT`    | NOT NULL    | —       |
-| `distance_m`   | `INTEGER` | NOT NULL    | —       |
+| Column        | Type      | Constraints | Default |
+| ------------- | --------- | ----------- | ------- |
+| `camera_id`   | `TEXT`    | PK          | —       |
+| `day_local`   | `TEXT`    | PK          | —       |
+| `frame_count` | `INTEGER` | NOT NULL    | `0`     |
+| `first_at`    | `INTEGER` | NOT NULL    | —       |
+| `last_at`     | `INTEGER` | NOT NULL    | —       |
 
 ### WeatherOrb (Radar Frames, Warnings, Observations) (`do:WeatherOrbObject`) (3 tables — BCNF verified)
 

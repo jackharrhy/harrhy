@@ -237,7 +237,6 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
               stream: null,
               archived: true,
               last_frame_at: 1797947997712,
-              last_sighting_at: 1797934181719,
             },
           ],
         },
@@ -248,7 +247,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
         path: "/api/cameras/:id",
         title: "Get a camera",
         summary:
-          "One camera's archived frames and the plows spotted near it. URL-encode the id (nl511:6 becomes nl511%3A6).",
+          "One camera's archived frames. URL-encode the id (nl511:6 becomes nl511%3A6).",
         params: [
           {
             name: "id",
@@ -262,8 +261,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
             description: "Look back this many hours, 1–168. Default 24.",
           },
         ],
-        returns:
-          "frames[].url is an archived JPEG; plows counts vehicles within 300 m when it was taken. distance_m is from the camera.",
+        returns: "frames[].url is an archived JPEG or H.264 IDR keyframe.",
         example: {
           path: "/api/cameras/nl511%3A6",
           query: { hours: "24" },
@@ -278,17 +276,8 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
             {
               at: 1797947997712,
               url: "/camera-frames/plow/cameras/nl511_6/2026-12-22/135957.jpg",
-              plows: 0,
-            },
-          ],
-          sightings: [
-            {
-              at: 1797934181719,
-              source: "provincial",
-              vehicle_id: "3624",
-              vehicle: "4797 F (Large Plow Full Plow Side Yellow)",
-              type: "SA PLOW TRUCK",
-              distance_m: 289,
+              content_type: "image/jpeg",
+              bytes: 34210,
             },
           ],
         },
@@ -299,7 +288,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
         path: "/api/cameras/:id/coverage",
         title: "Get camera daily coverage",
         summary:
-          "Daily archive frame counts and plow sighting counts for one camera in America/St_Johns local time.",
+          "Daily archive frame counts for one camera in America/St_Johns local time.",
         params: [
           {
             name: "id",
@@ -309,7 +298,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
           },
         ],
         returns:
-          "Summary totals plus days[] sorted oldest first with day_local (YYYY-MM-DD), frame_count, plow_frame_count, first_at, and last_at.",
+          "Summary totals plus days[] sorted oldest first with day_local (YYYY-MM-DD), frame_count, first_at, and last_at.",
         example: {
           path: "/api/cameras/ntv%3Aharbour/coverage",
           name: "coverage",
@@ -322,14 +311,12 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
           credit: "NTV",
           timezone: "America/St_Johns",
           total_frames: 288,
-          total_plow_frames: 4,
           first_frame_at: 1797934181719,
           last_frame_at: 1798020581719,
           days: [
             {
               day_local: "2026-12-22",
               frame_count: 288,
-              plow_frame_count: 4,
               first_at: 1797934181719,
               last_at: 1798020581719,
             },
@@ -342,7 +329,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
         path: "/api/cameras/:id/frames",
         title: "Get archived camera frames in a window",
         summary:
-          "Archived JPEG or H.264 Annex B IDR keyframe metadata and sightings for one camera between since and until.",
+          "Archived JPEG or H.264 Annex B IDR keyframe metadata for one camera between since and until.",
         params: [
           {
             name: "id",
@@ -367,7 +354,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
           },
         ],
         returns:
-          "frames[] oldest first with at, url, plows, content_type (image/jpeg or video/h264), and bytes.",
+          "frames[] oldest first with at, url, content_type (image/jpeg or video/h264), and bytes.",
         example: {
           path: "/api/cameras/ntv%3Aharbour/frames",
           name: "frames",
@@ -383,12 +370,10 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
             {
               at: 1797934181719,
               url: "/camera-frames/plow/cameras/ntv_harbour/2026-12-22/135957.h264",
-              plows: 0,
               content_type: "video/h264",
               bytes: 129228,
             },
           ],
-          sightings: [],
         },
       },
       {
@@ -413,42 +398,6 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
         },
         response: {
           hls: "https://c.streamhoster.com/link/hls/…/playlist.m3u8",
-        },
-      },
-      {
-        id: "sightings",
-        method: "GET",
-        path: "/api/sightings",
-        title: "List recent sightings",
-        summary: "Plows spotted near any camera, newest first.",
-        params: [
-          {
-            name: "limit",
-            type: "integer",
-            description: "How many to return. Default 30.",
-          },
-        ],
-        returns:
-          "frame is the archived JPEG taken at that moment, or null when the camera isn't archived.",
-        example: {
-          path: "/api/sightings",
-          query: { limit: "10" },
-          name: "sightings",
-        },
-        response: {
-          sightings: [
-            {
-              at: 1797954590374,
-              camera_id: "nl511:6",
-              camera: "Whitbourne Route 1",
-              source: "provincial",
-              vehicle: "4797 F (Large Plow Full Plow Side Yellow)",
-              type: "SA PLOW TRUCK",
-              distance_m: 289,
-              frame:
-                "/camera-frames/plow/cameras/nl511_6/2026-12-22/100941.jpg",
-            },
-          ],
         },
       },
       {

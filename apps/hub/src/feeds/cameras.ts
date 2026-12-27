@@ -413,17 +413,13 @@ export async function resolveNtvStream(
   return src;
 }
 
-// ── Sightings & retention ───────────────────────────────────────────────
+// ── Retention & local time ──────────────────────────────────────────────
 
-/** A plow this close to a camera is probably in (or about to be in) the shot. */
-const SIGHTING_RADIUS_M = 300;
-/** Ignore live positions older than this when deciding who is near a camera. */
-const SIGHTING_MAX_AGE_MS = 10 * 60_000;
-/** Quiet cameras (511 NL, City, and NTV) keep one frame every 5 min; frames with plows are always kept. */
+/** All archived cameras (511 NL, City, and NTV) keep one frame every 5 minutes. */
 export const ARCHIVE_INTERVAL_MS = 5 * 60_000;
-/** Quiet frames older than this thin out to one per `ARCHIVE_THIN_INTERVAL_MS` (30 min). */
-export const ARCHIVE_THIN_AFTER_MS = 7 * 86_400_000;
-/** Long-term thinned cadence for quiet frames older than 7 days (48 frames/day). */
+/** Frames older than 30 days thin out to one per `ARCHIVE_THIN_INTERVAL_MS` (30 min). */
+export const ARCHIVE_THIN_AFTER_MS = 30 * 86_400_000;
+/** Long-term thinned cadence for frames older than 30 days (48 frames/day). */
 export const ARCHIVE_THIN_INTERVAL_MS = 30 * 60_000;
 /** Local Newfoundland timezone for daily coverage calendars and timestamps. */
 export const CAMERA_TIMEZONE = "America/St_Johns";
@@ -440,67 +436,13 @@ export function cameraLocalDay(epochMs: number): string {
   return LOCAL_DAY_FMT.format(new Date(epochMs));
 }
 
-function metresBetween(
-  lng1: number,
-  lat1: number,
-  lng2: number,
-  lat2: number,
-): number {
-  const rad = Math.PI / 180;
-  const x = (lng2 - lng1) * rad * Math.cos(((lat1 + lat2) / 2) * rad);
-  const y = (lat2 - lat1) * rad;
-  return Math.hypot(x, y) * 6_371_000;
-}
-
-export interface LiveVehicleLike {
-  readonly source_id: string;
-  readonly vehicle_id: string;
-  readonly description: string;
-  readonly vehicle_type: string;
-  readonly lng: number;
-  readonly lat: number;
-  readonly observed_at: number;
-  readonly depot?: string | null;
-}
-
-export interface CameraSighting {
-  readonly sourceId: string;
-  readonly vehicleId: string;
-  readonly description: string;
-  readonly vehicleType: string;
-  readonly distanceM: number;
-}
-
-/** Fresh, on-the-road vehicles within `SIGHTING_RADIUS_M` of a camera, nearest first. */
-export function plowsNearCamera(
-  camera: { lng: number; lat: number },
-  live: readonly LiveVehicleLike[],
-  now: number,
-): CameraSighting[] {
-  return live
-    .filter((v) => !v.depot && now - v.observed_at <= SIGHTING_MAX_AGE_MS)
-    .map((v) => ({ v, d: metresBetween(camera.lng, camera.lat, v.lng, v.lat) }))
-    .filter((x) => x.d <= SIGHTING_RADIUS_M)
-    .toSorted((a, b) => a.d - b.d)
-    .map(({ v, d }) => ({
-      sourceId: v.source_id,
-      vehicleId: v.vehicle_id,
-      description: v.description,
-      vehicleType: v.vehicle_type,
-      distanceM: Math.round(d),
-    }));
-}
-
-/** Store this frame? Always with a plow in view, otherwise at most once per `intervalMs`. */
+/** Store this frame? At most once per `intervalMs`. */
 export function shouldArchiveFrame(
   lastFrameAt: number | null,
   now: number,
-  plowsInView: number,
   intervalMs = ARCHIVE_INTERVAL_MS,
 ): boolean {
-  return (
-    plowsInView > 0 || lastFrameAt === null || now - lastFrameAt >= intervalMs
-  );
+  return lastFrameAt === null || now - lastFrameAt >= intervalMs;
 }
 
 export function frameKey(
