@@ -519,7 +519,11 @@ export function StandaloneSitePage(
       chrome?.portraitUrl ??
       chrome?.homeBackgroundUrl ??
       "/og.png";
-    const docTitle = `${title} | ${site.name}`;
+    const routeId = path.replace(/^\/+|\/+$/g, "").toLowerCase() || "home";
+    const docTitle =
+      site.id === "steve" && (routeId === "home" || routeId === "closed")
+        ? site.name
+        : `${title} | ${site.name}`;
     return (
       <html lang="en">
         <head>

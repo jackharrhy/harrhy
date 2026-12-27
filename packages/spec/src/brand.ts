@@ -139,7 +139,7 @@ export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
     healthPath: "/",
   },
   "hub:steve": {
-    label: "Letters to Steve",
+    label: "Steve's Letter Writing",
     emoji: "✉️",
     color: "#7c5e42",
     subdomain: "steve",
