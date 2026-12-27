@@ -130,7 +130,7 @@
 		}
 	}
 
-	@hub host artbin.harrhy.xyz plow.harrhy.xyz 4orm.harrhy.xyz lists.harrhy.xyz teacms.harrhy.xyz auth.harrhy.xyz luke.harrhy.xyz ui.harrhy.xyz
+	@hub host api.harrhy.xyz artbin.harrhy.xyz plow.harrhy.xyz 4orm.harrhy.xyz lists.harrhy.xyz teacms.harrhy.xyz auth.harrhy.xyz luke.harrhy.xyz ui.harrhy.xyz
 	handle @hub {
 		@fourm_guestbook {
 			host 4orm.harrhy.xyz
@@ -297,6 +297,7 @@
 	}
 
 	map {labels.2} {harrhy_host} {
+		api api.harrhy.xyz
 		artbin artbin.harrhy.xyz
 		plow plow.harrhy.xyz
 		teacms teacms.harrhy.xyz

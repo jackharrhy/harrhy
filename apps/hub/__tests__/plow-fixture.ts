@@ -278,5 +278,5 @@ export async function setup(
   );
   const fetch = (path: string, init?: RequestInit) =>
     router.fetch(new Request(`https://plow.example${path}`, init));
-  return { router, store, mailer, fetch, coverageCalls, frameReads };
+  return { router, client, store, mailer, fetch, coverageCalls, frameReads };
 }

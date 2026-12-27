@@ -9,6 +9,7 @@ import {
   PLOW_API_ERRORS,
   PLOW_API_GROUPS,
   PLOW_API_NOTICE,
+  publicApiPath,
   requestSnippets,
   SNIPPET_LANGUAGES,
 } from "../../plow/api-docs.ts";
@@ -257,11 +258,18 @@ function Method(handle: Handle<{ method: string }>) {
 }
 
 function EndpointSection(
-  handle: Handle<{ endpoint: ApiEndpoint; origin: string }>,
+  handle: Handle<{
+    endpoint: ApiEndpoint;
+    origin: string;
+    stripApiPrefix?: boolean;
+  }>,
 ) {
   return () => {
     const e = handle.props.endpoint;
-    const snippets = requestSnippets(e, handle.props.origin);
+    const displayPath = publicApiPath(e.path, handle.props.stripApiPrefix);
+    const snippets = requestSnippets(e, handle.props.origin, {
+      stripApiPrefix: handle.props.stripApiPrefix,
+    });
     const response =
       e.response === undefined ? null : JSON.stringify(e.response, null, 2);
     return (
@@ -271,7 +279,7 @@ function EndpointSection(
             <h2 id={`${e.id}-title`}>{e.title}</h2>
             <div mix={[endpointLineStyles]}>
               <Method method={e.method} />
-              <code>{e.path}</code>
+              <code>{displayPath}</code>
             </div>
             <p>{e.summary}</p>
             {e.params?.length ? (
@@ -332,13 +340,27 @@ function EndpointSection(
   };
 }
 
-export function PlowApiPage(handle: Handle<{ origin: string }>) {
+export function PlowApiPage(
+  handle: Handle<{
+    origin: string;
+    mode?: "api" | "plow";
+    plowOrigin?: string;
+  }>,
+) {
   return () => {
     const props = handle.props;
+    const isApiHost = props.mode === "api";
+    const siteTitle = isApiHost ? "Harrhy API" : `${SITE_TITLE} API`;
+    const pageTitle = isApiHost
+      ? "Harrhy API · Newfoundland & Labrador Civic Data"
+      : `API reference · ${SITE_TITLE}`;
+    const mapHref = isApiHost
+      ? (props.plowOrigin ?? "https://plow.harrhy.xyz/")
+      : plowRoutes.home.href();
     const mcpConfig = JSON.stringify(
       {
         mcpServers: {
-          "where-the-plow": {
+          [isApiHost ? "harrhy-api" : "where-the-plow"]: {
             url: new URL(plowRoutes.mcp.href(), props.origin).href,
           },
         },
@@ -352,10 +374,10 @@ export function PlowApiPage(handle: Handle<{ origin: string }>) {
       2,
     );
     return (
-      <PlowShell title={`API reference · ${SITE_TITLE}`}>
+      <PlowShell title={pageTitle}>
         <div mix={[docsRootStyles]}>
           <header mix={[docsTopStyles]}>
-            <strong>Where the Plow API</strong>
+            <strong>{siteTitle}</strong>
             <code data-base>{props.origin}</code>
             <span data-spacer />
             <div
@@ -376,7 +398,7 @@ export function PlowApiPage(handle: Handle<{ origin: string }>) {
                 </>
               ))}
             </div>
-            <a href={plowRoutes.home.href()}>Map</a>
+            <a href={mapHref}>{isApiHost ? "Where the Plow" : "Map"}</a>
           </header>
 
           <div mix={[docsLayoutStyles]}>
@@ -411,13 +433,14 @@ export function PlowApiPage(handle: Handle<{ origin: string }>) {
               <section id="introduction">
                 <div mix={[endpointGridStyles]}>
                   <div>
-                    <h1>API reference</h1>
+                    <h1>{isApiHost ? "Harrhy API" : "API reference"}</h1>
                     <p>
-                      Live and historical positions of snowplows and other
-                      winter maintenance vehicles across Newfoundland, plus
-                      highway cameras and address search. Responses are JSON or
-                      GeoJSON over HTTPS. There's no key or sign-up, and CORS is
-                      open, so you can call it from a browser.
+                      Public Newfoundland &amp; Labrador civic data: live and
+                      historical snowplows, highway and NTV cameras, winter road
+                      conditions, ECCC weather, Newfoundland Power outages,
+                      Metrobus transit, school closures, and ferries. Responses
+                      are JSON or GeoJSON over HTTPS. There's no key or sign-up,
+                      and CORS is open, so you can call it from a browser.
                     </p>
                     <p>
                       Times are epoch milliseconds and coordinates are
@@ -488,7 +511,11 @@ export function PlowApiPage(handle: Handle<{ origin: string }>) {
               </section>
 
               {PLOW_API_ENDPOINTS.map((e) => (
-                <EndpointSection endpoint={e} origin={props.origin} />
+                <EndpointSection
+                  endpoint={e}
+                  origin={props.origin}
+                  stripApiPrefix={isApiHost}
+                />
               ))}
             </main>
           </div>

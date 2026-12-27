@@ -145,6 +145,7 @@ export function createPlowColdBucket(
 }
 
 export type HostTarget =
+  | { app: "api" }
   | { app: "artbin" }
   | { app: "auth" }
   | { app: "cms" }
@@ -300,6 +301,7 @@ const BRAND_HOST_TARGETS: ReadonlyArray<{
   readonly subdomainAliases?: readonly string[];
 }> = [
   { brandId: "app:auth", target: { app: "auth" } },
+  { brandId: "app:api", target: { app: "api" } },
   { brandId: "app:ui", target: { app: "ui" } },
   { brandId: "app:cms", target: { app: "cms" }, subdomainAliases: ["cms"] },
   {
@@ -387,6 +389,7 @@ export function isAllowedBounceOrigin(
   return false;
 }
 
+export const API_ORIGIN = `https://${SITE_BRANDS["app:api"].subdomain}.${BASE_DOMAIN}`;
 export const PLOW_ORIGIN = `https://${SITE_BRANDS["hub:plow"].subdomain}.${BASE_DOMAIN}`;
 const PLOW_LEGACY_HOSTS = new Set(["plow.jackharrhy.dev"]);
 

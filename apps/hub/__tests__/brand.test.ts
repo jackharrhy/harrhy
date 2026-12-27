@@ -25,7 +25,7 @@ test("every hub site and app has a brand", () => {
     ...["plow", "fourm", "lists", "siliconharbour"].map((s) =>
       brandIdFor("x", s),
     ),
-    ...["auth", "cms", "ui"].map((a) => brandIdFor(a)),
+    ...["api", "auth", "cms", "ui"].map((a) => brandIdFor(a)),
   ];
   for (const id of ids) {
     assert.ok(BRANDS[id], `${id} has no brand`);

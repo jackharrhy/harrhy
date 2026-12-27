@@ -14,6 +14,7 @@ import {
 } from "../src/env.ts";
 import { ROADS_CREDIT } from "../src/plow/roads.ts";
 import { frameKey } from "../src/feeds/cameras.ts";
+import { createPublicApiRouter } from "../src/routers/api.tsx";
 import {
   handlePlowRequest,
   resolveCoverageWindow,
@@ -27,6 +28,63 @@ test("plow host routing covers the production and local hostnames", () => {
       app: "plow",
     });
   }
+  for (const host of ["api.harrhy.xyz", "api.localhost"]) {
+    assert.deepEqual(resolveHostTarget(new URL(`https://${host}/`)), {
+      app: "api",
+    });
+  }
+});
+
+test("api.harrhy.xyz serves docs, llms.txt, CORS, and all civic domains at clean root paths", async () => {
+  const { client } = await setup();
+  const apiRouter = createPublicApiRouter(client, { now: () => NOW });
+  const apiFetch = (path: string, init?: RequestInit) =>
+    apiRouter.fetch(new Request(new URL(path, "https://api.harrhy.xyz"), init));
+
+  // Browsers get HTML docs with clean root paths and all civic domains
+  const htmlRes = await apiFetch("/", { headers: { Accept: "text/html" } });
+  assert.equal(htmlRes.status, 200);
+  assert.equal(htmlRes.headers.get("Access-Control-Allow-Origin"), "*");
+  const html = await htmlRes.text();
+  assert.match(html, /Harrhy API/);
+  assert.match(html, /<code>\/cameras<\/code>/);
+  assert.match(html, /<code>\/power<\/code>/);
+  assert.match(html, /<code>\/weather<\/code>/);
+  assert.match(html, /<code>\/transit<\/code>/);
+  assert.doesNotMatch(html, /\/api\/search/);
+
+  // Scripts get JSON catalog with clean root endpoints
+  const jsonRes = await apiFetch("/");
+  assert.equal(jsonRes.status, 200);
+  const catalog = (await jsonRes.json()) as {
+    name: string;
+    endpoints: Record<string, string>;
+  };
+  assert.equal(catalog.name, "Harrhy API");
+  assert.equal(catalog.endpoints.cameras, "/cameras");
+  assert.equal(catalog.endpoints.power, "/power");
+  assert.equal(catalog.endpoints.weather, "/weather");
+  assert.equal(catalog.endpoints.transit, "/transit");
+
+  // /llms.txt documents clean root paths against api.harrhy.xyz
+  const llms = await (await apiFetch("/llms.txt")).text();
+  assert.match(llms, /# Harrhy API/);
+  assert.match(llms, /GET \/cameras\./);
+  assert.match(llms, /GET \/power\./);
+
+  // Clean root routes serve real data with open CORS, while internal /search is 404
+  const vehiclesRes = await apiFetch("/vehicles");
+  assert.equal(vehiclesRes.status, 200);
+  assert.equal(vehiclesRes.headers.get("Access-Control-Allow-Origin"), "*");
+  const sourcesRes = await apiFetch("/sources");
+  assert.equal(sourcesRes.status, 200);
+  const searchRes = await apiFetch("/search?q=water");
+  assert.equal(searchRes.status, 404);
+
+  // Preflight OPTIONS returns 204 with CORS headers
+  const preflight = await apiFetch("/cameras", { method: "OPTIONS" });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), "*");
 });
 
 test("the old plow.jackharrhy.dev host redirects to plow.harrhy.xyz", () => {

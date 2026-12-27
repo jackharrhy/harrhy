@@ -744,6 +744,181 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
     ],
   },
   {
+    id: "weather",
+    title: "Weather",
+    endpoints: [
+      {
+        id: "weather",
+        method: "GET",
+        path: "/api/weather",
+        title: "Current weather, alerts, and radar",
+        summary:
+          "Latest Environment and Climate Change Canada conditions, active severe-weather alert polygons, and available radar scan timestamps.",
+        returns:
+          "An object with conditions, alerts, radar frame timestamps, and attribution metadata.",
+        example: { path: "/api/weather", name: "weather" },
+        response: {
+          observed_at: 1798041000000,
+          conditions: {
+            station: "St. John's Intl",
+            temp_c: -2.4,
+            wind_kmh: 34,
+            gust_kmh: 52,
+            wind_dir: "NE",
+          },
+          alerts: [],
+          radar: { frames: [] },
+        },
+      },
+      {
+        id: "weather-forecast",
+        method: "GET",
+        path: "/api/weather/forecast",
+        title: "Short-range forecast",
+        summary:
+          "Hourly temperature, wind, and snow accumulation forecast grid from ECCC.",
+        returns:
+          "A forecast object with run timestamp, hourly steps, and spatial grids.",
+        example: { path: "/api/weather/forecast", name: "forecast" },
+        response: {
+          run_at: 1798034400000,
+          hours: [],
+        },
+      },
+    ],
+  },
+  {
+    id: "power",
+    title: "Power",
+    endpoints: [
+      {
+        id: "power",
+        method: "GET",
+        path: "/api/power",
+        title: "Current power outages",
+        summary:
+          "Live Newfoundland Power outage polygons and customer counts across the province.",
+        returns:
+          "An object with current outages, affected customer totals, and last-updated timestamp.",
+        example: { path: "/api/power", name: "power" },
+        response: {
+          updated_at: 1798041000000,
+          customers_out: 412,
+          outages: [],
+        },
+      },
+      {
+        id: "power-history",
+        method: "GET",
+        path: "/api/power/history",
+        title: "Power outage history",
+        summary:
+          "Recent outage events and recurring areas over the last N days.",
+        params: [
+          {
+            name: "days",
+            type: "integer",
+            description: "Look back this many days, 1–365. Default 7.",
+          },
+        ],
+        returns: "Outage history summary and area records for the window.",
+        example: {
+          path: "/api/power/history",
+          query: { days: "7" },
+          name: "powerHistory",
+        },
+        response: {
+          days: 7,
+          outages: [],
+        },
+      },
+      {
+        id: "power-area",
+        method: "GET",
+        path: "/api/power/areas/:key",
+        title: "Outage history for one area",
+        summary:
+          "Every recorded outage for a specific 16-hex-character Newfoundland Power area key.",
+        params: [
+          {
+            name: "key",
+            type: "string",
+            required: true,
+            description:
+              "16-character lowercase hex area key from /power/history.",
+          },
+        ],
+        returns: "An object with the area key and its recorded outages.",
+        example: {
+          path: "/api/power/areas/0123456789abcdef",
+          name: "areaOutages",
+        },
+        response: {
+          key: "0123456789abcdef",
+          outages: [],
+        },
+      },
+    ],
+  },
+  {
+    id: "transit",
+    title: "Transit",
+    endpoints: [
+      {
+        id: "transit",
+        method: "GET",
+        path: "/api/transit",
+        title: "Live Metrobus vehicles",
+        summary:
+          "Current St. John's Metrobus positions, route assignments, and schedule adherence.",
+        returns:
+          "An object with live bus positions, route numbers, and lateness in seconds.",
+        example: { path: "/api/transit", name: "transit" },
+        response: {
+          updated_at: 1798041000000,
+          buses: [],
+        },
+      },
+      {
+        id: "transit-routes",
+        method: "GET",
+        path: "/api/transit/routes",
+        title: "Metrobus routes",
+        summary: "GTFS route metadata and line geometries for Metrobus.",
+        returns: "An object listing routes and their polyline shapes.",
+        example: { path: "/api/transit/routes", name: "routes" },
+        response: {
+          routes: [],
+        },
+      },
+      {
+        id: "transit-lateness",
+        method: "GET",
+        path: "/api/transit/lateness",
+        title: "Metrobus lateness history",
+        summary: "Historical schedule adherence summary over the last N days.",
+        params: [
+          {
+            name: "days",
+            type: "integer",
+            description: "Look back this many days, 1–30. Default 1.",
+          },
+        ],
+        returns:
+          "Aggregated lateness buckets and route averages for the window.",
+        example: {
+          path: "/api/transit/lateness",
+          query: { days: "1" },
+          name: "lateness",
+        },
+        response: {
+          days: 1,
+          routes: [],
+        },
+      },
+    ],
+  },
+  {
     id: "mcp",
     title: "MCP",
     endpoints: [
@@ -758,13 +933,13 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
           "JSON-RPC 2.0, sent as one server-sent event. structuredContent holds the tool's result.",
         snippets: {
           curl: [
-            "curl -X POST https://plow.harrhy.xyz/mcp \\",
+            "curl -X POST __ORIGIN__/mcp \\",
             '  -H "Content-Type: application/json" \\',
             '  -H "Accept: application/json, text/event-stream" \\',
             `  -d '${JSON.stringify(MCP_CALL)}'`,
           ].join("\n"),
           javascript: [
-            'const res = await fetch("https://plow.harrhy.xyz/mcp", {',
+            'const res = await fetch("__ORIGIN__/mcp", {',
             '  method: "POST",',
             "  headers: {",
             '    "Content-Type": "application/json",',
@@ -782,7 +957,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
             "import requests",
             "",
             "res = requests.post(",
-            '    "https://plow.harrhy.xyz/mcp",',
+            '    "__ORIGIN__/mcp",',
             '    headers={"Accept": "application/json, text/event-stream"},',
             `    json=${JSON.stringify(MCP_CALL, null, 4).replaceAll("\n", "\n    ")},`,
             ")",
@@ -819,17 +994,6 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
 export const PLOW_INTERNAL_API: readonly string[] = [
   // A Nominatim proxy for the search box; use Nominatim directly.
   "/api/search",
-  // ECCC's data, shaped for the map; use api.weather.gc.ca and GeoMet directly.
-  "/api/weather",
-  "/api/weather/forecast",
-  // Newfoundland Power's data: cleared for the map, not for an API.
-  "/api/power",
-  "/api/power/history",
-  "/api/power/areas/:key",
-  // Metrobus data: on the map, but not published as an API until Metrobus is asked.
-  "/api/transit",
-  "/api/transit/routes",
-  "/api/transit/lateness",
 ];
 
 export const PLOW_API_ENDPOINTS: readonly ApiEndpoint[] =
@@ -856,16 +1020,29 @@ function pythonValue(v: string): string {
   return /^\d+$/.test(v) ? v : JSON.stringify(v);
 }
 
+/** Strip leading `/api` when rendering paths for the dedicated `api.harrhy.xyz` host. */
+export function publicApiPath(path: string, stripApiPrefix = false): string {
+  if (!stripApiPrefix) return path;
+  return path.startsWith("/api/") ? path.slice(4) : path;
+}
+
 /** Request snippets for one endpoint, in every language, against `origin`. */
 export function requestSnippets(
   e: ApiEndpoint,
   origin: string,
+  options?: { stripApiPrefix?: boolean },
 ): Readonly<Record<SnippetLanguage, string>> | null {
-  if (e.snippets) return e.snippets;
+  if (e.snippets) {
+    return {
+      curl: e.snippets.curl.replaceAll("__ORIGIN__", origin),
+      javascript: e.snippets.javascript.replaceAll("__ORIGIN__", origin),
+      python: e.snippets.python.replaceAll("__ORIGIN__", origin),
+    };
+  }
   const x = e.example;
   if (!x) return null;
   const query = Object.entries(x.query ?? {});
-  const base = `${origin}${x.path}`;
+  const base = `${origin}${publicApiPath(x.path, options?.stripApiPrefix)}`;
   const url = query.length ? `${base}?${new URLSearchParams(x.query)}` : base;
   if (x.kind === "image") {
     return {
@@ -908,6 +1085,26 @@ export function requestSnippets(
       `${x.name} = res.json()`,
     ].join("\n"),
   };
+}
+
+/** The /llms.txt body for api.harrhy.xyz, generated from the same docs. */
+export function publicApiLlmsTxt(origin: string): string {
+  return [
+    "# Harrhy API",
+    "",
+    "> Public Newfoundland & Labrador civic data APIs: snowplows, highway and NTV cameras, winter road conditions, ECCC weather, Newfoundland Power outages, Metrobus transit, school closures, and ferries.",
+    "",
+    `Docs: ${origin}/. No API contract: ${PLOW_API_NOTICE}`,
+    "",
+    ...PLOW_API_GROUPS.flatMap((g) => [
+      `## ${g.title}`,
+      ...g.endpoints.map(
+        (e) =>
+          `- [${e.title}](${origin}/#${e.id}): ${e.method} ${publicApiPath(e.path, true)}. ${e.summary}`,
+      ),
+      "",
+    ]),
+  ].join("\n");
 }
 
 /** The /llms.txt body, generated from the same docs. */

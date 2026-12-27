@@ -15,6 +15,7 @@ import {
   parseChangelog,
   parseInline,
 } from "../../plow/changelog.ts";
+import { API_ORIGIN } from "../../env.ts";
 import { plowRoutes } from "../../plow/routes.ts";
 import { layersSection } from "./layers.tsx";
 import {
@@ -119,7 +120,7 @@ function moreSection(sources: readonly PlowPublicSource[]): RemixNode {
           <button type="button" id="plow-open-changelog">
             What's new
           </button>
-          <a href={plowRoutes.apiIndex.href()}>Public API</a>
+          <a href={API_ORIGIN}>Public API</a>
           <a href={SOURCE_URL}>Source code</a>
         </nav>
         <h2>MCP server</h2>

@@ -22,6 +22,7 @@ export const SITE_BRAND_IDS = [
   "hub:fourm",
   "hub:artbin",
   "app:ui",
+  "app:api",
   "app:auth",
   "hub:jack",
   "hub:andrew",
@@ -103,6 +104,15 @@ export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
     color: "#dcb9c8",
     subdomain: "ui",
     description: "Component library showcase for @harrhy/ui.",
+  },
+  "app:api": {
+    label: "Harrhy API",
+    emoji: "🔌",
+    color: "#4a6fa5",
+    subdomain: "api",
+    description:
+      "Public Newfoundland & Labrador civic data APIs: snowplows, road cameras, weather, power outages, Metrobus transit, closures, and ferries.",
+    healthPath: "/",
   },
   "app:auth": {
     label: "Auth",

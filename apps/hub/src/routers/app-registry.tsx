@@ -29,6 +29,7 @@ import { GardenNotFound, GardenPage } from "../views/garden.tsx";
 import { renderHtml } from "../views/html.ts";
 import { renderNowPlayingFragment } from "../views/now-playing.tsx";
 import { createAuthRouter } from "./auth.ts";
+import { handleApiRequest } from "./api.tsx";
 import { handleArtbinRequest, renderArtbinErrorPage } from "./artbin/index.tsx";
 import { handleFireApi } from "./fire.ts";
 import { handleFourmRequest, renderFourmErrorPage } from "./fourm/index.ts";
@@ -374,7 +375,16 @@ const artbinApp: HubAppModule = {
   },
 };
 
+const apiApp: HubAppModule = {
+  id: "api",
+  telemetry: true,
+  handle({ request, hub }) {
+    return handleApiRequest(request, hub.env);
+  },
+};
+
 export const HUB_APPS: Record<HostTargetApp, HubAppModule> = {
+  api: apiApp,
   artbin: artbinApp,
   auth: authApp,
   cms: cmsApp,

@@ -11,6 +11,7 @@ import {
 } from "@harrhy/ui/native";
 import { checkboxLabelStyles } from "@harrhy/ui/recipes";
 import { on, ref, type Handle } from "remix/component";
+import { API_ORIGIN } from "../../env.ts";
 import { plowRoutes } from "../../plow/routes.ts";
 import {
   floatStyles,
@@ -137,7 +138,7 @@ function PlowMoreSection(handle: Handle<{ store: PlowStore }>) {
             >
               What's new
             </button>
-            <a href={plowRoutes.apiIndex.href()}>Public API</a>
+            <a href={API_ORIGIN}>Public API</a>
             <a href={SOURCE_URL}>Source code</a>
           </nav>
           <h2>MCP server</h2>
