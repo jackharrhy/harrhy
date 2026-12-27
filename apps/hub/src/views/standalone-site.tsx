@@ -171,6 +171,60 @@ export function SitePreview(
     }
 
     if (props.site.id === "steve") {
+      const studioHref = "https://teacms.harrhy.xyz/steve";
+      const isClosedHome =
+        routeId === "home" &&
+        props.letters !== undefined &&
+        !props.letters.settings.is_enabled;
+
+      if (isClosedHome) {
+        return (
+          <div
+            mix={css({
+              display: "grid",
+              minHeight: "100dvh",
+              padding: "24px 16px 18px",
+              gridTemplateRows: "minmax(0, 1fr) auto",
+              boxSizing: "border-box",
+              fontFamily:
+                'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+              "& main": {
+                display: "flex",
+                minHeight: 0,
+                padding: "18px 0",
+                alignItems: "center",
+                justifyContent: "center",
+              },
+              "& main img": {
+                display: "block",
+                width: "auto",
+                maxWidth: "80vw",
+                height: "clamp(280px, 58dvh, 520px)",
+              },
+              "& footer": {
+                textAlign: "center",
+                opacity: 0.58,
+              },
+              "& footer a": {
+                color: "inherit",
+                fontSize: "13px",
+                textDecoration: "none",
+              },
+              "& footer a:hover": {
+                textDecoration: "underline",
+              },
+            })}
+          >
+            <main>
+              <img src="/steve.png" width={264} height={741} alt="Steve" />
+            </main>
+            <footer>
+              <a href={studioHref}>steve login</a>
+            </footer>
+          </div>
+        );
+      }
+
       const navItems = props.allNotes.map((n) => ({
         text: n.title,
         slug: getNoteRouteId(n),
@@ -178,43 +232,79 @@ export function SitePreview(
       return (
         <div
           mix={css({
-            maxWidth: "46rem",
+            width: "min(100% - 32px, 680px)",
             margin: "0 auto",
-            padding: "2rem 1.25rem 4rem",
-            fontFamily: "'EB Garamond', Georgia, serif",
-            lineHeight: 1.65,
-            "& header": {
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "baseline",
-              flexWrap: "wrap",
-              gap: "1rem",
-              paddingBottom: "1rem",
-              marginBottom: "2rem",
-              borderBottom: "1px solid currentColor",
+            minHeight: "100dvh",
+            display: "flex",
+            flexDirection: "column",
+            padding: "34px 0 24px",
+            boxSizing: "border-box",
+            fontFamily:
+              'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+            fontSize: "16px",
+            lineHeight: 1.55,
+            "& .steve-header": {
+              marginBottom: "42px",
+              textAlign: "center",
             },
-            "& header a": {
+            "& .steve-header h1": {
+              margin: "0 0 16px",
+              fontFamily:
+                'ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif',
+              fontSize: "28px",
+              letterSpacing: "-0.04em",
+            },
+            "& .steve-header h1 a": {
               color: "inherit",
               textDecoration: "none",
             },
-            "& nav": {
+            "& .steve-header img": {
+              display: "block",
+              width: "auto",
+              height: "280px",
+              margin: "0 auto",
+            },
+            "& .steve-nav": {
               display: "flex",
+              justifyContent: "center",
               flexWrap: "wrap",
               gap: "1rem",
-              fontSize: "0.95rem",
+              marginTop: "14px",
+              fontSize: "0.92rem",
             },
-            "& nav a[aria-current='page']": {
+            "& .steve-nav a": {
+              color: "#184b9d",
+              textDecoration: "none",
+            },
+            "& .steve-nav a[aria-current='page']": {
               textDecoration: "underline",
               textUnderlineOffset: "3px",
             },
+            "& main": {
+              flex: 1,
+            },
+            "& .steve-footer": {
+              marginTop: "48px",
+              textAlign: "center",
+              opacity: 0.58,
+            },
+            "& .steve-footer a": {
+              color: "inherit",
+              fontSize: "13px",
+              textDecoration: "none",
+            },
+            "& .steve-footer a:hover": {
+              textDecoration: "underline",
+            },
           })}
         >
-          <header>
-            <a href={pageHref("home")}>
-              <strong>{props.site.name}</strong>
-            </a>
+          <header className="steve-header">
+            <h1>
+              <a href={pageHref("home")}>letters to steve</a>
+            </h1>
+            <img src="/steve.png" width={264} height={741} alt="Steve" />
             {navItems.length > 1 && (
-              <nav aria-label="Main navigation">
+              <nav className="steve-nav" aria-label="Main navigation">
                 {navItems.map((item) => {
                   const slug = item.slug || "home";
                   return (
@@ -233,6 +323,9 @@ export function SitePreview(
           <main id="content">
             <article className="prose">{renderedBody}</article>
           </main>
+          <footer className="steve-footer">
+            <a href={studioHref}>steve login</a>
+          </footer>
         </div>
       );
     }

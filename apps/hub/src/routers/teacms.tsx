@@ -22,7 +22,11 @@ import type {
   LetterSettingsView,
   LetterSubmissionRow,
 } from "../plugins/letters/orb.ts";
-import { buildNoteIndex, canonicalRouteId } from "../shared/garden.ts";
+import {
+  buildNoteIndex,
+  canonicalRouteId,
+  type GardenNote,
+} from "../shared/garden.ts";
 import {
   getSiteKit,
   KNOWN_SITE_IDS,
@@ -401,6 +405,18 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         index.byRouteId.get(props.routeId) ??
         (props.routeId === "home"
           ? (index.byRouteId.get("about") ?? allNotes[0])
+          : undefined) ??
+        (props.siteId === "steve" && props.routeId === "home"
+          ? ({
+              uri: "",
+              cid: "",
+              rkey: "home",
+              path: "home",
+              title: "letters to steve",
+              content: "```component\nLetters\nheading: dear steve,\n```",
+              visibility: "public",
+              createdAt: "",
+            } satisfies GardenNote)
           : undefined);
       if (!matched) {
         const visible = allNotes.filter((n) => n.visibility !== "private");

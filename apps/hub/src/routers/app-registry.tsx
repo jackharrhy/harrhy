@@ -321,6 +321,8 @@ const fourmApp: HubAppModule = {
 const siteApp: HubAppModule = {
   id: "site",
   siteId: (ctx) => ctx.siteId!,
+  resolveStaticAsset: (p) =>
+    p === "/steve.png" || p.startsWith("/assets/") ? p : null,
   telemetry: true,
   handle(ctx) {
     return createPublicSiteRouter(ctx.siteId!, buildTeaCmsDeps(ctx.hub)).fetch(

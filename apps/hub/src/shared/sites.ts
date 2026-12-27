@@ -135,11 +135,11 @@ const SITE_KITS: Record<SiteKit["id"], SiteKit> = {
     domain: canonicalSiteDomain("hub:steve"),
     collection: "site.steve.page",
     defaultQuotaBytes: 250 * 1024 * 1024, // 250 MB
-    background: "#faf6ee",
-    ink: "#1f1a16",
-    accent: "#8c4a27",
+    background: "#f7f7f5",
+    ink: "#252525",
+    accent: "#2563c7",
     fontStylesheets: [
-      "https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=EB+Garamond:ital,wght@0,400..600;1,400..600&display=swap",
+      "https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Shantell+Sans:ital,wght@0,400..700;1,400..700&display=swap",
     ],
     features: {
       adornments: false,
