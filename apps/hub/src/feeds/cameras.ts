@@ -421,8 +421,10 @@ const SIGHTING_RADIUS_M = 300;
 const SIGHTING_MAX_AGE_MS = 10 * 60_000;
 /** Quiet cameras (511 NL, City, and NTV) keep one frame every 5 min; frames with plows are always kept. */
 export const ARCHIVE_INTERVAL_MS = 5 * 60_000;
-/** Quiet frames older than this thin out to one per hour. */
+/** Quiet frames older than this thin out to one per `ARCHIVE_THIN_INTERVAL_MS` (30 min). */
 export const ARCHIVE_THIN_AFTER_MS = 7 * 86_400_000;
+/** Long-term thinned cadence for quiet frames older than 7 days (48 frames/day). */
+export const ARCHIVE_THIN_INTERVAL_MS = 30 * 60_000;
 /** Local Newfoundland timezone for daily coverage calendars and timestamps. */
 export const CAMERA_TIMEZONE = "America/St_Johns";
 

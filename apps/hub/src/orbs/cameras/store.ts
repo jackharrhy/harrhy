@@ -29,6 +29,7 @@ import {
 import {
   ARCHIVE_INTERVAL_MS,
   ARCHIVE_THIN_AFTER_MS,
+  ARCHIVE_THIN_INTERVAL_MS,
   cameraLocalDay,
   cityCameras,
   frameKey,
@@ -716,9 +717,10 @@ export async function createCameraStore(
   }
 
   /**
-   * Thins quiet frames older than a week to the first of each hour (plow frames
-   * are kept forever), working forward from `from`. Returns how far it got, so the
-   * next run skips frames already handled rather than rescanning every kept one.
+   * Thins quiet frames older than a week to the first of each 30-minute window
+   * (48 frames/day; plow frames are kept forever), working forward from `from`.
+   * Returns how far it got, so the next run skips frames already handled rather
+   * than rescanning every kept one.
    */
   async function pruneFrames(
     from: number,
@@ -736,7 +738,7 @@ export async function createCameraStore(
           gte(cameraFrames.captured_at, from),
           lt(cameraFrames.captured_at, cutoff),
           eq(cameraFrames.plow_count, 0),
-          sql`${cameraFrames.captured_at} % 3600000 >= ${ARCHIVE_INTERVAL_MS}`,
+          sql`${cameraFrames.captured_at} % ${ARCHIVE_THIN_INTERVAL_MS} >= ${ARCHIVE_INTERVAL_MS}`,
         ),
       )
       .orderBy(asc(cameraFrames.captured_at))

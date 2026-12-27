@@ -421,7 +421,7 @@ test("with a 511 key the registry loads every camera from the API in one call", 
   );
 });
 
-test("pruning thins quiet week-old frames to one per hour and resumes from its cursor", async () => {
+test("pruning thins quiet week-old frames to one per 30 minutes and resumes from its cursor", async () => {
   const bucket = memoryBucket();
   const store = await createCameraStore(
     createNodeSqlStorage(new DatabaseSync(":memory:")),
@@ -434,9 +434,10 @@ test("pruning thins quiet week-old frames to one per hour and resumes from its c
   );
   const hour = Math.floor((NOW - 8 * 86_400_000) / 3_600_000) * 3_600_000;
   const frames = [
-    { at: hour + 60_000, plows: 0 }, // first of the hour: kept
-    { at: hour + 20 * 60_000, plows: 0 }, // quiet: pruned
-    { at: hour + 35 * 60_000, plows: 2 }, // plows in view: kept
+    { at: hour + 60_000, plows: 0 }, // first of :00 slot: kept
+    { at: hour + 20 * 60_000, plows: 0 }, // quiet mid-slot: pruned
+    { at: hour + 31 * 60_000, plows: 0 }, // first of :30 slot: kept
+    { at: hour + 45 * 60_000, plows: 2 }, // plows in view: kept
     { at: NOW - 20 * 60_000, plows: 0 }, // under a week old: kept
   ];
   for (const f of frames) {
@@ -458,9 +459,12 @@ test("pruning thins quiet week-old frames to one per hour and resumes from its c
   assert.equal(first.through, NOW - 7 * 86_400_000);
   assert.deepEqual(
     [...bucket.objects.keys()],
-    [hour + 60_000, hour + 35 * 60_000, NOW - 20 * 60_000].map(
-      (at) => `plow/cameras/nl511_7/${at}.jpg`,
-    ),
+    [
+      hour + 60_000,
+      hour + 31 * 60_000,
+      hour + 45 * 60_000,
+      NOW - 20 * 60_000,
+    ].map((at) => `plow/cameras/nl511_7/${at}.jpg`),
   );
   assert.equal((await store.pruneFrames(first.through)).pruned, 0);
 });

@@ -5,6 +5,7 @@ import { createNodeSqlStorage } from "@harrhy/orbit";
 import {
   ARCHIVE_INTERVAL_MS,
   ARCHIVE_THIN_AFTER_MS,
+  ARCHIVE_THIN_INTERVAL_MS,
   frameKey,
   isContractorSite,
   NL511_ORIGIN,
@@ -449,16 +450,16 @@ test("random weeks of polling archive and prune frames consistently", async () =
           kept.has(f.r2_key),
           "plow frames and the last week are never pruned",
         );
-    const hours = new Set<string>();
+    const slots = new Set<string>();
     for (const f of after.filter(
       (frame) => frame.plow_count === 0 && frame.captured_at < cutoff,
     )) {
-      const slot = `${f.camera_id}@${Math.floor(f.captured_at / 3_600_000)}`;
+      const slot = `${f.camera_id}@${Math.floor(f.captured_at / ARCHIVE_THIN_INTERVAL_MS)}`;
       assert.ok(
-        !hours.has(slot),
-        "at most one quiet old frame per camera per hour",
+        !slots.has(slot),
+        "at most one quiet old frame per camera per 30 minutes",
       );
-      hours.add(slot);
+      slots.add(slot);
     }
     assert.equal(
       (await store.pruneFrames(0)).pruned,
