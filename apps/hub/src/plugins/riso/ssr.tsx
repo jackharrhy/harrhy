@@ -183,7 +183,12 @@ export function RisoImagePublic(
       rotate !== 0 ? { transform: `rotate(${rotate}deg)` } : undefined;
     const figureStyle =
       align === "center"
-        ? { marginInline: "auto", alignItems: "center" }
+        ? {
+            display: "flex",
+            width: "100%",
+            marginInline: "auto",
+            alignItems: "center",
+          }
         : undefined;
     return (
       <figure mix={risoFigureStyles} style={figureStyle}>
