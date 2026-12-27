@@ -78,6 +78,7 @@ export interface PublicPluginRenderContext {
   guestbookEntries?: GuestbookEntryRow[];
   slideDecks?: SlideDeckRow[];
   letters?: PublicLettersData;
+  isPreview?: boolean;
 }
 
 const PUBLIC_PLUGIN_RENDERERS: Readonly<

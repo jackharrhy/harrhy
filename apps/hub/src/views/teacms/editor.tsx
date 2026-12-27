@@ -146,6 +146,7 @@ export function TeaCmsEditor(
                   chrome={chrome}
                   themeTokens={themeTokens}
                   origin={origin}
+                  isPreview
                 />
               }
             />

@@ -411,6 +411,20 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
       );
     },
     async renderPreviewHtml(props) {
+      let letters: PublicLettersData | undefined;
+      if (props.siteId === "steve") {
+        const letterViews = await hub.plugins
+          .getClient(props.siteId, "letters")
+          .readViews();
+        letters = {
+          settings: (letterViews.settings as LetterSettingsView) ?? {
+            is_enabled: false,
+            updated_at: 0,
+          },
+          issues: (letterViews.issues as LetterIssueRow[]) ?? [],
+          submissions: (letterViews.submissions as LetterSubmissionRow[]) ?? [],
+        };
+      }
       return renderSitePreviewHtml({
         site: getSiteKit(props.siteId),
         path: props.path,
@@ -420,6 +434,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         allNotes: props.pages.map(sitePageRowToGardenNote),
         chrome: props.chrome as SiteChrome | undefined,
         origin: props.origin,
+        letters,
       });
     },
     async renderStandaloneSiteHtml(props) {

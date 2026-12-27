@@ -40,6 +40,7 @@ export function SitePreview(
     guestbookEntries?: GuestbookEntryRow[];
     slideDecks?: SlideDeckRow[];
     letters?: PublicLettersData;
+    isPreview?: boolean;
   }>,
 ) {
   return () => {
@@ -62,6 +63,7 @@ export function SitePreview(
             guestbookEntries: props.guestbookEntries,
             slideDecks: props.slideDecks,
             letters: props.letters,
+            isPreview: props.isPreview,
           }}
         />
       ),
@@ -173,6 +175,7 @@ export function SitePreview(
     if (props.site.id === "steve") {
       const studioHref = "https://teacms.harrhy.xyz/steve";
       const isClosedHome =
+        !props.isPreview &&
         routeId === "home" &&
         props.letters !== undefined &&
         !props.letters.settings.is_enabled;
@@ -264,21 +267,30 @@ export function SitePreview(
             "& main": {
               flex: 1,
             },
-            "& .prose > h1:first-child": {
+            "& main article.prose > div": {
+              fontFamily: "inherit",
+              color: "#252525",
+            },
+            "& main article.prose h1": {
               margin: "0 0 16px",
               textAlign: "center",
               fontFamily:
                 'ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif',
               fontSize: "28px",
+              fontWeight: 700,
               letterSpacing: "-0.04em",
             },
-            "& .prose img": {
+            "& main article.prose p:has(> img)": {
+              textAlign: "center",
+              margin: "0 0 36px",
+            },
+            "& main article.prose img": {
               display: "block",
               width: "auto",
               maxWidth: "100%",
               maxHeight: "280px",
               height: "auto",
-              margin: "0 auto 36px",
+              margin: "0 auto",
             },
             "& .steve-footer": {
               marginTop: "48px",
@@ -440,8 +452,9 @@ export async function renderSitePreviewHtml(props: {
   chrome?: SiteChrome;
   themeTokens?: SiteThemeTokens;
   origin: string;
+  letters?: PublicLettersData;
 }): Promise<string> {
-  return await renderToString(<SitePreview {...props} />);
+  return await renderToString(<SitePreview {...props} isPreview />);
 }
 
 export function StandaloneSitePage(
@@ -458,6 +471,7 @@ export function StandaloneSitePage(
     guestbookEntries?: GuestbookEntryRow[];
     slideDecks?: SlideDeckRow[];
     letters?: PublicLettersData;
+    isPreview?: boolean;
   }>,
 ) {
   return () => {

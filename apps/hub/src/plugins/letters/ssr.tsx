@@ -188,6 +188,7 @@ export function LettersPublic(
       routeId: string;
       searchParams?: URLSearchParams;
       letters?: PublicLettersData;
+      isPreview?: boolean;
     };
   }>,
 ) {
@@ -198,7 +199,9 @@ export function LettersPublic(
     const err = ctx.searchParams?.get("letterError") ?? "";
     const returnTo = ctx.routeId === "home" ? "/" : `/${ctx.routeId}`;
     const data = ctx.letters;
-    const isEnabled = data?.settings.is_enabled ?? false;
+    const isEnabled = ctx.isPreview
+      ? true
+      : (data?.settings.is_enabled ?? false);
     const publishedIssues = (data?.issues ?? []).filter(
       (i) => i.state === "published",
     );
