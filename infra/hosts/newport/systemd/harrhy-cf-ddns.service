@@ -1,0 +1,9 @@
+[Unit]
+Description=Update Cloudflare DDNS A records for newport WAN IP
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/harrhy/cf-ddns.env
+ExecStart=/usr/local/bin/cf-ddns

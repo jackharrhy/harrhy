@@ -215,7 +215,7 @@ services:
       - "--certificatesresolvers.newporthttp.acme.storage=/letsencrypt/acme-http.json"
       - "--certificatesresolvers.newportdns.acme.email=me@jackharrhy.com"
       - "--certificatesresolvers.newportdns.acme.dnschallenge=true"
-      - "--certificatesresolvers.newportdns.acme.dnschallenge.provider=digitalocean"
+      - "--certificatesresolvers.newportdns.acme.dnschallenge.provider=cloudflare"
       - "--certificatesresolvers.newportdns.acme.storage=/letsencrypt/acme-dns.json"
       - "--api.dashboard=true"
       - "--api.insecure=true"
