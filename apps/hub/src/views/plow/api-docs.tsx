@@ -4,11 +4,17 @@ import { space } from "@harrhy/ui/spacing";
 import { tokens } from "@harrhy/ui/theme";
 import { css, unsafeHTML, type Handle } from "remix/component";
 import {
+  PUBLIC_API_ERRORS,
+  PUBLIC_API_GROUPS,
+  PUBLIC_API_NOTICE,
+  publicRequestSnippets,
+  type PublicApiEndpoint,
+} from "../../api/docs.ts";
+import {
   type ApiEndpoint,
   PLOW_API_ERRORS,
   PLOW_API_GROUPS,
   PLOW_API_NOTICE,
-  publicApiPath,
   requestSnippets,
   SNIPPET_LANGUAGES,
 } from "../../plow/api-docs.ts";
@@ -574,17 +580,16 @@ function Method(handle: Handle<{ method: string }>) {
 
 function EndpointBlock(
   handle: Handle<{
-    endpoint: ApiEndpoint;
+    endpoint: ApiEndpoint | PublicApiEndpoint;
     origin: string;
-    stripApiPrefix?: boolean;
+    isApiHost?: boolean;
   }>,
 ) {
   return () => {
     const e = handle.props.endpoint;
-    const displayPath = publicApiPath(e.path, handle.props.stripApiPrefix);
-    const snippets = requestSnippets(e, handle.props.origin, {
-      stripApiPrefix: handle.props.stripApiPrefix,
-    });
+    const snippets = handle.props.isApiHost
+      ? publicRequestSnippets(e as PublicApiEndpoint, handle.props.origin)
+      : requestSnippets(e as ApiEndpoint, handle.props.origin);
     const response =
       e.response === undefined ? null : JSON.stringify(e.response, null, 2);
     return (
@@ -599,7 +604,7 @@ function EndpointBlock(
             <h3 id={`${e.id}-title`}>{e.title}</h3>
             <div mix={[endpointLineStyles]}>
               <Method method={e.method} />
-              <code>{displayPath}</code>
+              <code>{e.path}</code>
             </div>
             <p>{e.summary}</p>
             {e.params?.length ? (
@@ -677,8 +682,18 @@ export function PlowApiPage(
       null,
       2,
     );
+    const groups = isApiHost ? PUBLIC_API_GROUPS : PLOW_API_GROUPS;
+    const notice = isApiHost ? PUBLIC_API_NOTICE : PLOW_API_NOTICE;
     const errorSample = JSON.stringify(
-      { error: "hours must be between 1 and 168" },
+      isApiHost
+        ? {
+            error: {
+              code: "InvalidParameter",
+              message: "days must be an integer between 1 and 365",
+              target: "days",
+            },
+          }
+        : { error: "hours must be between 1 and 168" },
       null,
       2,
     );
@@ -721,7 +736,7 @@ export function PlowApiPage(
                   <a href="#errors">errors</a>
                 </li>
               </ul>
-              {PLOW_API_GROUPS.map((g) => (
+              {groups.map((g) => (
                 <details
                   mix={[navGroupStyles]}
                   data-nav-domain={g.id}
@@ -772,10 +787,18 @@ export function PlowApiPage(
                           <code>403</code>.
                         </p>
                         <p>
-                          <strong>no api contract:</strong> {PLOW_API_NOTICE}{" "}
-                          each section has a way to drop your email if you're
-                          actually using it, so i know not to silently break
-                          things and can reach out ahead of time.
+                          <strong>pagination &amp; errors:</strong> collection
+                          endpoints support <code>?limit=&amp;cursor=</code> and
+                          return{" "}
+                          <code>{"{ value, count, total, nextLink }"}</code> (or
+                          GeoJSON <code>FeatureCollection</code> with{" "}
+                          <code>count</code>, <code>total</code>,{" "}
+                          <code>nextLink</code>). errors always return{" "}
+                          <code>{"{ error: { code, message, target? } }"}</code>
+                          .
+                        </p>
+                        <p>
+                          <strong>no api contract:</strong> {notice}
                         </p>
                       </>
                     ) : (
@@ -829,14 +852,24 @@ export function PlowApiPage(
                     </p>
                     <table mix={[paramTableStyles]}>
                       <tbody>
-                        {PLOW_API_ERRORS.map((err) => (
-                          <tr>
-                            <td>
-                              <code>{String(err.status)}</code>
-                            </td>
-                            <td>{err.meaning}</td>
-                          </tr>
-                        ))}
+                        {isApiHost
+                          ? PUBLIC_API_ERRORS.map((err) => (
+                              <tr>
+                                <td>
+                                  <code>{String(err.status)}</code>
+                                  <div data-type>{err.code}</div>
+                                </td>
+                                <td>{err.meaning}</td>
+                              </tr>
+                            ))
+                          : PLOW_API_ERRORS.map((err) => (
+                              <tr>
+                                <td>
+                                  <code>{String(err.status)}</code>
+                                </td>
+                                <td>{err.meaning}</td>
+                              </tr>
+                            ))}
                       </tbody>
                     </table>
                   </div>
@@ -851,7 +884,7 @@ export function PlowApiPage(
                 </div>
               </section>
 
-              {PLOW_API_GROUPS.map((g) => (
+              {groups.map((g) => (
                 <section
                   id={`domain-${g.id}`}
                   data-domain-section={g.id}
@@ -891,7 +924,7 @@ export function PlowApiPage(
                     <EndpointBlock
                       endpoint={e}
                       origin={props.origin}
-                      stripApiPrefix={isApiHost}
+                      isApiHost={isApiHost}
                     />
                   ))}
                 </section>

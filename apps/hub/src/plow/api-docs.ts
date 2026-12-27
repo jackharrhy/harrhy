@@ -1063,105 +1063,48 @@ function pythonValue(v: string): string {
   return /^\d+$/.test(v) ? v : JSON.stringify(v);
 }
 
-/** Map Plow's legacy `/api/*` paths to the RESTful `/{domain}/{resource}` paths on `api.harrhy.xyz`. */
-const PUBLIC_API_PATH_REWRITES: readonly (readonly [RegExp, string])[] = [
-  [/^\/api\/vehicles$/, "/plows/vehicles"],
-  [/^\/api\/coverage$/, "/plows/coverage"],
-  [/^\/api\/sources$/, "/plows/sources"],
-  [/^\/camera-frames\//, "/cameras/frames/"],
-  [/^\/api\/roads$/, "/roads/conditions"],
-  [/^\/api\/road-events$/, "/roads/events"],
-  [/^\/api\/snow-removal$/, "/streets/snow-removal"],
-  [/^\/api\/power$/, "/power/outages"],
-  [/^\/api\/power\/history$/, "/power/outages/history"],
-  [/^\/api\/power\/areas\/([^/]+)$/, "/power/areas/$1/outages"],
-  [/^\/api\/transit$/, "/transit/buses"],
-];
-
-/** Rewrite a Plow endpoint or example path for the RESTful `api.harrhy.xyz` host. */
-export function publicApiPath(path: string, useApiHost = false): string {
-  if (!useApiHost) return path;
-  for (const [pattern, replacement] of PUBLIC_API_PATH_REWRITES) {
-    if (pattern.test(path)) return path.replace(pattern, replacement);
-  }
-  return path.startsWith("/api/") ? path.slice(4) : path;
-}
-
-const EXAMPLE_USER_AGENT = "my-app/1.0 (you@example.com)";
-
 /** Request snippets for one endpoint, in every language, against `origin`. */
 export function requestSnippets(
   e: ApiEndpoint,
   origin: string,
-  options?: { stripApiPrefix?: boolean },
 ): Readonly<Record<SnippetLanguage, string>> | null {
-  const requireUa = Boolean(options?.stripApiPrefix);
   if (e.snippets) {
-    if (!requireUa) {
-      return {
-        curl: e.snippets.curl.replaceAll("__ORIGIN__", origin),
-        javascript: e.snippets.javascript.replaceAll("__ORIGIN__", origin),
-        python: e.snippets.python.replaceAll("__ORIGIN__", origin),
-      };
-    }
     return {
-      curl: e.snippets.curl
-        .replaceAll("__ORIGIN__", origin)
-        .replace(
-          '  -H "Content-Type: application/json" \\',
-          `  -H "User-Agent: ${EXAMPLE_USER_AGENT}" \\\n  -H "Content-Type: application/json" \\`,
-        ),
-      javascript: e.snippets.javascript
-        .replaceAll("__ORIGIN__", origin)
-        .replace(
-          '    "Content-Type": "application/json",',
-          `    "User-Agent": "${EXAMPLE_USER_AGENT}",\n    "Content-Type": "application/json",`,
-        ),
-      python: e.snippets.python
-        .replaceAll("__ORIGIN__", origin)
-        .replace(
-          '    headers={"Accept": "application/json, text/event-stream"},',
-          `    headers={"User-Agent": "${EXAMPLE_USER_AGENT}", "Accept": "application/json, text/event-stream"},`,
-        ),
+      curl: e.snippets.curl.replaceAll("__ORIGIN__", origin),
+      javascript: e.snippets.javascript.replaceAll("__ORIGIN__", origin),
+      python: e.snippets.python.replaceAll("__ORIGIN__", origin),
     };
   }
   const x = e.example;
   if (!x) return null;
   const query = Object.entries(x.query ?? {});
-  const base = `${origin}${publicApiPath(x.path, options?.stripApiPrefix)}`;
+  const base = `${origin}${x.path}`;
   const url = query.length ? `${base}?${new URLSearchParams(x.query)}` : base;
-  const uaCurl = requireUa ? `-H "User-Agent: ${EXAMPLE_USER_AGENT}" ` : "";
-  const uaJsArg = requireUa
-    ? `, { headers: { "User-Agent": "${EXAMPLE_USER_AGENT}" } }`
-    : "";
-  const uaPyArg = requireUa
-    ? `, headers={"User-Agent": "${EXAMPLE_USER_AGENT}"}`
-    : "";
   if (x.kind === "image") {
     return {
-      curl: `curl ${uaCurl}-o camera.jpg "${url}"`,
+      curl: `curl -o camera.jpg "${url}"`,
       javascript: [
-        `const res = await fetch("${url}"${uaJsArg});`,
-        "const buf = Buffer.from(await res.arrayBuffer());",
-        'await writeFile("camera.jpg", buf);',
+        `const res = await fetch("${url}");`,
+        "const blob = await res.blob();",
+        "img.src = URL.createObjectURL(blob);",
       ].join("\n"),
       python: [
         "import requests",
         "",
-        `res = requests.get("${url}"${uaPyArg})`,
+        `res = requests.get("${url}")`,
         'open("camera.jpg", "wb").write(res.content)',
       ].join("\n"),
     };
   }
   return {
-    curl: `curl ${uaCurl}"${url}"`,
+    curl: `curl "${url}"`,
     javascript: [
       ...(query.length
         ? [
             `const params = new URLSearchParams(${JSON.stringify(x.query)});`,
-            `const res = await fetch(\`${base}?\${params}\`${uaJsArg});`,
+            `const res = await fetch(\`${base}?\${params}\`);`,
           ]
-        : [`const res = await fetch("${url}"${uaJsArg});`]),
+        : [`const res = await fetch("${url}");`]),
       `const ${x.name} = await res.json();`,
     ].join("\n"),
     python: [
@@ -1172,35 +1115,12 @@ export function requestSnippets(
             "res = requests.get(",
             `    "${base}",`,
             `    params={${query.map(([k, v]) => `"${k}": ${pythonValue(v)}`).join(", ")}},`,
-            ...(requireUa
-              ? [`    headers={"User-Agent": "${EXAMPLE_USER_AGENT}"},`]
-              : []),
             ")",
           ]
-        : [`res = requests.get("${url}"${uaPyArg})`]),
+        : [`res = requests.get("${url}")`]),
       `${x.name} = res.json()`,
     ].join("\n"),
   };
-}
-
-/** The /llms.txt body for api.harrhy.xyz, generated from the same docs. */
-export function publicApiLlmsTxt(origin: string): string {
-  return [
-    "# api.harrhy.xyz",
-    "",
-    "> APIs built from data my services already collect, cleaned up and archived in case anyone finds them useful. Custom User-Agent header required on data endpoints.",
-    "",
-    `Docs: ${origin}/. No API contract: ${PLOW_API_NOTICE}`,
-    "",
-    ...PLOW_API_GROUPS.flatMap((g) => [
-      `## ${g.title}`,
-      ...g.endpoints.map(
-        (e) =>
-          `- [${e.title}](${origin}/#${e.id}): ${e.method} ${publicApiPath(e.path, true)}. ${e.summary}`,
-      ),
-      "",
-    ]),
-  ].join("\n");
 }
 
 /** The /llms.txt body, generated from the same docs. */

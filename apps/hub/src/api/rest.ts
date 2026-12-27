@@ -1,0 +1,195 @@
+import { jsonResponse } from "@harrhy/orbit/http";
+import { API_ORIGIN } from "../env.ts";
+
+/** Browsers and uncustomized default HTTP client UAs blocked on data endpoints. */
+const DISALLOWED_UA_PATTERNS: readonly RegExp[] = [
+  /^mozilla\/[45]\.0\b/i,
+  /\b(chrome|crios|firefox|fxios|safari|edg|edga|edgios|opr|opera|msie|trident)\//i,
+  /^curl(?:\/|$|\s)/i,
+  /^wget(?:\/|$|\s)/i,
+  /^python-(?:requests|urllib|httpx|aiohttp)(?:\/|$|\s)/i,
+  /^python\/\d/i,
+  /^go-http-client(?:\/|$|\s)/i,
+  /^(?:node|undici|axios|got|superagent|fetch|okhttp|java|libwww-perl|httpie|postmanruntime|insomnia|ruby|php|dart|swift|reqwest)(?:\/|$|\s)/i,
+];
+
+/** Uniform Microsoft REST API Guidelines error envelope. */
+export function apiError(
+  code: string,
+  message: string,
+  status: number,
+  target?: string,
+): Response {
+  return jsonResponse(
+    {
+      error: {
+        code,
+        message,
+        ...(target ? { target } : {}),
+      },
+    },
+    status,
+    "no-store",
+  );
+}
+
+export function validateApiUserAgent(request: Request): Response | null {
+  const ua = (request.headers.get("User-Agent") ?? "").trim();
+  const bad =
+    ua.length < 3 || DISALLOWED_UA_PATTERNS.some((pattern) => pattern.test(ua));
+  if (!bad) return null;
+  return apiError(
+    "UserAgentRequired",
+    `Set a descriptive User-Agent header identifying your script or app, e.g. 'my-app/1.0 (you@example.com)'. Docs: ${API_ORIGIN}/`,
+    403,
+    "User-Agent",
+  );
+}
+
+export interface PageParams {
+  readonly offset: number;
+  readonly limit: number;
+}
+
+export function parsePagination(
+  url: URL,
+  defaultLimit = 100,
+  maxLimit = 1000,
+): PageParams | Response {
+  const rawLimit = url.searchParams.get("limit");
+  let limit = defaultLimit;
+  if (rawLimit !== null && rawLimit.trim() !== "") {
+    const n = Number(rawLimit);
+    if (!Number.isInteger(n) || n < 1 || n > maxLimit) {
+      return apiError(
+        "InvalidParameter",
+        `limit must be an integer between 1 and ${maxLimit}`,
+        400,
+        "limit",
+      );
+    }
+    limit = n;
+  }
+
+  const rawCursor = url.searchParams.get("cursor");
+  let offset = 0;
+  if (rawCursor !== null && rawCursor.trim() !== "") {
+    try {
+      const normalized = rawCursor.replace(/-/g, "+").replace(/_/g, "/");
+      const decoded = atob(normalized);
+      const n = Number(decoded);
+      if (!Number.isInteger(n) || n < 0) {
+        return apiError("InvalidParameter", "Invalid cursor", 400, "cursor");
+      }
+      offset = n;
+    } catch {
+      return apiError("InvalidParameter", "Invalid cursor", 400, "cursor");
+    }
+  }
+  return { offset, limit };
+}
+
+function encodeCursor(offset: number): string {
+  return btoa(String(offset))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+function buildNextLink(url: URL, nextOffset: number, limit: number): string {
+  const next = new URL(url.href);
+  next.searchParams.set("limit", String(limit));
+  next.searchParams.set("cursor", encodeCursor(nextOffset));
+  return next.href;
+}
+
+export function paginateItems<T>(
+  items: readonly T[],
+  url: URL,
+  page: PageParams,
+): {
+  readonly slice: T[];
+  readonly count: number;
+  readonly total: number;
+  readonly nextLink: string | null;
+} {
+  const total = items.length;
+  const slice = items.slice(page.offset, page.offset + page.limit);
+  const nextOffset = page.offset + slice.length;
+  const nextLink =
+    nextOffset < total ? buildNextLink(url, nextOffset, page.limit) : null;
+  return { slice, count: slice.length, total, nextLink };
+}
+
+export function parseTimestamp(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^\d+$/.test(trimmed)) {
+    const n = Number(trimmed);
+    return Number.isSafeInteger(n) ? n : null;
+  }
+  const ms = Date.parse(trimmed);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+export function parseOptionalIntParam(
+  url: URL,
+  name: string,
+  min: number,
+  max: number,
+): number | null | Response {
+  const raw = url.searchParams.get(name);
+  if (raw === null || raw.trim() === "") return null;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    return apiError(
+      "InvalidParameter",
+      `${name} must be an integer between ${min} and ${max}`,
+      400,
+      name,
+    );
+  }
+  return n;
+}
+
+export function parseHistoryDays(
+  url: URL,
+  nowMs: number,
+  maxDays: number,
+): number | null | Response {
+  const explicitDays = parseOptionalIntParam(url, "days", 1, maxDays);
+  if (explicitDays instanceof Response) return explicitDays;
+  if (explicitDays !== null) return explicitDays;
+
+  const rawSince = url.searchParams.get("since");
+  const rawUntil = url.searchParams.get("until");
+  if (rawSince === null && rawUntil === null) return null;
+  const since = rawSince ? parseTimestamp(rawSince) : null;
+  const until = rawUntil ? parseTimestamp(rawUntil) : nowMs;
+  if (since === null) {
+    return apiError(
+      "InvalidParameter",
+      "since must be an ISO 8601 timestamp or epoch ms",
+      400,
+      "since",
+    );
+  }
+  if (until === null || since > until) {
+    return apiError(
+      "InvalidParameter",
+      "until must be a valid timestamp >= since",
+      400,
+      "until",
+    );
+  }
+  const days = Math.max(1, Math.ceil((until - since) / 86_400_000));
+  if (days > maxDays) {
+    return apiError(
+      "InvalidParameter",
+      `time window cannot exceed ${maxDays} days`,
+      400,
+      "since",
+    );
+  }
+  return days;
+}

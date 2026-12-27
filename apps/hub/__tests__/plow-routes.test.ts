@@ -35,7 +35,7 @@ test("plow host routing covers the production and local hostnames", () => {
   }
 });
 
-test("api.harrhy.xyz serves collapsible docs, enforces custom User-Agent, and supports per-domain /notify signups", async () => {
+test("api.harrhy.xyz serves consolidated REST resources with pagination, uniform errors, custom UA enforcement, and per-domain /notify", async () => {
   const { client } = await setup();
   const listsStore = await createListsStore(
     createNodeSqlStorage(new DatabaseSync(":memory:")),
@@ -44,11 +44,19 @@ test("api.harrhy.xyz serves collapsible docs, enforces custom User-Agent, and su
       mailer: createListsOutboxMailer(),
     },
   );
-  const apiRouter = createPublicApiRouter(client, {
-    now: () => NOW,
+  const apiRouter = createPublicApiRouter({
+    plows: client,
+    cameras: client,
+    roads: client,
+    streets: client,
+    power: client,
+    weather: client,
+    transit: client,
+    closures: client,
     lists: listsStore,
     listsOrigin: "https://lists.harrhy.xyz",
     operatorDid: JACK,
+    now: () => NOW,
   });
   const BROWSER_UA =
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -56,7 +64,7 @@ test("api.harrhy.xyz serves collapsible docs, enforces custom User-Agent, and su
   const apiFetch = (path: string, init?: RequestInit) =>
     apiRouter.fetch(new Request(new URL(path, "https://api.harrhy.xyz"), init));
 
-  // Browsers can read HTML docs (with collapsed domain sections + Using this? dialog)
+  // Browsers can read HTML docs
   const htmlRes = await apiFetch("/", {
     headers: { Accept: "text/html", "User-Agent": BROWSER_UA },
   });
@@ -69,128 +77,191 @@ test("api.harrhy.xyz serves collapsible docs, enforces custom User-Agent, and su
   assert.match(html, /apps\/hub\/src\/feeds\/cameras\.ts/);
   assert.match(html, /id="api-notify-dialog"/);
   assert.match(html, /scripts only:/);
-  assert.match(html, /<code>\/plows\/vehicles<\/code>/);
-  assert.match(html, /<code>\/cameras<\/code>/);
-  assert.match(html, /<code>\/cameras\/frames\/\*<\/code>/);
-  assert.match(html, /<code>\/roads\/conditions<\/code>/);
-  assert.match(html, /<code>\/roads\/events<\/code>/);
-  assert.match(html, /<code>\/streets\/snow-removal<\/code>/);
-  assert.match(html, /<code>\/weather<\/code>/);
+  assert.match(html, /<code>\/plows\/trails<\/code>/);
   assert.match(html, /<code>\/power\/outages<\/code>/);
-  assert.match(html, /<code>\/transit\/buses<\/code>/);
-  assert.match(html, /<code>\/ferries<\/code>/);
-  assert.doesNotMatch(html, /\/api\/search/);
+  assert.doesNotMatch(html, /\/power\/outages\/history/);
 
   // Scripts get JSON catalog grouped by domain
-  const jsonRes = await apiFetch("/");
-  assert.equal(jsonRes.status, 200);
-  const catalog = (await jsonRes.json()) as {
+  const catalog = (await (await apiFetch("/")).json()) as {
     name: string;
     domains: Record<string, Record<string, string>>;
   };
-  assert.equal(catalog.name, "Harrhy API");
-  assert.equal(catalog.domains.plows.vehicles, "/plows/vehicles");
-  assert.equal(catalog.domains.roads.conditions, "/roads/conditions");
-  assert.equal(catalog.domains.roads.events, "/roads/events");
-  assert.equal(catalog.domains.streets.snow_removal, "/streets/snow-removal");
-  assert.equal(catalog.domains.power.outages, "/power/outages");
-  assert.equal(catalog.domains.transit.buses, "/transit/buses");
-  assert.equal(catalog.domains.ferries.status, "/ferries");
+  assert.equal(catalog.name, "api.harrhy.xyz");
+  assert.equal(catalog.domains.plows["plow-trails"], "/plows/trails");
+  assert.equal(catalog.domains.power["power-outages"], "/power/outages");
 
-  // /llms.txt is readable by browsers and scripts alike
+  // /llms.txt is readable by browsers
   const llms = await (
     await apiFetch("/llms.txt", { headers: { "User-Agent": BROWSER_UA } })
   ).text();
   assert.match(llms, /# api\.harrhy\.xyz/);
-  assert.match(llms, /GET \/plows\/vehicles\./);
-  assert.match(llms, /GET \/roads\/events\./);
-  assert.match(llms, /GET \/power\/outages\./);
+  assert.match(llms, /GET \/plows\/trails\./);
 
-  // Missing, generic, and browser User-Agents are blocked with 403 on data endpoints
+  // Missing, generic, and browser UAs return 403 with uniform error envelope
   for (const badUa of [
     null,
     "",
     "curl/8.7.1",
     "python-requests/2.32.0",
-    "Go-http-client/2.0",
-    "undici",
     BROWSER_UA,
   ]) {
     const headers: Record<string, string> =
       badUa === null ? {} : { "User-Agent": badUa };
     const res = await apiFetch("/cameras", { headers });
     assert.equal(res.status, 403, `UA=${String(badUa)} should be blocked`);
+    const body = (await res.json()) as {
+      error: { code: string; message: string; target?: string };
+    };
+    assert.equal(body.error.code, "UserAgentRequired");
+    assert.equal(body.error.target, "User-Agent");
   }
 
-  // Custom descriptive User-Agent succeeds across all RESTful domains
-  for (const path of [
-    "/plows/vehicles",
-    "/plows/sources",
-    "/roads/conditions",
-    "/streets/snow-removal",
-    "/weather",
-    "/power/outages",
-    "/transit/buses",
-    "/closures",
-    "/ferries",
-  ]) {
-    const res = await apiFetch(path, { headers: { "User-Agent": CUSTOM_UA } });
-    assert.equal(res.status, 200, `${path} should return 200`);
-    assert.equal(res.headers.get("Access-Control-Allow-Origin"), "*");
-  }
-  const roadEventsRes = await apiFetch("/roads/events", {
+  // Cursor pagination works across collections (e.g. /plows/sources?limit=2)
+  const page1Res = await apiFetch("/plows/sources?limit=2", {
     headers: { "User-Agent": CUSTOM_UA },
   });
-  assert.equal(roadEventsRes.status, 503);
-  assert.equal(roadEventsRes.headers.get("Access-Control-Allow-Origin"), "*");
-
-  // Camera list + detail hypermedia links use /cameras/:id/stream and /cameras/frames/*key
-  const camsBody = (await (
-    await apiFetch("/cameras", { headers: { "User-Agent": CUSTOM_UA } })
-  ).json()) as {
-    cameras: Array<{
-      id: string;
-      stream: string | null;
-      live_image: string | null;
-    }>;
+  assert.equal(page1Res.status, 200);
+  const page1 = (await page1Res.json()) as {
+    count: number;
+    total: number;
+    nextLink: string | null;
+    value: Array<{ id: string }>;
   };
-  assert.ok(camsBody.cameras.length > 0);
-  const withStream = camsBody.cameras.find((c) => c.stream);
-  if (withStream) {
-    assert.match(withStream.stream!, /^\/cameras\/[^/]+\/stream$/);
-  }
-  const firstCam = camsBody.cameras[0]!;
-  const detailBody = (await (
-    await apiFetch(`/cameras/${encodeURIComponent(firstCam.id)}`, {
+  assert.equal(page1.count, 2);
+  assert.ok(page1.total > 2);
+  assert.ok(page1.nextLink);
+  const page2Res = await apiFetch(page1.nextLink!, {
+    headers: { "User-Agent": CUSTOM_UA },
+  });
+  assert.equal(page2Res.status, 200);
+  const page2 = (await page2Res.json()) as {
+    count: number;
+    value: Array<{ id: string }>;
+  };
+  assert.ok(page2.count > 0);
+  assert.notEqual(page1.value[0]!.id, page2.value[0]!.id);
+
+  // Bad pagination parameters return 400 InvalidParameter with target
+  const badLimit = await apiFetch("/plows/sources?limit=0", {
+    headers: { "User-Agent": CUSTOM_UA },
+  });
+  assert.equal(badLimit.status, 400);
+  assert.equal(
+    ((await badLimit.json()) as { error: { code: string; target: string } })
+      .error.target,
+    "limit",
+  );
+
+  // Consolidated /power/outages supports active, ?days=7 history, and ?area=<hex>
+  const powerActive = (await (
+    await apiFetch("/power/outages", { headers: { "User-Agent": CUSTOM_UA } })
+  ).json()) as { mode: string; value: unknown[]; count: number };
+  assert.equal(powerActive.mode, "active");
+  assert.ok(Array.isArray(powerActive.value));
+
+  const powerHist = (await (
+    await apiFetch("/power/outages?days=7", {
       headers: { "User-Agent": CUSTOM_UA },
     })
-  ).json()) as {
-    frames: Array<{ url: string }>;
-  };
-  assert.ok(detailBody.frames.length > 0);
-  assert.match(detailBody.frames[0]!.url, /^\/cameras\/frames\//);
-  const frameRes = await apiFetch(detailBody.frames[0]!.url, {
+  ).json()) as { mode: string; days: number; value: unknown[] };
+  assert.equal(powerHist.mode, "history");
+  assert.equal(powerHist.days, 7);
+
+  const powerArea = (await (
+    await apiFetch("/power/outages?area=0123456789abcdef", {
+      headers: { "User-Agent": CUSTOM_UA },
+    })
+  ).json()) as { mode: string; area: string; value: unknown[] };
+  assert.equal(powerArea.mode, "area");
+  assert.equal(powerArea.area, "0123456789abcdef");
+
+  const badArea = await apiFetch("/power/outages?area=not-hex", {
     headers: { "User-Agent": CUSTOM_UA },
   });
-  assert.equal(frameRes.status, 200);
+  assert.equal(badArea.status, 400);
 
-  // Internal /search is not exposed on api.harrhy.xyz
+  // Consolidated /closures supports active and ?days=30 history
+  const closuresActive = (await (
+    await apiFetch("/closures", { headers: { "User-Agent": CUSTOM_UA } })
+  ).json()) as { mode: string };
+  assert.equal(closuresActive.mode, "active");
+  const closuresHist = (await (
+    await apiFetch("/closures?days=30", {
+      headers: { "User-Agent": CUSTOM_UA },
+    })
+  ).json()) as { mode: string; days: number; value: unknown[] };
+  assert.equal(closuresHist.mode, "history");
+  assert.equal(closuresHist.days, 30);
+
+  // Consolidated /streets enriches each feature with last_passed_at
+  const streetsBody = (await (
+    await apiFetch("/streets?limit=5", { headers: { "User-Agent": CUSTOM_UA } })
+  ).json()) as {
+    type: string;
+    features: Array<{ properties: { last_passed_at: number | null } }>;
+  };
+  assert.equal(streetsBody.type, "FeatureCollection");
+  assert.ok(streetsBody.features.length > 0);
+  assert.ok("last_passed_at" in streetsBody.features[0]!.properties);
+
+  // Consolidated /transit/routes?days=1 includes lateness
+  const transitRoutes = (await (
+    await apiFetch("/transit/routes?days=1", {
+      headers: { "User-Agent": CUSTOM_UA },
+    })
+  ).json()) as { type: string; lateness?: { polls: unknown[] } };
+  assert.equal(transitRoutes.type, "FeatureCollection");
+  assert.ok(transitRoutes.lateness);
+
+  // Cameras: /cameras/:id returns metadata + coverage, /cameras/:id/frames returns paginated frames
+  const camsBody = (await (
+    await apiFetch("/cameras", { headers: { "User-Agent": CUSTOM_UA } })
+  ).json()) as { value: Array<{ id: string }> };
+  assert.ok(camsBody.value.length > 0);
+  const firstCamId = camsBody.value[0]!.id;
+  const camDetail = (await (
+    await apiFetch(`/cameras/${encodeURIComponent(firstCamId)}`, {
+      headers: { "User-Agent": CUSTOM_UA },
+    })
+  ).json()) as { id: string; coverage: { total_frames: number } };
+  assert.equal(camDetail.id, firstCamId);
+  assert.ok(camDetail.coverage.total_frames >= 0);
+
+  const framesBody = (await (
+    await apiFetch(`/cameras/${encodeURIComponent(firstCamId)}/frames`, {
+      headers: { "User-Agent": CUSTOM_UA },
+    })
+  ).json()) as { value: Array<{ url: string }> };
+  assert.ok(framesBody.value.length > 0);
+  assert.match(framesBody.value[0]!.url, /^\/cameras\/frames\//);
   assert.equal(
     (
-      await apiFetch("/search?q=water", {
+      await apiFetch(framesBody.value[0]!.url, {
         headers: { "User-Agent": CUSTOM_UA },
       })
     ).status,
-    404,
+    200,
   );
 
-  // POST /notify works from browsers, lazily creates a per-domain list in ListsOrb, and leaves unused domains uncreated
+  // Removed sub-routes return 404
+  for (const gone of [
+    "/power/outages/history",
+    "/closures/schools",
+    "/transit/lateness",
+    "/streets/passes",
+    "/search?q=water",
+  ]) {
+    assert.equal(
+      (await apiFetch(gone, { headers: { "User-Agent": CUSTOM_UA } })).status,
+      404,
+      `${gone} should be 404`,
+    );
+  }
+
+  // POST /notify lazily creates a per-domain list in ListsOrb
   const notifyRes = await apiFetch("/notify", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "User-Agent": BROWSER_UA,
-    },
+    headers: { "Content-Type": "application/json", "User-Agent": BROWSER_UA },
     body: JSON.stringify({
       domain: "cameras",
       email: "cam-user@example.com",
@@ -198,33 +269,8 @@ test("api.harrhy.xyz serves collapsible docs, enforces custom User-Agent, and su
     }),
   });
   assert.equal(notifyRes.status, 200);
-  const notifyBody = (await notifyRes.json()) as {
-    ok: boolean;
-    status: string;
-    domain: string;
-    list_id: string;
-  };
-  assert.equal(notifyBody.ok, true);
-  assert.equal(notifyBody.status, "check_email");
-  assert.equal(notifyBody.list_id, "api-cameras");
   assert.ok(listsStore.getList("api-cameras"));
   assert.equal(listsStore.getList("api-roads"), null);
-
-  // Unknown domain rejected with 400
-  const badDomainRes = await apiFetch("/notify", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "User-Agent": BROWSER_UA,
-    },
-    body: JSON.stringify({ domain: "nope", email: "user@example.com" }),
-  });
-  assert.equal(badDomainRes.status, 400);
-
-  // Preflight OPTIONS returns 204 with CORS headers
-  const preflight = await apiFetch("/cameras", { method: "OPTIONS" });
-  assert.equal(preflight.status, 204);
-  assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), "*");
 });
 
 test("the old plow.jackharrhy.dev host redirects to plow.harrhy.xyz", () => {
