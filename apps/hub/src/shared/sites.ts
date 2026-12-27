@@ -131,7 +131,7 @@ const SITE_KITS: Record<SiteKit["id"], SiteKit> = {
   },
   steve: {
     id: "steve",
-    name: "Steve's Letter Writing",
+    name: "letters to steve",
     domain: canonicalSiteDomain("hub:steve"),
     collection: "site.steve.page",
     defaultQuotaBytes: 250 * 1024 * 1024, // 250 MB
