@@ -174,15 +174,9 @@ export function SitePreview(
 
     if (props.site.id === "steve") {
       const studioHref = "https://teacms.harrhy.xyz/steve";
-      const isClosedHome =
-        !props.isPreview &&
-        routeId === "home" &&
-        props.letters !== undefined &&
-        !props.letters.settings.is_enabled;
+      const isClosedSplash = routeId === "closed";
 
-      if (isClosedHome) {
-        const closedImage =
-          extractFirstSiteImage(props.content, props.allNotes) ?? "/steve.png";
+      if (isClosedSplash) {
         return (
           <div
             mix={css({
@@ -195,16 +189,23 @@ export function SitePreview(
                 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
               "& main": {
                 display: "flex",
+                flexDirection: "column",
                 minHeight: 0,
                 padding: "18px 0",
                 alignItems: "center",
                 justifyContent: "center",
+                textAlign: "center",
               },
-              "& main img": {
+              "& main article.prose > div": {
+                fontFamily: "inherit",
+                color: "#252525",
+              },
+              "& main article.prose img": {
                 display: "block",
                 width: "auto",
                 maxWidth: "80vw",
                 height: "clamp(280px, 58dvh, 520px)",
+                margin: "0 auto",
               },
               "& footer": {
                 textAlign: "center",
@@ -221,7 +222,7 @@ export function SitePreview(
             })}
           >
             <main>
-              <img src={closedImage} alt={props.title || "Steve"} />
+              <article className="prose">{renderedBody}</article>
             </main>
             <footer>
               <a href={studioHref}>steve login</a>
@@ -230,10 +231,12 @@ export function SitePreview(
         );
       }
 
-      const navItems = props.allNotes.map((n) => ({
-        text: n.title,
-        slug: getNoteRouteId(n),
-      }));
+      const navItems = props.allNotes
+        .map((n) => ({
+          text: n.title,
+          slug: getNoteRouteId(n),
+        }))
+        .filter((item) => item.slug !== "closed");
       return (
         <div
           mix={css({

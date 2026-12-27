@@ -4,6 +4,7 @@ import {
   type SiteId,
   type TeaCmsRouterDeps,
 } from "@harrhy/teacms";
+import type { SitePageRow } from "@harrhy/teacms/site-orb";
 import {
   pageNeedsCrossOriginIsolation,
   type SitePluginDefinition,
@@ -22,11 +23,7 @@ import type {
   LetterSettingsView,
   LetterSubmissionRow,
 } from "../plugins/letters/orb.ts";
-import {
-  buildNoteIndex,
-  canonicalRouteId,
-  type GardenNote,
-} from "../shared/garden.ts";
+import { buildNoteIndex, canonicalRouteId } from "../shared/garden.ts";
 import {
   getSiteKit,
   KNOWN_SITE_IDS,
@@ -50,25 +47,59 @@ import type { TeaCmsPluginTabItem } from "../views/teacms-chrome.tsx";
 import { TeaCmsEditor } from "../views/teacms-editor.tsx";
 import { TeaCmsPluginPage } from "../views/teacms-plugins.tsx";
 
-const DEFAULT_STEVE_HOME_NOTE: GardenNote = {
-  uri: "",
-  cid: "",
-  rkey: "home",
-  path: "home",
-  title: "letters to steve",
-  content: [
-    "# letters to steve",
-    "",
-    "![Steve](/steve.png)",
-    "",
-    "```component",
-    "Letters",
-    "heading: dear steve,",
-    "```",
-  ].join("\n"),
-  visibility: "public",
-  createdAt: "",
-};
+const DEFAULT_STEVE_PAGES: readonly SitePageRow[] = [
+  {
+    rkey: "home",
+    path: "home",
+    title: "letters to steve",
+    subtitle: "",
+    og_image: "/steve.png",
+    custom_layout: "",
+    content: [
+      "# letters to steve",
+      "",
+      "![Steve](/steve.png)",
+      "",
+      "```component",
+      "Letters",
+      "heading: dear steve,",
+      "```",
+    ].join("\n"),
+    visibility: "public",
+    theme: "steve",
+    created_at: "",
+    updated_at: 0,
+    published_uri: "",
+    space_uri: "",
+  },
+  {
+    rkey: "closed",
+    path: "closed",
+    title: "closed",
+    subtitle: "",
+    og_image: "/steve.png",
+    custom_layout: "",
+    content: "![Steve](/steve.png)",
+    visibility: "public",
+    theme: "steve",
+    created_at: "",
+    updated_at: 0,
+    published_uri: "",
+    space_uri: "",
+  },
+];
+
+function withDefaultSitePages(
+  siteId: SiteId,
+  pages: SitePageRow[],
+): SitePageRow[] {
+  if (siteId !== "steve") return pages;
+  const existing = new Set(pages.map((p) => canonicalRouteId(p.path)));
+  const missing = DEFAULT_STEVE_PAGES.filter(
+    (p) => !existing.has(canonicalRouteId(p.path)),
+  );
+  return missing.length > 0 ? [...missing, ...pages] : pages;
+}
 
 async function loadPluginTabItems(
   hub: HubContext,
@@ -131,7 +162,8 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
       return checks.filter((id): id is HubSiteId => id !== null);
     },
     canonicalRouteId,
-    listSitePages: async (siteId) => (await hub.sites.getViews(siteId)).pages,
+    listSitePages: async (siteId) =>
+      withDefaultSitePages(siteId, (await hub.sites.getViews(siteId)).pages),
     getSiteChrome: (siteId) => hub.sites.getChrome(siteId),
     getSiteStats: (siteId, origin) => hub.sites.getStorageStats(siteId, origin),
     connectSiteWs: (siteId, session, request) =>
@@ -346,13 +378,11 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
       return { imported };
     },
     async renderEditorHtml(props) {
-      const allNotes = props.pages.map(sitePageRowToGardenNote);
+      const allNotes = withDefaultSitePages(props.siteId, props.pages).map(
+        sitePageRowToGardenNote,
+      );
       const index = buildNoteIndex(allNotes);
-      const note =
-        index.byRouteId.get(props.routeId) ??
-        (props.siteId === "steve" && props.routeId === "home"
-          ? DEFAULT_STEVE_HOME_NOTE
-          : undefined);
+      const note = index.byRouteId.get(props.routeId);
       const [plugins, themeTokens] = await Promise.all([
         hub.plugins.getEnabled(props.siteId),
         hub.sites.getThemeTokens(props.siteId),
@@ -438,59 +468,14 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
       });
     },
     async renderStandaloneSiteHtml(props) {
-      const allNotes = props.pages.map(sitePageRowToGardenNote);
+      const allNotes = withDefaultSitePages(props.siteId, props.pages).map(
+        sitePageRowToGardenNote,
+      );
       const index = buildNoteIndex(allNotes);
-      const matched =
-        index.byRouteId.get(props.routeId) ??
-        (props.routeId === "home"
-          ? (index.byRouteId.get("about") ?? allNotes[0])
-          : undefined) ??
-        (props.siteId === "steve" && props.routeId === "home"
-          ? DEFAULT_STEVE_HOME_NOTE
-          : undefined);
-      if (!matched) {
-        const visible = allNotes.filter((n) => n.visibility !== "private");
-        const res = await renderHtml(
-          <StandaloneSitePage
-            site={getSiteKit(props.siteId)}
-            path={props.routeId}
-            title="Page not found"
-            content={
-              "# Page not found\n\nNothing lives at this address. It may have moved, or the link has a typo.\n\n[Back to the home page](/)"
-            }
-            allNotes={props.canViewPrivate ? allNotes : visible}
-            chrome={props.chrome as SiteChrome | undefined}
-            themeTokens={await hub.sites.getThemeTokens(props.siteId)}
-            linkBase=""
-          />,
-          404,
-        );
-        return { status: 404, response: res };
-      }
-      if (matched.visibility === "private" && !props.canViewPrivate) {
-        return { status: 403, needsAuth: true };
-      }
-      const visibleNotes = props.canViewPrivate
-        ? allNotes
-        : allNotes.filter((n) => n.visibility !== "private");
       const [plugins, themeTokens] = await Promise.all([
         hub.plugins.getEnabled(props.siteId),
         hub.sites.getThemeTokens(props.siteId),
       ]);
-      let guestbookEntries: GuestbookEntryRow[] | undefined;
-      if (plugins.some((p) => p.id === "guestbook")) {
-        const gbViews = await hub.plugins
-          .getClient(props.siteId, "guestbook")
-          .readViews();
-        guestbookEntries = (gbViews.entries as GuestbookEntryRow[]) ?? [];
-      }
-      let slideDecks: SlideDeckRow[] | undefined;
-      if (plugins.some((p) => p.id === "slides")) {
-        const slideViews = await hub.plugins
-          .getClient(props.siteId, "slides")
-          .readViews();
-        slideDecks = (slideViews.decks as SlideDeckRow[]) ?? [];
-      }
       let letters: PublicLettersData | undefined;
       if (plugins.some((p) => p.id === "letters")) {
         const letterViews = await hub.plugins
@@ -505,10 +490,62 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
           submissions: (letterViews.submissions as LetterSubmissionRow[]) ?? [],
         };
       }
+      const effectiveRouteId =
+        props.siteId === "steve" &&
+        props.routeId === "home" &&
+        letters &&
+        !letters.settings.is_enabled &&
+        index.byRouteId.has("closed")
+          ? "closed"
+          : props.routeId;
+      const matched =
+        index.byRouteId.get(effectiveRouteId) ??
+        (effectiveRouteId === "home"
+          ? (index.byRouteId.get("about") ?? allNotes[0])
+          : undefined);
+      if (!matched) {
+        const visible = allNotes.filter((n) => n.visibility !== "private");
+        const res = await renderHtml(
+          <StandaloneSitePage
+            site={getSiteKit(props.siteId)}
+            path={props.routeId}
+            title="Page not found"
+            content={
+              "# Page not found\n\nNothing lives at this address. It may have moved, or the link has a typo.\n\n[Back to the home page](/)"
+            }
+            allNotes={props.canViewPrivate ? allNotes : visible}
+            chrome={props.chrome as SiteChrome | undefined}
+            themeTokens={themeTokens}
+            linkBase=""
+          />,
+          404,
+        );
+        return { status: 404, response: res };
+      }
+      if (matched.visibility === "private" && !props.canViewPrivate) {
+        return { status: 403, needsAuth: true };
+      }
+      const visibleNotes = props.canViewPrivate
+        ? allNotes
+        : allNotes.filter((n) => n.visibility !== "private");
+      let guestbookEntries: GuestbookEntryRow[] | undefined;
+      if (plugins.some((p) => p.id === "guestbook")) {
+        const gbViews = await hub.plugins
+          .getClient(props.siteId, "guestbook")
+          .readViews();
+        guestbookEntries = (gbViews.entries as GuestbookEntryRow[]) ?? [];
+      }
+      let slideDecks: SlideDeckRow[] | undefined;
+      if (plugins.some((p) => p.id === "slides")) {
+        const slideViews = await hub.plugins
+          .getClient(props.siteId, "slides")
+          .readViews();
+        slideDecks = (slideViews.decks as SlideDeckRow[]) ?? [];
+      }
       const res = await renderHtml(
         <StandaloneSitePage
           site={getSiteKit(props.siteId)}
-          path={matched.path ?? props.routeId}
+          path={matched.path ?? effectiveRouteId}
           title={matched.title}
           content={matched.content}
           allNotes={visibleNotes}
@@ -613,7 +650,9 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         hub.sites.getStorageStats(props.siteId, props.url.origin),
         loadPluginTabItems(hub, props.siteId, plugins),
       ]);
-      const allNotes = siteViews.pages.map(sitePageRowToGardenNote);
+      const allNotes = withDefaultSitePages(props.siteId, siteViews.pages).map(
+        sitePageRowToGardenNote,
+      );
       const res = await renderHtml(
         <TeaCmsPluginPage
           user={{ did: props.session.did, handle: props.session.handle }}
