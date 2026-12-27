@@ -1,4 +1,4 @@
-import { formatBytes } from "../../shared/sites.ts";
+import { formatBytes } from "@harrhy/orbit/std";
 import type { AssetCardItem } from "../../views/teacms/asset-gallery.tsx";
 import type { AssetUsageFilter } from "./asset-storage.tsx";
 import type { TeaCmsAssetsBootProps } from "./assets.tsx";

@@ -9,6 +9,7 @@ import {
   type PdsSession,
 } from "@harrhy/atproto";
 import { hasRole, OrbAuthError, OrbRuntime } from "@harrhy/orbit";
+import { resolvePublicRequestUrl } from "@harrhy/orbit/http";
 import {
   SiteOrb,
   type SiteMemberRow,
@@ -22,7 +23,6 @@ import {
   getSiteMediaBucket,
   isAllowedBounceOrigin,
   resolveHostTarget,
-  resolvePublicRequestUrl,
   siteMediaKey,
   type HubEnv,
 } from "../src/env.ts";

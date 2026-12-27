@@ -14,7 +14,7 @@ import {
   searchableSelectSearchWrapStyles,
   searchableSelectStyles,
   searchableSelectTriggerStyles,
-} from "./entity-picker.tsx";
+} from "@harrhy/ui/combobox";
 import {
   buildQueryUrl,
   entityDetailHref,

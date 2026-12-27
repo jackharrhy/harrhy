@@ -39,7 +39,7 @@ import {
   HarbourSitemapPage,
   HarbourStayConnectedPage,
   type HarbourEventsFilterMode,
-} from "../../views/harbour.tsx";
+} from "../../views/harbour/index.ts";
 import { normalizeExternalHref } from "../../views/harbour/helpers.ts";
 import { renderHtml } from "../../views/html.ts";
 import {

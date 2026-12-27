@@ -11,7 +11,7 @@ import {
   type HarbourProtoRole,
   type PrimitiveStoryId,
   type ShowcaseThemeId,
-} from "../views/ui-showcase.tsx";
+} from "../views/ui-showcase/index.tsx";
 
 const VALID_STORIES = new Set<PrimitiveStoryId>([
   "buttons",

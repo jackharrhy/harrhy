@@ -10,7 +10,7 @@ import {
   HarbourManagePage,
   resolveActiveManageTab,
   resolveActivePortalTab,
-} from "../harbour-manage.tsx";
+} from "../harbour-manage/index.ts";
 import {
   FIXTURE_HARBOUR_ENTITIES,
   FIXTURE_HARBOUR_EVENTS,

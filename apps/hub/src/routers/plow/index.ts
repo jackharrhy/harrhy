@@ -1,5 +1,9 @@
 import { readSessionFromRequest, type PdsSession } from "@harrhy/atproto";
-import { CORS_HEADERS, withCors } from "@harrhy/orbit/http";
+import {
+  CORS_HEADERS,
+  resolvePublicRequestUrl,
+  withCors,
+} from "@harrhy/orbit/http";
 import { newHttpBatchRpcResponse } from "@harrhy/orbit/rpc";
 import { createRouter } from "remix/router";
 import { brandOrigin } from "../../brand.ts";
@@ -8,7 +12,6 @@ import {
   checkCsrfOrigin,
   getListsOrbStub,
   getSessionSecret,
-  resolvePublicRequestUrl,
   type HubEnv,
 } from "../../env.ts";
 import { plowRoutes } from "../../plow/routes.ts";

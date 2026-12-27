@@ -1,13 +1,13 @@
 import type { ProseComponentRenderer } from "@harrhy/prose";
-import { CORE_PROSE_COMPONENT_RENDERERS } from "./prose-core-components.ts";
-import { createPluginCardNodeRenderer } from "./prose-node-ui.ts";
+import { CORE_PROSE_COMPONENT_RENDERERS } from "./prose-core-components.tsx";
+import { createPluginCardNodeRenderer } from "./prose-node-ui.tsx";
 import { renderLettersNode } from "../plugins/letters/editor.tsx";
 import {
   liveImageGesture,
   mountAdornmentEasel,
   renderRisoImageNode,
   type LiveImageGesture,
-} from "../plugins/riso/editor.ts";
+} from "../plugins/riso/editor/index.ts";
 
 export { liveImageGesture, mountAdornmentEasel, type LiveImageGesture };
 

@@ -10,7 +10,7 @@ export * from "./media.tsx";
 export * from "./news.tsx";
 export * from "./overview.tsx";
 export * from "./page.tsx";
-export * from "./portal.tsx";
+export * from "./portal/index.tsx";
 export * from "./prose-editor.tsx";
 export * from "./shell.tsx";
 export * from "./styles.ts";

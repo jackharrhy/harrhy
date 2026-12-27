@@ -9,7 +9,6 @@ import {
 import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
 import {
-  tableStyles,
   TelemetryEventsPane,
   type TelemetryEventsPaneProps,
 } from "../components/events-table.tsx";
@@ -20,9 +19,8 @@ import type {
   TelemetryHistogramBucket,
   TelemetryStatsSnapshot,
 } from "../store.ts";
-import { formatIsoShort, type TelemetryWindowId } from "./shell.tsx";
-
-export { tableStyles };
+import { formatIsoShort } from "@harrhy/orbit/std";
+import type { TelemetryWindowId } from "../components/format.ts";
 
 const filterBarStyles = css({
   display: "flex",

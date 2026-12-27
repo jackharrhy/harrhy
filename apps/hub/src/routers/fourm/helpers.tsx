@@ -13,7 +13,7 @@ import {
   type FourmStore,
   type FourmUserRow,
 } from "../../orbs/fourm/store/index.ts";
-import { FourmDocument, FourmErrorBody } from "../../views/fourm.tsx";
+import { FourmDocument, FourmErrorBody } from "../../views/fourm/index.ts";
 
 export const fourmRoutes = route({
   home: get("/"),

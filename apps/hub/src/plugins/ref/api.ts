@@ -3,9 +3,7 @@ import {
   fitMediaDimensions,
   type JsonCanvasNode,
 } from "@harrhy/canvas/json-canvas";
-import { parseHttpUrl, uid } from "@harrhy/orbit/std";
-
-export { uid };
+import { parseHttpUrl } from "@harrhy/orbit/std";
 
 interface JsonMutationResult extends Record<string, unknown> {
   ok: boolean;

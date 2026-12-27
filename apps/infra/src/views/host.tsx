@@ -3,8 +3,8 @@ import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
 import type { HostSample, HostSnapshot } from "../host.ts";
 import type { HostSpec } from "@harrhy/host";
-import { formatBytes, formatIsoShort } from "./shell.tsx";
-import { tableStyles } from "./stream.tsx";
+import { formatBytes, formatIsoShort } from "@harrhy/orbit/std";
+import { tableStyles } from "../components/events-table.tsx";
 
 const gridStyles = css({
   display: "grid",

@@ -6,12 +6,12 @@ import {
   accountAliasKvKey,
   verifyLegacyPasswordHash,
 } from "../src/legacy-password.ts";
+import { resolvePublicRequestUrl } from "@harrhy/orbit/http";
 import {
   getCookieDomain,
   getSessionSecret,
   isAllowedBounceOrigin,
   isDevLocalPds,
-  resolvePublicRequestUrl,
   type HubEnv,
 } from "../src/env.ts";
 

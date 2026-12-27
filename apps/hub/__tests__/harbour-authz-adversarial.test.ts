@@ -17,7 +17,7 @@ import {
   type HarbourJobRow,
   type HarbourStore,
 } from "../src/orbs/harbour/store/index.ts";
-import { createHarbourRouter } from "../src/routers/harbour.ts";
+import { createHarbourRouter } from "../src/routers/harbour/index.ts";
 
 function makePngForm(): FormData {
   const fd = new FormData();

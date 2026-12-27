@@ -3,7 +3,8 @@ import type {
   BoardLinkPreview,
   JsonCanvasNode,
 } from "@harrhy/canvas/json-canvas";
-import { mutateRefJson, parseAsUrl, uid, uploadRefImage } from "./api.ts";
+import { uid } from "@harrhy/orbit/std";
+import { mutateRefJson, parseAsUrl, uploadRefImage } from "./api.ts";
 import type { RefToastFeedback } from "./components/RefCanvasStage.tsx";
 
 export interface RefActionDeps {

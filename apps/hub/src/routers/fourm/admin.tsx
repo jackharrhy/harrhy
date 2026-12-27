@@ -1,6 +1,6 @@
 import { renderToString } from "remix/component/server";
 import { FourmError } from "../../orbs/fourm/store/index.ts";
-import { AdminPage, AdminUserRow } from "../../views/fourm.tsx";
+import { AdminPage, AdminUserRow } from "../../views/fourm/index.ts";
 import {
   htmlFragment,
   notMemberResponse,

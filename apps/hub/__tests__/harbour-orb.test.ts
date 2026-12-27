@@ -13,7 +13,7 @@ import {
   type HarbourJobRow,
   type HarbourStore,
 } from "../src/orbs/harbour/store/index.ts";
-import { createHarbourRouter } from "../src/routers/harbour.ts";
+import { createHarbourRouter } from "../src/routers/harbour/index.ts";
 
 const JACK = "did:plc:jack";
 const ALICE = "did:plc:alice-technl-admin";

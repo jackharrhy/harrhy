@@ -1,12 +1,12 @@
 /** Replay Studio settings sidebar component: Area, When, Video, Plow visits, and Share/MP4 export. */
+import { formatDuration } from "@harrhy/orbit/std";
 import { Button, Input, Stack } from "@harrhy/ui/native";
 import { on, type Handle } from "remix/component";
-import {
-  formatDuration,
-  type ReplayAspect,
-  type ReplayPacing,
-  type ReplayState,
-  type ReplayVisit,
+import type {
+  ReplayAspect,
+  ReplayPacing,
+  ReplayState,
+  ReplayVisit,
 } from "../../plow/replay.ts";
 import { plowRoutes } from "../../plow/routes.ts";
 import {

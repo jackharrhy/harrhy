@@ -14,7 +14,8 @@ import { tokens } from "@harrhy/ui/theme";
 import { css, on, type Handle } from "remix/component";
 import { gearShortLabel } from "../gears.ts";
 import type { SourcePolicyRow } from "../store.ts";
-import { formatBytes, WINDOW_IDS, type TelemetryWindowId } from "./format.ts";
+import { formatBytes } from "@harrhy/orbit/std";
+import { WINDOW_IDS, type TelemetryWindowId } from "./format.ts";
 import type { TelemetryStudioStore } from "./studio-store.ts";
 
 const livePillStyles = css({

@@ -1,7 +1,5 @@
-import { formatBytes, parseHttpUrl } from "@harrhy/orbit/std";
+import { parseHttpUrl } from "@harrhy/orbit/std";
 import { BASE_DOMAIN, SITE_BRANDS, type SiteBrandId } from "@harrhy/spec/brand";
-
-export { formatBytes };
 
 function canonicalSiteDomain(brandId: SiteBrandId): string {
   const brand = SITE_BRANDS[brandId];

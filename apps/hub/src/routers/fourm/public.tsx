@@ -21,7 +21,7 @@ import {
   pageBody,
   profileBody,
   rawMemberPage,
-} from "../../views/fourm.tsx";
+} from "../../views/fourm/index.ts";
 import {
   htmlResponse,
   type FourmActions,

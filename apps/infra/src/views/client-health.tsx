@@ -5,7 +5,7 @@ import type {
   ClientPerfGroup,
   TelemetryClientHealthSummary,
 } from "../store.ts";
-import { formatIsoShort } from "./shell.tsx";
+import { formatIsoShort } from "@harrhy/orbit/std";
 import {
   kpiCardStyles,
   kpiGridStyles,

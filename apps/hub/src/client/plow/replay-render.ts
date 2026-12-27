@@ -1,11 +1,11 @@
 /** Canvas frame renderer, basemap snapshot capture, and geometry helpers for Replay Studio. */
+import { formatDuration } from "@harrhy/orbit/std";
 import type maplibregl from "maplibre-gl";
 import type { PlowBbox } from "../../plow/coverage.ts";
 import { getPlowRpc } from "../../plow/rpc.ts";
 import {
   buildReplayTimeline,
   findVisits,
-  formatDuration,
   realTimeAt,
   replayFrameSize,
   type ReplaySpan,

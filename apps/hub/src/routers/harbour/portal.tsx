@@ -8,7 +8,7 @@ import {
   HarbourManageForbidden,
   HarbourManagePage,
   resolveActivePortalTab,
-} from "../../views/harbour-manage.tsx";
+} from "../../views/harbour-manage/index.ts";
 import { renderHtml } from "../../views/html.ts";
 import {
   buildMemberDirectory,

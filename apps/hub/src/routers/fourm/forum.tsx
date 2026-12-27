@@ -8,7 +8,7 @@ import {
   ForumEditor,
   renderThreadHtml,
   ThreadEditor,
-} from "../../views/fourm.tsx";
+} from "../../views/fourm/index.ts";
 import {
   htmlFragment,
   hxRedirectOr303,

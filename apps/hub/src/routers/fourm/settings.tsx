@@ -13,7 +13,7 @@ import {
   PagesList,
   PlaylistSettings,
   Settings,
-} from "../../views/fourm.tsx";
+} from "../../views/fourm/index.ts";
 import {
   escapeHtml,
   htmlFragment,

@@ -9,7 +9,7 @@ import type {
   HarbourManageSnapshot,
   HarbourMediaAsset,
 } from "../../orbs/harbour/store/types.ts";
-import { formatAccountLabel } from "../../views/harbour-manage.tsx";
+import { formatAccountLabel } from "../../views/harbour-manage/helpers.ts";
 import {
   HARBOUR_MEDIA_PREFIX,
   HARBOUR_PUBLIC_ORIGIN,

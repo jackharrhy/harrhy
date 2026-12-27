@@ -22,7 +22,7 @@ import {
   createPlowRouter,
   type PlowClient,
   type PlowListsClient,
-} from "../src/routers/plow.ts";
+} from "../src/routers/plow/index.ts";
 
 export const JACK = "did:plc:jack";
 export const NOW = Date.UTC(2026, 11, 22, 12, 0, 0);

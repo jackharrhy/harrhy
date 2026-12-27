@@ -30,8 +30,6 @@ import {
   warnCurrentLog,
 } from "./logging.ts";
 
-export { sanitizeAssetPath };
-
 export interface SiteStorageStats {
   assets: SitePickerAssetItem[];
   assetBytes: number;

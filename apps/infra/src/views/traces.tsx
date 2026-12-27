@@ -17,7 +17,8 @@ import {
 } from "../components/waterfall-pane.tsx";
 import type { TelemetryEventRow } from "../otlp.ts";
 import type { TelemetryTraceDetail } from "../store.ts";
-import { formatDuration, formatIsoShort, OutcomeBadge } from "./shell.tsx";
+import { formatDuration, formatIsoShort } from "@harrhy/orbit/std";
+import { OutcomeBadge } from "../components/events-table.tsx";
 
 const breakdownBarStyles = css({
   display: "flex",

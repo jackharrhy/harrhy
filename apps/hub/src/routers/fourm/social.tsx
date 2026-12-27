@@ -15,7 +15,7 @@ import {
   guestbookDocument,
   GuestbookUniverse,
   renderGuestbookEntriesHtml,
-} from "../../views/fourm.tsx";
+} from "../../views/fourm/index.ts";
 import {
   htmlFragment,
   htmlResponse,

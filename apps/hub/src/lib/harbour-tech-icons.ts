@@ -5,9 +5,7 @@
  * - Evidence/provenance parsing, relative age formatting, and >2-year staleness detection
  */
 
-import { formatCompactAge, formatRelativeAge } from "@harrhy/orbit/std";
-
-export { formatCompactAge, formatRelativeAge };
+import { formatRelativeAge } from "@harrhy/orbit/std";
 
 export const TECH_CATEGORY_META: Record<
   string,

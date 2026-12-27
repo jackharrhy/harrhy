@@ -8,7 +8,7 @@ import {
 import { tokens } from "@harrhy/ui/theme";
 import { css, on, ref, type Handle } from "remix/component";
 import type { TreeNode } from "../../shared/file-tree.ts";
-import { formatBytes } from "../../shared/sites.ts";
+import { formatBytes } from "@harrhy/orbit/std";
 import type { TeaCmsPluginTabItem } from "../../views/teacms/chrome.tsx";
 import {
   cmsQuotaFillStyles,

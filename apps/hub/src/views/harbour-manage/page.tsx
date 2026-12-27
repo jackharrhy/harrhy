@@ -16,7 +16,7 @@ import { JobEditorDialog, JobsTab } from "./jobs.tsx";
 import { MediaEditorDialog, MediaTab } from "./media.tsx";
 import { NewsEditorDialog, NewsTab } from "./news.tsx";
 import { OverviewTab } from "./overview.tsx";
-import { EntityPortalPage } from "./portal.tsx";
+import { EntityPortalPage } from "./portal/index.tsx";
 import {
   buildManageNavSections,
   HarbourPageHeader,

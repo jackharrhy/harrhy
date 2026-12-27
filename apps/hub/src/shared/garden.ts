@@ -2,8 +2,6 @@ import type { BlogEntryRecord } from "@harrhy/atproto";
 import { renderRssXml } from "@harrhy/orbit/http";
 import { canonicalRouteId, slugifySegment } from "@harrhy/teacms/site-orb";
 
-export { canonicalRouteId };
-
 export type GardenNote = BlogEntryRecord & {
   uri: string;
   cid: string;

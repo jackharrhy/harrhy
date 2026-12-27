@@ -18,7 +18,7 @@ import { createPublicApiRouter } from "../src/routers/api.tsx";
 import {
   handlePlowRequest,
   resolveCoverageWindow,
-} from "../src/routers/plow.ts";
+} from "../src/routers/plow/index.ts";
 import { JACK, NOW, setup } from "./plow-fixture.ts";
 import { property, type Rng } from "./random.ts";
 

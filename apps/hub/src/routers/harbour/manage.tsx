@@ -14,7 +14,7 @@ import {
   HarbourManageForbidden,
   HarbourManagePage,
   resolveActiveManageTab,
-} from "../../views/harbour-manage.tsx";
+} from "../../views/harbour-manage/index.ts";
 import { renderHtml } from "../../views/html.ts";
 import {
   buildJobsCsv,

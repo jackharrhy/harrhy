@@ -3,7 +3,7 @@ import { Badge, Inline, Text } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { css, on, type Handle } from "remix/component";
 import type { TelemetryEventRow } from "../otlp.ts";
-import { formatDuration, formatIsoShort } from "./format.ts";
+import { formatDuration, formatIsoShort } from "@harrhy/orbit/std";
 import { expandablePaneStyles, PaneExpandButton } from "./pane-expand.tsx";
 import type { TelemetryStudioStore } from "./studio-store.ts";
 

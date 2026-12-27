@@ -1,29 +1,6 @@
-import {
-  searchableSelectIconStyles,
-  searchableSelectListStyles,
-  searchableSelectMonogramStyles,
-  searchableSelectOptionStyles,
-  searchableSelectPanelStyles,
-  searchableSelectSearchInputStyles,
-  searchableSelectSearchWrapStyles,
-  searchableSelectStyles,
-  searchableSelectTriggerStyles,
-} from "@harrhy/ui/combobox";
 import type { SearchableSelectOption } from "@harrhy/ui/native";
 import type { Handle, RemixNode } from "remix/component";
 import { HarbourSearchableSelect } from "../../client/harbour-islands.tsx";
-
-export {
-  searchableSelectIconStyles,
-  searchableSelectListStyles,
-  searchableSelectMonogramStyles,
-  searchableSelectOptionStyles,
-  searchableSelectPanelStyles,
-  searchableSelectSearchInputStyles,
-  searchableSelectSearchWrapStyles,
-  searchableSelectStyles,
-  searchableSelectTriggerStyles,
-};
 
 interface HarbourPickerEntity {
   entity_id: string;

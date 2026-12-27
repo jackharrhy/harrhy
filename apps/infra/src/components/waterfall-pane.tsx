@@ -5,7 +5,7 @@ import { css, on, type Handle } from "remix/component";
 import { BRANDS } from "@harrhy/spec/brand";
 import type { TelemetryEventRow } from "../otlp.ts";
 import type { TelemetryTraceDetail } from "../store.ts";
-import { formatDuration } from "./format.ts";
+import { formatDuration } from "@harrhy/orbit/std";
 import { expandablePaneStyles, PaneExpandButton } from "./pane-expand.tsx";
 import type { TelemetryStudioStore } from "./studio-store.ts";
 

@@ -38,12 +38,11 @@ import {
 import { TelemetryBudgetView } from "./views/budget.tsx";
 import { TelemetryClientHealthView } from "./views/client-health.tsx";
 import { TelemetryFirewallView } from "./views/firewall.tsx";
+import { parseWindowId, WINDOW_MS } from "./components/format.ts";
 import {
   InfraDeniedPage,
-  parseWindowId,
   renderTelemetryHtml,
   TelemetryShell,
-  WINDOW_MS,
 } from "./views/shell.tsx";
 import { TelemetryStreamView } from "./views/stream.tsx";
 import {

@@ -23,17 +23,18 @@ import type {
   LetterSettingsView,
   LetterSubmissionRow,
 } from "../plugins/letters/orb.ts";
-import { buildNoteIndex, canonicalRouteId } from "../shared/garden.ts";
+import { canonicalRouteId } from "@harrhy/teacms/site-orb";
+import { buildNoteIndex } from "../shared/garden.ts";
 import {
   getSiteKit,
   KNOWN_SITE_IDS,
   type HubSiteId,
   type SiteChrome,
 } from "../shared/sites.ts";
+import { sanitizeAssetPath } from "@harrhy/teacms";
 import {
   buildSiteAssetUrl,
   kindFromName,
-  sanitizeAssetPath,
   sitePageRowToGardenNote,
 } from "../site-adapter.ts";
 import { fetchSiteAnalyticsFromTelemetry } from "../telemetry-enrichment.ts";
@@ -43,10 +44,10 @@ import {
   renderSitePreviewHtml,
   StandaloneSitePage,
 } from "../views/standalone-site.tsx";
-import { TeaCmsAssets } from "../views/teacms-assets.tsx";
-import type { TeaCmsPluginTabItem } from "../views/teacms-chrome.tsx";
-import { TeaCmsEditor } from "../views/teacms-editor.tsx";
-import { TeaCmsPluginPage } from "../views/teacms-plugins.tsx";
+import { TeaCmsAssets } from "../views/teacms/assets.tsx";
+import type { TeaCmsPluginTabItem } from "../views/teacms/chrome.tsx";
+import { TeaCmsEditor } from "../views/teacms/editor.tsx";
+import { TeaCmsPluginPage } from "../views/teacms/plugins.tsx";
 
 const DEFAULT_STEVE_PAGES: readonly SitePageRow[] = [
   {

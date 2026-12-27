@@ -3,7 +3,7 @@ import { Badge, Inline, Panel, Stack, Text } from "@harrhy/ui/native";
 import { studioSidebarFooterRowStyles } from "@harrhy/ui/studio";
 import { tokens } from "@harrhy/ui/theme";
 import { css, on, type Handle } from "remix/component";
-import { formatBytes } from "../../shared/sites.ts";
+import { formatBytes } from "@harrhy/orbit/std";
 import { cmsAssetFilterBtnStyles } from "../../views/teacms/asset-gallery.tsx";
 import {
   cmsQuotaFillStyles,

@@ -21,7 +21,11 @@ import {
 } from "../../fourm/subdomain.ts";
 import { webringDocument, webringJSON } from "../../fourm/webring-widget.ts";
 import { FourmError } from "../../orbs/fourm/store/index.ts";
-import { pageBody, profileBody, rawMemberPage } from "../../views/fourm.tsx";
+import {
+  pageBody,
+  profileBody,
+  rawMemberPage,
+} from "../../views/fourm/index.ts";
 import { createAdminActions } from "./admin.tsx";
 import { createForumActions } from "./forum.tsx";
 import {

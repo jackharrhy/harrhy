@@ -9,14 +9,8 @@ import {
 import { css, type Handle, type RemixNode } from "remix/component";
 import { renderToString } from "remix/component/server";
 import { createHtmlResponse } from "remix/response/html";
-import { OutcomeBadge } from "../components/events-table.tsx";
 import {
-  formatBytes,
-  formatDuration,
-  formatIsoShort,
-  parseWindowId,
   WINDOW_IDS,
-  WINDOW_MS,
   type TelemetryViewId,
   type TelemetryWindowId,
 } from "../components/format.ts";
@@ -39,16 +33,6 @@ import {
   DomainSwitcher,
   resolveDomainSwitcherData,
 } from "./domain-switcher.tsx";
-
-export {
-  formatBytes,
-  formatDuration,
-  formatIsoShort,
-  OutcomeBadge,
-  parseWindowId,
-  WINDOW_MS,
-  type TelemetryWindowId,
-};
 
 const compactTheme = composeTheme(graphiteTheme, densityOverrides.compact);
 

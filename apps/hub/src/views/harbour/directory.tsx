@@ -1,8 +1,7 @@
+import { formatCompactAge, formatRelativeAge } from "@harrhy/orbit/std";
 import { Button, Input } from "@harrhy/ui/native";
 import type { Handle } from "remix/component";
 import {
-  formatCompactAge,
-  formatRelativeAge,
   formatTechEvidenceTooltip,
   getBundledTechIconSrc,
   isTechEvidenceStale,

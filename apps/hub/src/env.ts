@@ -17,10 +17,7 @@ import {
   type PdsSession,
   type SiteAtprotoSync,
 } from "@harrhy/atproto";
-import {
-  createCrossOriginGuard,
-  resolvePublicRequestUrl,
-} from "@harrhy/orbit/http";
+import { createCrossOriginGuard } from "@harrhy/orbit/http";
 import type { SiteId } from "@harrhy/teacms";
 import { createRemoteR2Bucket } from "@harrhy/orbit/remote-r2";
 import { BASE_DOMAIN, SITE_BRANDS, type SiteBrandId } from "@harrhy/spec/brand";
@@ -244,8 +241,6 @@ export function siteMediaKey(siteId: SiteId, assetPath: string): string {
     ? `${siteId}/${clean}`
     : clean;
 }
-
-export { resolvePublicRequestUrl };
 
 export const hubCrossOriginGuard = createCrossOriginGuard({
   cookiePattern: SESSION_COOKIE_RE,

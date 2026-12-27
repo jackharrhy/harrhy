@@ -4,10 +4,7 @@
  * forward, visits play at a steady pace). Pure, shared by browser and tests.
  */
 
-import { formatDuration } from "@harrhy/orbit/std";
 import { inBbox, parseBbox, type PlowBbox } from "./coverage.ts";
-
-export { formatDuration };
 
 export type ReplayAspect = "16:9" | "1:1" | "9:16";
 export type ReplayPacing = "smart" | "uniform";

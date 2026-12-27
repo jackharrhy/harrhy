@@ -23,7 +23,7 @@ import type { TelemetryEventRow } from "../otlp.ts";
 import type { SystemNode } from "../system.ts";
 import { TelemetryEventsPane } from "../components/events-table.tsx";
 import { TelemetryIsland } from "../components/island.tsx";
-import { tableStyles } from "./stream.tsx";
+import { tableStyles } from "../components/events-table.tsx";
 
 const PAGE = 50;
 

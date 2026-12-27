@@ -12,7 +12,7 @@ import type {
   TelemetryStatsSnapshot,
 } from "../store.ts";
 import { CANONICAL_TOPOLOGY_NODES } from "../topology-spec.gen.ts";
-import { formatBytes, formatIsoShort } from "./shell.tsx";
+import { formatBytes, formatIsoShort } from "@harrhy/orbit/std";
 
 const meterGridStyles = css({
   display: "grid",
