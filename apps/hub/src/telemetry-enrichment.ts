@@ -394,10 +394,7 @@ export async function fetchSiteAnalyticsFromTelemetry(
     if (env.TELEMETRY_TOKEN?.trim()) {
       headers.Authorization = `Bearer ${env.TELEMETRY_TOKEN.trim()}`;
     }
-    const res = await fetch(url, {
-      headers,
-      signal: AbortSignal.timeout(3000),
-    });
+    const res = await fetch(url, { headers });
     if (!res.ok) return null;
     return (await res.json()) as SiteAnalyticsSummary;
   } catch {

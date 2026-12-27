@@ -205,5 +205,5 @@ test("TeaCMS analytics plugin renders per-site KPIs and handles offline Telemetr
     fetchSiteAnalytics: async () => null,
   });
   const offlineHtml = await offlineRendered.text();
-  assert.match(offlineHtml, /Analytics is not connected yet/);
+  assert.match(offlineHtml, /Could not load analytics from Telemetry/);
 });

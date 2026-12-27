@@ -57,6 +57,7 @@ def telemetryEventsSpec : TableSpec :=
     pk := ["id"]
     indexes :=
       [ { name := "idx_telemetry_ts", columns := ["ts", "received_at"] }
+      , { name := "idx_telemetry_site_ts", columns := ["site_id", "ts"] }
       , { name := "idx_telemetry_trace", columns := ["trace_id", "ts"] }
       , { name := "idx_telemetry_service_outcome", columns := ["service", "outcome", "ts"] }
       ] }

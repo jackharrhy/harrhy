@@ -81,6 +81,7 @@ export async function runInfra(argv: string[]): Promise<number> {
 
 Commands:
   errors   [--since 1h] [--limit 25] [--json]       Recent error/degraded events
+  slow     [--min-ms 500] [--since 24h] [--limit 25] Slowest requests & queries
   events   [--service S] [--outcome O] [--q Q] [--since 1h] [--limit 25] [--json]
   trace    <trace_id> [--json]                      Full trace waterfall + notes
   analytics [--site all] [--days 14] [--json]       Pageviews & Web Vitals
@@ -91,7 +92,7 @@ Commands:
     return 0;
   }
 
-  if (sub === "errors" || sub === "events") {
+  if (sub === "errors" || sub === "events" || sub === "slow") {
     const { values } = parseArgs({
       args: rest,
       options: {
@@ -100,6 +101,7 @@ Commands:
         site: { type: "string" },
         q: { type: "string" },
         since: { type: "string" },
+        "min-ms": { type: "string" },
         limit: { type: "string", default: "25" },
         json: { type: "boolean", default: false },
       },
@@ -109,7 +111,12 @@ Commands:
     if (values.site) params.set("site", values.site);
     if (values.q) params.set("q", values.q);
     params.set("limit", values.limit ?? "25");
-    if (values.since) {
+    if (sub === "slow") {
+      params.set("min_ms", values["min-ms"] ?? "500");
+      params.set("sort", "slow");
+      const ms = parseDurationMs(values.since ?? "24h");
+      if (ms) params.set("since", String(Date.now() - ms));
+    } else if (values.since) {
       const ms = parseDurationMs(values.since);
       if (ms) params.set("since", String(Date.now() - ms));
     }

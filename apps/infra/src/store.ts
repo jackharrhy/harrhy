@@ -91,6 +91,8 @@ export interface TelemetryQueryFilters {
   kind?: string;
   sinceMs?: number;
   untilMs?: number;
+  minDurationMs?: number;
+  sort?: "recent" | "slow";
   q?: string;
   /** Events belonging to one Orb: its jobs' operations, or calls to it. */
   orb?: { operationPrefix: string | null; peerService: string };
@@ -706,6 +708,13 @@ function buildEventWhere(filters: TelemetryQueryFilters): SQL | undefined {
   }
   if (typeof filters.untilMs === "number" && Number.isFinite(filters.untilMs)) {
     clauses.push(lte(telemetryEvents.ts, Math.trunc(filters.untilMs)));
+  }
+  if (
+    typeof filters.minDurationMs === "number" &&
+    Number.isFinite(filters.minDurationMs) &&
+    filters.minDurationMs > 0
+  ) {
+    clauses.push(gte(telemetryEvents.duration_ms, filters.minDurationMs));
   }
   if (filters.orb) {
     const { operationPrefix, peerService } = filters.orb;
@@ -1377,7 +1386,11 @@ export function createTelemetryStore<TPrincipal = unknown>(
       .select({ seq: rowidCol, ...getTableColumns(telemetryEvents) })
       .from(telemetryEvents)
       .where(whereCond)
-      .orderBy(desc(telemetryEvents.ts), desc(rowidCol))
+      .orderBy(
+        ...(filters.sort === "slow"
+          ? [desc(telemetryEvents.duration_ms), desc(telemetryEvents.ts)]
+          : [desc(telemetryEvents.ts), desc(rowidCol)]),
+      )
       .limit(limit)
       .all() as TelemetryEventRow[];
 

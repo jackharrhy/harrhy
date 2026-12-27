@@ -1,5 +1,5 @@
 import { AnalyticsBody } from "@harrhy/ui/analytics";
-import { Badge, Inline, Stack } from "@harrhy/ui/native";
+import { Inline, Stack } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
 import { GEO_ATTRIBUTION } from "../geo.ts";
@@ -106,7 +106,6 @@ export function TelemetryAnalyticsView(
                 {s === "all" ? "All Sites" : s}
               </a>
             ))}
-            <Badge>Cookie-free · Daily salted hashes</Badge>
           </div>
 
           <div mix={pillRowStyles}>

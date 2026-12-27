@@ -1,5 +1,5 @@
 import { AnalyticsBody } from "@harrhy/ui/analytics";
-import { Badge, Inline, Notice, Stack } from "@harrhy/ui/native";
+import { Inline, Notice, Stack } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { defineSitePlugin } from "@harrhy/teacms/plugins";
 import { css } from "remix/component";
@@ -54,12 +54,9 @@ export const analyticsPlugin = defineSitePlugin({
                   gap: "0.5rem",
                 })}
               >
-                <Inline mix={css({ alignItems: "center", gap: "0.5rem" })}>
-                  <h2 mix={css({ margin: 0, fontSize: "1.1rem" })}>
-                    Site Analytics
-                  </h2>
-                  <Badge>Zero cookies · No IP storage</Badge>
-                </Inline>
+                <h2 mix={css({ margin: 0, fontSize: "1.1rem" })}>
+                  Site Analytics
+                </h2>
                 <Inline mix={css({ gap: "0.35rem" })}>
                   {[
                     { d: 1, label: "24h" },
@@ -81,9 +78,8 @@ export const analyticsPlugin = defineSitePlugin({
 
               {!data ? (
                 <Notice tone="neutral">
-                  Analytics is not connected yet. Configure{" "}
-                  <code>TELEMETRY_OTLP_URL</code> on Hub to stream site page
-                  views and Web Vitals into Telemetry.
+                  Could not load analytics from Telemetry right now. Try
+                  refreshing in a moment.
                 </Notice>
               ) : (
                 <AnalyticsBody data={data} />

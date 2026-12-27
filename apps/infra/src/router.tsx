@@ -495,6 +495,8 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         const rawLimit = Number(url.searchParams.get("limit") ?? "100");
         const since = Number(url.searchParams.get("since") ?? "");
         const until = Number(url.searchParams.get("until") ?? "");
+        const minMs = Number(url.searchParams.get("min_ms") ?? "");
+        const rawSort = url.searchParams.get("sort");
         const filters = {
           service: url.searchParams.get("service") ?? undefined,
           outcome: url.searchParams.get("outcome") ?? undefined,
@@ -503,6 +505,9 @@ export function createTelemetryRouter(env: TelemetryEnv) {
           kind: url.searchParams.get("kind") ?? undefined,
           sinceMs: Number.isFinite(since) && since > 0 ? since : undefined,
           untilMs: Number.isFinite(until) && until > 0 ? until : undefined,
+          minDurationMs:
+            Number.isFinite(minMs) && minMs > 0 ? minMs : undefined,
+          sort: rawSort === "slow" ? ("slow" as const) : ("recent" as const),
           q: url.searchParams.get("q") ?? undefined,
           limit: Number.isFinite(rawLimit) ? rawLimit : 100,
         };
