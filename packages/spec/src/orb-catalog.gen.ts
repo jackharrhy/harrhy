@@ -2307,6 +2307,11 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
             type: "text",
             pk: false,
           },
+          {
+            name: "storage_tier",
+            type: "text",
+            pk: false,
+          },
         ],
       },
       {

@@ -2,6 +2,7 @@ import { type FeedFetch } from "../../feeds/fetch.ts";
 import type { PdsSession } from "@harrhy/atproto";
 import type { Action, RequestContext } from "remix/router";
 import {
+  createPlowColdBucket,
   getCameraStub,
   getClosuresStub,
   getPlowOrbStub,
@@ -246,8 +247,12 @@ export function createDurablePlowClient(env: HubEnv): PlowClient {
     cameraFramesInRange: (id, since, until, limit) =>
       getCameraStub(env).cameraFramesInRange(id, since, until, limit),
     cameraStream: (id) => getCameraStub(env).streamUrl(id),
-    readCameraFrame: async (key) =>
-      (await env.PLOW_BUCKET?.get(key))?.body ?? null,
+    readCameraFrame: async (key) => {
+      const hot = await env.PLOW_BUCKET?.get(key);
+      if (hot) return hot.body;
+      const cold = createPlowColdBucket(env);
+      return (await cold?.get(key))?.body ?? null;
+    },
     roadConditions: async () =>
       nl511Key ? winterRoads(nl511Key, upstream) : null,
     roadEvents: async () =>

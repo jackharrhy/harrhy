@@ -4,10 +4,13 @@ import test from "node:test";
 import { createNodeSqlStorage } from "@harrhy/orbit";
 import { parseAnnexBKeyframe } from "../src/client/plow/h264-viewer.tsx";
 import {
+  ARCHIVE_COLD_AFTER_MS,
   ARCHIVE_INTERVAL_MS,
+  ARCHIVE_THIN_AFTER_MS,
   cameraLocalDay,
   frameKey,
 } from "../src/feeds/cameras.ts";
+import { cameraFrames } from "../src/orbs/camera-schema.gen.ts";
 import {
   extractAnnexBKeyframeFromTs,
   extractHlsKeyframe,
@@ -339,4 +342,127 @@ test("Plow router serves camera coverage & frames APIs uniformly across provider
   };
   assert.equal(framesJson.frames.length, 1);
   assert.equal(framesJson.frames[0]!.content_type, "image/jpeg");
+});
+
+function makeMemBucket(
+  map: Map<string, { body: Uint8Array; contentType?: string }>,
+  failPut = () => false,
+) {
+  return {
+    async put(
+      key: string,
+      body: Uint8Array,
+      opts?: { httpMetadata?: { contentType?: string } },
+    ) {
+      if (failPut()) throw new Error("Newport unreachable");
+      map.set(key, { body, contentType: opts?.httpMetadata?.contentType });
+    },
+    async get(key: string) {
+      const hit = map.get(key);
+      if (!hit) return null;
+      return {
+        async arrayBuffer() {
+          return new Uint8Array(hit.body).buffer;
+        },
+      };
+    },
+    async head(key: string) {
+      return map.has(key) ? {} : null;
+    },
+    async delete(keys: string | string[]) {
+      for (const k of Array.isArray(keys) ? keys : [keys]) map.delete(k);
+    },
+  };
+}
+
+test("CameraOrb tiers frames older than 24h from warm VPS to cold Newport, recovers from outages, and prunes remote tier at 30d", async () => {
+  let now = Date.UTC(2026, 11, 27, 12, 0, 0);
+  const warmMap = new Map<string, { body: Uint8Array; contentType?: string }>();
+  const coldMap = new Map<string, { body: Uint8Array; contentType?: string }>();
+  let coldOffline = false;
+
+  const store = await createCameraStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    {
+      fetchFn: async () => new Response("?", { status: 404 }),
+      now: () => now,
+      cityCameras: [],
+      bucket: makeMemBucket(warmMap),
+      coldBucket: makeMemBucket(coldMap, () => coldOffline),
+    },
+  );
+
+  // Seed one old frame (>24h) and one recent frame (<24h) on warm VPS
+  const oldAt = now - ARCHIVE_COLD_AFTER_MS - 10 * 60_000;
+  const freshAt = now - 2 * 3_600_000;
+  const oldKey = frameKey("ntv:harbour", oldAt, "h264");
+  const freshKey = frameKey("ntv:harbour", freshAt, "h264");
+  warmMap.set(oldKey, {
+    body: new Uint8Array([1, 2, 3]),
+    contentType: "video/h264",
+  });
+  warmMap.set(freshKey, {
+    body: new Uint8Array([4, 5, 6]),
+    contentType: "video/h264",
+  });
+  store.runtime.db
+    .insert(cameraFrames)
+    .values([
+      {
+        camera_id: "ntv:harbour",
+        captured_at: oldAt,
+        r2_key: oldKey,
+        byte_size: 3,
+        content_type: "video/h264",
+        storage_tier: "vps",
+      },
+      {
+        camera_id: "ntv:harbour",
+        captured_at: freshAt,
+        r2_key: freshKey,
+        byte_size: 3,
+        content_type: "video/h264",
+        storage_tier: "vps",
+      },
+    ])
+    .run();
+
+  // If Newport is offline, tierFrames fails safely without deleting warm copy.
+  coldOffline = true;
+  const failed = await store.tierFrames();
+  assert.equal(failed.tiered, 0);
+  assert.equal(failed.errors, 1);
+  assert.equal(warmMap.has(oldKey), true);
+  assert.equal(coldMap.has(oldKey), false);
+
+  // Newport comes back online -> oldKey moves to coldMap, freshKey stays warm.
+  coldOffline = false;
+  const ok = await store.tierFrames();
+  assert.equal(ok.tiered, 1);
+  assert.equal(ok.errors, 0);
+  assert.equal(warmMap.has(oldKey), false);
+  assert.equal(coldMap.get(oldKey)?.contentType, "video/h264");
+  assert.equal(warmMap.has(freshKey), true);
+
+  // Advance 35 days and seed a mid-slot remote frame -> pruneFrames deletes from coldMap.
+  now += ARCHIVE_THIN_AFTER_MS + 5 * 86_400_000;
+  const slotMid =
+    Math.floor((oldAt - 3_600_000) / 3_600_000) * 3_600_000 + 20 * 60_000;
+  const midKey = frameKey("ntv:harbour", slotMid, "h264");
+  coldMap.set(midKey, { body: new Uint8Array([9]), contentType: "video/h264" });
+  store.runtime.db
+    .insert(cameraFrames)
+    .values({
+      camera_id: "ntv:harbour",
+      captured_at: slotMid,
+      r2_key: midKey,
+      byte_size: 1,
+      content_type: "video/h264",
+      storage_tier: "remote",
+    })
+    .run();
+
+  const pruned = await store.pruneFrames(0);
+  assert.ok(pruned.pruned >= 1);
+  assert.equal(coldMap.has(midKey), false);
 });

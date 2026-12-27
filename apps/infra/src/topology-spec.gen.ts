@@ -382,6 +382,12 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     from: "do:CameraOrbObject",
   },
   {
+    to: "host:newport",
+    protocol: "s3",
+    label: "Cold camera frames tiered to VersityGW on terrabud",
+    from: "r2:plow_archives",
+  },
+  {
     to: "do:WeatherOrbObject",
     protocol: "do_rpc",
     label: "Radar frames, warnings, conditions",

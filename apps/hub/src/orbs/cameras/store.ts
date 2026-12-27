@@ -26,6 +26,7 @@ import {
   type OrbStorageInput,
 } from "@harrhy/orbit";
 import {
+  ARCHIVE_COLD_AFTER_MS,
   ARCHIVE_INTERVAL_MS,
   ARCHIVE_THIN_AFTER_MS,
   ARCHIVE_THIN_INTERVAL_MS,
@@ -65,6 +66,10 @@ const DETAIL_BATCH = 15;
 const POLL_BATCH = 25;
 /** NTV HLS streams archived per poll tick (each takes 3-4 subrequests). */
 const NTV_POLL_BATCH = 4;
+/** Warm VPS frames tiered to cold Newport storage per hourly run (keeps up with ~768/hr + backlogs). */
+const TIER_BATCH = 1000;
+/** Concurrency for S3 PUTs when tiering warm frames to Newport. */
+const TIER_CONCURRENCY = 16;
 /** R2 `delete()` takes at most 1000 keys. */
 const PRUNE_BATCH = 1000;
 
@@ -93,12 +98,16 @@ export interface CameraBucket {
     options?: { httpMetadata?: { contentType?: string } },
   ): Promise<unknown>;
   delete(keys: string | string[]): Promise<unknown>;
+  get?(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+  head?(key: string): Promise<unknown>;
 }
 
 export interface CameraStoreOptions {
   readonly fetchFn: FeedFetch;
   readonly now?: () => number;
   readonly bucket?: CameraBucket;
+  /** Optional cold archive bucket (Newport VersityGW) for frames older than 24h. */
+  readonly coldBucket?: CameraBucket;
   /** 511 NL developer API key; without it the registry scrapes the public map. */
   readonly nl511Key?: string;
   /** Cameras with fixed places; the City of St. John's unless a test says otherwise. */
@@ -187,6 +196,10 @@ export async function createCameraStore(
       }),
       pollFrames: orbMethod(z.object({}), () => pollFrames(), {
         description: "Poll due cameras for updated frames",
+      }),
+      tierFrames: orbMethod(z.object({}), () => tierFrames(), {
+        description:
+          "Copy warm VPS frames older than 24h to cold Newport storage and delete local copies",
       }),
       pruneFrames: orbMethod(
         z.object({
@@ -643,9 +656,96 @@ export async function createCameraStore(
   }
 
   /**
+   * Moves warm VPS frames older than `ARCHIVE_COLD_AFTER_MS` (24h) to cold
+   * storage on Newport VersityGW: PUT remote -> mark `storage_tier = 'remote'`
+   * in SQLite -> delete local VPS copy. Crash-safe: if Newport is unreachable,
+   * frames stay warm on the VPS and retry on the next hourly run.
+   */
+  async function tierFrames(): Promise<{
+    tiered: number;
+    skipped: number;
+    errors: number;
+  }> {
+    const warm = options.bucket;
+    const cold = options.coldBucket;
+    if (!warm?.get || !cold) {
+      return { tiered: 0, skipped: 0, errors: 0 };
+    }
+    const cutoff = clock() - ARCHIVE_COLD_AFTER_MS;
+    const candidates = db
+      .select({
+        camera_id: cameraFrames.camera_id,
+        captured_at: cameraFrames.captured_at,
+        r2_key: cameraFrames.r2_key,
+        content_type: cameraFrames.content_type,
+      })
+      .from(cameraFrames)
+      .where(
+        and(
+          eq(cameraFrames.storage_tier, "vps"),
+          lt(cameraFrames.captured_at, cutoff),
+        ),
+      )
+      .orderBy(asc(cameraFrames.captured_at))
+      .limit(TIER_BATCH)
+      .all();
+
+    let tiered = 0;
+    let skipped = 0;
+    let errors = 0;
+
+    async function moveOne(f: (typeof candidates)[number]) {
+      try {
+        const obj = await warm!.get!(f.r2_key);
+        if (!obj) {
+          // If a previous run died after local delete, reconcile if already on cold.
+          const onCold = cold!.head ? await cold!.head(f.r2_key) : null;
+          if (onCold) {
+            db.update(cameraFrames)
+              .set({ storage_tier: "remote" })
+              .where(
+                and(
+                  eq(cameraFrames.camera_id, f.camera_id),
+                  eq(cameraFrames.captured_at, f.captured_at),
+                ),
+              )
+              .run();
+            tiered += 1;
+          } else {
+            skipped += 1;
+          }
+          return;
+        }
+        const bytes = new Uint8Array(await obj.arrayBuffer());
+        await cold!.put(f.r2_key, bytes, {
+          httpMetadata: { contentType: f.content_type || "image/jpeg" },
+        });
+        db.update(cameraFrames)
+          .set({ storage_tier: "remote" })
+          .where(
+            and(
+              eq(cameraFrames.camera_id, f.camera_id),
+              eq(cameraFrames.captured_at, f.captured_at),
+            ),
+          )
+          .run();
+        await warm!.delete(f.r2_key).catch(() => undefined);
+        tiered += 1;
+      } catch {
+        errors += 1;
+      }
+    }
+
+    for (let i = 0; i < candidates.length; i += TIER_CONCURRENCY) {
+      await Promise.all(candidates.slice(i, i + TIER_CONCURRENCY).map(moveOne));
+    }
+    return { tiered, skipped, errors };
+  }
+
+  /**
    * Thins frames older than 30 days to the first of each 30-minute window
-   * (48 frames/day), working forward from `from`. Returns how far it got, so
-   * the next run skips frames already handled rather than rescanning every kept one.
+   * (48 frames/day), working forward from `from`. Deletes from whichever tier
+   * (`vps` or `remote`) holds each frame.
    */
   async function pruneFrames(
     from: number,
@@ -656,6 +756,7 @@ export async function createCameraStore(
         camera_id: cameraFrames.camera_id,
         captured_at: cameraFrames.captured_at,
         r2_key: cameraFrames.r2_key,
+        storage_tier: cameraFrames.storage_tier,
       })
       .from(cameraFrames)
       .where(
@@ -668,10 +769,20 @@ export async function createCameraStore(
       .orderBy(asc(cameraFrames.captured_at))
       .limit(PRUNE_BATCH)
       .all();
-    if (doomed.length) {
-      await options.bucket?.delete(doomed.map((f) => f.r2_key));
+    const removable = doomed.filter(
+      (f) => f.storage_tier !== "remote" || Boolean(options.coldBucket),
+    );
+    if (removable.length) {
+      const vpsKeys = removable
+        .filter((f) => f.storage_tier !== "remote")
+        .map((f) => f.r2_key);
+      const remoteKeys = removable
+        .filter((f) => f.storage_tier === "remote")
+        .map((f) => f.r2_key);
+      if (vpsKeys.length) await options.bucket?.delete(vpsKeys);
+      if (remoteKeys.length) await options.coldBucket?.delete(remoteKeys);
       const touchedDays = new Set<string>();
-      for (const f of doomed) {
+      for (const f of removable) {
         db.delete(cameraFrames)
           .where(
             and(
@@ -688,7 +799,7 @@ export async function createCameraStore(
       }
     }
     return {
-      pruned: doomed.length,
+      pruned: removable.length,
       // A full batch may have stopped partway through a poll's frames; resume there.
       through:
         doomed.length < PRUNE_BATCH ? cutoff : doomed.at(-1)!.captured_at,
@@ -846,6 +957,7 @@ export async function createCameraStore(
     invoke,
     syncRegistry,
     pollFrames,
+    tierFrames,
     pruneFrames,
     listCameras,
     getCamera,

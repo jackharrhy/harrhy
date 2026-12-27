@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 88 SQLite tables (BCNF), 56 typed intra-Orb relationships (`SqlType`-matched), 57 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 7 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 88 SQLite tables (BCNF), 56 typed intra-Orb relationships (`SqlType`-matched), 58 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 7 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -83,6 +83,7 @@ flowchart LR
   do_CameraOrbObject -->|"http: Camera registry & still polling"| ext_nl511
   do_CameraOrbObject -->|"http: Webcam registry & HLS keyframe polling"| ext_ntv
   do_CameraOrbObject -->|"r2: Camera frame archive"| r2_plow_archives
+  r2_plow_archives -->|"s3: Cold camera frames tiered to VersityGW on terrabud"| host_newport
   hub -->|"do_rpc: Radar frames, warnings, conditions"| do_WeatherOrbObject
   do_WeatherOrbObject -->|"http: Radar WMS, alerts & SWOB polling"| ext_eccc
   do_WeatherOrbObject -->|"r2: Radar frame archive"| r2_plow_archives
@@ -1250,6 +1251,7 @@ erDiagram
         TEXT r2_key UK
         INTEGER byte_size
         TEXT content_type
+        TEXT storage_tier
     }
     CAMERA_DAILY_COVERAGE {
         TEXT camera_id PK
@@ -1284,7 +1286,7 @@ erDiagram
 
 #### `camera_frames` (PK: `camera_id`, `captured_at`)
 
-Indexes: `idx_camera_frames_captured` (captured_at)
+Indexes: `idx_camera_frames_captured` (captured_at); `idx_camera_frames_tier_captured` (storage_tier, captured_at)
 
 | Column         | Type      | Constraints      | Default        |
 | -------------- | --------- | ---------------- | -------------- |
@@ -1293,6 +1295,7 @@ Indexes: `idx_camera_frames_captured` (captured_at)
 | `r2_key`       | `TEXT`    | UNIQUE, NOT NULL | —              |
 | `byte_size`    | `INTEGER` | NOT NULL         | —              |
 | `content_type` | `TEXT`    | NOT NULL         | `"image/jpeg"` |
+| `storage_tier` | `TEXT`    | NOT NULL         | `"vps"`        |
 
 #### `camera_daily_coverage` (PK: `camera_id`, `day_local`)
 

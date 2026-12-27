@@ -36,10 +36,15 @@ export const cameraFrames = sqliteTable(
     r2_key: text("r2_key").notNull().unique(),
     byte_size: integer("byte_size").notNull(),
     content_type: text("content_type").notNull().default("image/jpeg"),
+    storage_tier: text("storage_tier").notNull().default("vps"),
   },
   (table) => [
     primaryKey({ columns: [table.camera_id, table.captured_at] }),
     index("idx_camera_frames_captured").on(table.captured_at),
+    index("idx_camera_frames_tier_captured").on(
+      table.storage_tier,
+      table.captured_at,
+    ),
   ],
 );
 

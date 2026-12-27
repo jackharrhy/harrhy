@@ -417,6 +417,8 @@ export async function resolveNtvStream(
 
 /** All archived cameras (511 NL, City, and NTV) keep one frame every 5 minutes. */
 export const ARCHIVE_INTERVAL_MS = 5 * 60_000;
+/** Frames stay warm on the VPS for 24h before tiering to cold storage on Newport. */
+export const ARCHIVE_COLD_AFTER_MS = 24 * 3_600_000;
 /** Frames older than 30 days thin out to one per `ARCHIVE_THIN_INTERVAL_MS` (30 min). */
 export const ARCHIVE_THIN_AFTER_MS = 30 * 86_400_000;
 /** Long-term thinned cadence for frames older than 30 days (48 frames/day). */

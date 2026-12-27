@@ -4,7 +4,11 @@ import type {
   OrbInvokePrincipal,
   OrbManifest,
 } from "@harrhy/orbit";
-import { getOperatorDid, type HubEnv } from "../../env.ts";
+import {
+  createPlowColdBucket,
+  getOperatorDid,
+  type HubEnv,
+} from "../../env.ts";
 import {
   ARCHIVE_THIN_AFTER_MS,
   resolveNtvStream,
@@ -49,6 +53,13 @@ const schedule = defineSchedule<"CameraOrbObject", CameraStore>({
       });
     },
     async prune({ store, storage, log }) {
+      const tier = await store.tierFrames();
+      if (tier.tiered > 0 || tier.errors > 0) {
+        log.set({
+          "plow.frames_tiered": tier.tiered,
+          "plow.frames_tier_errors": tier.errors,
+        });
+      }
       const pruneFrom = (await storage.get<number>("prune_through")) ?? 0;
       const now = Date.now();
       if (now - ARCHIVE_THIN_AFTER_MS > pruneFrom) {
@@ -70,6 +81,7 @@ export class CameraOrbObject extends DurableObject<HubEnv> {
     this.storePromise = createCameraStore(sql, {
       fetchFn: (input, init) => fetch(input, init),
       bucket: env.PLOW_BUCKET,
+      coldBucket: createPlowColdBucket(env) ?? undefined,
       nl511Key: env.NL511_API_KEY?.trim() || undefined,
       operatorDid: getOperatorDid(env),
     });

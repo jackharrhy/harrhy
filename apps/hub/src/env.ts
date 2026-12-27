@@ -110,6 +110,40 @@ export function resolveHubEnv(
   return { ...env, ...overrides };
 }
 
+/**
+ * Cold archive bucket for `PLOW_BUCKET` (`harrhy-plow`) on Newport VersityGW.
+ * Warm writes land on local VPS `PLOW_BUCKET`, then `CameraOrb` tiers frames
+ * older than 24h here and deletes the local copy; reads fall back here with
+ * edge caching. Returns `null` when remote S3 credentials are not configured.
+ */
+export function createPlowColdBucket(
+  env: HubEnv,
+  waitUntil?: (promise: Promise<unknown>) => void,
+): R2Bucket | null {
+  const accessKeyId = env.REMOTE_S3_ACCESS_KEY?.trim();
+  const secretAccessKey = env.REMOTE_S3_SECRET_KEY?.trim();
+  if (!accessKeyId || !secretAccessKey) return null;
+
+  const rawVars = env as unknown as Record<string, string | undefined>;
+  const endpoint =
+    rawVars.REMOTE_S3_URL_PLOW_BUCKET?.trim() ||
+    env.REMOTE_S3_URL?.trim() ||
+    REMOTE_DEFAULT_S3_ENDPOINT;
+  const cache =
+    typeof caches !== "undefined"
+      ? (caches as unknown as { default?: Cache }).default
+      : undefined;
+
+  return createRemoteR2Bucket({
+    endpoint,
+    bucket: "harrhy-plow",
+    accessKeyId,
+    secretAccessKey,
+    cache,
+    waitUntil,
+  }) as unknown as R2Bucket;
+}
+
 export type HostTarget =
   | { app: "artbin" }
   | { app: "auth" }

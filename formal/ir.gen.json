@@ -407,6 +407,12 @@
         "from": "do:CameraOrbObject"
       },
       {
+        "to": "host:newport",
+        "protocol": "s3",
+        "label": "Cold camera frames tiered to VersityGW on terrabud",
+        "from": "r2:plow_archives"
+      },
+      {
         "to": "do:WeatherOrbObject",
         "protocol": "do_rpc",
         "label": "Radar frames, warnings, conditions",
@@ -3671,7 +3677,11 @@
       "pk": ["camera_id", "captured_at"],
       "name": "camera_frames",
       "indexes": [
-        { "name": "idx_camera_frames_captured", "columns": ["captured_at"] }
+        { "name": "idx_camera_frames_captured", "columns": ["captured_at"] },
+        {
+          "name": "idx_camera_frames_tier_captured",
+          "columns": ["storage_tier", "captured_at"]
+        }
       ],
       "columns": [
         {
@@ -3708,6 +3718,13 @@
           "notNull": true,
           "name": "content_type",
           "defaultVal": "\"image/jpeg\""
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "storage_tier",
+          "defaultVal": "\"vps\""
         }
       ]
     },
@@ -9680,7 +9697,14 @@
           "pk": ["camera_id", "captured_at"],
           "name": "camera_frames",
           "indexes": [
-            { "name": "idx_camera_frames_captured", "columns": ["captured_at"] }
+            {
+              "name": "idx_camera_frames_captured",
+              "columns": ["captured_at"]
+            },
+            {
+              "name": "idx_camera_frames_tier_captured",
+              "columns": ["storage_tier", "captured_at"]
+            }
           ],
           "columns": [
             {
@@ -9717,6 +9741,13 @@
               "notNull": true,
               "name": "content_type",
               "defaultVal": "\"image/jpeg\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "storage_tier",
+              "defaultVal": "\"vps\""
             }
           ]
         },
@@ -17410,7 +17441,14 @@
           "pk": ["camera_id", "captured_at"],
           "name": "camera_frames",
           "indexes": [
-            { "name": "idx_camera_frames_captured", "columns": ["captured_at"] }
+            {
+              "name": "idx_camera_frames_captured",
+              "columns": ["captured_at"]
+            },
+            {
+              "name": "idx_camera_frames_tier_captured",
+              "columns": ["storage_tier", "captured_at"]
+            }
           ],
           "columns": [
             {
@@ -17447,6 +17485,13 @@
               "notNull": true,
               "name": "content_type",
               "defaultVal": "\"image/jpeg\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "storage_tier",
+              "defaultVal": "\"vps\""
             }
           ]
         },

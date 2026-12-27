@@ -44,10 +44,14 @@ def cameraFramesSpec : TableSpec :=
       , { name := "r2_key", sqlType := .text }
       , { name := "byte_size", sqlType := .integer }
       , { name := "content_type", sqlType := .text, defaultVal := some "\"image/jpeg\"" }
+      , { name := "storage_tier", sqlType := .text, defaultVal := some "\"vps\"" }
       ]
     pk := ["camera_id", "captured_at"]
     uniqueCols := ["r2_key"]
-    indexes := [{ name := "idx_camera_frames_captured", columns := ["captured_at"] }] }
+    indexes :=
+      [ { name := "idx_camera_frames_captured", columns := ["captured_at"] }
+      , { name := "idx_camera_frames_tier_captured", columns := ["storage_tier", "captured_at"] }
+      ] }
 
 def cameraDailyCoverageSpec : TableSpec :=
   { name := "camera_daily_coverage"

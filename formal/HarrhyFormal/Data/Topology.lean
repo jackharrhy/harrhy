@@ -93,6 +93,7 @@ def baseEdges : List ServiceEdge :=
   , { fromId := "do:CameraOrbObject", toId := "ext:nl511", protocol := "http", label := "Camera registry & still polling" }
   , { fromId := "do:CameraOrbObject", toId := "ext:ntv", protocol := "http", label := "Webcam registry & HLS keyframe polling" }
   , { fromId := "do:CameraOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Camera frame archive" }
+  , { fromId := "r2:plow_archives", toId := "host:newport", protocol := "s3", label := "Cold camera frames tiered to VersityGW on terrabud" }
   , { fromId := "hub", toId := "do:WeatherOrbObject", protocol := "do_rpc", label := "Radar frames, warnings, conditions" }
   , { fromId := "do:WeatherOrbObject", toId := "ext:eccc", protocol := "http", label := "Radar WMS, alerts & SWOB polling" }
   , { fromId := "do:WeatherOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Radar frame archive" }
