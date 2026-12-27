@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { OrbAuthError, OrbRuntime } from "@harrhy/orbit";
+import { brandOrigin } from "../src/brand.ts";
 import { resolveHostTarget } from "../src/env.ts";
 import { lettersPlugin } from "../src/plugins/letters/index.tsx";
 import {
@@ -13,7 +14,7 @@ import {
 
 type PluginPrincipal = { role: "owner" | "anon" };
 
-test("steve host routing resolves steve.harrhy.xyz and steve-letter-writ.ing", () => {
+test("steve only routes on its canonical domain steve-letter-writ.ing (not steve.harrhy.xyz)", () => {
   assert.deepEqual(
     resolveHostTarget(new URL("https://steve-letter-writ.ing/")),
     {
@@ -27,6 +28,22 @@ test("steve host routing resolves steve.harrhy.xyz and steve-letter-writ.ing", (
       app: "site",
       siteId: "steve",
     },
+  );
+  assert.notDeepEqual(resolveHostTarget(new URL("https://steve.harrhy.xyz/")), {
+    app: "site",
+    siteId: "steve",
+  });
+  assert.equal(
+    brandOrigin("hub:steve", new URL("https://teacms.harrhy.xyz/")),
+    "https://steve-letter-writ.ing",
+  );
+  assert.equal(
+    brandOrigin("hub:andrew", new URL("https://teacms.harrhy.xyz/")),
+    "https://andrewgossecomposer.com",
+  );
+  assert.equal(
+    brandOrigin("hub:jack", new URL("https://teacms.harrhy.xyz/")),
+    "https://harrhy.xyz",
   );
   assert.deepEqual(resolveHostTarget(new URL("http://steve.localhost:4200/")), {
     app: "site",

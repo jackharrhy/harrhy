@@ -8,6 +8,7 @@ import {
   pageNeedsCrossOriginIsolation,
   type SitePluginDefinition,
 } from "@harrhy/teacms/plugins";
+import { brandOrigin, type SiteBrandId } from "../brand.ts";
 import { reveal, type HubContext } from "../context.ts";
 import { timingSafeEqualString } from "../legacy-password.ts";
 import { warnCurrentLog } from "../logging.ts";
@@ -75,7 +76,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
     getSession: (req) => hub.auth.readSession(req),
     getAuthOrigin: (url) => hub.auth.buildSubdomainOrigin(url, "auth"),
     getSitePublicOrigin: (url, siteId) =>
-      hub.auth.buildSubdomainOrigin(url, siteId),
+      brandOrigin(`hub:${siteId}` as SiteBrandId, url, hub.config.localDomain),
     getLocalDomain: () => hub.config.localDomain,
     getSessionSecret: () => reveal(hub.secrets.sessionSecret),
     isDevLocalPds: () => hub.config.isDevLocalPds,

@@ -418,12 +418,8 @@ export const slidesPlugin = defineSitePlugin({
           const isDirty = activeDeck
             ? activeDeck.draft_revision > activeDeck.published_revision
             : false;
-          const publicOrigin =
-            ctx.siteId === "jack"
-              ? ctx.url.origin.replace(/teacms\./i, "")
-              : ctx.sitePublicOrigin;
           const publicUrl = activeDeck
-            ? `${publicOrigin}/_plugins/slides/deck/${encodeURIComponent(activeDeck.slug)}`
+            ? `${ctx.sitePublicOrigin}/_plugins/slides/deck/${encodeURIComponent(activeDeck.slug)}`
             : "";
 
           return renderHtml(
