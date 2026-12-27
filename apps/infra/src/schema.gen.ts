@@ -56,7 +56,12 @@ export const telemetryEvents = sqliteTable(
   },
   (table) => [
     index("idx_telemetry_ts").on(table.ts, table.received_at),
+    index("idx_telemetry_ts_outcome").on(table.ts, table.outcome),
     index("idx_telemetry_site_ts").on(table.site_id, table.ts),
+    index("idx_telemetry_outcome_ts").on(table.outcome, table.ts),
+    index("idx_telemetry_kind_ts").on(table.event_kind, table.ts),
+    index("idx_telemetry_bot_ts").on(table.is_bot, table.ts),
+    index("idx_telemetry_status_ts").on(table.http_status, table.ts),
     index("idx_telemetry_trace").on(table.trace_id, table.ts),
     index("idx_telemetry_service_outcome").on(
       table.service,

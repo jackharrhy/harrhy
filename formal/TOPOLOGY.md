@@ -1013,7 +1013,7 @@ erDiagram
 
 #### `telemetry_events` (PK: `id`)
 
-Indexes: `idx_telemetry_ts` (ts, received_at); `idx_telemetry_site_ts` (site_id, ts); `idx_telemetry_trace` (trace_id, ts); `idx_telemetry_service_outcome` (service, outcome, ts)
+Indexes: `idx_telemetry_ts` (ts, received_at); `idx_telemetry_ts_outcome` (ts, outcome); `idx_telemetry_site_ts` (site_id, ts); `idx_telemetry_outcome_ts` (outcome, ts); `idx_telemetry_kind_ts` (event_kind, ts); `idx_telemetry_bot_ts` (is_bot, ts); `idx_telemetry_status_ts` (http_status, ts); `idx_telemetry_trace` (trace_id, ts); `idx_telemetry_service_outcome` (service, outcome, ts)
 
 | Column            | Type      | Constraints | Default    |
 | ----------------- | --------- | ----------- | ---------- |

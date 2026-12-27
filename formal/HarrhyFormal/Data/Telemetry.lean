@@ -57,7 +57,12 @@ def telemetryEventsSpec : TableSpec :=
     pk := ["id"]
     indexes :=
       [ { name := "idx_telemetry_ts", columns := ["ts", "received_at"] }
+      , { name := "idx_telemetry_ts_outcome", columns := ["ts", "outcome"] }
       , { name := "idx_telemetry_site_ts", columns := ["site_id", "ts"] }
+      , { name := "idx_telemetry_outcome_ts", columns := ["outcome", "ts"] }
+      , { name := "idx_telemetry_kind_ts", columns := ["event_kind", "ts"] }
+      , { name := "idx_telemetry_bot_ts", columns := ["is_bot", "ts"] }
+      , { name := "idx_telemetry_status_ts", columns := ["http_status", "ts"] }
       , { name := "idx_telemetry_trace", columns := ["trace_id", "ts"] }
       , { name := "idx_telemetry_service_outcome", columns := ["service", "outcome", "ts"] }
       ] }
