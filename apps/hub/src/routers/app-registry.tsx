@@ -224,8 +224,6 @@ const authApp: HubAppModule = {
 
 const cmsApp: HubAppModule = {
   id: "cms",
-  resolveStaticAsset: (p) =>
-    p === "/steve.png" || p === "/rotund.png" ? p : null,
   telemetry: false,
   handle({ request, hub }) {
     return createTeaCmsRouter(buildTeaCmsDeps(hub)).fetch(request);
@@ -323,10 +321,7 @@ const fourmApp: HubAppModule = {
 const siteApp: HubAppModule = {
   id: "site",
   siteId: (ctx) => ctx.siteId!,
-  resolveStaticAsset: (p) =>
-    p === "/steve.png" || p === "/rotund.png" || p.startsWith("/assets/")
-      ? p
-      : null,
+  resolveStaticAsset: (p) => (p.startsWith("/assets/") ? p : null),
   telemetry: true,
   handle(ctx) {
     return createPublicSiteRouter(ctx.siteId!, buildTeaCmsDeps(ctx.hub)).fetch(
