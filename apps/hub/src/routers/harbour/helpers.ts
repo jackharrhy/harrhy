@@ -7,7 +7,8 @@ import type {
   EnrichedHarbourEntity,
   EnrichedHarbourJob,
   HarbourManageSnapshot,
-} from "../../orbs/harbour/store/index.ts";
+  HarbourMediaAsset,
+} from "../../orbs/harbour/store/types.ts";
 import { formatAccountLabel } from "../../views/harbour-manage.tsx";
 import {
   HARBOUR_MEDIA_PREFIX,
@@ -16,7 +17,6 @@ import {
   type HarbourAuthDeps,
   type HarbourManageClient,
   type HarbourManageSessionTools,
-  type HarbourMediaAsset,
   type HarbourMediaDeps,
   type HarbourMemberDirectory,
   type HarbourViewAsAccounts,

@@ -1,28 +1,9 @@
 import { jsonResponse } from "@harrhy/orbit/http";
-import { cachedJson, edgeCached } from "../../api/http-cache.ts";
+import { cachedJson } from "../../api/http-cache.ts";
 import { FEED_USER_AGENT } from "../../feeds/fetch.ts";
 import type { PlowRequestContext } from "../../orbs/plow/store.ts";
-import {
-  LIVE_CACHE_CONTROL,
-  liveFeatureCollection,
-  loadSources,
-  MAX_HOURS,
-  resolveCoverageWindow,
-  selectedSources,
-} from "../../plow/query.ts";
 import type { RoadReport } from "../../plow/roads.ts";
 import { clientAddress } from "../../telemetry-enrichment.ts";
-
-export {
-  cachedJson,
-  edgeCached,
-  LIVE_CACHE_CONTROL,
-  liveFeatureCollection,
-  loadSources,
-  MAX_HOURS,
-  resolveCoverageWindow,
-  selectedSources,
-};
 
 /** `cachedJson`, or a no-store 502 when the data can't be read. */
 export async function jsonOr502(

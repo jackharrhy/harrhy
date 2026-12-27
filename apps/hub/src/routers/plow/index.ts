@@ -20,7 +20,8 @@ import {
   type PlowClient,
   type PlowListsClient,
 } from "./client.ts";
-import { isPublicApiPath, resolveCoverageWindow } from "./helpers.ts";
+import { resolveCoverageWindow } from "../../plow/query.ts";
+import { isPublicApiPath } from "./helpers.ts";
 import { createManageActions } from "./manage.tsx";
 import { createPlowMcpHandler } from "../../plow/mcp.ts";
 import { createPublicActions } from "./public.tsx";

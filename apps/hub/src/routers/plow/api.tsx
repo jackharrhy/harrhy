@@ -18,20 +18,21 @@ import {
 import { renderHtml } from "../../views/html.ts";
 import { PlowApiPage } from "../../views/plow/index.ts";
 import { checkRateLimit, clientRateLimitKey } from "../../rate-limit.ts";
-import type { PlowActions, PlowClient } from "./client.ts";
+import { cachedJson, edgeCached } from "../../api/http-cache.ts";
 import {
-  cachedJson,
-  clampIntParam,
-  edgeCached,
-  jsonOr502,
   LIVE_CACHE_CONTROL,
   liveFeatureCollection,
   loadSources,
   MAX_HOURS,
   resolveCoverageWindow,
+  selectedSources,
+} from "../../plow/query.ts";
+import type { PlowActions, PlowClient } from "./client.ts";
+import {
+  clampIntParam,
+  jsonOr502,
   roadResponse,
   searchAddress,
-  selectedSources,
 } from "./helpers.ts";
 
 export interface PlowApiHrefs {

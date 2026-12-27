@@ -23,7 +23,8 @@ import type {
   PlowClient,
   PlowListsClient,
 } from "./client.ts";
-import { loadSources, requestContext } from "./helpers.ts";
+import { loadSources } from "../../plow/query.ts";
+import { requestContext } from "./helpers.ts";
 
 const MANAGE_NOTICES: Record<string, string> = {
   grant: "Access granted",

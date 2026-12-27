@@ -14,13 +14,9 @@ import {
   PlowReplayPage,
   PlowUnsubscribePage,
 } from "../../views/plow/index.ts";
+import { liveFeatureCollection, loadSources } from "../../plow/query.ts";
 import type { PlowActions, PlowClient, PlowListsClient } from "./client.ts";
-import {
-  liveFeatureCollection,
-  loadSources,
-  requestContext,
-  wantsJson,
-} from "./helpers.ts";
+import { requestContext, wantsJson } from "./helpers.ts";
 
 const signupEmailSchema = z
   .string()

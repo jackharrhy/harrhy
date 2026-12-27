@@ -41,6 +41,7 @@ import {
   resolvePrimaryPortalRedirect,
   resolveSafeManageReturnPath,
 } from "./portal.tsx";
+import type { HarbourMediaAsset } from "../../orbs/harbour/store/types.ts";
 import {
   ALLOWED_IMAGE_TYPES,
   HARBOUR_MEDIA_PREFIX,
@@ -51,7 +52,6 @@ import {
   type HarbourAuthDeps,
   type HarbourClient,
   type HarbourManageSessionTools,
-  type HarbourMediaAsset,
   type HarbourRouterOptions,
 } from "./types.ts";
 

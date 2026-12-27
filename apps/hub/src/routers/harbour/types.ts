@@ -181,7 +181,6 @@ export interface HarbourAuthDeps {
 }
 
 import type { HarbourMediaAsset } from "../../orbs/harbour/store/types.ts";
-export type { HarbourMediaAsset };
 
 export interface HarbourMediaDeps {
   get(key: string): Promise<{

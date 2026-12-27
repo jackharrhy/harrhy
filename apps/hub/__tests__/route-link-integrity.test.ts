@@ -5,7 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { fourmRoutes } from "../src/routers/fourm/helpers.tsx";
 import { harbourRoutes } from "../src/routers/harbour/types.ts";
-import { listsRoutes } from "../src/routers/lists/index.ts";
+import { listsRoutes } from "../src/routers/lists/routes.ts";
 import { plowRoutes } from "../src/plow/routes.ts";
 
 const HUB_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");

@@ -27,8 +27,6 @@ import { createManageActions } from "./manage.tsx";
 import { createPublicActions } from "./public.tsx";
 import { listsRoutes } from "./routes.ts";
 
-export { listsRoutes };
-
 export type ListsActions = {
   [K in keyof typeof listsRoutes]: Action<
     (typeof listsRoutes)[K],
