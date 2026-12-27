@@ -35,13 +35,14 @@ runClientBoot(() => {
       const initialProseFragment = detachChildFragment(
         editorRoot.querySelector("#prose-editor-host"),
       );
-      const initialPreviewFragment = detachChildFragment(
-        editorRoot.querySelector("#page-preview-body"),
-      );
+      const initialPreviewSrcDoc =
+        editorRoot
+          .querySelector<HTMLIFrameElement>("#page-preview-frame")
+          ?.getAttribute("srcdoc") ?? "";
       return createElement(TeaCmsEditorWorkspace, {
         ...props,
         initialProseFragment,
-        initialPreviewFragment,
+        initialPreviewSrcDoc,
         onMountPreview: mountPreviewMug,
       });
     }),

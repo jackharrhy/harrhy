@@ -129,17 +129,15 @@ const cmsEditorPaneStyles = css({
 });
 
 const cmsPreviewPaneStyles = css({
-  containerType: "inline-size",
   position: "relative",
   minHeight: 0,
   minWidth: 0,
-  overflowY: "auto",
+  overflow: "hidden",
+  display: "flex",
+  flexDirection: "column",
   background: "#fffcf0",
   color: "#100f0f",
-  padding: "0 1.5rem 2rem",
-  fontFamily: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
-  fontSize: "1.08rem",
-  lineHeight: 1.78,
+  padding: 0,
 });
 
 export function TeaCmsViewModeToggle(
@@ -290,30 +288,8 @@ export function TeaCmsSplitPanes(
               ? css({
                   background: `var(--site-canvas, ${props.siteBackground})`,
                   color: `var(--site-ink, ${props.siteInk})`,
-                  padding: 0,
                 })
               : undefined,
-            ref((previewPaneEl, signal) => {
-              let lastCompact: boolean | null = null;
-              const syncPreviewMenus = () => {
-                const width = previewPaneEl.getBoundingClientRect().width;
-                if (width <= 0) return;
-                const isCompact = width <= 760;
-                if (isCompact === lastCompact) return;
-                lastCompact = isCompact;
-                for (const details of previewPaneEl.querySelectorAll<HTMLDetailsElement>(
-                  "details.site-menu",
-                )) {
-                  details.open = !isCompact;
-                }
-              };
-              syncPreviewMenus();
-              if (typeof ResizeObserver !== "undefined") {
-                const observer = new ResizeObserver(syncPreviewMenus);
-                observer.observe(previewPaneEl);
-                signal.addEventListener("abort", () => observer.disconnect());
-              }
-            }),
           ]}
         >
           {props.previewChildren}

@@ -15,7 +15,6 @@ import {
 } from "../../shared/sites.ts";
 import type { SiteStorageStats } from "../../site-adapter.ts";
 import { compactGraphiteTheme, type PageUser } from "../html.ts";
-import { SitePreview } from "../standalone-site.tsx";
 import {
   resolveTeaCmsDomainSwitcherData,
   type TeaCmsPageInspectorItem,
@@ -43,21 +42,13 @@ export function TeaCmsEditor(
     pluginTabs?: TeaCmsPluginTabItem[];
     pluginComponents?: SitePluginComponentSpec[];
     pageInspectors?: TeaCmsPageInspectorItem[];
+    ssrPreviewDocHtml: string;
   }>,
 ) {
   return () => {
     const props = handle.props;
-    const {
-      site,
-      sites,
-      note,
-      routeId,
-      allNotes,
-      stats,
-      chrome,
-      themeTokens,
-      origin,
-    } = props;
+    const { site, sites, note, routeId, allNotes, stats, themeTokens, origin } =
+      props;
     const isObsidian = site.features.obsidianSync;
     const isHome = routeId === "home";
     const basePublic = props.sitePublicOrigin ?? `https://${site.domain}`;
@@ -135,20 +126,7 @@ export function TeaCmsEditor(
             <TeaCmsEditorWorkspace
               {...bootProps}
               ssrProseHtml={renderProseSsrHtml(content, site.id)}
-              ssrPreview={
-                <SitePreview
-                  site={site}
-                  path={routeId}
-                  title={title}
-                  subtitle={subtitle}
-                  content={content}
-                  allNotes={allNotes}
-                  chrome={chrome}
-                  themeTokens={themeTokens}
-                  origin={origin}
-                  isPreview
-                />
-              }
+              ssrPreviewDocHtml={props.ssrPreviewDocHtml}
             />
           </div>
           <JsonScript id="teacms-editor-props" data={bootProps} />

@@ -36,8 +36,10 @@ const previewStageStyles = css({
     borderBottom: `1px solid ${tokens.border}`,
   },
   "& .preview-viewport": {
-    maxHeight: "calc(100dvh - 8rem)",
-    overflowY: "auto",
+    width: "100%",
+    height: "calc(100dvh - 8rem)",
+    border: 0,
+    display: "block",
   },
 });
 
@@ -133,13 +135,14 @@ export const siteChromePlugin = defineSitePlugin({
                         Open live ↗
                       </a>
                     </div>
-                    <div
+                    <iframe
                       className="preview-viewport"
+                      title={`Live preview of ${kit.domain}`}
                       style={{
                         background: kit.background,
                         color: kit.ink,
                       }}
-                      innerHTML={unsafeHTML(previewHtml)}
+                      srcDoc={unsafeHTML(previewHtml)}
                     />
                   </section>
                 )}

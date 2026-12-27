@@ -1,5 +1,9 @@
 import { recallStorage } from "@harrhy/orbit/remix";
-import { parseSiteThemeTokens, type SiteThemeTokens } from "@harrhy/ui/theme";
+import {
+  parseSiteThemeTokens,
+  siteThemeCssVars,
+  type SiteThemeTokens,
+} from "@harrhy/ui/theme";
 import type { ProseFormatCommand } from "../../views/teacms/page-settings.tsx";
 import { liveImageGesture } from "../prose-plugins.ts";
 import {
@@ -44,6 +48,7 @@ export class ProseEditorController {
   previewBodyEl: HTMLElement | null = null;
   collab: ProseCollabHandle | null = null;
   private previewTimer = 0;
+  private pendingPreviewUpdate = false;
 
   constructor(
     private readonly props: TeaCmsEditorBootProps & {
@@ -71,8 +76,36 @@ export class ProseEditorController {
     return this.collab?.getEditor()?.getMarkdown() ?? this.props.initialContent;
   }
 
+  attachPreviewBody = (el: HTMLElement | null): void => {
+    this.previewBodyEl = el;
+    if (!el) return;
+    this.syncPreviewThemeVars();
+    this.props.onMountPreview?.(el);
+    if (this.pendingPreviewUpdate) {
+      this.pendingPreviewUpdate = false;
+      this.updatePreview();
+    }
+  };
+
+  private syncPreviewThemeVars = (): void => {
+    const body = this.previewBodyEl?.ownerDocument?.body;
+    if (!body) return;
+    const vars = siteThemeCssVars(this.vibeTokens);
+    for (const [key, val] of Object.entries(vars)) {
+      if (val !== undefined) body.style.setProperty(key, val);
+    }
+    if (this.previewBodyEl) {
+      this.previewBodyEl.dataset.siteThemeTokens = JSON.stringify(
+        this.vibeTokens,
+      );
+    }
+  };
+
   updatePreview = (): void => {
-    if (!this.previewBodyEl) return;
+    if (!this.previewBodyEl) {
+      this.pendingPreviewUpdate = true;
+      return;
+    }
     window.clearTimeout(this.previewTimer);
     this.previewTimer = window.setTimeout(() => {
       void fetch("/api/site/preview", {
@@ -233,6 +266,7 @@ export class ProseEditorController {
       },
       onRemoteThemeTokens: (tokens) => {
         this.vibeTokens = tokens;
+        this.syncPreviewThemeVars();
         this.requestUpdate();
       },
       onRemotePublished: (rkey) => {

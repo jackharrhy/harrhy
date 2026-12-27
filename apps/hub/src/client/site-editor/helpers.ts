@@ -166,6 +166,7 @@ function morphChildren(
   target: Element,
   source: { readonly childNodes: ArrayLike<Node> },
 ): void {
+  const ownerDoc = target.ownerDocument;
   const srcNodes = Array.from(source.childNodes);
   const dstNodes = Array.from(target.childNodes);
   const maxLen = Math.max(srcNodes.length, dstNodes.length);
@@ -176,7 +177,7 @@ function morphChildren(
     if (!src) {
       dst?.remove();
     } else if (!dst) {
-      target.appendChild(document.importNode(src, true));
+      target.appendChild(ownerDoc.importNode(src, true));
     } else if (
       src.nodeType === Node.TEXT_NODE &&
       dst.nodeType === Node.TEXT_NODE
@@ -191,7 +192,7 @@ function morphChildren(
     ) {
       morphElement(dst as Element, src as Element);
     } else {
-      target.replaceChild(document.importNode(src, true), dst);
+      target.replaceChild(ownerDoc.importNode(src, true), dst);
     }
   }
 }
@@ -199,11 +200,13 @@ function morphChildren(
 /**
  * Reconciles trusted SSR HTML fragments (live preview & plugin frame responses)
  * using DOMParser so live iframes, WebGL mug slots, and open details menus survive.
+ * Targets `target.ownerDocument` so morphing works inside a preview `<iframe>`.
  */
 export function hoistStylesAndMorphChildren(
   target: Element,
   html: string,
 ): void {
+  const ownerDoc = target.ownerDocument;
   const parsed = new DOMParser().parseFromString(
     `<body>${html}</body>`,
     "text/html",
@@ -214,11 +217,11 @@ export function hoistStylesAndMorphChildren(
   ];
   for (const styleEl of styles) {
     const cssText = styleEl.textContent ?? "";
-    const exists = Array.from(document.head.querySelectorAll("style")).some(
+    const exists = Array.from(ownerDoc.head.querySelectorAll("style")).some(
       (s) => s.textContent === cssText,
     );
     if (!exists && cssText) {
-      document.head.appendChild(document.importNode(styleEl, true));
+      ownerDoc.head.appendChild(ownerDoc.importNode(styleEl, true));
     }
     styleEl.remove();
   }

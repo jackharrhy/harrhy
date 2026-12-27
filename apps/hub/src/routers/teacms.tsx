@@ -39,6 +39,7 @@ import {
 import { fetchSiteAnalyticsFromTelemetry } from "../telemetry-enrichment.ts";
 import { renderHtml } from "../views/html.ts";
 import {
+  renderSitePreviewDocumentHtml,
   renderSitePreviewHtml,
   StandaloneSitePage,
 } from "../views/standalone-site.tsx";
@@ -172,6 +173,45 @@ async function loadPluginTabItems(
     }
   }
   return items;
+}
+
+async function loadSitePreviewPluginData(
+  hub: HubContext,
+  siteId: SiteId,
+  plugins: readonly SitePluginDefinition[],
+): Promise<{
+  guestbookEntries?: GuestbookEntryRow[];
+  slideDecks?: SlideDeckRow[];
+  letters?: PublicLettersData;
+}> {
+  const [guestbookEntries, slideDecks, letters] = await Promise.all([
+    plugins.some((p) => p.id === "guestbook")
+      ? hub.plugins
+          .getClient(siteId, "guestbook")
+          .readViews()
+          .then((v) => (v.entries as GuestbookEntryRow[]) ?? [])
+      : Promise.resolve(undefined),
+    plugins.some((p) => p.id === "slides")
+      ? hub.plugins
+          .getClient(siteId, "slides")
+          .readViews()
+          .then((v) => (v.decks as SlideDeckRow[]) ?? [])
+      : Promise.resolve(undefined),
+    plugins.some((p) => p.id === "letters")
+      ? hub.plugins
+          .getClient(siteId, "letters")
+          .readViews()
+          .then((v): PublicLettersData => ({
+            settings: (v.settings as LetterSettingsView) ?? {
+              is_enabled: false,
+              updated_at: 0,
+            },
+            issues: (v.issues as LetterIssueRow[]) ?? [],
+            submissions: (v.submissions as LetterSubmissionRow[]) ?? [],
+          }))
+      : Promise.resolve(undefined),
+  ]);
+  return { guestbookEntries, slideDecks, letters };
 }
 
 export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
@@ -437,7 +477,11 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         hub.plugins.getEnabled(props.siteId),
         hub.sites.getThemeTokens(props.siteId),
       ]);
-      const pluginTabs = await loadPluginTabItems(hub, props.siteId, plugins);
+      const site = getSiteKit(props.siteId);
+      const [pluginTabs, pluginData] = await Promise.all([
+        loadPluginTabItems(hub, props.siteId, plugins),
+        loadSitePreviewPluginData(hub, props.siteId, plugins),
+      ]);
       const pluginComponents = plugins.flatMap((p) => p.components ?? []);
       const pageInspectors = plugins
         .filter((p) => p.cms?.pageInspector)
@@ -449,6 +493,26 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
             routeId: props.routeId,
           }),
         }));
+      const previewTitle =
+        note?.title ??
+        (props.routeId
+          .split("/")
+          .at(-1)
+          ?.replace(/-/g, " ")
+          .replace(/\b\w/g, (c) => c.toUpperCase()) ||
+          "Untitled");
+      const ssrPreviewDocHtml = await renderSitePreviewDocumentHtml({
+        site,
+        path: props.routeId,
+        title: previewTitle,
+        subtitle: note?.subtitle ?? "",
+        content: note?.content ?? "",
+        allNotes,
+        chrome: props.chrome as SiteChrome | undefined,
+        themeTokens,
+        origin: props.origin,
+        ...pluginData,
+      });
       return renderHtml(
         <TeaCmsEditor
           user={props.user}
@@ -456,7 +520,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
             hub.config.operatorDid && props.user.did === hub.config.operatorDid,
           )}
           localDomain={props.localDomain}
-          site={getSiteKit(props.siteId)}
+          site={site}
           sites={props.siteIds.map(getSiteKit)}
           routeId={props.routeId}
           note={note}
@@ -469,6 +533,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
           pluginTabs={pluginTabs}
           pluginComponents={pluginComponents}
           pageInspectors={pageInspectors}
+          ssrPreviewDocHtml={ssrPreviewDocHtml}
         />,
       );
     },
@@ -495,34 +560,11 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         hub.plugins.getEnabled(props.siteId),
         hub.sites.getThemeTokens(props.siteId),
       ]);
-      let guestbookEntries: GuestbookEntryRow[] | undefined;
-      if (plugins.some((p) => p.id === "guestbook")) {
-        const gbViews = await hub.plugins
-          .getClient(props.siteId, "guestbook")
-          .readViews();
-        guestbookEntries = (gbViews.entries as GuestbookEntryRow[]) ?? [];
-      }
-      let slideDecks: SlideDeckRow[] | undefined;
-      if (plugins.some((p) => p.id === "slides")) {
-        const slideViews = await hub.plugins
-          .getClient(props.siteId, "slides")
-          .readViews();
-        slideDecks = (slideViews.decks as SlideDeckRow[]) ?? [];
-      }
-      let letters: PublicLettersData | undefined;
-      if (plugins.some((p) => p.id === "letters")) {
-        const letterViews = await hub.plugins
-          .getClient(props.siteId, "letters")
-          .readViews();
-        letters = {
-          settings: (letterViews.settings as LetterSettingsView) ?? {
-            is_enabled: false,
-            updated_at: 0,
-          },
-          issues: (letterViews.issues as LetterIssueRow[]) ?? [],
-          submissions: (letterViews.submissions as LetterSubmissionRow[]) ?? [],
-        };
-      }
+      const pluginData = await loadSitePreviewPluginData(
+        hub,
+        props.siteId,
+        plugins,
+      );
       return renderSitePreviewHtml({
         site: getSiteKit(props.siteId),
         path: props.path,
@@ -535,9 +577,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         chrome: props.chrome as SiteChrome | undefined,
         themeTokens,
         origin: props.origin,
-        guestbookEntries,
-        slideDecks,
-        letters,
+        ...pluginData,
       });
     },
     async renderStandaloneSiteHtml(props) {
@@ -677,6 +717,11 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
             hub.sites.getChrome(props.siteId),
             hub.sites.getThemeTokens(props.siteId),
           ]);
+          const pluginData = await loadSitePreviewPluginData(
+            hub,
+            props.siteId,
+            plugins,
+          );
           const pages = withDefaultSitePages(props.siteId, views.pages);
           const allNotes = pages.map(sitePageRowToGardenNote);
           const index = buildNoteIndex(allNotes);
@@ -684,7 +729,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
             index.byRouteId.get("home") ??
             index.byRouteId.get("about") ??
             allNotes[0];
-          return renderSitePreviewHtml({
+          return renderSitePreviewDocumentHtml({
             site: getSiteKit(props.siteId),
             path: home?.path ?? "home",
             title: home?.title ?? getSiteKit(props.siteId).name,
@@ -694,6 +739,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
             chrome: chrome as SiteChrome | undefined,
             themeTokens,
             origin: props.url.origin,
+            ...pluginData,
           });
         },
         uploadSiteAsset: async (file: File, folder?: string) => {

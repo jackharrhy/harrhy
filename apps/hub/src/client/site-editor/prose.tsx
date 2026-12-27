@@ -7,15 +7,8 @@ import {
   studioTopCrumbStyles,
   studioTopSlashStyles,
 } from "@harrhy/ui/studio";
-import { siteThemeCssVars, type SiteThemeTokens } from "@harrhy/ui/theme";
-import {
-  css,
-  on,
-  ref,
-  unsafeHTML,
-  type Handle,
-  type RemixNode,
-} from "remix/component";
+import { type SiteThemeTokens } from "@harrhy/ui/theme";
+import { css, on, ref, unsafeHTML, type Handle } from "remix/component";
 import type { SiteFeatures } from "../../shared/sites.ts";
 import {
   TeaCmsSiteTrigger,
@@ -39,13 +32,14 @@ const cmsKbdHintStyles = css({
   "@media (max-width: 42rem)": { display: "none" },
 });
 
-const cmsPreviewInnerStyles = css({
-  maxWidth: "65ch",
-  minHeight: "100%",
-  margin: "0 auto",
-  display: "flex",
-  flexDirection: "column",
-  "& [data-mug-home='true'] canvas": { margin: "2rem 0" },
+const cmsPreviewFrameStyles = css({
+  width: "100%",
+  height: "100%",
+  flex: 1,
+  minHeight: 0,
+  border: 0,
+  display: "block",
+  background: "transparent",
 });
 
 export interface TeaCmsEditorBootProps {
@@ -75,9 +69,9 @@ export function TeaCmsEditorWorkspace(
   handle: Handle<
     TeaCmsEditorBootProps & {
       ssrProseHtml?: string;
-      ssrPreview?: RemixNode;
+      ssrPreviewDocHtml?: string;
       initialProseFragment?: DocumentFragment;
-      initialPreviewFragment?: DocumentFragment;
+      initialPreviewSrcDoc?: string;
       onMountPreview?: (previewEl: HTMLElement) => void;
     }
   >,
@@ -85,17 +79,16 @@ export function TeaCmsEditorWorkspace(
   const ctrl = new ProseEditorController(handle.props, handle.signal, () =>
     handle.update(),
   );
+  const initialPreviewSrcDoc =
+    handle.props.initialPreviewSrcDoc !== undefined
+      ? unsafeHTML(handle.props.initialPreviewSrcDoc)
+      : undefined;
 
   handle.queueTask(() => ctrl.start());
 
   return () => {
     const props = handle.props;
     const isObsidian = props.site.features.obsidianSync;
-    const previewVars = siteThemeCssVars(ctrl.vibeTokens);
-    const previewMix =
-      props.site.id === "jack"
-        ? cmsPreviewInnerStyles
-        : css({ minHeight: "100%", paddingBottom: "4rem" });
 
     return (
       <>
@@ -262,45 +255,78 @@ export function TeaCmsEditorWorkspace(
               </>
             }
             previewChildren={
-              <>
-                {props.ssrPreview !== undefined ? (
-                  <div
-                    id="page-preview-body"
-                    data-site-theme-tokens={JSON.stringify(ctrl.vibeTokens)}
-                    style={
-                      Object.keys(previewVars).length > 0
-                        ? previewVars
-                        : undefined
-                    }
-                    mix={previewMix}
-                  >
-                    {props.ssrPreview}
-                  </div>
-                ) : (
-                  <div
-                    id="page-preview-body"
-                    data-site-theme-tokens={JSON.stringify(ctrl.vibeTokens)}
-                    style={
-                      Object.keys(previewVars).length > 0
-                        ? previewVars
-                        : undefined
-                    }
-                    mix={[
-                      previewMix,
-                      ref((el) => {
-                        ctrl.previewBodyEl = el;
-                        if (
-                          props.initialPreviewFragment &&
-                          props.initialPreviewFragment.childNodes.length > 0
-                        ) {
-                          el.replaceChildren(props.initialPreviewFragment);
+              props.ssrPreviewDocHtml !== undefined ? (
+                <iframe
+                  id="page-preview-frame"
+                  title="Page preview"
+                  srcDoc={unsafeHTML(props.ssrPreviewDocHtml)}
+                  mix={cmsPreviewFrameStyles}
+                />
+              ) : (
+                <iframe
+                  id="page-preview-frame"
+                  title="Page preview"
+                  srcDoc={initialPreviewSrcDoc ?? unsafeHTML("")}
+                  mix={[
+                    cmsPreviewFrameStyles,
+                    ref((iframe, signal) => {
+                      let docAbort: AbortController | null = null;
+                      let lastCompact: boolean | null = null;
+
+                      const syncPreviewMenus = () => {
+                        const doc = iframe.contentDocument;
+                        if (!doc) return;
+                        const width = iframe.getBoundingClientRect().width;
+                        if (width <= 0) return;
+                        const isCompact = width <= 760;
+                        if (isCompact === lastCompact) return;
+                        lastCompact = isCompact;
+                        for (const details of doc.querySelectorAll<HTMLDetailsElement>(
+                          "details.site-menu",
+                        )) {
+                          details.open = !isCompact;
                         }
-                        props.onMountPreview?.(el);
-                      }),
-                    ]}
-                  />
-                )}
-              </>
+                      };
+
+                      const bindIframeDoc = () => {
+                        const doc = iframe.contentDocument;
+                        const bodyEl =
+                          doc?.getElementById("page-preview-body") ?? null;
+                        if (!doc || !bodyEl) return;
+                        docAbort?.abort();
+                        docAbort = new AbortController();
+                        doc.addEventListener(
+                          "submit",
+                          (e) => {
+                            e.preventDefault();
+                          },
+                          { signal: docAbort.signal },
+                        );
+                        lastCompact = null;
+                        syncPreviewMenus();
+                        ctrl.attachPreviewBody(bodyEl);
+                      };
+
+                      iframe.addEventListener("load", bindIframeDoc, {
+                        signal,
+                      });
+                      bindIframeDoc();
+
+                      if (typeof ResizeObserver !== "undefined") {
+                        const observer = new ResizeObserver(syncPreviewMenus);
+                        observer.observe(iframe);
+                        signal.addEventListener("abort", () =>
+                          observer.disconnect(),
+                        );
+                      }
+                      signal.addEventListener("abort", () => {
+                        docAbort?.abort();
+                        ctrl.attachPreviewBody(null);
+                      });
+                    }),
+                  ]}
+                />
+              )
             }
           />
         </StudioShell>

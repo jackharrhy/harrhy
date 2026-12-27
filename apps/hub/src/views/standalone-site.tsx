@@ -96,7 +96,7 @@ const rotundProseStyles = css({
   },
 });
 
-export function SitePreview(
+function SitePreview(
   handle: Handle<{
     site: SiteKit;
     path: string;
@@ -508,7 +508,28 @@ export function SitePreview(
   };
 }
 
-export async function renderSitePreviewHtml(props: {
+const jackPreviewBodyStyles = css({
+  margin: 0,
+  minHeight: "100dvh",
+  background: "#fffcf0",
+  color: "#100f0f",
+  padding: "0 1.5rem 2rem",
+  fontFamily: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+  fontSize: "1.08rem",
+  lineHeight: 1.78,
+  boxSizing: "border-box",
+});
+
+const jackPreviewRootStyles = css({
+  maxWidth: "65ch",
+  minHeight: "100%",
+  margin: "0 auto",
+  display: "flex",
+  flexDirection: "column",
+  "& [data-mug-home='true'] canvas": { margin: "2rem 0" },
+});
+
+interface SitePreviewRenderProps {
   site: SiteKit;
   path: string;
   title: string;
@@ -521,8 +542,53 @@ export async function renderSitePreviewHtml(props: {
   guestbookEntries?: GuestbookEntryRow[];
   slideDecks?: SlideDeckRow[];
   letters?: PublicLettersData;
-}): Promise<string> {
+}
+
+export async function renderSitePreviewHtml(
+  props: SitePreviewRenderProps,
+): Promise<string> {
   return await renderToString(<SitePreview {...props} isPreview />);
+}
+
+export async function renderSitePreviewDocumentHtml(
+  props: SitePreviewRenderProps,
+): Promise<string> {
+  const { site, themeTokens } = props;
+  const themeVars = themeTokens ? siteThemeCssVars(themeTokens) : {};
+  const bodyStyle = Object.keys(themeVars).length > 0 ? themeVars : undefined;
+  const isJack = site.id === "jack";
+  const bodyMix = isJack
+    ? jackPreviewBodyStyles
+    : css({
+        margin: 0,
+        minHeight: "100dvh",
+        background: `var(--site-canvas, ${site.background})`,
+        color: `var(--site-ink, ${site.ink})`,
+      });
+  const rootMix = isJack ? jackPreviewRootStyles : css({ minHeight: "100dvh" });
+
+  const html = await renderToString(
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <base target="_top" />
+        {(site.fontStylesheets ?? []).map((href) => (
+          <link key={href} rel="stylesheet" href={href} />
+        ))}
+      </head>
+      <body style={bodyStyle} mix={bodyMix}>
+        <div
+          id="page-preview-body"
+          data-site-theme-tokens={JSON.stringify(themeTokens ?? {})}
+          mix={rootMix}
+        >
+          <SitePreview {...props} isPreview />
+        </div>
+      </body>
+    </html>,
+  );
+  return `<!doctype html>${html}`;
 }
 
 export function StandaloneSitePage(

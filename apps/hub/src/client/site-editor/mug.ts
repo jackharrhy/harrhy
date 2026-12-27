@@ -12,9 +12,10 @@ export function mountPreviewMug(root: HTMLElement): void {
   const width = home ? 250 : 100;
   const height = home ? 180 : 50;
 
-  if (!previewMug) {
+  const ownerDoc = root.ownerDocument;
+  if (!previewMug || previewMug.canvas.ownerDocument !== ownerDoc) {
     const canvas =
-      slot.querySelector("canvas") ?? document.createElement("canvas");
+      slot.querySelector("canvas") ?? ownerDoc.createElement("canvas");
     canvas.setAttribute("aria-label", "Spinning tea mug");
     const viewer = new PicoCADViewer({
       canvas,
