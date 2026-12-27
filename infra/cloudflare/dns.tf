@@ -12,6 +12,7 @@ locals {
 
   # Zones where only apex points to bowring (OVH VPS), DNS-only (unproxied).
   bowring_apex_only_zones = toset([
+    "jack.camera",
     "notsca.red",
     "siliconharbour.dev",
     "stackcoin.world",
@@ -487,24 +488,17 @@ locals {
       ttl     = 300
     }
 
-    # ── jack.camera (Cloudflare Pages; R2 custom domains managed in r2.tf) ─
-    "jack.camera/@/CNAME" = {
+    # ── jack.camera (apex on bowring; R2 custom domains managed in r2.tf) ───
+    "jack.camera/www/CNAME" = {
       zone    = "jack.camera"
-      name    = "jack.camera"
+      name    = "www.jack.camera"
       type    = "CNAME"
-      content = "jack-camera.pages.dev"
-      ttl     = 1
-      proxied = true
+      content = "jack.camera"
+      ttl     = 300
     }
   }
 
   all_dns_records = merge(local.bowring_base_records, local.extra_records)
-}
-
-# Adopt pre-existing jack.camera apex CNAME into state.
-import {
-  to = cloudflare_dns_record.this["jack.camera/@/CNAME"]
-  id = "534e90be9f1cda5c77fb8bec846f66b0/e10fe60e93667b50ae18519f9daec827"
 }
 
 resource "cloudflare_dns_record" "this" {
