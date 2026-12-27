@@ -50,6 +50,26 @@ import type { TeaCmsPluginTabItem } from "../views/teacms-chrome.tsx";
 import { TeaCmsEditor } from "../views/teacms-editor.tsx";
 import { TeaCmsPluginPage } from "../views/teacms-plugins.tsx";
 
+const DEFAULT_STEVE_HOME_NOTE: GardenNote = {
+  uri: "",
+  cid: "",
+  rkey: "home",
+  path: "home",
+  title: "letters to steve",
+  content: [
+    "# letters to steve",
+    "",
+    "![Steve](/steve.png)",
+    "",
+    "```component",
+    "Letters",
+    "heading: dear steve,",
+    "```",
+  ].join("\n"),
+  visibility: "public",
+  createdAt: "",
+};
+
 async function loadPluginTabItems(
   hub: HubContext,
   siteId: SiteId,
@@ -328,7 +348,11 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
     async renderEditorHtml(props) {
       const allNotes = props.pages.map(sitePageRowToGardenNote);
       const index = buildNoteIndex(allNotes);
-      const note = index.byRouteId.get(props.routeId);
+      const note =
+        index.byRouteId.get(props.routeId) ??
+        (props.siteId === "steve" && props.routeId === "home"
+          ? DEFAULT_STEVE_HOME_NOTE
+          : undefined);
       const [plugins, themeTokens] = await Promise.all([
         hub.plugins.getEnabled(props.siteId),
         hub.sites.getThemeTokens(props.siteId),
@@ -407,16 +431,7 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
           ? (index.byRouteId.get("about") ?? allNotes[0])
           : undefined) ??
         (props.siteId === "steve" && props.routeId === "home"
-          ? ({
-              uri: "",
-              cid: "",
-              rkey: "home",
-              path: "home",
-              title: "letters to steve",
-              content: "```component\nLetters\nheading: dear steve,\n```",
-              visibility: "public",
-              createdAt: "",
-            } satisfies GardenNote)
+          ? DEFAULT_STEVE_HOME_NOTE
           : undefined);
       if (!matched) {
         const visible = allNotes.filter((n) => n.visibility !== "private");

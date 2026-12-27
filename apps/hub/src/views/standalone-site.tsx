@@ -178,6 +178,8 @@ export function SitePreview(
         !props.letters.settings.is_enabled;
 
       if (isClosedHome) {
+        const closedImage =
+          extractFirstSiteImage(props.content, props.allNotes) ?? "/steve.png";
         return (
           <div
             mix={css({
@@ -216,7 +218,7 @@ export function SitePreview(
             })}
           >
             <main>
-              <img src="/steve.png" width={264} height={741} alt="Steve" />
+              <img src={closedImage} alt={props.title || "Steve"} />
             </main>
             <footer>
               <a href={studioHref}>steve login</a>
@@ -243,33 +245,12 @@ export function SitePreview(
               'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
             fontSize: "16px",
             lineHeight: 1.55,
-            "& .steve-header": {
-              marginBottom: "42px",
-              textAlign: "center",
-            },
-            "& .steve-header h1": {
-              margin: "0 0 16px",
-              fontFamily:
-                'ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif',
-              fontSize: "28px",
-              letterSpacing: "-0.04em",
-            },
-            "& .steve-header h1 a": {
-              color: "inherit",
-              textDecoration: "none",
-            },
-            "& .steve-header img": {
-              display: "block",
-              width: "auto",
-              height: "280px",
-              margin: "0 auto",
-            },
             "& .steve-nav": {
               display: "flex",
               justifyContent: "center",
               flexWrap: "wrap",
               gap: "1rem",
-              marginTop: "14px",
+              marginBottom: "24px",
               fontSize: "0.92rem",
             },
             "& .steve-nav a": {
@@ -282,6 +263,22 @@ export function SitePreview(
             },
             "& main": {
               flex: 1,
+            },
+            "& .prose > h1:first-child": {
+              margin: "0 0 16px",
+              textAlign: "center",
+              fontFamily:
+                'ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif',
+              fontSize: "28px",
+              letterSpacing: "-0.04em",
+            },
+            "& .prose img": {
+              display: "block",
+              width: "auto",
+              maxWidth: "100%",
+              maxHeight: "280px",
+              height: "auto",
+              margin: "0 auto 36px",
             },
             "& .steve-footer": {
               marginTop: "48px",
@@ -298,28 +295,22 @@ export function SitePreview(
             },
           })}
         >
-          <header className="steve-header">
-            <h1>
-              <a href={pageHref("home")}>letters to steve</a>
-            </h1>
-            <img src="/steve.png" width={264} height={741} alt="Steve" />
-            {navItems.length > 1 && (
-              <nav className="steve-nav" aria-label="Main navigation">
-                {navItems.map((item) => {
-                  const slug = item.slug || "home";
-                  return (
-                    <a
-                      key={slug}
-                      href={pageHref(slug)}
-                      aria-current={routeId === slug ? "page" : undefined}
-                    >
-                      {item.text}
-                    </a>
-                  );
-                })}
-              </nav>
-            )}
-          </header>
+          {navItems.length > 1 && (
+            <nav className="steve-nav" aria-label="Main navigation">
+              {navItems.map((item) => {
+                const slug = item.slug || "home";
+                return (
+                  <a
+                    key={slug}
+                    href={pageHref(slug)}
+                    aria-current={routeId === slug ? "page" : undefined}
+                  >
+                    {item.text}
+                  </a>
+                );
+              })}
+            </nav>
+          )}
           <main id="content">
             <article className="prose">{renderedBody}</article>
           </main>
