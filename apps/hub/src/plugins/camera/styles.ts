@@ -9,49 +9,74 @@ export const cameraHomeStyles = css({
   fontFamily: '"Inter", system-ui, -apple-system, sans-serif',
   color: "var(--site-ink, #111111)",
   boxSizing: "border-box",
-  padding: "2rem 1rem",
+  padding: "3rem 1.5rem 5rem",
   "& main": {
-    textAlign: "center",
+    width: "100%",
+    maxWidth: "32rem",
+    textAlign: "left",
   },
-  "& h1": {
-    fontSize: "5rem",
+  "& main h1": {
+    fontSize: "2rem",
     fontWeight: 700,
-    margin: "0 0 1.5rem",
-    letterSpacing: "-0.02em",
-    lineHeight: 1.1,
+    margin: "0 0 1.25rem",
+    letterSpacing: "-0.03em",
+    lineHeight: 1.15,
+    color: "var(--site-ink, #111111)",
   },
-  "& ul": {
+  "& main p": {
+    fontSize: "0.95rem",
+    lineHeight: 1.55,
+    color: "rgba(17, 17, 17, 0.65)",
+    margin: "0 0 1.25rem",
+  },
+  "& main ul": {
     display: "flex",
     flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: "1rem",
+    gap: 0,
     margin: 0,
     padding: 0,
-    listStyle: "disc inside",
+    listStyle: "none",
+    borderTop: "1px solid rgba(17, 17, 17, 0.1)",
   },
-  "& li": {
-    fontSize: "3rem",
-    lineHeight: 1.25,
+  "& main li": {
+    margin: 0,
+    padding: 0,
+    fontSize: "1.125rem",
+    lineHeight: 1.4,
+    borderBottom: "1px solid rgba(17, 17, 17, 0.1)",
+  },
+  "& main li a": {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "1rem",
+    padding: "0.95rem 0.25rem",
+    color: "var(--site-ink, #111111)",
+    textDecoration: "none",
+    fontWeight: 500,
+    transition: "background-color 140ms ease, opacity 140ms ease",
+  },
+  "& main li a::after": {
+    content: '"→"',
+    opacity: 0.35,
+    transition: "transform 160ms ease, opacity 160ms ease",
+  },
+  "& main li a:hover": {
+    backgroundColor: "rgba(17, 17, 17, 0.03)",
+  },
+  "& main li a:hover::after": {
+    opacity: 0.9,
+    transform: "translateX(3px)",
   },
   "& main a": {
     color: "var(--site-ink, #111111)",
-    textDecoration: "underline",
-    textUnderlineOffset: "4px",
   },
-  "& main a:hover": {
-    opacity: 0.72,
-  },
-  "@media (max-width: 800px)": {
-    "& h1": {
-      fontSize: "3rem",
+  "@media (max-width: 600px)": {
+    "& main h1": {
+      fontSize: "1.65rem",
     },
-    "& li": {
-      fontSize: "1.5rem",
-    },
-    "& ul": {
-      padding: 0,
-      listStyle: "none",
+    "& main li": {
+      fontSize: "1rem",
     },
   },
 });
