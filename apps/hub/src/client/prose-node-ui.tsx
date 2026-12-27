@@ -300,6 +300,9 @@ export function ProsePluginInput(
               el.focus({ preventScroll: true });
             }
           }),
+          on("input", (e) => {
+            onChange((e.currentTarget as HTMLInputElement).value);
+          }),
           on("change", (e) => {
             onChange((e.currentTarget as HTMLInputElement).value);
           }),

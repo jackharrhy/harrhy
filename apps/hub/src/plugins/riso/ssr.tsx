@@ -38,27 +38,28 @@ const risoFigureStyles = css({
     border: "1px solid rgb(180 165 120 / 0.45)",
     zIndex: 2,
   },
-  "& .riso-frame[data-riso='true'] img, & .riso-frame[data-riso='blue'] img": {
-    filter:
-      "grayscale(1) contrast(1.15) sepia(0.55) hue-rotate(200deg) saturate(2.1)",
-  },
-  "& .riso-frame[data-riso='pink'] img": {
+  "& .riso-frame[data-riso='true'] img.riso-photo, & .riso-frame[data-riso='blue'] img.riso-photo":
+    {
+      filter:
+        "grayscale(1) contrast(1.15) sepia(0.55) hue-rotate(200deg) saturate(2.1)",
+    },
+  "& .riso-frame[data-riso='pink'] img.riso-photo": {
     filter:
       "grayscale(1) contrast(1.15) sepia(0.6) hue-rotate(290deg) saturate(2.8)",
   },
-  "& .riso-frame[data-riso='sunflower'] img": {
+  "& .riso-frame[data-riso='sunflower'] img.riso-photo": {
     filter:
       "grayscale(1) contrast(1.1) sepia(0.85) hue-rotate(5deg) saturate(2.4)",
   },
-  "& .riso-frame[data-riso='teal'] img": {
+  "& .riso-frame[data-riso='teal'] img.riso-photo": {
     filter:
       "grayscale(1) contrast(1.15) sepia(0.6) hue-rotate(140deg) saturate(2.2)",
   },
-  "& .riso-frame[data-riso='red'] img": {
+  "& .riso-frame[data-riso='red'] img.riso-photo": {
     filter:
       "grayscale(1) contrast(1.15) sepia(0.75) hue-rotate(325deg) saturate(2.8)",
   },
-  "& .riso-frame[data-riso='mint'] img": {
+  "& .riso-frame[data-riso='mint'] img.riso-photo": {
     filter:
       "grayscale(1) contrast(1.08) sepia(0.5) hue-rotate(115deg) saturate(1.9)",
   },
@@ -199,6 +200,7 @@ export function RisoImagePublic(
           style={frameStyle}
         >
           <img
+            className="riso-photo"
             src={src}
             alt={alt}
             loading="lazy"

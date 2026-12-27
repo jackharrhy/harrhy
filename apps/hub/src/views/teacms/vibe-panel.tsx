@@ -1,6 +1,7 @@
 import {
   SITE_THEME_ACCENT_SWATCHES,
   SITE_THEME_FONT_PAIRS,
+  SITE_THEME_PAGE_WIDTHS,
   SITE_THEME_PRESETS,
   tokens,
   type SiteThemeTokens,
@@ -268,6 +269,37 @@ export function TeaCmsVibeControls(handle: Handle<TeaCmsVibeControlsProps>) {
                     vibeOptionBtnStyles,
                     css({ fontSize: "0.72rem", padding: "0.2rem 0.45rem" }),
                     on("click", () => onUpdateToken?.("fontPair", val)),
+                  ]}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div mix={css({ display: "grid", gap: "0.25rem" })}>
+            <span mix={css({ color: tokens.muted, fontSize: "0.72rem" })}>
+              Page Width
+            </span>
+            <div mix={css({ display: "flex", gap: "0.2rem" })}>
+              {(
+                [
+                  ["", "Auto"],
+                  ...Object.entries(SITE_THEME_PAGE_WIDTHS).map(([k, v]) => [
+                    k,
+                    v.label,
+                  ]),
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val || "auto"}
+                  type="button"
+                  data-vibe-key="pageWidth"
+                  data-vibe-val={val}
+                  aria-pressed={(themeTokens?.pageWidth ?? "") === val}
+                  mix={[
+                    vibeCompactBtnStyles,
+                    on("click", () => onUpdateToken?.("pageWidth", val)),
                   ]}
                 >
                   {label}

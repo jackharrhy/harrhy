@@ -326,64 +326,64 @@ export function TeaCmsPageSettings(handle: Handle<TeaCmsPageSettingsProps>) {
           >
             Media…
           </button>
-          {props.features.riso && (
+          <span mix={cmsFormatSepStyles} />
+          <input
+            id="prose-style-color"
+            type="color"
+            value={textColor}
+            title="Text color"
+            aria-label="Text color"
+            mix={[
+              css({
+                width: "1.6rem",
+                height: "1.45rem",
+                padding: "0.08rem",
+                border: `1px solid ${tokens.border}`,
+                borderRadius: "4px",
+                background: "transparent",
+                cursor: "pointer",
+              }),
+              on("change", (e) => {
+                textColor = e.currentTarget.value;
+                props.onTextColorChange?.(textColor);
+                handle.update();
+              }),
+            ]}
+          />
+          <select
+            id="prose-style-size"
+            aria-label="Text size"
+            title="Text size"
+            value=""
+          >
+            <option value="">Size…</option>
+            <option value="0.85rem">Small</option>
+            <option value="1rem">Normal</option>
+            <option value="1.4rem">Large</option>
+            <option value="2rem">Huge</option>
+          </select>
+          <select
+            id="prose-style-font"
+            aria-label="Font family"
+            title="Font family"
+            value=""
+          >
+            <option value="">Font…</option>
+            <option value="math">Math</option>
+            <option value="Georgia, serif">Serif</option>
+            <option value="ui-monospace, monospace">Mono</option>
+            <option value="cursive">Cursive</option>
+          </select>
+          <button
+            type="button"
+            data-fmt="clear-style"
+            title="Clear text style"
+            mix={on("click", () => props.onFormat?.("clear-style"))}
+          >
+            Reset
+          </button>
+          {(props.features.riso || props.features.adornments) && (
             <>
-              <span mix={cmsFormatSepStyles} />
-              <input
-                id="prose-style-color"
-                type="color"
-                value={textColor}
-                title="Text color"
-                aria-label="Text color"
-                mix={[
-                  css({
-                    width: "1.6rem",
-                    height: "1.45rem",
-                    padding: "0.08rem",
-                    border: `1px solid ${tokens.border}`,
-                    borderRadius: "4px",
-                    background: "transparent",
-                    cursor: "pointer",
-                  }),
-                  on("change", (e) => {
-                    textColor = e.currentTarget.value;
-                    props.onTextColorChange?.(textColor);
-                    handle.update();
-                  }),
-                ]}
-              />
-              <select
-                id="prose-style-size"
-                aria-label="Text size"
-                title="Text size"
-                value=""
-              >
-                <option value="">Size…</option>
-                <option value="0.85rem">Small</option>
-                <option value="1rem">Normal</option>
-                <option value="1.4rem">Large</option>
-                <option value="2rem">Huge</option>
-              </select>
-              <select
-                id="prose-style-font"
-                aria-label="Font family"
-                title="Font family"
-                value=""
-              >
-                <option value="">Font…</option>
-                <option value="math">Math</option>
-                <option value="Georgia, serif">Serif</option>
-                <option value="ui-monospace, monospace">Mono</option>
-                <option value="cursive">Cursive</option>
-              </select>
-              <button
-                type="button"
-                data-fmt="clear-style"
-                title="Clear text style"
-                mix={on("click", () => props.onFormat?.("clear-style"))}
-              >
-                Reset
-              </button>
               <span mix={cmsFormatSepStyles} />
               <button
                 id="easel-toggle-btn"

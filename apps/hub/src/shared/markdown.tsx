@@ -1,5 +1,6 @@
 import { parseHttpUrl } from "@harrhy/orbit/std";
 import {
+  encodeProseAssetSrc,
   parseMediaSize,
   sanitizeInlineStyle,
   sanitizeProseLinkHref,
@@ -63,9 +64,8 @@ function highlightSnippet(
 }
 
 const markdownRootStyles = css({
-  // Dark sites set --markdown-ink; style layers stop them overriding `color`.
-  color: "var(--markdown-ink, #100f0f)",
-  fontFamily: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+  color: "var(--site-ink, var(--markdown-ink, #100f0f))",
+  fontFamily: "var(--site-font-ui, inherit)",
   "& > *:first-child": {
     marginTop: 0,
   },
@@ -95,7 +95,7 @@ const markdownRootStyles = css({
     marginBottom: "1rem",
   },
   "& a": {
-    color: "#ea580c",
+    color: "var(--site-accent, #ea580c)",
     textDecoration: "underline",
     fontWeight: 500,
     textUnderlineOffset: "2px",
@@ -116,9 +116,9 @@ const markdownRootStyles = css({
   "& blockquote": {
     margin: "1.6em 0",
     paddingLeft: "1em",
-    borderLeft: "0.25rem solid #cecdc3",
+    borderLeft: "0.25rem solid var(--site-border, #cecdc3)",
     fontStyle: "italic",
-    color: "#403e3c",
+    opacity: 0.85,
   },
   "& code": {
     fontFamily:
@@ -130,9 +130,9 @@ const markdownRootStyles = css({
     margin: "1.7em 0",
     padding: "0.85em 1.15em",
     overflowX: "auto",
-    borderRadius: "0.375rem",
-    background: "#f2f0e5",
-    border: "1px solid #cecdc3",
+    borderRadius: "var(--site-radius, 0.375rem)",
+    background: "var(--site-surface, #f2f0e5)",
+    border: "1px solid var(--site-border, #cecdc3)",
     lineHeight: 1.7,
   },
   "& pre code": {
@@ -141,7 +141,7 @@ const markdownRootStyles = css({
   },
   "& hr": {
     border: "none",
-    borderTop: "1px solid #cecdc3",
+    borderTop: "1px solid var(--site-border, #cecdc3)",
     margin: "3em 0",
   },
   "& img": {
@@ -243,6 +243,7 @@ function renderMarkdownMedia(
 }
 
 export interface MarkdownRenderOptions {
+  siteId?: string;
   resolveLink?: (target: string) => string;
   renderComponent?: (name: string, props: Record<string, string>) => RemixNode;
   rootMix?: ReturnType<typeof css>;
@@ -251,24 +252,16 @@ export interface MarkdownRenderOptions {
 const VIDEO_EXTS = new Set([".mp4", ".webm", ".mov", ".m4v"]);
 const AUDIO_EXTS = new Set([".mp3", ".wav", ".ogg", ".m4a"]);
 
-function encodeAssetPath(filename: string): string {
-  return `/asset/${filename
-    .replace(/^\/+/, "")
-    .split("/")
-    .map((s) => encodeURIComponent(s))
-    .join("/")}`;
-}
-
 function isSafeHref(href: string): boolean {
   return sanitizeProseLinkHref(href) !== null;
 }
 
-function renderEmbed(inner: string, key: string): RemixNode {
+function renderEmbed(inner: string, key: string, siteId?: string): RemixNode {
   const [rawTarget, rawSize] = inner.split("|");
   const filename = (rawTarget ?? "").trim();
   const extMatch = /\.([a-z0-9]+)$/i.exec(filename);
   const ext = extMatch ? `.${extMatch[1]!.toLowerCase()}` : "";
-  const src = encodeAssetPath(filename);
+  const src = encodeProseAssetSrc(filename, siteId ?? "jack");
 
   if (VIDEO_EXTS.has(ext)) {
     return <video key={key} src={src} controls playsInline />;
@@ -326,7 +319,7 @@ function renderInline(
     if (token.startsWith("`") && token.endsWith("`")) {
       nodes.push(<code key={key}>{token.slice(1, -1)}</code>);
     } else if (token.startsWith("![[") && token.endsWith("]]")) {
-      nodes.push(renderEmbed(token.slice(3, -2), key));
+      nodes.push(renderEmbed(token.slice(3, -2), key, options.siteId));
     } else if (token.startsWith("![")) {
       const imgMatch = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(token);
       if (imgMatch) {
@@ -686,7 +679,11 @@ export function renderMarkdown(
         if (parsed) {
           const rendered = options.renderComponent(parsed.name, parsed.props);
           if (rendered !== null && rendered !== undefined) {
-            blocks.push(<span key={`b-${blockKey++}`}>{rendered}</span>);
+            blocks.push(
+              <div key={`b-${blockKey++}`} style={{ display: "contents" }}>
+                {rendered}
+              </div>,
+            );
           }
         }
         continue;

@@ -26,92 +26,73 @@ import { GardenPreview } from "./garden.tsx";
 
 const steveOpenProseStyles = css({
   fontFamily:
-    'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-  color: "#252525",
+    'var(--site-font-ui, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)',
+  color: "var(--site-ink, #252525)",
   "& h1": {
     margin: "0 0 18px",
     textAlign: "center",
-    fontFamily: 'ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif',
+    fontFamily:
+      'var(--site-font-display, ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif)',
     fontSize: "26px",
     fontWeight: 700,
     letterSpacing: "-0.03em",
-    color: "#252525",
-  },
-  "& p:has(> img)": {
-    textAlign: "center",
-    margin: "0 0 28px",
+    color: "var(--site-ink, #252525)",
   },
   "& img": {
-    display: "block",
-    width: "auto",
-    maxWidth: "100%",
     maxHeight: "270px",
-    height: "auto",
-    margin: "0 auto 28px",
+    width: "auto",
   },
 });
 
 const steveClosedProseStyles = css({
   fontFamily:
-    'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-  color: "#252525",
+    'var(--site-font-ui, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)',
+  color: "var(--site-ink, #252525)",
   textAlign: "center",
   "& h1": {
     margin: "0 0 18px",
     textAlign: "center",
-    fontFamily: 'ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif',
+    fontFamily:
+      'var(--site-font-display, ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif)',
     fontSize: "26px",
     fontWeight: 700,
     letterSpacing: "-0.03em",
-    color: "#252525",
+    color: "var(--site-ink, #252525)",
   },
   "& p": {
     textAlign: "center",
   },
   "& img": {
-    display: "block",
-    width: "auto",
     maxWidth: "80vw",
     maxHeight: "clamp(280px, 54dvh, 460px)",
-    height: "auto",
-    margin: "0 auto",
+    width: "auto",
   },
 });
 
 const rotundProseStyles = css({
-  fontFamily: "Arial, Helvetica, sans-serif",
+  fontFamily: "var(--site-font-ui, Arial, Helvetica, sans-serif)",
   fontSize: "16px",
-  color: "#171717",
+  color: "var(--site-ink, #171717)",
   lineHeight: 1.55,
   textAlign: "left",
   "& h1": {
     margin: "0 0 16px",
-    fontSize: "20px",
+    fontSize: "22px",
     fontWeight: 700,
-    color: "#171717",
+    fontFamily:
+      "var(--site-font-display, var(--site-font-ui, Arial, Helvetica, sans-serif))",
+    color: "var(--site-ink, #171717)",
+  },
+  "& h2": {
+    fontSize: "18px",
+    margin: "18px 0 10px",
   },
   "& p": {
     margin: "0 0 14px",
-    color: "#171717",
-  },
-  "& p:has(> img)": {
-    textAlign: "center",
-    margin: "0 0 24px",
-  },
-  "& img": {
-    display: "block",
-    width: "120px",
-    maxWidth: "100%",
-    height: "auto",
-    margin: "0 auto 24px",
-  },
-  "& p:last-child": {
-    marginBottom: 0,
-    color: "#555555",
-    fontSize: "14px",
+    color: "var(--site-ink, #171717)",
   },
   "& a": {
-    color: "#171717",
+    color: "var(--site-accent, #171717)",
   },
 });
 
@@ -152,6 +133,7 @@ export function SitePreview(
           ? rotundProseStyles
           : undefined;
     const renderedBody = renderMarkdown(markdown, {
+      siteId: props.site.id,
       rootMix: siteRootMix,
       renderComponent: (name, componentProps) => (
         <PublicPluginComponent
@@ -171,6 +153,7 @@ export function SitePreview(
     const pageHref = (slug: string) => {
       const clean = slug.replace(/^\/+|\/+$/g, "");
       if (!clean || clean === "home") {
+        if (!linkBase) return "/";
         return linkBase.startsWith("/preview/") ? linkBase : `${linkBase}/home`;
       }
       return `${linkBase}/${clean}`;
@@ -285,17 +268,18 @@ export function SitePreview(
       return (
         <div
           mix={css({
-            width: "min(100% - 32px, 600px)",
+            width: "min(100% - 32px, var(--site-max-width, 600px))",
             margin: "0 auto",
-            minHeight: "100dvh",
+            minHeight: props.isPreview ? "100%" : "100dvh",
             display: "flex",
             flexDirection: "column",
             padding: isClosedSplash ? "40px 0 24px" : "44px 0 28px",
             boxSizing: "border-box",
             fontFamily:
-              'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+              'var(--site-font-ui, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)',
             fontSize: "16px",
             lineHeight: 1.6,
+            color: "var(--site-ink, #252525)",
             "& .steve-nav": {
               display: "flex",
               justifyContent: "center",
@@ -399,13 +383,13 @@ export function SitePreview(
         <div
           mix={css({
             width: "calc(100% - 32px)",
-            maxWidth: "360px",
+            maxWidth: "var(--site-max-width, 360px)",
             margin: "0 auto",
             padding: "28px 0 32px",
             boxSizing: "border-box",
             textAlign: "left",
-            fontFamily: "Arial, Helvetica, sans-serif",
-            color: "#171717",
+            fontFamily: "var(--site-font-ui, Arial, Helvetica, sans-serif)",
+            color: "var(--site-ink, #171717)",
           })}
         >
           <main id="content" aria-label="rotund.org">
@@ -534,6 +518,8 @@ export async function renderSitePreviewHtml(props: {
   chrome?: SiteChrome;
   themeTokens?: SiteThemeTokens;
   origin: string;
+  guestbookEntries?: GuestbookEntryRow[];
+  slideDecks?: SlideDeckRow[];
   letters?: PublicLettersData;
 }): Promise<string> {
   return await renderToString(<SitePreview {...props} isPreview />);

@@ -376,11 +376,18 @@ export function markdownToProseHtml(markdown: string, siteId = "jack"): string {
     }
 
     // Standalone standard Markdown image ![alt](url) -> interactive Image block
+    // (Skip YouTube URLs so markdown ![alt](https://youtu.be/...) stays intact.)
     const mdImgMatch = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(trimmed);
     if (mdImgMatch) {
       const alt = mdImgMatch[1]!.trim();
-      const safeSrc = sanitizeProseLinkHref(mdImgMatch[2]!.trim());
-      if (safeSrc) {
+      const rawSrc = mdImgMatch[2]!.trim();
+      const safeSrc = sanitizeProseLinkHref(rawSrc);
+      const isYouTube =
+        safeSrc &&
+        /^https?:\/\/(?:www\.|m\.)?(?:youtu\.be|youtube\.com|youtube-nocookie\.com)\//i.test(
+          safeSrc,
+        );
+      if (safeSrc && !isYouTube) {
         const props: Record<string, string> = { src: safeSrc };
         if (alt) props.alt = alt;
         blocks.push(

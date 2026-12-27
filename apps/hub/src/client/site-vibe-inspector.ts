@@ -3,6 +3,7 @@ import {
   type SiteThemeBorders,
   type SiteThemeDensity,
   type SiteThemeFontPair,
+  type SiteThemePageWidth,
   type SiteThemePreset,
   type SiteThemeRadius,
   type SiteThemeTokens,
@@ -27,6 +28,8 @@ export function updateSiteThemeToken(
     next.borders = rawVal as SiteThemeBorders;
   } else if (key === "density") {
     next.density = rawVal as SiteThemeDensity;
+  } else if (key === "pageWidth") {
+    next.pageWidth = rawVal as SiteThemePageWidth;
   } else if (
     key === "accent" ||
     key === "canvas" ||

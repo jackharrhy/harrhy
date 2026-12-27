@@ -76,6 +76,58 @@ function RisoSettingsPopoverBody(
         </label>
 
         <label class="riso-pop-field">
+          <span>Alt text</span>
+          <ProsePluginInput
+            className=""
+            placeholder="Describe image…"
+            value={props.alt ?? ""}
+            onChange={(val) => {
+              const nextProps = { ...props };
+              if (val.trim()) nextProps.alt = val.trim();
+              else delete nextProps.alt;
+              ctx.updateProps(nextProps);
+            }}
+          />
+        </label>
+
+        <div class="riso-pop-field">
+          <span>Width (px)</span>
+          <div class="riso-pop-border-row">
+            <ProsePluginInput
+              className=""
+              placeholder="Auto"
+              value={props.width ?? ""}
+              onChange={(val) => {
+                const nextProps = { ...props };
+                const n = Number(val.trim());
+                if (val.trim() && Number.isFinite(n) && n > 0) {
+                  nextProps.width = String(Math.round(n));
+                } else {
+                  delete nextProps.width;
+                }
+                ctx.updateProps(nextProps);
+              }}
+            />
+            {(["120", "240", "400", ""] as const).map((preset) => (
+              <button
+                key={preset || "auto"}
+                type="button"
+                class="riso-foot-chip"
+                data-active={String((props.width ?? "") === preset)}
+                mix={on("click", () => {
+                  const nextProps = { ...props };
+                  if (preset) nextProps.width = preset;
+                  else delete nextProps.width;
+                  ctx.updateProps(nextProps);
+                })}
+              >
+                {preset || "Auto"}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <label class="riso-pop-field">
           <span>Corner label</span>
           <ProsePluginInput
             className=""
@@ -231,17 +283,20 @@ function RisoSettingsPopoverBody(
             </button>
           ) : null}
 
-          <button
-            type="button"
-            class="riso-foot-btn"
-            mix={on("click", () => {
-              selectImageTarget(targetHandle);
-              setEaselOpen(true);
-              closeAllGearPopovers();
-            })}
-          >
-            Easel
-          </button>
+          {typeof document !== "undefined" &&
+          document.getElementById("adornment-easel-host") ? (
+            <button
+              type="button"
+              class="riso-foot-btn"
+              mix={on("click", () => {
+                selectImageTarget(targetHandle);
+                setEaselOpen(true);
+                closeAllGearPopovers();
+              })}
+            >
+              Easel
+            </button>
+          ) : null}
 
           <button
             type="button"

@@ -67,7 +67,7 @@ function RisoImageNodeView(
       rotate: rotateDeg,
       stickers,
     } = layout;
-    const src = layout.src ? encodeProseAssetSrc(layout.src) : "";
+    const src = layout.src ? encodeProseAssetSrc(layout.src, ctx.siteId) : "";
 
     const targetHandle: SelectedImageTarget = {
       dom,

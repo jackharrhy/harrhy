@@ -122,7 +122,7 @@ const DEFAULT_ROTUND_PAGES: readonly SitePageRow[] = [
       "",
       "it'll be back up on a different system once that's sorted out. thanks for your patience.",
       "",
-      "rotund.org team",
+      '<span style="font-size:0.875rem;color:#555555">rotund.org team</span>',
     ].join("\n"),
     visibility: "public",
     theme: "rotund",
@@ -491,8 +491,26 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
       );
     },
     async renderPreviewHtml(props) {
+      const [plugins, themeTokens] = await Promise.all([
+        hub.plugins.getEnabled(props.siteId),
+        hub.sites.getThemeTokens(props.siteId),
+      ]);
+      let guestbookEntries: GuestbookEntryRow[] | undefined;
+      if (plugins.some((p) => p.id === "guestbook")) {
+        const gbViews = await hub.plugins
+          .getClient(props.siteId, "guestbook")
+          .readViews();
+        guestbookEntries = (gbViews.entries as GuestbookEntryRow[]) ?? [];
+      }
+      let slideDecks: SlideDeckRow[] | undefined;
+      if (plugins.some((p) => p.id === "slides")) {
+        const slideViews = await hub.plugins
+          .getClient(props.siteId, "slides")
+          .readViews();
+        slideDecks = (slideViews.decks as SlideDeckRow[]) ?? [];
+      }
       let letters: PublicLettersData | undefined;
-      if (props.siteId === "steve") {
+      if (plugins.some((p) => p.id === "letters")) {
         const letterViews = await hub.plugins
           .getClient(props.siteId, "letters")
           .readViews();
@@ -511,9 +529,14 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         title: props.title,
         subtitle: props.subtitle,
         content: props.content,
-        allNotes: props.pages.map(sitePageRowToGardenNote),
+        allNotes: withDefaultSitePages(props.siteId, props.pages).map(
+          sitePageRowToGardenNote,
+        ),
         chrome: props.chrome as SiteChrome | undefined,
+        themeTokens,
         origin: props.origin,
+        guestbookEntries,
+        slideDecks,
         letters,
       });
     },
