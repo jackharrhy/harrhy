@@ -132,8 +132,10 @@ export const cmsAssetGridStyles = css({
   },
   "& img, & video": {
     width: "100%",
-    height: "5.25rem",
-    objectFit: "cover",
+    height: "5.75rem",
+    objectFit: "contain",
+    padding: "0.2rem",
+    boxSizing: "border-box",
     borderRadius: "3px",
     background: "#e7e4df",
     display: "block",

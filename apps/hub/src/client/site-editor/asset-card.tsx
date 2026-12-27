@@ -16,8 +16,10 @@ const cmsAssetCardStyles = css({
   flexDirection: "column",
   "& img, & video": {
     width: "100%",
-    height: "7.5rem",
-    objectFit: "cover",
+    height: "8.5rem",
+    objectFit: "contain",
+    padding: "0.25rem",
+    boxSizing: "border-box",
     background: "#e7e4df",
     display: "block",
   },
