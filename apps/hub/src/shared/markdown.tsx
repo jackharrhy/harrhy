@@ -245,6 +245,7 @@ function renderMarkdownMedia(
 export interface MarkdownRenderOptions {
   resolveLink?: (target: string) => string;
   renderComponent?: (name: string, props: Record<string, string>) => RemixNode;
+  rootMix?: ReturnType<typeof css>;
 }
 
 const VIDEO_EXTS = new Set([".mp4", ".webm", ".mov", ".m4v"]);
@@ -896,5 +897,15 @@ export function renderMarkdown(
     );
   }
 
-  return <div mix={markdownRootStyles}>{blocks}</div>;
+  return (
+    <div
+      mix={
+        options.rootMix
+          ? [markdownRootStyles, options.rootMix]
+          : markdownRootStyles
+      }
+    >
+      {blocks}
+    </div>
+  );
 }

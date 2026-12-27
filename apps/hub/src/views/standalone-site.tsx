@@ -24,6 +24,60 @@ import {
 } from "../plugins/registry.tsx";
 import { GardenPreview } from "./garden.tsx";
 
+const steveOpenProseStyles = css({
+  fontFamily:
+    'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+  color: "#252525",
+  "& h1": {
+    margin: "0 0 18px",
+    textAlign: "center",
+    fontFamily: 'ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif',
+    fontSize: "26px",
+    fontWeight: 700,
+    letterSpacing: "-0.03em",
+    color: "#252525",
+  },
+  "& p:has(> img)": {
+    textAlign: "center",
+    margin: "0 0 28px",
+  },
+  "& img": {
+    display: "block",
+    width: "auto",
+    maxWidth: "100%",
+    maxHeight: "270px",
+    height: "auto",
+    margin: "0 auto 28px",
+  },
+});
+
+const steveClosedProseStyles = css({
+  fontFamily:
+    'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+  color: "#252525",
+  textAlign: "center",
+  "& h1": {
+    margin: "0 0 18px",
+    textAlign: "center",
+    fontFamily: 'ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif',
+    fontSize: "26px",
+    fontWeight: 700,
+    letterSpacing: "-0.03em",
+    color: "#252525",
+  },
+  "& p": {
+    textAlign: "center",
+  },
+  "& img": {
+    display: "block",
+    width: "auto",
+    maxWidth: "80vw",
+    maxHeight: "clamp(280px, 54dvh, 460px)",
+    height: "auto",
+    margin: "0 auto",
+  },
+});
+
 export function SitePreview(
   handle: Handle<{
     site: SiteKit;
@@ -52,7 +106,14 @@ export function SitePreview(
     const routeId =
       props.path.replace(/^\/+|\/+$/g, "").toLowerCase() || "home";
     const linkBase = props.linkBase ?? `/${props.site.id}/edit`;
+    const steveRootMix =
+      props.site.id === "steve"
+        ? routeId === "closed"
+          ? steveClosedProseStyles
+          : steveOpenProseStyles
+        : undefined;
     const renderedBody = renderMarkdown(markdown, {
+      rootMix: steveRootMix,
       renderComponent: (name, componentProps) => (
         <PublicPluginComponent
           name={name}
