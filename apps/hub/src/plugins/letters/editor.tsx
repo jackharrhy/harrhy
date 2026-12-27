@@ -16,13 +16,13 @@ import { LETTER_FONTS, type LetterFontKey } from "./orb.ts";
 const lettersEditorStyles = css({
   display: "flex",
   flexDirection: "column",
-  gap: "0.85rem",
-  paddingTop: "0.25rem",
+  gap: "0.55rem",
+  paddingTop: "0.2rem",
   "& .letters-section": {
     display: "flex",
     flexDirection: "column",
-    gap: "0.55rem",
-    paddingTop: "0.65rem",
+    gap: "0.4rem",
+    paddingTop: "0.5rem",
     borderTop: "1px solid var(--prose-border, #e5e2d8)",
   },
   "& .letters-section:first-child": {
@@ -31,7 +31,7 @@ const lettersEditorStyles = css({
   },
   "& .letters-section-title": {
     margin: 0,
-    fontSize: "0.7rem",
+    fontSize: "0.66rem",
     fontWeight: 700,
     letterSpacing: "0.06em",
     textTransform: "uppercase",
@@ -40,7 +40,7 @@ const lettersEditorStyles = css({
   "& .letters-grid": {
     display: "grid",
     gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-    gap: "0.5rem 0.65rem",
+    gap: "0.35rem 0.55rem",
     "@media (max-width: 34rem)": {
       gridTemplateColumns: "1fr",
     },
@@ -48,56 +48,63 @@ const lettersEditorStyles = css({
   "& .letters-field": {
     display: "flex",
     flexDirection: "column",
-    gap: "0.2rem",
+    gap: "0.15rem",
     minWidth: 0,
   },
   "& .letters-field-label": {
-    fontSize: "0.72rem",
+    fontSize: "0.7rem",
     fontWeight: 600,
+    lineHeight: 1.2,
     color: "var(--prose-muted, #575653)",
   },
-  "& .letters-select": {
-    font: "inherit",
-    fontSize: "0.82rem",
-    padding: "0.38rem 0.5rem",
-    borderRadius: "5px",
-    border: "1px solid var(--prose-border, #dad6ca)",
+  "& .letters-input, & .letters-select": {
+    flex: "none",
+    display: "block",
+    width: "100%",
+    height: "1.85rem",
+    boxSizing: "border-box",
+    fontFamily: "inherit",
+    fontSize: "0.78rem",
+    lineHeight: 1.25,
+    padding: "0.22rem 0.45rem",
+    borderRadius: "4px",
+    border: "1px solid var(--prose-border, #d8d3cb)",
     background: "var(--prose-surface, #ffffff)",
     color: "var(--prose-ink, #1c1b1a)",
-    width: "100%",
-    boxSizing: "border-box",
   },
   "& .letters-feature": {
     display: "flex",
     flexDirection: "column",
-    gap: "0.45rem",
-    padding: "0.5rem 0.6rem",
-    borderRadius: "6px",
+    gap: "0.35rem",
+    padding: "0.4rem 0.5rem",
+    borderRadius: "5px",
     border: "1px solid var(--prose-border, #e5e2d8)",
     background: "var(--prose-surface-subtle, rgba(0, 0, 0, 0.015))",
   },
   "& .letters-toggle": {
     display: "inline-flex",
     alignItems: "center",
-    gap: "0.45rem",
-    fontSize: "0.82rem",
+    gap: "0.4rem",
+    fontSize: "0.78rem",
     fontWeight: 600,
+    lineHeight: 1.25,
     color: "var(--prose-ink, #1c1b1a)",
     cursor: "pointer",
     userSelect: "none",
   },
   "& .letters-toggle input": {
     margin: 0,
-    width: "0.95rem",
-    height: "0.95rem",
+    width: "0.88rem",
+    height: "0.88rem",
     accentColor: "#2563c7",
   },
   "& .letters-subtoggle": {
     display: "inline-flex",
     alignItems: "center",
-    gap: "0.4rem",
-    fontSize: "0.76rem",
+    gap: "0.35rem",
+    fontSize: "0.73rem",
     fontWeight: 500,
+    lineHeight: 1.25,
     color: "var(--prose-muted, #575653)",
     cursor: "pointer",
     userSelect: "none",
@@ -122,6 +129,7 @@ function LabeledInput(
       <label className="letters-field">
         <span className="letters-field-label">{label}</span>
         <ProsePluginInput
+          className="letters-input"
           placeholder={placeholder}
           value={value}
           onChange={onChange}
