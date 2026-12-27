@@ -106,10 +106,6 @@ const CAM_CSS = `
   flex: 1; min-width: 0; font-size: 12px; font-weight: 600;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.plow-cam > header a {
-  flex-shrink: 0; font-size: 11px; color: #2563eb; text-decoration: none; padding: 0 4px;
-}
-.plow-cam > header a:hover { text-decoration: underline; }
 .plow-cam > header button {
   flex-shrink: 0; width: 22px; height: 22px; border: 0; background: none; color: #5f6b76;
   font: 16px/1 system-ui, sans-serif; cursor: pointer;
@@ -416,12 +412,7 @@ function CameraWindow(handle: Handle<WindowProps>) {
           title={title}
           mix={[
             on("pointerdown", (e) => {
-              if (
-                !root ||
-                e.target instanceof HTMLButtonElement ||
-                e.target instanceof HTMLAnchorElement
-              )
-                return;
+              if (!root || e.target instanceof HTMLButtonElement) return;
               e.currentTarget.setPointerCapture(e.pointerId);
               drag = {
                 x: e.clientX,
@@ -443,12 +434,6 @@ function CameraWindow(handle: Handle<WindowProps>) {
           ]}
         >
           <strong>{cam.name}</strong>
-          <a
-            href={`/cameras/${encodeURIComponent(cam.id)}`}
-            title="Open full archive & timelapse builder"
-          >
-            Archive
-          </a>
           <button
             type="button"
             title="Close"

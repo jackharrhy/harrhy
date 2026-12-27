@@ -419,10 +419,8 @@ export async function resolveNtvStream(
 const SIGHTING_RADIUS_M = 300;
 /** Ignore live positions older than this when deciding who is near a camera. */
 const SIGHTING_MAX_AGE_MS = 10 * 60_000;
-/** Quiet highway/city cameras keep one frame per 15 min; frames with plows are always kept. */
-export const ARCHIVE_INTERVAL_MS = 15 * 60_000;
-/** NTV webcams archive one H.264 IDR keyframe every 5 minutes (or immediately with a plow in view). */
-export const NTV_ARCHIVE_INTERVAL_MS = 5 * 60_000;
+/** Quiet cameras (511 NL, City, and NTV) keep one frame every 5 min; frames with plows are always kept. */
+export const ARCHIVE_INTERVAL_MS = 5 * 60_000;
 /** Quiet frames older than this thin out to one per hour. */
 export const ARCHIVE_THIN_AFTER_MS = 7 * 86_400_000;
 /** Local Newfoundland timezone for daily coverage calendars and timestamps. */

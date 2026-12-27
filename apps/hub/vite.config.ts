@@ -31,8 +31,6 @@ export default defineConfig({
             "fourm-htmx": "src/client/fourm/htmx.ts",
             "plow-client": "src/client/plow-client.tsx",
             "plow-replay-client": "src/client/plow-replay-client.ts",
-            "plow-camera-archive-client":
-              "src/client/plow/camera-archive-client.tsx",
             "artbin-client": "src/client/artbin-client.tsx",
           },
           output: {

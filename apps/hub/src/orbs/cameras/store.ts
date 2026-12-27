@@ -34,7 +34,6 @@ import {
   frameKey,
   NL511_ORIGIN,
   nl511ApiUrl,
-  NTV_ARCHIVE_INTERVAL_MS,
   NTV_FEED_URL,
   parse511ApiCameras,
   parse511Detail,
@@ -565,12 +564,7 @@ export async function createCameraStore(
     const dueNtv = ntvCandidates
       .filter((cam) => {
         const near = plowsNearCamera(cam, live, now);
-        return shouldArchiveFrame(
-          cam.last_frame_at,
-          now,
-          near.length,
-          NTV_ARCHIVE_INTERVAL_MS,
-        );
+        return shouldArchiveFrame(cam.last_frame_at, now, near.length);
       })
       .slice(0, NTV_POLL_BATCH);
     let stored = 0;

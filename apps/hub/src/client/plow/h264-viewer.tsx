@@ -252,7 +252,7 @@ export function parseAnnexBKeyframe(bytes: Uint8Array): ParsedAnnexB | null {
 const MAX_CACHE = 48;
 const byteCache = new Map<string, Uint8Array>();
 
-export async function fetchKeyframeBytes(
+async function fetchKeyframeBytes(
   url: string,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {

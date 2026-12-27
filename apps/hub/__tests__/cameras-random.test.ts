@@ -415,7 +415,7 @@ test("random weeks of polling archive and prune frames consistently", async () =
           assert.ok(
             frames[i]!.captured_at - frames[i - 1]!.captured_at >=
               ARCHIVE_INTERVAL_MS,
-            "quiet frames are at least 15 minutes apart",
+            "quiet frames are at least ARCHIVE_INTERVAL_MS apart",
           );
     const sightings = db.select().from(cameraSightings).all();
     for (const frame of before.filter((f) => f.plow_count > 0))

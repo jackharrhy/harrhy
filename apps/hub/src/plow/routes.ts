@@ -7,8 +7,6 @@ export const plowRoutes = route({
   manageAction: post("/manage/action"),
   home: get("/"),
   replay: get("/replay"),
-  cameras: get("/cameras"),
-  cameraArchive: get("/cameras/:id"),
   live: get("/ws"),
   signup: post("/signup"),
   confirm: get("/confirm"),

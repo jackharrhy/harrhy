@@ -181,11 +181,11 @@ test("sightings take fresh on-road plows within 300 m, nearest first", () => {
   assert.ok(near[0]!.distanceM < near[1]!.distanceM);
 });
 
-test("archive cadence: every 15 minutes when quiet, every frame with a plow", () => {
+test("archive cadence: every 5 minutes when quiet, every frame with a plow", () => {
   assert.equal(shouldArchiveFrame(null, NOW, 0), true);
-  assert.equal(shouldArchiveFrame(NOW - 5 * 60_000, NOW, 0), false);
-  assert.equal(shouldArchiveFrame(NOW - 5 * 60_000, NOW, 1), true);
-  assert.equal(shouldArchiveFrame(NOW - 16 * 60_000, NOW, 0), true);
+  assert.equal(shouldArchiveFrame(NOW - 2 * 60_000, NOW, 0), false);
+  assert.equal(shouldArchiveFrame(NOW - 2 * 60_000, NOW, 1), true);
+  assert.equal(shouldArchiveFrame(NOW - 6 * 60_000, NOW, 0), true);
   assert.equal(
     frameKey("nl511:7", NOW),
     "plow/cameras/nl511_7/2026-12-22/120000.jpg",
@@ -292,7 +292,8 @@ test("CameraOrb syncs the registry, archives changed frames, and records plow si
   );
 
   // Same image (Last-Modified unchanged) is a cheap HEAD and stores nothing.
-  now += 5 * 60_000;
+  // Unchanged image 2 minutes later: HEAD only, no download.
+  now += 2 * 60_000;
   live = [];
   const gets = up.calls.filter((c) =>
     c.startsWith("GET https://511nl.ca/map/Cctv/"),
@@ -308,9 +309,9 @@ test("CameraOrb syncs the registry, archives changed frames, and records plow si
     gets,
   );
 
-  // A new image within 15 minutes and no plows: not archived.
+  // A new image within 5 minutes and no plows: not archived.
   up.setLastModified("Tue, 22 Dec 2026 12:04:00 GMT");
-  now += 5 * 60_000;
+  now += 2 * 60_000;
   assert.equal((await store.pollFrames()).stored, 0);
 
   // The feed breaks: stale, then offline after six failures; a new frame brings it back.

@@ -2,18 +2,11 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { createNodeSqlStorage } from "@harrhy/orbit";
-import {
-  buildDayHourBuckets,
-  buildMonthSummaries,
-  localDayBounds,
-  selectTimelapseFrames,
-  type ArchiveFrameItem,
-} from "../src/client/plow/camera-coverage.ts";
 import { parseAnnexBKeyframe } from "../src/client/plow/h264-viewer.tsx";
 import {
+  ARCHIVE_INTERVAL_MS,
   cameraLocalDay,
   frameKey,
-  NTV_ARCHIVE_INTERVAL_MS,
 } from "../src/feeds/cameras.ts";
 import {
   extractAnnexBKeyframeFromTs,
@@ -307,7 +300,7 @@ test("CameraOrb archives NTV H.264 keyframes, updates camera_daily_coverage, and
   assert.equal(second.stored, 0);
 
   // Advance past 5 minutes -> archived again.
-  now += NTV_ARCHIVE_INTERVAL_MS;
+  now += ARCHIVE_INTERVAL_MS;
   const third = await store.pollFrames();
   assert.equal(third.stored, 1);
 
@@ -322,91 +315,10 @@ test("CameraOrb archives NTV H.264 keyframes, updates camera_daily_coverage, and
   assert.equal(range.frames[0]!.content_type, "video/h264");
 });
 
-test("camera-coverage localDayBounds handles NST (-03:30) and NDT (-02:30) plus timelapse sampling", () => {
-  // Winter day (NST = UTC-03:30)
-  const winter = localDayBounds("2026-01-15");
-  assert.equal(winter.since, Date.UTC(2026, 0, 15, 3, 30, 0));
-  assert.equal(winter.until, Date.UTC(2026, 0, 16, 3, 29, 59, 999));
-
-  // Summer day (NDT = UTC-02:30)
-  const summer = localDayBounds("2026-07-15");
-  assert.equal(summer.since, Date.UTC(2026, 6, 15, 2, 30, 0));
-  assert.equal(summer.until, Date.UTC(2026, 6, 16, 2, 29, 59, 999));
-
-  const months = buildMonthSummaries([
-    {
-      day_local: "2026-12-22",
-      frame_count: 100,
-      plow_frame_count: 3,
-      first_at: 1000,
-      last_at: 2000,
-    },
-    {
-      day_local: "2026-12-23",
-      frame_count: 80,
-      plow_frame_count: 0,
-      first_at: 3000,
-      last_at: 4000,
-    },
-  ]);
-  assert.equal(months.length, 1);
-  assert.equal(months[0]!.coveredDays, 2);
-  assert.equal(months[0]!.totalFrames, 180);
-  assert.equal(months[0]!.coveragePct, Math.round((2 / 31) * 100));
-
-  const frames: ArchiveFrameItem[] = [
-    {
-      at: Date.UTC(2026, 0, 15, 11, 30, 0), // 08:00 NST
-      url: "/a",
-      plows: 0,
-      content_type: "video/h264",
-      bytes: 1000,
-    },
-    {
-      at: Date.UTC(2026, 0, 15, 15, 35, 0), // 12:05 NST
-      url: "/b",
-      plows: 1,
-      content_type: "video/h264",
-      bytes: 1000,
-    },
-    {
-      at: Date.UTC(2026, 0, 15, 20, 30, 0), // 17:00 NST
-      url: "/c",
-      plows: 0,
-      content_type: "video/h264",
-      bytes: 1000,
-    },
-  ];
-  const buckets = buildDayHourBuckets(frames);
-  assert.equal(buckets[8]!.count, 1);
-  assert.equal(buckets[12]!.plowCount, 1);
-  assert.equal(
-    selectTimelapseFrames(frames, "every_n", { everyN: 2 }).length,
-    2,
-  );
-  const noonPick = selectTimelapseFrames(frames, "daily_hour", {
-    targetHour: 12,
-  });
-  assert.equal(noonPick.length, 1);
-  assert.equal(noonPick[0]!.url, "/b");
-});
-
-test("Plow router serves /cameras directory, /cameras/:id detail, coverage & frames APIs", async () => {
+test("Plow router serves camera coverage & frames APIs uniformly across providers", async () => {
   const { fetch } = await setup();
 
-  const dirRes = await fetch("/cameras");
-  assert.equal(dirRes.status, 200);
-  const dirHtml = await dirRes.text();
-  assert.match(dirHtml, /Camera Archive/);
-  assert.match(dirHtml, /Foxtrap Route 1/);
-
-  const detailRes = await fetch("/cameras/nl511%3A7");
-  assert.equal(detailRes.status, 200);
-  const detailHtml = await detailRes.text();
-  assert.match(detailHtml, /plow-camera-archive-client\.js/);
-  assert.match(detailHtml, /Foxtrap Route 1/);
-
-  const missingRes = await fetch("/cameras/does-not-exist");
+  const missingRes = await fetch("/api/cameras/does-not-exist/coverage");
   assert.equal(missingRes.status, 404);
 
   const covRes = await fetch("/api/cameras/nl511%3A7/coverage");
