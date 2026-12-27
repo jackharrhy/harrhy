@@ -400,7 +400,9 @@ export function SitePreview(
           mix={css({
             width: "calc(100% - 32px)",
             maxWidth: "360px",
-            margin: "28px auto 32px",
+            margin: "0 auto",
+            padding: "28px 0 32px",
+            boxSizing: "border-box",
             textAlign: "left",
             fontFamily: "Arial, Helvetica, sans-serif",
             color: "#171717",
