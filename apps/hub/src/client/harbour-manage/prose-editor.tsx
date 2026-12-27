@@ -8,7 +8,7 @@ import {
   ref,
   type Handle,
 } from "remix/component";
-import { HARBOUR_MANAGE_CLIENT_URL } from "../../client/harbour-manage/media-cropper.ts";
+import { HARBOUR_MANAGE_CLIENT_URL } from "./media-cropper.ts";
 
 export interface WikiEntityOption {
   entity_id: string;

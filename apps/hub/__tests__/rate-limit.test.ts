@@ -5,7 +5,7 @@ import {
   checkRateLimit,
   clientRateLimitKey,
   resetRateLimits,
-} from "../src/rate-limit.ts";
+} from "../src/shared/rate-limit.ts";
 
 test("checkRateLimit allows up to limit and blocks subsequent requests until window expires", () => {
   resetRateLimits();

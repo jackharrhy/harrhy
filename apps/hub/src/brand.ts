@@ -1,5 +1,6 @@
 import { brandTileSvg, createBrandUrlHelpers } from "@harrhy/ui/brand-tile";
 import {
+  BASE_DOMAIN,
   BRANDS,
   SITE_BRAND_IDS,
   SITE_BRANDS,
@@ -18,6 +19,8 @@ export { type Brand, type SiteBrandId };
 export function brandIdFor(appId: string, siteId?: string): string {
   return siteId ? `hub:${siteId}` : `app:${appId}`;
 }
+
+export const API_ORIGIN = `https://${SITE_BRANDS["app:api"].subdomain}.${BASE_DOMAIN}`;
 
 export function siteBrand(id: SiteBrandId): Brand {
   return SITE_BRANDS[id];

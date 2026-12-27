@@ -28,7 +28,7 @@ import {
 } from "@harrhy/ui/studio";
 import { cleanTheme, extendTheme, tokens } from "@harrhy/ui/theme";
 import { css, type Handle, type RemixNode } from "remix/component";
-import { HarbourCopyButton } from "../../client/harbour-islands.tsx";
+import { CopyButtonIsland as HarbourCopyButton } from "../../client/ui-islands.tsx";
 import { DomainSwitcher } from "../domain-switcher.tsx";
 import type { ListWithCounts } from "../../orbs/lists/store.ts";
 import type {
@@ -37,7 +37,8 @@ import type {
 } from "../../orbs/plow/store.ts";
 import { plowRoutes } from "../../plow/routes.ts";
 import { displayAccountLabel } from "../../shared/account-labels.ts";
-import { SITE_TITLE, type PlowPublicSource } from "./shell.tsx";
+import type { PlowPublicSource } from "../../plow/sources.ts";
+import { SITE_TITLE } from "./styles.ts";
 
 export type PlowManageTab = "feeds" | "mailing-list" | "access" | "audit";
 

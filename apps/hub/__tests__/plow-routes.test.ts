@@ -3,15 +3,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { PdsSession } from "@harrhy/atproto";
 import { createNodeSqlStorage } from "@harrhy/orbit";
-import { createListsOutboxMailer } from "../src/orbs/lists/nightmail.ts";
+import { createListsOutboxMailer } from "../src/shared/nightmail.ts";
 import { createListsStore } from "../src/orbs/lists/store.ts";
 import { PLOW_API_ENDPOINTS, PLOW_INTERNAL_API } from "../src/plow/api-docs.ts";
 import { plowRoutes } from "../src/plow/routes.ts";
-import {
-  plowLegacyRedirect,
-  resolveHostTarget,
-  type HubEnv,
-} from "../src/env.ts";
+import type { HubEnv } from "../src/env.ts";
+import { plowLegacyRedirect, resolveHostTarget } from "../src/host-routing.ts";
 import { ROADS_CREDIT } from "../src/plow/roads.ts";
 import { frameKey } from "../src/feeds/cameras.ts";
 import { createPublicApiRouter } from "../src/routers/api.tsx";

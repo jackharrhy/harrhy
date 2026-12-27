@@ -1,7 +1,10 @@
 import type { WorldSource } from "@harrhy/worldview-renderer";
-import type { BspFormat } from "@harrhy/worldview-renderer/core";
 import type { MapsViewElement } from "@harrhy/worldview-renderer/element";
 import { clientEntry, css, ref, type Handle } from "remix/component";
+import type {
+  BspViewerProps,
+  SkyboxSide,
+} from "../../shared/artbin-viewer-types.ts";
 import {
   createRenderPerfTracker,
   reportClientError,
@@ -21,21 +24,6 @@ const helpStyle = css({
   position: "absolute",
   right: "0.625rem",
 });
-
-export type SkyboxSide = "rt" | "bk" | "lf" | "ft" | "up" | "dn";
-
-export type BspViewerProps = {
-  bspUrl: string;
-  paletteUrl?: string;
-  wadUrls?: string[];
-  walkabilityUrl?: string;
-  format?: BspFormat | null;
-  gameAssets?: Record<string, string>;
-  skybox?: Partial<Record<SkyboxSide, string>>;
-  sprites?: Record<string, string>;
-  sounds?: Record<string, string>;
-  height?: number;
-};
 
 export const BspViewer = clientEntry(
   `${ARTBIN_CLIENT_MODULE_URL}#BspViewer`,

@@ -5,36 +5,8 @@ import { css, type Handle, type RemixNode } from "remix/component";
 import { siteBrand } from "../../brand.ts";
 import { plowRoutes } from "../../plow/routes.ts";
 import { SocialMeta } from "../social-meta.tsx";
+import { SITE_TITLE } from "./styles.ts";
 
-export interface PlowPublicSource {
-  readonly id: string;
-  readonly name: string;
-  readonly center: [number, number];
-  readonly zoom: number;
-  readonly minCoverageZoom: number;
-  readonly homepage: string | null;
-  readonly health: string;
-  readonly lastSuccessAt: number | null;
-  readonly vehicleCount: number;
-  readonly depots: readonly {
-    name: string;
-    lng: number;
-    lat: number;
-    radiusM: number;
-  }[];
-}
-
-/** Data colours for vehicle types (shared with the client legend and map layers). */
-export const PLOW_TYPE_COLORS = [
-  { key: "plow", label: "Plow truck", color: "#2563eb" },
-  { key: "loader", label: "Loader", color: "#ea580c" },
-  { key: "grader", label: "Grader", color: "#16a34a" },
-  { key: "other", label: "Other", color: "#6b7280" },
-] as const;
-
-export const SITE_TITLE = "where the plow";
-export const SOURCE_URL =
-  "https://github.com/jackharrhy/harrhy/tree/main/apps/hub";
 const DESCRIPTION =
   "Real-time and historical snowplow tracker for Newfoundland: St. John's, Mount Pearl, Paradise, CBS, Torbay, Corner Brook, and Provincial routes.";
 
@@ -81,28 +53,6 @@ export function PlowShell(
 
 // ── Shared controls ─────────────────────────────────────────────────────
 
-export const segmentedStyles = css({
-  display: "flex",
-  border: `1px solid ${tokens.control.border}`,
-  borderRadius: tokens.control.radius,
-  overflow: "hidden",
-  "& button": {
-    flex: 1,
-    border: "none",
-    background: "transparent",
-    color: tokens.muted,
-    font: "inherit",
-    padding: `${space(0.75)} 0`,
-    cursor: "pointer",
-    minHeight: "2.25rem",
-  },
-  "& button[aria-pressed='true']": {
-    background: tokens.selectedSurface,
-    color: tokens.selectedInk,
-    fontWeight: 600,
-  },
-});
-
 /** Segmented-control buttons for initial SSR markup. */
 export function segmentButtons(
   attr: string,
@@ -120,33 +70,6 @@ export function segmentButtons(
     </button>
   ));
 }
-
-/** Smaller controls for the dense map dock and replay studio. */
-export const compactStyles = css({
-  fontSize: "0.8125rem",
-  "--hui-control-height": "1.875rem",
-  "--hui-control-padding": `0 ${space(0.75)}`,
-  "& [role=group] button": {
-    minHeight: "1.875rem",
-    padding: `0 ${space(0.5)}`,
-    fontSize: "0.8125rem",
-  },
-});
-
-export const sectionLabel = {
-  fontSize: "0.7rem",
-  letterSpacing: "0.06em",
-  textTransform: "uppercase",
-  color: tokens.muted,
-} as const;
-
-export const mutedStyles = css({
-  color: tokens.muted,
-  fontSize: "0.8125rem",
-  margin: 0,
-});
-
-export const growStyles = css({ flex: 1 });
 
 // ── Simple pages ────────────────────────────────────────────────────────
 

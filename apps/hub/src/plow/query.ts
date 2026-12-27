@@ -3,12 +3,12 @@ import type {
   PlowSourceStateRow,
 } from "../orbs/plow/source-store.ts";
 import type { PlowLiveVehicleRow } from "../orbs/plow/store.ts";
-import type { PlowPublicSource } from "../views/plow/index.ts";
 import type { PlowBbox, PlowTrail } from "./coverage.ts";
 import {
   depotAt,
   getPlowSource,
   PLOW_SOURCES,
+  type PlowPublicSource,
   type PlowSourceConfig,
 } from "./sources.ts";
 

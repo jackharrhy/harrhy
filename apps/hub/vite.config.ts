@@ -25,6 +25,7 @@ export default defineConfig({
             "site-editor-client": "src/client/site-editor-client.ts",
             "harbour-client": "src/client/harbour-client.ts",
             "harbour-islands": "src/client/harbour-islands.tsx",
+            "ui-islands": "src/client/ui-islands.tsx",
             "harbour-manage-client": "src/client/harbour-manage-client.ts",
             "eightmb-client": "src/plugins/8mb/client/main.ts",
             "ref-canvas-client": "src/plugins/ref/client.tsx",

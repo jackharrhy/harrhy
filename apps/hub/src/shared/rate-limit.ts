@@ -1,4 +1,4 @@
-import { clientAddress } from "./telemetry-enrichment.ts";
+import { clientAddress } from "./request-ip.ts";
 
 export const MAX_KEYS = 10_000;
 

@@ -16,6 +16,7 @@
         "src/client/garden-client.ts",
         "src/client/harbour-client.ts",
         "src/client/harbour-islands.tsx",
+        "src/client/ui-islands.tsx",
         "src/client/site-editor-client.ts",
         "src/client/harbour-manage-client.ts",
         "src/plugins/8mb/client/main.ts",

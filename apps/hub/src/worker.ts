@@ -3,16 +3,15 @@ import { installInspect } from "@harrhy/orbit/inspect";
 import { handleOrbsApi, isOrbsApiPath } from "./routers/orbs-api.ts";
 import { handleOrbsMcp } from "./routers/orbs-mcp.ts";
 import { serveWellKnown } from "./routers/well-known.ts";
-import { brandedErrorPage, isBareError, wantsHtml } from "./error-page.ts";
+import {
+  brandedErrorPage,
+  isBareError,
+  wantsHtml,
+} from "./views/error-page.ts";
 import { brandIdFor, serveBrandIcon } from "./brand.ts";
 import { createHubContext, reveal, type HubContext } from "./context.ts";
-import {
-  hubCrossOriginGuard,
-  plowLegacyRedirect,
-  resolveHostTarget,
-  resolveHubEnv,
-  type HubEnv,
-} from "./env.ts";
+import { hubCrossOriginGuard, resolveHubEnv, type HubEnv } from "./env.ts";
+import { plowLegacyRedirect, resolveHostTarget } from "./host-routing.ts";
 import { fireCheck } from "./fire/guard.ts";
 import { runHubRequestLog } from "./logging.ts";
 import { HUB_APPS, type HubAppContext } from "./routers/app-registry.tsx";

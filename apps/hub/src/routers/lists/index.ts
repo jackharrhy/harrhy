@@ -1,12 +1,8 @@
 import { readSessionFromRequest, type PdsSession } from "@harrhy/atproto";
 import { createRouter, type Action, type RequestContext } from "remix/router";
-import {
-  buildSubdomainOrigin,
-  getListsOrbStub,
-  getSessionSecret,
-  type HubEnv,
-} from "../../env.ts";
-import type { ListsOutboxMessage } from "../../orbs/lists/nightmail.ts";
+import { getListsOrbStub, getSessionSecret, type HubEnv } from "../../env.ts";
+import { buildSubdomainOrigin } from "../../host-routing.ts";
+import type { ListsOutboxMessage } from "../../shared/nightmail.ts";
 import type {
   DraftCampaignInput,
   GrantListsAccessInput,

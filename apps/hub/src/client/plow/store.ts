@@ -4,7 +4,7 @@ import {
   recallStorage,
   rememberStorage,
 } from "@harrhy/orbit/remix";
-import type { PlowPublicSource } from "../../views/plow/index.ts";
+import type { PlowPublicSource } from "../../plow/sources.ts";
 import type { PlowSearchResult } from "./search.tsx";
 import type { StreetsColour } from "./streets.tsx";
 

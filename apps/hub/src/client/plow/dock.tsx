@@ -20,7 +20,7 @@ import {
   growStyles,
   mutedStyles,
   segmentedStyles,
-} from "../../views/plow/shell.tsx";
+} from "../../views/plow/styles.ts";
 import type { CoveragePreset, CoverageStyle, PlowStore } from "./store.ts";
 
 const COVERAGE_PRESETS: readonly [CoveragePreset, string][] = [

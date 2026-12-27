@@ -31,7 +31,7 @@ import {
   createListsOutboxMailer,
   type ListsMailer,
   type ListsOutboxMessage,
-} from "./nightmail.ts";
+} from "../../shared/nightmail.ts";
 
 const LISTS_SYSTEM_ID = "lists";
 const CONFIRMATION_COOLDOWN_MS = 5 * 60_000;

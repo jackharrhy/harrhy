@@ -2,16 +2,14 @@ import { CodeBlock } from "@harrhy/ui/code";
 import { Input } from "@harrhy/ui/native";
 import { space } from "@harrhy/ui/styles";
 import { css, type Handle } from "remix/component";
-import {
-  BspViewer,
-  type BspViewerProps,
-} from "../../client/artbin/bsp-viewer.tsx";
+import { BspViewer } from "../../client/artbin/bsp-viewer.tsx";
 import { InfiniteFiles } from "../../client/artbin/infinite-files.tsx";
-import {
-  ModelViewer,
-  type ModelViewerProps,
-} from "../../client/artbin/model-viewer.tsx";
-import { HarbourCopyButton } from "../../client/harbour-islands.tsx";
+import { ModelViewer } from "../../client/artbin/model-viewer.tsx";
+import type {
+  BspViewerProps,
+  ModelViewerProps,
+} from "../../shared/artbin-viewer-types.ts";
+import { CopyButtonIsland as HarbourCopyButton } from "../../client/ui-islands.tsx";
 import type {
   ArtbinBreadcrumb,
   ArtbinFileDetail,

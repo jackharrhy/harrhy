@@ -10,7 +10,7 @@ import { ContentDisposition } from "remix/headers/content-disposition";
 import {
   parseTechEvidence,
   type HarbourTechEvidence,
-} from "../../lib/harbour-tech-icons.ts";
+} from "../../shared/harbour-tech-icons.ts";
 import { parseUserAgent } from "../../telemetry-enrichment.ts";
 import type {
   EnrichedHarbourEntity,

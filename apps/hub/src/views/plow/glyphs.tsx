@@ -2,7 +2,7 @@ import { space } from "@harrhy/ui/spacing";
 import { tokens } from "@harrhy/ui/theme";
 import { css, type RemixNode } from "remix/component";
 import { BUS_LATE } from "../../feeds/transit.ts";
-import { PLOW_TYPE_COLORS, sectionLabel } from "./shell.tsx";
+import { PLOW_TYPE_COLORS, sectionLabel } from "./styles.ts";
 
 export const rowStyles = css({
   display: "flex",

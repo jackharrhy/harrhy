@@ -15,11 +15,8 @@ import {
   type HarbourHrefBuilder,
 } from "../helpers.ts";
 import { HarbourJobsOverflowMenu, JobRow } from "../jobs.tsx";
-import {
-  HarbourPageHeader,
-  HarbourRichEditor,
-  RecordThumb,
-} from "../shell.tsx";
+import { HarbourRichEditor } from "../../../client/harbour-manage/prose-editor.tsx";
+import { HarbourPageHeader, RecordThumb } from "../shell.tsx";
 import {
   dialogFooterStyles,
   emptyStateStyles,

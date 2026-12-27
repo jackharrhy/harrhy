@@ -6,7 +6,7 @@ import {
   getBundledTechIconSrc,
   isTechEvidenceStale,
   type HarbourTechEvidence,
-} from "../../lib/harbour-tech-icons.ts";
+} from "../../shared/harbour-tech-icons.ts";
 import type {
   EnrichedHarbourEntity,
   EnrichedHarbourEvent,

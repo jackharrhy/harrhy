@@ -6,7 +6,7 @@ import {
   OrbAuthError,
   OrbLockedColumnError,
 } from "@harrhy/orbit";
-import { resolveHostTarget } from "../src/env.ts";
+import { resolveHostTarget } from "../src/host-routing.ts";
 import { HARBOUR_OPERATIONS } from "../src/orbs/harbour-ops.gen.ts";
 import {
   createHarbourStore,

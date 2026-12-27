@@ -3,7 +3,7 @@ import { StudioEditorDialog } from "@harrhy/ui/studio";
 import type { Handle } from "remix/component";
 import type { HarbourManageSnapshot } from "../../orbs/harbour/store/index.ts";
 import { HarbourEntityPicker } from "../harbour/entity-picker.tsx";
-import { HarbourImageField } from "../harbour/media-cropper.tsx";
+import { HarbourImageField } from "../../client/harbour-manage/media-cropper-field.tsx";
 import {
   formatShortDate,
   resolveImageSrc,

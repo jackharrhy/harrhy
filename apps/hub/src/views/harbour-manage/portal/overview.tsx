@@ -6,18 +6,15 @@ import type {
   EnrichedHarbourEntity,
   EnrichedHarbourEvent,
 } from "../../../orbs/harbour/store/index.ts";
-import { HarbourImageField } from "../../harbour/media-cropper.tsx";
+import { HarbourImageField } from "../../../client/harbour-manage/media-cropper-field.tsx";
+import { HarbourRichEditor } from "../../../client/harbour-manage/prose-editor.tsx";
 import {
   formatDateTime,
   toDatetimeLocalValue,
   type HarbourHrefBuilder,
   type HarbourPortalTab,
 } from "../helpers.ts";
-import {
-  HarbourPageHeader,
-  HarbourRichEditor,
-  RecordThumb,
-} from "../shell.tsx";
+import { HarbourPageHeader, RecordThumb } from "../shell.tsx";
 import {
   dialogFooterStyles,
   emptyStateStyles,

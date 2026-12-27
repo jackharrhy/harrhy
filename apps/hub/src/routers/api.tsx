@@ -21,10 +21,8 @@ import {
   parseTimestamp,
   validateApiUserAgent,
 } from "../api/rest.ts";
-import { brandOrigin } from "../brand.ts";
+import { API_ORIGIN, brandOrigin } from "../brand.ts";
 import {
-  API_ORIGIN,
-  buildSubdomainOrigin,
   createPlowColdBucket,
   getCameraStub,
   getClosuresStub,
@@ -38,6 +36,7 @@ import {
   getWeatherStub,
   type HubEnv,
 } from "../env.ts";
+import { buildSubdomainOrigin } from "../host-routing.ts";
 import {
   CAMERA_CREDIT,
   CAMERA_TIMEZONE,
@@ -86,9 +85,9 @@ import {
   type RoadReport,
   ROADS_CREDIT,
 } from "../plow/roads.ts";
-import { checkRateLimit, clientRateLimitKey } from "../rate-limit.ts";
+import { checkRateLimit, clientRateLimitKey } from "../shared/rate-limit.ts";
+import { PlowApiPage } from "../views/api-docs.tsx";
 import { renderHtml } from "../views/html.ts";
-import { PlowApiPage } from "../views/plow/index.ts";
 import { cachedJson, edgeCached } from "../api/http-cache.ts";
 import { createPlowMcpHandler } from "../plow/mcp.ts";
 import {

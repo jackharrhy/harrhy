@@ -1,8 +1,4 @@
-export {
-  PlowMessagePage,
-  PlowUnsubscribePage,
-  type PlowPublicSource,
-} from "./shell.tsx";
+export { PlowMessagePage, PlowUnsubscribePage } from "./shell.tsx";
 export { PlowMapPage } from "./map.tsx";
 export {
   PlowManageForbidden,
@@ -10,5 +6,4 @@ export {
   resolvePlowManageTab,
   type PlowManageTab,
 } from "./manage.tsx";
-export { PlowApiPage } from "./api-docs.tsx";
 export { PlowReplayPage } from "./replay.tsx";

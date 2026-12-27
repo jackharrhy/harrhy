@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveHostTarget } from "../src/env.ts";
+import { resolveHostTarget } from "../src/host-routing.ts";
 import { createUiShowcaseRouter } from "../src/routers/ui-showcase.tsx";
 
 test("Hub UI Showcase routes ui.* host and renders real @harrhy/ui stories & prototypes", async () => {

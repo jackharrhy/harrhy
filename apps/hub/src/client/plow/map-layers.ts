@@ -1,6 +1,6 @@
 /** Base MapLibre GeoJSON sources, arrow icons, and layer definitions for Where the Plow. */
 import type maplibregl from "maplibre-gl";
-import type { PlowPublicSource } from "../../views/plow/index.ts";
+import type { PlowPublicSource } from "../../plow/sources.ts";
 import type { PlowTypeDef, PlowTypeKey } from "./store.ts";
 
 export interface PointFeature {

@@ -21,7 +21,7 @@ import { createPlowStore } from "../src/orbs/plow/store.ts";
 import { createOutboxMailer } from "../src/plow/nightmail.ts";
 import { plowRoutes } from "../src/plow/routes.ts";
 import { getPlowSource } from "../src/plow/sources.ts";
-import { resetRateLimits } from "../src/rate-limit.ts";
+import { resetRateLimits } from "../src/shared/rate-limit.ts";
 import {
   createPlowRouter,
   handlePlowRequest,

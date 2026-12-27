@@ -1,7 +1,7 @@
 import {
   parseTechEvidence,
   type HarbourTechEvidence,
-} from "./harbour-tech-icons.ts";
+} from "../../shared/harbour-tech-icons.ts";
 
 export interface ScannableTechnology {
   entity_id: string;

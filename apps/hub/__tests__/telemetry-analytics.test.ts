@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { analyticsPlugin } from "../src/plugins/analytics/index.tsx";
+import { clientAddress } from "../src/shared/request-ip.ts";
 import {
-  clientAddress,
   computeDailyVisitorHash,
   extractGeoFields,
   extractRefererHost,

@@ -1,7 +1,7 @@
 import { jsonResponse } from "@harrhy/orbit/http";
 import { warnCurrentLog } from "../../logging.ts";
 import { ListsError } from "../../orbs/lists/store.ts";
-import { clientAddress } from "../../telemetry-enrichment.ts";
+import { clientAddress } from "../../shared/request-ip.ts";
 import { renderHtml } from "../../views/html.ts";
 import {
   ListsDirectoryPage,

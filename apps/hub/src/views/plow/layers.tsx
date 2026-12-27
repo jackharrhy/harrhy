@@ -38,11 +38,8 @@ import {
   snowKeyStyles,
   toggleGridStyles,
 } from "./glyphs.tsx";
-import {
-  growStyles,
-  PLOW_TYPE_COLORS,
-  type PlowPublicSource,
-} from "./shell.tsx";
+import type { PlowPublicSource } from "../../plow/sources.ts";
+import { growStyles, PLOW_TYPE_COLORS } from "./styles.ts";
 
 function layerGroup(
   key: string,

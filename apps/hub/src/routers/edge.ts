@@ -1,9 +1,10 @@
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
-import { isDevLocalPds, resolveHostTarget, type HubEnv } from "../env.ts";
+import { isDevLocalPds, type HubEnv } from "../env.ts";
+import { resolveHostTarget } from "../host-routing.ts";
 import { parseHubSiteId } from "../shared/sites.ts";
 import { serveR2SiteAsset } from "../site-adapter.ts";
-import { clientAddress } from "../telemetry-enrichment.ts";
+import { clientAddress } from "../shared/request-ip.ts";
 import { HUB_APPS } from "./app-registry.tsx";
 
 const VITALS_RATE_LIMIT_MAX = 120;

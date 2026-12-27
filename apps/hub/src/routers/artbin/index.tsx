@@ -16,15 +16,14 @@ import { createRouter } from "remix/router";
 import { form, get, post, route } from "remix/routes";
 import type { HubContext } from "../../context.ts";
 import {
-  buildSubdomainOrigin,
   getArtbinOrbStub,
-  getCookieDomain,
   getLocalDomain,
   getOperatorDid,
   getSessionSecret,
   type HubEnv,
 } from "../../env.ts";
-import { wantsHtml } from "../../error-page.ts";
+import { buildSubdomainOrigin, getCookieDomain } from "../../host-routing.ts";
+import { wantsHtml } from "../../views/error-page.ts";
 import {
   ARTBIN_FILE_KINDS,
   detectMimeType,
@@ -81,8 +80,10 @@ import {
   extractWadTexturePng,
   tryInspectWadBuffer,
 } from "../../orbs/artbin/wad.ts";
-import type { BspViewerProps } from "../../client/artbin/bsp-viewer.tsx";
-import type { ModelViewerProps } from "../../client/artbin/model-viewer.tsx";
+import type {
+  BspViewerProps,
+  ModelViewerProps,
+} from "../../shared/artbin-viewer-types.ts";
 import {
   ArtbinErrorPage,
   ArtbinFilePage,

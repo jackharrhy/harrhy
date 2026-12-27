@@ -4,13 +4,13 @@ import {
   formatTechEvidenceTooltip,
   isTechEvidenceStale,
   TWO_YEARS_MS,
-} from "../src/lib/harbour-tech-icons.ts";
+} from "../src/shared/harbour-tech-icons.ts";
 import {
   buildJobTechEvidenceJson,
   scanJobForTechnologies,
   shouldUpdateTechEvidence,
   type ScannableTechnology,
-} from "../src/lib/harbour-tech-scanner.ts";
+} from "../src/orbs/harbour/tech-scanner.ts";
 
 const SAMPLE_TECHS: ScannableTechnology[] = [
   { entity_id: "t-ts", entity_slug: "typescript", entity_name: "TypeScript" },

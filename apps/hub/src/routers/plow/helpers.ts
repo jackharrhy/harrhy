@@ -3,7 +3,7 @@ import { cachedJson } from "../../api/http-cache.ts";
 import { FEED_USER_AGENT } from "../../feeds/fetch.ts";
 import type { PlowRequestContext } from "../../orbs/plow/store.ts";
 import type { RoadReport } from "../../plow/roads.ts";
-import { clientAddress } from "../../telemetry-enrichment.ts";
+import { clientAddress } from "../../shared/request-ip.ts";
 
 /** `cachedJson`, or a no-store 502 when the data can't be read. */
 export async function jsonOr502(

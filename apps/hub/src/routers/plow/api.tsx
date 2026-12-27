@@ -1,6 +1,6 @@
 import { FEED_USER_AGENT } from "../../feeds/fetch.ts";
 import { jsonResponse } from "@harrhy/orbit/http";
-import { PLOW_ORIGIN } from "../../env.ts";
+import { PLOW_ORIGIN } from "../../host-routing.ts";
 import { PLOW_API_GROUPS, PLOW_API_NOTICE } from "../../plow/api-docs.ts";
 import {
   CAMERA_CREDIT,
@@ -15,9 +15,9 @@ import {
   RADAR_KEY_PREFIX,
   radarTileSourceUrl,
 } from "../../feeds/weather.ts";
+import { checkRateLimit, clientRateLimitKey } from "../../shared/rate-limit.ts";
+import { PlowApiPage } from "../../views/api-docs.tsx";
 import { renderHtml } from "../../views/html.ts";
-import { PlowApiPage } from "../../views/plow/index.ts";
-import { checkRateLimit, clientRateLimitKey } from "../../rate-limit.ts";
 import { cachedJson, edgeCached } from "../../api/http-cache.ts";
 import {
   LIVE_CACHE_CONTROL,

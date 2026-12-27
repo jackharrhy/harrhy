@@ -14,14 +14,14 @@ import type {
 } from "@harrhy/teacms/site-orb";
 import type { GardenNote } from "./shared/garden.ts";
 import { getSiteKit, type SiteChrome } from "./shared/sites.ts";
+import { resolveSiteAtprotoSync } from "./atproto-sync.ts";
 import {
-  buildSubdomainOrigin,
   getOperatorDid,
   getSiteMediaBucket,
-  resolveSiteAtprotoSync,
   siteMediaKey,
   type HubEnv,
 } from "./env.ts";
+import { buildSubdomainOrigin } from "./host-routing.ts";
 import { currentLog } from "@harrhy/logger";
 import {
   peer,

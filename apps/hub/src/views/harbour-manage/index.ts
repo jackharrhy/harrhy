@@ -1,7 +1,6 @@
 export * from "./access.tsx";
 export * from "./audit.tsx";
 export * from "./entities.tsx";
-export * from "./entity-form.tsx";
 export * from "./events.tsx";
 export * from "./helpers.ts";
 export * from "./imports.tsx";
@@ -11,6 +10,5 @@ export * from "./news.tsx";
 export * from "./overview.tsx";
 export * from "./page.tsx";
 export * from "./portal/index.tsx";
-export * from "./prose-editor.tsx";
 export * from "./shell.tsx";
 export * from "./styles.ts";

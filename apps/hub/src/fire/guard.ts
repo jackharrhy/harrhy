@@ -1,5 +1,5 @@
 import { getFireOrbStub, type HubEnv } from "../env.ts";
-import { clientAddress } from "../telemetry-enrichment.ts";
+import { clientAddress } from "../shared/request-ip.ts";
 import { ipKey, parseIp } from "./ip.ts";
 import type { FireSnapshot } from "./snapshot.ts";
 import { lookup } from "./table.ts";

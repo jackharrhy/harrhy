@@ -11,7 +11,7 @@ import {
   createListsOutboxMailer,
   type ListsMailer,
   type ListsOutboxMessage,
-} from "./nightmail.ts";
+} from "../../shared/nightmail.ts";
 import {
   createListsStore,
   type DraftCampaignInput,

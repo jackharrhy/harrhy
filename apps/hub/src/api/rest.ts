@@ -1,5 +1,5 @@
 import { jsonResponse } from "@harrhy/orbit/http";
-import { API_ORIGIN } from "../env.ts";
+import { API_ORIGIN } from "../brand.ts";
 import { isCustomApiUserAgent } from "../telemetry-enrichment.ts";
 
 export function apiError(

@@ -13,7 +13,7 @@ import {
   createCropStageController,
   HARBOUR_MANAGE_CLIENT_URL,
   type CropBg,
-} from "../../client/harbour-manage/media-cropper.ts";
+} from "./media-cropper.ts";
 
 type HarbourCropAspect = "square" | "wide";
 type HarbourPreviewMode = "company" | "person" | "event" | "news";

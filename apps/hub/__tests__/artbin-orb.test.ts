@@ -5,7 +5,8 @@ import test from "node:test";
 import type { PdsSession } from "@harrhy/atproto";
 import { createNodeSqlStorage, OrbAuthError } from "@harrhy/orbit";
 import { createHubContext } from "../src/context.ts";
-import { resolveHostTarget, type HubEnv } from "../src/env.ts";
+import type { HubEnv } from "../src/env.ts";
+import { resolveHostTarget } from "../src/host-routing.ts";
 import { createArtbinStore } from "../src/orbs/artbin/store.ts";
 import { HUB_APPS } from "../src/routers/app-registry.tsx";
 import {

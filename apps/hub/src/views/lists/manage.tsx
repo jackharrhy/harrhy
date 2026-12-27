@@ -31,8 +31,8 @@ import {
 } from "@harrhy/ui/studio";
 import { cleanTheme } from "@harrhy/ui/theme";
 import type { Handle, RemixNode } from "remix/component";
-import { campaignBodyToBlockHtml } from "../../orbs/lists/nightmail.ts";
-import { HarbourCopyButton } from "../../client/harbour-islands.tsx";
+import { campaignBodyToBlockHtml } from "../../shared/nightmail.ts";
+import { CopyButtonIsland as HarbourCopyButton } from "../../client/ui-islands.tsx";
 import { DomainSwitcher } from "../domain-switcher.tsx";
 import type {
   EnrichedListSubscription,

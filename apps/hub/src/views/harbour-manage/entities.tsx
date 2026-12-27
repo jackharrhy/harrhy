@@ -12,17 +12,17 @@ import {
   formatTechCategory,
   getBundledTechIconSrc,
   TECH_CATEGORY_META,
-} from "../../lib/harbour-tech-icons.ts";
+} from "../../shared/harbour-tech-icons.ts";
 import type {
   EnrichedHarbourEntity,
   HarbourManageSnapshot,
 } from "../../orbs/harbour/store/index.ts";
-import { HarbourImageField } from "../harbour/media-cropper.tsx";
 import {
   HarbourEntityDescriptionField,
   HarbourEntityKindFields,
   type BuilderEntityOption,
-} from "./entity-form.tsx";
+} from "../../client/harbour-manage/entity-form-fields.tsx";
+import { HarbourImageField } from "../../client/harbour-manage/media-cropper-field.tsx";
 import {
   ENTITY_KIND_TABS,
   formatEntityKind,

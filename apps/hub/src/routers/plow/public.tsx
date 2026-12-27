@@ -2,11 +2,11 @@ import { z } from "@harrhy/orbit";
 import { jsonResponse } from "@harrhy/orbit/http";
 import { redirect } from "remix/response/redirect";
 import { brandOrigin } from "../../brand.ts";
-import { PLOW_ORIGIN } from "../../env.ts";
+import { PLOW_ORIGIN } from "../../host-routing.ts";
 import { ListsError } from "../../orbs/lists/store.ts";
 import { plowLlmsTxt } from "../../plow/api-docs.ts";
 import { plowRoutes } from "../../plow/routes.ts";
-import { checkRateLimit, clientRateLimitKey } from "../../rate-limit.ts";
+import { checkRateLimit, clientRateLimitKey } from "../../shared/rate-limit.ts";
 import { renderHtml } from "../../views/html.ts";
 import {
   PlowMapPage,

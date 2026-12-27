@@ -1,173 +1,22 @@
 import { Button, Input, Stack } from "@harrhy/ui/native";
-import { space } from "@harrhy/ui/spacing";
-import { tokens } from "@harrhy/ui/theme";
-import { css, type Handle } from "remix/component";
+import type { Handle } from "remix/component";
 import { PlowAddressSearch } from "../../client/plow/search.tsx";
 import { plowRoutes } from "../../plow/routes.ts";
+import { PlowShell, segmentButtons } from "./shell.tsx";
 import {
   compactStyles,
+  fieldRowStyles,
+  frameFooterStyles,
+  frameStyles,
   mutedStyles,
-  PlowShell,
-  sectionLabel,
-  segmentButtons,
   segmentedStyles,
+  sideStyles,
   SITE_TITLE,
-} from "./shell.tsx";
-
-export const studioStyles = css({
-  position: "fixed",
-  inset: 0,
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr) 22rem",
-  "@media (max-width: 860px)": {
-    position: "static",
-    display: "flex",
-    flexDirection: "column",
-  },
-});
-
-export const stageStyles = css({
-  display: "flex",
-  flexDirection: "column",
-  minHeight: 0,
-  background: "#e4e2dc",
-});
-
-export const stageBodyStyles = css({
-  flex: 1,
-  minHeight: 0,
-  display: "grid",
-  placeItems: "center",
-  padding: space(1.5),
-  "@media (max-width: 860px)": { padding: space(1) },
-});
-
-export const frameStyles = css({
-  position: "relative",
-  width: "100%",
-  maxHeight: "100%",
-  aspectRatio: "16 / 9",
-  maxWidth: "100%",
-  boxShadow: tokens.overlayShadow,
-  overflow: "hidden",
-  background: tokens.canvas,
-  "& #replay-map": { position: "absolute", left: 0, right: 0, top: 0 },
-  "& canvas#replay-canvas": {
-    position: "absolute",
-    zIndex: 5,
-    inset: 0,
-    width: "100%",
-    height: "100%",
-  },
-  "& [hidden]": { display: "none !important" },
-});
-
-export const frameFooterStyles = css({
-  position: "absolute",
-  left: 0,
-  right: 0,
-  bottom: 0,
-  background: tokens.surface,
-  borderTop: `1px solid ${tokens.border}`,
-  color: tokens.muted,
-  display: "flex",
-  alignItems: "center",
-  padding: `0 ${space(1.5)}`,
-  fontSize: "0.75rem",
-});
-
-export const transportStyles = css({
-  display: "flex",
-  alignItems: "center",
-  gap: space(1),
-  padding: `${space(0.75)} ${space(1.5)}`,
-  borderTop: `1px solid ${tokens.border}`,
-  background: tokens.surface,
-  "& input[type=range]": { flex: 1, minWidth: 0 },
-  "& [data-time]": {
-    fontVariantNumeric: "tabular-nums",
-    minWidth: "11rem",
-    textAlign: "right",
-  },
-  "@media (max-width: 860px)": {
-    flexWrap: "wrap",
-    "& [data-time]": {
-      minWidth: 0,
-      width: "100%",
-      textAlign: "left",
-      order: 3,
-    },
-  },
-});
-
-export const sideStyles = css({
-  overflowY: "auto",
-  borderLeft: `1px solid ${tokens.border}`,
-  background: tokens.surface,
-  padding: space(1.5),
-  display: "flex",
-  flexDirection: "column",
-  gap: space(1.25),
-  "--hui-space": space(1),
-  "& h1": { margin: 0, fontSize: "1rem" },
-  "& > section": {
-    borderTop: `1px solid ${tokens.border}`,
-    paddingTop: space(1.25),
-  },
-  "& input, & select": { fontSize: "0.8125rem" },
-  "& h2": { margin: `0 0 ${space(0.625)}`, ...sectionLabel },
-  "& header p": { margin: `${space(0.25)} 0 0`, opacity: 0.8 },
-  "& a": { color: tokens.accent },
-  "& [hidden]": { display: "none !important" },
-  "& > *": { flexShrink: 0 },
-  "@media (max-width: 860px)": {
-    borderLeft: "none",
-    borderTop: `1px solid ${tokens.border}`,
-  },
-});
-
-export const visitListStyles = css({
-  listStyle: "none",
-  margin: 0,
-  padding: 0,
-  display: "flex",
-  flexDirection: "column",
-  gap: space(0.5),
-  maxHeight: "14rem",
-  overflowY: "auto",
-  "& button": {
-    width: "100%",
-    textAlign: "left",
-    background: tokens.hoverSurface,
-    border: `1px solid ${tokens.border}`,
-    borderRadius: tokens.control.radius,
-    color: tokens.ink,
-    font: "inherit",
-    padding: `${space(0.75)} ${space(1)}`,
-    cursor: "pointer",
-  },
-  "& small": { display: "block", color: tokens.muted },
-});
-
-export const fieldRowStyles = css({
-  display: "grid",
-  gridTemplateColumns: "1fr",
-  gap: space(0.5),
-  "& label": {
-    display: "grid",
-    gridTemplateColumns: "2.25rem minmax(0, 1fr)",
-    alignItems: "center",
-    gap: space(0.5),
-    fontSize: "0.75rem",
-    color: tokens.muted,
-  },
-  "& input": { minWidth: 0, width: "100%", boxSizing: "border-box" },
-});
-
-export const progressStyles = css({
-  width: "100%",
-  accentColor: tokens.accent,
-});
+  stageBodyStyles,
+  stageStyles,
+  studioStyles,
+  transportStyles,
+} from "./styles.ts";
 
 export function PlowReplayPage(_handle: Handle) {
   return () => (

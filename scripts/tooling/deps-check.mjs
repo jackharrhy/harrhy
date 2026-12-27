@@ -59,15 +59,28 @@ function stripComments(source) {
 }
 
 const IMPORT_RE =
-  /(?:^|\n)\s*(?:import|export)\s+(type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/g;
+  /(?:^|\n)\s*(?:import|export)\s+(type\s+)?([\s\S]*?\s+from\s+)?["']([^"']+)["']/g;
+
+function isAllInlineTypeClause(clause) {
+  if (!clause) return false;
+  const trimmed = clause.replace(/\s+from\s+$/, "").trim();
+  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return false;
+  const body = trimmed.slice(1, -1).trim();
+  if (!body) return false;
+  const parts = body
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts.length > 0 && parts.every((p) => /^type\s+/.test(p));
+}
 
 function extractImports(filePath) {
   const raw = fs.readFileSync(filePath, "utf8");
   const clean = stripComments(raw);
   const edges = [];
   for (const match of clean.matchAll(IMPORT_RE)) {
-    const isTypeOnly = Boolean(match[1]);
-    const spec = match[2];
+    const isTypeOnly = Boolean(match[1]) || isAllInlineTypeClause(match[2]);
+    const spec = match[3];
     if (!spec.startsWith(".")) continue;
     const resolved = resolveRelative(filePath, spec);
     if (resolved) {
@@ -169,6 +182,41 @@ function hubSubdomain(relPath, layer, dirsOnly = false) {
 
 const ROUTER_DISPATCHERS = new Set(["app-registry", "edge"]);
 const SHARED_ROUTER_HELPERS = new Set(["operator", "orbs-rpc"]);
+const HUB_DOMAIN_LAYERS = new Set([
+  "orbs",
+  "plow",
+  "fourm",
+  "feeds",
+  "fire",
+  "api",
+  "shared",
+]);
+const HUB_SERVER_ROOT_FILES = new Set([
+  "apps/hub/src/env.ts",
+  "apps/hub/src/atproto-sync.ts",
+  "apps/hub/src/host-routing.ts",
+  "apps/hub/src/context.ts",
+  "apps/hub/src/logging.ts",
+  "apps/hub/src/site-adapter.ts",
+  "apps/hub/src/telemetry-enrichment.ts",
+  "apps/hub/src/worker.ts",
+]);
+const INFRA_SERVER_FILES = new Set([
+  "apps/infra/src/store.ts",
+  "apps/infra/src/orb.ts",
+  "apps/infra/src/router.tsx",
+  "apps/infra/src/worker.ts",
+  "apps/infra/src/auth.ts",
+  "apps/infra/src/mcp.ts",
+  "apps/infra/src/mmdb.ts",
+]);
+
+function hubTopLayer(relPath) {
+  const prefix = "apps/hub/src/";
+  if (!relPath.startsWith(prefix)) return null;
+  const parts = relPath.slice(prefix.length).split("/");
+  return parts.length > 1 ? parts[0] : "(root)";
+}
 
 function checkBoundaries(adj) {
   const violations = [];
@@ -176,12 +224,19 @@ function checkBoundaries(adj) {
   for (const [from, edges] of adj.entries()) {
     const fromRouter = hubSubdomain(from, "routers");
     const fromOrb = hubSubdomain(from, "orbs", true);
+    const fromHubLayer = hubTopLayer(from);
     const isHubView = from.startsWith("apps/hub/src/views/");
     const isHubClient = from.startsWith("apps/hub/src/client/");
+    const isInfraClient =
+      from.startsWith("apps/infra/src/client/") ||
+      from.startsWith("apps/infra/src/components/");
 
     for (const { to, isTypeOnly } of edges) {
       const toRouter = hubSubdomain(to, "routers");
       const toOrb = hubSubdomain(to, "orbs", true);
+      const isToHubOrb = to.startsWith("apps/hub/src/orbs/");
+      const isToHubView = to.startsWith("apps/hub/src/views/");
+      const isToHubClient = to.startsWith("apps/hub/src/client/");
 
       // 1. No cross-router imports in apps/hub/src/routers/*
       if (
@@ -219,13 +274,79 @@ function checkBoundaries(adj) {
         });
       }
 
-      // 4. Client bundles must not runtime-import routers or orbs
-      if (isHubClient && !isTypeOnly && (toRouter || toOrb)) {
+      // 4. Views must not runtime-import orbs (except generated state machine constants)
+      if (
+        isHubView &&
+        isToHubOrb &&
+        !isTypeOnly &&
+        !to.endsWith(".machine.gen.ts")
+      ) {
         violations.push({
-          rule: "no-client-to-server-runtime",
+          rule: "no-views-to-orbs-runtime",
           from,
           to,
-          detail: `client entry must not runtime-import ${toRouter ? `router "${toRouter}"` : `orb "${toOrb}"`}`,
+          detail: "views must only type-import from orbs",
+        });
+      }
+
+      // 5. Client bundles must never import routers or orbs (not even type-only)
+      if (isHubClient && (toRouter || isToHubOrb)) {
+        violations.push({
+          rule: "no-client-to-orbs-or-routers",
+          from,
+          to,
+          detail: `client entry must not import ${toRouter ? `router "${toRouter}"` : "orbs"}`,
+        });
+      }
+
+      // 6. Client bundles must never import root server modules
+      if (
+        isHubClient &&
+        (HUB_SERVER_ROOT_FILES.has(to) ||
+          (to.startsWith("apps/hub/src/") &&
+            !to.slice("apps/hub/src/".length).includes("/") &&
+            to.endsWith(".gen.ts")))
+      ) {
+        violations.push({
+          rule: "no-client-to-server-root",
+          from,
+          to,
+          detail: "client entry must not import server root modules",
+        });
+      }
+
+      // 7. Routers must never import client bundles
+      if (fromRouter && isToHubClient) {
+        violations.push({
+          rule: "no-routers-to-client",
+          from,
+          to,
+          detail: `router "${fromRouter}" must not import client modules`,
+        });
+      }
+
+      // 8. Domain/data layers must never import views or client
+      if (
+        fromHubLayer &&
+        HUB_DOMAIN_LAYERS.has(fromHubLayer) &&
+        (isToHubView || isToHubClient)
+      ) {
+        violations.push({
+          rule: "no-domain-to-views",
+          from,
+          to,
+          detail: `domain layer "${fromHubLayer}" must not import ${isToHubView ? "views" : "client"}`,
+        });
+      }
+
+      // 9. Infra client/components must not runtime-import server modules
+      if (isInfraClient && !isTypeOnly && INFRA_SERVER_FILES.has(to)) {
+        violations.push({
+          rule: "no-infra-client-to-server-runtime",
+          from,
+          to,
+          detail:
+            "infra client/components must not runtime-import server modules",
         });
       }
     }

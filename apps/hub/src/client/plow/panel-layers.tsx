@@ -27,7 +27,7 @@ import {
   snowKeyStyles,
   toggleGridStyles,
 } from "../../views/plow/glyphs.tsx";
-import { mutedStyles, PLOW_TYPE_COLORS } from "../../views/plow/shell.tsx";
+import { mutedStyles, PLOW_TYPE_COLORS } from "../../views/plow/styles.ts";
 import { LayerGroup, PlowMoreLayers } from "./panel-more-layers.tsx";
 import type { PlowStore } from "./store.ts";
 

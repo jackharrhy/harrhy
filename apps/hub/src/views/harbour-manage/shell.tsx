@@ -27,7 +27,6 @@ import {
   type HarbourManageTab,
   type HarbourPortalTab,
 } from "./helpers.ts";
-import { HarbourRichEditor } from "./prose-editor.tsx";
 import {
   brandLinkStyles,
   compactHarbourTheme,
@@ -294,8 +293,6 @@ export function ViewAsSwitcher(
     );
   };
 }
-
-export { HarbourRichEditor };
 
 export function ManageDocument(
   handle: Handle<{ title: string; children: RemixNode }>,

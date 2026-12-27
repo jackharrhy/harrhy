@@ -11,7 +11,7 @@ import {
 } from "@harrhy/ui/native";
 import { checkboxLabelStyles } from "@harrhy/ui/recipes";
 import { on, ref, type Handle } from "remix/component";
-import { API_ORIGIN } from "../../env.ts";
+import { API_ORIGIN } from "../../brand.ts";
 import { plowRoutes } from "../../plow/routes.ts";
 import {
   floatStyles,
@@ -26,7 +26,7 @@ import {
   growStyles,
   mutedStyles,
   SOURCE_URL,
-} from "../../views/plow/shell.tsx";
+} from "../../views/plow/styles.ts";
 import { PlowLayersSection } from "./panel-layers.tsx";
 import { PlowAddressSearch } from "./search.tsx";
 import type { PlowStore } from "./store.ts";

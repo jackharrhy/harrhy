@@ -15,7 +15,7 @@ import {
 } from "@harrhy/orbit";
 import { getOperatorDid, type HubEnv } from "../env.ts";
 import { pluginOrbNode, runHubOrbOperationLog } from "../logging.ts";
-import { PLUGIN_ORB_BY_ID } from "../plugins/registry.tsx";
+import { PLUGIN_ORB_BY_ID } from "../plugins/orbs.ts";
 
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_PER_KEY = 10;

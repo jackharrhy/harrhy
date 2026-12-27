@@ -1,17 +1,17 @@
 import { Field, Input } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { clientEntry, css, on, ref, type Handle } from "remix/component";
-import { getEntityKindMeta } from "../../client/harbour-manage/entity-form.ts";
-import { HARBOUR_MANAGE_CLIENT_URL } from "../../client/harbour-manage/media-cropper.ts";
-import { HarbourEntityPicker } from "../harbour/entity-picker.tsx";
+import { getEntityKindMeta } from "./entity-form.ts";
+import { HARBOUR_MANAGE_CLIENT_URL } from "./media-cropper.ts";
+import { HarbourRichEditor } from "./prose-editor.tsx";
+import { HarbourEntityPicker } from "../../views/harbour/entity-picker.tsx";
 import {
   ENTITY_KIND_TABS,
   formatEntityKind,
   resolveImageSrc,
   TECH_CATEGORY_OPTIONS,
-} from "./helpers.ts";
-import { HarbourRichEditor } from "./prose-editor.tsx";
-import { formGridStyles } from "./styles.ts";
+} from "../../views/harbour-manage/helpers.ts";
+import { formGridStyles } from "../../views/harbour-manage/styles.ts";
 
 export interface BuilderEntityOption {
   entity_id: string;

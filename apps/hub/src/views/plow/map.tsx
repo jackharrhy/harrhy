@@ -15,8 +15,9 @@ import {
   parseChangelog,
   parseInline,
 } from "../../plow/changelog.ts";
-import { API_ORIGIN } from "../../env.ts";
+import { API_ORIGIN } from "../../brand.ts";
 import { plowRoutes } from "../../plow/routes.ts";
+import type { PlowPublicSource } from "../../plow/sources.ts";
 import { layersSection } from "./layers.tsx";
 import {
   changelogStyles,
@@ -35,18 +36,16 @@ import {
   stormLineStyles,
   stormStyles,
 } from "./map-styles.ts";
+import { PlowShell, segmentButtons } from "./shell.tsx";
 import {
   compactStyles,
   growStyles,
   mutedStyles,
   PLOW_TYPE_COLORS,
-  PlowShell,
-  segmentButtons,
   segmentedStyles,
   SITE_TITLE,
   SOURCE_URL,
-  type PlowPublicSource,
-} from "./shell.tsx";
+} from "./styles.ts";
 
 function alertsSection(signup: string | null): RemixNode {
   return (

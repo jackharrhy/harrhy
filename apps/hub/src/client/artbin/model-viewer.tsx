@@ -7,6 +7,10 @@ import { MD2Loader } from "three/addons/loaders/MD2Loader.js";
 import { MTLLoader } from "three/addons/loaders/MTLLoader.js";
 import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 import { clientEntry, css, on, ref, type Handle } from "remix/component";
+import type {
+  ModelFormat,
+  ModelViewerProps,
+} from "../../shared/artbin-viewer-types.ts";
 import {
   monoTextStyle,
   smallButtonStyle,
@@ -100,8 +104,6 @@ const textureBarStyle = css({
 });
 const textureLabelStyle = css({ color: theme.color.muted });
 
-export type ModelFormat = "md2" | "md5mesh" | "ase" | "obj" | "gltf" | "glb";
-
 const MODEL_FORMAT_MAP: Readonly<Record<string, ModelFormat>> = {
   md2: "md2",
   md5mesh: "md5mesh",
@@ -118,17 +120,6 @@ export function getModelFormat(filename: string): ModelFormat | null {
   const ext = base.slice(dot + 1).toLowerCase();
   return MODEL_FORMAT_MAP[ext] ?? null;
 }
-
-export type ModelViewerProps = {
-  modelUrl: string;
-  textureUrl?: string;
-  textures?: Array<{ name: string; url: string; path?: string }>;
-  mtlUrl?: string;
-  animUrls?: string[];
-  resourceMap?: Record<string, string>;
-  format: ModelFormat;
-  height?: number;
-};
 
 interface AnimationInfo {
   names: string[];

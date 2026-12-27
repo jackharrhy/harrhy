@@ -10,16 +10,14 @@ import type {
 } from "../../plow/replay.ts";
 import { plowRoutes } from "../../plow/routes.ts";
 import {
+  compactStyles,
   fieldRowStyles,
+  mutedStyles,
   progressStyles,
+  segmentedStyles,
   sideStyles,
   visitListStyles,
-} from "../../views/plow/replay.tsx";
-import {
-  compactStyles,
-  mutedStyles,
-  segmentedStyles,
-} from "../../views/plow/shell.tsx";
+} from "../../views/plow/styles.ts";
 import { describeReplayArea, NL_TIME } from "./replay-render.ts";
 import { PlowAddressSearch, type PlowSearchResult } from "./search.tsx";
 

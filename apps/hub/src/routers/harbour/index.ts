@@ -1,4 +1,4 @@
-import { wantsHtml } from "../../error-page.ts";
+import { wantsHtml } from "../../views/error-page.ts";
 import { readSessionFromRequest, type PdsSession } from "@harrhy/atproto";
 import {
   CORS_HEADERS,
@@ -7,12 +7,8 @@ import {
   withCors,
 } from "@harrhy/orbit/http";
 import { createRouter } from "remix/router";
-import {
-  buildSubdomainOrigin,
-  getHarbourOrbStub,
-  getSessionSecret,
-  type HubEnv,
-} from "../../env.ts";
+import { getHarbourOrbStub, getSessionSecret, type HubEnv } from "../../env.ts";
+import { buildSubdomainOrigin } from "../../host-routing.ts";
 import { fetchSiteAnalyticsFromTelemetry } from "../../telemetry-enrichment.ts";
 import { createApiActions } from "./api.ts";
 import {

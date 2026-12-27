@@ -9,7 +9,7 @@ import {
   PUBLIC_API_NOTICE,
   publicRequestSnippets,
   type PublicApiEndpoint,
-} from "../../api/docs.ts";
+} from "../api/docs.ts";
 import {
   type ApiEndpoint,
   PLOW_API_ERRORS,
@@ -17,9 +17,10 @@ import {
   PLOW_API_NOTICE,
   requestSnippets,
   SNIPPET_LANGUAGES,
-} from "../../plow/api-docs.ts";
-import { plowRoutes } from "../../plow/routes.ts";
-import { PlowShell, SITE_TITLE, SOURCE_URL } from "./shell.tsx";
+} from "../plow/api-docs.ts";
+import { plowRoutes } from "../plow/routes.ts";
+import { PlowShell } from "./plow/shell.tsx";
+import { SITE_TITLE, SOURCE_URL } from "./plow/styles.ts";
 
 const REPO_BLOB_BASE = "https://github.com/jackharrhy/harrhy/blob/main/";
 

@@ -33,9 +33,9 @@ import {
   adminUpdatePdsPassword,
   verifyLegacyPasswordHash,
   type AccountAliasRecord,
-} from "../legacy-password.ts";
+} from "../shared/legacy-password.ts";
 import { formatUserErrorWithRef, warnCurrentLog } from "../logging.ts";
-import { clientAddress } from "../telemetry-enrichment.ts";
+import { clientAddress } from "../shared/request-ip.ts";
 
 const AUTH_RATE_WINDOW_MS = 5 * 60_000;
 const MAX_AUTH_RATE_ENTRIES = 4096;

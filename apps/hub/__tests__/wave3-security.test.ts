@@ -1,12 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { unsealSession } from "@harrhy/atproto";
-import {
-  checkCsrfOrigin,
-  getCookieDomain,
-  isAllowedBounceOrigin,
-  type HubEnv,
-} from "../src/env.ts";
+import { checkCsrfOrigin, type HubEnv } from "../src/env.ts";
+import { getCookieDomain, isAllowedBounceOrigin } from "../src/host-routing.ts";
 import { createAuthRouter, resetAuthRateLimits } from "../src/routers/auth.ts";
 
 test("isAllowedBounceOrigin rejects plaintext http: in production and allows https:", () => {

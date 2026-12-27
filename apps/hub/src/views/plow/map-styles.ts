@@ -1,7 +1,7 @@
 import { space } from "@harrhy/ui/spacing";
 import { tokens } from "@harrhy/ui/theme";
 import { css } from "remix/component";
-import { sectionLabel } from "./shell.tsx";
+import { sectionLabel } from "./styles.ts";
 
 export const mapFrameStyles = css({ position: "fixed", inset: 0 });
 export const mapStyles = css({ width: "100%", height: "100%" });

@@ -1,13 +1,8 @@
 import { readSessionFromRequest, type PdsSession } from "@harrhy/atproto";
 import { createRouter } from "remix/router";
-import {
-  buildSubdomainOrigin,
-  getCookieDomain,
-  getFourmOrbStub,
-  getSessionSecret,
-  type HubEnv,
-} from "../../env.ts";
-import { wantsHtml } from "../../error-page.ts";
+import { getFourmOrbStub, getSessionSecret, type HubEnv } from "../../env.ts";
+import { buildSubdomainOrigin, getCookieDomain } from "../../host-routing.ts";
+import { wantsHtml } from "../../views/error-page.ts";
 import { counterDocument, counterJSON } from "../../fourm/counter-widget.ts";
 import { pagesFeed } from "../../fourm/feeds.ts";
 import { wantsJSON } from "../../fourm/http.ts";

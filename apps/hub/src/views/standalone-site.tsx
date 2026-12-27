@@ -16,12 +16,10 @@ import {
   type SiteChrome,
   type SiteKit,
 } from "../shared/sites.ts";
-import {
-  PublicPluginComponent,
-  type GuestbookEntryRow,
-  type PublicLettersData,
-  type SlideDeckRow,
-} from "../plugins/registry.tsx";
+import type { GuestbookEntryRow } from "../plugins/guestbook/orb.ts";
+import type { PublicLettersData } from "../plugins/letters/ssr.tsx";
+import { PublicPluginComponent } from "../plugins/registry.tsx";
+import type { SlideDeckRow } from "../plugins/slides/orb.ts";
 import { GardenPreview } from "./garden.tsx";
 
 const steveOpenProseStyles = css({

@@ -1,7 +1,7 @@
 import { css } from "remix/component";
 import { tokens } from "@harrhy/ui/theme";
 import { space as spacing } from "@harrhy/ui/spacing";
-import { clientAddress } from "../telemetry-enrichment.ts";
+import { clientAddress } from "../shared/request-ip.ts";
 
 export const cardMetaStyles = css({
   fontSize: "0.82rem",

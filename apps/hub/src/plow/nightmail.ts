@@ -6,7 +6,7 @@ import {
   NightmailError,
   type ListsMailer,
   type ListsOutboxMessage,
-} from "../orbs/lists/nightmail.ts";
+} from "../shared/nightmail.ts";
 
 export { campaignBodyToBlockHtml, NightmailError };
 export type PlowOutboxMessage = ListsOutboxMessage;

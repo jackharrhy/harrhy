@@ -20,12 +20,8 @@ import {
   workplaceBadgeTone,
   type HarbourHrefBuilder,
 } from "./helpers.ts";
-import {
-  HarbourBadge,
-  HarbourPageHeader,
-  HarbourRichEditor,
-  RecordThumb,
-} from "./shell.tsx";
+import { HarbourRichEditor } from "../../client/harbour-manage/prose-editor.tsx";
+import { HarbourBadge, HarbourPageHeader, RecordThumb } from "./shell.tsx";
 import {
   dialogFooterStyles,
   emptyStateStyles,

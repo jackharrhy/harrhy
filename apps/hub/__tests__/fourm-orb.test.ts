@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readSessionFromRequest, sealAuthBounce } from "@harrhy/atproto";
 import { OrbValidationError } from "@harrhy/orbit";
-import { checkCsrfOrigin, getCookieDomain, type HubEnv } from "../src/env.ts";
+import { checkCsrfOrigin, type HubEnv } from "../src/env.ts";
+import { getCookieDomain } from "../src/host-routing.ts";
 import { createFourmStore } from "../src/orbs/fourm/store/index.ts";
 import { createFourmRouter } from "../src/routers/fourm/index.ts";
 

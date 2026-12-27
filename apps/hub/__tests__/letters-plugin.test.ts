@@ -5,7 +5,7 @@ import { OrbAuthError, OrbRuntime } from "@harrhy/orbit";
 import { createElement } from "remix/component";
 import { renderToString } from "remix/component/server";
 import { brandOrigin } from "../src/brand.ts";
-import { resolveHostTarget } from "../src/env.ts";
+import { resolveHostTarget } from "../src/host-routing.ts";
 import { lettersPlugin } from "../src/plugins/letters/index.tsx";
 import { LettersPublic } from "../src/plugins/letters/ssr.tsx";
 import {

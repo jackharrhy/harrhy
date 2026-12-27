@@ -22,7 +22,7 @@ import {
   moreLayersStyles,
   rowStyles,
 } from "../../views/plow/glyphs.tsx";
-import { growStyles, mutedStyles } from "../../views/plow/shell.tsx";
+import { growStyles, mutedStyles } from "../../views/plow/styles.ts";
 import type { LayerGroupKey, PlowStore } from "./store.ts";
 import type { StreetsColour } from "./streets.tsx";
 

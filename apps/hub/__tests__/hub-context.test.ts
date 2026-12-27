@@ -5,15 +5,10 @@ import { createHubContext, redact, reveal } from "../src/context.ts";
 import {
   accountAliasKvKey,
   verifyLegacyPasswordHash,
-} from "../src/legacy-password.ts";
+} from "../src/shared/legacy-password.ts";
 import { resolvePublicRequestUrl } from "@harrhy/orbit/http";
-import {
-  getCookieDomain,
-  getSessionSecret,
-  isAllowedBounceOrigin,
-  isDevLocalPds,
-  type HubEnv,
-} from "../src/env.ts";
+import { getSessionSecret, isDevLocalPds, type HubEnv } from "../src/env.ts";
+import { getCookieDomain, isAllowedBounceOrigin } from "../src/host-routing.ts";
 
 test("Redacted hides secrets across String and JSON.stringify", () => {
   const secret = redact("super-secret-token-123");

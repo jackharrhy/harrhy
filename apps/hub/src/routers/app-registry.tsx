@@ -4,12 +4,8 @@ import { createPublicSiteRouter, createTeaCmsRouter } from "@harrhy/teacms";
 import { pageNeedsCrossOriginIsolation } from "@harrhy/teacms/plugins";
 import { brandHref, siteBrand, type SiteBrandId } from "../brand.ts";
 import { reveal, type HubContext } from "../context.ts";
-import {
-  getHarbourOrbStub,
-  getListsOrbStub,
-  getPlowOrbStub,
-  type HostTarget,
-} from "../env.ts";
+import { getHarbourOrbStub, getListsOrbStub, getPlowOrbStub } from "../env.ts";
+import type { HostTarget } from "../host-routing.ts";
 import { buildNoteIndex, renderRssFeed } from "../shared/garden.ts";
 import {
   KNOWN_SITE_IDS,

@@ -8,12 +8,12 @@ import { newHttpBatchRpcResponse } from "@harrhy/orbit/rpc";
 import { createRouter } from "remix/router";
 import { brandOrigin } from "../../brand.ts";
 import {
-  buildSubdomainOrigin,
   checkCsrfOrigin,
   getListsOrbStub,
   getSessionSecret,
   type HubEnv,
 } from "../../env.ts";
+import { buildSubdomainOrigin } from "../../host-routing.ts";
 import { plowRoutes } from "../../plow/routes.ts";
 import { createPlowRpcTarget } from "../../plow/rpc.ts";
 import { createApiActions } from "./api.tsx";

@@ -13,6 +13,37 @@ type PlowParser =
   | "geotab"
   | "plowtracker";
 
+export interface PlowPublicSource {
+  readonly id: string;
+  readonly name: string;
+  readonly center: [number, number];
+  readonly zoom: number;
+  readonly minCoverageZoom: number;
+  readonly homepage: string | null;
+  readonly health: string;
+  readonly lastSuccessAt: number | null;
+  readonly vehicleCount: number;
+  readonly depots: readonly {
+    name: string;
+    lng: number;
+    lat: number;
+    radiusM: number;
+  }[];
+}
+
+export interface PlowLiveVehicleWireRow {
+  readonly source_id: string;
+  readonly vehicle_id: string;
+  readonly description: string;
+  readonly vehicle_type: string;
+  readonly lng: number;
+  readonly lat: number;
+  readonly bearing: number | null;
+  readonly speed: number | null;
+  readonly observed_at: number;
+  readonly received_at: number;
+}
+
 export interface PlowSourceConfig {
   readonly id: string;
   readonly displayName: string;

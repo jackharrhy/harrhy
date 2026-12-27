@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { brandedErrorPage, isBareError, wantsHtml } from "../src/error-page.ts";
+import {
+  brandedErrorPage,
+  isBareError,
+  wantsHtml,
+} from "../src/views/error-page.ts";
 
 const nav = (accept: string, method = "GET") =>
   new Request("https://plow.harrhy.xyz/nope", {

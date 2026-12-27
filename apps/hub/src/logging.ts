@@ -13,13 +13,13 @@ import {
 } from "@harrhy/logger";
 import { isDevLocalPds, type HubEnv } from "./env.ts";
 import { isActiveTripwirePath, recordNotFoundProbe } from "./fire/guard.ts";
+import { clientAddress } from "./shared/request-ip.ts";
 import {
   extractCampaignSource,
   extractGeoFields,
   extractRefererHost,
   extractRefererUrl,
   parseUserAgent,
-  clientAddress,
 } from "./telemetry-enrichment.ts";
 
 const PRIVATE_KEYS = new Set([

@@ -4,7 +4,7 @@ import test from "node:test";
 import { sealAuthBounce, sealSession, type PdsSession } from "@harrhy/atproto";
 import { createNodeSqlStorage } from "@harrhy/orbit";
 import { checkCsrfOrigin, type HubEnv } from "../src/env.ts";
-import { createListsOutboxMailer } from "../src/orbs/lists/nightmail.ts";
+import { createListsOutboxMailer } from "../src/shared/nightmail.ts";
 import { createListsStore, ListsError } from "../src/orbs/lists/store.ts";
 import { handleListsRequest } from "../src/routers/lists/index.ts";
 import { resetListsSignupRateLimits } from "../src/routers/lists/public.tsx";

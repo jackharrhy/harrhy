@@ -17,15 +17,17 @@ import {
   type SitePageRow,
 } from "@harrhy/teacms/site-orb";
 import {
-  buildSubdomainOrigin,
   getConfiguredSiteOwner,
   getOperatorDid,
   getSiteMediaBucket,
-  isAllowedBounceOrigin,
-  resolveHostTarget,
   siteMediaKey,
   type HubEnv,
 } from "../src/env.ts";
+import {
+  buildSubdomainOrigin,
+  isAllowedBounceOrigin,
+  resolveHostTarget,
+} from "../src/host-routing.ts";
 import { runHubRequestLog } from "../src/logging.ts";
 import { ContactFormOrb } from "../src/plugins/contact-form/orb.ts";
 import { GuestbookOrb } from "../src/plugins/guestbook/orb.ts";

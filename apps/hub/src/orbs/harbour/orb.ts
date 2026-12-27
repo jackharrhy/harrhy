@@ -22,7 +22,7 @@ import {
   buildJobTechEvidenceJson,
   scanJobForTechnologies,
   shouldUpdateTechEvidence,
-} from "../../lib/harbour-tech-scanner.ts";
+} from "./tech-scanner.ts";
 import {
   createHarbourStore,
   type EnrichedHarbourEntity,

@@ -8,19 +8,15 @@ import type {
   HarbourManageSnapshot,
 } from "../../../orbs/harbour/store/index.ts";
 import { HarbourEntityPicker } from "../../harbour/entity-picker.tsx";
-import { HarbourImageField } from "../../harbour/media-cropper.tsx";
+import { HarbourImageField } from "../../../client/harbour-manage/media-cropper-field.tsx";
+import { HarbourRichEditor } from "../../../client/harbour-manage/prose-editor.tsx";
 import {
   formatEntityKind,
   resolveImageSrc,
   truncateText,
   type HarbourHrefBuilder,
 } from "../helpers.ts";
-import {
-  HarbourBadge,
-  HarbourPageHeader,
-  HarbourRichEditor,
-  RecordThumb,
-} from "../shell.tsx";
+import { HarbourBadge, HarbourPageHeader, RecordThumb } from "../shell.tsx";
 import {
   dialogFooterStyles,
   emptyStateStyles,

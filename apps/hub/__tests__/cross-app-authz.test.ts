@@ -20,7 +20,7 @@ import { createCameraStore } from "../src/orbs/cameras/store.ts";
 import { createClosuresStore } from "../src/orbs/closures/store.ts";
 import { createFireStore } from "../src/orbs/fire/store.ts";
 import { createFourmStore } from "../src/orbs/fourm/store/index.ts";
-import { createListsOutboxMailer } from "../src/orbs/lists/nightmail.ts";
+import { createListsOutboxMailer } from "../src/shared/nightmail.ts";
 import { createListsStore } from "../src/orbs/lists/store.ts";
 import { createPlowSourceStore } from "../src/orbs/plow/source-store.ts";
 import {

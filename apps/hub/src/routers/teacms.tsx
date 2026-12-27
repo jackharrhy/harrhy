@@ -13,11 +13,9 @@ import { brandOrigin, type SiteBrandId } from "../brand.ts";
 import { reveal, type HubContext } from "../context.ts";
 import { timingSafeEqualString } from "@harrhy/orbit/std";
 import { warnCurrentLog } from "../logging.ts";
-import type {
-  GuestbookEntryRow,
-  PublicLettersData,
-  SlideDeckRow,
-} from "../plugins/registry.tsx";
+import type { GuestbookEntryRow } from "../plugins/guestbook/orb.ts";
+import type { PublicLettersData } from "../plugins/letters/ssr.tsx";
+import type { SlideDeckRow } from "../plugins/slides/orb.ts";
 import type {
   LetterIssueRow,
   LetterSettingsView,

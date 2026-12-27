@@ -13,14 +13,14 @@ import {
   type ReplayState,
 } from "../../plow/replay.ts";
 import {
+  compactStyles,
   frameFooterStyles,
   frameStyles,
   stageBodyStyles,
   stageStyles,
   studioStyles,
   transportStyles,
-} from "../../views/plow/replay.tsx";
-import { compactStyles } from "../../views/plow/shell.tsx";
+} from "../../views/plow/styles.ts";
 import { exportReplayMp4 } from "./replay-export.ts";
 import {
   bboxPolygon,

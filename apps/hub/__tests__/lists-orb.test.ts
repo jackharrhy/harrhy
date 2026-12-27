@@ -3,13 +3,13 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import type { PdsSession } from "@harrhy/atproto";
 import { createNodeSqlStorage, OrbAuthError } from "@harrhy/orbit";
-import { resolveHostTarget } from "../src/env.ts";
+import { resolveHostTarget } from "../src/host-routing.ts";
 import {
   campaignBodyToBlockHtml,
   createListsNightmailMailer,
   createListsOutboxMailer,
   NightmailError,
-} from "../src/orbs/lists/nightmail.ts";
+} from "../src/shared/nightmail.ts";
 import { createListsStore } from "../src/orbs/lists/store.ts";
 import { createListsRouter } from "../src/routers/lists/index.ts";
 

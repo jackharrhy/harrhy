@@ -5,7 +5,7 @@ import type {
   HarbourManageSnapshot,
   HarbourMediaAsset,
 } from "../../orbs/harbour/store/index.ts";
-import { HarbourImageField } from "../harbour/media-cropper.tsx";
+import { HarbourImageField } from "../../client/harbour-manage/media-cropper-field.tsx";
 import {
   formatEntityKind,
   formatShortDate,

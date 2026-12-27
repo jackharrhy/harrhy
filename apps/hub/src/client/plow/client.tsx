@@ -11,7 +11,7 @@ import {
 import maplibregl from "maplibre-gl";
 import maplibreCss from "maplibre-gl/dist/maplibre-gl.css?inline";
 import { ref, type Handle } from "remix/component";
-import type { PlowPublicSource } from "../../views/plow/index.ts";
+import type { PlowPublicSource } from "../../plow/sources.ts";
 import { mapFrameStyles, mapStyles } from "../../views/plow/map-styles.ts";
 import {
   createRenderPerfTracker,

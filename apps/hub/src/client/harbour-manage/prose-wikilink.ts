@@ -4,7 +4,7 @@ import {
   registerHarbourProseAdapter,
   type WikiAutocompleteState,
   type WikiEntityOption,
-} from "../../views/harbour-manage/prose-editor.tsx";
+} from "./prose-editor.tsx";
 
 const POPOVER_WIDTH_PX = 272;
 

@@ -5,13 +5,13 @@ import { theme } from "../../views/artbin/styles.ts";
 
 const ARTBIN_CLIENT_MODULE_URL = "/assets/artbin-client.js";
 
-export type InfiniteFileTag = {
+type InfiniteFileTag = {
   id: string;
   name: string;
   slug: string;
 };
 
-export type InfiniteFileItem = {
+type InfiniteFileItem = {
   id: string;
   name: string;
   path: string;
