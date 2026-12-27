@@ -3722,6 +3722,66 @@
           "notNull": true,
           "name": "plow_count",
           "defaultVal": "0"
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "content_type",
+          "defaultVal": "\"image/jpeg\""
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "cameraDailyCoverage",
+      "pk": ["camera_id", "day_local"],
+      "name": "camera_daily_coverage",
+      "indexes": [
+        { "name": "idx_camera_daily_coverage_day", "columns": ["day_local"] }
+      ],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "camera_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "day_local",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "frame_count",
+          "defaultVal": "0"
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "plow_frame_count",
+          "defaultVal": "0"
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "first_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "last_at",
+          "defaultVal": null
         }
       ]
     },
@@ -9745,6 +9805,69 @@
               "notNull": true,
               "name": "plow_count",
               "defaultVal": "0"
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "content_type",
+              "defaultVal": "\"image/jpeg\""
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "cameraDailyCoverage",
+          "pk": ["camera_id", "day_local"],
+          "name": "camera_daily_coverage",
+          "indexes": [
+            {
+              "name": "idx_camera_daily_coverage_day",
+              "columns": ["day_local"]
+            }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "camera_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "day_local",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "frame_count",
+              "defaultVal": "0"
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "plow_frame_count",
+              "defaultVal": "0"
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "last_at",
+              "defaultVal": null
             }
           ]
         },
@@ -9819,6 +9942,15 @@
           "toCol": "camera_id",
           "label": "captured",
           "fromTable": "camera_frames",
+          "fromCol": "camera_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "cameras",
+          "toCol": "camera_id",
+          "label": "coverage",
+          "fromTable": "camera_daily_coverage",
           "fromCol": "camera_id",
           "enforcedFk": true,
           "cardinality": "oneToMany"
@@ -13178,6 +13310,15 @@
       "toCol": "camera_id",
       "label": "captured",
       "fromTable": "camera_frames",
+      "fromCol": "camera_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "cameras",
+      "toCol": "camera_id",
+      "label": "coverage",
+      "fromTable": "camera_daily_coverage",
       "fromCol": "camera_id",
       "enforcedFk": true,
       "cardinality": "oneToMany"
@@ -17489,6 +17630,69 @@
               "notNull": true,
               "name": "plow_count",
               "defaultVal": "0"
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "content_type",
+              "defaultVal": "\"image/jpeg\""
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "cameraDailyCoverage",
+          "pk": ["camera_id", "day_local"],
+          "name": "camera_daily_coverage",
+          "indexes": [
+            {
+              "name": "idx_camera_daily_coverage_day",
+              "columns": ["day_local"]
+            }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "camera_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "day_local",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "frame_count",
+              "defaultVal": "0"
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "plow_frame_count",
+              "defaultVal": "0"
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "last_at",
+              "defaultVal": null
             }
           ]
         },
@@ -17565,6 +17769,15 @@
           "toCol": "camera_id",
           "label": "captured",
           "fromTable": "camera_frames",
+          "fromCol": "camera_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "cameras",
+          "toCol": "camera_id",
+          "label": "coverage",
+          "fromTable": "camera_daily_coverage",
           "fromCol": "camera_id",
           "enforcedFk": true,
           "cardinality": "oneToMany"

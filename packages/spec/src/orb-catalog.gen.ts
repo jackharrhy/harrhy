@@ -2307,6 +2307,46 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
             type: "integer",
             pk: false,
           },
+          {
+            name: "content_type",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "camera_daily_coverage",
+        columns: [
+          {
+            name: "camera_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "day_local",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "frame_count",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "plow_frame_count",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "first_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "last_at",
+            type: "integer",
+            pk: false,
+          },
         ],
       },
       {

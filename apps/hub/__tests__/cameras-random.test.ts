@@ -36,7 +36,7 @@ function assertCameraRecord(c: CameraRecord) {
     assert.match(c.cameraId, /^ntv:[a-z-]+$/);
     assert.equal(new URL(c.feedUrl!).protocol, "https:");
     assert.equal(c.imageUrl, null);
-    assert.equal(c.archive, false, "NTV is never archived");
+    assert.equal(c.archive, true, "NTV is archived as H.264 keyframes");
   }
   for (const v of [c.roadway, c.viewNote])
     assert.ok(v === null || (typeof v === "string" && v.trim() === v && v));

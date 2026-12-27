@@ -9,6 +9,8 @@ import { plowRoutes } from "../../plow/routes.ts";
 import { checkRateLimit, clientRateLimitKey } from "../../rate-limit.ts";
 import { renderHtml } from "../../views/html.ts";
 import {
+  PlowCameraDetailPage,
+  PlowCamerasPage,
   PlowMapPage,
   PlowMessagePage,
   PlowReplayPage,
@@ -43,6 +45,8 @@ export function createPublicActions(
   PlowActions,
   | "home"
   | "replay"
+  | "cameras"
+  | "cameraArchive"
   | "live"
   | "signup"
   | "confirm"
@@ -76,6 +80,34 @@ export function createPublicActions(
 
     replay() {
       return renderHtml(<PlowReplayPage />);
+    },
+
+    async cameras({ url }) {
+      const rawProvider = url.searchParams.get("provider");
+      const providerFilter =
+        rawProvider === "ntv" ||
+        rawProvider === "city" ||
+        rawProvider === "gov_nl"
+          ? rawProvider
+          : null;
+      const cams = await client.listCameras();
+      return renderHtml(
+        <PlowCamerasPage cameras={cams} providerFilter={providerFilter} />,
+      );
+    },
+
+    async cameraArchive({ params }) {
+      const coverage = await client.cameraCoverage(params.id);
+      if (!coverage) {
+        return renderHtml(
+          <PlowMessagePage
+            title="Camera not found"
+            body="We couldn't find that camera in the archive."
+          />,
+          404,
+        );
+      }
+      return renderHtml(<PlowCameraDetailPage coverage={coverage} />);
     },
 
     live({ request }) {

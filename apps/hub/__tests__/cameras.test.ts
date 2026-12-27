@@ -113,11 +113,11 @@ test("511 icons and details become camera records; contractor sites are live-onl
   );
 });
 
-test("NTV cameras get hand-placed locations and are never archived", () => {
+test("NTV cameras get hand-placed locations and are archived as H.264 keyframes", () => {
   const cams = parseNtvFeed(NTV);
   assert.equal(cams.length, 1, "unknown titles are skipped");
   assert.equal(cams[0]!.cameraId, "ntv:downtown");
-  assert.equal(cams[0]!.archive, false);
+  assert.equal(cams[0]!.archive, true);
   assert.equal(
     cams[0]!.feedUrl,
     "https://zapp.example/beacon/video-preload/1/streams/2",
@@ -278,8 +278,8 @@ test("CameraOrb syncs the registry, archives changed frames, and records plow si
   const first = await store.pollFrames();
   assert.deepEqual(
     first,
-    { checked: 2, stored: 1, sightings: 1 },
-    "Badger is live-only, Foxtrap archives",
+    { checked: 3, stored: 1, sightings: 1 },
+    "Badger is live-only, Foxtrap archives, NTV is also checked",
   );
   assert.equal(bucket.objects.size, 1);
   const detail = store.cameraDetail("nl511:7", NOW - 1)!;
@@ -298,7 +298,7 @@ test("CameraOrb syncs the registry, archives changed frames, and records plow si
     c.startsWith("GET https://511nl.ca/map/Cctv/"),
   ).length;
   assert.deepEqual(await store.pollFrames(), {
-    checked: 2,
+    checked: 3,
     stored: 0,
     sightings: 0,
   });

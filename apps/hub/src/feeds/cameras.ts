@@ -6,8 +6,8 @@ import { type FeedFetch } from "./fetch.ts";
  * `NL511_API_KEY` is set; without it we fall back to the public map endpoints.
  * Images are Government of NL copyright, usable by the public with credit
  * (gov.nl.ca/disclaimer), except contractor-run "AMEC" sites, which we show live
- * but never archive. NTV publishes HLS streams only; they play live and are not
- * archived.
+ * but never archive. NTV publishes HLS streams; we play them live and archive
+ * periodic H.264 Annex B IDR keyframes extracted directly from the MPEG-TS stream.
  */
 
 export const NL511_ORIGIN = "https://511nl.ca";
@@ -392,7 +392,7 @@ export function parseNtvFeed(data: unknown): CameraRecord[] {
         lat: place.lat,
         imageUrl: null,
         feedUrl: href,
-        archive: false,
+        archive: true,
       },
     ];
   });
@@ -419,10 +419,26 @@ export async function resolveNtvStream(
 const SIGHTING_RADIUS_M = 300;
 /** Ignore live positions older than this when deciding who is near a camera. */
 const SIGHTING_MAX_AGE_MS = 10 * 60_000;
-/** Quiet cameras keep one frame per this interval; frames with plows are always kept. */
+/** Quiet highway/city cameras keep one frame per 15 min; frames with plows are always kept. */
 export const ARCHIVE_INTERVAL_MS = 15 * 60_000;
+/** NTV webcams archive one H.264 IDR keyframe every 5 minutes (or immediately with a plow in view). */
+export const NTV_ARCHIVE_INTERVAL_MS = 5 * 60_000;
 /** Quiet frames older than this thin out to one per hour. */
 export const ARCHIVE_THIN_AFTER_MS = 7 * 86_400_000;
+/** Local Newfoundland timezone for daily coverage calendars and timestamps. */
+export const CAMERA_TIMEZONE = "America/St_Johns";
+
+const LOCAL_DAY_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: CAMERA_TIMEZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** Returns the local `YYYY-MM-DD` calendar day in `America/St_Johns`. */
+export function cameraLocalDay(epochMs: number): string {
+  return LOCAL_DAY_FMT.format(new Date(epochMs));
+}
 
 function metresBetween(
   lng1: number,
@@ -475,20 +491,23 @@ export function plowsNearCamera(
     }));
 }
 
-/** Store this frame? Always with a plow in view, otherwise at most every 15 minutes. */
+/** Store this frame? Always with a plow in view, otherwise at most once per `intervalMs`. */
 export function shouldArchiveFrame(
   lastFrameAt: number | null,
   now: number,
   plowsInView: number,
+  intervalMs = ARCHIVE_INTERVAL_MS,
 ): boolean {
   return (
-    plowsInView > 0 ||
-    lastFrameAt === null ||
-    now - lastFrameAt >= ARCHIVE_INTERVAL_MS
+    plowsInView > 0 || lastFrameAt === null || now - lastFrameAt >= intervalMs
   );
 }
 
-export function frameKey(cameraId: string, capturedAt: number): string {
+export function frameKey(
+  cameraId: string,
+  capturedAt: number,
+  ext: "jpg" | "h264" = "jpg",
+): string {
   const iso = new Date(capturedAt).toISOString();
-  return `plow/cameras/${cameraId.replaceAll(":", "_")}/${iso.slice(0, 10)}/${iso.slice(11, 19).replaceAll(":", "")}.jpg`;
+  return `plow/cameras/${cameraId.replaceAll(":", "_")}/${iso.slice(0, 10)}/${iso.slice(11, 19).replaceAll(":", "")}.${ext}`;
 }

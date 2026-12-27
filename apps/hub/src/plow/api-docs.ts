@@ -294,6 +294,104 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
         },
       },
       {
+        id: "camera-coverage",
+        method: "GET",
+        path: "/api/cameras/:id/coverage",
+        title: "Get camera daily coverage",
+        summary:
+          "Daily archive frame counts and plow sighting counts for one camera in America/St_Johns local time.",
+        params: [
+          {
+            name: "id",
+            type: "string",
+            required: true,
+            description: "Camera id from /api/cameras (in the path).",
+          },
+        ],
+        returns:
+          "Summary totals plus days[] sorted oldest first with day_local (YYYY-MM-DD), frame_count, plow_frame_count, first_at, and last_at.",
+        example: {
+          path: "/api/cameras/ntv%3Aharbour/coverage",
+          name: "coverage",
+        },
+        response: {
+          id: "ntv:harbour",
+          name: "NTV · St. John's - Harbour",
+          provider: "ntv",
+          state: "live",
+          credit: "NTV",
+          timezone: "America/St_Johns",
+          total_frames: 288,
+          total_plow_frames: 4,
+          first_frame_at: 1797934181719,
+          last_frame_at: 1798020581719,
+          days: [
+            {
+              day_local: "2026-12-22",
+              frame_count: 288,
+              plow_frame_count: 4,
+              first_at: 1797934181719,
+              last_at: 1798020581719,
+            },
+          ],
+        },
+      },
+      {
+        id: "camera-frames",
+        method: "GET",
+        path: "/api/cameras/:id/frames",
+        title: "Get archived camera frames in a window",
+        summary:
+          "Archived JPEG or H.264 Annex B IDR keyframe metadata and sightings for one camera between since and until.",
+        params: [
+          {
+            name: "id",
+            type: "string",
+            required: true,
+            description: "Camera id from /api/cameras (in the path).",
+          },
+          {
+            name: "since",
+            type: "integer",
+            description: "Window start in epoch ms (default 24h before until).",
+          },
+          {
+            name: "until",
+            type: "integer",
+            description: "Window end in epoch ms (default now, max 366d span).",
+          },
+          {
+            name: "limit",
+            type: "integer",
+            description: "Max frames to return, 1–2000. Default 1500.",
+          },
+        ],
+        returns:
+          "frames[] oldest first with at, url, plows, content_type (image/jpeg or video/h264), and bytes.",
+        example: {
+          path: "/api/cameras/ntv%3Aharbour/frames",
+          name: "frames",
+        },
+        response: {
+          id: "ntv:harbour",
+          name: "NTV · St. John's - Harbour",
+          provider: "ntv",
+          credit: "NTV",
+          since: 1797934181719,
+          until: 1798020581719,
+          frames: [
+            {
+              at: 1797934181719,
+              url: "/camera-frames/plow/cameras/ntv_harbour/2026-12-22/135957.h264",
+              plows: 0,
+              content_type: "video/h264",
+              bytes: 129228,
+            },
+          ],
+          sightings: [],
+        },
+      },
+      {
         id: "camera-stream",
         method: "GET",
         path: "/api/cameras/:id/stream",

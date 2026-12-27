@@ -116,6 +116,7 @@ function moreSection(sources: readonly PlowPublicSource[]): RemixNode {
           <a class="plow-replay-link" href={plowRoutes.replay.href()}>
             Make a replay video
           </a>
+          <a href={plowRoutes.cameras.href()}>Camera archive</a>
           <button type="button" id="plow-open-changelog">
             What's new
           </button>

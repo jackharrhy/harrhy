@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 88 SQLite tables (BCNF), 56 typed intra-Orb relationships (`SqlType`-matched), 58 runtime edges, 27 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 7 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 89 SQLite tables (BCNF), 57 typed intra-Orb relationships (`SqlType`-matched), 58 runtime edges, 27 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 7 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -182,7 +182,7 @@ flowchart LR
 | `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
 | `do:ArtbinOrbObject`     | `artbin_files.path`                     | `r2:artbin_media`        | R2 / Remote VersityGW object key      | Uploaded Artbin game asset blob                     |
 
-## 3. All 88 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 89 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -1226,7 +1226,7 @@ Indexes: `idx_plow_positions_observed` (observed_at); `idx_plow_positions_lat_ln
 | `position_count` | `INTEGER` | NOT NULL         | —       |
 | `archived_at`    | `INTEGER` | NOT NULL         | —       |
 
-### CameraOrb (Cameras, Frames, Plow Sightings) (`do:CameraOrbObject`) (3 tables — BCNF verified)
+### CameraOrb (Cameras, Frames, Plow Sightings) (`do:CameraOrbObject`) (4 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -1253,6 +1253,15 @@ erDiagram
         TEXT r2_key UK
         INTEGER byte_size
         INTEGER plow_count
+        TEXT content_type
+    }
+    CAMERA_DAILY_COVERAGE {
+        TEXT camera_id PK
+        TEXT day_local PK
+        INTEGER frame_count
+        INTEGER plow_frame_count
+        INTEGER first_at
+        INTEGER last_at
     }
     CAMERA_SIGHTINGS {
         TEXT camera_id PK
@@ -1264,6 +1273,7 @@ erDiagram
         INTEGER distance_m
     }
     CAMERAS ||--o{ CAMERA_FRAMES : "captured"
+    CAMERAS ||--o{ CAMERA_DAILY_COVERAGE : "coverage"
     CAMERAS ||--o{ CAMERA_SIGHTINGS : "spotted"
 ```
 
@@ -1291,13 +1301,27 @@ erDiagram
 
 Indexes: `idx_camera_frames_captured` (captured_at)
 
-| Column        | Type      | Constraints      | Default |
-| ------------- | --------- | ---------------- | ------- |
-| `camera_id`   | `TEXT`    | PK               | —       |
-| `captured_at` | `INTEGER` | PK               | —       |
-| `r2_key`      | `TEXT`    | UNIQUE, NOT NULL | —       |
-| `byte_size`   | `INTEGER` | NOT NULL         | —       |
-| `plow_count`  | `INTEGER` | NOT NULL         | `0`     |
+| Column         | Type      | Constraints      | Default        |
+| -------------- | --------- | ---------------- | -------------- |
+| `camera_id`    | `TEXT`    | PK               | —              |
+| `captured_at`  | `INTEGER` | PK               | —              |
+| `r2_key`       | `TEXT`    | UNIQUE, NOT NULL | —              |
+| `byte_size`    | `INTEGER` | NOT NULL         | —              |
+| `plow_count`   | `INTEGER` | NOT NULL         | `0`            |
+| `content_type` | `TEXT`    | NOT NULL         | `"image/jpeg"` |
+
+#### `camera_daily_coverage` (PK: `camera_id`, `day_local`)
+
+Indexes: `idx_camera_daily_coverage_day` (day_local)
+
+| Column             | Type      | Constraints | Default |
+| ------------------ | --------- | ----------- | ------- |
+| `camera_id`        | `TEXT`    | PK          | —       |
+| `day_local`        | `TEXT`    | PK          | —       |
+| `frame_count`      | `INTEGER` | NOT NULL    | `0`     |
+| `plow_frame_count` | `INTEGER` | NOT NULL    | `0`     |
+| `first_at`         | `INTEGER` | NOT NULL    | —       |
+| `last_at`          | `INTEGER` | NOT NULL    | —       |
 
 #### `camera_sightings` (PK: `camera_id`, `captured_at`, `source_id`, `vehicle_id`)
 

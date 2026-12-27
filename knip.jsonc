@@ -20,6 +20,7 @@
         "src/plugins/ref/client.tsx",
         "src/client/plow-client.tsx",
         "src/client/plow-replay-client.ts",
+        "src/client/plow/camera-archive-client.tsx",
         // One-off maintenance scripts, run by hand with node.
         "scripts/*.{ts,mjs}",
         "__tests__/*.test.browser.tsx",

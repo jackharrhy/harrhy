@@ -14,9 +14,11 @@ import {
 } from "../../env.ts";
 import type { ListWithCounts, SubscribeInput } from "../../orbs/lists/store.ts";
 import type {
+  CameraCoverageDetail,
   CameraFrameRow,
   CameraRow,
   CameraSightingRow,
+  CameraSummaryRow,
 } from "../../orbs/cameras/store.ts";
 import type { ClosuresSnapshot } from "../../orbs/closures/store.ts";
 import type { PowerHistory, PowerSnapshot } from "../../orbs/power/store.ts";
@@ -92,10 +94,21 @@ export interface PlowClient {
   devOutbox(): Promise<readonly PlowOutboxMessage[] | null>;
   ensurePollers(): Promise<void>;
   connectLive(request: Request): Promise<Response>;
-  listCameras(): Promise<(CameraRow & { last_sighting_at: number | null })[]>;
+  listCameras(): Promise<CameraSummaryRow[]>;
   cameraDetail(
     cameraId: string,
     since: number,
+  ): Promise<{
+    camera: CameraRow;
+    frames: CameraFrameRow[];
+    sightings: CameraSightingRow[];
+  } | null>;
+  cameraCoverage(cameraId: string): Promise<CameraCoverageDetail | null>;
+  cameraFramesInRange(
+    cameraId: string,
+    since: number,
+    until: number,
+    limit?: number,
   ): Promise<{
     camera: CameraRow;
     frames: CameraFrameRow[];
@@ -238,6 +251,9 @@ export function createDurablePlowClient(env: HubEnv): PlowClient {
       plow().fetch(new Request(new URL("/ws", request.url), request)),
     listCameras: () => getCameraStub(env).listCameras(),
     cameraDetail: (id, since) => getCameraStub(env).cameraDetail(id, since),
+    cameraCoverage: (id) => getCameraStub(env).cameraCoverage(id),
+    cameraFramesInRange: (id, since, until, limit) =>
+      getCameraStub(env).cameraFramesInRange(id, since, until, limit),
     recentSightings: (limit) => getCameraStub(env).recentSightings(limit),
     cameraStream: (id) => getCameraStub(env).streamUrl(id),
     readCameraFrame: async (key) =>

@@ -22,6 +22,7 @@ import {
   windowScale,
   type SavedWindow,
 } from "./camera-layout.ts";
+import { H264KeyframeCanvas } from "./h264-viewer.tsx";
 import type { Overlays } from "./overlays.tsx";
 
 interface CameraSummary {
@@ -43,6 +44,7 @@ interface Frame {
   at: number;
   url: string;
   plows: number;
+  content_type?: string;
 }
 
 const TIME = new Intl.DateTimeFormat("en-CA", {
@@ -104,6 +106,10 @@ const CAM_CSS = `
   flex: 1; min-width: 0; font-size: 12px; font-weight: 600;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.plow-cam > header a {
+  flex-shrink: 0; font-size: 11px; color: #2563eb; text-decoration: none; padding: 0 4px;
+}
+.plow-cam > header a:hover { text-decoration: underline; }
 .plow-cam > header button {
   flex-shrink: 0; width: 22px; height: 22px; border: 0; background: none; color: #5f6b76;
   font: 16px/1 system-ui, sans-serif; cursor: pointer;
@@ -340,8 +346,8 @@ function CameraWindow(handle: Handle<WindowProps>) {
     handle.signal.addEventListener("abort", () => window.clearInterval(timer));
   }
 
-  // Archived provincial cameras: scrub back through the last day.
-  if (!cam.stream && cam.archived) {
+  // Archived cameras (511 NL, City, and NTV H.264 keyframes): scrub back through the last day.
+  if (cam.archived) {
     void (async () => {
       try {
         const res = await fetch(
@@ -410,7 +416,12 @@ function CameraWindow(handle: Handle<WindowProps>) {
           title={title}
           mix={[
             on("pointerdown", (e) => {
-              if (!root || e.target instanceof HTMLButtonElement) return;
+              if (
+                !root ||
+                e.target instanceof HTMLButtonElement ||
+                e.target instanceof HTMLAnchorElement
+              )
+                return;
               e.currentTarget.setPointerCapture(e.pointerId);
               drag = {
                 x: e.clientX,
@@ -432,6 +443,12 @@ function CameraWindow(handle: Handle<WindowProps>) {
           ]}
         >
           <strong>{cam.name}</strong>
+          <a
+            href={`/cameras/${encodeURIComponent(cam.id)}`}
+            title="Open full archive & timelapse builder"
+          >
+            Archive
+          </a>
           <button
             type="button"
             title="Close"
@@ -442,7 +459,12 @@ function CameraWindow(handle: Handle<WindowProps>) {
           </button>
         </header>
         <figure>
-          {cam.stream ? (
+          {frame && frame.content_type === "video/h264" ? (
+            <H264KeyframeCanvas
+              url={frame.url}
+              alt={`Archived view from ${cam.name}`}
+            />
+          ) : cam.stream && !frame ? (
             <video
               muted
               playsInline

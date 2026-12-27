@@ -2,7 +2,11 @@ import { FEED_USER_AGENT } from "../../feeds/fetch.ts";
 import { jsonResponse } from "@harrhy/orbit/http";
 import { PLOW_ORIGIN } from "../../env.ts";
 import { PLOW_API_GROUPS, PLOW_API_NOTICE } from "../../plow/api-docs.ts";
-import { CAMERA_CREDIT, cameraCredit } from "../../feeds/cameras.ts";
+import {
+  CAMERA_CREDIT,
+  CAMERA_TIMEZONE,
+  cameraCredit,
+} from "../../feeds/cameras.ts";
 import { SCHOOLS_CREDIT } from "../../feeds/closures.ts";
 import { parseBbox, trailsToFeatureCollection } from "../../plow/coverage.ts";
 import { plowRoutes } from "../../plow/routes.ts";
@@ -42,6 +46,8 @@ export function createApiActions(
   | "apiSearch"
   | "apiCameras"
   | "apiCamera"
+  | "apiCameraCoverage"
+  | "apiCameraFrames"
   | "apiCameraStream"
   | "apiSightings"
   | "cameraLive"
@@ -215,7 +221,10 @@ export function createApiActions(
               ? plowRoutes.apiCameraStream.href({ id: c.camera_id })
               : null,
             archived: c.archive_enabled === 1,
+            first_frame_at: c.first_frame_at,
             last_frame_at: c.last_frame_at,
+            total_frames: c.total_frames,
+            coverage_days: c.coverage_days,
             last_sighting_at: c.last_sighting_at,
           })),
         },
@@ -247,6 +256,8 @@ export function createApiActions(
             at: f.captured_at,
             url: plowRoutes.cameraFrame.href({ key: f.r2_key }),
             plows: f.plow_count,
+            content_type: f.content_type,
+            bytes: f.byte_size,
           })),
           sightings: detail.sightings.map((s) => ({
             at: s.captured_at,
@@ -258,6 +269,100 @@ export function createApiActions(
           })),
         },
         "public, max-age=60",
+      );
+    },
+
+    async apiCameraCoverage({ request, params }) {
+      const cov = await client.cameraCoverage(params.id);
+      if (!cov)
+        return jsonResponse({ error: "Unknown camera" }, 404, "no-store");
+      return cachedJson(
+        request,
+        {
+          id: cov.camera.camera_id,
+          name: cov.camera.camera_name,
+          provider: cov.camera.provider,
+          state: cov.camera.camera_state,
+          credit: cameraCredit(cov.camera.provider),
+          timezone: CAMERA_TIMEZONE,
+          total_frames: cov.total_frames,
+          total_plow_frames: cov.total_plow_frames,
+          first_frame_at: cov.first_frame_at,
+          last_frame_at: cov.last_frame_at,
+          days: cov.days.map((d) => ({
+            day_local: d.day_local,
+            frame_count: d.frame_count,
+            plow_frame_count: d.plow_frame_count,
+            first_at: d.first_at,
+            last_at: d.last_at,
+          })),
+        },
+        "public, max-age=60",
+      );
+    },
+
+    async apiCameraFrames({ request, params, url }) {
+      const current = now();
+      const rawUntilStr = url.searchParams.get("until");
+      const rawSinceStr = url.searchParams.get("since");
+      const rawUntil =
+        rawUntilStr !== null && rawUntilStr.trim() !== ""
+          ? Number(rawUntilStr)
+          : NaN;
+      const rawSince =
+        rawSinceStr !== null && rawSinceStr.trim() !== ""
+          ? Number(rawSinceStr)
+          : NaN;
+      const until =
+        Number.isSafeInteger(rawUntil) && rawUntil > 0 ? rawUntil : current;
+      const since =
+        Number.isSafeInteger(rawSince) && rawSince >= 0
+          ? rawSince
+          : until - 86_400_000;
+      if (since > until || until - since > 366 * 86_400_000) {
+        return jsonResponse(
+          { error: "Invalid since/until range (max 366 days)" },
+          400,
+          "no-store",
+        );
+      }
+      const limit = clampIntParam(url.searchParams.get("limit"), 1500, 1, 2000);
+      const detail = await client.cameraFramesInRange(
+        params.id,
+        since,
+        until,
+        limit,
+      );
+      if (!detail)
+        return jsonResponse({ error: "Unknown camera" }, 404, "no-store");
+      return cachedJson(
+        request,
+        {
+          id: detail.camera.camera_id,
+          name: detail.camera.camera_name,
+          provider: detail.camera.provider,
+          credit: cameraCredit(detail.camera.provider),
+          since,
+          until,
+          frames: detail.frames.map((f) => ({
+            at: f.captured_at,
+            url: plowRoutes.cameraFrame.href({ key: f.r2_key }),
+            plows: f.plow_count,
+            content_type: f.content_type,
+            bytes: f.byte_size,
+          })),
+          sightings: detail.sightings.map((s) => ({
+            at: s.captured_at,
+            source: s.source_id,
+            vehicle_id: s.vehicle_id,
+            vehicle: s.description,
+            type: s.vehicle_type,
+            distance_m: s.distance_m,
+          })),
+        },
+        current - until > 3_600_000
+          ? "public, max-age=3600"
+          : "public, max-age=60",
       );
     },
 
@@ -329,14 +434,20 @@ export function createApiActions(
 
     async cameraFrame({ params }) {
       const { key } = params;
-      if (!/^plow\/cameras\/[\w-]+\/\d{4}-\d{2}-\d{2}\/\d{6}\.jpg$/.test(key)) {
+      if (
+        !/^plow\/cameras\/[\w-]+\/\d{4}-\d{2}-\d{2}\/\d{6}\.(jpg|h264)$/.test(
+          key,
+        )
+      ) {
         return new Response("Not found", { status: 404 });
       }
       const body = await client.readCameraFrame(key);
       if (!body) return new Response("Not found", { status: 404 });
+      const contentType = key.endsWith(".h264") ? "video/h264" : "image/jpeg";
       return new Response(body, {
         headers: {
-          "Content-Type": "image/jpeg",
+          "Content-Type": contentType,
+          "X-Content-Type-Options": "nosniff",
           "Cache-Control": "public, max-age=31536000, immutable",
         },
       });

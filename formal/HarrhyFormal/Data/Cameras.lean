@@ -44,10 +44,25 @@ def cameraFramesSpec : TableSpec :=
       , { name := "r2_key", sqlType := .text }
       , { name := "byte_size", sqlType := .integer }
       , { name := "plow_count", sqlType := .integer, defaultVal := some "0" }
+      , { name := "content_type", sqlType := .text, defaultVal := some "\"image/jpeg\"" }
       ]
     pk := ["camera_id", "captured_at"]
     uniqueCols := ["r2_key"]
     indexes := [{ name := "idx_camera_frames_captured", columns := ["captured_at"] }] }
+
+def cameraDailyCoverageSpec : TableSpec :=
+  { name := "camera_daily_coverage"
+    tsIdent := "cameraDailyCoverage"
+    columns :=
+      [ { name := "camera_id", sqlType := .text }
+      , { name := "day_local", sqlType := .text }
+      , { name := "frame_count", sqlType := .integer, defaultVal := some "0" }
+      , { name := "plow_frame_count", sqlType := .integer, defaultVal := some "0" }
+      , { name := "first_at", sqlType := .integer }
+      , { name := "last_at", sqlType := .integer }
+      ]
+    pk := ["camera_id", "day_local"]
+    indexes := [{ name := "idx_camera_daily_coverage_day", columns := ["day_local"] }] }
 
 def cameraSightingsSpec : TableSpec :=
   { name := "camera_sightings"
@@ -66,10 +81,11 @@ def cameraSightingsSpec : TableSpec :=
 
 /-- Tables owned by the singleton `CameraOrb`. -/
 def cameraTableSpecs : List TableSpec :=
-  [camerasSpec, cameraFramesSpec, cameraSightingsSpec]
+  [camerasSpec, cameraFramesSpec, cameraDailyCoverageSpec, cameraSightingsSpec]
 
 def cameraRelations : List TableRelSpec :=
   [ { fromTable := "camera_frames", fromCol := "camera_id", toTable := "cameras", toCol := "camera_id", label := "captured" }
+  , { fromTable := "camera_daily_coverage", fromCol := "camera_id", toTable := "cameras", toCol := "camera_id", label := "coverage" }
   , { fromTable := "camera_sightings", fromCol := "camera_id", toTable := "cameras", toCol := "camera_id", label := "spotted" }
   ]
 

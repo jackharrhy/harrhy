@@ -206,6 +206,9 @@ export async function setup(
     connectLive: async () => new Response("ws", { status: 200 }),
     listCameras: async () => cameras.listCameras(),
     cameraDetail: async (id, since) => cameras.cameraDetail(id, since),
+    cameraCoverage: async (id) => cameras.cameraCoverage(id),
+    cameraFramesInRange: async (id, since, until, limit) =>
+      cameras.cameraFramesInRange(id, since, until, limit),
     recentSightings: async (limit) => cameras.recentSightings(limit),
     cameraStream: async (id) => {
       const feed = cameras.getCamera(id)?.feed_url;

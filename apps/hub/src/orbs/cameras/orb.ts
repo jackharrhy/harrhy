@@ -17,7 +17,7 @@ import { createCameraStore, type CameraStore } from "./store.ts";
  * Bump when camera placements or parsing change in code (e.g. NTV_PLACES), so
  * the next tick forces a registry re-sync instead of waiting out the 6h cadence.
  */
-const CAMERA_REGISTRY_VERSION = 3;
+const CAMERA_REGISTRY_VERSION = 4;
 
 const schedule = defineSchedule<"CameraOrbObject", CameraStore>({
   className: "CameraOrbObject",
@@ -94,6 +94,24 @@ export class CameraOrbObject extends DurableObject<HubEnv> {
 
   async cameraDetail(cameraId: string, since: number) {
     return (await this.storePromise).cameraDetail(cameraId, since);
+  }
+
+  async cameraCoverage(cameraId: string) {
+    return (await this.storePromise).cameraCoverage(cameraId);
+  }
+
+  async cameraFramesInRange(
+    cameraId: string,
+    since: number,
+    until: number,
+    limit?: number,
+  ) {
+    return (await this.storePromise).cameraFramesInRange(
+      cameraId,
+      since,
+      until,
+      limit,
+    );
   }
 
   async recentSightings(limit = 30) {

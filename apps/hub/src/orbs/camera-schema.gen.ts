@@ -36,10 +36,27 @@ export const cameraFrames = sqliteTable(
     r2_key: text("r2_key").notNull().unique(),
     byte_size: integer("byte_size").notNull(),
     plow_count: integer("plow_count").notNull().default(0),
+    content_type: text("content_type").notNull().default("image/jpeg"),
   },
   (table) => [
     primaryKey({ columns: [table.camera_id, table.captured_at] }),
     index("idx_camera_frames_captured").on(table.captured_at),
+  ],
+);
+
+export const cameraDailyCoverage = sqliteTable(
+  "camera_daily_coverage",
+  {
+    camera_id: text("camera_id").notNull(),
+    day_local: text("day_local").notNull(),
+    frame_count: integer("frame_count").notNull().default(0),
+    plow_frame_count: integer("plow_frame_count").notNull().default(0),
+    first_at: integer("first_at").notNull(),
+    last_at: integer("last_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.camera_id, table.day_local] }),
+    index("idx_camera_daily_coverage_day").on(table.day_local),
   ],
 );
 
@@ -70,5 +87,6 @@ export const cameraSightings = sqliteTable(
 export const cameraSchema = {
   cameras,
   cameraFrames,
+  cameraDailyCoverage,
   cameraSightings,
 };
