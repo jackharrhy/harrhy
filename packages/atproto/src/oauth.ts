@@ -229,15 +229,7 @@ export function createJsonKvSessionStore(
   };
 }
 
-function timingSafeEqualOAuthNonce(a: string, b: string): boolean {
-  const enc = new TextEncoder();
-  const ab = enc.encode(a);
-  const bb = enc.encode(b);
-  const len = Math.max(ab.length, bb.length);
-  let diff = ab.length ^ bb.length;
-  for (let i = 0; i < len; i++) diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
-  return diff === 0;
-}
+import { timingSafeEqualStr } from "./session.ts";
 
 /**
  * Encodes post-login redirect `next` alongside a browser-bound `nonce` cookie
@@ -270,7 +262,7 @@ export function verifyBoundOAuthState(
     ) {
       return { ok: false };
     }
-    if (!timingSafeEqualOAuthNonce(parsed.nonce, cookieNonce)) {
+    if (!timingSafeEqualStr(parsed.nonce, cookieNonce)) {
       return { ok: false };
     }
     return { ok: true, next: parsed.next };

@@ -7,6 +7,8 @@
       "entry": [
         // Keep in step with rollupOptions.input in apps/hub/vite.config.ts.
         "src/client/artbin-client.tsx",
+        "src/client/telemetry-beacon.ts",
+        "src/client/api-docs-client.ts",
         "src/client/auth-doodle-client.ts",
         "src/client/fourm/app.ts",
         "src/client/fourm/codemirror.ts",

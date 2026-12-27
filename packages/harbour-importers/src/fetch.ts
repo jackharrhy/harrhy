@@ -10,6 +10,9 @@ const fetchStorage = new AsyncLocalStorage<ImporterFetcher>();
 const MAX_REDIRECTS = 3;
 const TIMEOUT_MS = 30_000;
 
+export const HARBOUR_USER_AGENT =
+  "Mozilla/5.0 (compatible; SiliconHarbour/1.0; +https://siliconharbour.dev)";
+
 export class PublicFetchError extends Error {
   readonly status: number;
 

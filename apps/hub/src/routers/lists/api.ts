@@ -1,6 +1,6 @@
 import { jsonResponse } from "@harrhy/orbit/http";
+import { timingSafeEqualString } from "@harrhy/orbit/std";
 import { ListsError } from "../../orbs/lists/store.ts";
-import { timingSafeEqualString } from "../fourm/helpers.tsx";
 import type { ListsActions, ListsClient, ListsRouterOptions } from "./index.ts";
 
 function verifyListsAdminBearer(

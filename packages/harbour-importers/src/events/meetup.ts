@@ -1,4 +1,4 @@
-import { publicFetch } from "../fetch.ts";
+import { HARBOUR_USER_AGENT, publicFetch } from "../fetch.ts";
 /**
  * Meetup Event Importer
  *
@@ -84,8 +84,7 @@ async function fetchMeetupPage(
   const res = await publicFetch(url, {
     headers: {
       Accept: "text/html",
-      "User-Agent":
-        "Mozilla/5.0 (compatible; SiliconHarbour/1.0; +https://siliconharbour.dev)",
+      "User-Agent": HARBOUR_USER_AGENT,
     },
   });
 

@@ -10,6 +10,7 @@ import {
   applySandboxedAssetHeaders,
   redirectToAuthBounce,
 } from "@harrhy/orbit/http";
+import { timingSafeEqualString } from "@harrhy/orbit/std";
 import { redirect } from "remix/response/redirect";
 import { createRouter } from "remix/router";
 import { form, get, post, route } from "remix/routes";
@@ -383,15 +384,6 @@ function sanitizeUploadFilename(rawName: string): string | null {
 function formStr(formData: FormData, key: string): string {
   const raw = formData.get(key);
   return typeof raw === "string" ? raw.trim() : "";
-}
-
-function timingSafeEqualString(a: string, b: string): boolean {
-  let diff = a.length ^ b.length;
-  const max = Math.max(a.length, b.length);
-  for (let i = 0; i < max; i += 1) {
-    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
-  }
-  return diff === 0;
 }
 
 async function sha256Hex(buffer: ArrayBuffer): Promise<string> {

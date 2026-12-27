@@ -1,3 +1,4 @@
+import { timingSafeEqualBytes } from "@harrhy/orbit/std";
 import bcrypt from "bcryptjs";
 
 function decodePasslibAb64(input: string): Uint8Array {
@@ -9,20 +10,6 @@ function decodePasslibAb64(input: string): Uint8Array {
     out[i] = bin.charCodeAt(i);
   }
   return out;
-}
-
-function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
-  const len = Math.max(a.length, b.length);
-  let diff = a.length ^ b.length;
-  for (let i = 0; i < len; i++) {
-    diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
-  }
-  return diff === 0;
-}
-
-export function timingSafeEqualString(a: string, b: string): boolean {
-  const enc = new TextEncoder();
-  return timingSafeEqualBytes(enc.encode(a), enc.encode(b));
 }
 
 /**

@@ -157,15 +157,6 @@ export interface FourmRouterContext {
   bucket: HubEnv["FOURM_BUCKET"];
 }
 
-export function timingSafeEqualString(a: string, b: string): boolean {
-  let diff = a.length ^ b.length;
-  const max = Math.max(a.length, b.length);
-  for (let i = 0; i < max; i++) {
-    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
-  }
-  return diff === 0;
-}
-
 export function htmlResponse(body: string, status = 200): Response {
   return createHtmlResponse(body, {
     status,

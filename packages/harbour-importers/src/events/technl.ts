@@ -1,4 +1,4 @@
-import { publicFetch } from "../fetch.ts";
+import { HARBOUR_USER_AGENT, publicFetch } from "../fetch.ts";
 /**
  * techNL Event Importer
  * Imports public events from techNL's NeonCRM Events portal.
@@ -160,8 +160,7 @@ function getNeonHeaders(
     accept: "application/json",
     "x-requested-with": "XMLHttpRequest",
     referer: `${NEON_EVENTS_BASE}${refererPath}`,
-    "user-agent":
-      "Mozilla/5.0 (compatible; SiliconHarbour/1.0; +https://siliconharbour.dev)",
+    "user-agent": HARBOUR_USER_AGENT,
   };
 }
 

@@ -2,7 +2,7 @@ import { CodeBlock, type CodeToken } from "@harrhy/ui/code";
 import { highlightCode } from "@harrhy/ui/highlight";
 import { space } from "@harrhy/ui/spacing";
 import { tokens } from "@harrhy/ui/theme";
-import { css, unsafeHTML, type Handle } from "remix/component";
+import { css, type Handle } from "remix/component";
 import {
   PUBLIC_API_ERRORS,
   PUBLIC_API_GROUPS,
@@ -428,127 +428,6 @@ const notifyDialogStyles = css({
   },
 });
 
-const API_DOCS_CLIENT_JS = `(() => {
-  const navGroups = Array.from(document.querySelectorAll('details[data-nav-domain]'));
-  const navLinks = Array.from(document.querySelectorAll('nav[data-api-nav] a[href^="#"]'));
-
-  const setActiveDomain = (domainId) => {
-    for (const d of navGroups) {
-      d.open = d.getAttribute('data-nav-domain') === domainId;
-    }
-  };
-
-  const setActiveLink = (id) => {
-    for (const a of navLinks) {
-      a.setAttribute('data-active', a.getAttribute('href') === '#' + id ? 'true' : 'false');
-    }
-  };
-
-  const syncForHash = (hash) => {
-    if (!hash || hash.length < 2) return;
-    const id = hash.slice(1);
-    const el = document.getElementById(id);
-    if (!el) return;
-    const domain = el.closest('[data-domain-section]');
-    if (domain) setActiveDomain(domain.getAttribute('data-domain-section'));
-    setActiveLink(id);
-  };
-
-  syncForHash(location.hash);
-  window.addEventListener('hashchange', () => syncForHash(location.hash));
-
-  if ('IntersectionObserver' in window) {
-    const sections = Array.from(document.querySelectorAll('[data-domain-section]'));
-    const domainObserver = new IntersectionObserver(
-      (entries) => {
-        let best = null;
-        for (const entry of entries) {
-          if (entry.isIntersecting && (!best || entry.boundingClientRect.top < best.boundingClientRect.top)) {
-            best = entry;
-          }
-        }
-        if (best) {
-          const id = best.target.getAttribute('data-domain-section');
-          if (id) setActiveDomain(id);
-        }
-      },
-      { rootMargin: '-15% 0px -70% 0px', threshold: 0 }
-    );
-    for (const s of sections) domainObserver.observe(s);
-
-    const endpoints = Array.from(document.querySelectorAll('[data-endpoint-id]'));
-    const epObserver = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            const id = entry.target.getAttribute('data-endpoint-id');
-            if (id) setActiveLink(id);
-            break;
-          }
-        }
-      },
-      { rootMargin: '-12% 0px -75% 0px', threshold: 0 }
-    );
-    for (const ep of endpoints) epObserver.observe(ep);
-  }
-
-  document.addEventListener('click', (ev) => {
-    const btn = ev.target instanceof Element ? ev.target.closest('button[data-notify-domain]') : null;
-    if (!btn) return;
-    const dlg = document.getElementById('api-notify-dialog');
-    if (!(dlg instanceof HTMLDialogElement)) return;
-    const domain = btn.getAttribute('data-notify-domain') || '';
-    const title = btn.getAttribute('data-notify-title') || domain;
-    const domainInput = dlg.querySelector('input[name="domain"]');
-    const heading = dlg.querySelector('[data-dialog-title]');
-    const status = dlg.querySelector('[data-status]');
-    if (domainInput instanceof HTMLInputElement) domainInput.value = domain;
-    if (heading) heading.textContent = 'using ' + title.toLowerCase() + '?';
-    if (status) status.textContent = '';
-    dlg.showModal();
-  });
-
-  const dlg = document.getElementById('api-notify-dialog');
-  if (dlg instanceof HTMLDialogElement) {
-    const cancel = dlg.querySelector('[data-cancel]');
-    if (cancel) cancel.addEventListener('click', () => dlg.close());
-    dlg.addEventListener('click', (ev) => {
-      if (ev.target === dlg) dlg.close();
-    });
-    const form = dlg.querySelector('form');
-    if (form instanceof HTMLFormElement) {
-      form.addEventListener('submit', async (ev) => {
-        ev.preventDefault();
-        const status = dlg.querySelector('[data-status]');
-        const submit = form.querySelector('button[type="submit"]');
-        if (submit instanceof HTMLButtonElement) submit.disabled = true;
-        if (status) status.textContent = 'sending…';
-        try {
-          const data = Object.fromEntries(new FormData(form).entries());
-          const res = await fetch('/notify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(data),
-          });
-          const body = await res.json().catch(() => ({}));
-          if (!res.ok) {
-            if (status) status.textContent = body.error || 'could not save subscription.';
-          } else if (body.status === 'confirmed') {
-            if (status) status.textContent = "you're already on this list.";
-          } else {
-            if (status) status.textContent = 'check your email to confirm.';
-            form.reset();
-          }
-        } catch {
-          if (status) status.textContent = 'network error, try again.';
-        } finally {
-          if (submit instanceof HTMLButtonElement) submit.disabled = false;
-        }
-      });
-    }
-  }
-})();`;
-
 function HighlightedCode(
   handle: Handle<{
     label: string;
@@ -970,7 +849,7 @@ export function PlowApiPage(
                   </div>
                 </form>
               </dialog>
-              <script innerHTML={unsafeHTML(API_DOCS_CLIENT_JS)} />
+              <script type="module" src="/assets/api-docs-client.js" />
             </>
           ) : null}
         </div>

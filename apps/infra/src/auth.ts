@@ -4,6 +4,7 @@ import {
   sessionCookieName,
   unsealSession,
 } from "@harrhy/atproto/session";
+import { timingSafeEqualString } from "@harrhy/orbit/std";
 import type { TelemetryEnv } from "./env.ts";
 
 /**
@@ -12,16 +13,6 @@ import type { TelemetryEnv } from "./env.ts";
  *   cookie, or the CLI's session token as a bearer), and must be the operator.
  * - The hub's event exporter: a shared bearer token on /v1/* ingest only.
  */
-
-function timingSafeEqual(a: string, b: string): boolean {
-  const enc = new TextEncoder();
-  const ab = enc.encode(a);
-  const bb = enc.encode(b);
-  const len = Math.max(ab.length, bb.length);
-  let diff = ab.length ^ bb.length;
-  for (let i = 0; i < len; i++) diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
-  return diff === 0;
-}
 
 function bearer(request: Request): string | null {
   const header = request.headers.get("Authorization") ?? "";
@@ -77,7 +68,9 @@ export function verifyIngest(request: Request, env: TelemetryEnv): boolean {
   if (isDevUnauth(env)) return true;
   const expected = env.TELEMETRY_TOKEN?.trim();
   const provided = bearer(request);
-  return Boolean(expected && provided && timingSafeEqual(provided, expected));
+  return Boolean(
+    expected && provided && timingSafeEqualString(provided, expected),
+  );
 }
 
 /** auth.<domain>, where people sign in. */

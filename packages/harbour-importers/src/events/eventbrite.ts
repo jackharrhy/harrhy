@@ -1,4 +1,4 @@
-import { publicFetch } from "../fetch.ts";
+import { HARBOUR_USER_AGENT, publicFetch } from "../fetch.ts";
 /**
  * Eventbrite Organizer Event Importer
  *
@@ -265,8 +265,7 @@ async function fetchOrganizerEvents(
   const url = `${EVENTBRITE_BASE}/o/${organizerId}`;
   const res = await publicFetch(url, {
     headers: {
-      "User-Agent":
-        "Mozilla/5.0 (compatible; SiliconHarbour/1.0; +https://siliconharbour.dev)",
+      "User-Agent": HARBOUR_USER_AGENT,
       Accept: "text/html",
     },
   });
@@ -285,8 +284,7 @@ async function fetchOrganizerEvents(
 async function fetchEventPage(url: string): Promise<FetchedEvent[]> {
   const res = await publicFetch(url, {
     headers: {
-      "User-Agent":
-        "Mozilla/5.0 (compatible; SiliconHarbour/1.0; +https://siliconharbour.dev)",
+      "User-Agent": HARBOUR_USER_AGENT,
       Accept: "text/html",
     },
   });

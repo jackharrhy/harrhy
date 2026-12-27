@@ -173,3 +173,18 @@ export function sanitizeHttpUrl(
 ): string | null {
   return parseHttpUrl(raw, options)?.href ?? null;
 }
+
+export function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
+  const len = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < len; i++) {
+    diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  }
+  return diff === 0;
+}
+
+const utf8Encoder = new TextEncoder();
+
+export function timingSafeEqualString(a: string, b: string): boolean {
+  return timingSafeEqualBytes(utf8Encoder.encode(a), utf8Encoder.encode(b));
+}

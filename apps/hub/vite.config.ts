@@ -19,6 +19,7 @@ export default defineConfig({
           preserveEntrySignatures: "exports-only",
           input: {
             "telemetry-beacon": "src/client/telemetry-beacon.ts",
+            "api-docs-client": "src/client/api-docs-client.ts",
             "auth-doodle-client": "src/client/auth-doodle-client.ts",
             "garden-client": "src/client/garden-client.ts",
             "site-editor-client": "src/client/site-editor-client.ts",

@@ -11,7 +11,7 @@ import {
 } from "@harrhy/teacms/plugins";
 import { brandOrigin, type SiteBrandId } from "../brand.ts";
 import { reveal, type HubContext } from "../context.ts";
-import { timingSafeEqualString } from "../legacy-password.ts";
+import { timingSafeEqualString } from "@harrhy/orbit/std";
 import { warnCurrentLog } from "../logging.ts";
 import type {
   GuestbookEntryRow,
