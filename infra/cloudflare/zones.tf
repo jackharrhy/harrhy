@@ -15,6 +15,8 @@ locals {
     "steve-letter-writ.ing",
     "stickertrade.ca",
     "tracks.lat",
+    "untempleos.dev",
+    "useairlock.dev",
   ])
 }
 
