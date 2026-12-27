@@ -468,27 +468,6 @@ services:
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
 
-  rotund_org:
-    image: ghcr.io/jackharrhy/rotund:latest
-    restart: unless-stopped
-    networks: [web]
-    env_file: [.runtime-secrets/rotund-portal.env]
-    user: "1000:1000"
-    read_only: true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=32m
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    mem_limit: 256m
-    pids_limit: 128
-    labels:
-      - "traefik.docker.network=newport_web"
-      - "traefik.enable=true"
-      - "traefik.http.services.rotund.loadbalancer.server.port=80"
-      - "traefik.http.routers.rotund.rule=Host(`rotund.org`)"
-      - "traefik.http.routers.rotund.entrypoints=web"
-      - "com.centurylinklabs.watchtower.enable=true"
-
   stickertrade:
     image: ghcr.io/fogo-sh/stickertrade:latest
     restart: unless-stopped

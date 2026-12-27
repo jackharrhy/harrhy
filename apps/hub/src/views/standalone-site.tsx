@@ -78,6 +78,31 @@ const steveClosedProseStyles = css({
   },
 });
 
+const rotundProseStyles = css({
+  fontFamily:
+    'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+  color: "#e8ebf0",
+  lineHeight: 1.7,
+  "& h1": {
+    margin: "0 0 1rem",
+    fontSize: "1.65rem",
+    fontWeight: 700,
+    letterSpacing: "-0.02em",
+    color: "#ffffff",
+  },
+  "& p": {
+    margin: "0 0 1rem",
+    color: "#c8d0db",
+  },
+  "& p:last-child": {
+    marginBottom: 0,
+    color: "#98a4b5",
+  },
+  "& a": {
+    color: "#88a4c2",
+  },
+});
+
 export function SitePreview(
   handle: Handle<{
     site: SiteKit;
@@ -106,14 +131,16 @@ export function SitePreview(
     const routeId =
       props.path.replace(/^\/+|\/+$/g, "").toLowerCase() || "home";
     const linkBase = props.linkBase ?? `/${props.site.id}/edit`;
-    const steveRootMix =
+    const siteRootMix =
       props.site.id === "steve"
         ? routeId === "closed"
           ? steveClosedProseStyles
           : steveOpenProseStyles
-        : undefined;
+        : props.site.id === "rotund"
+          ? rotundProseStyles
+          : undefined;
     const renderedBody = renderMarkdown(markdown, {
-      rootMix: steveRootMix,
+      rootMix: siteRootMix,
       renderComponent: (name, componentProps) => (
         <PublicPluginComponent
           name={name}
@@ -355,6 +382,34 @@ export function SitePreview(
       );
     }
 
+    if (props.site.id === "rotund") {
+      return (
+        <div
+          mix={css({
+            minHeight: "100dvh",
+            display: "grid",
+            placeItems: "center",
+            padding: "2rem 1.25rem",
+            boxSizing: "border-box",
+            fontFamily:
+              'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+            "& main": {
+              width: "min(100%, 34rem)",
+              padding: "2rem 2.25rem",
+              borderRadius: "10px",
+              border: "1px solid #262b34",
+              background: "#171a21",
+              boxSizing: "border-box",
+            },
+          })}
+        >
+          <main id="content">
+            <article className="prose">{renderedBody}</article>
+          </main>
+        </div>
+      );
+    }
+
     // Luke Blackmore 1-to-1 dark composer site
     const chrome = props.chrome;
     const isHome = routeId === "home";
@@ -521,7 +576,8 @@ export function StandaloneSitePage(
       "/og.png";
     const routeId = path.replace(/^\/+|\/+$/g, "").toLowerCase() || "home";
     const docTitle =
-      site.id === "steve" && (routeId === "home" || routeId === "closed")
+      (site.id === "steve" && (routeId === "home" || routeId === "closed")) ||
+      (site.id === "rotund" && routeId === "home")
         ? site.name
         : `${title} | ${site.name}`;
     return (

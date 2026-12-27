@@ -237,9 +237,11 @@ export function getSiteMediaBucket(env: HubEnv, siteId: SiteId): R2Bucket {
 
 export function siteMediaKey(siteId: SiteId, assetPath: string): string {
   const clean = assetPath.replace(/^\/+/, "");
-  // MEDIA_BUCKET holds Jack's assets, Steve's assets, and shared `_runtime/8mb/*`,
+  // MEDIA_BUCKET holds Jack's assets, shared-bucket sites, and `_runtime/8mb/*`,
   // so shared-bucket sites stay namespaced while dedicated buckets store clean keys.
-  return siteId === "jack" || siteId === "steve" ? `${siteId}/${clean}` : clean;
+  return siteId === "jack" || siteId === "steve" || siteId === "rotund"
+    ? `${siteId}/${clean}`
+    : clean;
 }
 
 export { resolvePublicRequestUrl };
@@ -316,6 +318,7 @@ const BRAND_HOST_TARGETS: ReadonlyArray<{
   { brandId: "hub:artbin", target: { app: "artbin" } },
   { brandId: "hub:luke", target: { app: "site", siteId: "luke" } },
   { brandId: "hub:steve", target: { app: "site", siteId: "steve" } },
+  { brandId: "hub:rotund", target: { app: "site", siteId: "rotund" } },
 ];
 
 export function resolveHostTarget(url: URL): HostTarget {

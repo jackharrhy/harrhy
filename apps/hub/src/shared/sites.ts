@@ -16,11 +16,23 @@ export interface SiteFeatures {
   obsidianSync: boolean;
 }
 
-export const KNOWN_SITE_IDS = ["jack", "andrew", "luke", "steve"] as const;
+export const KNOWN_SITE_IDS = [
+  "jack",
+  "andrew",
+  "luke",
+  "steve",
+  "rotund",
+] as const;
 export type HubSiteId = (typeof KNOWN_SITE_IDS)[number];
 
 export function parseHubSiteId(raw: string | undefined): HubSiteId | null {
-  if (raw === "jack" || raw === "andrew" || raw === "luke" || raw === "steve") {
+  if (
+    raw === "jack" ||
+    raw === "andrew" ||
+    raw === "luke" ||
+    raw === "steve" ||
+    raw === "rotund"
+  ) {
     return raw;
   }
   return null;
@@ -148,12 +160,29 @@ const SITE_KITS: Record<SiteKit["id"], SiteKit> = {
       obsidianSync: false,
     },
   },
+  rotund: {
+    id: "rotund",
+    name: "rotund.org",
+    domain: canonicalSiteDomain("hub:rotund"),
+    collection: "site.rotund.page",
+    defaultQuotaBytes: 100 * 1024 * 1024, // 100 MB
+    background: "#111317",
+    ink: "#e8ebf0",
+    accent: "#88a4c2",
+    features: {
+      adornments: false,
+      riso: false,
+      sidebarNav: false,
+      obsidianSync: false,
+    },
+  },
 };
 
 export function getSiteKit(id: string | undefined): SiteKit {
   if (id === "andrew") return SITE_KITS.andrew;
   if (id === "luke") return SITE_KITS.luke;
   if (id === "steve") return SITE_KITS.steve;
+  if (id === "rotund") return SITE_KITS.rotund;
   return SITE_KITS.jack;
 }
 

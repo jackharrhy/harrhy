@@ -89,13 +89,47 @@ const DEFAULT_STEVE_PAGES: readonly SitePageRow[] = [
   },
 ];
 
+const DEFAULT_ROTUND_PAGES: readonly SitePageRow[] = [
+  {
+    rkey: "home",
+    path: "home",
+    title: "rotund.org",
+    subtitle: "",
+    og_image: "",
+    custom_layout: "",
+    content: [
+      "# rotund.org",
+      "",
+      "The rotund.org media & torrenting setup is currently out of commission — our Synology NAS was affected by power outages, and we're waiting on a new power cord and a new UPS.",
+      "",
+      "It will be back up on a new system once the hardware is back online.",
+      "",
+      "Thank you for your patience.",
+      "",
+      "— The rotund.org team",
+    ].join("\n"),
+    visibility: "public",
+    theme: "rotund",
+    created_at: "",
+    updated_at: 0,
+    published_uri: "",
+    space_uri: "",
+  },
+];
+
 function withDefaultSitePages(
   siteId: SiteId,
   pages: SitePageRow[],
 ): SitePageRow[] {
-  if (siteId !== "steve") return pages;
+  const defaults =
+    siteId === "steve"
+      ? DEFAULT_STEVE_PAGES
+      : siteId === "rotund"
+        ? DEFAULT_ROTUND_PAGES
+        : null;
+  if (!defaults) return pages;
   const existing = new Set(pages.map((p) => canonicalRouteId(p.path)));
-  const missing = DEFAULT_STEVE_PAGES.filter(
+  const missing = defaults.filter(
     (p) => !existing.has(canonicalRouteId(p.path)),
   );
   return missing.length > 0 ? [...missing, ...pages] : pages;

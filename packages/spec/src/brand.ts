@@ -27,6 +27,7 @@ export const SITE_BRAND_IDS = [
   "hub:andrew",
   "hub:luke",
   "hub:steve",
+  "hub:rotund",
 ] as const;
 
 export type SiteBrandId = (typeof SITE_BRAND_IDS)[number];
@@ -146,6 +147,15 @@ export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
     customDomain: "steve-letter-writ.ing",
     description: "Correspondence and published letters for Steve.",
     author: "Steve",
+    healthPath: "/",
+  },
+  "hub:rotund": {
+    label: "rotund.org",
+    emoji: "🦭",
+    color: "#5f6e7d",
+    subdomain: "rotund",
+    customDomain: "rotund.org",
+    description: "rotund.org status and portal.",
     healthPath: "/",
   },
 };
