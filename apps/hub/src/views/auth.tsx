@@ -439,7 +439,7 @@ export function LoginPage(
           <div mix={devBarStyles}>
             <span mix={devLabelStyles}>Dev quick sign-in</span>
             <div mix={devButtonRowStyles}>
-              {(["jack", "andrew", "luke", "alice"] as const).map(
+              {(["jack", "andrew", "luke", "steve", "alice"] as const).map(
                 (username) => (
                   <form key={username} method="post" action="/login">
                     <input
