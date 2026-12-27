@@ -13,6 +13,7 @@ import { brandOrigin, type SiteBrandId } from "../brand.ts";
 import { reveal, type HubContext } from "../context.ts";
 import { timingSafeEqualString } from "@harrhy/orbit/std";
 import { warnCurrentLog } from "../logging.ts";
+import { findCameraMediaInMarkdown } from "../plugins/camera/ssr.tsx";
 import type { GuestbookEntryRow } from "../plugins/guestbook/orb.ts";
 import type { PublicLettersData } from "../plugins/letters/ssr.tsx";
 import type { SlideDeckRow } from "../plugins/slides/orb.ts";
@@ -38,6 +39,7 @@ import {
 import { fetchSiteAnalyticsFromTelemetry } from "../telemetry-enrichment.ts";
 import { renderHtml } from "../views/html.ts";
 import {
+  CameraDarkroomPage,
   renderSitePreviewDocumentHtml,
   renderSitePreviewHtml,
   StandaloneSitePage,
@@ -133,6 +135,24 @@ const DEFAULT_ROTUND_PAGES: readonly SitePageRow[] = [
   },
 ];
 
+const DEFAULT_CAMERA_PAGES: readonly SitePageRow[] = [
+  {
+    rkey: "home",
+    path: "home",
+    title: "jack.camera",
+    subtitle: "",
+    og_image: "",
+    custom_layout: "",
+    content: ["# jack.camera", ""].join("\n"),
+    visibility: "public",
+    theme: "camera",
+    created_at: "",
+    updated_at: 0,
+    published_uri: "",
+    space_uri: "",
+  },
+];
+
 function withDefaultSitePages(
   siteId: SiteId,
   pages: SitePageRow[],
@@ -142,7 +162,9 @@ function withDefaultSitePages(
       ? DEFAULT_STEVE_PAGES
       : siteId === "rotund"
         ? DEFAULT_ROTUND_PAGES
-        : null;
+        : siteId === "camera"
+          ? DEFAULT_CAMERA_PAGES
+          : null;
   if (!defaults) return pages;
   const existing = new Set(pages.map((p) => canonicalRouteId(p.path)));
   const missing = defaults.filter(
@@ -616,6 +638,33 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
           ? (index.byRouteId.get("about") ?? allNotes[0])
           : undefined);
       if (!matched) {
+        if (props.siteId === "camera") {
+          const segments = props.routeId.split("/").filter(Boolean);
+          if (segments.length === 2) {
+            const [gallerySlug, mediaKey] = segments;
+            const gallery = index.byRouteId.get(gallerySlug!);
+            if (gallery) {
+              if (gallery.visibility === "private" && !props.canViewPrivate) {
+                return { status: 403, needsAuth: true };
+              }
+              const media = findCameraMediaInMarkdown(
+                gallery.content,
+                mediaKey!,
+              );
+              if (media) {
+                const res = await renderHtml(
+                  <CameraDarkroomPage
+                    site={getSiteKit(props.siteId)}
+                    gallerySlug={gallerySlug!}
+                    galleryTitle={gallery.title}
+                    media={media}
+                  />,
+                );
+                return { status: 200, response: res };
+              }
+            }
+          }
+        }
         const visible = allNotes.filter((n) => n.visibility !== "private");
         const res = await renderHtml(
           <StandaloneSitePage

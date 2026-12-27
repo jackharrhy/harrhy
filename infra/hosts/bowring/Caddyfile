@@ -202,7 +202,9 @@
 {$SITE_PREFIX}steve-letter-writ.ing,
 {$SITE_PREFIX}www.steve-letter-writ.ing,
 {$SITE_PREFIX}rotund.org,
-{$SITE_PREFIX}www.rotund.org {
+{$SITE_PREFIX}www.rotund.org,
+{$SITE_PREFIX}jack.camera,
+{$SITE_PREFIX}www.jack.camera {
 	import security_headers
 	request_body {
 		max_size 32MB

@@ -181,7 +181,7 @@ export function getConfiguredSiteOwner(
   siteId: string,
 ): { did: string; handle: string } | null {
   const domain = getLocalDomain(env);
-  if (siteId === "jack") {
+  if (siteId === "jack" || siteId === "camera") {
     const did = getOperatorDid(env);
     return did ? { did, handle: `jack.${domain}` } : null;
   }
@@ -204,7 +204,10 @@ export function siteMediaKey(siteId: SiteId, assetPath: string): string {
   const clean = assetPath.replace(/^\/+/, "");
   // MEDIA_BUCKET holds Jack's assets, shared-bucket sites, and `_runtime/8mb/*`,
   // so shared-bucket sites stay namespaced while dedicated buckets store clean keys.
-  return siteId === "jack" || siteId === "steve" || siteId === "rotund"
+  return siteId === "jack" ||
+    siteId === "steve" ||
+    siteId === "rotund" ||
+    siteId === "camera"
     ? `${siteId}/${clean}`
     : clean;
 }

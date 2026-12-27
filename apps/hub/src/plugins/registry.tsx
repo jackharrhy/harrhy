@@ -4,6 +4,13 @@ import { CoreMediaComponent } from "../views/core-components.tsx";
 import { eightMbPlugin } from "./8mb/index.tsx";
 import { EightMbPublic } from "./8mb/ssr.tsx";
 import { analyticsPlugin } from "./analytics/index.tsx";
+import { cameraPlugin } from "./camera/index.tsx";
+import {
+  CameraBannerPublic,
+  CameraCardPublic,
+  CameraPairPublic,
+  CameraPhotoPublic,
+} from "./camera/ssr.tsx";
 import { contactFormPlugin } from "./contact-form/index.tsx";
 import { ContactFormPublic } from "./contact-form/ssr.tsx";
 import { guestbookPlugin } from "./guestbook/index.tsx";
@@ -29,6 +36,7 @@ export const ALL_SITE_PLUGINS: SitePluginDefinition[] = [
   refPlugin,
   slidesPlugin,
   lettersPlugin,
+  cameraPlugin,
 ];
 
 export interface PublicPluginRenderContext {
@@ -55,6 +63,10 @@ const PUBLIC_PLUGIN_RENDERERS: Readonly<
   EightMb: (props) => <EightMbPublic props={props} />,
   SlidesDeck: (props, ctx) => <SlidesDeckPublic props={props} ctx={ctx} />,
   Letters: (props, ctx) => <LettersPublic props={props} ctx={ctx} />,
+  CameraPhoto: (props, ctx) => <CameraPhotoPublic props={props} ctx={ctx} />,
+  CameraPair: (props, ctx) => <CameraPairPublic props={props} ctx={ctx} />,
+  CameraCard: (props, ctx) => <CameraCardPublic props={props} ctx={ctx} />,
+  CameraBanner: (props, ctx) => <CameraBannerPublic props={props} ctx={ctx} />,
 };
 
 export function PublicPluginComponent(

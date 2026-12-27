@@ -17,6 +17,12 @@ import {
   type SiteKit,
 } from "../shared/sites.ts";
 import type { GuestbookEntryRow } from "../plugins/guestbook/orb.ts";
+import {
+  cameraDarkroomStyles,
+  cameraGalleryStyles,
+  cameraHomeStyles,
+} from "../plugins/camera/styles.ts";
+import type { CameraMediaDetail } from "../plugins/camera/ssr.tsx";
 import type { PublicLettersData } from "../plugins/letters/ssr.tsx";
 import { PublicPluginComponent } from "../plugins/registry.tsx";
 import type { SlideDeckRow } from "../plugins/slides/orb.ts";
@@ -397,6 +403,23 @@ function SitePreview(
       );
     }
 
+    if (props.site.id === "camera") {
+      if (routeId === "home") {
+        return (
+          <div mix={cameraHomeStyles}>
+            <main id="content" aria-label="jack.camera">
+              {renderedBody}
+            </main>
+          </div>
+        );
+      }
+      return (
+        <main id="content" className="camera-gallery" mix={cameraGalleryStyles}>
+          {renderedBody}
+        </main>
+      );
+    }
+
     // Luke Blackmore 1-to-1 dark composer site
     const chrome = props.chrome;
     const isHome = routeId === "home";
@@ -632,7 +655,8 @@ export function StandaloneSitePage(
     const routeId = path.replace(/^\/+|\/+$/g, "").toLowerCase() || "home";
     const docTitle =
       (site.id === "steve" && (routeId === "home" || routeId === "closed")) ||
-      (site.id === "rotund" && routeId === "home")
+      (site.id === "rotund" && routeId === "home") ||
+      (site.id === "camera" && routeId === "home")
         ? site.name
         : `${title} | ${site.name}`;
     return (
@@ -677,6 +701,62 @@ export function StandaloneSitePage(
             slideDecks={slideDecks}
             letters={letters}
           />
+        </body>
+      </html>
+    );
+  };
+}
+
+export function CameraDarkroomPage(
+  handle: Handle<{
+    site: SiteKit;
+    gallerySlug: string;
+    galleryTitle: string;
+    media: CameraMediaDetail;
+  }>,
+) {
+  return () => {
+    const { site, gallerySlug, galleryTitle, media } = handle.props;
+    const docTitle = `${galleryTitle} - ${media.alt} | ${site.name}`;
+    return (
+      <html lang="en">
+        <head>
+          <meta charSet="utf-8" />
+          <meta name="viewport" content="width=device-width,initial-scale=1" />
+          <title>{docTitle}</title>
+          <link rel="icon" type="image/png" href="/favicon.png" />
+          <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+          <SocialMeta
+            title={docTitle}
+            description={media.exif ?? `${galleryTitle} — ${site.name}`}
+            image={media.src}
+            card="summary_large_image"
+          />
+          {(site.fontStylesheets ?? []).map((href) => (
+            <link key={href} rel="stylesheet" href={href} />
+          ))}
+        </head>
+        <body
+          mix={css({
+            margin: 0,
+            minHeight: "100dvh",
+            backgroundColor: "#000000",
+            color: "rgba(255, 255, 255, 0.6)",
+          })}
+        >
+          <main mix={cameraDarkroomStyles}>
+            <a className="camera-darkroom-back" href={`/${gallerySlug}`}>
+              ← {galleryTitle}
+            </a>
+            <img
+              src={media.src}
+              alt={media.alt}
+              decoding="async"
+              width={media.width}
+              height={media.height}
+            />
+            {media.exif ? <p>{media.exif}</p> : null}
+          </main>
         </body>
       </html>
     );

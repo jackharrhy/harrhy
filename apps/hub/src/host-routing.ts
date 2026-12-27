@@ -77,6 +77,7 @@ const BRAND_HOST_TARGETS: ReadonlyArray<{
   { brandId: "hub:luke", target: { app: "site", siteId: "luke" } },
   { brandId: "hub:steve", target: { app: "site", siteId: "steve" } },
   { brandId: "hub:rotund", target: { app: "site", siteId: "rotund" } },
+  { brandId: "hub:camera", target: { app: "site", siteId: "camera" } },
 ];
 
 export function resolveHostTarget(url: URL): HostTarget {

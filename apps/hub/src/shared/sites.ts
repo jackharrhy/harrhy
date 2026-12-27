@@ -20,6 +20,7 @@ export const KNOWN_SITE_IDS = [
   "luke",
   "steve",
   "rotund",
+  "camera",
 ] as const;
 export type HubSiteId = (typeof KNOWN_SITE_IDS)[number];
 
@@ -29,7 +30,8 @@ export function parseHubSiteId(raw: string | undefined): HubSiteId | null {
     raw === "andrew" ||
     raw === "luke" ||
     raw === "steve" ||
-    raw === "rotund"
+    raw === "rotund" ||
+    raw === "camera"
   ) {
     return raw;
   }
@@ -175,6 +177,25 @@ const SITE_KITS: Record<SiteKit["id"], SiteKit> = {
       obsidianSync: false,
     },
   },
+  camera: {
+    id: "camera",
+    name: "jack.camera",
+    domain: canonicalSiteDomain("hub:camera"),
+    collection: "site.camera.page",
+    defaultQuotaBytes: 2 * 1024 * 1024 * 1024, // 2 GB
+    background: "#ffffff",
+    ink: "#111111",
+    accent: "#111111",
+    fontStylesheets: [
+      "https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap",
+    ],
+    features: {
+      adornments: false,
+      riso: false,
+      sidebarNav: false,
+      obsidianSync: false,
+    },
+  },
 };
 
 export function getSiteKit(id: string | undefined): SiteKit {
@@ -182,6 +203,7 @@ export function getSiteKit(id: string | undefined): SiteKit {
   if (id === "luke") return SITE_KITS.luke;
   if (id === "steve") return SITE_KITS.steve;
   if (id === "rotund") return SITE_KITS.rotund;
+  if (id === "camera") return SITE_KITS.camera;
   return SITE_KITS.jack;
 }
 
