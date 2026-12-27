@@ -3,7 +3,6 @@ locals {
     "andrewgossecomposer.com",
     "burger.beauty",
     "cheesetown.rocks",
-    "compscibois.com",
     "harrhy.xyz",
     "jack.camera",
     "jackharrhy.com",

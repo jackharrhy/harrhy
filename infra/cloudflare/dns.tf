@@ -3,7 +3,6 @@ locals {
   bowring_apex_and_wildcard_zones = toset([
     "andrewgossecomposer.com",
     "burger.beauty",
-    "compscibois.com",
     "harrhy.xyz",
     "jackharrhy.com",
     "jackharrhy.dev",
