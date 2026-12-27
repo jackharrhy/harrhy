@@ -15,37 +15,37 @@ import { createApiActions } from "./plow/api.tsx";
 import { createDurablePlowClient, type PlowClient } from "./plow/client.ts";
 import { createPlowMcpHandler } from "./plow/mcp.ts";
 
-/** Public civic data API routes served at `api.harrhy.xyz`. */
+/** RESTful public civic data API routes served at `api.harrhy.xyz`. */
 const publicApiRoutes = route({
   home: get("/"),
   llmsTxt: get("/llms.txt"),
   mcp: "/mcp",
-  vehicles: get("/vehicles"),
-  coverage: get("/coverage"),
-  sources: get("/sources"),
+  plowVehicles: get("/plows/vehicles"),
+  plowCoverage: get("/plows/coverage"),
+  plowSources: get("/plows/sources"),
   cameras: get("/cameras"),
+  cameraFrame: get("/cameras/frames/*key"),
   camera: get("/cameras/:id"),
   cameraCoverage: get("/cameras/:id/coverage"),
   cameraFrames: get("/cameras/:id/frames"),
   cameraStream: get("/cameras/:id/stream"),
   cameraLive: get("/cameras/:id/live.jpg"),
-  cameraFrame: get("/camera-frames/*key"),
-  roads: get("/roads"),
-  roadEvents: get("/road-events"),
+  roadConditions: get("/roads/conditions"),
+  roadEvents: get("/roads/events"),
   streets: get("/streets"),
   streetPasses: get("/streets/passes"),
   streetHistory: get("/streets/:id/passes"),
-  snowRemoval: get("/snow-removal"),
+  streetSnowRemoval: get("/streets/snow-removal"),
   weather: get("/weather"),
   weatherForecast: get("/weather/forecast"),
-  power: get("/power"),
-  powerHistory: get("/power/history"),
-  powerArea: get("/power/areas/:key"),
-  transit: get("/transit"),
+  powerOutages: get("/power/outages"),
+  powerOutagesHistory: get("/power/outages/history"),
+  powerAreaOutages: get("/power/areas/:key/outages"),
+  transitBuses: get("/transit/buses"),
   transitRoutes: get("/transit/routes"),
   transitLateness: get("/transit/lateness"),
   closures: get("/closures"),
-  schoolHistory: get("/closures/schools"),
+  closureSchools: get("/closures/schools"),
   ferries: get("/ferries"),
 });
 
@@ -69,7 +69,15 @@ export function createPublicApiRouter(
   const now = options.now ?? Date.now;
   const fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
   const mcpHandler = createPlowMcpHandler(client, now);
-  const actions = createApiActions(client, { now, fetchFn });
+  const actions = createApiActions(client, {
+    now,
+    fetchFn,
+    hrefs: {
+      cameraLive: (id) => publicApiRoutes.cameraLive.href({ id }),
+      cameraStream: (id) => publicApiRoutes.cameraStream.href({ id }),
+      cameraFrame: (key) => publicApiRoutes.cameraFrame.href({ key }),
+    },
+  });
 
   const router = createRouter({
     middleware: [
@@ -98,18 +106,52 @@ export function createPublicApiRouter(
           docs: `${origin}/`,
           llms: `${origin}/llms.txt`,
           mcp: `${origin}/mcp`,
-          endpoints: {
-            vehicles: publicApiRoutes.vehicles.href(),
-            coverage: publicApiRoutes.coverage.href(),
-            sources: publicApiRoutes.sources.href(),
-            cameras: publicApiRoutes.cameras.href(),
-            roads: publicApiRoutes.roads.href(),
-            streets: publicApiRoutes.streets.href(),
-            weather: publicApiRoutes.weather.href(),
-            power: publicApiRoutes.power.href(),
-            transit: publicApiRoutes.transit.href(),
-            closures: publicApiRoutes.closures.href(),
-            ferries: publicApiRoutes.ferries.href(),
+          domains: {
+            plows: {
+              vehicles: publicApiRoutes.plowVehicles.href(),
+              coverage: publicApiRoutes.plowCoverage.href(),
+              sources: publicApiRoutes.plowSources.href(),
+            },
+            cameras: {
+              list: publicApiRoutes.cameras.href(),
+              detail: "/cameras/:id",
+              coverage: "/cameras/:id/coverage",
+              frames: "/cameras/:id/frames",
+              stream: "/cameras/:id/stream",
+              live: "/cameras/:id/live.jpg",
+              archive: "/cameras/frames/*key",
+            },
+            roads: {
+              conditions: publicApiRoutes.roadConditions.href(),
+              events: publicApiRoutes.roadEvents.href(),
+            },
+            streets: {
+              list: publicApiRoutes.streets.href(),
+              passes: publicApiRoutes.streetPasses.href(),
+              history: "/streets/:id/passes",
+              snow_removal: publicApiRoutes.streetSnowRemoval.href(),
+            },
+            weather: {
+              current: publicApiRoutes.weather.href(),
+              forecast: publicApiRoutes.weatherForecast.href(),
+            },
+            power: {
+              outages: publicApiRoutes.powerOutages.href(),
+              history: publicApiRoutes.powerOutagesHistory.href(),
+              area: "/power/areas/:key/outages",
+            },
+            transit: {
+              buses: publicApiRoutes.transitBuses.href(),
+              routes: publicApiRoutes.transitRoutes.href(),
+              lateness: publicApiRoutes.transitLateness.href(),
+            },
+            closures: {
+              current: publicApiRoutes.closures.href(),
+              schools: publicApiRoutes.closureSchools.href(),
+            },
+            ferries: {
+              status: publicApiRoutes.ferries.href(),
+            },
           },
           notice: PLOW_API_NOTICE,
           groups: PUBLIC_API_GROUPS,
@@ -129,32 +171,32 @@ export function createPublicApiRouter(
         return mcpHandler.fetch(request);
       },
 
-      vehicles: actions.apiVehicles,
-      coverage: actions.apiCoverage,
-      sources: actions.apiSources,
+      plowVehicles: actions.apiVehicles,
+      plowCoverage: actions.apiCoverage,
+      plowSources: actions.apiSources,
       cameras: actions.apiCameras,
+      cameraFrame: actions.cameraFrame,
       camera: actions.apiCamera,
       cameraCoverage: actions.apiCameraCoverage,
       cameraFrames: actions.apiCameraFrames,
       cameraStream: actions.apiCameraStream,
       cameraLive: actions.cameraLive,
-      cameraFrame: actions.cameraFrame,
-      roads: actions.apiRoads,
+      roadConditions: actions.apiRoads,
       roadEvents: actions.apiRoadEvents,
       streets: actions.apiStreets,
       streetPasses: actions.apiStreetPasses,
       streetHistory: actions.apiStreetHistory,
-      snowRemoval: actions.apiSnowRemoval,
+      streetSnowRemoval: actions.apiSnowRemoval,
       weather: actions.apiWeather,
       weatherForecast: actions.apiWeatherForecast,
-      power: actions.apiPower,
-      powerHistory: actions.apiPowerHistory,
-      powerArea: actions.apiPowerArea,
-      transit: actions.apiTransit,
+      powerOutages: actions.apiPower,
+      powerOutagesHistory: actions.apiPowerHistory,
+      powerAreaOutages: actions.apiPowerArea,
+      transitBuses: actions.apiTransit,
       transitRoutes: actions.apiTransitRoutes,
       transitLateness: actions.apiTransitLateness,
       closures: actions.apiClosures,
-      schoolHistory: actions.apiSchoolHistory,
+      closureSchools: actions.apiSchoolHistory,
       ferries: actions.apiFerries,
     },
   });

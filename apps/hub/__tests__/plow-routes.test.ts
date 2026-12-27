@@ -35,51 +35,100 @@ test("plow host routing covers the production and local hostnames", () => {
   }
 });
 
-test("api.harrhy.xyz serves docs, llms.txt, CORS, and all civic domains at clean root paths", async () => {
+test("api.harrhy.xyz serves docs, llms.txt, CORS, and RESTful /{domain}/{resource} routes", async () => {
   const { client } = await setup();
   const apiRouter = createPublicApiRouter(client, { now: () => NOW });
   const apiFetch = (path: string, init?: RequestInit) =>
     apiRouter.fetch(new Request(new URL(path, "https://api.harrhy.xyz"), init));
 
-  // Browsers get HTML docs with clean root paths and all civic domains
+  // Browsers get HTML docs with RESTful namespaced paths across all civic domains
   const htmlRes = await apiFetch("/", { headers: { Accept: "text/html" } });
   assert.equal(htmlRes.status, 200);
   assert.equal(htmlRes.headers.get("Access-Control-Allow-Origin"), "*");
   const html = await htmlRes.text();
   assert.match(html, /Harrhy API/);
+  assert.match(html, /<code>\/plows\/vehicles<\/code>/);
   assert.match(html, /<code>\/cameras<\/code>/);
-  assert.match(html, /<code>\/power<\/code>/);
+  assert.match(html, /<code>\/cameras\/frames\/\*<\/code>/);
+  assert.match(html, /<code>\/roads\/conditions<\/code>/);
+  assert.match(html, /<code>\/roads\/events<\/code>/);
+  assert.match(html, /<code>\/streets\/snow-removal<\/code>/);
   assert.match(html, /<code>\/weather<\/code>/);
-  assert.match(html, /<code>\/transit<\/code>/);
+  assert.match(html, /<code>\/power\/outages<\/code>/);
+  assert.match(html, /<code>\/transit\/buses<\/code>/);
+  assert.match(html, /<code>\/ferries<\/code>/);
   assert.doesNotMatch(html, /\/api\/search/);
 
-  // Scripts get JSON catalog with clean root endpoints
+  // Scripts get JSON catalog grouped by domain
   const jsonRes = await apiFetch("/");
   assert.equal(jsonRes.status, 200);
   const catalog = (await jsonRes.json()) as {
     name: string;
-    endpoints: Record<string, string>;
+    domains: Record<string, Record<string, string>>;
   };
   assert.equal(catalog.name, "Harrhy API");
-  assert.equal(catalog.endpoints.cameras, "/cameras");
-  assert.equal(catalog.endpoints.power, "/power");
-  assert.equal(catalog.endpoints.weather, "/weather");
-  assert.equal(catalog.endpoints.transit, "/transit");
+  assert.equal(catalog.domains.plows.vehicles, "/plows/vehicles");
+  assert.equal(catalog.domains.roads.conditions, "/roads/conditions");
+  assert.equal(catalog.domains.roads.events, "/roads/events");
+  assert.equal(catalog.domains.streets.snow_removal, "/streets/snow-removal");
+  assert.equal(catalog.domains.power.outages, "/power/outages");
+  assert.equal(catalog.domains.transit.buses, "/transit/buses");
+  assert.equal(catalog.domains.ferries.status, "/ferries");
 
-  // /llms.txt documents clean root paths against api.harrhy.xyz
+  // /llms.txt documents RESTful paths against api.harrhy.xyz
   const llms = await (await apiFetch("/llms.txt")).text();
   assert.match(llms, /# Harrhy API/);
-  assert.match(llms, /GET \/cameras\./);
-  assert.match(llms, /GET \/power\./);
+  assert.match(llms, /GET \/plows\/vehicles\./);
+  assert.match(llms, /GET \/roads\/events\./);
+  assert.match(llms, /GET \/power\/outages\./);
 
-  // Clean root routes serve real data with open CORS, while internal /search is 404
-  const vehiclesRes = await apiFetch("/vehicles");
-  assert.equal(vehiclesRes.status, 200);
-  assert.equal(vehiclesRes.headers.get("Access-Control-Allow-Origin"), "*");
-  const sourcesRes = await apiFetch("/sources");
-  assert.equal(sourcesRes.status, 200);
-  const searchRes = await apiFetch("/search?q=water");
-  assert.equal(searchRes.status, 404);
+  // RESTful endpoints serve real data with open CORS; hypermedia links match api.harrhy.xyz
+  for (const path of [
+    "/plows/vehicles",
+    "/plows/sources",
+    "/roads/conditions",
+    "/streets/snow-removal",
+    "/weather",
+    "/power/outages",
+    "/transit/buses",
+    "/closures",
+    "/ferries",
+  ]) {
+    const res = await apiFetch(path);
+    assert.equal(res.status, 200, `${path} should return 200`);
+    assert.equal(res.headers.get("Access-Control-Allow-Origin"), "*");
+  }
+  // /roads/events routes to the 511 handler (503 in fixture without a 511 key, not 404)
+  const roadEventsRes = await apiFetch("/roads/events");
+  assert.equal(roadEventsRes.status, 503);
+  assert.equal(roadEventsRes.headers.get("Access-Control-Allow-Origin"), "*");
+
+  // Camera list + detail hypermedia links use /cameras/:id/stream and /cameras/frames/*key
+  const camsBody = (await (await apiFetch("/cameras")).json()) as {
+    cameras: Array<{
+      id: string;
+      stream: string | null;
+      live_image: string | null;
+    }>;
+  };
+  assert.ok(camsBody.cameras.length > 0);
+  const withStream = camsBody.cameras.find((c) => c.stream);
+  if (withStream) {
+    assert.match(withStream.stream!, /^\/cameras\/[^/]+\/stream$/);
+  }
+  const firstCam = camsBody.cameras[0]!;
+  const detailBody = (await (
+    await apiFetch(`/cameras/${encodeURIComponent(firstCam.id)}`)
+  ).json()) as {
+    frames: Array<{ url: string }>;
+  };
+  assert.ok(detailBody.frames.length > 0);
+  assert.match(detailBody.frames[0]!.url, /^\/cameras\/frames\//);
+  const frameRes = await apiFetch(detailBody.frames[0]!.url);
+  assert.equal(frameRes.status, 200);
+
+  // Internal /search is not exposed on api.harrhy.xyz
+  assert.equal((await apiFetch("/search?q=water")).status, 404);
 
   // Preflight OPTIONS returns 204 with CORS headers
   const preflight = await apiFetch("/cameras", { method: "OPTIONS" });

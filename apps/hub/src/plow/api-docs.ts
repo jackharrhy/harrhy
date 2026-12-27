@@ -68,8 +68,8 @@ const MCP_CALL = {
 
 export const PLOW_API_GROUPS: readonly ApiGroup[] = [
   {
-    id: "vehicles",
-    title: "Vehicles",
+    id: "plows",
+    title: "Plows",
     endpoints: [
       {
         id: "list-vehicles",
@@ -709,6 +709,12 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
           ],
         },
       },
+    ],
+  },
+  {
+    id: "ferries",
+    title: "Ferries",
+    endpoints: [
       {
         id: "ferries",
         method: "GET",
@@ -1020,9 +1026,27 @@ function pythonValue(v: string): string {
   return /^\d+$/.test(v) ? v : JSON.stringify(v);
 }
 
-/** Strip leading `/api` when rendering paths for the dedicated `api.harrhy.xyz` host. */
-export function publicApiPath(path: string, stripApiPrefix = false): string {
-  if (!stripApiPrefix) return path;
+/** Map Plow's legacy `/api/*` paths to the RESTful `/{domain}/{resource}` paths on `api.harrhy.xyz`. */
+const PUBLIC_API_PATH_REWRITES: readonly (readonly [RegExp, string])[] = [
+  [/^\/api\/vehicles$/, "/plows/vehicles"],
+  [/^\/api\/coverage$/, "/plows/coverage"],
+  [/^\/api\/sources$/, "/plows/sources"],
+  [/^\/camera-frames\//, "/cameras/frames/"],
+  [/^\/api\/roads$/, "/roads/conditions"],
+  [/^\/api\/road-events$/, "/roads/events"],
+  [/^\/api\/snow-removal$/, "/streets/snow-removal"],
+  [/^\/api\/power$/, "/power/outages"],
+  [/^\/api\/power\/history$/, "/power/outages/history"],
+  [/^\/api\/power\/areas\/([^/]+)$/, "/power/areas/$1/outages"],
+  [/^\/api\/transit$/, "/transit/buses"],
+];
+
+/** Rewrite a Plow endpoint or example path for the RESTful `api.harrhy.xyz` host. */
+export function publicApiPath(path: string, useApiHost = false): string {
+  if (!useApiHost) return path;
+  for (const [pattern, replacement] of PUBLIC_API_PATH_REWRITES) {
+    if (pattern.test(path)) return path.replace(pattern, replacement);
+  }
   return path.startsWith("/api/") ? path.slice(4) : path;
 }
 

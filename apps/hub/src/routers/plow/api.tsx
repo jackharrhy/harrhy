@@ -34,9 +34,25 @@ import {
   selectedSources,
 } from "./helpers.ts";
 
+export interface PlowApiHrefs {
+  readonly cameraLive: (id: string) => string;
+  readonly cameraStream: (id: string) => string;
+  readonly cameraFrame: (key: string) => string;
+}
+
+const DEFAULT_PLOW_HREFS: PlowApiHrefs = {
+  cameraLive: (id) => plowRoutes.cameraLive.href({ id }),
+  cameraStream: (id) => plowRoutes.apiCameraStream.href({ id }),
+  cameraFrame: (key) => plowRoutes.cameraFrame.href({ key }),
+};
+
 export function createApiActions(
   client: PlowClient,
-  options: { now: () => number; fetchFn: typeof fetch },
+  options: {
+    now: () => number;
+    fetchFn: typeof fetch;
+    hrefs?: Partial<PlowApiHrefs>;
+  },
 ): Pick<
   PlowActions,
   | "apiIndex"
@@ -72,6 +88,7 @@ export function createApiActions(
   | "apiTransitLateness"
 > {
   const { now, fetchFn } = options;
+  const hrefs: PlowApiHrefs = { ...DEFAULT_PLOW_HREFS, ...options.hrefs };
 
   return {
     apiIndex({ request }) {
@@ -213,12 +230,8 @@ export function createApiActions(
             lng: c.lng,
             lat: c.lat,
             state: c.camera_state,
-            live_image: c.image_url
-              ? plowRoutes.cameraLive.href({ id: c.camera_id })
-              : null,
-            stream: c.feed_url
-              ? plowRoutes.apiCameraStream.href({ id: c.camera_id })
-              : null,
+            live_image: c.image_url ? hrefs.cameraLive(c.camera_id) : null,
+            stream: c.feed_url ? hrefs.cameraStream(c.camera_id) : null,
             archived: c.archive_enabled === 1,
             first_frame_at: c.first_frame_at,
             last_frame_at: c.last_frame_at,
@@ -252,7 +265,7 @@ export function createApiActions(
           credit: cameraCredit(detail.camera.provider),
           frames: detail.frames.map((f) => ({
             at: f.captured_at,
-            url: plowRoutes.cameraFrame.href({ key: f.r2_key }),
+            url: hrefs.cameraFrame(f.r2_key),
             content_type: f.content_type,
             bytes: f.byte_size,
           })),
@@ -333,7 +346,7 @@ export function createApiActions(
           until,
           frames: detail.frames.map((f) => ({
             at: f.captured_at,
-            url: plowRoutes.cameraFrame.href({ key: f.r2_key }),
+            url: hrefs.cameraFrame(f.r2_key),
             content_type: f.content_type,
             bytes: f.byte_size,
           })),
