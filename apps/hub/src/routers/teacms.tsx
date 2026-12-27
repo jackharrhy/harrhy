@@ -95,10 +95,10 @@ const DEFAULT_ROTUND_PAGES: readonly SitePageRow[] = [
     path: "home",
     title: "rotund.org",
     subtitle: "",
-    og_image: "",
+    og_image: "/rotund.png",
     custom_layout: "",
     content: [
-      "# rotund.org",
+      "![The rotund face](/rotund.png)",
       "",
       "The rotund.org media & torrenting setup is currently out of commission — our Synology NAS was affected by power outages, and we're waiting on a new power cord and a new UPS.",
       "",

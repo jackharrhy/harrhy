@@ -166,9 +166,9 @@ const SITE_KITS: Record<SiteKit["id"], SiteKit> = {
     domain: canonicalSiteDomain("hub:rotund"),
     collection: "site.rotund.page",
     defaultQuotaBytes: 100 * 1024 * 1024, // 100 MB
-    background: "#111317",
-    ink: "#e8ebf0",
-    accent: "#88a4c2",
+    background: "#ffffff",
+    ink: "#171717",
+    accent: "#171717",
     features: {
       adornments: false,
       riso: false,

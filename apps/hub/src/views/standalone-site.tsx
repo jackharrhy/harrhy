@@ -79,27 +79,38 @@ const steveClosedProseStyles = css({
 });
 
 const rotundProseStyles = css({
-  fontFamily:
-    'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-  color: "#e8ebf0",
-  lineHeight: 1.7,
+  fontFamily: "Arial, Helvetica, sans-serif",
+  fontSize: "16px",
+  color: "#171717",
+  lineHeight: 1.55,
+  textAlign: "center",
   "& h1": {
-    margin: "0 0 1rem",
-    fontSize: "1.65rem",
+    margin: "0 0 16px",
+    fontSize: "20px",
     fontWeight: 700,
-    letterSpacing: "-0.02em",
-    color: "#ffffff",
+    color: "#171717",
   },
   "& p": {
-    margin: "0 0 1rem",
-    color: "#c8d0db",
+    margin: "0 0 14px",
+    color: "#171717",
+  },
+  "& p:has(> img)": {
+    margin: "0 0 24px",
+  },
+  "& img": {
+    display: "block",
+    width: "120px",
+    maxWidth: "100%",
+    height: "auto",
+    margin: "0 auto 24px",
   },
   "& p:last-child": {
     marginBottom: 0,
-    color: "#98a4b5",
+    color: "#555555",
+    fontSize: "14px",
   },
   "& a": {
-    color: "#88a4c2",
+    color: "#171717",
   },
 });
 
@@ -386,24 +397,15 @@ export function SitePreview(
       return (
         <div
           mix={css({
-            minHeight: "100dvh",
-            display: "grid",
-            placeItems: "center",
-            padding: "2rem 1.25rem",
-            boxSizing: "border-box",
-            fontFamily:
-              'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-            "& main": {
-              width: "min(100%, 34rem)",
-              padding: "2rem 2.25rem",
-              borderRadius: "10px",
-              border: "1px solid #262b34",
-              background: "#171a21",
-              boxSizing: "border-box",
-            },
+            width: "calc(100% - 32px)",
+            maxWidth: "360px",
+            margin: "28px auto 32px",
+            textAlign: "center",
+            fontFamily: "Arial, Helvetica, sans-serif",
+            color: "#171717",
           })}
         >
-          <main id="content">
+          <main id="content" aria-label="rotund.org">
             <article className="prose">{renderedBody}</article>
           </main>
         </div>
