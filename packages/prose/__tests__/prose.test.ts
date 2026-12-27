@@ -283,3 +283,106 @@ test("proseJsonToMarkdown converts leaked /<site>/edit/<slug> link marks back in
   });
   assert.equal(md, "Check [[now]] and [[contact|say hi]]");
 });
+
+test("markdownToProseHtml and proseJsonToMarkdown preserve nested lists, task lists, multi-paragraph blockquotes, and strikethrough", () => {
+  const md = [
+    "- parent",
+    "  - child a",
+    "  - child b",
+    "- sibling",
+    "",
+    "> first quote paragraph",
+    ">",
+    "> second ~~struck~~ paragraph",
+  ].join("\n");
+
+  const html = markdownToProseHtml(md, "jack");
+  assert.match(
+    html,
+    /<ul><li><p>parent<\/p><ul><li><p>child a<\/p><\/li><li><p>child b<\/p><\/li><\/ul><\/li><li><p>sibling<\/p><\/li><\/ul>/,
+  );
+  assert.match(
+    html,
+    /<blockquote><p>first quote paragraph<\/p><p>second <s>struck<\/s> paragraph<\/p><\/blockquote>/,
+  );
+
+  const roundTripped = proseJsonToMarkdown({
+    type: "doc",
+    content: [
+      {
+        type: "bulletList",
+        content: [
+          {
+            type: "listItem",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "parent" }],
+              },
+              {
+                type: "bulletList",
+                content: [
+                  {
+                    type: "listItem",
+                    content: [
+                      {
+                        type: "paragraph",
+                        content: [{ type: "text", text: "child a" }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: "taskList",
+        content: [
+          {
+            type: "taskItem",
+            attrs: { checked: true },
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "done" }] },
+            ],
+          },
+          {
+            type: "taskItem",
+            attrs: { checked: false },
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "todo" }] },
+            ],
+          },
+        ],
+      },
+      {
+        type: "blockquote",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "one" }] },
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "two", marks: [{ type: "strike" }] },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+
+  assert.equal(
+    roundTripped,
+    [
+      "- parent",
+      "  - child a",
+      "",
+      "- [x] done",
+      "- [ ] todo",
+      "",
+      "> one",
+      ">",
+      "> ~~two~~",
+    ].join("\n"),
+  );
+});

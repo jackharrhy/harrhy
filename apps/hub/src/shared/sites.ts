@@ -78,6 +78,7 @@ interface PageBlock {
 }
 
 export interface SiteChrome {
+  siteTitle?: string;
   portraitUrl?: string;
   homeBackgroundUrl?: string;
   categories?: Array<{

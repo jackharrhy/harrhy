@@ -28,8 +28,6 @@ import {
   cmsSaveBtnStyles,
   cmsStatusStyles,
 } from "../../views/teacms/styles.ts";
-import { TeaCmsVibeControls } from "../../views/teacms/vibe-panel.tsx";
-import { viewportPreviewStyle } from "../site-vibe-inspector.ts";
 import { TeaCmsEditorOverlays } from "./editor-overlays.tsx";
 import { isMobileViewport } from "./helpers.ts";
 import { TeaCmsPresencePills } from "./presence-pills.tsx";
@@ -93,10 +91,7 @@ export function TeaCmsEditorWorkspace(
   return () => {
     const props = handle.props;
     const isObsidian = props.site.features.obsidianSync;
-    const previewVars = {
-      ...siteThemeCssVars(ctrl.vibeTokens),
-      ...viewportPreviewStyle(ctrl.vibeViewport),
-    };
+    const previewVars = siteThemeCssVars(ctrl.vibeTokens);
     const previewMix =
       props.site.id === "jack"
         ? cmsPreviewInnerStyles
@@ -305,23 +300,6 @@ export function TeaCmsEditorWorkspace(
                     ]}
                   />
                 )}
-
-                <TeaCmsVibeControls
-                  themeTokens={ctrl.vibeTokens}
-                  open={ctrl.vibeOpen}
-                  statusText={ctrl.vibeStatus}
-                  viewport={ctrl.vibeViewport}
-                  onToggleOpen={() => {
-                    ctrl.vibeOpen = !ctrl.vibeOpen;
-                    handle.update();
-                  }}
-                  onUpdateToken={ctrl.updateVibeToken}
-                  onReset={ctrl.resetVibeTokens}
-                  onSelectViewport={(vp) => {
-                    ctrl.vibeViewport = vp;
-                    handle.update();
-                  }}
-                />
               </>
             }
           />

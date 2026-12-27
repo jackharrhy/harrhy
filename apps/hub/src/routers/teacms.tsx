@@ -659,6 +659,18 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         orb,
         fetchSiteAnalytics: (days?: number) =>
           fetchSiteAnalyticsFromTelemetry(hub.env, props.siteId, days),
+        getSiteChrome: () => hub.sites.getChrome(props.siteId),
+        async setSiteChrome(chrome: unknown) {
+          await hub.sites.callRpc(
+            props.siteId,
+            { did: props.session.did, handle: props.session.handle },
+            "setSetting",
+            {
+              key: "chrome_json",
+              value: JSON.stringify(chrome ?? {}),
+            },
+          );
+        },
         uploadSiteAsset: async (file: File, folder?: string) => {
           const out = await deps.uploadSiteAssetToR2(
             props.siteId,

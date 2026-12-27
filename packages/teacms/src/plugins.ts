@@ -52,6 +52,8 @@ export interface SitePluginAdminContext {
   authOrigin: string;
   orb?: SitePluginOrbClient;
   fetchSiteAnalytics?(days?: number): Promise<unknown>;
+  getSiteChrome?(): Promise<unknown>;
+  setSiteChrome?(chrome: unknown): Promise<void>;
   uploadSiteAsset?(
     file: File,
     folder?: string,

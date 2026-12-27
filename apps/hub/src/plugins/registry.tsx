@@ -24,6 +24,7 @@ import { refPlugin } from "./ref/index.tsx";
 import { RefOrb } from "./ref/orb.ts";
 import { andrewRisoPlugin } from "./riso/index.tsx";
 import { RisoImagePublic } from "./riso/ssr.tsx";
+import { siteChromePlugin } from "./site-chrome/index.tsx";
 import { slidesPlugin } from "./slides/index.tsx";
 import { SlidesOrb, type SlideDeckRow } from "./slides/orb.ts";
 import { SlidesDeckPublic } from "./slides/ssr.tsx";
@@ -32,6 +33,7 @@ export type { GuestbookEntryRow, PublicLettersData, SlideDeckRow };
 
 export const ALL_SITE_PLUGINS: SitePluginDefinition[] = [
   andrewRisoPlugin,
+  siteChromePlugin,
   analyticsPlugin,
   contactFormPlugin,
   guestbookPlugin,

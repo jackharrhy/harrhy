@@ -50,6 +50,33 @@ export const proseEditorStyles = css({
     "& .ProseMirror a": {
       color: "#eee9f0",
     },
+    "& .ProseMirror code": {
+      background: "#1c1624",
+      color: "#eee9f0",
+    },
+    "& .ProseMirror pre": {
+      background: "#16111d",
+      borderColor: "#322940",
+      color: "#eee9f0",
+    },
+    "& .ProseMirror blockquote": {
+      borderLeftColor: "#3c324a",
+      color: "#c5bccf",
+    },
+    "& .prose-component, & .prose-media": {
+      background: "#17121f",
+      borderColor: "#322940",
+      color: "#eee9f0",
+    },
+    "& .prose-raw-html:hover": {
+      background: "#1c1624",
+    },
+    "& .riso-caption-static, & .yt-title-static, & .prose-component-summary": {
+      color: "#c5bccf",
+    },
+    "& .ProseMirror p.is-editor-empty:first-child::before": {
+      color: "#8f859b",
+    },
   },
   "&[data-site-theme='jack']": {
     background: "#fffcf0",

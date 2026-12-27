@@ -189,7 +189,7 @@ export function SitePreview(
                     alt="Andrew Gosse portrait"
                   />
                 ) : (
-                  <strong>Andrew Gosse</strong>
+                  <strong>{chrome?.siteTitle || props.site.name}</strong>
                 )}
               </a>
               <details className="site-menu" open>
@@ -268,7 +268,7 @@ export function SitePreview(
       return (
         <div
           mix={css({
-            width: "min(100% - 32px, var(--site-max-width, 600px))",
+            width: "min(100% - 32px, 600px)",
             margin: "0 auto",
             minHeight: props.isPreview ? "100%" : "100dvh",
             display: "flex",
@@ -383,7 +383,7 @@ export function SitePreview(
         <div
           mix={css({
             width: "calc(100% - 32px)",
-            maxWidth: "var(--site-max-width, 360px)",
+            maxWidth: "360px",
             margin: "0 auto",
             padding: "28px 0 32px",
             boxSizing: "border-box",
@@ -424,7 +424,7 @@ export function SitePreview(
         >
           <header className="site-header">
             <a className="site-title" href={pageHref("home")}>
-              luke blackmore | composer
+              {chrome?.siteTitle || "luke blackmore | composer"}
             </a>
             {socials.length > 0 && (
               <div className="header-socials">

@@ -234,7 +234,8 @@ function renderInlineMarkdownToHtml(text: string, siteId = "jack"): string {
   // Escape remaining raw text
   out = escapeHtml(out);
 
-  // Bold & italic
+  // Bold, italic, strikethrough
+  out = out.replace(/~~([^~]+)~~/g, "<s>$1</s>");
   out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   out = out.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
   out = out.replace(/(^|\s)_([^_]+)_(?=\s|[.,!?;:]|$)/g, "$1<em>$2</em>");
@@ -244,6 +245,87 @@ function renderInlineMarkdownToHtml(text: string, siteId = "jack"): string {
     /\0PROSE_P_(\d+)\0/g,
     (_, n: string) => placeholders[Number(n)] ?? "",
   );
+}
+
+function parseMarkdownList(
+  lines: readonly string[],
+  startIndex: number,
+  siteId: string,
+): { html: string; nextIndex: number } {
+  const firstLine = lines[startIndex] ?? "";
+  const firstMatch = /^(\s*)([-*+]|\d+\.)\s+(.*)$/.exec(firstLine);
+  if (!firstMatch) return { html: "", nextIndex: startIndex + 1 };
+  const baseIndent = firstMatch[1]!.replace(/\t/g, "  ").length;
+  const isOrdered = /^\d+\.$/.test(firstMatch[2]!);
+  const tag = isOrdered ? "ol" : "ul";
+  const items: string[] = [];
+  let i = startIndex;
+
+  while (i < lines.length) {
+    const line = lines[i]!;
+    if (!line.trim()) break;
+    const match = /^(\s*)([-*+]|\d+\.)\s+(.*)$/.exec(line);
+    if (!match) break;
+    const indent = match[1]!.replace(/\t/g, "  ").length;
+    const lineOrdered = /^\d+\.$/.test(match[2]!);
+    if (indent < baseIndent) break;
+    if (indent === baseIndent && lineOrdered !== isOrdered) break;
+    if (indent > baseIndent) {
+      const nested = parseMarkdownList(lines, i, siteId);
+      if (items.length > 0) {
+        items[items.length - 1] = items[items.length - 1]!.replace(
+          /<\/li>$/,
+          `${nested.html}</li>`,
+        );
+      } else {
+        items.push(`<li>${nested.html}</li>`);
+      }
+      i = nested.nextIndex;
+      continue;
+    }
+    items.push(
+      `<li><p>${renderInlineMarkdownToHtml(match[3]!, siteId)}</p></li>`,
+    );
+    i++;
+  }
+
+  return { html: `<${tag}>${items.join("")}</${tag}>`, nextIndex: i };
+}
+
+function serializeListNode(node: ProseJsonNode, depth: number): string {
+  const indent = "  ".repeat(depth);
+  const isOrdered = node.type === "orderedList";
+  const isTask = node.type === "taskList";
+  const lines: string[] = [];
+
+  (node.content ?? []).forEach((li, idx) => {
+    const prefix = isTask
+      ? `${indent}- [${li.attrs?.checked ? "x" : " "}] `
+      : isOrdered
+        ? `${indent}${idx + 1}. `
+        : `${indent}- `;
+    const children = li.content ?? [];
+    const first = children[0];
+    const firstText =
+      first && first.type === "paragraph"
+        ? serializeInlineNodes(first.content)
+        : "";
+    lines.push(`${prefix}${firstText}`);
+    for (let c = 1; c < children.length; c++) {
+      const child = children[c]!;
+      if (
+        child.type === "bulletList" ||
+        child.type === "orderedList" ||
+        child.type === "taskList"
+      ) {
+        lines.push(serializeListNode(child, depth + 1));
+      } else if (child.type === "paragraph") {
+        lines.push(`${indent}  ${serializeInlineNodes(child.content)}`);
+      }
+    }
+  });
+
+  return lines.join("\n");
 }
 
 function renderComponentInnerHtml(
@@ -439,42 +521,33 @@ export function markdownToProseHtml(markdown: string, siteId = "jack"): string {
       continue;
     }
 
-    // Blockquote
+    // Blockquote (preserving multi-paragraph breaks on bare `>` lines)
     if (trimmed.startsWith(">")) {
-      const qLines: string[] = [];
+      const paragraphs: string[][] = [[]];
       while (i < lines.length && lines[i]!.trim().startsWith(">")) {
-        qLines.push(lines[i]!.trim().replace(/^>\s?/, ""));
+        const inner = lines[i]!.trim().replace(/^>\s?/, "");
+        if (!inner) {
+          if (paragraphs[paragraphs.length - 1]!.length > 0) {
+            paragraphs.push([]);
+          }
+        } else {
+          paragraphs[paragraphs.length - 1]!.push(inner);
+        }
         i++;
       }
-      blocks.push(
-        `<blockquote><p>${renderInlineMarkdownToHtml(qLines.join(" "), siteId)}</p></blockquote>`,
-      );
+      const pHtml = paragraphs
+        .filter((p) => p.length > 0)
+        .map((p) => `<p>${renderInlineMarkdownToHtml(p.join(" "), siteId)}</p>`)
+        .join("");
+      blocks.push(`<blockquote>${pHtml}</blockquote>`);
       continue;
     }
 
-    // Unordered list
-    if (/^[-*+]\s+/.test(trimmed)) {
-      const items: string[] = [];
-      while (i < lines.length && /^[-*+]\s+/.test(lines[i]!.trim())) {
-        items.push(
-          `<li><p>${renderInlineMarkdownToHtml(lines[i]!.trim().replace(/^[-*+]\s+/, ""), siteId)}</p></li>`,
-        );
-        i++;
-      }
-      blocks.push(`<ul>${items.join("")}</ul>`);
-      continue;
-    }
-
-    // Ordered list
-    if (/^\d+\.\s+/.test(trimmed)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i]!.trim())) {
-        items.push(
-          `<li><p>${renderInlineMarkdownToHtml(lines[i]!.trim().replace(/^\d+\.\s+/, ""), siteId)}</p></li>`,
-        );
-        i++;
-      }
-      blocks.push(`<ol>${items.join("")}</ol>`);
+    // Unordered or ordered list (supporting nested indentation)
+    if (/^([-*+]|\d+\.)\s+/.test(trimmed)) {
+      const parsed = parseMarkdownList(lines, i, siteId);
+      blocks.push(parsed.html);
+      i = parsed.nextIndex;
       continue;
     }
 
@@ -543,6 +616,8 @@ function serializeInlineNodes(nodes: ProseJsonNode[] | undefined): string {
           text = `**${text}**`;
         } else if (mark.type === "italic") {
           text = `_${text}_`;
+        } else if (mark.type === "strike") {
+          text = `~~${text}~~`;
         } else if (mark.type === "link") {
           const safeHref = sanitizeProseLinkHref(
             String(mark.attrs?.href ?? ""),
@@ -603,24 +678,14 @@ export function proseJsonToMarkdown(doc: ProseJsonNode): string {
       case "blockquote": {
         const inner = (node.content ?? [])
           .map((c) => `> ${serializeInlineNodes(c.content)}`)
-          .join("\n");
+          .join("\n>\n");
         blocks.push(inner);
         break;
       }
-      case "bulletList": {
-        const items = (node.content ?? []).map((li) => {
-          const first = li.content?.[0];
-          return `- ${serializeInlineNodes(first?.content)}`;
-        });
-        blocks.push(items.join("\n"));
-        break;
-      }
-      case "orderedList": {
-        const items = (node.content ?? []).map((li, idx) => {
-          const first = li.content?.[0];
-          return `${idx + 1}. ${serializeInlineNodes(first?.content)}`;
-        });
-        blocks.push(items.join("\n"));
+      case "bulletList":
+      case "orderedList":
+      case "taskList": {
+        blocks.push(serializeListNode(node, 0));
         break;
       }
       case "gardenComponent": {

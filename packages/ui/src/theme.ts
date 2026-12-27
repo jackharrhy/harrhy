@@ -685,17 +685,6 @@ export type SiteThemeRadius = "0" | "4px" | "8px" | "12px";
 export type SiteThemeBorders = "subtle" | "crisp" | "none";
 export type SiteThemeDensity = "compact" | "standard" | "airy";
 
-export type SiteThemePageWidth = "compact" | "narrow" | "standard" | "wide";
-
-export const SITE_THEME_PAGE_WIDTHS: Readonly<
-  Record<SiteThemePageWidth, { label: string; value: string }>
-> = {
-  compact: { label: "XS", value: "360px" },
-  narrow: { label: "S", value: "600px" },
-  standard: { label: "M", value: "65ch" },
-  wide: { label: "L", value: "960px" },
-};
-
 export interface SiteThemeTokens {
   preset?: SiteThemePreset;
   accent?: string;
@@ -706,7 +695,6 @@ export interface SiteThemeTokens {
   radius?: SiteThemeRadius;
   borders?: SiteThemeBorders;
   density?: SiteThemeDensity;
-  pageWidth?: SiteThemePageWidth;
 }
 
 export const SITE_THEME_FONT_PAIRS: Readonly<
@@ -874,14 +862,6 @@ export function parseSiteThemeTokens(raw: unknown): SiteThemeTokens {
   ) {
     out.density = rec.density;
   }
-  if (
-    rec.pageWidth === "compact" ||
-    rec.pageWidth === "narrow" ||
-    rec.pageWidth === "standard" ||
-    rec.pageWidth === "wide"
-  ) {
-    out.pageWidth = rec.pageWidth;
-  }
   return out;
 }
 
@@ -1012,10 +992,6 @@ export function siteThemeCssVars(
         : siteTokens.density === "airy"
           ? "1.2"
           : "1";
-  }
-  if (siteTokens.pageWidth) {
-    vars["--site-max-width"] =
-      SITE_THEME_PAGE_WIDTHS[siteTokens.pageWidth].value;
   }
   return vars;
 }

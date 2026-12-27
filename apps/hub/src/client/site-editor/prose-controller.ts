@@ -1,9 +1,7 @@
 import { recallStorage } from "@harrhy/orbit/remix";
 import { parseSiteThemeTokens, type SiteThemeTokens } from "@harrhy/ui/theme";
 import type { ProseFormatCommand } from "../../views/teacms/page-settings.tsx";
-import type { SiteVibeViewport } from "../../views/teacms/vibe-panel.tsx";
 import { liveImageGesture } from "../prose-plugins.ts";
-import { updateSiteThemeToken } from "../site-vibe-inspector.ts";
 import {
   buildLivePageUrl,
   hoistStylesAndMorphChildren,
@@ -32,9 +30,6 @@ export class ProseEditorController {
 
   viewMode: EditorViewMode = "split";
   vibeTokens: SiteThemeTokens;
-  vibeOpen = false;
-  vibeStatus = "";
-  vibeViewport: SiteVibeViewport = "desktop";
   peers: PeerPresenceItem[] = [];
 
   assetPickerOpen = false;
@@ -49,7 +44,6 @@ export class ProseEditorController {
   previewBodyEl: HTMLElement | null = null;
   collab: ProseCollabHandle | null = null;
   private previewTimer = 0;
-  private vibeSaveTimer = 0;
 
   constructor(
     private readonly props: TeaCmsEditorBootProps & {
@@ -151,39 +145,6 @@ export class ProseEditorController {
       this.requestUpdate();
     }
   };
-
-  updateVibeToken = (key: keyof SiteThemeTokens, val: string): void => {
-    this.vibeTokens = updateSiteThemeToken(this.vibeTokens, key, val);
-    this.scheduleVibeSave();
-  };
-
-  resetVibeTokens = (): void => {
-    this.vibeTokens = {};
-    this.scheduleVibeSave();
-  };
-
-  private scheduleVibeSave(): void {
-    if (!this.collab) return;
-    const activeOrbit = this.collab.orbit;
-    window.clearTimeout(this.vibeSaveTimer);
-    this.vibeStatus = "Saving…";
-    this.requestUpdate();
-    this.vibeSaveTimer = window.setTimeout(() => {
-      void activeOrbit
-        .call("setSetting", {
-          key: "theme_tokens",
-          value: JSON.stringify(this.vibeTokens),
-        })
-        .then(() => {
-          this.vibeStatus = "Saved";
-          this.requestUpdate();
-        })
-        .catch(() => {
-          this.vibeStatus = "Save failed";
-          this.requestUpdate();
-        });
-    }, 200);
-  }
 
   runFormatCommand = (cmd: ProseFormatCommand): void => {
     const ed = this.collab?.getEditor();
@@ -303,7 +264,6 @@ export class ProseEditorController {
 
     const cleanup = () => {
       window.clearTimeout(this.previewTimer);
-      window.clearTimeout(this.vibeSaveTimer);
       activeCollab.dispose();
     };
     this.signal.addEventListener("abort", cleanup, { once: true });
