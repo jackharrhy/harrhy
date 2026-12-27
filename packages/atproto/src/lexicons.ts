@@ -83,6 +83,7 @@ export interface BlogEntryRecord {
 }
 
 export function buildBlogEntryRecord(input: {
+  collection?: string;
   title: string;
   content: string;
   subtitle?: string;
@@ -92,7 +93,7 @@ export function buildBlogEntryRecord(input: {
   createdAt?: string;
 }): AtprotoJsonObject {
   const record: AtprotoJsonObject = {
-    $type: BLOG_ENTRY_COLLECTION,
+    $type: input.collection ?? BLOG_ENTRY_COLLECTION,
     title: input.title.trim() || "Untitled",
     content: input.content,
     createdAt: input.createdAt ?? new Date().toISOString(),

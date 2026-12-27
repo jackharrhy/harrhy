@@ -443,6 +443,7 @@ export async function resolveSiteAtprotoSync(
       async putPublicPage(input) {
         const collection = input.collection ?? BLOG_ENTRY_COLLECTION;
         const record = buildBlogEntryRecord({
+          collection,
           title: input.title,
           content: input.content,
           subtitle: input.subtitle,
@@ -549,6 +550,7 @@ export async function resolveSiteAtprotoSync(
       async putPublicPage(input) {
         const collection = input.collection ?? BLOG_ENTRY_COLLECTION;
         const record = buildBlogEntryRecord({
+          collection,
           title: input.title,
           content: input.content,
           subtitle: input.subtitle,
