@@ -671,6 +671,31 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
             },
           );
         },
+        async renderSiteHomePreview() {
+          const [views, chrome, themeTokens] = await Promise.all([
+            hub.sites.getViews(props.siteId),
+            hub.sites.getChrome(props.siteId),
+            hub.sites.getThemeTokens(props.siteId),
+          ]);
+          const pages = withDefaultSitePages(props.siteId, views.pages);
+          const allNotes = pages.map(sitePageRowToGardenNote);
+          const index = buildNoteIndex(allNotes);
+          const home =
+            index.byRouteId.get("home") ??
+            index.byRouteId.get("about") ??
+            allNotes[0];
+          return renderSitePreviewHtml({
+            site: getSiteKit(props.siteId),
+            path: home?.path ?? "home",
+            title: home?.title ?? getSiteKit(props.siteId).name,
+            subtitle: home?.subtitle,
+            content: home?.content ?? "",
+            allNotes,
+            chrome: chrome as SiteChrome | undefined,
+            themeTokens,
+            origin: props.url.origin,
+          });
+        },
         uploadSiteAsset: async (file: File, folder?: string) => {
           const out = await deps.uploadSiteAssetToR2(
             props.siteId,

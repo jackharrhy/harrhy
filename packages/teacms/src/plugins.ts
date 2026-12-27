@@ -54,6 +54,7 @@ export interface SitePluginAdminContext {
   fetchSiteAnalytics?(days?: number): Promise<unknown>;
   getSiteChrome?(): Promise<unknown>;
   setSiteChrome?(chrome: unknown): Promise<void>;
+  renderSiteHomePreview?(): Promise<string>;
   uploadSiteAsset?(
     file: File,
     folder?: string,

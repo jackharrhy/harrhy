@@ -1,119 +1,76 @@
-import {
-  Badge,
-  Button,
-  Inline,
-  Notice,
-  Panel,
-  Stack,
-  Text,
-} from "@harrhy/ui/native";
+import { Badge, Inline, Notice, Stack, Text } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { defineSitePlugin } from "@harrhy/teacms/plugins";
-import { css } from "remix/component";
-import type { SiteChrome } from "../../shared/sites.ts";
+import { css, unsafeHTML } from "remix/component";
+import { getSiteKit, type SiteChrome } from "../../shared/sites.ts";
 import { renderHtml } from "../../views/html.ts";
+import { AndrewChromeEditor } from "./andrew-editor.tsx";
+import { LukeChromeEditor } from "./luke-editor.tsx";
 
-const fieldStyles = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.25rem",
-  fontSize: "0.84rem",
-  "& input, & textarea": {
-    font: "inherit",
-    padding: "0.45rem 0.6rem",
-    border: `1px solid ${tokens.border}`,
-    borderRadius: "4px",
-    background: tokens.surface,
-    color: tokens.ink,
-    width: "100%",
-    boxSizing: "border-box",
-  },
-  "& textarea": {
-    fontFamily: tokens.font.mono,
-    fontSize: "0.8rem",
-    lineHeight: 1.5,
+const splitWorkspaceStyles = css({
+  display: "grid",
+  gridTemplateColumns: "minmax(21rem, 29rem) minmax(0, 1fr)",
+  gap: "1rem",
+  alignItems: "start",
+  "@media (max-width: 68rem)": {
+    gridTemplateColumns: "1fr",
   },
 });
 
-function formatNavCategories(categories: SiteChrome["categories"]): string {
-  if (!categories || categories.length === 0) return "";
-  return categories
-    .map((cat) => {
-      const header = cat.backgroundImageUrl
-        ? `## ${cat.title} | ${cat.backgroundImageUrl}`
-        : `## ${cat.title}`;
-      const items = cat.items.map((item) => `${item.text} | ${item.slug}`);
-      return [header, ...items].join("\n");
-    })
-    .join("\n\n");
+const previewStageStyles = css({
+  position: "sticky",
+  top: "0.5rem",
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "8px",
+  overflow: "hidden",
+  boxShadow: tokens.overlayShadow,
+  "& .preview-bar": {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: "0.45rem 0.75rem",
+    fontSize: "0.76rem",
+    fontFamily: tokens.font.mono,
+    color: tokens.muted,
+    background: tokens.surface,
+    borderBottom: `1px solid ${tokens.border}`,
+  },
+  "& .preview-viewport": {
+    maxHeight: "calc(100dvh - 8rem)",
+    overflowY: "auto",
+  },
+});
+
+function readStringArray(form: FormData, key: string): string[] {
+  return form.getAll(key).map((v) => String(v));
 }
 
-function parseNavCategories(raw: string): SiteChrome["categories"] {
-  const lines = raw.replace(/\r\n/g, "\n").split("\n");
-  const categories: NonNullable<SiteChrome["categories"]> = [];
-  let current: NonNullable<SiteChrome["categories"]>[number] | null = null;
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    if (trimmed.startsWith("##")) {
-      const rest = trimmed.replace(/^#+\s*/, "");
-      const [titleRaw, bgRaw] = rest.split("|");
-      const title = (titleRaw ?? "").trim() || "Pages";
-      const backgroundImageUrl = bgRaw?.trim() || undefined;
-      current = {
-        title,
-        ...(backgroundImageUrl ? { backgroundImageUrl } : {}),
-        items: [],
-      };
-      categories.push(current);
-      continue;
-    }
-    const [textRaw, slugRaw] = trimmed.split("|");
-    const text = (textRaw ?? "").trim();
-    const slug = (slugRaw ?? textRaw ?? "").trim().replace(/^\/+|\/+$/g, "");
-    if (!text) continue;
-    if (!current) {
-      current = { title: "Pages", items: [] };
-      categories.push(current);
-    }
-    current.items.push({ text, slug: slug || "home" });
+function buildNavItems(
+  texts: string[],
+  slugs: string[],
+  removeIdx: number | null,
+  appendBlank: boolean,
+): Array<{ text: string; slug: string }> {
+  const items: Array<{ text: string; slug: string }> = [];
+  for (let i = 0; i < texts.length; i++) {
+    if (removeIdx === i) continue;
+    const text = (texts[i] ?? "").trim();
+    const slug = (slugs[i] ?? "").trim().replace(/^\/+|\/+$/g, "");
+    if (!text && !slug) continue;
+    items.push({ text: text || slug, slug: slug || "home" });
   }
-  return categories.length > 0 ? categories : undefined;
-}
-
-function formatSocialLinks(links: SiteChrome["socialLinks"]): string {
-  if (!links || links.length === 0) return "";
-  return links
-    .map((link) =>
-      link.iconUrl
-        ? `${link.service} | ${link.url} | ${link.iconUrl}`
-        : `${link.service} | ${link.url}`,
-    )
-    .join("\n");
-}
-
-function parseSocialLinks(raw: string): SiteChrome["socialLinks"] {
-  const links: NonNullable<SiteChrome["socialLinks"]> = [];
-  for (const line of raw.replace(/\r\n/g, "\n").split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    const [serviceRaw, urlRaw, iconRaw] = trimmed.split("|");
-    const service = (serviceRaw ?? "").trim();
-    const url = (urlRaw ?? "").trim();
-    const iconUrl = iconRaw?.trim() || undefined;
-    if (!service || !url) continue;
-    links.push({ service, url, ...(iconUrl ? { iconUrl } : {}) });
+  if (appendBlank) {
+    items.push({ text: "New link", slug: "home" });
   }
-  return links.length > 0 ? links : undefined;
+  return items;
 }
 
 export const siteChromePlugin = defineSitePlugin({
   id: "site-chrome",
   name: "Site Chrome",
   description:
-    "Edit your site header title, portrait/hero image, navigation links, social links, and footer email.",
-  defaultSites: ["jack", "andrew", "luke", "steve", "rotund"],
+    "Visual contextual editor for site navigation, header/sidebar identity, and social links.",
+  defaultSites: ["andrew", "luke"],
   cms: {
     tabs: [
       {
@@ -121,117 +78,173 @@ export const siteChromePlugin = defineSitePlugin({
         label: "Site Chrome",
         slot: "main",
         async render(ctx) {
-          const chrome =
-            ((await ctx.getSiteChrome?.()) as SiteChrome | undefined) ?? {};
+          const [chromeRaw, previewHtml] = await Promise.all([
+            ctx.getSiteChrome?.(),
+            ctx.renderSiteHomePreview?.(),
+          ]);
+          const chrome = (chromeRaw as SiteChrome | undefined) ?? {};
+          const kit = getSiteKit(ctx.siteId);
           const saved = ctx.url.searchParams.get("saved") === "1";
           const actionBase = `/${ctx.siteId}/plugins/site-chrome/settings`;
 
           return renderHtml(
-            <Stack mix={css({ maxWidth: "46rem" })}>
-              <Inline>
-                <h1>Site Chrome &amp; Navigation</h1>
-                <Badge>{ctx.siteId}</Badge>
+            <Stack>
+              <Inline
+                mix={css({
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                })}
+              >
+                <Inline>
+                  <h1 mix={css({ margin: 0, fontSize: "1.15rem" })}>
+                    Site Chrome
+                  </h1>
+                  <Badge>{kit.domain}</Badge>
+                </Inline>
+                {saved && <Notice tone="neutral">Saved.</Notice>}
               </Inline>
-              <Text tone="muted">
-                Customize your site&apos;s header title, portrait or background
-                image, navigation links, social links, and footer contact email.
-              </Text>
-              {saved && <Notice tone="neutral">Site chrome saved.</Notice>}
-              <Panel>
-                <form method="post" action={actionBase}>
-                  <Stack>
-                    <label mix={fieldStyles}>
-                      Site header title (optional)
-                      <input
-                        type="text"
-                        name="siteTitle"
-                        value={chrome.siteTitle ?? ""}
-                        maxLength={120}
-                        placeholder="Leave blank to use default site name"
-                      />
-                    </label>
-                    <label mix={fieldStyles}>
-                      Portrait image URL (optional)
-                      <input
-                        type="text"
-                        name="portraitUrl"
-                        value={chrome.portraitUrl ?? ""}
-                        maxLength={512}
-                        placeholder="/asset/site/..."
-                      />
-                    </label>
-                    <label mix={fieldStyles}>
-                      Home background image URL (optional)
-                      <input
-                        type="text"
-                        name="homeBackgroundUrl"
-                        value={chrome.homeBackgroundUrl ?? ""}
-                        maxLength={512}
-                        placeholder="/asset/site/..."
-                      />
-                    </label>
-                    <label mix={fieldStyles}>
-                      Footer email (optional)
-                      <input
-                        type="email"
-                        name="footerEmail"
-                        value={chrome.footerEmail ?? ""}
-                        maxLength={200}
-                        placeholder="you@example.com"
-                      />
-                    </label>
-                    <label mix={fieldStyles}>
-                      Navigation sections &amp; links (one per line: Label |
-                      slug, start a section with ## Section Name)
-                      <textarea
-                        name="categories"
-                        rows={8}
-                        value={formatNavCategories(chrome.categories)}
-                      />
-                    </label>
-                    <label mix={fieldStyles}>
-                      Social links (one per line: Service | https://... |
-                      optional icon URL)
-                      <textarea
-                        name="socialLinks"
-                        rows={5}
-                        value={formatSocialLinks(chrome.socialLinks)}
-                      />
-                    </label>
-                    <div>
-                      <Button type="submit" variant="primary">
-                        Save Site Chrome
-                      </Button>
+
+              <div mix={splitWorkspaceStyles}>
+                <div>
+                  {ctx.siteId === "andrew" ? (
+                    <AndrewChromeEditor
+                      chrome={chrome}
+                      actionBase={actionBase}
+                    />
+                  ) : ctx.siteId === "luke" ? (
+                    <LukeChromeEditor chrome={chrome} actionBase={actionBase} />
+                  ) : (
+                    <Text tone="muted">
+                      This site edits all of its content directly in Pages.
+                    </Text>
+                  )}
+                </div>
+
+                {previewHtml && (
+                  <section mix={previewStageStyles} aria-label="Live preview">
+                    <div className="preview-bar">
+                      <span>Live preview · {kit.domain}</span>
+                      <a
+                        href={ctx.sitePublicOrigin}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Open live ↗
+                      </a>
                     </div>
-                  </Stack>
-                </form>
-              </Panel>
+                    <div
+                      className="preview-viewport"
+                      style={{
+                        background: kit.background,
+                        color: kit.ink,
+                      }}
+                      innerHTML={unsafeHTML(previewHtml)}
+                    />
+                  </section>
+                )}
+              </div>
             </Stack>,
           );
         },
         async handleAction(ctx) {
+          const current =
+            ((await ctx.getSiteChrome?.()) as SiteChrome | undefined) ?? {};
           const form = await ctx.request.formData();
-          const siteTitle = String(form.get("siteTitle") ?? "").trim();
-          const portraitUrl = String(form.get("portraitUrl") ?? "").trim();
-          const homeBackgroundUrl = String(
-            form.get("homeBackgroundUrl") ?? "",
-          ).trim();
-          const footerEmail = String(form.get("footerEmail") ?? "").trim();
-          const categories = parseNavCategories(
-            String(form.get("categories") ?? ""),
-          );
-          const socialLinks = parseSocialLinks(
-            String(form.get("socialLinks") ?? ""),
-          );
+          const intent = String(form.get("intent") ?? "");
+          const next: SiteChrome = { ...current };
 
-          const next: SiteChrome = {
-            ...(siteTitle ? { siteTitle } : {}),
-            ...(portraitUrl ? { portraitUrl } : {}),
-            ...(homeBackgroundUrl ? { homeBackgroundUrl } : {}),
-            ...(footerEmail ? { footerEmail } : {}),
-            ...(categories ? { categories } : {}),
-            ...(socialLinks ? { socialLinks } : {}),
-          };
+          if (intent === "save-identity") {
+            const siteTitle = String(form.get("siteTitle") ?? "").trim();
+            if (siteTitle) next.siteTitle = siteTitle;
+            else delete next.siteTitle;
+
+            if (form.has("portraitUrl")) {
+              const portraitUrl = String(form.get("portraitUrl") ?? "").trim();
+              if (portraitUrl) next.portraitUrl = portraitUrl;
+              else delete next.portraitUrl;
+            }
+            if (form.has("homeBackgroundUrl")) {
+              const bg = String(form.get("homeBackgroundUrl") ?? "").trim();
+              if (bg) next.homeBackgroundUrl = bg;
+              else delete next.homeBackgroundUrl;
+            }
+            if (form.has("footerEmail")) {
+              const email = String(form.get("footerEmail") ?? "").trim();
+              if (email) next.footerEmail = email;
+              else delete next.footerEmail;
+            }
+          } else if (intent === "add-category") {
+            const cats = [...(current.categories ?? [])];
+            cats.push({ title: "NEW SECTION", items: [] });
+            next.categories = cats;
+          } else if (intent === "remove-category") {
+            const cIdx = Number(form.get("catIndex") ?? "-1");
+            const cats = (current.categories ?? []).filter(
+              (_, i) => i !== cIdx,
+            );
+            next.categories = cats.length > 0 ? cats : undefined;
+          } else if (intent === "save-category") {
+            const cIdx = Number(form.get("catIndex") ?? "-1");
+            const cats = [...(current.categories ?? [])];
+            if (cIdx >= 0 && cIdx < cats.length) {
+              const title = String(form.get("title") ?? "").trim() || "Pages";
+              const backgroundImageUrl = String(
+                form.get("backgroundImageUrl") ?? "",
+              ).trim();
+              const removeRaw = form.get("removeItemIndex");
+              const removeIdx = removeRaw !== null ? Number(removeRaw) : null;
+              const addItem = form.get("addItem") === "1";
+              const items = buildNavItems(
+                readStringArray(form, "itemText"),
+                readStringArray(form, "itemSlug"),
+                removeIdx,
+                addItem,
+              );
+              cats[cIdx] = {
+                title,
+                ...(backgroundImageUrl ? { backgroundImageUrl } : {}),
+                items,
+              };
+              next.categories = cats;
+            }
+          } else if (intent === "save-flat-nav") {
+            const removeRaw = form.get("removeItemIndex");
+            const removeIdx = removeRaw !== null ? Number(removeRaw) : null;
+            const addItem = form.get("addItem") === "1";
+            const items = buildNavItems(
+              readStringArray(form, "itemText"),
+              readStringArray(form, "itemSlug"),
+              removeIdx,
+              addItem,
+            );
+            next.categories =
+              items.length > 0 ? [{ title: "Nav", items }] : undefined;
+          } else if (intent === "save-socials") {
+            const services = readStringArray(form, "socialService");
+            const urls = readStringArray(form, "socialUrl");
+            const icons = readStringArray(form, "socialIconUrl");
+            const removeRaw = form.get("removeSocialIndex");
+            const removeIdx = removeRaw !== null ? Number(removeRaw) : null;
+            const addSocial = form.get("addSocial") === "1";
+            const links: NonNullable<SiteChrome["socialLinks"]> = [];
+            for (let i = 0; i < services.length; i++) {
+              if (removeIdx === i) continue;
+              const service = (services[i] ?? "").trim();
+              const url = (urls[i] ?? "").trim();
+              const iconUrl = (icons[i] ?? "").trim();
+              if (!service && !url) continue;
+              links.push({
+                service: service || "Link",
+                url: url || "https://",
+                ...(iconUrl ? { iconUrl } : {}),
+              });
+            }
+            if (addSocial) {
+              links.push({ service: "Instagram", url: "https://" });
+            }
+            next.socialLinks = links.length > 0 ? links : undefined;
+          }
 
           await ctx.setSiteChrome?.(next);
           return Response.redirect(
