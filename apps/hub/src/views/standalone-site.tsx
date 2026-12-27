@@ -83,7 +83,7 @@ const rotundProseStyles = css({
   fontSize: "16px",
   color: "#171717",
   lineHeight: 1.55,
-  textAlign: "center",
+  textAlign: "left",
   "& h1": {
     margin: "0 0 16px",
     fontSize: "20px",
@@ -95,6 +95,7 @@ const rotundProseStyles = css({
     color: "#171717",
   },
   "& p:has(> img)": {
+    textAlign: "center",
     margin: "0 0 24px",
   },
   "& img": {
@@ -400,7 +401,7 @@ export function SitePreview(
             width: "calc(100% - 32px)",
             maxWidth: "360px",
             margin: "28px auto 32px",
-            textAlign: "center",
+            textAlign: "left",
             fontFamily: "Arial, Helvetica, sans-serif",
             color: "#171717",
           })}
