@@ -1,4 +1,5 @@
 import { Editor, Extension, Mark, Node, mergeAttributes } from "@tiptap/core";
+import { NodeSelection } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import { createElement, createRoot, type VirtualRoot } from "remix/component";
@@ -116,10 +117,110 @@ const StyledTextMark = Mark.create({
   },
 });
 
+const DRAG_GRIP_SVG =
+  '<svg viewBox="0 0 10 16" width="10" height="16" fill="currentColor" aria-hidden="true">' +
+  '<circle cx="2.5" cy="3" r="1.25"/><circle cx="7.5" cy="3" r="1.25"/>' +
+  '<circle cx="2.5" cy="8" r="1.25"/><circle cx="7.5" cy="8" r="1.25"/>' +
+  '<circle cx="2.5" cy="13" r="1.25"/><circle cx="7.5" cy="13" r="1.25"/>' +
+  "</svg>";
+
+function attachBlockDragHandle(
+  dom: HTMLElement,
+  editor: Editor,
+  getPos: (() => number | undefined) | boolean,
+): {
+  stopEvent: (event: Event) => boolean;
+  destroy: () => void;
+} {
+  const ac = new AbortController();
+  const { signal } = ac;
+
+  const handleBtn = document.createElement("button");
+  handleBtn.type = "button";
+  handleBtn.className = "prose-drag-handle";
+  handleBtn.dataset.dragHandle = "true";
+  handleBtn.setAttribute("contenteditable", "false");
+  handleBtn.tabIndex = -1;
+  handleBtn.title = "Drag to move block";
+  handleBtn.setAttribute("aria-label", "Drag to move block");
+  handleBtn.innerHTML = DRAG_GRIP_SVG;
+  dom.insertBefore(handleBtn, dom.firstChild);
+
+  const disarm = () => {
+    dom.draggable = false;
+    delete dom.dataset.dragging;
+  };
+
+  const arm = (e: Event) => {
+    e.stopPropagation();
+    const pos = typeof getPos === "function" ? getPos() : undefined;
+    if (typeof pos === "number") {
+      try {
+        editor.view.dispatch(
+          editor.state.tr.setSelection(
+            NodeSelection.create(editor.state.doc, pos),
+          ),
+        );
+      } catch {
+        // Ignore if pos is transiently stale
+      }
+    }
+    dom.draggable = true;
+    window.addEventListener("pointerup", disarm, { once: true, signal });
+    window.addEventListener("mouseup", disarm, { once: true, signal });
+  };
+
+  handleBtn.addEventListener("pointerdown", arm, { signal });
+  handleBtn.addEventListener("mousedown", arm, { signal });
+
+  dom.addEventListener(
+    "dragstart",
+    () => {
+      if (dom.draggable) {
+        dom.dataset.dragging = "true";
+      }
+    },
+    { signal },
+  );
+  dom.addEventListener("dragend", disarm, { signal });
+
+  return {
+    stopEvent(event: Event): boolean {
+      if (event.type === "dragstart") {
+        return !dom.draggable;
+      }
+      if (
+        event.type === "dragover" ||
+        event.type === "dragenter" ||
+        event.type === "dragleave" ||
+        event.type === "drop" ||
+        event.type === "dragend"
+      ) {
+        if (
+          typeof DragEvent !== "undefined" &&
+          event instanceof DragEvent &&
+          event.dataTransfer?.types.includes("application/x-riso-adornment")
+        ) {
+          return true;
+        }
+        return false;
+      }
+      return true;
+    },
+    destroy() {
+      disarm();
+      ac.abort();
+      handleBtn.remove();
+    },
+  };
+}
+
 const RawHtmlNode = Node.create({
   name: "rawHtml",
   group: "block",
   atom: true,
+  selectable: true,
+  draggable: true,
 
   addAttributes() {
     return {
@@ -157,7 +258,11 @@ const RawHtmlNode = Node.create({
       const dom = document.createElement("div");
       dom.className = "prose-raw-html";
       dom.dataset.proseHtml = "true";
-      const root = createRoot(dom);
+      const drag = attachBlockDragHandle(dom, editor, getPos);
+      const contentHost = document.createElement("div");
+      contentHost.className = "prose-node-content";
+      dom.appendChild(contentHost);
+      const root = createRoot(contentHost);
 
       const updateRaw = (nextRaw: string) => {
         const pos = typeof getPos === "function" ? getPos() : undefined;
@@ -184,7 +289,7 @@ const RawHtmlNode = Node.create({
 
       return {
         dom,
-        stopEvent: () => true,
+        stopEvent: drag.stopEvent,
         ignoreMutation: () => true,
         update(updatedNode) {
           if (updatedNode.type.name !== "rawHtml") return false;
@@ -194,6 +299,7 @@ const RawHtmlNode = Node.create({
         },
         destroy() {
           root.dispose();
+          drag.destroy();
         },
       };
     };
@@ -225,6 +331,7 @@ function createGardenComponentNode(nodeOptions: {
     group: "block",
     atom: true,
     selectable: true,
+    draggable: true,
 
     addAttributes() {
       return {
@@ -279,9 +386,23 @@ function createGardenComponentNode(nodeOptions: {
       return ({ node, editor, getPos }) => {
         let currentNode = node;
         let builtInRoot: VirtualRoot | null = null;
+        let builtInHost: HTMLElement | null = null;
         let customDispose: (() => void) | null = null;
         let activeCustomName: string | null = null;
         const dom = document.createElement("div");
+        const drag = attachBlockDragHandle(dom, editor, getPos);
+
+        const clearNonHandleChildren = () => {
+          for (const child of Array.from(dom.childNodes)) {
+            if (
+              child instanceof HTMLElement &&
+              child.dataset.dragHandle === "true"
+            ) {
+              continue;
+            }
+            child.remove();
+          }
+        };
 
         const updateAttrs = (
           nextName: string,
@@ -317,12 +438,14 @@ function createGardenComponentNode(nodeOptions: {
             if (builtInRoot) {
               builtInRoot.dispose();
               builtInRoot = null;
-              dom.replaceChildren();
+              builtInHost?.remove();
+              builtInHost = null;
+              clearNonHandleChildren();
             }
             if (activeCustomName !== null && activeCustomName !== name) {
               customDispose?.();
               customDispose = null;
-              dom.replaceChildren();
+              clearNonHandleChildren();
             }
             activeCustomName = name;
             dom.className = `prose-component prose-component-custom prose-component-${name.toLowerCase()}`;
@@ -344,7 +467,7 @@ function createGardenComponentNode(nodeOptions: {
             customDispose?.();
             customDispose = null;
             activeCustomName = null;
-            dom.replaceChildren();
+            clearNonHandleChildren();
           }
 
           dom.className =
@@ -353,8 +476,11 @@ function createGardenComponentNode(nodeOptions: {
               : "prose-component";
 
           if (!builtInRoot) {
-            dom.replaceChildren();
-            builtInRoot = createRoot(dom);
+            clearNonHandleChildren();
+            builtInHost = document.createElement("div");
+            builtInHost.className = "prose-node-content";
+            dom.appendChild(builtInHost);
+            builtInRoot = createRoot(builtInHost);
           }
 
           builtInRoot.render(
@@ -373,7 +499,7 @@ function createGardenComponentNode(nodeOptions: {
 
         return {
           dom,
-          stopEvent: () => true,
+          stopEvent: drag.stopEvent,
           ignoreMutation: () => true,
           update(updatedNode) {
             if (updatedNode.type.name !== "gardenComponent") return false;
@@ -386,6 +512,9 @@ function createGardenComponentNode(nodeOptions: {
             customDispose = null;
             builtInRoot?.dispose();
             builtInRoot = null;
+            builtInHost?.remove();
+            builtInHost = null;
+            drag.destroy();
           },
         };
       };
@@ -399,6 +528,7 @@ function createMediaEmbedNode(siteId: string) {
     group: "block",
     atom: true,
     selectable: true,
+    draggable: true,
 
     addAttributes() {
       return {
@@ -441,7 +571,11 @@ function createMediaEmbedNode(siteId: string) {
         const dom = document.createElement("figure");
         dom.className = "prose-media";
         dom.dataset.proseMedia = "true";
-        const root = createRoot(dom);
+        const drag = attachBlockDragHandle(dom, editor, getPos);
+        const contentHost = document.createElement("div");
+        contentHost.className = "prose-node-content";
+        dom.appendChild(contentHost);
+        const root = createRoot(contentHost);
 
         const commitSize = (nextSize: string) => {
           const pos = typeof getPos === "function" ? getPos() : undefined;
@@ -473,7 +607,7 @@ function createMediaEmbedNode(siteId: string) {
 
         return {
           dom,
-          stopEvent: () => true,
+          stopEvent: drag.stopEvent,
           ignoreMutation: () => true,
           update(updatedNode) {
             if (updatedNode.type.name !== "mediaEmbed") return false;
@@ -483,6 +617,7 @@ function createMediaEmbedNode(siteId: string) {
           },
           destroy() {
             root.dispose();
+            drag.destroy();
           },
         };
       };
@@ -572,6 +707,7 @@ export function mountProseEditor(options: {
   const extensions = [
     StarterKit.configure({
       heading: { levels: [1, 2, 3, 4] },
+      dropcursor: { color: "#2563c7", width: 2 },
       link: {
         openOnClick: false,
         isAllowedUri: (url) => sanitizeProseLinkHref(url) !== null,

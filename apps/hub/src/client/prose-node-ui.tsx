@@ -8,25 +8,38 @@ import {
   type VirtualRoot,
 } from "remix/component";
 
-const mountedNodeRoots = new WeakMap<HTMLElement, VirtualRoot>();
+const mountedNodeRoots = new WeakMap<
+  HTMLElement,
+  { host: HTMLElement; root: VirtualRoot }
+>();
 
 export function mountProseNodeComponent(
   dom: HTMLElement,
   element: RemixNode,
 ): () => void {
-  let root = mountedNodeRoots.get(dom);
-  if (!root) {
-    dom.replaceChildren();
-    root = createRoot(dom);
-    mountedNodeRoots.set(dom, root);
+  let entry = mountedNodeRoots.get(dom);
+  if (!entry) {
+    for (const child of Array.from(dom.childNodes)) {
+      if (child instanceof HTMLElement && child.dataset.dragHandle === "true") {
+        continue;
+      }
+      child.remove();
+    }
+    const host = document.createElement("div");
+    host.className = "prose-node-content";
+    dom.appendChild(host);
+    const root = createRoot(host);
+    entry = { host, root };
+    mountedNodeRoots.set(dom, entry);
   }
-  root.render(element);
-  root.flush();
+  entry.root.render(element);
+  entry.root.flush();
   return () => {
     const active = mountedNodeRoots.get(dom);
     if (active) {
       mountedNodeRoots.delete(dom);
-      active.dispose();
+      active.root.dispose();
+      active.host.remove();
     }
   };
 }

@@ -91,9 +91,52 @@ export const proseEditorStyles = css({
   },
   "& .ProseMirror": {
     minHeight: "100%",
-    padding: "1rem 1.25rem 4rem",
+    padding: "1rem 1.25rem 4rem 2.1rem",
     outline: "none",
     boxSizing: "border-box",
+  },
+  "& .prose-node-content": {
+    display: "contents",
+  },
+  "& .prose-component, & .prose-media, & .prose-raw-html": {
+    position: "relative",
+  },
+  "& .prose-component[data-dragging='true'], & .prose-media[data-dragging='true'], & .prose-raw-html[data-dragging='true']":
+    {
+      opacity: 0.45,
+    },
+  "& .prose-drag-handle": {
+    position: "absolute",
+    left: "-1.6rem",
+    top: "0.38rem",
+    width: "1.25rem",
+    height: "1.5rem",
+    padding: 0,
+    border: "1px solid transparent",
+    borderRadius: "4px",
+    background: "transparent",
+    color: tokens.muted,
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    cursor: "grab",
+    opacity: 0.38,
+    userSelect: "none",
+    transition: "opacity 120ms ease, background 120ms ease, color 120ms ease",
+  },
+  "& .prose-component:hover > .prose-drag-handle, & .prose-media:hover > .prose-drag-handle, & .prose-raw-html:hover > .prose-drag-handle, & .prose-drag-handle:hover, & .prose-drag-handle:focus-visible, & [data-dragging='true'] > .prose-drag-handle":
+    {
+      opacity: 1,
+      background: "rgba(0, 0, 0, 0.05)",
+      color: tokens.ink,
+    },
+  "&[data-site-theme='luke'] .prose-component:hover > .prose-drag-handle, &[data-site-theme='luke'] .prose-media:hover > .prose-drag-handle, &[data-site-theme='luke'] .prose-raw-html:hover > .prose-drag-handle, &[data-site-theme='luke'] .prose-drag-handle:hover":
+    {
+      background: "rgba(255, 255, 255, 0.1)",
+      color: "#eee9f0",
+    },
+  "& .prose-drag-handle:active": {
+    cursor: "grabbing",
   },
   "& .ProseMirror-yjs-cursor": {
     position: "relative",
