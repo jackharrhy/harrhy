@@ -84,7 +84,7 @@ jobs:
           rsync -az -e "ssh $SSH_OPTS" infra/hosts/bowring/systemd/ jack@bowring:/tmp/bowring-systemd/
           ssh $SSH_OPTS jack@bowring 'bash -s' <<'REMOTE'
             set -euo pipefail
-            caddy validate --config /tmp/bowring.Caddyfile --adapter caddyfile >/dev/null
+            sudo caddy validate --envfile /etc/caddy/caddy.env --config /tmp/bowring.Caddyfile --adapter caddyfile >/dev/null
             sudo install -m 0644 /tmp/bowring.Caddyfile /etc/caddy/Caddyfile
             sudo install -m 0755 /tmp/harrhy-deploy /usr/local/bin/harrhy-deploy
             sudo install -m 0755 /tmp/harrhy-run /usr/local/bin/harrhy-run
