@@ -11,7 +11,6 @@ import type { ListsOutboxMessage } from "../../orbs/lists/nightmail.ts";
 import type {
   DraftCampaignInput,
   GrantListsAccessInput,
-  ImportSubscriptionsInput,
   ListCampaignRow,
   ListsCapabilities,
   ListsManageSnapshot,
@@ -34,7 +33,6 @@ export const listsRoutes = route({
   logout: post("/logout"),
   manage: get("/manage"),
   manageAction: post("/manage/action"),
-  adminImport: post("/api/admin/import"),
   adminSyncNightmail: post("/api/admin/sync-nightmail"),
   confirm: get("/confirm"),
   unsubscribe: get("/unsubscribe"),
@@ -117,10 +115,6 @@ export interface ListsClient {
         error: string;
       }
   >;
-  importSubscriptions(
-    actorDid: string,
-    input: ImportSubscriptionsInput,
-  ): MaybePromise<{ imported: number; skipped: number; lists: number }>;
   syncAllToNightmail(
     actorDid: string,
     listId?: string | null,

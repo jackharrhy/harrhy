@@ -981,7 +981,6 @@ describe("FourmOrb store", () => {
         }
         return null;
       },
-      adminPassword: "secret-admin-bearer",
       bucket,
     });
 
@@ -1233,17 +1232,9 @@ describe("FourmOrb store", () => {
     assert.equal(svgRes.headers.get("Content-Disposition"), "attachment");
 
     // Literal '%' in uploaded filename works identically on main and subdomain without double-decoding
-    const pctPut = await router.fetch(
-      new Request("https://4orm.harrhy.xyz/api/admin/media/harrhy/100%25.png", {
-        method: "PUT",
-        headers: {
-          Authorization: "Bearer secret-admin-bearer",
-          "Content-Type": "image/png",
-        },
-        body: new Uint8Array([137, 80, 78, 71]),
-      }),
-    );
-    assert.equal(pctPut.status, 200);
+    await bucket!.put("harrhy/100%.png", new Uint8Array([137, 80, 78, 71]), {
+      httpMetadata: { contentType: "image/png" },
+    });
     assert.equal(files.has("harrhy/100%.png"), true);
     assert.equal(
       (
@@ -1264,16 +1255,7 @@ describe("FourmOrb store", () => {
       200,
     );
 
-    // Null byte & bad percent-encoding rejected with 400
-    const badAdminMedia = await router.fetch(
-      new Request("https://4orm.harrhy.xyz/api/admin/media/foo%00bar.png", {
-        method: "PUT",
-        headers: { Authorization: "Bearer secret-admin-bearer" },
-        body: new Uint8Array([1]),
-      }),
-    );
-    assert.equal(badAdminMedia.status, 400);
-
+    // Bad percent-encoding rejected with 400
     const badSubUpload = await router.fetch(
       new Request("https://carlosknowsnot.4orm.harrhy.xyz/uploads/%E0%A4%A"),
     );

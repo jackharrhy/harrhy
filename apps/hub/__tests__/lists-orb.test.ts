@@ -353,7 +353,7 @@ test("3. Campaign draft & send via outbox requires confirm_send and records reci
   assert.ok(snap.audit.some((a) => a.action === "send_campaign"));
 });
 
-test("4. ReBAC gating on /manage + /api/admin/import bearer auth + idempotent import preserving unsubscribed state", async () => {
+test("4. ReBAC gating on /manage + idempotent import preserving unsubscribed state", async () => {
   const { store, fetch, setSession } = await setupListsTest({ session: null });
 
   // Anonymous GET /manage redirects to auth bounce
@@ -425,32 +425,7 @@ test("4. ReBAC gating on /manage + /api/admin/import bearer auth + idempotent im
   });
   assert.equal((await fetch("/manage")).status, 403);
 
-  // /api/admin/import rejects missing and invalid bearer tokens
-  assert.equal(
-    (
-      await fetch("/api/admin/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subscriptions: [] }),
-      })
-    ).status,
-    401,
-  );
-  assert.equal(
-    (
-      await fetch("/api/admin/import", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer wrong-password",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ subscriptions: [] }),
-      })
-    ).status,
-    401,
-  );
-
-  // Pre-existing user subscribes and unsubscribes before migration import
+  // Pre-existing user subscribes and unsubscribes before import
   await store.subscribe("plow", {
     email: "optedout@example.com",
     confirmBaseUrl: "https://lists.harrhy.xyz",
@@ -462,7 +437,7 @@ test("4. ReBAC gating on /manage + /api/admin/import bearer auth + idempotent im
   await store.unsubscribe(unsubTok);
   assert.equal(store.getList("plow")!.counts.unsubscribed, 1);
 
-  // Valid bearer import creates custom list + imports subscriptions while preserving unsubscribed state
+  // Direct store import creates custom list + imports subscriptions while preserving unsubscribed state
   const importPayload = {
     lists: [
       {
@@ -478,48 +453,38 @@ test("4. ReBAC gating on /manage + /api/admin/import bearer auth + idempotent im
         listId: "plow",
         email: "legacy1@example.com",
         name: "Legacy One",
-        state: "confirmed",
+        state: "confirmed" as const,
         consentSource: "mug-plow-1 welcome form",
       },
       {
         listId: "plow",
         email: "OPTEDOUT@example.com",
-        state: "confirmed",
+        state: "confirmed" as const,
       },
       {
         listId: "dispatches",
         email: "reader@example.com",
-        state: "confirmed",
+        state: "confirmed" as const,
       },
     ],
   };
 
-  const firstImportRes = await fetch("/api/admin/import", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${ADMIN_SECRET}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(importPayload),
-  });
-  assert.equal(firstImportRes.status, 200);
-  assert.deepEqual(await firstImportRes.json(), {
+  const firstImport = await store.importSubscriptions(
+    "system:admin-import",
+    importPayload,
+  );
+  assert.deepEqual(firstImport, {
     imported: 2,
     skipped: 1,
     lists: 1,
   });
 
   // Re-running the exact same import is 100% idempotent (0 newly imported, all 3 skipped)
-  const secondImportRes = await fetch("/api/admin/import", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${ADMIN_SECRET}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(importPayload),
-  });
-  assert.equal(secondImportRes.status, 200);
-  assert.deepEqual(await secondImportRes.json(), {
+  const secondImport = await store.importSubscriptions(
+    "system:admin-import",
+    importPayload,
+  );
+  assert.deepEqual(secondImport, {
     imported: 0,
     skipped: 3,
     lists: 1,

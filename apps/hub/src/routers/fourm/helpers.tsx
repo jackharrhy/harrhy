@@ -4,7 +4,7 @@ import type { RemixNode } from "remix/component";
 import { renderToString } from "remix/component/server";
 import { createHtmlResponse } from "remix/response/html";
 import type { Action, RequestContext } from "remix/router";
-import { get, post, put, route } from "remix/routes";
+import { get, post, route } from "remix/routes";
 import type { HubEnv } from "../../env.ts";
 import type { Row } from "../../fourm/types.ts";
 import type { FourmOrbObject, FourmRpcResult } from "../../orbs/fourm/orb.ts";
@@ -105,8 +105,6 @@ export const fourmRoutes = route({
   adminToggleAdmin: post("/admin/users/:id/toggle-admin"),
   adminDeleteUser: post("/admin/users/:id/delete"),
   uploads: get("/uploads/*path"),
-  adminImport: post("/api/admin/import"),
-  adminMedia: put("/api/admin/media/*path"),
 });
 
 export type FourmActions = {
@@ -134,7 +132,6 @@ export interface FourmRouterDeps {
   getSessionSecret?: () => string;
   getCookieDomain?: (url: URL) => string | undefined;
   getAuthOrigin?: (url: URL) => string;
-  adminPassword?: string;
   bucket?: HubEnv["FOURM_BUCKET"];
 }
 
@@ -155,7 +152,6 @@ export interface FourmRouterContext {
     banner?: Row | null,
     options?: { mainOrigin?: string },
   ): Promise<Response>;
-  verifyAdminBearer(request: Request): boolean;
   getSessionSecret(): string;
   getCookieDomain(url: URL): string | undefined;
   bucket: HubEnv["FOURM_BUCKET"];
@@ -168,19 +164,6 @@ export function timingSafeEqualString(a: string, b: string): boolean {
     diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
   }
   return diff === 0;
-}
-
-function verifyAdminBearer(
-  request: Request,
-  expectedPassword?: string,
-): boolean {
-  const expected = expectedPassword?.trim();
-  if (!expected) return false;
-  const auth = request.headers.get("Authorization") ?? "";
-  const provided = auth.startsWith("Bearer ")
-    ? auth.slice("Bearer ".length).trim()
-    : "";
-  return Boolean(provided && timingSafeEqualString(provided, expected));
 }
 
 export function htmlResponse(body: string, status = 200): Response {
@@ -324,8 +307,6 @@ export function createFourmRouterContext(
     resolveViewer,
     redirectToLogin,
     renderDoc,
-    verifyAdminBearer: (request: Request) =>
-      verifyAdminBearer(request, deps.adminPassword),
     getSessionSecret,
     getCookieDomain,
     bucket: deps.bucket,

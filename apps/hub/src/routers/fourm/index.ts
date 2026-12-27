@@ -403,7 +403,6 @@ function fourmDeps(
     getSessionSecret: () => getSessionSecret(env),
     getCookieDomain: (url) => getCookieDomain(url, env),
     getAuthOrigin: (url) => buildSubdomainOrigin(url, env, "auth"),
-    adminPassword: env.ORBIT_PDS_ADMIN_PASSWORD,
     bucket: env.FOURM_BUCKET,
   };
 }

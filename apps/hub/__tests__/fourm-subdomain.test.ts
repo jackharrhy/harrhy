@@ -351,7 +351,7 @@ describe("4orm subdomain router isolation & compatibility", () => {
     assert.equal(authCbRes.status, 404);
 
     const apiRes = await router.fetch(
-      new Request("https://harrhy.4orm.harrhy.xyz/api/admin/import"),
+      new Request("https://harrhy.4orm.harrhy.xyz/api/push/devices"),
     );
     assert.equal(apiRes.status, 404);
 

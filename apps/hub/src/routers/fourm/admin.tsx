@@ -1,5 +1,4 @@
 import { renderToString } from "remix/component/server";
-import type { FourmImportSnapshot } from "../../orbs/fourm/store/index.ts";
 import { FourmError } from "../../orbs/fourm/store/index.ts";
 import { AdminPage, AdminUserRow } from "../../views/fourm.tsx";
 import {
@@ -52,17 +51,9 @@ export function createAdminActions(
   | "adminToggleDisabled"
   | "adminToggleAdmin"
   | "adminDeleteUser"
-  | "adminImport"
-  | "adminMedia"
 > {
-  const {
-    callOrb,
-    readSession,
-    resolveViewer,
-    redirectToLogin,
-    renderDoc,
-    verifyAdminBearer,
-  } = ctx;
+  const { callOrb, readSession, resolveViewer, redirectToLogin, renderDoc } =
+    ctx;
 
   function loginForAdmin(url: URL, request: Request) {
     return redirectToLogin(url, `${url.origin}/admin`, request);
@@ -237,42 +228,6 @@ export function createAdminActions(
         );
       }
       return Response.redirect(`${url.origin}/admin`, 303);
-    },
-
-    async adminImport({ request }) {
-      if (!verifyAdminBearer(request)) {
-        return new Response("Unauthorized", { status: 401 });
-      }
-      const body = (await request.json()) as {
-        replace?: boolean;
-        snapshot: FourmImportSnapshot;
-      };
-      const result = await callOrb("importSnapshot", [
-        body.snapshot ?? {},
-        Boolean(body.replace),
-      ]);
-      return Response.json(result);
-    },
-
-    async adminMedia({ request, params }) {
-      if (!verifyAdminBearer(request)) {
-        return new Response("Unauthorized", { status: 401 });
-      }
-      const bucket = ctx.bucket;
-      if (!bucket) return new Response("Media not configured", { status: 503 });
-      const key = params.path;
-      if (
-        !key ||
-        key.includes("\0") ||
-        key.split("/").some((seg) => seg === "" || seg === "." || seg === "..")
-      ) {
-        return new Response("Bad path", { status: 400 });
-      }
-      const contentType =
-        request.headers.get("Content-Type") || "application/octet-stream";
-      const bytes = await request.arrayBuffer();
-      await bucket.put(key, bytes, { httpMetadata: { contentType } });
-      return Response.json({ ok: true, key, bytes: bytes.byteLength });
     },
   };
 }
