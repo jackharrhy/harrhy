@@ -34,12 +34,12 @@ export const cameraHomeStyles = css({
     fontSize: "3rem",
     lineHeight: 1.25,
   },
-  "& a": {
-    color: "inherit",
+  "& main a": {
+    color: "var(--site-ink, #111111)",
     textDecoration: "underline",
     textUnderlineOffset: "4px",
   },
-  "& a:hover": {
+  "& main a:hover": {
     opacity: 0.72,
   },
   "@media (max-width: 800px)": {
@@ -67,6 +67,12 @@ export const cameraGalleryStyles = css({
   "& *, & *::before, & *::after": {
     boxSizing: "border-box",
   },
+  "& > div": {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    width: "100%",
+  },
   "& .camera-section": {
     "--gallery-image-max-width": "100%",
     "--gallery-image-max-height": "100%",
@@ -91,7 +97,7 @@ export const cameraGalleryStyles = css({
     display: "flex",
     flexDirection: "column",
     gap: "0.5rem",
-    margin: "2rem 0",
+    margin: "2rem auto",
     padding: "1.5rem",
     borderRadius: "0.5rem",
     boxShadow: "3px 3px 0px 0 rgba(0, 0, 0, 1)",
@@ -121,7 +127,7 @@ export const cameraGalleryStyles = css({
     flexDirection: "column",
     gap: "1rem",
     maxWidth: "min(38rem, 70vw)",
-    margin: "1rem 0 2rem",
+    margin: "1rem auto 2rem",
   },
   "& .camera-banner-demo-night-notice p": {
     margin: 0,
