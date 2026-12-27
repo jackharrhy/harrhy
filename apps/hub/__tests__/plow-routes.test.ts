@@ -1111,3 +1111,82 @@ test("handlePlowRequest validates WebSocket Origin against resolved public HTTPS
   assert.equal(crossOriginWs.status, 403);
   assert.equal(liveUpgrades, 1);
 });
+
+test("api.harrhy.xyz POST /mcp exposes generic list_endpoints + call_endpoint across all public API domains", async () => {
+  const { client } = await setup();
+  const apiRouter = createPublicApiRouter({
+    plows: client,
+    cameras: client,
+    roads: client,
+    streets: client,
+    power: client,
+    weather: client,
+    transit: client,
+    closures: client,
+  });
+
+  const postMcp = async (payload: unknown) => {
+    const res = await apiRouter.fetch(
+      new Request("https://api.harrhy.xyz/mcp", {
+        method: "POST",
+        headers: {
+          "User-Agent": "test-mcp-client/1.0 (+https://example.com)",
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify(payload),
+      }),
+    );
+    assert.equal(res.status, 200);
+    const text = await res.text();
+    const jsonLine = text.slice(text.indexOf("{"));
+    return JSON.parse(jsonLine) as {
+      result: { isError?: boolean; structuredContent: Record<string, unknown> };
+    };
+  };
+
+  const listed = await postMcp({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/list",
+    params: {},
+  });
+  const toolNames = (
+    (listed.result as unknown as { tools: Array<{ name: string }> }).tools ?? []
+  ).map((t) => t.name);
+  assert.deepEqual(toolNames, [
+    "list_endpoints",
+    "call_endpoint",
+    "plows_near",
+    "street_plowed_recently",
+  ]);
+
+  const endpointsRes = await postMcp({
+    jsonrpc: "2.0",
+    id: 2,
+    method: "tools/call",
+    params: { name: "list_endpoints", arguments: { domain: "power" } },
+  });
+  assert.equal(endpointsRes.result.isError, undefined);
+  const powerEndpoints = endpointsRes.result.structuredContent
+    .endpoints as Array<{ path: string; domain: string }>;
+  assert.equal(powerEndpoints.length, 1);
+  assert.equal(powerEndpoints[0]?.path, "/power/outages");
+
+  const sourcesRes = await postMcp({
+    jsonrpc: "2.0",
+    id: 3,
+    method: "tools/call",
+    params: { name: "call_endpoint", arguments: { path: "/plows/sources" } },
+  });
+  assert.equal(sourcesRes.result.isError, undefined);
+  assert.ok(Array.isArray(sourcesRes.result.structuredContent.value));
+
+  const blockedRes = await postMcp({
+    jsonrpc: "2.0",
+    id: 4,
+    method: "tools/call",
+    params: { name: "call_endpoint", arguments: { path: "/mcp" } },
+  });
+  assert.equal(blockedRes.result.isError, true);
+});

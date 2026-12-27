@@ -89,7 +89,7 @@ import { checkRateLimit, clientRateLimitKey } from "../shared/rate-limit.ts";
 import { PlowApiPage } from "../views/api-docs.tsx";
 import { renderHtml } from "../views/html.ts";
 import { cachedJson, edgeCached } from "../api/http-cache.ts";
-import { createPlowMcpHandler } from "../plow/mcp.ts";
+import { createPublicApiMcpHandler } from "../api/mcp.ts";
 import {
   LIVE_CACHE_CONTROL,
   liveFeatureCollection,
@@ -257,7 +257,6 @@ function resolveListsOrigin(
 export function createPublicApiRouter(deps: PublicApiDeps) {
   const now = deps.now ?? Date.now;
   const fetchFn = deps.fetchFn ?? ((input, init) => fetch(input, init));
-  const mcpHandler = createPlowMcpHandler(deps.plows, now);
 
   const router = createRouter({
     middleware: [
@@ -272,6 +271,12 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
         return withCors(await next());
       },
     ],
+  });
+
+  const mcpHandler = createPublicApiMcpHandler({
+    plows: deps.plows,
+    dispatchGet: (req) => router.fetch(req),
+    now,
   });
 
   router.map(publicApiRoutes, {

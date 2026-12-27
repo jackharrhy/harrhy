@@ -35,7 +35,7 @@ const streetPlowedInputSchema = z.object({
   intent: mcpIntentField,
 });
 
-const PLOW_MCP_TOOL_DEFS = [
+export const PLOW_MCP_TOOL_DEFS = [
   defineTool({
     name: "plows_near",
     description:
@@ -137,6 +137,55 @@ async function streetPlowedRecently(
   };
 }
 
+export async function callPlowMcpTool(
+  name: string,
+  rawArgs: Record<string, unknown>,
+  client: Pick<PlowReadClient, "readLive" | "coverage">,
+  now: () => number,
+) {
+  if (name === "plows_near") {
+    const parsed = plowsNearInputSchema.safeParse(rawArgs);
+    if (!parsed.success) {
+      return mcpJsonResult(
+        {
+          error:
+            parsed.error.issues
+              .map((i) =>
+                i.path.length ? `${i.path.join(".")}: ${i.message}` : i.message,
+              )
+              .join("; ") || "Invalid arguments",
+        },
+        true,
+      );
+    }
+    const { lat, lng, radius_km } = parsed.data;
+    return mcpJsonResult({
+      vehicles: await plowsNear(client, lat, lng, radius_km ?? 2),
+    });
+  }
+  if (name === "street_plowed_recently") {
+    const parsed = streetPlowedInputSchema.safeParse(rawArgs);
+    if (!parsed.success) {
+      return mcpJsonResult(
+        {
+          error:
+            parsed.error.issues
+              .map((i) =>
+                i.path.length ? `${i.path.join(".")}: ${i.message}` : i.message,
+              )
+              .join("; ") || "Invalid arguments",
+        },
+        true,
+      );
+    }
+    const { lat, lng, hours } = parsed.data;
+    return mcpJsonResult(
+      await streetPlowedRecently(client, lat, lng, hours ?? 12, now()),
+    );
+  }
+  return null;
+}
+
 export function createPlowMcpHandler(
   client: Pick<PlowReadClient, "readLive" | "coverage">,
   now: () => number,
@@ -151,51 +200,17 @@ export function createPlowMcpHandler(
         tools: PLOW_MCP_TOOL_DEFS.map((d) => d.descriptor),
       }));
       server.setRequestHandler("tools/call", async (message) => {
-        const rawArgs = message.params.arguments ?? {};
-        if (message.params.name === "plows_near") {
-          const parsed = plowsNearInputSchema.safeParse(rawArgs);
-          if (!parsed.success) {
-            return mcpJsonResult(
-              {
-                error:
-                  parsed.error.issues
-                    .map((i) =>
-                      i.path.length
-                        ? `${i.path.join(".")}: ${i.message}`
-                        : i.message,
-                    )
-                    .join("; ") || "Invalid arguments",
-              },
-              true,
-            );
-          }
-          const { lat, lng, radius_km } = parsed.data;
-          return mcpJsonResult({
-            vehicles: await plowsNear(client, lat, lng, radius_km ?? 2),
-          });
-        }
-        if (message.params.name === "street_plowed_recently") {
-          const parsed = streetPlowedInputSchema.safeParse(rawArgs);
-          if (!parsed.success) {
-            return mcpJsonResult(
-              {
-                error:
-                  parsed.error.issues
-                    .map((i) =>
-                      i.path.length
-                        ? `${i.path.join(".")}: ${i.message}`
-                        : i.message,
-                    )
-                    .join("; ") || "Invalid arguments",
-              },
-              true,
-            );
-          }
-          const { lat, lng, hours } = parsed.data;
-          return mcpJsonResult(
-            await streetPlowedRecently(client, lat, lng, hours ?? 12, now()),
-          );
-        }
+        const rawArgs = (message.params.arguments ?? {}) as Record<
+          string,
+          unknown
+        >;
+        const plowResult = await callPlowMcpTool(
+          message.params.name,
+          rawArgs,
+          client,
+          now,
+        );
+        if (plowResult) return plowResult;
         return mcpJsonResult(
           { error: `Unknown tool ${message.params.name}` },
           true,

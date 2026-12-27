@@ -99,8 +99,8 @@ const MCP_CALL = {
   id: 1,
   method: "tools/call",
   params: {
-    name: "street_plowed_recently",
-    arguments: { lat: 47.5615, lng: -52.7126, hours: 12 },
+    name: "call_endpoint",
+    arguments: { path: "/power/outages", query: { view: "live" } },
   },
 };
 
@@ -873,8 +873,8 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     id: "mcp",
     title: "MCP",
     description:
-      "streamable http mcp server exposing plow proximity and recent street-pass tools.",
-    sourcePath: "apps/hub/src/plow/mcp.ts",
+      "streamable http mcp server covering every public api domain via list_endpoints + call_endpoint, plus plow proximity helpers.",
+    sourcePath: "apps/hub/src/api/mcp.ts",
     endpoints: [
       {
         id: "mcp",
@@ -882,7 +882,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
         path: "/mcp",
         title: "MCP server",
         summary:
-          "Model Context Protocol server over streamable HTTP (no session needed). Exposes plows_near and street_plowed_recently.",
+          "Model Context Protocol server over streamable HTTP (no session needed). Exposes list_endpoints and call_endpoint for all public GET resources, plus plows_near and street_plowed_recently.",
         returns: "JSON-RPC 2.0 as a server-sent event with structuredContent.",
         snippets: {
           curl: [
