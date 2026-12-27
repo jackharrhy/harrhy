@@ -12,78 +12,161 @@ export interface PublicLettersData {
   submissions: LetterSubmissionRow[];
 }
 
+const DIALOG_ID = "write-letter-dialog";
+
 const lettersSectionStyles = css({
   display: "flex",
   flexDirection: "column",
   gap: "32px",
-  "& .composer h2, & .letters-list h2": {
-    margin: "0 0 18px",
+  "& .write-prompt": {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "12px",
+    textAlign: "center",
+  },
+  "& .write-trigger": {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: "42px",
+    padding: "9px 22px",
+    border: "1px solid #c9c7be",
+    borderRadius: "999px",
+    background: "#fcfcfa",
+    color: "#252525",
+    fontFamily: 'ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif',
+    fontSize: "15px",
+    fontWeight: 600,
+    letterSpacing: "-0.01em",
+    cursor: "pointer",
+    boxShadow: "0 1px 2px rgb(0 0 0 / 0.04)",
+    transition:
+      "background 140ms ease, border-color 140ms ease, transform 80ms ease",
+  },
+  "& .write-trigger:hover": {
+    background: "#f1efe8",
+    borderColor: "#a8a59b",
+  },
+  "& .write-trigger:active": {
+    transform: "translateY(1px)",
+  },
+  "& .letter-dialog": {
+    width: "min(calc(100vw - 32px), 540px)",
+    maxHeight: "calc(100dvh - 48px)",
+    overflowY: "auto",
+    margin: "auto",
+    padding: "26px 26px 24px",
+    border: "1px solid #d7d4ca",
+    borderRadius: "10px",
+    background: "#fcfcfa",
+    color: "#252525",
+    boxShadow: "0 18px 50px rgb(30 26 20 / 0.16)",
+    boxSizing: "border-box",
+    textAlign: "left",
+  },
+  "& .letter-dialog::backdrop": {
+    background: "rgb(30 28 24 / 0.32)",
+    backdropFilter: "blur(2px)",
+  },
+  "& .dialog-head": {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "12px",
+    marginBottom: "18px",
+  },
+  "& .dialog-head h2": {
+    margin: 0,
     fontFamily: 'ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif',
     fontSize: "21px",
     letterSpacing: "-0.02em",
   },
-  "& .composer form": {
+  "& .dialog-close": {
+    appearance: "none",
+    border: "1px solid #d7d4ca",
+    borderRadius: "999px",
+    background: "transparent",
+    color: "#666661",
+    width: "30px",
+    height: "30px",
+    fontSize: "16px",
+    lineHeight: 1,
+    cursor: "pointer",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  "& .dialog-close:hover": {
+    background: "#f1efe8",
+    color: "#252525",
+  },
+  "& .letter-dialog form": {
     display: "grid",
-    gap: "16px",
+    gap: "15px",
   },
   "& .field": {
     display: "grid",
     gap: "6px",
     fontSize: "13px",
-    fontWeight: 650,
+    fontWeight: 600,
+    color: "#4a4842",
   },
   "& .field-row": {
     display: "grid",
     gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-    gap: "16px",
-    "@media (max-width: 560px)": {
+    gap: "14px",
+    "@media (max-width: 520px)": {
       gridTemplateColumns: "1fr",
     },
   },
   "& input[type='text'], & input[type='email'], & textarea, & select": {
     font: "inherit",
-    fontSize: "16px",
+    fontSize: "15px",
     fontWeight: 400,
     width: "100%",
     boxSizing: "border-box",
-    border: "1px solid #aeada7",
-    borderRadius: "5px",
-    background: "#fcfcfa",
+    border: "1px solid #c9c7be",
+    borderRadius: "6px",
+    background: "#ffffff",
     color: "#252525",
-    padding: "8px 10px",
+    padding: "9px 11px",
   },
   "& textarea": {
     minHeight: "150px",
-    lineHeight: 1.55,
+    lineHeight: 1.6,
     resize: "vertical",
+    fontFamily: '"Literata", Georgia, serif',
   },
   "& .permission": {
     display: "inline-flex",
     alignItems: "center",
     gap: "8px",
-    fontSize: "14px",
+    fontSize: "13.5px",
     fontWeight: 450,
+    color: "#4a4842",
     cursor: "pointer",
   },
   "& .permission input": {
-    width: "17px",
-    height: "17px",
+    width: "16px",
+    height: "16px",
     margin: 0,
     accentColor: "#2563c7",
   },
-  "& button[type='submit']": {
+  "& .send-btn": {
     justifySelf: "start",
-    minHeight: "42px",
-    padding: "8px 18px",
+    minHeight: "40px",
+    padding: "8px 20px",
     border: "1px solid #2563c7",
-    borderRadius: "5px",
+    borderRadius: "999px",
     background: "#2563c7",
     color: "#fafafa",
     font: "inherit",
-    fontWeight: 700,
+    fontSize: "14px",
+    fontWeight: 650,
     cursor: "pointer",
   },
-  "& button[type='submit']:hover": {
+  "& .send-btn:hover": {
     background: "#184b9d",
     borderColor: "#184b9d",
   },
@@ -96,28 +179,42 @@ const lettersSectionStyles = css({
     pointerEvents: "none",
   },
   "& .form-notice": {
-    margin: "0 0 12px",
-    padding: "10px 12px",
-    borderRadius: "5px",
-    border: "1px solid #d7d7d2",
+    margin: 0,
+    padding: "8px 14px",
+    borderRadius: "999px",
+    border: "1px solid #d7d4ca",
     background: "#fcfcfa",
-    fontSize: "14px",
+    fontSize: "13.5px",
+    color: "#4a4842",
   },
   "& .letters-list": {
-    paddingTop: "30px",
-    borderTop: "1px solid #d7d7d2",
+    paddingTop: "28px",
+    borderTop: "1px solid #dfddd4",
     display: "flex",
     flexDirection: "column",
-    gap: "24px",
+    gap: "22px",
+  },
+  "& .letters-list h2": {
+    margin: 0,
+    textAlign: "center",
+    fontFamily: 'ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif',
+    fontSize: "18px",
+    fontWeight: 650,
+    letterSpacing: "-0.02em",
+    color: "#3a3832",
   },
   "& .empty": {
     margin: 0,
-    color: "#666661",
+    textAlign: "center",
+    fontFamily: '"Literata", Georgia, serif',
+    fontStyle: "italic",
+    fontSize: "15px",
+    color: "#7a776e",
   },
   "& .issue-card": {
-    padding: "20px 22px",
-    border: "1px solid #d7d7d2",
-    borderRadius: "6px",
+    padding: "22px 24px",
+    border: "1px solid #dfddd4",
+    borderRadius: "8px",
     background: "#fcfcfa",
     display: "flex",
     flexDirection: "column",
@@ -132,46 +229,48 @@ const lettersSectionStyles = css({
   },
   "& .issue-header h3": {
     margin: 0,
-    fontSize: "18px",
+    fontFamily: 'ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif',
+    fontSize: "17px",
+    letterSpacing: "-0.015em",
   },
   "& .issue-date": {
     fontSize: "13px",
-    color: "#666661",
+    color: "#7a776e",
   },
   "& .letter-quote": {
     margin: 0,
-    padding: "12px 14px",
-    borderLeft: "2px solid #d7d7d2",
+    padding: "12px 15px",
+    borderLeft: "2px solid #d7d4ca",
     display: "flex",
     flexDirection: "column",
     gap: "6px",
   },
   "& .letter-quote[data-font='handwritten']": {
     fontFamily: '"Shantell Sans", "Comic Sans MS", cursive',
-    fontSize: "16px",
+    fontSize: "15.5px",
   },
   "& .letter-quote[data-font='book']": {
     fontFamily: '"Literata", Georgia, serif',
-    fontSize: "16px",
+    fontSize: "15.5px",
   },
   "& .letter-quote[data-font='plain']": {
     fontFamily: "system-ui, -apple-system, sans-serif",
-    fontSize: "15px",
+    fontSize: "14.5px",
   },
   "& .letter-quote p": {
     margin: 0,
     whiteSpace: "pre-wrap",
-    lineHeight: 1.55,
+    lineHeight: 1.6,
   },
   "& .letter-quote footer": {
     fontSize: "13px",
-    color: "#666661",
+    color: "#7a776e",
   },
   "& .steve-reply": {
     margin: 0,
     fontFamily: '"Literata", Georgia, serif',
     whiteSpace: "pre-wrap",
-    lineHeight: 1.65,
+    lineHeight: 1.7,
   },
 });
 
@@ -195,6 +294,7 @@ export function LettersPublic(
   return () => {
     const { props, ctx } = handle.props;
     const heading = props.heading || "dear steve,";
+    const buttonLabel = props.buttonLabel || "write to steve";
     const sent = ctx.searchParams?.get("letterSent") === "1";
     const err = ctx.searchParams?.get("letterError") ?? "";
     const returnTo = ctx.routeId === "home" ? "/" : `/${ctx.routeId}`;
@@ -218,11 +318,17 @@ export function LettersPublic(
     return (
       <div mix={lettersSectionStyles}>
         {isEnabled && (
-          <section className="composer" aria-label="Write to Steve">
-            <h2>{heading}</h2>
+          <div className="write-prompt">
+            <button
+              type="button"
+              className="write-trigger"
+              popoverTarget={DIALOG_ID}
+            >
+              {buttonLabel}
+            </button>
             {sent && (
               <p className="form-notice" role="status">
-                sent.
+                letter sent — thank you.
               </p>
             )}
             {err && (
@@ -230,59 +336,76 @@ export function LettersPublic(
                 {err}
               </p>
             )}
-            <form method="post" action="/_plugins/letters/submit">
-              <input type="hidden" name="returnTo" value={returnTo} />
-              <label className="hp-field" aria-hidden="true">
-                Leave this blank
-                <input
-                  type="text"
-                  name="_hp"
-                  tabIndex={-1}
-                  autoComplete="off"
-                />
-              </label>
-              <label className="field">
-                letter
-                <textarea
-                  name="body"
-                  rows={6}
-                  required
-                  maxLength={10000}
-                  placeholder="Dear Steve…"
-                />
-              </label>
-              <div className="field-row">
-                <label className="field">
-                  name
-                  <input type="text" name="author" required maxLength={120} />
-                </label>
-                <label className="field">
-                  email (optional, private)
-                  <input type="email" name="email" maxLength={200} />
-                </label>
+
+            <div id={DIALOG_ID} popover="auto" className="letter-dialog">
+              <div className="dialog-head">
+                <h2>{heading}</h2>
+                <button
+                  type="button"
+                  className="dialog-close"
+                  popoverTarget={DIALOG_ID}
+                  popoverTargetAction="hide"
+                  aria-label="Close letter dialog"
+                >
+                  ×
+                </button>
               </div>
-              <label className="field">
-                font
-                <select name="fontKey" value="handwritten">
-                  {LETTER_FONTS.map((key) => (
-                    <option key={key} value={key}>
-                      {FONT_LABELS[key]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="permission">
-                <input
-                  type="checkbox"
-                  name="canPublish"
-                  value="1"
-                  defaultChecked
-                />
-                <span>Steve may publish this letter and my name.</span>
-              </label>
-              <button type="submit">send</button>
-            </form>
-          </section>
+              <form method="post" action="/_plugins/letters/submit">
+                <input type="hidden" name="returnTo" value={returnTo} />
+                <label className="hp-field" aria-hidden="true">
+                  Leave this blank
+                  <input
+                    type="text"
+                    name="_hp"
+                    tabIndex={-1}
+                    autoComplete="off"
+                  />
+                </label>
+                <label className="field">
+                  letter
+                  <textarea
+                    name="body"
+                    rows={6}
+                    required
+                    maxLength={10000}
+                    placeholder="Dear Steve…"
+                  />
+                </label>
+                <div className="field-row">
+                  <label className="field">
+                    name
+                    <input type="text" name="author" required maxLength={120} />
+                  </label>
+                  <label className="field">
+                    email (optional, private)
+                    <input type="email" name="email" maxLength={200} />
+                  </label>
+                </div>
+                <label className="field">
+                  font
+                  <select name="fontKey" value="handwritten">
+                    {LETTER_FONTS.map((key) => (
+                      <option key={key} value={key}>
+                        {FONT_LABELS[key]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="permission">
+                  <input
+                    type="checkbox"
+                    name="canPublish"
+                    value="1"
+                    defaultChecked
+                  />
+                  <span>Steve may publish this letter and my name.</span>
+                </label>
+                <button type="submit" className="send-btn">
+                  send letter
+                </button>
+              </form>
+            </div>
+          </div>
         )}
 
         <section className="letters-list" aria-label="Letters from Steve">

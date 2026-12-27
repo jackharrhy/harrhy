@@ -175,89 +175,34 @@ export function SitePreview(
     if (props.site.id === "steve") {
       const studioHref = "https://teacms.harrhy.xyz/steve";
       const isClosedSplash = routeId === "closed";
-
-      if (isClosedSplash) {
-        return (
-          <div
-            mix={css({
-              display: "grid",
-              minHeight: "100dvh",
-              padding: "24px 16px 18px",
-              gridTemplateRows: "minmax(0, 1fr) auto",
-              boxSizing: "border-box",
-              fontFamily:
-                'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-              "& main": {
-                display: "flex",
-                flexDirection: "column",
-                minHeight: 0,
-                padding: "18px 0",
-                alignItems: "center",
-                justifyContent: "center",
-                textAlign: "center",
-              },
-              "& main article.prose > div": {
-                fontFamily: "inherit",
-                color: "#252525",
-              },
-              "& main article.prose img": {
-                display: "block",
-                width: "auto",
-                maxWidth: "80vw",
-                height: "clamp(280px, 58dvh, 520px)",
-                margin: "0 auto",
-              },
-              "& footer": {
-                textAlign: "center",
-                opacity: 0.58,
-              },
-              "& footer a": {
-                color: "inherit",
-                fontSize: "13px",
-                textDecoration: "none",
-              },
-              "& footer a:hover": {
-                textDecoration: "underline",
-              },
-            })}
-          >
-            <main>
-              <article className="prose">{renderedBody}</article>
-            </main>
-            <footer>
-              <a href={studioHref}>steve login</a>
-            </footer>
-          </div>
-        );
-      }
-
       const navItems = props.allNotes
         .map((n) => ({
           text: n.title,
           slug: getNoteRouteId(n),
         }))
         .filter((item) => item.slug !== "closed");
+
       return (
         <div
           mix={css({
-            width: "min(100% - 32px, 680px)",
+            width: "min(100% - 32px, 600px)",
             margin: "0 auto",
             minHeight: "100dvh",
             display: "flex",
             flexDirection: "column",
-            padding: "34px 0 24px",
+            padding: isClosedSplash ? "40px 0 24px" : "44px 0 28px",
             boxSizing: "border-box",
             fontFamily:
               'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
             fontSize: "16px",
-            lineHeight: 1.55,
+            lineHeight: 1.6,
             "& .steve-nav": {
               display: "flex",
               justifyContent: "center",
               flexWrap: "wrap",
               gap: "1rem",
               marginBottom: "24px",
-              fontSize: "0.92rem",
+              fontSize: "0.9rem",
             },
             "& .steve-nav a": {
               color: "#184b9d",
@@ -269,36 +214,49 @@ export function SitePreview(
             },
             "& main": {
               flex: 1,
+              display: isClosedSplash ? "flex" : "block",
+              flexDirection: "column",
+              alignItems: isClosedSplash ? "center" : undefined,
+              justifyContent: isClosedSplash ? "center" : undefined,
+            },
+            "& main article.prose": {
+              width: "100%",
             },
             "& main article.prose > div": {
               fontFamily: "inherit",
               color: "#252525",
             },
             "& main article.prose h1": {
-              margin: "0 0 16px",
+              margin: "0 0 18px",
               textAlign: "center",
               fontFamily:
                 'ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif',
-              fontSize: "28px",
+              fontSize: "26px",
               fontWeight: 700,
-              letterSpacing: "-0.04em",
+              letterSpacing: "-0.03em",
+              color: "#252525",
+            },
+            "& main article.prose p": {
+              textAlign: isClosedSplash ? "center" : undefined,
             },
             "& main article.prose p:has(> img)": {
               textAlign: "center",
-              margin: "0 0 36px",
+              margin: isClosedSplash ? "0 auto" : "0 0 28px",
             },
             "& main article.prose img": {
               display: "block",
               width: "auto",
               maxWidth: "100%",
-              maxHeight: "280px",
+              maxHeight: isClosedSplash
+                ? "clamp(280px, 54dvh, 460px)"
+                : "270px",
               height: "auto",
               margin: "0 auto",
             },
             "& .steve-footer": {
               marginTop: "48px",
               textAlign: "center",
-              opacity: 0.58,
+              opacity: 0.55,
             },
             "& .steve-footer a": {
               color: "inherit",
@@ -310,7 +268,7 @@ export function SitePreview(
             },
           })}
         >
-          {navItems.length > 1 && (
+          {!isClosedSplash && navItems.length > 1 && (
             <nav className="steve-nav" aria-label="Main navigation">
               {navItems.map((item) => {
                 const slug = item.slug || "home";
