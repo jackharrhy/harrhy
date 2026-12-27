@@ -1,3 +1,4 @@
+import { newHttpBatchRpcSession } from "@harrhy/orbit/rpc";
 import type { HubEnv } from "./env.ts";
 
 export interface RequestGeoInfo {
@@ -389,14 +390,17 @@ export async function fetchSiteAnalyticsFromTelemetry(
   const base = getTelemetryBaseUrl(env);
   if (!base) return null;
   try {
-    const url = `${base}/api/analytics?site=${encodeURIComponent(siteId)}&days=${encodeURIComponent(String(days))}`;
     const headers: Record<string, string> = {};
     if (env.TELEMETRY_TOKEN?.trim()) {
       headers.Authorization = `Bearer ${env.TELEMETRY_TOKEN.trim()}`;
     }
-    const res = await fetch(url, { headers });
-    if (!res.ok) return null;
-    return (await res.json()) as SiteAnalyticsSummary;
+    const rpc = newHttpBatchRpcSession<{
+      getAnalytics(params: {
+        siteId: string;
+        days: number;
+      }): Promise<SiteAnalyticsSummary>;
+    }>(new Request(`${base}/rpc`, { headers }));
+    return await rpc.getAnalytics({ siteId, days });
   } catch {
     return null;
   }

@@ -509,7 +509,7 @@ test("infra router enforces CSRF/CSWSH origin checks and clears host-only sessio
     `harrhy_session=${encodeURIComponent(await sealed("did:plc:owner"))}`,
   ]) {
     const csrfPost = await router.fetch(
-      new Request("https://infra.harrhy.xyz/api/flush", {
+      new Request("https://infra.harrhy.xyz/rpc", {
         method: "POST",
         headers: {
           Cookie: hdr,
@@ -568,7 +568,7 @@ test("infra router enforces CSRF/CSWSH origin checks and clears host-only sessio
   // Bearer token bypasses cookie CSRF guard
   assert.equal(
     checkInfraCsrfOrigin(
-      new Request("https://infra.harrhy.xyz/api/flush", {
+      new Request("https://infra.harrhy.xyz/rpc", {
         method: "POST",
         headers: {
           Authorization: "Bearer tok",
@@ -882,21 +882,36 @@ test("Infra router serves /api/traces/:traceId with events+spans, multi-disk aut
   const mcpHandler = createTelemetryMcpHandler(env);
   void mcpHandler;
 
-  // /api/traces/:traceId resolves 12-hex prefix and returns both `spans` and CLI-compatible `events`
-  const traceRes = await router.fetch(
-    new Request(`https://infra.harrhy.xyz/api/traces/${traceId.slice(0, 12)}`, {
-      headers: { Authorization: `Bearer ${ownerTok}` },
-    }),
-  );
-  assert.equal(traceRes.status, 200);
-  const traceBody = (await traceRes.json()) as {
-    traceId: string;
-    spans: unknown[];
-    events: unknown[];
-  };
-  assert.equal(traceBody.traceId, traceId);
-  assert.equal(traceBody.spans.length, 1);
-  assert.equal(traceBody.events.length, 1);
+  // Cap'n Web POST /rpc resolves 12-hex trace prefix and batches multiple calls in one HTTP POST
+  const { openInfraRpc } = await import("../src/rpc.ts");
+  const realFetch = globalThis.fetch;
+  let rpcHttpPosts = 0;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    rpcHttpPosts += 1;
+    return router.fetch(new Request(input, init));
+  }) as typeof fetch;
+  try {
+    const rpc = openInfraRpc(
+      new Request("https://infra.harrhy.xyz/rpc", {
+        headers: { Authorization: `Bearer ${ownerTok}` },
+      }),
+    );
+    const [traceBody, budgetBody] = await Promise.all([
+      rpc.getTrace(traceId.slice(0, 12)),
+      rpc.getBudget(),
+    ]);
+    assert.equal(
+      rpcHttpPosts,
+      1,
+      "Cap'n Web should batch both calls into 1 POST",
+    );
+    assert.equal(traceBody.traceId, traceId);
+    assert.equal(traceBody.spans.length, 1);
+    assert.equal(traceBody.events.length, 1);
+    assert.equal(typeof budgetBody.totalBuffered, "number");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 
   async function mcpCall(
     body: Record<string, unknown>,

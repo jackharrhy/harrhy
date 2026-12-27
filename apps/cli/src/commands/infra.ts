@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { newHttpBatchRpcSession, type RpcStub } from "@harrhy/orbit/rpc";
 import { getInfraUrl, getSessionToken, loadConfig } from "../config.ts";
 import {
   parseDurationMs,
@@ -8,10 +9,25 @@ import {
   wantsJson,
 } from "../format.ts";
 
-async function telFetch(
-  path: string,
-  init?: RequestInit,
-): Promise<{ ok: boolean; status: number; data: unknown }> {
+interface InfraRpcClient {
+  queryEvents(filters?: {
+    service?: string;
+    outcome?: string;
+    siteId?: string;
+    q?: string;
+    sinceMs?: number;
+    minDurationMs?: number;
+    sort?: "recent" | "slow";
+    limit?: number;
+  }): Promise<TelemetryEventRow[]>;
+  getTrace(traceId: string): Promise<{ events?: TelemetryEventRow[] }>;
+  getAnalytics(params?: { siteId?: string; days?: number }): Promise<unknown>;
+  getTopology(params?: { window?: string }): Promise<unknown>;
+  getBudget(): Promise<unknown>;
+  setSourcePolicy(input: { service: string; gear: string }): Promise<unknown>;
+}
+
+function openInfraRpc(): RpcStub<InfraRpcClient> {
   const cfg = loadConfig();
   const token = getSessionToken(cfg);
   if (!token) {
@@ -19,21 +35,11 @@ async function telFetch(
     process.exit(3);
   }
   const base = getInfraUrl(cfg);
-  const headers = new Headers(init?.headers);
-  headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetch(`${base}${path}`, {
-    ...init,
-    headers,
-    signal: AbortSignal.timeout(15_000),
-  });
-  const text = await res.text();
-  let data: unknown = text;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    // keep raw text
-  }
-  return { ok: res.ok, status: res.status, data };
+  return newHttpBatchRpcSession<InfraRpcClient>(
+    new Request(`${base}/rpc`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  );
 }
 
 interface TelemetryEventRow {
@@ -106,62 +112,64 @@ Commands:
         json: { type: "boolean", default: false },
       },
     });
-    const params = new URLSearchParams();
-    if (values.service) params.set("service", values.service);
-    if (values.site) params.set("site", values.site);
-    if (values.q) params.set("q", values.q);
-    params.set("limit", values.limit ?? "25");
+    const limit = Number.parseInt(values.limit ?? "25", 10) || 25;
+    const baseFilters: {
+      service?: string;
+      siteId?: string;
+      q?: string;
+      sinceMs?: number;
+      minDurationMs?: number;
+      sort?: "recent" | "slow";
+      limit: number;
+    } = { limit };
+    if (values.service) baseFilters.service = values.service;
+    if (values.site) baseFilters.siteId = values.site;
+    if (values.q) baseFilters.q = values.q;
     if (sub === "slow") {
-      params.set("min_ms", values["min-ms"] ?? "500");
-      params.set("sort", "slow");
+      baseFilters.minDurationMs = Number(values["min-ms"] ?? "500") || 500;
+      baseFilters.sort = "slow";
       const ms = parseDurationMs(values.since ?? "24h");
-      if (ms) params.set("since", String(Date.now() - ms));
+      if (ms) baseFilters.sinceMs = Date.now() - ms;
     } else if (values.since) {
       const ms = parseDurationMs(values.since);
-      if (ms) params.set("since", String(Date.now() - ms));
+      if (ms) baseFilters.sinceMs = Date.now() - ms;
     }
 
-    if (sub === "errors" && !values.outcome) {
-      // Fetch both error and degraded events
-      const [errRes, degRes] = await Promise.all([
-        telFetch(`/api/events?${params.toString()}&outcome=error`),
-        telFetch(`/api/events?${params.toString()}&outcome=degraded`),
-      ]);
-      if (!errRes.ok || !degRes.ok) {
-        process.stderr.write(
-          `Telemetry error (${errRes.status}/${degRes.status})\n`,
-        );
-        return 1;
+    const rpc = openInfraRpc();
+    try {
+      if (sub === "errors" && !values.outcome) {
+        // Batched in a single Cap'n Web HTTP POST
+        const [errEvents, degEvents] = await Promise.all([
+          rpc.queryEvents({ ...baseFilters, outcome: "error" }),
+          rpc.queryEvents({ ...baseFilters, outcome: "degraded" }),
+        ]);
+        const merged = [...errEvents, ...degEvents]
+          .toSorted((a, b) => (b.ts ?? 0) - (a.ts ?? 0))
+          .slice(0, limit);
+        if (wantsJson(values.json)) {
+          printJson({ count: merged.length, events: merged });
+        } else {
+          renderEventsTable(merged);
+        }
+        return 0;
       }
-      const errEvents = ((errRes.data as { events?: TelemetryEventRow[] })
-        .events ?? []) as TelemetryEventRow[];
-      const degEvents = ((degRes.data as { events?: TelemetryEventRow[] })
-        .events ?? []) as TelemetryEventRow[];
-      const limit = Number.parseInt(values.limit ?? "25", 10) || 25;
-      const merged = [...errEvents, ...degEvents]
-        .toSorted((a, b) => (b.ts ?? 0) - (a.ts ?? 0))
-        .slice(0, limit);
+
+      const events = await rpc.queryEvents({
+        ...baseFilters,
+        ...(values.outcome ? { outcome: values.outcome } : {}),
+      });
       if (wantsJson(values.json)) {
-        printJson({ count: merged.length, events: merged });
+        printJson({ events });
       } else {
-        renderEventsTable(merged);
+        renderEventsTable(events);
       }
       return 0;
-    }
-
-    if (values.outcome) params.set("outcome", values.outcome);
-    const res = await telFetch(`/api/events?${params.toString()}`);
-    if (!res.ok) {
-      process.stderr.write(`Telemetry HTTP ${res.status}\n`);
+    } catch (err) {
+      process.stderr.write(
+        `Telemetry RPC error: ${err instanceof Error ? err.message : String(err)}\n`,
+      );
       return 1;
     }
-    const events = (res.data as { events?: TelemetryEventRow[] }).events ?? [];
-    if (wantsJson(values.json)) {
-      printJson(res.data);
-    } else {
-      renderEventsTable(events);
-    }
-    return 0;
   }
 
   if (sub === "trace") {
@@ -175,20 +183,20 @@ Commands:
       process.stderr.write("Usage: harrhy infra trace <trace_id>\n");
       return 2;
     }
-    const res = await telFetch(`/api/traces/${encodeURIComponent(traceId)}`);
-    if (!res.ok) {
-      process.stderr.write(`Telemetry HTTP ${res.status}\n`);
+    try {
+      const detail = await openInfraRpc().getTrace(traceId);
+      if (wantsJson(values.json)) {
+        printJson(detail);
+      } else {
+        renderEventsTable(detail.events ?? []);
+      }
+      return 0;
+    } catch (err) {
+      process.stderr.write(
+        `Telemetry RPC error: ${err instanceof Error ? err.message : String(err)}\n`,
+      );
       return 1;
     }
-    if (wantsJson(values.json)) {
-      printJson(res.data);
-    } else {
-      const detail = res.data as {
-        events?: TelemetryEventRow[];
-      };
-      renderEventsTable(detail.events ?? []);
-    }
-    return 0;
   }
 
   if (sub === "analytics") {
@@ -200,15 +208,19 @@ Commands:
         json: { type: "boolean", default: false },
       },
     });
-    const res = await telFetch(
-      `/api/analytics?site=${encodeURIComponent(values.site ?? "all")}&days=${encodeURIComponent(values.days ?? "14")}`,
-    );
-    if (!res.ok) {
-      process.stderr.write(`Telemetry HTTP ${res.status}\n`);
+    try {
+      const data = await openInfraRpc().getAnalytics({
+        siteId: values.site ?? "all",
+        days: Number(values.days ?? "14") || 14,
+      });
+      printJson(data);
+      return 0;
+    } catch (err) {
+      process.stderr.write(
+        `Telemetry RPC error: ${err instanceof Error ? err.message : String(err)}\n`,
+      );
       return 1;
     }
-    printJson(res.data);
-    return 0;
   }
 
   if (sub === "budget" || sub === "topology") {
@@ -219,17 +231,20 @@ Commands:
         json: { type: "boolean", default: false },
       },
     });
-    const path =
-      sub === "topology"
-        ? `/api/topology?window=${encodeURIComponent(values.window ?? "1h")}`
-        : "/api/budget";
-    const res = await telFetch(path);
-    if (!res.ok) {
-      process.stderr.write(`Telemetry HTTP ${res.status}\n`);
+    try {
+      const rpc = openInfraRpc();
+      const data =
+        sub === "topology"
+          ? await rpc.getTopology({ window: values.window ?? "1h" })
+          : await rpc.getBudget();
+      printJson(data);
+      return 0;
+    } catch (err) {
+      process.stderr.write(
+        `Telemetry RPC error: ${err instanceof Error ? err.message : String(err)}\n`,
+      );
       return 1;
     }
-    printJson(res.data);
-    return 0;
   }
 
   if (sub === "gear") {
@@ -245,21 +260,20 @@ Commands:
       );
       return 2;
     }
-    const res = await telFetch("/api/policy", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ service, gear }),
-    });
-    if (!res.ok) {
-      process.stderr.write(`Telemetry HTTP ${res.status}\n`);
+    try {
+      const policy = await openInfraRpc().setSourcePolicy({ service, gear });
+      if (wantsJson(values.json)) {
+        printJson({ ok: true, policy });
+      } else {
+        process.stdout.write(`Shifted ${service} telemetry gear -> ${gear}\n`);
+      }
+      return 0;
+    } catch (err) {
+      process.stderr.write(
+        `Telemetry RPC error: ${err instanceof Error ? err.message : String(err)}\n`,
+      );
       return 1;
     }
-    if (wantsJson(values.json)) {
-      printJson(res.data);
-    } else {
-      process.stdout.write(`Shifted ${service} telemetry gear -> ${gear}\n`);
-    }
-    return 0;
   }
 
   process.stderr.write(`Unknown tel subcommand: ${sub}\n`);

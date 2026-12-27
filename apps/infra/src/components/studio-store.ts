@@ -7,6 +7,7 @@ import {
 import { ReactiveStore } from "@harrhy/orbit/remix";
 import { effect } from "@harrhy/orbit/signal";
 import type { TelemetryEventRow } from "../otlp.ts";
+import { openInfraRpc } from "../rpc.ts";
 import type { SourcePolicyRow, TelemetryGeoPulse } from "../store.ts";
 
 interface TelemetryOrbViews extends Record<string, unknown> {
@@ -134,13 +135,7 @@ export class TelemetryStudioStore extends ReactiveStore<StudioStoreEvents> {
         input,
       );
     } else {
-      const res = await fetch("/api/policy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      updated = ((await res.json()) as { policy: SourcePolicyRow }).policy;
+      updated = await openInfraRpc().setSourcePolicy(input);
     }
     this.policies.set(updated.service, updated);
     this.notify();

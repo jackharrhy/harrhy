@@ -12,6 +12,7 @@ import {
 import { tokens } from "@harrhy/ui/theme";
 import { css, on, type Handle } from "remix/component";
 import { gearShortLabel } from "../gears.ts";
+import { openInfraRpc } from "../rpc.ts";
 import { HOSTS } from "@harrhy/host";
 import type { SourcePolicyRow, TelemetryStatsSnapshot } from "../store.ts";
 import type { TelemetryViewId, TelemetryWindowId } from "./format.ts";
@@ -266,11 +267,27 @@ export function TelemetrySidebar(handle: Handle<TelemetrySidebarProps>) {
 
         <div mix={studioSidebarFooterStyles}>
           <div mix={studioSidebarFooterRowStyles}>
-            <form method="post" action="/api/flush">
-              <button type="submit" mix={flushBtnStyles}>
-                Flush to R2 ({stats.unarchivedCount})
-              </button>
-            </form>
+            <button
+              type="button"
+              mix={[
+                flushBtnStyles,
+                on("click", async () => {
+                  try {
+                    const result = await openInfraRpc().flushToR2();
+                    const msg = result.key
+                      ? `Flushed ${result.flushed} event(s) to ${result.key}`
+                      : "No unarchived events to flush";
+                    window.location.assign(
+                      `/budget?flash=${encodeURIComponent(msg)}#archives`,
+                    );
+                  } catch {
+                    // Ignore transient flush failure
+                  }
+                }),
+              ]}
+            >
+              Flush to R2 ({stats.unarchivedCount})
+            </button>
             {devMode ? (
               <button
                 id="telemetry-simulate-btn"
@@ -283,10 +300,7 @@ export function TelemetrySidebar(handle: Handle<TelemetrySidebarProps>) {
                     simulating = true;
                     handle.update();
                     try {
-                      await fetch("/api/simulate", {
-                        method: "POST",
-                        signal,
-                      });
+                      await openInfraRpc().simulateEvent();
                       store?.requestTopologyRefresh();
                     } catch {
                       // Ignore aborted or transient dev simulate error

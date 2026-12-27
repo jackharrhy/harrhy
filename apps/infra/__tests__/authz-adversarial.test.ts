@@ -170,14 +170,13 @@ test("1. Unauthenticated and non-operator signed-in DIDs are denied across /, /s
     body?: string;
   }> = [
     {
-      label: "POST /api/policy",
+      label: "POST /rpc",
       method: "POST",
-      path: "/api/policy",
+      path: "/rpc",
       headers: {
-        "Content-Type": "application/json",
         Origin: "https://infra.harrhy.xyz",
       },
-      body: JSON.stringify({ service: "hub", gear: "shed" }),
+      body: "",
     },
     {
       label: "GET /api/archives/object",
@@ -213,32 +212,6 @@ test("1. Unauthenticated and non-operator signed-in DIDs are denied across /, /s
       label: "GET /mcp",
       method: "GET",
       path: "/mcp",
-    },
-    {
-      label: "GET /api/events",
-      method: "GET",
-      path: "/api/events",
-    },
-    {
-      label: "GET /api/budget",
-      method: "GET",
-      path: "/api/budget",
-    },
-    {
-      label: "GET /api/archives",
-      method: "GET",
-      path: "/api/archives",
-    },
-    {
-      label: "POST /api/flush",
-      method: "POST",
-      path: "/api/flush",
-      headers: { Origin: "https://infra.harrhy.xyz" },
-    },
-    {
-      label: "GET /api/analytics",
-      method: "GET",
-      path: "/api/analytics?site=all&days=7",
     },
     {
       label: "GET /v1/policy",
@@ -388,7 +361,7 @@ test("1. Unauthenticated and non-operator signed-in DIDs are denied across /, /s
   assert.equal(
     (
       await prodWithDevFlag.router.fetch(
-        new Request("https://infra.harrhy.xyz/api/budget"),
+        new Request("https://infra.harrhy.xyz/rpc", { method: "POST" }),
       )
     ).status,
     401,
@@ -424,13 +397,11 @@ test("1. Unauthenticated and non-operator signed-in DIDs are denied across /, /s
   assert.equal(
     (
       await missingOwner.router.fetch(
-        new Request("https://infra.harrhy.xyz/api/policy", {
+        new Request("https://infra.harrhy.xyz/rpc", {
           method: "POST",
           headers: {
             Authorization: `Bearer ${operatorToken}`,
-            "Content-Type": "application/json",
           },
-          body: JSON.stringify({ service: "hub", gear: "eco" }),
         }),
       )
     ).status,
@@ -520,25 +491,14 @@ test("2. /v1/logs & /v1/host reject missing/wrong Bearer tokens (including opera
 
   assert.equal((await store.getStats()).totalBuffered, 0);
 
-  // Conversely, the shared TELEMETRY_TOKEN CANNOT access operator-only control endpoints!
+  // Conversely, the shared TELEMETRY_TOKEN CANNOT access operator-only endpoints or operator-only RPC methods!
   for (const opOnlyReq of [
-    new Request("https://infra.harrhy.xyz/api/policy", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${INGEST_TOKEN}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ service: "hub", gear: "shed" }),
-    }),
     new Request(
       "https://infra.harrhy.xyz/api/archives/object?key=logs/2026/12/26/19/1766778869000-abcd1234.ndjson",
       {
         headers: { Authorization: `Bearer ${INGEST_TOKEN}` },
       },
     ),
-    new Request("https://infra.harrhy.xyz/api/events", {
-      headers: { Authorization: `Bearer ${INGEST_TOKEN}` },
-    }),
     new Request("https://infra.harrhy.xyz/ws", {
       headers: {
         Authorization: `Bearer ${INGEST_TOKEN}`,
@@ -552,6 +512,45 @@ test("2. /v1/logs & /v1/host reject missing/wrong Bearer tokens (including opera
       401,
       `Ingest token must be rejected on operator-only ${opOnlyReq.url}`,
     );
+  }
+
+  const { openInfraRpc } = await import("../src/rpc.ts");
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+    router.fetch(new Request(input, init))) as typeof fetch;
+  try {
+    const machineRpc = openInfraRpc(
+      new Request("https://infra.harrhy.xyz/rpc", {
+        headers: { Authorization: `Bearer ${INGEST_TOKEN}` },
+      }),
+    );
+    await assert.rejects(
+      async () =>
+        await machineRpc.setSourcePolicy({ service: "hub", gear: "shed" }),
+      /operator access required/i,
+    );
+    const machineRpc2 = openInfraRpc(
+      new Request("https://infra.harrhy.xyz/rpc", {
+        headers: { Authorization: `Bearer ${INGEST_TOKEN}` },
+      }),
+    );
+    await assert.rejects(
+      async () => await machineRpc2.queryEvents({}),
+      /operator access required/i,
+    );
+    // Machine token CAN read site analytics via /rpc
+    const machineRpc3 = openInfraRpc(
+      new Request("https://infra.harrhy.xyz/rpc", {
+        headers: { Authorization: `Bearer ${INGEST_TOKEN}` },
+      }),
+    );
+    const analytics = await machineRpc3.getAnalytics({
+      siteId: "all",
+      days: 7,
+    });
+    assert.equal(analytics.siteId, "all");
+  } finally {
+    globalThis.fetch = realFetch;
   }
 
   // Valid TELEMETRY_TOKEN succeeds on /v1/logs and /v1/host
@@ -580,32 +579,26 @@ test("2. /v1/logs & /v1/host reject missing/wrong Bearer tokens (including opera
   assert.equal(okHost.status, 200);
   assert.equal((await store.getStats()).totalBuffered, 1);
 
-  // `/api/simulate` is disabled (403) in production (`NODE_ENV=production`) even for the operator
-  const simulateHeaderCases: Array<Record<string, string>> = [
-    { Authorization: `Bearer ${operatorToken}` },
-    { Cookie: operatorCookie, Origin: "https://infra.harrhy.xyz" },
-    { Authorization: `Bearer ${INGEST_TOKEN}` },
-    {},
-  ];
-  for (const authHeaders of simulateHeaderCases) {
-    const simRes = await router.fetch(
-      new Request("https://infra.harrhy.xyz/api/simulate", {
-        method: "POST",
-        headers: authHeaders,
+  // `simulateEvent` over /rpc is disabled in production (`NODE_ENV=production`) even for the operator
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+    router.fetch(new Request(input, init))) as typeof fetch;
+  try {
+    const opRpc = openInfraRpc(
+      new Request("https://infra.harrhy.xyz/rpc", {
+        headers: { Authorization: `Bearer ${operatorToken}` },
       }),
     );
-    assert.equal(
-      simRes.status,
-      403,
-      "Expected /api/simulate to return 403 in production",
+    await assert.rejects(
+      async () => await opRpc.simulateEvent(),
+      /local dev mode/i,
     );
-    const body = (await simRes.json()) as { error?: string };
-    assert.match(body.error ?? "", /local dev mode/i);
+  } finally {
+    globalThis.fetch = realFetch;
   }
   assert.equal(
     (await store.getStats()).totalBuffered,
     1,
-    "/api/simulate must not ingest events in production",
+    "simulateEvent must not ingest events in production",
   );
 });
 

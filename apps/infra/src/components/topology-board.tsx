@@ -4,6 +4,7 @@ import { useStore } from "@harrhy/orbit/remix";
 import { Text } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { css, on, ref, type Handle } from "remix/component";
+import { openInfraRpc } from "../rpc.ts";
 import type {
   TelemetryGeoPulse,
   TelemetryTopologyNode,
@@ -199,15 +200,13 @@ export function TelemetryTopologyBoard(
     }
     try {
       const win = handle.props.windowId;
-      const endpoint =
+      const rpc = openInfraRpc();
+      const next =
         handle.props.mode === "system"
-          ? `/api/system?window=${encodeURIComponent(win)}`
-          : `/api/topology?window=${encodeURIComponent(win)}`;
-      const res = await fetch(endpoint, { signal: handle.signal });
-      if (!res.ok || handle.signal.aborted) return;
-      const hadNodes = topo.nodes.length > 0;
-      const next = (await res.json()) as TelemetryTopologySnapshot;
+          ? await rpc.getSystem({ window: win })
+          : await rpc.getTopology({ window: win });
       if (handle.signal.aborted) return;
+      const hadNodes = topo.nodes.length > 0;
       if (dragState) {
         pendingRefresh = true;
         return;

@@ -84,28 +84,37 @@ test("TelemetryStudioStore coordinates sidebar, drawer, pane expand, inspector, 
   assert.equal(topoRefreshes, 1);
   assert.ok(changes >= 7);
 
-  // Policy save falls back to POST /api/policy JSON when WebSocket is disconnected
+  // Policy save falls back to Cap'n Web POST /rpc when WebSocket is disconnected
   const realFetch = globalThis.fetch;
-  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-    const body = JSON.parse(String(init?.body ?? "{}")) as {
+  const { newHttpBatchRpcResponse, RpcTarget } =
+    await import("@harrhy/orbit/rpc");
+  class FakeRpc extends RpcTarget {
+    setSourcePolicy(input: {
       service: string;
       gear: "eco";
       sampleAssetRate: number;
       slowMs: number;
       autoBrake: boolean;
-    };
-    return Response.json({
-      ok: true,
-      policy: {
-        service: body.service,
-        gear: body.gear,
-        sample_asset_rate: body.sampleAssetRate,
-        slow_ms: body.slowMs,
-        auto_brake: body.autoBrake ? 1 : 0,
+    }) {
+      return {
+        service: input.service,
+        gear: input.gear,
+        sample_asset_rate: input.sampleAssetRate,
+        slow_ms: input.slowMs,
+        auto_brake: input.autoBrake ? 1 : 0,
         version: 4,
         updated_at: 2000,
-      },
-    });
+      };
+    }
+  }
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = new Request(
+      typeof input === "string" && input.startsWith("/")
+        ? `https://infra.harrhy.xyz${input}`
+        : input,
+      init,
+    );
+    return newHttpBatchRpcResponse(req, new FakeRpc());
   }) as typeof fetch;
 
   try {

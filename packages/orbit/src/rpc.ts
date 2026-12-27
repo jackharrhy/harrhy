@@ -1,6 +1,11 @@
 import type { StandardJSONSchemaV1 } from "@standard-schema/spec";
 import type { OrbAuthorizeFn } from "./orb.ts";
-export { newHttpBatchRpcResponse, RpcTarget } from "capnweb";
+export {
+  newHttpBatchRpcResponse,
+  newHttpBatchRpcSession,
+  RpcTarget,
+  type RpcStub,
+} from "capnweb";
 
 export interface OrbOperationDescriptor {
   readonly name: string;

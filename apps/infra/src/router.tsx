@@ -6,6 +6,7 @@ import {
   resolvePublicRequestUrl,
 } from "@harrhy/orbit/http";
 import type { OrbSummary, TableRows } from "@harrhy/orbit/inspect";
+import { newHttpBatchRpcResponse } from "@harrhy/orbit/rpc";
 import { inspectOrb, inspectOrbOps, listInstances } from "./hub-inspect.ts";
 import { ORB_CATALOG } from "@harrhy/spec/catalog";
 import { OrbView } from "./views/orb.tsx";
@@ -27,6 +28,7 @@ import { parseTelemetryGear as parseGear } from "./gears.ts";
 import { getInfraOrbStub, type TelemetryEnv } from "./env.ts";
 import { createTelemetryMcpHandler } from "./mcp.ts";
 import { parseOtlpLogsPayload } from "./otlp.ts";
+import { createInfraRpcTarget } from "./rpc.ts";
 import { loadFireTally } from "./fire-tally.ts";
 import {
   AnalyticsTabBar,
@@ -56,17 +58,8 @@ export const telemetryRoutes = route({
   ingestLogs: post("/v1/logs"),
   ingestHost: post("/v1/host"),
   getPolicy: get("/v1/policy"),
-  apiEvents: get("/api/events"),
-  apiTrace: get("/api/traces/:traceId"),
-  apiAnalytics: get("/api/analytics"),
-  apiTopology: get("/api/topology"),
-  apiSystem: get("/api/system"),
-  apiBudget: get("/api/budget"),
-  apiPolicy: post("/api/policy"),
-  apiSimulate: post("/api/simulate"),
-  apiArchives: get("/api/archives"),
+  rpc: post("/rpc"),
   apiArchiveObject: get("/api/archives/object"),
-  apiFlush: post("/api/flush"),
   authCallback: get("/_auth/callback"),
   logout: post("/logout"),
   tracePage: get("/traces/:traceId"),
@@ -89,8 +82,12 @@ function deniedJson(
 
 /** Ingest token (hub exporter) or a signed-in operator. */
 async function verifyMachineOrOperator(request: Request, env: TelemetryEnv) {
-  if (verifyIngest(request, env)) return { ok: true } as const;
-  return verifyOperator(request, env);
+  if (verifyIngest(request, env)) {
+    return { ok: true, role: "machine" } as const;
+  }
+  const op = await verifyOperator(request, env);
+  if (!op.ok) return op;
+  return { ok: true, role: "operator" } as const;
 }
 
 function buildSimulatedBurst() {
@@ -489,157 +486,57 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         return Response.json({ policies });
       },
 
-      async apiEvents({ request, url }) {
-        const auth = await verifyOperator(request, env);
-        if (!auth.ok) return deniedJson(auth.reason);
-        const rawLimit = Number(url.searchParams.get("limit") ?? "100");
-        const since = Number(url.searchParams.get("since") ?? "");
-        const until = Number(url.searchParams.get("until") ?? "");
-        const minMs = Number(url.searchParams.get("min_ms") ?? "");
-        const rawSort = url.searchParams.get("sort");
-        const filters = {
-          service: url.searchParams.get("service") ?? undefined,
-          outcome: url.searchParams.get("outcome") ?? undefined,
-          traceId: url.searchParams.get("trace_id") ?? undefined,
-          siteId: url.searchParams.get("site") ?? undefined,
-          kind: url.searchParams.get("kind") ?? undefined,
-          sinceMs: Number.isFinite(since) && since > 0 ? since : undefined,
-          untilMs: Number.isFinite(until) && until > 0 ? until : undefined,
-          minDurationMs:
-            Number.isFinite(minMs) && minMs > 0 ? minMs : undefined,
-          sort: rawSort === "slow" ? ("slow" as const) : ("recent" as const),
-          q: url.searchParams.get("q") ?? undefined,
-          limit: Number.isFinite(rawLimit) ? rawLimit : 100,
-        };
-        const events = await getInfraOrbStub(env).queryEvents(filters);
-        return Response.json({ events });
-      },
-
-      async apiTrace({ request, params }) {
-        const auth = await verifyOperator(request, env);
-        if (!auth.ok) return deniedJson(auth.reason);
-        const traceId = decodeURIComponent(params.traceId ?? "");
-        const detail = await getInfraOrbStub(env).getTrace(traceId);
-        return Response.json({ ...detail, events: detail.spans });
-      },
-
-      async apiAnalytics({ request, url }) {
-        // The hub reads site analytics with the ingest token.
+      async rpc({ request }) {
         const auth = await verifyMachineOrOperator(request, env);
         if (!auth.ok) return deniedJson(auth.reason);
-        const siteId = url.searchParams.get("site") ?? "all";
-        const rawDays = Number(url.searchParams.get("days") ?? "14");
-        const data = await getInfraOrbStub(env).getAnalytics({
-          siteId,
-          days: Number.isFinite(rawDays) ? rawDays : 14,
+        const target = createInfraRpcTarget({
+          role: auth.role,
+          isDev,
+          queryEvents: (filters) => getInfraOrbStub(env).queryEvents(filters),
+          getTrace: (traceId) => getInfraOrbStub(env).getTrace(traceId),
+          getAnalytics: (params) =>
+            getInfraOrbStub(env).getAnalytics({
+              siteId: params?.siteId ?? "all",
+              days: Number.isFinite(params?.days) ? params!.days! : 14,
+            }),
+          getTopology: (windowRaw) => {
+            const win = parseWindowId(windowRaw ?? null);
+            return getInfraOrbStub(env).getTopology({
+              sinceMs: Date.now() - WINDOW_MS[win],
+            });
+          },
+          getSystem: (windowRaw) => {
+            const win = parseWindowId(windowRaw ?? null);
+            return getInfraOrbStub(env).getSystem({
+              sinceMs: Date.now() - WINDOW_MS[win],
+            });
+          },
+          getBudget: () => getInfraOrbStub(env).getBudget(),
+          setSourcePolicy: (input) => {
+            const gear = parseGear(input.gear);
+            if (!input.service?.trim() || !gear) {
+              throw new Error("Valid service and gear are required");
+            }
+            return getInfraOrbStub(env).setSourcePolicy({
+              service: input.service.trim(),
+              gear,
+              sampleAssetRate: input.sampleAssetRate,
+              slowMs: input.slowMs,
+              autoBrake: input.autoBrake,
+            });
+          },
+          listArchives: (limit) =>
+            getInfraOrbStub(env).listArchives(
+              typeof limit === "number" && Number.isFinite(limit) ? limit : 50,
+            ),
+          flushToR2: () => getInfraOrbStub(env).flushToR2(),
+          simulateEvent: async () => {
+            const burst = buildSimulatedBurst();
+            const res = await getInfraOrbStub(env).ingestEvents(burst);
+            return { ok: true, accepted: res.accepted };
+          },
         });
-        return Response.json(data);
-      },
-
-      async apiSystem({ request, url }) {
-        const auth = await verifyOperator(request, env);
-        if (!auth.ok) return deniedJson(auth.reason);
-        const win = parseWindowId(url.searchParams.get("window"));
-        return Response.json(
-          await getInfraOrbStub(env).getSystem({
-            sinceMs: Date.now() - WINDOW_MS[win],
-          }),
-        );
-      },
-
-      async apiTopology({ request, url }) {
-        const auth = await verifyOperator(request, env);
-        if (!auth.ok) return deniedJson(auth.reason);
-        const win = parseWindowId(url.searchParams.get("window"));
-        const topo = await getInfraOrbStub(env).getTopology({
-          sinceMs: Date.now() - WINDOW_MS[win],
-        });
-        return Response.json(topo);
-      },
-
-      async apiBudget({ request }) {
-        const auth = await verifyOperator(request, env);
-        if (!auth.ok) return deniedJson(auth.reason);
-        const budget = await getInfraOrbStub(env).getBudget();
-        return Response.json(budget);
-      },
-
-      async apiPolicy({ request, url }) {
-        const auth = await verifyOperator(request, env);
-        if (!auth.ok) return deniedJson(auth.reason);
-        const isJson = (request.headers.get("Content-Type") ?? "").includes(
-          "application/json",
-        );
-        let service = "";
-        let gearRaw: unknown = "";
-        let sampleAssetRate: number | undefined;
-        let slowMs: number | undefined;
-        let autoBrake: boolean | undefined;
-
-        if (isJson) {
-          const body = (await request.json()) as Record<string, unknown>;
-          service = String(body.service ?? "");
-          gearRaw = body.gear;
-          if (typeof body.sampleAssetRate === "number") {
-            sampleAssetRate = body.sampleAssetRate;
-          }
-          if (typeof body.slowMs === "number") slowMs = body.slowMs;
-          if (typeof body.autoBrake === "boolean") autoBrake = body.autoBrake;
-        } else {
-          const form = await request.formData();
-          service = String(form.get("service") ?? "");
-          gearRaw = form.get("gear");
-          const sr = Number(form.get("sampleAssetRate") ?? "");
-          if (Number.isFinite(sr)) sampleAssetRate = sr;
-          const sm = Number(form.get("slowMs") ?? "");
-          if (Number.isFinite(sm)) slowMs = sm;
-          autoBrake = form.get("autoBrake") === "1";
-        }
-        const gear = parseGear(gearRaw);
-        if (!service.trim() || !gear) {
-          return Response.json(
-            { error: "Valid service and gear are required" },
-            { status: 400 },
-          );
-        }
-        const policy = await getInfraOrbStub(env).setSourcePolicy({
-          service: service.trim(),
-          gear,
-          sampleAssetRate,
-          slowMs,
-          autoBrake,
-        });
-        if (!isJson) {
-          return Response.redirect(
-            `${url.origin}/budget?flash=${encodeURIComponent(`Updated ${policy.service} to ${policy.gear} (v${policy.version})`)}`,
-            303,
-          );
-        }
-        return Response.json({ ok: true, policy });
-      },
-
-      async apiSimulate({ request }) {
-        if (!isDev) {
-          return Response.json(
-            { error: "Simulate is only available in local dev mode" },
-            { status: 403 },
-          );
-        }
-        const auth = await verifyOperator(request, env);
-        if (!auth.ok) return deniedJson(auth.reason);
-        const burst = buildSimulatedBurst();
-        const res = await getInfraOrbStub(env).ingestEvents(burst);
-        return Response.json({ ok: true, accepted: res.accepted });
-      },
-
-      async apiArchives({ request, url }) {
-        const auth = await verifyOperator(request, env);
-        if (!auth.ok) return deniedJson(auth.reason);
-        const rawLimit = Number(url.searchParams.get("limit") ?? "50");
-        const archives = await getInfraOrbStub(env).listArchives(
-          Number.isFinite(rawLimit) ? rawLimit : 50,
-        );
-        return Response.json({ archives });
+        return newHttpBatchRpcResponse(request, target);
       },
 
       async apiArchiveObject({ request, url }) {
@@ -678,23 +575,6 @@ export function createTelemetryRouter(env: TelemetryEnv) {
           headers["Content-Encoding"] = "gzip";
         }
         return new Response(obj.body, { status: 200, headers });
-      },
-
-      async apiFlush({ request, url }) {
-        const auth = await verifyOperator(request, env);
-        if (!auth.ok) return deniedJson(auth.reason);
-        const result = await getInfraOrbStub(env).flushToR2();
-        const accept = request.headers.get("Accept") ?? "";
-        if (accept.includes("text/html")) {
-          const msg = result.key
-            ? `Flushed ${result.flushed} event(s) to ${result.key}`
-            : "No unarchived events to flush";
-          return Response.redirect(
-            `${url.origin}/budget?flash=${encodeURIComponent(msg)}#archives`,
-            303,
-          );
-        }
-        return Response.json({ ok: true, ...result });
       },
 
       authCallback({ request }) {

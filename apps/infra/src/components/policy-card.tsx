@@ -128,8 +128,6 @@ function SourcePolicyCard(handle: Handle<SourcePolicyCardProps>) {
     return (
       <Panel>
         <form
-          method="post"
-          action="/api/policy"
           data-policy-form={service}
           mix={on("submit", (event) => {
             if (!handle.props.store) return;

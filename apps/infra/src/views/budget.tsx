@@ -1,7 +1,8 @@
 import type { TelemetryGear } from "@harrhy/logger/otlp";
 import { Badge, Button, Inline, Panel, Stack, Text } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
-import { css, type Handle } from "remix/component";
+import { css, on, type Handle } from "remix/component";
+import { openInfraRpc } from "../rpc.ts";
 import { TelemetryIsland } from "../components/island.tsx";
 import { TelemetryPolicyList } from "../components/policy-card.tsx";
 import { EDGE_HOST } from "@harrhy/host";
@@ -205,11 +206,25 @@ export function TelemetryBudgetView(
             </div>
             <Inline mix={css({ gap: "0.5rem", alignItems: "center" })}>
               <Badge>{`${stats.unarchivedCount} unarchived`}</Badge>
-              <form method="post" action="/api/flush">
-                <Button type="submit" variant="primary">
-                  Flush to R2 now
-                </Button>
-              </form>
+              <Button
+                type="button"
+                variant="primary"
+                mix={on("click", async () => {
+                  try {
+                    const result = await openInfraRpc().flushToR2();
+                    const msg = result.key
+                      ? `Flushed ${result.flushed} event(s) to ${result.key}`
+                      : "No unarchived events to flush";
+                    window.location.assign(
+                      `/budget?flash=${encodeURIComponent(msg)}#archives`,
+                    );
+                  } catch {
+                    // Ignore transient flush failure
+                  }
+                })}
+              >
+                Flush to R2 now
+              </Button>
             </Inline>
           </Inline>
 

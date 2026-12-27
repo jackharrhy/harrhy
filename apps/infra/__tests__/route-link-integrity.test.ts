@@ -193,7 +193,7 @@ test("Infra views, router JSX, client script, and rendered HTML pages only refer
   const routes = collectRouteEntries(
     telemetryRoutes as unknown as Record<string, unknown>,
   );
-  assert.ok(routes.length >= 25, "telemetryRoutes should register all routes");
+  assert.ok(routes.length >= 16, "telemetryRoutes should register all routes");
 
   const failures: string[] = [];
   const sourceFiles = [
