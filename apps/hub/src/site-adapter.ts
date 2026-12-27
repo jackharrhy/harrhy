@@ -327,54 +327,20 @@ export function buildSiteAssetUrl(siteId: SiteId, assetName: string): string {
   return `/asset/site/${encodeURIComponent(siteId)}/${encoded}`;
 }
 
-async function listMergedSiteAssets(
-  env: HubEnv,
+function listUploadedSiteAssets(
   siteId: SiteId,
   uploadedRows: SiteAssetRow[],
-  origin: string,
-): Promise<SitePickerAssetItem[]> {
-  const byName = new Map<string, SitePickerAssetItem>();
-
-  if (siteId === "jack" && uploadedRows.length === 0) {
-    try {
-      const manifestRes = await env.ASSETS.fetch(
-        new Request(new URL("/asset-manifest.json", origin)),
-      );
-      if (manifestRes.ok) {
-        const m = (await manifestRes.json()) as {
-          assets?: Array<{
-            name: string;
-            kind: "image" | "video" | "audio" | "file";
-            size?: number;
-          }>;
-        };
-        for (const a of m.assets ?? []) {
-          byName.set(a.name, {
-            name: a.name,
-            kind: a.kind,
-            size: a.size ?? 0,
-            url: buildSiteAssetUrl(siteId, a.name),
-            source: "vault",
-          });
-        }
-      }
-    } catch (err) {
-      warnCurrentLog("site.vault_manifest_failed", err, { "site.id": siteId });
-    }
-  }
-
-  for (const row of uploadedRows) {
-    byName.set(row.name, {
+): SitePickerAssetItem[] {
+  return uploadedRows
+    .map((row): SitePickerAssetItem => ({
       name: row.name,
       kind: kindFromName(row.name),
       size: row.size_bytes,
       url: buildSiteAssetUrl(siteId, row.name),
       source: "uploaded",
       uploadedAt: row.uploaded_at,
-    });
-  }
-
-  return [...byName.values()].toSorted((a, b) => a.name.localeCompare(b.name));
+    }))
+    .toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
 export function createSiteOrbAssetsAdapter(
@@ -408,12 +374,7 @@ export function createSiteOrbAssetsAdapter(
       await bucket.delete(r2Key);
     },
     listPickerAssets(uploadedRows) {
-      return listMergedSiteAssets(
-        env,
-        siteId,
-        uploadedRows,
-        "http://localhost",
-      );
+      return Promise.resolve(listUploadedSiteAssets(siteId, uploadedRows));
     },
   };
 }
@@ -421,7 +382,7 @@ export function createSiteOrbAssetsAdapter(
 export async function getSiteStorageStats(
   env: HubEnv,
   siteId: SiteId,
-  origin: string,
+  _origin: string,
 ): Promise<SiteStorageStats> {
   const site = getSiteKit(siteId);
   const {
@@ -430,7 +391,7 @@ export async function getSiteStorageStats(
     settings,
   } = await getSiteViews(env, siteId);
 
-  const assets = await listMergedSiteAssets(env, siteId, uploadedRows, origin);
+  const assets = listUploadedSiteAssets(siteId, uploadedRows);
   const assetBytes = assets.reduce((sum, a) => sum + a.size, 0);
   const encoder = new TextEncoder();
   const pageBytes = pages.reduce(

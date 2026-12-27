@@ -9,6 +9,7 @@ import {
   getFourmOrbStub,
   getListsOrbStub,
 } from "../orb-bindings.gen.ts";
+import { KNOWN_SITE_IDS } from "../shared/sites.ts";
 
 const INTERNAL_APPS = new Set(["auth", "cms", "ui"]);
 
@@ -282,6 +283,22 @@ async function serveOgImage(
     assetUrl.pathname = path;
     return hub.media.fetchStaticAsset(new Request(assetUrl, request));
   };
+
+  if (siteId && (KNOWN_SITE_IDS as readonly string[]).includes(siteId)) {
+    const knownSite = siteId as SiteId;
+    const obj = await hub.media
+      .getBucket(knownSite)
+      .get(hub.media.mediaKey(knownSite, "og.png"));
+    if (obj) {
+      return new Response(obj.body, {
+        status: 200,
+        headers: {
+          "Content-Type": obj.httpMetadata?.contentType ?? "image/png",
+          "Cache-Control": "public, max-age=3600",
+        },
+      });
+    }
+  }
 
   const ogKey = siteId ?? appId;
   const ogRes = await fetchAsset(`/og/${ogKey}.png`);
