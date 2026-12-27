@@ -1,6 +1,5 @@
 import { readSessionFromRequest, type PdsSession } from "@harrhy/atproto";
 import { createRouter, type Action, type RequestContext } from "remix/router";
-import { get, post, route } from "remix/routes";
 import {
   buildSubdomainOrigin,
   getListsOrbStub,
@@ -26,20 +25,9 @@ import { ListsMessagePage } from "../../views/lists/index.ts";
 import { createApiActions } from "./api.ts";
 import { createManageActions } from "./manage.tsx";
 import { createPublicActions } from "./public.tsx";
+import { listsRoutes } from "./routes.ts";
 
-export const listsRoutes = route({
-  home: get("/"),
-  authCallback: get("/_auth/callback"),
-  logout: post("/logout"),
-  manage: get("/manage"),
-  manageAction: post("/manage/action"),
-  adminSyncNightmail: post("/api/admin/sync-nightmail"),
-  confirm: get("/confirm"),
-  unsubscribe: get("/unsubscribe"),
-  unsubscribeAction: post("/unsubscribe"),
-  listPage: get("/:slug"),
-  listSubscribe: post("/:slug/subscribe"),
-});
+export { listsRoutes };
 
 export type ListsActions = {
   [K in keyof typeof listsRoutes]: Action<

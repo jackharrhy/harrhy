@@ -1,5 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { generateSpanId } from "./otlp.ts";
+import { jsonSink, type LogOutcome } from "./sink.ts";
+
+export { jsonSink, type LogOutcome };
 
 export {
   createOtlpShipper,
@@ -28,7 +31,6 @@ const MAX_NOTES = 200;
 const MAX_SPANS = 200;
 
 export type LogKind = "request" | "cron" | "queue" | "job" | "alarm";
-export type LogOutcome = "ok" | "degraded" | "error";
 export type LogValue = string | number | boolean | null;
 export type LogFields = Record<
   string,
@@ -153,16 +155,6 @@ function errorFields(error: unknown) {
       typeof code === "string" || typeof code === "number" ? code : undefined,
     retriable: typeof retriable === "boolean" ? retriable : undefined,
   };
-}
-
-export function jsonSink(
-  record: Readonly<Record<string, unknown>>,
-  outcome: LogOutcome,
-): void {
-  const line = JSON.stringify(record);
-  if (outcome === "error") console.error(line);
-  else if (outcome === "degraded") console.warn(line);
-  else console.log(line);
 }
 
 function writeToConsole(

@@ -958,7 +958,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
     title: "MCP",
     description:
       "streamable http mcp server exposing plow proximity and recent street-pass tools.",
-    sourcePath: "apps/hub/src/routers/plow/mcp.ts",
+    sourcePath: "apps/hub/src/plow/mcp.ts",
     endpoints: [
       {
         id: "mcp",

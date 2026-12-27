@@ -487,6 +487,9 @@ importers:
       '@atproto/oauth-client':
         specifier: ^0.10.0
         version: 0.10.0
+      '@harrhy/orbit':
+        specifier: workspace:*
+        version: link:../orbit
 
   packages/canvas:
     dependencies:

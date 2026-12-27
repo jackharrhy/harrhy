@@ -22,7 +22,7 @@ import {
 } from "./client.ts";
 import { isPublicApiPath, resolveCoverageWindow } from "./helpers.ts";
 import { createManageActions } from "./manage.tsx";
-import { createPlowMcpHandler } from "./mcp.ts";
+import { createPlowMcpHandler } from "../../plow/mcp.ts";
 import { createPublicActions } from "./public.tsx";
 
 export {

@@ -7,7 +7,6 @@ import type {
 import { orbitRebacSchema } from "@harrhy/orbit/rebac";
 import type { HarbourJobState } from "../../harbour-job.machine.gen.ts";
 import { harbourSchema } from "../../harbour-schema.gen.ts";
-import type { createHarbourStore } from "./index.ts";
 
 export const SYSTEM_ID = "harbour";
 
@@ -232,4 +231,10 @@ export interface HarbourStoreOptions {
   aroundCall?: OrbRuntimeOptions<string>["aroundCall"];
 }
 
-export type HarbourStore = Awaited<ReturnType<typeof createHarbourStore>>;
+export interface HarbourMediaAsset {
+  key: string;
+  url: string;
+  size: number;
+  uploadedAt: number;
+  contentType: string;
+}

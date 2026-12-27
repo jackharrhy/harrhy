@@ -18,12 +18,8 @@ import {
   resolveSubscriberStateFilter,
   type ListsManageTab,
 } from "../../views/lists/index.ts";
-import {
-  listsRoutes,
-  type ListsActions,
-  type ListsAuthDeps,
-  type ListsClient,
-} from "./index.ts";
+import type { ListsActions, ListsAuthDeps, ListsClient } from "./index.ts";
+import { listsRoutes } from "./routes.ts";
 
 function isAuthError(err: unknown): boolean {
   if (err instanceof OrbAuthError) return true;

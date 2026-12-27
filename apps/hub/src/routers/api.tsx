@@ -85,17 +85,16 @@ import {
 import { checkRateLimit, clientRateLimitKey } from "../rate-limit.ts";
 import { renderHtml } from "../views/html.ts";
 import { PlowApiPage } from "../views/plow/index.ts";
-import type { PlowSourceStats } from "./plow/client.ts";
+import { cachedJson, edgeCached } from "../api/http-cache.ts";
+import { createPlowMcpHandler } from "../plow/mcp.ts";
 import {
-  cachedJson,
-  edgeCached,
   LIVE_CACHE_CONTROL,
   liveFeatureCollection,
   loadSources,
+  type PlowSourceStats,
   resolveCoverageWindow,
   selectedSources,
-} from "./plow/helpers.ts";
-import { createPlowMcpHandler } from "./plow/mcp.ts";
+} from "../plow/query.ts";
 
 const publicApiRoutes = route({
   home: get("/"),
@@ -255,14 +254,7 @@ function resolveListsOrigin(
 export function createPublicApiRouter(deps: PublicApiDeps) {
   const now = deps.now ?? Date.now;
   const fetchFn = deps.fetchFn ?? ((input, init) => fetch(input, init));
-  const mcpHandler = createPlowMcpHandler(
-    {
-      readLive: () => deps.plows.readLive(),
-      coverage: (s, p) => deps.plows.coverage(s, p),
-      sourceStats: (s) => deps.plows.sourceStats(s),
-    } as Parameters<typeof createPlowMcpHandler>[0],
-    now,
-  );
+  const mcpHandler = createPlowMcpHandler(deps.plows, now);
 
   const router = createRouter({
     middleware: [

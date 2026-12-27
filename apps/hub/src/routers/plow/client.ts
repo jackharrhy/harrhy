@@ -23,10 +23,6 @@ import type {
 import type { ClosuresSnapshot } from "../../orbs/closures/store.ts";
 import type { PowerHistory, PowerSnapshot } from "../../orbs/power/store.ts";
 import type {
-  PlowArchiveRow,
-  PlowSourceStateRow,
-} from "../../orbs/plow/source-store.ts";
-import type {
   PlowCapabilities,
   PlowLiveVehicleRow,
   PlowManageSnapshot,
@@ -46,6 +42,7 @@ import type { WeatherSnapshot } from "../../orbs/weather/store.ts";
 import { type FerryFeature, parseFerries } from "../../feeds/closures.ts";
 import type { PlowBbox, PlowTrail } from "../../plow/coverage.ts";
 import type { PlowOutboxMessage } from "../../plow/nightmail.ts";
+import type { PlowSourceStats } from "../../plow/query.ts";
 import {
   createRoadFeed,
   parseRoadEvents,
@@ -56,12 +53,6 @@ import {
 } from "../../plow/roads.ts";
 import { plowRoutes } from "../../plow/routes.ts";
 import type { WeatherForecast } from "../../feeds/weather.ts";
-
-export interface PlowSourceStats {
-  readonly sourceId: string;
-  readonly state: PlowSourceStateRow;
-  readonly archives: readonly PlowArchiveRow[];
-}
 
 /** Everything the router needs from the Orbs (Durable Object stubs in prod, stores in tests). */
 export interface PlowClient {

@@ -315,4 +315,6 @@ export async function createHarbourStore(
   };
 }
 
+export type HarbourStore = Awaited<ReturnType<typeof createHarbourStore>>;
+
 export * from "./types.ts";

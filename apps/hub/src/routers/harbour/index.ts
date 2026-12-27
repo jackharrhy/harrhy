@@ -24,16 +24,10 @@ import {
   harbourRoutes,
   type HarbourAuthDeps,
   type HarbourClient,
-  type HarbourMediaAsset,
   type HarbourRouterOptions,
 } from "./types.ts";
 
-export {
-  type HarbourAuthDeps,
-  type HarbourClient,
-  type HarbourMediaAsset,
-  type HarbourRouterOptions,
-};
+export { type HarbourAuthDeps, type HarbourClient, type HarbourRouterOptions };
 
 export function createHarbourRouter(
   client: HarbourClient,

@@ -8,6 +8,7 @@
     "./session": "./src/session.ts"
   },
   "dependencies": {
+    "@harrhy/orbit": "workspace:*",
     "@atproto/crypto": "^0.5.9",
     "@atproto/jwk-webcrypto": "^0.3.5",
     "@atproto/lex-client": "^0.7.2",

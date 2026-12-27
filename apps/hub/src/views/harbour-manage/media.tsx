@@ -1,8 +1,10 @@
 import { Button, ButtonLink, Heading, Text } from "@harrhy/ui/native";
 import { StudioEditorDialog } from "@harrhy/ui/studio";
 import type { Handle } from "remix/component";
-import type { HarbourManageSnapshot } from "../../orbs/harbour/store/index.ts";
-import type { HarbourMediaAsset } from "../../routers/harbour.ts";
+import type {
+  HarbourManageSnapshot,
+  HarbourMediaAsset,
+} from "../../orbs/harbour/store/index.ts";
 import { HarbourImageField } from "../harbour/media-cropper.tsx";
 import {
   formatEntityKind,

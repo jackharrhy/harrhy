@@ -2,25 +2,11 @@ import { Button, Inline, Panel, Stack, Text } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
 import type { SiteChrome } from "../../shared/sites.ts";
-
-const fieldStyles = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.2rem",
-  fontSize: "0.78rem",
-  color: tokens.muted,
-  "& input": {
-    font: "inherit",
-    fontSize: "0.84rem",
-    padding: "0.4rem 0.55rem",
-    border: `1px solid ${tokens.border}`,
-    borderRadius: "4px",
-    background: tokens.surface,
-    color: tokens.ink,
-    width: "100%",
-    boxSizing: "border-box",
-  },
-});
+import {
+  chromeFieldStyles as fieldStyles,
+  chromeItemRowStyles as itemRowStyles,
+  ChromeSocialLinksPanel,
+} from "./editor-shared.tsx";
 
 const thumbRowStyles = css({
   display: "flex",
@@ -46,24 +32,6 @@ const brushThumbStyles = css({
   border: `1px solid ${tokens.border}`,
   background: "#f2f2f2",
   padding: "2px 6px",
-});
-
-const itemRowStyles = css({
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) auto",
-  gap: "0.4rem",
-  alignItems: "center",
-  "& input": {
-    font: "inherit",
-    fontSize: "0.82rem",
-    padding: "0.35rem 0.5rem",
-    border: `1px solid ${tokens.border}`,
-    borderRadius: "4px",
-    background: tokens.surface,
-    color: tokens.ink,
-    width: "100%",
-    boxSizing: "border-box",
-  },
 });
 
 export function AndrewChromeEditor(
@@ -259,64 +227,10 @@ export function AndrewChromeEditor(
           </Stack>
         </Panel>
 
-        <Panel>
-          <form method="post" action={actionBase}>
-            <input type="hidden" name="intent" value="save-socials" />
-            <Stack>
-              <Inline
-                mix={css({
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                })}
-              >
-                <strong>Social Links</strong>
-                <Button
-                  type="submit"
-                  name="addSocial"
-                  value="1"
-                  variant="quiet"
-                >
-                  + Add social
-                </Button>
-              </Inline>
-              {socialLinks.length === 0 ? (
-                <Text tone="muted">No social links yet.</Text>
-              ) : (
-                socialLinks.map((link, sIdx) => (
-                  <div key={`${link.service}-${sIdx}`} mix={itemRowStyles}>
-                    <input
-                      type="text"
-                      name="socialService"
-                      value={link.service}
-                      placeholder="Instagram"
-                    />
-                    <input
-                      type="url"
-                      name="socialUrl"
-                      value={link.url}
-                      placeholder="https://..."
-                    />
-                    <Button
-                      type="submit"
-                      name="removeSocialIndex"
-                      value={String(sIdx)}
-                      variant="quiet"
-                    >
-                      ×
-                    </Button>
-                  </div>
-                ))
-              )}
-              {socialLinks.length > 0 && (
-                <div>
-                  <Button type="submit" variant="primary">
-                    Save socials
-                  </Button>
-                </div>
-              )}
-            </Stack>
-          </form>
-        </Panel>
+        <ChromeSocialLinksPanel
+          socialLinks={socialLinks}
+          actionBase={actionBase}
+        />
       </Stack>
     );
   };

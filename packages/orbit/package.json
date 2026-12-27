@@ -13,6 +13,7 @@
     "./remix": "./src/remix.tsx",
     "./rpc": "./src/rpc.ts",
     "./signal": "./src/signal.ts",
+    "./ssrf": "./src/ssrf.ts",
     "./std": "./src/std.ts",
     "./watch": "./src/watch.ts",
     "./channel": "./src/channel.ts",

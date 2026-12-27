@@ -180,13 +180,8 @@ export interface HarbourAuthDeps {
   getAuthOrigin(url: URL): string;
 }
 
-export interface HarbourMediaAsset {
-  key: string;
-  url: string;
-  size: number;
-  uploadedAt: number;
-  contentType: string;
-}
+import type { HarbourMediaAsset } from "../../orbs/harbour/store/types.ts";
+export type { HarbourMediaAsset };
 
 export interface HarbourMediaDeps {
   get(key: string): Promise<{

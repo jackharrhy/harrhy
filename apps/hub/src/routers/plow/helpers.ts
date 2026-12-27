@@ -1,124 +1,28 @@
-import { FEED_USER_AGENT } from "../../feeds/fetch.ts";
 import { jsonResponse } from "@harrhy/orbit/http";
-import { IfNoneMatch } from "remix/headers/if-none-match";
-import { clientAddress } from "../../telemetry-enrichment.ts";
-import type {
-  PlowLiveVehicleRow,
-  PlowRequestContext,
-} from "../../orbs/plow/store.ts";
-import type { RoadReport } from "../../plow/roads.ts";
+import { cachedJson, edgeCached } from "../../api/http-cache.ts";
+import { FEED_USER_AGENT } from "../../feeds/fetch.ts";
+import type { PlowRequestContext } from "../../orbs/plow/store.ts";
 import {
-  depotAt,
-  getPlowSource,
-  PLOW_SOURCES,
-  type PlowSourceConfig,
-} from "../../plow/sources.ts";
-import type { PlowPublicSource } from "../../views/plow/index.ts";
-import type { PlowClient, PlowSourceStats } from "./client.ts";
+  LIVE_CACHE_CONTROL,
+  liveFeatureCollection,
+  loadSources,
+  MAX_HOURS,
+  resolveCoverageWindow,
+  selectedSources,
+} from "../../plow/query.ts";
+import type { RoadReport } from "../../plow/roads.ts";
+import { clientAddress } from "../../telemetry-enrichment.ts";
 
-export const MAX_HOURS = 24 * 7;
-export const LIVE_CACHE_CONTROL = "public, max-age=3";
-
-function publicSource(
-  s: PlowSourceConfig,
-  stats?: PlowSourceStats | null,
-): PlowPublicSource {
-  return {
-    id: s.id,
-    name: s.displayName,
-    center: [s.center[0], s.center[1]],
-    zoom: s.zoom,
-    minCoverageZoom: s.minCoverageZoom,
-    homepage: s.homepage ?? null,
-    health: stats?.state.health_state ?? "pending",
-    lastSuccessAt: stats?.state.last_success_at ?? null,
-    vehicleCount: stats?.state.last_vehicle_count ?? 0,
-    depots: (s.depots ?? []).map((d) => ({
-      name: d.name,
-      lng: d.lng,
-      lat: d.lat,
-      radiusM: d.radiusM,
-    })),
-  };
-}
-
-export async function loadSources(
-  client: PlowClient,
-): Promise<PlowPublicSource[]> {
-  const stats = await Promise.all(
-    PLOW_SOURCES.map((s) => client.sourceStats(s.id).catch(() => null)),
-  );
-  return PLOW_SOURCES.map((s, i) => publicSource(s, stats[i]));
-}
-
-export function liveFeatureCollection(rows: readonly PlowLiveVehicleRow[]) {
-  return {
-    type: "FeatureCollection" as const,
-    features: rows.map((v) => ({
-      type: "Feature" as const,
-      geometry: { type: "Point" as const, coordinates: [v.lng, v.lat] },
-      properties: {
-        source: v.source_id,
-        vehicle_id: v.vehicle_id,
-        description: v.description,
-        vehicle_type: v.vehicle_type,
-        bearing: v.bearing,
-        speed: v.speed,
-        observed_at: v.observed_at,
-        depot: depotAt(getPlowSource(v.source_id), v.lng, v.lat)?.name ?? null,
-      },
-    })),
-  };
-}
-
-async function etagFor(body: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-1",
-    new TextEncoder().encode(body),
-  );
-  return `"${[...new Uint8Array(digest)]
-    .slice(0, 10)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("")}"`;
-}
-
-function matchesIfNoneMatch(request: Request, etag: string | null): boolean {
-  if (!etag) return false;
-  return IfNoneMatch.from(request.headers.get("If-None-Match")).matches(etag);
-}
-
-function notModifiedResponse(headersSource: Headers): Response {
-  const headers = new Headers();
-  for (const name of [
-    "ETag",
-    "Cache-Control",
-    "Content-Type",
-    "Last-Modified",
-  ]) {
-    const value = headersSource.get(name);
-    if (value !== null) headers.set(name, value);
-  }
-  return new Response(null, { status: 304, headers });
-}
-
-/** JSON with an ETag so polling clients get cheap 304s. */
-export async function cachedJson(
-  request: Request,
-  payload: unknown,
-  cacheControl: string,
-): Promise<Response> {
-  const body = JSON.stringify(payload);
-  const etag = await etagFor(body);
-  const headers = new Headers({
-    ETag: etag,
-    "Cache-Control": cacheControl,
-    "Content-Type": "application/json; charset=utf-8",
-  });
-  if (matchesIfNoneMatch(request, etag)) {
-    return new Response(null, { status: 304, headers });
-  }
-  return new Response(body, { headers });
-}
+export {
+  cachedJson,
+  edgeCached,
+  LIVE_CACHE_CONTROL,
+  liveFeatureCollection,
+  loadSources,
+  MAX_HOURS,
+  resolveCoverageWindow,
+  selectedSources,
+};
 
 /** `cachedJson`, or a no-store 502 when the data can't be read. */
 export async function jsonOr502(
@@ -132,46 +36,6 @@ export async function jsonOr502(
   } catch {
     return jsonResponse({ error }, 502, "no-store");
   }
-}
-
-/** Edge cache for anonymous GETs when the runtime provides one (Cloudflare `caches.default`). */
-export async function edgeCached(
-  cacheKeyRequest: Request,
-  build: () => Promise<Response>,
-  clientRequest: Request = cacheKeyRequest,
-): Promise<Response> {
-  const cache = (globalThis as { caches?: { default?: Cache } }).caches
-    ?.default;
-  if (!cache) {
-    const res = await build();
-    if (
-      res.status === 200 &&
-      matchesIfNoneMatch(clientRequest, res.headers.get("ETag"))
-    ) {
-      return notModifiedResponse(res.headers);
-    }
-    return res;
-  }
-  const lookupKey = new Request(cacheKeyRequest.url, { method: "GET" });
-  const hit = await cache.match(lookupKey);
-  if (hit) {
-    if (matchesIfNoneMatch(clientRequest, hit.headers.get("ETag"))) {
-      return notModifiedResponse(hit.headers);
-    }
-    return new Response(hit.body, {
-      status: hit.status,
-      statusText: hit.statusText,
-      headers: new Headers(hit.headers),
-    });
-  }
-  const res = await build();
-  if (res.status === 200) {
-    await cache.put(lookupKey, res.clone());
-    if (matchesIfNoneMatch(clientRequest, res.headers.get("ETag"))) {
-      return notModifiedResponse(res.headers);
-    }
-  }
-  return res;
 }
 
 /** 511 road data: 503 without a key, 502 when 511 is down and nothing is cached. */
@@ -194,15 +58,6 @@ export async function roadResponse(
   return cachedJson(request, report, "public, max-age=300");
 }
 
-/** Safe upper bound for epoch ms (well inside both `Number.MAX_SAFE_INTEGER` and JS `Date`). */
-const MAX_EPOCH_MS = 8_600_000_000_000_000;
-
-function parseTime(raw: string | null): number | null {
-  if (!raw) return null;
-  const n = /^\d+$/.test(raw) ? Number(raw) : Date.parse(raw);
-  return Number.isFinite(n) && n >= 0 && n <= MAX_EPOCH_MS ? n : null;
-}
-
 /** Parses an integer query param, falling back to `fallback` for missing/NaN/0 and clamping to `[min, max]`. */
 export function clampIntParam(
   raw: string | null,
@@ -220,26 +75,6 @@ export function clampIntParam(
   const truncated = Math.trunc(n);
   if (truncated === 0) return fallback;
   return Math.min(Math.max(truncated, min), max);
-}
-
-export function resolveCoverageWindow(
-  url: URL,
-  now: number,
-): { since: number; until: number } | { error: string } {
-  const hours = url.searchParams.get("hours");
-  const since = parseTime(url.searchParams.get("since"));
-  const until = parseTime(url.searchParams.get("until")) ?? now;
-  if (since !== null) {
-    if (since >= until) return { error: "since must be before until" };
-    if (until - since > MAX_HOURS * 3_600_000)
-      return { error: `range is limited to ${MAX_HOURS} hours` };
-    return { since, until };
-  }
-  const h = hours ? Number(hours) : 24;
-  if (!Number.isFinite(h) || h <= 0 || h > MAX_HOURS) {
-    return { error: `hours must be between 1 and ${MAX_HOURS}` };
-  }
-  return { since: until - h * 3_600_000, until };
 }
 
 // ── Address search (Nominatim, cached; Enter-to-search keeps us well under 1 req/s) ──
@@ -304,17 +139,6 @@ export async function searchAddress(
     }
     return [{ label, lat, lng }];
   });
-}
-
-export function selectedSources(url: URL): PlowSourceConfig[] {
-  const wanted = url.searchParams
-    .get("source")
-    ?.split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return wanted?.length
-    ? PLOW_SOURCES.filter((s) => wanted.includes(s.id))
-    : [...PLOW_SOURCES];
 }
 
 export function requestContext(request: Request, url: URL): PlowRequestContext {

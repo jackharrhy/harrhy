@@ -4,31 +4,7 @@ import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
 import { GEO_ATTRIBUTION } from "../geo.ts";
 import type { TelemetryAnalyticsSnapshot } from "../store.ts";
-
-const pillRowStyles = css({
-  display: "flex",
-  flexWrap: "wrap",
-  gap: "0.4rem",
-  alignItems: "center",
-});
-
-const pillStyles = css({
-  display: "inline-flex",
-  alignItems: "center",
-  padding: "0.22rem 0.6rem",
-  borderRadius: "4px",
-  fontFamily: tokens.font.mono,
-  fontSize: "0.75rem",
-  textDecoration: "none",
-  border: `1px solid ${tokens.border}`,
-  color: tokens.muted,
-  background: tokens.surface,
-  "&[data-active='true']": {
-    background: tokens.ink,
-    color: tokens.surface,
-    borderColor: tokens.ink,
-  },
-});
+import { pillRowStyles, pillStyles } from "./styles.ts";
 
 export type AnalyticsTabId = "traffic" | "client" | "firewall";
 

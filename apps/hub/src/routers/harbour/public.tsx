@@ -1160,214 +1160,135 @@ export function createPublicActions(
     },
 
     async rssJobs({ url }) {
-      const sp = url.searchParams;
-      const affiliation = resolveAffiliationParam(sp);
-      const items = await client.queryJobs({
-        affiliation,
-        entitySlug:
-          sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
-        tag: sp.get("tag")?.trim() || undefined,
-        status: "published",
-        limit: parseLimit(sp.get("limit")) ?? 100,
-      });
-      const suffix = affiliation ? ` (${affiliation})` : "";
-      return rssResponse(
-        renderRssXml(
-          {
-            title: `Silicon Harbour Jobs${suffix}`,
-            link: `${url.origin}/jobs`,
-            description: `Active tech jobs in Newfoundland & Labrador${suffix}.`,
-            selfUrl: url.href,
-          },
-          items.map((job) => ({
-            title: `${job.job_title} - ${job.entity_name}`,
-            link:
-              normalizeExternalHref(job.job_url) ??
-              `${url.origin}/jobs/${encodeURIComponent(job.job_id)}`,
-            guid: `harbour:job:${job.job_id}`,
-            description: [job.entity_name, job.department, job.workplace_type]
-              .filter(Boolean)
-              .join(" · "),
-            pubDate: toRssDate(job.posted_at),
-            categories: [...job.affiliations, ...job.tags],
-          })),
-        ),
-      );
+      return renderJobsRss(url, true);
     },
 
     async rssEvents({ url }) {
-      const sp = url.searchParams;
-      const affiliation = resolveAffiliationParam(sp);
-      const items = await client.queryEvents({
-        affiliation,
-        entitySlug:
-          sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
-        tag: sp.get("tag")?.trim() || undefined,
-        upcomingOnly: parseBoolParam(sp.get("upcoming")),
-        limit: parseLimit(sp.get("limit")) ?? 100,
-      });
-      return rssResponse(
-        renderRssXml(
-          {
-            title: "Silicon Harbour Events",
-            link: `${url.origin}/events`,
-            description: "Tech community events in Newfoundland & Labrador.",
-            selfUrl: url.href,
-          },
-          items.map((ev) => ({
-            title: ev.event_title,
-            link:
-              normalizeExternalHref(ev.event_url) ??
-              `${url.origin}/events/${ev.event_slug}`,
-            guid: `harbour:event:${ev.event_id}`,
-            description: [ev.organizer_name, ev.event_location]
-              .filter(Boolean)
-              .join(" · "),
-            pubDate: toRssDate(ev.starts_at),
-            categories: ev.tags,
-          })),
-        ),
-      );
+      return renderEventsRss(url);
     },
 
     async rssNews({ url }) {
-      const sp = url.searchParams;
-      const affiliation = resolveAffiliationParam(sp);
-      const items = await client.queryNews({
-        affiliation,
-        entitySlug:
-          sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
-        kind: sp.get("kind")?.trim() || undefined,
-        tag: sp.get("tag")?.trim() || undefined,
-        limit: parseLimit(sp.get("limit")) ?? 100,
-      });
-      return rssResponse(
-        renderRssXml(
-          {
-            title: "Silicon Harbour News",
-            link: `${url.origin}/news`,
-            description: "Tech community news in Newfoundland & Labrador.",
-            selfUrl: url.href,
-          },
-          items.map((n) => ({
-            title: n.news_title,
-            link:
-              normalizeExternalHref(n.news_url) ??
-              `${url.origin}/news/${n.news_slug}`,
-            guid: `harbour:news:${n.news_id}`,
-            description: [n.entity_name, n.news_kind]
-              .filter(Boolean)
-              .join(" · "),
-            pubDate: toRssDate(n.published_at),
-            categories: [n.news_kind, ...n.tags],
-          })),
-        ),
-      );
+      return renderNewsRss(url);
     },
 
     async jobsRss({ url }) {
-      const sp = url.searchParams;
-      const affiliation = resolveAffiliationParam(sp);
-      const items = await client.queryJobs({
-        affiliation,
-        entitySlug:
-          sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
-        tag: sp.get("tag")?.trim() || undefined,
-        status: "published",
-        limit: parseLimit(sp.get("limit")) ?? 100,
-      });
-      return rssResponse(
-        renderRssXml(
-          {
-            title: "Silicon Harbour Jobs",
-            link: `${url.origin}/jobs`,
-            description: "Active tech jobs in Newfoundland & Labrador.",
-            selfUrl: url.href,
-          },
-          items.map((job) => ({
-            title: `${job.job_title} - ${job.entity_name}`,
-            link:
-              normalizeExternalHref(job.job_url) ??
-              `${url.origin}/jobs/${encodeURIComponent(job.job_id)}`,
-            guid: `harbour:job:${job.job_id}`,
-            description: [job.entity_name, job.department, job.workplace_type]
-              .filter(Boolean)
-              .join(" · "),
-            pubDate: toRssDate(job.posted_at),
-            categories: [...job.affiliations, ...job.tags],
-          })),
-        ),
-      );
+      return renderJobsRss(url, false);
     },
 
     async eventsRss({ url }) {
-      const sp = url.searchParams;
-      const affiliation = resolveAffiliationParam(sp);
-      const items = await client.queryEvents({
-        affiliation,
-        entitySlug:
-          sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
-        tag: sp.get("tag")?.trim() || undefined,
-        upcomingOnly: parseBoolParam(sp.get("upcoming")),
-        limit: parseLimit(sp.get("limit")) ?? 100,
-      });
-      return rssResponse(
-        renderRssXml(
-          {
-            title: "Silicon Harbour Events",
-            link: `${url.origin}/events`,
-            description: "Tech community events in Newfoundland & Labrador.",
-            selfUrl: url.href,
-          },
-          items.map((ev) => ({
-            title: ev.event_title,
-            link:
-              normalizeExternalHref(ev.event_url) ??
-              `${url.origin}/events/${ev.event_slug}`,
-            guid: `harbour:event:${ev.event_id}`,
-            description: [ev.organizer_name, ev.event_location]
-              .filter(Boolean)
-              .join(" · "),
-            pubDate: toRssDate(ev.starts_at),
-            categories: ev.tags,
-          })),
-        ),
-      );
+      return renderEventsRss(url);
     },
 
     async newsRss({ url }) {
-      const sp = url.searchParams;
-      const affiliation = resolveAffiliationParam(sp);
-      const items = await client.queryNews({
-        affiliation,
-        entitySlug:
-          sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
-        kind: sp.get("kind")?.trim() || undefined,
-        tag: sp.get("tag")?.trim() || undefined,
-        limit: parseLimit(sp.get("limit")) ?? 100,
-      });
-      return rssResponse(
-        renderRssXml(
-          {
-            title: "Silicon Harbour News",
-            link: `${url.origin}/news`,
-            description: "Tech community news in Newfoundland & Labrador.",
-            selfUrl: url.href,
-          },
-          items.map((n) => ({
-            title: n.news_title,
-            link:
-              normalizeExternalHref(n.news_url) ??
-              `${url.origin}/news/${n.news_slug}`,
-            guid: `harbour:news:${n.news_id}`,
-            description: [n.entity_name, n.news_kind]
-              .filter(Boolean)
-              .join(" · "),
-            pubDate: toRssDate(n.published_at),
-            categories: [n.news_kind, ...n.tags],
-          })),
-        ),
-      );
+      return renderNewsRss(url);
     },
   };
+
+  async function renderJobsRss(
+    url: URL,
+    includeAffiliationSuffix: boolean,
+  ): Promise<Response> {
+    const sp = url.searchParams;
+    const affiliation = resolveAffiliationParam(sp);
+    const items = await client.queryJobs({
+      affiliation,
+      entitySlug:
+        sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
+      tag: sp.get("tag")?.trim() || undefined,
+      status: "published",
+      limit: parseLimit(sp.get("limit")) ?? 100,
+    });
+    const suffix =
+      includeAffiliationSuffix && affiliation ? ` (${affiliation})` : "";
+    return rssResponse(
+      renderRssXml(
+        {
+          title: `Silicon Harbour Jobs${suffix}`,
+          link: `${url.origin}/jobs`,
+          description: `Active tech jobs in Newfoundland & Labrador${suffix}.`,
+          selfUrl: url.href,
+        },
+        items.map((job) => ({
+          title: `${job.job_title} - ${job.entity_name}`,
+          link:
+            normalizeExternalHref(job.job_url) ??
+            `${url.origin}/jobs/${encodeURIComponent(job.job_id)}`,
+          guid: `harbour:job:${job.job_id}`,
+          description: [job.entity_name, job.department, job.workplace_type]
+            .filter(Boolean)
+            .join(" · "),
+          pubDate: toRssDate(job.posted_at),
+          categories: [...job.affiliations, ...job.tags],
+        })),
+      ),
+    );
+  }
+
+  async function renderEventsRss(url: URL): Promise<Response> {
+    const sp = url.searchParams;
+    const affiliation = resolveAffiliationParam(sp);
+    const items = await client.queryEvents({
+      affiliation,
+      entitySlug:
+        sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
+      tag: sp.get("tag")?.trim() || undefined,
+      upcomingOnly: parseBoolParam(sp.get("upcoming")),
+      limit: parseLimit(sp.get("limit")) ?? 100,
+    });
+    return rssResponse(
+      renderRssXml(
+        {
+          title: "Silicon Harbour Events",
+          link: `${url.origin}/events`,
+          description: "Tech community events in Newfoundland & Labrador.",
+          selfUrl: url.href,
+        },
+        items.map((ev) => ({
+          title: ev.event_title,
+          link:
+            normalizeExternalHref(ev.event_url) ??
+            `${url.origin}/events/${ev.event_slug}`,
+          guid: `harbour:event:${ev.event_id}`,
+          description: [ev.organizer_name, ev.event_location]
+            .filter(Boolean)
+            .join(" · "),
+          pubDate: toRssDate(ev.starts_at),
+          categories: ev.tags,
+        })),
+      ),
+    );
+  }
+
+  async function renderNewsRss(url: URL): Promise<Response> {
+    const sp = url.searchParams;
+    const affiliation = resolveAffiliationParam(sp);
+    const items = await client.queryNews({
+      affiliation,
+      entitySlug:
+        sp.get("entity")?.trim() || sp.get("org")?.trim() || undefined,
+      kind: sp.get("kind")?.trim() || undefined,
+      tag: sp.get("tag")?.trim() || undefined,
+      limit: parseLimit(sp.get("limit")) ?? 100,
+    });
+    return rssResponse(
+      renderRssXml(
+        {
+          title: "Silicon Harbour News",
+          link: `${url.origin}/news`,
+          description: "Tech community news in Newfoundland & Labrador.",
+          selfUrl: url.href,
+        },
+        items.map((n) => ({
+          title: n.news_title,
+          link:
+            normalizeExternalHref(n.news_url) ??
+            `${url.origin}/news/${n.news_slug}`,
+          guid: `harbour:news:${n.news_id}`,
+          description: [n.entity_name, n.news_kind].filter(Boolean).join(" · "),
+          pubDate: toRssDate(n.published_at),
+          categories: [n.news_kind, ...n.tags],
+        })),
+      ),
+    );
+  }
 }

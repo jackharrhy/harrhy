@@ -1,4 +1,5 @@
-import { jsonSink, type LogOutcome, type LogSpan } from "./index.ts";
+import type { LogSpan } from "./index.ts";
+import { jsonSink, type LogOutcome } from "./sink.ts";
 
 export type TelemetryGear = "sneeze" | "cruise" | "eco" | "shed";
 

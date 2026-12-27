@@ -7,10 +7,9 @@ import {
   mcpJsonResult,
   Server,
 } from "@harrhy/orbit/mcp";
-import { inBbox } from "../../plow/coverage.ts";
-import { depotAt, getPlowSource, PLOW_SOURCES } from "../../plow/sources.ts";
-import type { PlowClient } from "./client.ts";
-import { MAX_HOURS } from "./helpers.ts";
+import { inBbox } from "./coverage.ts";
+import { MAX_HOURS, type PlowReadClient } from "./query.ts";
+import { depotAt, getPlowSource, PLOW_SOURCES } from "./sources.ts";
 
 const plowsNearInputSchema = z.object({
   lat: z.number().min(-90).max(90).describe("Latitude"),
@@ -69,7 +68,7 @@ function haversineKm(
 }
 
 async function plowsNear(
-  client: PlowClient,
+  client: Pick<PlowReadClient, "readLive">,
   lat: number,
   lng: number,
   radiusKm: number,
@@ -91,7 +90,7 @@ async function plowsNear(
 }
 
 async function streetPlowedRecently(
-  client: PlowClient,
+  client: Pick<PlowReadClient, "coverage">,
   lat: number,
   lng: number,
   hours: number,
@@ -138,7 +137,10 @@ async function streetPlowedRecently(
   };
 }
 
-export function createPlowMcpHandler(client: PlowClient, now: () => number) {
+export function createPlowMcpHandler(
+  client: Pick<PlowReadClient, "readLive" | "coverage">,
+  now: () => number,
+) {
   return createNativeHandler(
     () => {
       const server = new Server(
