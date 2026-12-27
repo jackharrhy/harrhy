@@ -52,4 +52,8 @@ resource "cloudflare_r2_custom_domain" "this" {
   domain      = each.value
   zone_id     = cloudflare_zone.this["jack.camera"].id
   enabled     = true
+
+  lifecycle {
+    ignore_changes = [min_tls]
+  }
 }
