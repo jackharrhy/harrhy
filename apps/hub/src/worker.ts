@@ -168,18 +168,6 @@ async function dispatchHostApp(
       request: getReq,
     });
     if (wellKnown) return stripHeadBody(wellKnown);
-
-    const assetPath = app.resolveStaticAsset?.(url.pathname);
-    if (assetPath) {
-      if (assetPath === url.pathname) {
-        return stripHeadBody(await hub.media.fetchStaticAsset(getReq));
-      }
-      const assetUrl = new URL(url.toString());
-      assetUrl.pathname = assetPath;
-      return stripHeadBody(
-        await hub.media.fetchStaticAsset(new Request(assetUrl, getReq)),
-      );
-    }
   }
 
   let res: Response;

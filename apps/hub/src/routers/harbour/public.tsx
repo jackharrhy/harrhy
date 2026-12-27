@@ -85,7 +85,9 @@ async function serveStaticHarbourAsset(
   ) {
     return new Response("Bad path", { status: 400 });
   }
-  return options.fetchStaticAsset(request);
+  const scopedUrl = new URL(url.toString());
+  scopedUrl.pathname = `/harbour${decoded}`;
+  return options.fetchStaticAsset(new Request(scopedUrl, request));
 }
 
 function sanitizeIcsLineValue(raw: string): string {

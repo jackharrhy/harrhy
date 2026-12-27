@@ -301,7 +301,7 @@ async function serveOgImage(
   }
 
   const ogKey = siteId ?? appId;
-  const ogRes = await fetchAsset(`/og/${ogKey}.png`);
+  const ogRes = await fetchAsset(`/${ogKey}/og.png`);
   if (ogRes.ok) return ogRes;
 
   const brand = BRANDS[brandId] ?? null;

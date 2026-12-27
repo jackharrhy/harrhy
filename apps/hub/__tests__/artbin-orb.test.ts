@@ -156,11 +156,6 @@ test("resolveHostTarget, HUB_APPS.artbin, and auth.harrhy.xyz operator service c
   );
   assert.equal(HUB_APPS.artbin.id, "artbin");
   assert.equal(HUB_APPS.artbin.siteId, "artbin");
-  assert.equal(
-    HUB_APPS.artbin.resolveStaticAsset?.("/assets/harbour-client.js"),
-    "/assets/harbour-client.js",
-  );
-  assert.equal(HUB_APPS.artbin.resolveStaticAsset?.("/folders"), null);
 
   // Verify auth.harrhy.xyz/ account home renders Artbin tile for operator only
   const operatorSession: PdsSession = {

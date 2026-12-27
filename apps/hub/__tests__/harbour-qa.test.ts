@@ -962,7 +962,7 @@ test("URL/media sanitization, .ics CRLF guard, ?q= 120-char cap across public/AP
       new Request(`https://siliconharbour.dev${assetPath}`),
     );
     assert.equal(assetRes.status, 200);
-    assert.equal(await assetRes.text(), `asset:${assetPath}`);
+    assert.equal(await assetRes.text(), `asset:/harbour${assetPath}`);
   }
   const badStaticRes = await router.fetch(
     new Request("https://siliconharbour.dev/news-icons/..%2Fsecret.png"),
@@ -987,5 +987,8 @@ test("URL/media sanitization, .ics CRLF guard, ?q= 120-char cap across public/AP
     fakeEnv,
   );
   assert.equal(envIconRes.status, 200);
-  assert.equal(await envIconRes.text(), "env-asset:/tech-icons/docker.svg");
+  assert.equal(
+    await envIconRes.text(),
+    "env-asset:/harbour/tech-icons/docker.svg",
+  );
 });

@@ -408,11 +408,47 @@ function fourmDeps(
   };
 }
 
+function resolveFourmPublicAssetPath(pathname: string): string | null {
+  if (pathname === "/sw.js") return "/fourm/static/sw.js";
+  if (!pathname.startsWith("/static/")) return null;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  if (
+    decoded.includes("\0") ||
+    decoded.includes("\\") ||
+    decoded.split("/").some((seg) => seg === "..")
+  ) {
+    return null;
+  }
+  return `/fourm${decoded}`;
+}
+
 export async function handleFourmRequest(
   request: Request,
   env: HubEnv,
   readSession?: (req: Request) => Promise<PdsSession | null>,
 ): Promise<Response> {
+  if (request.method === "GET" || request.method === "HEAD") {
+    const url = new URL(request.url);
+    const assetPath = resolveFourmPublicAssetPath(url.pathname);
+    if (assetPath && env.ASSETS) {
+      const assetUrl = new URL(url.toString());
+      assetUrl.pathname = assetPath;
+      const getReq =
+        request.method === "HEAD"
+          ? new Request(assetUrl, { method: "GET", headers: request.headers })
+          : new Request(assetUrl, request);
+      const res = await env.ASSETS.fetch(getReq);
+      if (request.method === "HEAD") {
+        return new Response(null, { status: res.status, headers: res.headers });
+      }
+      return res;
+    }
+  }
   return createFourmRouter(
     getFourmOrbStub(env),
     fourmDeps(env, readSession),

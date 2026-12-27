@@ -53,8 +53,6 @@ export interface HubAppModule {
   readonly id: HostTargetApp;
   /** Optional site.id for telemetry/logging; string or derived from ctx. */
   readonly siteId?: string | ((ctx: HubAppContext) => string);
-  /** Map a GET pathname to a static asset pathname to serve from ASSETS, or null to pass through. */
-  readonly resolveStaticAsset?: (pathname: string) => string | null;
   /** Whether this app wraps HTML responses with telemetry beacon + pageview logging. */
   readonly telemetry?: boolean;
   /** Opt specific paths out of telemetry beacon/pageview (e.g. /manage, /settings, /tools). */
@@ -69,7 +67,6 @@ export interface HubAppModule {
 
 const authApp: HubAppModule = {
   id: "auth",
-  resolveStaticAsset: (p) => (p.startsWith("/assets/") ? p : null),
   telemetry: false,
   renderError: (status) =>
     renderHtml(<AuthErrorPage status={status} />, status),
@@ -232,7 +229,6 @@ const cmsApp: HubAppModule = {
 
 const uiApp: HubAppModule = {
   id: "ui",
-  resolveStaticAsset: (p) => (p.startsWith("/assets/") ? p : null),
   telemetry: false,
   handle({ request }) {
     return handleUiShowcaseRequest(request);
@@ -242,8 +238,6 @@ const uiApp: HubAppModule = {
 const harbourApp: HubAppModule = {
   id: "harbour",
   siteId: "siliconharbour",
-  resolveStaticAsset: (p) =>
-    p === "/siliconharbour.svg" || p.startsWith("/assets/") ? p : null,
   telemetry: true,
   telemetryOptOut: (p) => p === "/manage" || p.startsWith("/manage/"),
   renderError: (status) =>
@@ -258,7 +252,6 @@ const harbourApp: HubAppModule = {
 const plowApp: HubAppModule = {
   id: "plow",
   siteId: "plow",
-  resolveStaticAsset: (p) => (p.startsWith("/assets/") ? p : null),
   telemetry: true,
   telemetryOptOut: (p) => p === "/manage" || p.startsWith("/manage/"),
   renderError: (status) =>
@@ -286,7 +279,6 @@ const plowApp: HubAppModule = {
 const listsApp: HubAppModule = {
   id: "lists",
   siteId: "lists",
-  resolveStaticAsset: (p) => (p.startsWith("/assets/") ? p : null),
   telemetry: true,
   telemetryOptOut: (p) => p === "/manage" || p.startsWith("/manage/"),
   handle({ request, hub }) {
@@ -299,14 +291,6 @@ const listsApp: HubAppModule = {
 const fourmApp: HubAppModule = {
   id: "fourm",
   siteId: "fourm",
-  resolveStaticAsset: (p) =>
-    p === "/sw.js"
-      ? "/fourm/static/sw.js"
-      : p.startsWith("/static/")
-        ? "/fourm" + p
-        : p.startsWith("/assets/")
-          ? p
-          : null,
   telemetry: true,
   telemetryOptOut: (p) => p.startsWith("/settings") || p.startsWith("/admin"),
   renderError: (status, { request, hub }) =>
@@ -321,7 +305,6 @@ const fourmApp: HubAppModule = {
 const siteApp: HubAppModule = {
   id: "site",
   siteId: (ctx) => ctx.siteId!,
-  resolveStaticAsset: (p) => (p.startsWith("/assets/") ? p : null),
   telemetry: true,
   handle(ctx) {
     return createPublicSiteRouter(ctx.siteId!, buildTeaCmsDeps(ctx.hub)).fetch(
@@ -383,7 +366,6 @@ const gardenApp: HubAppModule = {
 const artbinApp: HubAppModule = {
   id: "artbin",
   siteId: "artbin",
-  resolveStaticAsset: (p) => (p.startsWith("/assets/") ? p : null),
   telemetry: true,
   renderError: (status, { request, hub }) =>
     renderArtbinErrorPage(request, hub, status),

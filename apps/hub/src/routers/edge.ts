@@ -431,13 +431,7 @@ export function createEdgeRouter(deps: {
         log?.set({ "hub.app": "assets" });
         const targetHost = resolveHostTarget(url);
         const hostname = url.hostname.toLowerCase();
-        if (
-          targetHost.app === "auth" ||
-          hostname === "auth" ||
-          hostname.startsWith("auth.") ||
-          hostname === "infra" ||
-          hostname.startsWith("infra.")
-        ) {
+        if (hostname === "infra" || hostname.startsWith("infra.")) {
           return new Response("Not found", { status: 404 });
         }
         let decodedSiteId: string;
@@ -453,6 +447,18 @@ export function createEdgeRouter(deps: {
         }
         const siteId = parseHubSiteId(decodedSiteId);
         if (!siteId) return new Response("Not found", { status: 404 });
+
+        // Strict host isolation:
+        // - TeaCMS Studio (`cms`) can serve any site's assets for editing/preview.
+        // - Public TeaCMS sites (`garden` = jack, `site` = targetHost.siteId) may ONLY serve their own site's assets.
+        // - Non-site app hosts (`auth`, `infra`, `plow`, `fourm`, `lists`, `artbin`, `harbour`, `ui`) never serve TeaCMS site assets.
+        const allowed =
+          targetHost.app === "cms" ||
+          (targetHost.app === "garden" && siteId === "jack") ||
+          (targetHost.app === "site" && targetHost.siteId === siteId);
+        if (!allowed) {
+          return new Response("Not found", { status: 404 });
+        }
         return serveR2SiteAsset(env, siteId, name);
       },
     },

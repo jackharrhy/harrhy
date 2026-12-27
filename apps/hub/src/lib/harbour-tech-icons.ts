@@ -37,7 +37,7 @@ export function formatTechCategory(cat: string): string {
 }
 
 /**
- * Bundled canonical SVG logos under `apps/hub/public/tech-icons/<slug>.svg`.
+ * Bundled canonical SVG logos under `apps/hub/public/harbour/tech-icons/<slug>.svg`.
  * Any uploaded `entity_logo_r2_key` takes precedence over these defaults.
  */
 const BUNDLED_TECH_ICON_SLUGS: ReadonlySet<string> = new Set([
