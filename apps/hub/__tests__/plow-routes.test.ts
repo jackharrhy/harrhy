@@ -35,18 +35,38 @@ test("plow host routing covers the production and local hostnames", () => {
   }
 });
 
-test("api.harrhy.xyz serves docs, llms.txt, CORS, and RESTful /{domain}/{resource} routes", async () => {
+test("api.harrhy.xyz serves collapsible docs, enforces custom User-Agent, and supports per-domain /notify signups", async () => {
   const { client } = await setup();
-  const apiRouter = createPublicApiRouter(client, { now: () => NOW });
+  const listsStore = await createListsStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    {
+      operatorDid: JACK,
+      mailer: createListsOutboxMailer(),
+    },
+  );
+  const apiRouter = createPublicApiRouter(client, {
+    now: () => NOW,
+    lists: listsStore,
+    listsOrigin: "https://lists.harrhy.xyz",
+    operatorDid: JACK,
+  });
+  const BROWSER_UA =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+  const CUSTOM_UA = "nl-civic-bot/1.0 (dev@example.com)";
   const apiFetch = (path: string, init?: RequestInit) =>
     apiRouter.fetch(new Request(new URL(path, "https://api.harrhy.xyz"), init));
 
-  // Browsers get HTML docs with RESTful namespaced paths across all civic domains
-  const htmlRes = await apiFetch("/", { headers: { Accept: "text/html" } });
+  // Browsers can read HTML docs (with collapsed domain sections + Using this? dialog)
+  const htmlRes = await apiFetch("/", {
+    headers: { Accept: "text/html", "User-Agent": BROWSER_UA },
+  });
   assert.equal(htmlRes.status, 200);
-  assert.equal(htmlRes.headers.get("Access-Control-Allow-Origin"), "*");
   const html = await htmlRes.text();
   assert.match(html, /Harrhy API/);
+  assert.match(html, /data-domain-section="cameras"/);
+  assert.match(html, /data-notify-domain="cameras"/);
+  assert.match(html, /id="api-notify-dialog"/);
+  assert.match(html, /Custom User-Agent required/);
   assert.match(html, /<code>\/plows\/vehicles<\/code>/);
   assert.match(html, /<code>\/cameras<\/code>/);
   assert.match(html, /<code>\/cameras\/frames\/\*<\/code>/);
@@ -75,14 +95,32 @@ test("api.harrhy.xyz serves docs, llms.txt, CORS, and RESTful /{domain}/{resourc
   assert.equal(catalog.domains.transit.buses, "/transit/buses");
   assert.equal(catalog.domains.ferries.status, "/ferries");
 
-  // /llms.txt documents RESTful paths against api.harrhy.xyz
-  const llms = await (await apiFetch("/llms.txt")).text();
+  // /llms.txt is readable by browsers and scripts alike
+  const llms = await (
+    await apiFetch("/llms.txt", { headers: { "User-Agent": BROWSER_UA } })
+  ).text();
   assert.match(llms, /# Harrhy API/);
   assert.match(llms, /GET \/plows\/vehicles\./);
   assert.match(llms, /GET \/roads\/events\./);
   assert.match(llms, /GET \/power\/outages\./);
 
-  // RESTful endpoints serve real data with open CORS; hypermedia links match api.harrhy.xyz
+  // Missing, generic, and browser User-Agents are blocked with 403 on data endpoints
+  for (const badUa of [
+    null,
+    "",
+    "curl/8.7.1",
+    "python-requests/2.32.0",
+    "Go-http-client/2.0",
+    "undici",
+    BROWSER_UA,
+  ]) {
+    const headers: Record<string, string> =
+      badUa === null ? {} : { "User-Agent": badUa };
+    const res = await apiFetch("/cameras", { headers });
+    assert.equal(res.status, 403, `UA=${String(badUa)} should be blocked`);
+  }
+
+  // Custom descriptive User-Agent succeeds across all RESTful domains
   for (const path of [
     "/plows/vehicles",
     "/plows/sources",
@@ -94,17 +132,20 @@ test("api.harrhy.xyz serves docs, llms.txt, CORS, and RESTful /{domain}/{resourc
     "/closures",
     "/ferries",
   ]) {
-    const res = await apiFetch(path);
+    const res = await apiFetch(path, { headers: { "User-Agent": CUSTOM_UA } });
     assert.equal(res.status, 200, `${path} should return 200`);
     assert.equal(res.headers.get("Access-Control-Allow-Origin"), "*");
   }
-  // /roads/events routes to the 511 handler (503 in fixture without a 511 key, not 404)
-  const roadEventsRes = await apiFetch("/roads/events");
+  const roadEventsRes = await apiFetch("/roads/events", {
+    headers: { "User-Agent": CUSTOM_UA },
+  });
   assert.equal(roadEventsRes.status, 503);
   assert.equal(roadEventsRes.headers.get("Access-Control-Allow-Origin"), "*");
 
   // Camera list + detail hypermedia links use /cameras/:id/stream and /cameras/frames/*key
-  const camsBody = (await (await apiFetch("/cameras")).json()) as {
+  const camsBody = (await (
+    await apiFetch("/cameras", { headers: { "User-Agent": CUSTOM_UA } })
+  ).json()) as {
     cameras: Array<{
       id: string;
       stream: string | null;
@@ -118,17 +159,65 @@ test("api.harrhy.xyz serves docs, llms.txt, CORS, and RESTful /{domain}/{resourc
   }
   const firstCam = camsBody.cameras[0]!;
   const detailBody = (await (
-    await apiFetch(`/cameras/${encodeURIComponent(firstCam.id)}`)
+    await apiFetch(`/cameras/${encodeURIComponent(firstCam.id)}`, {
+      headers: { "User-Agent": CUSTOM_UA },
+    })
   ).json()) as {
     frames: Array<{ url: string }>;
   };
   assert.ok(detailBody.frames.length > 0);
   assert.match(detailBody.frames[0]!.url, /^\/cameras\/frames\//);
-  const frameRes = await apiFetch(detailBody.frames[0]!.url);
+  const frameRes = await apiFetch(detailBody.frames[0]!.url, {
+    headers: { "User-Agent": CUSTOM_UA },
+  });
   assert.equal(frameRes.status, 200);
 
   // Internal /search is not exposed on api.harrhy.xyz
-  assert.equal((await apiFetch("/search?q=water")).status, 404);
+  assert.equal(
+    (
+      await apiFetch("/search?q=water", {
+        headers: { "User-Agent": CUSTOM_UA },
+      })
+    ).status,
+    404,
+  );
+
+  // POST /notify works from browsers, lazily creates a per-domain list in ListsOrb, and leaves unused domains uncreated
+  const notifyRes = await apiFetch("/notify", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "User-Agent": BROWSER_UA,
+    },
+    body: JSON.stringify({
+      domain: "cameras",
+      email: "cam-user@example.com",
+      project: "NL webcam bot",
+    }),
+  });
+  assert.equal(notifyRes.status, 200);
+  const notifyBody = (await notifyRes.json()) as {
+    ok: boolean;
+    status: string;
+    domain: string;
+    list_id: string;
+  };
+  assert.equal(notifyBody.ok, true);
+  assert.equal(notifyBody.status, "check_email");
+  assert.equal(notifyBody.list_id, "api-cameras");
+  assert.ok(listsStore.getList("api-cameras"));
+  assert.equal(listsStore.getList("api-roads"), null);
+
+  // Unknown domain rejected with 400
+  const badDomainRes = await apiFetch("/notify", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "User-Agent": BROWSER_UA,
+    },
+    body: JSON.stringify({ domain: "nope", email: "user@example.com" }),
+  });
+  assert.equal(badDomainRes.status, 400);
 
   // Preflight OPTIONS returns 204 with CORS headers
   const preflight = await apiFetch("/cameras", { method: "OPTIONS" });

@@ -1010,6 +1010,11 @@ export const PLOW_API_NOTICE =
 
 export const PLOW_API_ERRORS: readonly { status: number; meaning: string }[] = [
   { status: 400, meaning: "A parameter is missing or out of range." },
+  {
+    status: 403,
+    meaning:
+      "Missing, generic, or browser User-Agent. Set a descriptive custom User-Agent (e.g. my-app/1.0 (you@example.com)).",
+  },
   { status: 404, meaning: "No such camera, stream or frame." },
   {
     status: 502,
@@ -1050,17 +1055,42 @@ export function publicApiPath(path: string, useApiHost = false): string {
   return path.startsWith("/api/") ? path.slice(4) : path;
 }
 
+const EXAMPLE_USER_AGENT = "my-app/1.0 (you@example.com)";
+
 /** Request snippets for one endpoint, in every language, against `origin`. */
 export function requestSnippets(
   e: ApiEndpoint,
   origin: string,
   options?: { stripApiPrefix?: boolean },
 ): Readonly<Record<SnippetLanguage, string>> | null {
+  const requireUa = Boolean(options?.stripApiPrefix);
   if (e.snippets) {
+    if (!requireUa) {
+      return {
+        curl: e.snippets.curl.replaceAll("__ORIGIN__", origin),
+        javascript: e.snippets.javascript.replaceAll("__ORIGIN__", origin),
+        python: e.snippets.python.replaceAll("__ORIGIN__", origin),
+      };
+    }
     return {
-      curl: e.snippets.curl.replaceAll("__ORIGIN__", origin),
-      javascript: e.snippets.javascript.replaceAll("__ORIGIN__", origin),
-      python: e.snippets.python.replaceAll("__ORIGIN__", origin),
+      curl: e.snippets.curl
+        .replaceAll("__ORIGIN__", origin)
+        .replace(
+          '  -H "Content-Type: application/json" \\',
+          `  -H "User-Agent: ${EXAMPLE_USER_AGENT}" \\\n  -H "Content-Type: application/json" \\`,
+        ),
+      javascript: e.snippets.javascript
+        .replaceAll("__ORIGIN__", origin)
+        .replace(
+          '    "Content-Type": "application/json",',
+          `    "User-Agent": "${EXAMPLE_USER_AGENT}",\n    "Content-Type": "application/json",`,
+        ),
+      python: e.snippets.python
+        .replaceAll("__ORIGIN__", origin)
+        .replace(
+          '    headers={"Accept": "application/json, text/event-stream"},',
+          `    headers={"User-Agent": "${EXAMPLE_USER_AGENT}", "Accept": "application/json, text/event-stream"},`,
+        ),
     };
   }
   const x = e.example;
@@ -1068,31 +1098,38 @@ export function requestSnippets(
   const query = Object.entries(x.query ?? {});
   const base = `${origin}${publicApiPath(x.path, options?.stripApiPrefix)}`;
   const url = query.length ? `${base}?${new URLSearchParams(x.query)}` : base;
+  const uaCurl = requireUa ? `-H "User-Agent: ${EXAMPLE_USER_AGENT}" ` : "";
+  const uaJsArg = requireUa
+    ? `, { headers: { "User-Agent": "${EXAMPLE_USER_AGENT}" } }`
+    : "";
+  const uaPyArg = requireUa
+    ? `, headers={"User-Agent": "${EXAMPLE_USER_AGENT}"}`
+    : "";
   if (x.kind === "image") {
     return {
-      curl: `curl -o camera.jpg "${url}"`,
+      curl: `curl ${uaCurl}-o camera.jpg "${url}"`,
       javascript: [
-        `const res = await fetch("${url}");`,
-        "const blob = await res.blob();",
-        "img.src = URL.createObjectURL(blob);",
+        `const res = await fetch("${url}"${uaJsArg});`,
+        "const buf = Buffer.from(await res.arrayBuffer());",
+        'await writeFile("camera.jpg", buf);',
       ].join("\n"),
       python: [
         "import requests",
         "",
-        `res = requests.get("${url}")`,
+        `res = requests.get("${url}"${uaPyArg})`,
         'open("camera.jpg", "wb").write(res.content)',
       ].join("\n"),
     };
   }
   return {
-    curl: `curl "${url}"`,
+    curl: `curl ${uaCurl}"${url}"`,
     javascript: [
       ...(query.length
         ? [
             `const params = new URLSearchParams(${JSON.stringify(x.query)});`,
-            `const res = await fetch(\`${base}?\${params}\`);`,
+            `const res = await fetch(\`${base}?\${params}\`${uaJsArg});`,
           ]
-        : [`const res = await fetch("${url}");`]),
+        : [`const res = await fetch("${url}"${uaJsArg});`]),
       `const ${x.name} = await res.json();`,
     ].join("\n"),
     python: [
@@ -1103,9 +1140,12 @@ export function requestSnippets(
             "res = requests.get(",
             `    "${base}",`,
             `    params={${query.map(([k, v]) => `"${k}": ${pythonValue(v)}`).join(", ")}},`,
+            ...(requireUa
+              ? [`    headers={"User-Agent": "${EXAMPLE_USER_AGENT}"},`]
+              : []),
             ")",
           ]
-        : [`res = requests.get("${url}")`]),
+        : [`res = requests.get("${url}"${uaPyArg})`]),
       `${x.name} = res.json()`,
     ].join("\n"),
   };
