@@ -159,11 +159,85 @@ def refLinkPreviewsSpec : TableSpec :=
 def refTableSpecs : List TableSpec :=
   [refBoardsSpec, refNodesSpec, refEdgesSpec, refLinkPreviewsSpec]
 
+def slideDecksSpec : TableSpec :=
+  { name := "slide_decks"
+    tsIdent := "slideDecks"
+    columns :=
+      [ { name := "id", sqlType := .text }
+      , { name := "slug", sqlType := .text }
+      , { name := "title", sqlType := .text }
+      , { name := "draft_json", sqlType := .text }
+      , { name := "published_json", sqlType := .text }
+      , { name := "draft_revision", sqlType := .integer, defaultVal := some "1" }
+      , { name := "published_revision", sqlType := .integer, defaultVal := some "1" }
+      , { name := "current_slide_id", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "alternate_mode", sqlType := .integer, defaultVal := some "0" }
+      , { name := "created_at", sqlType := .integer }
+      , { name := "updated_at", sqlType := .integer }
+      ]
+    pk := ["id"]
+    uniqueCols := ["slug"] }
+
+def slidesTableSpecs : List TableSpec := [slideDecksSpec]
+
+def letterIssuesSpec : TableSpec :=
+  { name := "letter_issues"
+    tsIdent := "letterIssues"
+    columns :=
+      [ { name := "id", sqlType := .text }
+      , { name := "title", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "response", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "state", sqlType := .text, tsType := some "\"draft\" | \"published\"", defaultVal := some "\"draft\"" }
+      , { name := "created_at", sqlType := .integer }
+      , { name := "updated_at", sqlType := .integer }
+      , { name := "published_at", sqlType := .integer, notNull := false }
+      ]
+    pk := ["id"] }
+
+def letterSubmissionsSpec : TableSpec :=
+  { name := "letter_submissions"
+    tsIdent := "letterSubmissions"
+    columns :=
+      [ { name := "id", sqlType := .text }
+      , { name := "author", sqlType := .text }
+      , { name := "email", sqlType := .text, notNull := false }
+      , { name := "body", sqlType := .text }
+      , { name := "font_key", sqlType := .text, tsType := some "\"handwritten\" | \"book\" | \"plain\"", defaultVal := some "\"handwritten\"" }
+      , { name := "can_publish", sqlType := .integer, defaultVal := some "1" }
+      , { name := "state", sqlType := .text, tsType := some "\"inbox\" | \"draft\" | \"published\" | \"archived\"", defaultVal := some "\"inbox\"" }
+      , { name := "issue_id", sqlType := .text, notNull := false }
+      , { name := "created_at", sqlType := .integer }
+      ]
+    pk := ["id"]
+    indexes :=
+      [ { name := "idx_letter_submissions_state", columns := ["state", "created_at"] }
+      , { name := "idx_letter_submissions_issue", columns := ["issue_id"] }
+      ] }
+
+def letterSettingsSpec : TableSpec :=
+  { name := "letter_settings"
+    tsIdent := "letterSettings"
+    columns :=
+      [ { name := "id", sqlType := .text }
+      , { name := "is_enabled", sqlType := .integer, defaultVal := some "0" }
+      , { name := "updated_at", sqlType := .integer }
+      ]
+    pk := ["id"] }
+
+def lettersTableSpecs : List TableSpec :=
+  [letterIssuesSpec, letterSubmissionsSpec, letterSettingsSpec]
+
+def lettersRelations : List TableRelSpec :=
+  [ { fromTable := "letter_submissions", fromCol := "issue_id"
+      toTable := "letter_issues", toCol := "id"
+      label := "published_in", enforcedFk := false }
+  ]
+
 def siteTableSpecs : List TableSpec :=
   [sitePagesSpec, siteAssetsSpec, siteSettingsSpec, siteMembersSpec]
 
 def allTableSpecs : List TableSpec :=
-  siteTableSpecs ++ [contactSubmissionsSpec, guestbookEntriesSpec] ++ refTableSpecs
+  siteTableSpecs ++ [contactSubmissionsSpec, guestbookEntriesSpec] ++ refTableSpecs ++ slidesTableSpecs ++ lettersTableSpecs
 
 def siteRelations : List TableRelSpec :=
   [ { fromTable := "site_pages", fromCol := "og_image"
@@ -186,7 +260,7 @@ def refRelations : List TableRelSpec :=
       label := "to" }
   ]
 
-def relations : List TableRelSpec := siteRelations ++ refRelations
+def relations : List TableRelSpec := siteRelations ++ refRelations ++ lettersRelations
 
 /-- Canonical TeaCMS ReBAC model (emitted directly to `packages/orbit/src/rebac-models.gen.ts`). -/
 def teacmsModel : ModelSpec :=

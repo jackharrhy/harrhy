@@ -160,6 +160,18 @@
       },
       {
         "tier": "orb",
+        "sqliteScope": "per-site plugin DO SQLite",
+        "label": "SlidesOrb (Live Presentation Decks)",
+        "id": "do:SlidesOrbObject"
+      },
+      {
+        "tier": "orb",
+        "sqliteScope": "per-site plugin DO SQLite",
+        "label": "LettersOrb (Letters Inbox & Published Issues)",
+        "id": "do:LettersOrbObject"
+      },
+      {
+        "tier": "orb",
         "sqliteScope": "singleton DO KV",
         "label": "AuthStoreOrb (OAuth + Magic Links)",
         "id": "do:AuthStoreOrbObject"
@@ -302,6 +314,18 @@
         "to": "do:RefBoardOrbObject",
         "protocol": "do_rpc",
         "label": "Reference boards & link previews",
+        "from": "hub"
+      },
+      {
+        "to": "do:SlidesOrbObject",
+        "protocol": "do_rpc",
+        "label": "Slide decks & live playback",
+        "from": "hub"
+      },
+      {
+        "to": "do:LettersOrbObject",
+        "protocol": "do_rpc",
+        "label": "Letters inbox & published issues",
         "from": "hub"
       },
       {
@@ -1635,6 +1659,258 @@
           "sqlType": "integer",
           "notNull": true,
           "name": "fetched_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": ["slug"],
+      "tsIdent": "slideDecks",
+      "pk": ["id"],
+      "name": "slide_decks",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "slug",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "title",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "draft_json",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "published_json",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "draft_revision",
+          "defaultVal": "1"
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "published_revision",
+          "defaultVal": "1"
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "current_slide_id",
+          "defaultVal": "\"\""
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "alternate_mode",
+          "defaultVal": "0"
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "created_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "updated_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "letterIssues",
+      "pk": ["id"],
+      "name": "letter_issues",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "title",
+          "defaultVal": "\"\""
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "response",
+          "defaultVal": "\"\""
+        },
+        {
+          "tsType": "\"draft\" | \"published\"",
+          "sqlType": "text",
+          "notNull": true,
+          "name": "state",
+          "defaultVal": "\"draft\""
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "created_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "updated_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "published_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "letterSubmissions",
+      "pk": ["id"],
+      "name": "letter_submissions",
+      "indexes": [
+        {
+          "name": "idx_letter_submissions_state",
+          "columns": ["state", "created_at"]
+        },
+        { "name": "idx_letter_submissions_issue", "columns": ["issue_id"] }
+      ],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "author",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "email",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "body",
+          "defaultVal": null
+        },
+        {
+          "tsType": "\"handwritten\" | \"book\" | \"plain\"",
+          "sqlType": "text",
+          "notNull": true,
+          "name": "font_key",
+          "defaultVal": "\"handwritten\""
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "can_publish",
+          "defaultVal": "1"
+        },
+        {
+          "tsType": "\"inbox\" | \"draft\" | \"published\" | \"archived\"",
+          "sqlType": "text",
+          "notNull": true,
+          "name": "state",
+          "defaultVal": "\"inbox\""
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "issue_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "created_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "letterSettings",
+      "pk": ["id"],
+      "name": "letter_settings",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "is_enabled",
+          "defaultVal": "0"
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "updated_at",
           "defaultVal": null
         }
       ]
@@ -7434,6 +7710,282 @@
     {
       "tables": [
         {
+          "uniqueCols": ["slug"],
+          "tsIdent": "slideDecks",
+          "pk": ["id"],
+          "name": "slide_decks",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "slug",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "title",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "draft_json",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "published_json",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "draft_revision",
+              "defaultVal": "1"
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "published_revision",
+              "defaultVal": "1"
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "current_slide_id",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "alternate_mode",
+              "defaultVal": "0"
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "sourceModule": "TeaCMS",
+      "relations": [],
+      "id": "teacms_slides"
+    },
+    {
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "letterIssues",
+          "pk": ["id"],
+          "name": "letter_issues",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "title",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "response",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": "\"draft\" | \"published\"",
+              "sqlType": "text",
+              "notNull": true,
+              "name": "state",
+              "defaultVal": "\"draft\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "published_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "letterSubmissions",
+          "pk": ["id"],
+          "name": "letter_submissions",
+          "indexes": [
+            {
+              "name": "idx_letter_submissions_state",
+              "columns": ["state", "created_at"]
+            },
+            { "name": "idx_letter_submissions_issue", "columns": ["issue_id"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "author",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "email",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "body",
+              "defaultVal": null
+            },
+            {
+              "tsType": "\"handwritten\" | \"book\" | \"plain\"",
+              "sqlType": "text",
+              "notNull": true,
+              "name": "font_key",
+              "defaultVal": "\"handwritten\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "can_publish",
+              "defaultVal": "1"
+            },
+            {
+              "tsType": "\"inbox\" | \"draft\" | \"published\" | \"archived\"",
+              "sqlType": "text",
+              "notNull": true,
+              "name": "state",
+              "defaultVal": "\"inbox\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "issue_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "letterSettings",
+          "pk": ["id"],
+          "name": "letter_settings",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "is_enabled",
+              "defaultVal": "0"
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "sourceModule": "TeaCMS",
+      "relations": [
+        {
+          "toTable": "letter_issues",
+          "toCol": "id",
+          "label": "published_in",
+          "fromTable": "letter_submissions",
+          "fromCol": "issue_id",
+          "enforcedFk": false,
+          "cardinality": "oneToMany"
+        }
+      ],
+      "id": "teacms_letters"
+    },
+    {
+      "tables": [
+        {
           "uniqueCols": [],
           "tsIdent": "telemetryEvents",
           "pk": ["id"],
@@ -12974,6 +13526,15 @@
       "cardinality": "oneToMany"
     },
     {
+      "toTable": "letter_issues",
+      "toCol": "id",
+      "label": "published_in",
+      "fromTable": "letter_submissions",
+      "fromCol": "issue_id",
+      "enforcedFk": false,
+      "cardinality": "oneToMany"
+    },
+    {
       "toTable": "source_policies",
       "toCol": "service",
       "label": "governed_by_policy",
@@ -14704,6 +15265,316 @@
       "jobs": [],
       "instancing": { "kind": "custom" },
       "doc": "Persists JSON Canvas 1.0 reference boards, nodes, edges, and fetched OpenGraph link previews.",
+      "cliCommand": null,
+      "cliAliases": [],
+      "className": "PluginOrbObject",
+      "callable": true,
+      "binding": "PLUGIN_ORBS"
+    },
+    {
+      "worker": "hub",
+      "watchdog": false,
+      "tsModule": "./orbs/plugin-orb.ts",
+      "tickMs": 0,
+      "telemetryId": "plugin.slides",
+      "tables": [
+        {
+          "uniqueCols": ["slug"],
+          "tsIdent": "slideDecks",
+          "pk": ["id"],
+          "name": "slide_decks",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "slug",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "title",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "draft_json",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "published_json",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "draft_revision",
+              "defaultVal": "1"
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "published_revision",
+              "defaultVal": "1"
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "current_slide_id",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "alternate_mode",
+              "defaultVal": "0"
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "stubFn": null,
+      "sqliteScope": "per-site plugin DO SQLite",
+      "schedule": "none",
+      "relations": [],
+      "pluginId": "slides",
+      "nodeId": "do:SlidesOrbObject",
+      "label": "SlidesOrb (Live Presentation Decks)",
+      "jobs": [],
+      "instancing": { "kind": "custom" },
+      "doc": "Stores per-site presentation decks (draft, published snapshot, and live presenter playback cursor).",
+      "cliCommand": null,
+      "cliAliases": [],
+      "className": "PluginOrbObject",
+      "callable": true,
+      "binding": "PLUGIN_ORBS"
+    },
+    {
+      "worker": "hub",
+      "watchdog": false,
+      "tsModule": "./orbs/plugin-orb.ts",
+      "tickMs": 0,
+      "telemetryId": "plugin.letters",
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "letterIssues",
+          "pk": ["id"],
+          "name": "letter_issues",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "title",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "response",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": "\"draft\" | \"published\"",
+              "sqlType": "text",
+              "notNull": true,
+              "name": "state",
+              "defaultVal": "\"draft\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "published_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "letterSubmissions",
+          "pk": ["id"],
+          "name": "letter_submissions",
+          "indexes": [
+            {
+              "name": "idx_letter_submissions_state",
+              "columns": ["state", "created_at"]
+            },
+            { "name": "idx_letter_submissions_issue", "columns": ["issue_id"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "author",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "email",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "body",
+              "defaultVal": null
+            },
+            {
+              "tsType": "\"handwritten\" | \"book\" | \"plain\"",
+              "sqlType": "text",
+              "notNull": true,
+              "name": "font_key",
+              "defaultVal": "\"handwritten\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "can_publish",
+              "defaultVal": "1"
+            },
+            {
+              "tsType": "\"inbox\" | \"draft\" | \"published\" | \"archived\"",
+              "sqlType": "text",
+              "notNull": true,
+              "name": "state",
+              "defaultVal": "\"inbox\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "issue_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "letterSettings",
+          "pk": ["id"],
+          "name": "letter_settings",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "is_enabled",
+              "defaultVal": "0"
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "stubFn": null,
+      "sqliteScope": "per-site plugin DO SQLite",
+      "schedule": "none",
+      "relations": [
+        {
+          "toTable": "letter_issues",
+          "toCol": "id",
+          "label": "published_in",
+          "fromTable": "letter_submissions",
+          "fromCol": "issue_id",
+          "enforcedFk": false,
+          "cardinality": "oneToMany"
+        }
+      ],
+      "pluginId": "letters",
+      "nodeId": "do:LettersOrbObject",
+      "label": "LettersOrb (Letters Inbox & Published Issues)",
+      "jobs": [],
+      "instancing": { "kind": "custom" },
+      "doc": "Stores reader correspondence submissions, private editorial inbox, and published grouped replies.",
       "cliCommand": null,
       "cliAliases": [],
       "className": "PluginOrbObject",

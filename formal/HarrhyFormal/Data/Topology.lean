@@ -76,6 +76,8 @@ def baseEdges : List ServiceEdge :=
   , { fromId := "hub", toId := "do:SiteOrbObject", protocol := "do_rpc", label := "TeaCMS pages, assets, members" }
   , { fromId := "hub", toId := "do:ContactFormOrbObject", protocol := "do_rpc", label := "Contact submissions" }
   , { fromId := "hub", toId := "do:RefBoardOrbObject", protocol := "do_rpc", label := "Reference boards & link previews" }
+  , { fromId := "hub", toId := "do:SlidesOrbObject", protocol := "do_rpc", label := "Slide decks & live playback" }
+  , { fromId := "hub", toId := "do:LettersOrbObject", protocol := "do_rpc", label := "Letters inbox & published issues" }
   , { fromId := "hub", toId := "do:GuestbookOrbObject", protocol := "do_rpc", label := "Guestbook entries" }
   , { fromId := "hub", toId := "do:HarbourOrbObject", protocol := "do_rpc", label := "Jobs, entities, events, news, ReBAC, audit" }
   , { fromId := "hub", toId := "do:AuthStoreOrbObject", protocol := "do_rpc", label := "Sessions, invite magic links, DID map" }

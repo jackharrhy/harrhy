@@ -11,7 +11,16 @@ import {
 import { reveal, type HubContext } from "../context.ts";
 import { timingSafeEqualString } from "../legacy-password.ts";
 import { warnCurrentLog } from "../logging.ts";
-import type { GuestbookEntryRow } from "../plugins/registry.tsx";
+import type {
+  GuestbookEntryRow,
+  PublicLettersData,
+  SlideDeckRow,
+} from "../plugins/registry.tsx";
+import type {
+  LetterIssueRow,
+  LetterSettingsView,
+  LetterSubmissionRow,
+} from "../plugins/letters/orb.ts";
 import { buildNoteIndex, canonicalRouteId } from "../shared/garden.ts";
 import {
   getSiteKit,
@@ -428,6 +437,27 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
           .readViews();
         guestbookEntries = (gbViews.entries as GuestbookEntryRow[]) ?? [];
       }
+      let slideDecks: SlideDeckRow[] | undefined;
+      if (plugins.some((p) => p.id === "slides")) {
+        const slideViews = await hub.plugins
+          .getClient(props.siteId, "slides")
+          .readViews();
+        slideDecks = (slideViews.decks as SlideDeckRow[]) ?? [];
+      }
+      let letters: PublicLettersData | undefined;
+      if (plugins.some((p) => p.id === "letters")) {
+        const letterViews = await hub.plugins
+          .getClient(props.siteId, "letters")
+          .readViews();
+        letters = {
+          settings: (letterViews.settings as LetterSettingsView) ?? {
+            is_enabled: false,
+            updated_at: 0,
+          },
+          issues: (letterViews.issues as LetterIssueRow[]) ?? [],
+          submissions: (letterViews.submissions as LetterSubmissionRow[]) ?? [],
+        };
+      }
       const res = await renderHtml(
         <StandaloneSitePage
           site={getSiteKit(props.siteId)}
@@ -440,6 +470,8 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
           linkBase=""
           searchParams={props.url.searchParams}
           guestbookEntries={guestbookEntries}
+          slideDecks={slideDecks}
+          letters={letters}
         />,
       );
       if (pageNeedsCrossOriginIsolation(matched.content, plugins)) {

@@ -16,11 +16,13 @@ export interface SiteFeatures {
   obsidianSync: boolean;
 }
 
-export const KNOWN_SITE_IDS = ["jack", "andrew", "luke"] as const;
+export const KNOWN_SITE_IDS = ["jack", "andrew", "luke", "steve"] as const;
 export type HubSiteId = (typeof KNOWN_SITE_IDS)[number];
 
 export function parseHubSiteId(raw: string | undefined): HubSiteId | null {
-  if (raw === "jack" || raw === "andrew" || raw === "luke") return raw;
+  if (raw === "jack" || raw === "andrew" || raw === "luke" || raw === "steve") {
+    return raw;
+  }
   return null;
 }
 
@@ -127,11 +129,31 @@ const SITE_KITS: Record<SiteKit["id"], SiteKit> = {
       obsidianSync: false,
     },
   },
+  steve: {
+    id: "steve",
+    name: "Letters to Steve",
+    domain: canonicalSiteDomain("hub:steve"),
+    collection: "site.steve.page",
+    defaultQuotaBytes: 250 * 1024 * 1024, // 250 MB
+    background: "#faf6ee",
+    ink: "#1f1a16",
+    accent: "#8c4a27",
+    fontStylesheets: [
+      "https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=EB+Garamond:ital,wght@0,400..600;1,400..600&display=swap",
+    ],
+    features: {
+      adornments: false,
+      riso: false,
+      sidebarNav: false,
+      obsidianSync: false,
+    },
+  },
 };
 
 export function getSiteKit(id: string | undefined): SiteKit {
   if (id === "andrew") return SITE_KITS.andrew;
   if (id === "luke") return SITE_KITS.luke;
+  if (id === "steve") return SITE_KITS.steve;
   return SITE_KITS.jack;
 }
 

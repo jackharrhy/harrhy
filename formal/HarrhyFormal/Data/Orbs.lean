@@ -56,6 +56,17 @@ def allOrbs : List OrbSpec :=
       doc := "Persists JSON Canvas 1.0 reference boards, nodes, edges, and fetched OpenGraph link previews."
       tables := TeaCMS.refTableSpecs
       relations := TeaCMS.refRelations }
+  , { nodeId := "do:SlidesOrbObject", telemetryId := "plugin.slides", pluginId := some "slides", label := "SlidesOrb (Live Presentation Decks)"
+      className := "PluginOrbObject", binding := "PLUGIN_ORBS", worker := "hub", tsModule := "./orbs/plugin-orb.ts"
+      instancing := .custom, sqliteScope := "per-site plugin DO SQLite"
+      doc := "Stores per-site presentation decks (draft, published snapshot, and live presenter playback cursor)."
+      tables := TeaCMS.slidesTableSpecs }
+  , { nodeId := "do:LettersOrbObject", telemetryId := "plugin.letters", pluginId := some "letters", label := "LettersOrb (Letters Inbox & Published Issues)"
+      className := "PluginOrbObject", binding := "PLUGIN_ORBS", worker := "hub", tsModule := "./orbs/plugin-orb.ts"
+      instancing := .custom, sqliteScope := "per-site plugin DO SQLite"
+      doc := "Stores reader correspondence submissions, private editorial inbox, and published grouped replies."
+      tables := TeaCMS.lettersTableSpecs
+      relations := TeaCMS.lettersRelations }
   , { nodeId := "do:AuthStoreOrbObject", telemetryId := "auth", label := "AuthStoreOrb (OAuth + Magic Links)"
       className := "AuthStoreOrbObject", binding := "AUTH_STORE", worker := "hub", tsModule := "./orbs/auth-store-orb.ts"
       instancing := .singleton "default", stubFn := some "getAuthStoreStub"
@@ -208,6 +219,8 @@ def allSchemas : List DomainSchema :=
   , { id := "teacms_contact_form", sourceModule := "TeaCMS", tables := [TeaCMS.contactSubmissionsSpec], relations := [] }
   , { id := "teacms_guestbook", sourceModule := "TeaCMS", tables := [TeaCMS.guestbookEntriesSpec], relations := [] }
   , { id := "teacms_ref", sourceModule := "TeaCMS", tables := TeaCMS.refTableSpecs, relations := TeaCMS.refRelations }
+  , { id := "teacms_slides", sourceModule := "TeaCMS", tables := TeaCMS.slidesTableSpecs, relations := [] }
+  , { id := "teacms_letters", sourceModule := "TeaCMS", tables := TeaCMS.lettersTableSpecs, relations := TeaCMS.lettersRelations }
   , { id := "telemetry", sourceModule := "Telemetry", tables := Telemetry.tableSpecs, relations := Telemetry.relations }
   , { id := "harbour", sourceModule := "Harbour", tables := Harbour.tableSpecs, relations := Harbour.relations }
   , { id := "plow", sourceModule := "Plow", tables := Plow.tableSpecs, relations := Plow.relations }

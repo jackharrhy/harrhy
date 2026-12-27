@@ -551,6 +551,218 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     jobs: [],
   },
   {
+    nodeId: "do:SlidesOrbObject",
+    label: "SlidesOrb (Live Presentation Decks)",
+    className: "PluginOrbObject",
+    binding: "PLUGIN_ORBS",
+    worker: "hub",
+    instancing: {
+      kind: "custom",
+    },
+    sqliteScope: "per-site plugin DO SQLite",
+    telemetryId: "plugin.slides",
+    pluginId: "slides",
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Stores per-site presentation decks (draft, published snapshot, and live presenter playback cursor).",
+    schedule: "none",
+    tables: [
+      {
+        name: "slide_decks",
+        columns: [
+          {
+            name: "id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "slug",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "title",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "draft_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "published_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "draft_revision",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "published_revision",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "current_slide_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "alternate_mode",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [],
+  },
+  {
+    nodeId: "do:LettersOrbObject",
+    label: "LettersOrb (Letters Inbox & Published Issues)",
+    className: "PluginOrbObject",
+    binding: "PLUGIN_ORBS",
+    worker: "hub",
+    instancing: {
+      kind: "custom",
+    },
+    sqliteScope: "per-site plugin DO SQLite",
+    telemetryId: "plugin.letters",
+    pluginId: "letters",
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Stores reader correspondence submissions, private editorial inbox, and published grouped replies.",
+    schedule: "none",
+    tables: [
+      {
+        name: "letter_issues",
+        columns: [
+          {
+            name: "id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "title",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "response",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "state",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "published_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "letter_submissions",
+        columns: [
+          {
+            name: "id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "author",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "email",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "body",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "font_key",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "can_publish",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "state",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "issue_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "letter_settings",
+        columns: [
+          {
+            name: "id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "is_enabled",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [],
+  },
+  {
     nodeId: "do:AuthStoreOrbObject",
     label: "AuthStoreOrb (OAuth + Magic Links)",
     className: "AuthStoreOrbObject",
@@ -4759,6 +4971,8 @@ export type OrbNodeId =
   | "do:ContactFormOrbObject"
   | "do:GuestbookOrbObject"
   | "do:RefBoardOrbObject"
+  | "do:SlidesOrbObject"
+  | "do:LettersOrbObject"
   | "do:AuthStoreOrbObject"
   | "do:HarbourOrbObject"
   | "do:InfraOrbObject"

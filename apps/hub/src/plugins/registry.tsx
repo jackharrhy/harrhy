@@ -17,12 +17,18 @@ import { ContactFormPublic } from "./contact-form/ssr.tsx";
 import { guestbookPlugin } from "./guestbook/index.tsx";
 import { GuestbookOrb, type GuestbookEntryRow } from "./guestbook/orb.ts";
 import { GuestbookPublic } from "./guestbook/ssr.tsx";
+import { lettersPlugin } from "./letters/index.tsx";
+import { LettersOrb } from "./letters/orb.ts";
+import { LettersPublic, type PublicLettersData } from "./letters/ssr.tsx";
 import { refPlugin } from "./ref/index.tsx";
 import { RefOrb } from "./ref/orb.ts";
 import { andrewRisoPlugin } from "./riso/index.tsx";
 import { RisoImagePublic } from "./riso/ssr.tsx";
+import { slidesPlugin } from "./slides/index.tsx";
+import { SlidesOrb, type SlideDeckRow } from "./slides/orb.ts";
+import { SlidesDeckPublic } from "./slides/ssr.tsx";
 
-export type { GuestbookEntryRow };
+export type { GuestbookEntryRow, PublicLettersData, SlideDeckRow };
 
 export const ALL_SITE_PLUGINS: SitePluginDefinition[] = [
   andrewRisoPlugin,
@@ -31,6 +37,8 @@ export const ALL_SITE_PLUGINS: SitePluginDefinition[] = [
   guestbookPlugin,
   eightMbPlugin,
   refPlugin,
+  slidesPlugin,
+  lettersPlugin,
 ];
 
 export const PLUGIN_ORB_BY_ID: Record<
@@ -52,12 +60,24 @@ export const PLUGIN_ORB_BY_ID: Record<
     OrbViewsMap,
     Record<string, OrbMethodDef>
   >,
+  slides: SlidesOrb as unknown as OrbDefinition<
+    any,
+    OrbViewsMap,
+    Record<string, OrbMethodDef>
+  >,
+  letters: LettersOrb as unknown as OrbDefinition<
+    any,
+    OrbViewsMap,
+    Record<string, OrbMethodDef>
+  >,
 };
 
 export interface PublicPluginRenderContext {
   routeId: string;
   searchParams?: URLSearchParams;
   guestbookEntries?: GuestbookEntryRow[];
+  slideDecks?: SlideDeckRow[];
+  letters?: PublicLettersData;
 }
 
 const PUBLIC_PLUGIN_RENDERERS: Readonly<
@@ -72,6 +92,8 @@ const PUBLIC_PLUGIN_RENDERERS: Readonly<
   ContactForm: (props, ctx) => <ContactFormPublic props={props} ctx={ctx} />,
   Guestbook: (props, ctx) => <GuestbookPublic props={props} ctx={ctx} />,
   EightMb: (props) => <EightMbPublic props={props} />,
+  SlidesDeck: (props, ctx) => <SlidesDeckPublic props={props} ctx={ctx} />,
+  Letters: (props, ctx) => <LettersPublic props={props} ctx={ctx} />,
 };
 
 export function PublicPluginComponent(

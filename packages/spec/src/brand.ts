@@ -26,6 +26,7 @@ export const SITE_BRAND_IDS = [
   "hub:jack",
   "hub:andrew",
   "hub:luke",
+  "hub:steve",
 ] as const;
 
 export type SiteBrandId = (typeof SITE_BRAND_IDS)[number];
@@ -137,6 +138,16 @@ export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
     author: "Luke Blackmore",
     healthPath: "/",
   },
+  "hub:steve": {
+    label: "Letters to Steve",
+    emoji: "✉️",
+    color: "#7c5e42",
+    subdomain: "steve",
+    customDomain: "steve-letter-writ.ing",
+    description: "Correspondence and published letters for Steve.",
+    author: "Steve",
+    healthPath: "/",
+  },
 };
 
 const NODE_BRANDS: Readonly<Record<string, Brand>> = {
@@ -215,6 +226,16 @@ const NODE_BRANDS: Readonly<Record<string, Brand>> = {
     label: "RefBoardOrb",
     emoji: "📌",
     color: "#dcc7ab",
+  },
+  "do:SlidesOrbObject": {
+    label: "SlidesOrb",
+    emoji: "📽️",
+    color: "#8e7b6b",
+  },
+  "do:LettersOrbObject": {
+    label: "LettersOrb",
+    emoji: "✉️",
+    color: "#7c5e42",
   },
   "do:AuthStoreOrbObject": {
     label: "AuthStoreOrb",

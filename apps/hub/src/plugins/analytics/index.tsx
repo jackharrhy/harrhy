@@ -29,7 +29,7 @@ export const analyticsPlugin = defineSitePlugin({
   name: "Site Analytics",
   description:
     "Page views, unique visitors, referrers, and Core Web Vitals from Telemetry, without cookies or IP storage.",
-  defaultSites: ["jack", "andrew", "luke"],
+  defaultSites: ["jack", "andrew", "luke", "steve"],
   cms: {
     tabs: [
       {

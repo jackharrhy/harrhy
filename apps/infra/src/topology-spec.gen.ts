@@ -148,6 +148,16 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     tier: "orb",
   },
   {
+    id: "do:SlidesOrbObject",
+    label: "SlidesOrb (Live Presentation Decks)",
+    tier: "orb",
+  },
+  {
+    id: "do:LettersOrbObject",
+    label: "LettersOrb (Letters Inbox & Published Issues)",
+    tier: "orb",
+  },
+  {
     id: "do:AuthStoreOrbObject",
     label: "AuthStoreOrb (OAuth + Magic Links)",
     tier: "orb",
@@ -277,6 +287,18 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     to: "do:RefBoardOrbObject",
     protocol: "do_rpc",
     label: "Reference boards & link previews",
+    from: "hub",
+  },
+  {
+    to: "do:SlidesOrbObject",
+    protocol: "do_rpc",
+    label: "Slide decks & live playback",
+    from: "hub",
+  },
+  {
+    to: "do:LettersOrbObject",
+    protocol: "do_rpc",
+    label: "Letters inbox & published issues",
     from: "hub",
   },
   {

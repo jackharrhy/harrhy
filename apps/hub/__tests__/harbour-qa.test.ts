@@ -916,7 +916,7 @@ test("URL/media sanitization, .ics CRLF guard, ?q= 120-char cap across public/AP
   const homeHtml = await (
     await router.fetch(new Request("https://siliconharbour.dev/"))
   ).text();
-  if (homeHtml.includes("Harbour Engineer #1")) {
+  if (homeHtml.includes("Harbour Engineer #1<")) {
     assert.ok(homeHtml.includes('href="/jobs/job-bulk-1"'));
   }
 

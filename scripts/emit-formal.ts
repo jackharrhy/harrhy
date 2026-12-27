@@ -49,6 +49,11 @@ const SCHEMA_TARGETS: Readonly<Record<string, SchemaTarget>> = {
     "guestbookSchema",
   ),
   teacms_ref: s("apps/hub/src/plugins/ref/schema.gen.ts", "refSchema"),
+  teacms_slides: s("apps/hub/src/plugins/slides/schema.gen.ts", "slidesSchema"),
+  teacms_letters: s(
+    "apps/hub/src/plugins/letters/schema.gen.ts",
+    "lettersSchema",
+  ),
   telemetry: s("apps/infra/src/schema.gen.ts", "telemetrySchema"),
   harbour: s("apps/hub/src/orbs/harbour-schema.gen.ts", "harbourSchema", {
     exportIndividual: false,

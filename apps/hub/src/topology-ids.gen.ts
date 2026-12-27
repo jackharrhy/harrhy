@@ -28,6 +28,8 @@ export const TOPOLOGY_NODE_IDS = [
   "do:ContactFormOrbObject",
   "do:GuestbookOrbObject",
   "do:RefBoardOrbObject",
+  "do:SlidesOrbObject",
+  "do:LettersOrbObject",
   "do:AuthStoreOrbObject",
   "do:HarbourOrbObject",
   "do:InfraOrbObject",

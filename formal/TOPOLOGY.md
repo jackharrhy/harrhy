@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 88 SQLite tables (BCNF), 56 typed intra-Orb relationships (`SqlType`-matched), 58 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 7 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 92 SQLite tables (BCNF), 57 typed intra-Orb relationships (`SqlType`-matched), 60 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 7 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -19,6 +19,8 @@ flowchart LR
     do_ContactFormOrbObject["ContactFormOrb"]
     do_GuestbookOrbObject["GuestbookOrb"]
     do_RefBoardOrbObject["RefBoardOrb (Reference Boards, Link Previews)"]
+    do_SlidesOrbObject["SlidesOrb (Live Presentation Decks)"]
+    do_LettersOrbObject["LettersOrb (Letters Inbox & Published Issues)"]
     do_AuthStoreOrbObject["AuthStoreOrb (OAuth + Magic Links)"]
     do_HarbourOrbObject["HarbourOrb (Silicon Harbour)"]
     do_InfraOrbObject["InfraOrb"]
@@ -66,6 +68,8 @@ flowchart LR
   hub -->|"do_rpc: TeaCMS pages, assets, members"| do_SiteOrbObject
   hub -->|"do_rpc: Contact submissions"| do_ContactFormOrbObject
   hub -->|"do_rpc: Reference boards & link previews"| do_RefBoardOrbObject
+  hub -->|"do_rpc: Slide decks & live playback"| do_SlidesOrbObject
+  hub -->|"do_rpc: Letters inbox & published issues"| do_LettersOrbObject
   hub -->|"do_rpc: Guestbook entries"| do_GuestbookOrbObject
   hub -->|"do_rpc: Jobs, entities, events, news, ReBAC, audit"| do_HarbourOrbObject
   hub -->|"do_rpc: Sessions, invite magic links, DID map"| do_AuthStoreOrbObject
@@ -180,7 +184,7 @@ flowchart LR
 | `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
 | `do:ArtbinOrbObject`     | `artbin_files.path`                     | `r2:artbin_media`        | R2 / Remote VersityGW object key      | Uploaded Artbin game asset blob                     |
 
-## 3. All 88 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 92 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -499,6 +503,109 @@ Indexes: `idx_ref_edges_board` (board_id)
 | `video_url`   | `TEXT`    | nullable    | —       |
 | `site_name`   | `TEXT`    | NOT NULL    | `""`    |
 | `fetched_at`  | `INTEGER` | NOT NULL    | —       |
+
+### SlidesOrb (Live Presentation Decks) (`do:SlidesOrbObject`) (1 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    SLIDE_DECKS {
+        TEXT id PK
+        TEXT slug UK
+        TEXT title
+        TEXT draft_json
+        TEXT published_json
+        INTEGER draft_revision
+        INTEGER published_revision
+        TEXT current_slide_id
+        INTEGER alternate_mode
+        INTEGER created_at
+        INTEGER updated_at
+    }
+```
+
+#### `slide_decks` (PK: `id`)
+
+| Column               | Type      | Constraints      | Default |
+| -------------------- | --------- | ---------------- | ------- |
+| `id`                 | `TEXT`    | PK               | —       |
+| `slug`               | `TEXT`    | UNIQUE, NOT NULL | —       |
+| `title`              | `TEXT`    | NOT NULL         | —       |
+| `draft_json`         | `TEXT`    | NOT NULL         | —       |
+| `published_json`     | `TEXT`    | NOT NULL         | —       |
+| `draft_revision`     | `INTEGER` | NOT NULL         | `1`     |
+| `published_revision` | `INTEGER` | NOT NULL         | `1`     |
+| `current_slide_id`   | `TEXT`    | NOT NULL         | `""`    |
+| `alternate_mode`     | `INTEGER` | NOT NULL         | `0`     |
+| `created_at`         | `INTEGER` | NOT NULL         | —       |
+| `updated_at`         | `INTEGER` | NOT NULL         | —       |
+
+### LettersOrb (Letters Inbox & Published Issues) (`do:LettersOrbObject`) (3 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    LETTER_ISSUES {
+        TEXT id PK
+        TEXT title
+        TEXT response
+        TEXT state
+        INTEGER created_at
+        INTEGER updated_at
+        INTEGER published_at
+    }
+    LETTER_SUBMISSIONS {
+        TEXT id PK
+        TEXT author
+        TEXT email
+        TEXT body
+        TEXT font_key
+        INTEGER can_publish
+        TEXT state
+        TEXT issue_id
+        INTEGER created_at
+    }
+    LETTER_SETTINGS {
+        TEXT id PK
+        INTEGER is_enabled
+        INTEGER updated_at
+    }
+    LETTER_ISSUES ||--o{ LETTER_SUBMISSIONS : "published_in"
+```
+
+#### `letter_issues` (PK: `id`)
+
+| Column         | Type             | Constraints   | Default  |
+| -------------- | ---------------- | ------------- | -------- |
+| `id`           | `TEXT`           | PK            | —        |
+| `title`        | `TEXT`           | NOT NULL      | `""`     |
+| `response`     | `TEXT`           | NOT NULL      | `""`     |
+| `state`        | `TEXT` (`"draft" | "published"`) | NOT NULL | `"draft"` |
+| `created_at`   | `INTEGER`        | NOT NULL      | —        |
+| `updated_at`   | `INTEGER`        | NOT NULL      | —        |
+| `published_at` | `INTEGER`        | nullable      | —        |
+
+#### `letter_submissions` (PK: `id`)
+
+Indexes: `idx_letter_submissions_state` (state, created_at); `idx_letter_submissions_issue` (issue_id)
+
+| Column        | Type                   | Constraints | Default     |
+| ------------- | ---------------------- | ----------- | ----------- |
+| `id`          | `TEXT`                 | PK          | —           |
+| `author`      | `TEXT`                 | NOT NULL    | —           |
+| `email`       | `TEXT`                 | nullable    | —           |
+| `body`        | `TEXT`                 | NOT NULL    | —           |
+| `font_key`    | `TEXT` (`"handwritten" | "book"      | "plain"`)   | NOT NULL     | `"handwritten"` |
+| `can_publish` | `INTEGER`              | NOT NULL    | `1`         |
+| `state`       | `TEXT` (`"inbox"       | "draft"     | "published" | "archived"`) | NOT NULL        | `"inbox"` |
+| `issue_id`    | `TEXT`                 | nullable    | —           |
+| `created_at`  | `INTEGER`              | NOT NULL    | —           |
+
+#### `letter_settings` (PK: `id`)
+
+| Column       | Type      | Constraints | Default |
+| ------------ | --------- | ----------- | ------- |
+| `id`         | `TEXT`    | PK          | —       |
+| `is_enabled` | `INTEGER` | NOT NULL    | `0`     |
+| `updated_at` | `INTEGER` | NOT NULL    | —       |
 
 ### HarbourOrb (Silicon Harbour) (`do:HarbourOrbObject`) (13 tables — BCNF verified)
 

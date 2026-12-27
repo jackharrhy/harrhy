@@ -19,6 +19,8 @@ import {
 import {
   PublicPluginComponent,
   type GuestbookEntryRow,
+  type PublicLettersData,
+  type SlideDeckRow,
 } from "../plugins/registry.tsx";
 import { GardenPreview } from "./garden.tsx";
 
@@ -36,6 +38,8 @@ export function SitePreview(
     origin: string;
     searchParams?: URLSearchParams;
     guestbookEntries?: GuestbookEntryRow[];
+    slideDecks?: SlideDeckRow[];
+    letters?: PublicLettersData;
   }>,
 ) {
   return () => {
@@ -56,6 +60,8 @@ export function SitePreview(
             routeId,
             searchParams: props.searchParams,
             guestbookEntries: props.guestbookEntries,
+            slideDecks: props.slideDecks,
+            letters: props.letters,
           }}
         />
       ),
@@ -160,6 +166,73 @@ export function SitePreview(
               <article className="prose">{renderedBody}</article>
             </main>
           </div>
+        </div>
+      );
+    }
+
+    if (props.site.id === "steve") {
+      const navItems = props.allNotes.map((n) => ({
+        text: n.title,
+        slug: getNoteRouteId(n),
+      }));
+      return (
+        <div
+          mix={css({
+            maxWidth: "46rem",
+            margin: "0 auto",
+            padding: "2rem 1.25rem 4rem",
+            fontFamily: "'EB Garamond', Georgia, serif",
+            lineHeight: 1.65,
+            "& header": {
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "baseline",
+              flexWrap: "wrap",
+              gap: "1rem",
+              paddingBottom: "1rem",
+              marginBottom: "2rem",
+              borderBottom: "1px solid currentColor",
+            },
+            "& header a": {
+              color: "inherit",
+              textDecoration: "none",
+            },
+            "& nav": {
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "1rem",
+              fontSize: "0.95rem",
+            },
+            "& nav a[aria-current='page']": {
+              textDecoration: "underline",
+              textUnderlineOffset: "3px",
+            },
+          })}
+        >
+          <header>
+            <a href={pageHref("home")}>
+              <strong>{props.site.name}</strong>
+            </a>
+            {navItems.length > 1 && (
+              <nav aria-label="Main navigation">
+                {navItems.map((item) => {
+                  const slug = item.slug || "home";
+                  return (
+                    <a
+                      key={slug}
+                      href={pageHref(slug)}
+                      aria-current={routeId === slug ? "page" : undefined}
+                    >
+                      {item.text}
+                    </a>
+                  );
+                })}
+              </nav>
+            )}
+          </header>
+          <main id="content">
+            <article className="prose">{renderedBody}</article>
+          </main>
         </div>
       );
     }
@@ -299,6 +372,8 @@ export function StandaloneSitePage(
     linkBase: string;
     searchParams?: URLSearchParams;
     guestbookEntries?: GuestbookEntryRow[];
+    slideDecks?: SlideDeckRow[];
+    letters?: PublicLettersData;
   }>,
 ) {
   return () => {
@@ -313,6 +388,8 @@ export function StandaloneSitePage(
       linkBase,
       searchParams,
       guestbookEntries,
+      slideDecks,
+      letters,
     } = handle.props;
     const themeVars = themeTokens ? siteThemeCssVars(themeTokens) : {};
     const bodyStyle = Object.keys(themeVars).length > 0 ? themeVars : undefined;
@@ -360,6 +437,8 @@ export function StandaloneSitePage(
             origin=""
             searchParams={searchParams}
             guestbookEntries={guestbookEntries}
+            slideDecks={slideDecks}
+            letters={letters}
           />
         </body>
       </html>
