@@ -15,6 +15,7 @@ export const HUB_PROSE_COMPONENT_RENDERERS: Record<
   ProseComponentRenderer
 > = {
   ...CORE_PROSE_COMPONENT_RENDERERS,
+  Image: renderRisoImageNode,
   RisoImage: renderRisoImageNode,
   ContactForm: createPluginCardNodeRenderer({
     title: "Contact Form",
@@ -47,6 +48,27 @@ export const HUB_PROSE_COMPONENT_RENDERERS: Record<
         fallback: "8",
         normalize: (val) => val.trim() || "8",
       },
+    ],
+  }),
+  Letters: createPluginCardNodeRenderer({
+    title: "Letters Board & Dialog",
+    subtitle:
+      "Shows the write-to-steve button & dialog (when open) plus published replies",
+    fields: [
+      { label: "Dialog heading", prop: "heading", fallback: "dear steve," },
+      {
+        label: "Button label",
+        prop: "buttonLabel",
+        fallback: "write to steve",
+      },
+    ],
+  }),
+  SlidesDeck: createPluginCardNodeRenderer({
+    title: "Slides Deck",
+    subtitle: "Embeds a published slide deck with link to fullscreen view",
+    fields: [
+      { label: "Deck slug", prop: "slug", fallback: "" },
+      { label: "Title override (optional)", prop: "title", fallback: "" },
     ],
   }),
 };

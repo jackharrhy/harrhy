@@ -16,6 +16,7 @@ export type ProseFormatCommand =
   | "clear-style";
 
 const COMPONENT_DEFAULTS: Record<string, Record<string, string>> = {
+  Image: { src: "", alt: "", caption: "" },
   YouTube: { id: "", title: "", credit: "" },
   AudioEmbed: { title: "", url: "", credit: "" },
   Project: {
@@ -401,6 +402,7 @@ export function TeaCmsPageSettings(handle: Handle<TeaCmsPageSettingsProps>) {
             value=""
           >
             <option value="">+ Insert…</option>
+            <option value="Image">Image</option>
             <option value="YouTube">YouTube Video</option>
             <option value="AudioEmbed">Audio Embed</option>
             {isObsidian && (

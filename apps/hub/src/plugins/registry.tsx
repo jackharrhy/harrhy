@@ -89,6 +89,7 @@ const PUBLIC_PLUGIN_RENDERERS: Readonly<
 > = {
   YouTube: (props) => <CoreMediaComponent name="YouTube" props={props} />,
   AudioEmbed: (props) => <CoreMediaComponent name="AudioEmbed" props={props} />,
+  Image: (props) => <RisoImagePublic props={props} />,
   RisoImage: (props) => <RisoImagePublic props={props} />,
   ContactForm: (props, ctx) => <ContactFormPublic props={props} ctx={ctx} />,
   Guestbook: (props, ctx) => <GuestbookPublic props={props} ctx={ctx} />,

@@ -32,6 +32,13 @@ export function encodeProseAssetSrc(raw: string, siteId = "jack"): string {
     const rest = encodeAssetParts(siteMatch[2]!.replace(/^\/+/, ""));
     return `/asset/site/${matchedSite}/${rest}`;
   }
+  if (
+    trimmed.startsWith("/") &&
+    !trimmed.startsWith("//") &&
+    !/^\/asset\//i.test(trimmed)
+  ) {
+    return trimmed;
+  }
   const clean = trimmed.replace(/^\/?asset\//i, "").replace(/^\/+/, "");
   const encoded = encodeAssetParts(clean);
   if (siteId && siteId !== "jack") {
@@ -250,7 +257,7 @@ function renderComponentInnerHtml(
       : "";
     return `${thumb}<div class="prose-project-meta"><div class="prose-project-head"><span class="prose-pill">Project</span><strong>${escapeHtml(props.name || "Untitled project")}</strong></div>${props.description ? `<div class="prose-project-desc">${escapeHtml(props.description)}</div>` : ""}<div class="prose-project-foot">${escapeHtml([props.date, props.link].filter(Boolean).join(" · "))}</div></div><span class="prose-mini-btn">Edit</span>`;
   }
-  if (name === "RisoImage") {
+  if (name === "Image" || name === "RisoImage") {
     const src = props.src ? encodeProseAssetSrc(props.src, siteId) : "";
     const thumb = src
       ? `<img class="prose-project-thumb" src="${escapeHtml(src)}" alt="" loading="lazy" />`
@@ -368,6 +375,22 @@ export function markdownToProseHtml(markdown: string, siteId = "jack"): string {
       continue;
     }
 
+    // Standalone standard Markdown image ![alt](url) -> interactive Image block
+    const mdImgMatch = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(trimmed);
+    if (mdImgMatch) {
+      const alt = mdImgMatch[1]!.trim();
+      const safeSrc = sanitizeProseLinkHref(mdImgMatch[2]!.trim());
+      if (safeSrc) {
+        const props: Record<string, string> = { src: safeSrc };
+        if (alt) props.alt = alt;
+        blocks.push(
+          `<div data-prose-component="true" data-name="Image" data-props="${escapeHtml(JSON.stringify(props))}" class="prose-component prose-component-image">${renderComponentInnerHtml("Image", props, siteId)}</div>`,
+        );
+        i++;
+        continue;
+      }
+    }
+
     // Horizontal rule
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
       blocks.push("<hr />");
@@ -456,6 +479,7 @@ export function markdownToProseHtml(markdown: string, siteId = "jack"): string {
         !cur ||
         cur.startsWith("```") ||
         cur.startsWith("![[") ||
+        /^!\[[^\]]*\]\([^)\s]+\)$/.test(cur) ||
         /^#{1,4}\s+/.test(cur) ||
         /^(-{3,}|\*{3,}|_{3,})$/.test(cur) ||
         cur.startsWith(">") ||

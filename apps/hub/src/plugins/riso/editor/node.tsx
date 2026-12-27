@@ -111,7 +111,7 @@ function RisoImageNodeView(
     const getRisoIndex = () =>
       Array.from(
         document.querySelectorAll<HTMLElement>(
-          "#prose-editor-host .prose-component-risoimage",
+          "#prose-editor-host .prose-component-image, #prose-editor-host .prose-component-risoimage",
         ),
       ).indexOf(dom);
 

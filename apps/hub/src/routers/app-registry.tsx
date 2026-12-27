@@ -224,6 +224,8 @@ const authApp: HubAppModule = {
 
 const cmsApp: HubAppModule = {
   id: "cms",
+  resolveStaticAsset: (p) =>
+    p === "/steve.png" || p === "/rotund.png" ? p : null,
   telemetry: false,
   handle({ request, hub }) {
     return createTeaCmsRouter(buildTeaCmsDeps(hub)).fetch(request);

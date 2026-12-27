@@ -438,19 +438,21 @@ export const proseEditorStyles = css({
     color: tokens.ink,
     cursor: "pointer",
   },
-  "& .prose-component-risoimage": {
+  "& .prose-component-image, & .prose-component-risoimage": {
     border: "none",
     background: "transparent",
     padding: "0.35rem 0",
     margin: "0.5rem 0",
   },
-  "& .prose-component-risoimage[data-align='center']": {
-    display: "flex",
-    justifyContent: "center",
-  },
-  "& .prose-component-risoimage[data-align='center'] .riso-canvas-wrap": {
-    alignItems: "center",
-  },
+  "& .prose-component-image[data-align='center'], & .prose-component-risoimage[data-align='center']":
+    {
+      display: "flex",
+      justifyContent: "center",
+    },
+  "& .prose-component-image[data-align='center'] .riso-canvas-wrap, & .prose-component-risoimage[data-align='center'] .riso-canvas-wrap":
+    {
+      alignItems: "center",
+    },
   "& .riso-canvas-wrap": {
     display: "inline-flex",
     flexDirection: "column",
@@ -466,9 +468,10 @@ export const proseEditorStyles = css({
     borderRadius: "4px",
     transition: "box-shadow 120ms ease",
   },
-  "& .prose-component-risoimage[data-selected='true'] .riso-canvas-stage": {
-    boxShadow: `0 0 0 2px ${tokens.ink}`,
-  },
+  "& .prose-component-image[data-selected='true'] .riso-canvas-stage, & .prose-component-risoimage[data-selected='true'] .riso-canvas-stage":
+    {
+      boxShadow: `0 0 0 2px ${tokens.ink}`,
+    },
   "& .riso-canvas-stage[data-drop-over='true']": {
     boxShadow: "0 0 0 2px #5282d6",
   },
@@ -785,7 +788,7 @@ export const proseEditorStyles = css({
     height: "0.55rem",
     background: tokens.border,
   },
-  "& .prose-component-risoimage[data-options-open='true'] .riso-rotate-wrap, & .riso-rotate-wrap:has([data-dragging='true'])":
+  "& .prose-component-image[data-options-open='true'] .riso-rotate-wrap, & .prose-component-risoimage[data-options-open='true'] .riso-rotate-wrap, & .riso-rotate-wrap:has([data-dragging='true'])":
     {
       opacity: 1,
       pointerEvents: "auto",
