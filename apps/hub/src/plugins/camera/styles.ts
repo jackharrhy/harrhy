@@ -15,7 +15,12 @@ export const cameraHomeStyles = css({
     maxWidth: "32rem",
     textAlign: "left",
   },
-  "& main h1": {
+});
+
+export const cameraHomeProseStyles = css({
+  fontFamily: '"Inter", system-ui, -apple-system, sans-serif',
+  color: "var(--site-ink, #111111)",
+  "& h1": {
     fontSize: "2rem",
     fontWeight: 700,
     margin: "0 0 1.25rem",
@@ -23,29 +28,30 @@ export const cameraHomeStyles = css({
     lineHeight: 1.15,
     color: "var(--site-ink, #111111)",
   },
-  "& main p": {
+  "& p": {
     fontSize: "0.95rem",
     lineHeight: 1.55,
     color: "rgba(17, 17, 17, 0.65)",
     margin: "0 0 1.25rem",
   },
-  "& main ul": {
+  "& ul": {
     display: "flex",
     flexDirection: "column",
     gap: 0,
     margin: 0,
     padding: 0,
+    paddingLeft: 0,
     listStyle: "none",
     borderTop: "1px solid rgba(17, 17, 17, 0.1)",
   },
-  "& main li": {
+  "& li": {
     margin: 0,
     padding: 0,
     fontSize: "1.125rem",
     lineHeight: 1.4,
     borderBottom: "1px solid rgba(17, 17, 17, 0.1)",
   },
-  "& main li a": {
+  "& li a": {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
@@ -56,26 +62,27 @@ export const cameraHomeStyles = css({
     fontWeight: 500,
     transition: "background-color 140ms ease, opacity 140ms ease",
   },
-  "& main li a::after": {
+  "& li a::after": {
     content: '"→"',
     opacity: 0.35,
     transition: "transform 160ms ease, opacity 160ms ease",
   },
-  "& main li a:hover": {
+  "& li a:hover": {
     backgroundColor: "rgba(17, 17, 17, 0.03)",
+    textDecoration: "none",
   },
-  "& main li a:hover::after": {
+  "& li a:hover::after": {
     opacity: 0.9,
     transform: "translateX(3px)",
   },
-  "& main a": {
+  "& a": {
     color: "var(--site-ink, #111111)",
   },
   "@media (max-width: 600px)": {
-    "& main h1": {
+    "& h1": {
       fontSize: "1.65rem",
     },
-    "& main li": {
+    "& li": {
       fontSize: "1rem",
     },
   },

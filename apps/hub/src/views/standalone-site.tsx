@@ -20,6 +20,7 @@ import type { GuestbookEntryRow } from "../plugins/guestbook/orb.ts";
 import {
   cameraDarkroomStyles,
   cameraGalleryStyles,
+  cameraHomeProseStyles,
   cameraHomeStyles,
 } from "../plugins/camera/styles.ts";
 import type { CameraMediaDetail } from "../plugins/camera/ssr.tsx";
@@ -135,7 +136,9 @@ function SitePreview(
           : steveOpenProseStyles
         : props.site.id === "rotund"
           ? rotundProseStyles
-          : undefined;
+          : props.site.id === "camera" && routeId === "home"
+            ? cameraHomeProseStyles
+            : undefined;
     const renderedBody = renderMarkdown(markdown, {
       siteId: props.site.id,
       rootMix: siteRootMix,
