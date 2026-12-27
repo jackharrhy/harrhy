@@ -18,6 +18,7 @@ export default defineConfig({
         rollupOptions: {
           preserveEntrySignatures: "exports-only",
           input: {
+            "telemetry-beacon": "src/client/telemetry-beacon.ts",
             "auth-doodle-client": "src/client/auth-doodle-client.ts",
             "garden-client": "src/client/garden-client.ts",
             "site-editor-client": "src/client/site-editor-client.ts",

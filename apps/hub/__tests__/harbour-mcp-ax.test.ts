@@ -236,7 +236,7 @@ test("injectTelemetryBeacon is auto opt-in for HTML 200 and respects opt-out", a
     }),
   );
   const injectedBody = await injected.text();
-  assert.match(injectedBody, /\/_telemetry\/beacon\.js/);
+  assert.match(injectedBody, /\/assets\/telemetry-beacon\.js/);
 
   // Explicit header opt-out
   const optedOutHeader = await injectTelemetryBeacon(

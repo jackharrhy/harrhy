@@ -3,7 +3,7 @@ import { get, post, route } from "remix/routes";
 import { isDevLocalPds, resolveHostTarget, type HubEnv } from "../env.ts";
 import { parseHubSiteId } from "../shared/sites.ts";
 import { serveR2SiteAsset } from "../site-adapter.ts";
-import { clientAddress, TELEMETRY_BEACON_JS } from "../telemetry-enrichment.ts";
+import { clientAddress } from "../telemetry-enrichment.ts";
 import { HUB_APPS } from "./app-registry.tsx";
 
 const VITALS_RATE_LIMIT_MAX = 120;
@@ -166,7 +166,6 @@ function rateLimitExceededResponse(): Response {
 
 const edgeRoutes = route({
   healthz: get("/healthz"),
-  telemetryBeacon: get("/_telemetry/beacon.js"),
   telemetryVitals: post("/_telemetry/vitals"),
   telemetryError: post("/_telemetry/error"),
   telemetryPerf: post("/_telemetry/perf"),
@@ -194,17 +193,6 @@ export function createEdgeRouter(deps: {
         return Response.json({
           ok: true,
           mode: isDevLocalPds(env) ? "dev-pds" : "pds",
-        });
-      },
-
-      telemetryBeacon() {
-        log?.set({ "hub.app": "assets", operation: "hub.telemetry.beacon" });
-        return new Response(TELEMETRY_BEACON_JS, {
-          status: 200,
-          headers: {
-            "Content-Type": "application/javascript; charset=utf-8",
-            "Cache-Control": "public, max-age=86400",
-          },
         });
       },
 

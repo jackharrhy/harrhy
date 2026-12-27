@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Script } from "node:vm";
 import { analyticsPlugin } from "../src/plugins/analytics/index.tsx";
 import {
-  TELEMETRY_BEACON_JS,
   clientAddress,
   computeDailyVisitorHash,
   extractGeoFields,
@@ -99,15 +97,6 @@ test("telemetry enrichment rounds geo coords, classifies UA/bots, and hashes dai
   assert.notEqual(hashA, hashLuke);
   assert.equal(hashA.length, 16);
   assert.ok(!hashA.includes("198.51.100.7"));
-});
-
-test("TELEMETRY_BEACON_JS stays under 3.5 KB and parses cleanly", () => {
-  const bytes = Buffer.byteLength(TELEMETRY_BEACON_JS, "utf8");
-  assert.ok(
-    bytes < 3584,
-    `Expected beacon < 3584 bytes (3.5 KB), got ${bytes}`,
-  );
-  assert.doesNotThrow(() => new Script(TELEMETRY_BEACON_JS));
 });
 
 test("TeaCMS analytics plugin renders per-site KPIs and handles offline Telemetry gracefully", async () => {

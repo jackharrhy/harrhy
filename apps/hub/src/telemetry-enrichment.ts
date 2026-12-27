@@ -424,7 +424,7 @@ export async function fetchSiteAnalyticsFromTelemetry(
 export const TELEMETRY_BEACON_OPT_OUT_HEADER = "X-Telemetry-Beacon";
 
 const TELEMETRY_BEACON_TAG =
-  '<script defer src="/_telemetry/beacon.js"></script>';
+  '<script type="module" src="/assets/telemetry-beacon.js"></script>';
 
 /**
  * Auto opt-in Web Vitals beacon injector for public HTML responses.
@@ -455,7 +455,7 @@ export async function injectTelemetryBeacon(
   const html = await response.text();
   const headers = new Headers(response.headers);
   headers.delete(TELEMETRY_BEACON_OPT_OUT_HEADER);
-  if (html.includes("/_telemetry/beacon.js")) {
+  if (html.includes("/assets/telemetry-beacon.js")) {
     return new Response(html, {
       status: response.status,
       statusText: response.statusText,
@@ -474,5 +474,3 @@ export async function injectTelemetryBeacon(
     headers,
   });
 }
-
-export const TELEMETRY_BEACON_JS = `(function(){var W=window,N=W.navigator||{},R=Math.round,J="application/json";if(N.doNotTrack==="1")return;var lcp=null,inp=null,cls=0,vs=0,ec=0,seen={},pc=0,ext=/(?:chrome|moz|safari(?:-web)?)-extension:\\/\\//i;function S(v){return v==null?"":String(v)}function io(v){return!!v&&typeof v==="object"}function cl(s){return typeof s==="string"?s.split("?")[0].split("#")[0]:""}function pt(){return cl(W.location&&W.location.pathname)||"/"}function vp(){var w=W.innerWidth||0;return w<640?"mobile":w<1024?"tablet":w<1440?"desktop":"wide"}function tx(k,d){var u="/_telemetry/"+k,b=JSON.stringify(d);try{if(N.sendBeacon&&W.Blob&&N.sendBeacon(u,new W.Blob([b],{type:J})))return;if(W.fetch){var p=W.fetch(u,{method:"POST",headers:{"Content-Type":J},body:b,keepalive:!0});if(p&&p.catch)p.catch(function(){});return}if(W.XMLHttpRequest){var x=new W.XMLHttpRequest();x.open("POST",u,!0);x.setRequestHeader("Content-Type",J);x.send(b)}}catch(e){}}function ob(t,fn){try{var o=new W.PerformanceObserver(function(l){var a=l.getEntries();for(var i=0;i<a.length;i++)fn(a[i])});o.observe({type:t,buffered:!0})}catch(e){}}ob("largest-contentful-paint",function(e){lcp=R(e.startTime)});ob("layout-shift",function(e){if(!e.hadRecentInput)cls+=e.value});ob("event",function(e){var d=R(e.duration);if(d>0&&(inp===null||d>inp))inp=d});function sv(){if(vs)return;vs=1;tx("vitals",{path:pt(),viewport:vp(),lcp:lcp,inp:inp,cls:R(cls*1000)/1000})}function on(t,fn,c){if(W.addEventListener)W.addEventListener(t,fn,!!c)}on("visibilitychange",function(){if(W.document&&W.document.visibilityState==="hidden")sv()});on("pagehide",sv);function se(ty,m,sr,ln,co,st,cp){if(ec>=5)return;ty=S(ty||"Error").slice(0,80);m=S(m).slice(0,300);sr=cl(sr).slice(0,300);st=S(st).slice(0,1500);if((!m&&!sr)||m.indexOf("ResizeObserver loop")!==-1||((m==="Script error."||m==="Script error")&&!sr)||ext.test(sr)||(!sr&&(ext.test(st)||ext.test(m))))return;var l=typeof ln==="number"&&ln>=0?Math.floor(ln):null,c=typeof co==="number"&&co>=0?Math.floor(co):null,k=ty+"|"+m+"|"+sr+"|"+(l==null?"":l);if(seen[k])return;seen[k]=1;ec++;var d={path:pt(),viewport:vp(),type:ty,message:m};if(sr)d.source=sr;if(l!=null)d.line=l;if(c!=null)d.col=c;if(st)d.stack=st;if(cp)d.component=S(cp).slice(0,64);tx("error",d)}on("error",function(e){var el=e&&e.target;if(!el||el===W||!el.tagName)return;var tg=S(el.tagName).toUpperCase();if(tg==="SCRIPT"||tg==="VIDEO"||tg==="AUDIO"||(tg==="LINK"&&S(el.rel).toLowerCase().indexOf("stylesheet")!==-1)){var u=el.src||el.href||"";if(u)se("ResourceError","Failed to load "+tg.toLowerCase(),u)}},!0);on("error",function(e){if(!e||(e.target&&e.target!==W&&e.target.tagName))return;var r=e.error,o=io(r);se((o&&r.name)||"Error",(o&&r.message)||e.message||S(r),e.filename||"",e.lineno,e.colno,(o&&r.stack)||"")});on("unhandledrejection",function(e){var r=e?e.reason:null,o=io(r),n=o?S(r.name):"",m=o?S(r.message):"";se("UnhandledRejection",o?(n&&m&&n!=="Error"&&m.indexOf(n)!==0?n+": "+m:m||n||"Unhandled rejection"):(r==null?"Unhandled rejection":S(r)),"",null,null,(o&&r.stack)||"")});W.__harrhyReportError=function(r,x){x=x||{};var o=io(r);se(x.type||(o&&r.name)||"Error",o&&r.message?S(r.message):S(r||"Unknown error"),x.source||"",x.line,x.col,(o&&r.stack)||"",x.component)};W.__harrhyReportPerf=function(m){if(pc>=3||!io(m))return;pc++;var d={},k;for(k in m)if(Object.prototype.hasOwnProperty.call(m,k))d[k]=m[k];d.path=cl(m.path)||pt();d.viewport=m.viewport||vp();tx("perf",d)};})();`;

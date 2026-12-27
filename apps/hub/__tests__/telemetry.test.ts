@@ -1,19 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Script, createContext } from "node:vm";
 import {
   createRenderPerfTracker,
   reportClientError,
   type ClientErrorContext,
   type RenderPerfMetric,
 } from "../src/client/client-telemetry.ts";
+import { installTelemetryBeacon } from "../src/client/telemetry-beacon.ts";
 import { checkCsrfOrigin, type HubEnv } from "../src/env.ts";
 import { startInspectWorker } from "../src/plugins/8mb/client/worker-jobs.ts";
 import { createEdgeRouter } from "../src/routers/edge.ts";
-import {
-  TELEMETRY_BEACON_JS,
-  parseUserAgent,
-} from "../src/telemetry-enrichment.ts";
+import { parseUserAgent } from "../src/telemetry-enrichment.ts";
 
 const ERROR_HOOK = "__harrhyReportError";
 const PERF_HOOK = "__harrhyReportPerf";
@@ -67,8 +64,7 @@ function bootBeaconInVm(options?: {
   };
   win.window = win;
 
-  const script = new Script(TELEMETRY_BEACON_JS);
-  script.runInContext(createContext(win));
+  installTelemetryBeacon(win as never);
 
   return {
     get reportError():
@@ -92,15 +88,6 @@ function bootBeaconInVm(options?: {
     },
   };
 }
-
-test("TELEMETRY_BEACON_JS stays under 3.5 KB and parses cleanly", () => {
-  const byteLen = Buffer.byteLength(TELEMETRY_BEACON_JS, "utf8");
-  assert.ok(
-    byteLen < 3584,
-    `Expected TELEMETRY_BEACON_JS < 3584 bytes (3.5 KB), got ${byteLen}`,
-  );
-  assert.doesNotThrow(() => new Script(TELEMETRY_BEACON_JS));
-});
 
 test("parseUserAgent extracts browser major versions, detects IE 11 / MSIE, and preserves backward-compatible browser names", () => {
   assert.deepEqual(
