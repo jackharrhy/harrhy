@@ -32,7 +32,16 @@ const eightMbHostStyles = css({
   colorScheme: "light dark",
   width: "100%",
   minHeight: "100dvh",
+  display: "flex",
+  flexDirection: "column",
+  padding: "24px 0",
+  boxSizing: "border-box",
+  "& .eightmb-app-mount": {
+    width: "100%",
+    margin: "auto 0",
+  },
   "& .workspace": {
+    width: "100%",
     margin: "0 auto",
   },
 });
