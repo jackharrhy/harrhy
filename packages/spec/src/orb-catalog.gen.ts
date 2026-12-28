@@ -1919,6 +1919,131 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
           },
         ],
       },
+      {
+        name: "error_issues",
+        columns: [
+          {
+            name: "fingerprint",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "status",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "service",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "event_kind",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "operation",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "error_type",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "normalized_message",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "sample_message",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "sample_traces_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "occurrence_count",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "regression_count",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "first_seen_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "resolved_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "resolved_commit",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "error_issue_notes",
+        columns: [
+          {
+            name: "id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "fingerprint",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "kind",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "body",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "commit_sha",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "author_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
     ],
     jobs: [],
   },

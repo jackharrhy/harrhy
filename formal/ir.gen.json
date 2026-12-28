@@ -2814,6 +2814,199 @@
       ]
     },
     {
+      "uniqueCols": [],
+      "tsIdent": "errorIssues",
+      "pk": ["fingerprint"],
+      "name": "error_issues",
+      "indexes": [
+        {
+          "name": "idx_error_issues_status_seen",
+          "columns": ["status", "last_seen_at"]
+        },
+        {
+          "name": "idx_error_issues_service_status",
+          "columns": ["service", "status", "last_seen_at"]
+        }
+      ],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "fingerprint",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "status",
+          "defaultVal": "\"open\""
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "service",
+          "defaultVal": "\"\""
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "event_kind",
+          "defaultVal": "\"event\""
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "operation",
+          "defaultVal": "\"\""
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "error_type",
+          "defaultVal": "\"\""
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "normalized_message",
+          "defaultVal": "\"\""
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "sample_message",
+          "defaultVal": "\"\""
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "sample_traces_json",
+          "defaultVal": "\"[]\""
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "occurrence_count",
+          "defaultVal": "1"
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "regression_count",
+          "defaultVal": "0"
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "first_seen_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "last_seen_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "resolved_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "resolved_commit",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "updated_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "errorIssueNotes",
+      "pk": ["id"],
+      "name": "error_issue_notes",
+      "indexes": [
+        {
+          "name": "idx_error_issue_notes_fp",
+          "columns": ["fingerprint", "created_at"]
+        }
+      ],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "fingerprint",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "kind",
+          "defaultVal": "\"note\""
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "body",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "commit_sha",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "author_did",
+          "defaultVal": "\"\""
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "created_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
       "uniqueCols": ["entity_slug"],
       "tsIdent": "harbourEntities",
       "pk": ["entity_id"],
@@ -9935,6 +10128,199 @@
               "defaultVal": "0"
             }
           ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "errorIssues",
+          "pk": ["fingerprint"],
+          "name": "error_issues",
+          "indexes": [
+            {
+              "name": "idx_error_issues_status_seen",
+              "columns": ["status", "last_seen_at"]
+            },
+            {
+              "name": "idx_error_issues_service_status",
+              "columns": ["service", "status", "last_seen_at"]
+            }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "fingerprint",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "status",
+              "defaultVal": "\"open\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "service",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "event_kind",
+              "defaultVal": "\"event\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "operation",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "error_type",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "normalized_message",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "sample_message",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "sample_traces_json",
+              "defaultVal": "\"[]\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "occurrence_count",
+              "defaultVal": "1"
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "regression_count",
+              "defaultVal": "0"
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "last_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "resolved_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "resolved_commit",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "errorIssueNotes",
+          "pk": ["id"],
+          "name": "error_issue_notes",
+          "indexes": [
+            {
+              "name": "idx_error_issue_notes_fp",
+              "columns": ["fingerprint", "created_at"]
+            }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "fingerprint",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "kind",
+              "defaultVal": "\"note\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "body",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "commit_sha",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "author_did",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            }
+          ]
         }
       ],
       "sourceModule": "Telemetry",
@@ -9974,6 +10360,15 @@
           "fromCol": "site_id",
           "enforcedFk": false,
           "cardinality": "manyToMany"
+        },
+        {
+          "toTable": "error_issues",
+          "toCol": "fingerprint",
+          "label": "annotates_issue",
+          "fromTable": "error_issue_notes",
+          "fromCol": "fingerprint",
+          "enforcedFk": false,
+          "cardinality": "oneToMany"
         }
       ],
       "id": "telemetry"
@@ -15884,6 +16279,15 @@
       "cardinality": "manyToMany"
     },
     {
+      "toTable": "error_issues",
+      "toCol": "fingerprint",
+      "label": "annotates_issue",
+      "fromTable": "error_issue_notes",
+      "fromCol": "fingerprint",
+      "enforcedFk": false,
+      "cardinality": "oneToMany"
+    },
+    {
       "toTable": "entities",
       "toCol": "entity_id",
       "label": "subject",
@@ -19739,6 +20143,199 @@
               "defaultVal": "0"
             }
           ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "errorIssues",
+          "pk": ["fingerprint"],
+          "name": "error_issues",
+          "indexes": [
+            {
+              "name": "idx_error_issues_status_seen",
+              "columns": ["status", "last_seen_at"]
+            },
+            {
+              "name": "idx_error_issues_service_status",
+              "columns": ["service", "status", "last_seen_at"]
+            }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "fingerprint",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "status",
+              "defaultVal": "\"open\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "service",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "event_kind",
+              "defaultVal": "\"event\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "operation",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "error_type",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "normalized_message",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "sample_message",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "sample_traces_json",
+              "defaultVal": "\"[]\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "occurrence_count",
+              "defaultVal": "1"
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "regression_count",
+              "defaultVal": "0"
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "last_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "resolved_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "resolved_commit",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "errorIssueNotes",
+          "pk": ["id"],
+          "name": "error_issue_notes",
+          "indexes": [
+            {
+              "name": "idx_error_issue_notes_fp",
+              "columns": ["fingerprint", "created_at"]
+            }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "fingerprint",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "kind",
+              "defaultVal": "\"note\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "body",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "commit_sha",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "author_did",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            }
+          ]
         }
       ],
       "stubFn": null,
@@ -19780,6 +20377,15 @@
           "fromCol": "site_id",
           "enforcedFk": false,
           "cardinality": "manyToMany"
+        },
+        {
+          "toTable": "error_issues",
+          "toCol": "fingerprint",
+          "label": "annotates_issue",
+          "fromTable": "error_issue_notes",
+          "fromCol": "fingerprint",
+          "enforcedFk": false,
+          "cardinality": "oneToMany"
         }
       ],
       "pluginId": null,

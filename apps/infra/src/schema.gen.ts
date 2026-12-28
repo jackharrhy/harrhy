@@ -167,6 +167,52 @@ export const analyticsDailyTotals = sqliteTable(
   (table) => [primaryKey({ columns: [table.day_utc, table.site_id] })],
 );
 
+export const errorIssues = sqliteTable(
+  "error_issues",
+  {
+    fingerprint: text("fingerprint").primaryKey(),
+    status: text("status").notNull().default("open"),
+    service: text("service").notNull().default(""),
+    event_kind: text("event_kind").notNull().default("event"),
+    operation: text("operation").notNull().default(""),
+    error_type: text("error_type").notNull().default(""),
+    normalized_message: text("normalized_message").notNull().default(""),
+    sample_message: text("sample_message").notNull().default(""),
+    sample_traces_json: text("sample_traces_json").notNull().default("[]"),
+    occurrence_count: integer("occurrence_count").notNull().default(1),
+    regression_count: integer("regression_count").notNull().default(0),
+    first_seen_at: integer("first_seen_at").notNull(),
+    last_seen_at: integer("last_seen_at").notNull(),
+    resolved_at: integer("resolved_at"),
+    resolved_commit: text("resolved_commit"),
+    updated_at: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_error_issues_status_seen").on(table.status, table.last_seen_at),
+    index("idx_error_issues_service_status").on(
+      table.service,
+      table.status,
+      table.last_seen_at,
+    ),
+  ],
+);
+
+export const errorIssueNotes = sqliteTable(
+  "error_issue_notes",
+  {
+    id: text("id").primaryKey(),
+    fingerprint: text("fingerprint").notNull(),
+    kind: text("kind").notNull().default("note"),
+    body: text("body").notNull(),
+    commit_sha: text("commit_sha"),
+    author_did: text("author_did").notNull().default(""),
+    created_at: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("idx_error_issue_notes_fp").on(table.fingerprint, table.created_at),
+  ],
+);
+
 export const telemetrySchema = {
   telemetryEvents,
   telemetryArchives,
@@ -177,4 +223,6 @@ export const telemetrySchema = {
   analyticsHourly,
   analyticsDailyVisitors,
   analyticsDailyTotals,
+  errorIssues,
+  errorIssueNotes,
 };

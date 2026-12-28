@@ -11,6 +11,18 @@ import {
   type TableRows,
 } from "@harrhy/orbit/inspect";
 import type { TelemetryEventRow } from "./otlp.ts";
+import type {
+  AddIssueNoteInput,
+  BackfillIssuesResult,
+  BulkTriageIssuesInput,
+  BulkTriageResult,
+  ErrorIssueDetailResult,
+  ErrorIssueListFilters,
+  ErrorIssueListResult,
+  ErrorIssueNoteRow,
+  TriageIssueInput,
+  TriageIssueResult,
+} from "./issues.ts";
 import {
   createTelemetryStore,
   TelemetryOrb,
@@ -175,6 +187,34 @@ export class InfraOrbObject extends DurableObject<TelemetryEnv> {
 
   async getVisitorPlaces(sinceMs: number): Promise<VisitorPlace[]> {
     return this.store.getVisitorPlaces(sinceMs);
+  }
+
+  async listIssues(
+    filters?: ErrorIssueListFilters,
+  ): Promise<ErrorIssueListResult> {
+    return this.store.listIssues(filters);
+  }
+
+  async getIssue(fingerprint: string): Promise<ErrorIssueDetailResult> {
+    return this.store.getIssue(fingerprint);
+  }
+
+  async triageIssue(input: TriageIssueInput): Promise<TriageIssueResult> {
+    return this.store.triageIssue(input);
+  }
+
+  async bulkTriageIssues(
+    input: BulkTriageIssuesInput,
+  ): Promise<BulkTriageResult> {
+    return this.store.bulkTriageIssues(input);
+  }
+
+  async addIssueNote(input: AddIssueNoteInput): Promise<ErrorIssueNoteRow> {
+    return this.store.addIssueNote(input);
+  }
+
+  async backfillIssues(sinceMs?: number): Promise<BackfillIssuesResult> {
+    return this.store.backfillIssues(sinceMs);
   }
 
   async alarm(): Promise<void> {

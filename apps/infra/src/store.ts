@@ -42,6 +42,7 @@ import {
   type Place,
 } from "./geo.ts";
 import type { Mmdb } from "./mmdb.ts";
+import { createErrorIssuesStore } from "./issues.ts";
 import type { TelemetryEventRow } from "./otlp.ts";
 import {
   analyticsDailyTotals,
@@ -759,6 +760,9 @@ export function createTelemetryStore<TPrincipal = unknown>(
   },
 ) {
   const db = runtime.db;
+  const issuesStore = createErrorIssuesStore(db, () =>
+    runtime.ensureMigrated(),
+  );
   let inFlightFlush: Promise<TelemetryFlushResult> | null = null;
   const defaultGear: TelemetryGear =
     options?.defaultGear ?? TELEMETRYGEAR_INITIAL_STATE;
@@ -1329,6 +1333,9 @@ export function createTelemetryStore<TPrincipal = unknown>(
         accepted += inserted.length;
         if (ev.service) seenServices.add(ev.service);
         rollupAnalyticsEvent(ev);
+        if (ev.outcome === "error") {
+          issuesStore.recordErrorEvent(ev, now);
+        }
         const pulse = rowToPulse(ev);
         if (pulse) pulses.push(pulse);
       }
@@ -3052,5 +3059,11 @@ export function createTelemetryStore<TPrincipal = unknown>(
     setSourcePolicy,
     listArchives,
     flushToR2,
+    listIssues: issuesStore.listIssues,
+    getIssue: issuesStore.getIssue,
+    triageIssue: issuesStore.triageIssue,
+    bulkTriageIssues: issuesStore.bulkTriageIssues,
+    addIssueNote: issuesStore.addIssueNote,
+    backfillIssues: issuesStore.backfillIssues,
   };
 }

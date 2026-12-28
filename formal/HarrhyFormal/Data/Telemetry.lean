@@ -178,6 +178,49 @@ def analyticsDailyTotalsSpec : TableSpec :=
       ]
     pk := ["day_utc", "site_id"] }
 
+def errorIssuesSpec : TableSpec :=
+  { name := "error_issues"
+    tsIdent := "errorIssues"
+    columns :=
+      [ { name := "fingerprint", sqlType := .text }
+      , { name := "status", sqlType := .text, defaultVal := some "\"open\"" }
+      , { name := "service", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "event_kind", sqlType := .text, defaultVal := some "\"event\"" }
+      , { name := "operation", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "error_type", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "normalized_message", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "sample_message", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "sample_traces_json", sqlType := .text, defaultVal := some "\"[]\"" }
+      , { name := "occurrence_count", sqlType := .integer, defaultVal := some "1" }
+      , { name := "regression_count", sqlType := .integer, defaultVal := some "0" }
+      , { name := "first_seen_at", sqlType := .integer }
+      , { name := "last_seen_at", sqlType := .integer }
+      , { name := "resolved_at", sqlType := .integer, notNull := false }
+      , { name := "resolved_commit", sqlType := .text, notNull := false }
+      , { name := "updated_at", sqlType := .integer }
+      ]
+    pk := ["fingerprint"]
+    indexes :=
+      [ { name := "idx_error_issues_status_seen", columns := ["status", "last_seen_at"] }
+      , { name := "idx_error_issues_service_status", columns := ["service", "status", "last_seen_at"] }
+      ] }
+
+def errorIssueNotesSpec : TableSpec :=
+  { name := "error_issue_notes"
+    tsIdent := "errorIssueNotes"
+    columns :=
+      [ { name := "id", sqlType := .text }
+      , { name := "fingerprint", sqlType := .text }
+      , { name := "kind", sqlType := .text, defaultVal := some "\"note\"" }
+      , { name := "body", sqlType := .text }
+      , { name := "commit_sha", sqlType := .text, notNull := false }
+      , { name := "author_did", sqlType := .text, defaultVal := some "\"\"" }
+      , { name := "created_at", sqlType := .integer }
+      ]
+    pk := ["id"]
+    indexes :=
+      [ { name := "idx_error_issue_notes_fp", columns := ["fingerprint", "created_at"] } ] }
+
 def tableSpecs : List TableSpec :=
   [ telemetryEventsSpec
   , telemetryArchivesSpec
@@ -188,6 +231,8 @@ def tableSpecs : List TableSpec :=
   , analyticsHourlySpec
   , analyticsDailyVisitorsSpec
   , analyticsDailyTotalsSpec
+  , errorIssuesSpec
+  , errorIssueNotesSpec
   ]
 
 /-- Typed intra-Orb relationships (type-checked & column-checked in `Proofs/NormalForm.lean`
@@ -205,6 +250,9 @@ def relations : List TableRelSpec :=
   , { fromTable := "analytics_daily_visitors", fromCol := "site_id"
       toTable := "analytics_daily_totals", toCol := "site_id"
       label := "increments_daily_uniques", cardinality := .manyToMany, enforcedFk := false }
+  , { fromTable := "error_issue_notes", fromCol := "fingerprint"
+      toTable := "error_issues", toCol := "fingerprint"
+      label := "annotates_issue", cardinality := .oneToMany, enforcedFk := false }
   ]
 
 end HarrhyFormal.Data.Telemetry

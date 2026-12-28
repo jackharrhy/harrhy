@@ -6,6 +6,18 @@ import {
 import type { TelemetryGear } from "@harrhy/logger";
 import type { TelemetryEventRow } from "./otlp.ts";
 import type {
+  AddIssueNoteInput,
+  BackfillIssuesResult,
+  BulkTriageIssuesInput,
+  BulkTriageResult,
+  ErrorIssueDetailResult,
+  ErrorIssueListFilters,
+  ErrorIssueListResult,
+  ErrorIssueNoteRow,
+  TriageIssueInput,
+  TriageIssueResult,
+} from "./issues.ts";
+import type {
   SourcePolicyRow,
   TelemetryAnalyticsSnapshot,
   TelemetryArchiveRow,
@@ -46,6 +58,12 @@ export interface InfraRpcApi {
   listArchives(limit?: number): Promise<TelemetryArchiveRow[]>;
   flushToR2(): Promise<TelemetryFlushResult>;
   simulateEvent(): Promise<{ ok: true; accepted: number }>;
+  listIssues(filters?: ErrorIssueListFilters): Promise<ErrorIssueListResult>;
+  getIssue(fingerprint: string): Promise<ErrorIssueDetailResult>;
+  triageIssue(input: TriageIssueInput): Promise<TriageIssueResult>;
+  bulkTriageIssues(input: BulkTriageIssuesInput): Promise<BulkTriageResult>;
+  addIssueNote(input: AddIssueNoteInput): Promise<ErrorIssueNoteRow>;
+  backfillIssues(sinceMs?: number): Promise<BackfillIssuesResult>;
 }
 
 export interface InfraRpcTargetDeps {
@@ -64,6 +82,12 @@ export interface InfraRpcTargetDeps {
   listArchives(limit?: number): Promise<TelemetryArchiveRow[]>;
   flushToR2(): Promise<TelemetryFlushResult>;
   simulateEvent(): Promise<{ ok: true; accepted: number }>;
+  listIssues(filters?: ErrorIssueListFilters): Promise<ErrorIssueListResult>;
+  getIssue(fingerprint: string): Promise<ErrorIssueDetailResult>;
+  triageIssue(input: TriageIssueInput): Promise<TriageIssueResult>;
+  bulkTriageIssues(input: BulkTriageIssuesInput): Promise<BulkTriageResult>;
+  addIssueNote(input: AddIssueNoteInput): Promise<ErrorIssueNoteRow>;
+  backfillIssues(sinceMs?: number): Promise<BackfillIssuesResult>;
 }
 
 class InfraRpcTargetImpl extends RpcTarget implements InfraRpcApi {
@@ -136,6 +160,36 @@ class InfraRpcTargetImpl extends RpcTarget implements InfraRpcApi {
     }
     this.#requireOperator();
     return this.#deps.simulateEvent();
+  }
+
+  listIssues(filters?: ErrorIssueListFilters): Promise<ErrorIssueListResult> {
+    this.#requireOperator();
+    return this.#deps.listIssues(filters);
+  }
+
+  getIssue(fingerprint: string): Promise<ErrorIssueDetailResult> {
+    this.#requireOperator();
+    return this.#deps.getIssue(fingerprint);
+  }
+
+  triageIssue(input: TriageIssueInput): Promise<TriageIssueResult> {
+    this.#requireOperator();
+    return this.#deps.triageIssue(input);
+  }
+
+  bulkTriageIssues(input: BulkTriageIssuesInput): Promise<BulkTriageResult> {
+    this.#requireOperator();
+    return this.#deps.bulkTriageIssues(input);
+  }
+
+  addIssueNote(input: AddIssueNoteInput): Promise<ErrorIssueNoteRow> {
+    this.#requireOperator();
+    return this.#deps.addIssueNote(input);
+  }
+
+  backfillIssues(sinceMs?: number): Promise<BackfillIssuesResult> {
+    this.#requireOperator();
+    return this.#deps.backfillIssues(sinceMs);
   }
 }
 

@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 104 SQLite tables (BCNF), 57 typed intra-Orb relationships (`SqlType`-matched), 79 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 7 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 106 SQLite tables (BCNF), 58 typed intra-Orb relationships (`SqlType`-matched), 79 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 7 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -213,7 +213,7 @@ flowchart LR
 | `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
 | `do:ArtbinOrbObject`     | `artbin_files.path`                     | `r2:artbin_media`        | R2 / Remote VersityGW object key      | Uploaded Artbin game asset blob                     |
 
-## 3. All 104 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 106 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -923,7 +923,7 @@ erDiagram
 | `after_json`      | `TEXT`    | nullable    | —       |
 | `created_at`      | `INTEGER` | NOT NULL    | —       |
 
-### InfraOrb (`do:InfraOrbObject`) (9 tables — BCNF verified)
+### InfraOrb (`do:InfraOrbObject`) (11 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -1034,10 +1034,38 @@ erDiagram
         INTEGER views
         INTEGER unique_visitors
     }
+    ERROR_ISSUES {
+        TEXT fingerprint PK
+        TEXT status
+        TEXT service
+        TEXT event_kind
+        TEXT operation
+        TEXT error_type
+        TEXT normalized_message
+        TEXT sample_message
+        TEXT sample_traces_json
+        INTEGER occurrence_count
+        INTEGER regression_count
+        INTEGER first_seen_at
+        INTEGER last_seen_at
+        INTEGER resolved_at
+        TEXT resolved_commit
+        INTEGER updated_at
+    }
+    ERROR_ISSUE_NOTES {
+        TEXT id PK
+        TEXT fingerprint
+        TEXT kind
+        TEXT body
+        TEXT commit_sha
+        TEXT author_did
+        INTEGER created_at
+    }
     SOURCE_POLICIES ||--o{ TELEMETRY_EVENTS : "governed_by_policy"
     ANALYTICS_HOURLY }o--o{ TELEMETRY_EVENTS : "rolls_up_hourly"
     ANALYTICS_DAILY_VISITORS }o--o{ TELEMETRY_EVENTS : "dedupes_daily_visitor"
     ANALYTICS_DAILY_TOTALS }o--o{ ANALYTICS_DAILY_VISITORS : "increments_daily_uniques"
+    ERROR_ISSUES ||--o{ ERROR_ISSUE_NOTES : "annotates_issue"
 ```
 
 #### `telemetry_events` (PK: `id`)
@@ -1179,6 +1207,43 @@ Indexes: `idx_analytics_hourly_site_hour` (site_id, hour_ts)
 | `site_id`         | `TEXT`    | PK          | —       |
 | `views`           | `INTEGER` | NOT NULL    | `0`     |
 | `unique_visitors` | `INTEGER` | NOT NULL    | `0`     |
+
+#### `error_issues` (PK: `fingerprint`)
+
+Indexes: `idx_error_issues_status_seen` (status, last_seen_at); `idx_error_issues_service_status` (service, status, last_seen_at)
+
+| Column               | Type      | Constraints | Default   |
+| -------------------- | --------- | ----------- | --------- |
+| `fingerprint`        | `TEXT`    | PK          | —         |
+| `status`             | `TEXT`    | NOT NULL    | `"open"`  |
+| `service`            | `TEXT`    | NOT NULL    | `""`      |
+| `event_kind`         | `TEXT`    | NOT NULL    | `"event"` |
+| `operation`          | `TEXT`    | NOT NULL    | `""`      |
+| `error_type`         | `TEXT`    | NOT NULL    | `""`      |
+| `normalized_message` | `TEXT`    | NOT NULL    | `""`      |
+| `sample_message`     | `TEXT`    | NOT NULL    | `""`      |
+| `sample_traces_json` | `TEXT`    | NOT NULL    | `"[]"`    |
+| `occurrence_count`   | `INTEGER` | NOT NULL    | `1`       |
+| `regression_count`   | `INTEGER` | NOT NULL    | `0`       |
+| `first_seen_at`      | `INTEGER` | NOT NULL    | —         |
+| `last_seen_at`       | `INTEGER` | NOT NULL    | —         |
+| `resolved_at`        | `INTEGER` | nullable    | —         |
+| `resolved_commit`    | `TEXT`    | nullable    | —         |
+| `updated_at`         | `INTEGER` | NOT NULL    | —         |
+
+#### `error_issue_notes` (PK: `id`)
+
+Indexes: `idx_error_issue_notes_fp` (fingerprint, created_at)
+
+| Column        | Type      | Constraints | Default  |
+| ------------- | --------- | ----------- | -------- |
+| `id`          | `TEXT`    | PK          | —        |
+| `fingerprint` | `TEXT`    | NOT NULL    | —        |
+| `kind`        | `TEXT`    | NOT NULL    | `"note"` |
+| `body`        | `TEXT`    | NOT NULL    | —        |
+| `commit_sha`  | `TEXT`    | nullable    | —        |
+| `author_did`  | `TEXT`    | NOT NULL    | `""`     |
+| `created_at`  | `INTEGER` | NOT NULL    | —        |
 
 ### PlowOrb (Live Board, Subscribers, Campaigns) (`do:PlowOrbObject`) (3 tables — BCNF verified)
 

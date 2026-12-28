@@ -534,6 +534,34 @@ export function createTelemetryRouter(env: TelemetryEnv) {
             const res = await getInfraOrbStub(env).ingestEvents(burst);
             return { ok: true, accepted: res.accepted };
           },
+          listIssues: (filters) => getInfraOrbStub(env).listIssues(filters),
+          getIssue: (fingerprint) => getInfraOrbStub(env).getIssue(fingerprint),
+          triageIssue: (input) =>
+            getInfraOrbStub(env).triageIssue({
+              ...input,
+              authorDid:
+                input.authorDid ||
+                env.ORBIT_HUB_OWNER_DID?.trim() ||
+                "operator",
+            }),
+          bulkTriageIssues: (input) =>
+            getInfraOrbStub(env).bulkTriageIssues({
+              ...input,
+              authorDid:
+                input.authorDid ||
+                env.ORBIT_HUB_OWNER_DID?.trim() ||
+                "operator",
+            }),
+          addIssueNote: (input) =>
+            getInfraOrbStub(env).addIssueNote({
+              ...input,
+              authorDid:
+                input.authorDid ||
+                env.ORBIT_HUB_OWNER_DID?.trim() ||
+                "operator",
+            }),
+          backfillIssues: (sinceMs) =>
+            getInfraOrbStub(env).backfillIssues(sinceMs),
         });
         return newHttpBatchRpcResponse(request, target);
       },
