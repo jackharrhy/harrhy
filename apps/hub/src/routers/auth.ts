@@ -29,6 +29,15 @@ import {
   type PdsSession,
 } from "@harrhy/atproto";
 import {
+  handleOAuthAuthorizeGet,
+  handleOAuthAuthorizePost,
+  handleOAuthRegister,
+  handleOAuthServerMetadata,
+  handleOAuthToken,
+  oauthCorsPreflight,
+  type OAuthAuthorizePageProps,
+} from "../shared/oauth-as.ts";
+import {
   accountAliasKvKey,
   adminUpdatePdsPassword,
   verifyLegacyPasswordHash,
@@ -147,6 +156,7 @@ export interface AuthRouterDeps {
     port: number;
     state: string;
   }): Promise<Response>;
+  renderOAuthAuthorizeHtml?(props: OAuthAuthorizePageProps): Promise<Response>;
   renderAccountHomeHtml?(props: {
     session: PdsSession;
     url: URL;
@@ -174,6 +184,11 @@ const authRoutes = route({
   cliLoginSubmit: post("/cli/login"),
   cliWhoami: get("/cli/whoami"),
   oauthMeta: get("/.well-known/oauth-client-metadata.json"),
+  oauthServerMeta: "/.well-known/oauth-authorization-server",
+  oauthRegister: "/oauth/register",
+  oauthAuthorizeForm: get("/oauth/authorize"),
+  oauthAuthorizeSubmit: post("/oauth/authorize"),
+  oauthToken: "/oauth/token",
   xrpcCheckAccess: "/xrpc/com.atproto.managedspace.checkAccess",
   xrpcConfirmRegistration: "/xrpc/com.atproto.space.confirmRegistration",
   xrpcNotifySpaceUpdate: "/xrpc/com.atproto.space.notifySpaceUpdate",
@@ -320,6 +335,42 @@ export function createAuthRouter(deps: AuthRouterDeps) {
 
       oauthMeta({ url }) {
         return Response.json(buildOAuthClientMetadata(url.origin));
+      },
+
+      oauthServerMeta({ request, url }) {
+        if (request.method === "OPTIONS") return oauthCorsPreflight();
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return new Response("Method not allowed", { status: 405 });
+        }
+        return handleOAuthServerMetadata(url);
+      },
+
+      oauthRegister({ request }) {
+        if (request.method === "OPTIONS") return oauthCorsPreflight();
+        if (request.method !== "POST") {
+          return new Response("Method not allowed", { status: 405 });
+        }
+        return handleOAuthRegister(request, deps.getAuthKv?.());
+      },
+
+      oauthAuthorizeForm({ request, url }) {
+        return handleOAuthAuthorizeGet(request, url, deps);
+      },
+
+      oauthAuthorizeSubmit({ request, url }) {
+        return handleOAuthAuthorizePost(request, url, deps);
+      },
+
+      oauthToken({ request }) {
+        if (request.method === "OPTIONS") return oauthCorsPreflight();
+        if (request.method !== "POST") {
+          return new Response("Method not allowed", { status: 405 });
+        }
+        return handleOAuthToken(
+          request,
+          deps.getAuthKv?.(),
+          deps.getSessionSecret(),
+        );
       },
 
       async loginForm({ request, url }) {

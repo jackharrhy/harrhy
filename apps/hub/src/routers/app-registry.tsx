@@ -19,6 +19,7 @@ import {
   ClaimPage,
   CliAuthorizePage,
   LoginPage,
+  OAuthAuthorizePage,
   type AuthServiceItem,
 } from "../views/auth.tsx";
 import { GardenNotFound, GardenPage } from "../views/garden.tsx";
@@ -94,6 +95,8 @@ const authApp: HubAppModule = {
       renderLoginHtml: (p) => renderHtml(<LoginPage {...p} />),
       renderClaimHtml: (p) => renderHtml(<ClaimPage {...p} />),
       renderCliAuthorizeHtml: (p) => renderHtml(<CliAuthorizePage {...p} />),
+      renderOAuthAuthorizeHtml: (p) =>
+        renderHtml(<OAuthAuthorizePage {...p} />),
       async renderAccountHomeHtml({ session, url }) {
         const isOperator = Boolean(
           hub.config.operatorDid && session.did === hub.config.operatorDid,

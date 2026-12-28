@@ -579,6 +579,79 @@ export function CliAuthorizePage(
   };
 }
 
+export function OAuthAuthorizePage(
+  handle: Handle<{
+    handle: string;
+    did: string;
+    clientId: string;
+    clientName: string;
+    redirectUri: string;
+    redirectHost: string;
+    state: string;
+    codeChallenge: string;
+    codeChallengeMethod: string;
+    scope: string;
+    resource: string;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <AuthDocument title={`Authorize ${props.clientName} | auth`}>
+        <h1 class="login-title" mix={titleStyles}>
+          Authorize {props.clientName}
+        </h1>
+        <p mix={cliMetaStyles}>
+          Allow <strong>{props.clientName}</strong> (
+          <code>{props.redirectHost}</code>) to access MCP tools as{" "}
+          <strong>{props.handle}</strong>
+          {props.resource ? (
+            <>
+              {" "}
+              for <code>{props.resource}</code>
+            </>
+          ) : null}
+          ?
+        </p>
+        <form method="post" action="/oauth/authorize" mix={formStackStyles}>
+          <input type="hidden" name="response_type" value="code" />
+          <input type="hidden" name="client_id" value={props.clientId} />
+          <input type="hidden" name="redirect_uri" value={props.redirectUri} />
+          <input type="hidden" name="state" value={props.state} />
+          <input
+            type="hidden"
+            name="code_challenge"
+            value={props.codeChallenge}
+          />
+          <input
+            type="hidden"
+            name="code_challenge_method"
+            value={props.codeChallengeMethod}
+          />
+          <input type="hidden" name="scope" value={props.scope} />
+          <input type="hidden" name="resource" value={props.resource} />
+          <button
+            type="submit"
+            name="decision"
+            value="approve"
+            mix={primaryButtonStyles}
+          >
+            Approve
+          </button>
+          <button
+            type="submit"
+            name="decision"
+            value="deny"
+            mix={secondaryButtonStyles}
+          >
+            Deny
+          </button>
+        </form>
+      </AuthDocument>
+    );
+  };
+}
+
 export interface AuthServiceItem {
   name: string;
   description: string;
