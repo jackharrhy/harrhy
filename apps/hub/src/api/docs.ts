@@ -48,6 +48,8 @@ export interface PublicApiGroup {
 }
 
 const EXAMPLE_USER_AGENT = "my-app/1.0 (you@example.com)";
+const REPO_URL = "https://github.com/jackharrhy/harrhy";
+const REPO_BLOB_BASE = `${REPO_URL}/blob/main/`;
 
 export const PUBLIC_API_NOTICE =
   "Endpoints and response shapes can change without notice. If you build on this, drop your email in that section so I can reach out before breaking things.";
@@ -136,6 +138,24 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             type: "string",
             description: "Filter to one source id (e.g. st_johns, provincial).",
           },
+          {
+            name: "lat",
+            type: "number",
+            description:
+              "Optional latitude for proximity filtering (-90 to 90).",
+          },
+          {
+            name: "lng",
+            type: "number",
+            description:
+              "Optional longitude for proximity filtering (-180 to 180).",
+          },
+          {
+            name: "radius_km",
+            type: "number",
+            description:
+              "Search radius in km when lat/lng are set (0.1-50, default 2). Sorts nearest first and adds distance_km.",
+          },
           ...PAGINATION_PARAMS,
         ],
         returns:
@@ -183,6 +203,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
       speed: number | null;
       observed_at: number;
       depot: string | null;
+      distance_km?: number;
     };
   }>;
 }`,
@@ -224,6 +245,24 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             name: "bbox",
             type: "west,south,east,north",
             description: "Only trails intersecting this bounding box.",
+          },
+          {
+            name: "lat",
+            type: "number",
+            description:
+              "Optional latitude to find plows that passed near a point (-90 to 90).",
+          },
+          {
+            name: "lng",
+            type: "number",
+            description:
+              "Optional longitude to find plows that passed near a point (-180 to 180).",
+          },
+          {
+            name: "radius_m",
+            type: "number",
+            description:
+              "Search radius in meters when lat/lng are set (10-5000, default 60). Sorts newest pass first and adds last_passed_at.",
           },
           ...PAGINATION_PARAMS,
         ],
@@ -272,6 +311,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
       description?: string | null;
       point_count?: number;
       timestamps?: number[];
+      last_passed_at?: number;
     };
   }>;
 }`,
@@ -1934,7 +1974,7 @@ type NlEventsIcsResponse = string;`,
     id: "mcp",
     title: "MCP",
     description:
-      "Streamable HTTP MCP server exposing list_endpoints and call_endpoint for all public domains, plus plow proximity helpers.",
+      "Streamable HTTP MCP server exposing list_endpoints and call_endpoint across all public API domains.",
     sourcePath: "apps/hub/src/api/mcp.ts",
     endpoints: [
       {
@@ -1943,7 +1983,7 @@ type NlEventsIcsResponse = string;`,
         path: publicApiRoutePath("mcp"),
         title: "MCP server",
         summary:
-          "Model Context Protocol server over streamable HTTP (no session required). Exposes list_endpoints, call_endpoint, plows_near, and street_plowed_recently.",
+          "Model Context Protocol server over streamable HTTP (no session required). Exposes list_endpoints and call_endpoint for every public GET endpoint.",
         returns: "JSON-RPC 2.0 as a server-sent event with structuredContent.",
         snippets: {
           curl: [
@@ -2138,11 +2178,16 @@ export function publicRequestSnippets(
 export function buildRootApiPrompt(origin: string): string {
   const domainLines = PUBLIC_API_GROUPS.map(
     (g) =>
-      `- ${g.title} (${g.endpoints.map((e) => `${e.method} ${e.path}`).join(", ")}): ${g.description}`,
+      `- ${g.title} (${g.endpoints.map((e) => `${e.method} ${e.path}`).join(", ")}) [${REPO_BLOB_BASE}${g.sourcePath}]: ${g.description}`,
   );
   return [
-    `Use the public API at ${origin}.`,
+    `Reference for the public API at ${origin}.`,
     `Full machine-readable index: ${origin}/llms.txt`,
+    `Source repository: ${REPO_URL}`,
+    "",
+    "Important stability note:",
+    `- Do not rely on this API's shape or availability. Assume endpoints and response shapes will change without notice.`,
+    `- If you are building something important or long-lived, look at the implementation in ${REPO_URL} and copy the upstream fetcher/logic you need directly into your own project instead of depending on this API.`,
     "",
     "Rules:",
     `- Send a custom User-Agent header on every request (e.g. "my-app/1.0 (you@example.com)"). Missing, browser, or default curl/python User-Agents return 403.`,
@@ -2159,6 +2204,7 @@ export function buildGroupApiPrompt(
   group: PublicApiGroup,
   origin: string,
 ): string {
+  const implUrl = `${REPO_BLOB_BASE}${group.sourcePath}`;
   const endpointBlocks = group.endpoints.map((e) => {
     const paramText = e.params?.length
       ? `  Params: ${e.params.map((p) => `${p.name}${p.required ? "*" : ""} (${p.type})`).join(", ")}`
@@ -2172,9 +2218,13 @@ export function buildGroupApiPrompt(
     ].join("\n");
   });
   return [
-    `Use the "${group.title}" endpoints on ${origin}.`,
+    `Reference for the "${group.title}" endpoints on ${origin}.`,
     group.description,
-    `Send a custom User-Agent header (e.g. "${EXAMPLE_USER_AGENT}"). Full API index: ${origin}/llms.txt`,
+    `Implementation: ${implUrl}`,
+    `Repository: ${REPO_URL} | Full API index: ${origin}/llms.txt`,
+    "",
+    `Stability note: do not rely on this API shape; assume it will change without notice. For anything important, consider copying the implementation from ${implUrl} directly into your own project.`,
+    `Always send a custom User-Agent header (e.g. "${EXAMPLE_USER_AGENT}").`,
     "",
     ...endpointBlocks,
   ].join("\n");
@@ -2185,6 +2235,7 @@ export function buildEndpointApiPrompt(
   endpoint: PublicApiEndpoint,
   origin: string,
 ): string {
+  const implUrl = `${REPO_BLOB_BASE}${group.sourcePath}`;
   const snippets = publicRequestSnippets(endpoint, origin);
   const paramLines = endpoint.params?.length
     ? [
@@ -2197,9 +2248,13 @@ export function buildEndpointApiPrompt(
       ]
     : [];
   return [
-    `Call ${endpoint.method} ${origin}${endpoint.path} (${group.title}).`,
+    `Reference for ${endpoint.method} ${origin}${endpoint.path} (${group.title}).`,
     endpoint.summary,
-    `Always send a custom User-Agent header (e.g. "${EXAMPLE_USER_AGENT}"). Full API index: ${origin}/llms.txt`,
+    `Implementation: ${implUrl}`,
+    `Repository: ${REPO_URL} | Full API index: ${origin}/llms.txt`,
+    "",
+    `Stability note: do not rely on this API shape; assume it will change without notice. For anything important, consider copying the implementation from ${implUrl} directly into your own project.`,
+    `Always send a custom User-Agent header (e.g. "${EXAMPLE_USER_AGENT}").`,
     ...paramLines,
     ...(snippets
       ? ["", "Example request:", "```bash", snippets.curl, "```"]

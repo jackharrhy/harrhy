@@ -8,8 +8,6 @@ import {
   Server,
 } from "@harrhy/orbit/mcp";
 import { API_ORIGIN } from "../brand.ts";
-import { callPlowMcpTool, PLOW_MCP_TOOL_DEFS } from "../plow/mcp.ts";
-import type { PlowReadClient } from "../plow/query.ts";
 import { PUBLIC_API_GROUPS } from "./docs.ts";
 
 const MCP_INTERNAL_UA = "harrhy-api-mcp/1.0 (+https://api.harrhy.xyz/mcp)";
@@ -56,7 +54,6 @@ const PUBLIC_API_MCP_TOOL_DEFS = [
     annotations: MCP_READ_ONLY_ANNOTATIONS,
     input: callEndpointInputSchema,
   }),
-  ...PLOW_MCP_TOOL_DEFS,
 ] as const;
 
 function formatZodError(error: z.ZodError): string {
@@ -191,9 +188,7 @@ async function invokePublicGet(
 }
 
 export interface PublicApiMcpOptions {
-  readonly plows: Pick<PlowReadClient, "readLive" | "coverage">;
   readonly dispatchGet: (request: Request) => Promise<Response>;
-  readonly now: () => number;
 }
 
 export function createPublicApiMcpHandler(opts: PublicApiMcpOptions) {
@@ -236,13 +231,6 @@ export function createPublicApiMcpHandler(opts: PublicApiMcpOptions) {
               parsed.data.query,
             );
           }
-          const plowResult = await callPlowMcpTool(
-            message.params.name,
-            rawArgs,
-            opts.plows,
-            opts.now,
-          );
-          if (plowResult) return plowResult;
           return mcpJsonResult(
             { error: `Unknown tool ${message.params.name}` },
             true,

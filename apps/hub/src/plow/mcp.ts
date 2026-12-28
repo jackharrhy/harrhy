@@ -35,7 +35,7 @@ const streetPlowedInputSchema = z.object({
   intent: mcpIntentField,
 });
 
-export const PLOW_MCP_TOOL_DEFS = [
+const PLOW_MCP_TOOL_DEFS = [
   defineTool({
     name: "plows_near",
     description:
@@ -137,7 +137,7 @@ async function streetPlowedRecently(
   };
 }
 
-export async function callPlowMcpTool(
+async function callPlowMcpTool(
   name: string,
   rawArgs: Record<string, unknown>,
   client: Pick<PlowReadClient, "readLive" | "coverage">,

@@ -97,6 +97,7 @@ import type {
 } from "../orbs/transit/store.ts";
 import type { WeatherSnapshot } from "../orbs/weather/store.ts";
 import {
+  inBbox,
   parseBbox,
   type PlowBbox,
   type PlowTrail,
@@ -403,9 +404,7 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
   });
 
   const mcpHandler = createPublicApiMcpHandler({
-    plows: deps.plows,
     dispatchGet: (req) => router.fetch(req),
-    now,
   });
 
   router.map(publicApiRoutes, {
@@ -564,11 +563,73 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
         const page = parsePagination(url);
         if (page instanceof Response) return page;
         const sourceFilter = url.searchParams.get("source")?.trim() || null;
+        const rawLat = url.searchParams.get("lat");
+        const rawLng = url.searchParams.get("lng");
+        const rawRadiusKm = url.searchParams.get("radius_km");
+        let near: { lat: number; lng: number; radiusKm: number } | null = null;
+        if (rawLat !== null || rawLng !== null || rawRadiusKm !== null) {
+          const lat = Number(rawLat);
+          const lng = Number(rawLng);
+          const radiusKm = rawRadiusKm === null ? 2 : Number(rawRadiusKm);
+          if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+            return apiError(
+              "InvalidParameter",
+              "lat must be a number between -90 and 90",
+              400,
+              "lat",
+            );
+          }
+          if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+            return apiError(
+              "InvalidParameter",
+              "lng must be a number between -180 and 180",
+              400,
+              "lng",
+            );
+          }
+          if (!Number.isFinite(radiusKm) || radiusKm < 0.1 || radiusKm > 50) {
+            return apiError(
+              "InvalidParameter",
+              "radius_km must be between 0.1 and 50",
+              400,
+              "radius_km",
+            );
+          }
+          near = { lat, lng, radiusKm };
+        }
+
         const fc = liveFeatureCollection(await deps.plows.readLive());
-        const filtered = sourceFilter
+        let features = sourceFilter
           ? fc.features.filter((f) => f.properties.source === sourceFilter)
           : fc.features;
-        const paged = paginateItems(filtered, url, page);
+
+        if (near) {
+          const { lat, lng, radiusKm } = near;
+          features = features
+            .map((f) => {
+              const [fLng, fLat] = f.geometry.coordinates;
+              const dLat = ((fLat - lat) * Math.PI) / 180;
+              const dLng = ((fLng - lng) * Math.PI) / 180;
+              const h =
+                Math.sin(dLat / 2) ** 2 +
+                Math.cos((lat * Math.PI) / 180) *
+                  Math.cos((fLat * Math.PI) / 180) *
+                  Math.sin(dLng / 2) ** 2;
+              const km = 2 * 6371 * Math.asin(Math.sqrt(h));
+              return { f, km };
+            })
+            .filter((x) => x.km <= radiusKm)
+            .toSorted((a, b) => a.km - b.km)
+            .map(({ f, km }) => ({
+              ...f,
+              properties: {
+                ...f.properties,
+                distance_km: Math.round(km * 100) / 100,
+              },
+            }));
+        }
+
+        const paged = paginateItems(features, url, page);
         return cachedJson(
           request,
           {
@@ -590,7 +651,7 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
           return apiError("InvalidParameter", window.error, 400, "hours");
         }
         const rawBbox = url.searchParams.get("bbox");
-        const bbox = parseBbox(rawBbox);
+        let bbox = parseBbox(rawBbox);
         if (rawBbox && !bbox) {
           return apiError(
             "InvalidParameter",
@@ -598,6 +659,50 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
             400,
             "bbox",
           );
+        }
+        const rawLat = url.searchParams.get("lat");
+        const rawLng = url.searchParams.get("lng");
+        const rawRadiusM = url.searchParams.get("radius_m");
+        let nearBbox: PlowBbox | null = null;
+        if (rawLat !== null || rawLng !== null || rawRadiusM !== null) {
+          const lat = Number(rawLat);
+          const lng = Number(rawLng);
+          const radiusM = rawRadiusM === null ? 60 : Number(rawRadiusM);
+          if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+            return apiError(
+              "InvalidParameter",
+              "lat must be a number between -90 and 90",
+              400,
+              "lat",
+            );
+          }
+          if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+            return apiError(
+              "InvalidParameter",
+              "lng must be a number between -180 and 180",
+              400,
+              "lng",
+            );
+          }
+          if (!Number.isFinite(radiusM) || radiusM < 10 || radiusM > 5000) {
+            return apiError(
+              "InvalidParameter",
+              "radius_m must be between 10 and 5000",
+              400,
+              "radius_m",
+            );
+          }
+          const latPad = radiusM / 111_320;
+          const lngPad =
+            radiusM /
+            (111_320 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+          nearBbox = {
+            west: lng - lngPad,
+            south: lat - latPad,
+            east: lng + lngPad,
+            north: lat + latPad,
+          };
+          if (!bbox) bbox = nearBbox;
         }
         const vehicle = url.searchParams.get("vehicle");
         const trails = (
@@ -612,7 +717,31 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
           .flat()
           .filter((t) => !vehicle || t.vehicleId === vehicle);
         const fc = trailsToFeatureCollection(trails);
-        const paged = paginateItems(fc.features, url, page);
+        let features = fc.features;
+        if (nearBbox) {
+          const box = nearBbox;
+          features = features
+            .map((f, idx) => {
+              const t = trails[idx]!;
+              let last = 0;
+              t.coordinates.forEach(([x, y], i) => {
+                if (inBbox({ lng: x, lat: y }, box)) {
+                  last = Math.max(last, t.timestamps[i] ?? 0);
+                }
+              });
+              return { f, last };
+            })
+            .filter((x) => x.last > 0)
+            .toSorted((a, b) => b.last - a.last)
+            .map(({ f, last }) => ({
+              ...f,
+              properties: {
+                ...f.properties,
+                last_passed_at: last,
+              },
+            }));
+        }
+        const paged = paginateItems(features, url, page);
         const recent = now() - window.until < 3_600_000;
         return cachedJson(
           request,
