@@ -1,7 +1,9 @@
 import {
   buildClearSessionCookies,
+  buildSessionCookie,
   handleAuthBounceCallback,
   isSafeRelativeRedirectPath,
+  sealSession,
 } from "@harrhy/atproto";
 import { applySandboxedAssetHeaders } from "@harrhy/orbit/http";
 import { pagesFeed } from "../../fourm/feeds.ts";
@@ -232,63 +234,84 @@ export function createPublicActions(
             )
           ) : (
             <p class="muted">
-              4orm is invite-only. enter an invite code below.
+              4orm is invite-only. enter your invite code below.
             </p>
           )}
-          {!session?.did ? (
-            <div class="stack">
-              <p>
-                sign in with your Bluesky or ATProto account to accept this
-                invite.
-              </p>
-              <p>
-                <a
-                  class="btn"
-                  href={`/login?next=${encodeURIComponent(loginNext)}`}
-                >
-                  sign in to accept invite
-                </a>
-              </p>
-            </div>
-          ) : (
-            <form method="post" action="/register" class="stack">
+
+          <form method="post" action="/register" class="stack">
+            {session?.did ? (
               <p class="muted">
                 signed in as <code>@{session.handle}</code>
               </p>
-              <label>
-                invite code
-                <input
-                  type="text"
-                  name="code"
-                  value={code}
-                  required
-                  autocomplete="off"
-                />
-              </label>
-              <label>
-                username (for your <code>/u/name</code> &amp;{" "}
-                <code>name.4orm.harrhy.xyz</code>)
-                <input
-                  type="text"
-                  name="username"
-                  value={suggestedUsername}
-                  required
-                  minLength={2}
-                  maxLength={24}
-                />
-              </label>
-              <label>
-                display name (optional)
-                <input
-                  type="text"
-                  name="display_name"
-                  maxLength={60}
-                  placeholder={suggestedUsername || "your name"}
-                />
-              </label>
-              <button type="submit">join 4orm</button>
-            </form>
-          )}
+            ) : null}
+            <label>
+              invite code
+              <input
+                type="text"
+                name="code"
+                value={code}
+                required
+                autocomplete="off"
+              />
+            </label>
+            <label>
+              username (for your <code>/u/name</code> &amp;{" "}
+              <code>name.4orm.harrhy.xyz</code>)
+              <input
+                type="text"
+                name="username"
+                value={suggestedUsername}
+                required
+                minLength={2}
+                maxLength={24}
+                autocomplete="username"
+              />
+            </label>
+            <label>
+              display name (optional)
+              <input
+                type="text"
+                name="display_name"
+                maxLength={60}
+                placeholder={suggestedUsername || "your name"}
+              />
+            </label>
+            {!session?.did ? (
+              <>
+                <label>
+                  email
+                  <input
+                    type="email"
+                    name="email"
+                    required
+                    autocomplete="email"
+                  />
+                </label>
+                <label>
+                  password
+                  <input
+                    type="password"
+                    name="password"
+                    required
+                    minLength={8}
+                    autocomplete="new-password"
+                  />
+                </label>
+              </>
+            ) : null}
+            <button type="submit">
+              {session?.did ? "join 4orm" : "create account & join 4orm"}
+            </button>
+          </form>
+
+          {!session?.did ? (
+            <p class="muted" style="font-size:0.82rem;margin-top:0.5rem">
+              already have an account?{" "}
+              <a href={`/login?next=${encodeURIComponent(loginNext)}`}>
+                sign in instead
+              </a>
+            </p>
+          ) : null}
         </section>,
       );
     },
@@ -313,34 +336,15 @@ export function createPublicActions(
         .toLowerCase();
       const username = String(form.get("username") ?? "").trim();
       const displayName = String(form.get("display_name") ?? "").trim();
+      const email = String(form.get("email") ?? "").trim();
+      const password = String(form.get("password") ?? "");
 
-      const session = await readSession(request);
-      if (!session?.did) {
-        const next = code
-          ? `${url.origin}/register?code=${encodeURIComponent(code)}`
-          : `${url.origin}/register`;
-        return redirectToLogin(url, next, request);
-      }
+      const existingSession = await readSession(request);
+      const loginNext = code
+        ? `/register?code=${encodeURIComponent(code)}`
+        : "/register";
 
-      try {
-        const created = await callOrb(
-          "redeemInvite",
-          [session.did, session.handle, { code, username, displayName }],
-          session.did,
-        );
-        return new Response(null, {
-          status: 303,
-          headers: {
-            Location: `/u/${encodeURIComponent(created.username)}`,
-          },
-        });
-      } catch (err) {
-        const status =
-          err && typeof err === "object" && "status" in err
-            ? Number((err as { status?: unknown }).status) || 400
-            : 400;
-        const message =
-          err instanceof Error ? err.message : "Could not redeem invite.";
+      const renderError = async (message: string, status: number) => {
         const res = await renderDoc(
           "join · 4orm",
           null,
@@ -348,9 +352,11 @@ export function createPublicActions(
             <h1>join 4orm</h1>
             <p class="error">{message}</p>
             <form method="post" action="/register" class="stack">
-              <p class="muted">
-                signed in as <code>@{session.handle}</code>
-              </p>
+              {existingSession?.did ? (
+                <p class="muted">
+                  signed in as <code>@{existingSession.handle}</code>
+                </p>
+              ) : null}
               <label>
                 invite code
                 <input
@@ -381,14 +387,115 @@ export function createPublicActions(
                   maxLength={60}
                 />
               </label>
-              <button type="submit">join 4orm</button>
+              {!existingSession?.did ? (
+                <>
+                  <label>
+                    email
+                    <input
+                      type="email"
+                      name="email"
+                      value={email}
+                      required
+                      autocomplete="email"
+                    />
+                  </label>
+                  <label>
+                    password
+                    <input
+                      type="password"
+                      name="password"
+                      required
+                      minLength={8}
+                      autocomplete="new-password"
+                    />
+                  </label>
+                </>
+              ) : null}
+              <button type="submit">
+                {existingSession?.did
+                  ? "join 4orm"
+                  : "create account & join 4orm"}
+              </button>
             </form>
+            {!existingSession?.did ? (
+              <p class="muted" style="font-size:0.82rem;margin-top:0.5rem">
+                already have an account?{" "}
+                <a href={`/login?next=${encodeURIComponent(loginNext)}`}>
+                  sign in instead
+                </a>
+              </p>
+            ) : null}
           </section>,
         );
         return new Response(res.body, {
           status,
           headers: res.headers,
         });
+      };
+
+      try {
+        let activeSession = existingSession;
+        let sessionCookie: string | null = null;
+
+        if (!activeSession?.did) {
+          if (!email || !email.includes("@")) {
+            return renderError("Enter a valid email address.", 400);
+          }
+          if (password.length < 8) {
+            return renderError("Password must be at least 8 characters.", 400);
+          }
+          if (!ctx.createInvitedAccount) {
+            return renderError(
+              "Account creation is not configured on this server.",
+              503,
+            );
+          }
+          // Validate invite code and username availability BEFORE touching PDS.
+          const checked = await callOrb("checkInviteForRedemption", [
+            code,
+            username,
+          ]);
+          activeSession = await ctx.createInvitedAccount({
+            username: checked.username,
+            email,
+            password,
+          });
+          const secret = getSessionSecret();
+          if (secret) {
+            const sealed = await sealSession(
+              { ...activeSession, accessJwt: "", refreshJwt: "" },
+              secret,
+            );
+            sessionCookie = buildSessionCookie(sealed, url.origin, {
+              domain: getCookieDomain(url),
+            });
+          }
+        }
+
+        const created = await callOrb(
+          "redeemInvite",
+          [
+            activeSession.did,
+            activeSession.handle,
+            { code, username, displayName },
+          ],
+          activeSession.did,
+        );
+        const headers = new Headers({
+          Location: `/u/${encodeURIComponent(created.username)}`,
+        });
+        if (sessionCookie) {
+          headers.append("Set-Cookie", sessionCookie);
+        }
+        return new Response(null, { status: 303, headers });
+      } catch (err) {
+        const status =
+          err && typeof err === "object" && "status" in err
+            ? Number((err as { status?: unknown }).status) || 400
+            : 400;
+        const message =
+          err instanceof Error ? err.message : "Could not redeem invite.";
+        return renderError(message, status);
       }
     },
 

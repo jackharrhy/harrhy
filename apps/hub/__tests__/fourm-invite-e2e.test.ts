@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import type { PdsSession } from "@harrhy/atproto";
+import { readSessionFromRequest, type PdsSession } from "@harrhy/atproto";
 import { createFourmStore } from "../src/orbs/fourm/store/index.ts";
 import { createArtbinRouter } from "../src/routers/artbin/index.tsx";
 import { createFourmRouter } from "../src/routers/fourm/index.ts";
 import { resetRateLimits } from "../src/shared/rate-limit.ts";
 
 const JACK_DID = "did:plc:jackowner";
-const FRIEND_DID = "did:plc:newfriend123";
-const SECOND_FRIEND_DID = "did:plc:secondfriend456";
+const SECRET = "fourm-invite-e2e-test-secret-0123456789";
 
 function makeSession(did: string, handle: string): PdsSession {
   return {
@@ -17,13 +16,13 @@ function makeSession(did: string, handle: string): PdsSession {
     handle,
     accessJwt: "",
     refreshJwt: "",
-    pdsUrl: "https://bsky.social",
-    isLocal: false,
-    authMode: "oauth",
+    pdsUrl: "https://pds.harrhy.xyz",
+    isLocal: true,
+    authMode: "password",
   };
 }
 
-test("4orm E2E invitation lifecycle: create invite -> preview -> sign in -> redeem -> lineage, posting, Artbin access & abuse rejection", async () => {
+test("4orm E2E invitation lifecycle: creates private PDS account invisibly (no Bluesky/ATProto UX), signs in, grants Artbin, and blocks abuse", async () => {
   resetRateLimits();
   const db = new DatabaseSync(":memory:");
   const store = await createFourmStore(db, { operatorDid: JACK_DID });
@@ -70,18 +69,26 @@ test("4orm E2E invitation lifecycle: create invite -> preview -> sign in -> rede
     true,
   );
 
-  const sessions: Record<string, PdsSession> = {
-    jack: makeSession(JACK_DID, "jack.harrhy.xyz"),
-    friend: makeSession(FRIEND_DID, "friend.bsky.social"),
-    second: makeSession(SECOND_FRIEND_DID, "second.bsky.social"),
-  };
+  const createdPdsAccounts: Array<{
+    username: string;
+    email: string;
+    did: string;
+  }> = [];
 
   const router = createFourmRouter(store, {
     readSession: async (req) => {
-      const key = req.headers.get("X-Test-Actor");
-      return key ? (sessions[key] ?? null) : null;
+      if (req.headers.get("X-Test-Actor") === "jack") {
+        return makeSession(JACK_DID, "jack.harrhy.xyz");
+      }
+      return readSessionFromRequest(req, SECRET);
     },
+    getSessionSecret: () => SECRET,
     getAuthOrigin: () => "https://auth.harrhy.xyz",
+    createInvitedAccount: async ({ username, email }) => {
+      const did = `did:plc:pds_${username}`;
+      createdPdsAccounts.push({ username, email, did });
+      return makeSession(did, `${username}.harrhy.xyz`);
+    },
   });
 
   // 1. Existing member (jack) creates a 1-use invite via POST /settings/invites
@@ -105,88 +112,72 @@ test("4orm E2E invitation lifecycle: create invite -> preview -> sign in -> rede
   );
   const inviteCode = linkMatch[1]!;
 
-  // 2. Before redeeming, invited friend is NOT a 4orm member (403 on /settings)
-  const preSettingsRes = await router.fetch(
-    new Request("https://4orm.harrhy.xyz/settings", {
-      headers: { "X-Test-Actor": "friend" },
-    }),
-  );
-  assert.equal(preSettingsRes.status, 403);
-
-  // 3. Unauthenticated GET /register?code=<code> previews inviter & points to /login?next=...
-  const anonRegRes = await router.fetch(
+  // 2. Unauthenticated GET /register?code=<code> shows normal username/email/password form with ZERO Bluesky/ATProto jargon
+  const regPageRes = await router.fetch(
     new Request(`https://4orm.harrhy.xyz/register?code=${inviteCode}`),
   );
-  assert.equal(anonRegRes.status, 200);
-  const anonRegHtml = await anonRegRes.text();
-  assert.match(anonRegHtml, /invited by .*Jack/i);
-  assert.match(
-    anonRegHtml,
-    new RegExp(`/login\\?next=%2Fregister%3Fcode%3D${inviteCode}`),
-  );
+  assert.equal(regPageRes.status, 200);
+  const regPageHtml = await regPageRes.text();
+  assert.match(regPageHtml, /invited by .*Jack/i);
+  assert.match(regPageHtml, /name="email"/);
+  assert.match(regPageHtml, /name="password"/);
+  assert.match(regPageHtml, /name="username"/);
+  assert.doesNotMatch(regPageHtml, /bluesky|atproto/i);
+  assert.match(regPageHtml, /already have an account/i);
 
-  // 4. Signed-in friend visits GET /register?code=<code> -> sees claim form with suggested username
-  const authedRegRes = await router.fetch(
-    new Request(`https://4orm.harrhy.xyz/register?code=${inviteCode}`, {
-      headers: { "X-Test-Actor": "friend" },
-    }),
-  );
-  assert.equal(authedRegRes.status, 200);
-  const authedRegHtml = await authedRegRes.text();
-  assert.match(authedRegHtml, /@friend\.bsky\.social/);
-  assert.match(authedRegHtml, /value="friend"/);
-
-  // 5. Duplicate username ("jack") is rejected without consuming the invite
+  // 3. Duplicate username ("jack") fails BEFORE creating any PDS account or burning the invite
   const dupRes = await router.fetch(
     new Request("https://4orm.harrhy.xyz/register", {
       method: "POST",
-      headers: {
-        "X-Test-Actor": "friend",
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         code: inviteCode,
         username: "jack",
-        display_name: "Imposter",
+        email: "friend@example.com",
+        password: "supersecretpassword",
       }).toString(),
     }),
   );
   assert.equal(dupRes.status, 409);
+  assert.equal(createdPdsAccounts.length, 0);
 
-  // 6. Friend redeems invite with valid username -> 303 to /u/newfriend
+  // 4. Invited friend submits username + email + password -> silently creates private PDS account, redeems invite, sets __Host-harrhy_session, redirects to /u/newfriend
   const redeemRes = await router.fetch(
     new Request("https://4orm.harrhy.xyz/register", {
       method: "POST",
-      headers: {
-        "X-Test-Actor": "friend",
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         code: inviteCode,
         username: "newfriend",
         display_name: "New Friend",
+        email: "friend@example.com",
+        password: "supersecretpassword",
       }).toString(),
     }),
   );
   assert.equal(redeemRes.status, 303);
   assert.equal(redeemRes.headers.get("Location"), "/u/newfriend");
+  assert.equal(createdPdsAccounts.length, 1);
+  assert.equal(createdPdsAccounts[0]!.username, "newfriend");
 
-  // 7. New member now has full 4orm membership: /settings 200, /u/newfriend 200, lineage tracks inviter
-  const postSettingsRes = await router.fetch(
+  const setCookie = redeemRes.headers.get("Set-Cookie") ?? "";
+  assert.match(setCookie, /^__Host-harrhy_session=/);
+  const cookiePair = setCookie.split(";")[0]!;
+
+  // 5. Using the issued cookie, new member is immediately signed into 4orm (/settings -> 200) and appears in /lineage
+  const settingsRes = await router.fetch(
     new Request("https://4orm.harrhy.xyz/settings", {
-      headers: { "X-Test-Actor": "friend" },
+      headers: { Cookie: cookiePair },
     }),
   );
-  assert.equal(postSettingsRes.status, 200);
+  assert.equal(settingsRes.status, 200);
 
-  const lineageRes = await router.fetch(
-    new Request("https://4orm.harrhy.xyz/lineage"),
-  );
-  assert.equal(lineageRes.status, 200);
-  const lineageHtml = await lineageRes.text();
+  const lineageHtml = await (
+    await router.fetch(new Request("https://4orm.harrhy.xyz/lineage"))
+  ).text();
   assert.match(lineageHtml, /newfriend/);
 
-  // And new member now passes the Artbin 4orm-member gate!
+  // And new member passes the Artbin 4orm-member gate!
   const artbinClient = {
     isOperator: async () => false,
     stats: async () => ({
@@ -207,60 +198,49 @@ test("4orm E2E invitation lifecycle: create invite -> preview -> sign in -> rede
   } as unknown as Parameters<typeof createArtbinRouter>[0];
 
   const artbin = createArtbinRouter(artbinClient, {
-    readSession: async () => sessions.friend!,
+    readSession: (req) => readSessionFromRequest(req, SECRET),
     getAuthOrigin: () => "https://auth.harrhy.xyz",
     operatorDid: JACK_DID,
     isMember: async (did) => Boolean(store.resolveMemberByDid(did)),
   });
   const artbinRes = await artbin.fetch(
     new Request("https://artbin.harrhy.xyz/", {
-      headers: { Accept: "text/html" },
+      headers: { Accept: "text/html", Cookie: cookiePair },
     }),
   );
   assert.equal(artbinRes.status, 200);
 
-  // 8. Replaying the exhausted 1-use invite by a second user fails (400)
+  // 6. Replaying the exhausted 1-use invite fails (400) without creating another PDS account
   const replayRes = await router.fetch(
     new Request("https://4orm.harrhy.xyz/register", {
       method: "POST",
-      headers: {
-        "X-Test-Actor": "second",
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         code: inviteCode,
         username: "secondfriend",
+        email: "second@example.com",
+        password: "supersecretpassword",
       }).toString(),
     }),
   );
   assert.equal(replayRes.status, 400);
-  assert.match(await replayRes.text(), /already been used/i);
+  assert.equal(createdPdsAccounts.length, 1);
 
-  // 9. Already-a-member visiting GET /register redirects to their profile
-  const alreadyMemberRes = await router.fetch(
-    new Request("https://4orm.harrhy.xyz/register", {
-      headers: { "X-Test-Actor": "friend" },
-    }),
-  );
-  assert.equal(alreadyMemberRes.status, 303);
-  assert.equal(alreadyMemberRes.headers.get("Location"), "/u/newfriend");
-
-  // 10. Disabled invite cannot be redeemed
+  // 7. Disabled invite fails (400) without touching PDS
   const disabledInvite = store.createInvite(JACK_DID, 5);
   store.updateInvite(JACK_DID, disabledInvite.id, "disable");
   const disabledRes = await router.fetch(
     new Request("https://4orm.harrhy.xyz/register", {
       method: "POST",
-      headers: {
-        "X-Test-Actor": "second",
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         code: disabledInvite.code,
         username: "secondfriend",
+        email: "second@example.com",
+        password: "supersecretpassword",
       }).toString(),
     }),
   );
   assert.equal(disabledRes.status, 400);
-  assert.match(await disabledRes.text(), /disabled/i);
+  assert.equal(createdPdsAccounts.length, 1);
 });

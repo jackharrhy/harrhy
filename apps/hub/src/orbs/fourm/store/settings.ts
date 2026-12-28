@@ -614,6 +614,33 @@ export function createSettingsMethods(
     };
   }
 
+  function checkInviteForRedemption(rawCode: string, rawUsername: string) {
+    const code = (rawCode ?? "").trim().toLowerCase();
+    if (!code || code.length > 64) {
+      throw new FourmError(400, "Enter a valid invite code.");
+    }
+    const invite = db
+      .select()
+      .from(fourmInvites)
+      .where(eq(fourmInvites.code, code))
+      .get();
+    if (!invite) {
+      throw new FourmError(404, "Invite code not found.");
+    }
+    if (invite.disabled) {
+      throw new FourmError(400, "This invite has been disabled.");
+    }
+    if (invite.expires_at && Date.parse(invite.expires_at) <= Date.now()) {
+      throw new FourmError(400, "This invite has expired.");
+    }
+    if (invite.uses_count >= invite.max_uses) {
+      throw new FourmError(400, "This invite has already been used.");
+    }
+    const username = validateUsername(rawUsername ?? "");
+    assertUsernameAvailable(username, -1);
+    return { code: invite.code, username };
+  }
+
   function redeemInvite(
     actorDid: string,
     actorHandle: string,
@@ -1142,6 +1169,7 @@ export function createSettingsMethods(
     createInvite,
     updateInvite,
     previewInvite,
+    checkInviteForRedemption,
     redeemInvite,
     registerMedia,
     deleteMedia,

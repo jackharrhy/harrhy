@@ -341,6 +341,32 @@ export class AtprotoPdsClient {
     };
   }
 
+  async createInviteCode(adminPassword: string, useCount = 1): Promise<string> {
+    const auth = `Basic ${btoa(`admin:${adminPassword}`)}`;
+    const res = await this.fetchImpl(
+      `${this.baseUrl}/xrpc/com.atproto.server.createInviteCode`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: auth,
+        },
+        body: JSON.stringify({ useCount }),
+      },
+    );
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new Error(
+        `PDS invite code creation failed (${res.status}): ${text || res.statusText}`,
+      );
+    }
+    const body = (await res.json()) as { code?: string };
+    if (!body.code) {
+      throw new Error("PDS did not return an invite code");
+    }
+    return body.code;
+  }
+
   async createAccount(params: {
     handle: string;
     email: string;

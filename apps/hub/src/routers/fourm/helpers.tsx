@@ -133,6 +133,11 @@ export interface FourmRouterDeps {
   getSessionSecret?: () => string;
   getCookieDomain?: (url: URL) => string | undefined;
   getAuthOrigin?: (url: URL) => string;
+  createInvitedAccount?: (params: {
+    username: string;
+    email: string;
+    password: string;
+  }) => Promise<PdsSession>;
   bucket?: HubEnv["FOURM_BUCKET"];
 }
 
@@ -155,6 +160,7 @@ export interface FourmRouterContext {
   ): Promise<Response>;
   getSessionSecret(): string;
   getCookieDomain(url: URL): string | undefined;
+  createInvitedAccount?: FourmRouterDeps["createInvitedAccount"];
   bucket: HubEnv["FOURM_BUCKET"];
 }
 
@@ -301,6 +307,7 @@ export function createFourmRouterContext(
     renderDoc,
     getSessionSecret,
     getCookieDomain,
+    createInvitedAccount: deps.createInvitedAccount,
     bucket: deps.bucket,
   };
 }

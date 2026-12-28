@@ -1,6 +1,17 @@
-import { readSessionFromRequest, type PdsSession } from "@harrhy/atproto";
+import {
+  AtprotoPdsClient,
+  readSessionFromRequest,
+  type PdsSession,
+} from "@harrhy/atproto";
 import { createRouter } from "remix/router";
-import { getFourmOrbStub, getSessionSecret, type HubEnv } from "../../env.ts";
+import {
+  getFourmOrbStub,
+  getLocalDomain,
+  getSessionSecret,
+  isDevLocalPds,
+  type HubEnv,
+} from "../../env.ts";
+import { getAuthStoreStub } from "../../orb-bindings.gen.ts";
 import { buildSubdomainOrigin, getCookieDomain } from "../../host-routing.ts";
 import { wantsHtml } from "../../views/error-page.ts";
 import { counterDocument, counterJSON } from "../../fourm/counter-widget.ts";
@@ -402,6 +413,28 @@ function fourmDeps(
     getSessionSecret: () => getSessionSecret(env),
     getCookieDomain: (url) => getCookieDomain(url, env),
     getAuthOrigin: (url) => buildSubdomainOrigin(url, env, "auth"),
+    async createInvitedAccount({ username, email, password }) {
+      const localDomain = getLocalDomain(env);
+      const handle = `${username.toLowerCase()}.${localDomain}`;
+      if (isDevLocalPds(env)) {
+        const res = await getAuthStoreStub(env).devPdsSession(handle, password);
+        if (!res.ok) throw new Error(res.error);
+        return res.session;
+      }
+      const pdsUrl = env.ORBIT_PDS_URL?.trim();
+      const adminPassword = env.ORBIT_PDS_ADMIN_PASSWORD?.trim();
+      if (!pdsUrl || !adminPassword) {
+        throw new Error("Account creation is not configured on this server.");
+      }
+      const pds = new AtprotoPdsClient({ pdsUrl });
+      const pdsInviteCode = await pds.createInviteCode(adminPassword, 1);
+      return pds.createAccount({
+        handle,
+        email,
+        password,
+        inviteCode: pdsInviteCode,
+      });
+    },
     bucket: env.FOURM_BUCKET,
   };
 }
