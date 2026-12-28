@@ -5,7 +5,11 @@ import {
   resolvePublicRequestUrl,
   withCors,
 } from "@harrhy/orbit/http";
-import { createRouter } from "remix/router";
+import {
+  createRouter,
+  type Controller,
+  type RequestContext,
+} from "remix/router";
 import {
   PUBLIC_API_GROUPS,
   PUBLIC_API_NOTICE,
@@ -56,6 +60,7 @@ import {
   CAMERA_CREDIT,
   CAMERA_TIMEZONE,
   cameraCredit,
+  type PublicCameraProvider,
 } from "../orbs/cameras/client.ts";
 import { SCHOOLS_CREDIT } from "../orbs/closures/client.ts";
 import type { StJohnsCouncilSnapshot } from "../orbs/council/client.ts";
@@ -82,7 +87,7 @@ import type {
   CameraRow,
   CameraSummaryRow,
 } from "../orbs/cameras/store.ts";
-import type { ClosuresSnapshot } from "../orbs/closures/store.ts";
+import type { ClosuresSnapshot, SchoolView } from "../orbs/closures/store.ts";
 import { ListsError, type SubscribeInput } from "../orbs/lists/store.ts";
 import type { PlowLiveVehicleRow } from "../orbs/plow/store.ts";
 import type {
@@ -95,7 +100,11 @@ import type {
   TransitLive,
   TransitRoutes,
 } from "../orbs/transit/store.ts";
-import type { WeatherSnapshot } from "../orbs/weather/store.ts";
+import type {
+  WeatherAlertHistoryRow,
+  WeatherObsHistoryRow,
+  WeatherSnapshot,
+} from "../orbs/weather/store.ts";
 import {
   inBbox,
   parseBbox,
@@ -111,7 +120,12 @@ import {
 } from "../shared/rate-limit.ts";
 import { PlowApiPage } from "../views/api-docs.tsx";
 import { renderHtml } from "../views/html.ts";
-import { cachedJson, edgeCached } from "../api/http-cache.ts";
+import {
+  binaryResponse,
+  cachedJson,
+  edgeCached,
+  textResponse,
+} from "../api/http-cache.ts";
 import { createPublicApiMcpHandler } from "../api/mcp.ts";
 import {
   LIVE_CACHE_CONTROL,
@@ -182,11 +196,11 @@ interface WeatherDomainClient {
     sinceMs: number;
     untilMs: number;
     station?: string | null;
-  }): Promise<unknown[]>;
+  }): Promise<WeatherObsHistoryRow[]>;
   weatherAlertHistory?(opts: {
     sinceMs: number;
     untilMs: number;
-  }): Promise<unknown[]>;
+  }): Promise<WeatherAlertHistoryRow[]>;
 }
 
 interface TransitDomainClient {
@@ -202,7 +216,7 @@ interface TransitDomainClient {
 
 interface ClosuresDomainClient {
   closures(): Promise<ClosuresSnapshot>;
-  schoolHistory(days: number): Promise<unknown[]>;
+  schoolHistory(days: number): Promise<SchoolView[]>;
 }
 
 interface NlCivicDomainClient {
@@ -362,52 +376,14 @@ function resolveListsOrigin(
   return brandOrigin("hub:lists", url);
 }
 
-export function createPublicApiRouter(deps: PublicApiDeps) {
+function createPublicApiController(
+  deps: PublicApiDeps,
+  mcpHandler: ReturnType<typeof createPublicApiMcpHandler>,
+) {
   const now = deps.now ?? Date.now;
   const fetchFn = deps.fetchFn ?? ((input, init) => fetch(input, init));
 
-  const router = createRouter({
-    middleware: [
-      async ({ request, url }, next) => {
-        if (request.method === "OPTIONS") {
-          return new Response(null, { status: 204, headers: CORS_HEADERS });
-        }
-        if (!UA_EXEMPT_PATHS.has(url.pathname)) {
-          const blocked = validateApiUserAgent(request);
-          if (blocked) return withCors(blocked);
-        }
-        if (!RATE_LIMIT_EXEMPT_PATHS.has(url.pathname)) {
-          const isMcp = url.pathname === "/mcp";
-          const limit = checkRateLimit(
-            clientRateLimitKey(request, isMcp ? "api-mcp" : "api-data"),
-            isMcp ? 60 : 120,
-            60_000,
-            now(),
-          );
-          if (!limit.allowed) {
-            return withCors(
-              withRateLimitHeaders(
-                apiError(
-                  "RateLimited",
-                  `Rate limit exceeded (${limit.limit} requests/min). Retry after ${limit.retryAfterSec}s.`,
-                  429,
-                ),
-                limit,
-              ),
-            );
-          }
-          return withCors(withRateLimitHeaders(await next(), limit));
-        }
-        return withCors(await next());
-      },
-    ],
-  });
-
-  const mcpHandler = createPublicApiMcpHandler({
-    dispatchGet: (req) => router.fetch(req),
-  });
-
-  router.map(publicApiRoutes, {
+  return {
     actions: {
       home({ request, url }) {
         const origin = url.origin || API_ORIGIN;
@@ -599,9 +575,18 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
         }
 
         const fc = liveFeatureCollection(await deps.plows.readLive());
-        let features = sourceFilter
+        const baseFeatures = sourceFilter
           ? fc.features.filter((f) => f.properties.source === sourceFilter)
           : fc.features;
+        type PlowVehicleFeature = Omit<
+          (typeof baseFeatures)[number],
+          "properties"
+        > & {
+          properties: (typeof baseFeatures)[number]["properties"] & {
+            distance_km?: number;
+          };
+        };
+        let features: PlowVehicleFeature[] = baseFeatures;
 
         if (near) {
           const { lat, lng, radiusKm } = near;
@@ -717,7 +702,15 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
           .flat()
           .filter((t) => !vehicle || t.vehicleId === vehicle);
         const fc = trailsToFeatureCollection(trails);
-        let features = fc.features;
+        type PlowTrailFeature = Omit<
+          (typeof fc.features)[number],
+          "properties"
+        > & {
+          properties: (typeof fc.features)[number]["properties"] & {
+            last_passed_at?: number;
+          };
+        };
+        let features: PlowTrailFeature[] = fc.features;
         if (nearBbox) {
           const box = nearBbox;
           features = features
@@ -788,7 +781,7 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
           : all;
         const mapped = filtered.map((c) => ({
           id: c.camera_id,
-          provider: c.provider,
+          provider: c.provider as PublicCameraProvider,
           name: c.camera_name,
           roadway: c.roadway,
           view: c.view_note,
@@ -836,7 +829,7 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
           {
             id: cov.camera.camera_id,
             name: cov.camera.camera_name,
-            provider: cov.camera.provider,
+            provider: cov.camera.provider as PublicCameraProvider,
             roadway: cov.camera.roadway,
             view: cov.camera.view_note,
             lng: cov.camera.lng,
@@ -919,7 +912,7 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
         const frames = detail.frames.map((f) => ({
           at: f.captured_at,
           url: publicApiRoutes.cameraFrame.href({ key: f.r2_key }),
-          content_type: f.content_type,
+          content_type: f.content_type as "image/jpeg" | "video/h264",
           bytes: f.byte_size,
         }));
         const paged = paginateItems(frames, url, page);
@@ -928,7 +921,7 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
           {
             id: detail.camera.camera_id,
             name: detail.camera.camera_name,
-            provider: detail.camera.provider,
+            provider: detail.camera.provider as PublicCameraProvider,
             credit: cameraCredit(detail.camera.provider),
             since,
             until,
@@ -967,7 +960,7 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
               502,
             );
           }
-          return new Response(upstream.body, {
+          return binaryResponse(upstream.body, {
             headers: {
               "Content-Type":
                 upstream.headers.get("Content-Type") || "image/jpeg",
@@ -990,7 +983,7 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
         if (!body) {
           return apiError("NotFound", "Frame not found", 404, "key");
         }
-        return new Response(body, {
+        return binaryResponse(body, {
           headers: {
             "Content-Type": "image/jpeg",
             "X-Content-Type-Options": "nosniff",
@@ -1095,7 +1088,10 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
               ...f,
               properties: {
                 ...f.properties,
-                last_passed_at: passes.last[String(f.properties.id)] ?? null,
+                last_passed_at:
+                  (passes.last[String(f.properties.id)] as
+                    | number
+                    | undefined) ?? null,
               },
             }));
           const paged = paginateItems(enriched, url, page);
@@ -1487,7 +1483,7 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
               ? `St. John's & NL Events (${source})`
               : "St. John's & NL Events (harrhy.xyz)";
           const ics = renderEventsIcs(snap.events, label);
-          return new Response(ics, {
+          return textResponse(ics, {
             status: 200,
             headers: {
               "Content-Type": "text/calendar; charset=utf-8",
@@ -1859,7 +1855,58 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
         );
       },
     },
+  } satisfies Controller<typeof publicApiRoutes, RequestContext<any, any>>;
+}
+
+export type PublicApiActions = ReturnType<
+  typeof createPublicApiController
+>["actions"];
+
+export function createPublicApiRouter(deps: PublicApiDeps) {
+  const now = deps.now ?? Date.now;
+
+  const router = createRouter({
+    middleware: [
+      async ({ request, url }, next) => {
+        if (request.method === "OPTIONS") {
+          return new Response(null, { status: 204, headers: CORS_HEADERS });
+        }
+        if (!UA_EXEMPT_PATHS.has(url.pathname)) {
+          const blocked = validateApiUserAgent(request);
+          if (blocked) return withCors(blocked);
+        }
+        if (!RATE_LIMIT_EXEMPT_PATHS.has(url.pathname)) {
+          const isMcp = url.pathname === "/mcp";
+          const limit = checkRateLimit(
+            clientRateLimitKey(request, isMcp ? "api-mcp" : "api-data"),
+            isMcp ? 60 : 120,
+            60_000,
+            now(),
+          );
+          if (!limit.allowed) {
+            return withCors(
+              withRateLimitHeaders(
+                apiError(
+                  "RateLimited",
+                  `Rate limit exceeded (${limit.limit} requests/min). Retry after ${limit.retryAfterSec}s.`,
+                  429,
+                ),
+                limit,
+              ),
+            );
+          }
+          return withCors(withRateLimitHeaders(await next(), limit));
+        }
+        return withCors(await next());
+      },
+    ],
   });
+
+  const mcpHandler = createPublicApiMcpHandler({
+    dispatchGet: (req) => router.fetch(req),
+  });
+
+  router.map(publicApiRoutes, createPublicApiController(deps, mcpHandler));
 
   return router;
 }

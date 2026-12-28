@@ -2,12 +2,16 @@ import { jsonResponse } from "@harrhy/orbit/http";
 import { API_ORIGIN } from "../brand.ts";
 import { isCustomApiUserAgent } from "../telemetry-enrichment.ts";
 
+export interface ApiErrorResponse extends Response {
+  readonly __apiError?: true;
+}
+
 export function apiError(
   code: string,
   message: string,
   status: number,
   target?: string,
-): Response {
+): ApiErrorResponse {
   return jsonResponse(
     {
       error: {
@@ -18,10 +22,12 @@ export function apiError(
     },
     status,
     "no-store",
-  );
+  ) as ApiErrorResponse;
 }
 
-export function validateApiUserAgent(request: Request): Response | null {
+export function validateApiUserAgent(
+  request: Request,
+): ApiErrorResponse | null {
   if (isCustomApiUserAgent(request.headers.get("User-Agent"))) return null;
   return apiError(
     "UserAgentRequired",
@@ -40,7 +46,7 @@ export function parsePagination(
   url: URL,
   defaultLimit = 100,
   maxLimit = 1000,
-): PageParams | Response {
+): PageParams | ApiErrorResponse {
   const rawLimit = url.searchParams.get("limit");
   let limit = defaultLimit;
   if (rawLimit !== null && rawLimit.trim() !== "") {
@@ -122,7 +128,7 @@ export function parseOptionalIntParam(
   name: string,
   min: number,
   max: number,
-): number | null | Response {
+): number | null | ApiErrorResponse {
   const raw = url.searchParams.get(name);
   if (raw === null || raw.trim() === "") return null;
   const n = Number(raw);
@@ -141,7 +147,7 @@ export function parseHistoryDays(
   url: URL,
   nowMs: number,
   maxDays: number,
-): number | null | Response {
+): number | null | ApiErrorResponse {
   const explicitDays = parseOptionalIntParam(url, "days", 1, maxDays);
   if (explicitDays instanceof Response) return explicitDays;
   if (explicitDays !== null) return explicitDays;
@@ -183,7 +189,10 @@ export function parseTimeRange(
   url: URL,
   nowMs: number,
   maxDays: number,
-): { readonly sinceMs: number; readonly untilMs: number } | null | Response {
+):
+  | { readonly sinceMs: number; readonly untilMs: number }
+  | null
+  | ApiErrorResponse {
   const explicitDays = parseOptionalIntParam(url, "days", 1, maxDays);
   if (explicitDays instanceof Response) return explicitDays;
 

@@ -42,7 +42,7 @@ export interface ClosuresStoreOptions {
   }>;
 }
 
-interface SchoolView {
+export interface SchoolView {
   name: string;
   town: string;
   status: string;

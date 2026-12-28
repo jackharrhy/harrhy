@@ -17,7 +17,8 @@ import {
 export const NTV_FEED_URL = "https://ntvplus.ca/webcams?_data=routes%2F%24";
 export const CAMERA_CREDIT = "Government of Newfoundland and Labrador";
 
-type CameraProvider = "gov_nl" | "ntv" | "city";
+export type PublicCameraProvider = "gov_nl" | "city";
+export type CameraProvider = PublicCameraProvider | "ntv";
 
 const CAMERA_CREDITS: Record<CameraProvider, string> = {
   gov_nl: CAMERA_CREDIT,

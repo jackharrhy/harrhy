@@ -9,6 +9,7 @@ import {
 } from "@harrhy/orbit/mcp";
 import { API_ORIGIN } from "../brand.ts";
 import { PUBLIC_API_GROUPS } from "./docs.ts";
+import type { TypedResponse } from "./http-cache.ts";
 
 const MCP_INTERNAL_UA = "harrhy-api-mcp/1.0 (+https://api.harrhy.xyz/mcp)";
 const DISALLOWED_CALL_PATHS = new Set(["/", "/llms.txt", "/notify", "/mcp"]);
@@ -191,8 +192,29 @@ export interface PublicApiMcpOptions {
   readonly dispatchGet: (request: Request) => Promise<Response>;
 }
 
-export function createPublicApiMcpHandler(opts: PublicApiMcpOptions) {
-  return createNativeHandler(
+export interface PublicApiMcpResponse {
+  readonly jsonrpc: "2.0";
+  readonly id: number | string | null;
+  readonly result?: {
+    readonly content?: Array<{ readonly type: "text"; readonly text: string }>;
+    readonly structuredContent?: Record<string, unknown>;
+    readonly isError?: boolean;
+    readonly tools?: Array<{
+      readonly name: string;
+      readonly description?: string;
+      readonly inputSchema: Record<string, unknown>;
+    }>;
+  };
+  readonly error?: {
+    readonly code: number;
+    readonly message: string;
+  };
+}
+
+export function createPublicApiMcpHandler(opts: PublicApiMcpOptions): {
+  fetch(request: Request): Promise<TypedResponse<PublicApiMcpResponse>>;
+} {
+  const handler = createNativeHandler(
     () => {
       const server = new Server(
         { name: "api-harrhy-xyz", version: "1.0.0" },
@@ -249,4 +271,8 @@ export function createPublicApiMcpHandler(opts: PublicApiMcpOptions) {
     },
     { maxRequestBytes: 64 * 1024 },
   );
+  return {
+    fetch: (request) =>
+      handler.fetch(request) as Promise<TypedResponse<PublicApiMcpResponse>>,
+  };
 }

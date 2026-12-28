@@ -1,4 +1,5 @@
 /** Public API docs for `api.harrhy.xyz`, anchored to `publicApiRoutes`. */
+import { PUBLIC_API_RESPONSE_TYPES } from "./response-types.gen.ts";
 import { publicApiRoutePath } from "./routes.ts";
 
 interface PublicApiParam {
@@ -186,27 +187,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             },
           ],
         },
-        responseType: `interface PlowVehiclesResponse {
-  type: "FeatureCollection";
-  count: number;
-  total: number;
-  nextLink: string | null;
-  features: Array<{
-    type: "Feature";
-    geometry: { type: "Point"; coordinates: [number, number] };
-    properties: {
-      source: string;
-      vehicle_id: string;
-      description: string | null;
-      vehicle_type: string | null;
-      bearing: number | null;
-      speed: number | null;
-      observed_at: number;
-      depot: string | null;
-      distance_km?: number;
-    };
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.plowVehicles,
       },
       {
         id: "plow-trails",
@@ -296,25 +277,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             },
           ],
         },
-        responseType: `interface PlowTrailsResponse {
-  type: "FeatureCollection";
-  count: number;
-  total: number;
-  nextLink: string | null;
-  features: Array<{
-    type: "Feature";
-    geometry: { type: "LineString"; coordinates: Array<[number, number]> };
-    properties: {
-      source: string;
-      vehicle_id: string;
-      vehicle_type?: string | null;
-      description?: string | null;
-      point_count?: number;
-      timestamps?: number[];
-      last_passed_at?: number;
-    };
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.plowTrails,
       },
       {
         id: "plow-sources",
@@ -340,18 +303,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             },
           ],
         },
-        responseType: `interface PlowSourcesResponse {
-  count: number;
-  total: number;
-  nextLink: string | null;
-  value: Array<{
-    id: string;
-    name: string;
-    health: "healthy" | "degraded" | "down" | "pending";
-    vehicleCount: number;
-    lastSuccessAt: number | null;
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.plowSources,
       },
     ],
   },
@@ -398,25 +350,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             },
           ],
         },
-        responseType: `interface CamerasListResponse {
-  credit: string;
-  count: number;
-  total: number;
-  nextLink: string | null;
-  value: Array<{
-    id: string;
-    provider: "gov_nl" | "city";
-    name: string;
-    roadway?: string | null;
-    view?: string | null;
-    lng: number;
-    lat: number;
-    state: "pending" | "live" | "stale" | "offline";
-    live_image: string | null;
-    archived: boolean;
-    total_frames: number;
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.cameras,
       },
       {
         id: "get-camera",
@@ -456,26 +390,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             ],
           },
         },
-        responseType: `interface CameraDetailResponse {
-  id: string;
-  name: string;
-  provider: "gov_nl" | "city";
-  state: "pending" | "live" | "stale" | "offline";
-  live_image: string | null;
-  stream: string | null;
-  coverage: {
-    timezone: string;
-    total_frames: number;
-    first_frame_at: number | null;
-    last_frame_at: number | null;
-    days: Array<{
-      day_local: string;
-      frame_count: number;
-      first_at: number;
-      last_at: number;
-    }>;
-  };
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.camera,
       },
       {
         id: "camera-frames",
@@ -530,20 +445,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             },
           ],
         },
-        responseType: `interface CameraFramesResponse {
-  id: string;
-  since: number;
-  until: number;
-  count: number;
-  total: number;
-  nextLink: string | null;
-  value: Array<{
-    at: number;
-    url: string;
-    content_type: "image/jpeg" | "video/h264";
-    bytes: number;
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.cameraFrames,
       },
       {
         id: "camera-live",
@@ -576,8 +478,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             "<binary JPEG bytes>",
           ].join("\n"),
         },
-        responseType: `// Binary image/jpeg response
-type CameraLiveResponse = ArrayBuffer;`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.cameraLive,
       },
       {
         id: "camera-frame-bytes",
@@ -603,8 +504,7 @@ type CameraLiveResponse = ArrayBuffer;`,
             "<binary JPEG bytes>",
           ].join("\n"),
         },
-        responseType: `// Immutable binary image/jpeg or video/h264 frame
-type CameraFrameBytesResponse = ArrayBuffer;`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.cameraFrame,
       },
     ],
   },
@@ -678,30 +578,7 @@ type CameraFrameBytesResponse = ArrayBuffer;`,
             },
           ],
         },
-        responseType: `interface RoadConditionsResponse {
-  type: "FeatureCollection";
-  mode: "active" | "history";
-  credit: string;
-  fetched_at: number;
-  count: number;
-  total: number;
-  nextLink: string | null;
-  features: Array<{
-    type: "Feature";
-    geometry: { type: "LineString"; coordinates: Array<[number, number]> };
-    properties: {
-      id: number;
-      roadway: string;
-      location?: string;
-      area?: string;
-      condition: string;
-      level: "bare" | "partly" | "covered";
-      secondary?: string[];
-      visibility?: string;
-      updated_at: number;
-    };
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.roadConditions,
       },
       {
         id: "road-events",
@@ -756,28 +633,7 @@ type CameraFrameBytesResponse = ArrayBuffer;`,
             },
           ],
         },
-        responseType: `interface RoadEventsResponse {
-  type: "FeatureCollection";
-  mode: "active" | "history";
-  credit: string;
-  fetched_at: number;
-  count: number;
-  total: number;
-  nextLink: string | null;
-  features: Array<{
-    type: "Feature";
-    geometry: { type: "Point"; coordinates: [number, number] };
-    properties: {
-      id: number;
-      kind: "incident" | "roadwork" | "restriction";
-      severity?: string;
-      closure: boolean;
-      description?: string;
-      starts_at?: number | null;
-      ends_at?: number | null;
-    };
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.roadEvents,
       },
     ],
   },
@@ -836,24 +692,7 @@ type CameraFrameBytesResponse = ArrayBuffer;`,
             },
           ],
         },
-        responseType: `interface StreetsResponse {
-  type: "FeatureCollection";
-  credit: string;
-  count: number;
-  total: number;
-  nextLink: string | null;
-  features: Array<{
-    type: "Feature";
-    id: number;
-    geometry: { type: "LineString"; coordinates: Array<[number, number]> };
-    properties: {
-      id: number;
-      name: string;
-      priority: number;
-      last_passed_at: number | null;
-    };
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.streets,
       },
       {
         id: "street-passes",
@@ -880,13 +719,7 @@ type CameraFrameBytesResponse = ArrayBuffer;`,
           nextLink: null,
           value: [1798390000000, 1798354000000],
         },
-        responseType: `interface StreetPassesResponse {
-  id: number;
-  count: number;
-  total: number;
-  nextLink: string | null;
-  value: number[]; // epoch ms timestamps, newest first
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.streetPasses,
       },
       {
         id: "street-snow-removal",
@@ -914,18 +747,7 @@ type CameraFrameBytesResponse = ArrayBuffer;`,
             },
           ],
         },
-        responseType: `interface SnowRemovalResponse {
-  credit: string;
-  count: number;
-  total: number;
-  nextLink: string | null;
-  value: Array<{
-    id: number;
-    starts_at: number;
-    ends_at: number;
-    streets?: string[];
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.streetSnowRemoval,
       },
     ],
   },
@@ -980,22 +802,7 @@ type CameraFrameBytesResponse = ArrayBuffer;`,
           },
           alerts: [],
         },
-        responseType: `interface WeatherResponse {
-  observed_at: number;
-  conditions: {
-    station: string;
-    temp_c: number | null;
-    wind_kmh: number | null;
-    gust_kmh: number | null;
-    wind_dir: string | null;
-  } | null;
-  alerts: Array<{
-    id: string;
-    headline: string;
-    severity: string;
-    expires_at: number | null;
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.weather,
       },
       {
         id: "weather-forecast",
@@ -1020,15 +827,7 @@ type CameraFrameBytesResponse = ArrayBuffer;`,
             },
           ],
         },
-        responseType: `interface WeatherForecastResponse {
-  run_at: number;
-  hours: Array<{
-    at: number;
-    temp_c: number | null;
-    wind_kmh: number | null;
-    snow_cm: number | null;
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.weatherForecast,
       },
     ],
   },
@@ -1074,21 +873,7 @@ type CameraFrameBytesResponse = ArrayBuffer;`,
             },
           ],
         },
-        responseType: `interface TransitBusesResponse {
-  polled_at: number;
-  count: number;
-  total: number;
-  nextLink: string | null;
-  notices: Array<{ route: string; message: string }>;
-  value: Array<{
-    vehicle_id: string;
-    route: string;
-    lat: number;
-    lng: number;
-    heading: number | null;
-    deviation_min: number | null;
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.transitBuses,
       },
       {
         id: "transit-routes",
@@ -1139,28 +924,7 @@ type CameraFrameBytesResponse = ArrayBuffer;`,
           ],
           lateness: { since: 1798314600000, polls: [] },
         },
-        responseType: `interface TransitRoutesResponse {
-  type: "FeatureCollection";
-  count: number;
-  total: number;
-  nextLink: string | null;
-  features: Array<{
-    type: "Feature";
-    geometry: {
-      type: "MultiLineString";
-      coordinates: Array<Array<[number, number]>>;
-    };
-    properties: {
-      route_id: string;
-      short_name: string;
-      long_name: string;
-    };
-  }>;
-  lateness?: {
-    since: number;
-    polls: Array<{ polled_at: number; late_pct: number }>;
-  };
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.transitRoutes,
       },
       {
         id: "transit-bulletins",
@@ -1221,27 +985,7 @@ type CameraFrameBytesResponse = ArrayBuffer;`,
             },
           ],
         },
-        responseType: `interface TransitBulletinsResponse {
-  mode: "active" | "history";
-  credit: string;
-  fetched_at: string;
-  url: string;
-  route_notices: Array<{ route: string; message: string }>;
-  count: number;
-  total: number;
-  nextLink: string | null;
-  value: Array<{
-    id: string;
-    title: string;
-    updated_at: string;
-    body: string;
-    url: string;
-    active: boolean;
-    first_seen_at: number;
-    last_seen_at: number;
-    gone_at: number | null;
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.transitBulletins,
       },
     ],
   },
@@ -1300,20 +1044,7 @@ type CameraFrameBytesResponse = ArrayBuffer;`,
             },
           ],
         },
-        responseType: `interface ClosuresResponse {
-  mode: "active" | "history";
-  days?: number;
-  credit: string;
-  count: number;
-  total: number;
-  nextLink: string | null;
-  value: Array<{
-    name: string;
-    town: string;
-    status: string;
-    observed_at?: number;
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.closures,
       },
     ],
   },
@@ -1375,25 +1106,7 @@ type CameraFrameBytesResponse = ArrayBuffer;`,
             },
           ],
         },
-        responseType: `interface FerriesResponse {
-  type: "FeatureCollection";
-  mode: "active" | "history";
-  credit: string;
-  fetched_at: number;
-  count: number;
-  total: number;
-  nextLink: string | null;
-  features: Array<{
-    type: "Feature";
-    geometry: { type: "Point"; coordinates: [number, number] };
-    properties: {
-      id: string;
-      port: string;
-      status: string;
-      route?: string;
-    };
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.ferries,
       },
     ],
   },
@@ -1453,26 +1166,7 @@ type CameraFrameBytesResponse = ArrayBuffer;`,
             },
           ],
         },
-        responseType: `interface NlEventsResponse {
-  fetched_at: string;
-  sources: string[];
-  count: number;
-  total: number;
-  nextLink: string | null;
-  value: Array<{
-    id: string;
-    title: string;
-    start: string;
-    end: string | null;
-    location: string | null;
-    description: string | null;
-    url: string | null;
-    source: "siliconharbour" | "stjohns-council";
-    category: "tech" | "council";
-    lat: number | null;
-    lon: number | null;
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.nlEvents,
       },
       {
         id: "nl-events-ics",
@@ -1517,8 +1211,7 @@ type CameraFrameBytesResponse = ArrayBuffer;`,
             "END:VCALENDAR",
           ].join("\n"),
         },
-        responseType: `// RFC 5545 text/calendar document
-type NlEventsIcsResponse = string;`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.nlEventsIcs,
       },
     ],
   },
@@ -1591,31 +1284,7 @@ type NlEventsIcsResponse = string;`,
             },
           ],
         },
-        responseType: `interface NlTidesResponse {
-  mode: "live" | "history";
-  credit: string;
-  fetched_at?: string;
-  since?: number;
-  until?: number;
-  count: number;
-  total: number;
-  nextLink: string | null;
-  value: Array<{
-    id: string;
-    code: string;
-    name: string;
-    lat: number;
-    lon: number;
-    latest_meters: number | null;
-    latest_at: string | null;
-    trend: "rising" | "falling" | "steady";
-    extremes: Array<{
-      at: string;
-      meters: number;
-      type: "high" | "low";
-    }>;
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.nlTides,
       },
       {
         id: "nl-buoys-list",
@@ -1679,33 +1348,7 @@ type NlEventsIcsResponse = string;`,
             },
           ],
         },
-        responseType: `interface NlBuoysResponse {
-  mode: "live" | "history";
-  credit: string;
-  fetched_at?: string;
-  since?: number;
-  until?: number;
-  count: number;
-  total: number;
-  nextLink: string | null;
-  value: Array<{
-    id: string;
-    name: string;
-    lat: number;
-    lon: number;
-    observed_at: string;
-    wave_ht_sig_m: number | null;
-    wave_ht_max_m: number | null;
-    wave_dir_deg: number | null;
-    curr_spd_ms: number | null;
-    curr_dir_deg: number | null;
-    wind_spd_ms: number | null;
-    wind_dir_deg: number | null;
-    surface_temp_c: number | null;
-    air_temp_c: number | null;
-    url: string;
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.nlBuoys,
       },
     ],
   },
@@ -1771,27 +1414,7 @@ type NlEventsIcsResponse = string;`,
             },
           ],
         },
-        responseType: `interface NlFuelResponse {
-  mode: "current" | "history";
-  credit: string;
-  fetched_at?: string;
-  effective_date?: string | null;
-  notice?: string | null;
-  media_release_url?: string | null;
-  since?: number;
-  until?: number;
-  count: number;
-  total: number;
-  nextLink: string | null;
-  value: Array<{
-    id: string;
-    label: string;
-    zone: string;
-    cents_per_litre: number;
-    excludes_taxes: boolean;
-    pdf_url: string | null;
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.nlFuel,
       },
     ],
   },
@@ -1862,30 +1485,7 @@ type NlEventsIcsResponse = string;`,
             },
           ],
         },
-        responseType: `interface NlCouncilResponse {
-  mode: "active" | "history";
-  credit: string;
-  fetched_at: string;
-  count: number;
-  total: number;
-  nextLink: string | null;
-  value: Array<{
-    id: string;
-    title: string;
-    meeting_type: string;
-    start: string;
-    end: string | null;
-    location: string | null;
-    has_agenda: boolean;
-    url: string;
-    lat: number;
-    lon: number;
-    active?: boolean;
-    first_seen_at?: number;
-    last_seen_at?: number;
-    gone_at?: number | null;
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.nlCouncil,
       },
     ],
   },
@@ -1949,24 +1549,7 @@ type NlEventsIcsResponse = string;`,
             },
           ],
         },
-        responseType: `interface NlFoodInspectionsResponse {
-  credit: string;
-  fetched_at: string;
-  page: number;
-  total_pages: number;
-  count: number;
-  total: number;
-  nextLink: string | null;
-  value: Array<{
-    id: string;
-    name: string;
-    location: string;
-    region: string;
-    report_url: string;
-    lat: number | null;
-    lon: number | null;
-  }>;
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.nlFoodInspections,
       },
     ],
   },
@@ -2040,19 +1623,7 @@ type NlEventsIcsResponse = string;`,
             },
           },
         },
-        responseType: `interface McpJsonRpcResponse {
-  jsonrpc: "2.0";
-  id: number | string;
-  result: {
-    content: Array<{ type: "text"; text: string }>;
-    structuredContent?: {
-      path: string;
-      status: number;
-      data: unknown;
-    };
-    isError?: boolean;
-  };
-}`,
+        responseType: PUBLIC_API_RESPONSE_TYPES.mcp,
       },
     ],
   },

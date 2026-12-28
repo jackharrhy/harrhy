@@ -1,3 +1,4 @@
+import type { PlowSourceHealthState } from "../orbs/plow-source-health.machine.gen.ts";
 import { fetchFeed, type FeedFetch } from "../shared/feed-fetch.ts";
 /**
  * Upstream AVL feeds for Where the Plow and their pure parsers.
@@ -20,7 +21,7 @@ export interface PlowPublicSource {
   readonly zoom: number;
   readonly minCoverageZoom: number;
   readonly homepage: string | null;
-  readonly health: string;
+  readonly health: PlowSourceHealthState;
   readonly lastSuccessAt: number | null;
   readonly vehicleCount: number;
   readonly depots: readonly {

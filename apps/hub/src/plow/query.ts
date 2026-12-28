@@ -67,7 +67,10 @@ export function liveFeatureCollection(rows: readonly PlowLiveVehicleRow[]) {
     type: "FeatureCollection" as const,
     features: rows.map((v) => ({
       type: "Feature" as const,
-      geometry: { type: "Point" as const, coordinates: [v.lng, v.lat] },
+      geometry: {
+        type: "Point" as const,
+        coordinates: [v.lng, v.lat] as [number, number],
+      },
       properties: {
         source: v.source_id,
         vehicle_id: v.vehicle_id,

@@ -1135,12 +1135,7 @@ test("api.harrhy.xyz POST /mcp exposes generic list_endpoints + call_endpoint ac
   const toolNames = (
     (listed.result as unknown as { tools: Array<{ name: string }> }).tools ?? []
   ).map((t) => t.name);
-  assert.deepEqual(toolNames, [
-    "list_endpoints",
-    "call_endpoint",
-    "plows_near",
-    "street_plowed_recently",
-  ]);
+  assert.deepEqual(toolNames, ["list_endpoints", "call_endpoint"]);
 
   const endpointsRes = await postMcp({
     jsonrpc: "2.0",

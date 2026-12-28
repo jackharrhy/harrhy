@@ -37,6 +37,20 @@ export const publicApiRoutes = route({
 
 export type PublicApiRouteKey = keyof typeof publicApiRoutes;
 
+const PUBLIC_API_META_ROUTES = ["home", "llmsTxt", "notify"] as const;
+
+export type PublicApiEndpointRouteKey = Exclude<
+  PublicApiRouteKey,
+  (typeof PUBLIC_API_META_ROUTES)[number]
+>;
+
+export const PUBLIC_API_ENDPOINT_ROUTE_KEYS = (
+  Object.keys(publicApiRoutes) as PublicApiRouteKey[]
+).filter(
+  (key): key is PublicApiEndpointRouteKey =>
+    !(PUBLIC_API_META_ROUTES as readonly string[]).includes(key),
+);
+
 export function publicApiRoutePath(key: PublicApiRouteKey): string {
   return `/${publicApiRoutes[key].pattern.source.replace(/^\/+/, "")}`;
 }

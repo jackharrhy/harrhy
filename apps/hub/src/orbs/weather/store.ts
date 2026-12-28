@@ -79,6 +79,36 @@ export interface WeatherStoreOptions {
   readonly writeForecast?: (forecast: WeatherForecast) => Promise<void>;
 }
 
+export interface WeatherObsHistoryRow {
+  readonly station_id: string;
+  readonly station_name: string;
+  readonly observed_at: number;
+  readonly lng: number;
+  readonly lat: number;
+  readonly temp_c: number | null;
+  readonly wind_kmh: number | null;
+  readonly wind_dir: number | null;
+  readonly gust_kmh: number | null;
+  readonly visibility_km: number | null;
+  readonly snow_depth_cm: number | null;
+  readonly precip_1h_mm: number | null;
+  readonly precip_24h_mm: number | null;
+}
+
+export interface WeatherAlertHistoryRow {
+  readonly id: string;
+  readonly type: string;
+  readonly name: string;
+  readonly area: string;
+  readonly text: string;
+  readonly colour: string | null;
+  readonly geometry: unknown;
+  readonly issued_at: number;
+  readonly expires_at: number;
+  readonly first_seen_at: number;
+  readonly last_seen_at: number;
+}
+
 export interface WeatherSnapshot {
   readonly credit: string;
   readonly radar: {
@@ -432,7 +462,7 @@ export async function createWeatherStore(
     sinceMs: number;
     untilMs: number;
     station?: string | null;
-  }) {
+  }): WeatherObsHistoryRow[] {
     const conds = [
       gte(weatherObs.observed_at, opts.sinceMs),
       lte(weatherObs.observed_at, opts.untilMs),
@@ -464,7 +494,10 @@ export async function createWeatherStore(
       }));
   }
 
-  function alertHistory(opts: { sinceMs: number; untilMs: number }) {
+  function alertHistory(opts: {
+    sinceMs: number;
+    untilMs: number;
+  }): WeatherAlertHistoryRow[] {
     return db
       .select()
       .from(weatherAlerts)
