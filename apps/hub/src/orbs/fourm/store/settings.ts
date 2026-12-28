@@ -568,6 +568,159 @@ export function createSettingsMethods(
     return { id: inviteId, action: "disabled" as const };
   }
 
+  function previewInvite(rawCode: string) {
+    const code = rawCode.trim().toLowerCase();
+    if (!code || code.length > 64) {
+      return { valid: false as const, reason: "Invalid invite code." };
+    }
+    const invite = db
+      .select()
+      .from(fourmInvites)
+      .where(eq(fourmInvites.code, code))
+      .get();
+    if (!invite) {
+      return { valid: false as const, reason: "Invite code not found." };
+    }
+    if (invite.disabled) {
+      return {
+        valid: false as const,
+        reason: "This invite has been disabled.",
+      };
+    }
+    if (invite.expires_at && Date.parse(invite.expires_at) <= Date.now()) {
+      return { valid: false as const, reason: "This invite has expired." };
+    }
+    if (invite.uses_count >= invite.max_uses) {
+      return {
+        valid: false as const,
+        reason: "This invite has already been used.",
+      };
+    }
+    const inviter = db
+      .select({
+        username: fourmUsers.username,
+        display_name: fourmUsers.display_name,
+      })
+      .from(fourmUsers)
+      .where(eq(fourmUsers.id, invite.created_by_user_id))
+      .get();
+    return {
+      valid: true as const,
+      code: invite.code,
+      inviter_username: inviter?.username ?? "member",
+      inviter_display_name:
+        inviter?.display_name || inviter?.username || "a 4orm member",
+      remaining_uses: invite.max_uses - invite.uses_count,
+    };
+  }
+
+  function redeemInvite(
+    actorDid: string,
+    actorHandle: string,
+    input: { code: string; username: string; displayName?: string },
+  ) {
+    const did = actorDid.trim();
+    if (!did) {
+      throw new FourmError(401, "Sign in to redeem an invite.");
+    }
+    const existingMember = db
+      .select({ id: fourmUsers.id, username: fourmUsers.username })
+      .from(fourmUsers)
+      .where(eq(fourmUsers.did, did))
+      .get();
+    if (existingMember) {
+      throw new FourmError(
+        409,
+        `Your account is already a 4orm member (@${existingMember.username}).`,
+      );
+    }
+
+    const code = (input.code ?? "").trim().toLowerCase();
+    if (!code || code.length > 64) {
+      throw new FourmError(400, "Enter a valid invite code.");
+    }
+    const invite = db
+      .select()
+      .from(fourmInvites)
+      .where(eq(fourmInvites.code, code))
+      .get();
+    if (!invite) {
+      throw new FourmError(404, "Invite code not found.");
+    }
+    if (invite.disabled) {
+      throw new FourmError(400, "This invite has been disabled.");
+    }
+    if (invite.expires_at && Date.parse(invite.expires_at) <= Date.now()) {
+      throw new FourmError(400, "This invite has expired.");
+    }
+    if (invite.uses_count >= invite.max_uses) {
+      throw new FourmError(400, "This invite has already been used.");
+    }
+
+    const username = validateUsername(input.username ?? "");
+    assertUsernameAvailable(username, -1);
+    const displayName =
+      (input.displayName ?? "").trim().slice(0, 60) ||
+      actorHandle.split(".")[0]?.trim().slice(0, 60) ||
+      username;
+
+    const newUserId = nextIntId(db, fourmUsers);
+    const now = isoNow();
+    db.insert(fourmUsers)
+      .values({
+        id: newUserId,
+        did,
+        username,
+        display_name: displayName,
+        content: "",
+        content_format: "markdown",
+        avatar_media_id: null,
+        custom_css: "",
+        custom_html: "",
+        layout: "classic",
+        guestbook_css: "",
+        guestbook_html: "",
+        counter_css: "",
+        counter_html: "",
+        in_webring: 1,
+        status_emoji: "",
+        status_text: "",
+        status_updated_at: null,
+        status_css: "",
+        status_html: "",
+        player_css: "",
+        player_html: "",
+        forum_signature: "",
+        is_admin: 0,
+        has_accepted_trust: 1,
+        notifications_enabled: 1,
+        watch_all_threads: 0,
+        is_disabled: 0,
+        invited_by_user_id: invite.created_by_user_id,
+        invite_id: invite.id,
+        created_at: now,
+        updated_at: now,
+      })
+      .run();
+
+    db.update(fourmInvites)
+      .set({
+        uses_count: invite.uses_count + 1,
+        used_by_user_id: newUserId,
+        used_at: now,
+      })
+      .where(eq(fourmInvites.id, invite.id))
+      .run();
+
+    return {
+      id: newUserId,
+      username,
+      display_name: displayName,
+      invited_by_user_id: invite.created_by_user_id,
+      invite_id: invite.id,
+    };
+  }
+
   function deleteMedia(actorDid: string, mediaId: number) {
     const actor = requireActor(actorDid);
     const media = db
@@ -988,6 +1141,8 @@ export function createSettingsMethods(
     removePlaylistTrack,
     createInvite,
     updateInvite,
+    previewInvite,
+    redeemInvite,
     registerMedia,
     deleteMedia,
     getMediaByPath,

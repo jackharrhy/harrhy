@@ -10,6 +10,7 @@ import designHTML from "../../fourm/help/design.ts";
 import howToHTML from "../../fourm/help/how_to.ts";
 import { wantsJSON } from "../../fourm/http.ts";
 import { inviteTree } from "../../fourm/lineage.ts";
+import { checkRateLimit, clientRateLimitKey } from "../../shared/rate-limit.ts";
 import {
   buildFourmUserOrigin,
   toFourmSubdomain,
@@ -82,6 +83,7 @@ export function createPublicActions(
   | "login"
   | "authStart"
   | "register"
+  | "registerSubmit"
   | "authCallback"
   | "logout"
   | "profile"
@@ -192,13 +194,202 @@ export function createPublicActions(
       return redirectToLogin(url, next, request);
     },
 
-    register({ request, url }) {
-      const rawNext = url.searchParams.get("next");
-      const next =
-        rawNext && isSafeRelativeRedirectPath(rawNext)
-          ? `${url.origin}${rawNext}`
-          : `${url.origin}/`;
-      return redirectToLogin(url, next, request);
+    async register({ request, url }) {
+      const [session, viewer] = await Promise.all([
+        readSession(request),
+        resolveViewer(request),
+      ]);
+      if (viewer) {
+        return new Response(null, {
+          status: 303,
+          headers: { Location: `/u/${encodeURIComponent(viewer.username)}` },
+        });
+      }
+
+      const code = (url.searchParams.get("code") ?? "").trim().toLowerCase();
+      const preview = code ? await callOrb("previewInvite", [code]) : null;
+      const suggestedUsername = (session?.handle?.split(".")[0] ?? "")
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]/g, "")
+        .slice(0, 24);
+      const loginNext = code
+        ? `/register?code=${encodeURIComponent(code)}`
+        : "/register";
+
+      return renderDoc(
+        "join · 4orm",
+        null,
+        <section class="panel stack">
+          <h1>join 4orm</h1>
+          {preview ? (
+            preview.valid ? (
+              <p>
+                invited by <strong>{preview.inviter_display_name}</strong> (
+                <code>@{preview.inviter_username}</code>)
+              </p>
+            ) : (
+              <p class="error">{preview.reason}</p>
+            )
+          ) : (
+            <p class="muted">
+              4orm is invite-only. enter an invite code below.
+            </p>
+          )}
+          {!session?.did ? (
+            <div class="stack">
+              <p>
+                sign in with your Bluesky or ATProto account to accept this
+                invite.
+              </p>
+              <p>
+                <a
+                  class="btn"
+                  href={`/login?next=${encodeURIComponent(loginNext)}`}
+                >
+                  sign in to accept invite
+                </a>
+              </p>
+            </div>
+          ) : (
+            <form method="post" action="/register" class="stack">
+              <p class="muted">
+                signed in as <code>@{session.handle}</code>
+              </p>
+              <label>
+                invite code
+                <input
+                  type="text"
+                  name="code"
+                  value={code}
+                  required
+                  autocomplete="off"
+                />
+              </label>
+              <label>
+                username (for your <code>/u/name</code> &amp;{" "}
+                <code>name.4orm.harrhy.xyz</code>)
+                <input
+                  type="text"
+                  name="username"
+                  value={suggestedUsername}
+                  required
+                  minLength={2}
+                  maxLength={24}
+                />
+              </label>
+              <label>
+                display name (optional)
+                <input
+                  type="text"
+                  name="display_name"
+                  maxLength={60}
+                  placeholder={suggestedUsername || "your name"}
+                />
+              </label>
+              <button type="submit">join 4orm</button>
+            </form>
+          )}
+        </section>,
+      );
+    },
+
+    async registerSubmit({ request, url }) {
+      const limit = checkRateLimit(
+        clientRateLimitKey(request, "fourm-register"),
+        10,
+        5 * 60_000,
+      );
+      if (!limit.allowed) {
+        return new Response(
+          "Too many registration attempts. Try again later.",
+          {
+            status: 429,
+          },
+        );
+      }
+      const form = await request.formData();
+      const code = String(form.get("code") ?? "")
+        .trim()
+        .toLowerCase();
+      const username = String(form.get("username") ?? "").trim();
+      const displayName = String(form.get("display_name") ?? "").trim();
+
+      const session = await readSession(request);
+      if (!session?.did) {
+        const next = code
+          ? `${url.origin}/register?code=${encodeURIComponent(code)}`
+          : `${url.origin}/register`;
+        return redirectToLogin(url, next, request);
+      }
+
+      try {
+        const created = await callOrb(
+          "redeemInvite",
+          [session.did, session.handle, { code, username, displayName }],
+          session.did,
+        );
+        return new Response(null, {
+          status: 303,
+          headers: {
+            Location: `/u/${encodeURIComponent(created.username)}`,
+          },
+        });
+      } catch (err) {
+        const status =
+          err && typeof err === "object" && "status" in err
+            ? Number((err as { status?: unknown }).status) || 400
+            : 400;
+        const message =
+          err instanceof Error ? err.message : "Could not redeem invite.";
+        const res = await renderDoc(
+          "join · 4orm",
+          null,
+          <section class="panel stack">
+            <h1>join 4orm</h1>
+            <p class="error">{message}</p>
+            <form method="post" action="/register" class="stack">
+              <p class="muted">
+                signed in as <code>@{session.handle}</code>
+              </p>
+              <label>
+                invite code
+                <input
+                  type="text"
+                  name="code"
+                  value={code}
+                  required
+                  autocomplete="off"
+                />
+              </label>
+              <label>
+                username
+                <input
+                  type="text"
+                  name="username"
+                  value={username}
+                  required
+                  minLength={2}
+                  maxLength={24}
+                />
+              </label>
+              <label>
+                display name (optional)
+                <input
+                  type="text"
+                  name="display_name"
+                  value={displayName}
+                  maxLength={60}
+                />
+              </label>
+              <button type="submit">join 4orm</button>
+            </form>
+          </section>,
+        );
+        return new Response(res.body, {
+          status,
+          headers: res.headers,
+        });
+      }
     },
 
     async authCallback({ request, url }) {

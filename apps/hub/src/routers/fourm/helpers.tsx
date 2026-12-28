@@ -24,6 +24,7 @@ export const fourmRoutes = route({
   authStart: get("/auth/start"),
   authCallback: get("/_auth/callback"),
   register: get("/register"),
+  registerSubmit: post("/register"),
   logout: post("/logout"),
   profile: get("/u/:username"),
   page: get("/u/:username/page/*slug"),

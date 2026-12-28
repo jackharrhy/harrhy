@@ -345,6 +345,16 @@ export function InvitesSettings(
                       {invite.status}
                     </span>
                   </p>
+                  {invite.status === "active" ? (
+                    <p class="muted">
+                      invite link:{" "}
+                      <a
+                        href={`/register?code=${encodeURIComponent(invite.code)}`}
+                      >
+                        <code>/register?code={invite.code}</code>
+                      </a>
+                    </p>
+                  ) : null}
                   {invite.redeemed_by.length ? (
                     <p>
                       used by:{" "}
