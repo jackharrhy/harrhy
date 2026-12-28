@@ -215,69 +215,66 @@ const introSectionStyles = css({
 });
 
 const domainSectionStyles = css({
-  padding: `${space(3.5)} ${space(3.5)} ${space(2.5)}`,
+  padding: `0 ${space(3.5)} ${space(2.5)}`,
   borderBottom: `2px solid ${tokens.border}`,
   scrollMarginTop: "3rem",
   "@media (max-width: 720px)": {
-    padding: `${space(2.5)} ${space(1.5)} ${space(2)}`,
+    padding: `0 ${space(1.5)} ${space(2)}`,
   },
 });
 
 const domainHeaderStyles = css({
-  marginBottom: space(2.5),
-  paddingBottom: space(2),
+  position: "sticky",
+  top: "3rem",
+  zIndex: 3,
+  margin: `0 calc(${space(3.5)} * -1) ${space(2)}`,
+  padding: `${space(0.875)} ${space(3.5)}`,
+  background: "rgba(255, 255, 255, 0.96)",
+  backdropFilter: "blur(6px)",
   borderBottom: `1px solid ${tokens.border}`,
+  "@media (max-width: 720px)": {
+    margin: `0 calc(${space(1.5)} * -1) ${space(1.5)}`,
+    padding: `${space(0.75)} ${space(1.5)}`,
+  },
 });
 
 const domainHeadingRowStyles = css({
   display: "flex",
-  alignItems: "baseline",
+  alignItems: "center",
   flexWrap: "wrap",
-  gap: `${space(0.5)} ${space(1.25)}`,
-  marginBottom: space(0.5),
-  "& h2": { margin: 0 },
-  "& code": { color: tokens.muted, fontSize: "0.875rem" },
+  gap: `${space(0.375)} ${space(1)}`,
+  "& h2": {
+    margin: 0,
+    fontSize: "1.0625rem",
+    lineHeight: 1.25,
+  },
+  "& code": {
+    color: tokens.muted,
+    fontSize: "0.8125rem",
+  },
+});
+
+const domainHeaderMetaStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  flexWrap: "wrap",
+  gap: space(1),
+  marginLeft: "auto",
   "& a": {
     fontFamily: tokens.font.mono,
     fontSize: "0.75rem",
     color: tokens.muted,
     textDecoration: "none",
-    marginLeft: "auto",
   },
   "& a:hover": { color: tokens.accent, textDecoration: "underline" },
-  "@media (max-width: 720px)": {
-    "& a": { marginLeft: 0 },
-  },
-});
-
-const domainDescStyles = css({
-  margin: `0 0 ${space(1.25)}`,
-  color: tokens.muted,
-  fontSize: "0.9375rem",
-});
-
-const usingBannerStyles = css({
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  flexWrap: "wrap",
-  gap: space(1.25),
-  padding: `${space(0.875)} ${space(1.25)}`,
-  background: "#f8fafc",
-  border: `1px solid ${tokens.border}`,
-  borderRadius: "4px",
-  maxWidth: "46rem",
-  "& span": {
-    fontSize: "0.8125rem",
-    color: tokens.muted,
-  },
   "& button": {
     flex: "0 0 auto",
     fontFamily: tokens.font.ui,
-    fontSize: "0.8125rem",
+    fontSize: "0.75rem",
     fontWeight: 500,
-    padding: `${space(0.375)} ${space(1)}`,
-    background: tokens.surface,
+    lineHeight: 1.2,
+    padding: `${space(0.25)} ${space(0.75)}`,
+    background: "#f8fafc",
     color: tokens.ink,
     border: `1px solid ${tokens.control.border}`,
     borderRadius: "3px",
@@ -288,12 +285,23 @@ const usingBannerStyles = css({
     color: tokens.selectedInk,
     borderColor: tokens.selectedSurface,
   },
+  "@media (max-width: 720px)": {
+    marginLeft: 0,
+  },
+});
+
+const domainDescStyles = css({
+  margin: `${space(0.375)} 0 0`,
+  color: tokens.muted,
+  fontSize: "0.8125rem",
+  lineHeight: 1.4,
+  maxWidth: "56rem",
 });
 
 const endpointBlockStyles = css({
   padding: `${space(2)} 0`,
   borderBottom: `1px solid ${tokens.border}`,
-  scrollMarginTop: "3.5rem",
+  scrollMarginTop: "8.5rem",
   "&:first-of-type": { paddingTop: 0 },
   "&:last-of-type": { borderBottom: "none", paddingBottom: 0 },
 });
@@ -775,31 +783,27 @@ export function PlowApiPage(
                     <div mix={[domainHeadingRowStyles]}>
                       <h2>{g.title.toLowerCase()}</h2>
                       <code>{g.id === "mcp" ? "/mcp" : `/${g.id}`}</code>
-                      <a
-                        href={`${REPO_BLOB_BASE}${g.sourcePath}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        implementation:{" "}
-                        {g.sourcePath.replace("apps/hub/src/", "")} →
-                      </a>
+                      <div mix={[domainHeaderMetaStyles]}>
+                        <a
+                          href={`${REPO_BLOB_BASE}${g.sourcePath}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {g.sourcePath.replace("apps/hub/src/", "")} →
+                        </a>
+                        {isApiHost ? (
+                          <button
+                            type="button"
+                            data-notify-domain={g.id}
+                            data-notify-title={g.title}
+                            title={`Actually using ${g.title.toLowerCase()}? Drop your email so I can reach out before changing anything.`}
+                          >
+                            using this?
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
                     <p mix={[domainDescStyles]}>{g.description}</p>
-                    {isApiHost ? (
-                      <div mix={[usingBannerStyles]}>
-                        <span>
-                          actually using {g.title.toLowerCase()}? drop your
-                          email so i can reach out before changing anything.
-                        </span>
-                        <button
-                          type="button"
-                          data-notify-domain={g.id}
-                          data-notify-title={g.title}
-                        >
-                          using this?
-                        </button>
-                      </div>
-                    ) : null}
                   </header>
                   {g.endpoints.map((e) => (
                     <EndpointBlock
