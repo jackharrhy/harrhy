@@ -1094,7 +1094,7 @@ test("handlePlowRequest validates WebSocket Origin against resolved public HTTPS
   assert.equal(liveUpgrades, 1);
 });
 
-test("api.harrhy.xyz POST /mcp exposes generic list_endpoints + call_endpoint across all public API domains", async () => {
+test("api.harrhy.xyz POST /mcp exposes Code Mode search + execute with public fallback on failed OAuth", async () => {
   const { client } = await setup();
   const apiRouter = createPublicApiRouter({
     plows: client,
@@ -1104,9 +1104,18 @@ test("api.harrhy.xyz POST /mcp exposes generic list_endpoints + call_endpoint ac
     weather: client,
     transit: client,
     closures: client,
+    resolveMcpAuth: async (req) => {
+      if (req.headers.get("Authorization") === "Bearer bad-token") {
+        throw new Error("simulated invalid token");
+      }
+      return { mode: "public" };
+    },
   });
 
-  const postMcp = async (payload: unknown) => {
+  const postMcp = async (
+    payload: unknown,
+    extraHeaders?: Record<string, string>,
+  ) => {
     const res = await apiRouter.fetch(
       new Request("https://api.harrhy.xyz/mcp", {
         method: "POST",
@@ -1114,6 +1123,7 @@ test("api.harrhy.xyz POST /mcp exposes generic list_endpoints + call_endpoint ac
           "User-Agent": "test-mcp-client/1.0 (+https://example.com)",
           "Content-Type": "application/json",
           Accept: "application/json, text/event-stream",
+          ...extraHeaders,
         },
         body: JSON.stringify(payload),
       }),
@@ -1126,6 +1136,18 @@ test("api.harrhy.xyz POST /mcp exposes generic list_endpoints + call_endpoint ac
     };
   };
 
+  // OAuth protected resource discovery works without custom UA
+  const oauthMetaRes = await apiRouter.fetch(
+    new Request("https://api.harrhy.xyz/.well-known/oauth-protected-resource"),
+  );
+  assert.equal(oauthMetaRes.status, 200);
+  const oauthMeta = (await oauthMetaRes.json()) as {
+    resource: string;
+    authorization_servers: string[];
+  };
+  assert.equal(oauthMeta.resource, "https://api.harrhy.xyz/mcp");
+  assert.ok(oauthMeta.authorization_servers.length > 0);
+
   const listed = await postMcp({
     jsonrpc: "2.0",
     id: 1,
@@ -1135,34 +1157,62 @@ test("api.harrhy.xyz POST /mcp exposes generic list_endpoints + call_endpoint ac
   const toolNames = (
     (listed.result as unknown as { tools: Array<{ name: string }> }).tools ?? []
   ).map((t) => t.name);
-  assert.deepEqual(toolNames, ["list_endpoints", "call_endpoint"]);
+  assert.deepEqual(toolNames, ["search", "execute"]);
 
-  const endpointsRes = await postMcp({
-    jsonrpc: "2.0",
-    id: 2,
-    method: "tools/call",
-    params: { name: "list_endpoints", arguments: { domain: "weather" } },
-  });
-  assert.equal(endpointsRes.result.isError, undefined);
-  const weatherEndpoints = endpointsRes.result.structuredContent
+  // Failed/invalid bearer token still succeeds and falls back to public mode
+  const searchRes = await postMcp(
+    {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { name: "search", arguments: { domain: "weather" } },
+    },
+    { Authorization: "Bearer bad-token" },
+  );
+  assert.equal(searchRes.result.isError, undefined);
+  assert.equal(searchRes.result.structuredContent.auth_mode, "public");
+  const weatherEndpoints = searchRes.result.structuredContent
     .endpoints as Array<{ path: string; domain: string }>;
   assert.equal(weatherEndpoints.length, 2);
   assert.equal(weatherEndpoints[0]?.path, "/weather");
+  assert.match(
+    String(searchRes.result.structuredContent.types),
+    /interface WeatherForecastResponse/,
+  );
 
-  const sourcesRes = await postMcp({
+  // Code Mode execute runs sandboxed JS calling api.get() and computing results
+  const execRes = await postMcp({
     jsonrpc: "2.0",
     id: 3,
     method: "tools/call",
-    params: { name: "call_endpoint", arguments: { path: "/plows/sources" } },
+    params: {
+      name: "execute",
+      arguments: {
+        code: `
+          const sources = await api.get("/plows/sources");
+          return { total: sources.total, first: sources.value[0]?.id ?? null };
+        `,
+      },
+    },
   });
-  assert.equal(sourcesRes.result.isError, undefined);
-  assert.ok(Array.isArray(sourcesRes.result.structuredContent.value));
+  assert.equal(execRes.result.isError, undefined);
+  assert.equal(execRes.result.structuredContent.ok, true);
+  const val = execRes.result.structuredContent.value as {
+    total: number;
+    first: string | null;
+  };
+  assert.ok(val.total > 0);
+  assert.ok(typeof val.first === "string");
 
+  // Disallowed paths are blocked inside execute
   const blockedRes = await postMcp({
     jsonrpc: "2.0",
     id: 4,
     method: "tools/call",
-    params: { name: "call_endpoint", arguments: { path: "/mcp" } },
+    params: {
+      name: "execute",
+      arguments: { code: 'return await api.get("/mcp");' },
+    },
   });
   assert.equal(blockedRes.result.isError, true);
 
@@ -1170,7 +1220,10 @@ test("api.harrhy.xyz POST /mcp exposes generic list_endpoints + call_endpoint ac
     jsonrpc: "2.0",
     id: 5,
     method: "tools/call",
-    params: { name: "call_endpoint", arguments: { path: "/%6dcp" } },
+    params: {
+      name: "execute",
+      arguments: { code: 'return await api.get("/%6dcp");' },
+    },
   });
   assert.equal(encodedBlockedRes.result.isError, true);
 
@@ -1178,7 +1231,7 @@ test("api.harrhy.xyz POST /mcp exposes generic list_endpoints + call_endpoint ac
     jsonrpc: "2.0",
     id: 6,
     method: "tools/call",
-    params: { name: "list_endpoints", arguments: { domain: "cameras" } },
+    params: { name: "search", arguments: { domain: "cameras" } },
   });
   const camEndpoints = camEndpointsRes.result.structuredContent
     .endpoints as Array<{ id: string; binary: boolean }>;

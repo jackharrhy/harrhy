@@ -1,5 +1,11 @@
 import { z } from "@harrhy/orbit";
 import {
+  evalOrbsScript,
+  Host,
+  renderOrbsDts,
+  type OrbEvalTarget,
+} from "@harrhy/orbit/eval";
+import {
   createNativeHandler,
   defineTool,
   MCP_READ_ONLY_ANNOTATIONS,
@@ -12,48 +18,106 @@ import { PUBLIC_API_GROUPS } from "./docs.ts";
 import type { TypedResponse } from "./http-cache.ts";
 
 const MCP_INTERNAL_UA = "harrhy-api-mcp/1.0 (+https://api.harrhy.xyz/mcp)";
-const DISALLOWED_CALL_PATHS = new Set(["/", "/llms.txt", "/notify", "/mcp"]);
+const DISALLOWED_CALL_PATHS = new Set([
+  "/",
+  "/llms.txt",
+  "/notify",
+  "/mcp",
+  "/.well-known/oauth-protected-resource",
+]);
+const PUBLIC_MAX_API_CALLS = 20;
+const OPERATOR_MAX_API_CALLS = 100;
+const PUBLIC_MAX_TIMEOUT_MS = 15_000;
+const OPERATOR_MAX_TIMEOUT_MS = 30_000;
+const PUBLIC_MAX_OUTPUT_BYTES = 256_000;
+const OPERATOR_MAX_OUTPUT_BYTES = 1_000_000;
 
-const listEndpointsInputSchema = z.object({
+export type McpAuthContext =
+  | { readonly mode: "public" }
+  | { readonly mode: "user"; readonly did: string; readonly handle?: string }
+  | {
+      readonly mode: "operator";
+      readonly did: string;
+      readonly handle?: string;
+    };
+
+export interface PublicApiMcpResponse {
+  jsonrpc: "2.0";
+  id: number | string;
+  result: {
+    content: Array<{ type: "text"; text: string }>;
+    structuredContent?: Record<string, unknown>;
+    isError?: boolean;
+  };
+}
+
+const searchInputSchema = z.object({
+  query: z
+    .string()
+    .optional()
+    .describe(
+      "Optional keyword to filter endpoints across paths, titles, descriptions, and parameters (e.g. 'plows', 'weather', 'tides', 'lat').",
+    ),
   domain: z
     .string()
     .optional()
     .describe(
       "Optional domain filter (plows, cameras, roads, streets, weather, transit, closures, ferries, nl-events, nl-tides, nl-fuel, nl-council, nl-food-inspections).",
     ),
+  orbs: z
+    .array(z.string())
+    .optional()
+    .describe(
+      "When authenticated as operator, optional orb names to include in the generated `orbs` TypeScript declarations.",
+    ),
   intent: mcpIntentField,
 });
 
-const callEndpointInputSchema = z.object({
-  path: z
+const executeInputSchema = z.object({
+  code: z
     .string()
     .min(1)
     .describe(
-      "GET endpoint path starting with '/', e.g. '/weather', '/weather/forecast', '/cameras/nl511%3A6', '/plows/vehicles'.",
+      "JavaScript or erasable TypeScript program to run in the confined Code Mode sandbox. Has access to `api.get(path, query?)`, `api.endpoints(domain?)`, `input` (and `orbs` when authenticated as operator). Use `return <value>` to return JSON.",
     ),
-  query: z
-    .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
+  input: z
+    .unknown()
+    .optional()
+    .describe("Optional JSON value bound as top-level `input`."),
+  allowWrite: z
+    .boolean()
     .optional()
     .describe(
-      "Optional query parameters (e.g. { days: 7, limit: 50, provider: 'gov_nl' }).",
+      "Operator-only: allow mutating `orbs` operations (`readOnly: false`). Ignored for public callers.",
+    ),
+  timeoutMs: z
+    .number()
+    .optional()
+    .describe(
+      "Wall-clock timeout in ms (100..15000 for public, up to 30000 for operator; default 8000).",
     ),
   intent: mcpIntentField,
 });
 
 const PUBLIC_API_MCP_TOOL_DEFS = [
   defineTool({
-    name: "list_endpoints",
+    name: "search",
     description:
-      "Discover all public GET endpoints on api.harrhy.xyz across plows, cameras, roads, streets, weather, transit, closures, ferries, and NL civic feeds, along with their parameters.",
+      "Code Mode discovery: search public GET endpoints on api.harrhy.xyz and return their real generated TypeScript response declarations for use in `execute`. Public by default; optional OAuth Bearer auth unlocks live `orbs` declarations for operators.",
     annotations: MCP_READ_ONLY_ANNOTATIONS,
-    input: listEndpointsInputSchema,
+    input: searchInputSchema,
   }),
   defineTool({
-    name: "call_endpoint",
+    name: "execute",
     description:
-      "Invoke any public GET JSON/GeoJSON endpoint on api.harrhy.xyz by path and optional query parameters (same validation, pagination, and payloads as REST). Use list_endpoints first to discover paths and params.",
-    annotations: MCP_READ_ONLY_ANNOTATIONS,
-    input: callEndpointInputSchema,
+      "Code Mode execution: run a sandboxed JavaScript or erasable TypeScript program against `api.get(path, query?)` (and `orbs` when authenticated as operator) in a single round-trip. Chain calls, filter, aggregate, and return only the final JSON value. Call `search` first to inspect paths and TypeScript shapes.",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    input: executeInputSchema,
   }),
 ] as const;
 
@@ -67,78 +131,123 @@ function formatZodError(error: z.ZodError): string {
   );
 }
 
-function listPublicEndpoints(domain?: string) {
-  const filter = domain?.trim().toLowerCase() || null;
+function listPublicEndpoints(domain?: string, query?: string) {
+  const domainFilter = domain?.trim().toLowerCase() || null;
+  const needle = query?.trim().toLowerCase() || null;
   const groups = PUBLIC_API_GROUPS.filter(
-    (g) => g.id !== "mcp" && (!filter || g.id === filter),
+    (g) => g.id !== "mcp" && (!domainFilter || g.id === domainFilter),
+  );
+  const endpoints = groups.flatMap((g) =>
+    g.endpoints
+      .filter((e) => e.method === "GET")
+      .filter((e) => {
+        if (!needle) return true;
+        const hay = [
+          g.id,
+          g.title,
+          g.description,
+          e.id,
+          e.path,
+          e.title,
+          e.summary,
+          ...(e.params ?? []).flatMap((p) => [p.name, p.description]),
+        ]
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(needle);
+      })
+      .map((e) => ({
+        domain: g.id,
+        id: e.id,
+        method: e.method,
+        path: e.path,
+        title: e.title,
+        summary: e.summary,
+        binary: e.example?.kind === "image" || e.id === "camera-frame-bytes",
+        sourcePath: g.sourcePath,
+        params: (e.params ?? []).map((p) => ({
+          name: p.name,
+          type: p.type,
+          required: Boolean(p.required),
+          description: p.description,
+        })),
+        responseType: e.responseType,
+      })),
   );
   return {
     domains: PUBLIC_API_GROUPS.filter((g) => g.id !== "mcp").map((g) => g.id),
-    endpoints: groups.flatMap((g) =>
-      g.endpoints
-        .filter((e) => e.method === "GET")
-        .map((e) => ({
-          domain: g.id,
-          id: e.id,
-          method: e.method,
-          path: e.path,
-          title: e.title,
-          summary: e.summary,
-          binary: e.example?.kind === "image" || e.id === "camera-frame-bytes",
-          params: (e.params ?? []).map((p) => ({
-            name: p.name,
-            type: p.type,
-            required: Boolean(p.required),
-            description: p.description,
-          })),
-        })),
-    ),
+    endpoints,
   };
 }
 
-async function invokePublicGet(
+function renderApiSdkDts(
+  endpoints: ReturnType<typeof listPublicEndpoints>["endpoints"],
+): string {
+  const lines: string[] = [
+    "// Code Mode sandbox globals for api.harrhy.xyz",
+    "// Example: const w = await api.get('/weather'); return w.conditions;",
+    "",
+    "declare const input: unknown;",
+    "",
+    "declare const api: {",
+    "  /** Call any public GET endpoint on api.harrhy.xyz and return parsed JSON (or text/metadata). */",
+    "  get(path: string, query?: Record<string, string | number | boolean>): Promise<any>;",
+    "  /** Inspect available public endpoints at runtime. */",
+    "  endpoints(domain?: string): Array<{ domain: string; path: string; title: string; summary: string }>;",
+    "};",
+    "",
+  ];
+  for (const ep of endpoints) {
+    lines.push(`// ${ep.method} ${ep.path} — ${ep.title}`);
+    lines.push(ep.responseType);
+    lines.push("");
+  }
+  return lines.join("\n").trim();
+}
+
+async function fetchPublicGetValue(
   dispatchGet: (request: Request) => Promise<Response>,
   rawPath: string,
-  query?: Record<string, string | number | boolean>,
-) {
+  query?: Record<string, unknown>,
+): Promise<unknown> {
   const trimmed = rawPath.trim();
   if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
-    return mcpJsonResult(
-      { error: "path must be a relative API path starting with '/'" },
-      true,
+    throw Host.fail(
+      "InvalidPath",
+      "path must be a relative API path starting with '/'",
     );
   }
   let target: URL;
   try {
     target = new URL(trimmed, API_ORIGIN);
   } catch {
-    return mcpJsonResult({ error: `Invalid path: ${trimmed}` }, true);
+    throw Host.fail("InvalidPath", `Invalid path: ${trimmed}`);
   }
   if (target.origin !== API_ORIGIN) {
-    return mcpJsonResult({ error: "External URLs are not allowed" }, true);
+    throw Host.fail("InvalidPath", "External URLs are not allowed");
   }
   let decodedPathname: string;
   try {
     decodedPathname = decodeURIComponent(target.pathname);
   } catch {
-    return mcpJsonResult(
-      { error: `Malformed percent-encoding in path: ${trimmed}` },
-      true,
+    throw Host.fail(
+      "InvalidPath",
+      `Malformed percent-encoding in path: ${trimmed}`,
     );
   }
   if (
     DISALLOWED_CALL_PATHS.has(target.pathname) ||
-    DISALLOWED_CALL_PATHS.has(decodedPathname)
+    DISALLOWED_CALL_PATHS.has(decodedPathname) ||
+    decodedPathname.startsWith("/.well-known/")
   ) {
-    return mcpJsonResult(
-      {
-        error: `Endpoint '${decodedPathname}' cannot be called via call_endpoint. Use list_endpoints to see callable data endpoints.`,
-      },
-      true,
+    throw Host.fail(
+      "DisallowedPath",
+      `Endpoint '${decodedPathname}' cannot be called via api.get().`,
     );
   }
-  if (query) {
+  if (query && typeof query === "object" && !Array.isArray(query)) {
     for (const [k, v] of Object.entries(query)) {
+      if (v === undefined || v === null) continue;
       target.searchParams.set(k, String(v));
     }
   }
@@ -160,119 +269,233 @@ async function invokePublicGet(
     !contentType.includes("text/")
   ) {
     await res.body?.cancel().catch(() => {});
-    return mcpJsonResult(
-      {
-        status: res.status,
-        contentType,
-        url: target.href,
-        note: "Binary response. Fetch directly over HTTP GET with a custom User-Agent.",
-      },
-      res.status >= 400,
-    );
+    return {
+      status: res.status,
+      contentType,
+      url: target.href,
+      note: "Binary response. Fetch directly over HTTP GET with a custom User-Agent.",
+    };
   }
 
   const text = await res.text();
   try {
     const data: unknown = JSON.parse(text);
-    return mcpJsonResult(
-      typeof data === "object" && data !== null && !Array.isArray(data)
-        ? (data as Record<string, unknown>)
-        : { status: res.status, value: data },
-      res.status >= 400,
-    );
-  } catch {
-    return mcpJsonResult(
-      { status: res.status, contentType, body: text.slice(0, 4000) },
-      res.status >= 400,
-    );
+    if (res.status >= 400) {
+      throw Host.fail(
+        `Http${res.status}`,
+        typeof data === "object" && data !== null
+          ? JSON.stringify(data)
+          : String(data),
+      );
+    }
+    return data;
+  } catch (err) {
+    if (res.status >= 400) {
+      throw err instanceof Error
+        ? err
+        : Host.fail(`Http${res.status}`, text.slice(0, 500));
+    }
+    return text;
   }
 }
 
 export interface PublicApiMcpOptions {
   readonly dispatchGet: (request: Request) => Promise<Response>;
+  /**
+   * Optional OAuth/Bearer auth resolver. Any failure or unauthenticated result
+   * falls back gracefully to `{ mode: "public" }`.
+   */
+  readonly resolveAuth?: (request: Request) => Promise<McpAuthContext>;
+  /** Optional Hub Orb eval target loader, invoked only when `auth.mode === "operator"`. */
+  readonly loadOrbTargets?: (
+    auth: Extract<McpAuthContext, { mode: "operator" }>,
+    filterOrbs?: string[],
+  ) => Promise<readonly OrbEvalTarget[]>;
 }
 
-export interface PublicApiMcpResponse {
-  readonly jsonrpc: "2.0";
-  readonly id: number | string | null;
-  readonly result?: {
-    readonly content?: Array<{ readonly type: "text"; readonly text: string }>;
-    readonly structuredContent?: Record<string, unknown>;
-    readonly isError?: boolean;
-    readonly tools?: Array<{
-      readonly name: string;
-      readonly description?: string;
-      readonly inputSchema: Record<string, unknown>;
-    }>;
-  };
-  readonly error?: {
-    readonly code: number;
-    readonly message: string;
-  };
-}
+export function createPublicApiMcpHandler(opts: PublicApiMcpOptions) {
+  function buildHandlerForAuth(auth: McpAuthContext) {
+    const isOperator = auth.mode === "operator";
+    return createNativeHandler(
+      () => {
+        const server = new Server(
+          { name: "api-harrhy-xyz", version: "2.0.0" },
+          { capabilities: { tools: {} } },
+        );
+        server.setRequestHandler("tools/list", () => ({
+          tools: PUBLIC_API_MCP_TOOL_DEFS.map((d) => d.descriptor),
+        }));
+        server.setRequestHandler("tools/call", async (message) => {
+          try {
+            const rawArgs = (message.params.arguments ?? {}) as Record<
+              string,
+              unknown
+            >;
+            if (message.params.name === "search") {
+              const parsed = searchInputSchema.safeParse(rawArgs);
+              if (!parsed.success) {
+                return mcpJsonResult(
+                  { error: formatZodError(parsed.error) },
+                  true,
+                );
+              }
+              const catalog = listPublicEndpoints(
+                parsed.data.domain,
+                parsed.data.query,
+              );
+              const apiTypes = renderApiSdkDts(catalog.endpoints);
+              let orbsTypes: string | undefined;
+              if (isOperator && opts.loadOrbTargets) {
+                const targets = await opts.loadOrbTargets(
+                  auth,
+                  parsed.data.orbs,
+                );
+                orbsTypes = renderOrbsDts(targets);
+              }
+              return mcpJsonResult({
+                auth_mode: auth.mode,
+                source_repo: "https://github.com/jackharrhy/harrhy",
+                stability_note:
+                  "Do not rely on this API shape; assume it will change without notice. For anything important, copy the implementation from the repo.",
+                domains: catalog.domains,
+                count: catalog.endpoints.length,
+                endpoints: catalog.endpoints.map(
+                  ({ responseType: _rt, ...rest }) => rest,
+                ),
+                types: orbsTypes ? `${apiTypes}\n\n${orbsTypes}` : apiTypes,
+              });
+            }
 
-export function createPublicApiMcpHandler(opts: PublicApiMcpOptions): {
-  fetch(request: Request): Promise<TypedResponse<PublicApiMcpResponse>>;
-} {
-  const handler = createNativeHandler(
-    () => {
-      const server = new Server(
-        { name: "api-harrhy-xyz", version: "1.0.0" },
-        { capabilities: { tools: {} } },
-      );
-      server.setRequestHandler("tools/list", () => ({
-        tools: PUBLIC_API_MCP_TOOL_DEFS.map((d) => d.descriptor),
-      }));
-      server.setRequestHandler("tools/call", async (message) => {
-        try {
-          const rawArgs = (message.params.arguments ?? {}) as Record<
-            string,
-            unknown
-          >;
-          if (message.params.name === "list_endpoints") {
-            const parsed = listEndpointsInputSchema.safeParse(rawArgs);
-            if (!parsed.success) {
+            if (message.params.name === "execute") {
+              const parsed = executeInputSchema.safeParse(rawArgs);
+              if (!parsed.success) {
+                return mcpJsonResult(
+                  { error: formatZodError(parsed.error) },
+                  true,
+                );
+              }
+              let apiCalls = 0;
+              const maxApiCalls = isOperator
+                ? OPERATOR_MAX_API_CALLS
+                : PUBLIC_MAX_API_CALLS;
+              const apiGlobal = {
+                get: Host.fn(
+                  async (args) => {
+                    const path = args[0];
+                    const query = args[1];
+                    if (typeof path !== "string" || !path.trim()) {
+                      throw Host.fail(
+                        "InvalidArgument",
+                        "api.get(path, query?) requires a non-empty path string.",
+                      );
+                    }
+                    apiCalls += 1;
+                    if (apiCalls > maxApiCalls) {
+                      throw Host.fail(
+                        "CallLimitExceeded",
+                        `Exceeded max ${maxApiCalls} api.get() calls in one execution.`,
+                      );
+                    }
+                    return await fetchPublicGetValue(
+                      opts.dispatchGet,
+                      path,
+                      query && typeof query === "object"
+                        ? (query as Record<string, unknown>)
+                        : undefined,
+                    );
+                  },
+                  { type: "async" },
+                ),
+                endpoints: Host.fn(
+                  (args) => {
+                    const domain =
+                      typeof args[0] === "string" ? args[0] : undefined;
+                    return listPublicEndpoints(domain).endpoints.map((e) => ({
+                      domain: e.domain,
+                      path: e.path,
+                      title: e.title,
+                      summary: e.summary,
+                    }));
+                  },
+                  { type: "sync" },
+                ),
+              };
+
+              const orbTargets =
+                isOperator && opts.loadOrbTargets
+                  ? await opts.loadOrbTargets(auth)
+                  : [];
+
+              const requestedTimeout = parsed.data.timeoutMs ?? 8_000;
+              const maxTimeout = isOperator
+                ? OPERATOR_MAX_TIMEOUT_MS
+                : PUBLIC_MAX_TIMEOUT_MS;
+              const result = await evalOrbsScript(
+                parsed.data.code,
+                orbTargets,
+                {
+                  allowWrite: isOperator && parsed.data.allowWrite === true,
+                  input: parsed.data.input,
+                  timeoutMs: Math.min(requestedTimeout, maxTimeout),
+                  maxOutputBytes: isOperator
+                    ? OPERATOR_MAX_OUTPUT_BYTES
+                    : PUBLIC_MAX_OUTPUT_BYTES,
+                  extraGlobals: { api: apiGlobal },
+                },
+              );
+
               return mcpJsonResult(
-                { error: formatZodError(parsed.error) },
-                true,
+                {
+                  ...result,
+                  stats: {
+                    ...result.stats,
+                    apiCalls,
+                    authMode: auth.mode,
+                  },
+                },
+                !result.ok,
               );
             }
-            return mcpJsonResult(listPublicEndpoints(parsed.data.domain));
-          }
-          if (message.params.name === "call_endpoint") {
-            const parsed = callEndpointInputSchema.safeParse(rawArgs);
-            if (!parsed.success) {
-              return mcpJsonResult(
-                { error: formatZodError(parsed.error) },
-                true,
-              );
-            }
-            return await invokePublicGet(
-              opts.dispatchGet,
-              parsed.data.path,
-              parsed.data.query,
+
+            return mcpJsonResult(
+              { error: `Unknown tool ${message.params.name}` },
+              true,
+            );
+          } catch (err) {
+            return mcpJsonResult(
+              {
+                error:
+                  err instanceof Error ? err.message : "Tool execution failed",
+              },
+              true,
             );
           }
-          return mcpJsonResult(
-            { error: `Unknown tool ${message.params.name}` },
-            true,
-          );
-        } catch (err) {
-          return mcpJsonResult(
-            {
-              error:
-                err instanceof Error ? err.message : "Tool execution failed",
-            },
-            true,
-          );
-        }
-      });
-      return server;
-    },
-    { maxRequestBytes: 64 * 1024 },
-  );
+        });
+        return server;
+      },
+      { maxRequestBytes: 128 * 1024 },
+    );
+  }
+
+  const publicHandler = buildHandlerForAuth({ mode: "public" });
+
   return {
-    fetch: (request) =>
-      handler.fetch(request) as Promise<TypedResponse<PublicApiMcpResponse>>,
+    async fetch(
+      request: Request,
+    ): Promise<TypedResponse<PublicApiMcpResponse>> {
+      let auth: McpAuthContext = { mode: "public" };
+      if (opts.resolveAuth) {
+        try {
+          auth = await opts.resolveAuth(request);
+        } catch {
+          auth = { mode: "public" };
+        }
+      }
+      const handler =
+        auth.mode === "public" ? publicHandler : buildHandlerForAuth(auth);
+      return handler.fetch(request) as Promise<
+        TypedResponse<PublicApiMcpResponse>
+      >;
+    },
   };
 }

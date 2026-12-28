@@ -4,6 +4,7 @@ import { get, post, route } from "remix/routes";
 export const publicApiRoutes = route({
   home: get("/"),
   llmsTxt: get("/llms.txt"),
+  oauthProtectedResource: get("/.well-known/oauth-protected-resource"),
   notify: post("/notify"),
   mcp: "/mcp",
   plowVehicles: get("/plows/vehicles"),
@@ -37,7 +38,12 @@ export const publicApiRoutes = route({
 
 export type PublicApiRouteKey = keyof typeof publicApiRoutes;
 
-const PUBLIC_API_META_ROUTES = ["home", "llmsTxt", "notify"] as const;
+const PUBLIC_API_META_ROUTES = [
+  "home",
+  "llmsTxt",
+  "oauthProtectedResource",
+  "notify",
+] as const;
 
 export type PublicApiEndpointRouteKey = Exclude<
   PublicApiRouteKey,

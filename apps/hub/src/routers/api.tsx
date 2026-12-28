@@ -1,4 +1,6 @@
+import { unsealSession } from "@harrhy/atproto";
 import { z } from "@harrhy/orbit";
+import type { OrbEvalTarget } from "@harrhy/orbit/eval";
 import {
   CORS_HEADERS,
   jsonResponse,
@@ -126,7 +128,9 @@ import {
   edgeCached,
   textResponse,
 } from "../api/http-cache.ts";
-import { createPublicApiMcpHandler } from "../api/mcp.ts";
+import { createPublicApiMcpHandler, type McpAuthContext } from "../api/mcp.ts";
+import { createHubContext } from "../context.ts";
+import { buildHubOrbEvalTargets } from "./orbs-rpc.ts";
 import {
   LIVE_CACHE_CONTROL,
   liveFeatureCollection,
@@ -327,6 +331,11 @@ export interface PublicApiDeps {
   readonly lists?: ListsDomainClient;
   readonly listsOrigin?: string | ((url: URL) => string);
   readonly operatorDid?: string;
+  readonly resolveMcpAuth?: (request: Request) => Promise<McpAuthContext>;
+  readonly loadOrbTargets?: (
+    auth: Extract<McpAuthContext, { mode: "operator" }>,
+    filterOrbs?: string[],
+  ) => Promise<readonly OrbEvalTarget[]>;
   readonly now?: () => number;
   readonly fetchFn?: typeof fetch;
 }
@@ -342,11 +351,17 @@ const notifyEmailSchema = z
 const UA_EXEMPT_PATHS = new Set([
   "/",
   "/llms.txt",
+  "/.well-known/oauth-protected-resource",
   "/notify",
   "/nl/events.ics",
 ]);
 
-const RATE_LIMIT_EXEMPT_PATHS = new Set(["/", "/llms.txt", "/notify"]);
+const RATE_LIMIT_EXEMPT_PATHS = new Set([
+  "/",
+  "/llms.txt",
+  "/.well-known/oauth-protected-resource",
+  "/notify",
+]);
 
 function withRateLimitHeaders(
   response: Response,
@@ -419,6 +434,21 @@ function createPublicApiController(
             "Cache-Control": "public, max-age=3600",
           },
         });
+      },
+
+      oauthProtectedResource({ url }) {
+        const origin = url.origin || API_ORIGIN;
+        const authOrigin = brandOrigin("app:auth", url);
+        return jsonResponse(
+          {
+            resource: `${origin}/mcp`,
+            authorization_servers: [authOrigin],
+            bearer_methods_supported: ["header"],
+            resource_documentation: `${origin}/#mcp`,
+          },
+          200,
+          "public, max-age=3600",
+        );
       },
 
       async notify({ request, url }) {
@@ -1904,6 +1934,8 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
 
   const mcpHandler = createPublicApiMcpHandler({
     dispatchGet: (req) => router.fetch(req),
+    resolveAuth: deps.resolveMcpAuth,
+    loadOrbTargets: deps.loadOrbTargets,
   });
 
   router.map(publicApiRoutes, createPublicApiController(deps, mcpHandler));
@@ -1996,6 +2028,38 @@ function createHubApiDeps(env: HubEnv, url: URL): PublicApiDeps {
     lists: env.LISTS_ORBS ? getListsOrbStub(env) : undefined,
     listsOrigin: buildSubdomainOrigin(url, env, "lists"),
     operatorDid: getOperatorDid(env) ?? undefined,
+    resolveMcpAuth: async (request) => {
+      const rawAuth = request.headers.get("Authorization") ?? "";
+      if (!/^Bearer\s+/i.test(rawAuth)) return { mode: "public" };
+      const token = rawAuth.replace(/^Bearer\s+/i, "").trim();
+      const secret = env.ORBIT_SESSION_SECRET?.trim();
+      if (!token || !secret) return { mode: "public" };
+      try {
+        const session = await unsealSession(token, secret);
+        if (!session?.did) return { mode: "public" };
+        const operatorDid = getOperatorDid(env);
+        if (operatorDid && session.did === operatorDid) {
+          return {
+            mode: "operator",
+            did: session.did,
+            handle: session.handle,
+          };
+        }
+        return {
+          mode: "user",
+          did: session.did,
+          handle: session.handle,
+        };
+      } catch {
+        return { mode: "public" };
+      }
+    },
+    loadOrbTargets: (auth, filterOrbs) =>
+      buildHubOrbEvalTargets(
+        createHubContext(env),
+        { did: auth.did, handle: auth.handle, channel: "mcp" },
+        filterOrbs,
+      ),
   };
 }
 

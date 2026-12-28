@@ -1,6 +1,8 @@
 import { Host, Runtime, formatLocation, type Json } from "psychoscript";
 import type { OrbManifest, OrbOperationDescriptor } from "./rpc.ts";
 
+export { Host } from "psychoscript";
+
 export interface OrbEvalTarget {
   /** JS identifier exposed on the `orbs` global (e.g. "catalog", "feedSource"). */
   readonly key: string;
@@ -23,6 +25,8 @@ export interface OrbEvalOptions {
   readonly timeoutMs?: number;
   /** Max UTF-8 bytes for result + logs (clamped to 1024..4_000_000, default 1_000_000). */
   readonly maxOutputBytes?: number;
+  /** Additional sandbox globals exposed alongside `orbs` (e.g. `api` in Code Mode MCP). */
+  readonly extraGlobals?: Readonly<Record<string, unknown>>;
 }
 
 export interface OrbEvalError {
@@ -325,7 +329,10 @@ export async function evalOrbsScript(
       maxOutputBytes,
     },
     globals: () => ({
-      orbs: orbsGlobal,
+      ...(targets.length > 0 || !options.extraGlobals
+        ? { orbs: orbsGlobal }
+        : {}),
+      ...options.extraGlobals,
     }),
   });
 

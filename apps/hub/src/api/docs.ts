@@ -113,8 +113,10 @@ const MCP_CALL = {
   id: 1,
   method: "tools/call",
   params: {
-    name: "call_endpoint",
-    arguments: { path: "/weather", query: { days: 7 } },
+    name: "execute",
+    arguments: {
+      code: "const [w, p] = await Promise.all([api.get('/weather'), api.get('/plows/vehicles', { limit: 5 })]); return { temp_c: w.conditions?.temp_c, plows: p.total };",
+    },
   },
 };
 
@@ -1557,16 +1559,16 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     id: "mcp",
     title: "MCP",
     description:
-      "Streamable HTTP MCP server exposing list_endpoints and call_endpoint across all public API domains.",
+      "Cloudflare Code Mode MCP server over streamable HTTP exposing search and execute (sandboxed JS/TS). Open to public callers with optional OAuth.",
     sourcePath: "apps/hub/src/api/mcp.ts",
     endpoints: [
       {
         id: "mcp",
         method: "POST",
         path: publicApiRoutePath("mcp"),
-        title: "MCP server",
+        title: "Code Mode MCP server",
         summary:
-          "Model Context Protocol server over streamable HTTP (no session required). Exposes list_endpoints and call_endpoint for every public GET endpoint.",
+          "Streamable HTTP MCP server exposing search (discover endpoints + real generated TypeScript shapes) and execute (run sandboxed JS/TS against api.get() in one round-trip). Public by default; optional OAuth Bearer auth unlocks operator orbs access and falls back to public if login fails.",
         returns: "JSON-RPC 2.0 as a server-sent event with structuredContent.",
         snippets: {
           curl: [
@@ -1611,14 +1613,22 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           jsonrpc: "2.0",
           id: 1,
           result: {
-            content: [{ type: "text", text: '{"observed_at":1798041000000}' }],
+            content: [
+              {
+                text: '{"ok":true,"value":{"temp_c":-2.4,"plows":42}}',
+                type: "text",
+              },
+            ],
             structuredContent: {
-              path: "/weather",
-              status: 200,
-              data: {
-                observed_at: 1798041000000,
-                conditions: null,
-                alerts: [],
+              ok: true,
+              value: { temp_c: -2.4, plows: 42 },
+              logs: [],
+              stats: {
+                durationMs: 12,
+                apiCalls: 2,
+                orbCalls: 0,
+                authMode: "public",
+                writeEnabled: false,
               },
             },
           },
@@ -1764,7 +1774,7 @@ export function buildRootApiPrompt(origin: string): string {
     `- Send a custom User-Agent header on every request (e.g. "my-app/1.0 (you@example.com)"). Missing, browser, or default curl/python User-Agents return 403.`,
     `- Collection endpoints support ?limit=&cursor= and return { value, count, total, nextLink } (or GeoJSON FeatureCollection with count, total, nextLink).`,
     `- Errors return { error: { code, message, target? } }. Rate limit: 120 req/min on data endpoints, 60 req/min on /mcp.`,
-    `- MCP server available at POST ${origin}/mcp (exposes list_endpoints and call_endpoint).`,
+    `- Code Mode MCP server available at POST ${origin}/mcp (exposes search + execute in a sandboxed JS/TS runtime; public by default, optional OAuth via /.well-known/oauth-protected-resource).`,
     "",
     "Available domains:",
     ...domainLines,

@@ -3,23 +3,14 @@
 
 export interface McpResponse {
   jsonrpc: "2.0";
-  id: number | string | null;
-  result?: {
-    content?: {
+  id: number | string;
+  result: {
+    content: {
       type: "text";
       text: string;
     }[];
     structuredContent?: Record<string, unknown>;
     isError?: boolean;
-    tools?: {
-      name: string;
-      description?: string;
-      inputSchema: Record<string, unknown>;
-    }[];
-  };
-  error?: {
-    code: number;
-    message: string;
   };
 }
 
@@ -769,7 +760,7 @@ export interface PublicApiGeneratedResponses {
 }
 
 export const PUBLIC_API_RESPONSE_TYPES = {
-  mcp: 'interface McpResponse {\n  jsonrpc: "2.0";\n  id: number | string | null;\n  result?: {\n    content?: {\n      type: "text";\n      text: string;\n    }[];\n    structuredContent?: Record<string, unknown>;\n    isError?: boolean;\n    tools?: {\n      name: string;\n      description?: string;\n      inputSchema: Record<string, unknown>;\n    }[];\n  };\n  error?: {\n    code: number;\n    message: string;\n  };\n}',
+  mcp: 'interface McpResponse {\n  jsonrpc: "2.0";\n  id: number | string;\n  result: {\n    content: {\n      type: "text";\n      text: string;\n    }[];\n    structuredContent?: Record<string, unknown>;\n    isError?: boolean;\n  };\n}',
   plowVehicles:
     'interface PlowVehiclesResponse {\n  type: "FeatureCollection";\n  count: number;\n  total: number;\n  nextLink: string | null;\n  features: {\n    type: "Feature";\n    geometry: {\n      type: "Point";\n      coordinates: [number, number];\n    };\n    properties: {\n      source: string;\n      vehicle_id: string;\n      description: string;\n      vehicle_type: string;\n      bearing: number | null;\n      speed: number | null;\n      observed_at: number;\n      depot: string | null;\n      distance_km?: number;\n    };\n  }[];\n}',
   plowTrails:
