@@ -908,6 +908,7 @@ export function createArtbinRouter(
             hasMore={hasMore}
             notice={url.searchParams.get("notice")}
             error={url.searchParams.get("error")}
+            luckyScope={url.searchParams.get("luckyScope")}
           />,
         );
       },
@@ -1318,6 +1319,7 @@ export function createArtbinRouter(
             textTruncated={textTruncated}
             notice={url.searchParams.get("notice")}
             error={url.searchParams.get("error")}
+            luckyScope={url.searchParams.get("luckyScope")}
           />,
         );
       },
@@ -1820,7 +1822,9 @@ export function createArtbinRouter(
               );
         }
 
-        const href = fileHref(picked.path);
+        const baseHref = fileHref(picked.path);
+        const luckyScope = folderId ? folderId : "root";
+        const href = `${baseHref}?luckyScope=${encodeURIComponent(luckyScope)}`;
         return jsonMode
           ? Response.json({ href, asset: picked })
           : redirect(href, 303);

@@ -1374,6 +1374,7 @@ function CivicMapApp(handle: Handle<{ config: MapConfig }>) {
       center: [-52.7126, 47.5615],
       zoom: 11.8,
     });
+    if (!instance) return;
     map = instance;
     instance.on("styleimagemissing", (e) => {
       if (e.id.startsWith("sym-route-")) {

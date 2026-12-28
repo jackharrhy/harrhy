@@ -414,6 +414,7 @@ export interface ArtbinFoldersPageProps {
   tags: readonly ArtbinTagWithCount[];
   notice?: string | null;
   error?: string | null;
+  luckyScope?: string | null;
 }
 
 function browseViewToIslandFilter(view: BrowseViewMode): {
@@ -722,6 +723,7 @@ export interface ArtbinFolderPageProps {
   hasMore?: boolean;
   notice?: string | null;
   error?: string | null;
+  luckyScope?: string | null;
 }
 
 function buildFolderBreadcrumbs(
@@ -1192,6 +1194,7 @@ export interface ArtbinFilePageProps {
   textTruncated?: boolean;
   notice?: string | null;
   error?: string | null;
+  luckyScope?: string | null;
 }
 
 function formatAspectRatio(width: number, height: number): string {
@@ -1215,8 +1218,11 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
       textTruncated = false,
       notice,
       error,
+      luckyScope,
     } = handle.props;
     const { file, folder, breadcrumbs, tags, prevFile, nextFile } = detail;
+    const effectiveLuckyFolderId =
+      luckyScope === "root" ? null : luckyScope?.trim() || folder?.id || null;
     const downloadUrl = mediaFileHref(file);
     const directMediaUrl = requestUrl
       ? new URL(downloadUrl, requestUrl).toString()
@@ -1299,10 +1305,22 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
                 data-rmx-document=""
                 mix={luckyFormStyle}
               >
-                {folder ? (
-                  <input type="hidden" name="folderId" value={folder.id} />
+                {effectiveLuckyFolderId ? (
+                  <input
+                    type="hidden"
+                    name="folderId"
+                    value={effectiveLuckyFolderId}
+                  />
                 ) : null}
-                <Button type="submit" size="small">
+                <Button
+                  type="submit"
+                  size="small"
+                  title={
+                    effectiveLuckyFolderId
+                      ? "Pick another random asset in this scope"
+                      : "Pick another random asset across the whole archive"
+                  }
+                >
                   I&apos;m feeling lucky
                 </Button>
               </form>

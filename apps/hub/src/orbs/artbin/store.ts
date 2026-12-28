@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import {
   createOperatorAuthorize,
   defineOrb,
@@ -800,6 +800,14 @@ function toFolderWithCounts(
   };
 }
 
+/** Exact B-tree range prefix for `slug + "/%"` — avoids SQLite's `LIKE` pattern complexity limit. */
+function folderSlugPrefixCond(slug: string) {
+  return and(
+    gte(artbinFolders.slug, `${slug}/`),
+    lt(artbinFolders.slug, `${slug}0`),
+  );
+}
+
 export async function createArtbinStore(
   storage: OrbStorageInput,
   options: ArtbinStoreOptions = {},
@@ -933,7 +941,7 @@ export async function createArtbinStore(
             or(eq(artbinFiles.kind, "texture"), eq(artbinFiles.has_preview, 1)),
             or(
               eq(artbinFolders.id, folder.id),
-              sql`${artbinFolders.slug} LIKE ${`${folder.slug}/%`}`,
+              folderSlugPrefixCond(folder.slug),
             ),
           ),
         )
@@ -1057,7 +1065,7 @@ export async function createArtbinStore(
         .where(
           or(
             eq(artbinFolders.slug, rootFolder.slug),
-            sql`${artbinFolders.slug} LIKE ${`${escapeLikePattern(rootFolder.slug)}/%`} ESCAPE '\\'`,
+            folderSlugPrefixCond(rootFolder.slug),
           ),
         );
       return inArray(artbinFiles.folder_id, folderSubquery);
@@ -1233,7 +1241,7 @@ export async function createArtbinStore(
           eq(artbinFiles.status, "approved"),
           or(
             eq(artbinFolders.id, freshFolder.id),
-            sql`${artbinFolders.slug} LIKE ${`${freshFolder.slug}/%`}`,
+            folderSlugPrefixCond(freshFolder.slug),
           ),
         ),
       )
