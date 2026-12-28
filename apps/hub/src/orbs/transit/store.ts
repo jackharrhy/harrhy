@@ -51,7 +51,7 @@ const STILL_MS = 2 * 60_000;
 const LIVE_MAX_AGE_MS = 10 * 60_000;
 /** One lateness row a minute is plenty for history. */
 const POLL_ROW_MS = 60_000;
-const LATENESS_MAX_DAYS = 400;
+const LATENESS_MAX_DAYS = 2000;
 const MIN_ROUTES = 5;
 
 export const transitArchiveKey = (day: string) =>
@@ -132,7 +132,7 @@ export async function createTransitStore(
             .min(1)
             .max(LATENESS_MAX_DAYS)
             .optional()
-            .describe("Lookback days (1-400, default 7)"),
+            .describe("Lookback days (1-2000, default 7)"),
         }),
         (_ctx, input) => lateness(input.days ?? 7),
         { description: "Read Metrobus on-time and lateness history" },
@@ -149,6 +149,37 @@ export async function createTransitStore(
         description:
           "Archive hot bus positions older than retention window to R2",
       }),
+      importArchiveDay: orbMethod(
+        z.object({
+          day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          positions: z.array(
+            z.object({
+              v: z.string(),
+              t: z.number(),
+              x: z.number(),
+              y: z.number(),
+              b: z.number().nullable().optional(),
+              s: z.number().nullable().optional(),
+              r: z.string().nullable().optional(),
+              m: z.number().nullable().optional(),
+            }),
+          ),
+          polls: z.array(
+            z.object({
+              polled_at: z.number(),
+              buses: z.number().int(),
+              late: z.number().int(),
+              early: z.number().int(),
+              mins_late_total: z.number().int(),
+            }),
+          ),
+        }),
+        (_ctx, input) => importArchiveDay(input),
+        {
+          description:
+            "Import a historical UTC day of bus positions into R2 archive and bus_polls",
+        },
+      ),
     },
   });
   const runtime = new OrbRuntime(storage, transitOrb, {
@@ -427,6 +458,79 @@ export async function createTransitStore(
       archived.push(day);
     }
     return archived;
+  }
+
+  async function importArchiveDay(input: {
+    day: string;
+    positions: Array<{
+      v: string;
+      t: number;
+      x: number;
+      y: number;
+      b?: number | null;
+      s?: number | null;
+      r?: string | null;
+      m?: number | null;
+    }>;
+    polls: Array<{
+      polled_at: number;
+      buses: number;
+      late: number;
+      early: number;
+      mins_late_total: number;
+    }>;
+  }): Promise<{ day: string; positions: number; polls: number }> {
+    const bucket = options.bucket;
+    if (!bucket) throw new Error("Transit archive bucket not configured");
+    const existing = (await readArchive(input.day)) as Array<{
+      v?: string;
+      t?: number;
+    }>;
+    const byKey = new Map<string, object>();
+    for (const row of existing) {
+      if (row.v != null && row.t != null) byKey.set(`${row.v}:${row.t}`, row);
+    }
+    for (const p of input.positions) {
+      byKey.set(`${p.v}:${p.t}`, {
+        v: p.v,
+        t: p.t,
+        x: p.x,
+        y: p.y,
+        b: p.b ?? null,
+        s: p.s ?? null,
+        r: p.r ?? null,
+        m: p.m ?? null,
+      });
+    }
+    const merged = Array.from(byKey.values()).toSorted(
+      (a, b) => ((a as { t?: number }).t ?? 0) - ((b as { t?: number }).t ?? 0),
+    );
+    const key = transitArchiveKey(input.day);
+    if (merged.length > 0) {
+      await bucket.put(key, await gzipNdjson(merged), {
+        httpMetadata: { contentType: "application/x-ndjson" },
+      });
+      db.insert(busArchives)
+        .values({
+          archive_day: input.day,
+          r2_key: key,
+          position_count: merged.length,
+          archived_at: clock(),
+        })
+        .onConflictDoUpdate({
+          target: busArchives.archive_day,
+          set: { position_count: merged.length, archived_at: clock() },
+        })
+        .run();
+    }
+    for (const pollRow of input.polls) {
+      db.insert(busPolls).values(pollRow).onConflictDoNothing().run();
+    }
+    return {
+      day: input.day,
+      positions: merged.length,
+      polls: input.polls.length,
+    };
   }
 
   function describe(): OrbManifest {
