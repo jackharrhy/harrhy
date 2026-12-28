@@ -1,6 +1,12 @@
 import type { ProseComponentRenderer } from "@harrhy/prose";
 import { CORE_PROSE_COMPONENT_RENDERERS } from "./prose-core-components.tsx";
 import { createPluginCardNodeRenderer } from "./prose-node-ui.tsx";
+import {
+  renderCameraBannerNode,
+  renderCameraCardNode,
+  renderCameraPairNode,
+  renderCameraPhotoNode,
+} from "../plugins/camera/editor.tsx";
 import { renderLettersNode } from "../plugins/letters/editor.tsx";
 import {
   liveImageGesture,
@@ -52,6 +58,10 @@ export const HUB_PROSE_COMPONENT_RENDERERS: Record<
     ],
   }),
   Letters: renderLettersNode,
+  CameraPhoto: renderCameraPhotoNode,
+  CameraPair: renderCameraPairNode,
+  CameraCard: renderCameraCardNode,
+  CameraBanner: renderCameraBannerNode,
   SlidesDeck: createPluginCardNodeRenderer({
     title: "Slides Deck",
     subtitle: "Embeds a published slide deck with link to fullscreen view",
