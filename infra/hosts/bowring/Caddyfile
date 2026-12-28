@@ -36,11 +36,11 @@
 {$SITE_PREFIX}*.harrhy.xyz {
 	import security_headers
 
-	@large_upload host artbin.harrhy.xyz teacms.harrhy.xyz cms.harrhy.xyz
+	@large_upload host artbin.harrhy.xyz teacms.harrhy.xyz ref.harrhy.xyz
 	request_body @large_upload {
 		max_size 256MB
 	}
-	@default_body not host artbin.harrhy.xyz teacms.harrhy.xyz cms.harrhy.xyz s3.harrhy.xyz
+	@default_body not host artbin.harrhy.xyz teacms.harrhy.xyz ref.harrhy.xyz s3.harrhy.xyz
 	request_body @default_body {
 		max_size 32MB
 	}
@@ -81,41 +81,9 @@
 		respond 403
 	}
 
-	# 308 keeps the method and body, for any exporter still posting here.
-	@telemetry_redir host telemetry.harrhy.xyz
-	handle @telemetry_redir {
-		redir https://infra.harrhy.xyz{uri} 308
-	}
-
-	@apex_redir host jack.harrhy.xyz www.harrhy.xyz hub.harrhy.xyz
+	@apex_redir host jack.harrhy.xyz www.harrhy.xyz
 	handle @apex_redir {
 		redir https://harrhy.xyz{uri} 301
-	}
-
-	@cms_redir host cms.harrhy.xyz
-	handle @cms_redir {
-		redir https://teacms.harrhy.xyz{uri} 301
-	}
-
-	@fourm_next host 4orm-next.harrhy.xyz
-	handle @fourm_next {
-		redir https://4orm.harrhy.xyz{uri} 301
-	}
-
-	@harbour_redir host harbour.harrhy.xyz
-	handle @harbour_redir {
-		redir https://siliconharbour.dev{uri} 301
-	}
-
-	@ref host ref.harrhy.xyz
-	handle @ref {
-		@ref_board path_regexp board ^/boards?/([0-9a-fA-F-]+)
-		handle @ref_board {
-			redir https://teacms.harrhy.xyz/jack/plugins/ref/boards?board={re.board.1} 301
-		}
-		handle {
-			redir https://teacms.harrhy.xyz/jack/plugins/ref/boards 301
-		}
 	}
 
 	@newport host worldview.harrhy.xyz footbag.harrhy.xyz
@@ -125,7 +93,7 @@
 		}
 	}
 
-	@hub host api.harrhy.xyz artbin.harrhy.xyz plow.harrhy.xyz 4orm.harrhy.xyz lists.harrhy.xyz teacms.harrhy.xyz auth.harrhy.xyz luke.harrhy.xyz ui.harrhy.xyz
+	@hub host api.harrhy.xyz artbin.harrhy.xyz plow.harrhy.xyz map.harrhy.xyz ref.harrhy.xyz 4orm.harrhy.xyz lists.harrhy.xyz teacms.harrhy.xyz auth.harrhy.xyz luke.harrhy.xyz ui.harrhy.xyz
 	handle @hub {
 		@fourm_guestbook {
 			host 4orm.harrhy.xyz
@@ -194,11 +162,8 @@
 {$SITE_PREFIX}siliconharbour.dev,
 {$SITE_PREFIX}andrewgossecomposer.com,
 {$SITE_PREFIX}steve-letter-writ.ing,
-{$SITE_PREFIX}www.steve-letter-writ.ing,
 {$SITE_PREFIX}rotund.org,
-{$SITE_PREFIX}www.rotund.org,
-{$SITE_PREFIX}jack.camera,
-{$SITE_PREFIX}www.jack.camera {
+{$SITE_PREFIX}jack.camera {
 	import security_headers
 	request_body {
 		max_size 32MB
@@ -221,6 +186,21 @@
 {$SITE_PREFIX}www.andrewgossecomposer.com {
 	import security_headers
 	redir https://andrewgossecomposer.com{uri} 301
+}
+
+{$SITE_PREFIX}www.steve-letter-writ.ing {
+	import security_headers
+	redir https://steve-letter-writ.ing{uri} 301
+}
+
+{$SITE_PREFIX}www.rotund.org {
+	import security_headers
+	redir https://rotund.org{uri} 301
+}
+
+{$SITE_PREFIX}www.jack.camera {
+	import security_headers
+	redir https://jack.camera{uri} 301
 }
 
 # -----------------------------------------------------------------------------
@@ -267,33 +247,6 @@
 	handle @newport_dev {
 		reverse_proxy {$NEWPORT_ORIGIN:100.123.66.70:80} {
 			header_up -CF-Connecting-IP
-		}
-	}
-
-	# Temporary ZITADEL proxy until fully decommissioned
-	@auth_dev host auth.jackharrhy.dev
-	handle @auth_dev {
-		@auth_ui path / /login /login/* /device /device/* /account /account/* /manage /manage/* /authorize /authorize/* /logout /logout/* /assets/* /healthz /forgot-password /forgot-password/* /reset-password /reset-password/* /verify-email /verify-email/* /enroll /enroll/* /support/handoff /support/redeem /support/session /support/end /support/callback
-		handle @auth_ui {
-			reverse_proxy 100.123.66.70:18086 {
-				header_up -CF-Connecting-IP
-			}
-		}
-		handle {
-			reverse_proxy h2c://100.123.66.70:18085 {
-				header_up -CF-Connecting-IP
-			}
-		}
-	}
-
-	@ref host ref.jackharrhy.dev ref.jackharrhy.com
-	handle @ref {
-		@board path_regexp board ^/boards?/([0-9a-fA-F-]+)
-		handle @board {
-			redir https://teacms.harrhy.xyz/jack/plugins/ref/boards?board={re.board.1} 301
-		}
-		handle {
-			redir https://teacms.harrhy.xyz/jack/plugins/ref/boards 301
 		}
 	}
 

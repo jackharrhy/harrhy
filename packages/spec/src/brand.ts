@@ -31,6 +31,7 @@ export const SITE_BRAND_IDS = [
   "hub:rotund",
   "hub:camera",
   "hub:map",
+  "hub:ref",
 ] as const;
 
 export type SiteBrandId = (typeof SITE_BRAND_IDS)[number];
@@ -189,6 +190,14 @@ export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
       "Unified multi-layer geospatial civic map for St. John's and Newfoundland & Labrador.",
     healthPath: "/",
   },
+  "hub:ref": {
+    label: "Ref",
+    emoji: "📌",
+    color: "#4b5563",
+    subdomain: "ref",
+    description: "Visual reference boards backed by JSON Canvas 1.0.",
+    healthPath: "/",
+  },
 };
 
 const NODE_BRANDS: Readonly<Record<string, Brand>> = {
@@ -247,6 +256,32 @@ const NODE_BRANDS: Readonly<Record<string, Brand>> = {
     emoji: "🧭",
     color: "#a2c8b9",
   },
+  "ext:marine": {
+    label: "CHS tides & SmartAtlantic buoys",
+    emoji: "🌊",
+    color: "#4a89a8",
+  },
+  "ext:pub_nl": {
+    label: "NL Public Utilities Board",
+    emoji: "⛽",
+    color: "#b45309",
+  },
+  "ext:stjohns_council": {
+    label: "City of St. John's Council",
+    emoji: "🏛️",
+    color: "#475569",
+  },
+  "ext:gov_nl": {
+    label: "Service NL Food Inspections",
+    emoji: "🍽️",
+    color: "#15803d",
+  },
+  "do:MarineOrbObject": { label: "MarineOrb", emoji: "🌊", color: "#4a89a8" },
+  "do:FuelOrbObject": { label: "FuelOrb", emoji: "⛽", color: "#b45309" },
+  "do:CouncilOrbObject": { label: "CouncilOrb", emoji: "🏛️", color: "#475569" },
+  "do:FoodOrbObject": { label: "FoodOrb", emoji: "🍽️", color: "#15803d" },
+  "do:RoadsOrbObject": { label: "RoadsOrb", emoji: "🛣️", color: "#64748b" },
+  "do:FerriesOrbObject": { label: "FerriesOrb", emoji: "⛴️", color: "#0369a1" },
   "do:SiteOrbObject": { label: "SiteOrb", emoji: "🫖", color: "#767755" },
   "do:PluginOrbObject": {
     label: "Plugin Orbs (runtime class)",

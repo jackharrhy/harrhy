@@ -388,13 +388,15 @@ async function handleJsonMutation(
 
 async function handleFormMutation(
   ctx: SitePluginAdminContext,
+  basePath?: string,
 ): Promise<Response> {
   if (!ctx.orb) {
     return Response.json({ ok: false, error: "Missing orb" }, { status: 500 });
   }
   const form = await ctx.request.formData();
   const intent = String(form.get("intent") ?? "");
-  const baseUrl = `${ctx.url.origin}/${ctx.siteId}/plugins/ref/boards`;
+  const effectiveBasePath = basePath ?? `/${ctx.siteId}/plugins/ref/boards`;
+  const baseUrl = `${ctx.url.origin}${effectiveBasePath}`;
 
   if (intent === "createBoard") {
     const title = String(form.get("title") ?? "").trim() || "Untitled Board";
@@ -571,6 +573,7 @@ async function handleFormMutation(
 export async function handleRefPluginAction(
   ctx: SitePluginAdminContext,
   fetchFn?: typeof fetch,
+  basePath?: string,
 ): Promise<Response> {
   const contentType = ctx.request.headers.get("content-type") ?? "";
   if (contentType.includes("application/json")) {
@@ -580,7 +583,89 @@ export async function handleRefPluginAction(
     >;
     return handleJsonMutation(ctx, body, fetchFn);
   }
-  return handleFormMutation(ctx);
+  return handleFormMutation(ctx, basePath);
+}
+
+export async function buildRefBoardView(
+  ctx: SitePluginAdminContext,
+  basePath?: string,
+): Promise<
+  | { readonly downloadResponse: Response }
+  | { readonly initialState: RefInitialState }
+> {
+  const snapshot = await readRefSnapshot(ctx);
+  const requestedBoard = ctx.url.searchParams.get("board");
+  const activeBoard =
+    snapshot.boards.find((b) => b.id === requestedBoard) ??
+    snapshot.boards[0] ??
+    null;
+
+  if (activeBoard && ctx.url.searchParams.get("download") === "canvas") {
+    const { canvas } = buildBoardCanvas(snapshot, activeBoard.id);
+    const slug =
+      activeBoard.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || activeBoard.id;
+    return {
+      downloadResponse: new Response(JSON.stringify(canvas, null, 2) + "\n", {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Disposition": new ContentDisposition({
+            type: "attachment",
+            filename: `${slug}.canvas`,
+          }).toString(),
+          "Cache-Control": "no-store",
+        },
+      }),
+    };
+  }
+
+  const effectiveBasePath = basePath ?? `/${ctx.siteId}/plugins/ref/boards`;
+  const countByBoard = new Map<string, number>();
+  for (const n of snapshot.nodes) {
+    countByBoard.set(n.board_id, (countByBoard.get(n.board_id) ?? 0) + 1);
+  }
+
+  const activeData = activeBoard
+    ? buildBoardCanvas(snapshot, activeBoard.id)
+    : null;
+
+  const noticeCode = ctx.url.searchParams.get("notice");
+  const initialNotice =
+    noticeCode === "invalid-canvas"
+      ? {
+          kind: "error" as const,
+          message: "Could not import file — invalid JSON Canvas format.",
+        }
+      : noticeCode === "canvas-too-large"
+        ? {
+            kind: "error" as const,
+            message: "Could not import file — canvas exceeds 2 MiB limit.",
+          }
+        : undefined;
+
+  return {
+    initialState: {
+      basePath: effectiveBasePath,
+      boards: snapshot.boards.map((b) => ({
+        id: b.id,
+        title: b.title,
+        itemCount: countByBoard.get(b.id) ?? 0,
+      })),
+      activeBoard:
+        activeBoard && activeData
+          ? {
+              id: activeBoard.id,
+              title: activeBoard.title,
+              canvas: activeData.canvas,
+              linkPreviews: activeData.linkPreviews,
+            }
+          : null,
+      ...(initialNotice ? { initialNotice } : {}),
+    },
+  };
 }
 
 export const refPlugin = defineSitePlugin({
@@ -599,90 +684,17 @@ export const refPlugin = defineSitePlugin({
           return handleRefPluginAction(ctx);
         },
         async render(ctx: SitePluginAdminContext) {
-          const snapshot = await readRefSnapshot(ctx);
-          const requestedBoard = ctx.url.searchParams.get("board");
-          const activeBoard =
-            snapshot.boards.find((b) => b.id === requestedBoard) ??
-            snapshot.boards[0] ??
-            null;
-
-          if (
-            activeBoard &&
-            ctx.url.searchParams.get("download") === "canvas"
-          ) {
-            const { canvas } = buildBoardCanvas(snapshot, activeBoard.id);
-            const slug =
-              activeBoard.title
-                .toLowerCase()
-                .replace(/[^a-z0-9]+/g, "-")
-                .replace(/^-+|-+$/g, "") || activeBoard.id;
-            return new Response(JSON.stringify(canvas, null, 2) + "\n", {
-              status: 200,
-              headers: {
-                "Content-Type": "application/json; charset=utf-8",
-                "Content-Disposition": new ContentDisposition({
-                  type: "attachment",
-                  filename: `${slug}.canvas`,
-                }).toString(),
-                "Cache-Control": "no-store",
-              },
-            });
+          const view = await buildRefBoardView(ctx);
+          if ("downloadResponse" in view) {
+            return view.downloadResponse;
           }
-
-          const basePath = `/${ctx.siteId}/plugins/ref/boards`;
-          const countByBoard = new Map<string, number>();
-          for (const n of snapshot.nodes) {
-            countByBoard.set(
-              n.board_id,
-              (countByBoard.get(n.board_id) ?? 0) + 1,
-            );
-          }
-
-          const activeData = activeBoard
-            ? buildBoardCanvas(snapshot, activeBoard.id)
-            : null;
-
-          const noticeCode = ctx.url.searchParams.get("notice");
-          const initialNotice =
-            noticeCode === "invalid-canvas"
-              ? {
-                  kind: "error" as const,
-                  message:
-                    "Could not import file — invalid JSON Canvas format.",
-                }
-              : noticeCode === "canvas-too-large"
-                ? {
-                    kind: "error" as const,
-                    message:
-                      "Could not import file — canvas exceeds 2 MiB limit.",
-                  }
-                : undefined;
-
-          const initialState: RefInitialState = {
-            basePath,
-            boards: snapshot.boards.map((b) => ({
-              id: b.id,
-              title: b.title,
-              itemCount: countByBoard.get(b.id) ?? 0,
-            })),
-            activeBoard:
-              activeBoard && activeData
-                ? {
-                    id: activeBoard.id,
-                    title: activeBoard.title,
-                    canvas: activeData.canvas,
-                    linkPreviews: activeData.linkPreviews,
-                  }
-                : null,
-            ...(initialNotice ? { initialNotice } : {}),
-          };
 
           return renderHtml(
             <>
               <div id="ref-app-root" mix={refAppMountStyles}>
-                <RefBoardApp {...initialState} />
+                <RefBoardApp {...view.initialState} />
               </div>
-              <JsonScript id="ref-state" data={initialState} />
+              <JsonScript id="ref-state" data={view.initialState} />
               <script type="module" src="/assets/ref-canvas-client.js" />
             </>,
           );

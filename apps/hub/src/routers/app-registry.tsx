@@ -34,6 +34,7 @@ import { handleHarbourRequest } from "./harbour/index.ts";
 import { handleListsRequest } from "./lists/index.ts";
 import { handleMapRequest } from "./map.tsx";
 import { handlePlowRequest } from "./plow/index.ts";
+import { handleRefRequest } from "./ref.tsx";
 import { buildTeaCmsDeps } from "./teacms.tsx";
 import { handleUiShowcaseRequest } from "./ui-showcase.tsx";
 
@@ -143,6 +144,9 @@ const authApp: HubAppModule = {
           addBrandedService("app:cms", isOperator ? "Operator" : "Editor", {
             description: `Manage sites: ${accessibleSites.join(", ")}`,
           });
+        }
+        if (accessibleSites.includes("jack")) {
+          addBrandedService("hub:ref", isOperator ? "Operator" : "Editor");
         }
 
         const hasHarbourAccess =
@@ -388,6 +392,45 @@ const mapApp: HubAppModule = {
   },
 };
 
+const refApp: HubAppModule = {
+  id: "ref",
+  siteId: "ref",
+  telemetry: false,
+  handle({ request, url, hub }) {
+    const teaCmsDeps = buildTeaCmsDeps(hub);
+    return handleRefRequest(request, url, hub, async (file, folder) => {
+      const session = await hub.auth.readSession(request);
+      if (!session?.did) {
+        return { ok: false, status: 401, error: "Authentication required." };
+      }
+      const out = await teaCmsDeps.uploadSiteAssetToR2(
+        "jack",
+        session,
+        file,
+        folder,
+      );
+      if (!out.ok) {
+        return { ok: false, status: out.status, error: out.error };
+      }
+      const uploaded = out.asset as {
+        name: string;
+        url: string;
+        size: number;
+      };
+      return {
+        ok: true,
+        status: 200,
+        asset: {
+          name: uploaded.name,
+          url: uploaded.url,
+          mimeType: file.type || "application/octet-stream",
+          sizeBytes: uploaded.size,
+        },
+      };
+    });
+  },
+};
+
 export const HUB_APPS: Record<HostTargetApp, HubAppModule> = {
   api: apiApp,
   artbin: artbinApp,
@@ -397,6 +440,7 @@ export const HUB_APPS: Record<HostTargetApp, HubAppModule> = {
   harbour: harbourApp,
   plow: plowApp,
   map: mapApp,
+  ref: refApp,
   lists: listsApp,
   fourm: fourmApp,
   site: siteApp,

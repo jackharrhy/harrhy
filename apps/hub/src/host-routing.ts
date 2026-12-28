@@ -19,6 +19,7 @@ export type HostTarget =
   | { app: "lists" }
   | { app: "map" }
   | { app: "plow" }
+  | { app: "ref" }
   | { app: "ui" }
   | { app: "site"; siteId: SiteId };
 
@@ -60,21 +61,14 @@ const BRAND_HOST_TARGETS: ReadonlyArray<{
   { brandId: "app:auth", target: { app: "auth" } },
   { brandId: "app:api", target: { app: "api" } },
   { brandId: "app:ui", target: { app: "ui" } },
-  { brandId: "app:cms", target: { app: "cms" }, subdomainAliases: ["cms"] },
-  {
-    brandId: "hub:siliconharbour",
-    target: { app: "harbour" },
-    subdomainAliases: ["harbour"],
-  },
+  { brandId: "app:cms", target: { app: "cms" } },
+  { brandId: "hub:siliconharbour", target: { app: "harbour" } },
   { brandId: "hub:andrew", target: { app: "site", siteId: "andrew" } },
   { brandId: "hub:plow", target: { app: "plow" } },
   { brandId: "hub:map", target: { app: "map" } },
+  { brandId: "hub:ref", target: { app: "ref" } },
   { brandId: "hub:lists", target: { app: "lists" } },
-  {
-    brandId: "hub:fourm",
-    target: { app: "fourm" },
-    subdomainAliases: ["4orm-next"],
-  },
+  { brandId: "hub:fourm", target: { app: "fourm" } },
   { brandId: "hub:artbin", target: { app: "artbin" } },
   { brandId: "hub:luke", target: { app: "site", siteId: "luke" } },
   { brandId: "hub:steve", target: { app: "site", siteId: "steve" } },
