@@ -728,6 +728,101 @@ export interface NlFoodInspectionsResponse {
   }[];
 }
 
+export interface HarbourJobsResponse {
+  credit: string;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: {
+    entity_slug: string;
+    entity_name: string;
+    entity_logo_r2_key: string | null;
+    affiliations: string[];
+    entity_tags: string[];
+    tags: string[];
+    apply_instructions: string | null;
+    archived_at: number | null;
+    department: string | null;
+    entity_id: string;
+    expires_at: number | null;
+    job_description: string | null;
+    job_id: string;
+    job_location: string | null;
+    job_status: string;
+    job_title: string;
+    job_url: string | null;
+    pdf_r2_key: string | null;
+    posted_at: number;
+    workplace_type: string | null;
+  }[];
+}
+
+export interface HarbourEntitiesResponse {
+  credit: string;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: {
+    affiliations: string[];
+    tags: string[];
+    entity_created_at: number;
+    entity_description: string | null;
+    entity_id: string;
+    entity_kind: string;
+    entity_logo_r2_key: string | null;
+    entity_name: string;
+    entity_slug: string;
+    entity_website: string | null;
+  }[];
+}
+
+export interface HarbourEventsResponse {
+  credit: string;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: {
+    organizer_slug: string | null;
+    organizer_name: string | null;
+    tags: string[];
+    cover_r2_key: string | null;
+    ends_at: number | null;
+    event_description: string | null;
+    event_id: string;
+    event_location: string | null;
+    event_slug: string;
+    event_status: string;
+    event_title: string;
+    event_url: string | null;
+    icon_r2_key: string | null;
+    organizer_entity_id: string | null;
+    recurrence_rule: string | null;
+    starts_at: number;
+  }[];
+}
+
+export interface HarbourNewsResponse {
+  credit: string;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: {
+    entity_slug: string | null;
+    entity_name: string | null;
+    tags: string[];
+    cover_r2_key: string | null;
+    entity_id: string | null;
+    news_excerpt: string | null;
+    news_id: string;
+    news_kind: string;
+    news_slug: string;
+    news_status: string;
+    news_title: string;
+    news_url: string | null;
+    published_at: number;
+  }[];
+}
+
 export interface PublicApiGeneratedResponses {
   readonly mcp: McpResponse;
   readonly plowVehicles: PlowVehiclesResponse;
@@ -757,6 +852,10 @@ export interface PublicApiGeneratedResponses {
   readonly nlFuel: NlFuelResponse;
   readonly nlCouncil: NlCouncilResponse;
   readonly nlFoodInspections: NlFoodInspectionsResponse;
+  readonly harbourJobs: HarbourJobsResponse;
+  readonly harbourEntities: HarbourEntitiesResponse;
+  readonly harbourEvents: HarbourEventsResponse;
+  readonly harbourNews: HarbourNewsResponse;
 }
 
 export const PUBLIC_API_RESPONSE_TYPES = {
@@ -815,4 +914,12 @@ export const PUBLIC_API_RESPONSE_TYPES = {
     'interface NlCouncilResponse {\n  mode: "active" | "history";\n  credit: string;\n  fetched_at: string;\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    id: string;\n    title: string;\n    meeting_type: string;\n    start: string;\n    end: string | null;\n    location: string | null;\n    has_agenda: boolean;\n    url: string;\n    lat: number;\n    lon: number;\n    active?: boolean;\n    first_seen_at?: number;\n    last_seen_at?: number;\n    gone_at?: number | null;\n  }[];\n}',
   nlFoodInspections:
     "interface NlFoodInspectionsResponse {\n  credit: string;\n  fetched_at: string;\n  page: number;\n  total_pages: number;\n  count: number;\n  total: number;\n  nextLink: null;\n  value: {\n    id: string;\n    name: string;\n    location: string;\n    region: string;\n    report_url: string;\n    lat: number | null;\n    lon: number | null;\n  }[];\n}",
+  harbourJobs:
+    "interface HarbourJobsResponse {\n  credit: string;\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    entity_slug: string;\n    entity_name: string;\n    entity_logo_r2_key: string | null;\n    affiliations: string[];\n    entity_tags: string[];\n    tags: string[];\n    apply_instructions: string | null;\n    archived_at: number | null;\n    department: string | null;\n    entity_id: string;\n    expires_at: number | null;\n    job_description: string | null;\n    job_id: string;\n    job_location: string | null;\n    job_status: string;\n    job_title: string;\n    job_url: string | null;\n    pdf_r2_key: string | null;\n    posted_at: number;\n    workplace_type: string | null;\n  }[];\n}",
+  harbourEntities:
+    "interface HarbourEntitiesResponse {\n  credit: string;\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    affiliations: string[];\n    tags: string[];\n    entity_created_at: number;\n    entity_description: string | null;\n    entity_id: string;\n    entity_kind: string;\n    entity_logo_r2_key: string | null;\n    entity_name: string;\n    entity_slug: string;\n    entity_website: string | null;\n  }[];\n}",
+  harbourEvents:
+    "interface HarbourEventsResponse {\n  credit: string;\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    organizer_slug: string | null;\n    organizer_name: string | null;\n    tags: string[];\n    cover_r2_key: string | null;\n    ends_at: number | null;\n    event_description: string | null;\n    event_id: string;\n    event_location: string | null;\n    event_slug: string;\n    event_status: string;\n    event_title: string;\n    event_url: string | null;\n    icon_r2_key: string | null;\n    organizer_entity_id: string | null;\n    recurrence_rule: string | null;\n    starts_at: number;\n  }[];\n}",
+  harbourNews:
+    "interface HarbourNewsResponse {\n  credit: string;\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    entity_slug: string | null;\n    entity_name: string | null;\n    tags: string[];\n    cover_r2_key: string | null;\n    entity_id: string | null;\n    news_excerpt: string | null;\n    news_id: string;\n    news_kind: string;\n    news_slug: string;\n    news_status: string;\n    news_title: string;\n    news_url: string | null;\n    published_at: number;\n  }[];\n}",
 } as const;

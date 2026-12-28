@@ -1,5 +1,6 @@
 import type { PdsSession } from "@harrhy/atproto";
 import type { McpTelemetryEvent } from "@harrhy/orbit/mcp";
+import type { OrbInvokePrincipal, OrbManifest } from "@harrhy/orbit/rpc";
 import type { AnalyticsSummaryData } from "@harrhy/ui/analytics";
 import type { Action, RequestContext } from "remix/router";
 import { get, post, route } from "remix/routes";
@@ -126,6 +127,18 @@ interface HarbourReadClient {
   ):
     | Promise<{ job: HarbourJobRow; entityCreated: boolean }>
     | { job: HarbourJobRow; entityCreated: boolean };
+  describe?(): OrbManifest;
+  describeOrb?(): Promise<OrbManifest>;
+  invoke?(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown>;
+  invokeOrb?(
+    op: string,
+    input: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown>;
 }
 
 export interface HarbourViewAsAccounts {

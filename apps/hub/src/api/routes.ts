@@ -34,6 +34,10 @@ export const publicApiRoutes = route({
   nlFuel: get("/nl/fuel"),
   nlCouncil: get("/nl/council"),
   nlFoodInspections: get("/nl/food-inspections"),
+  harbourJobs: get("/harbour/jobs"),
+  harbourEntities: get("/harbour/entities"),
+  harbourEvents: get("/harbour/events"),
+  harbourNews: get("/harbour/news"),
 });
 
 export type PublicApiRouteKey = keyof typeof publicApiRoutes;

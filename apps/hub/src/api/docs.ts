@@ -1,6 +1,20 @@
 /** Public API docs for `api.harrhy.xyz`, anchored to `publicApiRoutes`. */
+import { HARBOUR_ENTITY_KINDS } from "../orbs/harbour/store/types.ts";
 import { PUBLIC_API_RESPONSE_TYPES } from "./response-types.gen.ts";
-import { publicApiRoutePath } from "./routes.ts";
+import {
+  publicApiRoutePath,
+  type PublicApiEndpointRouteKey,
+} from "./routes.ts";
+
+function generatedResponseType(key: PublicApiEndpointRouteKey): string {
+  return (
+    (
+      PUBLIC_API_RESPONSE_TYPES as Partial<
+        Record<PublicApiEndpointRouteKey, string>
+      >
+    )[key] ?? ""
+  );
+}
 
 interface PublicApiParam {
   readonly name: string;
@@ -1552,6 +1566,229 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           ],
         },
         responseType: PUBLIC_API_RESPONSE_TYPES.nlFoodInspections,
+      },
+    ],
+  },
+  {
+    id: "harbour",
+    title: "Silicon Harbour",
+    description:
+      "Newfoundland & Labrador tech directory, published jobs, events, and community news from siliconharbour.dev.",
+    sourcePath: "apps/hub/src/orbs/harbour/store/index.ts",
+    endpoints: [
+      {
+        id: "harbour-jobs",
+        method: "GET",
+        path: publicApiRoutePath("harbourJobs"),
+        title: "List Silicon Harbour jobs",
+        summary:
+          "Published tech jobs in Newfoundland & Labrador, filterable by entity slug, affiliation, tag, or search query.",
+        params: [
+          {
+            name: "entity",
+            type: "string",
+            description: "Filter by hiring company slug.",
+          },
+          {
+            name: "affiliation",
+            type: "string",
+            description: "Filter by affiliation slug (e.g. technl).",
+          },
+          {
+            name: "tag",
+            type: "string",
+            description: "Filter by tag slug.",
+          },
+          {
+            name: "q",
+            type: "string",
+            description: "Substring search query.",
+          },
+          ...PAGINATION_PARAMS,
+        ],
+        returns: "Paginated collection of published Silicon Harbour jobs.",
+        example: {
+          path: publicApiRoutePath("harbourJobs"),
+          query: { limit: "20" },
+          name: "jobs",
+        },
+        response: {
+          credit: "Silicon Harbour (siliconharbour.dev)",
+          count: 1,
+          total: 42,
+          nextLink: null,
+          value: [
+            {
+              job_id: "job_123",
+              job_title: "Senior Software Engineer",
+              entity_name: "CoLab Software",
+              entity_slug: "colab",
+              workplace_type: "hybrid",
+              job_location: "St. John's, NL",
+            },
+          ],
+        },
+        responseType: generatedResponseType("harbourJobs"),
+      },
+      {
+        id: "harbour-entities",
+        method: "GET",
+        path: publicApiRoutePath("harbourEntities"),
+        title: "List Silicon Harbour directory entities",
+        summary:
+          "Companies, groups, education institutions, people, products, projects, and technologies in the NL tech ecosystem.",
+        params: [
+          {
+            name: "kind",
+            type: "string",
+            description: `Filter by entity kind (${HARBOUR_ENTITY_KINDS.join(", ")}).`,
+          },
+          {
+            name: "affiliation",
+            type: "string",
+            description: "Filter by affiliation slug.",
+          },
+          {
+            name: "tag",
+            type: "string",
+            description: "Filter by tag slug.",
+          },
+          {
+            name: "q",
+            type: "string",
+            description: "Substring search query.",
+          },
+          ...PAGINATION_PARAMS,
+        ],
+        returns: "Paginated collection of Silicon Harbour directory entities.",
+        example: {
+          path: publicApiRoutePath("harbourEntities"),
+          query: { kind: "company", limit: "20" },
+          name: "entities",
+        },
+        response: {
+          credit: "Silicon Harbour (siliconharbour.dev)",
+          count: 1,
+          total: 120,
+          nextLink: null,
+          value: [
+            {
+              entity_id: "ent_123",
+              entity_slug: "colab",
+              entity_name: "CoLab Software",
+              entity_kind: "company",
+              entity_website: "https://colabsoftware.com",
+            },
+          ],
+        },
+        responseType: generatedResponseType("harbourEntities"),
+      },
+      {
+        id: "harbour-events",
+        method: "GET",
+        path: publicApiRoutePath("harbourEvents"),
+        title: "List Silicon Harbour events",
+        summary:
+          "Tech meetups, conferences, and community events in Newfoundland & Labrador.",
+        params: [
+          {
+            name: "entity",
+            type: "string",
+            description: "Filter by organizer entity slug.",
+          },
+          {
+            name: "affiliation",
+            type: "string",
+            description: "Filter by affiliation slug.",
+          },
+          {
+            name: "tag",
+            type: "string",
+            description: "Filter by tag slug.",
+          },
+          {
+            name: "upcoming",
+            type: "boolean",
+            description:
+              "Set to true to return only upcoming/recurring events.",
+          },
+          ...PAGINATION_PARAMS,
+        ],
+        returns: "Paginated collection of Silicon Harbour events.",
+        example: {
+          path: publicApiRoutePath("harbourEvents"),
+          query: { upcoming: "true" },
+          name: "events",
+        },
+        response: {
+          credit: "Silicon Harbour (siliconharbour.dev)",
+          count: 1,
+          total: 12,
+          nextLink: null,
+          value: [
+            {
+              event_id: "ev_123",
+              event_slug: "cts-nl-meetup",
+              event_title: "CTS-NL Weekly Meetup",
+              starts_at: 1798500000000,
+              event_location: "St. John's",
+            },
+          ],
+        },
+        responseType: generatedResponseType("harbourEvents"),
+      },
+      {
+        id: "harbour-news",
+        method: "GET",
+        path: publicApiRoutePath("harbourNews"),
+        title: "List Silicon Harbour news",
+        summary:
+          "Community news, links, and announcements from Silicon Harbour.",
+        params: [
+          {
+            name: "entity",
+            type: "string",
+            description: "Filter by related entity slug.",
+          },
+          {
+            name: "affiliation",
+            type: "string",
+            description: "Filter by affiliation slug.",
+          },
+          {
+            name: "kind",
+            type: "string",
+            description: "Filter by news kind (link, article, announcement).",
+          },
+          {
+            name: "tag",
+            type: "string",
+            description: "Filter by tag slug.",
+          },
+          ...PAGINATION_PARAMS,
+        ],
+        returns: "Paginated collection of Silicon Harbour news items.",
+        example: {
+          path: publicApiRoutePath("harbourNews"),
+          query: { limit: "20" },
+          name: "news",
+        },
+        response: {
+          credit: "Silicon Harbour (siliconharbour.dev)",
+          count: 1,
+          total: 35,
+          nextLink: null,
+          value: [
+            {
+              news_id: "news_123",
+              news_slug: "sample-post",
+              news_title: "NL Tech Ecosystem Update",
+              news_kind: "announcement",
+              published_at: 1798400000000,
+            },
+          ],
+        },
+        responseType: generatedResponseType("harbourNews"),
       },
     ],
   },

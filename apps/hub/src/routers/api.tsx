@@ -129,6 +129,17 @@ import {
   textResponse,
 } from "../api/http-cache.ts";
 import { createPublicApiMcpHandler, type McpAuthContext } from "../api/mcp.ts";
+import type {
+  EnrichedHarbourEntity,
+  EnrichedHarbourEvent,
+  EnrichedHarbourJob,
+  EnrichedHarbourNews,
+  HarbourEntityQuery,
+  HarbourEventQuery,
+  HarbourJobQuery,
+  HarbourNewsQuery,
+} from "../orbs/harbour/store/index.ts";
+import { buildSingletonOrbEvalTarget } from "../shared/codemode-mcp.ts";
 import { createHubContext } from "../context.ts";
 import { buildHubOrbEvalTargets } from "./orbs-rpc.ts";
 import {
@@ -318,6 +329,21 @@ interface ListsDomainClient {
       };
 }
 
+interface HarbourDomainClient {
+  queryJobs(
+    filters?: HarbourJobQuery,
+  ): Promise<EnrichedHarbourJob[]> | EnrichedHarbourJob[];
+  queryEntities(
+    filters?: HarbourEntityQuery,
+  ): Promise<EnrichedHarbourEntity[]> | EnrichedHarbourEntity[];
+  queryEvents(
+    filters?: HarbourEventQuery,
+  ): Promise<EnrichedHarbourEvent[]> | EnrichedHarbourEvent[];
+  queryNews(
+    filters?: HarbourNewsQuery,
+  ): Promise<EnrichedHarbourNews[]> | EnrichedHarbourNews[];
+}
+
 /** Each Orb / feed owns its own domain client contract — no god-object client. */
 export interface PublicApiDeps {
   readonly plows: PlowDomainClient;
@@ -327,13 +353,14 @@ export interface PublicApiDeps {
   readonly weather: WeatherDomainClient;
   readonly transit: TransitDomainClient;
   readonly closures: ClosuresDomainClient;
+  readonly harbour?: HarbourDomainClient;
   readonly nlCivic?: NlCivicDomainClient;
   readonly lists?: ListsDomainClient;
   readonly listsOrigin?: string | ((url: URL) => string);
   readonly operatorDid?: string;
   readonly resolveMcpAuth?: (request: Request) => Promise<McpAuthContext>;
   readonly loadOrbTargets?: (
-    auth: Extract<McpAuthContext, { mode: "operator" }>,
+    auth: McpAuthContext,
     filterOrbs?: string[],
   ) => Promise<readonly OrbEvalTarget[]>;
   readonly now?: () => number;
@@ -1884,6 +1911,117 @@ function createPublicApiController(
           "public, max-age=300",
         );
       },
+
+      // ── Silicon Harbour ───────────────────────────────────────────────────
+      async harbourJobs({ request, url }) {
+        if (!deps.harbour) {
+          return apiError("NotConfigured", "Silicon Harbour unavailable", 503);
+        }
+        const page = parsePagination(url);
+        if (page instanceof Response) return page;
+        const rows = await deps.harbour.queryJobs({
+          status: "published",
+          entitySlug: url.searchParams.get("entity")?.trim() || undefined,
+          affiliation: url.searchParams.get("affiliation")?.trim() || undefined,
+          tag: url.searchParams.get("tag")?.trim() || undefined,
+          q: url.searchParams.get("q")?.trim().slice(0, 120) || undefined,
+          limit: 500,
+        });
+        const paged = paginateItems(rows, url, page);
+        return cachedJson(
+          request,
+          {
+            credit: "Silicon Harbour (siliconharbour.dev)",
+            count: paged.count,
+            total: paged.total,
+            nextLink: paged.nextLink,
+            value: paged.slice,
+          },
+          "public, max-age=300",
+        );
+      },
+
+      async harbourEntities({ request, url }) {
+        if (!deps.harbour) {
+          return apiError("NotConfigured", "Silicon Harbour unavailable", 503);
+        }
+        const page = parsePagination(url);
+        if (page instanceof Response) return page;
+        const rows = await deps.harbour.queryEntities({
+          kind: url.searchParams.get("kind")?.trim() || undefined,
+          affiliation: url.searchParams.get("affiliation")?.trim() || undefined,
+          tag: url.searchParams.get("tag")?.trim() || undefined,
+          q: url.searchParams.get("q")?.trim().slice(0, 120) || undefined,
+          limit: 500,
+        });
+        const paged = paginateItems(rows, url, page);
+        return cachedJson(
+          request,
+          {
+            credit: "Silicon Harbour (siliconharbour.dev)",
+            count: paged.count,
+            total: paged.total,
+            nextLink: paged.nextLink,
+            value: paged.slice,
+          },
+          "public, max-age=300",
+        );
+      },
+
+      async harbourEvents({ request, url }) {
+        if (!deps.harbour) {
+          return apiError("NotConfigured", "Silicon Harbour unavailable", 503);
+        }
+        const page = parsePagination(url);
+        if (page instanceof Response) return page;
+        const upcomingParam = url.searchParams.get("upcoming");
+        const rows = await deps.harbour.queryEvents({
+          entitySlug: url.searchParams.get("entity")?.trim() || undefined,
+          affiliation: url.searchParams.get("affiliation")?.trim() || undefined,
+          tag: url.searchParams.get("tag")?.trim() || undefined,
+          upcomingOnly: upcomingParam === "true" || upcomingParam === "1",
+          limit: 500,
+        });
+        const paged = paginateItems(rows, url, page);
+        return cachedJson(
+          request,
+          {
+            credit: "Silicon Harbour (siliconharbour.dev)",
+            count: paged.count,
+            total: paged.total,
+            nextLink: paged.nextLink,
+            value: paged.slice,
+          },
+          "public, max-age=300",
+        );
+      },
+
+      async harbourNews({ request, url }) {
+        if (!deps.harbour) {
+          return apiError("NotConfigured", "Silicon Harbour unavailable", 503);
+        }
+        const page = parsePagination(url);
+        if (page instanceof Response) return page;
+        const rows = await deps.harbour.queryNews({
+          entitySlug: url.searchParams.get("entity")?.trim() || undefined,
+          affiliation: url.searchParams.get("affiliation")?.trim() || undefined,
+          kind: url.searchParams.get("kind")?.trim() || undefined,
+          tag: url.searchParams.get("tag")?.trim() || undefined,
+          limit: 500,
+        });
+        const paged = paginateItems(rows, url, page);
+        return cachedJson(
+          request,
+          {
+            credit: "Silicon Harbour (siliconharbour.dev)",
+            count: paged.count,
+            total: paged.total,
+            nextLink: paged.nextLink,
+            value: paged.slice,
+          },
+          "public, max-age=300",
+        );
+      },
     },
   } satisfies Controller<typeof publicApiRoutes, RequestContext<any, any>>;
 }
@@ -2006,6 +2144,7 @@ function createHubApiDeps(env: HubEnv, url: URL): PublicApiDeps {
       closures: () => getClosuresStub(env).snapshot(),
       schoolHistory: (days) => getClosuresStub(env).schoolHistory(days),
     },
+    harbour: env.HARBOUR_ORBS ? getHarbourOrbStub(env) : undefined,
     nlCivic: {
       events: (opts) =>
         loadConsolidatedNlEvents({
@@ -2054,12 +2193,35 @@ function createHubApiDeps(env: HubEnv, url: URL): PublicApiDeps {
         return { mode: "public" };
       }
     },
-    loadOrbTargets: (auth, filterOrbs) =>
-      buildHubOrbEvalTargets(
-        createHubContext(env),
-        { did: auth.did, handle: auth.handle, channel: "mcp" },
-        filterOrbs,
-      ),
+    loadOrbTargets: async (auth, filterOrbs) => {
+      if (auth.mode === "operator") {
+        return buildHubOrbEvalTargets(
+          createHubContext(env),
+          { did: auth.did, handle: auth.handle, channel: "mcp" },
+          filterOrbs,
+        );
+      }
+      if (auth.mode === "user" && env.HARBOUR_ORBS) {
+        if (
+          filterOrbs &&
+          filterOrbs.length > 0 &&
+          !filterOrbs.includes("harbour")
+        ) {
+          return [];
+        }
+        const target = await buildSingletonOrbEvalTarget(
+          {
+            key: "harbour",
+            nodeId: "do:HarbourOrbObject",
+            label: "Silicon Harbour",
+          },
+          getHarbourOrbStub(env),
+          auth,
+        );
+        return target ? [target] : [];
+      }
+      return [];
+    },
   };
 }
 
