@@ -37,6 +37,10 @@ import {
 import { TelemetryBudgetView } from "./views/budget.tsx";
 import { TelemetryClientHealthView } from "./views/client-health.tsx";
 import { TelemetryFirewallView } from "./views/firewall.tsx";
+import {
+  TelemetryIssueDetailView,
+  TelemetryIssuesView,
+} from "./views/issues.tsx";
 import { parseWindowId, WINDOW_MS } from "./components/format.ts";
 import {
   InfraDeniedPage,
@@ -65,6 +69,9 @@ export const telemetryRoutes = route({
   orbPage: get("/orbs/:nodeId"),
   hostsIndex: get("/hosts"),
   hostPage: get("/hosts/:name"),
+  issuesPage: get("/issues"),
+  issueDetailPage: get("/issues/:fingerprint"),
+  issueAction: post("/issues/:fingerprint/action"),
   streamPage: get("/stream"),
   home: get("/"),
 });
@@ -761,6 +768,148 @@ export function createTelemetryRouter(env: TelemetryEnv) {
             />
           </TelemetryShell>,
         );
+      },
+
+      async issuesPage({ request, url }) {
+        const check = await requireUiAuth(request);
+        if (!check.ok) return check.response;
+        const windowId = parseWindowId(url.searchParams.get("window"));
+        const rawStatus = url.searchParams.get("status");
+        const status =
+          rawStatus === "acknowledged" ||
+          rawStatus === "resolved" ||
+          rawStatus === "ignored" ||
+          rawStatus === "all"
+            ? rawStatus
+            : "open";
+        const q = (url.searchParams.get("q") ?? "").trim().slice(0, 120);
+        const service = (url.searchParams.get("service") ?? "")
+          .trim()
+          .slice(0, 64);
+        const notice = url.searchParams.get("notice") ?? undefined;
+        const { stub, stats, budget, policies } = await loadShellData();
+        const data = await stub.listIssues({
+          status,
+          ...(q ? { q } : {}),
+          ...(service ? { service } : {}),
+          limit: 100,
+        });
+        return renderTelemetryHtml(
+          <TelemetryShell
+            title="Issues | Infra"
+            view="issues"
+            crumb="issues"
+            requestUrl={url}
+            windowId={windowId}
+            stats={stats}
+            budget={budget}
+            policies={policies}
+            devMode={isDev}
+          >
+            <TelemetryIssuesView
+              data={data}
+              status={status}
+              q={q}
+              service={service}
+              notice={notice}
+            />
+          </TelemetryShell>,
+        );
+      },
+
+      async issueDetailPage({ request, url, params }) {
+        const check = await requireUiAuth(request);
+        if (!check.ok) return check.response;
+        const windowId = parseWindowId(url.searchParams.get("window"));
+        const fingerprint = params.fingerprint ?? "";
+        const notice = url.searchParams.get("notice") ?? undefined;
+        const { stub, stats, budget, policies } = await loadShellData();
+        const detail = await stub.getIssue(fingerprint);
+        return renderTelemetryHtml(
+          <TelemetryShell
+            title={`${fingerprint} | Issues | Infra`}
+            view="issues"
+            crumb={`issues / ${fingerprint}`}
+            requestUrl={url}
+            windowId={windowId}
+            stats={stats}
+            budget={budget}
+            policies={policies}
+            devMode={isDev}
+          >
+            <TelemetryIssueDetailView detail={detail} notice={notice} />
+          </TelemetryShell>,
+          detail.issue ? 200 : 404,
+        );
+      },
+
+      async issueAction({ request, url, params }) {
+        const check = await requireUiAuth(request);
+        if (!check.ok) return check.response;
+        const fingerprint = params.fingerprint ?? "";
+        const form = await request.formData();
+        const intent = String(form.get("intent") ?? "").trim();
+        const note = String(form.get("note") ?? "")
+          .trim()
+          .slice(0, 4000);
+        const commitSha = String(form.get("commit_sha") ?? "").trim();
+        const compact = form.get("compact") === "1";
+        const rawReturn = String(form.get("return_to") ?? "").trim();
+        const returnTo =
+          rawReturn.startsWith("/issues") && !rawReturn.startsWith("//")
+            ? rawReturn
+            : `/issues/${encodeURIComponent(fingerprint)}`;
+
+        const stub = getInfraOrbStub(env);
+        let notice = "Updated issue.";
+        try {
+          if (intent === "note") {
+            if (!note) {
+              notice = "Enter a note before submitting.";
+            } else {
+              await stub.addIssueNote({
+                fingerprint,
+                body: note,
+                ...(commitSha ? { commitSha } : {}),
+                authorDid: env.ORBIT_HUB_OWNER_DID?.trim() || "operator",
+              });
+              notice = "Note added.";
+            }
+          } else {
+            const statusMap: Record<
+              string,
+              "open" | "acknowledged" | "resolved" | "ignored"
+            > = {
+              ack: "acknowledged",
+              resolve: "resolved",
+              ignore: "ignored",
+              reopen: "open",
+            };
+            const targetStatus = statusMap[intent];
+            if (!targetStatus) {
+              return new Response("Unknown issue action", { status: 400 });
+            }
+            const res = await stub.triageIssue({
+              fingerprint,
+              status: targetStatus,
+              ...(note ? { note } : {}),
+              ...(commitSha ? { commitSha } : {}),
+              authorDid: env.ORBIT_HUB_OWNER_DID?.trim() || "operator",
+              compact,
+            });
+            notice =
+              res.compactedEvents > 0
+                ? `Marked ${targetStatus} (compacted ${res.compactedEvents} archived events, kept ${res.keptSampleEvents} samples).`
+                : `Marked ${targetStatus}.`;
+          }
+        } catch (err) {
+          notice =
+            err instanceof Error ? err.message : "Could not update issue.";
+        }
+
+        const dest = new URL(returnTo, url.origin);
+        dest.searchParams.set("notice", notice);
+        return Response.redirect(dest.toString(), 303);
       },
 
       async streamPage({ request, url }) {

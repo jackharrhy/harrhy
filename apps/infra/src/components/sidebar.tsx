@@ -54,6 +54,7 @@ const emptyHintStyles = css({
 
 const VIEW_ROUTES: Record<TelemetryViewId, string> = {
   system: "/",
+  issues: "/issues",
   orbs: "/",
   host: "/hosts",
   stream: "/stream",
@@ -103,6 +104,7 @@ export function TelemetrySidebar(handle: Handle<TelemetrySidebarProps>) {
             {(
               [
                 ["system", "System", null],
+                ["issues", "Issues", null],
                 ["host", "Hosts", null],
                 ["analytics", "Analytics", null],
                 ["stream", "Explorer", String(stats.totalBuffered)],

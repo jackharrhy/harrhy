@@ -63,6 +63,7 @@ const mainScrollStyles = css({
 
 const VIEW_ROUTES: Record<TelemetryViewId, string> = {
   system: "/",
+  issues: "/issues",
   orbs: "/",
   host: "/hosts",
   stream: "/stream",
@@ -72,6 +73,7 @@ const VIEW_ROUTES: Record<TelemetryViewId, string> = {
 
 const VIEW_LABELS: Record<TelemetryViewId, string> = {
   system: "System",
+  issues: "Issues",
   orbs: "Orbs",
   host: "Hosts",
   stream: "Explorer",

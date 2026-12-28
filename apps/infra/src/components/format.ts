@@ -1,5 +1,6 @@
 export type TelemetryViewId =
   | "system"
+  | "issues"
   | "orbs"
   | "host"
   | "stream"
