@@ -16,6 +16,38 @@ export interface OrbEvalTarget {
   invoke(instance: string, op: string, input: unknown): Promise<unknown>;
 }
 
+export interface OrbEvalBudget {
+  /** Maximum total calls allowed across all tracked operations (e.g. `orbs.*` + `api.get()`). */
+  readonly maxCalls?: number;
+  /** Absolute wall-clock deadline (`Date.now() + timeoutMs`). */
+  readonly deadlineMs?: number;
+  /**
+   * Called before each `orbs.*` invocation. Should enforce the shared call limit
+   * and wall-clock deadline, throwing `Host.fail(...)` when exhausted.
+   */
+  consumeCall?(kind: "orb" | "api"): void;
+}
+
+export interface EvalBudget extends OrbEvalBudget {
+  readonly maxCalls: number;
+  readonly timeoutMs: number;
+  readonly deadlineMs: number;
+  readonly orbCalls: number;
+  readonly apiCalls: number;
+  readonly totalCalls: number;
+  /** Remaining wall-clock milliseconds (>= 0). */
+  remainingMs(): number;
+  consumeCall(kind: "orb" | "api"): void;
+  /**
+   * Returns an `AbortSignal` that aborts when the remaining wall-clock budget
+   * expires or when `abort()` is called (or throws `Host.fail("Timeout", ...)`
+   * if already expired).
+   */
+  createAbortSignal(): AbortSignal;
+  /** Cancels any in-flight subrequests tied to this execution budget. */
+  abort(reason?: unknown): void;
+}
+
 export interface OrbEvalOptions {
   /** Allow mutating operations (`readOnly === false`). Defaults to `false`. */
   readonly allowWrite?: boolean;
@@ -27,6 +59,8 @@ export interface OrbEvalOptions {
   readonly maxOutputBytes?: number;
   /** Max total orb operation invocations allowed in one execution. */
   readonly maxOrbCalls?: number;
+  /** Optional shared call & wall-clock deadline budget across `orbs.*` and extra globals. */
+  readonly budget?: OrbEvalBudget;
   /** Additional sandbox globals exposed alongside `orbs` (e.g. `api` in Code Mode MCP). */
   readonly extraGlobals?: Readonly<Record<string, unknown>>;
 }
@@ -58,6 +92,7 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 const MIN_OUTPUT_BYTES = 1_024;
 const MAX_OUTPUT_BYTES = 4_000_000;
 const DEFAULT_OUTPUT_BYTES = 1_000_000;
+const MAX_ERROR_MESSAGE_CHARS = 2_000;
 
 function clamp(
   n: number | undefined,
@@ -67,6 +102,110 @@ function clamp(
 ): number {
   if (typeof n !== "number" || !Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, Math.floor(n)));
+}
+
+/**
+ * Normalizes line endings to LF and guarantees a trailing newline when non-empty
+ * so single-line scripts or trailing `// comment` lines without a newline never
+ * break parsing or comment termination. Preserves 1-based line numbers.
+ */
+function normalizeEvalSource(code: string): string {
+  if (code.length === 0) return code;
+  const normalized = code.replace(/\r\n?/g, "\n");
+  return normalized.endsWith("\n") ? normalized : `${normalized}\n`;
+}
+
+/**
+ * Creates a unified call & wall-clock deadline budget shared across `orbs.*`
+ * and caller-provided globals (such as `api.get()` in Code Mode MCP).
+ */
+export function createEvalBudget(options: {
+  readonly maxCalls: number;
+  readonly timeoutMs: number;
+  readonly scopeLabel?: string;
+}): EvalBudget {
+  const maxCalls = Math.max(
+    0,
+    Number.isFinite(options.maxCalls) ? Math.floor(options.maxCalls) : 0,
+  );
+  const timeoutMs = clamp(
+    options.timeoutMs,
+    DEFAULT_TIMEOUT_MS,
+    MIN_TIMEOUT_MS,
+    MAX_TIMEOUT_MS,
+  );
+  const deadlineMs = Date.now() + timeoutMs;
+  const scopeLabel = options.scopeLabel ?? "orbs + api.get";
+  const controller = new AbortController();
+  let orbCalls = 0;
+  let apiCalls = 0;
+
+  function remainingMs(): number {
+    return Math.max(0, deadlineMs - Date.now());
+  }
+
+  function consumeCall(kind: "orb" | "api"): void {
+    if (remainingMs() <= 0 || controller.signal.aborted) {
+      throw Host.fail(
+        "Timeout",
+        `Timeout: execution deadline of ${timeoutMs}ms exceeded.`,
+        ["Narrow the query or split work into smaller execute calls."],
+      );
+    }
+    if (orbCalls + apiCalls >= maxCalls) {
+      throw Host.fail(
+        "CallLimitExceeded",
+        `CallLimitExceeded: exceeded shared budget of ${maxCalls} calls (${scopeLabel})`,
+        [
+          "Reduce or batch orbs.* / api.get() calls to stay within the per-execution budget.",
+        ],
+      );
+    }
+    if (kind === "orb") {
+      orbCalls += 1;
+    } else {
+      apiCalls += 1;
+    }
+  }
+
+  function createAbortSignal(): AbortSignal {
+    const remaining = remainingMs();
+    if (remaining <= 0 || controller.signal.aborted) {
+      throw Host.fail(
+        "Timeout",
+        `Timeout: execution deadline of ${timeoutMs}ms exceeded.`,
+        ["Narrow the query or split work into smaller execute calls."],
+      );
+    }
+    return AbortSignal.any([controller.signal, AbortSignal.timeout(remaining)]);
+  }
+
+  function abort(reason?: unknown): void {
+    if (!controller.signal.aborted) {
+      controller.abort(
+        reason ?? new DOMException("Execution ended.", "TimeoutError"),
+      );
+    }
+  }
+
+  return {
+    maxCalls,
+    timeoutMs,
+    deadlineMs,
+    get orbCalls() {
+      return orbCalls;
+    },
+    get apiCalls() {
+      return apiCalls;
+    },
+    get totalCalls() {
+      return orbCalls + apiCalls;
+    },
+    remainingMs,
+    consumeCall,
+    createAbortSignal,
+    abort,
+  };
 }
 
 function levenshtein(a: string, b: string): number {
@@ -135,9 +274,7 @@ function buildOpFn(
   instance: string,
   op: OrbOperationDescriptor,
   allowWrite: boolean,
-  onCall: () => void,
-  getOrbCalls: () => number,
-  maxOrbCalls?: number,
+  consumeOrbCall: () => void,
 ) {
   return Host.fn(
     async (args) => {
@@ -148,13 +285,7 @@ function buildOpFn(
           ["Re-run with --write to allow mutating operations."],
         );
       }
-      if (maxOrbCalls !== undefined && getOrbCalls() >= maxOrbCalls) {
-        throw Host.fail(
-          "CallLimitExceeded",
-          `Exceeded max ${maxOrbCalls} orb calls in one execution.`,
-        );
-      }
-      onCall();
+      consumeOrbCall();
       const rawInput = args.length > 0 && args[0] !== undefined ? args[0] : {};
       return await target.invoke(instance, op.name, rawInput);
     },
@@ -166,9 +297,7 @@ function buildInstanceObject(
   target: OrbEvalTarget,
   instance: string,
   allowWrite: boolean,
-  onCall: () => void,
-  getOrbCalls: () => number,
-  maxOrbCalls?: number,
+  consumeOrbCall: () => void,
 ): Record<string, unknown> {
   const handle: Record<string, unknown> = {
     help: Host.fn(() => describeOrbForHelp(target, instance), {
@@ -181,9 +310,7 @@ function buildInstanceObject(
       instance,
       op,
       allowWrite,
-      onCall,
-      getOrbCalls,
-      maxOrbCalls,
+      consumeOrbCall,
     );
   }
   return handle;
@@ -193,9 +320,7 @@ function buildInstanceNamespace(
   target: OrbEvalTarget,
   instance: string,
   allowWrite: boolean,
-  onCall: () => void,
-  getOrbCalls: () => number,
-  maxOrbCalls?: number,
+  consumeOrbCall: () => void,
 ) {
   const opsByName = new Map<string, OrbOperationDescriptor>();
   for (const op of target.manifest.operations) {
@@ -232,15 +357,7 @@ function buildInstanceNamespace(
         );
       }
 
-      return buildOpFn(
-        target,
-        instance,
-        op,
-        allowWrite,
-        onCall,
-        getOrbCalls,
-        maxOrbCalls,
-      );
+      return buildOpFn(target, instance, op, allowWrite, consumeOrbCall);
     },
   });
 }
@@ -291,8 +408,30 @@ export async function evalOrbsScript(
     options.maxOrbCalls >= 0
       ? Math.floor(options.maxOrbCalls)
       : undefined;
-  const getOrbCalls = () => orbCalls;
-  const onCall = () => {
+  const budget = options.budget;
+  const consumeOrbCall = () => {
+    if (budget?.consumeCall) {
+      budget.consumeCall("orb");
+      orbCalls += 1;
+      return;
+    }
+    if (budget?.deadlineMs !== undefined && Date.now() >= budget.deadlineMs) {
+      throw Host.fail(
+        "Timeout",
+        `Timeout: execution deadline of ${timeoutMs}ms exceeded.`,
+        ["Narrow the query or split work into smaller execute calls."],
+      );
+    }
+    const effectiveMax = budget?.maxCalls ?? maxOrbCalls;
+    if (effectiveMax !== undefined && orbCalls >= effectiveMax) {
+      throw Host.fail(
+        "CallLimitExceeded",
+        `CallLimitExceeded: exceeded max ${effectiveMax} orb calls in one execution.`,
+        [
+          "Reduce or batch orbs.* calls to stay within the per-execution budget.",
+        ],
+      );
+    }
     orbCalls += 1;
   };
 
@@ -310,9 +449,7 @@ export async function evalOrbsScript(
         target,
         instance,
         allowWrite,
-        onCall,
-        getOrbCalls,
-        maxOrbCalls,
+        consumeOrbCall,
       );
     } else {
       const allowed = new Set(target.instances);
@@ -352,9 +489,7 @@ export async function evalOrbsScript(
             target,
             requested,
             allowWrite,
-            onCall,
-            getOrbCalls,
-            maxOrbCalls,
+            consumeOrbCall,
           );
         },
         {
@@ -368,10 +503,15 @@ export async function evalOrbsScript(
     }
   }
 
+  const runtimeTimeoutMs =
+    budget?.deadlineMs !== undefined
+      ? Math.max(1, Math.min(timeoutMs, budget.deadlineMs - startedAt))
+      : timeoutMs;
+
   const runtime = Runtime.make({
     typescript: true,
     limits: {
-      timeoutMs,
+      timeoutMs: runtimeTimeoutMs,
       maxOutputBytes,
     },
     globals: () => ({
@@ -386,7 +526,7 @@ export async function evalOrbsScript(
     input: toJsonSafe(options.input),
   };
 
-  const result = await runtime.execute(code, { bindings });
+  const result = await runtime.execute(normalizeEvalSource(code), { bindings });
   const durationMs = Date.now() - startedAt;
   const logs = result.logs ? [...result.logs] : [];
 
@@ -405,14 +545,19 @@ export async function evalOrbsScript(
   }
 
   const location = result.error.location
-    ? formatLocation(result.error.location)
+    ? formatLocation(result.error.location).trim()
     : undefined;
+  const rawMessage = result.error.message.trim();
+  const message =
+    rawMessage.length > MAX_ERROR_MESSAGE_CHARS
+      ? `${rawMessage.slice(0, MAX_ERROR_MESSAGE_CHARS - 3)}...`
+      : rawMessage;
 
   return {
     ok: false,
     error: {
       kind: result.error.kind,
-      message: result.error.message,
+      message,
       ...(location ? { location } : {}),
       ...(result.error.suggestions && result.error.suggestions.length > 0
         ? { suggestions: [...result.error.suggestions] }

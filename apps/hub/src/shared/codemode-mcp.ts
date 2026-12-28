@@ -1,6 +1,7 @@
 import { currentLog } from "@harrhy/logger";
 import { z } from "@harrhy/orbit";
 import {
+  createEvalBudget,
   evalOrbsScript,
   Host,
   renderOrbsDts,
@@ -28,8 +29,8 @@ const DISALLOWED_CALL_PATHS = new Set([
   "/mcp",
   "/.well-known/oauth-protected-resource",
 ]);
-const PUBLIC_MAX_API_CALLS = 20;
-const AUTHED_MAX_API_CALLS = 100;
+const PUBLIC_MAX_TOTAL_CALLS = 20;
+const AUTHED_MAX_TOTAL_CALLS = 100;
 const PUBLIC_MAX_TIMEOUT_MS = 15_000;
 const AUTHED_MAX_TIMEOUT_MS = 30_000;
 const PUBLIC_MAX_OUTPUT_BYTES = 256_000;
@@ -288,6 +289,7 @@ async function fetchPublicGetValue(
   rawPath: string,
   query?: Record<string, unknown>,
   forwardedHeaders?: Readonly<Record<string, string>>,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const trimmed = rawPath.trim();
   if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
@@ -331,16 +333,33 @@ async function fetchPublicGetValue(
     }
   }
 
-  const res = await dispatchGet(
-    new Request(target.href, {
-      method: "GET",
-      headers: {
-        ...forwardedHeaders,
-        "User-Agent": MCP_INTERNAL_UA,
-        Accept: "application/json",
-      },
-    }),
-  );
+  let res: Response;
+  try {
+    res = await dispatchGet(
+      new Request(target.href, {
+        method: "GET",
+        headers: {
+          ...forwardedHeaders,
+          "User-Agent": MCP_INTERNAL_UA,
+          Accept: "application/json",
+        },
+        ...(signal ? { signal } : {}),
+      }),
+    );
+  } catch (err) {
+    if (
+      signal?.aborted ||
+      (err instanceof Error &&
+        (err.name === "TimeoutError" || err.name === "AbortError"))
+    ) {
+      throw Host.fail(
+        "Timeout",
+        `Timeout: api.get('${decodedPathname}') exceeded the remaining execution deadline.`,
+        ["Narrow the query or split work into smaller execute calls."],
+      );
+    }
+    throw err;
+  }
 
   const contentType = (res.headers.get("Content-Type") ?? "").toLowerCase();
   if (
@@ -357,7 +376,23 @@ async function fetchPublicGetValue(
     };
   }
 
-  const text = await readBoundedText(res, MAX_API_RESPONSE_BYTES);
+  let text: string;
+  try {
+    text = await readBoundedText(res, MAX_API_RESPONSE_BYTES);
+  } catch (err) {
+    if (
+      signal?.aborted ||
+      (err instanceof Error &&
+        (err.name === "TimeoutError" || err.name === "AbortError"))
+    ) {
+      throw Host.fail(
+        "Timeout",
+        `Timeout: api.get('${decodedPathname}') exceeded the remaining execution deadline while reading response.`,
+        ["Narrow the query or split work into smaller execute calls."],
+      );
+    }
+    throw err;
+  }
   try {
     const data: unknown = JSON.parse(text);
     if (res.status >= 400) {
@@ -584,10 +619,25 @@ export function createCodeModeMcpHandler(opts: CodeModeMcpOptions) {
                 });
               }
 
-              let apiCalls = 0;
-              const maxApiCalls = isAuthed
-                ? AUTHED_MAX_API_CALLS
-                : PUBLIC_MAX_API_CALLS;
+              const requestedTimeout = parsed.data.timeoutMs ?? 8_000;
+              const maxTimeout = isAuthed
+                ? AUTHED_MAX_TIMEOUT_MS
+                : PUBLIC_MAX_TIMEOUT_MS;
+              const effectiveTimeoutMs = Math.max(
+                100,
+                Math.min(requestedTimeout, maxTimeout),
+              );
+              const maxTotalCalls = isAuthed
+                ? AUTHED_MAX_TOTAL_CALLS
+                : PUBLIC_MAX_TOTAL_CALLS;
+              const hasApi = Boolean(
+                opts.dispatchGet && allEndpoints.length > 0,
+              );
+              const budget = createEvalBudget({
+                maxCalls: maxTotalCalls,
+                timeoutMs: effectiveTimeoutMs,
+                scopeLabel: hasApi ? "orbs + api.get" : "orbs",
+              });
 
               const extraGlobals: Record<string, unknown> = {};
               if (opts.dispatchGet && allEndpoints.length > 0) {
@@ -603,13 +653,8 @@ export function createCodeModeMcpHandler(opts: CodeModeMcpOptions) {
                           "api.get(path, query?) requires a non-empty path string.",
                         );
                       }
-                      apiCalls += 1;
-                      if (apiCalls > maxApiCalls) {
-                        throw Host.fail(
-                          "CallLimitExceeded",
-                          `Exceeded max ${maxApiCalls} api.get() calls in one execution.`,
-                        );
-                      }
+                      budget.consumeCall("api");
+                      const signal = budget.createAbortSignal();
                       return await fetchPublicGetValue(
                         opts.origin,
                         dispatch,
@@ -618,6 +663,7 @@ export function createCodeModeMcpHandler(opts: CodeModeMcpOptions) {
                           ? (query as Record<string, unknown>)
                           : undefined,
                         forwardedHeaders,
+                        signal,
                       );
                     },
                     { type: "async" },
@@ -642,29 +688,23 @@ export function createCodeModeMcpHandler(opts: CodeModeMcpOptions) {
                 ? await opts.loadOrbTargets(auth)
                 : [];
 
-              const requestedTimeout = parsed.data.timeoutMs ?? 8_000;
-              const maxTimeout = isAuthed
-                ? AUTHED_MAX_TIMEOUT_MS
-                : PUBLIC_MAX_TIMEOUT_MS;
-
-              const result = await evalOrbsScript(
-                parsed.data.code,
-                orbTargets,
-                {
+              let result: Awaited<ReturnType<typeof evalOrbsScript>>;
+              try {
+                result = await evalOrbsScript(parsed.data.code, orbTargets, {
                   allowWrite: isAuthed && parsed.data.allowWrite === true,
                   input: parsed.data.input,
-                  timeoutMs: Math.min(requestedTimeout, maxTimeout),
+                  timeoutMs: effectiveTimeoutMs,
                   maxOutputBytes: isAuthed
                     ? AUTHED_MAX_OUTPUT_BYTES
                     : PUBLIC_MAX_OUTPUT_BYTES,
-                  maxOrbCalls: isAuthed
-                    ? AUTHED_MAX_API_CALLS
-                    : PUBLIC_MAX_API_CALLS,
+                  budget,
                   ...(Object.keys(extraGlobals).length > 0
                     ? { extraGlobals }
                     : {}),
-                },
-              );
+                });
+              } finally {
+                budget.abort();
+              }
 
               return mcpJsonResult(
                 {
@@ -672,7 +712,9 @@ export function createCodeModeMcpHandler(opts: CodeModeMcpOptions) {
                   request_id: requestId,
                   stats: {
                     ...result.stats,
-                    apiCalls,
+                    apiCalls: budget.apiCalls,
+                    totalCalls: budget.totalCalls,
+                    maxTotalCalls: budget.maxCalls,
                     authMode: auth.mode,
                   },
                 },

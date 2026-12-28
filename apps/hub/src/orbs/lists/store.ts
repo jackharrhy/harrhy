@@ -6,12 +6,20 @@ import {
   orbQuery,
   OrbRuntime,
   OrbValidationError,
+  resolveOrbSqlStorage,
   z,
   type OrbAroundCallInfo,
   type OrbInvokePrincipal,
   type OrbManifest,
   type OrbStorageInput,
 } from "@harrhy/orbit";
+import {
+  createOrbQueue,
+  type OrbQueueJob,
+  type OrbQueueProcessOptions,
+  type OrbQueueProcessResult,
+  type OrbQueueStats,
+} from "@harrhy/orbit/queue";
 import { orbitTuples } from "@harrhy/orbit/rebac";
 import {
   LISTS_QUERY_POLICIES,
@@ -29,6 +37,7 @@ import {
 import {
   campaignBodyToBlockHtml,
   createListsOutboxMailer,
+  NightmailError,
   type ListsMailer,
   type ListsOutboxMessage,
 } from "../../shared/nightmail.ts";
@@ -167,12 +176,27 @@ export interface GrantListsAccessInput {
 
 export type RevokeListsAccessInput = GrantListsAccessInput;
 
+export interface CampaignRetryPayload {
+  readonly campaignId: string;
+  readonly listId: string;
+  readonly actorDid: string;
+  readonly nightmailListId: string;
+  readonly from: string;
+  readonly fromName: string;
+  readonly name: string;
+  readonly subject: string;
+  readonly html: string;
+  readonly consentSource: string;
+  readonly recipientCount: number;
+}
+
 export interface ListsStoreOptions {
   readonly operatorDid?: string | null;
   readonly bootstrapSuperadminDids?: readonly string[];
   readonly plowNightmailListId?: string | null;
   readonly mailer?: ListsMailer;
   readonly now?: () => number;
+  readonly scheduleAlarm?: (at: number) => Promise<void> | void;
   readonly aroundCall?: <T>(
     info: OrbAroundCallInfo<{ did: string | null }>,
     next: () => Promise<T>,
@@ -224,6 +248,26 @@ function buildTokenUrl(baseUrl: string, path: string, token: string): string {
   const url = new URL(path, baseUrl);
   url.searchParams.set("token", token);
   return url.toString();
+}
+
+function isTransientDeliveryError(err: unknown): boolean {
+  if (err instanceof NightmailError) {
+    return err.status >= 500 || err.status === 429 || err.status === 408;
+  }
+  if (err && typeof err === "object" && "status" in err) {
+    const status = Number((err as { status?: unknown }).status);
+    if (Number.isFinite(status)) {
+      return status >= 500 || status === 429 || status === 408;
+    }
+  }
+  if (err instanceof Error) {
+    if (err.name === "AbortError" || err.name === "TimeoutError") return true;
+    if (err instanceof TypeError) return true;
+    return /network|timeout|timed out|econn|enotfound|fetch failed|5\d\d|temporar/i.test(
+      err.message,
+    );
+  }
+  return false;
 }
 
 function wrapListsRpcError<T>(fn: () => Promise<T> | T): Promise<T> {
@@ -596,10 +640,19 @@ export async function createListsStore(
 
   const db = runtime.db;
   const rebac = runtime.rebac!;
+  const queue = createOrbQueue(resolveOrbSqlStorage(storage));
   const now = options.now ?? Date.now;
   const mailer = options.mailer ?? createListsOutboxMailer(now);
   const operatorDid = options.operatorDid?.trim() || null;
   const confirmationCooldown = new Map<string, number>();
+
+  async function syncAlarm(): Promise<number | null> {
+    const nextDue = queue.nextDueAt();
+    if (nextDue !== null && options.scheduleAlarm) {
+      await options.scheduleAlarm(nextDue);
+    }
+    return nextDue;
+  }
 
   const superadmins = new Set<string>();
   if (operatorDid) superadmins.add(operatorDid);
@@ -1705,6 +1758,30 @@ export async function createListsStore(
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      let retryJobId: string | undefined;
+      if (isTransientDeliveryError(err)) {
+        retryJobId = queue.enqueue<CampaignRetryPayload>({
+          type: "send_campaign_email",
+          payload: {
+            campaignId: campaign.campaign_id,
+            listId: list.list_id,
+            actorDid,
+            nightmailListId: list.nightmail_list_id ?? list.list_id,
+            from: list.from_email,
+            fromName: list.from_name,
+            name: `${list.name}: ${campaign.subject}`.slice(0, 200),
+            subject: campaign.subject,
+            html: campaignBodyToBlockHtml(campaign.body),
+            consentSource,
+            recipientCount,
+          },
+          maxAttempts: 4,
+          delayMs: 30_000,
+          now: ts,
+        });
+        await syncAlarm();
+      }
+
       db.update(listCampaigns)
         .set({
           state: "failed",
@@ -1721,7 +1798,10 @@ export async function createListsStore(
         actorDid,
         action: "send_campaign_failed",
         targetId: campaign.campaign_id,
-        detail: { error: message.slice(0, 500) },
+        detail: {
+          error: message.slice(0, 500),
+          ...(retryJobId ? { retryJobId } : {}),
+        },
       });
 
       return {
@@ -1730,8 +1810,107 @@ export async function createListsStore(
         state: "failed" as const,
         recipientCount,
         error: message,
+        ...(retryJobId ? { retryJobId } : {}),
       };
     }
+  }
+
+  async function processRetryQueue(
+    opts: OrbQueueProcessOptions = {},
+  ): Promise<OrbQueueProcessResult & { readonly nextDueAt: number | null }> {
+    const runNow = opts.now ?? now();
+    const result = await queue.processDue(
+      async (job) => {
+        if (job.type !== "send_campaign_email") {
+          throw new Error(`Unsupported retry job type: ${job.type}`);
+        }
+        const payload = job.payload as CampaignRetryPayload;
+        const current = db
+          .select()
+          .from(listCampaigns)
+          .where(eq(listCampaigns.campaign_id, payload.campaignId))
+          .get();
+        if (!current || current.state === "sent") {
+          return;
+        }
+        try {
+          const { campaignId: nightmailCampaignId } = await mailer.sendCampaign(
+            {
+              nightmailListId: payload.nightmailListId,
+              from: payload.from,
+              fromName: payload.fromName,
+              name: payload.name,
+              subject: payload.subject,
+              html: payload.html,
+              consentSource: payload.consentSource,
+            },
+          );
+          const sentAt = opts.now ?? now();
+          db.update(listCampaigns)
+            .set({
+              state: "sent",
+              nightmail_campaign_id: nightmailCampaignId,
+              recipient_count: payload.recipientCount,
+              last_error: null,
+              sent_at: sentAt,
+              updated_at: sentAt,
+            })
+            .where(eq(listCampaigns.campaign_id, payload.campaignId))
+            .run();
+          appendListAudit({
+            listId: payload.listId,
+            actorDid: payload.actorDid,
+            action: "send_campaign",
+            targetId: payload.campaignId,
+            detail: {
+              subject: payload.subject,
+              recipientCount: payload.recipientCount,
+              nightmailCampaignId,
+              retriedJobId: job.id,
+            },
+          });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          db.update(listCampaigns)
+            .set({
+              last_error: message.slice(0, 500),
+              updated_at: opts.now ?? now(),
+            })
+            .where(eq(listCampaigns.campaign_id, payload.campaignId))
+            .run();
+          throw err;
+        }
+      },
+      {
+        baseBackoffMs: 30_000,
+        maxBackoffMs: 3_600_000,
+        ...opts,
+        now: runNow,
+      },
+    );
+    queue.pruneDone(undefined, runNow);
+    const nextDueAt = await syncAlarm();
+    return { ...result, nextDueAt };
+  }
+
+  function queueStats(): OrbQueueStats {
+    return queue.stats();
+  }
+
+  function listDeadLetters(limit?: number): OrbQueueJob[] {
+    return queue.listDead(limit);
+  }
+
+  async function retryDeadLetter(id: string): Promise<boolean> {
+    const retried = queue.retryDead(id, now());
+    if (retried) {
+      await syncAlarm();
+    }
+    return retried;
+  }
+
+  function nextRetryDueAt(): number | null {
+    return queue.nextDueAt();
   }
 
   async function importSubscriptions(
@@ -2195,6 +2374,11 @@ export async function createListsStore(
     revokeAccess,
     manageSnapshot,
     devOutbox,
+    processRetryQueue,
+    queueStats,
+    listDeadLetters,
+    retryDeadLetter,
+    nextRetryDueAt,
   };
 }
 

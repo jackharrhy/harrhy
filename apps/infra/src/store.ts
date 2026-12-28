@@ -43,6 +43,7 @@ import {
 } from "./geo.ts";
 import type { Mmdb } from "./mmdb.ts";
 import { createErrorIssuesStore } from "./issues.ts";
+import { queryAnomalyBands, type AnomalyBandsSnapshot } from "./anomalies.ts";
 import type { TelemetryEventRow } from "./otlp.ts";
 import {
   analyticsDailyTotals,
@@ -3041,6 +3042,13 @@ export function createTelemetryStore<TPrincipal = unknown>(
     return inFlightFlush;
   }
 
+  async function getAnomalyBands(
+    nowMs?: number,
+  ): Promise<AnomalyBandsSnapshot> {
+    await runtime.ensureMigrated();
+    return queryAnomalyBands(db, nowMs);
+  }
+
   return {
     ingestEvents,
     queryEvents,
@@ -3069,5 +3077,6 @@ export function createTelemetryStore<TPrincipal = unknown>(
     bulkTriageIssues: issuesStore.bulkTriageIssues,
     addIssueNote: issuesStore.addIssueNote,
     backfillIssues: issuesStore.backfillIssues,
+    getAnomalyBands,
   };
 }

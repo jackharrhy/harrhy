@@ -4,6 +4,12 @@ import type {
   OrbInvokePrincipal,
   OrbManifest,
 } from "@harrhy/orbit";
+import type {
+  OrbQueueJob,
+  OrbQueueProcessOptions,
+  OrbQueueProcessResult,
+  OrbQueueStats,
+} from "@harrhy/orbit/queue";
 import { getOperatorDid, type HubEnv } from "../../env.ts";
 import { runHubOrbOperationLog } from "../../logging.ts";
 import {
@@ -52,6 +58,9 @@ export class ListsOrbObject extends DurableObject<HubEnv> {
       operatorDid: getOperatorDid(env),
       plowNightmailListId,
       mailer,
+      scheduleAlarm: async (at) => {
+        await ctx.storage.setAlarm(at);
+      },
       waitUntil: (p) => ctx.waitUntil(p),
     });
   }
@@ -175,6 +184,40 @@ export class ListsOrbObject extends DurableObject<HubEnv> {
 
   devOutbox(): Promise<ListsOutboxMessage[] | null> {
     return this.runLogged("devOutbox", null, (s) => s.devOutbox());
+  }
+
+  queueStats(): Promise<OrbQueueStats> {
+    return this.runLogged("queueStats", null, (s) => s.queueStats());
+  }
+
+  listDeadLetters(limit?: number): Promise<OrbQueueJob[]> {
+    return this.runLogged("listDeadLetters", null, (s) =>
+      s.listDeadLetters(limit),
+    );
+  }
+
+  retryDeadLetter(id: string): Promise<boolean> {
+    return this.runLogged("retryDeadLetter", null, (s) =>
+      s.retryDeadLetter(id),
+    );
+  }
+
+  processRetryQueue(
+    options?: OrbQueueProcessOptions,
+  ): Promise<OrbQueueProcessResult & { readonly nextDueAt: number | null }> {
+    return this.runLogged("processRetryQueue", null, (s) =>
+      s.processRetryQueue(options),
+    );
+  }
+
+  override async alarm(): Promise<void> {
+    await this.runLogged("alarm", null, async (s) => {
+      const result = await s.processRetryQueue();
+      if (result.nextDueAt !== null) {
+        await this.ctx.storage.setAlarm(result.nextDueAt);
+      }
+      return result;
+    });
   }
 
   describeOrb(): Promise<OrbManifest> {

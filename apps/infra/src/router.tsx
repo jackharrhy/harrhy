@@ -788,12 +788,15 @@ export function createTelemetryRouter(env: TelemetryEnv) {
           .slice(0, 64);
         const notice = url.searchParams.get("notice") ?? undefined;
         const { stub, stats, budget, policies } = await loadShellData();
-        const data = await stub.listIssues({
-          status,
-          ...(q ? { q } : {}),
-          ...(service ? { service } : {}),
-          limit: 100,
-        });
+        const [data, anomalies] = await Promise.all([
+          stub.listIssues({
+            status,
+            ...(q ? { q } : {}),
+            ...(service ? { service } : {}),
+            limit: 100,
+          }),
+          stub.getAnomalyBands(),
+        ]);
         return renderTelemetryHtml(
           <TelemetryShell
             title="Issues | Infra"
@@ -808,6 +811,7 @@ export function createTelemetryRouter(env: TelemetryEnv) {
           >
             <TelemetryIssuesView
               data={data}
+              anomalies={anomalies}
               status={status}
               q={q}
               service={service}

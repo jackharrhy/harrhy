@@ -16,6 +16,12 @@ import type {
   FireMode,
   FireReport,
 } from "../../fire/snapshot.ts";
+import {
+  createFireRateLimitStore,
+  type ConsumeRateLimitOptions,
+  type DurableRateLimitResult,
+  type FireRateLimitStore,
+} from "../../fire/table.ts";
 import { armAlarm, defineSchedule, runSchedule } from "../schedule.ts";
 import { createFireStore, type FireStore } from "./store.ts";
 
@@ -45,16 +51,16 @@ const schedule = defineSchedule<"FireOrbObject", FireStore>({
 /** Singleton: the hub's firewall rules. Workers cache its snapshot; it's never on the request path. */
 export class FireOrbObject extends DurableObject<HubEnv> {
   private readonly storePromise: Promise<FireStore>;
+  private readonly rateLimitStore: FireRateLimitStore;
 
   constructor(ctx: DurableObjectState, env: HubEnv) {
     super(ctx, env);
-    this.storePromise = createFireStore(
-      ctx.storage.sql as unknown as DurableSqlStorage,
-      {
-        fetchFn: (input, init) => fetch(input, init),
-        operatorDid: getOperatorDid(env),
-      },
-    );
+    const sql = ctx.storage.sql as unknown as DurableSqlStorage;
+    this.storePromise = createFireStore(sql, {
+      fetchFn: (input, init) => fetch(input, init),
+      operatorDid: getOperatorDid(env),
+    });
+    this.rateLimitStore = createFireRateLimitStore(sql);
   }
 
   /** Idempotent: arms the alarm. */
@@ -63,6 +69,7 @@ export class FireOrbObject extends DurableObject<HubEnv> {
   }
 
   async alarm(): Promise<void> {
+    this.rateLimitStore.prune();
     await runSchedule(schedule, {
       ctx: this.ctx,
       env: this.env,
@@ -98,6 +105,20 @@ export class FireOrbObject extends DurableObject<HubEnv> {
 
   async ban(input: FireBanInput) {
     return (await this.armed()).ban(input);
+  }
+
+  async consumeRateLimit(
+    key: string,
+    ip: string,
+    limit: number,
+    windowMs: number,
+    options?: ConsumeRateLimitOptions,
+  ): Promise<DurableRateLimitResult> {
+    const store = await this.armed();
+    return this.rateLimitStore.consume(key, ip, limit, windowMs, {
+      ...options,
+      onEscalateBan: (input) => store.ban(input),
+    });
   }
 
   async unban(ip: string) {

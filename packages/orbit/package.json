@@ -19,6 +19,7 @@
     "./channel": "./src/channel.ts",
     "./eval": "./src/eval.ts",
     "./inspect": "./src/inspect.ts",
+    "./queue": "./src/queue.ts",
     "./remote-r2": "./src/remote-r2.ts"
   },
   "scripts": {

@@ -10,6 +10,7 @@ import {
   type OrbSummary,
   type TableRows,
 } from "@harrhy/orbit/inspect";
+import type { AnomalyBandsSnapshot } from "./anomalies.ts";
 import type { TelemetryEventRow } from "./otlp.ts";
 import type {
   AddIssueNoteInput,
@@ -215,6 +216,10 @@ export class InfraOrbObject extends DurableObject<TelemetryEnv> {
 
   async backfillIssues(sinceMs?: number): Promise<BackfillIssuesResult> {
     return this.store.backfillIssues(sinceMs);
+  }
+
+  async getAnomalyBands(nowMs?: number): Promise<AnomalyBandsSnapshot> {
+    return this.store.getAnomalyBands(nowMs);
   }
 
   async alarm(): Promise<void> {

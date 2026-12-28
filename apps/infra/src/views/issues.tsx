@@ -4,6 +4,11 @@ import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
 import { tableStyles } from "../components/events-table.tsx";
 import type {
+  AnomalyBandsSnapshot,
+  AnomalyDirection,
+  AnomalyMetric,
+} from "../anomalies.ts";
+import type {
   ErrorIssueDetailResult,
   ErrorIssueListResult,
   ErrorIssueRow,
@@ -193,6 +198,42 @@ const warnBadgeStyles = css({
   borderColor: "rgba(217, 119, 6, 0.35)",
 });
 
+const anomalyDirectionStyles: Record<
+  AnomalyDirection,
+  ReturnType<typeof css>
+> = {
+  high: css({
+    color: "#dc2626",
+    borderColor: "rgba(220, 38, 38, 0.35)",
+  }),
+  low: css({
+    color: "#d97706",
+    borderColor: "rgba(217, 119, 6, 0.35)",
+  }),
+};
+
+const anomalyStatusLineStyles = css({
+  fontFamily: tokens.font.mono,
+  fontSize: "0.74rem",
+  color: tokens.muted,
+});
+
+const ANOMALY_METRIC_LABEL: Record<AnomalyMetric, string> = {
+  requests: "requests/h",
+  p95_ms: "p95 latency",
+  error_rate_pct: "error rate",
+};
+
+function formatAnomalyValue(metric: AnomalyMetric, value: number): string {
+  if (metric === "p95_ms") return `${value}ms`;
+  if (metric === "error_rate_pct") return `${value}%`;
+  return String(value);
+}
+
+function formatUtcHour(utcHour: number): string {
+  return `${String(utcHour).padStart(2, "0")}:00Z`;
+}
+
 function relativeTime(ts: number): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
   if (diffSec < 60) return `${diffSec}s ago`;
@@ -220,6 +261,7 @@ function issuesListHref(params: {
 
 export interface TelemetryIssuesViewProps {
   data: ErrorIssueListResult;
+  anomalies?: AnomalyBandsSnapshot;
   status: IssueStatusFilter;
   q: string;
   service: string;
@@ -228,7 +270,7 @@ export interface TelemetryIssuesViewProps {
 
 export function TelemetryIssuesView(handle: Handle<TelemetryIssuesViewProps>) {
   return () => {
-    const { data, status, q, service, notice } = handle.props;
+    const { data, anomalies, status, q, service, notice } = handle.props;
     const { issues, counts } = data;
     const totalAll =
       counts.open + counts.acknowledged + counts.resolved + counts.ignored;
@@ -284,6 +326,80 @@ export function TelemetryIssuesView(handle: Handle<TelemetryIssuesViewProps>) {
           <Panel>
             <Text mix={smallTextStyles}>{notice}</Text>
           </Panel>
+        ) : null}
+
+        {anomalies ? (
+          anomalies.flagged.length > 0 ? (
+            <Panel>
+              <Stack mix={css({ gap: "0.55rem" })}>
+                <Inline
+                  mix={css({
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "0.5rem",
+                    flexWrap: "wrap",
+                  })}
+                >
+                  <Text mix={headingStyles}>
+                    Baseline Anomalies (14d p10–p90)
+                  </Text>
+                  <span mix={anomalyStatusLineStyles}>
+                    {anomalies.flagged.length} flagged across{" "}
+                    {anomalies.monitoredServices} monitored{" "}
+                    {anomalies.monitoredServices === 1 ? "service" : "services"}
+                  </span>
+                </Inline>
+                <div style="overflow-x:auto">
+                  <table mix={tableStyles}>
+                    <thead>
+                      <tr>
+                        <th>Service</th>
+                        <th>Metric</th>
+                        <th>Dir</th>
+                        <th>Current</th>
+                        <th>Expected [p10 .. p90]</th>
+                        <th>Hour / Basis</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {anomalies.flagged.map((a) => (
+                        <tr
+                          key={`${a.service}:${a.metric}:${a.direction}:${a.hourMs}`}
+                        >
+                          <td mix={monoStyles}>{a.service}</td>
+                          <td mix={monoStyles}>
+                            {ANOMALY_METRIC_LABEL[a.metric]}
+                          </td>
+                          <td>
+                            <Badge mix={anomalyDirectionStyles[a.direction]}>
+                              {a.direction}
+                            </Badge>
+                          </td>
+                          <td mix={monoStyles} style="font-weight:600">
+                            {formatAnomalyValue(a.metric, a.current)}
+                          </td>
+                          <td mix={monoStyles} style="color:var(--hui-muted)">
+                            [{formatAnomalyValue(a.metric, a.p10)} ..{" "}
+                            {formatAnomalyValue(a.metric, a.p90)}]
+                          </td>
+                          <td mix={monoStyles} style="color:var(--hui-muted)">
+                            {formatUtcHour(a.utcHour)} · {a.sampleDays}d
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Stack>
+            </Panel>
+          ) : (
+            <div mix={anomalyStatusLineStyles}>
+              Hourly baseline (14d p10–p90): all {anomalies.monitoredServices}{" "}
+              monitored{" "}
+              {anomalies.monitoredServices === 1 ? "service" : "services"}{" "}
+              within normal bands.
+            </div>
+          )
         ) : null}
 
         <Panel>

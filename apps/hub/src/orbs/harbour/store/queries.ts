@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNotNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, lte, or } from "drizzle-orm";
 import { orbitRebacSchema, type RebacStore } from "@harrhy/orbit/rebac";
 import { getHarbourEntityAccessPolicy } from "@harrhy/spec/rebac";
 import { harbourSchema } from "../../harbour-schema.gen.ts";
@@ -72,6 +72,76 @@ export const harbourOrbViews = {
   roles: () => [],
 };
 
+const DEFAULT_STALE_PENDING_MS = 48 * 60 * 60 * 1000;
+
+function enrichHarbourJobs(
+  db: HarbourOrbDb,
+  rows: Array<typeof harbourJobs.$inferSelect>,
+): EnrichedHarbourJob[] {
+  const { entityById, affSlugsByEntityId } = loadEntityMaps(db);
+  const tagRows = db.select().from(harbourJobTags).all();
+  const tagsByJob = new Map<string, string[]>();
+  for (const r of tagRows) {
+    const list = tagsByJob.get(r.job_id) ?? [];
+    list.push(r.tag_slug);
+    tagsByJob.set(r.job_id, list);
+  }
+  const entityTagRows = db.select().from(harbourEntityTags).all();
+  const tagsByEntity = new Map<string, string[]>();
+  for (const r of entityTagRows) {
+    const list = tagsByEntity.get(r.entity_id) ?? [];
+    list.push(r.tag_slug);
+    tagsByEntity.set(r.entity_id, list);
+  }
+
+  return rows.map((j) => {
+    const entity = entityById.get(j.entity_id);
+    const pendingSlug =
+      !entity && j.entity_id.startsWith("pending-company:")
+        ? j.entity_id.slice("pending-company:".length)
+        : "";
+    const proposedNameMatch =
+      !entity && j.apply_instructions
+        ? /^\[Proposed new company:\s*([^\]\n]+?)(?:\s*\(https?:\/\/[^)]+\))?\]/.exec(
+            j.apply_instructions,
+          )
+        : null;
+    return {
+      ...j,
+      entity_slug: entity?.entity_slug ?? pendingSlug,
+      entity_name: entity?.entity_name ?? proposedNameMatch?.[1]?.trim() ?? "",
+      entity_logo_r2_key: entity?.entity_logo_r2_key ?? null,
+      affiliations: affSlugsByEntityId.get(j.entity_id) ?? [],
+      entity_tags: tagsByEntity.get(j.entity_id) ?? [],
+      tags: tagsByJob.get(j.job_id) ?? [],
+    };
+  });
+}
+
+/**
+ * Returns unreviewed `pending` jobs whose `posted_at <= now - olderThanMs`
+ * (default 48h), ordered oldest-first for moderation reminders and dashboards.
+ */
+function queryStalePendingJobs(
+  db: HarbourOrbDb,
+  olderThanMs = DEFAULT_STALE_PENDING_MS,
+  now = Date.now(),
+): EnrichedHarbourJob[] {
+  const cutoff = now - Math.max(0, olderThanMs);
+  const rows = db
+    .select()
+    .from(harbourJobs)
+    .where(
+      and(
+        eq(harbourJobs.job_status, "pending"),
+        lte(harbourJobs.posted_at, cutoff),
+      ),
+    )
+    .orderBy(asc(harbourJobs.posted_at))
+    .all();
+  return enrichHarbourJobs(db, rows);
+}
+
 export function createHarbourQueries(db: HarbourOrbDb, rebac: RebacStore) {
   function queryEntities(
     filters: HarbourEntityQuery = {},
@@ -115,21 +185,6 @@ export function createHarbourQueries(db: HarbourOrbDb, rebac: RebacStore) {
   }
 
   function queryJobs(filters: HarbourJobQuery = {}): EnrichedHarbourJob[] {
-    const { entityById, affSlugsByEntityId } = loadEntityMaps(db);
-    const tagRows = db.select().from(harbourJobTags).all();
-    const tagsByJob = new Map<string, string[]>();
-    for (const r of tagRows) {
-      const list = tagsByJob.get(r.job_id) ?? [];
-      list.push(r.tag_slug);
-      tagsByJob.set(r.job_id, list);
-    }
-    const entityTagRows = db.select().from(harbourEntityTags).all();
-    const tagsByEntity = new Map<string, string[]>();
-    for (const r of entityTagRows) {
-      const list = tagsByEntity.get(r.entity_id) ?? [];
-      list.push(r.tag_slug);
-      tagsByEntity.set(r.entity_id, list);
-    }
     const wantStatus = filters.status?.trim() || "published";
     const wantAff = filters.affiliation?.trim().toLowerCase();
     const wantEntitySlug = filters.entitySlug?.trim().toLowerCase();
@@ -152,30 +207,7 @@ export function createHarbourQueries(db: HarbourOrbDb, rebac: RebacStore) {
             .orderBy(desc(harbourJobs.posted_at))
             .all();
 
-    return rows
-      .map((j) => {
-        const entity = entityById.get(j.entity_id);
-        const pendingSlug =
-          !entity && j.entity_id.startsWith("pending-company:")
-            ? j.entity_id.slice("pending-company:".length)
-            : "";
-        const proposedNameMatch =
-          !entity && j.apply_instructions
-            ? /^\[Proposed new company:\s*([^\]\n]+?)(?:\s*\(https?:\/\/[^)]+\))?\]/.exec(
-                j.apply_instructions,
-              )
-            : null;
-        return {
-          ...j,
-          entity_slug: entity?.entity_slug ?? pendingSlug,
-          entity_name:
-            entity?.entity_name ?? proposedNameMatch?.[1]?.trim() ?? "",
-          entity_logo_r2_key: entity?.entity_logo_r2_key ?? null,
-          affiliations: affSlugsByEntityId.get(j.entity_id) ?? [],
-          entity_tags: tagsByEntity.get(j.entity_id) ?? [],
-          tags: tagsByJob.get(j.job_id) ?? [],
-        };
-      })
+    return enrichHarbourJobs(db, rows)
       .filter((j) => {
         if (wantAff && !j.affiliations.includes(wantAff)) return false;
         if (wantEntitySlug && j.entity_slug !== wantEntitySlug) return false;
@@ -612,10 +644,18 @@ export function createHarbourQueries(db: HarbourOrbDb, rebac: RebacStore) {
     return { roleTuples, capabilityTuples, entityNames };
   }
 
+  function stalePendingModeration(
+    olderThanMs?: number,
+    now?: number,
+  ): EnrichedHarbourJob[] {
+    return queryStalePendingJobs(db, olderThanMs, now);
+  }
+
   return {
     queryEntities,
     queryEntityRelations,
     queryJobs,
+    stalePendingModeration,
     queryEvents,
     queryNews,
     queryAuditLog,
