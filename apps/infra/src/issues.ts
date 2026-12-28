@@ -129,6 +129,9 @@ export interface BackfillIssuesResult {
 
 const MAX_SAMPLE_TRACES = 5;
 const REGRESSION_GRACE_MS = 60_000;
+const DEGRADED_SURGE_WINDOW_MS = 60 * 60 * 1000;
+const DEGRADED_SURGE_THRESHOLD_DEFAULT = 10;
+const DEGRADED_SURGE_THRESHOLD_NOT_FOUND = 50;
 const COMPACT_KEEP_SAMPLES = 5;
 const COMPACT_CANDIDATE_LIMIT = 10_000;
 const BACKFILL_CHUNK_SIZE = 5_000;
@@ -279,13 +282,23 @@ function toNoteRow(
 
 type InfraDb = DrizzleSqliteDODatabase<typeof telemetrySchema>;
 
+function degradedSurgeThreshold(ev: TelemetryEventRow): number {
+  if (ev.http_status === 404 || /\bnot found\b/i.test(ev.error_message)) {
+    return DEGRADED_SURGE_THRESHOLD_NOT_FOUND;
+  }
+  return DEGRADED_SURGE_THRESHOLD_DEFAULT;
+}
+
 export function createErrorIssuesStore(
   db: InfraDb,
   ensureMigrated: () => Promise<void>,
   getLastArchivedRowid: () => number,
 ) {
   function recordErrorEvent(ev: TelemetryEventRow, now = Date.now()): void {
-    if (ev.outcome !== "error") return;
+    const isDegradedCandidate =
+      ev.outcome === "degraded" && Boolean(ev.error_type || ev.error_message);
+    if (ev.outcome !== "error" && !isDegradedCandidate) return;
+
     const { fingerprint, normalizedMessage } = computeErrorFingerprint({
       service: ev.service,
       event_kind: ev.event_kind,
@@ -293,6 +306,38 @@ export function createErrorIssuesStore(
       error_type: ev.error_type,
       error_message: ev.error_message,
     });
+
+    let promotedFromDegradedCount: number | null = null;
+    if (isDegradedCandidate) {
+      const threshold = degradedSurgeThreshold(ev);
+      const windowStart = ev.ts - DEGRADED_SURGE_WINDOW_MS;
+      const recent = db
+        .select({
+          error_message: telemetryEvents.error_message,
+        })
+        .from(telemetryEvents)
+        .where(
+          and(
+            eq(telemetryEvents.outcome, "degraded"),
+            eq(telemetryEvents.service, ev.service),
+            eq(telemetryEvents.event_kind, ev.event_kind),
+            eq(telemetryEvents.operation, ev.operation),
+            eq(telemetryEvents.error_type, ev.error_type),
+            gte(telemetryEvents.ts, windowStart),
+          ),
+        )
+        .limit(threshold + 50)
+        .all();
+      let matchingCount = 0;
+      for (const row of recent) {
+        if (normalizeErrorMessage(row.error_message) === normalizedMessage) {
+          matchingCount++;
+        }
+      }
+      if (matchingCount < threshold) return;
+      promotedFromDegradedCount = matchingCount;
+    }
+
     const sampleMessage = (
       ev.error_message ||
       ev.error_type ||
@@ -329,7 +374,7 @@ export function createErrorIssuesStore(
           sample_traces_json: JSON.stringify(
             sampleTrace.trace_id ? [sampleTrace] : [],
           ),
-          occurrence_count: 1,
+          occurrence_count: promotedFromDegradedCount ?? 1,
           regression_count: 0,
           first_seen_at: ev.ts,
           last_seen_at: ev.ts,
@@ -339,6 +384,19 @@ export function createErrorIssuesStore(
         })
         .onConflictDoNothing()
         .run();
+      if (promotedFromDegradedCount !== null) {
+        db.insert(errorIssueNotes)
+          .values({
+            id: crypto.randomUUID(),
+            fingerprint,
+            kind: "status",
+            body: `Auto-promoted from degraded: ${promotedFromDegradedCount} occurrences in the last 1h.`,
+            commit_sha: null,
+            author_did: "system:infra",
+            created_at: now,
+          })
+          .run();
+      }
       return;
     }
 

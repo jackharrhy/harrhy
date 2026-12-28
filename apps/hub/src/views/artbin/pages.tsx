@@ -1627,7 +1627,7 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
 }
 
 export interface ArtbinErrorPageProps {
-  status: 404 | 500;
+  status: 403 | 404 | 500;
   message?: string;
   viewer?: ArtbinViewer | null;
   requestUrl?: URL | string;
@@ -1637,12 +1637,19 @@ export interface ArtbinErrorPageProps {
 export function ArtbinErrorPage(handle: Handle<ArtbinErrorPageProps>) {
   return () => {
     const { status, message, viewer, requestUrl, authOrigin } = handle.props;
-    const title = status === 404 ? "Not found" : "Server error";
+    const title =
+      status === 403
+        ? "Access restricted"
+        : status === 404
+          ? "Not found"
+          : "Server error";
     const description =
       message ??
-      (status === 404
-        ? "That folder or asset does not exist in Artbin."
-        : "Artbin encountered an unexpected error processing this request.");
+      (status === 403
+        ? "Artbin is restricted to 4orm members."
+        : status === 404
+          ? "That folder or asset does not exist in Artbin."
+          : "Artbin encountered an unexpected error processing this request.");
 
     return (
       <ArtbinDocument title={`${status} ${title} - artbin`}>

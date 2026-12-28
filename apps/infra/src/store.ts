@@ -1337,7 +1337,7 @@ export function createTelemetryStore<TPrincipal = unknown>(
         accepted += inserted.length;
         if (ev.service) seenServices.add(ev.service);
         rollupAnalyticsEvent(ev);
-        if (ev.outcome === "error") {
+        if (ev.outcome === "error" || ev.outcome === "degraded") {
           issuesStore.recordErrorEvent(ev, now);
         }
         const pulse = rowToPulse(ev);

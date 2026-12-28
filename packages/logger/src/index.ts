@@ -329,7 +329,27 @@ function openLog(
       return log;
     },
     fail(error, values) {
-      outcome = "error";
+      const errStatus =
+        error && typeof error === "object" && "status" in error
+          ? Number((error as { status?: unknown }).status)
+          : NaN;
+      const valStatus =
+        values && typeof values["http.status_code"] === "number"
+          ? values["http.status_code"]
+          : NaN;
+      const status = Number.isFinite(errStatus) ? errStatus : valStatus;
+      const errName = error instanceof Error ? error.name : "";
+      const isClientFault =
+        (status >= 400 && status < 500) ||
+        errName === "OrbValidationError" ||
+        errName === "OrbAuthError" ||
+        errName === "OrbUnknownOperationError" ||
+        errName === "OrbLockedColumnError";
+      if (isClientFault) {
+        if (outcome === "ok") outcome = "degraded";
+      } else {
+        outcome = "error";
+      }
       // Exception messages and stacks can contain request data or credentials.
       log.set({
         error: {

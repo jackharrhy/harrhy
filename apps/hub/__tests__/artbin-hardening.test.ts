@@ -742,16 +742,17 @@ test("Artbin login open-redirect hardening, __Host-harrhy_session callback, mult
     );
   }
 
-  // Folder page header preserves returnTo=/folder/archive/safe in login link
-  const folderPageHtml = await (
-    await handleArtbinRequest(
-      new Request("https://artbin.harrhy.xyz/folder/archive/safe"),
-      env,
-    )
-  ).text();
-  assert.match(
-    folderPageHtml,
-    /href="\/login\?returnTo=%2Ffolder%2Farchive%2Fsafe"/,
+  // Anonymous browser request to /folder/archive/safe bounces to auth with next preserved
+  const anonFolderRes = await handleArtbinRequest(
+    new Request("https://artbin.harrhy.xyz/folder/archive/safe", {
+      headers: { Accept: "text/html" },
+    }),
+    env,
+  );
+  assert.equal(anonFolderRes.status, 303);
+  assert.equal(
+    anonFolderRes.headers.get("Location"),
+    "https://auth.harrhy.xyz/bounce?next=https%3A%2F%2Fartbin.harrhy.xyz%2Ffolder%2Farchive%2Fsafe",
   );
 
   // 2. /_auth/callback issues host-only __Host-harrhy_session (no Domain=)

@@ -17,6 +17,7 @@ import { form, get, post, route } from "remix/routes";
 import type { HubContext } from "../../context.ts";
 import {
   getArtbinOrbStub,
+  getFourmOrbStub,
   getLocalDomain,
   getOperatorDid,
   getSessionSecret,
@@ -228,6 +229,8 @@ export interface ArtbinRouterDeps {
   localDomain?: string;
   operatorDid?: string | null;
   operatorToken?: string;
+  /** Returns true when `did` is a 4orm member allowed to view Artbin. */
+  isMember?: (did: string) => Promise<boolean>;
 }
 
 const VALID_VIEWS = new Set<BrowseViewMode>([
@@ -773,7 +776,74 @@ export function createArtbinRouter(
     return combined;
   }
 
+  const PUBLIC_ARTBIN_PATHS = new Set([
+    "/login",
+    "/logout",
+    "/auth/callback",
+    "/_auth/callback",
+    "/healthz",
+  ]);
+
   const router = createRouter({
+    middleware: [
+      async ({ request, url }, next) => {
+        if (!deps.isMember) return next();
+        const path = url.pathname;
+        if (PUBLIC_ARTBIN_PATHS.has(path)) return next();
+        if (path === "/api/upload" && request.method === "POST") return next();
+
+        const session = await readSession(request);
+        if (!session?.did) {
+          if (
+            (request.method === "GET" || request.method === "HEAD") &&
+            wantsHtml(request)
+          ) {
+            return redirectToAuthBounce(getAuthOriginFn(url), url.toString());
+          }
+          return new Response("Authentication required", { status: 401 });
+        }
+
+        const isOp = deps.operatorDid
+          ? session.did === deps.operatorDid
+          : await client.isOperator(session.did);
+        const allowed = isOp || (await deps.isMember(session.did));
+        if (!allowed) {
+          if (wantsHtml(request)) {
+            return renderHtml(
+              <ArtbinErrorPage
+                status={403}
+                message="Artbin is restricted to 4orm members."
+                viewer={{
+                  did: session.did,
+                  handle: session.handle,
+                  shortHandle: shortUsername(session.handle, localDomain),
+                  isOperator: false,
+                }}
+                requestUrl={url}
+                authOrigin={getAuthOriginFn(url)}
+              />,
+              403,
+            );
+          }
+          return new Response("Forbidden: 4orm membership required.", {
+            status: 403,
+          });
+        }
+
+        const res = await next();
+        const cc = res.headers.get("Cache-Control");
+        if (cc && /\bpublic\b/i.test(cc)) {
+          const headers = new Headers(res.headers);
+          headers.set("Cache-Control", cc.replace(/\bpublic\b/gi, "private"));
+          return new Response(res.body, {
+            status: res.status,
+            statusText: res.statusText,
+            headers,
+          });
+        }
+        return res;
+      },
+    ],
     defaultHandler: ({ request, url }) => renderError(request, url, 404),
   });
 
@@ -2165,6 +2235,22 @@ export function createArtbinRouter(
   return router;
 }
 
+function checkFourmMember(env: HubEnv): (did: string) => Promise<boolean> {
+  return async (did: string) => {
+    if (!env.FOURM_ORBS) return false;
+    try {
+      const member = await getFourmOrbStub(env).invoke(
+        "resolveMemberByDid",
+        [did],
+        did,
+      );
+      return Boolean(member);
+    } catch {
+      return false;
+    }
+  };
+}
+
 function depsFromHub(hub: HubContext): ArtbinRouterDeps {
   return {
     bucket: hub.env.ARTBIN_BUCKET,
@@ -2175,6 +2261,7 @@ function depsFromHub(hub: HubContext): ArtbinRouterDeps {
     localDomain: hub.config.localDomain,
     operatorDid: hub.config.operatorDid,
     operatorToken: hub.env.ORBIT_PDS_ADMIN_PASSWORD,
+    isMember: checkFourmMember(hub.env),
   };
 }
 
@@ -2193,6 +2280,7 @@ function depsFromEnv(
     localDomain: getLocalDomain(env),
     operatorDid: getOperatorDid(env),
     operatorToken: env.ORBIT_PDS_ADMIN_PASSWORD,
+    isMember: checkFourmMember(env),
   };
 }
 

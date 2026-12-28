@@ -17,6 +17,7 @@ import {
 } from "../src/orbs/harbour/store/index.ts";
 import { createListsStore } from "../src/orbs/lists/store.ts";
 import { HUB_APPS } from "../src/routers/app-registry.tsx";
+import { createArtbinRouter } from "../src/routers/artbin/index.tsx";
 import { createHarbourRouter } from "../src/routers/harbour/index.ts";
 import { createListsRouter } from "../src/routers/lists/index.ts";
 import { handleRefRequest } from "../src/routers/ref.tsx";
@@ -591,4 +592,78 @@ test("P2-5: auth.harrhy.xyz/ hides 4orm card for external Bluesky stranger witho
   assert.equal(memberHomeRes.status, 200);
   const memberHomeHtml = await memberHomeRes.text();
   assert.ok(memberHomeHtml.includes(fourmLabel));
+});
+
+test("Artbin is restricted to 4orm members and operator: anonymous bounces/401, external Bluesky stranger gets 403, 4orm member gets 200", async () => {
+  const stranger = makeStrangerSession();
+  const member: PdsSession = {
+    did: "did:plc:fourmmember",
+    handle: "member.harrhy.xyz",
+    accessJwt: "",
+    refreshJwt: "",
+    pdsUrl: "https://pds.harrhy.xyz",
+    isLocal: true,
+    authMode: "password",
+  };
+  const stubClient = {
+    isOperator: async (did: string) => did === OPERATOR_DID,
+    stats: async () => ({
+      totalFiles: 0,
+      totalFolders: 0,
+      totalBytes: 0,
+      kindCounts: {},
+    }),
+    listTags: async () => [],
+    listFolders: async () => [],
+    listFiles: async () => ({
+      items: [],
+      total: 0,
+      limit: 48,
+      offset: 0,
+      hasMore: false,
+    }),
+  } as unknown as Parameters<typeof createArtbinRouter>[0];
+
+  const makeArtbin = (session: PdsSession | null) =>
+    createArtbinRouter(stubClient, {
+      readSession: async () => session,
+      getAuthOrigin: () => "https://auth.harrhy.xyz",
+      operatorDid: OPERATOR_DID,
+      isMember: async (did) => did === member.did,
+    });
+
+  // Anonymous HTML -> 303 redirect to auth bounce
+  const anonHtml = await makeArtbin(null).fetch(
+    new Request("https://artbin.harrhy.xyz/file/shenmue-i-ii/test.png", {
+      headers: { Accept: "text/html" },
+    }),
+  );
+  assert.equal(anonHtml.status, 303);
+  assert.ok(
+    anonHtml.headers
+      .get("Location")
+      ?.startsWith("https://auth.harrhy.xyz/bounce?"),
+  );
+
+  // Anonymous non-HTML (direct media/API fetch) -> 401
+  const anonRaw = await makeArtbin(null).fetch(
+    new Request("https://artbin.harrhy.xyz/media/test.png"),
+  );
+  assert.equal(anonRaw.status, 401);
+
+  // Signed-in external Bluesky stranger -> 403
+  const strangerRes = await makeArtbin(stranger).fetch(
+    new Request("https://artbin.harrhy.xyz/", {
+      headers: { Accept: "text/html" },
+    }),
+  );
+  assert.equal(strangerRes.status, 403);
+
+  // Signed-in 4orm member -> 200
+  const memberRes = await makeArtbin(member).fetch(
+    new Request("https://artbin.harrhy.xyz/", {
+      headers: { Accept: "text/html" },
+    }),
+  );
+  assert.equal(memberRes.status, 200);
 });

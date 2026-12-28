@@ -405,3 +405,35 @@ test("commitSha validation, note length cap, server-stamped authorDid, and idemp
   assert.equal(literalMatch.length, 2);
   void runtime;
 });
+
+test("degraded client errors stay quiet until 1h surge threshold promotes them to an open issue", async () => {
+  const { store } = createTestStore();
+  const baseTs = 1_760_200_000_000;
+
+  const makeDegraded = (idx: number) => ({
+    ...makeErrorEvent({
+      ts: baseTs + idx * 1_000,
+      operation: "orb.harbour.query:listJobs",
+      errorMessage: "limit: Too big: expected number to be <=500",
+    }),
+    outcome: "degraded" as const,
+    severity: "WARN" as const,
+    error_type: "OrbValidationError",
+    http_status: 400,
+  });
+
+  // 9 degraded events in 1h stay below threshold (10) -> 0 issues opened
+  await store.ingestEvents(
+    Array.from({ length: 9 }, (_, i) => makeDegraded(i)),
+  );
+  assert.equal((await store.listIssues({ status: "all" })).issues.length, 0);
+
+  // 10th degraded event in 1h triggers surge promotion -> 1 open issue + system note
+  await store.ingestEvents([makeDegraded(9)]);
+  const after = await store.listIssues({ status: "open" });
+  assert.equal(after.issues.length, 1);
+  const detail = await store.getIssue(after.issues[0]!.fingerprint);
+  assert.ok(
+    detail.notes.some((n) => n.body.includes("Auto-promoted from degraded")),
+  );
+});
