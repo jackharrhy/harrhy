@@ -226,6 +226,7 @@ export const hubCrossOriginGuard = createCrossOriginGuard({
     "/oauth/callback",
     "/oauth/register",
     "/oauth/token",
+    "/oauth/revoke",
     "/_auth/callback",
   ],
 });

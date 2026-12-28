@@ -765,7 +765,11 @@ export const harbourMutationMethods = {
         action: "moderateJob",
         entityKind: "job",
         entityId: input.job_id,
-        scopeEntityId: existing.entity_id,
+        scopeEntityId:
+          existing.entity_id &&
+          !existing.entity_id.startsWith("pending-company:")
+            ? existing.entity_id
+            : null,
         reason: extractAuditReason(input),
         before: { job_status: existing.job_status },
         after: { job_status: nextStatus, event: input.event },
@@ -1191,7 +1195,9 @@ export function createHarbourMutations(params: {
     const now = Date.now();
     const actorDid = trimStr(input.actor_did) || "public:web";
     let entityId = trimStr(input.entity_id);
-    let entityCreated = false;
+    const entityCreated = false;
+    let hasExistingEntity = false;
+    let proposedCompanyName: string | null = null;
 
     if (entityId) {
       const existingEntity = db
@@ -1202,6 +1208,7 @@ export function createHarbourMutations(params: {
       if (!existingEntity) {
         throw new Error(`Company not found: ${entityId}`);
       }
+      hasExistingEntity = true;
     } else {
       const companyName = trimStr(input.company_name);
       if (!companyName) {
@@ -1218,33 +1225,26 @@ export function createHarbourMutations(params: {
         .get();
       if (existingBySlug) {
         entityId = existingBySlug.entity_id;
+        hasExistingEntity = true;
       } else {
-        entityId = `company-${baseSlug}`;
-        db.insert(harbourEntities)
-          .values({
-            entity_id: entityId,
-            entity_slug: baseSlug,
-            entity_name: companyName,
-            entity_kind: "company",
-            entity_website: companyWebsite,
-            entity_description: null,
-            entity_logo_r2_key: null,
-            entity_created_at: now,
-          })
-          .run();
-        rebac.grant(
-          {
-            objectType: "entity",
-            objectId: entityId,
-            relation: "system",
-            subjectType: "system",
-            subjectId: SYSTEM_ID,
-          },
-          actorDid,
-        );
-        entityCreated = true;
+        // Do NOT create a live public company row before moderator approval.
+        // Keep a deterministic pending-company reference on the pending job
+        // and record the proposed company details for moderation review.
+        entityId = `pending-company:${baseSlug}`;
+        proposedCompanyName = companyName;
       }
     }
+
+    const proposedCompanyHeader = proposedCompanyName
+      ? companyWebsite
+        ? `[Proposed new company: ${proposedCompanyName} (${companyWebsite})]`
+        : `[Proposed new company: ${proposedCompanyName}]`
+      : null;
+    const finalApplyInstructions = proposedCompanyHeader
+      ? applyInstructions
+        ? `${proposedCompanyHeader}\n\n${applyInstructions}`
+        : proposedCompanyHeader
+      : applyInstructions;
 
     const jobId = crypto.randomUUID();
     const jobRow: HarbourJobRow = {
@@ -1254,7 +1254,7 @@ export function createHarbourMutations(params: {
       job_url: jobUrl,
       job_description: jobDescription,
       job_location: jobLocation,
-      apply_instructions: applyInstructions,
+      apply_instructions: finalApplyInstructions,
       workplace_type: strOrNull(input.workplace_type),
       department,
       pdf_r2_key: null,
@@ -1265,16 +1265,18 @@ export function createHarbourMutations(params: {
     };
 
     db.insert(harbourJobs).values(jobRow).run();
-    rebac.grant(
-      {
-        objectType: "job",
-        objectId: jobId,
-        relation: "entity",
-        subjectType: "entity",
-        subjectId: entityId,
-      },
-      actorDid,
-    );
+    if (hasExistingEntity) {
+      rebac.grant(
+        {
+          objectType: "job",
+          objectId: jobId,
+          relation: "entity",
+          subjectType: "entity",
+          subjectId: entityId,
+        },
+        actorDid,
+      );
+    }
     rebac.grant(
       {
         objectType: "job",
@@ -1307,13 +1309,19 @@ export function createHarbourMutations(params: {
       action: "submitPublicJob",
       entityKind: "job",
       entityId: jobId,
-      scopeEntityId: entityId,
+      scopeEntityId: hasExistingEntity ? entityId : null,
       reason: reasonParts.length > 0 ? reasonParts.join(" · ") : null,
       after: {
         job_title: jobRow.job_title,
         entity_id: entityId,
         job_status: "pending",
         entity_created: entityCreated,
+        ...(proposedCompanyName
+          ? {
+              proposed_company_name: proposedCompanyName,
+              proposed_company_website: companyWebsite,
+            }
+          : {}),
       },
     });
 

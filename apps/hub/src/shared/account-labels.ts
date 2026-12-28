@@ -38,20 +38,72 @@ function formatHandleLabel(handle: string): string {
   return clean ? `@${clean}` : "Account";
 }
 
-async function fetchDidHandle(
+function truncateDid(did: string): string {
+  const trimmed = did.trim();
+  if (trimmed.length <= 20) return trimmed;
+  return `${trimmed.slice(0, 14)}…${trimmed.slice(-4)}`;
+}
+
+async function verifyHandleForDid(
+  handle: string,
+  expectedDid: string,
+  options?: { pdsUrl?: string; fetchFn?: typeof fetch },
+): Promise<boolean> {
+  const cleanHandle = handle.trim().replace(/^@+/, "").toLowerCase();
+  if (!cleanHandle || !cleanHandle.includes(".")) return false;
+
+  const fetchImpl = options?.fetchFn ?? fetch;
+  const endpoints: string[] = [];
+  if (options?.pdsUrl) {
+    endpoints.push(
+      new URL(
+        `/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(cleanHandle)}`,
+        options.pdsUrl,
+      ).toString(),
+    );
+  }
+  endpoints.push(
+    `https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(cleanHandle)}`,
+  );
+
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetchImpl(endpoint, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(2000),
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as { did?: string };
+      const resolvedDid = typeof data.did === "string" ? data.did.trim() : "";
+      if (resolvedDid) {
+        return resolvedDid === expectedDid;
+      }
+    } catch {
+      // Try next resolver
+    }
+  }
+  return false;
+}
+
+export async function fetchDidHandle(
   did: string,
   pdsUrl?: string,
+  fetchFn?: typeof fetch,
 ): Promise<string | null> {
   const now = Date.now();
-  const cached = DID_LABEL_CACHE.get(did);
-  if (cached && cached.expiresAt > now) {
-    return cached.label;
+  const useCache = !fetchFn;
+  if (useCache) {
+    const cached = DID_LABEL_CACHE.get(did);
+    if (cached && cached.expiresAt > now) {
+      return cached.label;
+    }
   }
 
+  const fetchImpl = fetchFn ?? fetch;
   let handle: string | null = null;
   if (did.startsWith("did:plc:")) {
     try {
-      const res = await fetch(
+      const res = await fetchImpl(
         `https://plc.directory/${encodeURIComponent(did)}`,
         {
           headers: { Accept: "application/json" },
@@ -60,9 +112,21 @@ async function fetchDidHandle(
       );
       if (res.ok) {
         const doc = (await res.json()) as { alsoKnownAs?: string[] };
-        const atUri = doc.alsoKnownAs?.find((u) => u.startsWith("at://"));
-        if (atUri) {
-          handle = formatHandleLabel(atUri.slice("at://".length));
+        const candidates = (doc.alsoKnownAs ?? [])
+          .filter((u) => u.startsWith("at://"))
+          .slice(0, 3);
+        for (const atUri of candidates) {
+          const candidateHandle = atUri.slice("at://".length).trim();
+          if (
+            candidateHandle &&
+            (await verifyHandleForDid(candidateHandle, did, {
+              pdsUrl,
+              fetchFn: fetchImpl,
+            }))
+          ) {
+            handle = formatHandleLabel(candidateHandle);
+            break;
+          }
         }
       }
     } catch {
@@ -79,20 +143,32 @@ async function fetchDidHandle(
         `/xrpc/com.atproto.repo.describeRepo?repo=${encodeURIComponent(did)}`,
         pdsUrl,
       );
-      const res = await fetch(url.toString(), {
+      const res = await fetchImpl(url.toString(), {
         headers: { Accept: "application/json" },
         signal: AbortSignal.timeout(2000),
       });
       if (res.ok) {
-        const data = (await res.json()) as { handle?: string };
-        if (data.handle) handle = formatHandleLabel(data.handle);
+        const data = (await res.json()) as {
+          handle?: string;
+          handleIsCorrect?: boolean;
+        };
+        if (
+          data.handle &&
+          data.handleIsCorrect !== false &&
+          (await verifyHandleForDid(data.handle, did, {
+            pdsUrl,
+            fetchFn: fetchImpl,
+          }))
+        ) {
+          handle = formatHandleLabel(data.handle);
+        }
       }
     } catch {
       // Ignore network errors
     }
   }
 
-  if (handle) {
+  if (handle && useCache) {
     DID_LABEL_CACHE.set(did, { label: handle, expiresAt: now + CACHE_TTL_MS });
   }
   return handle;
@@ -108,6 +184,7 @@ export async function resolveAccountLabels(
     known?: Record<string, string>;
     pdsUrl?: string;
     skipNetwork?: boolean;
+    fetchFn?: typeof fetch;
   },
 ): Promise<Record<string, string>> {
   const labels: Record<string, string> = {};
@@ -139,7 +216,11 @@ export async function resolveAccountLabels(
   if (!options?.skipNetwork && toResolve.length > 0) {
     await Promise.all(
       toResolve.slice(0, 25).map(async (did) => {
-        const resolved = await fetchDidHandle(did, options?.pdsUrl);
+        const resolved = await fetchDidHandle(
+          did,
+          options?.pdsUrl,
+          options?.fetchFn,
+        );
         if (resolved) labels[did] = resolved;
       }),
     );
@@ -150,7 +231,7 @@ export async function resolveAccountLabels(
 
 /**
  * Format any actor/subject DID for display in manage UI tables.
- * Never outputs raw `did:plc:...` strings.
+ * Falls back to a truncated DID if no verified handle is available.
  */
 export function displayAccountLabel(
   raw: string,
@@ -167,7 +248,7 @@ export function displayAccountLabel(
     if (domain) return formatHandleLabel(domain);
   }
   if (trimmed.startsWith("did:")) {
-    return "Account";
+    return truncateDid(trimmed);
   }
   return trimmed;
 }

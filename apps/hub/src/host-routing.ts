@@ -131,10 +131,16 @@ export function isAllowedBounceOrigin(
   if (isDevLocalPds(env) && isLocalHostname(host)) {
     return true;
   }
-  if (host === local || host.endsWith(`.${local}`)) {
+  if (host === local) {
     return true;
   }
   for (const brand of Object.values(SITE_BRANDS)) {
+    if (
+      brand.subdomain &&
+      host === `${brand.subdomain.toLowerCase()}.${local}`
+    ) {
+      return true;
+    }
     if (!brand.customDomain) continue;
     const domain = brand.customDomain.toLowerCase();
     if (host === domain || host === `www.${domain}`) return true;

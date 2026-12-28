@@ -19,6 +19,7 @@ export interface AsyncKvAdapter {
   get(key: string): Promise<string | null> | string | null;
   put(key: string, value: string): Promise<void> | void;
   del(key: string): Promise<void> | void;
+  take?(key: string): Promise<string | null> | string | null;
 }
 
 export const DEFAULT_OAUTH_SCOPES = [

@@ -32,6 +32,7 @@ import {
   handleOAuthAuthorizeGet,
   handleOAuthAuthorizePost,
   handleOAuthRegister,
+  handleOAuthRevoke,
   handleOAuthServerMetadata,
   handleOAuthToken,
   oauthCorsPreflight,
@@ -53,6 +54,26 @@ const AUTH_RATE_LIMITS = {
   claim: 15,
   oauth: 20,
 } as const;
+const RESERVED_HANDLES = new Set([
+  "auth",
+  "api",
+  "teacms",
+  "infra",
+  "pds",
+  "4orm",
+  "plow",
+  "map",
+  "ref",
+  "lists",
+  "artbin",
+  "ui",
+  "www",
+  "s3",
+  "mail",
+  "admin",
+  "root",
+]);
+const PUBLIC_HANDLE_RESOLVER_URL = "https://public.api.bsky.app";
 const authRateWindows = new Map<string, { count: number; resetAt: number }>();
 
 function checkAuthRateLimit(
@@ -162,6 +183,7 @@ export interface AuthRouterDeps {
     url: URL;
   }): Promise<Response>;
   getAuthKv?(): AsyncKvAdapter;
+  resolveHandle?(handle: string): Promise<string | null>;
   getManagingAppDid?(): string | undefined;
   getSpaceHostDid?(): string | undefined;
   checkManagedSpaceAccess?(
@@ -189,6 +211,7 @@ const authRoutes = route({
   oauthAuthorizeForm: get("/oauth/authorize"),
   oauthAuthorizeSubmit: post("/oauth/authorize"),
   oauthToken: "/oauth/token",
+  oauthRevoke: "/oauth/revoke",
   xrpcCheckAccess: "/xrpc/com.atproto.managedspace.checkAccess",
   xrpcConfirmRegistration: "/xrpc/com.atproto.space.confirmRegistration",
   xrpcNotifySpaceUpdate: "/xrpc/com.atproto.space.notifySpaceUpdate",
@@ -373,6 +396,14 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         );
       },
 
+      oauthRevoke({ request }) {
+        if (request.method === "OPTIONS") return oauthCorsPreflight();
+        if (request.method !== "POST") {
+          return new Response("Method not allowed", { status: 405 });
+        }
+        return handleOAuthRevoke(request, deps.getAuthKv?.());
+      },
+
       async loginForm({ request, url }) {
         const rawNext = url.searchParams.get("next");
         const next = sanitizeNext(
@@ -486,11 +517,47 @@ export function createAuthRouter(deps: AuthRouterDeps) {
             });
             return null;
           });
-          const handle = resolved?.handle ?? did;
+          const claimedHandle = resolved?.handle?.trim() || null;
+          let verifiedHandle: string | null = null;
+          if (claimedHandle) {
+            const forwardResolve = async (): Promise<string | null> => {
+              if (deps.resolveHandle) {
+                return deps.resolveHandle(claimedHandle);
+              }
+              const candidates: string[] = [];
+              if (resolved?.pdsUrl) candidates.push(resolved.pdsUrl);
+              const configuredPds = deps.getPdsUrl();
+              if (configuredPds && !candidates.includes(configuredPds)) {
+                candidates.push(configuredPds);
+              }
+              if (!candidates.includes(PUBLIC_HANDLE_RESOLVER_URL)) {
+                candidates.push(PUBLIC_HANDLE_RESOLVER_URL);
+              }
+              for (const pdsUrl of candidates) {
+                const resolvedDid = await new AtprotoPdsClient({ pdsUrl })
+                  .resolveHandle(claimedHandle)
+                  .catch(() => null);
+                if (resolvedDid) return resolvedDid;
+              }
+              return null;
+            };
+            const forwardDid = await forwardResolve().catch(() => null);
+            if (forwardDid === did) {
+              verifiedHandle = claimedHandle;
+            } else {
+              warnCurrentLog("auth.handle_forward_verify_failed", undefined, {
+                "actor.did": did,
+                "actor.claimed_handle": claimedHandle,
+                "actor.forward_did": forwardDid ?? "",
+              });
+            }
+          }
+          const handle = verifiedHandle ?? "handle.invalid";
           const localDomain = deps.getLocalDomain().toLowerCase();
-          const isLocal =
-            handle.toLowerCase() === localDomain ||
-            handle.toLowerCase().endsWith(`.${localDomain}`);
+          const isLocal = verifiedHandle
+            ? handle.toLowerCase() === localDomain ||
+              handle.toLowerCase().endsWith(`.${localDomain}`)
+            : false;
           const nextSession: PdsSession = {
             did,
             handle,
@@ -650,10 +717,30 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         const email = String(form.get("email") ?? "").trim();
         const password = String(form.get("password") ?? "");
         try {
-          const { handle } = normalizeHandleInput(
+          if (!deps.isDevLocalPds() && !inviteCode) {
+            throw new UserFacingAuthError("Invalid invite code");
+          }
+          const localDomain = deps.getLocalDomain().toLowerCase();
+          const { handle, isLocal } = normalizeHandleInput(
             rawHandle,
             deps.getLocalDomain(),
           );
+          if (!isLocal) {
+            throw new UserFacingAuthError("Invalid handle");
+          }
+          const lowerHandle = handle.toLowerCase();
+          const localPart = lowerHandle.endsWith(`.${localDomain}`)
+            ? lowerHandle.slice(0, -(localDomain.length + 1))
+            : "";
+          const topLabel = localPart.split(".")[0] ?? "";
+          if (
+            !localPart ||
+            localPart.includes(".") ||
+            RESERVED_HANDLES.has(localPart) ||
+            RESERVED_HANDLES.has(topLabel)
+          ) {
+            throw new UserFacingAuthError("Handle not available");
+          }
           let nextSession: PdsSession;
           if (deps.isDevLocalPds()) {
             nextSession = await deps.createDevSession(handle, password);
@@ -690,6 +777,18 @@ export function createAuthRouter(deps: AuthRouterDeps) {
       },
 
       async logout({ request, url }) {
+        const session = await deps.getSession(request).catch(() => null);
+        const kv = deps.getAuthKv?.();
+        if (session?.did && kv) {
+          await Promise.all([
+            Promise.resolve(
+              kv.del(`atproto-oauth-session:${session.did}`),
+            ).catch(() => {}),
+            Promise.resolve(kv.del(`pds-session-tokens:${session.did}`)).catch(
+              () => {},
+            ),
+          ]);
+        }
         const form = await request.formData().catch(() => null);
         const rawNext = form ? String(form.get("next") ?? "") : "";
         const next = sanitizeNext(rawNext, `${url.origin}/login`, url);

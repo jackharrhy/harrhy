@@ -4,7 +4,12 @@ import { createPublicSiteRouter, createTeaCmsRouter } from "@harrhy/teacms";
 import { pageNeedsCrossOriginIsolation } from "@harrhy/teacms/plugins";
 import { brandHref, siteBrand, type SiteBrandId } from "../brand.ts";
 import { reveal, type HubContext } from "../context.ts";
-import { getHarbourOrbStub, getListsOrbStub, getPlowOrbStub } from "../env.ts";
+import {
+  getFourmOrbStub,
+  getHarbourOrbStub,
+  getListsOrbStub,
+  getPlowOrbStub,
+} from "../env.ts";
 import type { HostTarget } from "../host-routing.ts";
 import { buildNoteIndex, renderRssFeed } from "../shared/garden.ts";
 import {
@@ -118,7 +123,7 @@ const authApp: HubAppModule = {
           });
         };
 
-        const [siteChecks, harbourCaps, plowCaps, listsCaps] =
+        const [siteChecks, harbourCaps, plowCaps, listsCaps, fourmMember] =
           await Promise.all([
             Promise.all(
               KNOWN_SITE_IDS.map(async (siteId) => ({
@@ -136,6 +141,16 @@ const authApp: HubAppModule = {
             hub.env.LISTS_ORBS
               ? getListsOrbStub(hub.env)
                   .capabilities(session.did)
+                  .catch(() => null)
+              : Promise.resolve(null),
+            !isOperator && hub.env.FOURM_ORBS
+              ? getFourmOrbStub(hub.env)
+                  .invoke("resolveMemberByDid", [session.did], session.did)
+                  .then((res): { is_admin?: number } | null =>
+                    res.ok && "value" in res
+                      ? (res.value as { is_admin?: number } | null)
+                      : null,
+                  )
                   .catch(() => null)
               : Promise.resolve(null),
           ]);
@@ -196,7 +211,13 @@ const authApp: HubAppModule = {
           );
         }
 
-        addBrandedService("hub:fourm", isOperator ? "Admin" : "Member");
+        const hasFourmAccess = isOperator || Boolean(fourmMember);
+        if (hasFourmAccess) {
+          addBrandedService(
+            "hub:fourm",
+            isOperator || fourmMember?.is_admin ? "Admin" : "Member",
+          );
+        }
 
         if (isOperator) {
           addBrandedService("hub:artbin", "Operator");

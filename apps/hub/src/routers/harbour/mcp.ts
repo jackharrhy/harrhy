@@ -12,6 +12,7 @@ import {
   createCodeModeMcpHandler,
   type McpAuthContext,
 } from "../../shared/codemode-mcp.ts";
+import { unsealMcpAccessToken } from "../../shared/oauth-as.ts";
 import {
   checkRateLimit,
   clientRateLimitKey,
@@ -27,6 +28,7 @@ import {
 
 export const HARBOUR_MCP_AUTH_TOOL_NAMES = new Set<string>();
 export const HARBOUR_MCP_TOOLS: readonly Tool[] = CODE_MODE_MCP_TOOLS;
+const HARBOUR_MCP_RESOURCE = `${HARBOUR_PUBLIC_ORIGIN}/mcp`;
 
 function recordMcpTelemetryToLog(event: McpTelemetryEvent): void {
   currentLog()?.set(
@@ -35,6 +37,29 @@ function recordMcpTelemetryToLog(event: McpTelemetryEvent): void {
       operation: "harbour.mcp",
     }),
   );
+}
+
+function hasBearerAuthHeader(request: Request): boolean {
+  const rawAuth = request.headers.get("Authorization");
+  return rawAuth !== null && /^Bearer(?:\s|$)/i.test(rawAuth);
+}
+
+function invalidMcpTokenResponse(origin: string): Response {
+  const res = jsonResponse(
+    {
+      error: "invalid_token",
+      error_description:
+        "Bearer token is invalid, expired, or has wrong audience.",
+    },
+    401,
+    "no-store",
+  );
+  const headers = new Headers(res.headers);
+  headers.set(
+    "WWW-Authenticate",
+    `Bearer error="invalid_token", resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
+  );
+  return new Response(res.body, { status: 401, headers });
 }
 
 async function resolveHarbourMcpAuth(
@@ -49,6 +74,21 @@ async function resolveHarbourMcpAuth(
     }
     const token = rawAuth.replace(/^Bearer\s+/i, "").trim();
     if (!token) return { mode: "public" };
+    const secret = auth.getSessionSecret()?.trim();
+    if (secret) {
+      const mcpToken = await unsealMcpAccessToken(
+        token,
+        secret,
+        HARBOUR_MCP_RESOURCE,
+      ).catch(() => null);
+      if (mcpToken?.sub) {
+        return {
+          mode: "user",
+          did: mcpToken.sub,
+          handle: mcpToken.handle,
+        };
+      }
+    }
     const encoded = encodeURIComponent(token);
     const synth = new Request(request.url, {
       headers: {
@@ -63,7 +103,6 @@ async function resolveHarbourMcpAuth(
         handle: bearerSession.handle,
       };
     }
-    const secret = auth.getSessionSecret()?.trim();
     if (secret) {
       const unsealed = await unsealSession(token, secret).catch(() => null);
       if (unsealed?.did) {
@@ -85,6 +124,17 @@ export function createMcpActions(
   auth?: HarbourAuthDeps,
   options?: HarbourRouterOptions,
 ): Pick<HarbourActions, "mcp" | "oauthProtectedResource"> {
+  const authCache = new WeakMap<Request, McpAuthContext>();
+  const resolveCachedAuth = async (
+    request: Request,
+  ): Promise<McpAuthContext> => {
+    const cached = authCache.get(request);
+    if (cached) return cached;
+    const resolved = await resolveHarbourMcpAuth(request, auth);
+    authCache.set(request, resolved);
+    return resolved;
+  };
+
   const mcpHandler = createCodeModeMcpHandler({
     serverName: "siliconharbour",
     origin: HARBOUR_PUBLIC_ORIGIN,
@@ -94,7 +144,7 @@ export function createMcpActions(
       tools: ["search", "execute"],
     },
     sourceRepo: "https://github.com/jackharrhy/harrhy",
-    resolveAuth: (request) => resolveHarbourMcpAuth(request, auth),
+    resolveAuth: resolveCachedAuth,
     loadOrbTargets: async (authCtx, filterOrbs) => {
       if (
         filterOrbs &&
@@ -121,7 +171,17 @@ export function createMcpActions(
   });
 
   return {
-    async mcp({ request }) {
+    async mcp({ request, url }) {
+      const origin = url.origin || HARBOUR_PUBLIC_ORIGIN;
+      const checkBearer = async (): Promise<Response | null> => {
+        if (!hasBearerAuthHeader(request)) return null;
+        const resolved = await resolveCachedAuth(request);
+        if (resolved.mode === "public") {
+          return invalidMcpTokenResponse(origin);
+        }
+        return null;
+      };
+
       if (request.method === "POST") {
         const limit = checkRateLimit(
           clientRateLimitKey(request, "harbour-mcp"),
@@ -145,7 +205,8 @@ export function createMcpActions(
           }
           return new Response(res.body, { status: 429, headers });
         }
-        const res = await mcpHandler.fetch(request);
+        const invalidRes = await checkBearer();
+        const res = invalidRes ?? (await mcpHandler.fetch(request));
         const headers = new Headers(res.headers);
         for (const [k, v] of Object.entries(rateLimitHeaders(limit))) {
           headers.set(k, v);
@@ -156,6 +217,8 @@ export function createMcpActions(
           headers,
         });
       }
+      const invalidRes = await checkBearer();
+      if (invalidRes) return invalidRes;
       return mcpHandler.fetch(request);
     },
     oauthProtectedResource({ url }) {

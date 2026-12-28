@@ -11,6 +11,11 @@ import {
   parseTechEvidence,
   type HarbourTechEvidence,
 } from "../../shared/harbour-tech-icons.ts";
+import {
+  checkRateLimit,
+  clientRateLimitKey,
+  rateLimitHeaders,
+} from "../../shared/rate-limit.ts";
 import { parseUserAgent } from "../../telemetry-enrichment.ts";
 import type {
   EnrichedHarbourEntity,
@@ -760,6 +765,25 @@ export function createPublicActions(
     },
 
     async jobSubmitPost({ request }) {
+      const rl = checkRateLimit(
+        clientRateLimitKey(request, "harbour-job-submit"),
+        10,
+        600_000,
+      );
+      if (!rl.allowed) {
+        return new Response(
+          `Too many job submissions. Please try again in ${rl.retryAfterSec}s.`,
+          {
+            status: 429,
+            headers: {
+              "Content-Type": "text/plain; charset=utf-8",
+              "Cache-Control": "no-store",
+              ...rateLimitHeaders(rl),
+            },
+          },
+        );
+      }
+
       const form = await request.formData();
       const companies = await client.queryEntities({
         kind: "company",

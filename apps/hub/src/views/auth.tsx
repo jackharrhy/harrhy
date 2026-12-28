@@ -592,6 +592,7 @@ export function OAuthAuthorizePage(
     codeChallengeMethod: string;
     scope: string;
     resource: string;
+    csrfToken: string;
   }>,
 ) {
   return () => {
@@ -630,6 +631,7 @@ export function OAuthAuthorizePage(
           />
           <input type="hidden" name="scope" value={props.scope} />
           <input type="hidden" name="resource" value={props.resource} />
+          <input type="hidden" name="csrf_token" value={props.csrfToken} />
           <button
             type="submit"
             name="decision"

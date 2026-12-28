@@ -19,9 +19,9 @@ export class AuthStoreOrbObject extends DurableObject<HubEnv> {
     );
   }
 
-  private pruneExpiredOAuthStates(): void {
+  private pruneExpiredByPrefix(prefix: string): void {
     const now = Date.now();
-    for (const row of this.kv.list("atproto-oauth-state:")) {
+    for (const row of this.kv.list(prefix)) {
       try {
         const parsed = JSON.parse(row.value) as { exp?: number };
         if (typeof parsed.exp === "number" && now > parsed.exp) {
@@ -33,6 +33,33 @@ export class AuthStoreOrbObject extends DurableObject<HubEnv> {
     }
   }
 
+  private pruneExcessOAuthClients(maxClients = 500): void {
+    const rows = this.kv.list("mcp-oauth-client:");
+    if (rows.length <= maxClients) return;
+    const ranked = rows.map((row) => {
+      let issuedAt = 0;
+      try {
+        const parsed = JSON.parse(row.value) as {
+          client_id_issued_at?: unknown;
+        };
+        if (
+          typeof parsed.client_id_issued_at === "number" &&
+          Number.isFinite(parsed.client_id_issued_at)
+        ) {
+          issuedAt = parsed.client_id_issued_at;
+        }
+      } catch {
+        issuedAt = -1;
+      }
+      return { key: row.key, issuedAt };
+    });
+    ranked.sort((a, b) => a.issuedAt - b.issuedAt);
+    const toRemove = ranked.length - maxClients;
+    for (let i = 0; i < toRemove; i++) {
+      this.kv.del(ranked[i]!.key);
+    }
+  }
+
   async kvGet(key: string): Promise<string | null> {
     if (!key) return null;
     return this.kv.get(key);
@@ -41,13 +68,29 @@ export class AuthStoreOrbObject extends DurableObject<HubEnv> {
   async kvPut(key: string, value: string): Promise<void> {
     if (!key) throw new Error("Missing key");
     if (key.startsWith("atproto-oauth-state:")) {
-      this.pruneExpiredOAuthStates();
+      this.pruneExpiredByPrefix("atproto-oauth-state:");
+    } else if (key.startsWith("mcp-oauth-code:")) {
+      this.pruneExpiredByPrefix("mcp-oauth-code:");
+    } else if (key.startsWith("mcp-oauth-refresh:")) {
+      this.pruneExpiredByPrefix("mcp-oauth-refresh:");
     }
     this.kv.put(key, value);
+    if (key.startsWith("mcp-oauth-client:")) {
+      this.pruneExcessOAuthClients(500);
+    }
   }
 
   async kvDel(key: string): Promise<void> {
     if (key) this.kv.del(key);
+  }
+
+  async kvTake(key: string): Promise<string | null> {
+    if (!key) return null;
+    const value = this.kv.get(key);
+    if (value !== null) {
+      this.kv.del(key);
+    }
+    return value;
   }
 
   async devPdsSession(

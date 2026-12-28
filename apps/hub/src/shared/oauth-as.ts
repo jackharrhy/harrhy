@@ -1,8 +1,4 @@
-import {
-  sealSession,
-  type AsyncKvAdapter,
-  type PdsSession,
-} from "@harrhy/atproto";
+import { type AsyncKvAdapter, type PdsSession } from "@harrhy/atproto";
 import { CORS_HEADERS, withCors } from "@harrhy/orbit/http";
 import { timingSafeEqualString } from "@harrhy/orbit/std";
 import { checkRateLimit, clientRateLimitKey } from "./rate-limit.ts";
@@ -13,7 +9,25 @@ const REFRESH_KEY_PREFIX = "mcp-oauth-refresh:";
 
 const ACCESS_TOKEN_TTL_SEC = 3600;
 const AUTH_CODE_TTL_MS = 5 * 60 * 1000;
+const AUTHORIZE_CSRF_TTL_MS = 15 * 60 * 1000;
 const REFRESH_TOKEN_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const MAX_REGISTER_BODY_BYTES = 16 * 1024;
+const PKCE_VERIFIER_RE = /^[A-Za-z0-9._~-]{43,128}$/;
+
+const ALLOWED_MCP_RESOURCES = new Set([
+  "https://siliconharbour.dev/mcp",
+  "https://api.harrhy.xyz/mcp",
+]);
+
+export interface McpAccessTokenPayload {
+  readonly typ: "mcp_access";
+  readonly sub: string;
+  readonly handle: string;
+  readonly client_id: string;
+  readonly scope: string;
+  readonly resource: string;
+  readonly exp: number;
+}
 
 export interface OAuthAuthorizePageProps {
   readonly handle: string;
@@ -27,6 +41,7 @@ export interface OAuthAuthorizePageProps {
   readonly codeChallengeMethod: string;
   readonly scope: string;
   readonly resource: string;
+  readonly csrfToken: string;
 }
 
 interface RegisteredOAuthClient {
@@ -59,6 +74,16 @@ interface StoredRefreshToken {
   readonly exp: number;
 }
 
+interface AuthorizeCsrfBinding {
+  readonly did: string;
+  readonly clientId: string;
+  readonly redirectUri: string;
+  readonly codeChallenge: string;
+  readonly state: string;
+  readonly scope: string;
+  readonly resource: string;
+}
+
 export interface OAuthAsDeps {
   readonly getSession: (request: Request) => Promise<PdsSession | null>;
   readonly getSessionSecret: () => string;
@@ -79,6 +104,175 @@ function toBase64Url(bytes: Uint8Array): string {
     .replace(/=+$/g, "");
 }
 
+function fromBase64Url(str: string): Uint8Array {
+  const normalized = str.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+  const bin = atob(padded);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function hmacKey(secret: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"],
+  );
+}
+
+async function sealHmacJson(body: unknown, secret: string): Promise<string> {
+  const payload = toBase64Url(new TextEncoder().encode(JSON.stringify(body)));
+  const key = await hmacKey(secret);
+  const sig = new Uint8Array(
+    await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload)),
+  );
+  return `${payload}.${toBase64Url(sig)}`;
+}
+
+async function unsealHmacJson<T>(
+  token: string,
+  secret: string,
+): Promise<T | null> {
+  const dot = token.indexOf(".");
+  if (dot <= 0) return null;
+  const payload = token.slice(0, dot);
+  const sigPart = token.slice(dot + 1);
+  if (!sigPart) return null;
+  try {
+    const key = await hmacKey(secret);
+    const sig = fromBase64Url(sigPart);
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      sig as BufferSource,
+      new TextEncoder().encode(payload),
+    );
+    if (!valid) return null;
+    const json = new TextDecoder().decode(fromBase64Url(payload));
+    return JSON.parse(json) as T;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeResourceUrl(raw: string): string {
+  return raw.trim().replace(/\/+$/, "");
+}
+
+export async function sealMcpAccessToken(
+  input: {
+    readonly sub: string;
+    readonly handle: string;
+    readonly client_id: string;
+    readonly scope: string;
+    readonly resource: string;
+  },
+  secret: string,
+  ttlSeconds = ACCESS_TOKEN_TTL_SEC,
+): Promise<string> {
+  const payload: McpAccessTokenPayload = {
+    typ: "mcp_access",
+    sub: input.sub,
+    handle: input.handle,
+    client_id: input.client_id,
+    scope: input.scope,
+    resource: normalizeResourceUrl(input.resource),
+    exp: Date.now() + ttlSeconds * 1000,
+  };
+  return sealHmacJson(payload, secret);
+}
+
+export async function unsealMcpAccessToken(
+  token: string,
+  secret: string,
+  expectedResource?: string,
+  nowMs = Date.now(),
+): Promise<McpAccessTokenPayload | null> {
+  const parsed = await unsealHmacJson<Partial<McpAccessTokenPayload>>(
+    token,
+    secret,
+  );
+  if (
+    !parsed ||
+    parsed.typ !== "mcp_access" ||
+    typeof parsed.sub !== "string" ||
+    !parsed.sub ||
+    typeof parsed.handle !== "string" ||
+    !parsed.handle ||
+    typeof parsed.client_id !== "string" ||
+    !parsed.client_id ||
+    typeof parsed.scope !== "string" ||
+    typeof parsed.resource !== "string" ||
+    typeof parsed.exp !== "number" ||
+    !Number.isFinite(parsed.exp) ||
+    nowMs > parsed.exp
+  ) {
+    return null;
+  }
+  const boundResource = normalizeResourceUrl(parsed.resource);
+  if (expectedResource && boundResource) {
+    if (boundResource !== normalizeResourceUrl(expectedResource)) {
+      return null;
+    }
+  }
+  return {
+    typ: "mcp_access",
+    sub: parsed.sub,
+    handle: parsed.handle,
+    client_id: parsed.client_id,
+    scope: parsed.scope,
+    resource: boundResource,
+    exp: parsed.exp,
+  };
+}
+
+async function sealAuthorizeCsrfToken(
+  binding: AuthorizeCsrfBinding,
+  secret: string,
+): Promise<string> {
+  return sealHmacJson(
+    {
+      typ: "oauth_authorize_csrf",
+      ...binding,
+      exp: Date.now() + AUTHORIZE_CSRF_TTL_MS,
+    },
+    secret,
+  );
+}
+
+async function verifyAuthorizeCsrfToken(
+  token: string,
+  expected: AuthorizeCsrfBinding,
+  secret: string,
+  nowMs = Date.now(),
+): Promise<boolean> {
+  if (!token) return false;
+  const parsed = await unsealHmacJson<
+    Partial<AuthorizeCsrfBinding> & { typ?: unknown; exp?: unknown }
+  >(token, secret);
+  if (
+    !parsed ||
+    parsed.typ !== "oauth_authorize_csrf" ||
+    typeof parsed.exp !== "number" ||
+    !Number.isFinite(parsed.exp) ||
+    nowMs > parsed.exp
+  ) {
+    return false;
+  }
+  return (
+    parsed.did === expected.did &&
+    parsed.clientId === expected.clientId &&
+    parsed.redirectUri === expected.redirectUri &&
+    parsed.codeChallenge === expected.codeChallenge &&
+    parsed.state === expected.state &&
+    parsed.scope === expected.scope &&
+    parsed.resource === expected.resource
+  );
+}
+
 function randomToken(prefix: string, byteLen = 32): string {
   const bytes = new Uint8Array(byteLen);
   crypto.getRandomValues(bytes);
@@ -91,6 +285,63 @@ async function sha256Base64Url(input: string): Promise<string> {
     new TextEncoder().encode(input),
   );
   return toBase64Url(new Uint8Array(digest));
+}
+
+async function takeKv(kv: AsyncKvAdapter, key: string): Promise<string | null> {
+  if (kv.take) {
+    return await Promise.resolve(kv.take(key));
+  }
+  const raw = await Promise.resolve(kv.get(key));
+  if (raw !== null) {
+    await Promise.resolve(kv.del(key));
+  }
+  return raw;
+}
+
+async function readBoundedText(
+  request: Request,
+  maxBytes: number,
+): Promise<{ ok: true; text: string } | { ok: false; tooLarge: boolean }> {
+  const contentLength = request.headers.get("Content-Length");
+  if (contentLength !== null) {
+    const declared = Number(contentLength);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await request.body?.cancel().catch(() => {});
+      return { ok: false, tooLarge: true };
+    }
+  }
+  if (!request.body) {
+    const text = await request.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      return { ok: false, tooLarge: true };
+    }
+    return { ok: true, text };
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return { ok: false, tooLarge: true };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, text: new TextDecoder().decode(merged) };
 }
 
 function oauthJson(body: unknown, status = 200): Response {
@@ -165,14 +416,11 @@ export function handleOAuthServerMetadata(url: URL): Response {
           authorization_endpoint: `${issuer}/oauth/authorize`,
           token_endpoint: `${issuer}/oauth/token`,
           registration_endpoint: `${issuer}/oauth/register`,
+          revocation_endpoint: `${issuer}/oauth/revoke`,
           response_types_supported: ["code"],
           grant_types_supported: ["authorization_code", "refresh_token"],
           code_challenge_methods_supported: ["S256"],
-          token_endpoint_auth_methods_supported: [
-            "none",
-            "client_secret_post",
-            "client_secret_basic",
-          ],
+          token_endpoint_auth_methods_supported: ["none"],
           scopes_supported: ["mcp"],
         },
         null,
@@ -209,9 +457,18 @@ export async function handleOAuthRegister(
     );
   }
 
+  const bounded = await readBoundedText(request, MAX_REGISTER_BODY_BYTES);
+  if (!bounded.ok) {
+    return oauthError(
+      "invalid_client_metadata",
+      "Registration payload exceeds 16 KB limit.",
+      413,
+    );
+  }
+
   let body: Record<string, unknown>;
   try {
-    const parsed = await request.json();
+    const parsed = JSON.parse(bounded.text);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return oauthError("invalid_client_metadata", "JSON object required.");
     }
@@ -324,6 +581,16 @@ async function validateAuthorizeParams(
       ),
     };
   }
+  const rawResource = get("resource").slice(0, 256);
+  const resource = rawResource ? normalizeResourceUrl(rawResource) : "";
+  if (resource && !ALLOWED_MCP_RESOURCES.has(resource)) {
+    return {
+      ok: false,
+      response: new Response("Invalid or unsupported resource.", {
+        status: 400,
+      }),
+    };
+  }
   return {
     ok: true,
     data: {
@@ -334,7 +601,7 @@ async function validateAuthorizeParams(
       codeChallenge,
       codeChallengeMethod: "S256",
       scope: get("scope").slice(0, 200) || "mcp",
-      resource: get("resource").slice(0, 256),
+      resource,
     },
   };
 }
@@ -363,6 +630,18 @@ export async function handleOAuthAuthorizeGet(
   }
 
   const d = validated.data;
+  const csrfToken = await sealAuthorizeCsrfToken(
+    {
+      did: session.did,
+      clientId: d.client.client_id,
+      redirectUri: d.redirectUri,
+      codeChallenge: d.codeChallenge,
+      state: d.state,
+      scope: d.scope,
+      resource: d.resource,
+    },
+    deps.getSessionSecret(),
+  );
   return deps.renderOAuthAuthorizeHtml({
     handle: session.handle,
     did: session.did,
@@ -375,6 +654,7 @@ export async function handleOAuthAuthorizeGet(
     codeChallengeMethod: d.codeChallengeMethod,
     scope: d.scope,
     resource: d.resource,
+    csrfToken,
   });
 }
 
@@ -415,6 +695,26 @@ export async function handleOAuthAuthorizePost(
   }
 
   const d = validated.data;
+  const csrfToken = String(form.get("csrf_token") ?? "").trim();
+  const csrfOk = await verifyAuthorizeCsrfToken(
+    csrfToken,
+    {
+      did: session.did,
+      clientId: d.client.client_id,
+      redirectUri: d.redirectUri,
+      codeChallenge: d.codeChallenge,
+      state: d.state,
+      scope: d.scope,
+      resource: d.resource,
+    },
+    deps.getSessionSecret(),
+  );
+  if (!csrfOk) {
+    return new Response("Invalid or expired authorization form token.", {
+      status: 403,
+    });
+  }
+
   const cb = new URL(d.redirectUri);
   const decision = String(form.get("decision") ?? "approve").trim();
   if (decision !== "approve") {
@@ -444,17 +744,61 @@ export async function handleOAuthAuthorizePost(
 
 async function parseTokenParams(
   request: Request,
-): Promise<Map<string, string> | null> {
+): Promise<
+  | { readonly ok: true; readonly params: Map<string, string> }
+  | { readonly ok: false; readonly response: Response }
+> {
   const out = new Map<string, string>();
-  const authHeader = request.headers.get("Authorization") ?? "";
-  if (/^Basic\s+/i.test(authHeader)) {
+  let basicClientId: string | null = null;
+  const authHeader = request.headers.get("Authorization");
+  if (authHeader !== null && /^\s*Basic(?:\s|$)/i.test(authHeader)) {
+    const match = /^\s*Basic\s+([A-Za-z0-9+/=]+)\s*$/i.exec(authHeader);
+    if (!match) {
+      return {
+        ok: false,
+        response: oauthError(
+          "invalid_client",
+          "Malformed Authorization Basic header.",
+          401,
+        ),
+      };
+    }
     try {
-      const decoded = atob(authHeader.replace(/^Basic\s+/i, "").trim());
+      const decoded = atob(match[1]!);
       const colon = decoded.indexOf(":");
-      const rawClientId = colon >= 0 ? decoded.slice(0, colon) : decoded;
-      if (rawClientId) out.set("client_id", decodeURIComponent(rawClientId));
+      if (colon < 0) {
+        return {
+          ok: false,
+          response: oauthError(
+            "invalid_client",
+            "Malformed Authorization Basic credentials.",
+            401,
+          ),
+        };
+      }
+      const rawClientId = decoded.slice(0, colon);
+      const decodedClientId = decodeURIComponent(rawClientId);
+      if (!decodedClientId) {
+        return {
+          ok: false,
+          response: oauthError(
+            "invalid_client",
+            "Empty client_id in Authorization Basic header.",
+            401,
+          ),
+        };
+      }
+      basicClientId = decodedClientId;
+      out.set("client_id", decodedClientId);
     } catch {
-      // Ignore malformed Basic header
+      return {
+        ok: false,
+        response: oauthError(
+          "invalid_client",
+          "Malformed Authorization Basic header.",
+          401,
+        ),
+      };
     }
   }
   const ct = (request.headers.get("Content-Type") ?? "").toLowerCase();
@@ -462,25 +806,69 @@ async function parseTokenParams(
     try {
       const parsed = await request.json();
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        return null;
+        return {
+          ok: false,
+          response: oauthError(
+            "invalid_request",
+            "Could not parse token request body.",
+          ),
+        };
       }
       for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-        if (typeof v === "string") out.set(k, v);
+        if (typeof v === "string") {
+          if (
+            k === "client_id" &&
+            basicClientId !== null &&
+            v !== basicClientId
+          ) {
+            return {
+              ok: false,
+              response: oauthError(
+                "invalid_request",
+                "client_id in Authorization header does not match body client_id.",
+                400,
+              ),
+            };
+          }
+          out.set(k, v);
+        }
       }
-      return out;
+      return { ok: true, params: out };
     } catch {
-      return null;
+      return {
+        ok: false,
+        response: oauthError(
+          "invalid_request",
+          "Could not parse token request body.",
+        ),
+      };
     }
   }
   try {
     const text = await request.text();
     const sp = new URLSearchParams(text);
     for (const [k, v] of sp.entries()) {
+      if (k === "client_id" && basicClientId !== null && v !== basicClientId) {
+        return {
+          ok: false,
+          response: oauthError(
+            "invalid_request",
+            "client_id in Authorization header does not match body client_id.",
+            400,
+          ),
+        };
+      }
       out.set(k, v);
     }
-    return out;
+    return { ok: true, params: out };
   } catch {
-    return null;
+    return {
+      ok: false,
+      response: oauthError(
+        "invalid_request",
+        "Could not parse token request body.",
+      ),
+    };
   }
 }
 
@@ -495,15 +883,13 @@ async function issueTokenPair(
     readonly resource: string;
   },
 ): Promise<Response> {
-  const accessToken = await sealSession(
+  const accessToken = await sealMcpAccessToken(
     {
-      did: grant.did,
+      sub: grant.did,
       handle: grant.handle,
-      accessJwt: "",
-      refreshJwt: "",
-      pdsUrl: "",
-      isLocal: false,
-      authMode: "oauth",
+      client_id: grant.clientId,
+      scope: grant.scope || "mcp",
+      resource: grant.resource,
     },
     sessionSecret,
     ACCESS_TOKEN_TTL_SEC,
@@ -554,10 +940,9 @@ export async function handleOAuthToken(
     );
   }
 
-  const params = await parseTokenParams(request);
-  if (!params) {
-    return oauthError("invalid_request", "Could not parse token request body.");
-  }
+  const parsed = await parseTokenParams(request);
+  if (!parsed.ok) return parsed.response;
+  const params = parsed.params;
 
   const grantType = params.get("grant_type") ?? "";
   if (grantType === "authorization_code") {
@@ -565,23 +950,28 @@ export async function handleOAuthToken(
     const redirectUri = params.get("redirect_uri") ?? "";
     const codeVerifier = params.get("code_verifier") ?? "";
     const clientId = params.get("client_id") ?? "";
-    if (!code || !redirectUri || !codeVerifier) {
+    if (!code || !redirectUri || !codeVerifier || !clientId) {
       return oauthError(
         "invalid_request",
-        "code, redirect_uri, and code_verifier are required.",
+        "code, redirect_uri, code_verifier, and client_id are required.",
+      );
+    }
+    if (!PKCE_VERIFIER_RE.test(codeVerifier)) {
+      return oauthError(
+        "invalid_request",
+        "code_verifier must be 43-128 unreserved characters (RFC 7636 §4.1).",
       );
     }
 
     const codeKey = `${CODE_KEY_PREFIX}${code}`;
-    const raw = await Promise.resolve(kv.get(codeKey));
+    // Single-use: atomically read and burn before validating PKCE.
+    const raw = await takeKv(kv, codeKey);
     if (!raw) {
       return oauthError(
         "invalid_grant",
         "Authorization code is invalid or expired.",
       );
     }
-    // Single-use: burn immediately before validating PKCE.
-    await Promise.resolve(kv.del(codeKey));
 
     let stored: StoredAuthCode;
     try {
@@ -592,8 +982,12 @@ export async function handleOAuthToken(
     if (Date.now() > stored.exp) {
       return oauthError("invalid_grant", "Authorization code has expired.");
     }
-    if (clientId && clientId !== stored.clientId) {
+    if (clientId !== stored.clientId) {
       return oauthError("invalid_client", "client_id does not match.");
+    }
+    const client = await loadClient(kv, stored.clientId);
+    if (!client) {
+      return oauthError("invalid_client", "Client is no longer registered.");
     }
     if (redirectUri !== stored.redirectUri) {
       return oauthError("invalid_grant", "redirect_uri does not match.");
@@ -608,12 +1002,16 @@ export async function handleOAuthToken(
   if (grantType === "refresh_token") {
     const refreshToken = params.get("refresh_token") ?? "";
     const clientId = params.get("client_id") ?? "";
-    if (!refreshToken) {
-      return oauthError("invalid_request", "refresh_token is required.");
+    if (!refreshToken || !clientId) {
+      return oauthError(
+        "invalid_request",
+        "refresh_token and client_id are required.",
+      );
     }
     const refreshHash = await sha256Base64Url(refreshToken);
     const refreshKey = `${REFRESH_KEY_PREFIX}${refreshHash}`;
-    const raw = await Promise.resolve(kv.get(refreshKey));
+    // Rotate refresh token atomically on every use.
+    const raw = await takeKv(kv, refreshKey);
     if (!raw) {
       return oauthError(
         "invalid_grant",
@@ -624,18 +1022,18 @@ export async function handleOAuthToken(
     try {
       stored = JSON.parse(raw) as StoredRefreshToken;
     } catch {
-      await Promise.resolve(kv.del(refreshKey));
       return oauthError("invalid_grant", "Malformed refresh token.");
     }
     if (Date.now() > stored.exp) {
-      await Promise.resolve(kv.del(refreshKey));
       return oauthError("invalid_grant", "Refresh token has expired.");
     }
-    if (clientId && clientId !== stored.clientId) {
+    if (clientId !== stored.clientId) {
       return oauthError("invalid_client", "client_id does not match.");
     }
-    // Rotate refresh token on every use.
-    await Promise.resolve(kv.del(refreshKey));
+    const client = await loadClient(kv, stored.clientId);
+    if (!client) {
+      return oauthError("invalid_client", "Client is no longer registered.");
+    }
     return issueTokenPair(kv, sessionSecret, stored);
   }
 
@@ -643,4 +1041,36 @@ export async function handleOAuthToken(
     "unsupported_grant_type",
     "Supported grant_type values: authorization_code, refresh_token.",
   );
+}
+
+export async function handleOAuthRevoke(
+  request: Request,
+  kv?: AsyncKvAdapter,
+): Promise<Response> {
+  if (!kv) {
+    return oauthError("server_error", "OAuth storage is not configured.", 503);
+  }
+  const limit = checkRateLimit(
+    clientRateLimitKey(request, "oauth-revoke"),
+    60,
+    60_000,
+  );
+  if (!limit.allowed) {
+    return oauthError(
+      "temporarily_unavailable",
+      "Too many revocation requests. Try again shortly.",
+      429,
+    );
+  }
+
+  const parsed = await parseTokenParams(request);
+  if (!parsed.ok) return parsed.response;
+  const token = parsed.params.get("token")?.trim() ?? "";
+  if (!token) {
+    return oauthError("invalid_request", "token is required.");
+  }
+
+  const refreshHash = await sha256Base64Url(token);
+  await Promise.resolve(kv.del(`${REFRESH_KEY_PREFIX}${refreshHash}`));
+  return oauthJson({ ok: true }, 200);
 }

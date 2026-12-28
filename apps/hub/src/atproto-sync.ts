@@ -25,6 +25,7 @@ export function createAuthStoreKv(env: HubEnv): AsyncKvAdapter {
     get: (key) => store.kvGet(key),
     put: (key, value) => store.kvPut(key, value),
     del: (key) => store.kvDel(key),
+    take: (key) => store.kvTake(key),
   };
 }
 

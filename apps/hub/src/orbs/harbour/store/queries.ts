@@ -155,10 +155,21 @@ export function createHarbourQueries(db: HarbourOrbDb, rebac: RebacStore) {
     return rows
       .map((j) => {
         const entity = entityById.get(j.entity_id);
+        const pendingSlug =
+          !entity && j.entity_id.startsWith("pending-company:")
+            ? j.entity_id.slice("pending-company:".length)
+            : "";
+        const proposedNameMatch =
+          !entity && j.apply_instructions
+            ? /^\[Proposed new company:\s*([^\]\n]+?)(?:\s*\(https?:\/\/[^)]+\))?\]/.exec(
+                j.apply_instructions,
+              )
+            : null;
         return {
           ...j,
-          entity_slug: entity?.entity_slug ?? "",
-          entity_name: entity?.entity_name ?? "",
+          entity_slug: entity?.entity_slug ?? pendingSlug,
+          entity_name:
+            entity?.entity_name ?? proposedNameMatch?.[1]?.trim() ?? "",
           entity_logo_r2_key: entity?.entity_logo_r2_key ?? null,
           affiliations: affSlugsByEntityId.get(j.entity_id) ?? [],
           entity_tags: tagsByEntity.get(j.entity_id) ?? [],

@@ -129,6 +129,12 @@ export async function handleOrbsApi(
     if (request.method !== "GET") {
       return Response.json({ error: "method not allowed" }, { status: 405 });
     }
+    if (nodeId === "do:AuthStoreOrbObject") {
+      return Response.json(
+        { error: "secret store tables are not inspectable via HTTP" },
+        { status: 403 },
+      );
+    }
     try {
       return Response.json(
         await stub.inspect({

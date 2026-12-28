@@ -266,9 +266,12 @@ test("MCP auth, Bearer token support, CSRF immunity, query length cap, and hoste
       },
     }),
   });
-  const spoofedRes = await parseMcpBody(await router.fetch(spoofedBearerReq));
-  assert.equal(spoofedRes.result?.isError, true);
-  assert.equal(spoofedRes.result?.structuredContent?.ok, false);
+  const spoofedRaw = await router.fetch(spoofedBearerReq);
+  assert.equal(spoofedRaw.status, 401);
+  assert.match(
+    spoofedRaw.headers.get("WWW-Authenticate") ?? "",
+    /Bearer error="invalid_token", resource_metadata="https:\/\/siliconharbour\.dev\/\.well-known\/oauth-protected-resource"/,
+  );
 
   // 4. Authenticated random user with zero moderator roles receives Forbidden on pending jobs & audit log via HarbourOrb ReBAC
   const randomToken = await sealSession(

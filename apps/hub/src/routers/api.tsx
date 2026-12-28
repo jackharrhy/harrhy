@@ -38,6 +38,7 @@ import {
   getOperatorDid,
   getPlowOrbStub,
   getPlowSourceStub,
+  getSessionSecret,
   getStreetsStub,
   getTransitStub,
   getWeatherStub,
@@ -140,6 +141,7 @@ import type {
   HarbourNewsQuery,
 } from "../orbs/harbour/store/index.ts";
 import { buildSingletonOrbEvalTarget } from "../shared/codemode-mcp.ts";
+import { unsealMcpAccessToken } from "../shared/oauth-as.ts";
 import { createHubContext } from "../context.ts";
 import { buildHubOrbEvalTargets } from "./orbs-rpc.ts";
 import {
@@ -378,6 +380,7 @@ const notifyEmailSchema = z
 const UA_EXEMPT_PATHS = new Set([
   "/",
   "/llms.txt",
+  "/mcp",
   "/.well-known/oauth-protected-resource",
   "/notify",
   "/nl/events.ics",
@@ -2138,6 +2141,37 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
               ),
             );
           }
+          if (isMcp && deps.resolveMcpAuth) {
+            const rawAuth = request.headers.get("Authorization");
+            if (rawAuth !== null && /^Bearer(?:\s|$)/i.test(rawAuth)) {
+              const resolved = await deps
+                .resolveMcpAuth(request)
+                .catch(() => ({ mode: "public" as const }));
+              if (resolved.mode === "public") {
+                const origin = url.origin || API_ORIGIN;
+                const res = jsonResponse(
+                  {
+                    error: "invalid_token",
+                    error_description:
+                      "Bearer token is invalid, expired, or has wrong audience.",
+                  },
+                  401,
+                  "no-store",
+                );
+                const headers = new Headers(res.headers);
+                headers.set(
+                  "WWW-Authenticate",
+                  `Bearer error="invalid_token", resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
+                );
+                return withCors(
+                  withRateLimitHeaders(
+                    new Response(res.body, { status: 401, headers }),
+                    limit,
+                  ),
+                );
+              }
+            }
+          }
           return withCors(withRateLimitHeaders(await next(), limit));
         }
         return withCors(await next());
@@ -2248,9 +2282,27 @@ function createHubApiDeps(env: HubEnv, url: URL): PublicApiDeps {
       const rawAuth = request.headers.get("Authorization") ?? "";
       if (!/^Bearer\s+/i.test(rawAuth)) return { mode: "public" };
       const token = rawAuth.replace(/^Bearer\s+/i, "").trim();
-      const secret = env.ORBIT_SESSION_SECRET?.trim();
-      if (!token || !secret) return { mode: "public" };
+      if (!token) return { mode: "public" };
+      let secret: string;
       try {
+        secret = getSessionSecret(env);
+      } catch {
+        return { mode: "public" };
+      }
+      if (!secret) return { mode: "public" };
+      try {
+        const mcpToken = await unsealMcpAccessToken(
+          token,
+          secret,
+          `${API_ORIGIN}/mcp`,
+        );
+        if (mcpToken?.sub) {
+          return {
+            mode: "user",
+            did: mcpToken.sub,
+            handle: mcpToken.handle,
+          };
+        }
         const session = await unsealSession(token, secret);
         if (!session?.did) return { mode: "public" };
         const operatorDid = getOperatorDid(env);
