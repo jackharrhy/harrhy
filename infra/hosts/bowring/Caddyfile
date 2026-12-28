@@ -107,11 +107,6 @@
 		redir https://siliconharbour.dev{uri} 301
 	}
 
-	@andrew_redir host andrew.harrhy.xyz
-	handle @andrew_redir {
-		redir https://andrewgossecomposer.com{uri} 301
-	}
-
 	@ref host ref.harrhy.xyz
 	handle @ref {
 		@ref_board path_regexp board ^/boards?/([0-9a-fA-F-]+)
@@ -198,7 +193,6 @@
 {$SITE_PREFIX}harrhy.xyz,
 {$SITE_PREFIX}siliconharbour.dev,
 {$SITE_PREFIX}andrewgossecomposer.com,
-{$SITE_PREFIX}www.andrewgossecomposer.com,
 {$SITE_PREFIX}steve-letter-writ.ing,
 {$SITE_PREFIX}www.steve-letter-writ.ing,
 {$SITE_PREFIX}rotund.org,
@@ -222,6 +216,11 @@
 		lb_try_interval 100ms
 		header_up -CF-Connecting-IP
 	}
+}
+
+{$SITE_PREFIX}www.andrewgossecomposer.com {
+	import security_headers
+	redir https://andrewgossecomposer.com{uri} 301
 }
 
 # -----------------------------------------------------------------------------
@@ -305,7 +304,6 @@
 		teacms teacms.harrhy.xyz
 		cms teacms.harrhy.xyz
 		md teacms.harrhy.xyz
-		andrew andrewgossecomposer.com
 		luke luke.harrhy.xyz
 		lists lists.harrhy.xyz
 		4orm 4orm.harrhy.xyz
