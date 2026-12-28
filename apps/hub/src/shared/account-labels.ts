@@ -173,7 +173,7 @@ export function displayAccountLabel(
 }
 
 /**
- * Resolve a user-entered account handle (e.g. `jack.harrhy.xyz` or `@sarah.technl.ca`)
+ * Resolve a user-entered account handle (e.g. `jack.harrhy.xyz` or `@alex.example.com`)
  * or raw DID into a canonical DID for ReBAC grants.
  */
 export async function resolveAccountInputToDid(

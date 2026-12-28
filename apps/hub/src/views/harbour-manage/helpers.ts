@@ -238,15 +238,13 @@ export function humanizeIdentifier(raw: string): string {
     return nameParts
       .join(" ")
       .replace(/[-_]+/g, " ")
-      .replace(/\b\w/g, (c) => c.toUpperCase())
-      .replace(/\btechnl\b/gi, "techNL");
+      .replace(/\b\w/g, (c) => c.toUpperCase());
   }
   if (/^[a-z0-9]{20,}$/i.test(cleaned)) {
     return "Member";
   }
   return cleaned
     .replace(/[-_]+/g, " ")
-    .replace(/\btechnl\b/gi, "techNL")
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 

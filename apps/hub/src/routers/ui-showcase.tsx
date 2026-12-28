@@ -24,9 +24,9 @@ const VALID_STORIES = new Set<PrimitiveStoryId>([
 
 const VALID_HARBOUR_ROLES = new Set<HarbourProtoRole>([
   "superadmin",
-  "technl-admin",
-  "technl-coadmin",
-  "technl-mod",
+  "org-admin",
+  "org-coadmin",
+  "org-mod",
 ]);
 
 const VALID_JOB_STATUSES = new Set<string>([

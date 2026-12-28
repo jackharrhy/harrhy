@@ -1592,7 +1592,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           {
             name: "affiliation",
             type: "string",
-            description: "Filter by affiliation slug (e.g. technl).",
+            description: "Filter by affiliation slug.",
           },
           {
             name: "tag",

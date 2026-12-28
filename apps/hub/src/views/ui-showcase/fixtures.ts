@@ -41,9 +41,9 @@ export type PrimitiveStoryId =
 
 export type HarbourProtoRole =
   | "superadmin"
-  | "technl-admin"
-  | "technl-coadmin"
-  | "technl-mod";
+  | "org-admin"
+  | "org-coadmin"
+  | "org-mod";
 
 export const SAMPLE_ANALYTICS: AnalyticsSummaryData = {
   days: 14,
@@ -72,7 +72,7 @@ export const SAMPLE_ANALYTICS: AnalyticsSummaryData = {
     { path: "/directory/colab", views: 310, avgMs: 12 },
   ],
   topReferrers: [
-    { host: "technl.ca", views: 610 },
+    { host: "example.org", views: 610 },
     { host: "bsky.app", views: 440 },
     { host: "github.com", views: 215 },
   ],
@@ -100,14 +100,14 @@ export const SAMPLE_ANALYTICS: AnalyticsSummaryData = {
 
 export const FIXTURE_ENTITIES = [
   {
-    id: "technl",
-    slug: "technl",
-    name: "techNL",
+    id: "acme-org",
+    slug: "acme-org",
+    name: "Acme Org",
     kind: "company",
-    website: "https://technl.ca",
-    description: "Industry association for NL's technology sector.",
+    website: "https://acme.example",
+    description: "Regional industry association.",
     affiliations: [] as string[],
-    isTechNlMember: false,
+    isOrgMember: false,
   },
   {
     id: "genesis",
@@ -117,7 +117,7 @@ export const FIXTURE_ENTITIES = [
     website: "https://genesiscentre.ca",
     description: "NL innovation hub for technology startups.",
     affiliations: [] as string[],
-    isTechNlMember: false,
+    isOrgMember: false,
   },
   {
     id: "company-colab",
@@ -126,8 +126,8 @@ export const FIXTURE_ENTITIES = [
     kind: "company",
     website: "https://colabsoftware.com",
     description: "Design review platform for mechanical engineering teams.",
-    affiliations: ["technl", "genesis"],
-    isTechNlMember: true,
+    affiliations: ["acme-org", "genesis"],
+    isOrgMember: true,
   },
   {
     id: "company-spellbook",
@@ -136,8 +136,8 @@ export const FIXTURE_ENTITIES = [
     kind: "company",
     website: "https://spellbook.legal",
     description: "AI contract drafting built in St. John's.",
-    affiliations: ["technl"],
-    isTechNlMember: true,
+    affiliations: ["acme-org"],
+    isOrgMember: true,
   },
   {
     id: "company-mysa",
@@ -147,7 +147,7 @@ export const FIXTURE_ENTITIES = [
     website: "https://getmysa.com",
     description: "Smart energy products for electric heating & cooling.",
     affiliations: ["genesis"],
-    isTechNlMember: false,
+    isOrgMember: false,
   },
   {
     id: "group-cts-nl",
@@ -157,7 +157,7 @@ export const FIXTURE_ENTITIES = [
     website: "https://ctsnl.ca",
     description: "Weekly Thursday tech meetups in St. John's.",
     affiliations: [],
-    isTechNlMember: false,
+    isOrgMember: false,
   },
   {
     id: "person-jack-harrhy",
@@ -167,7 +167,7 @@ export const FIXTURE_ENTITIES = [
     website: "https://jackharrhy.com",
     description: "Software engineer & Silicon Harbour creator.",
     affiliations: [],
-    isTechNlMember: false,
+    isOrgMember: false,
   },
   {
     id: "project-silicon-harbour",
@@ -177,7 +177,7 @@ export const FIXTURE_ENTITIES = [
     website: "https://siliconharbour.dev",
     description: "Open community directory for NL tech.",
     affiliations: ["jack-harrhy"],
-    isTechNlMember: false,
+    isOrgMember: false,
   },
 ];
 
@@ -200,7 +200,7 @@ export const FIXTURE_HARBOUR_ENTITIES: EnrichedHarbourEntity[] =
 export const FIXTURE_HARBOUR_RELATIONS = [
   {
     entity_id: "company-colab",
-    related_entity_id: "technl",
+    related_entity_id: "acme-org",
     relation_kind: "member",
     verified_at: FIXTURE_NOW - 86_400_000 * 20,
     verified_by: "member-jack",
@@ -216,7 +216,7 @@ export const FIXTURE_HARBOUR_RELATIONS = [
   },
   {
     entity_id: "company-spellbook",
-    related_entity_id: "technl",
+    related_entity_id: "acme-org",
     relation_kind: "member",
     verified_at: FIXTURE_NOW - 86_400_000 * 15,
     verified_by: "member-alice",
@@ -251,7 +251,7 @@ export const FIXTURE_HARBOUR_JOBS: EnrichedHarbourJob[] = [
     entity_slug: "colab",
     entity_name: "CoLab Software",
     entity_logo_r2_key: null,
-    affiliations: ["technl", "genesis"],
+    affiliations: ["acme-org", "genesis"],
     entity_tags: [],
     tags: ["rust"],
   },
@@ -273,7 +273,7 @@ export const FIXTURE_HARBOUR_JOBS: EnrichedHarbourJob[] = [
     entity_slug: "spellbook",
     entity_name: "Spellbook",
     entity_logo_r2_key: null,
-    affiliations: ["technl"],
+    affiliations: ["acme-org"],
     entity_tags: [],
     tags: ["design", "ai"],
   },
@@ -317,7 +317,7 @@ export const FIXTURE_HARBOUR_JOBS: EnrichedHarbourJob[] = [
     entity_slug: "colab",
     entity_name: "CoLab Software",
     entity_logo_r2_key: null,
-    affiliations: ["technl", "genesis"],
+    affiliations: ["acme-org", "genesis"],
     entity_tags: [],
     tags: ["typescript"],
   },
@@ -339,7 +339,7 @@ export const FIXTURE_HARBOUR_JOBS: EnrichedHarbourJob[] = [
     entity_slug: "spellbook",
     entity_name: "Spellbook",
     entity_logo_r2_key: null,
-    affiliations: ["technl"],
+    affiliations: ["acme-org"],
     entity_tags: [],
     tags: ["ai"],
   },
@@ -365,21 +365,21 @@ export const FIXTURE_HARBOUR_EVENTS: EnrichedHarbourEvent[] = [
     tags: ["meetup"],
   },
   {
-    event_id: "ev-technl-mixer",
-    event_slug: "technl-winter-mixer",
-    organizer_entity_id: "technl",
-    organizer_name: "techNL",
-    event_title: "techNL Winter Member Mixer",
-    event_description: "Networking evening for techNL member teams.",
+    event_id: "ev-org-mixer",
+    event_slug: "org-winter-mixer",
+    organizer_entity_id: "acme-org",
+    organizer_name: "Acme Org",
+    event_title: "Acme Org Winter Member Mixer",
+    event_description: "Networking evening for member teams.",
     event_location: "Battery Facility, St. John's",
-    event_url: "https://technl.ca/events",
+    event_url: "https://acme.example/events",
     cover_r2_key: null,
     icon_r2_key: null,
     recurrence_rule: null,
     starts_at: FIXTURE_NOW + 86_400_000 * 11,
     ends_at: FIXTURE_NOW + 86_400_000 * 11 + 10_800_000,
     event_status: "published",
-    organizer_slug: "technl",
+    organizer_slug: "acme-org",
     tags: ["networking"],
   },
 ];
@@ -406,7 +406,7 @@ export const FIXTURE_MEMBER_DIRECTORY: Record<
   string,
   { name: string; contact: string }
 > = {
-  "member-alice": { name: "Alice Chen", contact: "alice@technl.ca" },
-  "member-bob": { name: "Bob Walsh", contact: "bob@technl.ca" },
+  "member-alice": { name: "Alice Chen", contact: "alice@acme.example" },
+  "member-bob": { name: "Bob Walsh", contact: "bob@acme.example" },
   "member-jack": { name: "Jack Harrhy", contact: "jack@siliconharbour.dev" },
 };

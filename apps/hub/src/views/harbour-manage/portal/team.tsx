@@ -64,7 +64,7 @@ export function PortalTeamTab(
                   id="pteam-account"
                   name="subject_did"
                   required
-                  placeholder="e.g. sarah.technl.ca"
+                  placeholder="e.g. alex.example.com"
                 />
               </Field>
               <Field id="pteam-role" label="Role">

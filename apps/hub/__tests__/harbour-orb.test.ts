@@ -383,16 +383,6 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   assert.equal(affBody.items[0]?.job_id, "job-1");
   assert.deepEqual(affBody.items[0]?.tags, ["rust"]);
 
-  const resAlias = await router.fetch(
-    new Request("https://siliconharbour.dev/api/jobs?technl=true"),
-  );
-  const aliasBody = (await resAlias.json()) as {
-    count: number;
-    items: Array<{ job_id: string }>;
-  };
-  assert.equal(aliasBody.count, 1);
-  assert.equal(aliasBody.items[0]?.job_id, "job-1");
-
   // Genesis affiliation works identically with zero special-casing
   const resGenesis = await router.fetch(
     new Request("https://siliconharbour.dev/api/jobs?affiliation=genesis"),

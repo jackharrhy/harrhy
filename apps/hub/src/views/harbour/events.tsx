@@ -822,7 +822,7 @@ export function HarbourEventDetailPage(
     const externalUrl = normalizeExternalHref(event.event_url);
     const externalHost = externalUrl ? externalHostname(externalUrl) : null;
 
-    // Resolve comma-separated organizers (e.g. "techNL, Jack Harrhy") to directory links
+    // Resolve comma-separated organizers (e.g. "Org Name, Jack Harrhy") to directory links
     const organizerTokens = (event.organizer_name ?? "")
       .split(",")
       .map((s) => s.trim())

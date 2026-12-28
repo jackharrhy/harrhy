@@ -299,15 +299,13 @@ export function parseBoolParam(raw: string | null): boolean {
 }
 
 /**
- * Resolves `?affiliation=<slug>` uniformly for any affiliated organization entity (TechNL, Genesis, etc.).
- * Keeps `?technl=true` purely as an HTTP-edge alias so the store has zero organization special-casing.
+ * Resolves `?affiliation=<slug>` uniformly for any affiliated organization entity.
  */
 export function resolveAffiliationParam(
   sp: URLSearchParams,
 ): string | undefined {
   const explicit = sp.get("affiliation")?.trim();
   if (explicit) return explicit;
-  if (parseBoolParam(sp.get("technl"))) return "technl";
   return undefined;
 }
 

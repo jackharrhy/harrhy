@@ -696,9 +696,9 @@ export function HarbourApiPage(
               server at{" "}
               <code style="font-family:var(--hui-font-mono)">/mcp</code>.
               Read-only directory tools are open to everyone. Organization
-              moderators (such as techNL) and site admins can also connect with
-              their signed-in account to review jobs and manage scoped listings
-              over MCP, with every action tagged{" "}
+              moderators and site admins can also connect with their signed-in
+              account to review jobs and manage scoped listings over MCP, with
+              every action tagged{" "}
               <strong style="color:var(--hui-ink)">MCP</strong> in the shared
               Activity log.
             </p>

@@ -27,8 +27,8 @@ function buildHarbourPrototypeSnapshot(
   role: HarbourProtoRole,
 ): HarbourManageSnapshot {
   const isSuperadmin = role === "superadmin";
-  const isCoAdmin = role === "technl-coadmin";
-  const isTechNlAdmin = isCoAdmin || role === "technl-admin";
+  const isCoAdmin = role === "org-coadmin";
+  const isOrgAdmin = isCoAdmin || role === "org-admin";
 
   const systemCapabilities: HarbourCapability[] = isSuperadmin
     ? [
@@ -43,11 +43,7 @@ function buildHarbourPrototypeSnapshot(
       ? ["manage_entities", "manage_jobs", "manage_events", "read_analytics"]
       : [];
 
-  const technlScopedEntityIds = [
-    "technl",
-    "company-colab",
-    "company-spellbook",
-  ];
+  const orgScopedEntityIds = ["acme-org", "company-colab", "company-spellbook"];
 
   const capabilities: HarbourActorCapabilities = {
     isSuperadmin,
@@ -59,16 +55,16 @@ function buildHarbourPrototypeSnapshot(
     canManageImports: isSuperadmin,
     canReadAnalytics: isSuperadmin || isCoAdmin,
     adminEntityIds: isSuperadmin
-      ? ["technl", "genesis"]
-      : isTechNlAdmin
-        ? ["technl"]
+      ? ["acme-org", "genesis"]
+      : isOrgAdmin
+        ? ["acme-org"]
         : [],
-    moderatorEntityIds: role === "technl-mod" ? ["technl"] : [],
+    moderatorEntityIds: role === "org-mod" ? ["acme-org"] : [],
     managedEntityIds: isSuperadmin
       ? FIXTURE_HARBOUR_ENTITIES.map((e) => e.entity_id)
       : isCoAdmin
         ? FIXTURE_HARBOUR_ENTITIES.map((e) => e.entity_id)
-        : technlScopedEntityIds,
+        : orgScopedEntityIds,
   };
 
   const managedSet = new Set(capabilities.managedEntityIds);
@@ -76,12 +72,12 @@ function buildHarbourPrototypeSnapshot(
 
   const allRoleTuples: HarbourManageSnapshot["roleTuples"] = [
     {
-      entity_id: "technl",
+      entity_id: "acme-org",
       relation: "admin",
       subject_did: "member-alice",
     },
     {
-      entity_id: "technl",
+      entity_id: "acme-org",
       relation: "moderator",
       subject_did: "member-bob",
     },
@@ -93,13 +89,13 @@ function buildHarbourPrototypeSnapshot(
           {
             capability: "manage_entities",
             subject_type: "entity",
-            subject_id: "technl",
+            subject_id: "acme-org",
             subject_relation: "admin",
           },
           {
             capability: "manage_jobs",
             subject_type: "entity",
-            subject_id: "technl",
+            subject_id: "acme-org",
             subject_relation: "admin",
           },
         ]
@@ -159,7 +155,7 @@ function buildHarbourPrototypeSnapshot(
         action: "moderateJob",
         entity_kind: "job",
         entity_id: "job-4",
-        scope_entity_id: "technl",
+        scope_entity_id: "acme-org",
         before_json: null,
         after_json: null,
         reason: null,
@@ -170,8 +166,8 @@ function buildHarbourPrototypeSnapshot(
         actor_did: "member-jack",
         action: "grantRole",
         entity_kind: "entity",
-        entity_id: "technl",
-        scope_entity_id: "technl",
+        entity_id: "acme-org",
+        scope_entity_id: "acme-org",
         before_json: null,
         after_json: null,
         reason: null,
@@ -205,10 +201,9 @@ export function HarbourManagePrototype(
   return () => {
     const props = handle.props;
     const snapshot = buildHarbourPrototypeSnapshot(props.role);
-    const isPortalRole =
-      props.role === "technl-admin" || props.role === "technl-mod";
+    const isPortalRole = props.role === "org-admin" || props.role === "org-mod";
     const portalEntity = isPortalRole
-      ? snapshot.entities.find((e) => e.entity_id === "technl")
+      ? snapshot.entities.find((e) => e.entity_id === "acme-org")
       : undefined;
     const activeTab = portalEntity
       ? resolveActivePortalTab(props.tab, portalEntity, snapshot)
@@ -223,9 +218,9 @@ export function HarbourManagePrototype(
           options={(
             [
               ["superadmin", "Admin"],
-              ["technl-admin", "techNL Portal"],
-              ["technl-mod", "techNL Mod"],
-              ["technl-coadmin", "Co-Admin"],
+              ["org-admin", "Org Portal"],
+              ["org-mod", "Org Mod"],
+              ["org-coadmin", "Co-Admin"],
             ] as const
           ).map(([id, label]) => ({
             label,
@@ -239,7 +234,7 @@ export function HarbourManagePrototype(
     const actorDid =
       props.role === "superadmin"
         ? "member-jack"
-        : props.role === "technl-mod"
+        : props.role === "org-mod"
           ? "member-bob"
           : "member-alice";
 
@@ -263,9 +258,7 @@ export function HarbourManagePrototype(
         basePath="/prototypes/harbour-manage"
         adminBasePath="/prototypes/harbour-manage?role=superadmin"
         actionPath="/prototypes/harbour-manage"
-        portalHrefForEntity={() =>
-          "/prototypes/harbour-manage?role=technl-admin"
-        }
+        portalHrefForEntity={() => "/prototypes/harbour-manage?role=org-admin"}
         extraQueryParams={{ role: props.role }}
         topRightSlot={roleSwitcher}
         extraNavSections={[

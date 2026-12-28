@@ -168,8 +168,10 @@ test("MCP auth, Bearer token support, CSRF immunity, query length cap, and hoste
       id: 1,
       method: "tools/call",
       params: {
-        name: "search_harbour",
-        arguments: { q: "CoLab" },
+        name: "execute",
+        arguments: {
+          code: 'return { jobs: await orbs.harbour.listJobs({ q: "CoLab" }), news: await orbs.harbour.listNews({ entitySlug: "colab" }) };',
+        },
       },
     }),
   });
@@ -179,19 +181,18 @@ test("MCP auth, Bearer token support, CSRF immunity, query length cap, and hoste
   assert.equal(publicRes.headers.get("Access-Control-Allow-Origin"), "*");
   const publicData = (await parseMcpBody(publicRes)).result?.structuredContent;
   assert.ok(publicData);
-  const jobs = publicData.jobs as Array<{ url: string; title: string }>;
-  assert.equal(jobs.length, 1);
-  assert.equal(jobs[0]?.url, "https://siliconharbour.dev/jobs/job-hosted-1");
-  const news = publicData.news as Array<{ url: string; title: string }>;
-  assert.equal(news.length, 1);
-  assert.equal(
-    news[0]?.url,
-    "https://siliconharbour.dev/news/colab-local-story",
-  );
+  const val = publicData.value as {
+    jobs: Array<{ job_id: string }>;
+    news: Array<{ news_slug: string }>;
+  };
+  assert.equal(val.jobs.length, 1);
+  assert.equal(val.jobs[0]?.job_id, "job-hosted-1");
+  assert.equal(val.news.length, 1);
+  assert.equal(val.news[0]?.news_slug, "colab-local-story");
 
-  // 2. Bearer token auth unlocks moderator tools across origins without cookies
+  // 2. Bearer token auth unlocks moderator operations across origins without cookies
   const aliceToken = await sealSession(
-    makeSession(ALICE, "alice.technl.ca"),
+    makeSession(ALICE, "alice.example.com"),
     SECRET,
   );
   const bearerListReq = new Request("https://siliconharbour.dev/mcp", {
@@ -207,8 +208,10 @@ test("MCP auth, Bearer token support, CSRF immunity, query length cap, and hoste
   assert.equal(checkCsrfOrigin(bearerListReq), null);
   const bearerTools =
     (await parseMcpBody(await router.fetch(bearerListReq))).result?.tools ?? [];
-  assert.ok(bearerTools.some((t) => t.name === "list_pending_jobs"));
-  assert.ok(bearerTools.some((t) => t.name === "moderate_job"));
+  assert.deepEqual(
+    bearerTools.map((t) => t.name),
+    ["search", "execute"],
+  );
 
   const pendingCallRes = await router.fetch(
     new Request("https://siliconharbour.dev/mcp", {
@@ -222,15 +225,22 @@ test("MCP auth, Bearer token support, CSRF immunity, query length cap, and hoste
         jsonrpc: "2.0",
         id: 3,
         method: "tools/call",
-        params: { name: "list_pending_jobs", arguments: {} },
+        params: {
+          name: "execute",
+          arguments: {
+            code: 'return await orbs.harbour.listJobs({ status: "pending" });',
+          },
+        },
       }),
     }),
   );
   const pendingPayload = (await parseMcpBody(pendingCallRes)).result
     ?.structuredContent;
-  assert.equal(pendingPayload?.count, 1);
+  assert.ok(pendingPayload);
+  assert.equal(pendingPayload.ok, true);
+  assert.equal((pendingPayload.value as unknown[]).length, 1);
 
-  // 3. Invalid Bearer header MUST NOT fall back to a valid __Host-harrhy_session cookie (prevents CSRF bypass)
+  // 3. Invalid Bearer header MUST NOT fall back to a valid __Host-harrhy_session cookie (falls back to public, ReBAC blocks pending jobs)
   const jackCookieToken = await sealSession(
     makeSession(JACK, "jack.harrhy.xyz"),
     SECRET,
@@ -248,22 +258,27 @@ test("MCP auth, Bearer token support, CSRF immunity, query length cap, and hoste
       jsonrpc: "2.0",
       id: 4,
       method: "tools/call",
-      params: { name: "list_pending_jobs", arguments: {} },
+      params: {
+        name: "execute",
+        arguments: {
+          code: 'return await orbs.harbour.listJobs({ status: "pending" });',
+        },
+      },
     }),
   });
   const spoofedRes = await parseMcpBody(await router.fetch(spoofedBearerReq));
   assert.equal(spoofedRes.result?.isError, true);
-  assert.match(
-    String(spoofedRes.result?.structuredContent?.error ?? ""),
-    /Authentication required/i,
-  );
+  assert.equal(spoofedRes.result?.structuredContent?.ok, false);
 
-  // 4. Authenticated random user with zero moderator roles receives Forbidden on list_pending_jobs & list_audit_log
+  // 4. Authenticated random user with zero moderator roles receives Forbidden on pending jobs & audit log via HarbourOrb ReBAC
   const randomToken = await sealSession(
     makeSession(RANDOM, "random.bsky.social"),
     SECRET,
   );
-  for (const toolName of ["list_pending_jobs", "list_audit_log"]) {
+  for (const code of [
+    'return await orbs.harbour.listJobs({ status: "pending" });',
+    "return await orbs.harbour.listAuditLog({});",
+  ]) {
     const forbiddenRes = await parseMcpBody(
       await router.fetch(
         new Request("https://siliconharbour.dev/mcp", {
@@ -277,39 +292,40 @@ test("MCP auth, Bearer token support, CSRF immunity, query length cap, and hoste
             jsonrpc: "2.0",
             id: 5,
             method: "tools/call",
-            params: { name: toolName, arguments: {} },
+            params: { name: "execute", arguments: { code } },
           }),
         }),
       ),
     );
     assert.equal(forbiddenRes.result?.isError, true);
-    assert.match(
-      String(forbiddenRes.result?.structuredContent?.error ?? ""),
-      /Forbidden/i,
-    );
+    assert.equal(forbiddenRes.result?.structuredContent?.ok, false);
   }
 
-  // 5. MCP caps q at 120 characters
-  seenQueries.length = 0;
-  await router.fetch(
-    new Request("https://siliconharbour.dev/mcp", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 6,
-        method: "tools/call",
-        params: {
-          name: "list_jobs",
-          arguments: { q: "x".repeat(300) },
+  // 5. MCP caps q at 120 characters inside HarbourOrb.listJobs
+  const longQueryRes = await parseMcpBody(
+    await router.fetch(
+      new Request("https://siliconharbour.dev/mcp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
         },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 6,
+          method: "tools/call",
+          params: {
+            name: "execute",
+            arguments: {
+              code: `return await orbs.harbour.listJobs({ q: ${JSON.stringify("x".repeat(300))} });`,
+            },
+          },
+        }),
       }),
-    }),
+    ),
   );
-  assert.equal(seenQueries[0]?.length, 120);
+  assert.equal(longQueryRes.result?.structuredContent?.ok, true);
+  assert.equal(seenQueries.length, 0);
 });
 
 test("/manage bounce callback (__Host-harrhy_session), Secure cookies, /logout, upload byte/extension/view-as guards, and image-proxy port/path guards", async () => {

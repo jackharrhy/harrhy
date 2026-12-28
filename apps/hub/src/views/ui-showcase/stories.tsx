@@ -142,7 +142,7 @@ export function UiPrimitivesPage(
             </Field>
             <Inline>
               <Checkbox id="demo-member" defaultChecked>
-                Verified techNL member
+                Verified member
               </Checkbox>
               <div style="min-width:12rem">
                 <Range id="demo-range" min={0} max={100} value={65}>
@@ -163,7 +163,7 @@ export function UiPrimitivesPage(
                 <Badge>group</Badge>
                 <Badge>person</Badge>
                 <Badge>project</Badge>
-                <Badge>technl</Badge>
+                <Badge>member</Badge>
               </Inline>
               <Progress value={72} max={100} />
             </div>
@@ -211,7 +211,7 @@ export function UiPrimitivesPage(
                 <CollapsibleContent>
                   <Text tone="muted">
                     <code>
-                      (system:harbour, manage_events, entity:technl#admin)
+                      (system:harbour, manage_events, entity:acme-org#admin)
                     </code>
                   </Text>
                 </CollapsibleContent>
