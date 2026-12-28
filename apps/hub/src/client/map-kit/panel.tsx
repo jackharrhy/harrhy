@@ -1,5 +1,12 @@
 import { Button } from "@harrhy/ui/native";
-import { on, ref, type Handle, type RemixNode } from "remix/component";
+import {
+  createRoot,
+  css,
+  on,
+  ref,
+  type Handle,
+  type RemixNode,
+} from "remix/component";
 import {
   floatPanelStyles,
   floatingDrawerStyles,
@@ -11,6 +18,61 @@ import {
   mapMutedStyles,
   panelToggleBtnStyles,
 } from "../../views/map-kit/styles.ts";
+
+const webGlFallbackOuterStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  height: "100%",
+  width: "100%",
+  padding: "24px",
+  boxSizing: "border-box",
+  background: "var(--hui-canvas, #f2efe9)",
+  color: "var(--hui-ink, #1f2933)",
+  textAlign: "center",
+});
+
+const webGlFallbackCardStyles = css({
+  maxWidth: "420px",
+  padding: "18px 20px",
+  background: "var(--hui-surface, #ffffff)",
+  border: "1px solid var(--hui-border, #d9dde1)",
+  "& strong": {
+    display: "block",
+    marginBottom: "6px",
+    fontSize: "0.9375rem",
+  },
+  "& p": {
+    margin: 0,
+    fontSize: "0.875rem",
+    lineHeight: 1.5,
+    color: "var(--hui-muted, #5f6b76)",
+  },
+});
+
+function WebGlUnavailable(handle: Handle<{ label?: string }>) {
+  return () => {
+    const label = handle.props.label ?? "This interactive map";
+    return (
+      <div role="status" mix={webGlFallbackOuterStyles}>
+        <div mix={webGlFallbackCardStyles}>
+          <strong>WebGL is unavailable</strong>
+          <p>
+            {label} requires WebGL. Enable hardware acceleration or WebGL in
+            your browser settings and reload.
+          </p>
+        </div>
+      </div>
+    );
+  };
+}
+
+export function mountWebGlFallback(
+  container: HTMLElement,
+  label = "This interactive map",
+): void {
+  createRoot(container).render(<WebGlUnavailable label={label} />);
+}
 
 /**
  * Shared floating right-hand drawer shell used across Map Kit apps.

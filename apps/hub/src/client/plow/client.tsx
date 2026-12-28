@@ -9,7 +9,8 @@ import {
   rememberStorage,
 } from "@harrhy/orbit/remix";
 import maplibregl from "maplibre-gl";
-import { isWebGlContextError, renderWebGlFallback } from "../map-kit/map.ts";
+import { isWebGlContextError } from "../map-kit/map.ts";
+import { mountWebGlFallback } from "../map-kit/panel.tsx";
 import maplibreCss from "maplibre-gl/dist/maplibre-gl.css?inline";
 import { ref, type Handle } from "remix/component";
 import type { PlowPublicSource } from "../../plow/sources.ts";
@@ -250,7 +251,7 @@ mountClientRoot(
         });
       } catch (err) {
         if (isWebGlContextError(err)) {
-          renderWebGlFallback(container, "Where the Plow");
+          mountWebGlFallback(container, "Where the Plow");
           return;
         }
         reportClientError(err, { component: "plow-map" });

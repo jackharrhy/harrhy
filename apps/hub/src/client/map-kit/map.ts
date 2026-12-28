@@ -1,6 +1,7 @@
 import maplibregl from "maplibre-gl";
 import maplibreCss from "maplibre-gl/dist/maplibre-gl.css?inline";
 import { MAP_KIT_MAPLIBRE_CSS } from "../../views/map-kit/styles.ts";
+import { mountWebGlFallback } from "./panel.tsx";
 
 const POSITRON_STYLE_URL =
   "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
@@ -19,30 +20,6 @@ export function isWebGlContextError(err: unknown): boolean {
   const msg =
     err instanceof Error ? err.message : typeof err === "string" ? err : "";
   return /webgl|webglcontextcreationerror|GL_VENDOR\s*=\s*Disabled/i.test(msg);
-}
-
-export function renderWebGlFallback(
-  container: HTMLElement,
-  label = "This interactive map",
-): void {
-  const box = document.createElement("div");
-  box.setAttribute("role", "status");
-  box.style.cssText =
-    "display:flex;align-items:center;justify-content:center;height:100%;width:100%;padding:24px;box-sizing:border-box;background:#f2efe9;color:#1f2933;font:14px/1.5 system-ui,-apple-system,sans-serif;text-align:center;";
-  const inner = document.createElement("div");
-  inner.style.cssText =
-    "max-width:420px;padding:18px 20px;background:#ffffff;border:1px solid #d9dde1;";
-  const title = document.createElement("strong");
-  title.textContent = "WebGL is unavailable";
-  title.style.cssText = "display:block;margin-bottom:6px;font-size:15px;";
-  const body = document.createElement("p");
-  body.textContent = `${label} requires WebGL. Enable hardware acceleration or WebGL in your browser settings and reload.`;
-  body.style.cssText = "margin:0;color:#5f6b76;";
-  inner.appendChild(title);
-  inner.appendChild(body);
-  box.appendChild(inner);
-  container.textContent = "";
-  container.appendChild(box);
 }
 
 export function createMapKitMap(
@@ -64,7 +41,7 @@ export function createMapKitMap(
     });
   } catch (err) {
     if (isWebGlContextError(err)) {
-      renderWebGlFallback(container, "map.harrhy.xyz");
+      mountWebGlFallback(container, "map.harrhy.xyz");
       return null;
     }
     throw err;
