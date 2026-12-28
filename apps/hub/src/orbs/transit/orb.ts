@@ -23,6 +23,11 @@ const schedule = defineSchedule<"TransitOrbObject", Store>({
     async routes({ store, log }) {
       log.set({ "plow.bus_routes": (await store.syncRoutes()).routes });
     },
+    async bulletins({ store, log }) {
+      log.set({
+        "plow.bus_bulletins": (await store.syncBulletins()).bulletins,
+      });
+    },
     async archive({ store, log }) {
       log.set({
         "plow.bus_days_archived": (await store.archiveExpiredDays()).length,
@@ -66,6 +71,14 @@ export class TransitOrbObject extends DurableObject<HubEnv> {
 
   async routes() {
     return (await this.storePromise).routes();
+  }
+
+  async bulletins(opts?: {
+    includeHistory?: boolean;
+    sinceMs?: number;
+    untilMs?: number;
+  }) {
+    return (await this.storePromise).bulletins(opts);
   }
 
   async lateness(days: number) {

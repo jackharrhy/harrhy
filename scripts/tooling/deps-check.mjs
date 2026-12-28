@@ -249,7 +249,6 @@ const HUB_DOMAIN_LAYERS = new Set([
   "orbs",
   "plow",
   "fourm",
-  "feeds",
   "fire",
   "api",
   "shared",

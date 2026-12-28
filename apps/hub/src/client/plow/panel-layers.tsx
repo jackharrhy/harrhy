@@ -3,9 +3,15 @@ import { useStore } from "@harrhy/orbit/remix";
 import { Checkbox } from "@harrhy/ui/native";
 import { checkboxLabelStyles } from "@harrhy/ui/recipes";
 import { on, type Handle } from "remix/component";
-import { POWER_BACK, POWER_OUT } from "../../feeds/power.ts";
-import { ALERT_TYPES, PRECIP_KEY, WIND_BANDS } from "../../feeds/weather.ts";
-import { ROAD_EVENT_KINDS, ROAD_LEVELS } from "../../plow/roads.ts";
+import {
+  ALERT_TYPES,
+  POWER_BACK,
+  POWER_OUT,
+  PRECIP_KEY,
+  ROAD_EVENT_KINDS,
+  ROAD_LEVELS,
+  WIND_BANDS,
+} from "../../shared/map-legends.ts";
 import {
   areaGlyph,
   arrowGlyph,

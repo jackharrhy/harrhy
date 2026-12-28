@@ -1,4 +1,4 @@
-import { FEED_USER_AGENT } from "../../feeds/fetch.ts";
+import { FEED_USER_AGENT } from "../../shared/feed-fetch.ts";
 import { jsonResponse } from "@harrhy/orbit/http";
 import { PLOW_ORIGIN } from "../../host-routing.ts";
 import { PLOW_API_GROUPS, PLOW_API_NOTICE } from "../../plow/api-docs.ts";
@@ -6,15 +6,15 @@ import {
   CAMERA_CREDIT,
   CAMERA_TIMEZONE,
   cameraCredit,
-} from "../../feeds/cameras.ts";
-import { SCHOOLS_CREDIT } from "../../feeds/closures.ts";
+} from "../../orbs/cameras/client.ts";
+import { SCHOOLS_CREDIT } from "../../orbs/closures/client.ts";
 import { parseBbox, trailsToFeatureCollection } from "../../plow/coverage.ts";
 import { plowRoutes } from "../../plow/routes.ts";
 import {
   RADAR_KEY_PATTERN,
   RADAR_KEY_PREFIX,
   radarTileSourceUrl,
-} from "../../feeds/weather.ts";
+} from "../../orbs/weather/client.ts";
 import { checkRateLimit, clientRateLimitKey } from "../../shared/rate-limit.ts";
 import { PlowApiPage } from "../../views/api-docs.tsx";
 import { renderHtml } from "../../views/html.ts";

@@ -9,8 +9,8 @@ import { PLOW_API_ENDPOINTS, PLOW_INTERNAL_API } from "../src/plow/api-docs.ts";
 import { plowRoutes } from "../src/plow/routes.ts";
 import type { HubEnv } from "../src/env.ts";
 import { plowLegacyRedirect, resolveHostTarget } from "../src/host-routing.ts";
-import { ROADS_CREDIT } from "../src/plow/roads.ts";
-import { frameKey } from "../src/feeds/cameras.ts";
+import { ROADS_CREDIT } from "../src/orbs/roads/client.ts";
+import { frameKey } from "../src/orbs/cameras/client.ts";
 import { createPublicApiRouter } from "../src/routers/api.tsx";
 import {
   handlePlowRequest,
@@ -46,7 +46,6 @@ test("api.harrhy.xyz serves consolidated REST resources with pagination, uniform
     cameras: client,
     roads: client,
     streets: client,
-    power: client,
     weather: client,
     transit: client,
     closures: client,
@@ -71,11 +70,11 @@ test("api.harrhy.xyz serves consolidated REST resources with pagination, uniform
   assert.match(html, /data-nav-domain="cameras"/);
   assert.match(html, /data-domain-section="cameras"/);
   assert.match(html, /data-notify-domain="cameras"/);
-  assert.match(html, /apps\/hub\/src\/feeds\/cameras\.ts/);
+  assert.match(html, /apps\/hub\/src\/orbs\/cameras\/client\.ts/);
   assert.match(html, /id="api-notify-dialog"/);
   assert.match(html, /scripts only:/);
   assert.match(html, /<code>\/plows\/trails<\/code>/);
-  assert.match(html, /<code>\/power\/outages<\/code>/);
+  assert.doesNotMatch(html, /<code>\/power\/outages<\/code>/);
   assert.doesNotMatch(html, /\/power\/outages\/history/);
 
   // Scripts get JSON catalog grouped by domain
@@ -85,7 +84,7 @@ test("api.harrhy.xyz serves consolidated REST resources with pagination, uniform
   };
   assert.equal(catalog.name, "api.harrhy.xyz");
   assert.equal(catalog.domains.plows["plow-trails"], "/plows/trails");
-  assert.equal(catalog.domains.power["power-outages"], "/power/outages");
+  assert.equal(catalog.domains.power, undefined);
 
   // /llms.txt is readable by browsers
   const llms = await (
@@ -149,33 +148,16 @@ test("api.harrhy.xyz serves consolidated REST resources with pagination, uniform
     "limit",
   );
 
-  // Consolidated /power/outages supports active, ?days=7 history, and ?area=<hex>
-  const powerActive = (await (
-    await apiFetch("/power/outages", { headers: { "User-Agent": CUSTOM_UA } })
-  ).json()) as { mode: string; value: unknown[]; count: number };
-  assert.equal(powerActive.mode, "active");
-  assert.ok(Array.isArray(powerActive.value));
-
-  const powerHist = (await (
-    await apiFetch("/power/outages?days=7", {
-      headers: { "User-Agent": CUSTOM_UA },
-    })
-  ).json()) as { mode: string; days: number; value: unknown[] };
-  assert.equal(powerHist.mode, "history");
-  assert.equal(powerHist.days, 7);
-
-  const powerArea = (await (
-    await apiFetch("/power/outages?area=0123456789abcdef", {
-      headers: { "User-Agent": CUSTOM_UA },
-    })
-  ).json()) as { mode: string; area: string; value: unknown[] };
-  assert.equal(powerArea.mode, "area");
-  assert.equal(powerArea.area, "0123456789abcdef");
-
-  const badArea = await apiFetch("/power/outages?area=not-hex", {
+  // Power outages and NTV cameras are intentionally excluded from public api.harrhy.xyz
+  const powerRes = await apiFetch("/power/outages", {
     headers: { "User-Agent": CUSTOM_UA },
   });
-  assert.equal(badArea.status, 400);
+  assert.equal(powerRes.status, 404);
+
+  const camsRes = (await (
+    await apiFetch("/cameras", { headers: { "User-Agent": CUSTOM_UA } })
+  ).json()) as { value: Array<{ provider: string }> };
+  assert.ok(camsRes.value.every((c) => c.provider !== "ntv"));
 
   // Consolidated /closures supports active and ?days=30 history
   const closuresActive = (await (
@@ -1119,7 +1101,6 @@ test("api.harrhy.xyz POST /mcp exposes generic list_endpoints + call_endpoint ac
     cameras: client,
     roads: client,
     streets: client,
-    power: client,
     weather: client,
     transit: client,
     closures: client,
@@ -1165,13 +1146,13 @@ test("api.harrhy.xyz POST /mcp exposes generic list_endpoints + call_endpoint ac
     jsonrpc: "2.0",
     id: 2,
     method: "tools/call",
-    params: { name: "list_endpoints", arguments: { domain: "power" } },
+    params: { name: "list_endpoints", arguments: { domain: "weather" } },
   });
   assert.equal(endpointsRes.result.isError, undefined);
-  const powerEndpoints = endpointsRes.result.structuredContent
+  const weatherEndpoints = endpointsRes.result.structuredContent
     .endpoints as Array<{ path: string; domain: string }>;
-  assert.equal(powerEndpoints.length, 1);
-  assert.equal(powerEndpoints[0]?.path, "/power/outages");
+  assert.equal(weatherEndpoints.length, 2);
+  assert.equal(weatherEndpoints[0]?.path, "/weather");
 
   const sourcesRes = await postMcp({
     jsonrpc: "2.0",

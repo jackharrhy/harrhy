@@ -14,10 +14,10 @@ import { createPowerStore } from "../src/orbs/power/store.ts";
 import { powerUpstream } from "./plow-power-fixture.ts";
 import { createClosuresStore } from "../src/orbs/closures/store.ts";
 import { closuresUpstream } from "./plow-closures-fixture.ts";
-import { parseFerries } from "../src/feeds/closures.ts";
+import { parseFerries } from "../src/orbs/ferries/client.ts";
 import { createTransitStore } from "../src/orbs/transit/store.ts";
 import { transitUpstream } from "./plow-transit-fixture.ts";
-import { parseWinterRoads, ROADS_CREDIT } from "../src/plow/roads.ts";
+import { parseWinterRoads, ROADS_CREDIT } from "../src/orbs/roads/client.ts";
 import {
   createPlowRouter,
   type PlowClient,
@@ -212,7 +212,8 @@ export async function setup(
     cameraStream: async (id) => {
       const feed = cameras.getCamera(id)?.feed_url;
       if (!feed) return null;
-      const { resolveNtvStream } = await import("../src/feeds/cameras.ts");
+      const { resolveNtvStream } =
+        await import("../src/orbs/cameras/client.ts");
       return resolveNtvStream(feed, cameraUpstream);
     },
     readCameraFrame: async (key) => {

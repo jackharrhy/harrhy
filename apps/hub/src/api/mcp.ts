@@ -20,7 +20,7 @@ const listEndpointsInputSchema = z.object({
     .string()
     .optional()
     .describe(
-      "Optional domain filter (plows, cameras, roads, streets, power, weather, transit, closures, ferries).",
+      "Optional domain filter (plows, cameras, roads, streets, weather, transit, closures, ferries, nl-events, nl-tides, nl-fuel, nl-council, nl-food-inspections).",
     ),
   intent: mcpIntentField,
 });
@@ -30,7 +30,7 @@ const callEndpointInputSchema = z.object({
     .string()
     .min(1)
     .describe(
-      "GET endpoint path starting with '/', e.g. '/power/outages', '/weather/forecast', '/cameras/nl511%3A6', '/plows/vehicles'.",
+      "GET endpoint path starting with '/', e.g. '/weather', '/weather/forecast', '/cameras/nl511%3A6', '/plows/vehicles'.",
     ),
   query: z
     .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
@@ -45,7 +45,7 @@ const PUBLIC_API_MCP_TOOL_DEFS = [
   defineTool({
     name: "list_endpoints",
     description:
-      "Discover all public GET endpoints on api.harrhy.xyz across plows, cameras, roads, streets, power, weather, transit, closures, and ferries, along with their parameters.",
+      "Discover all public GET endpoints on api.harrhy.xyz across plows, cameras, roads, streets, weather, transit, closures, ferries, and NL civic feeds, along with their parameters.",
     annotations: MCP_READ_ONLY_ANNOTATIONS,
     input: listEndpointsInputSchema,
   }),

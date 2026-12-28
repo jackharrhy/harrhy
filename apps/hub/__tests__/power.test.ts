@@ -7,7 +7,7 @@ import {
   parseAreas,
   parseObjectIds,
   parseOutages,
-} from "../src/feeds/power.ts";
+} from "../src/orbs/power/client.ts";
 import { setup } from "./plow-fixture.ts";
 import {
   areaFeatures,

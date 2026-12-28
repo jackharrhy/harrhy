@@ -1,4 +1,4 @@
-import { type ArchiveBucket } from "../src/feeds/fetch.ts";
+import { type ArchiveBucket } from "../src/shared/feed-fetch.ts";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";

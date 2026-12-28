@@ -4,6 +4,12 @@ import HarrhyFormal.Data.Telemetry
 import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.Plow
 import HarrhyFormal.Data.Transit
+import HarrhyFormal.Data.Marine
+import HarrhyFormal.Data.Fuel
+import HarrhyFormal.Data.Council
+import HarrhyFormal.Data.Food
+import HarrhyFormal.Data.Roads
+import HarrhyFormal.Data.Ferries
 import HarrhyFormal.Data.Closures
 import HarrhyFormal.Data.Power
 import HarrhyFormal.Data.Streets

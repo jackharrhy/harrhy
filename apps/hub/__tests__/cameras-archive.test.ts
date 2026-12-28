@@ -9,13 +9,13 @@ import {
   ARCHIVE_THIN_AFTER_MS,
   cameraLocalDay,
   frameKey,
-} from "../src/feeds/cameras.ts";
+} from "../src/orbs/cameras/client.ts";
 import { cameraFrames } from "../src/orbs/camera-schema.gen.ts";
 import {
   extractAnnexBKeyframeFromTs,
   extractHlsKeyframe,
   parseM3u8,
-} from "../src/feeds/hls-keyframe.ts";
+} from "../src/orbs/cameras/hls-keyframe.ts";
 import { createCameraStore } from "../src/orbs/cameras/store.ts";
 import { setup } from "./plow-fixture.ts";
 

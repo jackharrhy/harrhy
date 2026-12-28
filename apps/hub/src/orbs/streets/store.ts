@@ -1,4 +1,4 @@
-import { FEED_USER_AGENT, type FeedFetch } from "../../feeds/fetch.ts";
+import { FEED_USER_AGENT, type FeedFetch } from "../../shared/feed-fetch.ts";
 import { and, desc, eq, gte, lt, max, sql } from "drizzle-orm";
 import {
   createOperatorAuthorize,
@@ -26,7 +26,7 @@ import {
   STREETS_CREDIT,
   type StreetIndex,
   type StreetSegment,
-} from "../../feeds/streets.ts";
+} from "./client.ts";
 import {
   snowRemovalNotices,
   snowRemovalStreets,

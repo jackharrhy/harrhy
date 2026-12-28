@@ -135,6 +135,30 @@
         "id": "ext:stjohns_gis"
       },
       {
+        "tier": "external",
+        "sqliteScope": null,
+        "label": "CHS IWLS Tides & SmartAtlantic ERDDAP Buoys",
+        "id": "ext:marine"
+      },
+      {
+        "tier": "external",
+        "sqliteScope": null,
+        "label": "NL Public Utilities Board (Regulated Fuel Prices)",
+        "id": "ext:pub_nl"
+      },
+      {
+        "tier": "external",
+        "sqliteScope": null,
+        "label": "City of St. John's eSCRIBE Council Calendar",
+        "id": "ext:stjohns_council"
+      },
+      {
+        "tier": "external",
+        "sqliteScope": null,
+        "label": "Service NL Public Food Inspections",
+        "id": "ext:gov_nl"
+      },
+      {
         "tier": "orb",
         "sqliteScope": "per-site DO SQLite",
         "label": "SiteOrb (TeaCMS)",
@@ -235,6 +259,42 @@
         "sqliteScope": "singleton DO SQLite",
         "label": "TransitOrb (Metrobus Positions + History)",
         "id": "do:TransitOrbObject"
+      },
+      {
+        "tier": "orb",
+        "sqliteScope": "singleton DO SQLite",
+        "label": "MarineOrb (CHS Tides + SmartAtlantic Buoys)",
+        "id": "do:MarineOrbObject"
+      },
+      {
+        "tier": "orb",
+        "sqliteScope": "singleton DO SQLite",
+        "label": "FuelOrb (NL PUB Regulated Fuel Prices)",
+        "id": "do:FuelOrbObject"
+      },
+      {
+        "tier": "orb",
+        "sqliteScope": "singleton DO SQLite",
+        "label": "CouncilOrb (St. John's City Council)",
+        "id": "do:CouncilOrbObject"
+      },
+      {
+        "tier": "orb",
+        "sqliteScope": "singleton DO SQLite",
+        "label": "FoodOrb (Service NL Food Inspections)",
+        "id": "do:FoodOrbObject"
+      },
+      {
+        "tier": "orb",
+        "sqliteScope": "singleton DO SQLite",
+        "label": "RoadsOrb (511 NL Road Conditions + Events)",
+        "id": "do:RoadsOrbObject"
+      },
+      {
+        "tier": "orb",
+        "sqliteScope": "singleton DO SQLite",
+        "label": "FerriesOrb (511 NL Provincial Ferries)",
+        "id": "do:FerriesOrbObject"
       },
       {
         "tier": "orb",
@@ -539,6 +599,84 @@
         "from": "do:TransitOrbObject"
       },
       {
+        "to": "do:MarineOrbObject",
+        "protocol": "do_rpc",
+        "label": "Harbour tides & SmartAtlantic ocean buoys",
+        "from": "hub"
+      },
+      {
+        "to": "ext:marine",
+        "protocol": "http",
+        "label": "CHS IWLS & SmartAtlantic ERDDAP polling",
+        "from": "do:MarineOrbObject"
+      },
+      {
+        "to": "r2:plow_archives",
+        "protocol": "r2",
+        "label": "Daily gzipped NDJSON tide & buoy archives",
+        "from": "do:MarineOrbObject"
+      },
+      {
+        "to": "do:FuelOrbObject",
+        "protocol": "do_rpc",
+        "label": "NL PUB regulated fuel prices & history",
+        "from": "hub"
+      },
+      {
+        "to": "ext:pub_nl",
+        "protocol": "http",
+        "label": "PUB fuel price polling",
+        "from": "do:FuelOrbObject"
+      },
+      {
+        "to": "do:CouncilOrbObject",
+        "protocol": "do_rpc",
+        "label": "St. John's City Council meetings & agendas",
+        "from": "hub"
+      },
+      {
+        "to": "ext:stjohns_council",
+        "protocol": "http",
+        "label": "eSCRIBE meeting calendar polling",
+        "from": "do:CouncilOrbObject"
+      },
+      {
+        "to": "do:FoodOrbObject",
+        "protocol": "do_rpc",
+        "label": "Service NL food premises inspections",
+        "from": "hub"
+      },
+      {
+        "to": "ext:gov_nl",
+        "protocol": "http",
+        "label": "Service NL inspection listing polling",
+        "from": "do:FoodOrbObject"
+      },
+      {
+        "to": "do:RoadsOrbObject",
+        "protocol": "do_rpc",
+        "label": "511 NL road conditions & events with span history",
+        "from": "hub"
+      },
+      {
+        "to": "ext:nl511",
+        "protocol": "http",
+        "label": "511 NL winter roads & events polling",
+        "from": "do:RoadsOrbObject"
+      },
+      {
+        "to": "do:FerriesOrbObject",
+        "protocol": "do_rpc",
+        "label": "511 NL provincial ferry statuses & history",
+        "from": "hub"
+      },
+      {
+        "to": "ext:nl511",
+        "protocol": "http",
+        "label": "511 NL ferry terminals polling",
+        "from": "do:FerriesOrbObject"
+      },
+      {
         "to": "do:FourmOrbObject",
         "protocol": "do_rpc",
         "label": "Members, profiles, pages, forum, chat, invites",
@@ -618,6 +756,42 @@
       },
       {
         "to": "do:TransitOrbObject",
+        "protocol": "do_rpc",
+        "label": "Watchdog arms its alarm",
+        "from": "do:PlowOrbObject"
+      },
+      {
+        "to": "do:MarineOrbObject",
+        "protocol": "do_rpc",
+        "label": "Watchdog arms its alarm",
+        "from": "do:PlowOrbObject"
+      },
+      {
+        "to": "do:FuelOrbObject",
+        "protocol": "do_rpc",
+        "label": "Watchdog arms its alarm",
+        "from": "do:PlowOrbObject"
+      },
+      {
+        "to": "do:CouncilOrbObject",
+        "protocol": "do_rpc",
+        "label": "Watchdog arms its alarm",
+        "from": "do:PlowOrbObject"
+      },
+      {
+        "to": "do:FoodOrbObject",
+        "protocol": "do_rpc",
+        "label": "Watchdog arms its alarm",
+        "from": "do:PlowOrbObject"
+      },
+      {
+        "to": "do:RoadsOrbObject",
+        "protocol": "do_rpc",
+        "label": "Watchdog arms its alarm",
+        "from": "do:PlowOrbObject"
+      },
+      {
+        "to": "do:FerriesOrbObject",
         "protocol": "do_rpc",
         "label": "Watchdog arms its alarm",
         "from": "do:PlowOrbObject"
@@ -5022,6 +5196,1038 @@
           "sqlType": "integer",
           "notNull": true,
           "name": "archived_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "busBulletins",
+      "pk": ["bulletin_id", "first_seen_at"],
+      "name": "bus_bulletins",
+      "indexes": [{ "name": "idx_bus_bulletins_gone", "columns": ["gone_at"] }],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "bulletin_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "first_seen_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "last_seen_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "gone_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "content_hash",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "title",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "updated_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "body",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "url",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "tideStations",
+      "pk": ["station_code"],
+      "name": "tide_stations",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "station_code",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "station_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "name",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": true,
+          "name": "lat",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": true,
+          "name": "lon",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "latest_meters",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "latest_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "trend",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "extremes_json",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "updated_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "tideObs",
+      "pk": ["station_code", "observed_at"],
+      "name": "tide_obs",
+      "indexes": [{ "name": "idx_tide_obs_at", "columns": ["observed_at"] }],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "station_code",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "observed_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": true,
+          "name": "meters",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "buoys",
+      "pk": ["buoy_id"],
+      "name": "buoys",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "buoy_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "name",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": true,
+          "name": "lat",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": true,
+          "name": "lon",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "observed_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "wave_ht_sig_m",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "wave_ht_max_m",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "wave_dir_deg",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "curr_spd_ms",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "curr_dir_deg",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "wind_spd_ms",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "wind_dir_deg",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "surface_temp_c",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "air_temp_c",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "url",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "updated_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "buoyObs",
+      "pk": ["buoy_id", "observed_at"],
+      "name": "buoy_obs",
+      "indexes": [{ "name": "idx_buoy_obs_at", "columns": ["observed_at"] }],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "buoy_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "observed_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "wave_ht_sig_m",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "wave_ht_max_m",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "wave_dir_deg",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "curr_spd_ms",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "curr_dir_deg",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "wind_spd_ms",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "wind_dir_deg",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "surface_temp_c",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "air_temp_c",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": ["r2_key"],
+      "tsIdent": "marineArchives",
+      "pk": ["stream", "archive_day"],
+      "name": "marine_archives",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "stream",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "archive_day",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "r2_key",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "row_count",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "archived_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "fuelPrices",
+      "pk": ["effective_date", "product_id"],
+      "name": "fuel_prices",
+      "indexes": [
+        { "name": "idx_fuel_prices_observed", "columns": ["observed_at"] },
+        { "name": "idx_fuel_prices_date", "columns": ["effective_date"] }
+      ],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "effective_date",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "product_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "label",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "zone",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": true,
+          "name": "cents_per_litre",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "excludes_taxes",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "pdf_url",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "observed_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "councilMeetings",
+      "pk": ["meeting_id", "first_seen_at"],
+      "name": "council_meetings",
+      "indexes": [
+        { "name": "idx_council_meetings_start", "columns": ["start_at"] },
+        {
+          "name": "idx_council_meetings_gone",
+          "columns": ["gone_at", "start_at"]
+        }
+      ],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "meeting_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "first_seen_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "last_seen_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "gone_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "content_hash",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "title",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "meeting_type",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "start_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "end_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "location",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "has_agenda",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "url",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": true,
+          "name": "lat",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": true,
+          "name": "lon",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "foodInspections",
+      "pk": ["report_id"],
+      "name": "food_inspections",
+      "indexes": [
+        { "name": "idx_food_inspections_region", "columns": ["region"] },
+        { "name": "idx_food_inspections_seen", "columns": ["first_seen_at"] }
+      ],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "report_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "name",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "location",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "region",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "report_url",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "lat",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": false,
+          "name": "lon",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "first_seen_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "roadConditions",
+      "pk": ["segment_id", "first_seen_at"],
+      "name": "road_conditions",
+      "indexes": [
+        { "name": "idx_road_conditions_gone", "columns": ["gone_at"] },
+        { "name": "idx_road_conditions_seen", "columns": ["last_seen_at"] }
+      ],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "segment_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "first_seen_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "last_seen_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "gone_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "content_hash",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "roadway",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "location",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "area",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "condition",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "level",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "secondary_json",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "visibility",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "updated_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "coordinates_json",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "roadEvents",
+      "pk": ["event_id", "first_seen_at"],
+      "name": "road_events",
+      "indexes": [
+        { "name": "idx_road_events_gone", "columns": ["gone_at"] },
+        { "name": "idx_road_events_seen", "columns": ["last_seen_at"] }
+      ],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "event_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "first_seen_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "last_seen_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "gone_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "content_hash",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "kind",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "subtype",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "roadway",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "description",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "comment",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "severity",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "closure",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "starts_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "ends_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "updated_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": true,
+          "name": "lng",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": true,
+          "name": "lat",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "ferryStatuses",
+      "pk": ["terminal_id", "first_seen_at"],
+      "name": "ferry_statuses",
+      "indexes": [
+        { "name": "idx_ferry_statuses_gone", "columns": ["gone_at"] },
+        { "name": "idx_ferry_statuses_seen", "columns": ["last_seen_at"] }
+      ],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "terminal_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "first_seen_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "last_seen_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "gone_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "content_hash",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "port",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "service",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "status",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "level",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "details",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "updated_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "schedule_url",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": true,
+          "name": "lng",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": true,
+          "name": "lat",
           "defaultVal": null
         }
       ]
@@ -11443,11 +12649,1094 @@
               "defaultVal": null
             }
           ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "busBulletins",
+          "pk": ["bulletin_id", "first_seen_at"],
+          "name": "bus_bulletins",
+          "indexes": [
+            { "name": "idx_bus_bulletins_gone", "columns": ["gone_at"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "bulletin_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "last_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "gone_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "content_hash",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "title",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "updated_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "body",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "url",
+              "defaultVal": null
+            }
+          ]
         }
       ],
       "sourceModule": "Transit",
       "relations": [],
       "id": "transit"
+    },
+    {
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "tideStations",
+          "pk": ["station_code"],
+          "name": "tide_stations",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "station_code",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "station_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lat",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lon",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "latest_meters",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "latest_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "trend",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "extremes_json",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "tideObs",
+          "pk": ["station_code", "observed_at"],
+          "name": "tide_obs",
+          "indexes": [
+            { "name": "idx_tide_obs_at", "columns": ["observed_at"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "station_code",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "observed_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "meters",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "buoys",
+          "pk": ["buoy_id"],
+          "name": "buoys",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "buoy_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lat",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lon",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "observed_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wave_ht_sig_m",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wave_ht_max_m",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wave_dir_deg",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "curr_spd_ms",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "curr_dir_deg",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wind_spd_ms",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wind_dir_deg",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "surface_temp_c",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "air_temp_c",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "url",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "buoyObs",
+          "pk": ["buoy_id", "observed_at"],
+          "name": "buoy_obs",
+          "indexes": [
+            { "name": "idx_buoy_obs_at", "columns": ["observed_at"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "buoy_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "observed_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wave_ht_sig_m",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wave_ht_max_m",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wave_dir_deg",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "curr_spd_ms",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "curr_dir_deg",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wind_spd_ms",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wind_dir_deg",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "surface_temp_c",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "air_temp_c",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": ["r2_key"],
+          "tsIdent": "marineArchives",
+          "pk": ["stream", "archive_day"],
+          "name": "marine_archives",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "stream",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "archive_day",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "r2_key",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "row_count",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "archived_at",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "sourceModule": "Marine",
+      "relations": [],
+      "id": "marine"
+    },
+    {
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "fuelPrices",
+          "pk": ["effective_date", "product_id"],
+          "name": "fuel_prices",
+          "indexes": [
+            { "name": "idx_fuel_prices_observed", "columns": ["observed_at"] },
+            { "name": "idx_fuel_prices_date", "columns": ["effective_date"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "effective_date",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "product_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "label",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "zone",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "cents_per_litre",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "excludes_taxes",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "pdf_url",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "observed_at",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "sourceModule": "Fuel",
+      "relations": [],
+      "id": "fuel"
+    },
+    {
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "councilMeetings",
+          "pk": ["meeting_id", "first_seen_at"],
+          "name": "council_meetings",
+          "indexes": [
+            { "name": "idx_council_meetings_start", "columns": ["start_at"] },
+            {
+              "name": "idx_council_meetings_gone",
+              "columns": ["gone_at", "start_at"]
+            }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "meeting_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "last_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "gone_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "content_hash",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "title",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "meeting_type",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "start_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "end_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "location",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "has_agenda",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "url",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lat",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lon",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "sourceModule": "Council",
+      "relations": [],
+      "id": "council"
+    },
+    {
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "foodInspections",
+          "pk": ["report_id"],
+          "name": "food_inspections",
+          "indexes": [
+            { "name": "idx_food_inspections_region", "columns": ["region"] },
+            {
+              "name": "idx_food_inspections_seen",
+              "columns": ["first_seen_at"]
+            }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "report_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "location",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "region",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "report_url",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "lat",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "lon",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_seen_at",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "sourceModule": "Food",
+      "relations": [],
+      "id": "food"
+    },
+    {
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "roadConditions",
+          "pk": ["segment_id", "first_seen_at"],
+          "name": "road_conditions",
+          "indexes": [
+            { "name": "idx_road_conditions_gone", "columns": ["gone_at"] },
+            { "name": "idx_road_conditions_seen", "columns": ["last_seen_at"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "segment_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "last_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "gone_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "content_hash",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "roadway",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "location",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "area",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "condition",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "level",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "secondary_json",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "visibility",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "updated_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "coordinates_json",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "roadEvents",
+          "pk": ["event_id", "first_seen_at"],
+          "name": "road_events",
+          "indexes": [
+            { "name": "idx_road_events_gone", "columns": ["gone_at"] },
+            { "name": "idx_road_events_seen", "columns": ["last_seen_at"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "event_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "last_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "gone_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "content_hash",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "kind",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "subtype",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "roadway",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "description",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "comment",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "severity",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "closure",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "starts_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "ends_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "updated_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lng",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lat",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "sourceModule": "Roads",
+      "relations": [],
+      "id": "roads"
+    },
+    {
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "ferryStatuses",
+          "pk": ["terminal_id", "first_seen_at"],
+          "name": "ferry_statuses",
+          "indexes": [
+            { "name": "idx_ferry_statuses_gone", "columns": ["gone_at"] },
+            { "name": "idx_ferry_statuses_seen", "columns": ["last_seen_at"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "terminal_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "last_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "gone_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "content_hash",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "port",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "service",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "status",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "level",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "details",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "updated_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "schedule_url",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lng",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lat",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "sourceModule": "Ferries",
+      "relations": [],
+      "id": "ferries"
     },
     {
       "tables": [
@@ -19704,6 +21993,80 @@
               "defaultVal": null
             }
           ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "busBulletins",
+          "pk": ["bulletin_id", "first_seen_at"],
+          "name": "bus_bulletins",
+          "indexes": [
+            { "name": "idx_bus_bulletins_gone", "columns": ["gone_at"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "bulletin_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "last_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "gone_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "content_hash",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "title",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "updated_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "body",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "url",
+              "defaultVal": null
+            }
+          ]
         }
       ],
       "stubFn": "getTransitStub",
@@ -19727,6 +22090,12 @@
           "calls": "ext:metrobus"
         },
         {
+          "name": "bulletins",
+          "minIntervalMs": 0,
+          "everyMs": 900000,
+          "calls": "ext:metrobus"
+        },
+        {
           "name": "archive",
           "minIntervalMs": 0,
           "everyMs": 21600000,
@@ -19740,6 +22109,1177 @@
       "className": "TransitOrbObject",
       "callable": true,
       "binding": "TRANSIT_ORBS"
+    },
+    {
+      "worker": "hub",
+      "watchdog": true,
+      "tsModule": "./orbs/marine/index.ts",
+      "tickMs": 900000,
+      "telemetryId": "marine",
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "tideStations",
+          "pk": ["station_code"],
+          "name": "tide_stations",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "station_code",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "station_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lat",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lon",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "latest_meters",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "latest_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "trend",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "extremes_json",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "tideObs",
+          "pk": ["station_code", "observed_at"],
+          "name": "tide_obs",
+          "indexes": [
+            { "name": "idx_tide_obs_at", "columns": ["observed_at"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "station_code",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "observed_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "meters",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "buoys",
+          "pk": ["buoy_id"],
+          "name": "buoys",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "buoy_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lat",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lon",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "observed_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wave_ht_sig_m",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wave_ht_max_m",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wave_dir_deg",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "curr_spd_ms",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "curr_dir_deg",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wind_spd_ms",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wind_dir_deg",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "surface_temp_c",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "air_temp_c",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "url",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "buoyObs",
+          "pk": ["buoy_id", "observed_at"],
+          "name": "buoy_obs",
+          "indexes": [
+            { "name": "idx_buoy_obs_at", "columns": ["observed_at"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "buoy_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "observed_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wave_ht_sig_m",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wave_ht_max_m",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wave_dir_deg",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "curr_spd_ms",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "curr_dir_deg",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wind_spd_ms",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "wind_dir_deg",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "surface_temp_c",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "air_temp_c",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": ["r2_key"],
+          "tsIdent": "marineArchives",
+          "pk": ["stream", "archive_day"],
+          "name": "marine_archives",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "stream",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "archive_day",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "r2_key",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "row_count",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "archived_at",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "stubFn": "getMarineStub",
+      "sqliteScope": "singleton DO SQLite",
+      "schedule": "jobs",
+      "relations": [],
+      "pluginId": null,
+      "nodeId": "do:MarineOrbObject",
+      "label": "MarineOrb (CHS Tides + SmartAtlantic Buoys)",
+      "jobs": [
+        {
+          "name": "tides",
+          "minIntervalMs": 0,
+          "everyMs": 900000,
+          "calls": "ext:marine"
+        },
+        {
+          "name": "buoys",
+          "minIntervalMs": 0,
+          "everyMs": 1800000,
+          "calls": "ext:marine"
+        },
+        {
+          "name": "archive",
+          "minIntervalMs": 0,
+          "everyMs": 21600000,
+          "calls": null
+        }
+      ],
+      "instancing": { "name": "marine", "kind": "singleton" },
+      "doc": "Polls CHS IWLS harbour tides and SmartAtlantic ERDDAP ocean buoys, keeping 14-day hot SQLite observations and daily gzipped NDJSON archives in R2.",
+      "cliCommand": null,
+      "cliAliases": [],
+      "className": "MarineOrbObject",
+      "callable": true,
+      "binding": "MARINE_ORBS"
+    },
+    {
+      "worker": "hub",
+      "watchdog": true,
+      "tsModule": "./orbs/fuel/index.ts",
+      "tickMs": 21600000,
+      "telemetryId": "fuel",
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "fuelPrices",
+          "pk": ["effective_date", "product_id"],
+          "name": "fuel_prices",
+          "indexes": [
+            { "name": "idx_fuel_prices_observed", "columns": ["observed_at"] },
+            { "name": "idx_fuel_prices_date", "columns": ["effective_date"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "effective_date",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "product_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "label",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "zone",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "cents_per_litre",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "excludes_taxes",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "pdf_url",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "observed_at",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "stubFn": "getFuelStub",
+      "sqliteScope": "singleton DO SQLite",
+      "schedule": "jobs",
+      "relations": [],
+      "pluginId": null,
+      "nodeId": "do:FuelOrbObject",
+      "label": "FuelOrb (NL PUB Regulated Fuel Prices)",
+      "jobs": [
+        {
+          "name": "poll",
+          "minIntervalMs": 0,
+          "everyMs": 21600000,
+          "calls": "ext:pub_nl"
+        }
+      ],
+      "instancing": { "name": "fuel", "kind": "singleton" },
+      "doc": "Polls NL Public Utilities Board weekly maximum petroleum prices and retains the complete historical price series in SQLite.",
+      "cliCommand": null,
+      "cliAliases": [],
+      "className": "FuelOrbObject",
+      "callable": true,
+      "binding": "FUEL_ORBS"
+    },
+    {
+      "worker": "hub",
+      "watchdog": true,
+      "tsModule": "./orbs/council/index.ts",
+      "tickMs": 21600000,
+      "telemetryId": "council",
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "councilMeetings",
+          "pk": ["meeting_id", "first_seen_at"],
+          "name": "council_meetings",
+          "indexes": [
+            { "name": "idx_council_meetings_start", "columns": ["start_at"] },
+            {
+              "name": "idx_council_meetings_gone",
+              "columns": ["gone_at", "start_at"]
+            }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "meeting_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "last_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "gone_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "content_hash",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "title",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "meeting_type",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "start_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "end_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "location",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "has_agenda",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "url",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lat",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lon",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "stubFn": "getCouncilStub",
+      "sqliteScope": "singleton DO SQLite",
+      "schedule": "jobs",
+      "relations": [],
+      "pluginId": null,
+      "nodeId": "do:CouncilOrbObject",
+      "label": "CouncilOrb (St. John's City Council)",
+      "jobs": [
+        {
+          "name": "poll",
+          "minIntervalMs": 0,
+          "everyMs": 21600000,
+          "calls": "ext:stjohns_council"
+        }
+      ],
+      "instancing": { "name": "council", "kind": "singleton" },
+      "doc": "Polls St. John's City Council meetings and agenda metadata from eSCRIBE and retains historical meeting records in SQLite.",
+      "cliCommand": null,
+      "cliAliases": [],
+      "className": "CouncilOrbObject",
+      "callable": true,
+      "binding": "COUNCIL_ORBS"
+    },
+    {
+      "worker": "hub",
+      "watchdog": true,
+      "tsModule": "./orbs/food/index.ts",
+      "tickMs": 86400000,
+      "telemetryId": "food",
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "foodInspections",
+          "pk": ["report_id"],
+          "name": "food_inspections",
+          "indexes": [
+            { "name": "idx_food_inspections_region", "columns": ["region"] },
+            {
+              "name": "idx_food_inspections_seen",
+              "columns": ["first_seen_at"]
+            }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "report_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "location",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "region",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "report_url",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "lat",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": false,
+              "name": "lon",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_seen_at",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "stubFn": "getFoodStub",
+      "sqliteScope": "singleton DO SQLite",
+      "schedule": "jobs",
+      "relations": [],
+      "pluginId": null,
+      "nodeId": "do:FoodOrbObject",
+      "label": "FoodOrb (Service NL Food Inspections)",
+      "jobs": [
+        {
+          "name": "poll",
+          "minIntervalMs": 0,
+          "everyMs": 86400000,
+          "calls": "ext:gov_nl"
+        }
+      ],
+      "instancing": { "name": "food", "kind": "singleton" },
+      "doc": "Polls Service NL public food premises inspection report metadata and retains an indexed archive in SQLite.",
+      "cliCommand": null,
+      "cliAliases": [],
+      "className": "FoodOrbObject",
+      "callable": true,
+      "binding": "FOOD_ORBS"
+    },
+    {
+      "worker": "hub",
+      "watchdog": true,
+      "tsModule": "./orbs/roads/index.ts",
+      "tickMs": 300000,
+      "telemetryId": "roads",
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "roadConditions",
+          "pk": ["segment_id", "first_seen_at"],
+          "name": "road_conditions",
+          "indexes": [
+            { "name": "idx_road_conditions_gone", "columns": ["gone_at"] },
+            { "name": "idx_road_conditions_seen", "columns": ["last_seen_at"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "segment_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "last_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "gone_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "content_hash",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "roadway",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "location",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "area",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "condition",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "level",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "secondary_json",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "visibility",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "updated_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "coordinates_json",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "roadEvents",
+          "pk": ["event_id", "first_seen_at"],
+          "name": "road_events",
+          "indexes": [
+            { "name": "idx_road_events_gone", "columns": ["gone_at"] },
+            { "name": "idx_road_events_seen", "columns": ["last_seen_at"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "event_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "last_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "gone_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "content_hash",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "kind",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "subtype",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "roadway",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "description",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "comment",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "severity",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "closure",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "starts_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "ends_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "updated_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lng",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lat",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "stubFn": "getRoadsStub",
+      "sqliteScope": "singleton DO SQLite",
+      "schedule": "jobs",
+      "relations": [],
+      "pluginId": null,
+      "nodeId": "do:RoadsOrbObject",
+      "label": "RoadsOrb (511 NL Road Conditions + Events)",
+      "jobs": [
+        {
+          "name": "conditions",
+          "minIntervalMs": 0,
+          "everyMs": 300000,
+          "calls": "ext:nl511"
+        },
+        {
+          "name": "events",
+          "minIntervalMs": 0,
+          "everyMs": 300000,
+          "calls": "ext:nl511"
+        }
+      ],
+      "instancing": { "name": "roads", "kind": "singleton" },
+      "doc": "Polls 511 NL winter highway conditions and road events with state-change / appearance-span history in SQLite.",
+      "cliCommand": null,
+      "cliAliases": [],
+      "className": "RoadsOrbObject",
+      "callable": true,
+      "binding": "ROADS_ORBS"
+    },
+    {
+      "worker": "hub",
+      "watchdog": true,
+      "tsModule": "./orbs/ferries/index.ts",
+      "tickMs": 300000,
+      "telemetryId": "ferries",
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "ferryStatuses",
+          "pk": ["terminal_id", "first_seen_at"],
+          "name": "ferry_statuses",
+          "indexes": [
+            { "name": "idx_ferry_statuses_gone", "columns": ["gone_at"] },
+            { "name": "idx_ferry_statuses_seen", "columns": ["last_seen_at"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "terminal_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "last_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "gone_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "content_hash",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "port",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "service",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "status",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "level",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "details",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "updated_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "schedule_url",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lng",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "lat",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "stubFn": "getFerriesStub",
+      "sqliteScope": "singleton DO SQLite",
+      "schedule": "jobs",
+      "relations": [],
+      "pluginId": null,
+      "nodeId": "do:FerriesOrbObject",
+      "label": "FerriesOrb (511 NL Provincial Ferries)",
+      "jobs": [
+        {
+          "name": "poll",
+          "minIntervalMs": 0,
+          "everyMs": 300000,
+          "calls": "ext:nl511"
+        }
+      ],
+      "instancing": { "name": "ferries", "kind": "singleton" },
+      "doc": "Polls 511 NL provincial ferry terminal statuses with status-change span history in SQLite.",
+      "cliCommand": null,
+      "cliAliases": [],
+      "className": "FerriesOrbObject",
+      "callable": true,
+      "binding": "FERRIES_ORBS"
     },
     {
       "worker": "hub",

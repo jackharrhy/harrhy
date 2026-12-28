@@ -178,3 +178,58 @@ export function parseHistoryDays(
   }
   return days;
 }
+
+export function parseTimeRange(
+  url: URL,
+  nowMs: number,
+  maxDays: number,
+): { readonly sinceMs: number; readonly untilMs: number } | null | Response {
+  const explicitDays = parseOptionalIntParam(url, "days", 1, maxDays);
+  if (explicitDays instanceof Response) return explicitDays;
+
+  const rawSince = url.searchParams.get("since");
+  const rawUntil = url.searchParams.get("until");
+  const hasSince = rawSince !== null && rawSince.trim() !== "";
+  const hasUntil = rawUntil !== null && rawUntil.trim() !== "";
+
+  if (explicitDays === null && !hasSince && !hasUntil) return null;
+
+  const untilMs = hasUntil ? parseTimestamp(rawUntil) : nowMs;
+  if (untilMs === null) {
+    return apiError(
+      "InvalidParameter",
+      "until must be an ISO 8601 timestamp or epoch ms",
+      400,
+      "until",
+    );
+  }
+
+  const sinceMs = hasSince
+    ? parseTimestamp(rawSince)
+    : untilMs - (explicitDays ?? 7) * 86_400_000;
+  if (sinceMs === null) {
+    return apiError(
+      "InvalidParameter",
+      "since must be an ISO 8601 timestamp or epoch ms",
+      400,
+      "since",
+    );
+  }
+  if (sinceMs > untilMs) {
+    return apiError(
+      "InvalidParameter",
+      "until must be a valid timestamp >= since",
+      400,
+      "until",
+    );
+  }
+  if (untilMs - sinceMs > maxDays * 86_400_000) {
+    return apiError(
+      "InvalidParameter",
+      `time window cannot exceed ${maxDays} days`,
+      400,
+      "since",
+    );
+  }
+  return { sinceMs, untilMs };
+}

@@ -9,10 +9,7 @@ import {
   getOperatorDid,
   type HubEnv,
 } from "../../env.ts";
-import {
-  ARCHIVE_THIN_AFTER_MS,
-  resolveNtvStream,
-} from "../../feeds/cameras.ts";
+import { ARCHIVE_THIN_AFTER_MS, resolveNtvStream } from "./client.ts";
 import { armAlarm, defineSchedule, runSchedule } from "../schedule.ts";
 import { createCameraStore, type CameraStore } from "./store.ts";
 

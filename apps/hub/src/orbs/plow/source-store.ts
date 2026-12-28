@@ -1,4 +1,4 @@
-import { type ArchiveBucket, type FeedFetch } from "../../feeds/fetch.ts";
+import { type ArchiveBucket, type FeedFetch } from "../../shared/feed-fetch.ts";
 import { and, asc, eq, gte, inArray, lt, lte } from "drizzle-orm";
 import {
   createOperatorAuthorize,
@@ -297,6 +297,9 @@ export async function createPlowSourceStore(
     const live = readings.filter(
       (r) => now - r.observedAt <= PLOW_LIVE_MAX_AGE_MS,
     );
+    if (inserted > 0 || live.length > 0) {
+      lastMovementAt = now;
+    }
     await options.pushLive?.(source.id, live);
     return {
       ok: true,
@@ -307,14 +310,20 @@ export async function createPlowSourceStore(
     };
   }
 
+  /** Last time any vehicle moved/inserted; used to ease off polling during idle/summer periods. */
+  let lastMovementAt = clock();
+
   function nextPollAt(): number {
     const state = readState();
-    return (
-      clock() +
-      (state.health_state === "down"
-        ? PLOW_DOWN_RETRY_MS
-        : source.pollIntervalMs)
-    );
+    if (state.health_state === "down") {
+      return clock() + PLOW_DOWN_RETRY_MS;
+    }
+    const idleForMs = clock() - lastMovementAt;
+    const interval =
+      idleForMs >= 30 * 60_000
+        ? Math.max(source.pollIntervalMs, 120_000)
+        : source.pollIntervalMs;
+    return clock() + interval;
   }
 
   /** Moves every full UTC day older than the hot window from SQLite to R2. */

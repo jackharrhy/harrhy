@@ -5,9 +5,6 @@
  */
 
 export const POWER_CREDIT = "Newfoundland Power";
-/** Dark for "no power", away from every vehicle, road and weather colour. */
-export const POWER_OUT = "#1e293b";
-export const POWER_BACK = "#64748b";
 const NP_OUTAGES =
   "https://services1.arcgis.com/X4jBywOcHsB7HKqU/arcgis/rest/services/Public_Outage_Map_Prod/FeatureServer";
 

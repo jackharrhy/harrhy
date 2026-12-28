@@ -1,14 +1,18 @@
 import { Checkbox } from "@harrhy/ui/native";
 import { checkboxLabelStyles } from "@harrhy/ui/recipes";
 import type { RemixNode } from "remix/component";
-import { POWER_BACK, POWER_OUT } from "../../feeds/power.ts";
 import {
+  ALERT_TYPES,
+  POWER_BACK,
+  POWER_OUT,
+  PRECIP_KEY,
   PRIORITY_COLORS,
+  ROAD_EVENT_KINDS,
+  ROAD_LEVELS,
   STREET_AGES,
   STREET_PRIORITIES,
-} from "../../feeds/streets.ts";
-import { ALERT_TYPES, PRECIP_KEY, WIND_BANDS } from "../../feeds/weather.ts";
-import { ROAD_EVENT_KINDS, ROAD_LEVELS } from "../../plow/roads.ts";
+  WIND_BANDS,
+} from "../../shared/map-legends.ts";
 import {
   areaGlyph,
   arrowGlyph,

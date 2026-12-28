@@ -101,6 +101,30 @@
         "name": "ARTBIN_ORBS",
         "class_name": "ArtbinOrbObject",
       },
+      {
+        "name": "MARINE_ORBS",
+        "class_name": "MarineOrbObject",
+      },
+      {
+        "name": "FUEL_ORBS",
+        "class_name": "FuelOrbObject",
+      },
+      {
+        "name": "COUNCIL_ORBS",
+        "class_name": "CouncilOrbObject",
+      },
+      {
+        "name": "FOOD_ORBS",
+        "class_name": "FoodOrbObject",
+      },
+      {
+        "name": "ROADS_ORBS",
+        "class_name": "RoadsOrbObject",
+      },
+      {
+        "name": "FERRIES_ORBS",
+        "class_name": "FerriesOrbObject",
+      },
     ],
   },
   "migrations": [
@@ -179,6 +203,17 @@
     {
       "tag": "v15",
       "new_sqlite_classes": ["ArtbinOrbObject"],
+    },
+    {
+      "tag": "v16",
+      "new_sqlite_classes": [
+        "MarineOrbObject",
+        "FuelOrbObject",
+        "CouncilOrbObject",
+        "FoodOrbObject",
+        "RoadsOrbObject",
+        "FerriesOrbObject",
+      ],
     },
   ],
 }

@@ -4,13 +4,13 @@ import test from "node:test";
 import { createNodeSqlStorage } from "@harrhy/orbit";
 import { createClosuresStore } from "../src/orbs/closures/store.ts";
 import {
-  ferryLevel,
   isStormNotice,
   parseFeed,
-  parseFerries,
   parseSchoolStatus,
   plainText,
-} from "../src/feeds/closures.ts";
+} from "../src/orbs/closures/client.ts";
+import { parseFerries } from "../src/orbs/ferries/client.ts";
+import { ferryLevel } from "../src/shared/map-legends.ts";
 import { setup } from "./plow-fixture.ts";
 import {
   closuresUpstream,

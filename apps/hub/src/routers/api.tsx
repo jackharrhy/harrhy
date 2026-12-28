@@ -18,6 +18,7 @@ import {
   parseHistoryDays,
   parseOptionalIntParam,
   parsePagination,
+  parseTimeRange,
   parseTimestamp,
   validateApiUserAgent,
 } from "../api/rest.ts";
@@ -26,29 +27,55 @@ import {
   createPlowColdBucket,
   getCameraStub,
   getClosuresStub,
+  getHarbourOrbStub,
   getListsOrbStub,
   getOperatorDid,
   getPlowOrbStub,
   getPlowSourceStub,
-  getPowerStub,
   getStreetsStub,
   getTransitStub,
   getWeatherStub,
   type HubEnv,
 } from "../env.ts";
+import {
+  getCouncilStub,
+  getFerriesStub,
+  getFoodStub,
+  getFuelStub,
+  getMarineStub,
+  getRoadsStub,
+} from "../orb-bindings.gen.ts";
+import {
+  loadConsolidatedNlEvents,
+  renderEventsIcs,
+  type LoadNlEventsOptions,
+  type NlEventsSnapshot,
+} from "../api/nl-events.ts";
 import { buildSubdomainOrigin } from "../host-routing.ts";
 import {
   CAMERA_CREDIT,
   CAMERA_TIMEZONE,
   cameraCredit,
-} from "../feeds/cameras.ts";
+} from "../orbs/cameras/client.ts";
+import { SCHOOLS_CREDIT } from "../orbs/closures/client.ts";
+import type { StJohnsCouncilSnapshot } from "../orbs/council/client.ts";
+import { FERRIES_CREDIT } from "../orbs/ferries/client.ts";
+import type { NlFoodInspectionsSnapshot } from "../orbs/food/client.ts";
+import type { NlFuelSnapshot } from "../orbs/fuel/client.ts";
+import type {
+  NlOceanBuoysSnapshot,
+  NlTidesSnapshot,
+} from "../orbs/marine/client.ts";
 import {
-  type FerryFeature,
-  parseFerries,
-  SCHOOLS_CREDIT,
-} from "../feeds/closures.ts";
-import { FEED_USER_AGENT, type FeedFetch } from "../feeds/fetch.ts";
-import type { WeatherForecast } from "../feeds/weather.ts";
+  ROADS_CREDIT,
+  type RoadEventFeature,
+  type RoadFeature,
+  type RoadReport,
+} from "../orbs/roads/client.ts";
+import type { MetrobusBulletinsSnapshot } from "../orbs/transit/client.ts";
+import { WEATHER_CREDIT } from "../orbs/weather/client.ts";
+import { FEED_USER_AGENT, type FeedFetch } from "../shared/feed-fetch.ts";
+import type { FerryFeature, WeatherForecast } from "../shared/map-legends.ts";
 import type {
   CameraCoverageDetail,
   CameraFrameRow,
@@ -58,7 +85,6 @@ import type {
 import type { ClosuresSnapshot } from "../orbs/closures/store.ts";
 import { ListsError, type SubscribeInput } from "../orbs/lists/store.ts";
 import type { PlowLiveVehicleRow } from "../orbs/plow/store.ts";
-import type { PowerHistory, PowerSnapshot } from "../orbs/power/store.ts";
 import type {
   SnowRemovalSnapshot,
   StreetPassesSnapshot,
@@ -77,15 +103,11 @@ import {
   trailsToFeatureCollection,
 } from "../plow/coverage.ts";
 import {
-  createRoadFeed,
-  parseRoadEvents,
-  parseWinterRoads,
-  type RoadEventFeature,
-  type RoadFeature,
-  type RoadReport,
-  ROADS_CREDIT,
-} from "../plow/roads.ts";
-import { checkRateLimit, clientRateLimitKey } from "../shared/rate-limit.ts";
+  checkRateLimit,
+  clientRateLimitKey,
+  rateLimitHeaders,
+  type RateLimitResult,
+} from "../shared/rate-limit.ts";
 import { PlowApiPage } from "../views/api-docs.tsx";
 import { renderHtml } from "../views/html.ts";
 import { cachedJson, edgeCached } from "../api/http-cache.ts";
@@ -117,13 +139,20 @@ const publicApiRoutes = route({
   streets: get("/streets"),
   streetPasses: get("/streets/:id/passes"),
   streetSnowRemoval: get("/streets/snow-removal"),
-  powerOutages: get("/power/outages"),
   weather: get("/weather"),
   weatherForecast: get("/weather/forecast"),
   transitBuses: get("/transit/buses"),
   transitRoutes: get("/transit/routes"),
+  transitBulletins: get("/transit/bulletins"),
   closures: get("/closures"),
   ferries: get("/ferries"),
+  nlEvents: get("/nl/events"),
+  nlEventsIcs: get("/nl/events.ics"),
+  nlTides: get("/nl/tides"),
+  nlBuoys: get("/nl/buoys"),
+  nlFuel: get("/nl/fuel"),
+  nlCouncil: get("/nl/council"),
+  nlFoodInspections: get("/nl/food-inspections"),
 });
 
 // ── Per-Orb Domain Client Contracts ─────────────────────────────────────────
@@ -155,9 +184,21 @@ interface CamerasDomainClient {
 }
 
 interface RoadsDomainClient {
-  roadConditions(): Promise<RoadReport<RoadFeature> | null>;
-  roadEvents(): Promise<RoadReport<RoadEventFeature> | null>;
-  ferries(): Promise<RoadReport<FerryFeature> | null>;
+  roadConditions(opts?: {
+    includeHistory?: boolean;
+    sinceMs?: number;
+    untilMs?: number;
+  }): Promise<RoadReport<RoadFeature> | null>;
+  roadEvents(opts?: {
+    includeHistory?: boolean;
+    sinceMs?: number;
+    untilMs?: number;
+  }): Promise<RoadReport<RoadEventFeature> | null>;
+  ferries(opts?: {
+    includeHistory?: boolean;
+    sinceMs?: number;
+    untilMs?: number;
+  }): Promise<RoadReport<FerryFeature> | null>;
 }
 
 interface StreetsDomainClient {
@@ -167,26 +208,104 @@ interface StreetsDomainClient {
   snowRemoval(): Promise<SnowRemovalSnapshot>;
 }
 
-interface PowerDomainClient {
-  power(): Promise<PowerSnapshot>;
-  powerHistory(days: number): Promise<PowerHistory>;
-  powerArea(key: string): Promise<unknown[]>;
-}
-
 interface WeatherDomainClient {
   weather(frameBase: string): Promise<WeatherSnapshot>;
   weatherForecast(): Promise<WeatherForecast | null>;
+  weatherObsHistory?(opts: {
+    sinceMs: number;
+    untilMs: number;
+    station?: string | null;
+  }): Promise<unknown[]>;
+  weatherAlertHistory?(opts: {
+    sinceMs: number;
+    untilMs: number;
+  }): Promise<unknown[]>;
 }
 
 interface TransitDomainClient {
   transit(): Promise<TransitLive>;
   transitRoutes(): Promise<TransitRoutes>;
   transitLateness(days: number): Promise<TransitLateness>;
+  transitBulletins?(opts?: {
+    includeHistory?: boolean;
+    sinceMs?: number;
+    untilMs?: number;
+  }): Promise<MetrobusBulletinsSnapshot>;
 }
 
 interface ClosuresDomainClient {
   closures(): Promise<ClosuresSnapshot>;
   schoolHistory(days: number): Promise<unknown[]>;
+}
+
+interface NlCivicDomainClient {
+  events(
+    opts: Omit<LoadNlEventsOptions, "fetchFn" | "loadHarbourEvents">,
+  ): Promise<NlEventsSnapshot>;
+  tides(station?: string | null): Promise<NlTidesSnapshot>;
+  tideHistory?(opts: {
+    station?: string | null;
+    sinceMs: number;
+    untilMs: number;
+  }): Promise<
+    Array<{
+      station_code: string;
+      observed_at: string;
+      meters: number;
+    }>
+  >;
+  buoys?(): Promise<NlOceanBuoysSnapshot>;
+  buoyHistory?(opts: {
+    buoy?: string | null;
+    sinceMs: number;
+    untilMs: number;
+  }): Promise<
+    Array<{
+      buoy_id: string;
+      observed_at: string;
+      wave_ht_sig_m: number | null;
+      wave_ht_max_m: number | null;
+      wave_dir_deg: number | null;
+      curr_spd_ms: number | null;
+      curr_dir_deg: number | null;
+      wind_spd_ms: number | null;
+      wind_dir_deg: number | null;
+      surface_temp_c: number | null;
+      air_temp_c: number | null;
+    }>
+  >;
+  fuel(): Promise<NlFuelSnapshot>;
+  fuelHistory?(opts?: {
+    sinceMs?: number;
+    untilMs?: number;
+    product?: string | null;
+  }): Promise<
+    Array<{
+      effective_date: string;
+      observed_at: number;
+      id: string;
+      label: string;
+      zone: string;
+      cents_per_litre: number;
+      excludes_taxes: boolean;
+      pdf_url: string | null;
+    }>
+  >;
+  council(
+    daysOrOpts?:
+      | number
+      | {
+          days?: number;
+          sinceIso?: string;
+          untilIso?: string;
+          includeHistory?: boolean;
+        },
+  ): Promise<StJohnsCouncilSnapshot>;
+  foodInspections(opts: {
+    page?: number;
+    region?: string;
+    q?: string;
+  }): Promise<NlFoodInspectionsSnapshot>;
 }
 
 interface ListsDomainClient {
@@ -220,10 +339,10 @@ export interface PublicApiDeps {
   readonly cameras: CamerasDomainClient;
   readonly roads: RoadsDomainClient;
   readonly streets: StreetsDomainClient;
-  readonly power: PowerDomainClient;
   readonly weather: WeatherDomainClient;
   readonly transit: TransitDomainClient;
   readonly closures: ClosuresDomainClient;
+  readonly nlCivic?: NlCivicDomainClient;
   readonly lists?: ListsDomainClient;
   readonly listsOrigin?: string | ((url: URL) => string);
   readonly operatorDid?: string;
@@ -239,7 +358,29 @@ const notifyEmailSchema = z
   .toLowerCase()
   .pipe(z.email().max(254));
 
-const UA_EXEMPT_PATHS = new Set(["/", "/llms.txt", "/notify"]);
+const UA_EXEMPT_PATHS = new Set([
+  "/",
+  "/llms.txt",
+  "/notify",
+  "/nl/events.ics",
+]);
+
+const RATE_LIMIT_EXEMPT_PATHS = new Set(["/", "/llms.txt", "/notify"]);
+
+function withRateLimitHeaders(
+  response: Response,
+  limit: RateLimitResult,
+): Response {
+  const headers = new Headers(response.headers);
+  for (const [k, v] of Object.entries(rateLimitHeaders(limit))) {
+    headers.set(k, v);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
 
 function resolveListsOrigin(
   listsOrigin: string | ((url: URL) => string) | undefined,
@@ -267,6 +408,28 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
         if (!UA_EXEMPT_PATHS.has(url.pathname)) {
           const blocked = validateApiUserAgent(request);
           if (blocked) return withCors(blocked);
+        }
+        if (!RATE_LIMIT_EXEMPT_PATHS.has(url.pathname)) {
+          const isMcp = url.pathname === "/mcp";
+          const limit = checkRateLimit(
+            clientRateLimitKey(request, isMcp ? "api-mcp" : "api-data"),
+            isMcp ? 60 : 120,
+            60_000,
+            now(),
+          );
+          if (!limit.allowed) {
+            return withCors(
+              withRateLimitHeaders(
+                apiError(
+                  "RateLimited",
+                  `Rate limit exceeded (${limit.limit} requests/min). Retry after ${limit.retryAfterSec}s.`,
+                  429,
+                ),
+                limit,
+              ),
+            );
+          }
+          return withCors(withRateLimitHeaders(await next(), limit));
         }
         return withCors(await next());
       },
@@ -325,10 +488,13 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
           now(),
         );
         if (!limit.allowed) {
-          return apiError(
-            "RateLimited",
-            "Too many requests — try again in a few minutes.",
-            429,
+          return withRateLimitHeaders(
+            apiError(
+              "RateLimited",
+              "Too many requests — try again in a few minutes.",
+              429,
+            ),
+            limit,
           );
         }
 
@@ -514,12 +680,14 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
         );
       },
 
-      // ── Cameras ───────────────────────────────────────────────────────────
+      // ── Cameras (public gov_nl + city only; NTV webcams stay internal to plow/map) ──
       async cameras({ request, url }) {
         const page = parsePagination(url);
         if (page instanceof Response) return page;
         const providerFilter = url.searchParams.get("provider")?.trim() || null;
-        const all = await deps.cameras.listCameras();
+        const all = (await deps.cameras.listCameras()).filter(
+          (c) => c.provider !== "ntv",
+        );
         const filtered = providerFilter
           ? all.filter((c) => c.provider === providerFilter)
           : all;
@@ -557,7 +725,7 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
 
       async camera({ request, params }) {
         const cov = await deps.cameras.cameraCoverage(params.id);
-        if (!cov) {
+        if (!cov || cov.camera.provider === "ntv") {
           return apiError(
             "NotFound",
             `Unknown camera: ${params.id}`,
@@ -645,7 +813,7 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
           until,
           2000,
         );
-        if (!detail) {
+        if (!detail || detail.camera.provider === "ntv") {
           return apiError(
             "NotFound",
             `Unknown camera: ${params.id}`,
@@ -683,7 +851,8 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
       async cameraLive({ request, params }) {
         return edgeCached(request, async () => {
           const detail = await deps.cameras.cameraDetail(params.id, now());
-          const src = detail?.camera.image_url;
+          const src =
+            detail?.camera.provider === "ntv" ? null : detail?.camera.image_url;
           if (!src) {
             return apiError(
               "NotFound",
@@ -715,9 +884,10 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
 
       async cameraFrame({ params }) {
         if (
-          !/^plow\/cameras\/[\w-]+\/\d{4}-\d{2}-\d{2}\/\d{6}\.(jpg|h264)$/.test(
+          !/^plow\/cameras\/[\w-]+\/\d{4}-\d{2}-\d{2}\/\d{6}\.jpg$/.test(
             params.key,
-          )
+          ) ||
+          params.key.startsWith("plow/cameras/ntv-")
         ) {
           return apiError("NotFound", "Frame not found", 404, "key");
         }
@@ -725,12 +895,10 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
         if (!body) {
           return apiError("NotFound", "Frame not found", 404, "key");
         }
-        const contentType = params.key.endsWith(".h264")
-          ? "video/H264"
-          : "image/jpeg";
         return new Response(body, {
           headers: {
-            "Content-Type": contentType,
+            "Content-Type": "image/jpeg",
+            "X-Content-Type-Options": "nosniff",
             "Cache-Control": "public, max-age=31536000, immutable",
           },
         });
@@ -740,7 +908,18 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
       async roadConditions({ request, url }) {
         const page = parsePagination(url);
         if (page instanceof Response) return page;
-        const report = await deps.roads.roadConditions().catch(() => undefined);
+        const includeHistory = url.searchParams.get("include") === "history";
+        const range = parseTimeRange(url, now(), 365);
+        if (range instanceof Response) return range;
+        const historyMode = includeHistory || range !== null;
+        const report = await deps.roads
+          .roadConditions({
+            includeHistory: historyMode,
+            ...(range
+              ? { sinceMs: range.sinceMs, untilMs: range.untilMs }
+              : {}),
+          })
+          .catch(() => undefined);
         if (report === undefined) {
           return apiError("UpstreamUnavailable", "511 NL unavailable", 502);
         }
@@ -752,6 +931,7 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
           request,
           {
             type: "FeatureCollection",
+            mode: historyMode ? "history" : "active",
             credit: ROADS_CREDIT,
             fetched_at: report.fetched_at,
             count: paged.count,
@@ -766,7 +946,18 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
       async roadEvents({ request, url }) {
         const page = parsePagination(url);
         if (page instanceof Response) return page;
-        const report = await deps.roads.roadEvents().catch(() => undefined);
+        const includeHistory = url.searchParams.get("include") === "history";
+        const range = parseTimeRange(url, now(), 365);
+        if (range instanceof Response) return range;
+        const historyMode = includeHistory || range !== null;
+        const report = await deps.roads
+          .roadEvents({
+            includeHistory: historyMode,
+            ...(range
+              ? { sinceMs: range.sinceMs, untilMs: range.untilMs }
+              : {}),
+          })
+          .catch(() => undefined);
         if (report === undefined) {
           return apiError("UpstreamUnavailable", "511 NL unavailable", 502);
         }
@@ -778,6 +969,7 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
           request,
           {
             type: "FeatureCollection",
+            mode: historyMode ? "history" : "active",
             credit: ROADS_CREDIT,
             fetched_at: report.fetched_at,
             count: paged.count,
@@ -895,104 +1087,59 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
         }
       },
 
-      // ── Power (unified active / history / area collection) ────────────────
-      async powerOutages({ request, url }) {
-        const page = parsePagination(url);
-        if (page instanceof Response) return page;
-        const area = url.searchParams.get("area")?.trim() || null;
-        if (area !== null) {
-          if (!/^[0-9a-f]{16}$/.test(area)) {
-            return apiError(
-              "InvalidParameter",
-              "area must be a 16-character lowercase hex key",
-              400,
-              "area",
-            );
-          }
+      // ── Weather ───────────────────────────────────────────────────────────
+      async weather({ request, url }) {
+        const range = parseTimeRange(url, now(), 365);
+        if (range instanceof Response) return range;
+        if (range && deps.weather.weatherObsHistory) {
+          const page = parsePagination(url);
+          if (page instanceof Response) return page;
+          const station = url.searchParams.get("station")?.trim() || null;
           try {
-            const outages = await deps.power.powerArea(area);
-            const paged = paginateItems(outages, url, page);
-            return cachedJson(
-              request,
-              {
-                mode: "area",
-                area,
-                count: paged.count,
-                total: paged.total,
-                nextLink: paged.nextLink,
-                value: paged.slice,
-              },
-              "public, max-age=120",
-            );
-          } catch {
-            return apiError(
-              "UpstreamUnavailable",
-              "Power history unavailable right now",
-              502,
-            );
-          }
-        }
-
-        const days = parseHistoryDays(url, now(), 365);
-        if (days instanceof Response) return days;
-        if (days !== null) {
-          try {
-            const hist = await deps.power.powerHistory(days);
-            const paged = paginateItems(hist.outages, url, page);
+            const [obs, alerts] = await Promise.all([
+              deps.weather.weatherObsHistory({
+                sinceMs: range.sinceMs,
+                untilMs: range.untilMs,
+                station,
+              }),
+              deps.weather.weatherAlertHistory
+                ? deps.weather.weatherAlertHistory({
+                    sinceMs: range.sinceMs,
+                    untilMs: range.untilMs,
+                  })
+                : Promise.resolve([]),
+            ]);
+            const paged = paginateItems(obs, url, page);
             return cachedJson(
               request,
               {
                 mode: "history",
-                credit: hist.credit,
-                since: hist.since,
-                days,
+                credit: WEATHER_CREDIT,
+                since: range.sinceMs,
+                until: range.untilMs,
+                alerts,
                 count: paged.count,
                 total: paged.total,
                 nextLink: paged.nextLink,
                 value: paged.slice,
               },
-              "public, max-age=120",
+              "public, max-age=300",
             );
           } catch {
             return apiError(
               "UpstreamUnavailable",
-              "Power history unavailable right now",
+              "Weather history unavailable right now",
               502,
             );
           }
         }
-
-        try {
-          const snap = await deps.power.power();
-          const paged = paginateItems(snap.outages, url, page);
-          return cachedJson(
-            request,
-            {
-              mode: "active",
-              credit: snap.credit,
-              checked_at: snap.checked_at,
-              customers_out: snap.customers_out,
-              count: paged.count,
-              total: paged.total,
-              nextLink: paged.nextLink,
-              value: paged.slice,
-            },
-            "public, max-age=60",
-          );
-        } catch {
-          return apiError(
-            "UpstreamUnavailable",
-            "Power outages unavailable right now",
-            502,
-          );
-        }
-      },
-
-      // ── Weather ───────────────────────────────────────────────────────────
-      async weather({ request }) {
         try {
           const snap = await deps.weather.weather("/weather-frames");
-          return cachedJson(request, snap, "public, max-age=60");
+          return cachedJson(
+            request,
+            { mode: "live", ...snap },
+            "public, max-age=60",
+          );
         } catch {
           return apiError(
             "UpstreamUnavailable",
@@ -1092,6 +1239,55 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
         }
       },
 
+      async transitBulletins({ request, url }) {
+        if (!deps.transit.transitBulletins) {
+          return apiError(
+            "NotConfigured",
+            "Metrobus bulletins feed is not configured on this server.",
+            503,
+          );
+        }
+        const page = parsePagination(url);
+        if (page instanceof Response) return page;
+        const includeHistory = url.searchParams.get("include") === "history";
+        const range = parseTimeRange(url, now(), 365);
+        if (range instanceof Response) return range;
+        const historyMode = includeHistory || range !== null;
+        try {
+          const [snap, live] = await Promise.all([
+            deps.transit.transitBulletins({
+              includeHistory: historyMode,
+              ...(range
+                ? { sinceMs: range.sinceMs, untilMs: range.untilMs }
+                : {}),
+            }),
+            deps.transit.transit().catch(() => null),
+          ]);
+          const paged = paginateItems(snap.bulletins, url, page);
+          return cachedJson(
+            request,
+            {
+              mode: historyMode ? "history" : "active",
+              credit: snap.credit,
+              fetched_at: snap.fetched_at,
+              url: snap.url,
+              route_notices: live?.notices ?? [],
+              count: paged.count,
+              total: paged.total,
+              nextLink: paged.nextLink,
+              value: paged.slice,
+            },
+            "public, max-age=300",
+          );
+        } catch {
+          return apiError(
+            "UpstreamUnavailable",
+            "Metrobus bulletins unavailable right now",
+            502,
+          );
+        }
+      },
+
       // ── Closures (unified active / history collection) ────────────────────
       async closures({ request, url }) {
         const page = parsePagination(url);
@@ -1143,11 +1339,408 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
         }
       },
 
+      // ── NL Civic Feeds (/nl/*) ────────────────────────────────────────────
+      async nlEvents({ request, url }) {
+        if (!deps.nlCivic) {
+          return apiError("UpstreamUnavailable", "NL events unavailable", 502);
+        }
+        const page = parsePagination(url);
+        if (page instanceof Response) return page;
+        const source = url.searchParams.get("source");
+        const category = url.searchParams.get("category");
+        try {
+          const snap = await deps.nlCivic.events({
+            source,
+            category,
+          });
+          const paged = paginateItems(snap.events, url, page);
+          return cachedJson(
+            request,
+            {
+              fetched_at: snap.fetched_at,
+              sources: snap.sources,
+              count: paged.count,
+              total: paged.total,
+              nextLink: paged.nextLink,
+              value: paged.slice,
+            },
+            "public, max-age=300",
+          );
+        } catch {
+          return apiError(
+            "UpstreamUnavailable",
+            "NL events unavailable right now",
+            502,
+          );
+        }
+      },
+
+      async nlEventsIcs({ url }) {
+        if (!deps.nlCivic) {
+          return apiError("UpstreamUnavailable", "NL events unavailable", 502);
+        }
+        const source = url.searchParams.get("source");
+        const category = url.searchParams.get("category");
+        try {
+          const snap = await deps.nlCivic.events({
+            source,
+            category,
+          });
+          const label = category
+            ? `St. John's & NL Events (${category})`
+            : source
+              ? `St. John's & NL Events (${source})`
+              : "St. John's & NL Events (harrhy.xyz)";
+          const ics = renderEventsIcs(snap.events, label);
+          return new Response(ics, {
+            status: 200,
+            headers: {
+              "Content-Type": "text/calendar; charset=utf-8",
+              "Content-Disposition": 'inline; filename="nl-events.ics"',
+              "Cache-Control": "public, max-age=300",
+              ...CORS_HEADERS,
+            },
+          });
+        } catch {
+          return apiError(
+            "UpstreamUnavailable",
+            "NL events ICS unavailable right now",
+            502,
+          );
+        }
+      },
+
+      async nlTides({ request, url }) {
+        if (!deps.nlCivic) {
+          return apiError("UpstreamUnavailable", "NL tides unavailable", 502);
+        }
+        const page = parsePagination(url);
+        if (page instanceof Response) return page;
+        const station = url.searchParams.get("station");
+        const range = parseTimeRange(url, now(), 365);
+        if (range instanceof Response) return range;
+        if (range && deps.nlCivic.tideHistory) {
+          try {
+            const rows = await deps.nlCivic.tideHistory({
+              station,
+              sinceMs: range.sinceMs,
+              untilMs: range.untilMs,
+            });
+            const paged = paginateItems(rows, url, page);
+            return cachedJson(
+              request,
+              {
+                mode: "history",
+                credit: "Canadian Hydrographic Service (IWLS)",
+                since: range.sinceMs,
+                until: range.untilMs,
+                count: paged.count,
+                total: paged.total,
+                nextLink: paged.nextLink,
+                value: paged.slice,
+              },
+              "public, max-age=300",
+            );
+          } catch {
+            return apiError(
+              "UpstreamUnavailable",
+              "NL tide history unavailable right now",
+              502,
+            );
+          }
+        }
+        try {
+          const snap = await deps.nlCivic.tides(station);
+          const paged = paginateItems(snap.stations, url, page);
+          return cachedJson(
+            request,
+            {
+              mode: "live",
+              credit: snap.credit,
+              fetched_at: snap.fetched_at,
+              count: paged.count,
+              total: paged.total,
+              nextLink: paged.nextLink,
+              value: paged.slice,
+            },
+            "public, max-age=300",
+          );
+        } catch {
+          return apiError(
+            "UpstreamUnavailable",
+            "NL tides unavailable right now",
+            502,
+          );
+        }
+      },
+
+      async nlBuoys({ request, url }) {
+        if (!deps.nlCivic?.buoys) {
+          return apiError("UpstreamUnavailable", "NL buoys unavailable", 502);
+        }
+        const page = parsePagination(url);
+        if (page instanceof Response) return page;
+        const buoy = url.searchParams.get("buoy")?.trim() || null;
+        const range = parseTimeRange(url, now(), 365);
+        if (range instanceof Response) return range;
+        if (range && deps.nlCivic.buoyHistory) {
+          try {
+            const rows = await deps.nlCivic.buoyHistory({
+              buoy,
+              sinceMs: range.sinceMs,
+              untilMs: range.untilMs,
+            });
+            const paged = paginateItems(rows, url, page);
+            return cachedJson(
+              request,
+              {
+                mode: "history",
+                credit:
+                  "SmartAtlantic Alliance / Fisheries and Marine Institute (MUN) via ERDDAP",
+                since: range.sinceMs,
+                until: range.untilMs,
+                count: paged.count,
+                total: paged.total,
+                nextLink: paged.nextLink,
+                value: paged.slice,
+              },
+              "public, max-age=300",
+            );
+          } catch {
+            return apiError(
+              "UpstreamUnavailable",
+              "SmartAtlantic buoy history unavailable right now",
+              502,
+            );
+          }
+        }
+        try {
+          const snap = await deps.nlCivic.buoys();
+          const filtered = buoy
+            ? snap.buoys.filter((b) => b.id === buoy)
+            : snap.buoys;
+          const paged = paginateItems(filtered, url, page);
+          return cachedJson(
+            request,
+            {
+              mode: "live",
+              credit: snap.credit,
+              fetched_at: snap.fetched_at,
+              count: paged.count,
+              total: paged.total,
+              nextLink: paged.nextLink,
+              value: paged.slice,
+            },
+            "public, max-age=300",
+          );
+        } catch {
+          return apiError(
+            "UpstreamUnavailable",
+            "SmartAtlantic buoys unavailable right now",
+            502,
+          );
+        }
+      },
+
+      async nlFuel({ request, url }) {
+        if (!deps.nlCivic) {
+          return apiError("UpstreamUnavailable", "NL fuel unavailable", 502);
+        }
+        const page = parsePagination(url);
+        if (page instanceof Response) return page;
+        const product = url.searchParams.get("product")?.trim() || null;
+        const range = parseTimeRange(url, now(), 3650);
+        if (range instanceof Response) return range;
+        if (range && deps.nlCivic.fuelHistory) {
+          try {
+            const rows = await deps.nlCivic.fuelHistory({
+              sinceMs: range.sinceMs,
+              untilMs: range.untilMs,
+              product,
+            });
+            const paged = paginateItems(rows, url, page);
+            return cachedJson(
+              request,
+              {
+                mode: "history",
+                credit:
+                  "Newfoundland and Labrador Board of Commissioners of Public Utilities (PUB)",
+                since: range.sinceMs,
+                until: range.untilMs,
+                count: paged.count,
+                total: paged.total,
+                nextLink: paged.nextLink,
+                value: paged.slice,
+              },
+              "public, max-age=900",
+            );
+          } catch {
+            return apiError(
+              "UpstreamUnavailable",
+              "NL fuel price history unavailable right now",
+              502,
+            );
+          }
+        }
+        try {
+          const snap = await deps.nlCivic.fuel();
+          const filtered = product
+            ? snap.products.filter((p) => p.id === product)
+            : snap.products;
+          const paged = paginateItems(filtered, url, page);
+          return cachedJson(
+            request,
+            {
+              mode: "current",
+              credit: snap.credit,
+              fetched_at: snap.fetched_at,
+              effective_date: snap.effective_date,
+              notice: snap.notice,
+              media_release_url: snap.media_release_url,
+              count: paged.count,
+              total: paged.total,
+              nextLink: paged.nextLink,
+              value: paged.slice,
+            },
+            "public, max-age=900",
+          );
+        } catch {
+          return apiError(
+            "UpstreamUnavailable",
+            "NL fuel prices unavailable right now",
+            502,
+          );
+        }
+      },
+
+      async nlCouncil({ request, url }) {
+        if (!deps.nlCivic) {
+          return apiError(
+            "UpstreamUnavailable",
+            "St. John's council feed unavailable",
+            502,
+          );
+        }
+        const page = parsePagination(url);
+        if (page instanceof Response) return page;
+        const includeHistory = url.searchParams.get("include") === "history";
+        const rawSince = url.searchParams.get("since")?.trim() || null;
+        const rawUntil = url.searchParams.get("until")?.trim() || null;
+        const days = parseOptionalIntParam(url, "days", 7, 180) ?? 60;
+        if (days instanceof Response) return days;
+        let sinceIso: string | undefined;
+        let untilIso: string | undefined;
+        if (rawSince) {
+          const ms = parseTimestamp(rawSince);
+          if (ms === null) {
+            return apiError(
+              "InvalidParameter",
+              "since must be an ISO 8601 timestamp or epoch ms",
+              400,
+              "since",
+            );
+          }
+          sinceIso = new Date(ms).toISOString();
+        }
+        if (rawUntil) {
+          const ms = parseTimestamp(rawUntil);
+          if (ms === null) {
+            return apiError(
+              "InvalidParameter",
+              "until must be an ISO 8601 timestamp or epoch ms",
+              400,
+              "until",
+            );
+          }
+          untilIso = new Date(ms).toISOString();
+        }
+        try {
+          const snap = await deps.nlCivic.council({
+            days,
+            sinceIso,
+            untilIso,
+            includeHistory,
+          });
+          const paged = paginateItems(snap.meetings, url, page);
+          return cachedJson(
+            request,
+            {
+              mode: includeHistory ? "history" : "active",
+              credit: snap.credit,
+              fetched_at: snap.fetched_at,
+              count: paged.count,
+              total: paged.total,
+              nextLink: paged.nextLink,
+              value: paged.slice,
+            },
+            "public, max-age=600",
+          );
+        } catch {
+          return apiError(
+            "UpstreamUnavailable",
+            "St. John's council feed unavailable right now",
+            502,
+          );
+        }
+      },
+
+      async nlFoodInspections({ request, url }) {
+        if (!deps.nlCivic) {
+          return apiError(
+            "UpstreamUnavailable",
+            "NL food inspections unavailable",
+            502,
+          );
+        }
+        const pageNum = parseOptionalIntParam(url, "page", 1, 200) ?? 1;
+        if (pageNum instanceof Response) return pageNum;
+        const region = url.searchParams.get("region") ?? undefined;
+        const q = url.searchParams.get("q") ?? undefined;
+        try {
+          const snap = await deps.nlCivic.foodInspections({
+            page: pageNum,
+            region,
+            q,
+          });
+          return cachedJson(
+            request,
+            {
+              credit: snap.credit,
+              fetched_at: snap.fetched_at,
+              page: snap.page,
+              total_pages: snap.total_pages,
+              count: snap.items.length,
+              total: snap.items.length,
+              nextLink: null,
+              value: snap.items,
+            },
+            "public, max-age=1800",
+          );
+        } catch {
+          return apiError(
+            "UpstreamUnavailable",
+            "NL food inspections unavailable right now",
+            502,
+          );
+        }
+      },
+
       // ── Ferries ───────────────────────────────────────────────────────────
       async ferries({ request, url }) {
         const page = parsePagination(url);
         if (page instanceof Response) return page;
-        const report = await deps.roads.ferries().catch(() => undefined);
+        const includeHistory = url.searchParams.get("include") === "history";
+        const range = parseTimeRange(url, now(), 365);
+        if (range instanceof Response) return range;
+        const historyMode = includeHistory || range !== null;
+        const report = await deps.roads
+          .ferries({
+            includeHistory: historyMode,
+            ...(range
+              ? { sinceMs: range.sinceMs, untilMs: range.untilMs }
+              : {}),
+          })
+          .catch(() => undefined);
         if (report === undefined) {
           return apiError("UpstreamUnavailable", "511 NL unavailable", 502);
         }
@@ -1159,7 +1752,8 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
           request,
           {
             type: "FeatureCollection",
-            credit: ROADS_CREDIT,
+            mode: historyMode ? "history" : "active",
+            credit: FERRIES_CREDIT,
             fetched_at: report.fetched_at,
             count: paged.count,
             total: paged.total,
@@ -1175,14 +1769,10 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
   return router;
 }
 
-const roadConditionsFeed = createRoadFeed("winterroads", parseWinterRoads);
-const roadEventsFeed = createRoadFeed("event", parseRoadEvents);
-const ferriesFeed = createRoadFeed("ferryterminals", parseFerries);
 const feedFetch: FeedFetch = (input, init) => fetch(input, init);
 
 /** Construct per-Orb domain clients directly from HubEnv stubs (no PlowClient god-object). */
 function createHubApiDeps(env: HubEnv, url: URL): PublicApiDeps {
-  const key = env.NL511_API_KEY?.trim();
   const coldBucket = createPlowColdBucket(env);
 
   return {
@@ -1216,12 +1806,9 @@ function createHubApiDeps(env: HubEnv, url: URL): PublicApiDeps {
       },
     },
     roads: {
-      roadConditions: () =>
-        key ? roadConditionsFeed(key, feedFetch) : Promise.resolve(null),
-      roadEvents: () =>
-        key ? roadEventsFeed(key, feedFetch) : Promise.resolve(null),
-      ferries: () =>
-        key ? ferriesFeed(key, feedFetch) : Promise.resolve(null),
+      roadConditions: (opts) => getRoadsStub(env).conditions(opts),
+      roadEvents: (opts) => getRoadsStub(env).events(opts),
+      ferries: (opts) => getFerriesStub(env).list(opts),
     },
     streets: {
       streets: () => getStreetsStub(env).streets(),
@@ -1229,23 +1816,40 @@ function createHubApiDeps(env: HubEnv, url: URL): PublicApiDeps {
       streetHistory: (id) => getStreetsStub(env).segmentPasses(id),
       snowRemoval: () => getStreetsStub(env).snowRemoval(),
     },
-    power: {
-      power: () => getPowerStub(env).snapshot(),
-      powerHistory: (days) => getPowerStub(env).history(days),
-      powerArea: (areaKey) => getPowerStub(env).areaHistory(areaKey),
-    },
     weather: {
       weather: (frameBase) => getWeatherStub(env).snapshot(frameBase),
       weatherForecast: () => getWeatherStub(env).forecast(),
+      weatherObsHistory: (opts) => getWeatherStub(env).obsHistory(opts),
+      weatherAlertHistory: (opts) => getWeatherStub(env).alertHistory(opts),
     },
     transit: {
       transit: () => getTransitStub(env).live(),
       transitRoutes: () => getTransitStub(env).routes(),
       transitLateness: (days) => getTransitStub(env).lateness(days),
+      transitBulletins: (opts) => getTransitStub(env).bulletins(opts),
     },
     closures: {
       closures: () => getClosuresStub(env).snapshot(),
       schoolHistory: (days) => getClosuresStub(env).schoolHistory(days),
+    },
+    nlCivic: {
+      events: (opts) =>
+        loadConsolidatedNlEvents({
+          fetchFn: feedFetch,
+          loadHarbourEvents: env.HARBOUR_ORBS
+            ? () => getHarbourOrbStub(env).queryEvents({})
+            : undefined,
+          loadCouncil: () => getCouncilStub(env).meetings(90),
+          ...opts,
+        }),
+      tides: (station) => getMarineStub(env).tides(station),
+      tideHistory: (opts) => getMarineStub(env).tideHistory(opts),
+      buoys: () => getMarineStub(env).buoys(),
+      buoyHistory: (opts) => getMarineStub(env).buoyHistory(opts),
+      fuel: () => getFuelStub(env).snapshot(),
+      fuelHistory: (opts) => getFuelStub(env).history(opts),
+      council: (opts) => getCouncilStub(env).meetings(opts),
+      foodInspections: (opts) => getFoodStub(env).list(opts),
     },
     lists: env.LISTS_ORBS ? getListsOrbStub(env) : undefined,
     listsOrigin: buildSubdomainOrigin(url, env, "lists"),

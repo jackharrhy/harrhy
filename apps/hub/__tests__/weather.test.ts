@@ -11,7 +11,7 @@ import {
   radarFrameUrl,
   radarKey,
   RADAR_KEY_PATTERN,
-} from "../src/feeds/weather.ts";
+} from "../src/orbs/weather/client.ts";
 import { setup } from "./plow-fixture.ts";
 import {
   ALERT,
@@ -252,7 +252,7 @@ test("the conditions line reads naturally and skips calm or missing values", asy
 
 test("wind grids become east and north components; snow tiles end at the run's 24 hours", async () => {
   const { parseAaigrid, windField, parseLayerTimes, snowTileUrl } =
-    await import("../src/feeds/weather.ts");
+    await import("../src/orbs/weather/client.ts");
   const {
     gridResponse,
     NOW: FORECAST_AT,
@@ -307,7 +307,7 @@ test("GET /api/weather/forecast", async () => {
 test("wind is sampled between cell centres and banded by km/h", async () => {
   const { sampleWind, bandOf } =
     await import("../src/client/plow/wind-field.ts");
-  const { WIND_BANDS } = await import("../src/feeds/weather.ts");
+  const { WIND_BANDS } = await import("../src/shared/map-legends.ts");
   // 2 by 2 cells of 1 degree from (0,0): north row east wind 10, south row 0.
   const f = {
     west: 0,

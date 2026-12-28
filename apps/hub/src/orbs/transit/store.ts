@@ -1,9 +1,20 @@
 import {
   type ArchiveBucket,
-  FEED_USER_AGENT,
+  fetchFeed,
   type FeedFetch,
-} from "../../feeds/fetch.ts";
-import { and, asc, gte, lt, notInArray } from "drizzle-orm";
+  fnv1aHex,
+} from "../../shared/feed-fetch.ts";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  isNull,
+  lt,
+  lte,
+  notInArray,
+} from "drizzle-orm";
 import {
   createOperatorAuthorize,
   defineOrb,
@@ -33,9 +44,12 @@ import {
   TRANSIT_CREDIT,
   unzipText,
   vehiclesUrl,
-} from "../../feeds/transit.ts";
+  fetchMetrobusBulletins,
+  type MetrobusBulletinsSnapshot,
+} from "./client.ts";
 import {
   busArchives,
+  busBulletins,
   busPolls,
   busPositions,
   busRoutes,
@@ -106,6 +120,14 @@ function metres(
     (a.lng - b.lng) * k * Math.cos((a.lat * Math.PI) / 180),
     (a.lat - b.lat) * k,
   );
+}
+
+function bulletinHash(b: {
+  title: string;
+  updated_at: string | null;
+  body: string;
+}): string {
+  return fnv1aHex(`${b.title}\0${b.updated_at ?? ""}\0${b.body}`);
 }
 
 export async function createTransitStore(
@@ -192,17 +214,11 @@ export async function createTransitStore(
   await runtime.ensureMigrated();
   const db = runtime.db;
 
-  async function get(
-    url: string,
-    extra?: Record<string, string>,
-  ): Promise<Response> {
-    const res = await options.fetchFn(url, {
-      headers: { "User-Agent": FEED_USER_AGENT, ...extra },
-      signal: AbortSignal.timeout(30_000),
+  function get(url: string, extra?: Record<string, string>): Promise<Response> {
+    return fetchFeed(options.fetchFn, url, {
+      headers: extra,
+      timeoutMs: 30_000,
     });
-    if (!res.ok)
-      throw new Error(`${new URL(url).host} responded ${res.status}`);
-    return res;
   }
 
   let live: TransitLive = {
@@ -533,6 +549,139 @@ export async function createTransitStore(
     };
   }
 
+  async function syncBulletins(): Promise<{ bulletins: number }> {
+    const snap = await fetchMetrobusBulletins(options.fetchFn);
+    const now = clock();
+    const openRows = db
+      .select()
+      .from(busBulletins)
+      .where(isNull(busBulletins.gone_at))
+      .all();
+    const openById = new Map(openRows.map((r) => [r.bulletin_id, r]));
+    const seenNow = new Set<string>();
+
+    for (const b of snap.bulletins) {
+      seenNow.add(b.id);
+      const hash = bulletinHash(b);
+      const existing = openById.get(b.id);
+      if (existing) {
+        if (existing.content_hash === hash) {
+          db.update(busBulletins)
+            .set({ last_seen_at: now })
+            .where(
+              and(
+                eq(busBulletins.bulletin_id, existing.bulletin_id),
+                eq(busBulletins.first_seen_at, existing.first_seen_at),
+              ),
+            )
+            .run();
+        } else {
+          db.update(busBulletins)
+            .set({
+              content_hash: hash,
+              title: b.title,
+              updated_at: b.updated_at,
+              body: b.body,
+              url: b.url,
+              last_seen_at: now,
+            })
+            .where(
+              and(
+                eq(busBulletins.bulletin_id, existing.bulletin_id),
+                eq(busBulletins.first_seen_at, existing.first_seen_at),
+              ),
+            )
+            .run();
+        }
+      } else {
+        // Brand-new bulletin or re-appearance after an earlier removal: open a fresh span.
+        db.insert(busBulletins)
+          .values({
+            bulletin_id: b.id,
+            first_seen_at: now,
+            last_seen_at: now,
+            gone_at: null,
+            content_hash: hash,
+            title: b.title,
+            updated_at: b.updated_at,
+            body: b.body,
+            url: b.url,
+          })
+          .run();
+      }
+    }
+
+    // Close spans for bulletins no longer present on the page (preserving [first_seen_at, gone_at]).
+    for (const row of openRows) {
+      if (!seenNow.has(row.bulletin_id)) {
+        db.update(busBulletins)
+          .set({ gone_at: now })
+          .where(
+            and(
+              eq(busBulletins.bulletin_id, row.bulletin_id),
+              eq(busBulletins.first_seen_at, row.first_seen_at),
+            ),
+          )
+          .run();
+      }
+    }
+
+    return { bulletins: snap.bulletins.length };
+  }
+
+  let bulletinsBootstrapAt = 0;
+
+  function hasAnyBulletins(): boolean {
+    return (
+      db
+        .select({ id: busBulletins.bulletin_id })
+        .from(busBulletins)
+        .limit(1)
+        .get() !== undefined
+    );
+  }
+
+  async function bulletins(opts?: {
+    includeHistory?: boolean;
+    sinceMs?: number;
+    untilMs?: number;
+  }): Promise<MetrobusBulletinsSnapshot> {
+    const includeHistory = Boolean(opts?.includeHistory);
+    const now = clock();
+    if (!hasAnyBulletins() && now - bulletinsBootstrapAt > 60_000) {
+      bulletinsBootstrapAt = now;
+      await syncBulletins().catch(() => {});
+    }
+    const conds = [];
+    if (!includeHistory) conds.push(isNull(busBulletins.gone_at));
+    if (opts?.sinceMs !== undefined)
+      conds.push(gte(busBulletins.last_seen_at, opts.sinceMs));
+    if (opts?.untilMs !== undefined)
+      conds.push(lte(busBulletins.first_seen_at, opts.untilMs));
+    const rows = db
+      .select()
+      .from(busBulletins)
+      .where(conds.length > 0 ? and(...conds) : undefined)
+      .orderBy(desc(busBulletins.first_seen_at), asc(busBulletins.bulletin_id))
+      .all();
+    return {
+      credit: TRANSIT_CREDIT,
+      fetched_at: new Date(rows[0]?.last_seen_at ?? clock()).toISOString(),
+      url: "https://www.metrobusmobile.com/bulletins.asp",
+      bulletins: rows.map((r) => ({
+        id: r.bulletin_id,
+        title: r.title,
+        updated_at: r.updated_at,
+        body: r.body,
+        url: r.url,
+        active: r.gone_at === null,
+        first_seen_at: r.first_seen_at,
+        last_seen_at: r.last_seen_at,
+        gone_at: r.gone_at,
+      })),
+    };
+  }
+
   function describe(): OrbManifest {
     return runtime.describe();
   }
@@ -551,9 +700,11 @@ export async function createTransitStore(
     invoke,
     poll,
     syncRoutes,
+    syncBulletins,
     hasRoutes,
     live: () => live,
     routes,
+    bulletins,
     lateness,
     archiveExpiredDays,
   };

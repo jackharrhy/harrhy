@@ -30,6 +30,7 @@ export const SITE_BRAND_IDS = [
   "hub:steve",
   "hub:rotund",
   "hub:camera",
+  "hub:map",
 ] as const;
 
 export type SiteBrandId = (typeof SITE_BRAND_IDS)[number];
@@ -177,6 +178,15 @@ export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
     customDomain: "jack.camera",
     description: "Photo galleries by Jack Harrhy.",
     author: "Jack Harrhy",
+    healthPath: "/",
+  },
+  "hub:map": {
+    label: "map.harrhy.xyz",
+    emoji: "🗺️",
+    color: "#0f766e",
+    subdomain: "map",
+    description:
+      "Unified multi-layer geospatial civic map for St. John's and Newfoundland & Labrador.",
     healthPath: "/",
   },
 };

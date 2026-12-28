@@ -65,9 +65,26 @@ def busArchivesSpec : TableSpec :=
     pk := ["archive_day"]
     uniqueCols := ["r2_key"] }
 
+def busBulletinsSpec : TableSpec :=
+  { name := "bus_bulletins"
+    tsIdent := "busBulletins"
+    columns :=
+      [ { name := "bulletin_id", sqlType := .text }
+      , { name := "first_seen_at", sqlType := .integer }
+      , { name := "last_seen_at", sqlType := .integer }
+      , { name := "gone_at", sqlType := .integer, notNull := false }
+      , { name := "content_hash", sqlType := .text }
+      , { name := "title", sqlType := .text }
+      , { name := "updated_at", sqlType := .text, notNull := false }
+      , { name := "body", sqlType := .text }
+      , { name := "url", sqlType := .text }
+      ]
+    pk := ["bulletin_id", "first_seen_at"]
+    indexes := [{ name := "idx_bus_bulletins_gone", columns := ["gone_at"] }] }
+
 /-- Tables owned by the singleton `TransitOrb`. -/
 def transitTableSpecs : List TableSpec :=
-  [busRoutesSpec, busPositionsSpec, busPollsSpec, busArchivesSpec]
+  [busRoutesSpec, busPositionsSpec, busPollsSpec, busArchivesSpec, busBulletinsSpec]
 
 def transitRelations : List TableRelSpec := []
 

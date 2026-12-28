@@ -5,7 +5,7 @@ import type {
   OrbManifest,
 } from "@harrhy/orbit";
 import { getOperatorDid, type HubEnv } from "../../env.ts";
-import type { WeatherForecast } from "../../feeds/weather.ts";
+import type { WeatherForecast } from "../../shared/map-legends.ts";
 import { armAlarm, defineSchedule, runSchedule } from "../schedule.ts";
 import { createWeatherStore, type WeatherStore } from "./store.ts";
 
@@ -73,6 +73,18 @@ export class WeatherOrbObject extends DurableObject<HubEnv> {
 
   async snapshot(frameBase: string) {
     return (await this.storePromise).snapshot(frameBase);
+  }
+
+  async obsHistory(opts: {
+    sinceMs: number;
+    untilMs: number;
+    station?: string | null;
+  }) {
+    return (await this.storePromise).obsHistory(opts);
+  }
+
+  async alertHistory(opts: { sinceMs: number; untilMs: number }) {
+    return (await this.storePromise).alertHistory(opts);
   }
 
   /** The latest wind grid and snowfall forecast, or null before the first fetch. */

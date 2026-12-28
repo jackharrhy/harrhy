@@ -52,9 +52,29 @@ export const busArchives = sqliteTable("bus_archives", {
   archived_at: integer("archived_at").notNull(),
 });
 
+export const busBulletins = sqliteTable(
+  "bus_bulletins",
+  {
+    bulletin_id: text("bulletin_id").notNull(),
+    first_seen_at: integer("first_seen_at").notNull(),
+    last_seen_at: integer("last_seen_at").notNull(),
+    gone_at: integer("gone_at"),
+    content_hash: text("content_hash").notNull(),
+    title: text("title").notNull(),
+    updated_at: text("updated_at"),
+    body: text("body").notNull(),
+    url: text("url").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.bulletin_id, table.first_seen_at] }),
+    index("idx_bus_bulletins_gone").on(table.gone_at),
+  ],
+);
+
 export const transitSchema = {
   busRoutes,
   busPositions,
   busPolls,
   busArchives,
+  busBulletins,
 };

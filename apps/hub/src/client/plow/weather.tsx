@@ -8,7 +8,7 @@ import {
   RADAR_TILE_MAX_ZOOM,
   radarTileTemplate,
   WEATHER_TILE_BOUNDS,
-} from "../../feeds/weather.ts";
+} from "../../shared/map-legends.ts";
 import { ago } from "./ago.ts";
 import type { Overlays } from "./overlays.tsx";
 import {

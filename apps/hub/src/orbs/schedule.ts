@@ -1,6 +1,7 @@
 import type { Log } from "@harrhy/logger";
 import type { HubEnv } from "../env.ts";
 import { peer, runHubOrbOperationLog } from "../logging.ts";
+import { FeedHttpError } from "../shared/feed-fetch.ts";
 import type { TopologyNodeId } from "../topology-ids.gen.ts";
 import { ORB_CATALOG, type OrbNodeId } from "@harrhy/spec/catalog";
 import {
@@ -55,11 +56,30 @@ export async function lastJobRun(
 /** Alarms drift a little; a job due within this much of its cadence still runs. */
 const slackMs = (everyMs: number) => Math.min(5_000, everyMs / 10);
 
+const MAX_FAILURE_BACKOFF_MS = 60 * 60_000;
+
+function computeFailureBackoffMs(
+  everyMs: number,
+  failures: number,
+  err: unknown,
+): number {
+  // Floor at min(everyMs, 60s) so fast-ticking Orbs never hammer slow jobs on failure.
+  const base = Math.min(everyMs, 60_000);
+  const exp = Math.min(
+    Math.max(everyMs, MAX_FAILURE_BACKOFF_MS),
+    base * 2 ** Math.min(Math.max(0, failures - 1), 6),
+  );
+  if (err instanceof FeedHttpError && err.retryAfterMs !== null) {
+    return Math.max(err.retryAfterMs, base);
+  }
+  return exp;
+}
+
 /**
  * One alarm tick: runs every due job in declared order, isolating failures so
  * one upstream hiccup doesn't stall the rest, then re-arms at the fastest
- * job's cadence. A job's last success is kept as `<job>_at`, so a failed job
- * retries next tick instead of waiting out its cadence.
+ * job's cadence. Failed jobs honor HTTP `Retry-After` (429/503) and back off
+ * exponentially via `<job>_retry_after` so slow jobs aren't retried at `tickMs`.
  */
 export async function runSchedule<C extends ScheduledOrbClass, S>(
   schedule: OrbSchedule<C, S>,
@@ -82,6 +102,10 @@ export async function runSchedule<C extends ScheduledOrbClass, S>(
         for (const [name, everyMs] of Object.entries(cadence.jobs)) {
           const job = name as OrbJobName<C>;
           const now = Date.now();
+          const retryAfter = await ctx.storage.get<number>(
+            `${job}_retry_after`,
+          );
+          if (retryAfter !== undefined && now < retryAfter) continue;
           const last = await lastJobRun(ctx.storage, job);
           const due =
             last === null ||
@@ -110,9 +134,24 @@ export async function runSchedule<C extends ScheduledOrbClass, S>(
                 ),
             );
             await ctx.storage.put(`${job}_at`, now);
+            if (retryAfter !== undefined) {
+              await ctx.storage.delete([
+                `${job}_retry_after`,
+                `${job}_failures`,
+              ]);
+            }
             ran.push(job);
           } catch (err) {
-            log.warn(`${entry.telemetryId}.${job}`, { error: String(err) });
+            const failures =
+              ((await ctx.storage.get<number>(`${job}_failures`)) ?? 0) + 1;
+            const waitMs = computeFailureBackoffMs(everyMs, failures, err);
+            await ctx.storage.put(`${job}_failures`, failures);
+            await ctx.storage.put(`${job}_retry_after`, now + waitMs);
+            log.warn(`${entry.telemetryId}.${job}`, {
+              error: String(err),
+              failures,
+              retry_after_ms: waitMs,
+            });
           }
         }
         log.set({ "orb.jobs_run": ran.join(",") });

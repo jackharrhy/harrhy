@@ -1,5 +1,16 @@
-import { FEED_USER_AGENT, type FeedFetch } from "../../feeds/fetch.ts";
-import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
+import { fetchFeed, type FeedFetch } from "../../shared/feed-fetch.ts";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  max,
+  or,
+  sql,
+} from "drizzle-orm";
 import {
   createOperatorAuthorize,
   defineOrb,
@@ -20,7 +31,7 @@ import {
   parseOutages,
   POWER_CREDIT,
   type OutageKind,
-} from "../../feeds/power.ts";
+} from "./client.ts";
 import {
   powerAreaOutages,
   powerAreas,
@@ -174,15 +185,9 @@ export async function createPowerStore(
   });
   await runtime.ensureMigrated();
   const db = runtime.db;
-  const headers = { "User-Agent": FEED_USER_AGENT };
 
   async function getJson(url: string): Promise<unknown> {
-    const res = await options.fetchFn(url, {
-      headers,
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok)
-      throw new Error(`${new URL(url).host} responded ${res.status}`);
+    const res = await fetchFeed(options.fetchFn, url, { timeoutMs: 30_000 });
     const body = (await res.json()) as { error?: { message?: string } };
     // ArcGIS reports errors with a 200.
     if (body && typeof body === "object" && "error" in body)
@@ -190,7 +195,12 @@ export async function createPowerStore(
     return body;
   }
 
-  let areasSyncedAt = 0;
+  // Hydrate from SQLite so DO evictions don't re-sync all ~727 polygons every 2 minutes.
+  let areasSyncedAt =
+    db
+      .select({ t: max(powerAreas.synced_at) })
+      .from(powerAreas)
+      .get()?.t ?? 0;
 
   /** Copies every area shape; old shapes stay, so past outages keep their outline. */
   async function syncAreas(): Promise<{ areas: number }> {

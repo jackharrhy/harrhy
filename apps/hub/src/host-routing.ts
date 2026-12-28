@@ -17,6 +17,7 @@ export type HostTarget =
   | { app: "garden" }
   | { app: "harbour" }
   | { app: "lists" }
+  | { app: "map" }
   | { app: "plow" }
   | { app: "ui" }
   | { app: "site"; siteId: SiteId };
@@ -67,6 +68,7 @@ const BRAND_HOST_TARGETS: ReadonlyArray<{
   },
   { brandId: "hub:andrew", target: { app: "site", siteId: "andrew" } },
   { brandId: "hub:plow", target: { app: "plow" } },
+  { brandId: "hub:map", target: { app: "map" } },
   { brandId: "hub:lists", target: { app: "lists" } },
   {
     brandId: "hub:fourm",

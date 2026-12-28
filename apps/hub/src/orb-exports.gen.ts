@@ -11,6 +11,12 @@ import { StreetsOrbObject } from "./orbs/streets/index.ts";
 import { PowerOrbObject } from "./orbs/power/index.ts";
 import { ClosuresOrbObject } from "./orbs/closures/index.ts";
 import { TransitOrbObject } from "./orbs/transit/index.ts";
+import { MarineOrbObject } from "./orbs/marine/index.ts";
+import { FuelOrbObject } from "./orbs/fuel/index.ts";
+import { CouncilOrbObject } from "./orbs/council/index.ts";
+import { FoodOrbObject } from "./orbs/food/index.ts";
+import { RoadsOrbObject } from "./orbs/roads/index.ts";
+import { FerriesOrbObject } from "./orbs/ferries/index.ts";
 import { FourmOrbObject } from "./orbs/fourm/index.ts";
 import { ListsOrbObject } from "./orbs/lists/index.ts";
 import { FireOrbObject } from "./orbs/fire/index.ts";
@@ -29,6 +35,12 @@ export {
   PowerOrbObject,
   ClosuresOrbObject,
   TransitOrbObject,
+  MarineOrbObject,
+  FuelOrbObject,
+  CouncilOrbObject,
+  FoodOrbObject,
+  RoadsOrbObject,
+  FerriesOrbObject,
   FourmOrbObject,
   ListsOrbObject,
   FireOrbObject,
@@ -49,6 +61,12 @@ export const HUB_DO_CLASSES = [
   PowerOrbObject,
   ClosuresOrbObject,
   TransitOrbObject,
+  MarineOrbObject,
+  FuelOrbObject,
+  CouncilOrbObject,
+  FoodOrbObject,
+  RoadsOrbObject,
+  FerriesOrbObject,
   FourmOrbObject,
   ListsOrbObject,
   FireOrbObject,

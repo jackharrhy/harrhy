@@ -5,7 +5,6 @@ import { createNodeSqlStorage } from "@harrhy/orbit";
 import {
   frameKey,
   isContractorSite,
-  nl511ApiUrl,
   parse511ApiCameras,
   parse511Detail,
   parse511Icons,
@@ -13,7 +12,8 @@ import {
   shouldArchiveFrame,
   cameraCredit,
   cityCameras,
-} from "../src/feeds/cameras.ts";
+} from "../src/orbs/cameras/client.ts";
+import { nl511ApiUrl } from "../src/shared/feed-fetch.ts";
 import {
   createCameraStore,
   type CameraBucket,
@@ -246,7 +246,8 @@ test("CameraOrb syncs the registry and archives changed frames", async () => {
   );
   up.setFailing(false);
   up.setLastModified("Tue, 22 Dec 2026 13:00:00 GMT");
-  now += 5 * 60_000;
+  // Offline cameras back off for 30 minutes before re-probing.
+  now += 30 * 60_000;
   await store.pollFrames();
   assert.equal(store.cameraDetail("nl511:7", 0)!.camera.camera_state, "live");
 });

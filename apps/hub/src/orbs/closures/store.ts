@@ -1,4 +1,4 @@
-import { FEED_USER_AGENT, type FeedFetch } from "../../feeds/fetch.ts";
+import { FEED_USER_AGENT, type FeedFetch } from "../../shared/feed-fetch.ts";
 import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import {
   createOperatorAuthorize,
@@ -19,7 +19,7 @@ import {
   SCHOOLS_CREDIT,
   SCHOOLS_PAGE,
   SCHOOLS_URL,
-} from "../../feeds/closures.ts";
+} from "./client.ts";
 import {
   closuresSchema,
   schoolClosures,

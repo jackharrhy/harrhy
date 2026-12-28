@@ -1,4 +1,4 @@
-import type { FeedFetch } from "../feeds/fetch.ts";
+import type { FeedFetch } from "../shared/feed-fetch.ts";
 import {
   campaignBodyToBlockHtml,
   createListsNightmailMailer,

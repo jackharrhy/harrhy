@@ -10,7 +10,7 @@ import {
   parseSnowRemovalNotices,
   parseStreets,
   streetCase,
-} from "../src/feeds/streets.ts";
+} from "../src/orbs/streets/client.ts";
 import { setup } from "./plow-fixture.ts";
 import {
   DUCKWORTH,

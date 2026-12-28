@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 92 SQLite tables (BCNF), 57 typed intra-Orb relationships (`SqlType`-matched), 60 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 7 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 104 SQLite tables (BCNF), 57 typed intra-Orb relationships (`SqlType`-matched), 79 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 7 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -32,6 +32,12 @@ flowchart LR
     do_PowerOrbObject["PowerOrb (Power Outages + History)"]
     do_ClosuresOrbObject["ClosuresOrb (School Closures + Town Notices)"]
     do_TransitOrbObject["TransitOrb (Metrobus Positions + History)"]
+    do_MarineOrbObject["MarineOrb (CHS Tides + SmartAtlantic Buoys)"]
+    do_FuelOrbObject["FuelOrb (NL PUB Regulated Fuel Prices)"]
+    do_CouncilOrbObject["CouncilOrb (St. John's City Council)"]
+    do_FoodOrbObject["FoodOrb (Service NL Food Inspections)"]
+    do_RoadsOrbObject["RoadsOrb (511 NL Road Conditions + Events)"]
+    do_FerriesOrbObject["FerriesOrb (511 NL Provincial Ferries)"]
     do_FourmOrbObject["FourmOrb (4orm Community Forum, Profiles, Chat)"]
     do_ListsOrbObject["ListsOrb (Mailing Lists, Subscriptions, Campaigns)"]
     do_FireOrbObject["FireOrb (Blocklists, Tripwire Bans, Allow List)"]
@@ -58,6 +64,10 @@ flowchart LR
     ext_metrobus["Metrobus FleetView & GTFS"]
     ext_closures["NL Schools status page, town and MUN news feeds"]
     ext_stjohns_gis["City of St. John's GIS (Street Priority, Snow Removal)"]
+    ext_marine["CHS IWLS Tides & SmartAtlantic ERDDAP Buoys"]
+    ext_pub_nl["NL Public Utilities Board (Regulated Fuel Prices)"]
+    ext_stjohns_council["City of St. John's eSCRIBE Council Calendar"]
+    ext_gov_nl["Service NL Public Food Inspections"]
   end
   edge -->|"http: SSR, API, RSS, MCP, Cap'n Web WS"| hub
   edge -->|"http: Infra UI, OTLP /v1/logs, Cap'n Web WS"| infra
@@ -105,6 +115,19 @@ flowchart LR
   hub -->|"do_rpc: Live buses, routes & lateness"| do_TransitOrbObject
   do_TransitOrbObject -->|"http: FleetView & GTFS polling"| ext_metrobus
   do_TransitOrbObject -->|"r2: Daily gzipped NDJSON bus position archives"| r2_plow_archives
+  hub -->|"do_rpc: Harbour tides & SmartAtlantic ocean buoys"| do_MarineOrbObject
+  do_MarineOrbObject -->|"http: CHS IWLS & SmartAtlantic ERDDAP polling"| ext_marine
+  do_MarineOrbObject -->|"r2: Daily gzipped NDJSON tide & buoy archives"| r2_plow_archives
+  hub -->|"do_rpc: NL PUB regulated fuel prices & history"| do_FuelOrbObject
+  do_FuelOrbObject -->|"http: PUB fuel price polling"| ext_pub_nl
+  hub -->|"do_rpc: St. John's City Council meetings & agendas"| do_CouncilOrbObject
+  do_CouncilOrbObject -->|"http: eSCRIBE meeting calendar polling"| ext_stjohns_council
+  hub -->|"do_rpc: Service NL food premises inspections"| do_FoodOrbObject
+  do_FoodOrbObject -->|"http: Service NL inspection listing polling"| ext_gov_nl
+  hub -->|"do_rpc: 511 NL road conditions & events with span history"| do_RoadsOrbObject
+  do_RoadsOrbObject -->|"http: 511 NL winter roads & events polling"| ext_nl511
+  hub -->|"do_rpc: 511 NL provincial ferry statuses & history"| do_FerriesOrbObject
+  do_FerriesOrbObject -->|"http: 511 NL ferry terminals polling"| ext_nl511
   hub -->|"do_rpc: Members, profiles, pages, forum, chat, invites"| do_FourmOrbObject
   hub -->|"do_rpc: Artbin folders, assets, tags & search"| do_ArtbinOrbObject
   hub -->|"r2: Artbin asset uploads & previews"| r2_artbin_media
@@ -119,6 +142,12 @@ flowchart LR
   do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_PowerOrbObject
   do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_ClosuresOrbObject
   do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_TransitOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_MarineOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_FuelOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_CouncilOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_FoodOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_RoadsOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_FerriesOrbObject
 ```
 
 ## 2. Cross-SQLite & Cross-Boundary Logical Foreign Keys
@@ -184,7 +213,7 @@ flowchart LR
 | `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
 | `do:ArtbinOrbObject`     | `artbin_files.path`                     | `r2:artbin_media`        | R2 / Remote VersityGW object key      | Uploaded Artbin game asset blob                     |
 
-## 3. All 92 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 104 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -1734,7 +1763,7 @@ Indexes: `idx_town_notices_published` (published_at)
 | `storm`         | `INTEGER` | NOT NULL    | —       |
 | `first_seen_at` | `INTEGER` | NOT NULL    | —       |
 
-### TransitOrb (Metrobus Positions + History) (`do:TransitOrbObject`) (4 tables — BCNF verified)
+### TransitOrb (Metrobus Positions + History) (`do:TransitOrbObject`) (5 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -1769,6 +1798,17 @@ erDiagram
         TEXT r2_key UK
         INTEGER position_count
         INTEGER archived_at
+    }
+    BUS_BULLETINS {
+        TEXT bulletin_id PK
+        INTEGER first_seen_at PK
+        INTEGER last_seen_at
+        INTEGER gone_at
+        TEXT content_hash
+        TEXT title
+        TEXT updated_at
+        TEXT body
+        TEXT url
     }
 ```
 
@@ -1817,6 +1857,391 @@ Indexes: `idx_bus_positions_observed` (observed_at)
 | `r2_key`         | `TEXT`    | UNIQUE, NOT NULL | —       |
 | `position_count` | `INTEGER` | NOT NULL         | —       |
 | `archived_at`    | `INTEGER` | NOT NULL         | —       |
+
+#### `bus_bulletins` (PK: `bulletin_id`, `first_seen_at`)
+
+Indexes: `idx_bus_bulletins_gone` (gone_at)
+
+| Column          | Type      | Constraints | Default |
+| --------------- | --------- | ----------- | ------- |
+| `bulletin_id`   | `TEXT`    | PK          | —       |
+| `first_seen_at` | `INTEGER` | PK          | —       |
+| `last_seen_at`  | `INTEGER` | NOT NULL    | —       |
+| `gone_at`       | `INTEGER` | nullable    | —       |
+| `content_hash`  | `TEXT`    | NOT NULL    | —       |
+| `title`         | `TEXT`    | NOT NULL    | —       |
+| `updated_at`    | `TEXT`    | nullable    | —       |
+| `body`          | `TEXT`    | NOT NULL    | —       |
+| `url`           | `TEXT`    | NOT NULL    | —       |
+
+### MarineOrb (CHS Tides + SmartAtlantic Buoys) (`do:MarineOrbObject`) (5 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    TIDE_STATIONS {
+        TEXT station_code PK
+        TEXT station_id
+        TEXT name
+        REAL lat
+        REAL lon
+        REAL latest_meters
+        TEXT latest_at
+        TEXT trend
+        TEXT extremes_json
+        INTEGER updated_at
+    }
+    TIDE_OBS {
+        TEXT station_code PK
+        INTEGER observed_at PK
+        REAL meters
+    }
+    BUOYS {
+        TEXT buoy_id PK
+        TEXT name
+        REAL lat
+        REAL lon
+        TEXT observed_at
+        REAL wave_ht_sig_m
+        REAL wave_ht_max_m
+        REAL wave_dir_deg
+        REAL curr_spd_ms
+        REAL curr_dir_deg
+        REAL wind_spd_ms
+        REAL wind_dir_deg
+        REAL surface_temp_c
+        REAL air_temp_c
+        TEXT url
+        INTEGER updated_at
+    }
+    BUOY_OBS {
+        TEXT buoy_id PK
+        INTEGER observed_at PK
+        REAL wave_ht_sig_m
+        REAL wave_ht_max_m
+        REAL wave_dir_deg
+        REAL curr_spd_ms
+        REAL curr_dir_deg
+        REAL wind_spd_ms
+        REAL wind_dir_deg
+        REAL surface_temp_c
+        REAL air_temp_c
+    }
+    MARINE_ARCHIVES {
+        TEXT stream PK
+        TEXT archive_day PK
+        TEXT r2_key UK
+        INTEGER row_count
+        INTEGER archived_at
+    }
+```
+
+#### `tide_stations` (PK: `station_code`)
+
+| Column          | Type      | Constraints | Default |
+| --------------- | --------- | ----------- | ------- |
+| `station_code`  | `TEXT`    | PK          | —       |
+| `station_id`    | `TEXT`    | NOT NULL    | —       |
+| `name`          | `TEXT`    | NOT NULL    | —       |
+| `lat`           | `REAL`    | NOT NULL    | —       |
+| `lon`           | `REAL`    | NOT NULL    | —       |
+| `latest_meters` | `REAL`    | nullable    | —       |
+| `latest_at`     | `TEXT`    | nullable    | —       |
+| `trend`         | `TEXT`    | NOT NULL    | —       |
+| `extremes_json` | `TEXT`    | NOT NULL    | —       |
+| `updated_at`    | `INTEGER` | NOT NULL    | —       |
+
+#### `tide_obs` (PK: `station_code`, `observed_at`)
+
+Indexes: `idx_tide_obs_at` (observed_at)
+
+| Column         | Type      | Constraints | Default |
+| -------------- | --------- | ----------- | ------- |
+| `station_code` | `TEXT`    | PK          | —       |
+| `observed_at`  | `INTEGER` | PK          | —       |
+| `meters`       | `REAL`    | NOT NULL    | —       |
+
+#### `buoys` (PK: `buoy_id`)
+
+| Column           | Type      | Constraints | Default |
+| ---------------- | --------- | ----------- | ------- |
+| `buoy_id`        | `TEXT`    | PK          | —       |
+| `name`           | `TEXT`    | NOT NULL    | —       |
+| `lat`            | `REAL`    | NOT NULL    | —       |
+| `lon`            | `REAL`    | NOT NULL    | —       |
+| `observed_at`    | `TEXT`    | NOT NULL    | —       |
+| `wave_ht_sig_m`  | `REAL`    | nullable    | —       |
+| `wave_ht_max_m`  | `REAL`    | nullable    | —       |
+| `wave_dir_deg`   | `REAL`    | nullable    | —       |
+| `curr_spd_ms`    | `REAL`    | nullable    | —       |
+| `curr_dir_deg`   | `REAL`    | nullable    | —       |
+| `wind_spd_ms`    | `REAL`    | nullable    | —       |
+| `wind_dir_deg`   | `REAL`    | nullable    | —       |
+| `surface_temp_c` | `REAL`    | nullable    | —       |
+| `air_temp_c`     | `REAL`    | nullable    | —       |
+| `url`            | `TEXT`    | NOT NULL    | —       |
+| `updated_at`     | `INTEGER` | NOT NULL    | —       |
+
+#### `buoy_obs` (PK: `buoy_id`, `observed_at`)
+
+Indexes: `idx_buoy_obs_at` (observed_at)
+
+| Column           | Type      | Constraints | Default |
+| ---------------- | --------- | ----------- | ------- |
+| `buoy_id`        | `TEXT`    | PK          | —       |
+| `observed_at`    | `INTEGER` | PK          | —       |
+| `wave_ht_sig_m`  | `REAL`    | nullable    | —       |
+| `wave_ht_max_m`  | `REAL`    | nullable    | —       |
+| `wave_dir_deg`   | `REAL`    | nullable    | —       |
+| `curr_spd_ms`    | `REAL`    | nullable    | —       |
+| `curr_dir_deg`   | `REAL`    | nullable    | —       |
+| `wind_spd_ms`    | `REAL`    | nullable    | —       |
+| `wind_dir_deg`   | `REAL`    | nullable    | —       |
+| `surface_temp_c` | `REAL`    | nullable    | —       |
+| `air_temp_c`     | `REAL`    | nullable    | —       |
+
+#### `marine_archives` (PK: `stream`, `archive_day`)
+
+| Column        | Type      | Constraints      | Default |
+| ------------- | --------- | ---------------- | ------- |
+| `stream`      | `TEXT`    | PK               | —       |
+| `archive_day` | `TEXT`    | PK               | —       |
+| `r2_key`      | `TEXT`    | UNIQUE, NOT NULL | —       |
+| `row_count`   | `INTEGER` | NOT NULL         | —       |
+| `archived_at` | `INTEGER` | NOT NULL         | —       |
+
+### FuelOrb (NL PUB Regulated Fuel Prices) (`do:FuelOrbObject`) (1 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    FUEL_PRICES {
+        TEXT effective_date PK
+        TEXT product_id PK
+        TEXT label
+        TEXT zone
+        REAL cents_per_litre
+        INTEGER excludes_taxes
+        TEXT pdf_url
+        INTEGER observed_at
+    }
+```
+
+#### `fuel_prices` (PK: `effective_date`, `product_id`)
+
+Indexes: `idx_fuel_prices_observed` (observed_at); `idx_fuel_prices_date` (effective_date)
+
+| Column            | Type      | Constraints | Default |
+| ----------------- | --------- | ----------- | ------- |
+| `effective_date`  | `TEXT`    | PK          | —       |
+| `product_id`      | `TEXT`    | PK          | —       |
+| `label`           | `TEXT`    | NOT NULL    | —       |
+| `zone`            | `TEXT`    | NOT NULL    | —       |
+| `cents_per_litre` | `REAL`    | NOT NULL    | —       |
+| `excludes_taxes`  | `INTEGER` | NOT NULL    | —       |
+| `pdf_url`         | `TEXT`    | nullable    | —       |
+| `observed_at`     | `INTEGER` | NOT NULL    | —       |
+
+### CouncilOrb (St. John's City Council) (`do:CouncilOrbObject`) (1 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    COUNCIL_MEETINGS {
+        TEXT meeting_id PK
+        INTEGER first_seen_at PK
+        INTEGER last_seen_at
+        INTEGER gone_at
+        TEXT content_hash
+        TEXT title
+        TEXT meeting_type
+        TEXT start_at
+        TEXT end_at
+        TEXT location
+        INTEGER has_agenda
+        TEXT url
+        REAL lat
+        REAL lon
+    }
+```
+
+#### `council_meetings` (PK: `meeting_id`, `first_seen_at`)
+
+Indexes: `idx_council_meetings_start` (start_at); `idx_council_meetings_gone` (gone_at, start_at)
+
+| Column          | Type      | Constraints | Default |
+| --------------- | --------- | ----------- | ------- |
+| `meeting_id`    | `TEXT`    | PK          | —       |
+| `first_seen_at` | `INTEGER` | PK          | —       |
+| `last_seen_at`  | `INTEGER` | NOT NULL    | —       |
+| `gone_at`       | `INTEGER` | nullable    | —       |
+| `content_hash`  | `TEXT`    | NOT NULL    | —       |
+| `title`         | `TEXT`    | NOT NULL    | —       |
+| `meeting_type`  | `TEXT`    | NOT NULL    | —       |
+| `start_at`      | `TEXT`    | NOT NULL    | —       |
+| `end_at`        | `TEXT`    | nullable    | —       |
+| `location`      | `TEXT`    | nullable    | —       |
+| `has_agenda`    | `INTEGER` | NOT NULL    | —       |
+| `url`           | `TEXT`    | NOT NULL    | —       |
+| `lat`           | `REAL`    | NOT NULL    | —       |
+| `lon`           | `REAL`    | NOT NULL    | —       |
+
+### FoodOrb (Service NL Food Inspections) (`do:FoodOrbObject`) (1 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    FOOD_INSPECTIONS {
+        TEXT report_id PK
+        TEXT name
+        TEXT location
+        TEXT region
+        TEXT report_url
+        REAL lat
+        REAL lon
+        INTEGER first_seen_at
+    }
+```
+
+#### `food_inspections` (PK: `report_id`)
+
+Indexes: `idx_food_inspections_region` (region); `idx_food_inspections_seen` (first_seen_at)
+
+| Column          | Type      | Constraints | Default |
+| --------------- | --------- | ----------- | ------- |
+| `report_id`     | `TEXT`    | PK          | —       |
+| `name`          | `TEXT`    | NOT NULL    | —       |
+| `location`      | `TEXT`    | NOT NULL    | —       |
+| `region`        | `TEXT`    | NOT NULL    | —       |
+| `report_url`    | `TEXT`    | NOT NULL    | —       |
+| `lat`           | `REAL`    | nullable    | —       |
+| `lon`           | `REAL`    | nullable    | —       |
+| `first_seen_at` | `INTEGER` | NOT NULL    | —       |
+
+### RoadsOrb (511 NL Road Conditions + Events) (`do:RoadsOrbObject`) (2 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    ROAD_CONDITIONS {
+        INTEGER segment_id PK
+        INTEGER first_seen_at PK
+        INTEGER last_seen_at
+        INTEGER gone_at
+        TEXT content_hash
+        TEXT roadway
+        TEXT location
+        TEXT area
+        TEXT condition
+        TEXT level
+        TEXT secondary_json
+        TEXT visibility
+        INTEGER updated_at
+        TEXT coordinates_json
+    }
+    ROAD_EVENTS {
+        INTEGER event_id PK
+        INTEGER first_seen_at PK
+        INTEGER last_seen_at
+        INTEGER gone_at
+        TEXT content_hash
+        TEXT kind
+        TEXT subtype
+        TEXT roadway
+        TEXT description
+        TEXT comment
+        TEXT severity
+        INTEGER closure
+        INTEGER starts_at
+        INTEGER ends_at
+        INTEGER updated_at
+        REAL lng
+        REAL lat
+    }
+```
+
+#### `road_conditions` (PK: `segment_id`, `first_seen_at`)
+
+Indexes: `idx_road_conditions_gone` (gone_at); `idx_road_conditions_seen` (last_seen_at)
+
+| Column             | Type      | Constraints | Default |
+| ------------------ | --------- | ----------- | ------- |
+| `segment_id`       | `INTEGER` | PK          | —       |
+| `first_seen_at`    | `INTEGER` | PK          | —       |
+| `last_seen_at`     | `INTEGER` | NOT NULL    | —       |
+| `gone_at`          | `INTEGER` | nullable    | —       |
+| `content_hash`     | `TEXT`    | NOT NULL    | —       |
+| `roadway`          | `TEXT`    | NOT NULL    | —       |
+| `location`         | `TEXT`    | NOT NULL    | —       |
+| `area`             | `TEXT`    | nullable    | —       |
+| `condition`        | `TEXT`    | NOT NULL    | —       |
+| `level`            | `TEXT`    | NOT NULL    | —       |
+| `secondary_json`   | `TEXT`    | NOT NULL    | —       |
+| `visibility`       | `TEXT`    | nullable    | —       |
+| `updated_at`       | `INTEGER` | nullable    | —       |
+| `coordinates_json` | `TEXT`    | NOT NULL    | —       |
+
+#### `road_events` (PK: `event_id`, `first_seen_at`)
+
+Indexes: `idx_road_events_gone` (gone_at); `idx_road_events_seen` (last_seen_at)
+
+| Column          | Type      | Constraints | Default |
+| --------------- | --------- | ----------- | ------- |
+| `event_id`      | `INTEGER` | PK          | —       |
+| `first_seen_at` | `INTEGER` | PK          | —       |
+| `last_seen_at`  | `INTEGER` | NOT NULL    | —       |
+| `gone_at`       | `INTEGER` | nullable    | —       |
+| `content_hash`  | `TEXT`    | NOT NULL    | —       |
+| `kind`          | `TEXT`    | NOT NULL    | —       |
+| `subtype`       | `TEXT`    | nullable    | —       |
+| `roadway`       | `TEXT`    | NOT NULL    | —       |
+| `description`   | `TEXT`    | NOT NULL    | —       |
+| `comment`       | `TEXT`    | nullable    | —       |
+| `severity`      | `TEXT`    | nullable    | —       |
+| `closure`       | `INTEGER` | NOT NULL    | —       |
+| `starts_at`     | `INTEGER` | nullable    | —       |
+| `ends_at`       | `INTEGER` | nullable    | —       |
+| `updated_at`    | `INTEGER` | nullable    | —       |
+| `lng`           | `REAL`    | NOT NULL    | —       |
+| `lat`           | `REAL`    | NOT NULL    | —       |
+
+### FerriesOrb (511 NL Provincial Ferries) (`do:FerriesOrbObject`) (1 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    FERRY_STATUSES {
+        TEXT terminal_id PK
+        INTEGER first_seen_at PK
+        INTEGER last_seen_at
+        INTEGER gone_at
+        TEXT content_hash
+        TEXT port
+        TEXT service
+        TEXT status
+        TEXT level
+        TEXT details
+        INTEGER updated_at
+        TEXT schedule_url
+        REAL lng
+        REAL lat
+    }
+```
+
+#### `ferry_statuses` (PK: `terminal_id`, `first_seen_at`)
+
+Indexes: `idx_ferry_statuses_gone` (gone_at); `idx_ferry_statuses_seen` (last_seen_at)
+
+| Column          | Type      | Constraints | Default |
+| --------------- | --------- | ----------- | ------- |
+| `terminal_id`   | `TEXT`    | PK          | —       |
+| `first_seen_at` | `INTEGER` | PK          | —       |
+| `last_seen_at`  | `INTEGER` | NOT NULL    | —       |
+| `gone_at`       | `INTEGER` | nullable    | —       |
+| `content_hash`  | `TEXT`    | NOT NULL    | —       |
+| `port`          | `TEXT`    | NOT NULL    | —       |
+| `service`       | `TEXT`    | NOT NULL    | —       |
+| `status`        | `TEXT`    | NOT NULL    | —       |
+| `level`         | `TEXT`    | NOT NULL    | —       |
+| `details`       | `TEXT`    | nullable    | —       |
+| `updated_at`    | `INTEGER` | nullable    | —       |
+| `schedule_url`  | `TEXT`    | nullable    | —       |
+| `lng`           | `REAL`    | NOT NULL    | —       |
+| `lat`           | `REAL`    | NOT NULL    | —       |
 
 ### FourmOrb (4orm Community Forum, Profiles, Chat) (`do:FourmOrbObject`) (13 tables — BCNF verified)
 

@@ -14,6 +14,12 @@ import HarrhyFormal.Data.Streets
 import HarrhyFormal.Data.Power
 import HarrhyFormal.Data.Closures
 import HarrhyFormal.Data.Transit
+import HarrhyFormal.Data.Marine
+import HarrhyFormal.Data.Fuel
+import HarrhyFormal.Data.Council
+import HarrhyFormal.Data.Food
+import HarrhyFormal.Data.Roads
+import HarrhyFormal.Data.Ferries
 
 /-!
 # Every Orb, Declared Once
@@ -169,7 +175,65 @@ def allOrbs : List OrbSpec :=
       schedule := .jobs
         [ { name := "poll", everyMs := 20000, calls := some "ext:metrobus" }
         , { name := "routes", everyMs := day, calls := some "ext:metrobus" }
+        , { name := "bulletins", everyMs := 15 * minute, calls := some "ext:metrobus" }
         , { name := "archive", everyMs := 6 * hour } ] }
+  , { nodeId := "do:MarineOrbObject", telemetryId := "marine", label := "MarineOrb (CHS Tides + SmartAtlantic Buoys)"
+      className := "MarineOrbObject", binding := "MARINE_ORBS", worker := "hub", tsModule := "./orbs/marine/index.ts"
+      instancing := .singleton "marine", stubFn := some "getMarineStub"
+      sqliteScope := "singleton DO SQLite"
+      doc := "Polls CHS IWLS harbour tides and SmartAtlantic ERDDAP ocean buoys, keeping 14-day hot SQLite observations and daily gzipped NDJSON archives in R2."
+      tables := Marine.marineTableSpecs, relations := Marine.marineRelations
+      watchdog := true
+      schedule := .jobs
+        [ { name := "tides", everyMs := 15 * minute, calls := some "ext:marine" }
+        , { name := "buoys", everyMs := 30 * minute, calls := some "ext:marine" }
+        , { name := "archive", everyMs := 6 * hour } ] }
+  , { nodeId := "do:FuelOrbObject", telemetryId := "fuel", label := "FuelOrb (NL PUB Regulated Fuel Prices)"
+      className := "FuelOrbObject", binding := "FUEL_ORBS", worker := "hub", tsModule := "./orbs/fuel/index.ts"
+      instancing := .singleton "fuel", stubFn := some "getFuelStub"
+      sqliteScope := "singleton DO SQLite"
+      doc := "Polls NL Public Utilities Board weekly maximum petroleum prices and retains the complete historical price series in SQLite."
+      tables := Fuel.fuelTableSpecs, relations := Fuel.fuelRelations
+      watchdog := true
+      schedule := .jobs
+        [ { name := "poll", everyMs := 6 * hour, calls := some "ext:pub_nl" } ] }
+  , { nodeId := "do:CouncilOrbObject", telemetryId := "council", label := "CouncilOrb (St. John's City Council)"
+      className := "CouncilOrbObject", binding := "COUNCIL_ORBS", worker := "hub", tsModule := "./orbs/council/index.ts"
+      instancing := .singleton "council", stubFn := some "getCouncilStub"
+      sqliteScope := "singleton DO SQLite"
+      doc := "Polls St. John's City Council meetings and agenda metadata from eSCRIBE and retains historical meeting records in SQLite."
+      tables := Council.councilTableSpecs, relations := Council.councilRelations
+      watchdog := true
+      schedule := .jobs
+        [ { name := "poll", everyMs := 6 * hour, calls := some "ext:stjohns_council" } ] }
+  , { nodeId := "do:FoodOrbObject", telemetryId := "food", label := "FoodOrb (Service NL Food Inspections)"
+      className := "FoodOrbObject", binding := "FOOD_ORBS", worker := "hub", tsModule := "./orbs/food/index.ts"
+      instancing := .singleton "food", stubFn := some "getFoodStub"
+      sqliteScope := "singleton DO SQLite"
+      doc := "Polls Service NL public food premises inspection report metadata and retains an indexed archive in SQLite."
+      tables := Food.foodTableSpecs, relations := Food.foodRelations
+      watchdog := true
+      schedule := .jobs
+        [ { name := "poll", everyMs := day, calls := some "ext:gov_nl" } ] }
+  , { nodeId := "do:RoadsOrbObject", telemetryId := "roads", label := "RoadsOrb (511 NL Road Conditions + Events)"
+      className := "RoadsOrbObject", binding := "ROADS_ORBS", worker := "hub", tsModule := "./orbs/roads/index.ts"
+      instancing := .singleton "roads", stubFn := some "getRoadsStub"
+      sqliteScope := "singleton DO SQLite"
+      doc := "Polls 511 NL winter highway conditions and road events with state-change / appearance-span history in SQLite."
+      tables := Roads.roadsTableSpecs, relations := Roads.roadsRelations
+      watchdog := true
+      schedule := .jobs
+        [ { name := "conditions", everyMs := 5 * minute, calls := some "ext:nl511" }
+        , { name := "events", everyMs := 5 * minute, calls := some "ext:nl511" } ] }
+  , { nodeId := "do:FerriesOrbObject", telemetryId := "ferries", label := "FerriesOrb (511 NL Provincial Ferries)"
+      className := "FerriesOrbObject", binding := "FERRIES_ORBS", worker := "hub", tsModule := "./orbs/ferries/index.ts"
+      instancing := .singleton "ferries", stubFn := some "getFerriesStub"
+      sqliteScope := "singleton DO SQLite"
+      doc := "Polls 511 NL provincial ferry terminal statuses with status-change span history in SQLite."
+      tables := Ferries.ferriesTableSpecs, relations := Ferries.ferriesRelations
+      watchdog := true
+      schedule := .jobs
+        [ { name := "poll", everyMs := 5 * minute, calls := some "ext:nl511" } ] }
   , { nodeId := "do:FourmOrbObject", telemetryId := "fourm", label := "FourmOrb (4orm Community Forum, Profiles, Chat)"
       className := "FourmOrbObject", binding := "FOURM_ORBS", worker := "hub", tsModule := "./orbs/fourm/index.ts"
       instancing := .singleton "fourm", stubFn := some "getFourmOrbStub"
@@ -231,6 +295,12 @@ def allSchemas : List DomainSchema :=
   , { id := "power", sourceModule := "Power", tables := Power.powerTableSpecs, relations := Power.powerRelations }
   , { id := "closures", sourceModule := "Closures", tables := Closures.closuresTableSpecs, relations := Closures.closuresRelations }
   , { id := "transit", sourceModule := "Transit", tables := Transit.transitTableSpecs, relations := Transit.transitRelations }
+  , { id := "marine", sourceModule := "Marine", tables := Marine.marineTableSpecs, relations := Marine.marineRelations }
+  , { id := "fuel", sourceModule := "Fuel", tables := Fuel.fuelTableSpecs, relations := Fuel.fuelRelations }
+  , { id := "council", sourceModule := "Council", tables := Council.councilTableSpecs, relations := Council.councilRelations }
+  , { id := "food", sourceModule := "Food", tables := Food.foodTableSpecs, relations := Food.foodRelations }
+  , { id := "roads", sourceModule := "Roads", tables := Roads.roadsTableSpecs, relations := Roads.roadsRelations }
+  , { id := "ferries", sourceModule := "Ferries", tables := Ferries.ferriesTableSpecs, relations := Ferries.ferriesRelations }
   , { id := "fire", sourceModule := "Fire", tables := Fire.tableSpecs, relations := Fire.relations }
   , { id := "fourm", sourceModule := "Fourm", tables := Fourm.tableSpecs, relations := Fourm.relations }
   , { id := "lists", sourceModule := "Lists", tables := Lists.tableSpecs, relations := [] }

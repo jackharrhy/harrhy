@@ -32,6 +32,7 @@ import { handleFourmRequest, renderFourmErrorPage } from "./fourm/index.ts";
 import { createGardenRouter } from "./garden.ts";
 import { handleHarbourRequest } from "./harbour/index.ts";
 import { handleListsRequest } from "./lists/index.ts";
+import { handleMapRequest } from "./map.tsx";
 import { handlePlowRequest } from "./plow/index.ts";
 import { buildTeaCmsDeps } from "./teacms.tsx";
 import { handleUiShowcaseRequest } from "./ui-showcase.tsx";
@@ -379,6 +380,14 @@ const apiApp: HubAppModule = {
   },
 };
 
+const mapApp: HubAppModule = {
+  id: "map",
+  telemetry: true,
+  handle({ request, hub }) {
+    return handleMapRequest(request, hub.env);
+  },
+};
+
 export const HUB_APPS: Record<HostTargetApp, HubAppModule> = {
   api: apiApp,
   artbin: artbinApp,
@@ -387,6 +396,7 @@ export const HUB_APPS: Record<HostTargetApp, HubAppModule> = {
   ui: uiApp,
   harbour: harbourApp,
   plow: plowApp,
+  map: mapApp,
   lists: listsApp,
   fourm: fourmApp,
   site: siteApp,

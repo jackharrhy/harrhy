@@ -1,8 +1,6 @@
 /** Metrobus (St. John's transit): live bus positions from FleetView and route shapes from GTFS. */
 
 export const TRANSIT_CREDIT = "Metrobus Transit";
-/** Ring colour for buses running late. */
-export const BUS_LATE = "#ea580c";
 const FLEETVIEW = "https://www.metrobus.com/fleetview.asp";
 /** FleetView answers only requests that look like they came from its own page. */
 export const FLEETVIEW_HEADERS = {
@@ -317,4 +315,99 @@ export function parseGtfsRoutes(files: Map<string, string>): BusRoute[] {
       },
     ];
   });
+}
+
+// ── Metrobus Service Bulletins (metrobusmobile.com/bulletins.asp) ───────────
+
+import {
+  decodeHtmlEntities,
+  fetchFeed,
+  type FeedFetch,
+} from "../../shared/feed-fetch.ts";
+
+const METROBUS_BULLETINS_URL = "https://www.metrobusmobile.com/bulletins.asp";
+const METROBUS_BULLETINS_CREDIT = "Metrobus Transit (St. John's)";
+
+interface MetrobusBulletin {
+  readonly id: string;
+  readonly title: string;
+  readonly updated_at: string | null;
+  readonly body: string;
+  readonly url: string;
+  readonly active?: boolean;
+  readonly first_seen_at?: number;
+  readonly last_seen_at?: number;
+  readonly gone_at?: number | null;
+}
+
+export interface MetrobusBulletinsSnapshot {
+  readonly credit: string;
+  readonly fetched_at: string;
+  readonly url: string;
+  readonly bulletins: MetrobusBulletin[];
+}
+
+export async function fetchMetrobusBulletins(
+  fetchFn: FeedFetch,
+): Promise<MetrobusBulletinsSnapshot> {
+  const res = await fetchFeed(fetchFn, METROBUS_BULLETINS_URL, {
+    timeoutMs: 10_000,
+    label: "Metrobus bulletins",
+  });
+  const html = await res.text();
+
+  const bulletins: MetrobusBulletin[] = [];
+  const seenIds = new Set<string>();
+  for (const m of html.matchAll(
+    /<article\s+class="feed-entry"[^>]*>([\s\S]*?)<\/article>/gi,
+  )) {
+    const chunk = m[1]!;
+    const titleMatch = /<h3[^>]*>([\s\S]*?)<\/h3>/i.exec(chunk);
+    const dateMatch = /<div\s+class="feed-date"[^>]*>([\s\S]*?)<\/div>/i.exec(
+      chunk,
+    );
+    const descMatch =
+      /<div\s+class="feed-description"[^>]*>([\s\S]*?)<\/div>/i.exec(chunk);
+    const title = decodeHtmlEntities(
+      (titleMatch?.[1] ?? "").replace(/<[^>]+>/g, "").trim(),
+    );
+    if (!title) continue;
+    const rawDate = decodeHtmlEntities(
+      (dateMatch?.[1] ?? "")
+        .replace(/<[^>]+>/g, "")
+        .replace(/^Last updated:\s*/i, "")
+        .trim(),
+    );
+    const body = decodeHtmlEntities(
+      (descMatch?.[1] ?? "")
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/p>/gi, "\n\n")
+        .replace(/<[^>]+>/g, "")
+        .replace(/\r/g, "")
+        .replace(/[ \t]+\n/g, "\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim(),
+    );
+    const slug = title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 64);
+    if (!slug || seenIds.has(slug)) continue;
+    seenIds.add(slug);
+    bulletins.push({
+      id: slug,
+      title,
+      updated_at: rawDate || null,
+      body,
+      url: METROBUS_BULLETINS_URL,
+    });
+  }
+
+  return {
+    credit: METROBUS_BULLETINS_CREDIT,
+    fetched_at: new Date().toISOString(),
+    url: METROBUS_BULLETINS_URL,
+    bulletins,
+  };
 }

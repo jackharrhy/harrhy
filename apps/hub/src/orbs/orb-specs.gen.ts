@@ -48,7 +48,47 @@ export const ORB_SCHEDULES = {
     jobs: {
       poll: 20000,
       routes: 86400000,
+      bulletins: 900000,
       archive: 21600000,
+    },
+  },
+  MarineOrbObject: {
+    tickMs: 900000,
+    jobs: {
+      tides: 900000,
+      buoys: 1800000,
+      archive: 21600000,
+    },
+  },
+  FuelOrbObject: {
+    tickMs: 21600000,
+    jobs: {
+      poll: 21600000,
+    },
+  },
+  CouncilOrbObject: {
+    tickMs: 21600000,
+    jobs: {
+      poll: 21600000,
+    },
+  },
+  FoodOrbObject: {
+    tickMs: 86400000,
+    jobs: {
+      poll: 86400000,
+    },
+  },
+  RoadsOrbObject: {
+    tickMs: 300000,
+    jobs: {
+      conditions: 300000,
+      events: 300000,
+    },
+  },
+  FerriesOrbObject: {
+    tickMs: 300000,
+    jobs: {
+      poll: 300000,
     },
   },
   FireOrbObject: {
@@ -115,6 +155,30 @@ export const HUB_ORB_CLASSES = [
   {
     className: "TransitOrbObject",
     binding: "TRANSIT_ORBS",
+  },
+  {
+    className: "MarineOrbObject",
+    binding: "MARINE_ORBS",
+  },
+  {
+    className: "FuelOrbObject",
+    binding: "FUEL_ORBS",
+  },
+  {
+    className: "CouncilOrbObject",
+    binding: "COUNCIL_ORBS",
+  },
+  {
+    className: "FoodOrbObject",
+    binding: "FOOD_ORBS",
+  },
+  {
+    className: "RoadsOrbObject",
+    binding: "ROADS_ORBS",
+  },
+  {
+    className: "FerriesOrbObject",
+    binding: "FERRIES_ORBS",
   },
   {
     className: "FourmOrbObject",

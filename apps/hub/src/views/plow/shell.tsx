@@ -1,10 +1,10 @@
 import { Button, Panel } from "@harrhy/ui/native";
 import { space } from "@harrhy/ui/spacing";
-import { plowTheme, themeRoot, themeStyles, tokens } from "@harrhy/ui/theme";
+import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle, type RemixNode } from "remix/component";
 import { siteBrand } from "../../brand.ts";
 import { plowRoutes } from "../../plow/routes.ts";
-import { SocialMeta } from "../social-meta.tsx";
+import { MapPageShell } from "../map-kit/shell.tsx";
 import { SITE_TITLE } from "./styles.ts";
 
 const DESCRIPTION =
@@ -12,41 +12,18 @@ const DESCRIPTION =
 
 // ── Shell ───────────────────────────────────────────────────────────────
 
-const bodyStyles = css({
-  margin: 0,
-  minHeight: "100dvh",
-  background: tokens.canvas,
-  color: tokens.ink,
-  fontFamily: tokens.font.ui,
-});
-
 export function PlowShell(
   handle: Handle<{ title: string; children: RemixNode }>,
 ) {
   return () => {
     const props = handle.props;
     return (
-      <html lang="en">
-        <head>
-          <meta charSet="utf-8" />
-          <meta
-            name="viewport"
-            content="width=device-width, initial-scale=1, viewport-fit=cover"
-          />
-          <meta name="theme-color" content="#f2efe9" />
-          <SocialMeta
-            title={props.title}
-            description={siteBrand("hub:plow").description ?? DESCRIPTION}
-            image="/og.png"
-            card="summary_large_image"
-          />
-          <link rel="icon" type="image/png" href="/favicon.png" />
-          <title>{props.title}</title>
-        </head>
-        <body mix={[themeStyles(plowTheme), themeRoot, bodyStyles]}>
-          {props.children}
-        </body>
-      </html>
+      <MapPageShell
+        title={props.title}
+        description={siteBrand("hub:plow").description ?? DESCRIPTION}
+      >
+        {props.children}
+      </MapPageShell>
     );
   };
 }

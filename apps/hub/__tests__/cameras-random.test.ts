@@ -8,14 +8,13 @@ import {
   ARCHIVE_THIN_INTERVAL_MS,
   frameKey,
   isContractorSite,
-  NL511_ORIGIN,
-  nl511ApiUrl,
   parse511ApiCameras,
   parse511Detail,
   parse511Icons,
   parseNtvFeed,
   type CameraRecord,
-} from "../src/feeds/cameras.ts";
+} from "../src/orbs/cameras/client.ts";
+import { NL511_ORIGIN, nl511ApiUrl } from "../src/shared/feed-fetch.ts";
 import { createCameraStore } from "../src/orbs/cameras/store.ts";
 import { cameraFrames } from "../src/orbs/camera-schema.gen.ts";
 import { property, type Rng } from "./random.ts";

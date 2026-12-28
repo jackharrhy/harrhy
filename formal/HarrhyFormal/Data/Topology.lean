@@ -59,6 +59,10 @@ def baseNodes : List ServiceNode :=
   , { id := "ext:metrobus", label := "Metrobus FleetView & GTFS", tier := .external }
   , { id := "ext:closures", label := "NL Schools status page, town and MUN news feeds", tier := .external }
   , { id := "ext:stjohns_gis", label := "City of St. John's GIS (Street Priority, Snow Removal)", tier := .external }
+  , { id := "ext:marine", label := "CHS IWLS Tides & SmartAtlantic ERDDAP Buoys", tier := .external }
+  , { id := "ext:pub_nl", label := "NL Public Utilities Board (Regulated Fuel Prices)", tier := .external }
+  , { id := "ext:stjohns_council", label := "City of St. John's eSCRIBE Council Calendar", tier := .external }
+  , { id := "ext:gov_nl", label := "Service NL Public Food Inspections", tier := .external }
   ]
 
 /-- Explicit mapping of which Durable Object Orb owns which SQLite tables.
@@ -113,6 +117,19 @@ def baseEdges : List ServiceEdge :=
   , { fromId := "hub", toId := "do:TransitOrbObject", protocol := "do_rpc", label := "Live buses, routes & lateness" }
   , { fromId := "do:TransitOrbObject", toId := "ext:metrobus", protocol := "http", label := "FleetView & GTFS polling" }
   , { fromId := "do:TransitOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Daily gzipped NDJSON bus position archives" }
+  , { fromId := "hub", toId := "do:MarineOrbObject", protocol := "do_rpc", label := "Harbour tides & SmartAtlantic ocean buoys" }
+  , { fromId := "do:MarineOrbObject", toId := "ext:marine", protocol := "http", label := "CHS IWLS & SmartAtlantic ERDDAP polling" }
+  , { fromId := "do:MarineOrbObject", toId := "r2:plow_archives", protocol := "r2", label := "Daily gzipped NDJSON tide & buoy archives" }
+  , { fromId := "hub", toId := "do:FuelOrbObject", protocol := "do_rpc", label := "NL PUB regulated fuel prices & history" }
+  , { fromId := "do:FuelOrbObject", toId := "ext:pub_nl", protocol := "http", label := "PUB fuel price polling" }
+  , { fromId := "hub", toId := "do:CouncilOrbObject", protocol := "do_rpc", label := "St. John's City Council meetings & agendas" }
+  , { fromId := "do:CouncilOrbObject", toId := "ext:stjohns_council", protocol := "http", label := "eSCRIBE meeting calendar polling" }
+  , { fromId := "hub", toId := "do:FoodOrbObject", protocol := "do_rpc", label := "Service NL food premises inspections" }
+  , { fromId := "do:FoodOrbObject", toId := "ext:gov_nl", protocol := "http", label := "Service NL inspection listing polling" }
+  , { fromId := "hub", toId := "do:RoadsOrbObject", protocol := "do_rpc", label := "511 NL road conditions & events with span history" }
+  , { fromId := "do:RoadsOrbObject", toId := "ext:nl511", protocol := "http", label := "511 NL winter roads & events polling" }
+  , { fromId := "hub", toId := "do:FerriesOrbObject", protocol := "do_rpc", label := "511 NL provincial ferry statuses & history" }
+  , { fromId := "do:FerriesOrbObject", toId := "ext:nl511", protocol := "http", label := "511 NL ferry terminals polling" }
   , { fromId := "hub", toId := "do:FourmOrbObject", protocol := "do_rpc", label := "Members, profiles, pages, forum, chat, invites" }
   , { fromId := "hub", toId := "do:ArtbinOrbObject", protocol := "do_rpc", label := "Artbin folders, assets, tags & search" }
   , { fromId := "hub", toId := "r2:artbin_media", protocol := "r2", label := "Artbin asset uploads & previews" }

@@ -3401,6 +3401,56 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
           },
         ],
       },
+      {
+        name: "bus_bulletins",
+        columns: [
+          {
+            name: "bulletin_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "first_seen_at",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "gone_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "content_hash",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "title",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "body",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "url",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
     ],
     jobs: [
       {
@@ -3414,9 +3464,852 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
         calls: "ext:metrobus",
       },
       {
+        name: "bulletins",
+        everyMs: 900000,
+        calls: "ext:metrobus",
+      },
+      {
         name: "archive",
         everyMs: 21600000,
         calls: null,
+      },
+    ],
+  },
+  {
+    nodeId: "do:MarineOrbObject",
+    label: "MarineOrb (CHS Tides + SmartAtlantic Buoys)",
+    className: "MarineOrbObject",
+    binding: "MARINE_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "marine",
+      kind: "singleton",
+    },
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "marine",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls CHS IWLS harbour tides and SmartAtlantic ERDDAP ocean buoys, keeping 14-day hot SQLite observations and daily gzipped NDJSON archives in R2.",
+    schedule: "jobs",
+    tables: [
+      {
+        name: "tide_stations",
+        columns: [
+          {
+            name: "station_code",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "station_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "lat",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "lon",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "latest_meters",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "latest_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "trend",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "extremes_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "tide_obs",
+        columns: [
+          {
+            name: "station_code",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "observed_at",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "meters",
+            type: "real",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "buoys",
+        columns: [
+          {
+            name: "buoy_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "lat",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "lon",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "observed_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "wave_ht_sig_m",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "wave_ht_max_m",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "wave_dir_deg",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "curr_spd_ms",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "curr_dir_deg",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "wind_spd_ms",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "wind_dir_deg",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "surface_temp_c",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "air_temp_c",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "url",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "buoy_obs",
+        columns: [
+          {
+            name: "buoy_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "observed_at",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "wave_ht_sig_m",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "wave_ht_max_m",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "wave_dir_deg",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "curr_spd_ms",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "curr_dir_deg",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "wind_spd_ms",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "wind_dir_deg",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "surface_temp_c",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "air_temp_c",
+            type: "real",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "marine_archives",
+        columns: [
+          {
+            name: "stream",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "archive_day",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "r2_key",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "row_count",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "archived_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [
+      {
+        name: "tides",
+        everyMs: 900000,
+        calls: "ext:marine",
+      },
+      {
+        name: "buoys",
+        everyMs: 1800000,
+        calls: "ext:marine",
+      },
+      {
+        name: "archive",
+        everyMs: 21600000,
+        calls: null,
+      },
+    ],
+  },
+  {
+    nodeId: "do:FuelOrbObject",
+    label: "FuelOrb (NL PUB Regulated Fuel Prices)",
+    className: "FuelOrbObject",
+    binding: "FUEL_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "fuel",
+      kind: "singleton",
+    },
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "fuel",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls NL Public Utilities Board weekly maximum petroleum prices and retains the complete historical price series in SQLite.",
+    schedule: "jobs",
+    tables: [
+      {
+        name: "fuel_prices",
+        columns: [
+          {
+            name: "effective_date",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "product_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "label",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "zone",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "cents_per_litre",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "excludes_taxes",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "pdf_url",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "observed_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [
+      {
+        name: "poll",
+        everyMs: 21600000,
+        calls: "ext:pub_nl",
+      },
+    ],
+  },
+  {
+    nodeId: "do:CouncilOrbObject",
+    label: "CouncilOrb (St. John's City Council)",
+    className: "CouncilOrbObject",
+    binding: "COUNCIL_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "council",
+      kind: "singleton",
+    },
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "council",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls St. John's City Council meetings and agenda metadata from eSCRIBE and retains historical meeting records in SQLite.",
+    schedule: "jobs",
+    tables: [
+      {
+        name: "council_meetings",
+        columns: [
+          {
+            name: "meeting_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "first_seen_at",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "gone_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "content_hash",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "title",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "meeting_type",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "start_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "end_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "location",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "has_agenda",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "url",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "lat",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "lon",
+            type: "real",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [
+      {
+        name: "poll",
+        everyMs: 21600000,
+        calls: "ext:stjohns_council",
+      },
+    ],
+  },
+  {
+    nodeId: "do:FoodOrbObject",
+    label: "FoodOrb (Service NL Food Inspections)",
+    className: "FoodOrbObject",
+    binding: "FOOD_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "food",
+      kind: "singleton",
+    },
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "food",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls Service NL public food premises inspection report metadata and retains an indexed archive in SQLite.",
+    schedule: "jobs",
+    tables: [
+      {
+        name: "food_inspections",
+        columns: [
+          {
+            name: "report_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "location",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "region",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "report_url",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "lat",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "lon",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "first_seen_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [
+      {
+        name: "poll",
+        everyMs: 86400000,
+        calls: "ext:gov_nl",
+      },
+    ],
+  },
+  {
+    nodeId: "do:RoadsOrbObject",
+    label: "RoadsOrb (511 NL Road Conditions + Events)",
+    className: "RoadsOrbObject",
+    binding: "ROADS_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "roads",
+      kind: "singleton",
+    },
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "roads",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls 511 NL winter highway conditions and road events with state-change / appearance-span history in SQLite.",
+    schedule: "jobs",
+    tables: [
+      {
+        name: "road_conditions",
+        columns: [
+          {
+            name: "segment_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "first_seen_at",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "gone_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "content_hash",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "roadway",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "location",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "area",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "condition",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "level",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "secondary_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "visibility",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "coordinates_json",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "road_events",
+        columns: [
+          {
+            name: "event_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "first_seen_at",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "gone_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "content_hash",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "kind",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "subtype",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "roadway",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "description",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "comment",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "severity",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "closure",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "starts_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "ends_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "lng",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "lat",
+            type: "real",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [
+      {
+        name: "conditions",
+        everyMs: 300000,
+        calls: "ext:nl511",
+      },
+      {
+        name: "events",
+        everyMs: 300000,
+        calls: "ext:nl511",
+      },
+    ],
+  },
+  {
+    nodeId: "do:FerriesOrbObject",
+    label: "FerriesOrb (511 NL Provincial Ferries)",
+    className: "FerriesOrbObject",
+    binding: "FERRIES_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "ferries",
+      kind: "singleton",
+    },
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "ferries",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls 511 NL provincial ferry terminal statuses with status-change span history in SQLite.",
+    schedule: "jobs",
+    tables: [
+      {
+        name: "ferry_statuses",
+        columns: [
+          {
+            name: "terminal_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "first_seen_at",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "gone_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "content_hash",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "port",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "service",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "status",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "level",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "details",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "schedule_url",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "lng",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "lat",
+            type: "real",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [
+      {
+        name: "poll",
+        everyMs: 300000,
+        calls: "ext:nl511",
       },
     ],
   },
@@ -4984,6 +5877,12 @@ export type OrbNodeId =
   | "do:PowerOrbObject"
   | "do:ClosuresOrbObject"
   | "do:TransitOrbObject"
+  | "do:MarineOrbObject"
+  | "do:FuelOrbObject"
+  | "do:CouncilOrbObject"
+  | "do:FoodOrbObject"
+  | "do:RoadsOrbObject"
+  | "do:FerriesOrbObject"
   | "do:FourmOrbObject"
   | "do:ListsOrbObject"
   | "do:FireOrbObject"

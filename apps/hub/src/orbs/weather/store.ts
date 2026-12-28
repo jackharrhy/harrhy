@@ -1,5 +1,5 @@
-import { FEED_USER_AGENT, type FeedFetch } from "../../feeds/fetch.ts";
-import { and, asc, desc, eq, gte, lt, max, sql } from "drizzle-orm";
+import { fetchFeed, type FeedFetch } from "../../shared/feed-fetch.ts";
+import { and, asc, desc, eq, gte, lt, lte, max } from "drizzle-orm";
 import {
   createOperatorAuthorize,
   defineOrb,
@@ -36,7 +36,7 @@ import {
   type WeatherForecast,
   type RadarKind,
   type WeatherConditions,
-} from "../../feeds/weather.ts";
+} from "./client.ts";
 import {
   weatherAlerts,
   weatherFrames,
@@ -171,16 +171,9 @@ export async function createWeatherStore(
   });
   await runtime.ensureMigrated();
   const db = runtime.db;
-  const headers = { "User-Agent": FEED_USER_AGENT };
 
-  async function get(url: string): Promise<Response> {
-    const res = await options.fetchFn(url, {
-      headers,
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (!res.ok)
-      throw new Error(`${new URL(url).host} responded ${res.status}`);
-    return res;
+  function get(url: string): Promise<Response> {
+    return fetchFeed(options.fetchFn, url, { timeoutMs: 20_000 });
   }
 
   /** Fetches radar frames GeoMet has that we don't, newest first. */
@@ -314,7 +307,7 @@ export async function createWeatherStore(
     return { reports: rows.length };
   }
 
-  /** Deletes radar frames past `RADAR_KEEP_MS`, oldest first. */
+  /** Deletes radar frames past `RADAR_KEEP_MS`, oldest first (exact pairs only so R2 never orphans). */
   async function pruneFrames(): Promise<{ pruned: number }> {
     const old = db
       .select({
@@ -324,15 +317,21 @@ export async function createWeatherStore(
       })
       .from(weatherFrames)
       .where(lt(weatherFrames.frame_at, clock() - RADAR_KEEP_MS))
-      .orderBy(asc(weatherFrames.frame_at))
+      .orderBy(asc(weatherFrames.frame_at), asc(weatherFrames.kind))
       .limit(PRUNE_BATCH)
       .all();
     if (old.length === 0) return { pruned: 0 };
     await options.bucket?.delete(old.map((r) => r.key));
-    const cutoff = old.at(-1)!.at;
-    db.delete(weatherFrames)
-      .where(sql`${weatherFrames.frame_at} <= ${cutoff}`)
-      .run();
+    for (const row of old) {
+      db.delete(weatherFrames)
+        .where(
+          and(
+            eq(weatherFrames.kind, row.kind),
+            eq(weatherFrames.frame_at, row.at),
+          ),
+        )
+        .run();
+    }
     return { pruned: old.length };
   }
 
@@ -429,6 +428,70 @@ export async function createWeatherStore(
     };
   }
 
+  function obsHistory(opts: {
+    sinceMs: number;
+    untilMs: number;
+    station?: string | null;
+  }) {
+    const conds = [
+      gte(weatherObs.observed_at, opts.sinceMs),
+      lte(weatherObs.observed_at, opts.untilMs),
+    ];
+    if (opts.station?.trim()) {
+      conds.push(eq(weatherObs.station_id, opts.station.trim()));
+    }
+    return db
+      .select()
+      .from(weatherObs)
+      .where(and(...conds))
+      .orderBy(asc(weatherObs.observed_at))
+      .limit(5000)
+      .all()
+      .map((r) => ({
+        station_id: r.station_id,
+        station_name: r.station_name,
+        observed_at: r.observed_at,
+        lng: r.lng,
+        lat: r.lat,
+        temp_c: r.temp_c,
+        wind_kmh: r.wind_kmh,
+        wind_dir: r.wind_dir,
+        gust_kmh: r.gust_kmh,
+        visibility_km: r.visibility_km,
+        snow_depth_cm: r.snow_depth_cm,
+        precip_1h_mm: r.precip_1h_mm,
+        precip_24h_mm: r.precip_24h_mm,
+      }));
+  }
+
+  function alertHistory(opts: { sinceMs: number; untilMs: number }) {
+    return db
+      .select()
+      .from(weatherAlerts)
+      .where(
+        and(
+          gte(weatherAlerts.last_seen_at, opts.sinceMs),
+          lte(weatherAlerts.first_seen_at, opts.untilMs),
+        ),
+      )
+      .orderBy(desc(weatherAlerts.issued_at))
+      .limit(1000)
+      .all()
+      .map((a) => ({
+        id: a.alert_id,
+        type: a.alert_type,
+        name: a.alert_name,
+        area: a.area_name,
+        text: a.alert_text,
+        colour: a.risk_colour,
+        geometry: JSON.parse(a.geometry) as unknown,
+        issued_at: a.issued_at,
+        expires_at: a.expires_at,
+        first_seen_at: a.first_seen_at,
+        last_seen_at: a.last_seen_at,
+      }));
+  }
+
   function describe(): OrbManifest {
     return runtime.describe();
   }
@@ -451,6 +514,8 @@ export async function createWeatherStore(
     pollObservations,
     pruneFrames,
     snapshot,
+    obsHistory,
+    alertHistory,
   };
 }
 

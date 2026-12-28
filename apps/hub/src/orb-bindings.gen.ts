@@ -11,6 +11,12 @@ import type { StreetsOrbObject } from "./orbs/streets/index.ts";
 import type { PowerOrbObject } from "./orbs/power/index.ts";
 import type { ClosuresOrbObject } from "./orbs/closures/index.ts";
 import type { TransitOrbObject } from "./orbs/transit/index.ts";
+import type { MarineOrbObject } from "./orbs/marine/index.ts";
+import type { FuelOrbObject } from "./orbs/fuel/index.ts";
+import type { CouncilOrbObject } from "./orbs/council/index.ts";
+import type { FoodOrbObject } from "./orbs/food/index.ts";
+import type { RoadsOrbObject } from "./orbs/roads/index.ts";
+import type { FerriesOrbObject } from "./orbs/ferries/index.ts";
 import type { FourmOrbObject } from "./orbs/fourm/index.ts";
 import type { ListsOrbObject } from "./orbs/lists/index.ts";
 import type { FireOrbObject } from "./orbs/fire/index.ts";
@@ -30,6 +36,12 @@ export interface HubOrbBindings {
   POWER_ORBS: DurableObjectNamespace<PowerOrbObject>;
   CLOSURES_ORBS: DurableObjectNamespace<ClosuresOrbObject>;
   TRANSIT_ORBS: DurableObjectNamespace<TransitOrbObject>;
+  MARINE_ORBS: DurableObjectNamespace<MarineOrbObject>;
+  FUEL_ORBS: DurableObjectNamespace<FuelOrbObject>;
+  COUNCIL_ORBS: DurableObjectNamespace<CouncilOrbObject>;
+  FOOD_ORBS: DurableObjectNamespace<FoodOrbObject>;
+  ROADS_ORBS: DurableObjectNamespace<RoadsOrbObject>;
+  FERRIES_ORBS: DurableObjectNamespace<FerriesOrbObject>;
   FOURM_ORBS: DurableObjectNamespace<FourmOrbObject>;
   LISTS_ORBS: DurableObjectNamespace<ListsOrbObject>;
   FIRE_ORBS: DurableObjectNamespace<FireOrbObject>;
@@ -97,6 +109,42 @@ export function getTransitStub(
   return env.TRANSIT_ORBS.getByName("metrobus");
 }
 
+export function getMarineStub(
+  env: HubOrbBindings,
+): DurableObjectStub<MarineOrbObject> {
+  return env.MARINE_ORBS.getByName("marine");
+}
+
+export function getFuelStub(
+  env: HubOrbBindings,
+): DurableObjectStub<FuelOrbObject> {
+  return env.FUEL_ORBS.getByName("fuel");
+}
+
+export function getCouncilStub(
+  env: HubOrbBindings,
+): DurableObjectStub<CouncilOrbObject> {
+  return env.COUNCIL_ORBS.getByName("council");
+}
+
+export function getFoodStub(
+  env: HubOrbBindings,
+): DurableObjectStub<FoodOrbObject> {
+  return env.FOOD_ORBS.getByName("food");
+}
+
+export function getRoadsStub(
+  env: HubOrbBindings,
+): DurableObjectStub<RoadsOrbObject> {
+  return env.ROADS_ORBS.getByName("roads");
+}
+
+export function getFerriesStub(
+  env: HubOrbBindings,
+): DurableObjectStub<FerriesOrbObject> {
+  return env.FERRIES_ORBS.getByName("ferries");
+}
+
 export function getFourmOrbStub(
   env: HubOrbBindings,
 ): DurableObjectStub<FourmOrbObject> {
@@ -130,5 +178,11 @@ export function armWatchdogOrbs(env: HubOrbBindings): Promise<void>[] {
     getPowerStub(env).start(),
     getClosuresStub(env).start(),
     getTransitStub(env).start(),
+    getMarineStub(env).start(),
+    getFuelStub(env).start(),
+    getCouncilStub(env).start(),
+    getFoodStub(env).start(),
+    getRoadsStub(env).start(),
+    getFerriesStub(env).start(),
   ];
 }

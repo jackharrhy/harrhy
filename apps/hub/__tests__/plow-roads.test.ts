@@ -6,7 +6,7 @@ import {
   parseRoadEvents,
   parseWinterRoads,
   roadLevel,
-} from "../src/plow/roads.ts";
+} from "../src/orbs/roads/client.ts";
 
 test("decodes Google encoded polylines to [lng, lat]", () => {
   assert.deepEqual(decodePolyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@"), [

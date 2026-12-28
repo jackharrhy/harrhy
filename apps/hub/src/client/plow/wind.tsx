@@ -9,7 +9,7 @@ import {
   WIND_BANDS,
   type WeatherForecast,
   type WindField,
-} from "../../feeds/weather.ts";
+} from "../../shared/map-legends.ts";
 import { bandOf, sampleWind } from "./wind-field.ts";
 
 const REFRESH_MS = 30 * 60_000;

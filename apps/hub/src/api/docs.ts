@@ -67,7 +67,8 @@ export const PUBLIC_API_ERRORS: readonly {
   {
     status: 429,
     code: "RateLimited",
-    meaning: "Too many requests from this client; back off and retry.",
+    meaning:
+      "Per-IP rate limit exceeded (120 req/min on data endpoints, 60 req/min on /mcp). Check Retry-After and RateLimit-* headers.",
   },
   {
     status: 502,
@@ -100,7 +101,7 @@ const MCP_CALL = {
   method: "tools/call",
   params: {
     name: "call_endpoint",
-    arguments: { path: "/power/outages", query: { days: 7 } },
+    arguments: { path: "/weather", query: { days: 7 } },
   },
 };
 
@@ -255,8 +256,8 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     id: "cameras",
     title: "Cameras",
     description:
-      "511 nl highway cameras and ntv webcams with live stills, hls streams, and a rolling archive of frames stored every 30 minutes.",
-    sourcePath: "apps/hub/src/feeds/cameras.ts",
+      "511 nl highway cameras and city of st. john's road cameras with live stills and a rolling archive of frames stored every 30 minutes.",
+    sourcePath: "apps/hub/src/orbs/cameras/client.ts",
     endpoints: [
       {
         id: "list-cameras",
@@ -264,19 +265,19 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
         path: "/cameras",
         title: "List cameras",
         summary:
-          "Every tracked 511 NL highway camera and NTV webcam with coordinates, live image link, and archive summary.",
+          "Every tracked 511 NL highway camera and City of St. John's road camera with coordinates, live image link, and archive summary.",
         params: [
           {
             name: "provider",
             type: "string",
-            description: "Filter by provider (gov_nl, ntv, city).",
+            description: "Filter by provider (gov_nl, city).",
           },
           ...PAGINATION_PARAMS,
         ],
         returns: "Paginated collection of camera summaries.",
         example: { path: "/cameras", name: "cameras" },
         response: {
-          credit: "511 NL · NTV",
+          credit: "511 NL · City of St. John's",
           count: 1,
           total: 64,
           nextLink: null,
@@ -369,12 +370,12 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
         ],
         returns: "Paginated collection of archived frame descriptors.",
         example: {
-          path: "/cameras/ntv%3Aharbour/frames",
+          path: "/cameras/nl511%3A6/frames",
           query: { hours: "24", limit: "50" },
           name: "frames",
         },
         response: {
-          id: "ntv:harbour",
+          id: "nl511:6",
           since: 1798314600000,
           until: 1798401000000,
           count: 1,
@@ -383,7 +384,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           value: [
             {
               at: 1798401000000,
-              url: "/cameras/frames/ntv/harbour/2026-12-27/1798401000.jpg",
+              url: "/cameras/frames/plow/cameras/nl511-6/2026-12-27/120000.jpg",
               content_type: "image/jpeg",
               bytes: 84210,
             },
@@ -417,8 +418,8 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
         path: "/cameras/frames/*key",
         title: "Get archived frame bytes",
         summary:
-          "Immutable archived JPEG or H.264 frame returned by /cameras/:id/frames.",
-        returns: "Image or media bytes with long-lived Cache-Control.",
+          "Immutable archived JPEG frame returned by /cameras/:id/frames.",
+        returns: "image/jpeg bytes with long-lived Cache-Control.",
       },
     ],
   },
@@ -427,15 +428,39 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     title: "Roads",
     description:
       "normalized 511 nl winter road conditions and road events as geojson.",
-    sourcePath: "apps/hub/src/plow/roads.ts",
+    sourcePath: "apps/hub/src/orbs/roads/client.ts",
     endpoints: [
       {
         id: "road-conditions",
         method: "GET",
         path: "/roads/conditions",
-        title: "List winter road conditions",
-        summary: "Provincial highway winter surface and visibility conditions.",
-        params: PAGINATION_PARAMS,
+        title: "List winter road conditions (active or history)",
+        summary:
+          "Provincial highway winter surface and visibility conditions. Pass include=history or days/since/until for historical condition spans.",
+        params: [
+          {
+            name: "include",
+            type: "string",
+            description: "Set to 'history' to include past condition spans.",
+          },
+          {
+            name: "days",
+            type: "integer",
+            description:
+              "Lookback window in days (1–365) for condition history.",
+          },
+          {
+            name: "since",
+            type: "ms | ISO 8601",
+            description: "Window start for condition history.",
+          },
+          {
+            name: "until",
+            type: "ms | ISO 8601",
+            description: "Window end for condition history.",
+          },
+          ...PAGINATION_PARAMS,
+        ],
         returns:
           "GeoJSON FeatureCollection of highway segments with count, total, and nextLink.",
         example: { path: "/roads/conditions", name: "conditions" },
@@ -464,9 +489,32 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
         id: "road-events",
         method: "GET",
         path: "/roads/events",
-        title: "List road events",
-        summary: "Active 511 NL incidents, construction, and road closures.",
-        params: PAGINATION_PARAMS,
+        title: "List road events (active or history)",
+        summary:
+          "Active 511 NL incidents, construction, and road closures. Pass include=history or days/since/until for past events.",
+        params: [
+          {
+            name: "include",
+            type: "string",
+            description: "Set to 'history' to include past road events.",
+          },
+          {
+            name: "days",
+            type: "integer",
+            description: "Lookback window in days (1–365) for event history.",
+          },
+          {
+            name: "since",
+            type: "ms | ISO 8601",
+            description: "Window start for event history.",
+          },
+          {
+            name: "until",
+            type: "ms | ISO 8601",
+            description: "Window end for event history.",
+          },
+          ...PAGINATION_PARAMS,
+        ],
         returns:
           "GeoJSON FeatureCollection of road events with count, total, and nextLink.",
         example: { path: "/roads/events", name: "events" },
@@ -492,7 +540,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     title: "St. John's streets",
     description:
       "city of st. john's street segments matched against plow trails so you can query when a street was last plowed, plus snow-removal notices.",
-    sourcePath: "apps/hub/src/feeds/streets.ts",
+    sourcePath: "apps/hub/src/orbs/streets/client.ts",
     endpoints: [
       {
         id: "list-streets",
@@ -596,83 +644,43 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     ],
   },
   {
-    id: "power",
-    title: "Power",
-    description:
-      "newfoundland power live outages plus historical outage logs by time window or area.",
-    sourcePath: "apps/hub/src/feeds/power.ts",
-    endpoints: [
-      {
-        id: "power-outages",
-        method: "GET",
-        path: "/power/outages",
-        title: "List power outages (live, historical, or by area)",
-        summary:
-          "One collection for Newfoundland Power outages. Returns active outages by default; pass days or since/until for historical outages, or area to filter to one area key.",
-        params: [
-          {
-            name: "days",
-            type: "integer",
-            description:
-              "Return historical outages from the last N days (1–365). Omit for active outages.",
-          },
-          {
-            name: "since",
-            type: "ms | ISO 8601",
-            description: "Window start for historical outages.",
-          },
-          {
-            name: "until",
-            type: "ms | ISO 8601",
-            description: "Window end for historical outages.",
-          },
-          {
-            name: "area",
-            type: "string",
-            description:
-              "16-char lowercase hex area key to filter outages to one area.",
-          },
-          ...PAGINATION_PARAMS,
-        ],
-        returns:
-          "Paginated collection of outage objects with mode (active | history | area), count, total, and nextLink.",
-        example: {
-          path: "/power/outages",
-          query: { days: "7", limit: "25" },
-          name: "outages",
-        },
-        response: {
-          mode: "history",
-          days: 7,
-          count: 1,
-          total: 14,
-          nextLink: null,
-          value: [
-            {
-              id: "outage-1",
-              customers: 120,
-              started_at: 1798380000000,
-              ended_at: 1798387200000,
-            },
-          ],
-        },
-      },
-    ],
-  },
-  {
     id: "weather",
     title: "Weather",
     description:
       "eccc conditions, active alert polygons, radar frame timestamps, and hourly forecast grids.",
-    sourcePath: "apps/hub/src/feeds/weather.ts",
+    sourcePath: "apps/hub/src/orbs/weather/client.ts",
     endpoints: [
       {
         id: "weather",
         method: "GET",
         path: "/weather",
-        title: "Get current weather & alerts",
+        title: "Get current weather & alerts (or historical observations)",
         summary:
-          "Latest Environment and Climate Change Canada observations, active severe-weather alert polygons, and radar scan timestamps.",
+          "Latest Environment and Climate Change Canada observations, active severe-weather alert polygons, and radar scan timestamps. Pass days or since/until (+ optional station) for historical observations and alerts.",
+        params: [
+          {
+            name: "days",
+            type: "integer",
+            description:
+              "Return historical station observations and alerts from the last N days (1–365).",
+          },
+          {
+            name: "since",
+            type: "ms | ISO 8601",
+            description: "Window start for historical weather observations.",
+          },
+          {
+            name: "until",
+            type: "ms | ISO 8601",
+            description: "Window end for historical weather observations.",
+          },
+          {
+            name: "station",
+            type: "string",
+            description: "Optional ECCC station_id filter in history mode.",
+          },
+          ...PAGINATION_PARAMS,
+        ],
         returns:
           "Object containing conditions, alerts, and radar scan timestamps.",
         example: { path: "/weather", name: "weather" },
@@ -709,7 +717,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     title: "Transit",
     description:
       "st. john's metrobus live positions joined with gtfs routes and optional schedule lateness history.",
-    sourcePath: "apps/hub/src/feeds/transit.ts",
+    sourcePath: "apps/hub/src/orbs/transit/client.ts",
     endpoints: [
       {
         id: "transit-buses",
@@ -770,6 +778,65 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           lateness: { since: 1798314600000, polls: [] },
         },
       },
+      {
+        id: "transit-bulletins",
+        method: "GET",
+        path: "/transit/bulletins",
+        title: "List Metrobus service bulletins & route detours",
+        summary:
+          "Active Metrobus service bulletins paired with FleetView route detour notices. Pass include=history or days/since/until to include expired bulletin spans.",
+        params: [
+          {
+            name: "include",
+            type: "string",
+            description:
+              "Set to 'history' to include past bulletins that have since been removed.",
+          },
+          {
+            name: "days",
+            type: "integer",
+            description:
+              "Lookback window in days (1–365) for bulletin history.",
+          },
+          {
+            name: "since",
+            type: "ms | ISO 8601",
+            description: "Window start for bulletin history.",
+          },
+          {
+            name: "until",
+            type: "ms | ISO 8601",
+            description: "Window end for bulletin history.",
+          },
+          ...PAGINATION_PARAMS,
+        ],
+        returns:
+          "Paginated collection of bulletins ({ value, count, total, nextLink }) with active route_notices and span timestamps.",
+        example: { path: "/transit/bulletins", name: "transit-bulletins" },
+        response: {
+          mode: "active",
+          credit: "Metrobus Transit (St. John's)",
+          fetched_at: "2026-12-28T02:00:00.000Z",
+          url: "https://www.metrobusmobile.com/bulletins.asp",
+          route_notices: [],
+          count: 1,
+          total: 4,
+          nextLink: null,
+          value: [
+            {
+              id: "tibbs-eve-free-rides-after-6-pm",
+              title: "Tibb's Eve - Free Rides after 6 PM",
+              updated_at: "12/18/2026 3:24:00 PM",
+              body: "Metrobus and the NLC are partnering to provide free rides...",
+              url: "https://www.metrobusmobile.com/bulletins.asp",
+              active: true,
+              first_seen_at: 1798400000000,
+              last_seen_at: 1798425000000,
+              gone_at: null,
+            },
+          ],
+        },
+      },
     ],
   },
   {
@@ -777,7 +844,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     title: "Closures",
     description:
       "nl school closures, storm notices, and historical school closure counts.",
-    sourcePath: "apps/hub/src/feeds/closures.ts",
+    sourcePath: "apps/hub/src/orbs/closures/client.ts",
     endpoints: [
       {
         id: "closures",
@@ -835,16 +902,38 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     title: "Ferries",
     description:
       "provincial ferry terminal statuses pulled from 511 nl as geojson.",
-    sourcePath: "apps/hub/src/plow/roads.ts",
+    sourcePath: "apps/hub/src/orbs/ferries/client.ts",
     endpoints: [
       {
         id: "ferries",
         method: "GET",
         path: "/ferries",
-        title: "List ferry statuses",
+        title: "List ferry statuses (active or history)",
         summary:
-          "Provincial ferry terminals from 511 NL with latest service status.",
-        params: PAGINATION_PARAMS,
+          "Provincial ferry terminals from 511 NL with latest service status. Pass include=history or days/since/until for historical status spans.",
+        params: [
+          {
+            name: "include",
+            type: "string",
+            description: "Set to 'history' to include past ferry status spans.",
+          },
+          {
+            name: "days",
+            type: "integer",
+            description: "Lookback window in days (1–365) for status history.",
+          },
+          {
+            name: "since",
+            type: "ms | ISO 8601",
+            description: "Window start for status history.",
+          },
+          {
+            name: "until",
+            type: "ms | ISO 8601",
+            description: "Window end for status history.",
+          },
+          ...PAGINATION_PARAMS,
+        ],
         returns:
           "GeoJSON FeatureCollection of terminal points with count, total, and nextLink.",
         example: { path: "/ferries", name: "ferries" },
@@ -865,6 +954,285 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
               },
             },
           ],
+        },
+      },
+    ],
+  },
+  {
+    id: "nl-events",
+    title: "St. John's & NL events",
+    description:
+      "consolidated upcoming local events from silicon harbour and st. john's city council — with chunkable .ics calendar subscriptions.",
+    sourcePath: "apps/hub/src/api/nl-events.ts",
+    endpoints: [
+      {
+        id: "nl-events-list",
+        method: "GET",
+        path: "/nl/events",
+        title: "List consolidated NL & St. John's events",
+        summary:
+          "Normalized upcoming local events filterable by source (siliconharbour, stjohns-council) or category (tech, council).",
+        params: [
+          {
+            name: "source",
+            type: "string",
+            description:
+              "Filter to one source: siliconharbour or stjohns-council.",
+          },
+          {
+            name: "category",
+            type: "string",
+            description: "Filter to one category: tech or council.",
+          },
+          ...PAGINATION_PARAMS,
+        ],
+        returns:
+          "Paginated event collection with coordinates and source metadata.",
+        example: {
+          path: "/nl/events",
+          query: { limit: "20" },
+          name: "events",
+        },
+      },
+      {
+        id: "nl-events-ics",
+        method: "GET",
+        path: "/nl/events.ics",
+        title: "Subscribe to NL events as iCalendar (.ics)",
+        summary:
+          "RFC 5545 iCalendar feed filterable by source or category so you can subscribe to specific chunks in Apple Calendar or Google Calendar.",
+        params: [
+          {
+            name: "source",
+            type: "string",
+            description: "Optional source filter.",
+          },
+          {
+            name: "category",
+            type: "string",
+            description: "Optional category filter (tech, council).",
+          },
+        ],
+        returns: "text/calendar (.ics) document.",
+        example: {
+          path: "/nl/events.ics",
+          query: { category: "council" },
+          name: "ics",
+        },
+      },
+    ],
+  },
+  {
+    id: "nl-tides",
+    title: "NL harbour tides",
+    description:
+      "live water levels and 48-hour high/low tide predictions across all 6 operating canadian hydrographic service (chs) stations in newfoundland & labrador (informational only — not for navigation).",
+    sourcePath: "apps/hub/src/orbs/marine/client.ts",
+    endpoints: [
+      {
+        id: "nl-tides-list",
+        method: "GET",
+        path: "/nl/tides",
+        title: "List NL tide stations & predictions (or history)",
+        summary:
+          "Live observed water levels and upcoming high/low tide extremes across operating NL CHS stations. Pass days or since/until for historical observed water-level readings.",
+        params: [
+          {
+            name: "station",
+            type: "string",
+            description:
+              "Optional CHS station code (e.g. 00905 for St. John's).",
+          },
+          {
+            name: "days",
+            type: "integer",
+            description:
+              "Return historical observed readings from the last N days (1–365).",
+          },
+          {
+            name: "since",
+            type: "ms | ISO 8601",
+            description: "Window start for historical tide readings.",
+          },
+          {
+            name: "until",
+            type: "ms | ISO 8601",
+            description: "Window end for historical tide readings.",
+          },
+          ...PAGINATION_PARAMS,
+        ],
+        returns:
+          "Paginated collection ({ mode, value, count, total, nextLink }) of live stations or historical observations.",
+        example: {
+          path: "/nl/tides",
+          query: { station: "00905" },
+          name: "tides",
+        },
+      },
+      {
+        id: "nl-buoys-list",
+        method: "GET",
+        path: "/nl/buoys",
+        title: "List SmartAtlantic NL ocean buoys (or history)",
+        summary:
+          "Live SmartAtlantic / CIOOS Atlantic ERDDAP buoys across NL with wave height, surface currents, wind, and sea temperature. Pass days or since/until for historical observations.",
+        params: [
+          {
+            name: "buoy",
+            type: "string",
+            description:
+              "Optional SmartAtlantic buoy dataset id (e.g. SMA_st_johns).",
+          },
+          {
+            name: "days",
+            type: "integer",
+            description:
+              "Return historical observations from the last N days (1–365).",
+          },
+          {
+            name: "since",
+            type: "ms | ISO 8601",
+            description: "Window start for historical buoy observations.",
+          },
+          {
+            name: "until",
+            type: "ms | ISO 8601",
+            description: "Window end for historical buoy observations.",
+          },
+          ...PAGINATION_PARAMS,
+        ],
+        returns:
+          "Paginated collection ({ mode, value, count, total, nextLink }) of live buoys or historical observations.",
+        example: { path: "/nl/buoys", name: "buoys" },
+      },
+    ],
+  },
+  {
+    id: "nl-fuel",
+    title: "NL fuel prices",
+    description:
+      "current regulated maximum petroleum prices (regular self-serve, diesel, furnace oil, propane) from the nl public utilities board.",
+    sourcePath: "apps/hub/src/orbs/fuel/client.ts",
+    endpoints: [
+      {
+        id: "nl-fuel-current",
+        method: "GET",
+        path: "/nl/fuel",
+        title: "List NL PUB maximum fuel prices (current or history)",
+        summary:
+          "Latest Base Zone maximum prices in cents/litre plus effective date. Pass days or since/until for historical price adjustments stored in FuelOrb.",
+        params: [
+          {
+            name: "product",
+            type: "string",
+            description: "Optional product id filter.",
+          },
+          {
+            name: "days",
+            type: "integer",
+            description:
+              "Return historical price entries over the last N days (1–3650).",
+          },
+          {
+            name: "since",
+            type: "ms | ISO 8601",
+            description: "Window start for historical fuel prices.",
+          },
+          {
+            name: "until",
+            type: "ms | ISO 8601",
+            description: "Window end for historical fuel prices.",
+          },
+          ...PAGINATION_PARAMS,
+        ],
+        returns:
+          "Paginated collection ({ mode, value, count, total, nextLink }) of fuel products or historical price rows.",
+        example: { path: "/nl/fuel", name: "fuel" },
+      },
+    ],
+  },
+  {
+    id: "nl-council",
+    title: "St. John's city council",
+    description:
+      "upcoming and recent st. john's regular council and committee of the whole meetings from escribe.",
+    sourcePath: "apps/hub/src/orbs/council/client.ts",
+    endpoints: [
+      {
+        id: "nl-council-meetings",
+        method: "GET",
+        path: "/nl/council",
+        title: "List St. John's council meetings",
+        summary:
+          "Meetings with start/end times, location, agenda availability, span timestamps, and direct eSCRIBE links. Pass include=history or since/until for past or removed meetings.",
+        params: [
+          {
+            name: "days",
+            type: "integer",
+            description: "Days ahead to look (7-180, default 60).",
+          },
+          {
+            name: "since",
+            type: "ms | ISO 8601",
+            description: "Filter meetings starting on or after this timestamp.",
+          },
+          {
+            name: "until",
+            type: "ms | ISO 8601",
+            description:
+              "Filter meetings starting on or before this timestamp.",
+          },
+          {
+            name: "include",
+            type: "string",
+            description:
+              "Set to 'history' to include meetings no longer listed on the upstream calendar.",
+          },
+          ...PAGINATION_PARAMS,
+        ],
+        returns:
+          "Paginated council meetings list ({ mode, value, count, total, nextLink }).",
+        example: { path: "/nl/council", name: "council" },
+      },
+    ],
+  },
+  {
+    id: "nl-food-inspections",
+    title: "NL food inspections",
+    description:
+      "public food premises inspection directory from digital government and service nl, with direct links to inspection report pdfs.",
+    sourcePath: "apps/hub/src/orbs/food/client.ts",
+    endpoints: [
+      {
+        id: "nl-food-inspections-list",
+        method: "GET",
+        path: "/nl/food-inspections",
+        title: "List NL food premises inspection reports",
+        summary:
+          "Paginated directory of NL food premises with address, region, coarse coordinates, and inspection report PDF URL.",
+        params: [
+          {
+            name: "page",
+            type: "integer",
+            description: "Upstream directory page number (1-200, default 1).",
+          },
+          {
+            name: "region",
+            type: "string",
+            description:
+              "Filter by region (e.g. Avalon, Central, Western, Labrador).",
+          },
+          {
+            name: "q",
+            type: "string",
+            description: "Substring filter on premise name or address.",
+          },
+        ],
+        returns: "Collection of food premises inspection entries.",
+        example: {
+          path: "/nl/food-inspections",
+          query: { region: "Avalon" },
+          name: "inspections",
         },
       },
     ],

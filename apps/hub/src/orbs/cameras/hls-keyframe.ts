@@ -8,7 +8,7 @@
  *
  * Zero external dependencies and 100% `workerd`-safe.
  */
-import type { FeedFetch } from "./fetch.ts";
+import type { FeedFetch } from "../../shared/feed-fetch.ts";
 
 const TS_PACKET_SIZE = 188;
 const TS_SYNC_BYTE = 0x47;

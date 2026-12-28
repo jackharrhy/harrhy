@@ -12,7 +12,7 @@ import {
   parseFleetTime,
   parseGtfsRoutes,
   unzipText,
-} from "../src/feeds/transit.ts";
+} from "../src/orbs/transit/client.ts";
 import { setup } from "./plow-fixture.ts";
 import {
   fleetTime,

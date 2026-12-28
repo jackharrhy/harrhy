@@ -128,6 +128,26 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     tier: "external",
   },
   {
+    id: "ext:marine",
+    label: "CHS IWLS Tides & SmartAtlantic ERDDAP Buoys",
+    tier: "external",
+  },
+  {
+    id: "ext:pub_nl",
+    label: "NL Public Utilities Board (Regulated Fuel Prices)",
+    tier: "external",
+  },
+  {
+    id: "ext:stjohns_council",
+    label: "City of St. John's eSCRIBE Council Calendar",
+    tier: "external",
+  },
+  {
+    id: "ext:gov_nl",
+    label: "Service NL Public Food Inspections",
+    tier: "external",
+  },
+  {
     id: "do:SiteOrbObject",
     label: "SiteOrb (TeaCMS)",
     tier: "orb",
@@ -210,6 +230,36 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
   {
     id: "do:TransitOrbObject",
     label: "TransitOrb (Metrobus Positions + History)",
+    tier: "orb",
+  },
+  {
+    id: "do:MarineOrbObject",
+    label: "MarineOrb (CHS Tides + SmartAtlantic Buoys)",
+    tier: "orb",
+  },
+  {
+    id: "do:FuelOrbObject",
+    label: "FuelOrb (NL PUB Regulated Fuel Prices)",
+    tier: "orb",
+  },
+  {
+    id: "do:CouncilOrbObject",
+    label: "CouncilOrb (St. John's City Council)",
+    tier: "orb",
+  },
+  {
+    id: "do:FoodOrbObject",
+    label: "FoodOrb (Service NL Food Inspections)",
+    tier: "orb",
+  },
+  {
+    id: "do:RoadsOrbObject",
+    label: "RoadsOrb (511 NL Road Conditions + Events)",
+    tier: "orb",
+  },
+  {
+    id: "do:FerriesOrbObject",
+    label: "FerriesOrb (511 NL Provincial Ferries)",
     tier: "orb",
   },
   {
@@ -512,6 +562,84 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     from: "do:TransitOrbObject",
   },
   {
+    to: "do:MarineOrbObject",
+    protocol: "do_rpc",
+    label: "Harbour tides & SmartAtlantic ocean buoys",
+    from: "hub",
+  },
+  {
+    to: "ext:marine",
+    protocol: "http",
+    label: "CHS IWLS & SmartAtlantic ERDDAP polling",
+    from: "do:MarineOrbObject",
+  },
+  {
+    to: "r2:plow_archives",
+    protocol: "r2",
+    label: "Daily gzipped NDJSON tide & buoy archives",
+    from: "do:MarineOrbObject",
+  },
+  {
+    to: "do:FuelOrbObject",
+    protocol: "do_rpc",
+    label: "NL PUB regulated fuel prices & history",
+    from: "hub",
+  },
+  {
+    to: "ext:pub_nl",
+    protocol: "http",
+    label: "PUB fuel price polling",
+    from: "do:FuelOrbObject",
+  },
+  {
+    to: "do:CouncilOrbObject",
+    protocol: "do_rpc",
+    label: "St. John's City Council meetings & agendas",
+    from: "hub",
+  },
+  {
+    to: "ext:stjohns_council",
+    protocol: "http",
+    label: "eSCRIBE meeting calendar polling",
+    from: "do:CouncilOrbObject",
+  },
+  {
+    to: "do:FoodOrbObject",
+    protocol: "do_rpc",
+    label: "Service NL food premises inspections",
+    from: "hub",
+  },
+  {
+    to: "ext:gov_nl",
+    protocol: "http",
+    label: "Service NL inspection listing polling",
+    from: "do:FoodOrbObject",
+  },
+  {
+    to: "do:RoadsOrbObject",
+    protocol: "do_rpc",
+    label: "511 NL road conditions & events with span history",
+    from: "hub",
+  },
+  {
+    to: "ext:nl511",
+    protocol: "http",
+    label: "511 NL winter roads & events polling",
+    from: "do:RoadsOrbObject",
+  },
+  {
+    to: "do:FerriesOrbObject",
+    protocol: "do_rpc",
+    label: "511 NL provincial ferry statuses & history",
+    from: "hub",
+  },
+  {
+    to: "ext:nl511",
+    protocol: "http",
+    label: "511 NL ferry terminals polling",
+    from: "do:FerriesOrbObject",
+  },
+  {
     to: "do:FourmOrbObject",
     protocol: "do_rpc",
     label: "Members, profiles, pages, forum, chat, invites",
@@ -591,6 +719,42 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
   },
   {
     to: "do:TransitOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms its alarm",
+    from: "do:PlowOrbObject",
+  },
+  {
+    to: "do:MarineOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms its alarm",
+    from: "do:PlowOrbObject",
+  },
+  {
+    to: "do:FuelOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms its alarm",
+    from: "do:PlowOrbObject",
+  },
+  {
+    to: "do:CouncilOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms its alarm",
+    from: "do:PlowOrbObject",
+  },
+  {
+    to: "do:FoodOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms its alarm",
+    from: "do:PlowOrbObject",
+  },
+  {
+    to: "do:RoadsOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms its alarm",
+    from: "do:PlowOrbObject",
+  },
+  {
+    to: "do:FerriesOrbObject",
     protocol: "do_rpc",
     label: "Watchdog arms its alarm",
     from: "do:PlowOrbObject",

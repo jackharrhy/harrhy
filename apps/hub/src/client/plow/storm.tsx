@@ -1,7 +1,7 @@
 /** "Storm today": warnings, power, school closures, ferries and town notices in one place. */
 import { useStore } from "@harrhy/orbit/remix";
 import { on, ref, type Handle, type RemixNode } from "remix/component";
-import { FERRY_LEVELS, type FerryFeature } from "../../feeds/closures.ts";
+import { FERRY_LEVELS, type FerryFeature } from "../../shared/map-legends.ts";
 import { getPlowRpc } from "../../plow/rpc.ts";
 import { stormStyles } from "../../views/plow/map-styles.ts";
 import { ago } from "./ago.ts";

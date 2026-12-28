@@ -5,10 +5,9 @@ import {
   decodePolyline,
   parseRoadEvents,
   parseWinterRoads,
-  ROAD_EVENT_KINDS,
-  ROAD_LEVELS,
   type RoadReport,
-} from "../src/plow/roads.ts";
+} from "../src/orbs/roads/client.ts";
+import { ROAD_EVENT_KINDS, ROAD_LEVELS } from "../src/shared/map-legends.ts";
 import { property, type Rng } from "./random.ts";
 
 /** Google's polyline algorithm, written independently of the decoder under test. */

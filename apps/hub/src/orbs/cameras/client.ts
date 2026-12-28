@@ -1,4 +1,8 @@
-import { type FeedFetch } from "./fetch.ts";
+import {
+  fetchFeed,
+  NL511_ORIGIN,
+  type FeedFetch,
+} from "../../shared/feed-fetch.ts";
 /**
  * Highway cameras (511 NL / gov.nl.ca), City of St. John's road cameras and NTV webcams for Where the Plow.
  *
@@ -10,7 +14,6 @@ import { type FeedFetch } from "./fetch.ts";
  * periodic H.264 Annex B IDR keyframes extracted directly from the MPEG-TS stream.
  */
 
-export const NL511_ORIGIN = "https://511nl.ca";
 export const NTV_FEED_URL = "https://ntvplus.ca/webcams?_data=routes%2F%24";
 export const CAMERA_CREDIT = "Government of Newfoundland and Labrador";
 
@@ -142,12 +145,6 @@ export function parse511Detail(
 }
 
 /** 511's developer API (needs a key), e.g. `GET /api/v2/get/cameras`. The URL carries the key: never log it. */
-export function nl511ApiUrl(resource: string, key: string): string {
-  const url = new URL(`/api/v2/get/${resource}`, NL511_ORIGIN);
-  url.searchParams.set("key", key);
-  url.searchParams.set("format", "json");
-  return url.toString();
-}
 
 interface Nl511ApiCamera {
   Id?: number;
@@ -403,8 +400,10 @@ export async function resolveNtvStream(
   feedUrl: string,
   fetchFn: FeedFetch,
 ): Promise<string> {
-  const res = await fetchFn(feedUrl, { signal: AbortSignal.timeout(8_000) });
-  if (!res.ok) throw new Error(`NTV feed responded ${res.status}`);
+  const res = await fetchFeed(fetchFn, feedUrl, {
+    timeoutMs: 8_000,
+    label: "NTV feed",
+  });
   const src = (
     (await res.json()) as { entry?: { content?: { src?: string } }[] }
   ).entry?.[0]?.content?.src;

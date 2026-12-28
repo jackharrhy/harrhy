@@ -11,6 +11,10 @@ import HarrhyFormal.Data.Streets
 import HarrhyFormal.Data.Power
 import HarrhyFormal.Data.Closures
 import HarrhyFormal.Data.Transit
+import HarrhyFormal.Data.Marine
+import HarrhyFormal.Data.Fuel
+import HarrhyFormal.Data.Council
+import HarrhyFormal.Data.Food
 
 /-!
 # Harrhy App Domain Schema & Foreign-Key Normal Form Proofs
@@ -31,6 +35,10 @@ theorem plow_streets_tables_bcnf : Data.Streets.streetsTableSpecs.all isBCNF = t
 theorem plow_power_tables_bcnf : Data.Power.powerTableSpecs.all isBCNF = true := by decide
 theorem plow_closures_tables_bcnf : Data.Closures.closuresTableSpecs.all isBCNF = true := by decide
 theorem plow_transit_tables_bcnf : Data.Transit.transitTableSpecs.all isBCNF = true := by decide
+theorem marine_tables_bcnf : Data.Marine.marineTableSpecs.all isBCNF = true := by decide
+theorem fuel_tables_bcnf : Data.Fuel.fuelTableSpecs.all isBCNF = true := by decide
+theorem council_tables_bcnf : Data.Council.councilTableSpecs.all isBCNF = true := by decide
+theorem food_tables_bcnf : Data.Food.foodTableSpecs.all isBCNF = true := by decide
 theorem fourm_tables_bcnf : Data.Fourm.tableSpecs.all isBCNF = true := by decide
 theorem fire_tables_bcnf : Data.Fire.tableSpecs.all isBCNF = true := by decide
 

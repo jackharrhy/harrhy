@@ -22,16 +22,28 @@ function pruneOrEvict(now: number): void {
   }
 }
 
+export interface RateLimitResult {
+  readonly allowed: boolean;
+  readonly limit: number;
+  readonly remaining: number;
+  readonly resetSec: number;
+  readonly retryAfterSec: number;
+}
+
 export function checkRateLimit(
   key: string,
   limit: number,
   windowMs: number,
   now = Date.now(),
-): { allowed: boolean; retryAfterSec: number } {
+): RateLimitResult {
+  const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
   if (limit <= 0) {
     return {
       allowed: false,
-      retryAfterSec: Math.max(1, Math.ceil(windowMs / 1000)),
+      limit: 0,
+      remaining: 0,
+      resetSec: windowSec,
+      retryAfterSec: windowSec,
     };
   }
 
@@ -41,18 +53,45 @@ export function checkRateLimit(
       pruneOrEvict(now);
     }
     buckets.set(key, { count: 1, resetAt: now + windowMs });
-    return { allowed: true, retryAfterSec: 0 };
+    return {
+      allowed: true,
+      limit,
+      remaining: Math.max(0, limit - 1),
+      resetSec: windowSec,
+      retryAfterSec: 0,
+    };
   }
 
+  const resetSec = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
   if (existing.count >= limit) {
     return {
       allowed: false,
-      retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+      limit,
+      remaining: 0,
+      resetSec,
+      retryAfterSec: resetSec,
     };
   }
 
   existing.count += 1;
-  return { allowed: true, retryAfterSec: 0 };
+  return {
+    allowed: true,
+    limit,
+    remaining: Math.max(0, limit - existing.count),
+    resetSec,
+    retryAfterSec: 0,
+  };
+}
+
+export function rateLimitHeaders(
+  result: RateLimitResult,
+): Record<string, string> {
+  return {
+    "RateLimit-Limit": String(result.limit),
+    "RateLimit-Remaining": String(result.remaining),
+    "RateLimit-Reset": String(result.resetSec),
+    ...(result.allowed ? {} : { "Retry-After": String(result.retryAfterSec) }),
+  };
 }
 
 export function clientRateLimitKey(request: Request, scope: string): string {

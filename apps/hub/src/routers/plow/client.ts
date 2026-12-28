@@ -1,4 +1,3 @@
-import { type FeedFetch } from "../../feeds/fetch.ts";
 import type { PdsSession } from "@harrhy/atproto";
 import type { Action, RequestContext } from "remix/router";
 import {
@@ -13,6 +12,7 @@ import {
   getWeatherStub,
   type HubEnv,
 } from "../../env.ts";
+import { getFerriesStub, getRoadsStub } from "../../orb-bindings.gen.ts";
 import type { ListWithCounts, SubscribeInput } from "../../orbs/lists/store.ts";
 import type {
   CameraCoverageDetail,
@@ -39,20 +39,19 @@ import type {
   TransitRoutes,
 } from "../../orbs/transit/store.ts";
 import type { WeatherSnapshot } from "../../orbs/weather/store.ts";
-import { type FerryFeature, parseFerries } from "../../feeds/closures.ts";
+import type {
+  RoadEventFeature,
+  RoadFeature,
+  RoadReport,
+} from "../../orbs/roads/client.ts";
 import type { PlowBbox, PlowTrail } from "../../plow/coverage.ts";
 import type { PlowOutboxMessage } from "../../plow/nightmail.ts";
 import type { PlowSourceStats } from "../../plow/query.ts";
-import {
-  createRoadFeed,
-  parseRoadEvents,
-  parseWinterRoads,
-  type RoadEventFeature,
-  type RoadFeature,
-  type RoadReport,
-} from "../../plow/roads.ts";
 import { plowRoutes } from "../../plow/routes.ts";
-import type { WeatherForecast } from "../../feeds/weather.ts";
+import type {
+  FerryFeature,
+  WeatherForecast,
+} from "../../shared/map-legends.ts";
 
 /** Everything the router needs from the Orbs (Durable Object stubs in prod, stores in tests). */
 export interface PlowClient {
@@ -177,12 +176,6 @@ export type PlowActions = {
   >;
 };
 
-// One upstream call per resource per isolate every few minutes, shared by every request.
-const winterRoads = createRoadFeed("winterroads", parseWinterRoads);
-const roadEventFeed = createRoadFeed("event", parseRoadEvents);
-const ferryFeed = createRoadFeed("ferryterminals", parseFerries);
-const upstream: FeedFetch = (input, init) => fetch(input, init);
-
 /** The street layer changes once a day at most; one copy per isolate saves 1.5 MB of RPC a request. */
 const STREETS_CACHE_MS = 60 * 60_000;
 const streetsCache = (() => {
@@ -206,7 +199,6 @@ const streetsCache = (() => {
 })();
 
 export function createDurablePlowClient(env: HubEnv): PlowClient {
-  const nl511Key = env.NL511_API_KEY?.trim();
   const plow = () => getPlowOrbStub(env);
   return {
     readLive: () => plow().readLive(),
@@ -244,10 +236,8 @@ export function createDurablePlowClient(env: HubEnv): PlowClient {
       const cold = createPlowColdBucket(env);
       return (await cold?.get(key))?.body ?? null;
     },
-    roadConditions: async () =>
-      nl511Key ? winterRoads(nl511Key, upstream) : null,
-    roadEvents: async () =>
-      nl511Key ? roadEventFeed(nl511Key, upstream) : null,
+    roadConditions: () => getRoadsStub(env).conditions(),
+    roadEvents: () => getRoadsStub(env).events(),
     weather: (frameBase) => getWeatherStub(env).snapshot(frameBase),
     weatherForecast: () => getWeatherStub(env).forecast(),
     readWeatherFrame: async (key) =>
@@ -261,7 +251,7 @@ export function createDurablePlowClient(env: HubEnv): PlowClient {
     powerArea: (key) => getPowerStub(env).areaHistory(key),
     closures: () => getClosuresStub(env).snapshot(),
     schoolHistory: (days) => getClosuresStub(env).schoolHistory(days),
-    ferries: async () => (nl511Key ? ferryFeed(nl511Key, upstream) : null),
+    ferries: () => getFerriesStub(env).list(),
     transit: () => getTransitStub(env).live(),
     transitRoutes: () => getTransitStub(env).routes(),
     transitLateness: (days) => getTransitStub(env).lateness(days),

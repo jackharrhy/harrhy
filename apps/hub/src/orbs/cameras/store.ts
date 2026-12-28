@@ -1,4 +1,9 @@
-import { FEED_USER_AGENT, type FeedFetch } from "../../feeds/fetch.ts";
+import {
+  FEED_USER_AGENT,
+  NL511_ORIGIN,
+  nl511ApiUrl,
+  type FeedFetch,
+} from "../../shared/feed-fetch.ts";
 import {
   and,
   asc,
@@ -33,8 +38,6 @@ import {
   cameraLocalDay,
   cityCameras,
   frameKey,
-  NL511_ORIGIN,
-  nl511ApiUrl,
   NTV_FEED_URL,
   parse511ApiCameras,
   parse511Detail,
@@ -43,8 +46,8 @@ import {
   resolveNtvStream,
   shouldArchiveFrame,
   type CameraRecord,
-} from "../../feeds/cameras.ts";
-import { extractHlsKeyframe } from "../../feeds/hls-keyframe.ts";
+} from "./client.ts";
+import { extractHlsKeyframe } from "./hls-keyframe.ts";
 import {
   CAMERA_INITIAL_STATE,
   transitionCamera,
@@ -506,6 +509,7 @@ export async function createCameraStore(
     stored: number;
   }> {
     const now = clock();
+    const offlineCutoff = now - 30 * 60_000;
     const due = db
       .select()
       .from(cameras)
@@ -516,8 +520,12 @@ export async function createCameraStore(
         ),
       )
       .orderBy(asc(cameras.updated_at))
-      .limit(POLL_BATCH)
-      .all();
+      .all()
+      .filter(
+        (cam) =>
+          cam.camera_state !== "offline" || cam.updated_at <= offlineCutoff,
+      )
+      .slice(0, POLL_BATCH);
     const ntvCandidates = options.bucket
       ? db
           .select()

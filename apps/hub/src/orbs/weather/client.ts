@@ -5,33 +5,16 @@
  * and never change an alert's wording.
  */
 
+import { WEATHER_TILE_BOUNDS } from "../../shared/map-legends.ts";
+
 export const WEATHER_CREDIT = "Environment and Climate Change Canada";
 const GEOMET = "https://geo.weather.gc.ca/geomet";
 const MSC_API = "https://api.weather.gc.ca/collections";
 
 /** The island of Newfoundland, as `[west, south, east, north]` degrees. */
 export const RADAR_BOUNDS = [-59.6, 46.5, -52.4, 51.8] as const;
-/**
- * Where the map asks GeoMet for tiles (radar, snowfall): the island with room
- * offshore, since weather comes in off the water and a hard edge looks wrong.
- */
-export const WEATHER_TILE_BOUNDS = [-61, 45.5, -50, 53] as const;
-
-/**
- * A 512 px tile at zoom 6 is about 0.8 km a pixel here, finer than the 1 km
- * radar, so past it the map scales tiles up. Every visitor then shares the same
- * handful of tiles per scan, at any zoom, which keeps GeoMet's slow renders cached.
- */
-export const RADAR_TILE_MAX_ZOOM = 6;
+const RADAR_TILE_MAX_ZOOM = 6;
 const HALF_WORLD = 20037508.342789244;
-
-/**
- * Our tile URL template for one radar product at one advertised time. Served by
- * the hub from GeoMet and cached for good, since a past scan never changes.
- */
-export function radarTileTemplate(kind: RadarKind, at: number): string {
-  return `/weather-tiles/${kind}/${at}/{z}/{x}/{y}.png`;
-}
 
 /** The GeoMet request behind one 512 px web-mercator tile, or null if the tile is out of range. */
 export function radarTileSourceUrl(
@@ -91,14 +74,6 @@ export const RADAR_KINDS = [
   { key: "type", layer: "Radar_1km_SfcPrecipType", label: "Rain, snow or mix" },
 ] as const;
 export type RadarKind = (typeof RADAR_KINDS)[number]["key"];
-
-/** ECCC's colours for `Radar_1km_SfcPrecipType`, light to heavy, for the map key. */
-export const PRECIP_KEY = [
-  { label: "Snow", colors: ["#7fdfeb", "#47a4f0", "#0000e0"] },
-  { label: "Rain and snow", colors: ["#e0bde6", "#c36dd2", "#9b27af"] },
-  { label: "Rain", colors: ["#9afd9a", "#00cb00", "#008000"] },
-  { label: "Freezing rain", colors: ["#fecbc8", "#fe1e0d"] },
-] as const;
 
 const mercX = (lng: number) => (lng * 20037508.34) / 180;
 const mercY = (lat: number) =>
@@ -183,14 +158,6 @@ export const RADAR_KEY_PATTERN =
 export function alertsUrl(): string {
   return `${MSC_API}/weather-alerts/items?f=json&province=NL&lang=en&limit=500`;
 }
-
-/** ECCC's alert types, most serious first. */
-export const ALERT_TYPES = [
-  { key: "warning", label: "Warning", color: "#dc2626" },
-  { key: "watch", label: "Watch", color: "#ea580c" },
-  { key: "advisory", label: "Advisory", color: "#ca8a04" },
-  { key: "statement", label: "Statement", color: "#64748b" },
-] as const;
 
 export interface WeatherAlert {
   readonly id: string;
@@ -562,16 +529,3 @@ export interface WeatherForecast {
     legend: string;
   } | null;
 }
-
-/** Wind particle colours by speed, km/h. */
-export const WIND_BANDS: readonly {
-  from: number;
-  label: string;
-  color: string;
-}[] = [
-  { from: 0, label: "Under 20 km/h", color: "#64748b" },
-  { from: 20, label: "20 to 40 km/h", color: "#3730a3" },
-  { from: 40, label: "40 to 60 km/h", color: "#ca8a04" },
-  { from: 60, label: "60 to 80 km/h", color: "#ea580c" },
-  { from: 80, label: "80 km/h and up", color: "#b91c1c" },
-];

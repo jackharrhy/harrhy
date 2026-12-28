@@ -7,42 +7,6 @@
 export const STREETS_CREDIT = "City of St. John's";
 const CITY_GIS = "https://map.stjohns.ca/mapsrv/rest/services/PublicWorks";
 
-/** The city's clearing order: 1 first (arterials, bus routes), 4 last. */
-export const STREET_PRIORITIES = [
-  { key: 1, label: "Priority 1", detail: "Main roads and bus routes" },
-  { key: 2, label: "Priority 2", detail: "Collector streets" },
-  { key: 3, label: "Priority 3", detail: "Residential streets" },
-  { key: 4, label: "Priority 4", detail: "Lanes and dead ends" },
-] as const;
-
-/** Teal for the clearing order, darkest first, so it never reads as a vehicle or a road condition. */
-export const PRIORITY_COLORS = ["#134e4a", "#0d9488", "#5eead4", "#99f6e4"];
-
-/**
- * Map buckets for "time since a plow passed", freshest first: green to orange,
- * then grey. No red: a street a day after the storm isn't an emergency.
- */
-export const STREET_AGES = [
-  { key: "1h", label: "Under 1 hour", maxH: 1, color: "#047857" },
-  { key: "3h", label: "1 to 3 hours", maxH: 3, color: "#65a30d" },
-  { key: "6h", label: "3 to 6 hours", maxH: 6, color: "#ca8a04" },
-  { key: "12h", label: "6 to 12 hours", maxH: 12, color: "#f97316" },
-  { key: "24h", label: "12 to 24 hours", maxH: 24, color: "#9a3412" },
-  {
-    key: "old",
-    label: "Over a day, or not this week",
-    maxH: Infinity,
-    color: "#94a3b8",
-  },
-] as const;
-
-/** Index into `STREET_AGES`; a street with no pass is the last bucket. */
-export function streetAge(lastAt: number | undefined, now: number): number {
-  if (lastAt === undefined) return STREET_AGES.length - 1;
-  const h = (now - lastAt) / 3_600_000;
-  return STREET_AGES.findIndex((a) => h < a.maxH);
-}
-
 /** The priority layer allows 2000 records a page. */
 export const STREET_PAGE = 2000;
 

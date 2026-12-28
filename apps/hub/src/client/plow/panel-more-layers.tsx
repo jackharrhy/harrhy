@@ -6,7 +6,7 @@ import {
   PRIORITY_COLORS,
   STREET_AGES,
   STREET_PRIORITIES,
-} from "../../feeds/streets.ts";
+} from "../../shared/map-legends.ts";
 import {
   busGlyph,
   credit,

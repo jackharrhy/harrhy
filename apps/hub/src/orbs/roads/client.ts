@@ -1,31 +1,19 @@
 /**
  * Provincial winter road conditions and road events from 511 NL's developer API
- * (needs `NL511_API_KEY`). Government of Newfoundland and Labrador data, credited
- * wherever it is shown.
+ * (needs `NL511_API_KEY`). Government of Newfoundland and Labrador data.
  */
 
-import { FEED_USER_AGENT, type FeedFetch } from "../feeds/fetch.ts";
-import { nl511ApiUrl } from "../feeds/cameras.ts";
+import {
+  FEED_USER_AGENT,
+  fetch511Json,
+  nl511ApiUrl,
+  type FeedFetch,
+} from "../../shared/feed-fetch.ts";
+import type { RoadEventKind, RoadLevel } from "../../shared/map-legends.ts";
 
 export const ROADS_CREDIT = "511 NL · Government of Newfoundland and Labrador";
-/** 511 throttles keys; one upstream call per resource per this long is plenty. */
 const ROADS_TTL_MS = 5 * 60_000;
-/** After a failed refresh, wait this long before asking 511 again. */
 const ROADS_RETRY_MS = 60_000;
-
-/** Map colour buckets, mildest first. */
-export type RoadLevel = "bare" | "partly" | "covered";
-
-/** Legend and map colours: one purple ramp, lighter for less snow, so roads never read as a vehicle type. */
-export const ROAD_LEVELS: readonly {
-  key: RoadLevel;
-  label: string;
-  color: string;
-}[] = [
-  { key: "bare", label: "Bare", color: "#d8b4fe" },
-  { key: "partly", label: "Partly snow covered", color: "#a855f7" },
-  { key: "covered", label: "Snow covered", color: "#6b21a8" },
-];
 
 export function roadLevel(condition: string): RoadLevel {
   const c = condition.toLowerCase();
@@ -74,7 +62,7 @@ interface WinterRoad {
 
 export interface RoadFeature {
   readonly type: "Feature";
-  readonly geometry: { type: "LineString"; coordinates: [number, number][] };
+  readonly geometry: { type: "LineString"; coordinates: number[][] };
   readonly properties: {
     readonly id: number;
     readonly roadway: string;
@@ -85,16 +73,16 @@ export interface RoadFeature {
     readonly secondary: string[];
     readonly visibility: string | null;
     readonly updated_at: number | null;
+    readonly active?: boolean;
+    readonly first_seen_at?: number;
+    readonly last_seen_at?: number;
+    readonly gone_at?: number | null;
   };
 }
 
-/** 511 is untrusted: a field that should be text but isn't reads as empty. */
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
-
-/** 511 times are epoch seconds. */
 const epochMs = (v: unknown) =>
   typeof v === "number" && v > 0 && Number.isFinite(v * 1000) ? v * 1000 : null;
-
 const rows = <T>(data: unknown): T[] =>
   Array.isArray(data)
     ? data.filter((row): row is T => typeof row === "object" && row !== null)
@@ -151,19 +139,6 @@ interface RoadEventRow {
   PlannedEndDate?: number | null;
 }
 
-/** 511's three event families, as map categories. */
-export type RoadEventKind = "incident" | "roadwork" | "restriction";
-
-export const ROAD_EVENT_KINDS: readonly {
-  key: RoadEventKind;
-  label: string;
-  color: string;
-}[] = [
-  { key: "incident", label: "Incident or closure", color: "#dc2626" },
-  { key: "roadwork", label: "Roadwork", color: "#ca8a04" },
-  { key: "restriction", label: "Restriction", color: "#475569" },
-];
-
 function eventKind(type: string | undefined): RoadEventKind {
   if (type === "roadwork") return "roadwork";
   if (type === "accidentsAndIncidents") return "incident";
@@ -172,7 +147,7 @@ function eventKind(type: string | undefined): RoadEventKind {
 
 export interface RoadEventFeature {
   readonly type: "Feature";
-  readonly geometry: { type: "Point"; coordinates: [number, number] };
+  readonly geometry: { type: "Point"; coordinates: number[] };
   readonly properties: {
     readonly id: number;
     readonly kind: RoadEventKind;
@@ -185,10 +160,13 @@ export interface RoadEventFeature {
     readonly starts_at: number | null;
     readonly ends_at: number | null;
     readonly updated_at: number | null;
+    readonly active?: boolean;
+    readonly first_seen_at?: number;
+    readonly last_seen_at?: number;
+    readonly gone_at?: number | null;
   };
 }
 
-/** 511 marks "unknown" with the literal "No Data"/"None"; drop those. */
 const known = (v: unknown) => {
   const t = text(v);
   return t && !/^(none|no data|unknown)$/i.test(t) ? t : null;
@@ -234,12 +212,20 @@ export interface RoadReport<F> {
   readonly features: F[];
 }
 
-/**
- * Fetches a 511 resource at most once per `ROADS_TTL_MS` per isolate, sharing
- * in-flight requests. A failed refresh keeps serving the last good copy and
- * isn't retried for `ROADS_RETRY_MS`, so an outage or a throttled key doesn't
- * make every request wait on 511.
- */
+export async function fetch511WinterRoads(
+  key: string,
+  fetchFn: FeedFetch,
+): Promise<RoadFeature[]> {
+  return parseWinterRoads(await fetch511Json("winterroads", key, fetchFn));
+}
+
+export async function fetch511RoadEvents(
+  key: string,
+  fetchFn: FeedFetch,
+): Promise<RoadEventFeature[]> {
+  return parseRoadEvents(await fetch511Json("event", key, fetchFn));
+}
+
 export function createRoadFeed<F>(
   resource: string,
   parse: (data: unknown) => F[],
@@ -253,7 +239,6 @@ export function createRoadFeed<F>(
       headers: { "User-Agent": FEED_USER_AGENT },
       signal: AbortSignal.timeout(15_000),
     });
-    // Never echo the URL: it carries the key.
     if (!res.ok) throw new Error(`511nl.ca responded ${res.status}`);
     return {
       credit: ROADS_CREDIT,

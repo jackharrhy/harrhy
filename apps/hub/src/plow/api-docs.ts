@@ -217,7 +217,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
     title: "Cameras",
     description:
       "511 nl highway cameras and ntv webcams with live stills, hls streams, and a rolling archive of frames stored every 30 minutes.",
-    sourcePath: "apps/hub/src/feeds/cameras.ts",
+    sourcePath: "apps/hub/src/orbs/cameras/client.ts",
     endpoints: [
       {
         id: "list-cameras",
@@ -438,7 +438,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
     title: "Roads",
     description:
       "normalized 511 nl winter road conditions and road events as geojson.",
-    sourcePath: "apps/hub/src/plow/roads.ts",
+    sourcePath: "apps/hub/src/orbs/roads/client.ts",
     endpoints: [
       {
         id: "road-conditions",
@@ -526,7 +526,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
     title: "St. John's streets",
     description:
       "city of st. john's street segments matched against plow trails so you can query when a street was last plowed, plus snow-removal notices.",
-    sourcePath: "apps/hub/src/feeds/streets.ts",
+    sourcePath: "apps/hub/src/orbs/streets/client.ts",
     endpoints: [
       {
         id: "street-passes",
@@ -648,7 +648,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
     title: "Closures",
     description:
       "nl school closures, storm notices, and historical closure counts over time.",
-    sourcePath: "apps/hub/src/feeds/closures.ts",
+    sourcePath: "apps/hub/src/orbs/closures/client.ts",
     endpoints: [
       {
         id: "closures",
@@ -733,7 +733,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
     title: "Ferries",
     description:
       "provincial ferry terminal statuses pulled from 511 nl as geojson.",
-    sourcePath: "apps/hub/src/plow/roads.ts",
+    sourcePath: "apps/hub/src/orbs/roads/client.ts",
     endpoints: [
       {
         id: "ferries",
@@ -774,7 +774,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
     title: "Weather",
     description:
       "eccc conditions, active alert polygons, radar frame timestamps, and hourly forecast grids.",
-    sourcePath: "apps/hub/src/feeds/weather.ts",
+    sourcePath: "apps/hub/src/orbs/weather/client.ts",
     endpoints: [
       {
         id: "weather",
@@ -821,7 +821,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
     title: "Power",
     description:
       "newfoundland power live outages plus historical outage logs by area.",
-    sourcePath: "apps/hub/src/feeds/power.ts",
+    sourcePath: "apps/hub/src/orbs/power/client.ts",
     endpoints: [
       {
         id: "power",
@@ -897,7 +897,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
     title: "Transit",
     description:
       "st. john's metrobus live positions joined with gtfs routes and historical schedule lateness.",
-    sourcePath: "apps/hub/src/feeds/transit.ts",
+    sourcePath: "apps/hub/src/orbs/transit/client.ts",
     endpoints: [
       {
         id: "transit",
