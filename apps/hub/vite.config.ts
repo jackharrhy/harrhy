@@ -29,6 +29,7 @@ export default defineConfig({
             "harbour-manage-client": "src/client/harbour-manage-client.ts",
             "eightmb-client": "src/plugins/8mb/client/main.ts",
             "ref-canvas-client": "src/plugins/ref/client.tsx",
+            "ref-thumb-worker": "src/plugins/ref/thumb-worker.ts",
             "fourm-client": "src/client/fourm/app.ts",
             "fourm-codemirror": "src/client/fourm/codemirror.ts",
             "fourm-htmx": "src/client/fourm/htmx.ts",

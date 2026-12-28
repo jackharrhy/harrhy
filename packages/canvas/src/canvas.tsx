@@ -504,6 +504,14 @@ export const boardRootStyles = css({
     overflow: "hidden",
   },
   "@media (max-width: 820px)": {
+    "& .hb-file-img, & .hb-file-fallback, & .hb-link-media, & .hb-link-video, & .hb-link-card, & .hb-text-body":
+      {
+        boxShadow: "none",
+      },
+    "& .hb-link-play": {
+      backdropFilter: "none",
+      boxShadow: "none",
+    },
     "& .hb-inspector": {
       top: "auto",
       left: 0,
@@ -516,7 +524,9 @@ export const boardRootStyles = css({
       borderLeft: "none",
       borderRight: "none",
       borderBottom: "none",
-      boxShadow: "0 -10px 32px rgba(20, 18, 15, 0.18)",
+      backdropFilter: "none",
+      background: "var(--hui-surface, #fbfaf8)",
+      boxShadow: "0 -4px 16px rgba(20, 18, 15, 0.14)",
       paddingBottom: "env(safe-area-inset-bottom, 0px)",
     },
     "& .hb-inspector-head": {

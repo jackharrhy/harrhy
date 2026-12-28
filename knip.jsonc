@@ -21,6 +21,7 @@
         "src/client/harbour-manage-client.ts",
         "src/plugins/8mb/client/main.ts",
         "src/plugins/ref/client.tsx",
+        "src/plugins/ref/thumb-worker.ts",
         "src/client/plow-client.tsx",
         "src/client/map-client.tsx",
         "src/client/plow-replay-client.ts",

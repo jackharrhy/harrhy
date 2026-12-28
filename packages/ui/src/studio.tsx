@@ -431,11 +431,11 @@ export const studioSidebarStyles = css({
   minHeight: 0,
   background: tokens.canvas,
   borderRight: `1px solid ${tokens.border}`,
-  "&[data-collapsed='true'], [data-sidebar-collapsed='true'] &": {
+  "&[data-collapsed='true'], [data-sidebar-collapsed='true'] > &": {
     display: "none",
   },
   "@media (max-width: 52rem)": {
-    "&[data-collapsed='true'], [data-sidebar-collapsed='true'] &": {
+    "&[data-collapsed='true'], [data-sidebar-collapsed='true'] > &": {
       display: "flex",
     },
     position: "fixed",
@@ -448,7 +448,7 @@ export const studioSidebarStyles = css({
     transform: "translateX(-100%)",
     transition: "transform 160ms ease",
   },
-  "&[data-open='true'], [data-sidebar-open='true'] &": {
+  "&[data-open='true'], [data-sidebar-open='true'] > &": {
     "@media (max-width: 52rem)": {
       transform: "translateX(0)",
     },

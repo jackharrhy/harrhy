@@ -338,12 +338,111 @@ export function mountInteractiveBoard(
   let connectSourceId: string | null = null;
 
   const overlayRoot = createRoot(overlaysHost);
-  signal.addEventListener("abort", () => overlayRoot.dispose(), { once: true });
+  signal.addEventListener(
+    "abort",
+    () => {
+      overlayRoot.dispose();
+      images.destroy();
+    },
+    { once: true },
+  );
+
+  const imageObserver =
+    typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue;
+              const img = entry.target as HTMLImageElement;
+              const pendingSrc = img.dataset.lazySrc;
+              if (pendingSrc) {
+                delete img.dataset.lazySrc;
+                images.load(img, pendingSrc);
+              }
+              imageObserver?.unobserve(img);
+            }
+          },
+          { root, rootMargin: "120px" },
+        )
+      : null;
+  if (imageObserver) {
+    signal.addEventListener("abort", () => imageObserver.disconnect(), {
+      once: true,
+    });
+  }
+
+  function scheduleImageLoad(img: HTMLImageElement, src: string): void {
+    if (imageObserver) {
+      img.dataset.lazySrc = src;
+      imageObserver.observe(img);
+    } else {
+      images.load(img, src);
+    }
+  }
+
+  let zoomEmitTimer = 0;
+  let lastZoomEmitAt = -Infinity;
+  let detailTimer = 0;
+  signal.addEventListener(
+    "abort",
+    () => {
+      window.clearTimeout(zoomEmitTimer);
+      window.clearTimeout(detailTimer);
+    },
+    { once: true },
+  );
+
+  function scheduleZoomNotify(): void {
+    if (!options.onZoomChange) return;
+    const now = performance.now();
+    const remaining = 100 - (now - lastZoomEmitAt);
+    if (remaining <= 0) {
+      window.clearTimeout(zoomEmitTimer);
+      zoomEmitTimer = 0;
+      lastZoomEmitAt = now;
+      options.onZoomChange(viewport.camera.scale);
+    } else if (!zoomEmitTimer) {
+      zoomEmitTimer = window.setTimeout(() => {
+        zoomEmitTimer = 0;
+        lastZoomEmitAt = performance.now();
+        options.onZoomChange?.(viewport.camera.scale);
+      }, remaining);
+    }
+  }
+
+  function scheduleImageDetail(): void {
+    window.clearTimeout(detailTimer);
+    detailTimer = window.setTimeout(() => {
+      if (signal.aborted) return;
+      const { scale, offsetX, offsetY } = viewport.camera;
+      const rect = root.getBoundingClientRect();
+      const left = (-offsetX - 160) / scale;
+      const top = (-offsetY - 160) / scale;
+      const right = (rect.width - offsetX + 160) / scale;
+      const bottom = (rect.height - offsetY + 160) / scale;
+      const highResScale = scale > 1.35;
+      for (const child of Array.from(nodesLayer.children)) {
+        const el = child as HTMLElement;
+        const id = el.dataset.nodeId;
+        if (!id) continue;
+        const node = nodes.get(id);
+        const img = el.querySelector<HTMLImageElement>("img");
+        if (!node || !img?.dataset.original) continue;
+        const visible =
+          node.x + node.width >= left &&
+          node.x <= right &&
+          node.y + node.height >= top &&
+          node.y <= bottom;
+        images.setDetail(img, highResScale && visible);
+      }
+    }, 160);
+  }
 
   const viewport = attachViewport(root, world, {
     wheelMode: options.wheelMode ?? (() => "pan"),
     onView: () => {
-      options.onZoomChange?.(viewport.camera.scale);
+      scheduleZoomNotify();
+      scheduleImageDetail();
     },
     signal,
   });
@@ -551,7 +650,7 @@ export function mountInteractiveBoard(
         img.addEventListener("error", () => {
           replaceBrokenFileImage(node.id, img);
         });
-        images.load(img, node.file);
+        scheduleImageLoad(img, node.file);
         el.appendChild(img);
       } else {
         const fallback = document.createElement("div");
@@ -594,7 +693,7 @@ export function mountInteractiveBoard(
         img.addEventListener("error", () => {
           replaceBrokenLinkImage(node.id, img);
         });
-        images.load(img, preview.imageUrl);
+        scheduleImageLoad(img, preview.imageUrl);
         mediaWrap.appendChild(img);
         if (isPlayableVideoLink(node.url, preview)) {
           mediaWrap.appendChild(createPlayBadgeElement());
