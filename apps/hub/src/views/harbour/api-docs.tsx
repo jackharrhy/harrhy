@@ -853,7 +853,7 @@ export function HarbourApiPage(
             <button
               type="button"
               mix={[actionBtnStyles]}
-              data-notify-domain="all"
+              data-notify-domain="harbour"
               data-notify-title="Silicon Harbour API"
             >
               using this?
@@ -950,14 +950,6 @@ export function HarbourApiPage(
                       data-copy-prompt={buildSectionPrompt(sec)}
                     >
                       copy prompt
-                    </button>
-                    <button
-                      type="button"
-                      mix={[actionBtnStyles]}
-                      data-notify-domain={sec.id}
-                      data-notify-title={sec.title}
-                    >
-                      using this?
                     </button>
                   </div>
                 </div>
@@ -1112,12 +1104,12 @@ export function HarbourApiPage(
         <dialog id="api-notify-dialog" mix={[notifyDialogStyles]}>
           <h2 data-dialog-title>using this?</h2>
           <p>
-            Drop your email and I&apos;ll reach out ahead of time if these
-            endpoints change. Separate list per section, double opt-in,
-            unsubscribe anytime.
+            Drop your email and I&apos;ll reach out ahead of time if the Silicon
+            Harbour API changes. One list for the whole API (shared with
+            api.harrhy.xyz), double opt-in, unsubscribe anytime.
           </p>
           <form method="post" action="/api/notify">
-            <input type="hidden" name="domain" value="all" />
+            <input type="hidden" name="domain" value="harbour" />
             <label>
               email
               <input

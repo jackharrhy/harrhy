@@ -24,15 +24,8 @@ const notifyEmailSchema = z
   .toLowerCase()
   .pipe(z.email().max(254));
 
-const VALID_HARBOUR_API_DOMAINS = new Map<string, string>([
-  ["mcp", "Code Mode MCP"],
-  ["jobs", "Jobs"],
-  ["directory", "Directory"],
-  ["events", "Events"],
-  ["news", "News"],
-  ["feeds", "Feeds"],
-  ["all", "Silicon Harbour API"],
-]);
+const CANONICAL_HARBOUR_API_LIST_ID = "api-harbour";
+const CANONICAL_HARBOUR_API_DOMAIN = "harbour";
 
 async function listEntitiesResponse(
   client: HarbourClient,
@@ -166,14 +159,6 @@ export function createApiActions(
         string,
         unknown
       > | null;
-      const domain =
-        typeof body?.domain === "string"
-          ? body.domain.trim().toLowerCase()
-          : "all";
-      const domainTitle = VALID_HARBOUR_API_DOMAINS.get(domain);
-      if (!domainTitle) {
-        return jsonResponse({ error: "Unknown API section." }, 400, "no-store");
-      }
       const rawEmail = typeof body?.email === "string" ? body.email : "";
       const project =
         typeof body?.project === "string"
@@ -194,16 +179,17 @@ export function createApiActions(
           "no-store",
         );
       }
-      const listId = `harbour-api-${domain}`;
+      const listId = CANONICAL_HARBOUR_API_LIST_ID;
       try {
         const existing = await options.lists.getList(listId);
         if (!existing) {
           await options.lists.upsertList(options.operatorDid, {
             listId,
-            name: `Silicon Harbour API · ${domainTitle}`,
-            description: `Breaking-change notices for siliconharbour.dev ${domainTitle} API.`,
+            name: "Harrhy API · silicon harbour",
+            description:
+              "Breaking-change notices for Silicon Harbour API endpoints (siliconharbour.dev and api.harrhy.xyz/harbour/*).",
             fromEmail: "lists@harrhy.xyz",
-            fromName: "Silicon Harbour API",
+            fromName: "Harrhy API",
             publicSignup: true,
           });
         }
@@ -214,12 +200,20 @@ export function createApiActions(
           email: parsedEmail.data,
           name: project || null,
           note: project ? `Project: ${project}` : null,
-          metadata: { domain, ...(project ? { project } : {}) },
-          consentSource: `siliconharbour.dev/api (${domain})`,
+          metadata: {
+            domain: CANONICAL_HARBOUR_API_DOMAIN,
+            ...(project ? { project } : {}),
+          },
+          consentSource: "siliconharbour.dev/api",
           confirmBaseUrl,
         });
         return jsonResponse(
-          { ok: true, status: result.status, domain, list_id: listId },
+          {
+            ok: true,
+            status: result.status,
+            domain: CANONICAL_HARBOUR_API_DOMAIN,
+            list_id: listId,
+          },
           200,
           "no-store",
         );
