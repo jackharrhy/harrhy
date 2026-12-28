@@ -1,16 +1,10 @@
 locals {
   r2_buckets = {
-    "hyper-localized" = "hyper-localized.jack.camera"
-    "jacks-garden"    = "garden.jack.camera"
+    "jacks-garden" = "garden.jack.camera"
   }
 }
 
 # Adopt pre-existing R2 buckets into state.
-import {
-  to = cloudflare_r2_bucket.this["hyper-localized"]
-  id = "7a5ff04b3bb6b2612f631bfd318cb6ca/hyper-localized/default"
-}
-
 import {
   to = cloudflare_r2_bucket.this["jacks-garden"]
   id = "7a5ff04b3bb6b2612f631bfd318cb6ca/jacks-garden/default"
@@ -21,11 +15,6 @@ resource "cloudflare_r2_bucket" "this" {
 
   account_id = var.account_id
   name       = each.key
-}
-
-import {
-  to = cloudflare_r2_custom_domain.this["hyper-localized"]
-  id = "7a5ff04b3bb6b2612f631bfd318cb6ca/hyper-localized/hyper-localized.jack.camera"
 }
 
 import {
