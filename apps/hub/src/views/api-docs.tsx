@@ -703,8 +703,10 @@ export function PlowApiPage(
     const mcpConfig = JSON.stringify(
       {
         mcpServers: {
-          [isApiHost ? "harrhy-api" : "where-the-plow"]: {
-            url: new URL(plowRoutes.mcp.href(), props.origin).href,
+          "harrhy-api": {
+            url: isApiHost
+              ? new URL("/mcp", props.origin).href
+              : "https://api.harrhy.xyz/mcp",
           },
         },
       },

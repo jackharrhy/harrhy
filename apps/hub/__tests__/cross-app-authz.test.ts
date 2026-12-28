@@ -43,7 +43,6 @@ import {
 import { handleFireApi } from "../src/routers/fire.ts";
 import { createListsRouter } from "../src/routers/lists/index.ts";
 import { resetListsSignupRateLimits } from "../src/routers/lists/public.tsx";
-import { handleOrbsMcp } from "../src/routers/orbs-mcp.ts";
 import {
   buildHubOrbEvalTargets,
   HubOrbsRpcTarget,
@@ -2434,7 +2433,7 @@ test("5. Orbit Code Mode (evalOrbsScript) & Cross-Orb Non-Transitivity: read-onl
     );
   }
 
-  // `HubOrbsRpcTarget.eval` & `handleOrbsMcp` also enforce read-only default and operator Bearer gate
+  // `HubOrbsRpcTarget.eval` enforces read-only default
   const rpcTarget = new HubOrbsRpcTarget(hub, operatorPrincipal);
   const rpcBlocked = await rpcTarget.eval(
     `return await orbs.artbin.createFolder({ name: "Via RpcTarget Default" });`,
@@ -2446,78 +2445,6 @@ test("5. Orbit Code Mode (evalOrbsScript) & Cross-Orb Non-Transitivity: read-onl
   const attackerSession = makeSession(ANDREW_OWNER_DID, "andrew.harrhy.xyz");
   const operatorCookie = await hostCookieFor(operatorSession);
   const attackerBearer = await sealSession(attackerSession, SESSION_SECRET);
-  const operatorBearer = await sealSession(operatorSession, SESSION_SECRET);
-
-  // Unauthenticated or Cookie-only MCP -> 401; non-operator Bearer MCP -> 403
-  assert.equal(
-    (
-      await handleOrbsMcp(
-        new Request("https://auth.harrhy.xyz/mcp", { method: "POST" }),
-        hub,
-      )
-    ).status,
-    401,
-  );
-  assert.equal(
-    (
-      await handleOrbsMcp(
-        new Request("https://auth.harrhy.xyz/mcp", {
-          method: "POST",
-          headers: { Cookie: operatorCookie },
-        }),
-        hub,
-      )
-    ).status,
-    401,
-  );
-  assert.equal(
-    (
-      await handleOrbsMcp(
-        new Request("https://auth.harrhy.xyz/mcp", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${attackerBearer}` },
-        }),
-        hub,
-      )
-    ).status,
-    403,
-  );
-
-  // Operator Bearer MCP `orb_eval` without `allowWrite: true` rejects writes with `isError: true`
-  const mcpEvalRes = await handleOrbsMcp(
-    new Request("https://auth.harrhy.xyz/mcp", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${operatorBearer}`,
-        "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: {
-          name: "orb_eval",
-          arguments: {
-            code: `return await orbs.artbin.createFolder({ name: "MCP Default Write" });`,
-          },
-        },
-      }),
-    }),
-    hub,
-  );
-  assert.equal(mcpEvalRes.status, 200);
-  const mcpEvalText = await mcpEvalRes.text();
-  const mcpDataLine = mcpEvalText
-    .split(/\r?\n/)
-    .find((l) => l.startsWith("data:"))
-    ?.slice(5)
-    .trim();
-  const mcpParsed = JSON.parse(mcpDataLine ?? mcpEvalText) as {
-    result: { isError?: boolean; structuredContent?: { ok: boolean } };
-  };
-  assert.equal(mcpParsed.result.isError, true);
-  assert.equal(mcpParsed.result.structuredContent?.ok, false);
 
   // ── 5D. Remaining Non-Harbour Hub Orbs (FireOrb, FourmOrb, Feed Pollers) ─
   // Cross-app privileged user (`ANDREW_OWNER_DID`) cannot read or mutate FireOrb, Fourm admin ops, or feed poller Orbs

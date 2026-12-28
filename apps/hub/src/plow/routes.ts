@@ -14,7 +14,6 @@ export const plowRoutes = route({
   unsubscribeAction: post("/unsubscribe"),
   llmsTxt: get("/llms.txt"),
   docs: get("/docs"),
-  mcp: "/mcp",
   rpc: post("/rpc"),
   apiIndex: get("/api"),
   apiVehicles: get("/api/vehicles"),

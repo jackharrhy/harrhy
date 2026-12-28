@@ -1,12 +1,16 @@
 import { unsealSession } from "@harrhy/atproto";
 import { currentLog } from "@harrhy/logger";
 import { z } from "@harrhy/orbit";
+import { evalOrbsScript, Host } from "@harrhy/orbit/eval";
+import { jsonResponse } from "@harrhy/orbit/http";
 import {
   buildMcpLogFields,
   compactMcpRecord,
+  computeMcpCatalogVersion,
   createNativeHandler,
   defineTool,
   MCP_READ_ONLY_ANNOTATIONS,
+  mcpErrorResult,
   mcpIntentField,
   mcpJsonResult,
   Server,
@@ -29,240 +33,232 @@ import {
   type HarbourRouterOptions,
 } from "./types.ts";
 
+interface HarbourOpDoc {
+  readonly name: string;
+  readonly access: "public" | "auth";
+  readonly category: string;
+  readonly signature: string;
+  readonly description: string;
+}
+
+const HARBOUR_PUBLIC_OPS: readonly HarbourOpDoc[] = [
+  {
+    name: "searchHarbour",
+    access: "public",
+    category: "search",
+    signature: "searchHarbour(input: { q: string; limit?: number })",
+    description:
+      "Search across Silicon Harbour entities, published jobs, events, and news.",
+  },
+  {
+    name: "listJobs",
+    access: "public",
+    category: "jobs",
+    signature:
+      "listJobs(input?: { q?: string; entity?: string; affiliation?: string; tag?: string; limit?: number })",
+    description:
+      "List published tech jobs in Newfoundland & Labrador (alias: jobPublicList).",
+  },
+  {
+    name: "listEntities",
+    access: "public",
+    category: "directory",
+    signature: `listEntities(input?: { kind?: ${HARBOUR_ENTITY_KINDS.map((k) => `'${k}'`).join(" | ")}; q?: string; affiliation?: string; tag?: string; limit?: number })`,
+    description:
+      "List directory entities (aliases: entityPublicList, companyPublicList).",
+  },
+  {
+    name: "getEntity",
+    access: "public",
+    category: "directory",
+    signature: "getEntity(input: { slug: string })",
+    description:
+      "Get a directory entity profile with its active jobs, upcoming events, and related entities.",
+  },
+  {
+    name: "listEvents",
+    access: "public",
+    category: "events",
+    signature:
+      "listEvents(input?: { q?: string; entity?: string; affiliation?: string; tag?: string; upcoming?: boolean; limit?: number })",
+    description: "List tech events and meetups in NL (alias: eventPublicList).",
+  },
+  {
+    name: "getEvent",
+    access: "public",
+    category: "events",
+    signature: "getEvent(input: { slug: string })",
+    description: "Get full details for a single event by slug.",
+  },
+  {
+    name: "listNews",
+    access: "public",
+    category: "news",
+    signature:
+      "listNews(input?: { kind?: string; entity?: string; affiliation?: string; tag?: string; limit?: number })",
+    description:
+      "List community news and announcements (alias: newsPublicList).",
+  },
+];
+
+const HARBOUR_AUTH_OPS: readonly HarbourOpDoc[] = [
+  {
+    name: "listPendingJobs",
+    access: "auth",
+    category: "moderation",
+    signature: "listPendingJobs(input?: { limit?: number })",
+    description: "List job postings awaiting moderation review in your scope.",
+  },
+  {
+    name: "listAuditLog",
+    access: "auth",
+    category: "moderation",
+    signature: "listAuditLog(input?: { limit?: number })",
+    description:
+      "Inspect recent moderation and editing activity in your scope.",
+  },
+  {
+    name: "listImportSources",
+    access: "auth",
+    category: "sync",
+    signature: "listImportSources()",
+    description:
+      "List ATS job import sources with last sync status, error, and schedule metadata.",
+  },
+  {
+    name: "syncImportSource",
+    access: "auth",
+    category: "sync",
+    signature: "syncImportSource(input: { source_id: string })",
+    description: "Trigger an immediate sync for one ATS import source.",
+  },
+  {
+    name: "syncAllImportSources",
+    access: "auth",
+    category: "sync",
+    signature: "syncAllImportSources()",
+    description:
+      "Trigger an immediate sync across all enabled ATS import sources and return per-source results.",
+  },
+  {
+    name: "moderateJob",
+    access: "auth",
+    category: "moderation",
+    signature:
+      "moderateJob(input: { job_id: string; event: 'approve' | 'hide' | 'unhide' | 'reject' | 'block'; reason?: string })",
+    description: "Approve, hide, unhide, reject, or block a job posting.",
+  },
+  {
+    name: "upsertJob",
+    access: "auth",
+    category: "jobs",
+    signature:
+      "upsertJob(input: { job_id?: string; entity_id: string; job_title: string; job_url?: string; job_description?: string; job_location?: string; workplace_type?: 'remote' | 'hybrid' | 'onsite'; department?: string; reason?: string })",
+    description: "Create or update a job posting in your scope.",
+  },
+  {
+    name: "upsertEntity",
+    access: "auth",
+    category: "directory",
+    signature:
+      "upsertEntity(input: { entity_id?: string; entity_slug: string; entity_name: string; entity_kind: string; entity_website?: string; entity_description?: string; reason?: string })",
+    description: "Create or update a directory listing in your scope.",
+  },
+  {
+    name: "upsertEvent",
+    access: "auth",
+    category: "events",
+    signature:
+      "upsertEvent(input: { event_id?: string; event_slug: string; event_title: string; starts_at: number; ends_at?: number; organizer_name?: string; event_location?: string; event_url?: string; event_description?: string; reason?: string })",
+    description: "Create or update a community event in your scope.",
+  },
+  {
+    name: "upsertNews",
+    access: "auth",
+    category: "news",
+    signature:
+      "upsertNews(input: { news_id?: string; news_slug: string; news_title: string; news_excerpt?: string; news_url?: string; news_kind?: 'link' | 'article' | 'announcement'; reason?: string })",
+    description: "Create or update a news item in your scope.",
+  },
+];
+
+const ALL_HARBOUR_OPS: readonly HarbourOpDoc[] = [
+  ...HARBOUR_PUBLIC_OPS,
+  ...HARBOUR_AUTH_OPS,
+];
+
+const HARBOUR_CATALOG_VERSION = computeMcpCatalogVersion(ALL_HARBOUR_OPS);
+
 const HARBOUR_MCP_TOOL_DEFS = [
   defineTool({
-    name: "search_harbour",
+    name: "search",
     description:
-      "Search across all Silicon Harbour entities (companies, groups, education, people, products, projects, technologies), jobs, events, and news in a single turn. Use this first when answering open-ended questions about the Newfoundland & Labrador tech scene.",
+      "Code Mode discovery: find Silicon Harbour operations and TypeScript signatures by task, area, or name. Results reflect your session permissions (public by default; OAuth Bearer auth unlocks moderation and sync operations).",
     annotations: MCP_READ_ONLY_ANNOTATIONS,
     input: z.object({
-      q: z
+      query: z
         .string()
+        .optional()
         .describe(
-          "Search keyword or name (e.g. 'Spellbook', 'AI', 'MUN', 'DevFest', 'React')",
+          "Optional search term (e.g. 'jobs', 'events', 'company', 'sync', 'moderate'). Omit to list all available operations.",
         ),
-      limit: z
-        .number()
-        .int()
+      intent: mcpIntentField,
+    }),
+  }),
+  defineTool({
+    name: "query",
+    description:
+      "Code Mode read-only execution: run confined JavaScript/TypeScript calling `tools.siliconharbour.<op>(input)` (or `harbour.<op>(input)`) to query jobs, companies, events, and news in a single round-trip. Always use `return <value>`.",
+    annotations: MCP_READ_ONLY_ANNOTATIONS,
+    input: z.object({
+      code: z
+        .string()
         .min(1)
-        .max(50)
-        .optional()
-        .describe("Max results per category (default 10)"),
-      intent: mcpIntentField,
-    }),
-  }),
-  defineTool({
-    name: "get_entity",
-    description:
-      "Get a complete profile for one Silicon Harbour directory entity (company, group, education, person, product, project, or technology) including its active jobs, upcoming events, and related entities in one call.",
-    annotations: MCP_READ_ONLY_ANNOTATIONS,
-    input: z.object({
-      slug: z
-        .string()
         .describe(
-          "Entity slug (e.g. 'spellbook', 'verafin', 'cts-nl', 'technl')",
+          "JavaScript or erasable TypeScript program calling `tools.siliconharbour.<op>(input)` and returning the final JSON value.",
         ),
+      input: z
+        .unknown()
+        .optional()
+        .describe("Optional JSON value bound as top-level `input`."),
+      timeoutMs: z
+        .number()
+        .optional()
+        .describe("Wall-clock timeout in ms (100..15000, default 8000)."),
       intent: mcpIntentField,
     }),
   }),
   defineTool({
-    name: "get_event",
+    name: "execute",
     description:
-      "Get full details for a single Silicon Harbour tech event by slug, including description, schedule/recurrence, organizer slug, location, and link.",
-    annotations: MCP_READ_ONLY_ANNOTATIONS,
+      "Code Mode authenticated execution: run confined JavaScript/TypeScript with both read and write/sync operations on `tools.siliconharbour.<op>(input)` (requires moderator/editor/admin authentication; unauthenticated callers should use `query`).",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
     input: z.object({
-      slug: z
+      code: z
         .string()
-        .describe("Event slug (from list_events or search_harbour)"),
-      intent: mcpIntentField,
-    }),
-  }),
-  defineTool({
-    name: "list_jobs",
-    description:
-      "List active tech jobs in Newfoundland & Labrador from Silicon Harbour. Filter by entity slug, tag, or search query.",
-    annotations: MCP_READ_ONLY_ANNOTATIONS,
-    input: z.object({
-      affiliation: z
-        .string()
-        .optional()
-        .describe("Related organization slug (optional)"),
-      entity: z.string().optional().describe("Hiring entity slug"),
-      tag: z.string().optional().describe("Tag slug"),
-      q: z.string().optional().describe("Substring search query"),
-      limit: z.number().int().min(1).max(500).optional(),
-      intent: mcpIntentField,
-    }),
-  }),
-  defineTool({
-    name: "list_entities",
-    description:
-      "List directory entities (companies, groups, education, people, products, projects, technologies) in Silicon Harbour.",
-    annotations: MCP_READ_ONLY_ANNOTATIONS,
-    input: z.object({
-      kind: z.enum(HARBOUR_ENTITY_KINDS).optional(),
-      affiliation: z
-        .string()
-        .optional()
-        .describe("Related organization slug (optional)"),
-      tag: z.string().optional(),
-      q: z.string().optional(),
-      limit: z.number().int().min(1).max(500).optional(),
-      intent: mcpIntentField,
-    }),
-  }),
-  defineTool({
-    name: "list_events",
-    description:
-      "List tech events and recurring meetups in Newfoundland & Labrador.",
-    annotations: MCP_READ_ONLY_ANNOTATIONS,
-    input: z.object({
-      q: z
-        .string()
-        .optional()
-        .describe("Substring filter on title, organizer, or location"),
-      affiliation: z.string().optional(),
-      entity: z.string().optional(),
-      tag: z.string().optional(),
-      upcoming: z
-        .boolean()
-        .optional()
+        .min(1)
         .describe(
-          "When true, returns upcoming one-off and active recurring events",
+          "JavaScript or erasable TypeScript program calling `tools.siliconharbour.<op>(input)` and returning JSON.",
         ),
-      limit: z.number().int().min(1).max(500).optional(),
-      intent: mcpIntentField,
-    }),
-  }),
-  defineTool({
-    name: "list_news",
-    description: "List community news and announcements from Silicon Harbour.",
-    annotations: MCP_READ_ONLY_ANNOTATIONS,
-    input: z.object({
-      affiliation: z.string().optional(),
-      entity: z.string().optional(),
-      kind: z.string().optional(),
-      tag: z.string().optional(),
-      limit: z.number().int().min(1).max(500).optional(),
-      intent: mcpIntentField,
-    }),
-  }),
-  defineTool({
-    name: "list_pending_jobs",
-    description:
-      "List job postings awaiting moderation review in your organization scope (e.g. techNL moderators or site admins). Requires authentication.",
-    annotations: MCP_READ_ONLY_ANNOTATIONS,
-    input: z.object({
-      limit: z.number().int().min(1).max(100).optional(),
-      intent: mcpIntentField,
-    }),
-  }),
-  defineTool({
-    name: "moderate_job",
-    description:
-      "Approve, hide, reject, or block a job posting in your scope. Recorded with the MCP channel in the shared Activity log. Requires moderator or admin authentication.",
-    input: z.object({
-      job_id: z.string().describe("Job ID to moderate"),
-      event: z
-        .enum(["approve", "hide", "unhide", "reject", "block"])
-        .describe("Moderation action to apply"),
-      reason: z
-        .string()
+      input: z
+        .unknown()
         .optional()
-        .describe("Optional note recorded in the Activity log"),
-      intent: mcpIntentField,
-    }),
-  }),
-  defineTool({
-    name: "upsert_job",
-    description:
-      "Create or update a job posting for a company in your scope. Recorded with the MCP channel in the shared Activity log. Requires moderator or admin authentication.",
-    input: z.object({
-      job_id: z.string().optional().describe("Existing job ID to update"),
-      entity_id: z.string().describe("Hiring company entity_id"),
-      job_title: z.string().describe("Role title"),
-      job_url: z.string().optional().describe("External application URL"),
-      job_description: z.string().optional().describe("Role description"),
-      job_location: z.string().optional().describe("Location"),
-      workplace_type: z
-        .enum(["remote", "hybrid", "onsite"])
+        .describe("Optional JSON value bound as top-level `input`."),
+      timeoutMs: z
+        .number()
         .optional()
-        .describe("Workplace type"),
-      department: z.string().optional().describe("Department or team"),
-      reason: z.string().optional().describe("Optional audit log note"),
-      intent: mcpIntentField,
-    }),
-  }),
-  defineTool({
-    name: "upsert_entity",
-    description:
-      "Create or update a directory listing (company, group, education, person, product, project, or technology) in your scope. Recorded with the MCP channel in the Activity log. Requires editor or admin authentication.",
-    input: z.object({
-      entity_id: z.string().optional(),
-      entity_slug: z.string().describe("URL slug"),
-      entity_name: z.string().describe("Display name"),
-      entity_kind: z.enum(HARBOUR_ENTITY_KINDS),
-      entity_website: z.string().optional(),
-      entity_description: z.string().optional(),
-      reason: z.string().optional().describe("Optional audit log note"),
-      intent: mcpIntentField,
-    }),
-  }),
-  defineTool({
-    name: "upsert_event",
-    description:
-      "Create or update a community event in your scope. Recorded with the MCP channel in the Activity log. Requires editor or admin authentication.",
-    input: z.object({
-      event_id: z.string().optional(),
-      event_slug: z.string().describe("URL slug"),
-      event_title: z.string().describe("Event title"),
-      organizer_name: z.string().optional(),
-      event_location: z.string().optional(),
-      event_url: z.string().optional(),
-      event_description: z.string().optional(),
-      starts_at: z.number().describe("Start timestamp (epoch ms)"),
-      ends_at: z.number().optional(),
-      reason: z.string().optional().describe("Optional audit log note"),
-      intent: mcpIntentField,
-    }),
-  }),
-  defineTool({
-    name: "upsert_news",
-    description:
-      "Create or update a news link or article in your scope. Recorded with the MCP channel in the Activity log. Requires editor or admin authentication.",
-    input: z.object({
-      news_id: z.string().optional(),
-      news_slug: z.string().describe("URL slug"),
-      news_title: z.string().describe("Headline"),
-      news_excerpt: z.string().optional(),
-      news_url: z.string().optional(),
-      news_kind: z.enum(["link", "article", "announcement"]).optional(),
-      reason: z.string().optional().describe("Optional audit log note"),
-      intent: mcpIntentField,
-    }),
-  }),
-  defineTool({
-    name: "list_audit_log",
-    description:
-      "Inspect recent moderation and editing activity in your scope (including Web, MCP, Scraper, and Public actions). Requires moderator or admin authentication.",
-    annotations: MCP_READ_ONLY_ANNOTATIONS,
-    input: z.object({
-      limit: z.number().int().min(1).max(100).optional(),
+        .describe("Wall-clock timeout in ms (100..30000, default 15000)."),
       intent: mcpIntentField,
     }),
   }),
 ] as const;
 
-export const HARBOUR_MCP_AUTH_TOOL_NAMES = new Set<string>([
-  "list_pending_jobs",
-  "moderate_job",
-  "upsert_job",
-  "upsert_entity",
-  "upsert_event",
-  "upsert_news",
-  "list_audit_log",
-]);
-
+export const HARBOUR_MCP_AUTH_TOOL_NAMES = new Set<string>(["execute"]);
 export const HARBOUR_MCP_TOOLS = HARBOUR_MCP_TOOL_DEFS.map((d) => d.descriptor);
 const HARBOUR_MCP_PUBLIC_TOOLS = HARBOUR_MCP_TOOLS.filter(
   (t) => !HARBOUR_MCP_AUTH_TOOL_NAMES.has(t.name),
@@ -378,538 +374,540 @@ function optBoolean(
 const mcpReason = (raw?: string) =>
   raw?.trim() ? `[mcp] ${raw.trim()}` : "[mcp]";
 
+function asArgsObj(raw: unknown): Record<string, unknown> {
+  return raw && typeof raw === "object" && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>)
+    : {};
+}
+
+function renderHarbourDts(ops: readonly HarbourOpDoc[]): string {
+  const lines = [
+    `// Silicon Harbour Code Mode SDK (${HARBOUR_CATALOG_VERSION})`,
+    "// Example: const jobs = await tools.siliconharbour.listJobs({ limit: 10 }); return jobs;",
+    "",
+    "declare const input: unknown;",
+    "declare const tools: {",
+    "  siliconharbour: {",
+    ...ops.map(
+      (op) =>
+        `    /** ${op.description} */\n    ${op.signature}: Promise<any>;`,
+    ),
+    "  };",
+    "};",
+    "declare const harbour: typeof tools.siliconharbour;",
+  ];
+  return lines.join("\n");
+}
+
+function buildHarbourSandboxNamespace(
+  client: HarbourClient,
+  actorDid: string | null,
+  allowWrite: boolean,
+  onCall: () => void,
+) {
+  const wrap = (fn: (args: Record<string, unknown>) => Promise<unknown>) =>
+    Host.fn(
+      async (rawArgs) => {
+        onCall();
+        return await fn(asArgsObj(rawArgs[0]));
+      },
+      { type: "async" },
+    );
+
+  const listJobsFn = wrap(async (args) => {
+    const rows = await client.queryJobs({
+      affiliation: optString(args, "affiliation"),
+      entitySlug: optString(args, "entity"),
+      tag: optString(args, "tag"),
+      status: "published",
+      q: capSearchQuery(optString(args, "q")),
+      limit: optNumber(args, "limit"),
+    });
+    const items = rows.map(serializeJobForMcp);
+    return { items, count: items.length };
+  });
+
+  const listEntitiesFn = wrap(async (args) => {
+    const rows = await client.queryEntities({
+      kind: optString(args, "kind"),
+      affiliation: optString(args, "affiliation"),
+      tag: optString(args, "tag"),
+      q: capSearchQuery(optString(args, "q")),
+      limit: optNumber(args, "limit"),
+    });
+    const items = rows.map(serializeEntityForMcp);
+    return { items, count: items.length };
+  });
+
+  const listEventsFn = wrap(async (args) => {
+    const qArg = capSearchQuery(optString(args, "q"));
+    const rows = await client.queryEvents({
+      affiliation: optString(args, "affiliation"),
+      entitySlug: optString(args, "entity"),
+      tag: optString(args, "tag"),
+      upcomingOnly: optBoolean(args, "upcoming"),
+      limit: optNumber(args, "limit") ?? (qArg ? 200 : undefined),
+    });
+    const needle = qArg?.toLowerCase();
+    const filtered = needle
+      ? rows.filter(
+          (ev) =>
+            ev.event_title.toLowerCase().includes(needle) ||
+            (ev.organizer_name ?? "").toLowerCase().includes(needle) ||
+            (ev.event_location ?? "").toLowerCase().includes(needle),
+        )
+      : rows;
+    const items = filtered.map((e) => serializeEventForMcp(e));
+    return { items, count: items.length };
+  });
+
+  const listNewsFn = wrap(async (args) => {
+    const rows = await client.queryNews({
+      affiliation: optString(args, "affiliation"),
+      entitySlug: optString(args, "entity"),
+      kind: optString(args, "kind"),
+      tag: optString(args, "tag"),
+      limit: optNumber(args, "limit"),
+    });
+    const items = rows.map(serializeNewsForMcp);
+    return { items, count: items.length };
+  });
+
+  const ns: Record<string, unknown> = {
+    searchHarbour: wrap(async (args) => {
+      const q = capSearchQuery(optString(args, "q"));
+      if (!q) {
+        throw Host.fail("InvalidInput", "searchHarbour requires { q: string }");
+      }
+      const perLimit = Math.min(optNumber(args, "limit") ?? 10, 50);
+      const needle = q.toLowerCase();
+      const [jobs, entities, allEvents, allNews] = await Promise.all([
+        client.queryJobs({ status: "published", q, limit: perLimit }),
+        client.queryEntities({ q, limit: perLimit }),
+        client.queryEvents({ limit: 200 }),
+        client.queryNews({ limit: 200 }),
+      ]);
+      const matchedEvents = allEvents
+        .filter(
+          (ev) =>
+            ev.event_title.toLowerCase().includes(needle) ||
+            (ev.organizer_name ?? "").toLowerCase().includes(needle) ||
+            (ev.event_location ?? "").toLowerCase().includes(needle) ||
+            (ev.event_description ?? "").toLowerCase().includes(needle),
+        )
+        .slice(0, perLimit);
+      const matchedNews = allNews
+        .filter(
+          (n) =>
+            n.news_title.toLowerCase().includes(needle) ||
+            (n.news_excerpt ?? "").toLowerCase().includes(needle) ||
+            (n.entity_name ?? "").toLowerCase().includes(needle),
+        )
+        .slice(0, perLimit);
+      return {
+        query: q,
+        entities: entities.map(serializeEntityForMcp),
+        jobs: jobs.map(serializeJobForMcp),
+        events: matchedEvents.map((e) => serializeEventForMcp(e)),
+        news: matchedNews.map(serializeNewsForMcp),
+      };
+    }),
+    listJobs: listJobsFn,
+    jobPublicList: listJobsFn,
+    listEntities: listEntitiesFn,
+    entityPublicList: listEntitiesFn,
+    companyPublicList: wrap(async (args) => {
+      const rows = await client.queryEntities({
+        kind: "company",
+        affiliation: optString(args, "affiliation"),
+        tag: optString(args, "tag"),
+        q: capSearchQuery(optString(args, "q")),
+        limit: optNumber(args, "limit"),
+      });
+      const items = rows.map(serializeEntityForMcp);
+      return { items, count: items.length };
+    }),
+    getEntity: wrap(async (args) => {
+      const slug = optString(args, "slug")?.toLowerCase();
+      if (!slug) {
+        throw Host.fail("InvalidInput", "getEntity requires { slug: string }");
+      }
+      const allEntities = await client.queryEntities({ limit: 2000 });
+      const entity = allEntities.find(
+        (e) =>
+          e.entity_slug.toLowerCase() === slug ||
+          e.entity_name.toLowerCase() === slug,
+      );
+      if (!entity) return { found: false, slug };
+      const [jobs, events, relatedEntities] = await Promise.all([
+        client.queryJobs({
+          entitySlug: entity.entity_slug,
+          status: "published",
+          limit: 50,
+        }),
+        client.queryEvents({
+          entitySlug: entity.entity_slug,
+          upcomingOnly: true,
+          limit: 20,
+        }),
+        client.queryEntities({
+          relatedSlug: entity.entity_slug,
+          limit: 50,
+        }),
+      ]);
+      return {
+        found: true,
+        entity: serializeEntityForMcp(entity),
+        active_jobs: jobs.map(serializeJobForMcp),
+        upcoming_events: events.map((e) => serializeEventForMcp(e)),
+        related_entities: relatedEntities.map(serializeEntityForMcp),
+      };
+    }),
+    listEvents: listEventsFn,
+    eventPublicList: listEventsFn,
+    getEvent: wrap(async (args) => {
+      const slug = optString(args, "slug")?.toLowerCase();
+      if (!slug) {
+        throw Host.fail("InvalidInput", "getEvent requires { slug: string }");
+      }
+      const allEvents = await client.queryEvents({ limit: 500 });
+      const ev = allEvents.find(
+        (e) =>
+          e.event_slug.toLowerCase() === slug ||
+          e.event_title.toLowerCase() === slug,
+      );
+      if (!ev) return { found: false, slug };
+      return {
+        found: true,
+        event: serializeEventForMcp(ev, { includeDescription: true }),
+      };
+    }),
+    listNews: listNewsFn,
+    newsPublicList: listNewsFn,
+  };
+
+  if (allowWrite && actorDid && isManageClient(client)) {
+    const requireMod = async () => {
+      const snap = await loadManageSnapshot(client, actorDid);
+      if (
+        !snap.capabilities.isSuperadmin &&
+        !snap.capabilities.canManageJobs &&
+        snap.capabilities.managedEntityIds.length === 0
+      ) {
+        throw Host.fail(
+          "Forbidden",
+          "Moderator or admin access required for this operation.",
+        );
+      }
+      return snap;
+    };
+
+    ns.listPendingJobs = wrap(async (args) => {
+      const snap = await requireMod();
+      const lim = Math.min(optNumber(args, "limit") ?? 50, 100);
+      const items = snap.jobs
+        .filter((j) => j.job_status === "pending")
+        .slice(0, lim)
+        .map(serializeJobForMcp);
+      return { items, count: items.length };
+    });
+
+    ns.listAuditLog = wrap(async (args) => {
+      const snap = await loadManageSnapshot(client, actorDid);
+      if (
+        !snap.capabilities.isSuperadmin &&
+        snap.capabilities.systemCapabilities.length === 0 &&
+        snap.capabilities.managedEntityIds.length === 0
+      ) {
+        throw Host.fail(
+          "Forbidden",
+          "Moderator or admin access required to view the audit log.",
+        );
+      }
+      const lim = Math.min(optNumber(args, "limit") ?? 50, 100);
+      const items = snap.auditLog.slice(0, lim);
+      return { items, count: items.length };
+    });
+
+    ns.listImportSources = wrap(async () => {
+      await requireMod();
+      const sources = await client.queryImportSources();
+      return { items: sources, count: sources.length };
+    });
+
+    ns.syncImportSource = wrap(async (args) => {
+      const snap = await requireMod();
+      if (!snap.capabilities.isSuperadmin && !snap.capabilities.canManageJobs) {
+        throw Host.fail("Forbidden", "Admin job-sync access required.");
+      }
+      const sourceId = optString(args, "source_id");
+      if (!sourceId) {
+        throw Host.fail(
+          "InvalidInput",
+          "syncImportSource requires { source_id: string }",
+        );
+      }
+      if (!client.runImportSourceNow) {
+        throw Host.fail(
+          "NotConfigured",
+          "Import source sync is not enabled on this server.",
+        );
+      }
+      return await client.runImportSourceNow(sourceId, actorDid);
+    });
+
+    ns.syncAllImportSources = wrap(async () => {
+      const snap = await requireMod();
+      if (!snap.capabilities.isSuperadmin && !snap.capabilities.canManageJobs) {
+        throw Host.fail("Forbidden", "Admin job-sync access required.");
+      }
+      if (!client.runImportSourceNow) {
+        throw Host.fail(
+          "NotConfigured",
+          "Import source sync is not enabled on this server.",
+        );
+      }
+      const sources = await client.queryImportSources();
+      const enabled = sources.filter((s) => s.enabled !== 0);
+      const results = [];
+      for (const s of enabled) {
+        try {
+          const out = await client.runImportSourceNow(s.source_id, actorDid);
+          results.push({ source_id: s.source_id, ok: true, result: out });
+        } catch (err) {
+          results.push({
+            source_id: s.source_id,
+            ok: false,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+      return { synced: results.length, results };
+    });
+
+    ns.moderateJob = wrap(async (args) => {
+      const jobId = optString(args, "job_id");
+      const ev = optString(args, "event");
+      if (!jobId || !ev) {
+        throw Host.fail(
+          "InvalidInput",
+          "moderateJob requires { job_id, event }",
+        );
+      }
+      const normalizedEvent = ev === "unhide" ? "approve" : ev;
+      return await client.mutate("moderateJob", actorDid, {
+        job_id: jobId,
+        event: normalizedEvent,
+        reason: mcpReason(optString(args, "reason")),
+      });
+    });
+
+    ns.upsertJob = wrap(async (args) => {
+      const entityId = optString(args, "entity_id");
+      const jobTitle = optString(args, "job_title");
+      if (!entityId || !jobTitle) {
+        throw Host.fail(
+          "InvalidInput",
+          "upsertJob requires { entity_id, job_title }",
+        );
+      }
+      return await client.mutate("upsertJob", actorDid, {
+        job_id: optString(args, "job_id") || undefined,
+        entity_id: entityId,
+        job_title: jobTitle,
+        job_url: optString(args, "job_url") ?? null,
+        job_description: optString(args, "job_description") ?? null,
+        job_location: optString(args, "job_location") ?? null,
+        workplace_type: optString(args, "workplace_type") ?? null,
+        department: optString(args, "department") ?? null,
+        audit_reason: mcpReason(optString(args, "reason")),
+      });
+    });
+
+    ns.upsertEntity = wrap(async (args) => {
+      const slug = optString(args, "entity_slug");
+      const entityName = optString(args, "entity_name");
+      const kind = optString(args, "entity_kind");
+      if (!slug || !entityName || !kind) {
+        throw Host.fail(
+          "InvalidInput",
+          "upsertEntity requires { entity_slug, entity_name, entity_kind }",
+        );
+      }
+      return await client.mutate("upsertEntity", actorDid, {
+        entity_id: optString(args, "entity_id") || undefined,
+        entity_slug: slug,
+        entity_name: entityName,
+        entity_kind: kind,
+        entity_website: optString(args, "entity_website") ?? null,
+        entity_description: optString(args, "entity_description") ?? null,
+        audit_reason: mcpReason(optString(args, "reason")),
+      });
+    });
+
+    ns.upsertEvent = wrap(async (args) => {
+      const slug = optString(args, "event_slug");
+      const title = optString(args, "event_title");
+      const startsAt = optNumber(args, "starts_at");
+      if (!slug || !title || !startsAt) {
+        throw Host.fail(
+          "InvalidInput",
+          "upsertEvent requires { event_slug, event_title, starts_at }",
+        );
+      }
+      return await client.mutate("upsertEvent", actorDid, {
+        event_id: optString(args, "event_id") || undefined,
+        event_slug: slug,
+        event_title: title,
+        organizer_name: optString(args, "organizer_name") ?? null,
+        event_location: optString(args, "event_location") ?? null,
+        event_url: optString(args, "event_url") ?? null,
+        event_description: optString(args, "event_description") ?? null,
+        starts_at: startsAt,
+        ends_at: optNumber(args, "ends_at") ?? null,
+        audit_reason: mcpReason(optString(args, "reason")),
+      });
+    });
+
+    ns.upsertNews = wrap(async (args) => {
+      const slug = optString(args, "news_slug");
+      const title = optString(args, "news_title");
+      if (!slug || !title) {
+        throw Host.fail(
+          "InvalidInput",
+          "upsertNews requires { news_slug, news_title }",
+        );
+      }
+      return await client.mutate("upsertNewsItem", actorDid, {
+        news_id: optString(args, "news_id") || undefined,
+        news_slug: slug,
+        news_title: title,
+        news_excerpt: optString(args, "news_excerpt") ?? null,
+        news_url: optString(args, "news_url") ?? null,
+        news_kind: optString(args, "news_kind") ?? "link",
+        audit_reason: mcpReason(optString(args, "reason")),
+      });
+    });
+  }
+
+  return ns;
+}
+
 function createHarbourMcpHandler(
   client: HarbourClient,
   onTelemetry?: (event: McpTelemetryEvent) => void,
   actorDid?: string | null,
 ) {
+  const availableOps = actorDid ? ALL_HARBOUR_OPS : HARBOUR_PUBLIC_OPS;
   return createNativeHandler(
     () => {
       const server = new Server(
-        { name: "siliconharbour", version: "2.0.0" },
+        { name: "siliconharbour", version: HARBOUR_CATALOG_VERSION },
         { capabilities: { tools: {} } },
       );
       server.setRequestHandler("tools/list", () => ({
         tools: actorDid ? HARBOUR_MCP_TOOLS : HARBOUR_MCP_PUBLIC_TOOLS,
       }));
       server.setRequestHandler("tools/call", async (message) => {
+        const requestId = crypto.randomUUID();
+        currentLog()?.set({ "mcp.request_id": requestId });
         const name = message.params.name;
-        const args = message.params.arguments as
-          | Record<string, unknown>
-          | undefined;
+        const args = (message.params.arguments ?? {}) as Record<
+          string,
+          unknown
+        >;
 
-        if (name === "search_harbour") {
-          const q = capSearchQuery(optString(args, "q"));
-          if (!q) {
-            return mcpJsonResult(
-              {
-                error: "Missing required parameter 'q'",
-                hint: "Provide a keyword like 'Spellbook', 'AI', 'MUN', or 'DevFest'.",
-              },
-              true,
-            );
-          }
-          const perLimit = Math.min(optNumber(args, "limit") ?? 10, 50);
-          const needle = q.toLowerCase();
-          const [jobs, entities, allEvents, allNews] = await Promise.all([
-            client.queryJobs({ status: "published", q, limit: perLimit }),
-            client.queryEntities({ q, limit: perLimit }),
-            client.queryEvents({ limit: 200 }),
-            client.queryNews({ limit: 200 }),
-          ]);
-          const matchedEvents = allEvents
-            .filter(
-              (ev) =>
-                ev.event_title.toLowerCase().includes(needle) ||
-                (ev.organizer_name ?? "").toLowerCase().includes(needle) ||
-                (ev.event_location ?? "").toLowerCase().includes(needle) ||
-                (ev.event_description ?? "").toLowerCase().includes(needle),
-            )
-            .slice(0, perLimit);
-          const matchedNews = allNews
-            .filter(
-              (n) =>
-                n.news_title.toLowerCase().includes(needle) ||
-                (n.news_excerpt ?? "").toLowerCase().includes(needle) ||
-                (n.entity_name ?? "").toLowerCase().includes(needle),
-            )
-            .slice(0, perLimit);
-          const total =
-            jobs.length +
-            entities.length +
-            matchedEvents.length +
-            matchedNews.length;
-          return mcpJsonResult({
-            query: q,
-            count: total,
-            entities: entities.map(serializeEntityForMcp),
-            jobs: jobs.map(serializeJobForMcp),
-            events: matchedEvents.map((e) => serializeEventForMcp(e)),
-            news: matchedNews.map(serializeNewsForMcp),
-            ...(total === 0
-              ? {
-                  hint: `No Silicon Harbour records matched "${q}". Try a shorter keyword or list entities/events directly.`,
-                  next_steps: [
-                    "list_entities({ kind: 'company', limit: 50 })",
-                    "list_events({ upcoming: true })",
-                    "list_jobs({ limit: 25 })",
-                  ],
-                }
-              : {
-                  next_steps: [
-                    ...(entities[0]
-                      ? [`get_entity({ slug: "${entities[0].entity_slug}" })`]
-                      : []),
-                    ...(matchedEvents[0]
-                      ? [
-                          `get_event({ slug: "${matchedEvents[0].event_slug}" })`,
-                        ]
-                      : []),
-                  ],
-                }),
-          });
-        }
-
-        if (name === "get_entity") {
-          const slug = optString(args, "slug")?.toLowerCase();
-          if (!slug) {
-            return mcpJsonResult(
-              {
-                error: "Missing required parameter 'slug'",
-                hint: "Call list_entities or search_harbour first to find an entity slug.",
-              },
-              true,
-            );
-          }
-          const allEntities = await client.queryEntities({ limit: 2000 });
-          const entity = allEntities.find(
-            (e) =>
-              e.entity_slug.toLowerCase() === slug ||
-              e.entity_name.toLowerCase() === slug,
-          );
-          if (!entity) {
-            const suggestions = allEntities
-              .filter(
-                (e) =>
-                  e.entity_slug.toLowerCase().includes(slug) ||
-                  e.entity_name.toLowerCase().includes(slug),
-              )
-              .slice(0, 5)
-              .map((e) => ({
-                slug: e.entity_slug,
-                name: e.entity_name,
-                kind: e.entity_kind,
-              }));
-            return mcpJsonResult({
-              count: 0,
-              found: false,
-              slug,
-              suggestions,
-              hint:
-                suggestions.length > 0
-                  ? `No exact entity slug "${slug}". Retry get_entity with one of the suggested slugs.`
-                  : `No entity found for "${slug}". Try search_harbour({ q: "${slug}" }) or list_entities().`,
-            });
-          }
-          const [jobs, events, relatedEntities] = await Promise.all([
-            client.queryJobs({
-              entitySlug: entity.entity_slug,
-              status: "published",
-              limit: 50,
-            }),
-            client.queryEvents({
-              entitySlug: entity.entity_slug,
-              upcomingOnly: true,
-              limit: 20,
-            }),
-            client.queryEntities({
-              relatedSlug: entity.entity_slug,
-              limit: 50,
-            }),
-          ]);
-          return mcpJsonResult({
-            count: 1,
-            found: true,
-            entity: serializeEntityForMcp(entity),
-            active_jobs: jobs.map(serializeJobForMcp),
-            upcoming_events: events.map((e) => serializeEventForMcp(e)),
-            related_entities: relatedEntities.map(serializeEntityForMcp),
-          });
-        }
-
-        if (name === "get_event") {
-          const slug = optString(args, "slug")?.toLowerCase();
-          if (!slug) {
-            return mcpJsonResult(
-              {
-                error: "Missing required parameter 'slug'",
-                hint: "Call list_events({ upcoming: true }) or search_harbour first to find an event slug.",
-              },
-              true,
-            );
-          }
-          const allEvents = await client.queryEvents({ limit: 500 });
-          const ev = allEvents.find(
-            (e) =>
-              e.event_slug.toLowerCase() === slug ||
-              e.event_title.toLowerCase() === slug,
-          );
-          if (!ev) {
-            const suggestions = allEvents
-              .filter(
-                (e) =>
-                  e.event_slug.toLowerCase().includes(slug) ||
-                  e.event_title.toLowerCase().includes(slug),
-              )
-              .slice(0, 5)
-              .map((e) => ({ slug: e.event_slug, title: e.event_title }));
-            return mcpJsonResult({
-              count: 0,
-              found: false,
-              slug,
-              suggestions,
-              hint:
-                suggestions.length > 0
-                  ? `No exact event slug "${slug}". Retry get_event with one of the suggested slugs.`
-                  : `No event found for "${slug}". Try list_events({ upcoming: true }) or search_harbour({ q: "${slug}" }).`,
-            });
-          }
-          return mcpJsonResult({
-            count: 1,
-            found: true,
-            event: serializeEventForMcp(ev, { includeDescription: true }),
-          });
-        }
-
-        let items: Record<string, unknown>[];
-        let emptyHint: string | undefined;
-        let nextSteps: string[] | undefined;
-
-        switch (name) {
-          case "list_jobs": {
-            const entityArg = optString(args, "entity");
-            const qArg = capSearchQuery(optString(args, "q"));
-            const rows = await client.queryJobs({
-              affiliation: optString(args, "affiliation"),
-              entitySlug: entityArg,
-              tag: optString(args, "tag"),
-              status: "published",
-              q: qArg,
-              limit: optNumber(args, "limit"),
-            });
-            items = rows.map(serializeJobForMcp);
-            if (items.length === 0) {
-              emptyHint = entityArg
-                ? `No active published jobs found for entity "${entityArg}". Verify the slug with get_entity or broaden the query.`
-                : "No active jobs matched these filters.";
-              nextSteps = [
-                ...(entityArg ? [`get_entity({ slug: "${entityArg}" })`] : []),
-                ...(qArg ? [`search_harbour({ q: "${qArg}" })`] : []),
-                "list_jobs({ limit: 25 })",
-              ];
-            }
-            break;
-          }
-          case "list_entities": {
-            const qArg = capSearchQuery(optString(args, "q"));
-            const rows = await client.queryEntities({
-              kind: optString(args, "kind"),
-              affiliation: optString(args, "affiliation"),
-              tag: optString(args, "tag"),
-              q: qArg,
-              limit: optNumber(args, "limit"),
-            });
-            items = rows.map(serializeEntityForMcp);
-            if (items.length === 0) {
-              emptyHint =
-                "No entities matched these filters. Try removing 'kind'/'affiliation' or searching broadly.";
-              nextSteps = [
-                ...(qArg ? [`search_harbour({ q: "${qArg}" })`] : []),
-                "list_entities({ limit: 50 })",
-              ];
-            }
-            break;
-          }
-          case "list_events": {
-            const qArg = capSearchQuery(optString(args, "q"));
-            const upcomingArg = optBoolean(args, "upcoming");
-            const rows = await client.queryEvents({
-              affiliation: optString(args, "affiliation"),
-              entitySlug: optString(args, "entity"),
-              tag: optString(args, "tag"),
-              upcomingOnly: upcomingArg,
-              limit: optNumber(args, "limit") ?? (qArg ? 200 : undefined),
-            });
-            const needle = qArg?.toLowerCase();
-            const filtered = needle
-              ? rows.filter(
-                  (ev) =>
-                    ev.event_title.toLowerCase().includes(needle) ||
-                    (ev.organizer_name ?? "").toLowerCase().includes(needle) ||
-                    (ev.event_location ?? "").toLowerCase().includes(needle),
+        try {
+          if (name === "search") {
+            const q = optString(args, "query")?.toLowerCase();
+            const matched = q
+              ? availableOps.filter((op) =>
+                  `${op.name} ${op.category} ${op.signature} ${op.description}`
+                    .toLowerCase()
+                    .includes(q),
                 )
-              : rows;
-            items = filtered.map((e) => serializeEventForMcp(e));
-            if (items.length === 0) {
-              emptyHint = upcomingArg
-                ? "No upcoming events matched these filters. Try upcoming: false to include past events."
-                : "No events matched these filters.";
-              nextSteps = [
-                ...(upcomingArg ? ["list_events({ upcoming: false })"] : []),
-                ...(qArg ? [`search_harbour({ q: "${qArg}" })`] : []),
-              ];
-            }
-            break;
-          }
-          case "list_news": {
-            const rows = await client.queryNews({
-              affiliation: optString(args, "affiliation"),
-              entitySlug: optString(args, "entity"),
-              kind: optString(args, "kind"),
-              tag: optString(args, "tag"),
-              limit: optNumber(args, "limit"),
+              : availableOps;
+            return mcpJsonResult({
+              version: HARBOUR_CATALOG_VERSION,
+              auth_mode: actorDid ? "authenticated" : "public",
+              count: matched.length,
+              operations: matched,
+              types: renderHarbourDts(matched),
             });
-            items = rows.map(serializeNewsForMcp);
-            if (items.length === 0) {
-              emptyHint =
-                "No news items matched these filters. Try list_news({ limit: 20 }) without filters.";
-              nextSteps = ["list_news({ limit: 20 })"];
-            }
-            break;
           }
-          case "list_pending_jobs":
-          case "moderate_job":
-          case "upsert_job":
-          case "upsert_entity":
-          case "upsert_event":
-          case "upsert_news":
-          case "list_audit_log": {
-            if (!actorDid) {
-              return mcpJsonResult(
-                {
-                  error:
-                    "Authentication required. Sign in to siliconharbour.dev with a moderator or admin account to use this tool.",
-                },
-                true,
+
+          if (name === "query" || name === "execute") {
+            const isExecute = name === "execute";
+            if (isExecute && !actorDid) {
+              return mcpErrorResult(
+                "Authentication required for execute. Use `query` for public read-only access or sign in via OAuth.",
+                { requestId },
               );
             }
-            if (!isManageClient(client)) {
-              return mcpJsonResult(
-                {
-                  error: "Management mutations are not enabled on this server.",
-                },
-                true,
-              );
+            const code = typeof args.code === "string" ? args.code : "";
+            if (!code.trim()) {
+              return mcpErrorResult("code must be a non-empty string", {
+                requestId,
+              });
             }
-            try {
-              switch (name) {
-                case "list_pending_jobs": {
-                  const snap = await loadManageSnapshot(client, actorDid);
-                  if (
-                    !snap.capabilities.isSuperadmin &&
-                    !snap.capabilities.canManageJobs &&
-                    snap.capabilities.managedEntityIds.length === 0
-                  ) {
-                    return mcpJsonResult(
-                      {
-                        error:
-                          "Forbidden: moderator or admin access required to list pending jobs.",
-                      },
-                      true,
-                    );
-                  }
-                  const lim = Math.min(optNumber(args, "limit") ?? 50, 100);
-                  const pending = snap.jobs
-                    .filter((j) => j.job_status === "pending")
-                    .slice(0, lim)
-                    .map(serializeJobForMcp);
-                  return mcpJsonResult({
-                    items: pending,
-                    count: pending.length,
-                  });
+            let toolCalls = 0;
+            const maxCalls = isExecute ? 60 : 25;
+            const ns = buildHarbourSandboxNamespace(
+              client,
+              actorDid ?? null,
+              isExecute,
+              () => {
+                toolCalls += 1;
+                if (toolCalls > maxCalls) {
+                  throw Host.fail(
+                    "CallLimitExceeded",
+                    `Exceeded max ${maxCalls} tool calls in one execution.`,
+                  );
                 }
-                case "list_audit_log": {
-                  const snap = await loadManageSnapshot(client, actorDid);
-                  if (
-                    !snap.capabilities.isSuperadmin &&
-                    snap.capabilities.systemCapabilities.length === 0 &&
-                    snap.capabilities.managedEntityIds.length === 0
-                  ) {
-                    return mcpJsonResult(
-                      {
-                        error:
-                          "Forbidden: moderator or admin access required to view the audit log.",
-                      },
-                      true,
-                    );
-                  }
-                  const lim = Math.min(optNumber(args, "limit") ?? 50, 100);
-                  const rows = snap.auditLog.slice(0, lim);
-                  return mcpJsonResult({ items: rows, count: rows.length });
-                }
-                case "moderate_job": {
-                  const jobId = optString(args, "job_id");
-                  const ev = optString(args, "event");
-                  if (!jobId || !ev) {
-                    return mcpJsonResult(
-                      { error: "moderate_job requires job_id and event" },
-                      true,
-                    );
-                  }
-                  const normalizedEvent = ev === "unhide" ? "approve" : ev;
-                  const res = await client.mutate("moderateJob", actorDid, {
-                    job_id: jobId,
-                    event: normalizedEvent,
-                    reason: mcpReason(optString(args, "reason")),
-                  });
-                  return mcpJsonResult({
-                    ok: true,
-                    channel: "mcp",
-                    result: res,
-                  });
-                }
-                case "upsert_job": {
-                  const entityId = optString(args, "entity_id");
-                  const jobTitle = optString(args, "job_title");
-                  if (!entityId || !jobTitle) {
-                    return mcpJsonResult(
-                      { error: "upsert_job requires entity_id and job_title" },
-                      true,
-                    );
-                  }
-                  const res = await client.mutate("upsertJob", actorDid, {
-                    job_id: optString(args, "job_id") || undefined,
-                    entity_id: entityId,
-                    job_title: jobTitle,
-                    job_url: optString(args, "job_url") ?? null,
-                    job_description: optString(args, "job_description") ?? null,
-                    job_location: optString(args, "job_location") ?? null,
-                    workplace_type: optString(args, "workplace_type") ?? null,
-                    department: optString(args, "department") ?? null,
-                    audit_reason: mcpReason(optString(args, "reason")),
-                  });
-                  return mcpJsonResult({
-                    ok: true,
-                    channel: "mcp",
-                    result: res,
-                  });
-                }
-                case "upsert_entity": {
-                  const slug = optString(args, "entity_slug");
-                  const entityName = optString(args, "entity_name");
-                  const kind = optString(args, "entity_kind");
-                  if (!slug || !entityName || !kind) {
-                    return mcpJsonResult(
-                      {
-                        error:
-                          "upsert_entity requires entity_slug, entity_name, and entity_kind",
-                      },
-                      true,
-                    );
-                  }
-                  const res = await client.mutate("upsertEntity", actorDid, {
-                    entity_id: optString(args, "entity_id") || undefined,
-                    entity_slug: slug,
-                    entity_name: entityName,
-                    entity_kind: kind,
-                    entity_website: optString(args, "entity_website") ?? null,
-                    entity_description:
-                      optString(args, "entity_description") ?? null,
-                    audit_reason: mcpReason(optString(args, "reason")),
-                  });
-                  return mcpJsonResult({
-                    ok: true,
-                    channel: "mcp",
-                    result: res,
-                  });
-                }
-                case "upsert_event": {
-                  const slug = optString(args, "event_slug");
-                  const title = optString(args, "event_title");
-                  const startsAt = optNumber(args, "starts_at");
-                  if (!slug || !title || !startsAt) {
-                    return mcpJsonResult(
-                      {
-                        error:
-                          "upsert_event requires event_slug, event_title, and starts_at",
-                      },
-                      true,
-                    );
-                  }
-                  const res = await client.mutate("upsertEvent", actorDid, {
-                    event_id: optString(args, "event_id") || undefined,
-                    event_slug: slug,
-                    event_title: title,
-                    organizer_name: optString(args, "organizer_name") ?? null,
-                    event_location: optString(args, "event_location") ?? null,
-                    event_url: optString(args, "event_url") ?? null,
-                    event_description:
-                      optString(args, "event_description") ?? null,
-                    starts_at: startsAt,
-                    ends_at: optNumber(args, "ends_at") ?? null,
-                    audit_reason: mcpReason(optString(args, "reason")),
-                  });
-                  return mcpJsonResult({
-                    ok: true,
-                    channel: "mcp",
-                    result: res,
-                  });
-                }
-                case "upsert_news": {
-                  const slug = optString(args, "news_slug");
-                  const title = optString(args, "news_title");
-                  if (!slug || !title) {
-                    return mcpJsonResult(
-                      {
-                        error: "upsert_news requires news_slug and news_title",
-                      },
-                      true,
-                    );
-                  }
-                  const res = await client.mutate("upsertNewsItem", actorDid, {
-                    news_id: optString(args, "news_id") || undefined,
-                    news_slug: slug,
-                    news_title: title,
-                    news_excerpt: optString(args, "news_excerpt") ?? null,
-                    news_url: optString(args, "news_url") ?? null,
-                    news_kind: optString(args, "news_kind") ?? "link",
-                    audit_reason: mcpReason(optString(args, "reason")),
-                  });
-                  return mcpJsonResult({
-                    ok: true,
-                    channel: "mcp",
-                    result: res,
-                  });
-                }
-              }
-            } catch (err) {
-              return mcpJsonResult(
-                {
-                  error:
-                    err instanceof Error ? err.message : "MCP operation failed",
-                },
-                true,
-              );
-            }
-          }
-          default:
+              },
+            );
+            const result = await evalOrbsScript(code, [], {
+              allowWrite: false,
+              input: args.input,
+              timeoutMs: Math.min(
+                optNumber(args, "timeoutMs") ?? (isExecute ? 15_000 : 8_000),
+                isExecute ? 30_000 : 15_000,
+              ),
+              maxOutputBytes: isExecute ? 512_000 : 256_000,
+              extraGlobals: {
+                tools: { siliconharbour: ns },
+                harbour: ns,
+              },
+            });
             return mcpJsonResult(
               {
-                error: `Unknown tool: ${name}`,
-                available_tools: HARBOUR_MCP_TOOLS.map((t) => t.name),
+                ...result,
+                request_id: requestId,
+                stats: {
+                  ...result.stats,
+                  toolCalls,
+                  authMode: actorDid ? "authenticated" : "public",
+                },
               },
-              true,
+              !result.ok,
             );
-        }
+          }
 
-        return mcpJsonResult({
-          items,
-          count: items.length,
-          ...(emptyHint ? { hint: emptyHint } : {}),
-          ...(nextSteps && nextSteps.length > 0
-            ? { next_steps: nextSteps }
-            : {}),
-        });
+          return mcpErrorResult(`Unknown tool: ${name}`, {
+            requestId,
+            extra: {
+              available_tools: (actorDid
+                ? HARBOUR_MCP_TOOLS
+                : HARBOUR_MCP_PUBLIC_TOOLS
+              ).map((t) => t.name),
+            },
+          });
+        } catch (err) {
+          return mcpErrorResult(
+            err instanceof Error ? err.message : "MCP operation failed",
+            { requestId },
+          );
+        }
       });
       return server;
     },
@@ -928,37 +926,39 @@ async function resolveMcpActorDid(
   auth?: HarbourAuthDeps,
 ): Promise<string | null> {
   if (!auth) return null;
-  const rawAuth = request.headers.get("Authorization");
-  if (rawAuth !== null) {
-    // Strictly authenticate from the Bearer token and never fall back to cookies
-    // when an Authorization header is present (checkCsrfOrigin exempts Bearer).
-    if (!/^Bearer\s+/i.test(rawAuth)) return null;
-    const token = rawAuth.replace(/^Bearer\s+/i, "").trim();
-    if (!token) return null;
-    const encoded = encodeURIComponent(token);
-    const synth = new Request(request.url, {
-      headers: {
-        Cookie: `__Host-harrhy_session=${encoded}; harrhy_session=${encoded}`,
-      },
-    });
-    const bearerSession = await auth.getSession(synth);
-    if (bearerSession?.did) return bearerSession.did;
-    const secret = auth.getSessionSecret()?.trim();
-    if (secret) {
-      const unsealed = await unsealSession(token, secret);
-      if (unsealed?.did) return unsealed.did;
+  try {
+    const rawAuth = request.headers.get("Authorization");
+    if (rawAuth !== null) {
+      if (!/^Bearer\s+/i.test(rawAuth)) return null;
+      const token = rawAuth.replace(/^Bearer\s+/i, "").trim();
+      if (!token) return null;
+      const encoded = encodeURIComponent(token);
+      const synth = new Request(request.url, {
+        headers: {
+          Cookie: `__Host-harrhy_session=${encoded}; harrhy_session=${encoded}`,
+        },
+      });
+      const bearerSession = await auth.getSession(synth).catch(() => null);
+      if (bearerSession?.did) return bearerSession.did;
+      const secret = auth.getSessionSecret()?.trim();
+      if (secret) {
+        const unsealed = await unsealSession(token, secret).catch(() => null);
+        if (unsealed?.did) return unsealed.did;
+      }
+      return null;
     }
+    const session = await auth.getSession(request).catch(() => null);
+    return session?.did ?? null;
+  } catch {
     return null;
   }
-  const session = await auth.getSession(request);
-  return session?.did ?? null;
 }
 
 export function createMcpActions(
   client: HarbourClient,
   auth?: HarbourAuthDeps,
   options?: HarbourRouterOptions,
-): Pick<HarbourActions, "mcp"> {
+): Pick<HarbourActions, "mcp" | "oauthProtectedResource"> {
   const publicMcpHandler = createHarbourMcpHandler(
     client,
     options?.onMcpTelemetry,
@@ -975,6 +975,22 @@ export function createMcpActions(
         return authedHandler.fetch(request);
       }
       return publicMcpHandler.fetch(request);
+    },
+    oauthProtectedResource({ url }) {
+      const origin = url.origin || HARBOUR_PUBLIC_ORIGIN;
+      const authOrigin = auth
+        ? auth.getAuthOrigin(url)
+        : "https://auth.harrhy.xyz";
+      return jsonResponse(
+        {
+          resource: `${origin}/mcp`,
+          authorization_servers: [authOrigin],
+          bearer_methods_supported: ["header"],
+          resource_documentation: `${origin}/api`,
+        },
+        200,
+        "public, max-age=3600",
+      );
     },
   };
 }

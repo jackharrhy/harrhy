@@ -646,7 +646,8 @@ export function isCorsRoute(pathname: string): boolean {
     pathname.startsWith("/api/") ||
     pathname.startsWith("/rss/") ||
     pathname.endsWith(".rss") ||
-    pathname === "/mcp"
+    pathname === "/mcp" ||
+    pathname === "/.well-known/oauth-protected-resource"
   );
 }
 

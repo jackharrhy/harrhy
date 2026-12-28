@@ -58,16 +58,6 @@ export const SNIPPET_LANGUAGES: readonly {
   { id: "python", label: "Python", highlight: "python" },
 ];
 
-const MCP_CALL = {
-  jsonrpc: "2.0",
-  id: 1,
-  method: "tools/call",
-  params: {
-    name: "street_plowed_recently",
-    arguments: { lat: 47.5615, lng: -52.7126, hours: 12 },
-  },
-};
-
 export const PLOW_API_GROUPS: readonly ApiGroup[] = [
   {
     id: "plows",
@@ -949,79 +939,6 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
         response: {
           days: 1,
           routes: [],
-        },
-      },
-    ],
-  },
-  {
-    id: "mcp",
-    title: "MCP",
-    description:
-      "streamable http mcp server exposing plow proximity and recent street-pass tools.",
-    sourcePath: "apps/hub/src/plow/mcp.ts",
-    endpoints: [
-      {
-        id: "mcp",
-        method: "POST",
-        path: "/mcp",
-        title: "MCP server",
-        summary:
-          "A Model Context Protocol server over streamable HTTP, no session needed. plows_near (lat, lng, radius_km) lists vehicles near a point now; street_plowed_recently (lat, lng, hours) says whether a plow passed within about 60 m. Point any MCP client at the URL, or call it directly.",
-        returns:
-          "JSON-RPC 2.0, sent as one server-sent event. structuredContent holds the tool's result.",
-        snippets: {
-          curl: [
-            "curl -X POST __ORIGIN__/mcp \\",
-            '  -H "Content-Type: application/json" \\',
-            '  -H "Accept: application/json, text/event-stream" \\',
-            `  -d '${JSON.stringify(MCP_CALL)}'`,
-          ].join("\n"),
-          javascript: [
-            'const res = await fetch("__ORIGIN__/mcp", {',
-            '  method: "POST",',
-            "  headers: {",
-            '    "Content-Type": "application/json",',
-            '    Accept: "application/json, text/event-stream",',
-            "  },",
-            `  body: JSON.stringify(${JSON.stringify(MCP_CALL, null, 2).replaceAll("\n", "\n  ")}),`,
-            "});",
-            "// The reply is one server-sent event: `data: {...}`.",
-            "const text = await res.text();",
-            'const reply = JSON.parse(text.slice(text.indexOf("{")));',
-            "console.log(reply.result.structuredContent);",
-          ].join("\n"),
-          python: [
-            "import json",
-            "import requests",
-            "",
-            "res = requests.post(",
-            '    "__ORIGIN__/mcp",',
-            '    headers={"Accept": "application/json, text/event-stream"},',
-            `    json=${JSON.stringify(MCP_CALL, null, 4).replaceAll("\n", "\n    ")},`,
-            ")",
-            "# The reply is one server-sent event: `data: {...}`.",
-            'reply = json.loads(res.text[res.text.index("{"):])',
-            'print(reply["result"]["structuredContent"])',
-          ].join("\n"),
-        },
-        response: {
-          jsonrpc: "2.0",
-          id: 1,
-          result: {
-            structuredContent: {
-              plowed: true,
-              window_hours: 12,
-              last_pass: "2026-12-22T12:32:42.000Z",
-              passes: [
-                {
-                  source: "st_johns",
-                  vehicle: "PICKUP",
-                  type: "PICKUP",
-                  last: "2026-12-22T12:32:42.000Z",
-                },
-              ],
-            },
-          },
         },
       },
     ],

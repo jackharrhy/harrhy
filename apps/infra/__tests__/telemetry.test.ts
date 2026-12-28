@@ -15,7 +15,6 @@ import {
 import { buildFireTally, loadFireTally } from "../src/fire-tally.ts";
 import { toAsn } from "../src/geo.ts";
 import { EDGE_HOST } from "@harrhy/host";
-import { createTelemetryMcpHandler } from "../src/mcp.ts";
 import { checkInfraCsrfOrigin, createTelemetryRouter } from "../src/router.tsx";
 import { createTelemetryStore, TelemetryOrb } from "../src/store.ts";
 import { parseOtlpLogsPayload } from "../src/otlp.ts";
@@ -868,7 +867,6 @@ test("Infra router serves /api/traces/:traceId with events+spans, multi-disk aut
   );
 
   const ownerTok = await sealed("did:plc:owner");
-  const cookieHeader = `__Host-harrhy_session=${encodeURIComponent(ownerTok)}`;
   const env = {
     ORBIT_SESSION_SECRET: "s".repeat(32),
     ORBIT_HUB_OWNER_DID: "did:plc:owner",
@@ -879,8 +877,6 @@ test("Infra router serves /api/traces/:traceId with events+spans, multi-disk aut
     },
   } as never;
   const router = createTelemetryRouter(env);
-  const mcpHandler = createTelemetryMcpHandler(env);
-  void mcpHandler;
 
   // Cap'n Web POST /rpc resolves 12-hex trace prefix and batches multiple calls in one HTTP POST
   const { openInfraRpc } = await import("../src/rpc.ts");
@@ -912,103 +908,6 @@ test("Infra router serves /api/traces/:traceId with events+spans, multi-disk aut
   } finally {
     globalThis.fetch = realFetch;
   }
-
-  async function mcpCall(
-    body: Record<string, unknown>,
-    token = ownerTok,
-  ): Promise<Record<string, unknown>> {
-    const res = await router.fetch(
-      new Request("https://infra.harrhy.xyz/mcp", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          // Include cross-origin Origin + Cookie to prove Bearer MCP calls bypass cookie CSRF guard
-          Cookie: cookieHeader,
-          Origin: "https://claude.ai",
-          "Content-Type": "application/json",
-          Accept: "application/json, text/event-stream",
-        },
-        body: JSON.stringify(body),
-      }),
-    );
-    assert.equal(res.status, 200);
-    const text = await res.text();
-    const dataLine = text
-      .split(/\r?\n/)
-      .find((l) => l.startsWith("data:"))
-      ?.slice(5)
-      .trim();
-    return JSON.parse(dataLine ?? text) as Record<string, unknown>;
-  }
-
-  const listRpc = await mcpCall({
-    jsonrpc: "2.0",
-    id: 1,
-    method: "tools/list",
-    params: {},
-  });
-  const tools = (listRpc.result as { tools: Array<{ name: string }> }).tools;
-  assert.deepEqual(
-    tools.map((t) => t.name),
-    [
-      "query_events",
-      "get_trace",
-      "get_analytics",
-      "get_budget",
-      "get_topology",
-      "set_gear",
-    ],
-  );
-
-  // Machine TELEMETRY_TOKEN also authenticates MCP requests
-  const traceRpc = await mcpCall(
-    {
-      jsonrpc: "2.0",
-      id: 2,
-      method: "tools/call",
-      params: {
-        name: "get_trace",
-        arguments: { traceId: traceId.slice(0, 12) },
-      },
-    },
-    "ingest-secret",
-  );
-  const traceStructured = (
-    traceRpc.result as { structuredContent: { traceId: string } }
-  ).structuredContent;
-  assert.equal(traceStructured.traceId, traceId);
-
-  const queryRpc = await mcpCall({
-    jsonrpc: "2.0",
-    id: 3,
-    method: "tools/call",
-    params: {
-      name: "query_events",
-      arguments: { kind: "request", outcome: "degraded", limit: 5 },
-    },
-  });
-  assert.equal(
-    (queryRpc.result as { structuredContent: { count: number } })
-      .structuredContent.count,
-    1,
-  );
-
-  // Unknown tool and invalid input set isError: true cleanly
-  const unknownRpc = await mcpCall({
-    jsonrpc: "2.0",
-    id: 4,
-    method: "tools/call",
-    params: { name: "nonexistent_tool", arguments: {} },
-  });
-  assert.equal((unknownRpc.result as { isError?: boolean }).isError, true);
-
-  const badGearRpc = await mcpCall({
-    jsonrpc: "2.0",
-    id: 5,
-    method: "tools/call",
-    params: { name: "set_gear", arguments: { service: "   ", gear: "eco" } },
-  });
-  assert.equal((badGearRpc.result as { isError?: boolean }).isError, true);
 });
 
 test("Client Health ingests client_error + client_perf OTLP events, aggregates groups/FPS/p95/slow sessions, and SSR renders /analytics?tab=client", async () => {

@@ -1,7 +1,6 @@
 import { resolvePublicRequestUrl } from "@harrhy/orbit/http";
 import { installInspect } from "@harrhy/orbit/inspect";
 import { handleOrbsApi, isOrbsApiPath } from "./routers/orbs-api.ts";
-import { handleOrbsMcp } from "./routers/orbs-mcp.ts";
 import { serveWellKnown } from "./routers/well-known.ts";
 import {
   brandedErrorPage,
@@ -45,9 +44,6 @@ export default {
     if (isOrbsApiPath(publicUrl.pathname) && hostTarget.app === "auth") {
       // Untraced on purpose: see routers/orbs-api.ts.
       return handleOrbsApi(request, publicUrl, createHubContext(env));
-    }
-    if (publicUrl.pathname === "/mcp" && hostTarget.app === "auth") {
-      return handleOrbsMcp(request, createHubContext(env));
     }
     return runHubRequestLog(
       request,

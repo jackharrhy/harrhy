@@ -32,7 +32,6 @@ export interface PlowPublicListsDeps {
 
 export function createPublicActions(
   client: PlowClient,
-  mcpHandler: { fetch(request: Request): Promise<Response> },
   listsDeps?: PlowPublicListsDeps,
   options?: { now?: () => number },
 ): Pick<
@@ -46,7 +45,6 @@ export function createPublicActions(
   | "unsubscribeAction"
   | "llmsTxt"
   | "docs"
-  | "mcp"
 > {
   const lists = listsDeps?.lists;
   const resolveListsOrigin =
@@ -310,10 +308,6 @@ export function createPublicActions(
 
     docs() {
       return redirect(plowRoutes.apiIndex.href(), 301);
-    },
-
-    mcp({ request }) {
-      return mcpHandler.fetch(request);
     },
   };
 }

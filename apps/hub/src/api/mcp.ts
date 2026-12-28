@@ -1,3 +1,4 @@
+import { currentLog } from "@harrhy/logger";
 import { z } from "@harrhy/orbit";
 import {
   evalOrbsScript,
@@ -6,9 +7,11 @@ import {
   type OrbEvalTarget,
 } from "@harrhy/orbit/eval";
 import {
+  computeMcpCatalogVersion,
   createNativeHandler,
   defineTool,
   MCP_READ_ONLY_ANNOTATIONS,
+  mcpErrorResult,
   mcpIntentField,
   mcpJsonResult,
   Server,
@@ -313,19 +316,28 @@ export interface PublicApiMcpOptions {
   ) => Promise<readonly OrbEvalTarget[]>;
 }
 
+const PUBLIC_API_MCP_VERSION = computeMcpCatalogVersion(
+  PUBLIC_API_GROUPS.map((g) => ({
+    id: g.id,
+    endpoints: g.endpoints.map((e) => [e.method, e.path, e.responseType]),
+  })),
+);
+
 export function createPublicApiMcpHandler(opts: PublicApiMcpOptions) {
   function buildHandlerForAuth(auth: McpAuthContext) {
     const isOperator = auth.mode === "operator";
     return createNativeHandler(
       () => {
         const server = new Server(
-          { name: "api-harrhy-xyz", version: "2.0.0" },
+          { name: "api-harrhy-xyz", version: PUBLIC_API_MCP_VERSION },
           { capabilities: { tools: {} } },
         );
         server.setRequestHandler("tools/list", () => ({
           tools: PUBLIC_API_MCP_TOOL_DEFS.map((d) => d.descriptor),
         }));
         server.setRequestHandler("tools/call", async (message) => {
+          const requestId = crypto.randomUUID();
+          currentLog()?.set({ "mcp.request_id": requestId });
           try {
             const rawArgs = (message.params.arguments ?? {}) as Record<
               string,
@@ -334,10 +346,9 @@ export function createPublicApiMcpHandler(opts: PublicApiMcpOptions) {
             if (message.params.name === "search") {
               const parsed = searchInputSchema.safeParse(rawArgs);
               if (!parsed.success) {
-                return mcpJsonResult(
-                  { error: formatZodError(parsed.error) },
-                  true,
-                );
+                return mcpErrorResult(formatZodError(parsed.error), {
+                  requestId,
+                });
               }
               const catalog = listPublicEndpoints(
                 parsed.data.domain,
@@ -353,6 +364,7 @@ export function createPublicApiMcpHandler(opts: PublicApiMcpOptions) {
                 orbsTypes = renderOrbsDts(targets);
               }
               return mcpJsonResult({
+                version: PUBLIC_API_MCP_VERSION,
                 auth_mode: auth.mode,
                 source_repo: "https://github.com/jackharrhy/harrhy",
                 stability_note:
@@ -369,10 +381,9 @@ export function createPublicApiMcpHandler(opts: PublicApiMcpOptions) {
             if (message.params.name === "execute") {
               const parsed = executeInputSchema.safeParse(rawArgs);
               if (!parsed.success) {
-                return mcpJsonResult(
-                  { error: formatZodError(parsed.error) },
-                  true,
-                );
+                return mcpErrorResult(formatZodError(parsed.error), {
+                  requestId,
+                });
               }
               let apiCalls = 0;
               const maxApiCalls = isOperator
@@ -447,6 +458,7 @@ export function createPublicApiMcpHandler(opts: PublicApiMcpOptions) {
               return mcpJsonResult(
                 {
                   ...result,
+                  request_id: requestId,
                   stats: {
                     ...result.stats,
                     apiCalls,
@@ -457,17 +469,18 @@ export function createPublicApiMcpHandler(opts: PublicApiMcpOptions) {
               );
             }
 
-            return mcpJsonResult(
-              { error: `Unknown tool ${message.params.name}` },
-              true,
-            );
-          } catch (err) {
-            return mcpJsonResult(
-              {
-                error:
-                  err instanceof Error ? err.message : "Tool execution failed",
+            return mcpErrorResult(`Unknown tool: ${message.params.name}`, {
+              requestId,
+              extra: {
+                available_tools: PUBLIC_API_MCP_TOOL_DEFS.map(
+                  (d) => d.descriptor.name,
+                ),
               },
-              true,
+            });
+          } catch (err) {
+            return mcpErrorResult(
+              err instanceof Error ? err.message : "Tool execution failed",
+              { requestId },
             );
           }
         });

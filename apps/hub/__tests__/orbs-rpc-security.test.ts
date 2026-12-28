@@ -38,7 +38,6 @@ import { createWeatherStore } from "../src/orbs/weather/store.ts";
 import { createOutboxMailer } from "../src/plow/nightmail.ts";
 import { getPlowSource } from "../src/plow/sources.ts";
 import { handleOrbsApi } from "../src/routers/orbs-api.ts";
-import { handleOrbsMcp } from "../src/routers/orbs-mcp.ts";
 import { HubOrbsRpcTarget } from "../src/routers/orbs-rpc.ts";
 
 registerHooks({
@@ -1561,23 +1560,6 @@ test("POST /api/orbs/rpc and auth /mcp reject unauthenticated (401) and non-oper
     hub,
   );
   assert.equal(forbiddenRpc.status, 403);
-
-  const mcpUrl = new URL("https://auth.harrhy.xyz/mcp");
-  const unauthMcp = await handleOrbsMcp(
-    new Request(mcpUrl, { method: "POST", body: "{}" }),
-    hub,
-  );
-  assert.equal(unauthMcp.status, 401);
-
-  const forbiddenMcp = await handleOrbsMcp(
-    new Request(mcpUrl, {
-      method: "POST",
-      headers: { authorization: `Bearer ${attackerToken}` },
-      body: "{}",
-    }),
-    hub,
-  );
-  assert.equal(forbiddenMcp.status, 403);
 });
 
 test("HubOrbsRpcTarget runs types() and Psychoscript eval() with read-only default and --write opt-in", async () => {
@@ -1629,70 +1611,4 @@ test("HubOrbsRpcTarget runs types() and Psychoscript eval() with read-only defau
   assert.equal(allowed.ok, true, JSON.stringify(allowed.error));
   assert.equal(allowed.stats.orbCalls, 2);
   assert.equal(allowed.stats.writeEnabled, true);
-});
-
-async function parseMcpResponse<T>(res: Response): Promise<T> {
-  const text = await res.text();
-  const ct = res.headers.get("content-type") ?? "";
-  if (ct.includes("text/event-stream")) {
-    const dataLine = text.split("\n").find((line) => line.startsWith("data:"));
-    assert.ok(dataLine, `Expected SSE data line, got: ${text}`);
-    return JSON.parse(dataLine.slice("data:".length).trim()) as T;
-  }
-  return JSON.parse(text) as T;
-}
-
-test("auth /mcp Code Mode exposes orb_types and orb_eval to operators", async () => {
-  const { env } = await createOrbsSecurityHarness();
-  const hub = createHubContext(env);
-  const operatorToken = await sealSession(OPERATOR_SESSION, SESSION_SECRET);
-  const mcpUrl = new URL("https://auth.harrhy.xyz/mcp");
-
-  const rpcHeaders = {
-    authorization: `Bearer ${operatorToken}`,
-    "content-type": "application/json",
-    accept: "application/json, text/event-stream",
-  };
-
-  const listRes = await handleOrbsMcp(
-    new Request(mcpUrl, {
-      method: "POST",
-      headers: rpcHeaders,
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-    }),
-    hub,
-  );
-  assert.equal(listRes.status, 200);
-  const listJson = await parseMcpResponse<{
-    result: { tools: Array<{ name: string }> };
-  }>(listRes);
-  assert.deepEqual(
-    listJson.result.tools.map((t) => t.name),
-    ["orb_types", "orb_eval"],
-  );
-
-  const evalRes = await handleOrbsMcp(
-    new Request(mcpUrl, {
-      method: "POST",
-      headers: rpcHeaders,
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 2,
-        method: "tools/call",
-        params: {
-          name: "orb_eval",
-          arguments: {
-            code: "return (await orbs.fire.status()).feeds.length;",
-          },
-        },
-      }),
-    }),
-    hub,
-  );
-  assert.equal(evalRes.status, 200);
-  const evalJson = await parseMcpResponse<{
-    result: { structuredContent: { ok: boolean; value: number } };
-  }>(evalRes);
-  assert.equal(evalJson.result.structuredContent.ok, true);
-  assert.equal(typeof evalJson.result.structuredContent.value, "number");
 });

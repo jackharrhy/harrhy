@@ -193,27 +193,6 @@ test("1. Unauthenticated and non-operator signed-in DIDs are denied across /, /s
       },
     },
     {
-      label: "POST /mcp",
-      method: "POST",
-      path: "/mcp",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream",
-        Origin: "https://infra.harrhy.xyz",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/list",
-        params: {},
-      }),
-    },
-    {
-      label: "GET /mcp",
-      method: "GET",
-      path: "/mcp",
-    },
-    {
       label: "GET /v1/policy",
       method: "GET",
       path: "/v1/policy",

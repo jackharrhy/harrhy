@@ -104,7 +104,7 @@ export function createApiActions(
           coverage: plowRoutes.apiCoverage.href(),
           sources: plowRoutes.apiSources.href(),
           live_websocket: plowRoutes.live.href(),
-          mcp: plowRoutes.mcp.href(),
+          mcp: "https://api.harrhy.xyz/mcp",
         },
         docs: new URL(plowRoutes.apiIndex.href(), PLOW_ORIGIN).href,
         notice: PLOW_API_NOTICE,

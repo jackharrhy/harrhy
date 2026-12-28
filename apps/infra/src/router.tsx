@@ -26,7 +26,6 @@ import {
 } from "./auth.ts";
 import { parseTelemetryGear as parseGear } from "./gears.ts";
 import { getInfraOrbStub, type TelemetryEnv } from "./env.ts";
-import { createTelemetryMcpHandler } from "./mcp.ts";
 import { parseOtlpLogsPayload } from "./otlp.ts";
 import { createInfraRpcTarget } from "./rpc.ts";
 import { loadFireTally } from "./fire-tally.ts";
@@ -53,7 +52,6 @@ import {
 export const telemetryRoutes = route({
   healthz: get("/healthz"),
   ws: get("/ws"),
-  mcp: "/mcp",
   ingestLogs: post("/v1/logs"),
   ingestHost: post("/v1/host"),
   getPolicy: get("/v1/policy"),
@@ -432,12 +430,6 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         const auth = await verifyOperator(request, env);
         if (!auth.ok) return deniedJson(auth.reason);
         return getInfraOrbStub(env).fetch(request);
-      },
-
-      async mcp({ request }) {
-        const auth = await verifyMachineOrOperator(request, env);
-        if (!auth.ok) return deniedJson(auth.reason);
-        return createTelemetryMcpHandler(env).fetch(request);
       },
 
       async ingestLogs({ request }) {

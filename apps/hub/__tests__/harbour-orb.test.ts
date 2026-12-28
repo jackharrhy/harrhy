@@ -440,7 +440,7 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
     ),
   );
 
-  // @harrhy/mcp: tools/list and tools/call
+  // Code Mode 3.0 MCP: tools/list, search, and query
   const mcpHeaders = {
     "Content-Type": "application/json",
     Accept: "application/json, text/event-stream",
@@ -456,8 +456,8 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   assert.equal(listRes.status, 200);
   assert.equal(listRes.headers.get("Access-Control-Allow-Origin"), "*");
   const listText = await listRes.text();
-  assert.ok(listText.includes("list_jobs"));
-  assert.ok(listText.includes("list_entities"));
+  assert.ok(listText.includes('"search"'));
+  assert.ok(listText.includes('"query"'));
 
   const callRes = await router.fetch(
     new Request("https://siliconharbour.dev/mcp", {
@@ -467,7 +467,12 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
         jsonrpc: "2.0",
         id: 2,
         method: "tools/call",
-        params: { name: "list_jobs", arguments: { affiliation: "technl" } },
+        params: {
+          name: "query",
+          arguments: {
+            code: 'return await tools.siliconharbour.listJobs({ affiliation: "technl" });',
+          },
+        },
       }),
     }),
   );
@@ -738,7 +743,7 @@ test("Public Silicon Harbour SSR HTML routes render harbourTheme views without l
   assert.equal(apiHtmlRes.status, 200);
   const apiHtml = await apiHtmlRes.text();
   assert.ok(apiHtml.includes("MCP Server"));
-  assert.ok(apiHtml.includes("search_harbour"));
+  assert.ok(apiHtml.includes("query"));
 
   const feedRssRes = await router.fetch(
     new Request("https://siliconharbour.dev/feed.rss"),

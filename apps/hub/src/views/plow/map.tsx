@@ -127,7 +127,7 @@ function moreSection(sources: readonly PlowPublicSource[]): RemixNode {
           <Input
             id="plow-mcp-url"
             readOnly
-            value={plowRoutes.mcp.href()}
+            value={`${API_ORIGIN}/mcp`}
             aria-label="MCP server URL"
           />
           <Button id="plow-mcp-copy" type="button" variant="secondary">

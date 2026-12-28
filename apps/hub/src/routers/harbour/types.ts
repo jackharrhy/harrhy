@@ -68,6 +68,7 @@ export const harbourRoutes = route({
   sitemapXml: get("/sitemap.xml"),
   calendarIcs: get("/calendar.ics"),
   llmsTxt: get("/llms.txt"),
+  oauthProtectedResource: get("/.well-known/oauth-protected-resource"),
   apiIndex: get("/api"),
   mcp: "/mcp",
   apiJobs: get("/api/jobs"),
@@ -170,6 +171,7 @@ export interface HarbourManageClient extends HarbourReadClient {
     actorDid: string,
     payload: Record<string, unknown>,
   ): unknown;
+  runImportSourceNow?(sourceId: string, actorDid?: string): Promise<unknown>;
 }
 
 export type HarbourClient = HarbourReadClient | HarbourManageClient;

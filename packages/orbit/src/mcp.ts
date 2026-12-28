@@ -122,6 +122,49 @@ export function mcpJsonResult(
   };
 }
 
+/**
+ * Structured MCP error response that always propagates a safe message and a
+ * `request_id` instead of flattening failures into opaque `-32603` errors.
+ */
+export function mcpErrorResult(
+  message: string,
+  options?: {
+    requestId?: string;
+    extra?: Record<string, unknown>;
+  },
+): CallToolResult {
+  const requestId = options?.requestId?.trim() || crypto.randomUUID();
+  return mcpJsonResult(
+    {
+      error: message,
+      request_id: requestId,
+      ...options?.extra,
+    },
+    true,
+  );
+}
+
+/**
+ * Deterministic `3.0.0+<12-hex>` MCP server version string derived from the
+ * live tool/operation catalog so clients detect schema changes automatically.
+ */
+export function computeMcpCatalogVersion(seed: unknown): string {
+  const serialized = JSON.stringify(seed) ?? "";
+  let h1 = 0x811c9dc5;
+  let h2 = 0x050c5d1f;
+  for (let i = 0; i < serialized.length; i++) {
+    const c = serialized.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= c + (i & 0xff);
+    h2 = Math.imul(h2, 0x01000193);
+  }
+  const hex =
+    (h1 >>> 0).toString(16).padStart(8, "0") +
+    (h2 >>> 0).toString(16).padStart(8, "0").slice(0, 4);
+  return `3.0.0+${hex}`;
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)

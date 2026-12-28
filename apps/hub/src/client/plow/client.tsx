@@ -111,7 +111,7 @@ mountClientRoot(
       sources: boot.sources ?? [],
       types: boot.types ?? [],
       signup: new URLSearchParams(location.search).get("signup"),
-      mcpUrl: new URL("/mcp", location.origin).toString(),
+      mcpUrl: "https://api.harrhy.xyz/mcp",
       changelogOpen: location.hash === "#changelog",
     });
 

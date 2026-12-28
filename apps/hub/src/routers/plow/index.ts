@@ -26,7 +26,6 @@ import {
 import { resolveCoverageWindow } from "../../plow/query.ts";
 import { isPublicApiPath } from "./helpers.ts";
 import { createManageActions } from "./manage.tsx";
-import { createPlowMcpHandler } from "../../plow/mcp.ts";
 import { createPublicActions } from "./public.tsx";
 
 export {
@@ -63,7 +62,6 @@ export function createPlowRouter(
 ) {
   const now = options.now ?? Date.now;
   const fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
-  const mcpHandler = createPlowMcpHandler(client, now);
   const listsDeps = {
     lists: options.lists,
     resolveListsOrigin: (url: URL) =>
@@ -95,7 +93,7 @@ export function createPlowRouter(
   router.map(plowRoutes, {
     actions: {
       ...createManageActions(client, auth, listsDeps),
-      ...createPublicActions(client, mcpHandler, listsDeps, { now }),
+      ...createPublicActions(client, listsDeps, { now }),
       ...apiActions,
       async rpc({ request, url }) {
         const target = createPlowRpcTarget({

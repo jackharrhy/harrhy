@@ -616,55 +616,6 @@ test("ListsOrb delegation: /signup fans out selected lists, /confirm and /unsubs
   assert.match(await legacyUnsubRes.text(), /Unsubscribed/);
 });
 
-test("MCP exposes plows_near over the live board", async () => {
-  const { fetch, store } = await setup();
-  await store.ingestLive(
-    "st_johns",
-    [
-      {
-        vehicleId: "1",
-        description: "Near",
-        vehicleType: "SA PLOW TRUCK",
-        lng: -52.71,
-        lat: 47.56,
-        bearing: 0,
-        speed: null,
-        observedAt: NOW,
-      },
-      {
-        vehicleId: "2",
-        description: "Far",
-        vehicleType: "SA PLOW TRUCK",
-        lng: -57.9,
-        lat: 48.9,
-        bearing: 0,
-        speed: null,
-        observedAt: NOW,
-      },
-    ],
-    NOW,
-  );
-  const res = await fetch("/mcp", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: {
-        name: "plows_near",
-        arguments: { lat: 47.56, lng: -52.71, radius_km: 5 },
-      },
-    }),
-  });
-  const text = await res.text();
-  assert.match(text, /Near/);
-  assert.doesNotMatch(text, /Far/);
-});
-
 test("GET /replay serves the studio shell", async () => {
   const { fetch } = await setup();
   const res = await fetch("/replay?bbox=-52.72,47.55,-52.7,47.57");

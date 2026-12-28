@@ -528,111 +528,20 @@ test("/api/search rate limits per clientAddress using injected clock, sets no-st
   }
 });
 
-test("CORS preflight OPTIONS returns 204 across public API and /mcp, and MCP validates inputs & isolates failing sources", async () => {
+test("CORS preflight OPTIONS returns 204 across public API routes", async () => {
   const { fetch } = await setup();
 
   for (const path of [
     "/api",
     "/api/vehicles",
     "/api/search",
-    "/mcp",
     "/cameras/nl511%3A7/live.jpg",
     "/camera-frames/plow/cameras/nl511_7/2026-12-22/120000.jpg",
   ]) {
     const preflight = await fetch(path, { method: "OPTIONS" });
     assert.equal(preflight.status, 204, `OPTIONS ${path}`);
     assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), "*");
-    assert.match(
-      preflight.headers.get("Access-Control-Allow-Headers") ?? "",
-      /MCP-Protocol-Version/,
-    );
   }
-
-  const callMcp = (name: string, args: unknown) =>
-    fetch("/mcp", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name, arguments: args },
-      }),
-    });
-
-  // POST /mcp carries open CORS headers for browser MCP clients
-  const okMcp = await callMcp("plows_near", { lat: 47.56, lng: -52.71 });
-  assert.equal(okMcp.status, 200);
-  assert.equal(okMcp.headers.get("Access-Control-Allow-Origin"), "*");
-
-  // Invalid inputs (null/"" coercion traps, out-of-range lat/lng, NaN hours/radius) return clean MCP tool errors instead of crashing
-  for (const [tool, badArgs] of [
-    ["plows_near", { lat: null, lng: null }],
-    ["plows_near", { lat: "", lng: "" }],
-    ["plows_near", { lat: 999, lng: -52.71 }],
-    ["plows_near", { lat: 47.56, lng: -52.71, radius_km: "abc" }],
-    ["street_plowed_recently", { lat: 47.56, lng: -52.71, hours: "abc" }],
-    ["street_plowed_recently", { lat: 47.56, lng: -52.71, hours: 999 }],
-  ] as const) {
-    const res = await callMcp(tool, badArgs);
-    assert.equal(res.status, 200);
-    const text = await res.text();
-    assert.match(text, /"isError":true/, `${tool} ${JSON.stringify(badArgs)}`);
-  }
-
-  // street_plowed_recently survives one failing PlowSourceOrb and still reports passes from healthy sources
-  const base = await setup();
-  const router = createPlowRouter(
-    {
-      readLive: () => base.store.readLive(),
-      coverage: async (sourceId: string) => {
-        if (sourceId === "cbs") throw new Error("CBS DO unavailable");
-        if (sourceId === "st_johns") {
-          return [
-            {
-              sourceId: "st_johns",
-              vehicleId: "6819",
-              description: "SA PLOW TRUCK",
-              vehicleType: "SA PLOW TRUCK",
-              coordinates: [
-                [-52.71, 47.56],
-                [-52.7101, 47.5601],
-              ],
-              timestamps: [NOW - 60_000, NOW - 30_000],
-            },
-          ];
-        }
-        return [];
-      },
-    } as unknown as Parameters<typeof createPlowRouter>[0],
-    undefined,
-    { now: () => NOW },
-  );
-
-  const partialRes = await router.fetch(
-    new Request("https://plow.example/mcp", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 2,
-        method: "tools/call",
-        params: {
-          name: "street_plowed_recently",
-          arguments: { lat: 47.56, lng: -52.71, hours: 6 },
-        },
-      }),
-    }),
-  );
-  assert.equal(partialRes.status, 200);
-  const partialText = await partialRes.text();
-  assert.match(partialText, /\\"plowed\\":true/);
 });
 
 test("numeric & timestamp edge cases never 500, and 4xx/5xx/POST responses set Cache-Control: no-store", async () => {
