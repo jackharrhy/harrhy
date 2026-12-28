@@ -8,4 +8,5 @@ export * from "./news.tsx";
 export * from "./jobs.tsx";
 export * from "./job-submit.tsx";
 export * from "./static-pages.tsx";
+export * from "./api-docs.tsx";
 export * from "./entity-picker.tsx";

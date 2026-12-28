@@ -112,15 +112,21 @@ export function paginateItems<T>(
   return { slice, count: slice.length, total, nextLink };
 }
 
+const MAX_ECMASCRIPT_DATE_MS = 8_640_000_000_000_000;
+
 export function parseTimestamp(raw: string): number | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   if (/^\d+$/.test(trimmed)) {
     const n = Number(trimmed);
-    return Number.isSafeInteger(n) ? n : null;
+    return Number.isSafeInteger(n) && n >= 0 && n <= MAX_ECMASCRIPT_DATE_MS
+      ? n
+      : null;
   }
   const ms = Date.parse(trimmed);
-  return Number.isFinite(ms) ? ms : null;
+  return Number.isFinite(ms) && ms >= 0 && ms <= MAX_ECMASCRIPT_DATE_MS
+    ? ms
+    : null;
 }
 
 export function parseOptionalIntParam(

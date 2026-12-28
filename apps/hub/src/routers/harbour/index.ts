@@ -7,7 +7,14 @@ import {
   withCors,
 } from "@harrhy/orbit/http";
 import { createRouter } from "remix/router";
-import { getHarbourOrbStub, getSessionSecret, type HubEnv } from "../../env.ts";
+import {
+  getHarbourOrbStub,
+  getListsOrbStub,
+  getOperatorDid,
+  getSessionSecret,
+  hubCrossOriginGuard,
+  type HubEnv,
+} from "../../env.ts";
 import { buildSubdomainOrigin } from "../../host-routing.ts";
 import { fetchSiteAnalyticsFromTelemetry } from "../../telemetry-enrichment.ts";
 import { createApiActions } from "./api.ts";
@@ -44,6 +51,7 @@ export function createHarbourRouter(
         const response = await next();
         return isCorsRoute(ctx.url.pathname) ? withCors(response) : response;
       },
+      hubCrossOriginGuard.middleware,
     ],
     // Browsers get the site's 404 page (drawn by the hub); API clients get JSON.
     defaultHandler: ({ request }) =>
@@ -58,7 +66,7 @@ export function createHarbourRouter(
       ...createPortalActions(client, auth, sessionTools),
       ...createPublicActions(client, auth, options),
       ...createMcpActions(client, auth, options),
-      ...createApiActions(client),
+      ...createApiActions(client, options),
     },
   });
 
@@ -94,6 +102,9 @@ export function handleHarbourRequest(
         fetchSiteAnalyticsFromTelemetry(env, "siliconharbour", days),
       media,
       fetchStaticAsset: env.ASSETS ? (req) => env.ASSETS.fetch(req) : undefined,
+      lists: env.LISTS_ORBS ? getListsOrbStub(env) : undefined,
+      listsOrigin: buildSubdomainOrigin(publicUrl, env, "lists"),
+      operatorDid: getOperatorDid(env) ?? undefined,
     },
   ).fetch(routedRequest);
 }

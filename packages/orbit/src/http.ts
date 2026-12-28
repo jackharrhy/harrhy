@@ -12,7 +12,9 @@ export const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers":
-    "Content-Type, Authorization, Accept, Mcp-Session-Id, MCP-Protocol-Version",
+    "Content-Type, Authorization, Accept, If-None-Match, User-Agent, Mcp-Session-Id, MCP-Protocol-Version",
+  "Access-Control-Expose-Headers":
+    "ETag, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After, Mcp-Session-Id",
 };
 
 export function resolvePublicRequestUrl(request: Request): URL {

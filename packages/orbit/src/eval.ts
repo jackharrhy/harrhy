@@ -25,6 +25,8 @@ export interface OrbEvalOptions {
   readonly timeoutMs?: number;
   /** Max UTF-8 bytes for result + logs (clamped to 1024..4_000_000, default 1_000_000). */
   readonly maxOutputBytes?: number;
+  /** Max total orb operation invocations allowed in one execution. */
+  readonly maxOrbCalls?: number;
   /** Additional sandbox globals exposed alongside `orbs` (e.g. `api` in Code Mode MCP). */
   readonly extraGlobals?: Readonly<Record<string, unknown>>;
 }
@@ -134,6 +136,8 @@ function buildOpFn(
   op: OrbOperationDescriptor,
   allowWrite: boolean,
   onCall: () => void,
+  getOrbCalls: () => number,
+  maxOrbCalls?: number,
 ) {
   return Host.fn(
     async (args) => {
@@ -142,6 +146,12 @@ function buildOpFn(
           "WriteBlocked",
           `Operation "${target.key}.${op.name}" is mutating and blocked in read-only mode.`,
           ["Re-run with --write to allow mutating operations."],
+        );
+      }
+      if (maxOrbCalls !== undefined && getOrbCalls() >= maxOrbCalls) {
+        throw Host.fail(
+          "CallLimitExceeded",
+          `Exceeded max ${maxOrbCalls} orb calls in one execution.`,
         );
       }
       onCall();
@@ -157,6 +167,8 @@ function buildInstanceObject(
   instance: string,
   allowWrite: boolean,
   onCall: () => void,
+  getOrbCalls: () => number,
+  maxOrbCalls?: number,
 ): Record<string, unknown> {
   const handle: Record<string, unknown> = {
     help: Host.fn(() => describeOrbForHelp(target, instance), {
@@ -164,7 +176,15 @@ function buildInstanceObject(
     }),
   };
   for (const op of target.manifest.operations) {
-    handle[op.name] = buildOpFn(target, instance, op, allowWrite, onCall);
+    handle[op.name] = buildOpFn(
+      target,
+      instance,
+      op,
+      allowWrite,
+      onCall,
+      getOrbCalls,
+      maxOrbCalls,
+    );
   }
   return handle;
 }
@@ -174,6 +194,8 @@ function buildInstanceNamespace(
   instance: string,
   allowWrite: boolean,
   onCall: () => void,
+  getOrbCalls: () => number,
+  maxOrbCalls?: number,
 ) {
   const opsByName = new Map<string, OrbOperationDescriptor>();
   for (const op of target.manifest.operations) {
@@ -210,7 +232,15 @@ function buildInstanceNamespace(
         );
       }
 
-      return buildOpFn(target, instance, op, allowWrite, onCall);
+      return buildOpFn(
+        target,
+        instance,
+        op,
+        allowWrite,
+        onCall,
+        getOrbCalls,
+        maxOrbCalls,
+      );
     },
   });
 }
@@ -255,6 +285,13 @@ export async function evalOrbsScript(
 
   const startedAt = Date.now();
   let orbCalls = 0;
+  const maxOrbCalls =
+    typeof options.maxOrbCalls === "number" &&
+    Number.isFinite(options.maxOrbCalls) &&
+    options.maxOrbCalls >= 0
+      ? Math.floor(options.maxOrbCalls)
+      : undefined;
+  const getOrbCalls = () => orbCalls;
   const onCall = () => {
     orbCalls += 1;
   };
@@ -274,6 +311,8 @@ export async function evalOrbsScript(
         instance,
         allowWrite,
         onCall,
+        getOrbCalls,
+        maxOrbCalls,
       );
     } else {
       const allowed = new Set(target.instances);
@@ -309,7 +348,14 @@ export async function evalOrbsScript(
               ],
             );
           }
-          return buildInstanceObject(target, requested, allowWrite, onCall);
+          return buildInstanceObject(
+            target,
+            requested,
+            allowWrite,
+            onCall,
+            getOrbCalls,
+            maxOrbCalls,
+          );
         },
         {
           type: "sync",

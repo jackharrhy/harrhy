@@ -736,55 +736,6 @@ export const comingSoonBoxStyles = css({
   gap: space(0.5),
 });
 
-export const detailsCardStyles = css({
-  border: `1px solid color-mix(in oklab, ${tokens.border} 60%, transparent)`,
-  background: tokens.surface,
-  "&[open]": {
-    borderColor: tokens.border,
-  },
-});
-
-export const detailsSummaryStyles = css({
-  listStyle: "none",
-  cursor: "pointer",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: space(1.5),
-  padding: `${space(1.5)} ${space(2)}`,
-  fontWeight: 600,
-  fontSize: "0.95rem",
-  color: tokens.ink,
-  userSelect: "none",
-  "&::-webkit-details-marker": {
-    display: "none",
-  },
-  "&::after": {
-    content: '"+"',
-    fontSize: "1.125rem",
-    fontWeight: 400,
-    color: tokens.muted,
-    lineHeight: 1,
-    flexShrink: 0,
-  },
-  "details[open] > &::after": {
-    content: '"−"',
-  },
-  "&:hover": {
-    background: tokens.hoverSurface,
-  },
-});
-
-export const detailsBodyStyles = css({
-  padding: `0 ${space(2)} ${space(2)}`,
-  display: "flex",
-  flexDirection: "column",
-  gap: space(1.25),
-  color: tokens.muted,
-  fontSize: "0.9375rem",
-  lineHeight: 1.6,
-});
-
 export const proseHeadingStyles = css({
   margin: `${space(1.5)} 0 0`,
   fontSize: "1.25rem",
@@ -1180,35 +1131,5 @@ export const newsFallbackTileStyles = css({
   "@media (max-width: 600px)": {
     width: "100%",
     height: "6.5rem",
-  },
-});
-
-export const codePreStyles = css({
-  margin: 0,
-  padding: space(1.5),
-  background: tokens.elevated,
-  border: `1px solid color-mix(in oklab, ${tokens.border} 60%, transparent)`,
-  overflowX: "auto",
-  fontSize: "0.8125rem",
-  lineHeight: 1.55,
-  fontFamily: tokens.font.mono,
-  color: tokens.ink,
-});
-
-export const apiTableStyles = css({
-  width: "100%",
-  borderCollapse: "collapse",
-  fontSize: "0.875rem",
-  "& th": {
-    textAlign: "left",
-    padding: `${space(1)} ${space(1.5)} ${space(1)} 0`,
-    borderBottom: `1px solid ${tokens.border}`,
-    fontWeight: 600,
-    color: tokens.ink,
-  },
-  "& td": {
-    padding: `${space(1)} ${space(1.5)} ${space(1)} 0`,
-    borderBottom: `1px solid color-mix(in oklab, ${tokens.border} 40%, transparent)`,
-    verticalAlign: "top",
   },
 });

@@ -247,7 +247,7 @@ def allOrbs : List OrbSpec :=
       sqliteScope := "singleton DO SQLite"
       doc := "Unified mailing list hub for double opt-in subscriptions, deduplicated subscribers, campaigns, and Nightmail audience sync."
       tables := Lists.tableSpecs ++ Orbit.tableSpecs
-      relations := Orbit.relations }
+      relations := Lists.relations ++ Orbit.relations }
   , { nodeId := "do:FireOrbObject", telemetryId := "fire", label := "FireOrb (Blocklists, Tripwire Bans, Allow List)"
       className := "FireOrbObject", binding := "FIRE_ORBS", worker := "hub", tsModule := "./orbs/fire/index.ts"
       instancing := .singleton "fire", stubFn := some "getFireOrbStub"
@@ -303,7 +303,7 @@ def allSchemas : List DomainSchema :=
   , { id := "ferries", sourceModule := "Ferries", tables := Ferries.ferriesTableSpecs, relations := Ferries.ferriesRelations }
   , { id := "fire", sourceModule := "Fire", tables := Fire.tableSpecs, relations := Fire.relations }
   , { id := "fourm", sourceModule := "Fourm", tables := Fourm.tableSpecs, relations := Fourm.relations }
-  , { id := "lists", sourceModule := "Lists", tables := Lists.tableSpecs, relations := [] }
+  , { id := "lists", sourceModule := "Lists", tables := Lists.tableSpecs, relations := Lists.relations }
   , { id := "artbin", sourceModule := "Artbin", tables := Artbin.tableSpecs, relations := Artbin.relations }
   ]
 

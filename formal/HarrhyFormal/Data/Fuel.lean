@@ -27,7 +27,7 @@ def fuelPricesSpec : TableSpec :=
     pk := ["effective_date", "product_id"]
     indexes :=
       [ { name := "idx_fuel_prices_observed", columns := ["observed_at"] }
-      , { name := "idx_fuel_prices_date", columns := ["effective_date"] } ] }
+      , { name := "idx_fuel_prices_product_obs", columns := ["product_id", "observed_at"] } ] }
 
 /-- Tables owned by the singleton `FuelOrb`. -/
 def fuelTableSpecs : List TableSpec :=

@@ -1,4 +1,15 @@
-import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  lt,
+  lte,
+  sql,
+} from "drizzle-orm";
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import type { TelemetryEventRow } from "./otlp.ts";
 import {
@@ -119,6 +130,26 @@ export interface BackfillIssuesResult {
 const MAX_SAMPLE_TRACES = 5;
 const REGRESSION_GRACE_MS = 60_000;
 const COMPACT_KEEP_SAMPLES = 5;
+const COMPACT_CANDIDATE_LIMIT = 10_000;
+const BACKFILL_CHUNK_SIZE = 5_000;
+const MAX_NOTE_LENGTH = 4_000;
+const COMMIT_SHA_RE = /^[0-9a-f]{7,40}$/i;
+const rowidCol = sql<number>`rowid`;
+
+function normalizeCommitSha(raw: string | undefined): string | null {
+  const clean = raw?.trim() || "";
+  if (!clean) return null;
+  if (!COMMIT_SHA_RE.test(clean)) {
+    throw new Error(
+      `Invalid commit SHA "${clean.slice(0, 64)}" (expected 7-40 hex characters)`,
+    );
+  }
+  return clean;
+}
+
+function clampNoteText(raw: string): string {
+  return raw.trim().slice(0, MAX_NOTE_LENGTH);
+}
 
 const UUID_RE =
   /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
@@ -251,6 +282,7 @@ type InfraDb = DrizzleSqliteDODatabase<typeof telemetrySchema>;
 export function createErrorIssuesStore(
   db: InfraDb,
   ensureMigrated: () => Promise<void>,
+  getLastArchivedRowid: () => number,
 ) {
   function recordErrorEvent(ev: TelemetryEventRow, now = Date.now()): void {
     if (ev.outcome !== "error") return;
@@ -363,13 +395,19 @@ export function createErrorIssuesStore(
       .get();
     if (exact) return exact.fingerprint;
 
-    // Allow short prefix match (e.g. `4a8f12c9` or `err_4a8f`)
+    // Allow short prefix match (e.g. `4a8f12c9` or `err_4a8f`) via indexed range scan
     const prefix = clean.startsWith("err_") ? clean : `err_${clean}`;
     const candidates = db
       .select({ fingerprint: errorIssues.fingerprint })
       .from(errorIssues)
-      .all()
-      .filter((r) => r.fingerprint.startsWith(prefix));
+      .where(
+        and(
+          gte(errorIssues.fingerprint, prefix),
+          lt(errorIssues.fingerprint, `${prefix}\uffff`),
+        ),
+      )
+      .limit(50)
+      .all();
     if (candidates.length === 1) return candidates[0]!.fingerprint;
     if (candidates.length > 1) {
       throw new Error(
@@ -385,6 +423,7 @@ export function createErrorIssuesStore(
     authorDid = "",
     now = Date.now(),
   ): { compactedEvents: number; keptSampleEvents: number } {
+    const lastArchivedRowid = getLastArchivedRowid();
     const candidates = db
       .select({
         id: telemetryEvents.id,
@@ -403,9 +442,11 @@ export function createErrorIssuesStore(
           eq(telemetryEvents.event_kind, issue.event_kind),
           eq(telemetryEvents.operation, issue.operation),
           eq(telemetryEvents.error_type, issue.error_type),
+          lte(rowidCol, lastArchivedRowid),
         ),
       )
       .orderBy(asc(telemetryEvents.ts))
+      .limit(COMPACT_CANDIDATE_LIMIT)
       .all();
 
     const matchingIds: string[] = [];
@@ -571,7 +612,7 @@ export function createErrorIssuesStore(
     }
 
     const now = Date.now();
-    const commitSha = input.commitSha?.trim() || null;
+    const commitSha = normalizeCommitSha(input.commitSha);
     const resolvedAt =
       input.status === "resolved"
         ? now
@@ -596,7 +637,7 @@ export function createErrorIssuesStore(
       .run();
 
     const noteText =
-      input.note?.trim() ||
+      (input.note ? clampNoteText(input.note) : "") ||
       (commitSha
         ? `Status -> ${input.status} (commit ${commitSha})`
         : `Status -> ${input.status}`);
@@ -654,6 +695,7 @@ export function createErrorIssuesStore(
         "Bulk triage requires at least one filter (--match, --service, or --operation)",
       );
     }
+    const validatedCommitSha = normalizeCommitSha(input.commitSha);
 
     const candidates = db
       .select()
@@ -692,7 +734,7 @@ export function createErrorIssuesStore(
         fingerprint: row.fingerprint,
         status: input.status,
         note: input.note,
-        commitSha: input.commitSha,
+        commitSha: validatedCommitSha ?? undefined,
         authorDid: input.authorDid,
         compact: input.compact,
       });
@@ -717,13 +759,13 @@ export function createErrorIssuesStore(
     if (!fp) {
       throw new Error(`Issue not found: ${input.fingerprint}`);
     }
-    const body = input.body.trim();
+    const body = clampNoteText(input.body);
     if (!body) {
       throw new Error("Note body cannot be empty");
     }
     const now = Date.now();
     const id = crypto.randomUUID();
-    const commitSha = input.commitSha?.trim() || null;
+    const commitSha = normalizeCommitSha(input.commitSha);
     const authorDid = input.authorDid?.trim() || "operator";
 
     db.insert(errorIssueNotes)
@@ -758,26 +800,6 @@ export function createErrorIssuesStore(
     sinceMs?: number,
   ): Promise<BackfillIssuesResult> {
     await ensureMigrated();
-    const conds = [eq(telemetryEvents.outcome, "error")];
-    if (sinceMs !== undefined && Number.isFinite(sinceMs)) {
-      conds.push(gte(telemetryEvents.ts, sinceMs));
-    }
-    const rows = db
-      .select({
-        ts: telemetryEvents.ts,
-        service: telemetryEvents.service,
-        event_kind: telemetryEvents.event_kind,
-        operation: telemetryEvents.operation,
-        error_type: telemetryEvents.error_type,
-        error_message: telemetryEvents.error_message,
-        trace_id: telemetryEvents.trace_id,
-        http_route: telemetryEvents.http_route,
-        http_status: telemetryEvents.http_status,
-      })
-      .from(telemetryEvents)
-      .where(and(...conds))
-      .orderBy(asc(telemetryEvents.ts))
-      .all();
 
     interface GroupAcc {
       fingerprint: string;
@@ -794,45 +816,86 @@ export function createErrorIssuesStore(
     }
 
     const groups = new Map<string, GroupAcc>();
-    for (const row of rows) {
-      const { fingerprint, normalizedMessage } = computeErrorFingerprint(row);
-      const sampleMessage = (
-        row.error_message ||
-        row.error_type ||
-        row.operation ||
-        ""
-      )
-        .split(/\r?\n/, 1)[0]!
-        .trim()
-        .slice(0, 300);
-      const trace: ErrorIssueSampleTrace = {
-        trace_id: row.trace_id,
-        ts: row.ts,
-        route: row.http_route || row.operation,
-        http_status: row.http_status,
-      };
-      const cur = groups.get(fingerprint);
-      if (!cur) {
-        groups.set(fingerprint, {
-          fingerprint,
-          service: row.service,
-          event_kind: row.event_kind,
-          operation: row.operation,
-          error_type: row.error_type,
-          normalized_message: normalizedMessage,
-          sample_message: sampleMessage,
-          sample_traces: trace.trace_id ? [trace] : [],
-          count: 1,
-          first_seen_at: row.ts,
-          last_seen_at: row.ts,
-        });
-      } else {
-        cur.count += 1;
-        cur.first_seen_at = Math.min(cur.first_seen_at, row.ts);
-        cur.last_seen_at = Math.max(cur.last_seen_at, row.ts);
-        if (sampleMessage) cur.sample_message = sampleMessage;
-        cur.sample_traces = mergeSampleTraces(cur.sample_traces, trace);
+    let cursorRowid = 0;
+    let scannedEvents = 0;
+
+    while (true) {
+      const conds = [
+        eq(telemetryEvents.outcome, "error"),
+        gt(rowidCol, cursorRowid),
+      ];
+      if (sinceMs !== undefined && Number.isFinite(sinceMs)) {
+        conds.push(gte(telemetryEvents.ts, sinceMs));
       }
+      const rows = db
+        .select({
+          rowid: rowidCol,
+          ts: telemetryEvents.ts,
+          service: telemetryEvents.service,
+          event_kind: telemetryEvents.event_kind,
+          operation: telemetryEvents.operation,
+          error_type: telemetryEvents.error_type,
+          error_message: telemetryEvents.error_message,
+          trace_id: telemetryEvents.trace_id,
+          http_route: telemetryEvents.http_route,
+          http_status: telemetryEvents.http_status,
+        })
+        .from(telemetryEvents)
+        .where(and(...conds))
+        .orderBy(asc(rowidCol))
+        .limit(BACKFILL_CHUNK_SIZE)
+        .all();
+
+      if (rows.length === 0) break;
+      scannedEvents += rows.length;
+      cursorRowid = rows[rows.length - 1]!.rowid;
+
+      for (const row of rows) {
+        const { fingerprint, normalizedMessage } = computeErrorFingerprint(row);
+        const sampleMessage = (
+          row.error_message ||
+          row.error_type ||
+          row.operation ||
+          ""
+        )
+          .split(/\r?\n/, 1)[0]!
+          .trim()
+          .slice(0, 300);
+        const trace: ErrorIssueSampleTrace = {
+          trace_id: row.trace_id,
+          ts: row.ts,
+          route: row.http_route || row.operation,
+          http_status: row.http_status,
+        };
+        const cur = groups.get(fingerprint);
+        if (!cur) {
+          groups.set(fingerprint, {
+            fingerprint,
+            service: row.service,
+            event_kind: row.event_kind,
+            operation: row.operation,
+            error_type: row.error_type,
+            normalized_message: normalizedMessage,
+            sample_message: sampleMessage,
+            sample_traces: trace.trace_id ? [trace] : [],
+            count: 1,
+            first_seen_at: row.ts,
+            last_seen_at: row.ts,
+          });
+        } else {
+          cur.count += 1;
+          cur.first_seen_at = Math.min(cur.first_seen_at, row.ts);
+          if (row.ts >= cur.last_seen_at) {
+            cur.last_seen_at = row.ts;
+            if (sampleMessage) cur.sample_message = sampleMessage;
+          } else if (!cur.sample_message && sampleMessage) {
+            cur.sample_message = sampleMessage;
+          }
+          cur.sample_traces = mergeSampleTraces(cur.sample_traces, trace);
+        }
+      }
+
+      if (rows.length < BACKFILL_CHUNK_SIZE) break;
     }
 
     const now = Date.now();
@@ -884,7 +947,7 @@ export function createErrorIssuesStore(
     }
 
     return {
-      scannedEvents: rows.length,
+      scannedEvents,
       issuesTouched: groups.size,
     };
   }

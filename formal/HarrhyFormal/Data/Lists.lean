@@ -90,6 +90,22 @@ def tableSpecs : List TableSpec :=
       pk := ["audit_id"] }
   ]
 
+/-- Typed intra-Orb relationships for `ListsOrb`. -/
+def relations : List TableRelSpec :=
+  [ { fromTable := "list_subscriptions", fromCol := "list_id"
+      toTable := "lists", toCol := "list_id"
+      label := "subscribes_to_list", cardinality := .oneToMany, enforcedFk := true }
+  , { fromTable := "list_subscriptions", fromCol := "subscriber_id"
+      toTable := "list_subscribers", toCol := "subscriber_id"
+      label := "held_by_subscriber", cardinality := .oneToMany, enforcedFk := true }
+  , { fromTable := "list_campaigns", fromCol := "list_id"
+      toTable := "lists", toCol := "list_id"
+      label := "sent_to_list", cardinality := .oneToMany, enforcedFk := true }
+  , { fromTable := "list_audit_log", fromCol := "list_id"
+      toTable := "lists", toCol := "list_id"
+      label := "audits_list", cardinality := .oneToMany, enforcedFk := false }
+  ]
+
 /-- Canonical Zanzibar ReBAC model for `ListsOrb` (`lists.harrhy.xyz`). -/
 def listsModel : ModelSpec :=
   [ { objType := "system", rel := "admin", rewrite := .direct }

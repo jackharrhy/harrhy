@@ -34,6 +34,7 @@ const PUBLIC_MAX_TIMEOUT_MS = 15_000;
 const AUTHED_MAX_TIMEOUT_MS = 30_000;
 const PUBLIC_MAX_OUTPUT_BYTES = 256_000;
 const AUTHED_MAX_OUTPUT_BYTES = 1_000_000;
+const MAX_API_RESPONSE_BYTES = 2 * 1024 * 1024;
 
 export type McpAuthContext =
   | { readonly mode: "public" }
@@ -226,11 +227,67 @@ function filterOrbTargetsForQuery(
     .filter((t): t is OrbEvalTarget => t !== null);
 }
 
+async function readBoundedText(
+  res: Response,
+  maxBytes: number,
+): Promise<string> {
+  const contentLength = res.headers.get("Content-Length");
+  if (contentLength !== null) {
+    const declared = Number(contentLength);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await res.body?.cancel().catch(() => {});
+      throw Host.fail(
+        "ResponseTooLarge",
+        `API response exceeds ${maxBytes} byte limit.`,
+      );
+    }
+  }
+  if (!res.body) {
+    const text = await res.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      throw Host.fail(
+        "ResponseTooLarge",
+        `API response exceeds ${maxBytes} byte limit.`,
+      );
+    }
+    return text;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw Host.fail(
+          "ResponseTooLarge",
+          `API response exceeds ${maxBytes} byte limit.`,
+        );
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
+}
+
 async function fetchPublicGetValue(
   origin: string,
   dispatchGet: (request: Request) => Promise<Response>,
   rawPath: string,
   query?: Record<string, unknown>,
+  forwardedHeaders?: Readonly<Record<string, string>>,
 ): Promise<unknown> {
   const trimmed = rawPath.trim();
   if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
@@ -278,6 +335,7 @@ async function fetchPublicGetValue(
     new Request(target.href, {
       method: "GET",
       headers: {
+        ...forwardedHeaders,
         "User-Agent": MCP_INTERNAL_UA,
         Accept: "application/json",
       },
@@ -299,7 +357,7 @@ async function fetchPublicGetValue(
     };
   }
 
-  const text = await res.text();
+  const text = await readBoundedText(res, MAX_API_RESPONSE_BYTES);
   try {
     const data: unknown = JSON.parse(text);
     if (res.status >= 400) {
@@ -369,10 +427,18 @@ export async function buildSingletonOrbEvalTarget(
 
   const manifest: OrbManifest =
     auth.mode === "public"
-      ? {
-          ...rawManifest,
-          operations: rawManifest.operations.filter((op) => op.readOnly),
-        }
+      ? (() => {
+          const publicReadOps = rawManifest.operations.filter(
+            (op) => op.readOnly && op.public === true,
+          );
+          return {
+            ...rawManifest,
+            operations:
+              publicReadOps.length > 0
+                ? publicReadOps
+                : rawManifest.operations.filter((op) => op.readOnly),
+          };
+        })()
       : rawManifest;
 
   return {
@@ -421,7 +487,10 @@ export function createCodeModeMcpHandler(opts: CodeModeMcpOptions) {
   const allEndpoints = opts.endpoints ?? [];
   const allDomains = [...new Set(allEndpoints.map((e) => e.domain))];
 
-  function buildHandlerForAuth(auth: McpAuthContext) {
+  function buildHandlerForAuth(
+    auth: McpAuthContext,
+    forwardedHeaders: Readonly<Record<string, string>>,
+  ) {
     const isAuthed = auth.mode !== "public";
     return createNativeHandler(
       () => {
@@ -548,6 +617,7 @@ export function createCodeModeMcpHandler(opts: CodeModeMcpOptions) {
                         query && typeof query === "object"
                           ? (query as Record<string, unknown>)
                           : undefined,
+                        forwardedHeaders,
                       );
                     },
                     { type: "async" },
@@ -587,6 +657,9 @@ export function createCodeModeMcpHandler(opts: CodeModeMcpOptions) {
                   maxOutputBytes: isAuthed
                     ? AUTHED_MAX_OUTPUT_BYTES
                     : PUBLIC_MAX_OUTPUT_BYTES,
+                  maxOrbCalls: isAuthed
+                    ? AUTHED_MAX_API_CALLS
+                    : PUBLIC_MAX_API_CALLS,
                   ...(Object.keys(extraGlobals).length > 0
                     ? { extraGlobals }
                     : {}),
@@ -629,8 +702,6 @@ export function createCodeModeMcpHandler(opts: CodeModeMcpOptions) {
     );
   }
 
-  const publicHandler = buildHandlerForAuth({ mode: "public" });
-
   return {
     version,
     async fetch(request: Request): Promise<Response> {
@@ -642,8 +713,12 @@ export function createCodeModeMcpHandler(opts: CodeModeMcpOptions) {
           auth = { mode: "public" };
         }
       }
-      const handler =
-        auth.mode === "public" ? publicHandler : buildHandlerForAuth(auth);
+      const forwardedHeaders: Record<string, string> = {};
+      const cfIp = request.headers.get("CF-Connecting-IP")?.trim();
+      if (cfIp) forwardedHeaders["CF-Connecting-IP"] = cfIp;
+      const xff = request.headers.get("X-Forwarded-For")?.trim();
+      if (xff) forwardedHeaders["X-Forwarded-For"] = xff;
+      const handler = buildHandlerForAuth(auth, forwardedHeaders);
       return handler.fetch(request);
     },
   };

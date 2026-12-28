@@ -71,6 +71,7 @@ export const harbourRoutes = route({
   llmsTxt: get("/llms.txt"),
   oauthProtectedResource: get("/.well-known/oauth-protected-resource"),
   apiIndex: get("/api"),
+  apiNotify: post("/api/notify"),
   mcp: "/mcp",
   apiJobs: get("/api/jobs"),
   apiJobDetail: get("/api/jobs/:id"),
@@ -196,6 +197,7 @@ export interface HarbourAuthDeps {
 }
 
 import type { HarbourMediaAsset } from "../../orbs/harbour/store/types.ts";
+import type { SubscribeInput } from "../../orbs/lists/store.ts";
 
 export interface HarbourMediaDeps {
   get(key: string): Promise<{
@@ -211,11 +213,39 @@ export interface HarbourMediaDeps {
   delete(key: string): Promise<void>;
 }
 
+interface HarbourListsClient {
+  getList(listId: string): unknown;
+  upsertList(
+    actorDid: string,
+    input: {
+      listId: string;
+      name: string;
+      description?: string;
+      fromEmail: string;
+      fromName: string;
+      publicSignup?: boolean;
+    },
+  ): unknown;
+  subscribe(
+    listId: string,
+    input: SubscribeInput,
+  ):
+    | Promise<{
+        status: "check_email" | "confirmed" | "skipped_unsubscribed";
+      }>
+    | {
+        status: "check_email" | "confirmed" | "skipped_unsubscribed";
+      };
+}
+
 export interface HarbourRouterOptions {
   onMcpTelemetry?: (event: McpTelemetryEvent) => void;
   fetchAnalytics?: (days?: number) => Promise<AnalyticsSummaryData | null>;
   media?: HarbourMediaDeps;
   fetchStaticAsset?: (request: Request) => Promise<Response>;
+  lists?: HarbourListsClient;
+  listsOrigin?: string;
+  operatorDid?: string;
 }
 
 export interface HarbourManageSessionTools {

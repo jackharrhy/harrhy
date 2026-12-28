@@ -24,7 +24,10 @@ export const fuelPrices = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.effective_date, table.product_id] }),
     index("idx_fuel_prices_observed").on(table.observed_at),
-    index("idx_fuel_prices_date").on(table.effective_date),
+    index("idx_fuel_prices_product_obs").on(
+      table.product_id,
+      table.observed_at,
+    ),
   ],
 );
 

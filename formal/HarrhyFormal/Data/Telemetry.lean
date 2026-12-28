@@ -65,6 +65,7 @@ def telemetryEventsSpec : TableSpec :=
       , { name := "idx_telemetry_status_ts", columns := ["http_status", "ts"] }
       , { name := "idx_telemetry_trace", columns := ["trace_id", "ts"] }
       , { name := "idx_telemetry_service_outcome", columns := ["service", "outcome", "ts"] }
+      , { name := "idx_telemetry_error_group", columns := ["outcome", "service", "operation", "error_type", "ts"] }
       ] }
 
 def telemetryArchivesSpec : TableSpec :=
@@ -252,7 +253,7 @@ def relations : List TableRelSpec :=
       label := "increments_daily_uniques", cardinality := .manyToMany, enforcedFk := false }
   , { fromTable := "error_issue_notes", fromCol := "fingerprint"
       toTable := "error_issues", toCol := "fingerprint"
-      label := "annotates_issue", cardinality := .oneToMany, enforcedFk := false }
+      label := "annotates_issue", cardinality := .oneToMany, enforcedFk := true }
   ]
 
 end HarrhyFormal.Data.Telemetry

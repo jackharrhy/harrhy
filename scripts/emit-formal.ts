@@ -99,6 +99,7 @@ const MACHINE_TARGETS: Readonly<Record<string, string>> = {
   HarbourJob: "apps/hub/src/orbs/harbour-job.machine.gen.ts",
   TeaCMSPage: "packages/teacms/src/page-visibility.machine.gen.ts",
   TelemetryGear: "apps/infra/src/gear.machine.gen.ts",
+  ErrorIssue: "apps/infra/src/error-issue.machine.gen.ts",
   PlowSourceHealth: "apps/hub/src/orbs/plow-source-health.machine.gen.ts",
   PlowSubscriber: "apps/hub/src/orbs/plow-subscriber.machine.gen.ts",
   PlowCampaign: "apps/hub/src/orbs/plow-campaign.machine.gen.ts",

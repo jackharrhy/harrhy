@@ -727,15 +727,17 @@ function buildEventWhere(filters: TelemetryQueryFilters): SQL | undefined {
       : eq(telemetryEvents.peer_service, peerService);
     if (orbCond) clauses.push(orbCond);
   }
-  if (filters.q?.trim()) {
-    const pattern = `%${filters.q.trim()}%`;
+  const trimmedQ = filters.q?.trim().slice(0, 120);
+  if (trimmedQ) {
+    const escapedQ = trimmedQ.replace(/[\\%_]/g, "\\$&");
+    const pattern = `%${escapedQ}%`;
     const searchCond = or(
-      like(telemetryEvents.operation, pattern),
-      like(telemetryEvents.error_message, pattern),
-      like(telemetryEvents.http_route, pattern),
-      like(telemetryEvents.actor_did, pattern),
-      like(telemetryEvents.peer_service, pattern),
-      like(telemetryEvents.raw_json, pattern),
+      sql`${telemetryEvents.operation} LIKE ${pattern} ESCAPE '\\'`,
+      sql`${telemetryEvents.error_message} LIKE ${pattern} ESCAPE '\\'`,
+      sql`${telemetryEvents.http_route} LIKE ${pattern} ESCAPE '\\'`,
+      sql`${telemetryEvents.actor_did} LIKE ${pattern} ESCAPE '\\'`,
+      sql`${telemetryEvents.peer_service} LIKE ${pattern} ESCAPE '\\'`,
+      sql`${telemetryEvents.raw_json} LIKE ${pattern} ESCAPE '\\'`,
     );
     if (searchCond) clauses.push(searchCond);
   }
@@ -760,8 +762,10 @@ export function createTelemetryStore<TPrincipal = unknown>(
   },
 ) {
   const db = runtime.db;
-  const issuesStore = createErrorIssuesStore(db, () =>
-    runtime.ensureMigrated(),
+  const issuesStore = createErrorIssuesStore(
+    db,
+    () => runtime.ensureMigrated(),
+    getLastArchivedRowid,
   );
   let inFlightFlush: Promise<TelemetryFlushResult> | null = null;
   const defaultGear: TelemetryGear =

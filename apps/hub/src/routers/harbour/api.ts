@@ -1,6 +1,10 @@
+import { z } from "@harrhy/orbit";
 import { jsonResponse } from "@harrhy/orbit/http";
+import { brandOrigin } from "../../brand.ts";
 import { HARBOUR_OPERATIONS } from "../../orbs/harbour-ops.gen.ts";
 import type { EnrichedHarbourEntity } from "../../orbs/harbour/store/index.ts";
+import { ListsError } from "../../orbs/lists/store.ts";
+import { checkRateLimit, clientRateLimitKey } from "../../shared/rate-limit.ts";
 import {
   capSearchQuery,
   paginateItems,
@@ -8,7 +12,27 @@ import {
   parsePaginationParams,
   resolveAffiliationParam,
 } from "./helpers.ts";
-import type { HarbourActions, HarbourClient } from "./types.ts";
+import type {
+  HarbourActions,
+  HarbourClient,
+  HarbourRouterOptions,
+} from "./types.ts";
+
+const notifyEmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email().max(254));
+
+const VALID_HARBOUR_API_DOMAINS = new Map<string, string>([
+  ["mcp", "Code Mode MCP"],
+  ["jobs", "Jobs"],
+  ["directory", "Directory"],
+  ["events", "Events"],
+  ["news", "News"],
+  ["feeds", "Feeds"],
+  ["all", "Silicon Harbour API"],
+]);
 
 async function listEntitiesResponse(
   client: HarbourClient,
@@ -95,8 +119,10 @@ async function entityDetailJsonResponse(
 
 export function createApiActions(
   client: HarbourClient,
+  options?: HarbourRouterOptions,
 ): Pick<
   HarbourActions,
+  | "apiNotify"
   | "apiJobs"
   | "apiJobDetail"
   | "apiEntities"
@@ -123,6 +149,88 @@ export function createApiActions(
   | "apiOperations"
 > {
   return {
+    async apiNotify({ request, url }) {
+      const limit = checkRateLimit(
+        clientRateLimitKey(request, "harbour-api-notify"),
+        10,
+        60_000,
+      );
+      if (!limit.allowed) {
+        return jsonResponse(
+          { error: "Too many requests. Try again in a minute." },
+          429,
+          "no-store",
+        );
+      }
+      const body = (await request.json().catch(() => null)) as Record<
+        string,
+        unknown
+      > | null;
+      const domain =
+        typeof body?.domain === "string"
+          ? body.domain.trim().toLowerCase()
+          : "all";
+      const domainTitle = VALID_HARBOUR_API_DOMAINS.get(domain);
+      if (!domainTitle) {
+        return jsonResponse({ error: "Unknown API section." }, 400, "no-store");
+      }
+      const rawEmail = typeof body?.email === "string" ? body.email : "";
+      const project =
+        typeof body?.project === "string"
+          ? body.project.trim().slice(0, 200)
+          : "";
+      const parsedEmail = notifyEmailSchema.safeParse(rawEmail);
+      if (!parsedEmail.success) {
+        return jsonResponse(
+          { error: "Enter a valid email address." },
+          400,
+          "no-store",
+        );
+      }
+      if (!options?.lists || !options.operatorDid) {
+        return jsonResponse(
+          { error: "Notifications are not configured on this server." },
+          503,
+          "no-store",
+        );
+      }
+      const listId = `harbour-api-${domain}`;
+      try {
+        const existing = await options.lists.getList(listId);
+        if (!existing) {
+          await options.lists.upsertList(options.operatorDid, {
+            listId,
+            name: `Silicon Harbour API · ${domainTitle}`,
+            description: `Breaking-change notices for siliconharbour.dev ${domainTitle} API.`,
+            fromEmail: "lists@harrhy.xyz",
+            fromName: "Silicon Harbour API",
+            publicSignup: true,
+          });
+        }
+        const confirmBaseUrl =
+          options.listsOrigin?.replace(/\/+$/, "") ||
+          brandOrigin("hub:lists", url);
+        const result = await options.lists.subscribe(listId, {
+          email: parsedEmail.data,
+          name: project || null,
+          note: project ? `Project: ${project}` : null,
+          metadata: { domain, ...(project ? { project } : {}) },
+          consentSource: `siliconharbour.dev/api (${domain})`,
+          confirmBaseUrl,
+        });
+        return jsonResponse(
+          { ok: true, status: result.status, domain, list_id: listId },
+          200,
+          "no-store",
+        );
+      } catch (err) {
+        const status = err instanceof ListsError ? err.status : 500;
+        const message =
+          err instanceof Error ? err.message : "Could not save subscription.";
+        return jsonResponse({ error: message }, status, "no-store");
+      }
+    },
+
     async apiJobs({ url }) {
       const sp = url.searchParams;
       const page = parsePaginationParams(sp, 20, 100);

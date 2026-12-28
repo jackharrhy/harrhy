@@ -838,6 +838,7 @@ export const MACHINE_DRT_SUITES: readonly MachineDrtSuite<
   | "PlowSubscriber"
   | "PlowCampaign"
   | "Camera"
+  | "ErrorIssue"
 >[] = [
   {
     vectors: [
@@ -1588,6 +1589,131 @@ export const MACHINE_DRT_SUITES: readonly MachineDrtSuite<
       },
     ],
     machine: "Camera",
+  },
+  {
+    vectors: [
+      {
+        state: "open",
+        expected: "acknowledged",
+        event: "acknowledge",
+      },
+      {
+        state: "open",
+        expected: "resolved",
+        event: "resolve",
+      },
+      {
+        state: "open",
+        expected: "ignored",
+        event: "ignore",
+      },
+      {
+        state: "open",
+        expected: "open",
+        event: "reopen",
+      },
+      {
+        state: "open",
+        expected: "open",
+        event: "error_seen",
+      },
+      {
+        state: "open",
+        expected: "open",
+        event: "error_seen_after_grace",
+      },
+      {
+        state: "acknowledged",
+        expected: "acknowledged",
+        event: "acknowledge",
+      },
+      {
+        state: "acknowledged",
+        expected: "resolved",
+        event: "resolve",
+      },
+      {
+        state: "acknowledged",
+        expected: "ignored",
+        event: "ignore",
+      },
+      {
+        state: "acknowledged",
+        expected: "open",
+        event: "reopen",
+      },
+      {
+        state: "acknowledged",
+        expected: "acknowledged",
+        event: "error_seen",
+      },
+      {
+        state: "acknowledged",
+        expected: "acknowledged",
+        event: "error_seen_after_grace",
+      },
+      {
+        state: "resolved",
+        expected: "acknowledged",
+        event: "acknowledge",
+      },
+      {
+        state: "resolved",
+        expected: "resolved",
+        event: "resolve",
+      },
+      {
+        state: "resolved",
+        expected: "ignored",
+        event: "ignore",
+      },
+      {
+        state: "resolved",
+        expected: "open",
+        event: "reopen",
+      },
+      {
+        state: "resolved",
+        expected: "resolved",
+        event: "error_seen",
+      },
+      {
+        state: "resolved",
+        expected: "open",
+        event: "error_seen_after_grace",
+      },
+      {
+        state: "ignored",
+        expected: "acknowledged",
+        event: "acknowledge",
+      },
+      {
+        state: "ignored",
+        expected: "resolved",
+        event: "resolve",
+      },
+      {
+        state: "ignored",
+        expected: "ignored",
+        event: "ignore",
+      },
+      {
+        state: "ignored",
+        expected: "open",
+        event: "reopen",
+      },
+      {
+        state: "ignored",
+        expected: "ignored",
+        event: "error_seen",
+      },
+      {
+        state: "ignored",
+        expected: "ignored",
+        event: "error_seen_after_grace",
+      },
+    ],
+    machine: "ErrorIssue",
   },
 ];
 

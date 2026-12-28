@@ -1080,6 +1080,7 @@ export class OrbRuntime<
           name,
           kind: "query",
           readOnly: true,
+          public: Boolean(def.public),
           description: def.description ?? `Query ${name} on ${this.orb.id}`,
           inputSchema: extractInputJsonSchema(def.input),
         });
@@ -1096,6 +1097,7 @@ export class OrbRuntime<
         name,
         kind: opSpec ? "operation" : "method",
         readOnly: false,
+        public: Boolean(def.public),
         description:
           opSpec?.description ??
           def.description ??

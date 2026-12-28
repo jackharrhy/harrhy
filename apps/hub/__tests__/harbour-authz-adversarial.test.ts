@@ -365,6 +365,16 @@ async function makeSessionCookiePair(did: string): Promise<string> {
   return full.split(";")[0]!;
 }
 
+function mcpErrorText(res: {
+  result?: { structuredContent?: Record<string, unknown> };
+}) {
+  const sc = res.result?.structuredContent as
+    | { error?: { kind?: string; message?: string } | string }
+    | undefined;
+  if (typeof sc?.error === "string") return sc.error;
+  return `${sc?.error?.kind ?? ""} ${sc?.error?.message ?? ""}`.trim();
+}
+
 async function parseMcpResponse(res: Response) {
   const raw = await res.text();
   const ct = res.headers.get("Content-Type") ?? "";
@@ -1711,7 +1721,7 @@ test("6. HTTP /manage/action, /manage/upload, 'View as' Impersonation Boundaries
   });
   assert.equal(followupHijackRes.status, 403);
 
-  // --- B. POST /mcp cross-tenant & auth attacks ---
+  // --- B. POST /mcp (Code Mode 3.0) cross-tenant, policy, bearer-only & call-limit attacks ---
   const colabAdminBearer = await sealSession(
     makeSession(COLAB_ADMIN, "admin.colabsoftware.com"),
     SESSION_SECRET,
@@ -1729,6 +1739,7 @@ test("6. HTTP /manage/action, /manage/upload, 'View as' Impersonation Boundaries
     bearerToken: string | null,
     name: string,
     args: Record<string, unknown>,
+    extraHeaders?: Record<string, string>,
   ) {
     const res = await router.fetch(
       new Request("https://siliconharbour.dev/mcp", {
@@ -1736,7 +1747,9 @@ test("6. HTTP /manage/action, /manage/upload, 'View as' Impersonation Boundaries
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json, text/event-stream",
+          "CF-Connecting-IP": "198.51.100.42",
           ...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
+          ...extraHeaders,
         },
         body: JSON.stringify({
           jsonrpc: "2.0",
@@ -1750,17 +1763,17 @@ test("6. HTTP /manage/action, /manage/upload, 'View as' Impersonation Boundaries
     return parseMcpResponse(res);
   }
 
-  // 1. POST /mcp upsert_job from colabAdmin targeting mysa's existing job_id + entity_id: "colab" -> rejected cleanly
-  const mcpHijackJob = await callMcpTool(colabAdminBearer, "upsert_job", {
-    job_id: jobs.mysaPublishedId,
-    entity_id: "colab",
-    job_title: "MCP Hijacked Mysa Job",
+  // 1. POST /mcp execute upsertJob from colabAdmin targeting mysa's existing job_id + entity_id: "colab" -> rejected cleanly
+  const mcpHijackJob = await callMcpTool(colabAdminBearer, "execute", {
+    allowWrite: true,
+    code: `return await orbs.harbour.upsertJob({
+      job_id: ${JSON.stringify(jobs.mysaPublishedId)},
+      entity_id: "colab",
+      job_title: "MCP Hijacked Mysa Job",
+    });`,
   });
   assert.equal(mcpHijackJob.result?.isError, true);
-  assert.match(
-    String(mcpHijackJob.result?.structuredContent?.error ?? ""),
-    /Forbidden/i,
-  );
+  assert.match(mcpErrorText(mcpHijackJob), /Forbidden/i);
   assert.equal(
     store
       .queryJobs({ entitySlug: "mysa", status: "published" })
@@ -1769,27 +1782,27 @@ test("6. HTTP /manage/action, /manage/upload, 'View as' Impersonation Boundaries
   );
 
   // Also colabAdmin targeting entity_id: "mysa" directly on new job via MCP -> rejected cleanly
-  const mcpDirectMysaJob = await callMcpTool(colabAdminBearer, "upsert_job", {
-    entity_id: "mysa",
-    job_title: "MCP Unauthorized Mysa Job",
+  const mcpDirectMysaJob = await callMcpTool(colabAdminBearer, "execute", {
+    allowWrite: true,
+    code: `return await orbs.harbour.upsertJob({
+      entity_id: "mysa",
+      job_title: "MCP Unauthorized Mysa Job",
+    });`,
   });
   assert.equal(mcpDirectMysaJob.result?.isError, true);
-  assert.match(
-    String(mcpDirectMysaJob.result?.structuredContent?.error ?? ""),
-    /Forbidden/i,
-  );
+  assert.match(mcpErrorText(mcpDirectMysaJob), /Forbidden/i);
 
-  // 2. POST /mcp moderate_job from technlMod targeting mysa's pending job -> rejected cleanly,
-  //    while hide + unhide on CoLab's job succeeds cleanly
-  const mcpCrossMod = await callMcpTool(technlModBearer, "moderate_job", {
-    job_id: jobs.mysaPendingId,
-    event: "approve",
+  // 2. POST /mcp execute moderateJob from technlMod targeting mysa's pending job -> rejected cleanly,
+  //    while hide + approve on CoLab's job succeeds cleanly
+  const mcpCrossMod = await callMcpTool(technlModBearer, "execute", {
+    allowWrite: true,
+    code: `return await orbs.harbour.moderateJob({
+      job_id: ${JSON.stringify(jobs.mysaPendingId)},
+      event: "approve",
+    });`,
   });
   assert.equal(mcpCrossMod.result?.isError, true);
-  assert.match(
-    String(mcpCrossMod.result?.structuredContent?.error ?? ""),
-    /Forbidden/i,
-  );
+  assert.match(mcpErrorText(mcpCrossMod), /Forbidden/i);
   assert.equal(
     store
       .queryJobs({ entitySlug: "mysa", status: "pending" })
@@ -1797,16 +1810,22 @@ test("6. HTTP /manage/action, /manage/upload, 'View as' Impersonation Boundaries
     true,
   );
 
-  const mcpColabHide = await callMcpTool(technlModBearer, "moderate_job", {
-    job_id: jobs.colabPendingId,
-    event: "hide",
+  const mcpColabHide = await callMcpTool(technlModBearer, "execute", {
+    allowWrite: true,
+    code: `return await orbs.harbour.moderateJob({
+      job_id: ${JSON.stringify(jobs.colabPendingId)},
+      event: "hide",
+    });`,
   });
   assert.equal(mcpColabHide.result?.isError, undefined);
-  const mcpColabUnhide = await callMcpTool(technlModBearer, "moderate_job", {
-    job_id: jobs.colabPendingId,
-    event: "unhide",
+  const mcpColabApprove = await callMcpTool(technlModBearer, "execute", {
+    allowWrite: true,
+    code: `return await orbs.harbour.moderateJob({
+      job_id: ${JSON.stringify(jobs.colabPendingId)},
+      event: "approve",
+    });`,
   });
-  assert.equal(mcpColabUnhide.result?.isError, undefined);
+  assert.equal(mcpColabApprove.result?.isError, undefined);
   assert.equal(
     store
       .queryJobs({ entitySlug: "colab", status: "published" })
@@ -1814,23 +1833,25 @@ test("6. HTTP /manage/action, /manage/upload, 'View as' Impersonation Boundaries
     true,
   );
 
-  // 3. POST /mcp upsert_entity from colabAdmin targeting technl or mysa -> rejected cleanly
-  const mcpUpwardEntity = await callMcpTool(colabAdminBearer, "upsert_entity", {
-    entity_id: "technl",
-    entity_slug: "technl",
-    entity_name: "CoLab Pwned techNL",
-    entity_kind: "company",
+  // 3. POST /mcp execute upsertEntity from colabAdmin targeting technl -> rejected cleanly
+  const mcpUpwardEntity = await callMcpTool(colabAdminBearer, "execute", {
+    allowWrite: true,
+    code: `return await orbs.harbour.upsertEntity({
+      entity_id: "technl",
+      entity_slug: "technl",
+      entity_name: "CoLab Pwned techNL",
+      entity_kind: "company",
+    });`,
   });
   assert.equal(mcpUpwardEntity.result?.isError, true);
+  assert.match(mcpErrorText(mcpUpwardEntity), /Forbidden/i);
 
-  // 4. POST /mcp list_pending_jobs & list_audit_log for technlAdmin strictly exclude Mysa & Independent
-  const mcpPending = await callMcpTool(
-    technlAdminBearer,
-    "list_pending_jobs",
-    {},
-  );
+  // 4. POST /mcp execute listJobs({ status: "pending" }) for technlAdmin strictly excludes Mysa & Independent
+  const mcpPending = await callMcpTool(technlAdminBearer, "execute", {
+    code: `return await orbs.harbour.listJobs({ status: "pending" });`,
+  });
   assert.equal(mcpPending.result?.isError, undefined);
-  const pendingItems = (mcpPending.result?.structuredContent?.items ??
+  const pendingItems = (mcpPending.result?.structuredContent?.value ??
     []) as Array<{ job_id: string }>;
   assert.ok(pendingItems.some((j) => j.job_id === jobs.otherTechNlPendingId));
   assert.ok(pendingItems.some((j) => j.job_id === jobs.technlOwnPendingId));
@@ -1843,29 +1864,100 @@ test("6. HTTP /manage/action, /manage/upload, 'View as' Impersonation Boundaries
     false,
   );
 
-  const mcpAudit = await callMcpTool(technlAdminBearer, "list_audit_log", {});
-  assert.equal(mcpAudit.result?.isError, undefined);
-  const auditItems = (mcpAudit.result?.structuredContent?.items ??
-    []) as Array<{ scope_entity_id: string | null }>;
-  assert.ok(
-    auditItems.every(
-      (r) =>
-        r.scope_entity_id === "technl" ||
-        r.scope_entity_id === "colab" ||
-        r.scope_entity_id === "otherTechNlCo",
-    ),
-  );
-
-  // 5. Anonymous POST /mcp mutation fails closed
-  const anonMcp = await callMcpTool(null, "upsert_job", {
-    entity_id: "colab",
-    job_title: "Anon MCP Job",
+  // 5. Anonymous POST /mcp mutation fails closed (allowWrite is ignored and mutations are not exposed)
+  const anonMcp = await callMcpTool(null, "execute", {
+    allowWrite: true,
+    code: `return await orbs.harbour.upsertJob({
+      entity_id: "colab",
+      job_title: "Anon MCP Job",
+    });`,
   });
   assert.equal(anonMcp.result?.isError, true);
-  assert.match(
-    String(anonMcp.result?.structuredContent?.error ?? ""),
-    /Authentication required/i,
+
+  // 6. person/group entity admin cannot self-publish jobs via upsertJob (entity-kind policy enforced)
+  const PERSON_ADMIN = "did:plc:person-admin";
+  const GROUP_ADMIN = "did:plc:group-admin";
+  await store.mutate("upsertEntity", SUPERADMIN, {
+    entity_id: "person-jane",
+    entity_slug: "jane-doe",
+    entity_name: "Jane Doe",
+    entity_kind: "person",
+  });
+  await store.mutate("upsertEntity", SUPERADMIN, {
+    entity_id: "group-nl-js",
+    entity_slug: "nl-js",
+    entity_name: "NL JS Meetup",
+    entity_kind: "group",
+  });
+  await store.mutate("grantRole", SUPERADMIN, {
+    entity_id: "person-jane",
+    relation: "admin",
+    subject_did: PERSON_ADMIN,
+  });
+  await store.mutate("grantRole", SUPERADMIN, {
+    entity_id: "group-nl-js",
+    relation: "admin",
+    subject_did: GROUP_ADMIN,
+  });
+  await assert.rejects(
+    () =>
+      store.invoke(
+        "upsertJob",
+        {
+          entity_id: "person-jane",
+          job_title: "Self-published person job",
+        },
+        { did: PERSON_ADMIN },
+      ),
+    OrbAuthError,
   );
+  await assert.rejects(
+    () =>
+      store.invoke(
+        "upsertJob",
+        {
+          entity_id: "group-nl-js",
+          job_title: "Self-published group job",
+        },
+        { did: GROUP_ADMIN },
+      ),
+    OrbAuthError,
+  );
+
+  // 7. Ambient browser cookie without Authorization: Bearer runs as public (strictly Bearer-only MCP)
+  const cookieOnlySearch = await callMcpTool(
+    null,
+    "search",
+    {},
+    { Cookie: superCookie },
+  );
+  assert.equal(cookieOnlySearch.result?.isError, undefined);
+  assert.equal(cookieOnlySearch.result?.structuredContent?.auth_mode, "public");
+  const cookieOnlyMutate = await callMcpTool(
+    null,
+    "execute",
+    {
+      allowWrite: true,
+      code: `return await orbs.harbour.upsertJob({
+        entity_id: "colab",
+        job_title: "Cookie CSRF Job",
+      });`,
+    },
+    { Cookie: superCookie },
+  );
+  assert.equal(cookieOnlyMutate.result?.isError, true);
+
+  // 8. Public Code Mode execute caps orbs.harbour calls at 20 (CallLimitExceeded on call 21)
+  const callLimitRes = await callMcpTool(null, "execute", {
+    code: `
+      for (let i = 0; i < 25; i++) {
+        await orbs.harbour.listEntities({ limit: 1 });
+      }
+      return "ok";
+    `,
+  });
+  assert.equal(callLimitRes.result?.isError, true);
+  assert.match(mcpErrorText(callLimitRes), /CallLimitExceeded/i);
 
   // --- C. "View as" Impersonation & /manage/upload Enforcement ---
 

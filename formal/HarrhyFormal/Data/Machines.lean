@@ -180,9 +180,46 @@ def cameraMachine : MachineSpec :=
       , { fromState := "offline", event := "failed", toState := "offline" }
       ] }
 
+/-- Error issue triage & auto-regression lifecycle (`ignored` never auto-regresses). -/
+def errorIssueMachine : MachineSpec :=
+  { name := "Infra Error Issue Triage & Regression"
+    tsPrefix := "ErrorIssue"
+    ownerOrb := "do:InfraOrbObject"
+    governsTable := "error_issues"
+    initialState := "open"
+    states := ["open", "acknowledged", "resolved", "ignored"]
+    events :=
+      [ "acknowledge", "resolve", "ignore", "reopen", "error_seen", "error_seen_after_grace" ]
+    transitions :=
+      [ { fromState := "open", event := "acknowledge", toState := "acknowledged" }
+      , { fromState := "open", event := "resolve", toState := "resolved" }
+      , { fromState := "open", event := "ignore", toState := "ignored" }
+      , { fromState := "open", event := "reopen", toState := "open" }
+      , { fromState := "open", event := "error_seen", toState := "open" }
+      , { fromState := "open", event := "error_seen_after_grace", toState := "open" }
+      , { fromState := "acknowledged", event := "acknowledge", toState := "acknowledged" }
+      , { fromState := "acknowledged", event := "resolve", toState := "resolved" }
+      , { fromState := "acknowledged", event := "ignore", toState := "ignored" }
+      , { fromState := "acknowledged", event := "reopen", toState := "open" }
+      , { fromState := "acknowledged", event := "error_seen", toState := "acknowledged" }
+      , { fromState := "acknowledged", event := "error_seen_after_grace", toState := "acknowledged" }
+      , { fromState := "resolved", event := "acknowledge", toState := "acknowledged" }
+      , { fromState := "resolved", event := "resolve", toState := "resolved" }
+      , { fromState := "resolved", event := "ignore", toState := "ignored" }
+      , { fromState := "resolved", event := "reopen", toState := "open" }
+      , { fromState := "resolved", event := "error_seen", toState := "resolved" }
+      , { fromState := "resolved", event := "error_seen_after_grace", toState := "open" }
+      , { fromState := "ignored", event := "acknowledge", toState := "acknowledged" }
+      , { fromState := "ignored", event := "resolve", toState := "resolved" }
+      , { fromState := "ignored", event := "ignore", toState := "ignored" }
+      , { fromState := "ignored", event := "reopen", toState := "open" }
+      , { fromState := "ignored", event := "error_seen", toState := "ignored" }
+      , { fromState := "ignored", event := "error_seen_after_grace", toState := "ignored" }
+      ] }
+
 def allMachines : List MachineSpec :=
   [ harbourJobMachine, teacmsPageMachine, telemetryGearMachine
   , plowSourceHealthMachine, plowSubscriberMachine, plowCampaignMachine
-  , cameraMachine ]
+  , cameraMachine, errorIssueMachine ]
 
 end HarrhyFormal.Data.Machines

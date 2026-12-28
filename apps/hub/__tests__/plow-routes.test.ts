@@ -4,6 +4,8 @@ import test from "node:test";
 import type { PdsSession } from "@harrhy/atproto";
 import { createNodeSqlStorage } from "@harrhy/orbit";
 import { createListsOutboxMailer } from "../src/shared/nightmail.ts";
+import { resetRateLimits } from "../src/shared/rate-limit.ts";
+import { createFoodStore } from "../src/orbs/food/store.ts";
 import { createListsStore } from "../src/orbs/lists/store.ts";
 import { PLOW_API_ENDPOINTS, PLOW_INTERNAL_API } from "../src/plow/api-docs.ts";
 import { plowRoutes } from "../src/plow/routes.ts";
@@ -1190,4 +1192,174 @@ test("api.harrhy.xyz POST /mcp exposes Code Mode search + execute with public fa
     camEndpoints.find((e) => e.id === "camera-frame-bytes")?.binary,
     true,
   );
+});
+
+test("api.harrhy.xyz REST validation, LIKE escaping, 404 JSON envelope, and MCP per-IP rate-limit isolation", async () => {
+  resetRateLimits();
+  const { client } = await setup();
+  const foodDb = new DatabaseSync(":memory:");
+  const foodStore = await createFoodStore(createNodeSqlStorage(foodDb), {
+    fetchFn: (async () =>
+      new Response("<html><body></body></html>", {
+        status: 200,
+        headers: { "Content-Type": "text/html" },
+      })) as typeof fetch,
+    now: () => NOW,
+  });
+
+  try {
+    const apiRouter = createPublicApiRouter({
+      plows: client,
+      cameras: client,
+      roads: client,
+      streets: client,
+      weather: client,
+      transit: client,
+      closures: client,
+      nlCivic: {
+        events: async () => ({
+          fetched_at: new Date(NOW).toISOString(),
+          sources: [],
+          events: [],
+        }),
+        tides: async () => ({
+          credit: "CHS",
+          fetched_at: new Date(NOW).toISOString(),
+          stations: [],
+        }),
+        fuel: async () => ({
+          credit: "PUB",
+          fetched_at: new Date(NOW).toISOString(),
+          effective_date: null,
+          notice: null,
+          media_release_url: null,
+          products: [],
+        }),
+        council: async () => ({
+          credit: "City of St. John's",
+          fetched_at: new Date(NOW).toISOString(),
+          meetings: [],
+        }),
+        foodInspections: (opts) => foodStore.list(opts),
+      },
+      now: () => NOW,
+    });
+
+    const CUSTOM_UA = "rest-audit-test/1.0 (+https://example.com)";
+    const apiFetch = (path: string, extraHeaders?: Record<string, string>) =>
+      apiRouter.fetch(
+        new Request(new URL(path, "https://api.harrhy.xyz"), {
+          headers: {
+            "User-Agent": CUSTOM_UA,
+            "CF-Connecting-IP": "198.51.100.5",
+            ...extraHeaders,
+          },
+        }),
+      );
+
+    // 1. GET / sets Vary: Accept for both HTML and JSON
+    const homeJson = await apiFetch("/");
+    assert.equal(homeJson.headers.get("Vary"), "Accept");
+    const homeHtml = await apiFetch("/", { Accept: "text/html" });
+    assert.equal(homeHtml.headers.get("Vary"), "Accept");
+
+    // 2. 400 InvalidParameter on partial/empty proximity params, bad trail timestamp, overflow & reversed council timestamps
+    const badQueries = [
+      "/plows/vehicles?lat=47.56",
+      "/plows/vehicles?radius_km=5",
+      "/plows/vehicles?lat=&lng=",
+      "/plows/trails?since=bad",
+      "/nl/council?since=9000000000000000",
+      "/nl/council?since=2027-02-01T00:00:00Z&until=2027-01-01T00:00:00Z",
+    ];
+    for (const path of badQueries) {
+      const res = await apiFetch(path);
+      assert.equal(res.status, 400, `Expected 400 for ${path}`);
+      const body = (await res.json()) as { error: { code: string } };
+      assert.equal(
+        body.error.code,
+        "InvalidParameter",
+        `Expected InvalidParameter for ${path}`,
+      );
+    }
+
+    // 3. /nl/food-inspections with repeated %_ wildcards does not 502 (SQLite LIKE pattern too complex)
+    const wildcardQ = encodeURIComponent("%_".repeat(100));
+    const foodRes = await apiFetch(`/nl/food-inspections?q=${wildcardQ}`);
+    assert.equal(foodRes.status, 200);
+    const foodBody = (await foodRes.json()) as { value: unknown[] };
+    assert.ok(Array.isArray(foodBody.value));
+
+    // 4. Unknown route returns 404 JSON { error: { code: "NotFound" } }
+    const notFoundRes = await apiFetch("/nope");
+    assert.equal(notFoundRes.status, 404);
+    assert.match(
+      notFoundRes.headers.get("Content-Type") ?? "",
+      /application\/json/,
+    );
+    const notFoundBody = (await notFoundRes.json()) as {
+      error: { code: string };
+    };
+    assert.equal(notFoundBody.error.code, "NotFound");
+
+    // 5. Per-IP isolation in api.harrhy.xyz/mcp api.get(): User A hitting 429 does not 429 User B
+    resetRateLimits();
+    const callMcpExec = async (ip: string, count: number) => {
+      const res = await apiRouter.fetch(
+        new Request("https://api.harrhy.xyz/mcp", {
+          method: "POST",
+          headers: {
+            "User-Agent": CUSTOM_UA,
+            "Content-Type": "application/json",
+            Accept: "application/json, text/event-stream",
+            "CF-Connecting-IP": ip,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: {
+              name: "execute",
+              arguments: {
+                code: `
+                  for (let i = 0; i < ${count}; i++) {
+                    await api.get("/plows/sources");
+                  }
+                  return { ok: true };
+                `,
+              },
+            },
+          }),
+        }),
+      );
+      assert.equal(res.status, 200);
+      const raw = await res.text();
+      const jsonLine = raw.slice(raw.indexOf("{"));
+      return JSON.parse(jsonLine) as {
+        result: {
+          isError?: boolean;
+          structuredContent: {
+            ok?: boolean;
+            error?: { kind?: string; message?: string };
+          };
+        };
+      };
+    };
+
+    // User A exhausts its 120 req/min api-data bucket via 6 x 20 api.get() calls
+    for (let i = 0; i < 6; i++) {
+      const r = await callMcpExec("203.0.113.10", 20);
+      assert.equal(r.result.structuredContent.ok, true);
+    }
+    const userABlocked = await callMcpExec("203.0.113.10", 1);
+    assert.equal(userABlocked.result.isError, true);
+    assert.equal(userABlocked.result.structuredContent.error?.kind, "Http429");
+
+    // User B on a different IP is unaffected
+    const userBAllowed = await callMcpExec("203.0.113.20", 1);
+    assert.equal(userBAllowed.result.isError, undefined);
+    assert.equal(userBAllowed.result.structuredContent.ok, true);
+  } finally {
+    foodDb.close();
+  }
 });

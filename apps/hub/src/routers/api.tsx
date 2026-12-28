@@ -427,30 +427,40 @@ function createPublicApiController(
 
   return {
     actions: {
-      home({ request, url }) {
+      async home({ request, url }) {
         const origin = url.origin || API_ORIGIN;
         const plowOrigin = `${brandOrigin("hub:plow", url)}/`;
         const accept = request.headers.get("Accept") ?? "";
-        if (accept.includes("text/html")) {
-          return renderHtml(
-            <PlowApiPage origin={origin} mode="api" plowOrigin={plowOrigin} />,
-          );
-        }
-        return jsonResponse({
-          name: "api.harrhy.xyz",
-          docs: `${origin}/`,
-          llms: `${origin}/llms.txt`,
-          mcp: `${origin}/mcp`,
-          user_agent_policy:
-            "Custom descriptive User-Agent required on all data endpoints (e.g. my-app/1.0 (you@example.com)). Default browser and generic HTTP client User-Agents are blocked.",
-          domains: Object.fromEntries(
-            PUBLIC_API_GROUPS.map((g) => [
-              g.id,
-              Object.fromEntries(g.endpoints.map((e) => [e.id, e.path])),
-            ]),
-          ),
-          notice: PUBLIC_API_NOTICE,
-          groups: PUBLIC_API_GROUPS,
+        const response = accept.includes("text/html")
+          ? await renderHtml(
+              <PlowApiPage
+                origin={origin}
+                mode="api"
+                plowOrigin={plowOrigin}
+              />,
+            )
+          : jsonResponse({
+              name: "api.harrhy.xyz",
+              docs: `${origin}/`,
+              llms: `${origin}/llms.txt`,
+              mcp: `${origin}/mcp`,
+              user_agent_policy:
+                "Custom descriptive User-Agent required on all data endpoints (e.g. my-app/1.0 (you@example.com)). Default browser and generic HTTP client User-Agents are blocked.",
+              domains: Object.fromEntries(
+                PUBLIC_API_GROUPS.map((g) => [
+                  g.id,
+                  Object.fromEntries(g.endpoints.map((e) => [e.id, e.path])),
+                ]),
+              ),
+              notice: PUBLIC_API_NOTICE,
+              groups: PUBLIC_API_GROUPS,
+            });
+        const headers = new Headers(response.headers);
+        headers.set("Vary", "Accept");
+        return new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
         });
       },
 
@@ -601,6 +611,30 @@ function createPublicApiController(
         const rawRadiusKm = url.searchParams.get("radius_km");
         let near: { lat: number; lng: number; radiusKm: number } | null = null;
         if (rawLat !== null || rawLng !== null || rawRadiusKm !== null) {
+          if (rawLat === null || rawLat.trim() === "") {
+            return apiError(
+              "InvalidParameter",
+              "lat must be a number between -90 and 90",
+              400,
+              "lat",
+            );
+          }
+          if (rawLng === null || rawLng.trim() === "") {
+            return apiError(
+              "InvalidParameter",
+              "lng must be a number between -180 and 180",
+              400,
+              "lng",
+            );
+          }
+          if (rawRadiusKm !== null && rawRadiusKm.trim() === "") {
+            return apiError(
+              "InvalidParameter",
+              "radius_km must be between 0.1 and 50",
+              400,
+              "radius_km",
+            );
+          }
           const lat = Number(rawLat);
           const lng = Number(rawLng);
           const radiusKm = rawRadiusKm === null ? 2 : Number(rawRadiusKm);
@@ -707,6 +741,30 @@ function createPublicApiController(
         const rawRadiusM = url.searchParams.get("radius_m");
         let nearBbox: PlowBbox | null = null;
         if (rawLat !== null || rawLng !== null || rawRadiusM !== null) {
+          if (rawLat === null || rawLat.trim() === "") {
+            return apiError(
+              "InvalidParameter",
+              "lat must be a number between -90 and 90",
+              400,
+              "lat",
+            );
+          }
+          if (rawLng === null || rawLng.trim() === "") {
+            return apiError(
+              "InvalidParameter",
+              "lng must be a number between -180 and 180",
+              400,
+              "lng",
+            );
+          }
+          if (rawRadiusM !== null && rawRadiusM.trim() === "") {
+            return apiError(
+              "InvalidParameter",
+              "radius_m must be between 10 and 5000",
+              400,
+              "radius_m",
+            );
+          }
           const lat = Number(rawLat);
           const lng = Number(rawLng);
           const radiusM = rawRadiusM === null ? 60 : Number(rawRadiusM);
@@ -1778,6 +1836,8 @@ function createPublicApiController(
         if (days instanceof Response) return days;
         let sinceIso: string | undefined;
         let untilIso: string | undefined;
+        let sinceMs: number | undefined;
+        let untilMs: number | undefined;
         if (rawSince) {
           const ms = parseTimestamp(rawSince);
           if (ms === null) {
@@ -1788,6 +1848,7 @@ function createPublicApiController(
               "since",
             );
           }
+          sinceMs = ms;
           sinceIso = new Date(ms).toISOString();
         }
         if (rawUntil) {
@@ -1800,7 +1861,20 @@ function createPublicApiController(
               "until",
             );
           }
+          untilMs = ms;
           untilIso = new Date(ms).toISOString();
+        }
+        if (
+          sinceMs !== undefined &&
+          untilMs !== undefined &&
+          sinceMs > untilMs
+        ) {
+          return apiError(
+            "InvalidParameter",
+            "until must be a valid timestamp >= since",
+            400,
+            "until",
+          );
         }
         try {
           const snap = await deps.nlCivic.council({
@@ -1842,8 +1916,9 @@ function createPublicApiController(
         }
         const pageNum = parseOptionalIntParam(url, "page", 1, 200) ?? 1;
         if (pageNum instanceof Response) return pageNum;
-        const region = url.searchParams.get("region") ?? undefined;
-        const q = url.searchParams.get("q") ?? undefined;
+        const region =
+          url.searchParams.get("region")?.trim().slice(0, 120) || undefined;
+        const q = url.searchParams.get("q")?.trim().slice(0, 120) || undefined;
         try {
           const snap = await deps.nlCivic.foodInspections({
             page: pageNum,
@@ -2068,6 +2143,8 @@ export function createPublicApiRouter(deps: PublicApiDeps) {
         return withCors(await next());
       },
     ],
+    defaultHandler: () =>
+      withCors(apiError("NotFound", "Endpoint not found", 404)),
   });
 
   const mcpHandler = createPublicApiMcpHandler({

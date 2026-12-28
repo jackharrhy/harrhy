@@ -68,6 +68,13 @@ export const telemetryEvents = sqliteTable(
       table.outcome,
       table.ts,
     ),
+    index("idx_telemetry_error_group").on(
+      table.outcome,
+      table.service,
+      table.operation,
+      table.error_type,
+      table.ts,
+    ),
   ],
 );
 

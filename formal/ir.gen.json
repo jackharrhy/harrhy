@@ -943,6 +943,22 @@
         "fromCol": "r2_key"
       },
       {
+        "toNodeId": "r2:plow_archives",
+        "toDetail": "R2 NDJSON.gz object key",
+        "note": "Archived day of tide or buoy observations",
+        "fromTable": "marine_archives",
+        "fromOrb": "do:MarineOrbObject",
+        "fromCol": "r2_key"
+      },
+      {
+        "toNodeId": "r2:plow_archives",
+        "toDetail": "R2 NDJSON.gz object key",
+        "note": "Archived day of bus positions",
+        "fromTable": "bus_archives",
+        "fromOrb": "do:TransitOrbObject",
+        "fromCol": "r2_key"
+      },
+      {
         "toNodeId": "do:PlowSourceOrbObject",
         "toDetail": "Vehicle id in source `st_johns`",
         "note": "The plow that passed",
@@ -2106,6 +2122,10 @@
         {
           "name": "idx_telemetry_service_outcome",
           "columns": ["service", "outcome", "ts"]
+        },
+        {
+          "name": "idx_telemetry_error_group",
+          "columns": ["outcome", "service", "operation", "error_type", "ts"]
         }
       ],
       "columns": [
@@ -5832,7 +5852,10 @@
       "name": "fuel_prices",
       "indexes": [
         { "name": "idx_fuel_prices_observed", "columns": ["observed_at"] },
-        { "name": "idx_fuel_prices_date", "columns": ["effective_date"] }
+        {
+          "name": "idx_fuel_prices_product_obs",
+          "columns": ["product_id", "observed_at"]
+        }
       ],
       "columns": [
         {
@@ -9419,6 +9442,10 @@
             {
               "name": "idx_telemetry_service_outcome",
               "columns": ["service", "outcome", "ts"]
+            },
+            {
+              "name": "idx_telemetry_error_group",
+              "columns": ["outcome", "service", "operation", "error_type", "ts"]
             }
           ],
           "columns": [
@@ -10367,7 +10394,7 @@
           "label": "annotates_issue",
           "fromTable": "error_issue_notes",
           "fromCol": "fingerprint",
-          "enforcedFk": false,
+          "enforcedFk": true,
           "cardinality": "oneToMany"
         }
       ],
@@ -13492,7 +13519,26 @@
         }
       ],
       "sourceModule": "Marine",
-      "relations": [],
+      "relations": [
+        {
+          "toTable": "tide_stations",
+          "toCol": "station_code",
+          "label": "observed_at_station",
+          "fromTable": "tide_obs",
+          "fromCol": "station_code",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "buoys",
+          "toCol": "buoy_id",
+          "label": "observed_at_buoy",
+          "fromTable": "buoy_obs",
+          "fromCol": "buoy_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        }
+      ],
       "id": "marine"
     },
     {
@@ -13504,7 +13550,10 @@
           "name": "fuel_prices",
           "indexes": [
             { "name": "idx_fuel_prices_observed", "columns": ["observed_at"] },
-            { "name": "idx_fuel_prices_date", "columns": ["effective_date"] }
+            {
+              "name": "idx_fuel_prices_product_obs",
+              "columns": ["product_id", "observed_at"]
+            }
           ],
           "columns": [
             {
@@ -15869,7 +15918,44 @@
         }
       ],
       "sourceModule": "Lists",
-      "relations": [],
+      "relations": [
+        {
+          "toTable": "lists",
+          "toCol": "list_id",
+          "label": "subscribes_to_list",
+          "fromTable": "list_subscriptions",
+          "fromCol": "list_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "list_subscribers",
+          "toCol": "subscriber_id",
+          "label": "held_by_subscriber",
+          "fromTable": "list_subscriptions",
+          "fromCol": "subscriber_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "lists",
+          "toCol": "list_id",
+          "label": "sent_to_list",
+          "fromTable": "list_campaigns",
+          "fromCol": "list_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "lists",
+          "toCol": "list_id",
+          "label": "audits_list",
+          "fromTable": "list_audit_log",
+          "fromCol": "list_id",
+          "enforcedFk": false,
+          "cardinality": "oneToMany"
+        }
+      ],
       "id": "lists"
     },
     {
@@ -16284,7 +16370,7 @@
       "label": "annotates_issue",
       "fromTable": "error_issue_notes",
       "fromCol": "fingerprint",
-      "enforcedFk": false,
+      "enforcedFk": true,
       "cardinality": "oneToMany"
     },
     {
@@ -16486,6 +16572,24 @@
       "cardinality": "oneToMany"
     },
     {
+      "toTable": "tide_stations",
+      "toCol": "station_code",
+      "label": "observed_at_station",
+      "fromTable": "tide_obs",
+      "fromCol": "station_code",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "buoys",
+      "toCol": "buoy_id",
+      "label": "observed_at_buoy",
+      "fromTable": "buoy_obs",
+      "fromCol": "buoy_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
       "toTable": "fourm_media",
       "toCol": "id",
       "label": "avatar",
@@ -16663,6 +16767,42 @@
       "fromTable": "fourm_chat_messages",
       "fromCol": "author_id",
       "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "lists",
+      "toCol": "list_id",
+      "label": "subscribes_to_list",
+      "fromTable": "list_subscriptions",
+      "fromCol": "list_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "list_subscribers",
+      "toCol": "subscriber_id",
+      "label": "held_by_subscriber",
+      "fromTable": "list_subscriptions",
+      "fromCol": "subscriber_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "lists",
+      "toCol": "list_id",
+      "label": "sent_to_list",
+      "fromTable": "list_campaigns",
+      "fromCol": "list_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "lists",
+      "toCol": "list_id",
+      "label": "audits_list",
+      "fromTable": "list_audit_log",
+      "fromCol": "list_id",
+      "enforcedFk": false,
       "cardinality": "oneToMany"
     },
     {
@@ -19434,6 +19574,10 @@
             {
               "name": "idx_telemetry_service_outcome",
               "columns": ["service", "outcome", "ts"]
+            },
+            {
+              "name": "idx_telemetry_error_group",
+              "columns": ["outcome", "service", "operation", "error_type", "ts"]
             }
           ],
           "columns": [
@@ -20384,7 +20528,7 @@
           "label": "annotates_issue",
           "fromTable": "error_issue_notes",
           "fromCol": "fingerprint",
-          "enforcedFk": false,
+          "enforcedFk": true,
           "cardinality": "oneToMany"
         }
       ],
@@ -23091,7 +23235,26 @@
       "stubFn": "getMarineStub",
       "sqliteScope": "singleton DO SQLite",
       "schedule": "jobs",
-      "relations": [],
+      "relations": [
+        {
+          "toTable": "tide_stations",
+          "toCol": "station_code",
+          "label": "observed_at_station",
+          "fromTable": "tide_obs",
+          "fromCol": "station_code",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "buoys",
+          "toCol": "buoy_id",
+          "label": "observed_at_buoy",
+          "fromTable": "buoy_obs",
+          "fromCol": "buoy_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        }
+      ],
       "pluginId": null,
       "nodeId": "do:MarineOrbObject",
       "label": "MarineOrb (CHS Tides + SmartAtlantic Buoys)",
@@ -23137,7 +23300,10 @@
           "name": "fuel_prices",
           "indexes": [
             { "name": "idx_fuel_prices_observed", "columns": ["observed_at"] },
-            { "name": "idx_fuel_prices_date", "columns": ["effective_date"] }
+            {
+              "name": "idx_fuel_prices_product_obs",
+              "columns": ["product_id", "observed_at"]
+            }
           ],
           "columns": [
             {
@@ -25784,6 +25950,42 @@
       "schedule": "none",
       "relations": [
         {
+          "toTable": "lists",
+          "toCol": "list_id",
+          "label": "subscribes_to_list",
+          "fromTable": "list_subscriptions",
+          "fromCol": "list_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "list_subscribers",
+          "toCol": "subscriber_id",
+          "label": "held_by_subscriber",
+          "fromTable": "list_subscriptions",
+          "fromCol": "subscriber_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "lists",
+          "toCol": "list_id",
+          "label": "sent_to_list",
+          "fromTable": "list_campaigns",
+          "fromCol": "list_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "lists",
+          "toCol": "list_id",
+          "label": "audits_list",
+          "fromTable": "list_audit_log",
+          "fromCol": "list_id",
+          "enforcedFk": false,
+          "cardinality": "oneToMany"
+        },
+        {
           "toTable": "orbit_tuples",
           "toCol": "object_id",
           "label": "scoped_by_rebac_tuples",
@@ -27265,6 +27467,96 @@
       "initialState": "pending",
       "governsTable": "cameras",
       "events": ["frame", "unchanged", "failed", "give_up"]
+    },
+    {
+      "tsPrefix": "ErrorIssue",
+      "transitions": [
+        {
+          "toState": "acknowledged",
+          "fromState": "open",
+          "event": "acknowledge"
+        },
+        { "toState": "resolved", "fromState": "open", "event": "resolve" },
+        { "toState": "ignored", "fromState": "open", "event": "ignore" },
+        { "toState": "open", "fromState": "open", "event": "reopen" },
+        { "toState": "open", "fromState": "open", "event": "error_seen" },
+        {
+          "toState": "open",
+          "fromState": "open",
+          "event": "error_seen_after_grace"
+        },
+        {
+          "toState": "acknowledged",
+          "fromState": "acknowledged",
+          "event": "acknowledge"
+        },
+        {
+          "toState": "resolved",
+          "fromState": "acknowledged",
+          "event": "resolve"
+        },
+        {
+          "toState": "ignored",
+          "fromState": "acknowledged",
+          "event": "ignore"
+        },
+        { "toState": "open", "fromState": "acknowledged", "event": "reopen" },
+        {
+          "toState": "acknowledged",
+          "fromState": "acknowledged",
+          "event": "error_seen"
+        },
+        {
+          "toState": "acknowledged",
+          "fromState": "acknowledged",
+          "event": "error_seen_after_grace"
+        },
+        {
+          "toState": "acknowledged",
+          "fromState": "resolved",
+          "event": "acknowledge"
+        },
+        { "toState": "resolved", "fromState": "resolved", "event": "resolve" },
+        { "toState": "ignored", "fromState": "resolved", "event": "ignore" },
+        { "toState": "open", "fromState": "resolved", "event": "reopen" },
+        {
+          "toState": "resolved",
+          "fromState": "resolved",
+          "event": "error_seen"
+        },
+        {
+          "toState": "open",
+          "fromState": "resolved",
+          "event": "error_seen_after_grace"
+        },
+        {
+          "toState": "acknowledged",
+          "fromState": "ignored",
+          "event": "acknowledge"
+        },
+        { "toState": "resolved", "fromState": "ignored", "event": "resolve" },
+        { "toState": "ignored", "fromState": "ignored", "event": "ignore" },
+        { "toState": "open", "fromState": "ignored", "event": "reopen" },
+        { "toState": "ignored", "fromState": "ignored", "event": "error_seen" },
+        {
+          "toState": "ignored",
+          "fromState": "ignored",
+          "event": "error_seen_after_grace"
+        }
+      ],
+      "states": ["open", "acknowledged", "resolved", "ignored"],
+      "ownerOrb": "do:InfraOrbObject",
+      "name": "Infra Error Issue Triage & Regression",
+      "initialState": "open",
+      "governsTable": "error_issues",
+      "events": [
+        "acknowledge",
+        "resolve",
+        "ignore",
+        "reopen",
+        "error_seen",
+        "error_seen_after_grace"
+      ]
     }
   ],
   "drt": {
@@ -28561,6 +28853,79 @@
           { "state": "offline", "expected": null, "event": "give_up" }
         ],
         "machine": "Camera"
+      },
+      {
+        "vectors": [
+          {
+            "state": "open",
+            "expected": "acknowledged",
+            "event": "acknowledge"
+          },
+          { "state": "open", "expected": "resolved", "event": "resolve" },
+          { "state": "open", "expected": "ignored", "event": "ignore" },
+          { "state": "open", "expected": "open", "event": "reopen" },
+          { "state": "open", "expected": "open", "event": "error_seen" },
+          {
+            "state": "open",
+            "expected": "open",
+            "event": "error_seen_after_grace"
+          },
+          {
+            "state": "acknowledged",
+            "expected": "acknowledged",
+            "event": "acknowledge"
+          },
+          {
+            "state": "acknowledged",
+            "expected": "resolved",
+            "event": "resolve"
+          },
+          { "state": "acknowledged", "expected": "ignored", "event": "ignore" },
+          { "state": "acknowledged", "expected": "open", "event": "reopen" },
+          {
+            "state": "acknowledged",
+            "expected": "acknowledged",
+            "event": "error_seen"
+          },
+          {
+            "state": "acknowledged",
+            "expected": "acknowledged",
+            "event": "error_seen_after_grace"
+          },
+          {
+            "state": "resolved",
+            "expected": "acknowledged",
+            "event": "acknowledge"
+          },
+          { "state": "resolved", "expected": "resolved", "event": "resolve" },
+          { "state": "resolved", "expected": "ignored", "event": "ignore" },
+          { "state": "resolved", "expected": "open", "event": "reopen" },
+          {
+            "state": "resolved",
+            "expected": "resolved",
+            "event": "error_seen"
+          },
+          {
+            "state": "resolved",
+            "expected": "open",
+            "event": "error_seen_after_grace"
+          },
+          {
+            "state": "ignored",
+            "expected": "acknowledged",
+            "event": "acknowledge"
+          },
+          { "state": "ignored", "expected": "resolved", "event": "resolve" },
+          { "state": "ignored", "expected": "ignored", "event": "ignore" },
+          { "state": "ignored", "expected": "open", "event": "reopen" },
+          { "state": "ignored", "expected": "ignored", "event": "error_seen" },
+          {
+            "state": "ignored",
+            "expected": "ignored",
+            "event": "error_seen_after_grace"
+          }
+        ],
+        "machine": "ErrorIssue"
       }
     ]
   }

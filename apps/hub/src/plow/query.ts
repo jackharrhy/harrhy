@@ -99,8 +99,19 @@ export function resolveCoverageWindow(
   now: number,
 ): { since: number; until: number } | { error: string } {
   const hours = url.searchParams.get("hours");
-  const since = parseTime(url.searchParams.get("since"));
-  const until = parseTime(url.searchParams.get("until")) ?? now;
+  const rawSince = url.searchParams.get("since");
+  const rawUntil = url.searchParams.get("until");
+  const hasSince = rawSince !== null && rawSince.trim() !== "";
+  const hasUntil = rawUntil !== null && rawUntil.trim() !== "";
+  const since = hasSince ? parseTime(rawSince) : null;
+  if (hasSince && since === null) {
+    return { error: "since must be an ISO 8601 timestamp or epoch ms" };
+  }
+  const parsedUntil = hasUntil ? parseTime(rawUntil) : null;
+  if (hasUntil && parsedUntil === null) {
+    return { error: "until must be an ISO 8601 timestamp or epoch ms" };
+  }
+  const until = parsedUntil ?? now;
   if (since !== null) {
     if (since >= until) return { error: "since must be before until" };
     if (until - since > MAX_HOURS * 3_600_000)

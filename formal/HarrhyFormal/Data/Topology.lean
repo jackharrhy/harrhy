@@ -189,6 +189,10 @@ def harrhyCrossDbRefs : List CrossDbRef :=
       toNodeId := "r2:plow_archives", toDetail := "R2 JPEG or H.264 object key", note := "Archived camera frame" }
   , { fromOrb := "do:WeatherOrbObject", fromTable := "weather_frames", fromCol := "r2_key"
       toNodeId := "r2:plow_archives", toDetail := "R2 PNG object key", note := "Archived radar frame" }
+  , { fromOrb := "do:MarineOrbObject", fromTable := "marine_archives", fromCol := "r2_key"
+      toNodeId := "r2:plow_archives", toDetail := "R2 NDJSON.gz object key", note := "Archived day of tide or buoy observations" }
+  , { fromOrb := "do:TransitOrbObject", fromTable := "bus_archives", fromCol := "r2_key"
+      toNodeId := "r2:plow_archives", toDetail := "R2 NDJSON.gz object key", note := "Archived day of bus positions" }
   , { fromOrb := "do:StreetsOrbObject", fromTable := "street_passes", fromCol := "vehicle_id"
       toNodeId := "do:PlowSourceOrbObject", toDetail := "Vehicle id in source `st_johns`", note := "The plow that passed" }
   , { fromOrb := "do:PlowOrbObject", fromTable := "plow_live_vehicles", fromCol := "source_id"

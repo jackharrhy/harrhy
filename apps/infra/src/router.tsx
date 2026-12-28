@@ -531,26 +531,17 @@ export function createTelemetryRouter(env: TelemetryEnv) {
           triageIssue: (input) =>
             getInfraOrbStub(env).triageIssue({
               ...input,
-              authorDid:
-                input.authorDid ||
-                env.ORBIT_HUB_OWNER_DID?.trim() ||
-                "operator",
+              authorDid: env.ORBIT_HUB_OWNER_DID?.trim() || "operator",
             }),
           bulkTriageIssues: (input) =>
             getInfraOrbStub(env).bulkTriageIssues({
               ...input,
-              authorDid:
-                input.authorDid ||
-                env.ORBIT_HUB_OWNER_DID?.trim() ||
-                "operator",
+              authorDid: env.ORBIT_HUB_OWNER_DID?.trim() || "operator",
             }),
           addIssueNote: (input) =>
             getInfraOrbStub(env).addIssueNote({
               ...input,
-              authorDid:
-                input.authorDid ||
-                env.ORBIT_HUB_OWNER_DID?.trim() ||
-                "operator",
+              authorDid: env.ORBIT_HUB_OWNER_DID?.trim() || "operator",
             }),
           backfillIssues: (sinceMs) =>
             getInfraOrbStub(env).backfillIssues(sinceMs),

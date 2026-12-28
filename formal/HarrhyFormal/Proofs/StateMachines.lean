@@ -46,10 +46,17 @@ theorem plow_camera_offline_only_after_stale :
 theorem plow_sent_campaign_cannot_resend :
     isReachableFrom plowCampaignMachine "sent" "sending" = false := by decide
 
--- Telemetry Gear Shift + Universal Archival Watermark Safety
+-- Telemetry Gear Shift + Error Issue Lifecycle + Universal Archival Watermark Safety
 theorem telemetry_auto_brake_always_lands_shed :
     telemetryGearMachine.states.all (fun s => step telemetryGearMachine s "auto_brake" == some "shed") = true := by
   decide
+
+theorem error_issue_ignored_never_regresses :
+    step errorIssueMachine "ignored" "error_seen" = some "ignored" ∧
+    step errorIssueMachine "ignored" "error_seen_after_grace" = some "ignored" := by decide
+
+theorem error_issue_resolved_regresses_after_grace :
+    step errorIssueMachine "resolved" "error_seen_after_grace" = some "open" := by decide
 
 structure HotEvent where
   rowid : Nat
@@ -73,5 +80,23 @@ theorem prune_never_deletes_unarchived (cutoffTs lastArchivedRowid : Nat)
   refine ⟨hmem, ?_⟩
   have hnotle : ¬ (ev.rowid ≤ lastArchivedRowid) := Nat.not_le.mpr hunarch
   cases overSoftCap <;> simp [hnotle]
+
+/-- Models `compactIssueEventsSync` in `apps/infra/src/issues.ts`:
+    only archived events (`ev.rowid ≤ lastArchivedRowid`) are eligible for compaction deletion;
+    unarchived events (`ev.rowid > lastArchivedRowid`) are never candidates. -/
+def compactIssueEvents (lastArchivedRowid : Nat) (isKeptSample : HotEvent → Bool)
+    (events : List HotEvent) : List HotEvent :=
+  events.filter fun ev =>
+    !(ev.rowid ≤ lastArchivedRowid) || isKeptSample ev
+
+/-- Universal theorem: compaction NEVER deletes unarchived events (`ev.rowid > lastArchivedRowid`). -/
+theorem compact_never_deletes_unarchived (lastArchivedRowid : Nat)
+    (isKeptSample : HotEvent → Bool) (events : List HotEvent) (ev : HotEvent)
+    (hmem : ev ∈ events) (hunarch : lastArchivedRowid < ev.rowid) :
+    ev ∈ compactIssueEvents lastArchivedRowid isKeptSample events := by
+  simp only [compactIssueEvents, List.mem_filter]
+  refine ⟨hmem, ?_⟩
+  have hnotle : ¬ (ev.rowid ≤ lastArchivedRowid) := Nat.not_le.mpr hunarch
+  simp [hnotle]
 
 end HarrhyFormal.Proofs.StateMachines

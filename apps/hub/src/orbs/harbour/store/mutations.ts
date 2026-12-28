@@ -24,6 +24,7 @@ import {
   writeHarbourAudit,
 } from "./helpers.ts";
 import {
+  HARBOUR_ENTITY_KINDS,
   SYSTEM_ID,
   type HarbourCapability,
   type HarbourEntityRow,
@@ -50,6 +51,15 @@ const {
 } = harbourSchema;
 
 const PARENT_RELATION_KINDS = new Set(["member", "alumni", "parent"]);
+const VALID_ENTITY_KINDS = new Set<string>([
+  ...HARBOUR_ENTITY_KINDS,
+  "umbrella",
+]);
+const MAX_ENTITY_SLUG_LENGTH = 120;
+const MAX_ENTITY_NAME_LENGTH = 200;
+const MAX_ENTITY_DESCRIPTION_LENGTH = 20_000;
+const MAX_ENTITY_TAGS = 32;
+const MAX_TAG_SLUG_LENGTH = 64;
 
 function extractAuditReason(input: unknown): string | null {
   if (!input || typeof input !== "object") return null;
@@ -64,6 +74,28 @@ function hasSystemEntityManagement(
   if (!rebac) return false;
   return (
     rebac.check("did", actorDid, "manage_entities", "system", SYSTEM_ID) ||
+    rebac.check("did", actorDid, "superadmin", "system", SYSTEM_ID)
+  );
+}
+
+function hasSystemJobManagement(
+  rebac: RebacStore | undefined,
+  actorDid: string,
+): boolean {
+  if (!rebac) return false;
+  return (
+    rebac.check("did", actorDid, "manage_jobs", "system", SYSTEM_ID) ||
+    rebac.check("did", actorDid, "superadmin", "system", SYSTEM_ID)
+  );
+}
+
+function hasSystemEventManagement(
+  rebac: RebacStore | undefined,
+  actorDid: string,
+): boolean {
+  if (!rebac) return false;
+  return (
+    rebac.check("did", actorDid, "manage_events", "system", SYSTEM_ID) ||
     rebac.check("did", actorDid, "superadmin", "system", SYSTEM_ID)
   );
 }
@@ -308,8 +340,35 @@ export const harbourMutationHooks: Record<string, HarbourOrbHook> = {
       };
     },
     before(ctx, input, existing) {
+      const slug = trimStr(input.entity_slug).toLowerCase();
+      const name = trimStr(input.entity_name);
       const requestedKind = trimStr(input.entity_kind).toLowerCase();
       const existingKind = trimStr(existing?.entity_kind).toLowerCase();
+      if (!slug) {
+        throw new Error("Entity slug is required.");
+      }
+      if (slug.length > MAX_ENTITY_SLUG_LENGTH) {
+        throw new Error(
+          `Entity slug must be ${MAX_ENTITY_SLUG_LENGTH} characters or fewer.`,
+        );
+      }
+      if (!name) {
+        throw new Error("Entity name is required.");
+      }
+      if (name.length > MAX_ENTITY_NAME_LENGTH) {
+        throw new Error(
+          `Entity name must be ${MAX_ENTITY_NAME_LENGTH} characters or fewer.`,
+        );
+      }
+      if (!VALID_ENTITY_KINDS.has(requestedKind)) {
+        throw new Error(`Invalid entity_kind: ${requestedKind || "(empty)"}`);
+      }
+      const description = strOrNull(input.entity_description);
+      if (description && description.length > MAX_ENTITY_DESCRIPTION_LENGTH) {
+        throw new Error(
+          `Entity description must be ${MAX_ENTITY_DESCRIPTION_LENGTH} characters or fewer.`,
+        );
+      }
       if (
         requestedKind === "umbrella" &&
         existingKind !== "umbrella" &&
@@ -321,13 +380,13 @@ export const harbourMutationHooks: Record<string, HarbourOrbHook> = {
       }
       return {
         entity_id: input.entity_id,
-        entity_slug: input.entity_slug,
-        entity_name: input.entity_name,
-        entity_kind: input.entity_kind,
+        entity_slug: slug,
+        entity_name: name,
+        entity_kind: requestedKind,
         entity_website: sanitizeOptionalHttpUrl(
           strOrNull(input.entity_website),
         ),
-        entity_description: strOrNull(input.entity_description),
+        entity_description: description,
         entity_logo_r2_key: sanitizeOptionalMediaSrc(
           strOrNull(input.entity_logo_r2_key),
         ),
@@ -369,8 +428,24 @@ export const harbourMutationHooks: Record<string, HarbourOrbHook> = {
         job_title: trimStr(input.job_title),
       };
     },
-    before(_ctx, input, existing) {
-      const entityId = String(input.entity_id);
+    before(ctx, input, existing) {
+      const entityId = trimStr(input.entity_id);
+      const entity = entityId
+        ? ctx.db
+            .select({ entity_kind: harbourEntities.entity_kind })
+            .from(harbourEntities)
+            .where(eq(harbourEntities.entity_id, entityId))
+            .get()
+        : undefined;
+      if (
+        entity &&
+        !getHarbourEntityAccessPolicy(entity.entity_kind).manageJobs &&
+        !hasSystemJobManagement(ctx.rebac, String(ctx.principal))
+      ) {
+        throw new OrbAuthError(
+          `Forbidden: ${entity.entity_kind} entities cannot manage jobs`,
+        );
+      }
       const defaultStatus: HarbourJobState = "published";
       let sanitizedJobUrl: string | null = null;
       try {
@@ -455,6 +530,25 @@ export const harbourMutationHooks: Record<string, HarbourOrbHook> = {
         ends_at: typeof input.ends_at === "number" ? input.ends_at : null,
         event_status: trimStr(input.event_status) || "published",
       };
+    },
+    before(ctx, input) {
+      const organizerId = strOrNull(input.organizer_entity_id);
+      if (organizerId) {
+        const entity = ctx.db
+          .select({ entity_kind: harbourEntities.entity_kind })
+          .from(harbourEntities)
+          .where(eq(harbourEntities.entity_id, organizerId))
+          .get();
+        if (
+          entity &&
+          !getHarbourEntityAccessPolicy(entity.entity_kind).manageEvents &&
+          !hasSystemEventManagement(ctx.rebac, String(ctx.principal))
+        ) {
+          throw new OrbAuthError(
+            `Forbidden: ${entity.entity_kind} entities cannot manage events`,
+          );
+        }
+      }
     },
   },
   upsertNewsItem: {
@@ -691,6 +785,27 @@ export const harbourMutationMethods = {
       },
     ): void {
       const actorDid = String(ctx.principal);
+      if (typeof input.entityId !== "string" || !input.entityId.trim()) {
+        throw new Error("setEntityTags requires a non-empty entityId.");
+      }
+      if (!Array.isArray(input.tagSlugs)) {
+        throw new Error("setEntityTags requires tagSlugs to be an array.");
+      }
+      if (input.tagSlugs.length > MAX_ENTITY_TAGS) {
+        throw new Error(
+          `setEntityTags accepts at most ${MAX_ENTITY_TAGS} tags.`,
+        );
+      }
+      for (const slug of input.tagSlugs) {
+        if (typeof slug !== "string") {
+          throw new Error("setEntityTags tagSlugs entries must be strings.");
+        }
+        if (slug.trim().length > MAX_TAG_SLUG_LENGTH) {
+          throw new Error(
+            `Tag slug must be ${MAX_TAG_SLUG_LENGTH} characters or fewer.`,
+          );
+        }
+      }
       const hasSystemManage = hasSystemEntityManagement(ctx.rebac, actorDid);
       const authorizedScope =
         trimStr(

@@ -11,6 +11,7 @@ export interface OrbOperationDescriptor {
   readonly name: string;
   readonly kind: "query" | "method" | "operation";
   readonly readOnly: boolean;
+  readonly public?: boolean;
   readonly description: string;
   readonly group?: string;
   readonly inputSchema: Record<string, unknown>;

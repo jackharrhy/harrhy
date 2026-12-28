@@ -667,3 +667,75 @@ test("3. /api/archives/object rejects path traversal and non-logs prefix escapes
   assert.match(await okRes.text(), /"operation":"hub\.test"/);
   assert.deepEqual(bucketGetCalls, [validArchiveKey]);
 });
+
+test("4. Error-issue RPC methods deny TELEMETRY_TOKEN (machine), non-operator sessions, and anonymous callers", async () => {
+  const { router } = createInfraAdversarialHarness();
+  const nonOperatorToken = await mintToken(NON_OPERATOR_DID);
+  const { openInfraRpc } = await import("../src/rpc.ts");
+  const realFetch = globalThis.fetch;
+
+  const issueCalls: Array<{
+    name: string;
+    invoke: (rpc: ReturnType<typeof openInfraRpc>) => Promise<unknown>;
+  }> = [
+    { name: "listIssues", invoke: (rpc) => rpc.listIssues({}) },
+    {
+      name: "triageIssue",
+      invoke: (rpc) =>
+        rpc.triageIssue({ fingerprint: "err_deadbeef", status: "resolved" }),
+    },
+    {
+      name: "bulkTriageIssues",
+      invoke: (rpc) =>
+        rpc.bulkTriageIssues({ service: "hub", status: "ignored" }),
+    },
+    {
+      name: "addIssueNote",
+      invoke: (rpc) =>
+        rpc.addIssueNote({ fingerprint: "err_deadbeef", body: "note" }),
+    },
+    { name: "backfillIssues", invoke: (rpc) => rpc.backfillIssues() },
+  ];
+
+  // 4A. TELEMETRY_TOKEN (role: "machine") passes /rpc HTTP auth but is rejected by #requireOperator()
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+    router.fetch(new Request(input, init))) as typeof fetch;
+  try {
+    for (const call of issueCalls) {
+      const machineRpc = openInfraRpc(
+        new Request("https://infra.harrhy.xyz/rpc", {
+          headers: { Authorization: `Bearer ${INGEST_TOKEN}` },
+        }),
+      );
+      await assert.rejects(
+        async () => await call.invoke(machineRpc),
+        /operator access required/i,
+        `Expected TELEMETRY_TOKEN to be denied on ${call.name}`,
+      );
+    }
+
+    // 4B. Non-operator session is denied at /rpc (403)
+    for (const call of issueCalls) {
+      const nonOpRpc = openInfraRpc(
+        new Request("https://infra.harrhy.xyz/rpc", {
+          headers: { Authorization: `Bearer ${nonOperatorToken}` },
+        }),
+      );
+      await assert.rejects(
+        async () => await call.invoke(nonOpRpc),
+        `Expected non-operator session to be denied on ${call.name}`,
+      );
+    }
+
+    // 4C. Anonymous caller is denied at /rpc (401)
+    for (const call of issueCalls) {
+      const anonRpc = openInfraRpc(new Request("https://infra.harrhy.xyz/rpc"));
+      await assert.rejects(
+        async () => await call.invoke(anonRpc),
+        `Expected anonymous caller to be denied on ${call.name}`,
+      );
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

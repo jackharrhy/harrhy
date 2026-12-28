@@ -1,4 +1,4 @@
-import { and, desc, like, or, sql } from "drizzle-orm";
+import { and, desc, or, sql } from "drizzle-orm";
 import {
   createOperatorAuthorize,
   defineOrb,
@@ -15,6 +15,13 @@ import {
   type NlFoodInspectionsSnapshot,
 } from "./client.ts";
 import { foodInspections, foodSchema } from "../food-schema.gen.ts";
+
+function escapeSqlLike(value: string): string {
+  return value
+    .replaceAll("\\", "\\\\")
+    .replaceAll("%", "\\%")
+    .replaceAll("_", "\\_");
+}
 
 export interface FoodStoreOptions {
   readonly fetchFn: FeedFetch;
@@ -87,16 +94,21 @@ export async function createFoodStore(
       pollBootstrapAttemptedAt = now;
       await poll().catch(() => {});
     }
-    const q = opts.q?.trim();
-    const region = opts.region?.trim();
+    const q = opts.q?.trim().slice(0, 120) || undefined;
+    const region = opts.region?.trim().slice(0, 120) || undefined;
     const conds = [];
-    if (region) conds.push(like(foodInspections.region, `%${region}%`));
+    if (region) {
+      const regionPattern = `%${escapeSqlLike(region)}%`;
+      conds.push(
+        sql`${foodInspections.region} LIKE ${regionPattern} ESCAPE '\\'`,
+      );
+    }
     if (q) {
-      const pattern = `%${q}%`;
+      const pattern = `%${escapeSqlLike(q)}%`;
       conds.push(
         or(
-          like(foodInspections.name, pattern),
-          like(foodInspections.location, pattern),
+          sql`${foodInspections.name} LIKE ${pattern} ESCAPE '\\'`,
+          sql`${foodInspections.location} LIKE ${pattern} ESCAPE '\\'`,
         ),
       );
     }

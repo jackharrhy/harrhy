@@ -110,7 +110,7 @@ async function callMcp(
   };
 }
 
-test("Harbour MCP satisfies Firegoat AX patterns and emits PostHog-style telemetry", async () => {
+test("Harbour MCP exposes Code Mode 3.0 search + execute and emits PostHog-style telemetry", async () => {
   const { db, store } = await seedFixture();
   const telemetryEvents: McpTelemetryEvent[] = [];
   try {
@@ -118,110 +118,136 @@ test("Harbour MCP satisfies Firegoat AX patterns and emits PostHog-style telemet
       onMcpTelemetry: (ev) => telemetryEvents.push(ev),
     });
 
-    // 1. tools/list exposes all 7 read-only annotated tools
+    // 1. tools/list exposes Code Mode 3.0 tools: search (read-only) + execute
     const listRes = await callMcp(
       router,
       { method: "tools/list", params: {} },
       { "User-Agent": "Claude-Desktop/1.2" },
     );
     const tools = listRes.result?.tools ?? [];
-    assert.equal(tools.length, 7);
-    for (const t of tools) {
-      assert.equal(t.annotations?.readOnlyHint, true);
-      assert.equal(t.annotations?.idempotentHint, true);
-    }
+    assert.deepEqual(
+      tools.map((t) => t.name),
+      ["search", "execute"],
+    );
+    const searchTool = tools.find((t) => t.name === "search");
+    assert.equal(searchTool?.annotations?.readOnlyHint, true);
+    assert.equal(searchTool?.annotations?.idempotentHint, true);
 
-    // 2. Single-turn cross-entity search_harbour + intent capture
+    // 2. Public search advertises only public read-only harbour operations + TypeScript types
     const searchRes = await callMcp(
       router,
       {
         method: "tools/call",
         params: {
-          name: "search_harbour",
+          name: "search",
           arguments: {
-            q: "Spellbook",
-            intent: "Find everything happening with Spellbook in St. John's",
+            query: "harbour",
+            intent: "Discover Silicon Harbour operations for Spellbook",
           },
         },
       },
       { "Mcp-Session-Id": "sess-ax-1" },
     );
-    const searchData = searchRes.result?.structuredContent ?? {};
-    assert.equal(searchData.count, 4); // 1 entity + 1 job + 1 event + 1 news
-    assert.equal((searchData.entities as unknown[]).length, 1);
-    assert.equal((searchData.jobs as unknown[]).length, 1);
-    assert.equal((searchData.events as unknown[]).length, 1);
-    assert.equal((searchData.news as unknown[]).length, 1);
-
-    // 3. Single-turn get_entity returns entity + jobs + events without R2/null bloat
-    const entityRes = await callMcp(router, {
-      method: "tools/call",
-      params: {
-        name: "get_entity",
-        arguments: { slug: "spellbook" },
-      },
-    });
-    const entityData = entityRes.result?.structuredContent ?? {};
-    assert.equal(entityData.found, true);
-    assert.equal((entityData.active_jobs as unknown[]).length, 1);
-    assert.equal((entityData.upcoming_events as unknown[]).length, 1);
-    const rawEntityText = entityRes.result?.content?.[0]?.text ?? "";
-    assert.equal(rawEntityText.includes("entity_logo_r2_key"), false);
-    assert.equal(rawEntityText.includes("cover_r2_key"), false);
-    assert.equal(
-      rawEntityText.includes("https://siliconharbour.dev/directory/spellbook"),
-      true,
-    );
-
-    // 4. Single-turn get_event includes full description
-    const evRes = await callMcp(router, {
-      method: "tools/call",
-      params: {
-        name: "get_event",
-        arguments: { slug: "devfest-st-johns-2026" },
-      },
-    });
-    const evData = evRes.result?.structuredContent as {
-      found: boolean;
-      event: Record<string, unknown>;
+    const searchData = searchRes.result?.structuredContent as {
+      auth_mode: string;
+      orbs: Array<{
+        key: string;
+        operations: Array<{ name: string; readOnly: boolean }>;
+      }>;
+      types: string;
     };
-    assert.equal(evData.found, true);
-    assert.equal(
-      evData.event.description,
-      "Annual community developer conference in St. John's.",
-    );
+    assert.equal(searchData.auth_mode, "public");
+    assert.equal(searchData.orbs.length, 1);
+    assert.equal(searchData.orbs[0]?.key, "harbour");
+    const opNames = (searchData.orbs[0]?.operations ?? [])
+      .map((op) => op.name)
+      .toSorted();
+    assert.deepEqual(opNames, [
+      "listEntities",
+      "listEvents",
+      "listJobs",
+      "listNews",
+    ]);
+    assert.match(searchData.types, /declare const orbs/);
+    assert.doesNotMatch(searchData.types, /listImportSources|getCapabilities/);
 
-    // 5. Empty query returns actionable hint + suggestions instead of dead-end []
-    const missRes = await callMcp(router, {
-      method: "tools/call",
-      params: {
-        name: "get_entity",
-        arguments: { slug: "spell" },
+    // 3. Single-turn Code Mode execute queries entities, jobs, events, and news together
+    const execRes = await callMcp(
+      router,
+      {
+        method: "tools/call",
+        params: {
+          name: "execute",
+          arguments: {
+            intent: "Find everything happening with Spellbook in St. John's",
+            code: `
+              const [entities, jobs, events, news] = await Promise.all([
+                orbs.harbour.listEntities({ q: "Spellbook" }),
+                orbs.harbour.listJobs({ entitySlug: "spellbook" }),
+                orbs.harbour.listEvents({ entitySlug: "spellbook" }),
+                orbs.harbour.listNews({ entitySlug: "spellbook" }),
+              ]);
+              return {
+                entities: entities.length,
+                jobs: jobs.length,
+                events: events.length,
+                news: news.length,
+                eventDescription: events[0]?.event_description ?? null,
+              };
+            `,
+          },
+        },
       },
-    });
-    const missData = missRes.result?.structuredContent as {
-      found: boolean;
-      suggestions: Array<{ slug: string }>;
-      hint: string;
+      { "Mcp-Session-Id": "sess-ax-1" },
+    );
+    assert.equal(execRes.result?.isError, undefined);
+    const execData = execRes.result?.structuredContent as {
+      ok: boolean;
+      value: {
+        entities: number;
+        jobs: number;
+        events: number;
+        news: number;
+        eventDescription: string | null;
+      };
+      stats: { orbCalls: number; authMode: string };
     };
-    assert.equal(missData.found, false);
-    assert.equal(missData.suggestions[0]?.slug, "spellbook");
-    assert.match(missData.hint, /suggested slugs/i);
+    assert.equal(execData.ok, true);
+    assert.deepEqual(execData.value, {
+      entities: 1,
+      jobs: 1,
+      events: 1,
+      news: 1,
+      eventDescription: "Annual community developer conference in St. John's.",
+    });
+    assert.equal(execData.stats.orbCalls, 4);
+    assert.equal(execData.stats.authMode, "public");
 
-    // 6. PostHog-style MCP telemetry captured every call accurately
-    assert.equal(telemetryEvents.length, 5);
+    // 4. PostHog-style MCP telemetry captured every call accurately
+    assert.equal(telemetryEvents.length, 3);
     const searchEvent = telemetryEvents[1]!;
     assert.equal(searchEvent.method, "tools/call");
-    assert.equal(searchEvent.tool, "search_harbour");
+    assert.equal(searchEvent.tool, "search");
     assert.equal(
       searchEvent.intent,
-      "Find everything happening with Spellbook in St. John's",
+      "Discover Silicon Harbour operations for Spellbook",
     );
     assert.equal(searchEvent.sessionId, "sess-ax-1");
-    assert.equal(searchEvent.resultCount, 4);
     assert.equal(searchEvent.isError, false);
     assert.ok(searchEvent.responseBytes > 0);
-    assert.deepEqual(searchEvent.argsKeys, ["intent", "q"]);
+    assert.deepEqual(searchEvent.argsKeys, ["intent", "query"]);
+
+    const execEvent = telemetryEvents[2]!;
+    assert.equal(execEvent.method, "tools/call");
+    assert.equal(execEvent.tool, "execute");
+    assert.equal(
+      execEvent.intent,
+      "Find everything happening with Spellbook in St. John's",
+    );
+    assert.equal(execEvent.sessionId, "sess-ax-1");
+    assert.equal(execEvent.isError, false);
+    assert.ok(execEvent.responseBytes > 0);
+    assert.deepEqual(execEvent.argsKeys, ["code", "intent"]);
   } finally {
     db.close();
   }

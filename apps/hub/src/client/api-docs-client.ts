@@ -141,7 +141,7 @@ if (dialog instanceof HTMLDialogElement) {
       if (status) status.textContent = "sending…";
       try {
         const data = Object.fromEntries(new FormData(form).entries());
-        const res = await fetch("/notify", {
+        const res = await fetch(form.getAttribute("action") || "/notify", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(data),

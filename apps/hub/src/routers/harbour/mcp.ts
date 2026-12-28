@@ -13,6 +13,11 @@ import {
   type McpAuthContext,
 } from "../../shared/codemode-mcp.ts";
 import {
+  checkRateLimit,
+  clientRateLimitKey,
+  rateLimitHeaders,
+} from "../../shared/rate-limit.ts";
+import {
   HARBOUR_PUBLIC_ORIGIN,
   type HarbourActions,
   type HarbourAuthDeps,
@@ -39,44 +44,35 @@ async function resolveHarbourMcpAuth(
   if (!auth) return { mode: "public" };
   try {
     const rawAuth = request.headers.get("Authorization");
-    if (rawAuth !== null) {
-      if (!/^Bearer\s+/i.test(rawAuth)) return { mode: "public" };
-      const token = rawAuth.replace(/^Bearer\s+/i, "").trim();
-      if (!token) return { mode: "public" };
-      const encoded = encodeURIComponent(token);
-      const synth = new Request(request.url, {
-        headers: {
-          Cookie: `__Host-harrhy_session=${encoded}; harrhy_session=${encoded}`,
-        },
-      });
-      const bearerSession = await auth.getSession(synth).catch(() => null);
-      if (bearerSession?.did) {
-        return {
-          mode: "user",
-          did: bearerSession.did,
-          handle: bearerSession.handle,
-        };
-      }
-      const secret = auth.getSessionSecret()?.trim();
-      if (secret) {
-        const unsealed = await unsealSession(token, secret).catch(() => null);
-        if (unsealed?.did) {
-          return {
-            mode: "user",
-            did: unsealed.did,
-            handle: unsealed.handle,
-          };
-        }
-      }
+    if (rawAuth === null || !/^Bearer\s+/i.test(rawAuth)) {
       return { mode: "public" };
     }
-    const session = await auth.getSession(request).catch(() => null);
-    if (session?.did) {
+    const token = rawAuth.replace(/^Bearer\s+/i, "").trim();
+    if (!token) return { mode: "public" };
+    const encoded = encodeURIComponent(token);
+    const synth = new Request(request.url, {
+      headers: {
+        Cookie: `__Host-harrhy_session=${encoded}; harrhy_session=${encoded}`,
+      },
+    });
+    const bearerSession = await auth.getSession(synth).catch(() => null);
+    if (bearerSession?.did) {
       return {
         mode: "user",
-        did: session.did,
-        handle: session.handle,
+        did: bearerSession.did,
+        handle: bearerSession.handle,
       };
+    }
+    const secret = auth.getSessionSecret()?.trim();
+    if (secret) {
+      const unsealed = await unsealSession(token, secret).catch(() => null);
+      if (unsealed?.did) {
+        return {
+          mode: "user",
+          did: unsealed.did,
+          handle: unsealed.handle,
+        };
+      }
     }
     return { mode: "public" };
   } catch {
@@ -125,7 +121,41 @@ export function createMcpActions(
   });
 
   return {
-    mcp({ request }) {
+    async mcp({ request }) {
+      if (request.method === "POST") {
+        const limit = checkRateLimit(
+          clientRateLimitKey(request, "harbour-mcp"),
+          60,
+          60_000,
+        );
+        if (!limit.allowed) {
+          const res = jsonResponse(
+            {
+              error: {
+                code: "RateLimited",
+                message: `Rate limit exceeded (${limit.limit} requests/min). Retry after ${limit.retryAfterSec}s.`,
+              },
+            },
+            429,
+            "no-store",
+          );
+          const headers = new Headers(res.headers);
+          for (const [k, v] of Object.entries(rateLimitHeaders(limit))) {
+            headers.set(k, v);
+          }
+          return new Response(res.body, { status: 429, headers });
+        }
+        const res = await mcpHandler.fetch(request);
+        const headers = new Headers(res.headers);
+        for (const [k, v] of Object.entries(rateLimitHeaders(limit))) {
+          headers.set(k, v);
+        }
+        return new Response(res.body, {
+          status: res.status,
+          statusText: res.statusText,
+          headers,
+        });
+      }
       return mcpHandler.fetch(request);
     },
     oauthProtectedResource({ url }) {

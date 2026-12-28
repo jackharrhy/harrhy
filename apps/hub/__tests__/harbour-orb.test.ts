@@ -732,8 +732,10 @@ test("Public Silicon Harbour SSR HTML routes render harbourTheme views without l
   );
   assert.equal(apiHtmlRes.status, 200);
   const apiHtml = await apiHtmlRes.text();
-  assert.ok(apiHtml.includes("MCP Server"));
+  assert.ok(apiHtml.includes("Code Mode MCP"));
   assert.ok(apiHtml.includes("execute"));
+  assert.ok(apiHtml.includes("copy prompt"));
+  assert.ok(apiHtml.includes("using this?"));
 
   const feedRssRes = await router.fetch(
     new Request("https://siliconharbour.dev/feed.rss"),

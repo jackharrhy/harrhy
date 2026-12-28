@@ -20,6 +20,7 @@ import {
   transitionTeaCMSPage,
   type SiteOrbPrincipal,
 } from "@harrhy/teacms/site-orb";
+import { transitionErrorIssue } from "../../infra/src/error-issue.machine.gen.ts";
 import { transitionTelemetryGear } from "../../infra/src/gear.machine.gen.ts";
 import { transitionCamera } from "../src/orbs/camera.machine.gen.ts";
 import { transitionHarbourJob } from "../src/orbs/harbour-job.machine.gen.ts";
@@ -60,10 +61,11 @@ const MACHINE_TRANSITION_FNS: Record<
   PlowSubscriber: transitionPlowSubscriber,
   PlowCampaign: transitionPlowCampaign,
   Camera: transitionCamera,
+  ErrorIssue: transitionErrorIssue,
 };
 
-test("DRT conformance: all 7 generated transition* state machines match 100% of Lean 4 MACHINE_DRT_SUITES", () => {
-  assert.equal(MACHINE_DRT_SUITES.length, 7);
+test("DRT conformance: all 8 generated transition* state machines match 100% of Lean 4 MACHINE_DRT_SUITES", () => {
+  assert.equal(MACHINE_DRT_SUITES.length, 8);
   assert.equal(
     new Set(MACHINE_DRT_SUITES.map((s) => s.machine)).size,
     Object.keys(MACHINE_TRANSITION_FNS).length,

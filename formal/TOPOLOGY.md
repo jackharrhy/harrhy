@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 106 SQLite tables (BCNF), 58 typed intra-Orb relationships (`SqlType`-matched), 79 runtime edges, 26 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 7 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 106 SQLite tables (BCNF), 64 typed intra-Orb relationships (`SqlType`-matched), 79 runtime edges, 28 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 8 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -174,6 +174,8 @@ flowchart LR
   do_PlowSourceOrbObject -.->|"plow_archives.r2_key"| r2_plow_archives
   do_CameraOrbObject -.->|"camera_frames.r2_key"| r2_plow_archives
   do_WeatherOrbObject -.->|"weather_frames.r2_key"| r2_plow_archives
+  do_MarineOrbObject -.->|"marine_archives.r2_key"| r2_plow_archives
+  do_TransitOrbObject -.->|"bus_archives.r2_key"| r2_plow_archives
   do_StreetsOrbObject -.->|"street_passes.vehicle_id"| do_PlowSourceOrbObject
   do_PlowOrbObject -.->|"plow_live_vehicles.source_id"| do_PlowSourceOrbObject
   do_PlowOrbObject -.->|"plow_subscribers.nightmail_contact_id"| ext_nightmail
@@ -204,6 +206,8 @@ flowchart LR
 | `do:PlowSourceOrbObject` | `plow_archives.r2_key`                  | `r2:plow_archives`       | R2 NDJSON.gz object key               | Archived day of plow positions                      |
 | `do:CameraOrbObject`     | `camera_frames.r2_key`                  | `r2:plow_archives`       | R2 JPEG or H.264 object key           | Archived camera frame                               |
 | `do:WeatherOrbObject`    | `weather_frames.r2_key`                 | `r2:plow_archives`       | R2 PNG object key                     | Archived radar frame                                |
+| `do:MarineOrbObject`     | `marine_archives.r2_key`                | `r2:plow_archives`       | R2 NDJSON.gz object key               | Archived day of tide or buoy observations           |
+| `do:TransitOrbObject`    | `bus_archives.r2_key`                   | `r2:plow_archives`       | R2 NDJSON.gz object key               | Archived day of bus positions                       |
 | `do:StreetsOrbObject`    | `street_passes.vehicle_id`              | `do:PlowSourceOrbObject` | Vehicle id in source `st_johns`       | The plow that passed                                |
 | `do:PlowOrbObject`       | `plow_live_vehicles.source_id`          | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Live vehicle pushed by its source poller            |
 | `do:PlowOrbObject`       | `plow_subscribers.nightmail_contact_id` | `ext:nightmail`          | Nightmail contact id                  | Confirmed subscriber mirrored to the Nightmail list |
@@ -1070,7 +1074,7 @@ erDiagram
 
 #### `telemetry_events` (PK: `id`)
 
-Indexes: `idx_telemetry_ts` (ts, received_at); `idx_telemetry_ts_outcome` (ts, outcome); `idx_telemetry_site_ts` (site_id, ts); `idx_telemetry_outcome_ts` (outcome, ts); `idx_telemetry_kind_ts` (event_kind, ts); `idx_telemetry_bot_ts` (is_bot, ts); `idx_telemetry_status_ts` (http_status, ts); `idx_telemetry_trace` (trace_id, ts); `idx_telemetry_service_outcome` (service, outcome, ts)
+Indexes: `idx_telemetry_ts` (ts, received_at); `idx_telemetry_ts_outcome` (ts, outcome); `idx_telemetry_site_ts` (site_id, ts); `idx_telemetry_outcome_ts` (outcome, ts); `idx_telemetry_kind_ts` (event_kind, ts); `idx_telemetry_bot_ts` (is_bot, ts); `idx_telemetry_status_ts` (http_status, ts); `idx_telemetry_trace` (trace_id, ts); `idx_telemetry_service_outcome` (service, outcome, ts); `idx_telemetry_error_group` (outcome, service, operation, error_type, ts)
 
 | Column            | Type      | Constraints | Default    |
 | ----------------- | --------- | ----------- | ---------- |
@@ -1998,6 +2002,8 @@ erDiagram
         INTEGER row_count
         INTEGER archived_at
     }
+    TIDE_STATIONS ||--o{ TIDE_OBS : "observed_at_station"
+    BUOYS ||--o{ BUOY_OBS : "observed_at_buoy"
 ```
 
 #### `tide_stations` (PK: `station_code`)
@@ -2092,7 +2098,7 @@ erDiagram
 
 #### `fuel_prices` (PK: `effective_date`, `product_id`)
 
-Indexes: `idx_fuel_prices_observed` (observed_at); `idx_fuel_prices_date` (effective_date)
+Indexes: `idx_fuel_prices_observed` (observed_at); `idx_fuel_prices_product_obs` (product_id, observed_at)
 
 | Column            | Type      | Constraints | Default |
 | ----------------- | --------- | ----------- | ------- |
@@ -2722,6 +2728,10 @@ erDiagram
         TEXT detail_json
         INTEGER created_at
     }
+    LISTS ||--o{ LIST_SUBSCRIPTIONS : "subscribes_to_list"
+    LIST_SUBSCRIBERS ||--o{ LIST_SUBSCRIPTIONS : "held_by_subscriber"
+    LISTS ||--o{ LIST_CAMPAIGNS : "sent_to_list"
+    LISTS ||--o{ LIST_AUDIT_LOG : "audits_list"
 ```
 
 #### `lists` (PK: `list_id`)
@@ -3149,6 +3159,41 @@ stateDiagram-v2
     offline --> live: frame
     offline --> offline: unchanged
     offline --> offline: failed
+```
+
+### Infra Error Issue Triage & Regression
+
+- **Owning Orb:** `do:InfraOrbObject`
+- **Governs:** `error_issues`
+- **Initial State:** `open`
+
+```mermaid
+stateDiagram-v2
+    [*] --> open
+    open --> acknowledged: acknowledge
+    open --> resolved: resolve
+    open --> ignored: ignore
+    open --> open: reopen
+    open --> open: error_seen
+    open --> open: error_seen_after_grace
+    acknowledged --> acknowledged: acknowledge
+    acknowledged --> resolved: resolve
+    acknowledged --> ignored: ignore
+    acknowledged --> open: reopen
+    acknowledged --> acknowledged: error_seen
+    acknowledged --> acknowledged: error_seen_after_grace
+    resolved --> acknowledged: acknowledge
+    resolved --> resolved: resolve
+    resolved --> ignored: ignore
+    resolved --> open: reopen
+    resolved --> resolved: error_seen
+    resolved --> open: error_seen_after_grace
+    ignored --> acknowledged: acknowledge
+    ignored --> resolved: resolve
+    ignored --> ignored: ignore
+    ignored --> open: reopen
+    ignored --> ignored: error_seen
+    ignored --> ignored: error_seen_after_grace
 ```
 
 ## 5. Verified Orb Mutation Catalogs (40 Operations Across 3 Orbs)

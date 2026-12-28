@@ -98,6 +98,13 @@ def marineArchivesSpec : TableSpec :=
 def marineTableSpecs : List TableSpec :=
   [tideStationsSpec, tideObsSpec, buoysSpec, buoyObsSpec, marineArchivesSpec]
 
-def marineRelations : List TableRelSpec := []
+def marineRelations : List TableRelSpec :=
+  [ { fromTable := "tide_obs", fromCol := "station_code"
+      toTable := "tide_stations", toCol := "station_code"
+      label := "observed_at_station", cardinality := .oneToMany, enforcedFk := true }
+  , { fromTable := "buoy_obs", fromCol := "buoy_id"
+      toTable := "buoys", toCol := "buoy_id"
+      label := "observed_at_buoy", cardinality := .oneToMany, enforcedFk := true }
+  ]
 
 end HarrhyFormal.Data.Marine
