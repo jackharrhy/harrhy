@@ -1,4 +1,5 @@
-/** Public API docs for `api.harrhy.xyz`. */
+/** Public API docs for `api.harrhy.xyz`, anchored to `publicApiRoutes`. */
+import { publicApiRoutePath } from "./routes.ts";
 
 interface PublicApiParam {
   readonly name: string;
@@ -11,7 +12,7 @@ interface PublicApiExample {
   readonly path: string;
   readonly query?: Readonly<Record<string, string>>;
   readonly name: string;
-  readonly kind?: "json" | "image";
+  readonly kind?: "json" | "image" | "text";
 }
 
 export type SnippetLanguage = "curl" | "javascript" | "python";
@@ -26,7 +27,16 @@ export interface PublicApiEndpoint {
   readonly returns: string;
   readonly example?: PublicApiExample;
   readonly snippets?: Readonly<Record<SnippetLanguage, string>>;
+  /** Example JSON response payload. */
   readonly response?: unknown;
+  /** Non-JSON example response (e.g. ICS, HTTP headers, SSE). */
+  readonly responseText?: {
+    readonly language: string;
+    readonly highlight: string;
+    readonly body: string;
+  };
+  /** TypeScript source describing the response shape. */
+  readonly responseType: string;
 }
 
 export interface PublicApiGroup {
@@ -40,7 +50,7 @@ export interface PublicApiGroup {
 const EXAMPLE_USER_AGENT = "my-app/1.0 (you@example.com)";
 
 export const PUBLIC_API_NOTICE =
-  "Endpoints and response shapes can change without notice as my services change. If you build on this, drop your email in that section so I can reach out before breaking things.";
+  "Endpoints and response shapes can change without notice. If you build on this, drop your email in that section so I can reach out before breaking things.";
 
 export const PUBLIC_API_ERRORS: readonly {
   status: number;
@@ -86,7 +96,7 @@ const PAGINATION_PARAMS: readonly PublicApiParam[] = [
   {
     name: "limit",
     type: "integer",
-    description: "Max items to return in this page (default 100, max 1000).",
+    description: "Max items per page (default 100, max 1000).",
   },
   {
     name: "cursor",
@@ -110,16 +120,16 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     id: "plows",
     title: "Plows",
     description:
-      "live avl positions and up to 7 days of cleaned vehicle trails across municipal and provincial snowplow feeds.",
+      "Live AVL positions and up to 7 days of vehicle trails across municipal and provincial snowplow feeds.",
     sourcePath: "apps/hub/src/plow/sources.ts",
     endpoints: [
       {
         id: "plow-vehicles",
         method: "GET",
-        path: "/plows/vehicles",
+        path: publicApiRoutePath("plowVehicles"),
         title: "List live vehicles",
         summary:
-          "Every vehicle currently reporting across all sources. Supports ETag revalidation and pagination.",
+          "Vehicles currently reporting across all sources. Supports ETag revalidation and pagination.",
         params: [
           {
             name: "source",
@@ -130,7 +140,10 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
         ],
         returns:
           "GeoJSON FeatureCollection of Points with count, total, and nextLink.",
-        example: { path: "/plows/vehicles", name: "vehicles" },
+        example: {
+          path: publicApiRoutePath("plowVehicles"),
+          name: "vehicles",
+        },
         response: {
           type: "FeatureCollection",
           count: 1,
@@ -153,19 +166,39 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             },
           ],
         },
+        responseType: `interface PlowVehiclesResponse {
+  type: "FeatureCollection";
+  count: number;
+  total: number;
+  nextLink: string | null;
+  features: Array<{
+    type: "Feature";
+    geometry: { type: "Point"; coordinates: [number, number] };
+    properties: {
+      source: string;
+      vehicle_id: string;
+      description: string | null;
+      vehicle_type: string | null;
+      bearing: number | null;
+      speed: number | null;
+      observed_at: number;
+      depot: string | null;
+    };
+  }>;
+}`,
       },
       {
         id: "plow-trails",
         method: "GET",
-        path: "/plows/trails",
+        path: publicApiRoutePath("plowTrails"),
         title: "List historical vehicle trails",
         summary:
-          "Where vehicles have been over a window of up to 7 days, one LineString trail per vehicle.",
+          "Vehicle trails over a window of up to 7 days, one LineString per vehicle.",
         params: [
           {
             name: "hours",
             type: "integer",
-            description: "Look back this many hours (1–168). Default 24.",
+            description: "Lookback window in hours (1-168, default 24).",
           },
           {
             name: "since",
@@ -197,7 +230,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
         returns:
           "GeoJSON FeatureCollection of LineStrings with count, total, and nextLink.",
         example: {
-          path: "/plows/trails",
+          path: publicApiRoutePath("plowTrails"),
           query: { hours: "6", source: "st_johns" },
           name: "trails",
         },
@@ -224,17 +257,35 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             },
           ],
         },
+        responseType: `interface PlowTrailsResponse {
+  type: "FeatureCollection";
+  count: number;
+  total: number;
+  nextLink: string | null;
+  features: Array<{
+    type: "Feature";
+    geometry: { type: "LineString"; coordinates: Array<[number, number]> };
+    properties: {
+      source: string;
+      vehicle_id: string;
+      vehicle_type?: string | null;
+      description?: string | null;
+      point_count?: number;
+      timestamps?: number[];
+    };
+  }>;
+}`,
       },
       {
         id: "plow-sources",
         method: "GET",
-        path: "/plows/sources",
+        path: publicApiRoutePath("plowSources"),
         title: "List AVL sources",
         summary:
-          "Configured municipal and provincial AVL feeds with current poll health and vehicle counts.",
+          "Configured municipal and provincial AVL feeds with poll health and vehicle counts.",
         params: PAGINATION_PARAMS,
         returns: "Paginated collection of source objects.",
-        example: { path: "/plows/sources", name: "sources" },
+        example: { path: publicApiRoutePath("plowSources"), name: "sources" },
         response: {
           count: 1,
           total: 7,
@@ -243,12 +294,24 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             {
               id: "st_johns",
               name: "St. John's",
-              health: "ok",
+              health: "healthy",
               vehicleCount: 14,
               lastSuccessAt: 1797954589745,
             },
           ],
         },
+        responseType: `interface PlowSourcesResponse {
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: Array<{
+    id: string;
+    name: string;
+    health: "healthy" | "degraded" | "down" | "pending";
+    vehicleCount: number;
+    lastSuccessAt: number | null;
+  }>;
+}`,
       },
     ],
   },
@@ -256,16 +319,16 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     id: "cameras",
     title: "Cameras",
     description:
-      "511 nl highway cameras and city of st. john's road cameras with live stills and a rolling archive of frames stored every 30 minutes.",
+      "511 NL highway cameras and City of St. John's road cameras with live stills and archived frames every 30 minutes.",
     sourcePath: "apps/hub/src/orbs/cameras/client.ts",
     endpoints: [
       {
         id: "list-cameras",
         method: "GET",
-        path: "/cameras",
+        path: publicApiRoutePath("cameras"),
         title: "List cameras",
         summary:
-          "Every tracked 511 NL highway camera and City of St. John's road camera with coordinates, live image link, and archive summary.",
+          "511 NL highway cameras and City of St. John's road cameras with coordinates, live image URL, and archive totals.",
         params: [
           {
             name: "provider",
@@ -275,7 +338,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           ...PAGINATION_PARAMS,
         ],
         returns: "Paginated collection of camera summaries.",
-        example: { path: "/cameras", name: "cameras" },
+        example: { path: publicApiRoutePath("cameras"), name: "cameras" },
         response: {
           credit: "511 NL · City of St. John's",
           count: 1,
@@ -288,21 +351,39 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
               name: "TCH @ Outer Ring Road",
               lng: -52.78,
               lat: 47.55,
-              state: "active",
+              state: "live",
               live_image: "/cameras/nl511%3A6/live.jpg",
               archived: true,
               total_frames: 480,
             },
           ],
         },
+        responseType: `interface CamerasListResponse {
+  credit: string;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: Array<{
+    id: string;
+    provider: "gov_nl" | "city";
+    name: string;
+    roadway?: string | null;
+    view?: string | null;
+    lng: number;
+    lat: number;
+    state: "pending" | "live" | "stale" | "offline";
+    live_image: string | null;
+    archived: boolean;
+    total_frames: number;
+  }>;
+}`,
       },
       {
         id: "get-camera",
         method: "GET",
-        path: "/cameras/:id",
+        path: publicApiRoutePath("camera"),
         title: "Get camera details & coverage",
-        summary:
-          "Metadata, resolved live HLS stream URL (if any), and daily archive frame coverage for one camera.",
+        summary: "Metadata and daily archive frame coverage for one camera.",
         params: [
           {
             name: "id",
@@ -311,14 +392,13 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             description: "URL-encoded camera id (e.g. nl511%3A6).",
           },
         ],
-        returns:
-          "Camera object with live_image, stream, and daily coverage breakdown.",
+        returns: "Camera object with live_image and daily coverage breakdown.",
         example: { path: "/cameras/nl511%3A6", name: "camera" },
         response: {
           id: "nl511:6",
           name: "TCH @ Outer Ring Road",
-          provider: "nl511",
-          state: "active",
+          provider: "gov_nl",
+          state: "live",
           live_image: "/cameras/nl511%3A6/live.jpg",
           stream: null,
           coverage: {
@@ -336,14 +416,34 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             ],
           },
         },
+        responseType: `interface CameraDetailResponse {
+  id: string;
+  name: string;
+  provider: "gov_nl" | "city";
+  state: "pending" | "live" | "stale" | "offline";
+  live_image: string | null;
+  stream: string | null;
+  coverage: {
+    timezone: string;
+    total_frames: number;
+    first_frame_at: number | null;
+    last_frame_at: number | null;
+    days: Array<{
+      day_local: string;
+      frame_count: number;
+      first_at: number;
+      last_at: number;
+    }>;
+  };
+}`,
       },
       {
         id: "camera-frames",
         method: "GET",
-        path: "/cameras/:id/frames",
+        path: publicApiRoutePath("cameraFrames"),
         title: "List archived camera frames",
         summary:
-          "Archived frames for one camera in a time window (up to 366 days), with direct frame URLs.",
+          "Archived frames for one camera in a time window (up to 366 days), with frame URLs.",
         params: [
           {
             name: "id",
@@ -354,7 +454,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           {
             name: "hours",
             type: "integer",
-            description: "Look back this many hours (default 24).",
+            description: "Lookback window in hours (default 24).",
           },
           {
             name: "since",
@@ -390,11 +490,25 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             },
           ],
         },
+        responseType: `interface CameraFramesResponse {
+  id: string;
+  since: number;
+  until: number;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: Array<{
+    at: number;
+    url: string;
+    content_type: "image/jpeg" | "video/h264";
+    bytes: number;
+  }>;
+}`,
       },
       {
         id: "camera-live",
         method: "GET",
-        path: "/cameras/:id/live.jpg",
+        path: publicApiRoutePath("cameraLive"),
         title: "Get live camera still",
         summary: "Proxied live JPEG still for a camera.",
         params: [
@@ -411,32 +525,62 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           name: "still",
           kind: "image",
         },
+        responseText: {
+          language: "200 · image/jpeg",
+          highlight: "http",
+          body: [
+            "HTTP/1.1 200 OK",
+            "Content-Type: image/jpeg",
+            "Cache-Control: public, max-age=60",
+            "",
+            "<binary JPEG bytes>",
+          ].join("\n"),
+        },
+        responseType: `// Binary image/jpeg response
+type CameraLiveResponse = ArrayBuffer;`,
       },
       {
         id: "camera-frame-bytes",
         method: "GET",
-        path: "/cameras/frames/*key",
+        path: publicApiRoutePath("cameraFrame"),
         title: "Get archived frame bytes",
         summary:
-          "Immutable archived JPEG frame returned by /cameras/:id/frames.",
+          "Immutable archived frame at a url returned by /cameras/:id/frames.",
         returns: "image/jpeg bytes with long-lived Cache-Control.",
+        example: {
+          path: "/cameras/frames/plow/cameras/nl511-6/2026-12-27/120000.jpg",
+          name: "frame",
+          kind: "image",
+        },
+        responseText: {
+          language: "200 · image/jpeg",
+          highlight: "http",
+          body: [
+            "HTTP/1.1 200 OK",
+            "Content-Type: image/jpeg",
+            "Cache-Control: public, max-age=31536000, immutable",
+            "",
+            "<binary JPEG bytes>",
+          ].join("\n"),
+        },
+        responseType: `// Immutable binary image/jpeg or video/h264 frame
+type CameraFrameBytesResponse = ArrayBuffer;`,
       },
     ],
   },
   {
     id: "roads",
     title: "Roads",
-    description:
-      "normalized 511 nl winter road conditions and road events as geojson.",
+    description: "511 NL winter road conditions and road events as GeoJSON.",
     sourcePath: "apps/hub/src/orbs/roads/client.ts",
     endpoints: [
       {
         id: "road-conditions",
         method: "GET",
-        path: "/roads/conditions",
+        path: publicApiRoutePath("roadConditions"),
         title: "List winter road conditions (active or history)",
         summary:
-          "Provincial highway winter surface and visibility conditions. Pass include=history or days/since/until for historical condition spans.",
+          "Highway winter surface and visibility conditions. Pass include=history or days/since/until for historical condition spans.",
         params: [
           {
             name: "include",
@@ -446,26 +590,29 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           {
             name: "days",
             type: "integer",
-            description:
-              "Lookback window in days (1–365) for condition history.",
+            description: "Lookback window in days (1-365) for history.",
           },
           {
             name: "since",
             type: "ms | ISO 8601",
-            description: "Window start for condition history.",
+            description: "Window start for history.",
           },
           {
             name: "until",
             type: "ms | ISO 8601",
-            description: "Window end for condition history.",
+            description: "Window end for history.",
           },
           ...PAGINATION_PARAMS,
         ],
         returns:
           "GeoJSON FeatureCollection of highway segments with count, total, and nextLink.",
-        example: { path: "/roads/conditions", name: "conditions" },
+        example: {
+          path: publicApiRoutePath("roadConditions"),
+          name: "conditions",
+        },
         response: {
           type: "FeatureCollection",
+          mode: "active",
           credit: "511 NL",
           count: 1,
           total: 120,
@@ -480,18 +627,49 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
                   [-52.7, 47.56],
                 ],
               },
-              properties: { id: 108, condition: "Partly Snow Covered" },
+              properties: {
+                id: 108,
+                roadway: "HWY-60 Conception Bay Highway",
+                condition: "Partly Snow Covered",
+                level: "partly",
+                visibility: "Good",
+                updated_at: 1797897548000,
+              },
             },
           ],
         },
+        responseType: `interface RoadConditionsResponse {
+  type: "FeatureCollection";
+  mode: "active" | "history";
+  credit: string;
+  fetched_at: number;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  features: Array<{
+    type: "Feature";
+    geometry: { type: "LineString"; coordinates: Array<[number, number]> };
+    properties: {
+      id: number;
+      roadway: string;
+      location?: string;
+      area?: string;
+      condition: string;
+      level: "bare" | "partly" | "covered";
+      secondary?: string[];
+      visibility?: string;
+      updated_at: number;
+    };
+  }>;
+}`,
       },
       {
         id: "road-events",
         method: "GET",
-        path: "/roads/events",
+        path: publicApiRoutePath("roadEvents"),
         title: "List road events (active or history)",
         summary:
-          "Active 511 NL incidents, construction, and road closures. Pass include=history or days/since/until for past events.",
+          "Active 511 NL incidents, roadwork, and closures. Pass include=history or days/since/until for past events.",
         params: [
           {
             name: "include",
@@ -501,25 +679,26 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           {
             name: "days",
             type: "integer",
-            description: "Lookback window in days (1–365) for event history.",
+            description: "Lookback window in days (1-365) for history.",
           },
           {
             name: "since",
             type: "ms | ISO 8601",
-            description: "Window start for event history.",
+            description: "Window start for history.",
           },
           {
             name: "until",
             type: "ms | ISO 8601",
-            description: "Window end for event history.",
+            description: "Window end for history.",
           },
           ...PAGINATION_PARAMS,
         ],
         returns:
           "GeoJSON FeatureCollection of road events with count, total, and nextLink.",
-        example: { path: "/roads/events", name: "events" },
+        example: { path: publicApiRoutePath("roadEvents"), name: "events" },
         response: {
           type: "FeatureCollection",
+          mode: "active",
           credit: "511 NL",
           count: 1,
           total: 12,
@@ -528,10 +707,37 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             {
               type: "Feature",
               geometry: { type: "Point", coordinates: [-52.71, 47.56] },
-              properties: { id: 985, severity: "Moderate" },
+              properties: {
+                id: 985,
+                kind: "incident",
+                severity: "Moderate",
+                closure: false,
+              },
             },
           ],
         },
+        responseType: `interface RoadEventsResponse {
+  type: "FeatureCollection";
+  mode: "active" | "history";
+  credit: string;
+  fetched_at: number;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  features: Array<{
+    type: "Feature";
+    geometry: { type: "Point"; coordinates: [number, number] };
+    properties: {
+      id: number;
+      kind: "incident" | "roadwork" | "restriction";
+      severity?: string;
+      closure: boolean;
+      description?: string;
+      starts_at?: number | null;
+      ends_at?: number | null;
+    };
+  }>;
+}`,
       },
     ],
   },
@@ -539,16 +745,16 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     id: "streets",
     title: "St. John's streets",
     description:
-      "city of st. john's street segments matched against plow trails so you can query when a street was last plowed, plus snow-removal notices.",
+      "St. John's street segments matched against plow trails for last-plowed timestamps, plus snow-removal notices.",
     sourcePath: "apps/hub/src/orbs/streets/client.ts",
     endpoints: [
       {
         id: "list-streets",
         method: "GET",
-        path: "/streets",
+        path: publicApiRoutePath("streets"),
         title: "List street segments with last plow pass",
         summary:
-          "St. John's street segments with clearing priority and the most recent matched plow pass timestamp (last_passed_at).",
+          "St. John's street segments with clearing priority and most recent matched plow pass timestamp (last_passed_at).",
         params: [
           {
             name: "priority",
@@ -560,7 +766,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
         returns:
           "GeoJSON FeatureCollection of street LineStrings with count, total, and nextLink.",
         example: {
-          path: "/streets",
+          path: publicApiRoutePath("streets"),
           query: { limit: "25" },
           name: "streets",
         },
@@ -590,14 +796,32 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             },
           ],
         },
+        responseType: `interface StreetsResponse {
+  type: "FeatureCollection";
+  credit: string;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  features: Array<{
+    type: "Feature";
+    id: number;
+    geometry: { type: "LineString"; coordinates: Array<[number, number]> };
+    properties: {
+      id: number;
+      name: string;
+      priority: number;
+      last_passed_at: number | null;
+    };
+  }>;
+}`,
       },
       {
         id: "street-passes",
         method: "GET",
-        path: "/streets/:id/passes",
+        path: publicApiRoutePath("streetPasses"),
         title: "List plow passes for one street",
         summary:
-          "Every recorded plow pass along a specific St. John's street segment over the past week, newest first.",
+          "Recorded plow passes along one St. John's street segment over the past week, newest first.",
         params: [
           {
             name: "id",
@@ -616,17 +840,27 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           nextLink: null,
           value: [1798390000000, 1798354000000],
         },
+        responseType: `interface StreetPassesResponse {
+  id: number;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: number[]; // epoch ms timestamps, newest first
+}`,
       },
       {
         id: "street-snow-removal",
         method: "GET",
-        path: "/streets/snow-removal",
+        path: publicApiRoutePath("streetSnowRemoval"),
         title: "List snow-removal notices",
         summary:
           "Active and upcoming City of St. John's snow-removal parking ban notices.",
         params: PAGINATION_PARAMS,
         returns: "Paginated collection of snow-removal notice objects.",
-        example: { path: "/streets/snow-removal", name: "notices" },
+        example: {
+          path: publicApiRoutePath("streetSnowRemoval"),
+          name: "notices",
+        },
         response: {
           credit: "City of St. John's",
           count: 1,
@@ -640,6 +874,18 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             },
           ],
         },
+        responseType: `interface SnowRemovalResponse {
+  credit: string;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: Array<{
+    id: number;
+    starts_at: number;
+    ends_at: number;
+    streets?: string[];
+  }>;
+}`,
       },
     ],
   },
@@ -647,32 +893,31 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     id: "weather",
     title: "Weather",
     description:
-      "eccc conditions, active alert polygons, radar frame timestamps, and hourly forecast grids.",
+      "ECCC conditions, active alert polygons, radar frame timestamps, and hourly forecast grids.",
     sourcePath: "apps/hub/src/orbs/weather/client.ts",
     endpoints: [
       {
         id: "weather",
         method: "GET",
-        path: "/weather",
-        title: "Get current weather & alerts (or historical observations)",
+        path: publicApiRoutePath("weather"),
+        title: "Get current weather & alerts (or history)",
         summary:
-          "Latest Environment and Climate Change Canada observations, active severe-weather alert polygons, and radar scan timestamps. Pass days or since/until (+ optional station) for historical observations and alerts.",
+          "Latest ECCC observations, active alert polygons, and radar scan timestamps. Pass days or since/until (+ optional station) for historical observations and alerts.",
         params: [
           {
             name: "days",
             type: "integer",
-            description:
-              "Return historical station observations and alerts from the last N days (1–365).",
+            description: "Historical lookback in days (1-365).",
           },
           {
             name: "since",
             type: "ms | ISO 8601",
-            description: "Window start for historical weather observations.",
+            description: "Window start for history.",
           },
           {
             name: "until",
             type: "ms | ISO 8601",
-            description: "Window end for historical weather observations.",
+            description: "Window end for history.",
           },
           {
             name: "station",
@@ -682,8 +927,8 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           ...PAGINATION_PARAMS,
         ],
         returns:
-          "Object containing conditions, alerts, and radar scan timestamps.",
-        example: { path: "/weather", name: "weather" },
+          "Conditions, alerts, and radar scan timestamps (or paginated history rows).",
+        example: { path: publicApiRoutePath("weather"), name: "weather" },
         response: {
           observed_at: 1798041000000,
           conditions: {
@@ -695,20 +940,55 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           },
           alerts: [],
         },
+        responseType: `interface WeatherResponse {
+  observed_at: number;
+  conditions: {
+    station: string;
+    temp_c: number | null;
+    wind_kmh: number | null;
+    gust_kmh: number | null;
+    wind_dir: string | null;
+  } | null;
+  alerts: Array<{
+    id: string;
+    headline: string;
+    severity: string;
+    expires_at: number | null;
+  }>;
+}`,
       },
       {
         id: "weather-forecast",
         method: "GET",
-        path: "/weather/forecast",
+        path: publicApiRoutePath("weatherForecast"),
         title: "Get short-range forecast",
         summary:
           "Hourly temperature, wind, and snow accumulation forecast grid from ECCC.",
         returns: "Forecast object with run timestamp and hourly steps.",
-        example: { path: "/weather/forecast", name: "forecast" },
+        example: {
+          path: publicApiRoutePath("weatherForecast"),
+          name: "forecast",
+        },
         response: {
           run_at: 1798034400000,
-          hours: [],
+          hours: [
+            {
+              at: 1798038000000,
+              temp_c: -2.1,
+              wind_kmh: 32,
+              snow_cm: 0.4,
+            },
+          ],
         },
+        responseType: `interface WeatherForecastResponse {
+  run_at: number;
+  hours: Array<{
+    at: number;
+    temp_c: number | null;
+    wind_kmh: number | null;
+    snow_cm: number | null;
+  }>;
+}`,
       },
     ],
   },
@@ -716,16 +996,16 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     id: "transit",
     title: "Transit",
     description:
-      "st. john's metrobus live positions joined with gtfs routes and optional schedule lateness history.",
+      "St. John's Metrobus live positions, GTFS routes, schedule lateness history, and service bulletins.",
     sourcePath: "apps/hub/src/orbs/transit/client.ts",
     endpoints: [
       {
         id: "transit-buses",
         method: "GET",
-        path: "/transit/buses",
+        path: publicApiRoutePath("transitBuses"),
         title: "List live Metrobus vehicles",
         summary:
-          "Current St. John's Metrobus positions, route assignments, schedule adherence, and service notices.",
+          "Current Metrobus positions, route assignments, schedule adherence, and service notices.",
         params: [
           {
             name: "route",
@@ -736,21 +1016,45 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
         ],
         returns:
           "Paginated collection of live bus objects with polled_at, notices, count, total, and nextLink.",
-        example: { path: "/transit/buses", name: "buses" },
+        example: { path: publicApiRoutePath("transitBuses"), name: "buses" },
         response: {
           polled_at: 1798041000000,
           count: 1,
           total: 24,
           nextLink: null,
           notices: [],
-          value: [],
+          value: [
+            {
+              vehicle_id: "1402",
+              route: "2",
+              lat: 47.5615,
+              lng: -52.7126,
+              heading: 90,
+              deviation_min: -3,
+            },
+          ],
         },
+        responseType: `interface TransitBusesResponse {
+  polled_at: number;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  notices: Array<{ route: string; message: string }>;
+  value: Array<{
+    vehicle_id: string;
+    route: string;
+    lat: number;
+    lng: number;
+    heading: number | null;
+    deviation_min: number | null;
+  }>;
+}`,
       },
       {
         id: "transit-routes",
         method: "GET",
-        path: "/transit/routes",
-        title: "List Metrobus routes (with optional lateness history)",
+        path: publicApiRoutePath("transitRoutes"),
+        title: "List Metrobus routes (with optional lateness)",
         summary:
           "GTFS route metadata and MultiLineString geometries. Pass days=1..30 to include historical schedule lateness polls.",
         params: [
@@ -758,14 +1062,14 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             name: "days",
             type: "integer",
             description:
-              "Optional lateness history window in days (1–30). Omit to return routes only.",
+              "Optional lateness history window in days (1-30). Omit for routes only.",
           },
           ...PAGINATION_PARAMS,
         ],
         returns:
           "GeoJSON FeatureCollection of routes with count, total, nextLink, and optional lateness summary.",
         example: {
-          path: "/transit/routes",
+          path: publicApiRoutePath("transitRoutes"),
           query: { days: "1" },
           name: "routes",
         },
@@ -774,45 +1078,86 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           count: 1,
           total: 22,
           nextLink: null,
-          features: [],
+          features: [
+            {
+              type: "Feature",
+              geometry: {
+                type: "MultiLineString",
+                coordinates: [
+                  [
+                    [-52.7126, 47.5615],
+                    [-52.725, 47.569],
+                  ],
+                ],
+              },
+              properties: {
+                route_id: "2",
+                short_name: "2",
+                long_name: "Route 2",
+              },
+            },
+          ],
           lateness: { since: 1798314600000, polls: [] },
         },
+        responseType: `interface TransitRoutesResponse {
+  type: "FeatureCollection";
+  count: number;
+  total: number;
+  nextLink: string | null;
+  features: Array<{
+    type: "Feature";
+    geometry: {
+      type: "MultiLineString";
+      coordinates: Array<Array<[number, number]>>;
+    };
+    properties: {
+      route_id: string;
+      short_name: string;
+      long_name: string;
+    };
+  }>;
+  lateness?: {
+    since: number;
+    polls: Array<{ polled_at: number; late_pct: number }>;
+  };
+}`,
       },
       {
         id: "transit-bulletins",
         method: "GET",
-        path: "/transit/bulletins",
-        title: "List Metrobus service bulletins & route detours",
+        path: publicApiRoutePath("transitBulletins"),
+        title: "List Metrobus service bulletins & detours",
         summary:
-          "Active Metrobus service bulletins paired with FleetView route detour notices. Pass include=history or days/since/until to include expired bulletin spans.",
+          "Active Metrobus service bulletins paired with FleetView detour notices. Pass include=history or days/since/until for expired bulletins.",
         params: [
           {
             name: "include",
             type: "string",
-            description:
-              "Set to 'history' to include past bulletins that have since been removed.",
+            description: "Set to 'history' to include expired bulletins.",
           },
           {
             name: "days",
             type: "integer",
-            description:
-              "Lookback window in days (1–365) for bulletin history.",
+            description: "Lookback window in days (1-365) for history.",
           },
           {
             name: "since",
             type: "ms | ISO 8601",
-            description: "Window start for bulletin history.",
+            description: "Window start for history.",
           },
           {
             name: "until",
             type: "ms | ISO 8601",
-            description: "Window end for bulletin history.",
+            description: "Window end for history.",
           },
           ...PAGINATION_PARAMS,
         ],
         returns:
-          "Paginated collection of bulletins ({ value, count, total, nextLink }) with active route_notices and span timestamps.",
-        example: { path: "/transit/bulletins", name: "transit-bulletins" },
+          "Paginated collection of bulletins with active route_notices and span timestamps.",
+        example: {
+          path: publicApiRoutePath("transitBulletins"),
+          name: "bulletins",
+        },
         response: {
           mode: "active",
           credit: "Metrobus Transit (St. John's)",
@@ -836,6 +1181,27 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             },
           ],
         },
+        responseType: `interface TransitBulletinsResponse {
+  mode: "active" | "history";
+  credit: string;
+  fetched_at: string;
+  url: string;
+  route_notices: Array<{ route: string; message: string }>;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: Array<{
+    id: string;
+    title: string;
+    updated_at: string;
+    body: string;
+    url: string;
+    active: boolean;
+    first_seen_at: number;
+    last_seen_at: number;
+    gone_at: number | null;
+  }>;
+}`,
       },
     ],
   },
@@ -843,13 +1209,13 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     id: "closures",
     title: "Closures",
     description:
-      "nl school closures, storm notices, and historical school closure counts.",
+      "NL school closures, storm notices, and historical school closure records.",
     sourcePath: "apps/hub/src/orbs/closures/client.ts",
     endpoints: [
       {
         id: "closures",
         method: "GET",
-        path: "/closures",
+        path: publicApiRoutePath("closures"),
         title: "List closures (active or historical)",
         summary:
           "Active school closures and municipal/MUN storm notices by default. Pass days=1..365 (or since/until) for historical school closures.",
@@ -858,24 +1224,24 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             name: "days",
             type: "integer",
             description:
-              "Return historical school closures over the last N days (1–365). Omit for active closures.",
+              "Historical lookback in days (1-365). Omit for active closures.",
           },
           {
             name: "since",
             type: "ms | ISO 8601",
-            description: "Window start for historical school closures.",
+            description: "Window start for history.",
           },
           {
             name: "until",
             type: "ms | ISO 8601",
-            description: "Window end for historical school closures.",
+            description: "Window end for history.",
           },
           ...PAGINATION_PARAMS,
         ],
         returns:
-          "Active schools & notices (mode: active), or paginated historical school closures (mode: history).",
+          "Active schools & notices (mode: active), or paginated historical closures (mode: history).",
         example: {
-          path: "/closures",
+          path: publicApiRoutePath("closures"),
           query: { days: "30" },
           name: "closures",
         },
@@ -894,51 +1260,65 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             },
           ],
         },
+        responseType: `interface ClosuresResponse {
+  mode: "active" | "history";
+  days?: number;
+  credit: string;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: Array<{
+    name: string;
+    town: string;
+    status: string;
+    observed_at?: number;
+  }>;
+}`,
       },
     ],
   },
   {
     id: "ferries",
     title: "Ferries",
-    description:
-      "provincial ferry terminal statuses pulled from 511 nl as geojson.",
+    description: "Provincial ferry terminal statuses from 511 NL as GeoJSON.",
     sourcePath: "apps/hub/src/orbs/ferries/client.ts",
     endpoints: [
       {
         id: "ferries",
         method: "GET",
-        path: "/ferries",
+        path: publicApiRoutePath("ferries"),
         title: "List ferry statuses (active or history)",
         summary:
-          "Provincial ferry terminals from 511 NL with latest service status. Pass include=history or days/since/until for historical status spans.",
+          "Provincial ferry terminals from 511 NL with latest service status. Pass include=history or days/since/until for historical spans.",
         params: [
           {
             name: "include",
             type: "string",
-            description: "Set to 'history' to include past ferry status spans.",
+            description: "Set to 'history' to include past status spans.",
           },
           {
             name: "days",
             type: "integer",
-            description: "Lookback window in days (1–365) for status history.",
+            description: "Lookback window in days (1-365) for history.",
           },
           {
             name: "since",
             type: "ms | ISO 8601",
-            description: "Window start for status history.",
+            description: "Window start for history.",
           },
           {
             name: "until",
             type: "ms | ISO 8601",
-            description: "Window end for status history.",
+            description: "Window end for history.",
           },
           ...PAGINATION_PARAMS,
         ],
         returns:
           "GeoJSON FeatureCollection of terminal points with count, total, and nextLink.",
-        example: { path: "/ferries", name: "ferries" },
+        example: { path: publicApiRoutePath("ferries"), name: "ferries" },
         response: {
           type: "FeatureCollection",
+          mode: "active",
           credit: "511 NL",
           count: 1,
           total: 8,
@@ -955,6 +1335,25 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             },
           ],
         },
+        responseType: `interface FerriesResponse {
+  type: "FeatureCollection";
+  mode: "active" | "history";
+  credit: string;
+  fetched_at: number;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  features: Array<{
+    type: "Feature";
+    geometry: { type: "Point"; coordinates: [number, number] };
+    properties: {
+      id: string;
+      port: string;
+      status: string;
+      route?: string;
+    };
+  }>;
+}`,
       },
     ],
   },
@@ -962,45 +1361,86 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     id: "nl-events",
     title: "St. John's & NL events",
     description:
-      "consolidated upcoming local events from silicon harbour and st. john's city council — with chunkable .ics calendar subscriptions.",
+      "Upcoming local events from Silicon Harbour and St. John's City Council, with filterable .ics calendar feeds.",
     sourcePath: "apps/hub/src/api/nl-events.ts",
     endpoints: [
       {
         id: "nl-events-list",
         method: "GET",
-        path: "/nl/events",
+        path: publicApiRoutePath("nlEvents"),
         title: "List consolidated NL & St. John's events",
         summary:
-          "Normalized upcoming local events filterable by source (siliconharbour, stjohns-council) or category (tech, council).",
+          "Upcoming local events filterable by source (siliconharbour, stjohns-council) or category (tech, council).",
         params: [
           {
             name: "source",
             type: "string",
-            description:
-              "Filter to one source: siliconharbour or stjohns-council.",
+            description: "Filter by source: siliconharbour or stjohns-council.",
           },
           {
             name: "category",
             type: "string",
-            description: "Filter to one category: tech or council.",
+            description: "Filter by category: tech or council.",
           },
           ...PAGINATION_PARAMS,
         ],
         returns:
           "Paginated event collection with coordinates and source metadata.",
         example: {
-          path: "/nl/events",
+          path: publicApiRoutePath("nlEvents"),
           query: { limit: "20" },
           name: "events",
         },
+        response: {
+          fetched_at: "2026-12-28T02:00:00.000Z",
+          sources: ["siliconharbour", "stjohns-council"],
+          count: 1,
+          total: 14,
+          nextLink: null,
+          value: [
+            {
+              id: "stjohns-council:abc123",
+              title: "Regular Council Meeting",
+              start: "2027-01-05T15:00:00-03:30",
+              end: "2027-01-05T17:00:00-03:30",
+              location: "Council Chambers, City Hall",
+              description: null,
+              url: "https://pub-stjohns.escribemeetings.com/Meeting.aspx?Id=abc123",
+              source: "stjohns-council",
+              category: "council",
+              lat: 47.5605,
+              lon: -52.7128,
+            },
+          ],
+        },
+        responseType: `interface NlEventsResponse {
+  fetched_at: string;
+  sources: string[];
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: Array<{
+    id: string;
+    title: string;
+    start: string;
+    end: string | null;
+    location: string | null;
+    description: string | null;
+    url: string | null;
+    source: "siliconharbour" | "stjohns-council";
+    category: "tech" | "council";
+    lat: number | null;
+    lon: number | null;
+  }>;
+}`,
       },
       {
         id: "nl-events-ics",
         method: "GET",
-        path: "/nl/events.ics",
+        path: publicApiRoutePath("nlEventsIcs"),
         title: "Subscribe to NL events as iCalendar (.ics)",
         summary:
-          "RFC 5545 iCalendar feed filterable by source or category so you can subscribe to specific chunks in Apple Calendar or Google Calendar.",
+          "RFC 5545 iCalendar feed filterable by source or category for Apple Calendar, Google Calendar, or other clients.",
         params: [
           {
             name: "source",
@@ -1015,27 +1455,47 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
         ],
         returns: "text/calendar (.ics) document.",
         example: {
-          path: "/nl/events.ics",
+          path: publicApiRoutePath("nlEventsIcs"),
           query: { category: "council" },
           name: "ics",
+          kind: "text",
         },
+        responseText: {
+          language: "200 · text/calendar",
+          highlight: "text",
+          body: [
+            "BEGIN:VCALENDAR",
+            "VERSION:2.0",
+            "PRODID:-//harrhy.xyz//NL Events//EN",
+            "X-WR-CALNAME:St. John's & NL Events (council)",
+            "BEGIN:VEVENT",
+            "UID:stjohns-council:abc123@harrhy.xyz",
+            "DTSTART:20270105T183000Z",
+            "SUMMARY:Regular Council Meeting",
+            "LOCATION:Council Chambers, City Hall",
+            "END:VEVENT",
+            "END:VCALENDAR",
+          ].join("\n"),
+        },
+        responseType: `// RFC 5545 text/calendar document
+type NlEventsIcsResponse = string;`,
       },
     ],
   },
   {
     id: "nl-tides",
-    title: "NL harbour tides",
+    title: "NL harbour tides & buoys",
     description:
-      "live water levels and 48-hour high/low tide predictions across all 6 operating canadian hydrographic service (chs) stations in newfoundland & labrador (informational only — not for navigation).",
+      "Live water levels, 48-hour high/low tide predictions from CHS stations, and SmartAtlantic ocean buoys across NL.",
     sourcePath: "apps/hub/src/orbs/marine/client.ts",
     endpoints: [
       {
         id: "nl-tides-list",
         method: "GET",
-        path: "/nl/tides",
+        path: publicApiRoutePath("nlTides"),
         title: "List NL tide stations & predictions (or history)",
         summary:
-          "Live observed water levels and upcoming high/low tide extremes across operating NL CHS stations. Pass days or since/until for historical observed water-level readings.",
+          "Observed water levels and 48-hour high/low tide extremes across operating NL CHS stations. Pass days or since/until for historical readings.",
         params: [
           {
             name: "station",
@@ -1046,36 +1506,84 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           {
             name: "days",
             type: "integer",
-            description:
-              "Return historical observed readings from the last N days (1–365).",
+            description: "Historical lookback in days (1-365).",
           },
           {
             name: "since",
             type: "ms | ISO 8601",
-            description: "Window start for historical tide readings.",
+            description: "Window start for historical readings.",
           },
           {
             name: "until",
             type: "ms | ISO 8601",
-            description: "Window end for historical tide readings.",
+            description: "Window end for historical readings.",
           },
           ...PAGINATION_PARAMS,
         ],
         returns:
-          "Paginated collection ({ mode, value, count, total, nextLink }) of live stations or historical observations.",
+          "Paginated collection of live stations or historical observations.",
         example: {
-          path: "/nl/tides",
+          path: publicApiRoutePath("nlTides"),
           query: { station: "00905" },
           name: "tides",
         },
+        response: {
+          mode: "live",
+          credit: "Canadian Hydrographic Service (CHS) IWLS",
+          fetched_at: "2026-12-28T02:00:00.000Z",
+          count: 1,
+          total: 1,
+          nextLink: null,
+          value: [
+            {
+              id: "5cebf1df3d0f4a073c4bbb56",
+              code: "00905",
+              name: "St. John's",
+              lat: 47.5667,
+              lon: -52.7167,
+              latest_meters: 0.92,
+              latest_at: "2026-12-28T01:54:00Z",
+              trend: "rising",
+              extremes: [
+                { at: "2026-12-28T05:12:00Z", meters: 1.34, type: "high" },
+                { at: "2026-12-28T11:25:00Z", meters: 0.28, type: "low" },
+              ],
+            },
+          ],
+        },
+        responseType: `interface NlTidesResponse {
+  mode: "live" | "history";
+  credit: string;
+  fetched_at?: string;
+  since?: number;
+  until?: number;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: Array<{
+    id: string;
+    code: string;
+    name: string;
+    lat: number;
+    lon: number;
+    latest_meters: number | null;
+    latest_at: string | null;
+    trend: "rising" | "falling" | "steady";
+    extremes: Array<{
+      at: string;
+      meters: number;
+      type: "high" | "low";
+    }>;
+  }>;
+}`,
       },
       {
         id: "nl-buoys-list",
         method: "GET",
-        path: "/nl/buoys",
+        path: publicApiRoutePath("nlBuoys"),
         title: "List SmartAtlantic NL ocean buoys (or history)",
         summary:
-          "Live SmartAtlantic / CIOOS Atlantic ERDDAP buoys across NL with wave height, surface currents, wind, and sea temperature. Pass days or since/until for historical observations.",
+          "Live SmartAtlantic ERDDAP buoys across NL with wave height, surface currents, wind, and sea temperature. Pass days or since/until for history.",
         params: [
           {
             name: "buoy",
@@ -1086,24 +1594,78 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           {
             name: "days",
             type: "integer",
-            description:
-              "Return historical observations from the last N days (1–365).",
+            description: "Historical lookback in days (1-365).",
           },
           {
             name: "since",
             type: "ms | ISO 8601",
-            description: "Window start for historical buoy observations.",
+            description: "Window start for history.",
           },
           {
             name: "until",
             type: "ms | ISO 8601",
-            description: "Window end for historical buoy observations.",
+            description: "Window end for history.",
           },
           ...PAGINATION_PARAMS,
         ],
         returns:
-          "Paginated collection ({ mode, value, count, total, nextLink }) of live buoys or historical observations.",
-        example: { path: "/nl/buoys", name: "buoys" },
+          "Paginated collection of live buoys or historical observations.",
+        example: { path: publicApiRoutePath("nlBuoys"), name: "buoys" },
+        response: {
+          mode: "live",
+          credit:
+            "SmartAtlantic Alliance / Fisheries and Marine Institute (MUN) via ERDDAP",
+          fetched_at: "2026-12-28T02:00:00.000Z",
+          count: 1,
+          total: 5,
+          nextLink: null,
+          value: [
+            {
+              id: "SMA_st_johns",
+              name: "St. John's",
+              lat: 47.552,
+              lon: -52.668,
+              observed_at: "2026-12-28T01:30:00Z",
+              wave_ht_sig_m: 1.8,
+              wave_ht_max_m: 3.1,
+              wave_dir_deg: 65,
+              curr_spd_ms: 0.22,
+              curr_dir_deg: 190,
+              wind_spd_ms: 9.4,
+              wind_dir_deg: 55,
+              surface_temp_c: 2.3,
+              air_temp_c: -1.5,
+              url: "https://www.smartatlantic.ca/erddap/tabledap/SMA_st_johns.html",
+            },
+          ],
+        },
+        responseType: `interface NlBuoysResponse {
+  mode: "live" | "history";
+  credit: string;
+  fetched_at?: string;
+  since?: number;
+  until?: number;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: Array<{
+    id: string;
+    name: string;
+    lat: number;
+    lon: number;
+    observed_at: string;
+    wave_ht_sig_m: number | null;
+    wave_ht_max_m: number | null;
+    wave_dir_deg: number | null;
+    curr_spd_ms: number | null;
+    curr_dir_deg: number | null;
+    wind_spd_ms: number | null;
+    wind_dir_deg: number | null;
+    surface_temp_c: number | null;
+    air_temp_c: number | null;
+    url: string;
+  }>;
+}`,
       },
     ],
   },
@@ -1111,16 +1673,16 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     id: "nl-fuel",
     title: "NL fuel prices",
     description:
-      "current regulated maximum petroleum prices (regular self-serve, diesel, furnace oil, propane) from the nl public utilities board.",
+      "Regulated maximum petroleum prices (regular, diesel, furnace oil, propane) from the NL Public Utilities Board.",
     sourcePath: "apps/hub/src/orbs/fuel/client.ts",
     endpoints: [
       {
         id: "nl-fuel-current",
         method: "GET",
-        path: "/nl/fuel",
+        path: publicApiRoutePath("nlFuel"),
         title: "List NL PUB maximum fuel prices (current or history)",
         summary:
-          "Latest Base Zone maximum prices in cents/litre plus effective date. Pass days or since/until for historical price adjustments stored in FuelOrb.",
+          "Base Zone maximum prices in cents/litre plus effective date. Pass days or since/until for historical price adjustments.",
         params: [
           {
             name: "product",
@@ -1130,24 +1692,66 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           {
             name: "days",
             type: "integer",
-            description:
-              "Return historical price entries over the last N days (1–3650).",
+            description: "Historical lookback in days (1-3650).",
           },
           {
             name: "since",
             type: "ms | ISO 8601",
-            description: "Window start for historical fuel prices.",
+            description: "Window start for history.",
           },
           {
             name: "until",
             type: "ms | ISO 8601",
-            description: "Window end for historical fuel prices.",
+            description: "Window end for history.",
           },
           ...PAGINATION_PARAMS,
         ],
         returns:
-          "Paginated collection ({ mode, value, count, total, nextLink }) of fuel products or historical price rows.",
-        example: { path: "/nl/fuel", name: "fuel" },
+          "Paginated collection of fuel products or historical price rows.",
+        example: { path: publicApiRoutePath("nlFuel"), name: "fuel" },
+        response: {
+          mode: "current",
+          credit:
+            "Newfoundland and Labrador Board of Commissioners of Public Utilities (PUB)",
+          fetched_at: "2026-12-28T02:00:00.000Z",
+          effective_date: "December 24, 2026",
+          notice: null,
+          media_release_url: "http://www.pub.nl.ca/PP/Orders/press/sample.pdf",
+          count: 1,
+          total: 6,
+          nextLink: null,
+          value: [
+            {
+              id: "regular-self-serve",
+              label: "Regular Self-Serve",
+              zone: "Avalon",
+              cents_per_litre: 162.4,
+              excludes_taxes: false,
+              pdf_url: "http://www.pub.nl.ca/PP/Pricing/Gasoline.pdf",
+            },
+          ],
+        },
+        responseType: `interface NlFuelResponse {
+  mode: "current" | "history";
+  credit: string;
+  fetched_at?: string;
+  effective_date?: string | null;
+  notice?: string | null;
+  media_release_url?: string | null;
+  since?: number;
+  until?: number;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: Array<{
+    id: string;
+    label: string;
+    zone: string;
+    cents_per_litre: number;
+    excludes_taxes: boolean;
+    pdf_url: string | null;
+  }>;
+}`,
       },
     ],
   },
@@ -1155,16 +1759,16 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     id: "nl-council",
     title: "St. John's city council",
     description:
-      "upcoming and recent st. john's regular council and committee of the whole meetings from escribe.",
+      "Upcoming and recent St. John's Regular Council and Committee of the Whole meetings from eSCRIBE.",
     sourcePath: "apps/hub/src/orbs/council/client.ts",
     endpoints: [
       {
         id: "nl-council-meetings",
         method: "GET",
-        path: "/nl/council",
+        path: publicApiRoutePath("nlCouncil"),
         title: "List St. John's council meetings",
         summary:
-          "Meetings with start/end times, location, agenda availability, span timestamps, and direct eSCRIBE links. Pass include=history or since/until for past or removed meetings.",
+          "Meetings with start/end times, location, agenda availability, and eSCRIBE links. Pass include=history or since/until for past meetings.",
         params: [
           {
             name: "days",
@@ -1186,13 +1790,62 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             name: "include",
             type: "string",
             description:
-              "Set to 'history' to include meetings no longer listed on the upstream calendar.",
+              "Set to 'history' to include meetings no longer on the upstream calendar.",
           },
           ...PAGINATION_PARAMS,
         ],
-        returns:
-          "Paginated council meetings list ({ mode, value, count, total, nextLink }).",
-        example: { path: "/nl/council", name: "council" },
+        returns: "Paginated council meetings list.",
+        example: { path: publicApiRoutePath("nlCouncil"), name: "council" },
+        response: {
+          mode: "active",
+          credit: "City of St. John's eSCRIBE Published Meetings Portal",
+          fetched_at: "2026-12-28T02:00:00.000Z",
+          count: 1,
+          total: 8,
+          nextLink: null,
+          value: [
+            {
+              id: "abc123",
+              title: "Regular Council Meeting",
+              meeting_type: "Regular Meeting",
+              start: "2027-01-05T15:00:00-03:30",
+              end: "2027-01-05T17:00:00-03:30",
+              location: "Council Chambers, City Hall",
+              has_agenda: true,
+              url: "https://pub-stjohns.escribemeetings.com/Meeting.aspx?Id=abc123",
+              lat: 47.5605,
+              lon: -52.7128,
+              active: true,
+              first_seen_at: 1798300000000,
+              last_seen_at: 1798425000000,
+              gone_at: null,
+            },
+          ],
+        },
+        responseType: `interface NlCouncilResponse {
+  mode: "active" | "history";
+  credit: string;
+  fetched_at: string;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: Array<{
+    id: string;
+    title: string;
+    meeting_type: string;
+    start: string;
+    end: string | null;
+    location: string | null;
+    has_agenda: boolean;
+    url: string;
+    lat: number;
+    lon: number;
+    active?: boolean;
+    first_seen_at?: number;
+    last_seen_at?: number;
+    gone_at?: number | null;
+  }>;
+}`,
       },
     ],
   },
@@ -1200,16 +1853,16 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     id: "nl-food-inspections",
     title: "NL food inspections",
     description:
-      "public food premises inspection directory from digital government and service nl, with direct links to inspection report pdfs.",
+      "Public food premises inspection directory from Digital Government and Service NL, with inspection report PDF links.",
     sourcePath: "apps/hub/src/orbs/food/client.ts",
     endpoints: [
       {
         id: "nl-food-inspections-list",
         method: "GET",
-        path: "/nl/food-inspections",
+        path: publicApiRoutePath("nlFoodInspections"),
         title: "List NL food premises inspection reports",
         summary:
-          "Paginated directory of NL food premises with address, region, coarse coordinates, and inspection report PDF URL.",
+          "Directory of NL food premises with address, region, coordinates, and inspection report PDF URL.",
         params: [
           {
             name: "page",
@@ -1230,10 +1883,50 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
         ],
         returns: "Collection of food premises inspection entries.",
         example: {
-          path: "/nl/food-inspections",
+          path: publicApiRoutePath("nlFoodInspections"),
           query: { region: "Avalon" },
           name: "inspections",
         },
+        response: {
+          credit:
+            "Government of Newfoundland and Labrador (Digital Government and Service NL)",
+          fetched_at: "2026-12-28T02:00:00.000Z",
+          page: 1,
+          total_pages: 42,
+          count: 1,
+          total: 1,
+          nextLink: null,
+          value: [
+            {
+              id: "sample-bakery-st-johns",
+              name: "Sample Bakery",
+              location: "123 Water Street, St. John's",
+              region: "Avalon",
+              report_url:
+                "https://www.gov.nl.ca/gs/files/inspections-sample.pdf",
+              lat: 47.5615,
+              lon: -52.7126,
+            },
+          ],
+        },
+        responseType: `interface NlFoodInspectionsResponse {
+  credit: string;
+  fetched_at: string;
+  page: number;
+  total_pages: number;
+  count: number;
+  total: number;
+  nextLink: string | null;
+  value: Array<{
+    id: string;
+    name: string;
+    location: string;
+    region: string;
+    report_url: string;
+    lat: number | null;
+    lon: number | null;
+  }>;
+}`,
       },
     ],
   },
@@ -1241,24 +1934,25 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
     id: "mcp",
     title: "MCP",
     description:
-      "streamable http mcp server covering every public api domain via list_endpoints + call_endpoint, plus plow proximity helpers.",
+      "Streamable HTTP MCP server exposing list_endpoints and call_endpoint for all public domains, plus plow proximity helpers.",
     sourcePath: "apps/hub/src/api/mcp.ts",
     endpoints: [
       {
         id: "mcp",
         method: "POST",
-        path: "/mcp",
+        path: publicApiRoutePath("mcp"),
         title: "MCP server",
         summary:
-          "Model Context Protocol server over streamable HTTP (no session needed). Exposes list_endpoints and call_endpoint for all public GET resources, plus plows_near and street_plowed_recently.",
+          "Model Context Protocol server over streamable HTTP (no session required). Exposes list_endpoints, call_endpoint, plows_near, and street_plowed_recently.",
         returns: "JSON-RPC 2.0 as a server-sent event with structuredContent.",
         snippets: {
           curl: [
-            "curl -X POST __ORIGIN__/mcp \\",
+            "curl -sS -X POST \\",
             `  -H "User-Agent: ${EXAMPLE_USER_AGENT}" \\`,
             '  -H "Content-Type: application/json" \\',
             '  -H "Accept: application/json, text/event-stream" \\',
-            `  -d '${JSON.stringify(MCP_CALL)}'`,
+            `  -d '${JSON.stringify(MCP_CALL)}' \\`,
+            '  "__ORIGIN__/mcp"',
           ].join("\n"),
           javascript: [
             'const res = await fetch("__ORIGIN__/mcp", {',
@@ -1280,13 +1974,45 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
             "",
             "res = requests.post(",
             '    "__ORIGIN__/mcp",',
-            `    headers={"User-Agent": "${EXAMPLE_USER_AGENT}", "Accept": "application/json, text/event-stream"},`,
+            "    headers={",
+            `        "User-Agent": "${EXAMPLE_USER_AGENT}",`,
+            '        "Accept": "application/json, text/event-stream",',
+            "    },",
             `    json=${JSON.stringify(MCP_CALL, null, 4).replaceAll("\n", "\n    ")},`,
             ")",
             'reply = json.loads(res.text[res.text.index("{"):])',
             'print(reply["result"]["structuredContent"])',
           ].join("\n"),
         },
+        response: {
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            content: [{ type: "text", text: '{"observed_at":1798041000000}' }],
+            structuredContent: {
+              path: "/weather",
+              status: 200,
+              data: {
+                observed_at: 1798041000000,
+                conditions: null,
+                alerts: [],
+              },
+            },
+          },
+        },
+        responseType: `interface McpJsonRpcResponse {
+  jsonrpc: "2.0";
+  id: number | string;
+  result: {
+    content: Array<{ type: "text"; text: string }>;
+    structuredContent?: {
+      path: string;
+      status: number;
+      data: unknown;
+    };
+    isError?: boolean;
+  };
+}`,
       },
     ],
   },
@@ -1312,59 +2038,185 @@ export function publicRequestSnippets(
   const query = Object.entries(x.query ?? {});
   const base = `${origin}${x.path}`;
   const url = query.length ? `${base}?${new URLSearchParams(x.query)}` : base;
+
   if (x.kind === "image") {
     return {
-      curl: `curl -H "User-Agent: ${EXAMPLE_USER_AGENT}" -o camera.jpg "${url}"`,
+      curl: [
+        "curl -sS \\",
+        `  -H "User-Agent: ${EXAMPLE_USER_AGENT}" \\`,
+        "  -o camera.jpg \\",
+        `  "${url}"`,
+      ].join("\n"),
       javascript: [
-        `const res = await fetch("${url}", { headers: { "User-Agent": "${EXAMPLE_USER_AGENT}" } });`,
+        `const res = await fetch("${url}", {`,
+        `  headers: { "User-Agent": "${EXAMPLE_USER_AGENT}" },`,
+        "});",
         "const buf = Buffer.from(await res.arrayBuffer());",
         'await writeFile("camera.jpg", buf);',
       ].join("\n"),
       python: [
         "import requests",
         "",
-        `res = requests.get("${url}", headers={"User-Agent": "${EXAMPLE_USER_AGENT}"})`,
+        "res = requests.get(",
+        `    "${url}",`,
+        `    headers={"User-Agent": "${EXAMPLE_USER_AGENT}"},`,
+        ")",
         'open("camera.jpg", "wb").write(res.content)',
       ].join("\n"),
     };
   }
+
+  if (x.kind === "text") {
+    return {
+      curl: [
+        "curl -sS \\",
+        `  -H "User-Agent: ${EXAMPLE_USER_AGENT}" \\`,
+        `  "${url}"`,
+      ].join("\n"),
+      javascript: [
+        ...(query.length
+          ? [
+              `const params = new URLSearchParams(${JSON.stringify(x.query)});`,
+              `const res = await fetch(\`${base}?\${params}\`, {`,
+            ]
+          : [`const res = await fetch("${url}", {`]),
+        `  headers: { "User-Agent": "${EXAMPLE_USER_AGENT}" },`,
+        "});",
+        `const ${x.name} = await res.text();`,
+      ].join("\n"),
+      python: [
+        "import requests",
+        "",
+        "res = requests.get(",
+        `    "${base}",`,
+        ...(query.length
+          ? [
+              `    params={${query.map(([k, v]) => `"${k}": ${pythonValue(v)}`).join(", ")}},`,
+            ]
+          : []),
+        `    headers={"User-Agent": "${EXAMPLE_USER_AGENT}"},`,
+        ")",
+        `${x.name} = res.text`,
+      ].join("\n"),
+    };
+  }
+
   return {
-    curl: `curl -H "User-Agent: ${EXAMPLE_USER_AGENT}" "${url}"`,
+    curl: [
+      "curl -sS \\",
+      `  -H "User-Agent: ${EXAMPLE_USER_AGENT}" \\`,
+      `  "${url}"`,
+    ].join("\n"),
     javascript: [
       ...(query.length
         ? [
             `const params = new URLSearchParams(${JSON.stringify(x.query)});`,
-            `const res = await fetch(\`${base}?\${params}\`, { headers: { "User-Agent": "${EXAMPLE_USER_AGENT}" } });`,
+            `const res = await fetch(\`${base}?\${params}\`, {`,
           ]
-        : [
-            `const res = await fetch("${url}", { headers: { "User-Agent": "${EXAMPLE_USER_AGENT}" } });`,
-          ]),
+        : [`const res = await fetch("${url}", {`]),
+      `  headers: { "User-Agent": "${EXAMPLE_USER_AGENT}" },`,
+      "});",
       `const ${x.name} = await res.json();`,
     ].join("\n"),
     python: [
       "import requests",
       "",
+      "res = requests.get(",
+      `    "${base}",`,
       ...(query.length
         ? [
-            "res = requests.get(",
-            `    "${base}",`,
             `    params={${query.map(([k, v]) => `"${k}": ${pythonValue(v)}`).join(", ")}},`,
-            `    headers={"User-Agent": "${EXAMPLE_USER_AGENT}"},`,
-            ")",
           ]
-        : [
-            `res = requests.get("${url}", headers={"User-Agent": "${EXAMPLE_USER_AGENT}"})`,
-          ]),
+        : []),
+      `    headers={"User-Agent": "${EXAMPLE_USER_AGENT}"},`,
+      ")",
       `${x.name} = res.json()`,
     ].join("\n"),
   };
+}
+
+export function buildRootApiPrompt(origin: string): string {
+  const domainLines = PUBLIC_API_GROUPS.map(
+    (g) =>
+      `- ${g.title} (${g.endpoints.map((e) => `${e.method} ${e.path}`).join(", ")}): ${g.description}`,
+  );
+  return [
+    `Use the public API at ${origin}.`,
+    `Full machine-readable index: ${origin}/llms.txt`,
+    "",
+    "Rules:",
+    `- Send a custom User-Agent header on every request (e.g. "my-app/1.0 (you@example.com)"). Missing, browser, or default curl/python User-Agents return 403.`,
+    `- Collection endpoints support ?limit=&cursor= and return { value, count, total, nextLink } (or GeoJSON FeatureCollection with count, total, nextLink).`,
+    `- Errors return { error: { code, message, target? } }. Rate limit: 120 req/min on data endpoints, 60 req/min on /mcp.`,
+    `- MCP server available at POST ${origin}/mcp (exposes list_endpoints and call_endpoint).`,
+    "",
+    "Available domains:",
+    ...domainLines,
+  ].join("\n");
+}
+
+export function buildGroupApiPrompt(
+  group: PublicApiGroup,
+  origin: string,
+): string {
+  const endpointBlocks = group.endpoints.map((e) => {
+    const paramText = e.params?.length
+      ? `  Params: ${e.params.map((p) => `${p.name}${p.required ? "*" : ""} (${p.type})`).join(", ")}`
+      : null;
+    return [
+      `- ${e.method} ${origin}${e.path}: ${e.summary}`,
+      ...(paramText ? [paramText] : []),
+      "```ts",
+      e.responseType,
+      "```",
+    ].join("\n");
+  });
+  return [
+    `Use the "${group.title}" endpoints on ${origin}.`,
+    group.description,
+    `Send a custom User-Agent header (e.g. "${EXAMPLE_USER_AGENT}"). Full API index: ${origin}/llms.txt`,
+    "",
+    ...endpointBlocks,
+  ].join("\n");
+}
+
+export function buildEndpointApiPrompt(
+  group: PublicApiGroup,
+  endpoint: PublicApiEndpoint,
+  origin: string,
+): string {
+  const snippets = publicRequestSnippets(endpoint, origin);
+  const paramLines = endpoint.params?.length
+    ? [
+        "",
+        "Parameters:",
+        ...endpoint.params.map(
+          (p) =>
+            `- ${p.name} (${p.type}${p.required ? ", required" : ""}): ${p.description}`,
+        ),
+      ]
+    : [];
+  return [
+    `Call ${endpoint.method} ${origin}${endpoint.path} (${group.title}).`,
+    endpoint.summary,
+    `Always send a custom User-Agent header (e.g. "${EXAMPLE_USER_AGENT}"). Full API index: ${origin}/llms.txt`,
+    ...paramLines,
+    ...(snippets
+      ? ["", "Example request:", "```bash", snippets.curl, "```"]
+      : []),
+    "",
+    "Response TypeScript shape:",
+    "```ts",
+    endpoint.responseType,
+    "```",
+  ].join("\n");
 }
 
 export function publicApiLlmsTxt(origin: string): string {
   return [
     "# api.harrhy.xyz",
     "",
-    "> REST APIs built from data my services already collect. Custom User-Agent required on data endpoints. Collections return { value, count, total, nextLink } (or GeoJSON FeatureCollection with count, total, nextLink) and errors return { error: { code, message, target? } }.",
+    "> REST APIs built from data my services collect. Custom User-Agent required on data endpoints. Collections return { value, count, total, nextLink } (or GeoJSON FeatureCollection with count, total, nextLink) and errors return { error: { code, message, target? } }.",
     "",
     `Docs: ${origin}/. No API contract: ${PUBLIC_API_NOTICE}`,
     "",

@@ -6,8 +6,7 @@ import {
 
 // ── CHS IWLS Tides (NL operating stations) ──────────────────────────────────
 
-const NL_TIDES_CREDIT =
-  "Canadian Hydrographic Service (CHS) IWLS — not for navigation";
+const NL_TIDES_CREDIT = "Canadian Hydrographic Service (CHS) IWLS";
 
 interface NlTideExtreme {
   readonly at: string;

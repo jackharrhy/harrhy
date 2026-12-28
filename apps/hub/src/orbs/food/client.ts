@@ -6,7 +6,7 @@ import {
 } from "../../shared/feed-fetch.ts";
 
 const NL_FOOD_CREDIT =
-  "Government of Newfoundland and Labrador — Digital Government and Service NL";
+  "Government of Newfoundland and Labrador (Digital Government and Service NL)";
 
 interface FoodInspectionEntry {
   readonly id: string;

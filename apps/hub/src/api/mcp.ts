@@ -167,7 +167,7 @@ async function invokePublicGet(
         status: res.status,
         contentType,
         url: target.href,
-        note: "Binary response — fetch directly over HTTP GET with a custom User-Agent.",
+        note: "Binary response. Fetch directly over HTTP GET with a custom User-Agent.",
       },
       res.status >= 400,
     );

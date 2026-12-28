@@ -80,10 +80,38 @@ if ("IntersectionObserver" in window) {
 const dialog = document.getElementById("api-notify-dialog");
 
 document.addEventListener("click", (ev) => {
-  const btn =
-    ev.target instanceof Element
-      ? ev.target.closest<HTMLButtonElement>("button[data-notify-domain]")
-      : null;
+  if (!(ev.target instanceof Element)) return;
+
+  const copyBtn = ev.target.closest<HTMLButtonElement>(
+    "button[data-copy-prompt]",
+  );
+  if (copyBtn) {
+    const prompt = copyBtn.getAttribute("data-copy-prompt");
+    if (!prompt) return;
+    const prevLabel = copyBtn.dataset.origLabel || copyBtn.textContent || "";
+    copyBtn.dataset.origLabel = prevLabel;
+    void navigator.clipboard
+      ?.writeText(prompt)
+      .then(() => {
+        copyBtn.textContent = "copied";
+        copyBtn.setAttribute("data-copied", "true");
+        window.setTimeout(() => {
+          copyBtn.textContent = prevLabel;
+          copyBtn.removeAttribute("data-copied");
+        }, 1600);
+      })
+      .catch(() => {
+        copyBtn.textContent = "copy failed";
+        window.setTimeout(() => {
+          copyBtn.textContent = prevLabel;
+        }, 1600);
+      });
+    return;
+  }
+
+  const btn = ev.target.closest<HTMLButtonElement>(
+    "button[data-notify-domain]",
+  );
   if (!btn || !(dialog instanceof HTMLDialogElement)) return;
   const domain = btn.getAttribute("data-notify-domain") || "";
   const title = btn.getAttribute("data-notify-title") || domain;

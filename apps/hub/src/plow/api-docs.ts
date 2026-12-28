@@ -1082,7 +1082,7 @@ export function requestSnippets(
   const url = query.length ? `${base}?${new URLSearchParams(x.query)}` : base;
   if (x.kind === "image") {
     return {
-      curl: `curl -o camera.jpg "${url}"`,
+      curl: ["curl -sS \\", "  -o camera.jpg \\", `  "${url}"`].join("\n"),
       javascript: [
         `const res = await fetch("${url}");`,
         "const blob = await res.blob();",
@@ -1097,7 +1097,7 @@ export function requestSnippets(
     };
   }
   return {
-    curl: `curl "${url}"`,
+    curl: ["curl -sS \\", `  "${url}"`].join("\n"),
     javascript: [
       ...(query.length
         ? [

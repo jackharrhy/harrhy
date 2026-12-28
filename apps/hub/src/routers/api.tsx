@@ -6,12 +6,12 @@ import {
   withCors,
 } from "@harrhy/orbit/http";
 import { createRouter } from "remix/router";
-import { get, post, route } from "remix/routes";
 import {
   PUBLIC_API_GROUPS,
   PUBLIC_API_NOTICE,
   publicApiLlmsTxt,
 } from "../api/docs.ts";
+import { publicApiRoutes } from "../api/routes.ts";
 import {
   apiError,
   paginateItems,
@@ -120,40 +120,6 @@ import {
   resolveCoverageWindow,
   selectedSources,
 } from "../plow/query.ts";
-
-const publicApiRoutes = route({
-  home: get("/"),
-  llmsTxt: get("/llms.txt"),
-  notify: post("/notify"),
-  mcp: "/mcp",
-  plowVehicles: get("/plows/vehicles"),
-  plowTrails: get("/plows/trails"),
-  plowSources: get("/plows/sources"),
-  cameras: get("/cameras"),
-  cameraFrame: get("/cameras/frames/*key"),
-  camera: get("/cameras/:id"),
-  cameraFrames: get("/cameras/:id/frames"),
-  cameraLive: get("/cameras/:id/live.jpg"),
-  roadConditions: get("/roads/conditions"),
-  roadEvents: get("/roads/events"),
-  streets: get("/streets"),
-  streetPasses: get("/streets/:id/passes"),
-  streetSnowRemoval: get("/streets/snow-removal"),
-  weather: get("/weather"),
-  weatherForecast: get("/weather/forecast"),
-  transitBuses: get("/transit/buses"),
-  transitRoutes: get("/transit/routes"),
-  transitBulletins: get("/transit/bulletins"),
-  closures: get("/closures"),
-  ferries: get("/ferries"),
-  nlEvents: get("/nl/events"),
-  nlEventsIcs: get("/nl/events.ics"),
-  nlTides: get("/nl/tides"),
-  nlBuoys: get("/nl/buoys"),
-  nlFuel: get("/nl/fuel"),
-  nlCouncil: get("/nl/council"),
-  nlFoodInspections: get("/nl/food-inspections"),
-});
 
 // ── Per-Orb Domain Client Contracts ─────────────────────────────────────────
 

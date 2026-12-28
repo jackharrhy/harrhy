@@ -4,11 +4,15 @@ import { space } from "@harrhy/ui/spacing";
 import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
 import {
+  buildEndpointApiPrompt,
+  buildGroupApiPrompt,
+  buildRootApiPrompt,
   PUBLIC_API_ERRORS,
   PUBLIC_API_GROUPS,
   PUBLIC_API_NOTICE,
   publicRequestSnippets,
   type PublicApiEndpoint,
+  type PublicApiGroup,
 } from "../api/docs.ts";
 import {
   type ApiEndpoint,
@@ -298,6 +302,62 @@ const domainDescStyles = css({
   maxWidth: "56rem",
 });
 
+const copyPromptButtonStyles = css({
+  flex: "0 0 auto",
+  fontFamily: tokens.font.ui,
+  fontSize: "0.75rem",
+  fontWeight: 500,
+  lineHeight: 1.2,
+  padding: `${space(0.25)} ${space(0.75)}`,
+  background: tokens.surface,
+  color: tokens.muted,
+  border: `1px solid ${tokens.control.border}`,
+  borderRadius: "3px",
+  cursor: "pointer",
+  whiteSpace: "nowrap",
+  "&:hover": {
+    color: tokens.ink,
+    borderColor: tokens.ink,
+  },
+  "&[data-copied='true']": {
+    background: tokens.selectedSurface,
+    color: tokens.selectedInk,
+    borderColor: tokens.selectedSurface,
+  },
+});
+
+const responseTabsWrapStyles = css({
+  marginTop: space(1.25),
+  "&:has([data-resp-radio='example']:checked) [data-resp-pane='ts']": {
+    display: "none",
+  },
+  "&:has([data-resp-radio='ts']:checked) [data-resp-pane='example']": {
+    display: "none",
+  },
+});
+
+const responseTabsBarStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: space(1),
+  marginBottom: space(0.5),
+  "& [data-resp-label]": {
+    fontSize: "0.75rem",
+    fontWeight: 500,
+    color: tokens.muted,
+  },
+});
+
+const endpointTitleRowStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: space(1),
+  marginBottom: space(0.5),
+  "& h3": { margin: 0 },
+});
+
 const endpointBlockStyles = css({
   padding: `${space(2)} 0`,
   borderBottom: `1px solid ${tokens.border}`,
@@ -470,17 +530,31 @@ function Method(handle: Handle<{ method: string }>) {
 function EndpointBlock(
   handle: Handle<{
     endpoint: ApiEndpoint | PublicApiEndpoint;
+    group?: PublicApiGroup;
     origin: string;
     isApiHost?: boolean;
   }>,
 ) {
   return () => {
     const e = handle.props.endpoint;
-    const snippets = handle.props.isApiHost
-      ? publicRequestSnippets(e as PublicApiEndpoint, handle.props.origin)
+    const isApiHost = handle.props.isApiHost;
+    const publicEp = isApiHost ? (e as PublicApiEndpoint) : null;
+    const snippets = publicEp
+      ? publicRequestSnippets(publicEp, handle.props.origin)
       : requestSnippets(e as ApiEndpoint, handle.props.origin);
-    const response =
+    const responseJson =
       e.response === undefined ? null : JSON.stringify(e.response, null, 2);
+    const responseText = publicEp?.responseText ?? null;
+    const responseType = publicEp?.responseType ?? null;
+    const hasExample = responseJson !== null || responseText !== null;
+    const promptText =
+      publicEp && handle.props.group
+        ? buildEndpointApiPrompt(
+            handle.props.group,
+            publicEp,
+            handle.props.origin,
+          )
+        : null;
     return (
       <article
         id={e.id}
@@ -490,7 +564,19 @@ function EndpointBlock(
       >
         <div mix={[endpointGridStyles]}>
           <div>
-            <h3 id={`${e.id}-title`}>{e.title}</h3>
+            <div mix={[endpointTitleRowStyles]}>
+              <h3 id={`${e.id}-title`}>{e.title}</h3>
+              {promptText ? (
+                <button
+                  type="button"
+                  mix={[copyPromptButtonStyles]}
+                  data-copy-prompt={promptText}
+                  title="Copy a prompt for this endpoint"
+                >
+                  copy prompt
+                </button>
+              ) : null}
+            </div>
             <div mix={[endpointLineStyles]}>
               <Method method={e.method} />
               <code>{e.path}</code>
@@ -529,11 +615,65 @@ function EndpointBlock(
                   </div>
                 ))
               : null}
-            {response ? (
+            {hasExample && responseType ? (
+              <div mix={[responseTabsWrapStyles]}>
+                <div mix={[responseTabsBarStyles]}>
+                  <span data-resp-label>Response</span>
+                  <div
+                    mix={[langPickerStyles]}
+                    role="radiogroup"
+                    aria-label={`${e.title} response view`}
+                  >
+                    <input
+                      type="radio"
+                      name={`resp-${e.id}`}
+                      id={`resp-${e.id}-example`}
+                      data-resp-radio="example"
+                      checked
+                    />
+                    <label for={`resp-${e.id}-example`}>Example</label>
+                    <input
+                      type="radio"
+                      name={`resp-${e.id}`}
+                      id={`resp-${e.id}-ts`}
+                      data-resp-radio="ts"
+                    />
+                    <label for={`resp-${e.id}-ts`}>TypeScript</label>
+                  </div>
+                </div>
+                <div data-resp-pane="example">
+                  {responseJson !== null ? (
+                    <HighlightedCode
+                      label="Example"
+                      language={
+                        e.method === "POST" ? "200 · event data" : "200 · JSON"
+                      }
+                      source={responseJson}
+                      highlight="json"
+                    />
+                  ) : responseText ? (
+                    <HighlightedCode
+                      label="Example"
+                      language={responseText.language}
+                      source={responseText.body}
+                      highlight={responseText.highlight}
+                    />
+                  ) : null}
+                </div>
+                <div data-resp-pane="ts">
+                  <HighlightedCode
+                    label="TypeScript"
+                    language="ts"
+                    source={responseType}
+                    highlight="typescript"
+                  />
+                </div>
+              </div>
+            ) : responseJson !== null ? (
               <HighlightedCode
                 label="Response"
                 language={e.method === "POST" ? "200 · event data" : "200"}
-                source={response}
+                source={responseJson}
                 highlight="json"
               />
             ) : null}
@@ -594,6 +734,16 @@ export function PlowApiPage(
               {isApiHost ? "api.harrhy.xyz" : `${SITE_TITLE} api`}
             </strong>
             <span data-spacer />
+            {isApiHost ? (
+              <button
+                type="button"
+                mix={[copyPromptButtonStyles]}
+                data-copy-prompt={buildRootApiPrompt(props.origin)}
+                title="Copy a prompt describing the full API and llms.txt"
+              >
+                copy prompt
+              </button>
+            ) : null}
             <div
               mix={[langPickerStyles]}
               role="radiogroup"
@@ -792,14 +942,27 @@ export function PlowApiPage(
                           {g.sourcePath.replace("apps/hub/src/", "")} →
                         </a>
                         {isApiHost ? (
-                          <button
-                            type="button"
-                            data-notify-domain={g.id}
-                            data-notify-title={g.title}
-                            title={`Actually using ${g.title.toLowerCase()}? Drop your email so I can reach out before changing anything.`}
-                          >
-                            using this?
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              mix={[copyPromptButtonStyles]}
+                              data-copy-prompt={buildGroupApiPrompt(
+                                g as PublicApiGroup,
+                                props.origin,
+                              )}
+                              title={`Copy a prompt for ${g.title.toLowerCase()} endpoints`}
+                            >
+                              copy prompt
+                            </button>
+                            <button
+                              type="button"
+                              data-notify-domain={g.id}
+                              data-notify-title={g.title}
+                              title={`Actually using ${g.title.toLowerCase()}? Drop your email so I can reach out before changing anything.`}
+                            >
+                              using this?
+                            </button>
+                          </>
                         ) : null}
                       </div>
                     </div>
@@ -808,6 +971,7 @@ export function PlowApiPage(
                   {g.endpoints.map((e) => (
                     <EndpointBlock
                       endpoint={e}
+                      group={isApiHost ? (g as PublicApiGroup) : undefined}
                       origin={props.origin}
                       isApiHost={isApiHost}
                     />
