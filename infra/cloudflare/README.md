@@ -1,11 +1,9 @@
 # Cloudflare IaC (OpenTofu)
 
-Declarative management for Jack's personal Cloudflare account (`7a5ff04b3bb6b2612f631bfd318cb6ca`):
+Declarative management for Jack's personal Cloudflare account (`7a5ff04b3bb6b2612f631bfd318cb6ca`), used strictly as **DNS-only** (no Cloudflare Pages projects, no R2 buckets):
 
-- All **15 DNS zones** (the 14 domains migrating off DigitalOcean + `jack.camera`)
-- All static **DNS records** (DNS-only / `proxied = false` for `bowring` & `newport`; proxied for `jack.camera` Pages)
-- **R2 buckets** (`jack-camera`, `hyper-localized`, `jacks-garden`) + custom domains
-- **Cloudflare Pages** (`jack-camera`)
+- All **16 DNS zones** (all personal domains + `andrewgossecomposer.com`)
+- All static **DNS records** (DNS-only / `proxied = false` pointing to `bowring`, `newport`, and `tracks.lat`)
 
 Dynamic A records (`home.jackharrhy.dev`, `cheesetown.rocks`) are updated directly from `newport` by `infra/hosts/newport/ddns/cf-ddns.sh`.
 
