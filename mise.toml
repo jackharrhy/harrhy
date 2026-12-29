@@ -31,3 +31,10 @@ run = """
 cd "{{config_root}}"
 node --import remix/node-tsx scripts/emit-cloud-inventory.ts
 """
+
+[tasks.ui]
+description = "Regenerate apps/hub/src/views/ui-showcase/ui-catalog.gen.ts from packages/ui"
+run = """
+cd "{{config_root}}"
+node --import remix/node-tsx scripts/emit-ui-catalog.ts
+"""

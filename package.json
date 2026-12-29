@@ -19,6 +19,7 @@
     "prose:check": "pnpm run tooling:check && pnpm --filter @harrhy/prose run check",
     "emit:formal": "node --import remix/node-tsx scripts/emit-formal.ts",
     "emit:hosts": "node --import remix/node-tsx scripts/emit-hosts.ts",
+    "emit:ui": "node --import remix/node-tsx scripts/emit-ui-catalog.ts",
     "render:harbour-diagrams": "pnpm --filter @harrhy/hub run render:harbour-diagrams",
     "format": "vp fmt",
     "format:check": "vp fmt --check",

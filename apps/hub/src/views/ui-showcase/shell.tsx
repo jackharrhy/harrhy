@@ -1,4 +1,16 @@
-import { StudioDocument, type StudioNavSection } from "@harrhy/ui/studio";
+import { space } from "@harrhy/ui/spacing";
+import {
+  StudioDocument,
+  StudioMainPane,
+  StudioSegmentedControl,
+  StudioShell,
+  StudioSidebarNav,
+  studioFooterLinkStyles,
+  studioSidebarFooterRowStyles,
+  studioTopCrumbStyles,
+  studioTopSlashStyles,
+  type StudioNavSection,
+} from "@harrhy/ui/studio";
 import {
   composeTheme,
   densityOverrides,
@@ -7,7 +19,15 @@ import {
   type ThemeTokens,
 } from "@harrhy/ui/theme";
 import { css, type Handle, type RemixNode } from "remix/component";
-import type { ShowcaseThemeId } from "./fixtures.ts";
+import { CopyButtonIsland } from "../../client/ui-islands.tsx";
+import { DomainSwitcher } from "../domain-switcher.tsx";
+import {
+  COMPONENT_GROUPS,
+  SHOWCASE_THEMES,
+  type ShowcaseDensity,
+  type ShowcaseThemeId,
+} from "./fixtures.ts";
+import { entriesForGroup } from "./llms.ts";
 
 export const compactGraphiteTheme = composeTheme(
   graphiteTheme,
@@ -27,23 +47,66 @@ export const brandLinkStyles = css({
 export const sectionCardStyles = css({
   background: tokens.surface,
   border: `1px solid ${tokens.border}`,
-  borderRadius: "6px",
-  padding: "0.95rem 1.1rem",
+  borderRadius: tokens.panel.radius,
+  padding: `${space(2)} ${space(2.25)}`,
   display: "flex",
   flexDirection: "column",
-  gap: "0.75rem",
+  gap: space(1.5),
 });
 
 export const formGridStyles = css({
   display: "grid",
   gridTemplateColumns: "repeat(auto-fit, minmax(13rem, 1fr))",
-  gap: "0.75rem",
+  gap: space(1.5),
+});
+
+const workbenchBarStyles = css({
+  display: "flex",
+  alignItems: "center",
+  gap: space(1),
+  flexWrap: "wrap",
+  justifyContent: "flex-end",
+});
+
+const llmsLinkStyles = css({
+  fontFamily: tokens.font.mono,
+  fontSize: "0.75rem",
+  color: tokens.muted,
+  textDecoration: "none",
+  padding: `${space(0.375)} ${space(0.75)}`,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: tokens.control.radius,
+  whiteSpace: "nowrap",
+  "&:hover": {
+    color: tokens.ink,
+    borderColor: tokens.control.border,
+  },
 });
 
 const SHOWCASE_RESET_CSS = `
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 `;
+
+export function buildShowcaseQuery(
+  themeId: ShowcaseThemeId,
+  density: ShowcaseDensity,
+): string {
+  const sp = new URLSearchParams();
+  sp.set("theme", themeId);
+  sp.set("density", density);
+  return `?${sp.toString()}`;
+}
+
+export function resolveShowcaseTheme(
+  themeId: ShowcaseThemeId,
+  density: ShowcaseDensity,
+): Readonly<ThemeTokens> {
+  return composeTheme(
+    SHOWCASE_THEMES[themeId].tokens,
+    densityOverrides[density],
+  );
+}
 
 export function ShowcaseDocument(
   handle: Handle<{
@@ -70,9 +133,38 @@ export function ShowcaseDocument(
 export function buildShowcaseNav(
   activeId: string,
   themeId: ShowcaseThemeId,
+  density: ShowcaseDensity = "compact",
 ): StudioNavSection[] {
-  const tq = `?theme=${themeId}`;
+  const q = buildShowcaseQuery(themeId, density);
   return [
+    {
+      title: "Design System",
+      items: [
+        {
+          id: "overview",
+          label: "Overview & Catalog",
+          href: `/${q}`,
+          active: activeId === "overview",
+        },
+        {
+          id: "tokens",
+          label: "Themes & Tokens",
+          href: `/tokens${q}`,
+          active: activeId === "tokens",
+          badge: Object.keys(SHOWCASE_THEMES).length,
+        },
+      ],
+    },
+    {
+      title: "Components",
+      items: COMPONENT_GROUPS.map((group) => ({
+        id: group.id,
+        label: group.shortLabel,
+        href: `/components/${group.id}${q}`,
+        active: activeId === group.id,
+        badge: entriesForGroup(group.id).length,
+      })),
+    },
     {
       title: "In-Context Prototypes",
       items: [
@@ -81,8 +173,6 @@ export function buildShowcaseNav(
           label: "Silicon Harbour /manage",
           href: "/prototypes/harbour-manage",
           active: activeId === "proto-harbour",
-          badge: "PR 2",
-          badgeTone: "accent",
         },
         {
           id: "proto-teacms",
@@ -99,45 +189,140 @@ export function buildShowcaseNav(
       ],
     },
     {
-      title: "@harrhy/ui Primitives",
+      title: "Machine Readable",
       items: [
         {
-          id: "buttons",
-          label: "Buttons & Links",
-          href: `/primitives/buttons${tq}`,
-          active: activeId === "buttons",
+          id: "llms",
+          label: "llms.txt",
+          href: "/llms.txt",
         },
         {
-          id: "forms",
-          label: "Forms & Fields",
-          href: `/primitives/forms${tq}`,
-          active: activeId === "forms",
-        },
-        {
-          id: "feedback",
-          label: "Badges, Notices & Panels",
-          href: `/primitives/feedback${tq}`,
-          active: activeId === "feedback",
-        },
-        {
-          id: "tables",
-          label: "Tables & Disclosures",
-          href: `/primitives/tables${tq}`,
-          active: activeId === "tables",
-        },
-        {
-          id: "analytics",
-          label: "Analytics Dashboard",
-          href: `/primitives/analytics${tq}`,
-          active: activeId === "analytics",
-        },
-        {
-          id: "code",
-          label: "Code Blocks",
-          href: `/primitives/code${tq}`,
-          active: activeId === "code",
+          id: "catalog-json",
+          label: "catalog.json",
+          href: "/catalog.json",
         },
       ],
     },
   ];
+}
+
+export function ShowcaseWorkbenchBar(
+  handle: Handle<{
+    basePath: string;
+    themeId: ShowcaseThemeId;
+    density: ShowcaseDensity;
+    promptText: string;
+  }>,
+) {
+  return () => {
+    const { basePath, themeId, density, promptText } = handle.props;
+    const themeIds = Object.keys(SHOWCASE_THEMES) as ShowcaseThemeId[];
+    return (
+      <div mix={workbenchBarStyles}>
+        <StudioSegmentedControl
+          options={(["standard", "compact"] as const).map((d) => ({
+            label: d,
+            href: `${basePath}${buildShowcaseQuery(themeId, d)}`,
+            active: d === density,
+          }))}
+        />
+        <StudioSegmentedControl
+          options={themeIds.map((tid) => ({
+            label: tid,
+            href: `${basePath}${buildShowcaseQuery(tid, density)}`,
+            active: tid === themeId,
+          }))}
+        />
+        <CopyButtonIsland
+          value={promptText}
+          label="Copy prompt"
+          copiedLabel="Copied!"
+          variant="quiet"
+        />
+        <a href="/llms.txt" mix={llmsLinkStyles}>
+          llms.txt
+        </a>
+      </div>
+    );
+  };
+}
+
+export function ShowcasePageShell(
+  handle: Handle<{
+    title: string;
+    crumb: string;
+    activeNavId: string;
+    basePath: string;
+    themeId: ShowcaseThemeId;
+    density: ShowcaseDensity;
+    promptText: string;
+    isOperator?: boolean;
+    requestUrl?: string;
+    children: RemixNode;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    const themeEntry = SHOWCASE_THEMES[props.themeId];
+    const resolvedTheme = resolveShowcaseTheme(props.themeId, props.density);
+    return (
+      <ShowcaseDocument
+        title={`${props.title} · @harrhy/ui (${themeEntry.label})`}
+        theme={resolvedTheme}
+      >
+        <StudioShell
+          topLeft={
+            <>
+              {props.isOperator ? (
+                <DomainSwitcher
+                  currentId="app:ui"
+                  requestUrl={props.requestUrl ?? "https://ui.harrhy.xyz/"}
+                  enabled
+                  homeHref={`/${buildShowcaseQuery(props.themeId, props.density)}`}
+                />
+              ) : (
+                <a
+                  href={`/${buildShowcaseQuery(props.themeId, props.density)}`}
+                  mix={brandLinkStyles}
+                >
+                  @harrhy/ui
+                </a>
+              )}
+              <span mix={studioTopSlashStyles}>/</span>
+              <span mix={studioTopCrumbStyles}>{props.crumb}</span>
+            </>
+          }
+          topRight={
+            <ShowcaseWorkbenchBar
+              basePath={props.basePath}
+              themeId={props.themeId}
+              density={props.density}
+              promptText={props.promptText}
+            />
+          }
+          sidebar={
+            <StudioSidebarNav
+              sections={buildShowcaseNav(
+                props.activeNavId,
+                props.themeId,
+                props.density,
+              )}
+              footer={
+                <div mix={studioSidebarFooterRowStyles}>
+                  <span style="font-family:var(--hui-font-mono);font-size:0.72rem;color:var(--hui-muted)">
+                    {props.themeId} · {props.density}
+                  </span>
+                  <a href="/llms.txt" mix={studioFooterLinkStyles}>
+                    llms.txt
+                  </a>
+                </div>
+              }
+            />
+          }
+        >
+          <StudioMainPane>{props.children}</StudioMainPane>
+        </StudioShell>
+      </ShowcaseDocument>
+    );
+  };
 }

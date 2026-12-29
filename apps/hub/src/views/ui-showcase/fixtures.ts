@@ -7,6 +7,7 @@ import {
   graphiteTheme,
   harbourTheme,
   jelloTheme,
+  sluggersTheme,
   type ThemeTokens,
 } from "@harrhy/ui/theme";
 import type {
@@ -15,21 +16,113 @@ import type {
   EnrichedHarbourJob,
   EnrichedHarbourNews,
 } from "../../orbs/harbour/store/index.ts";
+import type { UiCatalogGroupId } from "./ui-catalog.gen.ts";
 
 export const SHOWCASE_THEMES = {
-  clean: { label: "Clean", tokens: cleanTheme },
-  harbour: { label: "Harbour", tokens: harbourTheme },
-  garden: { label: "Garden", tokens: gardenTheme },
-  graphite: { label: "Graphite", tokens: graphiteTheme },
-  brutalist: { label: "Brutalist", tokens: brutalistTheme },
-  dial: { label: "Dial", tokens: dialTheme },
-  jello: { label: "Jello", tokens: jelloTheme },
+  clean: {
+    label: "Clean",
+    description:
+      "Neutral editorial light theme — default base for docs and forms.",
+    tokens: cleanTheme,
+  },
+  harbour: {
+    label: "Harbour",
+    description: "Coastal slate & maritime teal theme for Silicon Harbour.",
+    tokens: harbourTheme,
+  },
+  garden: {
+    label: "Garden",
+    description: "Warm organic paper & botanical green theme.",
+    tokens: gardenTheme,
+  },
+  graphite: {
+    label: "Graphite",
+    description:
+      "High-contrast dark studio theme for Infra, TeaCMS, and Telemetry.",
+    tokens: graphiteTheme,
+  },
+  brutalist: {
+    label: "Brutalist",
+    description: "Hard borders, sharp corners, and stark monochrome contrast.",
+    tokens: brutalistTheme,
+  },
+  dial: {
+    label: "Dial",
+    description: "Radio-room utility aesthetic with fine desktop list rules.",
+    tokens: dialTheme,
+  },
+  jello: {
+    label: "Jello",
+    description: "Playful rounded surfaces and expressive accent saturation.",
+    tokens: jelloTheme,
+  },
+  sluggers: {
+    label: "Sluggers",
+    description: "Ballpark scorebook theme crafted for Sluggers baseball UI.",
+    tokens: sluggersTheme,
+  },
 } as const satisfies Record<
   string,
-  { label: string; tokens: Readonly<ThemeTokens> }
+  { label: string; description: string; tokens: Readonly<ThemeTokens> }
 >;
 
 export type ShowcaseThemeId = keyof typeof SHOWCASE_THEMES;
+
+export type ShowcaseDensity = "standard" | "compact";
+
+export type ComponentGroupId = Exclude<UiCatalogGroupId, "tokens">;
+
+export interface ComponentGroupMeta {
+  readonly id: ComponentGroupId;
+  readonly label: string;
+  readonly shortLabel: string;
+  readonly description: string;
+}
+
+export const COMPONENT_GROUPS: readonly ComponentGroupMeta[] = [
+  {
+    id: "actions",
+    label: "Actions & Navigation",
+    shortLabel: "Actions",
+    description:
+      "Buttons, links, clipboard copy islands, and offset pagination controls.",
+  },
+  {
+    id: "forms",
+    label: "Forms & Inputs",
+    shortLabel: "Forms",
+    description:
+      "Accessible fields, inputs, textareas, checkboxes, custom selects, and searchable comboboxes.",
+  },
+  {
+    id: "overlays",
+    label: "Overlays & Disclosures",
+    shortLabel: "Overlays",
+    description:
+      "Composable @remix-run/ui 0.16 primitives: DialogRoot, Popover, Tooltip, Menu, Accordion, and Tabs.",
+  },
+  {
+    id: "feedback",
+    label: "Feedback & Status",
+    shortLabel: "Feedback",
+    description:
+      "Toast & Toaster notifications, notices, badges, progress bars, and surface panels.",
+  },
+  {
+    id: "layout",
+    label: "Layout & Studio Chrome",
+    shortLabel: "Layout",
+    description:
+      "StudioShell, CollectionToolbar, semantic tables, breadcrumbs, collapsibles, and brand tiles.",
+  },
+  {
+    id: "data",
+    label: "Data, Code & Domain",
+    shortLabel: "Data & Code",
+    description:
+      "Syntax-highlighted CodeBlock, AnalyticsBody dashboards, inline SVG icons, and Baseball scorebook.",
+  },
+] as const;
 
 export type PrimitiveStoryId =
   | "buttons"
@@ -38,6 +131,17 @@ export type PrimitiveStoryId =
   | "tables"
   | "analytics"
   | "code";
+
+export const LEGACY_PRIMITIVE_TO_GROUP: Readonly<
+  Record<PrimitiveStoryId, ComponentGroupId>
+> = {
+  buttons: "actions",
+  forms: "forms",
+  feedback: "feedback",
+  tables: "layout",
+  analytics: "data",
+  code: "data",
+};
 
 export type HarbourProtoRole =
   | "superadmin"
