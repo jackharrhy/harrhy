@@ -790,9 +790,29 @@ export function createManageActions(
       let payload: Record<string, unknown>;
       let mutateResult: unknown;
       let redirectKind = kind;
+      const addTag = formStr(form, "add_tag").toLowerCase();
       try {
         payload = buildManagePayload(op, form);
         mutateResult = await client.mutate(op, session.did, payload);
+        if (op === "moderateJob" && addTag === "non-technical") {
+          const jobId = String(payload.job_id);
+          const allJobs = await client.queryJobs({
+            status: "all",
+            limit: 2000,
+          });
+          const targetJob = allJobs.find((j) => j.job_id === jobId);
+          if (targetJob) {
+            const nextTags = Array.from(
+              new Set([...targetJob.tags, "non-technical"]),
+            );
+            await client.mutate("setEntityTags", session.did, {
+              entityKind: "job",
+              entityId: jobId,
+              scopeEntityId: targetJob.entity_id,
+              tagSlugs: nextTags,
+            });
+          }
+        }
         if (op === "upsertEntity") {
           redirectKind = await applyEntityMutationFollowups(
             client,

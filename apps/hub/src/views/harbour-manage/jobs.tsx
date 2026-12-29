@@ -193,32 +193,64 @@ export function JobRow(
 
         <div data-sh-actions="1" mix={rowActionsStyles}>
           {availableActions.map((action) => (
-            <form
-              key={action.event}
-              method="post"
-              action={actionPath}
-              mix={inlineFormStyles}
-            >
-              <input type="hidden" name="op" value="moderateJob" />
-              {returnTo && (
-                <input type="hidden" name="return_to" value={returnTo} />
-              )}
-              <input type="hidden" name="tab" value={tab} />
-              {statusFilter && (
-                <input type="hidden" name="status" value={statusFilter} />
-              )}
-              {searchQuery && (
-                <input type="hidden" name="q" value={searchQuery} />
-              )}
-              {page && page > 1 && (
-                <input type="hidden" name="page" value={String(page)} />
-              )}
-              <input type="hidden" name="job_id" value={job.job_id} />
-              <input type="hidden" name="event" value={action.event} />
-              <Button type="submit" variant={action.variant}>
-                {action.label}
-              </Button>
-            </form>
+            <>
+              <form
+                key={action.event}
+                method="post"
+                action={actionPath}
+                mix={inlineFormStyles}
+              >
+                <input type="hidden" name="op" value="moderateJob" />
+                {returnTo && (
+                  <input type="hidden" name="return_to" value={returnTo} />
+                )}
+                <input type="hidden" name="tab" value={tab} />
+                {statusFilter && (
+                  <input type="hidden" name="status" value={statusFilter} />
+                )}
+                {searchQuery && (
+                  <input type="hidden" name="q" value={searchQuery} />
+                )}
+                {page && page > 1 && (
+                  <input type="hidden" name="page" value={String(page)} />
+                )}
+                <input type="hidden" name="job_id" value={job.job_id} />
+                <input type="hidden" name="event" value={action.event} />
+                <Button type="submit" variant={action.variant}>
+                  {action.label}
+                </Button>
+              </form>
+              {action.event === "approve" &&
+                !job.tags.includes("non-technical") && (
+                  <form
+                    key="approve-non-tech"
+                    method="post"
+                    action={actionPath}
+                    mix={inlineFormStyles}
+                  >
+                    <input type="hidden" name="op" value="moderateJob" />
+                    {returnTo && (
+                      <input type="hidden" name="return_to" value={returnTo} />
+                    )}
+                    <input type="hidden" name="tab" value={tab} />
+                    {statusFilter && (
+                      <input type="hidden" name="status" value={statusFilter} />
+                    )}
+                    {searchQuery && (
+                      <input type="hidden" name="q" value={searchQuery} />
+                    )}
+                    {page && page > 1 && (
+                      <input type="hidden" name="page" value={String(page)} />
+                    )}
+                    <input type="hidden" name="job_id" value={job.job_id} />
+                    <input type="hidden" name="event" value="approve" />
+                    <input type="hidden" name="add_tag" value="non-technical" />
+                    <Button type="submit" variant="secondary">
+                      Approve (Non-Tech)
+                    </Button>
+                  </form>
+                )}
+            </>
           ))}
           {editHref && (
             <ButtonLink href={editHref} data-vt-hero="1" variant="quiet">
