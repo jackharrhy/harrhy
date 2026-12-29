@@ -360,6 +360,7 @@ export interface PublicApiDeps {
   readonly lists?: ListsDomainClient;
   readonly listsOrigin?: string | ((url: URL) => string);
   readonly operatorDid?: string;
+  readonly isOperator?: (request: Request) => Promise<boolean>;
   readonly resolveMcpAuth?: (request: Request) => Promise<McpAuthContext>;
   readonly loadOrbTargets?: (
     auth: McpAuthContext,
@@ -434,12 +435,18 @@ function createPublicApiController(
         const origin = url.origin || API_ORIGIN;
         const plowOrigin = `${brandOrigin("hub:plow", url)}/`;
         const accept = request.headers.get("Accept") ?? "";
+        const isOperator =
+          accept.includes("text/html") && deps.isOperator
+            ? await deps.isOperator(request)
+            : false;
         const response = accept.includes("text/html")
           ? await renderHtml(
               <PlowApiPage
                 origin={origin}
                 mode="api"
                 plowOrigin={plowOrigin}
+                isOperator={isOperator}
+                requestUrl={url.href}
               />,
             )
           : jsonResponse({
@@ -2320,6 +2327,17 @@ function createHubApiDeps(env: HubEnv, url: URL): PublicApiDeps {
         };
       } catch {
         return { mode: "public" };
+      }
+    },
+    isOperator: async (request) => {
+      try {
+        const hub = createHubContext(env);
+        const session = await hub.auth.readSession(request);
+        return Boolean(
+          hub.config.operatorDid && session?.did === hub.config.operatorDid,
+        );
+      } catch {
+        return false;
       }
     },
     loadOrbTargets: async (auth, filterOrbs) => {

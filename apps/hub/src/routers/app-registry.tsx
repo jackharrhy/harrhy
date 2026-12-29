@@ -231,6 +231,7 @@ const authApp: HubAppModule = {
             did={session.did}
             isOperator={isOperator}
             services={services}
+            requestUrl={url.href}
           />,
         );
       },
@@ -257,8 +258,12 @@ const cmsApp: HubAppModule = {
 const uiApp: HubAppModule = {
   id: "ui",
   telemetry: false,
-  handle({ request }) {
-    return handleUiShowcaseRequest(request);
+  async handle({ request, hub }) {
+    const session = await hub.auth.readSession(request);
+    const isOperator = Boolean(
+      hub.config.operatorDid && session?.did === hub.config.operatorDid,
+    );
+    return handleUiShowcaseRequest(request, { isOperator });
   },
 };
 

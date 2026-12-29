@@ -1,4 +1,5 @@
 import { css, type Handle, type RemixNode } from "remix/component";
+import { DomainSwitcher } from "./domain-switcher.tsx";
 
 const DOODLE_SETTINGS = JSON.stringify({
   color: 0,
@@ -814,12 +815,23 @@ export function AccountHomePage(
     did: string;
     isOperator: boolean;
     services: readonly AuthServiceItem[];
+    requestUrl?: string;
   }>,
 ) {
   return () => {
     const props = handle.props;
     return (
       <AuthDocument title="auth">
+        {props.isOperator && props.requestUrl ? (
+          <div style="margin-bottom:14px">
+            <DomainSwitcher
+              currentId="app:auth"
+              requestUrl={props.requestUrl}
+              enabled
+              homeHref="/"
+            />
+          </div>
+        ) : null}
         <div mix={accountHeaderStyles}>
           <h1 mix={accountHandleStyles}>@{props.handle}</h1>
           {props.isOperator && <span mix={accountBadgeStyles}>Operator</span>}

@@ -53,7 +53,8 @@ const uiShowcaseRoutes = route({
   telemetry: get("/prototypes/telemetry"),
 });
 
-export function createUiShowcaseRouter() {
+export function createUiShowcaseRouter(options?: { isOperator?: boolean }) {
+  const isOperator = Boolean(options?.isOperator);
   const router = createRouter({
     defaultHandler: () => new Response("Not found", { status: 404 }),
   });
@@ -75,7 +76,14 @@ export function createUiShowcaseRouter() {
           ? (raw as PrimitiveStoryId)
           : "buttons";
         const themeId = parseThemeId(url.searchParams.get("theme"));
-        return renderHtml(<UiPrimitivesPage story={story} themeId={themeId} />);
+        return renderHtml(
+          <UiPrimitivesPage
+            story={story}
+            themeId={themeId}
+            isOperator={isOperator}
+            requestUrl={url.href}
+          />,
+        );
       },
 
       harbourManage({ url }) {
@@ -110,12 +118,16 @@ export function createUiShowcaseRouter() {
         );
       },
 
-      teacms() {
-        return renderHtml(<TeaCmsPrototype />);
+      teacms({ url }) {
+        return renderHtml(
+          <TeaCmsPrototype isOperator={isOperator} requestUrl={url.href} />,
+        );
       },
 
-      telemetry() {
-        return renderHtml(<TelemetryPrototype />);
+      telemetry({ url }) {
+        return renderHtml(
+          <TelemetryPrototype isOperator={isOperator} requestUrl={url.href} />,
+        );
       },
     },
   });
@@ -123,6 +135,9 @@ export function createUiShowcaseRouter() {
   return router;
 }
 
-export function handleUiShowcaseRequest(request: Request): Promise<Response> {
-  return createUiShowcaseRouter().fetch(request);
+export function handleUiShowcaseRequest(
+  request: Request,
+  options?: { isOperator?: boolean },
+): Promise<Response> {
+  return createUiShowcaseRouter(options).fetch(request);
 }

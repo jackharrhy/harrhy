@@ -47,6 +47,7 @@ import {
 } from "@harrhy/ui/studio";
 import { composeTheme, densityOverrides } from "@harrhy/ui/theme";
 import type { Handle, RemixNode } from "remix/component";
+import { DomainSwitcher } from "../domain-switcher.tsx";
 import {
   FIXTURE_ENTITIES,
   SAMPLE_ANALYTICS,
@@ -67,6 +68,8 @@ export function UiPrimitivesPage(
   handle: Handle<{
     story: PrimitiveStoryId;
     themeId: ShowcaseThemeId;
+    isOperator?: boolean;
+    requestUrl?: string;
   }>,
 ) {
   return () => {
@@ -287,9 +290,18 @@ export function UiPrimitivesPage(
         <StudioShell
           topLeft={
             <>
-              <a href="/" mix={brandLinkStyles}>
-                @harrhy/ui
-              </a>
+              {props.isOperator ? (
+                <DomainSwitcher
+                  currentId="app:ui"
+                  requestUrl={props.requestUrl ?? "https://ui.harrhy.xyz/"}
+                  enabled
+                  homeHref="/"
+                />
+              ) : (
+                <a href="/" mix={brandLinkStyles}>
+                  @harrhy/ui
+                </a>
+              )}
               <span mix={studioTopSlashStyles}>/</span>
               <span mix={studioTopCrumbStyles}>{props.story}</span>
             </>
@@ -321,8 +333,11 @@ export function UiPrimitivesPage(
   };
 }
 
-export function TeaCmsPrototype(_handle: Handle) {
+export function TeaCmsPrototype(
+  handle: Handle<{ isOperator?: boolean; requestUrl?: string }>,
+) {
   return () => {
+    const props = handle.props;
     const sections: StudioNavSection[] = [
       {
         title: "Pages (jackharrhy.com)",
@@ -391,9 +406,18 @@ export function TeaCmsPrototype(_handle: Handle) {
         <StudioShell
           topLeft={
             <>
-              <a href="/prototypes/teacms" mix={brandLinkStyles}>
-                TeaCMS
-              </a>
+              {props.isOperator ? (
+                <DomainSwitcher
+                  currentId="app:ui"
+                  requestUrl={props.requestUrl ?? "https://ui.harrhy.xyz/"}
+                  enabled
+                  homeHref="/prototypes/teacms"
+                />
+              ) : (
+                <a href="/prototypes/teacms" mix={brandLinkStyles}>
+                  TeaCMS
+                </a>
+              )}
               <span mix={studioTopSlashStyles}>/</span>
               <span mix={studioTopCrumbStyles}>jackharrhy.com (graphite)</span>
             </>
@@ -426,8 +450,11 @@ export function TeaCmsPrototype(_handle: Handle) {
   };
 }
 
-export function TelemetryPrototype(_handle: Handle) {
+export function TelemetryPrototype(
+  handle: Handle<{ isOperator?: boolean; requestUrl?: string }>,
+) {
   return () => {
+    const props = handle.props;
     const sections: StudioNavSection[] = [
       {
         title: "Telemetry Studio",
@@ -476,9 +503,18 @@ export function TelemetryPrototype(_handle: Handle) {
         <StudioShell
           topLeft={
             <>
-              <a href="/prototypes/telemetry" mix={brandLinkStyles}>
-                Telemetry Studio
-              </a>
+              {props.isOperator ? (
+                <DomainSwitcher
+                  currentId="app:ui"
+                  requestUrl={props.requestUrl ?? "https://ui.harrhy.xyz/"}
+                  enabled
+                  homeHref="/prototypes/telemetry"
+                />
+              ) : (
+                <a href="/prototypes/telemetry" mix={brandLinkStyles}>
+                  Telemetry Studio
+                </a>
+              )}
               <span mix={studioTopSlashStyles}>/</span>
               <span mix={studioTopCrumbStyles}>graphiteTheme · compact</span>
             </>

@@ -23,6 +23,7 @@ import {
   SNIPPET_LANGUAGES,
 } from "../plow/api-docs.ts";
 import { plowRoutes } from "../plow/routes.ts";
+import { DomainSwitcher } from "./domain-switcher.tsx";
 import { PlowShell } from "./plow/shell.tsx";
 import { SITE_TITLE, SOURCE_URL } from "./plow/styles.ts";
 
@@ -689,6 +690,8 @@ export function PlowApiPage(
     origin: string;
     mode?: "api" | "plow";
     plowOrigin?: string;
+    isOperator?: boolean;
+    requestUrl?: string;
   }>,
 ) {
   return () => {
@@ -732,9 +735,18 @@ export function PlowApiPage(
       <PlowShell title={pageTitle}>
         <div mix={[docsRootStyles]}>
           <header mix={[docsTopStyles]}>
-            <strong>
-              {isApiHost ? "api.harrhy.xyz" : `${SITE_TITLE} api`}
-            </strong>
+            {isApiHost && props.isOperator ? (
+              <DomainSwitcher
+                currentId="app:api"
+                requestUrl={props.requestUrl ?? props.origin}
+                enabled
+                homeHref="/"
+              />
+            ) : (
+              <strong>
+                {isApiHost ? "api.harrhy.xyz" : `${SITE_TITLE} api`}
+              </strong>
+            )}
             <span data-spacer />
             {isApiHost ? (
               <button
