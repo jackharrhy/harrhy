@@ -25,6 +25,7 @@ export const CopyButtonIsland = clientEntry(
 
 export {
   AccordionDemoIsland,
+  BaseballFieldDemoIsland,
   ComboboxDemoIsland,
   DialogDemoIsland,
   MenuDemoIsland,

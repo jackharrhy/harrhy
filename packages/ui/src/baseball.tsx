@@ -58,23 +58,72 @@ export const baseballDiamond = {
   rubber: project(0, 60.5),
 } as const;
 const positions: Record<BaseballPosition, { x: number; y: number }> = {
-  LF: project(-145, 210),
-  CF: project(0, 265),
-  RF: project(145, 210),
-  SS: project(-55, 135),
-  "2B": project(55, 135),
-  "3B": project(-90, 75),
+  LF: project(-138, 198),
+  CF: project(0, 238),
+  RF: project(138, 198),
+  SS: project(-48, 144),
+  "2B": project(48, 144),
+  "3B": project(-76, 80),
   P: baseballDiamond.rubber,
-  "1B": project(90, 75),
+  "1B": project(76, 80),
   C: project(0, -18),
 };
+function fieldSvgId(label: string, suffix: string): string {
+  const slug =
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "diamond";
+  return `bf-${slug}-${suffix}`;
+}
 export function BaseballField(handle: Handle<BaseballFieldProps>) {
   return () => {
     const { home, first, second, third, rubber, width, height } =
       baseballDiamond;
-    const infield = [home, first, second, third]
-      .map((p) => `${p.x},${p.y}`)
-      .join(" ");
+    const wallRadius = 296;
+    const trackRadius = 278;
+    const shellRadius = 308;
+    const wallDiag = wallRadius / Math.SQRT2;
+    const leftPole = { x: home.x - wallDiag, y: home.y - wallDiag };
+    const rightPole = { x: home.x + wallDiag, y: home.y - wallDiag };
+    const fairArcPath = `M${home.x} ${home.y} L${leftPole.x.toFixed(2)} ${leftPole.y.toFixed(2)} A${wallRadius} ${wallRadius} 0 0 1 ${rightPole.x.toFixed(2)} ${rightPole.y.toFixed(2)} Z`;
+    const grassDiag = trackRadius / Math.SQRT2;
+    const grassLeft = { x: home.x - grassDiag, y: home.y - grassDiag };
+    const grassRight = { x: home.x + grassDiag, y: home.y - grassDiag };
+    const fairGrassPath = `M${home.x} ${home.y} L${grassLeft.x.toFixed(2)} ${grassLeft.y.toFixed(2)} A${trackRadius} ${trackRadius} 0 0 1 ${grassRight.x.toFixed(2)} ${grassRight.y.toFixed(2)} Z`;
+    // Symmetric rounded infield grass diamond inset 14ft from the 90ft basepaths
+    const infieldGrassPath = [
+      `M ${home.x + 6} ${home.y - 20}`,
+      `L ${first.x - 20} ${first.y + 6}`,
+      `Q ${first.x - 14} ${first.y} ${first.x - 20} ${first.y - 6}`,
+      `L ${second.x + 6} ${second.y + 20}`,
+      `Q ${second.x} ${second.y + 14} ${second.x - 6} ${second.y + 20}`,
+      `L ${third.x + 20} ${third.y - 6}`,
+      `Q ${third.x + 14} ${third.y} ${third.x + 20} ${third.y + 6}`,
+      `L ${home.x - 6} ${home.y - 20}`,
+      `Q ${home.x} ${home.y - 14} ${home.x + 6} ${home.y - 20}`,
+      "Z",
+    ].join(" ");
+    // Concentric ballpark foul-ground silhouette enclosing home plate & foul territory
+    const shellAngle = (47 * Math.PI) / 180;
+    const shellLeft = {
+      x: home.x - shellRadius * Math.sin(shellAngle),
+      y: home.y - shellRadius * Math.cos(shellAngle),
+    };
+    const shellRight = {
+      x: home.x + shellRadius * Math.sin(shellAngle),
+      y: home.y - shellRadius * Math.cos(shellAngle),
+    };
+    const stadiumShellPath = [
+      `M ${shellLeft.x.toFixed(2)} ${shellLeft.y.toFixed(2)}`,
+      `A ${shellRadius} ${shellRadius} 0 0 1 ${shellRight.x.toFixed(2)} ${shellRight.y.toFixed(2)}`,
+      `L ${(home.x + 40).toFixed(2)} ${(home.y + 24).toFixed(2)}`,
+      `A 44 44 0 0 1 ${(home.x - 40).toFixed(2)} ${(home.y + 24).toFixed(2)}`,
+      "Z",
+    ].join(" ");
+    const fairClipId = fieldSvgId(handle.props.label, "fair");
+    const grassClipId = fieldSvgId(handle.props.label, "grass");
+    const infieldClipId = fieldSvgId(handle.props.label, "infield");
     return (
       <div
         role="group"
@@ -92,52 +141,197 @@ export function BaseballField(handle: Handle<BaseballFieldProps>) {
               inset: 0,
               width: "100%",
               height: "100%",
+              overflow: "visible",
             })}
           >
+            <defs>
+              <clipPath id={fairClipId}>
+                <path d={fairArcPath} />
+              </clipPath>
+              <clipPath id={grassClipId}>
+                <path d={fairGrassPath} />
+              </clipPath>
+              <clipPath id={infieldClipId}>
+                <path d={infieldGrassPath} />
+              </clipPath>
+            </defs>
+
+            {/* Outer ballpark foul-territory apron */}
             <path
-              d="M230 350 L17.867966 137.867966 A300 300 0 0 1 442.132034 137.867966 Z"
-              fill="var(--baseball-grass, #34795a)"
-              stroke="var(--baseball-line, #e5f5d5)"
+              d={stadiumShellPath}
+              fill="var(--baseball-grass, #2f724d)"
+              fillOpacity="0.82"
+              stroke="rgba(0, 0, 0, 0.22)"
               strokeWidth="2"
             />
-            <polygon
-              points={infield}
-              fill="var(--baseball-infield, #b48b62)"
-              stroke="var(--baseball-line, #e5f5d5)"
-              strokeWidth="2"
+
+            {/* Warning track inside outfield wall */}
+            <path d={fairArcPath} fill="var(--baseball-infield, #b88c5e)" />
+            <path d={fairArcPath} fill="rgba(0, 0, 0, 0.12)" />
+
+            {/* Outfield grass + subtle mowed stripes */}
+            <path d={fairGrassPath} fill="var(--baseball-grass, #2f724d)" />
+            <g clipPath={`url(#${grassClipId})`} opacity="0.09">
+              {Array.from({ length: 14 }, (_, i) => (
+                <rect
+                  x={i * 36 - 10}
+                  y="30"
+                  width="18"
+                  height="340"
+                  fill="#ffffff"
+                />
+              ))}
+            </g>
+
+            {/* Infield dirt cutout (95ft radius centered on pitching rubber) */}
+            <g clipPath={`url(#${fairClipId})`}>
+              <circle
+                cx={rubber.x}
+                cy={rubber.y}
+                r="95"
+                fill="var(--baseball-infield, #b88c5e)"
+              />
+              {/* Infield grass diamond with subtle horizontal mow bands */}
+              <path
+                d={infieldGrassPath}
+                fill="var(--baseball-grass, #2f724d)"
+              />
+              <g clipPath={`url(#${infieldClipId})`} opacity="0.08">
+                {Array.from({ length: 8 }, (_, i) => (
+                  <rect
+                    x="150"
+                    y={226 + i * 16}
+                    width="160"
+                    height="8"
+                    fill="#ffffff"
+                  />
+                ))}
+              </g>
+            </g>
+
+            {/* Home plate dirt circle & on-deck circles */}
+            <circle
+              cx={home.x}
+              cy={home.y}
+              r="21"
+              fill="var(--baseball-infield, #b88c5e)"
             />
-            <path
-              d={`M${home.x} ${home.y} L17.867966 137.867966 M${home.x} ${home.y} L442.132034 137.867966`}
-              fill="none"
-              stroke="var(--baseball-line, #e5f5d5)"
-              strokeWidth="2"
+            <circle
+              cx={home.x - 40}
+              cy={home.y + 8}
+              r="6"
+              fill="var(--baseball-infield, #b88c5e)"
+              opacity="0.72"
+            />
+            <circle
+              cx={home.x + 40}
+              cy={home.y + 8}
+              r="6"
+              fill="var(--baseball-infield, #b88c5e)"
+              opacity="0.72"
+            />
+
+            {/* Pitcher's mound */}
+            <circle
+              cx={rubber.x}
+              cy={rubber.y}
+              r="13"
+              fill="var(--baseball-infield, #b88c5e)"
             />
             <circle
               cx={rubber.x}
               cy={rubber.y}
-              r="12"
-              fill="var(--baseball-infield, #b48b62)"
+              r="9"
+              fill="rgba(255, 255, 255, 0.08)"
+            />
+
+            {/* Chalk foul lines & outfield wall rim */}
+            <path
+              d={`M${home.x} ${home.y} L${leftPole.x.toFixed(2)} ${leftPole.y.toFixed(2)} M${home.x} ${home.y} L${rightPole.x.toFixed(2)} ${rightPole.y.toFixed(2)}`}
+              fill="none"
+              stroke="var(--baseball-line, #f4f8ee)"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+            />
+            <path
+              d={`M${leftPole.x.toFixed(2)} ${leftPole.y.toFixed(2)} A${wallRadius} ${wallRadius} 0 0 1 ${rightPole.x.toFixed(2)} ${rightPole.y.toFixed(2)}`}
+              fill="none"
+              stroke="var(--baseball-line, #f4f8ee)"
+              strokeOpacity="0.55"
+              strokeWidth="2.5"
+            />
+
+            {/* Foul poles */}
+            <circle
+              cx={leftPole.x}
+              cy={leftPole.y}
+              r="3"
+              fill="#facc15"
+              stroke="rgba(0,0,0,0.35)"
+              strokeWidth="1"
+            />
+            <circle
+              cx={rightPole.x}
+              cy={rightPole.y}
+              r="3"
+              fill="#facc15"
+              stroke="rgba(0,0,0,0.35)"
+              strokeWidth="1"
+            />
+
+            {/* Batter's boxes */}
+            <rect
+              x={home.x - 11.5}
+              y={home.y - 5.5}
+              width="5"
+              height="10"
+              fill="none"
+              stroke="var(--baseball-line, #f4f8ee)"
+              strokeOpacity="0.65"
+              strokeWidth="0.9"
             />
             <rect
-              x={rubber.x - 6}
-              y={rubber.y - 2}
-              width="12"
-              height="4"
-              fill="var(--baseball-line, #e5f5d5)"
+              x={home.x + 6.5}
+              y={home.y - 5.5}
+              width="5"
+              height="10"
+              fill="none"
+              stroke="var(--baseball-line, #f4f8ee)"
+              strokeOpacity="0.65"
+              strokeWidth="0.9"
             />
+
+            {/* Pitching rubber */}
+            <rect
+              x={rubber.x - 5.5}
+              y={rubber.y - 1.75}
+              width="11"
+              height="3.5"
+              rx="0.75"
+              fill="var(--baseball-line, #f4f8ee)"
+            />
+
+            {/* 1st, 2nd, 3rd base bags */}
             {[first, second, third].map((point) => (
               <rect
                 x={point.x - 4}
                 y={point.y - 4}
                 width="8"
                 height="8"
-                fill="var(--baseball-line, #e5f5d5)"
+                rx="1"
+                fill="var(--baseball-line, #f4f8ee)"
+                stroke="rgba(0, 0, 0, 0.22)"
+                strokeWidth="0.75"
                 transform={`rotate(45 ${point.x} ${point.y})`}
               />
             ))}
+
+            {/* Home plate pentagon */}
             <polygon
-              points={`${home.x - 5},${home.y - 5} ${home.x + 5},${home.y - 5} ${home.x + 5},${home.y} ${home.x},${home.y + 5} ${home.x - 5},${home.y}`}
-              fill="var(--baseball-line, #e5f5d5)"
+              points={`${home.x - 4.5},${home.y - 4.5} ${home.x + 4.5},${home.y - 4.5} ${home.x + 4.5},${home.y} ${home.x},${home.y + 4.5} ${home.x - 4.5},${home.y}`}
+              fill="var(--baseball-line, #f4f8ee)"
+              stroke="rgba(0, 0, 0, 0.22)"
+              strokeWidth="0.75"
             />
           </svg>
           {handle.props.players.map((player) => {
@@ -157,15 +351,17 @@ export function BaseballField(handle: Handle<BaseballFieldProps>) {
                 >
                   <span data-field-portrait>
                     {player.image ? (
-                      <img src={player.image} alt="" width="32" height="32" />
+                      <img src={player.image} alt="" width="34" height="34" />
                     ) : (
                       <span>{player.name.slice(0, 1)}</span>
                     )}
                   </span>
                   <strong>{player.position}</strong>
                   <span data-field-label>
-                    <span>{player.name}</span>
-                    {player.detail ? <span>{player.detail}</span> : null}
+                    <span data-field-name>{player.name}</span>
+                    {player.detail ? (
+                      <span data-field-detail>{player.detail}</span>
+                    ) : null}
                   </span>
                 </div>
                 {handle.props.onSelect ? (
@@ -227,7 +423,13 @@ const fieldStyles = css({
   aspectRatio: "460 / 400",
   minWidth: 0,
   color: "var(--hui-ink)",
-  "& img": { objectFit: "contain", maxWidth: "100%" },
+  marginBottom: space(2.5),
+  "& img": {
+    objectFit: "cover",
+    width: "100%",
+    height: "100%",
+    borderRadius: "50%",
+  },
 });
 const markerStyles = css({
   position: "absolute",
@@ -235,43 +437,92 @@ const markerStyles = css({
   display: "flex",
   flexDirection: "column",
   alignItems: "center",
-  width: "2.75rem",
-  height: "2.75rem",
   fontSize: "0.6875rem",
-  lineHeight: "0.75rem",
+  lineHeight: 1.15,
   textAlign: "center",
   pointerEvents: "none",
+  transition: "transform 120ms ease",
   "& [data-field-portrait]": {
-    width: "min(32px,var(--baseball-portrait-size,32px))",
-    height: "min(32px,var(--baseball-portrait-size,32px))",
+    width: "min(34px,var(--baseball-portrait-size,34px))",
+    height: "min(34px,var(--baseball-portrait-size,34px))",
     display: "grid",
     placeItems: "center",
     borderRadius: "50%",
+    fontFamily: "var(--hui-font-display)",
+    fontWeight: 700,
+    fontSize: "0.8rem",
+    color: "var(--hui-ink)",
     background: "var(--baseball-marker,var(--hui-surface))",
+    border: "2px solid var(--hui-surface)",
+    boxShadow: "0 2px 6px rgba(0, 0, 0, 0.28)",
+    overflow: "hidden",
+  },
+  "&[data-selected=true]": {
+    zIndex: 2,
+    transform: "translate(-50%,-50%) scale(1.04)",
   },
   "&[data-selected=true] [data-field-portrait]": {
-    outline: "3px solid var(--hui-accent)",
-    outlineOffset: "2px",
+    borderColor: "var(--hui-accent)",
+    boxShadow: "0 0 0 3px var(--hui-accent), 0 4px 12px rgba(0, 0, 0, 0.34)",
   },
   "& strong": {
-    padding: `0 ${space(0.5)}`,
-    background: "var(--hui-surface)",
-    borderRadius: "0.1875rem",
+    position: "relative",
+    zIndex: 1,
+    marginTop: "-0.45rem",
+    padding: "0.0625rem 0.375rem",
+    fontFamily: "var(--hui-font-mono)",
+    fontSize: "0.625rem",
+    fontWeight: 700,
+    letterSpacing: "0.04em",
+    color: "var(--hui-surface)",
+    background: "var(--hui-ink)",
+    border: "1.5px solid var(--hui-surface)",
+    borderRadius: "999px",
+    boxShadow: "0 1px 3px rgba(0, 0, 0, 0.24)",
+  },
+  "&[data-selected=true] strong": {
+    background: "var(--hui-accent)",
+    color: "var(--hui-accent-ink, var(--hui-surface))",
   },
   "& [data-field-label]": {
     position: "absolute",
-    top: "100%",
-    width: "7.5rem",
+    top: "calc(100% + 0.1875rem)",
     left: "50%",
     transform: "translateX(-50%)",
-    "& span": {
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.0625rem",
+    minWidth: "4.75rem",
+    maxWidth: "7.5rem",
+    width: "max-content",
+    padding: "0.2rem 0.45rem",
+    background: "var(--hui-surface)",
+    border: "1px solid var(--hui-border)",
+    borderRadius: "0.375rem",
+    boxShadow: "0 2px 6px rgba(0, 0, 0, 0.18)",
+    "& [data-field-name]": {
       display: "block",
       overflow: "hidden",
       textOverflow: "ellipsis",
       whiteSpace: "nowrap",
-      background: "var(--hui-surface)",
-      padding: `${space(0.25)} ${space(0.5)}`,
+      fontWeight: 600,
+      fontSize: "0.6875rem",
+      color: "var(--hui-ink)",
     },
+    "& [data-field-detail]": {
+      display: "block",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+      whiteSpace: "nowrap",
+      fontFamily: "var(--hui-font-mono)",
+      fontSize: "0.625rem",
+      fontVariantNumeric: "tabular-nums",
+      color: "var(--hui-muted)",
+    },
+  },
+  "&[data-selected=true] [data-field-label]": {
+    borderColor: "var(--hui-accent)",
+    boxShadow: "0 0 0 1px var(--hui-accent), 0 3px 10px rgba(0, 0, 0, 0.22)",
   },
   "@container baseball (max-width:30rem)": {
     "& [data-field-label]": { display: "none" },
@@ -280,13 +531,14 @@ const markerStyles = css({
 const fieldTargetStyles = css({
   position: "absolute",
   transform: "translate(-50%,-50%)",
-  width: "2.75rem",
-  height: "2.75rem",
+  width: "4.5rem",
+  height: "4.5rem",
   padding: 0,
   border: 0,
   borderRadius: "var(--hui-control-radius)",
   background: "transparent",
   cursor: "pointer",
+  zIndex: 3,
   "@container baseball (max-width:30rem)": { display: "none" },
 });
 const fieldKeyStyles = css({

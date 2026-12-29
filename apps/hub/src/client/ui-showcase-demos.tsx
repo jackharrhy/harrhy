@@ -4,6 +4,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@harrhy/ui/accordion";
+import { BaseballField, type FieldPlayer } from "@harrhy/ui/baseball";
 import { SearchableSelect, TagCombobox } from "@harrhy/ui/combobox";
 import {
   DialogClose,
@@ -660,5 +661,49 @@ export const ComboboxDemoIsland = clientEntry(
         </span>
       </div>
     );
+  },
+);
+
+export const BaseballFieldDemoIsland = clientEntry(
+  `${UI_ISLANDS_MODULE_URL}#BaseballFieldDemoIsland`,
+  function BaseballFieldDemoIsland(
+    handle: Handle<{
+      label: string;
+      players: readonly FieldPlayer[];
+      initialSelectedId?: string;
+    }>,
+  ) {
+    let selectedId = handle.props.initialSelectedId ?? "p5";
+    return () => {
+      const selected = handle.props.players.find((p) => p.id === selectedId);
+      return (
+        <div
+          mix={css({
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: space(1.5),
+            width: "100%",
+          })}
+        >
+          <div style="width:100%;max-width:40rem">
+            <BaseballField
+              label={handle.props.label}
+              players={handle.props.players}
+              selectedId={selectedId}
+              onSelect={(id) => {
+                selectedId = id;
+                handle.update();
+              }}
+            />
+          </div>
+          <span mix={feedbackMetaStyles}>
+            {selected
+              ? `Selected: ${selected.position} · ${selected.name}${selected.detail ? ` (${selected.detail})` : ""} — click any player on the diamond`
+              : "Click any player on the diamond to inspect"}
+          </span>
+        </div>
+      );
+    };
   },
 );

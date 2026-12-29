@@ -1,5 +1,9 @@
 import { AnalyticsBody } from "@harrhy/ui/analytics";
-import { BaseballField, type FieldPlayer } from "@harrhy/ui/baseball";
+import {
+  BaseballField,
+  BaseballScoreboard,
+  type FieldPlayer,
+} from "@harrhy/ui/baseball";
 import { brandTileSvg } from "@harrhy/ui/brand-tile";
 import { CodeBlock, type CodeToken } from "@harrhy/ui/code";
 import { highlightCode } from "@harrhy/ui/highlight";
@@ -59,6 +63,7 @@ import {
 import { css, type Handle, type RemixNode } from "remix/component";
 import {
   AccordionDemoIsland,
+  BaseballFieldDemoIsland,
   ComboboxDemoIsland,
   CopyButtonIsland,
   DialogDemoIsland,
@@ -1447,13 +1452,39 @@ function renderComponentStage(
 
     case "baseball": {
       return (
-        <div mix={previewStageBlockStyles}>
-          <BaseballField
-            label="St. John's Nine"
-            players={SAMPLE_BASEBALL_PLAYERS}
-            selectedId="p5"
-          />
-        </div>
+        <Stack>
+          <div mix={previewStageBlockStyles}>
+            <BaseballFieldDemoIsland
+              label="St. John's Nine"
+              players={SAMPLE_BASEBALL_PLAYERS}
+              initialSelectedId="p5"
+            />
+          </div>
+          <div mix={previewStageBlockStyles}>
+            <BaseballScoreboard
+              label="St. John's Senior League · Box Score"
+              innings={["1", "2", "3", "4", "5", "6", "7", "8", "9"]}
+              teams={[
+                {
+                  id: "shamrocks",
+                  name: "Shamrocks",
+                  innings: [0, 1, 0, 0, 2, 0, 0, 1, 0],
+                  runs: 4,
+                  hits: 8,
+                  errors: 1,
+                },
+                {
+                  id: "guards",
+                  name: "Guards",
+                  innings: [1, 0, 0, 2, 0, 0, 2, 0, null],
+                  runs: 5,
+                  hits: 10,
+                  errors: 0,
+                },
+              ]}
+            />
+          </div>
+        </Stack>
       );
     }
   }
