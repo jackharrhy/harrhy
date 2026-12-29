@@ -58,15 +58,15 @@ export const baseballDiamond = {
   rubber: project(0, 60.5),
 } as const;
 const positions: Record<BaseballPosition, { x: number; y: number }> = {
-  LF: project(-138, 200),
-  CF: project(0, 240),
-  RF: project(138, 200),
-  SS: project(-54, 158),
-  "2B": project(54, 158),
-  "3B": project(-78, 88),
+  LF: project(-152, 224),
+  CF: project(0, 262),
+  RF: project(152, 224),
+  SS: project(-56, 174),
+  "2B": project(56, 174),
+  "3B": project(-92, 82),
   P: baseballDiamond.rubber,
-  "1B": project(78, 88),
-  C: project(0, -26),
+  "1B": project(92, 82),
+  C: project(0, -24),
 };
 function fieldSvgId(label: string, suffix: string): string {
   const slug =
@@ -425,7 +425,7 @@ const markerStyles = css({
     "& [data-field-label]": {
       top: "calc(100% + 0.1rem)",
       padding: "0.1rem 0.4rem",
-      maxWidth: "6rem",
+      maxWidth: "5.75rem",
       "& [data-field-name]": {
         fontSize: "0.62rem",
       },
