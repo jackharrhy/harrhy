@@ -752,7 +752,7 @@ test("session and bounce tokens enforce typ separation and safe relative redirec
     session,
   );
 
-  // Backward compatibility: legacy session token without `typ` is still accepted by unsealSession
+  // Strict typ separation: legacy session token without `typ: "session"` is rejected
   const legacyBody = { session, exp: Date.now() + 60_000 };
   const legacyPayload = toBase64Url(
     new TextEncoder().encode(JSON.stringify(legacyBody)),
@@ -772,7 +772,7 @@ test("session and bounce tokens enforce typ separation and safe relative redirec
     ),
   );
   const legacyToken = `${legacyPayload}.${toBase64Url(legacySig)}`;
-  assert.deepEqual(await unsealSession(legacyToken, secret), session);
+  assert.equal(await unsealSession(legacyToken, secret), null);
   assert.equal(
     await unsealAuthBounce(legacyToken, "https://cms.harrhy.xyz", secret),
     null,

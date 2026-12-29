@@ -15,6 +15,7 @@ import {
   cloudSpendKey,
   evaluateCloudSpendSpike,
   makeCloudErrorEvent,
+  mergeCloudLiveChecks,
   runCloudLiveChecks,
   sendCloudSpendAlertEmail,
   shouldSendSpendAlertEmail,
@@ -249,8 +250,12 @@ export class InfraOrbObject extends DurableObject<TelemetryEnv> {
   async runCloudChecks(opts?: {
     zone?: string;
   }): Promise<CloudLiveCheckResult> {
+    const prev = opts?.zone
+      ? await this.ctx.storage.get<CloudLiveCheckResult>("cloud:checks:v1")
+      : null;
     const result = await runCloudLiveChecks(opts);
-    await this.ctx.storage.put("cloud:checks:v1", result);
+    const merged = mergeCloudLiveChecks(prev, result, opts?.zone);
+    await this.ctx.storage.put("cloud:checks:v1", merged);
 
     const events: TelemetryEventRow[] = [];
     const now = result.checkedAtMs;
@@ -297,7 +302,7 @@ export class InfraOrbObject extends DurableObject<TelemetryEnv> {
     if (events.length > 0) {
       await this.store.ingestEvents(events);
     }
-    return result;
+    return merged;
   }
 
   async recordCloudSpend(sample: CloudSpendSample): Promise<{

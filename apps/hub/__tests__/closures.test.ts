@@ -9,6 +9,7 @@ import {
   parseSchoolStatus,
   plainText,
 } from "../src/orbs/closures/client.ts";
+import { renderEventsIcs } from "../src/api/nl-events.ts";
 import { parseFerries } from "../src/orbs/ferries/client.ts";
 import { ferryLevel } from "../src/shared/map-legends.ts";
 import { setup } from "./plow-fixture.ts";
@@ -90,6 +91,32 @@ test("feed items keep title, link and date; storm words pick out the notices", (
   ])
     assert.ok(!isStormNotice(t), t);
   assert.equal(plainText("<![CDATA[a &amp; b]]>"), "a & b");
+  assert.doesNotThrow(() => plainText("Bad &#99999999; &#x110000; ok"));
+  assert.ok(plainText("Rocket &#x1F680;").includes("🚀"));
+});
+
+test("renderEventsIcs strips CRLF from URL and line values to prevent iCalendar injection", () => {
+  const ics = renderEventsIcs([
+    {
+      id: "ev-1\r\nINJECTED:bad",
+      title: "Meetup",
+      start: "2026-12-30T18:00:00Z",
+      end: null,
+      location: "St. John's",
+      description: "Line 1\r\nLine 2",
+      url: "https://example.com/e\r\nSUMMARY:HACKED\nX-EVIL:1",
+      source: "siliconharbour",
+      category: "tech",
+      lat: 47.5615,
+      lon: -52.7126,
+    },
+  ]);
+  assert.ok(!ics.includes("\r\nSUMMARY:HACKED"));
+  assert.ok(!ics.includes("\r\nX-EVIL:1"));
+  assert.ok(!ics.includes("\r\nINJECTED:bad"));
+  assert.ok(
+    ics.includes("URL:https://example.com/eSUMMARY:HACKEDX-EVIL:1\r\n"),
+  );
 });
 
 test("511 ferries become points with a status level", () => {

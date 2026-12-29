@@ -1,3 +1,5 @@
+import { decodeHTML } from "entities";
+
 /**
  * Storm closures: NL Schools' status page, town and MUN news feeds, and 511 ferries.
  * Each source is public and published for people to read; we keep titles, links and statuses.
@@ -39,38 +41,14 @@ export interface SchoolStatus {
   region: string | null;
 }
 
-const ENTITIES: Record<string, string> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  nbsp: " ",
-  rsquo: "\u2019",
-  lsquo: "\u2018",
-  ldquo: "\u201c",
-  rdquo: "\u201d",
-  ndash: "\u2013",
-  mdash: "\u2014",
-  hellip: "\u2026",
-};
-
 /** Plain text of an HTML or RSS fragment. */
 export function plainText(fragment: string): string {
-  return fragment
+  const stripped = fragment
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, code: string) => {
-      if (code.startsWith("#")) {
-        const n =
-          code[1]?.toLowerCase() === "x"
-            ? Number.parseInt(code.slice(2), 16)
-            : Number(code.slice(1));
-        return Number.isFinite(n) ? String.fromCodePoint(n) : m;
-      }
-      return ENTITIES[code.toLowerCase()] ?? m;
-    })
+    .replace(/<[^>]+>/g, "");
+  return decodeHTML(stripped)
+    .replace(/\u00a0/g, " ")
     .replace(/[ \t\r]+/g, " ")
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{2,}/g, "\n")

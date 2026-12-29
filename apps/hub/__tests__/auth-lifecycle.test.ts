@@ -557,6 +557,109 @@ test("OAuth callback enforces browser-bound __Host-harrhy_auth_nonce cookie to b
   }
 });
 
+test("OAuth callback never queries attacker-controlled resolved.pdsUrl for forward handle resolution", async () => {
+  resetAuthRateLimits();
+  let capturedState = "";
+  const fetchedUrls: string[] = [];
+
+  const router = createAuthRouter({
+    getSession: (req) => readSessionFromRequest(req, SECRET),
+    getLocalDomain: () => "harrhy.xyz",
+    getSessionSecret: () => SECRET,
+    getCookieDomain: () => undefined,
+    getDefaultAfterLoginUrl: (u) => `${u.origin}/`,
+    isDevLocalPds: () => false,
+    getPdsUrl: () => "https://pds.harrhy.xyz",
+    createOAuthClient: () =>
+      ({
+        authorize: async (_handle: string, opts?: { state?: string }) => {
+          capturedState = opts?.state ?? "";
+          return new URL("https://evil.example/oauth/authorize?state=s1");
+        },
+        callback: async () => ({
+          session: { did: "did:plc:attacker123" },
+          state: capturedState,
+        }),
+      }) as never,
+    createDevSession: async () => {
+      throw new Error("unused");
+    },
+    renderLoginHtml: async (p) =>
+      new Response(`login:${p.error ?? ""}`, { status: 200 }),
+    renderClaimHtml: async () => new Response("claim", { status: 200 }),
+  });
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input) => {
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
+    fetchedUrls.push(url);
+    if (url.startsWith("https://plc.directory/")) {
+      return Response.json({
+        id: "did:plc:attacker123",
+        alsoKnownAs: ["at://jack.harrhy.xyz"],
+        service: [
+          {
+            id: "#atproto_pds",
+            type: "AtprotoPersonalDataServer",
+            serviceEndpoint: "https://attacker-pds.example",
+          },
+        ],
+      });
+    }
+    if (url.startsWith("https://attacker-pds.example/")) {
+      return Response.json({ did: "did:plc:attacker123" });
+    }
+    return Response.json({ did: "did:plc:realjack" });
+  }) as typeof fetch;
+
+  try {
+    const fd = new FormData();
+    fd.set("handle", "attacker.example");
+    fd.set("next", "/");
+    const loginRes = await router.fetch(
+      new Request("https://auth.harrhy.xyz/oauth/login", {
+        method: "POST",
+        headers: { "X-Forwarded-For": "203.0.113.99" },
+        body: fd,
+      }),
+    );
+    const noncePair = extractCookiePair(
+      loginRes.headers.get("Set-Cookie") ?? "",
+      HOST_AUTH_NONCE_COOKIE_NAME,
+    )!;
+    const cbRes = await router.fetch(
+      new Request(
+        "https://auth.harrhy.xyz/oauth/callback?code=code1&state=s1",
+        { headers: { Cookie: noncePair } },
+      ),
+    );
+    assert.equal(cbRes.status, 303);
+    assert.equal(
+      fetchedUrls.some((u) => u.includes("attacker-pds.example")),
+      false,
+      `Must never query attacker PDS for handle resolution: ${fetchedUrls.join(", ")}`,
+    );
+    const sessionCookie = extractCookiePair(
+      cbRes.headers.getSetCookie()[0] ?? "",
+      "__Host-harrhy_session",
+    )!;
+    const token = decodeURIComponent(
+      sessionCookie.slice("__Host-harrhy_session=".length),
+    );
+    const session = await unsealSession(token, SECRET);
+    assert.equal(session?.handle, "handle.invalid");
+    assert.equal(session?.isLocal, false);
+  } finally {
+    globalThis.fetch = origFetch;
+    resetAuthRateLimits();
+  }
+});
+
 function base58BtcMultibase(bytes: Uint8Array): string {
   const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
   let num = 0n;

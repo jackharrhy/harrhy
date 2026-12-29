@@ -2,16 +2,16 @@
  * R2Bucket-compatible adapter backed by a remote S3-compatible endpoint
  * (e.g. VersityGW or MinIO running over a private network),
  * with optional local read-through caching via Cloudflare's `Cache` API (`caches.default`).
- *
- * Zero external runtime dependencies: uses Web Crypto (`crypto.subtle`) for
- * AWS Signature Version 4 (`UNSIGNED-PAYLOAD` streaming mode) so it runs
- * natively in `workerd` and Node.js.
  */
 
-const TEXT_ENCODER = new TextEncoder();
+import { AwsClient } from "./aws4fetch.ts";
+import { decodeXML } from "entities";
+
 const DEFAULT_REGION = "us-east-1";
-const DEFAULT_MAX_CACHE_BYTES = 50 * 1024 * 1024; // 50 MiB per object
+const DEFAULT_MAX_CACHE_BYTES = 8 * 1024 * 1024; // 8 MiB per object
 const DEFAULT_TIMEOUT_MS = 30_000;
+const DEFAULT_TTFB_TIMEOUT_MS = 15_000;
+const DELETE_CONCURRENCY = 8;
 const CACHE_ORIGIN = "https://remote-r2.internal";
 
 export interface RemoteCache {
@@ -131,7 +131,7 @@ export interface RemoteR2Options {
   cache?: RemoteCache;
   /** Optional `ctx.waitUntil` hook so cache fills and evictions don't block responses. */
   waitUntil?: (promise: Promise<unknown>) => void;
-  /** Max object size (bytes) eligible for local read-through cache (default 50 MiB). */
+  /** Max object size (bytes) eligible for local read-through cache (default 8 MiB). */
   maxCacheBytes?: number;
   /** Request timeout in ms for metadata/small requests (default 30s). */
   timeoutMs?: number;
@@ -139,159 +139,65 @@ export interface RemoteR2Options {
   fetchFn?: typeof fetch;
 }
 
-function toHex(bytes: ArrayBuffer | Uint8Array): string {
-  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  let out = "";
-  for (let i = 0; i < arr.length; i++) {
-    out += arr[i]!.toString(16).padStart(2, "0");
+/** RFC 3986 URI encoding for a single path segment. */
+function awsEncodeSegment(str: string): string {
+  return encodeURIComponent(str).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+function encodeBucketPath(bucket: string): string {
+  const trimmed = bucket.trim();
+  if (
+    !trimmed ||
+    trimmed === "." ||
+    trimmed === ".." ||
+    trimmed.includes("/")
+  ) {
+    throw new Error(`RemoteR2: invalid bucket name: ${bucket}`);
   }
-  return out;
+  return `/${awsEncodeSegment(trimmed)}`;
 }
 
-async function sha256Hex(input: string | Uint8Array): Promise<string> {
-  const data = typeof input === "string" ? TEXT_ENCODER.encode(input) : input;
-  const buf = data.buffer.slice(
-    data.byteOffset,
-    data.byteOffset + data.byteLength,
-  ) as ArrayBuffer;
-  const digest = await crypto.subtle.digest("SHA-256", buf);
-  return toHex(digest);
-}
-
-async function hmacSha256(
-  key: ArrayBuffer | Uint8Array | string,
-  message: string,
-): Promise<Uint8Array> {
-  const rawKey =
-    typeof key === "string"
-      ? TEXT_ENCODER.encode(key)
-      : key instanceof Uint8Array
-        ? key
-        : new Uint8Array(key);
-  const keyBuf = rawKey.buffer.slice(
-    rawKey.byteOffset,
-    rawKey.byteOffset + rawKey.byteLength,
-  ) as ArrayBuffer;
-  const cryptoKey = await crypto.subtle.importKey(
-    "raw",
-    keyBuf,
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const sig = await crypto.subtle.sign(
-    "HMAC",
-    cryptoKey,
-    TEXT_ENCODER.encode(message),
-  );
-  return new Uint8Array(sig);
-}
-
-/** RFC 3986 URI encoding required by AWS SigV4. */
-function awsEncode(str: string, encodeSlash = true): string {
-  return encodeURIComponent(str)
-    .replace(
-      /[!'()*]/g,
-      (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
-    )
-    .replace(/%2F/g, encodeSlash ? "%2F" : "/");
-}
-
-function encodeObjectPath(bucket: string, key?: string): string {
-  const encodedBucket = awsEncode(bucket, true);
-  if (!key) return `/${encodedBucket}`;
+function encodeObjectPath(bucket: string, key: string): string {
+  const bucketPath = encodeBucketPath(bucket);
   const cleanKey = key.replace(/^\/+/, "");
-  return `/${encodedBucket}/${awsEncode(cleanKey, false)}`;
-}
-
-function formatAmzDates(now: Date): { amzDate: string; dateStamp: string } {
-  const iso = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
-  return { amzDate: iso, dateStamp: iso.slice(0, 8) };
-}
-
-async function signS3Request(params: {
-  method: string;
-  url: URL;
-  headers: Headers;
-  accessKeyId: string;
-  secretAccessKey: string;
-  region: string;
-  now?: Date;
-}): Promise<void> {
-  const { amzDate, dateStamp } = formatAmzDates(params.now ?? new Date());
-  const payloadHash = "UNSIGNED-PAYLOAD";
-
-  params.headers.set("host", params.url.host);
-  params.headers.set("x-amz-date", amzDate);
-  params.headers.set("x-amz-content-sha256", payloadHash);
-
-  const canonicalHeadersList: [string, string][] = [];
-  params.headers.forEach((value, key) => {
-    const lower = key.toLowerCase();
-    if (
-      lower === "host" ||
-      lower.startsWith("x-amz-") ||
-      lower === "content-type" ||
-      lower === "range" ||
-      lower === "if-match" ||
-      lower === "if-none-match" ||
-      lower === "if-modified-since" ||
-      lower === "if-unmodified-since"
-    ) {
-      canonicalHeadersList.push([lower, value.trim().replace(/\s+/g, " ")]);
+  if (!cleanKey) {
+    throw new Error("RemoteR2: object key must not be empty");
+  }
+  const segments = cleanKey.split("/");
+  const encodedSegments: string[] = [];
+  for (const seg of segments) {
+    if (seg === "." || seg === "..") {
+      throw new Error(
+        `RemoteR2: invalid path traversal segment in key: ${key}`,
+      );
     }
-  });
-  canonicalHeadersList.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    encodedSegments.push(awsEncodeSegment(seg));
+  }
+  return `${bucketPath}/${encodedSegments.join("/")}`;
+}
 
-  const canonicalHeaders = canonicalHeadersList
-    .map(([k, v]) => `${k}:${v}\n`)
-    .join("");
-  const signedHeaders = canonicalHeadersList.map(([k]) => k).join(";");
-
-  const queryPairs: [string, string][] = [];
-  params.url.searchParams.forEach((value, key) => {
-    queryPairs.push([awsEncode(key, true), awsEncode(value, true)]);
-  });
-  queryPairs.sort((a, b) =>
-    a[0] === b[0]
-      ? a[1] < b[1]
-        ? -1
-        : a[1] > b[1]
-          ? 1
-          : 0
-      : a[0] < b[0]
-        ? -1
-        : 1,
+async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (next < items.length) {
+        const idx = next++;
+        results[idx] = await worker(items[idx]!);
+      }
+    },
   );
-  const canonicalQuery = queryPairs.map(([k, v]) => `${k}=${v}`).join("&");
-
-  const canonicalRequest = [
-    params.method.toUpperCase(),
-    params.url.pathname,
-    canonicalQuery,
-    canonicalHeaders,
-    signedHeaders,
-    payloadHash,
-  ].join("\n");
-
-  const credentialScope = `${dateStamp}/${params.region}/s3/aws4_request`;
-  const stringToSign = [
-    "AWS4-HMAC-SHA256",
-    amzDate,
-    credentialScope,
-    await sha256Hex(canonicalRequest),
-  ].join("\n");
-
-  const kDate = await hmacSha256(`AWS4${params.secretAccessKey}`, dateStamp);
-  const kRegion = await hmacSha256(kDate, params.region);
-  const kService = await hmacSha256(kRegion, "s3");
-  const kSigning = await hmacSha256(kService, "aws4_request");
-  const signature = toHex(await hmacSha256(kSigning, stringToSign));
-
-  params.headers.set(
-    "authorization",
-    `AWS4-HMAC-SHA256 Credential=${params.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
-  );
+  await Promise.all(workers);
+  return results;
 }
 
 function parseHttpMetadata(headers: Headers): RemoteR2HTTPMetadata {
@@ -472,28 +378,32 @@ function buildR2ObjectBody(
   };
 }
 
-function decodeXmlEntities(str: string): string {
-  return str
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'");
-}
-
 function extractXmlTag(block: string, tag: string): string | undefined {
   const match = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(block);
-  return match ? decodeXmlEntities(match[1]!) : undefined;
+  return match ? decodeXML(match[1]!) : undefined;
+}
+
+function decodeS3UrlValue(raw: string): string {
+  try {
+    return decodeURIComponent(raw.replace(/\+/g, " "));
+  } catch {
+    return raw;
+  }
 }
 
 function parseListV2Xml(xml: string): RemoteR2Objects {
+  const isUrlEncoded = extractXmlTag(xml, "EncodingType") === "url";
+  const decodeValue = (raw: string) =>
+    isUrlEncoded ? decodeS3UrlValue(raw) : raw;
+
   const objects: RemoteR2Object[] = [];
   const contentsRe = /<Contents>([\s\S]*?)<\/Contents>/g;
   let match: RegExpExecArray | null;
   while ((match = contentsRe.exec(xml)) !== null) {
     const block = match[1]!;
-    const key = extractXmlTag(block, "Key");
-    if (!key) continue;
+    const rawKey = extractXmlTag(block, "Key");
+    if (!rawKey) continue;
+    const key = decodeValue(rawKey);
     const size = Number(extractXmlTag(block, "Size") ?? "0") || 0;
     const etag = stripQuotes(extractXmlTag(block, "ETag") ?? "");
     const lastModified = extractXmlTag(block, "LastModified");
@@ -514,10 +424,14 @@ function parseListV2Xml(xml: string): RemoteR2Objects {
   }
 
   const delimitedPrefixes: string[] = [];
-  const prefixRe =
-    /<CommonPrefixes>[\s\S]*?<Prefix>([\s\S]*?)<\/Prefix>[\s\S]*?<\/CommonPrefixes>/g;
-  while ((match = prefixRe.exec(xml)) !== null) {
-    delimitedPrefixes.push(decodeXmlEntities(match[1]!));
+  const commonPrefixesRe = /<CommonPrefixes>([\s\S]*?)<\/CommonPrefixes>/g;
+  while ((match = commonPrefixesRe.exec(xml)) !== null) {
+    const block = match[1]!;
+    const prefixRe = /<Prefix>([\s\S]*?)<\/Prefix>/g;
+    let pm: RegExpExecArray | null;
+    while ((pm = prefixRe.exec(block)) !== null) {
+      delimitedPrefixes.push(decodeValue(decodeXML(pm[1]!)));
+    }
   }
 
   const truncated = extractXmlTag(xml, "IsTruncated") === "true";
@@ -529,10 +443,35 @@ function parseListV2Xml(xml: string): RemoteR2Objects {
   return { objects, truncated: false, delimitedPrefixes };
 }
 
-function cacheRequestFor(bucket: string, key: string): Request {
-  return new Request(`${CACHE_ORIGIN}${encodeObjectPath(bucket, key)}`, {
-    method: "GET",
-  });
+async function assertNotNoSuchBucket(
+  res: Response,
+  op: string,
+  bucket: string,
+  key: string,
+): Promise<void> {
+  const headerCode = res.headers.get("x-amz-error-code");
+  if (headerCode === "NoSuchBucket") {
+    await res.body?.cancel();
+    throw new Error(`RemoteR2 ${op} ${bucket}/${key} failed: 404 NoSuchBucket`);
+  }
+  const text = await res.text().catch(() => "");
+  const bodyCode = extractXmlTag(text, "Code");
+  if (bodyCode === "NoSuchBucket") {
+    throw new Error(`RemoteR2 ${op} ${bucket}/${key} failed: 404 NoSuchBucket`);
+  }
+}
+
+function cacheRequestFor(
+  endpointHost: string,
+  bucket: string,
+  key: string,
+): Request {
+  return new Request(
+    `${CACHE_ORIGIN}/${awsEncodeSegment(endpointHost)}${encodeObjectPath(bucket, key)}`,
+    {
+      method: "GET",
+    },
+  );
 }
 
 /**
@@ -541,9 +480,12 @@ function cacheRequestFor(bucket: string, key: string): Request {
  */
 export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
   const baseEndpoint = options.endpoint.replace(/\/+$/, "");
+  const endpointHost = new URL(baseEndpoint).host;
+  const bucketPath = encodeBucketPath(options.bucket);
   const region = options.region ?? DEFAULT_REGION;
   const maxCacheBytes = options.maxCacheBytes ?? DEFAULT_MAX_CACHE_BYTES;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const ttfbTimeoutMs = Math.min(timeoutMs, DEFAULT_TTFB_TIMEOUT_MS);
   const fetchFn = options.fetchFn ?? fetch;
   const waitUntil =
     options.waitUntil ??
@@ -551,61 +493,118 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
       void p.catch(() => {});
     });
 
-  async function s3Fetch(
+  const aws = new AwsClient({
+    accessKeyId: options.accessKeyId,
+    secretAccessKey: options.secretAccessKey,
+    region,
+    service: "s3",
+  });
+
+  async function s3FetchPath(
     method: string,
-    key: string | undefined,
+    path: string,
     init?: {
       query?: Record<string, string | undefined>;
       headers?: Headers;
       body?: BodyInit | null;
-      timeout?: boolean;
+      ttfbTimeout?: boolean;
     },
   ): Promise<Response> {
-    const url = new URL(
-      `${baseEndpoint}${encodeObjectPath(options.bucket, key)}`,
-    );
+    const url = new URL(`${baseEndpoint}${path}`);
     if (init?.query) {
       for (const [k, v] of Object.entries(init.query)) {
         if (v !== undefined) url.searchParams.set(k, v);
       }
     }
     const headers = new Headers(init?.headers);
-    await signS3Request({
+    const signed = await aws.sign(url.toString(), {
       method,
-      url,
       headers,
-      accessKeyId: options.accessKeyId,
-      secretAccessKey: options.secretAccessKey,
-      region,
     });
+
     const reqInit: RequestInit = {
-      method,
-      headers,
+      method: signed.method,
+      headers: signed.headers,
       body: init?.body ?? undefined,
     };
-    if (init?.timeout !== false && typeof AbortSignal.timeout === "function") {
+
+    let ttfbTimer: ReturnType<typeof setTimeout> | undefined;
+    if (init?.ttfbTimeout) {
+      const controller = new AbortController();
+      ttfbTimer = setTimeout(
+        () => controller.abort(new Error("RemoteR2 TTFB timeout")),
+        ttfbTimeoutMs,
+      );
+      reqInit.signal = controller.signal;
+    } else if (typeof AbortSignal.timeout === "function") {
       reqInit.signal = AbortSignal.timeout(timeoutMs);
     }
-    return fetchFn(url.toString(), reqInit);
+
+    try {
+      const res = await fetchFn(signed.url, reqInit);
+      if (ttfbTimer !== undefined) clearTimeout(ttfbTimer);
+      return res;
+    } catch (err) {
+      if (ttfbTimer !== undefined) clearTimeout(ttfbTimer);
+      throw err;
+    }
+  }
+
+  async function s3FetchObject(
+    method: string,
+    key: string,
+    init?: {
+      query?: Record<string, string | undefined>;
+      headers?: Headers;
+      body?: BodyInit | null;
+      ttfbTimeout?: boolean;
+    },
+  ): Promise<Response> {
+    const path = encodeObjectPath(options.bucket, key);
+    const checkUrl = new URL(`${baseEndpoint}${path}`);
+    if (!checkUrl.pathname.startsWith(`${bucketPath}/`)) {
+      throw new Error(`RemoteR2: key escapes bucket boundary: ${key}`);
+    }
+    return s3FetchPath(method, path, init);
+  }
+
+  async function s3FetchBucket(
+    method: string,
+    init?: {
+      query?: Record<string, string | undefined>;
+      headers?: Headers;
+      body?: BodyInit | null;
+      ttfbTimeout?: boolean;
+    },
+  ): Promise<Response> {
+    return s3FetchPath(method, bucketPath, init);
   }
 
   function evictCache(key: string): void {
     if (!options.cache) return;
-    waitUntil(options.cache.delete(cacheRequestFor(options.bucket, key)));
+    waitUntil(
+      options.cache
+        .delete(cacheRequestFor(endpointHost, options.bucket, key))
+        .catch(() => {}),
+    );
   }
 
   async function head(key: string): Promise<RemoteR2Object | null> {
+    encodeObjectPath(options.bucket, key);
     if (options.cache) {
       const cached = await options.cache.match(
-        cacheRequestFor(options.bucket, key),
+        cacheRequestFor(endpointHost, options.bucket, key),
       );
       if (cached) {
         await cached.body?.cancel();
         return buildR2Object(key, cached.headers);
       }
     }
-    const res = await s3Fetch("HEAD", key);
-    if (res.status === 404) return null;
+    const res = await s3FetchObject("HEAD", key);
+    if (res.status === 404) {
+      await assertNotNoSuchBucket(res, "HEAD", options.bucket, key);
+      return null;
+    }
     if (!res.ok) {
       throw new Error(
         `RemoteR2 HEAD ${options.bucket}/${key} failed: ${res.status}`,
@@ -618,13 +617,14 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
     key: string,
     getOptions?: RemoteR2GetOptions,
   ): Promise<RemoteR2ObjectBody | RemoteR2Object | null> {
+    encodeObjectPath(options.bucket, key);
     const hasConditional = Boolean(getOptions?.onlyIf);
     const rangeHeader = buildRangeHeader(getOptions?.range);
     const cacheable = Boolean(options.cache) && !hasConditional && !rangeHeader;
 
     if (cacheable && options.cache) {
       const cached = await options.cache.match(
-        cacheRequestFor(options.bucket, key),
+        cacheRequestFor(endpointHost, options.bucket, key),
       );
       if (cached) {
         return buildR2ObjectBody(key, cached);
@@ -662,10 +662,10 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
       }
     }
 
-    // Don't apply short metadata timeout to potentially large streaming GETs.
-    const res = await s3Fetch("GET", key, { headers, timeout: false });
+    // Use a connect/header TTFB timeout cleared once headers arrive so large streams aren't cut off.
+    const res = await s3FetchObject("GET", key, { headers, ttfbTimeout: true });
     if (res.status === 404) {
-      await res.body?.cancel();
+      await assertNotNoSuchBucket(res, "GET", options.bucket, key);
       return null;
     }
     if (res.status === 304 || res.status === 412) {
@@ -688,13 +688,15 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
           cacheHeaders.set("cache-control", "public, max-age=86400");
         }
         waitUntil(
-          options.cache.put(
-            cacheRequestFor(options.bucket, key),
-            new Response(forCache.body, {
-              status: 200,
-              headers: cacheHeaders,
-            }),
-          ),
+          options.cache
+            .put(
+              cacheRequestFor(endpointHost, options.bucket, key),
+              new Response(forCache.body, {
+                status: 200,
+                headers: cacheHeaders,
+              }),
+            )
+            .catch(() => {}),
         );
       }
     }
@@ -713,6 +715,7 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
       | Blob,
     putOptions?: RemoteR2PutOptions,
   ): Promise<RemoteR2Object | null> {
+    encodeObjectPath(options.bucket, key);
     const headers = new Headers();
     applyHttpMetadataToHeaders(putOptions?.httpMetadata, headers);
     if (putOptions?.customMetadata) {
@@ -731,10 +734,10 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
             ) as ArrayBuffer)
           : (value as BodyInit);
 
-    const res = await s3Fetch("PUT", key, {
+    const res = await s3FetchObject("PUT", key, {
       headers,
       body,
-      timeout: false,
+      ttfbTimeout: true,
     });
     if (res.status === 412) {
       await res.body?.cancel();
@@ -758,27 +761,35 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
 
   async function del(keys: string | string[]): Promise<void> {
     const keyList = Array.isArray(keys) ? keys : [keys];
-    await Promise.all(
-      keyList.map(async (key) => {
-        const res = await s3Fetch("DELETE", key);
-        if (!res.ok && res.status !== 404) {
-          const text = await res.text().catch(() => "");
-          throw new Error(
-            `RemoteR2 DELETE ${options.bucket}/${key} failed: ${res.status} ${text.slice(0, 200)}`,
-          );
-        }
-        await res.body?.cancel();
+    // Validate every key up-front before issuing any S3 requests.
+    for (const key of keyList) {
+      encodeObjectPath(options.bucket, key);
+    }
+    await mapLimit(keyList, DELETE_CONCURRENCY, async (key) => {
+      const res = await s3FetchObject("DELETE", key);
+      if (res.status === 404) {
+        await assertNotNoSuchBucket(res, "DELETE", options.bucket, key);
         evictCache(key);
-      }),
-    );
+        return;
+      }
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        throw new Error(
+          `RemoteR2 DELETE ${options.bucket}/${key} failed: ${res.status} ${text.slice(0, 200)}`,
+        );
+      }
+      await res.body?.cancel();
+      evictCache(key);
+    });
   }
 
   async function list(
     listOptions?: RemoteR2ListOptions,
   ): Promise<RemoteR2Objects> {
-    const res = await s3Fetch("GET", undefined, {
+    const res = await s3FetchBucket("GET", {
       query: {
         "list-type": "2",
+        "encoding-type": "url",
         prefix: listOptions?.prefix,
         delimiter: listOptions?.delimiter,
         "max-keys":

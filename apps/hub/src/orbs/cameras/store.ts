@@ -71,10 +71,31 @@ const POLL_BATCH = 25;
 const NTV_POLL_BATCH = 4;
 /** Warm VPS frames tiered to cold Newport storage per hourly run (keeps up with ~768/hr + backlogs). */
 const TIER_BATCH = 1000;
-/** Concurrency for S3 PUTs when tiering warm frames to Newport. */
-const TIER_CONCURRENCY = 16;
+/** Max concurrent fetches when polling cameras (fits within workerd's 6-socket ceiling). */
+const POLL_CONCURRENCY = 4;
+/** Concurrency for S3 PUTs when tiering warm frames to Newport (fits within workerd's 6-socket ceiling). */
+const TIER_CONCURRENCY = 4;
 /** R2 `delete()` takes at most 1000 keys. */
 const PRUNE_BATCH = 1000;
+
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) return;
+  let next = 0;
+  const workers = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (next < items.length) {
+        const idx = next++;
+        await worker(items[idx]!);
+      }
+    },
+  );
+  await Promise.all(workers);
+}
 
 export type CameraRow = typeof cameras.$inferSelect;
 export type CameraFrameRow = typeof cameraFrames.$inferSelect;
@@ -657,7 +678,11 @@ export async function createCameraStore(
         .run();
     }
 
-    await Promise.all([...due.map(pollOne), ...dueNtv.map(pollOneNtv)]);
+    const tasks: Array<() => Promise<void>> = [
+      ...due.map((cam) => () => pollOne(cam)),
+      ...dueNtv.map((cam) => () => pollOneNtv(cam)),
+    ];
+    await runWithConcurrency(tasks, POLL_CONCURRENCY, (task) => task());
     const checked = due.length + dueNtv.length;
     if (checked) runtime.invalidateViews("cameras");
     return { checked, stored };
@@ -744,9 +769,7 @@ export async function createCameraStore(
       }
     }
 
-    for (let i = 0; i < candidates.length; i += TIER_CONCURRENCY) {
-      await Promise.all(candidates.slice(i, i + TIER_CONCURRENCY).map(moveOne));
-    }
+    await runWithConcurrency(candidates, TIER_CONCURRENCY, moveOne);
     return { tiered, skipped, errors };
   }
 

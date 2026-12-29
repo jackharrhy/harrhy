@@ -114,51 +114,87 @@ const DOMAIN_META: Record<
   string,
   { registrar: string; nameservers: string; routesTo: string }
 > = {
+  "andrewgossecomposer.com": {
+    registrar: "Porkbun",
+    nameservers: "dakota / kelly.ns.cloudflare.com",
+    routesTo: "bowring (hub)",
+  },
+  "burger.beauty": {
+    registrar: "Porkbun",
+    nameservers: "ben / gina.ns.cloudflare.com",
+    routesTo: "newport via bowring Caddy (big.burger.beauty)",
+  },
+  "cheesetown.rocks": {
+    registrar: "Porkbun",
+    nameservers: "ben / gina.ns.cloudflare.com",
+    routesTo: "newport (DDNS)",
+  },
   "harrhy.xyz": {
     registrar: "Porkbun",
     nameservers: "ben / gina.ns.cloudflare.com",
     routesTo:
       "bowring (hub + infra), aws.harrhy.xyz (AWS Lambda), Fastmail, Nightmail",
   },
-  "siliconharbour.dev": {
+  "jack.camera": {
     registrar: "Porkbun",
     nameservers: "ben / gina.ns.cloudflare.com",
-    routesTo: "bowring (hub), Porkbun mail",
-  },
-  "jackharrhy.dev": {
-    registrar: "Porkbun",
-    nameservers: "ben / gina.ns.cloudflare.com",
-    routesTo: "bowring (hub), home.jackharrhy.dev (newport DDNS), Resend",
+    routesTo: "bowring (hub), R2 custom domains",
   },
   "jackharrhy.com": {
     registrar: "Porkbun",
     nameservers: "ben / gina.ns.cloudflare.com",
-    routesTo: "bowring (hub), Fastmail",
+    routesTo: "bowring (301 → harrhy.xyz), Fastmail",
   },
-  "jack.camera": {
+  "jackharrhy.dev": {
     registrar: "Porkbun",
     nameservers: "ben / gina.ns.cloudflare.com",
-    routesTo: "bowring (hub)",
+    routesTo:
+      "bowring (301 + newport legacy), home.jackharrhy.dev (newport DDNS), Resend",
+  },
+  "notsca.red": {
+    registrar: "Porkbun",
+    nameservers: "ben / gina.ns.cloudflare.com",
+    routesTo: "newport via bowring Caddy",
   },
   "rotund.org": {
     registrar: "Porkbun",
     nameservers: "ben / gina.ns.cloudflare.com",
     routesTo: "bowring (hub), jellyfin → newport DDNS",
   },
-  "andrewgossecomposer.com": {
+  "siliconharbour.dev": {
+    registrar: "Porkbun",
+    nameservers: "ben / gina.ns.cloudflare.com",
+    routesTo: "bowring (hub), Porkbun mail",
+  },
+  "stackcoin.world": {
     registrar: "Porkbun",
     nameservers: "dakota / kelly.ns.cloudflare.com",
+    routesTo: "newport via bowring Caddy",
+  },
+  "steve-letter-writ.ing": {
+    registrar: "Porkbun",
+    nameservers: "ben / gina.ns.cloudflare.com",
     routesTo: "bowring (hub)",
+  },
+  "stickertrade.ca": {
+    registrar: "Porkbun",
+    nameservers: "ben / gina.ns.cloudflare.com",
+    routesTo: "newport via bowring Caddy",
   },
   "tracks.lat": {
     registrar: "Porkbun",
     nameservers: "ben / gina.ns.cloudflare.com",
     routesTo: "tracks.lat host",
   },
-  "cheesetown.rocks": {
+  "untempleos.dev": {
     registrar: "Porkbun",
-    nameservers: "ben / gina.ns.cloudflare.com",
-    routesTo: "newport (DDNS)",
+    nameservers: "dakota / kelly.ns.cloudflare.com",
+    routesTo: "unrouted / parked",
+  },
+  "useairlock.dev": {
+    registrar: "Porkbun",
+    nameservers: "dakota / kelly.ns.cloudflare.com",
+    routesTo: "unrouted / parked",
   },
 };
 
@@ -177,9 +213,14 @@ export function TelemetryDnsView(handle: Handle<TelemetryDnsViewProps>) {
     const { checks } = snapshot;
 
     const driftByKey = new Map<string, DnsDriftItem>();
+    const checkedCountByZone = new Map<string, number>();
     const driftCountByZone = new Map<string, number>();
     for (const item of checks?.dnsItems ?? []) {
       driftByKey.set(item.key, item);
+      checkedCountByZone.set(
+        item.zone,
+        (checkedCountByZone.get(item.zone) ?? 0) + 1,
+      );
       if (item.status !== "ok") {
         driftCountByZone.set(
           item.zone,
@@ -322,6 +363,7 @@ export function TelemetryDnsView(handle: Handle<TelemetryDnsViewProps>) {
                       nameservers: "Cloudflare DNS",
                       routesTo: "bowring (hub)",
                     };
+                    const checkedCount = checkedCountByZone.get(zone) ?? 0;
                     const driftCount = driftCountByZone.get(zone) ?? 0;
                     const recCount = recordCountByZone.get(zone) ?? 0;
                     return (
@@ -340,12 +382,20 @@ export function TelemetryDnsView(handle: Handle<TelemetryDnsViewProps>) {
                         <td>{recCount}</td>
                         <td>
                           {checks ? (
-                            <span
-                              mix={badgeStyles}
-                              data-tone={driftCount === 0 ? "ok" : "err"}
-                            >
-                              {driftCount === 0 ? "ok" : `${driftCount} drift`}
-                            </span>
+                            checkedCount === 0 ? (
+                              <span mix={badgeStyles} data-tone="muted">
+                                unchecked
+                              </span>
+                            ) : (
+                              <span
+                                mix={badgeStyles}
+                                data-tone={driftCount === 0 ? "ok" : "err"}
+                              >
+                                {driftCount === 0
+                                  ? "ok"
+                                  : `${driftCount} drift`}
+                              </span>
+                            )
                           ) : (
                             <span mix={badgeStyles} data-tone="muted">
                               —

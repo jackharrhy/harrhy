@@ -108,7 +108,19 @@ const authOidcProvider = new aws.iam.OpenIdConnectProvider(
   {
     url: "https://auth.harrhy.xyz",
     clientIdLists: ["sts.amazonaws.com"],
-    thumbprintLists: ["3c34e356c7fc17f5acf04824bc587c6c623951a2"],
+    // Max 5 thumbprints per AWS IAM OIDC provider. Pin Let's Encrypt ISRG roots
+    // alongside the cross-signed intermediates so routine 60-day cert renewals
+    // never break sts:AssumeRoleWithWebIdentity.
+    thumbprintLists: [
+      // ISRG Root X2 cross-signed by ISRG Root X1 (top of current LE chain)
+      "3c34e356c7fc17f5acf04824bc587c6c623951a2",
+      // ISRG Root X1 (self-signed root)
+      "cabd2a79a1076a31f21d253635cb039d4329a5e8",
+      // ISRG Root X2 (self-signed root)
+      "bdb1b93cd5978d45c6261455f8db95c75ad153af",
+      // Let's Encrypt Root YE (cross-signed by ISRG Root X2)
+      "f37620fc4b1cddd2a3d74b1d5e8db42e244ca006",
+    ],
     tags: {
       Project: "foundation",
       Environment: "management",
@@ -157,6 +169,11 @@ const awsOrbPolicy = new aws.iam.RolePolicy("aws-orb-billing-policy", {
         Effect: "Allow",
         Action: ["cloudwatch:ListMetrics", "cloudwatch:GetMetricStatistics"],
         Resource: "*",
+        Condition: {
+          StringEquals: {
+            "aws:RequestedRegion": "us-east-1",
+          },
+        },
       },
     ],
   }),

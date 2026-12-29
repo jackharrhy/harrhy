@@ -20,6 +20,7 @@
     "./eval": "./src/eval.ts",
     "./inspect": "./src/inspect.ts",
     "./queue": "./src/queue.ts",
+    "./aws4fetch": "./src/aws4fetch.ts",
     "./remote-r2": "./src/remote-r2.ts"
   },
   "scripts": {
@@ -32,6 +33,7 @@
     "@standard-schema/spec": "1.1.0",
     "capnweb": "0.13.0",
     "drizzle-orm": "0.45.4",
+    "entities": "^9.0.0",
     "psychoscript": "^0.21.0",
     "remix": "3.4.0",
     "zod": "4.6.7"

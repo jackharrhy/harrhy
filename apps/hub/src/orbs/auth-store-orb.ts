@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { AtprotoJsonObject, PdsSession } from "@harrhy/atproto";
 import { DurableObjectKVStore, type DurableSqlStorage } from "@harrhy/orbit";
-import type { HubEnv } from "../env.ts";
+import { isDevLocalPds, type HubEnv } from "../env.ts";
 
 /**
  * Durable SQLite KV store exposed via native Cloudflare DO RPC, backing:
@@ -33,10 +33,44 @@ export class AuthStoreOrbObject extends DurableObject<HubEnv> {
     }
   }
 
+  private assertDevLocalPds(): void {
+    if (!isDevLocalPds(this.env)) {
+      throw new Error("Dev PDS disabled");
+    }
+  }
+
+  async inspect(): Promise<never> {
+    throw new Error("AuthStoreOrbObject is not inspectable");
+  }
+
   private pruneExcessOAuthClients(maxClients = 500): void {
     const rows = this.kv.list("mcp-oauth-client:");
     if (rows.length <= maxClients) return;
-    const ranked = rows.map((row) => {
+    const activeClientIds = new Set<string>();
+    const now = Date.now();
+    for (const refreshRow of this.kv.list("mcp-oauth-refresh:")) {
+      try {
+        const parsed = JSON.parse(refreshRow.value) as {
+          clientId?: unknown;
+          exp?: unknown;
+        };
+        if (
+          typeof parsed.clientId === "string" &&
+          parsed.clientId &&
+          typeof parsed.exp === "number" &&
+          Number.isFinite(parsed.exp) &&
+          now <= parsed.exp
+        ) {
+          activeClientIds.add(parsed.clientId);
+        }
+      } catch {
+        // Ignore malformed refresh token entries
+      }
+    }
+    const evictable: Array<{ key: string; issuedAt: number }> = [];
+    for (const row of rows) {
+      const clientId = row.key.slice("mcp-oauth-client:".length);
+      if (activeClientIds.has(clientId)) continue;
       let issuedAt = 0;
       try {
         const parsed = JSON.parse(row.value) as {
@@ -51,12 +85,12 @@ export class AuthStoreOrbObject extends DurableObject<HubEnv> {
       } catch {
         issuedAt = -1;
       }
-      return { key: row.key, issuedAt };
-    });
-    ranked.sort((a, b) => a.issuedAt - b.issuedAt);
-    const toRemove = ranked.length - maxClients;
+      evictable.push({ key: row.key, issuedAt });
+    }
+    evictable.sort((a, b) => a.issuedAt - b.issuedAt);
+    const toRemove = Math.min(rows.length - maxClients, evictable.length);
     for (let i = 0; i < toRemove; i++) {
-      this.kv.del(ranked[i]!.key);
+      this.kv.del(evictable[i]!.key);
     }
   }
 
@@ -97,6 +131,7 @@ export class AuthStoreOrbObject extends DurableObject<HubEnv> {
     handle: string,
     password: string,
   ): Promise<{ ok: true; session: PdsSession } | { ok: false; error: string }> {
+    this.assertDevLocalPds();
     if (!handle || !password) {
       return { ok: false, error: "Username and password are required" };
     }
@@ -145,6 +180,7 @@ export class AuthStoreOrbObject extends DurableObject<HubEnv> {
     record: AtprotoJsonObject;
     rkey?: string;
   }): Promise<{ uri: string; cid: string; rkey: string }> {
+    this.assertDevLocalPds();
     const rkey =
       input.rkey ??
       `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 6)}`;
@@ -174,6 +210,7 @@ export class AuthStoreOrbObject extends DurableObject<HubEnv> {
       value: AtprotoJsonObject;
     }>
   > {
+    this.assertDevLocalPds();
     return this.kv
       .list(`dev-record:${collection}:`)
       .map(
@@ -199,6 +236,7 @@ export class AuthStoreOrbObject extends DurableObject<HubEnv> {
     rkey: string;
     record: AtprotoJsonObject;
   }): Promise<{ uri: string; cid: string; rkey: string }> {
+    this.assertDevLocalPds();
     const uri = `at:space/${input.authority}/${input.spaceType}/${input.skey}/${input.author}/${input.collection}/${input.rkey}`;
     const cid = `bafyspacedev${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
     this.kv.put(
@@ -221,6 +259,7 @@ export class AuthStoreOrbObject extends DurableObject<HubEnv> {
     collection: string;
     rkey: string;
   }): Promise<void> {
+    this.assertDevLocalPds();
     this.kv.del(
       `dev-space:${input.authority}:${input.spaceType}:${input.skey}:${input.collection}:${input.rkey}`,
     );
@@ -240,6 +279,7 @@ export class AuthStoreOrbObject extends DurableObject<HubEnv> {
       value: AtprotoJsonObject;
     }>
   > {
+    this.assertDevLocalPds();
     const prefix = `dev-space:${input.authority}:${input.spaceType}:${input.skey}:${input.collection}:`;
     return this.kv.list(prefix).map((row) => JSON.parse(row.value));
   }

@@ -387,10 +387,82 @@ export async function sendCloudSpendAlertEmail(
   }
 }
 
-function normalizeDnsValue(type: string, raw: string): string {
+const RR_TYPE_CODE: Readonly<Record<string, number>> = {
+  A: 1,
+  NS: 2,
+  CNAME: 5,
+  MX: 15,
+  TXT: 16,
+  AAAA: 28,
+};
+
+const CHECKABLE_RECORD_TYPES = new Set(["A", "AAAA", "CNAME", "MX", "TXT"]);
+const DOH_CONCURRENCY_LIMIT = 8;
+
+export function canonicalizeIpv6(raw: string): string {
+  const input = raw.trim().toLowerCase();
+  if (!input.includes(":")) return input;
+  const parts = input.split("::");
+  if (parts.length > 2) return input;
+
+  const left = parts[0] ? parts[0].split(":") : [];
+  const right = parts.length === 2 && parts[1] ? parts[1].split(":") : [];
+  const missing = 8 - (left.length + right.length);
+  if (parts.length === 1 && left.length !== 8) return input;
+  if (parts.length === 2 && missing < 1) return input;
+
+  const groups =
+    parts.length === 2
+      ? [...left, ...Array<string>(missing).fill("0"), ...right]
+      : left;
+  if (groups.length !== 8) return input;
+
+  const nums: number[] = [];
+  for (const g of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(g)) return input;
+    nums.push(Number.parseInt(g, 16));
+  }
+
+  // RFC 5952 longest run of consecutive zero hextets (length >= 2)
+  let bestStart = -1;
+  let bestLen = 0;
+  let curStart = -1;
+  let curLen = 0;
+  for (let i = 0; i < nums.length; i++) {
+    if (nums[i] === 0) {
+      if (curStart === -1) curStart = i;
+      curLen++;
+      if (curLen > bestLen) {
+        bestStart = curStart;
+        bestLen = curLen;
+      }
+    } else {
+      curStart = -1;
+      curLen = 0;
+    }
+  }
+
+  if (bestLen < 2) {
+    return nums.map((n) => n.toString(16)).join(":");
+  }
+  const head = nums
+    .slice(0, bestStart)
+    .map((n) => n.toString(16))
+    .join(":");
+  const tail = nums
+    .slice(bestStart + bestLen)
+    .map((n) => n.toString(16))
+    .join(":");
+  return `${head}::${tail}`;
+}
+
+export function normalizeDnsValue(type: string, raw: string): string {
   const trimmed = raw.trim();
   if (type === "TXT") {
     return trimmed.replace(/^"+|"+$/g, "").replace(/"\s+"/g, "");
+  }
+  if (type === "AAAA") {
+    return canonicalizeIpv6(trimmed);
   }
   return trimmed.toLowerCase().replace(/\.$/, "");
 }
@@ -402,13 +474,20 @@ function expectedDnsValue(record: CloudflareDnsRecordSpec): string {
   return normalizeDnsValue(record.type, record.content);
 }
 
-async function queryDohRecord(
+interface DohLookupResult {
+  readonly answers: string[];
+  readonly rcode?: number;
+  readonly error?: string;
+}
+
+export async function queryDohRecord(
   name: string,
   type: string,
-): Promise<{ answers: string[]; error?: string }> {
+  fetchFn: typeof fetch = fetch,
+): Promise<DohLookupResult> {
   const url = `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(name)}&type=${encodeURIComponent(type)}`;
   try {
-    const res = await fetch(url, {
+    const res = await fetchFn(url, {
       headers: { Accept: "application/dns-json" },
       signal: AbortSignal.timeout(4500),
     });
@@ -416,13 +495,36 @@ async function queryDohRecord(
       return { answers: [], error: `DoH HTTP ${res.status}` };
     }
     const body = (await res.json()) as {
-      Answer?: Array<{ data?: string }>;
+      Status?: number;
+      Answer?: Array<{ type?: number; data?: string }>;
     };
-    const answers = (body.Answer ?? [])
-      .map((a) => a.data)
-      .filter((d): d is string => typeof d === "string" && d.length > 0)
-      .map((d) => normalizeDnsValue(type, d));
-    return { answers };
+    const rcode = typeof body.Status === "number" ? body.Status : 0;
+    if (rcode === 3) {
+      // NXDOMAIN -> missing, not an infrastructure error
+      return { answers: [], rcode };
+    }
+    if (rcode !== 0) {
+      return {
+        answers: [],
+        rcode,
+        error: `DoH RCODE ${rcode}${rcode === 2 ? " (SERVFAIL)" : ""}`,
+      };
+    }
+
+    const expectedTypeCode = RR_TYPE_CODE[type];
+    const answers = Array.from(
+      new Set(
+        (body.Answer ?? [])
+          .filter(
+            (a) =>
+              expectedTypeCode === undefined || a.type === expectedTypeCode,
+          )
+          .map((a) => a.data)
+          .filter((d): d is string => typeof d === "string" && d.length > 0)
+          .map((d) => normalizeDnsValue(type, d)),
+      ),
+    ).toSorted();
+    return { answers, rcode };
   } catch (err) {
     return {
       answers: [],
@@ -431,12 +533,34 @@ async function queryDohRecord(
   }
 }
 
+async function runWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let nextIdx = 0;
+  const workers = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (nextIdx < items.length) {
+        const idx = nextIdx++;
+        results[idx] = await worker(items[idx]!);
+      }
+    },
+  );
+  await Promise.all(workers);
+  return results;
+}
+
 async function checkAwsCanary(
   url = CLOUD_INVENTORY.aws.canaryUrl,
+  fetchFn: typeof fetch = fetch,
 ): Promise<AwsCanaryCheckResult> {
   const start = Date.now();
   try {
-    const res = await fetch(url, {
+    const res = await fetchFn(url, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(5000),
     });
@@ -474,47 +598,102 @@ async function checkAwsCanary(
   }
 }
 
+export function mergeCloudLiveChecks(
+  prev: CloudLiveCheckResult | null | undefined,
+  next: CloudLiveCheckResult,
+  zone?: string,
+): CloudLiveCheckResult {
+  if (!zone || !prev) return next;
+  const nextKeys = new Set(next.dnsItems.map((i) => i.key));
+  const preserved = prev.dnsItems.filter(
+    (i) => i.zone !== zone && !nextKeys.has(i.key),
+  );
+  const mergedItems = [...preserved, ...next.dnsItems].toSorted(
+    (a, b) =>
+      a.zone.localeCompare(b.zone) ||
+      a.name.localeCompare(b.name) ||
+      a.type.localeCompare(b.type) ||
+      a.key.localeCompare(b.key),
+  );
+  return {
+    checkedAtMs: next.checkedAtMs,
+    canary: next.canary,
+    dnsCheckedCount: mergedItems.length,
+    dnsDriftCount: mergedItems.filter((i) => i.status !== "ok").length,
+    dnsItems: mergedItems,
+  };
+}
+
 /**
- * Checks declarative Cloudflare CNAME/MX/TXT records (skipping wildcard `*`
- * and `var.*` Terraform placeholders) against live Cloudflare DoH to catch drift.
+ * Checks declarative Cloudflare A/AAAA/CNAME/MX/TXT records (skipping wildcard `*`,
+ * proxied edge-rewritten records, and `var.*` placeholders) plus zone NS delegation
+ * against live Cloudflare DoH to catch drift.
  */
 export async function runCloudLiveChecks(opts?: {
   zone?: string;
+  fetchFn?: typeof fetch;
+  records?: readonly CloudflareDnsRecordSpec[];
+  zones?: readonly string[];
 }): Promise<CloudLiveCheckResult> {
-  const canaryPromise = checkAwsCanary();
+  const fetchFn = opts?.fetchFn ?? fetch;
+  const allRecords = opts?.records ?? CLOUD_INVENTORY.cloudflare.records;
+  const allZones = opts?.zones ?? CLOUD_INVENTORY.cloudflare.zones;
+  const canaryPromise = checkAwsCanary(CLOUD_INVENTORY.aws.canaryUrl, fetchFn);
 
-  const checkable = CLOUD_INVENTORY.cloudflare.records.filter((r) => {
+  const checkable = allRecords.filter((r) => {
     if (opts?.zone && r.zone !== opts.zone) return false;
     if (r.name.includes("*")) return false;
     if (r.content.startsWith("var.")) return false;
-    return r.type === "CNAME" || r.type === "MX" || r.type === "TXT";
+    if (
+      r.proxied &&
+      (r.type === "A" || r.type === "AAAA" || r.type === "CNAME")
+    ) {
+      return false;
+    }
+    return CHECKABLE_RECORD_TYPES.has(r.type);
   });
 
-  // Deduplicate DoH lookups by (name, type)
-  const lookupCache = new Map<
-    string,
-    Promise<{ answers: string[]; error?: string }>
-  >();
+  const zonesToCheck = allZones.filter((z) => !opts?.zone || z === opts.zone);
+
+  // Build expected RRsets per (name, type) so rogue extra live records trigger drift
+  const expectedSetByQuery = new Map<string, Set<string>>();
+  const uniqueQueries = new Map<string, { name: string; type: string }>();
   for (const r of checkable) {
-    const key = `${r.name}\0${r.type}`;
-    if (!lookupCache.has(key)) {
-      lookupCache.set(key, queryDohRecord(r.name, r.type));
+    const queryKey = `${r.name.toLowerCase()}\0${r.type}`;
+    let set = expectedSetByQuery.get(queryKey);
+    if (!set) {
+      set = new Set();
+      expectedSetByQuery.set(queryKey, set);
+    }
+    set.add(expectedDnsValue(r));
+    if (!uniqueQueries.has(queryKey)) {
+      uniqueQueries.set(queryKey, { name: r.name, type: r.type });
+    }
+  }
+  for (const zone of zonesToCheck) {
+    const queryKey = `${zone.toLowerCase()}\0NS`;
+    if (!uniqueQueries.has(queryKey)) {
+      uniqueQueries.set(queryKey, { name: zone, type: "NS" });
     }
   }
 
+  const queryEntries = Array.from(uniqueQueries.entries());
   const [canary, resolvedEntries] = await Promise.all([
     canaryPromise,
-    Promise.all(
-      Array.from(lookupCache.entries()).map(
-        async ([k, p]) => [k, await p] as const,
-      ),
+    runWithConcurrency(
+      queryEntries,
+      DOH_CONCURRENCY_LIMIT,
+      async ([k, q]) =>
+        [k, await queryDohRecord(q.name, q.type, fetchFn)] as const,
     ),
   ]);
   const answersByKey = new Map(resolvedEntries);
 
-  const dnsItems: DnsDriftItem[] = checkable.map((r) => {
+  const recordItems: DnsDriftItem[] = checkable.map((r) => {
+    const queryKey = `${r.name.toLowerCase()}\0${r.type}`;
     const expected = expectedDnsValue(r);
-    const lookup = answersByKey.get(`${r.name}\0${r.type}`);
+    const expectedSet = expectedSetByQuery.get(queryKey) ?? new Set([expected]);
+    const lookup = answersByKey.get(queryKey);
     if (!lookup || lookup.error) {
       return {
         key: r.key,
@@ -527,8 +706,12 @@ export async function runCloudLiveChecks(opts?: {
         error: lookup?.error ?? "lookup failed",
       };
     }
-    const matched = lookup.answers.some((ans) => ans === expected);
-    if (matched) {
+    const actualSet = new Set(lookup.answers);
+    const hasExpected = actualSet.has(expected);
+    const hasUnexpectedExtra = lookup.answers.some(
+      (ans) => !expectedSet.has(ans),
+    );
+    if (hasExpected && !hasUnexpectedExtra) {
       return {
         key: r.key,
         zone: r.zone,
@@ -549,6 +732,55 @@ export async function runCloudLiveChecks(opts?: {
       status: lookup.answers.length === 0 ? "missing" : "drift",
     };
   });
+
+  const nsItems: DnsDriftItem[] = zonesToCheck.map((zone) => {
+    const queryKey = `${zone.toLowerCase()}\0NS`;
+    const lookup = answersByKey.get(queryKey);
+    const expected = "*.ns.cloudflare.com";
+    if (!lookup || lookup.error) {
+      return {
+        key: `${zone}/@/NS`,
+        zone,
+        name: zone,
+        type: "NS",
+        expected,
+        actual: [],
+        status: "error",
+        error: lookup?.error ?? "lookup failed",
+      };
+    }
+    if (lookup.answers.length === 0) {
+      return {
+        key: `${zone}/@/NS`,
+        zone,
+        name: zone,
+        type: "NS",
+        expected,
+        actual: [],
+        status: "missing",
+      };
+    }
+    const allCloudflare = lookup.answers.every((ns) =>
+      ns.endsWith(".ns.cloudflare.com"),
+    );
+    return {
+      key: `${zone}/@/NS`,
+      zone,
+      name: zone,
+      type: "NS",
+      expected,
+      actual: lookup.answers,
+      status: allCloudflare ? "ok" : "drift",
+    };
+  });
+
+  const dnsItems = [...recordItems, ...nsItems].toSorted(
+    (a, b) =>
+      a.zone.localeCompare(b.zone) ||
+      a.name.localeCompare(b.name) ||
+      a.type.localeCompare(b.type) ||
+      a.key.localeCompare(b.key),
+  );
 
   const dnsDriftCount = dnsItems.filter((i) => i.status !== "ok").length;
   return {

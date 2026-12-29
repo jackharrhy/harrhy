@@ -98,6 +98,7 @@ const executeInputSchema = z.object({
   code: z
     .string()
     .min(1)
+    .max(32_768)
     .describe(
       "JavaScript or erasable TypeScript program to run in the confined Code Mode sandbox. Use `orbs.<orb>.<op>(input)` and/or `api.get(path, query?)`, plus `input`. Use `return <value>` to return JSON.",
     ),
@@ -462,18 +463,12 @@ export async function buildSingletonOrbEvalTarget(
 
   const manifest: OrbManifest =
     auth.mode === "public"
-      ? (() => {
-          const publicReadOps = rawManifest.operations.filter(
+      ? {
+          ...rawManifest,
+          operations: rawManifest.operations.filter(
             (op) => op.readOnly && op.public === true,
-          );
-          return {
-            ...rawManifest,
-            operations:
-              publicReadOps.length > 0
-                ? publicReadOps
-                : rawManifest.operations.filter((op) => op.readOnly),
-          };
-        })()
+          ),
+        }
       : rawManifest;
 
   return {

@@ -11,6 +11,7 @@
 
 {
 	email me@jackharrhy.com
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
 	acme_dns cloudflare {env.CF_API_TOKEN}
 	# Per-host request counts on the admin endpoint, read by hostd.
 	metrics {
@@ -68,12 +69,19 @@
 	# Restricted to bowring's own IPs + Tailscale; VersityGW also enforces AWS SigV4.
 	@s3_allowed {
 		host s3.harrhy.xyz
-		remote_ip 127.0.0.1 ::1 100.64.0.0/10 51.222.138.167 2607:5300:205:200::c7e2
+		remote_ip 127.0.0.1 ::1 100.64.0.0/10 fd7a:115c:a1e0::/48 51.222.138.167 2607:5300:205:200::c7e2
 	}
 	handle @s3_allowed {
+		request_body {
+			max_size 256MB
+		}
 		reverse_proxy {$REMOTE_S3_UPSTREAM:100.123.66.70:3900} {
 			flush_interval -1
 			header_up -CF-Connecting-IP
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 30s
+			}
 		}
 	}
 	@s3_denied host s3.harrhy.xyz

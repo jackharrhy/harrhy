@@ -163,6 +163,7 @@ export interface AuthRouterDeps {
   getPdsUrl(): string | undefined;
   getPdsAdminPassword?(): string | undefined;
   getOidcSigningJwk?(): string | undefined;
+  getOidcPreviousPublicJwks?(): string | undefined;
   getOperatorDid?(): string | null;
   createOAuthClient(origin: string): OAuthClient;
   createDevSession(handle: string, password: string): Promise<PdsSession>;
@@ -382,7 +383,17 @@ export function createAuthRouter(deps: AuthRouterDeps) {
       },
 
       oidcJwks() {
-        return Response.json(buildJwksDocument(deps.getOidcSigningJwk?.()), {
+        const doc = buildJwksDocument(
+          deps.getOidcSigningJwk?.(),
+          deps.getOidcPreviousPublicJwks?.(),
+        );
+        if (doc.keys.length === 0) {
+          return Response.json(
+            { error: "OIDC signing key not configured" },
+            { status: 503, headers: { "Cache-Control": "no-store" } },
+          );
+        }
+        return Response.json(doc, {
           headers: { "Cache-Control": "public, max-age=300" },
         });
       },
@@ -536,6 +547,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
             });
             return null;
           });
+          const localDomain = deps.getLocalDomain().toLowerCase();
           const claimedHandle = resolved?.handle?.trim() || null;
           let verifiedHandle: string | null = null;
           if (claimedHandle) {
@@ -544,9 +556,12 @@ export function createAuthRouter(deps: AuthRouterDeps) {
                 return deps.resolveHandle(claimedHandle);
               }
               const candidates: string[] = [];
-              if (resolved?.pdsUrl) candidates.push(resolved.pdsUrl);
+              const lowerClaimed = claimedHandle.toLowerCase();
+              const isClaimedLocal =
+                lowerClaimed === localDomain ||
+                lowerClaimed.endsWith(`.${localDomain}`);
               const configuredPds = deps.getPdsUrl();
-              if (configuredPds && !candidates.includes(configuredPds)) {
+              if (isClaimedLocal && configuredPds) {
                 candidates.push(configuredPds);
               }
               if (!candidates.includes(PUBLIC_HANDLE_RESOLVER_URL)) {
@@ -572,7 +587,6 @@ export function createAuthRouter(deps: AuthRouterDeps) {
             }
           }
           const handle = verifiedHandle ?? "handle.invalid";
-          const localDomain = deps.getLocalDomain().toLowerCase();
           const isLocal = verifiedHandle
             ? handle.toLowerCase() === localDomain ||
               handle.toLowerCase().endsWith(`.${localDomain}`)

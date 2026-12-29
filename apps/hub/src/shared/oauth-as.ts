@@ -213,8 +213,11 @@ export async function unsealMcpAccessToken(
     return null;
   }
   const boundResource = normalizeResourceUrl(parsed.resource);
-  if (expectedResource && boundResource) {
-    if (boundResource !== normalizeResourceUrl(expectedResource)) {
+  if (expectedResource) {
+    if (
+      !boundResource ||
+      boundResource !== normalizeResourceUrl(expectedResource)
+    ) {
       return null;
     }
   }
@@ -583,7 +586,7 @@ async function validateAuthorizeParams(
   }
   const rawResource = get("resource").slice(0, 256);
   const resource = rawResource ? normalizeResourceUrl(rawResource) : "";
-  if (resource && !ALLOWED_MCP_RESOURCES.has(resource)) {
+  if (!resource || !ALLOWED_MCP_RESOURCES.has(resource)) {
     return {
       ok: false,
       response: new Response("Invalid or unsupported resource.", {
@@ -669,7 +672,20 @@ export async function handleOAuthAuthorizePost(
       status: 503,
     });
   }
-  const form = await request.formData();
+  const bounded = await readBoundedText(request, MAX_REGISTER_BODY_BYTES);
+  if (!bounded.ok) {
+    return new Response("Authorization payload exceeds 16 KB limit.", {
+      status: 413,
+    });
+  }
+  const ct = (request.headers.get("Content-Type") ?? "").toLowerCase();
+  const form: URLSearchParams | FormData = ct.includes("multipart/form-data")
+    ? await new Request(request.url, {
+        method: request.method,
+        headers: request.headers,
+        body: bounded.text,
+      }).formData()
+    : new URLSearchParams(bounded.text);
   const validated = await validateAuthorizeParams(form, kv);
   if (!validated.ok) return validated.response;
 
@@ -801,10 +817,21 @@ async function parseTokenParams(
       };
     }
   }
+  const bounded = await readBoundedText(request, MAX_REGISTER_BODY_BYTES);
+  if (!bounded.ok) {
+    return {
+      ok: false,
+      response: oauthError(
+        "invalid_request",
+        "Request body exceeds 16 KB limit.",
+        413,
+      ),
+    };
+  }
   const ct = (request.headers.get("Content-Type") ?? "").toLowerCase();
   if (ct.includes("application/json")) {
     try {
-      const parsed = await request.json();
+      const parsed = JSON.parse(bounded.text);
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
         return {
           ok: false,
@@ -845,8 +872,7 @@ async function parseTokenParams(
     }
   }
   try {
-    const text = await request.text();
-    const sp = new URLSearchParams(text);
+    const sp = new URLSearchParams(bounded.text);
     for (const [k, v] of sp.entries()) {
       if (k === "client_id" && basicClientId !== null && v !== basicClientId) {
         return {
@@ -983,11 +1009,15 @@ export async function handleOAuthToken(
       return oauthError("invalid_grant", "Authorization code has expired.");
     }
     if (clientId !== stored.clientId) {
-      return oauthError("invalid_client", "client_id does not match.");
+      return oauthError("invalid_client", "client_id does not match.", 401);
     }
     const client = await loadClient(kv, stored.clientId);
     if (!client) {
-      return oauthError("invalid_client", "Client is no longer registered.");
+      return oauthError(
+        "invalid_client",
+        "Client is no longer registered.",
+        401,
+      );
     }
     if (redirectUri !== stored.redirectUri) {
       return oauthError("invalid_grant", "redirect_uri does not match.");
@@ -1028,11 +1058,15 @@ export async function handleOAuthToken(
       return oauthError("invalid_grant", "Refresh token has expired.");
     }
     if (clientId !== stored.clientId) {
-      return oauthError("invalid_client", "client_id does not match.");
+      return oauthError("invalid_client", "client_id does not match.", 401);
     }
     const client = await loadClient(kv, stored.clientId);
     if (!client) {
-      return oauthError("invalid_client", "Client is no longer registered.");
+      return oauthError(
+        "invalid_client",
+        "Client is no longer registered.",
+        401,
+      );
     }
     return issueTokenPair(kv, sessionSecret, stored);
   }

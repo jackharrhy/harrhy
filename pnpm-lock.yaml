@@ -344,6 +344,9 @@ importers:
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261202.1)(pg@8.16.3)
+      entities:
+        specifier: ^9.0.0
+        version: 9.0.0
       geotiff:
         specifier: 3.0.5
         version: 3.0.5
@@ -356,6 +359,9 @@ importers:
       htmx.org:
         specifier: 2.0.11
         version: 2.0.11
+      jose:
+        specifier: ^6.2.17
+        version: 6.2.17
       lucide:
         specifier: 1.72.0
         version: 1.72.0
@@ -490,6 +496,9 @@ importers:
       '@harrhy/orbit':
         specifier: workspace:*
         version: link:../orbit
+      jose:
+        specifier: ^6.2.17
+        version: 6.2.17
 
   packages/canvas:
     dependencies:
@@ -509,6 +518,9 @@ importers:
       '@harrhy/orbit':
         specifier: workspace:*
         version: link:../orbit
+      entities:
+        specifier: ^9.0.0
+        version: 9.0.0
       linkedom:
         specifier: ^0.18.15
         version: 0.18.15
@@ -580,6 +592,9 @@ importers:
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261202.1)(pg@8.16.3)
+      entities:
+        specifier: ^9.0.0
+        version: 9.0.0
       psychoscript:
         specifier: ^0.21.0
         version: 0.21.0

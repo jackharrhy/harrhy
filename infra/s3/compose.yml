@@ -5,9 +5,16 @@
 # (e.g. /mnt/terrabud/r2/harrhy-artbin/... or /volume1/r2/harrhy-artbin/...).
 services:
   versitygw:
-    image: versity/versitygw:latest
+    image: versity/versitygw:v1.12.0
     container_name: harrhy-versitygw
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
     ports:
       - "${S3_BIND_ADDR:?set S3_BIND_ADDR (e.g. 100.123.66.70)}:${S3_PORT:-3900}:7070"
     environment:

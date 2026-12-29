@@ -43,6 +43,8 @@ export interface PdsClientOptions {
   refreshJwt?: string;
   onSessionRefresh?: (tokens: PdsSessionTokens) => Promise<void> | void;
   fetchImpl?: typeof fetch;
+  allowHttpLocalhost?: boolean;
+  timeoutMs?: number;
 }
 
 export interface DidDocument {
@@ -163,16 +165,25 @@ export async function resolveDidDocument(
   }
 }
 
-export function extractPdsEndpoint(doc: DidDocument): string | null {
+export function extractPdsEndpoint(
+  doc: DidDocument,
+  options?: { allowHttpLocalhost?: boolean },
+): string | null {
   const svc = doc.service?.find(
     (s) =>
       s.id === "#atproto_pds" ||
       s.id.endsWith("#atproto_pds") ||
       s.type === "AtprotoPersonalDataServer",
   );
-  return typeof svc?.serviceEndpoint === "string"
-    ? normalizeUrl(svc.serviceEndpoint)
-    : null;
+  if (typeof svc?.serviceEndpoint !== "string") return null;
+  try {
+    assertSafePublicUrl(svc.serviceEndpoint, {
+      allowHttpLocalhost: options?.allowHttpLocalhost,
+    });
+    return normalizeUrl(svc.serviceEndpoint);
+  } catch {
+    return null;
+  }
 }
 
 export function extractHandleFromDidDoc(doc: DidDocument): string | null {
@@ -190,11 +201,17 @@ export function extractAtprotoSigningDidKey(doc: DidDocument): string | null {
 
 export async function resolvePdsEndpoint(
   did: string,
-  options?: { plcDirectoryUrl?: string; fetchImpl?: typeof fetch },
+  options?: {
+    plcDirectoryUrl?: string;
+    fetchImpl?: typeof fetch;
+    allowHttpLocalhost?: boolean;
+  },
 ): Promise<{ pdsUrl: string; handle: string | null } | null> {
   const doc = await resolveDidDocument(did, options);
   if (!doc) return null;
-  const pdsUrl = extractPdsEndpoint(doc);
+  const pdsUrl = extractPdsEndpoint(doc, {
+    allowHttpLocalhost: options?.allowHttpLocalhost,
+  });
   if (!pdsUrl) return null;
   return { pdsUrl, handle: extractHandleFromDidDoc(doc) };
 }
@@ -212,6 +229,44 @@ function isExpiredTokenResponse(status: number, bodyText: string): boolean {
   return bodyText.includes("ExpiredToken");
 }
 
+const DEFAULT_PDS_TIMEOUT_MS = 15_000;
+
+function isLocalhostUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return false;
+    }
+    const host = parsed.hostname
+      .toLowerCase()
+      .replace(/^\[|\]$/g, "")
+      .replace(/\.+$/, "");
+    return (
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host === "127.0.0.1" ||
+      host === "::1"
+    );
+  } catch {
+    return false;
+  }
+}
+
+function withFetchTimeout(
+  baseFetch: typeof fetch,
+  timeoutMs: number,
+): typeof fetch {
+  return ((input: RequestInfo | URL, init?: RequestInit) => {
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    const existingSignal =
+      init?.signal ?? (input instanceof Request ? input.signal : undefined);
+    const signal = existingSignal
+      ? AbortSignal.any([existingSignal, timeoutSignal])
+      : timeoutSignal;
+    return baseFetch(input, { ...init, signal });
+  }) as typeof fetch;
+}
+
 export class AtprotoPdsClient {
   private readonly baseUrl: string;
   private accessJwt?: string;
@@ -226,8 +281,17 @@ export class AtprotoPdsClient {
     this.accessJwt = options.accessJwt;
     this.refreshJwt = options.refreshJwt;
     this.onSessionRefresh = options.onSessionRefresh;
-    this.fetchImpl =
-      options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+    if (options.fetchImpl) {
+      this.fetchImpl = options.fetchImpl;
+    } else {
+      const allowHttpLocalhost =
+        options.allowHttpLocalhost ?? isLocalhostUrl(this.baseUrl);
+      const timeoutMs = options.timeoutMs ?? DEFAULT_PDS_TIMEOUT_MS;
+      this.fetchImpl = withFetchTimeout(
+        createSsrfSafeFetch(undefined, { allowHttpLocalhost }),
+        timeoutMs,
+      );
+    }
   }
 
   async refreshSession(

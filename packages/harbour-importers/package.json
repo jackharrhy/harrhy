@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@harrhy/orbit": "workspace:*",
+    "entities": "^9.0.0",
     "linkedom": "^0.18.15"
   },
   "devDependencies": {

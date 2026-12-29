@@ -11,6 +11,7 @@ interface CloudflareDnsRecordSpec {
   readonly content: string;
   readonly priority?: number;
   readonly ttl: number;
+  readonly proxied?: boolean;
 }
 
 interface AwsAccountSpec {
@@ -32,14 +33,104 @@ interface AwsStackSpec {
   }>;
 }
 
-function parseCloudflareZones(source: string): string[] {
-  const match = source.match(/zones\s*=\s*toset\(\[([\s\S]*?)\]\)/);
+function parseTfVariables(source: string): Map<string, string> {
+  const vars = new Map<string, string>();
+  const varRe = /variable\s+"([a-zA-Z0-9_]+)"\s*\{([\s\S]*?)\n\}/g;
+  let m: RegExpExecArray | null;
+  while ((m = varRe.exec(source)) !== null) {
+    const name = m[1];
+    const body = m[2];
+    const def = body.match(/default\s*=\s*"((?:\\.|[^"\\])*)"/)?.[1];
+    if (def !== undefined) {
+      vars.set(name, def.replace(/\\"/g, '"'));
+    }
+  }
+  return vars;
+}
+
+function parseTfStringSet(source: string, localName: string): string[] {
+  const re = new RegExp(`${localName}\\s*=\\s*toset\\(\\[([\\s\\S]*?)\\]\\)`);
+  const match = source.match(re);
   if (!match) return [];
   return Array.from(match[1].matchAll(/"([^"]+)"/g), (m) => m[1]).toSorted();
 }
 
-function parseCloudflareRecords(source: string): CloudflareDnsRecordSpec[] {
-  const records: CloudflareDnsRecordSpec[] = [];
+function parseCloudflareZones(source: string): string[] {
+  return parseTfStringSet(source, "zones");
+}
+
+function resolveTfValue(
+  raw: string,
+  vars: ReadonlyMap<string, string>,
+): string {
+  if (!raw.startsWith("var.")) return raw;
+  const varName = raw.slice("var.".length);
+  const resolved = vars.get(varName);
+  if (resolved === undefined) {
+    throw new Error(
+      `emit-cloud-inventory: unresolved Terraform variable reference "${raw}"`,
+    );
+  }
+  return resolved;
+}
+
+function parseCloudflareRecords(
+  source: string,
+  vars: ReadonlyMap<string, string>,
+): CloudflareDnsRecordSpec[] {
+  const byKey = new Map<string, CloudflareDnsRecordSpec>();
+
+  // 1. Expand `bowring_base_records` from `bowring_apex_and_wildcard_zones` + `bowring_apex_only_zones`
+  const apexAndWildcard = parseTfStringSet(
+    source,
+    "bowring_apex_and_wildcard_zones",
+  );
+  const apexOnly = parseTfStringSet(source, "bowring_apex_only_zones");
+  const allBowringZones = Array.from(
+    new Set([...apexAndWildcard, ...apexOnly]),
+  ).toSorted();
+
+  const bowringIpv4 = resolveTfValue("var.bowring_ipv4", vars);
+  const bowringIpv6 = resolveTfValue("var.bowring_ipv6", vars);
+
+  for (const z of allBowringZones) {
+    byKey.set(`${z}/@/A`, {
+      key: `${z}/@/A`,
+      zone: z,
+      name: z,
+      type: "A",
+      content: bowringIpv4,
+      ttl: 300,
+    });
+    byKey.set(`${z}/@/AAAA`, {
+      key: `${z}/@/AAAA`,
+      zone: z,
+      name: z,
+      type: "AAAA",
+      content: bowringIpv6,
+      ttl: 300,
+    });
+  }
+  for (const z of apexAndWildcard) {
+    byKey.set(`${z}/*/A`, {
+      key: `${z}/*/A`,
+      zone: z,
+      name: `*.${z}`,
+      type: "A",
+      content: bowringIpv4,
+      ttl: 300,
+    });
+    byKey.set(`${z}/*/AAAA`, {
+      key: `${z}/*/AAAA`,
+      zone: z,
+      name: `*.${z}`,
+      type: "AAAA",
+      content: bowringIpv6,
+      ttl: 300,
+    });
+  }
+
+  // 2. Parse `extra_records` (overrides `bowring_base_records` on key collision, matching OpenTofu `merge()`)
   const blockRe = /"([^"]+)"\s*=\s*\{([\s\S]*?)\n\s*\}/g;
   let m: RegExpExecArray | null;
   while ((m = blockRe.exec(source)) !== null) {
@@ -53,9 +144,10 @@ function parseCloudflareRecords(source: string): CloudflareDnsRecordSpec[] {
       body.match(/content\s*=\s*(var\.[a-zA-Z0-9_]+)/)?.[1];
     const ttlRaw = body.match(/ttl\s*=\s*(\d+)/)?.[1];
     const priorityRaw = body.match(/priority\s*=\s*(\d+)/)?.[1];
+    const proxiedRaw = body.match(/proxied\s*=\s*(true|false)/)?.[1];
     if (!zone || !name || !type || !contentRaw) continue;
-    const content = contentRaw.replace(/\\"/g, '"');
-    records.push({
+    const content = resolveTfValue(contentRaw.replace(/\\"/g, '"'), vars);
+    byKey.set(key, {
       key,
       zone,
       name,
@@ -63,13 +155,16 @@ function parseCloudflareRecords(source: string): CloudflareDnsRecordSpec[] {
       content,
       ...(priorityRaw ? { priority: Number(priorityRaw) } : {}),
       ttl: ttlRaw ? Number(ttlRaw) : 300,
+      ...(proxiedRaw === "true" ? { proxied: true } : {}),
     });
   }
-  return records.toSorted(
+
+  return Array.from(byKey.values()).toSorted(
     (a, b) =>
       a.zone.localeCompare(b.zone) ||
       a.name.localeCompare(b.name) ||
-      a.type.localeCompare(b.type),
+      a.type.localeCompare(b.type) ||
+      a.key.localeCompare(b.key),
   );
 }
 
@@ -80,7 +175,21 @@ function parsePulumiResources(
   const re = /new\s+(aws\.[a-zA-Z0-9_.]+)\(\s*["'`]([^"'`]+)["'`]/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(source)) !== null) {
-    out.push({ type: m[1], name: m[2] });
+    const type = m[1];
+    const rawName = m[2];
+    if (rawName === "owner-${name}") {
+      const tupleBlock = source.match(
+        /const\s+ownerAssignments\s*=\s*\(\s*\[([\s\S]*?)\]\s*as\s+const\s*\)/,
+      )?.[1];
+      const names = tupleBlock
+        ? Array.from(tupleBlock.matchAll(/\[\s*"([^"]+)"\s*,/g), (t) => t[1])
+        : ["management", "production", "sandbox"];
+      for (const n of names) {
+        out.push({ type, name: `owner-${n}` });
+      }
+      continue;
+    }
+    out.push({ type, name: rawName });
   }
   return out;
 }
@@ -95,13 +204,18 @@ function parsePulumiYaml(source: string): {
   };
 }
 
+const variablesTf = readFileSync(
+  resolve(ROOT, "infra/cloudflare/variables.tf"),
+  "utf8",
+);
 const zonesTf = readFileSync(
   resolve(ROOT, "infra/cloudflare/zones.tf"),
   "utf8",
 );
 const dnsTf = readFileSync(resolve(ROOT, "infra/cloudflare/dns.tf"), "utf8");
+const cfVars = parseTfVariables(variablesTf);
 const cfZones = parseCloudflareZones(zonesTf);
-const cfRecords = parseCloudflareRecords(dnsTf);
+const cfRecords = parseCloudflareRecords(dnsTf, cfVars);
 
 const foundationYaml = parsePulumiYaml(
   readFileSync(resolve(ROOT, "infra/aws/foundation/Pulumi.yaml"), "utf8"),
@@ -185,6 +299,7 @@ export interface CloudflareDnsRecordSpec {
   readonly content: string;
   readonly priority?: number;
   readonly ttl: number;
+  readonly proxied?: boolean;
 }
 
 export interface AwsAccountSpec {

@@ -203,3 +203,43 @@ test("renderOrbsDts and jsonSchemaToTsType emit readable typed declarations", ()
   assert.match(dts, /source: \{/);
   assert.match(dts, /"source:a" \| "source:b"/);
 });
+
+test("evalOrbsScript aborts hung target.invoke calls at the wall-clock deadline", async () => {
+  const hungTarget: OrbEvalTarget = {
+    key: "slow",
+    nodeId: "do:SlowOrbObject",
+    label: "Slow Orb",
+    instancing: "singleton",
+    defaultInstance: "default",
+    instances: ["default"],
+    manifest: {
+      id: "slow",
+      operations: [
+        {
+          name: "hang",
+          kind: "query",
+          readOnly: true,
+          description: "Hangs forever",
+          inputSchema: { type: "object", properties: {} },
+        },
+      ],
+    },
+    invoke() {
+      return new Promise(() => {
+        // never resolves
+      });
+    },
+  };
+
+  const startedAt = Date.now();
+  const res = await evalOrbsScript(
+    `return await orbs.slow.hang();`,
+    [hungTarget],
+    { timeoutMs: 120 },
+  );
+  const elapsedMs = Date.now() - startedAt;
+
+  assert.equal(res.ok, false);
+  assert.equal(res.error?.kind, "Timeout");
+  assert.ok(elapsedMs < 1_500, `Expected fast abort, took ${elapsedMs}ms`);
+});

@@ -92,6 +92,7 @@ const helloFn = new aws.lambda.Function(
 const httpApi = new aws.apigatewayv2.Api("hello-world-api", {
   name: "jack-hello-world-api",
   protocolType: "HTTP",
+  disableExecuteApiEndpoint: true,
   tags: commonTags,
 });
 
@@ -117,6 +118,10 @@ const apiStage = new aws.apigatewayv2.Stage(
     apiId: httpApi.id,
     name: "$default",
     autoDeploy: true,
+    defaultRouteSettings: {
+      throttlingRateLimit: 5,
+      throttlingBurstLimit: 10,
+    },
     tags: commonTags,
   },
   { dependsOn: [apiRoute] },

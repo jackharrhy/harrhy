@@ -269,12 +269,55 @@ function describeOrbForHelp(target: OrbEvalTarget, instance?: string) {
   };
 }
 
+function invokeWithSignal(
+  target: OrbEvalTarget,
+  instance: string,
+  op: string,
+  rawInput: unknown,
+  signal: AbortSignal,
+  timeoutMs: number,
+): Promise<unknown> {
+  if (signal.aborted) {
+    return Promise.reject(
+      Host.fail(
+        "Timeout",
+        `Timeout: execution deadline of ${timeoutMs}ms exceeded.`,
+        ["Narrow the query or split work into smaller execute calls."],
+      ),
+    );
+  }
+  return new Promise<unknown>((resolve, reject) => {
+    const onAbort = () => {
+      reject(
+        Host.fail(
+          "Timeout",
+          `Timeout: ${target.key}.${op}() exceeded the remaining execution deadline.`,
+          ["Narrow the query or split work into smaller execute calls."],
+        ),
+      );
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    target.invoke(instance, op, rawInput).then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 function buildOpFn(
   target: OrbEvalTarget,
   instance: string,
   op: OrbOperationDescriptor,
   allowWrite: boolean,
   consumeOrbCall: () => void,
+  getSignal: () => AbortSignal,
+  timeoutMs: number,
 ) {
   return Host.fn(
     async (args) => {
@@ -287,7 +330,14 @@ function buildOpFn(
       }
       consumeOrbCall();
       const rawInput = args.length > 0 && args[0] !== undefined ? args[0] : {};
-      return await target.invoke(instance, op.name, rawInput);
+      return await invokeWithSignal(
+        target,
+        instance,
+        op.name,
+        rawInput,
+        getSignal(),
+        timeoutMs,
+      );
     },
     { type: "async" },
   );
@@ -298,6 +348,8 @@ function buildInstanceObject(
   instance: string,
   allowWrite: boolean,
   consumeOrbCall: () => void,
+  getSignal: () => AbortSignal,
+  timeoutMs: number,
 ): Record<string, unknown> {
   const handle: Record<string, unknown> = {
     help: Host.fn(() => describeOrbForHelp(target, instance), {
@@ -311,6 +363,8 @@ function buildInstanceObject(
       op,
       allowWrite,
       consumeOrbCall,
+      getSignal,
+      timeoutMs,
     );
   }
   return handle;
@@ -321,6 +375,8 @@ function buildInstanceNamespace(
   instance: string,
   allowWrite: boolean,
   consumeOrbCall: () => void,
+  getSignal: () => AbortSignal,
+  timeoutMs: number,
 ) {
   const opsByName = new Map<string, OrbOperationDescriptor>();
   for (const op of target.manifest.operations) {
@@ -357,7 +413,15 @@ function buildInstanceNamespace(
         );
       }
 
-      return buildOpFn(target, instance, op, allowWrite, consumeOrbCall);
+      return buildOpFn(
+        target,
+        instance,
+        op,
+        allowWrite,
+        consumeOrbCall,
+        getSignal,
+        timeoutMs,
+      );
     },
   });
 }
@@ -435,6 +499,33 @@ export async function evalOrbsScript(
     orbCalls += 1;
   };
 
+  const runtimeTimeoutMs =
+    budget?.deadlineMs !== undefined
+      ? Math.max(1, Math.min(timeoutMs, budget.deadlineMs - startedAt))
+      : timeoutMs;
+
+  const hasBudgetSignal =
+    budget !== undefined &&
+    "createAbortSignal" in budget &&
+    typeof (budget as Partial<EvalBudget>).createAbortSignal === "function";
+  const localController = new AbortController();
+  const localTimer = setTimeout(() => {
+    localController.abort(
+      new DOMException(
+        `Timeout: execution deadline of ${timeoutMs}ms exceeded.`,
+        "TimeoutError",
+      ),
+    );
+  }, runtimeTimeoutMs);
+  localTimer.unref?.();
+
+  const getSignal = (): AbortSignal => {
+    if (hasBudgetSignal) {
+      return (budget as EvalBudget).createAbortSignal();
+    }
+    return localController.signal;
+  };
+
   const orbsGlobal: Record<string, unknown> = {
     help: Host.fn(() => targets.map((t) => describeOrbForHelp(t)), {
       type: "sync",
@@ -450,6 +541,8 @@ export async function evalOrbsScript(
         instance,
         allowWrite,
         consumeOrbCall,
+        getSignal,
+        timeoutMs,
       );
     } else {
       const allowed = new Set(target.instances);
@@ -490,6 +583,8 @@ export async function evalOrbsScript(
             requested,
             allowWrite,
             consumeOrbCall,
+            getSignal,
+            timeoutMs,
           );
         },
         {
@@ -502,11 +597,6 @@ export async function evalOrbsScript(
       );
     }
   }
-
-  const runtimeTimeoutMs =
-    budget?.deadlineMs !== undefined
-      ? Math.max(1, Math.min(timeoutMs, budget.deadlineMs - startedAt))
-      : timeoutMs;
 
   const runtime = Runtime.make({
     typescript: true,
@@ -526,7 +616,61 @@ export async function evalOrbsScript(
     input: toJsonSafe(options.input),
   };
 
-  const result = await runtime.execute(normalizeEvalSource(code), { bindings });
+  let result: Awaited<ReturnType<typeof runtime.execute>>;
+  let runSignal: AbortSignal;
+  try {
+    runSignal = getSignal();
+  } catch {
+    clearTimeout(localTimer);
+    return {
+      ok: false,
+      error: {
+        kind: "Timeout",
+        message: `Timeout: execution deadline of ${timeoutMs}ms exceeded.`,
+        suggestions: [
+          "Narrow the query or split work into smaller execute calls.",
+        ],
+      },
+      logs: [],
+      stats: {
+        durationMs: Date.now() - startedAt,
+        orbCalls,
+        writeEnabled: allowWrite,
+      },
+    };
+  }
+  try {
+    result = await runtime.execute(normalizeEvalSource(code), {
+      bindings,
+      signal: runSignal,
+    });
+  } catch (err) {
+    if (
+      runSignal.aborted ||
+      (err instanceof Error &&
+        (err.name === "AbortError" || err.name === "TimeoutError"))
+    ) {
+      return {
+        ok: false,
+        error: {
+          kind: "Timeout",
+          message: `Timeout: execution deadline of ${timeoutMs}ms exceeded.`,
+          suggestions: [
+            "Narrow the query or split work into smaller execute calls.",
+          ],
+        },
+        logs: [],
+        stats: {
+          durationMs: Date.now() - startedAt,
+          orbCalls,
+          writeEnabled: allowWrite,
+        },
+      };
+    }
+    throw err;
+  } finally {
+    clearTimeout(localTimer);
+  }
   const durationMs = Date.now() - startedAt;
   const logs = result.logs ? [...result.logs] : [];
 

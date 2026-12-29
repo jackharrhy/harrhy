@@ -1,3 +1,5 @@
+import { importJWK, SignJWT, type JWK } from "jose";
+
 export interface PublicRsaJwk {
   readonly kty: "RSA";
   readonly use: "sig";
@@ -7,18 +9,38 @@ export interface PublicRsaJwk {
   readonly e: string;
 }
 
-const enc = new TextEncoder();
-
-function base64UrlEncode(input: Uint8Array | string): string {
-  const bytes = typeof input === "string" ? enc.encode(input) : input;
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]!);
+/**
+ * Extracts strictly the public RSA JWK fields (`kty`, `use`, `alg`, `kid`, `n`, `e`)
+ * from a parsed JWK object. Never exposes private key material.
+ */
+function extractPublicJwkFromObject(
+  parsed: unknown,
+  defaultKid?: string,
+): PublicRsaJwk | null {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return null;
   }
-  return btoa(binary)
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
+  const obj = parsed as Record<string, unknown>;
+  if (
+    obj.kty !== "RSA" ||
+    typeof obj.n !== "string" ||
+    typeof obj.e !== "string" ||
+    !obj.n ||
+    !obj.e
+  ) {
+    return null;
+  }
+  const kid =
+    typeof obj.kid === "string" && obj.kid.trim() ? obj.kid.trim() : defaultKid;
+  if (!kid) return null;
+  return {
+    kty: "RSA",
+    use: "sig",
+    alg: "RS256",
+    kid,
+    n: obj.n,
+    e: obj.e,
+  };
 }
 
 /**
@@ -29,33 +51,13 @@ function extractPublicJwk(
   privateJwkJson: string | undefined | null,
 ): PublicRsaJwk | null {
   if (!privateJwkJson?.trim()) return null;
-  let parsed: Record<string, unknown>;
+  let parsed: unknown;
   try {
-    parsed = JSON.parse(privateJwkJson) as Record<string, unknown>;
+    parsed = JSON.parse(privateJwkJson);
   } catch {
     return null;
   }
-  if (
-    parsed.kty !== "RSA" ||
-    typeof parsed.n !== "string" ||
-    typeof parsed.e !== "string" ||
-    !parsed.n ||
-    !parsed.e
-  ) {
-    return null;
-  }
-  const kid =
-    typeof parsed.kid === "string" && parsed.kid.trim()
-      ? parsed.kid.trim()
-      : "harrhy-oidc-1";
-  return {
-    kty: "RSA",
-    use: "sig",
-    alg: "RS256",
-    kid,
-    n: parsed.n,
-    e: parsed.e,
-  };
+  return extractPublicJwkFromObject(parsed, "harrhy-oidc-1");
 }
 
 export function buildOidcDiscovery(origin: string) {
@@ -70,15 +72,40 @@ export function buildOidcDiscovery(origin: string) {
   };
 }
 
-export function buildJwksDocument(privateJwkJson: string | undefined | null): {
+export function buildJwksDocument(
+  privateJwkJson: string | undefined | null,
+  previousPublicJwksJson?: string | null,
+): {
   keys: PublicRsaJwk[];
 } {
-  const pub = extractPublicJwk(privateJwkJson);
-  return { keys: pub ? [pub] : [] };
+  const keys: PublicRsaJwk[] = [];
+  const seenKids = new Set<string>();
+  const active = extractPublicJwk(privateJwkJson);
+  if (active) {
+    keys.push(active);
+    seenKids.add(active.kid);
+  }
+  if (previousPublicJwksJson?.trim()) {
+    try {
+      const parsed = JSON.parse(previousPublicJwksJson);
+      if (Array.isArray(parsed)) {
+        for (const entry of parsed) {
+          const prev = extractPublicJwkFromObject(entry);
+          if (prev && !seenKids.has(prev.kid)) {
+            keys.push(prev);
+            seenKids.add(prev.kid);
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed previous JWKS JSON so active signing key stays served.
+    }
+  }
+  return { keys };
 }
 
 /**
- * Signs a short-lived RS256 OIDC JWT using WebCrypto SubtleCrypto for AWS STS
+ * Signs a short-lived RS256 OIDC JWT using `jose` for AWS STS
  * AssumeRoleWithWebIdentity (zero long-lived AWS credentials).
  */
 export async function signOidcJwt(
@@ -95,33 +122,21 @@ export async function signOidcJwt(
   if (!pub) {
     throw new Error("Invalid OIDC_SIGNING_JWK: expected RSA private JWK");
   }
-  const privateJwk = JSON.parse(privateJwkJson) as JsonWebKey;
-  const key = await crypto.subtle.importKey(
-    "jwk",
-    privateJwk,
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
+  const parsedJwk = JSON.parse(privateJwkJson) as JWK;
+  const { key_ops: _keyOps, ...sanitizedJwk } = parsedJwk;
+  const privateKey = await importJWK(sanitizedJwk, "RS256");
 
   const now = claims.nowSec ?? Math.floor(Date.now() / 1000);
   const ttl = Math.min(Math.max(claims.ttlSeconds ?? 300, 60), 900);
-  const header = { alg: "RS256", typ: "JWT", kid: pub.kid };
-  const payload = {
-    iss: claims.iss.replace(/\/+$/, ""),
-    sub: claims.sub,
-    aud: claims.aud,
-    iat: now,
-    nbf: now - 5,
-    exp: now + ttl,
-    jti: crypto.randomUUID(),
-  };
 
-  const signingInput = `${base64UrlEncode(JSON.stringify(header))}.${base64UrlEncode(JSON.stringify(payload))}`;
-  const sigBuf = await crypto.subtle.sign(
-    "RSASSA-PKCS1-v1_5",
-    key,
-    enc.encode(signingInput),
-  );
-  return `${signingInput}.${base64UrlEncode(new Uint8Array(sigBuf))}`;
+  return await new SignJWT({})
+    .setProtectedHeader({ alg: "RS256", typ: "JWT", kid: pub.kid })
+    .setIssuer(claims.iss.replace(/\/+$/, ""))
+    .setSubject(claims.sub)
+    .setAudience(claims.aud)
+    .setIssuedAt(now)
+    .setNotBefore(now - 5)
+    .setExpirationTime(now + ttl)
+    .setJti(crypto.randomUUID())
+    .sign(privateKey);
 }

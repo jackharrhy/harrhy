@@ -21,13 +21,16 @@ import {
   injectTelemetryBeacon,
 } from "./telemetry-enrichment.ts";
 
-import { HUB_DO_CLASSES } from "./orb-exports.gen.ts";
+import { AuthStoreOrbObject, HUB_DO_CLASSES } from "./orb-exports.gen.ts";
 import { AwsOrbObject } from "./orbs/aws/index.ts";
 
 export * from "./orb-exports.gen.ts";
 export { AwsOrbObject };
 
-installInspect([...HUB_DO_CLASSES, AwsOrbObject]);
+installInspect([
+  ...HUB_DO_CLASSES.filter((cls) => cls !== AuthStoreOrbObject),
+  AwsOrbObject,
+]);
 
 export default {
   async fetch(

@@ -1,3 +1,4 @@
+import { base64url } from "jose";
 import { Cookie } from "remix/headers/cookie";
 import { SetCookie } from "remix/headers/set-cookie";
 import type { PdsSession } from "./pds.ts";
@@ -70,17 +71,11 @@ export function isSafeRelativeRedirectPath(raw: string): boolean {
 }
 
 function toBase64Url(bytes: Uint8Array): string {
-  let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return base64url.encode(bytes);
 }
 
 function fromBase64Url(str: string): Uint8Array {
-  const padded = str.replace(/-/g, "+").replace(/_/g, "/");
-  const bin = atob(padded);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
+  return base64url.decode(str);
 }
 
 async function hmacKey(secret: string): Promise<CryptoKey> {
@@ -139,7 +134,7 @@ export async function unsealSession(
     const json = new TextDecoder().decode(fromBase64Url(payload));
     const parsed = JSON.parse(json) as SealedSessionBody;
     if (
-      (parsed?.typ !== undefined && parsed.typ !== "session") ||
+      parsed?.typ !== "session" ||
       !parsed?.session?.did ||
       !parsed.session.handle ||
       typeof parsed.exp !== "number" ||

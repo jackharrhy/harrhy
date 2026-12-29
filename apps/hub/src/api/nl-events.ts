@@ -114,10 +114,14 @@ export async function loadConsolidatedNlEvents(
   };
 }
 
+function sanitizeIcsLineValue(raw: string): string {
+  return raw.replace(/[\r\n]+/g, "");
+}
+
 function escapeIcsText(raw: string): string {
   return raw
     .replace(/\\/g, "\\\\")
-    .replace(/\r?\n/g, "\\n")
+    .replace(/\r\n|\r|\n/g, "\\n")
     .replace(/,/g, "\\,")
     .replace(/;/g, "\\;");
 }
@@ -150,7 +154,9 @@ export function renderEventsIcs(
     if (!dtstart) continue;
     const dtend = ev.end ? toIcsUtcStamp(ev.end) : null;
     lines.push("BEGIN:VEVENT");
-    lines.push(`UID:${escapeIcsText(ev.id)}@api.harrhy.xyz`);
+    lines.push(
+      `UID:${sanitizeIcsLineValue(escapeIcsText(ev.id))}@api.harrhy.xyz`,
+    );
     lines.push(`DTSTAMP:${dtstamp}`);
     lines.push(`DTSTART:${dtstart}`);
     if (dtend) lines.push(`DTEND:${dtend}`);
@@ -159,8 +165,10 @@ export function renderEventsIcs(
     if (ev.description) {
       lines.push(`DESCRIPTION:${escapeIcsText(ev.description)}`);
     }
-    if (ev.url) lines.push(`URL:${ev.url}`);
-    lines.push(`CATEGORIES:${ev.category.toUpperCase()},${ev.source}`);
+    if (ev.url) lines.push(`URL:${sanitizeIcsLineValue(ev.url)}`);
+    lines.push(
+      `CATEGORIES:${sanitizeIcsLineValue(ev.category.toUpperCase())},${sanitizeIcsLineValue(ev.source)}`,
+    );
     lines.push("END:VEVENT");
   }
   lines.push("END:VCALENDAR");

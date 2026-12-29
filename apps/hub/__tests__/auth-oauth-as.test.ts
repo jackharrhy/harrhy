@@ -16,6 +16,12 @@ import {
   sealMcpAccessToken,
   unsealMcpAccessToken,
 } from "../src/shared/oauth-as.ts";
+import { buildJwksDocument } from "../src/shared/oidc-issuer.ts";
+import {
+  buildSingletonOrbEvalTarget,
+  createCodeModeMcpHandler,
+} from "../src/shared/codemode-mcp.ts";
+import { HubOrbsRpcTarget } from "../src/routers/orbs-rpc.ts";
 
 const TEST_SECRET = "test-session-secret-0123456789abcdef";
 
@@ -670,4 +676,240 @@ test("Auth hardening: logout clears KV tokens and claimSubmit blocks missing inv
   );
   assert.equal(externalRes.status, 400);
   assert.match(await externalRes.text(), /Invalid handle/);
+});
+
+test("MCP OAuth 2.1 security: rejects empty resource, bounds request bodies, returns 401 on invalid_client, and serves 503 on empty JWKS", async () => {
+  const kv = createMemoryKv();
+  const alice: PdsSession = {
+    did: "did:plc:alice123",
+    handle: "alice.harrhy.xyz",
+    accessJwt: "",
+    refreshJwt: "",
+    pdsUrl: "https://pds.harrhy.xyz",
+    isLocal: true,
+    authMode: "oauth",
+  };
+  const router = makeRouter({ kv, session: alice });
+
+  // 1. Empty resource token fails closed when expectedResource is passed
+  const emptyResToken = await sealMcpAccessToken(
+    {
+      sub: alice.did,
+      handle: alice.handle,
+      client_id: "mcp_client1",
+      scope: "mcp",
+      resource: "",
+    },
+    TEST_SECRET,
+  );
+  assert.equal(
+    await unsealMcpAccessToken(
+      emptyResToken,
+      TEST_SECRET,
+      "https://siliconharbour.dev/mcp",
+    ),
+    null,
+  );
+
+  // Register a client
+  const redirectUri = "https://chatgpt.com/cb";
+  const regRes = await router.fetch(
+    new Request("https://auth.harrhy.xyz/oauth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        client_name: "Test",
+        redirect_uris: [redirectUri],
+      }),
+    }),
+  );
+  const { client_id: clientId } = (await regRes.json()) as {
+    client_id: string;
+  };
+  const verifier =
+    "verifier-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const challenge = await pkceS256(verifier);
+
+  // 2. GET /oauth/authorize without resource is rejected (400)
+  const noResUrl = new URL("https://auth.harrhy.xyz/oauth/authorize");
+  noResUrl.searchParams.set("response_type", "code");
+  noResUrl.searchParams.set("client_id", clientId);
+  noResUrl.searchParams.set("redirect_uri", redirectUri);
+  noResUrl.searchParams.set("code_challenge", challenge);
+  noResUrl.searchParams.set("code_challenge_method", "S256");
+  const noResAuth = await router.fetch(new Request(noResUrl));
+  assert.equal(noResAuth.status, 400);
+
+  // 3. Oversized bodies (>16 KiB) rejected with 413 on /oauth/token, /oauth/revoke, /oauth/authorize
+  const bigBody = `grant_type=authorization_code&pad=${"a".repeat(20_000)}`;
+  const bigToken = await router.fetch(
+    new Request("https://auth.harrhy.xyz/oauth/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: bigBody,
+    }),
+  );
+  assert.equal(bigToken.status, 413);
+
+  const bigRevoke = await router.fetch(
+    new Request("https://auth.harrhy.xyz/oauth/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: bigBody,
+    }),
+  );
+  assert.equal(bigRevoke.status, 413);
+
+  const bigAuthorize = await router.fetch(
+    new Request("https://auth.harrhy.xyz/oauth/authorize", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: bigBody,
+    }),
+  );
+  assert.equal(bigAuthorize.status, 413);
+
+  // 4. invalid_client in /oauth/token returns HTTP 401
+  const validAuthUrl = new URL(noResUrl);
+  validAuthUrl.searchParams.set("resource", "https://siliconharbour.dev/mcp");
+  const consentRes = await router.fetch(new Request(validAuthUrl));
+  const consent = (await consentRes.json()) as {
+    props: { csrfToken: string };
+  };
+  const approveRes = await router.fetch(
+    new Request("https://auth.harrhy.xyz/oauth/authorize", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        response_type: "code",
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+        resource: "https://siliconharbour.dev/mcp",
+        csrf_token: consent.props.csrfToken,
+        decision: "approve",
+      }).toString(),
+    }),
+  );
+  const code = new URL(approveRes.headers.get("Location")!).searchParams.get(
+    "code",
+  )!;
+  const wrongClientRes = await router.fetch(
+    new Request("https://auth.harrhy.xyz/oauth/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        client_id: "mcp_wrong_client",
+        redirect_uri: redirectUri,
+        code,
+        code_verifier: verifier,
+      }).toString(),
+    }),
+  );
+  assert.equal(wrongClientRes.status, 401);
+  assert.equal(
+    ((await wrongClientRes.json()) as { error: string }).error,
+    "invalid_client",
+  );
+
+  // 5. Empty JWKS returns 503 with Cache-Control: no-store
+  const jwksRes = await router.fetch(
+    new Request("https://auth.harrhy.xyz/.well-known/jwks.json"),
+  );
+  assert.equal(jwksRes.status, 503);
+  assert.equal(jwksRes.headers.get("Cache-Control"), "no-store");
+
+  // 6. buildJwksDocument supports previousPublicJwksJson rollover without leaking private fields
+  const multiJwks = buildJwksDocument(
+    JSON.stringify({
+      kty: "RSA",
+      n: "active-n",
+      e: "AQAB",
+      d: "secret",
+      kid: "k2",
+    }),
+    JSON.stringify([
+      { kty: "RSA", n: "prev-n", e: "AQAB", d: "also-secret", kid: "k1" },
+    ]),
+  );
+  assert.equal(multiJwks.keys.length, 2);
+  assert.equal(multiJwks.keys[0]?.kid, "k2");
+  assert.equal(multiJwks.keys[1]?.kid, "k1");
+  assert.equal(
+    "d" in (multiJwks.keys[0] as unknown as Record<string, unknown>),
+    false,
+  );
+  assert.equal(
+    "d" in (multiJwks.keys[1] as unknown as Record<string, unknown>),
+    false,
+  );
+});
+
+test("Code Mode MCP fails closed for public Orb ops, caps code at 32 KiB, and HubOrbsRpcTarget blocks AuthStoreOrbObject inspect", async () => {
+  // 1. Fail-closed public op filter: an orb with only non-public readOnly ops exposes ZERO ops to public callers
+  const target = await buildSingletonOrbEvalTarget(
+    { key: "privateOrb", nodeId: "do:PrivateOrb", label: "Private Orb" },
+    {
+      describe: () => ({
+        id: "private",
+        operations: [
+          {
+            name: "readSecrets",
+            kind: "query",
+            readOnly: true,
+            description: "Operator-only read",
+            inputSchema: { type: "object", properties: {} },
+          },
+        ],
+      }),
+      invoke: async () => ({ secret: true }),
+    },
+    { mode: "public" },
+  );
+  assert.ok(target);
+  assert.equal(target.manifest.operations.length, 0);
+
+  // 2. Code Mode execute rejects code > 32 KiB
+  const handler = createCodeModeMcpHandler({
+    serverName: "test",
+    origin: "https://api.harrhy.xyz",
+    catalogSeed: "v1",
+  });
+  const bigCodeRes = await handler.fetch(
+    new Request("https://api.harrhy.xyz/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "execute",
+          arguments: { code: " ".repeat(32_769) },
+        },
+      }),
+    }),
+  );
+  assert.equal(bigCodeRes.status, 200);
+  const raw = await bigCodeRes.text();
+  assert.match(raw, /32768|Too big|invalid/i);
+
+  // 3. HubOrbsRpcTarget.inspect blocks do:AuthStoreOrbObject
+  const rpcTarget = new HubOrbsRpcTarget({ env: {} } as never, {
+    did: "did:plc:jack",
+    handle: "jack.harrhy.xyz",
+    channel: "cli",
+  });
+  await assert.rejects(
+    () =>
+      rpcTarget.inspect("do:AuthStoreOrbObject", "default", {
+        kind: "summary",
+      }),
+    /not inspectable/i,
+  );
 });

@@ -1,3 +1,5 @@
+import { AwsClient } from "@harrhy/orbit/aws4fetch";
+import { z } from "@harrhy/orbit";
 import type { FeedFetch } from "../../shared/feed-fetch.ts";
 
 export interface AwsCredentials {
@@ -46,119 +48,113 @@ const CLOUDWATCH_HOST = "monitoring.us-east-1.amazonaws.com";
 const CLOUDWATCH_ENDPOINT = `https://${CLOUDWATCH_HOST}/`;
 const REGION = "us-east-1";
 const SERVICE = "monitoring";
+const MAX_LIST_METRICS_PAGES = 20;
+const STATS_CONCURRENCY = 5;
+const LOOKBACK_MS = 24 * 60 * 60 * 1000;
 
-const enc = new TextEncoder();
+const stsAssumeRoleJsonSchema = z.object({
+  AssumeRoleWithWebIdentityResponse: z.object({
+    AssumeRoleWithWebIdentityResult: z.object({
+      Credentials: z.object({
+        AccessKeyId: z.string().min(1),
+        SecretAccessKey: z.string().min(1),
+        SessionToken: z.string().min(1),
+      }),
+    }),
+  }),
+});
 
-function toHex(buf: ArrayBuffer | Uint8Array): string {
-  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  let out = "";
-  for (let i = 0; i < bytes.length; i += 1) {
-    out += bytes[i]!.toString(16).padStart(2, "0");
-  }
-  return out;
+const cwListMetricsJsonSchema = z.object({
+  ListMetricsResponse: z.object({
+    ListMetricsResult: z.object({
+      Metrics: z
+        .array(
+          z.object({
+            Dimensions: z
+              .array(
+                z.object({
+                  Name: z.string(),
+                  Value: z.string(),
+                }),
+              )
+              .optional()
+              .default([]),
+          }),
+        )
+        .optional()
+        .default([]),
+      NextToken: z.string().nullable().optional(),
+    }),
+  }),
+});
+
+const cwGetMetricStatisticsJsonSchema = z.object({
+  GetMetricStatisticsResponse: z.object({
+    GetMetricStatisticsResult: z.object({
+      Datapoints: z
+        .array(
+          z.object({
+            Timestamp: z.union([z.number(), z.string()]),
+            Maximum: z.number().optional(),
+          }),
+        )
+        .optional()
+        .default([]),
+    }),
+  }),
+});
+
+function formatAmzDateTime(now: Date): string {
+  return now.toISOString().replace(/[:-]|\.\d{3}/g, "");
 }
 
-async function sha256Hex(data: string): Promise<string> {
-  return toHex(await crypto.subtle.digest("SHA-256", enc.encode(data)));
-}
-
-async function hmacSha256(
-  key: ArrayBuffer | Uint8Array,
-  data: string,
-): Promise<ArrayBuffer> {
-  const rawKey = key instanceof Uint8Array ? new Uint8Array(key) : key;
-  const cryptoKey = await crypto.subtle.importKey(
-    "raw",
-    rawKey,
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
+async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (next < items.length) {
+        const idx = next++;
+        results[idx] = await worker(items[idx]!);
+      }
+    },
   );
-  return crypto.subtle.sign("HMAC", cryptoKey, enc.encode(data));
-}
-
-async function deriveSigningKey(
-  secretAccessKey: string,
-  dateStamp: string,
-  region: string,
-  service: string,
-): Promise<ArrayBuffer> {
-  const kDate = await hmacSha256(
-    enc.encode(`AWS4${secretAccessKey}`),
-    dateStamp,
-  );
-  const kRegion = await hmacSha256(kDate, region);
-  const kService = await hmacSha256(kRegion, service);
-  return hmacSha256(kService, "aws4_request");
-}
-
-function formatAmzDate(now: Date): { amzDate: string; dateStamp: string } {
-  const iso = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
-  return { amzDate: iso, dateStamp: iso.slice(0, 8) };
+  await Promise.all(workers);
+  return results;
 }
 
 /**
  * Signs and executes a CloudWatch Query API POST request in us-east-1 using
- * WebCrypto SubtleCrypto SigV4 (zero AWS SDK dependencies).
+ * `aws4fetch` (`AwsClient.sign`) and requesting JSON (`Accept: application/json`).
  */
-async function signedCloudWatchQuery(
-  creds: AwsCredentials,
+async function signedCloudWatchQueryJson(
+  aws: AwsClient,
   params: URLSearchParams,
   fetchFn: FeedFetch = fetch,
   now = new Date(),
-): Promise<string> {
+): Promise<unknown> {
   const body = params.toString();
-  const { amzDate, dateStamp } = formatAmzDate(now);
-  const payloadHash = await sha256Hex(body);
-  const contentType = "application/x-www-form-urlencoded; charset=utf-8";
-
-  const canonicalHeaders =
-    `content-type:${contentType}\n` +
-    `host:${CLOUDWATCH_HOST}\n` +
-    `x-amz-date:${amzDate}\n` +
-    (creds.sessionToken ? `x-amz-security-token:${creds.sessionToken}\n` : "");
-  const signedHeaders = creds.sessionToken
-    ? "content-type;host;x-amz-date;x-amz-security-token"
-    : "content-type;host;x-amz-date";
-
-  const canonicalRequest = [
-    "POST",
-    "/",
-    "",
-    canonicalHeaders,
-    signedHeaders,
-    payloadHash,
-  ].join("\n");
-
-  const credentialScope = `${dateStamp}/${REGION}/${SERVICE}/aws4_request`;
-  const stringToSign = [
-    "AWS4-HMAC-SHA256",
-    amzDate,
-    credentialScope,
-    await sha256Hex(canonicalRequest),
-  ].join("\n");
-
-  const signingKey = await deriveSigningKey(
-    creds.secretAccessKey,
-    dateStamp,
-    REGION,
-    SERVICE,
-  );
-  const signature = toHex(await hmacSha256(signingKey, stringToSign));
-  const authorization =
-    `AWS4-HMAC-SHA256 Credential=${creds.accessKeyId}/${credentialScope}, ` +
-    `SignedHeaders=${signedHeaders}, Signature=${signature}`;
-
-  const res = await fetchFn(CLOUDWATCH_ENDPOINT, {
+  const signed = await aws.sign(CLOUDWATCH_ENDPOINT, {
     method: "POST",
     headers: {
-      "Content-Type": contentType,
-      "X-Amz-Date": amzDate,
-      ...(creds.sessionToken
-        ? { "X-Amz-Security-Token": creds.sessionToken }
-        : {}),
-      Authorization: authorization,
+      "Content-Type": "application/x-www-form-urlencoded; charset=utf-8",
+      Accept: "application/json",
     },
+    body,
+    aws: {
+      datetime: formatAmzDateTime(now),
+    },
+  });
+
+  const res = await fetchFn(signed.url, {
+    method: signed.method,
+    headers: signed.headers,
     body,
     signal: AbortSignal.timeout(8000),
   });
@@ -168,7 +164,13 @@ async function signedCloudWatchQuery(
       `CloudWatch ${params.get("Action") ?? "query"} failed (${res.status}): ${text.slice(0, 300)}`,
     );
   }
-  return text;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new Error(
+      `CloudWatch ${params.get("Action") ?? "query"} returned invalid JSON`,
+    );
+  }
 }
 
 /**
@@ -196,48 +198,57 @@ export async function assumeAwsRoleWithWebIdentity(
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded; charset=utf-8",
+      Accept: "application/json",
     },
     body: params.toString(),
     signal: AbortSignal.timeout(8000),
   });
-  const xml = await res.text();
+  const text = await res.text();
   if (!res.ok) {
     throw new Error(
-      `STS AssumeRoleWithWebIdentity failed (${res.status}): ${xml.slice(0, 300)}`,
+      `STS AssumeRoleWithWebIdentity failed (${res.status}): ${text.slice(0, 300)}`,
     );
   }
-  const accessKeyId = xml.match(/<AccessKeyId>([^<]+)<\/AccessKeyId>/)?.[1];
-  const secretAccessKey = xml.match(
-    /<SecretAccessKey>([^<]+)<\/SecretAccessKey>/,
-  )?.[1];
-  const sessionToken = xml.match(/<SessionToken>([^<]+)<\/SessionToken>/)?.[1];
-  if (!accessKeyId || !secretAccessKey || !sessionToken) {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new Error("STS AssumeRoleWithWebIdentity returned invalid JSON");
+  }
+  const parsed = stsAssumeRoleJsonSchema.safeParse(raw);
+  if (!parsed.success) {
     throw new Error(
       "STS AssumeRoleWithWebIdentity returned incomplete credentials",
     );
   }
-  return { accessKeyId, secretAccessKey, sessionToken };
+  const creds =
+    parsed.data.AssumeRoleWithWebIdentityResponse
+      .AssumeRoleWithWebIdentityResult.Credentials;
+  return {
+    accessKeyId: creds.AccessKeyId,
+    secretAccessKey: creds.SecretAccessKey,
+    sessionToken: creds.SessionToken,
+  };
 }
 
-export function parseListMetricsXml(xml: string): AwsBillingMetricDim[] {
-  const out: AwsBillingMetricDim[] = [];
-  const metricsBlock = xml.match(/<Metrics>([\s\S]*?)<\/Metrics>/)?.[1] ?? "";
-  const memberRe = /<member>([\s\S]*?)<\/member>/g;
-  // Extract top-level Metric members by matching <Dimensions> blocks inside <Metrics>
-  const dimBlockRe = /<Dimensions>([\s\S]*?)<\/Dimensions>/g;
-  let dm: RegExpExecArray | null;
-  while ((dm = dimBlockRe.exec(metricsBlock)) !== null) {
+export function parseListMetricsJson(raw: unknown): {
+  metrics: AwsBillingMetricDim[];
+  nextToken: string | null;
+} {
+  const parsed = cwListMetricsJsonSchema.parse(raw);
+  const result = parsed.ListMetricsResponse.ListMetricsResult;
+  const metrics: AwsBillingMetricDim[] = [];
+
+  for (const metric of result.Metrics) {
     const dims = new Map<string, string>();
-    let m: RegExpExecArray | null;
-    memberRe.lastIndex = 0;
-    while ((m = memberRe.exec(dm[1]!)) !== null) {
-      const name = m[1]!.match(/<Name>([^<]+)<\/Name>/)?.[1]?.trim();
-      const value = m[1]!.match(/<Value>([^<]+)<\/Value>/)?.[1]?.trim();
+    for (const d of metric.Dimensions) {
+      const name = d.Name.trim();
+      const value = d.Value.trim();
       if (name && value) dims.set(name, value);
     }
     const currency = dims.get("Currency");
     if (!currency) continue;
-    out.push({
+    metrics.push({
       currency,
       ...(dims.get("LinkedAccount")
         ? { linkedAccount: dims.get("LinkedAccount") }
@@ -247,57 +258,115 @@ export function parseListMetricsXml(xml: string): AwsBillingMetricDim[] {
         : {}),
     });
   }
-  return out;
+
+  const nextToken = result.NextToken?.trim() || null;
+  return { metrics, nextToken };
 }
 
-export function parseGetMetricStatisticsXml(
-  xml: string,
+function parseDatapointTimestamp(raw: number | string): {
+  ms: number;
+  iso: string;
+} | null {
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw)) return null;
+    const ms = raw < 1e12 ? Math.round(raw * 1000) : Math.round(raw);
+    return { ms, iso: new Date(ms).toISOString() };
+  }
+  const ms = Date.parse(raw);
+  if (!Number.isFinite(ms)) return null;
+  return { ms, iso: raw };
+}
+
+export function parseGetMetricStatisticsJson(
+  raw: unknown,
+  minTimestampMs?: number,
 ): { maximum: number; timestamp: string } | null {
-  const dpBlock = xml.match(/<Datapoints>([\s\S]*?)<\/Datapoints>/)?.[1] ?? "";
-  const memberRe = /<member>([\s\S]*?)<\/member>/g;
-  let latest: { maximum: number; timestamp: string } | null = null;
-  let m: RegExpExecArray | null;
-  while ((m = memberRe.exec(dpBlock)) !== null) {
-    const maxRaw = m[1]!.match(/<Maximum>([^<]+)<\/Maximum>/)?.[1]?.trim();
-    const ts = m[1]!.match(/<Timestamp>([^<]+)<\/Timestamp>/)?.[1]?.trim();
-    if (!maxRaw || !ts) continue;
-    const maximum = Number(maxRaw);
-    if (!Number.isFinite(maximum)) continue;
-    if (!latest || ts > latest.timestamp) {
-      latest = { maximum, timestamp: ts };
+  const parsed = cwGetMetricStatisticsJsonSchema.parse(raw);
+  const datapoints =
+    parsed.GetMetricStatisticsResponse.GetMetricStatisticsResult.Datapoints;
+
+  let latest: { maximum: number; timestamp: string; ms: number } | null = null;
+  for (const dp of datapoints) {
+    if (typeof dp.Maximum !== "number" || !Number.isFinite(dp.Maximum)) {
+      continue;
+    }
+    const ts = parseDatapointTimestamp(dp.Timestamp);
+    if (!ts) continue;
+    if (minTimestampMs !== undefined && ts.ms < minTimestampMs) {
+      continue;
+    }
+    if (!latest || ts.ms > latest.ms) {
+      latest = { maximum: dp.Maximum, timestamp: ts.iso, ms: ts.ms };
     }
   }
-  return latest;
+  return latest
+    ? { maximum: latest.maximum, timestamp: latest.timestamp }
+    : null;
 }
 
 /**
- * Discovers all active AWS/Billing EstimatedCharges dimensions via free ListMetrics,
- * then queries each via free GetMetricStatistics (never paid GetMetricData or Cost Explorer).
+ * Discovers all active AWS/Billing EstimatedCharges dimensions via free ListMetrics
+ * (following `NextToken` pagination), filters out `(LinkedAccount, ServiceName)`
+ * cross-product metrics, then queries each via free GetMetricStatistics with
+ * bounded concurrency (never paid GetMetricData or Cost Explorer).
  */
 export async function fetchAwsBillingSnapshot(
   creds: AwsCredentials,
   fetchFn: FeedFetch = fetch,
   now = new Date(),
 ): Promise<AwsBillingSnapshot> {
-  const listParams = new URLSearchParams({
-    Action: "ListMetrics",
-    Version: "2010-08-01",
-    Namespace: "AWS/Billing",
-    MetricName: "EstimatedCharges",
+  const aws = new AwsClient({
+    accessKeyId: creds.accessKeyId,
+    secretAccessKey: creds.secretAccessKey,
+    sessionToken: creds.sessionToken,
+    region: REGION,
+    service: SERVICE,
   });
-  const listXml = await signedCloudWatchQuery(creds, listParams, fetchFn, now);
-  const discovered = parseListMetricsXml(listXml);
 
+  const discovered: AwsBillingMetricDim[] = [];
+  let nextToken: string | null = null;
+  for (let page = 0; page < MAX_LIST_METRICS_PAGES; page += 1) {
+    const listParams = new URLSearchParams({
+      Action: "ListMetrics",
+      Version: "2010-08-01",
+      Namespace: "AWS/Billing",
+      MetricName: "EstimatedCharges",
+    });
+    if (nextToken) {
+      listParams.set("NextToken", nextToken);
+    }
+    const listJson = await signedCloudWatchQueryJson(
+      aws,
+      listParams,
+      fetchFn,
+      now,
+    );
+    const parsedPage = parseListMetricsJson(listJson);
+    discovered.push(...parsedPage.metrics);
+    nextToken = parsedPage.nextToken;
+    if (!nextToken) break;
+  }
+
+  // Filter out (LinkedAccount && ServiceName) cross-product metrics before GetMetricStatistics.
+  const targetDims = discovered.filter(
+    (dim) => !(dim.linkedAccount && dim.serviceName),
+  );
+
+  // Clamp StartTime to start of current UTC month so Dec 31 datapoints never poison Jan 1.
+  const startOfUtcMonthMs = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    1,
+    0,
+    0,
+    0,
+    0,
+  );
+  const startMs = Math.max(now.getTime() - LOOKBACK_MS, startOfUtcMonthMs);
+  const startTime = new Date(startMs).toISOString();
   const endTime = now.toISOString();
-  const startTime = new Date(now.getTime() - 12 * 60 * 60 * 1000).toISOString();
 
-  const readings: AwsBillingReading[] = [];
-  let totalUsd = 0;
-  let hasAggregateTotal = false;
-  const byAccount: Record<string, number> = {};
-  const byService: Record<string, number> = {};
-
-  for (const dim of discovered) {
+  const queried = await mapLimit(targetDims, STATS_CONCURRENCY, async (dim) => {
     const statsParams = new URLSearchParams({
       Action: "GetMetricStatistics",
       Version: "2010-08-01",
@@ -318,15 +387,25 @@ export async function fetchAwsBillingSnapshot(
     if (dim.linkedAccount) addDim("LinkedAccount", dim.linkedAccount);
     if (dim.serviceName) addDim("ServiceName", dim.serviceName);
 
-    const statsXml = await signedCloudWatchQuery(
-      creds,
+    const statsJson = await signedCloudWatchQueryJson(
+      aws,
       statsParams,
       fetchFn,
       now,
     );
-    const point = parseGetMetricStatisticsXml(statsXml);
-    if (!point) continue;
+    const point = parseGetMetricStatisticsJson(statsJson, startOfUtcMonthMs);
+    return point ? { dim, point } : null;
+  });
 
+  const readings: AwsBillingReading[] = [];
+  let totalUsd = 0;
+  let hasAggregateTotal = false;
+  const byAccount: Record<string, number> = {};
+  const byService: Record<string, number> = {};
+
+  for (const item of queried) {
+    if (!item) continue;
+    const { dim, point } = item;
     const linkedAccount = dim.linkedAccount ?? "total";
     const serviceName = dim.serviceName ?? "total";
     readings.push({

@@ -20,6 +20,8 @@ import { ORB_CATALOG, type OrbCatalogEntry } from "@harrhy/spec/catalog";
 import { PLOW_SOURCES } from "../plow/sources.ts";
 import { KNOWN_SITE_IDS } from "../shared/sites.ts";
 
+const DEFAULT_RPC_EVAL_MAX_ORB_CALLS = 100;
+
 export interface OrbApiStub {
   inspect(q: InspectQuery): Promise<unknown>;
   describeOrb?(instance?: string): Promise<OrbManifest>;
@@ -312,6 +314,9 @@ export class HubOrbsRpcTarget extends RpcTarget {
   ): Promise<unknown> {
     const entry = resolveHubOrbEntry(orbRef);
     if (!entry) throw new Error(`Unknown orb: ${orbRef}`);
+    if (entry.nodeId === "do:AuthStoreOrbObject") {
+      throw new OrbAuthError("secret store tables are not inspectable via RPC");
+    }
     const canonical = await resolveAllowedInstance(entry, instance, this.#hub);
     if (!canonical) {
       throw new Error(
@@ -376,7 +381,11 @@ export class HubOrbsRpcTarget extends RpcTarget {
 
   async eval(code: string, options?: OrbEvalOptions): Promise<OrbEvalResult> {
     const targets = await buildHubOrbEvalTargets(this.#hub, this.#principal);
-    return await evalOrbsScript(code, targets, options);
+    const effectiveOptions: OrbEvalOptions = {
+      ...options,
+      maxOrbCalls: options?.maxOrbCalls ?? DEFAULT_RPC_EVAL_MAX_ORB_CALLS,
+    };
+    return await evalOrbsScript(code, targets, effectiveOptions);
   }
 }
 

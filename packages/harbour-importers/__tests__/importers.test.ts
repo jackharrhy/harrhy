@@ -18,6 +18,8 @@ import {
   withImporterFetch,
 } from "../src/index.ts";
 import { mapLumaEvents, parseLumaPage } from "../src/events/luma-events.ts";
+import { selectCandidateCbsUrls } from "../src/jobs/custom/canadian-blood-services.ts";
+import { parseRssItems } from "../src/news/rss.ts";
 
 test("assertPublicUrl rejects loopback, private IPs, and non-http protocols", () => {
   assert.equal(
@@ -219,4 +221,55 @@ test("event and news registries expose importers and Luma formats America/St_Joh
   assert.equal(mapped[0]?.startTime, "19:00");
   assert.equal(mapped[0]?.endTime, "21:00");
   assert.equal(htmlToText("<p>Hello&nbsp;<strong>NL</strong></p>"), "Hello NL");
+});
+
+test("htmlToText preserves decoded angle-bracket text and handles invalid numeric entities", () => {
+  assert.equal(
+    htmlToText("<p>Use Array&lt;string&gt; and Map&lt;K, V&gt;</p>"),
+    "Use Array<string> and Map<K, V>",
+  );
+  assert.doesNotThrow(() =>
+    htmlToText("<p>Bad entity &#99999999; and &#x110000; ok</p>"),
+  );
+  assert.match(
+    htmlToText("<ul><li>First</li><li>Second</li></ul>"),
+    /- First\n- Second/,
+  );
+});
+
+test("parseRssItems decodes XML-escaped HTML in description and non-BMP entities", () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><item>
+  <title>Launch &#x1F680; &amp; Update &#99999999;</title>
+  <link>https://example.com/post?a=1&amp;b=2</link>
+  <description>&lt;p&gt;Hello &lt;strong&gt;world&lt;/strong&gt; &amp;amp; friends&lt;/p&gt;</description>
+</item></channel></rss>`;
+  const items = parseRssItems(xml, "description");
+  assert.equal(items.length, 1);
+  assert.ok(items[0]?.title.includes("🚀"));
+  assert.equal(items[0]?.url, "https://example.com/post?a=1&b=2");
+  assert.equal(items[0]?.excerpt, "Hello world & friends");
+});
+
+test("selectCandidateCbsUrls prioritizes NL, skips other provinces, and caps detail fetches", () => {
+  const urls = [
+    ...Array.from(
+      { length: 60 },
+      (_, i) =>
+        `https://careers.blood.ca/job/Ottawa-Nurse-ON-K1B-4S5/${1000 + i}/`,
+    ),
+    "https://careers.blood.ca/job/St-Johns-Analyst-NL-A1B-1C2/2001/",
+    ...Array.from(
+      { length: 50 },
+      (_, i) =>
+        `https://careers.blood.ca/job/Remote-Developer-Canada/${3000 + i}/`,
+    ),
+  ];
+  const selected = selectCandidateCbsUrls(urls, 40);
+  assert.equal(selected.length, 40);
+  assert.equal(
+    selected[0],
+    "https://careers.blood.ca/job/St-Johns-Analyst-NL-A1B-1C2/2001/",
+  );
+  assert.ok(selected.every((u) => !u.includes("-ON-")));
 });

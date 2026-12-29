@@ -2,6 +2,35 @@
  * Shared text normalization for Harbour importers.
  */
 
+import { decodeHTML } from "entities";
+import { parseHTML } from "linkedom";
+
+const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "META"]);
+
+const BLOCK_TAGS = new Set([
+  "P",
+  "DIV",
+  "SECTION",
+  "ARTICLE",
+  "HEADER",
+  "FOOTER",
+  "ASIDE",
+  "MAIN",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "UL",
+  "OL",
+  "LI",
+  "BLOCKQUOTE",
+  "PRE",
+  "TABLE",
+  "TR",
+]);
+
 export function normalizeTextForDisplay(text: string): string {
   return text
     .replace(/\r\n?/g, "\n")
@@ -16,56 +45,44 @@ export function normalizeTextForDisplay(text: string): string {
     .trim();
 }
 
-function decodeHtmlEntities(text: string): string {
-  const namedEntityMap: Record<string, string> = {
-    nbsp: " ",
-    amp: "&",
-    lt: "<",
-    gt: ">",
-    quot: '"',
-    apos: "'",
-    rsquo: "'",
-    lsquo: "'",
-    rdquo: '"',
-    ldquo: '"',
-    ndash: "-",
-    mdash: "-",
-    hellip: "...",
-  };
+export function decodeHtmlEntities(text: string): string {
+  return decodeHTML(text);
+}
 
-  return text
-    .replace(/&([a-zA-Z][a-zA-Z0-9]+);/g, (_, entity: string) => {
-      const normalized = entity.toLowerCase();
-      return namedEntityMap[normalized] ?? `&${entity};`;
-    })
-    .replace(/&#(\d+);/g, (_, decimal: string) => {
-      const codePoint = Number.parseInt(decimal, 10);
-      if (!Number.isFinite(codePoint)) return _;
-      return String.fromCodePoint(codePoint);
-    })
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => {
-      const codePoint = Number.parseInt(hex, 16);
-      if (!Number.isFinite(codePoint)) return _;
-      return String.fromCodePoint(codePoint);
-    });
+function collectNodeText(node: Node, out: string[]): void {
+  if (node.nodeType === 3) {
+    out.push(node.nodeValue ?? "");
+    return;
+  }
+  if (node.nodeType !== 1) return;
+  const el = node as Element;
+  const tag = el.tagName.toUpperCase();
+  if (SKIP_TAGS.has(tag)) return;
+  if (tag === "BR") {
+    out.push("\n");
+    return;
+  }
+  if (tag === "LI") {
+    out.push("- ");
+  }
+  for (const child of el.childNodes) {
+    collectNodeText(child, out);
+  }
+  if (BLOCK_TAGS.has(tag)) {
+    out.push("\n");
+  }
 }
 
 export function htmlToText(html: string): string {
-  const decodedHtml = decodeHtmlEntities(html);
-
-  const withBreaks = decodedHtml
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/<meta[^>]*>/gi, "")
-    .replace(/<\s*br\s*\/?\s*>/gi, "\n")
-    .replace(
-      /<\s*\/\s*(p|div|section|article|header|footer|aside|main|h1|h2|h3|h4|h5|h6|ul|ol|li|blockquote|pre|table|tr)\s*>/gi,
-      "\n",
-    )
-    .replace(/<\s*li[^>]*>/gi, "- ")
-    .replace(/<[^>]+>/g, "");
-
-  const decodedText = decodeHtmlEntities(withBreaks);
-
-  return normalizeTextForDisplay(decodedText);
+  if (!html) return "";
+  const { document } = parseHTML(
+    `<!doctype html><html><body>${html}</body></html>`,
+  );
+  const out: string[] = [];
+  if (document.body) {
+    for (const child of document.body.childNodes) {
+      collectNodeText(child, out);
+    }
+  }
+  return normalizeTextForDisplay(out.join(""));
 }

@@ -22,6 +22,48 @@ import {
 
 const SITEMAP_URL = "https://careers.blood.ca/sitemap.xml";
 const JOB_URL_REGEX = /^https:\/\/careers\.blood\.ca\/job\//;
+const MAX_DETAIL_PAGES = 40;
+
+const NL_URL_HINT =
+  /(?:^|[-/])(nl|newfoundland|st[.-]?john|mount[.-]?pearl|paradise|gander|corner[.-]?brook|a1[a-z])(?=[-/]|$)/i;
+const OTHER_PROVINCE_HINT =
+  /-(?:ab|bc|mb|nb|ns|nt|nu|on|pe|qc|sk|yt)(?:-[a-z]\d[a-z]|\/|$)/i;
+const MULTI_OR_REMOTE_HINT =
+  /(?:^|[-/])(remote|virtual|canada|multiple|national|hybrid)(?=[-/]|$)/i;
+
+/**
+ * Pre-filter and prioritize CBS sitemap URLs before fetching detail pages:
+ * 1. Explicit NL / St. John's URLs first.
+ * 2. Ambiguous or remote/multi-location URLs next.
+ * 3. Skip URLs that explicitly target another Canadian province (e.g. `-ON-`, `-BC-`),
+ *    and cap total detail-page fetches to `MAX_DETAIL_PAGES` per run.
+ */
+export function selectCandidateCbsUrls(
+  urls: readonly string[],
+  maxPages = MAX_DETAIL_PAGES,
+): string[] {
+  const nlPriority: string[] = [];
+  const ambiguous: string[] = [];
+
+  for (const url of urls) {
+    let pathname: string;
+    try {
+      pathname = new URL(url).pathname;
+    } catch {
+      continue;
+    }
+    if (NL_URL_HINT.test(pathname)) {
+      nlPriority.push(url);
+    } else if (
+      !OTHER_PROVINCE_HINT.test(pathname) ||
+      MULTI_OR_REMOTE_HINT.test(pathname)
+    ) {
+      ambiguous.push(url);
+    }
+  }
+
+  return [...nlPriority, ...ambiguous].slice(0, maxPages);
+}
 
 /**
  * Extract all job URLs from the CBS sitemap.
@@ -139,8 +181,9 @@ function formatLocations(
 export async function scrapeCanadianBloodServices(
   _careersUrl: string = SITEMAP_URL,
 ): Promise<FetchedJob[]> {
-  // Step 1: get all job URLs from the sitemap
-  const jobUrls = await fetchJobUrls();
+  // Step 1: get job URLs from the sitemap, pre-filter out other provinces, and cap per run
+  const allJobUrls = await fetchJobUrls();
+  const jobUrls = selectCandidateCbsUrls(allJobUrls, MAX_DETAIL_PAGES);
 
   const results: FetchedJob[] = [];
 

@@ -435,48 +435,50 @@ export async function createAwsStore(
         }
       };
 
-      upsertReading("total", "total", "USD", billing.totalUsd);
-      for (const r of billing.readings) {
-        upsertReading(
-          r.linkedAccount,
-          r.serviceName,
-          r.currency,
-          r.estimatedUsd,
-        );
-      }
-
-      spike = evaluateAwsBillingSpike(
-        billing.totalUsd,
-        prev24hRow?.estimated_usd ?? null,
-        prevSnap.totalUsd,
-      );
-
-      if (spike.triggered && spike.reason) {
-        const lastAlert = db
-          .select()
-          .from(awsSpendAlerts)
-          .orderBy(desc(awsSpendAlerts.alerted_at))
-          .limit(1)
-          .get();
-        const cooldownOk =
-          !lastAlert || now - lastAlert.alerted_at >= ALERT_COOLDOWN_MS;
-        if (cooldownOk) {
-          emailSent = await sendAlertEmail(
-            spike.reason,
-            billing.totalUsd,
-            billing,
+      if (billing.readings.length > 0) {
+        upsertReading("total", "total", "USD", billing.totalUsd);
+        for (const r of billing.readings) {
+          upsertReading(
+            r.linkedAccount,
+            r.serviceName,
+            r.currency,
+            r.estimatedUsd,
           );
         }
-        db.insert(awsSpendAlerts)
-          .values({
-            alerted_at: now,
-            month: currentMonth,
-            total_usd: billing.totalUsd,
-            delta_24h_usd: spike.delta24hUsd,
-            reason: spike.reason,
-            email_sent: emailSent ? 1 : 0,
-          })
-          .run();
+
+        spike = evaluateAwsBillingSpike(
+          billing.totalUsd,
+          prev24hRow?.estimated_usd ?? null,
+          prevSnap.totalUsd,
+        );
+
+        if (spike.triggered && spike.reason) {
+          const lastAlert = db
+            .select()
+            .from(awsSpendAlerts)
+            .orderBy(desc(awsSpendAlerts.alerted_at))
+            .limit(1)
+            .get();
+          const cooldownOk =
+            !lastAlert || now - lastAlert.alerted_at >= ALERT_COOLDOWN_MS;
+          if (cooldownOk) {
+            emailSent = await sendAlertEmail(
+              spike.reason,
+              billing.totalUsd,
+              billing,
+            );
+          }
+          db.insert(awsSpendAlerts)
+            .values({
+              alerted_at: now,
+              month: currentMonth,
+              total_usd: billing.totalUsd,
+              delta_24h_usd: spike.delta24hUsd,
+              reason: spike.reason,
+              email_sent: emailSent ? 1 : 0,
+            })
+            .run();
+        }
       }
     }
 
