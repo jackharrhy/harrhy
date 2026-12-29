@@ -317,7 +317,7 @@ locals {
       zone     = "jackharrhy.dev"
       name     = "mail.jackharrhy.dev"
       type     = "MX"
-      content  = "feedback-smtp.us-east-1.amazonaws.com"
+      content  = "feedback-smtp.us-east-1.amazonses.com"
       priority = 10
       ttl      = 14400
     }
@@ -332,7 +332,7 @@ locals {
       zone     = "jackharrhy.dev"
       name     = "send.resend.jackharrhy.dev"
       type     = "MX"
-      content  = "feedback-smtp.us-east-1.amazonaws.com"
+      content  = "feedback-smtp.us-east-1.amazonses.com"
       priority = 10
       ttl      = 300
     }
@@ -439,7 +439,7 @@ locals {
       zone     = "siliconharbour.dev"
       name     = "mail.siliconharbour.dev"
       type     = "MX"
-      content  = "feedback-smtp.us-east-1.amazonaws.com"
+      content  = "feedback-smtp.us-east-1.amazonses.com"
       priority = 10
       ttl      = 14400
     }
