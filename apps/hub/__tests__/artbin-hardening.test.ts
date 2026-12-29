@@ -270,18 +270,23 @@ test("assetContent & media enforce DB MIME over bogus S3 text/plain, prevent MIM
     assert.equal(res.headers.get("Content-Disposition"), null);
   }
 
-  // ETag 304 and HEAD on /api/assets/:id/content
+  // ETag 304 (including weak ETag and comma-separated list per RFC 9110) and HEAD on /api/assets/:id/content
   const contentRes = await router.fetch(
     new Request(`https://artbin.harrhy.xyz/api/assets/${wavFile.id}/content`),
   );
   const etag = contentRes.headers.get("ETag")!;
   assert.ok(etag);
-  const notMod = await router.fetch(
-    new Request(`https://artbin.harrhy.xyz/api/assets/${wavFile.id}/content`, {
-      headers: { "If-None-Match": etag },
-    }),
-  );
-  assert.equal(notMod.status, 304);
+  for (const ifNoneMatch of [etag, `W/${etag}`, `"other", ${etag}`]) {
+    const notMod = await router.fetch(
+      new Request(
+        `https://artbin.harrhy.xyz/api/assets/${wavFile.id}/content`,
+        {
+          headers: { "If-None-Match": ifNoneMatch },
+        },
+      ),
+    );
+    assert.equal(notMod.status, 304);
+  }
 
   const headRes = await router.fetch(
     new Request(`https://artbin.harrhy.xyz/api/assets/${wavFile.id}/content`, {

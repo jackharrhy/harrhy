@@ -554,6 +554,7 @@ export function CliAuthorizePage(
     did: string;
     port: number;
     state: string;
+    csrfToken: string;
   }>,
 ) {
   return () => {
@@ -570,6 +571,7 @@ export function CliAuthorizePage(
         <form method="post" action="/cli/login" mix={formStackStyles}>
           <input type="hidden" name="port" value={String(props.port)} />
           <input type="hidden" name="state" value={props.state} />
+          <input type="hidden" name="csrf_token" value={props.csrfToken} />
           <button type="submit" mix={primaryButtonStyles}>
             Authorize CLI
           </button>

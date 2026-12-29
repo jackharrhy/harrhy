@@ -11,6 +11,8 @@ import { inspectOrb, inspectOrbOps, listInstances } from "./hub-inspect.ts";
 import { ORB_CATALOG } from "@harrhy/spec/catalog";
 import { OrbView } from "./views/orb.tsx";
 import { SystemView } from "./views/system.tsx";
+import { csp } from "remix/middleware/csp";
+import { formData } from "remix/middleware/form-data";
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
 import {
@@ -387,11 +389,27 @@ const infraCrossOriginGuard = createCrossOriginGuard({
   websocketPaths: ["/ws"],
 });
 
+const infraCspMiddleware = csp({
+  policy: {
+    defaultSrc: ["'self'"],
+    scriptSrc: ["'self'"],
+    styleSrc: ["'self'", "'unsafe-inline'"],
+    imgSrc: ["'self'", "data:"],
+    fontSrc: ["'self'", "data:"],
+    connectSrc: ["'self'", "ws:", "wss:"],
+    objectSrc: ["'none'"],
+    baseUri: ["'self'"],
+    frameAncestors: ["'none'"],
+  },
+});
+
+const infraFormDataMiddleware = formData({ suppressErrors: true });
+
 export const checkInfraCsrfOrigin = infraCrossOriginGuard.check;
 
 export function createTelemetryRouter(env: TelemetryEnv) {
   const router = createRouter({
-    middleware: [infraCrossOriginGuard.middleware],
+    middleware: [infraCrossOriginGuard.middleware, infraCspMiddleware],
   });
   const isDev =
     env.INFRA_DEV_ALLOW_UNAUTH === "1" &&
@@ -764,27 +782,29 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         );
       },
 
-      async dnsCheckAction({ request, url }) {
-        const check = await requireUiAuth(request);
-        if (!check.ok) return check.response;
-        const form = await request.formData();
-        const windowId = parseWindowId(
-          String(form.get("window") ?? url.searchParams.get("window") ?? ""),
-        );
-        const tab = String(form.get("tab") ?? "domains");
-        const zone = String(form.get("zone") ?? "").trim() || undefined;
-        const result = await getInfraOrbStub(env).runCloudChecks(
-          zone ? { zone } : undefined,
-        );
-        const next = new URL("/dns", url.origin);
-        next.searchParams.set("window", windowId);
-        if (tab === "records") next.searchParams.set("tab", "records");
-        if (zone) next.searchParams.set("zone", zone);
-        next.searchParams.set(
-          "flash",
-          `DNS checked ${result.dnsCheckedCount} records (${result.dnsDriftCount} drift)`,
-        );
-        return Response.redirect(next.toString(), 303);
+      dnsCheckAction: {
+        middleware: [infraFormDataMiddleware],
+        async handler({ request, url, formData: form }) {
+          const check = await requireUiAuth(request);
+          if (!check.ok) return check.response;
+          const windowId = parseWindowId(
+            String(form.get("window") ?? url.searchParams.get("window") ?? ""),
+          );
+          const tab = String(form.get("tab") ?? "domains");
+          const zone = String(form.get("zone") ?? "").trim() || undefined;
+          const result = await getInfraOrbStub(env).runCloudChecks(
+            zone ? { zone } : undefined,
+          );
+          const next = new URL("/dns", url.origin);
+          next.searchParams.set("window", windowId);
+          if (tab === "records") next.searchParams.set("tab", "records");
+          if (zone) next.searchParams.set("zone", zone);
+          next.searchParams.set(
+            "flash",
+            `DNS checked ${result.dnsCheckedCount} records (${result.dnsDriftCount} drift)`,
+          );
+          return Response.redirect(next.toString(), 303);
+        },
       },
 
       async cloudPage({ request, url }) {
@@ -819,25 +839,27 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         );
       },
 
-      async cloudCheckAction({ request, url }) {
-        const check = await requireUiAuth(request);
-        if (!check.ok) return check.response;
-        const form = await request.formData();
-        const windowId = parseWindowId(
-          String(form.get("window") ?? url.searchParams.get("window") ?? ""),
-        );
-        const tab = String(form.get("tab") ?? "overview");
-        const result = await getInfraOrbStub(env).runCloudChecks();
-        const next = new URL("/cloud", url.origin);
-        next.searchParams.set("window", windowId);
-        if (tab === "aws" || tab === "cloudflare" || tab === "spend") {
-          next.searchParams.set("tab", tab);
-        }
-        next.searchParams.set(
-          "flash",
-          `AWS canary ${result.canary.ok ? `ALIVE (${result.canary.latencyMs}ms)` : "DOWN"}`,
-        );
-        return Response.redirect(next.toString(), 303);
+      cloudCheckAction: {
+        middleware: [infraFormDataMiddleware],
+        async handler({ request, url, formData: form }) {
+          const check = await requireUiAuth(request);
+          if (!check.ok) return check.response;
+          const windowId = parseWindowId(
+            String(form.get("window") ?? url.searchParams.get("window") ?? ""),
+          );
+          const tab = String(form.get("tab") ?? "overview");
+          const result = await getInfraOrbStub(env).runCloudChecks();
+          const next = new URL("/cloud", url.origin);
+          next.searchParams.set("window", windowId);
+          if (tab === "aws" || tab === "cloudflare" || tab === "spend") {
+            next.searchParams.set("tab", tab);
+          }
+          next.searchParams.set(
+            "flash",
+            `AWS canary ${result.canary.ok ? `ALIVE (${result.canary.latencyMs}ms)` : "DOWN"}`,
+          );
+          return Response.redirect(next.toString(), 303);
+        },
       },
 
       async hostsIndex({ request, url }) {
@@ -978,73 +1000,75 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         );
       },
 
-      async issueAction({ request, url, params }) {
-        const check = await requireUiAuth(request);
-        if (!check.ok) return check.response;
-        const fingerprint = params.fingerprint ?? "";
-        const form = await request.formData();
-        const intent = String(form.get("intent") ?? "").trim();
-        const note = String(form.get("note") ?? "")
-          .trim()
-          .slice(0, 4000);
-        const commitSha = String(form.get("commit_sha") ?? "").trim();
-        const compact = form.get("compact") === "1";
-        const rawReturn = String(form.get("return_to") ?? "").trim();
-        const returnTo =
-          rawReturn.startsWith("/issues") && !rawReturn.startsWith("//")
-            ? rawReturn
-            : `/issues/${encodeURIComponent(fingerprint)}`;
+      issueAction: {
+        middleware: [infraFormDataMiddleware],
+        async handler({ request, url, params, formData: form }) {
+          const check = await requireUiAuth(request);
+          if (!check.ok) return check.response;
+          const fingerprint = params.fingerprint ?? "";
+          const intent = String(form.get("intent") ?? "").trim();
+          const note = String(form.get("note") ?? "")
+            .trim()
+            .slice(0, 4000);
+          const commitSha = String(form.get("commit_sha") ?? "").trim();
+          const compact = form.get("compact") === "1";
+          const rawReturn = String(form.get("return_to") ?? "").trim();
+          const returnTo =
+            rawReturn.startsWith("/issues") && !rawReturn.startsWith("//")
+              ? rawReturn
+              : `/issues/${encodeURIComponent(fingerprint)}`;
 
-        const stub = getInfraOrbStub(env);
-        let notice = "Updated issue.";
-        try {
-          if (intent === "note") {
-            if (!note) {
-              notice = "Enter a note before submitting.";
+          const stub = getInfraOrbStub(env);
+          let notice = "Updated issue.";
+          try {
+            if (intent === "note") {
+              if (!note) {
+                notice = "Enter a note before submitting.";
+              } else {
+                await stub.addIssueNote({
+                  fingerprint,
+                  body: note,
+                  ...(commitSha ? { commitSha } : {}),
+                  authorDid: env.ORBIT_HUB_OWNER_DID?.trim() || "operator",
+                });
+                notice = "Note added.";
+              }
             } else {
-              await stub.addIssueNote({
+              const statusMap: Record<
+                string,
+                "open" | "acknowledged" | "resolved" | "ignored"
+              > = {
+                ack: "acknowledged",
+                resolve: "resolved",
+                ignore: "ignored",
+                reopen: "open",
+              };
+              const targetStatus = statusMap[intent];
+              if (!targetStatus) {
+                return new Response("Unknown issue action", { status: 400 });
+              }
+              const res = await stub.triageIssue({
                 fingerprint,
-                body: note,
+                status: targetStatus,
+                ...(note ? { note } : {}),
                 ...(commitSha ? { commitSha } : {}),
                 authorDid: env.ORBIT_HUB_OWNER_DID?.trim() || "operator",
+                compact,
               });
-              notice = "Note added.";
+              notice =
+                res.compactedEvents > 0
+                  ? `Marked ${targetStatus} (compacted ${res.compactedEvents} archived events, kept ${res.keptSampleEvents} samples).`
+                  : `Marked ${targetStatus}.`;
             }
-          } else {
-            const statusMap: Record<
-              string,
-              "open" | "acknowledged" | "resolved" | "ignored"
-            > = {
-              ack: "acknowledged",
-              resolve: "resolved",
-              ignore: "ignored",
-              reopen: "open",
-            };
-            const targetStatus = statusMap[intent];
-            if (!targetStatus) {
-              return new Response("Unknown issue action", { status: 400 });
-            }
-            const res = await stub.triageIssue({
-              fingerprint,
-              status: targetStatus,
-              ...(note ? { note } : {}),
-              ...(commitSha ? { commitSha } : {}),
-              authorDid: env.ORBIT_HUB_OWNER_DID?.trim() || "operator",
-              compact,
-            });
+          } catch (err) {
             notice =
-              res.compactedEvents > 0
-                ? `Marked ${targetStatus} (compacted ${res.compactedEvents} archived events, kept ${res.keptSampleEvents} samples).`
-                : `Marked ${targetStatus}.`;
+              err instanceof Error ? err.message : "Could not update issue.";
           }
-        } catch (err) {
-          notice =
-            err instanceof Error ? err.message : "Could not update issue.";
-        }
 
-        const dest = new URL(returnTo, url.origin);
-        dest.searchParams.set("notice", notice);
-        return Response.redirect(dest.toString(), 303);
+          const dest = new URL(returnTo, url.origin);
+          dest.searchParams.set("notice", notice);
+          return Response.redirect(dest.toString(), 303);
+        },
       },
 
       async streamPage({ request, url }) {

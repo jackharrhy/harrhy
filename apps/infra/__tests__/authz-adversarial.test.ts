@@ -739,3 +739,28 @@ test("4. Error-issue RPC methods deny TELEMETRY_TOKEN (machine), non-operator se
     globalThis.fetch = realFetch;
   }
 });
+
+test("5. Infra router emits structured Content-Security-Policy on HTML responses only", async () => {
+  const { router } = createInfraAdversarialHarness();
+  const nonOperatorToken = await mintToken(NON_OPERATOR_DID);
+
+  // Denied HTML page receives CSP from remix/middleware/csp
+  const deniedHtml = await router.fetch(
+    new Request("https://infra.harrhy.xyz/", {
+      headers: { Cookie: `__Host-harrhy_session=${nonOperatorToken}` },
+    }),
+  );
+  assert.equal(deniedHtml.status, 403);
+  const cspHeader = deniedHtml.headers.get("Content-Security-Policy") ?? "";
+  assert.match(cspHeader, /default-src 'self'/);
+  assert.match(cspHeader, /script-src 'self'/);
+  assert.match(cspHeader, /style-src 'self' 'unsafe-inline'/);
+  assert.match(cspHeader, /frame-ancestors 'none'/);
+
+  // JSON endpoint does not receive HTML CSP
+  const healthRes = await router.fetch(
+    new Request("https://infra.harrhy.xyz/healthz"),
+  );
+  assert.equal(healthRes.status, 200);
+  assert.equal(healthRes.headers.get("Content-Security-Policy"), null);
+});

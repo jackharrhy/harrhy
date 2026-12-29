@@ -913,3 +913,157 @@ test("Code Mode MCP fails closed for public Orb ops, caps code at 32 KiB, and Hu
     /not inspectable/i,
   );
 });
+
+test("CLI login POST enforces bound CSRF token, auth HTML emits CSP, and OAuth endpoints serve CORS via remix/middleware/cors", async () => {
+  const kv = createMemoryKv();
+  const alice: PdsSession = {
+    did: "did:plc:alice123",
+    handle: "alice.harrhy.xyz",
+    accessJwt: "",
+    refreshJwt: "",
+    pdsUrl: "https://pds.harrhy.xyz",
+    isLocal: true,
+    authMode: "password",
+  };
+  const router = createAuthRouter({
+    getSession: async () => alice,
+    getLocalDomain: () => "harrhy.xyz",
+    getSessionSecret: () => TEST_SECRET,
+    getCookieDomain: () => undefined,
+    getDefaultAfterLoginUrl: (u) => `${u.origin}/`,
+    isDevLocalPds: () => false,
+    getPdsUrl: () => "https://pds.harrhy.xyz",
+    createOAuthClient: () => {
+      throw new Error("unused");
+    },
+    createDevSession: async () => {
+      throw new Error("unused");
+    },
+    renderLoginHtml: async () =>
+      new Response("<!doctype html><html><body>login</body></html>", {
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      }),
+    renderClaimHtml: async () =>
+      new Response("<!doctype html><html><body>claim</body></html>", {
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      }),
+    renderCliAuthorizeHtml: async (props) => Response.json(props),
+    getAuthKv: () => kv,
+  });
+
+  // 1. Auth HTML pages emit Content-Security-Policy; JSON endpoints do not
+  const loginHtmlRes = await router.fetch(
+    new Request("https://auth.harrhy.xyz/login?next=/"),
+  );
+  assert.equal(loginHtmlRes.status, 200);
+  const authCsp = loginHtmlRes.headers.get("Content-Security-Policy") ?? "";
+  assert.match(authCsp, /default-src 'self'/);
+  assert.match(authCsp, /script-src 'self'/);
+  assert.match(authCsp, /frame-ancestors 'none'/);
+
+  // 2. OAuth metadata + token endpoints handle CORS preflight and cross-origin requests via remix/middleware/cors
+  const preflightRes = await router.fetch(
+    new Request("https://auth.harrhy.xyz/oauth/token", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://chatgpt.com",
+        "Access-Control-Request-Method": "POST",
+      },
+    }),
+  );
+  assert.equal(preflightRes.status, 204);
+  assert.equal(preflightRes.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.match(
+    preflightRes.headers.get("Vary") ?? "",
+    /Access-Control-Request-Method/,
+  );
+
+  const corsMetaRes = await router.fetch(
+    new Request(
+      "https://auth.harrhy.xyz/.well-known/oauth-authorization-server",
+      {
+        headers: { Origin: "https://chatgpt.com" },
+      },
+    ),
+  );
+  assert.equal(corsMetaRes.status, 200);
+  assert.equal(corsMetaRes.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.equal(corsMetaRes.headers.get("Content-Security-Policy"), null);
+
+  // 3. GET /cli/login issues a bound CSRF token
+  const cliGetRes = await router.fetch(
+    new Request(
+      "https://auth.harrhy.xyz/cli/login?port=45123&state=cli-state-1234",
+    ),
+  );
+  assert.equal(cliGetRes.status, 200);
+  const cliProps = (await cliGetRes.json()) as {
+    port: number;
+    state: string;
+    csrfToken: string;
+  };
+  assert.equal(cliProps.port, 45123);
+  assert.equal(cliProps.state, "cli-state-1234");
+  assert.ok(cliProps.csrfToken.length > 20);
+
+  // 4. POST /cli/login without csrf_token -> 403
+  const missingTokenRes = await router.fetch(
+    new Request("https://auth.harrhy.xyz/cli/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        port: "45123",
+        state: "cli-state-1234",
+      }).toString(),
+    }),
+  );
+  assert.equal(missingTokenRes.status, 403);
+
+  // 5. POST /cli/login with invalid csrf_token -> 403
+  const invalidTokenRes = await router.fetch(
+    new Request("https://auth.harrhy.xyz/cli/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        port: "45123",
+        state: "cli-state-1234",
+        csrf_token: "forged.token",
+      }).toString(),
+    }),
+  );
+  assert.equal(invalidTokenRes.status, 403);
+
+  // 6. POST /cli/login with csrf_token bound to a different port -> 403
+  const mismatchedPortRes = await router.fetch(
+    new Request("https://auth.harrhy.xyz/cli/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        port: "45999",
+        state: "cli-state-1234",
+        csrf_token: cliProps.csrfToken,
+      }).toString(),
+    }),
+  );
+  assert.equal(mismatchedPortRes.status, 403);
+
+  // 7. POST /cli/login with valid bound csrf_token -> 303 to 127.0.0.1 callback
+  const okCliRes = await router.fetch(
+    new Request("https://auth.harrhy.xyz/cli/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        port: "45123",
+        state: "cli-state-1234",
+        csrf_token: cliProps.csrfToken,
+      }).toString(),
+    }),
+  );
+  assert.equal(okCliRes.status, 303);
+  const cbUrl = new URL(okCliRes.headers.get("Location")!);
+  assert.equal(cbUrl.origin, "http://127.0.0.1:45123");
+  assert.equal(cbUrl.pathname, "/callback");
+  assert.equal(cbUrl.searchParams.get("state"), "cli-state-1234");
+  assert.equal(cbUrl.searchParams.get("did"), alice.did);
+  assert.ok(cbUrl.searchParams.get("token"));
+});

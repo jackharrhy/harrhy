@@ -61,7 +61,7 @@ export function Select(handle: Handle<SelectProps>) {
           id={triggerId}
           onValueChange={onValueChange}
         />
-        <popover.Context>
+        <select.PopoverContext>
           <SelectSurface>
             <div aria-labelledby={triggerId} mix={[listStyles, select.list()]}>
               {options.map((option) => (
@@ -87,7 +87,7 @@ export function Select(handle: Handle<SelectProps>) {
               ))}
             </div>
           </SelectSurface>
-        </popover.Context>
+        </select.PopoverContext>
         <input mix={select.hiddenInput()} />
       </select.Context>
     );

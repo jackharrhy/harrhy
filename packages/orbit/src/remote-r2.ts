@@ -4,11 +4,16 @@
  * with optional local read-through caching via Cloudflare's `Cache` API (`caches.default`).
  */
 
-import { AwsClient } from "./aws4fetch.ts";
 import { decodeXML } from "entities";
+import { ContentRange } from "remix/headers/content-range";
+import { IfMatch } from "remix/headers/if-match";
+import { IfNoneMatch } from "remix/headers/if-none-match";
+import { Range } from "remix/headers/range";
+import { AwsClient } from "./aws4fetch.ts";
 
 const DEFAULT_REGION = "us-east-1";
 const DEFAULT_MAX_CACHE_BYTES = 8 * 1024 * 1024; // 8 MiB per object
+const DEFAULT_MULTIPART_PART_BYTES = 5 * 1024 * 1024; // 5 MiB (S3 minimum part size)
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_TTFB_TIMEOUT_MS = 15_000;
 const DELETE_CONCURRENCY = 8;
@@ -133,6 +138,8 @@ export interface RemoteR2Options {
   waitUntil?: (promise: Promise<unknown>) => void;
   /** Max object size (bytes) eligible for local read-through cache (default 8 MiB). */
   maxCacheBytes?: number;
+  /** Part size in bytes for streaming S3 multipart uploads (default 5 MiB). */
+  multipartPartSizeBytes?: number;
   /** Request timeout in ms for metadata/small requests (default 30s). */
   timeoutMs?: number;
   /** Injectable fetch for unit testing. */
@@ -274,21 +281,36 @@ function buildRangeHeader(
 ): string | null {
   if (!range) return null;
   if (range instanceof Headers) {
-    return range.get("range");
+    const raw = range.get("range");
+    if (!raw) return null;
+    const parsed = Range.from(raw);
+    return parsed.toString() || raw;
   }
   if ("suffix" in range && typeof range.suffix === "number") {
-    return `bytes=-${range.suffix}`;
+    return new Range({
+      unit: "bytes",
+      ranges: [{ end: range.suffix }],
+    }).toString();
   }
   const offset = "offset" in range ? range.offset : undefined;
   const length = "length" in range ? range.length : undefined;
   if (typeof offset === "number" && typeof length === "number") {
-    return `bytes=${offset}-${offset + length - 1}`;
+    return new Range({
+      unit: "bytes",
+      ranges: [{ start: offset, end: offset + length - 1 }],
+    }).toString();
   }
   if (typeof offset === "number") {
-    return `bytes=${offset}-`;
+    return new Range({
+      unit: "bytes",
+      ranges: [{ start: offset }],
+    }).toString();
   }
   if (typeof length === "number") {
-    return `bytes=0-${length - 1}`;
+    return new Range({
+      unit: "bytes",
+      ranges: [{ start: 0, end: length - 1 }],
+    }).toString();
   }
   return null;
 }
@@ -297,14 +319,16 @@ function parseContentRange(
   header: string | null,
 ): { offset: number; length: number } | undefined {
   if (!header) return undefined;
-  const match = /^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i.exec(header.trim());
-  if (!match) return undefined;
-  const start = Number(match[1]);
-  const end = Number(match[2]);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
+  const parsed = ContentRange.from(header.trim());
+  if (
+    parsed.unit.toLowerCase() !== "bytes" ||
+    parsed.start === null ||
+    parsed.end === null ||
+    parsed.end < parsed.start
+  ) {
     return undefined;
   }
-  return { offset: start, length: end - start + 1 };
+  return { offset: parsed.start, length: parsed.end - parsed.start + 1 };
 }
 
 function buildR2Object(key: string, headers: Headers): RemoteR2Object {
@@ -381,6 +405,78 @@ function buildR2ObjectBody(
 function extractXmlTag(block: string, tag: string): string | undefined {
   const match = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(block);
   return match ? decodeXML(match[1]!) : undefined;
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+async function sha256Hex(content: string | Uint8Array): Promise<string> {
+  const bytes =
+    typeof content === "string"
+      ? new TextEncoder().encode(content)
+      : new Uint8Array(content.buffer, content.byteOffset, content.byteLength);
+  const digest = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
+  return Array.from(new Uint8Array(digest), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+function toUint8Array(chunk: unknown): Uint8Array {
+  if (chunk instanceof Uint8Array) return chunk;
+  if (ArrayBuffer.isView(chunk)) {
+    return new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+  }
+  if (chunk instanceof ArrayBuffer) return new Uint8Array(chunk);
+  if (typeof chunk === "string") return new TextEncoder().encode(chunk);
+  throw new TypeError("RemoteR2: unsupported ReadableStream chunk type");
+}
+
+/**
+ * Splits a stream into parts of exactly `partSize` bytes, except the last one.
+ * Cancels the underlying reader if iteration terminates early.
+ */
+async function* readStreamParts(
+  stream: ReadableStream,
+  partSize: number,
+): AsyncGenerator<Uint8Array, void, void> {
+  const reader = stream.getReader();
+  let part = new Uint8Array(partSize);
+  let offset = 0;
+  let done = false;
+  try {
+    while (true) {
+      const result = await reader.read();
+      if (result.done) {
+        done = true;
+        break;
+      }
+      let chunk = toUint8Array(result.value);
+      while (chunk.length > 0) {
+        const length = Math.min(chunk.length, partSize - offset);
+        part.set(chunk.subarray(0, length), offset);
+        offset += length;
+        chunk = chunk.subarray(length);
+        if (offset === partSize) {
+          yield part;
+          part = new Uint8Array(partSize);
+          offset = 0;
+        }
+      }
+    }
+    if (offset > 0) {
+      yield part.subarray(0, offset);
+    }
+  } finally {
+    if (!done) {
+      await reader.cancel().catch(() => {});
+    }
+  }
 }
 
 function decodeS3UrlValue(raw: string): string {
@@ -484,6 +580,16 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
   const bucketPath = encodeBucketPath(options.bucket);
   const region = options.region ?? DEFAULT_REGION;
   const maxCacheBytes = options.maxCacheBytes ?? DEFAULT_MAX_CACHE_BYTES;
+  const multipartPartSizeBytes =
+    options.multipartPartSizeBytes ?? DEFAULT_MULTIPART_PART_BYTES;
+  if (
+    !Number.isInteger(multipartPartSizeBytes) ||
+    multipartPartSizeBytes <= 0
+  ) {
+    throw new RangeError(
+      `RemoteR2: multipartPartSizeBytes must be a positive integer, got ${multipartPartSizeBytes}`,
+    );
+  }
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const ttfbTimeoutMs = Math.min(timeoutMs, DEFAULT_TTFB_TIMEOUT_MS);
   const fetchFn = options.fetchFn ?? fetch;
@@ -522,11 +628,14 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
       headers,
     });
 
-    const reqInit: RequestInit = {
+    const reqInit: RequestInit & { duplex?: "half" } = {
       method: signed.method,
       headers: signed.headers,
       body: init?.body ?? undefined,
     };
+    if (init?.body instanceof ReadableStream) {
+      reqInit.duplex = "half";
+    }
 
     let ttfbTimer: ReturnType<typeof setTimeout> | undefined;
     if (init?.ttfbTimeout) {
@@ -635,20 +744,33 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
     if (rangeHeader) headers.set("range", rangeHeader);
     if (getOptions?.onlyIf) {
       if (getOptions.onlyIf instanceof Headers) {
-        for (const h of [
-          "if-match",
-          "if-none-match",
-          "if-modified-since",
-          "if-unmodified-since",
-        ]) {
+        const ifMatchRaw = getOptions.onlyIf.get("if-match");
+        if (ifMatchRaw) {
+          const formatted = IfMatch.from(ifMatchRaw).toString();
+          if (formatted) headers.set("if-match", formatted);
+        }
+        const ifNoneMatchRaw = getOptions.onlyIf.get("if-none-match");
+        if (ifNoneMatchRaw) {
+          const formatted = IfNoneMatch.from(ifNoneMatchRaw).toString();
+          if (formatted) headers.set("if-none-match", formatted);
+        }
+        for (const h of ["if-modified-since", "if-unmodified-since"]) {
           const val = getOptions.onlyIf.get(h);
           if (val) headers.set(h, val);
         }
       } else {
-        if (getOptions.onlyIf.etagMatches)
-          headers.set("if-match", getOptions.onlyIf.etagMatches);
-        if (getOptions.onlyIf.etagDoesNotMatch)
-          headers.set("if-none-match", getOptions.onlyIf.etagDoesNotMatch);
+        if (getOptions.onlyIf.etagMatches) {
+          const formatted = IfMatch.from(
+            getOptions.onlyIf.etagMatches,
+          ).toString();
+          if (formatted) headers.set("if-match", formatted);
+        }
+        if (getOptions.onlyIf.etagDoesNotMatch) {
+          const formatted = IfNoneMatch.from(
+            getOptions.onlyIf.etagDoesNotMatch,
+          ).toString();
+          if (formatted) headers.set("if-none-match", formatted);
+        }
         if (getOptions.onlyIf.uploadedAfter)
           headers.set(
             "if-modified-since",
@@ -704,36 +826,122 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
     return buildR2ObjectBody(key, res);
   }
 
-  async function put(
+  async function createS3MultipartUpload(
     key: string,
-    value:
-      | ReadableStream
-      | ArrayBuffer
-      | ArrayBufferView
-      | string
-      | null
-      | Blob,
-    putOptions?: RemoteR2PutOptions,
-  ): Promise<RemoteR2Object | null> {
-    encodeObjectPath(options.bucket, key);
-    const headers = new Headers();
-    applyHttpMetadataToHeaders(putOptions?.httpMetadata, headers);
-    if (putOptions?.customMetadata) {
-      for (const [mk, mv] of Object.entries(putOptions.customMetadata)) {
-        headers.set(`x-amz-meta-${mk.toLowerCase()}`, mv);
-      }
+    headers: Headers,
+  ): Promise<string> {
+    const res = await s3FetchObject("POST", key, {
+      query: { uploads: "" },
+      headers,
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new Error(
+        `RemoteR2 CreateMultipartUpload ${options.bucket}/${key} failed: ${res.status} ${text.slice(0, 200)}`,
+      );
     }
+    const xml = await res.text();
+    const uploadId = extractXmlTag(xml, "UploadId");
+    if (!uploadId) {
+      throw new Error(
+        `RemoteR2 CreateMultipartUpload ${options.bucket}/${key} failed: missing UploadId`,
+      );
+    }
+    return uploadId;
+  }
 
-    const body: BodyInit | null =
-      value === null
-        ? new Uint8Array(0)
-        : ArrayBuffer.isView(value)
-          ? (value.buffer.slice(
-              value.byteOffset,
-              value.byteOffset + value.byteLength,
-            ) as ArrayBuffer)
-          : (value as BodyInit);
+  async function uploadS3Part(
+    key: string,
+    uploadId: string,
+    partNumber: number,
+    partBody: Uint8Array,
+  ): Promise<string> {
+    const body = partBody.buffer.slice(
+      partBody.byteOffset,
+      partBody.byteOffset + partBody.byteLength,
+    ) as ArrayBuffer;
+    const res = await s3FetchObject("PUT", key, {
+      query: { partNumber: String(partNumber), uploadId },
+      body,
+      ttfbTimeout: true,
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new Error(
+        `RemoteR2 UploadPart ${partNumber} ${options.bucket}/${key} failed: ${res.status} ${text.slice(0, 200)}`,
+      );
+    }
+    await res.body?.cancel();
+    const etag = res.headers.get("etag");
+    if (!etag) {
+      throw new Error(
+        `RemoteR2 UploadPart ${partNumber} ${options.bucket}/${key} failed: missing ETag`,
+      );
+    }
+    return etag;
+  }
 
+  async function completeS3MultipartUpload(
+    key: string,
+    uploadId: string,
+    etags: string[],
+  ): Promise<{ etag: string; headers: Headers }> {
+    const xmlBody = [
+      "<CompleteMultipartUpload>",
+      ...etags.map(
+        (etag, index) =>
+          `<Part><PartNumber>${index + 1}</PartNumber><ETag>${escapeXml(etag)}</ETag></Part>`,
+      ),
+      "</CompleteMultipartUpload>",
+    ].join("");
+    const headers = new Headers({
+      "content-type": "application/xml",
+      "x-amz-content-sha256": await sha256Hex(xmlBody),
+    });
+    const res = await s3FetchObject("POST", key, {
+      query: { uploadId },
+      headers,
+      body: xmlBody,
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new Error(
+        `RemoteR2 CompleteMultipartUpload ${options.bucket}/${key} failed: ${res.status} ${text.slice(0, 200)}`,
+      );
+    }
+    const xml = await res.text();
+    if (xml.includes("<Error>")) {
+      const msg =
+        extractXmlTag(xml, "Message") ??
+        extractXmlTag(xml, "Code") ??
+        "unknown error";
+      throw new Error(
+        `RemoteR2 CompleteMultipartUpload ${options.bucket}/${key} failed: ${msg}`,
+      );
+    }
+    const etag = extractXmlTag(xml, "ETag") ?? res.headers.get("etag") ?? "";
+    return { etag, headers: res.headers };
+  }
+
+  async function abortS3MultipartUpload(
+    key: string,
+    uploadId: string,
+  ): Promise<void> {
+    try {
+      const res = await s3FetchObject("DELETE", key, {
+        query: { uploadId },
+      });
+      await res.body?.cancel();
+    } catch {
+      // Best-effort abort; preserve the original error.
+    }
+  }
+
+  async function putSingle(
+    key: string,
+    headers: Headers,
+    body: BodyInit | null,
+  ): Promise<RemoteR2Object | null> {
     const res = await s3FetchObject("PUT", key, {
       headers,
       body,
@@ -757,6 +965,110 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
       resHeaders.set("content-type", headers.get("content-type")!);
     }
     return buildR2Object(key, resHeaders);
+  }
+
+  async function putStream(
+    key: string,
+    stream: ReadableStream,
+    headers: Headers,
+  ): Promise<RemoteR2Object | null> {
+    const parts = readStreamParts(stream, multipartPartSizeBytes);
+    const first = await parts.next();
+    const firstPart = first.done ? new Uint8Array(0) : first.value;
+    const second = first.done ? first : await parts.next();
+
+    if (second.done) {
+      const singleBody = firstPart.buffer.slice(
+        firstPart.byteOffset,
+        firstPart.byteOffset + firstPart.byteLength,
+      ) as ArrayBuffer;
+      return putSingle(key, headers, singleBody);
+    }
+
+    let uploadId: string;
+    try {
+      uploadId = await createS3MultipartUpload(key, headers);
+    } catch (error) {
+      await parts.return();
+      throw error;
+    }
+
+    const etags: string[] = [];
+    let pending: Promise<string> | undefined;
+    let totalSize = 0;
+    try {
+      let partNumber = 0;
+      let part = firstPart;
+      let lookahead: IteratorResult<Uint8Array, void> | undefined = second;
+      // Overlap uploading part N with reading part N+1 so at most two parts are buffered.
+      while (true) {
+        totalSize += part.byteLength;
+        const upload = uploadS3Part(key, uploadId, ++partNumber, part);
+        upload.catch(() => {});
+        if (pending) etags.push(await pending);
+        pending = upload;
+        const next = lookahead ?? (await parts.next());
+        lookahead = undefined;
+        if (next.done) break;
+        part = next.value;
+      }
+      etags.push(await pending);
+      pending = undefined;
+
+      const completed = await completeS3MultipartUpload(key, uploadId, etags);
+      evictCache(key);
+
+      const resHeaders = new Headers(headers);
+      if (completed.etag) resHeaders.set("etag", completed.etag);
+      resHeaders.set("content-length", String(totalSize));
+      const versionId = completed.headers.get("x-amz-version-id");
+      if (versionId) resHeaders.set("x-amz-version-id", versionId);
+      const lastModified = completed.headers.get("last-modified");
+      if (lastModified) resHeaders.set("last-modified", lastModified);
+      return buildR2Object(key, resHeaders);
+    } catch (error) {
+      await pending?.catch(() => {});
+      await parts.return();
+      await abortS3MultipartUpload(key, uploadId);
+      throw error;
+    }
+  }
+
+  async function put(
+    key: string,
+    value:
+      | ReadableStream
+      | ArrayBuffer
+      | ArrayBufferView
+      | string
+      | null
+      | Blob,
+    putOptions?: RemoteR2PutOptions,
+  ): Promise<RemoteR2Object | null> {
+    encodeObjectPath(options.bucket, key);
+    const headers = new Headers();
+    applyHttpMetadataToHeaders(putOptions?.httpMetadata, headers);
+    if (putOptions?.customMetadata) {
+      for (const [mk, mv] of Object.entries(putOptions.customMetadata)) {
+        headers.set(`x-amz-meta-${mk.toLowerCase()}`, mv);
+      }
+    }
+
+    if (value instanceof ReadableStream) {
+      return putStream(key, value, headers);
+    }
+
+    const body: BodyInit | null =
+      value === null
+        ? new Uint8Array(0)
+        : ArrayBuffer.isView(value)
+          ? (value.buffer.slice(
+              value.byteOffset,
+              value.byteOffset + value.byteLength,
+            ) as ArrayBuffer)
+          : (value as BodyInit);
+
+    return putSingle(key, headers, body);
   }
 
   async function del(keys: string | string[]): Promise<void> {

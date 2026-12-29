@@ -134,6 +134,9 @@ export function installRemixTestDom({ initialMobile = false } = {}) {
   };
 
   class FakeCSSStyleDeclaration {
+    getPropertyValue(name) {
+      return this[name] ?? "";
+    }
     setProperty(name, value) {
       this[name] = String(value);
     }
@@ -145,14 +148,30 @@ export function installRemixTestDom({ initialMobile = false } = {}) {
   class FakeCSSStyleSheet {
     cssRules = [];
     insertRule(rule, index = this.cssRules.length) {
-      this.cssRules.splice(index, 0, { cssText: rule });
+      const layerMatch = /^\s*@layer\s+([^\s{]+)\s*\{/.exec(rule);
+      const entry = layerMatch
+        ? {
+            name: layerMatch[1],
+            cssText: rule,
+            cssRules: [],
+            insertRule(nestedRule, nestedIndex = this.cssRules.length) {
+              this.cssRules.splice(nestedIndex, 0, { cssText: nestedRule });
+              return nestedIndex;
+            },
+            deleteRule(nestedIndex) {
+              this.cssRules.splice(nestedIndex, 1);
+            },
+          }
+        : { cssText: rule };
+      this.cssRules.splice(index, 0, entry);
       return index;
     }
     deleteRule(index) {
       this.cssRules.splice(index, 1);
     }
     replaceSync(text) {
-      this.cssRules = text ? [{ cssText: text }] : [];
+      this.cssRules = [];
+      if (text) this.insertRule(text, 0);
     }
   }
 
@@ -193,6 +212,11 @@ export function installRemixTestDom({ initialMobile = false } = {}) {
       let cur = this;
       while (cur.parentNode) cur = cur.parentNode;
       return cur instanceof FakeDocument;
+    }
+    getRootNode() {
+      let cur = this;
+      while (cur.parentNode) cur = cur.parentNode;
+      return cur;
     }
 
     addEventListener(type, listener, options) {
@@ -358,7 +382,30 @@ export function installRemixTestDom({ initialMobile = false } = {}) {
 
     compareDocumentPosition(other) {
       if (this === other) return 0;
-      return FakeNode.DOCUMENT_POSITION_FOLLOWING;
+      const pathOf = (node) => {
+        const path = [];
+        let cur = node;
+        while (cur) {
+          path.push(cur);
+          cur = cur.parentNode;
+        }
+        return path.reverse();
+      };
+      const a = pathOf(this);
+      const b = pathOf(other);
+      if (a[0] !== b[0]) return 1;
+      const minLen = Math.min(a.length, b.length);
+      for (let i = 1; i < minLen; i++) {
+        if (a[i] !== b[i]) {
+          const siblings = a[i - 1].childNodes;
+          return siblings.indexOf(a[i]) < siblings.indexOf(b[i])
+            ? FakeNode.DOCUMENT_POSITION_FOLLOWING
+            : FakeNode.DOCUMENT_POSITION_PRECEDING;
+        }
+      }
+      return a.length < b.length
+        ? FakeNode.DOCUMENT_POSITION_FOLLOWING | 16
+        : FakeNode.DOCUMENT_POSITION_PRECEDING | 8;
     }
 
     get textContent() {
@@ -581,6 +628,24 @@ export function installRemixTestDom({ initialMobile = false } = {}) {
     querySelector(selector) {
       return this.querySelectorAll(selector)[0] ?? null;
     }
+    getBoundingClientRect() {
+      return {
+        top: 0,
+        left: 0,
+        right: 100,
+        bottom: 32,
+        width: 100,
+        height: 32,
+        x: 0,
+        y: 0,
+      };
+    }
+    getClientRects() {
+      return [this.getBoundingClientRect()];
+    }
+    getAnimations() {
+      return [];
+    }
     focus() {
       if (this.ownerDocument) {
         this.ownerDocument.activeElement = this;
@@ -719,16 +784,47 @@ export function installRemixTestDom({ initialMobile = false } = {}) {
       matchMedia: () => ({ matches: isMobile }),
       location: { assign() {}, replace() {} },
       sessionStorage: fakeSessionStorage,
+      innerWidth: 1024,
+      innerHeight: 768,
+      navigator: { platform: "MacIntel", userAgent: "" },
+      CSS: { supports: () => false },
+      CSSStyleSheet: FakeCSSStyleSheet,
+      scrollX: 0,
+      scrollY: 0,
+      scrollTo() {},
+      requestAnimationFrame: (cb) => setTimeout(() => cb(Date.now()), 0),
+      cancelAnimationFrame: (id) => clearTimeout(id),
+      addEventListener() {},
+      removeEventListener() {},
+      getComputedStyle: (el) => {
+        const decl = new FakeCSSStyleDeclaration();
+        decl.fontSize = "16px";
+        decl.position = el?.style?.position || "static";
+        decl.display = el?.style?.display || "block";
+        decl.visibility = "visible";
+        decl.overflow = "visible";
+        decl.overflowX = "visible";
+        decl.overflowY = "visible";
+        decl.direction = "ltr";
+        return decl;
+      },
     };
 
     constructor() {
       super();
       this.nodeType = FakeNode.DOCUMENT_NODE;
       this.ownerDocument = this;
+      this.documentElement = new FakeHTMLElement("html");
+      this.documentElement.ownerDocument = this;
+      this.documentElement.clientWidth = 1024;
+      this.documentElement.clientHeight = 768;
       this.head = new FakeHTMLElement("head");
       this.body = new FakeHTMLElement("body");
-      this.appendChild(this.head);
-      this.appendChild(this.body);
+      this.head.ownerDocument = this;
+      this.body.ownerDocument = this;
+      this.documentElement.appendChild(this.head);
+      this.documentElement.appendChild(this.body);
+      this.appendChild(this.documentElement);
     }
 
     createElement(tag) {
@@ -788,6 +884,24 @@ export function installRemixTestDom({ initialMobile = false } = {}) {
     querySelector(selector) {
       return this.querySelectorAll(selector)[0] ?? null;
     }
+    getBoundingClientRect() {
+      return {
+        top: 0,
+        left: 0,
+        right: 100,
+        bottom: 32,
+        width: 100,
+        height: 32,
+        x: 0,
+        y: 0,
+      };
+    }
+    getClientRects() {
+      return [this.getBoundingClientRect()];
+    }
+    getAnimations() {
+      return [];
+    }
   }
 
   const keys = [
@@ -807,6 +921,13 @@ export function installRemixTestDom({ initialMobile = false } = {}) {
     "HTMLAnchorElement",
     "Document",
     "MouseEvent",
+    "PointerEvent",
+    "MutationObserver",
+    "CSS",
+    "getComputedStyle",
+    "requestAnimationFrame",
+    "cancelAnimationFrame",
+    "reportError",
     "sessionStorage",
     "document",
     "window",
@@ -830,6 +951,21 @@ export function installRemixTestDom({ initialMobile = false } = {}) {
   globalThis.HTMLAnchorElement = FakeHTMLAnchorElement;
   globalThis.Document = FakeDocument;
   globalThis.MouseEvent = FakeMouseEvent;
+  globalThis.PointerEvent = FakeMouseEvent;
+  globalThis.MutationObserver = class FakeMutationObserver {
+    observe() {}
+    disconnect() {}
+    takeRecords() {
+      return [];
+    }
+  };
+  globalThis.CSS = doc.defaultView.CSS;
+  globalThis.getComputedStyle = doc.defaultView.getComputedStyle;
+  globalThis.requestAnimationFrame = doc.defaultView.requestAnimationFrame;
+  globalThis.cancelAnimationFrame = doc.defaultView.cancelAnimationFrame;
+  globalThis.reportError = (err) => {
+    throw err;
+  };
   globalThis.sessionStorage = fakeSessionStorage;
   globalThis.document = doc;
   globalThis.window = doc.defaultView;

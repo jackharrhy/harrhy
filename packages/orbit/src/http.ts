@@ -5,17 +5,50 @@ import {
 import { ContentDisposition } from "remix/headers/content-disposition";
 import { ContentSecurityPolicy } from "remix/headers/content-security-policy";
 import { ContentType } from "remix/headers/content-type";
+import { Vary } from "remix/headers/vary";
 import { cop, type CopOptions } from "remix/middleware/cop";
+import { cors, type CorsOptions } from "remix/middleware/cors";
 import type { Middleware, RequestContext } from "remix/router";
+
+export const DEFAULT_CORS_METHODS = ["GET", "POST", "OPTIONS"] as const;
+export const DEFAULT_CORS_ALLOWED_HEADERS = [
+  "Content-Type",
+  "Authorization",
+  "Accept",
+  "If-None-Match",
+  "User-Agent",
+  "Mcp-Session-Id",
+  "MCP-Protocol-Version",
+] as const;
+export const DEFAULT_CORS_EXPOSED_HEADERS = [
+  "ETag",
+  "RateLimit-Limit",
+  "RateLimit-Remaining",
+  "RateLimit-Reset",
+  "Retry-After",
+  "Mcp-Session-Id",
+] as const;
+
+export const DEFAULT_CORS_OPTIONS: CorsOptions = {
+  origin: "*",
+  methods: DEFAULT_CORS_METHODS,
+  allowedHeaders: DEFAULT_CORS_ALLOWED_HEADERS,
+  exposedHeaders: DEFAULT_CORS_EXPOSED_HEADERS,
+};
 
 export const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers":
-    "Content-Type, Authorization, Accept, If-None-Match, User-Agent, Mcp-Session-Id, MCP-Protocol-Version",
-  "Access-Control-Expose-Headers":
-    "ETag, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After, Mcp-Session-Id",
+  "Access-Control-Allow-Methods": DEFAULT_CORS_METHODS.join(", "),
+  "Access-Control-Allow-Headers": DEFAULT_CORS_ALLOWED_HEADERS.join(", "),
+  "Access-Control-Expose-Headers": DEFAULT_CORS_EXPOSED_HEADERS.join(", "),
 };
+
+export function createCorsMiddleware(options: CorsOptions = {}): Middleware {
+  return cors({
+    ...DEFAULT_CORS_OPTIONS,
+    ...options,
+  });
+}
 
 export function resolvePublicRequestUrl(request: Request): URL {
   const url = new URL(request.url);
@@ -292,10 +325,22 @@ export function applySandboxedAssetHeaders(
   return headers;
 }
 
-export function withCors(response: Response): Response {
+export function withCors(
+  response: Response,
+  options?: { readonly vary?: readonly string[] },
+): Response {
   const headers = new Headers(response.headers);
   for (const [k, v] of Object.entries(CORS_HEADERS)) {
     headers.set(k, v);
+  }
+  if (options?.vary?.length) {
+    const vary = Vary.from(headers.get("Vary"));
+    for (const headerName of options.vary) {
+      vary.add(headerName);
+    }
+    if (vary.size > 0) {
+      headers.set("Vary", vary.toString());
+    }
   }
   return new Response(response.body, {
     status: response.status,

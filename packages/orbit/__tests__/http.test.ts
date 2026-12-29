@@ -5,6 +5,7 @@ import { get, post, route } from "remix/routes";
 import {
   applySandboxedAssetHeaders,
   coerceFormData,
+  createCorsMiddleware,
   createCrossOriginGuard,
   extractAssetExtension,
   isActiveAssetType,
@@ -304,4 +305,67 @@ test("SINGLE_MIME_ESSENCE_RE, comma-separated Content-Type smuggling, full WHATW
       `expected ${activeName} to be active`,
     );
   }
+});
+
+test("createCorsMiddleware delegates to remix/middleware/cors and merges Vary headers cleanly", async () => {
+  const routes = route({
+    data: "/data",
+  });
+  const router = createRouter({
+    middleware: [createCorsMiddleware()],
+  });
+  router.map(routes, {
+    actions: {
+      data() {
+        return new Response(JSON.stringify({ ok: true }), {
+          headers: {
+            "Content-Type": "application/json",
+            Vary: "Accept-Encoding",
+          },
+        });
+      },
+    },
+  });
+
+  const preflight = await router.fetch(
+    new Request("https://api.example.test/data", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://client.example.test",
+        "Access-Control-Request-Method": "POST",
+      },
+    }),
+  );
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.equal(
+    preflight.headers.get("Access-Control-Allow-Methods"),
+    "GET, POST, OPTIONS",
+  );
+  assert.match(
+    preflight.headers.get("Access-Control-Allow-Headers") ?? "",
+    /Authorization/,
+  );
+  assert.match(
+    preflight.headers.get("Vary") ?? "",
+    /Access-Control-Request-Method/,
+  );
+
+  const crossOrigin = await router.fetch(
+    new Request("https://api.example.test/data", {
+      headers: { Origin: "https://client.example.test" },
+    }),
+  );
+  assert.equal(crossOrigin.status, 200);
+  assert.equal(crossOrigin.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.match(
+    crossOrigin.headers.get("Access-Control-Expose-Headers") ?? "",
+    /RateLimit-Limit/,
+  );
+
+  const mergedVary = withCors(
+    new Response("ok", { headers: { Vary: "Accept-Encoding" } }),
+    { vary: ["Origin", "accept-encoding"] },
+  );
+  assert.equal(mergedVary.headers.get("Vary"), "Accept-Encoding, Origin");
 });

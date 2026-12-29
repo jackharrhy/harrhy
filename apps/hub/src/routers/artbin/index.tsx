@@ -11,6 +11,7 @@ import {
   redirectToAuthBounce,
 } from "@harrhy/orbit/http";
 import { timingSafeEqualString } from "@harrhy/orbit/std";
+import { IfNoneMatch } from "remix/headers/if-none-match";
 import { redirect } from "remix/response/redirect";
 import { createRouter } from "remix/router";
 import { form, get, post, route } from "remix/routes";
@@ -1543,8 +1544,9 @@ export function createArtbinRouter(
       (obj.etag ? `"${obj.etag.replace(/^"+|"+$/g, "")}"` : null);
     if (etag) {
       headers.set("ETag", etag);
-      const ifNoneMatch = request.headers.get("If-None-Match");
-      if (ifNoneMatch && ifNoneMatch === etag) {
+      if (
+        IfNoneMatch.from(request.headers.get("If-None-Match")).matches(etag)
+      ) {
         return new Response(null, { status: 304, headers });
       }
     }
@@ -1834,8 +1836,7 @@ export function createArtbinRouter(
         : `"${detail.file.id}${etagSuffix}"`);
     headers.set("ETag", etag);
 
-    const ifNoneMatch = request.headers.get("If-None-Match");
-    if (ifNoneMatch && ifNoneMatch === etag) {
+    if (IfNoneMatch.from(request.headers.get("If-None-Match")).matches(etag)) {
       return new Response(null, { status: 304, headers });
     }
 
@@ -2071,8 +2072,9 @@ export function createArtbinRouter(
         if (detail.file.sha256) {
           headers.set("X-Artbin-SHA256", detail.file.sha256);
         }
-        const ifNoneMatch = request.headers.get("If-None-Match");
-        if (ifNoneMatch && ifNoneMatch === etag) {
+        if (
+          IfNoneMatch.from(request.headers.get("If-None-Match")).matches(etag)
+        ) {
           return new Response(null, { status: 304, headers });
         }
         return new Response(

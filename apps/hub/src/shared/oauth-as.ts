@@ -1,7 +1,9 @@
 import { type AsyncKvAdapter, type PdsSession } from "@harrhy/atproto";
-import { CORS_HEADERS, withCors } from "@harrhy/orbit/http";
+import { CORS_HEADERS, createCorsMiddleware } from "@harrhy/orbit/http";
 import { timingSafeEqualString } from "@harrhy/orbit/std";
 import { checkRateLimit, clientRateLimitKey } from "./rate-limit.ts";
+
+export const oauthCorsMiddleware = createCorsMiddleware();
 
 const CLIENT_KEY_PREFIX = "mcp-oauth-client:";
 const CODE_KEY_PREFIX = "mcp-oauth-code:";
@@ -82,6 +84,12 @@ interface AuthorizeCsrfBinding {
   readonly state: string;
   readonly scope: string;
   readonly resource: string;
+}
+
+export interface CliLoginCsrfBinding {
+  readonly did: string;
+  readonly port: number;
+  readonly state: string;
 }
 
 export interface OAuthAsDeps {
@@ -276,6 +284,46 @@ async function verifyAuthorizeCsrfToken(
   );
 }
 
+export async function sealCliLoginCsrfToken(
+  binding: CliLoginCsrfBinding,
+  secret: string,
+): Promise<string> {
+  return sealHmacJson(
+    {
+      typ: "cli_login_csrf",
+      ...binding,
+      exp: Date.now() + AUTHORIZE_CSRF_TTL_MS,
+    },
+    secret,
+  );
+}
+
+export async function verifyCliLoginCsrfToken(
+  token: string,
+  expected: CliLoginCsrfBinding,
+  secret: string,
+  nowMs = Date.now(),
+): Promise<boolean> {
+  if (!token) return false;
+  const parsed = await unsealHmacJson<
+    Partial<CliLoginCsrfBinding> & { typ?: unknown; exp?: unknown }
+  >(token, secret);
+  if (
+    !parsed ||
+    parsed.typ !== "cli_login_csrf" ||
+    typeof parsed.exp !== "number" ||
+    !Number.isFinite(parsed.exp) ||
+    nowMs > parsed.exp
+  ) {
+    return false;
+  }
+  return (
+    parsed.did === expected.did &&
+    parsed.port === expected.port &&
+    parsed.state === expected.state
+  );
+}
+
 function randomToken(prefix: string, byteLen = 32): string {
   const bytes = new Uint8Array(byteLen);
   crypto.getRandomValues(bytes);
@@ -348,16 +396,14 @@ async function readBoundedText(
 }
 
 function oauthJson(body: unknown, status = 200): Response {
-  return withCors(
-    new Response(JSON.stringify(body), {
-      status,
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "no-store",
-        Pragma: "no-cache",
-      },
-    }),
-  );
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      Pragma: "no-cache",
+    },
+  });
 }
 
 function oauthError(
@@ -411,32 +457,30 @@ async function loadClient(
 
 export function handleOAuthServerMetadata(url: URL): Response {
   const issuer = url.origin;
-  return withCors(
-    new Response(
-      JSON.stringify(
-        {
-          issuer,
-          authorization_endpoint: `${issuer}/oauth/authorize`,
-          token_endpoint: `${issuer}/oauth/token`,
-          registration_endpoint: `${issuer}/oauth/register`,
-          revocation_endpoint: `${issuer}/oauth/revoke`,
-          response_types_supported: ["code"],
-          grant_types_supported: ["authorization_code", "refresh_token"],
-          code_challenge_methods_supported: ["S256"],
-          token_endpoint_auth_methods_supported: ["none"],
-          scopes_supported: ["mcp"],
-        },
-        null,
-        2,
-      ),
+  return new Response(
+    JSON.stringify(
       {
-        status: 200,
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": "public, max-age=300",
-        },
+        issuer,
+        authorization_endpoint: `${issuer}/oauth/authorize`,
+        token_endpoint: `${issuer}/oauth/token`,
+        registration_endpoint: `${issuer}/oauth/register`,
+        revocation_endpoint: `${issuer}/oauth/revoke`,
+        response_types_supported: ["code"],
+        grant_types_supported: ["authorization_code", "refresh_token"],
+        code_challenge_methods_supported: ["S256"],
+        token_endpoint_auth_methods_supported: ["none"],
+        scopes_supported: ["mcp"],
       },
+      null,
+      2,
     ),
+    {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+      },
+    },
   );
 }
 

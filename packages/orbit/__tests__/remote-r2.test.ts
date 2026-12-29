@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import { createRemoteR2Bucket, type RemoteCache } from "../src/remote-r2.ts";
 
@@ -352,5 +353,317 @@ describe("createRemoteR2Bucket", () => {
     assert.equal(await r2?.text(), "from-b");
     await Promise.all(pending.splice(0));
     assert.equal(store.size, 2);
+  });
+
+  it("uploads small ReadableStream via single PUT without multipart", async () => {
+    const calls: { method: string; url: string; headers: Headers }[] = [];
+    let uploadedBytes = new Uint8Array(0);
+
+    const bucket = createRemoteR2Bucket({
+      endpoint: "http://100.123.66.70:3900",
+      bucket: "media-archive",
+      accessKeyId: "testkey",
+      secretAccessKey: "testsecret",
+      multipartPartSizeBytes: 64,
+      fetchFn: async (input, init) => {
+        const url = typeof input === "string" ? input : String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        const headers = new Headers(init?.headers);
+        calls.push({ method, url, headers });
+        uploadedBytes = new Uint8Array(
+          await new Response(init?.body ?? null).arrayBuffer(),
+        );
+        return new Response(null, {
+          status: 200,
+          headers: {
+            etag: '"small-etag"',
+            "content-length": String(uploadedBytes.byteLength),
+          },
+        });
+      },
+    });
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("hello "));
+        controller.enqueue(new TextEncoder().encode("stream"));
+        controller.close();
+      },
+    });
+
+    const obj = await bucket.put("small.txt", stream, {
+      httpMetadata: { contentType: "text/plain" },
+      customMetadata: { tag: "small" },
+    });
+
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.method, "PUT");
+    assert.equal(new URL(calls[0]!.url).search, "");
+    assert.equal(calls[0]?.headers.get("content-type"), "text/plain");
+    assert.equal(calls[0]?.headers.get("x-amz-meta-tag"), "small");
+    assert.equal(new TextDecoder().decode(uploadedBytes), "hello stream");
+    assert.equal(obj?.etag, "small-etag");
+    assert.equal(obj?.size, 12);
+  });
+
+  it("streams large ReadableStream via S3 Multipart Upload with SHA-256 completion", async () => {
+    const ops: string[] = [];
+    const uploadedParts = new Map<number, Uint8Array>();
+    let createHeaders: Headers | undefined;
+    let completeBody = "";
+    let completeSha256: string | null = null;
+    const { cache, store } = createFakeCache();
+    const pending: Promise<unknown>[] = [];
+
+    const bucket = createRemoteR2Bucket({
+      endpoint: "http://100.123.66.70:3900",
+      bucket: "media-archive",
+      accessKeyId: "testkey",
+      secretAccessKey: "testsecret",
+      multipartPartSizeBytes: 64,
+      cache,
+      waitUntil: (p) => pending.push(p),
+      fetchFn: async (input, init) => {
+        const parsed = new URL(
+          typeof input === "string" ? input : String(input),
+        );
+        const method = (init?.method ?? "GET").toUpperCase();
+        const headers = new Headers(init?.headers);
+
+        if (method === "POST" && parsed.searchParams.has("uploads")) {
+          ops.push("CreateMultipartUpload");
+          createHeaders = headers;
+          return new Response(
+            `<?xml version="1.0" encoding="UTF-8"?><InitiateMultipartUploadResult><UploadId>up-42</UploadId></InitiateMultipartUploadResult>`,
+            { status: 200, headers: { "content-type": "application/xml" } },
+          );
+        }
+
+        if (
+          method === "PUT" &&
+          parsed.searchParams.get("uploadId") === "up-42"
+        ) {
+          const partNumber = Number(parsed.searchParams.get("partNumber"));
+          ops.push(`UploadPart:${partNumber}`);
+          const bytes = new Uint8Array(
+            await new Response(init?.body ?? null).arrayBuffer(),
+          );
+          uploadedParts.set(partNumber, bytes);
+          return new Response(null, {
+            status: 200,
+            headers: { etag: `"part-etag-${partNumber}"` },
+          });
+        }
+
+        if (
+          method === "POST" &&
+          parsed.searchParams.get("uploadId") === "up-42"
+        ) {
+          ops.push("CompleteMultipartUpload");
+          completeBody = await new Response(init?.body ?? null).text();
+          completeSha256 = headers.get("x-amz-content-sha256");
+          return new Response(
+            `<?xml version="1.0" encoding="UTF-8"?><CompleteMultipartUploadResult><ETag>"final-multipart-etag-3"</ETag></CompleteMultipartUploadResult>`,
+            { status: 200, headers: { "content-type": "application/xml" } },
+          );
+        }
+
+        return new Response(null, { status: 405 });
+      },
+    });
+
+    // Seed cache to verify eviction after multipart upload
+    await cache.put(
+      new Request(
+        "https://remote-r2.internal/100.123.66.70%3A3900/media-archive/large.bin",
+      ),
+      new Response("stale"),
+    );
+    assert.equal(store.size, 1);
+
+    // 150 bytes fed in uneven chunks (20, 50, 30, 50) -> 3 parts: 64, 64, 22
+    const expected = new Uint8Array(150);
+    for (let i = 0; i < expected.length; i++) expected[i] = i & 0xff;
+    const chunkSlices = [
+      expected.subarray(0, 20),
+      expected.subarray(20, 70),
+      expected.subarray(70, 100),
+      expected.subarray(100, 150),
+    ];
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunkSlices) controller.enqueue(chunk);
+        controller.close();
+      },
+    });
+
+    const obj = await bucket.put("large.bin", stream, {
+      httpMetadata: { contentType: "application/octet-stream" },
+      customMetadata: { source: "stream-test" },
+    });
+    await Promise.all(pending.splice(0));
+
+    assert.deepEqual(ops, [
+      "CreateMultipartUpload",
+      "UploadPart:1",
+      "UploadPart:2",
+      "UploadPart:3",
+      "CompleteMultipartUpload",
+    ]);
+    assert.equal(
+      createHeaders?.get("content-type"),
+      "application/octet-stream",
+    );
+    assert.equal(createHeaders?.get("x-amz-meta-source"), "stream-test");
+
+    assert.equal(uploadedParts.get(1)?.byteLength, 64);
+    assert.equal(uploadedParts.get(2)?.byteLength, 64);
+    assert.equal(uploadedParts.get(3)?.byteLength, 22);
+    const reassembled = new Uint8Array(150);
+    reassembled.set(uploadedParts.get(1)!, 0);
+    reassembled.set(uploadedParts.get(2)!, 64);
+    reassembled.set(uploadedParts.get(3)!, 128);
+    assert.deepEqual(reassembled, expected);
+
+    const expectedSha = createHash("sha256").update(completeBody).digest("hex");
+    assert.equal(completeSha256, expectedSha);
+    assert.ok(
+      completeBody.includes(
+        "<Part><PartNumber>1</PartNumber><ETag>&quot;part-etag-1&quot;</ETag></Part>",
+      ),
+    );
+    assert.ok(
+      completeBody.includes(
+        "<Part><PartNumber>3</PartNumber><ETag>&quot;part-etag-3&quot;</ETag></Part>",
+      ),
+    );
+
+    assert.equal(obj?.etag, "final-multipart-etag-3");
+    assert.equal(obj?.httpEtag, '"final-multipart-etag-3"');
+    assert.equal(obj?.size, 150);
+    assert.equal(obj?.httpMetadata?.contentType, "application/octet-stream");
+    assert.equal(obj?.customMetadata?.source, "stream-test");
+    assert.equal(store.size, 0);
+  });
+
+  it("aborts multipart upload cleanly on mid-stream error", async () => {
+    const abortedUploadIds: string[] = [];
+
+    const bucket = createRemoteR2Bucket({
+      endpoint: "http://100.123.66.70:3900",
+      bucket: "media-archive",
+      accessKeyId: "testkey",
+      secretAccessKey: "testsecret",
+      multipartPartSizeBytes: 32,
+      fetchFn: async (input, init) => {
+        const parsed = new URL(
+          typeof input === "string" ? input : String(input),
+        );
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (method === "POST" && parsed.searchParams.has("uploads")) {
+          return new Response(
+            `<InitiateMultipartUploadResult><UploadId>up-err</UploadId></InitiateMultipartUploadResult>`,
+            { status: 200 },
+          );
+        }
+        if (method === "PUT" && parsed.searchParams.has("partNumber")) {
+          return new Response(null, {
+            status: 200,
+            headers: { etag: '"part-ok"' },
+          });
+        }
+        if (method === "DELETE" && parsed.searchParams.has("uploadId")) {
+          abortedUploadIds.push(parsed.searchParams.get("uploadId")!);
+          return new Response(null, { status: 204 });
+        }
+        return new Response(null, { status: 405 });
+      },
+    });
+
+    let pulls = 0;
+    const failingStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        if (pulls <= 2) {
+          controller.enqueue(new Uint8Array(32).fill(pulls));
+          return;
+        }
+        controller.error(new Error("boom mid-stream"));
+      },
+    });
+
+    await assert.rejects(
+      () => bucket.put("broken.bin", failingStream),
+      /boom mid-stream/,
+    );
+    assert.deepEqual(abortedUploadIds, ["up-err"]);
+  });
+
+  it("quotes onlyIf etagMatches/etagDoesNotMatch via IfMatch/IfNoneMatch and parses typed Range/Content-Range", async () => {
+    const seen: {
+      ifMatch: string | null;
+      ifNoneMatch: string | null;
+      range: string | null;
+    }[] = [];
+
+    const bucket = createRemoteR2Bucket({
+      endpoint: "http://100.123.66.70:3900",
+      bucket: "media-archive",
+      accessKeyId: "testkey",
+      secretAccessKey: "testsecret",
+      fetchFn: async (_input, init) => {
+        const headers = new Headers(init?.headers);
+        seen.push({
+          ifMatch: headers.get("if-match"),
+          ifNoneMatch: headers.get("if-none-match"),
+          range: headers.get("range"),
+        });
+        return new Response("abc", {
+          status: 206,
+          headers: {
+            etag: '"abc123"',
+            "content-length": "3",
+            "content-range": "bytes 2-4/*",
+          },
+        });
+      },
+    });
+
+    // Unquoted ETags are quoted per RFC 9110
+    const r1 = await bucket.get("file.bin", {
+      onlyIf: { etagMatches: "abc123", etagDoesNotMatch: "def456" },
+      range: { suffix: 10 },
+    });
+    assert.deepEqual(r1?.range, { offset: 2, length: 3 });
+
+    // Already-quoted, weak, and wildcard ETags are preserved
+    await bucket.get("file.bin", {
+      onlyIf: { etagMatches: '"abc123"', etagDoesNotMatch: 'W/"def456"' },
+      range: { offset: 5 },
+    });
+
+    await bucket.get("file.bin", {
+      onlyIf: new Headers({ "if-match": "*", "if-none-match": "ghi789" }),
+      range: { length: 4 },
+    });
+
+    assert.deepEqual(seen, [
+      {
+        ifMatch: '"abc123"',
+        ifNoneMatch: '"def456"',
+        range: "bytes=-10",
+      },
+      {
+        ifMatch: '"abc123"',
+        ifNoneMatch: 'W/"def456"',
+        range: "bytes=5-",
+      },
+      {
+        ifMatch: "*",
+        ifNoneMatch: '"ghi789"',
+        range: "bytes=0-3",
+      },
+    ]);
   });
 });

@@ -1,3 +1,5 @@
+import { csp } from "remix/middleware/csp";
+import { formData } from "remix/middleware/form-data";
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
 import { currentLog } from "@harrhy/logger";
@@ -39,7 +41,10 @@ import {
   handleOAuthRevoke,
   handleOAuthServerMetadata,
   handleOAuthToken,
+  oauthCorsMiddleware,
   oauthCorsPreflight,
+  sealCliLoginCsrfToken,
+  verifyCliLoginCsrfToken,
   type OAuthAuthorizePageProps,
 } from "../shared/oauth-as.ts";
 import {
@@ -182,6 +187,7 @@ export interface AuthRouterDeps {
     did: string;
     port: number;
     state: string;
+    csrfToken: string;
   }): Promise<Response>;
   renderOAuthAuthorizeHtml?(props: OAuthAuthorizePageProps): Promise<Response>;
   renderAccountHomeHtml?(props: {
@@ -225,8 +231,26 @@ const authRoutes = route({
   xrpcNotifySpaceUpdate: "/xrpc/com.atproto.space.notifySpaceUpdate",
 });
 
+const authCspMiddleware = csp({
+  policy: {
+    defaultSrc: ["'self'"],
+    scriptSrc: ["'self'"],
+    styleSrc: ["'self'", "'unsafe-inline'"],
+    imgSrc: ["'self'", "data:"],
+    fontSrc: ["'self'", "data:"],
+    connectSrc: ["'self'"],
+    objectSrc: ["'none'"],
+    baseUri: ["'self'"],
+    frameAncestors: ["'none'"],
+  },
+});
+
+const authFormDataMiddleware = formData({ suppressErrors: true });
+
 export function createAuthRouter(deps: AuthRouterDeps) {
-  const router = createRouter();
+  const router = createRouter({
+    middleware: [authCspMiddleware],
+  });
 
   function allowBounceOrigin(candidateOrigin: string, url: URL): boolean {
     return deps.isAllowedBounceOrigin
@@ -368,12 +392,15 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         return Response.json(buildOAuthClientMetadata(url.origin));
       },
 
-      oauthServerMeta({ request, url }) {
-        if (request.method === "OPTIONS") return oauthCorsPreflight();
-        if (request.method !== "GET" && request.method !== "HEAD") {
-          return new Response("Method not allowed", { status: 405 });
-        }
-        return handleOAuthServerMetadata(url);
+      oauthServerMeta: {
+        middleware: [oauthCorsMiddleware],
+        handler({ request, url }) {
+          if (request.method === "OPTIONS") return oauthCorsPreflight();
+          if (request.method !== "GET" && request.method !== "HEAD") {
+            return new Response("Method not allowed", { status: 405 });
+          }
+          return handleOAuthServerMetadata(url);
+        },
       },
 
       oidcDiscovery({ url }) {
@@ -398,12 +425,15 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         });
       },
 
-      oauthRegister({ request }) {
-        if (request.method === "OPTIONS") return oauthCorsPreflight();
-        if (request.method !== "POST") {
-          return new Response("Method not allowed", { status: 405 });
-        }
-        return handleOAuthRegister(request, deps.getAuthKv?.());
+      oauthRegister: {
+        middleware: [oauthCorsMiddleware],
+        handler({ request }) {
+          if (request.method === "OPTIONS") return oauthCorsPreflight();
+          if (request.method !== "POST") {
+            return new Response("Method not allowed", { status: 405 });
+          }
+          return handleOAuthRegister(request, deps.getAuthKv?.());
+        },
       },
 
       oauthAuthorizeForm({ request, url }) {
@@ -414,24 +444,30 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         return handleOAuthAuthorizePost(request, url, deps);
       },
 
-      oauthToken({ request }) {
-        if (request.method === "OPTIONS") return oauthCorsPreflight();
-        if (request.method !== "POST") {
-          return new Response("Method not allowed", { status: 405 });
-        }
-        return handleOAuthToken(
-          request,
-          deps.getAuthKv?.(),
-          deps.getSessionSecret(),
-        );
+      oauthToken: {
+        middleware: [oauthCorsMiddleware],
+        handler({ request }) {
+          if (request.method === "OPTIONS") return oauthCorsPreflight();
+          if (request.method !== "POST") {
+            return new Response("Method not allowed", { status: 405 });
+          }
+          return handleOAuthToken(
+            request,
+            deps.getAuthKv?.(),
+            deps.getSessionSecret(),
+          );
+        },
       },
 
-      oauthRevoke({ request }) {
-        if (request.method === "OPTIONS") return oauthCorsPreflight();
-        if (request.method !== "POST") {
-          return new Response("Method not allowed", { status: 405 });
-        }
-        return handleOAuthRevoke(request, deps.getAuthKv?.());
+      oauthRevoke: {
+        middleware: [oauthCorsMiddleware],
+        handler({ request }) {
+          if (request.method === "OPTIONS") return oauthCorsPreflight();
+          if (request.method !== "POST") {
+            return new Response("Method not allowed", { status: 405 });
+          }
+          return handleOAuthRevoke(request, deps.getAuthKv?.());
+        },
       },
 
       async loginForm({ request, url }) {
@@ -455,48 +491,50 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         });
       },
 
-      async oauthLogin({ request, url }) {
-        const limited = checkAuthRateLimit("oauth", request);
-        if (limited) return limited;
-        const form = await request.formData();
-        const rawHandle = String(form.get("handle") ?? "");
-        const fallback = deps.getDefaultAfterLoginUrl(url);
-        const next = sanitizeNext(
-          String(form.get("next") ?? ""),
-          fallback,
-          url,
-        );
-
-        try {
-          const { handle } = normalizeHandleInput(
-            rawHandle,
-            deps.getLocalDomain(),
+      oauthLogin: {
+        middleware: [authFormDataMiddleware],
+        async handler({ request, url, formData: form }) {
+          const limited = checkAuthRateLimit("oauth", request);
+          if (limited) return limited;
+          const rawHandle = String(form.get("handle") ?? "");
+          const fallback = deps.getDefaultAfterLoginUrl(url);
+          const next = sanitizeNext(
+            String(form.get("next") ?? ""),
+            fallback,
+            url,
           );
-          const oauth = deps.createOAuthClient(url.origin);
-          const nonce = generateAuthNonce();
-          const authUrl = await oauth.authorize(handle, {
-            state: encodeBoundOAuthState(next, nonce),
-          });
-          currentLog()?.set({ "auth.mode": "oauth" });
-          return new Response(null, {
-            status: 303,
-            headers: {
-              Location: authUrl.toString(),
-              "Set-Cookie": buildAuthNonceCookie(nonce, url.origin),
-            },
-          });
-        } catch (err) {
-          warnCurrentLog("auth.oauth_login_failed", err);
-          return deps.renderLoginHtml({
-            localDomain: deps.getLocalDomain(),
-            next,
-            error: toSafeAuthErrorMessage(
-              err,
-              "Sign-in failed. Please try again.",
-            ),
-            devLocalPds: deps.isDevLocalPds(),
-          });
-        }
+
+          try {
+            const { handle } = normalizeHandleInput(
+              rawHandle,
+              deps.getLocalDomain(),
+            );
+            const oauth = deps.createOAuthClient(url.origin);
+            const nonce = generateAuthNonce();
+            const authUrl = await oauth.authorize(handle, {
+              state: encodeBoundOAuthState(next, nonce),
+            });
+            currentLog()?.set({ "auth.mode": "oauth" });
+            return new Response(null, {
+              status: 303,
+              headers: {
+                Location: authUrl.toString(),
+                "Set-Cookie": buildAuthNonceCookie(nonce, url.origin),
+              },
+            });
+          } catch (err) {
+            warnCurrentLog("auth.oauth_login_failed", err);
+            return deps.renderLoginHtml({
+              localDomain: deps.getLocalDomain(),
+              next,
+              error: toSafeAuthErrorMessage(
+                err,
+                "Sign-in failed. Please try again.",
+              ),
+              devLocalPds: deps.isDevLocalPds(),
+            });
+          }
+        },
       },
 
       async oauthCallback({ request, url }) {
@@ -624,215 +662,221 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         }
       },
 
-      async loginSubmit({ request, url }) {
-        const limited = checkAuthRateLimit("login", request);
-        if (limited) return limited;
-        const form = await request.formData();
-        const rawHandle = String(
-          form.get("username") ?? form.get("handle") ?? "",
-        );
-        const password = String(form.get("password") ?? "");
-        const fallback = deps.getDefaultAfterLoginUrl(url);
-        const next = sanitizeNext(
-          String(form.get("next") ?? ""),
-          fallback,
-          url,
-        );
+      loginSubmit: {
+        middleware: [authFormDataMiddleware],
+        async handler({ request, url, formData: form }) {
+          const limited = checkAuthRateLimit("login", request);
+          if (limited) return limited;
+          const rawHandle = String(
+            form.get("username") ?? form.get("handle") ?? "",
+          );
+          const password = String(form.get("password") ?? "");
+          const fallback = deps.getDefaultAfterLoginUrl(url);
+          const next = sanitizeNext(
+            String(form.get("next") ?? ""),
+            fallback,
+            url,
+          );
 
-        try {
-          const kv = deps.getAuthKv?.();
-          const aliasKey = accountAliasKvKey(rawHandle);
-          const aliasRaw = kv ? await kv.get(aliasKey) : null;
-          const alias = aliasRaw
-            ? (JSON.parse(aliasRaw) as AccountAliasRecord)
-            : null;
-          const { handle, isLocal } = alias
-            ? { handle: alias.handle, isLocal: true }
-            : normalizeHandleInput(rawHandle, deps.getLocalDomain());
-          // Seamless invisible-PDS / handle sign-in: if a user enters an external
-          // handle (e.g. `jackharrhy.dev` or `you.bsky.social`) with no password,
-          // hand straight off to ATProto OAuth without exposing protocol jargon.
-          if (!password.trim() && !deps.isDevLocalPds()) {
-            if (!isLocal) {
-              const oauth = deps.createOAuthClient(url.origin);
-              const nonce = generateAuthNonce();
-              const authUrl = await oauth.authorize(handle, {
-                state: encodeBoundOAuthState(next, nonce),
-              });
-              currentLog()?.set({ "auth.mode": "oauth" });
-              return new Response(null, {
-                status: 303,
-                headers: {
-                  Location: authUrl.toString(),
-                  "Set-Cookie": buildAuthNonceCookie(nonce, url.origin),
-                },
-              });
-            }
-            throw new UserFacingAuthError("Password is required");
-          }
-          let nextSession: PdsSession;
-          if (deps.isDevLocalPds()) {
-            nextSession = await deps.createDevSession(handle, password);
-          } else {
-            const pdsUrl = deps.getPdsUrl();
-            if (!pdsUrl) {
-              throw new UserFacingAuthError(
-                "Local account sign-in is not enabled yet",
-              );
-            }
-            const client = new AtprotoPdsClient({ pdsUrl });
-            try {
-              nextSession = await client.createSession(
-                handle,
-                password,
-                isLocal,
-              );
-            } catch (pdsErr) {
-              const adminPassword = deps.getPdsAdminPassword?.();
-              if (!alias?.legacyHash || !adminPassword || !kv) {
-                throw pdsErr;
+          try {
+            const kv = deps.getAuthKv?.();
+            const aliasKey = accountAliasKvKey(rawHandle);
+            const aliasRaw = kv ? await kv.get(aliasKey) : null;
+            const alias = aliasRaw
+              ? (JSON.parse(aliasRaw) as AccountAliasRecord)
+              : null;
+            const { handle, isLocal } = alias
+              ? { handle: alias.handle, isLocal: true }
+              : normalizeHandleInput(rawHandle, deps.getLocalDomain());
+            // Seamless invisible-PDS / handle sign-in: if a user enters an external
+            // handle (e.g. `jackharrhy.dev` or `you.bsky.social`) with no password,
+            // hand straight off to ATProto OAuth without exposing protocol jargon.
+            if (!password.trim() && !deps.isDevLocalPds()) {
+              if (!isLocal) {
+                const oauth = deps.createOAuthClient(url.origin);
+                const nonce = generateAuthNonce();
+                const authUrl = await oauth.authorize(handle, {
+                  state: encodeBoundOAuthState(next, nonce),
+                });
+                currentLog()?.set({ "auth.mode": "oauth" });
+                return new Response(null, {
+                  status: 303,
+                  headers: {
+                    Location: authUrl.toString(),
+                    "Set-Cookie": buildAuthNonceCookie(nonce, url.origin),
+                  },
+                });
               }
-              const matched = await verifyLegacyPasswordHash(
-                password,
-                alias.legacyHash,
-              );
-              if (!matched) {
-                throw pdsErr;
-              }
-              await adminUpdatePdsPassword(
-                pdsUrl,
-                adminPassword,
-                alias.did,
-                password,
-              );
-              const upgraded: AccountAliasRecord = {
-                loginName: alias.loginName,
-                handle: alias.handle,
-                did: alias.did,
-                ...(alias.legacyId ? { legacyId: alias.legacyId } : {}),
-              };
-              await kv.put(aliasKey, JSON.stringify(upgraded));
-              currentLog()?.set({ "auth.legacy_upgraded": true });
-              nextSession = await client.createSession(
-                handle,
-                password,
-                isLocal,
-              );
+              throw new UserFacingAuthError("Password is required");
             }
+            let nextSession: PdsSession;
+            if (deps.isDevLocalPds()) {
+              nextSession = await deps.createDevSession(handle, password);
+            } else {
+              const pdsUrl = deps.getPdsUrl();
+              if (!pdsUrl) {
+                throw new UserFacingAuthError(
+                  "Local account sign-in is not enabled yet",
+                );
+              }
+              const client = new AtprotoPdsClient({ pdsUrl });
+              try {
+                nextSession = await client.createSession(
+                  handle,
+                  password,
+                  isLocal,
+                );
+              } catch (pdsErr) {
+                const adminPassword = deps.getPdsAdminPassword?.();
+                if (!alias?.legacyHash || !adminPassword || !kv) {
+                  throw pdsErr;
+                }
+                const matched = await verifyLegacyPasswordHash(
+                  password,
+                  alias.legacyHash,
+                );
+                if (!matched) {
+                  throw pdsErr;
+                }
+                await adminUpdatePdsPassword(
+                  pdsUrl,
+                  adminPassword,
+                  alias.did,
+                  password,
+                );
+                const upgraded: AccountAliasRecord = {
+                  loginName: alias.loginName,
+                  handle: alias.handle,
+                  did: alias.did,
+                  ...(alias.legacyId ? { legacyId: alias.legacyId } : {}),
+                };
+                await kv.put(aliasKey, JSON.stringify(upgraded));
+                currentLog()?.set({ "auth.legacy_upgraded": true });
+                nextSession = await client.createSession(
+                  handle,
+                  password,
+                  isLocal,
+                );
+              }
+            }
+            return await finishSignIn(nextSession, url, next);
+          } catch (err) {
+            warnCurrentLog("auth.login_failed", err);
+            return deps.renderLoginHtml({
+              localDomain: deps.getLocalDomain(),
+              next,
+              error: toSafeAuthErrorMessage(
+                err,
+                "Sign-in failed. Please try again.",
+              ),
+              devLocalPds: deps.isDevLocalPds(),
+            });
           }
-          return await finishSignIn(nextSession, url, next);
-        } catch (err) {
-          warnCurrentLog("auth.login_failed", err);
-          return deps.renderLoginHtml({
-            localDomain: deps.getLocalDomain(),
-            next,
-            error: toSafeAuthErrorMessage(
-              err,
-              "Sign-in failed. Please try again.",
-            ),
-            devLocalPds: deps.isDevLocalPds(),
-          });
-        }
+        },
       },
 
       async claimForm() {
         return deps.renderClaimHtml({ localDomain: deps.getLocalDomain() });
       },
 
-      async claimSubmit({ request, url }) {
-        const limited = checkAuthRateLimit("claim", request);
-        if (limited) return limited;
-        const form = await request.formData();
-        const inviteCode = String(form.get("inviteCode") ?? "").trim();
-        const rawHandle = String(
-          form.get("username") ?? form.get("handle") ?? "",
-        );
-        const email = String(form.get("email") ?? "").trim();
-        const password = String(form.get("password") ?? "");
-        try {
-          if (!deps.isDevLocalPds() && !inviteCode) {
-            throw new UserFacingAuthError("Invalid invite code");
-          }
-          const localDomain = deps.getLocalDomain().toLowerCase();
-          const { handle, isLocal } = normalizeHandleInput(
-            rawHandle,
-            deps.getLocalDomain(),
+      claimSubmit: {
+        middleware: [authFormDataMiddleware],
+        async handler({ request, url, formData: form }) {
+          const limited = checkAuthRateLimit("claim", request);
+          if (limited) return limited;
+          const inviteCode = String(form.get("inviteCode") ?? "").trim();
+          const rawHandle = String(
+            form.get("username") ?? form.get("handle") ?? "",
           );
-          if (!isLocal) {
-            throw new UserFacingAuthError("Invalid handle");
-          }
-          const lowerHandle = handle.toLowerCase();
-          const localPart = lowerHandle.endsWith(`.${localDomain}`)
-            ? lowerHandle.slice(0, -(localDomain.length + 1))
-            : "";
-          const topLabel = localPart.split(".")[0] ?? "";
-          if (
-            !localPart ||
-            localPart.includes(".") ||
-            RESERVED_HANDLES.has(localPart) ||
-            RESERVED_HANDLES.has(topLabel)
-          ) {
-            throw new UserFacingAuthError("Handle not available");
-          }
-          let nextSession: PdsSession;
-          if (deps.isDevLocalPds()) {
-            nextSession = await deps.createDevSession(handle, password);
-          } else {
-            const pdsUrl = deps.getPdsUrl();
-            if (!pdsUrl) {
-              throw new UserFacingAuthError(
-                "Account sign-up is not enabled yet",
-              );
+          const email = String(form.get("email") ?? "").trim();
+          const password = String(form.get("password") ?? "");
+          try {
+            if (!deps.isDevLocalPds() && !inviteCode) {
+              throw new UserFacingAuthError("Invalid invite code");
             }
-            const client = new AtprotoPdsClient({ pdsUrl });
-            nextSession = await client.createAccount({
-              handle,
-              email,
-              password,
-              inviteCode,
+            const localDomain = deps.getLocalDomain().toLowerCase();
+            const { handle, isLocal } = normalizeHandleInput(
+              rawHandle,
+              deps.getLocalDomain(),
+            );
+            if (!isLocal) {
+              throw new UserFacingAuthError("Invalid handle");
+            }
+            const lowerHandle = handle.toLowerCase();
+            const localPart = lowerHandle.endsWith(`.${localDomain}`)
+              ? lowerHandle.slice(0, -(localDomain.length + 1))
+              : "";
+            const topLabel = localPart.split(".")[0] ?? "";
+            if (
+              !localPart ||
+              localPart.includes(".") ||
+              RESERVED_HANDLES.has(localPart) ||
+              RESERVED_HANDLES.has(topLabel)
+            ) {
+              throw new UserFacingAuthError("Handle not available");
+            }
+            let nextSession: PdsSession;
+            if (deps.isDevLocalPds()) {
+              nextSession = await deps.createDevSession(handle, password);
+            } else {
+              const pdsUrl = deps.getPdsUrl();
+              if (!pdsUrl) {
+                throw new UserFacingAuthError(
+                  "Account sign-up is not enabled yet",
+                );
+              }
+              const client = new AtprotoPdsClient({ pdsUrl });
+              nextSession = await client.createAccount({
+                handle,
+                email,
+                password,
+                inviteCode,
+              });
+            }
+            return await finishSignIn(
+              nextSession,
+              url,
+              deps.getDefaultAfterLoginUrl(url),
+            );
+          } catch (err) {
+            warnCurrentLog("auth.claim_failed", err);
+            return deps.renderClaimHtml({
+              localDomain: deps.getLocalDomain(),
+              error: toSafeAuthErrorMessage(
+                err,
+                "Could not create account. Please try again.",
+              ),
             });
           }
-          return await finishSignIn(
-            nextSession,
-            url,
-            deps.getDefaultAfterLoginUrl(url),
-          );
-        } catch (err) {
-          warnCurrentLog("auth.claim_failed", err);
-          return deps.renderClaimHtml({
-            localDomain: deps.getLocalDomain(),
-            error: toSafeAuthErrorMessage(
-              err,
-              "Could not create account. Please try again.",
-            ),
-          });
-        }
+        },
       },
 
-      async logout({ request, url }) {
-        const session = await deps.getSession(request).catch(() => null);
-        const kv = deps.getAuthKv?.();
-        if (session?.did && kv) {
-          await Promise.all([
-            Promise.resolve(
-              kv.del(`atproto-oauth-session:${session.did}`),
-            ).catch(() => {}),
-            Promise.resolve(kv.del(`pds-session-tokens:${session.did}`)).catch(
-              () => {},
-            ),
-          ]);
-        }
-        const form = await request.formData().catch(() => null);
-        const rawNext = form ? String(form.get("next") ?? "") : "";
-        const next = sanitizeNext(rawNext, `${url.origin}/login`, url);
-        const headers = new Headers({ Location: next });
-        for (const cookie of buildClearSessionCookies(
-          url.origin,
-          deps.getCookieDomain(url),
-        )) {
-          headers.append("Set-Cookie", cookie);
-        }
-        return new Response(null, { status: 303, headers });
+      logout: {
+        middleware: [authFormDataMiddleware],
+        async handler({ request, url, formData: form }) {
+          const session = await deps.getSession(request).catch(() => null);
+          const kv = deps.getAuthKv?.();
+          if (session?.did && kv) {
+            await Promise.all([
+              Promise.resolve(
+                kv.del(`atproto-oauth-session:${session.did}`),
+              ).catch(() => {}),
+              Promise.resolve(
+                kv.del(`pds-session-tokens:${session.did}`),
+              ).catch(() => {}),
+            ]);
+          }
+          const rawNext = String(form.get("next") ?? "");
+          const next = sanitizeNext(rawNext, `${url.origin}/login`, url);
+          const headers = new Headers({ Location: next });
+          for (const cookie of buildClearSessionCookies(
+            url.origin,
+            deps.getCookieDomain(url),
+          )) {
+            headers.append("Set-Cookie", cookie);
+          }
+          return new Response(null, { status: 303, headers });
+        },
       },
 
       async bounce({ request, url }) {
@@ -906,45 +950,66 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         if (!deps.renderCliAuthorizeHtml) {
           return new Response("CLI login not enabled", { status: 404 });
         }
+        const csrfToken = await sealCliLoginCsrfToken(
+          { did: session.did, port, state },
+          deps.getSessionSecret(),
+        );
         return deps.renderCliAuthorizeHtml({
           handle: session.handle,
           did: session.did,
           port,
           state,
+          csrfToken,
         });
       },
 
-      async cliLoginSubmit({ request, url }) {
-        const form = await request.formData();
-        const port = Number.parseInt(String(form.get("port") ?? ""), 10);
-        const state = String(form.get("state") ?? "").trim();
-        if (
-          !Number.isInteger(port) ||
-          port < 1024 ||
-          port > 65535 ||
-          state.length < 8 ||
-          state.length > 128
-        ) {
-          return new Response("Invalid CLI login parameters", { status: 400 });
-        }
-        const session = await deps.getSession(request);
-        if (!session) {
-          const returnHere = `/cli/login?port=${port}&state=${encodeURIComponent(state)}`;
-          return Response.redirect(
-            `${url.origin}/login?next=${encodeURIComponent(returnHere)}`,
-            303,
+      cliLoginSubmit: {
+        middleware: [authFormDataMiddleware],
+        async handler({ request, url, formData: form }) {
+          const port = Number.parseInt(String(form.get("port") ?? ""), 10);
+          const state = String(form.get("state") ?? "").trim();
+          if (
+            !Number.isInteger(port) ||
+            port < 1024 ||
+            port > 65535 ||
+            state.length < 8 ||
+            state.length > 128
+          ) {
+            return new Response("Invalid CLI login parameters", {
+              status: 400,
+            });
+          }
+          const session = await deps.getSession(request);
+          if (!session) {
+            const returnHere = `/cli/login?port=${port}&state=${encodeURIComponent(state)}`;
+            return Response.redirect(
+              `${url.origin}/login?next=${encodeURIComponent(returnHere)}`,
+              303,
+            );
+          }
+          const csrfToken = String(form.get("csrf_token") ?? "").trim();
+          const csrfOk = await verifyCliLoginCsrfToken(
+            csrfToken,
+            { did: session.did, port, state },
+            deps.getSessionSecret(),
           );
-        }
-        const sealed = await sealSession(
-          stripSessionTokens(session),
-          deps.getSessionSecret(),
-        );
-        const cb = new URL(`http://127.0.0.1:${port}/callback`);
-        cb.searchParams.set("token", sealed);
-        cb.searchParams.set("state", state);
-        cb.searchParams.set("handle", session.handle);
-        cb.searchParams.set("did", session.did);
-        return Response.redirect(cb.toString(), 303);
+          if (!csrfOk) {
+            return new Response(
+              "Invalid or expired CLI authorization form token.",
+              { status: 403 },
+            );
+          }
+          const sealed = await sealSession(
+            stripSessionTokens(session),
+            deps.getSessionSecret(),
+          );
+          const cb = new URL(`http://127.0.0.1:${port}/callback`);
+          cb.searchParams.set("token", sealed);
+          cb.searchParams.set("state", state);
+          cb.searchParams.set("handle", session.handle);
+          cb.searchParams.set("did", session.did);
+          return Response.redirect(cb.toString(), 303);
+        },
       },
 
       async cliWhoami({ request }) {
