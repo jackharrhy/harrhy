@@ -627,7 +627,7 @@ test("HarbourOrbObject.runImportSourceNow updates last_run_at, advances morning 
     enabled: 1,
   });
 
-  // Pre-seed jobs under src-alpha in hidden, blocked, and archived states
+  // Pre-seed jobs under src-alpha in hidden, blocked, archived, published (stale ATS), hosted-only, and legacy URL-matched states
   const prefix = "job-src-alpha-";
   await orb.mutate("upsertJob", "system:harbour-alarm", {
     job_id: `${prefix}101`,
@@ -660,6 +660,30 @@ test("HarbourOrbObject.runImportSourceNow updates last_run_at, advances morning 
   await orb.mutate("moderateJob", "system:harbour-alarm", {
     job_id: `${prefix}103`,
     event: "archive",
+  });
+
+  await orb.mutate("upsertJob", "system:harbour-alarm", {
+    job_id: `${prefix}999`,
+    entity_id: "company-alpha",
+    job_title: "Closed ATS Role",
+    job_url: "https://boards.greenhouse.io/alpha/jobs/999",
+    job_status: "published",
+  });
+
+  await orb.mutate("upsertJob", "system:harbour-alarm", {
+    job_id: "job-alpha-hosted-manual",
+    entity_id: "company-alpha",
+    job_title: "Hosted Manual Role",
+    job_url: null,
+    job_status: "published",
+  });
+
+  await orb.mutate("upsertJob", "system:harbour-alarm", {
+    job_id: "job-legacy-slug-105",
+    entity_id: "company-alpha",
+    job_title: "Legacy Curated Role",
+    job_url: "https://boards.greenhouse.io/alpha/jobs/105/",
+    job_status: "published",
   });
 
   const origFetch = globalThis.fetch;
@@ -703,18 +727,43 @@ test("HarbourOrbObject.runImportSourceNow updates last_run_at, advances morning 
             location: { name: "St. John's" },
             absolute_url: "https://boards.greenhouse.io/alpha/jobs/104",
           },
+          {
+            id: 105,
+            internal_job_id: 105,
+            title: "Legacy Curated Role (Updated)",
+            updated_at: "2026-12-25T12:00:00Z",
+            requisition_id: null,
+            location: { name: "St. John's" },
+            absolute_url: "https://boards.greenhouse.io/alpha/jobs/105",
+          },
         ],
-        meta: { total: 4 },
+        meta: { total: 5 },
       });
 
     const runRes = await orb.runImportSourceNow("src-alpha");
     assert.equal(runRes.ok, true, runRes.error ?? "import failed");
-    assert.equal(runRes.fetchedCount, 4);
+    assert.equal(runRes.fetchedCount, 5);
+    assert.equal(runRes.archivedCount, 1);
+
+    // Empty ATS fetch must NOT wipe remaining published jobs
+    globalThis.fetch = async () =>
+      Response.json({ jobs: [], meta: { total: 0 } });
+    const emptyRes = await orb.runImportSourceNow("src-alpha");
+    assert.equal(emptyRes.ok, true, emptyRes.error ?? "empty import failed");
+    assert.equal(emptyRes.fetchedCount, 0);
+    assert.equal(emptyRes.archivedCount, 0);
   } finally {
     globalThis.fetch = origFetch;
   }
 
-  // Verify states: hidden stayed hidden (with updated title), blocked stayed untouched, archived transitioned to published, brand-new is published
+  // Verify states:
+  // - hidden stayed hidden (with updated title)
+  // - blocked stayed untouched
+  // - archived re-seen transitioned to published
+  // - brand-new scraped job enters pending (NEVER auto-published)
+  // - disappeared ATS job 999 transitioned to archived via scraper_missing
+  // - hosted manual job (job_url: null) stayed published
+  // - legacy URL-matched job updated in-place without creating duplicate job-src-alpha-105
   const allAlphaJobs = await orb.queryJobs({
     entitySlug: "alpha",
     status: "all",
@@ -729,7 +778,15 @@ test("HarbourOrbObject.runImportSourceNow updates last_run_at, advances morning 
   assert.equal(byId.get(`${prefix}102`)?.job_status, "blocked");
   assert.equal(byId.get(`${prefix}102`)?.job_title, "Blocked Spam");
   assert.equal(byId.get(`${prefix}103`)?.job_status, "published");
-  assert.equal(byId.get(`${prefix}104`)?.job_status, "published");
+  assert.equal(byId.get(`${prefix}104`)?.job_status, "pending");
+  assert.equal(byId.get(`${prefix}999`)?.job_status, "archived");
+  assert.equal(byId.get("job-alpha-hosted-manual")?.job_status, "published");
+  assert.equal(byId.get("job-legacy-slug-105")?.job_status, "published");
+  assert.equal(
+    byId.get("job-legacy-slug-105")?.job_title,
+    "Legacy Curated Role (Updated)",
+  );
+  assert.equal(byId.has(`${prefix}105`), false);
 
   // Verify last_run_at & last_status persisted AND editing config without last_run_at preserves last_run_at
   const sourcesAfterRun = await orb.queryImportSources();
@@ -807,9 +864,9 @@ test("HarbourOrbObject.runImportSourceNow updates last_run_at, advances morning 
       ),
     OrbAuthError,
   );
-  // Public published listJobs still works anonymously
+  // Public published listJobs still works anonymously (103 re-opened, hosted-manual, legacy-slug-105; 104 is pending, 999 is archived)
   const pubJobs = (await orb.invokeOrb("listJobs", {}, null)) as unknown[];
-  assert.equal(pubJobs.length, 2);
+  assert.equal(pubJobs.length, 3);
 });
 
 test("URL/media sanitization, .ics CRLF guard, ?q= 120-char cap across public/API routes, /jobs no-pagination + filter UX, and static icon routing", async () => {

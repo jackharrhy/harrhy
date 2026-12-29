@@ -170,7 +170,7 @@ export const recordImportRunMethod = {
           )
           .run();
       } else {
-        const initialStatus: HarbourJobState = "published";
+        const initialStatus: HarbourJobState = "pending";
         const jobId = crypto.randomUUID();
         ctx.db
           .insert(harbourJobs)

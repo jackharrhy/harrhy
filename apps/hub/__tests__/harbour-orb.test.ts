@@ -207,7 +207,7 @@ test("HarbourJob state machine enforces terminal blocked state, lockedCols, and 
     enabled: 1,
   });
 
-  // First import under normal mode -> jobs are published
+  // First import -> scraped jobs always enter pending (never auto-published)
   const run1 = (await store.mutate("recordImportRun", JACK, {
     source_id: "src-colab-ashby",
     status: "ok",
@@ -227,9 +227,9 @@ test("HarbourJob state machine enforces terminal blocked state, lockedCols, and 
   assert.equal(run1.inserted, 2);
   assert.equal(run1.skippedBlockedOrRejected, 0);
 
-  // Bob blocks the spam listing
+  // Bob blocks the pending spam listing
   const spamJob = store
-    .queryJobs({ entitySlug: "colab", status: "published" })
+    .queryJobs({ entitySlug: "colab", status: "pending" })
     .find((j) => j.job_title === "Spam Listing");
   assert.ok(spamJob);
   const blocked = (await store.mutate("moderateJob", BOB, {
@@ -260,7 +260,7 @@ test("HarbourJob state machine enforces terminal blocked state, lockedCols, and 
     OrbLockedColumnError,
   );
 
-  // Subsequent scraper run: blocked ext-2 is skipped (no resurrection), and new ext-3 is published
+  // Subsequent scraper run: blocked ext-2 is skipped (no resurrection), and new ext-3 enters pending
   const run2 = (await store.mutate("recordImportRun", JACK, {
     source_id: "src-colab-ashby",
     status: "ok",
@@ -280,14 +280,18 @@ test("HarbourJob state machine enforces terminal blocked state, lockedCols, and 
   assert.equal(run2.skippedBlockedOrRejected, 1);
   assert.equal(run2.inserted, 1);
 
-  const publishedJobs = store.queryJobs({
+  const pendingJobs = store.queryJobs({
     affiliation: "technl",
-    status: "published",
+    status: "pending",
   });
-  assert.equal(publishedJobs.length, 2);
-  assert.ok(publishedJobs.some((j) => j.job_title === "Backend Engineer"));
-  assert.ok(publishedJobs.some((j) => j.job_title === "New Scraped Role"));
-  assert.ok(!publishedJobs.some((j) => j.job_title === "Spam Listing"));
+  assert.equal(pendingJobs.length, 2);
+  assert.ok(pendingJobs.some((j) => j.job_title === "Backend Engineer"));
+  assert.ok(pendingJobs.some((j) => j.job_title === "New Scraped Role"));
+  assert.ok(!pendingJobs.some((j) => j.job_title === "Spam Listing"));
+  assert.equal(
+    store.queryJobs({ affiliation: "technl", status: "published" }).length,
+    0,
+  );
 });
 
 test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query layer", async () => {

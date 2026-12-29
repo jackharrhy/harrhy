@@ -376,7 +376,7 @@ test("SQL write-table conformance: all .custom operations in HarbourOrb, PlowOrb
     });
     const importedJob = store.queryJobs({
       entitySlug: "colab",
-      status: "published",
+      status: "pending",
     })[0] as HarbourJobRow;
     assert.ok(importedJob);
 

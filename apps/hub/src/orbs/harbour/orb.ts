@@ -45,6 +45,16 @@ import {
 
 const SYSTEM_HARBOUR_ALARM_DID = "system:harbour-alarm";
 
+function normalizeJobUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const normalized = url.trim().toLowerCase().replace(/\/+$/, "");
+  return normalized.length > 0 ? normalized : null;
+}
+
+function normalizeJobTitle(title: string): string {
+  return title.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
 export class HarbourOrbObject extends DurableObject<HubEnv> {
   private readonly storePromise: Promise<HarbourStore>;
 
@@ -224,6 +234,7 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
     ok: boolean;
     sourceId: string;
     fetchedCount: number;
+    archivedCount?: number;
     error?: string;
   }> {
     const store = await this.storePromise;
@@ -265,13 +276,36 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
       });
 
       const entityId = source.entity_id;
+      let archivedCount = 0;
       if (entityId) {
-        const existingJobsById = new Map(
-          store
-            .queryJobs({ status: "all", limit: 2000 })
-            .filter((j) => j.entity_id === entityId)
-            .map((j) => [j.job_id, j]),
-        );
+        const entityJobs = store
+          .queryJobs({ status: "all", limit: 2000 })
+          .filter((j) => j.entity_id === entityId);
+        const existingJobsById = new Map(entityJobs.map((j) => [j.job_id, j]));
+        const existingJobsByUrlAndTitle = new Map<
+          string,
+          (typeof entityJobs)[number]
+        >();
+        const urlCounts = new Map<string, number>();
+        for (const existing of entityJobs) {
+          const normUrl = normalizeJobUrl(existing.job_url);
+          if (!normUrl) continue;
+          urlCounts.set(normUrl, (urlCounts.get(normUrl) ?? 0) + 1);
+          existingJobsByUrlAndTitle.set(
+            `${normUrl}\0${normalizeJobTitle(existing.job_title)}`,
+            existing,
+          );
+        }
+        const existingJobsByUniqueUrl = new Map<
+          string,
+          (typeof entityJobs)[number]
+        >();
+        for (const existing of entityJobs) {
+          const normUrl = normalizeJobUrl(existing.job_url);
+          if (normUrl && urlCounts.get(normUrl) === 1) {
+            existingJobsByUniqueUrl.set(normUrl, existing);
+          }
+        }
         const allTechs = store.queryEntities({
           kind: "technology",
           limit: 500,
@@ -287,13 +321,28 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
             .map((r) => [r.related_entity_id, r]),
         );
 
+        const sourcePrefix = `job-${source.source_id.slice(0, 16)}-`;
+        const seenJobIds = new Set<string>();
+        const seenNormalizedUrls = new Set<string>();
+
         for (const job of fetched) {
           const safeExt = job.externalId
             .toLowerCase()
             .replace(/[^a-z0-9-]+/g, "-")
             .slice(0, 48);
-          const jobId = `job-${source.source_id.slice(0, 16)}-${safeExt}`;
-          const existingJob = existingJobsById.get(jobId);
+          const defaultJobId = `${sourcePrefix}${safeExt}`;
+          const normUrl = normalizeJobUrl(job.url);
+          const normTitle = normalizeJobTitle(job.title);
+          const existingJob =
+            existingJobsById.get(defaultJobId) ??
+            (normUrl
+              ? (existingJobsByUrlAndTitle.get(`${normUrl}\0${normTitle}`) ??
+                existingJobsByUniqueUrl.get(normUrl))
+              : undefined);
+          const targetJobId = existingJob?.job_id ?? defaultJobId;
+          seenJobIds.add(targetJobId);
+          if (normUrl) seenNormalizedUrls.add(normUrl);
+
           // Respect HarbourJob terminal blocked / rejected moderation (no-resurrection)
           if (
             existingJob &&
@@ -306,7 +355,7 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
             ? job.postedAt.getTime()
             : (existingJob?.posted_at ?? nowMs);
           await store.mutate("upsertJob", principal, {
-            job_id: jobId,
+            job_id: targetJobId,
             entity_id: entityId,
             job_title: job.title,
             job_url: job.url ?? null,
@@ -314,12 +363,12 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
             job_location: job.location ?? null,
             workplace_type: job.workplaceType ?? null,
             department: job.department ?? null,
-            ...(existingJob ? {} : { job_status: "published" }),
+            ...(existingJob ? {} : { job_status: "pending" }),
             posted_at: postedAtMs,
           });
           if (existingJob?.job_status === "archived") {
             await store.mutate("moderateJob", principal, {
-              job_id: jobId,
+              job_id: targetJobId,
               event: "scraper_seen",
               reason: "[scraper] seen active on ATS",
             });
@@ -328,7 +377,7 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
           // Automatically extract and refresh company technology evidence from the job description
           if (allTechs.length > 0 && job.descriptionText) {
             const scannable = {
-              job_id: jobId,
+              job_id: targetJobId,
               entity_id: entityId,
               job_title: job.title,
               job_description: job.descriptionText,
@@ -358,6 +407,40 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
             }
           }
         }
+
+        // Archive published ATS jobs that disappeared from a non-empty fetch.
+        // Guard on fetched.length > 0 so a transient empty ATS response never wipes live jobs.
+        if (fetched.length > 0) {
+          const enabledEntitySources = store
+            .queryImportSources()
+            .filter((s) => s.entity_id === entityId && s.enabled === 1);
+          const multiSourceEntity = enabledEntitySources.length > 1;
+          for (const existing of entityJobs) {
+            if (existing.job_status !== "published") continue;
+            // Never auto-archive hosted-only / manual jobs without an external URL
+            const existingNormUrl = normalizeJobUrl(existing.job_url);
+            if (!existingNormUrl) continue;
+            if (
+              multiSourceEntity &&
+              !existing.job_id.startsWith(sourcePrefix)
+            ) {
+              continue;
+            }
+            if (seenJobIds.has(existing.job_id)) continue;
+            if (
+              urlCounts.get(existingNormUrl) === 1 &&
+              seenNormalizedUrls.has(existingNormUrl)
+            ) {
+              continue;
+            }
+            await store.mutate("moderateJob", principal, {
+              job_id: existing.job_id,
+              event: "scraper_missing",
+              reason: "[scraper] no longer listed on ATS",
+            });
+            archivedCount += 1;
+          }
+        }
       }
 
       await store.mutate("upsertImportSource", principal, {
@@ -376,6 +459,7 @@ export class HarbourOrbObject extends DurableObject<HubEnv> {
         ok: true,
         sourceId: source.source_id,
         fetchedCount: fetched.length,
+        archivedCount,
       };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
