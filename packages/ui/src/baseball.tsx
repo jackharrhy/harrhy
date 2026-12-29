@@ -58,15 +58,15 @@ export const baseballDiamond = {
   rubber: project(0, 60.5),
 } as const;
 const positions: Record<BaseballPosition, { x: number; y: number }> = {
-  LF: project(-138, 198),
-  CF: project(0, 238),
-  RF: project(138, 198),
-  SS: project(-48, 144),
-  "2B": project(48, 144),
-  "3B": project(-76, 80),
+  LF: project(-140, 202),
+  CF: project(0, 244),
+  RF: project(140, 202),
+  SS: project(-52, 152),
+  "2B": project(52, 152),
+  "3B": project(-76, 94),
   P: baseballDiamond.rubber,
-  "1B": project(76, 80),
-  C: project(0, -18),
+  "1B": project(76, 94),
+  C: project(0, -24),
 };
 function fieldSvgId(label: string, suffix: string): string {
   const slug =
@@ -80,9 +80,9 @@ export function BaseballField(handle: Handle<BaseballFieldProps>) {
   return () => {
     const { home, first, second, third, rubber, width, height } =
       baseballDiamond;
-    const wallRadius = 296;
-    const trackRadius = 278;
-    const shellRadius = 308;
+    const wallRadius = 304;
+    const trackRadius = 286;
+    const shellRadius = 314;
     const wallDiag = wallRadius / Math.SQRT2;
     const leftPole = { x: home.x - wallDiag, y: home.y - wallDiag };
     const rightPole = { x: home.x + wallDiag, y: home.y - wallDiag };
@@ -104,8 +104,8 @@ export function BaseballField(handle: Handle<BaseballFieldProps>) {
       `Q ${home.x} ${home.y - 14} ${home.x + 6} ${home.y - 20}`,
       "Z",
     ].join(" ");
-    // Concentric ballpark foul-ground silhouette enclosing home plate & foul territory
-    const shellAngle = (47 * Math.PI) / 180;
+    // Concentric ballpark foul-ground silhouette with rounded foul-pole shoulders
+    const shellAngle = (45.5 * Math.PI) / 180;
     const shellLeft = {
       x: home.x - shellRadius * Math.sin(shellAngle),
       y: home.y - shellRadius * Math.cos(shellAngle),
@@ -115,10 +115,13 @@ export function BaseballField(handle: Handle<BaseballFieldProps>) {
       y: home.y - shellRadius * Math.cos(shellAngle),
     };
     const stadiumShellPath = [
-      `M ${shellLeft.x.toFixed(2)} ${shellLeft.y.toFixed(2)}`,
-      `A ${shellRadius} ${shellRadius} 0 0 1 ${shellRight.x.toFixed(2)} ${shellRight.y.toFixed(2)}`,
-      `L ${(home.x + 40).toFixed(2)} ${(home.y + 24).toFixed(2)}`,
-      `A 44 44 0 0 1 ${(home.x - 40).toFixed(2)} ${(home.y + 24).toFixed(2)}`,
+      `M ${(shellLeft.x + 10).toFixed(2)} ${(shellLeft.y - 8).toFixed(2)}`,
+      `A ${shellRadius} ${shellRadius} 0 0 1 ${(shellRight.x - 10).toFixed(2)} ${(shellRight.y - 8).toFixed(2)}`,
+      `Q ${(shellRight.x + 4).toFixed(2)} ${(shellRight.y + 4).toFixed(2)} ${(shellRight.x - 8).toFixed(2)} ${(shellRight.y + 16).toFixed(2)}`,
+      `L ${(home.x + 40).toFixed(2)} ${(home.y + 26).toFixed(2)}`,
+      `A 46 46 0 0 1 ${(home.x - 40).toFixed(2)} ${(home.y + 26).toFixed(2)}`,
+      `L ${(shellLeft.x + 8).toFixed(2)} ${(shellLeft.y + 16).toFixed(2)}`,
+      `Q ${(shellLeft.x - 4).toFixed(2)} ${(shellLeft.y + 4).toFixed(2)} ${(shellLeft.x + 10).toFixed(2)} ${(shellLeft.y - 8).toFixed(2)}`,
       "Z",
     ].join(" ");
     const fairClipId = fieldSvgId(handle.props.label, "fair");
@@ -682,7 +685,13 @@ const scoreStyles = css({
   "& td": { fontFamily: "var(--hui-font-display)" },
   "& [data-total]": {
     color: "var(--hui-accent)",
-    fontSize: "1.5rem",
+    fontSize: "1.35rem",
+    fontWeight: 700,
     background: "var(--hui-selected-surface)",
+    borderLeft: "1px solid var(--hui-table-border)",
+  },
+  "& thead th:nth-last-child(3)": {
+    borderLeft: "1px solid var(--hui-table-border)",
+    fontWeight: 700,
   },
 });
