@@ -5,24 +5,26 @@ import { renderHtml } from "../views/html.ts";
 import {
   buildCatalogJson,
   buildUiLlmsTxt,
-  COMPONENT_GROUPS,
   HarbourManagePrototype,
-  LEGACY_PRIMITIVE_TO_GROUP,
+  LEGACY_GROUP_TO_COMPONENT,
+  LEGACY_PRIMITIVE_TO_COMPONENT,
+  SHOWCASE_COMPONENTS,
   SHOWCASE_THEMES,
   TeaCmsPrototype,
   TelemetryPrototype,
-  UiComponentGroupPage,
+  UiComponentPage,
   UiOverviewPage,
   UiTokensPage,
   type ComponentGroupId,
   type HarbourProtoRole,
   type PrimitiveStoryId,
+  type ShowcaseComponentSlug,
   type ShowcaseDensity,
   type ShowcaseThemeId,
 } from "../views/ui-showcase/index.tsx";
 
-const VALID_GROUPS = new Set<ComponentGroupId>(
-  COMPONENT_GROUPS.map((g) => g.id),
+const VALID_COMPONENTS = new Set<ShowcaseComponentSlug>(
+  SHOWCASE_COMPONENTS.map((c) => c.slug),
 );
 
 const VALID_HARBOUR_ROLES = new Set<HarbourProtoRole>([
@@ -64,7 +66,7 @@ function preserveWorkbenchParams(url: URL, targetPath: string): string {
 const uiShowcaseRoutes = route({
   home: get("/"),
   tokens: get("/tokens"),
-  components: get("/components/:group"),
+  components: get("/components/:slug"),
   primitive: get("/primitives/:story"),
   llms: get("/llms.txt"),
   catalogJson: get("/catalog.json"),
@@ -110,22 +112,29 @@ export function createUiShowcaseRouter(options?: { isOperator?: boolean }) {
       },
 
       components({ params, url }) {
-        const raw = (params.group ?? "").toLowerCase();
+        const raw = (params.slug ?? "").toLowerCase();
         if (raw === "tokens") {
           return Response.redirect(
             preserveWorkbenchParams(url, "/tokens"),
             302,
           );
         }
-        if (!VALID_GROUPS.has(raw as ComponentGroupId)) {
+        if (Object.hasOwn(LEGACY_GROUP_TO_COMPONENT, raw)) {
+          const mapped = LEGACY_GROUP_TO_COMPONENT[raw as ComponentGroupId];
+          return Response.redirect(
+            preserveWorkbenchParams(url, `/components/${mapped}`),
+            302,
+          );
+        }
+        if (!VALID_COMPONENTS.has(raw as ShowcaseComponentSlug)) {
           return new Response("Not found", { status: 404 });
         }
-        const group = raw as ComponentGroupId;
+        const slug = raw as ShowcaseComponentSlug;
         const themeId = parseThemeId(url.searchParams.get("theme"));
         const density = parseDensity(url.searchParams.get("density"));
         return renderHtml(
-          <UiComponentGroupPage
-            group={group}
+          <UiComponentPage
+            slug={slug}
             themeId={themeId}
             density={density}
             origin={url.origin}
@@ -137,11 +146,11 @@ export function createUiShowcaseRouter(options?: { isOperator?: boolean }) {
 
       primitive({ params, url }) {
         const raw = (params.story ?? "buttons").toLowerCase();
-        const mappedGroup = Object.hasOwn(LEGACY_PRIMITIVE_TO_GROUP, raw)
-          ? LEGACY_PRIMITIVE_TO_GROUP[raw as PrimitiveStoryId]
-          : "actions";
+        const mapped = Object.hasOwn(LEGACY_PRIMITIVE_TO_COMPONENT, raw)
+          ? LEGACY_PRIMITIVE_TO_COMPONENT[raw as PrimitiveStoryId]
+          : "button";
         return Response.redirect(
-          preserveWorkbenchParams(url, `/components/${mappedGroup}`),
+          preserveWorkbenchParams(url, `/components/${mapped}`),
           302,
         );
       },

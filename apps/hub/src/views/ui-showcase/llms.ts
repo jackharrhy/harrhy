@@ -1,6 +1,8 @@
 import {
   COMPONENT_GROUPS,
+  SHOWCASE_COMPONENTS,
   SHOWCASE_THEMES,
+  type ShowcaseComponentMeta,
   type ShowcaseThemeId,
 } from "./fixtures.ts";
 import {
@@ -13,6 +15,15 @@ export function entriesForGroup(
   group: UiCatalogGroupId,
 ): readonly UiCatalogEntry[] {
   return UI_CATALOG.filter((entry) => entry.group === group);
+}
+
+export function entriesForComponent(
+  component: ShowcaseComponentMeta,
+): readonly UiCatalogEntry[] {
+  const byId = new Map(UI_CATALOG.map((entry) => [entry.id, entry]));
+  return component.catalogIds
+    .map((id) => byId.get(id))
+    .filter((entry): entry is UiCatalogEntry => Boolean(entry));
 }
 
 export function buildImportSnippet(entry: UiCatalogEntry): string {
@@ -123,6 +134,14 @@ export function buildUiLlmsTxt(origin: string): string {
     lines.push("");
   }
 
+  lines.push("## Component Pages", "");
+  for (const comp of SHOWCASE_COMPONENTS) {
+    lines.push(
+      `- ${comp.title} (${cleanOrigin}/components/${comp.slug}) — ${comp.summary}`,
+    );
+  }
+  lines.push("");
+
   return lines.join("\n").trimEnd() + "\n";
 }
 
@@ -169,6 +188,36 @@ export function buildGroupPrompt(
       return `- \`${entry.importPath}\`: ${entry.summary}${exportsStr}`;
     }),
   ].join("\n");
+}
+
+export function buildComponentPrompt(
+  component: ShowcaseComponentMeta,
+  entries: readonly UiCatalogEntry[],
+  origin: string,
+): string {
+  const cleanOrigin = origin.replace(/\/+$/, "");
+  const pageUrl = `${cleanOrigin}/components/${component.slug}`;
+  const lines = [
+    `Use \`${component.title}\` from \`@harrhy/ui\` in a Remix 3 (\`remix/component\`) app.`,
+    "",
+    `Summary: ${component.summary}`,
+    `Component page: ${pageUrl}`,
+    `Full llms.txt: ${cleanOrigin}/llms.txt`,
+    "",
+    "Example usage:",
+    "```tsx",
+    component.usageSnippet,
+    "```",
+  ];
+
+  if (entries.length > 0) {
+    lines.push("", "Backing subpaths:");
+    for (const entry of entries) {
+      lines.push(`- \`${entry.importPath}\` (${entry.githubUrl})`);
+    }
+  }
+
+  return lines.join("\n");
 }
 
 export function buildEntryPrompt(

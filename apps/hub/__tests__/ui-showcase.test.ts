@@ -2,28 +2,33 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { resolveHostTarget } from "../src/host-routing.ts";
 import { createUiShowcaseRouter } from "../src/routers/ui-showcase.tsx";
+import { SHOWCASE_COMPONENTS } from "../src/views/ui-showcase/index.tsx";
 
-test("Hub UI Showcase routes ui.* host and renders catalog, tokens, components, llms.txt & prototypes", async () => {
+test("Hub UI Showcase routes ui.* host and renders overview, tokens, individual components, redirects, llms.txt & prototypes", async () => {
   assert.deepEqual(resolveHostTarget(new URL("http://ui.localhost:4200/")), {
     app: "ui",
   });
   assert.deepEqual(
-    resolveHostTarget(new URL("https://ui.harrhy.xyz/components/overlays")),
+    resolveHostTarget(new URL("https://ui.harrhy.xyz/components/dialog")),
     { app: "ui" },
   );
 
   const router = createUiShowcaseRouter();
 
-  // Root renders Overview & Catalog Index (200) with llms.txt link and workbench controls
+  // Root renders Overview gallery (200) without KPI stat boxes, with ThemePickerIsland & llms.txt
   const rootRes = await router.fetch(new Request("http://ui.localhost:4200/"));
   assert.equal(rootRes.status, 200);
   const rootHtml = await rootRes.text();
-  assert.ok(rootHtml.includes("@harrhy/ui Design System"));
+  assert.ok(rootHtml.includes("@harrhy/ui"));
   assert.ok(rootHtml.includes("/llms.txt"));
   assert.ok(rootHtml.includes("/catalog.json"));
   assert.ok(rootHtml.includes("Copy prompt"));
+  assert.ok(rootHtml.includes("ThemePickerIsland"));
+  assert.ok(rootHtml.includes("/components/button"));
+  assert.ok(rootHtml.includes("/components/dialog"));
+  assert.equal(rootHtml.includes("Subpath Exports"), false);
 
-  // /llms.txt returns plain text referencing @harrhy/ui/tooltip and all 8 themes
+  // /llms.txt returns plain text referencing @harrhy/ui/tooltip, individual pages, and all 8 themes
   const llmsRes = await router.fetch(
     new Request("http://ui.localhost:4200/llms.txt"),
   );
@@ -36,6 +41,7 @@ test("Hub UI Showcase routes ui.* host and renders catalog, tokens, components, 
   assert.ok(llmsText.includes("sluggersTheme"));
   assert.ok(llmsText.includes("harbourTheme"));
   assert.ok(llmsText.includes("graphiteTheme"));
+  assert.ok(llmsText.includes("/components/dialog"));
 
   // /catalog.json returns structured JSON with 28 entries and 8 themes
   const catalogRes = await router.fetch(
@@ -46,13 +52,16 @@ test("Hub UI Showcase routes ui.* host and renders catalog, tokens, components, 
     name: string;
     origin: string;
     llmsTxt: string;
-    themes: Array<{ id: string }>;
+    themes: Array<{ id: string; description: string }>;
     entries: Array<{ id: string; importPath: string }>;
   };
   assert.equal(catalog.name, "@harrhy/ui");
   assert.equal(catalog.entries.length, 28);
   assert.equal(catalog.themes.length, 8);
   assert.ok(catalog.themes.some((t) => t.id === "sluggers"));
+  const graphite = catalog.themes.find((t) => t.id === "graphite");
+  assert.ok(graphite);
+  assert.equal(graphite.description.toLowerCase().includes("dark"), false);
 
   // /tokens renders all 8 themes + density comparison + space() scale
   const tokensRes = await router.fetch(
@@ -80,63 +89,102 @@ test("Hub UI Showcase routes ui.* host and renders catalog, tokens, components, 
   assert.ok(tokensHtml.includes("densityOverrides.standard"));
   assert.ok(tokensHtml.includes("densityOverrides.compact"));
 
-  // /components/tokens redirects to /tokens preserving query params
-  const compTokensRes = await router.fetch(
-    new Request(
-      "http://ui.localhost:4200/components/tokens?theme=harbour&density=standard",
-    ),
-  );
-  assert.equal(compTokensRes.status, 302);
-  assert.equal(
-    compTokensRes.headers.get("Location"),
-    "http://ui.localhost:4200/tokens?theme=harbour&density=standard",
-  );
-
-  // /components/actions renders buttons, pagination & reference cards
-  const actionsRes = await router.fetch(
-    new Request("http://ui.localhost:4200/components/actions?theme=harbour"),
-  );
-  assert.equal(actionsRes.status, 200);
-  const actionsHtml = await actionsRes.text();
-  assert.ok(actionsHtml.includes("Primary Action"));
-  assert.ok(actionsHtml.includes("harbourTheme"));
-  assert.ok(actionsHtml.includes("@harrhy/ui/copy-button"));
-  assert.ok(actionsHtml.includes("@harrhy/ui/pagination"));
-
-  // /components/overlays renders @remix-run/ui 0.16 primitives
-  const overlaysRes = await router.fetch(
-    new Request("http://ui.localhost:4200/components/overlays"),
-  );
-  assert.equal(overlaysRes.status, 200);
-  const overlaysHtml = await overlaysRes.text();
-  assert.ok(overlaysHtml.includes("Open DialogRoot"));
-  assert.ok(overlaysHtml.includes("Open Popover"));
-  assert.ok(overlaysHtml.includes("Hover Tooltip"));
-  assert.ok(overlaysHtml.includes("Actions Menu"));
-  assert.ok(overlaysHtml.includes("How do theme tokens work?"));
-  assert.ok(overlaysHtml.includes("@harrhy/ui/tooltip"));
-
-  // Remaining component groups render cleanly (200)
-  for (const group of ["forms", "feedback", "layout", "data"]) {
+  // Every individual component page renders cleanly (200) with zero serialization errors
+  for (const comp of SHOWCASE_COMPONENTS) {
     const res = await router.fetch(
-      new Request(`http://ui.localhost:4200/components/${group}`),
+      new Request(
+        `http://ui.localhost:4200/components/${comp.slug}?theme=harbour&density=compact`,
+      ),
     );
     assert.equal(
       res.status,
       200,
-      `Expected /components/${group} to return 200`,
+      `Expected /components/${comp.slug} to return 200`,
+    );
+    const html = await res.text();
+    assert.ok(
+      html.includes("Usage &amp; Import"),
+      `Expected /components/${comp.slug} to include Usage & Import disclosure`,
+    );
+    assert.ok(
+      html.includes("Props &amp; TypeScript API"),
+      `Expected /components/${comp.slug} to include Props & TypeScript API disclosure`,
+    );
+    assert.ok(
+      html.includes("Source ↗"),
+      `Expected /components/${comp.slug} to include Source link`,
     );
   }
 
-  // Legacy /primitives/:story redirects (302) to /components/:group preserving theme/density
-  const legacyRes = await router.fetch(
-    new Request("http://ui.localhost:4200/primitives/buttons?theme=harbour"),
+  // Spot-check specific interactive client islands & accessible labels
+  const dialogHtml = await (
+    await router.fetch(
+      new Request("http://ui.localhost:4200/components/dialog"),
+    )
+  ).text();
+  assert.ok(dialogHtml.includes("DialogDemoIsland"));
+  assert.ok(dialogHtml.includes("Open Dialog"));
+
+  const checkboxHtml = await (
+    await router.fetch(
+      new Request("http://ui.localhost:4200/components/checkbox"),
+    )
+  ).text();
+  assert.ok(checkboxHtml.includes("Verified organization member"));
+
+  const rangeHtml = await (
+    await router.fetch(new Request("http://ui.localhost:4200/components/range"))
+  ).text();
+  assert.ok(rangeHtml.includes("RangeDemoIsland"));
+  assert.ok(rangeHtml.includes("Rate limit threshold"));
+
+  const selectHtml = await (
+    await router.fetch(
+      new Request("http://ui.localhost:4200/components/select"),
+    )
+  ).text();
+  assert.ok(selectHtml.includes("SelectDemoIsland"));
+
+  const toastHtml = await (
+    await router.fetch(new Request("http://ui.localhost:4200/components/toast"))
+  ).text();
+  assert.ok(toastHtml.includes("ToastDemoIsland"));
+
+  // Legacy group redirects preserve query params
+  const legacyRedirects: ReadonlyArray<readonly [string, string]> = [
+    ["/components/tokens", "/tokens"],
+    ["/components/actions", "/components/button"],
+    ["/components/forms", "/components/input"],
+    ["/components/overlays", "/components/dialog"],
+    ["/components/feedback", "/components/badge"],
+    ["/components/layout", "/components/table"],
+    ["/components/data", "/components/code-block"],
+    ["/primitives/buttons", "/components/button"],
+    ["/primitives/forms", "/components/input"],
+    ["/primitives/feedback", "/components/badge"],
+    ["/primitives/tables", "/components/table"],
+    ["/primitives/analytics", "/components/analytics"],
+    ["/primitives/code", "/components/code-block"],
+  ];
+
+  for (const [from, to] of legacyRedirects) {
+    const res = await router.fetch(
+      new Request(
+        `http://ui.localhost:4200${from}?theme=harbour&density=standard`,
+      ),
+    );
+    assert.equal(res.status, 302, `Expected ${from} to redirect 302`);
+    assert.equal(
+      res.headers.get("Location"),
+      `http://ui.localhost:4200${to}?theme=harbour&density=standard`,
+    );
+  }
+
+  // Unknown component returns 404
+  const notFoundRes = await router.fetch(
+    new Request("http://ui.localhost:4200/components/does-not-exist"),
   );
-  assert.equal(legacyRes.status, 302);
-  assert.equal(
-    legacyRes.headers.get("Location"),
-    "http://ui.localhost:4200/components/actions?theme=harbour",
-  );
+  assert.equal(notFoundRes.status, 404);
 
   // Silicon Harbour /manage prototype renders Review Queue, Entities Edit drawer, and Org Portal
   const harbourDash = await router.fetch(

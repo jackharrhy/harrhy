@@ -22,3 +22,19 @@ export const CopyButtonIsland = clientEntry(
     return () => <CopyButton {...handle.props} />;
   },
 );
+
+export {
+  AccordionDemoIsland,
+  ComboboxDemoIsland,
+  DialogDemoIsland,
+  MenuDemoIsland,
+  PopoverDemoIsland,
+  RangeDemoIsland,
+  SelectDemoIsland,
+  TabsDemoIsland,
+  ThemePickerIsland,
+  ToastDemoIsland,
+  TooltipDemoIsland,
+  type ThemePickerIslandProps,
+  type ThemePickerOption,
+} from "./ui-showcase-demos.tsx";

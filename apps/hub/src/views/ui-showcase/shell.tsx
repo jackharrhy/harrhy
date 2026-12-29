@@ -19,15 +19,18 @@ import {
   type ThemeTokens,
 } from "@harrhy/ui/theme";
 import { css, type Handle, type RemixNode } from "remix/component";
-import { CopyButtonIsland } from "../../client/ui-islands.tsx";
+import {
+  CopyButtonIsland,
+  ThemePickerIsland,
+} from "../../client/ui-islands.tsx";
 import { DomainSwitcher } from "../domain-switcher.tsx";
 import {
-  COMPONENT_GROUPS,
+  SHOWCASE_COMPONENTS,
+  SHOWCASE_COMPONENT_SECTIONS,
   SHOWCASE_THEMES,
   type ShowcaseDensity,
   type ShowcaseThemeId,
 } from "./fixtures.ts";
-import { entriesForGroup } from "./llms.ts";
 
 export const compactGraphiteTheme = composeTheme(
   graphiteTheme,
@@ -64,23 +67,14 @@ const workbenchBarStyles = css({
   display: "flex",
   alignItems: "center",
   gap: space(1),
-  flexWrap: "wrap",
+  flexWrap: "nowrap",
   justifyContent: "flex-end",
 });
 
-const llmsLinkStyles = css({
-  fontFamily: tokens.font.mono,
-  fontSize: "0.75rem",
-  color: tokens.muted,
-  textDecoration: "none",
-  padding: `${space(0.375)} ${space(0.75)}`,
-  border: `1px solid ${tokens.border}`,
-  borderRadius: tokens.control.radius,
-  whiteSpace: "nowrap",
-  "&:hover": {
-    color: tokens.ink,
-    borderColor: tokens.control.border,
-  },
+const footerLinksStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: space(1),
 });
 
 const SHOWCASE_RESET_CSS = `
@@ -136,13 +130,28 @@ export function buildShowcaseNav(
   density: ShowcaseDensity = "compact",
 ): StudioNavSection[] {
   const q = buildShowcaseQuery(themeId, density);
+
+  const componentSections: StudioNavSection[] = SHOWCASE_COMPONENT_SECTIONS.map(
+    (section) => ({
+      title: section.title,
+      items: SHOWCASE_COMPONENTS.filter((c) => c.section === section.id).map(
+        (comp) => ({
+          id: comp.slug,
+          label: comp.sidebarLabel,
+          href: `/components/${comp.slug}${q}`,
+          active: activeId === comp.slug,
+        }),
+      ),
+    }),
+  );
+
   return [
     {
-      title: "Design System",
+      title: "Getting Started",
       items: [
         {
           id: "overview",
-          label: "Overview & Catalog",
+          label: "Overview",
           href: `/${q}`,
           active: activeId === "overview",
         },
@@ -151,26 +160,16 @@ export function buildShowcaseNav(
           label: "Themes & Tokens",
           href: `/tokens${q}`,
           active: activeId === "tokens",
-          badge: Object.keys(SHOWCASE_THEMES).length,
         },
       ],
     },
+    ...componentSections,
     {
-      title: "Components",
-      items: COMPONENT_GROUPS.map((group) => ({
-        id: group.id,
-        label: group.shortLabel,
-        href: `/components/${group.id}${q}`,
-        active: activeId === group.id,
-        badge: entriesForGroup(group.id).length,
-      })),
-    },
-    {
-      title: "In-Context Prototypes",
+      title: "Prototypes",
       items: [
         {
           id: "proto-harbour",
-          label: "Silicon Harbour /manage",
+          label: "Harbour /manage",
           href: "/prototypes/harbour-manage",
           active: activeId === "proto-harbour",
         },
@@ -188,21 +187,6 @@ export function buildShowcaseNav(
         },
       ],
     },
-    {
-      title: "Machine Readable",
-      items: [
-        {
-          id: "llms",
-          label: "llms.txt",
-          href: "/llms.txt",
-        },
-        {
-          id: "catalog-json",
-          label: "catalog.json",
-          href: "/catalog.json",
-        },
-      ],
-    },
   ];
 }
 
@@ -216,32 +200,39 @@ export function ShowcaseWorkbenchBar(
 ) {
   return () => {
     const { basePath, themeId, density, promptText } = handle.props;
-    const themeIds = Object.keys(SHOWCASE_THEMES) as ShowcaseThemeId[];
+    const themeOptions = (
+      Object.keys(SHOWCASE_THEMES) as ShowcaseThemeId[]
+    ).map((id) => ({
+      id,
+      label: SHOWCASE_THEMES[id].label,
+    }));
+
     return (
       <div mix={workbenchBarStyles}>
-        <StudioSegmentedControl
-          options={(["standard", "compact"] as const).map((d) => ({
-            label: d,
-            href: `${basePath}${buildShowcaseQuery(themeId, d)}`,
-            active: d === density,
-          }))}
+        <ThemePickerIsland
+          basePath={basePath}
+          themeId={themeId}
+          density={density}
+          options={themeOptions}
         />
         <StudioSegmentedControl
-          options={themeIds.map((tid) => ({
-            label: tid,
-            href: `${basePath}${buildShowcaseQuery(tid, density)}`,
-            active: tid === themeId,
+          options={(
+            [
+              { value: "standard", label: "Standard" },
+              { value: "compact", label: "Compact" },
+            ] as const
+          ).map((d) => ({
+            label: d.label,
+            href: `${basePath}${buildShowcaseQuery(themeId, d.value)}`,
+            active: d.value === density,
           }))}
         />
         <CopyButtonIsland
           value={promptText}
           label="Copy prompt"
           copiedLabel="Copied!"
-          variant="quiet"
+          variant="secondary"
         />
-        <a href="/llms.txt" mix={llmsLinkStyles}>
-          llms.txt
-        </a>
       </div>
     );
   };
@@ -310,11 +301,16 @@ export function ShowcasePageShell(
               footer={
                 <div mix={studioSidebarFooterRowStyles}>
                   <span style="font-family:var(--hui-font-mono);font-size:0.72rem;color:var(--hui-muted)">
-                    {props.themeId} · {props.density}
+                    @harrhy/ui
                   </span>
-                  <a href="/llms.txt" mix={studioFooterLinkStyles}>
-                    llms.txt
-                  </a>
+                  <div mix={footerLinksStyles}>
+                    <a href="/llms.txt" mix={studioFooterLinkStyles}>
+                      llms.txt
+                    </a>
+                    <a href="/catalog.json" mix={studioFooterLinkStyles}>
+                      catalog.json
+                    </a>
+                  </div>
                 </div>
               }
             />

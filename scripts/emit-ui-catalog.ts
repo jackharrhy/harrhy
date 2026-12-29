@@ -10,8 +10,7 @@ const uiPkg = JSON.parse(
   exports: Record<string, string>;
 };
 
-const GITHUB_BLOB_BASE =
-  "https://github.com/jackharrhy/harrhy/blob/main/";
+const GITHUB_BLOB_BASE = "https://github.com/jackharrhy/harrhy/blob/main/";
 
 export type UiCatalogGroupId =
   | "actions"
@@ -158,8 +157,7 @@ const SUBPATH_META: Readonly<Record<string, SubpathMeta>> = {
   "./baseball": {
     group: "data",
     title: "Baseball Scorebook",
-    summary:
-      "Domain-specific scorebook cards and stat tables for Sluggers.",
+    summary: "Domain-specific scorebook cards and stat tables for Sluggers.",
   },
   "./theme": {
     group: "tokens",
@@ -186,7 +184,8 @@ const SUBPATH_META: Readonly<Record<string, SubpathMeta>> = {
   "./fonts": {
     group: "tokens",
     title: "Self-Hosted Fonts",
-    summary: "Font-face declarations and asset route helpers for self-hosted typography.",
+    summary:
+      "Font-face declarations and asset route helpers for self-hosted typography.",
   },
   "./client": {
     group: "tokens",
@@ -240,7 +239,10 @@ function extractPropSnippets(source: string): Array<{
       chunk.push(next);
       depth +=
         (next.match(/\{/g)?.length ?? 0) - (next.match(/\}/g)?.length ?? 0);
-      if (depth <= 0 && (next.trim().endsWith(";") || next.trim().endsWith("}"))) {
+      if (
+        depth <= 0 &&
+        (next.trim().endsWith(";") || next.trim().endsWith("}"))
+      ) {
         break;
       }
       j++;

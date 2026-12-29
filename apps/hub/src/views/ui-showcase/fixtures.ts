@@ -38,7 +38,7 @@ export const SHOWCASE_THEMES = {
   graphite: {
     label: "Graphite",
     description:
-      "High-contrast dark studio theme for Infra, TeaCMS, and Telemetry.",
+      "Neutral high-contrast studio theme for Infra, TeaCMS, and Telemetry.",
     tokens: graphiteTheme,
   },
   brutalist: {
@@ -124,6 +124,507 @@ export const COMPONENT_GROUPS: readonly ComponentGroupMeta[] = [
   },
 ] as const;
 
+export type ShowcaseComponentSectionId =
+  | "actions"
+  | "forms"
+  | "overlays"
+  | "feedback"
+  | "data-layout";
+
+export interface ShowcaseComponentSectionMeta {
+  readonly id: ShowcaseComponentSectionId;
+  readonly title: string;
+}
+
+export const SHOWCASE_COMPONENT_SECTIONS: readonly ShowcaseComponentSectionMeta[] =
+  [
+    { id: "actions", title: "Actions" },
+    { id: "forms", title: "Forms" },
+    { id: "overlays", title: "Overlays" },
+    { id: "feedback", title: "Feedback" },
+    { id: "data-layout", title: "Data & Layout" },
+  ] as const;
+
+export type ShowcaseComponentSlug =
+  | "button"
+  | "copy-button"
+  | "pagination"
+  | "input"
+  | "textarea"
+  | "checkbox"
+  | "range"
+  | "select"
+  | "combobox"
+  | "dialog"
+  | "popover"
+  | "tooltip"
+  | "menu"
+  | "accordion"
+  | "tabs"
+  | "badge"
+  | "notice"
+  | "toast"
+  | "panel"
+  | "table"
+  | "code-block"
+  | "analytics"
+  | "icons"
+  | "studio";
+
+export interface ShowcaseComponentMeta {
+  readonly slug: ShowcaseComponentSlug;
+  readonly title: string;
+  readonly sidebarLabel: string;
+  readonly section: ShowcaseComponentSectionId;
+  readonly summary: string;
+  readonly catalogIds: readonly string[];
+  readonly usageSnippet: string;
+}
+
+export const SHOWCASE_COMPONENTS: readonly ShowcaseComponentMeta[] = [
+  // Actions
+  {
+    slug: "button",
+    title: "Button",
+    sidebarLabel: "Button",
+    section: "actions",
+    summary:
+      "Native button and link triggers with primary, secondary, quiet, and danger variants.",
+    catalogIds: ["native"],
+    usageSnippet: `import { Button, ButtonLink } from "@harrhy/ui/native";
+
+<Button variant="primary">Save changes</Button>
+<Button variant="secondary">Cancel</Button>
+<ButtonLink href="/tokens" variant="quiet">View tokens</ButtonLink>`,
+  },
+  {
+    slug: "copy-button",
+    title: "Copy Button",
+    sidebarLabel: "Copy Button",
+    section: "actions",
+    summary:
+      "Clipboard button island with automatic copied confirmation state.",
+    catalogIds: ["copy-button"],
+    usageSnippet: `import { CopyButtonIsland } from "./client/ui-islands.tsx";
+
+<CopyButtonIsland
+  value="pnpm add @harrhy/ui"
+  label="Copy command"
+  copiedLabel="Copied!"
+  variant="secondary"
+/>`,
+  },
+  {
+    slug: "pagination",
+    title: "Pagination",
+    sidebarLabel: "Pagination",
+    section: "actions",
+    summary:
+      "Link-based offset pagination with range summary and previous/next navigation.",
+    catalogIds: ["pagination"],
+    usageSnippet: `import { Pagination } from "@harrhy/ui/pagination";
+
+<Pagination
+  total={142}
+  limit={20}
+  offset={40}
+  itemLabel="entries"
+  buildHref={(page) => \`/items?page=\${page}\`}
+/>`,
+  },
+
+  // Forms
+  {
+    slug: "input",
+    title: "Input & Field",
+    sidebarLabel: "Input & Field",
+    section: "forms",
+    summary:
+      "Accessible form fields that automatically wire labels, descriptions, and validation errors to inputs.",
+    catalogIds: ["native"],
+    usageSnippet: `import { Field, Input } from "@harrhy/ui/native";
+
+<Field
+  id="workspace-name"
+  label="Workspace name"
+  description="Shown in the studio header and navigation."
+>
+  <Input id="workspace-name" defaultValue="Silicon Harbour" />
+</Field>`,
+  },
+  {
+    slug: "textarea",
+    title: "Textarea",
+    sidebarLabel: "Textarea",
+    section: "forms",
+    summary:
+      "Multi-line text input styled with control tokens and Field ARIA context.",
+    catalogIds: ["native"],
+    usageSnippet: `import { Field, Textarea } from "@harrhy/ui/native";
+
+<Field id="bio" label="Description" description="Markdown supported.">
+  <Textarea id="bio" rows={4} placeholder="Write a short summary..." />
+</Field>`,
+  },
+  {
+    slug: "checkbox",
+    title: "Checkbox",
+    sidebarLabel: "Checkbox",
+    section: "forms",
+    summary:
+      "Themed native checkbox control paired with explicit <label> associations.",
+    catalogIds: ["native"],
+    usageSnippet: `import { Checkbox } from "@harrhy/ui/native";
+
+<label style="display:inline-flex;align-items:center;gap:0.5rem">
+  <Checkbox id="verified" defaultChecked />
+  <span>Verified organization member</span>
+</label>`,
+  },
+  {
+    slug: "range",
+    title: "Range",
+    sidebarLabel: "Range",
+    section: "forms",
+    summary:
+      "Native slider control with theme accent styling and live output readouts.",
+    catalogIds: ["native"],
+    usageSnippet: `import { Range } from "@harrhy/ui/native";
+import { on } from "remix/component";
+
+<label for="limit">Rate limit ({value}%)</label>
+<Range
+  id="limit"
+  min={0}
+  max={100}
+  value={value}
+  mix={on("input", (e) => setValue(Number(e.currentTarget.value)))}
+/>`,
+  },
+  {
+    slug: "select",
+    title: "Select",
+    sidebarLabel: "Select",
+    section: "forms",
+    summary:
+      "Keyboard-navigable custom dropdown listbox backed by @remix-run/ui/select.",
+    catalogIds: ["select"],
+    usageSnippet: `import { Field } from "@harrhy/ui/native";
+import { Select } from "@harrhy/ui/select";
+
+<Field id="preset" label="Theme preset">
+  <Select
+    id="preset"
+    name="preset"
+    defaultValue="harbour"
+    options={[
+      { value: "clean", label: "Clean" },
+      { value: "harbour", label: "Harbour" },
+    ]}
+  />
+</Field>`,
+  },
+  {
+    slug: "combobox",
+    title: "Combobox",
+    sidebarLabel: "Combobox",
+    section: "forms",
+    summary:
+      "Searchable single-select picker and multi-tag input with live filtering and typeahead.",
+    catalogIds: ["combobox"],
+    usageSnippet: `import { SearchableSelect, TagCombobox } from "@harrhy/ui/combobox";
+
+<SearchableSelect
+  name="entity"
+  defaultValue="company-colab"
+  fallbackMonogram
+  options={[{ value: "company-colab", label: "CoLab Software", badge: "company" }]}
+/>
+
+<TagCombobox name="tags" defaultTags={["remix"]} suggestions={["remix", "lean"]} />`,
+  },
+
+  // Overlays
+  {
+    slug: "dialog",
+    title: "Dialog",
+    sidebarLabel: "Dialog",
+    section: "overlays",
+    summary:
+      "Composable modal dialog with focus trapping, backdrop, and portal support via @remix-run/ui/dialog.",
+    catalogIds: ["dialog"],
+    usageSnippet: `import {
+  DialogClose, DialogDescription, DialogRoot,
+  DialogSurface, DialogTitle, DialogTrigger,
+} from "@harrhy/ui/dialog";
+
+<DialogRoot>
+  <DialogTrigger variant="primary">Open Dialog</DialogTrigger>
+  <DialogSurface backdrop portal>
+    <DialogTitle>Confirm action</DialogTitle>
+    <DialogDescription>This publishes your changes.</DialogDescription>
+    <DialogClose variant="primary">Confirm</DialogClose>
+  </DialogSurface>
+</DialogRoot>`,
+  },
+  {
+    slug: "popover",
+    title: "Popover",
+    sidebarLabel: "Popover",
+    section: "overlays",
+    summary:
+      "Anchored floating surface with automatic collision handling and focus restoration.",
+    catalogIds: ["popover"],
+    usageSnippet: `import { Popover, PopoverContent, PopoverTrigger } from "@harrhy/ui/popover";
+
+<Popover>
+  <PopoverTrigger variant="secondary" mix={on("click", toggle)}>
+    Open Popover
+  </PopoverTrigger>
+  <PopoverContent open={open} onHide={close}>
+    Anchored popover content
+  </PopoverContent>
+</Popover>`,
+  },
+  {
+    slug: "tooltip",
+    title: "Tooltip",
+    sidebarLabel: "Tooltip",
+    section: "overlays",
+    summary:
+      "Hover and keyboard-focus hint popups coordinated through TooltipGroup.",
+    catalogIds: ["tooltip"],
+    usageSnippet: `import {
+  Tooltip, TooltipContent, TooltipGroup, TooltipTrigger,
+} from "@harrhy/ui/tooltip";
+
+<TooltipGroup>
+  <Tooltip>
+    <TooltipTrigger variant="secondary">Hover me</TooltipTrigger>
+    <TooltipContent placement="top" arrow>Helpful context</TooltipContent>
+  </Tooltip>
+</TooltipGroup>`,
+  },
+  {
+    slug: "menu",
+    title: "Menu",
+    sidebarLabel: "Menu",
+    section: "overlays",
+    summary:
+      "Action dropdown menu with keyboard roving focus and selection callbacks.",
+    catalogIds: ["menu"],
+    usageSnippet: `import { Menu, MenuContent, MenuItem, MenuTrigger } from "@harrhy/ui/menu";
+
+<Menu>
+  <MenuTrigger variant="secondary">Actions</MenuTrigger>
+  <MenuContent onSelect={(item) => handleAction(item.name)}>
+    <MenuItem name="edit">Edit entry</MenuItem>
+    <MenuItem name="archive">Archive</MenuItem>
+  </MenuContent>
+</Menu>`,
+  },
+  {
+    slug: "accordion",
+    title: "Accordion",
+    sidebarLabel: "Accordion",
+    section: "overlays",
+    summary:
+      "Expandable disclosure sections backed by @remix-run/ui/accordion.",
+    catalogIds: ["accordion"],
+    usageSnippet: `import {
+  Accordion, AccordionContent, AccordionItem, AccordionTrigger,
+} from "@harrhy/ui/accordion";
+
+<Accordion defaultValue="item-1">
+  <AccordionItem value="item-1">
+    <AccordionTrigger>How do theme tokens work?</AccordionTrigger>
+    <AccordionContent>Tokens map to CSS custom properties.</AccordionContent>
+  </AccordionItem>
+</Accordion>`,
+  },
+  {
+    slug: "tabs",
+    title: "Tabs",
+    sidebarLabel: "Tabs",
+    section: "overlays",
+    summary: "Keyboard-navigable tabbed panels with automatic ARIA wiring.",
+    catalogIds: ["tabs"],
+    usageSnippet: `import { Tab, TabList, TabPanel, Tabs } from "@harrhy/ui/tabs";
+
+<Tabs defaultActiveTab="overview">
+  <TabList aria-label="Details">
+    <Tab name="overview">Overview</Tab>
+    <Tab name="specs">Specs</Tab>
+  </TabList>
+  <TabPanel name="overview">Overview panel</TabPanel>
+  <TabPanel name="specs">Specs panel</TabPanel>
+</Tabs>`,
+  },
+
+  // Feedback
+  {
+    slug: "badge",
+    title: "Badge",
+    sidebarLabel: "Badge",
+    section: "feedback",
+    summary:
+      "Compact metadata labels, studio status pills, and determinate progress indicators.",
+    catalogIds: ["native", "primitives"],
+    usageSnippet: `import { Badge, Progress } from "@harrhy/ui/native";
+import { StudioStatusPill } from "@harrhy/ui/studio";
+
+<Badge>company</Badge>
+<StudioStatusPill status="published" label="healthy" />
+<Progress value={72} max={100} />`,
+  },
+  {
+    slug: "notice",
+    title: "Notice",
+    sidebarLabel: "Notice",
+    section: "feedback",
+    summary:
+      "Inline callout banners with neutral, success, and danger semantic tones.",
+    catalogIds: ["native"],
+    usageSnippet: `import { Notice } from "@harrhy/ui/native";
+
+<Notice tone="neutral">Changes sync automatically.</Notice>
+<Notice tone="success">Published job posting.</Notice>
+<Notice tone="danger">Rate limit exceeded.</Notice>`,
+  },
+  {
+    slug: "toast",
+    title: "Toast",
+    sidebarLabel: "Toast",
+    section: "feedback",
+    summary:
+      "Transient notification stack managed by createToastManager and Toaster.",
+    catalogIds: ["toast"],
+    usageSnippet: `import { createToastManager, Toaster, type ToastData } from "@harrhy/ui/toast";
+
+const manager = createToastManager<ToastData>();
+manager.add({ title: "Saved", data: { tone: "success" } });
+
+<Toaster manager={manager} label="Notifications" />`,
+  },
+  {
+    slug: "panel",
+    title: "Panel",
+    sidebarLabel: "Panel",
+    section: "feedback",
+    summary:
+      "Elevated surface containers, collapsible disclosures, and breadcrumb trails.",
+    catalogIds: ["native"],
+    usageSnippet: `import { Collapsible, CollapsibleContent, CollapsibleTrigger, Heading, Panel } from "@harrhy/ui/native";
+
+<Panel>
+  <Heading level={3}>Workspace details</Heading>
+  <Collapsible>
+    <CollapsibleTrigger>Show metadata</CollapsibleTrigger>
+    <CollapsibleContent>Additional details here.</CollapsibleContent>
+  </Collapsible>
+</Panel>`,
+  },
+
+  // Data & Layout
+  {
+    slug: "table",
+    title: "Table",
+    sidebarLabel: "Table",
+    section: "data-layout",
+    summary:
+      "Semantic data table with responsive scroll container and theme-driven density.",
+    catalogIds: ["native"],
+    usageSnippet: `import {
+  Table, TableBody, TableCell, TableContainer,
+  TableHead, TableHeader, TableRow,
+} from "@harrhy/ui/native";
+
+<TableContainer>
+  <Table>
+    <TableHeader>
+      <TableRow><TableHead>Name</TableHead><TableHead>Kind</TableHead></TableRow>
+    </TableHeader>
+    <TableBody>
+      <TableRow><TableCell>CoLab</TableCell><TableCell>company</TableCell></TableRow>
+    </TableBody>
+  </Table>
+</TableContainer>`,
+  },
+  {
+    slug: "code-block",
+    title: "Code Block",
+    sidebarLabel: "Code Block",
+    section: "data-layout",
+    summary:
+      "Syntax-highlighted code blocks powered by @harrhy/ui/code and @harrhy/ui/highlight.",
+    catalogIds: ["code", "highlight", "rehype-highlight"],
+    usageSnippet: `import { CodeBlock } from "@harrhy/ui/code";
+import { highlightCode } from "@harrhy/ui/highlight";
+
+const tokens = highlightCode(source, { language: "ts", theme: "github-light" });
+<CodeBlock label="example.ts" language="ts" source={source} tokens={tokens} />`,
+  },
+  {
+    slug: "analytics",
+    title: "Analytics",
+    sidebarLabel: "Analytics",
+    section: "data-layout",
+    summary:
+      "Traffic summary cards, time-series chart, and top-pages breakdown for OTLP dashboards.",
+    catalogIds: ["analytics"],
+    usageSnippet: `import { AnalyticsBody, type AnalyticsSummaryData } from "@harrhy/ui/analytics";
+
+<AnalyticsBody data={summaryData} />`,
+  },
+  {
+    slug: "icons",
+    title: "Icons",
+    sidebarLabel: "Icons",
+    section: "data-layout",
+    summary:
+      "Crisp inline SVG icons sized and colored automatically with design tokens.",
+    catalogIds: ["icons"],
+    usageSnippet: `import { Icon } from "@harrhy/ui/icons";
+
+<Icon name="play" />
+<Icon name="sync" />`,
+  },
+  {
+    slug: "studio",
+    title: "Studio Chrome",
+    sidebarLabel: "Studio Chrome",
+    section: "data-layout",
+    summary:
+      "App shell, sidebar navigation, segmented controls, toolbars, and brand tiles for studio apps.",
+    catalogIds: ["studio", "brand-tile", "baseball"],
+    usageSnippet: `import { StudioDocument, StudioMainPane, StudioShell, StudioSidebarNav } from "@harrhy/ui/studio";
+
+<StudioDocument title="Studio" theme={theme}>
+  <StudioShell topLeft={<strong>App</strong>} sidebar={<StudioSidebarNav sections={sections} />}>
+    <StudioMainPane>{children}</StudioMainPane>
+  </StudioShell>
+</StudioDocument>`,
+  },
+] as const;
+
+export const SHOWCASE_COMPONENT_BY_SLUG: Readonly<
+  Record<ShowcaseComponentSlug, ShowcaseComponentMeta>
+> = Object.fromEntries(SHOWCASE_COMPONENTS.map((c) => [c.slug, c])) as Record<
+  ShowcaseComponentSlug,
+  ShowcaseComponentMeta
+>;
+
+export const LEGACY_GROUP_TO_COMPONENT: Readonly<
+  Record<ComponentGroupId, ShowcaseComponentSlug>
+> = {
+  actions: "button",
+  forms: "input",
+  overlays: "dialog",
+  feedback: "badge",
+  layout: "table",
+  data: "code-block",
+};
+
 export type PrimitiveStoryId =
   | "buttons"
   | "forms"
@@ -131,6 +632,17 @@ export type PrimitiveStoryId =
   | "tables"
   | "analytics"
   | "code";
+
+export const LEGACY_PRIMITIVE_TO_COMPONENT: Readonly<
+  Record<PrimitiveStoryId, ShowcaseComponentSlug>
+> = {
+  buttons: "button",
+  forms: "input",
+  feedback: "badge",
+  tables: "table",
+  analytics: "analytics",
+  code: "code-block",
+};
 
 export const LEGACY_PRIMITIVE_TO_GROUP: Readonly<
   Record<PrimitiveStoryId, ComponentGroupId>
