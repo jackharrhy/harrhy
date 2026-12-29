@@ -191,6 +191,20 @@ locals {
       content = "zrglix35yhtih3ns4lqxheiegkhozajd.dkim.amazonses.com"
       ttl     = 300
     }
+    "harrhy.xyz/aws-acm-validation/CNAME" = {
+      zone    = "harrhy.xyz"
+      name    = "_653cfd982d0c3a92131bb6383b63fa4d.aws.harrhy.xyz"
+      type    = "CNAME"
+      content = "_253b1d531e9fa165a9abb07a81e5e7eb.wzccmgtwzk.acm-validations.aws"
+      ttl     = 300
+    }
+    "harrhy.xyz/aws/CNAME" = {
+      zone    = "harrhy.xyz"
+      name    = "aws.harrhy.xyz"
+      type    = "CNAME"
+      content = "d-ytonquqzy9.execute-api.us-east-1.amazonaws.com"
+      ttl     = 300
+    }
 
     # ── jackharrhy.com ──────────────────────────────────────────────────────
     "jackharrhy.com/@/MX/10" = {
@@ -297,37 +311,6 @@ locals {
       content = "\"v=DMARC1; p=quarantine; sp=quarantine; np=reject; rua=mailto:reports@dmarc.jackharrhy.dev;\""
       ttl     = 300
     }
-    "jackharrhy.dev/dmarc/MX" = {
-      zone     = "jackharrhy.dev"
-      name     = "dmarc.jackharrhy.dev"
-      type     = "MX"
-      content  = "inbound-smtp.us-east-1.amazonaws.com"
-      priority = 10
-      ttl      = 300
-    }
-    "jackharrhy.dev/reply/MX" = {
-      zone     = "jackharrhy.dev"
-      name     = "reply.jackharrhy.dev"
-      type     = "MX"
-      content  = "inbound-smtp.us-east-1.amazonaws.com"
-      priority = 10
-      ttl      = 300
-    }
-    "jackharrhy.dev/mail/MX" = {
-      zone     = "jackharrhy.dev"
-      name     = "mail.jackharrhy.dev"
-      type     = "MX"
-      content  = "feedback-smtp.us-east-1.amazonses.com"
-      priority = 10
-      ttl      = 14400
-    }
-    "jackharrhy.dev/mail/TXT" = {
-      zone    = "jackharrhy.dev"
-      name    = "mail.jackharrhy.dev"
-      type    = "TXT"
-      content = "\"v=spf1 include:amazonses.com -all\""
-      ttl     = 300
-    }
     "jackharrhy.dev/send.resend/MX" = {
       zone     = "jackharrhy.dev"
       name     = "send.resend.jackharrhy.dev"
@@ -348,27 +331,6 @@ locals {
       name    = "resend._domainkey.resend.jackharrhy.dev"
       type    = "TXT"
       content = "\"p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDF06wZi9qBtcYOmTw7I1Buc93JQFksYSYqIE4h70POFYW0t8+0NvtdYDPnyfm6ht4EBMrButnK1WZvxB5qXDWObj02DU728LWJJnCcOGGAM6V5PQyQiq8Zk5vDjBNU4LhBT71lVWaidX8Y8japboIOpF34O/LMFnACmuDzbHHH2QIDAQAB\""
-      ttl     = 300
-    }
-    "jackharrhy.dev/ses-dkim-1/CNAME" = {
-      zone    = "jackharrhy.dev"
-      name    = "7h6dhwrk74zirrg5qyqwq2e7egmw6cw3._domainkey.jackharrhy.dev"
-      type    = "CNAME"
-      content = "7h6dhwrk74zirrg5qyqwq2e7egmw6cw3.dkim.amazonses.com"
-      ttl     = 300
-    }
-    "jackharrhy.dev/ses-dkim-2/CNAME" = {
-      zone    = "jackharrhy.dev"
-      name    = "gjlwqnv2ie3ck4oz3ilbe3dsz772spid._domainkey.jackharrhy.dev"
-      type    = "CNAME"
-      content = "gjlwqnv2ie3ck4oz3ilbe3dsz772spid.dkim.amazonses.com"
-      ttl     = 300
-    }
-    "jackharrhy.dev/ses-dkim-3/CNAME" = {
-      zone    = "jackharrhy.dev"
-      name    = "ipla44i2qmuf5zudrr7yoapiuzlhobhz._domainkey.jackharrhy.dev"
-      type    = "CNAME"
-      content = "ipla44i2qmuf5zudrr7yoapiuzlhobhz.dkim.amazonses.com"
       ttl     = 300
     }
 
@@ -419,59 +381,6 @@ locals {
       content = "\"v=DMARC1; p=quarantine; sp=quarantine; np=reject; rua=mailto:reports@dmarc.siliconharbour.dev;\""
       ttl     = 300
     }
-    "siliconharbour.dev/dmarc/MX" = {
-      zone     = "siliconharbour.dev"
-      name     = "dmarc.siliconharbour.dev"
-      type     = "MX"
-      content  = "inbound-smtp.us-east-1.amazonaws.com"
-      priority = 10
-      ttl      = 300
-    }
-    "siliconharbour.dev/reply/MX" = {
-      zone     = "siliconharbour.dev"
-      name     = "reply.siliconharbour.dev"
-      type     = "MX"
-      content  = "inbound-smtp.us-east-1.amazonaws.com"
-      priority = 10
-      ttl      = 300
-    }
-    "siliconharbour.dev/mail/MX" = {
-      zone     = "siliconharbour.dev"
-      name     = "mail.siliconharbour.dev"
-      type     = "MX"
-      content  = "feedback-smtp.us-east-1.amazonses.com"
-      priority = 10
-      ttl      = 14400
-    }
-    "siliconharbour.dev/mail/TXT" = {
-      zone    = "siliconharbour.dev"
-      name    = "mail.siliconharbour.dev"
-      type    = "TXT"
-      content = "\"v=spf1 include:amazonses.com -all\""
-      ttl     = 300
-    }
-    "siliconharbour.dev/ses-dkim-1/CNAME" = {
-      zone    = "siliconharbour.dev"
-      name    = "4z7sgn3ihxkl7767v6xmipf543qu7ksx._domainkey.siliconharbour.dev"
-      type    = "CNAME"
-      content = "4z7sgn3ihxkl7767v6xmipf543qu7ksx.dkim.amazonses.com"
-      ttl     = 300
-    }
-    "siliconharbour.dev/ses-dkim-2/CNAME" = {
-      zone    = "siliconharbour.dev"
-      name    = "nokllh2nvfivbp5avyivvb7uousrfrpc._domainkey.siliconharbour.dev"
-      type    = "CNAME"
-      content = "nokllh2nvfivbp5avyivvb7uousrfrpc.dkim.amazonses.com"
-      ttl     = 300
-    }
-    "siliconharbour.dev/ses-dkim-3/CNAME" = {
-      zone    = "siliconharbour.dev"
-      name    = "zsdsg63vhgr27h2falnmdkcvrlubxmdg._domainkey.siliconharbour.dev"
-      type    = "CNAME"
-      content = "zsdsg63vhgr27h2falnmdkcvrlubxmdg.dkim.amazonses.com"
-      ttl     = 300
-    }
-
     # ── tracks.lat ──────────────────────────────────────────────────────────
     "tracks.lat/@/A" = {
       zone    = "tracks.lat"

@@ -21,12 +21,28 @@ if (!aws.config.profile || aws.config.region !== "us-east-1") {
   throw new Error("Select an explicit production AWS profile and us-east-1");
 }
 
+const DOMAIN = "aws.harrhy.xyz";
 const commonTags = {
   Project: "jack-production",
   Environment: "production",
   ManagedBy: "pulumi",
 };
 
+// Free ACM certificate for aws.harrhy.xyz (validated via CNAME in infra/cloudflare/dns.tf)
+const cert = new aws.acm.Certificate("aws-harrhy-xyz-cert", {
+  domainName: DOMAIN,
+  validationMethod: "DNS",
+  tags: commonTags,
+});
+
+const certValidation = new aws.acm.CertificateValidation(
+  "aws-harrhy-xyz-cert-validated",
+  {
+    certificateArn: cert.arn,
+  },
+);
+
+// Minimal Hello World Lambda canary
 const helloRole = new aws.iam.Role("hello-world-role", {
   name: "jack-hello-world-lambda-role",
   assumeRolePolicy: JSON.stringify({
@@ -64,15 +80,76 @@ const helloFn = new aws.lambda.Function(
     memorySize: 128,
     timeout: 5,
     code: new pulumi.asset.AssetArchive({
-      "index.mjs": new pulumi.asset.StringAsset(
-        `export const handler = async () => ({\n  ok: true,\n  message: "hello world from jack-production",\n  timestamp: new Date().toISOString(),\n});\n`,
-      ),
+      "index.mjs": new pulumi.asset.FileAsset("./handler.mjs"),
+      "bezos.png": new pulumi.asset.FileAsset("./bezos.png"),
     }),
     tags: commonTags,
   },
   { dependsOn: [helloRoleLogs, helloLogGroup] },
 );
 
+// Pure-AWS HTTP API Gateway v2 + custom domain aws.harrhy.xyz
+const httpApi = new aws.apigatewayv2.Api("hello-world-api", {
+  name: "jack-hello-world-api",
+  protocolType: "HTTP",
+  tags: commonTags,
+});
+
+const apiIntegration = new aws.apigatewayv2.Integration(
+  "hello-world-integration",
+  {
+    apiId: httpApi.id,
+    integrationType: "AWS_PROXY",
+    integrationUri: helloFn.invokeArn,
+    payloadFormatVersion: "2.0",
+  },
+);
+
+const apiRoute = new aws.apigatewayv2.Route("hello-world-route", {
+  apiId: httpApi.id,
+  routeKey: "$default",
+  target: pulumi.interpolate`integrations/${apiIntegration.id}`,
+});
+
+const apiStage = new aws.apigatewayv2.Stage(
+  "hello-world-stage",
+  {
+    apiId: httpApi.id,
+    name: "$default",
+    autoDeploy: true,
+    tags: commonTags,
+  },
+  { dependsOn: [apiRoute] },
+);
+
+const apiPermission = new aws.lambda.Permission("hello-world-api-permission", {
+  action: "lambda:InvokeFunction",
+  function: helloFn.name,
+  principal: "apigateway.amazonaws.com",
+  sourceArn: pulumi.interpolate`${httpApi.executionArn}/*/*`,
+});
+void apiPermission;
+
+const customDomain = new aws.apigatewayv2.DomainName("aws-harrhy-xyz-domain", {
+  domainName: DOMAIN,
+  domainNameConfiguration: {
+    certificateArn: certValidation.certificateArn,
+    endpointType: "REGIONAL",
+    securityPolicy: "TLS_1_2",
+  },
+  tags: commonTags,
+});
+
+const apiMapping = new aws.apigatewayv2.ApiMapping("aws-harrhy-xyz-mapping", {
+  apiId: httpApi.id,
+  domainName: customDomain.id,
+  stage: apiStage.id,
+});
+void apiMapping;
+
 export const productionAccountId = expectedAccountId;
+export const acmValidationRecord = cert.domainValidationOptions[0];
+export const apiGatewayTargetDomain =
+  customDomain.domainNameConfiguration.targetDomainName;
 export const helloWorldFunctionName = helloFn.name;
-export const helloWorldFunctionArn = helloFn.arn;
+export const helloWorldUrl = `https://${DOMAIN}`;
