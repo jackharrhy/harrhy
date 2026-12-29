@@ -6,11 +6,12 @@ import { HarbourEntityPicker } from "../harbour/entity-picker.tsx";
 import { HarbourImageField } from "../../client/harbour-manage/media-cropper-field.tsx";
 import {
   formatDateTime,
+  paginateItems,
   resolveImageSrc,
   toDatetimeLocalValue,
   type HarbourHrefBuilder,
 } from "./helpers.ts";
-import { HarbourPageHeader, RecordThumb } from "./shell.tsx";
+import { HarbourPageHeader, HarbourPagination, RecordThumb } from "./shell.tsx";
 import {
   dialogFooterStyles,
   emptyStateStyles,
@@ -174,14 +175,21 @@ export function EventsTab(
   handle: Handle<{
     snapshot: HarbourManageSnapshot;
     searchQuery?: string;
+    page?: number;
     basePath: string;
     extraQueryParams?: Record<string, string>;
     buildHref: HarbourHrefBuilder;
   }>,
 ) {
   return () => {
-    const { snapshot, searchQuery, basePath, extraQueryParams, buildHref } =
-      handle.props;
+    const {
+      snapshot,
+      searchQuery,
+      page = 1,
+      basePath,
+      extraQueryParams,
+      buildHref,
+    } = handle.props;
 
     const needle = searchQuery?.trim().toLowerCase() ?? "";
     const filteredEvents = snapshot.events.filter(
@@ -191,6 +199,7 @@ export function EventsTab(
         (ev.organizer_name ?? "").toLowerCase().includes(needle) ||
         (ev.event_location ?? "").toLowerCase().includes(needle),
     );
+    const paged = paginateItems(filteredEvents, page, 50);
 
     return (
       <>
@@ -226,7 +235,7 @@ export function EventsTab(
                 </tr>
               </thead>
               <tbody>
-                {filteredEvents.slice(0, 100).map((ev) => (
+                {paged.items.map((ev) => (
                   <tr key={ev.event_id} data-vt-row="1">
                     <td>
                       <div style="display:flex;align-items:center;gap:0.75rem;min-width:0">
@@ -272,6 +281,20 @@ export function EventsTab(
             </table>
           </div>
         )}
+        <HarbourPagination
+          page={paged.page}
+          totalPages={paged.totalPages}
+          totalItems={paged.totalItems}
+          startIndex={paged.startIndex}
+          endIndex={paged.endIndex}
+          hrefForPage={(p) =>
+            buildHref({
+              tab: "events",
+              q: searchQuery,
+              page: String(p),
+            })
+          }
+        />
       </>
     );
   };

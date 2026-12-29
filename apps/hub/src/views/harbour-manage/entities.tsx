@@ -27,11 +27,17 @@ import {
   ENTITY_KIND_TABS,
   formatEntityKind,
   normalizeTabKind,
+  paginateItems,
   resolveImageSrc,
   TECH_CATEGORY_SLUGS,
   type HarbourHrefBuilder,
 } from "./helpers.ts";
-import { HarbourBadge, HarbourPageHeader, RecordThumb } from "./shell.tsx";
+import {
+  HarbourBadge,
+  HarbourPageHeader,
+  HarbourPagination,
+  RecordThumb,
+} from "./shell.tsx";
 import {
   dialogFooterStyles,
   emptyStateStyles,
@@ -268,6 +274,7 @@ export function EntitiesTab(
     isAnyAdmin: boolean;
     entityKindFilter?: string;
     searchQuery?: string;
+    page?: number;
     basePath: string;
     extraQueryParams?: Record<string, string>;
     buildHref: HarbourHrefBuilder;
@@ -280,6 +287,7 @@ export function EntitiesTab(
       isAnyAdmin,
       entityKindFilter,
       searchQuery,
+      page = 1,
       basePath,
       extraQueryParams,
       buildHref,
@@ -360,6 +368,7 @@ export function EntitiesTab(
             filteredEntities={filteredEntities}
             activeKind={activeKind}
             searchQuery={searchQuery}
+            page={page}
             canEditAny={canEditAny}
             buildHref={buildHref}
             formatAffLabel={formatAffLabel}
@@ -511,6 +520,7 @@ function EntityList(
     filteredEntities: readonly EnrichedHarbourEntity[];
     activeKind: string;
     searchQuery?: string;
+    page?: number;
     canEditAny: boolean;
     buildHref: HarbourHrefBuilder;
     formatAffLabel: (slug: string) => string;
@@ -521,87 +531,107 @@ function EntityList(
       filteredEntities,
       activeKind,
       searchQuery,
+      page = 1,
       canEditAny,
       buildHref,
       formatAffLabel,
     } = handle.props;
+    const paged = paginateItems(filteredEntities, page, 50);
 
     return (
-      <div mix={listCardStyles}>
-        {filteredEntities.length === 0 ? (
-          <div mix={emptyStateStyles}>
-            <Text tone="muted">No listings matched your search.</Text>
-          </div>
-        ) : (
-          filteredEntities.slice(0, 150).map((entity) => {
-            const editHref = buildHref({
+      <>
+        <div mix={listCardStyles}>
+          {filteredEntities.length === 0 ? (
+            <div mix={emptyStateStyles}>
+              <Text tone="muted">No listings matched your search.</Text>
+            </div>
+          ) : (
+            paged.items.map((entity) => {
+              const editHref = buildHref({
+                tab: "entities",
+                kind: activeKind,
+                q: searchQuery,
+                page: paged.page > 1 ? String(paged.page) : undefined,
+                edit: entity.entity_id,
+              });
+              const domain = entity.entity_website
+                ? entity.entity_website
+                    .replace(/^https?:\/\//, "")
+                    .replace(/\/$/, "")
+                : null;
+              const rowContent = (
+                <>
+                  <div style="display:flex;align-items:center;gap:0.9rem;min-width:0;flex:1">
+                    <RecordThumb
+                      src={entity.entity_logo_r2_key}
+                      name={entity.entity_name}
+                      cover={entity.entity_kind === "person"}
+                      size="lg"
+                    />
+                    <div style="display:flex;flex-direction:column;gap:0.14rem;min-width:0">
+                      <div style="font-size:0.92rem;font-weight:600;color:var(--hui-ink);line-height:1.3">
+                        {entity.entity_name}
+                      </div>
+                      {(domain || entity.entity_description) && (
+                        <div style="font-size:0.79rem;color:var(--hui-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44rem">
+                          {domain}
+                          {domain && entity.entity_description ? " · " : ""}
+                          {entity.entity_description ?? ""}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:0.5rem;flex-shrink:0">
+                    {entity.affiliations.map((aff) => (
+                      <HarbourBadge key={aff} tone="default">
+                        {formatAffLabel(aff)}
+                      </HarbourBadge>
+                    ))}
+                    {canEditAny && (
+                      <span aria-hidden="true" mix={entityRowChevronStyles}>
+                        ›
+                      </span>
+                    )}
+                  </div>
+                </>
+              );
+
+              return canEditAny ? (
+                <a
+                  key={entity.entity_id}
+                  href={editHref}
+                  data-vt-row="1"
+                  data-vt-hero="1"
+                  data-rmx-prefetch="intent"
+                  aria-label={`Edit ${entity.entity_name}`}
+                  mix={entityRowLinkStyles}
+                >
+                  {rowContent}
+                </a>
+              ) : (
+                <div key={entity.entity_id} mix={entityRowStaticStyles}>
+                  {rowContent}
+                </div>
+              );
+            })
+          )}
+        </div>
+        <HarbourPagination
+          page={paged.page}
+          totalPages={paged.totalPages}
+          totalItems={paged.totalItems}
+          startIndex={paged.startIndex}
+          endIndex={paged.endIndex}
+          hrefForPage={(p) =>
+            buildHref({
               tab: "entities",
               kind: activeKind,
               q: searchQuery,
-              edit: entity.entity_id,
-            });
-            const domain = entity.entity_website
-              ? entity.entity_website
-                  .replace(/^https?:\/\//, "")
-                  .replace(/\/$/, "")
-              : null;
-            const rowContent = (
-              <>
-                <div style="display:flex;align-items:center;gap:0.9rem;min-width:0;flex:1">
-                  <RecordThumb
-                    src={entity.entity_logo_r2_key}
-                    name={entity.entity_name}
-                    cover={entity.entity_kind === "person"}
-                    size="lg"
-                  />
-                  <div style="display:flex;flex-direction:column;gap:0.14rem;min-width:0">
-                    <div style="font-size:0.92rem;font-weight:600;color:var(--hui-ink);line-height:1.3">
-                      {entity.entity_name}
-                    </div>
-                    {(domain || entity.entity_description) && (
-                      <div style="font-size:0.79rem;color:var(--hui-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44rem">
-                        {domain}
-                        {domain && entity.entity_description ? " · " : ""}
-                        {entity.entity_description ?? ""}
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div style="display:flex;align-items:center;gap:0.5rem;flex-shrink:0">
-                  {entity.affiliations.map((aff) => (
-                    <HarbourBadge key={aff} tone="default">
-                      {formatAffLabel(aff)}
-                    </HarbourBadge>
-                  ))}
-                  {canEditAny && (
-                    <span aria-hidden="true" mix={entityRowChevronStyles}>
-                      ›
-                    </span>
-                  )}
-                </div>
-              </>
-            );
-
-            return canEditAny ? (
-              <a
-                key={entity.entity_id}
-                href={editHref}
-                data-vt-row="1"
-                data-vt-hero="1"
-                data-rmx-prefetch="intent"
-                aria-label={`Edit ${entity.entity_name}`}
-                mix={entityRowLinkStyles}
-              >
-                {rowContent}
-              </a>
-            ) : (
-              <div key={entity.entity_id} mix={entityRowStaticStyles}>
-                {rowContent}
-              </div>
-            );
-          })
-        )}
-      </div>
+              page: String(p),
+            })
+          }
+        />
+      </>
     );
   };
 }

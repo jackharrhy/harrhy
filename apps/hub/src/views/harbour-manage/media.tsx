@@ -9,9 +9,14 @@ import { HarbourImageField } from "../../client/harbour-manage/media-cropper-fie
 import {
   formatEntityKind,
   formatShortDate,
+  paginateItems,
   type HarbourHrefBuilder,
 } from "./helpers.ts";
-import { HarbourBadge, HarbourPageHeader } from "./shell.tsx";
+import {
+  HarbourBadge,
+  HarbourPageHeader,
+  HarbourPagination,
+} from "./shell.tsx";
 import {
   dialogFooterStyles,
   emptyStateStyles,
@@ -216,6 +221,7 @@ export function MediaTab(
     mediaAssets: readonly HarbourMediaAsset[];
     mediaFilter: string;
     searchQuery?: string;
+    page?: number;
     basePath: string;
     actionPath: string;
     extraQueryParams?: Record<string, string>;
@@ -228,6 +234,7 @@ export function MediaTab(
       mediaAssets,
       mediaFilter,
       searchQuery,
+      page = 1,
       basePath,
       actionPath,
       extraQueryParams,
@@ -258,6 +265,7 @@ export function MediaTab(
       if (activeMediaFilter === "unused") return !used;
       return true;
     });
+    const paged = paginateItems(filteredAssets, page, 48);
 
     return (
       <>
@@ -323,7 +331,7 @@ export function MediaTab(
           </div>
         ) : (
           <div mix={mediaGridStyles}>
-            {filteredAssets.slice(0, 120).map((asset) => {
+            {paged.items.map((asset) => {
               const usedBy = usageByUrl.get(asset.url) ?? [];
               const fileName = asset.key.split("/").pop() ?? asset.key;
               const sizeKb = Math.max(1, Math.round(asset.size / 1024));
@@ -371,6 +379,21 @@ export function MediaTab(
             })}
           </div>
         )}
+        <HarbourPagination
+          page={paged.page}
+          totalPages={paged.totalPages}
+          totalItems={paged.totalItems}
+          startIndex={paged.startIndex}
+          endIndex={paged.endIndex}
+          hrefForPage={(p) =>
+            buildHref({
+              tab: "media",
+              filter: activeMediaFilter,
+              q: searchQuery,
+              page: String(p),
+            })
+          }
+        />
       </>
     );
   };

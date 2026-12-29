@@ -12,11 +12,17 @@ import { HarbourImageField } from "../../../client/harbour-manage/media-cropper-
 import { HarbourRichEditor } from "../../../client/harbour-manage/prose-editor.tsx";
 import {
   formatEntityKind,
+  paginateItems,
   resolveImageSrc,
   truncateText,
   type HarbourHrefBuilder,
 } from "../helpers.ts";
-import { HarbourBadge, HarbourPageHeader, RecordThumb } from "../shell.tsx";
+import {
+  HarbourBadge,
+  HarbourPageHeader,
+  HarbourPagination,
+  RecordThumb,
+} from "../shell.tsx";
 import {
   dialogFooterStyles,
   emptyStateStyles,
@@ -339,6 +345,7 @@ export function PortalMembersTab(
     memberIds: ReadonlySet<string>;
     memberFilter: "members" | "non-members" | "all";
     searchQuery?: string;
+    page?: number;
     basePath: string;
     actionPath: string;
     extraQueryParams?: Record<string, string>;
@@ -352,6 +359,7 @@ export function PortalMembersTab(
       memberIds,
       memberFilter,
       searchQuery,
+      page = 1,
       basePath,
       actionPath,
       extraQueryParams,
@@ -387,6 +395,7 @@ export function PortalMembersTab(
         if (aMem !== bMem) return aMem - bMem;
         return a.entity_name.localeCompare(b.entity_name);
       });
+    const paged = paginateItems(filteredCompanies, page, 50);
 
     return (
       <>
@@ -458,7 +467,7 @@ export function PortalMembersTab(
               )}
             </div>
           ) : (
-            filteredCompanies.slice(0, 120).map((company) => {
+            paged.items.map((company) => {
               const isMember = memberIds.has(company.entity_id);
               const isFaded = !isMember && memberFilter === "all";
               return (
@@ -523,6 +532,13 @@ export function PortalMembersTab(
                       {searchQuery && (
                         <input type="hidden" name="q" value={searchQuery} />
                       )}
+                      {paged.page > 1 && (
+                        <input
+                          type="hidden"
+                          name="page"
+                          value={String(paged.page)}
+                        />
+                      )}
                       <input
                         type="hidden"
                         name="entity_id"
@@ -551,6 +567,21 @@ export function PortalMembersTab(
             })
           )}
         </div>
+        <HarbourPagination
+          page={paged.page}
+          totalPages={paged.totalPages}
+          totalItems={paged.totalItems}
+          startIndex={paged.startIndex}
+          endIndex={paged.endIndex}
+          hrefForPage={(p) =>
+            buildHref({
+              tab: "members",
+              filter: memberFilter,
+              q: searchQuery,
+              page: String(p),
+            })
+          }
+        />
       </>
     );
   };

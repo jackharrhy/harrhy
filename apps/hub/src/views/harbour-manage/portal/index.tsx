@@ -50,6 +50,7 @@ export function EntityPortalPage(
       jobStatusFilter = "pending",
       memberFilter = "members",
       searchQuery,
+      page = 1,
       editId,
       isNew,
       notice,
@@ -117,9 +118,9 @@ export function EntityPortalPage(
       }
       const tab = overrides.tab ?? activeTab;
       if (tab && tab !== defaultTab) sp.set("tab", tab);
-      for (const key of ["status", "filter", "q", "edit", "new"]) {
+      for (const key of ["status", "filter", "q", "page", "edit", "new"]) {
         const val = overrides[key];
-        if (val) sp.set(key, val);
+        if (val && !(key === "page" && val === "1")) sp.set(key, val);
       }
       const qs = sp.toString();
       return qs ? `${basePath}?${qs}` : basePath;
@@ -147,6 +148,7 @@ export function EntityPortalPage(
           portalJobs={portalJobs}
           jobStatusFilter={jobStatusFilter}
           searchQuery={searchQuery}
+          page={page}
           basePath={basePath}
           actionPath={actionPath}
           extraQueryParams={extraQueryParams}
@@ -206,6 +208,7 @@ export function EntityPortalPage(
           memberIds={memberIds}
           memberFilter={memberFilter}
           searchQuery={searchQuery}
+          page={page}
           basePath={basePath}
           actionPath={actionPath}
           extraQueryParams={extraQueryParams}
@@ -249,6 +252,7 @@ export function EntityPortalPage(
           snapshot={snapshot}
           memberDirectory={memberDirectory}
           searchQuery={searchQuery}
+          page={page}
           channelFilter={props.statusFilter}
           basePath={basePath}
           extraQueryParams={extraQueryParams}

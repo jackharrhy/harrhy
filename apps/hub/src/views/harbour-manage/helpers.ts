@@ -51,6 +51,8 @@ export interface HarbourManagePageProps {
   mediaFilter?: string;
   entityKindFilter?: string;
   searchQuery?: string;
+  /** 1-based page number for paginated list tabs. */
+  page?: number;
   editId?: string;
   isNew?: boolean;
   selectedEntityId?: string;
@@ -85,6 +87,48 @@ export interface HarbourManagePageProps {
 export type HarbourHrefBuilder = (
   overrides: Record<string, string | undefined>,
 ) => string;
+
+export interface PaginatedSlice<T> {
+  readonly items: readonly T[];
+  readonly page: number;
+  readonly pageSize: number;
+  readonly totalItems: number;
+  readonly totalPages: number;
+  readonly startIndex: number;
+  readonly endIndex: number;
+}
+
+export function parsePageParam(raw: string | null | undefined): number {
+  if (!raw) return 1;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) return 1;
+  return parsed;
+}
+
+export function paginateItems<T>(
+  allItems: readonly T[],
+  rawPage: number | undefined,
+  pageSize: number,
+): PaginatedSlice<T> {
+  const totalItems = allItems.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const requested =
+    typeof rawPage === "number" && Number.isFinite(rawPage)
+      ? Math.floor(rawPage)
+      : 1;
+  const page = Math.min(Math.max(1, requested), totalPages);
+  const start = (page - 1) * pageSize;
+  const items = allItems.slice(start, start + pageSize);
+  return {
+    items,
+    page,
+    pageSize,
+    totalItems,
+    totalPages,
+    startIndex: totalItems === 0 ? 0 : start + 1,
+    endIndex: totalItems === 0 ? 0 : start + items.length,
+  };
+}
 
 export function normalizeTabKind(k: string): string {
   return k;

@@ -10,11 +10,16 @@ import {
   formatAuditChannelMeta,
   formatAuditTargetLabel,
   formatDateTime,
+  paginateItems,
   resolveAuditTargetLinks,
   sanitizeAuditReason,
   type HarbourHrefBuilder,
 } from "./helpers.ts";
-import { HarbourBadge, HarbourPageHeader } from "./shell.tsx";
+import {
+  HarbourBadge,
+  HarbourPageHeader,
+  HarbourPagination,
+} from "./shell.tsx";
 import {
   auditDetailsToggleStyles,
   auditDiffBoxStyles,
@@ -36,6 +41,7 @@ export function AuditActivitySection(
     snapshot: HarbourManageSnapshot;
     memberDirectory?: Record<string, { name: string; contact: string }>;
     searchQuery?: string;
+    page?: number;
     channelFilter?: string;
     basePath: string;
     extraQueryParams?: Record<string, string | undefined>;
@@ -48,6 +54,7 @@ export function AuditActivitySection(
       snapshot,
       memberDirectory,
       searchQuery,
+      page = 1,
       channelFilter,
       basePath,
       extraQueryParams,
@@ -95,6 +102,7 @@ export function AuditActivitySection(
         ch.includes(needle)
       );
     });
+    const paged = paginateItems(filteredRows, page, 50);
 
     return (
       <>
@@ -127,7 +135,7 @@ export function AuditActivitySection(
               <Text tone="muted">No matching activity entries.</Text>
             </div>
           ) : (
-            filteredRows.slice(0, 100).map((row) => {
+            paged.items.map((row) => {
               const channel = detectAuditChannel(row);
               const chMeta = formatAuditChannelMeta(channel);
               const actor = formatAccountLabel(row.actor_did, memberDirectory);
@@ -257,6 +265,21 @@ export function AuditActivitySection(
             })
           )}
         </div>
+        <HarbourPagination
+          page={paged.page}
+          totalPages={paged.totalPages}
+          totalItems={paged.totalItems}
+          startIndex={paged.startIndex}
+          endIndex={paged.endIndex}
+          hrefForPage={(p) =>
+            buildHref({
+              tab: "audit",
+              status: activeChannel === "all" ? undefined : activeChannel,
+              q: searchQuery,
+              page: String(p),
+            })
+          }
+        />
       </>
     );
   };
@@ -267,6 +290,7 @@ export function AuditTab(
     snapshot: HarbourManageSnapshot;
     memberDirectory?: Record<string, { name: string; contact: string }>;
     searchQuery?: string;
+    page?: number;
     channelFilter?: string;
     basePath: string;
     extraQueryParams?: Record<string, string | undefined>;

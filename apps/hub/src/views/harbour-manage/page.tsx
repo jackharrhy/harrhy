@@ -38,6 +38,7 @@ export function HarbourManagePage(handle: Handle<HarbourManagePageProps>) {
       mediaFilter = "all",
       entityKindFilter,
       searchQuery,
+      page = 1,
       editId,
       isNew,
       selectedEntityId,
@@ -75,12 +76,13 @@ export function HarbourManagePage(handle: Handle<HarbourManagePageProps>) {
         "filter",
         "kind",
         "q",
+        "page",
         "edit",
         "new",
         "entity",
       ]) {
         const val = overrides[key];
-        if (val) sp.set(key, val);
+        if (val && !(key === "page" && val === "1")) sp.set(key, val);
       }
       const qs = sp.toString();
       return qs ? `${basePath}?${qs}` : basePath;
@@ -141,6 +143,7 @@ export function HarbourManagePage(handle: Handle<HarbourManagePageProps>) {
           snapshot={snapshot}
           jobStatusFilter={jobStatusFilter}
           searchQuery={searchQuery}
+          page={page}
           basePath={basePath}
           actionPath={actionPath}
           extraQueryParams={extraQueryParams}
@@ -166,6 +169,7 @@ export function HarbourManagePage(handle: Handle<HarbourManagePageProps>) {
           isAnyAdmin={isAnyAdmin}
           entityKindFilter={entityKindFilter}
           searchQuery={searchQuery}
+          page={page}
           basePath={basePath}
           extraQueryParams={extraQueryParams}
           buildHref={buildHref}
@@ -189,6 +193,7 @@ export function HarbourManagePage(handle: Handle<HarbourManagePageProps>) {
         <EventsTab
           snapshot={snapshot}
           searchQuery={searchQuery}
+          page={page}
           basePath={basePath}
           extraQueryParams={extraQueryParams}
           buildHref={buildHref}
@@ -209,6 +214,7 @@ export function HarbourManagePage(handle: Handle<HarbourManagePageProps>) {
         <NewsTab
           snapshot={snapshot}
           searchQuery={searchQuery}
+          page={page}
           basePath={basePath}
           extraQueryParams={extraQueryParams}
           buildHref={buildHref}
@@ -231,6 +237,7 @@ export function HarbourManagePage(handle: Handle<HarbourManagePageProps>) {
           mediaAssets={mediaAssets}
           mediaFilter={mediaFilter}
           searchQuery={searchQuery}
+          page={page}
           basePath={basePath}
           actionPath={actionPath}
           extraQueryParams={extraQueryParams}
@@ -294,6 +301,7 @@ export function HarbourManagePage(handle: Handle<HarbourManagePageProps>) {
           snapshot={snapshot}
           memberDirectory={memberDirectory}
           searchQuery={searchQuery}
+          page={page}
           channelFilter={props.statusFilter}
           basePath={basePath}
           extraQueryParams={extraQueryParams}

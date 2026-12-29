@@ -11,12 +11,17 @@ import { HarbourEntityPicker } from "../../harbour/entity-picker.tsx";
 import {
   JOB_STATUSES,
   JOB_STATUS_LABELS,
+  paginateItems,
   resolveImageSrc,
   type HarbourHrefBuilder,
 } from "../helpers.ts";
 import { HarbourJobsOverflowMenu, JobRow } from "../jobs.tsx";
 import { HarbourRichEditor } from "../../../client/harbour-manage/prose-editor.tsx";
-import { HarbourPageHeader, RecordThumb } from "../shell.tsx";
+import {
+  HarbourPageHeader,
+  HarbourPagination,
+  RecordThumb,
+} from "../shell.tsx";
 import {
   dialogFooterStyles,
   emptyStateStyles,
@@ -178,6 +183,7 @@ export function PortalJobsTab(
     portalJobs: readonly EnrichedHarbourJob[];
     jobStatusFilter: HarbourJobState;
     searchQuery?: string;
+    page?: number;
     basePath: string;
     actionPath: string;
     extraQueryParams?: Record<string, string>;
@@ -193,6 +199,7 @@ export function PortalJobsTab(
       portalJobs,
       jobStatusFilter,
       searchQuery,
+      page = 1,
       basePath,
       actionPath,
       extraQueryParams,
@@ -217,6 +224,7 @@ export function PortalJobsTab(
         (j.department ?? "").toLowerCase().includes(needle)
       );
     });
+    const paged = paginateItems(filteredJobs, page, 50);
 
     return (
       <>
@@ -263,7 +271,7 @@ export function PortalJobsTab(
               </Text>
             </div>
           ) : (
-            filteredJobs.slice(0, 100).map((job) => (
+            paged.items.map((job) => (
               <JobRow
                 key={job.job_id}
                 job={job}
@@ -271,10 +279,13 @@ export function PortalJobsTab(
                 returnTo={basePath}
                 tab="jobs"
                 statusFilter={jobStatusFilter}
+                searchQuery={searchQuery}
+                page={paged.page}
                 editHref={buildHref({
                   tab: "jobs",
                   status: jobStatusFilter,
                   q: searchQuery,
+                  page: paged.page > 1 ? String(paged.page) : undefined,
                   edit: job.job_id,
                 })}
                 showStatusBadge={true}
@@ -283,6 +294,22 @@ export function PortalJobsTab(
             ))
           )}
         </div>
+
+        <HarbourPagination
+          page={paged.page}
+          totalPages={paged.totalPages}
+          totalItems={paged.totalItems}
+          startIndex={paged.startIndex}
+          endIndex={paged.endIndex}
+          hrefForPage={(p) =>
+            buildHref({
+              tab: "jobs",
+              status: jobStatusFilter,
+              q: searchQuery,
+              page: String(p),
+            })
+          }
+        />
       </>
     );
   };

@@ -6,10 +6,11 @@ import { HarbourEntityPicker } from "../harbour/entity-picker.tsx";
 import { HarbourImageField } from "../../client/harbour-manage/media-cropper-field.tsx";
 import {
   formatShortDate,
+  paginateItems,
   resolveImageSrc,
   type HarbourHrefBuilder,
 } from "./helpers.ts";
-import { HarbourPageHeader, RecordThumb } from "./shell.tsx";
+import { HarbourPageHeader, HarbourPagination, RecordThumb } from "./shell.tsx";
 import {
   dialogFooterStyles,
   emptyStateStyles,
@@ -143,14 +144,21 @@ export function NewsTab(
   handle: Handle<{
     snapshot: HarbourManageSnapshot;
     searchQuery?: string;
+    page?: number;
     basePath: string;
     extraQueryParams?: Record<string, string>;
     buildHref: HarbourHrefBuilder;
   }>,
 ) {
   return () => {
-    const { snapshot, searchQuery, basePath, extraQueryParams, buildHref } =
-      handle.props;
+    const {
+      snapshot,
+      searchQuery,
+      page = 1,
+      basePath,
+      extraQueryParams,
+      buildHref,
+    } = handle.props;
 
     const needle = searchQuery?.trim().toLowerCase() ?? "";
     const filteredNews = snapshot.news.filter(
@@ -159,6 +167,7 @@ export function NewsTab(
         n.news_title.toLowerCase().includes(needle) ||
         (n.entity_name ?? "").toLowerCase().includes(needle),
     );
+    const paged = paginateItems(filteredNews, page, 50);
 
     return (
       <>
@@ -194,7 +203,7 @@ export function NewsTab(
                 </tr>
               </thead>
               <tbody>
-                {filteredNews.slice(0, 100).map((n) => (
+                {paged.items.map((n) => (
                   <tr key={n.news_id} data-vt-row="1">
                     <td>
                       <div style="display:flex;align-items:center;gap:0.75rem;min-width:0">
@@ -233,6 +242,20 @@ export function NewsTab(
             </table>
           </div>
         )}
+        <HarbourPagination
+          page={paged.page}
+          totalPages={paged.totalPages}
+          totalItems={paged.totalItems}
+          startIndex={paged.startIndex}
+          endIndex={paged.endIndex}
+          hrefForPage={(p) =>
+            buildHref({
+              tab: "news",
+              q: searchQuery,
+              page: String(p),
+            })
+          }
+        />
       </>
     );
   };

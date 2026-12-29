@@ -427,7 +427,7 @@ export async function loadManageSnapshot(
     auditLog,
   ] = await Promise.all([
     client.queryEntities({ limit: 2000 }),
-    client.queryJobs({ status: "all", limit: 500 }),
+    client.queryJobs({ status: "all", limit: 2000 }),
     client.queryEvents({ limit: 500 }),
     client.queryNews({ limit: 500 }),
     capabilities.canManageImports ? client.queryImportSources() : [],

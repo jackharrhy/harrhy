@@ -7,6 +7,7 @@ import type {
 import {
   HarbourManageForbidden,
   HarbourManagePage,
+  parsePageParam,
   resolveActivePortalTab,
 } from "../../views/harbour-manage/index.ts";
 import { renderHtml } from "../../views/html.ts";
@@ -271,6 +272,7 @@ export function createPortalActions(
           jobStatusFilter={jobStatusFilter}
           memberFilter={parseMemberFilter(sp.get("filter"))}
           searchQuery={capSearchQuery(sp.get("q"))}
+          page={parsePageParam(sp.get("page"))}
           editId={sp.get("edit")?.trim() || undefined}
           isNew={sp.get("new") === "1"}
           notice={flash.notice}

@@ -62,6 +62,57 @@ export function HarbourBadge(
   );
 }
 
+export function HarbourPagination(
+  handle: Handle<{
+    page: number;
+    totalPages: number;
+    totalItems: number;
+    startIndex: number;
+    endIndex: number;
+    hrefForPage: (page: number) => string;
+  }>,
+) {
+  return () => {
+    const { page, totalPages, totalItems, startIndex, endIndex, hrefForPage } =
+      handle.props;
+    if (totalPages <= 1) return null;
+
+    return (
+      <nav
+        aria-label="Pagination"
+        style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-top:0.85rem;padding:0.65rem 0.9rem;background:var(--hui-surface);border:1px solid var(--hui-border);border-radius:var(--hui-radius-md);font-size:0.82rem;color:var(--hui-muted)"
+      >
+        <span style="font-variant-numeric:tabular-nums">
+          Showing {startIndex}–{endIndex} of {totalItems}
+        </span>
+        <div style="display:flex;align-items:center;gap:0.5rem">
+          {page > 1 ? (
+            <ButtonLink href={hrefForPage(page - 1)} variant="secondary">
+              ← Previous
+            </ButtonLink>
+          ) : (
+            <Button type="button" variant="quiet" disabled>
+              ← Previous
+            </Button>
+          )}
+          <span style="padding:0 0.35rem;font-variant-numeric:tabular-nums;color:var(--hui-ink);font-weight:500">
+            Page {page} of {totalPages}
+          </span>
+          {page < totalPages ? (
+            <ButtonLink href={hrefForPage(page + 1)} variant="secondary">
+              Next →
+            </ButtonLink>
+          ) : (
+            <Button type="button" variant="quiet" disabled>
+              Next →
+            </Button>
+          )}
+        </div>
+      </nav>
+    );
+  };
+}
+
 export function HarbourPageHeader(
   handle: Handle<{
     title: string;

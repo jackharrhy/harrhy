@@ -8,6 +8,7 @@ export function PortalAuditTab(
     snapshot: HarbourManageSnapshot;
     memberDirectory?: Record<string, { name: string; contact: string }>;
     searchQuery?: string;
+    page?: number;
     channelFilter?: string;
     basePath: string;
     extraQueryParams?: Record<string, string | undefined>;

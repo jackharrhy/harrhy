@@ -16,12 +16,18 @@ import {
   JOB_STATUS_LABELS,
   jobStatusBadgeTone,
   MODERATION_ACTIONS,
+  paginateItems,
   resolveImageSrc,
   workplaceBadgeTone,
   type HarbourHrefBuilder,
 } from "./helpers.ts";
 import { HarbourRichEditor } from "../../client/harbour-manage/prose-editor.tsx";
-import { HarbourBadge, HarbourPageHeader, RecordThumb } from "./shell.tsx";
+import {
+  HarbourBadge,
+  HarbourPageHeader,
+  HarbourPagination,
+  RecordThumb,
+} from "./shell.tsx";
 import {
   dialogFooterStyles,
   emptyStateStyles,
@@ -101,6 +107,8 @@ export function JobRow(
     returnTo?: string;
     tab: "jobs" | "overview";
     statusFilter?: HarbourJobState;
+    searchQuery?: string;
+    page?: number;
     editHref?: string;
     showStatusBadge: boolean;
     formatAffLabel: (slug: string) => string;
@@ -113,6 +121,8 @@ export function JobRow(
       returnTo,
       tab,
       statusFilter,
+      searchQuery,
+      page,
       editHref,
       showStatusBadge,
       formatAffLabel,
@@ -196,6 +206,12 @@ export function JobRow(
               <input type="hidden" name="tab" value={tab} />
               {statusFilter && (
                 <input type="hidden" name="status" value={statusFilter} />
+              )}
+              {searchQuery && (
+                <input type="hidden" name="q" value={searchQuery} />
+              )}
+              {page && page > 1 && (
+                <input type="hidden" name="page" value={String(page)} />
               )}
               <input type="hidden" name="job_id" value={job.job_id} />
               <input type="hidden" name="event" value={action.event} />
@@ -369,6 +385,7 @@ export function JobsTab(
     snapshot: HarbourManageSnapshot;
     jobStatusFilter: HarbourJobState;
     searchQuery?: string;
+    page?: number;
     basePath: string;
     actionPath: string;
     extraQueryParams?: Record<string, string>;
@@ -381,6 +398,7 @@ export function JobsTab(
       snapshot,
       jobStatusFilter,
       searchQuery,
+      page = 1,
       basePath,
       actionPath,
       extraQueryParams,
@@ -405,6 +423,7 @@ export function JobsTab(
         (j.department ?? "").toLowerCase().includes(needle)
       );
     });
+    const paged = paginateItems(filteredJobs, page, 50);
 
     return (
       <>
@@ -445,17 +464,20 @@ export function JobsTab(
               </Text>
             </div>
           ) : (
-            filteredJobs.slice(0, 100).map((job) => (
+            paged.items.map((job) => (
               <JobRow
                 key={job.job_id}
                 job={job}
                 actionPath={actionPath}
                 tab="jobs"
                 statusFilter={jobStatusFilter}
+                searchQuery={searchQuery}
+                page={paged.page}
                 editHref={buildHref({
                   tab: "jobs",
                   status: jobStatusFilter,
                   q: searchQuery,
+                  page: paged.page > 1 ? String(paged.page) : undefined,
                   edit: job.job_id,
                 })}
                 showStatusBadge={true}
@@ -464,6 +486,22 @@ export function JobsTab(
             ))
           )}
         </div>
+
+        <HarbourPagination
+          page={paged.page}
+          totalPages={paged.totalPages}
+          totalItems={paged.totalItems}
+          startIndex={paged.startIndex}
+          endIndex={paged.endIndex}
+          hrefForPage={(p) =>
+            buildHref({
+              tab: "jobs",
+              status: jobStatusFilter,
+              q: searchQuery,
+              page: String(p),
+            })
+          }
+        />
       </>
     );
   };

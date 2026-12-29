@@ -13,6 +13,7 @@ import { HARBOUR_CAPABILITIES } from "../../orbs/harbour/store/index.ts";
 import {
   HarbourManageForbidden,
   HarbourManagePage,
+  parsePageParam,
   resolveActiveManageTab,
 } from "../../views/harbour-manage/index.ts";
 import { renderHtml } from "../../views/html.ts";
@@ -569,6 +570,7 @@ export function createManageActions(
           entityKindFilter={sp.get("kind")?.trim() || undefined}
           mediaFilter={sp.get("filter")?.trim() || undefined}
           searchQuery={capSearchQuery(sp.get("q"))}
+          page={parsePageParam(sp.get("page"))}
           editId={sp.get("edit")?.trim() || undefined}
           isNew={sp.get("new") === "1"}
           selectedEntityId={sp.get("entity")?.trim() || undefined}
@@ -707,6 +709,7 @@ export function createManageActions(
       const filter = formStr(form, "filter");
       const kind = formStr(form, "kind");
       const q = capSearchQuery(formStr(form, "q")) ?? "";
+      const page = parsePageParam(formStr(form, "page"));
       const entity = formStr(form, "entity");
       const returnPath = resolveSafeManageReturnPath(
         formStr(form, "return_to"),
@@ -824,6 +827,7 @@ export function createManageActions(
       if (filter) redirectUrl.searchParams.set("filter", filter);
       if (redirectKind) redirectUrl.searchParams.set("kind", redirectKind);
       if (q) redirectUrl.searchParams.set("q", q);
+      if (page > 1) redirectUrl.searchParams.set("page", String(page));
       if (entity) redirectUrl.searchParams.set("entity", entity);
       return sessionTools.redirectWithFlash(
         redirectUrl.toString(),
