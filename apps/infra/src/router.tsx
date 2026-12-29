@@ -36,7 +36,8 @@ import {
 } from "./views/analytics.tsx";
 import { TelemetryBudgetView } from "./views/budget.tsx";
 import { TelemetryClientHealthView } from "./views/client-health.tsx";
-import { TelemetryCloudView } from "./views/cloud.tsx";
+import { TelemetryCloudView, type CloudTabId } from "./views/cloud.tsx";
+import { TelemetryDnsView, type DnsTabId } from "./views/dns.tsx";
 import { parseCloudSpendSample } from "./cloud.ts";
 import { TelemetryFirewallView } from "./views/firewall.tsx";
 import {
@@ -69,6 +70,8 @@ export const telemetryRoutes = route({
   tracePage: get("/traces/:traceId"),
   analyticsPage: get("/analytics"),
   budgetPage: get("/budget"),
+  dnsPage: get("/dns"),
+  dnsCheckAction: post("/dns/check"),
   cloudPage: get("/cloud"),
   cloudCheckAction: post("/cloud/check"),
   orbPage: get("/orbs/:nodeId"),
@@ -727,12 +730,72 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         );
       },
 
+      async dnsPage({ request, url }) {
+        const check = await requireUiAuth(request);
+        if (!check.ok) return check.response;
+        const windowId = parseWindowId(url.searchParams.get("window"));
+        const rawTab = url.searchParams.get("tab");
+        const activeTab: DnsTabId =
+          rawTab === "records" ? "records" : "domains";
+        const selectedZone = url.searchParams.get("zone")?.trim() || undefined;
+        const selectedType = url.searchParams.get("type")?.trim() || undefined;
+        const { stub, stats, budget, policies } = await loadShellData();
+        const snapshot = await stub.getCloudSnapshot();
+        return renderTelemetryHtml(
+          <TelemetryShell
+            title="DNS | Infra"
+            view="dns"
+            requestUrl={url}
+            windowId={windowId}
+            stats={stats}
+            budget={budget}
+            policies={policies}
+            devMode={isDev}
+            flash={url.searchParams.get("flash") ?? undefined}
+          >
+            <TelemetryDnsView
+              snapshot={snapshot}
+              activeTab={activeTab}
+              selectedZone={selectedZone}
+              selectedType={selectedType}
+              windowId={windowId}
+            />
+          </TelemetryShell>,
+        );
+      },
+
+      async dnsCheckAction({ request, url }) {
+        const check = await requireUiAuth(request);
+        if (!check.ok) return check.response;
+        const form = await request.formData();
+        const windowId = parseWindowId(
+          String(form.get("window") ?? url.searchParams.get("window") ?? ""),
+        );
+        const tab = String(form.get("tab") ?? "domains");
+        const zone = String(form.get("zone") ?? "").trim() || undefined;
+        const result = await getInfraOrbStub(env).runCloudChecks(
+          zone ? { zone } : undefined,
+        );
+        const next = new URL("/dns", url.origin);
+        next.searchParams.set("window", windowId);
+        if (tab === "records") next.searchParams.set("tab", "records");
+        if (zone) next.searchParams.set("zone", zone);
+        next.searchParams.set(
+          "flash",
+          `DNS checked ${result.dnsCheckedCount} records (${result.dnsDriftCount} drift)`,
+        );
+        return Response.redirect(next.toString(), 303);
+      },
+
       async cloudPage({ request, url }) {
         const check = await requireUiAuth(request);
         if (!check.ok) return check.response;
         const windowId = parseWindowId(url.searchParams.get("window"));
-        const selectedZone = url.searchParams.get("zone")?.trim() || undefined;
-        const selectedType = url.searchParams.get("type")?.trim() || undefined;
+        const rawTab = url.searchParams.get("tab");
+        const activeTab: CloudTabId =
+          rawTab === "aws" || rawTab === "cloudflare" || rawTab === "spend"
+            ? rawTab
+            : "overview";
         const { stub, stats, budget, policies } = await loadShellData();
         const snapshot = await stub.getCloudSnapshot();
         return renderTelemetryHtml(
@@ -749,8 +812,7 @@ export function createTelemetryRouter(env: TelemetryEnv) {
           >
             <TelemetryCloudView
               snapshot={snapshot}
-              selectedZone={selectedZone}
-              selectedType={selectedType}
+              activeTab={activeTab}
               windowId={windowId}
             />
           </TelemetryShell>,
@@ -764,16 +826,16 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         const windowId = parseWindowId(
           String(form.get("window") ?? url.searchParams.get("window") ?? ""),
         );
-        const zone = String(form.get("zone") ?? "").trim() || undefined;
-        const result = await getInfraOrbStub(env).runCloudChecks(
-          zone ? { zone } : undefined,
-        );
+        const tab = String(form.get("tab") ?? "overview");
+        const result = await getInfraOrbStub(env).runCloudChecks();
         const next = new URL("/cloud", url.origin);
         next.searchParams.set("window", windowId);
-        if (zone) next.searchParams.set("zone", zone);
+        if (tab === "aws" || tab === "cloudflare" || tab === "spend") {
+          next.searchParams.set("tab", tab);
+        }
         next.searchParams.set(
           "flash",
-          `Canary ${result.canary.ok ? `OK (${result.canary.latencyMs}ms)` : "DOWN"} · DNS checked ${result.dnsCheckedCount} (${result.dnsDriftCount} drift)`,
+          `AWS canary ${result.canary.ok ? `ALIVE (${result.canary.latencyMs}ms)` : "DOWN"}`,
         );
         return Response.redirect(next.toString(), 303);
       },

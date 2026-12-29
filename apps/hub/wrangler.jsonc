@@ -125,6 +125,10 @@
         "name": "FERRIES_ORBS",
         "class_name": "FerriesOrbObject",
       },
+      {
+        "name": "AWS_ORBS",
+        "class_name": "AwsOrbObject",
+      },
     ],
   },
   "migrations": [
@@ -214,6 +218,10 @@
         "RoadsOrbObject",
         "FerriesOrbObject",
       ],
+    },
+    {
+      "tag": "v17",
+      "new_sqlite_classes": ["AwsOrbObject"],
     },
   ],
 }

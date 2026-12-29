@@ -504,6 +504,22 @@ export const CLOUD_INVENTORY: CloudInventorySpec = {
             type: "aws.ssoadmin.AccountAssignment",
             name: "owner-${name}",
           },
+          {
+            type: "aws.iam.User",
+            name: "aws-orb-billing-reader",
+          },
+          {
+            type: "aws.iam.UserPolicy",
+            name: "aws-orb-billing-policy",
+          },
+          {
+            type: "aws.iam.AccessKey",
+            name: "aws-orb-billing-key",
+          },
+          {
+            type: "aws.budgets.Budget",
+            name: "monthly-spend-budget",
+          },
         ],
       },
       {

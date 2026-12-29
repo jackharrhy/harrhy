@@ -9,8 +9,10 @@ import {
   type RemoteBackedBucketBinding,
 } from "./buckets.gen.ts";
 import type { HubOrbBindings } from "./orb-bindings.gen.ts";
+import type { AwsOrbObject } from "./orbs/aws/index.ts";
 
 export interface HubEnv extends HubOrbBindings, HubBucketBindings {
+  AWS_ORBS?: DurableObjectNamespace<AwsOrbObject>;
   ASSETS: Fetcher;
   NODE_ENV?: string;
   BASE_URL?: string;
@@ -41,6 +43,9 @@ export interface HubEnv extends HubOrbBindings, HubBucketBindings {
   REMOTE_S3_ACCESS_KEY?: string;
   /** Remote S3 secret access key for `remote`-tier R2 buckets. */
   REMOTE_S3_SECRET_KEY?: string;
+  /** Least-privilege read-only IAM credentials for AwsOrb CloudWatch AWS/Billing polling. */
+  AWS_ORB_ACCESS_KEY_ID?: string;
+  AWS_ORB_SECRET_ACCESS_KEY?: string;
 }
 
 /**

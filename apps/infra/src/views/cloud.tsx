@@ -1,13 +1,13 @@
 import { Button, Notice } from "@harrhy/ui/native";
 import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
-import {
-  CLOUD_INVENTORY,
-  type CloudflareDnsRecordSpec,
-} from "../cloud-inventory.gen.ts";
-import type { CloudSnapshot, DnsDriftItem } from "../cloud.ts";
+import { CLOUD_INVENTORY } from "../cloud-inventory.gen.ts";
+import type { CloudSnapshot } from "../cloud.ts";
+import { pillRowStyles, pillStyles } from "./styles.ts";
 
 const GITHUB_BASE = "https://github.com/jackharrhy/harrhy/blob/main";
+
+export type CloudTabId = "overview" | "aws" | "cloudflare" | "spend";
 
 const pageStackStyles = css({
   display: "flex",
@@ -39,7 +39,7 @@ const subtitleStyles = css({
 
 const kpiGridStyles = css({
   display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+  gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
   gap: "0.65rem",
 });
 
@@ -59,7 +59,7 @@ const kpiLabelStyles = css({
 });
 
 const kpiValStyles = css({
-  fontSize: "1.25rem",
+  fontSize: "1.2rem",
   fontWeight: 650,
   fontFamily: tokens.font.mono,
   color: tokens.ink,
@@ -89,35 +89,7 @@ const sectionTitleStyles = css({
   color: tokens.ink,
 });
 
-const pillRowStyles = css({
-  display: "flex",
-  flexWrap: "wrap",
-  gap: "0.35rem",
-  marginBottom: "0.75rem",
-});
-
-const pillLinkStyles = css({
-  display: "inline-flex",
-  alignItems: "center",
-  gap: "0.3rem",
-  padding: "0.2rem 0.55rem",
-  borderRadius: "999px",
-  border: `1px solid ${tokens.border}`,
-  fontSize: "0.74rem",
-  fontFamily: tokens.font.mono,
-  color: tokens.muted,
-  textDecoration: "none",
-  "&:hover": { color: tokens.ink, borderColor: tokens.ink },
-  "&[data-active='true']": {
-    background: tokens.ink,
-    color: tokens.canvas,
-    borderColor: tokens.ink,
-  },
-});
-
-const tableWrapStyles = css({
-  overflowX: "auto",
-});
+const tableWrapStyles = css({ overflowX: "auto" });
 
 const tableStyles = css({
   width: "100%",
@@ -139,9 +111,7 @@ const tableStyles = css({
     verticalAlign: "top",
     wordBreak: "break-word",
   },
-  "& tr:last-child td": {
-    borderBottom: "none",
-  },
+  "& tr:last-child td": { borderBottom: "none" },
 });
 
 const badgeStyles = css({
@@ -163,27 +133,7 @@ const badgeStyles = css({
     borderColor: "rgba(185, 28, 28, 0.35)",
     background: "rgba(185, 28, 28, 0.08)",
   },
-  "&[data-tone='muted']": {
-    color: tokens.muted,
-  },
-});
-
-const twoColGridStyles = css({
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
-  gap: "0.75rem",
-});
-
-const codeBlockStyles = css({
-  margin: "0.5rem 0 0",
-  padding: "0.65rem 0.8rem",
-  background: tokens.canvas,
-  border: `1px solid ${tokens.border}`,
-  borderRadius: "6px",
-  fontFamily: tokens.font.mono,
-  fontSize: "0.74rem",
-  overflowX: "auto",
-  whiteSpace: "pre",
+  "&[data-tone='muted']": { color: tokens.muted },
 });
 
 function formatTimeAgo(ms: number): string {
@@ -198,20 +148,14 @@ function formatTimeAgo(ms: number): string {
 
 export interface TelemetryCloudViewProps {
   snapshot: CloudSnapshot;
-  selectedZone?: string;
-  selectedType?: string;
+  activeTab: CloudTabId;
   windowId: string;
 }
 
 export function TelemetryCloudView(handle: Handle<TelemetryCloudViewProps>) {
   return () => {
-    const { snapshot, selectedZone, selectedType, windowId } = handle.props;
+    const { snapshot, activeTab, windowId } = handle.props;
     const { checks, spend } = snapshot;
-
-    const driftByKey = new Map<string, DnsDriftItem>();
-    for (const item of checks?.dnsItems ?? []) {
-      driftByKey.set(item.key, item);
-    }
 
     const latestByAccount = new Map<string, (typeof spend.samples)[number]>();
     for (const s of spend.samples) {
@@ -227,242 +171,160 @@ export function TelemetryCloudView(handle: Handle<TelemetryCloudViewProps>) {
       0,
     );
 
-    const recordTypes = ["A", "AAAA", "CNAME", "MX", "TXT"];
-    const filteredRecords: readonly CloudflareDnsRecordSpec[] =
-      CLOUD_INVENTORY.cloudflare.records.filter((r) => {
-        if (selectedZone && r.zone !== selectedZone) return false;
-        if (selectedType && r.type !== selectedType) return false;
-        return true;
-      });
-
-    const recordCountByZone = new Map<string, number>();
-    for (const r of CLOUD_INVENTORY.cloudflare.records) {
-      recordCountByZone.set(r.zone, (recordCountByZone.get(r.zone) ?? 0) + 1);
-    }
-
-    const buildCloudHref = (opts: { zone?: string; type?: string }) => {
-      const sp = new URLSearchParams();
-      sp.set("window", windowId);
-      if (opts.zone) sp.set("zone", opts.zone);
-      if (opts.type) sp.set("type", opts.type);
-      return `/cloud?${sp.toString()}`;
-    };
+    const tabHref = (tab: CloudTabId) =>
+      tab === "overview"
+        ? `/cloud?window=${encodeURIComponent(windowId)}`
+        : `/cloud?tab=${tab}&window=${encodeURIComponent(windowId)}`;
 
     return (
       <div mix={pageStackStyles}>
         <div mix={headerRowStyles}>
           <div>
-            <h1 mix={titleStyles}>Cloud &amp; IaC</h1>
+            <h1 mix={titleStyles}>Cloud</h1>
             <p mix={subtitleStyles}>
-              Declarative inventory generated from <code>infra/cloudflare</code>{" "}
-              (OpenTofu) and <code>infra/aws</code> (Pulumi), plus live
-              unauthenticated checks and push-based spend alerts.
+              AWS Organizations, Cloudflare resources, and cloud spend alerts.
+              Domain &amp; DNS routing lives on{" "}
+              <a
+                href={`/dns?window=${encodeURIComponent(windowId)}`}
+                style="color:inherit"
+              >
+                /dns
+              </a>
+              .
             </p>
           </div>
           <form method="post" action="/cloud/check">
             <input type="hidden" name="window" value={windowId} />
-            {selectedZone && (
-              <input type="hidden" name="zone" value={selectedZone} />
-            )}
+            <input type="hidden" name="tab" value={activeTab} />
             <Button type="submit" variant="primary">
-              Run Live Checks
+              Ping AWS Canary
             </Button>
           </form>
+        </div>
+
+        <div mix={pillRowStyles}>
+          {(
+            [
+              ["overview", "Overview"],
+              ["aws", "AWS"],
+              ["cloudflare", "Cloudflare"],
+              ["spend", "Spend"],
+            ] as const
+          ).map(([id, label]) => (
+            <a
+              key={id}
+              href={tabHref(id)}
+              data-active={activeTab === id ? "true" : "false"}
+              mix={pillStyles}
+            >
+              {label}
+            </a>
+          ))}
         </div>
 
         {spend.lastSpike && (
           <Notice tone="danger">
             <strong>Cloud spend spike ({spend.lastSpike.key}):</strong>{" "}
             {spend.lastSpike.reason} ({spend.lastSpike.date} · MTD $
-            {spend.lastSpike.monthToDateUsd.toFixed(2)} · email{" "}
-            {spend.lastSpike.emailSent ? "sent" : "not configured / throttled"})
+            {spend.lastSpike.monthToDateUsd.toFixed(2)})
           </Notice>
         )}
 
-        {checks && checks.dnsDriftCount > 0 && (
-          <Notice tone="danger">
-            <strong>DNS drift detected:</strong> {checks.dnsDriftCount} of{" "}
-            {checks.dnsCheckedCount} checked records differ from{" "}
-            <code>dns.tf</code>.
-          </Notice>
+        {activeTab === "overview" && (
+          <div mix={kpiGridStyles}>
+            <div mix={cardStyles}>
+              <div mix={kpiLabelStyles}>AWS Accounts</div>
+              <div mix={kpiValStyles}>
+                {CLOUD_INVENTORY.aws.accounts.length}
+              </div>
+              <div mix={kpiSubStyles}>
+                {CLOUD_INVENTORY.aws.stacks.length} Pulumi stacks ·{" "}
+                {CLOUD_INVENTORY.aws.region}
+              </div>
+            </div>
+
+            <div mix={cardStyles}>
+              <div mix={kpiLabelStyles}>AWS Canary</div>
+              <div mix={kpiValStyles}>
+                {checks ? (
+                  <span
+                    mix={badgeStyles}
+                    data-tone={checks.canary.ok ? "ok" : "err"}
+                  >
+                    {checks.canary.ok
+                      ? `ALIVE · ${checks.canary.latencyMs}ms`
+                      : `DOWN (${checks.canary.status ?? "err"})`}
+                  </span>
+                ) : (
+                  <span mix={badgeStyles} data-tone="muted">
+                    not checked
+                  </span>
+                )}
+              </div>
+              <div mix={kpiSubStyles}>
+                <a
+                  href="https://aws.harrhy.xyz"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style="color:inherit"
+                >
+                  aws.harrhy.xyz
+                </a>
+                {checks ? ` · ${formatTimeAgo(checks.checkedAtMs)}` : ""}
+              </div>
+            </div>
+
+            <div mix={cardStyles}>
+              <div mix={kpiLabelStyles}>Cloudflare</div>
+              <div mix={kpiValStyles}>DNS-only</div>
+              <div mix={kpiSubStyles}>
+                {CLOUD_INVENTORY.cloudflare.zones.length} zones ·{" "}
+                <a
+                  href={`/dns?window=${encodeURIComponent(windowId)}`}
+                  style="color:inherit"
+                >
+                  view /dns →
+                </a>
+              </div>
+            </div>
+
+            <div mix={cardStyles}>
+              <div mix={kpiLabelStyles}>Month-to-Date Spend</div>
+              <div mix={kpiValStyles}>
+                {latestByAccount.size > 0
+                  ? `$${totalMtdUsd.toFixed(2)}`
+                  : "$0.00"}
+              </div>
+              <div mix={kpiSubStyles}>
+                {latestByAccount.size > 0
+                  ? `$${totalDailyUsd.toFixed(2)}/day · ${latestByAccount.size} account(s)`
+                  : "AwsOrb polls CloudWatch AWS/Billing (free tier)"}
+              </div>
+            </div>
+          </div>
         )}
 
-        <div mix={kpiGridStyles}>
-          <div mix={cardStyles}>
-            <div mix={kpiLabelStyles}>Cloudflare Zones</div>
-            <div mix={kpiValStyles}>
-              {CLOUD_INVENTORY.cloudflare.zones.length}
-            </div>
-            <div mix={kpiSubStyles}>
-              {CLOUD_INVENTORY.cloudflare.records.length} explicit DNS records
-            </div>
-          </div>
-
-          <div mix={cardStyles}>
-            <div mix={kpiLabelStyles}>AWS Accounts</div>
-            <div mix={kpiValStyles}>{CLOUD_INVENTORY.aws.accounts.length}</div>
-            <div mix={kpiSubStyles}>
-              {CLOUD_INVENTORY.aws.stacks.length} Pulumi stacks ·{" "}
-              {CLOUD_INVENTORY.aws.region}
-            </div>
-          </div>
-
-          <div mix={cardStyles}>
-            <div mix={kpiLabelStyles}>AWS Canary</div>
-            <div mix={kpiValStyles}>
-              {checks ? (
-                <span
-                  mix={badgeStyles}
-                  data-tone={checks.canary.ok ? "ok" : "err"}
+        {activeTab === "aws" && (
+          <>
+            <section mix={cardStyles}>
+              <div mix={sectionHeadStyles}>
+                <h2 mix={sectionTitleStyles}>AWS Accounts</h2>
+                <a
+                  href={`${GITHUB_BASE}/${CLOUD_INVENTORY.aws.sourceDir}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style="font-size:0.78rem;color:var(--hui-muted)"
                 >
-                  {checks.canary.ok
-                    ? `ALIVE · ${checks.canary.latencyMs}ms`
-                    : `DOWN (${checks.canary.status ?? "err"})`}
-                </span>
-              ) : (
-                <span mix={badgeStyles} data-tone="muted">
-                  not checked
-                </span>
-              )}
-            </div>
-            <div mix={kpiSubStyles}>
-              <a
-                href="https://aws.harrhy.xyz"
-                target="_blank"
-                rel="noopener noreferrer"
-                style="color:inherit"
-              >
-                aws.harrhy.xyz
-              </a>
-              {checks ? ` · ${formatTimeAgo(checks.checkedAtMs)}` : ""}
-            </div>
-          </div>
-
-          <div mix={cardStyles}>
-            <div mix={kpiLabelStyles}>DNS Drift (DoH)</div>
-            <div mix={kpiValStyles}>
-              {checks ? (
-                <span
-                  mix={badgeStyles}
-                  data-tone={checks.dnsDriftCount === 0 ? "ok" : "err"}
-                >
-                  {checks.dnsDriftCount === 0
-                    ? `0 drift (${checks.dnsCheckedCount})`
-                    : `${checks.dnsDriftCount} drifted`}
-                </span>
-              ) : (
-                <span mix={badgeStyles} data-tone="muted">
-                  not checked
-                </span>
-              )}
-            </div>
-            <div mix={kpiSubStyles}>cloudflare-dns.com DoH</div>
-          </div>
-
-          <div mix={cardStyles}>
-            <div mix={kpiLabelStyles}>Month-to-Date Spend</div>
-            <div mix={kpiValStyles}>
-              {latestByAccount.size > 0 ? `$${totalMtdUsd.toFixed(2)}` : "—"}
-            </div>
-            <div mix={kpiSubStyles}>
-              {latestByAccount.size > 0
-                ? `$${totalDailyUsd.toFixed(2)}/day across ${latestByAccount.size} account(s)`
-                : "awaiting POST /v1/cloud/spend"}
-            </div>
-          </div>
-        </div>
-
-        {/* Cloud Spend Section */}
-        <section mix={cardStyles}>
-          <div mix={sectionHeadStyles}>
-            <h2 mix={sectionTitleStyles}>Cloud Spend &amp; Spike Alerts</h2>
-            <span mix={badgeStyles} data-tone="muted">
-              triggers on +$5/day · 2× 7d avg · $25 MTD
-            </span>
-          </div>
-          {spend.samples.length === 0 ? (
-            <p mix={subtitleStyles}>
-              No spend readings pushed yet. Push daily totals from AWS Cost
-              Explorer (or a cron job) to <code>POST /v1/cloud/spend</code>{" "}
-              using <code>TELEMETRY_TOKEN</code> — drastic jumps automatically
-              open an <code>/issues</code> entry and email you via Nightmail.
-            </p>
-          ) : (
-            <div mix={tableWrapStyles}>
-              <table mix={tableStyles}>
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Provider / Account</th>
-                    <th>Daily</th>
-                    <th>MTD</th>
-                    <th>Forecast</th>
-                    <th>Top Services</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {spend.samples.slice(0, 14).map((s) => (
-                    <tr key={`${s.provider}:${s.accountId}:${s.date}`}>
-                      <td>{s.date}</td>
-                      <td>
-                        {s.provider.toUpperCase()} ·{" "}
-                        {s.accountLabel || s.accountId}
-                      </td>
-                      <td>${s.dailyUsd.toFixed(2)}</td>
-                      <td>${s.monthToDateUsd.toFixed(2)}</td>
-                      <td>
-                        {s.forecastMonthUsd !== undefined
-                          ? `$${s.forecastMonthUsd.toFixed(2)}`
-                          : "—"}
-                      </td>
-                      <td>
-                        {Object.entries(s.byService ?? {})
-                          .toSorted((a, b) => b[1] - a[1])
-                          .slice(0, 3)
-                          .map(([svc, c]) => `${svc}: $${c.toFixed(2)}`)
-                          .join(", ") || "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <details style="margin-top:0.65rem">
-            <summary style="cursor:pointer;font-size:0.78rem;color:var(--hui-muted)">
-              Push payload example (<code>POST /v1/cloud/spend</code>)
-            </summary>
-            <pre mix={codeBlockStyles}>
-              {`curl -X POST https://infra.harrhy.xyz/v1/cloud/spend \\
-  -H "Authorization: Bearer $TELEMETRY_TOKEN" \\
-  -H "Content-Type: application/json" \\
-  -d '{"provider":"aws","accountId":"714000190305","accountLabel":"jack-production","date":"2026-12-29","dailyUsd":0.00,"monthToDateUsd":0.00,"byService":{"AWS Lambda":0.00}}'`}
-            </pre>
-          </details>
-        </section>
-
-        {/* AWS Section */}
-        <section mix={cardStyles}>
-          <div mix={sectionHeadStyles}>
-            <h2 mix={sectionTitleStyles}>AWS Organizations &amp; Pulumi</h2>
-            <a
-              href={`${GITHUB_BASE}/${CLOUD_INVENTORY.aws.sourceDir}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              style="font-size:0.78rem;color:var(--hui-muted)"
-            >
-              infra/aws →
-            </a>
-          </div>
-          <div mix={twoColGridStyles}>
-            <div>
-              <div mix={kpiLabelStyles}>Accounts</div>
+                  infra/aws →
+                </a>
+              </div>
               <div mix={tableWrapStyles}>
                 <table mix={tableStyles}>
                   <thead>
                     <tr>
                       <th>Account</th>
                       <th>ID</th>
+                      <th>SSO Profile</th>
                       <th>Role</th>
                     </tr>
                   </thead>
@@ -471,15 +333,22 @@ export function TelemetryCloudView(handle: Handle<TelemetryCloudViewProps>) {
                       <tr key={acc.id}>
                         <td>{acc.name}</td>
                         <td>{acc.id}</td>
+                        <td>{acc.profile}</td>
                         <td>{acc.role}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            </div>
-            <div>
-              <div mix={kpiLabelStyles}>Pulumi Stacks</div>
+            </section>
+
+            <section mix={cardStyles}>
+              <div mix={sectionHeadStyles}>
+                <h2 mix={sectionTitleStyles}>Pulumi Stacks</h2>
+                <span mix={badgeStyles} data-tone="muted">
+                  AwsOrb · 6h alarm
+                </span>
+              </div>
               <div mix={tableWrapStyles}>
                 <table mix={tableStyles}>
                   <thead>
@@ -487,6 +356,7 @@ export function TelemetryCloudView(handle: Handle<TelemetryCloudViewProps>) {
                       <th>Stack</th>
                       <th>Account</th>
                       <th>Resources</th>
+                      <th>Description</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -497,131 +367,107 @@ export function TelemetryCloudView(handle: Handle<TelemetryCloudViewProps>) {
                             href={`${GITHUB_BASE}/${st.dir}/index.ts`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            style="color:inherit"
+                            style="color:inherit;font-weight:600"
                           >
                             {st.project}/{st.stack}
                           </a>
                         </td>
                         <td>{st.accountId}</td>
-                        <td>{st.resources.length} resources</td>
+                        <td>{st.resources.length}</td>
+                        <td>{st.description}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+            </section>
+          </>
+        )}
+
+        {activeTab === "cloudflare" && (
+          <section mix={cardStyles}>
+            <div mix={sectionHeadStyles}>
+              <h2 mix={sectionTitleStyles}>Cloudflare Account</h2>
+              <a
+                href={`${GITHUB_BASE}/${CLOUD_INVENTORY.cloudflare.sourceDir}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style="font-size:0.78rem;color:var(--hui-muted)"
+              >
+                infra/cloudflare →
+              </a>
             </div>
-          </div>
-        </section>
-
-        {/* Cloudflare DNS Section */}
-        <section mix={cardStyles}>
-          <div mix={sectionHeadStyles}>
-            <h2 mix={sectionTitleStyles}>
-              Cloudflare DNS ({filteredRecords.length} shown)
-            </h2>
-            <a
-              href={`${GITHUB_BASE}/${CLOUD_INVENTORY.cloudflare.sourceDir}/dns.tf`}
-              target="_blank"
-              rel="noopener noreferrer"
-              style="font-size:0.78rem;color:var(--hui-muted)"
-            >
-              infra/cloudflare/dns.tf →
-            </a>
-          </div>
-
-          <div mix={pillRowStyles}>
-            <a
-              href={buildCloudHref({ type: selectedType })}
-              data-active={!selectedZone ? "true" : undefined}
-              mix={pillLinkStyles}
-            >
-              All zones ({CLOUD_INVENTORY.cloudflare.zones.length})
-            </a>
-            {CLOUD_INVENTORY.cloudflare.zones.map((z) => (
+            <p mix={subtitleStyles}>
+              Currently used strictly for DNS-only across{" "}
+              <strong>{CLOUD_INVENTORY.cloudflare.zones.length} zones</strong>{" "}
+              (zero Cloudflare Pages, zero Cloudflare Workers, zero remote R2
+              buckets). Manage &amp; audit DNS records on{" "}
               <a
-                key={z}
-                href={buildCloudHref({ zone: z, type: selectedType })}
-                data-active={selectedZone === z ? "true" : undefined}
-                mix={pillLinkStyles}
+                href={`/dns?window=${encodeURIComponent(windowId)}`}
+                style="color:inherit"
               >
-                {z} ({recordCountByZone.get(z) ?? 0})
+                /dns
               </a>
-            ))}
-          </div>
+              . Future R2 buckets or Cloudflare services will appear here.
+            </p>
+          </section>
+        )}
 
-          <div mix={pillRowStyles}>
-            <a
-              href={buildCloudHref({ zone: selectedZone })}
-              data-active={!selectedType ? "true" : undefined}
-              mix={pillLinkStyles}
-            >
-              All types
-            </a>
-            {recordTypes.map((t) => (
-              <a
-                key={t}
-                href={buildCloudHref({ zone: selectedZone, type: t })}
-                data-active={selectedType === t ? "true" : undefined}
-                mix={pillLinkStyles}
-              >
-                {t}
-              </a>
-            ))}
-          </div>
-
-          <div mix={tableWrapStyles}>
-            <table mix={tableStyles}>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Type</th>
-                  <th>Content</th>
-                  <th>TTL</th>
-                  <th>Live DoH</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredRecords.map((r) => {
-                  const drift = driftByKey.get(r.key);
-                  return (
-                    <tr key={r.key}>
-                      <td>{r.name}</td>
-                      <td>
-                        {r.type}
-                        {r.priority !== undefined ? ` (${r.priority})` : ""}
-                      </td>
-                      <td>{r.content}</td>
-                      <td>{r.ttl}s</td>
-                      <td>
-                        {drift ? (
-                          <span
-                            mix={badgeStyles}
-                            data-tone={drift.status === "ok" ? "ok" : "err"}
-                            title={
-                              drift.actual.length > 0
-                                ? `Live: ${drift.actual.join(" | ")}`
-                                : drift.error
-                            }
-                          >
-                            {drift.status}
-                          </span>
-                        ) : (
-                          <span mix={badgeStyles} data-tone="muted">
-                            —
-                          </span>
-                        )}
-                      </td>
+        {activeTab === "spend" && (
+          <section mix={cardStyles}>
+            <div mix={sectionHeadStyles}>
+              <h2 mix={sectionTitleStyles}>Cloud Spend &amp; Spike Alerts</h2>
+              <span mix={badgeStyles} data-tone="muted">
+                CloudWatch AWS/Billing (free) + AWS Budget ($10/mo)
+              </span>
+            </div>
+            {spend.samples.length === 0 ? (
+              <p mix={subtitleStyles}>
+                <code>AwsOrb</code> polls CloudWatch <code>AWS/Billing</code>{" "}
+                <code>EstimatedCharges</code> via free-tier{" "}
+                <code>ListMetrics</code> + <code>GetMetricStatistics</code>{" "}
+                every 6 hours (zero Cost Explorer charges) and opens an{" "}
+                <code>/issues</code> entry + Nightmail email on drastic spend
+                jumps (<code>+$5/24h</code> or <code>$25 MTD</code>). Native AWS
+                Budget also emails at <code>$10/mo</code> actual or forecasted.
+              </p>
+            ) : (
+              <div mix={tableWrapStyles}>
+                <table mix={tableStyles}>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Provider / Account</th>
+                      <th>Daily</th>
+                      <th>MTD</th>
+                      <th>Top Services</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <p mix={subtitleStyles} style="margin-top:0.65rem">
-            Dynamic DDNS records updated by <code>newport</code>:{" "}
-            {CLOUD_INVENTORY.cloudflare.dynamicRecords.join(", ")}.
-          </p>
-        </section>
+                  </thead>
+                  <tbody>
+                    {spend.samples.slice(0, 14).map((s) => (
+                      <tr key={`${s.provider}:${s.accountId}:${s.date}`}>
+                        <td>{s.date}</td>
+                        <td>
+                          {s.provider.toUpperCase()} ·{" "}
+                          {s.accountLabel || s.accountId}
+                        </td>
+                        <td>${s.dailyUsd.toFixed(2)}</td>
+                        <td>${s.monthToDateUsd.toFixed(2)}</td>
+                        <td>
+                          {Object.entries(s.byService ?? {})
+                            .toSorted((a, b) => b[1] - a[1])
+                            .slice(0, 3)
+                            .map(([svc, c]) => `${svc}: $${c.toFixed(2)}`)
+                            .join(", ") || "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
       </div>
     );
   };

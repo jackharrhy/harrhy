@@ -101,6 +101,65 @@ const ownerAssignments = (
 );
 void ownerAssignments;
 
+// Least-privilege read-only IAM user for AwsOrb (CloudWatch AWS/Billing free tier only).
+// Uses ListMetrics + GetMetricStatistics (1M free/mo); never GetMetricData or Cost Explorer.
+const awsOrbUser = new aws.iam.User("aws-orb-billing-reader", {
+  name: "jack-aws-orb",
+  tags: {
+    Project: "foundation",
+    Environment: "management",
+    ManagedBy: "pulumi",
+  },
+});
+
+const awsOrbPolicy = new aws.iam.UserPolicy("aws-orb-billing-policy", {
+  user: awsOrbUser.name,
+  policy: JSON.stringify({
+    Version: "2012-10-17",
+    Statement: [
+      {
+        Sid: "ReadCloudWatchBillingMetricsOnly",
+        Effect: "Allow",
+        Action: ["cloudwatch:ListMetrics", "cloudwatch:GetMetricStatistics"],
+        Resource: "*",
+      },
+    ],
+  }),
+});
+void awsOrbPolicy;
+
+const awsOrbKey = new aws.iam.AccessKey("aws-orb-billing-key", {
+  user: awsOrbUser.name,
+});
+
+// Belt-and-suspenders free native AWS Budget (first 2 budgets are $0/mo).
+const monthlyBudget = new aws.budgets.Budget("monthly-spend-budget", {
+  name: "jack-monthly-spend-alert",
+  budgetType: "COST",
+  limitAmount: "10",
+  limitUnit: "USD",
+  timeUnit: "MONTHLY",
+  notifications: [
+    {
+      comparisonOperator: "GREATER_THAN",
+      threshold: 100,
+      thresholdType: "PERCENTAGE",
+      notificationType: "ACTUAL",
+      subscriberEmailAddresses: ["jack@harrhy.xyz"],
+    },
+    {
+      comparisonOperator: "GREATER_THAN",
+      threshold: 100,
+      thresholdType: "PERCENTAGE",
+      notificationType: "FORECASTED",
+      subscriberEmailAddresses: ["jack@harrhy.xyz"],
+    },
+  ],
+});
+void monthlyBudget;
+
 export const managementAccountId = managementId;
 export const productionAccountId = production.id;
 export const sandboxAccountId = sandbox.id;
+export const awsOrbAccessKeyId = awsOrbKey.id;
+export const awsOrbSecretAccessKey = awsOrbKey.secret;

@@ -3,6 +3,7 @@ export type TelemetryViewId =
   | "issues"
   | "orbs"
   | "host"
+  | "dns"
   | "cloud"
   | "stream"
   | "analytics"
