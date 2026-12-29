@@ -11,19 +11,19 @@ The `mail/` directory retains the `jack-mail` Pulumi project name so it maps cle
 
 ## Commands
 
-Run from `newport` (where `aws`, `~/.pulumi/bin/pulumi`, and the local Pulumi state backend at `/home/jack/infra/aws` live):
+Everything runs directly from `infra/aws/` using `mise` (`awscli` + `pulumi`) and the local gitignored `.pulumi/`, `.env`, and `.runtime-secrets/aws-config`:
 
 ```sh
-bash -lc '
-  set -a
-  . /home/jack/infra/aws/.env
-  set +a
-  export PULUMI_BACKEND_URL=file:///home/jack/infra/aws
-  export AWS_CONFIG_FILE=/home/jack/infra/aws/.runtime-secrets/aws-config
-  aws sso login --profile jack-prod
-  cd /path/to/harrhy/infra/aws/mail
-  ~/.pulumi/bin/pulumi preview --stack production --diff
-'
+cd infra/aws
+mise install
+set -a && source .env && set +a
+export PULUMI_BACKEND_URL="file://$PWD"
+export AWS_CONFIG_FILE="$PWD/.runtime-secrets/aws-config"
+
+mise exec -- aws sso login --profile jack-prod
+cd mail
+mise exec -- pulumi preview --stack production --diff
+mise exec -- pulumi up --stack production
 ```
 
 Owner profiles use Identity Center:

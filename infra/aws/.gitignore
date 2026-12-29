@@ -1,6 +1,8 @@
 /bin/
 /node_modules/
+.env
 .pulumi
+.runtime-secrets/
 
 # Restored third-party skills.
 /.agents/skills/
