@@ -4,7 +4,7 @@
  * MapLibre positions, so MapLibre owns where they sit and components own what
  * is in them.
  */
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import type { RemixNode } from "remix/component";
 import { createOverlayRoot } from "./overlay-root.tsx";
 

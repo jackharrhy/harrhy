@@ -1,5 +1,5 @@
 /** Coverage trails loading, time-window clipping, and playback controller. */
-import type maplibregl from "maplibre-gl";
+import type * as maplibregl from "maplibre-gl";
 import { getPlowRpc } from "../../plow/rpc.ts";
 import type { CoveragePreset, PlowStore, PlowTypeKey } from "./store.ts";
 

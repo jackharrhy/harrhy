@@ -1,4 +1,4 @@
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import maplibreCss from "maplibre-gl/dist/maplibre-gl.css?inline";
 import { MAP_KIT_MAPLIBRE_CSS } from "../../views/map-kit/styles.ts";
 import { mountWebGlFallback } from "./panel.tsx";

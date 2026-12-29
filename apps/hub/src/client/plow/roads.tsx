@@ -1,5 +1,5 @@
 /** 511 NL winter road conditions and road events on the map. */
-import type maplibregl from "maplibre-gl";
+import type * as maplibregl from "maplibre-gl";
 import type { RemixNode } from "remix/component";
 import { ROAD_EVENT_KINDS, ROAD_LEVELS } from "../../shared/map-legends.ts";
 import { getPlowRpc } from "../../plow/rpc.ts";

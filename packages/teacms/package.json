@@ -18,6 +18,6 @@
     "@harrhy/orbit": "workspace:*",
     "@harrhy/spec": "workspace:*",
     "drizzle-orm": "0.45.4",
-    "remix": "3.4.0"
+    "remix": "3.5.0"
   }
 }

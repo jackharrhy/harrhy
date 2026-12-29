@@ -1,6 +1,6 @@
 /** ECCC radar loop, weather warning areas and St. John's conditions on the map. */
 import { ReactiveStore, useStore } from "@harrhy/orbit/remix";
-import type maplibregl from "maplibre-gl";
+import type * as maplibregl from "maplibre-gl";
 import { createRoot, on, type Handle } from "remix/component";
 import { getPlowRpc } from "../../plow/rpc.ts";
 import {

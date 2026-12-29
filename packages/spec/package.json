@@ -20,8 +20,8 @@
     "@harrhy/orbit": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.12",
     "drizzle-orm": "0.45.4",
-    "remix": "3.4.0"
+    "remix": "3.5.0"
   }
 }

@@ -1,5 +1,5 @@
 /** St. John's streets coloured by time since a plow passed (or clearing priority), and snow-removal streets. */
-import type maplibregl from "maplibre-gl";
+import type * as maplibregl from "maplibre-gl";
 import type { RemixNode } from "remix/component";
 import { getPlowRpc } from "../../plow/rpc.ts";
 import {

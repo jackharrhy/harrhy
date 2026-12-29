@@ -416,12 +416,11 @@ type OutputSchema = ToolSchema<
 >;
 type ToolResult<Output extends OutputSchema | undefined> =
   Output extends OutputSchema
-    ?
-        | (CallToolResult & {
-            isError?: false;
-            structuredContent: StandardSchemaV1.InferInput<Output>;
-          })
-        | (CallToolResult & { isError: true })
+    ? | (CallToolResult & {
+          isError?: false;
+          structuredContent: StandardSchemaV1.InferInput<Output>;
+        })
+      | (CallToolResult & { isError: true })
     : CallToolResult;
 
 export interface ToolDefinition<

@@ -29,18 +29,18 @@
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@standard-schema/spec": "1.1.0",
-    "capnweb": "0.13.0",
+    "capnweb": "0.13.1",
     "drizzle-orm": "0.45.4",
     "entities": "^9.0.0",
-    "psychoscript": "^0.21.0",
-    "remix": "3.4.0",
+    "psychoscript": "^0.22.0",
+    "remix": "3.5.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.4.0",
-    "@modelcontextprotocol/sdk": "1.32.1",
-    "@types/node": "26.6.6"
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@types/node": "26.6.12"
   }
 }

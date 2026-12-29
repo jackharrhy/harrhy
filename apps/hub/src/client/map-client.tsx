@@ -2,7 +2,7 @@ import { mountClientRoot, readJsonScript } from "@harrhy/orbit/remix";
 import { Checkbox, Input } from "@harrhy/ui/native";
 import { space } from "@harrhy/ui/spacing";
 import { tokens } from "@harrhy/ui/theme";
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import { css, on, ref, type Handle, type RemixNode } from "remix/component";
 import {
   mapCanvasStyles,

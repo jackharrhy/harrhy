@@ -21,7 +21,7 @@
     "linkedom": "^0.18.15"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
-    "remix": "3.4.0"
+    "@types/node": "26.6.12",
+    "remix": "3.5.0"
   }
 }

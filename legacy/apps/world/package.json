@@ -11,11 +11,11 @@
     "check": "pnpm run typecheck && npm test && pnpm run build"
   },
   "dependencies": {
-    "remix": "3.2.0"
+    "remix": "3.5.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261112.1",
-    "@types/node": "26.6.6",
-    "vite": "^8.3.8"
+    "@types/node": "26.6.12",
+    "vite": "^8.4.6"
   }
 }

@@ -61,14 +61,14 @@
   },
   "dependencies": {
     "@harrhy/schmovement": "workspace:*",
-    "typegpu": "0.12.10",
+    "typegpu": "0.12.12",
     "wgpu-matrix": "^3.4.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@webgpu/types": "^0.1.74",
-    "unplugin-typegpu": "0.12.8",
+    "unplugin-typegpu": "0.12.9",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },

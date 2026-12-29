@@ -2,7 +2,7 @@
  * Forecast layers from ECCC's HRDPS model: wind as deck.gl particles inside the
  * map (loaded on first use), and the next 24 hours of snowfall as WMS tiles. Both off by default.
  */
-import type maplibregl from "maplibre-gl";
+import type * as maplibregl from "maplibre-gl";
 import { getPlowRpc } from "../../plow/rpc.ts";
 import {
   WEATHER_TILE_BOUNDS,

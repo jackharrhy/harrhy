@@ -14,8 +14,8 @@
     "check": "npm run typecheck && npm test"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
-    "remix": "3.4.0"
+    "@types/node": "26.6.12",
+    "remix": "3.5.0"
   },
   "peerDependencies": {
     "remix": "3.0.0"

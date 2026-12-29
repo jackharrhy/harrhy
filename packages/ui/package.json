@@ -30,14 +30,14 @@
     "check": "tsrs --noEmit && node --test __tests__/*.test.mjs"
   },
   "dependencies": {
-    "@pierre/highlights": "0.5.1",
+    "@pierre/highlights": "0.7.0",
     "@pitlane/theme": "0.5.1",
-    "@remix-run/ui": "0.15.0",
-    "remix": "3.4.0"
+    "@remix-run/ui": "0.16.0",
+    "remix": "3.5.0"
   },
   "devDependencies": {
     "@types/hast": "^3.0.5",
     "esbuild": "0.28.2",
-    "miniflare": "5.20261201.0-beta"
+    "miniflare": "5.20261217.1"
   }
 }

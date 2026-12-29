@@ -11,7 +11,7 @@ import {
   rememberStorage,
   useStore,
 } from "@harrhy/orbit/remix";
-import type maplibregl from "maplibre-gl";
+import type * as maplibregl from "maplibre-gl";
 import { on, ref, type Handle } from "remix/component";
 import { getPlowRpc } from "../../plow/rpc.ts";
 import {

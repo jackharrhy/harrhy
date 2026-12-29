@@ -4,7 +4,7 @@
  * layer is switched on, so the map's own bundle stays small.
  */
 import { MapboxOverlay } from "@deck.gl/mapbox";
-import type maplibregl from "maplibre-gl";
+import type * as maplibregl from "maplibre-gl";
 import {
   ImageInterpolation,
   ImageType,

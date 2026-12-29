@@ -1,3 +1,4 @@
+import { createSsrfSafeFetch } from "./ssrf.ts";
 import { verifySignature } from "@atproto/crypto";
 import { Client, type Agent, type DidString } from "@atproto/lex-client";
 import {
@@ -96,16 +97,21 @@ export async function ensureSiteAtprotoSpace(
           publishPolicy: true,
         })
       : personalspace.policy.$build({});
-    return SpaceClient.createSpace(agent, teacmsSiteSpace, {
-      skey: options.skey,
-      policy,
-    });
+    return SpaceClient.createSpace(
+      agent,
+      teacmsSiteSpace,
+      {
+        skey: options.skey,
+        policy,
+      },
+      { safeFetch: createSsrfSafeFetch() },
+    );
   }
 
   return SpaceClient.openSpace(
     teacmsSiteSpace,
     { authority: options.authority, skey: options.skey },
-    { agent },
+    { agent, safeFetch: createSsrfSafeFetch() },
   );
 }
 

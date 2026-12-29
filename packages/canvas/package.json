@@ -13,12 +13,12 @@
   },
   "dependencies": {
     "@harrhy/orbit": "workspace:*",
-    "remix": "3.4.0"
+    "remix": "3.5.0"
   },
   "scripts": {
     "check": "tsrs --noEmit && node --import remix/node-tsx --test __tests__/*.test.ts"
   },
   "devDependencies": {
-    "@types/node": "26.6.6"
+    "@types/node": "26.6.12"
   }
 }

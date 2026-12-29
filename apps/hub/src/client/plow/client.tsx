@@ -8,7 +8,7 @@ import {
   recallStorage,
   rememberStorage,
 } from "@harrhy/orbit/remix";
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import { isWebGlContextError } from "../map-kit/map.ts";
 import { mountWebGlFallback } from "../map-kit/panel.tsx";
 import maplibreCss from "maplibre-gl/dist/maplibre-gl.css?inline";

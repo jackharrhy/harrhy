@@ -17,11 +17,11 @@
     "@harrhy/request-body": "workspace:*",
     "@harrhy/ui": "workspace:*",
     "@pierre/diffs": "^1.6.4",
-    "remix": "3.2.0"
+    "remix": "3.5.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "wrangler": "^4.161.0"
   }

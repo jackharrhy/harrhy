@@ -2,7 +2,7 @@ import * as assert from "remix/assert";
 import type { RemixNode } from "remix/component";
 import { render, type RenderResult } from "remix/component/test";
 import { describe, it, type TestContext } from "remix/test";
-import type maplibregl from "maplibre-gl";
+import type * as maplibregl from "maplibre-gl";
 import { installCameras } from "../src/client/plow/cameras.tsx";
 import type { Overlays } from "../src/client/plow/overlays.tsx";
 

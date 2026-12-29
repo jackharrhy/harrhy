@@ -1,5 +1,5 @@
 /** Metrobus: route outlines and live buses, ringed when running late. Off by default. */
-import type maplibregl from "maplibre-gl";
+import type * as maplibregl from "maplibre-gl";
 import { BUS_LATE } from "../../shared/map-legends.ts";
 import { getPlowRpc } from "../../plow/rpc.ts";
 import { ago } from "./ago.ts";

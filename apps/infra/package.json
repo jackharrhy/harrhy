@@ -19,15 +19,15 @@
     "@harrhy/orbit": "workspace:*",
     "@harrhy/spec": "workspace:*",
     "@harrhy/ui": "workspace:*",
-    "cobe": "2.0.1",
+    "cobe": "2.2.1",
     "drizzle-orm": "0.45.4",
-    "remix": "3.4.0"
+    "remix": "3.5.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261223.1",
     "esbuild": "0.28.2",
-    "vite": "8.3.8",
-    "workerd": "1.20261202.1",
+    "vite": "8.4.6",
+    "workerd": "1.20261223.1",
     "wrangler": "^4.177.0"
   }
 }

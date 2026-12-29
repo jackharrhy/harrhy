@@ -1,6 +1,6 @@
 /** Live Cap'n Web vehicle streaming, glide tweening, selected vehicle detail tag & trail, and recent trails. */
 import { connectOrb } from "@harrhy/orbit/client";
-import type maplibregl from "maplibre-gl";
+import type * as maplibregl from "maplibre-gl";
 import { getPlowRpc } from "../../plow/rpc.ts";
 import {
   depotAt,

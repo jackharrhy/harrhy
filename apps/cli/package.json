@@ -13,12 +13,12 @@
     "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
-    "@types/node": "^22.20.8",
+    "@types/node": "^26.6.12",
     "esbuild": "0.28.2"
   },
   "dependencies": {
     "@harrhy/orbit": "workspace:*",
     "@harrhy/spec": "workspace:*",
-    "capnweb": "0.13.0"
+    "capnweb": "0.13.1"
   }
 }

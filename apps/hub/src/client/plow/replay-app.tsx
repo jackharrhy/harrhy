@@ -1,7 +1,7 @@
 /** Declarative Remix 3 Replay Studio component mounting MapLibre via ref(...). */
 import { copyTextToClipboard } from "@harrhy/ui/copy-button";
 import { Button } from "@harrhy/ui/native";
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import { on, ref, type Handle } from "remix/component";
 import type { PlowBbox } from "../../plow/coverage.ts";
 import {
