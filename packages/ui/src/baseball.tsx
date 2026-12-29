@@ -61,11 +61,11 @@ const positions: Record<BaseballPosition, { x: number; y: number }> = {
   LF: project(-138, 200),
   CF: project(0, 240),
   RF: project(138, 200),
-  SS: project(-54, 152),
-  "2B": project(54, 152),
-  "3B": project(-78, 92),
+  SS: project(-54, 158),
+  "2B": project(54, 158),
+  "3B": project(-78, 88),
   P: baseballDiamond.rubber,
-  "1B": project(78, 92),
+  "1B": project(78, 88),
   C: project(0, -26),
 };
 function fieldSvgId(label: string, suffix: string): string {
@@ -412,21 +412,22 @@ const markerStyles = css({
   // Medium container: drop stat details & tighten tokens so names never collide
   "@container baseball (max-width:34rem)": {
     "& [data-field-portrait]": {
-      width: "min(34px,var(--baseball-portrait-size,34px))",
-      height: "min(34px,var(--baseball-portrait-size,34px))",
-      fontSize: "0.82rem",
+      width: "min(30px,var(--baseball-portrait-size,30px))",
+      height: "min(30px,var(--baseball-portrait-size,30px))",
+      fontSize: "0.78rem",
       borderWidth: "2.5px",
     },
     "& strong": {
-      marginTop: "-0.45rem",
-      padding: "0.0625rem 0.375rem",
-      fontSize: "0.6rem",
+      marginTop: "-0.4rem",
+      padding: "0.05rem 0.35rem",
+      fontSize: "0.58rem",
     },
     "& [data-field-label]": {
-      padding: "0.14rem 0.45rem",
-      maxWidth: "6.25rem",
+      top: "calc(100% + 0.1rem)",
+      padding: "0.1rem 0.4rem",
+      maxWidth: "6rem",
       "& [data-field-name]": {
-        fontSize: "0.64rem",
+        fontSize: "0.62rem",
       },
       "& [data-field-detail]": {
         display: "none",
