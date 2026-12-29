@@ -28,6 +28,7 @@ overrides:
   "cross-spawn": ">=7.1.1"
   "esbuild": ">=0.28.2"
   "hono": ">=4.13.26"
+  "zod": ">=4.6.7"
 minimumReleaseAgeExclude:
   - "@atproto-labs/did-resolver@0.4.0"
   - "@atproto-labs/handle-resolver@0.4.12"

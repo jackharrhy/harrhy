@@ -38,8 +38,12 @@ async function openMap(
   });
   const page = await t.serve(server);
   await page.route(
-    (url) => !url.href.startsWith(server.baseUrl),
-    (route) =>
+    (url: URL) => !url.href.startsWith(server.baseUrl),
+    (route: {
+      request(): { url(): string };
+      fulfill(options: { json: unknown }): Promise<void>;
+      abort(): Promise<void>;
+    }) =>
       route.request().url().includes("/styles/")
         ? route.fulfill({ json: { version: 8, sources: {}, layers: [] } })
         : route.abort(),
@@ -78,7 +82,7 @@ it("the map page boots offline, lists live vehicles, and finds an address", asyn
   );
   const page = await openMap(t, router);
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", (error: Error) => errors.push(error.message));
 
   await page.goto("/?signup=check_email");
   await page.getByText("1 on the road · 1 parked").waitFor();

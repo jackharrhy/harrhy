@@ -13,7 +13,7 @@
     "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
+    "@types/node": "^22.20.8",
     "esbuild": "0.28.2"
   },
   "dependencies": {

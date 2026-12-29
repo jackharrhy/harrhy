@@ -33,9 +33,9 @@
     "tooling:check": "node scripts/tooling/ensure-worker-types.mjs && node scripts/tooling/tsrslint.mjs check"
   },
   "devDependencies": {
-    "@maschwenk/tsrslint": "0.1.6",
-    "@types/node": "^26.6.6",
     "@harrhy/orbit": "workspace:*",
+    "@maschwenk/tsrslint": "0.1.6",
+    "@types/node": "^26.6.12",
     "knip": "6.45.1",
     "remix": "3.4.0",
     "tsrs": "0.25.0-ts7.1.0-beta",

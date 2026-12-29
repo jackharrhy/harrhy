@@ -70,6 +70,7 @@ async function mountMapsView(
   height: number,
   signal: AbortSignal,
 ): Promise<void> {
+  if (import.meta.env.SSR) return;
   const initStart = performance.now();
   const { defineMapsViewElement } =
     await import("@harrhy/worldview-renderer/element");
