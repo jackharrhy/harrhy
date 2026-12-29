@@ -312,6 +312,9 @@ const fieldStyles = css({
     height: "100%",
     borderRadius: "50%",
   },
+  "@container baseball (max-width:24rem)": {
+    marginBottom: space(0.5),
+  },
 });
 const markerStyles = css({
   position: "absolute",
@@ -406,8 +409,49 @@ const markerStyles = css({
     borderColor: "var(--hui-accent)",
     boxShadow: "0 0 0 1px var(--hui-accent), 0 3px 0 rgba(0, 0, 0, 0.22)",
   },
-  "@container baseball (max-width:30rem)": {
+  // Medium container: drop stat details & tighten tokens so names never collide
+  "@container baseball (max-width:34rem)": {
+    "& [data-field-portrait]": {
+      width: "min(34px,var(--baseball-portrait-size,34px))",
+      height: "min(34px,var(--baseball-portrait-size,34px))",
+      fontSize: "0.82rem",
+      borderWidth: "2.5px",
+    },
+    "& strong": {
+      marginTop: "-0.45rem",
+      padding: "0.0625rem 0.375rem",
+      fontSize: "0.6rem",
+    },
+    "& [data-field-label]": {
+      padding: "0.14rem 0.45rem",
+      maxWidth: "6.25rem",
+      "& [data-field-name]": {
+        fontSize: "0.64rem",
+      },
+      "& [data-field-detail]": {
+        display: "none",
+      },
+    },
+  },
+  // Small container: drop on-field names & position pills, keep crisp medallions + roster key below
+  "@container baseball (max-width:24rem)": {
+    "& [data-field-portrait]": {
+      width: "min(26px,var(--baseball-portrait-size,26px))",
+      height: "min(26px,var(--baseball-portrait-size,26px))",
+      fontSize: "0.7rem",
+      borderWidth: "2px",
+      boxShadow: "0 2px 0 rgba(0, 0, 0, 0.22)",
+    },
+    "& strong": { display: "none" },
     "& [data-field-label]": { display: "none" },
+  },
+  // Extra-compact container (narrow cards / sidebars)
+  "@container baseball (max-width:15rem)": {
+    "& [data-field-portrait]": {
+      width: "min(20px,var(--baseball-portrait-size,20px))",
+      height: "min(20px,var(--baseball-portrait-size,20px))",
+      fontSize: "0.6rem",
+    },
   },
 });
 const fieldTargetStyles = css({
@@ -421,39 +465,73 @@ const fieldTargetStyles = css({
   background: "transparent",
   cursor: "pointer",
   zIndex: 3,
-  "@container baseball (max-width:30rem)": { display: "none" },
+  "@container baseball (max-width:34rem)": {
+    width: "3.5rem",
+    height: "3.5rem",
+  },
+  "@container baseball (max-width:24rem)": { display: "none" },
 });
 const fieldKeyStyles = css({
   display: "none",
   listStyle: "none",
-  margin: `${space(0.5)} 0 0`,
-  padding: space(1),
-  gap: space(1),
+  margin: `${space(0.75)} 0 0`,
+  padding: 0,
+  gap: space(0.75),
   fontSize: "0.75rem",
   "& li": { minWidth: 0 },
   "& button": {
     display: "flex",
-    gap: space(1),
+    gap: space(0.75),
     alignItems: "center",
     width: "100%",
-    minHeight: "2.75rem",
-    padding: `${space(0.75)} ${space(1)}`,
+    minHeight: "2.35rem",
+    padding: `${space(0.5)} ${space(0.75)}`,
     font: "inherit",
     textAlign: "left",
     color: "var(--hui-ink)",
     background: "var(--hui-surface)",
-    border: "1px solid var(--hui-border)",
+    border: "2px solid var(--hui-border)",
     borderRadius: "var(--hui-control-radius)",
     cursor: "pointer",
+    "& strong": {
+      flexShrink: 0,
+      minWidth: "1.85rem",
+      textAlign: "center",
+      padding: "0.1rem 0.3rem",
+      fontFamily: "var(--hui-font-display)",
+      fontSize: "0.65rem",
+      fontWeight: 800,
+      color: "var(--hui-surface)",
+      background: "var(--hui-ink)",
+      borderRadius: "999px",
+    },
+    "& > span": {
+      display: "flex",
+      flexDirection: "column",
+      minWidth: 0,
+      fontWeight: 600,
+      lineHeight: 1.2,
+      "& small": {
+        fontSize: "0.65rem",
+        fontWeight: 500,
+        color: "var(--hui-muted)",
+      },
+    },
     "&[aria-pressed=true]": {
       background: "var(--hui-selected-surface)",
-      outline: "2px solid var(--hui-accent)",
-      outlineOffset: "-2px",
+      borderColor: "var(--hui-accent)",
+      "& strong": {
+        background: "var(--hui-accent)",
+        color: "var(--hui-on-accent, var(--hui-surface))",
+      },
     },
   },
-  "@container baseball (max-width:30rem)": {
+  "@container baseball (max-width:24rem)": {
     display: "grid",
     gridTemplateColumns: "repeat(2,minmax(0,1fr))",
+  },
+  "@container baseball (max-width:15rem)": {
+    gridTemplateColumns: "1fr",
   },
 });
 

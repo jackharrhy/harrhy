@@ -664,6 +664,76 @@ export const ComboboxDemoIsland = clientEntry(
   },
 );
 
+type BaseballPreviewSize = "small" | "medium" | "large";
+
+const BASEBALL_SIZE_PRESETS: ReadonlyArray<{
+  id: BaseballPreviewSize;
+  label: string;
+  maxWidth: string;
+  note: string;
+}> = [
+  {
+    id: "small",
+    label: "Small",
+    maxWidth: "19rem",
+    note: "19rem · medallions + roster key",
+  },
+  {
+    id: "medium",
+    label: "Medium",
+    maxWidth: "29rem",
+    note: "29rem · positions + names",
+  },
+  {
+    id: "large",
+    label: "Large",
+    maxWidth: "40rem",
+    note: "40rem · full pills + stats",
+  },
+];
+
+const sizeTabsBarStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  flexWrap: "wrap",
+  gap: space(1),
+  width: "100%",
+  paddingBottom: space(1),
+  borderBottom: `1px solid ${tokens.border}`,
+});
+
+const sizeTabListStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  padding: "0.1875rem",
+  gap: "0.1875rem",
+  background: tokens.canvas,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: tokens.control.radius,
+});
+
+const sizeTabButtonStyles = css({
+  appearance: "none",
+  border: 0,
+  background: "transparent",
+  color: tokens.muted,
+  fontFamily: tokens.font.ui,
+  fontSize: "0.8rem",
+  fontWeight: 600,
+  padding: "0.3rem 0.75rem",
+  borderRadius: `calc(${tokens.control.radius} - 2px)`,
+  cursor: "pointer",
+  transition: "background 120ms ease, color 120ms ease",
+  "&:hover": {
+    color: tokens.ink,
+  },
+  "&[aria-selected=true]": {
+    background: tokens.accent,
+    color: tokens.onAccent,
+  },
+});
+
 export const BaseballFieldDemoIsland = clientEntry(
   `${UI_ISLANDS_MODULE_URL}#BaseballFieldDemoIsland`,
   function BaseballFieldDemoIsland(
@@ -674,8 +744,12 @@ export const BaseballFieldDemoIsland = clientEntry(
     }>,
   ) {
     let selectedId = handle.props.initialSelectedId ?? "p5";
+    let size: BaseballPreviewSize = "large";
     return () => {
       const selected = handle.props.players.find((p) => p.id === selectedId);
+      const preset =
+        BASEBALL_SIZE_PRESETS.find((p) => p.id === size) ??
+        BASEBALL_SIZE_PRESETS[2]!;
       return (
         <div
           mix={css({
@@ -686,7 +760,34 @@ export const BaseballFieldDemoIsland = clientEntry(
             width: "100%",
           })}
         >
-          <div style="width:100%;max-width:40rem">
+          <div mix={sizeTabsBarStyles}>
+            <div
+              role="tablist"
+              aria-label="Field container size"
+              mix={sizeTabListStyles}
+            >
+              {BASEBALL_SIZE_PRESETS.map((item) => (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={size === item.id}
+                  mix={[
+                    sizeTabButtonStyles,
+                    on("click", () => {
+                      size = item.id;
+                      handle.update();
+                    }),
+                  ]}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <span mix={feedbackMetaStyles}>{preset.note}</span>
+          </div>
+          <div
+            style={`width:100%;max-width:${preset.maxWidth};transition:max-width 180ms ease`}
+          >
             <BaseballField
               label={handle.props.label}
               players={handle.props.players}
