@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { ORB_CATALOG } from "@harrhy/spec/catalog";
 import {
   assertOrbOperationSqlWrite,
   createNodeSqlStorage,
@@ -703,5 +706,86 @@ test("SQL write-table conformance: all .custom operations in HarbourOrb, PlowOrb
       relation: "moderator",
       subject_did: "did:plc:alice",
     },
+  );
+});
+
+function parseWranglerBindings(
+  wranglerPath: string,
+): Array<{ name: string; class_name: string }> {
+  const raw = readFileSync(wranglerPath, "utf8");
+  // Strip // line comments (not inside strings) and trailing commas for JSONC parsing
+  const stripped = raw
+    .replace(/^\s*\/\/.*$/gm, "")
+    .replace(/,(\s*[}\]])/g, "$1");
+  const parsed = JSON.parse(stripped) as {
+    durable_objects?: {
+      bindings?: Array<{ name: string; class_name: string }>;
+    };
+  };
+  return parsed.durable_objects?.bindings ?? [];
+}
+
+test("Lean Orb conformance: every Orb in wrangler.jsonc, worker.ts, and apps/hub/src/orbs/ is declared in Lean ORB_CATALOG (and vice versa)", () => {
+  const repoRoot = resolve(import.meta.dirname, "../../..");
+
+  // 1. Bidirectional check: wrangler.jsonc durable_objects.bindings <-> ORB_CATALOG
+  for (const worker of ["hub", "infra"] as const) {
+    const wranglerPath = resolve(repoRoot, `apps/${worker}/wrangler.jsonc`);
+    const actualBindings = parseWranglerBindings(wranglerPath)
+      .map((b) => `${b.name}:${b.class_name}`)
+      .toSorted();
+
+    const expectedBindings = [
+      ...new Set(
+        ORB_CATALOG.filter((o) => o.worker === worker).map(
+          (o) => `${o.binding}:${o.className}`,
+        ),
+      ),
+    ].toSorted();
+
+    assert.deepEqual(
+      actualBindings,
+      expectedBindings,
+      `apps/${worker}/wrangler.jsonc durable_objects.bindings drifted from Lean ORB_CATALOG (add new Orbs to formal/HarrhyFormal/Data/Orbs.lean and run \`mise run formal\`)`,
+    );
+  }
+
+  // 2. Every subdirectory under apps/hub/src/orbs/ with an orb.ts exporting a *OrbObject class must be declared in Lean ORB_CATALOG
+  const orbsDir = resolve(repoRoot, "apps/hub/src/orbs");
+  const hubClassesInLean = new Set(
+    ORB_CATALOG.filter((o) => o.worker === "hub").map((o) => o.className),
+  );
+  for (const entry of readdirSync(orbsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const orbFile = resolve(orbsDir, entry.name, "orb.ts");
+    if (!existsSync(orbFile)) continue;
+    const orbSrc = readFileSync(orbFile, "utf8");
+    const classMatches = [
+      ...orbSrc.matchAll(/export\s+class\s+([A-Za-z0-9_]+OrbObject)\b/g),
+    ].map((m) => m[1]!);
+    assert.ok(
+      classMatches.length > 0,
+      `Expected apps/hub/src/orbs/${entry.name}/orb.ts to export a *OrbObject class`,
+    );
+    for (const cls of classMatches) {
+      assert.ok(
+        hubClassesInLean.has(cls),
+        `Unregistered Orb in code: ${cls} in apps/hub/src/orbs/${entry.name}/orb.ts is not declared in formal/HarrhyFormal/Data/Orbs.lean`,
+      );
+    }
+  }
+
+  // 3. worker.ts must not manually export extra *OrbObject classes outside Lean-generated orb-exports.gen.ts
+  const workerSource = readFileSync(
+    resolve(repoRoot, "apps/hub/src/worker.ts"),
+    "utf8",
+  );
+  const manualOrbExports = [
+    ...workerSource.matchAll(/export\s*\{[^}]*\b([A-Za-z0-9_]+OrbObject)\b/g),
+  ].map((m) => m[1]);
+  assert.deepEqual(
+    manualOrbExports,
+    [],
+    `apps/hub/src/worker.ts manually exports Orb classes (${manualOrbExports.join(", ")}) instead of getting them from Lean-generated orb-exports.gen.ts`,
   );
 });

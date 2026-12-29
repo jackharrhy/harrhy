@@ -21,6 +21,7 @@ import { FourmOrbObject } from "./orbs/fourm/index.ts";
 import { ListsOrbObject } from "./orbs/lists/index.ts";
 import { FireOrbObject } from "./orbs/fire/index.ts";
 import { ArtbinOrbObject } from "./orbs/artbin/index.ts";
+import { AwsOrbObject } from "./orbs/aws/index.ts";
 
 export {
   SiteOrbObject,
@@ -45,6 +46,7 @@ export {
   ListsOrbObject,
   FireOrbObject,
   ArtbinOrbObject,
+  AwsOrbObject,
 };
 
 /** Every `hub` Durable Object class, for `installInspect(HUB_DO_CLASSES)`. */
@@ -71,4 +73,5 @@ export const HUB_DO_CLASSES = [
   ListsOrbObject,
   FireOrbObject,
   ArtbinOrbObject,
+  AwsOrbObject,
 ] as const;

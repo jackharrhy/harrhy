@@ -101,9 +101,7 @@ export class AwsOrbObject extends DurableObject<HubEnv> {
         this.env,
         (p) => this.ctx.waitUntil(p),
         {
-          orb: "do:AwsOrbObject" as Parameters<
-            typeof runHubOrbOperationLog
-          >[2]["orb"],
+          orb: "do:AwsOrbObject",
           op: "alarm",
           "orb.transport": "alarm",
           "site.id": "aws",

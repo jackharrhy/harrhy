@@ -98,6 +98,12 @@ export const ORB_SCHEDULES = {
       feeds: 3600000,
     },
   },
+  AwsOrbObject: {
+    tickMs: 21600000,
+    jobs: {
+      poll: 21600000,
+    },
+  },
 } as const;
 
 export type ScheduledOrbClass = keyof typeof ORB_SCHEDULES;
@@ -195,5 +201,9 @@ export const HUB_ORB_CLASSES = [
   {
     className: "ArtbinOrbObject",
     binding: "ARTBIN_ORBS",
+  },
+  {
+    className: "AwsOrbObject",
+    binding: "AWS_ORBS",
   },
 ] as const;

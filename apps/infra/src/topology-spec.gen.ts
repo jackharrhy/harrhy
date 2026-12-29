@@ -148,6 +148,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     tier: "external",
   },
   {
+    id: "ext:aws",
+    label: "AWS STS (OIDC), CloudWatch Billing & aws.harrhy.xyz Canary",
+    tier: "external",
+  },
+  {
     id: "do:SiteOrbObject",
     label: "SiteOrb (TeaCMS)",
     tier: "orb",
@@ -280,6 +285,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
   {
     id: "do:ArtbinOrbObject",
     label: "ArtbinOrb (Game Asset & Texture Archive)",
+    tier: "orb",
+  },
+  {
+    id: "do:AwsOrbObject",
+    label: "AwsOrb (AWS Billing & Lambda Canary)",
     tier: "orb",
   },
 ];
@@ -652,6 +662,30 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     from: "hub",
   },
   {
+    to: "do:AwsOrbObject",
+    protocol: "do_rpc",
+    label: "AWS spend snapshots, alerts & Lambda canary",
+    from: "hub",
+  },
+  {
+    to: "ext:aws",
+    protocol: "http",
+    label: "Keyless OIDC STS, CloudWatch Billing & canary polling",
+    from: "do:AwsOrbObject",
+  },
+  {
+    to: "ext:nightmail",
+    protocol: "nightmail",
+    label: "AWS spend-spike email alerts",
+    from: "do:AwsOrbObject",
+  },
+  {
+    to: "infra",
+    protocol: "http",
+    label: "Push live AWS spend samples to /v1/cloud/spend",
+    from: "do:AwsOrbObject",
+  },
+  {
     to: "r2:artbin_media",
     protocol: "r2",
     label: "Artbin asset uploads & previews",
@@ -755,6 +789,12 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
   },
   {
     to: "do:FerriesOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms its alarm",
+    from: "do:PlowOrbObject",
+  },
+  {
+    to: "do:AwsOrbObject",
     protocol: "do_rpc",
     label: "Watchdog arms its alarm",
     from: "do:PlowOrbObject",

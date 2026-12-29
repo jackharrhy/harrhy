@@ -9,10 +9,8 @@ import {
   type RemoteBackedBucketBinding,
 } from "./buckets.gen.ts";
 import type { HubOrbBindings } from "./orb-bindings.gen.ts";
-import type { AwsOrbObject } from "./orbs/aws/index.ts";
 
 export interface HubEnv extends HubOrbBindings, HubBucketBindings {
-  AWS_ORBS?: DurableObjectNamespace<AwsOrbObject>;
   ASSETS: Fetcher;
   NODE_ENV?: string;
   BASE_URL?: string;

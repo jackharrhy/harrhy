@@ -63,6 +63,7 @@ def baseNodes : List ServiceNode :=
   , { id := "ext:pub_nl", label := "NL Public Utilities Board (Regulated Fuel Prices)", tier := .external }
   , { id := "ext:stjohns_council", label := "City of St. John's eSCRIBE Council Calendar", tier := .external }
   , { id := "ext:gov_nl", label := "Service NL Public Food Inspections", tier := .external }
+  , { id := "ext:aws", label := "AWS STS (OIDC), CloudWatch Billing & aws.harrhy.xyz Canary", tier := .external }
   ]
 
 /-- Explicit mapping of which Durable Object Orb owns which SQLite tables.
@@ -132,6 +133,10 @@ def baseEdges : List ServiceEdge :=
   , { fromId := "do:FerriesOrbObject", toId := "ext:nl511", protocol := "http", label := "511 NL ferry terminals polling" }
   , { fromId := "hub", toId := "do:FourmOrbObject", protocol := "do_rpc", label := "Members, profiles, pages, forum, chat, invites" }
   , { fromId := "hub", toId := "do:ArtbinOrbObject", protocol := "do_rpc", label := "Artbin folders, assets, tags & search" }
+  , { fromId := "hub", toId := "do:AwsOrbObject", protocol := "do_rpc", label := "AWS spend snapshots, alerts & Lambda canary" }
+  , { fromId := "do:AwsOrbObject", toId := "ext:aws", protocol := "http", label := "Keyless OIDC STS, CloudWatch Billing & canary polling" }
+  , { fromId := "do:AwsOrbObject", toId := "ext:nightmail", protocol := "nightmail", label := "AWS spend-spike email alerts" }
+  , { fromId := "do:AwsOrbObject", toId := "infra", protocol := "http", label := "Push live AWS spend samples to /v1/cloud/spend" }
   , { fromId := "hub", toId := "r2:artbin_media", protocol := "r2", label := "Artbin asset uploads & previews" }
   , { fromId := "r2:artbin_media", toId := "host:newport", protocol := "s3", label := "VersityGW on terrabud over Tailscale (cached on VPS)" }
   , { fromId := "hub", toId := "r2:fourm_media", protocol := "r2", label := "4orm member media uploads" }

@@ -5982,6 +5982,164 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     ],
     jobs: [],
   },
+  {
+    nodeId: "do:AwsOrbObject",
+    label: "AwsOrb (AWS Billing & Lambda Canary)",
+    className: "AwsOrbObject",
+    binding: "AWS_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "aws",
+      kind: "singleton",
+    },
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "aws",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls free-tier AWS CloudWatch EstimatedCharges via keyless OIDC STS and monitors the aws.harrhy.xyz Lambda canary.",
+    schedule: "jobs",
+    tables: [
+      {
+        name: "aws_billing_readings",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "month",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "account_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "service_name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "currency",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "estimated_usd",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "first_seen_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "aws_canary_checks",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "checked_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "ok",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "status",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "latency_ms",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "region",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "cold_start",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "error",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "aws_spend_alerts",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "alerted_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "month",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "total_usd",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "delta_24h_usd",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "reason",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "email_sent",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [
+      {
+        name: "poll",
+        everyMs: 21600000,
+        calls: "ext:aws",
+      },
+    ],
+  },
 ];
 
 export type OrbNodeId =
@@ -6011,4 +6169,5 @@ export type OrbNodeId =
   | "do:FourmOrbObject"
   | "do:ListsOrbObject"
   | "do:FireOrbObject"
-  | "do:ArtbinOrbObject";
+  | "do:ArtbinOrbObject"
+  | "do:AwsOrbObject";

@@ -8,6 +8,7 @@ import HarrhyFormal.Data.Fourm
 import HarrhyFormal.Data.Lists
 import HarrhyFormal.Data.Fire
 import HarrhyFormal.Data.Artbin
+import HarrhyFormal.Data.Aws
 import HarrhyFormal.Data.Cameras
 import HarrhyFormal.Data.Weather
 import HarrhyFormal.Data.Streets
@@ -264,6 +265,15 @@ def allOrbs : List OrbSpec :=
       sqliteScope := "singleton DO SQLite"
       doc := "Game asset archive, folder organizer, tagging, and R2 media store for artbin.harrhy.xyz."
       tables := Artbin.tableSpecs, relations := Artbin.relations }
+  , { nodeId := "do:AwsOrbObject", telemetryId := "aws", label := "AwsOrb (AWS Billing & Lambda Canary)"
+      className := "AwsOrbObject", binding := "AWS_ORBS", worker := "hub", tsModule := "./orbs/aws/index.ts"
+      instancing := .singleton "aws", stubFn := some "getAwsOrbStub"
+      sqliteScope := "singleton DO SQLite"
+      doc := "Polls free-tier AWS CloudWatch EstimatedCharges via keyless OIDC STS and monitors the aws.harrhy.xyz Lambda canary."
+      tables := Aws.tableSpecs, relations := Aws.relations
+      watchdog := true
+      schedule := .jobs
+        [ { name := "poll", everyMs := 6 * hour, calls := some "ext:aws" } ] }
   ]
 
 def hubOrbs : List OrbSpec := allOrbs.filter (·.worker == "hub")
@@ -305,6 +315,7 @@ def allSchemas : List DomainSchema :=
   , { id := "fourm", sourceModule := "Fourm", tables := Fourm.tableSpecs, relations := Fourm.relations }
   , { id := "lists", sourceModule := "Lists", tables := Lists.tableSpecs, relations := Lists.relations }
   , { id := "artbin", sourceModule := "Artbin", tables := Artbin.tableSpecs, relations := Artbin.relations }
+  , { id := "aws", sourceModule := "Aws", tables := Aws.tableSpecs, relations := Aws.relations }
   ]
 
 def allTables : List TableSpec :=

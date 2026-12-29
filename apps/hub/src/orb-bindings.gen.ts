@@ -21,6 +21,7 @@ import type { FourmOrbObject } from "./orbs/fourm/index.ts";
 import type { ListsOrbObject } from "./orbs/lists/index.ts";
 import type { FireOrbObject } from "./orbs/fire/index.ts";
 import type { ArtbinOrbObject } from "./orbs/artbin/index.ts";
+import type { AwsOrbObject } from "./orbs/aws/index.ts";
 
 /** Every `hub` worker Durable Object binding. */
 export interface HubOrbBindings {
@@ -46,6 +47,7 @@ export interface HubOrbBindings {
   LISTS_ORBS: DurableObjectNamespace<ListsOrbObject>;
   FIRE_ORBS: DurableObjectNamespace<FireOrbObject>;
   ARTBIN_ORBS: DurableObjectNamespace<ArtbinOrbObject>;
+  AWS_ORBS: DurableObjectNamespace<AwsOrbObject>;
 }
 
 export function getAuthStoreStub(
@@ -169,6 +171,12 @@ export function getArtbinOrbStub(
   return env.ARTBIN_ORBS.getByName("artbin");
 }
 
+export function getAwsOrbStub(
+  env: HubOrbBindings,
+): DurableObjectStub<AwsOrbObject> {
+  return env.AWS_ORBS.getByName("aws");
+}
+
 /** Watchdog helper: arms every singleton Orb marked `watchdog` (keyed ones are armed per key). */
 export function armWatchdogOrbs(env: HubOrbBindings): Promise<void>[] {
   return [
@@ -184,5 +192,6 @@ export function armWatchdogOrbs(env: HubOrbBindings): Promise<void>[] {
     getFoodStub(env).start(),
     getRoadsStub(env).start(),
     getFerriesStub(env).start(),
+    getAwsOrbStub(env).start(),
   ];
 }

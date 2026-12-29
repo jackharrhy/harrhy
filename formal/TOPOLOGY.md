@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 106 SQLite tables (BCNF), 64 typed intra-Orb relationships (`SqlType`-matched), 79 runtime edges, 28 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 8 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 109 SQLite tables (BCNF), 64 typed intra-Orb relationships (`SqlType`-matched), 84 runtime edges, 28 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 8 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -42,6 +42,7 @@ flowchart LR
     do_ListsOrbObject["ListsOrb (Mailing Lists, Subscriptions, Campaigns)"]
     do_FireOrbObject["FireOrb (Blocklists, Tripwire Bans, Allow List)"]
     do_ArtbinOrbObject["ArtbinOrb (Game Asset & Texture Archive)"]
+    do_AwsOrbObject["AwsOrb (AWS Billing & Lambda Canary)"]
   end
   subgraph Object_Storage
     r2_site_media["R2 Media Buckets (per-site + Harbour PDFs)"]
@@ -68,6 +69,7 @@ flowchart LR
     ext_pub_nl["NL Public Utilities Board (Regulated Fuel Prices)"]
     ext_stjohns_council["City of St. John's eSCRIBE Council Calendar"]
     ext_gov_nl["Service NL Public Food Inspections"]
+    ext_aws["AWS STS (OIDC), CloudWatch Billing & aws.harrhy.xyz Canary"]
   end
   edge -->|"http: SSR, API, RSS, MCP, Cap'n Web WS"| hub
   edge -->|"http: Infra UI, OTLP /v1/logs, Cap'n Web WS"| infra
@@ -130,6 +132,10 @@ flowchart LR
   do_FerriesOrbObject -->|"http: 511 NL ferry terminals polling"| ext_nl511
   hub -->|"do_rpc: Members, profiles, pages, forum, chat, invites"| do_FourmOrbObject
   hub -->|"do_rpc: Artbin folders, assets, tags & search"| do_ArtbinOrbObject
+  hub -->|"do_rpc: AWS spend snapshots, alerts & Lambda canary"| do_AwsOrbObject
+  do_AwsOrbObject -->|"http: Keyless OIDC STS, CloudWatch Billing & canary polling"| ext_aws
+  do_AwsOrbObject -->|"nightmail: AWS spend-spike email alerts"| ext_nightmail
+  do_AwsOrbObject -->|"http: Push live AWS spend samples to /v1/cloud/spend"| infra
   hub -->|"r2: Artbin asset uploads & previews"| r2_artbin_media
   r2_artbin_media -->|"s3: VersityGW on terrabud over Tailscale (cached on VPS)"| host_newport
   hub -->|"r2: 4orm member media uploads"| r2_fourm_media
@@ -148,6 +154,7 @@ flowchart LR
   do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_FoodOrbObject
   do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_RoadsOrbObject
   do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_FerriesOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_AwsOrbObject
 ```
 
 ## 2. Cross-SQLite & Cross-Boundary Logical Foreign Keys
@@ -217,7 +224,7 @@ flowchart LR
 | `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
 | `do:ArtbinOrbObject`     | `artbin_files.path`                     | `r2:artbin_media`        | R2 / Remote VersityGW object key      | Uploaded Artbin game asset blob                     |
 
-## 3. All 106 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 109 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -2998,6 +3005,79 @@ Indexes: `idx_artbin_files_folder_status_name` (folder_id, status, name, id); `i
 | --------- | ------ | ----------- | ------- |
 | `file_id` | `TEXT` | PK          | —       |
 | `tag_id`  | `TEXT` | PK          | —       |
+
+### AwsOrb (AWS Billing & Lambda Canary) (`do:AwsOrbObject`) (3 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    AWS_BILLING_READINGS {
+        INTEGER id PK
+        TEXT month
+        TEXT account_id
+        TEXT service_name
+        TEXT currency
+        REAL estimated_usd
+        INTEGER first_seen_at
+        INTEGER last_seen_at
+    }
+    AWS_CANARY_CHECKS {
+        INTEGER id PK
+        INTEGER checked_at
+        INTEGER ok
+        INTEGER status
+        INTEGER latency_ms
+        TEXT region
+        INTEGER cold_start
+        TEXT error
+    }
+    AWS_SPEND_ALERTS {
+        INTEGER id PK
+        INTEGER alerted_at
+        TEXT month
+        REAL total_usd
+        REAL delta_24h_usd
+        TEXT reason
+        INTEGER email_sent
+    }
+```
+
+#### `aws_billing_readings` (PK: `id`)
+
+| Column          | Type      | Constraints | Default |
+| --------------- | --------- | ----------- | ------- |
+| `id`            | `INTEGER` | PK          | —       |
+| `month`         | `TEXT`    | NOT NULL    | —       |
+| `account_id`    | `TEXT`    | NOT NULL    | —       |
+| `service_name`  | `TEXT`    | NOT NULL    | —       |
+| `currency`      | `TEXT`    | NOT NULL    | —       |
+| `estimated_usd` | `REAL`    | NOT NULL    | —       |
+| `first_seen_at` | `INTEGER` | NOT NULL    | —       |
+| `last_seen_at`  | `INTEGER` | NOT NULL    | —       |
+
+#### `aws_canary_checks` (PK: `id`)
+
+| Column       | Type      | Constraints | Default |
+| ------------ | --------- | ----------- | ------- |
+| `id`         | `INTEGER` | PK          | —       |
+| `checked_at` | `INTEGER` | NOT NULL    | —       |
+| `ok`         | `INTEGER` | NOT NULL    | —       |
+| `status`     | `INTEGER` | nullable    | —       |
+| `latency_ms` | `INTEGER` | NOT NULL    | —       |
+| `region`     | `TEXT`    | nullable    | —       |
+| `cold_start` | `INTEGER` | nullable    | —       |
+| `error`      | `TEXT`    | nullable    | —       |
+
+#### `aws_spend_alerts` (PK: `id`)
+
+| Column          | Type      | Constraints | Default |
+| --------------- | --------- | ----------- | ------- |
+| `id`            | `INTEGER` | PK          | —       |
+| `alerted_at`    | `INTEGER` | NOT NULL    | —       |
+| `month`         | `TEXT`    | NOT NULL    | —       |
+| `total_usd`     | `REAL`    | NOT NULL    | —       |
+| `delta_24h_usd` | `REAL`    | NOT NULL    | —       |
+| `reason`        | `TEXT`    | NOT NULL    | —       |
+| `email_sent`    | `INTEGER` | NOT NULL    | —       |
 
 ## 4. Verified Domain State Machines
 

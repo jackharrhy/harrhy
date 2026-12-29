@@ -22,15 +22,10 @@ import {
 } from "./telemetry-enrichment.ts";
 
 import { AuthStoreOrbObject, HUB_DO_CLASSES } from "./orb-exports.gen.ts";
-import { AwsOrbObject } from "./orbs/aws/index.ts";
 
 export * from "./orb-exports.gen.ts";
-export { AwsOrbObject };
 
-installInspect([
-  ...HUB_DO_CLASSES.filter((cls) => cls !== AuthStoreOrbObject),
-  AwsOrbObject,
-]);
+installInspect(HUB_DO_CLASSES.filter((cls) => cls !== AuthStoreOrbObject));
 
 export default {
   async fetch(

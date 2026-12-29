@@ -28,6 +28,7 @@ export const TOPOLOGY_NODE_IDS = [
   "ext:pub_nl",
   "ext:stjohns_council",
   "ext:gov_nl",
+  "ext:aws",
   "do:SiteOrbObject",
   "do:ContactFormOrbObject",
   "do:GuestbookOrbObject",
@@ -55,6 +56,7 @@ export const TOPOLOGY_NODE_IDS = [
   "do:ListsOrbObject",
   "do:FireOrbObject",
   "do:ArtbinOrbObject",
+  "do:AwsOrbObject",
 ] as const;
 
 export type TopologyNodeId = (typeof TOPOLOGY_NODE_IDS)[number];

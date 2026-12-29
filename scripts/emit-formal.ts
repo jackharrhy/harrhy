@@ -93,6 +93,7 @@ const SCHEMA_TARGETS: Readonly<Record<string, SchemaTarget>> = {
   fourm: s("apps/hub/src/orbs/fourm-schema.gen.ts", "fourmSchema"),
   lists: s("apps/hub/src/orbs/lists-schema.gen.ts", "listsSchema"),
   artbin: s("apps/hub/src/orbs/artbin-schema.gen.ts", "artbinSchema"),
+  aws: s("apps/hub/src/orbs/aws-schema.gen.ts", "awsSchema"),
 };
 
 const MACHINE_TARGETS: Readonly<Record<string, string>> = {

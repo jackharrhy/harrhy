@@ -159,6 +159,12 @@
         "id": "ext:gov_nl"
       },
       {
+        "tier": "external",
+        "sqliteScope": null,
+        "label": "AWS STS (OIDC), CloudWatch Billing & aws.harrhy.xyz Canary",
+        "id": "ext:aws"
+      },
+      {
         "tier": "orb",
         "sqliteScope": "per-site DO SQLite",
         "label": "SiteOrb (TeaCMS)",
@@ -319,6 +325,12 @@
         "sqliteScope": "singleton DO SQLite",
         "label": "ArtbinOrb (Game Asset & Texture Archive)",
         "id": "do:ArtbinOrbObject"
+      },
+      {
+        "tier": "orb",
+        "sqliteScope": "singleton DO SQLite",
+        "label": "AwsOrb (AWS Billing & Lambda Canary)",
+        "id": "do:AwsOrbObject"
       }
     ],
     "edges": [
@@ -689,6 +701,30 @@
         "from": "hub"
       },
       {
+        "to": "do:AwsOrbObject",
+        "protocol": "do_rpc",
+        "label": "AWS spend snapshots, alerts & Lambda canary",
+        "from": "hub"
+      },
+      {
+        "to": "ext:aws",
+        "protocol": "http",
+        "label": "Keyless OIDC STS, CloudWatch Billing & canary polling",
+        "from": "do:AwsOrbObject"
+      },
+      {
+        "to": "ext:nightmail",
+        "protocol": "nightmail",
+        "label": "AWS spend-spike email alerts",
+        "from": "do:AwsOrbObject"
+      },
+      {
+        "to": "infra",
+        "protocol": "http",
+        "label": "Push live AWS spend samples to /v1/cloud/spend",
+        "from": "do:AwsOrbObject"
+      },
+      {
         "to": "r2:artbin_media",
         "protocol": "r2",
         "label": "Artbin asset uploads & previews",
@@ -792,6 +828,12 @@
       },
       {
         "to": "do:FerriesOrbObject",
+        "protocol": "do_rpc",
+        "label": "Watchdog arms its alarm",
+        "from": "do:PlowOrbObject"
+      },
+      {
+        "to": "do:AwsOrbObject",
         "protocol": "do_rpc",
         "label": "Watchdog arms its alarm",
         "from": "do:PlowOrbObject"
@@ -8242,6 +8284,194 @@
           "sqlType": "text",
           "notNull": true,
           "name": "tag_id",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "awsBillingReadings",
+      "pk": ["id"],
+      "name": "aws_billing_readings",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "month",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "account_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "service_name",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "currency",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": true,
+          "name": "estimated_usd",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "first_seen_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "last_seen_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "awsCanaryChecks",
+      "pk": ["id"],
+      "name": "aws_canary_checks",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "checked_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "ok",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "status",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "latency_ms",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "region",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "cold_start",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "error",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "awsSpendAlerts",
+      "pk": ["id"],
+      "name": "aws_spend_alerts",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "alerted_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "month",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": true,
+          "name": "total_usd",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "real",
+          "notNull": true,
+          "name": "delta_24h_usd",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "reason",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "email_sent",
           "defaultVal": null
         }
       ]
@@ -16262,6 +16492,201 @@
         }
       ],
       "id": "artbin"
+    },
+    {
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "awsBillingReadings",
+          "pk": ["id"],
+          "name": "aws_billing_readings",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "month",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "account_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "service_name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "currency",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "estimated_usd",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "last_seen_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "awsCanaryChecks",
+          "pk": ["id"],
+          "name": "aws_canary_checks",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "checked_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "ok",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "status",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "latency_ms",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "region",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "cold_start",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "error",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "awsSpendAlerts",
+          "pk": ["id"],
+          "name": "aws_spend_alerts",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "alerted_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "month",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "total_usd",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "delta_24h_usd",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "reason",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "email_sent",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "sourceModule": "Aws",
+      "relations": [],
+      "id": "aws"
     }
   ],
   "relations": [
@@ -26578,6 +27003,225 @@
       "className": "ArtbinOrbObject",
       "callable": true,
       "binding": "ARTBIN_ORBS"
+    },
+    {
+      "worker": "hub",
+      "watchdog": true,
+      "tsModule": "./orbs/aws/index.ts",
+      "tickMs": 21600000,
+      "telemetryId": "aws",
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "awsBillingReadings",
+          "pk": ["id"],
+          "name": "aws_billing_readings",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "month",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "account_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "service_name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "currency",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "estimated_usd",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "first_seen_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "last_seen_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "awsCanaryChecks",
+          "pk": ["id"],
+          "name": "aws_canary_checks",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "checked_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "ok",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "status",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "latency_ms",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "region",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "cold_start",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "error",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "awsSpendAlerts",
+          "pk": ["id"],
+          "name": "aws_spend_alerts",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "alerted_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "month",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "total_usd",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "real",
+              "notNull": true,
+              "name": "delta_24h_usd",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "reason",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "email_sent",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "stubFn": "getAwsOrbStub",
+      "sqliteScope": "singleton DO SQLite",
+      "schedule": "jobs",
+      "relations": [],
+      "pluginId": null,
+      "nodeId": "do:AwsOrbObject",
+      "label": "AwsOrb (AWS Billing & Lambda Canary)",
+      "jobs": [
+        {
+          "name": "poll",
+          "minIntervalMs": 0,
+          "everyMs": 21600000,
+          "calls": "ext:aws"
+        }
+      ],
+      "instancing": { "name": "aws", "kind": "singleton" },
+      "doc": "Polls free-tier AWS CloudWatch EstimatedCharges via keyless OIDC STS and monitors the aws.harrhy.xyz Lambda canary.",
+      "cliCommand": null,
+      "cliAliases": [],
+      "className": "AwsOrbObject",
+      "callable": true,
+      "binding": "AWS_ORBS"
     }
   ],
   "operations": [
