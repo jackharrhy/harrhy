@@ -10,10 +10,12 @@ import {
   LEGACY_PRIMITIVE_TO_COMPONENT,
   SHOWCASE_COMPONENTS,
   SHOWCASE_THEMES,
+  StudioChromeEmbed,
   TeaCmsPrototype,
   TelemetryPrototype,
   UiComponentPage,
   UiOverviewPage,
+  UiPrototypeFramePage,
   UiTokensPage,
   type ComponentGroupId,
   type HarbourProtoRole,
@@ -70,6 +72,10 @@ const uiShowcaseRoutes = route({
   primitive: get("/primitives/:story"),
   llms: get("/llms.txt"),
   catalogJson: get("/catalog.json"),
+  embedStudio: get("/embed/studio"),
+  embedHarbourManage: get("/embed/prototypes/harbour-manage"),
+  embedTeacms: get("/embed/prototypes/teacms"),
+  embedTelemetry: get("/embed/prototypes/telemetry"),
   harbourManage: get("/prototypes/harbour-manage"),
   teacms: get("/prototypes/teacms"),
   telemetry: get("/prototypes/telemetry"),
@@ -174,7 +180,15 @@ export function createUiShowcaseRouter(options?: { isOperator?: boolean }) {
         });
       },
 
-      harbourManage({ url }) {
+      embedStudio({ url }) {
+        const themeId = parseThemeId(url.searchParams.get("theme"));
+        const density = parseDensity(url.searchParams.get("density"));
+        return renderHtml(
+          <StudioChromeEmbed themeId={themeId} density={density} />,
+        );
+      },
+
+      embedHarbourManage({ url }) {
         const sp = url.searchParams;
         const rawRole = sp.get("role") ?? "superadmin";
         const role: HarbourProtoRole = VALID_HARBOUR_ROLES.has(
@@ -206,15 +220,70 @@ export function createUiShowcaseRouter(options?: { isOperator?: boolean }) {
         );
       },
 
-      teacms({ url }) {
+      embedTeacms({ url }) {
         return renderHtml(
           <TeaCmsPrototype isOperator={isOperator} requestUrl={url.href} />,
         );
       },
 
-      telemetry({ url }) {
+      embedTelemetry({ url }) {
         return renderHtml(
           <TelemetryPrototype isOperator={isOperator} requestUrl={url.href} />,
+        );
+      },
+
+      harbourManage({ url }) {
+        const themeId = parseThemeId(url.searchParams.get("theme"));
+        const density = parseDensity(url.searchParams.get("density"));
+        const embedSrc = `/embed/prototypes/harbour-manage${url.search}`;
+        return renderHtml(
+          <UiPrototypeFramePage
+            activeId="proto-harbour"
+            title="Silicon Harbour /manage"
+            description="Encapsulated full-app prototype of the Silicon Harbour moderation and partner portal."
+            embedSrc={embedSrc}
+            themeId={themeId}
+            density={density}
+            origin={url.origin}
+            isOperator={isOperator}
+            requestUrl={url.href}
+          />,
+        );
+      },
+
+      teacms({ url }) {
+        const themeId = parseThemeId(url.searchParams.get("theme"));
+        const density = parseDensity(url.searchParams.get("density"));
+        return renderHtml(
+          <UiPrototypeFramePage
+            activeId="proto-teacms"
+            title="TeaCMS Studio"
+            description="Encapsulated full-app prototype of the TeaCMS page editor and publishing studio."
+            embedSrc="/embed/prototypes/teacms"
+            themeId={themeId}
+            density={density}
+            origin={url.origin}
+            isOperator={isOperator}
+            requestUrl={url.href}
+          />,
+        );
+      },
+
+      telemetry({ url }) {
+        const themeId = parseThemeId(url.searchParams.get("theme"));
+        const density = parseDensity(url.searchParams.get("density"));
+        return renderHtml(
+          <UiPrototypeFramePage
+            activeId="proto-telemetry"
+            title="Telemetry Studio"
+            description="Encapsulated full-app prototype of the Infra OTLP analytics and topology studio."
+            embedSrc="/embed/prototypes/telemetry"
+            themeId={themeId}
+            density={density}
+            origin={url.origin}
+            isOperator={isOperator}
+            requestUrl={url.href}
+          />,
         );
       },
     },

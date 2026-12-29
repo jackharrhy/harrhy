@@ -186,10 +186,61 @@ test("Hub UI Showcase routes ui.* host and renders overview, tokens, individual 
   );
   assert.equal(notFoundRes.status, 404);
 
-  // Silicon Harbour /manage prototype renders Review Queue, Entities Edit drawer, and Org Portal
+  // Studio Chrome renders inside an encapsulated iframe (no BaseballField), while BaseballField has its own page
+  const studioHtml = await (
+    await router.fetch(
+      new Request(
+        "http://ui.localhost:4200/components/studio?theme=clean&density=compact",
+      ),
+    )
+  ).text();
+  assert.ok(studioHtml.includes("<iframe"));
+  assert.ok(
+    studioHtml.includes("/embed/studio?theme=clean&amp;density=compact") ||
+      studioHtml.includes("/embed/studio?theme=clean&density=compact"),
+  );
+  assert.equal(studioHtml.includes("St. John's Nine"), false);
+
+  const embedStudioRes = await router.fetch(
+    new Request(
+      "http://ui.localhost:4200/embed/studio?theme=clean&density=compact",
+    ),
+  );
+  assert.equal(embedStudioRes.status, 200);
+  assert.ok((await embedStudioRes.text()).includes("Studio Workspace"));
+
+  const baseballHtml = await (
+    await router.fetch(
+      new Request("http://ui.localhost:4200/components/baseball"),
+    )
+  ).text();
+  assert.ok(
+    baseballHtml.includes("St. John&#39;s Nine") ||
+      baseballHtml.includes("St. John's Nine"),
+  );
+
+  // Prototype pages wrap encapsulated iframes inside the showcase shell
+  const protoHarbourFrame = await (
+    await router.fetch(
+      new Request(
+        "http://ui.localhost:4200/prototypes/harbour-manage?role=superadmin&tab=overview",
+      ),
+    )
+  ).text();
+  assert.ok(protoHarbourFrame.includes("<iframe"));
+  assert.ok(
+    protoHarbourFrame.includes(
+      "/embed/prototypes/harbour-manage?role=superadmin&amp;tab=overview",
+    ) ||
+      protoHarbourFrame.includes(
+        "/embed/prototypes/harbour-manage?role=superadmin&tab=overview",
+      ),
+  );
+
+  // Embedded Silicon Harbour /manage prototype renders Review Queue, Entities Edit drawer, and Org Portal
   const harbourDash = await router.fetch(
     new Request(
-      "http://ui.localhost:4200/prototypes/harbour-manage?role=superadmin&tab=overview",
+      "http://ui.localhost:4200/embed/prototypes/harbour-manage?role=superadmin&tab=overview",
     ),
   );
   assert.equal(harbourDash.status, 200);
@@ -201,7 +252,7 @@ test("Hub UI Showcase routes ui.* host and renders overview, tokens, individual 
 
   const harbourEdit = await router.fetch(
     new Request(
-      "http://ui.localhost:4200/prototypes/harbour-manage?role=superadmin&tab=entities&edit=company-colab",
+      "http://ui.localhost:4200/embed/prototypes/harbour-manage?role=superadmin&tab=entities&edit=company-colab",
     ),
   );
   assert.equal(harbourEdit.status, 200);
@@ -210,7 +261,7 @@ test("Hub UI Showcase routes ui.* host and renders overview, tokens, individual 
 
   const harbourAccess = await router.fetch(
     new Request(
-      "http://ui.localhost:4200/prototypes/harbour-manage?role=superadmin&tab=access",
+      "http://ui.localhost:4200/embed/prototypes/harbour-manage?role=superadmin&tab=access",
     ),
   );
   assert.equal(harbourAccess.status, 200);
@@ -229,7 +280,7 @@ test("Hub UI Showcase routes ui.* host and renders overview, tokens, individual 
   // Org Admin sees the focused Acme Org portal (Review Queue, Member Companies, Profile, Team)
   const orgAdminRes = await router.fetch(
     new Request(
-      "http://ui.localhost:4200/prototypes/harbour-manage?role=org-admin&tab=members",
+      "http://ui.localhost:4200/embed/prototypes/harbour-manage?role=org-admin&tab=members",
     ),
   );
   assert.equal(orgAdminRes.status, 200);
@@ -240,7 +291,7 @@ test("Hub UI Showcase routes ui.* host and renders overview, tokens, individual 
   // Org Moderator sees Review Queue only (no Member Companies, Profile, Team)
   const modRes = await router.fetch(
     new Request(
-      "http://ui.localhost:4200/prototypes/harbour-manage?role=org-mod",
+      "http://ui.localhost:4200/embed/prototypes/harbour-manage?role=org-mod",
     ),
   );
   assert.equal(modRes.status, 200);
@@ -249,16 +300,30 @@ test("Hub UI Showcase routes ui.* host and renders overview, tokens, individual 
   assert.equal(modHtml.includes("Member Companies"), false);
   assert.equal(modHtml.includes("Team"), false);
 
-  // TeaCMS & Telemetry prototypes render cleanly
+  // TeaCMS & Telemetry prototype wrappers + embeds render cleanly
   const teacmsRes = await router.fetch(
     new Request("http://ui.localhost:4200/prototypes/teacms"),
   );
   assert.equal(teacmsRes.status, 200);
-  assert.ok((await teacmsRes.text()).includes("TeaCMS Studio"));
+  assert.ok((await teacmsRes.text()).includes("/embed/prototypes/teacms"));
+
+  const embedTeacmsRes = await router.fetch(
+    new Request("http://ui.localhost:4200/embed/prototypes/teacms"),
+  );
+  assert.equal(embedTeacmsRes.status, 200);
+  assert.ok((await embedTeacmsRes.text()).includes("TeaCMS Studio"));
 
   const telemetryRes = await router.fetch(
     new Request("http://ui.localhost:4200/prototypes/telemetry"),
   );
   assert.equal(telemetryRes.status, 200);
-  assert.ok((await telemetryRes.text()).includes("Telemetry Studio"));
+  assert.ok(
+    (await telemetryRes.text()).includes("/embed/prototypes/telemetry"),
+  );
+
+  const embedTelemetryRes = await router.fetch(
+    new Request("http://ui.localhost:4200/embed/prototypes/telemetry"),
+  );
+  assert.equal(embedTelemetryRes.status, 200);
+  assert.ok((await embedTelemetryRes.text()).includes("Telemetry Studio"));
 });

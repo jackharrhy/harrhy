@@ -169,7 +169,8 @@ export type ShowcaseComponentSlug =
   | "code-block"
   | "analytics"
   | "icons"
-  | "studio";
+  | "studio"
+  | "baseball";
 
 export interface ShowcaseComponentMeta {
   readonly slug: ShowcaseComponentSlug;
@@ -596,7 +597,7 @@ const tokens = highlightCode(source, { language: "ts", theme: "github-light" });
     section: "data-layout",
     summary:
       "App shell, sidebar navigation, segmented controls, toolbars, and brand tiles for studio apps.",
-    catalogIds: ["studio", "brand-tile", "baseball"],
+    catalogIds: ["studio", "brand-tile"],
     usageSnippet: `import { StudioDocument, StudioMainPane, StudioShell, StudioSidebarNav } from "@harrhy/ui/studio";
 
 <StudioDocument title="Studio" theme={theme}>
@@ -604,6 +605,18 @@ const tokens = highlightCode(source, { language: "ts", theme: "github-light" });
     <StudioMainPane>{children}</StudioMainPane>
   </StudioShell>
 </StudioDocument>`,
+  },
+  {
+    slug: "baseball",
+    title: "Baseball Field",
+    sidebarLabel: "Baseball Field",
+    section: "data-layout",
+    summary:
+      "Interactive ballpark diamond and lineup position display for Sluggers scorebooks.",
+    catalogIds: ["baseball"],
+    usageSnippet: `import { BaseballField } from "@harrhy/ui/baseball";
+
+<BaseballField label="St. John's Nine" players={players} selectedId="p5" />`,
   },
 ] as const;
 

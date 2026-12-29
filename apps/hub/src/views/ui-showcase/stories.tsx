@@ -95,6 +95,7 @@ import {
   buildShowcaseQuery,
   compactGraphiteTheme,
   formGridStyles,
+  resolveShowcaseTheme,
   sectionCardStyles,
   ShowcaseDocument,
   ShowcasePageShell,
@@ -830,6 +831,12 @@ function renderGalleryThumbnail(slug: ShowcaseComponentSlug): RemixNode {
           </div>
         </div>
       );
+    case "baseball":
+      return (
+        <div style="width:4.5rem;height:4.5rem;display:grid;place-items:center;border-radius:999px;background:color-mix(in srgb, var(--hui-accent) 12%, var(--hui-surface));border:1px solid var(--hui-border)">
+          <span style="width:2rem;height:2rem;transform:rotate(45deg);border:1.5px solid var(--hui-accent);background:color-mix(in srgb, var(--hui-accent) 18%, transparent);display:block" />
+        </div>
+      );
   }
 }
 
@@ -1402,31 +1409,21 @@ function renderComponentStage(
       const sampleTiles = [
         { label: "ui", emoji: "🎨", color: "#243f4d" },
         { label: "harbour", emoji: "⚓", color: "#1d4ed8" },
-        { label: "sluggers", emoji: "⚾", color: "#166534" },
+        { label: "infra", emoji: "🛰️", color: "#0f766e" },
       ];
+      const embedHref = `/embed/studio${q}`;
       return (
         <Stack>
+          <IframePreviewFrame
+            title="StudioShell · encapsulated live preview"
+            src={embedHref}
+            openHref={embedHref}
+            height="460px"
+          />
           <div mix={previewStageBlockStyles}>
-            <CollectionToolbar
-              title="Studio Toolbar"
-              description="Header bar for studio collections with status pills and segmented controls."
-              rightSlot={
-                <StudioSegmentedControl
-                  options={[
-                    {
-                      label: "All",
-                      href: `/components/studio${q}`,
-                      active: true,
-                    },
-                    {
-                      label: "Active",
-                      href: `/components/studio${q}`,
-                      active: false,
-                    },
-                  ]}
-                />
-              }
-            />
+            <h2 mix={variantSectionTitleStyles}>
+              Status Pills &amp; Brand Tiles
+            </h2>
             <Inline>
               <StudioStatusPill status="published" label="healthy" />
               <StudioStatusPill status="pending" label="degraded" />
@@ -1444,17 +1441,19 @@ function renderComponentStage(
               ))}
             </Inline>
           </div>
-          <div mix={previewStageBlockStyles}>
-            <h2 mix={variantSectionTitleStyles}>
-              Domain Primitive: BaseballField (@harrhy/ui/baseball)
-            </h2>
-            <BaseballField
-              label="St. John's Nine"
-              players={SAMPLE_BASEBALL_PLAYERS}
-              selectedId="p5"
-            />
-          </div>
         </Stack>
+      );
+    }
+
+    case "baseball": {
+      return (
+        <div mix={previewStageBlockStyles}>
+          <BaseballField
+            label="St. John's Nine"
+            players={SAMPLE_BASEBALL_PLAYERS}
+            selectedId="p5"
+          />
+        </div>
       );
     }
   }
@@ -2083,6 +2082,201 @@ export function TelemetryPrototype(
           </StudioMainPane>
         </StudioShell>
       </ShowcaseDocument>
+    );
+  };
+}
+
+const iframeCardStyles = css({
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "8px",
+  overflow: "hidden",
+});
+
+const iframeBarStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "0.75rem",
+  padding: "0.5rem 0.85rem",
+  background: tokens.canvas,
+  borderBottom: `1px solid ${tokens.border}`,
+  fontSize: "0.78rem",
+  color: tokens.muted,
+});
+
+const iframeOpenLinkStyles = css({
+  color: tokens.ink,
+  textDecoration: "none",
+  fontFamily: tokens.font.mono,
+  fontSize: "0.74rem",
+  padding: "0.2rem 0.5rem",
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "4px",
+  background: tokens.surface,
+  "&:hover": {
+    borderColor: tokens.accent,
+    color: tokens.accent,
+  },
+});
+
+export function IframePreviewFrame(
+  handle: Handle<{
+    title: string;
+    src: string;
+    openHref: string;
+    height?: string;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <div mix={iframeCardStyles}>
+        <div mix={iframeBarStyles}>
+          <span style="font-family:var(--hui-font-mono)">{props.title}</span>
+          <a
+            href={props.openHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            mix={iframeOpenLinkStyles}
+          >
+            Open full screen ↗
+          </a>
+        </div>
+        <iframe
+          title={props.title}
+          src={props.src}
+          style={`width:100%;height:${props.height ?? "640px"};border:0;display:block;background:var(--hui-canvas)`}
+        />
+      </div>
+    );
+  };
+}
+
+export function StudioChromeEmbed(
+  handle: Handle<{
+    themeId: ShowcaseThemeId;
+    density: ShowcaseDensity;
+  }>,
+) {
+  return () => {
+    const { themeId, density } = handle.props;
+    const theme = resolveShowcaseTheme(themeId, density);
+    const sections: StudioNavSection[] = [
+      {
+        title: "Workspace",
+        items: [
+          {
+            id: "overview",
+            label: "Overview",
+            href: "#overview",
+            active: true,
+          },
+          { id: "queue", label: "Review Queue", href: "#queue", badge: "4" },
+          { id: "members", label: "Members", href: "#members" },
+        ],
+      },
+      {
+        title: "System",
+        items: [
+          { id: "settings", label: "Settings", href: "#settings" },
+          { id: "audit", label: "Audit Log", href: "#audit" },
+        ],
+      },
+    ];
+    return (
+      <ShowcaseDocument title="StudioShell Preview | @harrhy/ui" theme={theme}>
+        <StudioShell
+          topLeft={
+            <>
+              <strong style="font-family:var(--hui-font-mono);font-size:0.84rem">
+                studio.harrhy.xyz
+              </strong>
+              <span mix={studioTopSlashStyles}>/</span>
+              <span mix={studioTopCrumbStyles}>overview</span>
+            </>
+          }
+          topRight={
+            <StudioSegmentedControl
+              options={[
+                { label: "All", href: "#all", active: true },
+                { label: "Active", href: "#active", active: false },
+              ]}
+            />
+          }
+          sidebar={<StudioSidebarNav sections={sections} />}
+        >
+          <StudioMainPane>
+            <CollectionToolbar
+              title="Studio Workspace"
+              description="Encapsulated StudioShell preview showing sidebar navigation, top bar, toolbar, and main pane."
+              rightSlot={<Button variant="primary">New item</Button>}
+            />
+            <div mix={sectionCardStyles}>
+              <Inline>
+                <StudioStatusPill status="published" label="healthy" />
+                <StudioStatusPill status="pending" label="degraded" />
+                <Badge>{themeId}</Badge>
+                <Badge>{density}</Badge>
+              </Inline>
+              <Text tone="muted">
+                Every studio app (Infra, TeaCMS, Harbour /manage, Lists, Plow)
+                composes this same shell with its own theme and density tokens.
+              </Text>
+            </div>
+          </StudioMainPane>
+        </StudioShell>
+      </ShowcaseDocument>
+    );
+  };
+}
+
+export function UiPrototypeFramePage(
+  handle: Handle<{
+    activeId: "proto-harbour" | "proto-teacms" | "proto-telemetry";
+    title: string;
+    description: string;
+    embedSrc: string;
+    themeId: ShowcaseThemeId;
+    density: ShowcaseDensity;
+    origin: string;
+    isOperator?: boolean;
+    requestUrl?: string;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <ShowcasePageShell
+        activeNavId={props.activeId}
+        crumb={`prototypes / ${props.title.toLowerCase()}`}
+        title={props.title}
+        themeId={props.themeId}
+        density={props.density}
+        basePath={
+          props.activeId === "proto-harbour"
+            ? "/prototypes/harbour-manage"
+            : props.activeId === "proto-teacms"
+              ? "/prototypes/teacms"
+              : "/prototypes/telemetry"
+        }
+        promptText={buildRootUiPrompt(props.origin)}
+        isOperator={props.isOperator}
+        requestUrl={props.requestUrl}
+      >
+        <div style="display:flex;flex-direction:column;gap:1rem">
+          <div>
+            <Heading level={1}>{props.title}</Heading>
+            <Text tone="muted">{props.description}</Text>
+          </div>
+          <IframePreviewFrame
+            title={props.title}
+            src={props.embedSrc}
+            openHref={props.embedSrc}
+            height="720px"
+          />
+        </div>
+      </ShowcasePageShell>
     );
   };
 }
