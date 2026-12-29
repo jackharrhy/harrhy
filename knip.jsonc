@@ -5,6 +5,7 @@
     "legacy/**",
     ".guides/**",
     "infra/aws/**",
+    "scripts/emit-cloud-inventory.ts",
     "apps/hub/public/fourm/static/**",
   ],
   "workspaces": {

@@ -24,3 +24,10 @@ run = """
 cd "{{config_root}}"
 node --import remix/node-tsx scripts/emit-hosts.ts
 """
+
+[tasks.cloud]
+description = "Regenerate apps/infra/src/cloud-inventory.gen.ts from infra/cloudflare and infra/aws"
+run = """
+cd "{{config_root}}"
+node --import remix/node-tsx scripts/emit-cloud-inventory.ts
+"""

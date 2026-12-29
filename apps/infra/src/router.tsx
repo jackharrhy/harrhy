@@ -36,6 +36,8 @@ import {
 } from "./views/analytics.tsx";
 import { TelemetryBudgetView } from "./views/budget.tsx";
 import { TelemetryClientHealthView } from "./views/client-health.tsx";
+import { TelemetryCloudView } from "./views/cloud.tsx";
+import { parseCloudSpendSample } from "./cloud.ts";
 import { TelemetryFirewallView } from "./views/firewall.tsx";
 import {
   TelemetryIssueDetailView,
@@ -58,6 +60,7 @@ export const telemetryRoutes = route({
   ws: get("/ws"),
   ingestLogs: post("/v1/logs"),
   ingestHost: post("/v1/host"),
+  ingestCloudSpend: post("/v1/cloud/spend"),
   getPolicy: get("/v1/policy"),
   rpc: post("/rpc"),
   apiArchiveObject: get("/api/archives/object"),
@@ -66,6 +69,8 @@ export const telemetryRoutes = route({
   tracePage: get("/traces/:traceId"),
   analyticsPage: get("/analytics"),
   budgetPage: get("/budget"),
+  cloudPage: get("/cloud"),
+  cloudCheckAction: post("/cloud/check"),
   orbPage: get("/orbs/:nodeId"),
   hostsIndex: get("/hosts"),
   hostPage: get("/hosts/:name"),
@@ -477,6 +482,19 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         return Response.json({ ok: true });
       },
 
+      async ingestCloudSpend({ request }) {
+        const auth = await verifyMachineOrOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
+        const parsed = parseCloudSpendSample(
+          await request.json().catch(() => null),
+        );
+        if (!parsed.ok) {
+          return Response.json({ error: parsed.error }, { status: 400 });
+        }
+        const result = await getInfraOrbStub(env).recordCloudSpend(parsed.data);
+        return Response.json({ ok: true, ...result });
+      },
+
       async getPolicy({ request }) {
         const auth = await verifyMachineOrOperator(request, env);
         if (!auth.ok) return deniedJson(auth.reason);
@@ -707,6 +725,57 @@ export function createTelemetryRouter(env: TelemetryEnv) {
             />
           </TelemetryShell>,
         );
+      },
+
+      async cloudPage({ request, url }) {
+        const check = await requireUiAuth(request);
+        if (!check.ok) return check.response;
+        const windowId = parseWindowId(url.searchParams.get("window"));
+        const selectedZone = url.searchParams.get("zone")?.trim() || undefined;
+        const selectedType = url.searchParams.get("type")?.trim() || undefined;
+        const { stub, stats, budget, policies } = await loadShellData();
+        const snapshot = await stub.getCloudSnapshot();
+        return renderTelemetryHtml(
+          <TelemetryShell
+            title="Cloud | Infra"
+            view="cloud"
+            requestUrl={url}
+            windowId={windowId}
+            stats={stats}
+            budget={budget}
+            policies={policies}
+            devMode={isDev}
+            flash={url.searchParams.get("flash") ?? undefined}
+          >
+            <TelemetryCloudView
+              snapshot={snapshot}
+              selectedZone={selectedZone}
+              selectedType={selectedType}
+              windowId={windowId}
+            />
+          </TelemetryShell>,
+        );
+      },
+
+      async cloudCheckAction({ request, url }) {
+        const check = await requireUiAuth(request);
+        if (!check.ok) return check.response;
+        const form = await request.formData();
+        const windowId = parseWindowId(
+          String(form.get("window") ?? url.searchParams.get("window") ?? ""),
+        );
+        const zone = String(form.get("zone") ?? "").trim() || undefined;
+        const result = await getInfraOrbStub(env).runCloudChecks(
+          zone ? { zone } : undefined,
+        );
+        const next = new URL("/cloud", url.origin);
+        next.searchParams.set("window", windowId);
+        if (zone) next.searchParams.set("zone", zone);
+        next.searchParams.set(
+          "flash",
+          `Canary ${result.canary.ok ? `OK (${result.canary.latencyMs}ms)` : "DOWN"} · DNS checked ${result.dnsCheckedCount} (${result.dnsDriftCount} drift)`,
+        );
+        return Response.redirect(next.toString(), 303);
       },
 
       async hostsIndex({ request, url }) {

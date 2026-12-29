@@ -11,6 +11,19 @@ import {
   type TableRows,
 } from "@harrhy/orbit/inspect";
 import type { AnomalyBandsSnapshot } from "./anomalies.ts";
+import {
+  cloudSpendKey,
+  evaluateCloudSpendSpike,
+  makeCloudErrorEvent,
+  runCloudLiveChecks,
+  sendCloudSpendAlertEmail,
+  shouldSendSpendAlertEmail,
+  type CloudLiveCheckResult,
+  type CloudSnapshot,
+  type CloudSpendSample,
+  type CloudSpendSpike,
+  type CloudSpendState,
+} from "./cloud.ts";
 import type { TelemetryEventRow } from "./otlp.ts";
 import type {
   AddIssueNoteInput,
@@ -220,6 +233,142 @@ export class InfraOrbObject extends DurableObject<TelemetryEnv> {
 
   async getAnomalyBands(nowMs?: number): Promise<AnomalyBandsSnapshot> {
     return this.store.getAnomalyBands(nowMs);
+  }
+
+  async getCloudSnapshot(): Promise<CloudSnapshot> {
+    const [checks, spend] = await Promise.all([
+      this.ctx.storage.get<CloudLiveCheckResult>("cloud:checks:v1"),
+      this.ctx.storage.get<CloudSpendState>("cloud:spend:v1"),
+    ]);
+    return {
+      checks: checks ?? null,
+      spend: spend ?? { samples: [], lastAlertAtByKey: {} },
+    };
+  }
+
+  async runCloudChecks(opts?: {
+    zone?: string;
+  }): Promise<CloudLiveCheckResult> {
+    const result = await runCloudLiveChecks(opts);
+    await this.ctx.storage.put("cloud:checks:v1", result);
+
+    const events: TelemetryEventRow[] = [];
+    const now = result.checkedAtMs;
+    if (!result.canary.ok) {
+      events.push(
+        makeCloudErrorEvent({
+          ts: now,
+          siteId: "aws",
+          operation: "cloud.aws.canary",
+          peerService: "aws:jack-hello-world",
+          durationMs: result.canary.latencyMs,
+          httpMethod: "GET",
+          httpRoute: "/?format=json",
+          httpStatus: result.canary.status,
+          errorType: "AwsCanaryError",
+          errorMessage:
+            result.canary.error ??
+            `AWS canary returned HTTP ${result.canary.status ?? "unreachable"}`,
+          raw: result.canary,
+        }),
+      );
+    }
+    if (result.dnsDriftCount > 0) {
+      const drifted = result.dnsItems
+        .filter((i) => i.status !== "ok")
+        .slice(0, 5)
+        .map((i) => `${i.name} (${i.type}: ${i.status})`)
+        .join(", ");
+      events.push(
+        makeCloudErrorEvent({
+          ts: now,
+          siteId: "cloudflare",
+          operation: "cloud.dns.drift",
+          peerService: "cloudflare:dns",
+          errorType: "DnsDriftError",
+          errorMessage: `${result.dnsDriftCount} DNS record(s) drifted from dns.tf: ${drifted}`,
+          raw: {
+            dnsDriftCount: result.dnsDriftCount,
+            drifted: result.dnsItems.filter((i) => i.status !== "ok"),
+          },
+        }),
+      );
+    }
+    if (events.length > 0) {
+      await this.store.ingestEvents(events);
+    }
+    return result;
+  }
+
+  async recordCloudSpend(sample: CloudSpendSample): Promise<{
+    accepted: true;
+    spike: CloudSpendSpike;
+    emailSent: boolean;
+  }> {
+    const nowMs = sample.recordedAtMs ?? Date.now();
+    const normalized: CloudSpendSample = { ...sample, recordedAtMs: nowMs };
+    const prev = (await this.ctx.storage.get<CloudSpendState>(
+      "cloud:spend:v1",
+    )) ?? { samples: [], lastAlertAtByKey: {} };
+
+    const spike = evaluateCloudSpendSpike(normalized, prev.samples);
+    const key = cloudSpendKey(normalized);
+
+    // Upsert by (provider, accountId, date) and keep latest 90 samples
+    const filtered = prev.samples.filter(
+      (s) =>
+        !(
+          s.provider === normalized.provider &&
+          s.accountId === normalized.accountId &&
+          s.date === normalized.date
+        ),
+    );
+    const nextSamples = [normalized, ...filtered]
+      .toSorted((a, b) => b.date.localeCompare(a.date))
+      .slice(0, 90);
+
+    const lastAlertAtByKey = { ...prev.lastAlertAtByKey };
+    let emailSent = false;
+    let lastSpike = prev.lastSpike;
+
+    if (spike.triggered && spike.reason) {
+      await this.store.ingestEvents([
+        makeCloudErrorEvent({
+          ts: nowMs,
+          siteId: normalized.provider,
+          operation: "cloud.spend.spike",
+          peerService: `${normalized.provider}:${normalized.accountId}`,
+          errorType: "CloudSpendSpike",
+          errorMessage: spike.reason,
+          raw: { sample: normalized, spike },
+        }),
+      ]);
+
+      if (shouldSendSpendAlertEmail(lastAlertAtByKey[key], nowMs)) {
+        const res = await sendCloudSpendAlertEmail(this.env, normalized, spike);
+        emailSent = res.sent;
+        if (emailSent) {
+          lastAlertAtByKey[key] = nowMs;
+        }
+      }
+      lastSpike = {
+        key,
+        date: normalized.date,
+        reason: spike.reason,
+        dailyUsd: normalized.dailyUsd,
+        monthToDateUsd: normalized.monthToDateUsd,
+        alertedAtMs: nowMs,
+        emailSent,
+      };
+    }
+
+    await this.ctx.storage.put("cloud:spend:v1", {
+      samples: nextSamples,
+      lastAlertAtByKey,
+      ...(lastSpike ? { lastSpike } : {}),
+    } satisfies CloudSpendState);
+
+    return { accepted: true, spike, emailSent };
   }
 
   async alarm(): Promise<void> {

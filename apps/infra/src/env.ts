@@ -16,6 +16,11 @@ export interface TelemetryEnv {
   INFRA_HUB_URL?: string;
   /** Dev only: session token to send to the hub when signed out locally. */
   INFRA_DEV_HUB_TOKEN?: string;
+  /** Optional Nightmail API key for drastic cloud-spend alert emails. */
+  NIGHTMAIL_API_KEY?: string;
+  NIGHTMAIL_BASE_URL?: string;
+  ALERT_EMAIL_TO?: string;
+  ALERT_EMAIL_FROM?: string;
 }
 
 export function getInfraOrbStub(env: TelemetryEnv) {
