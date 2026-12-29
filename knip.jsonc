@@ -1,7 +1,12 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   // Served as-is: 4orm's service worker, manifest and stylesheet.
-  "ignore": ["legacy/**", ".guides/**", "apps/hub/public/fourm/static/**"],
+  "ignore": [
+    "legacy/**",
+    ".guides/**",
+    "infra/aws/**",
+    "apps/hub/public/fourm/static/**",
+  ],
   "workspaces": {
     "apps/hub": {
       "entry": [

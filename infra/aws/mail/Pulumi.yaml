@@ -1,0 +1,6 @@
+name: jack-mail
+description: Jack's production AWS account stack (retired SES/mail; minimal hello-world Lambda canary)
+runtime:
+  name: nodejs
+  options:
+    packagemanager: pnpm
