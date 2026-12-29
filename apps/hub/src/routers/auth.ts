@@ -29,6 +29,10 @@ import {
   type PdsSession,
 } from "@harrhy/atproto";
 import {
+  buildJwksDocument,
+  buildOidcDiscovery,
+} from "../shared/oidc-issuer.ts";
+import {
   handleOAuthAuthorizeGet,
   handleOAuthAuthorizePost,
   handleOAuthRegister,
@@ -158,6 +162,7 @@ export interface AuthRouterDeps {
   isDevLocalPds(): boolean;
   getPdsUrl(): string | undefined;
   getPdsAdminPassword?(): string | undefined;
+  getOidcSigningJwk?(): string | undefined;
   getOperatorDid?(): string | null;
   createOAuthClient(origin: string): OAuthClient;
   createDevSession(handle: string, password: string): Promise<PdsSession>;
@@ -207,6 +212,8 @@ const authRoutes = route({
   cliWhoami: get("/cli/whoami"),
   oauthMeta: get("/.well-known/oauth-client-metadata.json"),
   oauthServerMeta: "/.well-known/oauth-authorization-server",
+  oidcDiscovery: get("/.well-known/openid-configuration"),
+  oidcJwks: get("/.well-known/jwks.json"),
   oauthRegister: "/oauth/register",
   oauthAuthorizeForm: get("/oauth/authorize"),
   oauthAuthorizeSubmit: post("/oauth/authorize"),
@@ -366,6 +373,18 @@ export function createAuthRouter(deps: AuthRouterDeps) {
           return new Response("Method not allowed", { status: 405 });
         }
         return handleOAuthServerMetadata(url);
+      },
+
+      oidcDiscovery({ url }) {
+        return Response.json(buildOidcDiscovery(url.origin), {
+          headers: { "Cache-Control": "public, max-age=3600" },
+        });
+      },
+
+      oidcJwks() {
+        return Response.json(buildJwksDocument(deps.getOidcSigningJwk?.()), {
+          headers: { "Cache-Control": "public, max-age=300" },
+        });
       },
 
       oauthRegister({ request }) {

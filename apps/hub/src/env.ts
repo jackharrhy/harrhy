@@ -43,9 +43,10 @@ export interface HubEnv extends HubOrbBindings, HubBucketBindings {
   REMOTE_S3_ACCESS_KEY?: string;
   /** Remote S3 secret access key for `remote`-tier R2 buckets. */
   REMOTE_S3_SECRET_KEY?: string;
-  /** Least-privilege read-only IAM credentials for AwsOrb CloudWatch AWS/Billing polling. */
-  AWS_ORB_ACCESS_KEY_ID?: string;
-  AWS_ORB_SECRET_ACCESS_KEY?: string;
+  /** RSA-2048 private JWK for auth.harrhy.xyz OIDC issuer (mints short-lived JWTs for AWS STS). */
+  OIDC_SIGNING_JWK?: string;
+  /** AWS IAM Role ARN assumed by AwsOrb via OIDC (defaults to jack-aws-orb in management account). */
+  AWS_ORB_ROLE_ARN?: string;
 }
 
 /**

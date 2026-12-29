@@ -12,7 +12,9 @@ import {
   type OrbStorageInput,
 } from "@harrhy/orbit";
 import type { FeedFetch } from "../../shared/feed-fetch.ts";
+import { signOidcJwt } from "../../shared/oidc-issuer.ts";
 import {
+  assumeAwsRoleWithWebIdentity,
   checkAwsCanary,
   fetchAwsBillingSnapshot,
   type AwsBillingSnapshot,
@@ -90,8 +92,16 @@ export interface AwsOrbSnapshot {
   } | null;
 }
 
+interface AwsOidcAuthConfig {
+  readonly signingJwk: string;
+  readonly roleArn: string;
+  readonly issuer?: string;
+  readonly subject?: string;
+}
+
 export interface AwsStoreOptions {
   readonly fetchFn: FeedFetch;
+  readonly oidcAuth?: AwsOidcAuthConfig | null;
   readonly credentials?: AwsCredentials | null;
   readonly nightmailApiKey?: string | null;
   readonly alertEmailTo?: string | null;
@@ -242,8 +252,9 @@ export async function createAwsStore(
 
     return {
       configured: Boolean(
-        options.credentials?.accessKeyId &&
-        options.credentials?.secretAccessKey,
+        (options.oidcAuth?.signingJwk && options.oidcAuth?.roleArn) ||
+        (options.credentials?.accessKeyId &&
+          options.credentials?.secretAccessKey),
       ),
       month: currentMonth,
       totalUsd,
@@ -340,10 +351,32 @@ export async function createAwsStore(
     let spike: AwsBillingSpikeResult | null = null;
     let emailSent = false;
 
-    if (
+    let creds: AwsCredentials | null = null;
+    if (options.oidcAuth?.signingJwk && options.oidcAuth?.roleArn) {
+      const jwt = await signOidcJwt(options.oidcAuth.signingJwk, {
+        iss: options.oidcAuth.issuer ?? "https://auth.harrhy.xyz",
+        sub: options.oidcAuth.subject ?? "orb:aws",
+        aud: "sts.amazonaws.com",
+        ttlSeconds: 300,
+        nowSec: Math.floor(now / 1000),
+      });
+      creds = await assumeAwsRoleWithWebIdentity(
+        {
+          roleArn: options.oidcAuth.roleArn,
+          webIdentityToken: jwt,
+          roleSessionName: "harrhy-aws-orb",
+          durationSeconds: 900,
+        },
+        options.fetchFn,
+      );
+    } else if (
       options.credentials?.accessKeyId &&
       options.credentials?.secretAccessKey
     ) {
+      creds = options.credentials;
+    }
+
+    if (creds) {
       const prevSnap = snapshot();
       const currentMonth = new Date(now).toISOString().slice(0, 7);
       const prev24hCutoff = now - 24 * 60 * 60 * 1000;
@@ -361,7 +394,7 @@ export async function createAwsStore(
         );
 
       billing = await fetchAwsBillingSnapshot(
-        options.credentials,
+        creds,
         options.fetchFn,
         new Date(now),
       );

@@ -505,16 +505,16 @@ export const CLOUD_INVENTORY: CloudInventorySpec = {
             name: "owner-${name}",
           },
           {
-            type: "aws.iam.User",
-            name: "aws-orb-billing-reader",
+            type: "aws.iam.OpenIdConnectProvider",
+            name: "auth-harrhy-xyz-oidc",
           },
           {
-            type: "aws.iam.UserPolicy",
+            type: "aws.iam.Role",
+            name: "aws-orb-billing-role",
+          },
+          {
+            type: "aws.iam.RolePolicy",
             name: "aws-orb-billing-policy",
-          },
-          {
-            type: "aws.iam.AccessKey",
-            name: "aws-orb-billing-key",
           },
           {
             type: "aws.budgets.Budget",

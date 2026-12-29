@@ -93,6 +93,7 @@ const authApp: HubAppModule = {
       isDevLocalPds: () => hub.config.isDevLocalPds,
       getPdsUrl: () => hub.config.pdsUrl,
       getPdsAdminPassword: () => hub.env.ORBIT_PDS_ADMIN_PASSWORD,
+      getOidcSigningJwk: () => hub.env.OIDC_SIGNING_JWK,
       getOperatorDid: () => hub.config.operatorDid,
       createOAuthClient: (origin) => hub.auth.createOAuthClient(origin),
       createDevSession: (handle, password) =>

@@ -101,10 +101,45 @@ const ownerAssignments = (
 );
 void ownerAssignments;
 
-// Least-privilege read-only IAM user for AwsOrb (CloudWatch AWS/Billing free tier only).
+// OIDC Identity Provider trusting https://auth.harrhy.xyz — lets Orbs assume
+// short-lived scoped IAM roles via sts:AssumeRoleWithWebIdentity (zero static AWS keys).
+const authOidcProvider = new aws.iam.OpenIdConnectProvider(
+  "auth-harrhy-xyz-oidc",
+  {
+    url: "https://auth.harrhy.xyz",
+    clientIdLists: ["sts.amazonaws.com"],
+    thumbprintLists: ["3c34e356c7fc17f5acf04824bc587c6c623951a2"],
+    tags: {
+      Project: "foundation",
+      Environment: "management",
+      ManagedBy: "pulumi",
+    },
+  },
+);
+
+// Least-privilege read-only IAM Role for AwsOrb (CloudWatch AWS/Billing free tier only).
 // Uses ListMetrics + GetMetricStatistics (1M free/mo); never GetMetricData or Cost Explorer.
-const awsOrbUser = new aws.iam.User("aws-orb-billing-reader", {
+const awsOrbRole = new aws.iam.Role("aws-orb-billing-role", {
   name: "jack-aws-orb",
+  maxSessionDuration: 3600,
+  assumeRolePolicy: authOidcProvider.arn.apply((providerArn) =>
+    JSON.stringify({
+      Version: "2012-10-17",
+      Statement: [
+        {
+          Effect: "Allow",
+          Principal: { Federated: providerArn },
+          Action: "sts:AssumeRoleWithWebIdentity",
+          Condition: {
+            StringEquals: {
+              "auth.harrhy.xyz:aud": "sts.amazonaws.com",
+              "auth.harrhy.xyz:sub": "orb:aws",
+            },
+          },
+        },
+      ],
+    }),
+  ),
   tags: {
     Project: "foundation",
     Environment: "management",
@@ -112,8 +147,8 @@ const awsOrbUser = new aws.iam.User("aws-orb-billing-reader", {
   },
 });
 
-const awsOrbPolicy = new aws.iam.UserPolicy("aws-orb-billing-policy", {
-  user: awsOrbUser.name,
+const awsOrbPolicy = new aws.iam.RolePolicy("aws-orb-billing-policy", {
+  role: awsOrbRole.name,
   policy: JSON.stringify({
     Version: "2012-10-17",
     Statement: [
@@ -127,10 +162,6 @@ const awsOrbPolicy = new aws.iam.UserPolicy("aws-orb-billing-policy", {
   }),
 });
 void awsOrbPolicy;
-
-const awsOrbKey = new aws.iam.AccessKey("aws-orb-billing-key", {
-  user: awsOrbUser.name,
-});
 
 // Belt-and-suspenders free native AWS Budget (first 2 budgets are $0/mo).
 const monthlyBudget = new aws.budgets.Budget("monthly-spend-budget", {
@@ -161,5 +192,5 @@ void monthlyBudget;
 export const managementAccountId = managementId;
 export const productionAccountId = production.id;
 export const sandboxAccountId = sandbox.id;
-export const awsOrbAccessKeyId = awsOrbKey.id;
-export const awsOrbSecretAccessKey = awsOrbKey.secret;
+export const awsOidcProviderArn = authOidcProvider.arn;
+export const awsOrbRoleArn = awsOrbRole.arn;

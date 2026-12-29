@@ -9,11 +9,12 @@ import { runHubOrbOperationLog } from "../../logging.ts";
 import { createAwsStore, type AwsStore } from "./store.ts";
 
 const ALARM_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const DEFAULT_AWS_ORB_ROLE_ARN = "arn:aws:iam::047260868862:role/jack-aws-orb";
 
 /**
  * Operator-only singleton Data Orb for AWS:
- * polls CloudWatch AWS/Billing EstimatedCharges (free tier ListMetrics +
- * GetMetricStatistics) and the aws.harrhy.xyz Lambda canary on a 6h alarm.
+ * authenticates via auth.harrhy.xyz OIDC (sts:AssumeRoleWithWebIdentity, zero
+ * static AWS keys) and polls CloudWatch AWS/Billing EstimatedCharges + canary.
  */
 export class AwsOrbObject extends DurableObject<HubEnv> {
   private readonly storePromise: Promise<AwsStore>;
@@ -21,14 +22,11 @@ export class AwsOrbObject extends DurableObject<HubEnv> {
   constructor(ctx: DurableObjectState, env: HubEnv) {
     super(ctx, env);
     const sql = ctx.storage.sql as unknown as DurableSqlStorage;
-    const accessKeyId = env.AWS_ORB_ACCESS_KEY_ID?.trim();
-    const secretAccessKey = env.AWS_ORB_SECRET_ACCESS_KEY?.trim();
+    const signingJwk = env.OIDC_SIGNING_JWK?.trim();
+    const roleArn = env.AWS_ORB_ROLE_ARN?.trim() || DEFAULT_AWS_ORB_ROLE_ARN;
     this.storePromise = createAwsStore(sql, {
       fetchFn: (input, init) => fetch(input, init),
-      credentials:
-        accessKeyId && secretAccessKey
-          ? { accessKeyId, secretAccessKey }
-          : null,
+      oidcAuth: signingJwk ? { signingJwk, roleArn } : null,
       nightmailApiKey: env.NIGHTMAIL_API_KEY ?? null,
       operatorDid: getOperatorDid(env),
     });

@@ -11,6 +11,11 @@ import {
   createAwsStore,
   evaluateAwsBillingSpike,
 } from "../src/orbs/aws/store.ts";
+import {
+  buildJwksDocument,
+  buildOidcDiscovery,
+  signOidcJwt,
+} from "../src/shared/oidc-issuer.ts";
 
 const LIST_METRICS_XML = `
 <ListMetricsResponse>
@@ -169,4 +174,85 @@ test("AwsOrb store deduplicates unchanged readings, enforces operator-only ReBAC
     },
   )) as { totalUsd: number };
   assert.equal(snap.totalUsd, 8.5);
+});
+
+test("OIDC issuer strips private JWK fields, signs RS256 JWT, and AwsOrb exchanges via STS AssumeRoleWithWebIdentity", async () => {
+  const keyPair = await crypto.subtle.generateKey(
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: "SHA-256",
+    },
+    true,
+    ["sign", "verify"],
+  );
+  const privJwk = await crypto.subtle.exportKey("jwk", keyPair.privateKey);
+  const privJson = JSON.stringify({ ...privJwk, kid: "test-oidc-1" });
+
+  const discovery = buildOidcDiscovery("https://auth.harrhy.xyz");
+  assert.equal(discovery.issuer, "https://auth.harrhy.xyz");
+  assert.equal(
+    discovery.jwks_uri,
+    "https://auth.harrhy.xyz/.well-known/jwks.json",
+  );
+
+  const jwks = buildJwksDocument(privJson);
+  assert.equal(jwks.keys.length, 1);
+  assert.equal(jwks.keys[0]?.kid, "test-oidc-1");
+  assert.equal(
+    "d" in (jwks.keys[0] as unknown as Record<string, unknown>),
+    false,
+  );
+
+  const jwt = await signOidcJwt(privJson, {
+    iss: "https://auth.harrhy.xyz",
+    sub: "orb:aws",
+    aud: "sts.amazonaws.com",
+  });
+  assert.equal(jwt.split(".").length, 3);
+
+  let sawStsCall = false;
+  let sawSessionTokenHeader = false;
+  const raw = new DatabaseSync(":memory:");
+  const store = await createAwsStore(createNodeSqlStorage(raw), {
+    operatorDid: "did:plc:jack",
+    oidcAuth: {
+      signingJwk: privJson,
+      roleArn: "arn:aws:iam::047260868862:role/jack-aws-orb",
+    },
+    fetchFn: async (input, init) => {
+      if (input.includes("aws.harrhy.xyz")) {
+        return Response.json({ ok: true, region: "us-east-1" });
+      }
+      if (input.includes("sts.us-east-1.amazonaws.com")) {
+        sawStsCall = true;
+        const body = new URLSearchParams(String(init?.body ?? ""));
+        assert.equal(body.get("Action"), "AssumeRoleWithWebIdentity");
+        assert.equal(
+          body.get("RoleArn"),
+          "arn:aws:iam::047260868862:role/jack-aws-orb",
+        );
+        assert.ok(body.get("WebIdentityToken")?.split(".").length === 3);
+        return new Response(
+          `<AssumeRoleWithWebIdentityResponse><AssumeRoleWithWebIdentityResult><Credentials><AccessKeyId>ASIA_TEMP</AccessKeyId><SecretAccessKey>TEMP_SECRET</SecretAccessKey><SessionToken>TEMP_TOKEN_123</SessionToken></Credentials></AssumeRoleWithWebIdentityResult></AssumeRoleWithWebIdentityResponse>`,
+          { status: 200 },
+        );
+      }
+      const headers = new Headers(init?.headers);
+      if (headers.get("X-Amz-Security-Token") === "TEMP_TOKEN_123") {
+        sawSessionTokenHeader = true;
+      }
+      const body = String(init?.body ?? "");
+      if (body.includes("Action=ListMetrics")) {
+        return new Response(LIST_METRICS_XML, { status: 200 });
+      }
+      return new Response(statsXml(0.25), { status: 200 });
+    },
+  });
+
+  const res = await store.poll();
+  assert.equal(sawStsCall, true);
+  assert.equal(sawSessionTokenHeader, true);
+  assert.equal(res.billing?.totalUsd, 0.25);
 });

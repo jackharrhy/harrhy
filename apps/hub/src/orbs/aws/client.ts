@@ -3,6 +3,7 @@ import type { FeedFetch } from "../../shared/feed-fetch.ts";
 export interface AwsCredentials {
   readonly accessKeyId: string;
   readonly secretAccessKey: string;
+  readonly sessionToken?: string;
 }
 
 export interface AwsBillingMetricDim {
@@ -114,8 +115,11 @@ async function signedCloudWatchQuery(
   const canonicalHeaders =
     `content-type:${contentType}\n` +
     `host:${CLOUDWATCH_HOST}\n` +
-    `x-amz-date:${amzDate}\n`;
-  const signedHeaders = "content-type;host;x-amz-date";
+    `x-amz-date:${amzDate}\n` +
+    (creds.sessionToken ? `x-amz-security-token:${creds.sessionToken}\n` : "");
+  const signedHeaders = creds.sessionToken
+    ? "content-type;host;x-amz-date;x-amz-security-token"
+    : "content-type;host;x-amz-date";
 
   const canonicalRequest = [
     "POST",
@@ -150,6 +154,9 @@ async function signedCloudWatchQuery(
     headers: {
       "Content-Type": contentType,
       "X-Amz-Date": amzDate,
+      ...(creds.sessionToken
+        ? { "X-Amz-Security-Token": creds.sessionToken }
+        : {}),
       Authorization: authorization,
     },
     body,
@@ -162,6 +169,54 @@ async function signedCloudWatchQuery(
     );
   }
   return text;
+}
+
+/**
+ * Exchanges a short-lived auth.harrhy.xyz OIDC JWT for 15-minute temporary AWS
+ * STS credentials via AssumeRoleWithWebIdentity (zero static AWS keys).
+ */
+export async function assumeAwsRoleWithWebIdentity(
+  input: {
+    roleArn: string;
+    webIdentityToken: string;
+    roleSessionName?: string;
+    durationSeconds?: number;
+  },
+  fetchFn: FeedFetch = fetch,
+): Promise<AwsCredentials> {
+  const params = new URLSearchParams({
+    Action: "AssumeRoleWithWebIdentity",
+    Version: "2011-06-15",
+    RoleArn: input.roleArn,
+    RoleSessionName: input.roleSessionName ?? "harrhy-aws-orb",
+    WebIdentityToken: input.webIdentityToken,
+    DurationSeconds: String(input.durationSeconds ?? 900),
+  });
+  const res = await fetchFn("https://sts.us-east-1.amazonaws.com/", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded; charset=utf-8",
+    },
+    body: params.toString(),
+    signal: AbortSignal.timeout(8000),
+  });
+  const xml = await res.text();
+  if (!res.ok) {
+    throw new Error(
+      `STS AssumeRoleWithWebIdentity failed (${res.status}): ${xml.slice(0, 300)}`,
+    );
+  }
+  const accessKeyId = xml.match(/<AccessKeyId>([^<]+)<\/AccessKeyId>/)?.[1];
+  const secretAccessKey = xml.match(
+    /<SecretAccessKey>([^<]+)<\/SecretAccessKey>/,
+  )?.[1];
+  const sessionToken = xml.match(/<SessionToken>([^<]+)<\/SessionToken>/)?.[1];
+  if (!accessKeyId || !secretAccessKey || !sessionToken) {
+    throw new Error(
+      "STS AssumeRoleWithWebIdentity returned incomplete credentials",
+    );
+  }
+  return { accessKeyId, secretAccessKey, sessionToken };
 }
 
 export function parseListMetricsXml(xml: string): AwsBillingMetricDim[] {
