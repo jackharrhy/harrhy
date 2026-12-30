@@ -16,6 +16,8 @@ IMAGE :: 5
 MASK :: 10
 MATERIAL :: 15
 
+AUDIO_OUT :: 1 << 19
+AUDIO_SINK :: 1 << 20
 IMAGE_OUT :: 1 << 8
 MASK_OUT :: 1 << 9
 MATERIAL_OUT :: 1 << 18
@@ -23,7 +25,8 @@ MATERIAL_OUT :: 1 << 18
 Kind :: enum { Invalid, Probe, Audio, Image, Mask, Material }
 
 output :: proc(flags: u32) -> u32 {
-	switch flags & (IMAGE_OUT | MASK_OUT | MATERIAL_OUT) {
+	switch flags & (IMAGE_OUT | MASK_OUT | MATERIAL_OUT | AUDIO_OUT) {
+	case AUDIO_OUT: return AUDIO
 	case IMAGE_OUT: return IMAGE
 	case MATERIAL_OUT: return MATERIAL
 	case MASK_OUT: return MASK
@@ -41,16 +44,25 @@ key :: proc(source, index: u32) -> u32 {
 	return 0
 }
 
+audio_output :: proc(pin:u32) -> bool {return pin%16==AUDIO}
+outputs :: proc(layout:string) -> string {
+    _,out:=split(layout,';')
+    if out=="" {return "audio:out"}
+    return out
+}
+send :: proc(i:u32) -> u32 {return AUDIO+i*16}
+
 sampler :: proc(source, sink: u32) -> (u32, bool) {
 	if sink==0 { return 0,false }
 	index := (sink-1)/16
-	return index, key(source,index)==sink
+	return index, key(AUDIO if audio_output(source) else source,index)==sink
 }
 
 kind :: proc(source, sink: u32) -> Kind {
 	if source==TAP && sink==PROBE { return .Probe }
 	
 	if _,ok:=sampler(source,sink); ok {
+        if audio_output(source) {return .Audio}
 		switch source {
 		case AUDIO: return .Audio
 		case IMAGE: return .Image
@@ -62,14 +74,15 @@ kind :: proc(source, sink: u32) -> Kind {
 }
 
 count :: proc(layout: string) -> u32 {
-	if layout=="" { return 0 }
+	inputs,_:=split(layout,';')
+	if inputs=="" { return 0 }
 	n:=u32(1)
-	for i in 0..<len(layout) { if layout[i]==',' { n+=1 } }
+	for i in 0..<len(inputs) { if inputs[i]==',' { n+=1 } }
 	return n
 }
 
 port :: proc(layout: string, index: u32) -> (source:u32, name:string) {
-	rest:=layout
+	rest,_:=split(layout,';')
 	i:=u32(0)
 	for rest!="" {
 		entry,tail:=split(rest,',')
@@ -92,7 +105,7 @@ port :: proc(layout: string, index: u32) -> (source:u32, name:string) {
 }
 
 lookup :: proc(layout,name:string) -> (index:u32,ok:bool) {
-	rest:=layout
+	rest,_:=split(layout,';')
 	for rest!="" {
 		entry,tail:=split(rest,',')
 		rest=tail
@@ -108,7 +121,8 @@ input :: proc(layout: string, index: u32) -> u32 {
 	return key(source,index)
 }
 
-matches :: proc(flags: u32, layout:string, src,dst: u32) -> bool {
+matches :: proc(flags: u32, layout:string, src,dst: u32, src_layout:string="") -> bool {
 	index,valid := sampler(src,dst)
-	return valid && output(flags)==src && input(layout,index)==dst
+	if audio_output(src) && src/16>=count(outputs(src_layout)) {return false}
+	return valid && output(flags)==(AUDIO if audio_output(src) else src) && input(layout,index)==dst
 }

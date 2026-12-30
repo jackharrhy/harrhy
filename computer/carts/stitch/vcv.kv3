@@ -1,0 +1,45 @@
+// fbag format:canvas version:1
+{
+    title = "Rack starter"
+    nodes = [
+        { app = "rack_0" x = 1560 y = 260 w = 268 h = 218 }
+        { app = "rack_1" x = 1950 y = 260 w = 268 h = 218 }
+        { app = "rack_2" x = 0 y = 0 w = 268 h = 218 }
+        { app = "rack_3" x = 1560 y = 0 w = 268 h = 218 }
+        { app = "oscilloscope" x = 2340 y = 0 w = 268 h = 340 }
+        { app = "rack_5" x = 1170 y = 0 w = 268 h = 218 }
+        { app = "rack_6" x = 1170 y = 260 w = 268 h = 218 }
+        { app = "rack_7" x = 1170 y = 520 w = 268 h = 218 }
+        { app = "rack_8" x = 390 y = 780 w = 268 h = 218 }
+        { app = "rack_9" x = 390 y = 260 w = 268 h = 218 }
+        { app = "rack_10" x = 1560 y = 780 w = 268 h = 218 }
+        { app = "rack_11" x = 0 y = 520 w = 268 h = 218 }
+        { app = "rack_12" x = 390 y = 520 w = 268 h = 218 }
+        { app = "rack_13" x = 2340 y = 520 w = 268 h = 218 }
+        { app = "rack_14" x = 1170 y = 780 w = 268 h = 218 }
+    ]
+    links = [
+        { from = 2 output = 0 to = 6 input = "pitch" }
+        { from = 2 output = 0 to = 9 input = "pitch" }
+        { from = 2 output = 0 to = 8 input = "pitch" }
+        { from = 2 output = 1 to = 5 input = "Gate" }
+        { from = 2 output = 1 to = 3 input = "Gate" }
+        { from = 11 output = 0 to = 12 input = "in" }
+        { from = 12 output = 0 to = 6 input = "FM" }
+        { from = 12 output = 0 to = 7 input = "FM" }
+        { from = 9 output = 0 to = 7 input = "pitch" }
+        { from = 6 output = 2 to = 0 input = "A" }
+        { from = 14 output = 0 to = 0 input = "C" }
+        { from = 8 output = 0 to = 14 input = "pitch" }
+        { from = 12 output = 0 to = 14 input = "FM" }
+        { from = 5 output = 0 to = 0 input = "CV" }
+        { from = 0 output = 0 to = 1 input = "in" }
+        { from = 1 output = 0 to = 4 input = "in" }
+        { from = 1 output = 0 to = 13 input = "in" }
+        { from = 3 output = 0 to = 1 input = "Freq" }
+        { from = 7 output = 3 to = 0 input = "B" }
+        { from = 10 output = 0 to = 0 input = "D" }
+        { from = 11 output = 1 to = 7 input = "PWM" }
+        { from = 2 output = 5 to = 12 input = "CV" }
+    ]
+}

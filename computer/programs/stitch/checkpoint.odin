@@ -8,7 +8,7 @@ import "computer:pins"
 // Save positions and project-local links. A restored pane must receive a new lease.
 LAYOUT_MAGIC :: 0x53544c31
 // One lease per node followed by name/source pairs. No runtime key survives a boot.
-graph_size :: proc() -> int { return project_size()+field_bytes()+score_bytes() }
+graph_size :: proc() -> int { return project_size()+field_bytes()+score_bytes()+rack_bytes() }
 project_size :: proc() -> int {
     n:=4
     for node in project.nodes[:project.n] {
@@ -100,8 +100,10 @@ fe_cart_checkpoint :: proc (out: [^]u8, cap: u32) -> i32 {
             }
         }
     }
-    save_fields(b[graph+project_size():len(b)-score_bytes()])
-    save_score(b[len(b)-score_bytes():])
+    tail:=len(b)-rack_bytes()
+    save_fields(b[graph+project_size():tail-score_bytes()])
+    save_score(b[tail-score_bytes():tail])
+    audio_records(b[tail:])
     return checkpoint.save(out,cap,fields[:],b[:])
 }
 
@@ -110,13 +112,14 @@ restore_layout :: proc(h: fe.Host) -> bool {
     if err!=nil || size<HEADER+48 || size>u32(max(i32)) || !extend(&layout_data,int(size)) { return false }
     data,read_err:=fe.read_file(h,"/mnt/resume/state.fgs1",layout_data[:size])
     if read_err!=nil || len(data)!=int(size) || !checkpoint.valid(data) ||
-       !load_score(data) { return false }
+       !load_rack(data) { return false }
     defer doc.on_disk=0
     base:=HEADER+40+graph_size()
     n:=(int(size)-base)/40
     if n<project.n || n<=0 || int(size)!=base+n*40 || !reserve_windows(n) { return false }
     order,geom,graph,fields:=layout(n)
     // Recreate the schema in scratch, independent of the restored bytes.
+    if !extend(&wire_data,int(size)) { return false }
     if checkpoint.begin_array(raw_data(wire_data),u32(len(wire_data)),size-HEADER,1,fields[:])!=i32(size) { return false }
     for i in 0..<HEADER { if data[i]!=wire_data[i] { return false } }
     b:=data[HEADER:]
@@ -180,7 +183,7 @@ restore_project :: proc(rows:[]byte) {
             from:=int(word(drivers,4*j))
             if !ok || from==0 { continue }
             if from<1 || from>project.n+len(wins) || from==i+1 || pending_count>=len(pending_edges) { return }
-            pending_edges[pending_count]={from-1,i,int(k)}
+            pending_edges[pending_count]={from-1,i,int(k),0}
             pending_count+=1
         }
     }

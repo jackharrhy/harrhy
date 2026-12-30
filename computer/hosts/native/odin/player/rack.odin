@@ -1,0 +1,81 @@
+package player
+
+import "../processors"
+import "core:slice"
+import e "../../../../core/wasm/edge"
+import "../../../../shared/chip"
+import "../../../../sdk/odin/pins"
+import "../instruments"
+import "../platform"
+import "../session"
+
+// Only the control thread accesses the desktop and compiles portable code.
+// Each voice has private memory, statistics and call scratch on the mixer.
+Rack :: struct {
+    sound: ^instruments.Sound,
+    nodes: [dynamic]chip.Node,
+    cables: [dynamic]chip.Cable,
+    pool: processors.Pool,
+    muted: bool,
+    focus: u32,
+}
+
+close_rack :: proc(r:^Rack) {
+    instruments.destroy(r.sound)
+    processors.destroy(&r.pool)
+    delete(r.nodes)
+    delete(r.cables)
+}
+
+publish_monitor :: proc(d:^Desktop,pane:^Pane,port:u32) {
+    s:=&d.slots[port]
+    if s.pins&(pins.AUDIO_OUT|pins.AUDIO_SINK)==0 { return }
+    c:=&d.rack.sound.mixer.chip
+    count:=chip.monitor(c,port,s.epoch,nil)
+    if count==0 { return }
+    resize(&pane.monitor,count)
+    chip.monitor(c,port,s.epoch,pane.monitor[:])
+    pane.guest.files["mnt/pin/monitor"]=slice.reinterpret([]byte,pane.monitor[:])
+}
+
+update_patch :: proc(d:^Desktop) -> string {
+    r:=&d.rack
+    clear(&r.nodes)
+    clear(&r.cables)
+    clear(&r.pool.sources)
+    armed:=false
+    for s,i in d.slots {
+        if s.state!=session.LIVE || s.pins&(pins.AUDIO_OUT|pins.AUDIO_SINK)==0 { continue }
+        n:=chip.Node{port=u32(i),key=u32(i),epoch=s.epoch,sink=u32(!r.muted && s.pins&pins.AUDIO_SINK!=0)}
+        pane:=d.panes[i].guest
+        r.pool.sources[n.port]={s.epoch,pane.offer.pages,pane.files["dsp.wasm"]}
+        vm:=&pane.guest
+        e.budget(vm,processors.DSP_FUEL)
+        for &word,k in n.words {
+            value,rc:=e.invoke(vm,"fe_cart_parameter",0x31505344,u32(k))
+            if rc.code!=0 { return "missing DSP parameter export" }
+            word=value
+        }
+        if s.pins&(1<<21)!=0 && n.words[0]&256!=0 { armed=true }
+        append(&r.nodes,n)
+    }
+    for link in d.links {
+        if !pins.audio_output(link.src_pin) || link.dst_pin%16!=pins.SPEAKER { continue }
+        src,dst:=d.slots[link.src_port],d.slots[link.dst_port]
+        if src.state!=session.LIVE || dst.state!=session.LIVE || src.epoch!=link.src_epoch || dst.epoch!=link.dst_epoch { continue }
+        append(&r.cables,chip.Cable{link.src_port,link.src_pin/16,link.dst_port,link.dst_pin/16})
+    }
+    s:=r.sound
+    loader:=processors.loader(&r.pool)
+    if !chip.bake(&s.mixer.chip,r.nodes[:],r.cables[:],loader) { return "DSP graph rejected" }
+    instruments.arm(s,armed)
+    if d.audible {
+        instruments.update_midi(s)
+        platform.update(&s.playback,&s.mixer)
+    } else if len(r.nodes)>0 {
+        // A headless desktop advances the exact chip without opening a device.
+        samples:[chip.QUANTUM*2]f32
+        chip.render(&s.mixer.chip,samples[:])
+    }
+    return ""
+}

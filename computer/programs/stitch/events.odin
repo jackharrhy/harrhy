@@ -191,6 +191,12 @@ host_intent :: proc(kind: u32, data: []u8) {
     if path == CANVAS_ROUTE {
         initial_route_len=0
         shared.refresh=true
+    } else if path == "/canvas/drop" {
+        initial_route_len,drop_pending=0,true
+    } else if path == "/canvas/rack" || path == "/canvas/vcv" {
+        if path=="/canvas/vcv" {rack=vcv_plan}
+        initial_route_len=0
+        open_rack()
     } else if path == "/canvas/music" {
         initial_route_len = 0
         select_view(VIEW_CANVAS)

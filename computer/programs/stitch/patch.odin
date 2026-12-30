@@ -6,7 +6,7 @@ import kv "computer:kv3"
 // Projects describe placement and connections. Resolve their boundaries once
 // into ordinary leaf ports. No nested presenter or intermediate canvas copy.
 Node :: struct { app: string, box: Rect, labels: []string }
-Edge :: struct { from, to, socket: int }
+Edge :: struct { from, to, socket: int, output:u32 }
 Endpoint :: struct { node, socket: int, name:string }
 Group :: struct {
     output: int,
@@ -135,7 +135,7 @@ expand :: proc(p: ^Plan, scene,defs: ^kv.Value, pos: [2]f32) -> (Group,bool) {
             if a>=nodes.count || b>=nodes.count || k>=u32(children[b].count) || p.e>=len(p.edges) { return {},false }
             src,dst := children[a].output,children[b].inputs[k]
             if src<0 || src==dst.node { return {},false }
-            p.edges[p.e] = {src,dst.node,dst.socket}
+            p.edges[p.e] = {src,dst.node,dst.socket,kv.unsigned(kv.get(it.value,"output"),0)}
             p.e += 1
         }
     }

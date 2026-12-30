@@ -101,7 +101,7 @@ draw_plug_overlay :: proc(b: v.Canvas, t: ^v.Theme, disc: u32) {
     if cap_kind == CAP_WIRE_DRAG && cap_target < u32(len(wins)) && wins[cap_target].used {
         w := &wins[cap_target]
         y := pin_y(w,wire_drag_pin)
-        if wire_drag_pin == output_pin(cap_target) {
+        if is_output(cap_target,wire_drag_pin) {
             draw_wire(b,t,disc,w.card_x+w.card_w,y,mx,my,pin_name(wire_drag_pin),wire_count)
             q:=surface_query
             if q.mode==.Preview && q.pin!=0 {

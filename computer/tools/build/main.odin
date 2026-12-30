@@ -77,6 +77,9 @@ target :: proc(b: ^Build, job: string) -> bool {
 		if job == "native" { return native(b,out) }
 		fmt.println("Exported",id,"to",out)
 		return true
+	case "desktop":
+		if why := web.desktop(b.root,b.out,os.args[3:]); why!="" { fmt.eprintln(why); return false }
+		return true
 	case "sdk": pack_sdk(b); return true
 	case "abi": return wire_constants(true)
 	case "bake":
@@ -105,8 +108,8 @@ target :: proc(b: ^Build, job: string) -> bool {
 
 build :: proc() -> bool {
 	is_game := len(os.args) > 1 && (os.args[1] == "native" || os.args[1] == "web")
-    if (is_game && len(os.args) != 4) || (!is_game && len(os.args) != 3) {
-		fmt.eprintln("usage: odin run tools/build -- sdk|bake|programs|firmware|web|native|abi OUTPUT [PROJECT]")
+    if (is_game && len(os.args) != 4) || (!is_game && len(os.args) != 3 && !(len(os.args)>3 && os.args[1]=="desktop")) {
+		fmt.eprintln("usage: odin run tools/build -- sdk|bake|desktop|programs|firmware|web|native|abi OUTPUT [PROJECT]")
 		return false
 	}
 	if !os.is_dir("sdk/odin") || !os.is_dir("core/assets") || os.args[2] == "" {

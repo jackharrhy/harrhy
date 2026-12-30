@@ -605,6 +605,26 @@ export interface ValidatorExports {
   "pool_rasterize_rgba"(a0: number, a1: number, a2: number): number;
 }
 
+export interface ChipExports {
+  "memory": WebAssembly.Memory;
+  "parallel"(a0: number): void;
+  "stage_links"(a0: number): number;
+  "stage"(a0: number): number;
+  "mail_ptr"(): number;
+  "mail_words"(): number;
+  "publish"(): number;
+  "lanes"(): number;
+  "protected_frames"(): number;
+  "read_trace"(a0: number, a1: number): number;
+  "trace_ptr"(): number;
+  "pcm_ptr"(): number;
+  "midi"(a0: number): void;
+  "typing"(a0: number, a1: number, a2: number): void;
+  "voice_load"(a0: number): number;
+  "pull"(a0: number): void;
+  "work"(): number;
+}
+
 export interface SessionExports {
   "memory": WebAssembly.Memory;
   "packet_ptr"(): number;

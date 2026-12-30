@@ -170,7 +170,8 @@ fit_canvas_camera :: proc() {
         u:=extra(i)
         if u.op==0 { continue }
         left,top=min(left,u.pos.x),min(top,u.pos.y)
-        right,bottom=max(right,u.pos.x+186),max(bottom,u.pos.y+118)
+        size:=music_size(i)
+        right,bottom=max(right,u.pos.x+size.x),max(bottom,u.pos.y+size.y)
     }
     if editing() {
         for f in doc.nodes[2:doc.n] {

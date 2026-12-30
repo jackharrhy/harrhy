@@ -1201,7 +1201,7 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
         resume.nextTick <= 0xffffffff,
       "invalid continuation",
     );
-    req(resume.slab.length <= 16384, "continuation exceeds host budget");
+    req(resume.slab.length <= check.staging_cap() >>> 0, "continuation exceeds validator staging capacity");
     new Uint8Array(check.memory.buffer).set(resume.slab, check.staging_ptr());
     req(check.fgs1_validate(resume.slab.length) === FE_OK, "invalid continuation state");
     vfsMap.set("mnt/resume/state.fgs1", resume.slab.slice());
@@ -1875,7 +1875,7 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
         }
         if (!ev || ev.type !== "vfs_mount" || typeof ev.path !== "string") continue;
         const mKey = normalizeVfsPath(ev.path);
-        if (!mKey || (!mKey.startsWith("mnt/net/") && !mKey.startsWith("mnt/pin/"))) continue;
+        if (!mKey || (!mKey.startsWith("mnt/net/") && !mKey.startsWith("mnt/pin/") && !(stageBParent && mKey==="sys/audio"))) continue;
         if (ev.bytes instanceof Uint8Array) {
           req(ev.bytes.byteLength <= provMaxFileBytes,
             `${mKey} needs ${ev.bytes.byteLength} bytes, file grant is ${provMaxFileBytes}`);
@@ -2621,6 +2621,7 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
   }
 
   return {
+    dsp: romMap.get("dsp.wasm")?.slice(),
     tick,
     get nextTick() {
       return tickId;
@@ -2643,6 +2644,7 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
     steps: stepsTaken,
     reads: readsTaken,
     dtUnits: provDtUnits,
+    maxFileBytes: provMaxFileBytes,
     basePath: parsed.basePath,
     provFeatures,
     provCoproc,

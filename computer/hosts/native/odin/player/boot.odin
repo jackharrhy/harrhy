@@ -30,7 +30,6 @@ boot :: proc(s: ^w.Session, sys: System, image: Image, size: [2]u32, gpu: p.Adap
 	budget, fits := memory.offer(sys.available,min_pages,min_assets,max(u32)/1024)
 	if !fits { return "insufficient backing for declared minima" }
 	features := u32(0x3f_ffff) | gpu.features<<22
-	if desktop != nil { features = 1 }
 	FILES :: 8
 	INTENTS :: 16
 	EVENTS :: 4

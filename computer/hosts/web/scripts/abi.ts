@@ -41,6 +41,7 @@ function scalar({ kind }: { kind: number }) {
 for (const [file, name] of [
   ["host_bios", "Bios"],
   ["host_validator", "Validator"],
+  ["chip", "Chip"],
   ["session", "Session"],
   ["fields", "Fields"],
   ["stitch", "Guest"],

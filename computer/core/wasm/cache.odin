@@ -9,7 +9,6 @@ import e "edge"
 
 // Called only after portable Wasm admission. A cache entry is executable
 // host data. No cart path, pack entry or mounted file can select its location.
-@(private)
 compile_local :: proc(code: []byte) -> (image: []byte, hit: bool, why: string) {
 	dir, err := os.user_cache_dir(context.temp_allocator)
 	if err != nil || dir == "" { return nil,false,"cannot locate native code cache" }

@@ -1,18 +1,22 @@
-export {};
+import { AudioChip, AudioRing, type ChipMessage } from "./audio-chip.ts";
 declare const sampleRate: number;
 declare abstract class AudioWorkletProcessor {
   readonly port: MessagePort;
 }
 declare function registerProcessor(name: string, processor: typeof FbHostAudioSink | typeof Speech): void;
-type Message = { type: "reset" } | { type: "pcm"; samples: Float32Array; channels: number };
+type Message = ChipMessage | {type:"ring"; buffer?:SharedArrayBuffer}
+  | { type: "reset" } | { type: "pcm"; samples: Float32Array; channels: number };
 /*
- * audio-worklet.js - Zero-COOP/COEP MessagePort stereo 48 kHz AudioWorklet sink
+ * audio-worklet.js - stereo 48 kHz sink for the shared mixer and legacy PCM
  *
  * Accepts transferable interleaved Float32Array PCM chunks (1 or 2 channels at
  * 48000 Hz from FE_CMD_AUDIO_PCM_PUSH), buffers in an 8192-frame stereo ring,
  * and linearly resamples 48000 Hz to AudioContext sampleRate (e.g. 44.1 / 48 kHz).
  */
 class FbHostAudioSink extends AudioWorkletProcessor {
+  local=new AudioChip();
+  ring?:AudioRing;
+
   cap = 8192;
   mask = this.cap - 1;
   ringL = new Float32Array(this.cap);
@@ -34,6 +38,14 @@ class FbHostAudioSink extends AudioWorkletProcessor {
     this.port.onmessage = (ev: MessageEvent<Message>) => {
       const msg = ev.data;
       if (!msg) return;
+      if(msg.type==="ring"){this.ring=msg.buffer?new AudioRing(msg.buffer):undefined;return}
+      if(msg.type==="chip" || msg.type==="patch"){
+        if(!this.local.install(msg)) this.port.postMessage({type:"rejected"});
+        return
+      }
+      if(msg.type==="midi" || msg.type==="typing" || msg.type==="monitor"){
+        this.local.control(msg,this.port);return
+      }
       if (msg.type === "reset") {
         this.rd = 0;
         this.wr = 0;
@@ -85,6 +97,23 @@ class FbHostAudioSink extends AudioWorkletProcessor {
     if (!out || out.length === 0) return true;
     const outL = out[0];
     const outR = out.length > 1 ? out[1] : null;
+    this.mixPCM(outL,outR);
+    if(this.ring) {this.ring.mix(outL,outR);return true}
+    const dsp=this.local.chip, pcm=this.local.samples;
+    if(dsp && pcm) {
+      for(let start=0;start<outL.length;start+=128) {
+        const count=Math.min(128,outL.length-start);
+        dsp.pull(count);
+        for(let j=0;j<count;j++) {
+          outL[start+j]=Math.max(-1,Math.min(1,outL[start+j]+pcm[2*j]));
+          if(outR) outR[start+j]=Math.max(-1,Math.min(1,outR[start+j]+pcm[2*j+1]));
+        }
+      }
+    }
+    return true;
+  }
+
+  mixPCM(outL:Float32Array,outR:Float32Array|null) {
     const len = outL.length;
 
     if (this.buffering) {

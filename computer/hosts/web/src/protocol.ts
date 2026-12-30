@@ -182,6 +182,9 @@ export type Update =
   | ({ port: number; clearPrev?: false; epoch: number; present: boolean; rgba?: Bytes | null } & Surface);
 type Power = Offer & {
   power: true;
+  dsp?: boolean;
+  localProfile?: string;
+  panelState?: Bytes;
   manifest?: Manifest;
   assetBase: string;
   invite?: string;
@@ -224,10 +227,12 @@ export type Response = Lease &
     | { post: true; evt: number; rgba: ArrayBuffer }
     | {
         ready: true;
+        processor?: WebAssembly.Module;
         earshot?: { player: number; editor: boolean; port: MessagePort };
         steps: number;
         reads: number;
         dtUnits: number;
+        maxFileBytes: number;
         basePath: string;
         useRxRing: boolean;
         provFeatures: number;
@@ -240,7 +245,7 @@ export type Response = Lease &
     | { picked: number[] }
     | { saved: true; bytes: ArrayBuffer | null }
     | { moved: { ok: boolean; owner: number; nextTick?: number; bytes?: number; sha?: string } }
-    | { frame: Frame; replaying: boolean;
+    | { checkpoint?: Bytes; controls?: number[]; frame: Frame; replaying: boolean;
       entityTicks?: number; frameSeq: number }
     | { discarded: true; frameSeq: number }
     | { waiting: "room" | "media" | "guest" }

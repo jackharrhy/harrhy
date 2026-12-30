@@ -66,7 +66,7 @@ if(gpu){
   const release=stock?"":dawn+"/"+readdirSync(dawn).find(n=>n.startsWith("Dawn-"));
   const sdl=run(process.env.COMPUTER_ODIN||"odin",["root"],{encoding:"utf8"}).trim()+"/vendor/sdl3";
   if(win) opts.push(stock?process.env.WGPU_LIB:release+"/lib/webgpu_dawn.lib","-ld3dcompiler","-luserenv","-lopengl32","-loleaut32","-lpropsys",sdl+"/SDL3.lib","-ldxgi","-ld3d12","-ldxguid","-lgdi32","-lversion","-lshlwapi","-lkernel32","-lruntimeobject","-lsynchronization","-lonecore","-lntdll");
-  else if(mac) opts.push(release+"/lib/libwebgpu_dawn.a","-L/opt/homebrew/lib","-lSDL3","-lc++",...["Foundation","CoreFoundation","Cocoa","Metal","IOSurface","QuartzCore","IOKit"].flatMap(n=>["-framework",n]));
+  else if(mac) opts.push(release+"/lib/libwebgpu_dawn.a","-L/opt/homebrew/lib","-lSDL3","-lc++",...["Foundation","CoreFoundation","CoreAudio","CoreMIDI","AudioToolbox","AudioUnit","Cocoa","Metal","IOSurface","QuartzCore","IOKit"].flatMap(n=>["-framework",n]));
   else opts.push(release+"/lib64/libwebgpu_dawn.a","-lSDL3","-lstdc++","-ldl","-lpthread","-lm");
 }
 const flags=physics?["-DBOX3D_DISABLE_SIMD","-DB3_MAX_WORLDS=1","-Isdk/box3d/include"]:[];

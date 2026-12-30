@@ -17,6 +17,35 @@ game_bundle :: proc(root, cart, out, firmware, prepared: string) -> string {
 	if m.data_at == 0 { return "missing cartridge data" }
 	if reason := assets.restore_cart(image[m.data_at:],cart,out,.Bundle); reason != "" { return reason }
 
+	if reason := host_files(root,out,firmware,prepared); reason!="" { return reason }
+	host := fmt.aprintf("%s/hosts/web",root)
+// The standalone game has no Stitch catalogue to supply the display bench.
+	bench := "apps/displays.wasm"
+	if e := os.make_directory_all(fmt.aprintf("%s/apps",out)); e != nil && e != .Exist { return "cannot create apps directory" }
+	data, issue := os.read_entire_file(fmt.aprintf("%s/%s",host,bench),context.allocator)
+	if issue != nil || !assets.write_source(fmt.aprintf("%s/%s",out,bench),data) { return "cannot publish display bench" }
+	index, reason := assets.split_image(cart,fmt.aprintf("%s/game.pack",out),image)
+	if reason != "" { return reason }
+	release := index[:32]
+	index_digest := assets.digest(index)
+	if !assets.write_source(fmt.aprintf("%s/game.index",out),index) { return "cannot write game.index" }
+	image = image[:m.code_end]
+	if !assets.write_source(fmt.aprintf("%s/game.wasm",out),image) { return "cannot write game.wasm" }
+	digest := index[32:64]
+	Boot :: struct {
+		cart_path: string,
+		cart_bytes: int,
+		cart_crc32: u32,
+		cart_sha256, index_sha256, release_sha256, options_kv3: string,
+	}
+	manifest, fault := json.marshal(Boot{"game.wasm",len(image),hash.crc32(image),string(hex.encode(digest[:])),
+		string(hex.encode(index_digest[:])),string(hex.encode(release[:])),"{}"})
+	if fault != nil { return "cannot encode boot manifest" }
+	if !assets.write_source(fmt.aprintf("%s/boot.json",out),manifest) { return "cannot write boot.json" }
+	return ""
+
+}
+host_files :: proc(root,out,firmware,prepared:string) -> string {
 	host := fmt.aprintf("%s/hosts/web",root)
 	if prepared == "" {
 		child, launch := os.process_start({working_dir = host, command = []string{"node","scripts/build.mjs"}, stdout = os.stderr, stderr = os.stderr})
@@ -48,29 +77,6 @@ game_bundle :: proc(root, cart, out, firmware, prepared: string) -> string {
 		}
 		if !assets.write_source(fmt.aprintf("%s/%s",out,name),data) { return fmt.aprintf("cannot write %s",name) }
 	}
-	// The standalone game has no Stitch catalogue to supply the display bench.
-	bench := "apps/displays.wasm"
-	if e := os.make_directory_all(fmt.aprintf("%s/apps",out)); e != nil && e != .Exist { return "cannot create apps directory" }
-	data, issue := os.read_entire_file(fmt.aprintf("%s/%s",host,bench),context.allocator)
-	if issue != nil || !assets.write_source(fmt.aprintf("%s/%s",out,bench),data) { return "cannot publish display bench" }
-	index, reason := assets.split_image(cart,fmt.aprintf("%s/game.pack",out),image)
-	if reason != "" { return reason }
-	release := index[:32]
-	index_digest := assets.digest(index)
-	if !assets.write_source(fmt.aprintf("%s/game.index",out),index) { return "cannot write game.index" }
-	image = image[:m.code_end]
-	if !assets.write_source(fmt.aprintf("%s/game.wasm",out),image) { return "cannot write game.wasm" }
-	digest := index[32:64]
-	Boot :: struct {
-		cart_path: string,
-		cart_bytes: int,
-		cart_crc32: u32,
-		cart_sha256, index_sha256, release_sha256, options_kv3: string,
-	}
-	manifest, fault := json.marshal(Boot{"game.wasm",len(image),hash.crc32(image),string(hex.encode(digest[:])),
-		string(hex.encode(index_digest[:])),string(hex.encode(release[:])),"{}"})
-	if fault != nil { return "cannot encode boot manifest" }
-	if !assets.write_source(fmt.aprintf("%s/boot.json",out),manifest) { return "cannot write boot.json" }
 	return ""
 }
 

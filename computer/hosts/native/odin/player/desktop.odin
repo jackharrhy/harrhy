@@ -3,6 +3,9 @@
 package player
 
 import "core:strings"
+import "core:fmt"
+import "../instruments"
+import audio "../audio"
 import "../../../../sdk/odin/pins"
 import le "core:encoding/endian"
 import w "../../../../core/wasm"
@@ -26,7 +29,8 @@ Display :: struct {
 }
 
 Pane :: struct {
-	guest: w.Session,
+	guest: ^w.Session,
+	monitor: [dynamic]u32,
 	feeds: []u32,
 	stream: Stream,
 	controls: Controls,
@@ -50,6 +54,11 @@ Desktop :: struct {
 	focus: f32,
 	topology: bool,
 	faults: u32,
+	standalone, audible: bool,
+	rack: Rack,
+    profile: string,
+    checkpoint: Checkpoint,
+    restored: bool,
 }
 
 @(private)
@@ -57,7 +66,8 @@ stop :: proc(pane: ^Pane) {
 	delete(pane.feeds)
 	delete(pane.controls.events)
 	release(&pane.stream)
-	w.close(&pane.guest)
+	delete(pane.monitor)
+	if pane.guest!=nil { w.close(pane.guest); free(pane.guest) }
 	pane^ = {}
 }
 
@@ -81,19 +91,29 @@ reserve_pane :: proc(d: ^Desktop, i: u32) {
 
 @(private)
 destroy :: proc(d: ^Desktop) {
+	if !store_rack(d) { fmt.eprintln("Cannot save desktop patch",d.profile) }
+    delete(d.profile)
+	close_rack(&d.rack)
 	stop(&d.root)
 	for &pane in d.panes { stop(&pane) }
 	delete(d.links)
 	delete(d.wire_file)
 	strings.builder_destroy(&d.catalog)
 	delete(d.slots); delete(d.panes); delete(d.generation); delete(d.frame.slots)
+    if d.standalone { discard_display(d.display) }
 	free(d)
 }
 
 @(private)
-start :: proc(display: ^Display, gpu: p.Adapter) -> (^Desktop, string) {
+start :: proc(display: ^Display, gpu: p.Adapter, linked:=w.Linked{}, standalone:=false, audible:=false) -> (^Desktop, string) {
 	d := new(Desktop)
 	reserve_pane(d,0)
+	d.standalone,d.audible=standalone,audible
+	d.root.guest=new(w.Session)
+	d.root.guest.linked=linked
+	d.root.guest.compile_guest=linked.init==nil
+	d.rack.sound=instruments.create()
+    d.rack.focus=max(u32)
 	d.display, d.adapter, d.next = display, gpu, 1
 	stage := w.Desktop{display.pack,u32(len(display.apps))}
 	for app in display.apps {
@@ -108,7 +128,8 @@ start :: proc(display: ^Display, gpu: p.Adapter) -> (^Desktop, string) {
 	copy(mounts,image.mounts)
 	mounts[len(image.mounts)]={"sys/inputs",transmute([]byte)strings.to_string(d.catalog)}
 	image.mounts=mounts
-	if why := boot(&d.root.guest,display.system,image,display.size,gpu,&stage); why != "" {
+	if why := boot(d.root.guest,display.system,image,display.size,gpu,&stage,events=true); why != "" {
+		d.standalone=false
 		destroy(d)
 		return nil, why
 	}
@@ -172,11 +193,22 @@ patch :: proc(d: ^Desktop, edit: session.Change) {
 }
 
 @(private)
-control :: proc(d: ^Desktop, cmd: g.Control) {
+control :: proc(d: ^Desktop, cmd: g.Control, resume:[]byte=nil) {
 	if cmd.op==1 && cmd.port<session.PORTS { reserve_pane(d,cmd.port) }
 	decision := session.control(&d.slots,{cmd.op,cmd.port,cmd.handle,{cmd.arg0,cmd.arg1,cmd.arg2}})
 	i := decision.port
 	#partial switch decision.effect {
+	case .Audio:
+		if cmd.arg2==0 {
+			d.rack.muted=cmd.arg1!=0
+			d.rack.focus=cmd.arg0
+		} else if d.standalone && d.audible {
+			when ODIN_OS==.Darwin && #config(COMPUTER_PRESENTER,false) {
+				data:[^]u8
+				n:=instruments.device_report(d.rack.sound,cmd.arg2,cmd.arg1,&data)
+				d.root.guest.files["sys/audio"]=data[:n]
+			}
+		}
 	case .Link, .Unlink:
 		if int(cmd.port) >= len(d.slots) || d.slots[cmd.port].handle != cmd.handle { return }
 		patch(d,{.Connect if decision.effect == .Link else .Disconnect,cmd.port,cmd.arg0,cmd.arg1,cmd.arg2,-1})
@@ -199,18 +231,20 @@ control :: proc(d: ^Desktop, cmd: g.Control) {
 		pane.feeds=make([]u32,int(pins.count(app.inputs)))
 		pane.budget = max(u64)
 		image := app.image
-		mounts: []w.Mount
+		mounts:=make([dynamic]w.Mount,0,len(image.mounts)+2)
 		defer delete(mounts)
-		if app.inputs != "" {
-			mounts = make([]w.Mount,len(image.mounts)+1)
-			copy(mounts,image.mounts)
-			mounts[len(image.mounts)] = {"mnt/inputs",transmute([]byte)app.inputs}
-			image.mounts = mounts
-		}
-		if boot(&pane.guest,d.display.system,image,slot.size,d.adapter) != "" {
+		append(&mounts,..image.mounts)
+		if app.inputs!="" { append(&mounts,w.Mount{"mnt/inputs",transmute([]byte)app.inputs}) }
+		if len(resume)>0 { append(&mounts,w.Mount{"mnt/resume/state.fgs1",resume}) }
+		image.mounts=mounts[:]
+		pane.guest=new(w.Session)
+		pane.guest.compile_guest=true
+		if why:=boot(pane.guest,d.display.system,image,slot.size,d.adapter); why != "" {
+			fmt.eprintln("pane",app.info.id,why)
 			eject(d,i,true)
 			return
 		}
+		if len(resume)>0 { delete_key(&pane.guest.files,"mnt/resume/state.fgs1") }
 		viewport(&pane.controls,{slot.size.x,slot.size.y,100})
 		announce(d,i)
 	case .Close:
@@ -226,7 +260,7 @@ forward :: proc(d: ^Desktop, input: session.Input, data: []byte = nil) {
 	event := session.route(&d.slots,input,100)
 	if event.delivery == .Drop { return }
 	pane := &d.panes[event.port]
-	if pane.guest.guest.vm == nil { return }
+	if pane.guest==nil || pane.guest.guest.vm == nil { return }
 	c, u := &pane.controls, event.args
 	switch event.delivery {
 	case .Key:
@@ -275,7 +309,7 @@ project_input :: proc(d: ^Desktop, source: ^Controls, size: [2]u32) {
 				pointer(&root.controls,{pos.xy,pos.delta,ev.wheel,ev.buttons,ev.kind})
 			} else { pointer(&root.controls,{kind=4}) }
 			continue
-		case w.Viewport, w.Surface, w.Application:
+		case w.Viewport, w.Surface, w.Application, w.Open_Route:
 		}
 		source.events[keep] = event
 		keep += 1
@@ -284,20 +318,22 @@ project_input :: proc(d: ^Desktop, source: ^Controls, size: [2]u32) {
 }
 
 @(private)
-step_pane :: proc(pane: ^Pane, cost: u64, parent: bool) -> string {
+step_pane :: proc(pane: ^Pane, cost: u64, parent: bool, mixer:^audio.Mixer=nil) -> string {
 	c := &pane.controls
 	input: w.Input
 	if pane.guest.ring { input = {events=c.events[:],modifiers=c.modifiers} } else { clear(&c.events) }
-	tx, why := w.step(&pane.guest,input,cost)
+	tx, why := w.step(pane.guest,input,cost)
 	if why != "" { return why }
 	consume(c,pane.guest.received)
-	return record(&pane.stream,&pane.guest,tx,parent=parent)
+	return record(&pane.stream,pane.guest,tx,mixer,parent=parent)
 }
 
 @(private)
 run_child :: proc(d: ^Desktop, i: u32, cost: u64) {
 	pane := &d.panes[i]
-	if step_pane(pane,min(cost,pane.budget),false) != "" { eject(d,i,true); return }
+	publish_monitor(d,pane,i)
+	mixer:=&d.rack.sound.mixer if d.rack.focus==i && !d.rack.muted else nil
+	if why:=step_pane(pane,min(cost,pane.budget),false,mixer); why != "" { fmt.eprintln("child frame",i,why); eject(d,i,true); return }
 	if !pane.stream.dirty { return }
 	out := &pane.stream.submission
 	if out.close { eject(d,i,false); return }
@@ -314,6 +350,8 @@ run_child :: proc(d: ^Desktop, i: u32, cost: u64) {
 
 @(private)
 step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64) -> string {
+	mixer:=&d.rack.sound.mixer
+	audio.begin(mixer)
 	for &slot in d.frame.slots { slot={} }
 	d.frame = {slots=d.frame.slots,pixels=d.display.size,dpr=100}
 	for &pane, i in d.panes {
@@ -328,7 +366,7 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64) -> string {
 	}
 
 	root := &d.root
-	if why := step_pane(root,cost,true); why != "" { return why }
+	if why := step_pane(root,cost,true,mixer); why != "" { return why }
 	if root.stream.dirty {
 		scene := &root.stream.submission.scene
 		for cmd in scene.controls { control(d,cmd) }
@@ -336,6 +374,8 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64) -> string {
 		for r in scene.routes { forward(d,{r.handle,r.epoch,r.kind,r.u,len(r.text)!=0},r.text) }
 		d.frame.dirty |= session.ROOT
 	}
+	audio.publish(mixer)
+	if why:=update_patch(d); why!="" { return why }
 	if d.topology { d.frame.dirty |= session.TOPOLOGY }
 	bind(&root.stream,&d.frame.slots[len(d.slots)])
 	for &pane, i in d.panes {
@@ -383,7 +423,7 @@ project :: proc(app: ^Player, cost: u64) -> string {
 	if app.desktop == nil {
 		adapter: p.Adapter
 		p.describe(app.host,&adapter)
-		desktop, why := start(app.display,adapter)
+		desktop, why := start(app.display,adapter,audible=app.host.screen.window!=nil && !app.replaying)
 		if why != "" { return why }
 		app.desktop = desktop
 	}

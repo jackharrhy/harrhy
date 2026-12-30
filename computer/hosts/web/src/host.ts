@@ -1,3 +1,6 @@
+import { readRack, storeRack } from "./rack-profile.ts";
+import { AudioDevices } from "./audio-devices.ts";
+import { HEADER as AUDIO_HEADER } from "./audio-chip.ts";
 import { earshot } from "./earshot.ts";
 import { shareDisplay } from "./display.ts";
 import type {
@@ -29,7 +32,12 @@ type Snapshot = {
 type Child =
   | ReturnType<Awaited<ReturnType<typeof gpuDisplay>>["createChildTarget"]>
   | ReturnType<ReturnType<typeof initCanvas2dFallback>["createChildTarget"]>;
+const AUDIO_OUT=1<<19, AUDIO_SINK=1<<20;
 interface Slot {
+  checkpoint?: number[];
+  controls?:number[];
+  processor?:WebAssembly.Module;
+  monitor?:Uint8Array<ArrayBuffer>;
   port: number;
   gen: number;
   epoch: number;
@@ -132,7 +140,7 @@ const sampledPins = new Map<number, [number, string]>([
   [10, [1 << 9, "mask"]],
   [MATERIAL_PIN, [MATERIAL_OUT, "material"]],
 ]);
-const layout = (app: App | null) => (app?.inputs ? app.inputs.split(",") : []);
+const layout = (app: App | null) => (app?.inputs ? app.inputs.split(";")[0]!.split(",").filter(Boolean) : []);
 const outputTypes = (1 << 8) | (1 << 9) | MATERIAL_OUT;
 const STITCH_PIN_PROBE = 2;
 const APP_AUDIO = 1;
@@ -266,7 +274,23 @@ let tickStartPerf = performance.now();
 let roomVoice: ReturnType<typeof earshot> | undefined;
 let audioCtx: AudioContext | null = null;
 let audioNode: AudioWorkletNode | null = null;
+let chipPort: MessagePort | undefined;
 let audioInitStarted = false;
+let patchRequested=false;
+let midiArmed=false, chipReady=false;
+const devices=new AudioDevices(word=>playEvent({type:"midi",word}));
+type MusicEvent={type:"midi";word:number}|{type:"typing";code:number;state:number;mods:number};
+const waiting:MusicEvent[]=[];
+function playEvent(e:MusicEvent) {
+  if(chipReady && chipPort) chipPort.postMessage(e);
+  else if(midiArmed) waiting.push(e);
+}
+function releaseKeys(){
+  devices.clearNotes();
+  waiting.length=0;
+  if(chipReady) playEvent({type:"midi",word:0});
+}
+const pianoKey=(code:number)=>[4,26,22,8,7,9,23,10,28,11,24,13,14,18,15,19,51,29,27,44].includes(code);
 
 function showBanner(msg: string, isFault: boolean) {
   faultOut.textContent = String(msg);
@@ -305,6 +329,7 @@ function stopRoot() {
   } catch {
     /* ignore */
   }
+  devices.close();
   roomVoice?.stop();
   audioCtx?.close().catch(() => {});
 }
@@ -345,6 +370,7 @@ function sendWorker(msg: Request, timeoutMs: number, transfers: Transferable[] =
 function armGesture() {
   gestureArmed = true;
   gestureUntil = performance.now() + GESTURE_TTL_MS;
+  if (patchRequested && !audioInitStarted) void ensureAudio();
   if (audioCtx && audioCtx.state === "suspended") {
     audioCtx.resume().catch(() => {});
   }
@@ -392,7 +418,7 @@ function stripBasePath(pathname: string, base: string) {
 function resolveInitialRoute() {
   const h = location.hash || "";
   if (h.length > 1) {
-    const m = /^#(room|exhibit)=([a-z0-9_-]{1,32})$/.exec(h);
+    const m = /^#(room|exhibit|canvas)=([a-z0-9_-]{1,32})$/.exec(h);
     if (m) return "/" + m[1] + "/" + m[2];
   }
   return stripBasePath(location.pathname, basePath);
@@ -536,6 +562,15 @@ window.addEventListener("keydown", (e) => {
   if (!e.repeat) armGesture();
 
   const code = mapKeyCode(e);
+  if(midiArmed && !(mods&14)) {
+    if(code===41) releaseKeys();
+    if(code===16){if(!e.repeat) void devices.connectMidi();e.preventDefault();return;}
+    if(pianoKey(code)){
+      e.preventDefault();
+      if(!e.repeat) playEvent({type:"typing",code,state:1,mods});
+      return;
+    }
+  }
   if ((e.metaKey || e.ctrlKey) && !e.altKey) {
     const low = e.key ? e.key.toLowerCase() : "";
     if (roomVoice?.editor && (low === "s" || low === "z" || low === "y")) {
@@ -595,11 +630,13 @@ window.addEventListener("keyup", (e) => {
   const code = mapKeyCode(e);
   if (code !== 0) {
     if (reservedDownCodes.delete(code)) return;
+    if(midiArmed && pianoKey(code)){playEvent({type:"typing",code,state:0,mods});return;}
     pushEvent({ type: "key", code, state: 0, mods });
   }
 });
 
 window.addEventListener("blur", () => {
+  releaseKeys();
   reservedDownCodes.clear();
   if (haveLastPtr) {
     pushEvent({
@@ -748,7 +785,10 @@ async function ensureAudio() {
   if (audioInitStarted || typeof AudioContext === "undefined") return;
   audioInitStarted = true;
   try {
-    const ctx = new AudioContext({ sampleRate: 48000 });
+    // Ask for the shortest render period. A browser can clamp the hint.
+    const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 0 });
+    audioCtx=ctx;
+    void ctx.resume().catch(()=>{});
     await ctx.audioWorklet.addModule(
       new URL(import.meta.env.DEV ? "src/audio-worklet.ts" : "audio-worklet.js", assetBase),
     );
@@ -758,9 +798,12 @@ async function ensureAudio() {
       outputChannelCount: [2],
     });
     node.connect(ctx.destination);
-    audioCtx = ctx;
     audioNode = node;
+    if(patchRequested) devices.attach(ctx);
   } catch (err) {
+    audioInitStarted=false;
+    void audioCtx?.close();
+    audioCtx=null;
     console.warn("AudioWorklet unavailable:", err);
   }
 }
@@ -1443,6 +1486,25 @@ async function start() {
 
   /* Stage B parent multi-cartridge state (active only when boot.json declares apps[]) */
   let stageBActive = false;
+  let dropGrant = 0;
+  // The desktop owns file interpretation. Never forward a drop to a child or room.
+  canvas.addEventListener("dragover", (event) => {
+    if (stageBActive && event.dataTransfer?.types.includes("Files")) event.preventDefault();
+  });
+  canvas.addEventListener("drop", async (event) => {
+    if (!stageBActive) return;
+    event.preventDefault();
+    const file = event.dataTransfer?.files[0];
+    if (!file || file.size > dropGrant) return;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (stopped || !stageBActive || pendingEvents.length + 2 > MAX_PENDING_EVENTS) return;
+      pushEvent({ type: "vfs_mount", path: "/mnt/pin/drop.bin", bytes });
+      pushEvent({ type: "intent", intent: FE_RX_INTENT_ROUTE_OPEN, text: "/canvas/drop" });
+    } catch (error) {
+      console.warn("Desktop drop failed", error);
+    }
+  });
   let appCatalog: App[] = [];
   let placement: Placement | null = null;
   let nextChildInstanceId = 1;
@@ -1492,6 +1554,111 @@ async function start() {
 
   /* Single authoritative host-admitted connection table with resolved dstSocket (NEON.md #1/#2). */
   let wires: Wire[] = [];
+  let patchMuted=false, installed=false, polling=false, nextPoll=0;
+  let previous:number[]=[];
+  // Compare the audio clock to elapsed wall time over many quanta. A
+  // suspended context or a background tab must not be charged as overload.
+  let lastSample=0, lastAudio=0, underruns=0;
+  function pressure(now:number) {
+    const ctx=audioCtx as (AudioContext & {playbackStats?:{underrunEvents:number}})|null;
+    if(!ctx || ctx.state!=="running" || document.hidden) {lastSample=0;return 0;}
+    const wall=now-lastSample;
+    if(wall<500) return 0;
+    const audio=ctx.currentTime*1000;
+    const count=ctx.playbackStats?.underrunEvents??0;
+    const measured=lastSample>0 && wall<1500;
+    const late=count>underruns || audio-lastAudio<0.9*wall;
+    lastSample=now;
+    lastAudio=audio;
+    underruns=count;
+    return measured?(late?1:-1):0;
+  }
+  function syncPatch() {
+    const live=slots.filter(s=>s.processor && s.controls && s.state===STITCH_PORT_LIVE && !s.paused);
+    const armed=live.some(s=>(s.app!.flags & (1<<21)) && (s.controls![0]&256));
+    if(midiArmed && !armed) releaseKeys();
+    midiArmed=armed;
+    devices.setArmed(armed);
+    patchRequested=live.length>0;
+    if(!patchRequested && !previous.length) return;
+    if(!audioNode) {
+      if(navigator.userActivation?.hasBeenActive && !audioInitStarted) void ensureAudio();
+      return;
+    }
+    if(audioCtx) devices.attach(audioCtx);
+    if(!installed) {
+      const node=audioNode;
+      chipPort=node.port;
+      if(crossOriginIsolated && "waitAsync" in Atomics && navigator.hardwareConcurrency>1) {
+        try {
+          const worker=new Worker(new URL(import.meta.env.DEV ? "src/audio-worker.ts" : "audio-worker.js",assetBase),
+            {type:"module",name:"Stitch mixer"});
+          const channel=new MessageChannel();
+          const buffer=new SharedArrayBuffer(4*(AUDIO_HEADER+2*128*8));
+          worker.postMessage({port:channel.port2,buffer,width:navigator.hardwareConcurrency,
+            period:Math.ceil((audioCtx?.baseLatency || 0)*node.context.sampleRate)},[channel.port2]);
+          node.port.postMessage({type:"ring",buffer});
+          chipPort=channel.port1;
+          const fallback=(why:string)=>{
+            if(chipPort!==channel.port1) return;
+            console.warn("Parallel audio unavailable",why);
+            channel.port1.close();
+            worker.terminate();
+            node.port.postMessage({type:"ring"});
+            chipPort=node.port;
+            chipPort.onmessage=receive;
+            polling=false;
+            previous=[];
+            if(program) chipPort.postMessage({type:"chip",module:program});
+          };
+          worker.onerror=e=>fallback(e.message);
+          chipPort.addEventListener("message",({data})=>{if(data.type==="failed") fallback(data.error)});
+        } catch(error) {console.warn("Parallel audio unavailable",error)}
+      }
+      installed=true;
+      let program:WebAssembly.Module|undefined;
+      const receive=({data}:MessageEvent)=>{
+        if(data.type==="done") {polling=false; return;}
+        if(data.type==="rejected") {console.warn("Invalid chip graph",data.reason); return;}
+        const slot=slots[data.port];
+        if(slot && slot.epoch===data.epoch && slot.state===STITCH_PORT_LIVE) slot.monitor=data.bytes;
+      };
+      chipPort.onmessage=receive;
+      void WebAssembly.compileStreaming(fetch(new URL("chip.wasm",assetBase)))
+        .then(module=>{
+          program=module;
+          const port=chipPort!;
+          port.postMessage({type:"chip",module});
+          chipReady=true;
+          for(const e of waiting) port.postMessage(e);
+          waiting.length=0;
+        })
+        .catch(err=>console.error("Audio chip unavailable",err));
+    }
+    const port=chipPort!;
+    const nodes:number[]=[], links:number[]=[];
+    for(const s of live) {
+      const sink=Number(!patchMuted && !!(s.app!.flags&AUDIO_SINK));
+      nodes.push(s.port,s.epoch,0,s.port,sink,...s.controls!);
+    }
+    for(const w of wires) {
+      if(w.srcPin%16!==3 || w.dstPin%16!==4 ||
+        !live.some(s=>s.port===w.srcPort && s.epoch===w.srcEpoch) ||
+        !live.some(s=>s.port===w.dstPort && s.epoch===w.dstEpoch)) continue;
+      links.push(w.srcPort,w.srcPin>>>4,w.dstPort,w.dstPin>>>4);
+    }
+    const signature=nodes.length?[nodes.length,...nodes,...links]:[];
+    if(signature.length!==previous.length || signature.some((v,i)=>v!==previous[i])) {
+      port.postMessage({type:"patch",nodes:new Uint32Array(nodes),links:new Uint32Array(links),
+        modules:live.map(s=>s.processor!)});
+      previous=signature;
+    }
+    if(nodes.length && !polling && performance.now()>=nextPoll) {
+      nextPoll=performance.now()+1000/30;
+      polling=true;
+      port.postMessage({type:"monitor",pressure:pressure(performance.now())});
+    }
+  }
 
   function pruneStaleWires() {
     wires = wires.filter((w) => {
@@ -1573,10 +1740,10 @@ async function start() {
       for (const port of seen) {
         if (port === srcPort) return null;
         for (const w of wires) {
-          if (w.srcPin >= 5 && w.srcPort === port) seen.add(w.dstPort);
+          if (w.srcPin >= 5 && w.srcPin%16!==3 && w.srcPort === port) seen.add(w.dstPort);
         }
       }
-      wires = wires.filter((w) => w.dstPort !== dstPort || w.srcPin < 5 || w.dstSocket !== k);
+      wires = wires.filter((w) => w.dstPort !== dstPort || w.srcPin < 5 || w.srcPin%16===3 || w.dstSocket !== k);
       wires.push({
         srcPort,
         srcPin,
@@ -1589,8 +1756,18 @@ async function start() {
       updateDebugSnapshot();
       return k;
     }
-    if (!(srcPin === STITCH_PIN_TAP && dstPin === STITCH_PIN_PROBE) && !(srcPin === 3 && dstPin === 4))
+    if (!(srcPin === STITCH_PIN_TAP && dstPin === STITCH_PIN_PROBE) && !(srcPin%16 === 3 && dstPin%16 === 4))
       return null;
+    if(srcPin%16===3) {
+      if(src.app?.surface || dst.app?.surface || !((src.app?.flags??0)&AUDIO_OUT) ||
+        !(src.app?.inputs?.split(";")[1] || "audio:out").split(",")[srcPin>>>4] ||
+        layout(dst.app)[dstPin>>>4]?.split(":")[0]!=="audio") return null;
+      const seen=new Set([dstPort]);
+      for(const port of seen) {
+        if(port===srcPort) return null;
+        for(const w of wires) if(w.srcPin%16===3 && w.srcPort===port) seen.add(w.dstPort);
+      }
+    }
     if (dstIsSlab && dstPin === STITCH_PIN_PROBE) {
       /* M-12: refuse wiring foreign/surface secret-bearing panes to DiegeticSurface. */
       if (src.app && src.app.surface) return null;
@@ -1633,14 +1810,14 @@ async function start() {
       return targetK;
     }
 
-    const targetK = requestedSocket === null ? 0 : requestedSocket;
-    if (targetK !== 0) return null;
+    const targetK = dstPin >>> 4;
+    if (requestedSocket !== null && targetK !== requestedSocket) return null;
     if (
       wires.some(
         (w) => w.srcPort === srcPort && w.srcPin === srcPin && w.dstPort === dstPort && w.dstPin === dstPin,
       )
     ) {
-      return 0;
+      return targetK;
     }
     wires = wires.filter((w) => w.dstPort !== dstPort || w.dstPin !== dstPin);
     wires.push({
@@ -1650,10 +1827,10 @@ async function start() {
       dstPort,
       dstPin,
       dstEpoch: dst.epoch >>> 0,
-      dstSocket: 0,
+      dstSocket: targetK,
     });
     updateDebugSnapshot();
-    return 0;
+    return targetK;
   }
 
   function disconnectWire(srcPort: number, srcPin: number, dstPort: number, dstPin: number) {
@@ -1689,7 +1866,7 @@ async function start() {
       const w = wires[i];
       if (
         w.dstPort !== slot.port ||
-        (slot.app.id === "slab" ? w.dstPin !== STITCH_PIN_PROBE : w.srcPin < 5) ||
+        (slot.app.id === "slab" ? w.dstPin !== STITCH_PIN_PROBE : w.srcPin < 5 || w.srcPin%16===3) ||
         w.dstEpoch !== slot.epoch >>> 0
       )
         continue;
@@ -1824,6 +2001,9 @@ async function start() {
     s.pendingFrameSeq = 0;
     s.pendingEvents.length = 0;
     s.heldMods = 0;
+    s.controls=undefined;
+    s.processor=undefined;
+    s.monitor=undefined;
     s.paused = false;
     s.bootReady = false;
     s.publishedLive = false;
@@ -1879,6 +2059,10 @@ async function start() {
       return;
     }
     const evs = s.pendingEvents.splice(0, s.owner ? 64 : s.pendingEvents.length);
+    if(s.monitor) {
+      evs.push({type:"vfs_mount",path:"/mnt/pin/monitor",bytes:s.monitor});
+      s.monitor=undefined;
+    }
     sendChild(
       s,
       {
@@ -1901,7 +2085,7 @@ async function start() {
     );
   }
 
-  function spawnSlot(port: number, appIdx: number, initW: number, initH: number) {
+  function spawnSlot(port: number, appIdx: number, initW: number, initH: number, panelState?: Bytes) {
     if (!stageBActive || port < 0 || port >= STITCH_MAX_PORTS) return;
     if (appIdx < 0 || appIdx >= appCatalog.length) return;
     const app = appCatalog[appIdx];
@@ -1919,6 +2103,7 @@ async function start() {
     s.handle = handle;
     s.appIdx = appIdx;
     s.app = app;
+    s.checkpoint=undefined;
     s.owner = 0;
     s.move = null;
     s.lastMove = null;
@@ -2031,6 +2216,7 @@ async function start() {
         return;
       }
       if (data.ready) {
+        s.processor=data.processor;
         if (data.gpuPrograms?.length) {
           try {
             if (!s.gpu || !("installPrograms" in s.gpu)) throw Error("GPU unavailable");
@@ -2106,6 +2292,8 @@ async function start() {
         clearTimeout(s.watchdog);
         s.watchdog = 0;
         s.pendingFrameSeq = 0;
+        if(data.controls) s.controls=data.controls;
+        if(data.checkpoint) s.checkpoint=Array.from(data.checkpoint);
         const feeds = slotBenchHandles(s);
         const linking = s.fields?.update(data.frame, feeds);
         if (linking) {
@@ -2199,6 +2387,8 @@ async function start() {
         power: true,
         assetBase,
         manifest: childManifest,
+        localProfile, panelState,
+        dsp: !!(app.flags & (AUDIO_OUT|AUDIO_SINK)) && !app.surface,
         surface: app.surface,
         moveGrant: s.movable ? placement : null,
         stageBParent: false,
@@ -2287,6 +2477,14 @@ async function start() {
           // Stop dispatch, let the current prepare/commit finish, then freeze.
           emitSlotState(s);
         } else if (c.op === STITCH_CTL_AUDIO_FOCUS) {
+          if(c.arg2!==0) {
+            if(audioCtx) devices.attach(audioCtx);
+            else if(navigator.userActivation?.hasBeenActive) void ensureAudio();
+            devices.request(c.arg2>>>0,c.arg1>>>0,(c.arg2>>>0)!==0xffffffff && consumeGesture());
+            pushEvent({type:"vfs_mount",path:"sys/audio",bytes:devices.report()});
+            continue;
+          }
+          patchMuted=!!c.arg1;
           audioFocusPort = c.arg0 === STITCH_AUDIO_MUTE_ALL ? -1 : c.arg0 | 0;
           updateDebugSnapshot();
         } else if (c.op === STITCH_CTL_SET_THEME) {
@@ -2451,6 +2649,7 @@ async function start() {
     accMs = Math.min(accMs + delta, stepMs * 4);
 
     if (stageBActive) {
+      syncPatch();
       for (let i = 0; i < slots.length; i++) {
         const s = slots[i];
         if (!s.worker || !s.bootReady || s.paused) continue;
@@ -2506,6 +2705,7 @@ async function start() {
       if (data.trip.room) {
         // Carry the one-use ticket across this tab's navigation only.
         if (data.trip.reservation) sessionStorage.setItem("world.trip." + data.trip.room, data.trip.reservation);
+        devices.close();
         roomVoice?.stop();
         location.assign("/play/?room=" + encodeURIComponent(data.trip.room));
       } else {
@@ -2551,6 +2751,7 @@ async function start() {
       }
       clearTimeout(watchdog);
       dtUnits = data.dtUnits || 5;
+      dropGrant = data.maxFileBytes;
       basePath = data.basePath || "";
       stageBActive = Boolean(data.stageBParent) && Array.isArray(data.apps) && data.apps.length > 0;
       appCatalog = stageBActive ? data.apps : [];
@@ -2586,7 +2787,15 @@ async function start() {
           });
         }
       }
-      pushEvent({
+      if(stageBActive && savedRack) {
+        for(const panel of savedRack.panels) {
+          const i=appCatalog.findIndex(a=>a.id===panel.id);
+          const app=appCatalog[i];
+          spawnSlot(panel.port,i,app.default_w,app.default_h,Uint8Array.from(panel.state));
+        }
+      }
+      if(stageBActive) saveAfter=performance.now()+1500;
+      if (!savedRack) pushEvent({
         type: "intent",
         intent: FE_RX_INTENT_ROUTE_OPEN,
         text: resolveInitialRoute(),
@@ -2650,6 +2859,17 @@ async function start() {
       if (!inFlight || data.frameSeq >>> 0 !== pendingFrameSeq) return;
       clearTimeout(watchdog);
       pendingFrameSeq = 0;
+      if (stageBActive && localProfile && data.checkpoint && performance.now()>saveAfter) {
+        const open=slots.filter(s=>s.state!==STITCH_PORT_EMPTY);
+        if ((open.length || savedRack) && open.every(s=>s.state===STITCH_PORT_LIVE && s.checkpoint && s.app && !s.owner)) {
+          try {
+            storeRack(localProfile,data.checkpoint,open.map(s=>({port:s.port,id:s.app!.id,state:s.checkpoint!})));
+          } catch (err) {
+            console.warn("Could not store local patch",err);
+            localProfile=undefined;
+          }
+        }
+      }
       const linking = rootFields?.update(data.frame);
       if (linking) {
         await linking;
@@ -2717,12 +2937,24 @@ async function start() {
   const reservation = hostedRoom ? sessionStorage.getItem(key) ?? undefined : undefined;
   if (reservation) sessionStorage.removeItem(key);
   const slowBoot = bootMode === "slow";
+  const profile=params.get("profile");
+  let localProfile = profile && /^[a-z0-9_-]+$/i.test(profile) && !cartParam && !invite && !hostedRoom
+    ? "computer/rack/"+assetBase+profile : undefined;
+  let savedRack:ReturnType<typeof readRack>;
+  let saveAfter=Infinity;
+  if(localProfile) {
+    const manifest=await (await fetch(new URL("boot.json",assetBase))).json();
+    if(manifest.apps?.length && manifest.cart_path==="stitch.wasm")
+      savedRack=readRack(localProfile,manifest.apps,STITCH_MAX_PORTS);
+    else localProfile=undefined;
+  }
 
   sendWorker(
     {
       power: true,
       invite,
-      hostedRoom, reservation,
+      hostedRoom, reservation, localProfile,
+      panelState:savedRack ? Uint8Array.from(savedRack.layout) : undefined,
       assetBase,
       cartParam,
       watchPatch: !cartParam && !invite && params.get("patch") === "1",

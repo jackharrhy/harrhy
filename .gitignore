@@ -43,3 +43,5 @@ legacy/apps/slides/.private-media/
 /.ref-discussion/
 /computer/target/
 .computer-aot/
+/computer/carts/*/dsp.wasm
+/computer/hosts/web/chip.wasm

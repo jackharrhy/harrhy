@@ -6,6 +6,8 @@ export function serve(root: string) {
     dev: true,
     setHeaders(res) {
       res.setHeader("Accept-Ranges", "bytes");
+      res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+      res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
     },
   });
 }

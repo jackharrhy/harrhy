@@ -8,6 +8,7 @@ import sdl "vendor:sdl3"
 import w "../../../../core/wasm"
 import audio "../audio"
 import "../platform"
+import "../instruments"
 import p "../presenter"
 import "../session"
 
@@ -56,6 +57,7 @@ close :: proc(player: ^Player, idle: ^^p.Host = nil) {
 
 @(private)
 tick :: proc(player: ^Player, view: platform.Viewport, cost: u64) -> string {
+	if d:=player.desktop; d!=nil && d.standalone { return tick_stitch(player,d,view,cost) }
 	guest, c := player.guest, &player.controls
 	when PROFILE { start_tick := time.tick_now() }
 	input: w.Input
@@ -154,7 +156,10 @@ advance :: proc(player: ^Player, requested: platform.Viewport, force: bool, cost
 	if PROFILE || player.profiling { stamp = time.tick_now() }
 	nested: ^p.Frame
 	if player.desktop != nil && player.desktop.root.stream.ready { nested = &player.desktop.frame }
-	if !present(&player.stream,h,view.pixels,view.dpr,player.message[:],nested) { return "GPU submission" }
+	if nested!=nil && player.desktop.standalone {
+		if !p.present(h,nested,player.message[:]) { return "desktop GPU submission" }
+		player.stream.dirty=false
+	} else if !present(&player.stream,h,view.pixels,view.dpr,player.message[:],nested) { return "GPU submission" }
 	if nested != nil { finish_desktop(player.desktop) }
 	if PROFILE || player.profiling { player.submit_time += time.tick_since(stamp) }
 	player.frames += 1
@@ -201,6 +206,7 @@ handle :: proc(player:^Player,event:platform.Event,cost:u64) -> string {
             platform.text_input(window,c.typing if c.has_text else !window.keys_only && !window.input.relative)
 			return ""
 		case .Blur, .Key, .Text, .Motion, .Pointer:
+			if event.kind==.Blur && player.desktop!=nil { instruments.key(player.desktop.rack.sound,0,0,0) }
 			route(&player.controls,event,window.input.relative)
 			if window.input.relative && !player.controls.armed { platform.grab(window,false) }
 		case .Edit:

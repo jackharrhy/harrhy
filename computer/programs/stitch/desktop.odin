@@ -8,7 +8,7 @@ init_order :: proc() {
     focused_port = 0
 }
 
-start :: proc(h: fe.Host, scene, finishes:string) -> fe.Error {
+start :: proc(h: fe.Host, scene, finishes:string, preset:string="", vcv:string="") -> fe.Error {
     caps, _ = fe.display_caps(h)
     vp_w, vp_h, dpr_x100 = caps.display_width, caps.display_height, 200
     if vp_w == 0 || vp_w > 16384 { vp_w = 1280 }
@@ -17,12 +17,16 @@ start :: proc(h: fe.Host, scene, finishes:string) -> fe.Error {
     files := caps.granted_authority & fe.CAP_FILES != 0
     init_ui(h,files)
     surface_query={}
+    output_panel={}
     naming={}
     shared={}
+    drop_pending=false
     init_music()
     init_fields()
     read_library(finishes)
     read_inputs(h)
+    if vcv!="" { read_rack(vcv); vcv_plan=rack }
+    read_rack(preset)
     build_scene(scene)
     view, tick_count, picker = VIEW_TILES, 0, NO_WINDOW
     hosts, catalog = {}, {}
@@ -41,6 +45,8 @@ start :: proc(h: fe.Host, scene, finishes:string) -> fe.Error {
     wire_count, have_host_wires = 0, false
     plug_from, wire_drag_pin, mouse_x, mouse_y = NO_WINDOW, 0, 0, 0
     have_restored_layout = files && restore_layout(h)
+    restoring_bytes=0
+    if !have_restored_layout { restored_links=nil; rack_loaded=false; if score.visible { init_music() } }
     if !stage_b && !have_restored_layout {
         for p in u32(0)..<STAGE_A_COUNT {
             init_pane(p)
@@ -96,15 +102,19 @@ frame :: proc(h: fe.Host, rx: [^]u8, n, mods, dt: u32, r: draw.Ring) -> fe.Error
         audio_dt=min(dt,shared.audio_fraction/1_000_000)
         shared.audio_fraction=min(dt*1_000_000,shared.audio_fraction-audio_dt*1_000_000)
     }
+    poll_output(h,dt)
     sync_host_wires_from_vfs(h)
     // Consume the whole event batch before choosing the initial layout.
     // The catalog and shared document route can arrive in either order.
     if shared.material.edited { publish_material() or_return }
     read_canvas(h)
     if shared.binding { restore_links() }
+    start_rack()
+    reconnect_audio()
     if catalog_count>=catalog_expected && !boot_spawned && !have_restored_layout {
         spawn_default_workspace()
     }
+    if drop_pending { receive_drop(h) }
     poll_target(h)
     publish_fields()
     play_music(h,r,audio_dt) or_return

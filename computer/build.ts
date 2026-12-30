@@ -1,6 +1,6 @@
 // Bootstrap the Odin driver and build from sources in this checkout.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, existsSync } from "node:fs";
+import { mkdirSync, existsSync, mkdtempSync, renameSync, rmSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -31,9 +31,38 @@ run(driver, "bake", "target/tools");
 run(driver, "sdk", "target/sdk");
 if (job !== "tools") {
   run(driver, "firmware", "hosts/web");
+  const rack = ["sweep", "delay", "oscilloscope", "speakers"];
+  const apps = ["adder", "displays", ...rack];
+  if (job === "desktop") {
+    node("tools/build/dsp.mjs", ...rack.map(id => "carts/" + id));
+    const archive = process.env.COMPUTER_VCV;
+    if (archive) {
+      node("tools/verify/rack/vcv/import.mjs", archive);
+      const imported: string[] = JSON.parse(readFileSync("target/rack/apps.json", "utf8"));
+      apps.push(...imported);
+    }
+  }
   run(driver, "programs", "hosts/web");
   node("tools/build/fields.mjs");
   if (job === "desktop") {
+    // Stage a complete catalog so removing the optional starter never
+    // leaves its old modules available to a later desktop.
+    mkdirSync("target/desktop", { recursive: true });
+    const stage = mkdtempSync("target/desktop/.catalog-");
+    const play = "target/desktop/play";
+    try {
+      run(driver, "desktop", stage + "/play", ...apps);
+      if (existsSync(play)) renameSync(play, stage + "/previous");
+      try {
+        renameSync(stage + "/play", play);
+      } catch (error) {
+        if (existsSync(stage + "/previous")) renameSync(stage + "/previous", play);
+        throw error;
+      }
+    } finally {
+      if (existsSync(play) || !existsSync(stage + "/previous"))
+        rmSync(stage, { recursive: true });
+    }
     node("tools/verify/wasm/prepare.mjs", "--firmware-only");
     for (const dep of [
       "tools/verify/dawn",

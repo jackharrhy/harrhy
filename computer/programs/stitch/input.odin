@@ -77,7 +77,9 @@ handle_pointer_down :: proc(x, y: f32, btns, mods: u32) {
     // A dropped wire still owns its asynchronous pick while a slider moves.
     if surface_query.mode!=.Bind { surface_query = {} }
     hr := find_top_hit(x, y)
+
     mouse_x, mouse_y = x, y
+    if output_down(hr) {return}
     if plug_from < u32(len(wins)) {
         target := hit_target_port(hr)
         if btns & 2 == 0 && target != NO_WINDOW && target != plug_from {
@@ -157,6 +159,7 @@ handle_pointer_down :: proc(x, y: f32, btns, mods: u32) {
             g.folded=!g.folded
             focus_window(a)
         }
+    case HIT_RACK: open_rack()
     case HIT_PATCH: open_patch(project.nodes[:project.n])
     case HIT_FIT_BTN: fit_canvas_camera()
     case HIT_TASK_WIN:
@@ -257,7 +260,7 @@ handle_pointer_move :: proc(x, y: f32, btns: u32) {
     if graph_move(x,y) { return }
     if cap_kind == CAP_WIRE_DRAG {
         hit:=find_top_hit(x,y)
-        if hit!=nil && hit.kind==HIT_WIN_CONTENT && hit.a!=cap_target && wire_drag_pin==output_pin(cap_target) && multiple_inputs(hit.a,wire_drag_pin) {
+        if hit!=nil && hit.kind==HIT_WIN_CONTENT && hit.a!=cap_target && is_output(cap_target,wire_drag_pin) && multiple_inputs(hit.a,wire_drag_pin) {
             request_target(hit.a,x,y,.Preview)
         } else { surface_query={} }
         dirty = true
@@ -330,12 +333,12 @@ handle_pointer_up :: proc(x, y: f32, btns: u32) {
         surface_query={}
         if target != NO_WINDOW && target != cap_target && cap_target<u32(len(wins)) &&
            wins[cap_target].handle==cap_handle && wins[cap_target].epoch==cap_epoch {
-            if hit.kind==HIT_WIN_CONTENT && wire_drag_pin==output_pin(cap_target) && multiple_inputs(target,wire_drag_pin) {
+            if hit.kind==HIT_WIN_CONTENT && is_output(cap_target,wire_drag_pin) && multiple_inputs(target,wire_drag_pin) {
                 request_target(target,x,y,.Bind)
-            } else if wire_drag_pin == output_pin(cap_target) {
+            } else if is_output(cap_target,wire_drag_pin) {
                 connect_pins(cap_target,target,wire_drag_pin,hit.kind == HIT_PIN_IN ? hit.b : 0)
             } else {
-                connect_pins(target,cap_target,output_pin(target),wire_drag_pin)
+                connect_pins(target,cap_target,hit.kind==HIT_PIN_OUT ? hit.b : output_pin(target),wire_drag_pin)
             }
         }
         dirty = true
@@ -387,6 +390,7 @@ note_key :: proc(code: u32) {
 }
 
 dismiss :: proc() -> bool {
+    if output_panel.open {output_panel.open,dirty=false,true; return true}
     if plug_from < u32(len(wins)) { plug_from = NO_WINDOW }
     else if exhibit_notice_len > 0 { exhibit_notice_len = 0 }
     else if rio_menu_open { rio_menu_open = false }

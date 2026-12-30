@@ -23,7 +23,7 @@ read_inputs :: proc(h:fe.Host) {
         if i>=len(schemas) { break }
         id,layout:=pins.split(row,'\t')
         schemas[i]={id,layout}
-        pins_per_window=max(pins_per_window,2+int(pins.count(layout)))
+        pins_per_window=max(pins_per_window,2+int(pins.count(layout)+pins.count(pins.outputs(layout))))
         i+=1
     }
 }
@@ -56,7 +56,13 @@ output_pin :: proc(port: u32) -> u32 {
     return key != 0 ? key : pins.TAP
 }
 
+is_output :: proc(p,pin:u32) -> bool {
+    key:=output_pin(p)
+    return key==pin || key==pins.AUDIO && pins.audio_output(pin)
+}
+
 pin_name :: proc(pin: u32) -> string {
+    if pins.audio_output(pin) {return "AUDIO"}
     switch pin {
     case pins.IMAGE: return "IMAGE"
     case pins.MATERIAL: return "MATERIAL"
@@ -67,6 +73,7 @@ pin_name :: proc(pin: u32) -> string {
 
 pin_y :: proc(w: ^Window, pin: u32) -> f32 {
     layout:=pin_layout(w.port)
+    if pins.audio_output(pin) {layout=pins.outputs(layout)}
     if pin==pins.PROBE || pin==0 { return w.card_y+w.card_h*0.5 }
     index:=(pin-1)/16
     return w.card_y+w.card_h*f32(index+1)/f32(pins.count(layout)+1)
@@ -80,7 +87,7 @@ connect_pins :: proc(src,dst,output,input: u32) {
     if input==0 && multiple_inputs(dst,output) { return }
     for i in u32(0)..<pins.count(pin_layout(dst)) {
         key := pins.input(pin_layout(dst),i)
-        if (input == 0 || input == key) && pins.matches(pin_flags(src),pin_layout(dst),output,key) {
+        if (input == 0 || input == key) && pins.matches(pin_flags(src),pin_layout(dst),output,key,pin_layout(src)) {
             wire_add(src,output,dst,key)
             return
         }
@@ -294,7 +301,7 @@ poll_target :: proc(h:fe.Host) {
             }
             show_pick(label," / Built-in finish")
         } else if q.source<u32(len(wins)) && wins[q.source].handle==q.lease && wins[q.source].epoch==q.generation &&
-                  pins.matches(pin_flags(q.source),pin_layout(q.port),q.output,pin) {
+                  pins.matches(pin_flags(q.source),pin_layout(q.port),q.output,pin,pin_layout(q.source)) {
             if q.source==preview_port() && q.output==pins.MATERIAL {
                 if q.step<=len(q.face) {
                     query_serial+=1

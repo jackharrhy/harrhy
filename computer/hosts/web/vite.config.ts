@@ -26,6 +26,7 @@ export default defineConfig({
     }),
   },
   base: "./",
+  server: {headers: {"Cross-Origin-Opener-Policy":"same-origin","Cross-Origin-Embedder-Policy":"require-corp"}},
   resolve: { alias: { "/gallery.js": resolve("src/gallery.ts") } },
   publicDir: false,
   build: {

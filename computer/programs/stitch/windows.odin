@@ -24,13 +24,15 @@ swap_tile_slots :: proc(a,b: u32) {
     dirty = true
 }
 
+mute_sent:bool
 sync_audio_focus :: proc() {
     if !stage_b { return }
     want := u32(STITCH_AUDIO_MUTE_ALL)
     if !audio_muted && !(score.running && !music_live(score.destination)) && focused_port < u32(len(wins)) && wins[focused_port].used && !wins[focused_port].paused {
         want = focused_port
     }
-    if want != audio_sent_port && queue_ctl(0, STITCH_CTL_AUDIO_FOCUS, import_handle(0), want, 0, 0) {
+    if (want != audio_sent_port || mute_sent!=audio_muted) && queue_ctl(0, STITCH_CTL_AUDIO_FOCUS, import_handle(0), want, u32(audio_muted), 0) {
+        mute_sent=audio_muted
         audio_sent_port = want
     }
 }

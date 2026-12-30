@@ -33,6 +33,10 @@ try {
   if(physics) files.push("-DBOX3D_DISABLE_SIMD","-DB3_MAX_WORLDS=1","-Isdk/box3d/include","sdk/box3d/bridge.c",
     ...readdirSync("sdk/box3d/src").filter(x=>x.endsWith(".c")).map(x=>"sdk/box3d/src/"+x))
   const flags=mac?["-dynamiclib","-Wl,-exported_symbol,_fe_link_v1"]:win?["-shared","-fms-runtime-lib=dll","-D_DLL","-D_MT","-lbcrypt"]:["-shared","-fPIC","-Wl,-Bsymbolic,-z,defs","-lm","-lpthread","-ldl"]
+  if(id==="stitch") {
+    if(mac) flags.push("-Wl,-exported_symbol,_fe_cart_checkpoint")
+    if(win) flags.push("-Wl,/EXPORT:fe_cart_checkpoint")
+  }
   execFileSync("clang",["-O2","-ffp-contract=off","-DNDEBUG","-DFB_CART_PLUGIN","-Isdk",obj,"hosts/native/odin/linked/bridge.c",...files,...flags,"-o",lib],{stdio:"inherit"})
   if(mac) execFileSync("codesign",["--force","--sign","-","--timestamp=none",lib])
   const library=sha(readFileSync(lib))

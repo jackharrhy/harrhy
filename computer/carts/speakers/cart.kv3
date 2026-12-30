@@ -1,0 +1,14 @@
+// fbag format:cart version:1
+{
+    id = "speakers"
+    title = "Speakers"
+    category = "workbench"
+    flags = "movable,audio_sink,audio:in"
+    default_w = 184
+    default_h = 216
+    summary = "Level and mute for the device output."
+    profile = "vector_small"
+    uses = ["host.input", "host.display", "vector", "host.files"]
+    files = [{ path = "dsp.wasm" }]
+    sources = ["main.odin"]
+}

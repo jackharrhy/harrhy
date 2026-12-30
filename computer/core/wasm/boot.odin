@@ -269,7 +269,7 @@ boot :: proc(s: ^Session, rt: e.Runtime, offer: Offer, bios, validator, cart: []
 		if why := mount(s,cart[m.data_at:]); why != "" { return why }
 	}
 	for item in mounts {
-		if !strings.has_prefix(item.path,"mnt/") || a.virtual_path(item.path) != "" { return "invalid mount" }
+		if (!strings.has_prefix(item.path,"mnt/") && !(desktop!=nil && item.path=="sys/inputs")) || a.virtual_path(item.path) != "" { return "invalid mount" }
 		s.files[item.path] = item.data
 	}
 	has_rx := m.exports & 32 != 0

@@ -14,11 +14,10 @@ Text :: struct {bytes: [64]byte, count: u32}
 Pointer :: struct {pos, delta, wheel: [2]f32, buttons, kind: u32}
 Viewport :: struct {width, height, dpr: u32}
 Surface :: struct {port, state, handle, epoch, width, height, app, flags: u32}
-Application :: struct {
-	index, count, category, width, height, flags: u32,
-	title, id: string,
-}
-Event :: union {Key, Text, Pointer, Viewport, Surface, Application}
+import "../assets"
+Application :: assets.Application
+Open_Route :: distinct string
+Event :: union {Key, Text, Open_Route, Pointer, Viewport, Surface, Application}
 
 tap :: proc(code: u32) -> [2]Event {
 	return {Key{code,1,0}, Key{code,0,0}}
@@ -37,6 +36,9 @@ push :: proc(s: ^Session, event: Event) -> i32 {
 	switch ev in event {
 	case Key:
 		return i32(call(s,v,"rx_push_key",0,seq,ev.code,ev.state,ev.mods,cap))
+	case Open_Route:
+		if !stage_write(s,s.stage,transmute([]byte)string(ev)) { return INVALID }
+		return i32(call(s,v,"rx_push_intent",0,seq,0,0,u32(len(ev)),cap))
 	case Text:
 		text := ev.bytes
 		if ev.count > len(text) || !stage_write(s,s.stage,text[:ev.count]) { return INVALID }

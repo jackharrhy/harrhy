@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "generate": "node ../../sdk/odin/actions/generate.mjs && odin build session -target:freestanding_wasm32 -no-entry-point -o:speed -vet -strict-style -out:session.wasm && node scripts/abi.ts",
+    "generate": "odin build chip -target:freestanding_wasm32 -no-entry-point -o:speed -vet -strict-style -out:chip.wasm && node ../../sdk/odin/actions/generate.mjs && odin build session -target:freestanding_wasm32 -no-entry-point -o:speed -vet -strict-style -out:session.wasm && node scripts/abi.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.tools.json --noEmit",
     "dev": "pnpm run generate && vite",
     "bundle": "node scripts/build.mjs",

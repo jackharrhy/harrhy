@@ -83,7 +83,7 @@ launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,sha
     defer delete(doc)
     for i:=1; i<len(doc); i=doc[i].next {
         switch doc[i].key {
-        case "program","pack","executor":
+        case "program","pack","executor","route":
             if doc[i].kind!=.String { return "expected a string in boot description" }
         case: return fmt.tprintf("unknown boot field %s",doc[i].key)
         }
@@ -196,7 +196,25 @@ launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,sha
     adapter: p.Adapter
     p.describe(app.host,&adapter)
     u.adapter=adapter
-    if why := player.boot_root(app,sys,image,size,adapter,events=selected.events); why != "" { return why }
+    if selected.approved && name=="stitch" {
+        route:=kv.text(doc,0,"route")
+        prefs:=""
+        profile:=os.get_env("COMPUTER_STITCH_PROFILE",context.temp_allocator)
+        cp:player.Checkpoint
+        if selected.library!=nil {
+            if addr,ok:=dynlib.symbol_address(selected.library,"fe_cart_checkpoint"); ok { cp=player.Checkpoint(addr) }
+        }
+        if window!=nil {
+            base:=mailbox()
+            defer delete(base)
+            if base!="" {
+                if profile=="" { profile=fmt.tprintf("%s/stitch.json",base) }
+                prefs=fmt.tprintf("%s.audio.json",profile)
+            }
+        }
+        if why:=player.boot_stitch(app,sys,image,size,adapter,resources(),route,prefs,profile,cp); why!="" { return why }
+        guest=app.guest
+    } else if why := player.boot_root(app,sys,image,size,adapter,events=selected.events); why != "" { return why }
     when player.PROFILE { phase(&stamp,"boot") }
     desk.app = app
     if input_file!="" {
@@ -224,7 +242,7 @@ run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host) -> stri
     u:=new(Unit)
     defer release_unit(u,idle)
     if why:=launch(u,limit,description,input_file,idle); why!="" { return why }
-    app,desk,guest,window:=&u.app,&u.desk,&u.guest,u.window
+    app,desk,guest,window:=&u.app,&u.desk,u.app.guest,u.window
     size,selected,adapter,compiled:=u.size,u.program,u.adapter,u.compiled
     when player.PROFILE { stamp:=time.tick_now() }
     when player.PROFILE { first := true }
@@ -246,6 +264,7 @@ run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host) -> stri
     }
     fmt.println("native" if selected.executor.init!=nil else "wasm",selected.id,adapter.backend,"ticks",guest.tick,"frames",app.frames,"mounts",len(u.mounts))
     if limit != 0 {
+        if desk:=app.desktop; desk!=nil { fmt.println("desktop nodes",len(desk.rack.nodes),"cables",len(desk.rack.cables),"processors",len(desk.rack.pool.artifacts),"faults",desk.faults,"armed",desk.rack.sound.armed,"restored",desk.restored,"authority",guest.authority); if desk.faults!=0 { return "desktop pane faults" } }
         if app.frames == 0 || u64(guest.tick)<limit { return "incomplete boot" }
         pixels := make([]byte,int(size.x)*int(size.y)*4)
         defer delete(pixels)
@@ -256,6 +275,9 @@ run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host) -> stri
             if string(pixels[i:i+3]) != string(pixels[:3]) { varied=true; break }
         }
         if !varied { return "uniform output" }
+        if capture:=os.get_env("COMPUTER_CAPTURE_BGRA",context.temp_allocator); capture!="" {
+            if !a.write_source(capture,pixels) { return "cannot create capture" }
+        }
         digest := a.digest(pixels)
         when player.PROFILE { phase(&stamp,"hash") }
     fmt.println("BGRA",string(hex.encode(digest[:],context.temp_allocator)))

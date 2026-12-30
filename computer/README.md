@@ -30,6 +30,52 @@ code and the Wasm module are built separately. Cached AOT images are local
 build products. For subsequent builds use `target/computer native OUTPUT PROJECT`
 after regenerating tools if compiler or firmware inputs changed.
 
+## Stitch audio racks
+
+The desktop build includes Sweep, Delay, Oscilloscope and Speakers. Each
+cartridge supplies its own DSP module. The native and browser hosts both run
+the patch on the Odin chip at 48 kHz, independently of redraws.
+
+From `computer/`, open the four-panel rack with a separate local profile.
+
+```sh
+env COMPUTER_STITCH_PROFILE="$PWD/target/desktop/sweep.json" target/desktop/player --boot tools/verify/rack/sweep.kv3
+```
+
+To test the VCV Rack starter, provide the template at build time. This
+requires zstd and tar. The importer handles this starter's modules and wiring
+only. It does not load plugins. A regular desktop rebuild drops these extra
+apps from the catalog.
+
+```sh
+env COMPUTER_VCV="$HOME/repos/contrib/Rack/template.vcv" node build.ts desktop
+env COMPUTER_STITCH_PROFILE="$PWD/target/desktop/starter.json" target/desktop/player --boot tools/verify/rack/starter.kv3
+```
+
+For Chrome, serve the built desktop on loopback with the isolation headers
+used by the verification scripts.
+
+```sh
+node --input-type=module -e 'import {serve} from "./hosts/web/scripts/serve.ts"; import {createServer} from "node:http"; createServer(serve("target/desktop/play")).listen(8090,"127.0.0.1")'
+```
+
+Open [Sweep](http://127.0.0.1:8090/?profile=sweep#canvas=rack) or
+[the starter](http://127.0.0.1:8090/?profile=starter#canvas=vcv).
+Use a new profile name for a fresh patch. Local rack profiles save wiring,
+layout and audio panel controls. Device preferences stay on the host.
+The browser keeps named profiles in local storage for that origin.
+
+With the starter built and Chrome installed, run the following from
+`computer/`. The first test rewires a cable, reloads Chrome and compares the
+native player's saved document. The second records inputs and audio for
+the native benchmark. The final command uses the macOS linker.
+
+```sh
+node tools/verify/rack/roundtrip.mjs
+node tools/verify/rack/browser.mjs target/desktop/play --vcv --matched
+env COMPUTER_AUDIO_LANES=3 odin run tools/verify/rack/native -o:speed -vet -strict-style -out:target/rack/bench -extra-linker-flags:"-fuse-ld=/usr/bin/ld -L$PWD/target/migration/wasm/lib -Wl,-rpath,$PWD/target/migration/wasm/lib"
+```
+
 ## Game contract
 
 Pass a project directory with game.fproj, program/game.kv3, Odin sources

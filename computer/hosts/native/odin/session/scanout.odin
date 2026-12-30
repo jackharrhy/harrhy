@@ -9,6 +9,7 @@ Scanout :: struct {
 	ticks, count, touched, active, last_live: u32,
 	requested, live, visible: u32,
 	status: Scanout_Status,
+	root_only: bool,
 }
 Scanout_Status :: enum u32 { Waiting, Presented, Done, Stalled, Missed }
 

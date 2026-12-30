@@ -78,9 +78,11 @@ draw_title :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32, height: f32, bg: u32) 
     button(b,x,y,19,h,solo ? t.bg_control_active : hover_bg(t,HIT_WIN_SOLO,p),0,
            solo ? t.ink_on_accent : ink,.Mono_Bold,solo ? "-" : "+",9.5,HIT_WIN_SOLO,p)
 
-    x -= 22
-    button(b,x,y,20,h,w.paused ? t.signal_warn : hover_bg(t,HIT_WIN_PAUSE,p),0,
+    if w.card_w>145 || w.paused {
+        x -= 22
+        button(b,x,y,20,h,w.paused ? t.signal_warn : hover_bg(t,HIT_WIN_PAUSE,p),0,
            w.paused ? t.ink_on_accent : ink,.Mono_Bold,w.paused ? ">" : "||",8,HIT_WIN_PAUSE,p)
+    }
 
     title := window_title(w)
     group := bundle(p)
@@ -104,7 +106,7 @@ draw_title :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32, height: f32, bg: u32) 
     }
 
     push_hit(HIT_WIN_TITLE,w.card_x,w.card_y,x-2,w.card_y+height,p)
-    text_clip(b,focused ? .Bold : .UI,f32(t.ui_font_px),w.card_x+10,w.card_y+height*0.68,
+    text_clip(b,focused ? .Bold : .UI,min(f32(t.ui_font_px),10 if w.card_w<145 else 16),w.card_x+10,w.card_y+height*0.68,
            max(20,x-(w.card_x+14)),title,focused ? t.ink_primary : t.ink_secondary)
 }
 
@@ -114,7 +116,22 @@ draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
     left, right := w.card_x, w.card_x+w.card_w
     output := output_pin(p)
     tap := is_hov(HIT_PIN_OUT,p,output)
-    if output!=pins.TAP || port_is_slab(p) || plug_from!=NO_WINDOW {
+    if output==pins.AUDIO {
+        sends:=pins.outputs(pin_layout(p))
+        for i in u32(0)..<pins.count(sends) {
+            pin:=pins.send(i)
+            yy:=pin_y(w,pin)
+            socket(b,disc,right,yy,is_hov(HIT_PIN_OUT,p,pin) ? 7 : 5,1.8,t.wire_copper,t.bg_desk)
+            width:=f32(8)
+            if pins.count(sends)>1 && (cam_zoom>=0.8 || is_hov(HIT_PIN_OUT,p,pin) || cap_kind==CAP_WIRE_DRAG && cap_target==p && wire_drag_pin==pin) {
+                _,label:=pins.port(sends,i)
+                width=v.measure(&fonts,.Bold,11,label)+12
+                v.rect(b,right+7,yy-10,width,20,t.bg_surface)
+                text_run(b,.Bold,11,right+13,yy+4,label,t.wire_copper)
+            }
+            push_hit(HIT_PIN_OUT,right-8,yy-9,right+width+8,yy+9,p,pin)
+        }
+    } else if output!=pins.TAP || port_is_slab(p) || plug_from!=NO_WINDOW {
         socket(b,disc,right,y,tap ? 7 : 5,1.8,p==preview_port() ? SURFACE_COLOUR : t.wire_copper,t.bg_desk)
         push_hit(HIT_PIN_OUT,right-8,y-8,right+8,y+8,p,output)
     }
@@ -129,11 +146,13 @@ draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
         yy := pin_y(w,input)
         preview := surface_query.mode==.Preview && surface_query.port==p
         hot := is_hov(HIT_PIN_IN,p,input) || cap_kind == CAP_WIRE_DRAG &&
-               pins.matches(pin_flags(cap_target),layout,wire_drag_pin,input) &&
+               pins.matches(pin_flags(cap_target),layout,wire_drag_pin,input,pin_layout(cap_target)) &&
                (!preview || surface_query.pin==input)
         socket(b,disc,left,yy,hot ? 7 : 5,1.8,hot ? t.wire_copper : t.border_focus,t.bg_desk)
         push_hit(HIT_PIN_IN,left-8,yy-8,left+8,yy+8,p,input)
-        if source,_:=pins.port(layout,i); source==pins.AUDIO || editing() && source==pins.MATERIAL {
+        if source,_:=pins.port(layout,i); source==pins.AUDIO && (pins.count(layout)==1 || cam_zoom<0.8 && !hot) {
+            socket(b,disc,left,yy,hot ? 7 : 5,2,LINE_INK,t.bg_desk)
+        } else if source==pins.AUDIO || editing() && source==pins.MATERIAL {
             label:=input_label(p,i,input)
             width:=v.measure(&fonts,.Bold,11,label)+12
             v.rect(b,left-width-7,yy-11,width,21,t.bg_surface)

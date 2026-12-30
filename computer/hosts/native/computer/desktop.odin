@@ -6,6 +6,7 @@ import "core:os"
 import "core:strings"
 import le "core:encoding/endian"
 import "../odin/player"
+import w "../../../core/wasm"
 import "../odin/platform"
 import sdl "vendor:sdl3"
 
@@ -45,6 +46,10 @@ drop :: proc(user: rawptr, path: string) {
     delete(desk.data)
     delete(desk.name)
     desk.name,desk.data = strings.clone(title),data
+    if desk.app.desktop!=nil && desk.app.desktop.standalone {
+        guest.files["mnt/pin/drop.bin"]=data
+        append(&desk.app.controls.events,w.Event(w.Open_Route("/canvas/drop")))
+    }
     guest.files["mnt/open/name"] = transmute([]byte)desk.name
     guest.files["mnt/open/data"] = data
     rev,_ := le.get_u32(desk.revision[:],.Little)

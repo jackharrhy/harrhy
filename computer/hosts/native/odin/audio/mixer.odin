@@ -14,6 +14,7 @@ Block :: struct {
 }
 
 Mixer :: struct {
+    chip: Chip,
     staging: Block,
     samples: [CAPACITY]f32,
     read_at, write_at, queued: int,
@@ -103,7 +104,7 @@ clear_queue :: proc(m: ^Mixer) {
 }
 
 ready :: proc(m: ^Mixer) -> bool {
-    return intrinsics.atomic_load(&m.queued) != 0
+    return intrinsics.atomic_load(&m.queued) != 0 || (m.chip.latest!=nil && len(m.chip.latest.steps)>0)
 }
 
 // Offline consumers can wait for publication. Never split a stereo pair.
@@ -121,6 +122,9 @@ drain :: proc(m: ^Mixer, dst: []f32) -> int {
 // Contention produces silence without advancing the reader or dropping PCM.
 pull :: proc(m: ^Mixer, r: ^Reader, out: []f32) {
     mem.zero_slice(out)
+    // The patch is independent of the legacy producer queue, even on contention.
+    defer render_chip(&m.chip,out)
+    if m.chip.active!=nil && len(m.chip.active.steps)>0 && intrinsics.atomic_load(&m.queued)==0 { return }
     if !sync.mutex_try_lock(&m.mutex) {
         intrinsics.atomic_add(&m.totals.missed,u64(len(out)/2))
         return

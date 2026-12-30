@@ -140,7 +140,7 @@ draw_desktop :: proc(r: draw.Ring) -> fe.Error {
     draw_topbar_slab(bar,t)
     draw_field_bar(bar,t)
     submit_layer(dst,bar) or_return
-    if rio_menu_open || picker < NO_WINDOW || plug_from < STITCH_MAX_PORTS ||
+    if output_panel.open || rio_menu_open || picker < NO_WINDOW || plug_from < STITCH_MAX_PORTS ||
        cap_kind == CAP_WIRE_DRAG || exhibit_notice_len != 0 {
         overlay := begin_layer(paper,3072) or_return
         disc := v.unit_disc(overlay)
@@ -148,6 +148,7 @@ draw_desktop :: proc(r: draw.Ring) -> fe.Error {
         draw_picker(overlay,t)
         draw_plug_overlay(overlay,t,disc)
         draw_exhibit_notice(overlay,t)
+        draw_output(overlay,t)
         submit_layer(dst,overlay) or_return
     }
     if packet != nil { return draw.submit(r,.Texture,packet) }

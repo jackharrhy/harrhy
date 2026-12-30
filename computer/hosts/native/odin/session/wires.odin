@@ -30,7 +30,7 @@ current :: proc(slots: []Slot, w: Wire) -> bool {
 	if max(w.src_port,w.dst_port) >= u32(len(slots)) { return false }
 	a,b := slots[w.src_port], slots[w.dst_port]
 	if a.epoch != w.src_epoch || b.epoch != w.dst_epoch || !valid(a) || !valid(b) { return false }
-	if _,sample := pins.sampler(w.src_pin,w.dst_pin); sample { return !a.secret && !b.secret && b.role != SLAB && pins.matches(a.pins,b.inputs,w.src_pin,w.dst_pin) }
+	if _,sample := pins.sampler(w.src_pin,w.dst_pin); sample { return !a.secret && !b.secret && b.role != SLAB && pins.matches(a.pins,b.inputs,w.src_pin,w.dst_pin,a.inputs) }
 	return b.role != SLAB || w.dst_pin != 2 || (!a.secret && w.socket < pins.count(b.inputs))
 }
 
@@ -75,7 +75,7 @@ change_slice :: proc(slots: []Slot, t: ^Table, c: Change) -> Changed {
 		if max(c.src,c.dst) >= u32(len(slots)) || c.src == c.dst || pins.kind(c.output,c.input) == .Invalid { return out }
 		if !valid(slots[c.src]) || !valid(slots[c.dst]) { return out }
 		if sample && (slots[c.src].secret || slots[c.dst].secret || slots[c.dst].role == SLAB ||
-		              !pins.matches(slots[c.src].pins,slots[c.dst].inputs,c.output,c.input) ||
+		              !pins.matches(slots[c.src].pins,slots[c.dst].inputs,c.output,c.input,slots[c.src].inputs) ||
 		              c.socket != -1 && c.socket != i32(feed) || would_cycle(slots,t,c)) { return out }
 	}
 	kept := u32(0)

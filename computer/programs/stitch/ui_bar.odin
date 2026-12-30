@@ -55,7 +55,10 @@ draw_bar_controls :: proc(b: v.Canvas, t: ^v.Theme, right,y: f32) -> f32 {
     if stage_b {
         x -= 50
         button(b,x,y,44,20,audio_muted ? t.bg_control : hover_bg(t,HIT_MUTE_BTN),edge,
-               audio_muted ? t.ink_muted : ink,.UI,audio_muted ? "Muted" : "Audio",10,HIT_MUTE_BTN)
+               audio_muted ? t.ink_muted : ink,.UI,audio_muted ? "Muted" : "Mute",10,HIT_MUTE_BTN)
+        x -= 56
+        button(b,x,y,52,20,output_panel.open ? t.bg_control_active : hover_bg(t,HIT_AUDIO_SETTINGS,0,t.bg_control),edge,
+            output_panel.open ? t.ink_on_accent : t.ink_primary,.UI,"Audio",10,HIT_AUDIO_SETTINGS)
     }
     x -= 46
     button(b,x,y,40,20,solo_active ? t.bg_control_active : hover_bg(t,HIT_SOLO_BTN),edge,
@@ -76,6 +79,10 @@ draw_bar_controls :: proc(b: v.Canvas, t: ^v.Theme, right,y: f32) -> f32 {
     if stage_b && x > 200 && project.n>0 && available(project.nodes[:project.n]) {
         x -= 80
         button(b,x,y,74,20,hover_bg(t,HIT_PATCH,0,t.bg_control),edge,ink,.UI,project.title,10,HIT_PATCH)
+    }
+    if x>250 && shared.board==0 && rack.n>0 && find_catalog_by_id(rack.nodes[0].app)<catalog_count {
+        x-=60
+        button(b,x,y,54,20,hover_bg(t,HIT_RACK,0,t.bg_control),edge,ink,.UI,"Rack",10,HIT_RACK)
     }
     if stage_b && x>150 {
         x-=68
@@ -128,7 +135,11 @@ draw_topbar_slab :: proc(b: v.Canvas, t: ^v.Theme) {
     x += 28
     if width < 480 || (view == VIEW_CANVAS && width < 620) {
         // Keep every window reachable when there is only room for one tile.
-        digits := "12345678"
+        digits := "123456789"
+        if stage_b {
+            button(b,width-60,y,52,20,t.bg_control,t.border_subtle,t.ink_primary,.UI,"Audio",10,HIT_AUDIO_SETTINGS)
+            width-=64
+        }
         step := min(36,(width-x-4)/max(1,f32(count)))
         for &w,i in wins {
             if !w.used { continue }
@@ -136,7 +147,7 @@ draw_topbar_slab :: proc(b: v.Canvas, t: ^v.Theme) {
             active := id == focused_port
             bg := active ? t.bg_control_active : hover_bg(t,HIT_TASK_WIN,id)
             ink := active ? t.ink_on_accent : t.ink_secondary
-            button(b,x,y,step-2,20,bg,t.border_subtle,ink,.Bold,digits[i:i+1],11,HIT_TASK_WIN,id)
+            button(b,x,y,step-2,20,bg,t.border_subtle,ink,.Bold,digits[i:i+1] if i<len(digits) else ".",11,HIT_TASK_WIN,id)
             x += step
         }
         return

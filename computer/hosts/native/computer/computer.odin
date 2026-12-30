@@ -51,7 +51,7 @@ accept_request :: proc(c:^Computer,request,reply:string) {
             audio.begin(&u.app.audio)
             _=audio.stage(&u.app.audio,samples[:],2,true)
             audio.publish(&u.app.audio)
-            if !platform.update(&u.app.playback,&u.app.audio) || u.app.playback.output==nil || sdl.GetAudioStreamDevice(u.app.playback.output.stream)!=platform.playback_device {
+            if !platform.update(&u.app.playback,&u.app.audio) || u.app.playback.output==nil || (u.app.playback.output.stream!=nil && sdl.GetAudioStreamDevice(u.app.playback.output.stream)!=platform.playback_device) {
                 answer(c,u,"audio open failed")
                 return
             }

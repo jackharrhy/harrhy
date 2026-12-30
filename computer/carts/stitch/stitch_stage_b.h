@@ -97,7 +97,7 @@
 #define STITCH_CTL_PAUSE              3U /* arg0=epoch, arg1=0, arg2=0 */
 #define STITCH_CTL_RESUME             4U /* arg0=epoch, arg1=0, arg2=0 */
 #define STITCH_CTL_RESTART            5U /* arg0=epoch, arg1=init_w, arg2=init_h */
-#define STITCH_CTL_AUDIO_FOCUS        6U /* arg0=port_or_0xFFFFFFFF_mute, arg1=0, arg2=0 */
+#define STITCH_CTL_AUDIO_FOCUS        6U /* arg0=port or mute, arg1=patch mute or device ID, arg2=0 or local period (UINT32_MAX queries sys/audio, -2 selects output, -3 selects MIDI) */
 
 #define STITCH_CTL_MOVE               7U /* arg0=epoch, arg1=executor id, arg2=reserved */
 #define STITCH_CTL_SET_THEME          8U /* arg0=preset (0=Graphite, 1=Bond), arg1=0, arg2=0 */

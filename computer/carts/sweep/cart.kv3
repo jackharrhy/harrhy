@@ -1,0 +1,14 @@
+// fbag format:cart version:1
+{
+    id = "sweep"
+    title = "Sweep"
+    category = "workbench"
+    flags = "movable,audio_out"
+    default_w = 304
+    default_h = 354
+    summary = "Click the rings to edit. Press Play to sweep."
+    profile = "vector_small"
+    uses = ["host.input", "host.display", "vector", "host.files"]
+    files = [{ path = "dsp.wasm" }]
+    sources = ["main.odin"]
+}

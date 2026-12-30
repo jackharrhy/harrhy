@@ -246,6 +246,13 @@ compose :: proc(h: ^Host, t: ^Tree, f: ^Frame, enc: w.CommandEncoder, dst: ^d.Im
 
 observe :: proc(f: ^Frame) {
     if f.scan.limit == 0 { return }
+    // An explicit desktop route can frame the canvas with every child offscreen.
+    if f.scan.root_only {
+        root := &f.slots[len(f.slots)-1]
+        live := u32(root.present && !root.post && root.recording!=nil)
+        session.observe(&f.scan,1,live,live,f.dirty,false,f.ready)
+        return
+    }
     requested,live: u32
     for &slot in f.slots[:len(f.slots)-1] {
         if slot.key.x == 0 { continue }

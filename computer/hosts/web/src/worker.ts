@@ -1,4 +1,4 @@
-import { join } from "./session.ts";
+import type { join } from "./session.ts";
 import type { Bytes, Frame, HostEvent, Lease, Machine, Reader, Request, Response, Tick } from "./protocol.ts";
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -239,6 +239,8 @@ let session = 0;
 let instanceId = 0;
 let revocationSeq = 0;
 let frameSeq = 0;
+let hasDSP = false;
+let savePatch = false, nextCheckpoint = 0;
 let pendingPrepare: { frameSeq: number; softwareFallback: boolean; dpr: number } | null = null;
 
 function tagMatches(data: Lease) {
@@ -309,7 +311,8 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
         );
       }
 
-      const apps = Array.isArray(manifest.apps) ? manifest.apps : [];
+      const apps = manifest.apps ?? [];
+      hasDSP = !!data.dsp;
       const stageBParent = Boolean(data.stageBParent) && apps.length > 0;
       const patchUrl =
         data.watchPatch && !data.invite && !data.hostedRoom && manifest.index_sha256 && new URL("game.patch", assetBase);
@@ -317,12 +320,21 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
       const [bios, validator, cart, index, pack] = await Promise.all(fetches);
       if (data.invite || data.hostedRoom) {
         if (stageBParent || manifest.cart_path !== "game.wasm") throw Error("Expected the game client");
+        // Session imports await their Wasm codec. Register the worker handler
+        // synchronously so a newly spawned pane never drops its power message.
+        const url=import.meta.env.DEV ? "./session.ts" : "./session.js";
+        const {join}:typeof import("./session.ts")=await import(/* @vite-ignore */ url);
         shared = await join(data.invite || "", manifest.release_sha256 ?? manifest.cart_sha256, data.hostedRoom, data.reservation);
         manifest.options_kv3 = shared.options;
         if (shared.room) manifest.start_map = shared.room;
       }
+      // The main thread owns origin storage. A game, joined session or a
+      // remote execution grant never restores a private desktop record.
+      savePatch=!!data.localProfile && !data.moveGrant && !shared && (stageBParent || hasDSP);
+      const state=savePatch ? data.panelState : undefined;
       const mounts = shared ? { document: shared.document, preview: shared.preview } : {};
       machine = await boot({ bios, validator, cart, index, patch, pack: pack || null, ...mounts }, manifest, {
+        resume: state ? {slab:state,nextTick:0} : undefined,
         readMedia: mediaReader(new URL(manifest.cart_path, assetBase)),
         onPost: (rgba, evt) => {
           reply({ post: true, evt, rgba: rgba.buffer, session, instanceId, revocationSeq }, [rgba.buffer]);
@@ -376,6 +388,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
       const earshot = shared?.earshot;
       reply({
         ready: true,
+        processor: hasDSP && machine.dsp ? await WebAssembly.compile(machine.dsp) : undefined,
         earshot,
         session,
         instanceId,
@@ -383,6 +396,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
         steps: machine.steps,
         reads: machine.reads,
         dtUnits: machine.dtUnits,
+        maxFileBytes: machine.maxFileBytes,
         basePath: machine.basePath,
         useRxRing: machine.useRxRing,
         provFeatures: machine.provFeatures,
@@ -452,10 +466,17 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           const trip = shared.takeTrip();
           if (trip) reply({ trip, session, instanceId, revocationSeq });
         }
+        let checkpoint: Uint8Array<ArrayBuffer> | undefined;
+        if (savePatch && performance.now()>=nextCheckpoint) {
+          checkpoint=machine.checkpoint() ?? undefined;
+          nextCheckpoint=performance.now()+500;
+        }
         const transfers = collectTransfers(res);
         reply(
           {
             frame: res,
+            checkpoint,
+            controls: hasDSP ? Array.from({length:5}, (_,i)=>machine!.pickInput(0x31505344,i,1)) : undefined,
             replaying: shared?.replaying ?? false,
             entityTicks: shared?.entityTicks,
             session,
