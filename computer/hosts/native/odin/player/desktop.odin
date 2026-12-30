@@ -3,8 +3,12 @@
 package player
 
 import "core:strings"
+import sdl "vendor:sdl3"
+import assets "../../../../core/assets"
+import e "../../../../core/wasm/edge"
 import "core:dynlib"
 import "../installed"
+import "../platform"
 import "../processors"
 import "core:fmt"
 import "../instruments"
@@ -38,7 +42,12 @@ Pane :: struct {
     program: installed.Program,
     checkpoint: Checkpoint,
     parameter: Parameter,
+    camera: platform.Capture,
+    copy_until:u64,
+    code: p.Live_Source,
     native_dsp: bool,
+    asset_revision:u32,
+    asset_snapshot:[]byte,
 	guest: ^w.Session,
 	monitor: [dynamic]u32,
 	feeds: []u32,
@@ -78,6 +87,11 @@ stop :: proc(pane: ^Pane) {
 	delete(pane.controls.events)
 	release(&pane.stream)
 	delete(pane.monitor)
+    platform.close_capture(&pane.camera)
+    delete(pane.asset_snapshot)
+    delete(pane.code.body)
+    delete(pane.code.label)
+    delete(pane.code.original)
 	if pane.guest!=nil { w.close(pane.guest); free(pane.guest) }
 	installed.release(&pane.program)
 	pane^ = {}
@@ -261,7 +275,7 @@ control :: proc(d: ^Desktop, cmd: g.Control, resume:[]byte=nil) {
             }
         }
         pane.guest.compile_guest=pane.guest.linked.init==nil
-		if why:=boot(pane.guest,d.display.system,image,slot.size,d.adapter); why != "" {
+		if why:=boot(pane.guest,d.display.system,image,slot.size,d.adapter,clipboard=d.standalone && app.info.flags&assets.KEYS!=0); why != "" {
 			fmt.eprintln("pane",app.info.id,why)
 			eject(d,i,true)
 			return
@@ -348,16 +362,47 @@ step_pane :: proc(pane: ^Pane, cost: u64, parent: bool, mixer:^audio.Mixer=nil, 
 	tx, why := w.step(pane.guest,input,cost)
 	if why != "" { return why }
 	consume(c,pane.guest.received)
-	if app!=nil && app.propose!=nil && app.desktop.canvas.board!=0 {
+    if app!=nil && app.propose!=nil && app.desktop.canvas.board!=0 {
         if err:=send_changes(app,tx); err!="" {return err}
     }
-    return record(&pane.stream,pane.guest,tx,mixer,parent=parent)
+    if issue:=record(&pane.stream,pane.guest,tx,mixer,parent=parent); issue!="" {return issue}
+    if pane.copy_until!=0 && len(tx)>0 {
+        for effect in pane.stream.submission.effects {
+            if effect.kind!=.Clipboard {continue}
+            valid:=sdl.GetTicks()<=pane.copy_until
+            pane.copy_until=0
+            if valid {
+                bytes:=tx[effect.data.offset:][:effect.data.count]
+                _=sdl.SetClipboardText(strings.clone_to_cstring(string(bytes),context.temp_allocator))
+            }
+            break
+        }
+    }
+    return ""
 }
 
 @(private)
 run_child :: proc(d: ^Desktop, i: u32, cost: u64) {
 	pane := &d.panes[i]
-	publish_monitor(d,pane,i)
+    if d.slots[i].pins&pins.BENTO_OUT!=0 {
+        if pane.code.connected {
+            pane.guest.files["mnt/pin/name"]=transmute([]byte)pane.code.label
+            pane.guest.files["mnt/pin/source"]=transmute([]byte)pane.code.original
+        } else {
+            delete_key(&pane.guest.files,"mnt/pin/name")
+            delete_key(&pane.guest.files,"mnt/pin/source")
+        }
+        if pane.code.connected && pane.code.used>0 {
+            pane.guest.files["mnt/pin/bento"]=pane.code.report[:pane.code.used]
+        } else {delete_key(&pane.guest.files,"mnt/pin/bento")}
+    }
+    if d.rack.focus!=i {pane.copy_until=0}
+    publish_monitor(d,pane,i)
+    if d.standalone && d.audible && pane.parameter!=nil && d.display.apps[d.slots[i].app].info.id=="camera" {
+        frame:=platform.capture(&pane.camera,pane.parameter(0x31444956,0)!=0)
+        if len(frame)>0 {pane.guest.files["mnt/pin/video"]=frame}
+        else {delete_key(&pane.guest.files,"mnt/pin/video")}
+    }
 	mixer:=&d.rack.sound.mixer if d.rack.focus==i && !d.rack.muted else nil
 	if why:=step_pane(pane,min(cost,pane.budget),false,mixer); why != "" { fmt.eprintln("child frame",i,why); eject(d,i,true); return }
 	if !pane.stream.dirty { return }
@@ -386,7 +431,11 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
     }
 	for &pane, i in d.panes {
 		slot := &d.slots[i]
-		if slot.paused || slot.state != session.LIVE && slot.state != session.BOOTING { continue }
+		if slot.paused && d.panes[i].camera.requested {
+            platform.close_capture(&d.panes[i].camera)
+            delete_key(&d.panes[i].guest.files,"mnt/pin/video")
+        }
+        if slot.paused || slot.state != session.LIVE && slot.state != session.BOOTING { continue }
 		period := f64(pane.guest.dt)*1000/300
 		pane.credit = min(pane.credit+elapsed,3*period)
 		if !slot.attached || pane.credit >= period || len(pane.controls.events)>0 && slot.flags&1 == 0 {
@@ -407,20 +456,29 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
 	audio.publish(mixer)
 	if why:=update_patch(d); why!="" { return why }
 	if d.topology { d.frame.dirty |= session.TOPOLOGY }
-	bind(&root.stream,&d.frame.slots[len(d.slots)])
+    bind(&root.stream,&d.frame.slots[len(d.slots)])
+    for &pane in d.panes {pane.code.connected=false}
 	for &pane, i in d.panes {
 		s := &d.slots[i]
 		if !s.attached { continue }
 		slot := &d.frame.slots[i]
 		bind(&pane.stream,slot)
-		slot.feeds = pane.feeds
+        slot.feeds = pane.feeds
+        slot.code,slot.stock=nil,pane.stream.programs
 		slot.payload = d.display.apps[s.app].payload
 		slot.size,slot.key = s.size,{s.handle,s.epoch}
 		t := session.Table{d.links[:],u32(len(d.links))}
 		for &feed,j in slot.feeds {
 			feed=0
 			if src := session.source(&d.slots,&t,u32(i),u32(j)); src >= 0 && d.slots[src].attached {
-				feed = d.slots[src].handle
+                if kind,_:=pins.port(s.inputs,u32(j)); kind==pins.BENTO {
+                    if d.standalone {
+                        editor:=&d.panes[src]
+                        if bind_document(editor,&pane,{d.slots[src].handle,d.slots[src].epoch}) {
+                            slot.code=&editor.code
+                        }
+                    }
+                } else {feed=d.slots[src].handle}
 			}
 		}
 		if pane.stream.dirty { slot.dirty=true; d.frame.dirty |= session.CHILD }
@@ -484,4 +542,47 @@ native_count :: proc(d:^Desktop)->int {
     count:=0
     for pane in d.panes { if pane.program.library!=nil { count+=1 } }
     return count
+}
+
+// BNT1 index 1 selects the cart's active program. Single-pass receivers
+// default to their first program. Only embedded, named mesh sources qualify.
+bento_parameter :: proc(pane:^Pane,index:u32)->u32 {
+    if pane.parameter!=nil {return pane.parameter(0x31544e42,index)}
+    if pane.guest.linked.init!=nil {return 0}
+    vm:=&pane.guest.guest
+    e.budget(vm,processors.DSP_FUEL)
+    value,rc:=e.invoke(vm,"fe_cart_parameter",0x31544e42,index)
+    return value if rc.code==0 else 0
+}
+
+bind_document :: proc(editor,target:^Pane,key:[2]u32)->bool {
+    id:=max(1,bento_parameter(target,1))
+    if id>u32(len(target.stream.programs)) {return false}
+    label:=target.stream.programs[id-1].label
+    code:=&editor.code
+    if label!=code.label {
+        _,_,path:=strings.partition(label,"/")
+        if !strings.has_suffix(path,".mesh.bento") {return false}
+        original:=target.guest.files[fmt.tprintf("src/%s",path)]
+        if len(original)==0 {return false}
+        delete(code.label)
+        delete(code.original)
+        code.label=strings.clone(label)
+        code.original=strings.clone(string(original))
+        code.revision,code.used=0,0
+    }
+    code.key,code.connected,code.program=key,true,id
+    rev:=bento_parameter(editor,0)
+    if rev==0 || rev==code.revision {return true}
+    data:=checkpoint(editor.guest,editor.checkpoint)
+    if len(data)<80 {return true}
+    n,_:=le.get_u32(data[72:],.Little)
+    if n>u32(len(data)-80) {return true}
+    tail:=data[76+n:]
+    size,_:=le.get_u32(tail,.Little)
+    if size>u32(len(tail)-4) || string(tail[4:][:size])!=label {return true}
+    delete(code.body)
+    code.body=strings.clone(string(data[76:][:n]))
+    code.revision=rev
+    return true
 }

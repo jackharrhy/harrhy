@@ -10,7 +10,13 @@ import cp "computer:checkpoint"
 import le "core:encoding/endian"
 
 Point :: [2]f32
+Style :: struct {
+    paper, text, accent, track: u32,
+    face: v.Face,
+}
+DEFAULT :: Style{PAPER,INK,HOT,TRACK,.Mono}
 Panel :: struct {
+    style:Style,
     controls: audio.Controls,
     size: Point,
     features:u32,
@@ -29,10 +35,11 @@ HOT :: 0xff64bcff
 TRACK :: 0xff554232
 PAPER :: 0xff1e1711
 
-init :: proc(p:^Panel,h:fe.Host,defaults:audio.Controls) -> fe.Error {
+init :: proc(p:^Panel,h:fe.Host,defaults:audio.Controls,style:=DEFAULT) -> fe.Error {
     caps,err:=fe.display_caps(h)
     if err!=.None { return err }
     p.controls=defaults
+    p.style=style
     p.size={f32(caps.display_width),f32(caps.display_height)}
     p.features=caps.feature_bits
     p.dirty=true
@@ -55,7 +62,8 @@ save :: proc(p:^Panel,out:[^]u8,cap:u32) -> i32 {
 }
 
 frame :: proc(p:^Panel,h:fe.Host,rx:[^]u8,n:u32,r:draw.Ring,
-              press:proc(Point),paint:proc(v.Canvas),refresh:proc(fe.Host)=nil) -> fe.Error {
+              press:proc(Point),paint:proc(v.Canvas),refresh:proc(fe.Host)=nil,
+              gesture:proc(Point,u32,u32)=nil) -> fe.Error {
     for at:=u32(fe.RX_HEADER_BYTES); at<n; {
         ev:fe.Event
         fe.next_event(rx[:n],&at,&ev) or_return
@@ -77,27 +85,44 @@ frame :: proc(p:^Panel,h:fe.Host,rx:[^]u8,n:u32,r:draw.Ring,
             p.dirty=true
             if e.buttons&1==0 { p.active=-1 }
         }
+        if gesture!=nil {gesture(at_pointer,u32(e.kind),u32(e.buttons))}
     }
     if refresh!=nil && p.controls.enabled { refresh(h) }
     if !p.dirty || min(p.size.x,p.size.y)<1 { return .None }
     b:=v.begin(p.work[:],u32(p.size.x),u32(p.size.y),.Graphite,{2048,256,0,1})
     if b==nil { return .No_Memory }
-    v.rect(b,0,0,p.size.x,p.size.y,PAPER)
+    v.rect(b,0,0,p.size.x,p.size.y,p.style.paper)
     paint(b)
     v.submit(r,b,p.encoded[:],.Graphite,p.features) or_return
     p.dirty=false
     return .None
 }
 
-label :: proc(p:^Panel,b:v.Canvas,c:Point,s:string,ink:u32=INK) {
+label :: proc(p:^Panel,b:v.Canvas,c:Point,s:string,ink:u32=0) {
     h:=clamp(p.size.x*0.05,10,15)
-    v.run(b,&p.fonts,.Mono,h,c.x-v.measure(&p.fonts,.Mono,h,s)*0.5,c.y+h*0.32,s,ink)
+    face:=p.style.face
+    v.run(b,&p.fonts,face,h,c.x-v.measure(&p.fonts,face,h,s)*0.5,c.y+h*0.32,s,p.style.text if ink==0 else ink)
 }
 
 button :: proc(p:^Panel,b:v.Canvas,on,off:string) {
     c:=Point{p.size.x*0.5,p.size.y-23}
-    v.rect(b,12,c.y-14,p.size.x-24,28,TRACK)
-    label(p,b,c,on if p.controls.enabled else off,HOT)
+    v.rect(b,12,c.y-14,p.size.x-24,28,p.style.track)
+    label(p,b,c,on if p.controls.enabled else off,p.style.accent)
+}
+
+// Use one set of positions for both painting and hit testing.
+Dial :: struct { center:Point, radius:f32, name:string }
+
+grab :: proc(p:^Panel,at:Point,layout:[]Dial) -> bool {
+    for d,j in layout {
+        if j>=len(p.controls.knobs) {break}
+        if abs(at.x-d.center.x)<d.radius+8 && abs(at.y-d.center.y)<d.radius+12 {
+            p.active=j
+            p.initial=f32(p.controls.knobs[j])*0.01
+            return true
+        }
+    }
+    return false
 }
 
 dial :: proc(p:^Panel,j,count:int,y:f32) -> (Point,f32) {
@@ -106,20 +131,28 @@ dial :: proc(p:^Panel,j,count:int,y:f32) -> (Point,f32) {
 
 select :: proc(p:^Panel,at:Point,count:int,y:f32) {
     if at.y>=p.size.y-42 { p.controls.enabled=!p.controls.enabled; return }
-    for j in 0..<count {
-        c,r:=dial(p,j,count,y)
-        if abs(at.x-c.x)<r+9 && abs(at.y-c.y)<r+19 {
-            p.active=j
-            p.initial=f32(p.controls.knobs[j])*0.01
-        }
-    }
+    layout:[len(p.controls.knobs)]Dial
+    if count<1 || count>len(layout) {return}
+    for j in 0..<count { layout[j].center,layout[j].radius=dial(p,j,count,y) }
+    grab(p,at,layout[:count])
 }
 
 dials :: proc(p:^Panel,b:v.Canvas,names:[]string,y:f32,scale:proc(int,int)->(int,string)=nil) {
+    layout:[len(p.controls.knobs)]Dial
+    if len(names)>len(layout) {return}
     for name,j in names {
         c,r:=dial(p,j,len(names),y)
+        layout[j]={c,r,name}
+    }
+    paint_dials(p,b,layout[:len(names)],scale)
+}
+
+paint_dials :: proc(p:^Panel,b:v.Canvas,layout:[]Dial,scale:proc(int,int)->(int,string)=nil) {
+    for d,j in layout {
+        if j>=len(p.controls.knobs) {break}
+        c,r,name:=d.center,d.radius,d.name
         value:=int(p.controls.knobs[j])
-        v.knob(b,c,r,f32(value)*0.01,HOT,TRACK)
+        v.knob(b,c,r,f32(value)*0.01,p.style.accent,p.style.track)
         label(p,b,c-Point{0,r+16},name)
         unit:="%"
         if scale!=nil { value,unit=scale(j,value) }
@@ -132,6 +165,6 @@ dials :: proc(p:^Panel,b:v.Canvas,names:[]string,y:f32,scale:proc(int,int)->(int
             if value==0 { break }
         }
         n:=copy(buf[6:],unit)
-        label(p,b,c+Point{0,r+17},string(buf[end:6+n]),HOT)
+        label(p,b,c+Point{0,r+17},string(buf[end:6+n]),p.style.accent)
     }
 }

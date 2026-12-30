@@ -2631,6 +2631,10 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
   }
 
   return {
+    meshSources: () => gpuPrograms.map(({label}) => {
+      const path=label.slice(label.indexOf("/")+1);
+      return path.endsWith(".mesh.bento") ? romMap.get("src/"+path) : undefined;
+    }),
     dsp: romMap.get("dsp.wasm")?.slice(),
     dspData: romMap.get("dsp.data")?.slice(),
     tick,

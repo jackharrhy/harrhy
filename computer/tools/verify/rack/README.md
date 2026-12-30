@@ -96,6 +96,16 @@ deadlines in the separate 256-note, three-lane offline test. Its median
 render took 3.70–4.50 ms per 2.67 ms block across three batches. Buffering
 can absorb a short stall. Sustained throughput still needs work.
 
+## Editing and screening
+
+Run `node tools/verify/rack/browser.mjs target/desktop/play --editor` for
+Unicode, clipboard and history checks. The test observes the browser's
+clipboard write request without touching the system clipboard. Use
+`--live` for source switching and `--screening` for the ten-pane render,
+audio output, simulated camera, Solo view and movement screenshots under
+`target/rack/`. Run `node tools/verify/rack/trust.ts target/desktop` for
+native installation and fallback checks in a temporary copy.
+
 ## Whole performances
 
 With the generated starter cartridges and `target/rack/matched/graph.json`

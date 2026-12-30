@@ -8,7 +8,7 @@ init_order :: proc() {
     focused_port = 0
 }
 
-start :: proc(h: fe.Host, scene, finishes:string, preset:string="", vcv:string="", song:string="") -> fe.Error {
+start :: proc(h: fe.Host, scene, finishes:string, presets:[]Preset=nil) -> fe.Error {
     caps, _ = fe.display_caps(h)
     vp_w, vp_h, dpr_x100 = caps.display_width, caps.display_height, 200
     if vp_w == 0 || vp_w > 16384 { vp_w = 1280 }
@@ -25,12 +25,13 @@ start :: proc(h: fe.Host, scene, finishes:string, preset:string="", vcv:string="
     init_fields()
     read_library(finishes)
     read_inputs(h)
-    if vcv!="" { read_rack(vcv); vcv_plan=rack }
-    if song!="" { read_rack(song); song_plan=rack }
-    read_rack(preset)
+    rack_presets=presets
+    for &preset in presets { read_rack(preset.scene); preset.plan=rack }
+    if len(presets)>0 { rack=presets[0].plan }
     build_scene(scene)
     view, tick_count, picker = VIEW_TILES, 0, NO_WINDOW
     hosts, catalog = {}, {}
+    if !extend(&routes,INITIAL_ROUTES) {return .No_Memory}
     if !reserve_windows(project.n) || !reserve_windows(1) { return fe.Error.Overflow }
     for &w in wins { w={} }
     for &g in restored_geom { g={} }

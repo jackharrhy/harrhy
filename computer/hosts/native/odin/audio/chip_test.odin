@@ -1,6 +1,7 @@
 package device_audio
 
 import "core:testing"
+import le "core:encoding/endian"
 import "core:time"
 import "core:fmt"
 import patch "../../../../shared/chip"
@@ -21,7 +22,7 @@ node :: proc(port,source:u32,id:string,k:dsp.Controls) -> (n:Patch_Node) {
 
 fixture :: proc() -> [4]Patch_Node {
     return {
-        node(0,0,"sweep",{enabled=true,pattern=dsp.sweep_start()}),
+        node(0,0,"sweep",{enabled=true,knobs={50,50,1}}),
         node(1,1,"delay",{enabled=true,knobs={25,48,40}}),
         node(2,2,"oscilloscope",{enabled=true}),
         node(3,3,"speakers",{enabled=true,knobs={72,0,0}}),
@@ -37,6 +38,7 @@ clock_and_patch :: proc(t:^testing.T) {
         c:Chip
         defer destroy_chip(&c)
         testing.expect(t,test_bake(&c,nodes[:]))
+        defer sweep.release(c.latest.steps[0].state.frame.state)
         pcm:=make([]f32,len(baseline))
         defer delete(pcm)
         for i:=0; i<len(pcm); i+=2*frames { render_chip(&c,pcm[i:min(len(pcm),i+2*frames)]) }
@@ -44,11 +46,11 @@ clock_and_patch :: proc(t:^testing.T) {
         for v,i in pcm { if v!=baseline[i] { testing.expect(t,false,"block size changed output"); break } }
         testing.expect(t,abs(pcm[800])>0.001 && abs(pcm[24800]-pcm[800]*f32(2.0/3))<0.00001)
         phase:=[1]u32{}
-        testing.expect(t,monitor(&c,0,1,phase[:])==1 && phase[0]==RATE)
+        testing.expect(t,monitor(&c,0,1,phase[:])==1 && phase[0]==100*RATE)
         bad:=nodes
         bad[1].source=3
         testing.expect(t,!test_bake(&c,bad[:]))
-        testing.expect(t,monitor(&c,0,1,phase[:])==1 && phase[0]==RATE)
+        testing.expect(t,monitor(&c,0,1,phase[:])==1 && phase[0]==100*RATE)
     }
 }
 
@@ -57,6 +59,8 @@ automate :: proc(t:^testing.T) {
     c:Chip
     defer destroy_chip(&c)
     nodes:=fixture()
+    testing.expect(t,test_bake(&c,nodes[:]))
+    defer sweep.release(c.latest.steps[0].state.frame.state)
     initial:=c.latest
     last,worst:f32
     for i in 0..<144 {
@@ -84,9 +88,17 @@ automate :: proc(t:^testing.T) {
 test_bake :: proc(c:^Chip,nodes:[]Patch_Node)->bool {
     cables:[3]patch.Cable
     for &link,i in cables {link={nodes[i+1].source-1,0,u32(i+1),0}}
-    return patch.bake(c,nodes,cables[:],{},proc(id:u32)->(s.Kernel,bool) {
+    first:=c.latest==nil
+    if !patch.bake(c,nodes,cables[:],{},proc(id:u32)->(s.Kernel,bool) {
         return ([4]s.Kernel{sweep.kernel(),delay.kernel(),scope.kernel(),speakers.kernel()})[id],true
-    })
+    }) {return false}
+    if !first {return true}
+    // The direct-kernel fixture has no cart host. Supply one note at
+    // twelve o'clock through the same asset decoder as the player.
+    data:[dsp.DOT_HEADER+16]byte
+    le.put_u32(data[dsp.DOT_HEADER:],.Little,dsp.DOT_TAG)
+    le.put_f32(data[dsp.DOT_HEADER+12:],.Little,-0.51)
+    return sweep.prepare(c.latest.steps[0].state.frame.state,data[:])
 }
 
 @(test)

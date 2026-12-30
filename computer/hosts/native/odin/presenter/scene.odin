@@ -22,6 +22,8 @@ Input :: struct {
     rgba: []byte,
     raster, size, key: [2]u32,
     feeds: []u32,
+    code:^Live_Source,
+    stock:[]d.Source_Code,
     payload: u32,
     explicit, post, present, dirty, running: bool,
     actual: [2]u32,
@@ -113,7 +115,11 @@ update :: proc(h: ^Host, pane: ^d.Pane, enc: w.CommandEncoder, input: ^Input, dp
     if input.post || len(input.rgba)>0 && !input.recording.world && !input.explicit {
         return scanout(gpu,&pane.target,input)
     }
-    when CANVAS_COMPILER { specialise(h,pane,input,layouts,repaint) }
+    when CANVAS_COMPILER {
+        specialise(h,pane,input,layouts,repaint)
+        if input.code!=nil || pane.writer!={} {patched_bento(h,pane,input)}
+        else {watch_bento(h,pane)}
+    }
     if !d.update_pane(pane,gpu,&h.programs,enc,input.recording,input.size,dpr,input.explicit,imports,
                        output=output,inputs=feeds,clear=paper,repaint=repaint,visible=visible) { return false }
     input.usage = pane.textures.pages.usage

@@ -2,10 +2,15 @@ package device
 
 import g "../graphics"
 import w "vendor:wgpu"
+import "core:time"
 
 Pane :: struct {
     canvas: Canvas,
     bank: Resources,
+    checked: time.Time,
+    modified: []time.Time,
+    writer:[2]u32,
+    revision,editing_program:u32,
     triangles: Triangles,
     geometry: Geometry,
     textures: Textures,
@@ -17,6 +22,7 @@ Pane :: struct {
 }
 
 close_pane :: proc(pane: ^Pane) {
+    delete(pane.modified)
     delete(pane.export_layout)
     delete(pane.applied_layout)
     for layout in pane.linked_layout { delete(layout) }

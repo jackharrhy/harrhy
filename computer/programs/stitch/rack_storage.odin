@@ -10,8 +10,9 @@ Audio_Link :: struct { src,dst:u32, from,to,jack,send:string }
 restored_links:[]Audio_Link
 
 link_record :: proc(src,dst,index:u32,output:u32=0) -> Audio_Link {
-    _,name:=pins.port(pin_layout(dst),index)
-    _,send:=pins.port(pins.outputs(pin_layout(src)),output)
+    kind,name:=pins.port(pin_layout(dst),index)
+    send:=pin_name(kind)
+    if kind==pins.AUDIO {_,send=pins.port(pins.outputs(pin_layout(src)),output)}
     return {src,dst,port_app(src),port_app(dst),name,send}
 }
 
@@ -25,12 +26,17 @@ reconnect_audio :: proc() {
         }
     }
     for l in restored_links {
-        if port_app(l.src)!=l.from || port_app(l.dst)!=l.to { continue }
-        send,ok_send:=pins.lookup(pins.outputs(pin_layout(l.src)),l.send)
-        if !ok_send {continue}
-        if j,ok:=pins.lookup(pin_layout(l.dst),l.jack); ok {
-            connect_pins(l.src,l.dst,pins.send(send),pins.input(pin_layout(l.dst),j))
+        legacy:=l.from=="bentopad"
+        if port_app(l.src)!=("editor" if legacy else l.from) || port_app(l.dst)!=l.to { continue }
+        j,found:=pins.lookup(pin_layout(l.dst),"shader" if legacy else l.jack)
+        if !found {continue}
+        source,_:=pins.port(pin_layout(l.dst),j)
+        if source==pins.AUDIO {
+            send,ok_send:=pins.lookup(pins.outputs(pin_layout(l.src)),l.send)
+            if !ok_send {continue}
+            source=pins.send(send)
         }
+        connect_pins(l.src,l.dst,source,pins.input(pin_layout(l.dst),j))
     }
     restored_links=nil
 }
@@ -38,7 +44,7 @@ reconnect_audio :: proc() {
 audio_records :: proc(dst:[]byte) -> int {
     at,count:=0,0
     for w in wires[:wire_count] {
-        if !pins.audio_output(w.from_pin) { continue }
+        if !pins.audio_output(w.from_pin) && w.from_pin!=pins.IMAGE && w.from_pin!=pins.BENTO { continue }
         l:=link_record(w.from_port,w.to_port,(w.to_pin-1)/16,w.from_pin/16)
         if len(dst)>0 { put(dst,at,l.src); put(dst,at+4,l.dst) }
         at+=8
@@ -50,7 +56,7 @@ audio_records :: proc(dst:[]byte) -> int {
     }
     if count==0 {
         any:=false
-        for w in wins { if w.used && audio_pane(w.port) { any=true; break } }
+        for w in wins { if w.used && (audio_pane(w.port) || pin_flags(w.port)&pins.BENTO_OUT!=0) { any=true; break } }
         if !any { return 0 }
     }
     if len(dst)>0 {

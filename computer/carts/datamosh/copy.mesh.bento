@@ -1,0 +1,9 @@
+[[stage(.Vertex)]]
+fn meshVertex(io: VertexInput) -> Pixel {
+    return {f32x4 {io.point.local.xy,0.5,1.0},io.point.uv,io.point.color,io.point.world,io.point.normal,f32x4 {0,0,0,0}};
+}
+[[stage(.Fragment)]]
+fn meshPixel(io: PixelInput) -> Color {
+    let image = [sampled; 2]f32 {io.albedo,io.material};
+    return {image.sample(io.uv,std::Level {0})};
+}

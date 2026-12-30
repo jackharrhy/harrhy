@@ -70,14 +70,14 @@ translate :: proc(i: ^Input, e: ^sdl.Event, scale: f32) -> Event {
             if k.down && !k.repeat { return {kind=.Fullscreen} }
             return {}
         }
-        if k.down && !k.repeat && i.modifiers == shortcut && (code == 9 || code == 10 || code == 25 || code == 26) {
+        if k.down && !k.repeat && i.modifiers == shortcut && (code == 10 || code == 25 || code == 26) {
             return {kind=.Edit,code=code}
         }
         if !i.keys[code] && (!k.down || k.repeat) { return {} }
         i.keys[code] = k.down
         return {kind=.Key,code=code,state=2 if k.repeat else u32(k.down),mods=i.modifiers}
     case .TEXT_INPUT:
-        if !i.relative && i.modifiers & 14 == 0 && e.text.text != nil { return {kind=.Text,text=e.text.text} }
+        if !i.relative && i.modifiers & 10 == 0 && e.text.text != nil { return {kind=.Text,text=e.text.text} }
     case .MOUSE_MOTION:
         if i.relative { return {kind=.Motion,delta={e.motion.xrel,e.motion.yrel},code=i.buttons} }
         return pointer(i,{e.motion.x*scale,e.motion.y*scale},0)

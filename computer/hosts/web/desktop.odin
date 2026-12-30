@@ -24,6 +24,7 @@ desktop :: proc(root,out:string, ids:[]string) -> string {
         apps:[]Entry,
     }
     boot := Boot{apps=make([]Entry,len(ids))}
+    app_dir:=os.get_env("COMPUTER_DESKTOP_APPS",context.temp_allocator)
     seen := make(map[string]bool)
     for i in -1..<len(ids) {
         name := "stitch.wasm"
@@ -32,7 +33,9 @@ desktop :: proc(root,out:string, ids:[]string) -> string {
             seen[ids[i]]=true
             name=fmt.aprintf("apps/%s.wasm",ids[i])
         }
-        data,err:=os.read_entire_file(fmt.aprintf("%s/hosts/web/%s",root,name),context.allocator)
+        source:=fmt.aprintf("%s/hosts/web/%s",root,name)
+        if i>=0 && app_dir!="" { source=fmt.aprintf("%s/%s.wasm",app_dir,ids[i]) }
+        data,err:=os.read_entire_file(source,context.allocator)
         if err!=nil { return fmt.aprintf("cannot load %s",name) }
         if !assets.write_source(fmt.aprintf("%s/%s",out,name),data) { return fmt.aprintf("cannot publish %s",name) }
         digest:=assets.digest(data)

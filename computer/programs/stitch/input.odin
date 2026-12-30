@@ -1,5 +1,7 @@
 package stitch
 
+import "computer:pins"
+
 FE_MOD_SHIFT :: 1
 FE_MOD_CTRL :: 2
 FE_MOD_ALT :: 4
@@ -458,7 +460,7 @@ handle_key :: proc(code, state, mods: u32) {
     }
     if state == 1 {
         if command && code == 14 { open_or_focus_run(); return }
-        if code == 41 && dismiss() { return }
+        if code == 41 && !(solo_active && pin_flags(focused_port)&pins.BENTO_OUT!=0) && dismiss() { return }
         wants_keys := false
         if stage_b && focused_port < u32(len(wins)) && wins[focused_port].used {
             idx := wins[focused_port].app_idx

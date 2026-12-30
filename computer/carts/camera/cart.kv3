@@ -1,0 +1,12 @@
+// fbag format:cart version:1
+{
+    id = "camera"
+    title = "Camera"
+    summary = "Click to toggle webcam or test card. Red means live, amber means waiting."
+    category = "workbench"
+    flags = "movable,image_out"
+    default_w = 400 default_h = 225
+    entry = "main.odin"
+    uses = ["host.input","host.files","host.mesh","host.mesh.sampler","host.gpu.program","host.gpu.formats"]
+    sources = ["main.odin", "camera.mesh.bento"]
+}

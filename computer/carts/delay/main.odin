@@ -11,7 +11,9 @@ p:panel.Panel
 @(export)
 fe_cart_init :: proc "c"(h:fe.Host) -> fe.Error {
     context=fe.guest_context()
-    return panel.init(&p,h,{enabled=true,knobs={25,48,40}})
+    return panel.init(&p,h,{enabled=true,knobs={25,48,40}},{
+        0xffb8cddc,0xff282324,0xff1f45a1,0xff96a6b8,.Mono,
+    })
 }
 
 @(export)
@@ -40,9 +42,21 @@ frame :: proc "contextless"(h:fe.Host,rx:[^]u8,n,dt:u32,r:draw.Ring) -> fe.Error
     return panel.frame(&p,h,rx,n,r,press,paint)
 }
 
-press :: proc(at:panel.Point) { panel.select(&p,at,3,(p.size.y-42)*0.5) }
+layout :: proc() -> [3]panel.Dial {
+    w:=p.size.x
+    y:=(p.size.y-38)*0.5
+    r:=max(4,min(w/8,y-34))
+    return {{{w*0.20,y},r,"TIME"},{{w*0.56,y},r*0.74,"FEEDBACK"},{{w*0.85,y},r*0.52,"MIX"}}
+}
+press :: proc(at:panel.Point) {
+    if at.y>=p.size.y-42 { p.controls.enabled=!p.controls.enabled;return }
+    d:=layout()
+    panel.grab(&p,at,d[:])
+}
 paint :: proc(b:v.Canvas) {
-    panel.dials(&p,b,[]string{"Time","Feedback","Mix"},(p.size.y-42)*0.5,scale)
+    d:=layout()
+    v.rect(b,0,0,p.size.x,5,p.style.accent)
+    panel.paint_dials(&p,b,d[:],scale)
     panel.button(&p,b,"Bypass","Enable")
 }
 

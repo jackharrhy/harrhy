@@ -215,7 +215,10 @@ handle :: proc(player:^Player,event:platform.Event,cost:u64) -> string {
             if event.code==25 && window.paste && sdl.TextInputActive(window.native) {
                 bytes := sdl.GetClipboardText()
                 if bytes!=nil {
+                    // Bracket the entire paste, including when it spans several RX ticks.
+                    append(&player.controls.events,w.Event(w.Key{25,1,2}))
                     text(&player.controls,string(cstring(bytes)))
+                    append(&player.controls.events,w.Event(w.Key{25,0,2}))
                     sdl.free(bytes)
                 }
             }

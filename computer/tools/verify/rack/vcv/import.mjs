@@ -34,7 +34,7 @@ const desc=modules.map(m=>{
 const position=[[4,1],[5,1],[0,0],[4,0],[6,0],[3,0],[3,1],[3,2],[1,3],[1,1],[4,3],[0,2],[1,2],[6,2],[3,3]]
 if(modules.length!==position.length || ids.size!==modules.length) throw Error("Expected Rack starter patch")
 const nodes=[],carts=[],list=[]
-const template=readFileSync("carts/delay/main.odin","utf8")
+const template=readFileSync("carts/speakers/main.odin","utf8")
 for(const [i,m] of modules.entries()){
   const [kind,ins,outs,params]=desc[i]
   const [x,y]=position[i]
@@ -77,9 +77,9 @@ for(const [i,m] of modules.entries()){
   const knobs=[...defaults,0,0,0].slice(0,3)
   const controls=indices.length?`panel.dials(&p,b,[]string{${labels.map(x=>JSON.stringify(x))}},(p.size.y-42)*0.5)`:
     `panel.label(&p,b,{p.size.x/2,(p.size.y-42)/2},"White noise")`
-  const ui=template.slice(0,template.indexOf("press ::")).replace("package delay","package "+id)
-    .replace("enabled=true,knobs={25,48,40}",`enabled=true,knobs={${knobs}}`)
-  const keys=readFileSync("tools/verify/rack/vcv/keys.odin.inc","utf8")
+  const ui=template.slice(0,template.indexOf("press ::")).replace("package speakers","package "+id)
+    .replace("enabled=true,knobs={55,0,0}",`enabled=true,knobs={${knobs}}`)
+  const keys=readFileSync("tools/verify/rack/vcv/keys.odin.tmpl","utf8")
   writeFileSync(dir+"/main.odin",keyboard?ui.replace("r,press,paint)","r,press,paint,refresh)")+keys:ui+`press :: proc(at:panel.Point) {panel.select(&p,at,${indices.length},(p.size.y-42)*0.5)}
 paint :: proc(b:v.Canvas) {
     ${controls}

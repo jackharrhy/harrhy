@@ -1,6 +1,7 @@
 package main
 
 import "base:runtime"
+import "../../../core/shaders/bento"
 import "../../../engine/fields"
 import "../../../sdk/odin/pins"
 
@@ -22,4 +23,14 @@ compile_field :: proc "c"(target: u32, a, b, saved: [^]pins.Row, na, nb, ns: u32
     if why != "" { code = why }
     result^ = {u32(uintptr(raw_data(code))), u32(len(code))}
     return u32(why == "")
+}
+
+@(export)
+compile_mesh :: proc "c"(source:[^]byte,n:u32,result:^[2]u32)->u32 {
+    context=runtime.default_context()
+    seed:bento.Seed
+    _,code,why:=bento.cart(&seed,"live.mesh.bento",string(source[:n]))
+    if why!="" {code=why}
+    result^={u32(uintptr(raw_data(code))),u32(len(code))}
+    return u32(why=="")
 }

@@ -13,6 +13,8 @@ PROBE :: 2
 AUDIO :: 3
 SPEAKER :: 4
 IMAGE :: 5
+BENTO :: 7
+BENTO_OUT :: 1 << 22
 MASK :: 10
 MATERIAL :: 15
 
@@ -22,11 +24,12 @@ IMAGE_OUT :: 1 << 8
 MASK_OUT :: 1 << 9
 MATERIAL_OUT :: 1 << 18
 
-Kind :: enum { Invalid, Probe, Audio, Image, Mask, Material }
+Kind :: enum { Invalid, Probe, Audio, Image, Bento, Mask, Material }
 
 output :: proc(flags: u32) -> u32 {
-	switch flags & (IMAGE_OUT | MASK_OUT | MATERIAL_OUT | AUDIO_OUT) {
-	case AUDIO_OUT: return AUDIO
+	if flags&AUDIO_OUT!=0 {return AUDIO}
+	switch flags & (IMAGE_OUT | MASK_OUT | MATERIAL_OUT | BENTO_OUT) {
+	case BENTO_OUT: return BENTO
 	case IMAGE_OUT: return IMAGE
 	case MATERIAL_OUT: return MATERIAL
 	case MASK_OUT: return MASK
@@ -39,7 +42,7 @@ output :: proc(flags: u32) -> u32 {
 key :: proc(source, index: u32) -> u32 {
 	if index >= 1<<28 { return 0 }
 	switch source {
-	case AUDIO, IMAGE, MASK, MATERIAL: return index*16+source+1
+	case AUDIO, IMAGE, BENTO, MASK, MATERIAL: return index*16+source+1
 	}
 	return 0
 }
@@ -66,6 +69,7 @@ kind :: proc(source, sink: u32) -> Kind {
 		switch source {
 		case AUDIO: return .Audio
 		case IMAGE: return .Image
+		case BENTO: return .Bento
 		case MASK: return .Mask
 		case MATERIAL: return .Material
 		}
@@ -93,6 +97,7 @@ port :: proc(layout: string, index: u32) -> (source:u32, name:string) {
 			switch tag {
 			case "audio": return AUDIO,label
 			case "image": return IMAGE,label
+			case "bento": return BENTO,label
 			case "mask": return MASK,label
 			case "material": return MATERIAL,label
 			case "probe": return TAP,label
@@ -121,8 +126,13 @@ input :: proc(layout: string, index: u32) -> u32 {
 	return key(source,index)
 }
 
+provides :: proc(flags,src:u32)->bool {
+    if audio_output(src) {return flags&AUDIO_OUT!=0}
+    return src!=0 && src==output(flags &~ AUDIO_OUT)
+}
+
 matches :: proc(flags: u32, layout:string, src,dst: u32, src_layout:string="") -> bool {
 	index,valid := sampler(src,dst)
 	if audio_output(src) && src/16>=count(outputs(src_layout)) {return false}
-	return valid && output(flags)==(AUDIO if audio_output(src) else src) && input(layout,index)==dst
+	return valid && provides(flags,src) && input(layout,index)==dst
 }

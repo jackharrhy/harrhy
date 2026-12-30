@@ -58,13 +58,14 @@ output_pin :: proc(port: u32) -> u32 {
 
 is_output :: proc(p,pin:u32) -> bool {
     key:=output_pin(p)
-    return key==pin || key==pins.AUDIO && pins.audio_output(pin)
+    return key==pin || pins.provides(pin_flags(p),pin)
 }
 
 pin_name :: proc(pin: u32) -> string {
     if pins.audio_output(pin) {return "AUDIO"}
     switch pin {
     case pins.IMAGE: return "IMAGE"
+    case pins.BENTO: return "BENTO"
     case pins.MATERIAL: return "MATERIAL"
     case pins.MASK: return "MASK"
     }
@@ -73,7 +74,13 @@ pin_name :: proc(pin: u32) -> string {
 
 pin_y :: proc(w: ^Window, pin: u32) -> f32 {
     layout:=pin_layout(w.port)
-    if pins.audio_output(pin) {layout=pins.outputs(layout)}
+    if pins.audio_output(pin) || pin==pins.IMAGE || pin==pins.BENTO {
+        flags:=pin_flags(w.port)
+        sends:=pins.count(pins.outputs(layout)) if flags&pins.AUDIO_OUT!=0 else 0
+        count:=sends+u32(flags&(pins.IMAGE_OUT|pins.BENTO_OUT)!=0)
+        index:=pin/16 if pins.audio_output(pin) else sends
+        return w.card_y+w.card_h*f32(index+1)/f32(count+1)
+    }
     if pin==pins.PROBE || pin==0 { return w.card_y+w.card_h*0.5 }
     index:=(pin-1)/16
     return w.card_y+w.card_h*f32(index+1)/f32(pins.count(layout)+1)
@@ -177,6 +184,17 @@ wire_add :: proc(src, pin, dst, sink: u32) {
     if stage_b && !queue_ctl(src, STITCH_CTL_WIRE_ADD, wire_handle(src), pin, dst, sink) { return }
     // A host publishing /sys/wires.bin decides admission. Wait for the record.
     if have_host_wires { return }
+    // A document follows one receiver. Mirror the host's atomic replug
+    // on desktops without a published wire table.
+    if pin==pins.BENTO {
+        for w,i in wires[:wire_count] {
+            if w.from_port==src && w.from_pin==pin {
+                wires[i]={src,pin,dst,sink,socket}
+                dirty=true
+                return
+            }
+        }
+    }
     wires[wire_count] = {src,pin,dst,sink,socket}
     wire_count += 1
     dirty = true

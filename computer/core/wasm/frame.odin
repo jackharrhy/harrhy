@@ -42,7 +42,12 @@ push :: proc(s: ^Session, event: Event) -> i32 {
 	case Text:
 		text := ev.bytes
 		if ev.count > len(text) || !stage_write(s,s.stage,text[:ev.count]) { return INVALID }
-		return i32(call(s,v,"rx_push_text",0,seq,0,ev.count,cap))
+        // HID text is printable only. Multiline clipboard chunks use the
+        // existing UTF-8 paste intent on both sides of a pane route.
+        for b in text[:ev.count] {
+            if b<32 || b==127 {return i32(call(s,v,"rx_push_intent",0,seq,1,0,ev.count,cap))}
+        }
+        return i32(call(s,v,"rx_push_text",0,seq,0,ev.count,cap))
 	case Pointer:
 		if len(s.native.reservation) != 0 {
             return i32(call(s,v,"rx_push_ptr",0,seq,transmute(u32)ev.pos.x,transmute(u32)ev.pos.y,

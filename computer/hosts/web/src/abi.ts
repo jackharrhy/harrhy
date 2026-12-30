@@ -692,6 +692,7 @@ export interface FieldsExports {
   "memory": WebAssembly.Memory;
   "_initialize"(): void;
   "compile_field"(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number, a6: number, a7: number): number;
+  "compile_mesh"(a0: number, a1: number, a2: number): number;
   "malloc"(a0: number): number;
 }
 

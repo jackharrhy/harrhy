@@ -8,6 +8,7 @@ import "core:strings"
 import a "../../../../core/assets"
 import w "../../../../core/wasm"
 import "../instruments"
+import sdl "vendor:sdl3"
 import "../platform"
 import p "../presenter"
 
@@ -77,8 +78,14 @@ tick_stitch :: proc(app:^Player,d:^Desktop,view:platform.Viewport,cost:u64) -> s
     sz:=p.logical(view)
     viewport(c,{sz.x,sz.y,view.dpr})
     c.modifiers=app.controls.modifiers
+    editor:=d.rack.focus<u32(len(d.slots)) && d.slots[d.rack.focus].pins&a.KEYS!=0
     for ev in app.controls.events {
-        if k,ok:=ev.(w.Key); ok && instruments.key(d.rack.sound,k.code,k.state,k.mods) { continue }
+        if k,ok:=ev.(w.Key); ok && (!editor || k.state==0) {
+            if instruments.key(d.rack.sound,k.code,k.state,k.mods) && !editor {continue}
+        }
+        if k,ok:=ev.(w.Key); ok && editor && d.audible && k.state==1 && k.mods&10!=0 && (k.code==6 || k.code==27) {
+            d.panes[d.rack.focus].copy_until=sdl.GetTicks()+1000
+        }
         append(&c.events,ev)
     }
     clear(&app.controls.events)

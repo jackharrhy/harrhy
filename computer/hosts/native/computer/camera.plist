@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>computer.harrhy.stitch</string>
+    <key>CFBundleName</key><string>Stitch</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Send video to the Camera cart and connected image cables until you switch it off.</string>
+</dict>
+</plist>

@@ -3,7 +3,19 @@ package stitch
 import "computer:pins"
 
 HIT_RACK :: 86
-rack,vcv_plan,song_plan:Plan
+Preset :: struct {
+    route,scene:string,
+    plan:Plan,
+}
+rack_presets:[]Preset
+rack:Plan
+
+select_preset :: proc(path:string) -> bool {
+    for preset in rack_presets {
+        if path==preset.route { rack=preset.plan; return true }
+    }
+    return false
+}
 rack_requested:bool
 rack_loaded:bool
 

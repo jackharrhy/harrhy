@@ -94,11 +94,11 @@ draw_bar_controls :: proc(b: v.Canvas, t: ^v.Theme, right,y: f32) -> f32 {
 draw_tabs :: proc(b: v.Canvas, t: ^v.Theme, left,right: f32, count: u32) {
     h := f32(t.bar_h)
     x := left
+    width := clamp((right-left)/max(1,f32(count))-4,28,140)
     for &w, i in wins {
         if !w.used { continue }
-        if x+68 > right { break }
+        if x+width > right+0.1 { break }
         p := u32(i)
-        width := clamp((right-x-12)/max(1,f32(count)),76,140)
         focused := p == focused_port
         if focused {
             v.rect(b,x,3,width,h-6,t.bg_surface)
@@ -107,8 +107,12 @@ draw_tabs :: proc(b: v.Canvas, t: ^v.Theme, left,right: f32, count: u32) {
             v.rect(b,x,3,width,h-6,t.bg_control)
         }
         if w.paused { v.rect(b,x+6,h*0.5-2.5,5,5,t.signal_warn) }
-        text_clip(b,focused ? .Bold : .UI,10.5,x+(w.paused ? 15 : 8),h*0.65,
-               width-(w.paused ? 20 : 14),window_title(&w),focused ? t.ink_primary : t.ink_secondary)
+        title:=window_title(&w)
+        face:=v.Face.Bold if focused else v.Face.UI
+        room:=width-(20 if w.paused else 10)
+        size:=min(10.5,room/max(1,v.measure(&fonts,face,1,title)))
+        v.text(b,&fonts,face,max(9,size),x+(15 if w.paused else 5),h*0.65,room,title,
+               t.ink_primary if focused else t.ink_secondary)
         push_hit(HIT_TASK_WIN,x,2,x+width,h-2,p)
         x += width+4
     }

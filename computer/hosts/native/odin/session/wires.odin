@@ -89,7 +89,9 @@ change_slice :: proc(slots: []Slot, t: ^Table, c: Change) -> Changed {
 		same := w.src_port == c.src && w.src_pin == c.output
 		remove := false
 		switch c.op {
-		case .Prune, .Connect: remove = !current(slots,w)
+		case .Prune, .Connect:
+            // One editor follows one target. Repatching moves the document cable.
+            remove = !current(slots,w) || c.op==.Connect && c.output==pins.BENTO && same && !dest
 		case .Disconnect: remove = dest && same
 		case .Unplug: remove = dest && i32(w.socket) == c.socket
 		case .Remove: remove = w.src_port == c.src || w.dst_port == c.src

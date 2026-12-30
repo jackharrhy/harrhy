@@ -60,7 +60,8 @@ describe_application :: proc(cart: []byte) -> (app: Description, why: string) {
 					case "keys": info.flags |= KEYS
 					case "contain": info.flags |= CONTAIN
 					case "theme": info.flags |= THEME
-					case "image_out": info.flags |= 1 << 8
+					case "bento_out": info.flags |= 1 << 22
+                    case "image_out": info.flags |= 1 << 8
 					case "mask_out": info.flags |= 1 << 9
 					case:
 						tag,sep,name:=strings.partition(flag,":")
@@ -71,7 +72,7 @@ describe_application :: proc(cart: []byte) -> (app: Description, why: string) {
 							payload=u32(id)
 							info.flags|=1<<18
 						} else {
-							if name=="" || (tag!="send" && tag!="audio" && tag!="image" && tag!="material" && tag!="mask" && tag!="probe") { return {},"invalid input" }
+							if name=="" || (tag!="send" && tag!="bento" && tag!="audio" && tag!="image" && tag!="material" && tag!="mask" && tag!="probe") { return {},"invalid input" }
 							key := flag if tag=="send" else name
 							if names[key] { return {},"duplicate input" }
 							for ch in name {

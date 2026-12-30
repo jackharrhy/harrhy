@@ -31,8 +31,8 @@ run(driver, "bake", "target/tools");
 run(driver, "sdk", "target/sdk");
 if (job !== "tools") {
   run(driver, "firmware", "hosts/web");
-  const rack = ["sweep", "delay", "oscilloscope", "speakers", "song"];
-  const apps = ["adder", "displays", "finish", ...rack];
+  const rack = ["sweep", "delay", "oscilloscope", "speakers", "song", "prism"];
+  const apps = ["adder", "displays", "finish", ...rack, "camera", "datamosh", "crt", "editor", "booth"];
   const sources=apps.map(id=>"carts/"+id);
   if (job === "desktop") {
     node("tools/build/dsp.mjs", ...rack.map(id => "carts/" + id));

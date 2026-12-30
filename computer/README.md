@@ -52,7 +52,7 @@ mixed and fully portable startup in an isolated copy of the build.
 
 ## Stitch audio racks
 
-The desktop build includes Sweep, Delay, Oscilloscope and Speakers. Each
+The desktop build includes Sweep, Delay, Oscilloscope, Prism and Speakers. Each
 cartridge supplies its own DSP module. The native and browser hosts both run
 the patch on the Odin chip at 48 kHz, independently of redraws.
 
@@ -60,6 +60,20 @@ From `computer/`, open the four-panel rack with a separate local profile.
 
 ```sh
 env COMPUTER_STITCH_PROFILE="$PWD/target/desktop/sweep.json" target/desktop/player --boot tools/verify/rack/sweep.kv3
+```
+
+Press **Play** in Sweep. Click anywhere in the circle to add a note, drag
+a dot to move it or click one to erase it. Angle sets time and distance from
+the centre sets pitch. The rings are guides. Rate and Tail control
+speed and decay. Scatter preserves the note count. Clear changes to Undo.
+Click the Oscilloscope plot to switch between stereo traces and the spectrum.
+
+For a shader instead of the scope, open the Prism preset with its own profile.
+Click Prism to switch between Orbit and Ridge. Drag across the picture to
+change the shader controls. Both monitors pass the original audio downstream.
+
+```sh
+env COMPUTER_STITCH_PROFILE="$PWD/target/desktop/prism.json" target/desktop/player --boot tools/verify/rack/prism.kv3
 ```
 
 To test the VCV Rack starter, provide the template at build time. This
@@ -97,11 +111,93 @@ used by the verification scripts.
 node --input-type=module -e 'import {serve} from "./hosts/web/scripts/serve.ts"; import {createServer} from "node:http"; createServer(serve("target/desktop/play")).listen(8090,"127.0.0.1")'
 ```
 
-Open [Sweep](http://127.0.0.1:8090/?profile=sweep#canvas=rack) or
+Open [Playground](http://127.0.0.1:8090/?profile=playground#canvas=playground),
+[Sweep](http://127.0.0.1:8090/?profile=sweep#canvas=rack),
+[Prism](http://127.0.0.1:8090/?profile=prism#canvas=prism) or
 [the starter](http://127.0.0.1:8090/?profile=starter#canvas=vcv).
 Use a new profile name for a fresh patch. Local rack profiles save wiring,
-layout and audio panel controls. Device preferences stay on the host.
+layout, Sweep points and panel controls. Device preferences stay on the host.
 The browser keeps named profiles in local storage for that origin.
+
+### Editor and live shaders in Stitch
+
+Build with `node build.ts desktop` from `computer/` and open the live canvas.
+
+```sh
+env COMPUTER_STITCH_PROFILE="$PWD/target/desktop/live.json" target/desktop/player --boot tools/verify/rack/live.kv3
+```
+
+In the browser open [Live Bento](http://127.0.0.1:8090/?profile=live#canvas=live).
+The starter patch connects Sweep → Delay → Prism → Speakers. Click **Play**
+on Sweep to start it. Prism also sends its image to DataMosh → CRT. The
+video stays on the GPU. The violet cable connects **Editor** to one target.
+Click Prism to switch between Orbit and Ridge. Drag the violet output
+from Editor onto the violet input on DataMosh or CRT to edit that effect.
+Each connection opens the selected program's original source on first use.
+Click a cable label to unplug. Moving or unplugging restores the previous
+target's stock shader and keeps your draft in Editor.
+
+- Try changing `r-0.54` to `r-0.32` in Orbit or `y*17.0` to `y*7.0` in
+  Ridge. After a short pause the new shader appears downstream. **Run**
+  or Cmd/Ctrl+Enter retries immediately. A syntax error leaves the last
+  working program visible. **Reset** reads the original from the cart.
+- Click the filename to cycle through open documents, including a plain
+  scratch buffer. Click **Text** or **Bento** to change highlighting.
+  Only the linked document can update the receiver. The Stitch profile
+  stores buffers, highlighting, Vim preference and cables. Edits never
+  overwrite the receiver's packaged files.
+- Drag or Shift+arrow to select. Cmd/Ctrl+A selects all. Use Cmd/Ctrl+C,
+  X and V for the clipboard. Copy and cut require a local keyboard gesture.
+  Browser permissions apply. The existing host clipboard command accepts
+  up to 256 KiB. Larger selections stay available in the Vim register.
+- Cmd/Ctrl+Z undoes a group of edits, Cmd/Ctrl+Shift+Z redoes it. Each
+  open document owns a growing session history of changed spans. New edits
+  after undo discard that document's redo branch. Reopening a saved profile
+  restores text and preferences, leaving session history behind.
+- Find with Cmd/Ctrl+F and use up/down to move between matches. Navigation
+  uses UTF-8 grapheme boundaries. Non-ASCII glyphs use the bitmap data
+  [packaged from GNU Unifont](sdk/odin/vector/unicode/OFL.txt). This is a
+  fixed-cell renderer without bidirectional layout or contextual shaping.
+- Click **Vim** for modal keys. Move with `hjkl`, `w`, `W`, `e`, `b`, `B`,
+  `0`, `^`, `$`, `gg` or `G`. Search with `/bend`, Enter and `n` or `N`.
+  Use `i`, `a`, `o` and Escape to edit. Try `v` or `V` to select, `2dd`,
+  `3w`, `dw`, `cw`, `yy`, `p`, `x`, `J`, `D`, `C`, `u` or Ctrl+R. Use
+  `:w` to retry compilation. Vim mode implements a subset of Vim.
+
+A local cart opts in with a `bento:shader` input and packaged
+`src/*.mesh.bento` files. BNT1 parameter 1 selects the one-based program
+slot and defaults to the first. The host mounts just its qualified name
+and source at `/mnt/pin/name` and `/mnt/pin/source` in the `bento_out` cart.
+BNT1 parameter 0 publishes a ready shader revision and parameter 2 signals
+a document checkpoint, including scratch edits. The FGS1 byte array stores
+the active buffer first. Each record has length-prefixed text, a
+length-prefixed qualified name and flags, using little-endian u32 words for
+lengths and flags. Both hosts check the name before replacing the selected
+program and return diagnostics at `/mnt/pin/bento`.
+
+For the separate camera preset use `tools/verify/rack/playground.kv3` or
+`#canvas=playground` with a different profile. File watching remains an
+optional developer tool for unpatched programs.
+
+The lower row contains three separate video carts. **Camera** starts on a
+moving test pattern. Click its picture to request the default webcam, then
+click again to release it. Amber means waiting or unavailable and red means
+live. Opening a saved layout never restores a camera request. On the web
+use HTTPS or localhost. Camera input targets 320 × 180 at 30 fps. The carts
+exchange GPU images. Only the camera source stages pixels through the guest.
+
+**DataMosh** uses motion from a block comparison with the previous output
+to displace and blend history. Drag horizontally for feedback and vertically
+for block density. **CRT** maps the same gesture to RGB spread and curvature.
+Click either effect to bypass it. Drag image cables to change the order.
+
+The player supplies elapsed seconds, aspect ratio and normalized drag X/Y
+in `io.root.args`. Sample `io.albedo` at y = 0.5. Red carries the spectrum
+(low to high, −80 to 0 dB), green and blue the latest stereo waveform
+centered at 0.5, and alpha the peak envelope. The monitor captures 2048
+stereo samples at 48 kHz. The visual cart computes the FFT at display rate
+and uploads one 64-pixel row per frame. Other carts can reuse
+`monitor.kernel` and `visualizer.upload` without changing Stitch.
 
 With the starter built and Chrome installed, run the following from
 `computer/`. The first test rewires a cable, reloads Chrome and compares the
@@ -118,6 +214,27 @@ target/rack/compare production
 
 See the [native execution study](tools/verify/rack/README.md) for timing,
 live edits, voice retention and the trust boundary.
+
+### Screening room
+
+Open [Screening room](http://127.0.0.1:8090/?profile=screening#canvas=screening)
+or use the native desktop from `computer/`.
+
+```fish
+env COMPUTER_STITCH_PROFILE="$PWD/target/desktop/screening.json" target/desktop/player --boot tools/verify/rack/screening.kv3
+```
+
+The [screening patch](carts/stitch/screening.kv3) is a standalone Stitch
+canvas. Its 3D room is a cart with two GPU image inputs. Click **Play** on
+Sweep to run its editable sequence through Delay, Prism, Oscilloscope and
+Speakers. Prism feeds CRT and the room's **stage** screen. Camera feeds
+DataMosh and the **preview** monitor. Click Camera to request or release
+the webcam. The test pattern works with no camera permission. Swap the
+cyan leads to put the camera on the projection wall.
+
+Click the room, then **Solo** to fill the window. Walk with WASD, drag to
+look and press R to reset. Click **Solo** again to patch the violet Editor
+lead into Prism, CRT, DataMosh or the room's own shader input.
 
 ## Compile a tracker song
 

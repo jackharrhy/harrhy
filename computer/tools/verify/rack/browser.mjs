@@ -3,7 +3,7 @@ import {chromium} from '../../../hosts/web/node_modules/playwright-core/index.mj
 import {createServer} from 'node:http'
 import {serve} from '../../../hosts/web/scripts/serve.ts'
 import {resolve} from 'node:path'
-import {writeFileSync,mkdirSync} from 'node:fs'
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
 const server=createServer(serve(resolve(process.argv[2]??'target/desktop/play')))
@@ -14,10 +14,12 @@ let browser
 async function verify(){
 try {
   const channel=process.env.COMPUTER_BROWSER_CHANNEL || 'chrome'
-  browser=await chromium.launch({channel,headless:true})
+  browser=await chromium.launch({channel,headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']})
   console.log(channel,browser.version())
   const coreMidi=process.argv.includes("--core-midi")
   const page=await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:2})
+  const logs=[]
+  page.on('console',m=>logs.push(m.text()))
   page.on('response',r=>{if(r.status()>=400) console.log(r.status(),r.url())})
   page.on('pageerror',e=>console.log(e.message.slice(0,160)))
   page.on('console',m=>{if(['error','warning'].includes(m.type()) || m.text().includes('DSP lanes'))console.log(m.text().slice(0,180))})
@@ -27,13 +29,19 @@ try {
     // Loop a fake input through the actual Web MIDI message handler.
     window.midiDevice={}
     if(!real) Object.defineProperty(navigator,"requestMIDIAccess",{configurable:true,value:async()=>({inputs:new Map([["fixture",window.midiDevice]])})})
+    const camera=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia=async options=>{
+      const stream=await camera(options)
+      if(options.video) window.track=stream.getVideoTracks()[0]
+      return stream
+    }
     const send=MessagePort.prototype.postMessage
     MessagePort.prototype.postMessage=function(msg,...args){
       if(msg?.type==="chip" && window.observe){
         window.chipPort=this
         this.addEventListener("message",window.observe)
       }
-      if(msg?.type==="patch" && (msg.nodes?.length===150 || msg.nodes?.length===30)) window.patch=msg
+      if(msg?.type==="patch" && msg.nodes?.length) window.patch=msg
       if(msg?.type==="monitor" && window.raw) {msg.pressure=0;msg.adaptive=false}
       return send.call(this,msg,...args)
     }
@@ -61,6 +69,15 @@ try {
   const devices=process.argv.includes('--devices') ? await import('./verify/devices.mjs') : null
   if(devices) await page.addInitScript(devices.endpoints)
   const song=process.argv.includes('--song')
+  const screening=process.argv.includes('--screening')
+  const editor=process.argv.includes('--editor')
+  const live=editor || process.argv.includes('--live')
+  if(editor) await page.addInitScript(()=>{
+    // Observe the browser request without overwriting the user's clipboard.
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}})
+  })
+  const playground=process.argv.includes('--playground')
+  const prism=process.argv.includes('--prism')
   const vcv=process.argv.includes('--vcv')
   const serial=process.argv.includes('--serial')
   if(serial) await page.route('**/*',async route=>{
@@ -71,11 +88,246 @@ try {
     delete headers['cross-origin-opener-policy']
     await route.fulfill({response,headers})
   })
-  await page.goto('http://127.0.0.1:'+server.address().port+'/?profile=verification#canvas='+(song?'song':vcv?'vcv':'rack'))
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?profile=verification#canvas='+(screening?'screening':song?'song':vcv?'vcv':live?'live':playground?'playground':prism?'prism':'rack'))
   assert.equal(await page.evaluate(()=>crossOriginIsolated),!serial)
   const shot=async name=>page.screenshot({path:resolve('target/rack/'+(serial?'serial-':'')+name+'.png')})
+  const visualMode=mode=>page.waitForFunction(mode=>{
+    const n=window.patch?.nodes
+    return n?.length===40 && n[20]===2 && (n[26]>>>16)===mode
+  },mode,{timeout:4000})
   try {
-    if(song){
+    if(screening) {
+      await page.waitForFunction(()=>window.__fbStitchDebug?.wires.length===9,null,{timeout:12000})
+      await page.waitForTimeout(1100)
+      await page.mouse.click(69,266)
+      await page.waitForFunction(()=>window.level?.()>.01,null,{timeout:5500})
+      await shot('screening')
+      await page.mouse.click(120,668)
+      await page.waitForFunction(()=>window.track?.readyState==='live',null,{timeout:4500})
+      await page.waitForTimeout(600)
+      await shot('screening-input')
+      await page.mouse.click(120,668)
+      await page.waitForFunction(()=>window.track?.readyState==='ended',null,{timeout:4500})
+      await page.mouse.click(1035,448)
+      await page.mouse.click(1080,15)
+      await page.waitForTimeout(900)
+      await shot('screening-solo')
+      await page.keyboard.down('d')
+      await page.waitForTimeout(450)
+      await page.keyboard.up('d')
+      await page.mouse.move(640,412)
+      await page.mouse.down()
+      await page.mouse.move(590,423,{steps:8})
+      await page.mouse.up()
+      await page.waitForTimeout(450)
+      await shot('screening-walk')
+      console.log('Screening',await page.evaluate(()=>window.__fbStitchDebug.slots.map(s=>s.appId)))
+      return
+    }
+    if(live){
+      const connected=()=>page.waitForFunction(()=>window.__fbStitchDebug?.wires.length===6,null,{timeout:8000})
+      const patched=async (label,src)=>{
+        await page.waitForFunction(({label,src})=>{
+          const key=Object.keys(localStorage).find(k=>k.startsWith('computer/rack/'))
+          const panel=key && JSON.parse(localStorage.getItem(key)).panels.find(p=>p.id==='editor')
+          if(!panel) return false
+          const bytes=new Uint8Array(panel.state), view=new DataView(bytes.buffer)
+          const n=view.getUint32(72,true), k=view.getUint32(76+n,true)
+          return new TextDecoder().decode(bytes.slice(80+n,80+n+k))===label &&
+            new TextDecoder().decode(bytes.slice(76,76+n))===src
+        },{label,src},{timeout:4300})
+        console.log('Verified editor source',label,src.length)
+      }
+      const load=label=>readFileSync('carts/'+label,'utf8')
+      const orbit='prism/orbit.mesh.bento',ridge='prism/ridge.mesh.bento'
+      const mosh='datamosh/datamosh.mesh.bento',crt='crt/crt.mesh.bento'
+      const paste=async source=>{
+        await page.mouse.click(186,540)
+        await page.waitForFunction(()=>window.__fbStitchDebug?.audioFocusPort===4,null,{timeout:2500})
+        await page.keyboard.press('Control+a')
+        await page.evaluate(source=>{
+          const clipboardData=new DataTransfer()
+          clipboardData.setData('text/plain',source)
+          window.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true}))
+        },source)
+      }
+      const plug=async (port,x,y)=>{
+        await page.mouse.move(560,566)
+        await page.mouse.down()
+        await page.mouse.move(x,y,{steps:20})
+        await page.waitForTimeout(120)
+        await page.mouse.up()
+        await page.waitForFunction(port=>{
+          const cables=window.__fbStitchDebug?.wires.filter(w=>w.srcPin===7)
+          return cables?.length===1 && cables[0].dstPort===port
+        },port,{timeout:3000})
+        await connected()
+      }
+      const compiled=async (label,source)=>{
+        const msg='Live Bento '+label.split('/').at(-1)
+        const before=logs.length
+        await paste(source)
+        await patched(label,source)
+        for(let i=0;i<50 && !logs.slice(before).includes(msg);i++) await page.waitForTimeout(100)
+        assert.ok(logs.slice(before).includes(msg), JSON.stringify(logs.slice(-6)))
+        const state=await page.evaluate(()=>localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith('computer/rack/'))))
+        writeFileSync('target/rack/edited-'+label.split('/').at(-1)+'.json',state)
+      }
+      await connected()
+      await patched(orbit,load(orbit))
+      await page.mouse.click(125,407)
+      if(editor) {
+        const sample='Lumière • 東京 • καλώς • 🛰️ • é'
+        await paste(sample)
+        await patched('',sample)
+        await shot('unicode')
+        await page.keyboard.press('Backspace')
+        const stem=sample.slice(0,-2)
+        await patched('',stem)
+        await page.keyboard.press('Enter')
+        await patched('',stem+'\n')
+        await page.keyboard.press('Control+z')
+        await patched('',stem)
+        await page.keyboard.press('Control+z')
+        await patched('',sample)
+        await page.keyboard.press('Control+Shift+z')
+        await patched('',stem)
+        await page.keyboard.press('Control+a')
+        await page.keyboard.press('Control+c')
+        await page.waitForFunction(s=>window.copied===s,stem,{timeout:3500})
+        await page.keyboard.press('Control+x')
+        await patched('','')
+        await page.keyboard.press('Control+z')
+        await patched('',stem)
+        await paste('one\ntwo\nthree\n')
+        await patched('','one\ntwo\nthree\n')
+        await page.mouse.click(374,407)
+        await page.keyboard.type('gg2dd',{delay:65})
+        await patched('','three\n')
+        await page.keyboard.type('u')
+        await patched('','one\ntwo\nthree\n')
+        await page.keyboard.press('Control+r')
+        await patched('','three\n')
+        const safePaste='ddx 中文 🧑‍🚀'
+        await paste(safePaste)
+        await patched('',safePaste)
+        await page.keyboard.type('gg$x',{delay:50})
+        await page.keyboard.press('Backspace')
+        await patched('','ddx 中文 ')
+        await page.keyboard.type('u')
+        await patched('',safePaste)
+        await page.keyboard.type('gg2x',{delay:50})
+        await patched('','x 中文 🧑‍🚀')
+        await page.keyboard.press('Control+r')
+        await patched('','x 中文 🧑‍🚀')
+        console.log('UTF-8, undo, redo, clipboard and counted Vim operators passed')
+        return
+      }
+      await paste('scratch notes')
+      await patched('','scratch notes')
+      await page.keyboard.press('Control+f')
+      await page.keyboard.type('notes',{delay:45})
+      await page.keyboard.press('Enter')
+      await page.keyboard.type('text',{delay:40})
+      await patched('','scratch text')
+      await page.mouse.click(125,407)
+      await patched(orbit,load(orbit))
+      await page.mouse.click(374,407)
+      await page.keyboard.type('/bend',{delay:55})
+      await page.waitForTimeout(140)
+      await shot('editor-find')
+      await page.keyboard.press('Enter')
+      await page.keyboard.type('gg0x',{delay:65})
+      await patched(orbit,load(orbit).slice(1))
+      await page.waitForTimeout(600)
+      await shot('editor-diagnostic')
+      await page.keyboard.type('u')
+      await patched(orbit,load(orbit))
+      await page.mouse.click(374,407)
+      await compiled(orbit,load(orbit).replace('r-0.54','r-0.32'))
+      await shot('editor-orbit')
+      await page.mouse.click(742,233)
+      await patched(ridge,load(ridge))
+      const edited=load(ridge).replace('y*17.0','y*7.0')
+      await compiled(ridge,edited)
+      await shot('editor-ridge-live')
+      await plug(5,642,620)
+      await patched(mosh,load(mosh))
+      await compiled(mosh,load(mosh).replace('pixel.xyz*','pixel.zyx*'))
+      await shot('editor-mosh')
+      await plug(6,978,620)
+      await patched(crt,load(crt))
+      await compiled(crt,load(crt).replace('phosphor*scan','phosphor.zyx*scan'))
+      await shot('editor-crt')
+      await plug(2,641,306)
+      await patched(ridge,edited)
+      const profile=await page.evaluate(()=>localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith('computer/rack/'))))
+      writeFileSync('target/rack/editor-profile.json',profile)
+      const reloadIndex=logs.length
+      await page.reload()
+      await connected()
+      await patched(ridge,edited)
+      await page.mouse.click(79,326)
+      await page.waitForFunction(()=>window.level?.()>.01,null,{timeout:5000})
+      await shot('editor-restored')
+      assert.ok(logs.slice(reloadIndex).includes('Live Bento ridge.mesh.bento'))
+      console.log(logs.slice(-8))
+    }else if(playground){
+      await page.waitForTimeout(3000)
+      await shot('playground')
+      const connected=()=>page.waitForFunction(()=>window.__fbStitchDebug?.wires.length===5,null,{timeout:8000})
+      await connected()
+      await page.mouse.click(78,419)
+      await page.waitForFunction(()=>window.level?.()>.01,null,{timeout:6000})
+      await page.mouse.click(204,598)
+      await page.waitForTimeout(1800)
+      await connected()
+      await shot('camera')
+      assert.equal(await page.evaluate(()=>window.track?.readyState),'live')
+      await page.mouse.click(204,598)
+      await page.waitForFunction(()=>window.track?.readyState==="ended")
+      await page.waitForTimeout(1400)
+      const state=await page.evaluate(()=>localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith("computer/rack/"))))
+      assert.equal(JSON.parse(state).panels.length,7)
+      writeFileSync("target/rack/playground-profile.json",state)
+      await page.reload()
+      await connected()
+      await page.waitForTimeout(1000)
+      assert.equal(await page.evaluate(()=>!!window.track),false)
+      await shot('restored-video')
+      console.log('Five cables survived reload')
+    }else if(prism){
+      await page.waitForFunction(()=>window.__fbStitchDebug?.wires.length===3,null,{timeout:12000})
+      await page.waitForTimeout(400)
+      await page.mouse.click(84,547)
+      await page.waitForFunction(()=>window.level?.()>.01 && window.trace>0,null,{timeout:6000})
+      await shot('prism')
+      const drop=async text=>page.evaluate(text=>{
+        const dataTransfer=new DataTransfer()
+        dataTransfer.items.add(new File([text],"orbit.mesh.bento"))
+        document.querySelector("canvas").dispatchEvent(new DragEvent("drop",{dataTransfer,bubbles:true}))
+      },text)
+      const source=readFileSync("carts/prism/orbit.mesh.bento","utf8")
+      await drop(source.replace("r-0.54","r-0.32"))
+      await page.waitForTimeout(1400)
+      console.log(logs.slice(-5))
+      assert.ok(logs.some(l=>l.includes("Live Bento")))
+      await shot("prism-live")
+      await drop("this is broken")
+      await page.waitForTimeout(800)
+      assert.ok(logs.some(l=>l.includes("Keeping last good shader")))
+      const trace=await page.evaluate(()=>window.trace)
+      await page.mouse.click(834,360)
+      await visualMode(1)
+      await page.mouse.move(810,400)
+      await page.mouse.down()
+      await page.mouse.move(941,492,{steps:12})
+      await page.mouse.up()
+      await page.waitForFunction(()=> (window.patch.nodes[26]&65535)!==(50|(50<<8)))
+      await page.waitForFunction(n=>window.trace>n && window.level()>.01,trace,{timeout:6000})
+      await shot('prism-ridge')
+      console.log('Live stereo monitor and playback across Prism edits passed')
+    }else if(song){
       await page.waitForFunction(()=>window.__fbStitchDebug?.wires.length===2,null,{timeout:10000})
       await page.waitForTimeout(500)
       const active = () => page.waitForFunction(()=>window.level?.()>.0001 && window.trace>0,null,{timeout:6000})
@@ -214,7 +466,16 @@ try {
     await page.mouse.click(90,556)
     await page.waitForFunction(()=>window.level?.()>0.01 && window.trace>0,null,{timeout:6000})
     console.log('Live rack',await page.evaluate(()=>[window.level(),window.trace,window.__fbStitchDebug.slots.map(s=>s.appId)]))
+    // Capture the first pulse after it has crossed into the visible history.
+    await page.waitForTimeout(80)
     await shot("browser-live")
+    await page.mouse.click(845,341)
+    await visualMode(1)
+    await page.waitForFunction(()=>window.level?.()>.01 && window.trace>3,null,{timeout:4000})
+    await page.waitForTimeout(100)
+    await shot("spectrum")
+    await page.mouse.click(845,341)
+    await visualMode(0)
     await page.mouse.click(1162,492)
     await page.waitForTimeout(350)
     const silent=await page.evaluate(()=>window.level())
@@ -230,6 +491,44 @@ try {
     await page.mouse.click(90,556)
     await page.waitForFunction(()=>window.level?.()>.01,null,{timeout:3000})
     console.log("Restart passed")
+    // Off-grid note placement, move without adding, remove, scatter and restore.
+    const count=n=>page.waitForFunction(n=>window.patch?.assets[0]?.byteLength===80+8*n,n,{timeout:5000})
+    const points=()=>page.evaluate(()=>Array.from(window.patch.assets[0].slice(80)))
+    await page.mouse.click(260,556)
+    await count(0)
+    for(let i=0;i<30;i++){
+      const theta=i*Math.PI/15+.07
+      await page.mouse.click(168+80*Math.sin(theta),413-80*Math.cos(theta))
+      await count(i+1)
+    }
+    await count(30)
+    const first=await points()
+    await page.mouse.move(174,333)
+    await page.mouse.down()
+    await page.mouse.move(170,402,{steps:7})
+    await page.mouse.up()
+    await page.waitForTimeout(400)
+    await count(30)
+    assert.notDeepEqual(await points(),first)
+    await shot('free')
+    await page.mouse.click(170,402)
+    await count(29)
+    await page.mouse.click(178,556)
+    await page.waitForTimeout(400)
+    const after=await points()
+    await page.mouse.click(260,556)
+    await count(0)
+    await page.mouse.click(260,556)
+    await count(29)
+    assert.deepEqual(await points(),after)
+    await page.waitForTimeout(1800)
+    const state=await page.evaluate(()=>localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith("computer/rack/"))))
+    writeFileSync("target/rack/free-profile.json",state)
+    await page.reload()
+    await page.mouse.click(600,690)
+    await count(29)
+    assert.deepEqual(await points(),after)
+    console.log("30 points, move, delete, scatter, undo and profile restore passed")
     }
   }catch(err){
     if(page.isClosed()) throw err

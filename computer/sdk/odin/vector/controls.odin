@@ -69,3 +69,17 @@ polar_hit :: proc(p:[2]f32, steps,rings:int,inner,spacing,slop:f32) -> (int,int,
     }
     return a,b,best<slop*slop
 }
+
+circle :: proc(b:Canvas,center:[2]f32,radius,width:f32,ink:u32) {
+    n:=clamp(int(radius*0.7),16,96)
+    a:=center+[2]f32{0,-radius}
+    for j in 1..=n {
+        z:=center+polar_point(j,n)*radius
+        segment(b,a.x,a.y,z.x,z.y,width,ink)
+        a=z
+    }
+}
+
+disc :: proc(b:Canvas,shape:u32,center:[2]f32,radius:f32,ink:u32) {
+    instance(b,0,shape,center.x,center.y,radius,0,0,radius,ink)
+}

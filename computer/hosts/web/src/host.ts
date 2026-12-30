@@ -1,3 +1,4 @@
+import { CameraInput } from "./camera.ts";
 import { readRack, storeRack } from "./rack-profile.ts";
 import { AudioDevices } from "./audio-devices.ts";
 import { HEADER as AUDIO_HEADER, type ChipMessage } from "./audio-chip.ts";
@@ -38,6 +39,7 @@ interface Slot {
   controls?:number[];
   processor?:WebAssembly.Module;
   processorData?:Uint8Array;
+  camera?:CameraInput;
   monitor?:Uint8Array<ArrayBuffer>;
   port: number;
   gen: number;
@@ -72,6 +74,11 @@ interface Slot {
   movable: boolean;
   lastMove?: Response["moved"] | null;
   fields?: FieldPrograms;
+  bento?: {revision:number; label:string; bytes:Bytes};
+  sources?: (Bytes|undefined)[];
+  activeProgram?: number;
+  documentName?: string;
+  patched?: {editor:Slot; epoch:number; source:Slot["bento"]; name:string; index:number};
 }
 interface Wire {
   srcPort: number;
@@ -134,15 +141,17 @@ const STITCH_CTL_SET_THEME = 8;
 const STITCH_CTL_WIRE_ADD = 9;
 const STITCH_CTL_WIRE_DEL = 10;
 const STITCH_PIN_TAP = 1;
+const BENTO_PIN=7, BENTO_OUT=1<<22;
 const MATERIAL_PIN = 15;
 const MATERIAL_OUT = 1 << 18;
 const sampledPins = new Map<number, [number, string]>([
   [5, [1 << 8, "image"]],
+  [BENTO_PIN, [BENTO_OUT, "bento"]],
   [10, [1 << 9, "mask"]],
   [MATERIAL_PIN, [MATERIAL_OUT, "material"]],
 ]);
 const layout = (app: App | null) => (app?.inputs ? app.inputs.split(";")[0]!.split(",").filter(Boolean) : []);
-const outputTypes = (1 << 8) | (1 << 9) | MATERIAL_OUT;
+
 const STITCH_PIN_PROBE = 2;
 const APP_AUDIO = 1;
 const APP_MOVABLE = 16;
@@ -278,7 +287,8 @@ let audioNode: AudioWorkletNode | null = null;
 let chipPort: MessagePort | undefined;
 let audioInitStarted = false;
 let patchRequested=false;
-let midiArmed=false, chipReady=false;
+let copyGrant:Slot|undefined, focusedKeys:Slot|undefined;
+let midiArmed=false, chipReady=false, editorFocused=false;
 const devices=new AudioDevices((word,stamp)=>playEvent({type:"midi",word},stamp));
 type MusicEvent={type:"midi";word:number}|{type:"typing";code:number;state:number;mods:number};
 const waiting:ChipMessage[]=[];
@@ -559,13 +569,13 @@ function updateCanvasSize(emitEvent: boolean) {
 /* --- Input Listeners --- */
 
 window.addEventListener("keydown", (e) => {
-  if (stopped) return;
+  if (stopped || e.isComposing) return;
   const mods = encodeMods(e);
   heldMods = mods;
   if (!e.repeat) armGesture();
 
   const code = mapKeyCode(e);
-  if(midiArmed && !(mods&14)) {
+  if(midiArmed && !editorFocused && !(mods&14)) {
     if(code===41) releaseKeys();
     if(code===16){if(!e.repeat) void devices.connectMidi();e.preventDefault();return;}
     if(pianoKey(code)){
@@ -576,7 +586,9 @@ window.addEventListener("keydown", (e) => {
   }
   if ((e.metaKey || e.ctrlKey) && !e.altKey) {
     const low = e.key ? e.key.toLowerCase() : "";
-    if (roomVoice?.editor && (low === "s" || low === "z" || low === "y")) {
+    if(editorFocused && (low==="c" || low==="x") && !e.repeat && e.isTrusted) copyGrant=focusedKeys;
+    if ((roomVoice?.editor && (low === "s" || low === "z" || low === "y")) ||
+        (editorFocused && (low === "x" || low === "a" || low === "z" || low === "f" || (low === "r" && e.ctrlKey) || low === "enter"))) {
       e.preventDefault();
       pushEvent({ type: "key", code, state: e.repeat ? 2 : 1, mods });
       return;
@@ -618,7 +630,7 @@ window.addEventListener("keydown", (e) => {
     pushEvent({ type: "key", code, state: e.repeat ? 2 : 1, mods });
   }
 
-  if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key && e.key.length === 1) {
+  if (!e.ctrlKey && !e.metaKey && (!e.altKey || editorFocused) && e.key && [...e.key].length === 1) {
     const cp = e.key.charCodeAt(0);
     if (cp >= 0x20 && cp !== 0x7f) {
       pushEvent({ type: "text", text: e.key });
@@ -627,13 +639,13 @@ window.addEventListener("keydown", (e) => {
 });
 
 window.addEventListener("keyup", (e) => {
-  if (stopped) return;
+  if (stopped || e.isComposing) return;
   const mods = encodeMods(e);
   heldMods = mods;
   const code = mapKeyCode(e);
   if (code !== 0) {
     if (reservedDownCodes.delete(code)) return;
-    if(midiArmed && pianoKey(code)){playEvent({type:"typing",code,state:0,mods},e.timeStamp);return;}
+    if(midiArmed && pianoKey(code)){playEvent({type:"typing",code,state:0,mods},e.timeStamp);if(!editorFocused) return;}
     pushEvent({ type: "key", code, state: 0, mods });
   }
 });
@@ -659,18 +671,26 @@ window.addEventListener("blur", () => {
   haveLastPtr = false;
 });
 
+window.addEventListener("compositionend", e=>{
+  if(!stopped && editorFocused && e.data) pushEvent({type:"intent",intent:FE_RX_INTENT_PASTE_UTF8,text:e.data});
+});
+
 window.addEventListener("paste", (e) => {
   if (stopped) return;
   const raw = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
   if (!raw) return;
   e.preventDefault();
   const enc = new TextEncoder();
-  let bytes = enc.encode(raw);
-  if (bytes.byteLength > 14336) {
-    bytes = bytes.subarray(0, 14336);
+  if(editorFocused) pushEvent({type:"key",code:25,state:1,mods:2});
+  const bytes=enc.encode(raw);
+  const decoder=new TextDecoder();
+  for(let at=0;at<bytes.length;) {
+    let end=Math.min(bytes.length,at+14336);
+    while(end<bytes.length && (bytes[end]&0xc0)===0x80) end--;
+    pushEvent({type:"intent",intent:FE_RX_INTENT_PASTE_UTF8,text:decoder.decode(bytes.subarray(at,end))});
+    at=end;
   }
-  const clean = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
-  pushEvent({ type: "intent", intent: FE_RX_INTENT_PASTE_UTF8, text: clean });
+  if(editorFocused) pushEvent({type:"key",code:25,state:0,mods:2});
 });
 
 window.addEventListener("popstate", () => {
@@ -1500,6 +1520,7 @@ async function start() {
 
   /* Stage B parent multi-cartridge state (active only when boot.json declares apps[]) */
   let stageBActive = false;
+  const editing = new Map<string, symbol>();
   let dropGrant = 0;
   // The desktop owns file interpretation. Never forward a drop to a child or room.
   canvas.addEventListener("dragover", (event) => {
@@ -1509,6 +1530,29 @@ async function start() {
     if (!stageBActive) return;
     event.preventDefault();
     const file = event.dataTransfer?.files[0];
+    if (file?.name.endsWith(".mesh.bento")) {
+      const editor = slots.find(s => s.fields?.programs.some(p => p.label.endsWith("/"+file.name)))?.fields;
+      if (!editor) return console.warn("Open the cart owning",file.name);
+      const ticket = Symbol();
+      editing.set(file.name,ticket);
+      const item = event.dataTransfer?.items[0] as DataTransferItem & {
+        getAsFileSystemHandle?: () => Promise<FileSystemFileHandle | null>
+      };
+      const handle = await item?.getAsFileSystemHandle?.().catch(()=>null);
+      let last = -1;
+      while (!stopped && editing.get(file.name)===ticket && slots.some(s=>s.fields===editor)) {
+        try {
+          const source = handle ? await handle.getFile() : file;
+          if (last !== source.lastModified) {
+            last = source.lastModified;
+            await editor.edit(file.name,new Uint8Array(await source.arrayBuffer()));
+          }
+        } catch (e) { console.warn("Keeping last good shader",e); }
+        if (!handle) break;
+        await new Promise(resolve=>setTimeout(resolve,250));
+      }
+      return;
+    }
     if (!file || file.size > dropGrant) return;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -1662,7 +1706,8 @@ async function start() {
     const nodes:number[]=[], links:number[]=[];
     for(const s of live) {
       const sink=Number(!patchMuted && !!(s.app!.flags&AUDIO_SINK));
-      nodes.push(s.port,s.epoch,0,s.port,sink,...s.controls!);
+      const key=(s.controls![0]! & 0x80000000) ? s.controls![2]! : s.port;
+      nodes.push(s.port,s.epoch,0,key,sink,...s.controls!);
     }
     for(const w of wires) {
       if(w.srcPin%16!==3 || w.dstPin%16!==4 ||
@@ -1755,7 +1800,7 @@ async function start() {
         dst.app?.surface ||
         dstPin !== k * 16 + srcPin + 1 ||
         (requestedSocket !== null && requestedSocket !== k) ||
-        ((src.app?.flags ?? 0) & outputTypes) !== outputType ||
+        ((src.app?.flags ?? 0) & outputType) !== outputType ||
         layout(dst.app)[k]?.split(":")[0] !== inputType
       )
         return null;
@@ -1766,7 +1811,8 @@ async function start() {
           if (w.srcPin >= 5 && w.srcPin%16!==3 && w.srcPort === port) seen.add(w.dstPort);
         }
       }
-      wires = wires.filter((w) => w.dstPort !== dstPort || w.srcPin < 5 || w.srcPin%16===3 || w.dstSocket !== k);
+      wires = wires.filter(w => !(srcPin===BENTO_PIN && w.srcPin===srcPin && w.srcPort===srcPort)
+          && (w.dstPort !== dstPort || w.srcPin < 5 || w.srcPin%16===3 || w.dstSocket !== k));
       wires.push({
         srcPort,
         srcPin,
@@ -1882,13 +1928,53 @@ async function start() {
     return 0xff0f0f0f >>> 0;
   }
 
+  // The editor asks for the selected program via the existing pane VFS.
+  // A lease change or click in the receiver can change it without rewiring.
+  function followDocument(editor:Slot) {
+    const wire=wires.find(w=>w.srcPort===editor.port && w.srcEpoch===editor.epoch && w.srcPin===BENTO_PIN);
+    const slot=wire && slots[wire.dstPort];
+    const index=(slot?.activeProgram ?? 0)-1;
+    const source=slot && wire && slot.epoch===wire.dstEpoch && !slot.owner ? slot.sources?.[index] : undefined;
+    const name=source && slot?.fields?.stock[index]?.label;
+    if(editor.documentName===name) return;
+    editor.documentName=name;
+    editor.pendingEvents.push(
+      {type:"vfs_mount",path:"/mnt/pin/name",bytes:name ? new TextEncoder().encode(name) : null},
+      {type:"vfs_mount",path:"/mnt/pin/source",bytes:source ?? null},
+      {type:"vfs_mount",path:"/mnt/pin/bento",bytes:null},
+    );
+  }
+
+  function patchBento(slot:Slot, fields:FieldPrograms) {
+    if(!slot.sources) return;
+    const cable=wires.find(w=>w.dstPort===slot.port && w.dstEpoch===slot.epoch && w.srcPin===BENTO_PIN);
+    const editor=cable && slots[cable.srcPort];
+    const index=(slot.activeProgram ?? 0)-1;
+    const label=slot.sources[index] && fields.stock[index]?.label;
+    const name=label?.slice(label.indexOf("/")+1);
+    const old=slot.patched;
+    if(old && (!editor || old.index!==index || old.editor!==editor || old.epoch!==editor.epoch || old.name!==name)) {
+      slot.patched=undefined;
+      return fields.edit(old.name,null,old.index);
+    }
+    if(!cable || !editor?.bento || !name || editor.epoch!==cable.srcEpoch ||
+        editor.documentName!==label || editor.bento.label!==label || old?.source===editor.bento) return;
+    const current=slot.patched={editor,epoch:editor.epoch,source:editor.bento,name,index};
+    function report(message:string) {
+      if(slot.patched!==current || current.editor.epoch!==current.epoch || current.editor.documentName!==label) return;
+      const bytes=new TextEncoder().encode(message).slice(0,1024);
+      current.editor.pendingEvents.push({type:"vfs_mount",path:"/mnt/pin/bento",bytes});
+    }
+    return fields.edit(name,editor.bento.bytes,index).then(()=>report("Live"),e=>report(String(e).replace(/^(Error: )+/,"")));
+  }
+
   function slotBenchHandles(slot: Slot) {
     const out: Handles = Array<number>(layout(slot?.app).length).fill(0);
     if (!slot || !slot.app || !slot.epoch) return out;
     for (let i = 0; i < wires.length; i++) {
       const w = wires[i];
       if (
-        w.dstPort !== slot.port ||
+        w.dstPort !== slot.port || w.srcPin === BENTO_PIN ||
         (slot.app.id === "slab" ? w.dstPin !== STITCH_PIN_PROBE : w.srcPin < 5 || w.srcPin%16===3) ||
         w.dstEpoch !== slot.epoch >>> 0
       )
@@ -2008,6 +2094,8 @@ async function start() {
       s.gpu = null;
     }
     if (audioFocusPort === port) {
+      focusedKeys=copyGrant=undefined;
+      editorFocused=false;
       audioFocusPort = -1;
     }
     if (oldHandle && oldEpoch) {
@@ -2027,6 +2115,8 @@ async function start() {
     s.controls=undefined;
     s.processor=undefined;
     s.processorData=undefined;
+    s.camera?.stop();
+    s.camera=undefined;
     s.monitor=undefined;
     s.paused = false;
     s.bootReady = false;
@@ -2082,7 +2172,10 @@ async function start() {
       sendChild(s, { move: { to: s.move } }, 30000);
       return;
     }
+    if(s.app && (s.app.flags&BENTO_OUT)) followDocument(s);
     const evs = s.pendingEvents.splice(0, s.owner ? 64 : s.pendingEvents.length);
+    const video=s.camera?.frame();
+    if(video) evs.push({type:"vfs_mount",path:"/mnt/pin/video",bytes:video});
     if(s.monitor) {
       evs.push({type:"vfs_mount",path:"/mnt/pin/monitor",bytes:s.monitor});
       s.monitor=undefined;
@@ -2128,6 +2221,8 @@ async function start() {
     s.appIdx = appIdx;
     s.app = app;
     s.checkpoint=undefined;
+    s.bento=s.patched=undefined;
+    s.sources=s.activeProgram=s.documentName=undefined;
     s.owner = 0;
     s.move = null;
     s.lastMove = null;
@@ -2254,6 +2349,7 @@ async function start() {
             if (!s.gpu || !("installPrograms" in s.gpu)) throw Error("GPU unavailable");
             await s.gpu.installPrograms(data.gpuPrograms);
             if (stopped || s.instanceId !== instId || s.revSeq !== curRev) return;
+            s.sources=data.meshSources;
             s.fields = new FieldPrograms(s.gpu, data.gpuPrograms, s.app?.payload);
           } catch (error) {
             if (s.instanceId !== instId || s.revSeq !== curRev) return;
@@ -2324,8 +2420,41 @@ async function start() {
         clearTimeout(s.watchdog);
         s.watchdog = 0;
         s.pendingFrameSeq = 0;
-        if(data.controls) s.controls=data.controls;
+        if(data.camera && s.app?.id==="camera" && !s.owner && !s.paused &&
+            !invite && !hostedRoom && !cartParam && !s.app.surface) {
+          if(!s.camera) {
+            s.camera=new CameraInput();
+            void s.camera.start();
+          }
+        } else if(s.camera) {
+          s.camera.stop();
+          s.camera=undefined;
+          s.pendingEvents.push({type:"vfs_mount",path:"/mnt/pin/video",bytes:null});
+        }
+        if(data.controls) {
+          if ((data.controls[0]! & 0x80000000) && data.checkpoint) s.processorData=data.checkpoint;
+          s.controls=data.controls;
+        }
         if(data.checkpoint) s.checkpoint=Array.from(data.checkpoint);
+        s.activeProgram=data.programId;
+        if(data.bentoRevision && s.bento?.revision!==data.bentoRevision && data.checkpoint && data.checkpoint.length>=76) {
+          const bytes=data.checkpoint;
+          const n=new DataView(bytes.buffer,bytes.byteOffset).getUint32(72,true);
+          if(n<=bytes.length-80) {
+            const size=new DataView(bytes.buffer,bytes.byteOffset).getUint32(76+n,true);
+            if(size<=bytes.length-80-n) {
+              const label=new TextDecoder().decode(bytes.subarray(80+n,80+n+size));
+              s.bento={revision:data.bentoRevision,label,bytes:bytes.slice(76,76+n)};
+            }
+          }
+        }
+        if(s.fields && !s.owner) {
+          const pending=patchBento(s,s.fields);
+          if(pending) {
+            await pending;
+            if (stopped || s.instanceId !== instId || s.revSeq !== curRev) return;
+          }
+        }
         const feeds = slotBenchHandles(s);
         const linking = s.fields?.update(data.frame, feeds);
         if (linking) {
@@ -2367,7 +2496,7 @@ async function start() {
             }
           }
         }
-        if (port === audioFocusPort && !s.paused && data.frame.audioChunks) {
+        if (port === audioFocusPort && !patchMuted && !s.paused && data.frame.audioChunks) {
           pushAudioChunks(data.frame.audioChunks);
         }
         /* Capability-gated Web FNET action handler (RFD 0025): SystemGlobe only. */
@@ -2378,6 +2507,10 @@ async function start() {
         }
         /* Capability-gated local Run launcher handoff (RFD 0022): only the host-admitted
          * local `run` cartridge may request a launch; Stitch retains sole slot ownership. */
+        if(s===copyGrant && focusedKeys===s && !s.owner && port===audioFocusPort) {
+          const copy=data.frame.intents?.find(i=>i.kind===FE_INTENT_CLIPBOARD_SET);
+          if(copy) {copyGrant=undefined;executeIntents([copy]);}
+        }
         if (s.app && s.app.id === "run" && Array.isArray(data.frame.intents)) {
           for (let ii = 0; ii < data.frame.intents.length; ii++) {
             const it = data.frame.intents[ii];
@@ -2420,6 +2553,9 @@ async function start() {
         assetBase,
         manifest: childManifest,
         localProfile, panelState,
+        bentoInput: !app.surface && !s.owner && layout(app).some(pin=>pin.startsWith("bento:")),
+        bentoOutput: !!(app.flags & BENTO_OUT) && !app.surface && !s.owner,
+        imagePanel: !!(app.flags & (1<<8)) && !app.surface,
         dsp: !!(app.flags & (AUDIO_OUT|AUDIO_SINK)) && !app.surface,
         surface: app.surface,
         moveGrant: s.movable ? placement : null,
@@ -2463,6 +2599,8 @@ async function start() {
         } else if (c.op === STITCH_CTL_PAUSE) {
           const s = findSlotByHandle(c.handle, c.arg0);
           if (s && !s.paused && s.move === null) {
+            s.camera?.stop();
+            s.camera=undefined;
             s.paused = true;
             s.state = STITCH_PORT_PAUSED;
             emitSlotState(s);
@@ -2518,6 +2656,10 @@ async function start() {
           }
           patchMuted=!!c.arg1;
           audioFocusPort = c.arg0 === STITCH_AUDIO_MUTE_ALL ? -1 : c.arg0 | 0;
+          const focus=slots[audioFocusPort];
+          if(focus!==focusedKeys) copyGrant=undefined;
+          editorFocused=!!((focus?.app?.flags ?? 0)&8);
+          focusedKeys=editorFocused ? focus : undefined;
           updateDebugSnapshot();
         } else if (c.op === STITCH_CTL_SET_THEME) {
           if (c.themeBytes instanceof Uint8Array && c.themeBytes.byteLength === 320) {
@@ -2579,7 +2721,9 @@ async function start() {
           });
         } else if (r.kind === STITCH_ROUTE_EV_TEXT) {
           if (r.text) {
-            s.pendingEvents.push({ type: "text", text: r.text });
+            s.pendingEvents.push(/[\x00-\x1f\x7f]/.test(r.text)
+              ? {type:"intent",intent:FE_RX_INTENT_PASTE_UTF8,text:r.text}
+              : {type:"text",text:r.text});
           }
         } else if (r.kind === STITCH_ROUTE_EV_PTR) {
           s.pendingEvents.push({

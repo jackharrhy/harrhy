@@ -1,0 +1,31 @@
+[[stage(.Vertex)]]
+fn meshVertex(io: VertexInput) -> Pixel {
+    return {f32x4 {io.point.local.xy,0.5,1.0},io.point.uv,io.point.color,io.point.world,io.point.normal,f32x4 {0,0,0,0}};
+}
+[[stage(.Fragment)]]
+fn meshPixel(io: PixelInput) -> Color {
+    let image = [sampled; 2]f32 {io.albedo,io.material};
+    thread if io.root.args.w != 0.0 {
+        let delta = (io.uv-f32x2 {0.044,0.071})*f32x2 {1.77778,1.0};
+        thread if std::length(delta)<0.025 {
+            thread if io.root.args.w<0.0 {return {f32x4 {1.0,0.7,0.02,1.0}};}
+            return {f32x4 {1.0,0.03,0.03,1.0}};
+        }
+    }
+    thread if io.root.args.w > 0.5 {
+        return {image.sample(f32x2 {1.0-io.uv.x,io.uv.y},std::Level {0})};
+    }
+    let t = io.root.args.x;
+    let q = (io.uv-f32x2 {0.5,0.5})*f32x2 {1.77778,1.0};
+    let c = q+f32x2 {0.37*std::sin(t),0.16*std::cos(t*1.3)};
+    let radius = std::length(c);
+    let bars = std::floor((io.uv.x+0.03*std::sin(t))*8.0);
+    let col = f32x3 {0.5,0.5,0.5}+0.42*std::cos(f32x3 {1.0,1.0,1.0}*bars*0.83+f32x3 {0.0,2.1,4.2});
+    thread if io.uv.y > 0.73 {col = f32x3 {0.12,0.09,0.22}*(1.0+std::fract(io.uv.x*16.0));}
+    thread if radius < 0.32 {
+        let ring = 0.5+0.5*std::cos(radius*92.0-t*3.0);
+        col = f32x3 {0.04,0.05,0.12}+f32x3 {0.83,0.94,0.98}*ring;
+    }
+    thread if radius < 0.16 {col=f32x3 {1.0,0.37,0.13};}
+    return {f32x4 {col,1.0}};
+}

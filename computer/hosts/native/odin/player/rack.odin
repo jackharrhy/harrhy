@@ -5,6 +5,7 @@ import "core:slice"
 import e "../../../../core/wasm/edge"
 import "../../../../shared/chip"
 import "../../../../sdk/odin/pins"
+import patch_data "../../../../sdk/odin/audio"
 import "../instruments"
 import "../platform"
 import "../session"
@@ -65,6 +66,18 @@ update_patch :: proc(d:^Desktop) -> string {
                 if rc.code!=0 { return "missing DSP parameter export" }
                 word=value
             }
+        }
+        if n.words[0]&patch_data.CHECKPOINT_ASSET!=0 {
+            child:=&d.panes[i]
+            n.key=n.words[2]
+            if child.asset_snapshot==nil || child.asset_revision!=n.key {
+                data:=checkpoint(pane,child.checkpoint)
+                if len(data)==0 {return "DSP checkpoint unavailable"}
+                delete(child.asset_snapshot)
+                child.asset_snapshot=slice.clone(data)
+                child.asset_revision=n.key
+            }
+            r.pool.assets[n.port]=child.asset_snapshot
         }
         if s.pins&(1<<21)!=0 && n.words[0]&256!=0 { armed=true }
         append(&r.nodes,n)

@@ -242,6 +242,8 @@ let instanceId = 0;
 let revocationSeq = 0;
 let frameSeq = 0;
 let hasDSP = false;
+let isCamera = false;
+let outputsBento=false, receivesBento=false, sentRevision=0, savedDocument=0;
 let savePatch = false, nextCheckpoint = 0;
 let savedControls: number[] | undefined;
 let pendingPrepare: { frameSeq: number; softwareFallback: boolean; dpr: number } | null = null;
@@ -316,6 +318,10 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
 
       const apps = manifest.apps ?? [];
       hasDSP = !!data.dsp;
+      outputsBento=!!data.bentoOutput;
+      receivesBento=!!data.bentoInput;
+      sentRevision=0; savedDocument=0;
+      isCamera = manifest.cart_path === "apps/camera.wasm";
       const stageBParent = Boolean(data.stageBParent) && apps.length > 0;
       const patchUrl =
         data.watchPatch && !data.invite && !data.hostedRoom && manifest.index_sha256 && new URL("game.patch", assetBase);
@@ -342,7 +348,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
       }
       // The main thread owns origin storage. A game, joined session or a
       // remote execution grant never restores a private desktop record.
-      savePatch=!!data.localProfile && !data.moveGrant && !shared && (stageBParent || hasDSP);
+      savePatch=!!data.localProfile && !data.moveGrant && !shared && (stageBParent || hasDSP || !!data.imagePanel || outputsBento);
       const state=savePatch ? data.panelState : undefined;
       const mounts = shared ? { document: shared.document, preview: shared.preview } : {};
       machine = await boot({ bios, validator, cart, index, patch, pack: pack || null, ...mounts }, manifest, {
@@ -416,6 +422,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
         provFeatures: machine.provFeatures,
         provCoproc: machine.provCoproc,
         gpuPrograms: machine.gpuPrograms,
+        meshSources: receivesBento ? machine.meshSources() : undefined,
         stageBParent,
         apps: stageBParent ? apps : [],
         placement: stageBParent ? manifest.placement : null,
@@ -484,9 +491,14 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
         const controls = hasDSP ? Array.from({length:5}, (_,i)=>machine!.pickInput(0x31505344,i,1)) : undefined;
         // An idle instrument may park before the next periodic checkpoint.
         const changed = controls?.some((word,i)=>word!==savedControls?.[i]);
-        if (savePatch && (changed || performance.now()>=nextCheckpoint)) {
+        const bentoRevision=outputsBento ? machine!.pickInput(0x31544e42,0,1) : 0;
+        // A scratch buffer or preference edit is saved without sending shader code.
+        const documentRevision=savePatch && outputsBento ? machine!.pickInput(0x31544e42,2,1) : 0;
+        if ((bentoRevision && bentoRevision!==sentRevision) || (documentRevision && documentRevision!==savedDocument) ||
+            (savePatch && (changed || performance.now()>=nextCheckpoint)) ||
+            (changed && controls && (controls[0]! & 0x80000000))) {
           checkpoint=machine.checkpoint() ?? undefined;
-          if (checkpoint) savedControls=controls;
+          if (checkpoint) {savedControls=controls; savedDocument=documentRevision; if(bentoRevision) sentRevision=bentoRevision;}
           nextCheckpoint=performance.now()+500;
         }
         const projected = await projection?.step(res);
@@ -496,7 +508,10 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           {
             frame: res, projected,
             checkpoint,
+            bentoRevision,
+            programId: receivesBento ? machine!.pickInput(0x31544e42,1,1) || 1 : undefined,
             controls,
+            camera:isCamera && !!machine!.pickInput(0x31444956,0,1),
             replaying: shared?.replaying ?? false,
             entityTicks: shared?.entityTicks,
             session,

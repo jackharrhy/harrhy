@@ -94,7 +94,7 @@ target :: proc(b: ^Build, job: string) -> bool {
 			fmt.aprintf("-out:%s",path(b.out,exe)),fmt.aprintf("-extra-linker-flags:%s\"%s\"",search,b.out)})
     case "programs":
         compiler := "bake.exe" if b.system == "windows" else "bake"
-        for app in ([4]string{"adder","displays","finish","stitch"}) {
+        for app in ([?]string{"adder","displays","finish","stitch","camera","datamosh","crt","editor","booth"}) {
             if !run(b.root,[]string{path(b.root,"target/tools",compiler),"--program",path("carts",app),b.work}) { return false }
             dir := b.out if app=="stitch" else path(b.out,"apps")
             mkdir(dir)

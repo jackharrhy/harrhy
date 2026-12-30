@@ -186,6 +186,9 @@ export type Update =
 type Power = Offer & {
   power: true;
   dsp?: boolean;
+  imagePanel?: boolean;
+  bentoOutput?: boolean;
+  bentoInput?: boolean;
   localProfile?: string;
   panelState?: Bytes;
   manifest?: Manifest;
@@ -242,6 +245,7 @@ export type Response = Lease &
         provFeatures: number;
         provCoproc: number;
         gpuPrograms: Program[];
+        meshSources?: (Bytes|undefined)[];
         stageBParent: boolean;
         apps: App[];
         placement?: Placement | null;
@@ -249,7 +253,7 @@ export type Response = Lease &
     | { picked: number[] }
     | { saved: true; bytes: ArrayBuffer | null }
     | { moved: { ok: boolean; owner: number; nextTick?: number; bytes?: number; sha?: string } }
-    | { checkpoint?: Bytes; controls?: number[]; projected?: ProjectedFrame | null; frame: Frame; replaying: boolean;
+    | { checkpoint?: Bytes; bentoRevision?: number; programId?: number; camera?:boolean; controls?: number[]; projected?: ProjectedFrame | null; frame: Frame; replaying: boolean;
       entityTicks?: number; frameSeq: number }
     | { discarded: true; frameSeq: number }
     | { waiting: "room" | "media" | "guest" }

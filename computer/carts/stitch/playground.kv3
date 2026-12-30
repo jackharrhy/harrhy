@@ -1,0 +1,20 @@
+// fbag format:canvas version:1
+{
+    title = "Playground"
+    nodes = [
+        { app = "sweep"    x = 0    y = 132 w = 312 h = 386 }
+        { app = "delay"    x = 408  y = 201 w = 308 h = 248 }
+        { app = "prism"    x = 812  y = 109 w = 444 h = 432 }
+        { app = "speakers" x = 1352 y = 201 w = 192 h = 248 }
+        { app = "camera"   x = 0    y = 600 w = 436 h = 270 }
+        { app = "datamosh" x = 554  y = 600 w = 436 h = 270 }
+        { app = "crt"      x = 1108 y = 600 w = 436 h = 270 }
+    ]
+    links = [
+        { from = 0 to = 1 input = "in" }
+        { from = 1 to = 2 input = "in" }
+        { from = 2 to = 3 input = "in" }
+        { from = 4 to = 5 input = "in" }
+        { from = 5 to = 6 input = "in" }
+    ]
+}

@@ -15,7 +15,7 @@ try {
     "-build-mode:obj", "-no-entry-point", "-o:speed", "-out:" + dir + "/field.o"]);
   run(join(process.env.WASI_SDK_PATH || "target/wasi-sdk", "bin", "clang"), [
     "-O2", "-DNDEBUG", "-std=c11", ...includes.map(d => "-I"+d), "-mexec-model=reactor",
-    "-Wl,-z,stack-size=8388608", "-Wl,--export=malloc", "-Wl,--export=compile_field",
+    "-Wl,-z,stack-size=8388608", "-Wl,--export=malloc", "-Wl,--export=compile_field", "-Wl,--export=compile_mesh",
     dir + "/field.o", ...sources, "-o", dir + "/fields.wasm"]);
   renameSync(dir + "/fields.wasm", "hosts/web/fields.wasm");
 } finally {

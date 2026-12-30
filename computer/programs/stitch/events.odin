@@ -3,6 +3,7 @@ package stitch
 import fe "computer:posix"
 import v "computer:vector"
 
+
 FE_PTR_KIND_MOVE :: 0
 FE_PTR_KIND_DOWN :: 1
 FE_PTR_KIND_UP :: 2
@@ -168,6 +169,18 @@ canvas_refresh :: proc(rx:[]u8,ev:^fe.Event) -> bool {
 }
 
 host_intent :: proc(kind: u32, data: []u8) {
+    if kind==1 && stage_b && focused_port<u32(len(wins)) && pin_flags(focused_port)&STITCH_APP_FLAG_WANTS_KEYS!=0 {
+        w:=&wins[focused_port]
+        // A text event holds 64 bytes. Keep UTF-8 code points together.
+        for at:=0; at<len(data); {
+            end:=min(at+64,len(data))
+            for end<len(data) && end>at && data[end]&0xc0==0x80 {end-=1}
+            if end==at {return}
+            queue_route(w.handle,w.epoch,STITCH_ROUTE_EV_TEXT,data=string(data[at:end]))
+            at=end
+        }
+        return
+    }
     if kind == 4 {
         t: v.Theme
         if !v.apply_theme(&t,data) { return }
@@ -198,9 +211,7 @@ host_intent :: proc(kind: u32, data: []u8) {
         shared.refresh=true
     } else if path == "/canvas/drop" {
         initial_route_len,drop_pending=0,true
-    } else if path == "/canvas/rack" || path == "/canvas/vcv" || path == "/canvas/song" {
-        if path=="/canvas/song" {rack=song_plan}
-        if path=="/canvas/vcv" {rack=vcv_plan}
+    } else if select_preset(path) {
         initial_route_len=0
         open_rack()
     } else if path == "/canvas/music" {

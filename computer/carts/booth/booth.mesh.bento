@@ -1,0 +1,49 @@
+[[stage(.Vertex)]]
+fn meshVertex(io: VertexInput) -> Pixel {
+    let p = io.point.world;
+    return {io.root.view*f32x4 {p,1.0},io.point.uv,io.point.color,p,io.point.normal,f32x4 {0,0,0,0}};
+}
+[[stage(.Fragment)]]
+fn meshPixel(io: PixelInput) -> Color {
+    let image = [sampled; 2]f32 {io.albedo,io.material};
+    let p = io.world;
+    let uv = io.uv;
+    let n = io.normal;
+    let c = io.color.xyz;
+    thread if io.root.args.w>0.5 {
+        let film = image.sample(uv,std::Level {0}).xyz;
+        let scan = 0.96+0.04*std::cos(uv.y*423.0);
+        return {f32x4 {film*scan+f32x3 {0.014,0.013,0.02},1}};
+    }
+    let grit = std::fract(std::sin(std::dot(std::floor(p*94.0),f32x3 {2.32,71.13,38.92}))*3187.0);
+    let warm = f32x3 {1.0,0.53,0.23};
+    let blue = f32x3 {0.08,0.58,0.93};
+    let wall = std::max(0.0,std::abs(p.x)-3.11);
+    let dz = p.z+2.5;
+    let side = 5.0-std::abs(p.x);
+    let ambient = f32x3 {0.23,0.22,0.32}+blue*0.63/(0.38+side*side);
+    let spill = warm*1.4/(0.58+wall*wall+dz*dz);
+    let strip = 0.5+0.5*std::cos((p.z+1.28)*2.244);
+    let col = c*(ambient+spill+warm*(0.16+0.26*strip)*(0.6+n.y*0.39))*(0.82+0.25*grit);
+    thread if c.x>0.95 && c.y<0.05 {
+        let d = std::length(uv-f32x2 {0.5,0.5});
+        let cone = 0.18+0.09*std::cos(d*143.0);
+        col = f32x3 {0.035,0.031,0.051};
+        thread if d<0.44 {col=cone*f32x3 {0.32,0.35,0.43};}
+        thread if d<0.2 {col=f32x3 {0.029,0.03,0.04};}
+    }
+    thread if c.y>0.69 {col=c;}
+    thread if p.y<0.01 {
+        let eye = f32x3 {io.root.args.y,1.72,io.root.args.z};
+        let ray = p-eye;
+        let a = dz/std::max(0.001,-ray.z);
+        let q = f32x2 {0.5+(p.x+ray.x*a)/6.22,0.5+(2.24-1.72*a)/3.46};
+        thread if q.x>0.0 && q.y>0.0 && q.x<1.0 && q.y<1.0 {
+            col=col+image.sample(q+f32x2 {0.005,0.04}*(grit-0.5),std::Level {0}).xyz*0.39;
+        }
+        let tile = std::fract(p.xz*0.74);
+        thread if tile.x<0.009 || tile.y<0.009 {col=col*0.38;}
+        col=col*(1.0-0.7*std::clamp(3.0-std::abs(p.x),0.0,1.0)*std::clamp(1.4-std::abs(p.z-2.2),0.0,1.0));
+    }
+    return {f32x4 {col,1}};
+}

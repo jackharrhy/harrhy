@@ -32,3 +32,7 @@ decode_patch :: proc(words:[5]u32) -> (c:Controls, ok:bool) {
     ok=true
     return
 }
+
+// A cart opting in supplies its own FGS1 snapshot as the processor asset.
+// Word 2 is its document revision. Knobs remain ordinary control changes.
+CHECKPOINT_ASSET :: u32(1)<<31

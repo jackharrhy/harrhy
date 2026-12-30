@@ -56,7 +56,17 @@ try {
     });
     page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
     await page.addInitScript(() => {
-      const screen = window.workstation = { draws: 0, focus: false, error: "" };
+      const screen = window.workstation = { draws: 0, focus: false, error: "", cameras: 0 };
+      // A projected desktop must not request a spectator's local camera.
+      const media = navigator.mediaDevices;
+      const open = media.getUserMedia.bind(media);
+      media.getUserMedia = async (options) => {
+        if (options.video) {
+          screen.cameras++;
+          throw new DOMException("No camera grant", "NotAllowedError");
+        }
+        return open(options);
+      };
       window.Worker = class extends Worker {
         constructor(...args) {
           super(...args);
@@ -111,7 +121,13 @@ try {
       await page.mouse.click(2480, 68, { delay: 100 });
       await page.waitForTimeout(200);
       await page.keyboard.type("Rotunda check", { delay: 50 });
+      if (process.env.COMPUTER_WORKSTATION_CAPTURE) {
+        await page.screenshot({ path: process.env.COMPUTER_WORKSTATION_CAPTURE });
+      }
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !window.workstation.focus);
       assert.equal(await page.evaluate(() => window.workstation.error), "");
+      assert.equal(await page.evaluate(() => window.workstation.cameras), 0);
     }
     const [status] = await done;
     assert.equal(status, 0, log.slice(-500));

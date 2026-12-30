@@ -28,9 +28,10 @@ export function compileField(module: WebAssembly.Module, target: number, rows: B
     },
   }).exports as unknown as FieldsExports;
   e._initialize();
+  const mesh = target === -1;
   const args = rows.map((bytes) => {
     if (!bytes.length) return 0;
-    if (bytes.length % ROW || view(bytes).getUint32(0, true) !== TAG) throw Error("Invalid graph rows");
+    if (!mesh && (bytes.length % ROW || view(bytes).getUint32(0, true) !== TAG)) throw Error("Invalid graph rows");
     const p = e.malloc(bytes.length);
     if (!p) throw Error("Cannot allocate graph rows");
     new Uint8Array(e.memory.buffer, p, bytes.length).set(bytes);
@@ -38,9 +39,10 @@ export function compileField(module: WebAssembly.Module, target: number, rows: B
   });
   const out = e.malloc(8);
   if (!out) throw Error("Cannot allocate compiler result");
-  if (rows.length !== 3) throw Error("Expected three material lanes");
+  if (!mesh && rows.length !== 3) throw Error("Expected three material lanes");
   const [a, b, c] = rows.map((r) => r.length / ROW);
-  const ok = e.compile_field(target, args[0], args[1], args[2], a, b, c, out);
+  const ok = mesh ? e.compile_mesh(args[0], rows[0].length, out)
+    : e.compile_field(target, args[0], args[1], args[2], a, b, c, out);
   const [p, n] = new Uint32Array(e.memory.buffer, out, 2);
   const text = new TextDecoder().decode(new Uint8Array(e.memory.buffer, p, n));
   if (!ok || !text) throw Error(text || "Invalid graph list");
@@ -83,6 +85,7 @@ const bases: (Promise<string> | undefined)[] = [];
 export class FieldPrograms {
   readonly gpu: Installer;
   readonly programs: Program[];
+  readonly stock: Program[];
   readonly payload: number;
   layout = empty;
   linked = [empty, empty, empty];
@@ -90,7 +93,20 @@ export class FieldPrograms {
   constructor(gpu: Installer, programs: Program[], payload = 0) {
     this.gpu = gpu;
     this.programs = programs;
+    this.stock = programs.slice();
     this.payload = payload;
+  }
+
+  async edit(name: string, bytes: Bytes | null, slot?: number) {
+    // The editor cable selects an exact program. Local file drops supply only a basename.
+    const index = slot ?? this.programs.findIndex(p => p.label.endsWith("/" + name));
+    if (!this.stock[index]?.label.endsWith("/"+name) || !name.endsWith(".mesh.bento")) throw new Error("Unknown program "+name);
+    const code = bytes ? await compile(-1, [bytes]) : this.stock[index]!.code;
+    const next = this.programs.slice();
+    next[index] = {...next[index], code};
+    await this.gpu.installPrograms(next);
+    this.programs[index] = next[index];
+    console.info(bytes ? "Live Bento" : "Restore Bento", name);
   }
 
   update(frame: Frame, feeds: (number | { field?: Bytes | null })[] = []) {

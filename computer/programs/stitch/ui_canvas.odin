@@ -29,7 +29,10 @@ draw_wire :: proc(b: v.Canvas, t: ^v.Theme, disc: u32, x0,y0,x1,y1: f32, label: 
     } else {
         if index<wire_count {
             a,z:=&wins[wires[index].from_port],&wins[wires[index].to_port]
-            cy=min(a.card_y,z.card_y)-22
+            // Prefer the gap between stacked rows over crossing a whole card.
+            if a.card_y+a.card_h+22<=z.card_y {cy=(a.card_y+a.card_h+z.card_y)*0.5}
+            else if z.card_y+z.card_h+22<=a.card_y {cy=(z.card_y+z.card_h+a.card_y)*0.5}
+            else {cy=min(a.card_y,z.card_y)-22}
         } else if abs(y1-y0)<40 { cy=min(y0,y1)-32 }
         cable(b,{x0,y0},{x0+12,cy},copper,weight)
         v.segment(b,x0+12,cy,x1-12,cy,weight,copper)
@@ -127,8 +130,8 @@ draw_slab0 :: proc(b: v.Canvas, t: ^v.Theme) {
             if wire.from_port >= u32(len(wins)) || wire.to_port >= u32(len(wins)) { continue }
             a, z := &wins[wire.from_port], &wins[wire.to_port]
             if !a.used || !z.used || project_hidden(wire.from_port) || project_hidden(wire.to_port) { continue }
-            draw_wire(b,t,disc,a.card_x+a.card_w,pins.audio_output(wire.from_pin) ? pin_y(a,wire.from_pin) : a.card_y+a.card_h*0.5,
-                      z.card_x,pin_y(z,wire.to_pin),wire_label_str(&wire),u32(i),wire.from_port==preview_port() ? SURFACE_COLOUR : 0)
+            draw_wire(b,t,disc,a.card_x+a.card_w,pin_y(a,wire.from_pin),
+                      z.card_x,pin_y(z,wire.to_pin),wire_label_str(&wire),u32(i),wire.from_port==preview_port() ? SURFACE_COLOUR : signal_colour(wire.from_pin,0))
         }
         draw_canvas_graph(b,t,disc)
         for &n, i in notes {

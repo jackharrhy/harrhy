@@ -97,8 +97,9 @@ Route :: struct {
     data: [128]u8,
 }
 controls: []Control
-routes: [MAX_PEND_ROUTES]Route
-control_count, route_count: u32
+routes: []Route
+control_count: u32
+route_count: int
 
 import_handle :: proc(port: u32) -> u32 { return (1<<16) | (STITCH_IMPORT_SLOT_BASE+port) }
 
@@ -111,7 +112,8 @@ queue_ctl :: proc(port, op, handle, a0, a1, a2: u32) -> bool {
 }
 
 queue_route :: proc(handle, epoch, kind: u32, u: [6]u32 = {}, data: string = "") {
-    if !stage_b || handle == 0 || epoch == 0 || route_count >= len(routes) { return }
+    if !stage_b || handle == 0 || epoch == 0 { return }
+    if route_count>=len(routes) && !extend(&routes,max(1,2*len(routes))) { return }
     ev := &routes[route_count]
     ev.handle, ev.epoch, ev.kind, ev.u = handle, epoch, kind, u
     ev.len = u32(copy(ev.data[:], data))

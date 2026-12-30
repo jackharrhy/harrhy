@@ -6,14 +6,19 @@ import "computer:panel"
 import "computer:audio"
 import v "computer:vector"
 import le "core:encoding/endian"
+import "core:math"
 
 p:panel.Panel
 @(export)
 fe_cart_init :: proc "c"(h:fe.Host) -> fe.Error {
     context=fe.guest_context()
-    err:=panel.init(&p,h,{pattern=audio.sweep_start()})
+    err:=panel.init(&p,h,{pattern={0=4,4=2,7=8,12=1,16=4,21=2},knobs={50,50,0}},{
+        0xff1e241a,0xffc5dabd,0xff7effbf,0xff344b33,.Mono,
+    })
+    if p.controls.knobs.z==0 {p.controls.knobs={50,50,1}}
     p.controls.enabled=false // restoring a patch never starts playback
-    return err
+    if err!=nil {return err}
+    return load(h)
 }
 
 @(export)
@@ -23,13 +28,19 @@ fe_cart_destroy :: proc "c"() {}
 fe_cart_parameter :: proc "c"(schema,index:u32) -> u32 {
     context=fe.guest_context()
     if schema!=audio.PATCH_SCHEMA { return 0 }
-    return audio.instruction(p.controls,index)
+    switch index {
+    case 0: return audio.CHECKPOINT_ASSET | audio.instruction(p.controls,0)
+    case 1: return audio.instruction(p.controls,1)
+    case 2: return revision
+    case 3: return resume_phase
+    }
+    return 0
 }
 
 @(export)
 fe_cart_checkpoint :: proc "c"(out:[^]u8,cap:u32) -> i32 {
     context=fe.guest_context()
-    return panel.save(&p,out,cap)
+    return save(out,cap)
 }
 
 @(export)
@@ -39,7 +50,7 @@ fe_cart_tick :: proc "c"(h:fe.Host,rx:[^]u8,n:u32,tx:[^]u8,cap:u32) -> i32 {
 
 frame :: proc "contextless"(h:fe.Host,rx:[^]u8,n,dt:u32,r:draw.Ring) -> fe.Error {
     context=fe.guest_context()
-    return panel.frame(&p,h,rx,n,r,press,paint,refresh)
+    return panel.frame(&p,h,rx,n,r,press,paint,refresh,gesture)
 }
 
 refresh :: proc(h:fe.Host) {
@@ -50,33 +61,52 @@ refresh :: proc(h:fe.Host) {
     }
 }
 
-dial :: proc() -> (panel.Point,f32) { return {p.size.x*0.5,(p.size.y-42)*0.5},min(p.size.x,p.size.y-42)*0.46 }
 
-press :: proc(at:panel.Point) {
-    c,r:=dial()
-    q:=(at-c)/r
-    if at.y>=p.size.y-42 || q.x*q.x+q.y*q.y<0.04 { p.controls.enabled=!p.controls.enabled; return }
-    if i,j,ok:=v.polar_hit(q,24,4,0.31,0.21,0.115); ok { p.controls.pattern[i] ~= 1<<uint(j) }
+center :: proc() -> Point { return {p.size.x*0.5,(p.size.y-26)*0.5} }
+radius :: proc() -> f32 { return max(1,min(p.size.x-12,p.size.y-68)*0.49) }
+knobs :: proc() -> [2]panel.Dial {
+    return {{{28,27},16,"RATE"},{{p.size.x-28,27},16,"TAIL"}}
 }
 
 paint :: proc(b:v.Canvas) {
-    c,r:=dial()
-    for j in 0..<4 {
-        radius:=r*(0.31+0.21*f32(j))
-        a:=c+v.polar_point(0,48)*radius
-        for i in 1..=48 {
-            d:=c+v.polar_point(i,48)*radius
-            v.segment(b,a.x,a.y,d.x,d.y,1,panel.TRACK)
-            a=d
-        }
-        for col,i in p.controls.pattern {
-            q:=c+v.polar_point(i,24)*radius
-            on:=col&(1<<uint(j))!=0
-            w:=f32(5 if on else 1.6)
-            v.rect(b,q.x-w,q.y-w,2*w,2*w,panel.INK if on else 0xff80644b)
-        }
+    c,r:=center(),radius()
+    dot:=v.unit_disc(b)
+    v.disc(b,dot,c,r,0xff142414)
+    for i in 0..<4 {
+        d:=v.polar_point(i,4)
+        a:=c+d*(r*0.95)
+        z:=c+d*r
+        v.segment(b,a.x,a.y,z.x,z.y,1,0xff709577)
+        v.segment(b,c.x,c.y,a.x,a.y,1,0xff28502b)
+    }
+    for i in 0..<5 {
+        v.circle(b,c,r*(0.175+0.21*f32(i)),1,0xff305330)
+    }
+    phase:=f32(p.phase)/audio.SWEEP_PERIOD
+    for k in 0..<80 {
+        angle:=(phase-f32(k)/640)*2*math.PI
+        z:=c+Point{math.sin(angle),-math.cos(angle)}*(r*0.98)
+        v.segment(b,c.x,c.y,z.x,z.y,1.6,0xff204020+u32((79-k)*90/79)*0x0101)
     }
     beam:=c+v.polar_point(int(p.phase),audio.SWEEP_PERIOD)*r
-    v.segment(b,c.x,c.y,beam.x,beam.y,2,panel.HOT)
-    panel.button(&p,b,"Stop","Play")
+    v.segment(b,c.x,c.y,beam.x,beam.y,1.5,p.style.accent)
+    for z,i in notes {
+        if v.space(b)<256 {break}
+        q:=c+z*r
+        delta:=phase-math.atan2(z.x,-z.y)/(2*math.PI)
+        age:=delta-math.floor(delta)
+        hit:=p.controls.enabled && age<0.09
+        if hit {v.disc(b,dot,q,11-50*age,0xff459450)}
+        v.disc(b,dot,q,7 if i==selected else 5,0xffcaffec if hit else 0xff55e798)
+    }
+    for d,j in knobs() {
+        v.knob(b,d.center,d.radius,f32(p.controls.knobs[j])*0.01,p.style.accent,p.style.track)
+        panel.label(&p,b,d.center+Point{0,29},d.name)
+    }
+    for label,i in ([3]string{"STOP" if p.controls.enabled else "PLAY","SCATTER","UNDO" if len(notes)==0 && undo_count>0 else "CLEAR"}) {
+        x:=p.size.x*(f32(i)*0.36)
+        w:=p.size.x*(0.28 if i==2 else 0.36)
+        v.rect(b,x+4,p.size.y-33,w-8,27,p.style.accent if i==0 else p.style.track)
+        panel.label(&p,b,{x+w*0.5,p.size.y-20},label,p.style.paper if i==0 else p.style.text)
+    }
 }

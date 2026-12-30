@@ -69,6 +69,7 @@ if(gpu){
   else if(mac) opts.push(release+"/lib/libwebgpu_dawn.a","-L/opt/homebrew/lib","-lSDL3","-lc++",...["Foundation","CoreFoundation","CoreAudio","CoreMIDI","AudioToolbox","AudioUnit","Cocoa","Metal","IOSurface","QuartzCore","IOKit"].flatMap(n=>["-framework",n]));
   else opts.push(release+"/lib64/libwebgpu_dawn.a","-lSDL3","-lstdc++","-ldl","-lpthread","-lm");
 }
+if(plan && mac) opts.push("-Wl,-sectcreate,__TEXT,__info_plist,hosts/native/computer/camera.plist");
 const flags=physics?["-DBOX3D_DISABLE_SIMD","-DB3_MAX_WORLDS=1","-Isdk/box3d/include"]:[];
 const support=physics?[dir+"cart/main.c"]:[];
 if(!physics) flags.push("-DFB_NO_LINKED_ROOT");

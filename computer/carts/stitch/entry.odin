@@ -4,10 +4,20 @@ import fe "computer:posix"
 import "computer:draw"
 import "programs:stitch"
 
+presets := [?]stitch.Preset{
+    {route="/canvas/rack", scene=#load("rack.kv3",string)},
+    {route="/canvas/vcv", scene=#load("vcv.kv3",string)},
+    {route="/canvas/song", scene=#load("song.kv3",string)},
+    {route="/canvas/playground", scene=#load("playground.kv3",string)},
+    {route="/canvas/screening", scene=#load("screening.kv3",string)},
+    {route="/canvas/live", scene=#load("live.kv3",string)},
+    {route="/canvas/prism", scene=#load("prism.kv3",string)},
+}
+
 @(export)
 fe_cart_init :: proc "c" (h: fe.Host) -> fe.Error {
     context = fe.guest_context()
-    return stitch.start(h, #load("studio.kv3",string), #load("finishes.kv3",string), #load("rack.kv3",string), #load("vcv.kv3",string), #load("song.kv3",string))
+    return stitch.start(h, #load("studio.kv3",string), #load("finishes.kv3",string), presets[:])
 }
 
 @(export)

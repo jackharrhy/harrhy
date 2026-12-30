@@ -13,17 +13,17 @@ import { join, resolve } from "node:path";
 
 const dir = mkdtempSync("target/desktop-test-");
 try {
-  cpSync("target/desktop", dir, { recursive: true });
+  cpSync(process.argv[2] ?? "target/desktop", dir, { recursive: true });
   const player = resolve(
     dir,
     process.platform === "win32" ? "player.exe" : "player",
   );
   const boot = join(dir, "test.kv3");
-  const run = (description: string) => {
+  const run = (description: string, profile = "") => {
     writeFileSync(boot, description);
     const log = execFileSync(player, ["--boot", boot, "--headless", "24"], {
       encoding: "utf8",
-      env: { ...process.env, COMPUTER_STITCH_PROFILE: "" },
+      env: { ...process.env, COMPUTER_STITCH_PROFILE: profile },
     });
     console.log(log.trim());
     return log;
@@ -43,10 +43,25 @@ try {
     "sweep",
     "delay",
     "oscilloscope",
+    "prism",
+    "editor",
     "speakers",
   ]) {
     assert.match(run(`{ program="${id}" }`), new RegExp("native " + id + " "));
   }
+  assert.match(
+    run('{ program="stitch" route="/canvas/playground" }'),
+    /desktop nodes 4 cables 3 processors 4 faults 0 .*native panes 7 native DSP 4/,
+  );
+  const profile = resolve(dir, "live.json");
+  const live = run('{ program="stitch" route="/canvas/live" }', profile);
+  const panel = JSON.parse(readFileSync(profile, "utf8")).panels.find(
+    (p: { id: string }) => p.id === "editor",
+  );
+  const data = Buffer.from(panel.state);
+  const source = readFileSync("carts/prism/orbit.mesh.bento");
+  assert.deepEqual(data.subarray(76, 76 + data.readUInt32LE(72)), source);
+  assert.match(live, /faults 0 .*native panes 7 native DSP 4/);
   rack(4);
   const wasm = readFileSync(join(dir, "play/apps/sweep.wasm"));
   const key = createHash("sha256").update(wasm).digest("hex");

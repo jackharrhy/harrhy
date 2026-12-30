@@ -1,0 +1,24 @@
+[[stage(.Vertex)]]
+fn meshVertex(io: VertexInput) -> Pixel {
+    return {f32x4 {io.point.local.xy,0.5,1.0},io.point.uv,io.point.color,io.point.world,io.point.normal,f32x4 {0,0,0,0}};
+}
+[[stage(.Fragment)]]
+fn meshPixel(io: PixelInput) -> Color {
+    let inputImage = [sampled; 2]f32 {io.albedo,io.material};
+    let history = [sampled; 2]f32 {io.source,io.material};
+    let uv = io.uv;
+    let pixel = inputImage.sample(uv,std::Level {0});
+    thread if io.root.args.w < 0.5 {return {pixel};}
+    let scale = (8.0+io.root.args.z*23.0)*f32x2 {1.78,1.0};
+    let block = (std::floor(uv*scale)+f32x2 {0.5,0.5})/scale;
+    let live = inputImage.sample(block,std::Level {0}).xyz;
+    let prior = history.sample(block,std::Level {0}).xyz;
+    let motion = std::min(1.0,std::length(live-prior)*1.45);
+    let drift = std::sin(block.y*132.7+std::floor(io.root.args.x*3.0)+block.x*17.0);
+    let drive = io.root.args.y;
+    let delta = f32x2 {0.028*drift,0.006*std::sin(block.x*18.0)}*(0.1+motion)*drive;
+    let old = history.sample(uv+delta,std::Level {0}).xyz;
+    let weight = std::min(0.985,drive*(0.86+0.77*motion));
+    let smear = f32x3 {old.x,old.y,history.sample(uv-delta,std::Level {0}).z};
+    return {f32x4 {pixel.xyz*(1.0-weight)+smear*weight,1.0}};
+}
