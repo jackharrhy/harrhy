@@ -57,6 +57,8 @@ export const TOPOLOGY_NODE_IDS = [
   "do:FireOrbObject",
   "do:ArtbinOrbObject",
   "do:AwsOrbObject",
+  "do:SluggersDirectoryOrbObject",
+  "do:SluggersOrbObject",
 ] as const;
 
 export type TopologyNodeId = (typeof TOPOLOGY_NODE_IDS)[number];

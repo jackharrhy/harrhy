@@ -345,7 +345,7 @@ export function ReplayStudio(handle: Handle) {
       ? Math.round((videoTime / replay.state.lengthSec) * 1000)
       : 0;
     const timeLabel = replay
-      ? `${NL_TIME.format(realTimeAt(replay.timeline, videoTime))} · ${videoTime.toFixed(1)}s / ${replay.state.lengthSec}s`
+      ? `${NL_TIME.format(realTimeAt(replay.timeline, videoTime))} - ${videoTime.toFixed(1)}s / ${replay.state.lengthSec}s`
       : "—";
 
     return (

@@ -8,7 +8,7 @@ import {
 import { ferryLevel, type FerryFeature } from "../../shared/map-legends.ts";
 
 export const FERRIES_CREDIT =
-  "511 NL · Government of Newfoundland and Labrador";
+  "511 NL - Government of Newfoundland and Labrador";
 
 const link = (v: unknown) =>
   typeof v === "string" && /^https?:\/\//.test(v) ? v : null;

@@ -22,6 +22,8 @@ import { ListsOrbObject } from "./orbs/lists/index.ts";
 import { FireOrbObject } from "./orbs/fire/index.ts";
 import { ArtbinOrbObject } from "./orbs/artbin/index.ts";
 import { AwsOrbObject } from "./orbs/aws/index.ts";
+import { SluggersDirectoryOrbObject } from "./orbs/sluggers/directory-index.ts";
+import { SluggersOrbObject } from "./orbs/sluggers/index.ts";
 
 export {
   SiteOrbObject,
@@ -47,6 +49,8 @@ export {
   FireOrbObject,
   ArtbinOrbObject,
   AwsOrbObject,
+  SluggersDirectoryOrbObject,
+  SluggersOrbObject,
 };
 
 /** Every `hub` Durable Object class, for `installInspect(HUB_DO_CLASSES)`. */
@@ -74,4 +78,6 @@ export const HUB_DO_CLASSES = [
   FireOrbObject,
   ArtbinOrbObject,
   AwsOrbObject,
+  SluggersDirectoryOrbObject,
+  SluggersOrbObject,
 ] as const;

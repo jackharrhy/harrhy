@@ -289,7 +289,7 @@ function drawFooter(
   const status = active
     ? `● Plow in the area${active.vehicles.length > 1 ? ` (${active.vehicles.length})` : ""}`
     : previous
-      ? `No plows · ${formatDuration(T - previous.end)} since the last one`
+      ? `No plows - ${formatDuration(T - previous.end)} since the last one`
       : "No plows yet";
 
   const text = (

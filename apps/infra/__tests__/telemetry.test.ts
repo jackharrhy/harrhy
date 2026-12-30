@@ -744,28 +744,34 @@ test("loadFireTally works with __Host-harrhy_session cookie, IPv6 bans, hub fail
     if (mode === "malformed") {
       return Response.json({ unexpected: true }, { status: 200 });
     }
-    if (u.includes("/api/fire/bans")) {
-      return Response.json([
-        {
-          ip: "2001:db8:1:2::99",
-          reason: "http-probing-404",
-          path: "/probe-v6",
-          user_agent: "scanner/1.0",
-          hits: 7,
-          created_at: now - 30_000,
-          expires_at: now + 86_000_000,
-        },
-      ]);
+    if (u.includes("/call/listBans")) {
+      return Response.json({
+        ok: true,
+        result: [
+          {
+            ip: "2001:db8:1:2::99",
+            reason: "http-probing-404",
+            path: "/probe-v6",
+            user_agent: "scanner/1.0",
+            hits: 7,
+            created_at: now - 30_000,
+            expires_at: now + 86_000_000,
+          },
+        ],
+      });
     }
     return Response.json({
-      version: 5,
-      modes: { feeds: "block", tripwire: "block" },
-      feeds: [],
-      active_bans: 1,
-      allow: [],
-      hits: [
-        { day: "2026-12-26", rule: "tripwire", action: "block", count: 7 },
-      ],
+      ok: true,
+      result: {
+        version: 5,
+        modes: { feeds: "block", tripwire: "block" },
+        feeds: [],
+        active_bans: 1,
+        allow: [],
+        hits: [
+          { day: "2026-12-26", rule: "tripwire", action: "block", count: 7 },
+        ],
+      },
     });
   }) as typeof fetch;
 

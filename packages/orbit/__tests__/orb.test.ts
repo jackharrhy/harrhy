@@ -262,7 +262,7 @@ test("OrbRuntime runs migrations, validates RPC, enforces authorize, and deliver
   await presenceWatch.dispose();
   serverSession.dispose();
   api[Symbol.dispose]();
-  void serverRpc;
+  serverRpc;
 });
 
 test("OrbRuntime persists view revisions across restarts and invokes aroundCall", async () => {
@@ -330,7 +330,7 @@ test("OrbRuntime persists view revisions across restarts and invokes aroundCall"
 
   serverSession.dispose();
   api[Symbol.dispose]();
-  void serverRpc;
+  serverRpc;
   assert.deepEqual(calls, ["rpc:addTask", "rpc:addTask", "capnweb:toggleTask"]);
 });
 
@@ -537,6 +537,6 @@ test("OrbRuntime fans one view read per revision out to every subscribed peer", 
   for (const { session, api, serverRpc } of peers) {
     session.dispose();
     api[Symbol.dispose]();
-    void serverRpc;
+    serverRpc;
   }
 });

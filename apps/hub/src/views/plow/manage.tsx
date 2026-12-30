@@ -231,7 +231,7 @@ function MailingListCard(
             </div>
             <p style="margin:0.25rem 0 0;font-size:0.83rem;color:var(--hui-muted)">
               {plowList
-                ? `${plowList.counts.confirmed} confirmed · ${plowList.counts.pending} pending opt-in · ${plowList.counts.unsubscribed} unsubscribed`
+                ? `${plowList.counts.confirmed} confirmed - ${plowList.counts.pending} pending opt-in - ${plowList.counts.unsubscribed} unsubscribed`
                 : "Double opt-in subscriptions, subscriber directory, and Nightmail dispatches live on lists.harrhy.xyz."}
             </p>
           </div>
@@ -695,7 +695,7 @@ export function PlowManagePage(handle: Handle<PlowManagePageProps>) {
 
     return (
       <StudioDocument
-        title={`Manage · ${SITE_TITLE}`}
+        title={`Manage - ${SITE_TITLE}`}
         theme={plowStudioTheme}
         clientScript="/assets/harbour-client.js"
         head={<link rel="icon" type="image/png" href="/favicon.png" />}
@@ -770,7 +770,7 @@ export function PlowManageForbidden(
     const props = handle.props;
     return (
       <StudioAccessDenied
-        title={`Access Denied · ${SITE_TITLE}`}
+        title={`Access Denied - ${SITE_TITLE}`}
         theme={plowStudioTheme}
         clientScript="/assets/harbour-client.js"
         head={<link rel="icon" type="image/png" href="/favicon.png" />}

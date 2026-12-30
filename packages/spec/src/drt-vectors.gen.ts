@@ -839,6 +839,9 @@ export const MACHINE_DRT_SUITES: readonly MachineDrtSuite<
   | "PlowCampaign"
   | "Camera"
   | "ErrorIssue"
+  | "SluggersSeason"
+  | "SluggersMatch"
+  | "SluggersTrade"
 >[] = [
   {
     vectors: [
@@ -1714,6 +1717,186 @@ export const MACHINE_DRT_SUITES: readonly MachineDrtSuite<
       },
     ],
     machine: "ErrorIssue",
+  },
+  {
+    vectors: [
+      {
+        state: "pre-season",
+        expected: "drafting",
+        event: "start_draft",
+      },
+      {
+        state: "pre-season",
+        expected: null,
+        event: "start_season",
+      },
+      {
+        state: "pre-season",
+        expected: null,
+        event: "finish_season",
+      },
+      {
+        state: "drafting",
+        expected: null,
+        event: "start_draft",
+      },
+      {
+        state: "drafting",
+        expected: "playing",
+        event: "start_season",
+      },
+      {
+        state: "drafting",
+        expected: null,
+        event: "finish_season",
+      },
+      {
+        state: "playing",
+        expected: null,
+        event: "start_draft",
+      },
+      {
+        state: "playing",
+        expected: null,
+        event: "start_season",
+      },
+      {
+        state: "playing",
+        expected: "finished",
+        event: "finish_season",
+      },
+      {
+        state: "finished",
+        expected: null,
+        event: "start_draft",
+      },
+      {
+        state: "finished",
+        expected: null,
+        event: "start_season",
+      },
+      {
+        state: "finished",
+        expected: null,
+        event: "finish_season",
+      },
+    ],
+    machine: "SluggersSeason",
+  },
+  {
+    vectors: [
+      {
+        state: "upcoming",
+        expected: "live",
+        event: "start_match",
+      },
+      {
+        state: "upcoming",
+        expected: "finished",
+        event: "finish_match",
+      },
+      {
+        state: "upcoming",
+        expected: null,
+        event: "reopen_match",
+      },
+      {
+        state: "live",
+        expected: null,
+        event: "start_match",
+      },
+      {
+        state: "live",
+        expected: "finished",
+        event: "finish_match",
+      },
+      {
+        state: "live",
+        expected: null,
+        event: "reopen_match",
+      },
+      {
+        state: "finished",
+        expected: null,
+        event: "start_match",
+      },
+      {
+        state: "finished",
+        expected: null,
+        event: "finish_match",
+      },
+      {
+        state: "finished",
+        expected: "live",
+        event: "reopen_match",
+      },
+    ],
+    machine: "SluggersMatch",
+  },
+  {
+    vectors: [
+      {
+        state: "pending",
+        expected: "accepted",
+        event: "accept",
+      },
+      {
+        state: "pending",
+        expected: "denied",
+        event: "deny",
+      },
+      {
+        state: "pending",
+        expected: "cancelled",
+        event: "cancel",
+      },
+      {
+        state: "accepted",
+        expected: null,
+        event: "accept",
+      },
+      {
+        state: "accepted",
+        expected: null,
+        event: "deny",
+      },
+      {
+        state: "accepted",
+        expected: null,
+        event: "cancel",
+      },
+      {
+        state: "denied",
+        expected: null,
+        event: "accept",
+      },
+      {
+        state: "denied",
+        expected: null,
+        event: "deny",
+      },
+      {
+        state: "denied",
+        expected: null,
+        event: "cancel",
+      },
+      {
+        state: "cancelled",
+        expected: null,
+        event: "accept",
+      },
+      {
+        state: "cancelled",
+        expected: null,
+        event: "deny",
+      },
+      {
+        state: "cancelled",
+        expected: null,
+        event: "cancel",
+      },
+    ],
+    machine: "SluggersTrade",
   },
 ];
 

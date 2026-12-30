@@ -121,7 +121,7 @@ export function MediaEditorDialog(
     return (
       <StudioEditorDialog
         title={fileName}
-        subtitle={`${sizeKb} KB · ${formatShortDate(editingAsset.uploadedAt)}`}
+        subtitle={`${sizeKb} KB - ${formatShortDate(editingAsset.uploadedAt)}`}
         closeHref={buildHref({
           tab: "media",
           filter: activeMediaFilter,

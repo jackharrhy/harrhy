@@ -363,7 +363,7 @@ function CameraWindow(handle: Handle<WindowProps>) {
     cam.view,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
   const credit = CREDITS[cam.provider];
   const endDrag = () => {
     if (!drag) return;

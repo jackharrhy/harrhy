@@ -251,7 +251,7 @@ function OrbRows(
               >
                 {r.total === 0
                   ? "empty"
-                  : `${r.offset + 1}–${last} of ${r.total.toLocaleString("en-CA")} · newest first`}
+                  : `${r.offset + 1}–${last} of ${r.total.toLocaleString("en-CA")} - newest first`}
               </span>
               {r.offset > 0 && (
                 <ButtonLink
@@ -468,7 +468,7 @@ export function OrbView(handle: Handle<OrbViewProps>) {
             >
               {node.requests === 0
                 ? `idle in the last ${props.windowId}`
-                : `${node.requests} events · ${node.errors} errors · p95 ${node.p95Ms}ms in the last ${props.windowId}`}
+                : `${node.requests} events - ${node.errors} errors - p95 ${node.p95Ms}ms in the last ${props.windowId}`}
             </span>
           )}
         </Inline>

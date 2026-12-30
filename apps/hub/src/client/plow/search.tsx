@@ -149,7 +149,7 @@ export function PlowAddressSearch(
                 </li>
               ))}
               <li key="credit" mix={[searchCreditStyles]}>
-                Search by Nominatim · © OpenStreetMap contributors
+                Search by Nominatim - © OpenStreetMap contributors
               </li>
             </>
           ) : null}

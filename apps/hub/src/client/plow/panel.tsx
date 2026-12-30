@@ -205,7 +205,7 @@ export function PlowPanel(handle: Handle<{ store: PlowStore }>) {
               mix={[stormLineStyles, on("click", () => store.revealStorm())]}
               aria-controls="plow-sec-storm"
             >
-              {store.stormChips.join(" · ")}
+              {store.stormChips.join(", ")}
             </button>
           </div>
           <Button

@@ -301,7 +301,7 @@ export function PlowMapPage(
   return () => {
     const props = handle.props;
     return (
-      <PlowShell title={`${SITE_TITLE} · Newfoundland snowplow tracker`}>
+      <PlowShell title={`${SITE_TITLE} - Newfoundland snowplow tracker`}>
         <div id="plow-app">
           <div mix={[mapFrameStyles]}>
             <div

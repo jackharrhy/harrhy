@@ -231,7 +231,7 @@ async function buildLlmsTxt(
       "## Key Routes",
       `- [Browse Folders](${origin}/): Top-level curated collections`,
       `- [All Files](${origin}/?view=all): Full searchable archive`,
-      `- [Textures](${origin}/?view=textures) · [Models](${origin}/?view=models) · [Sounds](${origin}/?view=sounds) · [Maps](${origin}/?view=maps)`,
+      `- [Textures](${origin}/?view=textures) - [Models](${origin}/?view=models) - [Sounds](${origin}/?view=sounds) - [Maps](${origin}/?view=maps)`,
       `- [Sitemap](${origin}/sitemap.xml)`,
     );
   } else if (appId === "fourm") {

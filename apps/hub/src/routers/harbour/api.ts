@@ -185,7 +185,7 @@ export function createApiActions(
         if (!existing) {
           await options.lists.upsertList(options.operatorDid, {
             listId,
-            name: "Harrhy API · silicon harbour",
+            name: "Harrhy API - silicon harbour",
             description:
               "Breaking-change notices for Silicon Harbour API endpoints (siliconharbour.dev and api.harrhy.xyz/harbour/*).",
             fromEmail: "lists@harrhy.xyz",

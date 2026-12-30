@@ -237,7 +237,7 @@ export function createSocialActions(
         resolveViewer(request),
       ]);
       return renderDoc(
-        "chat · 4orm",
+        "chat - 4orm",
         viewer,
         <Chat messages={messages} member={viewer} />,
       );

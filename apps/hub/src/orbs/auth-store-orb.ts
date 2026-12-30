@@ -1,7 +1,23 @@
 import { DurableObject } from "cloudflare:workers";
 import type { AtprotoJsonObject, PdsSession } from "@harrhy/atproto";
-import { DurableObjectKVStore, type DurableSqlStorage } from "@harrhy/orbit";
-import { isDevLocalPds, type HubEnv } from "../env.ts";
+import {
+  DurableObjectKVStore,
+  type DurableSqlStorage,
+  type OrbInvokePrincipal,
+  type OrbManifest,
+} from "@harrhy/orbit";
+import { getOperatorDid, isDevLocalPds, type HubEnv } from "../env.ts";
+import { runHubOrbOperationLog } from "../logging.ts";
+import type {
+  PasswordResetRecord,
+  PdsAdminAccountInfo,
+} from "../shared/pds-admin.ts";
+import {
+  createAuthAdminOrb,
+  type AuthAdminOrb,
+  type PasswordResetLinkResult,
+  type ProvisionedAccountResult,
+} from "./auth-admin-orb.ts";
 
 /**
  * Durable SQLite KV store exposed via native Cloudflare DO RPC, backing:
@@ -11,12 +27,138 @@ import { isDevLocalPds, type HubEnv } from "../env.ts";
  */
 export class AuthStoreOrbObject extends DurableObject<HubEnv> {
   private readonly kv: DurableObjectKVStore;
+  private adminOrbPromise: Promise<AuthAdminOrb> | null = null;
 
   constructor(ctx: DurableObjectState, env: HubEnv) {
     super(ctx, env);
     this.kv = new DurableObjectKVStore(
       ctx.storage.sql as unknown as DurableSqlStorage,
     );
+  }
+
+  private getAdminOrb(): Promise<AuthAdminOrb> {
+    if (!this.adminOrbPromise) {
+      const sql = this.ctx.storage.sql as unknown as DurableSqlStorage;
+      this.adminOrbPromise = createAuthAdminOrb(sql, {
+        kv: {
+          get: (k) => this.kvGet(k),
+          put: (k, v) => this.kvPut(k, v),
+          del: (k) => this.kvDel(k),
+          take: (k) => this.kvTake(k),
+        },
+        operatorDid: getOperatorDid(this.env),
+        pdsUrl: this.env.ORBIT_PDS_URL,
+        pdsAdminPassword: this.env.ORBIT_PDS_ADMIN_PASSWORD,
+        isDevLocalPds: isDevLocalPds(this.env),
+        listDevAccounts: () =>
+          this.kv.list("dev-account:").map((row) => {
+            const parsed = JSON.parse(row.value) as {
+              did: string;
+              handle: string;
+              email?: string;
+              indexedAt?: string;
+            };
+            return {
+              did: parsed.did,
+              handle: parsed.handle,
+              email: parsed.email ?? null,
+              indexedAt: parsed.indexedAt ?? null,
+              deactivatedAt: null,
+            };
+          }),
+        createDevAccount: ({ handle, email }) => {
+          const lower = handle.toLowerCase();
+          const slug = lower.replace(/[^a-z0-9]+/g, "").slice(0, 20);
+          const did = `did:plc:orbitdev${slug}`;
+          this.kv.put(
+            `dev-account:${lower}`,
+            JSON.stringify({
+              did,
+              handle: lower,
+              email,
+              password: crypto.randomUUID(),
+              indexedAt: new Date().toISOString(),
+            }),
+          );
+          return { did, handle: lower };
+        },
+        updateDevPassword: (did, newPassword) => {
+          for (const row of this.kv.list("dev-account:")) {
+            const parsed = JSON.parse(row.value) as {
+              did: string;
+              handle: string;
+              email?: string;
+              password: string;
+              indexedAt?: string;
+            };
+            if (parsed.did === did) {
+              this.kv.put(
+                row.key,
+                JSON.stringify({ ...parsed, password: newPassword }),
+              );
+              return;
+            }
+          }
+        },
+      });
+    }
+    return this.adminOrbPromise;
+  }
+
+  async describeOrb(): Promise<OrbManifest> {
+    return (await this.getAdminOrb()).describe();
+  }
+
+  async invokeOrb(
+    op: string,
+    params: unknown,
+    principal: OrbInvokePrincipal | null,
+  ): Promise<unknown> {
+    const orb = await this.getAdminOrb();
+    return runHubOrbOperationLog(
+      this.env,
+      (p) => this.ctx.waitUntil(p),
+      {
+        orb: "do:AuthStoreOrbObject",
+        op,
+        "orb.transport": "rpc",
+      },
+      () => orb.invoke(op, params, principal),
+    );
+  }
+
+  async listAccounts(): Promise<PdsAdminAccountInfo[]> {
+    return (await this.getAdminOrb()).listAccounts();
+  }
+
+  async provisionAccount(
+    input: { handle: string; email: string },
+    createdByDid: string,
+  ): Promise<ProvisionedAccountResult> {
+    return (await this.getAdminOrb()).provisionAccount(input, createdByDid);
+  }
+
+  async createPasswordResetLink(
+    input: { did: string; handle: string },
+    createdByDid: string,
+  ): Promise<PasswordResetLinkResult> {
+    return (await this.getAdminOrb()).createPasswordResetLink(
+      input,
+      createdByDid,
+    );
+  }
+
+  async lookupPasswordReset(
+    token: string,
+  ): Promise<PasswordResetRecord | null> {
+    return (await this.getAdminOrb()).lookupPasswordReset(token);
+  }
+
+  async completePasswordReset(input: {
+    token: string;
+    password: string;
+  }): Promise<{ did: string; handle: string } | null> {
+    return (await this.getAdminOrb()).completePasswordReset(input);
   }
 
   private pruneExpiredByPrefix(prefix: string): void {

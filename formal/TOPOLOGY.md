@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 109 SQLite tables (BCNF), 64 typed intra-Orb relationships (`SqlType`-matched), 84 runtime edges, 28 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 8 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 134 SQLite tables (BCNF), 64 typed intra-Orb relationships (`SqlType`-matched), 86 runtime edges, 28 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 11 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -43,6 +43,8 @@ flowchart LR
     do_FireOrbObject["FireOrb (Blocklists, Tripwire Bans, Allow List)"]
     do_ArtbinOrbObject["ArtbinOrb (Game Asset & Texture Archive)"]
     do_AwsOrbObject["AwsOrb (AWS Billing & Lambda Canary)"]
+    do_SluggersDirectoryOrbObject["SluggersDirectoryOrb (League Registry, Memberships & Invites)"]
+    do_SluggersOrbObject["SluggersOrb (Per-League Baseball Scorebook & Archive)"]
   end
   subgraph Object_Storage
     r2_site_media["R2 Media Buckets (per-site + Harbour PDFs)"]
@@ -133,6 +135,8 @@ flowchart LR
   hub -->|"do_rpc: Members, profiles, pages, forum, chat, invites"| do_FourmOrbObject
   hub -->|"do_rpc: Artbin folders, assets, tags & search"| do_ArtbinOrbObject
   hub -->|"do_rpc: AWS spend snapshots, alerts & Lambda canary"| do_AwsOrbObject
+  hub -->|"do_rpc: League directory, memberships & invite codes"| do_SluggersDirectoryOrbObject
+  hub -->|"do_rpc: Per-league Sluggers archive, rosters, box scores & chemistry"| do_SluggersOrbObject
   do_AwsOrbObject -->|"http: Keyless OIDC STS, CloudWatch Billing & canary polling"| ext_aws
   do_AwsOrbObject -->|"nightmail: AWS spend-spike email alerts"| ext_nightmail
   do_AwsOrbObject -->|"http: Push live AWS spend samples to /v1/cloud/spend"| infra
@@ -224,7 +228,7 @@ flowchart LR
 | `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
 | `do:ArtbinOrbObject`     | `artbin_files.path`                     | `r2:artbin_media`        | R2 / Remote VersityGW object key      | Uploaded Artbin game asset blob                     |
 
-## 3. All 109 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 134 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -3079,6 +3083,531 @@ erDiagram
 | `reason`        | `TEXT`    | NOT NULL    | —       |
 | `email_sent`    | `INTEGER` | NOT NULL    | —       |
 
+### SluggersDirectoryOrb (League Registry, Memberships & Invites) (`do:SluggersDirectoryOrbObject`) (3 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    SLUGGERS_LEAGUES {
+        TEXT slug PK
+        TEXT name
+        TEXT description
+        TEXT visibility
+        TEXT emoji
+        TEXT theme
+        INTEGER latest_season_number
+        TEXT latest_season_state
+        TEXT latest_season_started_at
+        TEXT latest_season_ended_at
+        TEXT owner_did
+        INTEGER teams_count
+        INTEGER matches_count
+        INTEGER created_at
+        INTEGER updated_at
+    }
+    SLUGGERS_MEMBERSHIPS {
+        TEXT did PK
+        TEXT league_slug PK
+        TEXT role
+        TEXT handle
+        INTEGER joined_at
+    }
+    SLUGGERS_INVITES {
+        TEXT code PK
+        TEXT league_slug
+        TEXT role
+        TEXT created_by_did
+        INTEGER created_at
+        INTEGER expires_at
+        TEXT claimed_by_did
+        INTEGER claimed_at
+    }
+```
+
+#### `sluggers_leagues` (PK: `slug`)
+
+| Column                     | Type      | Constraints | Default |
+| -------------------------- | --------- | ----------- | ------- |
+| `slug`                     | `TEXT`    | PK          | —       |
+| `name`                     | `TEXT`    | NOT NULL    | —       |
+| `description`              | `TEXT`    | NOT NULL    | —       |
+| `visibility`               | `TEXT`    | NOT NULL    | —       |
+| `emoji`                    | `TEXT`    | nullable    | —       |
+| `theme`                    | `TEXT`    | nullable    | —       |
+| `latest_season_number`     | `INTEGER` | nullable    | —       |
+| `latest_season_state`      | `TEXT`    | nullable    | —       |
+| `latest_season_started_at` | `TEXT`    | nullable    | —       |
+| `latest_season_ended_at`   | `TEXT`    | nullable    | —       |
+| `owner_did`                | `TEXT`    | NOT NULL    | —       |
+| `teams_count`              | `INTEGER` | NOT NULL    | —       |
+| `matches_count`            | `INTEGER` | NOT NULL    | —       |
+| `created_at`               | `INTEGER` | NOT NULL    | —       |
+| `updated_at`               | `INTEGER` | NOT NULL    | —       |
+
+#### `sluggers_memberships` (PK: `did`, `league_slug`)
+
+| Column        | Type      | Constraints | Default |
+| ------------- | --------- | ----------- | ------- |
+| `did`         | `TEXT`    | PK          | —       |
+| `league_slug` | `TEXT`    | PK          | —       |
+| `role`        | `TEXT`    | NOT NULL    | —       |
+| `handle`      | `TEXT`    | nullable    | —       |
+| `joined_at`   | `INTEGER` | NOT NULL    | —       |
+
+#### `sluggers_invites` (PK: `code`)
+
+| Column           | Type      | Constraints | Default |
+| ---------------- | --------- | ----------- | ------- |
+| `code`           | `TEXT`    | PK          | —       |
+| `league_slug`    | `TEXT`    | NOT NULL    | —       |
+| `role`           | `TEXT`    | NOT NULL    | —       |
+| `created_by_did` | `TEXT`    | NOT NULL    | —       |
+| `created_at`     | `INTEGER` | NOT NULL    | —       |
+| `expires_at`     | `INTEGER` | NOT NULL    | —       |
+| `claimed_by_did` | `TEXT`    | nullable    | —       |
+| `claimed_at`     | `INTEGER` | nullable    | —       |
+
+### SluggersOrb (Per-League Baseball Scorebook & Archive) (`do:SluggersOrbObject`) (22 tables — BCNF verified)
+
+```mermaid
+erDiagram
+    SLUGGERS_LEAGUE_META {
+        TEXT slug PK
+        TEXT name
+        TEXT visibility
+        TEXT emoji
+        TEXT theme
+        INTEGER imported_at
+        INTEGER updated_at
+    }
+    SLUGGERS_USERS {
+        INTEGER id PK
+        TEXT name
+        TEXT role
+        TEXT did
+    }
+    SLUGGERS_SEASONS {
+        INTEGER id PK
+        TEXT state
+        TEXT started_at
+        TEXT ended_at
+        INTEGER current_drafting_user_id
+        TEXT draft_timer_started_at
+        TEXT draft_timer_paused_at
+        INTEGER draft_timer_duration
+    }
+    SLUGGERS_USERS_SEASONS {
+        INTEGER user_id PK
+        INTEGER season_id PK
+        INTEGER drafting_turn
+    }
+    SLUGGERS_CONFERENCES {
+        INTEGER id PK
+        TEXT name
+        TEXT color
+        INTEGER season_id
+    }
+    SLUGGERS_TEAMS {
+        INTEGER id PK
+        TEXT name
+        TEXT color
+        INTEGER user_id
+        TEXT abbreviation
+        INTEGER captain_id
+        INTEGER conference_id
+        TEXT looking_for
+        TEXT willing_to_trade
+    }
+    SLUGGERS_STATS {
+        TEXT character PK
+        TEXT character_class
+        INTEGER captain
+        TEXT throwing_arm
+        TEXT batting_stance
+        TEXT ability
+        INTEGER weight
+        TEXT hitting_trajectory
+        INTEGER slap_hit_contact_size
+        INTEGER charge_hit_contact_size
+        INTEGER slap_hit_power
+        INTEGER charge_hit_power
+        INTEGER bunting
+        INTEGER speed
+        INTEGER throwing_speed
+        INTEGER fielding
+        INTEGER curveball_speed
+        INTEGER fastball_speed
+        INTEGER curve
+        INTEGER stamina
+        INTEGER pitching_css
+        INTEGER batting_css
+        INTEGER fielding_css
+        INTEGER speed_css
+    }
+    SLUGGERS_CHEMISTRY {
+        TEXT character1 PK
+        TEXT character2 PK
+        TEXT relationship
+    }
+    SLUGGERS_PLAYERS {
+        INTEGER id PK
+        TEXT name
+        INTEGER team_id
+        TEXT stats_character
+        INTEGER sort_position
+        TEXT image_url
+    }
+    SLUGGERS_TEAM_LINEUP {
+        INTEGER player_id PK
+        TEXT fielding_position
+        INTEGER batting_order
+        INTEGER is_starred
+    }
+    SLUGGERS_MATCH_DAYS {
+        INTEGER id PK
+        TEXT name
+        TEXT date
+        INTEGER order_in_season
+        INTEGER season_id
+    }
+    SLUGGERS_MATCH_LOCATIONS {
+        INTEGER id PK
+        TEXT name
+    }
+    SLUGGERS_MATCHES {
+        INTEGER id PK
+        INTEGER match_day_id
+        INTEGER order_in_day
+        INTEGER team_a_id
+        INTEGER team_b_id
+        INTEGER location_id
+        TEXT state
+        TEXT scheduled_date
+        INTEGER team_a_score
+        INTEGER team_b_score
+        TEXT video_url
+    }
+    SLUGGERS_MATCH_BATTING_ORDERS {
+        INTEGER match_id PK
+        INTEGER team_id PK
+        INTEGER player_id PK
+        INTEGER batting_order
+        TEXT fielding_position
+        INTEGER is_starred
+    }
+    SLUGGERS_MATCH_PLAYER_STATS {
+        INTEGER match_id PK
+        INTEGER player_id PK
+        INTEGER team_id
+        INTEGER plate_appearances
+        INTEGER hits
+        INTEGER home_runs
+        INTEGER outs
+        INTEGER rbi
+        INTEGER innings_pitched_whole
+        INTEGER innings_pitched_partial
+        INTEGER strikeouts
+        INTEGER earned_runs
+        INTEGER putouts
+        INTEGER assists
+        INTEGER double_plays
+        INTEGER triple_plays
+        INTEGER errors
+    }
+    SLUGGERS_EVENTS {
+        INTEGER id PK
+        TEXT event_type
+        INTEGER season_id
+        TEXT created_at
+    }
+    SLUGGERS_EVENT_DRAFT {
+        INTEGER event_id PK
+        INTEGER player_id
+        INTEGER team_id
+        INTEGER pick_number
+    }
+    SLUGGERS_EVENT_SEASON_STATE_CHANGE {
+        INTEGER event_id PK
+        TEXT from_state
+        TEXT to_state
+    }
+    SLUGGERS_EVENT_MATCH_STATE_CHANGE {
+        INTEGER event_id PK
+        INTEGER match_id
+        TEXT from_state
+        TEXT to_state
+    }
+    SLUGGERS_EVENT_TRADE {
+        INTEGER event_id PK
+        INTEGER trade_id
+        TEXT action
+    }
+    SLUGGERS_TRADES {
+        INTEGER id PK
+        INTEGER from_user_id
+        INTEGER to_user_id
+        TEXT status
+        TEXT created_at
+        TEXT updated_at
+    }
+    SLUGGERS_TRADE_PLAYERS {
+        INTEGER trade_id PK
+        INTEGER player_id PK
+        INTEGER from_team_id
+        INTEGER to_team_id
+    }
+```
+
+#### `sluggers_league_meta` (PK: `slug`)
+
+| Column        | Type      | Constraints | Default |
+| ------------- | --------- | ----------- | ------- |
+| `slug`        | `TEXT`    | PK          | —       |
+| `name`        | `TEXT`    | NOT NULL    | —       |
+| `visibility`  | `TEXT`    | NOT NULL    | —       |
+| `emoji`       | `TEXT`    | nullable    | —       |
+| `theme`       | `TEXT`    | nullable    | —       |
+| `imported_at` | `INTEGER` | nullable    | —       |
+| `updated_at`  | `INTEGER` | NOT NULL    | —       |
+
+#### `sluggers_users` (PK: `id`)
+
+| Column | Type      | Constraints | Default |
+| ------ | --------- | ----------- | ------- |
+| `id`   | `INTEGER` | PK          | —       |
+| `name` | `TEXT`    | NOT NULL    | —       |
+| `role` | `TEXT`    | NOT NULL    | —       |
+| `did`  | `TEXT`    | nullable    | —       |
+
+#### `sluggers_seasons` (PK: `id`)
+
+| Column                     | Type      | Constraints | Default |
+| -------------------------- | --------- | ----------- | ------- |
+| `id`                       | `INTEGER` | PK          | —       |
+| `state`                    | `TEXT`    | NOT NULL    | —       |
+| `started_at`               | `TEXT`    | nullable    | —       |
+| `ended_at`                 | `TEXT`    | nullable    | —       |
+| `current_drafting_user_id` | `INTEGER` | nullable    | —       |
+| `draft_timer_started_at`   | `TEXT`    | nullable    | —       |
+| `draft_timer_paused_at`    | `TEXT`    | nullable    | —       |
+| `draft_timer_duration`     | `INTEGER` | NOT NULL    | —       |
+
+#### `sluggers_users_seasons` (PK: `user_id`, `season_id`)
+
+| Column          | Type      | Constraints | Default |
+| --------------- | --------- | ----------- | ------- |
+| `user_id`       | `INTEGER` | PK          | —       |
+| `season_id`     | `INTEGER` | PK          | —       |
+| `drafting_turn` | `INTEGER` | NOT NULL    | —       |
+
+#### `sluggers_conferences` (PK: `id`)
+
+| Column      | Type      | Constraints | Default |
+| ----------- | --------- | ----------- | ------- |
+| `id`        | `INTEGER` | PK          | —       |
+| `name`      | `TEXT`    | NOT NULL    | —       |
+| `color`     | `TEXT`    | nullable    | —       |
+| `season_id` | `INTEGER` | NOT NULL    | —       |
+
+#### `sluggers_teams` (PK: `id`)
+
+| Column             | Type      | Constraints | Default |
+| ------------------ | --------- | ----------- | ------- |
+| `id`               | `INTEGER` | PK          | —       |
+| `name`             | `TEXT`    | NOT NULL    | —       |
+| `color`            | `TEXT`    | nullable    | —       |
+| `user_id`          | `INTEGER` | NOT NULL    | —       |
+| `abbreviation`     | `TEXT`    | NOT NULL    | —       |
+| `captain_id`       | `INTEGER` | nullable    | —       |
+| `conference_id`    | `INTEGER` | nullable    | —       |
+| `looking_for`      | `TEXT`    | nullable    | —       |
+| `willing_to_trade` | `TEXT`    | nullable    | —       |
+
+#### `sluggers_stats` (PK: `character`)
+
+| Column                    | Type      | Constraints | Default |
+| ------------------------- | --------- | ----------- | ------- |
+| `character`               | `TEXT`    | PK          | —       |
+| `character_class`         | `TEXT`    | NOT NULL    | —       |
+| `captain`                 | `INTEGER` | NOT NULL    | —       |
+| `throwing_arm`            | `TEXT`    | NOT NULL    | —       |
+| `batting_stance`          | `TEXT`    | NOT NULL    | —       |
+| `ability`                 | `TEXT`    | NOT NULL    | —       |
+| `weight`                  | `INTEGER` | NOT NULL    | —       |
+| `hitting_trajectory`      | `TEXT`    | NOT NULL    | —       |
+| `slap_hit_contact_size`   | `INTEGER` | NOT NULL    | —       |
+| `charge_hit_contact_size` | `INTEGER` | NOT NULL    | —       |
+| `slap_hit_power`          | `INTEGER` | NOT NULL    | —       |
+| `charge_hit_power`        | `INTEGER` | NOT NULL    | —       |
+| `bunting`                 | `INTEGER` | NOT NULL    | —       |
+| `speed`                   | `INTEGER` | NOT NULL    | —       |
+| `throwing_speed`          | `INTEGER` | NOT NULL    | —       |
+| `fielding`                | `INTEGER` | NOT NULL    | —       |
+| `curveball_speed`         | `INTEGER` | NOT NULL    | —       |
+| `fastball_speed`          | `INTEGER` | NOT NULL    | —       |
+| `curve`                   | `INTEGER` | NOT NULL    | —       |
+| `stamina`                 | `INTEGER` | NOT NULL    | —       |
+| `pitching_css`            | `INTEGER` | NOT NULL    | —       |
+| `batting_css`             | `INTEGER` | NOT NULL    | —       |
+| `fielding_css`            | `INTEGER` | NOT NULL    | —       |
+| `speed_css`               | `INTEGER` | NOT NULL    | —       |
+
+#### `sluggers_chemistry` (PK: `character1`, `character2`)
+
+| Column         | Type   | Constraints | Default |
+| -------------- | ------ | ----------- | ------- |
+| `character1`   | `TEXT` | PK          | —       |
+| `character2`   | `TEXT` | PK          | —       |
+| `relationship` | `TEXT` | NOT NULL    | —       |
+
+#### `sluggers_players` (PK: `id`)
+
+| Column            | Type      | Constraints | Default |
+| ----------------- | --------- | ----------- | ------- |
+| `id`              | `INTEGER` | PK          | —       |
+| `name`            | `TEXT`    | NOT NULL    | —       |
+| `team_id`         | `INTEGER` | nullable    | —       |
+| `stats_character` | `TEXT`    | nullable    | —       |
+| `sort_position`   | `INTEGER` | NOT NULL    | —       |
+| `image_url`       | `TEXT`    | nullable    | —       |
+
+#### `sluggers_team_lineup` (PK: `player_id`)
+
+| Column              | Type      | Constraints | Default |
+| ------------------- | --------- | ----------- | ------- |
+| `player_id`         | `INTEGER` | PK          | —       |
+| `fielding_position` | `TEXT`    | nullable    | —       |
+| `batting_order`     | `INTEGER` | nullable    | —       |
+| `is_starred`        | `INTEGER` | NOT NULL    | —       |
+
+#### `sluggers_match_days` (PK: `id`)
+
+| Column            | Type      | Constraints | Default |
+| ----------------- | --------- | ----------- | ------- |
+| `id`              | `INTEGER` | PK          | —       |
+| `name`            | `TEXT`    | nullable    | —       |
+| `date`            | `TEXT`    | nullable    | —       |
+| `order_in_season` | `INTEGER` | nullable    | —       |
+| `season_id`       | `INTEGER` | NOT NULL    | —       |
+
+#### `sluggers_match_locations` (PK: `id`)
+
+| Column | Type      | Constraints | Default |
+| ------ | --------- | ----------- | ------- |
+| `id`   | `INTEGER` | PK          | —       |
+| `name` | `TEXT`    | NOT NULL    | —       |
+
+#### `sluggers_matches` (PK: `id`)
+
+| Column           | Type      | Constraints | Default |
+| ---------------- | --------- | ----------- | ------- |
+| `id`             | `INTEGER` | PK          | —       |
+| `match_day_id`   | `INTEGER` | nullable    | —       |
+| `order_in_day`   | `INTEGER` | nullable    | —       |
+| `team_a_id`      | `INTEGER` | NOT NULL    | —       |
+| `team_b_id`      | `INTEGER` | NOT NULL    | —       |
+| `location_id`    | `INTEGER` | nullable    | —       |
+| `state`          | `TEXT`    | NOT NULL    | —       |
+| `scheduled_date` | `TEXT`    | nullable    | —       |
+| `team_a_score`   | `INTEGER` | nullable    | —       |
+| `team_b_score`   | `INTEGER` | nullable    | —       |
+| `video_url`      | `TEXT`    | nullable    | —       |
+
+#### `sluggers_match_batting_orders` (PK: `match_id`, `team_id`, `player_id`)
+
+| Column              | Type      | Constraints | Default |
+| ------------------- | --------- | ----------- | ------- |
+| `match_id`          | `INTEGER` | PK          | —       |
+| `team_id`           | `INTEGER` | PK          | —       |
+| `player_id`         | `INTEGER` | PK          | —       |
+| `batting_order`     | `INTEGER` | NOT NULL    | —       |
+| `fielding_position` | `TEXT`    | nullable    | —       |
+| `is_starred`        | `INTEGER` | NOT NULL    | —       |
+
+#### `sluggers_match_player_stats` (PK: `match_id`, `player_id`)
+
+| Column                    | Type      | Constraints | Default |
+| ------------------------- | --------- | ----------- | ------- |
+| `match_id`                | `INTEGER` | PK          | —       |
+| `player_id`               | `INTEGER` | PK          | —       |
+| `team_id`                 | `INTEGER` | NOT NULL    | —       |
+| `plate_appearances`       | `INTEGER` | nullable    | —       |
+| `hits`                    | `INTEGER` | nullable    | —       |
+| `home_runs`               | `INTEGER` | nullable    | —       |
+| `outs`                    | `INTEGER` | nullable    | —       |
+| `rbi`                     | `INTEGER` | nullable    | —       |
+| `innings_pitched_whole`   | `INTEGER` | nullable    | —       |
+| `innings_pitched_partial` | `INTEGER` | nullable    | —       |
+| `strikeouts`              | `INTEGER` | nullable    | —       |
+| `earned_runs`             | `INTEGER` | nullable    | —       |
+| `putouts`                 | `INTEGER` | nullable    | —       |
+| `assists`                 | `INTEGER` | nullable    | —       |
+| `double_plays`            | `INTEGER` | nullable    | —       |
+| `triple_plays`            | `INTEGER` | nullable    | —       |
+| `errors`                  | `INTEGER` | nullable    | —       |
+
+#### `sluggers_events` (PK: `id`)
+
+| Column       | Type      | Constraints | Default |
+| ------------ | --------- | ----------- | ------- |
+| `id`         | `INTEGER` | PK          | —       |
+| `event_type` | `TEXT`    | NOT NULL    | —       |
+| `season_id`  | `INTEGER` | NOT NULL    | —       |
+| `created_at` | `TEXT`    | NOT NULL    | —       |
+
+#### `sluggers_event_draft` (PK: `event_id`)
+
+| Column        | Type      | Constraints | Default |
+| ------------- | --------- | ----------- | ------- |
+| `event_id`    | `INTEGER` | PK          | —       |
+| `player_id`   | `INTEGER` | NOT NULL    | —       |
+| `team_id`     | `INTEGER` | NOT NULL    | —       |
+| `pick_number` | `INTEGER` | NOT NULL    | —       |
+
+#### `sluggers_event_season_state_change` (PK: `event_id`)
+
+| Column       | Type      | Constraints | Default |
+| ------------ | --------- | ----------- | ------- |
+| `event_id`   | `INTEGER` | PK          | —       |
+| `from_state` | `TEXT`    | nullable    | —       |
+| `to_state`   | `TEXT`    | NOT NULL    | —       |
+
+#### `sluggers_event_match_state_change` (PK: `event_id`)
+
+| Column       | Type      | Constraints | Default |
+| ------------ | --------- | ----------- | ------- |
+| `event_id`   | `INTEGER` | PK          | —       |
+| `match_id`   | `INTEGER` | NOT NULL    | —       |
+| `from_state` | `TEXT`    | nullable    | —       |
+| `to_state`   | `TEXT`    | NOT NULL    | —       |
+
+#### `sluggers_event_trade` (PK: `event_id`)
+
+| Column     | Type      | Constraints | Default |
+| ---------- | --------- | ----------- | ------- |
+| `event_id` | `INTEGER` | PK          | —       |
+| `trade_id` | `INTEGER` | NOT NULL    | —       |
+| `action`   | `TEXT`    | NOT NULL    | —       |
+
+#### `sluggers_trades` (PK: `id`)
+
+| Column         | Type      | Constraints | Default |
+| -------------- | --------- | ----------- | ------- |
+| `id`           | `INTEGER` | PK          | —       |
+| `from_user_id` | `INTEGER` | NOT NULL    | —       |
+| `to_user_id`   | `INTEGER` | NOT NULL    | —       |
+| `status`       | `TEXT`    | NOT NULL    | —       |
+| `created_at`   | `TEXT`    | NOT NULL    | —       |
+| `updated_at`   | `TEXT`    | NOT NULL    | —       |
+
+#### `sluggers_trade_players` (PK: `trade_id`, `player_id`)
+
+| Column         | Type      | Constraints | Default |
+| -------------- | --------- | ----------- | ------- |
+| `trade_id`     | `INTEGER` | PK          | —       |
+| `player_id`    | `INTEGER` | PK          | —       |
+| `from_team_id` | `INTEGER` | NOT NULL    | —       |
+| `to_team_id`   | `INTEGER` | NOT NULL    | —       |
+
 ## 4. Verified Domain State Machines
 
 Every high-value lifecycle state machine is declared in `Data/Machines.lean`, proved in `Proofs/StateMachines.lean`, and emitted to TypeScript (`*.machine.gen.ts`).
@@ -3274,6 +3803,49 @@ stateDiagram-v2
     ignored --> open: reopen
     ignored --> ignored: error_seen
     ignored --> ignored: error_seen_after_grace
+```
+
+### Sluggers Season Lifecycle
+
+- **Owning Orb:** `do:SluggersOrbObject`
+- **Governs:** `sluggers_seasons`
+- **Initial State:** `pre-season`
+
+```mermaid
+stateDiagram-v2
+    [*] --> pre-season
+    pre-season --> drafting: start_draft
+    drafting --> playing: start_season
+    playing --> finished: finish_season
+```
+
+### Sluggers Match Lifecycle
+
+- **Owning Orb:** `do:SluggersOrbObject`
+- **Governs:** `sluggers_matches`
+- **Initial State:** `upcoming`
+
+```mermaid
+stateDiagram-v2
+    [*] --> upcoming
+    upcoming --> live: start_match
+    upcoming --> finished: finish_match
+    live --> finished: finish_match
+    finished --> live: reopen_match
+```
+
+### Sluggers Trade Proposal Lifecycle
+
+- **Owning Orb:** `do:SluggersOrbObject`
+- **Governs:** `sluggers_trades`
+- **Initial State:** `pending`
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending
+    pending --> accepted: accept
+    pending --> denied: deny
+    pending --> cancelled: cancel
 ```
 
 ## 5. Verified Orb Mutation Catalogs (40 Operations Across 3 Orbs)

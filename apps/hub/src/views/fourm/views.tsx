@@ -223,10 +223,10 @@ function ThreadHeader(handle: Handle<ThreadProps>) {
           <a href={`/u/${encodeURIComponent(String(thread.author_username))}`}>
             {thread.author_display_name || thread.author_username}
           </a>
-          {" · "}
+          {" - "}
           <LocalTime value={thread.created_at} format="full" />
-          {thread.is_pinned ? " · 📌 pinned" : ""}
-          {thread.is_locked ? " · 🔒 locked" : ""}
+          {thread.is_pinned ? " - 📌 pinned" : ""}
+          {thread.is_locked ? " - 🔒 locked" : ""}
         </p>
         <div class="fourm-actions fourm-space-sm">
           {member && (member.id === thread.author_id || member.is_admin) ? (
@@ -302,12 +302,12 @@ function Thread(handle: Handle<ThreadProps>) {
                     {post.author_display_name || post.author_username}
                   </strong>
                 </a>
-                {" · "}
+                {" - "}
                 <LocalTime value={post.created_at} format="full" />
                 {post.is_edited ? (
                   <>
                     {" "}
-                    · <em>(edited)</em>
+                    - <em>(edited)</em>
                   </>
                 ) : null}
                 {member && !thread.is_locked ? (
@@ -563,7 +563,7 @@ export function FourmErrorBody(handle: Handle<{ status: 404 | 500 }>) {
             : "4orm hit an error loading this page. give it a moment and try again."}
         </p>
         <p>
-          <a href="/">home</a> · <a href="/forum">forum</a> ·{" "}
+          <a href="/">home</a> - <a href="/forum">forum</a> -{" "}
           <a href="/chat">chat</a>
         </p>
       </section>

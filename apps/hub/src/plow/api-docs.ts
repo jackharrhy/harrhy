@@ -303,7 +303,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
         },
         response: {
           id: "ntv:harbour",
-          name: "NTV · St. John's - Harbour",
+          name: "NTV - St. John's - Harbour",
           provider: "ntv",
           state: "live",
           credit: "NTV",
@@ -359,7 +359,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
         },
         response: {
           id: "ntv:harbour",
-          name: "NTV · St. John's - Harbour",
+          name: "NTV - St. John's - Harbour",
           provider: "ntv",
           credit: "NTV",
           since: 1797934181719,
@@ -441,7 +441,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
           "A GeoJSON FeatureCollection of LineStrings. condition is 511's wording; level groups it as bare, partly or covered. updated_at is when 511 last changed the report. Responds 503 when the server has no 511 key.",
         example: { path: "/api/roads", name: "roads" },
         response: {
-          credit: "511 NL · Government of Newfoundland and Labrador",
+          credit: "511 NL - Government of Newfoundland and Labrador",
           fetched_at: 1797959253749,
           type: "FeatureCollection",
           features: [
@@ -480,7 +480,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
           "A GeoJSON FeatureCollection of Points. kind is incident, roadwork or restriction; closure is true for a full closure. Times are milliseconds; ends_at is null when 511 has no planned end. Responds 503 when the server has no 511 key.",
         example: { path: "/api/road-events", name: "events" },
         response: {
-          credit: "511 NL · Government of Newfoundland and Labrador",
+          credit: "511 NL - Government of Newfoundland and Labrador",
           fetched_at: 1797959253749,
           type: "FeatureCollection",
           features: [
@@ -736,7 +736,7 @@ export const PLOW_API_GROUPS: readonly ApiGroup[] = [
           "A GeoJSON FeatureCollection of terminal points. level is on, alert, off or unknown; updated_at is milliseconds.",
         example: { path: "/api/ferries", name: "ferries" },
         response: {
-          credit: "511 NL · Government of Newfoundland and Labrador",
+          credit: "511 NL - Government of Newfoundland and Labrador",
           fetched_at: 1798042086085,
           type: "FeatureCollection",
           features: [

@@ -1,34 +1,28 @@
 import { parseArgs } from "node:util";
-import { getAuthUrl, getSessionToken, loadConfig } from "../config.ts";
+import { loadConfig } from "../config.ts";
 import { printJson, printTable, truncate, wantsJson } from "../format.ts";
+import { withHubOrbsRpc } from "../orb-rpc-client.ts";
 
-async function fireFetch(
-  path: string,
-  body?: Record<string, unknown>,
-): Promise<{ ok: boolean; status: number; data: unknown }> {
+const FIRE_ORB = "do:FireOrbObject";
+
+async function fireCall(
+  op: string,
+  input: Record<string, unknown> = {},
+): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
   const cfg = loadConfig();
-  const token = getSessionToken(cfg);
-  if (!token) {
-    process.stderr.write("Not signed in. Run `harrhy login`.\n");
-    process.exit(3);
-  }
-  const res = await fetch(`${getAuthUrl(cfg)}${path}`, {
-    method: body ? "POST" : "GET",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(body ? { "Content-Type": "application/json" } : {}),
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    signal: AbortSignal.timeout(60_000),
-  });
-  const text = await res.text();
-  let data: unknown = text;
   try {
-    data = JSON.parse(text);
-  } catch {
-    // keep raw text
+    const data = await withHubOrbsRpc(cfg, (rpc) =>
+      rpc.call(FIRE_ORB, op, input),
+    );
+    return { ok: true, data };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("Not signed in")) {
+      process.stderr.write(`${msg}\n`);
+      process.exit(3);
+    }
+    return { ok: false, error: msg };
   }
-  return { ok: res.ok, status: res.status, data };
 }
 
 const ago = (ms: number | null) => {
@@ -159,51 +153,53 @@ export async function runFire(argv: string[]): Promise<number> {
   });
   const [a1, a2] = positionals;
 
-  let res: Awaited<ReturnType<typeof fireFetch>>;
+  let res: Awaited<ReturnType<typeof fireCall>>;
   switch (sub) {
     case "status":
-      res = await fireFetch(
-        `/api/fire?days=${encodeURIComponent(values.days ?? "7")}`,
-      );
+      res = await fireCall("status", {
+        days: Number(values.days ?? 7),
+      });
       break;
     case "bans":
-      res = await fireFetch(
-        `/api/fire/bans?limit=${encodeURIComponent(values.limit ?? "50")}`,
-      );
+      res = await fireCall("listBans", {
+        limit: Number(values.limit ?? 50),
+      });
       break;
     case "check":
       if (!need(a1, "address")) return 2;
-      res = await fireFetch(`/api/fire/check?ip=${encodeURIComponent(a1)}`);
+      res = await fireCall("check", { ip: a1 });
       break;
-    case "ban":
+    case "ban": {
       if (!need(a1, "address")) return 2;
-      res = await fireFetch("/api/fire/ban", {
+      const days = Number(values.days ?? 1);
+      res = await fireCall("ban", {
         ip: a1,
-        days: Number(values.days ?? 1),
-        ...(values.reason ? { reason: values.reason } : {}),
+        reason: values.reason ?? "manual",
+        ttlMs: Math.round(days * 86_400_000),
       });
       break;
+    }
     case "unban":
       if (!need(a1, "address")) return 2;
-      res = await fireFetch("/api/fire/unban", { ip: a1 });
+      res = await fireCall("unban", { ip: a1 });
       break;
     case "allow":
       if (!need(a1, "CIDR")) return 2;
-      res = await fireFetch("/api/fire/allow", {
+      res = await fireCall("allow", {
         cidr: a1,
         ...(values.note ? { note: values.note } : {}),
       });
       break;
     case "disallow":
       if (!need(a1, "CIDR")) return 2;
-      res = await fireFetch("/api/fire/disallow", { cidr: a1 });
+      res = await fireCall("disallow", { cidr: a1 });
       break;
     case "mode":
       if (!need(a1, "layer") || !need(a2, "mode")) return 2;
-      res = await fireFetch("/api/fire/mode", { layer: a1, mode: a2 });
+      res = await fireCall("setMode", { layer: a1, mode: a2 });
       break;
     case "refresh":
-      res = await fireFetch("/api/fire/refresh", {});
+      res = await fireCall("refreshFeeds", { force: true });
       break;
     default:
       process.stderr.write(`Unknown fire command: ${sub}\n\n${USAGE}`);
@@ -211,9 +207,7 @@ export async function runFire(argv: string[]): Promise<number> {
   }
 
   if (!res.ok) {
-    const msg =
-      (res.data as { error?: string })?.error ?? String(res.data).slice(0, 200);
-    process.stderr.write(`Fire API error (${res.status}): ${msg}\n`);
+    process.stderr.write(`FireOrb RPC error: ${res.error}\n`);
     return 1;
   }
   if (wantsJson(values.json)) {
@@ -255,9 +249,16 @@ export async function runFire(argv: string[]): Promise<number> {
     process.stdout.write(
       `${c.ip}: ${lines.length ? lines.join("; ") : "no rules match"}\n`,
     );
-  } else if (sub === "refresh")
-    renderStatus({ ...((await fireFetch("/api/fire")).data as FireStatus) });
-  else if (sub === "unban" || sub === "disallow")
+  } else if (sub === "refresh") {
+    const st = await fireCall("status", { days: 7 });
+    if (st.ok) renderStatus(st.data as FireStatus);
+  } else if (sub === "unban")
+    process.stdout.write(
+      (res.data as { unbanned: boolean }).unbanned
+        ? "Removed.\n"
+        : "Nothing to remove.\n",
+    );
+  else if (sub === "disallow")
     process.stdout.write(
       (res.data as { removed: boolean }).removed
         ? "Removed.\n"

@@ -137,10 +137,10 @@ export function TopologyNodeCard(handle: Handle<TopologyNodeCardProps>) {
         </div>
         <div mix={cardBottomRowStyles}>
           <span>
-            {idle ? "idle" : `${node.requests} req · p95 ${node.p95Ms}ms`}
+            {idle ? "idle" : `${node.requests} req - p95 ${node.p95Ms}ms`}
             {node.errors > 0 ? (
               <span mix={css({ color: "#dc2626", fontWeight: 700 })}>
-                {` · ${node.errors} err`}
+                {` - ${node.errors} err`}
               </span>
             ) : null}
           </span>

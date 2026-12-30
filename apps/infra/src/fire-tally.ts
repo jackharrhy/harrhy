@@ -99,28 +99,43 @@ function hubBase(url: URL, env: TelemetryEnv): string {
   return env.INFRA_HUB_URL?.trim() || authOrigin(url, env);
 }
 
-async function fetchHubFire<T>(
+async function callHubFireOrb<T>(
   request: Request,
   env: TelemetryEnv,
-  path: string,
+  op: string,
+  input: Record<string, unknown>,
 ): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
   const url = new URL(request.url);
   const token = await resolveSessionToken(request, env);
   if (!token) return { ok: false, error: "no operator session for hub" };
   try {
-    const res = await fetch(`${hubBase(url, env)}${path}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/json",
+    const res = await fetch(
+      `${hubBase(url, env)}/api/orbs/do:FireOrbObject/default/call/${encodeURIComponent(op)}`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(input),
       },
-    });
-    const body = (await res.json().catch(() => null)) as
-      | (T & { error?: string })
-      | null;
+    );
+    const body = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      result?: T;
+      error?: string;
+    } | null;
     if (!res.ok || !body) {
-      return { ok: false, error: body?.error ?? `hub answered ${res.status}` };
+      return {
+        ok: false,
+        error: body?.error ?? `hub answered ${res.status}`,
+      };
     }
-    return { ok: true, data: body };
+    if (body.result === undefined) {
+      return { ok: false, error: "unexpected FireOrb payload from hub" };
+    }
+    return { ok: true, data: body.result };
   } catch (error) {
     return {
       ok: false,
@@ -268,8 +283,8 @@ export async function loadFireTally(
   days: number,
 ): Promise<FireTallyResult> {
   const [statusRes, bansRes] = await Promise.all([
-    fetchHubFire<FireStatusPayload>(request, env, `/api/fire?days=${days}`),
-    fetchHubFire<FireBanRow[]>(request, env, "/api/fire/bans?limit=200"),
+    callHubFireOrb<FireStatusPayload>(request, env, "status", { days }),
+    callHubFireOrb<FireBanRow[]>(request, env, "listBans", { limit: 200 }),
   ]);
   if (!statusRes.ok) return statusRes;
   if (!bansRes.ok) return bansRes;

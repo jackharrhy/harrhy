@@ -91,7 +91,7 @@ function SourcePolicyCard(handle: Handle<SourcePolicyCardProps>) {
       slowMs = String(updated.slow_ms);
       autoBrake = updated.auto_brake === 1;
       saving = false;
-      statusText = `active · ${gearShortLabel(updated.gear)} (v${updated.version})`;
+      statusText = `active - ${gearShortLabel(updated.gear)} (v${updated.version})`;
       handle.update();
     } catch {
       if (handle.signal.aborted) return;
@@ -113,7 +113,7 @@ function SourcePolicyCard(handle: Handle<SourcePolicyCardProps>) {
       sampleAssetRate = String(live.sample_asset_rate);
       slowMs = String(live.slow_ms);
       autoBrake = live.auto_brake === 1;
-      statusText = `active · ${gearShortLabel(live.gear)} (v${live.version})`;
+      statusText = `active - ${gearShortLabel(live.gear)} (v${live.version})`;
       changed = true;
     } else if (live.gear !== gear) {
       gear = live.gear;
@@ -262,7 +262,7 @@ function SourcePolicyCard(handle: Handle<SourcePolicyCardProps>) {
                       fontWeight: 700,
                     })}
                   >
-                    {`Gear ${g.num} · ${g.label}`}
+                    {`Gear ${g.num} - ${g.label}`}
                   </span>
                   <small>{g.desc}</small>
                 </button>

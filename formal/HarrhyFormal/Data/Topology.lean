@@ -134,6 +134,8 @@ def baseEdges : List ServiceEdge :=
   , { fromId := "hub", toId := "do:FourmOrbObject", protocol := "do_rpc", label := "Members, profiles, pages, forum, chat, invites" }
   , { fromId := "hub", toId := "do:ArtbinOrbObject", protocol := "do_rpc", label := "Artbin folders, assets, tags & search" }
   , { fromId := "hub", toId := "do:AwsOrbObject", protocol := "do_rpc", label := "AWS spend snapshots, alerts & Lambda canary" }
+  , { fromId := "hub", toId := "do:SluggersDirectoryOrbObject", protocol := "do_rpc", label := "League directory, memberships & invite codes" }
+  , { fromId := "hub", toId := "do:SluggersOrbObject", protocol := "do_rpc", label := "Per-league Sluggers archive, rosters, box scores & chemistry" }
   , { fromId := "do:AwsOrbObject", toId := "ext:aws", protocol := "http", label := "Keyless OIDC STS, CloudWatch Billing & canary polling" }
   , { fromId := "do:AwsOrbObject", toId := "ext:nightmail", protocol := "nightmail", label := "AWS spend-spike email alerts" }
   , { fromId := "do:AwsOrbObject", toId := "infra", protocol := "http", label := "Push live AWS spend samples to /v1/cloud/spend" }

@@ -11,7 +11,7 @@ import {
 } from "../../shared/feed-fetch.ts";
 import type { RoadEventKind, RoadLevel } from "../../shared/map-legends.ts";
 
-export const ROADS_CREDIT = "511 NL · Government of Newfoundland and Labrador";
+export const ROADS_CREDIT = "511 NL - Government of Newfoundland and Labrador";
 const ROADS_TTL_MS = 5 * 60_000;
 const ROADS_RETRY_MS = 60_000;
 

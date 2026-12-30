@@ -397,7 +397,7 @@ async function encode(file: File, options: ExportOptions) {
           send({
             type: "progress",
             progress,
-            text: `${reason} · ${width} × ${height} · ${Math.round(progress * 100)}%`,
+            text: `${reason} - ${width} × ${height} - ${Math.round(progress * 100)}%`,
           });
         await output.start();
         await Promise.all([
@@ -459,7 +459,7 @@ async function encode(file: File, options: ExportOptions) {
         send({
           type: "progress",
           progress: 0,
-          text: `Pass ${pass} · ${width} × ${height} · starting…`,
+          text: `Pass ${pass} - ${width} × ${height} - starting…`,
         });
         try {
           result = await render(width, height, bitrate, reason);

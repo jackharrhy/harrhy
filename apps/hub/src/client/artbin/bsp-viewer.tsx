@@ -55,8 +55,8 @@ export const BspViewer = clientEntry(
           />
           <div mix={helpStyle}>
             {handle.props.format === "quake2-bsp38"
-              ? "Click to capture · WASD to fly"
-              : "Click to capture · WASD to move · V toggles noclip · G toggles navigation"}
+              ? "Click to capture - WASD to fly"
+              : "Click to capture - WASD to move - V toggles noclip - G toggles navigation"}
           </div>
         </div>
       );

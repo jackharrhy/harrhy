@@ -348,7 +348,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
         returns: "Paginated collection of camera summaries.",
         example: { path: publicApiRoutePath("cameras"), name: "cameras" },
         response: {
-          credit: "511 NL · City of St. John's",
+          credit: "511 NL - City of St. John's",
           count: 1,
           total: 64,
           nextLink: null,
@@ -484,7 +484,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           kind: "image",
         },
         responseText: {
-          language: "200 · image/jpeg",
+          language: "200 - image/jpeg",
           highlight: "http",
           body: [
             "HTTP/1.1 200 OK",
@@ -510,7 +510,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           kind: "image",
         },
         responseText: {
-          language: "200 · image/jpeg",
+          language: "200 - image/jpeg",
           highlight: "http",
           body: [
             "HTTP/1.1 200 OK",
@@ -1211,7 +1211,7 @@ export const PUBLIC_API_GROUPS: readonly PublicApiGroup[] = [
           kind: "text",
         },
         responseText: {
-          language: "200 · text/calendar",
+          language: "200 - text/calendar",
           highlight: "text",
           body: [
             "BEGIN:VCALENDAR",

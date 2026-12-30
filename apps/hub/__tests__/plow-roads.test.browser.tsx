@@ -124,9 +124,9 @@ describe("511 road layers", () => {
     const s = setup(t, () => new Response("{}", { status: 503 }));
     s.click("plow-roads", road(Date.now() - 5 * HOUR));
     const [old] = s.popups;
-    assert.match(old!.textContent!, /HWY-60 · Topsail to Holyrood/);
+    assert.match(old!.textContent!, /HWY-60 - Topsail to Holyrood/);
     assert.match(old!.textContent!, /Icy Patches, Drifting/);
-    assert.match(old!.textContent!, /Visibility poor · reported 5 hrs ago \(/);
+    assert.match(old!.textContent!, /Visibility poor - reported 5 hrs ago \(/);
     assert.match(old!.textContent!, /getting old/);
     assert.equal(s.menusClosed(), 1);
 

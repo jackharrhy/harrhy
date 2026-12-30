@@ -39,7 +39,7 @@ export function statusDocument(owner: Row, now = Date.now()) {
   const data = statusJSON(owner, now);
   const body =
     data.status_text || data.status_emoji
-      ? `<div class="status">${data.status_emoji ? `<span class="status-emoji">${escape(data.status_emoji)}</span>` : ""} ${data.status_text ? `<span class="status-text">${escape(data.status_text)}</span>` : ""} ${data.relative_time ? `<span class="status-time">· ${escape(data.relative_time)}</span>` : ""}</div>`
+      ? `<div class="status">${data.status_emoji ? `<span class="status-emoji">${escape(data.status_emoji)}</span>` : ""} ${data.status_text ? `<span class="status-text">${escape(data.status_text)}</span>` : ""} ${data.relative_time ? `<span class="status-time">- ${escape(data.relative_time)}</span>` : ""}</div>`
       : "";
   const safeCss = String(owner.status_css ?? "").replace(
     /<\/style/gi,

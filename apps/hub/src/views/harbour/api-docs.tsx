@@ -479,7 +479,7 @@ const HARBOUR_API_SECTIONS: readonly HarbourApiSectionDoc[] = [
         exampleName: "ics",
         kind: "text",
         responseText: {
-          language: "200 · text/calendar",
+          language: "200 - text/calendar",
           highlight: "text",
           body: [
             "BEGIN:VCALENDAR",
@@ -825,7 +825,7 @@ export function HarbourApiPage(
   }>,
 ) {
   return () => {
-    void handle.props.mcpTools;
+    handle.props.mcpTools;
     const mcpConfigJson = JSON.stringify(
       {
         mcpServers: {
@@ -903,14 +903,14 @@ export function HarbourApiPage(
                 <a href="/llms.txt" mix={[footerLinkStyles]}>
                   llms.txt
                 </a>{" "}
-                ·{" "}
+                -{" "}
                 <a
                   href={`${REPO_BLOB_BASE}apps/hub/src/orbs/harbour/store/index.ts`}
                   mix={[footerLinkStyles]}
                 >
                   source
                 </a>{" "}
-                ·{" "}
+                -{" "}
                 <a href="/stay-connected" mix={[footerLinkStyles]}>
                   feeds
                 </a>
@@ -1005,7 +1005,7 @@ export function HarbourApiPage(
                                   </code>
                                   <div style="font-family:var(--hui-font-mono);font-size:0.72rem;color:var(--hui-muted)">
                                     {p.type}
-                                    {p.required ? " · required" : ""}
+                                    {p.required ? " - required" : ""}
                                   </div>
                                 </td>
                                 <td style="color:var(--hui-muted)">
@@ -1066,8 +1066,8 @@ export function HarbourApiPage(
                               label="Example"
                               language={
                                 ep.method === "POST"
-                                  ? "200 · event data"
-                                  : "200 · JSON"
+                                  ? "200 - event data"
+                                  : "200 - JSON"
                               }
                               source={respJson}
                               tokens={tokensFor(respJson, "json")}

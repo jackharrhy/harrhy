@@ -142,7 +142,7 @@ export function NowPlayingCard(handle: Handle<{ track: NowPlayingTrack }>) {
           <span mix={artistStyles}>
             {" - "}
             {track.artist}
-            {track.album ? ` · ${track.album}` : ""}
+            {track.album ? ` - ${track.album}` : ""}
           </span>
         </div>
       </div>

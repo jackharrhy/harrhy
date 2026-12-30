@@ -210,7 +210,7 @@ export function createSettingsActions(
         return Response.json(settingsJSON(snap));
       }
       return renderDoc(
-        "settings · 4orm",
+        "settings - 4orm",
         viewer,
         <Settings
           profile={snap.profile}
@@ -459,7 +459,7 @@ export function createSettingsActions(
         callOrb("settingsSnapshot", [session.did], session.did),
       ]);
       return renderDoc(
-        `edit ${page.slug} · 4orm`,
+        `edit ${page.slug} - 4orm`,
         viewer,
         <PageEditor
           page={page}
@@ -628,7 +628,7 @@ export function createSettingsActions(
         session.did,
       );
       return renderDoc(
-        "media · 4orm",
+        "media - 4orm",
         viewer,
         <MediaLibrary items={snap.media} />,
       );

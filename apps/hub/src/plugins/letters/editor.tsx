@@ -213,7 +213,7 @@ function LettersNodeEditor(
     ].filter(Boolean);
     const subtitle =
       enabledSummary.length > 0
-        ? `Includes ${enabledSummary.join(" · ")}`
+        ? `Includes ${enabledSummary.join(", ")}`
         : "Letter dialog only";
 
     const featuresMeta =
@@ -223,7 +223,7 @@ function LettersNodeEditor(
         cfg.showPermission ? "permission" : null,
       ]
         .filter(Boolean)
-        .join(" · ") || "minimal";
+        .join(", ") || "minimal";
     const boardMeta = cfg.showBoard ? cfg.boardHeading : "hidden";
 
     return (
@@ -243,7 +243,7 @@ function LettersNodeEditor(
                 <span>Button & Dialog Copy</span>
               </span>
               <span className="letters-accordion-meta">
-                {cfg.buttonLabel} · {cfg.heading}
+                {cfg.buttonLabel} - {cfg.heading}
               </span>
             </summary>
             <div className="letters-accordion-body">

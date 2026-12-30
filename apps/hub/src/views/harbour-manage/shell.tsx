@@ -336,7 +336,7 @@ export function ViewAsSwitcher(
               title="Previewing in read-only mode. Click to exit."
               style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.22rem 0.55rem;font-size:0.74rem;font-weight:600;border:1px solid var(--hui-accent);background:var(--hui-elevated);color:var(--hui-accent);cursor:pointer;line-height:1.25"
             >
-              Preview · Exit
+              Preview - Exit
             </button>
           </form>
         ) : null}

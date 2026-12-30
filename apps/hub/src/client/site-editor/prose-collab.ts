@@ -232,7 +232,7 @@ export function startProseCollaboration(opts: {
               : `${entry.label} is on /${entry.payload.routeId}`,
             text: onSamePage
               ? shortPeer
-              : `${shortPeer} · /${entry.payload.routeId}`,
+              : `${shortPeer} - /${entry.payload.routeId}`,
           };
         }),
       );

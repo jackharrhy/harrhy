@@ -108,7 +108,7 @@ export function TopologyEdgesSvg(handle: Handle<TopologyEdgesSvgProps>) {
               ? 1.1
               : Math.min(3.5, Math.max(1.4, Math.log2(e.requests + 1)));
             const opacity = !isHighlighted ? "0.2" : idle ? "0.55" : "0.85";
-            const label = `${e.requests} · ${e.p95Ms}ms`;
+            const label = `${e.requests} - ${e.p95Ms}ms`;
             const labelW = Math.max(48, label.length * 5.6 + 12);
             const mid = evalConnectorPoint(start, end, 0.5);
 

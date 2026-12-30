@@ -222,7 +222,7 @@ export function BaseballField(handle: Handle<BaseballFieldProps>) {
               left: `${(point.x / width) * 100}%`,
               top: `${(point.y / height) * 100}%`,
             };
-            const label = `${player.position}: ${player.name}${player.detail ? ` · ${player.detail}` : ""}`;
+            const label = `${player.position}: ${player.name}${player.detail ? ` - ${player.detail}` : ""}`;
             return (
               <>
                 <div
@@ -284,7 +284,7 @@ export function BaseballField(handle: Handle<BaseballFieldProps>) {
               ) : (
                 <span>
                   <strong>{player.position}</strong> {player.name}
-                  {player.detail ? ` · ${player.detail}` : ""}
+                  {player.detail ? ` - ${player.detail}` : ""}
                 </span>
               )}
             </li>

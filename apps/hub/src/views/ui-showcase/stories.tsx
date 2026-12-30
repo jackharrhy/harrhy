@@ -1420,7 +1420,7 @@ function renderComponentStage(
       return (
         <Stack>
           <IframePreviewFrame
-            title="StudioShell · encapsulated live preview"
+            title="StudioShell - encapsulated live preview"
             src={embedHref}
             openHref={embedHref}
             height="460px"
@@ -1462,7 +1462,7 @@ function renderComponentStage(
           </div>
           <div mix={previewStageBlockStyles}>
             <BaseballScoreboard
-              label="St. John's Senior League · Box Score"
+              label="St. John's Senior League - Box Score"
               innings={["1", "2", "3", "4", "5", "6", "7", "8", "9"]}
               teams={[
                 {
@@ -1508,7 +1508,7 @@ function ApiReferenceDisclosures(
           <summary mix={disclosureSummaryStyles}>
             <span>Usage &amp; Import</span>
             <span mix={disclosureHintStyles}>
-              {entries.map((e) => e.importPath).join(" · ")}
+              {entries.map((e) => e.importPath).join(", ")}
             </span>
           </summary>
           <div mix={disclosureBodyStyles}>
@@ -1525,7 +1525,7 @@ function ApiReferenceDisclosures(
           <summary mix={disclosureSummaryStyles}>
             <span>Props &amp; TypeScript API</span>
             <span mix={disclosureHintStyles}>
-              {totalExports} exports · {totalProps} prop types
+              {totalExports} exports - {totalProps} prop types
             </span>
           </summary>
           <div mix={disclosureBodyStyles}>
@@ -1732,7 +1732,7 @@ export function UiTokensPage(
                         {t.label}
                       </strong>
                       <span style="font-family:var(--hui-font-mono);font-size:0.7rem;color:var(--hui-muted)">
-                        {id}Theme · {t.tokens.colorScheme}
+                        {id}Theme - {t.tokens.colorScheme}
                       </span>
                     </div>
                     <div mix={themeSurfacePreviewStyles}>
@@ -1779,12 +1779,12 @@ export function UiTokensPage(
                   {
                     id: "standard",
                     spaceLabel:
-                      "space: 1rem · fieldGap: 0.5rem · cell: 0.625rem 0.75rem",
+                      "space: 1rem - fieldGap: 0.5rem - cell: 0.625rem 0.75rem",
                   },
                   {
                     id: "compact",
                     spaceLabel:
-                      "space: 0.5rem · fieldGap: 0.375rem · cell: 0.375rem 0.625rem",
+                      "space: 0.5rem - fieldGap: 0.375rem - cell: 0.375rem 0.625rem",
                   },
                 ] as const
               ).map((d) => (
@@ -2004,7 +2004,7 @@ export function TeaCmsPrototype(
               <span mix={studioTopCrumbStyles}>jackharrhy.com (graphite)</span>
             </>
           }
-          topRight={<Badge>graphiteTheme · compact</Badge>}
+          topRight={<Badge>graphiteTheme - compact</Badge>}
           sidebar={<StudioSidebarNav sections={sections} />}
         >
           <StudioMainPane>
@@ -2098,7 +2098,7 @@ export function TelemetryPrototype(
                 </a>
               )}
               <span mix={studioTopSlashStyles}>/</span>
-              <span mix={studioTopCrumbStyles}>graphiteTheme · compact</span>
+              <span mix={studioTopCrumbStyles}>graphiteTheme - compact</span>
             </>
           }
           topRight={<Badge>OTLP Live</Badge>}

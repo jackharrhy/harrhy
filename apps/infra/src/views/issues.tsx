@@ -383,7 +383,7 @@ export function TelemetryIssuesView(handle: Handle<TelemetryIssuesViewProps>) {
                             {formatAnomalyValue(a.metric, a.p90)}]
                           </td>
                           <td mix={monoStyles} style="color:var(--hui-muted)">
-                            {formatUtcHour(a.utcHour)} · {a.sampleDays}d
+                            {formatUtcHour(a.utcHour)} - {a.sampleDays}d
                           </td>
                         </tr>
                       ))}
@@ -629,15 +629,15 @@ export function TelemetryIssueDetailView(
             >
               <div>
                 <div mix={monoStyles} style="font-weight:700;font-size:0.95rem">
-                  {issue.service} · {issue.operation}
+                  {issue.service} - {issue.operation}
                 </div>
                 <div mix={monoStyles} style="color:var(--hui-muted)">
-                  {issue.fingerprint} · {issue.event_kind} · {issue.error_type}
+                  {issue.fingerprint} - {issue.event_kind} - {issue.error_type}
                 </div>
               </div>
               <div mix={monoStyles} style="color:var(--hui-muted)">
-                {issue.occurrence_count} occurrences · first{" "}
-                {formatIsoShort(issue.first_seen_at)} · last{" "}
+                {issue.occurrence_count} occurrences - first{" "}
+                {formatIsoShort(issue.first_seen_at)} - last{" "}
                 {formatIsoShort(issue.last_seen_at)}
               </div>
             </Inline>
@@ -808,7 +808,7 @@ export function TelemetryIssueDetailView(
                         ) : null}
                       </Inline>
                       <span mix={monoStyles} style="color:var(--hui-muted)">
-                        {n.author_did} · {formatIsoShort(n.created_at)}
+                        {n.author_did} - {formatIsoShort(n.created_at)}
                       </span>
                     </Inline>
                     <div style="font-size:0.82rem;white-space:pre-wrap">

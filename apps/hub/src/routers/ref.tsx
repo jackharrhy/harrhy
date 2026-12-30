@@ -43,7 +43,7 @@ const standaloneRefMountStyles = css({
 
 function renderStandaloneRefDocument(initialState: RefInitialState) {
   const title = initialState.activeBoard
-    ? `${initialState.activeBoard.title} · Ref`
+    ? `${initialState.activeBoard.title} - Ref`
     : "Ref";
   return renderHtml(
     <html lang="en">

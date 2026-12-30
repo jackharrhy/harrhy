@@ -30,7 +30,7 @@ export function HarbourErrorPage(handle: Handle<HarbourErrorPageProps>) {
     const { status } = handle.props;
     const copy = COPY[status];
     return (
-      <HarbourShell title={`${copy.title} · siliconharbour.dev`}>
+      <HarbourShell title={`${copy.title} - siliconharbour.dev`}>
         <article style="max-width:36rem;margin:3rem auto;text-align:center">
           <p style="margin:0;font:600 0.8rem ui-monospace,monospace;letter-spacing:0.08em;color:var(--hui-muted)">
             {status}

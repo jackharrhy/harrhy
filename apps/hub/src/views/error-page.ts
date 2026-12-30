@@ -40,7 +40,7 @@ export function brandedErrorPage(
   const color = brand?.color ?? "#64748b";
   const [title, body] = COPY[status];
   const name = escape(brand?.label ?? "harrhy.xyz");
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · ${name}</title><link rel="icon" type="image/png" href="/favicon.png"><style>
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} - ${name}</title><link rel="icon" type="image/png" href="/favicon.png"><style>
 body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 ui-sans-serif,system-ui,sans-serif;color:#1f2937;background:linear-gradient(160deg,color-mix(in oklab,${color} 18%,#fff),color-mix(in oklab,${color} 6%,#fff))}
 main{text-align:center;padding:2rem;max-width:28rem}
 .tile{width:5.5rem;height:5.5rem;margin:0 auto 1.25rem;border-radius:1.25rem;display:grid;place-items:center;font-size:3rem;background:linear-gradient(135deg,color-mix(in oklab,${color} 84%,#fff),${color});box-shadow:inset 0 0 0 2px rgb(255 255 255/.3),0 6px 20px color-mix(in oklab,${color} 35%,transparent)}

@@ -129,6 +129,14 @@
         "name": "AWS_ORBS",
         "class_name": "AwsOrbObject",
       },
+      {
+        "name": "SLUGGERS_DIRECTORY_ORBS",
+        "class_name": "SluggersDirectoryOrbObject",
+      },
+      {
+        "name": "SLUGGERS_ORBS",
+        "class_name": "SluggersOrbObject",
+      },
     ],
   },
   "migrations": [
@@ -222,6 +230,10 @@
     {
       "tag": "v17",
       "new_sqlite_classes": ["AwsOrbObject"],
+    },
+    {
+      "tag": "v18",
+      "new_sqlite_classes": ["SluggersOrbObject", "SluggersDirectoryOrbObject"],
     },
   ],
 }

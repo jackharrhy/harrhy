@@ -16,7 +16,6 @@ import { createListsRouter } from "../src/routers/lists/index.ts";
 const JACK = "did:plc:jackowner";
 const HARBOUR_EDITOR = "did:plc:harboureditor";
 const STRANGER = "did:plc:stranger";
-const ADMIN_SECRET = "orbit-pds-admin-secret-xyz";
 
 async function setupListsTest(options?: {
   session?: PdsSession | null;
@@ -35,17 +34,11 @@ async function setupListsTest(options?: {
     },
   );
 
-  const router = createListsRouter(
-    store,
-    {
-      getSession: async () => currentSession,
-      getSessionSecret: () => "test-session-secret",
-      getAuthOrigin: () => "https://auth.harrhy.xyz",
-    },
-    {
-      adminPassword: ADMIN_SECRET,
-    },
-  );
+  const router = createListsRouter(store, {
+    getSession: async () => currentSession,
+    getSessionSecret: () => "test-session-secret",
+    getAuthOrigin: () => "https://auth.harrhy.xyz",
+  });
 
   function fetchLists(path: string, init?: RequestInit): Promise<Response> {
     const url = new URL(path, "https://lists.harrhy.xyz");

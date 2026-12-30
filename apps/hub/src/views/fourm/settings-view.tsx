@@ -145,7 +145,7 @@ export function MediaPicker(
               </div>
             </>
           ) : (
-            <p class="muted fourm-empty-compact">no media yet · upload one →</p>
+            <p class="muted fourm-empty-compact">no media yet - upload one →</p>
           )}
         </div>
         <div class="media-picker-upload">
@@ -195,7 +195,7 @@ export function PagesList(handle: Handle<{ pages: Row[]; username: string }>) {
                 <span class="muted">
                   ({page.is_public ? "public" : "private"})
                 </span>{" "}
-                · <a href={`/settings/pages/${encodedSlug}/edit`}>edit</a> ·{" "}
+                - <a href={`/settings/pages/${encodedSlug}/edit`}>edit</a> -{" "}
                 <form
                   method="post"
                   action={`/settings/pages/${encodedSlug}/delete`}
@@ -341,7 +341,7 @@ export function InvitesSettings(
                     <code>{invite.code}</code>
                     <span class="muted">
                       {" "}
-                      · {invite.uses_count}/{invite.max_uses} used ·{" "}
+                      - {invite.uses_count}/{invite.max_uses} used -{" "}
                       {invite.status}
                     </span>
                   </p>
@@ -407,7 +407,7 @@ export function PageEditor(
       <>
         <h1>edit page: {page.slug}</h1>
         <p>
-          <a href="/settings">← back to settings</a> ·{" "}
+          <a href="/settings">← back to settings</a> -{" "}
           <a href={`/u/${encodedUser}/page/${encodedSlug}`}>view page →</a>
         </p>
         <section class="panel">
@@ -482,8 +482,8 @@ export function Settings(
         <p class="error">a page needs both a slug and a title.</p>
       ) : null}
       <p>
-        <a href="/settings/media">manage media library →</a> ·{" "}
-        <a href="/how-to">how-to guide →</a> ·{" "}
+        <a href="/settings/media">manage media library →</a> -{" "}
+        <a href="/how-to">how-to guide →</a> -{" "}
         <a
           href={`/u/${encodeURIComponent(String(handle.props.profile.username))}/export`}
         >

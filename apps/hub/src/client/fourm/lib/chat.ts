@@ -1,7 +1,7 @@
 type Attention =
   | { status: "focused" }
   | { status: "unfocused"; unread: number; flash: boolean };
-const baseTitle = "4orm · chat";
+const baseTitle = "4orm - chat";
 
 function sendPresence(active: boolean): void {
   void fetch("/chat/presence", {

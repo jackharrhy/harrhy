@@ -110,7 +110,7 @@ function formatGlobeCalloutLabel(p: TelemetryGeoPulse): string {
     p.city ? `${p.city} → ${p.colo}` : p.colo,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 function placeName(p: VisitorPlace): string {
@@ -189,7 +189,7 @@ export function TelemetryGlobePane(handle: Handle<TelemetryGlobePaneProps>) {
                 color: "#9aa2b1",
               })}
             >
-              {`Where requests to ${EDGE_HOST} came from, last ${windowLabel} · drag to spin`}
+              {`Where requests to ${EDGE_HOST} came from, last ${windowLabel} - drag to spin`}
             </div>
           </div>
           <Inline mix={css({ alignItems: "center", gap: "0.45rem" })}>
@@ -201,7 +201,7 @@ export function TelemetryGlobePane(handle: Handle<TelemetryGlobePaneProps>) {
                 color: "#93c5fd",
               })}
             >
-              {`${visitors} IPs · ${places.length} places`}
+              {`${visitors} IPs - ${places.length} places`}
             </span>
             <PaneExpandButton
               paneId="globe"

@@ -728,7 +728,7 @@ export function HarbourEntityDetailPage(
                         {age ? (
                           <span style="font-size:0.7rem;color:var(--hui-muted);line-height:1">
                             {ev?.evidence?.sourceType === "job_posting"
-                              ? `Job · ${age} ago`
+                              ? `Job - ${age} ago`
                               : `${age} ago`}
                           </span>
                         ) : null}

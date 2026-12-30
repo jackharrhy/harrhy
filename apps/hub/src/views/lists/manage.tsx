@@ -266,7 +266,7 @@ function OverviewTab(handle: Handle<ListsManagePageProps>) {
                         <span style="font-weight:600">
                           {list.counts.confirmed}
                         </span>{" "}
-                        confirmed · {list.counts.pending} pending ·{" "}
+                        confirmed - {list.counts.pending} pending -{" "}
                         {list.counts.unsubscribed} unsub
                       </td>
                       <td>
@@ -899,7 +899,7 @@ function OutboxPanel(
                 <details key={`${msg.at}-${idx}`} mix={outboxItemStyles}>
                   <summary>
                     [{msg.kind}] {msg.listId ? `(${msg.listId}) ` : ""}
-                    {msg.to ?? ""} {msg.subject ? `· ${msg.subject}` : ""} ·{" "}
+                    {msg.to ?? ""} {msg.subject ? `- ${msg.subject}` : ""} -{" "}
                     {formatUtcTimestamp(msg.at)}
                   </summary>
                   <pre>{msg.body}</pre>
@@ -1020,7 +1020,7 @@ function CampaignsTab(handle: Handle<ListsManagePageProps>) {
                   </div>
                   <div style="font-size:0.78rem;color:var(--hui-muted);margin-top:0.2rem">
                     Target: {list?.counts.confirmed ?? 0} confirmed subscribers
-                    · From {list?.from_name ?? campaign.list_id} &lt;
+                    - From {list?.from_name ?? campaign.list_id} &lt;
                     {list?.from_email ?? ""}&gt;
                   </div>
                 </div>
@@ -1491,7 +1491,7 @@ export function ListsManagePage(handle: Handle<ListsManagePageProps>) {
 
     return (
       <StudioDocument
-        title="Manage · lists.harrhy.xyz"
+        title="Manage - lists.harrhy.xyz"
         theme={cleanTheme}
         clientScript="/assets/harbour-client.js"
       >
@@ -1602,7 +1602,7 @@ export function ListsManageForbidden(
     const props = handle.props;
     return (
       <StudioAccessDenied
-        title="Access Denied · lists.harrhy.xyz"
+        title="Access Denied - lists.harrhy.xyz"
         theme={cleanTheme}
         clientScript="/assets/harbour-client.js"
         topLeft={

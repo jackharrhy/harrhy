@@ -72,6 +72,57 @@ export const TEACMS_REBAC_MODEL: RebacModel = {
   },
 };
 
+export const SLUGGERS_REBAC_MODEL: RebacModel = {
+  team: {
+    manager: {
+      kind: "direct",
+    },
+    edit_lineup: {
+      rules: [
+        {
+          relation: "manager",
+          kind: "computed",
+        },
+        {
+          tuplesetRelation: "league",
+          kind: "tupleToUserset",
+          computedRelation: "commissioner",
+        },
+      ],
+      kind: "union",
+    },
+  },
+  league: {
+    viewer: {
+      rules: [
+        {
+          kind: "direct",
+        },
+        {
+          relation: "manager",
+          kind: "computed",
+        },
+      ],
+      kind: "union",
+    },
+    manager: {
+      rules: [
+        {
+          kind: "direct",
+        },
+        {
+          relation: "commissioner",
+          kind: "computed",
+        },
+      ],
+      kind: "union",
+    },
+    commissioner: {
+      kind: "direct",
+    },
+  },
+};
+
 export const PLOW_REBAC_MODEL: RebacModel = {
   system: {
     superadmin: {

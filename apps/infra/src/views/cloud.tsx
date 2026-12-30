@@ -225,7 +225,7 @@ export function TelemetryCloudView(handle: Handle<TelemetryCloudViewProps>) {
         {spend.lastSpike && (
           <Notice tone="danger">
             <strong>Cloud spend spike ({spend.lastSpike.key}):</strong>{" "}
-            {spend.lastSpike.reason} ({spend.lastSpike.date} · MTD $
+            {spend.lastSpike.reason} ({spend.lastSpike.date} - MTD $
             {spend.lastSpike.monthToDateUsd.toFixed(2)})
           </Notice>
         )}
@@ -238,7 +238,7 @@ export function TelemetryCloudView(handle: Handle<TelemetryCloudViewProps>) {
                 {CLOUD_INVENTORY.aws.accounts.length}
               </div>
               <div mix={kpiSubStyles}>
-                {CLOUD_INVENTORY.aws.stacks.length} Pulumi stacks ·{" "}
+                {CLOUD_INVENTORY.aws.stacks.length} Pulumi stacks -{" "}
                 {CLOUD_INVENTORY.aws.region}
               </div>
             </div>
@@ -252,7 +252,7 @@ export function TelemetryCloudView(handle: Handle<TelemetryCloudViewProps>) {
                     data-tone={checks.canary.ok ? "ok" : "err"}
                   >
                     {checks.canary.ok
-                      ? `ALIVE · ${checks.canary.latencyMs}ms`
+                      ? `ALIVE - ${checks.canary.latencyMs}ms`
                       : `DOWN (${checks.canary.status ?? "err"})`}
                   </span>
                 ) : (
@@ -270,7 +270,7 @@ export function TelemetryCloudView(handle: Handle<TelemetryCloudViewProps>) {
                 >
                   aws.harrhy.xyz
                 </a>
-                {checks ? ` · ${formatTimeAgo(checks.checkedAtMs)}` : ""}
+                {checks ? ` - ${formatTimeAgo(checks.checkedAtMs)}` : ""}
               </div>
             </div>
 
@@ -278,7 +278,7 @@ export function TelemetryCloudView(handle: Handle<TelemetryCloudViewProps>) {
               <div mix={kpiLabelStyles}>Cloudflare</div>
               <div mix={kpiValStyles}>DNS-only</div>
               <div mix={kpiSubStyles}>
-                {CLOUD_INVENTORY.cloudflare.zones.length} zones ·{" "}
+                {CLOUD_INVENTORY.cloudflare.zones.length} zones -{" "}
                 <a
                   href={`/dns?window=${encodeURIComponent(windowId)}`}
                   style="color:inherit"
@@ -297,7 +297,7 @@ export function TelemetryCloudView(handle: Handle<TelemetryCloudViewProps>) {
               </div>
               <div mix={kpiSubStyles}>
                 {latestByAccount.size > 0
-                  ? `$${totalDailyUsd.toFixed(2)}/day · ${latestByAccount.size} account(s)`
+                  ? `$${totalDailyUsd.toFixed(2)}/day - ${latestByAccount.size} account(s)`
                   : "AwsOrb polls CloudWatch AWS/Billing (free tier)"}
               </div>
             </div>
@@ -346,7 +346,7 @@ export function TelemetryCloudView(handle: Handle<TelemetryCloudViewProps>) {
               <div mix={sectionHeadStyles}>
                 <h2 mix={sectionTitleStyles}>Pulumi Stacks</h2>
                 <span mix={badgeStyles} data-tone="muted">
-                  AwsOrb · 6h alarm
+                  AwsOrb - 6h alarm
                 </span>
               </div>
               <div mix={tableWrapStyles}>
@@ -448,7 +448,7 @@ export function TelemetryCloudView(handle: Handle<TelemetryCloudViewProps>) {
                       <tr key={`${s.provider}:${s.accountId}:${s.date}`}>
                         <td>{s.date}</td>
                         <td>
-                          {s.provider.toUpperCase()} ·{" "}
+                          {s.provider.toUpperCase()} -{" "}
                           {s.accountLabel || s.accountId}
                         </td>
                         <td>${s.dailyUsd.toFixed(2)}</td>

@@ -93,7 +93,7 @@ export interface ArtbinHttpClientOptions {
 function getArtbinUrl(cfg?: HarrhyAuthConfig): string {
   const fromEnv = process.env.HARRHY_ARTBIN_URL?.trim();
   if (fromEnv) return fromEnv.replace(/\/+$/, "");
-  void cfg;
+  cfg;
   return DEFAULT_ARTBIN_URL;
 }
 

@@ -94,6 +94,11 @@ const SCHEMA_TARGETS: Readonly<Record<string, SchemaTarget>> = {
   lists: s("apps/hub/src/orbs/lists-schema.gen.ts", "listsSchema"),
   artbin: s("apps/hub/src/orbs/artbin-schema.gen.ts", "artbinSchema"),
   aws: s("apps/hub/src/orbs/aws-schema.gen.ts", "awsSchema"),
+  sluggers_directory: s(
+    "apps/hub/src/orbs/sluggers-directory-schema.gen.ts",
+    "sluggersDirectorySchema",
+  ),
+  sluggers: s("apps/hub/src/orbs/sluggers-schema.gen.ts", "sluggersSchema"),
 };
 
 const MACHINE_TARGETS: Readonly<Record<string, string>> = {
@@ -105,6 +110,9 @@ const MACHINE_TARGETS: Readonly<Record<string, string>> = {
   PlowSubscriber: "apps/hub/src/orbs/plow-subscriber.machine.gen.ts",
   PlowCampaign: "apps/hub/src/orbs/plow-campaign.machine.gen.ts",
   Camera: "apps/hub/src/orbs/camera.machine.gen.ts",
+  SluggersSeason: "apps/hub/src/orbs/sluggers-season.machine.gen.ts",
+  SluggersMatch: "apps/hub/src/orbs/sluggers-match.machine.gen.ts",
+  SluggersTrade: "apps/hub/src/orbs/sluggers-trade.machine.gen.ts",
 };
 
 const OPERATION_TARGETS: Readonly<Record<string, OperationTarget>> = {

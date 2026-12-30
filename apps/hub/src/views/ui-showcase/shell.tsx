@@ -268,7 +268,7 @@ export function ShowcasePageShell(
     const resolvedTheme = resolveShowcaseTheme(props.themeId, props.density);
     return (
       <ShowcaseDocument
-        title={`${props.title} · @harrhy/ui (${themeEntry.label})`}
+        title={`${props.title} - @harrhy/ui (${themeEntry.label})`}
         theme={resolvedTheme}
       >
         <StudioShell

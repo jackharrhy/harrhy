@@ -40,7 +40,6 @@ import {
   createArtbinRouter,
   type ArtbinBucketLike,
 } from "../src/routers/artbin/index.tsx";
-import { handleFireApi } from "../src/routers/fire.ts";
 import { createListsRouter } from "../src/routers/lists/index.ts";
 import { resetListsSignupRateLimits } from "../src/routers/lists/public.tsx";
 import {
@@ -1031,15 +1030,11 @@ test("2. Lists (ListsOrb): per-list scoping, role boundaries, campaign ID hijack
     },
   );
 
-  const router = createListsRouter(
-    store,
-    {
-      getSession: async () => currentSession,
-      getSessionSecret: () => SESSION_SECRET,
-      getAuthOrigin: () => "https://auth.harrhy.xyz",
-    },
-    { adminPassword: ADMIN_TOKEN },
-  );
+  const router = createListsRouter(store, {
+    getSession: async () => currentSession,
+    getSessionSecret: () => SESSION_SECRET,
+    getAuthOrigin: () => "https://auth.harrhy.xyz",
+  });
 
   async function listsFetch(
     session: PdsSession | null,
@@ -2444,7 +2439,6 @@ test("5. Orbit Code Mode (evalOrbsScript) & Cross-Orb Non-Transitivity: read-onl
   const operatorSession = makeSession(OPERATOR_DID, "jack.harrhy.xyz");
   const attackerSession = makeSession(ANDREW_OWNER_DID, "andrew.harrhy.xyz");
   const operatorCookie = await hostCookieFor(operatorSession);
-  const attackerBearer = await sealSession(attackerSession, SESSION_SECRET);
 
   // ── 5D. Remaining Non-Harbour Hub Orbs (FireOrb, FourmOrb, Feed Pollers) ─
   // Cross-app privileged user (`ANDREW_OWNER_DID`) cannot read or mutate FireOrb, Fourm admin ops, or feed poller Orbs
@@ -2473,30 +2467,6 @@ test("5. Orbit Code Mode (evalOrbsScript) & Cross-Orb Non-Transitivity: read-onl
       `Expected FireOrb.${fireOp} to reject anonymous`,
     );
   }
-
-  // `/api/fire` HTTP endpoint rejects cookie-only operator and Bearer non-operator
-  const fireCookieRes = await handleFireApi(
-    new Request("https://auth.harrhy.xyz/api/fire", {
-      headers: { Cookie: operatorCookie },
-    }),
-    new URL("https://auth.harrhy.xyz/api/fire"),
-    hub,
-  );
-  assert.equal(fireCookieRes.status, 401);
-
-  const fireNonOpRes = await handleFireApi(
-    new Request("https://auth.harrhy.xyz/api/fire/ban", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${attackerBearer}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ ip: "198.51.100.5", days: 1 }),
-    }),
-    new URL("https://auth.harrhy.xyz/api/fire/ban"),
-    hub,
-  );
-  assert.equal(fireNonOpRes.status, 401);
 
   // FourmOrb: operator creates a thread; non-admin member cannot `adminUsers`, `pinThread`, `lockThread`, or `deleteThread` on operator's thread
   fourmStore.importSnapshot(

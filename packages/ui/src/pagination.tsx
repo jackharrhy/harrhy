@@ -305,7 +305,7 @@ export function Pagination(handle: Handle<PaginationProps>) {
           mix={[paginationTopBarStyles, mix]}
         >
           <span data-part="pagination-summary" mix={paginationSummaryStyles}>
-            Page {currentPage} of {totalPages} · Showing {rangeStart}–{rangeEnd}{" "}
+            Page {currentPage} of {totalPages} - Showing {rangeStart}–{rangeEnd}{" "}
             of {total}
             {noun}
           </span>

@@ -85,7 +85,7 @@ it("the map page boots offline, lists live vehicles, and finds an address", asyn
   page.on("pageerror", (error: Error) => errors.push(error.message));
 
   await page.goto("/?signup=check_email");
-  await page.getByText("1 on the road · 1 parked").waitFor();
+  await page.getByText("1 on the road - 1 parked").waitFor();
   assert.equal(
     await page.locator("#plow-menu-toggle").getAttribute("aria-expanded"),
     "true",

@@ -208,7 +208,7 @@ export function handleMapRequest(
                         trend: s.trend,
                         label:
                           s.latest_meters !== null
-                            ? `${arrow}${s.latest_meters.toFixed(1)}m · ${s.name}`
+                            ? `${arrow}${s.latest_meters.toFixed(1)}m - ${s.name}`
                             : s.name,
                         title: `${s.name} (${s.code})`,
                         subtitle:
@@ -221,7 +221,7 @@ export function handleMapRequest(
                             (e) =>
                               `${e.type === "high" ? "High" : "Low"} ${e.meters}m @ ${new Date(e.at).toLocaleTimeString("en-CA", { hour: "2-digit", minute: "2-digit", timeZone: "America/St_Johns" })}`,
                           )
-                          .join(" · "),
+                          .join(", "),
                         meta: s.latest_at ? `Updated ${s.latest_at}` : "",
                         url: `https://tides.gc.ca/en/stations/${s.code}`,
                       },
@@ -289,13 +289,13 @@ export function handleMapRequest(
                         has_heading: hasHeading ? 1 : 0,
                         label:
                           labelParts.length > 0
-                            ? `${labelParts.join(" · ")} · ${b.name}`
+                            ? `${labelParts.join(", ")} - ${b.name}`
                             : b.name,
                         title: b.name,
                         subtitle:
-                          detailParts.slice(0, 2).join(" · ") ||
+                          detailParts.slice(0, 2).join(", ") ||
                           "SmartAtlantic station",
-                        detail: detailParts.slice(2).join(" · "),
+                        detail: detailParts.slice(2).join(", "),
                         meta: b.observed_at,
                         url: b.url,
                       },
@@ -341,7 +341,7 @@ export function handleMapRequest(
                         id: e.id,
                         label: e.title,
                         title: e.title,
-                        subtitle: `${e.category.toUpperCase()} · ${e.start.slice(0, 16).replace("T", " ")}`,
+                        subtitle: `${e.category.toUpperCase()} - ${e.start.slice(0, 16).replace("T", " ")}`,
                         detail: e.location || e.description || "",
                         url: e.url || "",
                         meta: e.source,
@@ -372,7 +372,7 @@ export function handleMapRequest(
                       id: m.id,
                       label: m.title,
                       title: m.title,
-                      subtitle: `${m.start.slice(0, 16).replace("T", " ")} · ${m.location ?? "City Hall"}`,
+                      subtitle: `${m.start.slice(0, 16).replace("T", " ")} - ${m.location ?? "City Hall"}`,
                       detail: m.has_agenda
                         ? "Agenda published on eSCRIBE"
                         : "Agenda pending",
@@ -422,7 +422,7 @@ export function handleMapRequest(
                         id: i.id,
                         label: i.name,
                         title: i.name,
-                        subtitle: `${i.region} · ${i.location}`,
+                        subtitle: `${i.region} - ${i.location}`,
                         detail: "Service NL Public Inspection Report (PDF)",
                         url: i.report_url,
                         meta: `Report #${i.id}`,
@@ -470,10 +470,10 @@ export function handleMapRequest(
                     parked: 0,
                     label: r.vehicle_id,
                     title: r.description || r.vehicle_id,
-                    subtitle: `${r.source_id} · ${r.vehicle_type || "plow"}`,
+                    subtitle: `${r.source_id} - ${r.vehicle_type || "plow"}`,
                     detail:
                       detailParts.length > 0
-                        ? detailParts.join(" · ")
+                        ? detailParts.join(", ")
                         : "Live AVL",
                     meta: r.observed_at
                       ? new Date(r.observed_at).toISOString()
@@ -528,10 +528,10 @@ export function handleMapRequest(
                         f.properties.vehicle_id ??
                         "Snowplow",
                     ),
-                    subtitle: `${String(f.properties.source ?? f.properties.source_id ?? "nl")} · ${vtype}`,
+                    subtitle: `${String(f.properties.source ?? f.properties.source_id ?? "nl")} - ${vtype}`,
                     detail:
                       detailParts.length > 0
-                        ? detailParts.join(" · ")
+                        ? detailParts.join(", ")
                         : "Live AVL",
                     meta: String(f.properties.observed_at ?? ""),
                   },
@@ -594,9 +594,9 @@ export function handleMapRequest(
                     color: metrobusRouteColor(busRoute, idx),
                     badge: busRoute || "?",
                     label: `Rt ${busRoute || "?"}`,
-                    title: `Route ${busRoute || "?"} · Bus ${b.id}`,
+                    title: `Route ${busRoute || "?"} - Bus ${b.id}`,
                     subtitle: b.headsign || b.status || "Metrobus",
-                    detail: detailParts.join(" · "),
+                    detail: detailParts.join(", "),
                     meta: b.at ? new Date(b.at).toISOString() : "",
                   },
                 };
@@ -645,9 +645,9 @@ export function handleMapRequest(
                     color: metrobusRouteColor(busRoute, idx),
                     badge: busRoute || "?",
                     label: `Rt ${busRoute || "?"}`,
-                    title: `Route ${busRoute || "?"} · Bus ${b.id}`,
+                    title: `Route ${busRoute || "?"} - Bus ${b.id}`,
                     subtitle: b.headsign || b.status || "Metrobus",
-                    detail: detailParts.join(" · "),
+                    detail: detailParts.join(", "),
                     meta: b.at ? new Date(b.at).toISOString() : "",
                   },
                 };
@@ -920,7 +920,7 @@ export function handleMapRequest(
                 label: f.properties.roadway || f.properties.kind,
                 title:
                   f.properties.roadway || f.properties.kind || "Road Event",
-                subtitle: `${f.properties.severity} · ${f.properties.kind}`,
+                subtitle: `${f.properties.severity} - ${f.properties.kind}`,
                 detail: f.properties.description || "",
               },
             }));
@@ -940,7 +940,7 @@ export function handleMapRequest(
                   title: String(
                     f.properties.road ?? f.properties.type ?? "Road Event",
                   ),
-                  subtitle: `${String(f.properties.severity ?? "")} · ${String(f.properties.type ?? "")}`,
+                  subtitle: `${String(f.properties.severity ?? "")} - ${String(f.properties.type ?? "")}`,
                   detail: String(f.properties.description ?? ""),
                 },
               }));

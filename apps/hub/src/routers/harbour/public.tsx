@@ -440,7 +440,7 @@ async function buildAllRssResponse(
         guid: `harbour:event:${ev.event_id}`,
         description: [ev.organizer_name, ev.event_location]
           .filter(Boolean)
-          .join(" · "),
+          .join(", "),
         pubDate: toRssDate(ev.starts_at),
         categories: ["event", ...ev.tags],
       },
@@ -468,7 +468,7 @@ async function buildAllRssResponse(
         guid: `harbour:job:${job.job_id}`,
         description: [job.entity_name, job.department, job.workplace_type]
           .filter(Boolean)
-          .join(" · "),
+          .join(", "),
         pubDate: toRssDate(job.posted_at),
         categories: ["job", ...job.affiliations, ...job.tags],
       },
@@ -1240,7 +1240,7 @@ export function createPublicActions(
           guid: `harbour:job:${job.job_id}`,
           description: [job.entity_name, job.department, job.workplace_type]
             .filter(Boolean)
-            .join(" · "),
+            .join(", "),
           pubDate: toRssDate(job.posted_at),
           categories: [...job.affiliations, ...job.tags],
         })),
@@ -1275,7 +1275,7 @@ export function createPublicActions(
           guid: `harbour:event:${ev.event_id}`,
           description: [ev.organizer_name, ev.event_location]
             .filter(Boolean)
-            .join(" · "),
+            .join(", "),
           pubDate: toRssDate(ev.starts_at),
           categories: ev.tags,
         })),
@@ -1308,7 +1308,7 @@ export function createPublicActions(
             normalizeExternalHref(n.news_url) ??
             `${url.origin}/news/${n.news_slug}`,
           guid: `harbour:news:${n.news_id}`,
-          description: [n.entity_name, n.news_kind].filter(Boolean).join(" · "),
+          description: [n.entity_name, n.news_kind].filter(Boolean).join(", "),
           pubDate: toRssDate(n.published_at),
           categories: [n.news_kind, ...n.tags],
         })),

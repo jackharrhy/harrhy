@@ -206,4 +206,12 @@ export const HUB_ORB_CLASSES = [
     className: "AwsOrbObject",
     binding: "AWS_ORBS",
   },
+  {
+    className: "SluggersDirectoryOrbObject",
+    binding: "SLUGGERS_DIRECTORY_ORBS",
+  },
+  {
+    className: "SluggersOrbObject",
+    binding: "SLUGGERS_ORBS",
+  },
 ] as const;

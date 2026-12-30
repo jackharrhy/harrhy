@@ -80,10 +80,10 @@ export function TelemetryBudgetView(
           <div>
             <strong mix={css({ fontSize: "1rem" })}>Budget & Gear Shift</strong>
             <div mix={css({ fontSize: "0.78rem", color: tokens.muted })}>
-              14-day DO SQLite retention · Hourly gzipped R2 archives
+              14-day DO SQLite retention - Hourly gzipped R2 archives
             </div>
           </div>
-          <Badge>{`Hot retention: ${budget.hotRetentionDays} days · Flush every ${budget.flushIntervalMinutes}m`}</Badge>
+          <Badge>{`Hot retention: ${budget.hotRetentionDays} days - Flush every ${budget.flushIntervalMinutes}m`}</Badge>
         </Inline>
 
         <div mix={meterGridStyles}>
@@ -123,7 +123,7 @@ export function TelemetryBudgetView(
                   color: tokens.muted,
                 })}
               >
-                {`${budget.totalBuffered.toLocaleString()} live rows · ${budget.unarchivedCount.toLocaleString()} awaiting hourly R2 flush · past the cap, events older than ${budget.hotRetentionDays} days are pruned early`}
+                {`${budget.totalBuffered.toLocaleString()} live rows - ${budget.unarchivedCount.toLocaleString()} awaiting hourly R2 flush - past the cap, events older than ${budget.hotRetentionDays} days are pruned early`}
               </div>
             </Stack>
           </Panel>
@@ -166,7 +166,7 @@ export function TelemetryBudgetView(
                   color: tokens.muted,
                 })}
               >
-                {`Gears auto-brake above ${budget.brakeDiskPct}% full · R2 cold archives: ${budget.archiveCount} (${formatBytes(budget.archiveTotalBytes)})`}
+                {`Gears auto-brake above ${budget.brakeDiskPct}% full - R2 cold archives: ${budget.archiveCount} (${formatBytes(budget.archiveTotalBytes)})`}
               </div>
             </Stack>
           </Panel>

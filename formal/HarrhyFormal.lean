@@ -20,6 +20,7 @@ import HarrhyFormal.Data.Lists
 import HarrhyFormal.Data.Fire
 import HarrhyFormal.Data.Artbin
 import HarrhyFormal.Data.Aws
+import HarrhyFormal.Data.Sluggers
 import HarrhyFormal.Data.Orbs
 import HarrhyFormal.Data.Machines
 import HarrhyFormal.Data.Topology

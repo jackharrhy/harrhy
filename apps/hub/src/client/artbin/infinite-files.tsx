@@ -349,7 +349,7 @@ export const InfiniteFiles = clientEntry(
                     : formatFileSize(file.size),
                 ]
                   .filter(Boolean)
-                  .join(" · ");
+                  .join(", ");
 
                 const tagFooter =
                   file.tags?.length > 0 ? (

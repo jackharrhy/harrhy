@@ -10,6 +10,11 @@ import {
   getListsOrbStub,
   getPlowOrbStub,
 } from "../env.ts";
+import {
+  getAuthStoreStub,
+  getSluggersDirectoryOrbStub,
+  getSluggersOrbStub,
+} from "../orb-bindings.gen.ts";
 import type { HostTarget } from "../host-routing.ts";
 import { buildNoteIndex, renderRssFeed } from "../shared/garden.ts";
 import {
@@ -21,10 +26,12 @@ import { sitePageRowToGardenNote } from "../site-adapter.ts";
 import {
   AccountHomePage,
   AuthErrorPage,
+  AuthManageAccountsPage,
   ClaimPage,
   CliAuthorizePage,
   LoginPage,
   OAuthAuthorizePage,
+  ResetPasswordPage,
   type AuthServiceItem,
 } from "../views/auth.tsx";
 import { GardenNotFound, GardenPage } from "../views/garden.tsx";
@@ -33,7 +40,6 @@ import { renderNowPlayingFragment } from "../views/now-playing.tsx";
 import { createAuthRouter } from "./auth.ts";
 import { handleApiRequest } from "./api.tsx";
 import { handleArtbinRequest, renderArtbinErrorPage } from "./artbin/index.tsx";
-import { handleFireApi } from "./fire.ts";
 import { handleFourmRequest, renderFourmErrorPage } from "./fourm/index.ts";
 import { createGardenRouter } from "./garden.ts";
 import { handleHarbourRequest } from "./harbour/index.ts";
@@ -41,6 +47,7 @@ import { handleListsRequest } from "./lists/index.ts";
 import { handleMapRequest } from "./map.tsx";
 import { handlePlowRequest } from "./plow/index.ts";
 import { handleRefRequest } from "./ref.tsx";
+import { createSluggersRouter } from "./sluggers.tsx";
 import { buildTeaCmsDeps } from "./teacms.tsx";
 import { handleUiShowcaseRequest } from "./ui-showcase.tsx";
 
@@ -75,13 +82,7 @@ const authApp: HubAppModule = {
   telemetry: false,
   renderError: (status) =>
     renderHtml(<AuthErrorPage status={status} />, status),
-  handle({ request, url: requestUrl, hub }) {
-    if (
-      requestUrl.pathname === "/api/fire" ||
-      requestUrl.pathname.startsWith("/api/fire/")
-    ) {
-      return handleFireApi(request, requestUrl, hub);
-    }
+  handle({ request, hub }) {
     return createAuthRouter({
       getSession: (req) => hub.auth.readSession(req),
       getLocalDomain: () => hub.config.localDomain,
@@ -103,6 +104,23 @@ const authApp: HubAppModule = {
       renderCliAuthorizeHtml: (p) => renderHtml(<CliAuthorizePage {...p} />),
       renderOAuthAuthorizeHtml: (p) =>
         renderHtml(<OAuthAuthorizePage {...p} />),
+      renderManageAccountsHtml: (p) =>
+        renderHtml(<AuthManageAccountsPage {...p} />),
+      renderResetPasswordHtml: (p) => renderHtml(<ResetPasswordPage {...p} />),
+      authAdminOrb: {
+        listAccounts: () => getAuthStoreStub(hub.env).listAccounts(),
+        provisionAccount: (input, createdByDid) =>
+          getAuthStoreStub(hub.env).provisionAccount(input, createdByDid),
+        createPasswordResetLink: (input, createdByDid) =>
+          getAuthStoreStub(hub.env).createPasswordResetLink(
+            input,
+            createdByDid,
+          ),
+        lookupPasswordReset: (token) =>
+          getAuthStoreStub(hub.env).lookupPasswordReset(token),
+        completePasswordReset: (input) =>
+          getAuthStoreStub(hub.env).completePasswordReset(input),
+      },
       async renderAccountHomeHtml({ session, url }) {
         const isOperator = Boolean(
           hub.config.operatorDid && session.did === hub.config.operatorDid,
@@ -461,6 +479,53 @@ const refApp: HubAppModule = {
   },
 };
 
+const sluggersApp: HubAppModule = {
+  id: "sluggers",
+  siteId: "sluggers",
+  telemetry: true,
+  handle({ request, url, hub }) {
+    const dir = getSluggersDirectoryOrbStub(hub.env);
+    const router = createSluggersRouter({
+      directory: {
+        listPublicLeagues: () => dir.listPublicLeagues(),
+        listAllLeagues: () => dir.listAllLeagues(),
+        listLeaguesForDid: (did) => dir.listLeaguesForDid(did),
+        getLeague: (slug) => dir.getLeague(slug),
+        canViewLeague: (slug, did) => dir.canViewLeague(slug, did),
+        getRole: (slug, did) => dir.getRole(slug, did),
+        listLeagueMembers: (slug) => dir.listLeagueMembers(slug),
+        listLeagueInvites: (slug) => dir.listLeagueInvites(slug),
+        createLeague: (input, actorDid) => dir.createLeague(input, actorDid),
+        updateLeagueSettings: (slug, input, actorDid) =>
+          dir.updateLeagueSettings(slug, input, actorDid),
+        createInvite: (input, actorDid) => dir.createInvite(input, actorDid),
+        inspectInvite: (code) => dir.inspectInvite(code),
+        claimInvite: (code, actorDid, actorHandle) =>
+          dir.claimInvite(code, actorDid, actorHandle),
+      },
+      getViewer: async (req) => {
+        const session = await hub.auth.readSession(req);
+        if (!session?.did) return null;
+        return {
+          did: session.did,
+          handle: session.handle,
+          isOperator: Boolean(
+            hub.config.operatorDid && session.did === hub.config.operatorDid,
+          ),
+        };
+      },
+      buildLoginHref: (_req, nextPath) => {
+        const returnTo = `${url.origin}${nextPath}`;
+        return `${hub.auth.buildSubdomainOrigin(url, "auth")}/login?return_to=${encodeURIComponent(returnTo)}`;
+      },
+      readArchive: (slug) => getSluggersOrbStub(hub.env, slug).readArchive(),
+      updateLeagueMeta: (slug, input) =>
+        getSluggersOrbStub(hub.env, slug).updateLeagueMeta(input),
+    });
+    return router.fetch(request);
+  },
+};
+
 export const HUB_APPS: Record<HostTargetApp, HubAppModule> = {
   api: apiApp,
   artbin: artbinApp,
@@ -471,6 +536,7 @@ export const HUB_APPS: Record<HostTargetApp, HubAppModule> = {
   plow: plowApp,
   map: mapApp,
   ref: refApp,
+  sluggers: sluggersApp,
   lists: listsApp,
   fourm: fourmApp,
   site: siteApp,

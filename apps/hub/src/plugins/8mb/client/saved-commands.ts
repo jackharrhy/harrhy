@@ -4,7 +4,7 @@ export const DEFAULT_COMMAND =
 export const DEFAULT_FAVORITES: Readonly<Record<string, string>> = {
   "H.264 video": DEFAULT_COMMAND,
   "Extract MP3": "-vn -acodec libmp3lame -q:a 2 audio.mp3",
-  "GIF · 10 fps": '-vf "fps=10,scale=320:-1:flags=lanczos" -c:v gif output.gif',
+  "GIF - 10 fps": '-vf "fps=10,scale=320:-1:flags=lanczos" -c:v gif output.gif',
 };
 
 const FAVORITES_STORAGE_KEY = "8mb-favorites";

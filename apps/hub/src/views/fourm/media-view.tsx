@@ -71,7 +71,7 @@ export function MediaLibrary(handle: Handle<{ items: Row[] }>) {
                       </a>
                     </strong>
                     <span class="muted">
-                      {mime || "file"} ·{" "}
+                      {mime || "file"} -{" "}
                       {humanBytes(Number(item.size_bytes ?? 0))}
                     </span>
                     <form

@@ -331,6 +331,18 @@
         "sqliteScope": "singleton DO SQLite",
         "label": "AwsOrb (AWS Billing & Lambda Canary)",
         "id": "do:AwsOrbObject"
+      },
+      {
+        "tier": "orb",
+        "sqliteScope": "singleton DO SQLite",
+        "label": "SluggersDirectoryOrb (League Registry, Memberships & Invites)",
+        "id": "do:SluggersDirectoryOrbObject"
+      },
+      {
+        "tier": "orb",
+        "sqliteScope": "per-league DO SQLite",
+        "label": "SluggersOrb (Per-League Baseball Scorebook & Archive)",
+        "id": "do:SluggersOrbObject"
       }
     ],
     "edges": [
@@ -704,6 +716,18 @@
         "to": "do:AwsOrbObject",
         "protocol": "do_rpc",
         "label": "AWS spend snapshots, alerts & Lambda canary",
+        "from": "hub"
+      },
+      {
+        "to": "do:SluggersDirectoryOrbObject",
+        "protocol": "do_rpc",
+        "label": "League directory, memberships & invite codes",
+        "from": "hub"
+      },
+      {
+        "to": "do:SluggersOrbObject",
+        "protocol": "do_rpc",
+        "label": "Per-league Sluggers archive, rosters, box scores & chemistry",
         "from": "hub"
       },
       {
@@ -8472,6 +8496,1414 @@
           "sqlType": "integer",
           "notNull": true,
           "name": "email_sent",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersLeagues",
+      "pk": ["slug"],
+      "name": "sluggers_leagues",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "slug",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "name",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "description",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "visibility",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "emoji",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "theme",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "latest_season_number",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "latest_season_state",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "latest_season_started_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "latest_season_ended_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "owner_did",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "teams_count",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "matches_count",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "created_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "updated_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersMemberships",
+      "pk": ["did", "league_slug"],
+      "name": "sluggers_memberships",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "did",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "league_slug",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "role",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "handle",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "joined_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersInvites",
+      "pk": ["code"],
+      "name": "sluggers_invites",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "code",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "league_slug",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "role",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "created_by_did",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "created_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "expires_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "claimed_by_did",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "claimed_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersLeagueMeta",
+      "pk": ["slug"],
+      "name": "sluggers_league_meta",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "slug",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "name",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "visibility",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "emoji",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "theme",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "imported_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "updated_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersUsers",
+      "pk": ["id"],
+      "name": "sluggers_users",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "name",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "role",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "did",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersSeasons",
+      "pk": ["id"],
+      "name": "sluggers_seasons",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "state",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "started_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "ended_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "current_drafting_user_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "draft_timer_started_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "draft_timer_paused_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "draft_timer_duration",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersUsersSeasons",
+      "pk": ["user_id", "season_id"],
+      "name": "sluggers_users_seasons",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "user_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "season_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "drafting_turn",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersConferences",
+      "pk": ["id"],
+      "name": "sluggers_conferences",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "name",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "color",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "season_id",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersTeams",
+      "pk": ["id"],
+      "name": "sluggers_teams",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "name",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "color",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "user_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "abbreviation",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "captain_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "conference_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "looking_for",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "willing_to_trade",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersStats",
+      "pk": ["character"],
+      "name": "sluggers_stats",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "character",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "character_class",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "captain",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "throwing_arm",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "batting_stance",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "ability",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "weight",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "hitting_trajectory",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "slap_hit_contact_size",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "charge_hit_contact_size",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "slap_hit_power",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "charge_hit_power",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "bunting",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "speed",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "throwing_speed",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "fielding",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "curveball_speed",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "fastball_speed",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "curve",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "stamina",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "pitching_css",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "batting_css",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "fielding_css",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "speed_css",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersChemistry",
+      "pk": ["character1", "character2"],
+      "name": "sluggers_chemistry",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "character1",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "character2",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "relationship",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersPlayers",
+      "pk": ["id"],
+      "name": "sluggers_players",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "name",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "team_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "stats_character",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "sort_position",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "image_url",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersTeamLineup",
+      "pk": ["player_id"],
+      "name": "sluggers_team_lineup",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "player_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "fielding_position",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "batting_order",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "is_starred",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersMatchDays",
+      "pk": ["id"],
+      "name": "sluggers_match_days",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "name",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "date",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "order_in_season",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "season_id",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersMatchLocations",
+      "pk": ["id"],
+      "name": "sluggers_match_locations",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "name",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersMatches",
+      "pk": ["id"],
+      "name": "sluggers_matches",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "match_day_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "order_in_day",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "team_a_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "team_b_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "location_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "state",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "scheduled_date",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "team_a_score",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "team_b_score",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "video_url",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersMatchBattingOrders",
+      "pk": ["match_id", "team_id", "player_id"],
+      "name": "sluggers_match_batting_orders",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "match_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "team_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "player_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "batting_order",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "fielding_position",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "is_starred",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersMatchPlayerStats",
+      "pk": ["match_id", "player_id"],
+      "name": "sluggers_match_player_stats",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "match_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "player_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "team_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "plate_appearances",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "hits",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "home_runs",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "outs",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "rbi",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "innings_pitched_whole",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "innings_pitched_partial",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "strikeouts",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "earned_runs",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "putouts",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "assists",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "double_plays",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "triple_plays",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "errors",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersEvents",
+      "pk": ["id"],
+      "name": "sluggers_events",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "event_type",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "season_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "created_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersEventDraft",
+      "pk": ["event_id"],
+      "name": "sluggers_event_draft",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "event_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "player_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "team_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "pick_number",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersEventSeasonStateChange",
+      "pk": ["event_id"],
+      "name": "sluggers_event_season_state_change",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "event_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "from_state",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "to_state",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersEventMatchStateChange",
+      "pk": ["event_id"],
+      "name": "sluggers_event_match_state_change",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "event_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "match_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "from_state",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "to_state",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersEventTrade",
+      "pk": ["event_id"],
+      "name": "sluggers_event_trade",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "event_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "trade_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "action",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersTrades",
+      "pk": ["id"],
+      "name": "sluggers_trades",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "from_user_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "to_user_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "status",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "created_at",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "updated_at",
+          "defaultVal": null
+        }
+      ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersTradePlayers",
+      "pk": ["trade_id", "player_id"],
+      "name": "sluggers_trade_players",
+      "indexes": [],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "trade_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "player_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "from_team_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "to_team_id",
           "defaultVal": null
         }
       ]
@@ -16687,6 +18119,1428 @@
       "sourceModule": "Aws",
       "relations": [],
       "id": "aws"
+    },
+    {
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersLeagues",
+          "pk": ["slug"],
+          "name": "sluggers_leagues",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "slug",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "description",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "visibility",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "emoji",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "theme",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "latest_season_number",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "latest_season_state",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "latest_season_started_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "latest_season_ended_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "owner_did",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "teams_count",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "matches_count",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersMemberships",
+          "pk": ["did", "league_slug"],
+          "name": "sluggers_memberships",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "did",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "league_slug",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "role",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "handle",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "joined_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersInvites",
+          "pk": ["code"],
+          "name": "sluggers_invites",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "code",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "league_slug",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "role",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "created_by_did",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "expires_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "claimed_by_did",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "claimed_at",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "sourceModule": "Sluggers",
+      "relations": [],
+      "id": "sluggers_directory"
+    },
+    {
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersLeagueMeta",
+          "pk": ["slug"],
+          "name": "sluggers_league_meta",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "slug",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "visibility",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "emoji",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "theme",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "imported_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersUsers",
+          "pk": ["id"],
+          "name": "sluggers_users",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "role",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "did",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersSeasons",
+          "pk": ["id"],
+          "name": "sluggers_seasons",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "state",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "started_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "ended_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "current_drafting_user_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "draft_timer_started_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "draft_timer_paused_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "draft_timer_duration",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersUsersSeasons",
+          "pk": ["user_id", "season_id"],
+          "name": "sluggers_users_seasons",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "user_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "season_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "drafting_turn",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersConferences",
+          "pk": ["id"],
+          "name": "sluggers_conferences",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "color",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "season_id",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersTeams",
+          "pk": ["id"],
+          "name": "sluggers_teams",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "color",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "user_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "abbreviation",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "captain_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "conference_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "looking_for",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "willing_to_trade",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersStats",
+          "pk": ["character"],
+          "name": "sluggers_stats",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "character",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "character_class",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "captain",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "throwing_arm",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "batting_stance",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "ability",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "weight",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "hitting_trajectory",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "slap_hit_contact_size",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "charge_hit_contact_size",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "slap_hit_power",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "charge_hit_power",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "bunting",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "speed",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "throwing_speed",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "fielding",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "curveball_speed",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "fastball_speed",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "curve",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "stamina",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "pitching_css",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "batting_css",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "fielding_css",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "speed_css",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersChemistry",
+          "pk": ["character1", "character2"],
+          "name": "sluggers_chemistry",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "character1",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "character2",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "relationship",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersPlayers",
+          "pk": ["id"],
+          "name": "sluggers_players",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "team_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "stats_character",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "sort_position",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "image_url",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersTeamLineup",
+          "pk": ["player_id"],
+          "name": "sluggers_team_lineup",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "player_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "fielding_position",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "batting_order",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "is_starred",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersMatchDays",
+          "pk": ["id"],
+          "name": "sluggers_match_days",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "date",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "order_in_season",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "season_id",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersMatchLocations",
+          "pk": ["id"],
+          "name": "sluggers_match_locations",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersMatches",
+          "pk": ["id"],
+          "name": "sluggers_matches",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "match_day_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "order_in_day",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "team_a_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "team_b_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "location_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "state",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "scheduled_date",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "team_a_score",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "team_b_score",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "video_url",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersMatchBattingOrders",
+          "pk": ["match_id", "team_id", "player_id"],
+          "name": "sluggers_match_batting_orders",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "match_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "team_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "player_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "batting_order",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "fielding_position",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "is_starred",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersMatchPlayerStats",
+          "pk": ["match_id", "player_id"],
+          "name": "sluggers_match_player_stats",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "match_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "player_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "team_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "plate_appearances",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "hits",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "home_runs",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "outs",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "rbi",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "innings_pitched_whole",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "innings_pitched_partial",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "strikeouts",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "earned_runs",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "putouts",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "assists",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "double_plays",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "triple_plays",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "errors",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersEvents",
+          "pk": ["id"],
+          "name": "sluggers_events",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "event_type",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "season_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersEventDraft",
+          "pk": ["event_id"],
+          "name": "sluggers_event_draft",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "event_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "player_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "team_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "pick_number",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersEventSeasonStateChange",
+          "pk": ["event_id"],
+          "name": "sluggers_event_season_state_change",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "event_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "from_state",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "to_state",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersEventMatchStateChange",
+          "pk": ["event_id"],
+          "name": "sluggers_event_match_state_change",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "event_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "match_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "from_state",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "to_state",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersEventTrade",
+          "pk": ["event_id"],
+          "name": "sluggers_event_trade",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "event_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "trade_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "action",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersTrades",
+          "pk": ["id"],
+          "name": "sluggers_trades",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "from_user_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "to_user_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "status",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersTradePlayers",
+          "pk": ["trade_id", "player_id"],
+          "name": "sluggers_trade_players",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "trade_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "player_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "from_team_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "to_team_id",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "sourceModule": "Sluggers",
+      "relations": [],
+      "id": "sluggers"
     }
   ],
   "relations": [
@@ -17321,6 +20175,39 @@
             ],
             "kind": "union"
           }
+        }
+      },
+      "sluggers": {
+        "team": {
+          "manager": { "kind": "direct" },
+          "edit_lineup": {
+            "rules": [
+              { "relation": "manager", "kind": "computed" },
+              {
+                "tuplesetRelation": "league",
+                "kind": "tupleToUserset",
+                "computedRelation": "commissioner"
+              }
+            ],
+            "kind": "union"
+          }
+        },
+        "league": {
+          "viewer": {
+            "rules": [
+              { "kind": "direct" },
+              { "relation": "manager", "kind": "computed" }
+            ],
+            "kind": "union"
+          },
+          "manager": {
+            "rules": [
+              { "kind": "direct" },
+              { "relation": "commissioner", "kind": "computed" }
+            ],
+            "kind": "union"
+          },
+          "commissioner": { "kind": "direct" }
         }
       },
       "plow": {
@@ -27222,6 +30109,1649 @@
       "className": "AwsOrbObject",
       "callable": true,
       "binding": "AWS_ORBS"
+    },
+    {
+      "worker": "hub",
+      "watchdog": false,
+      "tsModule": "./orbs/sluggers/directory-index.ts",
+      "tickMs": 0,
+      "telemetryId": "sluggers_directory",
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersLeagues",
+          "pk": ["slug"],
+          "name": "sluggers_leagues",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "slug",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "description",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "visibility",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "emoji",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "theme",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "latest_season_number",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "latest_season_state",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "latest_season_started_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "latest_season_ended_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "owner_did",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "teams_count",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "matches_count",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersMemberships",
+          "pk": ["did", "league_slug"],
+          "name": "sluggers_memberships",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "did",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "league_slug",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "role",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "handle",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "joined_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersInvites",
+          "pk": ["code"],
+          "name": "sluggers_invites",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "code",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "league_slug",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "role",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "created_by_did",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "expires_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "claimed_by_did",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "claimed_at",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "stubFn": "getSluggersDirectoryOrbStub",
+      "sqliteScope": "singleton DO SQLite",
+      "schedule": "none",
+      "relations": [],
+      "pluginId": null,
+      "nodeId": "do:SluggersDirectoryOrbObject",
+      "label": "SluggersDirectoryOrb (League Registry, Memberships & Invites)",
+      "jobs": [],
+      "instancing": { "name": "directory", "kind": "singleton" },
+      "doc": "Registry of Sluggers leagues, per-user league memberships, and league-scoped invite codes.",
+      "cliCommand": null,
+      "cliAliases": [],
+      "className": "SluggersDirectoryOrbObject",
+      "callable": true,
+      "binding": "SLUGGERS_DIRECTORY_ORBS"
+    },
+    {
+      "worker": "hub",
+      "watchdog": false,
+      "tsModule": "./orbs/sluggers/index.ts",
+      "tickMs": 0,
+      "telemetryId": "sluggers",
+      "tables": [
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersLeagueMeta",
+          "pk": ["slug"],
+          "name": "sluggers_league_meta",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "slug",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "visibility",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "emoji",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "theme",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "imported_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersUsers",
+          "pk": ["id"],
+          "name": "sluggers_users",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "role",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "did",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersSeasons",
+          "pk": ["id"],
+          "name": "sluggers_seasons",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "state",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "started_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "ended_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "current_drafting_user_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "draft_timer_started_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "draft_timer_paused_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "draft_timer_duration",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersUsersSeasons",
+          "pk": ["user_id", "season_id"],
+          "name": "sluggers_users_seasons",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "user_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "season_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "drafting_turn",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersConferences",
+          "pk": ["id"],
+          "name": "sluggers_conferences",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "color",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "season_id",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersTeams",
+          "pk": ["id"],
+          "name": "sluggers_teams",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "color",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "user_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "abbreviation",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "captain_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "conference_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "looking_for",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "willing_to_trade",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersStats",
+          "pk": ["character"],
+          "name": "sluggers_stats",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "character",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "character_class",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "captain",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "throwing_arm",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "batting_stance",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "ability",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "weight",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "hitting_trajectory",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "slap_hit_contact_size",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "charge_hit_contact_size",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "slap_hit_power",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "charge_hit_power",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "bunting",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "speed",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "throwing_speed",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "fielding",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "curveball_speed",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "fastball_speed",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "curve",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "stamina",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "pitching_css",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "batting_css",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "fielding_css",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "speed_css",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersChemistry",
+          "pk": ["character1", "character2"],
+          "name": "sluggers_chemistry",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "character1",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "character2",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "relationship",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersPlayers",
+          "pk": ["id"],
+          "name": "sluggers_players",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "team_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "stats_character",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "sort_position",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "image_url",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersTeamLineup",
+          "pk": ["player_id"],
+          "name": "sluggers_team_lineup",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "player_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "fielding_position",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "batting_order",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "is_starred",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersMatchDays",
+          "pk": ["id"],
+          "name": "sluggers_match_days",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "name",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "date",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "order_in_season",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "season_id",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersMatchLocations",
+          "pk": ["id"],
+          "name": "sluggers_match_locations",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "name",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersMatches",
+          "pk": ["id"],
+          "name": "sluggers_matches",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "match_day_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "order_in_day",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "team_a_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "team_b_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "location_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "state",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "scheduled_date",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "team_a_score",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "team_b_score",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "video_url",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersMatchBattingOrders",
+          "pk": ["match_id", "team_id", "player_id"],
+          "name": "sluggers_match_batting_orders",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "match_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "team_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "player_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "batting_order",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "fielding_position",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "is_starred",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersMatchPlayerStats",
+          "pk": ["match_id", "player_id"],
+          "name": "sluggers_match_player_stats",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "match_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "player_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "team_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "plate_appearances",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "hits",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "home_runs",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "outs",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "rbi",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "innings_pitched_whole",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "innings_pitched_partial",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "strikeouts",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "earned_runs",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "putouts",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "assists",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "double_plays",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "triple_plays",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "errors",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersEvents",
+          "pk": ["id"],
+          "name": "sluggers_events",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "event_type",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "season_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersEventDraft",
+          "pk": ["event_id"],
+          "name": "sluggers_event_draft",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "event_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "player_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "team_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "pick_number",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersEventSeasonStateChange",
+          "pk": ["event_id"],
+          "name": "sluggers_event_season_state_change",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "event_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "from_state",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "to_state",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersEventMatchStateChange",
+          "pk": ["event_id"],
+          "name": "sluggers_event_match_state_change",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "event_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "match_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "from_state",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "to_state",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersEventTrade",
+          "pk": ["event_id"],
+          "name": "sluggers_event_trade",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "event_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "trade_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "action",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersTrades",
+          "pk": ["id"],
+          "name": "sluggers_trades",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "from_user_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "to_user_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "status",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "updated_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersTradePlayers",
+          "pk": ["trade_id", "player_id"],
+          "name": "sluggers_trade_players",
+          "indexes": [],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "trade_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "player_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "from_team_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "to_team_id",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "orbitTuples",
+          "pk": [
+            "object_type",
+            "object_id",
+            "relation",
+            "subject_type",
+            "subject_id",
+            "subject_relation"
+          ],
+          "name": "orbit_tuples",
+          "indexes": [
+            {
+              "name": "idx_orbit_tuples_object",
+              "columns": ["object_type", "object_id", "relation"]
+            },
+            {
+              "name": "idx_orbit_tuples_subject",
+              "columns": ["subject_type", "subject_id", "relation"]
+            }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "object_type",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "object_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "relation",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "subject_type",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "subject_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "subject_relation",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "created_by",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "orbitAuditLog",
+          "pk": ["audit_id"],
+          "name": "orbit_audit_log",
+          "indexes": [
+            {
+              "name": "idx_orbit_audit_scope",
+              "columns": ["scope_type", "scope_id", "created_at"]
+            },
+            { "name": "idx_orbit_audit_created", "columns": ["created_at"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "audit_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "actor_did",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "action",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "entity_kind",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "entity_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "scope_type",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "scope_id",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "reason",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "before_json",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "after_json",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            }
+          ]
+        }
+      ],
+      "stubFn": "getSluggersOrbStub",
+      "sqliteScope": "per-league DO SQLite",
+      "schedule": "none",
+      "relations": [
+        {
+          "toTable": "orbit_tuples",
+          "toCol": "object_id",
+          "label": "scoped_by_rebac_tuples",
+          "fromTable": "orbit_audit_log",
+          "fromCol": "scope_id",
+          "enforcedFk": false,
+          "cardinality": "manyToMany"
+        }
+      ],
+      "pluginId": null,
+      "nodeId": "do:SluggersOrbObject",
+      "label": "SluggersOrb (Per-League Baseball Scorebook & Archive)",
+      "jobs": [],
+      "instancing": {
+        "prefix": "league:",
+        "param": "leagueSlug",
+        "kind": "keyed"
+      },
+      "doc": "Multi-tenant per-league Mario Super Sluggers archive, custom Mii/character stat catalog, frozen match lineups & box scores, chemistry, trades, and draft history.",
+      "cliCommand": null,
+      "cliAliases": [],
+      "className": "SluggersOrbObject",
+      "callable": true,
+      "binding": "SLUGGERS_ORBS"
     }
   ],
   "operations": [
@@ -28201,6 +32731,65 @@
         "error_seen",
         "error_seen_after_grace"
       ]
+    },
+    {
+      "tsPrefix": "SluggersSeason",
+      "transitions": [
+        {
+          "toState": "drafting",
+          "fromState": "pre-season",
+          "event": "start_draft"
+        },
+        {
+          "toState": "playing",
+          "fromState": "drafting",
+          "event": "start_season"
+        },
+        {
+          "toState": "finished",
+          "fromState": "playing",
+          "event": "finish_season"
+        }
+      ],
+      "states": ["pre-season", "drafting", "playing", "finished"],
+      "ownerOrb": "do:SluggersOrbObject",
+      "name": "Sluggers Season Lifecycle",
+      "initialState": "pre-season",
+      "governsTable": "sluggers_seasons",
+      "events": ["start_draft", "start_season", "finish_season"]
+    },
+    {
+      "tsPrefix": "SluggersMatch",
+      "transitions": [
+        { "toState": "live", "fromState": "upcoming", "event": "start_match" },
+        {
+          "toState": "finished",
+          "fromState": "upcoming",
+          "event": "finish_match"
+        },
+        { "toState": "finished", "fromState": "live", "event": "finish_match" },
+        { "toState": "live", "fromState": "finished", "event": "reopen_match" }
+      ],
+      "states": ["upcoming", "live", "finished"],
+      "ownerOrb": "do:SluggersOrbObject",
+      "name": "Sluggers Match Lifecycle",
+      "initialState": "upcoming",
+      "governsTable": "sluggers_matches",
+      "events": ["start_match", "finish_match", "reopen_match"]
+    },
+    {
+      "tsPrefix": "SluggersTrade",
+      "transitions": [
+        { "toState": "accepted", "fromState": "pending", "event": "accept" },
+        { "toState": "denied", "fromState": "pending", "event": "deny" },
+        { "toState": "cancelled", "fromState": "pending", "event": "cancel" }
+      ],
+      "states": ["pending", "accepted", "denied", "cancelled"],
+      "ownerOrb": "do:SluggersOrbObject",
+      "name": "Sluggers Trade Proposal Lifecycle",
+      "initialState": "pending",
+      "governsTable": "sluggers_trades",
+      "events": ["accept", "deny", "cancel"]
     }
   ],
   "drt": {
@@ -29570,6 +34159,70 @@
           }
         ],
         "machine": "ErrorIssue"
+      },
+      {
+        "vectors": [
+          {
+            "state": "pre-season",
+            "expected": "drafting",
+            "event": "start_draft"
+          },
+          { "state": "pre-season", "expected": null, "event": "start_season" },
+          { "state": "pre-season", "expected": null, "event": "finish_season" },
+          { "state": "drafting", "expected": null, "event": "start_draft" },
+          {
+            "state": "drafting",
+            "expected": "playing",
+            "event": "start_season"
+          },
+          { "state": "drafting", "expected": null, "event": "finish_season" },
+          { "state": "playing", "expected": null, "event": "start_draft" },
+          { "state": "playing", "expected": null, "event": "start_season" },
+          {
+            "state": "playing",
+            "expected": "finished",
+            "event": "finish_season"
+          },
+          { "state": "finished", "expected": null, "event": "start_draft" },
+          { "state": "finished", "expected": null, "event": "start_season" },
+          { "state": "finished", "expected": null, "event": "finish_season" }
+        ],
+        "machine": "SluggersSeason"
+      },
+      {
+        "vectors": [
+          { "state": "upcoming", "expected": "live", "event": "start_match" },
+          {
+            "state": "upcoming",
+            "expected": "finished",
+            "event": "finish_match"
+          },
+          { "state": "upcoming", "expected": null, "event": "reopen_match" },
+          { "state": "live", "expected": null, "event": "start_match" },
+          { "state": "live", "expected": "finished", "event": "finish_match" },
+          { "state": "live", "expected": null, "event": "reopen_match" },
+          { "state": "finished", "expected": null, "event": "start_match" },
+          { "state": "finished", "expected": null, "event": "finish_match" },
+          { "state": "finished", "expected": "live", "event": "reopen_match" }
+        ],
+        "machine": "SluggersMatch"
+      },
+      {
+        "vectors": [
+          { "state": "pending", "expected": "accepted", "event": "accept" },
+          { "state": "pending", "expected": "denied", "event": "deny" },
+          { "state": "pending", "expected": "cancelled", "event": "cancel" },
+          { "state": "accepted", "expected": null, "event": "accept" },
+          { "state": "accepted", "expected": null, "event": "deny" },
+          { "state": "accepted", "expected": null, "event": "cancel" },
+          { "state": "denied", "expected": null, "event": "accept" },
+          { "state": "denied", "expected": null, "event": "deny" },
+          { "state": "denied", "expected": null, "event": "cancel" },
+          { "state": "cancelled", "expected": null, "event": "accept" },
+          { "state": "cancelled", "expected": null, "event": "deny" },
+          { "state": "cancelled", "expected": null, "event": "cancel" }
+        ],
+        "machine": "SluggersTrade"
       }
     ]
   }

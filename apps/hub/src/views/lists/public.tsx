@@ -144,7 +144,7 @@ export function ListSubscribePage(
     const { list } = props;
     return (
       <ListsPublicShell
-        title={`${list.name} · lists.harrhy.xyz`}
+        title={`${list.name} - lists.harrhy.xyz`}
         description={list.description || `Subscribe to ${list.name}.`}
         canManage={props.canManage}
         actorHandle={props.actorHandle}
@@ -251,7 +251,7 @@ export function ListsUnsubscribePage(
     const props = handle.props;
     const targetLabel = props.listName ?? "this mailing list";
     return (
-      <ListsPublicShell title="Unsubscribe · lists.harrhy.xyz">
+      <ListsPublicShell title="Unsubscribe - lists.harrhy.xyz">
         <Panel>
           <Stack>
             <h1 style="margin:0;font-size:1.35rem">Unsubscribe</h1>
@@ -287,7 +287,7 @@ export function ListsMessagePage(
   return () => {
     const props = handle.props;
     return (
-      <ListsPublicShell title={`${props.title} · lists.harrhy.xyz`}>
+      <ListsPublicShell title={`${props.title} - lists.harrhy.xyz`}>
         <Panel>
           <Stack>
             <h1 style="margin:0;font-size:1.35rem">{props.title}</h1>

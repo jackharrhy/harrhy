@@ -27,7 +27,7 @@ function parseRequestUrl(
       return null;
     }
   }
-  void currentId;
+  currentId;
   return null;
 }
 

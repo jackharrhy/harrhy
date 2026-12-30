@@ -95,7 +95,7 @@ export function ExportPanel(handle: Handle<ExportPanelProps>) {
               />
               <span id="encoder-time" class="hint">
                 {encodingFrameTime !== null
-                  ? `Encoding frame · ${timeLabel(encodingFrameTime)}`
+                  ? `Encoding frame - ${timeLabel(encodingFrameTime)}`
                   : ""}
               </span>
             </div>
@@ -105,7 +105,7 @@ export function ExportPanel(handle: Handle<ExportPanelProps>) {
         {result ? (
           <div id="result">
             <strong id="result-size">
-              {`${formatMegabytes(result.sizeBytes)}${result.width ? ` · ${result.width} × ${result.height}` : ""}`}
+              {`${formatMegabytes(result.sizeBytes)}${result.width ? ` - ${result.width} × ${result.height}` : ""}`}
             </strong>
             <a
               id="download"

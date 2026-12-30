@@ -127,7 +127,7 @@ export function AdvancedFfmpegPanel(handle: Handle<AdvancedFfmpegPanelProps>) {
         width: 640,
         height: 360,
       };
-      statusText = `Complete · ${formatMegabytes(result.sizeBytes)} · ${result.filename}`;
+      statusText = `Complete - ${formatMegabytes(result.sizeBytes)} - ${result.filename}`;
       onDiagnostic?.("succeeded", "none", (performance.now() - begun) / 1000);
     } catch (err) {
       if (handle.signal.aborted) return;

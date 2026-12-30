@@ -99,7 +99,7 @@ const ownerAssignments = (
       },
     ),
 );
-void ownerAssignments;
+ownerAssignments;
 
 // OIDC Identity Provider trusting https://auth.harrhy.xyz — lets Orbs assume
 // short-lived scoped IAM roles via sts:AssumeRoleWithWebIdentity (zero static AWS keys).
@@ -178,7 +178,7 @@ const awsOrbPolicy = new aws.iam.RolePolicy("aws-orb-billing-policy", {
     ],
   }),
 });
-void awsOrbPolicy;
+awsOrbPolicy;
 
 // Belt-and-suspenders free native AWS Budget (first 2 budgets are $0/mo).
 const monthlyBudget = new aws.budgets.Budget("monthly-spend-budget", {
@@ -204,7 +204,7 @@ const monthlyBudget = new aws.budgets.Budget("monthly-spend-budget", {
     },
   ],
 });
-void monthlyBudget;
+monthlyBudget;
 
 export const managementAccountId = managementId;
 export const productionAccountId = production.id;

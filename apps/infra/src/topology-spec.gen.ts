@@ -292,6 +292,16 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     label: "AwsOrb (AWS Billing & Lambda Canary)",
     tier: "orb",
   },
+  {
+    id: "do:SluggersDirectoryOrbObject",
+    label: "SluggersDirectoryOrb (League Registry, Memberships & Invites)",
+    tier: "orb",
+  },
+  {
+    id: "do:SluggersOrbObject",
+    label: "SluggersOrb (Per-League Baseball Scorebook & Archive)",
+    tier: "orb",
+  },
 ];
 
 export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
@@ -665,6 +675,18 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     to: "do:AwsOrbObject",
     protocol: "do_rpc",
     label: "AWS spend snapshots, alerts & Lambda canary",
+    from: "hub",
+  },
+  {
+    to: "do:SluggersDirectoryOrbObject",
+    protocol: "do_rpc",
+    label: "League directory, memberships & invite codes",
+    from: "hub",
+  },
+  {
+    to: "do:SluggersOrbObject",
+    protocol: "do_rpc",
+    label: "Per-league Sluggers archive, rosters, box scores & chemistry",
     from: "hub",
   },
   {

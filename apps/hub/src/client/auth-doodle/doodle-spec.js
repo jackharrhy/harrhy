@@ -40,7 +40,7 @@ export function paletteForDay(day = new Date().toISOString().slice(0, 10)) {
   return {
     id: "flexoki-" + index,
     name:
-      "Flexoki · " +
+      "Flexoki - " +
       offsets.map((offset) => flexokiNames[(index + offset) % 8]).join(" / "),
     accent: [0.53, 0.54, 0.55],
     secondary: [0.72, 0.73, 0.74],

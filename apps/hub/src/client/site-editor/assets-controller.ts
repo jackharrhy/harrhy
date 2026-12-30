@@ -31,7 +31,7 @@ export class AssetsWorkspaceController {
     private readonly signal: AbortSignal,
     private readonly requestUpdate: () => Promise<AbortSignal>,
   ) {
-    this.statusText = `${props.assetCount} files · ${formatBytes(props.totalBytes)}`;
+    this.statusText = `${props.assetCount} files - ${formatBytes(props.totalBytes)}`;
   }
 
   private clearVtNames = (): void => {

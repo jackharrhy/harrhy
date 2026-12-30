@@ -165,7 +165,7 @@ function EventHistogram(
                       fill="#dc2626"
                     />
                   ) : null}
-                  <title>{`${formatIsoShort(b.ts)} · ok:${b.ok} degraded:${b.degraded} error:${b.error}`}</title>
+                  <title>{`${formatIsoShort(b.ts)} - ok:${b.ok} degraded:${b.degraded} error:${b.error}`}</title>
                 </g>
               </a>
             );

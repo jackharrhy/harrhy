@@ -119,7 +119,7 @@ async function renderSubdomainProfile(
     );
   }
   return ctx.renderDoc(
-    `${profile.display_name || profile.username} · 4orm`,
+    `${profile.display_name || profile.username} - 4orm`,
     null,
     undefined,
     await profileBody(profile, pages, { mainOrigin, onSubdomain: true }),
@@ -143,7 +143,7 @@ async function renderSubdomainPage(
     return htmlResponse(rawMemberPage(page, profile));
   }
   return ctx.renderDoc(
-    `${page.title} · ${profile.display_name || profile.username} · 4orm`,
+    `${page.title} - ${profile.display_name || profile.username} - 4orm`,
     null,
     undefined,
     await pageBody(page, profile, { mainOrigin, onSubdomain: true }),

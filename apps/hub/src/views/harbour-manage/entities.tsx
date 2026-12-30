@@ -575,7 +575,7 @@ function EntityList(
                       {(domain || entity.entity_description) && (
                         <div style="font-size:0.79rem;color:var(--hui-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44rem">
                           {domain}
-                          {domain && entity.entity_description ? " · " : ""}
+                          {domain && entity.entity_description ? " - " : ""}
                           {entity.entity_description ?? ""}
                         </div>
                       )}
