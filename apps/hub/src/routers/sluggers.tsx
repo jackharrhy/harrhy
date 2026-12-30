@@ -111,9 +111,7 @@ export interface SluggersRouterDeps {
       theme?: string | null;
     },
   ) => Promise<void>;
-  readonly readAsset?: (
-    key: string,
-  ) => Promise<{
+  readonly readAsset?: (key: string) => Promise<{
     body: ReadableStream | ArrayBuffer | Uint8Array;
     contentType: string;
   } | null>;
@@ -135,7 +133,7 @@ const ALLOWED_FONT_FILES = new Set([
 const routes = route({
   root: get("/"),
   fontsCss: get("/fonts.css"),
-  fontFile: get("/fonts/:file"),
+  fontFile: get("/fonts/*file"),
   imageFile: get("/images/*path"),
   operatorManage: get("/manage"),
   operatorCreateLeague: post("/manage/leagues"),
