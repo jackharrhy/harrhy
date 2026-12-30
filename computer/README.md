@@ -254,6 +254,30 @@ Connect another image output to the main input to preview it.
 env COMPUTER_STITCH_PROFILE="$PWD/target/desktop/projection.json" target/desktop/player --boot tools/verify/rack/projection.kv3
 ```
 
+### Hand a display pane to a local executor
+
+A standalone desktop can lend an Adder or Display bench pane to another
+player process on this computer. Keep the pane open. To offer a Display
+bench for a browser desktop served at `http://127.0.0.1:8090`, run
+
+```fish
+target/desktop/player --offer displays 4477 http://127.0.0.1:8090
+```
+
+Drag **grant.json** from the printed directory onto Stitch within a minute.
+Open exactly one Display bench so the drop is unambiguous. Only share that
+file with your desktop. The grant authorizes a single connection for this
+origin and cartridge digest. For native, omit the origin and start the
+desktop with `--delegate PANE=GRANT_DIRECTORY`. PANE is the saved panel's
+zero-based port. Use a separate offer for each connection.
+
+The executor boots its own installed Wasm in the sandbox. It takes a portable
+checkpoint, then exchanges input events for validated drawing commands and
+the next checkpoint over loopback QUIC. The presenting desktop keeps the GPU
+and resumes locally after disconnection. Grants stay out of saved layouts.
+Only self-contained movable display carts qualify. The Workshop, devices,
+file mounts and DSP graph stay with their existing owners.
+
 ## Compile a tracker song
 
 From `computer/`, run the offline converter on a local Renoise or FastTracker

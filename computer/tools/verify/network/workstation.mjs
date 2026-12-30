@@ -10,12 +10,25 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
 const mixed = process.argv.includes("--browser");
 let browser;
 const player = resolve(process.argv[2]);
+if (mixed) {
+  const assets = readFileSync(
+    new URL("../../../hosts/web/files.tsv", import.meta.url),
+    "utf8",
+  );
+  for (const row of assets.trim().split("\n")) {
+    const name = row.split("\t")[0];
+    assert(
+      existsSync(resolve(dirname(player), "play", name)),
+      "Missing browser asset " + name,
+    );
+  }
+}
 const dir = mkdtempSync(resolve("target/workstation-"));
 const project = dir + "/project";
 const children = [];

@@ -232,7 +232,7 @@ launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,sha
     return ""
 }
 
-run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host, audition:=0) -> string {
+run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host, audition:=0, grant:string="", pane:u32=0) -> string {
     u:=new(Unit)
     defer release_unit(u,idle)
     if why:=launch(u,limit,description,input_file,idle); why!="" { return why }
@@ -241,14 +241,20 @@ run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host, auditio
     when player.PROFILE { stamp:=time.tick_now() }
     when player.PROFILE { first := true }
     view := platform.Viewport{size,100}
+    moved:=false
     for !app.closed && (limit == 0 || u64(guest.tick)<limit || app.stream.dirty) {
         if window!=nil { window.redraw=redraw }
         if why := player.drive(app,window,view); why != "" { return why }
         if window!=nil { window.redraw=nil }
+        if grant!="" && !moved && guest.tick>=2 {
+            if why:=player.delegate(app.desktop,pane,grant); why!="" {return why}
+            moved=true
+        }
         when player.PROFILE { if first { phase(&stamp,"first"); first=false } }
         if desk.failure!="" { return desk.failure }
         free_all(context.temp_allocator)
     }
+    if grant!="" && !moved {return "pane did not start"}
     when player.PROFILE { phase(&stamp,"ticks") }
     p.poll(app.host,2)
     when player.PROFILE { phase(&stamp,"drain") }
@@ -281,6 +287,28 @@ run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host, auditio
 }
 
 start :: proc() {
+    if len(os.args)>1 && os.args[1]=="--offer" {
+        if len(os.args)!=4 && len(os.args)!=5 {fmt.eprintln("--offer CART PORT [BROWSER_ORIGIN]");os.exit(2)}
+        origin:=""
+        // An origin is an additional restriction on a browser grant.
+        if len(os.args)==5 {
+            origin=os.args[4]
+            base,_,suffix:=strings.partition(strings.trim_prefix(origin,"http://"),":")
+            port,ok:=strconv.parse_uint(suffix,10)
+            if !strings.has_prefix(origin,"http://") || (base!="127.0.0.1" && base!="localhost") || !ok || port==0 || port>65535 {
+                fmt.eprintln("expected a loopback browser origin");os.exit(2)
+            }
+        }
+        port,ok:=strconv.parse_uint(os.args[3],10)
+        if !ok || port<1 || port>65535 {fmt.eprintln("invalid executor port");os.exit(2)}
+        DIR :: #config(PLAYER_AOT,"../../../target/migration/wasm/aot") + "/"
+        validator:=#load(DIR+"validator.input.wasm")
+        firmware:=[?]e.Artifact{{validator,#load(DIR+"validator.wasm")}}
+        sys:=player.System{runtime={mode=.AOT,builtins=firmware[:]},validator=validator,available=u64(max(0,sdl.GetSystemRAM()))*1024*1024}
+        e.LogOff()
+        if why:=player.offer(sys,installed.resources(),os.args[2],i32(port),origin);why!="" {fmt.eprintln(why);os.exit(1)}
+        return
+    }
     d.trace_boot = os.get_env("COMPUTER_BOOT_TRACE",context.temp_allocator)=="1"
     if len(os.args)>1 && (os.args[1]=="open" || os.args[1]=="--serve" || os.args[1]=="--probe-host") {
         dir:=mailbox()
@@ -303,10 +331,17 @@ start :: proc() {
     Boot :: struct {path,file: string}
     boots: [dynamic]Boot
     defer delete(boots)
+    grant:string
+    pane:u32
     input_file := ""
     for i:=1; i<len(os.args); i+=2 {
         if i+1>=len(os.args) { fmt.eprintln("missing argument"); os.exit(2) }
         switch os.args[i] {
+        case "--delegate":
+            port,separator,dir:=strings.partition(os.args[i+1],"=")
+            n,ok:=strconv.parse_uint(port,10)
+            if !ok || n>uint(max(u32)) || separator=="" || dir=="" {fmt.eprintln("--delegate PANE=GRANT_DIRECTORY"); os.exit(2)}
+            grant,pane=dir,u32(n)
         case "--test-playback","--bench-midi":
             n,ok:=strconv.parse_uint(os.args[i+1],10)
             if !ok || (n!=64 && n!=256) {fmt.eprintln("playback fixture expects 64 or 256 notes"); os.exit(2)}
@@ -336,7 +371,8 @@ start :: proc() {
         if why:=bench_midi(boots[0].path,bench);why!="" {fmt.eprintln(why);os.exit(1)}
         return
     }
-    if len(boots)==1 && limit==0 {
+    if grant!="" && (len(boots)!=1 || audition!=0) {fmt.eprintln("delegate one desktop only"); os.exit(2)}
+    if len(boots)==1 && limit==0 && grant=="" {
         dir:=mailbox()
         if dir=="" { fmt.eprintln("no private player directory"); os.exit(1) }
         defer delete(dir)
@@ -347,7 +383,7 @@ start :: proc() {
     for boot,i in boots {
         when player.PROFILE { start:=time.tick_now() }
         slot := &idle if len(boots)>1 else nil
-        why := run(limit,boot.path,boot.file,slot,audition)
+        why := run(limit,boot.path,boot.file,slot,audition,grant,pane)
         if why!="" { fmt.eprintln(why); if idle!=nil { p.destroy(idle) }; os.exit(1) }
         when player.PROFILE { fmt.println("session_us",i,i64(time.tick_since(start)/time.Microsecond)) }
     }

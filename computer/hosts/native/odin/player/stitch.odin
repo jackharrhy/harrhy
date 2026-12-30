@@ -25,26 +25,8 @@ boot_stitch :: proc(app:^Player,sys:System,image:Image,size:[2]u32,gpu:p.Adapter
     display:=new(Display)
     display^={system=sys,compositor=image,size=size}
     defer if reason!="" && app.desktop==nil { discard_display(display) }
-    Entry :: struct { id,cart_sha256:string }
-    Manifest :: struct { apps:[]Entry }
+    if why:=load_catalog(display,dir); why!="" {return why}
     tmp:=context.temp_allocator
-    manifest,err:=os.read_entire_file(fmt.tprintf("%s/play/boot.json",dir),tmp)
-    if err!=nil { return "cannot load desktop manifest" }
-    index:Manifest
-    if json.unmarshal(manifest,&index,.JSON,allocator=tmp)!=nil { return "invalid desktop manifest" }
-    display.apps=make([]App,len(index.apps))
-    for row,i in index.apps {
-        if !a.valid_id(row.id) { return "invalid desktop app id" }
-        data,issue:=os.read_entire_file(fmt.tprintf("%s/play/apps/%s.wasm",dir,row.id),context.allocator)
-        if issue!=nil { return "missing desktop app" }
-        digest:=a.digest(data)
-        display.apps[i].image.cart=data
-        if row.cart_sha256!=string(hex.encode(digest[:],tmp)) { return "desktop app changed" }
-        child,why:=application({data,digest,nil})
-        if why!="" { return why }
-        display.apps[i]=child
-        if child.info.id!=row.id { return "desktop app identity" }
-    }
     saved:Saved_Rack
     if profile!="" && os.exists(profile) {
         raw,issue:=os.read_entire_file(profile,tmp)
@@ -95,5 +77,29 @@ tick_stitch :: proc(app:^Player,d:^Desktop,view:platform.Viewport,cost:u64) -> s
     out:=&d.root.stream.submission
     if out.has_text { app.controls.has_text,app.controls.typing=true,out.typing }
     app.closed=out.close
+    return ""
+}
+
+load_catalog :: proc(display:^Display,dir:string) -> string {
+    Entry :: struct { id,cart_sha256:string }
+    Manifest :: struct { apps:[]Entry }
+    tmp:=context.temp_allocator
+    manifest,err:=os.read_entire_file(fmt.tprintf("%s/play/boot.json",dir),tmp)
+    if err!=nil { return "cannot load desktop manifest" }
+    index:Manifest
+    if json.unmarshal(manifest,&index,.JSON,allocator=tmp)!=nil { return "invalid desktop manifest" }
+    display.apps=make([]App,len(index.apps))
+    for row,i in index.apps {
+        if !a.valid_id(row.id) { return "invalid desktop app id" }
+        data,issue:=os.read_entire_file(fmt.tprintf("%s/play/apps/%s.wasm",dir,row.id),context.allocator)
+        if issue!=nil { return "missing desktop app" }
+        digest:=a.digest(data)
+        display.apps[i].image.cart=data
+        if row.cart_sha256!=string(hex.encode(digest[:],tmp)) { return "desktop app changed" }
+        child,why:=application({data,digest,nil})
+        if why!="" { return why }
+        display.apps[i]=child
+        if child.info.id!=row.id { return "desktop app identity" }
+    }
     return ""
 }

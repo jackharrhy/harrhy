@@ -1,3 +1,4 @@
+import { approved } from "./execution.ts";
 import { catalogEvents } from "./protocol.ts";
 import { CameraInput } from "./camera.ts";
 import { localPanel, readRack, storeRack } from "./rack-profile.ts";
@@ -11,7 +12,7 @@ import type {
   Frame,
   HostEvent,
   Lease,
-  Placement,
+  ExecutorGrant,
   ProjectedFrame,
   Readback,
   Request,
@@ -75,6 +76,7 @@ interface Slot {
   globeNet: Globe | null;
   owner: number;
   move: number | null;
+  grant?: ExecutorGrant;
   movable: boolean;
   lastMove?: Response["moved"] | null;
   fields?: FieldPrograms;
@@ -178,7 +180,6 @@ const layout = (app: App | null) =>
 const STITCH_PIN_PROBE = 2;
 const APP_AUDIO = 1;
 const APP_MOVABLE = 16;
-const APP_FOREIGN = 32;
 const APP_THEME = 128;
 const STITCH_AUDIO_MUTE_ALL = 0xffffffff;
 
@@ -1830,7 +1831,6 @@ async function start() {
     }
   });
   let appCatalog: App[] = [];
-  let placement: Placement | null = null;
   let nextChildInstanceId = 1;
   let nextSlotEpoch = 1;
   let audioFocusPort = -1;
@@ -2493,7 +2493,7 @@ async function start() {
           texH: s.texH,
           paused: s.paused,
           hasWorker: Boolean(s.worker),
-          executor: s.owner ? placement?.executors[s.owner - 1].id : null,
+          executor: s.owner ? "local-quic" : null,
           moving: s.move !== null,
           lastMove: s.lastMove,
         });
@@ -2652,14 +2652,12 @@ async function start() {
     s.inFlight = true;
     s.pendingFrameSeq = 0;
     if (s.move !== null && s.pendingEvents.length === 0) {
-      sendChild(s, { move: { to: s.move } }, 30000);
+      sendChild(s, { move: { to: s.move, grant: s.grant } }, 30000);
+      s.grant = undefined;
       return;
     }
     if (s.app && s.app.flags & BENTO_OUT) followDocument(s);
-    const evs = s.pendingEvents.splice(
-      0,
-      s.owner ? 64 : s.pendingEvents.length,
-    );
+    const evs = s.pendingEvents.splice(0);
     const video = s.camera?.frame();
     if (video)
       evs.push({ type: "vfs_mount", path: "/mnt/pin/video", bytes: video });
@@ -2724,13 +2722,17 @@ async function start() {
     s.owner = 0;
     s.move = null;
     s.lastMove = null;
+    s.grant = undefined;
     s.movable = !!(
-      placement &&
+      !wall &&
+      !invite &&
+      !hostedRoom &&
+      !cartParam &&
       app.flags & APP_MOVABLE &&
-      !(app.flags & APP_FOREIGN) &&
+      !(app.flags & ~(8 | APP_MOVABLE | 64)) &&
+      !app.inputs &&
       !app.surface &&
-      !app.pack_path &&
-      placement.executors.some((e) => e.carts.includes(app.id))
+      !app.pack_path
     );
     s.w = Math.max(64, initW | 0);
     s.h = Math.max(64, initH | 0);
@@ -2777,6 +2779,13 @@ async function start() {
         pushEvent({ type: "vfs_mount", path: "/mnt/pin/pick.bin", bytes });
         return;
       }
+      if (data.recovered) {
+        s.owner = 0;
+        s.move = null;
+        s.lastMove = { ok: true, owner: 0 };
+        emitSlotState(s);
+        return;
+      }
       if (data.moved) {
         if (!s.inFlight || s.move === null || s.pendingFrameSeq) return;
         clearTimeout(s.watchdog);
@@ -2788,31 +2797,7 @@ async function start() {
             return;
           }
           s.owner = s.move;
-          s.epoch = nextSlotEpoch++;
-          pendingImportUpdates.push({
-            port,
-            handle: s.handle,
-            epoch: s.epoch,
-            w: s.texW,
-            h: s.texH,
-            present: true,
-          });
-          s.pendingEvents.length = 0;
-          s.heldMods = 0;
-          s.pendingEvents.push({
-            type: "viewport",
-            w: s.w,
-            h: s.h,
-            dprX100: Math.round(dpr * 100),
-          });
         }
-        if (!data.moved.ok)
-          s.pendingEvents.push({
-            type: "viewport",
-            w: s.w,
-            h: s.h,
-            dprX100: Math.round(dpr * 100),
-          });
         s.move = null;
         emitSlotState(s);
         return;
@@ -3143,7 +3128,7 @@ async function start() {
         localPanel: !wall && localPanel(app),
         dsp: !!(app.flags & (AUDIO_OUT | AUDIO_SINK)) && !app.surface,
         surface: app.surface,
-        moveGrant: s.movable ? placement : null,
+        movable: s.movable,
         stageBParent: false,
         slowBoot: false,
         delayMs: 8,
@@ -3228,28 +3213,12 @@ async function start() {
             !s.publishedLive ||
             s.paused ||
             s.move !== null ||
-            s.owner === c.arg1 ||
-            (c.arg1 &&
-              !placement?.executors[c.arg1 - 1]?.carts.includes(
-                s.app?.id ?? "",
-              ))
+            !s.owner ||
+            c.arg1 !== 0
           )
             continue;
-          s.move = c.arg1;
+          s.move = 0;
           s.lastMove = null;
-          // A single-reader grant belongs to at most one live window.
-          if (
-            s.move &&
-            slots.some(
-              (other) =>
-                other !== s &&
-                other.worker &&
-                (other.owner === s.move || other.move === s.move),
-            )
-          ) {
-            s.lastMove = { ok: false, owner: s.owner };
-            s.move = null;
-          }
           // Stop dispatch, let the current prepare/commit finish, then freeze.
           emitSlotState(s);
         } else if (c.op === STITCH_CTL_AUDIO_FOCUS) {
@@ -3624,7 +3593,6 @@ async function start() {
         Array.isArray(data.apps) &&
         data.apps.length > 0;
       appCatalog = stageBActive ? data.apps : [];
-      placement = stageBActive ? (data.placement ?? null) : null;
       console.info(
         "Computer ready:",
         data.steps,
@@ -3642,13 +3610,6 @@ async function start() {
         dprX100: Math.round(dpr * 100),
       });
       if (stageBActive) {
-        for (const [i, target] of (placement?.executors || []).entries()) {
-          const mask = appCatalog.reduce(
-            (m, a, j) => (target.carts.includes(a.id) ? m | (1 << j) : m),
-            0,
-          );
-          pushEvent({ type: "executor", id: i + 1, label: target.title, mask });
-        }
         if (!wall)
           for (const event of catalogEvents(appCatalog)) pushEvent(event);
       }
@@ -3744,8 +3705,7 @@ async function start() {
         const open = slots.filter((s) => s.state !== STITCH_PORT_EMPTY);
         if (
           open.every(
-            (s) =>
-              s.state === STITCH_PORT_LIVE && s.checkpoint && s.app && !s.owner,
+            (s) => s.state === STITCH_PORT_LIVE && s.checkpoint && s.app,
           )
         ) {
           try {
@@ -3886,6 +3846,46 @@ async function start() {
     !hostedRoom
       ? "computer/rack/" + assetBase + profile
       : undefined;
+  // Placement is a user action. Never accept grants from a cart or a room.
+  if (!invite && !hostedRoom && !cartParam) {
+    canvas.addEventListener("dragover", (e) => {
+      if (stageBActive && !wall) e.preventDefault();
+    });
+    canvas.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      if (!e.isTrusted || wall || !stageBActive) return;
+      const file = e.dataTransfer?.files[0];
+      if (file?.name !== "grant.json") return;
+      try {
+        const grant: ExecutorGrant = JSON.parse(await file.text());
+        const eligible = slots.filter(
+          (s) =>
+            s.movable &&
+            s.app &&
+            approved(grant, s.app) &&
+            s.publishedLive &&
+            !s.paused &&
+            !s.owner &&
+            s.move === null,
+        );
+        if (eligible.length !== 1)
+          throw Error("Expected one live matching pane");
+        const s = eligible[0]!;
+        s.grant = grant;
+        s.move = 1;
+        s.lastMove = null;
+        pushEvent({
+          type: "executor",
+          id: 1,
+          label: "Local executor",
+          mask: 0,
+        });
+        emitSlotState(s);
+      } catch (error) {
+        console.warn("Stitch declined grant", error);
+      }
+    });
+  }
   let savedRack: ReturnType<typeof readRack>;
   let saveAfter = Infinity;
   if (localProfile) {

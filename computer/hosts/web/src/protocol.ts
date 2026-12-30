@@ -74,8 +74,14 @@ export type Tick = {
   softwareFallback?: boolean;
   dpr?: number;
 };
-export type Executor = { id: string; carts: string[]; title: string };
-export type Placement = { executors: Executor[]; scanout: Manifest };
+export type ExecutorGrant = {
+  id: string;
+  origin: string;
+  port: number;
+  digest: number[];
+  ticket: number[];
+  certificate: number[];
+};
 export type Manifest = {
   id: string;
   cart_path: string;
@@ -95,7 +101,6 @@ export type Manifest = {
   options_kv3?: string;
   projection?: Manifest;
   apps?: App[];
-  placement?: Placement;
   default_w?: number;
   default_h?: number;
 };
@@ -108,7 +113,7 @@ export type App = Manifest & {
   surface?: string;
   payload?: number;
 };
-export type Resume = { slab: Bytes; nextTick: number };
+export type Resume = { slab: Bytes; nextTick: number; sequence?: number };
 export type Files = {
   bios: ArrayBuffer;
   validator: ArrayBuffer;
@@ -231,7 +236,7 @@ type Power = Offer & {
   grantedAuthority?: number;
   initialThemeBytes?: Bytes | null;
   surface?: string;
-  moveGrant?: Placement | null;
+  movable?: boolean;
 };
 // The existing wire tags are property names. Exclude other tags in each variant.
 type Keys<T> = T extends unknown ? keyof T : never;
@@ -243,7 +248,7 @@ export type Request = Exclusive<
   | { nickname: string }
   | { pick: number[] }
   | { save: true }
-  | { move: { to: number } }
+  | { move: { to: number; grant?: ExecutorGrant } }
   | { ack: true; accept: boolean; frameSeq: number }
   | { download: Readback }
   | { tick: Tick; importUpdates?: Update[] }
@@ -251,6 +256,7 @@ export type Request = Exclusive<
 export type Response = Lease &
   Exclusive<
     | { error: string }
+    | { recovered: true }
     | { present: Uint8Array; names: Uint8Array }
     | { trip: { room?: string; reservation?: string; error?: string } }
     | { post: true; evt: number; rgba: ArrayBuffer }
@@ -272,7 +278,6 @@ export type Response = Lease &
         wall?: boolean;
         stageBParent: boolean;
         apps: App[];
-        placement?: Placement | null;
       }
     | { picked: number[] }
     | { saved: true; bytes: ArrayBuffer | null }

@@ -111,7 +111,21 @@ reloads all thirteen carts. To check the same profile on native, run
 `node tools/verify/rack/trust.ts target/desktop target/rack/projection-profile.json`.
 It restores the browser profile in a disposable desktop and checks the
 switches, sequencer pads and frozen clock on linked and sandboxed builds.
-This exercises the standalone desktop. The Workshop projection has its own
+Use the same thirteen-pane fixture to exercise local WebTransport handoff.
+
+```sh
+node tools/verify/rack/delegation.ts
+node tools/verify/rack/delegation-web.ts
+```
+
+The native check refuses a mismatched grant and round-trips a held display,
+then kills a second executor after its first frame and checks the resumed
+tick. The browser check drops an origin-bound grant in Chrome and observes
+the display clock during execution and after a forced disconnect. It checks
+all nine cable endpoints and the saved controls. Both tests use disposable
+profiles. See `target/rack/delegated.png` for the running browser desktop.
+
+The Workshop projection has its own
 shared document test. Run it against a native World bundle containing
 the matching browser build. It checks the physical input, projector and
 monitor speaker against the project’s named connections. A disconnected

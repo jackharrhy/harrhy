@@ -52,7 +52,12 @@ host_files :: proc(root,out,firmware,prepared:string) -> string {
 		if wait != nil || !state.success || state.exit_code != 0 { return "browser host build failed" }
 	}
 
-	files := #load("../../hosts/web/files.tsv",string)
+	// The driver can outlive the browser build. Publish the same module
+	// list Vite just checked, including new worker dependencies.
+	manifest, problem := os.read_entire_file(fmt.tprintf("%s/files.tsv",host),context.allocator)
+	if problem != nil || len(manifest) == 0 { return "cannot read hosts/web/files.tsv" }
+	defer delete(manifest)
+	files := string(manifest)
 	for row in strings.split_iterator(&files,"\n") {
 		if row == "" { continue }
 		name, _, mime := strings.partition(row,"\t")

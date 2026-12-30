@@ -41,7 +41,8 @@ store_rack :: proc(d:^Desktop)->bool {
     for s,i in d.slots {
         if s.state==session.EMPTY { continue }
         if s.secret || !local_panel(s.pins) || s.state!=session.LIVE { return true }
-        data:=checkpoint(d.panes[i].guest,d.panes[i].checkpoint)
+        pane:=&d.panes[i]
+        data:=pane.remote.state[:] if pane.remote!=nil else checkpoint(pane.guest,pane.checkpoint)
         if len(data)==0 { return false }
         append(&panels,Saved_Panel{u32(i),d.display.apps[s.app].info.id,data})
     }

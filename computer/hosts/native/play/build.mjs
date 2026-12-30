@@ -135,12 +135,12 @@ if (win) {
     vc ? resolve(vc, "lib/x64/msvcprt.lib") : "-lmsvcprt",
   );
 }
-if (player > 0 && !plan) {
+if (player > 0) {
   const base = "target/quic/",
     ptls = base + "build/_deps/picotls-build/";
   const ssl =
     process.env.OPENSSL_ROOT || (mac ? "/opt/homebrew/opt/openssl" : "");
-  opts.push("target/migration/network/loopback.o");
+  if (!plan) opts.push("target/migration/network/loopback.o");
   if (win)
     opts.push(
       base + "transport.lib",

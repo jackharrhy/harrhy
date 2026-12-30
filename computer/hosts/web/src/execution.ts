@@ -1,39 +1,17 @@
 import type {
   Bytes,
+  ExecutorGrant,
   Machine,
   Manifest,
-  Executor,
+  Offer,
   Resume,
   Tick,
 } from "./protocol.ts";
-interface LocationOptions {
-  machine: Machine;
-  manifest: Manifest;
-  base: string;
-  targets: Executor[];
-  restore: (resume: Resume) => Promise<Machine>;
-  receiver: () => Promise<Machine>;
-  connect?: typeof endpoint;
-}
-interface Reply {
-  id: number;
-  op: string;
-  build: string;
-  nextTick: number;
-  sha: string;
-  state: string;
-  w: number;
-  h: number;
-}
-// One transaction per child worker. Window geometry, gestures and labels live in Stitch.
-// Only private, explicitly granted executors may receive a canonical checkpoint.
-import { sha256Hex } from "./machine.ts";
+import { connectTransport } from "./transport.ts";
 
-const decoder = new TextDecoder("utf-8", { fatal: true });
 function ensure(ok: unknown, message: string): asserts ok {
   if (!ok) throw Error(message);
 }
-const digest = sha256Hex;
 
 export async function inflateImage(bytes: Bytes, w: number, h: number) {
   ensure(
@@ -68,205 +46,192 @@ export async function inflateImage(bytes: Bytes, w: number, h: number) {
   return out;
 }
 
-function endpoint(base: string, id: string, build: string) {
-  ensure(/^[a-z0-9_]{1,16}$/.test(id), "bad endpoint");
-  const url = new URL("surface/" + id, base);
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  const socket = new WebSocket(url);
-  socket.binaryType = "arraybuffer";
-  let seq = 0,
-    pending: {
-      resolve: (data: Bytes) => void;
-      reject: (error: Error) => void;
-    } | null = null;
-  const opened = new Promise((resolve, reject) => {
-    socket.onopen = resolve;
-    socket.onerror = socket.onclose = () => {
-      const error = Error("executor disconnected");
-      reject(error);
-      pending?.reject(error);
-    };
-  });
-  socket.onmessage = ({ data }) => {
-    if (!pending || !(data instanceof ArrayBuffer) || data.byteLength > 4194304)
-      socket.close();
-    else pending.resolve(new Uint8Array(data));
-  };
-  async function call(op: string, attrs: object = {}) {
-    await opened;
-    ensure(!pending, "overlapping requests");
-    const id = ++seq;
-    const request = JSON.stringify([{ id, op, ...attrs }]);
-    ensure(
-      new TextEncoder().encode(request).length <= 32768,
-      "input budget exceeded",
-    );
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const record = await new Promise<Bytes>((resolve, reject) => {
-        pending = { resolve, reject };
-        timer = setTimeout(() => reject(Error("executor timed out")), 4500);
-        socket.send(request);
-      });
-      const end = record.indexOf(10);
-      ensure(end > 0 && end < 1024, "bad reply");
-      const info: Reply = JSON.parse(decoder.decode(record.subarray(0, end)));
-      const body = record.subarray(end + 1);
-      ensure(
-        info.id === id &&
-          info.op === op &&
-          info.build === build &&
-          Number.isInteger(info.nextTick) &&
-          info.nextTick >= 0 &&
-          info.nextTick <= 0xffffffff &&
-          info.sha === (await digest(body)),
-        "wrong build or corrupt reply",
-      );
-      socket.send("ack");
-      return { ...info, body };
-    } finally {
-      clearTimeout(timer);
-      pending = null;
-    }
-  }
-  return { call, close: () => socket.close() };
+// Same reliable WebTransport stream as the native owner. Only the local
+// installation can select a cart. A grant contains no URL or executable.
+type Link = Awaited<ReturnType<typeof connectTransport>>;
+type Options = Offer & { dispW: number; dispH: number };
+const wordBytes = 4;
+const packetBytes = 3 * wordBytes;
+const helloBytes = 64 + 21 * wordBytes;
+function digest(bytes: number[]) {
+  ensure(
+    Array.isArray(bytes) &&
+      bytes.length === 32 &&
+      bytes.every((b) => Number.isInteger(b) && b >= 0 && b <= 255),
+    "bad executor digest",
+  );
+  return bytes.map((n) => n.toString(16).padStart(2, "0")).join("");
 }
 
-export function placement({
-  machine,
-  manifest,
-  base,
-  targets,
-  restore,
-  receiver,
-  connect = endpoint,
-}: LocationOptions) {
-  let remote: ReturnType<typeof endpoint> | null = null,
-    owner = 0,
-    nextTick = 0,
-    moving = false;
-  const build = manifest.release_sha256 ?? manifest.cart_sha256;
+export function approved(g: ExecutorGrant, m: Manifest) {
+  return (
+    g.origin === self.location.origin &&
+    Number.isInteger(g.port) &&
+    g.port > 0 &&
+    g.port <= 65535 &&
+    g.id === m.id &&
+    digest(g.digest) === m.cart_sha256 &&
+    !!digest(g.ticket) &&
+    !!digest(g.certificate)
+  );
+}
+
+function hello(g: ExecutorGrant, o: Options) {
+  const data = new Uint8Array(helloBytes);
+  data.set(g.ticket);
+  data.set(g.digest, 32);
+  const v = new DataView(data.buffer);
+  const words = [
+    o.dispW,
+    o.dispH,
+    o.gpuFeatures,
+    o.textureEdge,
+    o.storageBytes,
+    ...(o.deviceProfile ?? []),
+  ];
+  ensure(words.length <= 21, "unexpected device profile");
+  words.forEach((n, i) => v.setUint32(64 + i * 4, n ?? 0, true));
+  return data.buffer;
+}
+
+async function exchange(
+  link: Link,
+  tick: number,
+  payload: Bytes,
+  init: boolean,
+  capacity: number,
+) {
+  const buf = new Uint8Array(packetBytes + payload.length);
+  const header = new DataView(buf.buffer);
+  header.setUint32(0, tick, true);
+  header.setUint32(init ? 8 : 4, payload.length, true);
+  buf.set(payload, packetBytes);
+  await link.send(buf.buffer);
+  const data = new DataView(await link.read(packetBytes));
+  const nextTick = data.getUint32(0, true),
+    bytes = data.getUint32(4, true),
+    state = data.getUint32(8, true);
+  ensure(
+    nextTick === (tick + Number(!init)) >>> 0 &&
+      bytes <= capacity &&
+      state > 0 &&
+      state <= capacity &&
+      (!init || !bytes),
+    "invalid executor reply",
+  );
+  const tx = new Uint8Array(await link.read(bytes));
+  const slab = new Uint8Array(await link.read(state));
+  return { nextTick, tx, slab };
+}
+
+async function within<T>(job: Promise<T>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(Error("executor timeout")), ms);
+  });
+  try {
+    return await Promise.race([job, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function placement(
+  machine: Machine,
+  manifest: Manifest,
+  options: Options,
+  restore: (snapshot: Resume) => Promise<Machine>,
+) {
+  let channel: Link | undefined,
+    confirmed: Resume | undefined,
+    pending: Resume | undefined;
+  async function local() {
+    channel?.close();
+    channel = undefined;
+    if (confirmed) {
+      machine = await restore(confirmed);
+      confirmed = undefined;
+    }
+    pending = undefined;
+  }
   return {
+    close() {
+      channel?.close();
+      channel = undefined;
+    },
     get machine() {
       return machine;
     },
-    get owner() {
-      return owner;
-    },
     get remote() {
-      return !!remote;
+      return !!channel;
     },
-    async scanout(tick: Tick) {
-      ensure(remote && !moving, "no running executor");
-      const r = await remote.call("tick", {
-        events: tick.events || [],
-        mods: tick.keyMods,
-      });
-      nextTick = (nextTick + 1) >>> 0;
-      ensure(
-        r.state === "running" && r.nextTick === nextTick,
-        "nonconsecutive remote tick",
-      );
-      return r.body.length ? inflateImage(r.body, r.w, r.h) : null;
+    checkpoint() {
+      return confirmed ? confirmed.slab.slice() : machine.checkpoint();
     },
-    async move(to: number) {
-      ensure(
-        !moving &&
-          Number.isInteger(to) &&
-          to >= 0 &&
-          to !== owner &&
-          (!to || targets[to - 1]?.carts.includes(manifest.id)),
-        "invalid move",
-      );
-      moving = true;
-      let candidate = null,
-        frozen = false,
-        retiring = false;
-      try {
-        if (to) {
-          candidate = connect(base, targets[to - 1].id, build);
-          const offer = await candidate.call("offer", { build });
-          ensure(offer.state === "offered", "not admitted");
-        }
-        const view = to ? (remote ? machine : await receiver()) : null;
-        let slab, n;
-        if (remote) {
-          const save = await remote.call("freeze");
-          ensure(
-            save.state === "frozen" && save.nextTick === nextTick,
-            "bad boundary",
-          );
-          frozen = true;
-          slab = save.body;
-          n = nextTick;
-        } else {
-          slab = machine.checkpoint();
-          n = machine.nextTick;
-        }
-        ensure(
-          slab &&
-            slab.length >= 56 &&
-            slab.length <= 16384 &&
-            new DataView(slab.buffer, slab.byteOffset).getUint32(0, true) ===
-              0x31534746,
-          "not checkpointable",
-        );
-        const sha = await digest(slab);
-        let fresh = null;
-        if (to) {
-          const ready = await candidate!.call("prepare", {
-            nextTick: n,
-            sha,
-            data: btoa(String.fromCharCode(...slab)),
-            w: manifest.default_w,
-            h: manifest.default_h,
-          });
-          ensure(
-            ready.state === "ready" &&
-              ready.nextTick === n &&
-              ready.sha === sha,
-            "restore refused",
-          );
-        } else {
-          fresh = await restore({ slab, nextTick: n });
-          ensure(
-            fresh.nextTick === n && sha === (await digest(fresh.checkpoint()!)),
-            "restore refused",
-          );
-        }
-        // Never resume the old owner after retirement could have taken effect.
-        retiring = true;
-        if (remote) {
-          ensure(
-            (await remote.call("retire")).state === "empty",
-            "retirement uncertain",
-          );
-          remote.close();
-        }
-        machine = fresh || view!;
-        if (candidate) {
-          const running = await candidate.call("commit");
-          ensure(
-            running.state === "running" && running.nextTick === n,
-            "commit uncertain",
-          );
-        }
-        remote = candidate;
-        owner = to;
-        nextTick = n;
-        return { ok: true, owner, nextTick: n, bytes: slab.length, sha };
-      } catch (error) {
-        candidate?.close();
-        if (retiring) throw error;
-        if (frozen)
-          ensure(
-            (await remote!.call("thaw")).state === "running",
-            "cannot thaw",
-          );
-        return { ok: false, owner };
-      } finally {
-        moving = false;
+    async move(to: number, grant?: ExecutorGrant) {
+      if (!to) {
+        await local();
+        return { ok: true, owner: 0, nextTick: machine.nextTick };
       }
+      let link: Link | undefined;
+      try {
+        ensure(
+          to === 1 && !channel && grant && approved(grant, manifest),
+          "unapproved move",
+        );
+        const slab = machine.checkpoint();
+        ensure(slab, "missing checkpoint");
+        const nextTick = machine.nextTick;
+        link = await connectTransport(
+          "https://127.0.0.1:" + grant.port + "/stitch/1",
+          new Uint8Array(grant.certificate),
+        );
+        await link.send(hello(grant, options));
+        const ack = await within(
+          exchange(link, nextTick, slab, true, machine.cmdCap),
+          5000,
+        );
+        ensure(
+          ack.slab.length === slab.length &&
+            ack.slab.every((b, i) => b === slab[i]),
+          "restore mismatch",
+        );
+        confirmed = { nextTick, slab, sequence: machine.sequence };
+        channel = link;
+        return { ok: true, owner: to, nextTick, bytes: slab.length };
+      } catch (error) {
+        link?.close();
+        console.warn("Stitch declined move", error);
+        return { ok: false, owner: 0 };
+      }
+    },
+    async prepare(input: Tick) {
+      ensure(channel && confirmed && !pending, "invalid delegated tick");
+      try {
+        const rx = machine.encodeInput(input);
+        const { tx, slab, nextTick } = await within(
+          exchange(channel, confirmed.nextTick, rx, false, machine.cmdCap),
+          1000,
+        );
+        const prep = machine.prepareReply(input, tx, slab);
+        if (prep.idle)
+          confirmed = { nextTick, slab, sequence: machine.sequence };
+        else pending = { nextTick, slab, sequence: machine.sequence };
+        return prep;
+      } catch (error) {
+        console.warn("Stitch resuming locally", error);
+        await local();
+        return machine.tickPrepare(input);
+      }
+    },
+    commit() {
+      if (pending) {
+        confirmed = pending;
+        pending = undefined;
+      }
+    },
+    async discard() {
+      if (pending) await local();
     },
   };
 }

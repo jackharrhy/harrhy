@@ -7,6 +7,7 @@ validate_elapsed: tick_clock.Duration
 
 import e "edge"
 import nv "../validator"
+import "../validator/rules"
 validate_native :: nv.validate
 
 Key :: struct {code, state, mods: u32}
@@ -118,7 +119,6 @@ step :: proc(s: ^Session, input: Input, cost: u64) -> (commands: []byte, reason:
 	if s.error != "" { return nil,s.error }
 	if s.linked.init == nil && s.guest.vm == nil { return nil,"no guest" }
 	defer if reason != "" { s.error = reason }
-    when FRAME_TRACE { started := tick_clock.tick_now() }
     // Peripherals see only committed commands, before any presenter or transport.
     defer if reason == "" && s.commit != nil {
         when FRAME_TRACE { device_start := tick_clock.tick_now() }
@@ -129,8 +129,28 @@ step :: proc(s: ^Session, input: Input, cost: u64) -> (commands: []byte, reason:
         }
     }
 	if why := receive(s,input); why != "" { return nil,why }
-	v, g := &s.validator, &s.guest
-	if s.linked.init == nil { e.budget(g,cost) }
+    return execute(s,cost)
+}
+
+// A delegated pane sends only the input ring produced by receive(). The
+// executor has its own sandbox, file mounts, memory and instruction budget.
+execute_rx :: proc(s:^Session,rx:[]byte,cost:u64) -> ([]byte,string) {
+    if s.linked.init!=nil || s.guest.vm==nil || s.error!="" || !s.ring ||
+       len(rx)<rules.FE_RX_HEADER_BYTES || len(rx)>int(s.rx.size) {return nil,"executor RX extent"}
+    tick:rules.fe_tick_in_t
+    dropped:u32
+    if rules.fe_rx_validate(raw_data(rx),u32(len(rx)),&tick,&dropped)<0 ||
+       tick.tick!=s.tick || tick.dt_units_300!=s.dt || tick.time_units_300!=s.dt*s.tick ||
+       !write(&s.guest,s.rx.at,rx) {return nil,"executor RX sequence"}
+    s.rx_bytes=u32(len(rx))
+    return execute(s,cost)
+}
+
+@(private)
+execute :: proc(s:^Session,cost:u64) -> (commands:[]byte,reason:string) {
+    when FRAME_TRACE { started := tick_clock.tick_now() }
+    g:=&s.guest
+    if s.linked.init == nil { e.budget(g,cost) }
 	s.calls_left, s.bytes_left = s.calls,s.io
 	s.active = true
 	n: u32
@@ -165,7 +185,24 @@ step :: proc(s: ^Session, input: Input, cost: u64) -> (commands: []byte, reason:
         mem := e.view(g.memory)
         if !contains(mem,s.tx.at,n) || !stage_write(s,s.stage,mem[s.tx.at:][:n]) { return nil,"invalid TX" }
     }
-	when TICK_PROFILE { validate_start := tick_clock.tick_now() }
+    return validate_commands(s,n)
+}
+
+// The owner commits only a complete, in-order reply. A remote executor
+// cannot bypass the same TX validation applied to a local guest.
+accept_tx :: proc(s:^Session,tick:u32,tx:[]byte) -> ([]byte,string) {
+    if s.error!="" || s.tick!=tick || len(tx)>int(min(s.tx.size,s.stage_cap)) ||
+       (len(tx)>0 && !stage_write(s,s.stage,tx)) {return nil,"executor TX envelope"}
+    s.commands=0
+    s.tick+=1
+    if len(tx)==0 {return nil,""}
+    return validate_commands(s,u32(len(tx)))
+}
+
+@(private)
+validate_commands :: proc(s:^Session,n:u32) -> (commands:[]byte,reason:string) {
+    v:=&s.validator
+    when TICK_PROFILE { validate_start := tick_clock.tick_now() }
 	when LINK_VALIDATOR {
         if len(s.native.reservation) != 0 {
             s.commands, reason = validate_native(s.native,n)

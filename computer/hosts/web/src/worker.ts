@@ -297,6 +297,8 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
     if (!data || typeof data !== "object") return;
 
     if (data.power) {
+      execution?.close();
+      execution = null;
       session = data.session >>> 0 || 1;
       instanceId = data.instanceId >>> 0 || 0;
       revocationSeq = data.revocationSeq >>> 0 || 0;
@@ -417,10 +419,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
       // The main thread owns origin storage. A game, joined session or a
       // remote execution grant never restores a private desktop record.
       savePatch =
-        !!data.localProfile &&
-        !data.moveGrant &&
-        !shared &&
-        (stageBParent || !!data.localPanel);
+        !!data.localProfile && !shared && (stageBParent || !!data.localPanel);
       const state = savePatch ? data.panelState : undefined;
       const mounts = shared
         ? { document: shared.document, preview: shared.preview }
@@ -463,8 +462,15 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
         },
       );
 
-      if (data.moveGrant && !stageBParent && !pack && !patch && !data.surface) {
-        const { scanout, executors } = data.moveGrant;
+      if (
+        data.movable &&
+        !shared &&
+        !stageBParent &&
+        !pack &&
+        !patch &&
+        !data.surface &&
+        !hasDSP
+      ) {
         const options = {
           readMedia: mediaReader(new URL(manifest.cart_path, assetBase)),
           dispW: data.dispW,
@@ -476,27 +482,12 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           deviceProfile: data.deviceProfile,
           grantedAuthority: 8,
         };
-        execution = placement({
-          machine,
-          manifest,
-          base: assetBase,
-          targets: executors,
-          restore: (resume) =>
-            boot({ bios, validator, cart, index }, manifest, {
-              ...options,
-              resume,
-            }),
-          receiver: async () =>
-            boot(
-              {
-                bios,
-                validator,
-                cart: await fetchBytes(new URL(scanout.cart_path, assetBase)),
-              },
-              scanout,
-              options,
-            ),
-        });
+        execution = placement(machine, manifest, options, (resume) =>
+          boot({ bios, validator, cart, index }, manifest, {
+            ...options,
+            resume,
+          }),
+        );
       }
       if (data.surface) surface = openSurface(assetBase, data.surface);
       if (patchUrl && patch)
@@ -529,7 +520,6 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           stageBParent,
           wall: !!screen,
           apps: screen ? (screen.apps ?? []) : stageBParent ? apps : [],
-          placement: stageBParent ? manifest.placement : null,
         },
         earshot ? [earshot.port] : [],
       );
@@ -555,7 +545,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
 
     if (data.save) {
       if (!tagMatches(data)) return;
-      const bytes = machine ? machine.checkpoint() : null;
+      const bytes = execution ? execution.checkpoint() : machine?.checkpoint();
       reply(
         {
           saved: true,
@@ -573,7 +563,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
       if (!tagMatches(data)) return;
       if (pendingPrepare || !execution)
         throw Error("move outside committed boundary");
-      const moved = await execution.move(data.move.to);
+      const moved = await execution.move(data.move.to, data.move.grant);
       machine = execution.machine;
       reply({ moved, session, instanceId, revocationSeq });
       return;
@@ -594,6 +584,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           softwareFallback: pp.softwareFallback,
           dpr: pp.dpr,
         });
+        execution?.commit();
         if (shared) {
           await shared.verify(res);
           const trip = shared.takeTrip();
@@ -621,7 +612,9 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           (savePatch && (changed || performance.now() >= nextCheckpoint)) ||
           (changed && controls && controls[0]! & 0x80000000)
         ) {
-          checkpoint = machine.checkpoint() ?? undefined;
+          checkpoint =
+            (execution ? execution.checkpoint() : machine.checkpoint()) ??
+            undefined;
           if (checkpoint) {
             savedControls = controls;
             savedDocument = documentRevision;
@@ -654,6 +647,11 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
         );
       } else {
         machine.tickDiscard();
+        if (execution?.remote) {
+          await execution.discard();
+          machine = execution.machine;
+          reply({ recovered: true, session, instanceId, revocationSeq });
+        }
         reply({
           discarded: true,
           session,
@@ -696,8 +694,6 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
         }
       }
       projection?.route(data.tick);
-      if (execution?.remote)
-        data.tick.scanout = await execution.scanout(data.tick);
       if (surface) data.tick.scanout = surface.poll(data.tick.events || []);
       if (shared) {
         // Avoid two additional messages per frame when input is already buffered.
@@ -729,7 +725,15 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
               revocationSeq,
             });
       }
-      const prep = machine.tickPrepare(data.tick);
+      const wasRemote = execution?.remote;
+      const prep =
+        execution && wasRemote
+          ? await execution.prepare(data.tick)
+          : machine.tickPrepare(data.tick);
+      if (execution && wasRemote && !execution.remote) {
+        machine = execution.machine;
+        reply({ recovered: true, session, instanceId, revocationSeq });
+      }
       if (prep.idle) {
         reply({ idle: true, session, instanceId, revocationSeq });
         return;

@@ -39,6 +39,7 @@ Display :: struct {
 Parameter :: #type proc "c"(schema,index:u32)->u32
 
 Pane :: struct {
+    remote: ^Delegation,
     program: installed.Program,
     checkpoint: Checkpoint,
     parameter: Parameter,
@@ -85,6 +86,7 @@ Desktop :: struct {
 
 @(private)
 stop :: proc(pane: ^Pane) {
+    disconnect(pane.remote)
 	delete(pane.feeds)
 	delete(pane.controls.events)
     delete(pane.panel_route)
@@ -258,6 +260,10 @@ control :: proc(d: ^Desktop, cmd: g.Control, resume:[]byte=nil) {
 		if int(cmd.port) >= len(d.slots) || d.slots[cmd.port].handle != cmd.handle { return }
 		patch(d,{.Connect if decision.effect == .Link else .Disconnect,cmd.port,cmd.arg0,cmd.arg1,cmd.arg2,-1})
 	case .Launch, .Start:
+        if cmd.op==7 && decision.executor==0 && d.panes[i].remote!=nil {
+            if why:=resume_local(d,i,"requested");why!="" {fmt.eprintln(why);eject(d,i,true)}
+            return
+        }
 		if decision.executor != 0 || decision.app >= u32(len(d.display.apps)) { return }
 		if d.slots[i].state != session.EMPTY { eject(d,i,false) }
 		if d.slots[i].retired { return }
@@ -428,7 +434,12 @@ run_child :: proc(d: ^Desktop, i: u32, cost: u64) {
         else {delete_key(&pane.guest.files,"mnt/pin/video")}
     }
 	mixer:=&d.rack.sound.mixer if d.rack.focus==i && !d.rack.muted else nil
-	if why:=step_pane(pane,min(cost,pane.budget),false,mixer); why != "" { fmt.eprintln("child frame",i,why); eject(d,i,true); return }
+    if pane.remote!=nil {
+        if reason:=remote_tick(d,i); reason!="" {
+            if why:=resume_local(d,i,reason);why!="" {fmt.eprintln(why);eject(d,i,true)}
+            return
+        }
+    } else if why:=step_pane(pane,min(cost,pane.budget),false,mixer); why != "" { fmt.eprintln("child frame",i,why); eject(d,i,true); return }
 	if !pane.stream.dirty { return }
 	out := &pane.stream.submission
 	if out.close { eject(d,i,false); return }
@@ -579,7 +590,7 @@ project :: proc(app: ^Player, cost: u64, tx:[]byte) -> string {
 
 native_count :: proc(d:^Desktop)->int {
     count:=0
-    for pane in d.panes { if pane.program.library!=nil { count+=1 } }
+    for pane in d.panes { if pane.program.library!=nil && (pane.remote==nil || !pane.remote.ready) { count+=1 } }
     return count
 }
 

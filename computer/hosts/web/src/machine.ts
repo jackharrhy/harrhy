@@ -1845,7 +1845,7 @@ export async function boot(
   let tickId = resume ? resume.nextTick : 0;
   let timeUnits = (tickId * provDtUnits) >>> 0;
   let prevButtons = 0;
-  let rxSeq = 1;
+  let rxSeq = resume?.sequence ?? 1;
 
   function pushEventsToRx(events: HostEvent[]) {
     let overflowed = 0;
@@ -2233,7 +2233,7 @@ export async function boot(
     };
   }
 
-  function tickPrepare(input: Tick = {}) {
+  function encodeInput(input: Tick) {
     if (pendingMount) {
       const next = pendingMount;
       pendingMount = null;
@@ -2351,11 +2351,13 @@ export async function boot(
       "fe_rx_validate failed: " + inLen,
     );
 
-    const gMem = refreshGuestMem()!;
-    const cMem = u8View(check);
     const rxPtr = check.rx_ptr();
-    gMem.set(cMem.subarray(rxPtr, rxPtr + inLen), inputPtr);
+    return u8View(check).subarray(rxPtr, rxPtr + inLen);
+  }
 
+  function tickPrepare(input: Tick = {}) {
+    const rx = encodeInput(input);
+    refreshGuestMem()!.set(rx, inputPtr);
     sysCallsLeft = provMaxSyscalls;
     sysBytesLeft = provMaxSyscallIo;
     sysBootstrap = false;
@@ -2367,6 +2369,27 @@ export async function boot(
       sysActive = false;
     }
 
+    return prepareCommands(input, txLen);
+  }
+
+  function prepareReply(input: Tick, tx: Bytes, state: Bytes) {
+    req(
+      !hasPrepared &&
+        tx.length <= cmdCap &&
+        state.length > 0 &&
+        state.length <=
+          Math.min(cmdCap, check.staging_cap() >>> 0, provMaxFileBytes),
+      "invalid executor reply",
+    );
+    u8View(check).set(state, check.staging_ptr());
+    req(
+      check.fgs1_validate(state.length) === FE_OK,
+      "invalid executor checkpoint",
+    );
+    return prepareCommands(input, tx.length, tx);
+  }
+
+  function prepareCommands(input: Tick, txLen: number, received?: Bytes) {
     tickId = (tickId + 1) >>> 0;
     timeUnits = (timeUnits + provDtUnits) >>> 0;
 
@@ -2396,17 +2419,11 @@ export async function boot(
       return { idle: true as const };
     }
 
-    const gMemPost = refreshGuestMem()!;
-    const sPtr = check.staging_ptr();
-    cMem.set(gMemPost.subarray(cmdPtr, cmdPtr + txLen), sPtr);
-
+    const tx = received ?? refreshGuestMem()!.subarray(cmdPtr, cmdPtr + txLen);
+    u8View(check).set(tx, check.staging_ptr());
     const cmdCount = check.tx_prepare(txLen);
     if (cmdCount < 0) {
-      const dv = new DataView(
-        gMemPost.buffer,
-        gMemPost.byteOffset + cmdPtr,
-        txLen,
-      );
+      const dv = new DataView(tx.buffer, tx.byteOffset, txLen);
       const ops = [];
       let p = 0;
       while (p + 8 <= txLen && ops.length < 16) {
@@ -2445,7 +2462,7 @@ export async function boot(
       dpr: input.dpr || 1,
     };
     // Replay hashes the original record sizes, order and padding before decoding.
-    if (captureTx) preparedMeta.tx = gMemPost.slice(cmdPtr, cmdPtr + txLen);
+    if (captureTx) preparedMeta.tx = tx.slice();
     return { idle: false as const, prepared: true, creates };
   }
 
@@ -3199,6 +3216,9 @@ export async function boot(
     dsp: romMap.get("dsp.wasm")?.slice(),
     dspData: romMap.get("dsp.data")?.slice(),
     tick,
+    get sequence() {
+      return rxSeq;
+    },
     get nextTick() {
       return tickId;
     },
@@ -3209,6 +3229,9 @@ export async function boot(
       return (w.fe_cart_pick?.(u, v) ?? 0) >>> 0;
     },
     tickPrepare,
+    encodeInput,
+    prepareReply,
+    cmdCap,
     stagePatch,
     tickCommit,
     tickDiscard,
