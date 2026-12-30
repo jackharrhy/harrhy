@@ -48,6 +48,7 @@ are still required for linked native builds.
 ```sh
 pnpm --dir hosts/web test
 node tools/verify/network/room.mjs target/world/native/player
+node tools/verify/network/hosted.mjs target/world/native/player
 node tools/verify/network/document.mjs target/world/native/player
 cd ../apps/hub
 node --import remix/node-tsx --test __tests__/computer.test.ts

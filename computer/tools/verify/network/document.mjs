@@ -273,11 +273,20 @@ try {
   restarted.kill();
   await once(restarted, "exit");
   const descriptor = viewerRoot + "/game.fproj";
-  writeFileSync(descriptor, read(descriptor).replace('id = "world"', 'id = "other"'));
+  writeFileSync(
+    descriptor,
+    read(descriptor).replace('id = "world"', 'id = "other"'),
+  );
   // Omit --map to exercise the default room. Its own corrupt save must fail closed.
-  const broken = launch(["serve", "--players", "2", "--quit-after", "100"], viewerRoot, "pipe");
+  const broken = launch(
+    ["serve", "--players", "2", "--quit-after", "100"],
+    viewerRoot,
+    "pipe",
+  );
   let error = "";
-  broken.stderr.on("data", chunk => { error += chunk });
+  broken.stderr.on("data", (chunk) => {
+    error += chunk;
+  });
   broken.stdout.resume();
   const [status] = await once(broken, "exit");
   assert(status > 0, "corrupt Canvas accepted in its own project");
