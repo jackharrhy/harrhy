@@ -291,16 +291,26 @@ export const SHOWCASE_COMPONENTS: readonly ShowcaseComponentMeta[] = [
       "Native slider control with theme accent styling and live output readouts.",
     catalogIds: ["native"],
     usageSnippet: `import { Range } from "@harrhy/ui/native";
-import { on } from "remix/component";
+import { on, type Handle } from "remix/component";
 
-<label for="limit">Rate limit ({value}%)</label>
-<Range
-  id="limit"
-  min={0}
-  max={100}
-  value={value}
-  mix={on("input", (e) => setValue(Number(e.currentTarget.value)))}
-/>`,
+function RateLimitSlider(handle: Handle) {
+  let value = 65;
+  return () => (
+    <>
+      <label for="limit">Rate limit ({value}%)</label>
+      <Range
+        id="limit"
+        min={0}
+        max={100}
+        value={value}
+        mix={on("input", (e) => {
+          value = Number(e.currentTarget.value);
+          handle.update();
+        })}
+      />
+    </>
+  );
+}`,
   },
   {
     slug: "select",
@@ -377,15 +387,33 @@ import { Select } from "@harrhy/ui/select";
       "Anchored floating surface with automatic collision handling and focus restoration.",
     catalogIds: ["popover"],
     usageSnippet: `import { Popover, PopoverContent, PopoverTrigger } from "@harrhy/ui/popover";
+import { on, type Handle } from "remix/component";
 
-<Popover>
-  <PopoverTrigger variant="secondary" mix={on("click", toggle)}>
-    Open Popover
-  </PopoverTrigger>
-  <PopoverContent open={open} onHide={close}>
-    Anchored popover content
-  </PopoverContent>
-</Popover>`,
+function FilterPopover(handle: Handle) {
+  let open = false;
+  return () => (
+    <Popover>
+      <PopoverTrigger
+        variant="secondary"
+        mix={on("click", () => {
+          open = !open;
+          handle.update();
+        })}
+      >
+        Open Popover
+      </PopoverTrigger>
+      <PopoverContent
+        open={open}
+        onHide={() => {
+          open = false;
+          handle.update();
+        }}
+      >
+        Anchored popover content
+      </PopoverContent>
+    </Popover>
+  );
+}`,
   },
   {
     slug: "tooltip",
@@ -418,7 +446,7 @@ import { Select } from "@harrhy/ui/select";
 
 <Menu>
   <MenuTrigger variant="secondary">Actions</MenuTrigger>
-  <MenuContent onSelect={(item) => handleAction(item.name)}>
+  <MenuContent onSelect={(item) => console.log("Selected:", item.name)}>
     <MenuItem name="edit">Edit entry</MenuItem>
     <MenuItem name="archive">Archive</MenuItem>
   </MenuContent>
@@ -562,7 +590,9 @@ manager.add({ title: "Saved", data: { tone: "success" } });
     usageSnippet: `import { CodeBlock } from "@harrhy/ui/code";
 import { highlightCode } from "@harrhy/ui/highlight";
 
+const source = \`export const port = 4200;\n\`;
 const tokens = highlightCode(source, { language: "ts", theme: "github-light" });
+
 <CodeBlock label="example.ts" language="ts" source={source} tokens={tokens} />`,
   },
   {
@@ -574,6 +604,26 @@ const tokens = highlightCode(source, { language: "ts", theme: "github-light" });
       "Traffic summary cards, time-series chart, and top-pages breakdown for OTLP dashboards.",
     catalogIds: ["analytics"],
     usageSnippet: `import { AnalyticsBody, type AnalyticsSummaryData } from "@harrhy/ui/analytics";
+
+const summaryData: AnalyticsSummaryData = {
+  days: 7,
+  totals: {
+    views: 4820,
+    uniqueVisitors: 1940,
+    avgDurationMs: 18,
+    lcpAvgMs: 410,
+    inpAvgMs: 24,
+    clsAvg: 0.01,
+  },
+  series: [
+    { ts: 1, label: "Nov 22", views: 240, uniqueVisitors: 112 },
+    { ts: 2, label: "Nov 23", views: 360, uniqueVisitors: 164 },
+  ],
+  topPages: [
+    { path: "/", views: 1620, avgMs: 14 },
+    { path: "/jobs", views: 1180, avgMs: 21 },
+  ],
+};
 
 <AnalyticsBody data={summaryData} />`,
   },
@@ -598,11 +648,33 @@ const tokens = highlightCode(source, { language: "ts", theme: "github-light" });
     summary:
       "App shell, sidebar navigation, segmented controls, toolbars, and brand tiles for studio apps.",
     catalogIds: ["studio", "brand-tile"],
-    usageSnippet: `import { StudioDocument, StudioMainPane, StudioShell, StudioSidebarNav } from "@harrhy/ui/studio";
+    usageSnippet: `import {
+  StudioDocument,
+  StudioMainPane,
+  StudioShell,
+  StudioSidebarNav,
+  type StudioNavSection,
+} from "@harrhy/ui/studio";
+import { cleanTheme } from "@harrhy/ui/theme";
 
-<StudioDocument title="Studio" theme={theme}>
-  <StudioShell topLeft={<strong>App</strong>} sidebar={<StudioSidebarNav sections={sections} />}>
-    <StudioMainPane>{children}</StudioMainPane>
+const sections: readonly StudioNavSection[] = [
+  {
+    title: "Workspace",
+    items: [
+      { id: "overview", label: "Overview", href: "/", active: true },
+      { id: "jobs", label: "Jobs", href: "/jobs", badge: 4, badgeTone: "accent" },
+    ],
+  },
+];
+
+<StudioDocument title="Studio" theme={cleanTheme}>
+  <StudioShell
+    topLeft={<strong>Studio</strong>}
+    sidebar={<StudioSidebarNav sections={sections} />}
+  >
+    <StudioMainPane>
+      <h1>Overview</h1>
+    </StudioMainPane>
   </StudioShell>
 </StudioDocument>`,
   },
@@ -614,9 +686,42 @@ const tokens = highlightCode(source, { language: "ts", theme: "github-light" });
     summary:
       "Interactive ballpark diamond and lineup position display for Sluggers scorebooks.",
     catalogIds: ["baseball"],
-    usageSnippet: `import { BaseballField } from "@harrhy/ui/baseball";
+    usageSnippet: `import {
+  BaseballField,
+  BaseballScoreboard,
+  type FieldPlayer,
+  type ScoreboardTeam,
+} from "@harrhy/ui/baseball";
 
-<BaseballField label="St. John's Nine" players={players} selectedId="p5" />`,
+const players: readonly FieldPlayer[] = [
+  { id: "p1", name: "R. Mercer", position: "P", detail: "ERA 2.41" },
+  { id: "p2", name: "C. Walsh", position: "C", detail: ".298" },
+  { id: "p3", name: "J. Power", position: "1B", detail: ".312" },
+  { id: "p4", name: "D. Noseworthy", position: "2B", detail: ".284" },
+  { id: "p5", name: "T. Kavanagh", position: "SS", detail: ".305" },
+  { id: "p6", name: "M. Hickey", position: "3B", detail: ".276" },
+  { id: "p7", name: "K. Byrne", position: "LF", detail: ".291" },
+  { id: "p8", name: "S. Collins", position: "CF", detail: ".319" },
+  { id: "p9", name: "A. Pike", position: "RF", detail: ".268" },
+];
+
+<BaseballField
+  label="St. John's Nine"
+  players={players}
+  selectedId="p5"
+  onSelect={(id) => console.log("Selected player:", id)}
+/>
+
+const teams: readonly ScoreboardTeam[] = [
+  { id: "shamrocks", name: "Shamrocks", innings: [0, 1, 2], runs: 3, hits: 6, errors: 1 },
+  { id: "guards", name: "Guards", innings: [1, 0, null], runs: 1, hits: 4, errors: 0 },
+];
+
+<BaseballScoreboard
+  label="Box Score"
+  innings={["1", "2", "3"]}
+  teams={teams}
+/>`,
   },
 ] as const;
 
