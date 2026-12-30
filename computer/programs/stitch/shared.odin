@@ -144,7 +144,7 @@ consume_canvas :: proc(data:[]byte,patch:bool) -> bool {
     body:=data[len(head):]
     if patch { body=body[4:] }
     count_io:=int(header.sockets)
-    if count_io<0 || count_io>len(body)/size_of(canvas.Socket) || !extend(&world_io,count_io) {return false}
+    if count_io<0 || count_io>len(body)/size_of(canvas.Socket) || !extend(&world_io,count_io) || !extend(&world_layout,count_io) {return false}
     world_count=count_io
     for &s,i in world_io[:world_count] {s=canvas.socket_at(body,i)}
     body=body[count_io*size_of(canvas.Socket):]
@@ -314,6 +314,7 @@ draw_shared_bar :: proc(b:v.Canvas,t:^v.Theme,width,y:f32) {
 }
 
 world_io:[]canvas.Socket
+world_layout:[]canvas.Bezel
 world_count:int
 
 world_terminal :: proc(p:u32) -> int {

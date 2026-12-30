@@ -120,6 +120,9 @@ wire_label_str :: proc(w: ^Wire) -> string {
         return "PROBE"
     }
     if w.from_port==preview_port() { return "Live" }
+    if world_socket(w.to_port)!=nil && pins.count(pin_layout(w.to_port))>1 {
+        return input_label(w.to_port,w.dst_socket,w.to_pin)
+    }
     return w.to_pin == STITCH_PIN_AUDIO_IN ? "AUDIO" : pin_name(w.from_pin)
 }
 

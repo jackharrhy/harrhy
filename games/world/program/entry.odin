@@ -10,6 +10,8 @@ modes := [?]cstring{"sandbox"}
 lenses := [?]rt.Workspace_Lens{
     {"West lens",{mode=.Color,pos={-2.6,4.45,-4.25},forward={0.88,-0.35,0.45},right={-0.45,0,0.88},
                     fov_x=0.97,fov_y=0.55,near=0.12,far=26,size=768,period=2}},
+    {"Desk lens",{mode=.Color,pos={-1.9,3.55,-4.60},forward={0.92,-0.28,0.26},right={-0.26,0,0.92},
+                    fov_x=0.25,fov_y=0.141,near=0.12,far=16,size=512,period=4}},
 }
 throws := [?]rt.Workspace_Throw{
     {"East throw",{pos={0,3.5,0},forward={1,-0.13,0},right={0,0,1},up={0,1,0},

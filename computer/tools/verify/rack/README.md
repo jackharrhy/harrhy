@@ -124,7 +124,9 @@ COMPUTER_NATIVE_CAPTURE="$PWD/target/peer.bgra" COMPUTER_WORKSTATION_CAPTURE="$P
 
 The first run joins two native clients. The second drags the CRT cable
 onto the upper projector socket in Chrome and checks for the trace in
-the native peer's main picture, outside the inset. It also checks the
+the native peer's main picture, outside the inset. It then routes the
+second camera directly, restores DataMosh and checks that the trace
+disappears on native while the CRT inset stays wired. It also checks the
 shared note, the native audio peak and the browser worklet with playback
 muted. The room must never request a hardware camera. The PNG captures
 include the initial patch, the rewired desk, the wall and the projected

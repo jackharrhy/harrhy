@@ -12,16 +12,20 @@ leads to Loft. In a joined room on native or WebGPU, approach the large screen, 
 lower half and press E to use Stitch. Escape steps away. Local map previews
 show the layout. Use a joined editor session for shared changes.
 
-The Workshop monitor is also a patch bay. **IN / West lens** points toward the room
-camera and **OUT / East throw** toward the projection on the curved wall. Drag a cyan
+The monitor is a patch bay. **West lens** takes in the room. **Desk lens**
+gives a closer view of the desk. The two cyan inputs sit along the left
+edge in the direction of their cameras. **East throw** on the right drives
+the projection on the curved wall. Drag a cyan
 output onto either input on the projector. The upper socket fills the
 projection and the lower one fills the inset. Try dragging the CRT output
 to the upper socket, then step away and look right. Restore the DataMosh
 output there to see the room again. Room images stay on each viewer’s GPU.
 The shared document records the cables. The `terminal` on each adapter in
 [the project](../../computer/carts/stitch/projection.kv3) selects a physical
-socket by its name in [the room](program/entry.odin). A second window
-running the same cart gets no device unless the project assigns one.
+socket by its name in [the room](program/entry.odin). Additional sockets
+of the same type reuse the first bound adapter and start unplugged. For
+example, Desk lens only needs a camera declaration in the room. Opening
+another copy of the camera cart from Run grants it no device.
 A room camera never opens a webcam.
 
 **OUT / Monitor** carries audio at the bottom of the screen. Connect an

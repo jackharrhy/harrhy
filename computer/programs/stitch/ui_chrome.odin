@@ -169,13 +169,14 @@ draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
         if source==pins.AUDIO {colour=t.wire_copper}
         if editing() && source==pins.MATERIAL {colour=SURFACE_COLOUR}
         push_hit(HIT_PIN_IN,left-8,yy-8,left+8,yy+8,p,input)
-        if source==pins.AUDIO && pins.count(layout)>1 && (cam_zoom>=0.8 || hot) ||
+        if jack!=nil && pins.count(layout)>1 ||
+           source==pins.AUDIO && pins.count(layout)>1 && (cam_zoom>=0.8 || hot) ||
            editing() && source==pins.MATERIAL {
             label:=input_label(p,i,input)
             width:=v.measure(&fonts,.Bold,11,label)+12
             v.rect(b,left-width-7,yy-11,width,21,t.bg_surface)
             text_run(b,.Bold,11,left-width-1,yy+4,label,colour)
-            if source==pins.AUDIO { push_hit(HIT_PIN_IN,left-width-7,yy-11,left+10,yy+11,p,input) }
+            if source==pins.AUDIO || jack!=nil { push_hit(HIT_PIN_IN,left-width-7,yy-11,left+10,yy+11,p,input) }
         } else if hot {
             text_run(b,.Mono_Bold,9,left+10,yy+3,input_label(p,i,input),t.ink_primary)
         }

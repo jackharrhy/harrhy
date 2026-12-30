@@ -1,5 +1,7 @@
 package stitch
 
+import "computer:canvas"
+
 resolve_exhibit_fallback :: proc(a,b: string, c: string = "") -> u32 {
     for id in ([3]string{a,b,c}) {
         if id == "" { continue }
@@ -289,6 +291,7 @@ compute_window_rects :: proc() {
         }
         return
     }
+    if view==VIEW_CANVAS && shared.board!=0 {canvas.bezel(world_io[:world_count],world_layout,width,height,title)}
     for &w in wins {
         if !w.used { continue }
         if view == VIEW_CANVAS && project_hidden(w.port) { w.visible=false; continue }
@@ -296,13 +299,9 @@ compute_window_rects :: proc() {
             b := Rect{w.fx,max(top,w.fy),max(WIN_MIN_W,w.fw),max(WIN_MIN_H,w.fh)}
             layout_card(&w,b,title,border)
         } else {
-            if s:=world_socket(w.port); s!=nil {
-                // Room connections stay on the bezel while the document moves.
-                size:=min(width*0.15,height*0.33)
-                h:=size*0.5625+title
-                x:=10+(width-size-20)*(1+f32(s.x))*0.5
-                y:=top+10+(height-h-20)*(1+f32(s.y))*0.5
-                layout_card(&w,{x,y,size,h},title,border,1)
+            if i:=world_terminal(w.port); i>=0 {
+                b:=world_layout[i].box
+                layout_card(&w,{b[0],top+b[1],b[2],b[3]},title,border,1)
                 continue
             }
             pos:=display_pane(w.port,{w.cx,w.cy})

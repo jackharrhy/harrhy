@@ -149,7 +149,7 @@ try {
         "--resolution",
         "1600x900",
         "--quit-after",
-        "400",
+        page ? "820" : "400",
         "--key-at",
         "25=8,1",
         "--key-at",
@@ -159,6 +159,13 @@ try {
         "--capture-at",
         "372=" + dir + "/" + i + "-after",
       ];
+      if (page)
+        args.push(
+          "--capture-at",
+          "555=" + dir + "/0-desk",
+          "--capture-at",
+          "790=" + dir + "/0-restored",
+        );
       if (!i && !page) {
         // Click + Note in the projected desktop and type into it.
         args.push(
@@ -179,11 +186,16 @@ try {
       });
       const done = once(child, "exit");
       if (page) {
-        // Wait for the peer to finish replay before authoring the note.
-        while (!existsSync(dir + "/0-before")) {
-          assert(child.exitCode === null && !child.signalCode, log.slice(-500));
-          await page.waitForTimeout(30);
+        async function peerCapture(name) {
+          while (!existsSync(dir + "/0-" + name)) {
+            assert(
+              child.exitCode === null && !child.signalCode,
+              log.slice(-500),
+            );
+            await page.waitForTimeout(25);
+          }
         }
+        await peerCapture("before");
         // A larger viewer joining the same document gets its own raster.
         const view = await page.evaluate(() => window.workstation);
         assert.deepEqual(view.layout, [1280, 800]);
@@ -205,6 +217,7 @@ try {
           "room_camera",
           "datamosh",
           "projector",
+          "room_camera",
         ]);
         // Start Sweep in the shared project, without forwarding raw input.
         if (process.env.COMPUTER_WORKSTATION_CAPTURE)
@@ -218,6 +231,7 @@ try {
           view.sockets.map(({ name, pin, image }) => [name, pin, image !== 0]),
           [
             ["West lens", 5, true],
+            ["Desk lens", 5, true],
             ["East throw", 6, false],
             ["Monitor", 4, false],
           ],
@@ -230,6 +244,9 @@ try {
                 (s) => s.appId === "room_camera" && s.terminal === "West lens",
               ) &&
               slots.some(
+                (s) => s.appId === "room_camera" && s.terminal === "Desk lens",
+              ) &&
+              slots.some(
                 (s) => s.appId === "projector" && s.terminal === "East throw",
               ) &&
               slots.some(
@@ -240,6 +257,7 @@ try {
           null,
           { timeout: 8000 },
         );
+        assert.notEqual(view.sockets[0].image, view.sockets[1].image);
         await page.mouse.click(720, 646, { delay: 100 });
         await page.waitForFunction(() => window.workstation.playing);
         await page.waitForFunction(() => window.level?.() > 0.005, null, {
@@ -247,27 +265,34 @@ try {
         });
         // Replace the camera path with the live CRT using the physical
         // output jack. A single-image replug leaves the inset attached.
-        await page.mouse.move(1470, 804);
-        await page.mouse.down();
-        await page.mouse.move(2282, 852, { steps: 12 });
-        await page.waitForTimeout(90);
-        await page.mouse.up();
-        await page.waitForFunction(
-          () => {
-            const { wires, slots } = window.__fbStitchDebug;
-            return (
-              wires.length === 9 &&
-              wires.some(
-                (w) =>
-                  slots[w.srcPort]?.appId === "crt" &&
-                  slots[w.dstPort]?.appId === "projector" &&
-                  w.dstSocket === 0,
-              )
-            );
-          },
-          null,
-          { timeout: 5000 },
-        );
+        async function connectMain(source, x, y) {
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          await page.mouse.move(2282, 852, { steps: 12 });
+          await page.waitForTimeout(90);
+          await page.mouse.up();
+          await page.waitForFunction(
+            (source) => {
+              const { wires, slots } = window.__fbStitchDebug;
+              const connected = (id, socket) =>
+                wires.some(
+                  (w) =>
+                    (slots[w.srcPort]?.terminal ?? slots[w.srcPort]?.appId) ===
+                      id &&
+                    slots[w.dstPort]?.appId === "projector" &&
+                    w.dstSocket === socket,
+                );
+              return (
+                wires.length === 9 &&
+                connected(source, 0) &&
+                connected("crt", 1)
+              );
+            },
+            source,
+            { timeout: 5000 },
+          );
+        }
+        await connectMain("crt", 1470, 804);
         await page.mouse.move(2480, 68);
         await page.mouse.click(2480, 68, { delay: 100 });
         await page.waitForTimeout(200);
@@ -275,6 +300,30 @@ try {
         if (process.env.COMPUTER_WORKSTATION_CAPTURE) {
           await page.screenshot({
             path: process.env.COMPUTER_WORKSTATION_CAPTURE,
+          });
+        }
+        await peerCapture("after");
+        // The second input is discovered from the room, absent from the
+        // project template and deliberately close to the first camera.
+        await connectMain("Desk lens", 597, 561);
+        if (process.env.COMPUTER_WORKSTATION_CAPTURE) {
+          await page.waitForTimeout(250);
+          await page.screenshot({
+            path: process.env.COMPUTER_WORKSTATION_CAPTURE.replace(
+              /\.png$/,
+              "-desk.png",
+            ),
+          });
+        }
+        await peerCapture("desk");
+        await connectMain("datamosh", 1201, 1161);
+        if (process.env.COMPUTER_WORKSTATION_CAPTURE) {
+          await page.waitForTimeout(250);
+          await page.screenshot({
+            path: process.env.COMPUTER_WORKSTATION_CAPTURE.replace(
+              /\.png$/,
+              "-restored.png",
+            ),
           });
         }
         if (process.env.COMPUTER_WORKSTATION_CAPTURE)
@@ -366,7 +415,39 @@ try {
       const original = trace(before),
         rewired = trace(after);
       assert(rewired > original + 150, JSON.stringify({ original, rewired }));
-      console.log("Native projector CRT pixels", original, "→", rewired);
+      const desk = readFileSync(dir + "/0-desk");
+      const back = readFileSync(dir + "/0-restored");
+      const restored = trace(back);
+      // Two instances of the same adapter must use different room images.
+      // Compare a crop above the inset, ignoring small animation differences.
+      const difference = (frame) => {
+        let changed = 0;
+        for (let y = 472; y < 526; y++)
+          for (let x = 1290; x < 1420; x++) {
+            const i = (1600 * y + x) * 4;
+            if (Math.abs(frame[i + 1] - before[i + 1]) > 16) changed++;
+          }
+        return changed;
+      };
+      const closeup = difference(desk),
+        wide = difference(back);
+      assert(closeup > wide + 150, JSON.stringify({ closeup, wide }));
+      console.log("Native picture pixels changed from wide view", {
+        closeup,
+        wide,
+      });
+      assert(
+        restored < original + 150,
+        JSON.stringify({ original, rewired, restored }),
+      );
+      console.log(
+        "Native projector CRT pixels",
+        original,
+        "→",
+        rewired,
+        "→",
+        restored,
+      );
     }
     const details = JSON.stringify({ viewer: i, changed, ink, mismatch });
     if (!i) assert(changed > 50, details);

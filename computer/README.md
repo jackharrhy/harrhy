@@ -224,12 +224,15 @@ CRT, which supplies the inset. Press **Play** on Sweep and step back with
 **Escape**. Look above the cabinets on the curved wall to the right.
 Repatch the cyan image leads to change what the projector shows.
 
-The game declares its lens, throw and monitor speaker in
+The game declares its lenses, throw and monitor speaker in
 [the World program](../games/world/program/entry.odin). Their positions
 on the rim come from the monitor plane, lens position, throw direction and
 speaker location. Set `terminal` on the project node to the room socket
 name. For instance, `app = "room_camera" terminal = "West lens"` connects
-one instance of the camera cart. Opening another copy leaves it unbound.
+one instance of the camera cart. Further room sockets of that type use
+the first bound node as a template. Desk lens appears this way and
+starts unplugged. Its cables follow the socket name even if the room
+reorders its cameras. Opening a cart from Run leaves it unbound.
 Stitch resolves this binding when the pane goes live and renews it after
 a restart. Both hosts check the pane lease and pin type before routing.
 The orange Monitor connection sends the mix to the speaker below the

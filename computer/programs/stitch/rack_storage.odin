@@ -21,6 +21,41 @@ seed_project :: proc() {
         pin:=pins.send(e.output) if kind==pins.AUDIO else kind
         shared.defaults[i]={u32le(shared.board),canvas.WIRE,u32le(shared.panes[dst].id),u32le(shared.panes[src].id),u32le(pin),u32le(pins.input(layout,u32(e.socket)))}
     }
+    seed_terminals()
+}
+
+// A bound node also describes how to present other devices of its type.
+// Give each extra jack a stable document identity, independent of slot order.
+// It starts unplugged. Only the room document can add a cable to it.
+seed_terminals :: proc() {
+    focus:=focused_port
+    defer {
+        focused_port=focus
+        sync_audio_focus()
+    }
+    for &jack in world_io[:world_count] {
+        name:=canvas.socket_name(&jack)
+        prototype:=u32(NO_WINDOW)
+        for p in rack.ports[:rack.n] {
+            if wins[p].terminal==name {prototype=NO_WINDOW;break}
+            if bound:=world_socket(p); bound!=nil && bound.pin==jack.pin && prototype==NO_WINDOW {
+                prototype=p
+            }
+        }
+        if prototype==NO_WINDOW {continue}
+        hash:=u32(2166136261)~u32(jack.pin)
+        for b in transmute([]byte)name {hash=(hash~u32(b))*16777619}
+        id:=0xc0000000 | (hash&0x3fffffff)
+        if pane_at(id)!=NO_WINDOW {continue}
+        p:=find_free_port()
+        if p>=u32(len(wins)) || !extend(&shared.panes,len(wins)) {return}
+        spawn_window_at(p,wins[prototype].app_idx)
+        w:=&wins[p]
+        if !w.used {return}
+        w.terminal=name
+        w.cx,w.cy,w.cw,w.ch=wins[prototype].cx,wins[prototype].cy,wins[prototype].cw,wins[prototype].ch
+        shared.panes[p]={id,app_key(w.app_idx),{w.cx,w.cy},{w.cw,w.ch}}
+    }
 }
 
 
