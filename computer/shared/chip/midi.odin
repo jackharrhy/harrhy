@@ -21,7 +21,7 @@ Keys :: struct {
     channels:[TYPING+1]Channel,
     keys:[s.MIDI_KEYS]Key,
     events:[s.MIDI_KEYS]u64,
-    revision:u32,
+    revision:u32, // invalidates the voice snapshot after each published slot
     serial:u32,
     octave:int,
     typing:[128]u8,
@@ -75,14 +75,19 @@ controller :: proc(k:^Keys,ch,kind,x,y:u8) {
     case 0xa0,0xd0:
     case: return
     }
-    for &a,i in k.keys {
-        if a.channel!=ch || a.serial==0 {continue}
+    // Released keys still receive expression until their tails finish.
+    start:=int(ch)*128
+    end:=start+128
+    if kind==0xa0 {start+=int(x);end=start+1}
+    for i in start..<end {
+        a:=&k.keys[i]
+        if a.serial==0 {continue}
         if kind==0xb0 {
-            if x==120 {a={}}
+            if x==120 {a^={}}
             if x==123 {a.down=false}
             if !a.down && !c.pedal {a.held=false}
         }
-        if kind==0xa0 && a.note==x {a.pressure=y}
+        if kind==0xa0 {a.pressure=y}
         if kind==0xd0 {a.pressure=x}
         publish_key(k,i)
     }

@@ -37,6 +37,19 @@ with offline voice admission and two seconds of release. `over` counts blocks
 taking longer than 2.67 ms. `full_scale_samples` counts individual output
 samples at either rail, including peaks under gain control. Neither measures
 audible glitches. Test live scheduling separately with the device probes below.
+Compare `total_us` and the `pcm` fingerprint (FNV-1a over every output
+block, outside timing) across builds with the same loader, host and width.
+For a different reduction order or runtime, use the matched PCM tolerance.
+
+Use `target/rack/compare linked hold` or `production hold` for the 256-voice
+case alone. Run with `COMPUTER_AUDIO_LANES=1`, `3`, and `0` for serial,
+three lanes and automatic dispatch. Each batch measures 224 warmed blocks.
+`part50_us` and `part99_us` describe the slowest occupied DSP store per
+block, excluding worker wake and join. Serial bypasses partitioning and
+reports zero for these two counters. `paced-stress` reports pre-read queue
+depth, elapsed time from the latest consumed callback entry to the first
+refill poll after sleep, and time actually waiting for running workers.
+The virtual device has no driver xrun counter.
 
 ## Adaptive buffer recovery, 2026-12-30
 

@@ -143,6 +143,7 @@ paced :: proc(g:Graph,loader:chip.Loader,notes:int,stress:=false,loss_only:=fals
         trace.calls=make([]audio.Trace_Row,4096)
         trace.polls=make([]audio.Trace_Row,12288)
         m.trace=&trace
+        d.pool.trace_join=&trace.join_ns
         chip.prepare_midi(c)
     }
     defer {delete(trace.calls);delete(trace.polls)}
@@ -176,10 +177,46 @@ paced :: proc(g:Graph,loader:chip.Loader,notes:int,stress:=false,loss_only:=fals
             maximum=max(maximum,call.goal)
             if call.goal>256 {elevated+=1}
         }
+        report_pacing(&trace)
         fmt.println("loss only",loss_only,"peak goal",maximum,"above floor",elevated,"misses expected during injected straggler")
     }
+    fmt.println("late events",c.timeline.late,"overflow",c.timeline.overflow)
     fmt.println("pressure cuts",c.voices.pressure_cuts,"last estimate us",int(c.voices.last_load_ns/1000),"attack cuts",c.voices.attack_cuts,"overruns",c.voices.overloads)
     fmt.println("reserve frames",reserve,"edits",edits,"short reads",clock.short,"of",clock.requests,"scheduler late",clock.late,"voices",c.voices.previous,"stolen",c.voices.stolen,"peak",clock.peak)
+}
+
+// After both threads stop, pair the first poll after sleeping with the
+// latest callback entry. A callback can race the poll, so use observed
+// consumption to identify it. Continuous refill has no wake sample.
+report_pacing :: proc(trace:^audio.Trace) {
+    depth,wake,join:[dynamic]i64
+    defer {delete(depth);delete(wake);delete(join)}
+    missing:=u64(0)
+    calls:=trace.calls[:trace.called]
+    for call in calls {
+        append(&depth,i64(call.left))
+        missing+=call.missing
+    }
+    asleep:=false
+    for poll in trace.polls[:trace.polled] {
+        if poll.end_ns!=0 {
+            append(&join,poll.join_ns/1000)
+            if asleep && poll.consumed>0 {
+                delay:=poll.start-calls[poll.consumed/128-1].start
+                if delay>=0 {append(&wake,delay/1000)}
+            }
+        }
+        asleep=poll.end_ns==0
+    }
+    units:=[3]string{"queued_frames","wake_us","join_us"}
+    for values,i in ([3][]i64{depth[:],wake[:],join[:]}) {
+        n:=len(values)
+        if n==0 {continue}
+        slice.sort(values)
+        fmt.println(units[i],"samples",n,"min",values[0],
+            "p50",values[(n-1)/2],"p95",values[n-1-n/20],"p99",values[n-1-n/100],"max",values[n-1])
+    }
+    fmt.println("missing frames",missing)
 }
 
 // Match production ownership. A slow graph edit must never block the

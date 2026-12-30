@@ -1,6 +1,7 @@
 package main
 
 import "core:fmt"
+import "core:hash"
 import "core:math"
 import "core:slice"
 import "core:time"
@@ -36,6 +37,8 @@ performance :: proc(g:Graph,loader:chip.Loader,path:string) {
     cursor,attacks,busiest,sounding,peak_voices,slow:=0,0,0,0,0,0
     rails:=0
     peak:f32
+    checksum:=u64(0xcbf29ce484222325)
+    total:i64
     // Release held keys once the file ends. Include two seconds of tails.
     released:=false
     for frame:=0; ;frame+=128 {
@@ -59,6 +62,8 @@ performance :: proc(g:Graph,loader:chip.Loader,path:string) {
         pcm={}
         chip.render_at(c,pcm[:],now)
         dt:=i64(time.tick_since(start))
+        total+=dt
+        checksum=hash.fnv64a(slice.reinterpret([]byte,pcm[:]),checksum)
         if dt>end-now {slow+=1}
         append(&times,dt)
         busiest=max(busiest,cursor-first)
@@ -78,6 +83,7 @@ performance :: proc(g:Graph,loader:chip.Loader,path:string) {
     fmt.println("file",path,"card",card,"messages",cursor,"attacks",attacks,"busiest",busiest,
         "voices",peak_voices,"stolen",c.voices.stolen,"late",c.timeline.late,
         "blocks",n,"sounding",sounding,"peak",peak,"full_scale_samples",rails,"p50_us",times[(n-1)/2]/1000,
-        "p99_us",times[n-1-n/100]/1000,"max_us",times[n-1]/1000,"over",slow)
+        "p95_us",times[n-1-n/20]/1000,"p99_us",times[n-1-n/100]/1000,"max_us",times[n-1]/1000,
+        "over",slow,"total_us",total/1000,"pcm",checksum)
     assert(attacks>0 && sounding>0,"no sounding note attacks")
 }

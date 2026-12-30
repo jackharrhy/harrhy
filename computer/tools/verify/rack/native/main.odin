@@ -64,6 +64,7 @@ main :: proc() {
     case: panic("unknown profile")
     }
     if len(os.args)>2 {
+        if os.args[2]=="hold" {measure(&pool,g,256,1,loader);return}
         if os.args[2]=="performance" {
             assert(len(os.args)>3,"pass local PPQ MIDI or unlooped Live arrangement files")
             for path in os.args[3:] {performance(g,loader,path)}
@@ -125,17 +126,23 @@ measure :: proc(pool:^processors.Pool,g:Graph,count,layers:int,loader:chip.Loade
     assert(c.voices.count==count)
     fmt.println("notes",count,"layers",layers)
     for _ in 0..<3 {
-        times:[224]i64
+        times,slowest:[224]i64
         late:=0
-        for &t in times {
+        for &t,i in times {
             pcm={}
             start:=time.tick_now()
             chip.render(&c,pcm[:])
             t=i64(time.tick_since(start))
             if t>1_000_000_000*128/48000 { late+=1 }
+            for &part in c.active.parts {
+                if part.population>0 {slowest[i]=max(slowest[i],i64(part.elapsed_ns))}
+            }
         }
         slice.sort(times[:])
-        fmt.println("lanes",max(c.voices.lanes,1),"p50_us",times[112]/1000,"p99_us",times[221]/1000,"late",late)
+        slice.sort(slowest[:])
+        fmt.println("lanes",max(c.voices.lanes,1),"p50_us",times[112]/1000,"p95_us",times[212]/1000,
+            "p99_us",times[221]/1000,"max_us",times[223]/1000,"late",late,
+            "part50_us",slowest[112]/1000,"part99_us",slowest[221]/1000)
     }
     // Match the four post-measurement windows in matched.mjs.
     for stage in 0..<4 {
