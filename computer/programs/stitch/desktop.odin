@@ -8,7 +8,7 @@ init_order :: proc() {
     focused_port = 0
 }
 
-start :: proc(h: fe.Host, scene, finishes:string, preset:string="", vcv:string="") -> fe.Error {
+start :: proc(h: fe.Host, scene, finishes:string, preset:string="", vcv:string="", song:string="") -> fe.Error {
     caps, _ = fe.display_caps(h)
     vp_w, vp_h, dpr_x100 = caps.display_width, caps.display_height, 200
     if vp_w == 0 || vp_w > 16384 { vp_w = 1280 }
@@ -26,6 +26,7 @@ start :: proc(h: fe.Host, scene, finishes:string, preset:string="", vcv:string="
     read_library(finishes)
     read_inputs(h)
     if vcv!="" { read_rack(vcv); vcv_plan=rack }
+    if song!="" { read_rack(song); song_plan=rack }
     read_rack(preset)
     build_scene(scene)
     view, tick_count, picker = VIEW_TILES, 0, NO_WINDOW

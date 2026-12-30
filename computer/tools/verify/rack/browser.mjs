@@ -31,7 +31,7 @@ try {
         window.chipPort=this
         this.addEventListener("message",window.observe)
       }
-      if(msg?.type==="patch" && msg.nodes?.length===150) window.patch=msg
+      if(msg?.type==="patch" && (msg.nodes?.length===150 || msg.nodes?.length===30)) window.patch=msg
       if(msg?.type==="monitor" && window.raw) {msg.pressure=0;msg.adaptive=false}
       return send.call(this,msg,...args)
     }
@@ -58,6 +58,7 @@ try {
   },coreMidi)
   const devices=process.argv.includes('--devices') ? await import('./verify/devices.mjs') : null
   if(devices) await page.addInitScript(devices.endpoints)
+  const song=process.argv.includes('--song')
   const vcv=process.argv.includes('--vcv')
   const serial=process.argv.includes('--serial')
   if(serial) await page.route('**/*',async route=>{
@@ -68,11 +69,59 @@ try {
     delete headers['cross-origin-opener-policy']
     await route.fulfill({response,headers})
   })
-  await page.goto('http://127.0.0.1:'+server.address().port+'/?profile=verification#canvas='+(vcv?'vcv':'rack'))
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?profile=verification#canvas='+(song?'song':vcv?'vcv':'rack'))
   assert.equal(await page.evaluate(()=>crossOriginIsolated),!serial)
   const shot=async name=>page.screenshot({path:resolve('target/rack/'+(serial?'serial-':'')+name+'.png')})
   try {
-    if(vcv) {
+    if(song){
+      await page.waitForFunction(()=>window.__fbStitchDebug?.wires.length===2,null,{timeout:10000})
+      await page.waitForTimeout(500)
+      const active = () => page.waitForFunction(()=>window.level?.()>.0001 && window.trace>0,null,{timeout:6000})
+      const quiet = () => page.waitForFunction(()=>window.level?.()<1e-6,null,{timeout:3000})
+      const control = (port,enabled) => page.waitForFunction(([port,enabled])=>{
+        const n=window.patch?.nodes
+        return n?.length===30 && n[port*10]===port && !!(n[port*10+5]&256)===enabled
+      },[port,enabled],{timeout:4000})
+      const play = async (on=true) => {
+        await page.mouse.click(276,553)
+        await control(0,on)
+      }
+      await play()
+      await active()
+      await shot('song-playing')
+      await play(false)
+      await quiet()
+      await play()
+      await active()
+      await page.mouse.click(1120,533)
+      await control(2,false)
+      await quiet()
+      await page.mouse.click(1120,533)
+      await control(2,true)
+      await active()
+      await page.mouse.click(99,552)
+      await control(0,false)
+      await quiet()
+      await shot('song-stopped')
+      await play()
+      await active()
+      await page.waitForTimeout(2350)
+      const saved=await page.evaluate(()=>localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith("computer/rack/"))))
+      assert.ok(saved)
+      writeFileSync('target/rack/song-profile.json',saved)
+      await page.reload()
+      await page.waitForFunction(()=>window.__fbStitchDebug?.wires.length===2)
+      await page.waitForTimeout(500)
+      await shot("song-restored")
+
+      await page.mouse.click(600,120)
+      await control(0,false)
+      await control(2,true)
+      await quiet()
+      await play()
+      await active()
+      console.log('Song transport, scope, muted speaker, stop, restart and profile restore passed')
+    } else if(vcv) {
       await page.waitForFunction(()=>window.__fbStitchDebug?.wires.length===22,null,{timeout:25000})
       await page.waitForTimeout(700)
       if(coreMidi) await (await import('./verify/devices.mjs')).coreMidi(page,shot)
@@ -182,7 +231,7 @@ try {
     }
   }catch(err){
     if(page.isClosed()) throw err
-    console.log(await page.evaluate(()=>[window.__fbStitchDebug,window.level?.(),window.trace,window.stats]))
+    console.log(await page.evaluate(()=>[window.__fbStitchDebug,window.level?.(),window.trace,window.stats,Array.from(window.patch?.nodes??[]).slice(0,30)]))
     await shot("browser-failure")
     throw err
   }

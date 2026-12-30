@@ -3,7 +3,7 @@ package stitch
 import "computer:pins"
 
 HIT_RACK :: 86
-rack,vcv_plan:Plan
+rack,vcv_plan,song_plan:Plan
 rack_requested:bool
 rack_loaded:bool
 

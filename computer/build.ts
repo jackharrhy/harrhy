@@ -31,7 +31,7 @@ run(driver, "bake", "target/tools");
 run(driver, "sdk", "target/sdk");
 if (job !== "tools") {
   run(driver, "firmware", "hosts/web");
-  const rack = ["sweep", "delay", "oscilloscope", "speakers"];
+  const rack = ["sweep", "delay", "oscilloscope", "speakers", "song"];
   const apps = ["adder", "displays", "finish", ...rack];
   const sources=apps.map(id=>"carts/"+id);
   if (job === "desktop") {

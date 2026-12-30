@@ -7,7 +7,7 @@ import "programs:stitch"
 @(export)
 fe_cart_init :: proc "c" (h: fe.Host) -> fe.Error {
     context = fe.guest_context()
-    return stitch.start(h, #load("studio.kv3",string), #load("finishes.kv3",string), #load("rack.kv3",string), #load("vcv.kv3",string))
+    return stitch.start(h, #load("studio.kv3",string), #load("finishes.kv3",string), #load("rack.kv3",string), #load("vcv.kv3",string), #load("song.kv3",string))
 }
 
 @(export)

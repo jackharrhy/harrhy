@@ -5,13 +5,21 @@ import "core:mem/virtual"
 import "core:os"
 import "core:strings"
 import "../../core/media"
+import playback "../../shared/song"
 import "../../core/media/song"
 import "../../core/media/wave"
 
 main :: proc() {
 	args := os.args
+	if len(args) == 3 && args[1] == "--check" {
+		data, err := os.read_entire_file(args[2], context.allocator)
+		if err != nil { fmt.eprintln(args[2], err); os.exit(1) }
+		defer delete(data)
+		if issue := playback.validate(data); issue != "" { fmt.eprintln(args[2], issue); os.exit(1) }
+		return
+	}
 	if len(args) < 3 || len(args) > 4 || len(args) == 4 && args[3] != "--compact" {
-		fmt.eprintln("usage: song INPUT.xrns|INPUT.xm OUTPUT.fsng [--compact]")
+		fmt.eprintln("usage: song INPUT.xrns|INPUT.xm OUTPUT.fsng [--compact] or song --check INPUT.fsng")
 		os.exit(2)
 	}
 	arena: virtual.Arena
