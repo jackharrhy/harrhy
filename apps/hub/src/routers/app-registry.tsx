@@ -516,8 +516,9 @@ const sluggersApp: HubAppModule = {
       },
       buildLoginHref: (_req, nextPath) => {
         const returnTo = `${url.origin}${nextPath}`;
-        return `${hub.auth.buildSubdomainOrigin(url, "auth")}/login?return_to=${encodeURIComponent(returnTo)}`;
+        return `${hub.auth.buildSubdomainOrigin(url, "auth")}/bounce?next=${encodeURIComponent(returnTo)}`;
       },
+      getSessionSecret: () => reveal(hub.secrets.sessionSecret),
       readArchive: (slug) => getSluggersOrbStub(hub.env, slug).readArchive(),
       updateLeagueMeta: (slug, input) =>
         getSluggersOrbStub(hub.env, slug).updateLeagueMeta(input),

@@ -1,3 +1,7 @@
+import {
+  buildClearSessionCookies,
+  handleAuthBounceCallback,
+} from "@harrhy/atproto";
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
 import { renderToStream } from "remix/component/server";
@@ -100,6 +104,7 @@ export interface SluggersRouterDeps {
     request: Request,
   ) => Promise<SluggersViewerSession | null>;
   readonly buildLoginHref?: (request: Request, nextPath: string) => string;
+  readonly getSessionSecret?: () => string;
   readonly readArchive: (leagueSlug: string) => Promise<SluggersLeagueArchive>;
   readonly updateLeagueMeta?: (
     leagueSlug: string,
@@ -132,6 +137,8 @@ const ALLOWED_FONT_FILES = new Set([
 
 const routes = route({
   root: get("/"),
+  authCallback: get("/_auth/callback"),
+  logout: post("/logout"),
   fontsCss: get("/fonts.css"),
   fontFile: get("/fonts/*file"),
   imageFile: get("/images/*path"),
@@ -196,6 +203,20 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
         loginHref={loginHrefFor(request, "/")}
       />,
     );
+  });
+
+  router.map(routes.authCallback, ({ request }) => {
+    const secret = deps.getSessionSecret?.();
+    if (!secret) return new Response("Auth not configured", { status: 404 });
+    return handleAuthBounceCallback(request, secret);
+  });
+
+  router.map(routes.logout, ({ url }) => {
+    const headers = new Headers({ Location: "/" });
+    for (const cookie of buildClearSessionCookies(url.origin)) {
+      headers.append("Set-Cookie", cookie);
+    }
+    return new Response(null, { status: 303, headers });
   });
 
   router.map(routes.fontsCss, () => {
