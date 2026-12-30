@@ -6,6 +6,7 @@ export type ChipMessage =
       nodes: Uint32Array<ArrayBuffer>;
       links: Uint32Array<ArrayBuffer>;
       modules: WebAssembly.Module[];
+      assets?: (Uint8Array | undefined)[];
     }
   | { type: "monitor"; pressure: number; adaptive?: boolean }
   | { type: "midi"; word: number; stamp?: number; audioMs?: number }
@@ -18,6 +19,7 @@ export class AudioChip {
   samples?: Float32Array;
   links = new Uint32Array();
   modules: WebAssembly.Module[] = [];
+  assets?: (Uint8Array | undefined)[];
   handles = new Map<
     number,
     {
@@ -54,6 +56,17 @@ export class AudioChip {
           const addr = store?.addr ?? (api.setup as () => number)();
           const state = store ? (api.create_state as () => number)() : 0;
           const memory = api.memory as WebAssembly.Memory;
+          const bytes = this.assets?.[i / 10];
+          if (bytes || api.bind_asset) {
+            if (!bytes?.length || store || api.create_state ||
+                typeof api.reserve_asset !== "function" || typeof api.bind_asset !== "function") {
+              throw new Error("DSP asset or loader missing");
+            }
+            const dest = (api.reserve_asset as (n: number) => number)(bytes.length) >>> 0;
+            if (!dest || dest > memory.buffer.byteLength - bytes.length) return 0;
+            new Uint8Array(memory.buffer, dest, bytes.length).set(bytes);
+            if ((api.bind_asset as () => number)() !== 1) throw new Error("DSP rejected asset");
+          }
           const info = new Uint32Array(memory.buffer, addr, 5);
           if (
             (info[0] !== 0x32505344 &&
@@ -168,6 +181,7 @@ export class AudioChip {
       this.nodes = msg.nodes;
       this.links = msg.links;
       this.modules = msg.modules;
+      this.assets = msg.assets;
     }
     return !this.chip || this.publish();
   }

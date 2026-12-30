@@ -26,6 +26,10 @@ Kernel :: struct {
     configure: proc(^Frame, Words) -> bool, // true requests a de-click
     sample: proc(^Frame),
     rack_poly:bool,
+    // Optional immutable cart data. Prepare on graph publication, before playback.
+    // One owner per non-polyphonic instance. Release after the last reader exits.
+    prepare:proc(rawptr, []byte) -> bool,
+    release:proc(rawptr),
     block:proc(^Frame,[^]Stereo,int), // optional, inputs then outputs at QUANTUM stride
 
 }

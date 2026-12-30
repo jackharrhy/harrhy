@@ -228,6 +228,7 @@ export type Response = Lease &
     | {
         ready: true;
         processor?: WebAssembly.Module;
+        processorData?: Uint8Array;
         earshot?: { player: number; editor: boolean; port: MessagePort };
         steps: number;
         reads: number;

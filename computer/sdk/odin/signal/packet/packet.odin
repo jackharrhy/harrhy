@@ -10,6 +10,7 @@ HEADER :: 8+QUANTUM
 
 Instance :: struct {
     frame:s.Frame,
+    release:proc(rawptr),
     states:[]u8,
     notes:[]u64,
     cursors:[]u32,
@@ -27,7 +28,16 @@ init :: proc(instance:^Instance,kernel:s.Kernel) {
     frame.trace=make([]u32,kernel.trace)
 }
 
+bind_asset :: proc(p:^Instance, kernel:s.Kernel, data:[]byte) -> bool {
+    if kernel.prepare==nil || p.release!=nil || kernel.release==nil ||
+       kernel.rack_poly || len(p.states)==0 || len(data)==0 {return false}
+    if !kernel.prepare(raw_data(p.states),data) {return false}
+    p.release=kernel.release
+    return true
+}
+
 destroy :: proc(p:^Instance) {
+    if p.release!=nil {p.release(raw_data(p.states));p.release=nil}
     delete(p.states)
     delete(p.notes)
     delete(p.cursors)
@@ -39,7 +49,7 @@ destroy :: proc(p:^Instance) {
 run :: proc(instance:^Instance,kernel:s.Kernel,packet:[]u32,n:u32)->u32 {
     frame:=&instance.frame
     notes,cursors,states:=instance.notes,instance.cursors,instance.states
-    if n>QUANTUM {return 0}
+    if n>QUANTUM || kernel.prepare!=nil && instance.release==nil {return 0}
     lane:=packet[5] if kernel.rack_poly else 0
     if lane>=u32(len(notes)) {return 0}
     if kernel.state_bytes>0 {frame.state=&states[int(lane)*kernel.state_bytes]}

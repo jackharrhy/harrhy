@@ -22,15 +22,22 @@ Linked :: struct {
     kernel:s.Kernel,
     state:dsp.Instance,
     words:int,
+    asset:[]byte,
 }
 
-linked_open :: proc(code:[]byte,shape:[^]u32)->^Linked {
+linked_open :: proc(code:[]byte,shape:[^]u32,asset:[]byte=nil)->^Linked {
     factory,ok:=trusted[assets.digest(code)]
     if !ok {return nil}
     v:=new(Linked)
     k:=factory()
     v.kernel=k
     dsp.init(&v.state,k)
+    if k.prepare!=nil || len(asset)>0 {
+        // A pane can go away while its old patch is still being retired.
+        v.asset=make([]byte,len(asset))
+        copy(v.asset,asset)
+        if !dsp.bind_asset(&v.state,k,v.asset) {linked_close(v);return nil}
+    }
     v.words=dsp.HEADER+2*dsp.QUANTUM*(k.inputs+k.outputs)
     shape[0],shape[1],shape[2],shape[3]=u32(k.inputs),u32(k.outputs),u32(k.trace),2*u32(k.rack_poly)
     init:[dsp.HEADER]u32
@@ -47,5 +54,6 @@ linked_process :: proc(v:^Linked,ptr:[^]u32,words,frames:u32)->u32 {
 
 linked_close :: proc(v:^Linked) {
     dsp.destroy(&v.state)
+    delete(v.asset)
     free(v)
 }

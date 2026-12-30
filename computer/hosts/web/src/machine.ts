@@ -2622,6 +2622,7 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
 
   return {
     dsp: romMap.get("dsp.wasm")?.slice(),
+    dspData: romMap.get("dsp.data")?.slice(),
     tick,
     get nextTick() {
       return tickId;

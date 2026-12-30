@@ -37,6 +37,7 @@ interface Slot {
   checkpoint?: number[];
   controls?:number[];
   processor?:WebAssembly.Module;
+  processorData?:Uint8Array;
   monitor?:Uint8Array<ArrayBuffer>;
   port: number;
   gen: number;
@@ -1652,7 +1653,7 @@ async function start() {
     const signature=nodes.length?[nodes.length,...nodes,...links]:[];
     if(signature.length!==previous.length || signature.some((v,i)=>v!==previous[i])) {
       port.postMessage({type:"patch",nodes:new Uint32Array(nodes),links:new Uint32Array(links),
-        modules:live.map(s=>s.processor!)});
+        modules:live.map(s=>s.processor!),assets:live.map(s=>s.processorData)});
       previous=signature;
     }
     if(nodes.length && !polling && performance.now()>=nextPoll) {
@@ -2005,6 +2006,7 @@ async function start() {
     s.heldMods = 0;
     s.controls=undefined;
     s.processor=undefined;
+    s.processorData=undefined;
     s.monitor=undefined;
     s.paused = false;
     s.bootReady = false;
@@ -2219,6 +2221,14 @@ async function start() {
       }
       if (data.ready) {
         s.processor=data.processor;
+        s.processorData=data.processorData;
+        // Control changes republish the graph. Share the immutable bank with
+        // the isolated mixer and its helpers instead of cloning it per knob.
+        if (crossOriginIsolated && s.processorData?.length) {
+          const bytes = new Uint8Array(new SharedArrayBuffer(s.processorData.length));
+          bytes.set(s.processorData);
+          s.processorData = bytes;
+        }
         if (data.gpuPrograms?.length) {
           try {
             if (!s.gpu || !("installPrograms" in s.gpu)) throw Error("GPU unavailable");

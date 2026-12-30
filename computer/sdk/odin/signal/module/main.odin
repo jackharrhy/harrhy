@@ -26,6 +26,27 @@ setup :: proc "c"() -> uintptr {
     return uintptr(&info)
 }
 
+// This instance owns its data for the lifetime of the module. Loading and
+// decoding happen before any packet views or audio work are published.
+when #config(SIGNAL_ASSET,false) {
+    asset:[]byte
+    @(export)
+    reserve_asset :: proc "c"(n:u32) -> uintptr {
+        context=runtime.default_context()
+        context.allocator=runtime.default_wasm_allocator()
+        if n==0 || n>u32(max(int)) || asset!=nil {return 0}
+        asset=make([]byte,int(n))
+        return uintptr(raw_data(asset))
+    }
+
+    @(export)
+    bind_asset :: proc "c"() -> u32 {
+        context=runtime.default_context()
+        context.allocator=runtime.default_wasm_allocator()
+        return u32(dsp.bind_asset(&primary,kernel,asset))
+    }
+}
+
 @(export)
 process :: proc "c"(n:u32) -> u32 {
     context=runtime.default_context()

@@ -241,6 +241,7 @@ let revocationSeq = 0;
 let frameSeq = 0;
 let hasDSP = false;
 let savePatch = false, nextCheckpoint = 0;
+let savedControls: number[] | undefined;
 let pendingPrepare: { frameSeq: number; softwareFallback: boolean; dpr: number } | null = null;
 
 function tagMatches(data: Lease) {
@@ -388,6 +389,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
       const earshot = shared?.earshot;
       reply({
         ready: true,
+        processorData: hasDSP ? machine.dspData : undefined,
         processor: hasDSP && machine.dsp ? await WebAssembly.compile(machine.dsp) : undefined,
         earshot,
         session,
@@ -467,8 +469,12 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           if (trip) reply({ trip, session, instanceId, revocationSeq });
         }
         let checkpoint: Uint8Array<ArrayBuffer> | undefined;
-        if (savePatch && performance.now()>=nextCheckpoint) {
+        const controls = hasDSP ? Array.from({length:5}, (_,i)=>machine!.pickInput(0x31505344,i,1)) : undefined;
+        // An idle instrument may park before the next periodic checkpoint.
+        const changed = controls?.some((word,i)=>word!==savedControls?.[i]);
+        if (savePatch && (changed || performance.now()>=nextCheckpoint)) {
           checkpoint=machine.checkpoint() ?? undefined;
+          if (checkpoint) savedControls=controls;
           nextCheckpoint=performance.now()+500;
         }
         const transfers = collectTransfers(res);
@@ -476,7 +482,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           {
             frame: res,
             checkpoint,
-            controls: hasDSP ? Array.from({length:5}, (_,i)=>machine!.pickInput(0x31505344,i,1)) : undefined,
+            controls,
             replaying: shared?.replaying ?? false,
             entityTicks: shared?.entityTicks,
             session,

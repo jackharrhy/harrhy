@@ -43,6 +43,7 @@ update_patch :: proc(d:^Desktop) -> string {
     clear(&r.nodes)
     clear(&r.cables)
     clear(&r.pool.sources)
+    clear(&r.pool.assets)
     clear(&r.pool.native)
     armed:=false
     for s,i in d.slots {
@@ -50,6 +51,7 @@ update_patch :: proc(d:^Desktop) -> string {
         n:=chip.Node{port=u32(i),key=u32(i),epoch=s.epoch,sink=u32(!r.muted && s.pins&pins.AUDIO_SINK!=0)}
         pane:=d.panes[i].guest
         r.pool.sources[n.port]={s.epoch,pane.offer.pages,pane.files["dsp.wasm"]}
+        if data,ok:=pane.files["dsp.data"]; ok {r.pool.assets[n.port]=data}
         if pane.linked.init!=nil {
             parameter:=d.panes[i].parameter
             if parameter==nil { return "missing DSP parameter export" }

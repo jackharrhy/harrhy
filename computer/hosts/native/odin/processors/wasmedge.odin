@@ -14,6 +14,7 @@ import "../../../../shared/chip"
 Source :: struct { epoch,pages:u32, code:[]byte }
 Pool :: struct {
     sources: map[u32]Source,
+    assets: map[u32][]byte,
     // Admission belongs to the containing cart. An unknown cart cannot
     // opt in by including the exact bytes of a built-in DSP program.
     native: map[u32]bool,
@@ -29,6 +30,7 @@ destroy :: proc(r:^Pool) {
     e.clear_modules(&r.modules)
     for x in r.artifacts { delete(x.image) }
     delete(r.artifacts)
+    delete(r.assets)
     delete(r.sources)
     delete(r.native)
     r^={}
@@ -57,8 +59,9 @@ processor_open :: proc "c"(user:uintptr,port,epoch:u32,shape:[^]u32) -> (id:uint
     r:=(^Pool)(user)
     source,ok:=r.sources[port]
     if !ok || source.epoch!=epoch { return 0 }
+    asset:=r.assets[port]
     if r.native[port] {
-        if handle:=linked_open(source.code,shape); handle!=nil {
+        if handle:=linked_open(source.code,shape,asset); handle!=nil {
             v:=new(Processor)
             v.linked=handle
             return uintptr(v)
@@ -85,6 +88,19 @@ processor_open :: proc "c"(user:uintptr,port,epoch:u32,shape:[^]u32) -> (id:uint
     }
     e.budget(&v.vm,DSP_FUEL)
     at,res:=e.invoke(&v.vm,"setup")
+    if res.code!=0 {return 0}
+    if len(asset)>0 {
+        if u64(len(asset))>u64(max(u32)) {return 0}
+        dest,rc:=e.invoke(&v.vm,"reserve_asset",u32(len(asset)))
+        bytes:=e.view(v.vm.memory)
+        if rc.code!=0 || dest==0 || int(dest)>len(bytes)-len(asset) {return 0}
+        copy(bytes[dest:],asset)
+        // Setup work scales with the immutable data. Keep each pull's fuel unchanged.
+        e.budget(&v.vm,DSP_FUEL+u64(len(asset))*256)
+        accepted,loaded:=e.invoke(&v.vm,"bind_asset")
+        if loaded.code!=0 || accepted!=1 {return 0}
+        e.budget(&v.vm,DSP_FUEL)
+    }
     mem:=e.view(v.vm.memory)
     if res.code!=0 || int(at)+20>len(mem) { return 0 }
     h:[5]u32
@@ -96,8 +112,8 @@ processor_open :: proc "c"(user:uintptr,port,epoch:u32,shape:[^]u32) -> (id:uint
     v.header=32 if trace==0 else 4*chip.HEADER
     if (magic!=0x32505344 && magic!=0x33505344 && magic!=0x34505344) ||
        v.offset+v.bytes>len(mem) || 4*trace>len(mem) { return 0 }
-    _,warm:=e.invoke(&v.vm,"process",0)
-    if warm.code!=0 || e.interpreted(&v.vm) { return 0 }
+    ready,warm:=e.invoke(&v.vm,"process",0)
+    if warm.code!=0 || ready!=1 || e.interpreted(&v.vm) { return 0 }
     shape[0],shape[1],shape[2],shape[3]=h[1],h[2],h[3],(magic-0x32505344)>>24
     return uintptr(v)
 }
