@@ -7,6 +7,7 @@ import le "core:encoding/endian"
 import "../wave"
 
 Stats :: struct {
+	warnings: []string,
 	metadata, wavebank, unique, saved, samples: int,
 	codecs: [wave.Codec]int,
 	min_snr: f64,
@@ -86,7 +87,7 @@ pack :: proc(song: ^Song, mode: wave.Mode) -> Packed {
 		gain_at = size
 		size = (size+int(song.tracks)*2+3)&~3
 	}
-	stats := Stats{metadata=size, min_snr=math.inf_f64(1)}
+	stats := Stats{warnings=song.warnings[:], metadata=size, min_snr=math.inf_f64(1)}
 	blobs: map[string]Blob
 	for &ins in song.instruments {
 		for &s in ins.samples {

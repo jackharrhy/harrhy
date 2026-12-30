@@ -2,21 +2,19 @@
 package song
 
 import "core:math"
+import wire "../../../shared/song"
 
-MAX_TRACKS :: 32
-NOTE_OFF :: 121
-Volume :: enum u8 { None, Set, Retrig, Down, Up, Pan }
-Effect :: enum u8 {
-	None, Arpeggio, Porta_Up, Porta_Down, Tone_Porta, Vibrato, Volume_Slide,
-	Pan, Offset, Jump, Volume, Break, Speed, Retrig, Cut, Delay,
-	Fine_Up, Fine_Down, Volume_Up, Volume_Down, Fade_In, Fade_Out, Track_Level,
-}
-Mod :: enum u8 { AHDSR, Volume, Pitch, LFO0, LFO1, Envelope, Sustain, Loop }
-Bus :: distinct u8
-DRY :: Bus(0)
-MASTER :: Bus(255)
-Device :: enum u8 { Wow = 1, Crumble, Distortion, Sinefold, Lofi, Filter, Maximizer }
-Loop :: enum u8 { Off, Forward, Ping_Pong }
+MAX_TRACKS :: wire.MAX_TRACKS
+NOTE_OFF :: wire.NOTE_OFF
+Volume :: wire.Volume
+Effect :: wire.Effect
+Mod :: wire.Mod
+Bus :: wire.Bus
+DRY :: wire.DRY
+MASTER :: wire.MASTER
+Device :: wire.Device
+Loop :: wire.Loop
+New_Note :: wire.New_Note
 
 Order :: struct { pattern: u16, muted: u32 }
 Cell :: struct {
@@ -28,7 +26,6 @@ Cell :: struct {
 	param, present: u8,
 }
 Pattern :: struct { rows: u16, cells: []Cell }
-New_Note :: enum u8 { Release, Cut, Continue }
 Sample :: struct {
 	new_note: New_Note,
 	pcm: []i16,
@@ -58,6 +55,7 @@ Instrument :: struct {
 Preset :: struct { bus: Bus, device: Device, params: [6]u16 }
 Song :: struct {
 	title: string,
+	warnings: [dynamic]string,
 	flags, bpm, gain: u16,
 	lpb, tpl, tracks, buses: u8,
 	gains: []u16,

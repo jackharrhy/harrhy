@@ -9,7 +9,9 @@ PCM :: struct {
 	samples: []i16,
 }
 
-wav :: proc(data: []byte) -> (PCM, string) {
+// The compiler normally folds channels to mono. The reference probe can
+// retain both channels to compare stereo energy without phase cancellation.
+wav :: proc(data: []byte, stereo := false) -> (PCM, string) {
 	if len(data) < 44 || string(data[:4]) != "RIFF" || string(data[8:12]) != "WAVE" {
 		return {}, "not a RIFF/WAVE file"
 	}
@@ -37,6 +39,10 @@ wav :: proc(data: []byte) -> (PCM, string) {
 	stride := step*int(channels)
 	if stride == 0 || len(samples)%stride != 0 || rate == 0 || rate > 0xffffff {
 		return {}, "invalid WAV length or sample rate"
+	}
+	if stereo {
+		if channels != 2 { return {},"expected a stereo reference WAV" }
+		channels, stride = 1,step
 	}
 	buffer := make([]i16, len(samples)/stride)
 	for &s in buffer {

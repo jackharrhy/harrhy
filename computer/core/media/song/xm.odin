@@ -35,6 +35,7 @@ xm_effect :: proc(op,v: u8) -> (Effect,u8,u8) {
 		switch v>>4 {
 		case 1: return .Fine_Up,x,u8(x!=0)
 		case 2: return .Fine_Down,x,u8(x!=0)
+		case 6: return .Pattern_Loop,x,1
 		case 9: return .Retrig,x,1
 		case 10: return .Volume_Up,x,u8(x!=0)
 		case 11: return .Volume_Down,x,u8(x!=0)
@@ -48,7 +49,7 @@ xm_effect :: proc(op,v: u8) -> (Effect,u8,u8) {
 }
 
 @(private)
-xm_pattern :: proc(data: []byte, tracks: int, p: ^Pattern) -> (int,string) {
+xm_pattern :: proc(data: []byte, tracks: int, p: ^Pattern, s: ^Song) -> (int,string) {
 	if len(data) < 9 { return 0,"XM truncated pattern header" }
 	header, size := int(u32_at(data,0)), int(u16_at(data,7))
 	if header < 9 || header > len(data)-size { return 0,"XM truncated pattern data" }
@@ -78,6 +79,9 @@ xm_pattern :: proc(data: []byte, tracks: int, p: ^Pattern) -> (int,string) {
 		else if raw[0] == 97 { c.note = NOTE_OFF }
 		c.volume, c.level = xm_volume(raw[2])
 		c.effect, c.param, c.present = xm_effect(raw[3],raw[4])
+		if raw[0] > 97 { warn(s,"XM invalid note skipped") }
+		if raw[2] != 0 && c.volume == .None { warn(s,fmt.aprintf("XM volume column %Xx skipped",raw[2]>>4)) }
+		if raw[3] != 0 && c.effect == .None { warn(s,fmt.aprintf("XM effect %X skipped",raw[3])) }
 		if c.note != 0 || c.instrument != 0 || c.volume != .None || c.effect != .None { append(&cells,c) }
 	}
 	p.cells = cells[:]
@@ -113,7 +117,7 @@ xm_sample :: proc(s: ^Sample, h, data: []byte) {
 }
 
 @(private)
-xm_instrument :: proc(d: []byte, ins: ^Instrument) -> (int,string) {
+xm_instrument :: proc(d: []byte, ins: ^Instrument, project: ^Song) -> (int,string) {
 	if len(d) < 29 { return 0,"XM truncated instrument header" }
 	size, n := int(u32_at(d,0)), int(u16_at(d,27))
 	if size < 29 || size > len(d) { return 0,"XM invalid instrument size" }
@@ -123,6 +127,9 @@ xm_instrument :: proc(d: []byte, ins: ^Instrument) -> (int,string) {
 	if size < 243 { return 0,"XM truncated instrument envelope" }
 	stride := int(u32_at(d,29))
 	if stride < 40 || n > (len(d)-size)/stride { return 0,"XM truncated sample header" }
+	if d[234]&1 != 0 { warn(project,"XM panning envelope skipped") }
+	if d[237] != 0 && d[238] != 0 { warn(project,"XM instrument auto-vibrato skipped") }
+	if d[225] > 12 { warn(project,"XM volume envelope truncated to 12 points") }
 	ins.sustain,ins.start,ins.end,ins.fade = d[227],d[228],d[229],u16_at(d,239)
 	if d[233]&1 != 0 && d[225] != 0 {
 		ins.mod += {.Envelope}
@@ -138,6 +145,8 @@ xm_instrument :: proc(d: []byte, ins: ^Instrument) -> (int,string) {
 	samples := make([]Sample,n)
 	for &s,i in samples {
 		h := d[size+i*stride:][:40]
+		if h[14]&0x20 != 0 || h[17] == 0xad { return 0,"XM stereo or compressed sample not supported" }
+		if h[14]&16 != 0 { warn(project,"XM 16-bit sample offsets interpreted in frames") }
 		count := int(u32_at(h,0))
 		if count > len(d)-pos { return 0,"XM truncated sample PCM data" }
 		xm_sample(&s,h,d[pos:pos+count])
@@ -155,7 +164,7 @@ xm_instrument :: proc(d: []byte, ins: ^Instrument) -> (int,string) {
 			zone := samples[slot]
 			zone.low, zone.high = u8(lo), u8(hi-1)
 			append(&zones, zone)
-		}
+		} else { warn(project,"XM unmapped key range skipped") }
 		lo = hi
 	}
 	ins.samples = zones[:]
@@ -170,26 +179,31 @@ read_xm :: proc(data: []byte) -> (Song,string) {
 	count, instruments := int(u16_at(data,70)), int(u16_at(data,72))
 	pos := 60+int(u32_at(data,60))
 	if pos < 80+n || pos > len(data) { return {},"XM truncated order table" }
-	s := Song{title=strings.trim(string(data[17:37])," \t\n\r\x00"), flags=1, tracks=u8(tracks), buses=1, gain=218,
+	// Equal-power headroom for the independent XM channels. FBS1 still
+	// carries the master gain explicitly, as it does for Renoise projects.
+	master := gain(1/math.sqrt(f32(tracks)))
+	s := Song{title=strings.trim(string(data[17:37])," \t\n\r\x00"), flags=1, tracks=u8(tracks), buses=1, gain=master,
 	          bpm=clamp(u16_at(data,78),32,255)*100, lpb=4, tpl=u8(clamp(u16_at(data,76),1,31))}
+	if u16_at(data,74)&1 == 0 { warn(&s,"XM Amiga pitch table approximated with linear periods") }
+	if u16_at(data,66) != 0 { warn(&s,"XM restart index omitted, looping restarts at order zero") }
 	if s.title == "" { s.title = "XM MODULE" }
 	orders: [dynamic]Order
 	for index in data[80:80+n] {
-		if int(index) < max(1,count) { append(&orders,Order{u16(index),0}) }
+		if int(index) < max(1,count) { append(&orders,Order{u16(index),0}) } else { warn(&s,"XM invalid order skipped") }
 	}
 	if len(orders) == 0 { append(&orders,Order{}) }
 	s.orders = orders[:]
 	if count > (len(data)-pos)/9 { return {},"XM truncated pattern header" }
 	s.patterns = make([]Pattern,count)
 	for &p in s.patterns {
-		used,err := xm_pattern(data[pos:],tracks,&p)
+		used,err := xm_pattern(data[pos:],tracks,&p,&s)
 		if err != "" { return {},err }
 		pos += used
 	}
 	if instruments > (len(data)-pos)/29 { return {},"XM truncated instrument header" }
 	s.instruments = make([]Instrument,instruments)
 	for &ins in s.instruments {
-		used,err := xm_instrument(data[pos:],&ins)
+		used,err := xm_instrument(data[pos:],&ins,&s)
 		if err != "" { return {},err }
 		pos += used
 	}

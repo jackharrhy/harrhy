@@ -30,6 +30,7 @@ main :: proc() {
 	mode: wave.Mode = .Auto if len(args) == 4 else .Pcm16
 	p := media.pack(data, ext[1:], os.stem(src), mode)
 	if p.err != "" { fmt.eprintln(src, p.err); os.exit(1) }
+	for warning in p.stats.warnings { fmt.eprintln("warning", warning) }
 	h, issue := song.inspect(p.data)
 	if issue != "" { fmt.eprintln(issue); os.exit(1) }
 	out, open_err := os.open(dst, os.O_WRONLY | os.O_CREATE | os.O_EXCL, {.Read_User, .Write_User})

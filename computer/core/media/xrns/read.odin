@@ -123,6 +123,8 @@ decode :: proc(data: []byte, entries: []zip.Entry, fallback: string) -> (song.So
 		tpl=u8(clamp(num(props,"TicksPerLine",12),1,32)),
 		tracks=1,buses=1,gain=256,
 	}
+	report(doc,&s,entries)
+	s.gain = song.gain(clamp(knob(props,"GlobalTrackHeadroom",1),0,1))
 	if s.title == "" || strings.equal_fold(s.title,"untitled") { s.title = fallback }
 
 	tracks := first(doc,"Tracks")
