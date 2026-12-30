@@ -170,7 +170,7 @@ export function createSettingsActions(
       throw new FourmError(413, "Storage quota (500 MB) exceeded");
     }
     const safeUser = sanitizeFilename(username);
-    const storagePath = `${safeUser}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}-${safeName}`;
+    const storagePath = `${safeUser}/${safeName}`;
     const contentType = file.type || "application/octet-stream";
     await bucket.put(storagePath, bytes, {
       httpMetadata: { contentType },

@@ -374,9 +374,30 @@ export function createSettingsMethods(
       throw new FourmError(400, "Invalid media size");
     }
     const actor = requireActor(actorDid);
+    const existing = getMediaByPath(input.storage_path);
+    if (existing && existing.user_id !== actor.id) {
+      throw new FourmError(409, "A file with this name already exists");
+    }
     const stats = userStorageStats(actor.id);
-    if (stats.total_bytes + input.size_bytes > MAX_USER_STORAGE_BYTES) {
+    const effectiveTotal = stats.total_bytes - (existing?.size_bytes ?? 0);
+    if (effectiveTotal + input.size_bytes > MAX_USER_STORAGE_BYTES) {
       throw new FourmError(413, "Storage quota (500 MB) exceeded");
+    }
+    if (existing) {
+      db.update(fourmMedia)
+        .set({
+          storage_path: input.storage_path,
+          mime_type: input.mime_type,
+          size_bytes: input.size_bytes,
+          alt_text:
+            input.alt_text !== undefined && input.alt_text !== ""
+              ? input.alt_text.slice(0, 255)
+              : existing.alt_text,
+          created_at: isoNow(),
+        })
+        .where(eq(fourmMedia.id, existing.id))
+        .run();
+      return { id: existing.id, storage_path: input.storage_path };
     }
     const id = nextIntId(db, fourmMedia);
     db.insert(fourmMedia)
