@@ -23,9 +23,55 @@ loopback. Move with WASD and aim at a wall or the floor. Hold Q and scroll
 to choose a finish. Release Q to apply. The server owns the document.
 Check the scratch project's data/maps/workshop folder for saved changes.
 
-## Hosted visitor test
+## Room access
 
-Run the Hub smoke test in the Computer README to try two browser visitors
-and the portal in both directions. It starts a separate authority per room.
-The browser uses a short-lived room grant. Visitors can explore and talk.
-They have no editing rights. Public hosts remain disabled.
+Visitors can enter Workshop and Loft, talk and travel between them. Open
+the people menu and choose **Sign in or manage room** to return to World.
+This leaves the game. Sign in through Harrhy and pick a room.
+
+- **Owner** — ask someone to request access or paste their account ID into
+  **Invite to edit**. The invite stays on their World page until they
+  accept or decline it, or you cancel it.
+- **Visitor** — choose **Request to edit**. Refresh the room page once the
+  owner has invited you. Choose **Accept invitation**, then **Edit workshop**
+  or **Edit loft**. Requests and invitations alone do not grant editing.
+- **Editor** — use Shift+E and the arrow keys to move a brush. Save with
+  Ctrl+S or Command+S. Undo with Ctrl+Z or Command+Z.
+- **Owner** — choose **Revoke access** on the room page to stop an editor.
+  They can continue visiting. Their earlier edits remain in the document.
+
+Invitations are in-app. Share the room page with the other person directly.
+Access follows the signed-in account across browsers. It applies to one
+room only. A portal asks the destination for fresh rights.
+
+### Local operator setup
+
+Keep the existing Harrhy development login and persistent Auth Store binding.
+The only World hosts are `world.harrhy.localhost` and `world.localhost`.
+Use HTTPS with the matching auth subdomain. The smoke test in the
+[Computer README](../../computer/README.md#verify-multiplayer-locally)
+sets up isolated test accounts, browser profiles and scratch rooms.
+
+For a persistent development room, run the same native server as above
+with a stable project directory and a separate data directory per room.
+Set the following in the server and Hub development environments.
+
+| Odin authority | Hub | Value |
+| --- | --- | --- |
+| COMPUTER_ROOM_ID | WORLD_LOCAL_PORT or WORLD_LOFT_PORT | Run one authority per map with ID `workshop` or `loft`. Give Hub the matching printed loopback port. Workshop supplies the shared build. |
+| COMPUTER_PUBLIC_ORIGIN | | Exact HTTPS origin of the local World site including port |
+| COMPUTER_QUIC_BIND | | `127.0.0.1` for local testing |
+| COMPUTER_ROOM_SECRET | WORLD_LOCAL_SECRET | Same private random value for both servers and Hub, at least 32 characters |
+| COMPUTER_GUEST_SEATS | | Number of connections available to the website, including signed-in editors. Set equal to `--players` for an entirely web-accessible room. |
+| | WORLD_WORKSHOP_OWNER_DID or WORLD_LOFT_OWNER_DID | The intended owner's account ID, shown after sign-in on World |
+
+The operator configures the initial owner of each room. Signing in first
+does not claim a room. Missing or changed owner configuration disables
+hosted editing. Changing the variable does not transfer ownership.
+The persistent Auth Store holds room relationships and their audit history.
+The native authority owns the map. A single-use grant establishes an edit
+lease. The browser renews it through Hub every 10 seconds. Revocation
+invalidates outstanding and active editor grants. If the authority cannot
+be reached, leases expire after 30 seconds without renewal. Rejoin to
+restore editing after a failed renewal. Keep the service secret and
+separate native invitation files private.

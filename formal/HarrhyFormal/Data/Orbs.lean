@@ -6,6 +6,7 @@ import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.Plow
 import HarrhyFormal.Data.Fourm
 import HarrhyFormal.Data.Lists
+import HarrhyFormal.Data.World
 import HarrhyFormal.Data.Fire
 import HarrhyFormal.Data.Artbin
 import HarrhyFormal.Data.Aws
@@ -330,6 +331,7 @@ def allRebacModels : List (String × ModelSpec) :=
   , ("teacms", TeaCMS.teacmsModel)
   , ("plow", Plow.plowModel)
   , ("lists", Lists.listsModel)
+  , ("world", World.worldModel)
   ]
 
 end HarrhyFormal.Data.Orbs

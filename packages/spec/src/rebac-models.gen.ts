@@ -2,6 +2,36 @@
 // Do not hand-edit — edit `formal/HarrhyFormal/Data/` and run `mise run formal`.
 import type { RebacModel } from "@harrhy/orbit/rebac";
 
+export const WORLD_REBAC_MODEL: RebacModel = {
+  room: {
+    requested: {
+      kind: "direct",
+    },
+    owner: {
+      kind: "direct",
+    },
+    invited: {
+      kind: "direct",
+    },
+    editor: {
+      kind: "direct",
+    },
+    edit: {
+      rules: [
+        {
+          relation: "owner",
+          kind: "computed",
+        },
+        {
+          relation: "editor",
+          kind: "computed",
+        },
+      ],
+      kind: "union",
+    },
+  },
+};
+
 export const TEACMS_REBAC_MODEL: RebacModel = {
   system: {
     superadmin: {

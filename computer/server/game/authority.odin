@@ -169,7 +169,7 @@ group_canvas :: proc(s:^Authority,next:u64) -> bool {
     board,total:=u32(0),0
     for req in s.waiting {
         m,status:=n.decode(req.packet)
-        if status!=.OK || m.action!=STUDIO_ACTION || m.subject!=0 || m.revision!=0 { break }
+        if status!=.OK || restricted(s,req.peer,m) || m.action!=STUDIO_ACTION || m.subject!=0 || m.revision!=0 { break }
         input,fresh:=n.prepare_input(&s.world,req.peer,m)
         if !fresh || int(m.player)>len(s.transfers) { break }
         // A connection waits for its receipt before submitting again.
@@ -224,6 +224,15 @@ disconnect :: proc(data: rawptr, peer: ^n.Peer) {
 	}
 }
 
+// Recheck at commit as well as enqueue, including grouped Studio edits.
+restricted :: proc(s: ^Authority, peer: ^n.Peer, m: n.Message) -> bool {
+    if peer.player == 0 || s.hosted.seats == nil { return false }
+    seat := &s.hosted.seats[peer.player-1]
+    if !seat.guest || (peer.hosted && editing(seat) && s.world.members[peer.player].generation == peer.generation) { return false }
+    return (m.kind == .Input && (m.action < 11 || m.action > 13 || (m.action == 11 && m.argument&65535 == actions.Palette))) ||
+           (m.kind == .Read && (m.action == DOC_NOTE || m.action == DOC_FIELD))
+}
+
 // Caller holds the authority lock. Keep the request and packet alive until
 // advance completes an input or disconnect removes it from the clock queue.
 // A live read can be retried after wait_tick without blocking other peers.
@@ -237,15 +246,8 @@ submit :: proc(s:^Authority, req:^Request, attachment:^[]byte) -> n.Packet {
 	if m.kind == .Read && (m.action == PRESENCE || m.action == NAME || m.action == TRAVEL) {
 		return n.encode(presence(s,peer,m))
 	}
-	// Public seats can move, look, interact and replay the same journal.
-	// Only invited editors may upload notes, graphs or document changes.
-	if peer.player != 0 && s.hosted.seats != nil && s.hosted.seats[peer.player-1].guest {
-		if (m.kind == .Input && (m.action < 11 || m.action > 13 || (m.action == 11 && m.argument&65535 == actions.Palette))) ||
-		   (m.kind == .Read && (m.action == DOC_NOTE || m.action == DOC_FIELD)) {
-			return n.encode({status=.Denied})
-		}
-	}
-	if m.kind==.Read && (m.action==DOC_MAP || m.action==DOC_MOUNT || m.action==DOC_BASE || m.action==DOC_STATUS || m.action==DOC_NOTE || m.action==DOC_SAVE || m.action==DOC_FIELD || m.action==DOC_FETCH) && s.append_note!=nil {
+	if restricted(s,peer,m) { return n.encode({status=.Denied}) }
+    if m.kind==.Read && (m.action==DOC_MAP || m.action==DOC_MOUNT || m.action==DOC_BASE || m.action==DOC_STATUS || m.action==DOC_NOTE || m.action==DOC_SAVE || m.action==DOC_FIELD || m.action==DOC_FETCH) && s.append_note!=nil {
         return n.encode(document_request(s,peer,m,attachment))
     }
     if m.kind == .Input {
@@ -336,7 +338,12 @@ advance :: proc(s: ^Authority) -> bool {
         if len(s.waiting)>1 && group_canvas(s,next) { return !s.world.failed }
 		req := s.waiting[0]
 		ordered_remove(&s.waiting,0)
-		req.result = n.handle(&s.world,req.peer,req.packet,{s,authenticate,accept})
+		queued, _ := n.decode(req.packet)
+        if restricted(s,req.peer,queued) {
+            req.result = {status=.Denied}
+        } else {
+            req.result = n.handle(&s.world,req.peer,req.packet,{s,authenticate,accept})
+        }
 		req.done = true
 		if s.world.failed { return false }
 		if u64(len(s.world.journal)) == next { return true }

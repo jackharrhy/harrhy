@@ -1,3 +1,8 @@
+import {
+  worldMembershipStore,
+  type MembershipChange,
+  type Room,
+} from "./world-membership.ts";
 import { DurableObject } from "cloudflare:workers";
 import type { AtprotoJsonObject, PdsSession } from "@harrhy/atproto";
 import { DurableObjectKVStore, type DurableSqlStorage } from "@harrhy/orbit";
@@ -17,6 +22,17 @@ export class AuthStoreOrbObject extends DurableObject<HubEnv> {
     this.kv = new DurableObjectKVStore(
       ctx.storage.sql as unknown as DurableSqlStorage,
     );
+  }
+
+  private worldStore?: ReturnType<typeof worldMembershipStore>;
+
+  async worldMembership(room: Room, actor: string, change?: MembershipChange) {
+    this.worldStore ??= worldMembershipStore(
+      this.ctx.storage.sql as unknown as DurableSqlStorage,
+      this.env,
+    );
+    const run = this.worldStore;
+    return this.ctx.storage.transactionSync(() => run(room, actor, change));
   }
 
   private pruneExpiredByPrefix(prefix: string): void {

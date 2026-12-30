@@ -643,6 +643,7 @@ export interface SessionExports {
   "audio_ptr"(): number;
   "audio_count"(): number;
   "audio_rate"(): number;
+  "visitor"(): void;
   "state_tag"(): number;
   "play_start"(a0: bigint, a1: bigint): void;
   "play_step"(a0: bigint): number;

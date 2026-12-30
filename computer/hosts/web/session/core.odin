@@ -1,6 +1,7 @@
 package session
 
 import "base:runtime"
+import actions "../../../sdk/odin/actions"
 import n "../../../core/network"
 import controls "../../../server/game/controls"
 
@@ -172,6 +173,11 @@ audio_count :: proc "c" () -> int {return len(chat.samples)}
 audio_rate :: proc "c" () -> int {return n.SPEECH_RATE}
 
 @(export)
+visitor :: proc "c" () {
+    state = controls.State{guest=true}
+}
+
+@(export)
 state_tag :: proc "c" () -> u32 {return n.STATE_TAG}
 
 @(export)
@@ -201,6 +207,14 @@ play_reply :: proc "c" (next:u64) -> int {
     context=runtime.default_context()
     context.allocator=runtime.default_wasm_allocator()
     m,status:=n.decode(packet[:])
+    // A revoked edit is rejected before it enters the ordered journal.
+    // Reuse the sequence number for the next movement, without reconnecting.
+    if status == .OK && m.status == .Denied && play.inflight.kind == .Input &&
+       (play.inflight.action >= 14 || (play.inflight.action == 11 && play.inflight.argument & 65535 == actions.Palette)) {
+        play.inflight = {}
+        play.sequence -= 1
+        return -2
+    }
     if status!=.OK || !controls.receive(&play,next,m) {return -1}
     return len(play.unread)
 }

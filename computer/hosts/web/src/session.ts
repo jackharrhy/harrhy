@@ -224,11 +224,11 @@ async function attachment(socket: Channel, length: number) {
   return new Uint8Array(data);
 }
 
-async function admission(room: string, build: string, reserve = false) {
+async function admission(room: string, build: string, reserve = false, renew?: number) {
   assert(location.protocol === "https:", "Hosted rooms require HTTPS");
   const response = await fetch("/join/grant", {
     method: "POST", cache: "no-store", redirect: "error",
-    headers: { "X-Room": room, "X-Build": build, "X-Protocol": "0." + MINOR, "X-Travel": reserve ? "reserve" : "join" },
+    headers: { "X-Room": room, "X-Build": build, "X-Protocol": "0." + MINOR, "X-Travel": renew ? "renew" : reserve ? "reserve" : "join", ...(renew ? {"X-Player": String(renew)} : {}) },
     signal: AbortSignal.timeout(4000),
   });
   if (!response.ok) {
@@ -241,7 +241,7 @@ async function admission(room: string, build: string, reserve = false) {
 function decodeGrant(raw: string) {
   const { player, ticket, guest, portals, port, certificate } = JSON.parse(raw);
   assert(Number.isInteger(port) && port > 0 && port <= 65535 && /^[0-9a-f]{64}$/.test(certificate), "Invalid room endpoint");
-  return { invite: player + "." + ticket + "." + certificate, port, guest: guest === true, portals: new Map<string,string>(Object.entries(portals)) };
+  return { invite: player + "." + ticket + "." + certificate, port, guest: guest !== false, portals: new Map<string,string>(Object.entries(portals)) };
 }
 
 // One reader and writer per connection. Wasm owns packet validation,
@@ -324,6 +324,22 @@ export async function join(invite: string, cart: string, hostedRoom?: string, re
   assert(lease.kind === READ && lease.action === core.state_tag() && lease.player === player && lease.seq,
     "missing entity generation");
   const voice = presence ? new MessageChannel() : undefined;
+  let renewal: ReturnType<typeof setInterval> | undefined;
+  function visitor() {
+    if (guest) return;
+    guest = true;
+    clearInterval(renewal);
+    core.visitor();
+    voice?.port1.postMessage({ type: "visitor" });
+  }
+  if (hostedRoom && !guest) {
+    // The authority enforces expiry even if a suspended tab misses a refresh.
+    renewal = setInterval(() => {
+      void admission(hostedRoom, cart, false, player).catch(visitor);
+    }, 10000);
+    const done = () => clearInterval(renewal);
+    void socket.transport.closed.then(done, done);
+  }
   if (voice) assert(core.voice_begin(hello.argument), "voice buffers unavailable");
   void datagrams(socket.transport, core, BigInt(lease.seq), voice?.port1).catch(() => socket.close());
   core.play_start(BigInt(hello.seq), BigInt(edge));
@@ -336,7 +352,7 @@ export async function join(invite: string, cart: string, hostedRoom?: string, re
       if (/^[ -~]{1,32}$/.test(name)) requestedName = name;
     },
     names,
-    earshot: voice ? { player, port: voice.port2 } : undefined,
+    earshot: voice ? { player, editor: !guest, port: voice.port2 } : undefined,
     get entityTicks() { return Number(core.play_snapshots()); },
     takeTrip() {
       const result = trip;
@@ -373,6 +389,10 @@ export async function join(invite: string, cart: string, hostedRoom?: string, re
         const reply = await socket.read(size);
         new Uint8Array(core.memory.buffer, core.packet_ptr(), size).set(new Uint8Array(reply));
         const length = core.play_reply(cursor);
+        if (length === -2 && hostedRoom) {
+          visitor();
+          continue;
+        }
         assert(length >= 0, "invalid room response at tick " + next);
         if (length) {
           const data = await attachment(socket, length);

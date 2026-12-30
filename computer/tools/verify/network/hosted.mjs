@@ -112,6 +112,34 @@ try {
   sockets.shift();
   await join(ticket, DENIED);
   console.log("Used grant refused");
+  await sockets.pop().close();
+  const account = randomBytes(32).toString("hex");
+  await grant("edit.bad", 403);
+  const pending = await grant("edit." + account);
+  await grant("revoke." + account);
+  await join(pending, DENIED);
+  await sockets.pop().close();
+  const signed = await grant("edit." + account);
+  const client = await join(signed);
+  assert.equal(signed.player, 2);
+  await grant("renew.2." + randomBytes(32).toString("hex"), 403);
+  await grant("renew.2." + account);
+  const edit = {
+    player: 2,
+    seq: 1,
+    action: 14,
+    argument: 263,
+    revision: 1,
+    subject: 9,
+  };
+  await request(client, INPUT, edit);
+  await grant("revoke." + account);
+  await grant("renew.2." + account, 403);
+  await request(client, INPUT, { ...edit, seq: 2, revision: 2 }, DENIED);
+  await request(client, INPUT, { player: 2, seq: 2, action: 11 });
+  console.log(
+    "Pending ticket revoked, signed editor accepted, live revocation blocked editing and retained movement",
+  );
 } finally {
   for (const c of sockets) await c.close();
   if (p.exitCode === null) {

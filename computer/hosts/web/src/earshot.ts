@@ -1,6 +1,6 @@
 // Audio capture and playout stay on the page. The worker owns the transport.
 export function earshot(
-  me: { player: number; port: MessagePort },
+  me: { player: number; editor: boolean; port: MessagePort },
   assetBase: string,
   rename: (name: string) => void,
 ) {
@@ -13,6 +13,20 @@ export function earshot(
   const listen = document.createElement("button");
   const status = document.createElement("output");
   people.append(roster);
+  const room = new URLSearchParams(location.search).get("room");
+  if (location.pathname === "/play/" && room) {
+    const access = document.createElement("a");
+    access.href = "/?room=" + encodeURIComponent(room);
+    access.textContent = "Sign in or manage room";
+    access.style.color = "inherit";
+    people.append(access);
+    if (me.editor) {
+      const help = document.createElement("p");
+      help.textContent = "Shift+E to edit · Arrows to move · Ctrl/⌘+S to save";
+      help.id = "edit-help";
+      people.append(help);
+    }
+  }
   controls.append(people, listen, mic, status);
   document.body.append(controls);
   const muted = new Set<number>();
@@ -119,7 +133,16 @@ export function earshot(
     mutedState();
   }
   type Speech = { id: number; pcm: Float32Array<ArrayBuffer>; rate: number };
-  me.port.onmessage = ({ data: { id, pcm, rate } }: MessageEvent<Speech>) => {
+  me.port.onmessage = ({ data }: MessageEvent<Speech | {type: "visitor"}>) => {
+    if ("type" in data) {
+      me.editor = false;
+      people.querySelector("#edit-help")?.remove();
+      const notice = document.createElement("span");
+      notice.textContent = "Visitor mode · Rejoin to check access";
+      controls.append(notice);
+      return;
+    }
+    const { id, pcm, rate } = data;
     const ctx = context;
     if (!listening || !ctx || ctx.state !== "running" || muted.has(id)) return;
     const start = Math.max(ctx.currentTime + 0.012, cursors.get(id) ?? 0);
@@ -197,5 +220,5 @@ export function earshot(
     controls.remove();
   };
   window.addEventListener("pagehide", stop, { once: true });
-  return { update, stop };
+  return { update, stop, get editor() { return me.editor; } };
 }

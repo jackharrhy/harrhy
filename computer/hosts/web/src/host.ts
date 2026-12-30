@@ -538,6 +538,11 @@ window.addEventListener("keydown", (e) => {
   const code = mapKeyCode(e);
   if ((e.metaKey || e.ctrlKey) && !e.altKey) {
     const low = e.key ? e.key.toLowerCase() : "";
+    if (roomVoice?.editor && (low === "s" || low === "z" || low === "y")) {
+      e.preventDefault();
+      pushEvent({ type: "key", code, state: e.repeat ? 2 : 1, mods });
+      return;
+    }
     if (low === "f") {
       e.preventDefault();
       if (code) reservedDownCodes.add(code);

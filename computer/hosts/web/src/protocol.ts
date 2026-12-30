@@ -224,7 +224,7 @@ export type Response = Lease &
     | { post: true; evt: number; rgba: ArrayBuffer }
     | {
         ready: true;
-        earshot?: { player: number; port: MessagePort };
+        earshot?: { player: number; editor: boolean; port: MessagePort };
         steps: number;
         reads: number;
         dtUnits: number;

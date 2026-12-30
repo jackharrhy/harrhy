@@ -17269,6 +17269,21 @@
   ],
   "rebacModels": {
     "models": {
+      "world": {
+        "room": {
+          "requested": { "kind": "direct" },
+          "owner": { "kind": "direct" },
+          "invited": { "kind": "direct" },
+          "editor": { "kind": "direct" },
+          "edit": {
+            "rules": [
+              { "relation": "owner", "kind": "computed" },
+              { "relation": "editor", "kind": "computed" }
+            ],
+            "kind": "union"
+          }
+        }
+      },
       "teacms": {
         "system": { "superadmin": { "kind": "direct" } },
         "site": {

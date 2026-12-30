@@ -23,6 +23,8 @@ Hosted_Room :: struct {
 Hosted_Seat :: struct {
 	code: string,
 	ticket: n.Digest,
+    pending_editor, editor: n.Digest,
+    renewed: time.Tick,
 	generation: u64,
 	issued: time.Tick,
 	guest, connected: bool,
@@ -82,16 +84,48 @@ matches_secret :: proc(a,b: string) -> bool {
 	return a != "" && len(a) == len(b) && crypto.compare_constant_time(transmute([]byte)a, transmute([]byte)b) == 1
 }
 
+// A browser grant only starts an edit lease. The trusted service must
+// recheck the signed session and durable room membership to keep it alive.
+editing :: proc(seat: ^Hosted_Seat) -> bool {
+    return seat.connected && seat.editor != {} && time.tick_since(seat.renewed) < GRANT_TTL
+}
+
 admit :: proc(data: rawptr, req: ws.Admission) -> (int,string) {
 	s := (^Authority)(data)
 	h := &s.hosted
 	if !matches_secret(req.service,h.service) || req.origin != h.origin || req.room != h.id { return 403,"" }
-	if req.build != h.build || req.protocol != fmt.tprintf("%d.%d",n.MAJOR,n.MINOR) { return 409,"" }
 	sync.mutex_lock(&s.lock)
 	defer sync.mutex_unlock(&s.lock)
 	if s.stopping || s.world.failed { return 503,"" }
 	player: u32
-	if req.code == "guest" {
+	editor: n.Digest
+    command, _, rest := strings.partition(req.code,".")
+    if command == "edit" || command == "renew" || command == "revoke" {
+        if command == "renew" {
+            index, _, tail := strings.partition(rest,".")
+            id, ok := strconv.parse_u64(index,10)
+            if !ok || id == 0 || id > u64(len(h.seats)) { return 403,"" }
+            player, rest = u32(id), tail
+        }
+        if len(rest) != 2*len(editor) { return 403,"" }
+        _, valid := hex.decode_into_buffer(transmute([]byte)rest, editor[:])
+        if !valid || editor == {} { return 403,"" }
+        if command == "revoke" {
+            for &seat in h.seats {
+                if seat.pending_editor == editor { seat.pending_editor = {}; seat.ticket = {} }
+                if seat.editor == editor { seat.editor = {} }
+            }
+            return 200,"{}"
+        }
+    }
+    if req.build != h.build || req.protocol != fmt.tprintf("%d.%d",n.MAJOR,n.MINOR) { return 409,"" }
+    if command == "renew" {
+        seat := &h.seats[player-1]
+        if !editing(seat) || seat.editor != editor { return 403,"" }
+        seat.renewed = time.tick_now()
+        return 200,"{}"
+    }
+    if req.code == "guest" || command == "edit" {
 		for seat, i in h.seats {
 			if !seat.guest || seat.connected { continue }
 			if seat.ticket != (n.Digest{}) && time.tick_since(seat.issued) < GRANT_TTL { continue }
@@ -110,7 +144,8 @@ admit :: proc(data: rawptr, req: ws.Admission) -> (int,string) {
 	seat := &h.seats[player-1]
 	ticket: n.Digest
 	crypto.rand_bytes(ticket[:])
-	seat.ticket = ticket
+	seat.pending_editor = editor
+    seat.ticket = ticket
 	seat.issued = time.tick_now()
 	seat.generation = s.world.members[player].generation
 	return 200,fmt.tprintf(`%s"player":%d,"ticket":"%s","certificate":"%s"}`,"{",player,string(hex.encode(ticket[:],context.temp_allocator)),string(hex.encode(h.certificate[:],context.temp_allocator)))
@@ -124,5 +159,8 @@ consume_grant :: proc(data: rawptr, player: u32, ticket: n.Digest) -> bool {
 	key := ticket
 	if seat.ticket == (n.Digest{}) || crypto.compare_constant_time(key[:],seat.ticket[:]) != 1 { return false }
 	seat.ticket = {}
-	return seat.generation == s.world.members[player].generation && time.tick_since(seat.issued) < GRANT_TTL
+	if seat.generation != s.world.members[player].generation || time.tick_since(seat.issued) >= GRANT_TTL { return false }
+    seat.editor, seat.pending_editor = seat.pending_editor, {}
+    seat.renewed = time.tick_now()
+    return true
 }

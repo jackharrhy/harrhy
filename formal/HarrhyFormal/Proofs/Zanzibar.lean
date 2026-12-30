@@ -2,6 +2,7 @@ import OrbitFormal.Semantics.Zanzibar
 import OrbitFormal.Proofs.Zanzibar
 import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.Lists
+import HarrhyFormal.Data.World
 import HarrhyFormal.Data.TeaCMS
 
 /-!
@@ -16,6 +17,18 @@ namespace HarrhyFormal.Proofs.Zanzibar
 open OrbitFormal
 open OrbitFormal.Semantics.Zanzibar
 open OrbitFormal.Proofs.Zanzibar
+
+theorem world_no_owner_escalation (tuples : List Tuple) (roomId did : String)
+    (hNoDirect : ∀ t ∈ tuples, ¬(t.objType = "room" ∧ t.objId = roomId ∧ t.rel = "owner")) :
+    ¬ Derives Data.World.worldModel tuples "room" roomId "owner" "did" did := by
+  intro h
+  cases h with
+  | step hlk hrw =>
+    simp [lookupRewrite, Data.World.worldModel] at hlk
+    subst hlk
+    cases hrw with
+    | directExact hmem => exact hNoDirect _ hmem ⟨rfl, rfl, rfl⟩
+    | directUserset hmem _ => exact hNoDirect _ hmem ⟨rfl, rfl, rfl⟩
 
 /-- Universal non-escalation (Harbour): for ANY tuple graph, no combination of
     `entity#admin`, `entity#moderator`, `parent`, or `system#manage_*` tuples can ever grant

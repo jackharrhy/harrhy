@@ -1,3 +1,9 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { createNodeSqlStorage } from "@harrhy/orbit";
+import { worldMembershipStore } from "../src/orbs/world-membership.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resolveHostTarget } from "../src/host-routing.ts";
@@ -83,4 +89,103 @@ test("a guest cannot choose a credential, origin or upstream", async (t) => {
   assert.equal(res.headers.get("cache-control"), "no-store");
   assert.equal(((await res.json()) as { guest: boolean }).guest, true);
   assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("World room access survives a cold start and stays scoped to the signed-in actor and room", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "world-membership-"));
+  const file = join(dir, "permissions.db");
+  const owner = "did:plc:operator",
+    artist = "did:plc:artist",
+    third = "did:plc:visitor";
+  const config = {
+    WORLD_WORKSHOP_OWNER_DID: owner,
+    WORLD_LOFT_OWNER_DID: third,
+  };
+  let db = new DatabaseSync(file);
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  function boot() {
+    db.close();
+    db = new DatabaseSync(file);
+    return worldMembershipStore(createNodeSqlStorage(db), config);
+  }
+  let rights = boot();
+  const pending = rights("workshop", artist, { action: "request" });
+  assert(pending?.requested && !pending.edit && !pending.owner);
+  assert.equal(rights("workshop", artist, { action: "accept" }), null);
+  assert.equal(
+    rights("workshop", artist, { action: "invite", subject: artist }),
+    null,
+  );
+  assert.equal(
+    rights("workshop", third, { action: "revoke", subject: owner }),
+    null,
+  );
+  assert.equal(rights("workshop", owner, { action: "leave" }), null);
+  assert(
+    rights("workshop", owner, { action: "invite", subject: artist })?.edit,
+  );
+  rights = boot();
+  const invited = rights("workshop", artist);
+  assert(invited?.invited && !invited.edit && !invited.requested);
+  assert.deepEqual(rights("workshop", third)?.members, []);
+  assert.equal(rights("workshop", third, { action: "accept" }), null);
+  assert.equal(rights("loft", artist, { action: "accept" }), null);
+  assert(rights("workshop", artist, { action: "accept" })?.edit);
+  rights = boot();
+  assert(rights("workshop", artist)?.edit);
+  assert(!rights("loft", artist)?.edit);
+  assert(!rights("loft", owner)?.edit);
+  assert.equal(
+    rights("workshop", artist, { action: "invite", subject: third }),
+    null,
+  );
+  assert.equal(
+    rights("workshop", artist, { action: "revoke", subject: owner }),
+    null,
+  );
+  assert.deepEqual(rights("workshop", owner)?.members, [
+    { id: artist, relation: "editor" },
+  ]);
+  assert(rights("workshop", owner, { action: "revoke", subject: artist }));
+  rights = boot();
+  assert(!rights("workshop", artist)?.edit);
+  assert.equal(rights("workshop", artist, { action: "accept" }), null);
+  config.WORLD_WORKSHOP_OWNER_DID = artist;
+  assert.equal(boot()("workshop", artist), null);
+});
+
+test("membership requires a same-origin World form and a Harrhy session", async () => {
+  const form = {
+    method: "POST",
+    body: new URLSearchParams({
+      action: "invite",
+      subject: "did:plc:artist",
+      room: "workshop",
+      actor: "did:plc:owner",
+    }),
+  };
+  const origin = "https://world.harrhy.localhost";
+  assert.equal((await run("world", "/membership", form)).status, 403);
+  assert.equal(
+    (
+      await run("world", "/membership", {
+        ...form,
+        headers: { origin: "https://other.harrhy.localhost" },
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await run("computer", "/membership", { ...form, headers: { origin } }))
+      .status,
+    403,
+  );
+  assert.equal(
+    (await run("world", "/membership", { ...form, headers: { origin } }))
+      .status,
+    401,
+  );
 });

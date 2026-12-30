@@ -12,7 +12,9 @@ export async function channel(file,url,path="/session") {
   if(!built) {
     const ssl=process.env.OPENSSL_ROOT || (process.platform==="darwin"?"/opt/homebrew/opt/openssl":"");
     execFileSync(process.env.COMPUTER_ODIN || "odin",["build","tools/verify/network/channel","-vet","-strict-style",
-      "-out:"+binary,...(ssl?["-extra-linker-flags:-fuse-ld=/usr/bin/ld -L"+ssl+"/lib"]:[])],{stdio:"inherit"});
+      "-out:"+binary,...(ssl?["-extra-linker-flags:"+(process.platform==="win32"?
+        '/LIBPATH:"'+ssl+'/lib" /NODEFAULTLIB:libcmt.lib msvcrt.lib ucrt.lib vcruntime.lib user32.lib':
+        (process.platform==="darwin"?"-fuse-ld=/usr/bin/ld ":"")+'-L"'+ssl+'/lib"')]:[])],{stdio:"inherit"});
     process.once("exit",()=>rmSync(binary,{force:true}));
     built=true;
   }
