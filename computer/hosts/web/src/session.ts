@@ -239,9 +239,10 @@ async function admission(room: string, build: string, reserve = false, renew?: n
 }
 
 function decodeGrant(raw: string) {
-  const { player, ticket, guest, portals, port, certificate } = JSON.parse(raw);
+  const { player, ticket, guest, portals, port, certificate, host = location.hostname } = JSON.parse(raw);
   assert(Number.isInteger(port) && port > 0 && port <= 65535 && /^[0-9a-f]{64}$/.test(certificate), "Invalid room endpoint");
-  return { invite: player + "." + ticket + "." + certificate, port, guest: guest !== false, portals: new Map<string,string>(Object.entries(portals)) };
+  assert(typeof host === "string" && /^[a-z0-9.-]+$/i.test(host), "Invalid room host");
+  return { host, invite: player + "." + ticket + "." + certificate, port, guest: guest !== false, portals: new Map<string,string>(Object.entries(portals)) };
 }
 
 // One reader and writer per connection. Wasm owns packet validation,
@@ -291,8 +292,8 @@ async function datagrams(
 
 export async function join(invite: string, cart: string, hostedRoom?: string, reservation?: string) {
   let guest = false, portals = new Map<string, string>();
-  let port = Number(location.port);
-  if (hostedRoom) ({ invite, guest, portals, port } = decodeGrant(reservation ?? await admission(hostedRoom, cart)));
+  let host = location.hostname, port = Number(location.port);
+  if (hostedRoom) ({ host, invite, guest, portals, port } = decodeGrant(reservation ?? await admission(hostedRoom, cart)));
   else assert(location.hostname === "127.0.0.1", "invalid local invitation");
   const match = /^([1-9][0-9]*)\.([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(invite);
   assert(match, "invalid invitation");
@@ -300,7 +301,7 @@ export async function join(invite: string, cart: string, hostedRoom?: string, re
   assert(Number.isSafeInteger(player) && player <= 0xffffffff, "invalid seat");
   const ticket = Uint8Array.from(match[2].match(/../g)!, (x) => parseInt(x, 16));
   const socket = await connectTransport(
-    "https://" + location.hostname + ":" + port + (hostedRoom ? "/room" : "/session"),
+    "https://" + host + ":" + port + (hostedRoom ? "/room" : "/session"),
     Uint8Array.from(match[3].match(/../g)!, (x) => parseInt(x, 16)),
   );
   const hello = await request(socket, JOIN, { player, ticket }).catch((error) => {
@@ -325,9 +326,11 @@ export async function join(invite: string, cart: string, hostedRoom?: string, re
     "missing entity generation");
   const voice = presence ? new MessageChannel() : undefined;
   let renewal: ReturnType<typeof setInterval> | undefined;
+  let notifyVisitor = guest;
   function visitor() {
     if (guest) return;
     guest = true;
+    notifyVisitor = true;
     clearInterval(renewal);
     core.visitor();
     voice?.port1.postMessage({ type: "visitor" });
@@ -404,6 +407,10 @@ export async function join(invite: string, cart: string, hostedRoom?: string, re
       edge = Number(core.play_edge());
       current = decodedReply(core);
       const inputs = await sessionInputs(socket, player, current, Boolean(core.play_mounts()));
+      if (notifyVisitor) {
+        inputs.push({ type: "vfs_mount", path: "mnt/net/visitor", bytes: Uint8Array.of(1) });
+        notifyVisitor = false;
+      }
       if (presence && (!tick || (next >= edge && performance.now() >= pollAt))) {
         if (requestedName) {
           const ticket = new TextEncoder().encode(requestedName);

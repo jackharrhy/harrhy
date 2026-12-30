@@ -31,7 +31,7 @@ intermission: Intermission
 // A shared game consumes one ordered input per frame. Publish before
 // presentation so even upload-only frames have a simulation result.
 Replication :: struct {
-    bound, journal, hosted: bool,
+    bound, journal, hosted, visitor: bool,
     control: proc(e: ^Input_Event),
     receive: proc(h: fe.Host) -> bool,
     publish: proc(r: draw.Ring) -> bool,
@@ -133,6 +133,15 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
     }
     sample_board(h)
     if replication.receive != nil && !replication.receive(h) { return .Invalid }
+    // Keep local review tools in sync with the session. Only the authority
+    // decides whether to accept a write. A new grant requires a fresh join.
+    if replication.journal && !replication.visitor {
+        if _,err := fe.file_size(h,"mnt/net/visitor"); err == .None {
+            replication.visitor = true
+            if review.composing { end_note() }
+            review.walking,review.pending = false,false
+        }
+    }
     scene.input(rx[:n], route_input) or_return
     submit_note(h)
     if intermission.visible { return intermission.draw(h, r) }

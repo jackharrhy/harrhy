@@ -60,8 +60,9 @@ loopback authorities, runs the Hub routes over local HTTPS and sends a synthetic
 microphone through the browser voice path. The browser uses WebTransport.
 Gameplay goes directly to the room authority. Only the local Hub development
 hosts are registered. The test signs two local accounts into Harrhy, requests
-an invitation, accepts it, saves a brush to a scratch copy of the map and
-checks live revocation. See [World room access](../games/world/README.md#room-access)
+an invitation, accepts it and saves a brush to a scratch copy of the map.
+It verifies a native visitor renders the same revision alongside both
+browsers and checks live revocation. See [World room access](../games/world/README.md#room-access)
 for the local configuration.
 Never expose the authority service secret to a page or put it in a URL.
 

@@ -16,12 +16,17 @@ const hub = {
   auth: { readSession: async () => null },
 } as unknown as HubContext;
 
-function run(app: "world" | "computer", path: string, init?: RequestInit) {
+function run(
+  app: "world" | "computer",
+  path: string,
+  init?: RequestInit,
+  context = hub,
+) {
   const url = new URL(path, "https://" + app + ".harrhy.localhost");
   return handleComputerRequest(app, {
     url,
     request: new Request(url, init),
-    hub,
+    hub: context,
   });
 }
 
@@ -87,8 +92,21 @@ test("a guest cannot choose a credential, origin or upstream", async (t) => {
   const res = await run("world", grant, { method, headers });
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("cache-control"), "no-store");
-  assert.equal(((await res.json()) as { guest: boolean }).guest, true);
-  assert.equal(fetch.mock.callCount(), 1);
+  const local = (await res.json()) as { guest: boolean; host: string };
+  assert.equal(local.guest, true);
+  assert.equal(local.host, "world.harrhy.localhost");
+  // The mock above also checks that the room secret stays on loopback.
+  const remote = await run(
+    "world",
+    grant,
+    { method, headers },
+    {
+      ...hub,
+      env: { ...hub.env, WORLD_QUIC_HOST: "192.0.2.5" },
+    },
+  );
+  assert.equal(((await remote.json()) as { host: string }).host, "192.0.2.5");
+  assert.equal(fetch.mock.callCount(), 2);
 });
 
 test("World room access survives a cold start and stays scoped to the signed-in actor and room", (t) => {

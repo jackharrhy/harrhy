@@ -5,6 +5,7 @@ import "controls"
 import "core:encoding/endian"
 import "core:encoding/hex"
 import "core:fmt"
+import "core:net"
 import "core:os"
 import "core:strconv"
 import "core:strings"
@@ -35,13 +36,31 @@ Client :: struct {
     payloads: [dynamic][]byte,
 }
 
+// Permit only canonical literals. No URL resolution or implicit DNS
+// lookup should change the interface we bind or the endpoint we dial.
+room_address :: proc(value: string) -> bool {
+    ip, ok := net.parse_ip4_address(value)
+    return ok && net.address_to_string(ip) == value
+}
+
 join :: proc(c: ^Client, invite: string, pin: n.Digest, announce:=true) -> string {
 	raw, err := os.read_entire_file(invite,context.temp_allocator)
 	if err != nil { return "cannot read seat file" }
-	prefix :: "http://127.0.0.1:"
-	url := strings.trim_space(string(raw))
-	if !strings.has_prefix(url,prefix) { return "expected a local Computer invitation" }
-	host, _, token := strings.partition(url[len(prefix):],"/#join=")
+    url := strings.trim_space(string(raw))
+    endpoint, _, token := strings.partition(url,"#join=")
+    scheme, _, address := strings.partition(endpoint,"://")
+    authority, _, path := strings.partition(address,"/")
+    ip, _, host := strings.partition(authority,":")
+    route: cstring = "/session"
+    switch {
+    case scheme=="http" && ip=="127.0.0.1" && path=="": // local invitation
+    case scheme=="https" && (path=="room" || path=="session") && room_address(ip):
+        if path=="room" {
+            route = "/room"
+            c.controls.guest = true
+        }
+    case: return "invalid Computer room endpoint"
+    }
 	id, _, secret := strings.partition(token,".")
     key, _, hash := strings.partition(secret,".")
 	port, valid := strconv.parse_uint(host,10)
@@ -58,7 +77,8 @@ join :: proc(c: ^Client, invite: string, pin: n.Digest, announce:=true) -> strin
     if !valid_hash || len(hash)!=2*len(expected) || q.fb_quic_certificate(cert,&actual[0])!=1 || actual!=expected {
         return "missing or mismatched room certificate"
     }
-    if !q.dial(&c.socket,i32(port),cert) {return "cannot connect to local game over QUIC"}
+    address_c := strings.clone_to_cstring(ip,context.temp_allocator)
+    if !q.dial(&c.socket,i32(port),cert,ip=address_c,path=route) {return "cannot connect to game over QUIC"}
 	response := q.request(&c.socket,request)
 	if response.status != .OK || response.kind != .Join || response.player != request.player {
 		return fmt.tprintf("join refused (%v)",response.status)
@@ -191,6 +211,7 @@ step :: proc(data:rawptr,guest:^w.Session,input:w.Input,cost:u64)->([]byte,strin
     if !replay { for event in input.events[c.received:] { queue(c,event) } }
     forecast_view(c,guest.dt,c.edge>next)
     guest.files["mnt/net/forecast"]=c.forecast[:]
+    if next==1 && c.controls.guest { guest.files["mnt/net/visitor"]=transmute([]byte)string("\x01") }
     if len(c.presence)>0 && (next==1 || next>=c.edge && time.tick_since(c.polled)>=250*time.Millisecond) {
         roster: u32
         for i:=u32(0); i<c.seats; {

@@ -441,14 +441,18 @@ serve :: proc(machine: ^w.Session, command: ^n.Input, seed, marker: u32, pin: n.
     defer delete(origin)
     ep:q.Endpoint
     hosted_origin:cstring
-    bind:cstring="127.0.0.1"
+    interface_ip := "127.0.0.1"
+    configured_ip := os.get_env("COMPUTER_QUIC_BIND",context.allocator)
+    defer delete(configured_ip)
     if s.hosted.id!="" {
-        if addr:=os.get_env("COMPUTER_QUIC_BIND",context.temp_allocator); addr!="" {
-            if addr!="0.0.0.0" && addr!="127.0.0.1" {return "invalid room bind address"}
-            if addr=="0.0.0.0" {bind="0.0.0.0"}
+        if addr:=configured_ip; addr!="" {
+            if !room_address(addr) {return "invalid room bind address"}
+            interface_ip = addr
         }
         hosted_origin=strings.clone_to_cstring(s.hosted.origin)
     }
+    bind := strings.clone_to_cstring(interface_ip)
+    defer delete(bind)
     defer if hosted_origin!=nil {delete(hosted_origin)}
     sync.mutex_lock(&s.lock)
     s.hosted.certificate=fingerprint
@@ -465,9 +469,13 @@ serve :: proc(machine: ^w.Session, command: ^n.Input, seed, marker: u32, pin: n.
     defer stop(&s)
 	when ODIN_OS != .Windows { listen_for_exit() }
 	if !pane { fmt.println("Computer local session",listener.origin,"tick",period) }
-	for &ticket,i in s.tickets {
-		file := fmt.tprintf("%s/seat-%d.invite",dir,i+1)
-		url := fmt.tprintf("%s/#join=%d.%s.%s",listener.origin,i+1,string(hex.encode(ticket[:],context.temp_allocator)),hash)
+    invite_origin := fmt.tprintf("%s/",listener.origin)
+    if interface_ip!="127.0.0.1" && interface_ip!="0.0.0.0" {
+        invite_origin = fmt.tprintf("https://%s:%d/session",interface_ip,listener.port)
+    }
+    for &ticket,i in s.tickets {
+        file := fmt.tprintf("%s/seat-%d.invite",dir,i+1)
+		url := fmt.tprintf("%s#join=%d.%s.%s",invite_origin,i+1,string(hex.encode(ticket[:],context.temp_allocator)),hash)
 		if os.write_entire_file(file,url,{.Read_User,.Write_User}) != nil { return "cannot write invite" }
         if pane {
             // The pane owns this server. Close its clock with the client pipe.

@@ -2,9 +2,15 @@
 // Run in apps/hub using node --import remix/node-tsx __tests__/world-smoke.ts PLAYER.
 import { spawn, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:https";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { once } from "node:events";
 import assert from "node:assert/strict";
@@ -49,6 +55,7 @@ const store = {
   },
 };
 const env = {
+  WORLD_QUIC_HOST: "127.0.0.1",
   WORLD_LOCAL_SECRET: secret,
   ORBIT_SESSION_SECRET: secret,
   ORBIT_DEV_LOCAL_PDS: "1",
@@ -61,6 +68,7 @@ let origin: string;
 declare global {
   interface Window {
     live: number;
+    revision: number;
     problem?: string;
     speech: number;
     bodies: number[][];
@@ -124,11 +132,12 @@ try {
   cpSync(resolve("../../games/world"), dir + "/project", { recursive: true });
   const mapFile = dir + "/project/data/maps/workshop/map.fmap";
   const original = readFileSync(mapFile, "utf8");
+  let workshopCertificate = "";
   for (const map of ["workshop", "loft"]) {
     const key = map === "workshop" ? "WORLD_LOCAL_PORT" : "WORLD_LOFT_PORT";
     const room = spawn(
       resolve(process.argv[2]),
-      ["serve", "--map", map, "--players", "2", "--quit-after", "9000"],
+      ["serve", "--map", map, "--players", "3", "--quit-after", "9000"],
       {
         stdio: ["ignore", "pipe", "inherit"],
         cwd: resolve("../../computer"),
@@ -140,15 +149,18 @@ try {
           COMPUTER_ROOM_ID: map,
           COMPUTER_PUBLIC_ORIGIN: origin,
           COMPUTER_ROOM_SECRET: secret,
-          COMPUTER_GUEST_SEATS: "2",
+          COMPUTER_GUEST_SEATS: "3",
         },
       },
     );
     rooms.push(room);
     for await (const line of createInterface({ input: room.stdout })) {
       const m = line.match(/local session http:\/\/127\.0\.0\.1:(\d+)/);
-      if (m) {
-        env[key] = m[1];
+      if (m) env[key] = m[1];
+      const invitation = line.match(/--join "([^"]+)"/)?.[1];
+      if (invitation) {
+        if (map === "workshop")
+          workshopCertificate = resolve(dirname(invitation), "room.crt");
         break;
       }
     }
@@ -207,6 +219,7 @@ try {
                   row.data.byteOffset,
                   row.data.byteLength,
                 );
+                window.revision = view.getUint32(20, true);
                 window.bodies = [56, 96].map((at) =>
                   [-4, 0, 4, 8].map((k) =>
                     Number(view.getFloat32(at + k, true).toFixed(2)),
@@ -260,7 +273,21 @@ try {
       pages.map(async ({ page, player }) => {
         const bodies = await page.evaluate(() => window.bodies);
         assert.equal(bodies.length, 2);
-        const key = Math.cos(bodies[player - 1][0]) < 0 ? "s" : "w";
+        // Choose the closest cardinal movement toward the portal. The
+        // side spawn faces across the workshop rather than along its axis.
+        const [yaw, x, , z] = bodies[player - 1];
+        const dx = (room === "loft" ? -3 : 0) - x;
+        const dz = (room === "loft" ? -5.4 : -4.4) - z;
+        const forward = -dx * Math.sin(yaw) - dz * Math.cos(yaw);
+        const right = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+        const key =
+          Math.abs(right) > Math.abs(forward)
+            ? right > 0
+              ? "d"
+              : "a"
+            : forward > 0
+              ? "w"
+              : "s";
         await page.keyboard.down(key);
         try {
           await page.waitForURL("**/play/?room=" + room, { timeout: 9000 });
@@ -325,10 +352,70 @@ try {
   await button(artist, "Accept invitation");
   const grant = artist.waitForResponse((r) => r.url().endsWith("/join/grant"));
   await artist.getByText("Edit workshop").click({ timeout: 4000 });
-  assert.equal((await (await grant).json()).guest, false);
+  const signed = await grant;
+  assert.equal((await signed.json()).guest, false);
   await artist.waitForFunction(() => window.live >= 10, null, {
     timeout: 10000,
   });
+  // A third participant joins through the same Hub as the two browsers.
+  // Use a clean cookie jar. Sharing the artist's context would grant edits.
+  const anonymous = await browser.newContext({ ignoreHTTPSErrors: true });
+  const headers = signed.request().headers();
+  const res = await anonymous.request.post(origin + "/join/grant", {
+    headers: {
+      Origin: origin,
+      "X-Room": "workshop",
+      "X-Build": headers["x-build"],
+      "X-Protocol": headers["x-protocol"],
+      "X-Travel": "join",
+    },
+  });
+  assert.equal(res.status(), 200);
+  const { guest, host, port, player, ticket, certificate } = await res.json();
+  assert.equal(guest, true);
+  assert.equal(host, env.WORLD_QUIC_HOST);
+  assert.equal(port, Number(env.WORLD_LOCAL_PORT));
+  cpSync(workshopCertificate, dir + "/room.crt");
+  const invite = dir + "/visitor.invite";
+  writeFileSync(
+    invite,
+    `https://${host}:${port}/room#join=${player}.${ticket}.${certificate}`,
+    {
+      mode: 0o600,
+    },
+  );
+  const observer = spawn(
+    resolve(process.argv[2]),
+    [
+      "play",
+      "--join",
+      invite,
+      "--headless",
+      "--resolution",
+      "640x400",
+      "--capture-at",
+      "420=" + dir + "/edited.bgra",
+      "--quit-after",
+      "1500",
+    ],
+    {
+      cwd: resolve("../../computer"),
+      stdio: ["ignore", "pipe", "inherit"],
+      env: {
+        ...process.env,
+        COMPUTER_PROJECT_DIR: dir + "/project",
+        COMPUTER_ENGINE_DIR: resolve("../../computer/engine"),
+        COMPUTER_DATA_DIR: dir + "/observer",
+      },
+    },
+  );
+  rooms.push(observer);
+  let receipt = "";
+  observer.stdout.on("data", (chunk) => {
+    receipt += chunk;
+  });
+  await artist.getByText(/3 here/).waitFor({ timeout: 10000 });
+  const initialRevision = await artist.evaluate(() => window.revision);
   await artist.keyboard.press("Shift+e");
   await artist.keyboard.press("Shift+ArrowUp");
   await artist.waitForFunction(
@@ -354,6 +441,14 @@ try {
       { timeout: 15000 },
     );
   assert.equal((await nextRenew()).status(), 204);
+  const revision = await artist.evaluate(() => window.revision);
+  assert(revision > initialRevision);
+  assert(
+    receipt.includes("revision " + revision + " presence [1, 1, 1]"),
+    receipt,
+  );
+  assert.equal(readFileSync(dir + "/edited.bgra").length, 640 * 400 * 4);
+  console.log("Native visitor rendered the browser edit at revision", revision);
   await owner.reload();
   await button(owner, "Revoke access");
   const saved = readFileSync(mapFile, "utf8");
@@ -367,6 +462,8 @@ try {
     { timeout: 4000 },
   );
   assert.equal(await artist.evaluate(() => window.problem), undefined);
+  assert.equal(await artist.evaluate(() => window.revision), revision);
+  await artist.getByText(/3 here/).waitFor({ timeout: 3000 });
   assert(
     readFileSync(mapFile, "utf8") === saved,
     "revoked editor changed the map",

@@ -15,6 +15,7 @@ export interface HubEnv extends HubOrbBindings, HubBucketBindings {
   WORLD_LOCAL_PORT?: string;
   WORLD_LOFT_PORT?: string;
   WORLD_LOCAL_SECRET?: string;
+  WORLD_QUIC_HOST?: string;
   WORLD_WORKSHOP_OWNER_DID?: string;
   WORLD_LOFT_OWNER_DID?: string;
   NODE_ENV?: string;

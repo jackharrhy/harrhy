@@ -239,7 +239,7 @@ route_input :: proc(e: ^Input_Event, rx: [^]u8) {
     if e.tag==.Text && studio_packet(rx[e.off:e.off+e.len]) { return }
     if e.tag==.Text && bind_face(rx[e.off:e.off+e.len]) { return }
     if replication.journal {
-        if e.tag==.Key || e.tag==.Text || review.composing {
+        if !replication.visitor && (e.tag==.Key || e.tag==.Text || review.composing) {
             if replication.switch_view!=nil { replication.switch_view() }
             consumed:=note_input(e,rx)
             if replication.switch_view!=nil { replication.switch_view() }

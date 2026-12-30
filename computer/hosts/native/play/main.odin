@@ -455,7 +455,7 @@ run :: proc(o: Options) -> string {
 			for shot<len(o.captures) && elapsed>=o.captures[shot].tick {
 				p.poll(app.host,2)
 				if why:=capture_output(app,o.size,o.captures[shot].file); why!="" { return why }
-				fmt.println("capture",o.captures[shot].file,"tick",guest.tick,"live",elapsed,"revision",client.document_revision)
+				fmt.println("capture",o.captures[shot].file,"tick",guest.tick,"live",elapsed,"revision",client.document_revision,"presence",client.presence)
 				shot+=1
 			}
 		}

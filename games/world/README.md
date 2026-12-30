@@ -60,7 +60,7 @@ Set the following in the server and Hub development environments.
 | --- | --- | --- |
 | COMPUTER_ROOM_ID | WORLD_LOCAL_PORT or WORLD_LOFT_PORT | Run one authority per map with ID `workshop` or `loft`. Give Hub the matching printed loopback port. Workshop supplies the shared build. |
 | COMPUTER_PUBLIC_ORIGIN | | Exact HTTPS origin of the local World site including port |
-| COMPUTER_QUIC_BIND | | `127.0.0.1` for local testing |
+| COMPUTER_QUIC_BIND | WORLD_QUIC_HOST | Leave both unset for local testing. For a private network, set both to the authority machine's reachable IPv4 address. |
 | COMPUTER_ROOM_SECRET | WORLD_LOCAL_SECRET | Same private random value for both servers and Hub, at least 32 characters |
 | COMPUTER_GUEST_SEATS | | Number of connections available to the website, including signed-in editors. Set equal to `--players` for an entirely web-accessible room. |
 | | WORLD_WORKSHOP_OWNER_DID or WORLD_LOFT_OWNER_DID | The intended owner's account ID, shown after sign-in on World |
@@ -75,3 +75,26 @@ invalidates outstanding and active editor grants. If the authority cannot
 be reached, leases expire after 30 seconds without renewal. Rejoin to
 restore editing after a failed renewal. Keep the service secret and
 separate native invitation files private.
+
+### One room across machines
+
+Run one authority with `--players 3` and `COMPUTER_GUEST_SEATS=3` for
+three Hub admissions. Only the game's QUIC listener binds to the chosen
+interface. Hub fetches assets and issues grants through the authority's
+loopback HTTP port. Run Hub beside it or forward that port to the same
+loopback port on the Hub machine. Each client must be able to reach the
+authority directly over UDP on that port.
+
+Browser players join from World as usual. A native visitor using the
+same build can consume a fresh guest response from Hub's `/join/grant`.
+Write the following line with the returned values to a private invitation
+file next to the authority's public `room.crt`, then use `player play --join FILE`.
+
+```text
+https://HOST:PORT/room#join=PLAYER.TICKET.CERTIFICATE
+```
+
+Each ticket is single-use. Never copy a private key, server secret or
+account cookie to a visitor. Use a signed-in browser for editing and
+lease renewal. The server's printed `/session` files are separate
+operator invitations and should stay with the operator.

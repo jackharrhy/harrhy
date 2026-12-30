@@ -344,6 +344,9 @@ export function handleComputerRequest(
             ticket,
             certificate,
             guest: !subject,
+            // Only the pinned game connection leaves the Hub. Admissions
+            // and bundle reads always use the loopback service above.
+            host: hub.env.WORLD_QUIC_HOST || url.hostname,
             port: destination,
             portals: valid(ports.loft)
               ? { loft: "loft", workshop: "workshop" }
