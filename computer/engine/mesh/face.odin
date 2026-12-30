@@ -164,8 +164,22 @@ triangle :: proc(dst: []byte, a,b,c: u32, flip: bool = false) {
 }
 
 @(private)
-emit_vertex :: proc(dst: []byte, v, normal: Point, f: Face, u, w: int, scene: irradiance.View,
-                    samples: []irradiance.Sample, idx: int) {
+// Without occluders, directional lights and the ambient term depend only
+// on the normal. A flat, unpainted face can reuse one packed light sample.
+uniform_light :: proc(f: Face, scene: irradiance.View, out: Buffers, bent: bool) -> bool {
+	if bent || len(out.vertices) == 0 || len(out.samples) > 0 || len(f.stamps) > 0 || len(scene.nodes) > 0 {
+		return false
+	}
+	for lamp in scene.lamps {
+		if irradiance.light(lamp).range != 0 { return false }
+	}
+	return true
+}
+
+@(private)
+emit_vertex :: proc(out: Buffers, v, normal: Point, f: Face, u, w: int, scene: irradiance.View,
+                    uniform: bool, idx: int) {
+	dst := out.vertices[36*idx:][:36]
 	put_point(dst,v)
 	put_point(dst[12:],normal)
 	if f.has_uv && f.scale >= 0 {
@@ -175,7 +189,14 @@ emit_vertex :: proc(dst: []byte, v, normal: Point, f: Face, u, w: int, scene: ir
 		put_float(dst[24:],f32(f.scale if f.scale < 0 else v[u]*f.scale))
 		put_float(dst[28:],f32(0 if f.scale < 0 else v[w]*f.scale))
 	}
+	if uniform && idx > 0 {
+		// A finish packs its brush tint and light direction in both UV words.
+		start := 24 if f.slot > 0 else 32
+		copy(dst[start:],out.vertices[start:36])
+		return
+	}
 	rgb := painted(v,f.paint,f.stamps)
+	samples := out.samples
 	if len(samples) > 0 {
 		samples[idx] = {v.x,v.y,v.z,normal.x,normal.y,normal.z,rgb.x,rgb.y,rgb.z,f64(f.slot),f.emission}
 	} else {
@@ -194,6 +215,7 @@ face :: proc(f: Face, scene: irradiance.View, first: u32, out: Buffers = {}) -> 
 	}
 	u := 2 if abs(n.y) <= 0.65 && abs(n.x) > abs(n.z) else 0
 	w := 2 if abs(n.y) > 0.65 else 1
+	uniform := uniform_light(f,scene,out,bent)
 	contact_count := u32(collide(out.contacts,p,n)/48)
 
 	// Un-subdivided fast path.
@@ -201,7 +223,7 @@ face :: proc(f: Face, scene: irradiance.View, first: u32, out: Buffers = {}) -> 
 		nv, ni := len(p), 3*(len(p)-2)
 		if len(out.vertices) == 0 { return {u32(nv),u32(ni),contact_count} }
 		for i in 0..<nv {
-			emit_vertex(out.vertices[36*i:][:36], p[i], f.corners[i] if bent else n, f, u, w, scene, out.samples, i)
+			emit_vertex(out, p[i], f.corners[i] if bent else n, f, u, w, scene, uniform, i)
 		}
 		flip := la.dot(la.cross(p[1]-p[0],p[2]-p[0]),n) < 0
 		for i in 2..<u32(len(p)) { triangle(out.indices[12*(i-2):],first,first+i-1,first+i,flip) }
@@ -258,7 +280,7 @@ face :: proc(f: Face, scene: irradiance.View, first: u32, out: Buffers = {}) -> 
 					dl := la.length(blend)
 					if dl > 1e-7 { normal = blend/dl }
 				}
-				emit_vertex(out.vertices[36*idx:][:36], v, normal, f, u, w, scene, out.samples, idx)
+				emit_vertex(out, v, normal, f, u, w, scene, uniform, idx)
 			}
 		}
 		// Compute winding flip against authored normal using cell axes.
@@ -284,7 +306,7 @@ face :: proc(f: Face, scene: irradiance.View, first: u32, out: Buffers = {}) -> 
 		nv, ni := len(p), 3*(len(p)-2)
 		if len(out.vertices) == 0 { return {u32(nv),u32(ni),contact_count} }
 		for i in 0..<nv {
-			emit_vertex(out.vertices[36*i:][:36], p[i], f.corners[i] if bent else n, f, u, w, scene, out.samples, i)
+			emit_vertex(out, p[i], f.corners[i] if bent else n, f, u, w, scene, uniform, i)
 		}
 		flip := la.dot(la.cross(p[1]-p[0],p[2]-p[0]),n) < 0
 		for i in 2..<u32(len(p)) { triangle(out.indices[12*(i-2):],first,first+i-1,first+i,flip) }
@@ -320,7 +342,7 @@ face :: proc(f: Face, scene: irradiance.View, first: u32, out: Buffers = {}) -> 
 					id = u32(total_v)
 					weld[key] = id
 					if writing {
-						emit_vertex(out.vertices[36*total_v:][:36], vp, cell_buf[k].n, f, u, w, scene, out.samples, total_v)
+						emit_vertex(out, vp, cell_buf[k].n, f, u, w, scene, false, total_v)
 					}
 					total_v += 1
 				}

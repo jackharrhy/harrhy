@@ -1,0 +1,61 @@
+// Run from computer/ after building target/tools/bake. No renderer or device.
+import { execFileSync } from "node:child_process";
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { resolve } from "node:path";
+import assert from "node:assert/strict";
+
+const stage = mkdtempSync(resolve("target/csg-"));
+const world = resolve(stage, "world");
+const cart = resolve(stage, "cart");
+const object = resolve(stage, "replay.o");
+const exe = resolve(stage, "replay");
+const run = (cmd: string, args: string[]) =>
+  execFileSync(cmd, args, { stdio: ["ignore", 2, 2] });
+
+try {
+  cpSync("../games/world", world, { recursive: true });
+  const map = resolve(world, "data/maps/workshop/map.fmap");
+  const text = readFileSync(map, "utf8");
+  assert(!/\bid\s*=\s*203\b/.test(text));
+  const edited = text.replace(
+    /brushes\s*=\s*\[/,
+    (m) =>
+      m +
+      '\n        { id = 203 kind = "box" csg = "sub" mat = "csg_sub" min = vec3(-0.38,0.6,-1) max = vec3(0.38,1.1,-0.3) }',
+  );
+  assert.notEqual(text, edited);
+  writeFileSync(map, edited);
+  run("target/tools/bake", [world, cart]);
+  run(process.env.COMPUTER_ODIN ?? "odin", [
+    "build",
+    "tools/verify/csg",
+    "-collection:engine=engine",
+    "-collection:shared=shared",
+    "-collection:computer=sdk/odin",
+    "-collection:direct=" + stage,
+    "-build-mode:obj",
+    "-use-single-module",
+    "-o:speed",
+    "-out:" + object,
+  ]);
+  run("clang", [
+    "-O2",
+    "-ffp-contract=off",
+    "-Wl,-dead_strip",
+    "-DFB_NO_LINKED_ROOT",
+    "-Isdk",
+    object,
+    "hosts/native/odin/linked/bridge.c",
+    "-o",
+    exe,
+  ]);
+  execFileSync(exe, [resolve(cart, "assets/workshop.fbr")], { stdio: "inherit" });
+} finally {
+  rmSync(stage, { recursive: true, force: true });
+}

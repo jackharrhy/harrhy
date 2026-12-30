@@ -5,6 +5,7 @@ package simulation
 import cfg "direct:cart/config"
 
 import "core:slice"
+import "engine:archive"
 import "engine:csg"
 import "engine:irradiance"
 import "engine:mesh"
@@ -119,7 +120,7 @@ cut_surface :: proc(b: ^Cut_Brush, part: ^Cut_Part, cells, normals: []f64,
     if bytes > u32(len(packets)) || size.faces > u32(len(contacts)/48) { return false }
     part.packet, part.contacts = packets[:bytes], contacts[:48*size.faces]
     p := raw_data(part.packet)
-    put_word(p,0,b.mesh+1)
+    put_word(p,0,archive.mesh_id(int(b.mesh)+1))
     put_word(p,4,size.vertices)
     put_word(p,8,size.indices)
     written := cut_pass(b,cells,normals,part) or_return
@@ -189,10 +190,21 @@ publish_cuts :: proc() -> bool {
         face_count = m.original_faces
         for &b,i in cut_brushes {
             if b.room != room { continue }
-            if dirty[i] { live_room.dirty[b.mesh] = 1 }
             mesh := &live_room.meshes[b.mesh]
-            mesh^ = m.baked[i]
             part := &back.parts[i]
+            if dirty[i] {
+                live_room.dirty[b.mesh] = 1
+                mesh^ = m.baked[i]
+                // A live packet has vertex lighting and no trailing baked charts.
+                // Other receivers keep their bindings until the relight pass.
+                if part.active {
+                    mesh.image_bytes, mesh.image_dirty = 0, 0
+                    mesh.has_bounds = false
+                }
+                changed, rad_pending, rad_geometry = true, true, true
+                spill_dirty, coat_dirty, coat_geometry.valid = true, true, false
+                live_room.pending_visibility = max_draws
+            }
             if part.active {
                 mesh.packet, mesh.n = raw_data(part.packet), u32(len(part.packet))
                 face_count += cut_faces(faces[face_count:],part.contacts)
