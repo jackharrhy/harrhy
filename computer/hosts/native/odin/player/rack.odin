@@ -21,7 +21,7 @@ Rack :: struct {
     phase:f64,
     peak:f32,
     focus: u32,
-    reports:[dynamic][4]u32le,
+    reports:[dynamic]byte,
 }
 
 close_rack :: proc(r:^Rack) {
@@ -91,11 +91,15 @@ update_patch :: proc(d:^Desktop,elapsed_ms:f64=0) -> string {
         }
         if s.pins&(1<<21)!=0 && n.words[0]&256!=0 { armed=true }
         if d.canvas.board!=0 {
-            append(&r.reports,[4]u32le{u32le(n.port),u32le(n.epoch),u32le(n.words[0]>>8&1),u32le(n.words[1])})
+            asset:=d.panes[i].asset_snapshot
+            meta:=[6]u32le{u32le(n.port),u32le(n.epoch),u32le(n.words[0]>>8&1),u32le(n.words[1]),u32le(n.words[4]),u32le(len(asset))}
+            head:=transmute([24]byte)meta
+            append(&r.reports,..head[:])
+            append(&r.reports,..asset)
         }
         append(&r.nodes,n)
     }
-    if d.canvas.board!=0 { d.root.guest.files["mnt/pin/panels"]=slice.reinterpret([]byte,r.reports[:]) }
+    if d.canvas.board!=0 { d.root.guest.files["mnt/pin/panels"]=r.reports[:] }
     for link in d.links {
         if !pins.audio_output(link.src_pin) || link.dst_pin%16!=pins.SPEAKER { continue }
         src,dst:=d.slots[link.src_port],d.slots[link.dst_port]

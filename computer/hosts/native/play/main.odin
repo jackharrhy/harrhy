@@ -512,7 +512,12 @@ run :: proc(o: Options) -> string {
 		if o.headless && d.canvas.board!=0 {
             fmt.println("projected PCM peak",d.rack.peak)
             for node in d.rack.nodes {
-                fmt.println("panel",d.display.apps[d.slots[node.port].app].info.id,"playing",node.words[0]&256!=0)
+                id:=d.display.apps[d.slots[node.port].app].info.id
+                fmt.println("panel",id,"playing",node.words[0]&256!=0)
+                if asset:=d.panes[node.port].asset_snapshot; len(asset)>0 {
+                    hash:=a.digest(asset)
+                    fmt.println("panel",id,"checkpoint",len(asset),string(hex.encode(hash[:],context.temp_allocator)))
+                }
             }
         }
         if d.canvas.layout.x != 0 { fmt.println("projection",d.frame.pixels.x,d.frame.pixels.y,"layout",d.canvas.layout.x,d.canvas.layout.y,"density",d.frame.dpr) }

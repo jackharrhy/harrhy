@@ -33,6 +33,7 @@ fe_cart_parameter :: proc "c"(schema,index:u32) -> u32 {
     case 1: return audio.instruction(p.controls,1)
     case 2: return revision
     case 3: return resume_phase
+    case 4: return authored
     }
     return 0
 }
@@ -50,7 +51,7 @@ fe_cart_tick :: proc "c"(h:fe.Host,rx:[^]u8,n:u32,tx:[^]u8,cap:u32) -> i32 {
 
 frame :: proc "contextless"(h:fe.Host,rx:[^]u8,n,dt:u32,r:draw.Ring) -> fe.Error {
     context=fe.guest_context()
-    return panel.frame(&p,h,rx,n,r,press,paint,refresh,gesture)
+    return panel.frame(&p,h,rx,n,r,press,paint,refresh,gesture,apply_asset)
 }
 
 refresh :: proc(h:fe.Host) {

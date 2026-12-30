@@ -22,7 +22,7 @@ Buffer :: struct {
 @(private, default_calling_convention="c")
 foreign codec {
     fe_marshal_array :: proc(out: Buffer, stride, count: u32, fields: [^]Field, n: u32) -> i32 ---
-    fe_marshal_validate :: proc(slab: Buffer) -> i32 ---
+    fe_marshal_validate_bytes :: proc(p:[^]u8, n:u32) -> i32 ---
     fb_libc_time_units_300 :: proc() -> u64 ---
     fe_wasm_restore_clock :: proc(t: u64) -> i32 ---
 }
@@ -31,7 +31,7 @@ INVALID :: i32(fe.Error.Invalid)
 
 valid :: proc(slab: []u8) -> bool {
     return len(slab) > 0 && u64(len(slab)) <= u64(max(u32)) &&
-           fe_marshal_validate({raw_data(slab),u32(len(slab))}) == 0
+           fe_marshal_validate_bytes(raw_data(slab),u32(len(slab))) == 0
 }
 
 clock :: proc "contextless" () -> u64 {
@@ -64,7 +64,7 @@ load :: proc "contextless" (host: fe.Host, fields: ^[$N]Field, payload: ^[$M]u8)
     slab, expected: [SIZE]u8
     data, err := fe.read_file(host, "/mnt/resume/state.fgs1", slab[:])
     if err == .Not_Found { return 0 }
-    if err != nil || len(data) != SIZE || fe_marshal_validate({raw_data(data), SIZE}) != 0 { return INVALID }
+    if err != nil || len(data) != SIZE || fe_marshal_validate_bytes(raw_data(data), SIZE) != 0 { return INVALID }
     if fe_marshal_array({raw_data(expected[:]), SIZE}, M, 1, raw_data(fields[:]), N) != SIZE {
         return INVALID
     }

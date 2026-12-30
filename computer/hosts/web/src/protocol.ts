@@ -339,3 +339,6 @@ export function catalogEvents(appCatalog: App[]) {
   }
   return events;
 }
+
+// Local desktop event, addressed to a live pane generation.
+export const RESTORE_ASSET = 0x31415343;

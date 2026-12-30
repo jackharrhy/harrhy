@@ -113,8 +113,12 @@ static int handles(const layout_t *s) {
 }
 
 fb_i32 fe_marshal_validate(fe_bytes_t bytes) {
+    return fe_marshal_validate_bytes(bytes.p, bytes.n);
+}
+
+fb_i32 fe_marshal_validate_bytes(const fb_u8 *p, fb_u32 n) {
     layout_t s;
-    return parse(&s, bytes.p, bytes.n, 0) && handles(&s) ? FE_OK : FE_ERR_INVALID;
+    return parse(&s, p, n, 0) && handles(&s) ? FE_OK : FE_ERR_INVALID;
 }
 
 /* Each slot has one row program of (opcode, src, dst, bytes) words.

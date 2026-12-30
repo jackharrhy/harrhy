@@ -142,7 +142,11 @@ the native peer's main picture, outside the inset. It then routes the
 second camera directly, restores DataMosh and checks that the trace
 disappears on native while the CRT inset stays wired. It also checks the
 shared note, the native audio peak and the browser worklet with playback
-muted. The room must never request a hardware camera. The PNG captures
+muted. Chrome adds a seventh point to Sweep. The test compares the
+cartridge checkpoint with the native peer, leaves Desk lens wired into
+East throw, restarts the authority with the same data and joins with
+fresh profiles. It checks the saved cable in Chrome and compares the
+edited checkpoint on both clients. The room must never request a hardware camera. The PNG captures
 include the initial patch, the rewired desk, the wall and the projected
 image after turning right. The peer file is 1600 × 900 BGRA8. The two
 viewers render independently, so their animations can be out of phase.

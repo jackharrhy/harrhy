@@ -76,6 +76,10 @@ apply_pane :: proc(c:canvas.Change) {
 apply_field :: proc(c:canvas.Change) {
     i:=u32(c.node)
     switch c.kind {
+    case canvas.ASSET:
+        if at:=pane_at(i);at!=NO_WINDOW && extend(&shared.panels,len(wins)) {
+            shared.panels[at].restore=true
+        }
     case canvas.PANEL:
         if at:=pane_at(i);at!=NO_WINDOW && extend(&shared.panels,len(wins)) && u32(c.property)==shared.panes[at].app {
             shared.panels[at].target=c

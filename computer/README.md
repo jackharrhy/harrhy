@@ -223,6 +223,10 @@ Sweep feeds Delay, Prism, Oscilloscope and Speakers. Prism also feeds
 CRT, which supplies the inset. Press **Play** on Sweep and step back with
 **Escape**. Look above the cabinets on the curved wall to the right.
 Repatch the cyan image leads to change what the projector shows.
+Click inside Sweep to add or remove points, or drag to move them.
+Releasing a point sends the whole pattern to the room as one edit.
+The last accepted pattern wins when two people change points together.
+Playback phase stays local to each viewer.
 
 The game declares its lenses, throw and monitor speaker in
 [the World program](../games/world/program/entry.odin). Their positions

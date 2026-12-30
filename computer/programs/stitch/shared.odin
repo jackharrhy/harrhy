@@ -29,7 +29,7 @@ Canvas_Session :: struct {
     tracing: bool,
     panes: []Pane_Record,
     panels: []Panel_Control,
-    reports: []byte,
+    reports,asset: []byte,
     sequence:u32,
     defaults,links: []canvas.Change,
     linked:int,

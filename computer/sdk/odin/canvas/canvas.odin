@@ -23,6 +23,10 @@ ORIGIN :: 13
 PROPERTY :: 14
 // Cart-owned DSP1 panel state. No keyboard, camera, file or device actions.
 PANEL :: 15
+// A cart-owned FGS1 document, one field per eight bytes. Property zero
+// holds the app key and exact length. Shortening it retires older tail rows.
+ASSET :: 16
+RESTORE_ASSET :: 0x31415343 // CSA1, local handle + epoch + FGS1
 
 // A sticky belongs to (creating seat, serial). Content chunks use the
 // same creator and a consecutive range of properties within the note.
@@ -60,6 +64,7 @@ valid :: proc(c:Change) -> bool {
     case PANEL:
         return c.node!=0 && c.property!=0 && c.x<=1 && c.y>>24==0 &&
             (c.y&255)<=100 && (c.y>>8&255)<=100 && (c.y>>16&255)<=100
+    case ASSET: return c.node!=0 && (c.property!=0 || c.x!=0 && c.y>0 && c.y<=u32le(max(i32)-16))
     case PROPERTY: return c.property!=0
     case PARAMETER: return c.x<=255 && c.y==0
     case BOUNDS:
@@ -120,4 +125,32 @@ socket_at :: proc(data:[]byte,index:int) -> Socket {
     bytes:[size_of(Socket)]byte
     copy(bytes[:],data[index*size_of(Socket):])
     return transmute(Socket)bytes
+}
+
+// A live edit replaces one complete asset. Journal compaction can retain
+// individual changed fields, so this check belongs at gesture admission.
+asset_size :: proc(header:Change, available:int) -> int {
+    if header.kind!=ASSET || header.property!=0 || !valid(header) ||
+       (u64(header.y)+7)/8>u64(available) {return 0}
+    return int(header.y)
+}
+
+asset_row :: proc(header:Change, index:int, bytes:[]byte) -> Change {
+    raw:[8]byte
+    copy(raw[:],bytes[8*index:])
+    words:=transmute([2]u32le)raw
+    return {header.board,ASSET,header.node,u32le(index+1),words.x,words.y}
+}
+
+read_asset :: proc(rows:[]byte, dst:[]byte) -> bool {
+    if len(rows)<size_of(Change) {return false}
+    header:=record(rows)
+    if len(dst)==0 || asset_size(header,len(rows)/size_of(Change)-1)!=len(dst) {return false}
+    for i:=0;i*8<len(dst);i+=1 {
+        row:=record(rows[(i+1)*size_of(Change):])
+        if row.kind!=ASSET || row.node!=header.node || row.board!=header.board || row.property!=u32le(i+1) {return false}
+        raw:=transmute([8]byte)([2]u32le{row.x,row.y})
+        copy(dst[i*8:],raw[:])
+    }
+    return true
 }

@@ -43,7 +43,24 @@ send_changes :: proc(app:^Player,tx:[]byte) -> string {
     // The validator removes pane controls from the submitted TX. Only
     // committed effect spans refer to the compacted payload.
     for ev in app.desktop.root.stream.submission.effects {
-        if ev.kind!=.Event || ev.resource!=app.desktop.canvas.board {continue}
+        if ev.kind!=.Event {continue}
+        if ev.id==canvas.RESTORE_ASSET {
+            body:=tx[ev.data.offset:][:ev.data.count]
+            if len(body)<=4 || !state_valid(body[4:]) {continue}
+            epoch:=le.unchecked_get_u32le(body)
+            for slot,i in app.desktop.slots {
+                if slot.handle!=ev.resource || slot.epoch!=epoch {continue}
+                pane:=&app.desktop.panes[i]
+                if pane.guest==nil || pane.asset_snapshot==nil {continue}
+                resize(&pane.restore_asset,len(body)-4)
+                copy(pane.restore_asset[:],body[4:])
+                pane.guest.files["mnt/pin/shared.fgs1"]=pane.restore_asset[:]
+                append(&pane.controls.events,w.Event(w.Open_Route("/panel/state")))
+                break
+            }
+            continue
+        }
+        if ev.resource!=app.desktop.canvas.board {continue}
         if ev.id!=canvas.PROPOSE && ev.id!=canvas.WRITE {continue}
         data:=tx[ev.data.offset:][:ev.data.count]
         serial,body,ok:=projection.proposal(ev.id,ev.resource,data)

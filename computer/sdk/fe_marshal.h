@@ -19,6 +19,7 @@
 typedef struct { const fb_u8 *p; fb_u32 n; } fe_bytes_t;
 typedef struct { fb_u8 *p; fb_u32 n; } fe_buffer_t;
 fb_i32 fe_marshal_validate(fe_bytes_t slab);
+fb_i32 fe_marshal_validate_bytes(const fb_u8 *p, fb_u32 n);
 /* Output must be separate from the inputs. A null output measures the plan. */
 fb_i32 fe_marshal_compile(fe_bytes_t src, fe_bytes_t layout, fe_buffer_t plan);
 /* Plan at offset zero, then two disjoint slab spans. All failures precede writes. */

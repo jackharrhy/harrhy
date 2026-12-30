@@ -1,5 +1,6 @@
 // From computer, run node tools/verify/network/workstation.mjs target/workshop/native/player [--browser]
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import {
@@ -59,22 +60,28 @@ try {
   );
   assert.equal(seat, 3);
   writeFileSync(map, fixture);
-  const server = launch("server", [
-    "serve",
-    "--map",
-    "workshop",
-    "--players",
-    "2",
-  ]);
-  const invitations = [];
-  for await (const line of createInterface({ input: server.stdout })) {
-    const file = line.match(/--join "([^"]+)"/)?.[1];
-    if (file) invitations.push(file);
-    if (invitations.length === 2) break;
+  async function startRoom() {
+    const server = launch("server", [
+      "serve",
+      "--map",
+      "workshop",
+      "--players",
+      "2",
+    ]);
+    const invitations = [];
+    for await (const line of createInterface({ input: server.stdout })) {
+      const file = line.match(/--join "([^"]+)"/)?.[1];
+      if (file) invitations.push(file);
+      if (invitations.length === 2) break;
+    }
+    assert.equal(invitations.length, 2);
+    return { server, invitations };
   }
-  assert.equal(invitations.length, 2);
-  let page;
-  if (mixed) {
+  const { server, invitations } = await startRoom();
+  let editHash;
+  const hash = (bytes) =>
+    createHash("sha256").update(Buffer.from(bytes)).digest("hex");
+  async function connectBrowser(invitations) {
     const { chromium } =
       await import("../../../hosts/web/node_modules/playwright-core/index.mjs");
     browser = await chromium.launch({
@@ -82,7 +89,9 @@ try {
       executablePath: process.env.COMPUTER_CHROME,
       args: ["--enable-unsafe-webgpu"],
     });
-    page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+    const page = await browser.newPage({
+      viewport: { width: 1600, height: 900 },
+    });
     await page.addInitScript(() => {
       const screen = (window.workstation = {
         draws: 0,
@@ -124,6 +133,8 @@ try {
           this.addEventListener("message", ({ data }) => {
             if (data.error || data.fault)
               screen.error = String(data.error || data.fault);
+            if (data.controls?.[0] & 0x80000000 && data.checkpoint)
+              screen.asset = Array.from(data.checkpoint);
             if (data.controls?.[0] & 0x80000000 && data.controls[0] & 256)
               screen.playing = true;
             if (data.projected) {
@@ -151,7 +162,9 @@ try {
     await page.waitForFunction(
       () => Math.abs(window.workstation.width - 2462.4) < 7,
     );
+    return page;
   }
+  const page = mixed ? await connectBrowser(invitations) : null;
   await Promise.all(
     invitations.map(async (file, i) => {
       const args = [
@@ -177,7 +190,7 @@ try {
           "--capture-at",
           "555=" + dir + "/0-desk",
           "--capture-at",
-          "790=" + dir + "/0-restored",
+          "705=" + dir + "/0-restored",
         );
       if (!i && !page) {
         // Click + Note in the projected desktop and type into it.
@@ -271,6 +284,15 @@ try {
           { timeout: 8000 },
         );
         assert.notEqual(view.sockets[0].image, view.sockets[1].image);
+        // Add one point to the six-point Sweep patch before starting playback.
+        assert.equal(view.asset?.length, 128);
+        await page.mouse.click(775, 540, { delay: 100 });
+        await page.waitForFunction(
+          () => window.workstation.asset?.length === 136,
+          null,
+          { timeout: 5000 },
+        );
+        editHash = hash(await page.evaluate(() => window.workstation.asset));
         await page.mouse.click(720, 646, { delay: 100 });
         await page.waitForFunction(() => window.workstation.playing);
         await page.waitForFunction(() => window.level?.() > 0.005, null, {
@@ -339,6 +361,9 @@ try {
             ),
           });
         }
+        // Leave a non-template connection in the saved document.
+        await peerCapture("restored");
+        await connectMain("Desk lens", 597, 561);
         if (process.env.COMPUTER_WORKSTATION_CAPTURE)
           await page.mouse.move(960, 810);
         await page.keyboard.press("Escape");
@@ -378,6 +403,10 @@ try {
       );
       if (page) {
         assert.match(log, /panel sweep playing true/);
+        assert(
+          log.toLowerCase().includes("panel sweep checkpoint 136 " + editHash),
+          log.slice(-750),
+        );
         const peak = Number(log.match(/projected PCM peak (\S+)/)?.[1]);
         assert(peak > 0.005 && peak <= 1, "native mix peak " + peak);
         console.log("Native projected PCM peak", peak);
@@ -465,6 +494,70 @@ try {
     const details = JSON.stringify({ viewer: i, changed, ink, mismatch });
     if (!i) assert(changed > 50, details);
     assert(ink > 50 && mismatch === 0, details);
+  }
+  if (mixed) {
+    await browser.close();
+    browser = null;
+    if (server.exitCode === null && !server.signalCode) {
+      const stopped = once(server, "exit");
+      server.kill();
+      await stopped;
+    }
+    const fresh = await startRoom();
+    const late = await connectBrowser(fresh.invitations);
+    const peer = launch("newcomer", [
+      "play",
+      "--join",
+      fresh.invitations[0],
+      "--headless",
+      "--resolution",
+      "1600x900",
+      "--quit-after",
+      "145",
+      "--key-at",
+      "25=8,1",
+      "--key-at",
+      "28=8,0",
+    ]);
+    let output = "";
+    peer.stdout.on("data", (b) => (output += b));
+    const finished = once(peer, "exit");
+    await late.waitForFunction(
+      () =>
+        window.workstation.asset?.length === 136 &&
+        window.__fbStitchDebug?.wires.length === 9 &&
+        window.__fbStitchDebug.wires.some(
+          (w) =>
+            window.__fbStitchDebug.slots[w.srcPort]?.terminal === "Desk lens" &&
+            window.__fbStitchDebug.slots[w.dstPort]?.terminal ===
+              "East throw" &&
+            w.dstSocket === 0,
+        ),
+      null,
+      { timeout: 10000 },
+    );
+    assert.equal(
+      hash(await late.evaluate(() => window.workstation.asset)),
+      editHash,
+    );
+    assert.equal(await late.evaluate(() => window.workstation.cameras), 0);
+    if (process.env.COMPUTER_WORKSTATION_CAPTURE)
+      await late.screenshot({
+        path: process.env.COMPUTER_WORKSTATION_CAPTURE.replace(
+          /\.png$/,
+          "-rejoined.png",
+        ),
+      });
+    assert.equal((await finished)[0], 0, output.slice(-700));
+    assert(
+      output.toLowerCase().includes("panel sweep checkpoint 136 " + editHash),
+      output.slice(-700),
+    );
+    assert.match(output, /faults 0 links 9 processors 5/);
+    console.log(
+      "Chrome and native recovered the edited Sweep patch after room restart",
+      editHash,
+    );
   }
   console.log(
     mixed

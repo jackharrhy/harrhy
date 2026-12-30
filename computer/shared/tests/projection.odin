@@ -69,3 +69,22 @@ bezel_clusters :: proc(t:^testing.T) {
         testing.expect(t,layout[1].box.y<layout[0].box.y && layout[0].box.y<layout[2].box.y && layout[2].box.y<layout[3].box.y)
     }
 }
+
+@(test)
+panel_asset_gesture :: proc(t:^testing.T) {
+    src:=[?]byte{3,4,5,6,7,8,9,10,11}
+    h:=canvas.Change{1,canvas.ASSET,17,0,8,len(src)}
+    rows:=[3]canvas.Change{h,canvas.asset_row(h,0,src[:]),canvas.asset_row(h,1,src[:])}
+    data:=(cast([^]byte)&rows)[:size_of(rows)]
+    out:[len(src)]byte
+    testing.expect(t,canvas.batch(data))
+    testing.expect(t,canvas.read_asset(data,out[:]) && out==src)
+    testing.expect(t,!canvas.read_asset(data[:len(data)-1],out[:]))
+    rows[2].node+=1
+    testing.expect(t,!canvas.read_asset(data,out[:]))
+    rows[2].node=h.node
+    rows[1],rows[2]=rows[2],rows[1]
+    testing.expect(t,!canvas.read_asset(data,out[:]))
+    rows[0].y=max(u32le)
+    testing.expect(t,!canvas.valid(rows[0]))
+}

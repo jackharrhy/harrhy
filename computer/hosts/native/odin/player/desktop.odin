@@ -51,6 +51,7 @@ Pane :: struct {
     panel_route:[]byte,
     asset_revision:u32,
     asset_snapshot:[]byte,
+    restore_asset:[dynamic]byte,
 	guest: ^w.Session,
 	monitor: [dynamic]u32,
 	feeds: []u32,
@@ -94,6 +95,7 @@ stop :: proc(pane: ^Pane) {
 	delete(pane.monitor)
     platform.close_capture(&pane.camera)
     delete(pane.asset_snapshot)
+    delete(pane.restore_asset)
     delete(pane.code.body)
     delete(pane.code.label)
     delete(pane.code.original)

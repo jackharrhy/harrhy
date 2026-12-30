@@ -15,7 +15,7 @@ import type {
   ProjectedFrame,
   Tick,
 } from "./protocol.ts";
-import { catalogEvents } from "./protocol.ts";
+import { catalogEvents, RESTORE_ASSET } from "./protocol.ts";
 import { boot } from "./machine.ts";
 
 type Room = Awaited<ReturnType<typeof join>>;
@@ -203,7 +203,8 @@ export class Projection {
     if (this.desktop.tickPrepare(input).idle) return;
     const frame = this.desktop.tickCommit({ softwareFallback: false, dpr });
     for (const event of frame.worldEvents) {
-      if (event.target === this.board) this.room?.propose(event);
+      if (event.eventId !== RESTORE_ASSET && event.target === this.board)
+        this.room?.propose(event);
     }
     const programs = this.pendingPrograms
       ? this.desktop.gpuPrograms

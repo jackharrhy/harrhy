@@ -1,6 +1,7 @@
 package simulation
 
 import "computer:canvas"
+import cp "computer:checkpoint"
 import "computer:pins"
 import "core:math"
 import "shared:studio"
@@ -17,7 +18,7 @@ Writer :: struct {
 Workspace_State :: struct {
     fields:[]canvas.Entry,
     slots:[]u32,
-    incoming:[]byte,
+    incoming,asset:[]byte,
     writers:[]Writer,
     buses: []Performance_Bus,
     bus_count: u32,
@@ -95,6 +96,13 @@ workspace_commit :: proc(id:u32,bytes:[]byte) -> bool {
     // Check the complete gesture before any of it becomes visible.
     for at:=0;at<len(bytes);at+=size_of(canvas.Change) {
         c:=canvas.record(bytes[at:])
+        if c.kind==canvas.ASSET {
+            n:=canvas.asset_size(c,(len(bytes)-at)/size_of(canvas.Change)-1)
+            if n==0 || !grow_index(&workspace.asset,u32(n)) ||
+               !canvas.read_asset(bytes[at:],workspace.asset[:n]) || !cp.valid(workspace.asset[:n]) {return false}
+            at+=((n+7)/8)*size_of(canvas.Change)
+            continue
+        }
         if !performance_row(c) { return false }
         if c.kind==canvas.PROPERTY && (u32(c.property)&studio.WIRE!=0 || c.property==studio.MODULE || c.property==studio.BUS) { topology=true }
         if !canvas.note_op(c.kind) && c.kind!=canvas.CONTENT { continue }
@@ -136,6 +144,7 @@ install_fields :: proc(id:u32,bytes:[]byte) -> bool {
     if id==0 {
         for at:=0;at<len(bytes);at+=size_of(canvas.Change) {
             c:=canvas.record(bytes[at:])
+            if c.kind==canvas.ASSET {continue}
             if !performance_row(c) { return false }
         }
     }

@@ -80,11 +80,15 @@ apply_route :: proc(p:^Panel, data:[]byte) {
 
 frame :: proc(p:^Panel,h:fe.Host,rx:[^]u8,n:u32,r:draw.Ring,
               press:proc(Point),paint:proc(v.Canvas),refresh:proc(fe.Host)=nil,
-              gesture:proc(Point,u32,u32)=nil) -> fe.Error {
+              gesture:proc(Point,u32,u32)=nil,restore:proc(fe.Host)=nil) -> fe.Error {
     for at:=u32(fe.RX_HEADER_BYTES); at<n; {
         ev:fe.Event
         fe.next_event(rx[:n],&at,&ev) or_return
-        if ev.tag==.Intent && ev.u[0]==0 {apply_route(p,rx[ev.off:ev.off+ev.len])}
+        if ev.tag==.Intent && ev.u[0]==0 {
+            data:=rx[ev.off:ev.off+ev.len]
+            if restore!=nil && string(data)=="/panel/state" {restore(h)}
+            else {apply_route(p,data)}
+        }
         if ev.tag==.Viewport {
             p.size={f32(ev.u[0]),f32(ev.u[1])}
             p.dirty=true

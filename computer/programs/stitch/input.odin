@@ -19,7 +19,7 @@ route_ptr_to_win :: proc(port: u32, px, py, wx, wy: f32, btns, kind: u32) {
         width, height := child_viewport(w)
         lx := (px-r.x)*f32(width)/r.w
         ly := (py-r.y)*f32(height)/r.h
-        if shared.board!=0 && btns!=0 && port<u32(len(shared.panels)) {shared.panels[port].editing=true}
+        if shared.board!=0 && btns!=0 && port<u32(len(shared.panels)) {shared.panels[port].editing=true;shared.panels[port].authoring=true}
         queue_route(w.handle, w.epoch, STITCH_ROUTE_EV_PTR, {
             transmute(u32)lx, transmute(u32)ly, transmute(u32)wx, transmute(u32)wy, btns, kind,
         })

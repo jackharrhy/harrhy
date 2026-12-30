@@ -1,5 +1,5 @@
 import { approved } from "./execution.ts";
-import { catalogEvents } from "./protocol.ts";
+import { catalogEvents, RESTORE_ASSET } from "./protocol.ts";
 import { CameraInput } from "./camera.ts";
 import { localPanel, readRack, storeRack } from "./rack-profile.ts";
 import { AudioDevices } from "./audio-devices.ts";
@@ -2969,7 +2969,10 @@ async function start() {
             wall &&
             (!s.controls ||
               s.controls[0] !== data.controls[0] ||
-              s.controls[1] !== data.controls[1])
+              s.controls[1] !== data.controls[1] ||
+              (data.controls[0]! & 0x80000000 &&
+                (s.controls[2] !== data.controls[2] ||
+                  s.controls[4] !== data.controls[4])))
           ) {
             panelsChanged = true;
           }
@@ -3161,6 +3164,33 @@ async function start() {
 
   function applyStageBOutputs(frame: Frame) {
     if (!stageBActive) return;
+    if (wall)
+      for (const ev of frame.worldEvents) {
+        if (ev.eventId !== RESTORE_ASSET || ev.data.byteLength <= 4) continue;
+        const epoch = new DataView(
+          ev.data.buffer,
+          ev.data.byteOffset,
+        ).getUint32(0, true);
+        const slot = findSlotByHandle(ev.target, epoch);
+        if (
+          !slot?.controls ||
+          !(slot.controls[0]! & 0x80000000) ||
+          slot.state !== STITCH_PORT_LIVE
+        )
+          continue;
+        slot.pendingEvents.push(
+          {
+            type: "vfs_mount",
+            path: "/mnt/pin/shared.fgs1",
+            bytes: ev.data.slice(4),
+          },
+          {
+            type: "intent",
+            intent: FE_RX_INTENT_ROUTE_OPEN,
+            text: "/panel/state",
+          },
+        );
+      }
     if (frame.sbCtls && frame.sbCtls.length > 0) {
       for (let i = 0; i < frame.sbCtls.length; i++) {
         const c = frame.sbCtls[i];
@@ -3379,22 +3409,34 @@ async function start() {
     if (wall && panelsChanged) {
       // The mount replaces a file. Never lose earlier panels when several
       // workers publish between two projected desktop ticks.
-      const report: number[] = [];
-      for (const slot of slots) {
-        if (slot.epoch && slot.controls)
-          report.push(
-            slot.port,
-            slot.epoch,
-            (slot.controls[0] >>> 8) & 1,
-            slot.controls[1],
-          );
+      const live = slots.filter((s) => s.epoch && s.controls);
+      const assetOf = (s: (typeof live)[number]) =>
+        s.controls![0]! & 0x80000000 ? s.processorData : undefined;
+      const bytes = new Uint8Array(
+        live.reduce((n, s) => n + 24 + (assetOf(s)?.length ?? 0), 0),
+      );
+      const view = new DataView(bytes.buffer);
+      let at = 0;
+      for (const slot of live) {
+        const asset = assetOf(slot);
+        const c = slot.controls!;
+        for (const field of [
+          slot.port,
+          slot.epoch,
+          (c[0]! >>> 8) & 1,
+          c[1]!,
+          c[4]!,
+          asset?.length ?? 0,
+        ]) {
+          view.setUint32(at, field, true);
+          at += 4;
+        }
+        if (asset) {
+          bytes.set(asset, at);
+          at += asset.length;
+        }
       }
-      const words = new Uint32Array(report);
-      pushEvent({
-        type: "vfs_mount",
-        path: "mnt/pin/panels",
-        bytes: new Uint8Array(words.buffer),
-      });
+      pushEvent({ type: "vfs_mount", path: "mnt/pin/panels", bytes });
       panelsChanged = false;
     }
     const events = pendingEvents.splice(0, pendingEvents.length);
