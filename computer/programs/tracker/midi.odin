@@ -8,6 +8,7 @@ Midi :: struct {
     song:audio.Song,
     division,tempo:u32,
     notes:int,
+    capture:^[dynamic]Timed_Message,
 }
 
 vlq :: proc(b:[]byte,pos:^int) -> (u32,bool) {
@@ -47,7 +48,9 @@ track :: proc(m:^Midi,b:[]byte) -> bool {
             if tag==0x51 {
                 if size!=3 { return false }
                 tempo:=u32(b[i])<<16|u32(b[i+1])<<8|u32(b[i+2])
-                if tempo==0 || tick!=0 && tempo!=m.tempo { return false }
+                if tempo==0 {return false}
+                if m.capture!=nil {record(m,tick,0,tempo)}
+                else if tick!=0 && tempo!=m.tempo {return false}
                 m.tempo=tempo
             }
             i+=int(size)
@@ -59,10 +62,16 @@ track :: proc(m:^Midi,b:[]byte) -> bool {
         if i>=len(b) || b[i]>=128 { return false }
         key:=b[i]
         i+=1
-        if op==12 || op==13 { continue }
-        if i>=len(b) || b[i]>=128 { return false }
-        velocity:=b[i]
-        i+=1
+        velocity:u8
+        if op!=12 && op!=13 {
+            if i>=len(b) || b[i]>=128 {return false}
+            velocity=b[i]
+            i+=1
+        }
+        if m.capture!=nil {
+            record(m,tick,u32(status)|u32(key)<<8|u32(velocity)<<16,0)
+            continue
+        }
         if op!=9 || velocity==0 { continue }
         row:=(tick*4+u64(m.division)/2)/u64(m.division)
         if row>=64 || key<24 || key>96 { return false }
@@ -82,22 +91,29 @@ track :: proc(m:^Midi,b:[]byte) -> bool {
     return false
 }
 
-import_midi :: proc(b:[]byte) -> (audio.Song,bool) {
+scan_midi :: proc(m:^Midi,b:[]byte) -> bool {
     if len(b)<14 || string(b[:4])!="MThd" || b[4]!=0 || b[5]!=0 || b[6]!=0 || b[7]!=6 ||
-       b[8]!=0 || b[9]>1 || b[12]>=128 { return {},false }
+       b[8]!=0 || b[9]>1 || b[12]>=128 { return false }
     tracks:=int(b[10])*256+int(b[11])
-    m:=Midi{division=u32(b[12])*256+u32(b[13]),tempo=500000}
-    if m.division==0 || b[9]==0 && tracks!=1 { return {},false }
+    m.division=u32(b[12])*256+u32(b[13])
+    m.tempo=500000
+    if m.division==0 || b[9]==0 && tracks!=1 { return false }
     pos:=14
     for _ in 0..<tracks {
-        if len(b)-pos<8 || string(b[pos:pos+4])!="MTrk" { return {},false }
+        if len(b)-pos<8 || string(b[pos:pos+4])!="MTrk" { return false }
         size:=u32(b[pos+4])<<24|u32(b[pos+5])<<16|u32(b[pos+6])<<8|u32(b[pos+7])
         pos+=8
-        if size>u32(len(b)-pos) || !track(&m,b[pos:pos+int(size)]) { return {},false }
+        if size>u32(len(b)-pos) || !track(m,b[pos:pos+int(size)]) { return false }
         pos+=int(size)
     }
+    return pos==len(b)
+}
+
+import_midi :: proc(b:[]byte) -> (audio.Song,bool) {
+    m:Midi
+    if !scan_midi(&m,b) {return {},false}
     bpm:=(60000000+m.tempo/2)/m.tempo
-    if pos!=len(b) || m.notes==0 || bpm<30 || bpm>255 { return {},false }
+    if m.notes==0 || bpm<30 || bpm>255 { return {},false }
     m.song.order={0,1,2,3}
     m.song.bpm=u8(bpm)
     return m.song,true

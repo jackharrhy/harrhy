@@ -7,6 +7,37 @@ loader. Its historical `production` switch forces metered WasmEdge AOT.
 MIDI packet layout. The native worker can now render directly into its own
 packet. Wasm copies across the sandbox boundary.
 
+## Whole performances
+
+With the generated starter cartridges and `target/rack/matched/graph.json`
+from the matched browser run below, use your own local fixtures from
+`computer/`. The benchmark accepts multiple files and discards the audio.
+
+```sh
+node tools/verify/rack/build-native.ts
+target/rack/compare linked performance /path/to/song.mid /path/to/set.als
+target/rack/compare production performance /path/to/song.mid /path/to/set.als
+```
+
+The tracker decoder merges PPQ format 0 and 1 tracks, tempo changes and
+channel messages in event order. `card` reports whether the existing
+sixteenth-note card importer also accepts the file. The rack receives
+the timestamped messages regardless of that result. Message counts include
+controls even if the patch ignores them.
+
+The benchmark-only Live reader expects trusted gzip/XML sets with a fixed
+tempo and unlooped arrangement MIDI. It assigns one MIDI channel per track
+(up to 16) on the same starter patch and clips releases to clip boundaries.
+It skips disabled notes, Session slots, expression, audio, device chains and
+effects. Use this to time the arrangement on our synth. It cannot reproduce
+the original mix.
+
+Timing includes queueing and rendering each 128-frame stereo block at 48 kHz
+with offline voice admission and two seconds of release. `over` counts blocks
+taking longer than 2.67 ms. `full_scale_samples` counts individual output
+samples at either rail, including peaks under gain control. Neither measures
+audible glitches. Test live scheduling separately with the device probes below.
+
 ## Adaptive buffer recovery, 2026-12-30
 
 The first nine live passes below established achievable latency. Subsequent

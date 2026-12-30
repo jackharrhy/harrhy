@@ -36,6 +36,8 @@ try {
       "build",
       root,
       "-o:speed",
+      "-collection:shared=shared",
+      "-collection:computer=sdk/odin",
       "-vet",
       "-strict-style",
       "-out:target/rack/compare" + (process.platform === "win32" ? ".exe" : ""),

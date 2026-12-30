@@ -64,6 +64,11 @@ main :: proc() {
     case: panic("unknown profile")
     }
     if len(os.args)>2 {
+        if os.args[2]=="performance" {
+            assert(len(os.args)>3,"pass local PPQ MIDI or unlooped Live arrangement files")
+            for path in os.args[3:] {performance(g,loader,path)}
+            return
+        }
         if os.args[2]=="paced-stress" {
             paced(g,loader,256,true)
             paced(g,loader,256,true,true)

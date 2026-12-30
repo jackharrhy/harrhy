@@ -119,7 +119,9 @@ render_at :: proc(c:^Chip,out:[]f32,ns:i64) {
         if at>=len(out)/2 {break}
         if at>cursor {render_span(c,out[2*cursor:2*at]);cursor=at}
         event:=pop_midi(t)
-        if delta<0 {t.late+=1}
+        // An event rounded to sample zero may already have been waiting
+        // in the previous block. Use the same half-sample rule as placement.
+        if delta < -(500_000_000/s.RATE) {t.late+=1}
         if event.word==0 {
             silence(&c.keys)
             // Cancel pending attacks from before the panic.
