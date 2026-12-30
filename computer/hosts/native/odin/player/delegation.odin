@@ -39,15 +39,37 @@ disconnect :: proc(r:^Delegation) {
 
 delegate :: proc(d:^Desktop,i:u32,dir:string) -> (why:string) {
     if d==nil || !d.standalone || i>=u32(len(d.slots)) {return "expected a local Stitch pane"}
-    slot,pane:=&d.slots[i],&d.panes[i]
-    if slot.state!=session.LIVE || slot.secret || slot.paused || pane.remote!=nil ||
-       pane.terminal!={} || !pane.guest.ring {return "pane cannot move"}
-    app:=d.display.apps[slot.app]
-    if !movable(app) {return "requires a movable display cart"}
+    return place_executor(d,dir,int(i))
+}
+
+// Only the viewer handling the local drop can place a shared pane.
+// The grant and checkpoint never enter the room document.
+drop_executor :: proc(d:^Desktop,path:string) -> string {
+    if os.base(path)!="grant.json" {return "expected grant.json"}
+    if d==nil || d.canvas.board==0 || d.focus<=0 {return "focus a shared Stitch monitor first"}
+    return place_executor(d,os.dir(path),-1)
+}
+
+place_executor :: proc(d:^Desktop,dir:string,port:int) -> (why:string) {
     grant:Grant
     data,err:=os.read_entire_file(fmt.tprintf("%s/grant.json",dir),context.temp_allocator)
     if err!=nil || json.unmarshal(data,&grant,.JSON,allocator=context.temp_allocator)!=nil ||
-       grant.origin!="" || grant.id!=app.info.id || grant.digest!=app.image.expected || grant.ticket=={} {return "executor grant does not match pane"}
+       grant.origin!="" || grant.ticket=={} {return "invalid native executor grant"}
+    match:=-1
+    for slot,j in d.slots {
+        if port>=0 && j!=port {continue}
+        pane:=&d.panes[j]
+        if slot.state!=session.LIVE || slot.secret || slot.paused || pane.remote!=nil ||
+           pane.terminal!={} || pane.guest==nil || !pane.guest.ring {continue}
+        app:=d.display.apps[slot.app]
+        if !movable(app) || grant.id!=app.info.id || grant.digest!=app.image.expected {continue}
+        if match>=0 {return "ambiguous executor grant"}
+        match=j
+    }
+    if match<0 {return "executor grant does not match a live movable pane"}
+    i:=u32(match)
+    pane:=&d.panes[i]
+    app:=d.display.apps[d.slots[i].app]
     r:=new(Delegation)
     defer if why!="" {disconnect(r)}
     cert:=fmt.caprintf("%s/host.crt",dir)
@@ -141,8 +163,15 @@ resume_local :: proc(d:^Desktop,i:u32,reason:string) -> string {
         free(pane.guest)
         installed.release(&pane.program)
         pane.guest,pane.checkpoint,pane.parameter=next,nil,nil
+        prior:=slot.epoch
         slot.epoch=session.allocate(&d.next)
         if slot.epoch==0 {return "no surface epoch"}
+        // Renew only cables belonging to this confirmed pane. The new
+        // surface needs its own GPU resources even though the graph survives.
+        for &link in d.links {
+            if link.src_port==i && link.src_epoch==prior {link.src_epoch=slot.epoch}
+            if link.dst_port==i && link.dst_epoch==prior {link.dst_epoch=slot.epoch}
+        }
         fmt.println("resumed",i,"tick",next.tick,"pending",len(r.pending))
         slot.attached,slot.state=false,session.BOOTING
     }

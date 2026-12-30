@@ -64,7 +64,11 @@ export class Projection {
     tick.events = tick.events.filter((ev) => {
       if (
         ev.type !== "surface_state" &&
-        !(ev.type === "vfs_mount" && ev.path === "mnt/pin/panels")
+        ev.type !== "executor" &&
+        !(
+          ev.type === "vfs_mount" &&
+          (ev.path === "mnt/pin/panels" || ev.path === "mnt/pin/cursors")
+        )
       )
         return true;
       if (this.desktop) this.events.push(ev);

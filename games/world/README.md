@@ -28,6 +28,11 @@ example, Desk lens only needs a camera declaration in the room. Opening
 another copy of the camera cart from Run grants it no device.
 A room camera never opens a webcam.
 
+Try **Run → Display bench**, then **Fit**. Drag its cyan output to
+**East throw** to put the scope on the wall. The inset can keep showing
+a different signal. A display pane renders once on each client and its
+image can feed several inputs.
+
 **OUT / Monitor** carries audio at the bottom of the screen. Connect an
 orange audio output to hear it from the monitor. The spatial mix follows
 each listener’s position. An unconnected speaker cart cannot send sound

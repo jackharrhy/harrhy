@@ -49,7 +49,7 @@ function launch(profile, args) {
   return proc;
 }
 
-try {
+async function verify() {
   cpSync(resolve("../games/world"), project, { recursive: true });
   // Isolate the input and projection test from the walk to the screen.
   const map = project + "/data/maps/workshop/map.fmap";
@@ -165,6 +165,12 @@ try {
     return page;
   }
   const page = mixed ? await connectBrowser(invitations) : null;
+  if (process.argv.includes("--execution")) {
+    assert(page, "--execution requires --browser");
+    const { verifyExecution } =
+      await import("../../../hosts/web/test/workstation-execution.ts");
+    return verifyExecution(page, invitations[0], launch, dir, dirname(player));
+  }
   await Promise.all(
     invitations.map(async (file, i) => {
       const args = [
@@ -627,6 +633,10 @@ try {
       ? "Browser wrote a shared Stitch note visible on native"
       : "Two native viewers focused Stitch and rendered the persisted note",
   );
+}
+
+try {
+  await verify();
 } finally {
   await browser?.close();
   await Promise.all(

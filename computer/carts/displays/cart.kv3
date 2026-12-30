@@ -6,7 +6,7 @@
     summary = "Scope, mixer, tracker and toolpath display studies. 1-4 select, arrows adjust, Space holds."
     default_w = 960
     default_h = 480
-    flags = "movable,keys,contain"
+    flags = "movable,keys,contain,image_out"
     order = 42
     uses = ["host.files", "vector", "host.mesh", "host.mesh.blend", "host.gpu.pull", "host.gpu.program", "host.gpu.storage", "guest.math"]
     sources = ["bench.odin", "engine/scene/display.mesh.bento"]

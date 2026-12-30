@@ -41,6 +41,8 @@ Options :: struct {
 	serve, pane: bool,
 	seats, marker: u32,
 	limit: u64,
+    grant_at:u64,
+    grant_file:string,
 }
 
 parse :: proc(args: []string, serve: bool) -> (o: Options, ok: bool) {
@@ -75,7 +77,12 @@ parse :: proc(args: []string, serve: bool) -> (o: Options, ok: bool) {
 		case "--trace-world": o.trace = value
 		case "--replay": o.replay = value
 		case "--capture-bgra": o.capture = value
-		case "--capture-at":
+		case "--grant-at":
+            when_str,_,file:=strings.partition(value,"=")
+            tick,valid:=strconv.parse_uint(when_str,10)
+            if !valid || tick==0 || file=="" || o.grant_file!="" {return}
+            o.grant_at,o.grant_file=u64(tick),file
+        case "--capture-at":
 			when_str, _, file := strings.partition(value,"=")
 			tick, valid := strconv.parse_uint(when_str,10)
 			if !valid || file == "" || (len(o.captures)>0 && u64(tick)<=o.captures[len(o.captures)-1].tick) { return }
@@ -138,7 +145,8 @@ parse :: proc(args: []string, serve: bool) -> (o: Options, ok: bool) {
 	if (o.profile || o.gpu_profile || o.warmup>0) && !o.headless { return }
 	if o.warmup > max(u64)-o.limit || o.warmup>0 && o.limit==0 { return }
 	o.limit += o.warmup
-	if len(o.captures)>0 && (!o.headless || o.captures[len(o.captures)-1].tick > o.limit) { return }
+	if o.grant_file!="" && (!o.headless || o.join=="" || o.grant_at>=o.limit) {return}
+    if len(o.captures)>0 && (!o.headless || o.captures[len(o.captures)-1].tick > o.limit) { return }
 	if (len(o.scripted)>0 || len(o.text)>0) && ((!o.headless && !player.PROFILE) || o.replay != "") { return }
     if o.join != "" && (o.room != "" || o.cart != "" || o.replay != "" || o.options != "" || o.command != "" || o.display != "") { return }
 	if o.trace != "" && (!o.headless || o.join != "" || o.cart != "" || o.display != "" || (o.room == "" && o.replay == "")) { return }
@@ -382,7 +390,14 @@ run :: proc(o: Options) -> string {
 	}
     if o.serve { return game.serve(&guest,&variable,seed,o.marker,image.expected,folder,o.seats,o.limit,world.seat_note,&world.workspace.receipts,o.pane,world.pin_preview(),world.workspace.name,world.workspace.project_id) }
     fmt.println("boot","native" if guest.linked.init != nil else "wasm-aot",path if o.cart == "" else o.cart,o.room,adapter.name,adapter.backend,time.tick_since(start))
-	if window != nil && !platform.show(window) { return "show window" }
+	if window!=nil && o.join!="" {
+        window.user=app
+        window.drop_file=proc(user:rawptr,path:string) {
+            if why:=player.drop_executor((cast(^player.Player)user).desktop,path);why!="" {fmt.eprintln(why)}
+        }
+    }
+    grant_pending:=o.grant_file!=""
+    if window != nil && !platform.show(window) { return "show window" }
 	last_key := -1
     last_script:=max(u64)
     last_text := max(u64)
@@ -452,7 +467,11 @@ run :: proc(o: Options) -> string {
 		if app.profiling { app.tick_time,app.poll_time,app.submit_time = 0,0,0 }
         // A guest diagnostic may live in this tick's temporary arena.
         if why := player.drive(app,window,view); why != "" { return strings.clone(why) }
-		if app.profiling && guest.tick!=before {
+		if grant_pending && !app.replaying && u64(guest.tick)-live_start>=o.grant_at {
+            if why:=player.drop_executor(app.desktop,o.grant_file);why!="" {return why}
+            grant_pending=false
+        }
+        if app.profiling && guest.tick!=before {
 			append(&steps,[3]i64{i64(app.tick_time),i64(app.poll_time),i64(app.submit_time)})
 		}
 		if trace_frames && measuring && frames != app.frames {

@@ -270,8 +270,9 @@ env COMPUTER_STITCH_PROFILE="$PWD/target/desktop/projection.json" target/desktop
 
 ### Hand a display pane to a local executor
 
-A standalone desktop can lend an Adder or Display bench pane to another
-player process on this computer. Keep the pane open. To offer a Display
+A personal desktop or a focused Workshop monitor can lend an Adder or
+Display bench pane to another player process on this computer. Keep the
+pane open. To offer a Display
 bench for a browser desktop served at `http://127.0.0.1:8090`, run
 
 ```fish
@@ -281,9 +282,15 @@ target/desktop/player --offer displays 4477 http://127.0.0.1:8090
 Drag **grant.json** from the printed directory onto Stitch within a minute.
 Open exactly one Display bench so the drop is unambiguous. Only share that
 file with your desktop. The grant authorizes a single connection for this
-origin and cartridge digest. For native, omit the origin and start the
-desktop with `--delegate PANE=GRANT_DIRECTORY`. PANE is the saved panel's
-zero-based port. Use a separate offer for each connection.
+origin and cartridge digest. For native, omit the origin. Drop the file
+on the focused Workshop monitor or launch the personal desktop with
+`--delegate PANE=GRANT_DIRECTORY`. PANE is the saved panel's zero-based
+port. Use a separate offer for each connection.
+
+Try **Run → Display bench** on the wall, then **Fit**. Wire the cyan
+output to **East throw**. All viewers see the same connection. The drop
+only moves the local viewer's execution. It never grants another player
+access to the executor or transfers a camera, audio device or room state.
 
 The executor boots its own installed Wasm in the sandbox. It takes a portable
 checkpoint, then exchanges input events for validated drawing commands and

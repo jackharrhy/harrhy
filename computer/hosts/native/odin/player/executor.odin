@@ -10,6 +10,7 @@ import "core:slice"
 import "core:time"
 import "core:strings"
 import a "../../../../core/assets"
+import "../../../../sdk/odin/pins"
 import q "../../../../core/network/quic"
 import "../../../../core/validator/rules"
 import w "../../../../core/wasm"
@@ -32,9 +33,9 @@ EXECUTE :: "/stitch/1"
 
 movable :: proc(app:App) -> bool {
     // The initial transport carries display commands and input events.
-    // Carts requiring live file mounts, DSP, or device pins must stay local.
+    // The presenter can sample the resulting pixels. Inputs stay local.
     flags:=app.info.flags
-    return flags&16!=0 && flags &~ u32(16|a.KEYS|a.CONTAIN)==0 && app.inputs=="" && len(app.image.mounts)==0
+    return flags&16!=0 && flags &~ u32(16|a.KEYS|a.CONTAIN|pins.IMAGE_OUT)==0 && app.inputs=="" && len(app.image.mounts)==0
 }
 
 state_valid :: proc(state:[]byte) -> bool {

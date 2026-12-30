@@ -6,7 +6,7 @@
     category = "hardware"
     default_h = 200
     default_w = 320
-    flags = "movable,contain"
+    flags = "movable,contain,image_out"
     host = { aspect = true remember = true }
     order = 31
     summary = "Discrete logic gate probe (cut C2)"

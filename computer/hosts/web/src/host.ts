@@ -167,10 +167,11 @@ const SPEAKER_PIN = 4,
   PROJECTOR_PIN = IMAGE_PIN + 1;
 const BENTO_PIN = 7,
   BENTO_OUT = 1 << 22;
+const IMAGE_OUT = 1 << 8;
 const MATERIAL_PIN = 15;
 const MATERIAL_OUT = 1 << 18;
 const sampledPins = new Map<number, [number, string]>([
-  [IMAGE_PIN, [1 << 8, "image"]],
+  [IMAGE_PIN, [IMAGE_OUT, "image"]],
   [BENTO_PIN, [BENTO_OUT, "bento"]],
   [10, [1 << 9, "mask"]],
   [MATERIAL_PIN, [MATERIAL_OUT, "material"]],
@@ -1764,6 +1765,7 @@ async function start() {
   /* Stage B parent multi-cartridge state (active only when boot.json declares apps[]) */
   let panelsChanged = false,
     cursorsChanged = false;
+  let desktopFocused = false;
   let wall = false,
     attenuation = 0xffffffff;
   let sockets: ProjectedFrame["sockets"] = [];
@@ -1779,6 +1781,7 @@ async function start() {
     if (wall || !stageBActive) return;
     event.preventDefault();
     const file = event.dataTransfer?.files[0];
+    if (file?.name === "grant.json") return;
     if (file?.name.endsWith(".mesh.bento")) {
       const editor = slots.find((s) =>
         s.fields?.programs.some((p) => p.label.endsWith("/" + file.name)),
@@ -2741,12 +2744,10 @@ async function start() {
     s.lastMove = null;
     s.grant = undefined;
     s.movable = !!(
-      !wall &&
-      !invite &&
-      !hostedRoom &&
+      (wall || (!invite && !hostedRoom)) &&
       !cartParam &&
       app.flags & APP_MOVABLE &&
-      !(app.flags & ~(8 | APP_MOVABLE | 64)) &&
+      !(app.flags & ~(8 | APP_MOVABLE | 64 | IMAGE_OUT)) &&
       !app.inputs &&
       !app.surface &&
       !app.pack_path
@@ -3220,7 +3221,7 @@ async function start() {
           if (
             (jack.pin === IMAGE_PIN &&
               layout(s.app)[0]?.startsWith("image:")) ||
-            (jack.pin === PROJECTOR_PIN && s.app.flags & (1 << 8)) ||
+            (jack.pin === PROJECTOR_PIN && s.app.flags & IMAGE_OUT) ||
             (jack.pin === SPEAKER_PIN && s.app.flags & AUDIO_SINK)
           )
             s.terminal = jack.name;
@@ -3804,8 +3805,10 @@ async function start() {
         await linking;
         if (stopped || data.revocationSeq >>> 0 !== revocationSeq) return;
       }
-      if (data.frame.displayFocus !== null)
-        roomVoice?.focusDesktop(data.frame.displayFocus > 0);
+      if (data.frame.displayFocus !== null) {
+        desktopFocused = data.frame.displayFocus > 0;
+        roomVoice?.focusDesktop(desktopFocused);
+      }
       if (data.projected === null) detachScreen();
       if (gpu && data.projected) {
         const { frame, programs } = data.projected;
@@ -3922,30 +3925,47 @@ async function start() {
       ? "computer/rack/" + assetBase + profile
       : undefined;
   // Placement is a user action. Never accept grants from a cart or a room.
-  if (!invite && !hostedRoom && !cartParam) {
-    canvas.addEventListener("dragover", (e) => {
-      if (stageBActive && !wall) e.preventDefault();
-    });
+  if (!cartParam) {
+    const accepting = () =>
+      stageBActive &&
+      !stopped &&
+      (wall ? desktopFocused : !invite && !hostedRoom);
+    const available = (s: Slot) =>
+      s.movable &&
+      !s.terminal &&
+      s.publishedLive &&
+      !s.paused &&
+      !s.owner &&
+      s.move === null &&
+      s.state === STITCH_PORT_LIVE;
     canvas.addEventListener("drop", async (e) => {
-      e.preventDefault();
-      if (!e.isTrusted || wall || !stageBActive) return;
+      if (!e.isTrusted || !accepting()) return;
       const file = e.dataTransfer?.files[0];
       if (file?.name !== "grant.json") return;
+      e.preventDefault();
+      // A room edit may replace a pane while the file is being read.
+      const leases = slots
+        .filter(available)
+        .map(({ app, instanceId, epoch, handle }) => ({
+          app,
+          instanceId,
+          epoch,
+          handle,
+        }));
       try {
         const grant: ExecutorGrant = JSON.parse(await file.text());
-        const eligible = slots.filter(
-          (s) =>
-            s.movable &&
-            s.app &&
-            approved(grant, s.app) &&
-            s.publishedLive &&
-            !s.paused &&
-            !s.owner &&
-            s.move === null,
-        );
-        if (eligible.length !== 1)
+        const matches = leases.filter((l) => l.app && approved(grant, l.app));
+        if (!accepting() || matches.length !== 1)
           throw Error("Expected one live matching pane");
-        const s = eligible[0]!;
+        const lease = matches[0]!;
+        const s = findSlotByHandle(lease.handle, lease.epoch);
+        if (
+          !s ||
+          !available(s) ||
+          s.instanceId !== lease.instanceId ||
+          s.app !== lease.app
+        )
+          throw Error("Stitch pane changed during grant");
         s.grant = grant;
         s.move = 1;
         s.lastMove = null;

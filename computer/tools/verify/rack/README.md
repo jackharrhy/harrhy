@@ -144,6 +144,12 @@ node tools/verify/network/workstation.mjs target/world/native/player
 COMPUTER_NATIVE_CAPTURE="$PWD/target/peer.bgra" COMPUTER_WORKSTATION_CAPTURE="$PWD/target/desk.png" node tools/verify/network/workstation.mjs target/world/native/player --browser
 ```
 
+With a matching desktop and World build, add `--execution` to the browser
+command for a separate handoff test. Chrome launches Display bench and
+patches it to the projector. Each viewer grants a different local executor
+and loses it mid-session. The test checks that the projector still shows
+the signal on the native peer and the graph stays connected.
+
 The first run joins two native clients. The second drags the CRT cable
 onto the upper projector socket in Chrome and checks for the trace in
 the native peer's main picture, outside the inset. It then routes the
