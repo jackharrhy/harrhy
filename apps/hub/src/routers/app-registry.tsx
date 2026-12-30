@@ -521,6 +521,25 @@ const sluggersApp: HubAppModule = {
       readArchive: (slug) => getSluggersOrbStub(hub.env, slug).readArchive(),
       updateLeagueMeta: (slug, input) =>
         getSluggersOrbStub(hub.env, slug).updateLeagueMeta(input),
+      readAsset: async (key) => {
+        const obj = await hub.env.SLUGGERS_BUCKET?.get(key);
+        if (!obj) return null;
+        const ext = key.slice(key.lastIndexOf(".")).toLowerCase();
+        const fallbackType =
+          ext === ".otf"
+            ? "font/otf"
+            : ext === ".webp"
+              ? "image/webp"
+              : ext === ".jpg" || ext === ".jpeg"
+                ? "image/jpeg"
+                : ext === ".svg"
+                  ? "image/svg+xml"
+                  : "image/png";
+        return {
+          body: obj.body,
+          contentType: obj.httpMetadata?.contentType ?? fallbackType,
+        };
+      },
     });
     return router.fetch(request);
   },

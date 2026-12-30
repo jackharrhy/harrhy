@@ -111,10 +111,32 @@ export interface SluggersRouterDeps {
       theme?: string | null;
     },
   ) => Promise<void>;
+  readonly readAsset?: (
+    key: string,
+  ) => Promise<{
+    body: ReadableStream | ArrayBuffer | Uint8Array;
+    contentType: string;
+  } | null>;
 }
+
+const SLUGGERS_FONTS_CSS = `@font-face { font-family: SluggersCezanne; src: url('/fonts/cezanne.otf') format('opentype'); font-display: swap; }
+@font-face { font-family: SluggersRodin; src: url('/fonts/rodin.otf') format('opentype'); font-display: swap; }
+@font-face { font-family: SluggersHappiness; src: url('/fonts/happiness.otf') format('opentype'); font-display: swap; }
+@font-face { font-family: SluggersBolt; src: url('/fonts/bolt.otf') format('opentype'); font-display: swap; }
+`;
+
+const ALLOWED_FONT_FILES = new Set([
+  "cezanne.otf",
+  "rodin.otf",
+  "happiness.otf",
+  "bolt.otf",
+]);
 
 const routes = route({
   root: get("/"),
+  fontsCss: get("/fonts.css"),
+  fontFile: get("/fonts/:file"),
+  imageFile: get("/images/*path"),
   operatorManage: get("/manage"),
   operatorCreateLeague: post("/manage/leagues"),
   inviteView: get("/invite/:code"),
@@ -176,6 +198,61 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
         loginHref={loginHrefFor(request, "/")}
       />,
     );
+  });
+
+  router.map(routes.fontsCss, () => {
+    return new Response(SLUGGERS_FONTS_CSS, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/css; charset=utf-8",
+        "Cache-Control": "public, max-age=86400",
+      },
+    });
+  });
+
+  router.map(routes.fontFile, async ({ params }) => {
+    const file = params.file;
+    if (!ALLOWED_FONT_FILES.has(file) || !deps.readAsset) {
+      return new Response("Not found", { status: 404 });
+    }
+    const asset = await deps.readAsset(`fonts/${file}`);
+    if (!asset) return new Response("Not found", { status: 404 });
+    return new Response(asset.body as BodyInit, {
+      status: 200,
+      headers: {
+        "Content-Type": asset.contentType || "font/otf",
+        "Cache-Control": "public, max-age=31536000, immutable",
+      },
+    });
+  });
+
+  router.map(routes.imageFile, async ({ params }) => {
+    if (!deps.readAsset) return new Response("Not found", { status: 404 });
+    let rel: string;
+    try {
+      rel = decodeURIComponent(params.path).replace(/^\/+/, "");
+    } catch {
+      return new Response("Bad path", { status: 400 });
+    }
+    if (!rel || rel.includes("..") || rel.includes("\\")) {
+      return new Response("Bad path", { status: 400 });
+    }
+    let asset = await deps.readAsset(`images/${rel}`);
+    if (!asset && rel.startsWith("players/headshots/")) {
+      const fallback = rel.replace(
+        "players/headshots/",
+        "players/sideview/right/",
+      );
+      asset = await deps.readAsset(`images/${fallback}`);
+    }
+    if (!asset) return new Response("Not found", { status: 404 });
+    return new Response(asset.body as BodyInit, {
+      status: 200,
+      headers: {
+        "Content-Type": asset.contentType || "image/png",
+        "Cache-Control": "public, max-age=31536000, immutable",
+      },
+    });
   });
 
   router.map(routes.operatorManage, async ({ request }) => {

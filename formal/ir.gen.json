@@ -69,6 +69,12 @@
         "id": "r2:artbin_media"
       },
       {
+        "tier": "storage",
+        "sqliteScope": null,
+        "label": "R2 Sluggers League Assets (Fonts & Portraits)",
+        "id": "r2:sluggers_media"
+      },
+      {
         "tier": "external",
         "sqliteScope": null,
         "label": "ATProto PDS & Spaces (DIDs + Public/Private Records)",
@@ -761,6 +767,18 @@
         "from": "r2:artbin_media"
       },
       {
+        "to": "r2:sluggers_media",
+        "protocol": "r2",
+        "label": "Sluggers fonts, Mii portraits & team logos",
+        "from": "hub"
+      },
+      {
+        "to": "host:newport",
+        "protocol": "s3",
+        "label": "VersityGW on terrabud over Tailscale (cached on VPS)",
+        "from": "r2:sluggers_media"
+      },
+      {
         "to": "r2:fourm_media",
         "protocol": "r2",
         "label": "4orm member media uploads",
@@ -1125,6 +1143,12 @@
         "nodeId": "r2:artbin_media",
         "bucketName": "harrhy-artbin",
         "binding": "ARTBIN_BUCKET"
+      },
+      {
+        "tier": "remote",
+        "nodeId": "r2:sluggers_media",
+        "bucketName": "harrhy-sluggers",
+        "binding": "SLUGGERS_BUCKET"
       }
     ]
   },

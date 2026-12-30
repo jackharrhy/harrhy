@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 134 SQLite tables (BCNF), 64 typed intra-Orb relationships (`SqlType`-matched), 86 runtime edges, 28 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 11 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 134 SQLite tables (BCNF), 64 typed intra-Orb relationships (`SqlType`-matched), 88 runtime edges, 28 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 11 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -52,6 +52,7 @@ flowchart LR
     r2_plow_archives["R2 Plow Archives (Positions, Camera + Radar Frames)"]
     r2_fourm_media["R2 4orm Member Uploads"]
     r2_artbin_media["R2 Artbin Game Asset Archive"]
+    r2_sluggers_media["R2 Sluggers League Assets (Fonts & Portraits)"]
   end
   subgraph External
     host_newport["newport (home server, over Tailscale)"]
@@ -142,6 +143,8 @@ flowchart LR
   do_AwsOrbObject -->|"http: Push live AWS spend samples to /v1/cloud/spend"| infra
   hub -->|"r2: Artbin asset uploads & previews"| r2_artbin_media
   r2_artbin_media -->|"s3: VersityGW on terrabud over Tailscale (cached on VPS)"| host_newport
+  hub -->|"r2: Sluggers fonts, Mii portraits & team logos"| r2_sluggers_media
+  r2_sluggers_media -->|"s3: VersityGW on terrabud over Tailscale (cached on VPS)"| host_newport
   hub -->|"r2: 4orm member media uploads"| r2_fourm_media
   infra -->|"do_rpc: Hot SQLite ingest, rollups, policies"| do_InfraOrbObject
   infra -->|"inspect: Read-only Orb inspection (untraced, operator only)"| hub

@@ -101,7 +101,7 @@
 		}
 	}
 
-	@hub host api.harrhy.xyz artbin.harrhy.xyz plow.harrhy.xyz map.harrhy.xyz ref.harrhy.xyz 4orm.harrhy.xyz lists.harrhy.xyz teacms.harrhy.xyz auth.harrhy.xyz luke.harrhy.xyz ui.harrhy.xyz
+	@hub host api.harrhy.xyz artbin.harrhy.xyz plow.harrhy.xyz map.harrhy.xyz ref.harrhy.xyz 4orm.harrhy.xyz lists.harrhy.xyz teacms.harrhy.xyz auth.harrhy.xyz luke.harrhy.xyz ui.harrhy.xyz sluggers.harrhy.xyz
 	handle @hub {
 		@fourm_guestbook {
 			host 4orm.harrhy.xyz

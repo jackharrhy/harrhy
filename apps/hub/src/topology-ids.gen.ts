@@ -13,6 +13,7 @@ export const TOPOLOGY_NODE_IDS = [
   "r2:plow_archives",
   "r2:fourm_media",
   "r2:artbin_media",
+  "r2:sluggers_media",
   "atproto:pds",
   "ext:blocklists",
   "ext:nightmail",

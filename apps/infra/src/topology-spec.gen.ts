@@ -73,6 +73,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     tier: "storage",
   },
   {
+    id: "r2:sluggers_media",
+    label: "R2 Sluggers League Assets (Fonts & Portraits)",
+    tier: "storage",
+  },
+  {
     id: "atproto:pds",
     label: "ATProto PDS & Spaces (DIDs + Public/Private Records)",
     tier: "external",
@@ -718,6 +723,18 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     protocol: "s3",
     label: "VersityGW on terrabud over Tailscale (cached on VPS)",
     from: "r2:artbin_media",
+  },
+  {
+    to: "r2:sluggers_media",
+    protocol: "r2",
+    label: "Sluggers fonts, Mii portraits & team logos",
+    from: "hub",
+  },
+  {
+    to: "host:newport",
+    protocol: "s3",
+    label: "VersityGW on terrabud over Tailscale (cached on VPS)",
+    from: "r2:sluggers_media",
   },
   {
     to: "r2:fourm_media",

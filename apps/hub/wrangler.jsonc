@@ -34,6 +34,10 @@
       "binding": "ARTBIN_BUCKET",
       "bucket_name": "harrhy-artbin",
     },
+    {
+      "binding": "SLUGGERS_BUCKET",
+      "bucket_name": "harrhy-sluggers",
+    },
   ],
   "durable_objects": {
     "bindings": [
