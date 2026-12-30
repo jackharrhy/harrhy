@@ -24,8 +24,9 @@ interface AwsBillingReading {
 
 export interface AwsBillingSnapshot {
   readonly fetchedAtMs: number;
+  readonly sampleTimestamp: string | null;
   readonly metricsDiscovered: number;
-  readonly totalUsd: number;
+  readonly totalUsd: number | null;
   readonly byAccount: Record<string, number>;
   readonly byService: Record<string, number>;
   readonly readings: readonly AwsBillingReading[];
@@ -398,7 +399,9 @@ export async function fetchAwsBillingSnapshot(
   });
 
   const readings: AwsBillingReading[] = [];
-  let totalUsd = 0;
+  let totalUsd: number | null = null;
+  let sampleTimestamp: string | null = null;
+  let sampleTimestampMs = -Infinity;
   let hasAggregateTotal = false;
   const byAccount: Record<string, number> = {};
   const byService: Record<string, number> = {};
@@ -415,6 +418,11 @@ export async function fetchAwsBillingSnapshot(
       estimatedUsd: point.maximum,
       timestamp: point.timestamp,
     });
+    const ptMs = Date.parse(point.timestamp);
+    if (Number.isFinite(ptMs) && ptMs > sampleTimestampMs) {
+      sampleTimestampMs = ptMs;
+      sampleTimestamp = point.timestamp;
+    }
 
     if (!dim.linkedAccount && !dim.serviceName) {
       totalUsd = point.maximum;
@@ -427,13 +435,18 @@ export async function fetchAwsBillingSnapshot(
   }
 
   if (!hasAggregateTotal) {
-    const accountSum = Object.values(byAccount).reduce((a, b) => a + b, 0);
-    const serviceSum = Object.values(byService).reduce((a, b) => a + b, 0);
-    totalUsd = accountSum > 0 ? accountSum : serviceSum;
+    const accountValues = Object.values(byAccount);
+    const serviceValues = Object.values(byService);
+    if (accountValues.length > 0) {
+      totalUsd = accountValues.reduce((a, b) => a + b, 0);
+    } else if (serviceValues.length > 0) {
+      totalUsd = serviceValues.reduce((a, b) => a + b, 0);
+    }
   }
 
   return {
     fetchedAtMs: now.getTime(),
+    sampleTimestamp,
     metricsDiscovered: discovered.length,
     totalUsd,
     byAccount,

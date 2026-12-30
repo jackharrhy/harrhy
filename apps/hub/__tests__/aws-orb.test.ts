@@ -182,7 +182,81 @@ test("AwsOrb clamps StartTime and ignores prior-month datapoints on UTC month ro
 
   assert.deepEqual(seenStartTimes, ["2027-01-01T00:00:00.000Z"]);
   assert.equal(snap.readings.length, 0);
-  assert.equal(snap.totalUsd, 0);
+  assert.equal(snap.totalUsd, null);
+  assert.equal(snap.sampleTimestamp, null);
+});
+
+test("AwsOrb rollover sequence: empty -> Dec-31-only -> genuine Jan $0 -> Jan increase", async () => {
+  type MockMode = "empty" | "dec-only" | "jan-zero" | "jan-increase";
+  let mode: MockMode = "empty";
+  let nowMs = Date.parse("2027-01-01T02:00:00Z");
+
+  const raw = new DatabaseSync(":memory:");
+  const store = await createAwsStore(createNodeSqlStorage(raw), {
+    operatorDid: "did:plc:jack",
+    credentials: { accessKeyId: "AKIA_TEST", secretAccessKey: "SECRET_TEST" },
+    now: () => nowMs,
+    fetchFn: async (input, init) => {
+      if (input.includes("aws.harrhy.xyz")) {
+        return Response.json({ ok: true, region: "us-east-1" });
+      }
+      const params = new URLSearchParams(String(init?.body ?? ""));
+      if (params.get("Action") === "ListMetrics") {
+        return Response.json({
+          ListMetricsResponse: {
+            ListMetricsResult: {
+              Metrics: [{ Dimensions: [{ Name: "Currency", Value: "USD" }] }],
+            },
+          },
+        });
+      }
+      if (mode === "empty") return Response.json(emptyStatsJson());
+      if (mode === "dec-only") {
+        return Response.json(statsJson(18.0, "2026-12-31T23:30:00Z"));
+      }
+      if (mode === "jan-zero") {
+        return Response.json(statsJson(0.0, "2027-01-01T06:00:00Z"));
+      }
+      return Response.json(statsJson(1.25, "2027-01-02T06:00:00Z"));
+    },
+  });
+
+  // 1. Empty CloudWatch response at Jan 1 02:00 UTC -> totalUsd stays null, no rows written, no spike
+  const r1 = await store.poll();
+  assert.equal(r1.billing?.totalUsd, null);
+  assert.equal(r1.billing?.sampleTimestamp, null);
+  assert.equal(r1.spike, null);
+  assert.equal(store.snapshot().totalUsd, null);
+  assert.equal(store.listReadings(10).length, 0);
+
+  // 2. Dec-31-only $18 datapoint -> filtered out, totalUsd stays null, no rows written
+  mode = "dec-only";
+  nowMs = Date.parse("2027-01-01T04:00:00Z");
+  const r2 = await store.poll();
+  assert.equal(r2.billing?.totalUsd, null);
+  assert.equal(r2.billing?.sampleTimestamp, null);
+  assert.equal(r2.spike, null);
+  assert.equal(store.snapshot().totalUsd, null);
+  assert.equal(store.listReadings(10).length, 0);
+
+  // 3. Genuine January $0 datapoint -> persisted as 0 (distinct from null) with provider timestamp
+  mode = "jan-zero";
+  nowMs = Date.parse("2027-01-01T08:00:00Z");
+  const r3 = await store.poll();
+  assert.equal(r3.billing?.totalUsd, 0);
+  assert.equal(r3.billing?.sampleTimestamp, "2027-01-01T06:00:00Z");
+  assert.equal(r3.spike?.triggered, false);
+  assert.equal(store.snapshot().totalUsd, 0);
+  assert.equal(store.snapshot().month, "2027-01");
+
+  // 4. Subsequent January increase ($0 -> $1.25) -> tracked cleanly without false spike
+  mode = "jan-increase";
+  nowMs = Date.parse("2027-01-02T08:00:00Z");
+  const r4 = await store.poll();
+  assert.equal(r4.billing?.totalUsd, 1.25);
+  assert.equal(r4.billing?.sampleTimestamp, "2027-01-02T06:00:00Z");
+  assert.equal(r4.spike?.triggered, false);
+  assert.equal(store.snapshot().totalUsd, 1.25);
 });
 
 test("AwsOrb store deduplicates unchanged readings, skips $0 lag overwrites, enforces operator-only ReBAC, and detects spikes", async () => {

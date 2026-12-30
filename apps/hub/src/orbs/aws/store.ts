@@ -435,7 +435,7 @@ export async function createAwsStore(
         }
       };
 
-      if (billing.readings.length > 0) {
+      if (billing.readings.length > 0 && billing.totalUsd !== null) {
         upsertReading("total", "total", "USD", billing.totalUsd);
         for (const r of billing.readings) {
           upsertReading(

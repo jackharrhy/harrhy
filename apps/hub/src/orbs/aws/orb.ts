@@ -38,6 +38,7 @@ async function pushCloudSpendToInfra(
   billing: AwsBillingSnapshot,
   delta24hUsd: number,
 ): Promise<void> {
+  if (billing.totalUsd === null) return;
   const url = resolveInfraSpendUrl(env);
   const token = env.TELEMETRY_TOKEN?.trim();
   if (!url || !token) return;
