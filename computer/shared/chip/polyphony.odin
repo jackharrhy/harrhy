@@ -28,10 +28,13 @@ Polyphony :: struct {
     count:int,
     cost_ns:f64,
     attack_frames,previous:int,
+    pressure_frames:int,
     retry:bool,
     browser_capacity:int,
     offline:bool,
     buffered:bool, // producer has more than one device request in reserve
+    pressure_cuts,attack_cuts:u64,
+    last_load_ns,debt_ns:f64,
     stolen,overloads,peaks:u64,
     envelope:f32,
 }
@@ -127,6 +130,26 @@ browser_pressure :: proc(c:^Chip,late:bool) {
     }
 }
 
+// Integrate missed audio time only while low on ready samples. One wakeup
+// stall cannot by itself consume a full quantum of sustained pressure.
+record_pressure :: proc(v:^Polyphony,elapsed,budget:f64,frames:=QUANTUM) {
+    if v.buffered || v.offline || v.attack_frames<ATTACK_WINDOW {
+        v.debt_ns,v.pressure_frames=0,0
+        return
+    }
+    v.debt_ns=max(0,v.debt_ns+min(elapsed-budget,budget*0.5))
+    if v.debt_ns==0 {v.pressure_frames=0}
+    else {v.pressure_frames=min(ATTACK_WINDOW,v.pressure_frames+frames)}
+}
+
+under_pressure :: proc(v:^Polyphony,deadline:f64)->bool {
+    // A modest deficit gets one attack window to recover. A graph that
+    // cannot even run at half speed must shed load promptly.
+    estimate:=v.cost_ns*f64(v.previous)
+    return !v.buffered && v.debt_ns>=deadline && estimate>deadline &&
+           (v.pressure_frames>=ATTACK_WINDOW || estimate>=2*deadline)
+}
+
 render_external :: proc(c:^Chip,mix:[]s.Stereo) -> bool {
     steps:=c.active.steps
     v:=&c.voices
@@ -153,17 +176,15 @@ render_external :: proc(c:^Chip,mix:[]s.Stereo) -> bool {
     }
     if !v.offline {
         if v.cost_ns>0 && v.attack_frames>=ATTACK_WINDOW {
-            // Leave existing notes alone through isolated scheduling jitter.
-            // A new worker can take the next note. Per-note extrapolation
-            // from a nearly idle pool would steal it before dispatch.
-            parallel:=len(c.active.parts)>0
-            load:=v.previous if parallel else v.count
-            // Scheduling stalls count in wall time. A healthy device
-            // queue lets the workers catch up without ending held notes.
-            crossed:=v.cost_ns*f64(load)>full_budget*0.94 && !(parallel && v.buffered)
-            if !parallel && v.count>v.previous || crossed {
+            // Only a sustained deficit may evict held notes. Use headroom
+            // to size the recovery, never as a deadline for the existing chord.
+            if under_pressure(v,full_budget) {
                 keep:=max(1,int(target/v.cost_ns))
-                if !crossed {keep=max(v.previous,keep)}
+                v.debt_ns,v.pressure_frames=0,0
+                if keep<v.count {
+                    v.pressure_cuts+=u64(v.count-keep)
+                    v.last_load_ns=v.cost_ns*f64(v.previous)
+                }
                 changed=truncate_notes(v,keep) || changed
             }
         }
@@ -214,6 +235,7 @@ render_external :: proc(c:^Chip,mix:[]s.Stereo) -> bool {
             processed:=v.count
             if len(c.active.parts)>0 {for note in v.playing[:v.count] {if note.skipped {processed-=1}}}
             elapsed:=f64(time.tick_since(start))
+            record_pressure(v,elapsed,budget,len(mix))
             if elapsed>budget {v.overloads+=1}
             cost:=elapsed*QUANTUM/(f64(max(1,processed))*f64(len(mix)))
             if v.cost_ns==0 {v.cost_ns=cost}
@@ -228,6 +250,7 @@ render_external :: proc(c:^Chip,mix:[]s.Stereo) -> bool {
             }
             v.attack_frames=min(ATTACK_WINDOW,v.attack_frames+len(mix))
         } else {
+            v.debt_ns,v.pressure_frames=0,0
             v.cost_ns=0
             v.attack_frames=0
         }
@@ -236,7 +259,7 @@ render_external :: proc(c:^Chip,mix:[]s.Stereo) -> bool {
     for p in v.playing[:v.count] {
         if p.skipped {
             if v.attack_frames<ATTACK_WINDOW {v.retry=true}
-            else {v.stolen+=1; v.ended[p.address]=u16(p.event>>48)}
+            else {v.attack_cuts+=1; v.stolen+=1; v.ended[p.address]=u16(p.event>>48)}
         } else if p.event&0x8000==0 && !p.sounding {v.ended[p.address]=u16(p.event>>48)}
         else {v.playing[n]=p; n+=1}
     }

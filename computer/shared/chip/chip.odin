@@ -309,6 +309,7 @@ render :: proc(c:^Chip,out:[]f32) {
             c.active=p
             c.voices.browser_capacity=0
             if !same_processors(old,p) {
+                c.voices.debt_ns,c.voices.pressure_frames=0,0
                 c.voices.attack_frames,c.voices.previous=0,0
                 c.voices.cost_ns,c.voices.serial_ns,c.voices.lanes=0,0,0
             }

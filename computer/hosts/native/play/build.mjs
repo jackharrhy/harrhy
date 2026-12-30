@@ -39,7 +39,7 @@ if(!process.argv.includes("--link-only")) {
 }
 const sdk=["fe_posix","fb_kv3","fe_marshal","fb_vec","fb_color","fb_theme","odin/vector/bridge",...(physics?["box3d/bridge"]:[])].map(x=>"sdk/"+x+".c");
 const box=!physics?[]:readdirSync("sdk/box3d/src").filter(x=>!x.startsWith(".") && x.endsWith(".c")).map(x=>"sdk/box3d/src/"+x);
-const opts=win?["-fms-runtime-lib=dll","-D_DLL","-D_MT",lib+"/wasmedge.lib","-ladvapi32","-luser32","-lshell32","-lws2_32","-lole32","-luuid","-lwinmm","-lbcrypt"]:["-L"+lib,"-Wl,-rpath,"+(player>0&&!mac&&!plan?"$ORIGIN":resolve(lib)),"-lwasmedge","-lm",...mac?[]:["-lpthread","-ldl","-no-pie"]];
+const opts=win?["-fms-runtime-lib=dll","-D_DLL","-D_MT",lib+"/wasmedge.lib","-ladvapi32","-luser32","-lshell32","-lws2_32","-lole32","-luuid","-lwinmm","-lbcrypt"]:["-L"+lib,"-Wl,-rpath,"+(player>0&&!mac?"$ORIGIN":resolve(lib)),"-lwasmedge","-lm",...mac?[]:["-lpthread","-ldl","-no-pie"]];
 // Link the same dynamic CRT as Dawn and the C libraries. A static CRT
 // default from an object file leaves the imported UCRT functions unresolved.
 if(win) {

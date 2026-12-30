@@ -231,7 +231,7 @@ launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,sha
     return ""
 }
 
-run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host) -> string {
+run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host, audition:=0) -> string {
     u:=new(Unit)
     defer release_unit(u,idle)
     if why:=launch(u,limit,description,input_file,idle); why!="" { return why }
@@ -258,6 +258,7 @@ run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host) -> stri
     fmt.println("native" if selected.executor.init!=nil else "wasm",selected.id,adapter.backend,"ticks",guest.tick,"frames",app.frames,"mounts",len(u.mounts))
     if limit != 0 {
         if desk:=app.desktop; desk!=nil { fmt.println("desktop nodes",len(desk.rack.nodes),"cables",len(desk.rack.cables),"processors",len(desk.rack.nodes),"faults",desk.faults,"armed",desk.rack.sound.armed,"restored",desk.restored,"authority",guest.authority,"native panes",player.native_count(desk),"native DSP",len(desk.rack.pool.native)); if desk.faults!=0 { return "desktop pane faults" } }
+        if audition>0 {if why:=test_playback(app.desktop,audition); why!="" {return why}}
         if app.frames == 0 || u64(guest.tick)<limit { return "incomplete boot" }
         pixels := make([]byte,int(size.x)*int(size.y)*4)
         defer delete(pixels)
@@ -297,6 +298,7 @@ start :: proc() {
         return
     }
     limit: u64
+    audition:int
     Boot :: struct {path,file: string}
     boots: [dynamic]Boot
     defer delete(boots)
@@ -304,6 +306,10 @@ start :: proc() {
     for i:=1; i<len(os.args); i+=2 {
         if i+1>=len(os.args) { fmt.eprintln("missing argument"); os.exit(2) }
         switch os.args[i] {
+        case "--test-playback":
+            n,ok:=strconv.parse_uint(os.args[i+1],10)
+            if !ok || (n!=64 && n!=256) {fmt.eprintln("playback fixture expects 64 or 256 notes"); os.exit(2)}
+            audition=int(n)
         case "--headless":
             n,ok := strconv.parse_uint(os.args[i+1],10)
             if !ok || n==0 { fmt.eprintln("expected positive tick count"); os.exit(2) }
@@ -317,6 +323,7 @@ start :: proc() {
         case: fmt.eprintln("unknown option",os.args[i]); os.exit(2)
         }
     }
+    if audition>0 && limit==0 {fmt.eprintln("--test-playback requires --headless TICKS"); os.exit(2)}
     if len(boots)==0 {
         dir,err := os.get_executable_directory(context.temp_allocator)
         if err != nil { fmt.eprintln("cannot locate boot.kv3"); os.exit(1) }
@@ -334,7 +341,7 @@ start :: proc() {
     for boot,i in boots {
         when player.PROFILE { start:=time.tick_now() }
         slot := &idle if len(boots)>1 else nil
-        why := run(limit,boot.path,boot.file,slot)
+        why := run(limit,boot.path,boot.file,slot,audition)
         if why!="" { fmt.eprintln(why); if idle!=nil { p.destroy(idle) }; os.exit(1) }
         when player.PROFILE { fmt.println("session_us",i,i64(time.tick_since(start)/time.Microsecond)) }
     }

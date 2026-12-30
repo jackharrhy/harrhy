@@ -148,6 +148,7 @@ paced :: proc(g:Graph,loader:chip.Loader,notes:int) {
     reserve:=intrinsics.atomic_load(&r.goal)/2
     audio.stop_ring(&r)
     assert(clock.peak>0)
+    fmt.println("pressure cuts",c.voices.pressure_cuts,"last estimate us",int(c.voices.last_load_ns/1000),"attack cuts",c.voices.attack_cuts,"overruns",c.voices.overloads)
     fmt.println("reserve frames",reserve,"edits",edits,"short reads",clock.short,"of",REQUESTS,"scheduler late",clock.late,"voices",c.voices.previous,"stolen",c.voices.stolen,"peak",clock.peak)
 }
 

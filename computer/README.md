@@ -72,6 +72,24 @@ env COMPUTER_VCV="$HOME/repos/contrib/Rack/template.vcv" node build.ts desktop
 env COMPUTER_STITCH_PROFILE="$PWD/target/desktop/starter.json" target/desktop/player --boot tools/verify/rack/starter.kv3
 ```
 
+For a Linux or Windows standalone folder, run the following on the target
+machine after building the desktop. Choose a destination that does not exist.
+
+```sh
+node hosts/native/computer/package.mjs target/ComputerDesktop
+cd target/ComputerDesktop
+./player --boot sweep.kv3
+```
+
+On Windows run `./player.exe`. The export checks the current catalog against
+the portable images, receipts and native libraries. It includes SDL3 and
+WasmEdge, plus DXC on Windows. Use the target's GPU drivers and system runtime.
+Keep this folder private. The optional VCV starter build includes
+`starter.kv3`. To exercise real audio without opening a window, run
+`./player --boot starter.kv3 --headless 30 --test-playback 256`. This plays
+a quiet chord on the default device and changes a cable 24 times. A normal
+headless boot remains silent.
+
 For Chrome, serve the built desktop on loopback with the isolation headers
 used by the verification scripts.
 

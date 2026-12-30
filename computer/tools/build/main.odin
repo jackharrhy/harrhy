@@ -82,6 +82,7 @@ target :: proc(b: ^Build, job: string) -> bool {
 		return true
 	case "sdk": pack_sdk(b); return true
 	case "abi": return wire_constants(true)
+	case "shaders": return shaders(b)
 	case "bake":
 		if !wire_constants(false) { return false }
 		if !geometry(b) || !janet(b) || !core(b) || !image(b) || !shaders(b) { return false }
@@ -109,7 +110,7 @@ target :: proc(b: ^Build, job: string) -> bool {
 build :: proc() -> bool {
 	is_game := len(os.args) > 1 && (os.args[1] == "native" || os.args[1] == "web")
     if (is_game && len(os.args) != 4) || (!is_game && len(os.args) != 3 && !(len(os.args)>3 && os.args[1]=="desktop")) {
-		fmt.eprintln("usage: odin run tools/build -- sdk|bake|desktop|programs|firmware|web|native|abi OUTPUT [PROJECT]")
+		fmt.eprintln("usage: odin run tools/build -- sdk|bake|shaders|desktop|programs|firmware|web|native|abi OUTPUT [PROJECT]")
 		return false
 	}
 	if !os.is_dir("sdk/odin") || !os.is_dir("core/assets") || os.args[2] == "" {

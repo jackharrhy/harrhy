@@ -40,7 +40,7 @@ tail was 1.02e-6 or less. The timings exclude rendering, compilation and UI.
 AOT measurements preceded the native copy removal. The Windows AOT disparity
 still needs separate investigation.
 
-### Paced edits and device reserve
+### Earlier paced edits and device reserve
 
 The producer fills two device periods (at least two vectors) plus a scheduling
 vector. As the queue drains it can add one more vector, or two if emptied.
@@ -218,6 +218,58 @@ library bytes before loading them. No boot file, saved patch, remote client
 or browser can register a native factory. Treat the installation directory
 as trusted. Native crashes or infinite loops can affect the entire player.
 
-The cross-machine tests cover the mixer. The complete library loader, Metal
-presenter, mixed rack and browser-to-native checkpoint round trip were tested
-on Mac. Linux and Windows UI packaging and physical output remain separate checks.
+## Desktop playback and held voices, 2026-12-30
+
+The earlier 211/256 run had no decision trace. Repeating under load on Newport
+showed the same failure. At an estimated 2642 µs per block the mixer cut 50
+notes, with zero attack skips. The old policy started cutting at 94% of
+2667 µs and resized toward 80%. A short scheduling stall could move the
+40 ms average across that threshold permanently ending notes.
+
+The native mixer now integrates time lost against the full deadline while
+the queue is low. Each stall contributes at most half a block. Catch-up
+pays that time back, and restoring the reserve clears it. A held chord must
+owe a quantum and still exceed the deadline after a 20 ms recovery window.
+A graph estimated at twice the deadline can shed sooner. The recovery target
+still leaves 20% headroom. New-note admission, legacy DSP channel count and
+browser pressure remain separate. A low ring can grow by one vector, two when
+empty. For a 128-frame period the target starts at 384 frames and can grow
+to 960 (20 ms) for the lifetime of that stream.
+
+Six runs of `target/rack/compare linked paced` per host, each with 64 then
+256 notes, 25 edits and 750 requests per chord, retained every voice. There
+were zero short reads in 9000 requests per host. The synthetic consumer
+woke a period late once on Mac and once on Linux.
+
+For the device runs the Mac prepared the portable catalog and verified
+registry, then each host compiled its player, native libraries and DSP code.
+Linux and Windows used a standalone export. Default, Sweep and starter boots
+were also checked outside the build on those hosts. The starter reported
+15 native panes, 15 native processors, 22 cables and zero pane faults.
+
+Run the following with the VCV starter installed, substituting player.exe
+on Windows and the path to starter.kv3 inside a standalone package.
+
+```sh
+target/desktop/player --boot tools/verify/rack/starter.kv3 --headless 30 --test-playback 64
+target/desktop/player --boot tools/verify/rack/starter.kv3 --headless 30 --test-playback 256
+```
+
+After rendering 30 frames the test runs audio alone and alternates a waveform
+cable 24 times over 96,000 consumed frames. The probe attenuates output to
+0.005 peak without changing system volume. Each host played 64, 256 and 256
+notes. All nine runs reported nonzero PCM, no stolen voices, no late callbacks
+and no missing frames after startup.
+
+| Host | Audio path | Period in 48 kHz frames | MIDI to callback, ms | Startup silence, frames per run |
+|---|---|---:|---:|---:|
+| Mac Metal | Core Audio built-in speakers | 558 | 39.4–39.8 | 0 |
+| Newport Vulkan | ALSA PCH analog | 1024 | 67.0–67.4 | 0 |
+| Windows DX12 | WASAPI Realtek digital | 480 | 34.3–35.0 | 960 |
+
+Newport still exceeded the DSP quantum 110 and 128 times in the heavy runs.
+The ring absorbed those spikes. The driver negotiated a longer period there.
+Windows started with all playback outputs disabled. The Realtek endpoint was
+temporarily enabled and returned to disabled afterward. Callback timings
+exclude hardware buffering. These tests do not measure sound in air or
+exercise simultaneous interactive GPU rendering.

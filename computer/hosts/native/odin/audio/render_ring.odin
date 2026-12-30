@@ -21,11 +21,17 @@ Render_Ring :: struct {
 
 reserve_frames :: proc(frames:int)->int {return 2*max(frames,patch.QUANTUM)+patch.QUANTUM}
 
+// Short device periods need room to ride out a worker scheduling burst.
+// Only grow toward this ceiling on observed depletion, never at startup.
+max_reserve :: proc(frames:int)->int {
+    return max(reserve_frames(frames)+2*patch.QUANTUM,patch.ATTACK_WINDOW)
+}
+
 // A logically full ring can have up to one vector minus one frame free.
 // Allow two back-to-back requests even at the worst read alignment.
 ring_frames :: proc(frames:int)->int {
     quantum :: patch.QUANTUM
-    max_goal:=reserve_frames(frames)+2*quantum
+    max_goal:=max_reserve(frames)
     required:=max_goal+(quantum-1)
     return ((required+quantum-1)/quantum)*quantum
 }
@@ -82,8 +88,9 @@ produce :: proc(t:^thread.Thread) {
         // chase sustained overload with an ever growing input delay.
         if before<=2*r.device_frames && intrinsics.atomic_load(&r.ready) {
             spare:=2*quantum if before==0 else quantum
-            target:=2*reserve_frames(r.device_frames)+spare
-            if target>intrinsics.atomic_load(&r.goal) { intrinsics.atomic_store(&r.goal,target) }
+            goal:=intrinsics.atomic_load(&r.goal)
+            target:=min(2*max_reserve(r.device_frames),goal+spare)
+            if target>goal { intrinsics.atomic_store(&r.goal,target) }
         }
     }
 }

@@ -9,7 +9,7 @@ render_ring_alignment :: proc(t:^testing.T) {
         capacity:=ring_frames(frames)
         testing.expect(t,capacity%patch.QUANTUM==0)
         // A 44.1 kHz device drifts through every possible vector offset.
-        testing.expect(t,capacity-(patch.QUANTUM-1)>=reserve_frames(frames)+2*patch.QUANTUM && reserve_frames(frames)>=2*frames+patch.QUANTUM)
+        testing.expect(t,capacity-(patch.QUANTUM-1)>=max_reserve(frames) && max_reserve(frames)>=reserve_frames(frames)+2*patch.QUANTUM && reserve_frames(frames)>=2*frames+patch.QUANTUM)
     }
 }
 

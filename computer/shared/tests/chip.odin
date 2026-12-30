@@ -57,3 +57,21 @@ cable_reorder_keeps_processors :: proc(t:^testing.T) {
     after[0].state=&replacement
     testing.expect(t,!chip.same_processors(&old,&next))
 }
+
+@(test)
+voice_pressure :: proc(t:^testing.T) {
+    deadline :: 1e9*chip.QUANTUM/s.RATE
+    v:=chip.Polyphony{previous=256,attack_frames=chip.ATTACK_WINDOW,cost_ns=deadline*0.99/256}
+    for _ in 0..<100 {chip.record_pressure(&v,deadline*0.99,deadline)}
+    testing.expect(t,!chip.under_pressure(&v,deadline))
+    v.cost_ns=deadline*1.1/256
+    chip.record_pressure(&v,deadline*20,deadline)
+    testing.expect(t,!chip.under_pressure(&v,deadline))
+    chip.record_pressure(&v,deadline*0.45,deadline)
+    testing.expect(t,v.debt_ns==0)
+    for _ in 0..<12 {chip.record_pressure(&v,deadline*1.1,deadline)}
+    testing.expect(t,chip.under_pressure(&v,deadline))
+    v.buffered=true
+    chip.record_pressure(&v,deadline*2,deadline)
+    testing.expect(t,!chip.under_pressure(&v,deadline) && v.debt_ns==0)
+}

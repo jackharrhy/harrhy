@@ -22,8 +22,10 @@ Output :: struct {
     probe: ^Clock_Probe,
 }
 
-// Only a silent test stream installs a probe. Read it after stop joins the device.
+// Probes are silent unless explicitly auditioned. Read after stop joins the device.
 Clock_Probe :: struct {
+    audition:bool,
+    peak:f32,
     calls, frames, late, worst_ns:u64,
     missing, underruns, startup:u64,
     attack_ns, latency_ns:u64,
@@ -57,7 +59,7 @@ drain_device :: proc(device:^Output,samples:[]f32,count:int) {
     defer if device.probe!=nil && count>0 {
         elapsed:=u64(time.tick_since(start))
         device.probe.calls+=1
-        device.probe.frames+=u64(count)
+        intrinsics.atomic_add(&device.probe.frames,u64(count))
         if elapsed*audio.RATE>u64(count)*1_000_000_000 {device.probe.late+=1}
         device.probe.worst_ns=max(device.probe.worst_ns,elapsed)
     }
@@ -100,7 +102,13 @@ drain_device :: proc(device:^Output,samples:[]f32,count:int) {
             }
         }
     }
-    if !ready || probe!=nil {mem.zero_slice(samples)}
+    if !ready || (probe!=nil && !probe.audition) {mem.zero_slice(samples)}
+    else if probe!=nil {
+        for &x in samples {
+            x=clamp(x,-1,1)*0.005
+            probe.peak=max(probe.peak,abs(x))
+        }
+    }
 }
 
 // SDL mixes independent conversion streams into one logical playback device.
