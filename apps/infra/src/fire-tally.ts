@@ -110,7 +110,7 @@ async function callHubFireOrb<T>(
   if (!token) return { ok: false, error: "no operator session for hub" };
   try {
     const res = await fetch(
-      `${hubBase(url, env)}/api/orbs/do:FireOrbObject/default/call/${encodeURIComponent(op)}`,
+      `${hubBase(url, env)}/api/orbs/do:FireOrbObject/fire/call/${encodeURIComponent(op)}`,
       {
         method: "POST",
         headers: {
