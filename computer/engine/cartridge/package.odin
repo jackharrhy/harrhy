@@ -28,6 +28,7 @@ Limits :: struct {
 }
 Selection :: struct { id: string, finish: material.Finish }
 Project :: struct {
+    stitch:string,
 	rooms: []Room,
 	id: string,
 	game: kv3.Document,

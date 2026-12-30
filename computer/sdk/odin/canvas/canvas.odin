@@ -2,6 +2,9 @@
 // the total order. Independent node properties merge without a graph lock.
 package canvas
 
+import controls "../controls"
+import "../pins"
+
 VIEW :: 0x31564353 // SCV1
 PATCH :: 0x31504353 // SCP1, View followed by (board-local row number, Entry) pairs
 WRITE :: 0x31574353 // SCW1
@@ -26,6 +29,7 @@ PANEL :: 15
 // A cart-owned FGS1 document, one field per eight bytes. Property zero
 // holds the app key and exact length. Shortening it retires older tail rows.
 ASSET :: 16
+FIELD :: 17 // typed control, scoped by stable pane identity and app key
 RESTORE_ASSET :: 0x31415343 // CSA1, local handle + epoch + FGS1
 
 // A sticky belongs to (creating seat, serial). Content chunks use the
@@ -61,6 +65,7 @@ valid :: proc(c:Change) -> bool {
         return abs(x)<=1e7 && abs(y)<=1e7 && (c.kind==NOTE || c.property==0)
     case DELETE_NOTE: return c.x==0 && c.y==0
     case CONTENT: return true
+    case FIELD: return c.node!=0 && c.x!=0 && controls.valid(u32(c.property),u32(c.y))
     case PANEL:
         return c.node!=0 && c.property!=0 && c.x<=1 && c.y>>24==0 &&
             (c.y&255)<=100 && (c.y>>8&255)<=100 && (c.y>>16&255)<=100
@@ -71,7 +76,7 @@ valid :: proc(c:Change) -> bool {
         w,h:=transmute(f32)u32(c.x),transmute(f32)u32(c.y)
         return w>=1 && h>=1 && w<=1e7 && h<=1e7 && c.property==0
     case PANE: return c.node!=0 && c.property==0 && c.x!=0 && c.y<=1
-    case WIRE,UNWIRE: return c.node!=0 && c.property!=0 && c.node!=c.property
+    case WIRE,UNWIRE: return c.node!=0 && c.property!=0 && c.node!=c.property && pins.kind(u32(c.x),u32(c.y))!=.Invalid
     case VISIBLE,TRANSPORT: return c.x<=1 && c.y==0 && c.property==0
     }
     return false
@@ -100,10 +105,14 @@ durable :: proc(c:Change) -> bool {
 }
 
 same_field :: proc(a,b:Change) -> bool {
-    if a.board!=b.board || a.node!=b.node || a.property!=b.property { return false }
+    if a.board!=b.board || a.node!=b.node { return false }
     if a.kind==WIRE || a.kind==UNWIRE {
-        return (b.kind==WIRE || b.kind==UNWIRE) && a.x==b.x && a.y==b.y
+        // Sampled inputs are assignment registers. Slab probes may fan in.
+        return (b.kind==WIRE || b.kind==UNWIRE) && a.y==b.y &&
+               (a.y!=pins.PROBE || a.property==b.property && a.x==b.x)
     }
+    if a.property!=b.property {return false}
+    if a.kind==FIELD {return b.kind==FIELD && a.x==b.x}
     return a.kind==b.kind || note_op(a.kind) && note_op(b.kind)
 }
 

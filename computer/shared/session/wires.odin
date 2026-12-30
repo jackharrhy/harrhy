@@ -1,6 +1,6 @@
-package session
+package stitch_session
 
-import "../../../../sdk/odin/pins"
+import "../../sdk/odin/pins"
 
 // A source owns a socket until disconnected or its lease changes. The
 // returned table is installed as one update. Failed requests never evict.
@@ -44,7 +44,7 @@ source :: proc(slots: ^Slots, table: ^Table, port, socket: u32) -> i32 {
 	return -1
 }
 
-// Only sampled images form a render DAG. Probe and signal loops are independent.
+// All sampled views share one dependency order, including hybrid audio/image carts.
 would_cycle :: proc(slots: []Slot, t: ^Table, c: Change) -> bool {
 	if t.count == 0 { return false }
 	seen := make([]bool,len(slots))

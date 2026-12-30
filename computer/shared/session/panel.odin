@@ -1,6 +1,6 @@
 // FB-PIN / FPB1. Names, button counts and service pads come from the
 // admitted circuit. A drive cannot select another device in the same epoch.
-package session
+package stitch_session
 
 import "core:bytes"
 import le "core:encoding/endian"

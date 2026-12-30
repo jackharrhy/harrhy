@@ -120,6 +120,7 @@ frame :: proc(h: fe.Host, rx: [^]u8, n, mods, dt: u32, r: draw.Ring) -> fe.Error
     poll_target(h)
     publish_fields()
     sync_panels(h,r) or_return
+    sync_fields(h) or_return
     play_music(h,r,audio_dt) or_return
     publish_canvas(r) or_return
     // Put this frame's edits in the authority stream before the print.

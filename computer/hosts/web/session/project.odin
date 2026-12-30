@@ -25,6 +25,7 @@ view_receive :: proc "c" (board:u32) -> int {
     context.allocator=runtime.default_wasm_allocator()
     if board==0 {
         delete(display.image)
+        delete(display.patch)
         delete(display.sockets)
         display={}
         return 0
@@ -42,6 +43,13 @@ view_density :: proc "c" () -> u32 {return display.density}
 
 @(export)
 view_image :: proc "c" () -> uintptr {return uintptr(raw_data(display.image))}
+
+@(export)
+view_image_size :: proc "c" () -> int {return len(display.image)}
+@(export)
+view_patch :: proc "c" () -> uintptr {return uintptr(raw_data(display.patch))}
+@(export)
+view_patch_size :: proc "c" () -> int {return len(display.patch)}
 
 // Return the validated payload length. The host retains the bytes until
 // this intent reaches the head of the ordinary room input queue.

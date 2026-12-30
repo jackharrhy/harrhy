@@ -1423,6 +1423,8 @@ export async function boot(
     if (key.startsWith("info/") || key.startsWith("carts/")) {
       return romMap.get(key);
     }
+    if (opts.readCanvas && (key === "mnt/canvas" || key === "mnt/canvas.patch"))
+      return opts.readCanvas(key === "mnt/canvas.patch");
     const ov = vfsMap.get(key);
     return ov !== undefined ? ov : romMap.get(key);
   }
@@ -2275,9 +2277,7 @@ export async function boot(
         if (!ev || ev.type !== "vfs_mount" || typeof ev.path !== "string")
           continue;
         const mKey = normalizeVfsPath(ev.path);
-        const canvasFile =
-          opts.projected &&
-          (mKey === "mnt/canvas" || mKey === "mnt/canvas.ack");
+        const canvasFile = opts.projected && mKey === "mnt/canvas.ack";
         if (
           !mKey ||
           (!canvasFile &&

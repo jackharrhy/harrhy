@@ -1,4 +1,4 @@
-package session
+package stitch_session
 
 import "core:math"
 

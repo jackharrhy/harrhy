@@ -3,6 +3,7 @@
 package document_index
 
 import "../../sdk/odin/canvas"
+import "../../sdk/odin/pins"
 
 capacity :: proc(count:int) -> int {
     n:=16
@@ -22,10 +23,12 @@ mix :: proc(v:u32) -> u32 {
 hash :: proc(c:canvas.Change) -> u32 {
     k:=u32(c.kind)
     if k==canvas.DELETE_NOTE { k=canvas.NOTE }
-    h:=(u32(c.board)*0x9e3779b9+u32(c.node))*0x85ebca6b+u32(c.property)
+    base:=(u32(c.board)*0x9e3779b9+u32(c.node))*0x85ebca6b
+    h:=base+u32(c.property)
+    if k==canvas.FIELD {h=h*31+u32(c.x)}
     if k==canvas.WIRE || k==canvas.UNWIRE {
         k=canvas.WIRE
-        h=(h*31+u32(c.x))*31+u32(c.y)
+        h=base+u32(c.y) if c.y!=pins.PROBE else (h*31+u32(c.x))*31+u32(c.y)
     }
     return mix(h*31+k)
 }

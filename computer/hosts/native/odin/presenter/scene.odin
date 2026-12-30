@@ -5,7 +5,7 @@ package presenter
 import d "../device"
 import g "../graphics"
 import "../residency"
-import "../session"
+import session "../../../../shared/session"
 import "core:slice"
 import w "vendor:wgpu"
 import "core:math"

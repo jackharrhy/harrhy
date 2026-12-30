@@ -23,6 +23,7 @@ fe_cart_destroy :: proc "c"() {}
 @(export)
 fe_cart_parameter :: proc "c"(schema,index:u32) -> u32 {
     context=fe.guest_context()
+    if schema==panel.FIELD_SCHEMA {return panel.parameter(&p,index)}
     if schema!=audio.PATCH_SCHEMA { return 0 }
     return audio.instruction(p.controls,index)
 }

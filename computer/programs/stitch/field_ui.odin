@@ -278,9 +278,10 @@ draw_fields :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
     draw_graph_wires(b,t,disc)
     draw_groups(b,t,disc)
     if cap_kind==CAP_LINK {
+        mx,my:=lead_tip()
         x,y:=outlet(drag.i)
         colour:=field_ink[pins.ops[pins.Op(doc.nodes[drag.i].row[0])].output]
-        draw_wire(b,t,disc,x,y,mouse_x,mouse_y,"",max(u32),colour)
+        draw_wire(b,t,disc,x,y,mx,my,"",max(u32),colour)
     }
     for i in 1..<doc.n {
         if membership[i]!=-1 { continue }

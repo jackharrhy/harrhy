@@ -4,6 +4,7 @@
 package video
 
 import "computer:draw"
+import controls "computer:controls"
 import cp "computer:checkpoint"
 import fe "computer:posix"
 import le "core:encoding/endian"
@@ -16,6 +17,8 @@ View :: struct {
     anchor,xy:[2]f32,
     layer,input,previous,allocated,serial:u32,
     mode:Mode,
+    gesture:u32,
+    bindings:[3]controls.Field,
 }
 init :: proc(v:^View,h:fe.Host,mode:Mode)->fe.Error {
     caps:=fe.display_caps(h) or_return
@@ -35,7 +38,20 @@ init :: proc(v:^View,h:fe.Host,mode:Mode)->fe.Error {
         v.xy={x,y}
         v.active=mode!=.Source && data[8]!=0
     }
+    if mode==.Composite || mode==.Feedback || mode==.Effect {
+        v.bindings[0]=controls.toggle("enabled",v.active)
+        v.bindings[1]=controls.unit("opacity" if mode==.Composite else ("feedback" if mode==.Feedback else "separation"),v.xy.x)
+        v.bindings[2]=controls.unit("block" if mode==.Feedback else "curvature",v.xy.y)
+    }
     return .None
+}
+
+bindings :: proc(v:^View)->[]controls.Field {
+    if v.mode==.Relay || v.mode==.Source {return nil}
+    return v.bindings[:2] if v.mode==.Composite else v.bindings[:]
+}
+parameter :: proc(v:^View,schema,index:u32)->u32 {
+    return controls.parameter(bindings(v),schema,index)
 }
 
 // Persist controls only. Reopening a project never requests the camera.
@@ -79,15 +95,21 @@ frame :: proc(v:^View,h:fe.Host,rx:[]byte,dt:u32,r:draw.Ring)->fe.Error {
             v.size={ev.u[0],ev.u[1]}
             v.previous,v.allocated=0,0
         }
+        if ev.tag==.Intent && ev.u[0]==0 && controls.apply(bindings(v),rx[ev.off:][:ev.len]) {
+            v.active=v.bindings[0].value!=0
+            v.xy={transmute(f32)v.bindings[1].value,transmute(f32)v.bindings[2].value}
+        }
         if ev.tag!=.Pointer || v.mode==.Relay {continue}
         p:=fe.pointer(&ev)
-        if p.kind==1 && p.buttons&1!=0 {v.drag,v.move,v.anchor=true,false,{p.x,p.y}}
+        if p.kind==1 && p.buttons&1!=0 {v.gesture+=1; v.drag,v.move,v.anchor=true,false,{p.x,p.y}}
         if v.drag && p.kind==0 && abs(p.x-v.anchor.x)+abs(p.y-v.anchor.y)>3 {
             v.xy={clamp(p.x/max(1,f32(v.size.x)),0,1),clamp(p.y/max(1,f32(v.size.y)),0,1)}
+            controls.edit(&v.bindings[1],v.gesture,transmute(u32)v.xy.x)
+            if v.mode!=.Composite {controls.edit(&v.bindings[2],v.gesture,transmute(u32)v.xy.y)}
             v.move=true
         }
         if p.kind==2 || p.kind==4 {
-            if v.drag && !v.move && p.kind==2 {v.active=!v.active}
+            if v.drag && !v.move && p.kind==2 {v.active=!v.active; controls.edit(&v.bindings[0],v.gesture,u32(v.active))}
             v.drag=false
         }
     }

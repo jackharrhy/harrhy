@@ -5,7 +5,7 @@ import kv "computer:kv3"
 
 // Projects describe placement and connections. Resolve their boundaries once
 // into ordinary leaf ports. No nested presenter or intermediate canvas copy.
-Node :: struct { app, terminal: string, box: Rect, labels: []string }
+Node :: struct { id:u32, app, terminal: string, box: Rect, labels: []string }
 Edge :: struct { from, to, socket: int, output:u32 }
 Endpoint :: struct { node, socket: int, name:string }
 Group :: struct {
@@ -64,15 +64,25 @@ endpoint :: proc(g:Group,v:^kv.Value) -> u32 {
     return kv.unsigned(v)
 }
 
-expand :: proc(p: ^Plan, scene,defs: ^kv.Value, pos: [2]f32) -> (Group,bool) {
+expand :: proc(p: ^Plan, scene,defs: ^kv.Value, pos: [2]f32, scope:u32=0) -> (Group,bool) {
     group := Group{output=-1}
     nodes := kv.get(scene,"nodes")
     if nodes==nil || nodes.kind!=.Array || nodes.count==0 || int(nodes.count)>STITCH_MAX_PORTS-p.n { return {},false }
     children:=take(Group,int(nodes.count))
     if children==nil { return {},false }
+    ids:=take(u32,int(nodes.count))
+    if ids==nil {return {},false}
     i := 0
     for it:=nodes.items; it!=nil; it=it.next {
         row := it.value
+        // Explicit local ids survive reorder. Legacy documents retain the
+        // original flattened ordinal when no ids were supplied.
+        id:=kv.unsigned(kv.get(row,"id"),u32(i))
+        if id>=0x40000000 {return {},false}
+        for other in ids[:i] {if other==id {return {},false}}
+        ids[i]=id
+        if scope==0 && kv.get(row,"id")==nil {id=u32(p.n)}
+        id=pins.node_id(scope,id)
         at := pos+[2]f32{f32(kv.number(kv.get(row,"x"))),f32(kv.number(kv.get(row,"y")))}
         name := kv.text(kv.get(row,"project"))
         if name!="" {
@@ -81,7 +91,7 @@ expand :: proc(p: ^Plan, scene,defs: ^kv.Value, pos: [2]f32) -> (Group,bool) {
             first := p.n
             child := field.value
             field.value = nil // A reference back into the active stack is a cycle.
-            result,ok := expand(p,child,defs,at)
+            result,ok := expand(p,child,defs,at,id if scope!=0 || kv.get(row,"id")!=nil else 0)
             field.value = child
             if !ok { return {},false }
             children[i] = result
@@ -103,7 +113,8 @@ expand :: proc(p: ^Plan, scene,defs: ^kv.Value, pos: [2]f32) -> (Group,bool) {
             }
             w,h := f32(kv.number(kv.get(row,"w"))),f32(kv.number(kv.get(row,"h")))
             if w<WIN_MIN_W || h<WIN_MIN_H { return {},false }
-            p.nodes[p.n] = {app=app,terminal=kv.text(kv.get(row,"terminal")),box={at.x,at.y,w,h}}
+            for prior in p.nodes[:p.n] { if prior.id==id { return {},false } }
+            p.nodes[p.n] = {id=id,app=app,terminal=kv.text(kv.get(row,"terminal")),box={at.x,at.y,w,h}}
             layout:=schema(app)
             n:=int(pins.count(layout))
             p.nodes[p.n].labels=take(string,n)
@@ -148,7 +159,14 @@ expand :: proc(p: ^Plan, scene,defs: ^kv.Value, pos: [2]f32) -> (Group,bool) {
             if a>=nodes.count || b>=nodes.count || k>=u32(children[b].count) || p.e>=len(p.edges) { return {},false }
             src,dst := children[a].output,children[b].inputs[k]
             if src<0 || src==dst.node { return {},false }
-            p.edges[p.e] = {src,dst.node,dst.socket,kv.unsigned(kv.get(it.value,"output"),0)}
+            out:=kv.get(it.value,"output")
+            send:=kv.unsigned(out,0)
+            if label:=kv.text(out);label!="" {
+                index,ok:=pins.lookup(pins.outputs(schema(p.nodes[src].app)),label)
+                if !ok {return {},false}
+                send=index
+            }
+            p.edges[p.e] = {src,dst.node,dst.socket,send}
             p.e += 1
         }
     }
@@ -257,7 +275,11 @@ link_project :: proc() {
         key := pins.input(pin_layout(b),u32(e.socket))
         occupied := false
         for w in wires[:wire_count] { if w.to_port==b && w.to_pin==key { occupied = true } }
-        if !occupied && key!=0 { connect_pins(a,b,output_pin(a),key) }
+        if !occupied && key!=0 {
+            source,_:=pins.port(pin_layout(b),u32(e.socket))
+            if source==pins.AUDIO {source=pins.send(e.output)}
+            connect_pins(a,b,source,key)
+        }
     }
 }
 

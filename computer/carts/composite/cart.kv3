@@ -4,7 +4,7 @@
     title = "Composite"
     summary = "Blend two full images. Drag horizontally for layer opacity. Click to bypass."
     category = "workbench"
-    flags = "image_out,image:in,image:layer"
+    flags = "controls,image_out,image:in,image:layer"
     default_w = 400 default_h = 225
     entry = "main.odin"
     uses = ["host.input","host.files","host.mesh","host.mesh.blend","host.mesh.sampler","host.gpu.program","host.gpu.formats"]

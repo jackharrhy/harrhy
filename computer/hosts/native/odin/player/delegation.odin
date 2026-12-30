@@ -7,7 +7,7 @@ import "core:slice"
 import "core:time"
 import q "../../../../core/network/quic"
 import w "../../../../core/wasm"
-import "../session"
+import session "../../../../shared/session"
 import "../installed"
 
 // At most one tick is speculative. The authority holds the previous state

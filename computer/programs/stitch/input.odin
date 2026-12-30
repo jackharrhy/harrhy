@@ -1,6 +1,7 @@
 package stitch
 
 import "computer:pins"
+import cv "shared:canvas"
 
 FE_MOD_SHIFT :: 1
 FE_MOD_CTRL :: 2
@@ -19,7 +20,7 @@ route_ptr_to_win :: proc(port: u32, px, py, wx, wy: f32, btns, kind: u32) {
         width, height := child_viewport(w)
         lx := (px-r.x)*f32(width)/r.w
         ly := (py-r.y)*f32(height)/r.h
-        if shared.board!=0 && btns!=0 && port<u32(len(shared.panels)) {shared.panels[port].editing=true;shared.panels[port].authoring=true}
+        if shared.board!=0 && btns!=0 && port<u32(len(shared.panels)) {shared.panels[port].editing=pin_flags(port)&pins.CONTROLS==0;shared.panels[port].authoring=true}
         queue_route(w.handle, w.epoch, STITCH_ROUTE_EV_PTR, {
             transmute(u32)lx, transmute(u32)ly, transmute(u32)wx, transmute(u32)wy, btns, kind,
         })
@@ -58,6 +59,10 @@ toggle_solo :: proc() {
 
 rio_action :: proc(action, port: u32) {
     rio_menu_open = false
+    if action>=RIO_STYLE && action<RIO_STYLE+len(cv.Style) {
+        wire_style,dirty=cv.Style(action-RIO_STYLE),true
+        return
+    }
     switch action {
     case RIO_LAUNCH,RIO_PROJECT,RIO_PREVIOUS,RIO_NEXT,RIO_TRACKER,RIO_FINISH: run_action(action,port)
     case RIO_ACT_NEW:     open_or_focus_run()
@@ -80,6 +85,7 @@ handle_pointer_down :: proc(x, y: f32, btns, mods: u32) {
     }
     // A dropped wire still owns its asynchronous pick while a slider moves.
     if surface_query.mode!=.Bind { surface_query = {} }
+    magnet={}
     hr := find_top_hit(x, y)
 
     mouse_x, mouse_y = x, y
@@ -190,12 +196,13 @@ handle_pointer_down :: proc(x, y: f32, btns, mods: u32) {
     case HIT_WIN_CLOSE: close_window(a)
     case HIT_WIN_TITLE, HIT_WIN_RESIZE:
         if a >= u32(len(wins)) { return }
+        if view==VIEW_CANVAS && world_socket(a)!=nil {return}
         cap_target, cap_sx, cap_sy = a, x, y
         w := &wins[a]
         if hr.kind == HIT_WIN_TITLE {
             focus_window(a)
             cap_kind = CAP_WIN_DRAG
-            if view == VIEW_CANVAS { cap_ox, cap_oy = w.cx, w.cy }
+            if view == VIEW_CANVAS { cap_ox, cap_oy = x-w.card_x, y-w.card_y }
             else { cap_ox, cap_oy = w.fx, w.fy }
         } else {
             // Resizing never takes keyboard focus from another pane.
@@ -252,6 +259,7 @@ route_capture :: proc(x, y: f32, btns, kind: u32) {
 }
 
 update_hover :: proc(x, y: f32) {
+    if view==VIEW_CANVAS && wire_count!=0 {dirty=true}
     kind, a, b: u32
     if hr := find_top_hit(x, y); hr != nil { kind, a, b = hr.kind, hr.a, hr.b }
     if kind != hover_kind || a != hover_a || b != hover_b {
@@ -264,7 +272,7 @@ handle_pointer_move :: proc(x, y: f32, btns: u32) {
     mouse_x, mouse_y = x, y
     if graph_move(x,y) { return }
     if cap_kind == CAP_WIRE_DRAG {
-        hit:=find_top_hit(x,y)
+        hit:=resolve_pin(x,y)
         if hit!=nil && hit.kind==HIT_WIN_CONTENT && hit.a!=cap_target && is_output(cap_target,wire_drag_pin) && multiple_inputs(hit.a,wire_drag_pin) {
             request_target(hit.a,x,y,.Preview)
         } else { surface_query={} }
@@ -287,7 +295,8 @@ handle_pointer_move :: proc(x, y: f32, btns: u32) {
             w.fx, w.fy = cap_ox + dx, max(topbar_h(), cap_oy + dy)
             dirty = true
         } else if view == VIEW_CANVAS {
-            w.cx, w.cy = cap_ox + dx/cam_zoom, cap_oy + dy/cam_zoom
+            pos:=cv.placement({{cam_x,cam_y},cam_zoom,topbar_h()},{x,y},{cap_ox,cap_oy})
+            w.cx,w.cy=pos.x,pos.y
             dirty = true
         }
     case CAP_WIN_RESIZE:
@@ -333,7 +342,7 @@ handle_pointer_up :: proc(x, y: f32, btns: u32) {
     }
     switch cap_kind {
     case CAP_WIRE_DRAG:
-        hit := find_top_hit(x,y)
+        hit := resolve_pin(x,y)
         target := hit_target_port(hit)
         surface_query={}
         if target != NO_WINDOW && target != cap_target && cap_target<u32(len(wins)) &&
@@ -433,6 +442,10 @@ shortcut :: proc(code: u32, alt: bool) -> bool {
 }
 
 handle_key :: proc(code, state, mods: u32) {
+    if state!=0 && code==41 && (cap_kind==CAP_WIRE_DRAG || cap_kind==CAP_AUDIO) {
+        cap_kind,magnet,dirty=CAP_NONE,{},true
+        return
+    }
     if field_menu!=0 && code==41 { field_menu=0; dirty=true; return }
     if naming.active {
         if state!=0 {

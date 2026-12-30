@@ -3,7 +3,7 @@
     id = "sweep"
     title = "Sweep"
     category = "workbench"
-    flags = "movable,audio_out"
+    flags = "controls,movable,audio_out"
     default_w = 304
     default_h = 354
     summary = "Click to add or delete. Drag freely. Angle sets time and radius sets pitch."

@@ -271,6 +271,59 @@ async function verify() {
           timeout: 5500,
         });
         await shot("projection");
+        // Grab the title off-centre. Only a correctly anchored card will
+        // put the output within reach at the translated coordinates.
+        const movePrism = async (x, y, dx, dy) => {
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          await page.waitForTimeout(90);
+          await page.mouse.move(x + dx, y + dy, { steps: 14 });
+          await page.mouse.up();
+          await page.waitForTimeout(200);
+        };
+        await movePrism(522, 96, 26, 20);
+        // Pull Layer backwards, stopping short of Prism. Then put CRT
+        // back. In both directions there must be exactly one assignment.
+        for (const [id, y] of [
+          ["prism", 234],
+          ["crt", 386],
+        ]) {
+          await page.mouse.move(625, 659);
+          await page.mouse.down();
+          await page.mouse.move(id === "prism" ? 706 : 680, y, { steps: 15 });
+          await page.waitForTimeout(150);
+          if (id === "prism") await shot("projection-magnet");
+          await page.mouse.up();
+          await page.waitForFunction(
+            (app) => {
+              const { slots, wires } = window.__fbStitchDebug;
+              const layer = wires.filter(
+                (w) =>
+                  slots[w.dstPort]?.appId === "composite" && w.dstSocket === 1,
+              );
+              return (
+                wires.length === 10 &&
+                layer.length === 1 &&
+                slots[layer[0].srcPort]?.appId === app
+              );
+            },
+            id,
+            { timeout: 3500 },
+          );
+          if (id === "prism") await movePrism(548, 116, -26, -20);
+        }
+        for (const [index, name] of [
+          "curved",
+          "manhattan",
+          "direct",
+          "subway",
+        ].entries()) {
+          await page.mouse.click(911, 515, { button: "right" });
+          await page.waitForTimeout(120);
+          await page.mouse.click(979, 533 + (((index + 5) % 4) + 4) * 24);
+          await page.waitForTimeout(200);
+          await shot("projection-" + name);
+        }
         assert.equal(
           await page.evaluate(() => window.track?.readyState),
           undefined,

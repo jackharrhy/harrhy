@@ -4,7 +4,7 @@
     title = "CRT"
     summary = "Drag for colour separation and curvature. Click to bypass."
     category = "workbench"
-    flags = "movable,image_out,image:in,bento:shader"
+    flags = "controls,movable,image_out,image:in,bento:shader"
     default_w = 400 default_h = 225
     entry = "main.odin"
     uses = ["host.input","host.files","host.mesh","host.mesh.sampler","host.gpu.program","host.gpu.formats"]

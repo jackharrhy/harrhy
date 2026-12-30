@@ -8,12 +8,32 @@ split :: proc(text:string,sep:u8) -> (string,string) {
 	return text,""
 }
 
+identity :: proc(name:string,seed:u32=2166136261) -> u32 {
+    h:=seed
+    for b in transmute([]byte)name {h=(h~u32(b))*16777619}
+    return h
+}
+
+// Top-level template IDs preserve the original ordinal keys. Fold each
+// level separately so swapping a parent ID with a child is not symmetric.
+node_id :: proc(scope,local:u32) -> u32 {
+    if scope==0 {return 0x80000000 | local}
+    key:=scope*16777619
+    for i in 0..<4 {key=(key~((local>>uint(i*8))&255))*16777619}
+    return 0x80000000 | (key&0x3fffffff)
+}
+
+terminal_id :: proc(name:string,pin:u32)->u32 {
+    return 0xc0000000 | (identity(name,2166136261~pin)&0x3fffffff)
+}
+
 TAP :: 1
 PROBE :: 2
 AUDIO :: 3
 SPEAKER :: 4
 IMAGE :: 5
 BENTO :: 7
+CONTROLS :: 1 << 23
 BENTO_OUT :: 1 << 22
 MASK :: 10
 MATERIAL :: 15

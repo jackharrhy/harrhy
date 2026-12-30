@@ -1,6 +1,6 @@
 // A handle and epoch identify one incarnation of a pane. Never carry input,
 // focus, a poster or an asynchronous result over to another incarnation.
-package session
+package stitch_session
 
 EMPTY :: 0
 BOOTING :: 1

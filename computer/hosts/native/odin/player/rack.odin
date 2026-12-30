@@ -8,7 +8,7 @@ import "../../../../sdk/odin/pins"
 import patch_data "../../../../sdk/odin/audio"
 import "../instruments"
 import "../platform"
-import "../session"
+import session "../../../../shared/session"
 
 // Only the control thread accesses the desktop and compiles portable code.
 // Each voice has private memory, statistics and call scratch on the mixer.

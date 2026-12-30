@@ -6,7 +6,7 @@ import "core:os"
 import "core:strings"
 import w "../../../../core/wasm"
 import e "../../../../core/wasm/edge"
-import "../session"
+import session "../../../../shared/session"
 import "../processors"
 
 // Save only the parent layout and panel controls. Audio devices, sessions,

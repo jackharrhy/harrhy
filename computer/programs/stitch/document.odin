@@ -4,6 +4,7 @@ import "shared:studio"
 
 import "computer:audio"
 import "computer:canvas"
+import "computer:pins"
 import "computer:draw"
 import fe "computer:posix"
 
@@ -15,9 +16,7 @@ Pane_Record :: struct {
 }
 
 app_key :: proc(app:u32) -> u32 {
-    key:=u32(2166136261)
-    for b in transmute([]byte)catalog_id(app) { key=(key~u32(b))*16777619 }
-    return key
+    return pins.identity(catalog_id(app))
 }
 
 pane_at :: proc(id:u32) -> u32 {
@@ -89,7 +88,7 @@ apply_field :: proc(c:canvas.Change) {
     case canvas.WIRE,canvas.UNWIRE:
         if c.kind==canvas.UNWIRE {
             for w,j in wires[:wire_count] {
-                if link_match(c,w) { wire_del_idx(u32(j)); break }
+                if w.to_port<u32(len(shared.panes)) && w.from_port<u32(len(shared.panes)) && canvas.same_field(c,link_field(w)) { wire_del_idx(u32(j)); break }
             }
         }
     case canvas.VISIBLE:
@@ -125,10 +124,8 @@ apply_field :: proc(c:canvas.Change) {
     }
 }
 
-link_match :: proc(c:canvas.Change,w:Wire) -> bool {
-    return w.from_port<u32(len(shared.panes)) && w.to_port<u32(len(shared.panes)) &&
-        shared.panes[w.from_port].id==u32(c.property) && shared.panes[w.to_port].id==u32(c.node) &&
-        w.from_pin==u32(c.x) && w.to_pin==u32(c.y)
+link_field :: proc(w:Wire) -> canvas.Change {
+    return {u32le(shared.board),canvas.WIRE,u32le(shared.panes[w.to_port].id),u32le(shared.panes[w.from_port].id),u32le(w.from_pin),u32le(w.to_pin)}
 }
 
 // Rebind document edges only when both local leases are ready.
@@ -181,7 +178,7 @@ publish_layout :: proc(r:draw.Ring) -> fe.Error {
     for w in wires[:wire_count] {
         dst,src:=shared.panes[w.to_port].id,shared.panes[w.from_port].id
         if dst==0 || src==0 { continue }
-        link:=canvas.Change{u32le(shared.board),canvas.WIRE,u32le(dst),u32le(src),u32le(w.from_pin),u32le(w.to_pin)}
+        link:=link_field(w)
         known:=false
         for old in shared.links[:shared.linked] { if old==link { known=true; break } }
         if !known {
@@ -196,10 +193,10 @@ publish_layout :: proc(r:draw.Ring) -> fe.Error {
     }
     for old in shared.links[:shared.linked] {
         present:=false
-        for cur in shared.links[shared.linked:at] { if cur==old { present=true; break } }
+        for cur in shared.links[shared.linked:at] { if canvas.same_field(cur,old) { present=true; break } }
         if present { continue }
         for row in shared.rows[:shared.count] {
-            if row.change.kind==canvas.UNWIRE && canvas.same_field(row.change,old) { present=true; break }
+            if row.change!=old && canvas.same_field(row.change,old) { present=true; break }
         }
         if !present && !share(r,canvas.UNWIRE,u32(old.node),u32(old.property),u32(old.x),u32(old.y)) { return .Overflow }
     }

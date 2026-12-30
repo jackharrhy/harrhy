@@ -12,7 +12,7 @@ import sc "../screen"
 import d "../device"
 import g "../graphics"
 import "../platform"
-import "../session"
+import session "../../../../shared/session"
 import w "vendor:wgpu"
 
 Host :: struct {

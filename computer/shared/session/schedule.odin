@@ -1,7 +1,7 @@
 // Resume at each host operation. Every transition is deterministic given a
 // clock sample and the result of the previous operation. No device handles,
 // guest pointers or wall clock reads belong in the scheduler.
-package session
+package stitch_session
 
 // Frame flags describe classes of changes. Pane identity lives in the
 // session's slot records, never in a bit position.

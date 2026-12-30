@@ -1,4 +1,4 @@
-package session
+package stitch_session
 
 Launch :: struct {
 	port, generation, executor, flags: u32,

@@ -7,7 +7,7 @@ import documents "shared:documents"
 
 // A gesture is local history for one keyed field. Intermediate packets
 // and other authors' changes never create undo entries on this display.
-Gesture :: struct { before, after: canvas.Change }
+Gesture :: struct { before, after: canvas.Change, gesture,epoch:u32 }
 History :: struct {
     active: Gesture,
     entries: []Gesture,
@@ -77,6 +77,10 @@ field_exists :: proc(c:canvas.Change) -> bool {
     if c.kind==canvas.PROPERTY && (c.property==PLACE || c.property==CONTROL) {
         return doc.n>=2 && find_node(doc.nodes[:doc.n],u32(c.node))!=0
     }
+    if c.kind==canvas.FIELD {
+        at:=pane_at(u32(c.node))
+        return at!=NO_WINDOW && shared.panes[at].app==u32(c.x)
+    }
     if c.kind==canvas.PANEL || c.kind==canvas.ORIGIN || c.kind==canvas.BOUNDS { return pane_at(u32(c.node))!=NO_WINDOW }
     if c.kind==canvas.CONTENT {
         note:=c
@@ -106,7 +110,10 @@ forget_field :: proc(c:canvas.Change) {
 }
 
 apply_preview :: proc(c:canvas.Change) {
-    if !receive_control(c) { apply_change(c) }
+    if c.kind==canvas.FIELD && field_exists(c) {
+        deliver_control(&wins[pane_at(u32(c.node))],c)
+        for &v in shared.bindings {if canvas.same_field(v.delivered,c) {v.delivered=c}}
+    } else if !receive_control(c) { apply_change(c) }
     dirty=true
 }
 
@@ -126,9 +133,17 @@ history_action :: proc(redo:bool) {
         if field_exists(g.after) { break }
         forget_field(g.after)
     }
-    target,base:=g.before,g.after
-    if redo { target,base=base,target }
-    if !preview_change(target,base) { full_notice(); return }
-    apply_preview(target)
-    h.at+=redo ? 1 : -1
+    // A pad can author both axes in a single pointer gesture.
+    for {
+        target,base:=g.before,g.after
+        if redo { target,base=base,target }
+        if !preview_change(target,base) { full_notice(); return }
+        apply_preview(target)
+        h.at+=redo ? 1 : -1
+        if g.after.kind!=canvas.FIELD || !history_available(redo) {return}
+        next:=h.entries[h.at if redo else h.at-1]
+        if next.epoch!=g.epoch || next.gesture!=g.gesture || next.after.node!=g.after.node ||
+           next.after.kind!=canvas.FIELD || !field_exists(next.after) {return}
+        g=next
+    }
 }

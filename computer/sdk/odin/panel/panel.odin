@@ -5,6 +5,7 @@ package panel
 import fe "computer:posix"
 import "computer:draw"
 import "computer:audio"
+import binding "computer:controls"
 import v "computer:vector"
 import cp "computer:checkpoint"
 import le "core:encoding/endian"
@@ -18,6 +19,8 @@ DEFAULT :: Style{PAPER,INK,HOT,TRACK,.Mono}
 Panel :: struct {
     style:Style,
     controls: audio.Controls,
+    fields:[4]binding.Field,
+    gesture:u32,
     size: Point,
     features:u32,
     phase:u32,
@@ -61,9 +64,46 @@ save :: proc(p:^Panel,out:[^]u8,cap:u32) -> i32 {
     return cp.save(out,cap,fields[:],data[:])
 }
 
+FIELD_SCHEMA :: binding.SCHEMA
+
+// Widget state and the signal processor have independent interfaces.
+// Only pointer edits advance serials. A restore or a remote edit is silent.
+read_controls :: proc(p:^Panel) {
+    if p.fields[0].key==0 {
+        p.fields={binding.toggle("enabled",false),binding.unit("knob1",0),
+                  binding.unit("knob2",0),binding.unit("knob3",0)}
+    }
+    p.fields[0].value=u32(p.controls.enabled)
+    for k,i in p.controls.knobs {p.fields[i+1].value=transmute(u32)(f32(k)/100)}
+}
+
+parameter :: proc(p:^Panel,index:u32)->u32 {
+    if index==0 {read_controls(p)}
+    return binding.parameter(p.fields[:],FIELD_SCHEMA,index)
+}
+
+begin_edit :: proc(p:^Panel,pressed:bool) {
+    read_controls(p)
+    if pressed {p.gesture+=1}
+}
+
+end_edit :: proc(p:^Panel) {
+    binding.edit(&p.fields[0],p.gesture,u32(p.controls.enabled))
+    for k,i in p.controls.knobs {
+        binding.edit(&p.fields[i+1],p.gesture,transmute(u32)(f32(k)/100))
+    }
+}
+
 // A named, constrained cart route, delivered only to the selected instance.
 // Keep the cart's own pattern and phase while applying shared faceplate edits.
 apply_route :: proc(p:^Panel, data:[]byte) {
+    read_controls(p)
+    if binding.apply(p.fields[:],data) {
+        p.controls.enabled=p.fields[0].value!=0
+        for &k,i in p.controls.knobs {k=u8(transmute(f32)p.fields[i+1].value*100+0.5)}
+        p.dirty=true
+        return
+    }
     if len(data)!=15 || string(data[:7])!="/panel/" {return}
     value:u32
     for digit in data[7:] {
@@ -95,6 +135,7 @@ frame :: proc(p:^Panel,h:fe.Host,rx:[^]u8,n:u32,r:draw.Ring,
         }
         if ev.tag!=.Pointer { continue }
         e:=fe.pointer(&ev)
+        begin_edit(p,e.kind==1 && e.buttons&1!=0)
         at_pointer:=Point{e.x,e.y}
         if e.kind==1 && e.buttons&1!=0 {
             p.origin=at_pointer
@@ -108,6 +149,7 @@ frame :: proc(p:^Panel,h:fe.Host,rx:[^]u8,n:u32,r:draw.Ring,
             if e.buttons&1==0 { p.active=-1 }
         }
         if gesture!=nil {gesture(at_pointer,u32(e.kind),u32(e.buttons))}
+        end_edit(p)
     }
     if refresh!=nil && p.controls.enabled { refresh(h) }
     if !p.dirty || min(p.size.x,p.size.y)<1 { return .None }

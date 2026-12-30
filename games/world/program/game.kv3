@@ -2,6 +2,7 @@
 {
     title = "World"
     start = "workshop"
+    stitch_project = "projection"
     boards = []
     blend = true
     sources = ["entry.odin"]

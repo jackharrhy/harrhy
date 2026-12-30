@@ -4,89 +4,104 @@ import "computer:pins"
 
 import v "computer:vector"
 
-// A cubic with horizontal tangents leaves both sockets cleanly. Links that
-// turn back run above the cards, with the unplug label on the return leg.
-cable :: proc(b:v.Canvas,a,d:[2]f32,ink:u32,weight:f32=2,bend:f32=0) {
-    span:=d-a
-    arm:=max(12,abs(span.x)*0.46)
-    q:=[2]f32{arm,0}
-    steps:=clamp(int((abs(span.x)+abs(span.y))*0.055),10,32)
-    last:=a
-    for j in 1..=steps {
-        t:=f32(j)/f32(steps)
-        p:=a+span*(t*t*(3-2*t))+q*(3*t*(1-t)*(1-2*t))
-        p.x+=3*t*(1-t)*clamp(bend,-arm,arm)
-        v.segment(b,last.x,last.y,p.x,p.y,weight,ink)
-        last=p
+import cv "shared:canvas"
+
+wire_style:cv.Style
+RIO_STYLE :: 20
+
+// The hit corridor follows the same segments as the visible cable.
+stroke_path :: proc(b:v.Canvas, route:cv.Path, ink:u32, weight:f32) -> (nearest:cv.Point, dist:f32) {
+    pointer:=cv.Point{mouse_x,mouse_y}
+    dist=1e9
+    last:=route.points[0]
+    for i in 1..<route.count {
+        mid:=route.points[i]
+        a,z:=mid,mid
+        if i+1<route.count {a,z=cv.corner(route.points[i-1],mid,route.points[i+1],wire_style)}
+        steps:=0
+        if a!=z {steps=6 if wire_style==.Curved else 1}
+        for j in 0..=steps {
+            q:=a
+            if j>0 {
+                f:=f32(j)/f32(steps)
+                q=(1-f)*(1-f)*a+2*f*(1-f)*mid+f*f*z
+            }
+            if q==last {continue}
+            if d:=cv.distance(pointer,last,q);d<dist {dist,nearest=d,pointer}
+            v.segment(b,last.x,last.y,q.x,q.y,weight,ink)
+            last=q
+        }
     }
+    return
 }
 
-// A source fixed to the bezel can be several rows from its destination.
-// Keep the vertical run in the gutter and the unplug target on a clear span.
-bezel_run :: proc(index:u32,x0,y0,x1,y1:f32,bar:f32) -> (f32,bool) {
-    if index>=wire_count || x1-x0<84 || world_count==0 {return 0,false}
-    edge:=wires[index]
-    if world_socket(edge.from_port)==nil {return 0,false}
-    above,below:=f32(vp_h),bar
-    blocked,landing:=false,true
+// Test the straight runs before beveling their corners. Candidate lanes
+// come from card boundaries, so routes follow the layout at every zoom.
+clear_path :: proc(path:cv.Path,src,dst:u32) -> bool {
     for p in z_order {
         w:=&wins[p]
-        if p==edge.from_port || p==edge.to_port || !w.used || !w.visible ||
-           w.card_x+w.card_w<=x0 || w.card_x>=x1 || project_hidden(p) {continue}
-        top,bottom:=w.card_y-18,w.card_y+w.card_h+18
-        if top<max(y0,y1) && bottom>min(y0,y1) {blocked=true}
-        if top<y1 && bottom>y1 {landing=false}
-        above,below=min(above,top),max(below,bottom)
+        if !w.used || !w.visible || project_hidden(p) {continue}
+        for j in 1..<path.count {
+            if j==1 && p==src || j==path.count-1 && p==dst {continue}
+            a,b:=path.points[j-1],path.points[j]
+            if min(a.x,b.x)<w.card_x+w.card_w+6 && max(a.x,b.x)>w.card_x-6 &&
+               min(a.y,b.y)<w.card_y+w.card_h+6 && max(a.y,b.y)>w.card_y-6 {return false}
+        }
     }
-    if !blocked {return 0,false}
-    if landing {return y1,true}
-    if above>=bar+10 && (below>f32(vp_h)-10 || y0+y1<=above+below) {return above,true}
-    if below<=f32(vp_h)-10 {return below,true}
-    return 0,false
+    return true
+}
+
+wire_path :: proc(src,dst:u32,a,b:cv.Point,bend:f32) -> cv.Path {
+    back:=b.x<a.x+12
+    lane:=(a.y+b.y)*0.5
+    if back && abs(b.y-a.y)<40 {lane=min(a.y,b.y)-32}
+    best:=cv.route(a,b,wire_style,back,lane,20,bend)
+    if src==NO_WINDOW || !back && wire_style==.Direct || clear_path(best,src,dst) {return best}
+    score:=f32(1e9)
+    for p in z_order {
+        w:=&wins[p]
+        if !w.used || !w.visible || project_hidden(p) {continue}
+        for y in ([2]f32{w.card_y-15,w.card_y+w.card_h+15}) {
+            if y<topbar_h()+4 || y>f32(vp_h)-4 {continue}
+            cost:=abs(y-a.y)+abs(y-b.y)+0.1*abs(y-lane)
+            if cost>=score {continue}
+            for reach in ([3]f32{20,12,36}) {
+                line:=cv.route(a,b,wire_style,true,y,reach)
+                if clear_path(line,src,dst) {best,score=line,cost;break}
+            }
+        }
+    }
+    return best
 }
 
 draw_wire :: proc(b: v.Canvas, t: ^v.Theme, disc: u32, x0,y0,x1,y1: f32, label: string, index: u32, colour:u32=0, weight:f32=2, bend:f32=0) {
     copper := colour==0 ? t.wire_copper : colour
-    cx, cy := (x0+x1)*0.5, (y0+y1)*0.5
-    if lane,route:=bezel_run(index,x0,y0,x1,y1,f32(t.bar_h));route {
-        // Separate rising and falling leads when two lenses share an edge.
-        reach:=min((x1-x0)*0.24,44 if lane<y0 else f32(24))
-        left,right:=x0+reach,x1-(24 if lane!=y1 else f32(0))
-        cable(b,{x0,y0},{left,lane},copper,weight)
-        v.segment(b,left,lane,right,lane,weight,copper)
-        if lane!=y1 {cable(b,{right,lane},{x1,y1},copper,weight)}
-        cx,cy=(left+right)*0.5,lane
-    } else if x1>=x0+12 {
-        cable(b,{x0,y0},{x1,y1},copper,weight,bend)
-    } else {
-        if index<wire_count {
-            a,z:=&wins[wires[index].from_port],&wins[wires[index].to_port]
-            // Prefer the gap between stacked rows over crossing a whole card.
-            if a.card_y+a.card_h+22<=z.card_y {cy=(a.card_y+a.card_h+z.card_y)*0.5}
-            else if z.card_y+z.card_h+22<=a.card_y {cy=(z.card_y+z.card_h+a.card_y)*0.5}
-            else {cy=min(a.card_y,z.card_y)-22}
-        } else if abs(y1-y0)<40 { cy=min(y0,y1)-32 }
-        cable(b,{x0,y0},{x0+12,cy},copper,weight)
-        v.segment(b,x0+12,cy,x1-12,cy,weight,copper)
-        cable(b,{x1-12,cy},{x1,y1},copper,weight)
+    src,dst:=u32(NO_WINDOW),u32(NO_WINDOW)
+    if index<wire_count {
+        src,dst=wires[index].from_port,wires[index].to_port
+    } else if index==wire_count && cap_kind==CAP_WIRE_DRAG {
+        if magnet.hit.kind==HIT_PIN_IN {src,dst=cap_target,magnet.hit.a}
+        if magnet.hit.kind==HIT_PIN_OUT {src,dst=magnet.hit.a,cap_target}
     }
-    socket(b,disc,x0,y0,3.5,1.4,copper,t.bg_desk)
-    socket(b,disc,x1,y1,3.5,1.4,copper,t.bg_desk)
-    if label == "" { return }
-
-    remove := index < wire_count && is_hov(HIT_WIRE_DEL,index)
-    if !remove && label=="AUDIO" && cam_zoom<0.8 && index<wire_count {
-        push_hit(HIT_WIRE_DEL,cx-10,cy-8,cx+10,cy+8,index)
-        return
-    }
-    text := remove ? "UNPLUG x" : label
-    width := v.measure(&fonts,.Mono_Bold,8.5,text)+12
-    x, y := cx-width*0.5, cy-8.5
-    v.rect(b,x,y,width,17,remove ? t.signal_fault : t.bg_surface)
-    v.border(b,x,y,width,17,1,remove ? t.signal_fault : copper)
-    text_run(b,.Mono_Bold,8.5,x+6,cy+3,text,remove ? alert_ink(t) : copper)
-    if index < wire_count { push_hit(HIT_WIRE_DEL,x,y,cx+width*0.5,cy+8.5,index) }
+    line:=wire_path(src,dst,{x0,y0},{x1,y1},bend)
+    if index<wire_count {_,_=stroke_path(b,line,t.bg_desk,weight+5)}
+    near,d:=stroke_path(b,line,copper,weight)
+    if label=="" || index>=wire_count || cap_kind!=CAP_NONE {return}
+    // Only a visible button unplugs. Keep the action still as the pointer
+    // crosses its bounds instead of chasing the pointer along the cable.
+    active:=is_hov(HIT_WIRE_DEL,index)
+    if !active && (d>6 || min(cv.length(near-[2]f32{x0,y0}),cv.length(near-[2]f32{x1,y1}))<20) {return}
+    if active {near=unplug_at} else {unplug_at=near}
+    width:=v.measure(&fonts,.Mono_Bold,10,label)+34
+    x,y:=near.x-width*0.5,near.y-10
+    v.rect(b,x,y,width,20,t.bg_surface)
+    v.border(b,x,y,width,20,1,copper)
+    text_run(b,.Mono_Bold,10,x+7,y+14,label,copper)
+    text_run(b,.Bold,12,x+width-18,y+14,"x",t.signal_fault)
+    push_hit(HIT_WIRE_DEL,x,y,x+width,y+20,index)
 }
+
+unplug_at:cv.Point
 
 draw_note :: proc(b: v.Canvas, t: ^v.Theme, index: u32) {
     n := &notes[index]
@@ -125,7 +140,7 @@ draw_note :: proc(b: v.Canvas, t: ^v.Theme, index: u32) {
 draw_grid :: proc(b: v.Canvas, t: ^v.Theme, width,height: f32) {
     // Reserve space for labels, note bodies and wires before drawing
     // dots. A very wide or zoomed-out workspace can fill a whole slab.
-    reserved := 96 + wire_count*32
+    reserved := 96 + wire_count*(60 if wire_style==.Curved else 20)
     for &n in notes {
         if n.used { reserved += n.len+8 }
     }

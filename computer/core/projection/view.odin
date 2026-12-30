@@ -8,7 +8,7 @@ import card "../../sdk/odin/audio"
 // World owns the document. Retain one full view so a newly opened compositor
 // can catch up even if the game advances several ticks between presentations.
 View :: struct {
-    image: [dynamic]byte,
+    image, patch: [dynamic]byte,
     board: u32,
     serial: [4]byte,
     layout: [2]u32,
@@ -73,11 +73,19 @@ receive :: proc(view:^View, board:u32, data:[]byte) -> bool {
     view.layout,view.density=size,density
     view.attenuation=le.unchecked_get_u32le(data[offset_of(canvas.View,attenuation):])
     if tag==canvas.VIEW {
+        clear(&view.patch)
         clear(&view.image)
         append(&view.image,..data)
         view.board=board
         return true
     }
+    // A sleeping viewer may have missed a tick. Stitch checks this base
+    // before reading the delta and can still request the retained image.
+    tick :: offset_of(canvas.View,tick)
+    clear(&view.patch)
+    append(&view.patch,..data[:fixed])
+    append(&view.patch,..view.image[tick:tick+4])
+    append(&view.patch,..data[fixed:])
     for len(body)>0 {
         row:=le.unchecked_get_u32le(body)
         offset:=H+int(row)*E

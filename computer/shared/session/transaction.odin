@@ -1,7 +1,7 @@
 // One fixed-step tick, resumed across the runtime and memory device calls.
 // "pending" means the validator owns a prepared transaction. Only admission
 // and commit may be retried. Input, guest execution and preparation run once.
-package session
+package stitch_session
 
 Timeline :: struct {
 	tick_id, time_units, prev_buttons: u32,

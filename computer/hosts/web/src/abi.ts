@@ -776,12 +776,23 @@ export interface SessionExports {
   memory: WebAssembly.Memory;
   view_tag(): number;
   view_data(a0: number): number;
+  wire_begin(a0: number, a1: number, a2: number): number;
   packet_ptr(): number;
   packet_length(): number;
   view_receive(a0: number): number;
   digest_ptr(): number;
   digest_length(): number;
   command_length(): number;
+  wire_slot(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+    a7: number,
+  ): void;
   minor(): number;
   encode(
     a0: number,
@@ -794,11 +805,15 @@ export interface SessionExports {
     a7: number,
   ): void;
   view_width(): number;
+  wire_table(): number;
   view_height(): number;
+  wire_edit(a0: number, a1: number, a2: number, a3: number, a4: number): number;
   view_density(): number;
   view_image(): number;
   decode(a0: number): number;
-  view_propose(a0: number, a1: number): number;
+  view_image_size(): number;
+  view_patch(): number;
+  view_patch_size(): number;
   input(
     a0: bigint,
     a1: number,
@@ -807,25 +822,26 @@ export interface SessionExports {
     a4: number,
     a5: number,
   ): number;
+  view_propose(a0: number, a1: number): number;
   kind(): number;
   status(): number;
-  view_sending(): number;
   player(): number;
   sequence(): bigint;
-  view_receipt(): bigint;
   tick(): bigint;
   action(): number;
-  view_attenuation(): number;
+  view_sending(): number;
   argument(): number;
-  view_sockets(): number;
   subject(): number;
-  view_socket_name(a0: number): number;
   revision(): number;
-  view_socket_length(a0: number): number;
+  view_receipt(): bigint;
+  view_attenuation(): number;
   begin(a0: number, a1: number): void;
+  view_sockets(): number;
+  view_socket_name(a0: number): number;
+  view_socket_length(a0: number): number;
   view_socket_pin(a0: number): number;
-  view_socket_image(a0: number): number;
   key(a0: number, a1: number, a2: number, a3: number): void;
+  view_socket_image(a0: number): number;
   pointer(
     a0: number,
     a1: number,

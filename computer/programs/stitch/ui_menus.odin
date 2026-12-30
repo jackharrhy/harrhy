@@ -13,6 +13,10 @@ draw_rio_menu :: proc(b: v.Canvas, t: ^v.Theme) {
         {"Layout: Tiles",RIO_ACT_TILES},
         {"Layout: Desk",RIO_ACT_DESK},
         {"Layout: Canvas",RIO_ACT_CANVAS},
+        {"Wires / Subway",RIO_STYLE},
+        {"Wires / Curved",RIO_STYLE+1},
+        {"Wires / Manhattan",RIO_STYLE+2},
+        {"Wires / Direct",RIO_STYLE+3},
     }
     pane := [?]Menu_Item{
         {"New (Run)",RIO_ACT_NEW},
@@ -41,6 +45,7 @@ draw_rio_menu :: proc(b: v.Canvas, t: ^v.Theme) {
     push_hit(HIT_MENU_BG,x,y,x+w,y+h)
     y += 6
     for item in items {
+        if item.action==RIO_STYLE+u32(wire_style) {v.rect(b,x+w-18,y+9,5,5,t.border_focus)}
         hover := is_hov(HIT_RIO_ACT,item.action,port)
         if hover { v.rect(b,x+4,y,w-8,22,t.bg_control_active) }
         text_run(b,hover ? .Bold : .UI,11,x+12,y+15,item.label,hover ? t.ink_on_accent : t.ink_primary)
@@ -98,12 +103,21 @@ draw_picker :: proc(b: v.Canvas, t: ^v.Theme) {
 }
 
 draw_plug_overlay :: proc(b: v.Canvas, t: ^v.Theme, disc: u32) {
-    mx, my := mouse_x, mouse_y
+    mx, my := lead_tip()
     if cap_kind == CAP_WIRE_DRAG && cap_target < u32(len(wins)) && wins[cap_target].used {
         w := &wins[cap_target]
         y := pin_y(w,wire_drag_pin)
-        if is_output(cap_target,wire_drag_pin) {
-            draw_wire(b,t,disc,w.card_x+w.card_w,y,mx,my,pin_name(wire_drag_pin),wire_count)
+        output:=is_output(cap_target,wire_drag_pin)
+        kind:=wire_drag_pin
+        if !output && kind!=pins.PROBE {kind,_=pins.port(pin_layout(cap_target),(kind-1)/16)}
+        ink:=signal_colour(kind,t.wire_copper)
+        if kind==pins.MATERIAL {ink=SURFACE_COLOUR}
+        if magnet.hit.kind!=0 {
+            socket(b,disc,mx,my,12,10,ink,t.bg_desk)
+            socket(b,disc,mx,my,7,3,ink,t.bg_desk)
+        }
+        if output {
+            draw_wire(b,t,disc,w.card_x+w.card_w,y,mx,my,"",wire_count,ink)
             q:=surface_query
             if q.mode==.Preview && q.pin!=0 {
                 if index,ok:=pins.sampler(wire_drag_pin,q.pin); ok {
@@ -118,7 +132,7 @@ draw_plug_overlay :: proc(b: v.Canvas, t: ^v.Theme, disc: u32) {
                 }
             }
         } else {
-            draw_wire(b,t,disc,mx,my,w.card_x,y,pin_name(wire_drag_pin),wire_count)
+            draw_wire(b,t,disc,mx,my,w.card_x,y,"",wire_count,ink)
         }
     }
     if plug_from >= u32(len(wins)) || !wins[plug_from].used { return }

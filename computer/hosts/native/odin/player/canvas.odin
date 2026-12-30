@@ -24,6 +24,7 @@ refresh_view :: proc(d:^Desktop, app:^Player, ev:w.Committed_Event) -> string {
     if ev.target!=0 {
         if !projection.receive(v,ev.target,ev.data) { return "invalid projected canvas view" }
         d.root.guest.files["mnt/canvas"]=v.image[:]
+        d.root.guest.files["mnt/canvas.patch"]=v.patch[:]
         dirty=true
     }
     if v.board!=0 && app.canvas_ack!=nil {

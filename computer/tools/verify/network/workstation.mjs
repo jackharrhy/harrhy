@@ -78,13 +78,23 @@ async function verify() {
     return { server, invitations };
   }
   const { server, invitations } = await startRoom();
+  async function restartRoom() {
+    await browser.close();
+    browser = null;
+    if (server.exitCode === null && !server.signalCode) {
+      const stopped = once(server, "exit");
+      server.kill();
+      await stopped;
+    }
+    return startRoom();
+  }
   let editHash;
   const hash = (bytes) =>
     createHash("sha256").update(Buffer.from(bytes)).digest("hex");
   async function connectBrowser(invitations) {
     const { chromium } =
       await import("../../../hosts/web/node_modules/playwright-core/index.mjs");
-    browser = await chromium.launch({
+    browser ??= await chromium.launch({
       channel: "chrome",
       executablePath: process.env.COMPUTER_CHROME,
       args: ["--enable-unsafe-webgpu"],
@@ -130,7 +140,17 @@ async function verify() {
       window.Worker = class extends Worker {
         constructor(...args) {
           super(...args);
+          this.postMessage = (
+            (send) =>
+            (msg, ...rest) => {
+              if (msg.power) this.cart = msg.manifest?.cart_path;
+              return send(msg, ...rest);
+            }
+          )(this.postMessage.bind(this));
           this.addEventListener("message", ({ data }) => {
+            if (data.fields && this.cart?.endsWith("/composite.wasm")) {
+              screen.composite = data.fields;
+            }
             if (data.error || data.fault)
               screen.error = String(data.error || data.fault);
             if (data.controls?.[0] & 0x80000000 && data.checkpoint)
@@ -165,6 +185,122 @@ async function verify() {
     return page;
   }
   const page = mixed ? await connectBrowser(invitations) : null;
+  if (process.argv.includes("--concurrent")) {
+    assert(page, "--concurrent requires --browser");
+    const second = await connectBrowser(invitations);
+    const pages = [page, second];
+    const waitGraph = async (p) =>
+      p.waitForFunction(
+        () =>
+          window.__fbStitchDebug?.wires.length === 10 &&
+          window.workstation.composite?.length === 10,
+        null,
+        { timeout: 15000 },
+      );
+    await Promise.all(pages.map(waitGraph));
+    const drag = async (p, x, y, bx, by) => {
+      await p.mouse.move(x, y);
+      await p.mouse.down();
+      await p.waitForTimeout(110);
+      await p.mouse.move(bx, by, { steps: 15 });
+      await p.waitForTimeout(150);
+      await p.mouse.up();
+    };
+    await Promise.all([
+      page.mouse.click(1820, 1070, { delay: 90 }),
+      drag(second, 1800, 1070, 2075, 1070),
+    ]);
+    const waitFields = async (p, enabled, high) =>
+      p.waitForFunction(
+        ({ enabled, high }) => {
+          const f = window.workstation.composite;
+          const amount = new Float32Array(new Uint32Array([f[9]]).buffer)[0];
+          return (
+            f[4] === enabled &&
+            (high ? amount > 0.85 : Math.abs(amount - 0.35) < 0.01)
+          );
+        },
+        { enabled, high },
+        { timeout: 7000 },
+      );
+    await Promise.all(pages.map((p) => waitFields(p, 0, true)));
+    console.log("Two authors merged bypass and opacity");
+    await second.mouse.click(2220, 68, { delay: 90 });
+    await Promise.all(pages.map((p) => waitFields(p, 0, false)));
+    console.log("Undo preserved the other author's bypass");
+    // Force distinct, acknowledged gestures. Prediction storage must follow
+    // the number of outstanding edits, even after many successive releases.
+    for (let i = 0; i < 28; i++) {
+      await page.mouse.click(1820, 1070, { delay: 90 });
+      try {
+        await waitFields(second, (i + 1) % 2, false);
+      } catch (error) {
+        console.error(
+          "Missing field update",
+          i + 1,
+          await Promise.all(
+            pages.map((p) =>
+              p.evaluate(() => [
+                window.workstation.error,
+                window.workstation.composite,
+              ]),
+            ),
+          ),
+        );
+        throw error;
+      }
+      await page.waitForTimeout(70);
+    }
+    console.log("28 successive edits acknowledged");
+    await Promise.all([
+      drag(page, 1749, 649, 2282, 892),
+      drag(second, 597, 561, 2282, 892),
+    ]);
+    const read = async (p) =>
+      p.evaluate(() => {
+        const { slots, wires } = window.__fbStitchDebug;
+        return wires
+          .filter((w) => slots[w.dstPort].appId === "projector")
+          .map((w) => slots[w.srcPort].terminal || slots[w.srcPort].appId);
+      });
+    await page.waitForTimeout(1700);
+    const [left, right] = await Promise.all(pages.map(read));
+    assert.equal(left.length, 1);
+    assert(["crt", "Desk lens"].includes(left[0]), JSON.stringify(left));
+    assert.deepEqual(left, right);
+    console.log("One projector winner", left);
+    if (process.env.COMPUTER_WORKSTATION_CAPTURE)
+      await Promise.all(
+        pages.map((p, i) =>
+          p.screenshot({
+            path: process.env.COMPUTER_WORKSTATION_CAPTURE.replace(
+              /\.png$/,
+              "-peer" + i + ".png",
+            ),
+          }),
+        ),
+      );
+    const fresh = await restartRoom();
+    const late = await connectBrowser(fresh.invitations);
+    await waitGraph(late);
+    await waitFields(late, 0, false);
+    await late.waitForFunction(
+      (winner) => {
+        const { slots, wires } = window.__fbStitchDebug;
+        return wires.some(
+          (w) =>
+            slots[w.dstPort].appId === "projector" &&
+            (slots[w.srcPort].terminal || slots[w.srcPort].appId) === winner,
+        );
+      },
+      left[0],
+      { timeout: 5000 },
+    );
+    assert.deepEqual(await read(late), left);
+    assert.equal(await late.evaluate(() => window.workstation.cameras), 0);
+    console.log("Restart retained the winner and both controls");
+    return;
+  }
   if (process.argv.includes("--execution")) {
     assert(page, "--execution requires --browser");
     const { verifyExecution } =
@@ -181,23 +317,32 @@ async function verify() {
         "--resolution",
         "1600x900",
         "--quit-after",
-        page ? "820" : "650",
+        page ? "1110" : "650",
         "--key-at",
         "25=8,1",
         "--key-at",
         "28=8,0",
         "--capture-at",
         "75=" + dir + "/" + i + "-before",
-        ...(page ? ["--capture-at", "215=" + dir + "/0-wide"] : []),
+        ...(page
+          ? [
+              "--capture-at",
+              "205=" + dir + "/0-bypass",
+              "--capture-at",
+              "355=" + dir + "/0-blend",
+              "--capture-at",
+              "505=" + dir + "/0-wide",
+            ]
+          : []),
         "--capture-at",
-        (page ? "372=" : "610=") + dir + "/" + i + "-after",
+        (page ? "662=" : "610=") + dir + "/" + i + "-after",
       ];
       if (page)
         args.push(
           "--capture-at",
-          "555=" + dir + "/0-desk",
+          "845=" + dir + "/0-desk",
           "--capture-at",
-          "705=" + dir + "/0-restored",
+          "995=" + dir + "/0-restored",
         );
       if (!i && !page) {
         // Click + Note in the projected desktop and type into it.
@@ -292,6 +437,30 @@ async function verify() {
           { timeout: 8000 },
         );
         assert.notEqual(view.sockets[0].image, view.sockets[1].image);
+        console.log("Initial Composite", view.composite);
+        await page.mouse.click(1820, 1070, { delay: 100 });
+        await peerCapture("bypass");
+        console.log(
+          "Bypassed",
+          await page.evaluate(() => window.workstation.composite),
+        );
+        await page.mouse.click(1820, 1070, { delay: 100 });
+        await page.mouse.move(1800, 1070);
+        await page.mouse.down();
+        await page.mouse.move(2075, 1070, { steps: 12 });
+        await page.mouse.up();
+        await peerCapture("blend");
+        console.log(
+          "Mixed",
+          await page.evaluate(() => window.workstation.composite),
+        );
+        if (process.env.COMPUTER_WORKSTATION_CAPTURE)
+          await page.screenshot({
+            path: process.env.COMPUTER_WORKSTATION_CAPTURE.replace(
+              /\.png$/,
+              "-blend.png",
+            ),
+          });
         // Compare like camera frames. The initial mix contains an animated
         // CRT which continues running while we patch around it.
         await connectMain("datamosh", 1389, 1134);
@@ -315,36 +484,49 @@ async function verify() {
         async function connectMain(source, x, y) {
           await page.mouse.move(x, y);
           await page.mouse.down();
+          await page.waitForTimeout(90);
           await page.mouse.move(2282, 892, { steps: 12 });
           await page.waitForTimeout(90);
           await page.mouse.up();
-          await page.waitForFunction(
-            (source) => {
-              const { wires, slots } = window.__fbStitchDebug;
-              const connected = (id, socket) =>
-                wires.some(
-                  (w) =>
-                    (slots[w.srcPort]?.terminal ?? slots[w.srcPort]?.appId) ===
-                      id &&
-                    slots[w.dstPort]?.appId === "projector" &&
-                    w.dstSocket === socket,
+          await page
+            .waitForFunction(
+              (source) => {
+                const { wires, slots } = window.__fbStitchDebug;
+                const connected = (id, socket) =>
+                  wires.some(
+                    (w) =>
+                      (slots[w.srcPort]?.terminal ??
+                        slots[w.srcPort]?.appId) === id &&
+                      slots[w.dstPort]?.appId === "projector" &&
+                      w.dstSocket === socket,
+                  );
+                return (
+                  wires.length === 10 &&
+                  connected(source, 0) &&
+                  wires.filter((w) => slots[w.dstPort]?.appId === "projector")
+                    .length === 1 &&
+                  wires.some(
+                    (w) =>
+                      slots[w.srcPort]?.appId === "crt" &&
+                      slots[w.dstPort]?.appId === "composite" &&
+                      w.dstSocket === 1,
+                  )
                 );
-              return (
-                wires.length === 10 &&
-                connected(source, 0) &&
-                wires.filter((w) => slots[w.dstPort]?.appId === "projector")
-                  .length === 1 &&
-                wires.some(
-                  (w) =>
-                    slots[w.srcPort]?.appId === "crt" &&
-                    slots[w.dstPort]?.appId === "composite" &&
-                    w.dstSocket === 1,
-                )
+              },
+              source,
+              { timeout: 5000 },
+            )
+            .catch(async (error) => {
+              console.error(
+                "Missing projector change",
+                source,
+                await page.evaluate(() => [
+                  window.workstation.error,
+                  window.__fbStitchDebug.wires,
+                ]),
               );
-            },
-            source,
-            { timeout: 5000 },
-          );
+              throw error;
+            });
         }
         await connectMain("crt", 1749, 649);
         await page.mouse.move(2480, 68);
@@ -494,6 +676,13 @@ async function verify() {
           }
         return changed;
       };
+      const bypass = difference(readFileSync(dir + "/0-bypass"));
+      const blend = trace(readFileSync(dir + "/0-blend"));
+      console.log("Peer bypass and blended pixels", { bypass, blend });
+      assert(
+        bypass < 100 && blend > original + 150,
+        "Composite controls did not propagate",
+      );
       const mixedPixels = difference(before);
       const closeup = difference(desk),
         wide = difference(back);
@@ -522,14 +711,7 @@ async function verify() {
     assert(ink > 50 && mismatch === 0, details);
   }
   if (mixed) {
-    await browser.close();
-    browser = null;
-    if (server.exitCode === null && !server.signalCode) {
-      const stopped = once(server, "exit");
-      server.kill();
-      await stopped;
-    }
-    const fresh = await startRoom();
+    const fresh = await restartRoom();
     const late = await connectBrowser(fresh.invitations);
     const peer = launch("newcomer", [
       "play",
@@ -565,6 +747,18 @@ async function verify() {
     assert.equal(
       hash(await late.evaluate(() => window.workstation.asset)),
       editHash,
+    );
+    await late.waitForFunction(
+      () => {
+        const fields = window.workstation.composite;
+        return (
+          fields &&
+          fields[4] === 1 &&
+          new Float32Array(new Uint32Array([fields[9]]).buffer)[0] > 0.85
+        );
+      },
+      null,
+      { timeout: 5000 },
     );
     assert.equal(await late.evaluate(() => window.workstation.cameras), 0);
     if (process.env.COMPUTER_WORKSTATION_CAPTURE)

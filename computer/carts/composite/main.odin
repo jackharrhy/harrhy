@@ -13,6 +13,12 @@ fe_cart_init :: proc "c"(h:fe.Host)->fe.Error {
 }
 
 @(export)
+fe_cart_parameter :: proc "c"(schema,index:u32)->u32 {
+    context=fe.guest_context()
+    return video.parameter(&view,schema,index)
+}
+
+@(export)
 fe_cart_destroy :: proc "c"() {}
 
 @(export)

@@ -202,9 +202,10 @@ draw_music :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
     if shared.board==0 { text_run(b,.UI,11*z,x,y+202*z,linked ? "Playing through the room" : "Drag Stereo to an audio input",LINE_INK)
     text_run(b,.UI,11*z,x,y+220*z,"Click an input to clear it.",t.ink_secondary) }
     if cap_kind==CAP_AUDIO {
+        mx,my:=lead_tip()
         x,y:=music_pin(true,drag.i)
-        if drag.i<4 { draw_track_lead(b,t,drag.i,x,y,mouse_x,mouse_y) }
-        else { draw_wire(b,t,disc,x,y,mouse_x,mouse_y,"",max(u32),jack_ink(drag_source())) }
+        if drag.i<4 { draw_track_lead(b,t,drag.i,x,y,mx,my) }
+        else { draw_wire(b,t,disc,x,y,mx,my,"",max(u32),jack_ink(drag_source())) }
     }
 }
 

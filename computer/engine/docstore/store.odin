@@ -66,9 +66,13 @@ replay :: proc(s:^Store,body:[]byte,initial:bool,max_file:u32) -> bool {
         if i==len(s.fields) {
             if (i+1)*size_of(canvas.Change)>int(max_file) || append(&s.fields,c)!=1 { return false }
             s.slots[bucket]=u32(i+1)
-        } else if initial {
-            return false
         } else {
+            prior:=s.fields[i]
+            // Older snapshots indexed wires by both ends. A tombstone
+            // for a displaced source must never clear its replacement.
+            if initial && ((c.kind!=canvas.WIRE && c.kind!=canvas.UNWIRE) ||
+                prior.property==c.property && prior.x==c.x) {return false}
+            if c.kind==canvas.UNWIRE && (prior.property!=c.property || prior.x!=c.x) {continue}
             s.fields[i]=c
         }
     }

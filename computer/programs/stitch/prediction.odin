@@ -11,7 +11,9 @@ preview_change :: proc(c,base:canvas.Change) -> bool {
     i:=documents.find_prediction(shared.moves[:shared.moving],c)
     if i<0 {
         i=shared.moving
-        if !extend(&shared.moves,max(i+1,2*len(shared.moves))) { return false }
+        // Reconciliation retires entries without shrinking the arena. Grow
+        // only when the simultaneous predictions exhaust the reusable slots.
+        if i>=len(shared.moves) && !extend(&shared.moves,max(i+1,2*len(shared.moves))) { return false }
         shared.moves[i]={base=base}
         shared.moving+=1
     }

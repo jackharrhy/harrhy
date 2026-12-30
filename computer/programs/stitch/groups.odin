@@ -1,5 +1,7 @@
 package stitch
 
+import cv "shared:canvas"
+
 import "computer:pins"
 import v "computer:vector"
 
@@ -199,9 +201,7 @@ draw_graph_wires :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
                     // Turn back in the gap between cards, never through a card.
                     _,top:=group_pos(to)
                     lane:=top-11*z if y<ty else top+(folders[to].h+11)*z
-                    cable(b,{x,y},{x+14*z,lane},ink,weight)
-                    v.segment(b,x+14*z,lane,tx-14*z,lane,weight,ink)
-                    cable(b,{tx-14*z,lane},{tx,ty},ink,weight)
+                    _,_=stroke_path(b,cv.route({x,y},{tx,ty},wire_style,true,lane,14*z),ink,weight)
                 } else if from>=0 && to>=0 && folders[to].x-folders[from].x>232 {
                     // Bundle long links below the intervening column.
                     track:=max(y,ty)
@@ -210,9 +210,7 @@ draw_graph_wires :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
                         _,my:=group_pos(k)
                         track=max(track,my+(middle.h+14)*z)
                     }
-                    cable(b,{x,y},{x+32*z,track},ink,weight)
-                    v.segment(b,x+32*z,track,tx-32*z,track,weight,ink)
-                    cable(b,{tx-32*z,track},{tx,ty},ink,weight)
+                    _,_=stroke_path(b,cv.route({x,y},{tx,ty},wire_style,true,track,32*z),ink,weight)
                 } else {
                     draw_wire(b,t,disc,x,y,tx,ty,"",max(u32),ink,weight)
                 }

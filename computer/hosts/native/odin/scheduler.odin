@@ -1,7 +1,7 @@
 package host
 
 import "base:runtime"
-import "session"
+import session "../../../shared/session"
 import "core:reflect"
 import "../../../engine/archive"
 

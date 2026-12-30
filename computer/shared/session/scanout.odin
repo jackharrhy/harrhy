@@ -1,4 +1,4 @@
-package session
+package stitch_session
 
 // Visible, requested and live are counts of distinct panes.
 

@@ -16,7 +16,7 @@ import audio "../audio"
 import "../../../../sdk/odin/pins"
 import le "core:encoding/endian"
 import w "../../../../core/wasm"
-import "../session"
+import session "../../../../shared/session"
 import "../../../../core/projection"
 import g "../graphics"
 import p "../presenter"
@@ -48,7 +48,7 @@ Pane :: struct {
     copy_until:u64,
     code: p.Live_Source,
     native_dsp: bool,
-    panel_route:[]byte,
+    pending_routes:[dynamic]string,
     asset_revision:u32,
     asset_snapshot:[]byte,
     restore_asset:[dynamic]byte,
@@ -80,6 +80,7 @@ Desktop :: struct {
 	faults: u32,
 	standalone, audible: bool,
 	rack: Rack,
+    field_reports:[dynamic]u32le,
     profile: string,
     checkpoint: Checkpoint,
     restored: bool,
@@ -90,7 +91,8 @@ stop :: proc(pane: ^Pane) {
     disconnect(pane.remote)
 	delete(pane.feeds)
 	delete(pane.controls.events)
-    delete(pane.panel_route)
+    for route in pane.pending_routes {delete(route)}
+    delete(pane.pending_routes)
 	release(&pane.stream)
 	delete(pane.monitor)
     platform.close_capture(&pane.camera)
@@ -129,7 +131,9 @@ destroy :: proc(d: ^Desktop) {
 	close_rack(&d.rack)
 	stop(&d.root)
 	for &pane in d.panes { stop(&pane) }
-	delete(d.canvas.image)
+	delete(d.field_reports)
+    delete(d.canvas.image)
+    delete(d.canvas.patch)
     delete(d.canvas.sockets)
     delete(d.frame.outputs)
     delete(d.links)
@@ -337,10 +341,11 @@ forward :: proc(d: ^Desktop, input: session.Input, data: []byte = nil) {
 		           wheel={transmute(f32)u[2],transmute(f32)u[3]},buttons=u[4],kind=u[5]})
 	case .Resize: viewport(c,{u[0],u[1],u[2]})
     case .Open:
-        if len(data)==15 && string(data[:7])=="/panel/" {
-            if pane.panel_route==nil {pane.panel_route=make([]byte,len(data))}
-            copy(pane.panel_route,data)
-            append(&c.events,w.Event(w.Open_Route(string(pane.panel_route[:]))))
+        if len(data)==15 && string(data[:7])=="/panel/" ||
+           len(data)==22 && string(data[:6])=="/edit/" && d.slots[event.port].pins&pins.CONTROLS!=0 {
+            route:=strings.clone(string(data))
+            append(&pane.pending_routes,route)
+            append(&c.events,w.Event(w.Open_Route(route)))
         }
     case .Drop:
 	}
@@ -394,6 +399,10 @@ step_pane :: proc(pane: ^Pane, cost: u64, parent: bool, mixer:^audio.Mixer=nil, 
 	tx, why := w.step(pane.guest,input,cost)
 	if why != "" { return why }
 	consume(c,pane.guest.received)
+    if len(c.events)==0 && len(pane.pending_routes)!=0 {
+        for route in pane.pending_routes {delete(route)}
+        clear(&pane.pending_routes)
+    }
     if issue:=record(&pane.stream,pane.guest,tx,mixer,parent=parent); issue!="" {return issue}
     if parent_tx!=nil {parent_tx^=tx}
     if pane.copy_until!=0 && len(tx)>0 {
@@ -484,7 +493,10 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
 	}
 
 	root := &d.root
-	parent_tx:[]byte
+	if d.canvas.board!=0 {
+        if reason:=collect_fields(d);reason!="" {return reason}
+    }
+    parent_tx:[]byte
 	if why := step_pane(root,cost,true,mixer,&parent_tx); why != "" { return why }
 	if root.stream.dirty {
 		scene := &root.stream.submission.scene

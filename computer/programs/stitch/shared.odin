@@ -29,6 +29,8 @@ Canvas_Session :: struct {
     tracing: bool,
     panes: []Pane_Record,
     panels: []Panel_Control,
+    bindings:[]Field_View,
+    field_revision:u32,
     reports,asset: []byte,
     sequence:u32,
     defaults,links: []canvas.Change,
@@ -199,6 +201,7 @@ consume_canvas :: proc(data:[]byte,patch:bool) -> bool {
                 old:=shared.rows[i].change if i<shared.count else canvas.Change{}
                 observe_peer(entry,old)
             }
+            if patch && entry.change.kind==canvas.FIELD {shared.field_revision+=1}
             shared.rows[i]=entry
             if entry.author!=u32le(shared.seat) && entry.change.kind!=canvas.CURSOR && shared.history.count>0 {
                 forget_field(entry.change)
@@ -218,7 +221,7 @@ consume_canvas :: proc(data:[]byte,patch:bool) -> bool {
             shared.count=max(shared.count,i+1)
         }
     }
-    if !patch { shared.count=count }
+    if !patch { shared.count=count; shared.field_revision+=1 }
     if shared.material.incoming { receive_material() }
     reconcile()
     shared.last=u32(header.tick)

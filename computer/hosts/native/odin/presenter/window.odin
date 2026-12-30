@@ -3,7 +3,7 @@ package presenter
 import "base:runtime"
 import "core:math"
 import "../platform"
-import "../session"
+import session "../../../../shared/session"
 import sc "../screen"
 
 @(export)

@@ -17,6 +17,7 @@ Writer :: struct {
 }
 Workspace_State :: struct {
     fields:[]canvas.Entry,
+    links:[]canvas.Change,
     slots:[]u32,
     incoming,asset:[]byte,
     writers:[]Writer,
@@ -92,7 +93,7 @@ workspace_commit :: proc(id:u32,bytes:[]byte) -> bool {
         return true
     }
     if !document_edit || !at_board(id,u32(canvas.record(bytes).board)) { return false }
-    topology:=false
+    topology,rewiring:=false,false
     // Check the complete gesture before any of it becomes visible.
     for at:=0;at<len(bytes);at+=size_of(canvas.Change) {
         c:=canvas.record(bytes[at:])
@@ -103,7 +104,8 @@ workspace_commit :: proc(id:u32,bytes:[]byte) -> bool {
             at+=((n+7)/8)*size_of(canvas.Change)
             continue
         }
-        if !performance_row(c) { return false }
+        if c.kind==canvas.WIRE || c.kind==canvas.UNWIRE {rewiring=true}
+        if !declared_edit(c,bytes) || !performance_row(c) { return false }
         if c.kind==canvas.PROPERTY && (u32(c.property)&studio.WIRE!=0 || c.property==studio.MODULE || c.property==studio.BUS) { topology=true }
         if !canvas.note_op(c.kind) && c.kind!=canvas.CONTENT { continue }
         serial:=c.property
@@ -126,6 +128,7 @@ workspace_commit :: proc(id:u32,bytes:[]byte) -> bool {
         }
         if !found && (c.kind!=canvas.NOTE || c.node!=u32le(id)) { return false }
     }
+    if rewiring && !valid_wiring(bytes) {return false}
     if topology && !valid_patch(u32(canvas.record(bytes).board),bytes) { return false }
     return install_fields(id,bytes)
 }
@@ -170,6 +173,10 @@ install_fields :: proc(id:u32,bytes:[]byte) -> bool {
             if !performance_edit(bus,c) { return false }
         }
         index,slot:=documents.lookup(workspace.slots,workspace.fields[:workspace.count],c)
+        if id==0 && c.kind==canvas.UNWIRE && index<int(workspace.count) {
+            old:=workspace.fields[index].change
+            if old.x!=c.x || old.property!=c.property {continue}
+        }
         if index<int(workspace.count) { workspace.digest~=entry_hash(index,workspace.fields[index]) }
         workspace.fields[index]={c,u32le(id),u32le(studio_tick)}
         workspace.digest~=entry_hash(index,workspace.fields[index])

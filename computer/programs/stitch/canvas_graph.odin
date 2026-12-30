@@ -176,6 +176,7 @@ graph_move :: proc(x,y:f32) -> bool {
             }
         }
     case CAP_LINK,CAP_AUDIO:
+        _=resolve_pin(x,y)
     case: return music_move(x,y) || field_move(x,y)
     }
     dirty=true
@@ -200,9 +201,8 @@ graph_up :: proc(x,y:f32) -> bool {
     if !graph_move(x,y) { return false }
     if cap_kind==CAP_FIELD && shared.board==0 { revise() }
     if cap_kind!=CAP_AUDIO && cap_kind!=CAP_LINK { return true }
-    h:=find_top_hit(x,y)
-    if h==nil { return true }
-    if !build_diagram() { full_notice(); return true }
+    if magnet.hit.kind==0 {return true}
+    h:=&magnet.hit
     src:=drag_source()
     if cap_kind==CAP_AUDIO && src.socket==studio.STEREO && h.kind==HIT_PIN_IN && pins.kind(pins.AUDIO,h.b)==.Audio {
         if !has_return(h.a) {
@@ -251,6 +251,12 @@ draw_canvas_graph :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
             if index:=cart_edges[i];index>=0 {
                 wire:=&wires[index]
                 if project_hidden(wire.from_port) {continue}
+                // Hide only the displaced assignment while the replacement
+                // is snapped. Cancel leaves the actual graph untouched.
+                if cap_kind==CAP_WIRE_DRAG && magnet.hit.kind!=0 && wire.to_pin!=pins.PROBE {
+                    if magnet.hit.kind==HIT_PIN_IN && magnet.hit.a==target && magnet.hit.b==wire.to_pin ||
+                       magnet.hit.kind==HIT_PIN_OUT && cap_target==target && wire_drag_pin==wire.to_pin {continue}
+                }
                 a:=&wins[wire.from_port]
                 draw_wire(b,t,disc,a.card_x+a.card_w,pin_y(a,wire.from_pin),
                           z.card_x,pin_y(z,wire.to_pin),wire_label_str(wire),u32(index),wire.from_port==preview_port() ? SURFACE_COLOUR : signal_colour(wire.from_pin,0))

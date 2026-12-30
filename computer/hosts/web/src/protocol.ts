@@ -150,6 +150,7 @@ export type BootOptions = Offer & {
   stageBParent?: boolean;
   workstation?: boolean;
   projected?: boolean;
+  readCanvas?: (patch: boolean) => Bytes | undefined;
   catalogCount?: number;
   grantedAuthority?: number;
   readMedia?: Reader;
@@ -214,6 +215,7 @@ export type Update =
 type Power = Offer & {
   power: true;
   dsp?: boolean;
+  projectFields?: boolean;
   localPanel?: boolean;
   bentoOutput?: boolean;
   bentoInput?: boolean;
@@ -296,6 +298,7 @@ export type Response = Lease &
         programId?: number;
         camera?: boolean;
         controls?: number[];
+        fields?: number[];
         projected?: ProjectedFrame | null;
         frame: Frame;
         replaying: boolean;

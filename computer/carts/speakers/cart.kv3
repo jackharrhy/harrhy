@@ -3,7 +3,7 @@
     id = "speakers"
     title = "Speakers"
     category = "workbench"
-    flags = "movable,audio_sink,audio:in"
+    flags = "controls,movable,audio_sink,audio:in"
     default_w = 184
     default_h = 216
     summary = "Level and mute for the device output."

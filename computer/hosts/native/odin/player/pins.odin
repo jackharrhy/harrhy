@@ -14,7 +14,7 @@ import kv "../../../../core/kv3"
 import w "../../../../core/wasm"
 import e "../../../../core/wasm/edge"
 import fw "../../../../core/wasm/firmware"
-import "../session"
+import session "../../../../shared/session"
 
 @(private)
 bind_boards :: proc(bank: ^Peripherals) -> bool {

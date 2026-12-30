@@ -67,7 +67,9 @@ export class Projection {
         ev.type !== "executor" &&
         !(
           ev.type === "vfs_mount" &&
-          (ev.path === "mnt/pin/panels" || ev.path === "mnt/pin/cursors")
+          (ev.path === "mnt/pin/fields" ||
+            ev.path === "mnt/pin/panels" ||
+            ev.path === "mnt/pin/cursors")
         )
       )
         return true;
@@ -138,6 +140,13 @@ export class Projection {
           dispW: w,
           dispH: h,
           projected: true,
+          // Resolve lazily. Session memory can grow between desktop ticks.
+          readCanvas: (patch) => {
+            const n = patch ? core.view_patch_size() : core.view_image_size();
+            if (!n) return undefined;
+            const ptr = patch ? core.view_patch() : core.view_image();
+            return new Uint8Array(core.memory.buffer, ptr, n);
+          },
           stageBParent: true,
           catalogCount: this.manifest.apps?.length ?? 0,
           grantedAuthority: FE_CAP_FILES | FE_CAP_EVENT | FE_CAP_HOST_INTENT,
@@ -154,15 +163,6 @@ export class Projection {
         this.density = density;
         this.events.push({ type: "viewport", w, h, dprX100: density });
       }
-      this.events.push({
-        type: "vfs_mount",
-        path: "mnt/canvas",
-        bytes: new Uint8Array(
-          core.memory.buffer,
-          core.view_image(),
-          length,
-        ).slice(),
-      });
       this.events.push({
         type: "intent",
         intent: FE_RX_INTENT_ROUTE_OPEN,

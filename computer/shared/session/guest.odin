@@ -1,4 +1,4 @@
-package session
+package stitch_session
 
 // One offer per guest entry. Only a structurally valid call consumes bootstrap.
 Offer :: struct {

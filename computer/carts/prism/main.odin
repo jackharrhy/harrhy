@@ -21,6 +21,7 @@ fe_cart_destroy :: proc "c"() {}
 fe_cart_parameter :: proc "c"(schema,index:u32) -> u32 {
     context=fe.guest_context()
     if schema==0x31544e42 && index==1 {return selected_program()}
+    if schema==panel.FIELD_SCHEMA {return panel.parameter(&p,index)}
     if schema!=audio.PATCH_SCHEMA { return 0 }
     return audio.instruction(p.controls,index)
 }
@@ -45,6 +46,7 @@ frame :: proc "contextless"(h:fe.Host,rx:[^]u8,n,dt:u32,r:draw.Ring) -> fe.Error
         if ev.tag==.Viewport {p.size={f32(ev.u[0]),f32(ev.u[1])}}
         if ev.tag!=.Pointer || min(p.size.x,p.size.y)<=0 {continue}
         pos:=fe.pointer(&ev)
+        panel.begin_edit(&p,pos.kind==1 && pos.buttons&1!=0)
         if pos.kind==1 && pos.buttons&1!=0 {
             dragging,moved,p.origin=true,false,{pos.x,pos.y}
         }
@@ -55,6 +57,7 @@ frame :: proc "contextless"(h:fe.Host,rx:[^]u8,n,dt:u32,r:draw.Ring) -> fe.Error
         }
         if dragging && !moved && pos.kind==2 {p.controls.knobs.z=(p.controls.knobs.z+1)%2}
         if pos.kind==2 || pos.kind==4 {dragging=false}
+        panel.end_edit(&p)
     }
     elapsed+=f32(dt)/300
     cam:=draw.Camera{fov_deg=70,near_z=0.1,far_z=10}

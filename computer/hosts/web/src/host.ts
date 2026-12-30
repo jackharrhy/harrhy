@@ -1,3 +1,4 @@
+import { sessionCore } from "./session.ts";
 import { approved } from "./execution.ts";
 import { catalogEvents, RESTORE_ASSET } from "./protocol.ts";
 import { CameraInput } from "./camera.ts";
@@ -41,6 +42,7 @@ const AUDIO_OUT = 1 << 19,
 interface Slot {
   checkpoint?: number[];
   controls?: number[];
+  projectValues?: number[];
   processor?: WebAssembly.Module;
   processorData?: Uint8Array;
   camera?: CameraInput;
@@ -161,21 +163,14 @@ const STITCH_CTL_SET_THEME = 8;
 const STITCH_CTL_WIRE_ADD = 9;
 const STITCH_CTL_WIRE_DEL = 10;
 const STITCH_CTL_SOCKET = 11;
-const STITCH_PIN_TAP = 1;
 const SPEAKER_PIN = 4,
   IMAGE_PIN = 5,
   PROJECTOR_PIN = IMAGE_PIN + 1;
 const BENTO_PIN = 7,
-  BENTO_OUT = 1 << 22;
+  BENTO_OUT = 1 << 22,
+  PROJECT_FIELDS = 1 << 23;
 const IMAGE_OUT = 1 << 8;
 const MATERIAL_PIN = 15;
-const MATERIAL_OUT = 1 << 18;
-const sampledPins = new Map<number, [number, string]>([
-  [IMAGE_PIN, [IMAGE_OUT, "image"]],
-  [BENTO_PIN, [BENTO_OUT, "bento"]],
-  [10, [1 << 9, "mask"]],
-  [MATERIAL_PIN, [MATERIAL_OUT, "material"]],
-]);
 const layout = (app: App | null) =>
   app?.inputs ? app.inputs.split(";")[0]!.split(",").filter(Boolean) : [];
 
@@ -1763,6 +1758,7 @@ async function start() {
   let pendingFrameSeq = 0;
 
   /* Stage B parent multi-cartridge state (active only when boot.json declares apps[]) */
+  let fieldsChanged = false;
   let panelsChanged = false,
     cursorsChanged = false;
   let desktopFocused = false;
@@ -2101,246 +2097,79 @@ async function start() {
     }
   }
 
-  function pruneStaleWires() {
-    wires = wires.filter((w) => {
-      const src = slots[w.srcPort];
-      const dst = slots[w.dstPort];
-      if (!src || !dst) return false;
-      if (
-        src.state === STITCH_PORT_EMPTY ||
-        src.state === STITCH_PORT_FAULTED ||
-        src.state === STITCH_PORT_REVOKED
-      )
-        return false;
-      if (
-        dst.state === STITCH_PORT_EMPTY ||
-        dst.state === STITCH_PORT_FAULTED ||
-        dst.state === STITCH_PORT_REVOKED
-      )
-        return false;
-      if (
-        !src.epoch ||
-        !dst.epoch ||
-        src.epoch !== w.srcEpoch ||
-        dst.epoch !== w.dstEpoch
-      )
-        return false;
-      if (dst.app && dst.app.id === "slab" && w.dstPin === STITCH_PIN_PROBE) {
-        if (
-          (src.app && src.app.surface) ||
-          w.dstSocket < 0 ||
-          w.dstSocket >= layout(dst.app).length
-        )
-          return false;
-      }
-      return true;
-    });
-  }
-
-  function connectWire(
-    srcPort: number,
-    srcPin: number,
-    dstPort: number,
-    dstPin: number,
-    requestedSocket: number | null = null,
+  const wireText = new TextEncoder();
+  let routing: ReturnType<typeof sessionCore> | undefined;
+  function editWire(
+    connect: boolean,
+    src: number,
+    output: number,
+    dst: number,
+    input: number,
   ) {
-    if (
-      srcPort < 0 ||
-      srcPort >= slots.length ||
-      dstPort < 0 ||
-      dstPort >= slots.length ||
-      srcPort === dstPort ||
-      srcPin === 0 ||
-      dstPin === 0
-    ) {
-      return null;
-    }
-    pruneStaleWires();
-    const src = slots[srcPort];
-    const dst = slots[dstPort];
-    if (!src || !dst || !src.epoch || !dst.epoch) return null;
-    if (
-      src.state === STITCH_PORT_EMPTY ||
-      src.state === STITCH_PORT_FAULTED ||
-      src.state === STITCH_PORT_REVOKED
-    )
-      return null;
-    if (
-      dst.state === STITCH_PORT_EMPTY ||
-      dst.state === STITCH_PORT_FAULTED ||
-      dst.state === STITCH_PORT_REVOKED
-    )
-      return null;
-
-    const dstIsSlab = Boolean(dst.app && dst.app.id === "slab");
-    // See sdk/odin/pins. Only sampled views impose a dependency order.
-    if (sampledPins.has(srcPin)) {
-      const k = (dstPin - 1) >>> 4;
-      const [outputType, inputType] = sampledPins.get(srcPin)!;
-      if (
-        dstIsSlab ||
-        src.app?.surface ||
-        dst.app?.surface ||
-        dstPin !== k * 16 + srcPin + 1 ||
-        (requestedSocket !== null && requestedSocket !== k) ||
-        ((src.app?.flags ?? 0) & outputType) !== outputType ||
-        layout(dst.app)[k]?.split(":")[0] !== inputType
-      )
-        return null;
-      const seen = new Set([dstPort]);
-      for (const port of seen) {
-        if (port === srcPort) return null;
-        for (const w of wires) {
-          if (w.srcPin >= 5 && w.srcPin % 16 !== 3 && w.srcPort === port)
-            seen.add(w.dstPort);
-        }
-      }
-      wires = wires.filter(
-        (w) =>
-          !(
-            srcPin === BENTO_PIN &&
-            w.srcPin === srcPin &&
-            w.srcPort === srcPort
-          ) &&
-          (w.dstPort !== dstPort ||
-            w.srcPin < 5 ||
-            w.srcPin % 16 === 3 ||
-            w.dstSocket !== k),
+    const core = (routing ??= sessionCore());
+    const names = slots.map((s) => wireText.encode(s.app?.inputs ?? ""));
+    const base = core.wire_begin(
+      slots.length,
+      wires.length,
+      names.reduce((n, s) => n + s.length, 0),
+    );
+    if (!base) throw Error("Cannot allocate Stitch wire table");
+    let offset = 0;
+    for (const [i, s] of slots.entries()) {
+      const bytes = names[i]!;
+      new Uint8Array(core.memory.buffer, base + offset, bytes.length).set(
+        bytes,
       );
-      wires.push({
-        srcPort,
-        srcPin,
-        srcEpoch: src.epoch,
-        dstPort,
-        dstPin,
-        dstEpoch: dst.epoch,
-        dstSocket: k,
-      });
-      updateDebugSnapshot();
-      return k;
-    }
-    if (
-      !(srcPin === STITCH_PIN_TAP && dstPin === STITCH_PIN_PROBE) &&
-      !(srcPin % 16 === 3 && dstPin % 16 === 4)
-    )
-      return null;
-    if (srcPin % 16 === 3) {
-      if (
-        src.app?.surface ||
-        dst.app?.surface ||
-        !((src.app?.flags ?? 0) & AUDIO_OUT) ||
-        !(src.app?.inputs?.split(";")[1] || "audio:out").split(",")[
-          srcPin >>> 4
-        ] ||
-        layout(dst.app)[dstPin >>> 4]?.split(":")[0] !== "audio"
-      )
-        return null;
-      const seen = new Set([dstPort]);
-      for (const port of seen) {
-        if (port === srcPort) return null;
-        for (const w of wires)
-          if (w.srcPin % 16 === 3 && w.srcPort === port) seen.add(w.dstPort);
-      }
-    }
-    if (dstIsSlab && dstPin === STITCH_PIN_PROBE) {
-      /* M-12: refuse wiring foreign/surface secret-bearing panes to DiegeticSurface. */
-      if (src.app && src.app.surface) return null;
-      const existing = wires.find(
-        (w) =>
-          w.srcPort === srcPort &&
-          w.dstPort === dstPort &&
-          w.dstPin === STITCH_PIN_PROBE,
+      core.wire_slot(
+        i,
+        s.epoch,
+        s.state,
+        s.app?.flags ?? 0,
+        Number(s.app?.id === "slab"),
+        Number(!!s.app?.surface),
+        offset,
+        bytes.length,
       );
-      if (existing) {
-        if (requestedSocket !== null && requestedSocket !== existing.dstSocket)
-          return null;
-        return existing.dstSocket;
-      }
-      let targetK = null;
-      if (requestedSocket !== null) {
-        if (requestedSocket < 0 || requestedSocket >= layout(dst.app).length)
-          return null;
-        const busy = wires.some(
-          (w) =>
-            w.dstPort === dstPort &&
-            w.dstPin === STITCH_PIN_PROBE &&
-            w.dstSocket === requestedSocket,
-        );
-        if (busy) return null;
-        targetK = requestedSocket;
-      } else {
-        for (let k = 0; k < layout(dst.app).length; k++) {
-          if (
-            !wires.some(
-              (w) =>
-                w.dstPort === dstPort &&
-                w.dstPin === STITCH_PIN_PROBE &&
-                w.dstSocket === k,
-            )
-          ) {
-            targetK = k;
-            break;
-          }
-        }
-      }
-      if (targetK === null) return null;
-      wires.push({
-        srcPort,
-        srcPin,
-        srcEpoch: src.epoch >>> 0,
-        dstPort,
-        dstPin,
-        dstEpoch: dst.epoch >>> 0,
-        dstSocket: targetK,
-      });
-      updateDebugSnapshot();
-      return targetK;
+      offset += bytes.length;
     }
-
-    const targetK = dstPin >>> 4;
-    if (requestedSocket !== null && targetK !== requestedSocket) return null;
-    if (
-      wires.some(
-        (w) =>
-          w.srcPort === srcPort &&
-          w.srcPin === srcPin &&
-          w.dstPort === dstPort &&
-          w.dstPin === dstPin,
-      )
-    ) {
-      return targetK;
-    }
-    wires = wires.filter((w) => w.dstPort !== dstPort || w.dstPin !== dstPin);
-    wires.push({
-      srcPort,
-      srcPin,
-      srcEpoch: src.epoch >>> 0,
-      dstPort,
-      dstPin,
-      dstEpoch: dst.epoch >>> 0,
-      dstSocket: targetK,
+    const data = new Uint32Array(
+      core.memory.buffer,
+      core.wire_table(),
+      wires.length * 7,
+    );
+    for (const [i, w] of wires.entries())
+      data.set(
+        [
+          w.srcPort,
+          w.srcPin,
+          w.srcEpoch,
+          w.dstPort,
+          w.dstPin,
+          w.dstEpoch,
+          w.dstSocket,
+        ],
+        7 * i,
+      );
+    const count = core.wire_edit(Number(connect), src, output, dst, input);
+    if (count < 0) return;
+    const result = new Uint32Array(
+      core.memory.buffer,
+      core.wire_table(),
+      count * 7,
+    );
+    wires = Array.from({ length: count }, (_, i) => {
+      const at = 7 * i;
+      return {
+        srcPort: result[at]!,
+        srcPin: result[at + 1]!,
+        srcEpoch: result[at + 2]!,
+        dstPort: result[at + 3]!,
+        dstPin: result[at + 4]!,
+        dstEpoch: result[at + 5]!,
+        dstSocket: result[at + 6]!,
+      };
     });
     updateDebugSnapshot();
-    return targetK;
-  }
-
-  function disconnectWire(
-    srcPort: number,
-    srcPin: number,
-    dstPort: number,
-    dstPin: number,
-  ) {
-    const before = wires.length;
-    wires = wires.filter(
-      (w) =>
-        !(
-          w.srcPort === srcPort &&
-          w.srcPin === srcPin &&
-          w.dstPort === dstPort &&
-          w.dstPin === dstPin
-        ),
-    );
-    if (wires.length !== before) updateDebugSnapshot();
   }
 
   function removeWiresForPort(port: number) {
@@ -2611,6 +2440,8 @@ async function start() {
     s.pendingFrameSeq = 0;
     s.pendingEvents.length = 0;
     s.heldMods = 0;
+    if (s.projectValues) fieldsChanged = true;
+    s.projectValues = undefined;
     s.controls = undefined;
     s.processor = undefined;
     s.processorData = undefined;
@@ -2980,6 +2811,10 @@ async function start() {
             bytes: null,
           });
         }
+        if (wall && data.fields && s.app && s.app.flags & PROJECT_FIELDS) {
+          fieldsChanged = true;
+          s.projectValues = data.fields;
+        }
         if (data.controls) {
           if (data.controls[0]! & 0x80000000 && data.checkpoint)
             s.processorData = data.checkpoint;
@@ -3130,7 +2965,7 @@ async function start() {
     const childAuth =
       app.id === "slab" || app.id === "globe"
         ? 8 | 16 | 4
-        : app.surface || s.movable
+        : app.surface || (s.movable && !(wall && app.flags & PROJECT_FIELDS))
           ? 8
           : 8 | 16;
     sendChild(
@@ -3147,6 +2982,8 @@ async function start() {
           layout(app).some((pin) => pin.startsWith("bento:")),
         bentoOutput: !!(app.flags & BENTO_OUT) && !app.surface && !s.owner,
         localPanel: !wall && localPanel(app),
+        projectFields:
+          !!wall && !!(app.flags & PROJECT_FIELDS) && !app.surface && !s.owner,
         dsp: !!(app.flags & (AUDIO_OUT | AUDIO_SINK)) && !app.surface,
         surface: app.surface,
         movable: s.movable,
@@ -3311,25 +3148,15 @@ async function start() {
             }
           }
         } else if (
-          c.op === STITCH_CTL_WIRE_ADD &&
+          (c.op === STITCH_CTL_WIRE_ADD || c.op === STITCH_CTL_WIRE_DEL) &&
           slots[c.port]?.handle === c.handle
         ) {
-          connectWire(
-            c.port >>> 0,
-            c.arg0 >>> 0,
-            c.arg1 >>> 0,
-            c.arg2 >>> 0,
-            null,
-          );
-        } else if (
-          c.op === STITCH_CTL_WIRE_DEL &&
-          slots[c.port]?.handle === c.handle
-        ) {
-          disconnectWire(
-            c.port >>> 0,
-            c.arg0 >>> 0,
-            c.arg1 >>> 0,
-            c.arg2 >>> 0,
+          editWire(
+            c.op === STITCH_CTL_WIRE_ADD,
+            c.port,
+            c.arg0,
+            c.arg1,
+            c.arg2,
           );
         }
       }
@@ -3439,6 +3266,24 @@ async function start() {
         bytes: new Uint8Array(words.buffer),
       });
       cursorsChanged = false;
+    }
+    if (wall && fieldsChanged) {
+      const rows: number[] = [];
+      for (const slot of slots) {
+        if (!slot.epoch || !slot.projectValues) continue;
+        for (let i = 0; i < slot.projectValues.length; i += 5) {
+          rows.push(
+            slot.port,
+            slot.epoch,
+            ...slot.projectValues.slice(i, i + 5),
+          );
+        }
+      }
+      const bytes = new Uint8Array(rows.length * 4);
+      const view = new DataView(bytes.buffer);
+      rows.forEach((v, i) => view.setUint32(i * 4, v, true));
+      pushEvent({ type: "vfs_mount", path: "mnt/pin/fields", bytes });
+      fieldsChanged = false;
     }
     if (wall && panelsChanged) {
       // The mount replaces a file. Never lose earlier panels when several

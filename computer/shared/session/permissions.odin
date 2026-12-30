@@ -1,6 +1,6 @@
 // Roles come from the trusted catalogue. A cartridge cannot acquire powers
 // by naming itself after a system application or sending its event IDs.
-package session
+package stitch_session
 
 LAUNCHER :: 1
 DOCS :: 2

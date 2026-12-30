@@ -243,7 +243,16 @@ Cue :: layout.Cue
 Recording :: layout.Recording
 
 `)
-	// A project may extend the shared entity slot with its own payload.
+    if p.stitch!="" {
+        strings.write_string(out,p.stitch)
+    } else {
+        strings.write_string(out,`STITCH_PROJECT :: ""
+stitch_apps := [0]struct {key,flags:u32, layout:string}{}
+stitch_nodes := [0]struct {id,app:u32, terminal:string}{}
+stitch_links := [0][4]u32{}
+`)
+    }
+    // A project may extend the shared entity slot with its own payload.
 	has_payload := false
 	for file in list(p.game,"sources") {
 		if file == "config/payload.odin" { has_payload = true; break }

@@ -221,7 +221,7 @@ Walk up to the Workshop computer and press **E**. The [projection project](carts
 routes the room camera through DataMosh into **Composite**. Sweep feeds
 Delay, Prism, Oscilloscope and Speakers. Prism also feeds CRT. Composite
 blends CRT over the camera at full size and sends one image to East throw.
-Drag horizontally in Composite to set the layer opacity for your view.
+Drag horizontally in Composite to set the shared layer opacity.
 Click to bypass the layer. Press **Play** on Sweep and step back with
 **Escape**. Look above the cabinets on the curved wall to the right.
 Repatch the cyan image leads to change what the projector shows.
@@ -270,6 +270,41 @@ Connect another image output to the main input to preview it.
 ```fish
 env COMPUTER_STITCH_PROFILE="$PWD/target/desktop/projection.json" target/desktop/player --boot tools/verify/rack/projection.kv3
 ```
+
+### Edit a shared graph
+
+Right-click empty canvas space to choose **Wires / Subway**, **Curved**,
+**Manhattan** or **Direct**. The choice only affects this view. Drag from
+either end. A ring marks the compatible socket that will receive the cable
+if you release now. Escape cancels the drag. To reroute an occupied input,
+drop another output on it. The room validates the final connections before
+publishing the edit. A late disconnect for the previous source leaves the
+new source connected.
+
+Give template nodes explicit numeric `id` values so edits survive layout and
+list changes. The links in the file still use list positions and named
+sockets. Keep those positions up to date when reordering. The [Live Bento
+project](carts/stitch/live.kv3) shows a nested effect with a named input.
+Workshop uses the flat [projection template](carts/stitch/projection.kv3).
+Bake the desktop catalog before baking a game that sets `stitch_project`.
+The baker reads app pin layouts from the catalog and includes the template
+assignments in the room's validation data.
+
+For new carts, declare `controls` in the flags and use
+[computer:controls](sdk/odin/controls) to expose stable named toggles,
+unit values or integers through `fe_cart_parameter`. Give all changes from
+one gesture the same gesture number. Use `edit` for local changes and
+`apply` for incoming intents. Applying a remote value leaves the local
+edit serial alone. [Composite](carts/composite/main.odin) uses the video
+helper and [Sweep](carts/sweep/main.odin) uses the panel helper. Neither
+cart opens a network connection.
+
+The local desktop retains checkpoints. On the wall, Stitch predicts edits,
+publishes changed fields and reconciles the room's response. Undo follows
+your gestures and skips fields since changed by another author. The room
+stores values and cables. Animation clocks, rendered pixels and device
+permissions stay local. Opaque content such as the Sweep pattern still
+uses an authored asset checkpoint.
 
 ### Hand a display pane to a local executor
 

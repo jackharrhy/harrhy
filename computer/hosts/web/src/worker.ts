@@ -270,6 +270,8 @@ let instanceId = 0;
 let revocationSeq = 0;
 let frameSeq = 0;
 let hasDSP = false;
+let fieldBytes = 0;
+let lastFields: number[] | undefined;
 let isCamera = false;
 let outputsBento = false,
   receivesBento = false,
@@ -361,6 +363,8 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
 
       const apps = manifest.apps ?? [];
       hasDSP = !!data.dsp;
+      fieldBytes = data.projectFields ? (manifest?.cart_bytes ?? 0) : 0;
+      lastFields = undefined;
       outputsBento = !!data.bentoOutput;
       receivesBento = !!data.bentoInput;
       sentRevision = 0;
@@ -591,6 +595,19 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           if (trip) reply({ trip, session, instanceId, revocationSeq });
         }
         let checkpoint: Uint8Array<ArrayBuffer> | undefined;
+        let fields: number[] | undefined;
+        if (fieldBytes) {
+          const read = (i: number) => machine!.pickInput(0x31444c46, i, 1);
+          const count = read(0);
+          if (count * 20 > fieldBytes) throw new Error("Invalid field table");
+          const next = Array.from({ length: count * 5 }, (_, i) => read(i + 1));
+          if (
+            next.length !== lastFields?.length ||
+            next.some((v, i) => v !== lastFields?.[i])
+          ) {
+            fields = lastFields = next;
+          }
+        }
         const controls = hasDSP
           ? Array.from({ length: 5 }, (_, i) =>
               machine!.pickInput(0x31505344, i, 1),
@@ -635,6 +652,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
               ? machine!.pickInput(0x31544e42, 1, 1) || 1
               : undefined,
             controls,
+            fields,
             camera: isCamera && !!machine!.pickInput(0x31444956, 0, 1),
             replaying: shared?.replaying ?? false,
             entityTicks: shared?.entityTicks,

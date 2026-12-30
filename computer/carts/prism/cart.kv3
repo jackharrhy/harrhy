@@ -3,7 +3,7 @@
     id = "prism"
     title = "Prism"
     category = "workbench"
-    flags = "movable,audio_out,image_out,audio:in,bento:shader"
+    flags = "controls,movable,audio_out,image_out,audio:in,bento:shader"
     default_w = 444 default_h = 400
     summary = "Patch in audio. Click to switch shaders, drag to tune the picture."
     entry = "main.odin"

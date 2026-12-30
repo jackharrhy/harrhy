@@ -1,21 +1,30 @@
 // fbag format:canvas version:1
 {
     title = "Live Bento"
+    projects = {
+        Post = {
+            nodes = [
+                { id = 1 app = "datamosh" x = 0   y = 0 w = 354 h = 272 }
+                { id = 2 app = "crt"      x = 448 y = 0 w = 354 h = 272 }
+            ]
+            inputs = [{ node = 0 socket = "in" name = "image" }]
+            output = 1
+            links = [{ from = 0 to = 1 input = "in" }]
+        }
+    }
     nodes = [
         { app = "sweep"     x = 0    y = 0   w = 308 h = 364 }
         { app = "delay"     x = 417  y = 32  w = 267 h = 250 }
         { app = "prism"     x = 810  y = 30  w = 420 h = 426 }
         { app = "speakers"  x = 1390 y = 45  w = 212 h = 252 }
         { app = "editor"    x = 0    y = 406 w = 700 h = 512 }
-        { app = "datamosh"  x = 812  y = 552 w = 354 h = 272 }
-        { app = "crt"       x = 1260 y = 552 w = 354 h = 272 }
+        { id = 5 project = "Post" x = 812 y = 552 }
     ]
     links = [
         { from = 0 to = 1 input = "in" }
         { from = 1 to = 2 input = "in" }
         { from = 2 to = 3 input = "in" }
         { from = 4 to = 2 input = "shader" }
-        { from = 2 to = 5 input = "in" }
-        { from = 5 to = 6 input = "in" }
+        { from = 2 to = 5 input = "image" }
     ]
 }

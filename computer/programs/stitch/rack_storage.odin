@@ -11,7 +11,7 @@ seed_project :: proc() {
     for p,i in rack.ports[:rack.n] {
         w:=&wins[p]
         w.terminal=rack.nodes[i].terminal
-        shared.panes[p]={0x80000000+u32(i),app_key(w.app_idx),{w.cx,w.cy},{w.cw,w.ch}}
+        shared.panes[p]={rack.nodes[i].id,app_key(w.app_idx),{w.cx,w.cy},{w.cw,w.ch}}
     }
     shared.defaults=take(canvas.Change,rack.e)
     for e,i in rack.edges[:rack.e] {
@@ -43,9 +43,7 @@ seed_terminals :: proc() {
             }
         }
         if prototype==NO_WINDOW {continue}
-        hash:=u32(2166136261)~u32(jack.pin)
-        for b in transmute([]byte)name {hash=(hash~u32(b))*16777619}
-        id:=0xc0000000 | (hash&0x3fffffff)
+        id:=pins.terminal_id(name,u32(jack.pin))
         if pane_at(id)!=NO_WINDOW {continue}
         p:=find_free_port()
         if p>=u32(len(wins)) || !extend(&shared.panes,len(wins)) {return}
@@ -133,8 +131,7 @@ restore_cables :: proc() {
             changed:=false
             for row in shared.rows[:shared.count] {
                 c:=row.change
-                if (c.kind==canvas.UNWIRE || c.kind==canvas.WIRE) && u32(c.node)==shared.panes[l.dst].id && u32(c.y)==key &&
-                   (u32(c.property)==shared.panes[l.src].id || c.kind==canvas.WIRE && !pins.audio_output(source)) {
+                if canvas.same_field(link_field(Wire{from_port=l.src,to_port=l.dst,from_pin=source,to_pin=key}),c) {
                     changed=true
                     break
                 }

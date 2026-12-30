@@ -52,6 +52,7 @@ describe_application :: proc(cart: []byte) -> (app: Description, why: string) {
 				for part in strings.split_iterator(&flags,",") {
 					flag := strings.trim_space(part)
 					switch strings.trim_space(flag) {
+					case "controls": info.flags |= 1 << 23
 					case "movable": info.flags |= 16
 					case "audio_out": info.flags |= 1 << 19
 					case "audio_sink": info.flags |= 1 << 20
@@ -61,7 +62,7 @@ describe_application :: proc(cart: []byte) -> (app: Description, why: string) {
 					case "contain": info.flags |= CONTAIN
 					case "theme": info.flags |= THEME
 					case "bento_out": info.flags |= 1 << 22
-                    case "image_out": info.flags |= 1 << 8
+					case "image_out": info.flags |= 1 << 8
 					case "mask_out": info.flags |= 1 << 9
 					case:
 						tag,sep,name:=strings.partition(flag,":")

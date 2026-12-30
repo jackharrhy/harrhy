@@ -3,7 +3,7 @@
 package host
 
 import "graphics"
-import "session"
+import session "../../../shared/session"
 import "platform"
 
 @(export)

@@ -10,7 +10,7 @@ import audio "../audio"
 import "../platform"
 import "../instruments"
 import p "../presenter"
-import "../session"
+import session "../../../../shared/session"
 
 PROFILE :: #config(COMPUTER_FRAME_PROFILE, false)
 

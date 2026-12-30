@@ -117,6 +117,7 @@ bake :: proc(engine, game: string, profile: author.Profile, extra := "") -> ([]c
 	if problem != "" { return nil,problem }
 	for &name in defs { name = name[:len(name)-len(".fdef")] }
 	cart := cartridge.prepare(id,&job.assets,defs,rooms,profile.package_limits)
+	if why:=stitch_contract(engine,&cart); why!="" {return nil,why}
 	files, fault := cartridge.build(&cart,{&lib,read})
 	if fault != "" { return nil,fault }
 	// Diagnostics live beside coverage, outside the cartridge. Test tools
