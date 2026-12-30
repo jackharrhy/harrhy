@@ -49,6 +49,7 @@ interface Slot {
   epoch: number;
   handle: number;
   state: number;
+  terminal?: string;
   appIdx: number;
   app: App | null;
   w: number;
@@ -156,13 +157,17 @@ const STITCH_CTL_MOVE = 7;
 const STITCH_CTL_SET_THEME = 8;
 const STITCH_CTL_WIRE_ADD = 9;
 const STITCH_CTL_WIRE_DEL = 10;
+const STITCH_CTL_SOCKET = 11;
 const STITCH_PIN_TAP = 1;
+const SPEAKER_PIN = 4,
+  IMAGE_PIN = 5,
+  PROJECTOR_PIN = IMAGE_PIN + 1;
 const BENTO_PIN = 7,
   BENTO_OUT = 1 << 22;
 const MATERIAL_PIN = 15;
 const MATERIAL_OUT = 1 << 18;
 const sampledPins = new Map<number, [number, string]>([
-  [5, [1 << 8, "image"]],
+  [IMAGE_PIN, [1 << 8, "image"]],
   [BENTO_PIN, [BENTO_OUT, "bento"]],
   [10, [1 << 9, "mask"]],
   [MATERIAL_PIN, [MATERIAL_OUT, "material"]],
@@ -2037,8 +2042,12 @@ async function start() {
     }
     const nodes: number[] = [],
       links: number[] = [];
+    const speaker = sockets.find((j) => j.pin === SPEAKER_PIN);
     for (const s of live) {
-      const sink = Number(!patchMuted && !!(s.app!.flags & AUDIO_SINK));
+      const connected = !speaker || s.terminal === speaker.name;
+      const sink = Number(
+        connected && !patchMuted && !!(s.app!.flags & AUDIO_SINK),
+      );
       const key = s.controls![0]! & 0x80000000 ? s.controls![2]! : s.port;
       nodes.push(s.port, s.epoch, 0, key, sink, ...s.controls!);
     }
@@ -2432,7 +2441,7 @@ async function start() {
   function slotBenchHandles(slot: Slot) {
     const out: Handles = Array<number>(layout(slot?.app).length).fill(0);
     if (!slot || !slot.app || !slot.epoch) return out;
-    const image = wall && sockets.find((j) => j.name === slot.app?.id)?.image;
+    const image = wall && sockets.find((j) => j.name === slot.terminal)?.image;
     if (image && out.length) out[0] = { handle: 0, roomImage: image };
     for (let i = 0; i < wires.length; i++) {
       const w = wires[i];
@@ -2475,6 +2484,7 @@ async function start() {
           port: s.port,
           state: s.state,
           appId: s.app ? s.app.id : "",
+          terminal: s.terminal,
           handle: s.handle,
           epoch: s.epoch,
           w: s.w,
@@ -2705,6 +2715,7 @@ async function start() {
     s.instanceId = instId;
     s.epoch = epoch;
     s.handle = handle;
+    s.terminal = undefined;
     s.appIdx = appIdx;
     s.app = app;
     s.checkpoint = undefined;
@@ -3170,6 +3181,18 @@ async function start() {
         const c = frame.sbCtls[i];
         if (c.op === STITCH_CTL_SPAWN) {
           spawnSlot(c.port, c.arg0, c.arg1, c.arg2);
+        } else if (c.op === STITCH_CTL_SOCKET && wall) {
+          const s = findSlotByHandle(c.handle, c.arg0);
+          const jack = sockets[c.arg1];
+          if (!s?.app || s.owner || !jack || s.state !== STITCH_PORT_LIVE)
+            continue;
+          if (
+            (jack.pin === IMAGE_PIN &&
+              layout(s.app)[0]?.startsWith("image:")) ||
+            (jack.pin === PROJECTOR_PIN && s.app.flags & (1 << 8)) ||
+            (jack.pin === SPEAKER_PIN && s.app.flags & AUDIO_SINK)
+          )
+            s.terminal = jack.name;
         } else if (c.op === STITCH_CTL_CLOSE) {
           const s = findSlotByHandle(c.handle, c.arg0);
           if (s) closeSlot(s.port, true, false);
@@ -3720,7 +3743,6 @@ async function start() {
       ) {
         const open = slots.filter((s) => s.state !== STITCH_PORT_EMPTY);
         if (
-          (open.length || savedRack) &&
           open.every(
             (s) =>
               s.state === STITCH_PORT_LIVE && s.checkpoint && s.app && !s.owner,
@@ -3794,10 +3816,10 @@ async function start() {
           ? [
               screen,
               ...sockets
-                .filter((j) => !j.image)
+                .filter((j) => j.pin === PROJECTOR_PIN)
                 .map(
                   (j) =>
-                    slots.find((s) => s.app?.id === j.name && s.publishedLive)
+                    slots.find((s) => s.terminal === j.name && s.publishedLive)
                       ?.handle ?? 0,
                 ),
             ]

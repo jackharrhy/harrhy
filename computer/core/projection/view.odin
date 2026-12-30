@@ -2,6 +2,7 @@ package projection
 
 import le "core:encoding/endian"
 import "../../sdk/odin/canvas"
+import "../../sdk/odin/pins"
 import card "../../sdk/odin/audio"
 
 // World owns the document. Retain one full view so a newly opened compositor
@@ -54,8 +55,18 @@ receive :: proc(view:^View, board:u32, data:[]byte) -> bool {
     }
     for i in 0..<count {
         s:=canvas.socket_at(data[fixed:],i)
+        switch s.pin {
+        case pins.IMAGE: if s.image==0 {return false}
+        case pins.IMAGE+1,pins.SPEAKER: if s.image!=0 {return false}
+        case: return false
+        }
         if canvas.socket_name(&s)=="" || !(abs(s.x)<=1 && abs(s.y)<=1) {return false}
-        if tag==canvas.PATCH && view.sockets[i].name!=s.name {return false}
+        for j in 0..<i {
+            prev:=canvas.socket_at(data[fixed:],j)
+            if canvas.socket_name(&prev)==canvas.socket_name(&s) {return false}
+        }
+        if tag==canvas.PATCH && (view.sockets[i].name!=s.name ||
+           view.sockets[i].pin!=s.pin) {return false}
     }
     if resize(&view.sockets,count)!=nil {return false}
     for &s,i in view.sockets {s=canvas.socket_at(data[fixed:],i)}

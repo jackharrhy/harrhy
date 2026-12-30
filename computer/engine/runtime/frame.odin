@@ -176,7 +176,7 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
     if replication.switch_view != nil { replication.switch_view() }
     defer if replication.switch_view != nil { replication.switch_view() }
     screen := workspace_screen(v.actors)
-    if !bind_workspace_optics(screen) {return .Overflow}
+    if !bind_workspace_rig(screen) {return .Overflow}
     prior_panel,prior_width,prior_height,prior_focus:=session.panel,session.panel_w,session.panel_h,session.using_screen
     defer { session.panel,session.panel_w,session.panel_h,session.using_screen=prior_panel,prior_width,prior_height,prior_focus }
     if screen!=nil && workspace.focus==screen.id {

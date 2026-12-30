@@ -11,11 +11,10 @@ function slab(bytes: number[]) {
   );
 }
 
-// Eligibility follows the typed pins, including mask and material outputs.
+// Local carts own their FGS1 state even when they have no output pins.
 // Never checkpoint a foreign pane or an imported display.
 export function localPanel(app: App) {
-  const outputs = (3 << 8) | (7 << 18) | (1 << 22);
-  return !app.surface && !(app.flags & 32) && !!(app.flags & outputs);
+  return !app.surface && !(app.flags & 32);
 }
 
 // A profile contains the same layout and per-panel FGS1 records as native.

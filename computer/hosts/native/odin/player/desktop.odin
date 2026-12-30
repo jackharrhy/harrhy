@@ -42,6 +42,7 @@ Pane :: struct {
     program: installed.Program,
     checkpoint: Checkpoint,
     parameter: Parameter,
+    terminal: [32]byte,
     camera: platform.Capture,
     copy_until:u64,
     code: p.Live_Source,
@@ -240,6 +241,19 @@ control :: proc(d: ^Desktop, cmd: g.Control, resume:[]byte=nil) {
 				d.root.guest.files["sys/audio"]=data[:n]
 			}
 		}
+    case .Socket:
+        if d.standalone || cmd.arg1>=u32(len(d.canvas.sockets)) {return}
+        slot:=&d.slots[i]
+        jack:=&d.canvas.sockets[cmd.arg1]
+        switch jack.pin {
+        case pins.SPEAKER: if slot.pins&pins.AUDIO_SINK==0 {return}
+        case pins.IMAGE+1: if slot.pins&pins.IMAGE_OUT==0 {return}
+        case pins.IMAGE:
+            kind,_:=pins.port(slot.inputs,0)
+            if kind!=pins.IMAGE {return}
+        case: return
+        }
+        d.panes[i].terminal=jack.name
 	case .Link, .Unlink:
 		if int(cmd.port) >= len(d.slots) || d.slots[cmd.port].handle != cmd.handle { return }
 		patch(d,{.Connect if decision.effect == .Link else .Disconnect,cmd.port,cmd.arg0,cmd.arg1,cmd.arg2,-1})
@@ -437,7 +451,7 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
 	d.frame = {slots=d.frame.slots,pixels=d.display.size,dpr=100,outputs=d.frame.outputs}
     clear(&d.frame.outputs)
     for &jack in d.canvas.sockets {
-        if jack.image==0 {append(&d.frame.outputs,0)}
+        if jack.pin==pins.IMAGE+1 {append(&d.frame.outputs,0)}
     }
     if d.canvas.board!=0 {
         d.frame.dpr=d.canvas.density
@@ -479,8 +493,10 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
 		bind(&pane.stream,slot)
         slot.feeds = pane.feeds
         sink:=0
+        slot.room_image=0
         for &jack in d.canvas.sockets {
-            if adapter(&jack,d.display.apps[s.app].info.id) {
+            if jack.pin==pins.SPEAKER {continue}
+            if pane.terminal==jack.name {
                 if jack.image!=0 {slot.room_image=u32(jack.image)}
                 else if d.frame.outputs[sink]==0 {d.frame.outputs[sink]=u32(i+1)}
             }

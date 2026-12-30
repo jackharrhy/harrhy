@@ -96,6 +96,8 @@ Window :: struct {
     visible: bool,
     last_sent_vp_w, last_sent_vp_h, last_sent_dpr: u32,
     move_start, landing, from, to, notice, pending_move_exec: u32,
+    terminal: string,
+    bound_epoch, bound_handle: u32,
     sent_initial_route: bool,
 }
 

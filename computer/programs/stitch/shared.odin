@@ -316,11 +316,19 @@ draw_shared_bar :: proc(b:v.Canvas,t:^v.Theme,width,y:f32) {
 world_io:[]canvas.Socket
 world_count:int
 
-world_socket :: proc(p:u32) -> ^canvas.Socket {
-    if shared.board==0 || world_count==0 {return nil}
-    id:=port_app(p)
-    for &s in world_io[:world_count] {
-        if canvas.socket_name(&s)==id {return &s}
+world_terminal :: proc(p:u32) -> int {
+    if shared.board==0 || p>=u32(len(wins)) {return -1}
+    name:=wins[p].terminal
+    if name!="" {
+        for &s,i in world_io[:world_count] {
+            if canvas.socket_name(&s)==name {return i}
+        }
     }
-    return nil
+    return -1
+}
+
+world_socket :: proc(p:u32) -> ^canvas.Socket {
+    i:=world_terminal(p)
+    if i<0 {return nil}
+    return &world_io[i]
 }

@@ -308,7 +308,7 @@ export type Response = Lease &
 
 export type ProjectedFrame = {
   attenuation: number;
-  sockets: { name: string; image: number }[];
+  sockets: { name: string; pin: number; image: number }[];
   w: number;
   h: number;
   dpr: number;

@@ -44,11 +44,19 @@ run_action :: proc(action,index:u32) {
         open_rack()
     case RIO_LAUNCH:
         if index>=catalog_count {return}
+        before:=open_win_count()
         launch(index,0)
-        if view==VIEW_CANVAS && focused_port<u32(len(wins)) {
+        if view==VIEW_CANVAS && open_win_count()>before && focused_port<u32(len(wins)) {
             w:=&wins[focused_port]
             w.cx=cam_x+(f32(vp_w)/cam_zoom-w.cw)*0.5
-            w.cy=cam_y+((f32(vp_h)-topbar_h())/cam_zoom-w.ch)*0.5
+            height:=(f32(vp_h)-topbar_h())/cam_zoom
+            w.cy=cam_y+(height-w.ch)*0.5
+            for {
+                left,_,right,bottom:=canvas_bounds(w)
+                if left>right {break}
+                w.cy=bottom+48
+            }
+            cam_y=max(cam_y,w.cy+w.ch+48-height)
         }
     }
     dirty=true

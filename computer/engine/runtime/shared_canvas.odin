@@ -1,6 +1,7 @@
 package simulation
 
 import "computer:canvas"
+import "computer:pins"
 import "core:math"
 import "shared:studio"
 import documents "shared:documents"
@@ -279,7 +280,11 @@ workspace_view :: proc(r:draw.Ring,a:^Actor,cam:^draw.Camera,fraction:f32) -> bo
     }
     // Listener-local, never written to the replicated project. Use the
     // mounting point even while the UI occupies the player's full view.
-    offset:=screen_center(a)-cam.pos
+    rig:=&workspace_rig
+    sound:=screen_center(a)
+    speaker:=rig_active && rig.speaker!=""
+    if speaker {sound.y=a.lo.y}
+    offset:=sound-cam.pos
     right,_,_:=scene_camera_basis(cam)
     distance:=max(0.01,length(offset))
     pan:=clamp(dot(right,offset)/distance,-1,1)
@@ -288,8 +293,7 @@ workspace_view :: proc(r:draw.Ring,a:^Actor,cam:^draw.Camera,fraction:f32) -> bo
     attenuation:=u32(math.round(loss.x*255))*257 | (u32(math.round(loss.y*255))*257)<<16
     extent:=screen_extent(a,cam,fraction)
     if workspace.visible==a.id && workspace.sent==workspace.revision && workspace.extent==extent && workspace.attenuation==attenuation { return true }
-    rig:=&workspace_optics
-    count_sockets:=len(rig.sources)+len(rig.sinks) if rig_active else 0
+    count_sockets:=len(rig.sources)+len(rig.sinks)+int(speaker) if rig_active else 0
     header:=canvas.View{sockets=u32le(count_sockets),tag=canvas.VIEW,board=u32le(a.id),viewer=u32le(work_seat),tick=u32le(studio_tick),
                         width=extent.x,height=extent.y,density=extent.z,attenuation=u32le(attenuation)}
     if w:=outlet(a.id); w!=nil { header.occupied=u32le(w.tray.occupied) }
@@ -306,11 +310,14 @@ workspace_view :: proc(r:draw.Ring,a:^Actor,cam:^draw.Camera,fraction:f32) -> bo
         target:Vec
         if i<len(rig.sources) {
             name,target=rig.sources[i].name,rig.sources[i].camera.pos
-            s.image=u32le(optics_cameras[i].tex_id)
-        } else {
+            s.pin,s.image=pins.IMAGE,u32le(optics_cameras[i].tex_id)
+        } else if i<len(rig.sources)+len(rig.sinks) {
+            s.pin=pins.IMAGE+1
             output:=rig.sinks[i-len(rig.sources)]
             name=output.name
             target=output.emitter.pos+normal(output.emitter.forward)*length(a.hi-a.lo)
+        } else {
+            name,target,s.pin=rig.speaker,sound,pins.SPEAKER
         }
         if name=="" || copy(s.name[:],name)!=len(name) {return false}
         // Project the lens or direction of the illuminated spot into the

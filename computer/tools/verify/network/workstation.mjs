@@ -215,11 +215,30 @@ try {
             ),
           });
         assert.deepEqual(
-          view.sockets.map(({ name, image }) => [name, image !== 0]),
+          view.sockets.map(({ name, pin, image }) => [name, pin, image !== 0]),
           [
-            ["room_camera", true],
-            ["projector", false],
+            ["West lens", 5, true],
+            ["East throw", 6, false],
+            ["Monitor", 4, false],
           ],
+        );
+        await page.waitForFunction(
+          () => {
+            const slots = window.__fbStitchDebug?.slots ?? [];
+            return (
+              slots.some(
+                (s) => s.appId === "room_camera" && s.terminal === "West lens",
+              ) &&
+              slots.some(
+                (s) => s.appId === "projector" && s.terminal === "East throw",
+              ) &&
+              slots.some(
+                (s) => s.appId === "speakers" && s.terminal === "Monitor",
+              )
+            );
+          },
+          null,
+          { timeout: 8000 },
         );
         await page.mouse.click(720, 646, { delay: 100 });
         await page.waitForFunction(() => window.workstation.playing);

@@ -102,11 +102,12 @@ same_field :: proc(a,b:Change) -> bool {
     return a.kind==b.kind || note_op(a.kind) && note_op(b.kind)
 }
 
-// Scoped to a monitor. The name selects its adapter in the project catalog.
+// Scoped to a monitor. A project node names its terminal independently of its cart.
 // Supply a retained world image to the adapter, or take its output back into
 // the room. Coordinates are relative to the physical face of the monitor.
 Socket :: struct {
     name:[32]byte,
+    pin:u32le, // typed source or sink on the room side of the cable
     image:u32le,
     x,y:f32le,
 }

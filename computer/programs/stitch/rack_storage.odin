@@ -10,6 +10,7 @@ seed_project :: proc() {
     if !extend(&shared.panes,len(wins)) { return }
     for p,i in rack.ports[:rack.n] {
         w:=&wins[p]
+        w.terminal=rack.nodes[i].terminal
         shared.panes[p]={0x80000000+u32(i),app_key(w.app_idx),{w.cx,w.cy},{w.cw,w.ch}}
     }
     shared.defaults=take(canvas.Change,rack.e)

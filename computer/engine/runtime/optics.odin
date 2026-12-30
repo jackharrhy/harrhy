@@ -365,17 +365,18 @@ optics_projector_pass :: proc(r: draw.Ring, v: ^Room_View) -> bool {
 // Capture excludes the desktop and precedes projection, breaking feedback.
 Workspace_Lens :: struct { name:string, camera:Optics_Camera }
 Workspace_Throw :: struct { name:string, emitter:Optics_Projector }
-Workspace_Optics :: struct {
+Workspace_Rig :: struct {
     project:string,
     sources:[]Workspace_Lens,
     sinks:[]Workspace_Throw,
+    speaker:string, // the spatial mix at the foot of the monitor
 }
-workspace_optics:Workspace_Optics
+workspace_rig:Workspace_Rig
 room_inputs:draw.Image_Input
 rig_active:bool
 
-bind_workspace_optics :: proc(screen:^Actor) -> bool {
-    rig:=&workspace_optics
+bind_workspace_rig :: proc(screen:^Actor) -> bool {
+    rig:=&workspace_rig
     enabled:=screen!=nil && rig.project!="" && rig.project==string(screen.name)
     if !enabled {
         if rig_active {

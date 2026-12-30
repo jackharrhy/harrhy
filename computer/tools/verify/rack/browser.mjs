@@ -261,12 +261,54 @@ async function verify() {
         await page.mouse.click(835, 15, { delay: 80 });
         await page.waitForTimeout(400);
         await shot("projection-materials");
+        // Plain windows without output pins must not freeze the profile of
+        // every other cart. Run both, then wait for the actual persisted graph.
+        for (const [id, y] of [
+          ["adder", 284],
+          ["displays", 310],
+        ]) {
+          await page.mouse.click(56, 13, { delay: 80 });
+          await page.mouse.click(110, y, { delay: 80 });
+          await page.waitForFunction(
+            (id) => window.__fbStitchDebug.slots.some((s) => s.appId === id),
+            id,
+            { timeout: 6000 },
+          );
+        }
+        // Switch the display bench to the sequencer and freeze its clock.
+        await page.waitForTimeout(500);
+        await page.keyboard.press("Digit3");
+        await page.keyboard.press("Space");
+        await page.mouse.click(835, 15, { delay: 80 });
+        const saved = await page.waitForFunction(
+          () => {
+            const key = Object.keys(localStorage).find((k) =>
+              k.startsWith("computer/rack/"),
+            );
+            if (!key) return;
+            const raw = localStorage.getItem(key);
+            const { panels } = JSON.parse(raw);
+            const bench = panels.find((p) => p.id === "displays")?.state;
+            if (
+              panels.length === 13 &&
+              bench?.at(-19) === 2 &&
+              bench.at(-17) === 1
+            )
+              return raw;
+          },
+          null,
+          { timeout: 6000 },
+        );
+        writeFileSync(
+          "target/rack/projection-profile.json",
+          await saved.jsonValue(),
+        );
         const all = await graph();
         await page.reload();
         await page.waitForFunction(
           () =>
             window.__fbStitchDebug?.wires.length === 9 &&
-            window.__fbStitchDebug.slots.length === 11,
+            window.__fbStitchDebug.slots.length === 13,
           null,
           { timeout: 12000 },
         );

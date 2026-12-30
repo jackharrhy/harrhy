@@ -23,8 +23,8 @@ CART_KEY :: 0x43000000
 // cart was selected. The wire protocol owns encoding and capability checks.
 cart_ports :: proc(a,pin,b,sink:u32) -> (src,dst:graph.Port,ok:bool) {
     if a>=u32(len(wins)) || b>=u32(len(wins)) || !wins[a].used || !wins[b].used {return}
-    if s:=world_socket(a); s!=nil && s.image==0 {return}
-    if s:=world_socket(b); s!=nil && s.image!=0 {return}
+    if s:=world_socket(a); s!=nil && s.pin!=pins.IMAGE {return}
+    if s:=world_socket(b); s!=nil && s.pin==pins.IMAGE {return}
     kind:graph.Kind
     switch pins.kind(pin,sink) {
     case .Audio: kind=.Audio

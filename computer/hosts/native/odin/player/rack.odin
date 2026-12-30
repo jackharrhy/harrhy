@@ -51,10 +51,15 @@ update_patch :: proc(d:^Desktop,elapsed_ms:f64=0) -> string {
     clear(&r.pool.sources)
     clear(&r.pool.assets)
     clear(&r.pool.native)
+    // A room with a physical speaker accepts audio only through its jack.
+    // Personal desktops and rooms without a rig keep their local mixer.
+    speaker:[32]byte
+    for jack in d.canvas.sockets {if jack.pin==pins.SPEAKER {speaker=jack.name;break}}
     armed:=false
     for s,i in d.slots {
         if s.state!=session.LIVE || s.pins&(pins.AUDIO_OUT|pins.AUDIO_SINK)==0 { continue }
-        n:=chip.Node{port=u32(i),key=u32(i),epoch=s.epoch,sink=u32(!r.muted && s.pins&pins.AUDIO_SINK!=0)}
+        connected:=speaker[0]==0 || d.panes[i].terminal==speaker
+        n:=chip.Node{port=u32(i),key=u32(i),epoch=s.epoch,sink=u32(connected && !r.muted && s.pins&pins.AUDIO_SINK!=0)}
         pane:=d.panes[i].guest
         r.pool.sources[n.port]={s.epoch,pane.offer.pages,pane.files["dsp.wasm"]}
         if data,ok:=pane.files["dsp.data"]; ok {r.pool.assets[n.port]=data}

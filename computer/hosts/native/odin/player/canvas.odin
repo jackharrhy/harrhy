@@ -52,7 +52,3 @@ send_changes :: proc(app:^Player,tx:[]byte) -> string {
     }
     return ""
 }
-
-adapter :: proc(jack:^canvas.Socket,app:string) -> bool {
-    return canvas.socket_name(jack)==app
-}

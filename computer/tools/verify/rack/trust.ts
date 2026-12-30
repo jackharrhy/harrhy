@@ -53,6 +53,32 @@ try {
     run('{ program="stitch" route="/canvas/playground" }'),
     /desktop nodes 4 cables 3 processors 4 faults 0 .*native panes 7 native DSP 4/,
   );
+  // Optionally import the real browser save into a disposable native desktop.
+  if (process.argv[3]) {
+    const path = resolve(dir, "projection.json");
+    cpSync(process.argv[3], path);
+    const panels = () => {
+      const saved: { panels: { id: string; state: number[] }[] } = JSON.parse(
+        readFileSync(path, "utf8"),
+      );
+      return new Map(saved.panels.map((p) => [p.id, p.state]));
+    };
+    const source = panels();
+    assert.equal(source.size, 13);
+    for (const executor of ["auto", "wasm"]) {
+      const log = run(
+        `{ program="stitch" route="/canvas/projection" executor="${executor}" }`,
+        path,
+      );
+      assert.match(log, /faults 0 .*restored true/);
+      const restored = panels();
+      assert.deepEqual([...restored.keys()], [...source.keys()]);
+      for (const id of ["adder", "displays"]) {
+        assert.ok(source.get(id)?.length);
+        assert.deepEqual(restored.get(id), source.get(id));
+      }
+    }
+  }
   const profile = resolve(dir, "live.json");
   const live = run('{ program="stitch" route="/canvas/live" }', profile);
   const panel = JSON.parse(readFileSync(profile, "utf8")).panels.find(

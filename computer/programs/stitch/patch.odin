@@ -5,7 +5,7 @@ import kv "computer:kv3"
 
 // Projects describe placement and connections. Resolve their boundaries once
 // into ordinary leaf ports. No nested presenter or intermediate canvas copy.
-Node :: struct { app: string, box: Rect, labels: []string }
+Node :: struct { app, terminal: string, box: Rect, labels: []string }
 Edge :: struct { from, to, socket: int, output:u32 }
 Endpoint :: struct { node, socket: int, name:string }
 Group :: struct {
@@ -46,7 +46,12 @@ build_scene :: proc(scene:string) {
     project.ports=take(u32,project.n)
     assignments=take(u32,project.n)
     sockets:=0
-    for node in project.nodes[:project.n] { sockets+=len(node.labels) }
+    for node,i in project.nodes[:project.n] {
+        sockets+=len(node.labels)
+        if node.terminal!="" {
+            for prior in project.nodes[:i] { if prior.terminal==node.terminal {ok=false;break} }
+        }
+    }
     pending_edges=take(Edge,max(1,project.e,sockets))
     if !ok || project.n==0 || project.ports==nil || assignments==nil || pending_edges==nil { project = {} }
 }
@@ -98,7 +103,7 @@ expand :: proc(p: ^Plan, scene,defs: ^kv.Value, pos: [2]f32) -> (Group,bool) {
             }
             w,h := f32(kv.number(kv.get(row,"w"))),f32(kv.number(kv.get(row,"h")))
             if w<WIN_MIN_W || h<WIN_MIN_H { return {},false }
-            p.nodes[p.n] = {app=app,box={at.x,at.y,w,h}}
+            p.nodes[p.n] = {app=app,terminal=kv.text(kv.get(row,"terminal")),box={at.x,at.y,w,h}}
             layout:=schema(app)
             n:=int(pins.count(layout))
             p.nodes[p.n].labels=take(string,n)

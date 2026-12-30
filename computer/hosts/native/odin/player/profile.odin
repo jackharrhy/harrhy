@@ -8,7 +8,6 @@ import w "../../../../core/wasm"
 import e "../../../../core/wasm/edge"
 import "../session"
 import "../processors"
-import "../../../../sdk/odin/pins"
 
 // Save only the parent layout and panel controls. Audio devices, sessions,
 // Wasm memory, capabilities and live surface handles never cross this boundary.
@@ -31,9 +30,8 @@ checkpoint :: proc(s:^w.Session,linked:Checkpoint=nil)->[]byte {
 }
 
 local_panel :: proc(flags:u32) -> bool {
-    outputs :: pins.AUDIO_OUT|pins.AUDIO_SINK|pins.IMAGE_OUT|pins.MASK_OUT|pins.MATERIAL_OUT|pins.BENTO_OUT
     foreign_pane :: 32
-    return flags&foreign_pane==0 && flags&outputs!=0
+    return flags&foreign_pane==0
 }
 
 store_rack :: proc(d:^Desktop)->bool {
@@ -47,7 +45,6 @@ store_rack :: proc(d:^Desktop)->bool {
         if len(data)==0 { return false }
         append(&panels,Saved_Panel{u32(i),d.display.apps[s.app].info.id,data})
     }
-    if len(panels)==0 && !d.restored { return true }
     layout:=checkpoint(d.root.guest,d.checkpoint)
     if len(layout)==0 { return false }
     data,err:=json.marshal(Saved_Rack{layout,panels[:]},allocator=tmp)

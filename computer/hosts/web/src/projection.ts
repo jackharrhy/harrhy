@@ -224,6 +224,7 @@ export class Projection {
             core.view_socket_length(i),
           ),
         ),
+        pin: core.view_socket_pin(i) >>> 0,
         image: core.view_socket_image(i) >>> 0,
       })),
     };

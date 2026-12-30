@@ -28,7 +28,7 @@ Request :: struct {
 
 }
 Effect :: enum u32 {
-	Ignore, Launch, Close, Pause, Resume, Start, Restore, Remote, Audio, Theme, Link, Unlink,
+	Ignore, Launch, Close, Pause, Resume, Start, Restore, Remote, Audio, Theme, Link, Unlink, Socket,
 }
 Decision :: struct {
 	effect: Effect,
@@ -82,6 +82,8 @@ control :: proc(slots: ^Slots, r: Request) -> Decision {
 	d := Decision{port=u32(port), app=s.app, size=s.size}
 	owner := ((s.flags>>8)&7) | ((s.flags>>17)&8)
 	switch r.op {
+	case 11:
+        if s.state==LIVE && !s.secret && owner==0 && c==0 { d.effect=.Socket }
 	case 2: d.effect, d.topology = .Close, true
 	case 3:
 		if s.state == LIVE { d.effect, d.state = .Pause, PAUSED }

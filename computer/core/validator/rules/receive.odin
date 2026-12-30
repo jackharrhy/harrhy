@@ -558,16 +558,17 @@ split_stage_b_tx :: proc "contextless"(lease: ^Inventory, io_len: [^]u32) -> i32
                 a0 = fb_rd_u32(pay[12:])
                 a1 = fb_rd_u32(pay[16:])
                 a2 = fb_rd_u32(pay[20:])
-                if ((ctl_op < STITCH_CTL_SPAWN) || (ctl_op > STITCH_CTL_WIRE_DEL)) {
+                if ((ctl_op < STITCH_CTL_SPAWN) || (ctl_op > STITCH_CTL_SOCKET)) {
                     return FE_ERR_INVALID
                 }
                 if ctl_op == STITCH_CTL_SPAWN {
                     if (((((a0 >= lease.catalog_count) || (a1 < 64)) || (a1 > 4096)) || (a2 < 64)) || (a2 > 4096)) {
                         return FE_ERR_INVALID
                     }
-                } else if (((((ctl_op == STITCH_CTL_CLOSE) || (ctl_op == STITCH_CTL_PAUSE)) || (ctl_op == STITCH_CTL_RESUME)) || (ctl_op == STITCH_CTL_RESTART)) || (ctl_op == STITCH_CTL_MOVE)) {
+                } else if ctl_op == STITCH_CTL_SOCKET || (((((ctl_op == STITCH_CTL_CLOSE) || (ctl_op == STITCH_CTL_PAUSE)) || (ctl_op == STITCH_CTL_RESUME)) || (ctl_op == STITCH_CTL_RESTART)) || (ctl_op == STITCH_CTL_MOVE)) {
                     pchk: u32 = 0
                     sdrop: i32 = 0
+                    if ctl_op == STITCH_CTL_SOCKET && a2 != 0 { return FE_ERR_INVALID }
                     if ((ctl_op == STITCH_CTL_MOVE) && ((a1 >= STITCH_MAX_EXECUTORS) || a2 != 0)) {
                         return FE_ERR_INVALID
                     }

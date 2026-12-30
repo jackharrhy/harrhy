@@ -84,6 +84,13 @@ accept_surface :: proc(row: []u8, u: [6]u32) {
         w.handle, w.epoch, w.tex_w, w.tex_h, w.pending_move_exec = 0, 0, 0, 0, 0
         wires_remove_port(p)
     case STITCH_PORT_LIVE:
+        // Resolve the project's named terminal once per lease. No GPU
+        // handle or local slot index belongs in a shared project.
+        if w.terminal!="" && (w.bound_epoch!=w.epoch || w.bound_handle!=w.handle) {
+            if i:=world_terminal(p); i>=0 && queue_ctl(p,STITCH_CTL_SOCKET,w.handle,w.epoch,u32(i),0) {
+                w.bound_epoch,w.bound_handle=w.epoch,w.handle
+            }
+        }
         if w.pending_move_exec != 0 && w.tex_w != 0 {
             request_move(w,w.pending_move_exec)
             w.pending_move_exec = 0

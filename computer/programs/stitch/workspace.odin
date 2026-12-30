@@ -126,42 +126,46 @@ spawn_default_workspace :: proc() {
 // Fit, manual zoom and checkpoint restore must agree on valid scales.
 MIN_CANVAS_ZOOM :: 1.0 / 100000.0
 
-fit_canvas_camera :: proc() {
-    left,top := f32(1e9),f32(1e9)
-    right,bottom := -left,-top
+// Run and Fit share the same bounds, including embedded tools without a
+// host surface. With a candidate window, return just intersecting obstacles.
+canvas_bounds :: proc(candidate:^Window=nil) -> (left,top,right,bottom:f32) {
+    include :: proc(l,t,r,b:^f32, w:^Window, x,y,x1,y1:f32) {
+        if w!=nil && (w.cx>=x1+48 || w.cy>=y1+48 || w.cx+w.cw+48<=x || w.cy+w.ch+48<=y) {return}
+        l^,t^=min(l^,x),min(t^,y)
+        r^,b^=max(r^,x1),max(b^,y1)
+    }
+    left,top,right,bottom=1e9,1e9,-1e9,-1e9
     for &w in wins {
-        if !w.used { continue }
-        left, top = min(left,w.cx), min(top,w.cy)
-        right, bottom = max(right,w.cx+w.cw), max(bottom,w.cy+w.ch)
+        if w.used && &w!=candidate {include(&left,&top,&right,&bottom,candidate,w.cx,w.cy,w.cx+w.cw,w.cy+w.ch)}
     }
     if score.visible {
         for p,i in score.pos {
             box:=music_size(i)
-            left,top=min(left,p.x),min(top,p.y)
-            right,bottom=max(right,p.x+box.x),max(bottom,p.y+box.y)
+            include(&left,&top,&right,&bottom,candidate,p.x,p.y,p.x+box.x,p.y+box.y+(i==0 ? 62 : 0))
         }
-    }
-    for i in EXTRA..<module_count() {
-        u:=extra(i)
-        if u.op==0 { continue }
-        left,top=min(left,u.pos.x),min(top,u.pos.y)
-        size:=music_size(i)
-        right,bottom=max(right,u.pos.x+size.x),max(bottom,u.pos.y+size.y)
+        for i in EXTRA..<module_count() {
+            u:=extra(i)
+            if u.op==0 {continue}
+            box:=music_size(i)
+            include(&left,&top,&right,&bottom,candidate,u.pos.x,u.pos.y,u.pos.x+box.x,u.pos.y+box.y)
+        }
     }
     if editing() {
         w:=&wins[preview_port()]
-        left=min(left,w.cx-180)
-        bottom=max(bottom,w.cy+w.ch+210)
+        if w!=candidate {include(&left,&top,&right,&bottom,candidate,w.cx-180,w.cy,w.cx+w.cw,w.cy+w.ch+210)}
         for f in doc.nodes[2:doc.n] {
-            left,top=min(left,project.origin+f.x),min(top,f.y-42)
-            right,bottom=max(right,project.origin+f.x+CARD_WIDTH),max(bottom,f.y+162)
+            x:=project.origin+f.x
+            include(&left,&top,&right,&bottom,candidate,x,f.y-42,x+CARD_WIDTH,f.y+162)
         }
     }
     for &note in notes {
-        if !note.used { continue }
-        left, top = min(left,note.wx), min(top,note.wy)
-        right, bottom = max(right,note.wx+note.ww), max(bottom,note.wy+note.wh)
+        if note.used {include(&left,&top,&right,&bottom,candidate,note.wx,note.wy,note.wx+note.ww,note.wy+note.wh)}
     }
+    return
+}
+
+fit_canvas_camera :: proc() {
+    left,top,right,bottom:=canvas_bounds()
     dirty = true
     if left > right { cam_x, cam_y, cam_zoom = 0,0,1; return }
     width, height := f32(vp_w), f32(vp_h)-topbar_h()

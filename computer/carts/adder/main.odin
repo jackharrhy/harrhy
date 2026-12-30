@@ -2,8 +2,17 @@ package adder
 
 import le "core:encoding/endian"
 import fe "computer:posix"
+import cp "computer:checkpoint"
 import "computer:draw"
 import "computer:ripple"
+
+// Persist the switches. Pixel storage and derived outputs are rebuilt locally.
+fields := [?]cp.Field{{1,.Bytes,5,0}}
+@(export)
+fe_cart_checkpoint :: proc "c" (out: [^]byte, capacity: u32) -> i32 {
+    payload := [5]byte{board.a_bits, board.b_bits, board.cin, u8(board.cut_c2), u8(board.dark)}
+    return cp.save(out,capacity,fields[:],payload[:])
+}
 
 board: ripple.Adder
 width, height: u32
@@ -11,7 +20,17 @@ width, height: u32
 @(export)
 fe_cart_init :: proc "c" (h: fe.Host) -> fe.Error {
     context = fe.guest_context()
-    ripple.init(&board, true)
+    payload: [5]byte
+    n := cp.load(h, &fields, &payload)
+    if n < 0 || payload[0] > 15 || payload[1] > 15 || max(payload[2],payload[3],payload[4]) > 1 {
+        return .Invalid
+    }
+    ripple.init(&board, n == 0 || payload[4] != 0)
+    if n > 0 {
+        board.a_bits, board.b_bits, board.cin = payload[0], payload[1], payload[2]
+        board.cut_c2 = payload[3] != 0
+        board.dirty = true
+    }
     width, height = board.w, board.h
     if caps, err := fe.display_caps(h); err == .None && caps.display_width > 0 && caps.display_height > 0 {
         width, height = caps.display_width, caps.display_height

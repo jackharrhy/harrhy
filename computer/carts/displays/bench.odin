@@ -1,6 +1,8 @@
 package bench
 
 import "core:math"
+import le "core:encoding/endian"
+import cp "computer:checkpoint"
 import "engine:scene"
 import d "computer:display"
 import "computer:draw"
@@ -22,6 +24,21 @@ viewport: d.Point
 steps: [8][16]bool
 PADS :: vector.Cell{104,78,634,247}
 
+// Tick, page, setting, hold and one bit per pad. Never persist GPU commands.
+fields := [?]cp.Field{{1,.U32,1,0}, {2,.Bytes,19,4}}
+@(export)
+fe_cart_checkpoint :: proc "c" (out: [^]byte, capacity: u32) -> i32 {
+    payload: [23]byte
+    le.put_u32(payload[:],.Little,ticks)
+    payload[4], payload[5], payload[6] = u8(page), u8(setting), u8(held)
+    for row,i in steps {
+        for on,j in row {
+            if on { payload[7+i*2+j/8] |= 1 << uint(j%8) }
+        }
+    }
+    return cp.save(out,capacity,fields[:],payload[:])
+}
+
 @(export)
 fe_cart_init :: proc "c" (h: fe.Host) -> fe.Error {
     context = fe.guest_context()
@@ -32,6 +49,16 @@ fe_cart_init :: proc "c" (h: fe.Host) -> fe.Error {
     }
     ticks,page,setting = 0,0,5
     loaded,held = false,false
+    payload: [23]byte
+    n := cp.load(h, &fields, &payload)
+    if n < 0 || payload[4] > 3 || payload[5] > 10 || payload[6] > 1 { return .Invalid }
+    if n > 0 {
+        ticks, _ = le.get_u32(payload[:],.Little)
+        page, setting, held = u32(payload[4]), u32(payload[5]), payload[6] != 0
+        for &row,i in steps {
+            for &on,j in row { on = payload[7+i*2+j/8] & (1 << uint(j%8)) != 0 }
+        }
+    }
     return .None
 }
 

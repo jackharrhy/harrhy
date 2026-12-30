@@ -106,10 +106,16 @@ audio output and Solo view. After leaving Solo,
 the test opens Music and fits the whole canvas. It checks that the tracker
 is in the saved layout, all ten carts and nine connections survive and the
 AudioWorklet still receives signal. Inspect `target/rack/projection-tracker.png`.
-The test adds a material preview and reloads all eleven carts.
+The test adds a material preview, the adder and the display bench, then
+reloads all thirteen carts. To check the same profile on native, run
+`node tools/verify/rack/trust.ts target/desktop target/rack/projection-profile.json`.
+It restores the browser profile in a disposable desktop and checks the
+switches, sequencer pads and frozen clock on linked and sandboxed builds.
 This exercises the standalone desktop. The Workshop projection has its own
 shared document test. Run it against a native World bundle containing
-the matching browser build.
+the matching browser build. It checks the physical input, projector and
+monitor speaker against the project’s named connections. A disconnected
+or stale pane must never inherit the previous pane’s room device.
 
 ```sh
 node tools/verify/network/workstation.mjs target/world/native/player

@@ -823,6 +823,7 @@ export interface SessionExports {
   revision(): number;
   view_socket_length(a0: number): number;
   begin(a0: number, a1: number): void;
+  view_socket_pin(a0: number): number;
   view_socket_image(a0: number): number;
   key(a0: number, a1: number, a2: number, a3: number): void;
   pointer(
