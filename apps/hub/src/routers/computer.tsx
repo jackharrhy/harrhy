@@ -5,9 +5,8 @@ import { themeRoot, themeStyles } from "@harrhy/ui/theme";
 import { css } from "remix/component";
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
-import { reveal } from "../context.ts";
+import { reveal, type HubContext } from "../context.ts";
 import { compactGraphiteTheme, renderHtml } from "../views/html.ts";
-import type { HubAppContext } from "./app-registry.tsx";
 import { getAuthStoreStub } from "../orb-bindings.gen.ts";
 import {
   isRoom,
@@ -48,7 +47,7 @@ function unavailable(status = 503) {
 // forward browser credentials or let the caller select an upstream host.
 export function handleComputerRequest(
   app: "computer" | "world",
-  { request, url, hub }: Pick<HubAppContext, "request" | "url" | "hub">,
+  { request, url, hub }: { request: Request; url: URL; hub: HubContext },
 ) {
   const router = createRouter();
   const world = app === "world";

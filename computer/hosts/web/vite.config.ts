@@ -5,7 +5,8 @@ import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import { serve } from "./scripts/serve.ts";
 
-const files = readFileSync("files.tsv", "utf8")
+const here = (...parts: string[]) => resolve(import.meta.dirname, ...parts);
+const files = readFileSync(here("files.tsv"), "utf8")
   .trim()
   .split("\n")
   .map((row) => row.split("\t")[0]);
@@ -13,11 +14,11 @@ const scripts = files.filter((name) => name.endsWith(".js"));
 const entries = Object.fromEntries(
   scripts.map((file) => [
     file.slice(0, -3),
-    resolve("src", file.slice(0, -3) + ".ts"),
+    here("src", file.slice(0, -3) + ".ts"),
   ]),
 );
 
-const cartridge = readFileSync("apps/displays.wasm");
+const cartridge = readFileSync(here("apps/displays.wasm"));
 export default defineConfig({
   define: {
     __DISPLAY_CART__: JSON.stringify({
@@ -35,7 +36,7 @@ export default defineConfig({
       "Cross-Origin-Embedder-Policy": "require-corp",
     },
   },
-  resolve: { alias: { "/gallery.js": resolve("src/gallery.ts") } },
+  resolve: { alias: { "/gallery.js": here("src/gallery.ts") } },
   publicDir: false,
   build: {
     target: "es2023",
@@ -44,8 +45,8 @@ export default defineConfig({
       // The offscreen entry is staged only for Stitch-link, outside the browser manifest.
       input: {
         ...entries,
-        headless: resolve("src/headless.ts"),
-        index: resolve("index.html"),
+        headless: here("src/headless.ts"),
+        index: here("index.html"),
       },
       preserveEntrySignatures: "strict",
       output: {
@@ -70,7 +71,7 @@ export default defineConfig({
         }
       },
       configureServer(server) {
-        const shaders = serve("../../core/shaders/gen");
+        const shaders = serve(here("../../core/shaders/gen"));
         const game = process.env.COMPUTER_WEB_BUNDLE;
         const media = game && serve(resolve(game));
         server.middlewares.use((req, res, next) => {
