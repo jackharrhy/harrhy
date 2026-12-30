@@ -7,6 +7,67 @@ loader. Its historical `production` switch forces metered WasmEdge AOT.
 MIDI packet layout. The native worker can now render directly into its own
 packet. Wasm copies across the sandbox boundary.
 
+## Live MIDI and window edits, 2026-12-30
+
+Run the desktop player with `--boot starter.kv3 --bench-midi 256` from a
+package containing the Rack starter. This opens a temporary window, bypasses
+saved desktop settings, and plays the real output at 0.005 gain. The test
+holds 256 notes across four MIDI channels and retriggers one existing note
+at a time, 200 times per run at seeded intervals of 17–33 ms. It timestamps
+each event at the serialized instrument input, watches for that voice's
+first nonzero sink sample above 1e-6, then adds its frame offset to the
+receiving callback's entry time. The measurement excludes physical keys,
+driver output buffering, DAC and speaker latency. An electrical loopback
+is required to measure end-to-end latency.
+
+The player moves and resizes the SDL window programmatically while switching
+a live oscillator cable through the normal patch publisher. Each run recorded
+108–131 moves, 51–53 resizes and 64–66 rewires. These exercise the rendering
+and audio paths. They do not exercise an OS title-bar drag loop or mouse hit
+testing. Newport used a virtual X display and the real Vulkan device.
+
+Each row shows three consecutive runs. The last two columns give the worst
+per-run p99 and maximum, in ms. All nine runs held 256 voices with zero
+steals, zero MIDI queue overflows and zero mixer short reads.
+
+| Host and output | Lanes | p95 by run (ms) | Worst p99 | Max |
+|---|---:|---|---:|---:|
+| M5 Pro, Metal, Core Audio 64 at 44.1 kHz | 15 | 7.799 / 7.810 / 7.894 | 8.052 | 8.069 |
+| Newport, Vulkan, ALSA 128 at 48 kHz | 12 | 8.848 / 8.886 / 8.876 | 9.154 | 9.318 |
+| i7, DX12, Realtek WASAPI exclusive 160 at 48 kHz | 8 | 9.137 / 9.132 / 9.095 | 9.353 | 9.490 |
+
+The Mac requested `COMPUTER_AUDIO_FRAMES=64` and restored 512 each time.
+Windows used `COMPUTER_WASAPI_EXCLUSIVE=1` with the Realtek digital output
+temporarily enabled. The driver required aligning 144 frames to 160.
+Shared mode offered a minimum of 480, already 10 ms. Exclusive mode is
+opt-in and falls back to shared playback if acquisition fails. Check the
+reported driver. The endpoint was disabled again after each test.
+
+Newport's repeatable result used a shorter normal scheduling slice and
+a CPU utilization floor for the test process only. This can increase power
+use. The command below reproduces this specific host configuration.
+
+```sh
+SDL_AUDIO_DEVICE_SAMPLE_FRAMES=128 SDL_AUDIO_ALSA_DEFAULT_PLAYBACK_DEVICE=plughw:0,0 \
+  xvfb-run -a -s '-screen 0 1600x1000x24' \
+  chrt -o -T 200000 0 uclampset -m 1024 ./player --boot starter.kv3 --bench-midi 256
+```
+
+Two additional runs without the scheduling hints retained all 256 voices.
+One passed at 8.865 ms p95. The other reached 19.346 ms p95 with five
+mixer short reads (640 frames) and an ALSA driver underrun. The player
+leaves scheduling policy to the host. Check ALSA stderr as well as ring
+counters. A timed DSP span can exceed its duration while buffered output
+still meets the deadline. Late MIDI events clamp to the next unrendered
+sample. The nine passing runs saw 1–4 late events each.
+
+The renderer drains timestamped events in timestamp and input order and
+splits a vector at each event. A test checks the exact PCM of a 48-frame
+gate inside a 128-frame pull. The mixer keeps queue capacity separate from
+lead, grows on depletion and lets excess samples drain after clean playback.
+The 160-frame exclusive stream uses two 80-frame jobs. A 128-frame ALSA
+stream starts with two periods queued. The callback does no synthesis.
+
 ## Three-machine comparison, 2026-12-30
 
 All three hosts used the same portable DSP bytes, controls, cables and Chrome

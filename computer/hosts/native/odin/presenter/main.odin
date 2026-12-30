@@ -199,6 +199,9 @@ present :: proc(h: ^Host, f: ^Frame, message: []byte) -> (ok: bool) {
     surface: d.Image
     if window {
         if h.acquired.view==nil { return false }
+        // A resize can acquire a new drawable before the next Stitch tick.
+        // Always clip the root pass to the attachment that we actually got.
+        f.pixels={w.TextureGetWidth(h.acquired.texture),w.TextureGetHeight(h.acquired.texture)}
         surface = {view=h.acquired.view,size=f.pixels,format=.BGRA8Unorm}
         dst=&surface
     } else if !ensure(gpu,dst,f.pixels,.BGRA8Unorm) { return false }

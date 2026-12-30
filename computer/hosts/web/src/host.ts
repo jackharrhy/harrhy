@@ -1,6 +1,6 @@
 import { readRack, storeRack } from "./rack-profile.ts";
 import { AudioDevices } from "./audio-devices.ts";
-import { HEADER as AUDIO_HEADER } from "./audio-chip.ts";
+import { HEADER as AUDIO_HEADER, type ChipMessage } from "./audio-chip.ts";
 import { earshot } from "./earshot.ts";
 import { shareDisplay } from "./display.ts";
 import type {
@@ -278,10 +278,12 @@ let chipPort: MessagePort | undefined;
 let audioInitStarted = false;
 let patchRequested=false;
 let midiArmed=false, chipReady=false;
-const devices=new AudioDevices(word=>playEvent({type:"midi",word}));
+const devices=new AudioDevices((word,stamp)=>playEvent({type:"midi",word},stamp));
 type MusicEvent={type:"midi";word:number}|{type:"typing";code:number;state:number;mods:number};
-const waiting:MusicEvent[]=[];
-function playEvent(e:MusicEvent) {
+const waiting:ChipMessage[]=[];
+function playEvent(event: MusicEvent, stamp = performance.now()) {
+  const e = { ...event, stamp: performance.timeOrigin + stamp,
+    audioMs: (audioCtx?.currentTime ?? 0) * 1000 + (stamp - performance.now()) };
   if(chipReady && chipPort) chipPort.postMessage(e);
   else if(midiArmed) waiting.push(e);
 }
@@ -567,7 +569,7 @@ window.addEventListener("keydown", (e) => {
     if(code===16){if(!e.repeat) void devices.connectMidi();e.preventDefault();return;}
     if(pianoKey(code)){
       e.preventDefault();
-      if(!e.repeat) playEvent({type:"typing",code,state:1,mods});
+      if(!e.repeat) playEvent({type:"typing",code,state:1,mods},e.timeStamp);
       return;
     }
   }
@@ -630,7 +632,7 @@ window.addEventListener("keyup", (e) => {
   const code = mapKeyCode(e);
   if (code !== 0) {
     if (reservedDownCodes.delete(code)) return;
-    if(midiArmed && pianoKey(code)){playEvent({type:"typing",code,state:0,mods});return;}
+    if(midiArmed && pianoKey(code)){playEvent({type:"typing",code,state:0,mods},e.timeStamp);return;}
     pushEvent({ type: "key", code, state: 0, mods });
   }
 });

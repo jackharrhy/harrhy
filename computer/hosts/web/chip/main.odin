@@ -45,6 +45,7 @@ stage :: proc "c"(count:int) -> uintptr {
 publish :: proc "c"() -> bool {
     context=runtime.default_context()
     context.allocator=runtime.default_wasm_allocator()
+    patch.prepare_midi(&device)
     if !patch.bake(&device,nodes,links,{0,dsp_open,dsp_process,dsp_close}) {return false}
     if parallelism>0 {prepare_mailbox()}
     need:=0
@@ -94,5 +95,27 @@ pull :: proc "c"(frames:int) {
     context.allocator=runtime.default_wasm_allocator()
     out:=pcm[:frames*2]
     mem.zero_slice(out)
-    patch.render(&device,out)
+    patch.render_at(&device,out,0)
+}
+
+@(export)
+midi_at :: proc "c"(word:u32,ms:f64) {
+    context=runtime.default_context()
+    if word==0 {device.keys.typing={}}
+    patch.enqueue(&device,word,i64(ms*1e6))
+}
+
+@(export)
+typing_at :: proc "c"(code,state,mods:u32,ms:f64) {
+    context=runtime.default_context()
+    patch.typing(&device,code,state,mods,i64(ms*1e6))
+}
+
+@(export)
+pull_at :: proc "c"(frames:int,ms:f64) {
+    context=runtime.default_context()
+    context.allocator=runtime.default_wasm_allocator()
+    out:=pcm[:frames*2]
+    mem.zero_slice(out)
+    patch.render_at(&device,out,i64(ms*1e6))
 }

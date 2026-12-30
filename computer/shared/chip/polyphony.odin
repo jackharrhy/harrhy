@@ -16,6 +16,7 @@ Playing :: struct {
     address,lane,age:int,
     worker:int,
     sounding,skipped:bool,
+    onset:^int,
 }
 Polyphony :: struct {
     playing:[s.MIDI_KEYS]Playing,
@@ -77,7 +78,9 @@ refresh_notes :: proc(c:^Chip) {
         if event==0 {v.ended[i]=0; continue}
         if v.ended[i]==u16(event>>48) {continue}
         age:=int(u16(serial-u32(event>>48)))
-        v.playing[v.count]={event,i,i,age,0,false,false}
+        onset:^int
+        if c.timeline.watching!=0 && c.timeline.address==i {onset=&c.timeline.offset}
+        v.playing[v.count]={event,i,i,age,0,false,false,onset}
         v.count+=1
     }
     slice.sort_by(v.playing[:v.count],proc(a,b:Playing)->bool {
@@ -159,11 +162,13 @@ render_external :: proc(c:^Chip,mix:[]s.Stereo) -> bool {
         return changed
     }
     // Keep room for mono work, device conversion and scheduler jitter.
-    budget:=1e9*f64(len(mix))/s.RATE
+
     // Express the rate estimate in ns per full quantum. The device can
     // finish a large request with a short tail. Never compare that tail's
     // deadline to the cost of an entire vector.
     full_budget:=1e9*f64(QUANTUM)/s.RATE
+    // An event split is part of one quantum. A tiny attack tail still
+    // incurs a full worker dispatch, so admit it against a vector deadline.
     target:=full_budget*0.80
     start:time.Tick
     when ODIN_ARCH!=.wasm32 {start=time.tick_now()} else {_=start}
@@ -194,7 +199,7 @@ render_external :: proc(c:^Chip,mix:[]s.Stereo) -> bool {
     first:=true
     lo:=0
     if len(c.active.parts)>0 {
-        changed=render_parts(c,mix,start,budget*0.80) || changed
+        changed=render_parts(c,mix,start,target) || changed
         lo=len(c.active.parts[0].steps)
     }
     for ;lo<len(steps); {
@@ -217,11 +222,11 @@ render_external :: proc(c:^Chip,mix:[]s.Stereo) -> bool {
         for &p,i in v.playing[:v.count] {
             when ODIN_ARCH==.wasm32 {_=i}
             for &step in steps[lo:hi] {
-                changed=run_block(&step,mix,p.lane,p.event,&p.sounding) || changed
+                changed=run_block(&step,mix,p.lane,p.event,&p.sounding,p.onset) || changed
             }
             when ODIN_ARCH!=.wasm32 {
                 if first && !v.offline && v.count>v.previous && i+1<v.count &&
-                   i+1>=v.previous && f64(time.tick_since(start))>=budget*0.80 {
+                   i+1>=v.previous && f64(time.tick_since(start))>=target {
                     changed=truncate_notes(v,i+1,true) || changed
                     break
                 }
@@ -235,6 +240,7 @@ render_external :: proc(c:^Chip,mix:[]s.Stereo) -> bool {
             processed:=v.count
             if len(c.active.parts)>0 {for note in v.playing[:v.count] {if note.skipped {processed-=1}}}
             elapsed:=f64(time.tick_since(start))
+            budget:=1e9*f64(len(mix))/s.RATE
             record_pressure(v,elapsed,budget,len(mix))
             if elapsed>budget {v.overloads+=1}
             cost:=elapsed*QUANTUM/(f64(max(1,processed))*f64(len(mix)))

@@ -622,7 +622,10 @@ export interface ChipExports {
   "typing"(a0: number, a1: number, a2: number): void;
   "voice_load"(a0: number): number;
   "pull"(a0: number): void;
+  "midi_at"(a0: number, a1: number): void;
+  "typing_at"(a0: number, a1: number, a2: number, a3: number): void;
   "work"(): number;
+  "pull_at"(a0: number, a1: number): void;
 }
 
 export interface SessionExports {

@@ -1,6 +1,7 @@
 package instruments
 
 import "core:sync"
+import "../../../../shared/chip"
 import audio "../audio"
 import "../platform"
 import "../workers"
@@ -18,6 +19,7 @@ Sound :: struct {
 
 create :: proc() -> ^Sound {
     s:=new(Sound)
+    chip.prepare_midi(&s.mixer.chip)
     s.mixer.chip.executor={&s.workers,workers.prepare_realtime,workers.run_realtime}
     return s
 }

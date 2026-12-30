@@ -4,8 +4,8 @@ import "base:intrinsics"
 import s "../../sdk/odin/signal"
 
 // MIDI channels and the typing keyboard are independent sources.
-// Producer owns assignments, CC state and held keys. The audio thread
-// reads one coherent packed event per Rack lane at vector boundaries.
+// The input writer owns the typing map. Only the renderer applies
+// scheduled CCs and held keys at the selected sample boundary.
 TYPING :: s.MIDI_CHANNELS
 Key :: struct {
     serial:u32,
@@ -39,7 +39,6 @@ publish_key :: proc(k:^Keys,i:int) {
 }
 
 silence :: proc(k:^Keys) {
-    k.typing={}
     k.channels={}
     for &a,i in k.keys {if a.serial!=0 {a={}; publish_key(k,i)}}
 }
@@ -90,16 +89,21 @@ controller :: proc(k:^Keys,ch,kind,x,y:u8) {
 }
 
 midi :: proc(c:^Chip,word:u32) {
-    if word==0 {silence(&c.keys);return}
-    controller(&c.keys,u8(word&15),u8(word&0xf0),u8(word>>8&127),u8(word>>16&127))
+    if word==0 {c.keys.typing={}; silence(&c.keys);return}
+    controller(&c.keys,TYPING if word&0x1000000!=0 else u8(word&15),u8(word&0xf0),u8(word>>8&127),u8(word>>16&127))
 }
 
 // USB HID page 7. A W S E D F T G Y H U J K O L P ; = C4 .. E5.
-typing :: proc(c:^Chip,code,state,mods:u32) -> bool {
+type_event :: proc(c:^Chip,word:u32,ns:i64) {
+    if len(c.timeline.incoming)!=0 {enqueue(c,word,ns)}
+    else {midi(c,word)}
+}
+
+typing :: proc(c:^Chip,code,state,mods:u32,ns:i64=0) -> bool {
     k:=&c.keys
     if code>=len(k.typing) {return false}
     if state==0 && k.typing[code]!=0 {
-        note(k,TYPING,k.typing[code],0)
+        type_event(c,0x1000080|u32(k.typing[code])<<8,ns)
         k.typing[code]=0
         return true
     }
@@ -109,10 +113,11 @@ typing :: proc(c:^Chip,code,state,mods:u32) -> bool {
         if state==1 {k.octave=clamp(k.octave+(1 if code==27 else -1),-4,4)}
         return true
     case 44:
-        controller(k,TYPING,0xb0,64,127 if state!=0 else 0)
+        type_event(c,0x10040b0|(u32(127)<<16 if state!=0 else 0),ns)
         return true
     case 41:
-        silence(k)
+        k.typing={}
+        type_event(c,0,ns)
         return false
     }
     for hid,i in ([?]u32{4,26,22,8,7,9,23,10,28,11,24,13,14,18,15,19,51}) {
@@ -120,7 +125,7 @@ typing :: proc(c:^Chip,code,state,mods:u32) -> bool {
         if state==1 && k.typing[code]==0 {
             pitch:=u8(60+i+12*k.octave)
             k.typing[code]=pitch
-            note(k,TYPING,pitch,104)
+            type_event(c,0x1680090|u32(pitch)<<8,ns)
         }
         return true
     }

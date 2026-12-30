@@ -154,3 +154,41 @@ poly_fanout_across_mono :: proc(t:^testing.T) {
     patch.render(&c,pcm[:])
     testing.expect(t,c.voices.count==0 && pcm[511]==0)
 }
+
+// Exercise the PCM itself. A latest-value mailbox would miss this entire
+// one-millisecond gate because both packets arrive before the same pull.
+@(test)
+subvector_gate :: proc(t:^testing.T) {
+    c:Chip
+    defer destroy_chip(&c)
+    c.voices.offline=true
+    patch.prepare_midi(&c)
+    loader:=patch.Loader{
+        open=proc "c"(_:uintptr,port,epoch:u32,shape:[^]u32)->uintptr {
+            shape[0],shape[1],shape[2],shape[3]=0,1,0,2
+            return 1
+        },
+        close=proc "c"(_:uintptr){},
+        process=proc "c"(_:uintptr,p:[^]u32,words,count:u32)->u32 {
+            data:=cast([^]s.Stereo)&p[patch.HEADER]
+            gate:=f32(0.25) if p[6]&0x8000!=0 else f32(0)
+            for i in 0..<int(count) {data[i]={gate,gate}}
+            p[5],p[6],p[7]=0,0,0
+            return 1
+        },
+    }
+    nodes:=[1]Patch_Node{{port=1,sink=1}}
+    testing.expect(t,patch.bake(&c,nodes[:],nil,loader))
+    pcm:[256]f32
+    patch.render_at(&c,pcm[:],0)
+    markers:[1]u64
+    c.timeline.markers=markers[:]
+    c.timeline.measure_audio=true
+    testing.expect(t,patch.enqueue(&c,0x003c80,4_166_667))
+    testing.expect(t,patch.enqueue(&c,0x503c90,3_166_667,1))
+    patch.render_at(&c,pcm[:],2_666_667)
+    testing.expect(t,markers[0]==128+24+1)
+    for y,i in pcm {
+        testing.expect(t,y==(f32(0.25) if 24<=i/2 && i/2<72 else f32(0)))
+    }
+}

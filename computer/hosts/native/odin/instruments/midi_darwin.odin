@@ -41,9 +41,20 @@ when #config(COMPUTER_PRESENTER,false) {
         intrinsics.atomic_store(&(^Midi_Input)(data).changed,true)
     }
 
-    // CoreMIDI supplies timestamped packets with explicit status bytes.
-    // Publish straight to the chip's atomic key state. No driver work,
-    // allocation or input polling is needed on the rendering thread.
+    foreign import system "system:System"
+    foreign system {
+        mach_absolute_time :: proc()->u64 ---
+        mach_timebase_info :: proc(info:^[2]u32)->i32 ---
+    }
+    // Convert a host tick delta, avoiding a shared epoch assumption.
+    packet_ns :: proc(stamp:u64)->i64 {
+        now:=time.tick_now()._nsec
+        if stamp==0 {return now}
+        scale:[2]u32
+        if mach_timebase_info(&scale)!=0 || scale[1]==0 {return now}
+        ticks:=i64(stamp)-i64(mach_absolute_time())
+        return now+i64(f64(ticks)*f64(scale[0])/f64(scale[1]))
+    }
     midi_receive :: proc "c"(list:^u32,data,source:rawptr) {
         context=runtime.default_context()
         s:=(^Sound)(data)
@@ -59,6 +70,9 @@ when #config(COMPUTER_PRESENTER,false) {
         for _ in 0..<list^ {
             // MIDIPacket has a 64-bit timestamp, a 16-bit length and
             // variable data. MIDIPacketNext aligns to four bytes on ARM.
+            stamp:u64
+            mem.copy_non_overlapping(&stamp,rawptr(ptr),8)
+            ns:=packet_ns(stamp)
             n:=int((^u16)(ptr+8)^)
             bytes:=(cast([^]u8)(ptr+10))[:n]
             ptr+=uintptr(n+10)
@@ -79,7 +93,7 @@ when #config(COMPUTER_PRESENTER,false) {
                     if m.owner[ch][a]!=uid {continue}
                     m.owner[ch][a]=0
                 } else if kind==0xb0 && a==64 {m.pedal[ch]=uid if b>=64 else 0}
-                patch.midi(&s.mixer.chip,status|a<<8|b<<16)
+                patch.enqueue(&s.mixer.chip,status|a<<8|b<<16,ns)
                 intrinsics.atomic_add(&m.messages,u32(1))
             }
         }
@@ -104,12 +118,12 @@ when #config(COMPUTER_PRESENTER,false) {
         unordered_remove(&m.connected,i)
         for &channel,ch in m.owner {
             if m.pedal[ch]==src.uid {
-                patch.midi(&s.mixer.chip,0xb0|u32(ch)|64<<8)
+                patch.enqueue(&s.mixer.chip,0xb0|u32(ch)|64<<8,time.tick_now()._nsec)
                 m.pedal[ch]=0
             }
             for &id,note in channel {
                 if id!=src.uid {continue}
-                patch.midi(&s.mixer.chip,0x80|u32(ch)|u32(note)<<8)
+                patch.enqueue(&s.mixer.chip,0x80|u32(ch)|u32(note)<<8,time.tick_now()._nsec)
                 id=0
             }
         }

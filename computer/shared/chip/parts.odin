@@ -135,7 +135,7 @@ render_part :: proc(data:rawptr,index,lane:int) {
         if note.worker!=slot {continue}
         if full && i>=batch.previous {note.skipped=true;continue}
         for &step in part.steps {
-            part.changed=run_block(&step,mix,note.lane,note.event,&note.sounding) || part.changed
+            part.changed=run_block(&step,mix,note.lane,note.event,&note.sounding,note.onset) || part.changed
         }
         if batch.deadline>0 && i+1>=batch.previous && i+1<len(batch.notes) {
             when ODIN_ARCH!=.wasm32 {full=f64(time.tick_since(batch.start))>=batch.deadline}

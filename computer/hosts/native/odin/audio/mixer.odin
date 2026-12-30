@@ -1,6 +1,8 @@
 package device_audio
 
 import "core:sync"
+import "core:time"
+import patch "../../../../shared/chip"
 import "core:mem"
 import "base:intrinsics"
 
@@ -120,10 +122,11 @@ drain :: proc(m: ^Mixer, dst: []f32) -> int {
 }
 
 // Contention produces silence without advancing the reader or dropping PCM.
-pull :: proc(m: ^Mixer, r: ^Reader, out: []f32) {
+pull :: proc(m: ^Mixer, r: ^Reader, out: []f32, input_ns:i64=0) {
     mem.zero_slice(out)
     // The patch is independent of the legacy producer queue, even on contention.
-    defer render_chip(&m.chip,out)
+    start:=input_ns if input_ns!=0 else time.tick_now()._nsec-i64(len(out)/2)*1_000_000_000/RATE
+    defer patch.render_at(&m.chip,out,start)
     if m.chip.active!=nil && len(m.chip.active.steps)>0 && intrinsics.atomic_load(&m.queued)==0 { return }
     if !sync.mutex_try_lock(&m.mutex) {
         intrinsics.atomic_add(&m.totals.missed,u64(len(out)/2))

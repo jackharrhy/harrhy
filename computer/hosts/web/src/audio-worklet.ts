@@ -1,5 +1,6 @@
 import { AudioChip, AudioRing, type ChipMessage } from "./audio-chip.ts";
 declare const sampleRate: number;
+declare const currentTime: number;
 declare abstract class AudioWorkletProcessor {
   readonly port: MessagePort;
 }
@@ -44,7 +45,7 @@ class FbHostAudioSink extends AudioWorkletProcessor {
         return
       }
       if(msg.type==="midi" || msg.type==="typing" || msg.type==="monitor"){
-        this.local.control(msg,this.port);return
+        this.local.control(msg,this.port,{},true);return
       }
       if (msg.type === "reset") {
         this.rd = 0;
@@ -103,7 +104,7 @@ class FbHostAudioSink extends AudioWorkletProcessor {
     if(dsp && pcm) {
       for(let start=0;start<outL.length;start+=128) {
         const count=Math.min(128,outL.length-start);
-        dsp.pull(count);
+        dsp.pull_at(count, currentTime * 1000 + (start - count) / 48);
         for(let j=0;j<count;j++) {
           outL[start+j]=Math.max(-1,Math.min(1,outL[start+j]+pcm[2*j]));
           if(outR) outR[start+j]=Math.max(-1,Math.min(1,outR[start+j]+pcm[2*j+1]));

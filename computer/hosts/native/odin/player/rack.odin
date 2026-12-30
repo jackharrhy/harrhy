@@ -78,8 +78,12 @@ update_patch :: proc(d:^Desktop) -> string {
     if !chip.bake(&s.mixer.chip,r.nodes[:],r.cables[:],loader) { return "DSP graph rejected" }
     instruments.arm(s,armed)
     if d.audible {
-        instruments.update_midi(s)
-        platform.update(&s.playback,&s.mixer)
+        if s.probe.audition {
+            platform.update(&s.playback,&s.mixer,&s.probe)
+        } else {
+            instruments.update_midi(s)
+            platform.update(&s.playback,&s.mixer)
+        }
     } else if len(r.nodes)>0 {
         // A headless desktop advances the exact chip without opening a device.
         samples:[chip.QUANTUM*2]f32

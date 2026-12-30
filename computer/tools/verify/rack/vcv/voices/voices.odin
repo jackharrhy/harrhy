@@ -74,7 +74,6 @@ pitch_ratio :: #force_inline proc(pitch:f32)->f32 {
 }
 
 // Specializing on the cart kind leaves one straight loop in each guest.
-// The scalar load test uses this same sample function.
 block :: proc(f:^s.Frame,planes:[^]s.Stereo,n:int,$kind:Kind) {
     v:=cast(^State)f.state
     out:=cast([^]s.Stereo)&planes[len(f.inputs)*s.QUANTUM]
@@ -84,6 +83,7 @@ block :: proc(f:^s.Frame,planes:[^]s.Stereo,n:int,$kind:Kind) {
         }
         return
     }
+    when ODIN_ARCH!=.wasm32 {if constant_span(f,v,planes,out,n,kind) {return}}
     for i in 0..<n {sample(f,v,kind,Planes{planes,out,i})}
 }
 
@@ -175,4 +175,65 @@ control :: proc(f:^s.Frame,words:s.Words,kind:Kind,seed:u32,params:[]f32,initial
         for &a,i in v.coefficient {a=(1000.0/s.RATE)*math.pow(f32(10000),-params[i])}
     }
     return true
+}
+
+wave :: #force_inline proc(io:$T,p:[]f32,t:f32,kind:Kind) {
+    sine:=5*sine_cycle(t)
+    if kind==.Wave {
+        put(io,0,sine*(1-p[3])+(10*t-5)*p[3])
+    } else {
+        put(io,0,sine)
+        put(io,1,5-20*abs(t-0.5))
+        put(io,2,10*t-5)
+        put(io,3,5 if t<clamp(p[5]+0.1*p[6]*cv(io,3),0.01,0.99) else -5)
+    }
+}
+
+constant_span :: proc(f:^s.Frame,v:^State,planes,out:[^]s.Stereo,n:int,$kind:Kind)->bool {
+    when ODIN_ARCH!=.wasm32 {
+        // A MIDI span holds exactly one event until the next sample split.
+        when kind==.MIDI {
+            if n==0 {return true}
+            sample(f,v,kind,Planes{planes,out,0})
+            for pin in 0..<len(f.outputs) {
+                dst:=out[pin*s.QUANTUM:pin*s.QUANTUM+n]
+                value:=dst[0]
+                for &y in dst {y=value}
+            }
+            return true
+        }
+        // A held pitch with no active FM needs one exponential per span.
+        // Recheck both inputs after every edit, including audio-rate modulation.
+        when kind==.Osc || kind==.Wave || kind==.LFO {
+            p:=v.p
+            hz:f32
+            steady:=true
+            when kind==.LFO {hz=pitch_ratio(p[2])}
+            else {
+                a,b:=0,1
+                when kind==.Wave {a,b=3,0}
+                pitch:=planes[a*s.QUANTUM].x
+                fm:=planes[b*s.QUANTUM].x
+                for i in 1..<n {
+                    if planes[a*s.QUANTUM+i].x!=pitch || planes[b*s.QUANTUM+i].x!=fm {steady=false;break}
+                }
+                hz=261.6256*pitch_ratio(pitch+p[2]/12+fm*p[4])
+            }
+            if steady {
+                // Keep the phase recurrence scalar. The independent wave
+                // shapes below can then run in parallel across samples.
+                phases:[s.QUANTUM]f32
+                for i in 0..<n {phases[i]=advance(v,hz)}
+                for t,i in phases[:n] {
+                    io:=Planes{planes,out,i}
+                    when kind==.LFO {
+                        put(io,0,5*sine_cycle(t))
+                        put(io,1,5-20*abs(t-0.5))
+                    } else {wave(io,p,t,kind)}
+                }
+                return true
+            }
+        }
+    }
+    return false
 }

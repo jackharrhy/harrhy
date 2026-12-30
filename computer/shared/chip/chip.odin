@@ -59,6 +59,7 @@ Schedule :: struct {
 Chip :: struct {
     executor:Executor,
     keys:Keys,
+    timeline:Timeline,
     voices:Polyphony,
     latest, pending, active, retired:^Schedule,
     last, offset:s.Stereo,
@@ -93,6 +94,8 @@ release_plan :: proc(p:^Schedule) {
 }
 
 destroy :: proc(c:^Chip) {
+    delete(c.timeline.incoming)
+    delete(c.timeline.pending)
     release_plan(c.pending)
     release_plan(c.active)
     release_plan(c.retired)
@@ -369,7 +372,7 @@ render :: proc(c:^Chip,out:[]f32) {
     }
 }
 
-run_block :: proc(step:^Step,mix:[]s.Stereo,lane:int,event:u64,sounding:^bool) -> bool {
+run_block :: proc(step:^Step,mix:[]s.Stereo,lane:int,event:u64,sounding:^bool,onset:^int=nil) -> bool {
     v:=step.state
     count:=len(mix)
     copy(v.packet[:5],v.controls[:])
@@ -390,6 +393,11 @@ run_block :: proc(step:^Step,mix:[]s.Stereo,lane:int,event:u64,sounding:^bool) -
         first:=(len(step.inputs)+pin)*QUANTUM
         src:=planes[first:first+count]
         if !ok {mem.zero_slice(src)}
+        if sink && onset!=nil && onset^==0 {
+            for y,i in src {
+                if max(abs(y.x),abs(y.y))>0.000001 {onset^=i+1;break}
+            }
+        }
         route(src,v.frame.outputs[base:],mix,use,v.poly,sink,sounding)
     }
     for spill in step.spills {

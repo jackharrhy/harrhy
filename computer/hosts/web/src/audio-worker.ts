@@ -115,7 +115,8 @@ function mix({ port, buffer, width, period = 128 }: Config) {
 
   function renderVector(write: number) {
     const begin = performance.now();
-    chip.chip!.pull(128);
+    const queued = (write - Atomics.load(c, READ)) >>> 0;
+    chip.chip!.pull_at(128, performance.timeOrigin + begin - Math.max(128, lead - queued) / 48);
     const ms = performance.now() - begin;
     worst = Math.max(ms, worst);
     busy += ms;

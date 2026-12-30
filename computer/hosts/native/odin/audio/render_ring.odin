@@ -4,6 +4,7 @@ import "base:intrinsics"
 import "core:mem"
 import "core:sync"
 import "core:thread"
+import "core:time"
 import patch "../../../../shared/chip"
 
 // One DSP producer and one device consumer. Only the producer waits.
@@ -15,11 +16,15 @@ Render_Ring :: struct {
     write_at, read_at, queued: int, // interleaved samples
     goal: int, // interleaved samples to keep ready
     device_frames: int,
+    consumed,missing:u64,
+    callback_ns:i64,
+    floor,guard,block:int,
+    tuning:Tuning,
     wake: sync.Futex,
     stop, ready: bool,
 }
 
-reserve_frames :: proc(frames:int)->int {return 2*max(frames,patch.QUANTUM)+patch.QUANTUM}
+reserve_frames :: proc(frames:int)->int {return 2*frames}
 
 // Short device periods need room to ride out a worker scheduling burst.
 // Only grow toward this ceiling on observed depletion, never at startup.
@@ -36,14 +41,33 @@ ring_frames :: proc(frames:int)->int {
     return ((required+quantum-1)/quantum)*quantum
 }
 
-start_ring :: proc(r:^Render_Ring,m:^Mixer,frames:int) {
+// For a fixed device period D, writes of Q can overshoot a refill by
+// at most Q-gcd(D,Q). A resampler can request any fractional alignment.
+refill_guard :: proc(frames:int)->int {
+    a,b:=frames,int(patch.QUANTUM)
+    for b!=0 {a,b=b,a%b}
+    return patch.QUANTUM-a
+}
+
+start_ring :: proc(r:^Render_Ring,m:^Mixer,frames:int,dedicated:=false) {
     r.mixer=m
     r.reader={RATE,2,0,u32(RATE/60+frames)}
-    r.samples=make([]f32,2*ring_frames(frames))
-    // Two requests plus a DSP block for worker scheduling jitter.
+    capacity:=ring_frames(frames)
+    // Keep spare capacity separate from the steady operating lead.
     // Period validation uses the negotiated size, independent of queue depth.
     r.device_frames=frames
-    r.goal=2*reserve_frames(frames)
+    r.floor=reserve_frames(frames)
+    r.guard=refill_guard(frames)
+    r.block=patch.QUANTUM
+    // WASAPI event streams always request D. For a short even period
+    // render two equal spans so no vector straddles a refill deadline.
+    if dedicated && frames%2==0 && frames>patch.QUANTUM && frames<=2*patch.QUANTUM {
+        r.block=frames/2
+        r.floor=frames+r.block
+        r.guard=0
+    }
+    r.samples=make([]f32,2*((capacity+r.block-1)/r.block)*r.block)
+    r.goal=2*r.floor
     r.worker=thread.create(produce,.High,"Stitch mix")
     r.worker.data=r
     thread.start(r.worker)
@@ -67,11 +91,18 @@ stop_ring :: proc(r:^Render_Ring) {
 @(private)
 produce :: proc(t:^thread.Thread) {
     r:=cast(^Render_Ring)t.data
-    quantum :: 2*patch.QUANTUM
+    quantum:=2*r.block
+    next_ns:i64
     for {
         ticket:=intrinsics.atomic_load(&r.wake)
         if intrinsics.atomic_load(&r.stop) {return}
         queued:=intrinsics.atomic_load(&r.queued)
+        if intrinsics.atomic_load(&r.ready) {
+            next:=tune(&r.tuning,r.device_frames,intrinsics.atomic_load(&r.goal)/2,
+                       intrinsics.atomic_load(&r.consumed),intrinsics.atomic_load(&r.missing),
+                       queued/2,r.floor)
+            intrinsics.atomic_store(&r.goal,2*next)
+        }
         if queued>=intrinsics.atomic_load(&r.goal) {
             intrinsics.atomic_store(&r.ready,true)
             sync.futex_wait(&r.wake,u32(ticket))
@@ -79,29 +110,57 @@ produce :: proc(t:^thread.Thread) {
         }
         // Ring capacity and writes are vector aligned. The consumer may
         // drain any frame count, including resampled fractional periods.
-        r.mixer.chip.voices.buffered=queued>2*r.device_frames
-        pull(r.mixer,&r.reader,r.samples[r.write_at:][:quantum])
+        r.mixer.chip.voices.buffered=queued>=2*r.device_frames
+        // Map the first unrendered sample to the consumer clock, including
+        // refill overshoot so even the final vector has a full input span.
+        // Subsequent pulls in a burst advance on that same sample timeline.
+        anchor:=intrinsics.atomic_load(&r.callback_ns)
+        if anchor==0 {anchor=time.tick_now()._nsec}
+        ahead:=(intrinsics.atomic_load(&r.goal)-queued)/2+r.guard
+        wanted:=anchor-i64(ahead)*1_000_000_000/RATE
+        drift:=wanted-next_ns
+        if next_ns==0 || abs(drift)>1_000_000_000*patch.QUANTUM/RATE {
+            next_ns=wanted
+        } else {next_ns+=drift/16}
+        pull(r.mixer,&r.reader,r.samples[r.write_at:][:quantum],next_ns)
+        next_ns+=1_000_000_000*i64(r.block)/RATE
         r.write_at=(r.write_at+quantum)%len(r.samples)
-        before:=intrinsics.atomic_add(&r.queued,quantum)
-        // If scheduling drained the reserve, protect the next request.
-        // Add one vector for a near miss, two for an empty queue. Never
-        // chase sustained overload with an ever growing input delay.
-        if before<=2*r.device_frames && intrinsics.atomic_load(&r.ready) {
-            spare:=2*quantum if before==0 else quantum
-            goal:=intrinsics.atomic_load(&r.goal)
-            target:=min(2*max_reserve(r.device_frames),goal+spare)
-            if target>goal { intrinsics.atomic_store(&r.goal,target) }
-        }
+        intrinsics.atomic_add(&r.queued,quantum)
     }
+}
+
+Tuning :: struct {consumed,missing,clean:u64}
+
+// A normal refill leaves exactly one period at 2D. Only an actual shortage
+// or a near-empty queue justifies increasing latency. Decay by draining PCM.
+tune :: proc(t:^Tuning,period,goal:int,consumed,missing:u64,left:int,floor:int)->int {
+    if consumed==t.consumed && missing==t.missing {return goal}
+    elapsed:=consumed-t.consumed
+    lost:=missing-t.missing
+    t.consumed,t.missing=consumed,missing
+    if lost>0 || left<(floor-period)/2 {
+        t.clean=0
+        return min(max_reserve(period),goal+patch.QUANTUM)
+    }
+    if left>=period {t.clean+=elapsed}
+    else {t.clean=0}
+    if t.clean>=RATE {
+        t.clean=0
+        return max(floor,goal-patch.QUANTUM)
+    }
+    return goal
 }
 
 // Snapshot once per device request. Never replay stale samples on a miss.
 take :: proc(r:^Render_Ring,out:[]f32)->int {
+    intrinsics.atomic_store(&r.callback_ns,time.tick_now()._nsec)
     n:=min(len(out),intrinsics.atomic_load(&r.queued))
     first:=copy(out[:n],r.samples[r.read_at:])
     copy(out[first:n],r.samples[:n-first])
     mem.zero_slice(out[n:])
     r.read_at=(r.read_at+n)%len(r.samples)
     intrinsics.atomic_add(&r.queued,-n)
+    if n<len(out) {intrinsics.atomic_add(&r.missing,u64((len(out)-n)/2))}
+    intrinsics.atomic_add(&r.consumed,u64(len(out)/2))
     return n/2
 }

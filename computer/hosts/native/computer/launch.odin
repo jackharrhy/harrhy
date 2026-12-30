@@ -70,7 +70,7 @@ release_unit :: proc(u:^Unit, idle: ^^p.Host=nil) {
     free(u)
 }
 
-launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,shared:^p.Host=nil, direct:=false, hidden:=false) -> string {
+launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,shared:^p.Host=nil, direct:=false, hidden:=false, bench:=false) -> string {
     when player.PROFILE { stamp := time.tick_now() }
     if direct {
         u.raw_config=transmute([]byte)strings.clone("{}")
@@ -116,7 +116,7 @@ launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,sha
         typing,paste,aspect = kv.flag(spec,host,"text"),kv.flag(spec,host,"paste"),kv.flag(spec,host,"aspect")
         icon=kv.text(spec,host,"icon")
         id:=kv.text(spec,0,"id")
-        if selected.approved && limit==0 && installed.valid_id(id) && kv.flag(spec,host,"remember") {
+        if !bench && selected.approved && limit==0 && installed.valid_id(id) && kv.flag(spec,host,"remember") {
             dir:=mailbox()
             if dir!="" {
                 remember,_=os.join_path({dir,fmt.tprintf("%s.rect",id)},context.allocator)
@@ -197,7 +197,8 @@ launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,sha
         if selected.library!=nil {
             if addr,ok:=dynlib.symbol_address(selected.library,"fe_cart_checkpoint"); ok { cp=player.Checkpoint(addr) }
         }
-        if window!=nil {
+        if bench {profile=""}
+        if window!=nil && !bench {
             base:=mailbox()
             defer delete(base)
             if base!="" {
@@ -298,7 +299,7 @@ start :: proc() {
         return
     }
     limit: u64
-    audition:int
+    audition,bench:int
     Boot :: struct {path,file: string}
     boots: [dynamic]Boot
     defer delete(boots)
@@ -306,10 +307,10 @@ start :: proc() {
     for i:=1; i<len(os.args); i+=2 {
         if i+1>=len(os.args) { fmt.eprintln("missing argument"); os.exit(2) }
         switch os.args[i] {
-        case "--test-playback":
+        case "--test-playback","--bench-midi":
             n,ok:=strconv.parse_uint(os.args[i+1],10)
             if !ok || (n!=64 && n!=256) {fmt.eprintln("playback fixture expects 64 or 256 notes"); os.exit(2)}
-            audition=int(n)
+            if os.args[i]=="--bench-midi" {bench=int(n)} else {audition=int(n)}
         case "--headless":
             n,ok := strconv.parse_uint(os.args[i+1],10)
             if !ok || n==0 { fmt.eprintln("expected positive tick count"); os.exit(2) }
@@ -329,6 +330,11 @@ start :: proc() {
         if err != nil { fmt.eprintln("cannot locate boot.kv3"); os.exit(1) }
         description,_ := os.join_path({dir,"boot.kv3"},context.temp_allocator)
         append(&boots,Boot{description,input_file})
+    }
+    if bench>0 {
+        if len(boots)!=1 || limit!=0 {fmt.eprintln("expected one interactive starter");os.exit(2)}
+        if why:=bench_midi(boots[0].path,bench);why!="" {fmt.eprintln(why);os.exit(1)}
+        return
     }
     if len(boots)==1 && limit==0 {
         dir:=mailbox()

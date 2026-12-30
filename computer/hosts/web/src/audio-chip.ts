@@ -8,8 +8,8 @@ export type ChipMessage =
       modules: WebAssembly.Module[];
     }
   | { type: "monitor"; pressure: number; adaptive?: boolean }
-  | { type: "midi"; word: number }
-  | { type: "typing"; code: number; state: number; mods: number };
+  | { type: "midi"; word: number; stamp?: number; audioMs?: number }
+  | { type: "typing"; code: number; state: number; mods: number; stamp?: number; audioMs?: number };
 type Store = { api: WebAssembly.Exports; addr: number; packet: Uint32Array };
 export class AudioChip {
   stores = new Map<WebAssembly.Module, Store>();
@@ -176,14 +176,15 @@ export class AudioChip {
     msg: Extract<ChipMessage, { type: "monitor" | "typing" | "midi" }>,
     port: Pick<MessagePort, "postMessage">,
     stats = {},
+    worklet = false,
   ) {
     const dsp = this.chip;
     if (msg.type === "midi") {
-      dsp?.midi(msg.word);
+      dsp?.midi_at(msg.word, (worklet ? msg.audioMs : msg.stamp) ?? 0);
       return;
     }
     if (msg.type === "typing") {
-      dsp?.typing(msg.code, msg.state, msg.mods);
+      dsp?.typing_at(msg.code, msg.state, msg.mods, (worklet ? msg.audioMs : msg.stamp) ?? 0);
       return;
     }
     if (dsp)

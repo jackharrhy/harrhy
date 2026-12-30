@@ -6,12 +6,16 @@ import "base:intrinsics"
 import "base:runtime"
 import "core:mem"
 import "core:time"
+import "core:thread"
 import sdl "vendor:sdl3"
 import audio "../audio"
 
 when ODIN_OS!=.Darwin {Darwin_Output :: struct {}}
 
+when ODIN_OS!=.Windows {Exclusive :: struct {}}
+
 Output :: struct {
+    exclusive:Exclusive,
     stream: ^sdl.AudioStream,
     unit: Darwin_Output,
     mixer: ^audio.Mixer,
@@ -26,6 +30,10 @@ Output :: struct {
 Clock_Probe :: struct {
     audition:bool,
     peak:f32,
+    delivery:[]i64,
+    next:int,
+    read_frames:u64,
+    max_lead:int,
     calls, frames, late, worst_ns:u64,
     missing, underruns, startup:u64,
     attack_ns, latency_ns:u64,
@@ -79,6 +87,19 @@ drain_device :: proc(device:^Output,samples:[]f32,count:int) {
     received:=0
     if ready {
         received=audio.take(&device.ring,samples)
+        if p:=device.probe;p!=nil && len(p.delivery)>0 {
+            p.max_lead=max(p.max_lead,intrinsics.atomic_load(&device.ring.goal)/2)
+            end:=p.read_frames+u64(received)
+            for p.next<len(p.delivery) {
+                pos:=intrinsics.atomic_load(&device.mixer.chip.timeline.markers[p.next])
+                if pos==0 || pos>end {break}
+                if pos>p.read_frames {
+                    p.delivery[p.next]=start._nsec+i64(pos-1-p.read_frames)*1_000_000_000/audio.RATE
+                }
+                p.next+=1
+            }
+            p.read_frames=end
+        }
         audio.notify(&device.ring)
         if received<count {
             intrinsics.atomic_add(&device.missing,u64(count-received))
@@ -123,11 +144,15 @@ audio_open :: proc(mixer: ^audio.Mixer,probe:^Clock_Probe,period,device:u32) -> 
     when ODIN_OS==.Darwin {
         if out:=open_unit(mixer,probe,period,device);out!=nil {return out}
     }
+    when ODIN_OS==.Windows {
+        if len(mixer.chip.timeline.incoming)>0 {if out:=open_exclusive(mixer,probe);out!=nil {return out}}
+    }
     if playback_users==0 {
         // A preference only. Keep the driver's negotiated rate and period.
-        sdl.SetHintWithPriority(sdl.HINT_AUDIO_DEVICE_SAMPLE_FRAMES,"256",.DEFAULT)
+        sdl.SetHintWithPriority(sdl.HINT_AUDIO_DEVICE_SAMPLE_FRAMES,"128",.DEFAULT)
         if !sdl.InitSubSystem({.AUDIO}) { return nil }
-        playback_device=sdl.OpenAudioDevice(sdl.AUDIO_DEVICE_DEFAULT_PLAYBACK,nil)
+        requested:=sdl.AudioSpec{format=.F32,channels=2,freq=audio.RATE}
+        playback_device=sdl.OpenAudioDevice(sdl.AUDIO_DEVICE_DEFAULT_PLAYBACK,&requested)
         if playback_device==0 || !sdl.GetAudioDeviceFormat(playback_device,&playback_spec,&playback_frames) || playback_spec.freq<=0 || playback_frames<=0 {
             if playback_device!=0 { sdl.CloseAudioDevice(playback_device) }
             playback_device=0
@@ -164,6 +189,7 @@ mark_attack :: proc(probe:^Clock_Probe) {
 audio_failed :: proc(out: ^Output) -> bool {
     if intrinsics.atomic_load(&out.failed) {return true}
     when ODIN_OS==.Darwin {if out.unit.handle!=nil {return false}}
+    when ODIN_OS==.Windows {if out.exclusive.worker!=nil {return false}}
     return sdl.GetAudioStreamDevice(out.stream)==0
 }
 
@@ -172,6 +198,14 @@ audio_close :: proc(out: ^Output) {
     when ODIN_OS==.Darwin {
         if out.unit.handle!=nil {
             close_unit(out)
+            release_output(out)
+            return
+        }
+    }
+    when ODIN_OS==.Windows {
+        if out.exclusive.worker!=nil {
+            intrinsics.atomic_store(&out.exclusive.stop,true)
+            thread.destroy(out.exclusive.worker)
             release_output(out)
             return
         }

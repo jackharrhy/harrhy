@@ -75,3 +75,32 @@ voice_pressure :: proc(t:^testing.T) {
     chip.record_pressure(&v,deadline*2,deadline)
     testing.expect(t,!chip.under_pressure(&v,deadline) && v.debt_ns==0)
 }
+
+@(test)
+scheduled_input :: proc(t:^testing.T) {
+    c:=new(chip.Chip)
+    defer free(c)
+    chip.prepare_midi(c,4)
+    defer chip.destroy(c)
+    markers:[4]u64
+    c.timeline.markers=markers[:]
+    out:[256]f32
+    // A later event arrived first. Identical timestamps retain wire order.
+    chip.enqueue(c,0x633c90,2_666_667,4)
+    chip.enqueue(c,0x003c80,2_000_000,3)
+    chip.enqueue(c,0x603c90,1_000_000,1)
+    chip.enqueue(c,0x643c90,1_000_000,2)
+    chip.render_at(c,out[:],0)
+    testing.expect(t,markers==[4]u64{49,49,97,0} && !c.keys.keys[60].held)
+    chip.render_at(c,out[:],2_666_667)
+    testing.expect(t,markers[3]==129 && c.keys.keys[60].held)
+    chip.enqueue(c,0x633d90,8_000_000)
+    chip.enqueue(c,0,5_000_000)
+    chip.render_at(c,out[:],5_333_333)
+    chip.render_at(c,out[:],8_000_000)
+    testing.expect(t,!c.keys.keys[60].held && !c.keys.keys[61].held && c.timeline.late==1)
+    for _ in 0..<4 {testing.expect(t,chip.enqueue(c,0x603c90,11_000_000))}
+    testing.expect(t,!chip.enqueue(c,0x003c80,12_000_000))
+    chip.render_at(c,out[:],10_666_667)
+    testing.expect(t,!c.keys.keys[60].held && c.timeline.overflow==1)
+}

@@ -32,9 +32,9 @@ export class AudioDevices {
   private messages = 0;
   private failed = false;
   private disposed = false;
-  private send: (word: number) => void;
+  private send: (word: number, stamp?: number) => void;
 
-  constructor(send: (word: number) => void) {
+  constructor(send: (word: number, stamp?: number) => void) {
     this.send = send;
     try {
       const p = JSON.parse(localStorage.getItem(KEY) ?? "null");
@@ -238,7 +238,7 @@ export class AudioDevices {
           else return;
         }
         this.messages++;
-        this.send(status | (a << 8) | (b << 16));
+        this.send(status | (a << 8) | (b << 16), e.timeStamp);
       };
     }
   };
