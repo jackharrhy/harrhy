@@ -9,6 +9,7 @@ foreign import env "env"
 @(default_calling_convention="c")
 foreign env {
     dsp_open :: proc(data:uintptr,port,epoch:u32,shape:[^]u32)->uintptr ---
+    dsp_width :: proc(handle:uintptr)->int ---
     dsp_process :: proc(handle:uintptr,p:[^]u32,words,n:u32)->u32 ---
     dsp_close :: proc(handle:uintptr) ---
 }
@@ -46,7 +47,7 @@ publish :: proc "c"() -> bool {
     context=runtime.default_context()
     context.allocator=runtime.default_wasm_allocator()
     patch.prepare_midi(&device)
-    if !patch.bake(&device,nodes,links,{0,dsp_open,dsp_process,dsp_close}) {return false}
+    if !patch.bake(&device,nodes,links,{0,dsp_open,dsp_process,dsp_close,dsp_width}) {return false}
     if parallelism>0 {prepare_mailbox()}
     need:=0
     for node in nodes {need=max(need,patch.monitor(&device,node.port,node.epoch,nil))}
@@ -80,6 +81,15 @@ midi :: proc "c"(word:u32) {
 typing :: proc "c"(code,state,mods:u32) {
     context=runtime.default_context()
     patch.typing(&device,code,state,mods)
+}
+
+@(export)
+idle :: proc "c"()->bool {
+    // One worker owns both the producer and consumer of this MIDI queue.
+    t:=&device.timeline
+    if device.voices.count!=0 || device.transition!=0 || t.count!=0 || t.read!=t.write {return false}
+    for sample in pcm {if sample!=0 {return false}}
+    return true
 }
 
 @(export)

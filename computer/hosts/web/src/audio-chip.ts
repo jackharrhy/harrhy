@@ -26,6 +26,9 @@ export class AudioChip {
       store: Store;
       port: number;
       epoch: number;
+      standby: boolean;
+      batch?: Uint32Array;
+      sharedBatch?: Uint32Array;
       run: (n: number) => number;
       memory: WebAssembly.Memory;
       close?: () => void;
@@ -44,6 +47,10 @@ export class AudioChip {
     throw Error("No worker pool");
   };
   env = {
+    dsp_width: (id: number) => {
+      const v = this.handles.get(id);
+      return v?.batch ? v.batch.length / v.store.packet.length : 0;
+    },
     dsp_start: (slot: number, n: number) => this.start(slot, n),
     dsp_finish: (slot: number) => this.finish(slot),
     dsp_open: (_ctx: number, port: number, epoch: number, shape: number) => {
@@ -67,7 +74,7 @@ export class AudioChip {
             new Uint8Array(memory.buffer, dest, bytes.length).set(bytes);
             if ((api.bind_asset as () => number)() !== 1) throw new Error("DSP rejected asset");
           }
-          const info = new Uint32Array(memory.buffer, addr, 5);
+          const info = new Uint32Array(memory.buffer, addr, 5).slice();
           if (
             (info[0] !== 0x32505344 &&
               info[0] !== 0x33505344 &&
@@ -77,7 +84,16 @@ export class AudioChip {
           )
             return 0;
           const words = 136 + 256 * (info[1]! + info[2]!);
-          const packet = new Uint32Array(memory.buffer, info[4]!, words);
+          const offset = info[4]!;
+          let batch: Uint32Array | undefined;
+          // Only the primary state of a store owns the batch export.
+          const width = Math.min(16, Math.floor(128 * 1024 / (4 * words)));
+          if (!store && info[0] === 0x34505344 && !info[3] && width > 1 &&
+              typeof api.reserve_batch === "function" && typeof api.process_batch === "function") {
+            const ptr = api.reserve_batch(width) >>> 0;
+            if (ptr) batch = new Uint32Array(memory.buffer, ptr, words * width);
+          }
+          const packet = new Uint32Array(memory.buffer, offset, words);
           const descriptor = new Uint32Array(
             this.chip!.memory.buffer,
             shape,
@@ -109,6 +125,8 @@ export class AudioChip {
             store: shared,
             port,
             epoch,
+            batch,
+            standby: typeof api.can_suspend === "function" && api.can_suspend() === 1,
             run,
             memory,
             close,
@@ -125,8 +143,19 @@ export class AudioChip {
       const v = this.handles.get(id);
       if (!v) return 0;
       const packet = v.store.packet;
-      if (packet.length !== words) return 0;
       try {
+        if (packet.length !== words) {
+          const batch = v.batch;
+          if (!batch || words <= 0 || words > batch.length || words % packet.length !== 0) return 0;
+          if (v.sharedBatch?.buffer !== this.chip!.memory.buffer ||
+              v.sharedBatch.byteOffset !== p || v.sharedBatch.length !== words)
+            v.sharedBatch = new Uint32Array(this.chip!.memory.buffer, p, words);
+          batch.set(v.sharedBatch);
+          if ((v.store.api.process_batch as (n: number, count: number) => number)(
+              n, words / packet.length) !== 1 || v.memory.buffer !== batch.buffer) return 0;
+          v.sharedBatch.set(words === batch.length ? batch : batch.subarray(0, words));
+          return 1;
+        }
         if (
           v.shared?.buffer !== this.chip!.memory.buffer ||
           v.shared.byteOffset !== p
@@ -230,6 +259,8 @@ export const READ = 0,
   DRY = 2,
   READY = 3,
   HEADER = 4;
+// READY states. The consumer drains the final buffered samples on standby.
+export const ACTIVE = 1, DRAINING = 2;
 export class AudioRing {
   cursor: Int32Array;
   samples: Float32Array;
@@ -240,7 +271,8 @@ export class AudioRing {
     this.frames = this.samples.length / 2;
   }
   mix(left: Float32Array, right: Float32Array | null) {
-    if (!Atomics.load(this.cursor, READY)) return;
+    const state = Atomics.load(this.cursor, READY);
+    if (!state) return;
     const read = Atomics.load(this.cursor, READ);
     const count = Math.min(
       left.length,
@@ -252,7 +284,8 @@ export class AudioRing {
       if (right)
         right[i] = Math.max(-1, Math.min(1, right[i] + this.samples[at + 1]));
     }
-    if (count < left.length) Atomics.add(this.cursor, DRY, left.length - count);
+    if (state === DRAINING && !count) return;
+    if (count < left.length && state === ACTIVE) Atomics.add(this.cursor, DRY, left.length - count);
     Atomics.store(this.cursor, READ, read + count);
     Atomics.notify(this.cursor, READ, 1);
   }

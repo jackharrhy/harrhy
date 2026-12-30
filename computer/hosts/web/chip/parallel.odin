@@ -20,7 +20,7 @@ width :: proc(_:rawptr)->int {return parallelism}
 @(export)
 parallel :: proc "c"(n:int) {
     parallelism=n
-    if n>1 {device.executor={nil,width,dispatch}}
+    if n>0 {device.executor={nil,width,dispatch}}
 }
 
 // Worker stores are private. Transfer only the assigned MIDI events, the
@@ -112,6 +112,8 @@ work :: proc "c"()->int {
     k:=0
     for k<len(steps) && steps[k].state.poly {k+=1}
     parts:=[1]patch.Part{{steps=steps[:k]}}
+    if len(device.active.parts)>0 {parts[0]=device.active.parts[0]}
+    parts[0].population=count
     batch:=patch.Batch{parts=parts[:],notes=local[:count],frames=frames}
     patch.render_part(&batch,0,0)
     for note,i in batch.notes {mail[i]=u32(note.sounding)}

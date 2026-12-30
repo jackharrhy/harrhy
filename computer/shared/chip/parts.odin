@@ -14,6 +14,8 @@ Part :: struct {
     population,job:int,
     elapsed_ns:f64,
     steps:[]Step,
+    indices:[]int,
+    tiles:[]Tile,
     mix:[QUANTUM]s.Stereo,
     changed:bool,
 }
@@ -44,6 +46,15 @@ free_voice :: proc(v:^Voice) {
 
 free_parts :: proc(p:^Schedule) {
     if len(p.parts)==0 {return}
+    for part in p.parts {
+        for tile in part.tiles {
+            delete(tile.inputs)
+            delete(tile.outputs)
+            delete(tile.packets)
+        }
+        delete(part.tiles)
+        delete(part.indices)
+    }
     for part in p.parts[1:] {
         for step in part.steps {delete(step.inputs)}
         delete(part.steps)
@@ -64,7 +75,7 @@ prepare_parts :: proc(p:^Schedule,executor:Executor,loader:Loader) {
     }
     if n==0 {return}
     width:=executor.prepare(executor.data)
-    if width<=1 {return}
+    if width<1 || (width==1 && loader.batch_width==nil) {return}
     p.parts=make([]Part,width)
     p.parts[0].steps=p.steps[:n]
     for worker in 1..<width {
@@ -102,6 +113,79 @@ prepare_parts :: proc(p:^Schedule,executor:Executor,loader:Loader) {
             part.steps[dst].inputs[wire.input]=&src.frame.outputs[(2*int(wire.output)+1)*QUANTUM]
         }
     }
+    if loader.batch_width!=nil {
+        for &part,i in p.parts {
+            when ODIN_ARCH==.wasm32 {if i!=0 {break}} else {_=i}
+            prepare_tiles(p,&part,loader)
+        }
+    }
+    if width==1 && len(p.parts[0].tiles)==0 {free_parts(p)}
+}
+
+// Transpose just the independent polyphonic prefix. Keep per-processor
+// note order and the existing reduction order. Never interleave sinks.
+Tile :: struct {
+    packets:[]u32,
+    inputs:[]^s.Stereo,
+    outputs:[]s.Stereo,
+}
+
+prepare_tiles :: proc(p:^Schedule,part:^Part,loader:Loader) {
+    width:=max(int)
+    sinks:=0
+    for step in part.steps {
+        width=min(width,loader.batch_width(step.state.instance))
+        if step.node.sink!=0 {sinks+=1}
+        if width<2 || sinks>1 || len(step.spills)>0 {return}
+    }
+    part.indices=make([]int,width)
+    part.tiles=make([]Tile,len(part.steps))
+    for &tile,i in part.tiles {
+        step:=part.steps[i]
+        tile.packets=make([]u32,width*len(step.state.packet))
+        tile.inputs=make([]^s.Stereo,len(step.inputs))
+        tile.outputs=make([]s.Stereo,width*QUANTUM*len(step.outputs))
+    }
+    for wire in p.cables {
+        dst:=p.index[wire.dst]
+        if dst>=len(part.steps) {continue}
+        src:=&part.tiles[p.index[wire.src]]
+        part.tiles[dst].inputs[wire.input]=&src.outputs[int(wire.output)*width*QUANTUM]
+    }
+}
+
+render_tiles :: proc(part:^Part,slot:int,notes:[]Playing,mix:[]s.Stereo) {
+    width:=len(part.indices)
+    n:=0
+    remaining:=part.population
+    for note,i in notes {
+        if note.worker!=slot {continue}
+        part.indices[n]=i
+        n+=1
+        remaining-=1
+        if n<width && remaining!=0 {continue}
+        for &step,k in part.steps {
+            tile:=&part.tiles[k]
+            v:=step.state
+            words:=len(v.packet)
+            for index,j in part.indices[:n] {
+                voice:=notes[index]
+                fill_packet(&step,tile.packets[j*words:][:words],tile.inputs,j,voice.lane,voice.event,len(mix))
+            }
+            ok:=v.loader.process(v.instance,raw_data(tile.packets),u32(n*words),u32(len(mix)))==1
+            for index,j in part.indices[:n] {
+                voice:=&notes[index]
+                changed:=consume_packet(&step,tile.packets[j*words:][:words],mix,voice.lane,&voice.sounding,voice.onset,ok)
+                part.changed=part.changed || changed
+                for use,pin in step.outputs {
+                    if !use.lane {continue}
+                    src:=v.frame.outputs[(pin*2+1)*QUANTUM:][:len(mix)]
+                    copy(tile.outputs[(pin*width+j)*QUANTUM:][:len(mix)],src)
+                }
+            }
+        }
+        n=0
+    }
 }
 
 Batch :: struct {
@@ -128,6 +212,12 @@ render_part :: proc(data:rawptr,index,lane:int) {
         for use,pin in step.outputs {
             if use.sum {mem.zero_slice(v.frame.outputs[pin*2*QUANTUM:][:len(mix)])}
         }
+    }
+    // New attacks under a deadline still need per-note admission.
+    if batch.deadline==0 && part.population>1 && len(part.tiles)>0 {
+        render_tiles(part,slot,batch.notes,mix)
+        when ODIN_ARCH!=.wasm32 {part.elapsed_ns=f64(time.tick_since(begin))}
+        return
     }
     full:=false
     for &note,i in batch.notes {

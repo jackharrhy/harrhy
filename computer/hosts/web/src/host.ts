@@ -1597,9 +1597,13 @@ async function start() {
           const worker=new Worker(new URL(import.meta.env.DEV ? "src/audio-worker.ts" : "audio-worker.js",assetBase),
             {type:"module",name:"Stitch mixer"});
           const channel=new MessageChannel();
-          const buffer=new SharedArrayBuffer(4*(AUDIO_HEADER+2*128*8));
+          const period=Math.ceil((audioCtx?.baseLatency || 0)*node.context.sampleRate);
+          // Space for a 64 ms scheduling burst. The worker chooses the
+          // live lead separately from the size of this backing store.
+          const frames=Math.max(24, 5*Math.ceil(period/128))*128;
+          const buffer=new SharedArrayBuffer(4*(AUDIO_HEADER+2*frames));
           worker.postMessage({port:channel.port2,buffer,width:navigator.hardwareConcurrency,
-            period:Math.ceil((audioCtx?.baseLatency || 0)*node.context.sampleRate)},[channel.port2]);
+            period},[channel.port2]);
           node.port.postMessage({type:"ring",buffer});
           chipPort=channel.port1;
           const fallback=(why:string)=>{
@@ -1638,6 +1642,11 @@ async function start() {
         })
         .catch(err=>console.error("Audio chip unavailable",err));
     }
+    // During desktop restore, publish the first complete rack once. Partial
+    // racks otherwise fill the Wasm address space with redundant replicas.
+    if (!previous.length && slots.some(s => !s.paused && s.app && !s.app.surface &&
+        (s.app.flags & (AUDIO_OUT | AUDIO_SINK)) &&
+        (s.state === STITCH_PORT_BOOTING || (s.state === STITCH_PORT_LIVE && s.processor && !s.controls)))) return;
     const port=chipPort!;
     const nodes:number[]=[], links:number[]=[];
     for(const s of live) {

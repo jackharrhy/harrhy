@@ -105,3 +105,52 @@ scheduled_input :: proc(t:^testing.T) {
     chip.render_at(c,out[:],10_666_667)
     testing.expect(t,!c.keys.keys[60].held && c.timeline.overflow==1)
 }
+
+@(test)
+poly_packet_tiles :: proc(t:^testing.T) {
+    // Nine notes across two workers exercise complete tiles, a partial
+    // tile and the scalar tail. Non-finite guest output must be removed
+    // before it crosses a cable into the downstream packet.
+    loader:=chip.Loader{
+        open=proc "c"(_:uintptr,port,epoch:u32,shape:[^]u32)->uintptr {
+            shape[0],shape[1],shape[2],shape[3]=port,1,0,2
+            return uintptr(port)+1
+        },
+        close=proc "c"(_:uintptr){},
+        batch_width=proc "c"(_:uintptr)->int {return 3},
+        process=proc "c"(id:uintptr,p:[^]u32,words,frames:u32)->u32 {
+            stride:=chip.HEADER+2*chip.QUANTUM*int(id)
+            if int(words)%stride!=0 || int(words)/stride>3 {return 0}
+            for j in 0..<int(words)/stride {
+                q:=p[j*stride:][:stride]
+                x:=cast([^]s.Stereo)&q[chip.HEADER]
+                for i in 0..<int(frames) {
+                    pitch:=f32(q[5]+1)/4096
+                    if id==1 {x[i]={pitch,transmute(f32)u32(0x7fc00000)}}
+                    else {
+                        if x[i].x!=pitch || x[i].y!=0 {return 0}
+                        x[chip.QUANTUM+i]={pitch,pitch}
+                    }
+                }
+                q[5],q[6],q[7]=0,0,0
+            }
+            return 1
+        },
+    }
+    c:chip.Chip
+    defer chip.destroy(&c)
+    c.executor.prepare=proc(_:rawptr)->int {return 2}
+    c.executor.run=proc(_:rawptr,n,width:int,data:rawptr,run:proc(rawptr,int,int))->int {
+        for i in 0..<n {run(data,i,0)}
+        return n
+    }
+    c.voices.offline=true
+    nodes:=[2]chip.Node{{epoch=1},{port=1,key=1,epoch=1,sink=1}}
+    wires:=[1]chip.Cable{{0,0,1,0}}
+    testing.expect(t,chip.bake(&c,nodes[:],wires[:],loader))
+    for i in 0..<9 {chip.midi(&c,0x500090 | u32(i)<<8)}
+    pcm:[2*513]f32
+    chip.render(&c,pcm[:])
+    testing.expect(t,len(c.active.parts[0].indices)==3)
+    testing.expect(t,c.voices.count==9 && pcm[len(pcm)-1]==45.0/4096)
+}

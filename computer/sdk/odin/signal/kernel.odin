@@ -26,6 +26,10 @@ Kernel :: struct {
     configure: proc(^Frame, Words) -> bool, // true requests a de-click
     sample: proc(^Frame),
     rack_poly:bool,
+    // Opt in only for independent packets that fit one metered tile.
+    batchable:bool,
+    // Safe to stop the clock after silence with no active or pending notes.
+    standby:bool,
     // Optional immutable cart data. Prepare on graph publication, before playback.
     // One owner per non-polyphonic instance. Release after the last reader exits.
     prepare:proc(rawptr, []byte) -> bool,

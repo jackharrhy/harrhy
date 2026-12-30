@@ -18,6 +18,7 @@ Loader :: struct {
     open:proc "c"(uintptr,u32,u32,[^]u32)->uintptr,
     process:proc "c"(uintptr,[^]u32,u32,u32)->u32,
     close:proc "c"(uintptr),
+    batch_width:proc "c"(uintptr)->int,
 }
 QUANTUM :: s.QUANTUM
 HEADER :: 8+QUANTUM
@@ -375,16 +376,29 @@ render :: proc(c:^Chip,out:[]f32) {
 run_block :: proc(step:^Step,mix:[]s.Stereo,lane:int,event:u64,sounding:^bool,onset:^int=nil) -> bool {
     v:=step.state
     count:=len(mix)
-    copy(v.packet[:5],v.controls[:])
-    if v.poly {v.packet[5],v.packet[6],v.packet[7]=u32(lane),u32(event),u32(event>>32)}
-    planes:=cast([^]s.Stereo)&v.packet[HEADER] if len(v.packet)>HEADER else nil
-    for input,j in step.inputs {
+    fill_packet(step,v.packet,step.inputs,-1,lane,event,count)
+    ok:=v.loader.process(v.instance,raw_data(v.packet),u32(len(v.packet)),u32(count))==1
+    return consume_packet(step,v.packet,mix,lane,sounding,onset,ok)
+}
+
+fill_packet :: proc(step:^Step,packet:[]u32,inputs:[]^s.Stereo,slot,lane:int,event:u64,count:int) {
+    v:=step.state
+    copy(packet[:5],v.controls[:])
+    if v.poly {packet[5],packet[6],packet[7]=u32(lane),u32(event),u32(event>>32)}
+    planes:=cast([^]s.Stereo)&packet[HEADER] if len(packet)>HEADER else nil
+    for input,j in inputs {
         dst:=planes[j*QUANTUM:j*QUANTUM+count]
         start:=lane*QUANTUM if step.spill_inputs[j] else 0
+        if slot>=0 {start=slot*QUANTUM}
         if input!=nil {copy(dst,(cast([^]s.Stereo)input)[start:start+count])}
         else {mem.zero_slice(dst)}
     }
-    ok:=v.loader.process(v.instance,raw_data(v.packet),u32(len(v.packet)),u32(count))==1
+}
+
+consume_packet :: proc(step:^Step,packet:[]u32,mix:[]s.Stereo,lane:int,sounding:^bool,onset:^int,ok:bool)->bool {
+    v:=step.state
+    count:=len(mix)
+    planes:=cast([^]s.Stereo)&packet[HEADER] if len(packet)>HEADER else nil
     stride:=QUANTUM*(2 if v.poly else 1)
     for use,pin in step.outputs {
         sink:=pin==0 && step.node.sink!=0
@@ -406,7 +420,7 @@ run_block :: proc(step:^Step,mix:[]s.Stereo,lane:int,event:u64,sounding:^bool,on
     }
     if !ok {return false}
     if len(v.frame.trace)>0 {
-        for x in v.packet[8:8+min(int(v.packet[6]),count)] {s.record(&v.frame,x)}
-    } else if v.poly {v.frame.cursor|=v.packet[5]} else {v.frame.cursor=v.packet[5]}
-    return v.packet[7]!=0
+        for x in packet[8:8+min(int(packet[6]),count)] {s.record(&v.frame,x)}
+    } else if v.poly {v.frame.cursor|=packet[5]} else {v.frame.cursor=packet[5]}
+    return packet[7]!=0
 }

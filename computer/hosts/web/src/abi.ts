@@ -612,19 +612,20 @@ export interface ChipExports {
   "stage"(a0: number): number;
   "mail_ptr"(): number;
   "mail_words"(): number;
-  "publish"(): number;
   "lanes"(): number;
+  "publish"(): number;
   "protected_frames"(): number;
   "read_trace"(a0: number, a1: number): number;
   "trace_ptr"(): number;
   "pcm_ptr"(): number;
   "midi"(a0: number): void;
   "typing"(a0: number, a1: number, a2: number): void;
+  "idle"(): number;
   "voice_load"(a0: number): number;
   "pull"(a0: number): void;
+  "work"(): number;
   "midi_at"(a0: number, a1: number): void;
   "typing_at"(a0: number, a1: number, a2: number, a3: number): void;
-  "work"(): number;
   "pull_at"(a0: number, a1: number): void;
 }
 

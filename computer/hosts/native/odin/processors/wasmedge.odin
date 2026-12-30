@@ -23,7 +23,7 @@ Pool :: struct {
 }
 
 loader :: proc(r:^Pool)->chip.Loader {
-    return {uintptr(r),processor_open,processor_run,processor_close}
+    return {uintptr(r),processor_open,processor_run,processor_close,processor_width}
 }
 
 destroy :: proc(r:^Pool) {
@@ -40,6 +40,7 @@ Processor :: struct {
     linked: ^Linked,
     vm: e.Instance,
     offset,bytes,output,header: int,
+    tile, width: int,
     failed: bool,
 }
 
@@ -114,22 +115,55 @@ processor_open :: proc "c"(user:uintptr,port,epoch:u32,shape:[^]u32) -> (id:uint
        v.offset+v.bytes>len(mem) || 4*trace>len(mem) { return 0 }
     ready,warm:=e.invoke(&v.vm,"process",0)
     if warm.code!=0 || ready!=1 || e.interpreted(&v.vm) { return 0 }
+    if magic==0x34505344 && trace==0 &&
+       e.VMGetFunctionType(v.vm.vm,e.name("process_batch"))!=nil &&
+       e.VMGetFunctionType(v.vm.vm,e.name("reserve_batch"))!=nil {
+        // Bound scratch per instance, not the number of notes. A wide
+        // packet can always run scalar. Keep the same fuel per invocation.
+        width:=min(16,128*1024/v.bytes)
+        if width>1 {
+            e.budget(&v.vm,DSP_FUEL)
+            start,rc:=e.invoke(&v.vm,"reserve_batch",u32(width))
+            if rc.code!=0 {return 0}
+            if start!=0 {
+                if int(start)>len(e.view(v.vm.memory))-width*v.bytes {return 0}
+                v.tile,v.width=int(start),width
+            }
+        }
+    }
     shape[0],shape[1],shape[2],shape[3]=h[1],h[2],h[3],(magic-0x32505344)>>24
     return uintptr(v)
+}
+
+processor_width :: proc "c"(id:uintptr)->int {
+    return (^Processor)(id).width
 }
 
 processor_run :: proc "c"(id:uintptr,ptr:[^]u32,words,frames:u32) -> u32 {
     context=runtime.default_context()
     v:=(^Processor)(id)
     if v.linked!=nil {return linked_process(v.linked,ptr,words,frames)}
-    if v.failed || frames>chip.QUANTUM || int(words)*4!=v.bytes { return 0 }
+    if v.failed || frames>chip.QUANTUM || words==0 || int(words)*4%v.bytes!=0 {return 0}
+    count:=int(words)*4/v.bytes
+    if count>1 && count>v.width {return 0}
     block:=slice.reinterpret([]byte,ptr[:words])
-    copy(e.view(v.vm.memory)[v.offset:][:v.output],block[:v.output])
+    at:=v.tile if count>1 else v.offset
+    memory:=e.view(v.vm.memory)[at:][:len(block)]
+    for i in 0..<count {
+        pos:=i*v.bytes
+        copy(memory[pos:][:v.output],block[pos:][:v.output])
+    }
     e.budget(&v.vm,DSP_FUEL)
-    ok,res:=e.invoke(&v.vm,"process",frames)
+    ok:u32
+    res:e.Result
+    if count>1 {ok,res=e.invoke(&v.vm,"process_batch",frames,u32(count))}
+    else {ok,res=e.invoke(&v.vm,"process",frames)}
     if res.code!=0 || ok!=1 { v.failed=true; return 0 }
-    data:=e.view(v.vm.memory)[v.offset:][:v.bytes]
-    copy(block[20:v.header],data[20:v.header])
-    copy(block[v.output:],data[v.output:])
+    data:=e.view(v.vm.memory)[at:][:len(block)]
+    for i in 0..<count {
+        pos:=i*v.bytes
+        copy(block[pos+20:pos+v.header],data[pos+20:pos+v.header])
+        copy(block[pos+v.output:pos+v.bytes],data[pos+v.output:pos+v.bytes])
+    }
     return 1
 }

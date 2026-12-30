@@ -13,12 +13,14 @@ mkdirSync("target/rack",{recursive:true})
 let browser
 async function verify(){
 try {
-  browser=await chromium.launch({channel:'chrome',headless:true})
+  const channel=process.env.COMPUTER_BROWSER_CHANNEL || 'chrome'
+  browser=await chromium.launch({channel,headless:true})
+  console.log(channel,browser.version())
   const coreMidi=process.argv.includes("--core-midi")
   const page=await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:2})
   page.on('response',r=>{if(r.status()>=400) console.log(r.status(),r.url())})
   page.on('pageerror',e=>console.log(e.message.slice(0,160)))
-  page.on('console',m=>{if(['error','warning'].includes(m.type()))console.log(m.text().slice(0,180))})
+  page.on('console',m=>{if(['error','warning'].includes(m.type()) || m.text().includes('DSP lanes'))console.log(m.text().slice(0,180))})
   // Chrome gates even sysex:false behind this grant in a fresh test profile.
   if(coreMidi) await page.context().grantPermissions(['midi','midi-sysex'],{origin:'http://127.0.0.1:'+server.address().port})
   await page.addInitScript(real=>{

@@ -52,15 +52,16 @@ export async function edit(page) {
     ...window.stats, device:window.audio.playbackStats?.underrunEvents,
     rate:window.audio.sampleRate, clock:window.audio.currentTime
   }));
+  const held = process.argv.includes("--held-256") ? 256 : 64;
   const note = (count,key) => page.evaluate(([count,key])=>{
     const frame = Math.round(window.audio.currentTime * window.audio.sampleRate);
     for(let i=0;i<count;i++)
-      window.midiDevice.onmidimessage({data:[0x90,key+i,80]});
+      window.midiDevice.onmidimessage({data:[0x90+(i>>6),key+i%64,80]});
     return frame;
   },[count,key]);
   for (const mode of ["idle","edit","held"]) {
     const before = await sample(), onset = [];
-    if(mode==="held") await note(64,36);
+    if(mode==="held") await note(held,36);
     for(let i=0;i<40;i++) {
       const midDrag = mode==="edit" && i%4>=2;
       let start = mode==="held" || midDrag ? null : await note(1,60+i%12);
@@ -100,8 +101,9 @@ export async function edit(page) {
     console.log(JSON.stringify({mode,rate:end.rate,period:end.period,lead:end.lead,lanes:end.lanes,voices:end.voices,
       frames:end.read-before.read,missing:end.dry-before.dry,
       device:end.device==null?"unavailable":end.device-before.device,
+      sleeps:end.sleeps-before.sleeps,pressureCuts:end.pressureCuts-before.pressureCuts,
       slow:end.slow-before.slow,onset_us:onset.sort((a,b)=>a-b)}));
-    if (mode==="held") assert.equal(end.voices,64);
+    if (mode==="held") assert.equal(end.voices,held);
     await page.evaluate(()=>window.chipPort.postMessage({type:"midi",word:0}));
     await page.waitForTimeout(200);
   }

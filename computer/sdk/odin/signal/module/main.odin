@@ -53,6 +53,36 @@ process :: proc "c"(n:u32) -> u32 {
     return dsp.run(&primary,kernel,packet,n)
 }
 
+@(export)
+can_suspend :: proc "c"()->u32 {
+    return u32(kernel.standby)
+}
+
+// DSP4 hosts may amortize a sandbox crossing over independent voices.
+// Keep the ordinary packet ABI and per-address state. No storage is
+// allocated for scalar callers.
+batch:[]u32
+@(export)
+reserve_batch :: proc "c"(count:u32) -> uintptr {
+    context=runtime.default_context()
+    context.allocator=runtime.default_wasm_allocator()
+    if !kernel.batchable || !kernel.rack_poly || kernel.trace!=0 || batch!=nil || len(packet)==0 ||
+       count<2 || count>u32(max(int)/4/len(packet)) {return 0}
+    batch=make([]u32,int(count)*len(packet))
+    return uintptr(raw_data(batch))
+}
+
+@(export)
+process_batch :: proc "c"(frames,count:u32) -> u32 {
+    context=runtime.default_context()
+    words:=len(packet)
+    if frames>QUANTUM || words==0 || count==0 || count>u32(len(batch)/words) {return 0}
+    for i in 0..<int(count) {
+        if dsp.run(&primary,kernel,batch[i*words:][:words],frames)!=1 {return 0}
+    }
+    return 1
+}
+
 // A cart can explicitly promise that its mutable data lives in the frame.
 // Related panes may then share code and scratch space on a single lane.
 when #config(SIGNAL_INSTANCE_SAFE,false) {

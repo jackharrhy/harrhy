@@ -101,6 +101,8 @@ kernel :: proc() -> s.Kernel {
     k.state_bytes=size_of(Voice)
     k.configure=configure
     k.rack_poly=true
+    k.batchable=true
+    k.standby=true
     k.block=block
     return k
 }

@@ -41,8 +41,9 @@ main :: proc() {
         assert(why=="" && m.imports==0 && m.data_at==0)
         pool.sources[u32(i)]={g.nodes[10*i+1],m.maximum if m.max_present else 65536,data}
     }
-    profile:="production"
+    profile:="linked"
     if len(os.args)>1 {profile=os.args[1]}
+    if profile=="production" {profile="sandbox"}
     if len(os.args)<=2 || os.args[2]!="recovery" {
         fmt.println("profile",profile,"lanes",os.get_env("COMPUTER_AUDIO_LANES",context.temp_allocator))
     }
@@ -57,7 +58,8 @@ main :: proc() {
         } else {
             prepare_images(&pool,3,true,false)
         }
-    case "production":
+    case "sandbox":
+    case "sandbox-scalar": loader.batch_width=nil
     case "bridges": bridges(&pool,g); return
     case "o1","o2","o3","host":
         prepare_images(&pool,3 if profile=="host" else i32(profile[1]-'0'),profile!="host",true)
@@ -124,7 +126,15 @@ measure :: proc(pool:^processors.Pool,g:Graph,count,layers:int,loader:chip.Loade
         if i<64 { copy(samples[256*i:],pcm[:]) }
     }
     assert(c.voices.count==count)
-    fmt.println("notes",count,"layers",layers)
+    linked,poly,width:=0,0,1
+    for step in c.active.steps {
+        proc_state:=(^processors.Processor)(step.state.instance)
+        assert((proc_state.linked!=nil)==pool.native[step.node.port],"unexpected DSP backend")
+        if proc_state.linked!=nil {linked+=1}
+        if step.state.poly {poly+=1}
+    }
+    if len(c.active.parts)>0 {width=max(width,len(c.active.parts[0].indices))}
+    fmt.println("notes",count,"layers",layers,"linked",linked,"AOT",len(c.active.steps)-linked,"poly",poly,"batch",width)
     for _ in 0..<3 {
         times,slowest:[224]i64
         late:=0

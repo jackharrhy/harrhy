@@ -2,10 +2,99 @@
 
 The desktop builds trusted carts for the local architecture. Browser carts
 stay portable. The comparison executable uses the desktop's actual processor
-loader. Its historical `production` switch forces metered WasmEdge AOT.
-`linked` enables reviewed Odin programs. Both use the same control, audio and
-MIDI packet layout. The native worker can now render directly into its own
-packet. Wasm copies across the sandbox boundary.
+loader. It defaults to `linked` for the reviewed starter. The `sandbox`
+profile deliberately withholds native admission from those same programs.
+The old `production` argument still selects that metered AOT experiment and
+prints `sandbox` in the log. Each hold run checks the actual backend against
+the requested admission and reports processor counts and packet width.
+
+## DSP boundary and browser editing, 2026-12-30
+
+The old Windows 49.8 ms result came from 14 polyphonic processors × 256
+notes plus a mono scope in a forced sandbox. The desktop had already admitted
+all 15 natively. On Windows the median across the starter processors was
+31.79 µs for a packet with zero samples, 24.96 µs for a cached zero-frame
+invocation, 0.526 µs for copies and 0.063 µs to reset metering. Run
+`target/rack/compare bridges` to repeat the call-level probe.
+
+Medians of three warmed batch medians in ms, 224 blocks each, 128 stereo
+frames at 48 kHz. First three columns use three execution lanes. Automatic
+used 15, 12 and 8 respectively. Each row used matching local DSP sources
+and compared audio against Chrome across attack, hold, cable change,
+release and tail. Maximum absolute difference was below 0.000001.
+
+| Host | Sandbox scalar | Sandbox batched | Linked | Linked automatic |
+| --- | ---: | ---: | ---: | ---: |
+| M5 Pro | 4.674 | 3.283 | 0.491 | 0.248 |
+| Newport W-2133 | 8.772 | 7.896 | 1.411 | 0.573 |
+| Windows i7 | 50.111 | 9.644 | 0.989 | 0.591 |
+
+All fixed-width sandbox blocks exceeded 2.667 ms. The automatic native
+runs met the offline deadline. A separate paced virtual sink at 256 voices
+retained every voice through 25 edits on each host. Newport had one short
+read in 750 requests on the stock scheduler and zero with the process hints
+below. Mac and Windows had zero. These tests do not cover physical output.
+
+Use `sandbox-scalar` to disable batching with identical Wasm. DSP4
+kernels can set `batchable` if their independent packets fit in a single
+metered invocation. The loader negotiates tile storage once. The shortest
+tile in the independent polyphonic prefix determines group width. Remaining
+notes continue in order. A trace, mono barrier, multiple poly sinks,
+missing capability or per-note admission deadline retains scalar processing.
+Tile size bounds scratch space and leaves the note namespace unchanged.
+Every guest call keeps its ordinary fuel allowance. The web coordinator
+and helpers run the same packet planner in Wasm. The 256-note starter
+used a width of 15, reducing about 3,585 host calls per block to 253
+with three evenly loaded lanes. This changes the number of crossings.
+Each voice still runs its complete DSP graph.
+
+Browser standby is a separate opt-in. Every kernel has to set `standby`
+and tolerate a stopped clock at silence. The worker checks pending MIDI,
+voices, output and fades, drains queued silence and waits for input or a
+new patch. Keep this disabled for free-running transports, delay tails and
+sequencers. The worklet counts short reads while active. The browser's own
+device underrun counter is separate. Host selection stays independent of
+both capabilities.
+
+The parallel mixer sizes its cold-start reserve using measured render time
+and expands it on worker stalls. During a live cable swap it reads the
+consumer cursor again after each old-graph block. This accounts for samples
+that played while refilling. Prefill is bounded even on an overloaded DSP.
+The extra lead drains on the new graph.
+
+Run the isolated browser probe with the commands below. Use
+`COMPUTER_BROWSER_CHANNEL=msedge` for Edge. Add `--held-256` to
+`--vcv --edit` for a separate overload test. The default plays 40
+isolated attacks, another 40 during patch and layout changes, then a
+continuous 64-note chord across 40 edits. Onsets are measured at a muted
+worklet on the AudioContext frame clock. They include the synth attack.
+They describe waking an idle instrument. A fresh note played over a held
+chord still waits for the live queue. Check `lead`, `pressureCuts`,
+`missing`, `device` and retained voices before interpreting any timing.
+
+### Live browser results
+
+Two matched runs per host, four DSP lanes at 48 kHz. Each run measured 40
+isolated attacks while dragging, resizing and rewiring, then made 40 more
+edits during a held chord. The last two columns show voices left at the
+end and total missing stereo frames. Timing is in ms from injected Web
+MIDI to the first audible sample at a muted worklet, excluding speakers.
+
+| Browser | Edit p95 | Max | Over 10 ms | 64 held | 256 held |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mac Chrome | 6.167 | 9.313 | 0/80 | 64, 0 | 256, 128 |
+| Newport Chrome | 6.375 | 6.646 | 0/80 | 64, 640 | 81, 3968 |
+| Windows Edge | 3.979 | 14.063 | 4/80 | 64, 0 | 108, 6528 |
+
+The respective browser periods were 140, 128 and 480 mix frames.
+On Windows exactly four of 80 edits crossed 10 ms. The nearest-rank p95
+excludes those four. The preceding build saw five of 80 and an 11.104 ms
+p95. Treat the Windows tail as unresolved. All three final isolated attack
+tests had zero missing audio frames. Sustained chords are a separate test.
+Newport Chrome reported no GPU adapter. It missed 672 of 672 block
+deadlines in the separate 256-note, three-lane offline test. Its median
+render took 3.70–4.50 ms per 2.67 ms block across three batches. Buffering
+can absorb a short stall. Sustained throughput still needs work.
 
 ## Whole performances
 
@@ -16,7 +105,7 @@ from the matched browser run below, use your own local fixtures from
 ```sh
 node tools/verify/rack/build-native.ts
 target/rack/compare linked performance /path/to/song.mid /path/to/set.als
-target/rack/compare production performance /path/to/song.mid /path/to/set.als
+target/rack/compare sandbox performance /path/to/song.mid /path/to/set.als
 ```
 
 The tracker decoder merges PPQ format 0 and 1 tracks, tempo changes and
@@ -41,12 +130,11 @@ Compare `total_us` and the `pcm` fingerprint (FNV-1a over every output
 block, outside timing) across builds with the same loader, host and width.
 For a different reduction order or runtime, use the matched PCM tolerance.
 
-Use `target/rack/compare linked hold` or `production hold` for the 256-voice
+Use `target/rack/compare linked hold` or `sandbox hold` for the 256-voice
 case alone. Run with `COMPUTER_AUDIO_LANES=1`, `3`, and `0` for serial,
 three lanes and automatic dispatch. Each batch measures 224 warmed blocks.
 `part50_us` and `part99_us` describe the slowest occupied DSP store per
-block, excluding worker wake and join. Serial bypasses partitioning and
-reports zero for these two counters. `paced-stress` reports pre-read queue
+block, excluding worker wake and join. An unpartitioned graph reports zero for these two counters. `paced-stress` reports pre-read queue
 depth, elapsed time from the latest consumed callback entry to the first
 refill poll after sleep, and time actually waiting for running workers.
 The virtual device has no driver xrun counter.
@@ -282,10 +370,10 @@ the native run on the same build. These commands use Chrome and a local player.
 node tools/verify/rack/roundtrip.mjs
 node tools/verify/rack/browser.mjs target/desktop/play --vcv --matched
 node tools/verify/rack/build-native.ts
-env COMPUTER_AUDIO_LANES=3 target/rack/compare production
+env COMPUTER_AUDIO_LANES=3 target/rack/compare sandbox
 env COMPUTER_AUDIO_LANES=3 target/rack/compare linked
 target/rack/compare bridges
-target/rack/compare production paced
+target/rack/compare sandbox paced
 target/rack/compare linked paced
 node tools/verify/rack/browser.mjs target/desktop/play --vcv --edit
 ```

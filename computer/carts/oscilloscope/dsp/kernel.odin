@@ -4,7 +4,7 @@ import a "../../../sdk/odin/audio"
 import s "../../../sdk/odin/signal"
 
 kernel :: proc() -> s.Kernel {
-    return {state_bytes=size_of(State), inputs=1, outputs=1, trace=s.RATE/4, configure=configure, sample=sample}
+    return {state_bytes=size_of(State), inputs=1, outputs=1, standby=true, trace=s.RATE/4, configure=configure, sample=sample}
 }
 
 State :: struct {
