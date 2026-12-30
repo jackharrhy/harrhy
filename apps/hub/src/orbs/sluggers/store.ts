@@ -111,8 +111,12 @@ function insertChunked<T extends Record<string, unknown>>(
   insertFn: (rows: T[]) => void,
   rows: readonly T[],
 ) {
-  for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
-    insertFn(rows.slice(i, i + CHUNK_SIZE) as T[]);
+  if (rows.length === 0) return;
+  // workerd DO SQLite enforces SQLITE_MAX_VARIABLE_NUMBER = 100.
+  const cols = Math.max(1, Object.keys(rows[0]!).length);
+  const step = Math.max(1, Math.min(CHUNK_SIZE, Math.floor(90 / cols)));
+  for (let i = 0; i < rows.length; i += step) {
+    insertFn(rows.slice(i, i + step) as T[]);
   }
 }
 
