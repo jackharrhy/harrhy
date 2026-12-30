@@ -32,7 +32,7 @@ export function MediaLibrary(handle: Handle<{ items: Row[] }>) {
           class="stack"
         >
           <label>
-            file (max 25 MB)
+            file (max 100 MB)
             <input type="file" name="file" required />
           </label>
           <label>

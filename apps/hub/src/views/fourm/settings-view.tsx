@@ -163,6 +163,21 @@ export function MediaPicker(
           >
             upload
           </button>
+          <button
+            type="button"
+            class="btn-sm fourm-space-xs"
+            data-upload-cancel
+            hidden
+          >
+            cancel
+          </button>
+          <progress
+            id={`media-upload-progress-${handle.props.editor}`}
+            value="0"
+            max="100"
+            hidden
+            style="width:7rem;vertical-align:middle;margin-left:0.35rem"
+          />
           <span
             id={`media-upload-status-${handle.props.editor}`}
             role="status"

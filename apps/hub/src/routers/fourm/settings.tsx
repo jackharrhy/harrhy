@@ -22,7 +22,7 @@ import {
   type FourmRouterContext,
 } from "./helpers.tsx";
 
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 const MULTIPART_OVERHEAD_BYTES = 16 * 1024;
 const PUSH_UNCONFIGURED_MSG = "push notifications not configured on this host";
 
@@ -126,7 +126,7 @@ export function createSettingsActions(
       throw new FourmError(400, "Invalid Content-Length header");
     }
     if (contentLength > MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES) {
-      throw new FourmError(413, "File exceeds 25 MB limit");
+      throw new FourmError(413, "File exceeds 100 MB limit");
     }
     const stats = await callOrb("userStorageStats", [userId], actorDid);
     if (
@@ -148,7 +148,7 @@ export function createSettingsActions(
     if (!bucket) throw new FourmError(503, "Media storage is not configured");
     if (file.size <= 0) throw new FourmError(400, "File is empty");
     if (file.size > MAX_UPLOAD_BYTES) {
-      throw new FourmError(413, "File exceeds 25 MB limit");
+      throw new FourmError(413, "File exceeds 100 MB limit");
     }
     const safeName = sanitizeFilename(file.name);
     if (
@@ -164,7 +164,7 @@ export function createSettingsActions(
     const bytes = await file.arrayBuffer();
     if (bytes.byteLength <= 0) throw new FourmError(400, "File is empty");
     if (bytes.byteLength > MAX_UPLOAD_BYTES) {
-      throw new FourmError(413, "File exceeds 25 MB limit");
+      throw new FourmError(413, "File exceeds 100 MB limit");
     }
     if (stats.total_bytes + bytes.byteLength > MAX_USER_STORAGE_BYTES) {
       throw new FourmError(413, "Storage quota (500 MB) exceeded");

@@ -1306,7 +1306,7 @@ describe("FourmOrb store", () => {
         headers: {
           "X-Actor": "lee",
           "Content-Type": "multipart/form-data; boundary=---fake",
-          "Content-Length": String(30 * 1024 * 1024),
+          "Content-Length": String(110 * 1024 * 1024),
         },
         body: "unparsed",
       });
