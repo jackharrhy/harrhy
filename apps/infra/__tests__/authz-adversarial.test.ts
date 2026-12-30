@@ -6,6 +6,7 @@ import { OrbRuntime } from "@harrhy/orbit";
 import { sealSession } from "@harrhy/atproto/session";
 import type { TelemetryEnv } from "../src/env.ts";
 import { createTelemetryRouter } from "../src/router.tsx";
+import { openInfraRpc } from "../src/rpc.ts";
 import { createTelemetryStore, TelemetryOrb } from "../src/store.ts";
 
 const SESSION_SECRET = "infra-adversarial-authz-secret-32b!!";
@@ -763,4 +764,152 @@ test("5. Infra router emits structured Content-Security-Policy on HTML responses
   );
   assert.equal(healthRes.status, 200);
   assert.equal(healthRes.headers.get("Content-Security-Policy"), null);
+});
+
+test("6. TELEMETRY_TOKEN (machine) is denied on inspectOrb and all bucket RPCs", async () => {
+  const { router } = createInfraAdversarialHarness();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const req = input instanceof Request ? input : new Request(input, init);
+    return router.fetch(req);
+  }) as typeof fetch;
+
+  try {
+    const machineCalls: Array<{
+      name: string;
+      invoke: (rpc: ReturnType<typeof openInfraRpc>) => Promise<unknown>;
+    }> = [
+      {
+        name: "inspectOrb(sql)",
+        invoke: (rpc) => rpc.inspectOrb({ kind: "sql", sql: "SELECT 1" }),
+      },
+      { name: "bucketsList", invoke: (rpc) => rpc.bucketsList() },
+      {
+        name: "bucketObjects",
+        invoke: (rpc) => rpc.bucketObjects("harrhy-telemetry"),
+      },
+      {
+        name: "bucketScan",
+        invoke: (rpc) => rpc.bucketScan("harrhy-telemetry", { match: "logs/" }),
+      },
+      {
+        name: "bucketHead",
+        invoke: (rpc) => rpc.bucketHead("harrhy-telemetry", "logs/a.gz"),
+      },
+      {
+        name: "bucketDelete",
+        invoke: (rpc) => rpc.bucketDelete("harrhy-telemetry", ["logs/a.gz"]),
+      },
+    ];
+
+    for (const call of machineCalls) {
+      const machineRpc = openInfraRpc(
+        new Request("https://infra.harrhy.xyz/rpc", {
+          headers: { Authorization: `Bearer ${INGEST_TOKEN}` },
+        }),
+      );
+      await assert.rejects(
+        async () => await call.invoke(machineRpc),
+        `Expected TELEMETRY_TOKEN to be denied on ${call.name}`,
+      );
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("7. Cookie CSRF guard blocks same-site (*.4orm.harrhy.xyz), cross-origin, and missing-Origin/Sec-Fetch-Site unsafe requests", async () => {
+  const { router } = createInfraAdversarialHarness();
+  const operatorToken = await mintToken(OPERATOR_DID);
+  const cookieHeader = `__Host-harrhy_session=${encodeURIComponent(operatorToken)}`;
+
+  const csrfVectors: Array<{ name: string; headers: Record<string, string> }> =
+    [
+      {
+        name: "same-site 4orm member page",
+        headers: {
+          Cookie: cookieHeader,
+          Origin: "https://alice.4orm.harrhy.xyz",
+          "Sec-Fetch-Site": "same-site",
+          "Content-Type": "text/plain",
+        },
+      },
+      {
+        name: "cross-origin attacker",
+        headers: {
+          Cookie: cookieHeader,
+          Origin: "https://evil.example",
+          "Sec-Fetch-Site": "cross-site",
+        },
+      },
+      {
+        name: "Origin: null sandboxed iframe",
+        headers: {
+          Cookie: cookieHeader,
+          Origin: "null",
+        },
+      },
+      {
+        name: "missing both Origin and Sec-Fetch-Site (enctype=text/plain form POST)",
+        headers: {
+          Cookie: cookieHeader,
+          "Content-Type": "text/plain",
+        },
+      },
+    ];
+
+  for (const vec of csrfVectors) {
+    for (const [method, path] of [
+      ["POST", "/rpc"],
+      ["PUT", "/api/buckets/harrhy-telemetry/object?key=logs/pwn.txt"],
+      ["POST", "/buckets/harrhy-telemetry/action"],
+    ] as const) {
+      const res = await router.fetch(
+        new Request(`https://infra.harrhy.xyz${path}`, {
+          method,
+          headers: vec.headers,
+          body: "payload",
+        }),
+      );
+      assert.equal(
+        res.status,
+        403,
+        `Expected 403 CSRF block on ${method} ${path} for ${vec.name}, got ${res.status}`,
+      );
+    }
+  }
+});
+
+test("8. INFRA_DEV_ALLOW_UNAUTH is ignored off localhost even with NODE_ENV unset, and bucket downloads force sandboxed headers", async () => {
+  const harness = createInfraAdversarialHarness({
+    NODE_ENV: undefined,
+    INFRA_DEV_ALLOW_UNAUTH: "1",
+  });
+  // Non-localhost must still enforce full operator auth (401 without creds)
+  const unauth = await harness.router.fetch(
+    new Request("https://infra.harrhy.xyz/rpc", { method: "POST" }),
+  );
+  assert.equal(unauth.status, 401);
+
+  // Sandboxed headers on SVG/HTML inline preview attempt
+  const operatorToken = await mintToken(OPERATOR_DID);
+  const svgRes = await harness.router.fetch(
+    new Request(
+      "https://infra.harrhy.xyz/api/buckets/harrhy-telemetry/object?key=logs/evil.svg&inline=1",
+      {
+        headers: { Authorization: `Bearer ${operatorToken}` },
+      },
+    ),
+  );
+  // Harness mock bucket returns content for any key (404 or 200 depending on mock); if 200, check strict sandbox headers
+  if (svgRes.status === 200) {
+    assert.ok(
+      svgRes.headers.get("Content-Disposition")?.startsWith("attachment;"),
+    );
+    assert.equal(
+      svgRes.headers.get("Content-Security-Policy"),
+      "default-src 'none'; sandbox",
+    );
+    assert.equal(svgRes.headers.get("X-Content-Type-Options"), "nosniff");
+  }
 });

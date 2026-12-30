@@ -1,3 +1,13 @@
+import type {
+  BucketCopyResult,
+  BucketDeleteResult,
+  BucketDescriptor,
+  BucketListResult,
+  BucketMoveResult,
+  BucketObjectInfo,
+  BucketScanResult,
+} from "@harrhy/orbit/buckets";
+import type { InspectQuery } from "@harrhy/orbit/inspect";
 import {
   newHttpBatchRpcSession,
   RpcTarget,
@@ -64,6 +74,39 @@ export interface InfraRpcApi {
   bulkTriageIssues(input: BulkTriageIssuesInput): Promise<BulkTriageResult>;
   addIssueNote(input: AddIssueNoteInput): Promise<ErrorIssueNoteRow>;
   backfillIssues(sinceMs?: number): Promise<BackfillIssuesResult>;
+  inspectOrb(q: InspectQuery): Promise<unknown>;
+  bucketsList(): Promise<BucketDescriptor[]>;
+  bucketObjects(
+    bucket: string,
+    options?: {
+      prefix?: string;
+      delimiter?: string;
+      limit?: number;
+      cursor?: string;
+    },
+  ): Promise<BucketListResult>;
+  bucketScan(
+    bucket: string,
+    options: {
+      match: string;
+      prefix?: string;
+      cursor?: string;
+      limit?: number;
+    },
+  ): Promise<BucketScanResult>;
+  bucketHead(bucket: string, key: string): Promise<BucketObjectInfo | null>;
+  bucketCopy(
+    bucket: string,
+    options: { from: string; to: string; overwrite?: boolean },
+  ): Promise<BucketCopyResult>;
+  bucketMove(
+    bucket: string,
+    options: { from: string; to: string; overwrite?: boolean },
+  ): Promise<BucketMoveResult>;
+  bucketDelete(
+    bucket: string,
+    keys: readonly string[],
+  ): Promise<BucketDeleteResult>;
 }
 
 export interface InfraRpcTargetDeps {
@@ -88,6 +131,39 @@ export interface InfraRpcTargetDeps {
   bulkTriageIssues(input: BulkTriageIssuesInput): Promise<BulkTriageResult>;
   addIssueNote(input: AddIssueNoteInput): Promise<ErrorIssueNoteRow>;
   backfillIssues(sinceMs?: number): Promise<BackfillIssuesResult>;
+  inspectOrb(q: InspectQuery): Promise<unknown>;
+  bucketsList(): Promise<BucketDescriptor[]>;
+  bucketObjects(
+    bucket: string,
+    options?: {
+      prefix?: string;
+      delimiter?: string;
+      limit?: number;
+      cursor?: string;
+    },
+  ): Promise<BucketListResult>;
+  bucketScan(
+    bucket: string,
+    options: {
+      match: string;
+      prefix?: string;
+      cursor?: string;
+      limit?: number;
+    },
+  ): Promise<BucketScanResult>;
+  bucketHead(bucket: string, key: string): Promise<BucketObjectInfo | null>;
+  bucketCopy(
+    bucket: string,
+    options: { from: string; to: string; overwrite?: boolean },
+  ): Promise<BucketCopyResult>;
+  bucketMove(
+    bucket: string,
+    options: { from: string; to: string; overwrite?: boolean },
+  ): Promise<BucketMoveResult>;
+  bucketDelete(
+    bucket: string,
+    keys: readonly string[],
+  ): Promise<BucketDeleteResult>;
 }
 
 class InfraRpcTargetImpl extends RpcTarget implements InfraRpcApi {
@@ -190,6 +266,71 @@ class InfraRpcTargetImpl extends RpcTarget implements InfraRpcApi {
   backfillIssues(sinceMs?: number): Promise<BackfillIssuesResult> {
     this.#requireOperator();
     return this.#deps.backfillIssues(sinceMs);
+  }
+
+  inspectOrb(q: InspectQuery): Promise<unknown> {
+    this.#requireOperator();
+    return this.#deps.inspectOrb(q);
+  }
+
+  bucketsList(): Promise<BucketDescriptor[]> {
+    this.#requireOperator();
+    return this.#deps.bucketsList();
+  }
+
+  bucketObjects(
+    bucket: string,
+    options?: {
+      prefix?: string;
+      delimiter?: string;
+      limit?: number;
+      cursor?: string;
+    },
+  ): Promise<BucketListResult> {
+    this.#requireOperator();
+    return this.#deps.bucketObjects(bucket, options);
+  }
+
+  bucketScan(
+    bucket: string,
+    options: {
+      match: string;
+      prefix?: string;
+      cursor?: string;
+      limit?: number;
+    },
+  ): Promise<BucketScanResult> {
+    this.#requireOperator();
+    return this.#deps.bucketScan(bucket, options);
+  }
+
+  bucketHead(bucket: string, key: string): Promise<BucketObjectInfo | null> {
+    this.#requireOperator();
+    return this.#deps.bucketHead(bucket, key);
+  }
+
+  bucketCopy(
+    bucket: string,
+    options: { from: string; to: string; overwrite?: boolean },
+  ): Promise<BucketCopyResult> {
+    this.#requireOperator();
+    return this.#deps.bucketCopy(bucket, options);
+  }
+
+  bucketMove(
+    bucket: string,
+    options: { from: string; to: string; overwrite?: boolean },
+  ): Promise<BucketMoveResult> {
+    this.#requireOperator();
+    return this.#deps.bucketMove(bucket, options);
+  }
+
+  bucketDelete(
+    bucket: string,
+    keys: readonly string[],
+  ): Promise<BucketDeleteResult> {
+    this.#requireOperator();
+    return this.#deps.bucketDelete(bucket, keys);
   }
 }
 

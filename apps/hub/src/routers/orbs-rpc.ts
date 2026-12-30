@@ -8,14 +8,38 @@ import {
   type OrbManifest,
 } from "@harrhy/orbit";
 import {
+  BucketAccessError,
+  copyBucketObject,
+  deleteBucketObjects,
+  headBucketObject,
+  listBucketObjects,
+  moveBucketObject,
+  scanBucketObjects,
+  type BucketCopyResult,
+  type BucketDeleteResult,
+  type BucketDescriptor,
+  type BucketLike,
+  type BucketListResult,
+  type BucketMoveResult,
+  type BucketObjectInfo,
+  type BucketScanResult,
+} from "@harrhy/orbit/buckets";
+import {
   evalOrbsScript,
   renderOrbsDts,
   type OrbEvalOptions,
   type OrbEvalResult,
   type OrbEvalTarget,
 } from "@harrhy/orbit/eval";
-import type { InspectQuery } from "@harrhy/orbit/inspect";
+import {
+  redactSqlLiterals,
+  type InspectQuery,
+  type SqlInspectResult,
+} from "@harrhy/orbit/inspect";
+import { HUB_BUCKETS } from "../buckets.gen.ts";
 import type { HubContext } from "../context.ts";
+import { createPlowColdBucket, type HubEnv } from "../env.ts";
+import { runHubOrbOperationLog } from "../logging.ts";
 import { getSluggersDirectoryOrbStub } from "../orb-bindings.gen.ts";
 import { ORB_CATALOG, type OrbCatalogEntry } from "@harrhy/spec/catalog";
 import { PLOW_SOURCES } from "../plow/sources.ts";
@@ -274,18 +298,113 @@ export async function buildHubOrbEvalTargets(
   return built.filter((t): t is OrbEvalTarget => t !== null);
 }
 
+const BUCKET_ALIASES: Record<string, readonly string[]> = {
+  "andrew-media": ["harrhy-media-andrew"],
+  "luke-media": ["harrhy-media-luke"],
+};
+
+export function listHubBuckets(env: HubEnv): BucketDescriptor[] {
+  const envMap = env as unknown as Record<string, unknown>;
+  const out: BucketDescriptor[] = HUB_BUCKETS.map((spec) => ({
+    bucketName: spec.bucketName,
+    binding: spec.binding,
+    tier: spec.tier,
+    nodeId: spec.nodeId,
+    worker: "hub",
+    bound: Boolean(envMap[spec.binding]),
+    aliases: BUCKET_ALIASES[spec.bucketName],
+  }));
+  const coldPlow = createPlowColdBucket(env);
+  if (coldPlow) {
+    out.push({
+      bucketName: "harrhy-plow-cold",
+      binding: "PLOW_COLD_BUCKET",
+      tier: "remote",
+      nodeId: "r2:plow_archives",
+      worker: "hub",
+      bound: true,
+    });
+  }
+  return out;
+}
+
+export function resolveHubBucket(
+  env: HubEnv,
+  bucketRef: string,
+): { descriptor: BucketDescriptor; bucket: BucketLike } {
+  const needle = bucketRef.trim().toLowerCase();
+  if (!needle) {
+    throw new BucketAccessError(400, "Bucket name is required");
+  }
+  if (needle === "harrhy-plow-cold" || needle === "plow_cold_bucket") {
+    const cold = createPlowColdBucket(env);
+    if (!cold) {
+      throw new BucketAccessError(404, `Bucket not configured: ${bucketRef}`);
+    }
+    return {
+      descriptor: {
+        bucketName: "harrhy-plow-cold",
+        binding: "PLOW_COLD_BUCKET",
+        tier: "remote",
+        nodeId: "r2:plow_archives",
+        worker: "hub",
+        bound: true,
+      },
+      bucket: cold as unknown as BucketLike,
+    };
+  }
+
+  const envMap = env as unknown as Record<string, unknown>;
+  for (const spec of HUB_BUCKETS) {
+    const aliases = BUCKET_ALIASES[spec.bucketName] ?? [];
+    if (
+      spec.bucketName.toLowerCase() === needle ||
+      spec.binding.toLowerCase() === needle ||
+      aliases.some((a) => a.toLowerCase() === needle)
+    ) {
+      const bound = envMap[spec.binding] as BucketLike | undefined;
+      if (!bound) {
+        throw new BucketAccessError(
+          503,
+          `Bucket '${spec.bucketName}' (${spec.binding}) is not bound on this host`,
+        );
+      }
+      return {
+        descriptor: {
+          bucketName: spec.bucketName,
+          binding: spec.binding,
+          tier: spec.tier,
+          nodeId: spec.nodeId,
+          worker: "hub",
+          bound: true,
+          aliases: BUCKET_ALIASES[spec.bucketName],
+        },
+        bucket: bound,
+      };
+    }
+  }
+  throw new BucketAccessError(404, `Unknown hub bucket: ${bucketRef}`);
+}
+
 /**
  * Cap'n Web RPC target for operator-authenticated Hub Orb inspection, direct
- * operation calls, `.d.ts` type discovery, and sandboxed Psychoscript eval.
+ * operation calls, bucket management, `.d.ts` type discovery, and sandboxed
+ * Psychoscript eval.
  */
 export class HubOrbsRpcTarget extends RpcTarget {
   readonly #hub: HubContext;
   readonly #principal: OrbInvokePrincipal;
+  readonly #waitUntil?: (promise: Promise<unknown>) => void;
 
-  constructor(hub: HubContext, principal: OrbInvokePrincipal) {
+  constructor(
+    hub: HubContext,
+    principal: OrbInvokePrincipal,
+    waitUntil?: (promise: Promise<unknown>) => void,
+  ) {
     super();
     this.#hub = hub;
     this.#principal = principal;
+    this.#waitUntil = waitUntil;
   }
 
   async list(): Promise<HubOrbListItem[]> {
@@ -336,7 +455,135 @@ export class HubOrbsRpcTarget extends RpcTarget {
     }
     const stub = stubFor(entry, canonical, this.#hub.env);
     if (!stub) throw new Error(`No binding for orb "${orbRef}"`);
+
+    if (query.kind === "sql") {
+      return await runHubOrbOperationLog(
+        this.#hub.env,
+        this.#waitUntil,
+        {
+          orb: entry.nodeId as Parameters<
+            typeof runHubOrbOperationLog
+          >[2]["orb"],
+          op: "inspect.sql",
+          "actor.did": this.#principal.did,
+          "orb.instance": canonical,
+          "sql.write": query.allowWrite === true,
+          "sql.dry_run": query.dryRun === true,
+          "sql.template": redactSqlLiterals(query.sql),
+        },
+        async (log) => {
+          const result = (await stub.inspect(query)) as SqlInspectResult;
+          log.set({
+            "sql.rows_read": result.rowsRead,
+            "sql.rows_written": result.rowsWritten,
+            "sql.truncated": result.truncated,
+          });
+          return result;
+        },
+      );
+    }
+
     return await stub.inspect(query);
+  }
+
+  async bucketsList(): Promise<BucketDescriptor[]> {
+    return listHubBuckets(this.#hub.env);
+  }
+
+  async bucketObjects(
+    bucketRef: string,
+    options?: {
+      prefix?: string;
+      delimiter?: string;
+      limit?: number;
+      cursor?: string;
+    },
+  ): Promise<BucketListResult> {
+    const { descriptor, bucket } = resolveHubBucket(this.#hub.env, bucketRef);
+    return await listBucketObjects(bucket, descriptor.bucketName, options);
+  }
+
+  async bucketScan(
+    bucketRef: string,
+    options: {
+      match: string;
+      prefix?: string;
+      cursor?: string;
+      limit?: number;
+    },
+  ): Promise<BucketScanResult> {
+    const { descriptor, bucket } = resolveHubBucket(this.#hub.env, bucketRef);
+    return await scanBucketObjects(bucket, descriptor.bucketName, options);
+  }
+
+  async bucketHead(
+    bucketRef: string,
+    key: string,
+  ): Promise<BucketObjectInfo | null> {
+    const { bucket } = resolveHubBucket(this.#hub.env, bucketRef);
+    return await headBucketObject(bucket, key);
+  }
+
+  async bucketCopy(
+    bucketRef: string,
+    options: { from: string; to: string; overwrite?: boolean },
+  ): Promise<BucketCopyResult> {
+    const { descriptor, bucket } = resolveHubBucket(this.#hub.env, bucketRef);
+    return await runHubOrbOperationLog(
+      this.#hub.env,
+      this.#waitUntil,
+      {
+        orb: "do:SiteOrbObject",
+        op: "bucket.copy",
+        "actor.did": this.#principal.did,
+        "bucket.name": descriptor.bucketName,
+        "bucket.from": options.from,
+        "bucket.to": options.to,
+      },
+      async () =>
+        await copyBucketObject(bucket, descriptor.bucketName, options),
+    );
+  }
+
+  async bucketMove(
+    bucketRef: string,
+    options: { from: string; to: string; overwrite?: boolean },
+  ): Promise<BucketMoveResult> {
+    const { descriptor, bucket } = resolveHubBucket(this.#hub.env, bucketRef);
+    return await runHubOrbOperationLog(
+      this.#hub.env,
+      this.#waitUntil,
+      {
+        orb: "do:SiteOrbObject",
+        op: "bucket.move",
+        "actor.did": this.#principal.did,
+        "bucket.name": descriptor.bucketName,
+        "bucket.from": options.from,
+        "bucket.to": options.to,
+      },
+      async () =>
+        await moveBucketObject(bucket, descriptor.bucketName, options),
+    );
+  }
+
+  async bucketDelete(
+    bucketRef: string,
+    keys: readonly string[],
+  ): Promise<BucketDeleteResult> {
+    const { descriptor, bucket } = resolveHubBucket(this.#hub.env, bucketRef);
+    return await runHubOrbOperationLog(
+      this.#hub.env,
+      this.#waitUntil,
+      {
+        orb: "do:SiteOrbObject",
+        op: "bucket.delete",
+        "actor.did": this.#principal.did,
+        "bucket.name": descriptor.bucketName,
+        "bucket.count": keys.length,
+      },
+      async () =>
+        await deleteBucketObjects(bucket, descriptor.bucketName, keys),
+    );
   }
 
   async call(
@@ -392,9 +639,60 @@ export class HubOrbsRpcTarget extends RpcTarget {
 
   async eval(code: string, options?: OrbEvalOptions): Promise<OrbEvalResult> {
     const targets = await buildHubOrbEvalTargets(this.#hub, this.#principal);
+    const allowWrite = options?.allowWrite === true;
+    const bucketsGlobal = {
+      list: () => this.bucketsList(),
+      ls: (
+        bucket: string,
+        opts?: {
+          prefix?: string;
+          delimiter?: string;
+          limit?: number;
+          cursor?: string;
+        },
+      ) => this.bucketObjects(bucket, opts),
+      scan: (
+        bucket: string,
+        opts: {
+          match: string;
+          prefix?: string;
+          cursor?: string;
+          limit?: number;
+        },
+      ) => this.bucketScan(bucket, opts),
+      head: (bucket: string, key: string) => this.bucketHead(bucket, key),
+      copy: (
+        bucket: string,
+        opts: { from: string; to: string; overwrite?: boolean },
+      ) => {
+        if (!allowWrite) {
+          throw new Error("buckets.copy requires --write");
+        }
+        return this.bucketCopy(bucket, opts);
+      },
+      move: (
+        bucket: string,
+        opts: { from: string; to: string; overwrite?: boolean },
+      ) => {
+        if (!allowWrite) {
+          throw new Error("buckets.move requires --write");
+        }
+        return this.bucketMove(bucket, opts);
+      },
+      delete: (bucket: string, keys: readonly string[]) => {
+        if (!allowWrite) {
+          throw new Error("buckets.delete requires --write");
+        }
+        return this.bucketDelete(bucket, keys);
+      },
+    };
     const effectiveOptions: OrbEvalOptions = {
       ...options,
       maxOrbCalls: options?.maxOrbCalls ?? DEFAULT_RPC_EVAL_MAX_ORB_CALLS,
+      extraGlobals: {
+        ...(options?.extraGlobals ?? {}),
+        buckets: bucketsGlobal,
+      },
     };
     return await evalOrbsScript(code, targets, effectiveOptions);
   }
@@ -404,6 +702,10 @@ export function handleOrbsRpc(
   request: Request,
   hub: HubContext,
   principal: OrbInvokePrincipal,
+  waitUntil?: (promise: Promise<unknown>) => void,
 ): Promise<Response> {
-  return newHttpBatchRpcResponse(request, new HubOrbsRpcTarget(hub, principal));
+  return newHttpBatchRpcResponse(
+    request,
+    new HubOrbsRpcTarget(hub, principal, waitUntil),
+  );
 }

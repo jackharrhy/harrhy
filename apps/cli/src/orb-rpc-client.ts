@@ -1,6 +1,16 @@
+import type {
+  BucketCopyResult,
+  BucketDeleteResult,
+  BucketDescriptor,
+  BucketListResult,
+  BucketMoveResult,
+  BucketObjectInfo,
+  BucketScanResult,
+} from "@harrhy/orbit/buckets";
 import { newHttpBatchRpcSession, type RpcStub } from "capnweb";
 import {
   getAuthUrl,
+  getInfraUrl,
   getSessionToken,
   type HarrhyAuthConfig,
 } from "./config.ts";
@@ -50,6 +60,38 @@ export interface HubOrbsRpcApi {
     instance: string | undefined,
     query: unknown,
   ): Promise<unknown>;
+  bucketsList(): Promise<BucketDescriptor[]>;
+  bucketObjects(
+    bucket: string,
+    options?: {
+      prefix?: string;
+      delimiter?: string;
+      limit?: number;
+      cursor?: string;
+    },
+  ): Promise<BucketListResult>;
+  bucketScan(
+    bucket: string,
+    options: {
+      match: string;
+      prefix?: string;
+      cursor?: string;
+      limit?: number;
+    },
+  ): Promise<BucketScanResult>;
+  bucketHead(bucket: string, key: string): Promise<BucketObjectInfo | null>;
+  bucketCopy(
+    bucket: string,
+    options: { from: string; to: string; overwrite?: boolean },
+  ): Promise<BucketCopyResult>;
+  bucketMove(
+    bucket: string,
+    options: { from: string; to: string; overwrite?: boolean },
+  ): Promise<BucketMoveResult>;
+  bucketDelete(
+    bucket: string,
+    keys: readonly string[],
+  ): Promise<BucketDeleteResult>;
   call(
     orbRef: string,
     op: string,
@@ -58,6 +100,42 @@ export interface HubOrbsRpcApi {
   ): Promise<unknown>;
   types(filterOrbs?: readonly string[]): Promise<string>;
   eval(code: string, options?: HubOrbEvalOptions): Promise<HubOrbEvalResult>;
+}
+
+export interface InfraOperatorRpcApi {
+  inspectOrb(query: unknown): Promise<unknown>;
+  bucketsList(): Promise<BucketDescriptor[]>;
+  bucketObjects(
+    bucket: string,
+    options?: {
+      prefix?: string;
+      delimiter?: string;
+      limit?: number;
+      cursor?: string;
+    },
+  ): Promise<BucketListResult>;
+  bucketScan(
+    bucket: string,
+    options: {
+      match: string;
+      prefix?: string;
+      cursor?: string;
+      limit?: number;
+    },
+  ): Promise<BucketScanResult>;
+  bucketHead(bucket: string, key: string): Promise<BucketObjectInfo | null>;
+  bucketCopy(
+    bucket: string,
+    options: { from: string; to: string; overwrite?: boolean },
+  ): Promise<BucketCopyResult>;
+  bucketMove(
+    bucket: string,
+    options: { from: string; to: string; overwrite?: boolean },
+  ): Promise<BucketMoveResult>;
+  bucketDelete(
+    bucket: string,
+    keys: readonly string[],
+  ): Promise<BucketDeleteResult>;
 }
 
 /**
@@ -81,6 +159,34 @@ export async function withHubOrbsRpc<T>(
     },
   });
   const rpc = newHttpBatchRpcSession<HubOrbsRpcApi>(request);
+  try {
+    return await fn(rpc);
+  } finally {
+    const disposable = rpc as unknown as { [Symbol.dispose]?: () => void };
+    disposable[Symbol.dispose]?.();
+  }
+}
+
+/**
+ * Runs a callback against a Cap'n Web HTTP batch RPC session on
+ * `infra.harrhy.xyz/rpc` for InfraOrb SQL & TELEMETRY_BUCKET management.
+ */
+export async function withInfraOperatorRpc<T>(
+  cfg: HarrhyAuthConfig,
+  fn: (rpc: RpcStub<InfraOperatorRpcApi>) => Promise<T>,
+): Promise<T> {
+  const token = getSessionToken(cfg);
+  if (!token) {
+    throw new Error("Not signed in. Run `harrhy login` first.");
+  }
+  const url = `${getInfraUrl(cfg)}/rpc`;
+  const request = new Request(url, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+    },
+  });
+  const rpc = newHttpBatchRpcSession<InfraOperatorRpcApi>(request);
   try {
     return await fn(rpc);
   } finally {

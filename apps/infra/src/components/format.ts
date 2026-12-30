@@ -5,6 +5,7 @@ export type TelemetryViewId =
   | "host"
   | "dns"
   | "cloud"
+  | "buckets"
   | "stream"
   | "analytics"
   | "budget";

@@ -8,6 +8,7 @@ import {
   inspectStorage,
   type InspectQuery,
   type OrbSummary,
+  type SqlInspectResult,
   type TableRows,
 } from "@harrhy/orbit/inspect";
 import type { AnomalyBandsSnapshot } from "./anomalies.ts";
@@ -146,7 +147,9 @@ export class InfraOrbObject extends DurableObject<TelemetryEnv> {
     return this.store.getTopology(params);
   }
 
-  async inspect(q: InspectQuery): Promise<OrbSummary | TableRows> {
+  async inspect(
+    q: InspectQuery,
+  ): Promise<OrbSummary | TableRows | SqlInspectResult> {
     return inspectStorage(this.ctx, q);
   }
 

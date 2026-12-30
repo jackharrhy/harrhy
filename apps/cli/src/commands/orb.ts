@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import type { ScalarParam, SqlInspectResult } from "@harrhy/orbit/inspect";
 import { formatBytes } from "@harrhy/orbit/std";
 import {
   getAuthUrl,
@@ -7,6 +8,7 @@ import {
   type HarrhyAuthConfig,
 } from "../config.ts";
 import { truncate, wantsJson } from "../format.ts";
+import { withHubOrbsRpc, withInfraOperatorRpc } from "../orb-rpc-client.ts";
 import { ORB_CATALOG, type OrbCatalogEntry } from "@harrhy/spec/catalog";
 
 export interface OrbIo {
@@ -72,6 +74,7 @@ const USAGE = `Usage: harrhy orb <command> [options]
 Commands:
   list    [--json]                                                    List all Orbs and instances
   inspect <orb> [instance] [table] [--offset N] [--limit N] [--json]  Inspect Orb SQLite/KV summary or table rows
+  sql     <orb> "<query>" [--instance I] [--param V...] [--limit N] [--write] [--dry-run] [--json]
   ops     <orb> [--instance <inst>] [--json]                          List callable operations & JSON Schema flags
   call    <orb> <op> [--instance <inst>] [--input '<json>' | --flags] Invoke an Orb operation
 
@@ -1186,6 +1189,142 @@ export async function runOrb(
       ),
     );
     return 0;
+  }
+
+  if (sub === "sql") {
+    let values: {
+      instance?: string;
+      param?: string[];
+      limit?: string;
+      write: boolean;
+      "dry-run": boolean;
+      json: boolean;
+      help: boolean;
+    };
+    let positionals: string[];
+    try {
+      const parsed = parseArgs({
+        args: rest,
+        allowPositionals: true,
+        options: {
+          instance: { type: "string", short: "i" },
+          param: { type: "string", short: "p", multiple: true },
+          limit: { type: "string", short: "l" },
+          write: { type: "boolean", default: false },
+          "dry-run": { type: "boolean", default: false },
+          json: { type: "boolean", default: false },
+          help: { type: "boolean", short: "h", default: false },
+        },
+      });
+      values = parsed.values;
+      positionals = parsed.positionals;
+    } catch (err) {
+      io.stderr(
+        `${err instanceof Error ? err.message : String(err)}\n\n${USAGE}`,
+      );
+      return 2;
+    }
+
+    if (values.help || positionals.length < 2) {
+      io.stderr(
+        'Usage: harrhy orb sql <orb> "<query>" [--instance <inst>] [--param <v>...] [--limit N] [--write] [--dry-run] [--json]\n',
+      );
+      return values.help ? 0 : 2;
+    }
+
+    const [orbInput, querySql] = positionals;
+    const params: ScalarParam[] = (values.param ?? []).map((raw) => {
+      if (raw === "null") return null;
+      if (raw === "true") return true;
+      if (raw === "false") return false;
+      if (/^-?\d+(\.\d+)?$/.test(raw)) return Number(raw);
+      return raw;
+    });
+    const limit = values.limit ? Number(values.limit) : undefined;
+    const query = {
+      kind: "sql" as const,
+      sql: querySql!,
+      params: params.length > 0 ? params : undefined,
+      limit: Number.isFinite(limit) ? limit : undefined,
+      allowWrite: values.write || values["dry-run"],
+      dryRun: values["dry-run"],
+    };
+
+    const lowerOrb = orbInput!.trim().toLowerCase();
+    const isInfraTarget =
+      lowerOrb === "infra" ||
+      lowerOrb === "do:infraorbobject" ||
+      lowerOrb === "infraorbobject" ||
+      lowerOrb === "telemetry";
+
+    try {
+      let result: SqlInspectResult;
+      if (isInfraTarget) {
+        result = (await withInfraOperatorRpc(cfg, (rpc) =>
+          rpc.inspectOrb(query),
+        )) as SqlInspectResult;
+      } else {
+        const target = await resolveOrbTarget(
+          cfg,
+          io,
+          orbInput!,
+          values.instance,
+        );
+        if ("exitCode" in target) return target.exitCode;
+        result = (await withHubOrbsRpc(cfg, (rpc) =>
+          rpc.inspect(target.nodeId, target.instance, query),
+        )) as SqlInspectResult;
+      }
+
+      if (wantsJson(values.json)) {
+        io.stdout(`${JSON.stringify(result, null, 2)}\n`);
+        return 0;
+      }
+
+      if (result.columns.length > 0) {
+        const widths = result.columns.map((c, idx) =>
+          Math.min(
+            48,
+            Math.max(
+              c.length,
+              ...result.rows.map((r) => String(r[idx] ?? "NULL").length),
+            ),
+          ),
+        );
+        const header = result.columns
+          .map((c, idx) => c.padEnd(widths[idx]!))
+          .join("  ");
+        io.stdout(`${header}\n`);
+        io.stdout(`${widths.map((w) => "-".repeat(w)).join("  ")}\n`);
+        for (const row of result.rows) {
+          const line = row
+            .map((cell, idx) =>
+              truncate(
+                cell === null ? "NULL" : String(cell),
+                widths[idx]!,
+              ).padEnd(widths[idx]!),
+            )
+            .join("  ");
+          io.stdout(`${line}\n`);
+        }
+      }
+      const meta = [
+        `${result.rows.length} row(s)`,
+        result.rowsWritten > 0 ? `${result.rowsWritten} written` : null,
+        result.dryRun ? "DRY RUN (rolled back)" : null,
+        result.truncated ? "truncated" : null,
+        `${result.durationMs}ms`,
+      ]
+        .filter(Boolean)
+        .join(", ");
+      io.stderr(`(${meta})\n`);
+      return 0;
+    } catch (err) {
+      io.stderr(
+        `SQL query failed: ${err instanceof Error ? err.message : String(err)}\n`,
+      );
+      return 1;
+    }
   }
 
   if (sub === "call") {

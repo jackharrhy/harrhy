@@ -120,6 +120,11 @@ export interface RemoteR2Bucket {
   ): Promise<RemoteR2Object | null>;
   delete(keys: string | string[]): Promise<void>;
   list(options?: RemoteR2ListOptions): Promise<RemoteR2Objects>;
+  copy?(
+    fromKey: string,
+    toKey: string,
+    options?: { overwrite?: boolean },
+  ): Promise<RemoteR2Object | null>;
   createMultipartUpload(key: string, options?: unknown): Promise<never>;
   resumeMultipartUpload(key: string, uploadId: string): never;
 }
@@ -1121,12 +1126,51 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
     return parseListV2Xml(xml);
   }
 
+  async function copy(
+    fromKey: string,
+    toKey: string,
+    copyOptions?: { overwrite?: boolean },
+  ): Promise<RemoteR2Object | null> {
+    const srcPath = encodeObjectPath(options.bucket, fromKey);
+    const dstPath = encodeObjectPath(options.bucket, toKey);
+    if (srcPath === dstPath) {
+      throw new Error("RemoteR2 COPY source and destination keys must differ");
+    }
+    if (!copyOptions?.overwrite) {
+      const existing = await head(toKey);
+      if (existing) {
+        return null;
+      }
+    }
+    const headers = new Headers();
+    headers.set("x-amz-copy-source", srcPath);
+    headers.set("x-amz-metadata-directive", "COPY");
+    if (!copyOptions?.overwrite) {
+      headers.set("x-amz-copy-source-if-none-match", "*");
+    }
+    const res = await s3FetchObject("PUT", toKey, { headers });
+    if (res.status === 412) {
+      await res.body?.cancel();
+      return null;
+    }
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new Error(
+        `RemoteR2 COPY ${options.bucket}/${fromKey} -> ${toKey} failed: ${res.status} ${text.slice(0, 200)}`,
+      );
+    }
+    await res.body?.cancel();
+    evictCache(toKey);
+    return head(toKey);
+  }
+
   return {
     head,
     get: get as RemoteR2Bucket["get"],
     put: put as RemoteR2Bucket["put"],
     delete: del,
     list,
+    copy,
     createMultipartUpload() {
       throw new Error("RemoteR2 createMultipartUpload is not implemented");
     },

@@ -3,7 +3,14 @@ import {
   OrbUnknownOperationError,
   OrbValidationError,
 } from "@harrhy/orbit";
+import {
+  BucketAccessError,
+  buildSandboxedObjectHeaders,
+  toObjectInfo,
+  validateBucketKey,
+} from "@harrhy/orbit/buckets";
 import type { HubContext } from "../context.ts";
+import { runHubOrbOperationLog } from "../logging.ts";
 import { resolveOperatorFromBearer } from "./operator.ts";
 import {
   errorMessage,
@@ -13,6 +20,7 @@ import {
   isErrorNamed,
   isMissingRpcMethodError,
   resolveAllowedInstance,
+  resolveHubBucket,
   stubFor,
 } from "./orbs-rpc.ts";
 
@@ -37,6 +45,7 @@ export async function handleOrbsApi(
   request: Request,
   url: URL,
   hub: HubContext,
+  waitUntil?: (promise: Promise<unknown>) => void,
 ): Promise<Response> {
   const auth = await resolveOperatorFromBearer(request, hub);
   if (auth.status === "unauthenticated") {
@@ -52,10 +61,6 @@ export async function handleOrbsApi(
     );
   }
 
-  if (request.method !== "GET" && request.method !== "POST") {
-    return Response.json({ error: "method not allowed" }, { status: 405 });
-  }
-
   let parts: string[];
   try {
     parts = url.pathname
@@ -67,17 +72,83 @@ export async function handleOrbsApi(
     return Response.json({ error: "malformed path" }, { status: 400 });
   }
 
+  // Binary data plane for operator bucket downloads/uploads:
+  //   GET /api/orbs/buckets/:bucket/object?key=...(&inline=1)
+  //   PUT /api/orbs/buckets/:bucket/object?key=...
+  if (parts.length === 3 && parts[0] === "buckets" && parts[2] === "object") {
+    if (request.method !== "GET" && request.method !== "PUT") {
+      return Response.json({ error: "method not allowed" }, { status: 405 });
+    }
+    const rawKey = url.searchParams.get("key") ?? "";
+    try {
+      const { descriptor, bucket } = resolveHubBucket(hub.env, parts[1]!);
+      if (request.method === "GET") {
+        const key = validateBucketKey(rawKey, "read");
+        const obj = await bucket.get(key);
+        if (!obj) {
+          return Response.json({ error: "object not found" }, { status: 404 });
+        }
+        const headers = buildSandboxedObjectHeaders(key, obj, {
+          inline: url.searchParams.get("inline") === "1",
+        });
+        return new Response(obj.body, { status: 200, headers });
+      }
+      const key = validateBucketKey(rawKey, "write");
+      const contentType =
+        request.headers.get("Content-Type")?.trim() ||
+        "application/octet-stream";
+      const putResult = await runHubOrbOperationLog(
+        hub.env,
+        waitUntil,
+        {
+          orb: "do:SiteOrbObject",
+          op: "bucket.put",
+          "actor.did": auth.session.did,
+          "bucket.name": descriptor.bucketName,
+          "bucket.key": key,
+        },
+        async () => {
+          const putObj = await bucket.put(key, request.body, {
+            httpMetadata: { contentType },
+          });
+          if (!putObj) {
+            throw new BucketAccessError(500, "Failed to store object");
+          }
+          return toObjectInfo(putObj);
+        },
+      );
+      return Response.json(putResult, { status: 200 });
+    } catch (error) {
+      if (error instanceof BucketAccessError) {
+        return Response.json(
+          { error: error.message },
+          { status: error.status },
+        );
+      }
+      return Response.json({ error: errorMessage(error) }, { status: 500 });
+    }
+  }
+
+  if (request.method !== "GET" && request.method !== "POST") {
+    return Response.json({ error: "method not allowed" }, { status: 405 });
+  }
+
   const hubOrbs = hubCatalogOrbs();
 
   if (parts.length === 1 && parts[0] === "rpc") {
     if (request.method !== "POST") {
       return Response.json({ error: "method not allowed" }, { status: 405 });
     }
-    return handleOrbsRpc(request, hub, {
-      did: auth.session.did,
-      handle: auth.session.handle,
-      channel: "cli",
-    });
+    return handleOrbsRpc(
+      request,
+      hub,
+      {
+        did: auth.session.did,
+        handle: auth.session.handle,
+        channel: "cli",
+      },
+      waitUntil,
+    );
   }
 
   if (parts.length === 0) {

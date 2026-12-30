@@ -41,7 +41,18 @@
 	request_body @large_upload {
 		max_size 256MB
 	}
-	@default_body not host artbin.harrhy.xyz teacms.harrhy.xyz ref.harrhy.xyz 4orm.harrhy.xyz s3.harrhy.xyz
+	@operator_bucket_put {
+		host auth.harrhy.xyz infra.harrhy.xyz
+		method PUT
+		path /api/orbs/buckets/*/object /api/buckets/*/object
+	}
+	request_body @operator_bucket_put {
+		max_size 256MB
+	}
+	@default_body {
+		not host artbin.harrhy.xyz teacms.harrhy.xyz ref.harrhy.xyz 4orm.harrhy.xyz s3.harrhy.xyz
+		not path /api/orbs/buckets/*/object /api/buckets/*/object
+	}
 	request_body @default_body {
 		max_size 32MB
 	}

@@ -1,4 +1,8 @@
-import type { OrbSummary, TableRows } from "@harrhy/orbit/inspect";
+import type {
+  OrbSummary,
+  SqlInspectResult,
+  TableRows,
+} from "@harrhy/orbit/inspect";
 import type { OrbManifest, OrbOperationDescriptor } from "@harrhy/orbit/rpc";
 import {
   formatBytes,
@@ -8,6 +12,7 @@ import {
 } from "@harrhy/orbit/std";
 import {
   Badge,
+  Button,
   ButtonLink,
   Inline,
   Panel,
@@ -438,10 +443,127 @@ export interface OrbViewProps {
   instance: string | null;
   summary: InspectResult<OrbSummary> | null;
   rows: InspectResult<TableRows> | null;
+  sqlQuery?: string | null;
+  sqlResult?: InspectResult<SqlInspectResult> | null;
   ops?: InspectResult<OrbManifest> | null;
   selectedTable: string | null;
   events: TelemetryEventRow[];
   windowId: string;
+}
+
+const sqlTextareaStyles = css({
+  width: "100%",
+  minHeight: "4.5rem",
+  padding: "0.55rem 0.7rem",
+  fontFamily: tokens.font.mono,
+  fontSize: "0.78rem",
+  lineHeight: 1.45,
+  color: tokens.ink,
+  background: tokens.canvas,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: "6px",
+  resize: "vertical",
+  boxSizing: "border-box",
+});
+
+function OrbSqlConsole(
+  handle: Handle<{
+    entry: OrbCatalogEntry;
+    instance: string;
+    sqlQuery: string | null;
+    sqlResult: InspectResult<SqlInspectResult> | null;
+  }>,
+) {
+  return () => {
+    const { entry, instance, sqlQuery, sqlResult } = handle.props;
+    if (entry.nodeId === "do:AuthStoreOrbObject") return null;
+    return (
+      <Panel>
+        <Stack mix={css({ gap: "0.6rem" })}>
+          <Inline
+            mix={css({ justifyContent: "space-between", flexWrap: "wrap" })}
+          >
+            <Inline mix={css({ gap: "0.5rem" })}>
+              <strong>SQL Console</strong>
+              <Badge>Read-only</Badge>
+            </Inline>
+            <Text tone="muted">
+              Use `harrhy orb sql --write` in the CLI for mutations.
+            </Text>
+          </Inline>
+          <form
+            method="get"
+            action={`/orbs/${encodeURIComponent(entry.nodeId)}`}
+          >
+            <input type="hidden" name="instance" value={instance} />
+            <Stack mix={css({ gap: "0.5rem" })}>
+              <textarea
+                name="sql"
+                mix={sqlTextareaStyles}
+                placeholder="SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+                value={sqlQuery ?? ""}
+              />
+              <Inline
+                mix={css({ justifyContent: "space-between", flexWrap: "wrap" })}
+              >
+                <Inline mix={css({ gap: "0.5rem" })}>
+                  <Button type="submit" variant="primary">
+                    Run query
+                  </Button>
+                  {sqlQuery ? (
+                    <ButtonLink variant="quiet" href={orbHref(entry, instance)}>
+                      Clear
+                    </ButtonLink>
+                  ) : null}
+                </Inline>
+                {sqlResult?.ok ? (
+                  <span
+                    mix={css({
+                      fontFamily: tokens.font.mono,
+                      fontSize: "0.72rem",
+                      color: tokens.muted,
+                    })}
+                  >
+                    {`${sqlResult.data.rows.length} row(s)${sqlResult.data.truncated ? " (truncated)" : ""} in ${sqlResult.data.durationMs}ms`}
+                  </span>
+                ) : null}
+              </Inline>
+            </Stack>
+          </form>
+          {sqlResult && !sqlResult.ok ? (
+            <Text tone="muted">{`SQL error: ${sqlResult.error}`}</Text>
+          ) : null}
+          {sqlResult?.ok && sqlResult.data.columns.length > 0 ? (
+            <div mix={scrollStyles}>
+              <table mix={tableStyles}>
+                <thead>
+                  <tr>
+                    {sqlResult.data.columns.map((c) => (
+                      <th key={c}>{c}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {sqlResult.data.rows.map((row, idx) => (
+                    <tr key={idx}>
+                      {row.map((val, cIdx) => {
+                        const text = cellText(val);
+                        return (
+                          <td key={cIdx} mix={cellStyles} title={text}>
+                            {text}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </Stack>
+      </Panel>
+    );
+  };
 }
 
 export function OrbView(handle: Handle<OrbViewProps>) {
@@ -532,6 +654,14 @@ export function OrbView(handle: Handle<OrbViewProps>) {
         )}
         {props.rows && instance && (
           <OrbRows entry={entry} instance={instance} rows={props.rows} />
+        )}
+        {instance && (
+          <OrbSqlConsole
+            entry={entry}
+            instance={instance}
+            sqlQuery={props.sqlQuery ?? null}
+            sqlResult={props.sqlResult ?? null}
+          />
         )}
         <OrbOperations
           entry={entry}
