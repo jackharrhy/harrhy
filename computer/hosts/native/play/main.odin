@@ -22,6 +22,7 @@ import d "../odin/device"
 import "../odin/platform"
 import "../odin/player"
 import "../odin/linked"
+import "../odin/installed"
 import p "../odin/presenter"
 
 DIR :: #config(PLAYER_AOT,"../../../target/migration/wasm/aot") + "/"
@@ -209,7 +210,7 @@ run :: proc(o: Options) -> string {
 	exe, location_error := os.get_executable_directory(context.allocator)
 	if location_error != nil { return "cannot locate player bundle" }
 	defer delete(exe)
-	resources := computer.resources()
+	resources := installed.resources()
 	// A site release keeps its executables private and shares the public pack.
 	if os.exists(fmt.tprintf("%s/../release.kv3",exe)) && !os.exists(fmt.tprintf("%s/play/game.pack",resources)) {
 		resources = fmt.tprintf("%s/..",exe)
