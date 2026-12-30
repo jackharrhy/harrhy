@@ -21,10 +21,42 @@ cable :: proc(b:v.Canvas,a,d:[2]f32,ink:u32,weight:f32=2,bend:f32=0) {
     }
 }
 
+// A source fixed to the bezel can be several rows from its destination.
+// Keep the vertical run in the gutter and the unplug target on a clear span.
+bezel_run :: proc(index:u32,x0,y0,x1,y1:f32,bar:f32) -> (f32,bool) {
+    if index>=wire_count || x1-x0<84 || world_count==0 {return 0,false}
+    edge:=wires[index]
+    if world_socket(edge.from_port)==nil {return 0,false}
+    above,below:=f32(vp_h),bar
+    blocked,landing:=false,true
+    for p in z_order {
+        w:=&wins[p]
+        if p==edge.from_port || p==edge.to_port || !w.used || !w.visible ||
+           w.card_x+w.card_w<=x0 || w.card_x>=x1 || project_hidden(p) {continue}
+        top,bottom:=w.card_y-18,w.card_y+w.card_h+18
+        if top<max(y0,y1) && bottom>min(y0,y1) {blocked=true}
+        if top<y1 && bottom>y1 {landing=false}
+        above,below=min(above,top),max(below,bottom)
+    }
+    if !blocked {return 0,false}
+    if landing {return y1,true}
+    if above>=bar+10 && (below>f32(vp_h)-10 || y0+y1<=above+below) {return above,true}
+    if below<=f32(vp_h)-10 {return below,true}
+    return 0,false
+}
+
 draw_wire :: proc(b: v.Canvas, t: ^v.Theme, disc: u32, x0,y0,x1,y1: f32, label: string, index: u32, colour:u32=0, weight:f32=2, bend:f32=0) {
     copper := colour==0 ? t.wire_copper : colour
     cx, cy := (x0+x1)*0.5, (y0+y1)*0.5
-    if x1>=x0+12 {
+    if lane,route:=bezel_run(index,x0,y0,x1,y1,f32(t.bar_h));route {
+        // Separate rising and falling leads when two lenses share an edge.
+        reach:=min((x1-x0)*0.24,44 if lane<y0 else f32(24))
+        left,right:=x0+reach,x1-(24 if lane!=y1 else f32(0))
+        cable(b,{x0,y0},{left,lane},copper,weight)
+        v.segment(b,left,lane,right,lane,weight,copper)
+        if lane!=y1 {cable(b,{right,lane},{x1,y1},copper,weight)}
+        cx,cy=(left+right)*0.5,lane
+    } else if x1>=x0+12 {
         cable(b,{x0,y0},{x1,y1},copper,weight,bend)
     } else {
         if index<wire_count {
