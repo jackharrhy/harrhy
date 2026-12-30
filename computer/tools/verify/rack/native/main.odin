@@ -48,10 +48,10 @@ main :: proc() {
     switch profile {
     case "linked","control":
         for _,src in pool.sources {
-            if _,ok:=trusted[assets.digest(src.code)];!ok {panic("rebuild the trusted benchmark")}
+            if !processors.available(src.code) {panic("rebuild the trusted benchmark")}
         }
         if profile=="linked" {
-            loader={uintptr(&pool),linked_open,linked_process,linked_close}
+            for port in pool.sources {pool.native[port]=true}
         } else {
             prepare_images(&pool,3,true,false)
         }
@@ -62,9 +62,9 @@ main :: proc() {
     case: panic("unknown profile")
     }
     if len(os.args)>2 {
-        assert(os.args[2]=="paced" || os.args[2]=="buffered")
-        paced(g,loader,64,os.args[2]=="paced")
-        paced(g,loader,256,os.args[2]=="paced")
+        assert(os.args[2]=="paced")
+        paced(g,loader,64)
+        paced(g,loader,256)
         return
     }
     for args in ([3][2]int{{64,1},{256,1},{64,4}}) {
@@ -90,6 +90,7 @@ measure :: proc(pool:^processors.Pool,g:Graph,count,layers:int,loader:chip.Loade
             n.key+=shift
             if n.source!=0 { n.source+=shift }
             pool.sources[n.port]=pool.sources[x.port]
+            pool.native[n.port]=pool.native[x.port]
             append(&nodes,n)
         }
         for x in slice.reinterpret([]chip.Cable,g.links) {

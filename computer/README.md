@@ -30,6 +30,26 @@ code and the Wasm module are built separately. Cached AOT images are local
 build products. For subsequent builds use `target/computer native OUTPUT PROJECT`
 after regenerating tools if compiler or firmware inputs changed.
 
+## Trusted desktop cartridges
+
+`node build.ts desktop` produces the portable catalog and host-native builds of
+Stitch, Adder, Displays, Finish and the rack instruments. Add reviewed source
+directories to the desktop build, never to a saved patch or network message.
+The optional starter uses locally generated sources from the supported template.
+A trusted native cart can do anything the player process can do.
+
+The installer pairs an exact portable cart SHA-256 with a local library digest.
+Top-level programs and standalone Stitch panes use the same loader. A second
+instance gets separate library globals. A missing or mismatched library falls
+back to WasmEdge AOT. A compiled DSP factory also requires its own exact module
+digest and an admitted parent cart. Rebuild the desktop after changing native
+code. Keep the installation and receipts writable only by trusted users.
+
+The browser always uses Wasm. To compare the portable desktop on a native
+host, put `executor = "wasm"` in the boot KV3. This applies to Stitch and
+its children. Use `node tools/verify/rack/trust.ts` to exercise native,
+mixed and fully portable startup in an isolated copy of the build.
+
 ## Stitch audio racks
 
 The desktop build includes Sweep, Delay, Oscilloscope and Speakers. Each
@@ -68,16 +88,18 @@ The browser keeps named profiles in local storage for that origin.
 With the starter built and Chrome installed, run the following from
 `computer/`. The first test rewires a cable, reloads Chrome and compares the
 native player's saved document. The second records inputs and audio for
-the native benchmark. The final command uses the macOS linker.
+the native benchmark. The following steps build and compare both loaders.
 
 ```sh
 node tools/verify/rack/roundtrip.mjs
 node tools/verify/rack/browser.mjs target/desktop/play --vcv --matched
-env COMPUTER_AUDIO_LANES=3 odin run tools/verify/rack/native -o:speed -vet -strict-style -out:target/rack/bench -extra-linker-flags:"-fuse-ld=/usr/bin/ld -L$PWD/target/migration/wasm/lib -Wl,-rpath,$PWD/target/migration/wasm/lib"
+node tools/verify/rack/build-native.ts
+target/rack/compare linked
+target/rack/compare production
 ```
 
-For linked cartridge experiments, see the [native execution study](tools/verify/rack/README.md)
-for the matched benchmarks, ring tests and trust boundary.
+See the [native execution study](tools/verify/rack/README.md) for timing,
+live edits, voice retention and the trust boundary.
 
 ## Game contract
 

@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 // Keep the real 15-pane Canvas and its audio callback running. Duplicate
 // only the admitted DSP nodes and their wires, as in stitch_rack_limits.
 export async function sweep(page) {
-  await page.keyboard.press("a");
-  await page.waitForFunction(() => window.stats?.lanes > 1);
+  // Keep the activation key down through the first mixer response.
+  await page.keyboard.down("a");
+  await page.waitForFunction(() => window.level?.() > 0.001 && window.stats?.read > 0, null, {polling: 25});
+  assert.ok((await page.evaluate(() => window.stats.lanes)) > 1, "expected parallel audio");
+  await page.keyboard.up("a");
   await page.keyboard.press("m");
   await page.waitForFunction(
     () =>

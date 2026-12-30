@@ -32,7 +32,8 @@ run(driver, "sdk", "target/sdk");
 if (job !== "tools") {
   run(driver, "firmware", "hosts/web");
   const rack = ["sweep", "delay", "oscilloscope", "speakers"];
-  const apps = ["adder", "displays", ...rack];
+  const apps = ["adder", "displays", "finish", ...rack];
+  const sources=apps.map(id=>"carts/"+id);
   if (job === "desktop") {
     node("tools/build/dsp.mjs", ...rack.map(id => "carts/" + id));
     const archive = process.env.COMPUTER_VCV;
@@ -40,6 +41,7 @@ if (job !== "tools") {
       node("tools/verify/rack/vcv/import.mjs", archive);
       const imported: string[] = JSON.parse(readFileSync("target/rack/apps.json", "utf8"));
       apps.push(...imported);
+      sources.push(...imported.map(id=>"target/rack/generated/"+id));
     }
   }
   run(driver, "programs", "hosts/web");
@@ -70,7 +72,10 @@ if (job !== "tools") {
       "core/network/quic",
     ])
       node(dep + "/prepare.mjs");
-    node("hosts/native/computer/build.mjs");
+    node("hosts/native/computer/build.mjs", ...sources);
+    for (const [i,id] of apps.entries()) {
+      node("hosts/native/computer/install.mjs",id,sources[i],"target/desktop/play/apps/"+id+".wasm","sdk/fb_ripple.c");
+    }
     node(
       "hosts/native/computer/install.mjs",
       "stitch",

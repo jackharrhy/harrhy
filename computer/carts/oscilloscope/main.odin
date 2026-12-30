@@ -56,15 +56,18 @@ refresh :: proc(h:fe.Host) {
 }
 press :: proc(at:panel.Point) { panel.select(&p,at,2,p.size.y-102) }
 paint :: proc(b:v.Canvas) {
+    panel.dials(&p,b,[]string{"Zoom","Span"},p.size.y-102)
+    panel.button(&p,b,"Hold","Resume")
     h:=max(0,(p.size.y-176)*0.5)
-    if h>0 {
+    // Share remaining vector instances equally. Preserve the entire time
+    // window and bucket its extrema even on very wide displays.
+    columns:=(int(v.space(b))-2)/2
+    if h>0 && columns>0 {
         for ch in 0..<2 {
             y:=f32(10)+f32(ch)*h
             v.rect(b,10,y+h*0.5,p.size.x-20,1,panel.TRACK)
             v.trace(b,{10,y,p.size.x-20,h-2},trace[:],0,ch,240+int(p.controls.knobs.y)*117,
-                    (0.1+f32(p.controls.knobs.x)*0.014)/max(peak,0.01),panel.INK if ch==0 else panel.HOT)
+                    (0.1+f32(p.controls.knobs.x)*0.014)/max(peak,0.01),panel.INK if ch==0 else panel.HOT,columns)
         }
     }
-    panel.dials(&p,b,[]string{"Zoom","Span"},p.size.y-102)
-    panel.button(&p,b,"Hold","Resume")
 }

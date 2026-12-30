@@ -148,7 +148,7 @@ unit_fill :: proc "c"(user:rawptr,flags:^au.UnitRenderActionFlags,stamp:^au.Time
     dst:=(cast([^]f32)data.mBuffers[0].mData)[:2*int(frames)]
     // A route change can replace the device period. Re-negotiate on
     // the control thread, allowing for the converter's fractional tail.
-    if intrinsics.atomic_load(&out.ring.ready) && abs(int(frames)-out.ring.goal/2)>1 {
+    if intrinsics.atomic_load(&out.ring.ready) && abs(int(frames)-out.ring.device_frames)>1 {
         intrinsics.atomic_store(&out.failed,true)
     }
     drain_device(out,dst,int(frames))
@@ -197,7 +197,7 @@ open_unit :: proc(mixer:^audio.Mixer,probe:^Clock_Probe,period,choice:u32)->^Out
         return nil
     }
     intrinsics.atomic_store(&mixer.device_frames,frames)
-    audio.start_ring(&out.ring,mixer,frames,true)
+    audio.start_ring(&out.ring,mixer,frames)
     if au.OutputUnitStart(handle)!=0 {
         close_unit(out)
         release_output(out)

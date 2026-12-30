@@ -33,9 +33,11 @@ try {
   if(physics) files.push("-DBOX3D_DISABLE_SIMD","-DB3_MAX_WORLDS=1","-Isdk/box3d/include","sdk/box3d/bridge.c",
     ...readdirSync("sdk/box3d/src").filter(x=>x.endsWith(".c")).map(x=>"sdk/box3d/src/"+x))
   const flags=mac?["-dynamiclib","-Wl,-exported_symbol,_fe_link_v1"]:win?["-shared","-fms-runtime-lib=dll","-D_DLL","-D_MT","-lbcrypt"]:["-shared","-fPIC","-Wl,-Bsymbolic,-z,defs","-lm","-lpthread","-ldl"]
-  if(id==="stitch") {
-    if(mac) flags.push("-Wl,-exported_symbol,_fe_cart_checkpoint")
-    if(win) flags.push("-Wl,/EXPORT:fe_cart_checkpoint")
+  const sources=readdirSync(source).filter(x=>x.endsWith(".odin")).map(x=>readFileSync(join(source,x),"utf8")).join("\n")
+  for(const symbol of ["fe_cart_checkpoint","fe_cart_parameter"]) {
+    if(!new RegExp("^"+symbol+"\\s*::","m").test(sources)) continue
+    if(mac) flags.push("-Wl,-exported_symbol,_"+symbol)
+    if(win) flags.push("-Wl,/EXPORT:"+symbol)
   }
   execFileSync("clang",["-O2","-ffp-contract=off","-DNDEBUG","-DFB_CART_PLUGIN","-Isdk",obj,"hosts/native/odin/linked/bridge.c",...files,...flags,"-o",lib],{stdio:"inherit"})
   if(mac) execFileSync("codesign",["--force","--sign","-","--timestamp=none",lib])

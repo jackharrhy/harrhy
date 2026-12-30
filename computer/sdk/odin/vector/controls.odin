@@ -27,10 +27,11 @@ knob :: proc(b:Canvas, center:[2]f32,r,value:f32,ink,track:u32) {
 
 // Draw a channel from a circular history. Bucket extrema retain narrow peaks
 // when many samples are visible in one pixel column.
-trace :: proc(b:Canvas, box:[4]f32, samples:[][2]f32, next,channel,count:int, gain:f32, ink:u32) {
+trace :: proc(b:Canvas, box:[4]f32, samples:[][2]f32, next,channel,count:int, gain:f32, ink:u32, columns:=max(int)) {
     n:=min(count,len(samples))
-    w:=min(int(box[2]),n)
+    w:=min(int(box[2]),n,columns,int(space(b)))
     if w<=0 || box[3]<=0 || channel<0 || channel>1 || next<0 || next>=len(samples) { return }
+    dx:=box[2]/f32(w)
     first:=next+len(samples)-n
     h:=box[3]*0.5
     mid:=box[1]+h
@@ -46,7 +47,7 @@ trace :: proc(b:Canvas, box:[4]f32, samples:[][2]f32, next,channel,count:int, ga
             else if last>hi { hi,last=last,hi }
             else { last=(lo+hi)*0.5 }
         } else { last=(lo+hi)*0.5 }
-        rect(b,box.x+f32(i),mid-hi*h,1,max(1,(hi-lo)*h),ink)
+        rect(b,box.x+f32(i)*dx,mid-hi*h,dx,max(1,(hi-lo)*h),ink)
     }
 }
 

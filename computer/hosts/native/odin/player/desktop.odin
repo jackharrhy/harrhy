@@ -3,6 +3,9 @@
 package player
 
 import "core:strings"
+import "core:dynlib"
+import "../installed"
+import "../processors"
 import "core:fmt"
 import "../instruments"
 import audio "../audio"
@@ -28,7 +31,13 @@ Display :: struct {
 	size: [2]u32,
 }
 
+Parameter :: #type proc "c"(schema,index:u32)->u32
+
 Pane :: struct {
+    program: installed.Program,
+    checkpoint: Checkpoint,
+    parameter: Parameter,
+    native_dsp: bool,
 	guest: ^w.Session,
 	monitor: [dynamic]u32,
 	feeds: []u32,
@@ -68,6 +77,7 @@ stop :: proc(pane: ^Pane) {
 	release(&pane.stream)
 	delete(pane.monitor)
 	if pane.guest!=nil { w.close(pane.guest); free(pane.guest) }
+	installed.release(&pane.program)
 	pane^ = {}
 }
 
@@ -238,13 +248,23 @@ control :: proc(d: ^Desktop, cmd: g.Control, resume:[]byte=nil) {
 		if len(resume)>0 { append(&mounts,w.Mount{"mnt/resume/state.fgs1",resume}) }
 		image.mounts=mounts[:]
 		pane.guest=new(w.Session)
-		pane.guest.compile_guest=true
+		if d.standalone && d.root.guest.linked.init!=nil {
+            pane.program.digest=image.expected
+            installed.authorize(&pane.program,installed.resources(),"auto",app.info.id)
+            if lib:=pane.program.library; lib!=nil {
+                pane.guest.linked=pane.program.executor
+                if fn,ok:=dynlib.symbol_address(lib,"fe_cart_checkpoint"); ok { pane.checkpoint=Checkpoint(fn) }
+                if fn,ok:=dynlib.symbol_address(lib,"fe_cart_parameter"); ok { pane.parameter=Parameter(fn) }
+            }
+        }
+        pane.guest.compile_guest=pane.guest.linked.init==nil
 		if why:=boot(pane.guest,d.display.system,image,slot.size,d.adapter); why != "" {
 			fmt.eprintln("pane",app.info.id,why)
 			eject(d,i,true)
 			return
 		}
 		if len(resume)>0 { delete_key(&pane.guest.files,"mnt/resume/state.fgs1") }
+		if pane.parameter!=nil { pane.native_dsp=processors.available(pane.guest.files["dsp.wasm"]) }
 		viewport(&pane.controls,{slot.size.x,slot.size.y,100})
 		announce(d,i)
 	case .Close:
@@ -260,7 +280,7 @@ forward :: proc(d: ^Desktop, input: session.Input, data: []byte = nil) {
 	event := session.route(&d.slots,input,100)
 	if event.delivery == .Drop { return }
 	pane := &d.panes[event.port]
-	if pane.guest==nil || pane.guest.guest.vm == nil { return }
+	if pane.guest==nil || pane.guest.guest.vm == nil && pane.guest.linked.init==nil { return }
 	c, u := &pane.controls, event.args
 	switch event.delivery {
 	case .Key:
@@ -431,4 +451,10 @@ project :: proc(app: ^Player, cost: u64) -> string {
 	if d.focus > 0 && out.fraction == 0 { release_input(&d.root) }
 	d.focus = out.fraction
 	return step_desktop(d,f64(app.guest.dt)*1000/300,cost)
+}
+
+native_count :: proc(d:^Desktop)->int {
+    count:=0
+    for pane in d.panes { if pane.program.library!=nil { count+=1 } }
+    return count
 }

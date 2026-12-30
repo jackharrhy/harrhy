@@ -42,3 +42,18 @@ publish_without_pcm :: proc(t:^testing.T) {
     testing.expect(t,first==[2]f32{0.25,-0.25})
     testing.expect(t,c.transition==s.FADE-1 && !c.needs_fade)
 }
+
+@(test)
+cable_reorder_keeps_processors :: proc(t:^testing.T) {
+    a,b,replacement:chip.Voice
+    before:=[2]chip.Step{{node={port=4},state=&a},{node={port=7},state=&b}}
+    after:=[2]chip.Step{before[1],before[0]}
+    old:=chip.Schedule{steps=before[:],poly=true}
+    old.index[4]=0
+    old.index[7]=1
+    defer delete(old.index)
+    next:=chip.Schedule{steps=after[:],poly=true}
+    testing.expect(t,chip.same_processors(&old,&next))
+    after[0].state=&replacement
+    testing.expect(t,!chip.same_processors(&old,&next))
+}

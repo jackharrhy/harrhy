@@ -6,6 +6,7 @@ import "../../../../hosts/native/odin/workers"
 import audio "../../../../hosts/native/odin/audio"
 import "core:slice"
 import "core:time"
+import "core:thread"
 import e "../../../../core/wasm/edge"
 import "../../../../hosts/native/odin/processors"
 import "../../../../shared/chip"
@@ -101,7 +102,7 @@ prepare :: proc(raw:rawptr)->int {
     return workers.prepare_realtime(&(cast(^Dispatch)raw).pool)
 }
 
-paced :: proc(g:Graph,loader:chip.Loader,notes:int,periodic:bool) {
+paced :: proc(g:Graph,loader:chip.Loader,notes:int) {
     nodes:=slice.reinterpret([]chip.Node,g.nodes)
     links:=slice.reinterpret([]chip.Cable,g.links)
     original:=links[18]
@@ -126,31 +127,56 @@ paced :: proc(g:Graph,loader:chip.Loader,notes:int,periodic:bool) {
     slice.sort(waits[:])
     fmt.println("requested",notes,"warm voices",c.voices.previous,"lanes",c.voices.lanes,"join p50/p99",waits[64],waits[126])
     r:audio.Render_Ring
-    audio.start_ring(&r,m,128,periodic)
+    audio.start_ring(&r,m,128)
     start:=time.tick_now()
     for !intrinsics.atomic_load(&r.ready) {
         assert(time.tick_since(start)<2*time.Second)
         time.sleep(100*time.Microsecond)
     }
-    under,edits,late:=0,0,0
-    peak:f32
-    start=time.tick_now()
-    period :: time.Second*128/48000
-    for i in 0..<750 {
-        left:=time.Duration(i)*period-time.tick_since(start)
-        if left>0 {time.sleep(left)}
-        if time.tick_since(start)>=time.Duration(i+1)*period {late+=1}
-        if audio.take(&r,pcm[:])<128 {under+=1}
-        audio.notify(&r)
-        for x in pcm {peak=max(peak,abs(x))}
-        if i%30==15 {
-            links[18].output=0 if links[18].output!=0 else original.output
-            assert(chip.bake(c,nodes,links,loader))
-            edits+=1
-        }
+    clock:=Device{ring=&r}
+    consumer:=thread.create(drain,.High,"Test device")
+    consumer.data=&clock
+    thread.start(consumer)
+    edits:=0
+    for i:=15;i<REQUESTS;i+=30 {
+        for intrinsics.atomic_load(&clock.reads)<=i {time.sleep(time.Millisecond)}
+        links[18].output=0 if links[18].output!=0 else original.output
+        assert(chip.bake(c,nodes,links,loader))
+        edits+=1
     }
-    reserve:=r.goal/2
+    thread.destroy(consumer)
+    reserve:=intrinsics.atomic_load(&r.goal)/2
     audio.stop_ring(&r)
-    assert(peak>0)
-    fmt.println("reserve frames",reserve,"edits",edits,"short reads",under,"of 750, scheduler late",late,"voices",c.voices.previous,"stolen",c.voices.stolen,"peak",peak)
+    assert(clock.peak>0)
+    fmt.println("reserve frames",reserve,"edits",edits,"short reads",clock.short,"of",REQUESTS,"scheduler late",clock.late,"voices",c.voices.previous,"stolen",c.voices.stolen,"peak",clock.peak)
+}
+
+// Match production ownership. A slow graph edit must never block the
+// simulated device, and the callback must not do work on behalf of the editor.
+REQUESTS :: 750
+Device :: struct {
+    ring:^audio.Render_Ring,
+    reads,short,late:int,
+    peak:f32,
+}
+
+drain :: proc(t:^thread.Thread) {
+    device:=cast(^Device)t.data
+    pcm:[256]f32
+    start:=time.tick_now()
+    period :: time.Second*128/48000
+    for i in 0..<REQUESTS {
+        due:=time.Duration(i)*period
+        when ODIN_OS==.Windows {
+            // Avoid coarse Sleep rounding in this test clock only.
+            for time.tick_since(start)<due {intrinsics.cpu_relax()}
+        } else {
+            if left:=due-time.tick_since(start);left>0 {time.sleep(left)}
+        }
+        if time.tick_since(start)>=due+period {device.late+=1}
+        if audio.take(device.ring,pcm[:])<128 {device.short+=1}
+        audio.notify(device.ring)
+        intrinsics.atomic_store(&device.reads,i+1)
+        for x in pcm {device.peak=max(device.peak,abs(x))}
+    }
 }

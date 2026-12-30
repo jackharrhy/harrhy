@@ -287,6 +287,17 @@ monitor :: proc(c:^Chip, port, epoch:u32, dst:[]u32) -> int {
     return n+1
 }
 
+// A cable edit can reorder the schedule without changing any instrument.
+// A held chord is still playing on the same stores in that case.
+same_processors :: proc(old,next:^Schedule)->bool {
+    if old==nil || len(old.steps)!=len(next.steps) || old.poly!=next.poly { return false }
+    for step in next.steps {
+        prior:=lookup(old,step.node.port)
+        if prior==nil || prior.state!=step.state { return false }
+    }
+    return true
+}
+
 render :: proc(c:^Chip,out:[]f32) {
     // The web worker publishes with an empty pull while rebuilding its
     // mailbox. Consume the transition only when we emit its first sample.
@@ -296,8 +307,11 @@ render :: proc(c:^Chip,out:[]f32) {
         if p:=intrinsics.atomic_exchange(&c.pending,nil); p!=nil {
             old:=c.active
             c.active=p
-            c.voices.attack_frames,c.voices.previous,c.voices.browser_capacity=0,0,0
-            c.voices.cost_ns,c.voices.serial_ns,c.voices.lanes=0,0,0
+            c.voices.browser_capacity=0
+            if !same_processors(old,p) {
+                c.voices.attack_frames,c.voices.previous=0,0
+                c.voices.cost_ns,c.voices.serial_ns,c.voices.lanes=0,0,0
+            }
             intrinsics.atomic_store(&c.retired,old)
             changed=true
         }

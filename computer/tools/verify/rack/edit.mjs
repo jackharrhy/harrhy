@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 // Observe the real pre-mute output on the AudioContext frame clock. A separate
 // worklet keeps main-thread event delivery out of the measured onset time.
 export async function edit(page) {
-  await page.keyboard.press("a");
-  await page.waitForFunction(() => window.stats?.lanes > 1);
+  // Keep the activation key down through the first mixer response.
+  await page.keyboard.down("a");
+  await page.waitForFunction(() => window.level?.() > 0.001 && window.stats?.read > 0, null, {polling: 25});
+  assert.ok((await page.evaluate(() => window.stats.lanes)) > 1, "expected parallel audio");
+  await page.keyboard.up("a");
   await page.keyboard.press("m");
   await page.waitForFunction(() => window.midiDevice.onmidimessage && window.patch?.links.length === 88);
   await page.evaluate(async () => {

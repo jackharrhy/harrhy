@@ -43,18 +43,26 @@ update_patch :: proc(d:^Desktop) -> string {
     clear(&r.nodes)
     clear(&r.cables)
     clear(&r.pool.sources)
+    clear(&r.pool.native)
     armed:=false
     for s,i in d.slots {
         if s.state!=session.LIVE || s.pins&(pins.AUDIO_OUT|pins.AUDIO_SINK)==0 { continue }
         n:=chip.Node{port=u32(i),key=u32(i),epoch=s.epoch,sink=u32(!r.muted && s.pins&pins.AUDIO_SINK!=0)}
         pane:=d.panes[i].guest
         r.pool.sources[n.port]={s.epoch,pane.offer.pages,pane.files["dsp.wasm"]}
-        vm:=&pane.guest
-        e.budget(vm,processors.DSP_FUEL)
-        for &word,k in n.words {
-            value,rc:=e.invoke(vm,"fe_cart_parameter",0x31505344,u32(k))
-            if rc.code!=0 { return "missing DSP parameter export" }
-            word=value
+        if pane.linked.init!=nil {
+            parameter:=d.panes[i].parameter
+            if parameter==nil { return "missing DSP parameter export" }
+            for &word,k in n.words { word=parameter(0x31505344,u32(k)) }
+            if d.panes[i].native_dsp { r.pool.native[n.port]=true }
+        } else {
+            vm:=&pane.guest
+            e.budget(vm,processors.DSP_FUEL)
+            for &word,k in n.words {
+                value,rc:=e.invoke(vm,"fe_cart_parameter",0x31505344,u32(k))
+                if rc.code!=0 { return "missing DSP parameter export" }
+                word=value
+            }
         }
         if s.pins&(1<<21)!=0 && n.words[0]&256!=0 { armed=true }
         append(&r.nodes,n)

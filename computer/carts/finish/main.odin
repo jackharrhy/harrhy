@@ -86,7 +86,10 @@ fe_cart_init :: proc "c" (host: fe.Host) -> fe.Error {
     plate_mode=max(u32)
     size = {f32(caps.display_width),f32(caps.display_height)}
     when !FUSED {
-        pigment = fe.named_input(host,"image:pigment") or_return
+        pigment=0
+        if _,issue:=fe.file_size(host,"mnt/inputs"); issue==.None {
+            pigment = fe.named_input(host,"image:pigment") or_return
+        }
     }
     controls = DEFAULTS
     upload = true
@@ -204,7 +207,7 @@ plate_mesh :: proc(r:draw.Ring,mode:u32) -> fe.Error {
 render :: proc(r:draw.Ring,args:[4]f32) -> fe.Error {
     draw.mesh_program(r,1,{},args) or_return
     flags := draw.Options{.Linear}
-    when !FUSED { flags += {.Input} }
+    if pigment!=0 { flags += {.Input} }
     batch,ok := draw.begin(r,1,1,0 if FUSED else pigment,flags)
     if !ok { return .Overflow }
     draw.push(&batch,draw.instance({}))

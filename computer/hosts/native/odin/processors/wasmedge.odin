@@ -14,6 +14,9 @@ import "../../../../shared/chip"
 Source :: struct { epoch,pages:u32, code:[]byte }
 Pool :: struct {
     sources: map[u32]Source,
+    // Admission belongs to the containing cart. An unknown cart cannot
+    // opt in by including the exact bytes of a built-in DSP program.
+    native: map[u32]bool,
     artifacts: [dynamic]e.Artifact,
     modules: e.Modules,
 }
@@ -27,10 +30,12 @@ destroy :: proc(r:^Pool) {
     for x in r.artifacts { delete(x.image) }
     delete(r.artifacts)
     delete(r.sources)
+    delete(r.native)
     r^={}
 }
 
 Processor :: struct {
+    linked: ^Linked,
     vm: e.Instance,
     offset,bytes,output,header: int,
     failed: bool,
@@ -39,7 +44,7 @@ Processor :: struct {
 processor_close :: proc "c"(id:uintptr) {
     context=runtime.default_context()
     v:=(^Processor)(id)
-    e.close(&v.vm)
+    if v.linked!=nil { linked_close(v.linked) } else { e.close(&v.vm) }
     free(v)
 }
 
@@ -52,6 +57,13 @@ processor_open :: proc "c"(user:uintptr,port,epoch:u32,shape:[^]u32) -> (id:uint
     r:=(^Pool)(user)
     source,ok:=r.sources[port]
     if !ok || source.epoch!=epoch { return 0 }
+    if r.native[port] {
+        if handle:=linked_open(source.code,shape); handle!=nil {
+            v:=new(Processor)
+            v.linked=handle
+            return uintptr(v)
+        }
+    }
     code:=source.code
     found:=false
     for item in r.artifacts {
@@ -93,6 +105,7 @@ processor_open :: proc "c"(user:uintptr,port,epoch:u32,shape:[^]u32) -> (id:uint
 processor_run :: proc "c"(id:uintptr,ptr:[^]u32,words,frames:u32) -> u32 {
     context=runtime.default_context()
     v:=(^Processor)(id)
+    if v.linked!=nil {return linked_process(v.linked,ptr,words,frames)}
     if v.failed || frames>chip.QUANTUM || int(words)*4!=v.bytes { return 0 }
     block:=slice.reinterpret([]byte,ptr[:words])
     copy(e.view(v.vm.memory)[v.offset:][:v.output],block[:v.output])

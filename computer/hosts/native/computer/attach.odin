@@ -1,5 +1,7 @@
 package computer
 
+import "../odin/installed"
+
 import "core:os"
 import "core:strings"
 import "core:fmt"
@@ -52,7 +54,7 @@ publish :: proc(dir,path:string, bytes:[]byte) -> bool {
 
 request :: proc(dir,name,file:string) -> string {
     path:=name
-    if !valid_id(name) {
+    if !installed.valid_id(name) {
         if !strings.has_suffix(name,".wasm") && !strings.has_suffix(name,".kv3") { return "expected installed cart, Wasm or boot description" }
         absolute,err:=os.get_absolute_path(name,context.temp_allocator)
         if err!=nil { return "invalid path" }

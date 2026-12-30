@@ -38,7 +38,7 @@ accept_request :: proc(c:^Computer,request,reply:string) {
         c.gpu=p.create(nil,message[:])
         if c.gpu==nil { answer(c,u,"cannot start GPU"); return }
     }
-    why:=launch(u,1 if c.test else 0,name,file,nil,c.gpu,c.windows[:],!strings.has_suffix(name,".kv3"))
+    why:=launch(u,1 if c.test else 0,name,file,nil,c.gpu,!strings.has_suffix(name,".kv3"))
     if why!="" { answer(c,u,why); return }
     if u.window!=nil {
         u.window.managed=true

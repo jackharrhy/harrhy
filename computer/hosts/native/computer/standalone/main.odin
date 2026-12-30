@@ -2,6 +2,7 @@
 package main
 
 import ".."
+import _ "direct:registry"
 
 main :: proc() {
     computer.start()

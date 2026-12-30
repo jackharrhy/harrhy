@@ -182,7 +182,7 @@ try {
     }
   }catch(err){
     if(page.isClosed()) throw err
-    console.log(await page.evaluate(()=>[window.__fbStitchDebug,window.level?.(),window.trace]))
+    console.log(await page.evaluate(()=>[window.__fbStitchDebug,window.level?.(),window.trace,window.stats]))
     await shot("browser-failure")
     throw err
   }

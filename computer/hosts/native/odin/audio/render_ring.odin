@@ -4,7 +4,6 @@ import "base:intrinsics"
 import "core:mem"
 import "core:sync"
 import "core:thread"
-import "core:time"
 import patch "../../../../shared/chip"
 
 // One DSP producer and one device consumer. Only the producer waits.
@@ -15,34 +14,30 @@ Render_Ring :: struct {
     samples: []f32,
     write_at, read_at, queued: int, // interleaved samples
     goal: int, // interleaved samples to keep ready
-    period: time.Duration, // zero for drivers that can batch requests
-    deadline_ns: i64,
-    slipped: bool,
+    device_frames: int,
     wake: sync.Futex,
     stop, ready: bool,
 }
 
-vector_time :: time.Second*patch.QUANTUM/RATE
+reserve_frames :: proc(frames:int)->int {return 2*max(frames,patch.QUANTUM)+patch.QUANTUM}
 
 // A logically full ring can have up to one vector minus one frame free.
 // Allow two back-to-back requests even at the worst read alignment.
 ring_frames :: proc(frames:int)->int {
     quantum :: patch.QUANTUM
-    required:=2*frames+quantum-1
+    max_goal:=reserve_frames(frames)+2*quantum
+    required:=max_goal+(quantum-1)
     return ((required+quantum-1)/quantum)*quantum
 }
 
-start_ring :: proc(r:^Render_Ring,m:^Mixer,frames:int,periodic:=false) {
+start_ring :: proc(r:^Render_Ring,m:^Mixer,frames:int) {
     r.mixer=m
     r.reader={RATE,2,0,u32(RATE/60+frames)}
     r.samples=make([]f32,2*ring_frames(frames))
-    // A direct output unit has one request per period. SDL can batch
-    // several logical requests, so keep its full two-request reserve.
-    r.goal=4*frames
-    if periodic {
-        r.goal=2*frames
-        r.period=time.Duration(frames)*time.Second/RATE
-    }
+    // Two requests plus a DSP block for worker scheduling jitter.
+    // Period validation uses the negotiated size, independent of queue depth.
+    r.device_frames=frames
+    r.goal=2*reserve_frames(frames)
     r.worker=thread.create(produce,.High,"Stitch mix")
     r.worker.data=r
     thread.start(r.worker)
@@ -58,6 +53,7 @@ stop_ring :: proc(r:^Render_Ring) {
     intrinsics.atomic_store(&r.stop,true)
     notify(r)
     thread.destroy(r.worker)
+    r.mixer.chip.voices.buffered=false
     delete(r.samples)
     r^={}
 }
@@ -66,55 +62,35 @@ stop_ring :: proc(r:^Render_Ring) {
 produce :: proc(t:^thread.Thread) {
     r:=cast(^Render_Ring)t.data
     quantum :: 2*patch.QUANTUM
-    cost:=r.period/4
     for {
         ticket:=intrinsics.atomic_load(&r.wake)
         if intrinsics.atomic_load(&r.stop) {return}
         queued:=intrinsics.atomic_load(&r.queued)
-        if queued>=r.goal {
+        if queued>=intrinsics.atomic_load(&r.goal) {
             intrinsics.atomic_store(&r.ready,true)
             sync.futex_wait(&r.wake,u32(ticket))
             continue
         }
-        // Delay the next render until just before its device deadline.
-        // MIDI arriving during the wait can still affect the entire block.
-        // A short read disables the wait for the rest of this stream.
-        if r.period>0 && !intrinsics.atomic_load(&r.slipped) {
-            deadline:=intrinsics.atomic_load(&r.deadline_ns)
-            left:=time.Duration(deadline-time.tick_now()._nsec)-2*cost-vector_time
-            if left>0 {
-                sync.futex_wait_with_timeout(&r.wake,u32(ticket),left)
-                continue
-            }
+        // Ring capacity and writes are vector aligned. The consumer may
+        // drain any frame count, including resampled fractional periods.
+        r.mixer.chip.voices.buffered=queued>2*r.device_frames
+        pull(r.mixer,&r.reader,r.samples[r.write_at:][:quantum])
+        r.write_at=(r.write_at+quantum)%len(r.samples)
+        before:=intrinsics.atomic_add(&r.queued,quantum)
+        // If scheduling drained the reserve, protect the next request.
+        // Add one vector for a near miss, two for an empty queue. Never
+        // chase sustained overload with an ever growing input delay.
+        if before<=2*r.device_frames && intrinsics.atomic_load(&r.ready) {
+            spare:=2*quantum if before==0 else quantum
+            target:=2*reserve_frames(r.device_frames)+spare
+            if target>intrinsics.atomic_load(&r.goal) { intrinsics.atomic_store(&r.goal,target) }
         }
-        start:=time.tick_now()
-        // Match the device period including fractional sample-rate conversion
-        // tails. SDL always uses full vectors and its extra burst reserve.
-        remaining:=r.goal-queued
-        if r.period==0 {remaining=quantum}
-        for remaining>0 {
-            n:=min(quantum,remaining,len(r.samples)-r.write_at)
-            pull(r.mixer,&r.reader,r.samples[r.write_at:][:n])
-            r.write_at=(r.write_at+n)%len(r.samples)
-            intrinsics.atomic_add(&r.queued,n)
-            remaining-=n
-        }
-        cost=max(time.tick_since(start),cost-cost/16)
     }
 }
 
 // Snapshot once per device request. Never replay stale samples on a miss.
 take :: proc(r:^Render_Ring,out:[]f32)->int {
     n:=min(len(out),intrinsics.atomic_load(&r.queued))
-    if r.period>0 {
-        // A late callback must not push the predicted next request late too.
-        now:=time.tick_now()._nsec
-        previous:=intrinsics.atomic_load(&r.deadline_ns)
-        base:=previous if previous<=now && now-previous<i64(vector_time) else now
-        duration:=time.Duration(len(out)/2)*time.Second/RATE
-        intrinsics.atomic_store(&r.deadline_ns,base+i64(duration))
-        if n<len(out) {intrinsics.atomic_store(&r.slipped,true)}
-    }
     first:=copy(out[:n],r.samples[r.read_at:])
     copy(out[first:n],r.samples[:n-first])
     mem.zero_slice(out[n:])

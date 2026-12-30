@@ -1,5 +1,7 @@
 package computer
 
+import "../odin/installed"
+
 import "core:fmt"
 import "core:time"
 import "core:strings"
@@ -35,7 +37,7 @@ Unit :: struct {
     guest: w.Session,
     desk: Desktop,
     window: ^platform.Window,
-    program: Program,
+    program: installed.Program,
     remember: string,
     pack,compiled,raw_config: []byte,
     mounts: [dynamic]w.Mount,
@@ -54,7 +56,7 @@ release_unit :: proc(u:^Unit, idle: ^^p.Host=nil) {
         save_rect(u.window,u.remember)
         platform.close(u.window)
     }
-    if u.program.library!=nil { dynlib.unload_library(u.program.library); delete(u.program.id) }
+    installed.release(&u.program)
     for item in u.mounts { delete(item.path) }
     delete(u.mounts)
     delete(u.desk.name)
@@ -68,7 +70,7 @@ release_unit :: proc(u:^Unit, idle: ^^p.Host=nil) {
     free(u)
 }
 
-launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,shared:^p.Host=nil, live:[]^Unit=nil, direct:=false, hidden:=false) -> string {
+launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,shared:^p.Host=nil, direct:=false, hidden:=false) -> string {
     when player.PROFILE { stamp := time.tick_now() }
     if direct {
         u.raw_config=transmute([]byte)strings.clone("{}")
@@ -92,17 +94,8 @@ launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,sha
     if direct { name=description }
     mode := kv.text(doc,0,"executor","auto")
     if mode!="auto" && mode!="wasm" { return "executor must be auto or wasm" }
-    selected, reason := select_program(name,relative(description,name),mode)
+    selected, reason := installed.select_program(name,relative(description,name),mode)
     if reason!="" { return reason }
-    // Native modules can hold global state. A concurrent copy gets an independent VM.
-    for other in live {
-        if selected.library!=nil && other.program.library==selected.library {
-            dynlib.unload_library(selected.library)
-            delete(selected.id)
-            selected.library,selected.executor,selected.id=nil,{},name
-            break
-        }
-    }
     u.program=selected
     size := [2]u32{1280,800}
     title, prefix, accept := name,"mnt",""
@@ -123,7 +116,7 @@ launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,sha
         typing,paste,aspect = kv.flag(spec,host,"text"),kv.flag(spec,host,"paste"),kv.flag(spec,host,"aspect")
         icon=kv.text(spec,host,"icon")
         id:=kv.text(spec,0,"id")
-        if selected.approved && limit==0 && valid_id(id) && kv.flag(spec,host,"remember") {
+        if selected.approved && limit==0 && installed.valid_id(id) && kv.flag(spec,host,"remember") {
             dir:=mailbox()
             if dir!="" {
                 remember,_=os.join_path({dir,fmt.tprintf("%s.rect",id)},context.allocator)
@@ -133,14 +126,14 @@ launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,sha
         }
         mount := kv.text(spec,host,"mount")
         if mount!="" {
-            if !valid_id(mount) || mount=="open" { return "invalid mount" }
+            if !installed.valid_id(mount) || mount=="open" { return "invalid mount" }
             prefix=fmt.tprintf("mnt/%s",mount)
         }
         pack_name := kv.text(spec,0,"pack")
         if selected.approved && pack_name!="" && pack_path=="" {
             _,base := os.split_path(pack_name)
             if base!=pack_name { return "expected a pack filename" }
-            dir := resources()
+            dir := installed.resources()
             path,_ := os.join_path({dir,base},context.temp_allocator)
             if os.exists(path) { pack_path=path }
         }
@@ -169,7 +162,7 @@ launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,sha
     DIR :: #config(PLAYER_AOT,"../../../target/migration/wasm/aot") + "/"
     validator := #load(DIR+"validator.input.wasm")
     code,compiled: []byte
-    if selected.executor.init==nil { code,compiled=compiled_cart(&selected) }
+    if selected.executor.init==nil { code,compiled=installed.compiled_cart(&selected) }
     u.compiled=compiled
     u.firmware = {
         {validator,#load(DIR+"validator.wasm")},
@@ -212,7 +205,7 @@ launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,sha
                 prefs=fmt.tprintf("%s.audio.json",profile)
             }
         }
-        if why:=player.boot_stitch(app,sys,image,size,adapter,resources(),route,prefs,profile,cp); why!="" { return why }
+        if why:=player.boot_stitch(app,sys,image,size,adapter,installed.resources(),route,prefs,profile,cp); why!="" { return why }
         guest=app.guest
     } else if why := player.boot_root(app,sys,image,size,adapter,events=selected.events); why != "" { return why }
     when player.PROFILE { phase(&stamp,"boot") }
@@ -248,12 +241,12 @@ run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host) -> stri
     when player.PROFILE { first := true }
     view := platform.Viewport{size,100}
     for !app.closed && (limit == 0 || u64(guest.tick)<limit || app.stream.dirty) {
-        defer free_all(context.temp_allocator)
         if window!=nil { window.redraw=redraw }
         if why := player.drive(app,window,view); why != "" { return why }
         if window!=nil { window.redraw=nil }
         when player.PROFILE { if first { phase(&stamp,"first"); first=false } }
         if desk.failure!="" { return desk.failure }
+        free_all(context.temp_allocator)
     }
     when player.PROFILE { phase(&stamp,"ticks") }
     p.poll(app.host,2)
@@ -264,7 +257,7 @@ run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host) -> stri
     }
     fmt.println("native" if selected.executor.init!=nil else "wasm",selected.id,adapter.backend,"ticks",guest.tick,"frames",app.frames,"mounts",len(u.mounts))
     if limit != 0 {
-        if desk:=app.desktop; desk!=nil { fmt.println("desktop nodes",len(desk.rack.nodes),"cables",len(desk.rack.cables),"processors",len(desk.rack.pool.artifacts),"faults",desk.faults,"armed",desk.rack.sound.armed,"restored",desk.restored,"authority",guest.authority); if desk.faults!=0 { return "desktop pane faults" } }
+        if desk:=app.desktop; desk!=nil { fmt.println("desktop nodes",len(desk.rack.nodes),"cables",len(desk.rack.cables),"processors",len(desk.rack.nodes),"faults",desk.faults,"armed",desk.rack.sound.armed,"restored",desk.restored,"authority",guest.authority,"native panes",player.native_count(desk),"native DSP",len(desk.rack.pool.native)); if desk.faults!=0 { return "desktop pane faults" } }
         if app.frames == 0 || u64(guest.tick)<limit { return "incomplete boot" }
         pixels := make([]byte,int(size.x)*int(size.y)*4)
         defer delete(pixels)

@@ -1,10 +1,79 @@
 # Trusted cartridge execution study
 
-The M5 Pro results support an opt-in native target for reviewed, built-in
-cartridges. The rack remains portable. Both loaders run the same Odin packet
-code with the same pin order, controls, MIDI state and buffer copies. Only the
-test executable links DSP kernels. The desktop continues to use metered,
-interruptible WasmEdge AOT. The browser runs Wasm.
+The desktop builds trusted carts for the local architecture. Browser carts
+stay portable. The comparison executable uses the desktop's actual processor
+loader. Its historical `production` switch forces metered WasmEdge AOT.
+`linked` enables reviewed Odin programs. Both use the same control, audio and
+MIDI packet layout. The native worker can now render directly into its own
+packet. Wasm copies across the sandbox boundary.
+
+## Three-machine comparison, 2026-12-30
+
+All three hosts used the same portable DSP bytes, controls, cables and Chrome
+reference samples. For the remote run the Mac staged the verified manifest and
+portable inputs. Each machine compiled its own executable with Odin at
+`-o:speed`. Values are p50 / p99 in µs, medians of three 224-block batch
+statistics following 256 warmup blocks. Each 128-frame stereo block at 48 kHz
+has 2,667 µs. Offline timings keep all voices, including on overload. The last
+column counts individual late blocks across all batches. Batch medians can
+hide a slow batch. Host background loads were uncontrolled.
+
+| Host | Path | 15 × 64 | 15 × 256 | 60 × 64 | Late / 672 per workload |
+|---|---|---:|---:|---:|---|
+| M5 Pro | AOT auto | 417 / 597 | 1369 / 2018 | 1587 / 2196 | 0, 0, 0 |
+| M5 Pro | Native auto | 173 / 214 | 306 / 405 | 357 / 559 | 0, 0, 0 |
+| Newport Xeon W-2133 | AOT auto | 929 / 1713 | 3470 / 6960 | 6623 / 8321 | 0, 672, 672 |
+| Newport Xeon W-2133 | Native auto | 481 / 671 | 1493 / 2105 | 1128 / 1776 | 0, 30, 0 |
+| Windows i7 | AOT auto | 5307 / 8419 | 21465 / 34372 | 22303 / 33481 | 672, 672, 672 |
+| Windows i7 | Native auto | 304 / 517 | 1128 / 1771 | 1169 / 2182 | 0, 0, 0 |
+| M5 Pro | AOT 3 | 1148 / 1223 | 4429 / 4678 | 4546 / 4764 | 0, 672, 672 |
+| M5 Pro | Native 3 | 162 / 289 | 631 / 835 | 685 / 1208 | 0, 0, 0 |
+| Newport | AOT 3 | 2254 / 8591 | 8635 / 26654 | 9285 / 27066 | 129, 672, 672 |
+| Newport | Native 3 | 678 / 1915 | 2565 / 6662 | 2615 / 7010 | 0, 158, 256 |
+| Windows | AOT 3 | 12853 / 14955 | 50193 / 57668 | 51612 / 59012 | 672, 672, 672 |
+| Windows | Native 3 | 493 / 737 | 1912 / 2842 | 2008 / 2947 | 0, 13, 18 |
+
+Automatic dispatch selected 12 lanes on Newport and 8 on Windows. On the Mac
+it selected 15 except for the light native run (3). The largest absolute native
+PCM difference from Chrome across attack, sustained sound, rewire, release and
+tail was 1.02e-6 or less. The timings exclude rendering, compilation and UI.
+AOT measurements preceded the native copy removal. The Windows AOT disparity
+still needs separate investigation.
+
+### Paced edits and device reserve
+
+The producer fills two device periods (at least two vectors) plus a scheduling
+vector. As the queue drains it can add one more vector, or two if emptied.
+At 128 frames this is 384–640 frames of lead (8–13.33 ms). This can increase
+input latency. The callback only reads ready samples. The mixer keeps held
+notes and timing history across a rewire of unchanged processors and defers
+cost-based parallel voice stealing while a full extra request is ready.
+
+A separate high-priority timed consumer drained the production ring while
+the control thread changed a cable 25 times over 750 requests. On Windows
+this test clock spins to avoid coarse sleep rounding. Production callbacks
+never spin. Three native trials per workload, one portable trial. These are
+simulated device requests, separate from physical speaker or MIDI tests.
+
+| Host | Native short reads, 64 + 256 | Native voices left from 256 | AOT voices left from 64 / 256 |
+|---|---:|---|---|
+| M5 Pro | 0 / 4500 | 256, 256, 256 | 64 / 256 |
+| Newport | 0 / 4500 | 256, 211, 256 | 64 / 46 |
+| Windows | 0 / 4500 | 256, 256, 256 | 21 / 21 |
+
+Every native run retained all 64 voices at the lighter load. AOT also had
+zero short reads in this probe, with substantial overload shedding. An
+earlier two-period native trial had 5 short reads in 750 on Newport at 256
+voices. The Windows sleep-based clock woke over a full period late hundreds
+of times, so exclude that earlier run.
+
+The Mac Chrome test captured 452,864 idle frames, 742,400 during cable
+changes and viewport resizes, and 518,656 with 64 held voices. The muted
+AudioWorklet reported zero missing frames and one slow held-note block.
+The rewired profile reloaded in Chrome and round-tripped through all 15
+native panes with its 22 cables intact. The four-pane Metal frame hash
+matched across fully native, mixed and forced Wasm runs, including a
+deliberately changed library in a disposable copy.
 
 ## Reproduce
 
@@ -21,8 +90,6 @@ env COMPUTER_AUDIO_LANES=3 target/rack/compare linked
 target/rack/compare bridges
 target/rack/compare production paced
 target/rack/compare linked paced
-target/rack/compare production buffered
-target/rack/compare linked buffered
 node tools/verify/rack/browser.mjs target/desktop/play --vcv --edit
 ```
 
@@ -38,7 +105,7 @@ the generated manifest. It leaves interruption enabled and removes compiler
 cost instrumentation at generic O3 to measure its contribution. Never use
 this control to run a downloaded module.
 
-## Matched results on Apple M5 Pro, 2026-12-30
+## Earlier matched-copy experiment on Apple M5 Pro
 
 Each cell gives p50 / p99 in microseconds, median of three batch statistics.
 Each batch has 224 stereo blocks of 128 frames at 48 kHz after 256 warmup
@@ -98,7 +165,7 @@ retains its pending transition until a sample is actually written.
   113 µs for WasmEdge and 198 µs for linked Odin. This includes
   uneven job completion and scheduler delays.
 
-## Output under edits
+### Earlier output under edits
 
 The paced probe uses the real mixer, workers and render ring. A timed consumer
 substitutes for hardware. It toggles an oscillator wire 25 times across 750
@@ -142,20 +209,15 @@ canonicalization for import-free local DSP only. The relevant source was
 machine.rs at recovery/stitch-42-handoff, commit 8b109386. WasmEdge uses a
 different compiler and the historical result does not justify a global FP change.
 
-## Proposed production boundary
+## Trust boundary
 
-1. Keep one portable cartridge identity and one portable implementation for
-   the web, third-party content and unsupported hosts. Build reviewed native
-   entry points with the host. A remote peer cannot grant native execution.
-2. Generate the host manifest from locally reviewed source and verify the
-   portable artifact digest. For a persistent build cache, include the source
-   and dependency digests, ABI, compiler options, target triple and CPU feature
-   fingerprint. The prototype rebuilds fresh and only maps exact portable
-   digests to statically linked factories. It cannot load a library from a cart.
-3. Keep state private per worker and instance, and keep the same packet ABI
-   and checkpoints. Treat linked code as fully trusted host code. A native
-   crash or infinite loop can affect the whole process.
-4. Before shipping, test a second cartridge class, cross-architecture replay,
-   save/restore, hot replacement, physical MIDI and sound, and signed build
-   provenance. Keep the existing metered Wasm fallback. Evaluate batching
-   for the portable path independently of trusted linking.
+The [desktop build](../../../README.md#trusted-desktop-cartridges) supplies
+the local cart directories. It checks portable siblings against fresh builds
+before generating the DSP factory table. The desktop authorizes installed
+library bytes before loading them. No boot file, saved patch, remote client
+or browser can register a native factory. Treat the installation directory
+as trusted. Native crashes or infinite loops can affect the entire player.
+
+The cross-machine tests cover the mixer. The complete library loader, Metal
+presenter, mixed rack and browser-to-native checkpoint round trip were tested
+on Mac. Linux and Windows UI packaging and physical output remain separate checks.

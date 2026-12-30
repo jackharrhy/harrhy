@@ -37,7 +37,7 @@ store_rack :: proc(d:^Desktop)->bool {
     for s,i in d.slots {
         if s.state==session.EMPTY { continue }
         if s.secret || s.pins&(pins.AUDIO_OUT|pins.AUDIO_SINK)==0 || s.state!=session.LIVE { return true }
-        data:=checkpoint(d.panes[i].guest)
+        data:=checkpoint(d.panes[i].guest,d.panes[i].checkpoint)
         if len(data)==0 { return false }
         append(&panels,Saved_Panel{u32(i),d.display.apps[s.app].info.id,data})
     }

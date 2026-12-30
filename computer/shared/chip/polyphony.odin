@@ -31,6 +31,7 @@ Polyphony :: struct {
     retry:bool,
     browser_capacity:int,
     offline:bool,
+    buffered:bool, // producer has more than one device request in reserve
     stolen,overloads,peaks:u64,
     envelope:f32,
 }
@@ -157,7 +158,9 @@ render_external :: proc(c:^Chip,mix:[]s.Stereo) -> bool {
             // from a nearly idle pool would steal it before dispatch.
             parallel:=len(c.active.parts)>0
             load:=v.previous if parallel else v.count
-            crossed:=v.cost_ns*f64(load)>full_budget*0.94
+            // Scheduling stalls count in wall time. A healthy device
+            // queue lets the workers catch up without ending held notes.
+            crossed:=v.cost_ns*f64(load)>full_budget*0.94 && !(parallel && v.buffered)
             if !parallel && v.count>v.previous || crossed {
                 keep:=max(1,int(target/v.cost_ns))
                 if !crossed {keep=max(v.previous,keep)}
