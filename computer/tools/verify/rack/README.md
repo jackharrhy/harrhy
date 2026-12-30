@@ -102,8 +102,14 @@ Run `node tools/verify/rack/browser.mjs target/desktop/play --editor` for
 Unicode, clipboard and history checks. The test observes the browser's
 clipboard write request without touching the system clipboard. Use
 `--live` for source switching and `--screening` for the ten-pane render,
-audio output, simulated camera, Solo view and movement screenshots under
-`target/rack/`. Run `node tools/verify/rack/trust.ts target/desktop` for
+audio output, simulated camera, Solo view and movement. After leaving Solo,
+the test opens Music and fits the whole canvas. It checks that the tracker
+is in the saved layout, all ten carts and nine connections survive and the
+AudioWorklet still receives signal. Inspect `target/rack/screening-tracker.png`.
+This exercises the standalone desktop. The Workshop projection has its own
+shared document test in `tools/verify/network/workstation.mjs`.
+
+Run `node tools/verify/rack/trust.ts target/desktop` for
 native installation and fallback checks in a temporary copy.
 
 ## Whole performances

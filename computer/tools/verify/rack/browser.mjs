@@ -219,6 +219,43 @@ async function verify() {
         await page.mouse.up();
         await page.waitForTimeout(450);
         await shot("screening-walk");
+        // Leave Solo, open Music beside the running carts, then fit both groups.
+        const graph = () =>
+          page.evaluate(() => {
+            const { slots, wires } = window.__fbStitchDebug;
+            return { apps: slots.map((s) => s.appId), wires };
+          });
+        const running = await graph();
+        assert.equal(running.apps.length, 10);
+        assert.equal(running.wires.length, 9);
+        await page.mouse.click(1080, 15, { delay: 80 });
+        await page.mouse.click(680, 15, { delay: 80 });
+        await page.waitForFunction(
+          () => {
+            const key = Object.keys(localStorage).find((k) =>
+              k.startsWith("computer/rack/"),
+            );
+            if (!key) return false;
+            // The tracker score precedes the variable-length rack records and footer.
+            const { layout } = JSON.parse(localStorage.getItem(key));
+            if (layout.length < 16) return false;
+            const bytes = new DataView(Uint8Array.from(layout).buffer);
+            const scoreEnd =
+              layout.length - 12 - bytes.getUint32(layout.length - 8, true);
+            return (
+              scoreEnd >= 4 &&
+              bytes.getUint32(scoreEnd - 4, true) === 0x34435346
+            ); // FSC4
+          },
+          null,
+          { timeout: 6000 },
+        );
+        await page.mouse.click(835, 15, { delay: 80 });
+        await page.waitForFunction(() => window.level?.() > 0.01, null, {
+          timeout: 5500,
+        });
+        assert.deepEqual(await graph(), running);
+        await shot("screening-tracker");
         console.log(
           "Screening",
           await page.evaluate(() =>
