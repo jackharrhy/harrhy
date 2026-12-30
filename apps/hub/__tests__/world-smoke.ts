@@ -278,7 +278,8 @@ try {
           await page.keyboard.down("w");
           try {
             await page.waitForFunction(
-              (seat) => window.bodies[seat - 1][3] < 3, player,
+              (seat) => window.bodies[seat - 1][3] < 3,
+              player,
               { timeout: 15000 },
             );
           } finally {
@@ -287,7 +288,8 @@ try {
           await page.keyboard.down("a");
           try {
             await page.waitForFunction(
-              (seat) => window.bodies[seat - 1][1] <= -3.9, player,
+              (seat) => window.bodies[seat - 1][1] <= -3.9,
+              player,
               { timeout: 6000 },
             );
           } finally {
@@ -295,7 +297,8 @@ try {
           }
         }
         const [yaw, x, , z] = await page.evaluate(
-          (seat) => window.bodies[seat - 1], player,
+          (seat) => window.bodies[seat - 1],
+          player,
         );
         const dx = (room === "loft" ? -4.65 : 0) - x;
         const dz = (room === "loft" ? -4.35 : -4.4) - z;
@@ -311,18 +314,23 @@ try {
               : "s";
         await page.keyboard.down(key);
         try {
-          await page.waitForURL("**/play/?room=" + room, { waitUntil: "commit", timeout: 16000 });
+          await page.waitForURL("**/play/?room=" + room, {
+            waitUntil: "commit",
+            timeout: 16000,
+          });
         } catch (error) {
           console.log(
             "Stopped",
             player,
             page.url(),
             errors,
-            await page.evaluate(() => [
-              window.problem,
-              window.bodies,
-              document.body.innerText.slice(0, 100),
-            ]).catch(() => "navigating"),
+            await page
+              .evaluate(() => [
+                window.problem,
+                window.bodies,
+                document.body.innerText.slice(0, 100),
+              ])
+              .catch(() => "navigating"),
           );
           throw error;
         } finally {
@@ -440,7 +448,11 @@ try {
   // before issuing an edit that the visitor must see live.
   async function waitForNative(line: string) {
     const deadline = Date.now() + 20000;
-    while (!receipt.includes(line) && observer.exitCode === null && Date.now() < deadline) {
+    while (
+      !receipt.includes(line) &&
+      observer.exitCode === null &&
+      Date.now() < deadline
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     assert(receipt.includes(line), receipt);

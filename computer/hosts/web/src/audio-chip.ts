@@ -10,7 +10,14 @@ export type ChipMessage =
     }
   | { type: "monitor"; pressure: number; adaptive?: boolean }
   | { type: "midi"; word: number; stamp?: number; audioMs?: number }
-  | { type: "typing"; code: number; state: number; mods: number; stamp?: number; audioMs?: number };
+  | {
+      type: "typing";
+      code: number;
+      state: number;
+      mods: number;
+      stamp?: number;
+      audioMs?: number;
+    };
 type Store = { api: WebAssembly.Exports; addr: number; packet: Uint32Array };
 export class AudioChip {
   stores = new Map<WebAssembly.Module, Store>();
@@ -65,14 +72,22 @@ export class AudioChip {
           const memory = api.memory as WebAssembly.Memory;
           const bytes = this.assets?.[i / 10];
           if (bytes || api.bind_asset) {
-            if (!bytes?.length || store || api.create_state ||
-                typeof api.reserve_asset !== "function" || typeof api.bind_asset !== "function") {
+            if (
+              !bytes?.length ||
+              store ||
+              api.create_state ||
+              typeof api.reserve_asset !== "function" ||
+              typeof api.bind_asset !== "function"
+            ) {
               throw new Error("DSP asset or loader missing");
             }
-            const dest = (api.reserve_asset as (n: number) => number)(bytes.length) >>> 0;
-            if (!dest || dest > memory.buffer.byteLength - bytes.length) return 0;
+            const dest =
+              (api.reserve_asset as (n: number) => number)(bytes.length) >>> 0;
+            if (!dest || dest > memory.buffer.byteLength - bytes.length)
+              return 0;
             new Uint8Array(memory.buffer, dest, bytes.length).set(bytes);
-            if ((api.bind_asset as () => number)() !== 1) throw new Error("DSP rejected asset");
+            if ((api.bind_asset as () => number)() !== 1)
+              throw new Error("DSP rejected asset");
           }
           const info = new Uint32Array(memory.buffer, addr, 5).slice();
           if (
@@ -87,9 +102,15 @@ export class AudioChip {
           const offset = info[4]!;
           let batch: Uint32Array | undefined;
           // Only the primary state of a store owns the batch export.
-          const width = Math.min(16, Math.floor(128 * 1024 / (4 * words)));
-          if (!store && info[0] === 0x34505344 && !info[3] && width > 1 &&
-              typeof api.reserve_batch === "function" && typeof api.process_batch === "function") {
+          const width = Math.min(16, Math.floor((128 * 1024) / (4 * words)));
+          if (
+            !store &&
+            info[0] === 0x34505344 &&
+            !info[3] &&
+            width > 1 &&
+            typeof api.reserve_batch === "function" &&
+            typeof api.process_batch === "function"
+          ) {
             const ptr = api.reserve_batch(width) >>> 0;
             if (ptr) batch = new Uint32Array(memory.buffer, ptr, words * width);
           }
@@ -126,7 +147,8 @@ export class AudioChip {
             port,
             epoch,
             batch,
-            standby: typeof api.can_suspend === "function" && api.can_suspend() === 1,
+            standby:
+              typeof api.can_suspend === "function" && api.can_suspend() === 1,
             run,
             memory,
             close,
@@ -146,14 +168,31 @@ export class AudioChip {
       try {
         if (packet.length !== words) {
           const batch = v.batch;
-          if (!batch || words <= 0 || words > batch.length || words % packet.length !== 0) return 0;
-          if (v.sharedBatch?.buffer !== this.chip!.memory.buffer ||
-              v.sharedBatch.byteOffset !== p || v.sharedBatch.length !== words)
+          if (
+            !batch ||
+            words <= 0 ||
+            words > batch.length ||
+            words % packet.length !== 0
+          )
+            return 0;
+          if (
+            v.sharedBatch?.buffer !== this.chip!.memory.buffer ||
+            v.sharedBatch.byteOffset !== p ||
+            v.sharedBatch.length !== words
+          )
             v.sharedBatch = new Uint32Array(this.chip!.memory.buffer, p, words);
           batch.set(v.sharedBatch);
-          if ((v.store.api.process_batch as (n: number, count: number) => number)(
-              n, words / packet.length) !== 1 || v.memory.buffer !== batch.buffer) return 0;
-          v.sharedBatch.set(words === batch.length ? batch : batch.subarray(0, words));
+          if (
+            (v.store.api.process_batch as (n: number, count: number) => number)(
+              n,
+              words / packet.length,
+            ) !== 1 ||
+            v.memory.buffer !== batch.buffer
+          )
+            return 0;
+          v.sharedBatch.set(
+            words === batch.length ? batch : batch.subarray(0, words),
+          );
           return 1;
         }
         if (
@@ -227,7 +266,12 @@ export class AudioChip {
       return;
     }
     if (msg.type === "typing") {
-      dsp?.typing_at(msg.code, msg.state, msg.mods, (worklet ? msg.audioMs : msg.stamp) ?? 0);
+      dsp?.typing_at(
+        msg.code,
+        msg.state,
+        msg.mods,
+        (worklet ? msg.audioMs : msg.stamp) ?? 0,
+      );
       return;
     }
     if (dsp)
@@ -260,7 +304,8 @@ export const READ = 0,
   READY = 3,
   HEADER = 4;
 // READY states. The consumer drains the final buffered samples on standby.
-export const ACTIVE = 1, DRAINING = 2;
+export const ACTIVE = 1,
+  DRAINING = 2;
 export class AudioRing {
   cursor: Int32Array;
   samples: Float32Array;
@@ -285,7 +330,8 @@ export class AudioRing {
         right[i] = Math.max(-1, Math.min(1, right[i] + this.samples[at + 1]));
     }
     if (state === DRAINING && !count) return;
-    if (count < left.length && state === ACTIVE) Atomics.add(this.cursor, DRY, left.length - count);
+    if (count < left.length && state === ACTIVE)
+      Atomics.add(this.cursor, DRY, left.length - count);
     Atomics.store(this.cursor, READ, read + count);
     Atomics.notify(this.cursor, READ, 1);
   }

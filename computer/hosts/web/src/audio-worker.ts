@@ -11,7 +11,12 @@ import {
 } from "./audio-chip.ts";
 
 type Patch = Extract<ChipMessage, { type: "patch" }>;
-type Config = { buffer: SharedArrayBuffer; port: MessagePort; width: number; period?: number };
+type Config = {
+  buffer: SharedArrayBuffer;
+  port: MessagePort;
+  width: number;
+  period?: number;
+};
 type Replica = {
   module: WebAssembly.Module;
   patch: Patch;
@@ -78,20 +83,31 @@ function mix({ port, buffer, width, period = 128 }: Config) {
     c = ring.cursor;
   // Cover the device period with at least two quanta so the worker can
   // refill one while the worklet consumes the other. Never discard PCM.
-  const minimum = Math.min(ring.frames, Math.max(2, Math.ceil(period / 128)) * 128);
+  const minimum = Math.min(
+    ring.frames,
+    Math.max(2, Math.ceil(period / 128)) * 128,
+  );
   const request = Math.ceil(period / 128) * 128;
-  let suspendable = false, sleeping = false;
-  let quiet = 0, sleeps = 0, pressureCuts = 0;
+  let suspendable = false,
+    sleeping = false;
+  let quiet = 0,
+    sleeps = 0,
+    pressureCuts = 0;
   let firstInput = Infinity;
-  const floor = () => suspendable ? Math.min(ring.frames, minimum + request) : minimum;
+  const floor = () =>
+    suspendable ? Math.min(ring.frames, minimum + request) : minimum;
   // Coalesce a MIDI chord without depending on platform timer granularity.
   const wake = new MessageChannel();
-  wake.port1.onmessage = ({data: version}) => {
+  wake.port1.onmessage = ({ data: version }) => {
     if (version !== generation || failed) return;
-    if (Atomics.load(c, READ) === Atomics.load(c, WRITE)) Atomics.store(c, READY, 0);
+    if (Atomics.load(c, READ) === Atomics.load(c, WRITE))
+      Atomics.store(c, READY, 0);
     void pump(version).catch(fail);
   };
-  let lead = minimum, reserve = minimum, lastDry = 0, cleanFrames = 0;
+  let lead = minimum,
+    reserve = minimum,
+    lastDry = 0,
+    cleanFrames = 0;
   let module: WebAssembly.Module, patch: Patch;
   let mail: Uint32Array;
   const pool: Worker[] = [];
@@ -103,7 +119,8 @@ function mix({ port, buffer, width, period = 128 }: Config) {
     slow = 0,
     worst = 0,
     busy = 0;
-  let failed = false, adaptive = true;
+  let failed = false,
+    adaptive = true;
   function fail(error: unknown) {
     if (failed) return;
     failed = true;
@@ -112,7 +129,11 @@ function mix({ port, buffer, width, period = 128 }: Config) {
     port.postMessage({ type: "failed", error: String(error) });
   }
   chip.start = (slot, n) => {
-    if (!parallel) lead = Math.max(lead, Math.min(ring.frames, floor() + Math.max(request, 256)));
+    if (!parallel)
+      lead = Math.max(
+        lead,
+        Math.min(ring.frames, floor() + Math.max(request, 256)),
+      );
     parallel = true;
     boxes[slot - 1].send(mail, n);
   };
@@ -150,7 +171,11 @@ function mix({ port, buffer, width, period = 128 }: Config) {
 
   async function pump(version: number) {
     const dsp = chip.chip!;
-    let burst = 0, windowMs = 0, longest = 0, vectors = 0, behind = false;
+    let burst = 0,
+      windowMs = 0,
+      longest = 0,
+      vectors = 0,
+      behind = false;
     while (version === generation) {
       const read = Atomics.load(c, READ),
         write = Atomics.load(c, WRITE);
@@ -191,9 +216,12 @@ function mix({ port, buffer, width, period = 128 }: Config) {
         // During cold prefill a busy worker has little spare time to
         // catch up during the first UI frame. Scale that margin by load.
         const starting = Atomics.load(c, READY) === 0;
-        const load = Math.min(1, ms * 48 / 128);
-        const margin = Math.max(starting ? 1000 / 60 * load : 0, 2 * ms);
-        const cover = Math.min(ring.frames, floor() + Math.ceil(margin * 48 / 128) * 128);
+        const load = Math.min(1, (ms * 48) / 128);
+        const margin = Math.max(starting ? (1000 / 60) * load : 0, 2 * ms);
+        const cover = Math.min(
+          ring.frames,
+          floor() + Math.ceil((margin * 48) / 128) * 128,
+        );
         if (cover > reserve) {
           reserve = cover;
           lead = Math.max(lead, reserve);
@@ -213,8 +241,9 @@ function mix({ port, buffer, width, period = 128 }: Config) {
         const work = (windowMs - longest) / (vectors - 1);
         // A parallel voice batch has an extra worker wake and join on
         // its critical path. Cover one extra device request.
-        const needed = Math.max(floor(), Math.ceil((period + 48 * work) / 128) * 128)
-          + (parallel ? Math.max(256, request) : 0);
+        const needed =
+          Math.max(floor(), Math.ceil((period + 48 * work) / 128) * 128) +
+          (parallel ? Math.max(256, request) : 0);
         parallel = false;
         lead = Math.max(reserve, Math.min(ring.frames, needed));
         const overloaded = adaptive && queued <= lead / 2 && work > 128 / 48;
@@ -276,7 +305,11 @@ function mix({ port, buffer, width, period = 128 }: Config) {
       // Keep the coordinator and every helper that actually opened the graph.
       capacity = index + 1;
       while (pool.length >= capacity) pool.pop()!.terminate();
-      console.info("Stitch admitted " + capacity + " DSP lanes within available Wasm memory");
+      console.info(
+        "Stitch admitted " +
+          capacity +
+          " DSP lanes within available Wasm memory",
+      );
       return false;
     }
     if (reuse && pool.length === helpers) {
@@ -310,7 +343,8 @@ function mix({ port, buffer, width, period = 128 }: Config) {
         // The worklet keeps draining during prefill. A stale read cursor
         // overstates the time left to reconfigure the replicas. Recheck
         // after each block and bound the work even on an overloaded patch.
-        const extra = chip.chip.voice_load(0) > 1 ? Math.max(2 * request, lead) : request;
+        const extra =
+          chip.chip.voice_load(0) > 1 ? Math.max(2 * request, lead) : request;
         const target = Math.min(ring.frames, lead + extra);
         let write = Atomics.load(c, WRITE);
         for (let filled = 0; filled < target; filled += 128) {
@@ -332,7 +366,8 @@ function mix({ port, buffer, width, period = 128 }: Config) {
         });
         return;
       }
-      const reuse = patch?.nodes.length === msg.nodes.length &&
+      const reuse =
+        patch?.nodes.length === msg.nodes.length &&
         msg.nodes.every((value, i) => i % 10 > 1 || value === patch.nodes[i]);
       patch = msg;
       if (chip.chip) await configure(reuse);
@@ -348,7 +383,11 @@ function mix({ port, buffer, width, period = 128 }: Config) {
         worst,
         busy,
         dry,
-        read: Atomics.load(c, READ), lead, period, sleeps, pressureCuts,
+        read: Atomics.load(c, READ),
+        lead,
+        period,
+        sleeps,
+        pressureCuts,
       });
     } else {
       if (msg.stamp !== undefined && Number.isFinite(msg.stamp))

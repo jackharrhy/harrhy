@@ -17,7 +17,10 @@ await build({
         board: resolve("../board/src/board.ts"),
         app: resolve("../app/public/app.css"),
       },
-      output: { entryFileNames: "[name].js", assetFileNames: "[name][extname]" },
+      output: {
+        entryFileNames: "[name].js",
+        assetFileNames: "[name][extname]",
+      },
     },
   },
 });

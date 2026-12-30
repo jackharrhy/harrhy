@@ -1,4 +1,9 @@
-import type { BiosExports, ValidatorExports, GuestExports, CommandId } from "./abi.ts";
+import type {
+  BiosExports,
+  ValidatorExports,
+  GuestExports,
+  CommandId,
+} from "./abi.ts";
 import type {
   Binary,
   Bytes,
@@ -19,7 +24,10 @@ import type {
 
 // Older carts may omit growth and checkpoint hooks. The editor also
 // accepts optional cart-specific parameter and picking callbacks.
-type OptionalHooks = "fe_wasm_configure" | "fe_wasm_growable" | "fe_wasm_checkpoint";
+type OptionalHooks =
+  | "fe_wasm_configure"
+  | "fe_wasm_growable"
+  | "fe_wasm_checkpoint";
 type Guest = Omit<GuestExports, OptionalHooks> &
   Partial<Pick<GuestExports, OptionalHooks>> & {
     fe_cart_parameter?(u: number, v: number): number;
@@ -34,7 +42,9 @@ type Prepare = {
   tx?: Bytes;
 };
 type Stage = BootOptions &
-  Required<Pick<BootOptions, "onPost" | "dispW" | "dispH" | "delayMs">> & { grantedAuth: number };
+  Required<Pick<BootOptions, "onPost" | "dispW" | "dispH" | "delayMs">> & {
+    grantedAuth: number;
+  };
 type Mount = Map<string, Bytes>;
 type Span = { size: bigint; read(offset: bigint, dst: Bytes): number };
 type Patch = Map<string, Span & { id: string }>;
@@ -145,7 +155,8 @@ const FGS1_PACK_SLOTS_OFF = 248;
 const CRC32_TBL = new Uint32Array(256);
 for (let i = 0; i < 256; i++) {
   let c = i;
-  for (let k = 0; k < 8; k++) c = (c & 1) !== 0 ? (0xedb88320 ^ (c >>> 1)) >>> 0 : c >>> 1;
+  for (let k = 0; k < 8; k++)
+    c = (c & 1) !== 0 ? (0xedb88320 ^ (c >>> 1)) >>> 0 : c >>> 1;
   CRC32_TBL[i] = c >>> 0;
 }
 
@@ -163,7 +174,8 @@ const textEnc = new TextEncoder();
 const SRGB_TO_LIN = new Float32Array(256);
 for (let i = 0; i < 256; i++) {
   const s = i / 255;
-  SRGB_TO_LIN[i] = s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  SRGB_TO_LIN[i] =
+    s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
 }
 
 function linToSrgbU8(l: number) {
@@ -189,18 +201,26 @@ function compositeSwSurface(
 
   const src = surf.rgba;
   const sw = surf.w;
-  if (comp.filter === FE_SURF_FILTER_NEAREST || comp.filter === FE_SURF_FILTER_NEAREST_OVER) {
+  if (
+    comp.filter === FE_SURF_FILTER_NEAREST ||
+    comp.filter === FE_SURF_FILTER_NEAREST_OVER
+  ) {
     for (let py = y0; py < y1; py++) {
-      const ty = comp.srcY + Math.floor(((py - comp.dstY) * comp.srcH) / comp.dstH);
+      const ty =
+        comp.srcY + Math.floor(((py - comp.dstY) * comp.srcH) / comp.dstH);
       const sRow = ty * sw;
       const dRow = py * outW;
       for (let px = x0; px < x1; px++) {
-        const tx = comp.srcX + Math.floor(((px - comp.dstX) * comp.srcW) / comp.dstW);
+        const tx =
+          comp.srcX + Math.floor(((px - comp.dstX) * comp.srcW) / comp.dstW);
         const si = (sRow + tx) * 4;
         const di = (dRow + px) * 4;
-        const a = comp.filter === FE_SURF_FILTER_NEAREST_OVER ? src[si + 3] : 255;
+        const a =
+          comp.filter === FE_SURF_FILTER_NEAREST_OVER ? src[si + 3] : 255;
         for (let k = 0; k < 3; k++) {
-          dstRgba[di + k] = Math.round((src[si + k] * a + dstRgba[di + k] * (255 - a)) / 255);
+          dstRgba[di + k] = Math.round(
+            (src[si + k] * a + dstRgba[di + k] * (255 - a)) / 255,
+          );
         }
         dstRgba[di + 3] = 255;
       }
@@ -274,19 +294,23 @@ function u8View(exportsObj: { memory: WebAssembly.Memory }) {
 }
 
 const SHA256_K = new Uint32Array([
-  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98,
-  0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
-  0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8,
-  0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
-  0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819,
-  0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
-  0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
-  0xc67178f2,
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
+  0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+  0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+  0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+  0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+  0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+  0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+  0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+  0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
 function toU8Bytes(data: BufferSource) {
   if (data instanceof Uint8Array) return data;
-  if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  if (ArrayBuffer.isView(data))
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
   return new Uint8Array(data);
 }
 
@@ -319,7 +343,8 @@ export function sha256Fallback(data: BufferSource) {
       const a = w[i - 15],
         b = w[i - 2];
       const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
-      const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
+      const s1 =
+        ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
       w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
     }
     let a = h0,
@@ -331,10 +356,16 @@ export function sha256Fallback(data: BufferSource) {
       g = h6,
       h = h7;
     for (let i = 0; i < 64; i++) {
-      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const S1 =
+        ((e >>> 6) | (e << 26)) ^
+        ((e >>> 11) | (e << 21)) ^
+        ((e >>> 25) | (e << 7));
       const ch = (e & f) ^ (~e & g);
       const t1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
-      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const S0 =
+        ((a >>> 2) | (a << 30)) ^
+        ((a >>> 13) | (a << 19)) ^
+        ((a >>> 22) | (a << 10));
       const maj = (a & b) ^ (a & c) ^ (b & c);
       const t2 = (S0 + maj) >>> 0;
       h = g;
@@ -389,13 +420,26 @@ export async function sha256Hex(arrayBuffer: BufferSource) {
   return out;
 }
 
-const RESERVED_WIN_STEMS = new Set(["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"]);
+const RESERVED_WIN_STEMS = new Set([
+  "CON",
+  "PRN",
+  "AUX",
+  "NUL",
+  "CONIN$",
+  "CONOUT$",
+]);
 
 function isValidVirtualPath(p: string) {
   if (typeof p !== "string" || p.length === 0) return false;
   const utf8 = textEnc.encode(p);
   if (utf8.length === 0 || utf8.length > 256) return false;
-  if (p.startsWith("/") || p.startsWith("\\") || p.includes("\\") || p.includes(":")) return false;
+  if (
+    p.startsWith("/") ||
+    p.startsWith("\\") ||
+    p.includes("\\") ||
+    p.includes(":")
+  )
+    return false;
   for (let i = 0; i < p.length; i++) {
     const code = p.charCodeAt(i);
     if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) return false;
@@ -403,7 +447,8 @@ function isValidVirtualPath(p: string) {
   const parts = p.split("/");
   for (let i = 0; i < parts.length; i++) {
     const seg = parts[i];
-    if (seg.length === 0 || seg.trim() !== seg || seg.endsWith(".")) return false;
+    if (seg.length === 0 || seg.trim() !== seg || seg.endsWith("."))
+      return false;
     const stem = seg.split(".")[0].toUpperCase();
     if (
       RESERVED_WIN_STEMS.has(stem) ||
@@ -427,7 +472,8 @@ export function normalizeVfsPath(raw: string) {
 }
 
 export function parseFgs1Mount(rawBuffer: Binary, validator: ValidatorExports) {
-  const raw = rawBuffer instanceof Uint8Array ? rawBuffer : new Uint8Array(rawBuffer);
+  const raw =
+    rawBuffer instanceof Uint8Array ? rawBuffer : new Uint8Array(rawBuffer);
   req(raw.byteLength >= FGS1_PACK_SLOTS_OFF + 32, "FGS1 pack too small");
   req(raw.byteLength <= MAX_FB_DATA_BYTES, "FGS1 archive capacity exceeded");
 
@@ -481,7 +527,10 @@ export function parseFgs1Mount(rawBuffer: Binary, validator: ValidatorExports) {
   if (hEntries !== 0) {
     const entries = slots[(hEntries & 0xffff) - 1];
     const paths = slots[(hPaths & 0xffff) - 1];
-    const dataSlot = hData !== 0 ? slots[(hData & 0xffff) - 1] : { cnt: 0, off: raw.byteLength };
+    const dataSlot =
+      hData !== 0
+        ? slots[(hData & 0xffff) - 1]
+        : { cnt: 0, off: raw.byteLength };
     let prevDEnd = 0;
     for (let i = 0; i < entries.cnt; i++) {
       const row = entries.off + i * 16;
@@ -497,14 +546,22 @@ export function parseFgs1Mount(rawBuffer: Binary, validator: ValidatorExports) {
         }
         prevDEnd = dOff + dLen;
       }
-      const pathStr = textDec.decode(raw.subarray(paths.off + pOff, paths.off + pOff + pLen));
+      const pathStr = textDec.decode(
+        raw.subarray(paths.off + pOff, paths.off + pOff + pLen),
+      );
       files.set(
         pathStr,
-        dLen > 0 ? raw.subarray(dataSlot.off + dOff, dataSlot.off + dOff + dLen) : new Uint8Array(0),
+        dLen > 0
+          ? raw.subarray(dataSlot.off + dOff, dataSlot.off + dOff + dLen)
+          : new Uint8Array(0),
       );
     }
     if (hData !== 0 && prefixLen < raw.byteLength) {
-      for (let z = dataSlot.off + prevDEnd; z < dataSlot.off + dataSlot.cnt; z++) {
+      for (
+        let z = dataSlot.off + prevDEnd;
+        z < dataSlot.off + dataSlot.cnt;
+        z++
+      ) {
         req(raw[z] === 0, "FGS1 non-zero trailing slack in DocPackData");
       }
     }
@@ -566,13 +623,23 @@ function preflightWasm(data: Bytes, backingBytes: number) {
       if (name === "footbag.bom") {
         bomCount++;
         req(bomCount === 1, "duplicate footbag.bom custom section");
-        req(end - (off + nameLen) === FB_BOM_BYTES, "malformed footbag.bom size");
-        const bom = new DataView(data.buffer, data.byteOffset + off + nameLen, FB_BOM_BYTES);
+        req(
+          end - (off + nameLen) === FB_BOM_BYTES,
+          "malformed footbag.bom size",
+        );
+        const bom = new DataView(
+          data.buffer,
+          data.byteOffset + off + nameLen,
+          FB_BOM_BYTES,
+        );
         minPages = Math.ceil(bom.getUint32(8, true) / 64);
       } else if (name === "fb_data") {
         const payOff = off + nameLen;
         const payLen = end - payOff;
-        req(payLen <= MAX_FB_DATA_BYTES, "fb_data exceeds FGS1 archive capacity");
+        req(
+          payLen <= MAX_FB_DATA_BYTES,
+          "fb_data exceeds FGS1 archive capacity",
+        );
         fbDataSecStart = secStart;
         fbDataOff = payOff;
         fbDataLen = payLen;
@@ -590,7 +657,10 @@ function preflightWasm(data: Bytes, backingBytes: number) {
         const min = varuint(),
           max = varuint();
         slots += max;
-        req(min <= max && slots <= Math.floor(backingBytes / 8), "function tables exceed host backing offer");
+        req(
+          min <= max && slots <= Math.floor(backingBytes / 8),
+          "function tables exceed host backing offer",
+        );
       }
       req(off === end, "malformed table section");
     } else if (id === 5) {
@@ -603,7 +673,10 @@ function preflightWasm(data: Bytes, backingBytes: number) {
       maxStart = off;
       maxPages = flags === 1 ? varuint() : 0;
       maxEnd = off;
-      req(initPages <= MAX_ADDRESS_PAGES && off === end, "Wasm initial memory exceeds Host #5 ceiling");
+      req(
+        initPages <= MAX_ADDRESS_PAGES && off === end,
+        "Wasm initial memory exceeds Host #5 ceiling",
+      );
     }
     off = end;
   }
@@ -611,31 +684,58 @@ function preflightWasm(data: Bytes, backingBytes: number) {
   const codeEnd = fbDataSecStart >= 0 ? fbDataSecStart : data.length;
   req(memories === 1, "missing Wasm memory section");
   req(bomCount === 1, "missing footbag.bom custom section");
-  return { initPages, minPages, maxPages, maxStart, maxEnd, codeEnd, fbDataOff, fbDataLen };
+  return {
+    initPages,
+    minPages,
+    maxPages,
+    maxStart,
+    maxEnd,
+    codeEnd,
+    fbDataOff,
+    fbDataLen,
+  };
 }
 
-function validateManifest(manifest: Manifest, cartLen: number, packLen: number) {
+function validateManifest(
+  manifest: Manifest,
+  cartLen: number,
+  packLen: number,
+) {
   req(manifest && typeof manifest === "object", "invalid boot.json manifest");
   req(
-    typeof manifest.cart_path === "string" && /^(?:apps\/)?[a-z0-9_]+\.wasm$/.test(manifest.cart_path),
+    typeof manifest.cart_path === "string" &&
+      /^(?:apps\/)?[a-z0-9_]+\.wasm$/.test(manifest.cart_path),
     "cart_path rejected by Host #5 allowlist",
   );
   const n = manifest.cart_bytes ?? manifest.rom_bytes;
   const crc = manifest.cart_crc32 ?? manifest.rom_crc32;
-  const sha = typeof manifest.cart_sha256 === "string" ? manifest.cart_sha256.toLowerCase() : "";
-  req(Number.isInteger(n) && n > 0 && n <= 0xffffffff && n === cartLen, "manifest cart_bytes mismatch");
+  const sha =
+    typeof manifest.cart_sha256 === "string"
+      ? manifest.cart_sha256.toLowerCase()
+      : "";
+  req(
+    Number.isInteger(n) && n > 0 && n <= 0xffffffff && n === cartLen,
+    "manifest cart_bytes mismatch",
+  );
   req(/^[a-f0-9]{64}$/.test(sha), "manifest cart_sha256 malformed");
-  req(Number.isInteger(crc) && crc >= 0 && crc <= 0xffffffff, "manifest cart_crc32 malformed");
+  req(
+    Number.isInteger(crc) && crc >= 0 && crc <= 0xffffffff,
+    "manifest cart_crc32 malformed",
+  );
 
   let basePath = "";
   if (manifest.base_path !== undefined && manifest.base_path !== null) {
-    req(typeof manifest.base_path === "string", "manifest base_path must be string");
+    req(
+      typeof manifest.base_path === "string",
+      "manifest base_path must be string",
+    );
     basePath = manifest.base_path;
     if (basePath.endsWith("/") && basePath.length > 1) {
       basePath = basePath.slice(0, -1);
     }
     req(
-      basePath === "" || /^\/(?:[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*)?$/.test(basePath),
+      basePath === "" ||
+        /^\/(?:[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*)?$/.test(basePath),
       "manifest base_path invalid",
     );
     if (basePath === "/") basePath = "";
@@ -644,10 +744,14 @@ function validateManifest(manifest: Manifest, cartLen: number, packLen: number) 
   let packInfo = null;
   if (manifest.pack_path) {
     req(
-      typeof manifest.pack_path === "string" && /^(?:apps\/)?[a-zA-Z0-9._-]+$/.test(manifest.pack_path),
+      typeof manifest.pack_path === "string" &&
+        /^(?:apps\/)?[a-zA-Z0-9._-]+$/.test(manifest.pack_path),
       "manifest pack_path invalid",
     );
-    const pSha = typeof manifest.pack_sha256 === "string" ? manifest.pack_sha256.toLowerCase() : "";
+    const pSha =
+      typeof manifest.pack_sha256 === "string"
+        ? manifest.pack_sha256.toLowerCase()
+        : "";
     req(/^[a-f0-9]{64}$/.test(pSha), "manifest pack_sha256 malformed");
     req(
       Number.isInteger(manifest.pack_bytes) &&
@@ -655,7 +759,11 @@ function validateManifest(manifest: Manifest, cartLen: number, packLen: number) 
         manifest.pack_bytes === packLen,
       "manifest pack_bytes mismatch",
     );
-    packInfo = { path: manifest.pack_path, sha256: pSha, bytes: manifest.pack_bytes };
+    packInfo = {
+      path: manifest.pack_path,
+      sha256: pSha,
+      bytes: manifest.pack_bytes,
+    };
   }
 
   return { cartBytes: n, cartCrc32: crc, cartSha256: sha, basePath, packInfo };
@@ -665,8 +773,22 @@ function overlap(a0: number, a1: number, b0: number, b1: number) {
   return a0 < b1 && b0 < a1;
 }
 
-async function runBiosStage(files: Files, manifest: Manifest, check: ValidatorExports, opts: Stage) {
-  const { onPost, slowBoot, delayMs, useP3, hasWebGpu, dispW, dispH, grantedAuth } = opts;
+async function runBiosStage(
+  files: Files,
+  manifest: Manifest,
+  check: ValidatorExports,
+  opts: Stage,
+) {
+  const {
+    onPost,
+    slowBoot,
+    delayMs,
+    useP3,
+    hasWebGpu,
+    dispW,
+    dispH,
+    grantedAuth,
+  } = opts;
   const bios = await instantiateIsolated<BiosExports>(files.bios);
   // The browser exposes no VRAM size. Offer logical address ranges, narrowed
   // by any explicit embedder policy. Resources are charged on publication.
@@ -687,7 +809,11 @@ async function runBiosStage(files: Files, manifest: Manifest, check: ValidatorEx
     req(
       opts.deviceProfile.length === 16 &&
         opts.deviceProfile.every(
-          (v, i) => Number.isSafeInteger(v) && v > 0 && v <= 0xffffffff && check.gpu_profile(i, v),
+          (v, i) =>
+            Number.isSafeInteger(v) &&
+            v > 0 &&
+            v <= 0xffffffff &&
+            check.gpu_profile(i, v),
         ),
       "invalid enabled device profile",
     );
@@ -718,7 +844,10 @@ async function runBiosStage(files: Files, manifest: Manifest, check: ValidatorEx
       files.pack ? files.pack.byteLength : 0,
     );
   } catch (err) {
-    emitBiosFault(5, "ERR 05: " + (err instanceof Error ? err.message : String(err)));
+    emitBiosFault(
+      5,
+      "ERR 05: " + (err instanceof Error ? err.message : String(err)),
+    );
   }
 
   let vfsMap = new Map<string, Bytes>();
@@ -733,7 +862,10 @@ async function runBiosStage(files: Files, manifest: Manifest, check: ValidatorEx
     try {
       vfsMap = parseFgs1Mount(files.pack, check);
     } catch (err) {
-      emitBiosFault(5, "ERR 05: " + (err instanceof Error ? err.message : String(err)));
+      emitBiosFault(
+        5,
+        "ERR 05: " + (err instanceof Error ? err.message : String(err)),
+      );
     }
   }
 
@@ -742,14 +874,22 @@ async function runBiosStage(files: Files, manifest: Manifest, check: ValidatorEx
   // The staging boundary is independent of the Wasm section boundary.
   const stagedBytes = Math.min(rawCart.byteLength, bios.rom_cap() >>> 0);
   const useSplit = stagedBytes < rawCart.byteLength;
-  const stagedCrc = useSplit ? ieeeCrc32(rawCart.subarray(0, stagedBytes)) : parsed.cartCrc32;
+  const stagedCrc = useSplit
+    ? ieeeCrc32(rawCart.subarray(0, stagedBytes))
+    : parsed.cartCrc32;
   bmem.set(rawCart.subarray(0, stagedBytes), bios.rom());
   bmem.set(
     parsed.cartSha256.match(/../g)!.map((s) => parseInt(s, 16)),
     bios.expected(),
   );
   const bootOk = useSplit
-    ? bios.boot_split(stagedBytes, stagedCrc, parsed.cartBytes, parsed.cartCrc32, slowBoot ? 24 : 0)
+    ? bios.boot_split(
+        stagedBytes,
+        stagedCrc,
+        parsed.cartBytes,
+        parsed.cartCrc32,
+        slowBoot ? 24 : 0,
+      )
     : bios.boot(parsed.cartBytes, parsed.cartCrc32, slowBoot ? 24 : 0);
   if (!bootOk) {
     emitBiosFault(5, "ERR 05: BIOS initialization failed");
@@ -772,7 +912,9 @@ async function runBiosStage(files: Files, manifest: Manifest, check: ValidatorEx
     if (evt !== 3) {
       emitBiosFault(errCode, "ERR 0" + errCode + ": BIOS boot halted");
     }
-    throw new Error("ERR 0" + errCode + ": BIOS media or SHA-256 verification failed");
+    throw new Error(
+      "ERR 0" + errCode + ": BIOS media or SHA-256 verification failed",
+    );
   }
 
   if (useSplit) {
@@ -790,7 +932,10 @@ async function runBiosStage(files: Files, manifest: Manifest, check: ValidatorEx
   const wirePtr = bios.ready();
   if (!wirePtr) {
     const errCode = bios.fault() || 5;
-    emitBiosFault(errCode, "ERR 0" + errCode + ": BIOS digest or FBB1 handoff rejected");
+    emitBiosFault(
+      errCode,
+      "ERR 0" + errCode + ": BIOS digest or FBB1 handoff rejected",
+    );
   }
   const info = bmem.slice(wirePtr, wirePtr + FB_BOOT_BYTES);
   const fbb = new DataView(info.buffer);
@@ -804,7 +949,9 @@ async function runBiosStage(files: Files, manifest: Manifest, check: ValidatorEx
     "FBB1 profile verification failed",
   );
 
-  const verifiedCart = useSplit ? rawCart : bmem.slice(bios.loaded(), bios.loaded() + parsed.cartBytes);
+  const verifiedCart = useSplit
+    ? rawCart
+    : bmem.slice(bios.loaded(), bios.loaded() + parsed.cartBytes);
   let pre;
   let mod;
   try {
@@ -812,15 +959,24 @@ async function runBiosStage(files: Files, manifest: Manifest, check: ValidatorEx
     /* Compile only executable Wasm prefix so fb_data never enters JIT compilation */
     mod = await WebAssembly.compile(verifiedCart.subarray(0, pre.codeEnd));
   } catch (err) {
-    emitBiosFault(6, "ERR 06: " + (err instanceof Error ? err.message : String(err)));
+    emitBiosFault(
+      6,
+      "ERR 06: " + (err instanceof Error ? err.message : String(err)),
+    );
   }
 
   let romMap = new Map<string, Bytes>();
   if (pre.fbDataLen > 0) {
     try {
-      romMap = parseFgs1Mount(verifiedCart.subarray(pre.fbDataOff, pre.fbDataOff + pre.fbDataLen), check);
+      romMap = parseFgs1Mount(
+        verifiedCart.subarray(pre.fbDataOff, pre.fbDataOff + pre.fbDataLen),
+        check,
+      );
     } catch (err) {
-      emitBiosFault(5, "ERR 05: " + (err instanceof Error ? err.message : String(err)));
+      emitBiosFault(
+        5,
+        "ERR 05: " + (err instanceof Error ? err.message : String(err)),
+      );
     }
   }
 
@@ -828,7 +984,9 @@ async function runBiosStage(files: Files, manifest: Manifest, check: ValidatorEx
   if (
     deps.length > 1 ||
     (deps.length === 1 &&
-      (deps[0].module !== "env" || deps[0].name !== "fe_sys" || deps[0].kind !== "function"))
+      (deps[0].module !== "env" ||
+        deps[0].name !== "fe_sys" ||
+        deps[0].kind !== "function"))
   ) {
     emitBiosFault(6, "ERR 06: guest Wasm imports restricted to env.fe_sys");
   }
@@ -839,7 +997,9 @@ async function runBiosStage(files: Files, manifest: Manifest, check: ValidatorEx
   }
 
   const exportList = WebAssembly.Module.exports(mod);
-  const hasRxCap = exportList.some((e) => e.name === "fe_wasm_tick_in_cap" && e.kind === "function");
+  const hasRxCap = exportList.some(
+    (e) => e.name === "fe_wasm_tick_in_cap" && e.kind === "function",
+  );
 
   const stage = u8View(check);
   const stagePtr = check.staging_ptr();
@@ -855,7 +1015,10 @@ async function runBiosStage(files: Files, manifest: Manifest, check: ValidatorEx
     grantedAuth,
   );
   if (provRc !== FE_OK) {
-    emitBiosFault(6, "ERR 06: FBM1 unsupported by Host #5 profile (" + provRc + ")");
+    emitBiosFault(
+      6,
+      "ERR 06: FBM1 unsupported by Host #5 profile (" + provRc + ")",
+    );
   }
 
   // JS lacks a per-store memory limiter. Narrow the validated memory maximum
@@ -864,7 +1027,10 @@ async function runBiosStage(files: Files, manifest: Manifest, check: ValidatorEx
   // the verified cartridge, its digest and its embedded data stay unchanged.
   const pages = (check.prov_ram_bytes() >>> 0) / PAGE_BYTES;
   if (pre.maxPages > pages) {
-    req(Number.isInteger(pages) && pages >= pre.initPages, "invalid memory grant");
+    req(
+      Number.isInteger(pages) && pages >= pre.initPages,
+      "invalid memory grant",
+    );
     const code = verifiedCart.slice(0, pre.codeEnd);
     let n = pages;
     for (let i = pre.maxStart; i < pre.maxEnd; ++i) {
@@ -878,29 +1044,52 @@ async function runBiosStage(files: Files, manifest: Manifest, check: ValidatorEx
 
   const readsTaken = bios.dma_reads();
   /* Release the BIOS staging memory after handoff. */
-  return { parsed, vfsMap, romMap, info, pre, mod, hasRxCap, stepsTaken: steps, readsTaken };
+  return {
+    parsed,
+    vfsMap,
+    romMap,
+    info,
+    pre,
+    mod,
+    hasRxCap,
+    stepsTaken: steps,
+    readsTaken,
+  };
 }
 
 // The boot image authenticates only the length and root. A read traverses
 // the hash directory by file offset, caching one verified page per level.
-async function mountMedia(rom: Mount, readRange: Reader | undefined, files: Map<string, Span>) {
+async function mountMedia(
+  rom: Mount,
+  readRange: Reader | undefined,
+  files: Map<string, Span>,
+) {
   for (const [path, pin] of rom) {
     if (!path.startsWith("info/media/")) continue;
     const name = path.slice("info/media/".length);
-    req(readRange && typeof readRange === "function", "paged cartridge needs a media provider");
+    req(
+      readRange && typeof readRange === "function",
+      "paged cartridge needs a media provider",
+    );
     const names = name.split("/");
     req(
       name &&
         name.length <= 200 &&
         names.length <= 12 &&
-        names.every((p) => /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,127}$/.test(p) && !p.includes("..")) &&
+        names.every(
+          (p) =>
+            /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,127}$/.test(p) && !p.includes(".."),
+        ) &&
         !/^(info|src|carts)\//i.test(name) &&
         !rom.has(name) &&
         normalizeVfsPath(name) === name,
       "invalid paged path",
     );
     req(!files.has(name), "duplicate paged path");
-    files.set(name, openMedia(pin, (await sha256Hex(pin)) + ".fbrom", readRange));
+    files.set(
+      name,
+      openMedia(pin, (await sha256Hex(pin)) + ".fbrom", readRange),
+    );
   }
   return files;
 }
@@ -909,12 +1098,19 @@ function openMedia(pin: Bytes, file: string, readRange: Reader, batch = false) {
   const page = 65536n;
   const dv = new DataView(pin.buffer, pin.byteOffset, pin.byteLength);
   req(
-    pin.length === 48 && dv.getUint32(0, true) === 0x31524d46 && dv.getUint32(4, true) === Number(page),
+    pin.length === 48 &&
+      dv.getUint32(0, true) === 0x31524d46 &&
+      dv.getUint32(4, true) === Number(page),
     "invalid FMR1 descriptor",
   );
   const size = dv.getBigUint64(8, true);
   const root = pin.slice(16);
-  const layers: { start: bigint; size: bigint; index?: bigint; bytes?: Bytes }[] = [];
+  const layers: {
+    start: bigint;
+    size: bigint;
+    index?: bigint;
+    bytes?: Bytes;
+  }[] = [];
   let stored = 0n;
   for (let n = size; ; n = ((n - 1n) / page + 1n) * 32n) {
     layers.push({ start: stored, size: n });
@@ -931,9 +1127,15 @@ function openMedia(pin: Bytes, file: string, readRange: Reader, batch = false) {
     const expected =
       level + 1 === layers.length
         ? root
-        : load(level + 1, slot / page).subarray(Number(slot % page), Number(slot % page) + 32);
+        : load(level + 1, slot / page).subarray(
+            Number(slot % page),
+            Number(slot % page) + 32,
+          );
     const data = fetchPage(file, layer.start + at, count, stored);
-    req(data instanceof Uint8Array && data.length === count, "short media page");
+    req(
+      data instanceof Uint8Array && data.length === count,
+      "short media page",
+    );
     const bytes = new Uint8Array(data);
     req(
       sha256Fallback(bytes).every((b, i) => b === expected[i]),
@@ -946,17 +1148,26 @@ function openMedia(pin: Bytes, file: string, readRange: Reader, batch = false) {
   return {
     size,
     read(offset: bigint, dst: Bytes) {
-      if (offset < 0n || offset + BigInt(dst.length) > size) return FE_ERR_INVALID;
+      if (offset < 0n || offset + BigInt(dst.length) > size)
+        return FE_ERR_INVALID;
       // Coalesce the requested leaf pages into one HTTP range. Check each
       // leaf separately before copying it. Only the final leaf stays cached.
       let run: Bytes | undefined, start: bigint;
-      function fetchRun(file: string, at: bigint, count: number, total: bigint) {
+      function fetchRun(
+        file: string,
+        at: bigint,
+        count: number,
+        total: bigint,
+      ) {
         if (!run) {
           start = at;
           const end = ((offset + BigInt(dst.length) + page - 1n) / page) * page;
           const n = Number((end < size ? end : size) - start);
           run = readRange(file, start, n, total);
-          req(run instanceof Uint8Array && run.length === n, "short game range");
+          req(
+            run instanceof Uint8Array && run.length === n,
+            "short game range",
+          );
         }
         return run.subarray(Number(at - start), Number(at - start) + count);
       }
@@ -990,12 +1201,19 @@ async function mountGame(
 ) {
   const spans = new Map<string, Span>();
   if (manifest.index_sha256 === undefined) {
-    req(manifest.release_sha256 === undefined, "release identity needs a game index");
+    req(
+      manifest.release_sha256 === undefined,
+      "release identity needs a game index",
+    );
     return spans;
   }
-  req(!rom.size && files.index && typeof readRange === "function", "missing game index or range reader");
+  req(
+    !rom.size && files.index && typeof readRange === "function",
+    "missing game index or range reader",
+  );
   const index = new Uint8Array(files.index);
-  const hex = (bytes: Bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const hex = (bytes: Bytes) =>
+    Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   req(
     index.length > 112 &&
       (await sha256Hex(index)) === manifest.index_sha256 &&
@@ -1005,7 +1223,10 @@ async function mountGame(
   );
   const pack = openMedia(index.subarray(64, 112), "game.pack", readRange, true);
   for (const [name, span] of parseFgs1Mount(index.subarray(112), check)) {
-    req(span.length === 8 && normalizeVfsPath(name) === name, "invalid game file span");
+    req(
+      span.length === 8 && normalizeVfsPath(name) === name,
+      "invalid game file span",
+    );
     const view = new DataView(span.buffer, span.byteOffset, 8);
     const at = BigInt(view.getUint32(0, true)),
       size = BigInt(view.getUint32(4, true));
@@ -1020,16 +1241,27 @@ async function mountGame(
       req(pack.read(at, data) === data.length, "invalid game metadata page");
       rom.set(name, data);
     } else {
-      spans.set(name, { size, read: (offset, dst) => pack.read(at + offset, dst) });
+      spans.set(name, {
+        size,
+        read: (offset, dst) => pack.read(at + offset, dst),
+      });
     }
   }
   return spans;
 }
 
-export async function boot(files: Files, manifest: Manifest, opts: BootOptions = {}) {
+export async function boot(
+  files: Files,
+  manifest: Manifest,
+  opts: BootOptions = {},
+) {
   const onPost = opts.onPost || (() => {});
   const slowBoot = Boolean(opts.slowBoot);
-  const delayMs = Number.isFinite(opts.delayMs) ? Math.max(0, opts.delayMs!) : slowBoot ? 45 : 0;
+  const delayMs = Number.isFinite(opts.delayMs)
+    ? Math.max(0, opts.delayMs!)
+    : slowBoot
+      ? 45
+      : 0;
   const hasWebGpu = opts.hasWebGpu !== false;
   const captureTx = opts.captureTx === true;
   const useP3 = Boolean(opts.useP3);
@@ -1047,7 +1279,9 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
   const grantedAuth =
     opts.grantedAuthority !== undefined
       ? opts.grantedAuthority
-      : FE_CAP_FILES | FE_CAP_HOST_INTENT | (isShippedEventCap ? FE_CAP_EVENT : 0);
+      : FE_CAP_FILES |
+        FE_CAP_HOST_INTENT |
+        (isShippedEventCap ? FE_CAP_EVENT : 0);
 
   const check = await instantiateIsolated<ValidatorExports>(files.validator);
   if (stageBParent && typeof check.set_stage_b_parent === "function") {
@@ -1085,7 +1319,9 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
   await mountMedia(romMap, opts.readMedia, media);
   // Only explicit author sessions watch patches. Parse on a separate
   // validator so polling cannot disturb a prepared graphics transaction.
-  const patchCheck = files.patch ? await instantiateIsolated<ValidatorExports>(files.validator) : null;
+  const patchCheck = files.patch
+    ? await instantiateIsolated<ValidatorExports>(files.validator)
+    : null;
   let activePatch: Patch = new Map(),
     pendingPatch: Patch | null = null,
     notice = new Uint8Array();
@@ -1097,14 +1333,23 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
     const entries = parseFgs1Mount(raw, patchCheck);
     const release = new Uint8Array(files.index);
     const base = entries.get("info/base");
-    req(base?.length === 32 && base.every((v, i) => v === release[i]), "patch belongs to another release");
+    req(
+      base?.length === 32 && base.every((v, i) => v === release[i]),
+      "patch belongs to another release",
+    );
     const next: Patch = new Map();
     for (const [name, pin] of entries) {
       if (name === "info/base") continue;
-      req(name.startsWith("assets/") && media.has(name), "invalid asset patch path");
+      req(
+        name.startsWith("assets/") && media.has(name),
+        "invalid asset patch path",
+      );
       const id = await sha256Hex(pin);
       const file = openMedia(pin, id + ".fbrom", opts.readMedia, true);
-      req(name.endsWith(".fbr") || file.size === media.get(name)!.size, "asset layout changed");
+      req(
+        name.endsWith(".fbr") || file.size === media.get(name)!.size,
+        "asset layout changed",
+      );
       next.set(name, { ...file, id });
     }
     pendingPatch = next;
@@ -1117,7 +1362,9 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
   function changes() {
     if (!pendingPatch) return new Uint8Array();
     const names = new Set([...activePatch.keys(), ...pendingPatch.keys()]);
-    const changed = [...names].filter((name) => activePatch.get(name)?.id !== pendingPatch!.get(name)?.id);
+    const changed = [...names].filter(
+      (name) => activePatch.get(name)?.id !== pendingPatch!.get(name)?.id,
+    );
     activePatch = pendingPatch!;
     pendingPatch = null;
     return new TextEncoder().encode(changed.join("\n"));
@@ -1125,7 +1372,7 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
   let vfsMap = initialMount;
   if (opts.workstation) {
     vfsMap.set("mnt/desktop", Uint8Array.of(1));
-    vfsMap.set("mnt/display/main", Uint8Array.of(1,0,0,0));
+    vfsMap.set("mnt/display/main", Uint8Array.of(1, 0, 0, 0));
   }
   // Only a host-provided document can replace the initial room. Runtime
   // input mounts remain restricted to the session and pin namespaces.
@@ -1137,19 +1384,26 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
   }
   if (manifest.start_map) {
     req(
-      typeof manifest.start_map === "string" && /^[a-zA-Z0-9_-]+$/.test(manifest.start_map),
+      typeof manifest.start_map === "string" &&
+        /^[a-zA-Z0-9_-]+$/.test(manifest.start_map),
       "invalid start map",
     );
     vfsMap.set("mnt/map", new TextEncoder().encode(manifest.start_map));
   }
-  if (manifest.inputs) vfsMap.set("mnt/inputs", new TextEncoder().encode(manifest.inputs));
+  if (manifest.inputs)
+    vfsMap.set("mnt/inputs", new TextEncoder().encode(manifest.inputs));
   if (opts.stageBParent && manifest.apps) {
-    const catalog = manifest.apps.map((app) => app.id + "\t" + (app.inputs ?? "")).join("\n");
+    const catalog = manifest.apps
+      .map((app) => app.id + "\t" + (app.inputs ?? ""))
+      .join("\n");
     vfsMap.set("sys/inputs", new TextEncoder().encode(catalog));
   }
   if (manifest.options_kv3 !== undefined) {
     req(typeof manifest.options_kv3 === "string", "expected launch options");
-    vfsMap.set("mnt/options.kv3", new TextEncoder().encode(manifest.options_kv3));
+    vfsMap.set(
+      "mnt/options.kv3",
+      new TextEncoder().encode(manifest.options_kv3),
+    );
   }
   let activeThemeBytes: Bytes | null = null;
   if (
@@ -1206,14 +1460,23 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
         resume.nextTick <= 0xffffffff,
       "invalid continuation",
     );
-    req(resume.slab.length <= check.staging_cap() >>> 0, "continuation exceeds validator staging capacity");
+    req(
+      resume.slab.length <= check.staging_cap() >>> 0,
+      "continuation exceeds validator staging capacity",
+    );
     new Uint8Array(check.memory.buffer).set(resume.slab, check.staging_ptr());
-    req(check.fgs1_validate(resume.slab.length) === FE_OK, "invalid continuation state");
+    req(
+      check.fgs1_validate(resume.slab.length) === FE_OK,
+      "invalid continuation state",
+    );
     vfsMap.set("mnt/resume/state.fgs1", resume.slab.slice());
   }
   let scanout: Bytes | null = null;
   async function replaceMount(bytes: Binary, sha: string) {
-    req(parsed.packInfo && check.prov_authority() & FE_CAP_FILES, "no file mount");
+    req(
+      parsed.packInfo && check.prov_authority() & FE_CAP_FILES,
+      "no file mount",
+    );
     req((await sha256Hex(bytes)) === sha, "live pack digest mismatch");
     // Validation uses the same staging memory as prepare. Commit at a tick boundary.
     req(!pendingMount, "mount replacement already pending");
@@ -1221,7 +1484,11 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
       pendingMount = { bytes, resolve, reject };
     });
   }
-  let pendingMount: { bytes: Binary; resolve: () => void; reject: (reason: unknown) => void } | null = null;
+  let pendingMount: {
+    bytes: Binary;
+    resolve: () => void;
+    reject: (reason: unknown) => void;
+  } | null = null;
 
   const provRam = check.prov_ram_bytes() >>> 0;
   const provTx = check.prov_tx_bytes();
@@ -1235,24 +1502,43 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
   const provCoproc = check.prov_coproc_bits();
   const gpuPrograms: Program[] = [];
   if (provCoproc & (512 | 2048)) {
-    const count = [...romMap.keys()].filter((k) => k.startsWith("info/gpu/")).length;
+    const count = [...romMap.keys()].filter((k) =>
+      k.startsWith("info/gpu/"),
+    ).length;
     req(count > 0 && count <= 0xfff, "invalid program count");
     const names = romMap.get("info/gpu.names");
-    const labels = names ? new TextDecoder("utf-8", { ignoreBOM: true }).decode(names).split("\n") : [];
+    const labels = names
+      ? new TextDecoder("utf-8", { ignoreBOM: true }).decode(names).split("\n")
+      : [];
     for (let id = 1; id <= count; id++) {
       const code = romMap.get(`info/gpu/${id}.wgsl`);
-      req(code && code.length > 0 && code.length <= 0xffffffff, "missing or unaddressable GPU program");
+      req(
+        code && code.length > 0 && code.length <= 0xffffffff,
+        "missing or unaddressable GPU program",
+      );
       const at = check.fgs1_prefix_ptr(code.length) >>> 0;
       const memory = u8View(check); // reservation can grow Wasm memory
-      req(at && code.length <= memory.length - at, "cannot reserve GPU program staging");
+      req(
+        at && code.length <= memory.length - at,
+        "cannot reserve GPU program staging",
+      );
       memory.set(code, at);
-      req(check.program_admit(code.length) === id, "program " + id + " failed admission");
+      req(
+        check.program_admit(code.length) === id,
+        "program " + id + " failed admission",
+      );
       const name = labels[id - 1] ?? "";
       const label = /^[a-zA-Z0-9_./-]+$/.test(name) ? name : "program_" + id;
-      gpuPrograms.push({ label, code: textDec.decode(code), inputs: check.program_inputs(id) });
+      gpuPrograms.push({
+        label,
+        code: textDec.decode(code),
+        inputs: check.program_inputs(id),
+      });
     }
   }
-  const useRxRing = Boolean(hasRxCap && (provFeatures & FE_FEATURE_RX_RING) !== 0);
+  const useRxRing = Boolean(
+    hasRxCap && (provFeatures & FE_FEATURE_RX_RING) !== 0,
+  );
 
   let w: Guest;
   let guestMem: Bytes | null = null;
@@ -1264,14 +1550,29 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
   let sysBytesLeft = 0;
   let sysBootstrap = false;
   let serial = 0,
-    pending: (Partial<Readback> & { ticket: number; tag: number; size: number; done?: boolean }) | null =
-      null,
+    pending:
+      | (Partial<Readback> & {
+          ticket: number;
+          tag: number;
+          size: number;
+          done?: boolean;
+        })
+      | null = null,
     ready: { tag: number; size: number; bytes: Bytes } | null = null;
 
   function completeDownload({ ticket, tag, bytes }: Readback) {
-    if (!pending || ticket !== pending.ticket || tag !== pending.tag || pending.done) return false;
+    if (
+      !pending ||
+      ticket !== pending.ticket ||
+      tag !== pending.tag ||
+      pending.done
+    )
+      return false;
     pending.done = true;
-    pending.bytes = bytes instanceof Uint8Array && bytes.length === pending.size ? bytes : null;
+    pending.bytes =
+      bytes instanceof Uint8Array && bytes.length === pending.size
+        ? bytes
+        : null;
     return true;
   }
   // The authority compiles and persists. Browser guests replay its result
@@ -1289,18 +1590,31 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
     return guestMem;
   }
 
-  function fe_sys(token: number, op: number, ptr: number, len: number, out: number, cap: number) {
+  function fe_sys(
+    token: number,
+    op: number,
+    ptr: number,
+    len: number,
+    out: number,
+    cap: number,
+  ) {
     if (!sysActive || token !== 0) return FE_ERR_INVALID;
     const mem = refreshGuestMem();
     if (!mem || mem.byteLength > provRam) return FE_ERR_NOMEM;
-    if (len === 0 || len > FE_MAX_REQUEST || cap === 0 || cap > FE_MAX_RESPONSE) {
+    if (
+      len === 0 ||
+      len > FE_MAX_REQUEST ||
+      cap === 0 ||
+      cap > FE_MAX_RESPONSE
+    ) {
       return FE_ERR_INVALID;
     }
     const reqStart = ptr >>> 0;
     const reqEnd = reqStart + (len >>> 0);
     const rspStart = out >>> 0;
     const rspEnd = rspStart + (cap >>> 0);
-    if (reqEnd > mem.byteLength || rspEnd > mem.byteLength) return FE_ERR_INVALID;
+    if (reqEnd > mem.byteLength || rspEnd > mem.byteLength)
+      return FE_ERR_INVALID;
     if (overlap(reqStart, reqEnd, rspStart, rspEnd)) return FE_ERR_INVALID;
     if (
       inputCap > 0 &&
@@ -1317,7 +1631,8 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
       return FE_ERR_INVALID;
     }
 
-    const isBootstrap = sysBootstrap && op === FE_SYS_HOST_CAPS && len === 4 && cap <= 144;
+    const isBootstrap =
+      sysBootstrap && op === FE_SYS_HOST_CAPS && len === 4 && cap <= 144;
     sysBootstrap = false;
     if (!isBootstrap) {
       const ioCharge = len + cap;
@@ -1330,15 +1645,19 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
     const rspDv = new DataView(mem.buffer, rspStart, cap);
 
     if (op === FE_SYS_DOCUMENT_PREVIEW || op === FE_SYS_DOCUMENT_REPLACE) {
-      if (!files.document || !(provAuthority & FE_CAP_FILES)) return FE_ERR_UNSUPPORTED;
+      if (!files.document || !(provAuthority & FE_CAP_FILES))
+        return FE_ERR_UNSUPPORTED;
       if (len <= 8 || cap < 4) return FE_ERR_INVALID;
-      const at = reqDv.getUint32(0, true), total = reqDv.getUint32(4, true);
+      const at = reqDv.getUint32(0, true),
+        total = reqDv.getUint32(4, true);
       const end = at + len - 8;
       if (total > provMaxFileBytes || end > total) return FE_ERR_OVERFLOW;
       if (at === 0) transfer = { op, total, at, chunks: [] };
-      if (transfer.op !== op || transfer.total !== total || transfer.at !== at) return FE_ERR_INVALID;
+      if (transfer.op !== op || transfer.total !== total || transfer.at !== at)
+        return FE_ERR_INVALID;
       transfer.at = end;
-      if (op === FE_SYS_DOCUMENT_REPLACE) transfer.chunks.push(mem.slice(reqStart + 8, reqEnd));
+      if (op === FE_SYS_DOCUMENT_REPLACE)
+        transfer.chunks.push(mem.slice(reqStart + 8, reqEnd));
       if (end === total) {
         if (op === FE_SYS_DOCUMENT_PREVIEW) {
           if (!preview) return FE_ERR_INVALID;
@@ -1350,7 +1669,10 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
           if (!saved) return FE_ERR_INVALID;
           const bytes = new Uint8Array(total);
           let offset = 0;
-          for (const part of chunks) { bytes.set(part, offset); offset += part.length; }
+          for (const part of chunks) {
+            bytes.set(part, offset);
+            offset += part.length;
+          }
           vfsMap.set("mnt/document", bytes);
           vfsMap.set("mnt/source", bytes);
           saved = false;
@@ -1362,7 +1684,8 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
 
     if (op === FE_SYS_GPU_READ) {
       if (len !== 8) return FE_ERR_INVALID;
-      if (!ready || ready.tag !== reqDv.getUint32(0, true)) return FE_ERR_NOT_FOUND;
+      if (!ready || ready.tag !== reqDv.getUint32(0, true))
+        return FE_ERR_NOT_FOUND;
       const at = reqDv.getUint32(4, true);
       if (at + cap > ready.size) return FE_ERR_OVERFLOW;
       mem.set(ready.bytes.subarray(at, at + cap), rspStart);
@@ -1472,7 +1795,10 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
   req(guestMem.byteLength <= provRam, "guest memory exceeded provisioned RAM");
 
   if (typeof w.fe_wasm_configure === "function") {
-    req(w.fe_wasm_configure(provRam, provTx) === FE_OK, "fe_wasm_configure failed");
+    req(
+      w.fe_wasm_configure(provRam, provTx) === FE_OK,
+      "fe_wasm_configure failed",
+    );
   }
 
   inputPtr = w.fe_wasm_tick_in_ptr() >>> 0;
@@ -1526,12 +1852,22 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
     const sPtr = check.staging_ptr();
     for (let i = 0; i < events.length; i++) {
       const ev = events[i];
-      const subUs = Math.max(0, Math.min(dtMaxUs, (ev.subtickUs ?? 0) | 0 || 0));
+      const subUs = Math.max(
+        0,
+        Math.min(dtMaxUs, (ev.subtickUs ?? 0) | 0 || 0),
+      );
       const seq = rxSeq >>> 0;
       let rc = FE_ERR_INVALID;
 
       if (ev.type === "key") {
-        rc = check.rx_push_key(subUs, seq, ev.code | 0, ev.state | 0, ev.mods | 0, inputCap);
+        rc = check.rx_push_key(
+          subUs,
+          seq,
+          ev.code | 0,
+          ev.state | 0,
+          ev.mods | 0,
+          inputCap,
+        );
       } else if (ev.type === "text") {
         const bytes = textEnc.encode(ev.text || "");
         if (bytes.byteLength > 0 && bytes.byteLength <= 64) {
@@ -1566,9 +1902,20 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
         const isTheme = intentKind === FE_RX_INTENT_THEME_CHANGE;
         if (!isTheme && (provAuthority & FE_CAP_HOST_INTENT) === 0) continue;
         const bytes =
-          ev.bytes instanceof Uint8Array ? ev.bytes : ev.text ? textEnc.encode(ev.text) : new Uint8Array(0);
+          ev.bytes instanceof Uint8Array
+            ? ev.bytes
+            : ev.text
+              ? textEnc.encode(ev.text)
+              : new Uint8Array(0);
         cMem.set(bytes, sPtr);
-        rc = check.rx_push_intent(subUs, seq, intentKind, 0, bytes.byteLength, inputCap);
+        rc = check.rx_push_intent(
+          subUs,
+          seq,
+          intentKind,
+          0,
+          bytes.byteLength,
+          inputCap,
+        );
         if (rc === FE_OK && isTheme && bytes.byteLength === FB_THEME_BYTES) {
           activeThemeBytes = bytes.slice();
           vfsMap.set("theme/active.fgs1", activeThemeBytes);
@@ -1603,7 +1950,14 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
         const bytes = textEnc.encode(ev.label);
         req(bytes.length > 0 && bytes.length <= 20, "invalid executor label");
         cMem.set(bytes, sPtr);
-        rc = check.rx_push_executor(subUs, seq, ev.id, ev.mask, bytes.length, inputCap);
+        rc = check.rx_push_executor(
+          subUs,
+          seq,
+          ev.id,
+          ev.mask,
+          bytes.length,
+          inputCap,
+        );
       } else if (ev.type === "app_catalog" && stageBParent) {
         const tBytes = textEnc.encode((ev.title || "").slice(0, 32));
         const iBytes = textEnc.encode((ev.id || "").slice(0, 16));
@@ -1665,11 +2019,20 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
       viewports = u(40),
       controls = u(44);
     req(
-      bytes === 104 + ops * 8 + surfaces * 76 + count * 64 + routes * 44 + viewports * 20 + controls * 24 &&
-        bytes <= dv.byteLength,
+      bytes ===
+        104 +
+          ops * 8 +
+          surfaces * 76 +
+          count * 64 +
+          routes * 44 +
+          viewports * 20 +
+          controls * 24 && bytes <= dv.byteLength,
       "invalid scene directory",
     );
-    req(stageBParent || !(routes || viewports || controls), "parent output from child");
+    req(
+      stageBParent || !(routes || viewports || controls),
+      "parent output from child",
+    );
     const drawOps = [],
       composites = [],
       batches = [];
@@ -1709,7 +2072,11 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
         clipY: u(p + 48) | 0,
         clipW: u(p + 52),
         clipH: u(p + 56),
-        args: program ? Float32Array.from([0, 1, 2, 3], (j) => dv.getFloat32(p + 60 + j * 4, true)) : null,
+        args: program
+          ? Float32Array.from([0, 1, 2, 3], (j) =>
+              dv.getFloat32(p + 60 + j * 4, true),
+            )
+          : null,
       });
     }
     for (let i = 0; i < count; i++, p += 64) {
@@ -1740,7 +2107,13 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
       });
     }
     for (let i = 0; i < viewports; i++, p += 20) {
-      sbViewports.push({ handle: u(p), epoch: u(p + 4), w: u(p + 8), h: u(p + 12), dprX100: u(p + 16) });
+      sbViewports.push({
+        handle: u(p),
+        epoch: u(p + 4),
+        w: u(p + 8),
+        h: u(p + 12),
+        dprX100: u(p + 16),
+      });
     }
     for (let i = 0; i < controls; i++, p += 24) {
       sbCtls.push({
@@ -1800,23 +2173,40 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
     if (geomDirty > 0) {
       if (curveCount > dirtyCurveFrom) {
         curvesByteOff = dirtyCurveFrom * 24;
-        curvesDelta = cMem.slice(curvesPtr + curvesByteOff, curvesPtr + curveCount * 24);
+        curvesDelta = cMem.slice(
+          curvesPtr + curvesByteOff,
+          curvesPtr + curveCount * 24,
+        );
       }
       if (shapeCount > dirtyShapeFrom) {
         shapesByteOff = dirtyShapeFrom * 32;
-        shapesDelta = cMem.slice(shapesPtr + shapesByteOff, shapesPtr + shapeCount * 32);
+        shapesDelta = cMem.slice(
+          shapesPtr + shapesByteOff,
+          shapesPtr + shapeCount * 32,
+        );
         bandsDirByteOff = dirtyShapeFrom * 4;
-        bandsDirDelta = cMem.slice(bandsPtr + bandsDirByteOff, bandsPtr + shapeCount * 4);
+        bandsDirDelta = cMem.slice(
+          bandsPtr + bandsDirByteOff,
+          bandsPtr + shapeCount * 4,
+        );
       }
       if (bandWords > dirtyBandFrom) {
         bandsPayByteOff = dirtyBandFrom * 4;
-        bandsPayDelta = cMem.slice(bandsPtr + bandsPayByteOff, bandsPtr + bandWords * 4);
+        bandsPayDelta = cMem.slice(
+          bandsPtr + bandsPayByteOff,
+          bandsPtr + bandWords * 4,
+        );
       }
     }
 
-    const clips = drawDirty && clipCount > 0 ? cMem.slice(clipsPtr, clipsPtr + clipCount * 16) : null;
+    const clips =
+      drawDirty && clipCount > 0
+        ? cMem.slice(clipsPtr, clipsPtr + clipCount * 16)
+        : null;
     const instances =
-      drawDirty && instanceCount > 0 ? cMem.slice(instsPtr, instsPtr + instanceCount * 40) : null;
+      drawDirty && instanceCount > 0
+        ? cMem.slice(instsPtr, instsPtr + instanceCount * 40)
+        : null;
 
     return {
       geomDirty,
@@ -1873,18 +2263,33 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
       for (let i = 0; i < input.events.length; i++) {
         const ev = input.events[i];
         if (ev?.type === "document_receipt" && files.document) {
-          req(!ev.preview || ev.preview.byteLength <= provMaxFileBytes, "Room preview exceeds file grant");
+          req(
+            !ev.preview || ev.preview.byteLength <= provMaxFileBytes,
+            "Room preview exceeds file grant",
+          );
           preview = ev.preview;
           saved = ev.saved;
           continue;
         }
-        if (!ev || ev.type !== "vfs_mount" || typeof ev.path !== "string") continue;
+        if (!ev || ev.type !== "vfs_mount" || typeof ev.path !== "string")
+          continue;
         const mKey = normalizeVfsPath(ev.path);
-        const canvasFile = opts.projected && (mKey === "mnt/canvas" || mKey === "mnt/canvas.ack");
-        if (!mKey || (!canvasFile && !mKey.startsWith("mnt/net/") && !mKey.startsWith("mnt/pin/") && !(stageBParent && mKey==="sys/audio"))) continue;
+        const canvasFile =
+          opts.projected &&
+          (mKey === "mnt/canvas" || mKey === "mnt/canvas.ack");
+        if (
+          !mKey ||
+          (!canvasFile &&
+            !mKey.startsWith("mnt/net/") &&
+            !mKey.startsWith("mnt/pin/") &&
+            !(stageBParent && mKey === "sys/audio"))
+        )
+          continue;
         if (ev.bytes instanceof Uint8Array) {
-          req(ev.bytes.byteLength <= provMaxFileBytes,
-            `${mKey} needs ${ev.bytes.byteLength} bytes, file grant is ${provMaxFileBytes}`);
+          req(
+            ev.bytes.byteLength <= provMaxFileBytes,
+            `${mKey} needs ${ev.bytes.byteLength} bytes, file grant is ${provMaxFileBytes}`,
+          );
           vfsMap.set(mKey, ev.bytes.slice());
         } else if (ev.bytes === null) {
           vfsMap.delete(mKey);
@@ -1914,7 +2319,13 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
     req(rcBegin === FE_OK, "fe_tick_encode failed: " + rcBegin);
 
     if (pending?.done) {
-      const rc = check.rx_push_gpu(rxSeq, pending.tag, pending.size, pending.bytes ? 0 : 1, inputCap);
+      const rc = check.rx_push_gpu(
+        rxSeq,
+        pending.tag,
+        pending.size,
+        pending.bytes ? 0 : 1,
+        inputCap,
+      );
       if (rc === FE_OK) {
         rxSeq = rxSeq === 0xffffffff ? 1 : rxSeq + 1;
         ready = pending.bytes ? { ...pending, bytes: pending.bytes } : null;
@@ -1924,13 +2335,20 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
     if (useRxRing && Array.isArray(input.events) && input.events.length > 0) {
       const ov = pushEventsToRx(input.events);
       if (ov > 0) {
-        const rxDv = new DataView(check.memory.buffer, check.rx_ptr(), FE_RX_HEADER_BYTES);
+        const rxDv = new DataView(
+          check.memory.buffer,
+          check.rx_ptr(),
+          FE_RX_HEADER_BYTES,
+        );
         rxDv.setUint32(76, (droppedIn + ov) >>> 0, true);
       }
     }
 
     const inLen = check.rx_finish(useRxRing ? 1 : 0);
-    req(inLen >= FE_TICK_BYTES && inLen <= inputCap, "fe_rx_validate failed: " + inLen);
+    req(
+      inLen >= FE_TICK_BYTES && inLen <= inputCap,
+      "fe_rx_validate failed: " + inLen,
+    );
 
     const gMem = refreshGuestMem()!;
     const cMem = u8View(check);
@@ -1964,7 +2382,13 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
         1003: "GPU buffer: invalid id, capacity, offset, byte count or data",
         1004: "draw.pull options: Always or WriteDepth requires a blend mode, e.g. {.Over, .Always}",
       }[-txLen];
-      req(false, "guest tick failed (" + txLen + "): " + (detail ?? "guest returned an error"));
+      req(
+        false,
+        "guest tick failed (" +
+          txLen +
+          "): " +
+          (detail ?? "guest returned an error"),
+      );
     }
     req(txLen <= cmdCap, "invalid guest TX length " + txLen);
     if (txLen === 0) {
@@ -1977,7 +2401,11 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
 
     const cmdCount = check.tx_prepare(txLen);
     if (cmdCount < 0) {
-      const dv = new DataView(gMemPost.buffer, gMemPost.byteOffset + cmdPtr, txLen);
+      const dv = new DataView(
+        gMemPost.buffer,
+        gMemPost.byteOffset + cmdPtr,
+        txLen,
+      );
       const ops = [];
       let p = 0;
       while (p + 8 <= txLen && ops.length < 16) {
@@ -2027,16 +2455,24 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
   }
 
   function tickCommit(opts: Tick = {}) {
-    req(hasPrepared && preparedMeta, "tickCommit called without active tickPrepare");
+    req(
+      hasPrepared && preparedMeta,
+      "tickCommit called without active tickPrepare",
+    );
     const meta = preparedMeta;
     hasPrepared = false;
     preparedMeta = null;
 
     const swFallback =
-      opts.softwareFallback !== undefined ? Boolean(opts.softwareFallback) : meta.softwareFallback;
+      opts.softwareFallback !== undefined
+        ? Boolean(opts.softwareFallback)
+        : meta.softwareFallback;
     const dpr = opts.dpr !== undefined ? opts.dpr : meta.dpr;
 
-    req(!swFallback || !gpuPrograms.length, "software presenter lacks host.gpu.program");
+    req(
+      !swFallback || !gpuPrograms.length,
+      "software presenter lacks host.gpu.program",
+    );
     const cmdCount = check.tx_commit();
     req(cmdCount >= 0, "FE TX commit failed: " + cmdCount);
 
@@ -2069,7 +2505,16 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
     // The validator emits little-endian rows during commit. The body spans
     // still point into the original, compacted transaction.
     const scene = readScene(cMem);
-    const { txBytes, indexBytes, drawOpDirty, drawOps, composites, sbRoutes, sbViewports, sbCtls } = scene;
+    const {
+      txBytes,
+      indexBytes,
+      drawOpDirty,
+      drawOps,
+      composites,
+      sbRoutes,
+      sbViewports,
+      sbCtls,
+    } = scene;
     const stride = 96;
     const split = stageBParent && txBytes < meta.txLen;
     req(
@@ -2081,7 +2526,11 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
         txBytes + indexBytes <= scene.at - sPtr,
       "invalid committed command index",
     );
-    const rows = new DataView(cMem.buffer, cMem.byteOffset + sPtr + txBytes, indexBytes);
+    const rows = new DataView(
+      cMem.buffer,
+      cMem.byteOffset + sPtr + txBytes,
+      indexBytes,
+    );
     let position = 0;
     const word = (i: number) => rows.getInt32(position + 4 + 4 * i, true);
     const scalar = (i: number) => rows.getFloat32(position + 28 + 4 * i, true);
@@ -2118,7 +2567,10 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
               for (let row = 0; row < uh; row++) {
                 const srcStart = sPtr + off + row * rowBytes;
                 const dstStart = (uy + row) * stride + ux * 4;
-                surf.rgba.set(cMem.subarray(srcStart, srcStart + rowBytes), dstStart);
+                surf.rgba.set(
+                  cMem.subarray(srcStart, srcStart + rowBytes),
+                  dstStart,
+                );
               }
             }
           } else if (auxiliary()) {
@@ -2151,21 +2603,38 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
             (nv >= 1 || (!ni && !range)) &&
             nv * 36 + ni * 4 <= 0xffffffff &&
             (range
-              ? range <= nv && vLen > 0 && vLen % 36 === 0 && vLen <= (nv - range + 1) * 36
+              ? range <= nv &&
+                vLen > 0 &&
+                vLen % 36 === 0 &&
+                vLen <= (nv - range + 1) * 36
               : vLen === nv * 36) &&
             sPtr + vOff + vLen + iLen <= cMem.byteLength,
           "3D mesh upload bounds rejected",
         );
         const vertices = cMem.slice(sPtr + vOff, sPtr + vOff + vLen);
-        const indices = cMem.slice(sPtr + vOff + vLen, sPtr + vOff + vLen + iLen);
-        const vDv = new DataView(vertices.buffer, vertices.byteOffset, vertices.byteLength);
+        const indices = cMem.slice(
+          sPtr + vOff + vLen,
+          sPtr + vOff + vLen + iLen,
+        );
+        const vDv = new DataView(
+          vertices.buffer,
+          vertices.byteOffset,
+          vertices.byteLength,
+        );
         for (let vi = 0; vi < vLen / 36; vi++) {
           const base = vi * 36;
           for (let fOff = 0; fOff < 32; fOff += 4) {
-            req(Number.isFinite(vDv.getFloat32(base + fOff, true)), "3D mesh vertex non-finite float");
+            req(
+              Number.isFinite(vDv.getFloat32(base + fOff, true)),
+              "3D mesh vertex non-finite float",
+            );
           }
         }
-        const iDv = new DataView(indices.buffer, indices.byteOffset, indices.byteLength);
+        const iDv = new DataView(
+          indices.buffer,
+          indices.byteOffset,
+          indices.byteLength,
+        );
         for (let ii = 0; ii < iLen / 4; ii++) {
           req(iDv.getUint32(ii * 4, true) < nv, "3D mesh index out of bounds");
         }
@@ -2194,26 +2663,41 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
               }
             : null;
         req(
-          (count ? meshId >= 1 : meshRun?.geometry && (meshRun.repeat ?? 0) > 0) &&
+          (count
+            ? meshId >= 1
+            : meshRun?.geometry && (meshRun.repeat ?? 0) > 0) &&
             len <= provTx && // The shared validator already charged the frame instance grant.
             len === count * 48 &&
             sPtr + off + len <= cMem.byteLength,
           "3D draw instances bounds rejected",
         );
         const instances = cMem.slice(sPtr + off, sPtr + off + len);
-        const dDv = new DataView(instances.buffer, instances.byteOffset, instances.byteLength);
+        const dDv = new DataView(
+          instances.buffer,
+          instances.byteOffset,
+          instances.byteLength,
+        );
         for (let ii = 0; ii < count; ii++) {
           const base = ii * 48;
-          req(dDv.getUint32(base + 44, true) === 0, "3D instance pad0 must be zero");
+          req(
+            dDv.getUint32(base + 44, true) === 0,
+            "3D instance pad0 must be zero",
+          );
           for (let fOff = 0; fOff < 40; fOff += 4) {
-            req(Number.isFinite(dDv.getFloat32(base + fOff, true)), "3D instance non-finite float");
+            req(
+              Number.isFinite(dDv.getFloat32(base + fOff, true)),
+              "3D instance non-finite float",
+            );
           }
           const qx = dDv.getFloat32(base + 12, true);
           const qy = dDv.getFloat32(base + 16, true);
           const qz = dDv.getFloat32(base + 20, true);
           const qw = dDv.getFloat32(base + 24, true);
           const qLenSq = qx * qx + qy * qy + qz * qz + qw * qw;
-          req(Number.isFinite(qLenSq) && qLenSq > 0, "3D instance quaternion must be non-zero");
+          req(
+            Number.isFinite(qLenSq) && qLenSq > 0,
+            "3D instance quaternion must be non-zero",
+          );
         }
         const draws = targetBatches ? meshTarget! : meshDraws;
         if (targetBatches) --targetBatches;
@@ -2233,7 +2717,8 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
       } else if (op === FE_CMD_GPU_SCENE) {
         sceneLighting = [0, 1, 2, 3].map((i) => word(i) >>> 0);
       } else if (op === FE_CMD_GPU_VIEW) {
-        const rect = (xy: number, wh: number) => (wh ? [xy & 65535, xy >>> 16, wh & 65535, wh >>> 16] : null);
+        const rect = (xy: number, wh: number) =>
+          wh ? [xy & 65535, xy >>> 16, wh & 65535, wh >>> 16] : null;
         drawView = {
           viewport: rect(word(0), word(1)),
           scissor: rect(word(2), word(3)),
@@ -2259,12 +2744,21 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
           };
         }
       } else if (op === FE_CMD_GPU_QUERY) {
-        const [tag, buffer, offset, passes, draws] = [0, 2, 3, 4, 5].map((i) => word(i) >>> 0);
+        const [tag, buffer, offset, passes, draws] = [0, 2, 3, 4, 5].map(
+          (i) => word(i) >>> 0,
+        );
         if (tag) {
           ready = null;
           pending = { ticket: ++serial, tag, size: 16 + 8 * (passes + draws) };
         }
-        gpuQuery = { tag, buffer, offset, passes, draws, ticket: tag ? serial : 0 };
+        gpuQuery = {
+          tag,
+          buffer,
+          offset,
+          passes,
+          draws,
+          ticket: tag ? serial : 0,
+        };
       } else if (op === FE_CMD_GPU_IMAGE) {
         const words = [0, 1, 2, 3].map((i) => word(i) >>> 0);
         clip.push({ op, words, bytes: new Uint8Array() });
@@ -2289,13 +2783,27 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
         const blockRows = words[5] / ((block >>> 8) & 255);
         if (!words[1]) {
           ready = null;
-          pending = { ticket: ++serial, tag: words[3], size: row * blockRows * (words[10] ?? 1) };
+          pending = {
+            ticket: ++serial,
+            tag: words[3],
+            size: row * blockRows * (words[10] ?? 1),
+          };
         }
-        clip.push({ op, words, row, blockRows, ticket: words[1] ? 0 : serial, bytes: new Uint8Array() });
+        clip.push({
+          op,
+          words,
+          row,
+          blockRows,
+          ticket: words[1] ? 0 : serial,
+          bytes: new Uint8Array(),
+        });
       } else if (op === FE_CMD_GPU_BUFFER) {
         const words = [0, 1, 2, 3].map((i) => word(i) >>> 0);
         const start = sPtr + (offset(0) >>> 0);
-        req(start + words[3] <= cMem.byteLength, "GPU buffer upload out of bounds");
+        req(
+          start + words[3] <= cMem.byteLength,
+          "GPU buffer upload out of bounds",
+        );
         clip.push({ op, words, bytes: cMem.slice(start, start + words[3]) });
       } else if (op === FE_CMD_GPU_RUN) {
         const words = [0, 1, 2, 3, 4, 5].map((i) => word(i) >>> 0);
@@ -2303,7 +2811,9 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
           indirect: size(2) === 4,
           program: words[0] & 4095,
           samplers: [0, 1].map(
-            (i) => ((words[0] >>> (16 + 8 * i)) & 255) | ((words[0] >>> (4 + 2 * i)) & 768),
+            (i) =>
+              ((words[0] >>> (16 + 8 * i)) & 255) |
+              ((words[0] >>> (4 + 2 * i)) & 768),
           ),
           inputs: words.slice(4),
           args: [0, 1, 2, 3].map((i) => scalar(i)),
@@ -2334,14 +2844,24 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
           start += 80;
           n -= 80;
         }
-        req((n === 48 || n === 52 || n === 80 || n === 84) && start + n <= cMem.byteLength, "GPU work root");
+        req(
+          (n === 48 || n === 52 || n === 80 || n === 84) &&
+            start + n <= cMem.byteLength,
+          "GPU work root",
+        );
         gpuInput = word(4) >>> 0;
         gpuWork = cMem.slice(start, start + n - (gpuInput ? 4 : 0));
       } else if (op === FE_CMD_SET_UI_PROP) {
-        if (word(0) === FE_UI_CLOSE && word(1) === 1 && scalar(0) === 1) closeRequested = true;
-        if (word(0) === FE_UI_DISPLAY_FOCUS && word(1) === 1 && Number.isFinite(scalar(0)))
+        if (word(0) === FE_UI_CLOSE && word(1) === 1 && scalar(0) === 1)
+          closeRequested = true;
+        if (
+          word(0) === FE_UI_DISPLAY_FOCUS &&
+          word(1) === 1 &&
+          Number.isFinite(scalar(0))
+        )
           displayFocus = Math.max(0, Math.min(1, scalar(0)));
-        if (word(0) === FE_UI_RELATIVE_POINTER && word(1) === 1) relativePointer = scalar(0) === 1;
+        if (word(0) === FE_UI_RELATIVE_POINTER && word(1) === 1)
+          relativePointer = scalar(0) === 1;
       } else if (op === FE_CMD_SET_CAMERA) {
         const cam = {
           pos: [scalar(0), scalar(1), scalar(2)],
@@ -2370,7 +2890,10 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
         );
         camera = cam;
       } else if (op === FE_CMD_WORLD_EVENT) {
-        req((provAuthority & FE_CAP_EVENT) !== 0, "WORLD_EVENT without FE_CAP_EVENT");
+        req(
+          (provAuthority & FE_CAP_EVENT) !== 0,
+          "WORLD_EVENT without FE_CAP_EVENT",
+        );
         const eventId = word(0) >>> 0;
         const target = word(1) >>> 0;
         const off = offset(0) >>> 0;
@@ -2433,7 +2956,10 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
           id: word(0),
           w: word(1),
           h: word(2),
-          palette: palLen > 0 ? cMem.slice(sPtr + palOff, sPtr + palOff + palLen) : null,
+          palette:
+            palLen > 0
+              ? cMem.slice(sPtr + palOff, sPtr + palOff + palLen)
+              : null,
           indices: cMem.slice(sPtr + idxOff, sPtr + idxOff + idxLen),
         });
       } else if (op === FE_CMD_AUDIO_PCM_PUSH) {
@@ -2453,20 +2979,28 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
         if (kind === FE_INTENT_CLIPBOARD_SET) {
           intents.push({
             kind,
-            text: textDec.decode(cMem.subarray(sPtr + off0, sPtr + off0 + len0)),
+            text: textDec.decode(
+              cMem.subarray(sPtr + off0, sPtr + off0 + len0),
+            ),
           });
         } else if (kind === FE_INTENT_ROUTE_SET) {
           const off1 = offset(1);
           const len1 = size(1);
           intents.push({
             kind,
-            path: textDec.decode(cMem.subarray(sPtr + off0, sPtr + off0 + len0)),
-            title: textDec.decode(cMem.subarray(sPtr + off1, sPtr + off1 + len1)),
+            path: textDec.decode(
+              cMem.subarray(sPtr + off0, sPtr + off0 + len0),
+            ),
+            title: textDec.decode(
+              cMem.subarray(sPtr + off1, sPtr + off1 + len1),
+            ),
           });
         } else if (kind === FE_INTENT_OPEN_BOARD_PRESET) {
           intents.push({
             kind,
-            preset: textDec.decode(cMem.subarray(sPtr + off0, sPtr + off0 + len0)),
+            preset: textDec.decode(
+              cMem.subarray(sPtr + off0, sPtr + off0 + len0),
+            ),
           });
         } else if (kind === FE_INTENT_PRINT_FGS1) {
           const svgLen = check.vec_to_svg(sPtr + off0, len0, 0);
@@ -2488,7 +3022,10 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
         const rw = Math.max(1, Math.min(1280, dispW | 0));
         const rh = Math.max(1, Math.min(800, dispH | 0));
         let clearRgba8 = 0xff000000 >>> 0;
-        if (drawOps[0].kind === DRAW_OP_SLUG && scene.batches[drawOps[0].index]?.clearToPaper) {
+        if (
+          drawOps[0].kind === DRAW_OP_SLUG &&
+          scene.batches[drawOps[0].index]?.clearToPaper
+        ) {
           clearRgba8 = scene.batches[drawOps[0].index].paperRgba8;
         }
         const nBytes = check.pool_clear_out_rgba(rw, rh, clearRgba8);
@@ -2502,7 +3039,13 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
             } else if (dop.kind === DRAW_OP_SURFACE) {
               const comp = composites[dop.index];
               if (comp) {
-                compositeSwSurface(swSurfaces.get(comp.handle), comp, outView, rw, rh);
+                compositeSwSurface(
+                  swSurfaces.get(comp.handle),
+                  comp,
+                  outView,
+                  rw,
+                  rh,
+                );
               }
             }
           }
@@ -2610,7 +3153,10 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
     if (stageBParent && typeof check.set_import_surface === "function") {
       if (!present) swSurfaces.delete(handle);
       if (present && rgba) {
-        req(rgba.byteLength === wSurf * hSurf * 4, "invalid imported image extent");
+        req(
+          rgba.byteLength === wSurf * hSurf * 4,
+          "invalid imported image extent",
+        );
         swSurfaces.set(handle, { w: wSurf, h: hSurf, rgba });
       }
       check.set_import_surface(
@@ -2631,10 +3177,13 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
   }
 
   return {
-    meshSources: () => gpuPrograms.map(({label}) => {
-      const path=label.slice(label.indexOf("/")+1);
-      return path.endsWith(".mesh.bento") ? romMap.get("src/"+path) : undefined;
-    }),
+    meshSources: () =>
+      gpuPrograms.map(({ label }) => {
+        const path = label.slice(label.indexOf("/") + 1);
+        return path.endsWith(".mesh.bento")
+          ? romMap.get("src/" + path)
+          : undefined;
+      }),
     dsp: romMap.get("dsp.wasm")?.slice(),
     dspData: romMap.get("dsp.data")?.slice(),
     tick,

@@ -18,7 +18,9 @@ export function compileSignal(
       "sdk/odin/signal/module",
       "-collection:effect=" + resolve(cart),
       ...(instanceSafe ? ["-define:SIGNAL_INSTANCE_SAFE=true"] : []),
-      ...(existsSync(cart + "/dsp/asset.odin") ? ["-define:SIGNAL_ASSET=true"] : []),
+      ...(existsSync(cart + "/dsp/asset.odin")
+        ? ["-define:SIGNAL_ASSET=true"]
+        : []),
       "-target:freestanding_wasm32",
       "-no-entry-point",
       "-o:speed",

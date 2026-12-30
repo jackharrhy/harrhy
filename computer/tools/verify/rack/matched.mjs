@@ -53,7 +53,8 @@ async function pump(version) {
   const active = dsp.voice_load(0);
   capture(64); // Sustained notes after the measured batches.
   const links = patch.links.slice();
-  if (links[72] !== 7 || links[73] !== 3) throw Error("Unexpected starter wire");
+  if (links[72] !== 7 || links[73] !== 3)
+    throw Error("Unexpected starter wire");
   links[73] = 0;
   patch = { ...patch, links };
   if (!chip.install(patch)) throw Error("Rewire failed");
@@ -77,7 +78,7 @@ async function pump(version) {
 export async function matched(browser, f) {
   const d = "target/rack/matched/";
   mkdirSync(d, { recursive: true });
-  writeFileSync(d+"graph.json", JSON.stringify(f));
+  writeFileSync(d + "graph.json", JSON.stringify(f));
   const read = (p) => readFileSync(p);
   const src = (p) =>
     stripTypeScriptTypes(

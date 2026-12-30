@@ -1,4 +1,11 @@
-import type { Bytes, Machine, Manifest, Executor, Resume, Tick } from "./protocol.ts";
+import type {
+  Bytes,
+  Machine,
+  Manifest,
+  Executor,
+  Resume,
+  Tick,
+} from "./protocol.ts";
 interface LocationOptions {
   machine: Machine;
   manifest: Manifest;
@@ -29,12 +36,23 @@ function ensure(ok: unknown, message: string): asserts ok {
 const digest = sha256Hex;
 
 export async function inflateImage(bytes: Bytes, w: number, h: number) {
-  ensure(Number.isInteger(w) && w > 0 && w <= 1280 && Number.isInteger(h) && h > 0 && h <= 800, "bad extent");
+  ensure(
+    Number.isInteger(w) &&
+      w > 0 &&
+      w <= 1280 &&
+      Number.isInteger(h) &&
+      h > 0 &&
+      h <= 800,
+    "bad extent",
+  );
   const out = new Uint8Array(12 + 4 * w * h);
   const dv = new DataView(out.buffer);
   dv.setUint32(0, w, true);
   dv.setUint32(4, h, true);
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate")).getReader();
+  const stream = new Blob([bytes])
+    .stream()
+    .pipeThrough(new DecompressionStream("deflate"))
+    .getReader();
   let at = 12;
   for (;;) {
     const { value, done } = await stream.read();
@@ -57,7 +75,10 @@ function endpoint(base: string, id: string, build: string) {
   const socket = new WebSocket(url);
   socket.binaryType = "arraybuffer";
   let seq = 0,
-    pending: { resolve: (data: Bytes) => void; reject: (error: Error) => void } | null = null;
+    pending: {
+      resolve: (data: Bytes) => void;
+      reject: (error: Error) => void;
+    } | null = null;
   const opened = new Promise((resolve, reject) => {
     socket.onopen = resolve;
     socket.onerror = socket.onclose = () => {
@@ -67,7 +88,8 @@ function endpoint(base: string, id: string, build: string) {
     };
   });
   socket.onmessage = ({ data }) => {
-    if (!pending || !(data instanceof ArrayBuffer) || data.byteLength > 4194304) socket.close();
+    if (!pending || !(data instanceof ArrayBuffer) || data.byteLength > 4194304)
+      socket.close();
     else pending.resolve(new Uint8Array(data));
   };
   async function call(op: string, attrs: object = {}) {
@@ -75,7 +97,10 @@ function endpoint(base: string, id: string, build: string) {
     ensure(!pending, "overlapping requests");
     const id = ++seq;
     const request = JSON.stringify([{ id, op, ...attrs }]);
-    ensure(new TextEncoder().encode(request).length <= 32768, "input budget exceeded");
+    ensure(
+      new TextEncoder().encode(request).length <= 32768,
+      "input budget exceeded",
+    );
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const record = await new Promise<Bytes>((resolve, reject) => {
@@ -133,9 +158,15 @@ export function placement({
     },
     async scanout(tick: Tick) {
       ensure(remote && !moving, "no running executor");
-      const r = await remote.call("tick", { events: tick.events || [], mods: tick.keyMods });
+      const r = await remote.call("tick", {
+        events: tick.events || [],
+        mods: tick.keyMods,
+      });
       nextTick = (nextTick + 1) >>> 0;
-      ensure(r.state === "running" && r.nextTick === nextTick, "nonconsecutive remote tick");
+      ensure(
+        r.state === "running" && r.nextTick === nextTick,
+        "nonconsecutive remote tick",
+      );
       return r.body.length ? inflateImage(r.body, r.w, r.h) : null;
     },
     async move(to: number) {
@@ -161,7 +192,10 @@ export function placement({
         let slab, n;
         if (remote) {
           const save = await remote.call("freeze");
-          ensure(save.state === "frozen" && save.nextTick === nextTick, "bad boundary");
+          ensure(
+            save.state === "frozen" && save.nextTick === nextTick,
+            "bad boundary",
+          );
           frozen = true;
           slab = save.body;
           n = nextTick;
@@ -173,7 +207,8 @@ export function placement({
           slab &&
             slab.length >= 56 &&
             slab.length <= 16384 &&
-            new DataView(slab.buffer, slab.byteOffset).getUint32(0, true) === 0x31534746,
+            new DataView(slab.buffer, slab.byteOffset).getUint32(0, true) ===
+              0x31534746,
           "not checkpointable",
         );
         const sha = await digest(slab);
@@ -186,21 +221,35 @@ export function placement({
             w: manifest.default_w,
             h: manifest.default_h,
           });
-          ensure(ready.state === "ready" && ready.nextTick === n && ready.sha === sha, "restore refused");
+          ensure(
+            ready.state === "ready" &&
+              ready.nextTick === n &&
+              ready.sha === sha,
+            "restore refused",
+          );
         } else {
           fresh = await restore({ slab, nextTick: n });
-          ensure(fresh.nextTick === n && sha === (await digest(fresh.checkpoint()!)), "restore refused");
+          ensure(
+            fresh.nextTick === n && sha === (await digest(fresh.checkpoint()!)),
+            "restore refused",
+          );
         }
         // Never resume the old owner after retirement could have taken effect.
         retiring = true;
         if (remote) {
-          ensure((await remote.call("retire")).state === "empty", "retirement uncertain");
+          ensure(
+            (await remote.call("retire")).state === "empty",
+            "retirement uncertain",
+          );
           remote.close();
         }
         machine = fresh || view!;
         if (candidate) {
           const running = await candidate.call("commit");
-          ensure(running.state === "running" && running.nextTick === n, "commit uncertain");
+          ensure(
+            running.state === "running" && running.nextTick === n,
+            "commit uncertain",
+          );
         }
         remote = candidate;
         owner = to;
@@ -209,7 +258,11 @@ export function placement({
       } catch (error) {
         candidate?.close();
         if (retiring) throw error;
-        if (frozen) ensure((await remote!.call("thaw")).state === "running", "cannot thaw");
+        if (frozen)
+          ensure(
+            (await remote!.call("thaw")).state === "running",
+            "cannot thaw",
+          );
         return { ok: false, owner };
       } finally {
         moving = false;

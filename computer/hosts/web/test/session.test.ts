@@ -1,5 +1,13 @@
 import { expect, test } from "vitest";
-import { INPUT, READ, packet, request, sessionInputs, sessionMap, sessionMount } from "../src/session.ts";
+import {
+  INPUT,
+  READ,
+  packet,
+  request,
+  sessionInputs,
+  sessionMap,
+  sessionMount,
+} from "../src/session.ts";
 
 test("verifies the server's initial room attachment before replay", async () => {
   const data = new Uint8Array([42, 33, 99, 0]);
@@ -11,8 +19,15 @@ test("verifies the server's initial room attachment before replay", async () => 
       expect(view.getUint32(24, true)).toBe(0x464d4e54);
       expect(view.getUint32(32, true)).toBe(1);
     },
-    async read(size:number) {
-      return size===data.length ? data.buffer : packet(READ, {action:0x464d4e54,subject:1,argument:data.length,ticket});
+    async read(size: number) {
+      return size === data.length
+        ? data.buffer
+        : packet(READ, {
+            action: 0x464d4e54,
+            subject: 1,
+            argument: data.length,
+            ticket,
+          });
     },
   };
   expect(await sessionMount(socket, 2, 1)).toEqual(data);
@@ -23,9 +38,11 @@ test("verifies the server's initial room attachment before replay", async () => 
 test("reads the authority map and routes journal rows to the matching document", async () => {
   const name = "relay_island_with_a_name_spanning_two_rows";
   const data = Uint8Array.from({ length: 49 }, (_, i) => i);
-  let response:ArrayBuffer;
+  let response: ArrayBuffer;
   const socket = {
-    async read() {return response;},
+    async read() {
+      return response;
+    },
     async send(bytes: ArrayBuffer) {
       const row = new DataView(bytes);
       const action = row.getUint32(24, true);
@@ -34,7 +51,7 @@ test("reads the authority map and routes journal rows to the matching document",
       if (action === 0x46445231) {
         expect(row.getUint32(28, true)).toBe(0x314e4950);
         expect(tick).toBe(42);
-        response=packet(READ, {tick});
+        response = packet(READ, { tick });
         return;
       }
       const map = action === 0x464d4150;
@@ -44,16 +61,28 @@ test("reads the authority map and routes journal rows to the matching document",
       }
       const source = map ? new TextEncoder().encode(name) : data;
       const ticket = source.slice(subject, subject + 32);
-      response=packet(READ, {subject, ticket, argument: source.length});
+      response = packet(READ, { subject, ticket, argument: source.length });
     },
   };
   expect(await sessionMap(socket, 2)).toBe(name);
-  for (const [action, path] of [[15, "mnt/net/finish"], [16, "mnt/net/studio"]] as const) {
+  for (const [action, path] of [
+    [15, "mnt/net/finish"],
+    [16, "mnt/net/studio"],
+  ] as const) {
     const inputs = await sessionInputs(socket, 2, {
-      player: 1, seq: 1, tick: 42, action, argument: data.length, subject: 0,
-      revision: 0, kind: INPUT, status: 0, digest: "", bytes: new Uint8Array(32),
+      player: 1,
+      seq: 1,
+      tick: 42,
+      action,
+      argument: data.length,
+      subject: 0,
+      revision: 0,
+      kind: INPUT,
+      status: 0,
+      digest: "",
+      bytes: new Uint8Array(32),
     });
-    expect(inputs[1]).toEqual({type: "vfs_mount", path, bytes: data});
+    expect(inputs[1]).toEqual({ type: "vfs_mount", path, bytes: data });
   }
 });
 
@@ -75,7 +104,9 @@ test("preserves sequence, tick, action and ticket at their wire offsets", () => 
   expect(view.getUint32(4, true)).toBe(7);
   expect(view.getBigUint64(8, true)).toBe(8589934593n);
   expect(view.getBigUint64(16, true)).toBe(17179869186n);
-  expect([24, 28, 32, 36].map((offset) => view.getUint32(offset, true))).toEqual([13, 241, 11, 4]);
+  expect(
+    [24, 28, 32, 36].map((offset) => view.getUint32(offset, true)),
+  ).toEqual([13, 241, 11, 4]);
   expect(new Uint8Array(bytes, 40)).toEqual(ticket);
 });
 
@@ -85,37 +116,43 @@ test("the freestanding client retains input across Wasm memory growth and clears
   const a = sessionCore();
   a.begin(2, 0);
   const before = a.memory.buffer.byteLength;
-  for (let i = 0; i < 4096; i++) a.key(26, (i+1)%2, 0, 12);
+  for (let i = 0; i < 4096; i++) a.key(26, (i + 1) % 2, 0, 12);
   expect(a.memory.buffer.byteLength).toBeGreaterThan(before);
-  const read = (i:number) => {
+  const read = (i: number) => {
     const next = BigInt(i);
     expect(a.play_step(next)).toBe(a.packet_length());
-    const row = new DataView(a.memory.buffer, a.packet_ptr(), a.packet_length());
+    const row = new DataView(
+      a.memory.buffer,
+      a.packet_ptr(),
+      a.packet_length(),
+    );
     expect(row.getUint8(2)).toBe(INPUT);
-    expect(row.getBigUint64(8,true)).toBe(next);
-    row.setBigUint64(16,next,true);
+    expect(row.getBigUint64(8, true)).toBe(next);
+    row.setBigUint64(16, next, true);
     expect(a.play_reply(next)).toBe(0);
     expect(a.play_step(next)).toBe(0);
     return row;
   };
   for (let i = 0; i < 4096; i++) {
-    const row = read(i+1);
-    if (row.getUint32(28,true) >>> 16 !== (i+1)%2) throw Error("out of order");
+    const row = read(i + 1);
+    if (row.getUint32(28, true) >>> 16 !== (i + 1) % 2)
+      throw Error("out of order");
   }
   a.begin(2, 0);
-  a.key(26,1,0,0);
-  a.pointer(0,0,4,11,0,0);
-  a.pointer(0,0,-5,7,0,0);
-  const view = () => new DataView(a.memory.buffer, a.forecast(10,0), a.forecast_length());
-  expect(view().getInt32(0,true)).toBe(-1);
-  expect(view().getInt32(4,true)).toBe(18);
-  expect(view().getUint32(8,true)).toBe(1);
-  a.pointer(4,0,0,0,0,0);
-  expect(view().getUint32(8,true)).toBe(0);
-  expect(view().getUint32(12,true)).toBe(127);
-  expect(read(1).getUint32(4,true)).toBe(2);
-  expect(read(2).getUint32(24,true)).toBe(12);
-  expect(read(3).getUint32(28,true)).toBe(0);
+  a.key(26, 1, 0, 0);
+  a.pointer(0, 0, 4, 11, 0, 0);
+  a.pointer(0, 0, -5, 7, 0, 0);
+  const view = () =>
+    new DataView(a.memory.buffer, a.forecast(10, 0), a.forecast_length());
+  expect(view().getInt32(0, true)).toBe(-1);
+  expect(view().getInt32(4, true)).toBe(18);
+  expect(view().getUint32(8, true)).toBe(1);
+  a.pointer(4, 0, 0, 0, 0, 0);
+  expect(view().getUint32(8, true)).toBe(0);
+  expect(view().getUint32(12, true)).toBe(127);
+  expect(read(1).getUint32(4, true)).toBe(2);
+  expect(read(2).getUint32(24, true)).toBe(12);
+  expect(read(3).getUint32(28, true)).toBe(0);
 });
 
 test("the session decoder rejects truncated, incompatible and unknown messages", () => {
@@ -123,19 +160,28 @@ test("the session decoder rejects truncated, incompatible and unknown messages",
   const p = new Uint8Array(a.memory.buffer, a.packet_ptr(), a.packet_length());
   p.set(new Uint8Array(packet(INPUT)));
   expect(a.decode(p.length)).toBe(1);
-  expect(a.decode(p.length-1)).toBe(0);
+  expect(a.decode(p.length - 1)).toBe(0);
   p[1]--;
   expect(a.decode(p.length)).toBe(0);
   p[1]++;
-  p[2]=255;
+  p[2] = 255;
   expect(a.decode(p.length)).toBe(0);
 });
 
 test("preserves the unsigned bit pattern of motion and entity fields", async () => {
-  const reply = packet(INPUT, { action: 12, argument: -75, subject: -40, revision: 0xffffffff });
+  const reply = packet(INPUT, {
+    action: 12,
+    argument: -75,
+    subject: -40,
+    revision: 0xffffffff,
+  });
   const peer = { send: async () => {}, read: async () => reply };
   const row = await request(peer, INPUT, {});
-  expect([row.argument, row.subject, row.revision]).toEqual([(-75) >>> 0, (-40) >>> 0, 0xffffffff]);
+  expect([row.argument, row.subject, row.revision]).toEqual([
+    -75 >>> 0,
+    -40 >>> 0,
+    0xffffffff,
+  ]);
 });
 
 test("a split room frame advances the Wasm cursor only after its last missing range", () => {
@@ -144,7 +190,10 @@ test("a split room frame advances the Wasm cursor only after its last missing ra
   c.play_start(0n, 1n);
   c.key(26, 1, 0, 0);
   expect(c.play_step(1n)).toBe(c.packet_length());
-  const kind = () => new DataView(c.memory.buffer, c.packet_ptr(), c.packet_length()).getUint8(2);
+  const kind = () =>
+    new DataView(c.memory.buffer, c.packet_ptr(), c.packet_length()).getUint8(
+      2,
+    );
   expect(kind()).toBe(READ);
   const players = 48;
   const end = 8 + 40 + 40 * players;
@@ -153,7 +202,7 @@ test("a split room frame advances the Wasm cursor only after its last missing ra
   view.setBigUint64(8, 2n, true);
   view.setUint32(8 + 32, players, true);
   view.setUint32(end, 1, true);
-  body.set(new Uint8Array(packet(INPUT, {tick: 2})), end + 4);
+  body.set(new Uint8Array(packet(INPUT, { tick: 2 })), end + 4);
   function page(start: number, stop: number) {
     const bytes = body.subarray(start, stop);
     const size = 36 + bytes.length;
@@ -172,7 +221,9 @@ test("a split room frame advances the Wasm cursor only after its last missing ra
   expect(c.state_length()).toBe(0);
   expect(page(0, 1024)).toBe(2n);
   // The newer snapshot arrived while the reply to the first read was delayed.
-  new Uint8Array(c.memory.buffer, c.packet_ptr(), c.packet_length()).set(new Uint8Array(packet(INPUT, {tick: 1})));
+  new Uint8Array(c.memory.buffer, c.packet_ptr(), c.packet_length()).set(
+    new Uint8Array(packet(INPUT, { tick: 1 })),
+  );
   expect(c.play_reply(1n)).toBe(0);
   expect(c.play_step(1n)).toBe(0);
   expect(c.play_edge()).toBe(2n);

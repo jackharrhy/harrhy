@@ -5,8 +5,15 @@ import assert from "node:assert/strict";
 export async function sweep(page) {
   // Keep the activation key down through the first mixer response.
   await page.keyboard.down("a");
-  await page.waitForFunction(() => window.level?.() > 0.001 && window.stats?.read > 0, null, {polling: 25});
-  assert.ok((await page.evaluate(() => window.stats.lanes)) > 1, "expected parallel audio");
+  await page.waitForFunction(
+    () => window.level?.() > 0.001 && window.stats?.read > 0,
+    null,
+    { polling: 25 },
+  );
+  assert.ok(
+    (await page.evaluate(() => window.stats.lanes)) > 1,
+    "expected parallel audio",
+  );
   await page.keyboard.up("a");
   await page.keyboard.press("m");
   await page.waitForFunction(

@@ -11,7 +11,10 @@ const files = readFileSync("files.tsv", "utf8")
   .map((row) => row.split("\t")[0]);
 const scripts = files.filter((name) => name.endsWith(".js"));
 const entries = Object.fromEntries(
-  scripts.map((file) => [file.slice(0, -3), resolve("src", file.slice(0, -3) + ".ts")]),
+  scripts.map((file) => [
+    file.slice(0, -3),
+    resolve("src", file.slice(0, -3) + ".ts"),
+  ]),
 );
 
 const cartridge = readFileSync("apps/displays.wasm");
@@ -26,7 +29,12 @@ export default defineConfig({
     }),
   },
   base: "./",
-  server: {headers: {"Cross-Origin-Opener-Policy":"same-origin","Cross-Origin-Embedder-Policy":"require-corp"}},
+  server: {
+    headers: {
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Cross-Origin-Embedder-Policy": "require-corp",
+    },
+  },
   resolve: { alias: { "/gallery.js": resolve("src/gallery.ts") } },
   publicDir: false,
   build: {
@@ -55,7 +63,10 @@ export default defineConfig({
         const expected = [...scripts, "index.html", "headless.js"].sort();
         const actual = Object.keys(bundle).sort();
         if (actual.join() !== expected.join()) {
-          this.error("Browser assets disagree with files.tsv. Emitted " + actual.join(", "));
+          this.error(
+            "Browser assets disagree with files.tsv. Emitted " +
+              actual.join(", "),
+          );
         }
       },
       configureServer(server) {
@@ -64,7 +75,8 @@ export default defineConfig({
         const media = game && serve(resolve(game));
         server.middlewares.use((req, res, next) => {
           const path = req.url?.split("?")[0] ?? "";
-          if (path.endsWith(".wgsl") && files.includes(path.slice(1))) return shaders(req, res, next);
+          if (path.endsWith(".wgsl") && files.includes(path.slice(1)))
+            return shaders(req, res, next);
           if (path === "/apps/displays.wasm") return next();
           if (
             media &&

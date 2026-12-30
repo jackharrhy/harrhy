@@ -1,4 +1,12 @@
-import type { Bytes, Frame, MeshDraw, Program, Readback, Submitted, Surface } from "./protocol.ts";
+import type {
+  Bytes,
+  Frame,
+  MeshDraw,
+  Program,
+  Readback,
+  Submitted,
+  Surface,
+} from "./protocol.ts";
 import {
   surface,
   type Buffers,
@@ -22,7 +30,13 @@ interface Screen {
   fitImage(w: number, h: number): Rect;
   presentRaw(w: number, h: number, paint: (r: Rect) => void): void;
   forgetRaw(): void;
-  viewport(): { canvasW: number; canvasH: number; vpW: number; vpH: number; dpr: number };
+  viewport(): {
+    canvasW: number;
+    canvasH: number;
+    vpW: number;
+    vpH: number;
+    dpr: number;
+  };
 }
 interface Options {
   clearRgba8?: number;
@@ -78,8 +92,11 @@ export async function requestGpuDevice(adapter: GPUAdapter, timing = false) {
     "texture-compression-astc",
   ];
   if (timing) optional.push("timestamp-query");
-  const requiredFeatures = optional.filter((name) => adapter.features.has(name));
-  const { maxTextureDimension2D, maxBufferSize, maxStorageBufferBindingSize } = adapter.limits;
+  const requiredFeatures = optional.filter((name) =>
+    adapter.features.has(name),
+  );
+  const { maxTextureDimension2D, maxBufferSize, maxStorageBufferBindingSize } =
+    adapter.limits;
   return adapter.requestDevice({
     requiredFeatures,
     requiredLimits: {
@@ -95,7 +112,11 @@ export function gpuOffer(device: GPUDevice) {
   const storageBytes =
     4 *
     Math.floor(
-      Math.min(0xfffffffc, device.limits.maxBufferSize, device.limits.maxStorageBufferBindingSize) / 4,
+      Math.min(
+        0xfffffffc,
+        device.limits.maxBufferSize,
+        device.limits.maxStorageBufferBindingSize,
+      ) / 4,
     );
   const textureEdge = device.limits.maxTextureDimension2D;
   const deviceProfile = [
@@ -128,9 +149,20 @@ export function imageFeatures(device: GPUDevice) {
   );
 }
 
-function fitSlug(device: GPUDevice, layout: GPUBindGroupLayout, pool: Pool, slug: Slug) {
+function fitSlug(
+  device: GPUDevice,
+  layout: GPUBindGroupLayout,
+  pool: Pool,
+  slug: Slug,
+) {
   const limit =
-    4 * Math.floor(Math.min(device.limits.maxStorageBufferBindingSize, device.limits.maxBufferSize) / 4);
+    4 *
+    Math.floor(
+      Math.min(
+        device.limits.maxStorageBufferBindingSize,
+        device.limits.maxBufferSize,
+      ) / 4,
+    );
   const need = [
     slug.curveCount * 24,
     slug.bandWords * 4,
@@ -143,11 +175,17 @@ function fitSlug(device: GPUDevice, layout: GPUBindGroupLayout, pool: Pool, slug
   for (const [i, key] of keys.entries()) {
     const old = pool[key];
     if (old && old.size >= need[i]) continue;
-    if (need[i] > limit) throw new RangeError("Slug " + key + " exceeds device binding limit " + limit);
+    if (need[i] > limit)
+      throw new RangeError(
+        "Slug " + key + " exceeds device binding limit " + limit,
+      );
     const size = Math.min(limit, Math.max(64, need[i], old ? 2 * old.size : 0));
     const buffer = device.createBuffer({
       size,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
+      usage:
+        GPUBufferUsage.STORAGE |
+        GPUBufferUsage.COPY_SRC |
+        GPUBufferUsage.COPY_DST,
     });
     if (old) {
       encoder ??= device.createCommandEncoder();
@@ -161,7 +199,10 @@ function fitSlug(device: GPUDevice, layout: GPUBindGroupLayout, pool: Pool, slug
     layout,
     entries: [
       { binding: 0, resource: { buffer: pool.uBuf, offset: 0, size: 80 } },
-      ...keys.map((key, i) => ({ binding: i + 1, resource: { buffer: pool[key]! } })),
+      ...keys.map((key, i) => ({
+        binding: i + 1,
+        resource: { buffer: pool[key]! },
+      })),
     ],
   });
   return pool as Required<Pool>;
@@ -240,8 +281,14 @@ export async function gpuDisplay(
       },
     ],
   });
-  const surfaceLayout = device.createPipelineLayout({ bindGroupLayouts: [rgbaBGL0, rgbaBGL1, rgbaBGL2] });
-  const surfacePipeline = (fragment: GPUShaderModule, entryPoint: string, label = entryPoint) =>
+  const surfaceLayout = device.createPipelineLayout({
+    bindGroupLayouts: [rgbaBGL0, rgbaBGL1, rgbaBGL2],
+  });
+  const surfacePipeline = (
+    fragment: GPUShaderModule,
+    entryPoint: string,
+    label = entryPoint,
+  ) =>
     device.createRenderPipelineAsync({
       label,
       layout: surfaceLayout,
@@ -253,7 +300,10 @@ export async function gpuDisplay(
           {
             format,
             blend: {
-              color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha" },
+              color: {
+                srcFactor: "src-alpha",
+                dstFactor: "one-minus-src-alpha",
+              },
               alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha" },
             },
           },
@@ -265,7 +315,11 @@ export async function gpuDisplay(
   // Scope compiled code to this device. Never retain a pane or its resources.
   const libraries = new Set<WeakRef<Table>>();
   async function compilePrograms(sources: Program[], previous: Table) {
-    const key = sources.map(({ code, label, inputs }) => ({ code, label, inputs }));
+    const key = sources.map(({ code, label, inputs }) => ({
+      code,
+      label,
+      inputs,
+    }));
     for (const ref of libraries) {
       const cached = ref.deref();
       if (!cached) {
@@ -276,7 +330,9 @@ export async function gpuDisplay(
         cached.key?.length === key.length &&
         cached.key.every(
           ({ code, label, inputs }, i) =>
-            code === key[i].code && label === key[i].label && inputs === key[i].inputs,
+            code === key[i].code &&
+            label === key[i].label &&
+            inputs === key[i].inputs,
         )
       )
         return cached;
@@ -287,8 +343,15 @@ export async function gpuDisplay(
     for (const [i, program] of key.entries()) {
       const old = previous?.key?.[i];
       const same =
-        old && old.code === program.code && old.label === program.label && old.inputs === program.inputs;
-      table.push(same ? previous[i + 1] : await programsDevice.compile(program, surfacePipeline));
+        old &&
+        old.code === program.code &&
+        old.label === program.label &&
+        old.inputs === program.inputs;
+      table.push(
+        same
+          ? previous[i + 1]
+          : await programsDevice.compile(program, surfacePipeline),
+      );
     }
     if (key.length && typeof WeakRef === "function") {
       table.key = key;
@@ -303,11 +366,17 @@ export async function gpuDisplay(
       reserve(count: number) {
         const size = Math.max(1, count) * UNIFORM_STRIDE;
         if (buffer && buffer.size >= size) return;
-        if (size > device.limits.maxBufferSize) throw Error("composite uniforms exceed device buffer size");
-        const next = device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+        if (size > device.limits.maxBufferSize)
+          throw Error("composite uniforms exceed device buffer size");
+        const next = device.createBuffer({
+          size,
+          usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        });
         group = device.createBindGroup({
           layout: rgbaBGL0,
-          entries: [{ binding: 1, resource: { buffer: next, offset: 0, size: 64 } }],
+          entries: [
+            { binding: 1, resource: { buffer: next, offset: 0, size: 64 } },
+          ],
         });
         buffer?.destroy();
         buffer = next;
@@ -331,7 +400,10 @@ export async function gpuDisplay(
   const sampler = samplerTable(device);
   const samplers = [0, 7, 0x50, 0x57].map(sampler);
   const meshFilters = samplers.map((resource) => {
-    return device.createBindGroup({ layout: rgbaBGL2, entries: [{ binding: 0, resource }] });
+    return device.createBindGroup({
+      layout: rgbaBGL2,
+      entries: [{ binding: 0, resource }],
+    });
   });
   const [nearestSamplerBG, linearSamplerBG] = meshFilters;
 
@@ -350,10 +422,14 @@ export async function gpuDisplay(
   function generateMips(tex: GPUTexture) {
     reducer ??= device.createComputePipeline({
       layout: "auto",
-      compute: { module: device.createShaderModule({ code: mipmapCode }), entryPoint: "reduce" },
+      compute: {
+        module: device.createShaderModule({ code: mipmapCode }),
+        entryPoint: "reduce",
+      },
     });
     const encoder = device.createCommandEncoder();
-    const view = (baseMipLevel: number) => tex.createView({ baseMipLevel, mipLevelCount: 1 });
+    const view = (baseMipLevel: number) =>
+      tex.createView({ baseMipLevel, mipLevelCount: 1 });
     for (let level = 1; level < tex.mipLevelCount; level++) {
       const group = device.createBindGroup({
         layout: reducer.getBindGroupLayout(0),
@@ -374,9 +450,15 @@ export async function gpuDisplay(
     }
     device.queue.submit([encoder.finish()]);
   }
-  function makeRgbaPlane(w: number, h: number, mipLevelCount = 1, format: GPUTextureFormat = "rgba8unorm") {
+  function makeRgbaPlane(
+    w: number,
+    h: number,
+    mipLevelCount = 1,
+    format: GPUTextureFormat = "rgba8unorm",
+  ) {
     const edge = device.limits.maxTextureDimension2D;
-    if (w > edge || h > edge) throw new RangeError(`image ${w}x${h} exceeds device edge ${edge}`);
+    if (w > edge || h > edge)
+      throw new RangeError(`image ${w}x${h} exceeds device edge ${edge}`);
     const srgb = format === "rgba8unorm";
     const tex = device.createTexture({
       size: [w, h],
@@ -386,11 +468,19 @@ export async function gpuDisplay(
       usage: imageUsage(format),
     });
     const bind = (resource: GPUTextureView) =>
-      device.createBindGroup({ layout: rgbaBGL1, entries: [{ binding: 1, resource }] });
+      device.createBindGroup({
+        layout: rgbaBGL1,
+        entries: [{ binding: 1, resource }],
+      });
     const view = tex.createView();
     const bg = bind(view);
     const bgLinear = srgb
-      ? bind(tex.createView({ format: "rgba8unorm-srgb", usage: GPUTextureUsage.TEXTURE_BINDING }))
+      ? bind(
+          tex.createView({
+            format: "rgba8unorm-srgb",
+            usage: GPUTextureUsage.TEXTURE_BINDING,
+          }),
+        )
       : bg;
     return { tex, view, bg, bgNearest: bg, bgLinear, w, h };
   }
@@ -508,7 +598,10 @@ export async function gpuDisplay(
   const idxUniformScratch = new Uint32Array(20);
 
   /* 4. 3D Instanced Mesh Pipeline (mesh3dVS/mesh3dFS + Depth32Float + zero-copy DiegeticSurface) */
-  const instAlign = Math.max(256, device.limits.minStorageBufferOffsetAlignment || 256);
+  const instAlign = Math.max(
+    256,
+    device.limits.minStorageBufferOffsetAlignment || 256,
+  );
   const mesh3dBGL0 = device.createBindGroupLayout({
     entries: [
       {
@@ -524,7 +617,11 @@ export async function gpuDisplay(
       {
         binding: 3,
         visibility: GPUShaderStage.VERTEX,
-        buffer: { type: "read-only-storage", hasDynamicOffset: true, minBindingSize: 48 },
+        buffer: {
+          type: "read-only-storage",
+          hasDynamicOffset: true,
+          minBindingSize: 48,
+        },
       },
     ],
   });
@@ -534,41 +631,78 @@ export async function gpuDisplay(
     }),
     vertex: { module, entryPoint: "mesh3dVS" },
     fragment: { module, entryPoint: "mesh3dFS", targets: [{ format }] },
-    primitive: { topology: "triangle-list", frontFace: "ccw", cullMode: "back" },
-    depthStencil: { format: "depth32float", depthWriteEnabled: true, depthCompare: "less" },
+    primitive: {
+      topology: "triangle-list",
+      frontFace: "ccw",
+      cullMode: "back",
+    },
+    depthStencil: {
+      format: "depth32float",
+      depthWriteEnabled: true,
+      depthCompare: "less",
+    },
   };
   const projectionLayout = device.createBindGroupLayout({
     entries: [
-      { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform", minBindingSize: 64 } },
-      { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "depth" } },
-      { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: "comparison" } },
+      {
+        binding: 0,
+        visibility: GPUShaderStage.FRAGMENT,
+        buffer: { type: "uniform", minBindingSize: 64 },
+      },
+      {
+        binding: 1,
+        visibility: GPUShaderStage.FRAGMENT,
+        texture: { sampleType: "depth" },
+      },
+      {
+        binding: 2,
+        visibility: GPUShaderStage.FRAGMENT,
+        sampler: { type: "comparison" },
+      },
     ],
   });
-  const compare = device.createSampler({ compare: "less-equal", minFilter: "linear", magFilter: "linear" });
+  const compare = device.createSampler({
+    compare: "less-equal",
+    minFilter: "linear",
+    magFilter: "linear",
+  });
   const meshVariants = (desc: GPURenderPipelineDescriptor) =>
-    Promise.all([1, 4].map((count) => device.createRenderPipelineAsync({ ...desc, multisample: { count } })));
-  const [mesh3dPipeline, optics, raster1, project, projected] = await Promise.all([
-    meshVariants(meshDescriptor),
-    createOptics(device, format, opticsCode, meshDescriptor, meshVariants),
-    meshVariants({
-      ...meshDescriptor,
-      vertex: { module, entryPoint: "mesh1VS" },
-      fragment: { module, entryPoint: "mesh1FS", targets: [{ format: "rgba16float" }] },
-    }),
-    device.createRenderPipelineAsync({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [mesh3dBGL0] }),
-      vertex: { module, entryPoint: "projectVS" },
-      depthStencil: meshDescriptor.depthStencil,
-    }),
-    meshVariants({
-      ...meshDescriptor,
-      layout: device.createPipelineLayout({
-        bindGroupLayouts: [mesh3dBGL0, rgbaBGL1, rgbaBGL2, projectionLayout],
+    Promise.all(
+      [1, 4].map((count) =>
+        device.createRenderPipelineAsync({ ...desc, multisample: { count } }),
+      ),
+    );
+  const [mesh3dPipeline, optics, raster1, project, projected] =
+    await Promise.all([
+      meshVariants(meshDescriptor),
+      createOptics(device, format, opticsCode, meshDescriptor, meshVariants),
+      meshVariants({
+        ...meshDescriptor,
+        vertex: { module, entryPoint: "mesh1VS" },
+        fragment: {
+          module,
+          entryPoint: "mesh1FS",
+          targets: [{ format: "rgba16float" }],
+        },
       }),
-      vertex: { module, entryPoint: "mesh1VS" },
-      fragment: { module, entryPoint: "mesh1ProjectedFS", targets: [{ format: "rgba16float" }] },
-    }),
-  ]);
+      device.createRenderPipelineAsync({
+        layout: device.createPipelineLayout({ bindGroupLayouts: [mesh3dBGL0] }),
+        vertex: { module, entryPoint: "projectVS" },
+        depthStencil: meshDescriptor.depthStencil,
+      }),
+      meshVariants({
+        ...meshDescriptor,
+        layout: device.createPipelineLayout({
+          bindGroupLayouts: [mesh3dBGL0, rgbaBGL1, rgbaBGL2, projectionLayout],
+        }),
+        vertex: { module, entryPoint: "mesh1VS" },
+        fragment: {
+          module,
+          entryPoint: "mesh1ProjectedFS",
+          targets: [{ format: "rgba16float" }],
+        },
+      }),
+    ]);
 
   function makeSolid1x1BG(r: number, g: number, b: number, a: number) {
     const plane = makeRgbaPlane(1, 1);
@@ -586,7 +720,12 @@ export async function gpuDisplay(
   const meshUniformF32 = new Float32Array(meshUniformScratch);
   const meshUniformU32 = new Uint32Array(meshUniformScratch);
 
-  function buildCameraMatrix3d(cam: NonNullable<Frame["camera"]>, w: number, h: number, out: Float32Array) {
+  function buildCameraMatrix3d(
+    cam: NonNullable<Frame["camera"]>,
+    w: number,
+    h: number,
+    out: Float32Array,
+  ) {
     const fovRad = (cam.fovDeg * Math.PI) / 180;
     const s = 1 / Math.tan(fovRad * 0.5);
     const aspect = Math.max(1, w) / Math.max(1, h);
@@ -662,7 +801,11 @@ export async function gpuDisplay(
     out[15] = -tz;
   }
 
-  function create3dScene(textures: Images, programs: () => Table, buffers: Buffers) {
+  function create3dScene(
+    textures: Images,
+    programs: () => Table,
+    buffers: Buffers,
+  ) {
     let eye: ReturnType<typeof optics.createEye> | null = null;
     let has3d = false;
     let depthTex: GPUTexture, depthView: GPUTextureView;
@@ -670,10 +813,21 @@ export async function gpuDisplay(
       sampleView: GPUTextureView | null = null;
     let hostUniformBuf: GPUBuffer;
     let instBuf: GPUBuffer;
-    let camera = { pos: [0, 2, 5], yaw: 0, pitch: -0.35, roll: 0, fovDeg: 55, nearZ: 0.1, farZ: 200 };
+    let camera = {
+      pos: [0, 2, 5],
+      yaw: 0,
+      pitch: -0.35,
+      roll: 0,
+      fovDeg: 55,
+      nearZ: 0.1,
+      farZ: 200,
+    };
     const meshes = new Map<number, Mesh>();
     textures.set(0, makeSolid1x1BG(255, 255, 255, 255));
-    const indexedCache = new Map<number, { w: number; h: number; indices: Bytes; palette: Bytes }>();
+    const indexedCache = new Map<
+      number,
+      { w: number; h: number; indices: Bytes; palette: Bytes }
+    >();
 
     // One storage binding per mesh, with a dynamic offset per draw. The
     // entire binding must fit even at the last offset of a validated frame.
@@ -690,7 +844,11 @@ export async function gpuDisplay(
         span += Math.ceil(n / instAlign) * instAlign;
         largest = Math.max(largest, n);
       }
-      if (hostUniformBuf?.size >= uniforms && instBuf?.size >= last + largest && largest === bindingBytes)
+      if (
+        hostUniformBuf?.size >= uniforms &&
+        instBuf?.size >= last + largest &&
+        largest === bindingBytes
+      )
         return;
       if (!hostUniformBuf || hostUniformBuf.size < uniforms) {
         hostUniformBuf?.destroy();
@@ -732,7 +890,8 @@ export async function gpuDisplay(
         const texture = device.createTexture({
           size: [side, side],
           format: "depth32float",
-          usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+          usage:
+            GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
         });
         layer = { texture, view: texture.createView() };
       }
@@ -787,7 +946,10 @@ export async function gpuDisplay(
           size,
           format: depthFormat,
           sampleCount: count,
-          usage: depthFormat === "depth32float" ? usage | GPUTextureUsage.TEXTURE_BINDING : usage,
+          usage:
+            depthFormat === "depth32float"
+              ? usage | GPUTextureUsage.TEXTURE_BINDING
+              : usage,
         });
         depthView = depthTex.createView();
       }
@@ -796,7 +958,10 @@ export async function gpuDisplay(
         sampleTex = sampleView = null;
       } else if (!matches(sampleTex) || sampleTex?.format !== colorFormat) {
         sampleTex?.destroy();
-        const sampleUsage = colorFormat === "rgba16float" ? usage | GPUTextureUsage.TEXTURE_BINDING : usage;
+        const sampleUsage =
+          colorFormat === "rgba16float"
+            ? usage | GPUTextureUsage.TEXTURE_BINDING
+            : usage;
         sampleTex = device.createTexture({
           size,
           format: colorFormat,
@@ -849,12 +1014,21 @@ export async function gpuDisplay(
               mu.firstVertex + mu.vertices.byteLength / 36 > prev.vertexCount
             )
               throw new Error("mesh range outside allocation");
-            device.queue.writeBuffer(prev.vBuf, mu.firstVertex * 36, mu.vertices);
+            device.queue.writeBuffer(
+              prev.vBuf,
+              mu.firstVertex * 36,
+              mu.vertices,
+            );
             continue;
           }
-          if (prev && prev.vertexCount === mu.vertexCount && prev.indexCount === mu.indexCount) {
+          if (
+            prev &&
+            prev.vertexCount === mu.vertexCount &&
+            prev.indexCount === mu.indexCount
+          ) {
             device.queue.writeBuffer(prev.vBuf, 0, mu.vertices);
-            if (mu.indexCount) device.queue.writeBuffer(prev.iBuf, 0, mu.indices);
+            if (mu.indexCount)
+              device.queue.writeBuffer(prev.iBuf, 0, mu.indices);
             continue;
           }
           if (prev) {
@@ -890,8 +1064,15 @@ export async function gpuDisplay(
         for (let i = 0; i < frame.rgbaUploads.length; i++) {
           const up = frame.rgbaUploads[i];
           let plane = textures.get(up.id);
-          const levels = up.mipmaps ? 1 + Math.floor(Math.log2(Math.max(up.w, up.h))) : 1;
-          if (!plane || plane.w !== up.w || plane.h !== up.h || plane.tex.mipLevelCount !== levels) {
+          const levels = up.mipmaps
+            ? 1 + Math.floor(Math.log2(Math.max(up.w, up.h)))
+            : 1;
+          if (
+            !plane ||
+            plane.w !== up.w ||
+            plane.h !== up.h ||
+            plane.tex.mipLevelCount !== levels
+          ) {
             if (plane) {
               try {
                 plane.tex.destroy();
@@ -902,7 +1083,12 @@ export async function gpuDisplay(
             plane = makeRgbaPlane(up.w, up.h, levels);
             textures.set(up.id, plane);
           }
-          device.queue.writeTexture({ texture: plane.tex }, up.rgba, { bytesPerRow: up.w * 4 }, [up.w, up.h]);
+          device.queue.writeTexture(
+            { texture: plane.tex },
+            up.rgba,
+            { bytesPerRow: up.w * 4 },
+            [up.w, up.h],
+          );
           if (levels > 1) generateMips(plane.tex);
         }
       }
@@ -911,9 +1097,14 @@ export async function gpuDisplay(
           const up = frame.indexedUploads[i];
           const px = up.w * up.h;
           let cache = indexedCache.get(up.id);
-          const indices = up.indices && up.indices.byteLength === px ? up.indices : cache?.indices;
+          const indices =
+            up.indices && up.indices.byteLength === px
+              ? up.indices
+              : cache?.indices;
           const palette =
-            up.palette && up.palette.byteLength === 768 ? up.palette : cache?.palette || new Uint8Array(768);
+            up.palette && up.palette.byteLength === 768
+              ? up.palette
+              : cache?.palette || new Uint8Array(768);
           if (!indices) continue;
           const rgba = new Uint8Array(px * 4);
           for (let p = 0; p < px; p++) {
@@ -935,8 +1126,18 @@ export async function gpuDisplay(
             plane = makeRgbaPlane(up.w, up.h);
             textures.set(up.id, plane);
           }
-          device.queue.writeTexture({ texture: plane.tex }, rgba, { bytesPerRow: up.w * 4 }, [up.w, up.h]);
-          indexedCache.set(up.id, { w: up.w, h: up.h, indices: indices.slice(), palette: palette.slice() });
+          device.queue.writeTexture(
+            { texture: plane.tex },
+            rgba,
+            { bytesPerRow: up.w * 4 },
+            [up.w, up.h],
+          );
+          indexedCache.set(up.id, {
+            w: up.w,
+            h: up.h,
+            indices: indices.slice(),
+            palette: palette.slice(),
+          });
         }
       }
       if (frame.camera) {
@@ -957,7 +1158,13 @@ export async function gpuDisplay(
       const samples = (frame.meshDraws?.[0]?.flags ?? 0) & 64 ? 4 : 1;
       const attachment = frame.meshDraws?.[0]?.view?.state;
       const depthFormat = depthFormats[attachment?.pipeline[0] ?? 0];
-      ensureAttachments(w, h, samples, frame.gpuWork ? "rgba16float" : format, depthFormat);
+      ensureAttachments(
+        w,
+        h,
+        samples,
+        frame.gpuWork ? "rgba16float" : format,
+        depthFormat,
+      );
       const depthInput = frame.gpuWork?.[3] === 5 ? depthView : null;
       const input = frame.gpuInput ? textures.get(frame.gpuInput) : white1x1;
       if (!input) throw new Error("missing GPU work input");
@@ -975,7 +1182,14 @@ export async function gpuDisplay(
       ];
       const karis = Boolean(eye && sampleView);
       const color = eye
-        ? eye.resize(w, h, input.tex, depthInput, samples, karis ? sampleView : null)
+        ? eye.resize(
+            w,
+            h,
+            input.tex,
+            depthInput,
+            samples,
+            karis ? sampleView : null,
+          )
         : targetView;
 
       const draws = frame.meshDraws || [];
@@ -1054,9 +1268,15 @@ export async function gpuDisplay(
           m.bg0 ??= device.createBindGroup({
             layout: mesh3dBGL0,
             entries: [
-              { binding: 0, resource: { buffer: hostUniformBuf, offset: 0, size: 80 } },
+              {
+                binding: 0,
+                resource: { buffer: hostUniformBuf, offset: 0, size: 80 },
+              },
               { binding: 2, resource: { buffer: m.vBuf } },
-              { binding: 3, resource: { buffer: instBuf, offset: 0, size: bindingBytes } },
+              {
+                binding: 3,
+                resource: { buffer: instBuf, offset: 0, size: bindingBytes },
+              },
             ],
           });
         const instOff = instCursor;
@@ -1071,7 +1291,9 @@ export async function gpuDisplay(
         if (b.run) meshUniformF32.set(b.run.args, 20);
         device.queue.writeBuffer(hostUniformBuf, paramsOff, meshUniformScratch);
         const borrowed = (b.flags & DRAW_INPUT) !== 0;
-        const source = borrowed ? inputSurface(benchHandles?.[b.texId - 1]) : textures.get(b.texId);
+        const source = borrowed
+          ? inputSurface(benchHandles?.[b.texId - 1])
+          : textures.get(b.texId);
         if (b.run) {
           const albedo =
             borrowed && source
@@ -1097,19 +1319,31 @@ export async function gpuDisplay(
             b,
             { buffer: hostUniformBuf, offset: paramsOff, size: 96 },
             m.vBuf,
-            len ? { buffer: instBuf, offset: instOff, size: len } : { buffer: programsDevice.empty },
+            len
+              ? { buffer: instBuf, offset: instOff, size: len }
+              : { buffer: programsDevice.empty },
             albedo,
             command,
             benchHandles?.map(inputSurface),
           );
-          batchMeta.push({ bi, m, instOff, layerMask: b.layerMask, count: b.count, ...custom });
+          batchMeta.push({
+            bi,
+            m,
+            instOff,
+            layerMask: b.layerMask,
+            count: b.count,
+            ...custom,
+          });
           continue;
         }
 
-        const texBG = borrowed ? (source?.bgNearest ?? unplugged1x1.bg) : (source?.bg ?? white1x1.bg);
+        const texBG = borrowed
+          ? (source?.bgNearest ?? unplugged1x1.bg)
+          : (source?.bg ?? white1x1.bg);
         const program = (b.flags >>> 8) & 255;
         const blend = b.flags & 12;
-        if (program > 1 || ((program || blend) && !eye)) throw new Error("unsupported mesh program");
+        if (program > 1 || ((program || blend) && !eye))
+          throw new Error("unsupported mesh program");
         const raster = frame?.gpuPass ? projected : raster1;
         const variants = blend
           ? optics.blended[(b.flags >>> 3) & 3]
@@ -1139,7 +1373,10 @@ export async function gpuDisplay(
       for (let i = 0; i < batchMeta.length; i++) {
         const bm = batchMeta[i];
         const view = draws[bm.bi].view;
-        const records = "run" in bm && (bm.run.primitive ?? 0) & 128 ? bm.run!.geometry![1] : 1;
+        const records =
+          "run" in bm && (bm.run.primitive ?? 0) & 128
+            ? bm.run!.geometry![1]
+            : 1;
         if ((view || changed) && !applyView(pass, w, h, view)) {
           for (let d = 0; d < records; d++) {
             queries?.begin(pass);
@@ -1150,7 +1387,8 @@ export async function gpuDisplay(
         changed = !!view;
         if (bm.pipeline !== active) {
           pass.setPipeline(bm.pipeline);
-          if (projected.includes(bm.pipeline)) pass.setBindGroup(3, layer!.group!);
+          if (projected.includes(bm.pipeline))
+            pass.setBindGroup(3, layer!.group!);
           active = bm.pipeline;
         }
         const state = view?.state;
@@ -1160,7 +1398,11 @@ export async function gpuDisplay(
         if ("label" in bm && bm.label) pass.insertDebugMarker(bm.label);
         if ("group" in bm) {
           const plain = !!((bm.run.primitive ?? 0) & 8);
-          const [first, count, base] = bm.run.geometry ?? [0, bm.m.indexCount, 0];
+          const [first, count, base] = bm.run.geometry ?? [
+            0,
+            bm.m.indexCount,
+            0,
+          ];
           if (!plain) {
             const range = bm.m.range;
             pass.setIndexBuffer(
@@ -1246,13 +1488,29 @@ export async function gpuDisplay(
       images,
       makeRgbaPlane,
       (encoder, bank, run, out, queries) =>
-        programsDevice.dispatch(encoder, programs(), bank, buffers, run, out, queries),
+        programsDevice.dispatch(
+          encoder,
+          programs(),
+          bank,
+          buffers,
+          run,
+          out,
+          queries,
+        ),
       buffers,
       scene.encodeMeshes,
     );
-    return { clip, scene, queries: (frame: Frame) => frameQueries(device, buffers, frame.gpuQuery) };
+    return {
+      clip,
+      scene,
+      queries: (frame: Frame) => frameQueries(device, buffers, frame.gpuQuery),
+    };
   }
-  const { clip: rootClip, scene: root3d, queries: rootQueries } = createPasses(surfaces, () => rootPrograms);
+  const {
+    clip: rootClip,
+    scene: root3d,
+    queries: rootQueries,
+  } = createPasses(surfaces, () => rootPrograms);
 
   function writeBlitUniform(
     slot: number,
@@ -1288,7 +1546,11 @@ export async function gpuDisplay(
     blitU32[14] = 0;
     blitU32[15] = 0;
     if (args) blitF32.set(args, 12);
-    device.queue.writeBuffer(rootBlit.buffer!, slot * UNIFORM_STRIDE, blitScratch);
+    device.queue.writeBuffer(
+      rootBlit.buffer!,
+      slot * UNIFORM_STRIDE,
+      blitScratch,
+    );
   }
 
   function clipEdge(e: number, phys: number, log: number) {
@@ -1343,8 +1605,28 @@ export async function gpuDisplay(
 
   function drawPost(rgbaBuf: ArrayBuffer) {
     const pixels = new Uint8Array(rgbaBuf);
-    device.queue.writeTexture({ texture: postPlane.tex }, pixels, { bytesPerRow: 320 * 4 }, [320, 240]);
-    writeBlitUniform(0, -1, 1, 1, -1, 0, 0, 1, 1, 0.5 / 320, 0.5 / 240, 319.5 / 320, 239.5 / 240, 0);
+    device.queue.writeTexture(
+      { texture: postPlane.tex },
+      pixels,
+      { bytesPerRow: 320 * 4 },
+      [320, 240],
+    );
+    writeBlitUniform(
+      0,
+      -1,
+      1,
+      1,
+      -1,
+      0,
+      0,
+      1,
+      1,
+      0.5 / 320,
+      0.5 / 240,
+      319.5 / 320,
+      239.5 / 240,
+      0,
+    );
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginRenderPass({
       colorAttachments: [
@@ -1372,10 +1654,12 @@ export async function gpuDisplay(
       if (dynRgbaPlane) dynRgbaPlane.tex.destroy();
       dynRgbaPlane = makeRgbaPlane(up.w, up.h);
     }
-    device.queue.writeTexture({ texture: dynRgbaPlane.tex }, up.rgba, { bytesPerRow: up.w * 4 }, [
-      up.w,
-      up.h,
-    ]);
+    device.queue.writeTexture(
+      { texture: dynRgbaPlane.tex },
+      up.rgba,
+      { bytesPerRow: up.w * 4 },
+      [up.w, up.h],
+    );
     canvas().presentRaw(up.w, up.h, paintRgba);
   }
 
@@ -1444,7 +1728,12 @@ export async function gpuDisplay(
     idxUniformScratch[16] = up.w;
     idxUniformScratch[17] = up.h;
     device.queue.writeBuffer(indexedUniformBuf, 0, idxUniformScratch);
-    device.queue.writeTexture({ texture: dynIdxPlane.tex }, up.indices, { bytesPerRow: up.w }, [up.w, up.h]);
+    device.queue.writeTexture(
+      { texture: dynIdxPlane.tex },
+      up.indices,
+      { bytesPerRow: up.w },
+      [up.w, up.h],
+    );
     canvas().presentRaw(up.w, up.h, paintIndexed);
   }
 
@@ -1508,16 +1797,32 @@ export async function gpuDisplay(
         iBuf: instancesBuf,
       } = fitSlug(device, slugBGL, rootSlug, slug);
       if (slug.curvesDelta && slug.curvesDelta.byteLength > 0) {
-        device.queue.writeBuffer(curvesBuf, slug.curvesByteOff, slug.curvesDelta);
+        device.queue.writeBuffer(
+          curvesBuf,
+          slug.curvesByteOff,
+          slug.curvesDelta,
+        );
       }
       if (slug.shapesDelta && slug.shapesDelta.byteLength > 0) {
-        device.queue.writeBuffer(shapesBuf, slug.shapesByteOff, slug.shapesDelta);
+        device.queue.writeBuffer(
+          shapesBuf,
+          slug.shapesByteOff,
+          slug.shapesDelta,
+        );
       }
       if (slug.bandsDirDelta && slug.bandsDirDelta.byteLength > 0) {
-        device.queue.writeBuffer(bandsBuf, slug.bandsDirByteOff, slug.bandsDirDelta);
+        device.queue.writeBuffer(
+          bandsBuf,
+          slug.bandsDirByteOff,
+          slug.bandsDirDelta,
+        );
       }
       if (slug.bandsPayDelta && slug.bandsPayDelta.byteLength > 0) {
-        device.queue.writeBuffer(bandsBuf, slug.bandsPayByteOff, slug.bandsPayDelta);
+        device.queue.writeBuffer(
+          bandsBuf,
+          slug.bandsPayByteOff,
+          slug.bandsPayDelta,
+        );
       }
       if (slug.drawDirty) {
         if (slug.clips && slug.clips.byteLength > 0) {
@@ -1565,7 +1870,11 @@ export async function gpuDisplay(
             uniformU32[17] = bt.pens[5] >>> 0;
             uniformU32[18] = bt.pens[6] >>> 0;
             uniformU32[19] = bt.pens[7] >>> 0;
-            device.queue.writeBuffer(slugUniformBuf, bi * UNIFORM_STRIDE, uniformScratch);
+            device.queue.writeBuffer(
+              slugUniformBuf,
+              bi * UNIFORM_STRIDE,
+              uniformScratch,
+            );
           }
         }
 
@@ -1573,7 +1882,9 @@ export async function gpuDisplay(
         rootBlit.reserve(compCount);
         for (let ci = 0; ci < compCount; ci++) {
           const c = composites[ci];
-          const surf = (c.imported ? importedSurfaces : surfaces).get(c.handle >>> 0);
+          const surf = (c.imported ? importedSurfaces : surfaces).get(
+            c.handle >>> 0,
+          );
           if (!surf) continue;
           const ndcX0 = (c.dstX / vpW) * 2 - 1;
           const ndcY0 = 1 - (c.dstY / vpH) * 2;
@@ -1683,7 +1994,9 @@ export async function gpuDisplay(
             const ci = dop.index;
             if (ci >= compCount) continue;
             const c = composites[ci];
-            const surf = (c.imported ? importedSurfaces : surfaces).get(c.handle >>> 0);
+            const surf = (c.imported ? importedSurfaces : surfaces).get(
+              c.handle >>> 0,
+            );
             if (!surf) continue;
             const sx0 = clipEdge(c.clipX, canvasW, vpW);
             const sy0 = clipEdge(c.clipY, canvasH, vpH);
@@ -1693,8 +2006,14 @@ export async function gpuDisplay(
               pass.setPipeline(surface(rootPrograms, c.program || 0));
               pass.setScissorRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
               pass.setBindGroup(0, rootBlit.group, [ci * UNIFORM_STRIDE]);
-              pass.setBindGroup(1, c.filter === 1 ? surf.bgLinear : surf.bgNearest);
-              pass.setBindGroup(2, c.filter === 1 ? linearSamplerBG : nearestSamplerBG);
+              pass.setBindGroup(
+                1,
+                c.filter === 1 ? surf.bgLinear : surf.bgNearest,
+              );
+              pass.setBindGroup(
+                2,
+                c.filter === 1 ? linearSamplerBG : nearestSamplerBG,
+              );
               pass.draw(4);
               pass.setScissorRect(0, 0, canvasW, canvasH);
             }
@@ -1706,10 +2025,20 @@ export async function gpuDisplay(
       for (const start of submitted) start(opts.onDownload ?? (() => {}));
     }
 
-    if (!is3d && !frame.explicitImages && frame.rgbaUploads && frame.rgbaUploads.length > 0) {
+    if (
+      !is3d &&
+      !frame.explicitImages &&
+      frame.rgbaUploads &&
+      frame.rgbaUploads.length > 0
+    ) {
       drawRgbaUpload(frame.rgbaUploads[frame.rgbaUploads.length - 1]);
     }
-    if (!is3d && !frame.explicitImages && frame.indexedUploads && frame.indexedUploads.length > 0) {
+    if (
+      !is3d &&
+      !frame.explicitImages &&
+      frame.indexedUploads &&
+      frame.indexedUploads.length > 0
+    ) {
       drawIndexedUpload(frame.indexedUploads[frame.indexedUploads.length - 1]);
     }
 
@@ -1732,7 +2061,8 @@ export async function gpuDisplay(
     let rgbaPlane: Shared | null = null;
     let idxPlane: Indexed | null = null;
     let slugPool: Pool | null = null;
-    let idxBufs: { uBuf: GPUBuffer; rBuf: GPUBuffer; g0: GPUBindGroup } | null = null;
+    let idxBufs: { uBuf: GPUBuffer; rBuf: GPUBuffer; g0: GPUBindGroup } | null =
+      null;
     const childBlit = blitUniforms();
     let childPostPlane: ReturnType<typeof makeRgbaPlane> | null = null;
     const childSurfaces: Images = new Map();
@@ -1745,8 +2075,14 @@ export async function gpuDisplay(
     let activeSurface: Shared | null = null;
 
     function ensureRenderTarget(w: number, h: number) {
-      const tw = Math.max(1, Math.min(device.limits.maxTextureDimension2D, w | 0));
-      const th = Math.max(1, Math.min(device.limits.maxTextureDimension2D, h | 0));
+      const tw = Math.max(
+        1,
+        Math.min(device.limits.maxTextureDimension2D, w | 0),
+      );
+      const th = Math.max(
+        1,
+        Math.min(device.limits.maxTextureDimension2D, h | 0),
+      );
       if (renderTarget && renderTarget.w === tw && renderTarget.h === th) {
         return renderTarget;
       }
@@ -1774,9 +2110,19 @@ export async function gpuDisplay(
       });
       const bgLinear = device.createBindGroup({
         layout: rgbaBGL1,
-        entries: [{ binding: 1, resource: tex.createView({ format: srgbFormat }) }],
+        entries: [
+          { binding: 1, resource: tex.createView({ format: srgbFormat }) },
+        ],
       });
-      renderTarget = { tex, view: renderView, renderView, bgNearest, bgLinear, w: tw, h: th };
+      renderTarget = {
+        tex,
+        view: renderView,
+        renderView,
+        bgNearest,
+        bgLinear,
+        w: tw,
+        h: th,
+      };
       return renderTarget;
     }
 
@@ -1793,15 +2139,25 @@ export async function gpuDisplay(
         size: [w, h],
         format: "rgba8unorm",
         viewFormats: ["rgba8unorm-srgb"],
-        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC,
+        usage:
+          GPUTextureUsage.TEXTURE_BINDING |
+          GPUTextureUsage.COPY_DST |
+          GPUTextureUsage.COPY_SRC,
       });
       const bgNearest = device.createBindGroup({
         layout: rgbaBGL1,
-        entries: [{ binding: 1, resource: tex.createView({ format: "rgba8unorm" }) }],
+        entries: [
+          { binding: 1, resource: tex.createView({ format: "rgba8unorm" }) },
+        ],
       });
       const bgLinear = device.createBindGroup({
         layout: rgbaBGL1,
-        entries: [{ binding: 1, resource: tex.createView({ format: "rgba8unorm-srgb" }) }],
+        entries: [
+          {
+            binding: 1,
+            resource: tex.createView({ format: "rgba8unorm-srgb" }),
+          },
+        ],
       });
       rgbaPlane = { tex, view: tex.createView(), bgNearest, bgLinear, w, h };
       return rgbaPlane;
@@ -1842,7 +2198,11 @@ export async function gpuDisplay(
       blitU32[14] = 0;
       blitU32[15] = 0;
       if (args) blitF32.set(args, 12);
-      device.queue.writeBuffer(childBlit.buffer!, slot * UNIFORM_STRIDE, blitScratch);
+      device.queue.writeBuffer(
+        childBlit.buffer!,
+        slot * UNIFORM_STRIDE,
+        blitScratch,
+      );
     }
 
     function ensureSlugPool() {
@@ -1914,7 +2274,22 @@ export async function gpuDisplay(
         { bytesPerRow: 320 * 4 },
         [320, 240],
       );
-      writeChildBlitUniform(0, -1, 1, 1, -1, 0, 0, 1, 1, 0.5 / 320, 0.5 / 240, 319.5 / 320, 239.5 / 240, 0);
+      writeChildBlitUniform(
+        0,
+        -1,
+        1,
+        1,
+        -1,
+        0,
+        0,
+        1,
+        1,
+        0.5 / 320,
+        0.5 / 240,
+        319.5 / 320,
+        239.5 / 240,
+        0,
+      );
       const encoder = device.createCommandEncoder();
       const pass = encoder.beginRenderPass({
         colorAttachments: [
@@ -1937,7 +2312,13 @@ export async function gpuDisplay(
       return activeSurface;
     }
 
-    function drawFrame(frame: Frame, logW: number, logH: number, curDpr: number, opts: Options = {}) {
+    function drawFrame(
+      frame: Frame,
+      logW: number,
+      logH: number,
+      curDpr: number,
+      opts: Options = {},
+    ) {
       for (const [h, s] of childStaged.entries()) {
         const prev = childSurfaces.get(h);
         if (prev) prev.tex.destroy();
@@ -1963,12 +2344,27 @@ export async function gpuDisplay(
       if (is3d || frame.explicitImages) child3d.applyResources(frame);
       // Render the world first. Both 2D and 3D children use the same ordered
       // Slug and surface compositor for the remainder of the frame.
-      if (!is3d && !frame.explicitImages && frame.rgbaUploads && frame.rgbaUploads.length > 0) {
+      if (
+        !is3d &&
+        !frame.explicitImages &&
+        frame.rgbaUploads &&
+        frame.rgbaUploads.length > 0
+      ) {
         const up = frame.rgbaUploads[frame.rgbaUploads.length - 1];
         const plane = ensureRgbaPlane(up.w, up.h);
-        device.queue.writeTexture({ texture: plane.tex }, up.rgba, { bytesPerRow: up.w * 4 }, [up.w, up.h]);
+        device.queue.writeTexture(
+          { texture: plane.tex },
+          up.rgba,
+          { bytesPerRow: up.w * 4 },
+          [up.w, up.h],
+        );
         activeSurface = plane;
-      } else if (!is3d && !frame.explicitImages && frame.indexedUploads && frame.indexedUploads.length > 0) {
+      } else if (
+        !is3d &&
+        !frame.explicitImages &&
+        frame.indexedUploads &&
+        frame.indexedUploads.length > 0
+      ) {
         const up = frame.indexedUploads[frame.indexedUploads.length - 1];
         const ib = ensureIdxBufs();
         if (!idxPlane || idxPlane.w !== up.w || idxPlane.h !== up.h) {
@@ -1996,7 +2392,12 @@ export async function gpuDisplay(
         idxUniformScratch[16] = up.w;
         idxUniformScratch[17] = up.h;
         device.queue.writeBuffer(ib.uBuf, 0, idxUniformScratch);
-        device.queue.writeTexture({ texture: idxPlane.tex }, up.indices, { bytesPerRow: up.w }, [up.w, up.h]);
+        device.queue.writeTexture(
+          { texture: idxPlane.tex },
+          up.indices,
+          { bytesPerRow: up.w },
+          [up.w, up.h],
+        );
         const rt = ensureRenderTarget(up.w, up.h);
         const encoder = device.createCommandEncoder();
         const pass = encoder.beginRenderPass({
@@ -2016,31 +2417,56 @@ export async function gpuDisplay(
         pass.end();
         device.queue.submit([encoder.finish()]);
         activeSurface = rt;
-      } else if (is3d || frame.clip?.length || (frame.drawOps && frame.drawOps.length > 0)) {
+      } else if (
+        is3d ||
+        frame.clip?.length ||
+        (frame.drawOps && frame.drawOps.length > 0)
+      ) {
         const drawOps = frame.drawOps || [];
         const minimum = is3d ? 64 : 1;
         const effDpr = curDpr || 1;
         const rawW = Math.max(minimum, logW * effDpr);
         const rawH = Math.max(minimum, logH * effDpr);
-        const fitScale = Math.min(1, device.limits.maxTextureDimension2D / Math.max(rawW, rawH));
+        const fitScale = Math.min(
+          1,
+          device.limits.maxTextureDimension2D / Math.max(rawW, rawH),
+        );
         const physW = Math.max(minimum, Math.round(rawW * fitScale));
         const physH = Math.max(minimum, Math.round(rawH * fitScale));
         const effScale = effDpr * fitScale;
         const rt = ensureRenderTarget(physW, physH);
         const slug = frame.slug;
-        const pool = slug ? fitSlug(device, slugBGL, ensureSlugPool(), slug) : null;
+        const pool = slug
+          ? fitSlug(device, slugBGL, ensureSlugPool(), slug)
+          : null;
         if (slug && pool) {
           if (slug.curvesDelta && slug.curvesDelta.byteLength > 0) {
-            device.queue.writeBuffer(pool.cBuf, slug.curvesByteOff, slug.curvesDelta);
+            device.queue.writeBuffer(
+              pool.cBuf,
+              slug.curvesByteOff,
+              slug.curvesDelta,
+            );
           }
           if (slug.shapesDelta && slug.shapesDelta.byteLength > 0) {
-            device.queue.writeBuffer(pool.sBuf, slug.shapesByteOff, slug.shapesDelta);
+            device.queue.writeBuffer(
+              pool.sBuf,
+              slug.shapesByteOff,
+              slug.shapesDelta,
+            );
           }
           if (slug.bandsDirDelta && slug.bandsDirDelta.byteLength > 0) {
-            device.queue.writeBuffer(pool.bBuf, slug.bandsDirByteOff, slug.bandsDirDelta);
+            device.queue.writeBuffer(
+              pool.bBuf,
+              slug.bandsDirByteOff,
+              slug.bandsDirDelta,
+            );
           }
           if (slug.bandsPayDelta && slug.bandsPayDelta.byteLength > 0) {
-            device.queue.writeBuffer(pool.bBuf, slug.bandsPayByteOff, slug.bandsPayDelta);
+            device.queue.writeBuffer(
+              pool.bBuf,
+              slug.bandsPayByteOff,
+              slug.bandsPayDelta,
+            );
           }
           if (slug.drawDirty) {
             if (slug.clips && slug.clips.byteLength > 0) {
@@ -2073,7 +2499,11 @@ export async function gpuDisplay(
               uniformU32[10] = 0;
               uniformU32[11] = 0;
               for (let p = 0; p < 8; p++) uniformU32[12 + p] = bt.pens[p] >>> 0;
-              device.queue.writeBuffer(pool.uBuf, bi * UNIFORM_STRIDE, uniformScratch);
+              device.queue.writeBuffer(
+                pool.uBuf,
+                bi * UNIFORM_STRIDE,
+                uniformScratch,
+              );
             }
           }
         }
@@ -2082,7 +2512,9 @@ export async function gpuDisplay(
         childBlit.reserve(compCount);
         for (let ci = 0; ci < compCount; ci++) {
           const c = composites[ci];
-          const surf = (c.imported ? imports : childSurfaces)?.get(c.handle >>> 0);
+          const surf = (c.imported ? imports : childSurfaces)?.get(
+            c.handle >>> 0,
+          );
           if (!surf) continue;
           writeChildBlitUniform(
             ci,
@@ -2171,7 +2603,9 @@ export async function gpuDisplay(
               const ci = dop.index;
               if (ci >= composites.length) continue;
               const c = composites[ci];
-              const surf = (c.imported ? imports : childSurfaces)?.get(c.handle >>> 0);
+              const surf = (c.imported ? imports : childSurfaces)?.get(
+                c.handle >>> 0,
+              );
               if (!surf) continue;
               const sx0 = clipEdge(c.clipX, physW, logW);
               const sy0 = clipEdge(c.clipY, physH, logH);
@@ -2181,8 +2615,14 @@ export async function gpuDisplay(
                 pass.setPipeline(surface(programs, c.program || 0));
                 pass.setScissorRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
                 pass.setBindGroup(0, childBlit.group, [ci * UNIFORM_STRIDE]);
-                pass.setBindGroup(1, c.filter === 1 ? surf.bgLinear : surf.bgNearest);
-                pass.setBindGroup(2, c.filter === 1 ? linearSamplerBG : nearestSamplerBG);
+                pass.setBindGroup(
+                  1,
+                  c.filter === 1 ? surf.bgLinear : surf.bgNearest,
+                );
+                pass.setBindGroup(
+                  2,
+                  c.filter === 1 ? linearSamplerBG : nearestSamplerBG,
+                );
                 pass.draw(4);
                 pass.setScissorRect(0, 0, physW, physH);
               }

@@ -133,7 +133,9 @@ export function earshot(
     mutedState();
   }
   type Speech = { id: number; pcm: Float32Array<ArrayBuffer>; rate: number };
-  me.port.onmessage = ({ data }: MessageEvent<Speech | {type: "visitor"}>) => {
+  me.port.onmessage = ({
+    data,
+  }: MessageEvent<Speech | { type: "visitor" }>) => {
     if ("type" in data) {
       me.editor = false;
       people.querySelector("#edit-help")?.remove();
@@ -158,12 +160,14 @@ export function earshot(
   function join() {
     status.textContent = "";
     if (listening) return;
-    listening=true;
+    listening = true;
     context = new AudioContext({ sampleRate: 48000 });
     void context.resume();
-    const pulse=()=>{if(!capture)me.port.postMessage(new ArrayBuffer(0))};
+    const pulse = () => {
+      if (!capture) me.port.postMessage(new ArrayBuffer(0));
+    };
     pulse();
-    timer=window.setInterval(pulse,80);
+    timer = window.setInterval(pulse, 80);
     mutedState();
   }
   listen.onclick = () => (listening ? leave() : join());
@@ -200,7 +204,7 @@ export function earshot(
         channelCountMode: "explicit",
       });
       capture.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
-        if (request===epoch && listening) me.port.postMessage(data,[data]);
+        if (request === epoch && listening) me.port.postMessage(data, [data]);
       };
       ctx.createMediaStreamSource(stream).connect(capture);
       mutedState();
@@ -225,5 +229,12 @@ export function earshot(
     if (active) people.open = false;
     controls.classList.toggle("at-desktop", active);
   }
-  return { update, stop, focusDesktop, get editor() { return me.editor; } };
+  return {
+    update,
+    stop,
+    focusDesktop,
+    get editor() {
+      return me.editor;
+    },
+  };
 }

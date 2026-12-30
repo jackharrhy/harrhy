@@ -1,5 +1,14 @@
 import { expect, test } from "vitest";
-import { AudioRing, READ, WRITE, READY, ACTIVE, DRAINING, DRY, HEADER } from "../src/audio-chip.ts";
+import {
+  AudioRing,
+  READ,
+  WRITE,
+  READY,
+  ACTIVE,
+  DRAINING,
+  DRY,
+  HEADER,
+} from "../src/audio-chip.ts";
 
 test("worklet preserves other sources through startup, wrap and a short read", () => {
   const ring = new AudioRing(new SharedArrayBuffer(4 * (HEADER + 8)));

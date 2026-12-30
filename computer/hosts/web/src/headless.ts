@@ -3,7 +3,10 @@
 import { gpuDisplay, gpuOffer, requestGpuDevice, type Shared } from "./gpu.ts";
 import type { Machine, Tick } from "./protocol.ts";
 
-export async function headless(adapter: GPUAdapter, read: (name: string) => string) {
+export async function headless(
+  adapter: GPUAdapter,
+  read: (name: string) => string,
+) {
   const device = await requestGpuDevice(adapter);
   let fault: Error | undefined;
   device.onuncapturederror = ({ error }) => {
@@ -15,10 +18,12 @@ export async function headless(adapter: GPUAdapter, read: (name: string) => stri
   function check() {
     if (fault) throw fault;
   }
-  const display = await gpuDisplay(device, "rgba8unorm", read).catch((error) => {
-    device.destroy();
-    throw error;
-  });
+  const display = await gpuDisplay(device, "rgba8unorm", read).catch(
+    (error) => {
+      device.destroy();
+      throw error;
+    },
+  );
   async function open(
     machine: Machine,
     width: number,
@@ -65,10 +70,17 @@ export async function headless(adapter: GPUAdapter, read: (name: string) => stri
       const size = stride * h;
       if (!buffer || buffer.size < size) {
         buffer?.destroy();
-        buffer = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        buffer = device.createBuffer({
+          size,
+          usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+        });
       }
       const encoder = device.createCommandEncoder();
-      encoder.copyTextureToBuffer({ texture: tex }, { buffer, bytesPerRow: stride }, [w, h]);
+      encoder.copyTextureToBuffer(
+        { texture: tex },
+        { buffer, bytesPerRow: stride },
+        [w, h],
+      );
       device.queue.submit([encoder.finish()]);
       await buffer.mapAsync(GPUMapMode.READ, 0, size);
       try {
@@ -76,7 +88,9 @@ export async function headless(adapter: GPUAdapter, read: (name: string) => stri
         const src = new Uint8Array(buffer.getMappedRange(0, size));
         const rgba = new Uint8Array(row * h);
         if (row === stride) rgba.set(src);
-        else for (let y = 0; y < h; y++) rgba.set(src.subarray(y * stride, y * stride + row), y * row);
+        else
+          for (let y = 0; y < h; y++)
+            rgba.set(src.subarray(y * stride, y * stride + row), y * row);
         return { w, h, rgba };
       } finally {
         buffer.unmap();

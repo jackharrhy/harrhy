@@ -467,7 +467,10 @@ export const HUB_APPS: Record<HostTargetApp, HubAppModule> = {
   artbin: artbinApp,
   auth: authApp,
   cms: cmsApp,
-  computer: { id: "computer", handle: (ctx) => handleComputerRequest("computer", ctx) },
+  computer: {
+    id: "computer",
+    handle: (ctx) => handleComputerRequest("computer", ctx),
+  },
   world: { id: "world", handle: (ctx) => handleComputerRequest("world", ctx) },
   ui: uiApp,
   harbour: harbourApp,

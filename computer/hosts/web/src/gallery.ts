@@ -68,7 +68,10 @@ function select() {
   root.querySelector("label")!.textContent = pages[page][0];
   canvas.style.cursor = page === 2 ? "pointer" : "default";
   element("note").textContent = pages[page][1];
-  canvas.setAttribute("aria-label", buttons[page].textContent!.replace(/^\d+/, ""));
+  canvas.setAttribute(
+    "aria-label",
+    buttons[page].textContent!.replace(/^\d+/, ""),
+  );
   tap(30 + page);
 }
 buttons.forEach(
@@ -96,8 +99,20 @@ element("pause").onclick = () => {
 };
 element("reset").onclick = () => tap(21);
 window.addEventListener("keydown", (e) => {
-  if (e.target instanceof Element && e.target !== document.body && !root.contains(e.target)) return;
-  if (e.ctrlKey || e.metaKey || e.altKey || controls.disabled || e.target === scale) return;
+  if (
+    e.target instanceof Element &&
+    e.target !== document.body &&
+    !root.contains(e.target)
+  )
+    return;
+  if (
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey ||
+    controls.disabled ||
+    e.target === scale
+  )
+    return;
   if (/^[1-4]$/.test(e.key)) buttons[Number(e.key) - 1].click();
   else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
     if (e.key === "ArrowRight") level.stepUp();
@@ -125,29 +140,36 @@ async function start() {
   const adapter = await navigator.gpu?.requestAdapter();
   const ctx = canvas.getContext("webgpu");
   if (!adapter || !ctx)
-    throw Error("WebGPU is unavailable. Open this page in a WebGPU browser on localhost or HTTPS.");
+    throw Error(
+      "WebGPU is unavailable. Open this page in a WebGPU browser on localhost or HTTPS.",
+    );
   const device = await requestGpuDevice(adapter);
   device.onuncapturederror = (e) => fault(e.error.message);
   void device.lost.then((info) => fault(info.message || "GPU device lost"));
   const format = navigator.gpu.getPreferredCanvasFormat();
   ctx.configure({ device, format, alphaMode: "opaque" });
   const rect = () => ({ x: 0, y: 0, w: canvas.width, h: canvas.height });
-  const display = await gpuDisplay(device, format, async (name) => (await fetchFile(name)).text(), {
-    ctx,
-    fitImage: rect,
-    presentRaw: (_w, _h, paint) => paint(rect()),
-    forgetRaw: () => {},
-    viewport: () => ({
-      canvasW: canvas.width,
-      canvasH: canvas.height,
-      vpW: canvas.width,
-      vpH: canvas.height,
-      dpr: 1,
-    }),
-  });
+  const display = await gpuDisplay(
+    device,
+    format,
+    async (name) => (await fetchFile(name)).text(),
+    {
+      ctx,
+      fitImage: rect,
+      presentRaw: (_w, _h, paint) => paint(rect()),
+      forgetRaw: () => {},
+      viewport: () => ({
+        canvasW: canvas.width,
+        canvasH: canvas.height,
+        vpW: canvas.width,
+        vpH: canvas.height,
+        dpr: 1,
+      }),
+    },
+  );
   const [bios, validator, cart] = await Promise.all(
-    ["host_bios.wasm", "host_validator.wasm", manifest.cart_path].map(async (name) =>
-      (await fetchFile(name)).arrayBuffer(),
+    ["host_bios.wasm", "host_validator.wasm", manifest.cart_path].map(
+      async (name) => (await fetchFile(name)).arrayBuffer(),
     ),
   );
   const machine = await boot({ bios, validator, cart }, manifest, {
@@ -196,19 +218,25 @@ async function start() {
           const frame = machine.tickCommit();
           display.drawFrame(frame);
           const count = frame.meshDraws.reduce((n, draw) => n + draw.count, 0);
-          const bytes = frame.clip.reduce((n, item) => n + item.bytes.length, 0);
+          const bytes = frame.clip.reduce(
+            (n, item) => n + item.bytes.length,
+            0,
+          );
           const status = paused ? "Held" : "Live";
           if (state.textContent !== status) state.textContent = status;
           const primitives = count.toLocaleString(),
             upload = (bytes / 1024).toFixed(1) + " KiB";
           if (element("primitives").textContent !== primitives)
             element("primitives").textContent = primitives;
-          if (element("upload").textContent !== upload) element("upload").textContent = upload;
+          if (element("upload").textContent !== upload)
+            element("upload").textContent = upload;
           frames++;
         }
       }
       if (now - measured >= 650) {
-        element("rate").textContent = paused ? "0" : String(Math.round((frames * 1000) / (now - measured)));
+        element("rate").textContent = paused
+          ? "0"
+          : String(Math.round((frames * 1000) / (now - measured)));
         measured = now;
         frames = 0;
       }

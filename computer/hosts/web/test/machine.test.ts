@@ -19,7 +19,12 @@ const manifest = {
   cart_sha256: createHash("sha256").update(cart).digest("hex"),
   cart_crc32: crc32(cart),
 };
-const options = { hasWebGpu: false, dispW: 480, dispH: 320, grantedAuthority: 8 };
+const options = {
+  hasWebGpu: false,
+  dispW: 480,
+  dispH: 320,
+  grantedAuthority: 8,
+};
 const input = { softwareFallback: true };
 
 test("boots firmware and commits a complete software frame without WebGPU", async () => {
@@ -42,7 +47,7 @@ test("a discarded transaction cannot be committed and an unchanged adder goes id
 });
 
 test("rejects a manifest with the wrong cart length before executing it", async () => {
-  await expect(boot(files, { ...manifest, cart_bytes: cart.length + 1 }, options)).rejects.toThrow(
-    /cart_bytes mismatch/,
-  );
+  await expect(
+    boot(files, { ...manifest, cart_bytes: cart.length + 1 }, options),
+  ).rejects.toThrow(/cart_bytes mismatch/);
 });

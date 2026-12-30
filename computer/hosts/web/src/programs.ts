@@ -48,7 +48,11 @@ type Surface = { surface: GPURenderPipeline };
 type Compiled = Surface | Kernel | Mesh;
 export type Table = Compiled[] & { key?: Program[] };
 type Sampler = (code: number) => GPUSampler;
-type BuildSurface = (module: GPUShaderModule, entry: string, label: string) => Promise<GPURenderPipeline>;
+type BuildSurface = (
+  module: GPUShaderModule,
+  entry: string,
+  label: string,
+) => Promise<GPURenderPipeline>;
 export function surface(table: Table, id: number) {
   const item = table[id];
   if (!("surface" in item)) throw Error("Expected a surface program");
@@ -56,9 +60,19 @@ export function surface(table: Table, id: number) {
 }
 // One ABI per stage, one program table per surface lease. The text following
 // the driver prelude is the exact function body admitted by the BIOS.
-export const viewDimensions: GPUTextureViewDimension[] = ["2d", "2d-array", "cube", "3d", "cube-array"];
+export const viewDimensions: GPUTextureViewDimension[] = [
+  "2d",
+  "2d-array",
+  "cube",
+  "3d",
+  "cube-array",
+];
 const depthArray = 5; // FE_VIEW_DEPTH_ARRAY uses the depth binding of the slot.
-export const depthFormats: GPUTextureFormat[] = ["depth32float", "depth16unorm", "depth24plus-stencil8"];
+export const depthFormats: GPUTextureFormat[] = [
+  "depth32float",
+  "depth16unorm",
+  "depth24plus-stencil8",
+];
 export const compare: GPUCompareFunction[] = [
   "never",
   "less",
@@ -94,10 +108,22 @@ const factor: GPUBlendFactor[] = [
   "one-minus-constant",
   "src-alpha-saturated",
 ];
-const operation: (GPUBlendOperation | null)[] = [null, "add", "subtract", "reverse-subtract", "min", "max"];
+const operation: (GPUBlendOperation | null)[] = [
+  null,
+  "add",
+  "subtract",
+  "reverse-subtract",
+  "min",
+  "max",
+];
 
 // The immutable prefix and optional per-colour equations form the state key.
-function output(s: Bytes | undefined, slot: number, format: GPUTextureFormat, first: GPUColorTargetState) {
+function output(
+  s: Bytes | undefined,
+  slot: number,
+  format: GPUTextureFormat,
+  first: GPUColorTargetState,
+) {
   if (!slot || !s || s.length === 22) return { ...first, format };
   const i = 22 + (slot - 1) * 4;
   const component = (pair: number, op: number) => ({
@@ -107,7 +133,10 @@ function output(s: Bytes | undefined, slot: number, format: GPUTextureFormat, fi
   });
   const ops = s[i + 3];
   const blend = ops
-    ? { color: component(s[i + 1], ops & 15), alpha: component(s[i + 2], ops >>> 4) }
+    ? {
+        color: component(s[i + 1], ops & 15),
+        alpha: component(s[i + 2], ops >>> 4),
+      }
     : undefined;
   return { format, writeMask: s[i], blend };
 }
@@ -145,7 +174,9 @@ function raster(
         stencilReadMask: s[12],
         stencilWriteMask: s[13],
       });
-    const blend = s[16] ? { color: component(14), alpha: component(17) } : undefined;
+    const blend = s[16]
+      ? { color: component(14), alpha: component(17) }
+      : undefined;
     return { target: { format, blend, writeMask: s[3] }, depthStencil };
   }
   const premul = (flags & 12) === 12;
@@ -188,7 +219,11 @@ export function programDevice(
     texture: { viewDimension: viewDimensions[kind === depthArray ? 0 : kind] },
   });
   const emptyDepth = device
-    .createTexture({ size: [1, 1], format: "depth32float", usage: GPUTextureUsage.TEXTURE_BINDING })
+    .createTexture({
+      size: [1, 1],
+      format: "depth32float",
+      usage: GPUTextureUsage.TEXTURE_BINDING,
+    })
     .createView();
   const empty3d = device
     .createTexture({
@@ -199,7 +234,11 @@ export function programDevice(
     })
     .createView({ dimension: "3d" });
   const empty2dArray = device
-    .createTexture({ size: [1, 1, 1], format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING })
+    .createTexture({
+      size: [1, 1, 1],
+      format: "rgba8unorm",
+      usage: GPUTextureUsage.TEXTURE_BINDING,
+    })
     .createView({ dimension: "2d-array" });
   const sceneCompare = device.createSampler({
     compare: "greater-equal",
@@ -211,36 +250,68 @@ export function programDevice(
     magFilter: "linear",
     mipmapFilter: "linear",
   });
-  const planes = (base: number, visibility: number, a: number, b: number): GPUBindGroupLayoutEntry[] =>
+  const planes = (
+    base: number,
+    visibility: number,
+    a: number,
+    b: number,
+  ): GPUBindGroupLayoutEntry[] =>
     [a, b].map((kind, i) => ({
       binding: base + i,
       visibility,
-      texture: { sampleType: "depth", viewDimension: kind === depthArray ? "2d-array" : "2d" },
+      texture: {
+        sampleType: "depth",
+        viewDimension: kind === depthArray ? "2d-array" : "2d",
+      },
     }));
   const depthInputs = (base: number, images: Images, run: Run): Entry[] =>
-    run.inputs.map((id, i) => [base + i, images.get(id)?.depthView ?? emptyDepth]);
-  const group = (entries: GPUBindGroupLayoutEntry[]) => device.createBindGroupLayout({ entries });
-  const layout = (entry: GPUBindGroupLayout) => device.createPipelineLayout({ bindGroupLayouts: [entry] });
-  const uniform = (visibility: number, minBindingSize: number): GPUBindGroupLayoutEntry => ({
+    run.inputs.map((id, i) => [
+      base + i,
+      images.get(id)?.depthView ?? emptyDepth,
+    ]);
+  const group = (entries: GPUBindGroupLayoutEntry[]) =>
+    device.createBindGroupLayout({ entries });
+  const layout = (entry: GPUBindGroupLayout) =>
+    device.createPipelineLayout({ bindGroupLayouts: [entry] });
+  const uniform = (
+    visibility: number,
+    minBindingSize: number,
+  ): GPUBindGroupLayoutEntry => ({
     binding: 0,
     visibility,
     buffer: { type: "uniform", minBindingSize },
   });
   const zero = device.createBuffer({ size: 4, usage: GPUBufferUsage.STORAGE });
-  const zeroDraw = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM });
-  const inputs = (base: number, visibility: number): GPUBindGroupLayoutEntry[] =>
+  const zeroDraw = device.createBuffer({
+    size: 16,
+    usage: GPUBufferUsage.UNIFORM,
+  });
+  const inputs = (
+    base: number,
+    visibility: number,
+  ): GPUBindGroupLayoutEntry[] =>
     [base, base + 1, base + 2].map((binding) => ({
       binding,
       visibility,
       buffer: { type: "read-only-storage", minBindingSize: 4 },
     }));
   const banks = (base: number, buffers: Buffers, run: Run) => {
-    const entries: Entry[] = run.inputs.map((id, i) => [base + i, { buffer: buffers.get(id) ?? zero }]);
+    const entries: Entry[] = run.inputs.map((id, i) => [
+      base + i,
+      { buffer: buffers.get(id) ?? zero },
+    ]);
     const [id, offset, size] = run.range ?? [0, 0, 4];
-    entries.push([base + 2, { buffer: id ? buffers.get(id)! : zero, offset, size }]);
+    entries.push([
+      base + 2,
+      { buffer: id ? buffers.get(id)! : zero, offset, size },
+    ]);
     return entries;
   };
-  const sampled = (base: number, visibility: number, mask: number): GPUBindGroupLayoutEntry[] =>
+  const sampled = (
+    base: number,
+    visibility: number,
+    mask: number,
+  ): GPUBindGroupLayoutEntry[] =>
     [0, 1].map((i) => ({
       binding: base + i,
       visibility,
@@ -248,9 +319,15 @@ export function programDevice(
     }));
   function samplers(header: string, inputs: number) {
     if (inputs & 8192)
-      header = header.replace("var source_filter: sampler;", "var source_compare: sampler_comparison;");
+      header = header.replace(
+        "var source_filter: sampler;",
+        "var source_compare: sampler_comparison;",
+      );
     if (inputs & 16384)
-      header = header.replace("var detail_filter: sampler;", "var detail_compare: sampler_comparison;");
+      header = header.replace(
+        "var detail_filter: sampler;",
+        "var detail_compare: sampler_comparison;",
+      );
     return header;
   }
   const mesh = (a: number, b: number, mask: number) =>
@@ -276,8 +353,16 @@ export function programDevice(
       ...sampled(14, render, mask),
     ]);
   const sceneGroupLayout = group([
-    { binding: 0, visibility: render, buffer: { type: "read-only-storage", minBindingSize: 4 } },
-    { binding: 1, visibility: render, texture: { sampleType: "depth", viewDimension: "2d" } },
+    {
+      binding: 0,
+      visibility: render,
+      buffer: { type: "read-only-storage", minBindingSize: 4 },
+    },
+    {
+      binding: 1,
+      visibility: render,
+      texture: { sampleType: "depth", viewDimension: "2d" },
+    },
     { binding: 2, visibility: render, sampler: { type: "comparison" } },
     { binding: 3, visibility: render, texture: { viewDimension: "3d" } },
     { binding: 4, visibility: render, texture: { viewDimension: "2d-array" } },
@@ -300,8 +385,14 @@ export function programDevice(
       { binding: 11, visibility: compute, sampler: { type: "non-filtering" } },
     ]);
   // One binding per input, even for cubes and volumes. Share layouts by stage and view pair.
-  const layouts = new Map<string, { bindings: GPUBindGroupLayout; layout: GPUPipelineLayout }>();
-  function pipelineLayout(stage: GPUTextureFormat | "mesh" | "storage", inputs: number) {
+  const layouts = new Map<
+    string,
+    { bindings: GPUBindGroupLayout; layout: GPUPipelineLayout }
+  >();
+  function pipelineLayout(
+    stage: GPUTextureFormat | "mesh" | "storage",
+    inputs: number,
+  ) {
     const pair = (inputs >>> 4) & 63;
     const mask = (inputs >>> 13) & 3;
     const scene = stage === "mesh" && !!(inputs & 131072);
@@ -321,7 +412,9 @@ export function programDevice(
                 : { storageTexture: { access: "write-only", format: stage } },
             );
       const pipeLayout = scene
-        ? device.createPipelineLayout({ bindGroupLayouts: [bindings, sceneGroupLayout] })
+        ? device.createPipelineLayout({
+            bindGroupLayouts: [bindings, sceneGroupLayout],
+          })
         : layout(bindings);
       layouts.set(key, { bindings, layout: pipeLayout });
     }
@@ -333,8 +426,13 @@ export function programDevice(
       : meshCode;
     if (count !== 1) {
       const ty = "FeColors" + count;
-      const fields = Array.from({ length: count }, (_, i) => `@location(${i}) m${i}: vec4f,`).join("");
-      header = `struct ${ty} { ${fields} }\n` + header.replaceAll("-> @location(0) vec4f", "-> " + ty);
+      const fields = Array.from(
+        { length: count },
+        (_, i) => `@location(${i}) m${i}: vec4f,`,
+      ).join("");
+      header =
+        `struct ${ty} { ${fields} }\n` +
+        header.replaceAll("-> @location(0) vec4f", "-> " + ty);
     }
     if (inputs & 131072) {
       header +=
@@ -347,8 +445,12 @@ export function programDevice(
     }
     return header;
   }
-  async function compile({ code, label, inputs }: Program, surfacePipeline: BuildSurface): Promise<Compiled> {
-    const isMesh = code.startsWith("struct Pixel {") || code.startsWith("fn meshVertex(");
+  async function compile(
+    { code, label, inputs }: Program,
+    surfacePipeline: BuildSurface,
+  ): Promise<Compiled> {
+    const isMesh =
+      code.startsWith("struct Pixel {") || code.startsWith("fn meshVertex(");
     const isKernel = code.startsWith("fn kernel(");
     const storage = code.startsWith("fn compute(")
       ? linearCode
@@ -356,10 +458,18 @@ export function programDevice(
         ? gridCode
         : "";
     const colors = 1 + ((inputs >>> 10) & 7);
-    const prelude = storage || (isMesh ? meshHeader(colors, code, inputs) : isKernel ? computeCode : "");
-    const module = device.createShaderModule({ label, code: samplers(prelude, inputs) + "\n" + code });
+    const prelude =
+      storage ||
+      (isMesh ? meshHeader(colors, code, inputs) : isKernel ? computeCode : "");
+    const module = device.createShaderModule({
+      label,
+      code: samplers(prelude, inputs) + "\n" + code,
+    });
     if (isKernel || storage) {
-      const { layout, bindings } = pipelineLayout(storage ? "storage" : "rgba8unorm", inputs);
+      const { layout, bindings } = pipelineLayout(
+        storage ? "storage" : "rgba8unorm",
+        inputs,
+      );
       const compute = await device.createComputePipelineAsync({
         label,
         layout,
@@ -367,7 +477,8 @@ export function programDevice(
       });
       return { label, inputs, code: isKernel ? code : null, compute, bindings };
     }
-    if (!isMesh) return { surface: await surfacePipeline(module, "surfaceFS", label) };
+    if (!isMesh)
+      return { surface: await surfacePipeline(module, "surfaceFS", label) };
     const meshLayout = pipelineLayout("mesh", inputs);
     function descriptor(
       format: Color,
@@ -378,21 +489,35 @@ export function programDevice(
       const formats = Array.isArray(format) ? format : [format];
       const { target, depthStencil } = raster(pipeline, formats[0], flags);
       // Blended draws must leave the opaque surface normal in HDR alpha.
-      if (!pipeline && format === "rgba16float" && target.blend) target.writeMask = 7;
+      if (!pipeline && format === "rgba16float" && target.blend)
+        target.writeMask = 7;
       if (!pipeline) depthStencil.format = depth;
       const center = flags & 128;
       const mode = flags >>> 16;
       const topology = (
-        ["triangle-list", "triangle-strip", "line-list", "line-strip", "point-list"] as const
+        [
+          "triangle-list",
+          "triangle-strip",
+          "line-list",
+          "line-strip",
+          "point-list",
+        ] as const
       )[mode & 7];
       const cullMode = (["back", "none", "front"] as const)[(mode >>> 4) & 3];
       const frontFace = mode & 64 ? "cw" : "ccw";
-      const stripIndexFormat = topology.endsWith("strip") ? (mode & 256 ? "uint16" : "uint32") : undefined;
+      const stripIndexFormat = topology.endsWith("strip")
+        ? mode & 256
+          ? "uint16"
+          : "uint32"
+        : undefined;
       const samples = flags & 64 ? 4 : 1;
       return {
         label,
         primitive: { topology, cullMode, frontFace, stripIndexFormat },
-        multisample: { count: samples, alphaToCoverageEnabled: samples > 1 && !!(flags & 1) },
+        multisample: {
+          count: samples,
+          alphaToCoverageEnabled: samples > 1 && !!(flags & 1),
+        },
         layout: meshLayout.layout,
         vertex: { module, entryPoint: center ? "feVertexCenter" : "feVertex" },
         fragment:
@@ -401,12 +526,15 @@ export function programDevice(
             : {
                 module,
                 entryPoint: center ? "fePixelCenter" : "fePixel",
-                targets: formats.map((format, i) => output(pipeline, i, format, target)),
+                targets: formats.map((format, i) =>
+                  output(pipeline, i, format, target),
+                ),
               },
         depthStencil,
       };
     }
-    const initial: Color[] = colors === 1 ? [format, "rgba16float"] : [Array(colors).fill("r8unorm")];
+    const initial: Color[] =
+      colors === 1 ? [format, "rgba16float"] : [Array(colors).fill("r8unorm")];
     const [pane, linearTarget] = await Promise.all(
       initial.map((fmt) => device.createRenderPipelineAsync(descriptor(fmt))),
     );
@@ -431,8 +559,14 @@ export function programDevice(
         }
         const key = [color, depth, state, pipeline].join(":");
         if (!variants.has(key)) {
-          if (variants.size >= 128) variants.delete(variants.keys().next().value!);
-          variants.set(key, device.createRenderPipeline(descriptor(color, state, pipeline, depth)));
+          if (variants.size >= 128)
+            variants.delete(variants.keys().next().value!);
+          variants.set(
+            key,
+            device.createRenderPipeline(
+              descriptor(color, state, pipeline, depth),
+            ),
+          );
         }
         return variants.get(key)!;
       },
@@ -464,15 +598,31 @@ export function programDevice(
     });
     const [start, draws, stride, max] = run.geometry ?? [0, 1, 0, 0];
     const step = (stride || ((run.primitive ?? 0) & 8 ? 16 : 20)) / 4;
-    const params = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
+    const params = device.createBuffer({
+      size: 32,
+      usage: GPUBufferUsage.UNIFORM,
+      mappedAtCreation: true,
+    });
     const limits = run.groups
       ? [run.groups[0], run.groups[1], 0, 1, 0, 1, 0, run.groups[2]]
-      : [limit, indices, vertices, run.primitive ?? 0, start / 4, draws, step, max];
+      : [
+          limit,
+          indices,
+          vertices,
+          run.primitive ?? 0,
+          start / 4,
+          draws,
+          step,
+          max,
+        ];
     new Uint32Array(params.getMappedRange()).set(limits);
     params.unmap();
     const command = device.createBuffer({
       size: vertices ? draws * 256 : 12,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT | GPUBufferUsage.UNIFORM,
+      usage:
+        GPUBufferUsage.STORAGE |
+        GPUBufferUsage.INDIRECT |
+        GPUBufferUsage.UNIFORM,
     });
     const [id, offset, size] = run.range!;
     const group = bind(prepare.getBindGroupLayout(0), [
@@ -501,12 +651,18 @@ export function programDevice(
     const storage = "tex" in out ? out.tex.format : undefined;
     let variant: Variant = program;
     if (storage === "rgba16float" || storage === "rgba32float") {
-      const variants = (program.variants ??= new Map<GPUTextureFormat, Variant>());
+      const variants = (program.variants ??= new Map<
+        GPUTextureFormat,
+        Variant
+      >());
       if (!variants.has(storage)) {
         const { label, inputs, code } = program;
         const module = device.createShaderModule({
           label,
-          code: samplers(computeCode, inputs).replace("rgba8unorm", storage) + "\n" + code,
+          code:
+            samplers(computeCode, inputs).replace("rgba8unorm", storage) +
+            "\n" +
+            code,
         });
         const { layout, bindings } = pipelineLayout(storage, inputs);
         const compute = device.createComputePipeline({
@@ -523,10 +679,16 @@ export function programDevice(
     new Float32Array(root).set(run.args);
     const [x, y, z] = run.groups ?? [out.w, out.h, 0];
     new Uint32Array(root).set([x, y, +run.indirect, z], 4);
-    const buffer = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
+    const buffer = device.createBuffer({
+      size: 32,
+      usage: GPUBufferUsage.UNIFORM,
+      mappedAtCreation: true,
+    });
     new Uint8Array(buffer.getMappedRange()).set(new Uint8Array(root));
     buffer.unmap();
-    const [a, b] = run.inputs.map((id) => (images.get(id) ?? images.get(0)!).view);
+    const [a, b] = run.inputs.map(
+      (id) => (images.get(id) ?? images.get(0)!).view,
+    );
     const group = bind(bindings, [
       [0, { buffer }],
       [1, a],
@@ -539,12 +701,17 @@ export function programDevice(
       [11, filters[0]],
     ]);
     const command = indirect(encoder, buffers, run, out.w, 0);
-    const pass = encoder.beginComputePass({ label: program.label, timestampWrites: queries?.timestamps() });
+    const pass = encoder.beginComputePass({
+      label: program.label,
+      timestampWrites: queries?.timestamps(),
+    });
     pass.setPipeline(compute);
     pass.setBindGroup(0, group);
     if (command) pass.dispatchWorkgroupsIndirect(command, 0);
-    else if (run.groups) pass.dispatchWorkgroups(run.groups[0], run.groups[1], run.groups[2]);
-    else if (out.h) pass.dispatchWorkgroups(Math.ceil(out.w / 8), Math.ceil(out.h / 8));
+    else if (run.groups)
+      pass.dispatchWorkgroups(run.groups[0], run.groups[1], run.groups[2]);
+    else if (out.h)
+      pass.dispatchWorkgroups(Math.ceil(out.w / 8), Math.ceil(out.h / 8));
     else {
       const groups = Math.ceil(out.w / 64),
         rows = Math.ceil(groups / 65535);
@@ -583,7 +750,11 @@ export function programDevice(
     );
     let info = command ?? zeroDraw;
     if (!command && run.geometry?.[3]) {
-      info = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
+      info = device.createBuffer({
+        size: 16,
+        usage: GPUBufferUsage.UNIFORM,
+        mappedAtCreation: true,
+      });
       new Uint32Array(info.getMappedRange())[0] = run.geometry[3];
       info.unmap();
     }
@@ -604,7 +775,9 @@ export function programDevice(
     ]);
     let sceneGroup = null;
     if (program.usesScene) {
-      const [lBuf, sAtlas, irrVol, reflArr] = draw.sceneLighting ?? [0, 0, 0, 0];
+      const [lBuf, sAtlas, irrVol, reflArr] = draw.sceneLighting ?? [
+        0, 0, 0, 0,
+      ];
       sceneGroup = bind(sceneGroupLayout, [
         [0, { buffer: (lBuf && buffers.get(lBuf)) || zero }],
         [1, (sAtlas && images.get(sAtlas)?.depthView) || emptyDepth],
@@ -617,6 +790,9 @@ export function programDevice(
     return { label: program.label, pipeline, group, sceneGroup, run, command };
   }
   // WebGPU requires both storage slots even when the entry point pulls its own vertices.
-  const empty = device.createBuffer({ size: 48, usage: GPUBufferUsage.STORAGE });
+  const empty = device.createBuffer({
+    size: 48,
+    usage: GPUBufferUsage.STORAGE,
+  });
   return { compile, dispatch, batch, indirect, empty };
 }

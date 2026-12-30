@@ -26,7 +26,15 @@ export type HostEvent = { subtickUs?: number } & (
   | { type: "text"; text: string }
   | { type: "viewport"; w: number; h: number; dprX100: number }
   | { type: "intent"; intent: number; bytes?: Bytes; text?: string }
-  | { type: "midi"; portId: number; wordCount: number; w0: number; w1: number; w2: number; w3: number }
+  | {
+      type: "midi";
+      portId: number;
+      wordCount: number;
+      w0: number;
+      w1: number;
+      w2: number;
+      w3: number;
+    }
   | ({
       type: "surface_state";
       port: number;
@@ -111,7 +119,12 @@ export type Files = {
   document?: Bytes;
   preview?: Bytes;
 };
-export type Reader = (file: string, at: bigint, count: number, total: bigint) => Bytes;
+export type Reader = (
+  file: string,
+  at: bigint,
+  count: number,
+  total: bigint,
+) => Bytes;
 export type Offer = {
   gpuFeatures?: number;
   textureEdge?: number;
@@ -179,10 +192,20 @@ export type MeshDraw = {
 
 // Root and pane workers use the same lease protocol. A stale reply may arrive
 // after a port has been revoked and reused by another machine.
-export type Lease = { session: number; instanceId: number; revocationSeq: number };
+export type Lease = {
+  session: number;
+  instanceId: number;
+  revocationSeq: number;
+};
 export type Update =
   | { port: number; clearPrev: true }
-  | ({ port: number; clearPrev?: false; epoch: number; present: boolean; rgba?: Bytes | null } & Surface);
+  | ({
+      port: number;
+      clearPrev?: false;
+      epoch: number;
+      present: boolean;
+      rgba?: Bytes | null;
+    } & Surface);
 type Power = Offer & {
   power: true;
   dsp?: boolean;
@@ -245,20 +268,47 @@ export type Response = Lease &
         provFeatures: number;
         provCoproc: number;
         gpuPrograms: Program[];
-        meshSources?: (Bytes|undefined)[];
+        meshSources?: (Bytes | undefined)[];
         stageBParent: boolean;
         apps: App[];
         placement?: Placement | null;
       }
     | { picked: number[] }
     | { saved: true; bytes: ArrayBuffer | null }
-    | { moved: { ok: boolean; owner: number; nextTick?: number; bytes?: number; sha?: string } }
-    | { checkpoint?: Bytes; bentoRevision?: number; programId?: number; camera?:boolean; controls?: number[]; projected?: ProjectedFrame | null; frame: Frame; replaying: boolean;
-      entityTicks?: number; frameSeq: number }
+    | {
+        moved: {
+          ok: boolean;
+          owner: number;
+          nextTick?: number;
+          bytes?: number;
+          sha?: string;
+        };
+      }
+    | {
+        checkpoint?: Bytes;
+        bentoRevision?: number;
+        programId?: number;
+        camera?: boolean;
+        controls?: number[];
+        projected?: ProjectedFrame | null;
+        frame: Frame;
+        replaying: boolean;
+        entityTicks?: number;
+        frameSeq: number;
+      }
     | { discarded: true; frameSeq: number }
     | { waiting: "room" | "media" | "guest" }
     | { idle: true }
-    | { prepare: Lease & { frameSeq: number; creates: Surface[] }; frameSeq: number }
+    | {
+        prepare: Lease & { frameSeq: number; creates: Surface[] };
+        frameSeq: number;
+      }
   >;
 
-export type ProjectedFrame = { w: number; h: number; dpr: number; frame: Frame; programs?: Program[] };
+export type ProjectedFrame = {
+  w: number;
+  h: number;
+  dpr: number;
+  frame: Frame;
+  programs?: Program[];
+};

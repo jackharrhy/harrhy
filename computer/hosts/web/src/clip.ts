@@ -7,11 +7,30 @@ import {
   FE_CMD_GPU_RUN,
   FE_CMD_GPU_COPY,
 } from "./abi.ts";
-import type { Bytes, Frame, MeshDraw, Run, Submitted, View } from "./protocol.ts";
-import type { Buffers, Color, Destination, Handles, Images, Plane } from "./programs.ts";
+import type {
+  Bytes,
+  Frame,
+  MeshDraw,
+  Run,
+  Submitted,
+  View,
+} from "./protocol.ts";
+import type {
+  Buffers,
+  Color,
+  Destination,
+  Handles,
+  Images,
+  Plane,
+} from "./programs.ts";
 import type { Queries } from "./queries.ts";
 
-type Allocate = (w: number, h: number, levels: number, format: GPUTextureFormat) => Plane;
+type Allocate = (
+  w: number,
+  h: number,
+  levels: number,
+  format: GPUTextureFormat,
+) => Plane;
 type Dispatch = (
   encoder: GPUCommandEncoder,
   images: Images,
@@ -43,7 +62,8 @@ export function applyView(
 ) {
   const [x, y, w, h] = view?.viewport ?? [0, 0, width, height];
   const [a, b, s, t] = view?.scissor ?? [0, 0, width, height];
-  if (x + w > width || y + h > height || a >= width || b >= height) return false;
+  if (x + w > width || y + h > height || a >= width || b >= height)
+    return false;
   pass.setViewport(x, y, w, h, view?.lo ?? 0, view?.hi ?? 1);
   pass.setScissorRect(a, b, Math.min(s, width - a), Math.min(t, height - b));
   return true;
@@ -74,10 +94,20 @@ export function samplerTable(device: GPUDevice) {
 }
 
 export function imageUsage(format: GPUTextureFormat) {
-  const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC;
+  const usage =
+    GPUTextureUsage.TEXTURE_BINDING |
+    GPUTextureUsage.COPY_DST |
+    GPUTextureUsage.COPY_SRC;
   if (format.startsWith("bc") || format.startsWith("astc-")) return usage;
-  const storage = format === "rgba8unorm" || format === "rgba16float" || format === "rgba32float";
-  return usage | GPUTextureUsage.RENDER_ATTACHMENT | (storage ? GPUTextureUsage.STORAGE_BINDING : 0);
+  const storage =
+    format === "rgba8unorm" ||
+    format === "rgba16float" ||
+    format === "rgba32float";
+  return (
+    usage |
+    GPUTextureUsage.RENDER_ATTACHMENT |
+    (storage ? GPUTextureUsage.STORAGE_BINDING : 0)
+  );
 }
 
 // FE clip stream. Pipelines are shared by the device. Every surface owns its
@@ -94,7 +124,10 @@ export function clipDevice(
   function level(img: Plane, index: number) {
     if (img.tex.mipLevelCount === 1) return img.view;
     img.levels ??= [];
-    return (img.levels[index] ??= img.tex.createView({ baseMipLevel: index, mipLevelCount: 1 }));
+    return (img.levels[index] ??= img.tex.createView({
+      baseMipLevel: index,
+      mipLevelCount: 1,
+    }));
   }
   function sliceView(img: Plane, shape: number, mip: number, usage: number) {
     if (shape >>> 30 === 3) return level(img, mip);
@@ -152,8 +185,15 @@ export function clipDevice(
     "astc-12x10-unorm",
     "astc-12x12-unorm",
   ];
-  const depthFormat = (layout: number) => (((layout >>> 14) & 3) === 2 ? "depth16unorm" : "depth32float");
-  function pipeline(flags: number, offscreen: boolean, layout: number, depth: boolean, volume: boolean) {
+  const depthFormat = (layout: number) =>
+    ((layout >>> 14) & 3) === 2 ? "depth16unorm" : "depth32float";
+  function pipeline(
+    flags: number,
+    offscreen: boolean,
+    layout: number,
+    depth: boolean,
+    volume: boolean,
+  ) {
     const alpha = offscreen || !!(flags & 0x4000);
     const state =
       (alpha ? 0x40000000 : 0) |
@@ -168,7 +208,8 @@ export function clipDevice(
       ? {
           color: { srcFactor: factorsForDraw[0], dstFactor: factorsForDraw[1] },
           alpha: {
-            srcFactor: factorsForDraw[0] === "src-alpha" ? "one" : factorsForDraw[0],
+            srcFactor:
+              factorsForDraw[0] === "src-alpha" ? "one" : factorsForDraw[0],
             dstFactor: factorsForDraw[1],
           },
         }
@@ -193,17 +234,27 @@ export function clipDevice(
       fragment: {
         module,
         entryPoint: volume ? "volume_fragment" : "fragment",
-        targets: [{ format: offscreen ? formats[layout & 255] : format, blend, writeMask: alpha ? 15 : 7 }],
+        targets: [
+          {
+            format: offscreen ? formats[layout & 255] : format,
+            blend,
+            writeMask: alpha ? 15 : 7,
+          },
+        ],
       },
       multisample: { count: (layout >>> 8) & 63 || 1 },
       depthStencil: depth
         ? {
             format: depthFormat(layout),
             depthWriteEnabled: !!(state & 4),
-            depthCompare: (["always", "less-equal", "greater-equal", "equal"] as const)[state & 3],
+            depthCompare: (
+              ["always", "less-equal", "greater-equal", "equal"] as const
+            )[state & 3],
           }
         : undefined,
-      primitive: { cullMode: state & 8 ? "back" : state & 16 ? "front" : "none" },
+      primitive: {
+        cullMode: state & 8 ? "back" : state & 16 ? "front" : "none",
+      },
     });
     pipelines.set(state, p);
     return p;
@@ -249,7 +300,10 @@ export function clipDevice(
       const h = region >>> 16;
       const y = region & 65535;
       let img = images.get(id);
-      if (img && (region === 0xffffffff || img.tex.width !== w || img.tex.height !== h)) {
+      if (
+        img &&
+        (region === 0xffffffff || img.tex.width !== w || img.tex.height !== h)
+      ) {
         bindings.clear();
         img.msaa?.destroy();
         img.depth?.destroy();
@@ -259,10 +313,12 @@ export function clipDevice(
       }
       if (region === 0xffffffff) return;
       if (!img) images.set(id, (img = allocate(w, h)));
-      device.queue.writeTexture({ texture: img.tex, origin: [0, y] }, bytes, { bytesPerRow: w * 4 }, [
-        w,
-        rows,
-      ]);
+      device.queue.writeTexture(
+        { texture: img.tex, origin: [0, y] },
+        bytes,
+        { bytesPerRow: w * 4 },
+        [w, rows],
+      );
     }
 
     function transfer(
@@ -289,14 +345,23 @@ export function clipDevice(
     ) {
       const a = buffers.get(src)!,
         b = buffers.get(dst)!;
-      const image = (id: number, pos: number, mipLevel: number, z: number): GPUTexelCopyTextureInfo => ({
+      const image = (
+        id: number,
+        pos: number,
+        mipLevel: number,
+        z: number,
+      ): GPUTexelCopyTextureInfo => ({
         texture: images.get(id)!.tex,
         mipLevel,
         origin: [pos & 65535, pos >>> 16, z],
       });
-      const bytesPerRow = pixels ? (pixels * row) / width : Math.ceil(row / 256) * 256;
+      const bytesPerRow = pixels
+        ? (pixels * row) / width
+        : Math.ceil(row / 256) * 256;
       const extent = [width, height, depth];
-      rowsPerImage = rowsPerImage ? (rowsPerImage * blockRows) / height : blockRows;
+      rowsPerImage = rowsPerImage
+        ? (rowsPerImage * blockRows) / height
+        : blockRows;
       if (!dst) {
         const tag = to;
         if (!src) {
@@ -328,7 +393,8 @@ export function clipDevice(
             await buffer.mapAsync(GPUMapMode.READ);
             const mapped = new Uint8Array(buffer.getMappedRange());
             bytes = new Uint8Array(row * rows);
-            for (let y = 0; y < rows; ++y) bytes.set(mapped.subarray(y * pitch, y * pitch + row), y * row);
+            for (let y = 0; y < rows; ++y)
+              bytes.set(mapped.subarray(y * pitch, y * pitch + row), y * row);
           } catch {
             bytes = null;
           } finally {
@@ -347,7 +413,9 @@ export function clipDevice(
           extent,
         );
       } else {
-        const tex = a ? image(dst, to, dstLevel, dstZ) : image(src, from, srcLevel, srcZ);
+        const tex = a
+          ? image(dst, to, dstLevel, dstZ)
+          : image(src, from, srcLevel, srcZ);
         const buffer = a || b!,
           offset = a ? from : to;
         const copy = (layout: GPUTexelCopyBufferInfo, size: GPUExtent3D) => {
@@ -368,16 +436,27 @@ export function clipDevice(
         const pitch = Math.ceil(row / 256) * 256;
         const aligned = device.createBuffer({
           size: pitch * blockRows * depth,
-          usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
+          usage:
+            GPUBufferUsage.STORAGE |
+            GPUBufferUsage.COPY_DST |
+            GPUBufferUsage.COPY_SRC,
         });
-        const layout = { buffer: aligned, bytesPerRow: pitch, rowsPerImage: blockRows };
+        const layout = {
+          buffer: aligned,
+          bytesPerRow: pitch,
+          rowsPerImage: blockRows,
+        };
         const params = device.createBuffer({
           size: 32,
           usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.UNIFORM,
         });
         const user = [offset, bytesPerRow, rowsPerImage, row],
           gpu = [0, pitch, blockRows, row];
-        device.queue.writeBuffer(params, 0, new Uint32Array(a ? user.concat(gpu) : gpu.concat(user)));
+        device.queue.writeBuffer(
+          params,
+          0,
+          new Uint32Array(a ? user.concat(gpu) : gpu.concat(user)),
+        );
         const group = device.createBindGroup({
           layout: copyRows.getBindGroupLayout(0),
           entries: [params, a || aligned, b || aligned].map((buf, i) => ({
@@ -429,17 +508,23 @@ export function clipDevice(
                   GPUBufferUsage.COPY_SRC,
               }),
             );
-          if (c.bytes.length) device.queue.writeBuffer(buffers.get(id)!, offset, c.bytes);
-        } else if (c.op === FE_CMD_DRAW_DYNAMIC_TRIS) size += c.bytes.byteLength;
+          if (c.bytes.length)
+            device.queue.writeBuffer(buffers.get(id)!, offset, c.bytes);
+        } else if (c.op === FE_CMD_DRAW_DYNAMIC_TRIS)
+          size += c.bytes.byteLength;
       }
       if (
         !size &&
         !commands.some(
-          (c) => c.op === FE_CMD_GPU_TARGET || c.op === FE_CMD_GPU_RUN || c.op === FE_CMD_GPU_COPY,
+          (c) =>
+            c.op === FE_CMD_GPU_TARGET ||
+            c.op === FE_CMD_GPU_RUN ||
+            c.op === FE_CMD_GPU_COPY,
         )
       )
         return false;
-      if (!images.has(0)) upload([0, 1, 1, 65536], new Uint8Array([255, 255, 255, 255]));
+      if (!images.has(0))
+        upload([0, 1, 1, 65536], new Uint8Array([255, 255, 255, 255]));
       if (size && (!vertices || size > vertices.size)) {
         vertices?.destroy();
         vertices = device.createBuffer({
@@ -447,7 +532,8 @@ export function clipDevice(
           usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
         });
       }
-      if (size && (!staging || staging.length < size)) staging = new Uint8Array(vertices.size);
+      if (size && (!staging || staging.length < size))
+        staging = new Uint8Array(vertices.size);
       let cursor = 0,
         destination = null;
       // Only passes that test or write depth need a depth attachment.
@@ -471,9 +557,17 @@ export function clipDevice(
       let layout = 0,
         depth = false;
       function color(words: number[] | null, clear?: number[]) {
-        let [id, width, height, load, rgba, desc = 0, shape = 0, resolve = 0, store] = words ?? [
-          0, 0, 0, 0, 0xff000000,
-        ];
+        let [
+          id,
+          width,
+          height,
+          load,
+          rgba,
+          desc = 0,
+          shape = 0,
+          resolve = 0,
+          store,
+        ] = words ?? [0, 0, 0, 0, 0xff000000];
         const layout = desc & 65535;
         const retained = layout >>> 14 !== 0;
         const mip = (desc >>> 16) & 15;
@@ -493,11 +587,17 @@ export function clipDevice(
               sampleCount,
               usage: GPUTextureUsage.RENDER_ATTACHMENT,
             });
-            images.set(id, { tex, view: tex.createView(), w: width, h: height });
+            images.set(id, {
+              tex,
+              view: tex.createView(),
+              w: width,
+              h: height,
+            });
           }
           view = images.get(id)!.view;
           if (resolve) {
-            if (!images.has(resolve)) images.set(resolve, allocate(width, height, fmt));
+            if (!images.has(resolve))
+              images.set(resolve, allocate(width, height, fmt));
             const dst = images.get(resolve)!;
             resolveTarget = sliceView(
               dst,
@@ -512,7 +612,12 @@ export function clipDevice(
           if (!images.has(id)) {
             if (load) throw Error("uninitialized GPU target");
             const img: Plane = depthOnly
-              ? { w: width, h: height, view: images.get(0)!.view, tex: images.get(0)!.tex }
+              ? {
+                  w: width,
+                  h: height,
+                  view: images.get(0)!.view,
+                  tex: images.get(0)!.tex,
+                }
               : allocate(width, height, fmt, 1 + (desc >>> 20), shape);
             if (sampleCount > 1)
               img.msaa = device.createTexture({
@@ -526,9 +631,13 @@ export function clipDevice(
               const plane = device.createTexture({
                 size: [width, height, layers || 1],
                 format: depthFormat(layout),
-                usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+                usage:
+                  GPUTextureUsage.RENDER_ATTACHMENT |
+                  GPUTextureUsage.TEXTURE_BINDING,
               });
-              img.depthView = plane.createView({ dimension: layers ? "2d-array" : "2d" });
+              img.depthView = plane.createView({
+                dimension: layers ? "2d-array" : "2d",
+              });
               if (depthOnly) img.tex = plane;
               else img.depth = plane;
             }
@@ -539,11 +648,23 @@ export function clipDevice(
             const depthView = shape
               ? sliceView(image, shape, 0, GPUTextureUsage.RENDER_ATTACHMENT)
               : image.depthView;
-            return { id, width, height, load, layout, sampleCount, retained, depthOnly, depthView };
+            return {
+              id,
+              width,
+              height,
+              load,
+              layout,
+              sampleCount,
+              retained,
+              depthOnly,
+              depthView,
+            };
           }
           width = Math.max(1, width >>> mip);
           height = Math.max(1, height >>> mip);
-          view = shape ? sliceView(image, shape, mip, GPUTextureUsage.RENDER_ATTACHMENT) : level(image, mip);
+          view = shape
+            ? sliceView(image, shape, mip, GPUTextureUsage.RENDER_ATTACHMENT)
+            : level(image, mip);
           if (image.msaa) {
             resolveTarget = view;
             view = image.msaa.createView();
@@ -552,7 +673,8 @@ export function clipDevice(
           width = w;
           height = h;
         }
-        const clearValue = clear ?? [0, 8, 16, 24].map((n) => ((rgba >>> n) & 255) / 255);
+        const clearValue =
+          clear ?? [0, 8, 16, 24].map((n) => ((rgba >>> n) & 255) / 255);
         const attachment: GPURenderPassColorAttachment = {
           view,
           resolveTarget,
@@ -561,10 +683,24 @@ export function clipDevice(
           clearValue,
           storeOp,
         };
-        return { id, width, height, load, fmt, layout, sampleCount, retained, attachment };
+        return {
+          id,
+          width,
+          height,
+          load,
+          fmt,
+          layout,
+          sampleCount,
+          retained,
+          attachment,
+        };
       }
       let pending: ReturnType<typeof color>[] | null = null;
-      function begin(words: number[] | null, clear?: number[], meshes?: MeshDraw[] | null) {
+      function begin(
+        words: number[] | null,
+        clear?: number[],
+        meshes?: MeshDraw[] | null,
+      ) {
         pass?.end();
         pass = null;
         const output = color(words, clear);
@@ -574,16 +710,21 @@ export function clipDevice(
         }
         const colors = pending ? [...pending, output] : [output];
         pending = null;
-        const { id, width, height, load, fmt, sampleCount, retained } = colors[0];
+        const { id, width, height, load, fmt, sampleCount, retained } =
+          colors[0];
         offscreen = id !== 0;
         layout = colors[0].layout;
         const state = meshes?.[0]?.view?.state;
-        const zFormat = retained ? depthFormat(layout) : depthFormats[state?.pipeline[0] ?? 0];
+        const zFormat = retained
+          ? depthFormat(layout)
+          : depthFormats[state?.pipeline[0] ?? 0];
         depth = retained || !!meshes || depthPasses.has(words);
         passWidth = width;
         passHeight = height;
         changed = false;
-        const key = ((width * 65536 + height) * 8 + sampleCount) * 4 + (state?.pipeline[0] ?? 0);
+        const key =
+          ((width * 65536 + height) * 8 + sampleCount) * 4 +
+          (state?.pipeline[0] ?? 0);
         if (depth && !retained) used.add(key);
         if (depth && !retained && !depths.has(key))
           depths.set(
@@ -598,7 +739,9 @@ export function clipDevice(
         const descriptor: GPURenderPassDescriptor = {
           timestampWrites: queries?.timestamps(),
           occlusionQuerySet: queries?.visibility,
-          colorAttachments: output.depthOnly ? [] : colors.map((c) => c.attachment!),
+          colorAttachments: output.depthOnly
+            ? []
+            : colors.map((c) => c.attachment!),
           depthStencilAttachment: depth
             ? {
                 view: retained
@@ -619,7 +762,11 @@ export function clipDevice(
         };
         if (meshes) {
           pass = null;
-          const targets = output.depthOnly ? [] : colors.length === 1 ? fmt! : colors.map((c) => c.fmt!);
+          const targets = output.depthOnly
+            ? []
+            : colors.length === 1
+              ? fmt!
+              : colors.map((c) => c.fmt!);
           encodeMeshes!(
             encoder,
             width,
@@ -638,11 +785,29 @@ export function clipDevice(
         if (size) pass.setVertexBuffer(0, vertices, 0, size);
         return pass;
       }
-      for (const { op, words, bytes, run, ticket, view, clear, row, blockRows, meshes } of commands) {
+      for (const {
+        op,
+        words,
+        bytes,
+        run,
+        ticket,
+        view,
+        clear,
+        row,
+        blockRows,
+        meshes,
+      } of commands) {
         if (op === FE_CMD_GPU_COPY) {
           pass?.end();
           pass = null;
-          transfer(encoder, words, row ?? words[4] * 4, blockRows ?? words[5], ticket!, submitted);
+          transfer(
+            encoder,
+            words,
+            row ?? words[4] * 4,
+            blockRows ?? words[5],
+            ticket!,
+            submitted,
+          );
           continue;
         }
         if (op === FE_CMD_GPU_RUN) {
@@ -650,7 +815,13 @@ export function clipDevice(
           pass = null;
           const [, id, w, h] = words;
           if (!h) {
-            dispatch!(encoder, images, run!, { buffer: buffers.get(id)!, w, h }, queries);
+            dispatch!(
+              encoder,
+              images,
+              run!,
+              { buffer: buffers.get(id)!, w, h },
+              queries,
+            );
             continue;
           }
           if (!images.has(id)) images.set(id, allocate(w, h));
@@ -679,7 +850,11 @@ export function clipDevice(
         const a = images.get(base)!,
           b = images.get(shape ? 0 : second);
         queries?.begin(pass);
-        if (!a || !b || ((view || changed) && !applyView(pass, passWidth, passHeight, view))) {
+        if (
+          !a ||
+          !b ||
+          ((view || changed) && !applyView(pass, passWidth, passHeight, view))
+        ) {
           queries?.end(pass);
           continue;
         }
@@ -699,8 +874,15 @@ export function clipDevice(
             { binding: 0, resource: source },
             { binding: 2, resource: samplers[(flags >>> 8) & 3] },
           ];
-          if (!volume) entries.push({ binding: 1, resource: b.view }, { binding: 3, resource: samplers[0] });
-          const group = device.createBindGroup({ layout: p.getBindGroupLayout(0), entries });
+          if (!volume)
+            entries.push(
+              { binding: 1, resource: b.view },
+              { binding: 3, resource: samplers[0] },
+            );
+          const group = device.createBindGroup({
+            layout: p.getBindGroupLayout(0),
+            entries,
+          });
           binding = { a, b, group };
         }
         next.set(key, binding);

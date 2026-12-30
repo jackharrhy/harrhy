@@ -1,7 +1,11 @@
 import type { HostEvent } from "./protocol.ts";
 // Share only this scanout. No DOM capture, clipboard, host intents or file routes.
 // The relay grants one frame at a time and strips input from view-only peers.
-export function shareDisplay(base: string, canvas: HTMLCanvasElement, input: (e: HostEvent) => void) {
+export function shareDisplay(
+  base: string,
+  canvas: HTMLCanvasElement,
+  input: (e: HostEvent) => void,
+) {
   const target = new URL("display", base);
   target.protocol = "ws:";
   const output = new OffscreenCanvas(1, 1);
@@ -15,7 +19,17 @@ export function shareDisplay(base: string, canvas: HTMLCanvasElement, input: (e:
   let last: { x: number; y: number } | null = null;
 
   function release() {
-    if (last) input({ type: "ptr", ...last, kind: 4, buttons: 0, dx: 0, dy: 0, wx: 0, wy: 0 });
+    if (last)
+      input({
+        type: "ptr",
+        ...last,
+        kind: 4,
+        buttons: 0,
+        dx: 0,
+        dy: 0,
+        wx: 0,
+        wy: 0,
+      });
     last = null;
     for (const code of held) input({ type: "key", code, state: 0, mods: 0 });
     held.clear();
@@ -29,8 +43,20 @@ export function shareDisplay(base: string, canvas: HTMLCanvasElement, input: (e:
       e.kind <= 4 &&
       [e.x, e.y, e.wx, e.wy].every(Number.isFinite)
     ) {
-      const x = Math.max(0, Math.min(canvas.clientWidth - 1, (e.x * canvas.clientWidth) / output.width));
-      const y = Math.max(0, Math.min(canvas.clientHeight - 1, (e.y * canvas.clientHeight) / output.height));
+      const x = Math.max(
+        0,
+        Math.min(
+          canvas.clientWidth - 1,
+          (e.x * canvas.clientWidth) / output.width,
+        ),
+      );
+      const y = Math.max(
+        0,
+        Math.min(
+          canvas.clientHeight - 1,
+          (e.y * canvas.clientHeight) / output.height,
+        ),
+      );
       const wheel = (v: number) => Math.max(-4096, Math.min(4096, v));
       input({
         type: "ptr",
@@ -54,7 +80,11 @@ export function shareDisplay(base: string, canvas: HTMLCanvasElement, input: (e:
       if (e.state) held.add(e.code);
       else held.delete(e.code);
       input({ type: "key", code: e.code, state: e.state, mods: e.mods & 7 });
-    } else if (e.type === "text" && typeof e.text === "string" && /^[^\x00-\x1f\x7f]$/u.test(e.text)) {
+    } else if (
+      e.type === "text" &&
+      typeof e.text === "string" &&
+      /^[^\x00-\x1f\x7f]$/u.test(e.text)
+    ) {
       input({ type: "text", text: e.text });
     }
   }
@@ -68,7 +98,8 @@ export function shareDisplay(base: string, canvas: HTMLCanvasElement, input: (e:
       }
       try {
         const batch = JSON.parse(data);
-        if (!Array.isArray(batch) || batch.length > 128) throw Error("invalid input");
+        if (!Array.isArray(batch) || batch.length > 128)
+          throw Error("invalid input");
         for (const e of batch) event(e);
       } catch {
         socket.close();
@@ -98,7 +129,9 @@ export function shareDisplay(base: string, canvas: HTMLCanvasElement, input: (e:
     const header = new DataView(new ArrayBuffer(12));
     header.setUint32(0, w, true);
     header.setUint32(4, h, true);
-    const compressed = new Blob([image.data]).stream().pipeThrough(new CompressionStream("deflate"));
+    const compressed = new Blob([image.data])
+      .stream()
+      .pipeThrough(new CompressionStream("deflate"));
     const body = await new Response(compressed).blob();
     if (ws.readyState === WebSocket.OPEN) ws.send(new Blob([header, body]));
   }

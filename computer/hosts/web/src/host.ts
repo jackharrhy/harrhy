@@ -33,14 +33,15 @@ type Snapshot = {
 type Child =
   | ReturnType<Awaited<ReturnType<typeof gpuDisplay>>["createChildTarget"]>
   | ReturnType<ReturnType<typeof initCanvas2dFallback>["createChildTarget"]>;
-const AUDIO_OUT=1<<19, AUDIO_SINK=1<<20;
+const AUDIO_OUT = 1 << 19,
+  AUDIO_SINK = 1 << 20;
 interface Slot {
   checkpoint?: number[];
-  controls?:number[];
-  processor?:WebAssembly.Module;
-  processorData?:Uint8Array;
-  camera?:CameraInput;
-  monitor?:Uint8Array<ArrayBuffer>;
+  controls?: number[];
+  processor?: WebAssembly.Module;
+  processorData?: Uint8Array;
+  camera?: CameraInput;
+  monitor?: Uint8Array<ArrayBuffer>;
   port: number;
   gen: number;
   epoch: number;
@@ -74,11 +75,17 @@ interface Slot {
   movable: boolean;
   lastMove?: Response["moved"] | null;
   fields?: FieldPrograms;
-  bento?: {revision:number; label:string; bytes:Bytes};
-  sources?: (Bytes|undefined)[];
+  bento?: { revision: number; label: string; bytes: Bytes };
+  sources?: (Bytes | undefined)[];
   activeProgram?: number;
   documentName?: string;
-  patched?: {editor:Slot; epoch:number; source:Slot["bento"]; name:string; index:number};
+  patched?: {
+    editor: Slot;
+    epoch: number;
+    source: Slot["bento"];
+    name: string;
+    index: number;
+  };
 }
 interface Wire {
   srcPort: number;
@@ -89,7 +96,14 @@ interface Wire {
   dstEpoch: number;
   dstSocket: number;
 }
-type Track = { filename?: string; file?: string; src?: string; artist?: string; title?: string; id?: string };
+type Track = {
+  filename?: string;
+  file?: string;
+  src?: string;
+  artist?: string;
+  title?: string;
+  id?: string;
+};
 declare global {
   interface Window {
     __fbStitchDebug?: unknown;
@@ -141,7 +155,8 @@ const STITCH_CTL_SET_THEME = 8;
 const STITCH_CTL_WIRE_ADD = 9;
 const STITCH_CTL_WIRE_DEL = 10;
 const STITCH_PIN_TAP = 1;
-const BENTO_PIN=7, BENTO_OUT=1<<22;
+const BENTO_PIN = 7,
+  BENTO_OUT = 1 << 22;
 const MATERIAL_PIN = 15;
 const MATERIAL_OUT = 1 << 18;
 const sampledPins = new Map<number, [number, string]>([
@@ -150,7 +165,8 @@ const sampledPins = new Map<number, [number, string]>([
   [10, [1 << 9, "mask"]],
   [MATERIAL_PIN, [MATERIAL_OUT, "material"]],
 ]);
-const layout = (app: App | null) => (app?.inputs ? app.inputs.split(";")[0]!.split(",").filter(Boolean) : []);
+const layout = (app: App | null) =>
+  app?.inputs ? app.inputs.split(";")[0]!.split(",").filter(Boolean) : [];
 
 const STITCH_PIN_PROBE = 2;
 const APP_AUDIO = 1;
@@ -185,9 +201,12 @@ const statusBar = document.getElementById("fb-status")!;
 const faultOut = document.getElementById("fb-fault")!;
 const rebootBtn = document.getElementById("fb-reboot")!;
 
-const worker = new Worker(new URL(import.meta.env.DEV ? "src/worker.ts" : "worker.js", assetBase), {
-  type: "module",
-});
+const worker = new Worker(
+  new URL(import.meta.env.DEV ? "src/worker.ts" : "worker.js", assetBase),
+  {
+    type: "module",
+  },
+);
 
 const sessionId =
   (globalThis.crypto && typeof globalThis.crypto.getRandomValues === "function"
@@ -206,7 +225,10 @@ let ioWait = false;
 function armWatchdog(ms: number, phase: string) {
   clearTimeout(watchdog);
   phaseStart = performance.now();
-  watchdog = window.setTimeout(() => quarantine("Watchdog expired during " + phase), ms);
+  watchdog = window.setTimeout(
+    () => quarantine("Watchdog expired during " + phase),
+    ms,
+  );
 }
 let basePath = "";
 let dtUnits = 5;
@@ -217,13 +239,24 @@ let gpuFeatures = 0,
   deviceProfile: number[] | undefined;
 let useP3 = false;
 
-let vpW = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth || 1280));
-let vpH = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight || 800));
+let vpW = Math.max(
+  1,
+  Math.round(canvas.clientWidth || window.innerWidth || 1280),
+);
+let vpH = Math.max(
+  1,
+  Math.round(canvas.clientHeight || window.innerHeight || 800),
+);
 let dpr = 1;
 let canvasW = vpW;
 let canvasH = vpH;
 let canvasAspect = vpW / vpH;
-let rawFrame: { w: number; h: number; paint: (rect: Rect) => void; rect: Rect } | null = null;
+let rawFrame: {
+  w: number;
+  h: number;
+  paint: (rect: Rect) => void;
+  rect: Rect;
+} | null = null;
 
 /* Single-use user gesture window for CLIPBOARD_SET / OPEN_BOARD_PRESET / PRINT_FGS1 */
 let gestureArmed = false;
@@ -275,7 +308,17 @@ document.addEventListener("pointerlockchange", () => {
   } else if (!stopped && relativePointer) {
     relativePointer = false;
     heldButtons = 0;
-    pushEvent({ type: "ptr", x: lastPtrX, y: lastPtrY, dx: 0, dy: 0, wx: 0, wy: 0, buttons: 0, kind: 4 });
+    pushEvent({
+      type: "ptr",
+      x: lastPtrX,
+      y: lastPtrY,
+      dx: 0,
+      dy: 0,
+      wx: 0,
+      wy: 0,
+      buttons: 0,
+      kind: 4,
+    });
   }
 });
 let tickStartPerf = performance.now();
@@ -286,24 +329,36 @@ let audioCtx: AudioContext | null = null;
 let audioNode: AudioWorkletNode | null = null;
 let chipPort: MessagePort | undefined;
 let audioInitStarted = false;
-let patchRequested=false;
-let copyGrant:Slot|undefined, focusedKeys:Slot|undefined;
-let midiArmed=false, chipReady=false, editorFocused=false;
-const devices=new AudioDevices((word,stamp)=>playEvent({type:"midi",word},stamp));
-type MusicEvent={type:"midi";word:number}|{type:"typing";code:number;state:number;mods:number};
-const waiting:ChipMessage[]=[];
+let patchRequested = false;
+let copyGrant: Slot | undefined, focusedKeys: Slot | undefined;
+let midiArmed = false,
+  chipReady = false,
+  editorFocused = false;
+const devices = new AudioDevices((word, stamp) =>
+  playEvent({ type: "midi", word }, stamp),
+);
+type MusicEvent =
+  | { type: "midi"; word: number }
+  | { type: "typing"; code: number; state: number; mods: number };
+const waiting: ChipMessage[] = [];
 function playEvent(event: MusicEvent, stamp = performance.now()) {
-  const e = { ...event, stamp: performance.timeOrigin + stamp,
-    audioMs: (audioCtx?.currentTime ?? 0) * 1000 + (stamp - performance.now()) };
-  if(chipReady && chipPort) chipPort.postMessage(e);
-  else if(midiArmed) waiting.push(e);
+  const e = {
+    ...event,
+    stamp: performance.timeOrigin + stamp,
+    audioMs: (audioCtx?.currentTime ?? 0) * 1000 + (stamp - performance.now()),
+  };
+  if (chipReady && chipPort) chipPort.postMessage(e);
+  else if (midiArmed) waiting.push(e);
 }
-function releaseKeys(){
+function releaseKeys() {
   devices.clearNotes();
-  waiting.length=0;
-  if(chipReady) playEvent({type:"midi",word:0});
+  waiting.length = 0;
+  if (chipReady) playEvent({ type: "midi", word: 0 });
 }
-const pianoKey=(code:number)=>[4,26,22,8,7,9,23,10,28,11,24,13,14,18,15,19,51,29,27,44].includes(code);
+const pianoKey = (code: number) =>
+  [
+    4, 26, 22, 8, 7, 9, 23, 10, 28, 11, 24, 13, 14, 18, 15, 19, 51, 29, 27, 44,
+  ].includes(code);
 
 function showBanner(msg: string, isFault: boolean) {
   faultOut.textContent = String(msg);
@@ -355,7 +410,10 @@ function quarantine(reason: unknown) {
 }
 
 // Capture the requesting worker and its lease without arming the input watchdog.
-function downloadTo(owner: Worker, { session, instanceId, revocationSeq }: Lease) {
+function downloadTo(
+  owner: Worker,
+  { session, instanceId, revocationSeq }: Lease,
+) {
   return (download: Readback) =>
     owner.postMessage(
       { session, instanceId, revocationSeq, download },
@@ -363,12 +421,19 @@ function downloadTo(owner: Worker, { session, instanceId, revocationSeq }: Lease
     );
 }
 
-function sendWorker(msg: Request, timeoutMs: number, transfers: Transferable[] = []) {
+function sendWorker(
+  msg: Request,
+  timeoutMs: number,
+  transfers: Transferable[] = [],
+) {
   if (stopped) return;
   guestRemaining = timeoutMs;
   ioRemaining = BOOT_WATCHDOG_MS;
   ioWait = false;
-  armWatchdog(timeoutMs, msg.tick ? "cartridge tick" : msg.ack ? "frame commit" : "boot");
+  armWatchdog(
+    timeoutMs,
+    msg.tick ? "cartridge tick" : msg.ack ? "frame commit" : "boot",
+  );
   worker.postMessage(
     {
       ...msg,
@@ -405,10 +470,16 @@ function pushEvent(ev: HostEvent) {
     const { x, y, w, h } = rawFrame.rect;
     ev.x = (ev.x * canvasW - x * vpW) / w;
     ev.y = (ev.y * canvasH - y * vpH) / h;
-    if ((ev.kind === 1 || ev.kind === 3) && (ev.x < 0 || ev.x >= vpW || ev.y < 0 || ev.y >= vpH))
+    if (
+      (ev.kind === 1 || ev.kind === 3) &&
+      (ev.x < 0 || ev.x >= vpW || ev.y < 0 || ev.y >= vpH)
+    )
       return false;
   }
-  ev.subtickUs = Math.max(0, Math.round((performance.now() - tickStartPerf) * 1000));
+  ev.subtickUs = Math.max(
+    0,
+    Math.round((performance.now() - tickStartPerf) * 1000),
+  );
   if (pendingEvents.length < MAX_PENDING_EVENTS) {
     pendingEvents.push(ev);
   } else {
@@ -438,7 +509,12 @@ function resolveInitialRoute() {
 }
 
 function encodeMods(e: KeyboardEvent | MouseEvent) {
-  return (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0);
+  return (
+    (e.shiftKey ? 1 : 0) |
+    (e.ctrlKey ? 2 : 0) |
+    (e.altKey ? 4 : 0) |
+    (e.metaKey ? 8 : 0)
+  );
 }
 
 /* Canonical USB HID Usage Page 0x07 codes (RFD 0019 §5.5). */
@@ -521,7 +597,12 @@ function fitImage(w: number, h: number) {
   const ratio = w / h / canvasAspect;
   w = Math.max(1, Math.round(canvasW * Math.min(1, ratio)));
   h = Math.max(1, Math.round(canvasH * Math.min(1, 1 / ratio)));
-  return { x: Math.floor((canvasW - w) / 2), y: Math.floor((canvasH - h) / 2), w, h };
+  return {
+    x: Math.floor((canvasW - w) / 2),
+    y: Math.floor((canvasH - h) / 2),
+    w,
+    h,
+  };
 }
 
 function presentRaw(w: number, h: number, paint: (r: Rect) => void) {
@@ -532,16 +613,28 @@ function presentRaw(w: number, h: number, paint: (r: Rect) => void) {
 
 function updateCanvasSize(emitEvent: boolean) {
   const rect = canvas.getBoundingClientRect();
-  const nextW = Math.max(1, Math.round(rect.width || window.innerWidth || 1280));
-  const nextH = Math.max(1, Math.round(rect.height || window.innerHeight || 800));
-  const rawDpr = softwareFallback ? 1 : Math.min(8, Math.max(0.25, window.devicePixelRatio || 1));
+  const nextW = Math.max(
+    1,
+    Math.round(rect.width || window.innerWidth || 1280),
+  );
+  const nextH = Math.max(
+    1,
+    Math.round(rect.height || window.innerHeight || 800),
+  );
+  const rawDpr = softwareFallback
+    ? 1
+    : Math.min(8, Math.max(0.25, window.devicePixelRatio || 1));
   const clampedW = softwareFallback ? Math.min(1280, nextW) : nextW;
   const clampedH = softwareFallback ? Math.min(800, nextH) : nextH;
   const pxW = Math.max(1, Math.round(clampedW * rawDpr));
   const pxH = Math.max(1, Math.round(clampedH * rawDpr));
 
   const changed =
-    clampedW !== vpW || clampedH !== vpH || rawDpr !== dpr || pxW !== canvasW || pxH !== canvasH;
+    clampedW !== vpW ||
+    clampedH !== vpH ||
+    rawDpr !== dpr ||
+    pxW !== canvasW ||
+    pxH !== canvasH;
   const aspectChanged = nextW / nextH !== canvasAspect;
   canvasAspect = nextW / nextH;
   vpW = clampedW;
@@ -575,20 +668,39 @@ window.addEventListener("keydown", (e) => {
   if (!e.repeat) armGesture();
 
   const code = mapKeyCode(e);
-  if(midiArmed && !editorFocused && !(mods&14)) {
-    if(code===41) releaseKeys();
-    if(code===16){if(!e.repeat) void devices.connectMidi();e.preventDefault();return;}
-    if(pianoKey(code)){
+  if (midiArmed && !editorFocused && !(mods & 14)) {
+    if (code === 41) releaseKeys();
+    if (code === 16) {
+      if (!e.repeat) void devices.connectMidi();
       e.preventDefault();
-      if(!e.repeat) playEvent({type:"typing",code,state:1,mods},e.timeStamp);
+      return;
+    }
+    if (pianoKey(code)) {
+      e.preventDefault();
+      if (!e.repeat)
+        playEvent({ type: "typing", code, state: 1, mods }, e.timeStamp);
       return;
     }
   }
   if ((e.metaKey || e.ctrlKey) && !e.altKey) {
     const low = e.key ? e.key.toLowerCase() : "";
-    if(editorFocused && (low==="c" || low==="x") && !e.repeat && e.isTrusted) copyGrant=focusedKeys;
-    if ((roomVoice?.editor && (low === "s" || low === "z" || low === "y")) ||
-        (editorFocused && (low === "x" || low === "a" || low === "z" || low === "f" || (low === "r" && e.ctrlKey) || low === "enter"))) {
+    if (
+      editorFocused &&
+      (low === "c" || low === "x") &&
+      !e.repeat &&
+      e.isTrusted
+    )
+      copyGrant = focusedKeys;
+    if (
+      (roomVoice?.editor && (low === "s" || low === "z" || low === "y")) ||
+      (editorFocused &&
+        (low === "x" ||
+          low === "a" ||
+          low === "z" ||
+          low === "f" ||
+          (low === "r" && e.ctrlKey) ||
+          low === "enter"))
+    ) {
       e.preventDefault();
       pushEvent({ type: "key", code, state: e.repeat ? 2 : 1, mods });
       return;
@@ -630,7 +742,13 @@ window.addEventListener("keydown", (e) => {
     pushEvent({ type: "key", code, state: e.repeat ? 2 : 1, mods });
   }
 
-  if (!e.ctrlKey && !e.metaKey && (!e.altKey || editorFocused) && e.key && [...e.key].length === 1) {
+  if (
+    !e.ctrlKey &&
+    !e.metaKey &&
+    (!e.altKey || editorFocused) &&
+    e.key &&
+    [...e.key].length === 1
+  ) {
     const cp = e.key.charCodeAt(0);
     if (cp >= 0x20 && cp !== 0x7f) {
       pushEvent({ type: "text", text: e.key });
@@ -645,7 +763,10 @@ window.addEventListener("keyup", (e) => {
   const code = mapKeyCode(e);
   if (code !== 0) {
     if (reservedDownCodes.delete(code)) return;
-    if(midiArmed && pianoKey(code)){playEvent({type:"typing",code,state:0,mods},e.timeStamp);if(!editorFocused) return;}
+    if (midiArmed && pianoKey(code)) {
+      playEvent({ type: "typing", code, state: 0, mods }, e.timeStamp);
+      if (!editorFocused) return;
+    }
     pushEvent({ type: "key", code, state: 0, mods });
   }
 });
@@ -671,8 +792,13 @@ window.addEventListener("blur", () => {
   haveLastPtr = false;
 });
 
-window.addEventListener("compositionend", e=>{
-  if(!stopped && editorFocused && e.data) pushEvent({type:"intent",intent:FE_RX_INTENT_PASTE_UTF8,text:e.data});
+window.addEventListener("compositionend", (e) => {
+  if (!stopped && editorFocused && e.data)
+    pushEvent({
+      type: "intent",
+      intent: FE_RX_INTENT_PASTE_UTF8,
+      text: e.data,
+    });
 });
 
 window.addEventListener("paste", (e) => {
@@ -681,16 +807,20 @@ window.addEventListener("paste", (e) => {
   if (!raw) return;
   e.preventDefault();
   const enc = new TextEncoder();
-  if(editorFocused) pushEvent({type:"key",code:25,state:1,mods:2});
-  const bytes=enc.encode(raw);
-  const decoder=new TextDecoder();
-  for(let at=0;at<bytes.length;) {
-    let end=Math.min(bytes.length,at+14336);
-    while(end<bytes.length && (bytes[end]&0xc0)===0x80) end--;
-    pushEvent({type:"intent",intent:FE_RX_INTENT_PASTE_UTF8,text:decoder.decode(bytes.subarray(at,end))});
-    at=end;
+  if (editorFocused) pushEvent({ type: "key", code: 25, state: 1, mods: 2 });
+  const bytes = enc.encode(raw);
+  const decoder = new TextDecoder();
+  for (let at = 0; at < bytes.length;) {
+    let end = Math.min(bytes.length, at + 14336);
+    while (end < bytes.length && (bytes[end] & 0xc0) === 0x80) end--;
+    pushEvent({
+      type: "intent",
+      intent: FE_RX_INTENT_PASTE_UTF8,
+      text: decoder.decode(bytes.subarray(at, end)),
+    });
+    at = end;
   }
-  if(editorFocused) pushEvent({type:"key",code:25,state:0,mods:2});
+  if (editorFocused) pushEvent({ type: "key", code: 25, state: 0, mods: 2 });
 });
 
 window.addEventListener("popstate", () => {
@@ -735,7 +865,17 @@ canvas.addEventListener("pointermove", (e) => {
   const p = pointerCoords(e);
   const btns = e.buttons & 7;
   heldButtons = btns;
-  pushEvent({ type: "ptr", x: p.x, y: p.y, dx: p.dx, dy: p.dy, wx: 0, wy: 0, buttons: btns, kind: 0 });
+  pushEvent({
+    type: "ptr",
+    x: p.x,
+    y: p.y,
+    dx: p.dx,
+    dy: p.dy,
+    wx: 0,
+    wy: 0,
+    buttons: btns,
+    kind: 0,
+  });
 });
 
 canvas.addEventListener("pointerdown", (e) => {
@@ -743,7 +883,19 @@ canvas.addEventListener("pointerdown", (e) => {
   if (e.isTrusted) lockFromGesture();
   const p = pointerCoords(e);
   const btns = e.buttons & 7;
-  if (!pushEvent({ type: "ptr", x: p.x, y: p.y, dx: p.dx, dy: p.dy, wx: 0, wy: 0, buttons: btns, kind: 1 }))
+  if (
+    !pushEvent({
+      type: "ptr",
+      x: p.x,
+      y: p.y,
+      dx: p.dx,
+      dy: p.dy,
+      wx: 0,
+      wy: 0,
+      buttons: btns,
+      kind: 1,
+    })
+  )
     return;
   heldButtons = btns;
   armGesture();
@@ -760,7 +912,17 @@ canvas.addEventListener("pointerup", (e) => {
   const p = pointerCoords(e);
   const btns = e.buttons & 7;
   heldButtons = btns;
-  pushEvent({ type: "ptr", x: p.x, y: p.y, dx: p.dx, dy: p.dy, wx: 0, wy: 0, buttons: btns, kind: 2 });
+  pushEvent({
+    type: "ptr",
+    x: p.x,
+    y: p.y,
+    dx: p.dx,
+    dy: p.dy,
+    wx: 0,
+    wy: 0,
+    buttons: btns,
+    kind: 2,
+  });
 });
 
 canvas.addEventListener("pointerleave", (e) => {
@@ -769,7 +931,17 @@ canvas.addEventListener("pointerleave", (e) => {
   const p = pointerCoords(e);
   haveLastPtr = false;
   heldButtons = 0;
-  pushEvent({ type: "ptr", x: p.x, y: p.y, dx: 0, dy: 0, wx: 0, wy: 0, buttons: 0, kind: 4 });
+  pushEvent({
+    type: "ptr",
+    x: p.x,
+    y: p.y,
+    dx: 0,
+    dy: 0,
+    wx: 0,
+    wy: 0,
+    buttons: 0,
+    kind: 4,
+  });
 });
 
 canvas.addEventListener(
@@ -810,10 +982,13 @@ async function ensureAudio() {
   try {
     // Ask for the shortest render period. A browser can clamp the hint.
     const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 0 });
-    audioCtx=ctx;
-    void ctx.resume().catch(()=>{});
+    audioCtx = ctx;
+    void ctx.resume().catch(() => {});
     await ctx.audioWorklet.addModule(
-      new URL(import.meta.env.DEV ? "src/audio-worklet.ts" : "audio-worklet.js", assetBase),
+      new URL(
+        import.meta.env.DEV ? "src/audio-worklet.ts" : "audio-worklet.js",
+        assetBase,
+      ),
     );
     const node = new AudioWorkletNode(ctx, "fb-host-audio-sink", {
       numberOfInputs: 0,
@@ -822,11 +997,11 @@ async function ensureAudio() {
     });
     node.connect(ctx.destination);
     audioNode = node;
-    if(patchRequested) devices.attach(ctx);
+    if (patchRequested) devices.attach(ctx);
   } catch (err) {
-    audioInitStarted=false;
+    audioInitStarted = false;
     void audioCtx?.close();
-    audioCtx=null;
+    audioCtx = null;
     console.warn("AudioWorklet unavailable:", err);
   }
 }
@@ -840,9 +1015,10 @@ function pushAudioChunks(chunks: Frame["audioChunks"]) {
   if (!audioCtx || !audioNode || audioCtx.state !== "running") return;
   for (let i = 0; i < chunks.length; i++) {
     const ch = chunks[i];
-    audioNode.port.postMessage({ type: "pcm", channels: ch.channels, samples: ch.samples }, [
-      ch.samples.buffer,
-    ]);
+    audioNode.port.postMessage(
+      { type: "pcm", channels: ch.channels, samples: ch.samples },
+      [ch.samples.buffer],
+    );
   }
 }
 
@@ -882,7 +1058,9 @@ function executePrintSvg(svgBytes: Bytes) {
   img.alt = "Computer display";
   img.onload = () => {
     try {
-      iframe.contentWindow!.addEventListener("afterprint", cleanup, { once: true });
+      iframe.contentWindow!.addEventListener("afterprint", cleanup, {
+        once: true,
+      });
       iframe.contentWindow!.focus();
       iframe.contentWindow!.print();
     } catch (err) {
@@ -904,14 +1082,20 @@ function executeIntents(intents: Frame["intents"]) {
     const it = intents[i];
     if (it.kind === FE_INTENT_CLIPBOARD_SET) {
       if (!consumeGesture()) continue;
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      if (
+        navigator.clipboard &&
+        typeof navigator.clipboard.writeText === "function"
+      ) {
         navigator.clipboard.writeText(it.text ?? "").catch((err) => {
           console.warn("Clipboard write denied:", err);
           showTransientNotice("Clipboard write blocked by browser policy.");
         });
       }
     } else if (it.kind === FE_INTENT_ROUTE_SET) {
-      if (typeof it.path !== "string" || !/^\/(?:[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*)?$/.test(it.path)) {
+      if (
+        typeof it.path !== "string" ||
+        !/^\/(?:[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*)?$/.test(it.path)
+      ) {
         continue;
       }
       const now = performance.now();
@@ -926,14 +1110,25 @@ function executeIntents(intents: Frame["intents"]) {
         .slice(0, 128);
       if (cleanTitle) document.title = cleanTitle;
 
-      const fullPath = basePath ? (it.path === "/" ? basePath + "/" : basePath + it.path) : it.path;
+      const fullPath = basePath
+        ? it.path === "/"
+          ? basePath + "/"
+          : basePath + it.path
+        : it.path;
       if (fullPath !== location.pathname) {
         history.pushState({ path: it.path }, "", fullPath);
       }
     } else if (it.kind === FE_INTENT_OPEN_BOARD_PRESET) {
       if (!consumeGesture()) continue;
-      if (typeof it.preset === "string" && /^[a-z0-9_]{1,64}$/.test(it.preset)) {
-        window.open("/board?preset=" + it.preset, "_blank", "noopener,noreferrer");
+      if (
+        typeof it.preset === "string" &&
+        /^[a-z0-9_]{1,64}$/.test(it.preset)
+      ) {
+        window.open(
+          "/board?preset=" + it.preset,
+          "_blank",
+          "noopener,noreferrer",
+        );
       }
     } else if (it.kind === FE_INTENT_PRINT_FGS1) {
       if (printedThisTick || !it.svg || !consumeGesture()) continue;
@@ -950,15 +1145,22 @@ async function initWebGpuDisplay() {
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) return null;
   const device = await requestGpuDevice(adapter, true);
-  ({ gpuFeatures, storageBytes, textureEdge, deviceProfile } = gpuOffer(device));
+  ({ gpuFeatures, storageBytes, textureEdge, deviceProfile } =
+    gpuOffer(device));
   device.lost.then((info) => quarantine("WebGPU device lost: " + info.message));
-  device.onuncapturederror = (e) => quarantine("WebGPU error: " + e.error.message);
+  device.onuncapturederror = (e) =>
+    quarantine("WebGPU error: " + e.error.message);
 
   const ctx = canvas.getContext("webgpu");
   if (!ctx) return null;
   const format = navigator.gpu.getPreferredCanvasFormat();
   try {
-    ctx.configure({ device, format, colorSpace: "display-p3", alphaMode: "opaque" });
+    ctx.configure({
+      device,
+      format,
+      colorSpace: "display-p3",
+      alphaMode: "opaque",
+    });
     useP3 = true;
   } catch {
     ctx.configure({ device, format, colorSpace: "srgb", alphaMode: "opaque" });
@@ -969,7 +1171,9 @@ async function initWebGpuDisplay() {
     device,
     format,
     async (name) => {
-      const response = await fetch(new URL(name, assetBase), { cache: "no-store" });
+      const response = await fetch(new URL(name, assetBase), {
+        cache: "no-store",
+      });
       if (!response.ok) throw new Error("Missing shader " + name);
       return response.text();
     },
@@ -1006,7 +1210,11 @@ function initCanvas2dFallback() {
       scratch.width = w;
       scratch.height = h;
     }
-    const img = new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength), w, h);
+    const img = new ImageData(
+      new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength),
+      w,
+      h,
+    );
     sctx.putImageData(img, 0, 0);
   }
 
@@ -1060,7 +1268,11 @@ function initCanvas2dFallback() {
       const palette = new Uint8Array(768);
       return {
         prepare: () => true,
-        drawPost: (bytes: ArrayBuffer) => ({ w: 320, h: 240, rgba: new Uint8Array(bytes) }),
+        drawPost: (bytes: ArrayBuffer) => ({
+          w: 320,
+          h: 240,
+          rgba: new Uint8Array(bytes),
+        }),
         drawFrame: (frame: Frame) => pixels(frame, palette),
         destroy() {},
       };
@@ -1168,12 +1380,22 @@ function encodeFbn1Snapshot(st: Snapshot) {
 function buildReplayRecords(feedId: number, tickSeed: number) {
   const out = [];
   const total = feedId === 3 ? 28 : 44;
-  let s = ((tickSeed * 2654435761) ^ (feedId === 3 ? 0x9e3779b9 : 0x517cc1b7)) >>> 0;
+  let s =
+    ((tickSeed * 2654435761) ^ (feedId === 3 ? 0x9e3779b9 : 0x517cc1b7)) >>> 0;
   const nextU32 = () => {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
     return s;
   };
-  const asns = ["AS13335", "AS15169", "AS3356", "AS174", "AS2914", "AS6939", "AS3257", "AS1299"];
+  const asns = [
+    "AS13335",
+    "AS15169",
+    "AS3356",
+    "AS174",
+    "AS2914",
+    "AS6939",
+    "AS3257",
+    "AS1299",
+  ];
   for (let i = 0; i < total; i++) {
     const aIdx = nextU32() % GLOBE_HUBS.length;
     let bIdx = nextU32() % GLOBE_HUBS.length;
@@ -1280,11 +1502,14 @@ function createBrowserGlobeNet(onSnapshot: (bytes: Bytes) => void) {
     abortCtrl = ctrl;
     const to = window.setTimeout(() => ctrl.abort(), 8000);
     try {
-      const res = await fetch("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson", {
-        signal: ctrl.signal,
-        credentials: "omit",
-        cache: "no-store",
-      });
+      const res = await fetch(
+        "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson",
+        {
+          signal: ctrl.signal,
+          credentials: "omit",
+          cache: "no-store",
+        },
+      );
       clearTimeout(to);
       if (closed || feedId !== myFeed) return;
       statusCode = res.status >>> 0;
@@ -1368,7 +1593,9 @@ function createBrowserGlobeNet(onSnapshot: (bytes: Bytes) => void) {
       return;
     }
     try {
-      const es = new EventSource("https://stream.wikimedia.org/v2/stream/recentchange");
+      const es = new EventSource(
+        "https://stream.wikimedia.org/v2/stream/recentchange",
+      );
       eventSrc = es;
       let lastPush = 0;
       es.onopen = () => {
@@ -1389,7 +1616,9 @@ function createBrowserGlobeNet(onSnapshot: (bytes: Bytes) => void) {
           const pref = srv.split(".")[0].slice(0, 2).toLowerCase();
           const orig = WIKI_ORIGIN_BY_PREFIX[pref] || [51.51, -0.13];
           const title = String(obj?.title || "edit").slice(0, 11);
-          const delta = Math.abs((obj?.length?.new | 0) - (obj?.length?.old | 0) || 120);
+          const delta = Math.abs(
+            (obj?.length?.new | 0) - (obj?.length?.old | 0) || 120,
+          );
           records.unshift({
             timeMs: Date.now() >>> 0,
             lat0: orig[0],
@@ -1500,7 +1729,9 @@ async function start() {
     console.warn("WebGPU init failed, using bounded Canvas2D fallback:", err);
   }
   const display = gpu ?? initCanvas2dFallback();
-  let projected: ReturnType<Awaited<ReturnType<typeof gpuDisplay>>["createChildTarget"]> | undefined;
+  let projected:
+    | ReturnType<Awaited<ReturnType<typeof gpuDisplay>>["createChildTarget"]>
+    | undefined;
   // Games and the standalone pane catalog are mutually exclusive roots.
   // Bind the projected desktop to the first declared game image input.
   const screen = 1;
@@ -1508,9 +1739,9 @@ async function start() {
     if (!projected) return;
     gpu?.unbindImportedSurface(screen);
     projected.destroy();
-    projected=undefined;
+    projected = undefined;
   }
-  window.addEventListener("pagehide",detachScreen,{once:true});
+  window.addEventListener("pagehide", detachScreen, { once: true });
   if (gpu) updateCanvasSize(false);
 
   let accMs = 0;
@@ -1524,41 +1755,62 @@ async function start() {
   let dropGrant = 0;
   // The desktop owns file interpretation. Never forward a drop to a child or room.
   canvas.addEventListener("dragover", (event) => {
-    if (stageBActive && event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    if (stageBActive && event.dataTransfer?.types.includes("Files"))
+      event.preventDefault();
   });
   canvas.addEventListener("drop", async (event) => {
     if (!stageBActive) return;
     event.preventDefault();
     const file = event.dataTransfer?.files[0];
     if (file?.name.endsWith(".mesh.bento")) {
-      const editor = slots.find(s => s.fields?.programs.some(p => p.label.endsWith("/"+file.name)))?.fields;
-      if (!editor) return console.warn("Open the cart owning",file.name);
+      const editor = slots.find((s) =>
+        s.fields?.programs.some((p) => p.label.endsWith("/" + file.name)),
+      )?.fields;
+      if (!editor) return console.warn("Open the cart owning", file.name);
       const ticket = Symbol();
-      editing.set(file.name,ticket);
+      editing.set(file.name, ticket);
       const item = event.dataTransfer?.items[0] as DataTransferItem & {
-        getAsFileSystemHandle?: () => Promise<FileSystemFileHandle | null>
+        getAsFileSystemHandle?: () => Promise<FileSystemFileHandle | null>;
       };
-      const handle = await item?.getAsFileSystemHandle?.().catch(()=>null);
+      const handle = await item?.getAsFileSystemHandle?.().catch(() => null);
       let last = -1;
-      while (!stopped && editing.get(file.name)===ticket && slots.some(s=>s.fields===editor)) {
+      while (
+        !stopped &&
+        editing.get(file.name) === ticket &&
+        slots.some((s) => s.fields === editor)
+      ) {
         try {
           const source = handle ? await handle.getFile() : file;
           if (last !== source.lastModified) {
             last = source.lastModified;
-            await editor.edit(file.name,new Uint8Array(await source.arrayBuffer()));
+            await editor.edit(
+              file.name,
+              new Uint8Array(await source.arrayBuffer()),
+            );
           }
-        } catch (e) { console.warn("Keeping last good shader",e); }
+        } catch (e) {
+          console.warn("Keeping last good shader", e);
+        }
         if (!handle) break;
-        await new Promise(resolve=>setTimeout(resolve,250));
+        await new Promise((resolve) => setTimeout(resolve, 250));
       }
       return;
     }
     if (!file || file.size > dropGrant) return;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      if (stopped || !stageBActive || pendingEvents.length + 2 > MAX_PENDING_EVENTS) return;
+      if (
+        stopped ||
+        !stageBActive ||
+        pendingEvents.length + 2 > MAX_PENDING_EVENTS
+      )
+        return;
       pushEvent({ type: "vfs_mount", path: "/mnt/pin/drop.bin", bytes });
-      pushEvent({ type: "intent", intent: FE_RX_INTENT_ROUTE_OPEN, text: "/canvas/drop" });
+      pushEvent({
+        type: "intent",
+        intent: FE_RX_INTENT_ROUTE_OPEN,
+        text: "/canvas/drop",
+      });
     } catch (error) {
       console.warn("Desktop drop failed", error);
     }
@@ -1612,119 +1864,195 @@ async function start() {
 
   /* Single authoritative host-admitted connection table with resolved dstSocket (NEON.md #1/#2). */
   let wires: Wire[] = [];
-  let patchMuted=false, installed=false, polling=false, nextPoll=0;
-  let previous:number[]=[];
+  let patchMuted = false,
+    installed = false,
+    polling = false,
+    nextPoll = 0;
+  let previous: number[] = [];
   // Compare the audio clock to elapsed wall time over many quanta. A
   // suspended context or a background tab must not be charged as overload.
-  let lastSample=0, lastAudio=0, underruns=0;
-  function pressure(now:number) {
-    const ctx=audioCtx as (AudioContext & {playbackStats?:{underrunEvents:number}})|null;
-    if(!ctx || ctx.state!=="running" || document.hidden) {lastSample=0;return 0;}
-    const wall=now-lastSample;
-    if(wall<500) return 0;
-    const audio=ctx.currentTime*1000;
-    const count=ctx.playbackStats?.underrunEvents??0;
-    const measured=lastSample>0 && wall<1500;
-    const late=count>underruns || audio-lastAudio<0.9*wall;
-    lastSample=now;
-    lastAudio=audio;
-    underruns=count;
-    return measured?(late?1:-1):0;
+  let lastSample = 0,
+    lastAudio = 0,
+    underruns = 0;
+  function pressure(now: number) {
+    const ctx = audioCtx as
+      | (AudioContext & { playbackStats?: { underrunEvents: number } })
+      | null;
+    if (!ctx || ctx.state !== "running" || document.hidden) {
+      lastSample = 0;
+      return 0;
+    }
+    const wall = now - lastSample;
+    if (wall < 500) return 0;
+    const audio = ctx.currentTime * 1000;
+    const count = ctx.playbackStats?.underrunEvents ?? 0;
+    const measured = lastSample > 0 && wall < 1500;
+    const late = count > underruns || audio - lastAudio < 0.9 * wall;
+    lastSample = now;
+    lastAudio = audio;
+    underruns = count;
+    return measured ? (late ? 1 : -1) : 0;
   }
   function syncPatch() {
-    const live=slots.filter(s=>s.processor && s.controls && s.state===STITCH_PORT_LIVE && !s.paused);
-    const armed=live.some(s=>(s.app!.flags & (1<<21)) && (s.controls![0]&256));
-    if(midiArmed && !armed) releaseKeys();
-    midiArmed=armed;
+    const live = slots.filter(
+      (s) =>
+        s.processor && s.controls && s.state === STITCH_PORT_LIVE && !s.paused,
+    );
+    const armed = live.some(
+      (s) => s.app!.flags & (1 << 21) && s.controls![0] & 256,
+    );
+    if (midiArmed && !armed) releaseKeys();
+    midiArmed = armed;
     devices.setArmed(armed);
-    patchRequested=live.length>0;
-    if(!patchRequested && !previous.length) return;
-    if(!audioNode) {
-      if(navigator.userActivation?.hasBeenActive && !audioInitStarted) void ensureAudio();
+    patchRequested = live.length > 0;
+    if (!patchRequested && !previous.length) return;
+    if (!audioNode) {
+      if (navigator.userActivation?.hasBeenActive && !audioInitStarted)
+        void ensureAudio();
       return;
     }
-    if(audioCtx) devices.attach(audioCtx);
-    if(!installed) {
-      const node=audioNode;
-      chipPort=node.port;
-      if(crossOriginIsolated && "waitAsync" in Atomics && navigator.hardwareConcurrency>1) {
+    if (audioCtx) devices.attach(audioCtx);
+    if (!installed) {
+      const node = audioNode;
+      chipPort = node.port;
+      if (
+        crossOriginIsolated &&
+        "waitAsync" in Atomics &&
+        navigator.hardwareConcurrency > 1
+      ) {
         try {
-          const worker=new Worker(new URL(import.meta.env.DEV ? "src/audio-worker.ts" : "audio-worker.js",assetBase),
-            {type:"module",name:"Stitch mixer"});
-          const channel=new MessageChannel();
-          const period=Math.ceil((audioCtx?.baseLatency || 0)*node.context.sampleRate);
+          const worker = new Worker(
+            new URL(
+              import.meta.env.DEV ? "src/audio-worker.ts" : "audio-worker.js",
+              assetBase,
+            ),
+            { type: "module", name: "Stitch mixer" },
+          );
+          const channel = new MessageChannel();
+          const period = Math.ceil(
+            (audioCtx?.baseLatency || 0) * node.context.sampleRate,
+          );
           // Space for a 64 ms scheduling burst. The worker chooses the
           // live lead separately from the size of this backing store.
-          const frames=Math.max(24, 5*Math.ceil(period/128))*128;
-          const buffer=new SharedArrayBuffer(4*(AUDIO_HEADER+2*frames));
-          worker.postMessage({port:channel.port2,buffer,width:navigator.hardwareConcurrency,
-            period},[channel.port2]);
-          node.port.postMessage({type:"ring",buffer});
-          chipPort=channel.port1;
-          const fallback=(why:string)=>{
-            if(chipPort!==channel.port1) return;
-            console.warn("Parallel audio unavailable",why);
+          const frames = Math.max(24, 5 * Math.ceil(period / 128)) * 128;
+          const buffer = new SharedArrayBuffer(4 * (AUDIO_HEADER + 2 * frames));
+          worker.postMessage(
+            {
+              port: channel.port2,
+              buffer,
+              width: navigator.hardwareConcurrency,
+              period,
+            },
+            [channel.port2],
+          );
+          node.port.postMessage({ type: "ring", buffer });
+          chipPort = channel.port1;
+          const fallback = (why: string) => {
+            if (chipPort !== channel.port1) return;
+            console.warn("Parallel audio unavailable", why);
             channel.port1.close();
             worker.terminate();
-            node.port.postMessage({type:"ring"});
-            chipPort=node.port;
-            chipPort.onmessage=receive;
-            polling=false;
-            previous=[];
-            if(program) chipPort.postMessage({type:"chip",module:program});
+            node.port.postMessage({ type: "ring" });
+            chipPort = node.port;
+            chipPort.onmessage = receive;
+            polling = false;
+            previous = [];
+            if (program)
+              chipPort.postMessage({ type: "chip", module: program });
           };
-          worker.onerror=e=>fallback(e.message);
-          chipPort.addEventListener("message",({data})=>{if(data.type==="failed") fallback(data.error)});
-        } catch(error) {console.warn("Parallel audio unavailable",error)}
+          worker.onerror = (e) => fallback(e.message);
+          chipPort.addEventListener("message", ({ data }) => {
+            if (data.type === "failed") fallback(data.error);
+          });
+        } catch (error) {
+          console.warn("Parallel audio unavailable", error);
+        }
       }
-      installed=true;
-      let program:WebAssembly.Module|undefined;
-      const receive=({data}:MessageEvent)=>{
-        if(data.type==="done") {polling=false; return;}
-        if(data.type==="rejected") {console.warn("Invalid chip graph",data.reason); return;}
-        const slot=slots[data.port];
-        if(slot && slot.epoch===data.epoch && slot.state===STITCH_PORT_LIVE) slot.monitor=data.bytes;
+      installed = true;
+      let program: WebAssembly.Module | undefined;
+      const receive = ({ data }: MessageEvent) => {
+        if (data.type === "done") {
+          polling = false;
+          return;
+        }
+        if (data.type === "rejected") {
+          console.warn("Invalid chip graph", data.reason);
+          return;
+        }
+        const slot = slots[data.port];
+        if (
+          slot &&
+          slot.epoch === data.epoch &&
+          slot.state === STITCH_PORT_LIVE
+        )
+          slot.monitor = data.bytes;
       };
-      chipPort.onmessage=receive;
-      void WebAssembly.compileStreaming(fetch(new URL("chip.wasm",assetBase)))
-        .then(module=>{
-          program=module;
-          const port=chipPort!;
-          port.postMessage({type:"chip",module});
-          chipReady=true;
-          for(const e of waiting) port.postMessage(e);
-          waiting.length=0;
+      chipPort.onmessage = receive;
+      void WebAssembly.compileStreaming(fetch(new URL("chip.wasm", assetBase)))
+        .then((module) => {
+          program = module;
+          const port = chipPort!;
+          port.postMessage({ type: "chip", module });
+          chipReady = true;
+          for (const e of waiting) port.postMessage(e);
+          waiting.length = 0;
         })
-        .catch(err=>console.error("Audio chip unavailable",err));
+        .catch((err) => console.error("Audio chip unavailable", err));
     }
     // During desktop restore, publish the first complete rack once. Partial
     // racks otherwise fill the Wasm address space with redundant replicas.
-    if (!previous.length && slots.some(s => !s.paused && s.app && !s.app.surface &&
-        (s.app.flags & (AUDIO_OUT | AUDIO_SINK)) &&
-        (s.state === STITCH_PORT_BOOTING || (s.state === STITCH_PORT_LIVE && s.processor && !s.controls)))) return;
-    const port=chipPort!;
-    const nodes:number[]=[], links:number[]=[];
-    for(const s of live) {
-      const sink=Number(!patchMuted && !!(s.app!.flags&AUDIO_SINK));
-      const key=(s.controls![0]! & 0x80000000) ? s.controls![2]! : s.port;
-      nodes.push(s.port,s.epoch,0,key,sink,...s.controls!);
+    if (
+      !previous.length &&
+      slots.some(
+        (s) =>
+          !s.paused &&
+          s.app &&
+          !s.app.surface &&
+          s.app.flags & (AUDIO_OUT | AUDIO_SINK) &&
+          (s.state === STITCH_PORT_BOOTING ||
+            (s.state === STITCH_PORT_LIVE && s.processor && !s.controls)),
+      )
+    )
+      return;
+    const port = chipPort!;
+    const nodes: number[] = [],
+      links: number[] = [];
+    for (const s of live) {
+      const sink = Number(!patchMuted && !!(s.app!.flags & AUDIO_SINK));
+      const key = s.controls![0]! & 0x80000000 ? s.controls![2]! : s.port;
+      nodes.push(s.port, s.epoch, 0, key, sink, ...s.controls!);
     }
-    for(const w of wires) {
-      if(w.srcPin%16!==3 || w.dstPin%16!==4 ||
-        !live.some(s=>s.port===w.srcPort && s.epoch===w.srcEpoch) ||
-        !live.some(s=>s.port===w.dstPort && s.epoch===w.dstEpoch)) continue;
-      links.push(w.srcPort,w.srcPin>>>4,w.dstPort,w.dstPin>>>4);
+    for (const w of wires) {
+      if (
+        w.srcPin % 16 !== 3 ||
+        w.dstPin % 16 !== 4 ||
+        !live.some((s) => s.port === w.srcPort && s.epoch === w.srcEpoch) ||
+        !live.some((s) => s.port === w.dstPort && s.epoch === w.dstEpoch)
+      )
+        continue;
+      links.push(w.srcPort, w.srcPin >>> 4, w.dstPort, w.dstPin >>> 4);
     }
-    const signature=nodes.length?[nodes.length,...nodes,...links]:[];
-    if(signature.length!==previous.length || signature.some((v,i)=>v!==previous[i])) {
-      port.postMessage({type:"patch",nodes:new Uint32Array(nodes),links:new Uint32Array(links),
-        modules:live.map(s=>s.processor!),assets:live.map(s=>s.processorData)});
-      previous=signature;
+    const signature = nodes.length ? [nodes.length, ...nodes, ...links] : [];
+    if (
+      signature.length !== previous.length ||
+      signature.some((v, i) => v !== previous[i])
+    ) {
+      port.postMessage({
+        type: "patch",
+        nodes: new Uint32Array(nodes),
+        links: new Uint32Array(links),
+        modules: live.map((s) => s.processor!),
+        assets: live.map((s) => s.processorData),
+      });
+      previous = signature;
     }
-    if(nodes.length && !polling && performance.now()>=nextPoll) {
-      nextPoll=performance.now()+1000/30;
-      polling=true;
-      port.postMessage({type:"monitor",pressure:pressure(performance.now())});
+    if (nodes.length && !polling && performance.now() >= nextPoll) {
+      nextPoll = performance.now() + 1000 / 30;
+      polling = true;
+      port.postMessage({
+        type: "monitor",
+        pressure: pressure(performance.now()),
+      });
     }
   }
 
@@ -1745,9 +2073,19 @@ async function start() {
         dst.state === STITCH_PORT_REVOKED
       )
         return false;
-      if (!src.epoch || !dst.epoch || src.epoch !== w.srcEpoch || dst.epoch !== w.dstEpoch) return false;
+      if (
+        !src.epoch ||
+        !dst.epoch ||
+        src.epoch !== w.srcEpoch ||
+        dst.epoch !== w.dstEpoch
+      )
+        return false;
       if (dst.app && dst.app.id === "slab" && w.dstPin === STITCH_PIN_PROBE) {
-        if ((src.app && src.app.surface) || w.dstSocket < 0 || w.dstSocket >= layout(dst.app).length)
+        if (
+          (src.app && src.app.surface) ||
+          w.dstSocket < 0 ||
+          w.dstSocket >= layout(dst.app).length
+        )
           return false;
       }
       return true;
@@ -1808,11 +2146,22 @@ async function start() {
       for (const port of seen) {
         if (port === srcPort) return null;
         for (const w of wires) {
-          if (w.srcPin >= 5 && w.srcPin%16!==3 && w.srcPort === port) seen.add(w.dstPort);
+          if (w.srcPin >= 5 && w.srcPin % 16 !== 3 && w.srcPort === port)
+            seen.add(w.dstPort);
         }
       }
-      wires = wires.filter(w => !(srcPin===BENTO_PIN && w.srcPin===srcPin && w.srcPort===srcPort)
-          && (w.dstPort !== dstPort || w.srcPin < 5 || w.srcPin%16===3 || w.dstSocket !== k));
+      wires = wires.filter(
+        (w) =>
+          !(
+            srcPin === BENTO_PIN &&
+            w.srcPin === srcPin &&
+            w.srcPort === srcPort
+          ) &&
+          (w.dstPort !== dstPort ||
+            w.srcPin < 5 ||
+            w.srcPin % 16 === 3 ||
+            w.dstSocket !== k),
+      );
       wires.push({
         srcPort,
         srcPin,
@@ -1825,40 +2174,64 @@ async function start() {
       updateDebugSnapshot();
       return k;
     }
-    if (!(srcPin === STITCH_PIN_TAP && dstPin === STITCH_PIN_PROBE) && !(srcPin%16 === 3 && dstPin%16 === 4))
+    if (
+      !(srcPin === STITCH_PIN_TAP && dstPin === STITCH_PIN_PROBE) &&
+      !(srcPin % 16 === 3 && dstPin % 16 === 4)
+    )
       return null;
-    if(srcPin%16===3) {
-      if(src.app?.surface || dst.app?.surface || !((src.app?.flags??0)&AUDIO_OUT) ||
-        !(src.app?.inputs?.split(";")[1] || "audio:out").split(",")[srcPin>>>4] ||
-        layout(dst.app)[dstPin>>>4]?.split(":")[0]!=="audio") return null;
-      const seen=new Set([dstPort]);
-      for(const port of seen) {
-        if(port===srcPort) return null;
-        for(const w of wires) if(w.srcPin%16===3 && w.srcPort===port) seen.add(w.dstPort);
+    if (srcPin % 16 === 3) {
+      if (
+        src.app?.surface ||
+        dst.app?.surface ||
+        !((src.app?.flags ?? 0) & AUDIO_OUT) ||
+        !(src.app?.inputs?.split(";")[1] || "audio:out").split(",")[
+          srcPin >>> 4
+        ] ||
+        layout(dst.app)[dstPin >>> 4]?.split(":")[0] !== "audio"
+      )
+        return null;
+      const seen = new Set([dstPort]);
+      for (const port of seen) {
+        if (port === srcPort) return null;
+        for (const w of wires)
+          if (w.srcPin % 16 === 3 && w.srcPort === port) seen.add(w.dstPort);
       }
     }
     if (dstIsSlab && dstPin === STITCH_PIN_PROBE) {
       /* M-12: refuse wiring foreign/surface secret-bearing panes to DiegeticSurface. */
       if (src.app && src.app.surface) return null;
       const existing = wires.find(
-        (w) => w.srcPort === srcPort && w.dstPort === dstPort && w.dstPin === STITCH_PIN_PROBE,
+        (w) =>
+          w.srcPort === srcPort &&
+          w.dstPort === dstPort &&
+          w.dstPin === STITCH_PIN_PROBE,
       );
       if (existing) {
-        if (requestedSocket !== null && requestedSocket !== existing.dstSocket) return null;
+        if (requestedSocket !== null && requestedSocket !== existing.dstSocket)
+          return null;
         return existing.dstSocket;
       }
       let targetK = null;
       if (requestedSocket !== null) {
-        if (requestedSocket < 0 || requestedSocket >= layout(dst.app).length) return null;
+        if (requestedSocket < 0 || requestedSocket >= layout(dst.app).length)
+          return null;
         const busy = wires.some(
-          (w) => w.dstPort === dstPort && w.dstPin === STITCH_PIN_PROBE && w.dstSocket === requestedSocket,
+          (w) =>
+            w.dstPort === dstPort &&
+            w.dstPin === STITCH_PIN_PROBE &&
+            w.dstSocket === requestedSocket,
         );
         if (busy) return null;
         targetK = requestedSocket;
       } else {
         for (let k = 0; k < layout(dst.app).length; k++) {
           if (
-            !wires.some((w) => w.dstPort === dstPort && w.dstPin === STITCH_PIN_PROBE && w.dstSocket === k)
+            !wires.some(
+              (w) =>
+                w.dstPort === dstPort &&
+                w.dstPin === STITCH_PIN_PROBE &&
+                w.dstSocket === k,
+            )
           ) {
             targetK = k;
             break;
@@ -1883,7 +2256,11 @@ async function start() {
     if (requestedSocket !== null && targetK !== requestedSocket) return null;
     if (
       wires.some(
-        (w) => w.srcPort === srcPort && w.srcPin === srcPin && w.dstPort === dstPort && w.dstPin === dstPin,
+        (w) =>
+          w.srcPort === srcPort &&
+          w.srcPin === srcPin &&
+          w.dstPort === dstPort &&
+          w.dstPin === dstPin,
       )
     ) {
       return targetK;
@@ -1902,10 +2279,21 @@ async function start() {
     return targetK;
   }
 
-  function disconnectWire(srcPort: number, srcPin: number, dstPort: number, dstPin: number) {
+  function disconnectWire(
+    srcPort: number,
+    srcPin: number,
+    dstPort: number,
+    dstPin: number,
+  ) {
     const before = wires.length;
     wires = wires.filter(
-      (w) => !(w.srcPort === srcPort && w.srcPin === srcPin && w.dstPort === dstPort && w.dstPin === dstPin),
+      (w) =>
+        !(
+          w.srcPort === srcPort &&
+          w.srcPin === srcPin &&
+          w.dstPort === dstPort &&
+          w.dstPin === dstPin
+        ),
     );
     if (wires.length !== before) updateDebugSnapshot();
   }
@@ -1917,7 +2305,10 @@ async function start() {
   }
 
   function activeClearRgba8() {
-    if (activeThemeBytes instanceof Uint8Array && activeThemeBytes.byteLength >= 20) {
+    if (
+      activeThemeBytes instanceof Uint8Array &&
+      activeThemeBytes.byteLength >= 20
+    ) {
       const dv = new DataView(
         activeThemeBytes.buffer,
         activeThemeBytes.byteOffset,
@@ -1930,42 +2321,92 @@ async function start() {
 
   // The editor asks for the selected program via the existing pane VFS.
   // A lease change or click in the receiver can change it without rewiring.
-  function followDocument(editor:Slot) {
-    const wire=wires.find(w=>w.srcPort===editor.port && w.srcEpoch===editor.epoch && w.srcPin===BENTO_PIN);
-    const slot=wire && slots[wire.dstPort];
-    const index=(slot?.activeProgram ?? 0)-1;
-    const source=slot && wire && slot.epoch===wire.dstEpoch && !slot.owner ? slot.sources?.[index] : undefined;
-    const name=source && slot?.fields?.stock[index]?.label;
-    if(editor.documentName===name) return;
-    editor.documentName=name;
+  function followDocument(editor: Slot) {
+    const wire = wires.find(
+      (w) =>
+        w.srcPort === editor.port &&
+        w.srcEpoch === editor.epoch &&
+        w.srcPin === BENTO_PIN,
+    );
+    const slot = wire && slots[wire.dstPort];
+    const index = (slot?.activeProgram ?? 0) - 1;
+    const source =
+      slot && wire && slot.epoch === wire.dstEpoch && !slot.owner
+        ? slot.sources?.[index]
+        : undefined;
+    const name = source && slot?.fields?.stock[index]?.label;
+    if (editor.documentName === name) return;
+    editor.documentName = name;
     editor.pendingEvents.push(
-      {type:"vfs_mount",path:"/mnt/pin/name",bytes:name ? new TextEncoder().encode(name) : null},
-      {type:"vfs_mount",path:"/mnt/pin/source",bytes:source ?? null},
-      {type:"vfs_mount",path:"/mnt/pin/bento",bytes:null},
+      {
+        type: "vfs_mount",
+        path: "/mnt/pin/name",
+        bytes: name ? new TextEncoder().encode(name) : null,
+      },
+      { type: "vfs_mount", path: "/mnt/pin/source", bytes: source ?? null },
+      { type: "vfs_mount", path: "/mnt/pin/bento", bytes: null },
     );
   }
 
-  function patchBento(slot:Slot, fields:FieldPrograms) {
-    if(!slot.sources) return;
-    const cable=wires.find(w=>w.dstPort===slot.port && w.dstEpoch===slot.epoch && w.srcPin===BENTO_PIN);
-    const editor=cable && slots[cable.srcPort];
-    const index=(slot.activeProgram ?? 0)-1;
-    const label=slot.sources[index] && fields.stock[index]?.label;
-    const name=label?.slice(label.indexOf("/")+1);
-    const old=slot.patched;
-    if(old && (!editor || old.index!==index || old.editor!==editor || old.epoch!==editor.epoch || old.name!==name)) {
-      slot.patched=undefined;
-      return fields.edit(old.name,null,old.index);
+  function patchBento(slot: Slot, fields: FieldPrograms) {
+    if (!slot.sources) return;
+    const cable = wires.find(
+      (w) =>
+        w.dstPort === slot.port &&
+        w.dstEpoch === slot.epoch &&
+        w.srcPin === BENTO_PIN,
+    );
+    const editor = cable && slots[cable.srcPort];
+    const index = (slot.activeProgram ?? 0) - 1;
+    const label = slot.sources[index] && fields.stock[index]?.label;
+    const name = label?.slice(label.indexOf("/") + 1);
+    const old = slot.patched;
+    if (
+      old &&
+      (!editor ||
+        old.index !== index ||
+        old.editor !== editor ||
+        old.epoch !== editor.epoch ||
+        old.name !== name)
+    ) {
+      slot.patched = undefined;
+      return fields.edit(old.name, null, old.index);
     }
-    if(!cable || !editor?.bento || !name || editor.epoch!==cable.srcEpoch ||
-        editor.documentName!==label || editor.bento.label!==label || old?.source===editor.bento) return;
-    const current=slot.patched={editor,epoch:editor.epoch,source:editor.bento,name,index};
-    function report(message:string) {
-      if(slot.patched!==current || current.editor.epoch!==current.epoch || current.editor.documentName!==label) return;
-      const bytes=new TextEncoder().encode(message).slice(0,1024);
-      current.editor.pendingEvents.push({type:"vfs_mount",path:"/mnt/pin/bento",bytes});
+    if (
+      !cable ||
+      !editor?.bento ||
+      !name ||
+      editor.epoch !== cable.srcEpoch ||
+      editor.documentName !== label ||
+      editor.bento.label !== label ||
+      old?.source === editor.bento
+    )
+      return;
+    const current = (slot.patched = {
+      editor,
+      epoch: editor.epoch,
+      source: editor.bento,
+      name,
+      index,
+    });
+    function report(message: string) {
+      if (
+        slot.patched !== current ||
+        current.editor.epoch !== current.epoch ||
+        current.editor.documentName !== label
+      )
+        return;
+      const bytes = new TextEncoder().encode(message).slice(0, 1024);
+      current.editor.pendingEvents.push({
+        type: "vfs_mount",
+        path: "/mnt/pin/bento",
+        bytes,
+      });
     }
-    return fields.edit(name,editor.bento.bytes,index).then(()=>report("Live"),e=>report(String(e).replace(/^(Error: )+/,"")));
+    return fields.edit(name, editor.bento.bytes, index).then(
+      () => report("Live"),
+      (e) => report(String(e).replace(/^(Error: )+/, "")),
+    );
   }
 
   function slotBenchHandles(slot: Slot) {
@@ -1974,8 +2415,11 @@ async function start() {
     for (let i = 0; i < wires.length; i++) {
       const w = wires[i];
       if (
-        w.dstPort !== slot.port || w.srcPin === BENTO_PIN ||
-        (slot.app.id === "slab" ? w.dstPin !== STITCH_PIN_PROBE : w.srcPin < 5 || w.srcPin%16===3) ||
+        w.dstPort !== slot.port ||
+        w.srcPin === BENTO_PIN ||
+        (slot.app.id === "slab"
+          ? w.dstPin !== STITCH_PIN_PROBE
+          : w.srcPin < 5 || w.srcPin % 16 === 3) ||
         w.dstEpoch !== slot.epoch >>> 0
       )
         continue;
@@ -1991,7 +2435,9 @@ async function start() {
       )
         continue;
       out[w.dstSocket] =
-        w.srcPin === MATERIAL_PIN ? { handle: src.handle, field: src.fields?.layout } : src.handle >>> 0;
+        w.srcPin === MATERIAL_PIN
+          ? { handle: src.handle, field: src.fields?.layout }
+          : src.handle >>> 0;
     }
     return out;
   }
@@ -2066,7 +2512,12 @@ async function start() {
     updateDebugSnapshot();
   }
 
-  function closeSlot(port: number, emitRevoked: boolean, faulted: boolean, guestExit = false) {
+  function closeSlot(
+    port: number,
+    emitRevoked: boolean,
+    faulted: boolean,
+    guestExit = false,
+  ) {
     const s = slots[port];
     if (!s) return;
     clearTimeout(s.watchdog);
@@ -2094,8 +2545,8 @@ async function start() {
       s.gpu = null;
     }
     if (audioFocusPort === port) {
-      focusedKeys=copyGrant=undefined;
-      editorFocused=false;
+      focusedKeys = copyGrant = undefined;
+      editorFocused = false;
       audioFocusPort = -1;
     }
     if (oldHandle && oldEpoch) {
@@ -2112,12 +2563,12 @@ async function start() {
     s.pendingFrameSeq = 0;
     s.pendingEvents.length = 0;
     s.heldMods = 0;
-    s.controls=undefined;
-    s.processor=undefined;
-    s.processorData=undefined;
+    s.controls = undefined;
+    s.processor = undefined;
+    s.processorData = undefined;
     s.camera?.stop();
-    s.camera=undefined;
-    s.monitor=undefined;
+    s.camera = undefined;
+    s.monitor = undefined;
     s.paused = false;
     s.bootReady = false;
     s.publishedLive = false;
@@ -2172,13 +2623,21 @@ async function start() {
       sendChild(s, { move: { to: s.move } }, 30000);
       return;
     }
-    if(s.app && (s.app.flags&BENTO_OUT)) followDocument(s);
-    const evs = s.pendingEvents.splice(0, s.owner ? 64 : s.pendingEvents.length);
-    const video=s.camera?.frame();
-    if(video) evs.push({type:"vfs_mount",path:"/mnt/pin/video",bytes:video});
-    if(s.monitor) {
-      evs.push({type:"vfs_mount",path:"/mnt/pin/monitor",bytes:s.monitor});
-      s.monitor=undefined;
+    if (s.app && s.app.flags & BENTO_OUT) followDocument(s);
+    const evs = s.pendingEvents.splice(
+      0,
+      s.owner ? 64 : s.pendingEvents.length,
+    );
+    const video = s.camera?.frame();
+    if (video)
+      evs.push({ type: "vfs_mount", path: "/mnt/pin/video", bytes: video });
+    if (s.monitor) {
+      evs.push({
+        type: "vfs_mount",
+        path: "/mnt/pin/monitor",
+        bytes: s.monitor,
+      });
+      s.monitor = undefined;
     }
     sendChild(
       s,
@@ -2202,7 +2661,13 @@ async function start() {
     );
   }
 
-  function spawnSlot(port: number, appIdx: number, initW: number, initH: number, panelState?: Bytes) {
+  function spawnSlot(
+    port: number,
+    appIdx: number,
+    initW: number,
+    initH: number,
+    panelState?: Bytes,
+  ) {
     if (!stageBActive || port < 0 || port >= STITCH_MAX_PORTS) return;
     if (appIdx < 0 || appIdx >= appCatalog.length) return;
     const app = appCatalog[appIdx];
@@ -2220,9 +2685,9 @@ async function start() {
     s.handle = handle;
     s.appIdx = appIdx;
     s.app = app;
-    s.checkpoint=undefined;
-    s.bento=s.patched=undefined;
-    s.sources=s.activeProgram=s.documentName=undefined;
+    s.checkpoint = undefined;
+    s.bento = s.patched = undefined;
+    s.sources = s.activeProgram = s.documentName = undefined;
     s.owner = 0;
     s.move = null;
     s.lastMove = null;
@@ -2250,9 +2715,12 @@ async function start() {
     s.accMs = 0;
     s.dtUnits = 5;
     s.gpu = display.createChildTarget();
-    s.worker = new Worker(new URL(import.meta.env.DEV ? "src/worker.ts" : "worker.js", assetBase), {
-      type: "module",
-    });
+    s.worker = new Worker(
+      new URL(import.meta.env.DEV ? "src/worker.ts" : "worker.js", assetBase),
+      {
+        type: "module",
+      },
+    );
 
     const curRev = s.revSeq;
     s.worker.onerror = (e) => {
@@ -2298,10 +2766,20 @@ async function start() {
           });
           s.pendingEvents.length = 0;
           s.heldMods = 0;
-          s.pendingEvents.push({ type: "viewport", w: s.w, h: s.h, dprX100: Math.round(dpr * 100) });
+          s.pendingEvents.push({
+            type: "viewport",
+            w: s.w,
+            h: s.h,
+            dprX100: Math.round(dpr * 100),
+          });
         }
         if (!data.moved.ok)
-          s.pendingEvents.push({ type: "viewport", w: s.w, h: s.h, dprX100: Math.round(dpr * 100) });
+          s.pendingEvents.push({
+            type: "viewport",
+            w: s.w,
+            h: s.h,
+            dprX100: Math.round(dpr * 100),
+          });
         s.move = null;
         emitSlotState(s);
         return;
@@ -2335,22 +2813,30 @@ async function start() {
         return;
       }
       if (data.ready) {
-        s.processor=data.processor;
-        s.processorData=data.processorData;
+        s.processor = data.processor;
+        s.processorData = data.processorData;
         // Control changes republish the graph. Share the immutable bank with
         // the isolated mixer and its helpers instead of cloning it per knob.
         if (crossOriginIsolated && s.processorData?.length) {
-          const bytes = new Uint8Array(new SharedArrayBuffer(s.processorData.length));
+          const bytes = new Uint8Array(
+            new SharedArrayBuffer(s.processorData.length),
+          );
           bytes.set(s.processorData);
           s.processorData = bytes;
         }
         if (data.gpuPrograms?.length) {
           try {
-            if (!s.gpu || !("installPrograms" in s.gpu)) throw Error("GPU unavailable");
+            if (!s.gpu || !("installPrograms" in s.gpu))
+              throw Error("GPU unavailable");
             await s.gpu.installPrograms(data.gpuPrograms);
-            if (stopped || s.instanceId !== instId || s.revSeq !== curRev) return;
-            s.sources=data.meshSources;
-            s.fields = new FieldPrograms(s.gpu, data.gpuPrograms, s.app?.payload);
+            if (stopped || s.instanceId !== instId || s.revSeq !== curRev)
+              return;
+            s.sources = data.meshSources;
+            s.fields = new FieldPrograms(
+              s.gpu,
+              data.gpuPrograms,
+              s.app?.payload,
+            );
           } catch (error) {
             if (s.instanceId !== instId || s.revSeq !== curRev) return;
             console.warn("Rejected cartridge program", error);
@@ -2370,7 +2856,10 @@ async function start() {
           h: s.h,
           dprX100: Math.round(dpr * 100),
         });
-        if (activeThemeBytes instanceof Uint8Array && (s.flags & APP_THEME) !== 0) {
+        if (
+          activeThemeBytes instanceof Uint8Array &&
+          (s.flags & APP_THEME) !== 0
+        ) {
           s.pendingEvents.push({
             type: "intent",
             intent: FE_RX_INTENT_THEME_CHANGE,
@@ -2381,9 +2870,16 @@ async function start() {
           if (s.globeNet) s.globeNet.close();
           s.globeNet = createBrowserGlobeNet((bytes) => {
             const idx = s.pendingEvents.findIndex(
-              (ev) => ev && ev.type === "vfs_mount" && ev.path === "/mnt/net/0/stream.fgs1",
+              (ev) =>
+                ev &&
+                ev.type === "vfs_mount" &&
+                ev.path === "/mnt/net/0/stream.fgs1",
             );
-            const ev: HostEvent = { type: "vfs_mount", path: "/mnt/net/0/stream.fgs1", bytes };
+            const ev: HostEvent = {
+              type: "vfs_mount",
+              path: "/mnt/net/0/stream.fgs1",
+              bytes,
+            };
             if (idx >= 0) s.pendingEvents[idx] = ev;
             else s.pendingEvents.push(ev);
           });
@@ -2397,7 +2893,11 @@ async function start() {
         if (!s.inFlight || s.pendingFrameSeq !== 0 || !p.frameSeq) return;
         s.pendingFrameSeq = p.frameSeq >>> 0;
         const accept = s.gpu ? s.gpu.prepare(p.creates || []) : true;
-        sendChild(s, { ack: true, accept, frameSeq: s.pendingFrameSeq }, TICK_WATCHDOG_MS);
+        sendChild(
+          s,
+          { ack: true, accept, frameSeq: s.pendingFrameSeq },
+          TICK_WATCHDOG_MS,
+        );
         return;
       }
       if (data.idle) {
@@ -2420,39 +2920,70 @@ async function start() {
         clearTimeout(s.watchdog);
         s.watchdog = 0;
         s.pendingFrameSeq = 0;
-        if(data.camera && s.app?.id==="camera" && !s.owner && !s.paused &&
-            !invite && !hostedRoom && !cartParam && !s.app.surface) {
-          if(!s.camera) {
-            s.camera=new CameraInput();
+        if (
+          data.camera &&
+          s.app?.id === "camera" &&
+          !s.owner &&
+          !s.paused &&
+          !invite &&
+          !hostedRoom &&
+          !cartParam &&
+          !s.app.surface
+        ) {
+          if (!s.camera) {
+            s.camera = new CameraInput();
             void s.camera.start();
           }
-        } else if(s.camera) {
+        } else if (s.camera) {
           s.camera.stop();
-          s.camera=undefined;
-          s.pendingEvents.push({type:"vfs_mount",path:"/mnt/pin/video",bytes:null});
+          s.camera = undefined;
+          s.pendingEvents.push({
+            type: "vfs_mount",
+            path: "/mnt/pin/video",
+            bytes: null,
+          });
         }
-        if(data.controls) {
-          if ((data.controls[0]! & 0x80000000) && data.checkpoint) s.processorData=data.checkpoint;
-          s.controls=data.controls;
+        if (data.controls) {
+          if (data.controls[0]! & 0x80000000 && data.checkpoint)
+            s.processorData = data.checkpoint;
+          s.controls = data.controls;
         }
-        if(data.checkpoint) s.checkpoint=Array.from(data.checkpoint);
-        s.activeProgram=data.programId;
-        if(data.bentoRevision && s.bento?.revision!==data.bentoRevision && data.checkpoint && data.checkpoint.length>=76) {
-          const bytes=data.checkpoint;
-          const n=new DataView(bytes.buffer,bytes.byteOffset).getUint32(72,true);
-          if(n<=bytes.length-80) {
-            const size=new DataView(bytes.buffer,bytes.byteOffset).getUint32(76+n,true);
-            if(size<=bytes.length-80-n) {
-              const label=new TextDecoder().decode(bytes.subarray(80+n,80+n+size));
-              s.bento={revision:data.bentoRevision,label,bytes:bytes.slice(76,76+n)};
+        if (data.checkpoint) s.checkpoint = Array.from(data.checkpoint);
+        s.activeProgram = data.programId;
+        if (
+          data.bentoRevision &&
+          s.bento?.revision !== data.bentoRevision &&
+          data.checkpoint &&
+          data.checkpoint.length >= 76
+        ) {
+          const bytes = data.checkpoint;
+          const n = new DataView(bytes.buffer, bytes.byteOffset).getUint32(
+            72,
+            true,
+          );
+          if (n <= bytes.length - 80) {
+            const size = new DataView(bytes.buffer, bytes.byteOffset).getUint32(
+              76 + n,
+              true,
+            );
+            if (size <= bytes.length - 80 - n) {
+              const label = new TextDecoder().decode(
+                bytes.subarray(80 + n, 80 + n + size),
+              );
+              s.bento = {
+                revision: data.bentoRevision,
+                label,
+                bytes: bytes.slice(76, 76 + n),
+              };
             }
           }
         }
-        if(s.fields && !s.owner) {
-          const pending=patchBento(s,s.fields);
-          if(pending) {
+        if (s.fields && !s.owner) {
+          const pending = patchBento(s, s.fields);
+          if (pending) {
             await pending;
-            if (stopped || s.instanceId !== instId || s.revSeq !== curRev) return;
+            if (stopped || s.instanceId !== instId || s.revSeq !== curRev)
+              return;
           }
         }
         const feeds = slotBenchHandles(s);
@@ -2496,31 +3027,60 @@ async function start() {
             }
           }
         }
-        if (port === audioFocusPort && !patchMuted && !s.paused && data.frame.audioChunks) {
+        if (
+          port === audioFocusPort &&
+          !patchMuted &&
+          !s.paused &&
+          data.frame.audioChunks
+        ) {
           pushAudioChunks(data.frame.audioChunks);
         }
         /* Capability-gated Web FNET action handler (RFD 0025): SystemGlobe only. */
-        if (s.app && s.app.id === "globe" && s.globeNet && Array.isArray(data.frame.worldEvents)) {
+        if (
+          s.app &&
+          s.app.id === "globe" &&
+          s.globeNet &&
+          Array.isArray(data.frame.worldEvents)
+        ) {
           for (let wi = 0; wi < data.frame.worldEvents.length; wi++) {
             s.globeNet.handleWorldEvent(data.frame.worldEvents[wi]);
           }
         }
         /* Capability-gated local Run launcher handoff (RFD 0022): only the host-admitted
          * local `run` cartridge may request a launch; Stitch retains sole slot ownership. */
-        if(s===copyGrant && focusedKeys===s && !s.owner && port===audioFocusPort) {
-          const copy=data.frame.intents?.find(i=>i.kind===FE_INTENT_CLIPBOARD_SET);
-          if(copy) {copyGrant=undefined;executeIntents([copy]);}
+        if (
+          s === copyGrant &&
+          focusedKeys === s &&
+          !s.owner &&
+          port === audioFocusPort
+        ) {
+          const copy = data.frame.intents?.find(
+            (i) => i.kind === FE_INTENT_CLIPBOARD_SET,
+          );
+          if (copy) {
+            copyGrant = undefined;
+            executeIntents([copy]);
+          }
         }
         if (s.app && s.app.id === "run" && Array.isArray(data.frame.intents)) {
           for (let ii = 0; ii < data.frame.intents.length; ii++) {
             const it = data.frame.intents[ii];
-            if (it && it.kind === FE_INTENT_ROUTE_SET && typeof it.path === "string") {
+            if (
+              it &&
+              it.kind === FE_INTENT_ROUTE_SET &&
+              typeof it.path === "string"
+            ) {
               const m = /^\/launch\/([a-z0-9_]+)\/([0-7])$/.exec(it.path);
               if (m) {
                 const targetIdx = appCatalog.findIndex((a) => a.id === m[1]);
                 const execIdx = Number(m[2]) >>> 0;
                 if (targetIdx >= 0) {
-                  pushEvent({ type: "launch_req", appIdx: targetIdx, execIdx, flags: 0 });
+                  pushEvent({
+                    type: "launch_req",
+                    appIdx: targetIdx,
+                    execIdx,
+                    flags: 0,
+                  });
                 }
               }
             }
@@ -2545,18 +3105,26 @@ async function start() {
     };
     /* Stage B child Workers have zero host-FS access; VFS is strictly own embedded fb_data (+ optional pack_path). */
     const childAuth =
-      app.id === "slab" || app.id === "globe" ? 8 | 16 | 4 : app.surface || s.movable ? 8 : 8 | 16;
+      app.id === "slab" || app.id === "globe"
+        ? 8 | 16 | 4
+        : app.surface || s.movable
+          ? 8
+          : 8 | 16;
     sendChild(
       s,
       {
         power: true,
         assetBase,
         manifest: childManifest,
-        localProfile, panelState,
-        bentoInput: !app.surface && !s.owner && layout(app).some(pin=>pin.startsWith("bento:")),
+        localProfile,
+        panelState,
+        bentoInput:
+          !app.surface &&
+          !s.owner &&
+          layout(app).some((pin) => pin.startsWith("bento:")),
         bentoOutput: !!(app.flags & BENTO_OUT) && !app.surface && !s.owner,
-        imagePanel: !!(app.flags & (1<<8)) && !app.surface,
-        dsp: !!(app.flags & (AUDIO_OUT|AUDIO_SINK)) && !app.surface,
+        imagePanel: !!(app.flags & (1 << 8)) && !app.surface,
+        dsp: !!(app.flags & (AUDIO_OUT | AUDIO_SINK)) && !app.surface,
         surface: app.surface,
         moveGrant: s.movable ? placement : null,
         stageBParent: false,
@@ -2571,7 +3139,10 @@ async function start() {
         dispW: s.w,
         dispH: s.h,
         grantedAuthority: childAuth,
-        initialThemeBytes: activeThemeBytes instanceof Uint8Array ? activeThemeBytes.slice() : null,
+        initialThemeBytes:
+          activeThemeBytes instanceof Uint8Array
+            ? activeThemeBytes.slice()
+            : null,
       },
       BOOT_WATCHDOG_MS,
     );
@@ -2600,7 +3171,7 @@ async function start() {
           const s = findSlotByHandle(c.handle, c.arg0);
           if (s && !s.paused && s.move === null) {
             s.camera?.stop();
-            s.camera=undefined;
+            s.camera = undefined;
             s.paused = true;
             s.state = STITCH_PORT_PAUSED;
             emitSlotState(s);
@@ -2629,7 +3200,10 @@ async function start() {
             s.paused ||
             s.move !== null ||
             s.owner === c.arg1 ||
-            (c.arg1 && !placement?.executors[c.arg1 - 1]?.carts.includes(s.app?.id ?? ""))
+            (c.arg1 &&
+              !placement?.executors[c.arg1 - 1]?.carts.includes(
+                s.app?.id ?? "",
+              ))
           )
             continue;
           s.move = c.arg1;
@@ -2638,7 +3212,10 @@ async function start() {
           if (
             s.move &&
             slots.some(
-              (other) => other !== s && other.worker && (other.owner === s.move || other.move === s.move),
+              (other) =>
+                other !== s &&
+                other.worker &&
+                (other.owner === s.move || other.move === s.move),
             )
           ) {
             s.lastMove = { ok: false, owner: s.owner };
@@ -2647,22 +3224,34 @@ async function start() {
           // Stop dispatch, let the current prepare/commit finish, then freeze.
           emitSlotState(s);
         } else if (c.op === STITCH_CTL_AUDIO_FOCUS) {
-          if(c.arg2!==0) {
-            if(audioCtx) devices.attach(audioCtx);
-            else if(navigator.userActivation?.hasBeenActive) void ensureAudio();
-            devices.request(c.arg2>>>0,c.arg1>>>0,(c.arg2>>>0)!==0xffffffff && consumeGesture());
-            pushEvent({type:"vfs_mount",path:"sys/audio",bytes:devices.report()});
+          if (c.arg2 !== 0) {
+            if (audioCtx) devices.attach(audioCtx);
+            else if (navigator.userActivation?.hasBeenActive)
+              void ensureAudio();
+            devices.request(
+              c.arg2 >>> 0,
+              c.arg1 >>> 0,
+              c.arg2 >>> 0 !== 0xffffffff && consumeGesture(),
+            );
+            pushEvent({
+              type: "vfs_mount",
+              path: "sys/audio",
+              bytes: devices.report(),
+            });
             continue;
           }
-          patchMuted=!!c.arg1;
+          patchMuted = !!c.arg1;
           audioFocusPort = c.arg0 === STITCH_AUDIO_MUTE_ALL ? -1 : c.arg0 | 0;
-          const focus=slots[audioFocusPort];
-          if(focus!==focusedKeys) copyGrant=undefined;
-          editorFocused=!!((focus?.app?.flags ?? 0)&8);
-          focusedKeys=editorFocused ? focus : undefined;
+          const focus = slots[audioFocusPort];
+          if (focus !== focusedKeys) copyGrant = undefined;
+          editorFocused = !!((focus?.app?.flags ?? 0) & 8);
+          focusedKeys = editorFocused ? focus : undefined;
           updateDebugSnapshot();
         } else if (c.op === STITCH_CTL_SET_THEME) {
-          if (c.themeBytes instanceof Uint8Array && c.themeBytes.byteLength === 320) {
+          if (
+            c.themeBytes instanceof Uint8Array &&
+            c.themeBytes.byteLength === 320
+          ) {
             activeThemeBytes = c.themeBytes.slice();
             for (let p = 0; p < slots.length; p++) {
               const s = slots[p];
@@ -2675,10 +3264,27 @@ async function start() {
               });
             }
           }
-        } else if (c.op === STITCH_CTL_WIRE_ADD && slots[c.port]?.handle === c.handle) {
-          connectWire(c.port >>> 0, c.arg0 >>> 0, c.arg1 >>> 0, c.arg2 >>> 0, null);
-        } else if (c.op === STITCH_CTL_WIRE_DEL && slots[c.port]?.handle === c.handle) {
-          disconnectWire(c.port >>> 0, c.arg0 >>> 0, c.arg1 >>> 0, c.arg2 >>> 0);
+        } else if (
+          c.op === STITCH_CTL_WIRE_ADD &&
+          slots[c.port]?.handle === c.handle
+        ) {
+          connectWire(
+            c.port >>> 0,
+            c.arg0 >>> 0,
+            c.arg1 >>> 0,
+            c.arg2 >>> 0,
+            null,
+          );
+        } else if (
+          c.op === STITCH_CTL_WIRE_DEL &&
+          slots[c.port]?.handle === c.handle
+        ) {
+          disconnectWire(
+            c.port >>> 0,
+            c.arg0 >>> 0,
+            c.arg1 >>> 0,
+            c.arg2 >>> 0,
+          );
         }
       }
     }
@@ -2721,9 +3327,15 @@ async function start() {
           });
         } else if (r.kind === STITCH_ROUTE_EV_TEXT) {
           if (r.text) {
-            s.pendingEvents.push(/[\x00-\x1f\x7f]/.test(r.text)
-              ? {type:"intent",intent:FE_RX_INTENT_PASTE_UTF8,text:r.text}
-              : {type:"text",text:r.text});
+            s.pendingEvents.push(
+              /[\x00-\x1f\x7f]/.test(r.text)
+                ? {
+                    type: "intent",
+                    intent: FE_RX_INTENT_PASTE_UTF8,
+                    text: r.text,
+                  }
+                : { type: "text", text: r.text },
+            );
           }
         } else if (r.kind === STITCH_ROUTE_EV_PTR) {
           s.pendingEvents.push({
@@ -2766,7 +3378,10 @@ async function start() {
     inFlight = true;
     pendingFrameSeq = 0;
     const events = pendingEvents.splice(0, pendingEvents.length);
-    const importUpdates = pendingImportUpdates.splice(0, pendingImportUpdates.length);
+    const importUpdates = pendingImportUpdates.splice(
+      0,
+      pendingImportUpdates.length,
+    );
     // Keep only the newest pixels per live slot. The parent validator already
     // composites imported RGBA in draw order, including clip and source rects.
     const transfers = [];
@@ -2840,7 +3455,12 @@ async function start() {
       }
     }
 
-    if (!inFlight && (accMs >= stepMs || pendingEvents.length > 0 || pendingImportUpdates.length > 0)) {
+    if (
+      !inFlight &&
+      (accMs >= stepMs ||
+        pendingEvents.length > 0 ||
+        pendingImportUpdates.length > 0)
+    ) {
       if (accMs >= stepMs) accMs -= stepMs;
       scheduleTick();
     }
@@ -2870,17 +3490,28 @@ async function start() {
       if (ioWait) ioRemaining -= elapsed;
       else guestRemaining -= elapsed;
       if (ioRemaining <= 0 || guestRemaining <= 0) {
-        quarantine(ioWait ? "Room or media request timed out" : "Cartridge tick timed out");
+        quarantine(
+          ioWait
+            ? "Room or media request timed out"
+            : "Cartridge tick timed out",
+        );
         return;
       }
       ioWait = next;
-      armWatchdog(next ? ioRemaining : guestRemaining, next ? data.waiting : "cartridge tick");
+      armWatchdog(
+        next ? ioRemaining : guestRemaining,
+        next ? data.waiting : "cartridge tick",
+      );
       return;
     }
     if (data.trip) {
       if (data.trip.room) {
         // Carry the one-use ticket across this tab's navigation only.
-        if (data.trip.reservation) sessionStorage.setItem("world.trip." + data.trip.room, data.trip.reservation);
+        if (data.trip.reservation)
+          sessionStorage.setItem(
+            "world.trip." + data.trip.room,
+            data.trip.reservation,
+          );
         devices.close();
         roomVoice?.stop();
         location.assign("/play/?room=" + encodeURIComponent(data.trip.room));
@@ -2908,9 +3539,15 @@ async function start() {
     }
 
     if (data.ready) {
-      if (data.earshot) roomVoice = earshot(data.earshot, assetBase, (nickname) => {
-        worker.postMessage({ nickname, session: sessionId, instanceId, revocationSeq });
-      });
+      if (data.earshot)
+        roomVoice = earshot(data.earshot, assetBase, (nickname) => {
+          worker.postMessage({
+            nickname,
+            session: sessionId,
+            instanceId,
+            revocationSeq,
+          });
+        });
       if (data.gpuPrograms?.length) {
         try {
           if (!gpu) throw Error("GPU unavailable");
@@ -2919,7 +3556,8 @@ async function start() {
           rootFields = new FieldPrograms(gpu, data.gpuPrograms);
         } catch (error) {
           quarantine(
-            "Rejected cartridge program: " + (error instanceof Error ? error.message : String(error)),
+            "Rejected cartridge program: " +
+              (error instanceof Error ? error.message : String(error)),
           );
           return;
         }
@@ -2929,7 +3567,10 @@ async function start() {
       dtUnits = data.dtUnits || 5;
       dropGrant = data.maxFileBytes;
       basePath = data.basePath || "";
-      stageBActive = Boolean(data.stageBParent) && Array.isArray(data.apps) && data.apps.length > 0;
+      stageBActive =
+        Boolean(data.stageBParent) &&
+        Array.isArray(data.apps) &&
+        data.apps.length > 0;
       appCatalog = stageBActive ? data.apps : [];
       placement = stageBActive ? (data.placement ?? null) : null;
       console.info(
@@ -2942,10 +3583,18 @@ async function start() {
         stageBActive ? ", Stage B apps =" : "",
         stageBActive ? appCatalog.length : "",
       );
-      pushEvent({ type: "viewport", w: vpW, h: vpH, dprX100: Math.round(dpr * 100) });
+      pushEvent({
+        type: "viewport",
+        w: vpW,
+        h: vpH,
+        dprX100: Math.round(dpr * 100),
+      });
       if (stageBActive) {
         for (const [i, target] of (placement?.executors || []).entries()) {
-          const mask = appCatalog.reduce((m, a, j) => (target.carts.includes(a.id) ? m | (1 << j) : m), 0);
+          const mask = appCatalog.reduce(
+            (m, a, j) => (target.carts.includes(a.id) ? m | (1 << j) : m),
+            0,
+          );
           pushEvent({ type: "executor", id: i + 1, label: target.title, mask });
         }
         for (let i = 0; i < appCatalog.length; i++) {
@@ -2963,19 +3612,26 @@ async function start() {
           });
         }
       }
-      if(stageBActive && savedRack) {
-        for(const panel of savedRack.panels) {
-          const i=appCatalog.findIndex(a=>a.id===panel.id);
-          const app=appCatalog[i];
-          spawnSlot(panel.port,i,app.default_w,app.default_h,Uint8Array.from(panel.state));
+      if (stageBActive && savedRack) {
+        for (const panel of savedRack.panels) {
+          const i = appCatalog.findIndex((a) => a.id === panel.id);
+          const app = appCatalog[i];
+          spawnSlot(
+            panel.port,
+            i,
+            app.default_w,
+            app.default_h,
+            Uint8Array.from(panel.state),
+          );
         }
       }
-      if(stageBActive) saveAfter=performance.now()+1500;
-      if (!savedRack) pushEvent({
-        type: "intent",
-        intent: FE_RX_INTENT_ROUTE_OPEN,
-        text: resolveInitialRoute(),
-      });
+      if (stageBActive) saveAfter = performance.now() + 1500;
+      if (!savedRack)
+        pushEvent({
+          type: "intent",
+          intent: FE_RX_INTENT_ROUTE_OPEN,
+          text: resolveInitialRoute(),
+        });
       if (!stageBActive && cartParam === "globe") {
         if (rootGlobeNet) rootGlobeNet.close();
         rootGlobeNet = createBrowserGlobeNet((bytes) => {
@@ -2983,7 +3639,11 @@ async function start() {
             if (rootGlobeNet) rootGlobeNet.close();
             return;
           }
-          pushEvent({ type: "vfs_mount", path: "/mnt/net/0/stream.fgs1", bytes });
+          pushEvent({
+            type: "vfs_mount",
+            path: "/mnt/net/0/stream.fgs1",
+            bytes,
+          });
         });
       }
       updateDebugSnapshot();
@@ -3035,14 +3695,33 @@ async function start() {
       if (!inFlight || data.frameSeq >>> 0 !== pendingFrameSeq) return;
       clearTimeout(watchdog);
       pendingFrameSeq = 0;
-      if (stageBActive && localProfile && data.checkpoint && performance.now()>saveAfter) {
-        const open=slots.filter(s=>s.state!==STITCH_PORT_EMPTY);
-        if ((open.length || savedRack) && open.every(s=>s.state===STITCH_PORT_LIVE && s.checkpoint && s.app && !s.owner)) {
+      if (
+        stageBActive &&
+        localProfile &&
+        data.checkpoint &&
+        performance.now() > saveAfter
+      ) {
+        const open = slots.filter((s) => s.state !== STITCH_PORT_EMPTY);
+        if (
+          (open.length || savedRack) &&
+          open.every(
+            (s) =>
+              s.state === STITCH_PORT_LIVE && s.checkpoint && s.app && !s.owner,
+          )
+        ) {
           try {
-            storeRack(localProfile,data.checkpoint,open.map(s=>({port:s.port,id:s.app!.id,state:s.checkpoint!})));
+            storeRack(
+              localProfile,
+              data.checkpoint,
+              open.map((s) => ({
+                port: s.port,
+                id: s.app!.id,
+                state: s.checkpoint!,
+              })),
+            );
           } catch (err) {
-            console.warn("Could not store local patch",err);
-            localProfile=undefined;
+            console.warn("Could not store local patch", err);
+            localProfile = undefined;
           }
         }
       }
@@ -3051,13 +3730,14 @@ async function start() {
         await linking;
         if (stopped || data.revocationSeq >>> 0 !== revocationSeq) return;
       }
-      if (data.frame.displayFocus !== null) roomVoice?.focusDesktop(data.frame.displayFocus > 0);
-      if (data.projected===null) detachScreen();
+      if (data.frame.displayFocus !== null)
+        roomVoice?.focusDesktop(data.frame.displayFocus > 0);
+      if (data.projected === null) detachScreen();
       if (gpu && data.projected) {
-        const {frame,programs}=data.projected;
+        const { frame, programs } = data.projected;
         if (programs) {
           detachScreen();
-          projected=gpu.createChildTarget();
+          projected = gpu.createChildTarget();
           if (programs.length) await projected.installPrograms(programs);
           if (stopped || data.revocationSeq >>> 0 !== revocationSeq) return;
         }
@@ -3065,9 +3745,9 @@ async function start() {
           quarantine("Cannot allocate projected Stitch display");
           return;
         }
-        const { w,h,dpr }=data.projected;
-        const surface=projected.drawFrame(frame,w,h,dpr);
-        if (surface) gpu.bindImportedSurface(screen,surface);
+        const { w, h, dpr } = data.projected;
+        const surface = projected.drawFrame(frame, w, h, dpr);
+        if (surface) gpu.bindImportedSurface(screen, surface);
       }
       inFlight = false;
       if (data.frame.closeRequested) {
@@ -3078,10 +3758,14 @@ async function start() {
         rebootBtn.hidden = false;
         return;
       }
-      if (typeof data.frame.relativePointer === "boolean" && relativePointer !== data.frame.relativePointer) {
+      if (
+        typeof data.frame.relativePointer === "boolean" &&
+        relativePointer !== data.frame.relativePointer
+      ) {
         relativePointer = data.frame.relativePointer;
         if (relativePointer) lockFromGesture();
-        else if (document.pointerLockElement === canvas) document.exitPointerLock();
+        else if (document.pointerLockElement === canvas)
+          document.exitPointerLock();
       }
       display.drawFrame(data.frame, {
         onDownload: downloadTo(worker, data),
@@ -3122,33 +3806,51 @@ async function start() {
   const bootMode = params.get("boot");
   const cartParam = params.get("cart") || "";
   const invite =
-    !cartParam && location.hostname === "127.0.0.1" && location.hash.startsWith("#join=")
+    !cartParam &&
+    location.hostname === "127.0.0.1" &&
+    location.hash.startsWith("#join=")
       ? location.hash.slice(6)
       : "";
-  if (invite) history.replaceState(null, "", location.pathname + location.search);
-  const hostedRoom = !cartParam && !invite && location.pathname === "/play/" ? params.get("room") || undefined : undefined;
+  if (invite)
+    history.replaceState(null, "", location.pathname + location.search);
+  const hostedRoom =
+    !cartParam && !invite && location.pathname === "/play/"
+      ? params.get("room") || undefined
+      : undefined;
   const key = "world.trip." + hostedRoom;
-  const reservation = hostedRoom ? sessionStorage.getItem(key) ?? undefined : undefined;
+  const reservation = hostedRoom
+    ? (sessionStorage.getItem(key) ?? undefined)
+    : undefined;
   if (reservation) sessionStorage.removeItem(key);
   const slowBoot = bootMode === "slow";
-  const profile=params.get("profile");
-  let localProfile = profile && /^[a-z0-9_-]+$/i.test(profile) && !cartParam && !invite && !hostedRoom
-    ? "computer/rack/"+assetBase+profile : undefined;
-  let savedRack:ReturnType<typeof readRack>;
-  let saveAfter=Infinity;
-  if(localProfile) {
-    const manifest=await (await fetch(new URL("boot.json",assetBase))).json();
-    if(manifest.apps?.length && manifest.cart_path==="stitch.wasm")
-      savedRack=readRack(localProfile,manifest.apps,STITCH_MAX_PORTS);
-    else localProfile=undefined;
+  const profile = params.get("profile");
+  let localProfile =
+    profile &&
+    /^[a-z0-9_-]+$/i.test(profile) &&
+    !cartParam &&
+    !invite &&
+    !hostedRoom
+      ? "computer/rack/" + assetBase + profile
+      : undefined;
+  let savedRack: ReturnType<typeof readRack>;
+  let saveAfter = Infinity;
+  if (localProfile) {
+    const manifest = await (
+      await fetch(new URL("boot.json", assetBase))
+    ).json();
+    if (manifest.apps?.length && manifest.cart_path === "stitch.wasm")
+      savedRack = readRack(localProfile, manifest.apps, STITCH_MAX_PORTS);
+    else localProfile = undefined;
   }
 
   sendWorker(
     {
       power: true,
       invite,
-      hostedRoom, reservation, localProfile,
-      panelState:savedRack ? Uint8Array.from(savedRack.layout) : undefined,
+      hostedRoom,
+      reservation,
+      localProfile,
+      panelState: savedRack ? Uint8Array.from(savedRack.layout) : undefined,
       assetBase,
       cartParam,
       watchPatch: !cartParam && !invite && params.get("patch") === "1",
@@ -3193,7 +3895,9 @@ function initAuxRadio() {
     bar!.classList.toggle("playing", playing);
     btn!.setAttribute("aria-pressed", playing ? "true" : "false");
     const tr = tracks[idx];
-    if (tr) lbl!.textContent = (tr.artist ? tr.artist + " - " : "") + (tr.title || tr.id || "Track");
+    if (tr)
+      lbl!.textContent =
+        (tr.artist ? tr.artist + " - " : "") + (tr.title || tr.id || "Track");
   }
   function loadTrack(autoPlay: boolean) {
     const tr = tracks[idx];
@@ -3238,7 +3942,11 @@ function initAuxRadio() {
   fetch(new URL("manifest.json", audioBase), { credentials: "same-origin" })
     .then((r) => (r.ok ? r.json() : null))
     .then((doc) => {
-      const list = Array.isArray(doc) ? doc : doc && Array.isArray(doc.tracks) ? doc.tracks : [];
+      const list = Array.isArray(doc)
+        ? doc
+        : doc && Array.isArray(doc.tracks)
+          ? doc.tracks
+          : [];
       tracks = list.filter((t: Track) => t && (t.filename || t.file || t.src));
       if (!tracks.length) return;
       syncUi();

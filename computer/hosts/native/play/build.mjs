@@ -1,78 +1,271 @@
-import {execFileSync as run} from "node:child_process";
-import {copyFileSync,existsSync,readdirSync} from "node:fs";
-import {resolve} from "node:path";
-const win=process.platform==="win32", mac=process.platform==="darwin";
-const lib=process.env.EDGE_LIB||process.cwd()+"/target/migration/wasm/"+(process.platform==="linux"?"lib64":"lib");
-const computer=process.argv.indexOf("--computer");
-const plan=computer>0;
-const player=plan?computer:process.argv.indexOf("--player");
-const physics=!plan; const defines=[];
-const gpu=player>0 || process.argv.includes("--gpu");
-const dir=player>0?process.argv[player+1]+"/":"target/direct/",obj=dir+(gpu?"window.":"probe.")+(win?"obj":"o");
-const dawn="target/migration/dawn";
-const stock=win && player<0 && Boolean(process.env.WGPU_LIB);
-const gpuFlags=gpu?[
-  "-collection:vendor="+(stock?(process.env.WGPU_VENDOR??dir+"vendor"):dawn+"/vendor"),
-  "-define:COMPUTER_PRESENTER=true",
-  ...(stock?[]:["-define:COMPUTER_DAWN=true"]),
-]:[];
-if(player>0 && existsSync(resolve(dir,"presets"))) defines.push("-define:BOARD_PRESETS="+resolve(dir,"presets"));
-if(player>0 && !plan) defines.push("-define:PLAYER_AOT="+resolve(dir,"aot"));
-if(player>0 && !plan && readdirSync(dir).includes("firmware") && readdirSync(resolve(dir,"firmware")).length) {
-  const media=resolve(process.env.COMPUTER_FIRMWARE_DIR || "target/firmware","media");
-  if(existsSync(media)) defines.push("-define:BOARD_MEDIA="+media);
-  defines.push("-define:BOARD_FIRMWARE=true","-define:BOARD_SOURCES="+resolve(dir,"firmware"), "-define:BOARD_IMAGES="+resolve(dir,"compiled"));
+import { execFileSync as run } from "node:child_process";
+import { copyFileSync, existsSync, readdirSync } from "node:fs";
+import { resolve } from "node:path";
+const win = process.platform === "win32",
+  mac = process.platform === "darwin";
+const lib =
+  process.env.EDGE_LIB ||
+  process.cwd() +
+    "/target/migration/wasm/" +
+    (process.platform === "linux" ? "lib64" : "lib");
+const computer = process.argv.indexOf("--computer");
+const plan = computer > 0;
+const player = plan ? computer : process.argv.indexOf("--player");
+const physics = !plan;
+const defines = [];
+const gpu = player > 0 || process.argv.includes("--gpu");
+const dir = player > 0 ? process.argv[player + 1] + "/" : "target/direct/",
+  obj = dir + (gpu ? "window." : "probe.") + (win ? "obj" : "o");
+const dawn = "target/migration/dawn";
+const stock = win && player < 0 && Boolean(process.env.WGPU_LIB);
+const gpuFlags = gpu
+  ? [
+      "-collection:vendor=" +
+        (stock
+          ? (process.env.WGPU_VENDOR ?? dir + "vendor")
+          : dawn + "/vendor"),
+      "-define:COMPUTER_PRESENTER=true",
+      ...(stock ? [] : ["-define:COMPUTER_DAWN=true"]),
+    ]
+  : [];
+if (player > 0 && existsSync(resolve(dir, "presets")))
+  defines.push("-define:BOARD_PRESETS=" + resolve(dir, "presets"));
+if (player > 0 && !plan)
+  defines.push("-define:PLAYER_AOT=" + resolve(dir, "aot"));
+if (
+  player > 0 &&
+  !plan &&
+  readdirSync(dir).includes("firmware") &&
+  readdirSync(resolve(dir, "firmware")).length
+) {
+  const media = resolve(
+    process.env.COMPUTER_FIRMWARE_DIR || "target/firmware",
+    "media",
+  );
+  if (existsSync(media)) defines.push("-define:BOARD_MEDIA=" + media);
+  defines.push(
+    "-define:BOARD_FIRMWARE=true",
+    "-define:BOARD_SOURCES=" + resolve(dir, "firmware"),
+    "-define:BOARD_IMAGES=" + resolve(dir, "compiled"),
+  );
 }
-if(gpu && player<0) defines.push("-define:FIRMWARE_DIAGNOSTICS=true");
-const call=(cmd,args)=>run(cmd,args,{stdio:"inherit"});
-const root=plan?"hosts/native/computer/standalone":player>0?"hosts/native/play":gpu?"tools/verify/direct/window":"tools/verify/direct";
-const profile=player<0 && process.argv.includes("--profile-tick");
-if(profile) defines.push("-define:PROFILE_TICK=true");
-const collections=["direct="+(profile?"target/direct/meter":dir),"computer=sdk/odin"];
-if(physics) collections.push("engine=engine","shared=shared");
-if(gpu && player>0) defines.push("-define:CANVAS_COMPILER=true");
-if(gpu && (player<0 || process.env.COMPUTER_FRAME_PROFILE==="1")) defines.push("-define:COMPUTER_FRAME_PROFILE=true");
-if(player>0 && !plan) defines.push("-define:PLAYER_SFML="+(process.env.COMPUTER_PLAYER_SFML==="1"));
-if(!process.argv.includes("--link-only")) {
-  call(process.env.COMPUTER_ODIN||"odin",["build",root,...gpuFlags,...defines,"-define:LINK_VALIDATOR=true",
-    ...collections.map(x=>"-collection:"+x),"-build-mode:obj","-use-single-module",process.env.COMPUTER_OPT||"-o:speed","-out:"+obj]);
+if (gpu && player < 0) defines.push("-define:FIRMWARE_DIAGNOSTICS=true");
+const call = (cmd, args) => run(cmd, args, { stdio: "inherit" });
+const root = plan
+  ? "hosts/native/computer/standalone"
+  : player > 0
+    ? "hosts/native/play"
+    : gpu
+      ? "tools/verify/direct/window"
+      : "tools/verify/direct";
+const profile = player < 0 && process.argv.includes("--profile-tick");
+if (profile) defines.push("-define:PROFILE_TICK=true");
+const collections = [
+  "direct=" + (profile ? "target/direct/meter" : dir),
+  "computer=sdk/odin",
+];
+if (physics) collections.push("engine=engine", "shared=shared");
+if (gpu && player > 0) defines.push("-define:CANVAS_COMPILER=true");
+if (gpu && (player < 0 || process.env.COMPUTER_FRAME_PROFILE === "1"))
+  defines.push("-define:COMPUTER_FRAME_PROFILE=true");
+if (player > 0 && !plan)
+  defines.push(
+    "-define:PLAYER_SFML=" + (process.env.COMPUTER_PLAYER_SFML === "1"),
+  );
+if (!process.argv.includes("--link-only")) {
+  call(process.env.COMPUTER_ODIN || "odin", [
+    "build",
+    root,
+    ...gpuFlags,
+    ...defines,
+    "-define:LINK_VALIDATOR=true",
+    ...collections.map((x) => "-collection:" + x),
+    "-build-mode:obj",
+    "-use-single-module",
+    process.env.COMPUTER_OPT || "-o:speed",
+    "-out:" + obj,
+  ]);
 }
-const sdk=["fe_posix","fb_kv3","fe_marshal","fb_vec","fb_color","fb_theme","odin/vector/bridge",...(physics?["box3d/bridge"]:[])].map(x=>"sdk/"+x+".c");
-const box=!physics?[]:readdirSync("sdk/box3d/src").filter(x=>!x.startsWith(".") && x.endsWith(".c")).map(x=>"sdk/box3d/src/"+x);
-const opts=win?["-fms-runtime-lib=dll","-D_DLL","-D_MT",lib+"/wasmedge.lib","-ladvapi32","-luser32","-lshell32","-lws2_32","-lole32","-luuid","-lwinmm","-lbcrypt"]:["-L"+lib,"-Wl,-rpath,"+(player>0&&!mac?"$ORIGIN":resolve(lib)),"-lwasmedge","-lm",...mac?[]:["-lpthread","-ldl","-no-pie"]];
+const sdk = [
+  "fe_posix",
+  "fb_kv3",
+  "fe_marshal",
+  "fb_vec",
+  "fb_color",
+  "fb_theme",
+  "odin/vector/bridge",
+  ...(physics ? ["box3d/bridge"] : []),
+].map((x) => "sdk/" + x + ".c");
+const box = !physics
+  ? []
+  : readdirSync("sdk/box3d/src")
+      .filter((x) => !x.startsWith(".") && x.endsWith(".c"))
+      .map((x) => "sdk/box3d/src/" + x);
+const opts = win
+  ? [
+      "-fms-runtime-lib=dll",
+      "-D_DLL",
+      "-D_MT",
+      lib + "/wasmedge.lib",
+      "-ladvapi32",
+      "-luser32",
+      "-lshell32",
+      "-lws2_32",
+      "-lole32",
+      "-luuid",
+      "-lwinmm",
+      "-lbcrypt",
+    ]
+  : [
+      "-L" + lib,
+      "-Wl,-rpath," + (player > 0 && !mac ? "$ORIGIN" : resolve(lib)),
+      "-lwasmedge",
+      "-lm",
+      ...(mac ? [] : ["-lpthread", "-ldl", "-no-pie"]),
+    ];
 // Link the same dynamic CRT as Dawn and the C libraries. A static CRT
 // default from an object file leaves the imported UCRT functions unresolved.
-if(win) {
-  const vc=process.env.VCToolsInstallDir;
-  opts.push("-Wl,/nodefaultlib:libcmt.lib,/nodefaultlib:libucrt.lib,/nodefaultlib:libvcruntime.lib",
-    "-lmsvcrt","-lucrt","-lvcruntime",vc?resolve(vc,"lib/x64/msvcprt.lib"):"-lmsvcprt");
+if (win) {
+  const vc = process.env.VCToolsInstallDir;
+  opts.push(
+    "-Wl,/nodefaultlib:libcmt.lib,/nodefaultlib:libucrt.lib,/nodefaultlib:libvcruntime.lib",
+    "-lmsvcrt",
+    "-lucrt",
+    "-lvcruntime",
+    vc ? resolve(vc, "lib/x64/msvcprt.lib") : "-lmsvcprt",
+  );
 }
-if(player>0&&!plan) {
-  const base="target/quic/", ptls=base+"build/_deps/picotls-build/";
-  const ssl=process.env.OPENSSL_ROOT || (mac?"/opt/homebrew/opt/openssl":"");
+if (player > 0 && !plan) {
+  const base = "target/quic/",
+    ptls = base + "build/_deps/picotls-build/";
+  const ssl =
+    process.env.OPENSSL_ROOT || (mac ? "/opt/homebrew/opt/openssl" : "");
   opts.push("target/migration/network/loopback.o");
-  if(win) opts.push(base+"transport.lib",...["ssl","crypto"].map(name=>ssl?resolve(ssl,"lib","lib"+name+".lib"):"-llib"+name),"-lcrypt32");
-  else opts.push(base+"bridge.o",base+"identity.o",base+"build/libpicohttp-core.a",base+"build/libpicoquic-core.a",
-    ...["openssl","minicrypto","core"].map(name=>ptls+"libpicotls-"+name+".a"),
-    ...(mac?[ssl+"/lib/libssl.a",ssl+"/lib/libcrypto.a"]:["-lssl","-lcrypto","-lpthread","-ldl"]));
+  if (win)
+    opts.push(
+      base + "transport.lib",
+      ...["ssl", "crypto"].map((name) =>
+        ssl ? resolve(ssl, "lib", "lib" + name + ".lib") : "-llib" + name,
+      ),
+      "-lcrypt32",
+    );
+  else
+    opts.push(
+      base + "bridge.o",
+      base + "identity.o",
+      base + "build/libpicohttp-core.a",
+      base + "build/libpicoquic-core.a",
+      ...["openssl", "minicrypto", "core"].map(
+        (name) => ptls + "libpicotls-" + name + ".a",
+      ),
+      ...(mac
+        ? [ssl + "/lib/libssl.a", ssl + "/lib/libcrypto.a"]
+        : ["-lssl", "-lcrypto", "-lpthread", "-ldl"]),
+    );
 }
-if(player>0) for(const name of plan?["computer_shader"]:["computer_core_c89","computer_geometry","computer_shader","computer_janet_c","stb_image"])
-  opts.push("target/tools/"+(win?name+".lib":"lib"+name+".a"));
-if(gpu){
+if (player > 0)
+  for (const name of plan
+    ? ["computer_shader"]
+    : [
+        "computer_core_c89",
+        "computer_geometry",
+        "computer_shader",
+        "computer_janet_c",
+        "stb_image",
+      ])
+    opts.push("target/tools/" + (win ? name + ".lib" : "lib" + name + ".a"));
+if (gpu) {
   // Standalone DX12 probes need the same compiler libraries as the player.
-  if(win && player<0 && !stock && process.env.WindowsSdkVerBinPath)
-    for(const file of ["dxcompiler.dll","dxil.dll"])
-      copyFileSync(resolve(process.env.WindowsSdkVerBinPath,"x64",file),resolve(dir,file));
-  const release=stock?"":dawn+"/"+readdirSync(dawn).find(n=>n.startsWith("Dawn-"));
-  const sdl=run(process.env.COMPUTER_ODIN||"odin",["root"],{encoding:"utf8"}).trim()+"/vendor/sdl3";
-  if(win) opts.push(stock?process.env.WGPU_LIB:release+"/lib/webgpu_dawn.lib","-ld3dcompiler","-luserenv","-lopengl32","-loleaut32","-lpropsys",sdl+"/SDL3.lib","-ldxgi","-ld3d12","-ldxguid","-lgdi32","-lversion","-lshlwapi","-lkernel32","-lruntimeobject","-lsynchronization","-lonecore","-lntdll");
-  else if(mac) opts.push(release+"/lib/libwebgpu_dawn.a","-L/opt/homebrew/lib","-lSDL3","-lc++",...["Foundation","CoreFoundation","CoreAudio","CoreMIDI","AudioToolbox","AudioUnit","Cocoa","Metal","IOSurface","QuartzCore","IOKit"].flatMap(n=>["-framework",n]));
-  else opts.push(release+"/lib64/libwebgpu_dawn.a","-lSDL3","-lstdc++","-ldl","-lpthread","-lm");
+  if (win && player < 0 && !stock && process.env.WindowsSdkVerBinPath)
+    for (const file of ["dxcompiler.dll", "dxil.dll"])
+      copyFileSync(
+        resolve(process.env.WindowsSdkVerBinPath, "x64", file),
+        resolve(dir, file),
+      );
+  const release = stock
+    ? ""
+    : dawn + "/" + readdirSync(dawn).find((n) => n.startsWith("Dawn-"));
+  const sdl =
+    run(process.env.COMPUTER_ODIN || "odin", ["root"], {
+      encoding: "utf8",
+    }).trim() + "/vendor/sdl3";
+  if (win)
+    opts.push(
+      stock ? process.env.WGPU_LIB : release + "/lib/webgpu_dawn.lib",
+      "-ld3dcompiler",
+      "-luserenv",
+      "-lopengl32",
+      "-loleaut32",
+      "-lpropsys",
+      sdl + "/SDL3.lib",
+      "-ldxgi",
+      "-ld3d12",
+      "-ldxguid",
+      "-lgdi32",
+      "-lversion",
+      "-lshlwapi",
+      "-lkernel32",
+      "-lruntimeobject",
+      "-lsynchronization",
+      "-lonecore",
+      "-lntdll",
+    );
+  else if (mac)
+    opts.push(
+      release + "/lib/libwebgpu_dawn.a",
+      "-L/opt/homebrew/lib",
+      "-lSDL3",
+      "-lc++",
+      ...[
+        "Foundation",
+        "CoreFoundation",
+        "CoreAudio",
+        "CoreMIDI",
+        "AudioToolbox",
+        "AudioUnit",
+        "Cocoa",
+        "Metal",
+        "IOSurface",
+        "QuartzCore",
+        "IOKit",
+      ].flatMap((n) => ["-framework", n]),
+    );
+  else
+    opts.push(
+      release + "/lib64/libwebgpu_dawn.a",
+      "-lSDL3",
+      "-lstdc++",
+      "-ldl",
+      "-lpthread",
+      "-lm",
+    );
 }
-if(plan && mac) opts.push("-Wl,-sectcreate,__TEXT,__info_plist,hosts/native/computer/camera.plist");
-const flags=physics?["-DBOX3D_DISABLE_SIMD","-DB3_MAX_WORLDS=1","-Isdk/box3d/include"]:[];
-const support=physics?[dir+"cart/main.c"]:[];
-if(!physics) flags.push("-DFB_NO_LINKED_ROOT");
-const output=player>0?process.argv[player+2]:dir+(gpu?"game":"run")+(win?".exe":"");
-call("clang",["-O2","-ffp-contract=off",...flags,"-DNDEBUG","-Isdk","sdk/fb_bom.c",obj,
-  ...support,"hosts/native/odin/linked/bridge.c",...sdk,...box,...opts,"-o",output]);
+if (plan && mac)
+  opts.push(
+    "-Wl,-sectcreate,__TEXT,__info_plist,hosts/native/computer/camera.plist",
+  );
+const flags = physics
+  ? ["-DBOX3D_DISABLE_SIMD", "-DB3_MAX_WORLDS=1", "-Isdk/box3d/include"]
+  : [];
+const support = physics ? [dir + "cart/main.c"] : [];
+if (!physics) flags.push("-DFB_NO_LINKED_ROOT");
+const output =
+  player > 0
+    ? process.argv[player + 2]
+    : dir + (gpu ? "game" : "run") + (win ? ".exe" : "");
+call("clang", [
+  "-O2",
+  "-ffp-contract=off",
+  ...flags,
+  "-DNDEBUG",
+  "-Isdk",
+  "sdk/fb_bom.c",
+  obj,
+  ...support,
+  "hosts/native/odin/linked/bridge.c",
+  ...sdk,
+  ...box,
+  ...opts,
+  "-o",
+  output,
+]);

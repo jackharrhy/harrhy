@@ -1,162 +1,238 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Computer</title>
-<style>
-:root {
-  --bg-desk: #0f0f0f;
-  --bg-bar: #171717;
-  --bg-ctrl: #212121;
-  --bg-act: #ececec;
-  --bdr: #2a2a2a;
-  --ink: #ececec;
-  --ink-muted: #8e8e8e;
-  --ink-on: #0f0f0f;
-  --ink-fault: #f6f6f6;
-  --ok: #39be64;
-  --warn: #deb63b;
-  --fault: #d41000;
-}
-html, body {
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  background: var(--bg-desk);
-  overflow: hidden;
-}
-#fb-canvas {
-  width: 100vw;
-  height: 100vh;
-  display: block;
-  touch-action: none;
-  outline: none;
-}
-#fb-status {
-  position: fixed;
-  top: 12px;
-  right: 12px;
-  max-width: min(560px, calc(100vw - 24px));
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
-  background: rgba(15, 15, 15, 0.96);
-  border: 1px solid var(--fault);
-  color: var(--ink);
-  font: 12px/1.4 "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  z-index: 10;
-}
-#fb-status[hidden] {
-  display: none;
-}
-#fb-status.fallback {
-  border-color: var(--warn);
-  color: var(--warn);
-}
-#fb-reboot {
-  background: var(--fault);
-  color: var(--ink-fault);
-  border: 0;
-  padding: 4px 10px;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-#fb-reboot[hidden] {
-  display: none;
-}
-#fb-aux {
-  position: fixed;
-  right: 12px;
-  bottom: 12px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  background: rgba(23, 23, 23, 0.94);
-  border: 1px solid var(--bdr);
-  color: var(--ink);
-  font: 11px/1 "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  z-index: 10;
-  user-select: none;
-}
-#fb-aux[hidden] {
-  display: none;
-}
-#fb-aux .dot {
-  width: 6px;
-  height: 6px;
-  background: var(--ink-muted);
-  flex: 0 0 auto;
-}
-#fb-aux.playing .dot {
-  background: var(--ok);
-}
-#fb-aux button {
-  background: var(--bg-ctrl);
-  color: var(--ink);
-  border: 1px solid var(--bdr);
-  padding: 3px 6px;
-  font: inherit;
-  cursor: pointer;
-}
-#fb-aux.playing #fb-aux-toggle {
-  background: var(--bg-act);
-  color: var(--ink-on);
-  border-color: var(--bg-act);
-}
-#fb-aux-title {
-  color: var(--ink-muted);
-  max-width: 196px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#fb-aux.playing #fb-aux-title {
-  color: var(--ink);
-}
-#fb-room {
-  position: fixed; right: 12px; top: 12px; display: flex; align-items: flex-start;
-  gap: 2px; font: 13px/1.4 ui-monospace, monospace; color: var(--ink);
-}
-#fb-room details, #fb-room > button, #fb-room output:not(:empty) {
-  background: rgba(14,18,20,.9); border-radius: 4px;
-}
-#fb-room button, #fb-room summary, #fb-room output:not(:empty) {
-  display: block; border: none; padding: 8px 12px; cursor: pointer; font: inherit; color: inherit;
-}
-/* Keep the microphone reachable without covering the desktop toolbar. */
-#fb-room.at-desktop { top: auto; bottom: 0; right: 0 }
-#fb-room.at-desktop details, #fb-room.at-desktop > button:first-of-type { display: none }
-#fb-room.at-desktop > button { padding: 2px 6px }
-#fb-room.at-desktop output { top: auto; bottom: 24px }
-#fb-room summary { display: list-item }
-#fb-room form { display: flex; padding: 3px 8px }
-#fb-room input { background: #101010; color: inherit; width: 14ch; font: inherit; border: 1px solid #555; padding: 3px }
-#fb-room form button { width: auto }
-#fb-room details button { background: none; width: 100%; text-align: left }
-#fb-room button:hover, #fb-room summary:hover { background: #333 }
-#fb-room button[aria-pressed=true] { color: #fec166 }
-#fb-room output { position: absolute; top: 40px; right: 0 }
-</style>
-</head>
-<body>
-<canvas id="fb-canvas" tabindex="0" aria-label="Computer display"></canvas>
-<div id="fb-status" hidden>
-  <output id="fb-fault" role="alert"></output>
-  <button id="fb-reboot" type="button" hidden>REBOOT</button>
-</div>
-<div id="fb-aux" hidden aria-label="Bench Radio (CC0)">
-  <span class="dot" aria-hidden="true"></span>
-  <button id="fb-aux-toggle" type="button" aria-pressed="false">AUX</button>
-  <span id="fb-aux-title">CC0 Bench Radio</span>
-  <button id="fb-aux-prev" type="button" aria-label="Previous track">&lt;</button>
-  <button id="fb-aux-next" type="button" aria-label="Next track">&gt;</button>
-</div>
-<script type="module" src="src/host.ts"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Computer</title>
+    <style>
+      :root {
+        --bg-desk: #0f0f0f;
+        --bg-bar: #171717;
+        --bg-ctrl: #212121;
+        --bg-act: #ececec;
+        --bdr: #2a2a2a;
+        --ink: #ececec;
+        --ink-muted: #8e8e8e;
+        --ink-on: #0f0f0f;
+        --ink-fault: #f6f6f6;
+        --ok: #39be64;
+        --warn: #deb63b;
+        --fault: #d41000;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        background: var(--bg-desk);
+        overflow: hidden;
+      }
+      #fb-canvas {
+        width: 100vw;
+        height: 100vh;
+        display: block;
+        touch-action: none;
+        outline: none;
+      }
+      #fb-status {
+        position: fixed;
+        top: 12px;
+        right: 12px;
+        max-width: min(560px, calc(100vw - 24px));
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 12px;
+        background: rgba(15, 15, 15, 0.96);
+        border: 1px solid var(--fault);
+        color: var(--ink);
+        font:
+          12px/1.4 "IBM Plex Mono",
+          ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          Monaco,
+          Consolas,
+          monospace;
+        z-index: 10;
+      }
+      #fb-status[hidden] {
+        display: none;
+      }
+      #fb-status.fallback {
+        border-color: var(--warn);
+        color: var(--warn);
+      }
+      #fb-reboot {
+        background: var(--fault);
+        color: var(--ink-fault);
+        border: 0;
+        padding: 4px 10px;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      #fb-reboot[hidden] {
+        display: none;
+      }
+      #fb-aux {
+        position: fixed;
+        right: 12px;
+        bottom: 12px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 8px;
+        background: rgba(23, 23, 23, 0.94);
+        border: 1px solid var(--bdr);
+        color: var(--ink);
+        font:
+          11px/1 "IBM Plex Mono",
+          ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          Monaco,
+          Consolas,
+          monospace;
+        z-index: 10;
+        user-select: none;
+      }
+      #fb-aux[hidden] {
+        display: none;
+      }
+      #fb-aux .dot {
+        width: 6px;
+        height: 6px;
+        background: var(--ink-muted);
+        flex: 0 0 auto;
+      }
+      #fb-aux.playing .dot {
+        background: var(--ok);
+      }
+      #fb-aux button {
+        background: var(--bg-ctrl);
+        color: var(--ink);
+        border: 1px solid var(--bdr);
+        padding: 3px 6px;
+        font: inherit;
+        cursor: pointer;
+      }
+      #fb-aux.playing #fb-aux-toggle {
+        background: var(--bg-act);
+        color: var(--ink-on);
+        border-color: var(--bg-act);
+      }
+      #fb-aux-title {
+        color: var(--ink-muted);
+        max-width: 196px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #fb-aux.playing #fb-aux-title {
+        color: var(--ink);
+      }
+      #fb-room {
+        position: fixed;
+        right: 12px;
+        top: 12px;
+        display: flex;
+        align-items: flex-start;
+        gap: 2px;
+        font:
+          13px/1.4 ui-monospace,
+          monospace;
+        color: var(--ink);
+      }
+      #fb-room details,
+      #fb-room > button,
+      #fb-room output:not(:empty) {
+        background: rgba(14, 18, 20, 0.9);
+        border-radius: 4px;
+      }
+      #fb-room button,
+      #fb-room summary,
+      #fb-room output:not(:empty) {
+        display: block;
+        border: none;
+        padding: 8px 12px;
+        cursor: pointer;
+        font: inherit;
+        color: inherit;
+      }
+      /* Keep the microphone reachable without covering the desktop toolbar. */
+      #fb-room.at-desktop {
+        top: auto;
+        bottom: 0;
+        right: 0;
+      }
+      #fb-room.at-desktop details,
+      #fb-room.at-desktop > button:first-of-type {
+        display: none;
+      }
+      #fb-room.at-desktop > button {
+        padding: 2px 6px;
+      }
+      #fb-room.at-desktop output {
+        top: auto;
+        bottom: 24px;
+      }
+      #fb-room summary {
+        display: list-item;
+      }
+      #fb-room form {
+        display: flex;
+        padding: 3px 8px;
+      }
+      #fb-room input {
+        background: #101010;
+        color: inherit;
+        width: 14ch;
+        font: inherit;
+        border: 1px solid #555;
+        padding: 3px;
+      }
+      #fb-room form button {
+        width: auto;
+      }
+      #fb-room details button {
+        background: none;
+        width: 100%;
+        text-align: left;
+      }
+      #fb-room button:hover,
+      #fb-room summary:hover {
+        background: #333;
+      }
+      #fb-room button[aria-pressed="true"] {
+        color: #fec166;
+      }
+      #fb-room output {
+        position: absolute;
+        top: 40px;
+        right: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="fb-canvas" tabindex="0" aria-label="Computer display"></canvas>
+    <div id="fb-status" hidden>
+      <output id="fb-fault" role="alert"></output>
+      <button id="fb-reboot" type="button" hidden>REBOOT</button>
+    </div>
+    <div id="fb-aux" hidden aria-label="Bench Radio (CC0)">
+      <span class="dot" aria-hidden="true"></span>
+      <button id="fb-aux-toggle" type="button" aria-pressed="false">AUX</button>
+      <span id="fb-aux-title">CC0 Bench Radio</span>
+      <button id="fb-aux-prev" type="button" aria-label="Previous track">
+        &lt;
+      </button>
+      <button id="fb-aux-next" type="button" aria-label="Next track">
+        &gt;
+      </button>
+    </div>
+    <script type="module" src="src/host.ts"></script>
+  </body>
 </html>

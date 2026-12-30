@@ -23,11 +23,11 @@ used 15, 12 and 8 respectively. Each row used matching local DSP sources
 and compared audio against Chrome across attack, hold, cable change,
 release and tail. Maximum absolute difference was below 0.000001.
 
-| Host | Sandbox scalar | Sandbox batched | Linked | Linked automatic |
-| --- | ---: | ---: | ---: | ---: |
-| M5 Pro | 4.674 | 3.283 | 0.491 | 0.248 |
-| Newport W-2133 | 8.772 | 7.896 | 1.411 | 0.573 |
-| Windows i7 | 50.111 | 9.644 | 0.989 | 0.591 |
+| Host           | Sandbox scalar | Sandbox batched | Linked | Linked automatic |
+| -------------- | -------------: | --------------: | -----: | ---------------: |
+| M5 Pro         |          4.674 |           3.283 |  0.491 |            0.248 |
+| Newport W-2133 |          8.772 |           7.896 |  1.411 |            0.573 |
+| Windows i7     |         50.111 |           9.644 |  0.989 |            0.591 |
 
 All fixed-width sandbox blocks exceeded 2.667 ms. The automatic native
 runs met the offline deadline. A separate paced virtual sink at 256 voices
@@ -80,11 +80,11 @@ edits during a held chord. The last two columns show voices left at the
 end and total missing stereo frames. Timing is in ms from injected Web
 MIDI to the first audible sample at a muted worklet, excluding speakers.
 
-| Browser | Edit p95 | Max | Over 10 ms | 64 held | 256 held |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Mac Chrome | 6.167 | 9.313 | 0/80 | 64, 0 | 256, 128 |
-| Newport Chrome | 6.375 | 6.646 | 0/80 | 64, 640 | 81, 3968 |
-| Windows Edge | 3.979 | 14.063 | 4/80 | 64, 0 | 108, 6528 |
+| Browser        | Edit p95 |    Max | Over 10 ms | 64 held |  256 held |
+| -------------- | -------: | -----: | ---------: | ------: | --------: |
+| Mac Chrome     |    6.167 |  9.313 |       0/80 |   64, 0 |  256, 128 |
+| Newport Chrome |    6.375 |  6.646 |       0/80 | 64, 640 |  81, 3968 |
+| Windows Edge   |    3.979 | 14.063 |       4/80 |   64, 0 | 108, 6528 |
 
 The respective browser periods were 140, 128 and 480 mix frames.
 On Windows exactly four of 80 edits crossed 10 ms. The nearest-rank p95
@@ -188,10 +188,10 @@ costs, reusing the synthetic default if exhausted. It cannot predict changes
 in OS scheduling, audio driver recovery or DSP cost caused by a policy change.
 
 | Policy on identical Newport traces | Short reads | Missing frames |
-|---|---:|---:|
-| Floor | 28 | 3584 |
-| Current | 16 | 2048 |
-| Loss | 17 | 2176 |
+| ---------------------------------- | ----------: | -------------: |
+| Floor                              |          28 |           3584 |
+| Current                            |          16 |           2048 |
+| Loss                               |          17 |           2176 |
 
 The 21 live captures include 12-lane default runs, both controller settings,
 and a process-local scheduling sweep at 6, 8, 10 and 12 lanes using
@@ -219,13 +219,13 @@ cumulative frame clock. The 140 case alternates 139/140 requests, 160 uses
 80-frame spans and 480 models shared output. The changing request case
 switches 128 to 129 and back within a stream. It does not reopen a device.
 
-| Synthetic case | Floor | Current | Loss |
-|---|---:|---:|---:|
-| One skipped wake every 1.2 s, p95 ms | 8.757 | 11.340 | 8.757 |
-| Same with held-out seed, p95 ms | 8.844 | 11.511 | 8.844 |
-| Two skipped wakes every 350 calls, short reads | 13 | 1 | 1 |
-| Isolated skip then two nearby skips, short reads | 6 | 0 | 6 |
-| One second at 3.1 ms per 2.667 ms block, short reads | 52 | 52 | 52 |
+| Synthetic case                                       | Floor | Current |  Loss |
+| ---------------------------------------------------- | ----: | ------: | ----: |
+| One skipped wake every 1.2 s, p95 ms                 | 8.757 |  11.340 | 8.757 |
+| Same with held-out seed, p95 ms                      | 8.844 |  11.511 | 8.844 |
+| Two skipped wakes every 350 calls, short reads       |    13 |       1 |     1 |
+| Isolated skip then two nearby skips, short reads     |     6 |       0 |     6 |
+| One second at 3.1 ms per 2.667 ms block, short reads |    52 |      52 |    52 |
 
 On isolated skips Current spent 76% of frames above the minimum without
 losing samples. In the clustered case its extra lead cost 13.912 ms p95
@@ -264,11 +264,11 @@ Each row shows three consecutive runs. The last two columns give the worst
 per-run p99 and maximum, in ms. All nine runs held 256 voices with zero
 steals, zero MIDI queue overflows and zero mixer short reads.
 
-| Host and output | Lanes | p95 by run (ms) | Worst p99 | Max |
-|---|---:|---|---:|---:|
-| M5 Pro, Metal, Core Audio 64 at 44.1 kHz | 15 | 7.799 / 7.810 / 7.894 | 8.052 | 8.069 |
-| Newport, Vulkan, ALSA 128 at 48 kHz | 12 | 8.848 / 8.886 / 8.876 | 9.154 | 9.318 |
-| i7, DX12, Realtek WASAPI exclusive 160 at 48 kHz | 8 | 9.137 / 9.132 / 9.095 | 9.353 | 9.490 |
+| Host and output                                  | Lanes | p95 by run (ms)       | Worst p99 |   Max |
+| ------------------------------------------------ | ----: | --------------------- | --------: | ----: |
+| M5 Pro, Metal, Core Audio 64 at 44.1 kHz         |    15 | 7.799 / 7.810 / 7.894 |     8.052 | 8.069 |
+| Newport, Vulkan, ALSA 128 at 48 kHz              |    12 | 8.848 / 8.886 / 8.876 |     9.154 | 9.318 |
+| i7, DX12, Realtek WASAPI exclusive 160 at 48 kHz |     8 | 9.137 / 9.132 / 9.095 |     9.353 | 9.490 |
 
 The Mac requested `COMPUTER_AUDIO_FRAMES=64` and restored 512 each time.
 Windows used `COMPUTER_WASAPI_EXCLUSIVE=1` with the Realtek digital output
@@ -313,20 +313,20 @@ has 2,667 µs. Offline timings keep all voices, including on overload. The last
 column counts individual late blocks across all batches. Batch medians can
 hide a slow batch. Host background loads were uncontrolled.
 
-| Host | Path | 15 × 64 | 15 × 256 | 60 × 64 | Late / 672 per workload |
-|---|---|---:|---:|---:|---|
-| M5 Pro | AOT auto | 417 / 597 | 1369 / 2018 | 1587 / 2196 | 0, 0, 0 |
-| M5 Pro | Native auto | 173 / 214 | 306 / 405 | 357 / 559 | 0, 0, 0 |
-| Newport Xeon W-2133 | AOT auto | 929 / 1713 | 3470 / 6960 | 6623 / 8321 | 0, 672, 672 |
-| Newport Xeon W-2133 | Native auto | 481 / 671 | 1493 / 2105 | 1128 / 1776 | 0, 30, 0 |
-| Windows i7 | AOT auto | 5307 / 8419 | 21465 / 34372 | 22303 / 33481 | 672, 672, 672 |
-| Windows i7 | Native auto | 304 / 517 | 1128 / 1771 | 1169 / 2182 | 0, 0, 0 |
-| M5 Pro | AOT 3 | 1148 / 1223 | 4429 / 4678 | 4546 / 4764 | 0, 672, 672 |
-| M5 Pro | Native 3 | 162 / 289 | 631 / 835 | 685 / 1208 | 0, 0, 0 |
-| Newport | AOT 3 | 2254 / 8591 | 8635 / 26654 | 9285 / 27066 | 129, 672, 672 |
-| Newport | Native 3 | 678 / 1915 | 2565 / 6662 | 2615 / 7010 | 0, 158, 256 |
-| Windows | AOT 3 | 12853 / 14955 | 50193 / 57668 | 51612 / 59012 | 672, 672, 672 |
-| Windows | Native 3 | 493 / 737 | 1912 / 2842 | 2008 / 2947 | 0, 13, 18 |
+| Host                | Path        |       15 × 64 |      15 × 256 |       60 × 64 | Late / 672 per workload |
+| ------------------- | ----------- | ------------: | ------------: | ------------: | ----------------------- |
+| M5 Pro              | AOT auto    |     417 / 597 |   1369 / 2018 |   1587 / 2196 | 0, 0, 0                 |
+| M5 Pro              | Native auto |     173 / 214 |     306 / 405 |     357 / 559 | 0, 0, 0                 |
+| Newport Xeon W-2133 | AOT auto    |    929 / 1713 |   3470 / 6960 |   6623 / 8321 | 0, 672, 672             |
+| Newport Xeon W-2133 | Native auto |     481 / 671 |   1493 / 2105 |   1128 / 1776 | 0, 30, 0                |
+| Windows i7          | AOT auto    |   5307 / 8419 | 21465 / 34372 | 22303 / 33481 | 672, 672, 672           |
+| Windows i7          | Native auto |     304 / 517 |   1128 / 1771 |   1169 / 2182 | 0, 0, 0                 |
+| M5 Pro              | AOT 3       |   1148 / 1223 |   4429 / 4678 |   4546 / 4764 | 0, 672, 672             |
+| M5 Pro              | Native 3    |     162 / 289 |     631 / 835 |    685 / 1208 | 0, 0, 0                 |
+| Newport             | AOT 3       |   2254 / 8591 |  8635 / 26654 |  9285 / 27066 | 129, 672, 672           |
+| Newport             | Native 3    |    678 / 1915 |   2565 / 6662 |   2615 / 7010 | 0, 158, 256             |
+| Windows             | AOT 3       | 12853 / 14955 | 50193 / 57668 | 51612 / 59012 | 672, 672, 672           |
+| Windows             | Native 3    |     493 / 737 |   1912 / 2842 |   2008 / 2947 | 0, 13, 18               |
 
 Automatic dispatch selected 12 lanes on Newport and 8 on Windows. On the Mac
 it selected 15 except for the light native run (3). The largest absolute native
@@ -350,11 +350,11 @@ this test clock spins to avoid coarse sleep rounding. Production callbacks
 never spin. Three native trials per workload, one portable trial. These are
 simulated device requests, separate from physical speaker or MIDI tests.
 
-| Host | Native short reads, 64 + 256 | Native voices left from 256 | AOT voices left from 64 / 256 |
-|---|---:|---|---|
-| M5 Pro | 0 / 4500 | 256, 256, 256 | 64 / 256 |
-| Newport | 0 / 4500 | 256, 211, 256 | 64 / 46 |
-| Windows | 0 / 4500 | 256, 256, 256 | 21 / 21 |
+| Host    | Native short reads, 64 + 256 | Native voices left from 256 | AOT voices left from 64 / 256 |
+| ------- | ---------------------------: | --------------------------- | ----------------------------- |
+| M5 Pro  |                     0 / 4500 | 256, 256, 256               | 64 / 256                      |
+| Newport |                     0 / 4500 | 256, 211, 256               | 64 / 46                       |
+| Windows |                     0 / 4500 | 256, 256, 256               | 21 / 21                       |
 
 Every native run retained all 64 voices at the lighter load. AOT also had
 zero short reads in this probe, with substantial overload shedding. An
@@ -408,15 +408,15 @@ blocks. The deadline is 2,667 µs. Offline renders keep all voices. The first
 two columns use the 15-processor starter. The last has four independent copies
 with 60 processors total. Compilation, UI and output device time are excluded.
 
-| Runtime and lanes | 64 notes | 256 notes | 64 notes × 4 | Late blocks per 672, in order |
-|---|---:|---:|---:|---|
-| Chrome 3 | 265 / 310 | 1015 / 1110 | 1050 / 1185 | 0, 0, 0 |
-| WasmEdge 1 | 3101 / 3259 | 12305 / 12754 | 12449 / 13254 | 672, 672, 672 |
-| Linked Odin 1 | 517 / 542 | 2056 / 2098 | 2101 / 2151 | 0, 0, 0 |
-| WasmEdge 3 | 1168 / 1216 | 4493 / 4647 | 4596 / 4744 | 0, 672, 672 |
-| Linked Odin 3 | 184 / 199 | 723 / 740 | 746 / 779 | 0, 0, 0 |
-| WasmEdge auto (15, 15, 15) | 383 / 560 | 1299 / 1943 | 1600 / 2215 | 0, 0, 0 |
-| Linked Odin auto (5, 15, 15) | 130 / 137 | 333 / 409 | 329 / 423 | 0, 0, 0 |
+| Runtime and lanes            |    64 notes |     256 notes |  64 notes × 4 | Late blocks per 672, in order |
+| ---------------------------- | ----------: | ------------: | ------------: | ----------------------------- |
+| Chrome 3                     |   265 / 310 |   1015 / 1110 |   1050 / 1185 | 0, 0, 0                       |
+| WasmEdge 1                   | 3101 / 3259 | 12305 / 12754 | 12449 / 13254 | 672, 672, 672                 |
+| Linked Odin 1                |   517 / 542 |   2056 / 2098 |   2101 / 2151 | 0, 0, 0                       |
+| WasmEdge 3                   | 1168 / 1216 |   4493 / 4647 |   4596 / 4744 | 0, 672, 672                   |
+| Linked Odin 3                |   184 / 199 |     723 / 740 |     746 / 779 | 0, 0, 0                       |
+| WasmEdge auto (15, 15, 15)   |   383 / 560 |   1299 / 1943 |   1600 / 2215 | 0, 0, 0                       |
+| Linked Odin auto (5, 15, 15) |   130 / 137 |     333 / 409 |     329 / 423 | 0, 0, 0                       |
 
 The comparison checks 64 attack blocks, then 16 blocks each after the measured
 batches, after moving oscillator B from pulse to sine, on note-off and after
@@ -431,12 +431,12 @@ retains its pending transition until a sample is actually written.
 
 ## Where time goes
 
-* Before extracting the shared packet code, generic O1/O2/O3 took 4625,
+- Before extracting the shared packet code, generic O1/O2/O3 took 4625,
   4733 and 4566 µs at 256 voices on three lanes. Host O3 took 3994 µs.
   Another build ran during part of that sweep. Treat the host difference as
   directional. Changing the runtime optimization flag alone leaves cached
   compiled code unchanged.
-* On the shared packet build the generic O3 pair took 4961 µs with metering
+- On the shared packet build the generic O3 pair took 4961 µs with metering
   and 3134 µs without it. Both missed all 672 heavy deadlines. The same
   comparison for 64 notes was 1226 versus 811 µs. Neither result identifies
   NaN canonicalization as the cause. ARM64 disassembly of the earlier
@@ -445,7 +445,7 @@ retains its pending transition until a sample is actually written.
   contained the same 229 lines matching constrained FP operations. Disassembly
   grew from roughly 11,700 to 32,000 lines with metering. Static sizes alone
   cannot establish time spent executing that code.
-* The bridges probe runs one isolated processor at a time with fixed controls,
+- The bridges probe runs one isolated processor at a time with fixed controls,
   silent inputs and the real packet sizes. It reports medians of five batches
   of 512 calls. On oscillator 6, copies took 74 ns, budget reset 10 ns and
   function lookup 15 ns. A zero-frame named call took 1185 ns versus 1154 ns
@@ -455,7 +455,7 @@ retains its pending transition until a sample is actually written.
   each took about 4 µs per full call. Scope took 10.9 µs once per block.
   A 256-note rack makes 14 × 256 polyphonic calls plus the mono scope.
   Batching voices per processor is a better experiment than caching names.
-* In a separate 128-block automatic dispatch probe at 256 notes, p99 time
+- In a separate 128-block automatic dispatch probe at 256 notes, p99 time
   from the submitter finishing its last local job until dispatch returned was
   113 µs for WasmEdge and 198 µs for linked Odin. This includes
   uneven job completion and scheduler delays.
@@ -467,10 +467,10 @@ substitutes for hardware. It toggles an oscillator wire 25 times across 750
 requests. Live overload handling stays enabled. One run at automatic width
 gave the following short reads. All requested voices survived.
 
-| Policy | WasmEdge 64 / 256 | Linked 64 / 256 |
-|---|---:|---:|
-| Periodic one-block reserve | 6 / 13 | 0 / 6 |
-| Eager two-block reserve | 0 / 0 | 0 / 0 |
+| Policy                     | WasmEdge 64 / 256 | Linked 64 / 256 |
+| -------------------------- | ----------------: | --------------: |
+| Periodic one-block reserve |            6 / 13 |           0 / 6 |
+| Eager two-block reserve    |             0 / 0 |           0 / 0 |
 
 The policies vary both wake timing and queue depth. Another block can add
 2.67 ms of input latency. Counts varied across runs. With three lanes,
@@ -491,13 +491,13 @@ medians in µs and were not rerun. The earlier bridge attributed about 96.6%
 to execution, 2.9% to copies and 0.6% to budget reset. Those numbers belong
 to that implementation.
 
-| Earlier implementation | 64 | 256 | 64 × 4 |
-|---|---:|---:|---:|
-| Wasmtime default, three lanes | 1147 | 4652 | 4631 |
-| Wasmtime optimized, three lanes | 213 | 817 | 877 |
-| Chrome, three lanes | 270 | 1040 | 1080 |
-| Wasmtime optimized, automatic (5, 15, 15) | 152 | 413 | 465 |
-| Harrhy 61c322f3, WasmEdge three lanes | 1132 | 4431 | 4482 |
+| Earlier implementation                    |   64 |  256 | 64 × 4 |
+| ----------------------------------------- | ---: | ---: | -----: |
+| Wasmtime default, three lanes             | 1147 | 4652 |   4631 |
+| Wasmtime optimized, three lanes           |  213 |  817 |    877 |
+| Chrome, three lanes                       |  270 | 1040 |   1080 |
+| Wasmtime optimized, automatic (5, 15, 15) |  152 |  413 |    465 |
+| Harrhy 61c322f3, WasmEdge three lanes     | 1132 | 4431 |   4482 |
 
 The historical Wasmtime audio configuration disabled forced NaN
 canonicalization for import-free local DSP only. The relevant source was
@@ -556,11 +556,11 @@ cable 24 times over 96,000 consumed frames. The probe attenuates output to
 notes. All nine runs reported nonzero PCM, no stolen voices, no late callbacks
 and no missing frames after startup.
 
-| Host | Audio path | Period in 48 kHz frames | MIDI to callback, ms | Startup silence, frames per run |
-|---|---|---:|---:|---:|
-| Mac Metal | Core Audio built-in speakers | 558 | 39.4–39.8 | 0 |
-| Newport Vulkan | ALSA PCH analog | 1024 | 67.0–67.4 | 0 |
-| Windows DX12 | WASAPI Realtek digital | 480 | 34.3–35.0 | 960 |
+| Host           | Audio path                   | Period in 48 kHz frames | MIDI to callback, ms | Startup silence, frames per run |
+| -------------- | ---------------------------- | ----------------------: | -------------------: | ------------------------------: |
+| Mac Metal      | Core Audio built-in speakers |                     558 |            39.4–39.8 |                               0 |
+| Newport Vulkan | ALSA PCH analog              |                    1024 |            67.0–67.4 |                               0 |
+| Windows DX12   | WASAPI Realtek digital       |                     480 |            34.3–35.0 |                             960 |
 
 Newport still exceeded the DSP quantum 110 and 128 times in the heavy runs.
 The ring absorbed those spikes. The driver negotiated a longer period there.

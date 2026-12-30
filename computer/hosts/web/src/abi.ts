@@ -409,7 +409,7 @@ export const FE_PROGRAM_MASK = 4095;
 export const FE_RESOURCE_TEXTURE = 1;
 export const FE_RESOURCE_BUFFER = 2;
 export const FE_RESOURCE_MESH = 3;
-export const FB_BOM_MAGIC = 0x314D4246;
+export const FB_BOM_MAGIC = 0x314d4246;
 export const FB_BOM_SCHEMA = 1;
 export const FB_BOM_BYTES = 144;
 export const FB_BOM_ALIGN = 16;
@@ -443,268 +443,442 @@ export const FB_THEME_FLAG_SHOW_BADGE = 4;
 export const FB_THEME_NAME_CAP = 24;
 export const FB_THEME_FONT_CAP = 40;
 export type CommandId =
-  typeof FE_CMD_TEX_UPLOAD_RGBA8 |
-  typeof FE_CMD_MESH_UPLOAD |
-  typeof FE_CMD_DRAW_INSTANCES |
-  typeof FE_CMD_DRAW_DYNAMIC_TRIS |
-  typeof FE_CMD_AUDIO_PCM_PUSH |
-  typeof FE_CMD_PLAY_SOUND |
-  typeof FE_CMD_SET_CAMERA |
-  typeof FE_CMD_SET_UI_PROP |
-  typeof FE_CMD_INST_BUF_CREATE |
-  typeof FE_CMD_INST_BUF_UPDATE |
-  typeof FE_CMD_INST_BUF_DRAW |
-  typeof FE_CMD_INST_BUF_DESTROY |
-  typeof FE_CMD_TEX_UPLOAD_INDEXED |
-  typeof FE_CMD_VECTOR_SLAB |
-  typeof FE_CMD_SURFACE |
-  typeof FE_CMD_NET_UPSERT |
-  typeof FE_CMD_NET_DESPAWN |
-  typeof FE_CMD_PORTAL_WARP |
-  typeof FE_CMD_WORLD_EVENT |
-  typeof FE_CMD_HOST_INTENT |
-  typeof FE_CMD_GPU_WORK |
-  typeof FE_CMD_GPU_TARGET |
-  typeof FE_CMD_GPU_RUN |
-  typeof FE_CMD_GPU_BUFFER |
-  typeof FE_CMD_GPU_COPY |
-  typeof FE_CMD_GPU_VIEW |
-  typeof FE_CMD_GPU_QUERY |
-  typeof FE_CMD_GPU_IMAGE |
-  typeof FE_CMD_GPU_SCENE;
+  | typeof FE_CMD_TEX_UPLOAD_RGBA8
+  | typeof FE_CMD_MESH_UPLOAD
+  | typeof FE_CMD_DRAW_INSTANCES
+  | typeof FE_CMD_DRAW_DYNAMIC_TRIS
+  | typeof FE_CMD_AUDIO_PCM_PUSH
+  | typeof FE_CMD_PLAY_SOUND
+  | typeof FE_CMD_SET_CAMERA
+  | typeof FE_CMD_SET_UI_PROP
+  | typeof FE_CMD_INST_BUF_CREATE
+  | typeof FE_CMD_INST_BUF_UPDATE
+  | typeof FE_CMD_INST_BUF_DRAW
+  | typeof FE_CMD_INST_BUF_DESTROY
+  | typeof FE_CMD_TEX_UPLOAD_INDEXED
+  | typeof FE_CMD_VECTOR_SLAB
+  | typeof FE_CMD_SURFACE
+  | typeof FE_CMD_NET_UPSERT
+  | typeof FE_CMD_NET_DESPAWN
+  | typeof FE_CMD_PORTAL_WARP
+  | typeof FE_CMD_WORLD_EVENT
+  | typeof FE_CMD_HOST_INTENT
+  | typeof FE_CMD_GPU_WORK
+  | typeof FE_CMD_GPU_TARGET
+  | typeof FE_CMD_GPU_RUN
+  | typeof FE_CMD_GPU_BUFFER
+  | typeof FE_CMD_GPU_COPY
+  | typeof FE_CMD_GPU_VIEW
+  | typeof FE_CMD_GPU_QUERY
+  | typeof FE_CMD_GPU_IMAGE
+  | typeof FE_CMD_GPU_SCENE;
 export type Syscall =
-  typeof FE_SYS_VFS_STAT |
-  typeof FE_SYS_VFS_READ |
-  typeof FE_SYS_CVAR_GET_F32 |
-  typeof FE_SYS_ASSET_FIND |
-  typeof FE_SYS_HOST_CAPS |
-  typeof FE_SYS_DOCUMENT_REPLACE |
-  typeof FE_SYS_DOCUMENT_PREVIEW |
-  typeof FE_SYS_GPU_READ |
-  typeof FE_SYS_DOCUMENT_SELECT |
-  typeof FE_SYS_DOCUMENT_NOTE |
-  typeof FE_SYS_AUDIO_BINAURAL |
-  typeof FE_SYS_AUDIO_ACOUSTIC_SCENE |
-  typeof FE_SYS_WORLD_RAYCAST |
-  typeof FE_SYS_WORLD_SWEEP_CAPSULE |
-  typeof FE_SYS_WORLD_OVERLAP_SPHERE |
-  typeof FE_SYS_WORLD_QUERY_TRIS |
-  typeof FE_SYS_WORLD_NAV_NEXT |
-  typeof FE_SYS_WORLD_LIGHT_PROBE;
+  | typeof FE_SYS_VFS_STAT
+  | typeof FE_SYS_VFS_READ
+  | typeof FE_SYS_CVAR_GET_F32
+  | typeof FE_SYS_ASSET_FIND
+  | typeof FE_SYS_HOST_CAPS
+  | typeof FE_SYS_DOCUMENT_REPLACE
+  | typeof FE_SYS_DOCUMENT_PREVIEW
+  | typeof FE_SYS_GPU_READ
+  | typeof FE_SYS_DOCUMENT_SELECT
+  | typeof FE_SYS_DOCUMENT_NOTE
+  | typeof FE_SYS_AUDIO_BINAURAL
+  | typeof FE_SYS_AUDIO_ACOUSTIC_SCENE
+  | typeof FE_SYS_WORLD_RAYCAST
+  | typeof FE_SYS_WORLD_SWEEP_CAPSULE
+  | typeof FE_SYS_WORLD_OVERLAP_SPHERE
+  | typeof FE_SYS_WORLD_QUERY_TRIS
+  | typeof FE_SYS_WORLD_NAV_NEXT
+  | typeof FE_SYS_WORLD_LIGHT_PROBE;
 export type Status =
-  typeof FE_OK |
-  typeof FE_ERR_INVALID |
-  typeof FE_ERR_NOMEM |
-  typeof FE_ERR_NOT_FOUND |
-  typeof FE_ERR_UNSUPPORTED |
-  typeof FE_ERR_OVERFLOW;
+  | typeof FE_OK
+  | typeof FE_ERR_INVALID
+  | typeof FE_ERR_NOMEM
+  | typeof FE_ERR_NOT_FOUND
+  | typeof FE_ERR_UNSUPPORTED
+  | typeof FE_ERR_OVERFLOW;
 
 export interface BiosExports {
-  "memory": WebAssembly.Memory;
-  "memory_limits"(a0: number, a1: number): number;
-  "desktop_calls"(): number;
-  "desktop_limits"(): number;
-  "desktop_executor"(a0: number): number;
-  "rom"(): number;
-  "rom_cap"(): number;
-  "tail_buf"(): number;
-  "tail_cap"(): number;
-  "expected"(): number;
-  "set_p3_palette"(a0: number): number;
-  "boot"(a0: number, a1: number, a2: number): number;
-  "boot_split"(a0: number, a1: number, a2: number, a3: number, a4: number): number;
-  "tail_feed"(a0: number): number;
-  "step"(): number;
-  "trigger_fault"(a0: number): number;
-  "screen"(): number;
-  "fault"(): number;
-  "dma_reads"(): number;
-  "loaded"(): number;
-  "ready"(): number;
+  memory: WebAssembly.Memory;
+  memory_limits(a0: number, a1: number): number;
+  desktop_calls(): number;
+  desktop_limits(): number;
+  desktop_executor(a0: number): number;
+  rom(): number;
+  rom_cap(): number;
+  tail_buf(): number;
+  tail_cap(): number;
+  expected(): number;
+  set_p3_palette(a0: number): number;
+  boot(a0: number, a1: number, a2: number): number;
+  boot_split(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+  ): number;
+  tail_feed(a0: number): number;
+  step(): number;
+  trigger_fault(a0: number): number;
+  screen(): number;
+  fault(): number;
+  dma_reads(): number;
+  loaded(): number;
+  ready(): number;
 }
 
 export interface ValidatorExports {
-  "memory": WebAssembly.Memory;
-  "fb_vec_paper_rgba8"(a0: number): number;
-  "fb_vec_pen_rgba8"(a0: number, a1: number): number;
-  "gpu_profile"(a0: number, a1: number): number;
-  "gpu_limits"(a0: number, a1: number): number;
-  "memory_limits"(a0: number, a1: number): number;
-  "desktop_calls"(): number;
-  "desktop_limits"(): number;
-  "staging_ptr"(): number;
-  "staging_cap"(): number;
-  "rx_ptr"(): number;
-  "rx_cap"(): number;
-  "out_ptr"(): number;
-  "out_cap"(): number;
-  "caps_ptr"(): number;
-  "bom_validate_and_provision"(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number, a6: number, a7: number): number;
-  "prov_ram_bytes"(): number;
-  "prov_tx_bytes"(): number;
-  "prov_features"(): number;
-  "prov_authority"(): number;
-  "prov_dt_units"(): number;
-  "prov_max_syscalls"(): number;
-  "prov_max_syscall_io"(): number;
-  "prov_max_init_io"(): number;
-  "prov_max_file_bytes"(): number;
-  "program_admit"(a0: number): number;
-  "program_inputs"(a0: number): number;
-  "prov_coproc_bits"(): number;
-  "encode_host_caps"(a0: number, a1: number, a2: number): number;
-  "fgs1_validate"(a0: number): number;
-  "fgs1_prefix_ptr"(a0: number): number;
-  "fgs1_pack_validate_prefix"(a0: number, a1: number): number;
-  "fgs1_pack_validate"(a0: number): number;
-  "fb_meta_validate"(a0: number): number;
-  "fb_defs_validate"(a0: number): number;
-  "rx_begin"(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number, a6: number, a7: number, a8: number, a9: number, a10: number, a11: number): number;
-  "rx_push_key"(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number): number;
-  "rx_push_text"(a0: number, a1: number, a2: number, a3: number, a4: number): number;
-  "rx_push_ptr"(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number, a6: number, a7: number, a8: number, a9: number, a10: number): number;
-  "rx_push_viewport"(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number): number;
-  "rx_push_intent"(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number): number;
-  "theme_preset_encode"(a0: number): number;
-  "theme_validate_staging"(a0: number): number;
-  "rx_push_midi"(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number, a6: number, a7: number, a8: number): number;
-  "set_stage_b_parent"(a0: number): number;
-  "set_catalog_count"(a0: number): number;
-  "set_import_surface"(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number): number;
-  "clear_import_prev"(a0: number): number;
-  "rx_push_surface_state"(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number, a6: number, a7: number, a8: number, a9: number, a10: number): number;
-  "rx_push_executor"(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number): number;
-  "rx_push_executor64"(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number, a6: number): number;
-  "rx_push_app_catalog"(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number, a6: number, a7: number, a8: number, a9: number, a10: number): number;
-  "rx_push_launch_req"(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number): number;
-  "rx_push_gpu"(a0: number, a1: number, a2: number, a3: number, a4: number): number;
-  "rx_finish"(a0: number): number;
-  "tx_limit_kind"(): number;
-  "tx_limit_need"(): number;
-  "tx_limit_cap"(): number;
-  "live_assets"(): number;
-  "prepared_assets"(): number;
-  "asset_limit"(): number;
-  "command_limit"(): number;
-  "tx_prepare"(a0: number): number;
-  "tx_discard"(): number;
-  "tx_scene_ptr"(): number;
-  "tx_commit"(): number;
-  "tx_process"(a0: number): number;
-  "prep_create_count"(): number;
-  "prep_create_handle"(a0: number): number;
-  "prep_create_w"(a0: number): number;
-  "prep_create_h"(a0: number): number;
-  "surf_slot_gen"(a0: number): number;
-  "vec_paper_rgba8"(a0: number): number;
-  "vec_pen_rgba8"(a0: number, a1: number): number;
-  "vec_to_svg"(a0: number, a1: number, a2: number): number;
-  "vec_to_rgba"(a0: number, a1: number, a2: number, a3: number, a4: number): number;
-  "pool_clear_out_rgba"(a0: number, a1: number, a2: number): number;
-  "pool_rasterize_batch"(a0: number, a1: number, a2: number, a3: number): number;
-  "pool_rasterize_rgba"(a0: number, a1: number, a2: number): number;
+  memory: WebAssembly.Memory;
+  fb_vec_paper_rgba8(a0: number): number;
+  fb_vec_pen_rgba8(a0: number, a1: number): number;
+  gpu_profile(a0: number, a1: number): number;
+  gpu_limits(a0: number, a1: number): number;
+  memory_limits(a0: number, a1: number): number;
+  desktop_calls(): number;
+  desktop_limits(): number;
+  staging_ptr(): number;
+  staging_cap(): number;
+  rx_ptr(): number;
+  rx_cap(): number;
+  out_ptr(): number;
+  out_cap(): number;
+  caps_ptr(): number;
+  bom_validate_and_provision(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+    a7: number,
+  ): number;
+  prov_ram_bytes(): number;
+  prov_tx_bytes(): number;
+  prov_features(): number;
+  prov_authority(): number;
+  prov_dt_units(): number;
+  prov_max_syscalls(): number;
+  prov_max_syscall_io(): number;
+  prov_max_init_io(): number;
+  prov_max_file_bytes(): number;
+  program_admit(a0: number): number;
+  program_inputs(a0: number): number;
+  prov_coproc_bits(): number;
+  encode_host_caps(a0: number, a1: number, a2: number): number;
+  fgs1_validate(a0: number): number;
+  fgs1_prefix_ptr(a0: number): number;
+  fgs1_pack_validate_prefix(a0: number, a1: number): number;
+  fgs1_pack_validate(a0: number): number;
+  fb_meta_validate(a0: number): number;
+  fb_defs_validate(a0: number): number;
+  rx_begin(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+    a7: number,
+    a8: number,
+    a9: number,
+    a10: number,
+    a11: number,
+  ): number;
+  rx_push_key(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+  ): number;
+  rx_push_text(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+  ): number;
+  rx_push_ptr(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+    a7: number,
+    a8: number,
+    a9: number,
+    a10: number,
+  ): number;
+  rx_push_viewport(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+  ): number;
+  rx_push_intent(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+  ): number;
+  theme_preset_encode(a0: number): number;
+  theme_validate_staging(a0: number): number;
+  rx_push_midi(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+    a7: number,
+    a8: number,
+  ): number;
+  set_stage_b_parent(a0: number): number;
+  set_catalog_count(a0: number): number;
+  set_import_surface(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+  ): number;
+  clear_import_prev(a0: number): number;
+  rx_push_surface_state(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+    a7: number,
+    a8: number,
+    a9: number,
+    a10: number,
+  ): number;
+  rx_push_executor(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+  ): number;
+  rx_push_executor64(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+  ): number;
+  rx_push_app_catalog(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+    a7: number,
+    a8: number,
+    a9: number,
+    a10: number,
+  ): number;
+  rx_push_launch_req(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+  ): number;
+  rx_push_gpu(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+  ): number;
+  rx_finish(a0: number): number;
+  tx_limit_kind(): number;
+  tx_limit_need(): number;
+  tx_limit_cap(): number;
+  live_assets(): number;
+  prepared_assets(): number;
+  asset_limit(): number;
+  command_limit(): number;
+  tx_prepare(a0: number): number;
+  tx_discard(): number;
+  tx_scene_ptr(): number;
+  tx_commit(): number;
+  tx_process(a0: number): number;
+  prep_create_count(): number;
+  prep_create_handle(a0: number): number;
+  prep_create_w(a0: number): number;
+  prep_create_h(a0: number): number;
+  surf_slot_gen(a0: number): number;
+  vec_paper_rgba8(a0: number): number;
+  vec_pen_rgba8(a0: number, a1: number): number;
+  vec_to_svg(a0: number, a1: number, a2: number): number;
+  vec_to_rgba(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+  ): number;
+  pool_clear_out_rgba(a0: number, a1: number, a2: number): number;
+  pool_rasterize_batch(a0: number, a1: number, a2: number, a3: number): number;
+  pool_rasterize_rgba(a0: number, a1: number, a2: number): number;
 }
 
 export interface ChipExports {
-  "memory": WebAssembly.Memory;
-  "parallel"(a0: number): void;
-  "stage_links"(a0: number): number;
-  "stage"(a0: number): number;
-  "mail_ptr"(): number;
-  "mail_words"(): number;
-  "lanes"(): number;
-  "publish"(): number;
-  "protected_frames"(): number;
-  "read_trace"(a0: number, a1: number): number;
-  "trace_ptr"(): number;
-  "pcm_ptr"(): number;
-  "midi"(a0: number): void;
-  "typing"(a0: number, a1: number, a2: number): void;
-  "idle"(): number;
-  "voice_load"(a0: number): number;
-  "pull"(a0: number): void;
-  "work"(): number;
-  "midi_at"(a0: number, a1: number): void;
-  "typing_at"(a0: number, a1: number, a2: number, a3: number): void;
-  "pull_at"(a0: number, a1: number): void;
+  memory: WebAssembly.Memory;
+  parallel(a0: number): void;
+  stage_links(a0: number): number;
+  stage(a0: number): number;
+  mail_ptr(): number;
+  mail_words(): number;
+  lanes(): number;
+  publish(): number;
+  protected_frames(): number;
+  read_trace(a0: number, a1: number): number;
+  trace_ptr(): number;
+  pcm_ptr(): number;
+  midi(a0: number): void;
+  typing(a0: number, a1: number, a2: number): void;
+  idle(): number;
+  voice_load(a0: number): number;
+  pull(a0: number): void;
+  work(): number;
+  midi_at(a0: number, a1: number): void;
+  typing_at(a0: number, a1: number, a2: number, a3: number): void;
+  pull_at(a0: number, a1: number): void;
 }
 
 export interface SessionExports {
-  "memory": WebAssembly.Memory;
-  "view_tag"(): number;
-  "view_data"(a0: number): number;
-  "packet_ptr"(): number;
-  "packet_length"(): number;
-  "view_receive"(a0: number): number;
-  "digest_ptr"(): number;
-  "digest_length"(): number;
-  "command_length"(): number;
-  "minor"(): number;
-  "encode"(a0: number, a1: number, a2: bigint, a3: bigint, a4: number, a5: number, a6: number, a7: number): void;
-  "view_width"(): number;
-  "view_height"(): number;
-  "view_density"(): number;
-  "view_image"(): number;
-  "decode"(a0: number): number;
-  "view_propose"(a0: number, a1: number): number;
-  "input"(a0: bigint, a1: number, a2: number, a3: number, a4: number, a5: number): number;
-  "kind"(): number;
-  "status"(): number;
-  "view_sending"(): number;
-  "player"(): number;
-  "sequence"(): bigint;
-  "view_receipt"(): bigint;
-  "tick"(): bigint;
-  "action"(): number;
-  "argument"(): number;
-  "subject"(): number;
-  "revision"(): number;
-  "begin"(a0: number, a1: number): void;
-  "key"(a0: number, a1: number, a2: number, a3: number): void;
-  "pointer"(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number): void;
-  "forecast"(a0: number, a1: number): number;
-  "forecast_length"(): number;
-  "datagram_ptr"(a0: number): number;
-  "snapshot"(a0: bigint): bigint;
-  "state_ptr"(): number;
-  "state_length"(): number;
-  "feedback_ptr"(): number;
-  "feedback_length"(): number;
-  "voice_begin"(a0: number): number;
-  "voice_encode"(a0: number): number;
-  "voice_ptr"(): number;
-  "voice_decode"(): number;
-  "audio_ptr"(): number;
-  "audio_count"(): number;
-  "audio_rate"(): number;
-  "visitor"(): void;
-  "state_tag"(): number;
-  "play_start"(a0: bigint, a1: bigint): void;
-  "play_step"(a0: bigint): number;
-  "play_reply"(a0: bigint): number;
-  "play_body"(a0: number): number;
-  "play_edge"(): bigint;
-  "play_snapshots"(): bigint;
-  "play_mounts"(): number;
+  memory: WebAssembly.Memory;
+  view_tag(): number;
+  view_data(a0: number): number;
+  packet_ptr(): number;
+  packet_length(): number;
+  view_receive(a0: number): number;
+  digest_ptr(): number;
+  digest_length(): number;
+  command_length(): number;
+  minor(): number;
+  encode(
+    a0: number,
+    a1: number,
+    a2: bigint,
+    a3: bigint,
+    a4: number,
+    a5: number,
+    a6: number,
+    a7: number,
+  ): void;
+  view_width(): number;
+  view_height(): number;
+  view_density(): number;
+  view_image(): number;
+  decode(a0: number): number;
+  view_propose(a0: number, a1: number): number;
+  input(
+    a0: bigint,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+  ): number;
+  kind(): number;
+  status(): number;
+  view_sending(): number;
+  player(): number;
+  sequence(): bigint;
+  view_receipt(): bigint;
+  tick(): bigint;
+  action(): number;
+  argument(): number;
+  subject(): number;
+  revision(): number;
+  begin(a0: number, a1: number): void;
+  key(a0: number, a1: number, a2: number, a3: number): void;
+  pointer(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+  ): void;
+  forecast(a0: number, a1: number): number;
+  forecast_length(): number;
+  datagram_ptr(a0: number): number;
+  snapshot(a0: bigint): bigint;
+  state_ptr(): number;
+  state_length(): number;
+  feedback_ptr(): number;
+  feedback_length(): number;
+  voice_begin(a0: number): number;
+  voice_encode(a0: number): number;
+  voice_ptr(): number;
+  voice_decode(): number;
+  audio_ptr(): number;
+  audio_count(): number;
+  audio_rate(): number;
+  visitor(): void;
+  state_tag(): number;
+  play_start(a0: bigint, a1: bigint): void;
+  play_step(a0: bigint): number;
+  play_reply(a0: bigint): number;
+  play_body(a0: number): number;
+  play_edge(): bigint;
+  play_snapshots(): bigint;
+  play_mounts(): number;
 }
 
 export interface FieldsExports {
-  "memory": WebAssembly.Memory;
-  "_initialize"(): void;
-  "compile_field"(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number, a6: number, a7: number): number;
-  "compile_mesh"(a0: number, a1: number, a2: number): number;
-  "malloc"(a0: number): number;
+  memory: WebAssembly.Memory;
+  _initialize(): void;
+  compile_field(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+    a7: number,
+  ): number;
+  compile_mesh(a0: number, a1: number, a2: number): number;
+  malloc(a0: number): number;
 }
 
 export interface GuestExports {
-  "memory": WebAssembly.Memory;
-  "fe_wasm_growable"(): number;
-  "fe_wasm_configure"(a0: number, a1: number): number;
-  "fe_wasm_tick_in_ptr"(): number;
-  "fe_wasm_tick_in_cap"(): number;
-  "fe_wasm_cmd_buf_ptr"(): number;
-  "fe_wasm_cmd_buf_cap"(): number;
-  "fe_wasm_init"(): number;
-  "fe_wasm_tick"(a0: number): number;
-  "fe_wasm_checkpoint"(): number;
+  memory: WebAssembly.Memory;
+  fe_wasm_growable(): number;
+  fe_wasm_configure(a0: number, a1: number): number;
+  fe_wasm_tick_in_ptr(): number;
+  fe_wasm_tick_in_cap(): number;
+  fe_wasm_cmd_buf_ptr(): number;
+  fe_wasm_cmd_buf_cap(): number;
+  fe_wasm_init(): number;
+  fe_wasm_tick(a0: number): number;
+  fe_wasm_checkpoint(): number;
 }

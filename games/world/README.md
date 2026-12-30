@@ -84,14 +84,14 @@ For a persistent development room, run the same native server as above
 with a stable project directory and a separate data directory per room.
 Set the following in the server and Hub development environments.
 
-| Odin authority | Hub | Value |
-| --- | --- | --- |
-| COMPUTER_ROOM_ID | WORLD_LOCAL_PORT or WORLD_LOFT_PORT | Run one authority per map with ID `workshop` or `loft`. Give Hub the matching printed loopback port. Workshop supplies the shared build. |
-| COMPUTER_PUBLIC_ORIGIN | | Exact HTTPS origin of the local World site including port |
-| COMPUTER_QUIC_BIND | WORLD_QUIC_HOST | Leave both unset for local testing. For a private network, set both to the authority machine's reachable IPv4 address. |
-| COMPUTER_ROOM_SECRET | WORLD_LOCAL_SECRET | Same private random value for both servers and Hub, at least 32 characters |
-| COMPUTER_GUEST_SEATS | | Number of connections available to the website, including signed-in editors. Set equal to `--players` for an entirely web-accessible room. |
-| | WORLD_WORKSHOP_OWNER_DID or WORLD_LOFT_OWNER_DID | The intended owner's account ID, shown after sign-in on World |
+| Odin authority         | Hub                                              | Value                                                                                                                                      |
+| ---------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| COMPUTER_ROOM_ID       | WORLD_LOCAL_PORT or WORLD_LOFT_PORT              | Run one authority per map with ID `workshop` or `loft`. Give Hub the matching printed loopback port. Workshop supplies the shared build.   |
+| COMPUTER_PUBLIC_ORIGIN |                                                  | Exact HTTPS origin of the local World site including port                                                                                  |
+| COMPUTER_QUIC_BIND     | WORLD_QUIC_HOST                                  | Leave both unset for local testing. For a private network, set both to the authority machine's reachable IPv4 address.                     |
+| COMPUTER_ROOM_SECRET   | WORLD_LOCAL_SECRET                               | Same private random value for both servers and Hub, at least 32 characters                                                                 |
+| COMPUTER_GUEST_SEATS   |                                                  | Number of connections available to the website, including signed-in editors. Set equal to `--players` for an entirely web-accessible room. |
+|                        | WORLD_WORKSHOP_OWNER_DID or WORLD_LOFT_OWNER_DID | The intended owner's account ID, shown after sign-in on World                                                                              |
 
 The operator configures the initial owner of each room. Signing in first
 does not claim a room. Missing or changed owner configuration disables

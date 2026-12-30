@@ -1,7 +1,9 @@
 import type { Bytes } from "./protocol.ts";
 type Entry = [number, GPUBindingResource];
 type Pipeline = GPUComputePipeline | GPURenderPipeline;
-type Variants = (descriptor: GPURenderPipelineDescriptor) => Promise<GPURenderPipeline[]>;
+type Variants = (
+  descriptor: GPURenderPipelineDescriptor,
+) => Promise<GPURenderPipeline[]>;
 // WebGPU bindings for the same per-view shader as presenter/optics.rs.
 export async function createOptics(
   device: GPUDevice,
@@ -38,7 +40,10 @@ export async function createOptics(
           {
             format: "rgba16float",
             blend: {
-              color: { srcFactor: "src-alpha", dstFactor: flags & 8 ? "one" : "one-minus-src-alpha" },
+              color: {
+                srcFactor: "src-alpha",
+                dstFactor: flags & 8 ? "one" : "one-minus-src-alpha",
+              },
               alpha: { srcFactor: "zero", dstFactor: "one" },
             },
           },
@@ -46,30 +51,56 @@ export async function createOptics(
       },
     }),
   );
-  const [meter, adapt, resolve, resolveDepth, reduceDepth, resolveColor, nearestDepth, linear, ...blended] =
-    await Promise.all([
-      compute("meter"),
-      compute("adapt"),
-      outputPass("resolve"),
-      outputPass("resolveDepth"),
-      outputPass("reduceDepth", "rgba16float"),
-      outputPass("resolveColor", "rgba16float"),
-      device.createRenderPipelineAsync({
-        layout: "auto",
-        vertex: { module, entryPoint: "triangle" },
-        fragment: { module, entryPoint: "nearestDepth", targets: [] },
-        depthStencil: { format: "depth32float", depthWriteEnabled: true, depthCompare: "always" },
-      }),
-      meshVariants({
-        ...mesh,
-        fragment: { module, entryPoint: "linearWorld", targets: [{ format: "rgba16float" }] },
-      }),
-      ...blends,
-    ]);
-  const filter = device.createSampler({ minFilter: "linear", magFilter: "linear" });
+  const [
+    meter,
+    adapt,
+    resolve,
+    resolveDepth,
+    reduceDepth,
+    resolveColor,
+    nearestDepth,
+    linear,
+    ...blended
+  ] = await Promise.all([
+    compute("meter"),
+    compute("adapt"),
+    outputPass("resolve"),
+    outputPass("resolveDepth"),
+    outputPass("reduceDepth", "rgba16float"),
+    outputPass("resolveColor", "rgba16float"),
+    device.createRenderPipelineAsync({
+      layout: "auto",
+      vertex: { module, entryPoint: "triangle" },
+      fragment: { module, entryPoint: "nearestDepth", targets: [] },
+      depthStencil: {
+        format: "depth32float",
+        depthWriteEnabled: true,
+        depthCompare: "always",
+      },
+    }),
+    meshVariants({
+      ...mesh,
+      fragment: {
+        module,
+        entryPoint: "linearWorld",
+        targets: [{ format: "rgba16float" }],
+      },
+    }),
+    ...blends,
+  ]);
+  const filter = device.createSampler({
+    minFilter: "linear",
+    magFilter: "linear",
+  });
   function createEye() {
-    const params = device.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const state = device.createBuffer({ size: 144, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    const params = device.createBuffer({
+      size: 80,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    const state = device.createBuffer({
+      size: 144,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
     const previous = new Uint8Array(16);
     const group = (pipeline: Pipeline, entries: Entry[]) =>
       device.createBindGroup({
@@ -87,7 +118,9 @@ export async function createOptics(
     let previousInput: GPUTexture | null,
       previousDepth: GPUTextureView | null | undefined,
       previousColorSamples: GPUTextureView | null;
-    let reduced: GPUTexture | null, reducedView: GPUTextureView | null, reduceGroup: GPUBindGroup | null;
+    let reduced: GPUTexture | null,
+      reducedView: GPUTextureView | null,
+      reduceGroup: GPUBindGroup | null;
     let nearest: GPUTexture | null,
       nearestView: GPUTextureView | null,
       nearestGroup: GPUBindGroup | null,
@@ -105,7 +138,8 @@ export async function createOptics(
         scene = device.createTexture({
           size: [w, h],
           format: "rgba16float",
-          usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+          usage:
+            GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
         });
         view = scene.createView();
         measure = group(meter, [[0, view], history, settings]);
@@ -117,7 +151,9 @@ export async function createOptics(
         reduced = reducedView = reduceGroup = null;
       }
       if (previousColorSamples !== colorSamples) {
-        colorResolveGroup = colorSamples ? group(resolveColor, [[9, colorSamples]]) : null;
+        colorResolveGroup = colorSamples
+          ? group(resolveColor, [[9, colorSamples]])
+          : null;
         previousColorSamples = colorSamples;
       }
       if (previousInput !== input || previousDepth !== depth) {
@@ -128,7 +164,9 @@ export async function createOptics(
             nearest = device.createTexture({
               size: [w, h],
               format: "depth32float",
-              usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+              usage:
+                GPUTextureUsage.RENDER_ATTACHMENT |
+                GPUTextureUsage.TEXTURE_BINDING,
             });
             nearestView = nearest.createView();
             nearestGroup = group(nearestDepth, [[8, depth]]);
@@ -147,12 +185,18 @@ export async function createOptics(
             reduced = device.createTexture({
               size: [Math.ceil(w / 2), Math.ceil(h / 2)],
               format: "rgba16float",
-              usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+              usage:
+                GPUTextureUsage.RENDER_ATTACHMENT |
+                GPUTextureUsage.TEXTURE_BINDING,
             });
             reducedView = reduced.createView();
           }
           if (previousDepth !== depth)
-            reduceGroup = group(reduceDepth, [[0, view], settings, [6, nearestView ?? depth]]);
+            reduceGroup = group(reduceDepth, [
+              [0, view],
+              settings,
+              [6, nearestView ?? depth],
+            ]);
           entries.push([6, nearestView ?? depth], [7, reducedView!]);
         }
         output = group(pipeline, entries);
@@ -161,8 +205,13 @@ export async function createOptics(
       }
       return view;
     }
-    function finish(encoder: GPUCommandEncoder, target: GPUTextureView, root: Bytes) {
-      if (colorResolveGroup) draw(encoder, view, resolveColor, colorResolveGroup);
+    function finish(
+      encoder: GPUCommandEncoder,
+      target: GPUTextureView,
+      root: Bytes,
+    ) {
+      if (colorResolveGroup)
+        draw(encoder, view, resolveColor, colorResolveGroup);
       // Compute slots are keyed by the first 12 and 16 bytes respectively.
       let same = 0;
       while (same < 16 && previous[same] === root[same]) same++;
@@ -173,7 +222,10 @@ export async function createOptics(
         const pass = encoder.beginComputePass();
         pass.setPipeline(meter);
         pass.setBindGroup(0, measure);
-        pass.dispatchWorkgroups(Math.ceil(scene.width / 64), Math.ceil(scene.height / 64));
+        pass.dispatchWorkgroups(
+          Math.ceil(scene.width / 64),
+          Math.ceil(scene.height / 64),
+        );
         pass.end();
       }
       if (root[2] && same < 16) {
@@ -208,7 +260,14 @@ export async function createOptics(
       inputs: GPUBindGroup,
     ) {
       const pass = encoder.beginRenderPass({
-        colorAttachments: [{ view: target, loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 1] }],
+        colorAttachments: [
+          {
+            view: target,
+            loadOp: "clear",
+            storeOp: "store",
+            clearValue: [0, 0, 0, 1],
+          },
+        ],
       });
       pass.setPipeline(program);
       pass.setBindGroup(0, inputs);

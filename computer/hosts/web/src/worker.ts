@@ -1,6 +1,16 @@
 import { Projection } from "./projection.ts";
 import type { join } from "./session.ts";
-import type { Bytes, Frame, HostEvent, Lease, Machine, Reader, Request, Response, Tick } from "./protocol.ts";
+import type {
+  Bytes,
+  Frame,
+  HostEvent,
+  Lease,
+  Machine,
+  Reader,
+  Request,
+  Response,
+  Tick,
+} from "./protocol.ts";
 
 declare const self: DedicatedWorkerGlobalScope;
 function reply(message: Response, transfers: Transferable[] = []) {
@@ -45,9 +55,11 @@ function readRange(request: XMLHttpRequest) {
 function mediaReader(cart: URL): Reader {
   const checked = new Set<string>();
   return (name, offset, count, total) => {
-    if (name !== "game.pack" && !/^[a-f0-9]{64}\.fbrom$/.test(name)) throw new Error("bad media filename");
+    if (name !== "game.pack" && !/^[a-f0-9]{64}\.fbrom$/.test(name))
+      throw new Error("bad media filename");
     const url = new URL(name, cart);
-    if (url.origin !== self.location.origin) throw new Error("foreign media origin");
+    if (url.origin !== self.location.origin)
+      throw new Error("foreign media origin");
     if (!checked.has(name)) {
       const head = new XMLHttpRequest();
       head.open("HEAD", url, false);
@@ -70,7 +82,8 @@ function mediaReader(cart: URL): Reader {
     if (
       request.status !== 206 ||
       request.responseURL !== url.href ||
-      request.getResponseHeader("Content-Range") !== "bytes " + range + "/" + total
+      request.getResponseHeader("Content-Range") !==
+        "bytes " + range + "/" + total
     )
       throw new Error("incorrect cartridge media range");
     return new Uint8Array(request.response);
@@ -97,10 +110,14 @@ function followMount(target: Machine, url: URL, sha: string) {
   async function poll() {
     if (machine !== target) return;
     try {
-      const res = await fetch(url, { cache: "no-store", headers: { "If-None-Match": '"' + sha + '"' } });
+      const res = await fetch(url, {
+        cache: "no-store",
+        headers: { "If-None-Match": '"' + sha + '"' },
+      });
       if (res.status !== 304) {
         const tag = res.headers.get("ETag") || "";
-        if (!res.ok || !/^"[0-9a-f]{64}"$/.test(tag)) throw new Error("invalid live pack response");
+        if (!res.ok || !/^"[0-9a-f]{64}"$/.test(tag))
+          throw new Error("invalid live pack response");
         const len = Number(res.headers.get("Content-Length"));
         if (!Number.isSafeInteger(len) || len <= 0 || len > MAX_FB_DATA_BYTES)
           throw new Error("invalid live pack length");
@@ -110,7 +127,10 @@ function followMount(target: Machine, url: URL, sha: string) {
         sha = tag.slice(1, -1);
       }
     } catch (err) {
-      console.warn("Live mount unavailable", err instanceof Error ? err.message : String(err));
+      console.warn(
+        "Live mount unavailable",
+        err instanceof Error ? err.message : String(err),
+      );
       setTimeout(poll, 5000);
       return;
     }
@@ -139,11 +159,13 @@ function collectTransfers(res: Frame) {
   }
   if (res.swFrame) add(res.swFrame.rgba);
   if (res.surfaceUploads) {
-    for (let i = 0; i < res.surfaceUploads.length; i++) add(res.surfaceUploads[i].rgba);
+    for (let i = 0; i < res.surfaceUploads.length; i++)
+      add(res.surfaceUploads[i].rgba);
   }
   for (const cmd of res.clip ?? []) add(cmd.bytes);
   if (res.rgbaUploads) {
-    for (let i = 0; i < res.rgbaUploads.length; i++) add(res.rgbaUploads[i].rgba);
+    for (let i = 0; i < res.rgbaUploads.length; i++)
+      add(res.rgbaUploads[i].rgba);
   }
   if (res.indexedUploads) {
     for (let i = 0; i < res.indexedUploads.length; i++) {
@@ -152,7 +174,8 @@ function collectTransfers(res: Frame) {
     }
   }
   if (res.audioChunks) {
-    for (let i = 0; i < res.audioChunks.length; i++) add(res.audioChunks[i].samples);
+    for (let i = 0; i < res.audioChunks.length; i++)
+      add(res.audioChunks[i].samples);
   }
   if (res.intents) {
     for (let i = 0; i < res.intents.length; i++) add(res.intents[i].svg);
@@ -199,7 +222,8 @@ function openSurface(base: string, id: string) {
       const v = new DataView(data);
       const w = v.getUint32(0, true),
         h = v.getUint32(4, true);
-      if (!w || !h || w > 1280 || h > 800 || v.getUint32(8, true)) throw Error("invalid extent");
+      if (!w || !h || w > 1280 || h > 800 || v.getUint32(8, true))
+        throw Error("invalid extent");
       frame = await inflateImage(new Uint8Array(data, 12), w, h);
       receiving = false;
     } catch (err) {
@@ -212,7 +236,11 @@ function openSurface(base: string, id: string) {
       for (const e of events) {
         if (e.type === "viewport") size = e;
         if (e.type === "ptr" && size && width) {
-          batch.push({ ...e, x: (e.x * width) / size.w, y: (e.y * height) / size.h });
+          batch.push({
+            ...e,
+            x: (e.x * width) / size.w,
+            y: (e.y * height) / size.h,
+          });
         } else if (["key", "text", "viewport"].includes(e.type)) batch.push(e);
       }
       if (socket.readyState === WebSocket.OPEN) {
@@ -243,10 +271,18 @@ let revocationSeq = 0;
 let frameSeq = 0;
 let hasDSP = false;
 let isCamera = false;
-let outputsBento=false, receivesBento=false, sentRevision=0, savedDocument=0;
-let savePatch = false, nextCheckpoint = 0;
+let outputsBento = false,
+  receivesBento = false,
+  sentRevision = 0,
+  savedDocument = 0;
+let savePatch = false,
+  nextCheckpoint = 0;
 let savedControls: number[] | undefined;
-let pendingPrepare: { frameSeq: number; softwareFallback: boolean; dpr: number } | null = null;
+let pendingPrepare: {
+  frameSeq: number;
+  softwareFallback: boolean;
+  dpr: number;
+} | null = null;
 
 function tagMatches(data: Lease) {
   return (
@@ -267,7 +303,8 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
       frameSeq = 0;
       pendingPrepare = null;
 
-      const assetBase = data.assetBase || new URL("./", self.location.href).href;
+      const assetBase =
+        data.assetBase || new URL("./", self.location.href).href;
       let manifest = data.manifest || null;
       if (!manifest) {
         let manifestRel = "boot.json";
@@ -277,7 +314,9 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           }
           manifestRel = "boot.json?cart=" + encodeURIComponent(data.cartParam);
         }
-        manifest = await (await fetchChecked(new URL(manifestRel, assetBase))).json();
+        manifest = await (
+          await fetchChecked(new URL(manifestRel, assetBase))
+        ).json();
       }
       if (
         !manifest ||
@@ -297,7 +336,9 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
         fetchBytes(new URL("host_bios.wasm", assetBase)),
         fetchBytes(new URL("host_validator.wasm", assetBase)),
         fetchBytes(new URL(manifest.cart_path, assetBase)),
-        manifest.index_sha256 === undefined ? null : fetchBytes(new URL("game.index", assetBase)),
+        manifest.index_sha256 === undefined
+          ? null
+          : fetchBytes(new URL("game.index", assetBase)),
       ];
       let liveUrl: URL | null = null;
       if (manifest.pack_path) {
@@ -318,61 +359,109 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
 
       const apps = manifest.apps ?? [];
       hasDSP = !!data.dsp;
-      outputsBento=!!data.bentoOutput;
-      receivesBento=!!data.bentoInput;
-      sentRevision=0; savedDocument=0;
+      outputsBento = !!data.bentoOutput;
+      receivesBento = !!data.bentoInput;
+      sentRevision = 0;
+      savedDocument = 0;
       isCamera = manifest.cart_path === "apps/camera.wasm";
       const stageBParent = Boolean(data.stageBParent) && apps.length > 0;
       const patchUrl =
-        data.watchPatch && !data.invite && !data.hostedRoom && manifest.index_sha256 && new URL("game.patch", assetBase);
+        data.watchPatch &&
+        !data.invite &&
+        !data.hostedRoom &&
+        manifest.index_sha256 &&
+        new URL("game.patch", assetBase);
       const patch = patchUrl ? await fetchBytes(patchUrl) : null;
       const [bios, validator, cart, index, pack] = await Promise.all(fetches);
-      const screen = !data.manifest && data.hasWebGpu && manifest.cart_path==="game.wasm" && manifest.projection;
-      const url=import.meta.env.DEV ? "./session.ts" : "./session.js";
+      const screen =
+        !data.manifest &&
+        data.hasWebGpu &&
+        manifest.cart_path === "game.wasm" &&
+        manifest.projection;
+      const url = import.meta.env.DEV ? "./session.ts" : "./session.js";
       if (data.invite || data.hostedRoom) {
-        if (stageBParent || manifest.cart_path !== "game.wasm") throw Error("Expected the game client");
+        if (stageBParent || manifest.cart_path !== "game.wasm")
+          throw Error("Expected the game client");
         // Session imports await their Wasm codec. Register the worker handler
         // synchronously so a newly spawned pane never drops its power message.
-        const {join}:typeof import("./session.ts")=await import(/* @vite-ignore */ url);
-        shared = await join(data.invite || "", manifest.release_sha256 ?? manifest.cart_sha256, data.hostedRoom, data.reservation);
+        const { join }: typeof import("./session.ts") = await import(
+          /* @vite-ignore */ url
+        );
+        shared = await join(
+          data.invite || "",
+          manifest.release_sha256 ?? manifest.cart_sha256,
+          data.hostedRoom,
+          data.reservation,
+        );
         manifest.options_kv3 = shared.options;
         if (shared.room) manifest.start_map = shared.room;
       }
-      projection=undefined;
+      projection = undefined;
       if (screen) {
-        if (screen.cart_path!=="stitch.wasm") throw Error("Invalid desktop cartridge");
-        const {sessionCore}:typeof import("./session.ts")=await import(/* @vite-ignore */ url);
-        const {gpuFeatures,textureEdge,storageBytes,deviceProfile}=data;
-        projection=new Projection(shared?.core ?? sessionCore(), shared, screen, bios, validator,
-          {gpuFeatures,textureEdge,storageBytes,deviceProfile},()=>fetchBytes(new URL("stitch.wasm",assetBase)));
+        if (screen.cart_path !== "stitch.wasm")
+          throw Error("Invalid desktop cartridge");
+        const { sessionCore }: typeof import("./session.ts") = await import(
+          /* @vite-ignore */ url
+        );
+        const { gpuFeatures, textureEdge, storageBytes, deviceProfile } = data;
+        projection = new Projection(
+          shared?.core ?? sessionCore(),
+          shared,
+          screen,
+          bios,
+          validator,
+          { gpuFeatures, textureEdge, storageBytes, deviceProfile },
+          () => fetchBytes(new URL("stitch.wasm", assetBase)),
+        );
       }
       // The main thread owns origin storage. A game, joined session or a
       // remote execution grant never restores a private desktop record.
-      savePatch=!!data.localProfile && !data.moveGrant && !shared && (stageBParent || hasDSP || !!data.imagePanel || outputsBento);
-      const state=savePatch ? data.panelState : undefined;
-      const mounts = shared ? { document: shared.document, preview: shared.preview } : {};
-      machine = await boot({ bios, validator, cart, index, patch, pack: pack || null, ...mounts }, manifest, {
-        resume: state ? {slab:state,nextTick:0} : undefined,
-        readMedia: mediaReader(new URL(manifest.cart_path, assetBase)),
-        onPost: (rgba, evt) => {
-          reply({ post: true, evt, rgba: rgba.buffer, session, instanceId, revocationSeq }, [rgba.buffer]);
+      savePatch =
+        !!data.localProfile &&
+        !data.moveGrant &&
+        !shared &&
+        (stageBParent || hasDSP || !!data.imagePanel || outputsBento);
+      const state = savePatch ? data.panelState : undefined;
+      const mounts = shared
+        ? { document: shared.document, preview: shared.preview }
+        : {};
+      machine = await boot(
+        { bios, validator, cart, index, patch, pack: pack || null, ...mounts },
+        manifest,
+        {
+          resume: state ? { slab: state, nextTick: 0 } : undefined,
+          readMedia: mediaReader(new URL(manifest.cart_path, assetBase)),
+          onPost: (rgba, evt) => {
+            reply(
+              {
+                post: true,
+                evt,
+                rgba: rgba.buffer,
+                session,
+                instanceId,
+                revocationSeq,
+              },
+              [rgba.buffer],
+            );
+          },
+          slowBoot: Boolean(data.slowBoot),
+          delayMs: data.delayMs,
+          hasWebGpu: Boolean(data.hasWebGpu),
+          gpuFeatures: data.gpuFeatures,
+          textureEdge: data.textureEdge,
+          storageBytes: data.storageBytes,
+          deviceProfile: data.deviceProfile,
+          useP3: Boolean(data.useP3),
+          dispW: data.dispW,
+          dispH: data.dispH,
+          stageBParent,
+          catalogCount: apps.length,
+          workstation: !!projection,
+          grantedAuthority:
+            shared || projection ? 8 | 4 : data.grantedAuthority,
+          initialThemeBytes: data.initialThemeBytes ?? undefined,
         },
-        slowBoot: Boolean(data.slowBoot),
-        delayMs: data.delayMs,
-        hasWebGpu: Boolean(data.hasWebGpu),
-        gpuFeatures: data.gpuFeatures,
-        textureEdge: data.textureEdge,
-        storageBytes: data.storageBytes,
-        deviceProfile: data.deviceProfile,
-        useP3: Boolean(data.useP3),
-        dispW: data.dispW,
-        dispH: data.dispH,
-        stageBParent,
-        catalogCount: apps.length,
-        workstation: !!projection,
-        grantedAuthority: shared || projection ? 8 | 4 : data.grantedAuthority,
-        initialThemeBytes: data.initialThemeBytes ?? undefined,
-      });
+      );
 
       if (data.moveGrant && !stageBParent && !pack && !patch && !data.surface) {
         const { scanout, executors } = data.moveGrant;
@@ -392,41 +481,57 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           manifest,
           base: assetBase,
           targets: executors,
-          restore: (resume) => boot({ bios, validator, cart, index }, manifest, { ...options, resume }),
+          restore: (resume) =>
+            boot({ bios, validator, cart, index }, manifest, {
+              ...options,
+              resume,
+            }),
           receiver: async () =>
             boot(
-              { bios, validator, cart: await fetchBytes(new URL(scanout.cart_path, assetBase)) },
+              {
+                bios,
+                validator,
+                cart: await fetchBytes(new URL(scanout.cart_path, assetBase)),
+              },
               scanout,
               options,
             ),
         });
       }
       if (data.surface) surface = openSurface(assetBase, data.surface);
-      if (patchUrl && patch) setTimeout(watchPatch, 500, machine, patchUrl, await sha256Hex(patch));
-      if (liveUrl && !stageBParent) followMount(machine, liveUrl, manifest.pack_sha256!);
+      if (patchUrl && patch)
+        setTimeout(watchPatch, 500, machine, patchUrl, await sha256Hex(patch));
+      if (liveUrl && !stageBParent)
+        followMount(machine, liveUrl, manifest.pack_sha256!);
       const earshot = shared?.earshot;
-      reply({
-        ready: true,
-        processorData: hasDSP ? machine.dspData : undefined,
-        processor: hasDSP && machine.dsp ? await WebAssembly.compile(machine.dsp) : undefined,
-        earshot,
-        session,
-        instanceId,
-        revocationSeq,
-        steps: machine.steps,
-        reads: machine.reads,
-        dtUnits: machine.dtUnits,
-        maxFileBytes: machine.maxFileBytes,
-        basePath: machine.basePath,
-        useRxRing: machine.useRxRing,
-        provFeatures: machine.provFeatures,
-        provCoproc: machine.provCoproc,
-        gpuPrograms: machine.gpuPrograms,
-        meshSources: receivesBento ? machine.meshSources() : undefined,
-        stageBParent,
-        apps: stageBParent ? apps : [],
-        placement: stageBParent ? manifest.placement : null,
-      }, earshot ? [earshot.port] : []);
+      reply(
+        {
+          ready: true,
+          processorData: hasDSP ? machine.dspData : undefined,
+          processor:
+            hasDSP && machine.dsp
+              ? await WebAssembly.compile(machine.dsp)
+              : undefined,
+          earshot,
+          session,
+          instanceId,
+          revocationSeq,
+          steps: machine.steps,
+          reads: machine.reads,
+          dtUnits: machine.dtUnits,
+          maxFileBytes: machine.maxFileBytes,
+          basePath: machine.basePath,
+          useRxRing: machine.useRxRing,
+          provFeatures: machine.provFeatures,
+          provCoproc: machine.provCoproc,
+          gpuPrograms: machine.gpuPrograms,
+          meshSources: receivesBento ? machine.meshSources() : undefined,
+          stageBParent,
+          apps: stageBParent ? apps : [],
+          placement: stageBParent ? manifest.placement : null,
+        },
+        earshot ? [earshot.port] : [],
+      );
       return;
     }
 
@@ -438,7 +543,12 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
       if (!tagMatches(data)) return;
       const [token, handle, epoch, u, v, kind] = data.pick;
       const pin = machine?.pickInput(u, v, kind) ?? 0;
-      reply({ session, instanceId, revocationSeq, picked: [token, handle, epoch, pin] });
+      reply({
+        session,
+        instanceId,
+        revocationSeq,
+        picked: [token, handle, epoch, pin],
+      });
       return;
     }
 
@@ -460,7 +570,8 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
 
     if (data.move) {
       if (!tagMatches(data)) return;
-      if (pendingPrepare || !execution) throw Error("move outside committed boundary");
+      if (pendingPrepare || !execution)
+        throw Error("move outside committed boundary");
       const moved = await execution.move(data.move.to);
       machine = execution.machine;
       reply({ moved, session, instanceId, revocationSeq });
@@ -488,30 +599,49 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           if (trip) reply({ trip, session, instanceId, revocationSeq });
         }
         let checkpoint: Uint8Array<ArrayBuffer> | undefined;
-        const controls = hasDSP ? Array.from({length:5}, (_,i)=>machine!.pickInput(0x31505344,i,1)) : undefined;
+        const controls = hasDSP
+          ? Array.from({ length: 5 }, (_, i) =>
+              machine!.pickInput(0x31505344, i, 1),
+            )
+          : undefined;
         // An idle instrument may park before the next periodic checkpoint.
-        const changed = controls?.some((word,i)=>word!==savedControls?.[i]);
-        const bentoRevision=outputsBento ? machine!.pickInput(0x31544e42,0,1) : 0;
+        const changed = controls?.some(
+          (word, i) => word !== savedControls?.[i],
+        );
+        const bentoRevision = outputsBento
+          ? machine!.pickInput(0x31544e42, 0, 1)
+          : 0;
         // A scratch buffer or preference edit is saved without sending shader code.
-        const documentRevision=savePatch && outputsBento ? machine!.pickInput(0x31544e42,2,1) : 0;
-        if ((bentoRevision && bentoRevision!==sentRevision) || (documentRevision && documentRevision!==savedDocument) ||
-            (savePatch && (changed || performance.now()>=nextCheckpoint)) ||
-            (changed && controls && (controls[0]! & 0x80000000))) {
-          checkpoint=machine.checkpoint() ?? undefined;
-          if (checkpoint) {savedControls=controls; savedDocument=documentRevision; if(bentoRevision) sentRevision=bentoRevision;}
-          nextCheckpoint=performance.now()+500;
+        const documentRevision =
+          savePatch && outputsBento ? machine!.pickInput(0x31544e42, 2, 1) : 0;
+        if (
+          (bentoRevision && bentoRevision !== sentRevision) ||
+          (documentRevision && documentRevision !== savedDocument) ||
+          (savePatch && (changed || performance.now() >= nextCheckpoint)) ||
+          (changed && controls && controls[0]! & 0x80000000)
+        ) {
+          checkpoint = machine.checkpoint() ?? undefined;
+          if (checkpoint) {
+            savedControls = controls;
+            savedDocument = documentRevision;
+            if (bentoRevision) sentRevision = bentoRevision;
+          }
+          nextCheckpoint = performance.now() + 500;
         }
         const projected = await projection?.step(res);
         const transfers = collectTransfers(res);
         if (projected) transfers.push(...collectTransfers(projected.frame));
         reply(
           {
-            frame: res, projected,
+            frame: res,
+            projected,
             checkpoint,
             bentoRevision,
-            programId: receivesBento ? machine!.pickInput(0x31544e42,1,1) || 1 : undefined,
+            programId: receivesBento
+              ? machine!.pickInput(0x31544e42, 1, 1) || 1
+              : undefined,
             controls,
-            camera:isCamera && !!machine!.pickInput(0x31444956,0,1),
+            camera: isCamera && !!machine!.pickInput(0x31444956, 0, 1),
             replaying: shared?.replaying ?? false,
             entityTicks: shared?.entityTicks,
             session,
@@ -550,12 +680,21 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           if (u.clearPrev) {
             machine.clearImportPrev(u.port);
           } else {
-            machine.setImportSurface(u.port, u.handle, u.epoch, u.w, u.h, u.present, u.rgba);
+            machine.setImportSurface(
+              u.port,
+              u.handle,
+              u.epoch,
+              u.w,
+              u.h,
+              u.present,
+              u.rgba,
+            );
           }
         }
       }
       projection?.route(data.tick);
-      if (execution?.remote) data.tick.scanout = await execution.scanout(data.tick);
+      if (execution?.remote)
+        data.tick.scanout = await execution.scanout(data.tick);
       if (surface) data.tick.scanout = surface.poll(data.tick.events || []);
       if (shared) {
         // Avoid two additional messages per frame when input is already buffered.
@@ -565,14 +704,27 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           waiting("room");
         }, 100);
         try {
-          data.tick.events = await shared.input(data.tick.events || [], machine.dtUnits);
+          data.tick.events = await shared.input(
+            data.tick.events || [],
+            machine.dtUnits,
+          );
         } finally {
           clearTimeout(timer);
           if (stalled) waiting("guest");
         }
         for (const event of data.tick.events)
-          if (event.type === "vfs_mount" && event.path === "mnt/net/presence" && event.bytes)
-            reply({ present: event.bytes, names: shared.names, session, instanceId, revocationSeq });
+          if (
+            event.type === "vfs_mount" &&
+            event.path === "mnt/net/presence" &&
+            event.bytes
+          )
+            reply({
+              present: event.bytes,
+              names: shared.names,
+              session,
+              instanceId,
+              revocationSeq,
+            });
       }
       const prep = machine.tickPrepare(data.tick);
       if (prep.idle) {

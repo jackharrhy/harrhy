@@ -4,9 +4,15 @@ declare const currentTime: number;
 declare abstract class AudioWorkletProcessor {
   readonly port: MessagePort;
 }
-declare function registerProcessor(name: string, processor: typeof FbHostAudioSink | typeof Speech): void;
-type Message = ChipMessage | {type:"ring"; buffer?:SharedArrayBuffer}
-  | { type: "reset" } | { type: "pcm"; samples: Float32Array; channels: number };
+declare function registerProcessor(
+  name: string,
+  processor: typeof FbHostAudioSink | typeof Speech,
+): void;
+type Message =
+  | ChipMessage
+  | { type: "ring"; buffer?: SharedArrayBuffer }
+  | { type: "reset" }
+  | { type: "pcm"; samples: Float32Array; channels: number };
 /*
  * audio-worklet.js - stereo 48 kHz sink for the shared mixer and legacy PCM
  *
@@ -15,8 +21,8 @@ type Message = ChipMessage | {type:"ring"; buffer?:SharedArrayBuffer}
  * and linearly resamples 48000 Hz to AudioContext sampleRate (e.g. 44.1 / 48 kHz).
  */
 class FbHostAudioSink extends AudioWorkletProcessor {
-  local=new AudioChip();
-  ring?:AudioRing;
+  local = new AudioChip();
+  ring?: AudioRing;
 
   cap = 8192;
   mask = this.cap - 1;
@@ -39,13 +45,22 @@ class FbHostAudioSink extends AudioWorkletProcessor {
     this.port.onmessage = (ev: MessageEvent<Message>) => {
       const msg = ev.data;
       if (!msg) return;
-      if(msg.type==="ring"){this.ring=msg.buffer?new AudioRing(msg.buffer):undefined;return}
-      if(msg.type==="chip" || msg.type==="patch"){
-        if(!this.local.install(msg)) this.port.postMessage({type:"rejected"});
-        return
+      if (msg.type === "ring") {
+        this.ring = msg.buffer ? new AudioRing(msg.buffer) : undefined;
+        return;
       }
-      if(msg.type==="midi" || msg.type==="typing" || msg.type==="monitor"){
-        this.local.control(msg,this.port,{},true);return
+      if (msg.type === "chip" || msg.type === "patch") {
+        if (!this.local.install(msg))
+          this.port.postMessage({ type: "rejected" });
+        return;
+      }
+      if (
+        msg.type === "midi" ||
+        msg.type === "typing" ||
+        msg.type === "monitor"
+      ) {
+        this.local.control(msg, this.port, {}, true);
+        return;
       }
       if (msg.type === "reset") {
         this.rd = 0;
@@ -98,23 +113,34 @@ class FbHostAudioSink extends AudioWorkletProcessor {
     if (!out || out.length === 0) return true;
     const outL = out[0];
     const outR = out.length > 1 ? out[1] : null;
-    this.mixPCM(outL,outR);
-    if(this.ring) {this.ring.mix(outL,outR);return true}
-    const dsp=this.local.chip, pcm=this.local.samples;
-    if(dsp && pcm) {
-      for(let start=0;start<outL.length;start+=128) {
-        const count=Math.min(128,outL.length-start);
+    this.mixPCM(outL, outR);
+    if (this.ring) {
+      this.ring.mix(outL, outR);
+      return true;
+    }
+    const dsp = this.local.chip,
+      pcm = this.local.samples;
+    if (dsp && pcm) {
+      for (let start = 0; start < outL.length; start += 128) {
+        const count = Math.min(128, outL.length - start);
         dsp.pull_at(count, currentTime * 1000 + (start - count) / 48);
-        for(let j=0;j<count;j++) {
-          outL[start+j]=Math.max(-1,Math.min(1,outL[start+j]+pcm[2*j]));
-          if(outR) outR[start+j]=Math.max(-1,Math.min(1,outR[start+j]+pcm[2*j+1]));
+        for (let j = 0; j < count; j++) {
+          outL[start + j] = Math.max(
+            -1,
+            Math.min(1, outL[start + j] + pcm[2 * j]),
+          );
+          if (outR)
+            outR[start + j] = Math.max(
+              -1,
+              Math.min(1, outR[start + j] + pcm[2 * j + 1]),
+            );
         }
       }
     }
     return true;
   }
 
-  mixPCM(outL:Float32Array,outR:Float32Array|null) {
+  mixPCM(outL: Float32Array, outR: Float32Array | null) {
     const len = outL.length;
 
     if (this.buffering) {
@@ -135,8 +161,10 @@ class FbHostAudioSink extends AudioWorkletProcessor {
         const idx0 = this.rd;
         const idx1 = (this.rd + 1) & this.mask;
         const f = this.phase;
-        this.lastL = this.ringL[idx0] + (this.ringL[idx1] - this.ringL[idx0]) * f;
-        this.lastR = this.ringR[idx0] + (this.ringR[idx1] - this.ringR[idx0]) * f;
+        this.lastL =
+          this.ringL[idx0] + (this.ringL[idx1] - this.ringL[idx0]) * f;
+        this.lastR =
+          this.ringR[idx0] + (this.ringR[idx1] - this.ringR[idx0]) * f;
         outL[i] = this.lastL;
         if (outR) outR[i] = this.lastR;
 
@@ -187,7 +215,9 @@ class Speech extends AudioWorkletProcessor {
     for (const value of channel) {
       this.sum += value;
       if (++this.count !== 3) continue;
-      this.frame[this.cursor++] = Math.round(32767 * Math.max(-1, Math.min(1, this.sum / 3)));
+      this.frame[this.cursor++] = Math.round(
+        32767 * Math.max(-1, Math.min(1, this.sum / 3)),
+      );
       this.sum = this.count = 0;
       if (this.cursor === this.frame.length) {
         this.port.postMessage(this.frame.buffer, [this.frame.buffer]);

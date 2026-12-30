@@ -28,12 +28,12 @@ Each connected part names a file in [data/materials](../data/materials).
 Edit the finish and rebake World to change every instance. Rerun the OBJ
 importer only when changing the mesh or the assignment of finishes to parts.
 
-| Example | Recipe | Surface detail |
-| --- | --- | --- |
-| [Worktop](../data/materials/worktop.fmat) | `wood_grain` | Fibres along the local U axis, growth rings and rubbed areas |
-| [Chair](../data/materials/canvas_teal.fmat) | `woven_cloth` | Warp, weft and fading |
-| [Drawers](../data/materials/cabinet_steel.fmat) | `painted_steel` | Scuffs and exposed metal |
-| [CRT](../data/materials/aged_ivory.fmat) | `moulded_plastic` | Fine stipple and polish |
+| Example                                         | Recipe            | Surface detail                                               |
+| ----------------------------------------------- | ----------------- | ------------------------------------------------------------ |
+| [Worktop](../data/materials/worktop.fmat)       | `wood_grain`      | Fibres along the local U axis, growth rings and rubbed areas |
+| [Chair](../data/materials/canvas_teal.fmat)     | `woven_cloth`     | Warp, weft and fading                                        |
+| [Drawers](../data/materials/cabinet_steel.fmat) | `painted_steel`   | Scuffs and exposed metal                                     |
+| [CRT](../data/materials/aged_ivory.fmat)        | `moulded_plastic` | Fine stipple and polish                                      |
 
 `detail.uv_scale` increases the frequency of the pattern. The importer uses
 one UV unit per model metre before placement scale. It projects each face

@@ -57,7 +57,9 @@ try {
     "-o",
     exe,
   ]);
-  execFileSync(exe, [resolve(cart, "assets/workshop.fbr")], { stdio: "inherit" });
+  execFileSync(exe, [resolve(cart, "assets/workshop.fbr")], {
+    stdio: "inherit",
+  });
 } finally {
   rmSync(stage, { recursive: true, force: true });
 }

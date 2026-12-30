@@ -1,6 +1,11 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["test", "scripts", "../../tools/stitch-link/stage.ts", "vite.config.ts"],
+  "include": [
+    "test",
+    "scripts",
+    "../../tools/stitch-link/stage.ts",
+    "vite.config.ts"
+  ],
   "compilerOptions": {
     "types": ["@webgpu/types", "vite/client", "node"]
   }
