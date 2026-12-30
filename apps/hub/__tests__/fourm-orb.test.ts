@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readSessionFromRequest, sealAuthBounce } from "@harrhy/atproto";
 import { OrbValidationError } from "@harrhy/orbit";
+import { formatMediaSnippet } from "../src/client/fourm/lib/media.ts";
 import { checkCsrfOrigin, type HubEnv } from "../src/env.ts";
+import { postContent } from "../src/fourm/rendering.ts";
 import { getCookieDomain } from "../src/host-routing.ts";
 import { createFourmStore } from "../src/orbs/fourm/store/index.ts";
 import { createFourmRouter } from "../src/routers/fourm/index.ts";
@@ -1374,6 +1376,78 @@ describe("FourmOrb store", () => {
     await assert.rejects(
       () => store.invokeOrb("thread", { id: 999999 }, null),
       (err: unknown) => err instanceof OrbValidationError,
+    );
+  });
+
+  it("media picker snippets round-trip cleanly through BBCode, Markdown, and HTML postContent", () => {
+    const bbVideo = formatMediaSnippet(
+      "bbcode",
+      "video",
+      "/uploads/harrhy/7false.mp4",
+      "",
+      "7false.mp4",
+    );
+    assert.equal(bbVideo, "[video]/uploads/harrhy/7false.mp4[/video]");
+    const renderedBbVideo = postContent(bbVideo, "bbcode");
+    assert.match(
+      renderedBbVideo,
+      /<video controls src="\/uploads\/harrhy\/7false\.mp4"><\/video>/,
+    );
+    assert.ok(!renderedBbVideo.includes("&lt;video"));
+
+    const bbAudio = formatMediaSnippet(
+      "bbcode",
+      "audio",
+      "/uploads/harrhy/track.mp3",
+      "",
+      "track.mp3",
+    );
+    assert.equal(bbAudio, "[audio]/uploads/harrhy/track.mp3[/audio]");
+    assert.match(
+      postContent(bbAudio, "bbcode"),
+      /<audio controls src="\/uploads\/harrhy\/track\.mp3"><\/audio>/,
+    );
+
+    const bbImg = formatMediaSnippet(
+      "bbcode",
+      "img",
+      "/uploads/harrhy/pic.png",
+      "pic",
+      "pic.png",
+    );
+    assert.equal(bbImg, "[img]/uploads/harrhy/pic.png[/img]");
+    assert.match(
+      postContent(bbImg, "bbcode"),
+      /<img src="\/uploads\/harrhy\/pic\.png" alt="">/,
+    );
+
+    const mdImg = formatMediaSnippet(
+      "markdown",
+      "img",
+      "/uploads/harrhy/pic.png",
+      "my pic",
+      "pic.png",
+    );
+    assert.equal(mdImg, "![my pic](/uploads/harrhy/pic.png)");
+    assert.match(
+      postContent(mdImg, "markdown"),
+      /<img alt="my pic" src="\/uploads\/harrhy\/pic\.png">/,
+    );
+
+    const htmlVideo = formatMediaSnippet(
+      "html",
+      "video",
+      "/uploads/harrhy/7false.mp4",
+      "",
+      "7false.mp4",
+    );
+    assert.equal(
+      htmlVideo,
+      '<video controls src="/uploads/harrhy/7false.mp4"></video>',
+    );
+    assert.match(
+      postContent(htmlVideo, "html"),
+      /<video controls src="\/uploads\/harrhy\/7false\.mp4"><\/video>/,
     );
   });
 });

@@ -99,6 +99,7 @@ export function MediaPicker(
     <div
       class="media-picker"
       id={`media-picker-${handle.props.editor}`}
+      data-media-format={handle.props.format ?? "html"}
       data-state="idle"
     >
       <div class="media-picker-row">

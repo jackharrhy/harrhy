@@ -6,7 +6,7 @@ import { initTimeConversion } from "./lib/time.ts";
 import { initPushSubscription } from "./lib/push.ts";
 import { initChat } from "./lib/chat.ts";
 
-import { initMedia } from "./lib/media.ts";
+import { initMedia, syncAllMediaPickers } from "./lib/media.ts";
 import { initForum } from "./lib/forum.ts";
 
 // Initialize
@@ -18,7 +18,10 @@ initPushSubscription();
 initChat();
 initAdminBanner();
 initAdminRows();
-document.addEventListener("htmx:afterSwap", initAdminRows);
+document.addEventListener("htmx:afterSwap", () => {
+  initAdminRows();
+  syncAllMediaPickers();
+});
 
 // Server-rendered editor controls use delegated native events, including fragments.
 document.addEventListener("change", (event) => {

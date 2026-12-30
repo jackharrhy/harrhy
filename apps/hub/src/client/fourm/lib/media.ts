@@ -186,47 +186,63 @@ function updateMediaButtons(textareaId: string): void {
   show(".media-btn-audio", isAud);
 }
 
+export function resolveMediaFormat(textareaId: string): string {
+  const ta = document.getElementById(textareaId);
+  const formSelect = ta
+    ?.closest("form")
+    ?.querySelector(
+      'select[name="content_format"]',
+    ) as HTMLSelectElement | null;
+  if (formSelect?.value) return formSelect.value;
+  const picker = document.getElementById("media-picker-" + textareaId);
+  const pickerFormat =
+    picker?.dataset.mediaFormat ||
+    (picker?.querySelector("[data-media-format]") as HTMLElement | null)
+      ?.dataset.mediaFormat;
+  if (pickerFormat) return pickerFormat;
+  return window["_mediaFormat"]?.[textareaId] || "html";
+}
+
+export function formatMediaSnippet(
+  fmt: string,
+  type: string,
+  path: string,
+  alt: string,
+  label: string,
+): string {
+  if (fmt === "bbcode") {
+    if (type === "img") return `[img]${path}[/img]`;
+    if (type === "linked-img") return `[url=${path}][img]${path}[/img][/url]`;
+    if (type === "video") return `[video]${path}[/video]`;
+    if (type === "audio") return `[audio]${path}[/audio]`;
+    return `[url=${path}]${label.trim() || "download"}[/url]`;
+  }
+  if (fmt === "markdown") {
+    if (type === "img") return `![${alt}](${path})`;
+    if (type === "linked-img") return `[![${alt}](${path})](${path})`;
+    if (type === "video") return `<video controls src="${path}"></video>`;
+    if (type === "audio") return `<audio controls src="${path}"></audio>`;
+    return `[${label.trim() || "download"}](${path})`;
+  }
+  if (type === "img") return `<img src="${path}" alt="${alt}" />`;
+  if (type === "linked-img")
+    return `<a href="${path}"><img src="${path}" alt="${alt}" /></a>`;
+  if (type === "video") return `<video controls src="${path}"></video>`;
+  if (type === "audio") return `<audio controls src="${path}"></audio>`;
+  return `<a href="${path}">download</a>`;
+}
+
 function insertMediaSnippet(textareaId: string, type: string): void {
   const sel = document.getElementById("media-select-" + textareaId);
   if (!(sel instanceof HTMLSelectElement)) return;
   const path = "/uploads/" + sel.value;
-  const alt = sel.options[sel.selectedIndex]?.dataset.alt || "";
-  const fmt = window["_mediaFormat"][textareaId] || "html";
-  let snippet = "";
+  const opt = sel.options[sel.selectedIndex];
+  const alt = opt?.dataset.alt || "";
+  const label = opt?.text || "";
+  const fmt = resolveMediaFormat(textareaId);
+  const snippet = formatMediaSnippet(fmt, type, path, alt, label);
 
-  if (fmt === "bbcode") {
-    if (type === "img") snippet = "[img]" + path + "[/img]";
-    else if (type === "linked-img")
-      snippet = "[url=" + path + "][img]" + path + "[/img][/url]";
-    else if (type === "video") snippet = "[video]" + path + "[/video]";
-    else if (type === "audio") snippet = "[audio]" + path + "[/audio]";
-    else
-      snippet =
-        "[url=" +
-        path +
-        "]" +
-        sel.options[sel.selectedIndex].text.trim() +
-        "[/url]";
-  } else {
-    if (type === "img")
-      snippet = '<img src="' + path + '" alt="' + alt + '" />';
-    else if (type === "linked-img")
-      snippet =
-        '<a href="' +
-        path +
-        '"><img src="' +
-        path +
-        '" alt="' +
-        alt +
-        '" /></a>';
-    else if (type === "video")
-      snippet = '<video controls src="' + path + '"></video>';
-    else if (type === "audio")
-      snippet = '<audio controls src="' + path + '"></audio>';
-    else snippet = '<a href="' + path + '">download</a>';
-  }
-
-  const cm = window["_cmEditors"][textareaId];
+  const cm = window["_cmEditors"]?.[textareaId];
   if (cm) {
     const pos = cm.state.selection.main.head;
     cm.dispatch({ changes: { from: pos, insert: snippet } });
@@ -242,11 +258,19 @@ function insertMediaSnippet(textareaId: string, type: string): void {
   ta.focus();
 }
 
-/** Puts the media helpers on window for inline handlers. */
+export function syncAllMediaPickers(): void {
+  for (const el of document.querySelectorAll("select[data-media-editor]")) {
+    const editorId = (el as HTMLElement).dataset.mediaEditor;
+    if (editorId) updateMediaButtons(editorId);
+  }
+}
+
+/** Puts the media helpers on window and initializes picker button visibility. */
 export function initMedia(): void {
   window["_mediaFormat"] = window["_mediaFormat"] || {};
   window["_cmEditors"] = window["_cmEditors"] || {};
   window.quickUploadMedia = quickUploadMedia;
   window.updateMediaButtons = updateMediaButtons;
   window.insertMediaSnippet = insertMediaSnippet;
+  syncAllMediaPickers();
 }
