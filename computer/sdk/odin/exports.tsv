@@ -37,6 +37,7 @@ public	computer:vector	sdk/odin/vector
 public	vendor:raylib	-
 private	computer:fgs	sdk/odin/fgs
 private	computer:actions	sdk/odin/actions
+private	computer:signal/packet	sdk/odin/signal/packet
 private	computer:signal/module	sdk/odin/signal/module
 private	computer:vector/faceplate	sdk/odin/vector/faceplate
 private	shared:documents	shared/documents

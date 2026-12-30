@@ -4,7 +4,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import assert from "node:assert/strict";
 // Evaluated in the test worker, with the real mixer and response port in scope.
-async function pump() {
+async function pump(version) {
+  if (version > 1) return;
   const dsp = chip.chip,
     args = new URL(location.href).searchParams;
   const n = Number(args.get("n")),
@@ -13,8 +14,14 @@ async function pump() {
   dsp.pull(128);
   for (let i = 0; i < n; i++)
     dsp.midi(0x500090 | ((36 + (i % 64)) << 8) | (i >> 6));
-  const samples = new Float32Array(256 * 64);
+  const samples = new Float32Array(256 * (64 + 4 * 16));
   let results = [];
+  const capture = (at) => {
+    for (let j = 0; j < 16; j++) {
+      dsp.pull(128);
+      samples.set(chip.samples, 256 * (at + j));
+    }
+  };
   for (let j = 0; j < warm; j++) {
     dsp.pull(128);
     if (j < 64) samples.set(chip.samples, 256 * j);
@@ -43,11 +50,25 @@ async function pump() {
       peak,
     ]);
   }
+  const active = dsp.voice_load(0);
+  capture(64); // Sustained notes after the measured batches.
+  const links = patch.links.slice();
+  if (links[72] !== 7 || links[73] !== 3) throw Error("Unexpected starter wire");
+  links[73] = 0;
+  patch = { ...patch, links };
+  if (!chip.install(patch)) throw Error("Rewire failed");
+  await configure(true);
+  capture(80);
+  for (let i = 0; i < n; i++)
+    dsp.midi(0x80 | ((36 + (i % 64)) << 8) | (i >> 6));
+  capture(96);
+  for (let i = 0; i < 32; i++) dsp.pull(128);
+  capture(112);
   port.postMessage({
     samples,
     results,
     lanes: dsp.lanes(),
-    active: dsp.voice_load(0),
+    active,
   });
 }
 

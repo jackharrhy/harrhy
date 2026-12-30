@@ -63,6 +63,7 @@ Chip :: struct {
     latest, pending, active, retired:^Schedule,
     last, offset:s.Stereo,
     transition:int,
+    needs_fade:bool,
     frames:u64,
 }
 
@@ -287,7 +288,10 @@ monitor :: proc(c:^Chip, port, epoch:u32, dst:[]u32) -> int {
 }
 
 render :: proc(c:^Chip,out:[]f32) {
-    changed:=false
+    // The web worker publishes with an empty pull while rebuilding its
+    // mailbox. Consume the transition only when we emit its first sample.
+    changed:=c.needs_fade
+    defer c.needs_fade=changed
     if intrinsics.atomic_load(&c.retired)==nil {
         if p:=intrinsics.atomic_exchange(&c.pending,nil); p!=nil {
             old:=c.active

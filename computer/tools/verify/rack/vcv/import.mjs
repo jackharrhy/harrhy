@@ -87,7 +87,7 @@ paint :: proc(b:v.Canvas) {
 }
 `)
   const path=p=>relative(dir+"/dsp",p)
-  writeFileSync(dir+"/dsp/kernel.odin",`package processor_dsp
+  writeFileSync(dir+"/dsp/kernel.odin",`package ${id}_dsp
 import s "${path("sdk/odin/signal")}"
 import v "${path("tools/verify/rack/vcv/voices")}"
 

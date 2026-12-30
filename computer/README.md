@@ -76,6 +76,9 @@ node tools/verify/rack/browser.mjs target/desktop/play --vcv --matched
 env COMPUTER_AUDIO_LANES=3 odin run tools/verify/rack/native -o:speed -vet -strict-style -out:target/rack/bench -extra-linker-flags:"-fuse-ld=/usr/bin/ld -L$PWD/target/migration/wasm/lib -Wl,-rpath,$PWD/target/migration/wasm/lib"
 ```
 
+For linked cartridge experiments, see the [native execution study](tools/verify/rack/README.md)
+for the matched benchmarks, ring tests and trust boundary.
+
 ## Game contract
 
 Pass a project directory with game.fproj, program/game.kv3, Odin sources

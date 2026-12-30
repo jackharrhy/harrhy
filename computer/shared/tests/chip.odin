@@ -29,3 +29,16 @@ invalid_pcm :: proc(t:^testing.T) {
     want:=[3]s.Stereo{{0,0.25},{-0.5,0},{}}
     testing.expect(t,actual==want && output==want)
 }
+
+@(test)
+publish_without_pcm :: proc(t:^testing.T) {
+    c:=chip.Chip{last={0.25,-0.25}}
+    defer chip.destroy(&c)
+    c.pending=new(chip.Schedule)
+    chip.render(&c,nil)
+    chip.render(&c,nil)
+    first:[2]f32
+    chip.render(&c,first[:])
+    testing.expect(t,first==[2]f32{0.25,-0.25})
+    testing.expect(t,c.transition==s.FADE-1 && !c.needs_fade)
+}

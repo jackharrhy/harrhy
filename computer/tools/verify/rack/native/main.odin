@@ -3,6 +3,7 @@ package main
 
 import "core:encoding/json"
 import "core:fmt"
+import "core:math"
 import "../../../../core/wasm/edge"
 import "core:os"
 import "core:slice"
@@ -22,23 +23,56 @@ read :: proc(path:string) -> []byte {
 main :: proc() {
     edge.LogOff()
     g:Graph
-    err:=json.unmarshal(read("target/rack/matched/graph.json"),&g,.JSON)
+    raw:=read("target/rack/matched/graph.json")
+    defer delete(raw)
+    err:=json.unmarshal(raw,&g,.JSON)
+    defer delete(g.nodes)
+    defer delete(g.links)
     assert(err==nil && len(g.nodes)==150 && len(g.links)==88)
     pool:processors.Pool
-    defer processors.destroy(&pool)
+    defer {
+        for port,src in pool.sources {if port<15 {delete(src.code)}}
+        processors.destroy(&pool)
+    }
     for i in 0..<15 {
         dir:="carts/oscilloscope" if i==4 else fmt.tprintf("target/rack/generated/rack_%d",i)
         data:=read(fmt.tprintf("%s/dsp.wasm",dir))
         m,why:=assets.scan(data,.Compile)
-        assert(why=="")
+        assert(why=="" && m.imports==0 && m.data_at==0)
         pool.sources[u32(i)]={g.nodes[10*i+1],m.maximum if m.max_present else 65536,data}
     }
+    profile:="production"
+    if len(os.args)>1 {profile=os.args[1]}
+    fmt.println("profile",profile,"lanes",os.get_env("COMPUTER_AUDIO_LANES",context.temp_allocator))
+    loader:=processors.loader(&pool)
+    switch profile {
+    case "linked","control":
+        for _,src in pool.sources {
+            if _,ok:=trusted[assets.digest(src.code)];!ok {panic("rebuild the trusted benchmark")}
+        }
+        if profile=="linked" {
+            loader={uintptr(&pool),linked_open,linked_process,linked_close}
+        } else {
+            prepare_images(&pool,3,true,false)
+        }
+    case "production":
+    case "bridges": bridges(&pool,g); return
+    case "o1","o2","o3","host":
+        prepare_images(&pool,3 if profile=="host" else i32(profile[1]-'0'),profile!="host",true)
+    case: panic("unknown profile")
+    }
+    if len(os.args)>2 {
+        assert(os.args[2]=="paced" || os.args[2]=="buffered")
+        paced(g,loader,64,os.args[2]=="paced")
+        paced(g,loader,256,os.args[2]=="paced")
+        return
+    }
     for args in ([3][2]int{{64,1},{256,1},{64,4}}) {
-        measure(&pool,g,args.x,args.y)
+        measure(&pool,g,args.x,args.y,loader)
     }
 }
 
-measure :: proc(pool:^processors.Pool,g:Graph,count,layers:int) {
+measure :: proc(pool:^processors.Pool,g:Graph,count,layers:int,loader:chip.Loader) {
     lanes:workers.Realtime
     c:chip.Chip
     defer chip.destroy(&c)
@@ -62,28 +96,20 @@ measure :: proc(pool:^processors.Pool,g:Graph,count,layers:int) {
             append(&links,chip.Cable{x.src+shift,x.output,x.dst+shift,x.input})
         }
     }
-    ok:=chip.bake(&c,nodes[:],links[:],processors.loader(pool))
+    ok:=chip.bake(&c,nodes[:],links[:],loader)
     assert(ok)
     c.voices.offline=true
     pcm:[256]f32
     chip.render(&c,pcm[:])
     for i in 0..<count { chip.midi(&c,0x500090 | u32(36+i%64)<<8 | u32(i>>6)) }
-    samples:[64*256]f32
+    samples:[128*256]f32
     for i in 0..<256 {
         pcm={}
         chip.render(&c,pcm[:])
         if i<64 { copy(samples[256*i:],pcm[:]) }
     }
     assert(c.voices.count==count)
-    data:=read(fmt.tprintf("target/rack/matched/c3.%d.%d.224.bin",count,layers))
-    assert(len(data)==size_of(samples))
-    diff,peak:f32
-    for x,i in slice.reinterpret([]f32,data) {
-        diff=max(diff,abs(samples[i]-x))
-        peak=max(peak,abs(samples[i]))
-    }
-    fmt.println("notes",count,"layers",layers,"max PCM delta",diff,"peak",peak)
-    assert(peak>0 && diff<0.00001, "native patch diverged from browser PCM")
+    fmt.println("notes",count,"layers",layers)
     for _ in 0..<3 {
         times:[224]i64
         late:=0
@@ -95,6 +121,40 @@ measure :: proc(pool:^processors.Pool,g:Graph,count,layers:int) {
             if t>1_000_000_000*128/48000 { late+=1 }
         }
         slice.sort(times[:])
-        fmt.println("p50_us",times[112]/1000,"p99_us",times[221]/1000,"late",late)
+        fmt.println("lanes",max(c.voices.lanes,1),"p50_us",times[112]/1000,"p99_us",times[221]/1000,"late",late)
     }
+    // Match the four post-measurement windows in matched.mjs.
+    for stage in 0..<4 {
+        if stage==1 {
+            assert(links[18].src==7 && links[18].output==3)
+            links[18].output=0
+            assert(chip.bake(&c,nodes[:],links[:],loader))
+        }
+        if stage==2 {
+            for i in 0..<count { chip.midi(&c,0x80 | u32(36+i%64)<<8 | u32(i>>6)) }
+        }
+        if stage==3 {
+            for _ in 0..<32 {pcm={}; chip.render(&c,pcm[:])}
+        }
+        for j in 0..<16 {
+            pcm={}
+            chip.render(&c,pcm[:])
+            copy(samples[256*(64+16*stage+j):],pcm[:])
+        }
+    }
+    data:=read(fmt.tprintf("target/rack/matched/c3.%d.%d.224.bin",count,layers))
+    defer delete(data)
+    assert(len(data)==size_of(samples),"refresh Chrome samples with --matched")
+    diff:[5]f32
+    peak:f32
+    for x,i in slice.reinterpret([]f32,data) {
+        stage:=max(0,1+(i/(256*16))-4)
+        delta:=abs(samples[i]-x)
+        assert(!math.is_nan(delta) && !math.is_inf(delta))
+        diff[stage]=max(diff[stage],delta)
+        peak=max(peak,abs(samples[i]))
+    }
+    fmt.println("PCM attack, held, rewired, release, tail",diff,"peak",peak)
+    assert(peak>0)
+    for d in diff {assert(d<0.00001, "native patch diverged from browser PCM")}
 }
