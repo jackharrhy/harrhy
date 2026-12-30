@@ -1,0 +1,369 @@
+// fbag format:schema version:1
+{
+	format = "board_wire"
+	version = 1
+	root = "ServerWsMsg"
+	types = {
+		WireFault = {
+			enum = ["intact", "cut", "short_high"]
+		}
+		LaneFault = {
+			enum = ["intact", "cut_low", "short_high"]
+		}
+		InspectorTab = {
+			enum = ["faults", "chips", "internals", "packets", "kv3"]
+		}
+		TraceSegment = {
+			fields = {
+				layer = { type = "WireLayer" required = true }
+				points = { type = "array<vec2>" required = true }
+			}
+		}
+		PeripheralMount = {
+			tag = "kind"
+			variants = {
+				crt_monitor = {
+					chip_id = { type = "string" required = true }
+					style = { type = "DisplayStyle" required = true }
+					powered = { type = "bool" required = true }
+				}
+				bench_speaker = {
+					chip_id = { type = "string" required = true }
+					powered = { type = "bool" required = true }
+				}
+				gamepad = {
+					chip_id = { type = "string" required = true }
+					plugged = { type = "bool" required = true }
+					powered = { type = "bool" required = true }
+				}
+				keyboard = {
+					chip_id = { type = "string" required = true }
+					plugged = { type = "bool" required = true }
+					powered = { type = "bool" required = true }
+				}
+			}
+		}
+		ChipSnap = {
+			fields = {
+				id = { type = "string" required = true }
+				kind = { type = "ChipKind" required = true }
+				label = { type = "string" required = true }
+				package = { type = "string" required = true }
+				pos_mm = { type = "vec2" required = true }
+				size_mm = { type = "vec2" required = true }
+				label_pos_mm = { type = "vec2" required = true }
+				color = { type = "color" required = true }
+				active = { type = "bool" required = true }
+				powered = { type = "bool" required = true }
+				plugged = { type = "bool" required = true }
+				pin_in = { type = "int" required = true }
+				pin_out = { type = "int" required = true }
+				fuel_used = { type = "int" required = true }
+				fuel_budget = { type = "int" required = true }
+				wasm_bytes = { type = "int" required = true }
+				rom_bytes = { type = "int" required = true }
+				jtag_state = { type = "int" required = true }
+				wasm_crc32 = { type = "int" required = true }
+				flash_count = { type = "int" required = true }
+				last_compile_us = { type = "int" required = true }
+				mem_bytes = { type = "int" required = true }
+				faulted = { type = "bool" required = true }
+				error = { type = "string" required = true }
+			}
+		}
+		WireSnap = {
+			fields = {
+				id = { type = "string" required = true }
+				label = { type = "string" required = true }
+				from_chip = { type = "string" required = true }
+				from_pin = { type = "int" required = true }
+				to_chip = { type = "string" required = true }
+				to_pin = { type = "int" required = true }
+				layer = { type = "WireLayer" required = true }
+				points = { type = "array<vec2>" required = true }
+				routed_segments = { type = "array<TraceSegment>" required = true }
+				vias = { type = "array<vec2>" required = true }
+				value = { type = "bool" required = true }
+				fault = { type = "WireFault" required = true }
+			}
+		}
+		LinkSnap = {
+			fields = {
+				id = { type = "string" required = true }
+				label = { type = "string" required = true }
+				from_chip = { type = "string" required = true }
+				from_port = { type = "int" required = true }
+				to_chip = { type = "string" required = true }
+				to_port = { type = "int" required = true }
+				width = { type = "int" required = true }
+				layer = { type = "LinkLayer" required = true }
+				points = { type = "array<vec2>" required = true }
+				routed_segments = { type = "array<TraceSegment>" required = true }
+				vias = { type = "array<vec2>" required = true }
+				lane_faults = { type = "array<LaneFault>" required = true }
+				rdy_cut = { type = "bool" required = true }
+				jolting = { type = "bool" required = true }
+				burst_packets = { type = "int" required = true }
+				burst_bytes = { type = "int" required = true }
+				total_packets = { type = "int" required = true }
+			}
+		}
+		PacketSnap = {
+			fields = {
+				frame = { type = "int" required = true }
+				link_id = { type = "string" required = true }
+				from = { type = "string" required = true }
+				to = { type = "string" required = true }
+				len = { type = "int" required = true }
+				corrupted = { type = "bool" required = true }
+				tag = { type = "string" required = true }
+				hex = { type = "string" required = true }
+			}
+		}
+		ProbeRegion = {
+			fields = {
+				name = { type = "string" required = true }
+				addr = { type = "int" required = true }
+				size = { type = "int" required = true }
+			}
+		}
+		ChipProbeView = {
+			fields = {
+				node_id = { type = "string" required = true }
+				chip_id = { type = "string" required = true }
+				kind = { type = "ChipKind" required = true }
+				label = { type = "string" required = true }
+				frame = { type = "int" required = true }
+				jtag_state = { type = "int" required = true }
+				wasm_bytes = { type = "int" required = true }
+				wasm_crc32 = { type = "int" required = true }
+				flash_count = { type = "int" required = true }
+				last_compile_us = { type = "int" required = true }
+				fuel_used = { type = "int" required = true }
+				fuel_budget = { type = "int" required = true }
+				pin_in = { type = "int" required = true }
+				pin_out = { type = "int" required = true }
+				tx_ring_ptr = { type = "int" required = true }
+				tx_ring_count = { type = "int" required = true }
+				tx_ring_used = { type = "int" required = true }
+				rx_ring_ptr = { type = "int" required = true }
+				rx_ring_count = { type = "int" required = true }
+				rx_ring_used = { type = "int" required = true }
+				ring_cap = { type = "int" required = true }
+				pin_in_ptr = { type = "int" required = true }
+				pin_out_ptr = { type = "int" required = true }
+				mem_total = { type = "int" required = true }
+				mem_addr = { type = "int" required = true }
+				mem_b64 = { type = "string" required = true }
+				overview_base = { type = "int" required = true }
+				overview_span = { type = "int" required = true }
+				overview_b64 = { type = "string" required = true }
+				regions = { type = "array<ProbeRegion>" required = true }
+				crt_palette_b64 = { type = "string" required = true }
+				dac_wave = { type = "array<int>" required = true }
+				can_poke = { type = "bool" required = true }
+				extra_status = { type = "string" required = true }
+			}
+		}
+		BoardSnap = {
+			fields = {
+				id = { type = "string" required = true }
+				name = { type = "string" required = true }
+				description = { type = "string" required = true }
+				size_mm = { type = "vec2" required = true }
+				mask_color = { type = "color" required = true }
+				frame = { type = "int" required = true }
+				total_fuel_used = { type = "int" required = true }
+				packets_this_frame = { type = "int" required = true }
+				has_crt = { type = "bool" required = true }
+				crt_width = { type = "int" required = true }
+				crt_height = { type = "int" required = true }
+				has_dac = { type = "bool" required = true }
+				has_pad = { type = "bool" required = true }
+				has_kbd = { type = "bool" required = true }
+				audio_level = { type = "float" required = true }
+				peripherals = { type = "array<PeripheralMount>" required = true }
+				chips = { type = "array<ChipSnap>" required = true }
+				wires = { type = "array<WireSnap>" required = true }
+				links = { type = "array<LinkSnap>" required = true }
+				recent_packets = { type = "array<PacketSnap>" required = true }
+			}
+		}
+		CordRuntimeView = {
+			fields = {
+				id = { type = "string" required = true }
+				label = { type = "string" required = true }
+				from_board = { type = "string" required = true }
+				from_jack = { type = "string" required = true }
+				to_board = { type = "string" required = true }
+				to_jack = { type = "string" required = true }
+				to_bus = { type = "string" required = true }
+				to_tap = { type = "int" required = true }
+				color = { type = "color" required = true }
+				slack = { type = "float" required = true }
+				mode = { type = "CordMode" required = true }
+				link_up = { type = "bool" required = true }
+				drop_pct = { type = "int" required = true }
+				delay_ms = { type = "int" required = true }
+				tx_frames = { type = "int" required = true }
+				rx_frames = { type = "int" required = true }
+				dropped_frames = { type = "int" required = true }
+				tx_recent = { type = "int" required = true }
+				rx_recent = { type = "int" required = true }
+			}
+		}
+		RackNodeView = {
+			fields = {
+				id = { type = "string" required = true }
+				label = { type = "string" required = true }
+				is_linux = { type = "bool" required = true }
+				is_temple = { type = "bool" required = true }
+				ip = { type = "string" required = true }
+				mac = { type = "string" required = true }
+				pos_mm = { type = "vec2" required = true }
+				yaw_deg = { type = "float" required = true }
+				fb_gen = { type = "int" required = true }
+				board = { type = "BoardSnap" required = true }
+			}
+		}
+		RackStateView = {
+			fields = {
+				preset_id = { type = "string" required = true }
+				is_rack = { type = "bool" required = true }
+				description = { type = "string" required = true }
+				status = { type = "string" required = true }
+				error = { type = "string" required = true }
+				boot_ms = { type = "int" required = true }
+				total_frames = { type = "int" required = true }
+				pcap_ready = { type = "bool" required = true }
+				pcap_frames = { type = "int" required = true }
+				kv3 = { type = "string" required = true }
+				rack_doc = { type = "RackDoc" required = true nullable = true }
+				nodes = { type = "array<RackNodeView>" required = true }
+				cords = { type = "array<CordRuntimeView>" required = true }
+				running = { type = "bool" required = true }
+				clock_scale = { type = "float" required = true }
+				tick_ms = { type = "float" required = true }
+				crt_kbps = { type = "float" required = true }
+			}
+		}
+		ServerWsMsg = {
+			tag = "type"
+			variants = {
+				state = {
+					room = { type = "string" required = true }
+					selected_node = { type = "string" required = true }
+					selected_tab = { type = "InspectorTab" required = true }
+					view = { type = "RackStateView" required = true }
+					panel_html = { type = "string" required = true nullable = true }
+				}
+				toast = {
+					ok = { type = "bool" required = true }
+					msg = { type = "string" required = true }
+				}
+				probe = {
+					data = { type = "ChipProbeView" required = true }
+				}
+			}
+		}
+		ClientWsCmd = {
+			tag = "op"
+			variants = {
+				select_tab = {
+					tab = { type = "InspectorTab" required = true }
+				}
+				select_node = {
+					node = { type = "string" required = true }
+				}
+				set_audio = {
+					enabled = { type = "bool" required = true }
+					codec = { type = "string" required = false }
+				}
+				set_peripheral_plugged = {
+					node = { type = "string" required = false }
+					chip_id = { type = "string" required = true }
+					plugged = { type = "bool" required = true }
+				}
+				load_preset = {
+					preset = { type = "string" required = true }
+				}
+				apply_kv3 = {
+					kv3 = { type = "string" required = true }
+				}
+				set_running = {
+					running = { type = "bool" required = true }
+				}
+				step_one = {}
+				reset = {}
+				set_clock_scale = {
+					scale = { type = "float" required = true }
+				}
+				jolt_all = {}
+				jolt_link = {
+					node = { type = "string" required = false }
+					link_id = { type = "string" required = true }
+				}
+				lane_fault = {
+					node = { type = "string" required = false }
+					link_id = { type = "string" required = true }
+					lane = { type = "int" required = true }
+					mode = { type = "int" required = true }
+				}
+				link_cycle = {
+					node = { type = "string" required = false }
+					link_id = { type = "string" required = true }
+				}
+				rdy_toggle = {
+					node = { type = "string" required = false }
+					link_id = { type = "string" required = true }
+				}
+				wire_cycle = {
+					node = { type = "string" required = false }
+					wire_id = { type = "string" required = true }
+				}
+				switch_toggle = {
+					node = { type = "string" required = false }
+					chip_id = { type = "string" required = true }
+				}
+				button_hold = {
+					node = { type = "string" required = false }
+					chip_id = { type = "string" required = true }
+					down = { type = "bool" required = true }
+				}
+				cord_cycle = {
+					cord_id = { type = "string" required = true }
+				}
+				cord_set = {
+					cord_id = { type = "string" required = true }
+					mode = { type = "CordMode" required = true }
+				}
+				repair_all = {}
+				tty = {
+					node = { type = "string" required = false }
+					text = { type = "string" required = true }
+				}
+				demo_mesh_ping = {}
+				demo_tcp_relay = {}
+				demo_arp_table = {
+					node = { type = "string" required = false }
+				}
+				probe_target = {
+					node = { type = "string" required = false }
+					chip_id = { type = "string" required = true }
+					mem_addr = { type = "int" required = true }
+				}
+				jtag_ctrl = {
+					node = { type = "string" required = false }
+					chip_id = { type = "string" required = true }
+					action = { type = "string" required = true }
+				}
+				jtag_poke = {
+					node = { type = "string" required = false }
+					chip_id = { type = "string" required = true }
+					addr = { type = "int" required = true }
+					hex = { type = "string" required = true }
+				}
+			}
+		}
+	}
+}

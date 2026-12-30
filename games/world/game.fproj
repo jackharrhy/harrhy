@@ -1,0 +1,9 @@
+// fbag format:project version:1
+{
+    id = "world"
+    name = "World"
+    default_mode = "sandbox"
+    tick_hz = 100
+    data_dir = "data"
+    modules = ["devices", "boards"]
+}

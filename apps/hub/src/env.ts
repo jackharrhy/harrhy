@@ -12,6 +12,9 @@ import type { HubOrbBindings } from "./orb-bindings.gen.ts";
 
 export interface HubEnv extends HubOrbBindings, HubBucketBindings {
   ASSETS: Fetcher;
+  WORLD_LOCAL_PORT?: string;
+  WORLD_LOFT_PORT?: string;
+  WORLD_LOCAL_SECRET?: string;
   NODE_ENV?: string;
   BASE_URL?: string;
   ORBIT_PDS_URL?: string;

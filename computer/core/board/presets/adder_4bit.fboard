@@ -1,0 +1,90 @@
+// fbag format:fboard version:1
+{
+	id = "adder_4bit"
+	name = "4-Bit Discrete Ripple-Carry Adder (74HC Series)"
+	description = "Pure headless discrete 7400-series CMOS ripple-carry adder (2x 74HC86 quad XOR, 2x 74HC08 quad AND, 1x 74HC32 quad OR in real 300-mil DIP-14 packages, plus 5x 100 nF ceramic bypass capacitors and 5x 330 Ohm LED current-limiting resistors; zero Wasm CPU). Flip switches A0..A3 and B0..B3, watch ripple carry propagate to LEDs S0..S3 + COUT, or cut any carry copper trace live."
+	size_mm = vec2(170.0, 120.0)
+	mask_color = color(0.08, 0.29, 0.19, 1.0)
+	chips = [
+		{ id = "a0" kind = "switch" label = "A0" package = "toggle" pos_mm = vec2(16.0, 22.0) size_mm = vec2(9.0, 9.0) initial = true }
+		{ id = "a1" kind = "switch" label = "A1" package = "toggle" pos_mm = vec2(16.0, 46.0) size_mm = vec2(9.0, 9.0) initial = false }
+		{ id = "a2" kind = "switch" label = "A2" package = "toggle" pos_mm = vec2(16.0, 70.0) size_mm = vec2(9.0, 9.0) initial = true }
+		{ id = "a3" kind = "switch" label = "A3" package = "toggle" pos_mm = vec2(16.0, 94.0) size_mm = vec2(9.0, 9.0) initial = false }
+		{ id = "b0" kind = "switch" label = "B0" package = "toggle" pos_mm = vec2(34.0, 22.0) size_mm = vec2(9.0, 9.0) initial = true }
+		{ id = "b1" kind = "switch" label = "B1" package = "toggle" pos_mm = vec2(34.0, 46.0) size_mm = vec2(9.0, 9.0) initial = true }
+		{ id = "b2" kind = "switch" label = "B2" package = "toggle" pos_mm = vec2(34.0, 70.0) size_mm = vec2(9.0, 9.0) initial = true }
+		{ id = "b3" kind = "switch" label = "B3" package = "toggle" pos_mm = vec2(34.0, 94.0) size_mm = vec2(9.0, 9.0) initial = false }
+
+		{ id = "u_xor0" kind = "quad_xor" label = "74HC86 #1" package = "dip14" pos_mm = vec2(66.0, 36.0) size_mm = vec2(19.0, 8.0) }
+		{ id = "u_xor1" kind = "quad_xor" label = "74HC86 #2" package = "dip14" pos_mm = vec2(66.0, 82.0) size_mm = vec2(19.0, 8.0) }
+		{ id = "u_and0" kind = "quad_and" label = "74HC08 #1" package = "dip14" pos_mm = vec2(96.0, 36.0) size_mm = vec2(19.0, 8.0) }
+		{ id = "u_and1" kind = "quad_and" label = "74HC08 #2" package = "dip14" pos_mm = vec2(96.0, 82.0) size_mm = vec2(19.0, 8.0) }
+		{ id = "u_or0"  kind = "quad_or"  label = "74HC32"    package = "dip14" pos_mm = vec2(124.0, 59.0) size_mm = vec2(19.0, 8.0) }
+
+		{ id = "c_byp1" kind = "passive" label = "100nF" package = "cap_0805" pos_mm = vec2(66.0, 20.0) size_mm = vec2(4.0, 2.5) }
+		{ id = "c_byp2" kind = "passive" label = "100nF" package = "cap_0805" pos_mm = vec2(66.0, 98.0) size_mm = vec2(4.0, 2.5) }
+		{ id = "c_byp3" kind = "passive" label = "100nF" package = "cap_0805" pos_mm = vec2(96.0, 20.0) size_mm = vec2(4.0, 2.5) }
+		{ id = "c_byp4" kind = "passive" label = "100nF" package = "cap_0805" pos_mm = vec2(96.0, 98.0) size_mm = vec2(4.0, 2.5) }
+		{ id = "c_byp5" kind = "passive" label = "100nF" package = "cap_0805" pos_mm = vec2(124.0, 44.0) size_mm = vec2(4.0, 2.5) }
+
+		{ id = "r_led0" kind = "passive" label = "330R" package = "res_0805" pos_mm = vec2(143.0, 20.0) size_mm = vec2(4.0, 2.5) }
+		{ id = "r_led1" kind = "passive" label = "330R" package = "res_0805" pos_mm = vec2(143.0, 39.0) size_mm = vec2(4.0, 2.5) }
+		{ id = "r_led2" kind = "passive" label = "330R" package = "res_0805" pos_mm = vec2(143.0, 59.0) size_mm = vec2(4.0, 2.5) }
+		{ id = "r_led3" kind = "passive" label = "330R" package = "res_0805" pos_mm = vec2(143.0, 78.0) size_mm = vec2(4.0, 2.5) }
+		{ id = "r_led4" kind = "passive" label = "330R" package = "res_0805" pos_mm = vec2(143.0, 98.0) size_mm = vec2(4.0, 2.5) }
+
+		{ id = "s0"   kind = "led" label = "S0"   package = "smd_led" pos_mm = vec2(156.0, 20.0) size_mm = vec2(7.0, 7.0) color = color(0.95, 0.90, 0.48, 1.0) }
+		{ id = "s1"   kind = "led" label = "S1"   package = "smd_led" pos_mm = vec2(156.0, 39.0) size_mm = vec2(7.0, 7.0) color = color(0.95, 0.90, 0.48, 1.0) }
+		{ id = "s2"   kind = "led" label = "S2"   package = "smd_led" pos_mm = vec2(156.0, 59.0) size_mm = vec2(7.0, 7.0) color = color(0.95, 0.90, 0.48, 1.0) }
+		{ id = "s3"   kind = "led" label = "S3"   package = "smd_led" pos_mm = vec2(156.0, 78.0) size_mm = vec2(7.0, 7.0) color = color(0.95, 0.90, 0.48, 1.0) }
+		{ id = "cout" kind = "led" label = "COUT" package = "smd_led" pos_mm = vec2(156.0, 98.0) size_mm = vec2(7.0, 7.0) color = color(1.0, 0.36, 0.10, 1.0) }
+	]
+	wires = [
+		{ id = "wa0_x" from_chip = "a0" from_pin = 0 to_chip = "u_xor0" to_pin = 0 }
+		{ id = "wb0_x" from_chip = "b0" from_pin = 0 to_chip = "u_xor0" to_pin = 1 }
+		{ id = "wa0_g" from_chip = "a0" from_pin = 0 to_chip = "u_and0" to_pin = 0 }
+		{ id = "wb0_g" from_chip = "b0" from_pin = 0 to_chip = "u_and0" to_pin = 1 }
+		{ id = "ws0" label = "SUM 0" from_chip = "u_xor0" from_pin = 0 to_chip = "s0" to_pin = 0 }
+
+		{ id = "wc0_x" label = "CARRY 0->1" from_chip = "u_and0" from_pin = 0 to_chip = "u_xor0" to_pin = 5 }
+		{ id = "wc0_g" label = "CARRY 0->1 AND" from_chip = "u_and0" from_pin = 0 to_chip = "u_and0" to_pin = 5 }
+
+		{ id = "wa1_x" from_chip = "a1" from_pin = 0 to_chip = "u_xor0" to_pin = 2 }
+		{ id = "wb1_x" from_chip = "b1" from_pin = 0 to_chip = "u_xor0" to_pin = 3 }
+		{ id = "wa1_g" from_chip = "a1" from_pin = 0 to_chip = "u_and0" to_pin = 2 }
+		{ id = "wb1_g" from_chip = "b1" from_pin = 0 to_chip = "u_and0" to_pin = 3 }
+		{ id = "wx1_b" from_chip = "u_xor0" from_pin = 1 to_chip = "u_xor0" to_pin = 4 }
+		{ id = "wx1_g" from_chip = "u_xor0" from_pin = 1 to_chip = "u_and0" to_pin = 4 }
+		{ id = "wg1a_o" from_chip = "u_and0" from_pin = 1 to_chip = "u_or0" to_pin = 0 }
+		{ id = "wg1b_o" from_chip = "u_and0" from_pin = 2 to_chip = "u_or0" to_pin = 1 }
+		{ id = "ws1" label = "SUM 1" from_chip = "u_xor0" from_pin = 2 to_chip = "s1" to_pin = 0 }
+
+		{ id = "wc1_x" label = "CARRY 1->2" from_chip = "u_or0" from_pin = 0 to_chip = "u_xor1" to_pin = 1 }
+		{ id = "wc1_g" label = "CARRY 1->2 AND" from_chip = "u_or0" from_pin = 0 to_chip = "u_and1" to_pin = 1 }
+
+		{ id = "wa2_x" from_chip = "a2" from_pin = 0 to_chip = "u_xor0" to_pin = 6 }
+		{ id = "wb2_x" from_chip = "b2" from_pin = 0 to_chip = "u_xor0" to_pin = 7 }
+		{ id = "wa2_g" from_chip = "a2" from_pin = 0 to_chip = "u_and0" to_pin = 6 }
+		{ id = "wb2_g" from_chip = "b2" from_pin = 0 to_chip = "u_and0" to_pin = 7 }
+		{ id = "wx2_b" from_chip = "u_xor0" from_pin = 3 to_chip = "u_xor1" to_pin = 0 }
+		{ id = "wx2_g" from_chip = "u_xor0" from_pin = 3 to_chip = "u_and1" to_pin = 0 }
+		{ id = "wg2a_o" from_chip = "u_and0" from_pin = 3 to_chip = "u_or0" to_pin = 2 }
+		{ id = "wg2b_o" from_chip = "u_and1" from_pin = 0 to_chip = "u_or0" to_pin = 3 }
+		{ id = "ws2" label = "SUM 2" from_chip = "u_xor1" from_pin = 0 to_chip = "s2" to_pin = 0 }
+
+		{ id = "wc2_x" label = "CARRY 2->3" from_chip = "u_or0" from_pin = 1 to_chip = "u_xor1" to_pin = 5 }
+		{ id = "wc2_g" label = "CARRY 2->3 AND" from_chip = "u_or0" from_pin = 1 to_chip = "u_and1" to_pin = 5 }
+
+		{ id = "wa3_x" from_chip = "a3" from_pin = 0 to_chip = "u_xor1" to_pin = 2 }
+		{ id = "wb3_x" from_chip = "b3" from_pin = 0 to_chip = "u_xor1" to_pin = 3 }
+		{ id = "wa3_g" from_chip = "a3" from_pin = 0 to_chip = "u_and1" to_pin = 2 }
+		{ id = "wb3_g" from_chip = "b3" from_pin = 0 to_chip = "u_and1" to_pin = 3 }
+		{ id = "wx3_b" from_chip = "u_xor1" from_pin = 1 to_chip = "u_xor1" to_pin = 4 }
+		{ id = "wx3_g" from_chip = "u_xor1" from_pin = 1 to_chip = "u_and1" to_pin = 4 }
+		{ id = "wg3a_o" from_chip = "u_and1" from_pin = 1 to_chip = "u_or0" to_pin = 4 }
+		{ id = "wg3b_o" from_chip = "u_and1" from_pin = 2 to_chip = "u_or0" to_pin = 5 }
+		{ id = "ws3" label = "SUM 3" from_chip = "u_xor1" from_pin = 2 to_chip = "s3" to_pin = 0 }
+		{ id = "wcout" label = "CARRY OUT" from_chip = "u_or0" from_pin = 2 to_chip = "cout" to_pin = 0 }
+	]
+	links = []
+}

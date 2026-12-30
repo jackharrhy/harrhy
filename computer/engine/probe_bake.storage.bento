@@ -1,0 +1,133 @@
+// GPU 3D Ambient Cube Irradiance Volume Baker (0 ms CPU, 0 readback).
+// Traces 24 Fibonacci sphere rays per probe through the stackless RAD_BVH, reads live
+// (direct + multi-bounce radiosity) * albedo from RAD_SCENE + RAD_FINAL, projects onto
+// 6 Ambient Cube faces (+X,-X,+Y,-Y,+Z,-Z), and packs RGBA16F directly into PROBE_STAGE_ID.
+// io.data0 = RAD_SCENE, io.data1 = RAD_FINAL, io.arguments = RAD_BVH.
+// args: (res_x, res_y, res_z, patch_count for resolve, -1 for start, -2 for resume)
+
+fn probeHash(p: u32) -> f32 {
+    let x = ((p * 747796405) + 2891336453) ^ (p >> 16);
+    return ((x & 0xFFFF) as f32) * (1.0 / 65536.0);
+}
+
+fn probeDir(r: u32, rot: f32) -> f32x3 {
+    let y = 1.0 - (((r as f32) + 0.5) / 24.0) * 2.0;
+    let rad = std::sqrt(std::max(0.0,1.0-y*y));
+    let phi = (r as f32)*2.39996323+rot;
+    return f32x3 {rad*std::cos(phi),y,rad*std::sin(phi)};
+}
+
+[[stage(.Compute), workgroup_size(64)]]
+fn compute(io: Storage) with (t: std::Dispatch) {
+    let trace = io.root.args.w < 0.0;
+    let lane = t.thread.id.x;
+    let idx = trace ? lane/24 : lane;
+    let resX = io.root.args.x as u32;
+    let resY = io.root.args.y as u32;
+    let resZ = io.root.args.z as u32;
+    let patchCount = std::abs(io.root.args.w) as u32;
+    let total = resX * resY * resZ;
+    thread if idx >= total { return; }
+
+    let ix = idx % resX;
+    let iy = (idx / resX) % resY;
+    let iz = idx / (resX * resY);
+
+    let pMin = bvhVec4(&io.arguments, 16).xyz;
+    let pInv = bvhVec4(&io.arguments, 20).xyz;
+    let skyAmb = bvhVec4(&io.arguments, 12).xyz;
+    let pitch = io.arguments[23];
+    let pSize = f32x3 { 1.0 / std::max(pInv.x, 1e-5), 1.0 / std::max(pInv.y, 1e-5), 1.0 / std::max(pInv.z, 1e-5) };
+    let worldPos = pMin + f32x3 {
+        ((ix as f32) + 0.5) / (resX as f32),
+        ((iy as f32) + 0.5) / (resY as f32),
+        ((iz as f32) + 0.5) / (resZ as f32),
+    } * pSize;
+
+    let cPX = f32x3 { 0.0, 0.0, 0.0 }; let wPX = 0.0;
+    let cNX = f32x3 { 0.0, 0.0, 0.0 }; let wNX = 0.0;
+    let cPY = f32x3 { 0.0, 0.0, 0.0 }; let wPY = 0.0;
+    let cNY = f32x3 { 0.0, 0.0, 0.0 }; let wNY = 0.0;
+    let cPZ = f32x3 { 0.0, 0.0, 0.0 }; let wPZ = 0.0;
+    let cNZ = f32x3 { 0.0, 0.0, 0.0 }; let wNZ = 0.0;
+
+    let rot = probeHash(idx) * 6.2831853;
+    // Scratch follows the pitched six-face image. Trace one ray per lane,
+    // then reduce completed links with one lane per probe.
+    let start = pitch*resY*resZ*12;
+    thread if trace {
+        let at = start+lane*4;
+        let state = u32x4 {0,0,std::float_bits_to_uint(48.0),0xFFFFFFFF};
+        thread if io.root.args.w == -2.0 {
+            state.x = io.words[at];
+            thread if state.x == 0xFFFFFFFF { return; }
+            state.y = io.words[at+1];
+            state.z = io.words[at+2];
+            state.w = io.words[at+3];
+        }
+        let hit = traceLink(&io.arguments,&io.data0,worldPos,probeDir(lane%24,rot),state);
+        io.words[at] = hit.x;
+        io.words[at+1] = hit.y;
+        io.words[at+2] = hit.z;
+        io.words[at+3] = hit.w;
+        return;
+    }
+    thread for let r: u32 = 0; r < 24; r += 1 {
+        let dir = probeDir(r,rot);
+        let pid = io.words[start+(idx*24+r)*4+3];
+        let radiance = skyAmb;
+        let wScale = 1.0;
+        thread if pid != 0xFFFFFFFE {
+            thread if pid < patchCount {
+                let pDirect = arg4(&io.data0, 4 * pid + 2).xyz;
+                let pRho = arg4(&io.data0, 4 * pid + 3).xyz;
+                let pBounce = arg4(&io.data1, 2 * pid).xyz;
+                radiance = (pDirect + pBounce) * pRho;
+            } else {
+                // Backface or unlit interior triangle: down-weight so probes near/inside
+                // solid walls do not darken adjacent props during trilinear lookup.
+                radiance = skyAmb * 0.35;
+                wScale = 0.15;
+            }
+        }
+        let wx = std::abs(dir.x) * wScale;
+        let wy = std::abs(dir.y) * wScale;
+        let wz = std::abs(dir.z) * wScale;
+        thread if dir.x > 0.0 { cPX += radiance * wx; wPX += wx; } else { cNX += radiance * wx; wNX += wx; }
+        thread if dir.y > 0.0 { cPY += radiance * wy; wPY += wy; } else { cNY += radiance * wy; wNY += wy; }
+        thread if dir.z > 0.0 { cPZ += radiance * wz; wPZ += wz; } else { cNZ += radiance * wz; wNZ += wz; }
+    }
+
+    let oneH: u32 = 0x3C00; // f16(1.0)
+    let fallback = skyAmb * 0.35;
+    let faces0 = wPX > 0.001 ? cPX / wPX : fallback;
+    let faces1 = wNX > 0.001 ? cNX / wNX : fallback;
+    let faces2 = wPY > 0.001 ? cPY / wPY : fallback;
+    let faces3 = wNY > 0.001 ? cNY / wNY : fallback;
+    let faces4 = wPZ > 0.001 ? cPZ / wPZ : fallback;
+    let faces5 = wNZ > 0.001 ? cNZ / wNZ : fallback;
+
+    let o0 = (((0 * resZ + iz) * resY + iy) * pitch + ix) * 2;
+    io.words[o0 + 0] = f32ToF16(faces0.x) | (f32ToF16(faces0.y) << 16);
+    io.words[o0 + 1] = f32ToF16(faces0.z) | (oneH << 16);
+
+    let o1 = (((1 * resZ + iz) * resY + iy) * pitch + ix) * 2;
+    io.words[o1 + 0] = f32ToF16(faces1.x) | (f32ToF16(faces1.y) << 16);
+    io.words[o1 + 1] = f32ToF16(faces1.z) | (oneH << 16);
+
+    let o2 = (((2 * resZ + iz) * resY + iy) * pitch + ix) * 2;
+    io.words[o2 + 0] = f32ToF16(faces2.x) | (f32ToF16(faces2.y) << 16);
+    io.words[o2 + 1] = f32ToF16(faces2.z) | (oneH << 16);
+
+    let o3 = (((3 * resZ + iz) * resY + iy) * pitch + ix) * 2;
+    io.words[o3 + 0] = f32ToF16(faces3.x) | (f32ToF16(faces3.y) << 16);
+    io.words[o3 + 1] = f32ToF16(faces3.z) | (oneH << 16);
+
+    let o4 = (((4 * resZ + iz) * resY + iy) * pitch + ix) * 2;
+    io.words[o4 + 0] = f32ToF16(faces4.x) | (f32ToF16(faces4.y) << 16);
+    io.words[o4 + 1] = f32ToF16(faces4.z) | (oneH << 16);
+
+    let o5 = (((5 * resZ + iz) * resY + iy) * pitch + ix) * 2;
+    io.words[o5 + 0] = f32ToF16(faces5.x) | (f32ToF16(faces5.y) << 16);
+    io.words[o5 + 1] = f32ToF16(faces5.z) | (oneH << 16);
+}

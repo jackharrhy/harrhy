@@ -1,0 +1,30 @@
+// fbag format:canvas version:1
+{
+    title = "Materials"
+    projects = {
+        coating = {
+            nodes = [{ project = "mix" }]
+            output = 0
+        }
+        mix = {
+            nodes = [
+                { app = "pigment" x = 0 y = 30 w = 280 h = 208 }
+                { app = "finish" x = 380 y = 0 w = 364 h = 268 }
+            ]
+            links = [{ from = 0 to = 1 input = "pigment" }]
+            output = 1
+        }
+        hallway = {
+            nodes = [{ app = "world" w = 824 h = 520 }]
+            inputs = [
+                { node = 0 socket = "wall" name = "Concrete" }
+                { node = 0 socket = "floor" name = "Paint" }
+            ]
+        }
+    }
+    nodes = [
+        { project = "coating" x = 0 y = 80 }
+        { project = "hallway" x = 844 y = 0 }
+    ]
+    links = [{ from = 0 to = 1 input = "Concrete" }]
+}

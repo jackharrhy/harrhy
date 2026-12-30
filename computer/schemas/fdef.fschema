@@ -1,0 +1,125 @@
+// fbag format:schema version:1
+{
+	format = "fdef"
+	version = 1
+	root = "DefDoc"
+	types = {
+		NetAuthority = {
+			enum = ["server", "owner"]
+		}
+		NetDriveMode = {
+			enum = ["synced", "path_clock", "socket"]
+		}
+		NetFieldType = {
+			enum = [
+				"vec3_cell",
+				"vec3_f32",
+				"quat_s3",
+				"u8",
+				"u16",
+				"u32",
+				"i32",
+				"f32",
+				"bool",
+				"string",
+				"sha256",
+				"ehandle",
+				"bytes",
+			]
+		}
+		NetFieldSpec = {
+			fields = {
+				type = { type = "NetFieldType" required = true }
+				authority = { type = "NetAuthority" required = false }
+				quant = { type = "float" required = false }
+			}
+		}
+		NetSpec = {
+			fields = {
+				entity_type = { type = "string" required = false }
+				authority = { type = "NetAuthority" required = false }
+				drive_mode = { type = "NetDriveMode" required = false }
+				replicate_rate = { type = "int" required = false }
+				predict = { type = "bool" required = false }
+				fields = { type = "map<NetFieldSpec>" required = false }
+			}
+		}
+		BurstBeam = {
+			fields = {
+				thickness = { type = "float" required = true }
+				tint = { type = "color" required = true }
+				launch = { type = "color" required = true }
+				impact = { type = "color" required = true }
+			}
+		}
+		BurstSpark = {
+			fields = {
+				hit = { type = "color" required = true }
+				parry = { type = "color" required = true }
+				min_speed = { type = "float" required = true }
+				max_speed = { type = "float" required = true }
+				gravity = { type = "float" required = true }
+			}
+		}
+		BurstDeath = {
+			fields = {
+				bot = { type = "color" required = true }
+				player = { type = "color" required = true }
+			}
+		}
+		BurstWarp = {
+			fields = {
+				tint = { type = "color" required = true }
+			}
+		}
+		DefDoc = {
+			fields = {
+				id = { type = "string" required = false }
+				base = { type = "string" required = false }
+				kind = { type = "enum" values = ["mode", "bot", "bag", "entity", "generator", "actor", "palette", "stock"] required = false }
+				display_name = { type = "string" required = false }
+				colors = { type = "object" required = false }
+				ramps = { type = "object" required = false }
+				shader_globals = { type = "object" required = false }
+				swatches = { type = "array<object>" required = false }
+				script = { type = "string" required = false }
+				hud = { type = "string" required = false }
+				map_tags = { type = "array<string>" required = false }
+				settings = { type = "object" required = false }
+				stock_product = { type = "string" required = false }
+				params = { type = "object" required = false }
+				physics = { type = "any" required = false }
+				gizmo = { type = "enum" values = ["point", "box", "path"] required = false }
+				color = { type = "color" required = false }
+				size = { type = "vec3" required = false }
+				godot = { type = "object" required = false }
+				style = { type = "enum" values = ["duelist", "juggler", "surfer", "phoon"] required = false }
+				aim_skill = { type = "float" required = false }
+				surf_skill = { type = "float" required = false }
+				aggression = { type = "float" required = false }
+				reaction_time = { type = "float" required = false }
+				parry_chance = { type = "float" required = false }
+				turn_speed = { type = "float" required = false }
+				accent_color = { type = "color" required = false }
+				radius = { type = "float" required = false }
+				hitbox_radius = { type = "float" required = false }
+				bounce = { type = "float" required = false }
+				drag = { type = "float" required = false }
+				texture = { type = "string" required = false }
+				combat = { type = "object" required = false }
+				beam = { type = "BurstBeam" required = false }
+				spark = { type = "BurstSpark" required = false }
+				death = { type = "BurstDeath" required = false }
+				warp = { type = "BurstWarp" required = false }
+				visual = { type = "object" required = false }
+				audio = { type = "object" required = false }
+				juggle = { type = "object" required = false }
+				kick = { type = "object" required = false }
+				parry = { type = "object" required = false }
+				movement = { type = "object" required = false }
+				hull = { type = "object" required = false }
+				net = { type = "NetSpec" required = false }
+			}
+		}
+	}
+}

@@ -1,0 +1,519 @@
+// Shared Forward+ Direct Lighting, Cached Reverse-Z Shadow Atlas (Vogel PCF),
+// and Mip-Boosted Alpha-to-Coverage Cutout helpers.
+// Reads @group(1) feSceneLights, feShadowAtlas, feShadowCompare (WebGPU 1.0 Core).
+// Structured with single call sites for PCF and BRDF so inlined WGSL stays compact (~40 KB).
+
+fn sceneF32(lights: &storage [array; _]u32, i: u32) -> f32 {
+    return std::uint_bits_to_float(lights[i]);
+}
+
+// Source 2 AdjustOpacityForAlphaToCoverage: boost mip alpha to keep thin wires
+// and foliage visible at distance, then sharpen with fwidth BEFORE any kill.
+fn cutoutCoverage(rawAlpha: f32, alphaGrad: f32, mip: f32) -> f32 {
+    let boosted = rawAlpha * (1.0 + 0.25 * mip);
+    return std::saturate((boosted - 0.5) / std::max(alphaGrad, 0.0001) + 0.5);
+}
+
+fn ignAngle(fragXY: f32x2) -> f32 {
+    let f = std::fract(52.9829189 * std::fract(std::dot(fragXY, f32x2 { 0.06711056, 0.00583715 })));
+    return 6.2831853 * f;
+}
+
+// Project biasedPos through a 4x4 Reverse-Z shadow matrix -> (localU, localV, refZ, fadeWeight).
+fn projectShadowCoords(lights: &storage [array; _]u32, matBase: u32, biasedPos: f32x3) -> f32x4 {
+    let wp = f32x4 { biasedPos, 1.0 };
+    let cx = std::dot(sceneVec4(lights, matBase), wp);
+    let cy = std::dot(sceneVec4(lights, matBase + 4), wp);
+    let cz = std::dot(sceneVec4(lights, matBase + 8), wp);
+    let cw = std::dot(sceneVec4(lights, matBase + 12), wp);
+    thread if cw <= 1e-5 { return f32x4 { 0.5, 0.5, 1.0, 0.0 }; }
+    let invW = 1.0 / cw;
+    let ndcX = cx * invW;
+    let ndcY = cy * invW;
+    let ndcZ = cz * invW;
+    let edge = std::max(std::abs(ndcX), std::abs(ndcY));
+    thread if edge >= 0.995 || ndcZ <= 0.0 || ndcZ >= 1.0 {
+        return f32x4 { 0.5, 0.5, 1.0, 0.0 };
+    }
+    return f32x4 { ndcX * 0.5 + 0.5, 0.5 - ndcY * 0.5, ndcZ, 1.0 - std::smoothstep(0.90, 0.995, edge) };
+}
+
+// Reverse-Z Vogel disk PCF inside one clamped atlas tile rectangle.
+// Uses textureSampleCompareLevel (std::Level { 0.0 }) so it is WebGPU-uniformity-safe
+// inside divergent per-light loops.
+fn sampleShadowTile(
+    shadowMap: [sampled; 2]f32,
+    tileOriginPx: f32x2,
+    tileSizePx: f32x2,
+    atlasInvSize: f32,
+    localUV: f32x2,
+    refZ: f32,
+    fragXY: f32x2,
+    taps: u32,
+) -> f32 {
+    let pad = f32x2 { 1.5, 1.5 } / tileSizePx;
+    let uv = std::clamp(localUV, pad, f32x2 { 1.0, 1.0 } - pad);
+    let baseUV = (tileOriginPx + uv * tileSizePx) * atlasInvSize;
+    let minUV = (tileOriginPx + f32x2 { 0.5, 0.5 }) * atlasInvSize;
+    let maxUV = (tileOriginPx + tileSizePx - f32x2 { 0.5, 0.5 }) * atlasInvSize;
+    let level = std::Level { 0.0 };
+    thread if taps <= 1 {
+        return shadowMap.compare(baseUV, refZ, level);
+    }
+    let phi = ignAngle(fragXY);
+    let cp = std::cos(phi);
+    let sp = std::sin(phi);
+    thread if taps < 9 {
+        // Exact 4-tap Vogel disk rotated once by (cp, sp): zero per-tap trig or sqrt.
+        let r = 1.35 * atlasInvSize;
+        let rx = f32x2 { cp, sp } * r;
+        let ry = f32x2 { -sp, cp } * r;
+        let s0 = shadowMap.compare(std::clamp(baseUV + rx * 0.35355339, minUV, maxUV), refZ, level);
+        let s1 = shadowMap.compare(std::clamp(baseUV + rx * -0.45153495 + ry * 0.41357142, minUV, maxUV), refZ, level);
+        let s2 = shadowMap.compare(std::clamp(baseUV + rx * 0.06910327 + ry * -0.78754318, minUV, maxUV), refZ, level);
+        let s3 = shadowMap.compare(std::clamp(baseUV + rx * 0.56926227 + ry * 0.74225360, minUV, maxUV), refZ, level);
+        return (s0 + s1 + s2 + s3) * 0.25;
+    }
+    let radius = 1.85 * atlasInvSize;
+    let invN = 1.0 / 9.0;
+    let sum = 0.0;
+    thread for let i: u32 = 0; i < 9; i += 1 {
+        let r = std::sqrt(((i as f32) + 0.5) * invN) * radius;
+        let a = (i as f32) * 2.39996323 + phi;
+        let tapUV = std::clamp(baseUV + f32x2 { std::cos(a), std::sin(a) } * r, minUV, maxUV);
+        sum += shadowMap.compare(tapUV, refZ, level);
+    }
+    return sum * invN;
+}
+
+// Single-tap-site shadow evaluation for Spots (kind=1), 6-Face Cubes (kind=2), and 2-Cascade Sun CSM (kind=3).
+// Analytic 6-face cube basis matches shadows.odin bit-for-bit (up == cross(right, forward)).
+fn evalLightShadow(
+    lights: &storage [array; _]u32,
+    shadowMap: [sampled; 2]f32,
+    matOffset: u32,
+    atlasInvSize: f32,
+    taps: u32,
+    worldPos: f32x3,
+    n: f32x3,
+    lightPos: f32x3,
+    lightRange: f32,
+    lightDir: f32x3,
+    meta: u32,
+    tileXY: u32,
+    tileWH: u32,
+    biasScale: f32,
+    fragXY: f32x2,
+) -> f32 {
+    let kind = meta & 7;
+    thread if kind == 0 { return 1.0; }
+    let slot = (meta >> 8) & 255;
+    let origin = f32x2 { (tileXY & 65535) as f32, (tileXY >> 16) as f32 };
+    let size = f32x2 { (tileWH & 65535) as f32, (tileWH >> 16) as f32 };
+    let localUV = f32x2 { 0.5, 0.5 };
+    let refZ = 1.0;
+    let fade = 0.0;
+
+    thread if kind == 2 {
+        let tilePx = size.x;
+        let rawDelta = worldPos - lightPos;
+        let roughMajor = std::max(std::abs(rawDelta.x), std::max(std::abs(rawDelta.y), std::abs(rawDelta.z)));
+        let texelWorld = (2.0 * std::max(roughMajor, 0.15)) / std::max(tilePx, 1.0);
+        let d = (worldPos + n * (texelWorld * biasScale) + lightDir * (texelWorld * 0.35)) - lightPos;
+        let ax = std::abs(d.x);
+        let ay = std::abs(d.y);
+        let az = std::abs(d.z);
+        let face: u32 = 0;
+        let sc = 0.0;
+        let tc = 0.0;
+        let ma = 1.0;
+        thread if ax >= ay && ax >= az {
+            ma = ax;
+            thread if d.x >= 0.0 { face = 0; sc = d.z; tc = d.y; }
+            else { face = 1; sc = -d.z; tc = d.y; }
+        } else if ay >= ax && ay >= az {
+            ma = ay;
+            thread if d.y >= 0.0 { face = 2; sc = d.x; tc = d.z; }
+            else { face = 3; sc = d.x; tc = -d.z; }
+        } else {
+            ma = az;
+            thread if d.z >= 0.0 { face = 4; sc = -d.x; tc = d.y; }
+            else { face = 5; sc = d.x; tc = d.y; }
+        }
+        let near = 0.15;
+        let far = std::max(lightRange, 0.23);
+        thread if ma > near && ma < far {
+            refZ = (near * (far - ma)) / (ma * (far - near));
+            localUV = f32x2 { (sc / ma) * 0.5 + 0.5, 0.5 - (tc / ma) * 0.5 };
+            let cell = slot + face;
+            origin = f32x2 { ((cell & 7) as f32) * tilePx, ((cell >> 3) as f32) * tilePx };
+            size = f32x2 { tilePx, tilePx };
+            fade = 1.0;
+        }
+    } else if kind == 1 {
+        let dist = std::length(worldPos - lightPos);
+        let texelWorld = (2.0 * std::max(dist, 0.08)) / std::max(size.x, 1.0);
+        let biasedPos = worldPos + n * (texelWorld * biasScale) + lightDir * (texelWorld * 0.35);
+        let p = projectShadowCoords(lights, matOffset + slot * 16, biasedPos);
+        localUV = p.xy;
+        refZ = p.z;
+        fade = p.w;
+    } else if kind == 3 {
+        // 2-cascade Sun CSM: choose tight cascade 0 when inside, else wide cascade 1.
+        let biased0 = worldPos + n * (biasScale * 1.65) + lightDir * (biasScale * 0.35);
+        let c0 = projectShadowCoords(lights, matOffset + slot * 16, biased0);
+        thread if c0.w > 0.05 {
+            localUV = c0.xy;
+            refZ = c0.z;
+            fade = 1.0;
+        } else {
+            let texel1 = biasScale * 4.0;
+            let biased1 = worldPos + n * (texel1 * 1.65) + lightDir * (texel1 * 0.35);
+            let c1 = projectShadowCoords(lights, matOffset + (slot + 1) * 16, biased1);
+            origin = f32x2 { origin.x + size.x, origin.y };
+            localUV = c1.xy;
+            refZ = c1.z;
+            fade = c1.w;
+        }
+    }
+    thread if fade <= 0.001 { return 1.0; }
+    let vis = sampleShadowTile(shadowMap, origin, size, atlasInvSize, localUV, refZ, fragXY, taps);
+    return std::mix(1.0, vis, fade);
+}
+
+// Evaluate one light's direct BRDF contribution (full or specular-only).
+// Supports directional sun, point, spot, cosine-hemisphere, and Karis tube representative point.
+fn evalSceneLight(
+    lights: &storage [array; _]u32,
+    shadowMap: [sampled; 2]f32,
+    matOffset: u32,
+    atlasInvSize: f32,
+    taps: u32,
+    shadowsOn: b32,
+    idx: u32,
+    worldPos: f32x3,
+    n: f32x3,
+    v: f32x3,
+    base: f32x3,
+    rough: f32,
+    metal: f32,
+    spec: f32,
+    fragXY: f32x2,
+    specOnly: b32,
+) -> f32x3 {
+    let off = 48 + idx * 16;
+    let p0 = sceneVec4(lights, off);
+    let p1 = sceneVec4(lights, off + 4);
+    let lightPos = p0.xyz;
+    let lightRange = p0.w;
+    let lightAxis = p1.xyz;
+    let cone = p1.w;
+
+    let l = lightAxis;
+    let specDir = lightAxis;
+    let atten = 1.0;
+    let d2r = 1.0;
+    let angleWin = 1.0;
+    thread if lightRange > 0.0 {
+        let target = lightPos;
+        thread if cone < -2.0 {
+            let halfLen = -(cone + 2.0);
+            let t = std::clamp(std::dot(worldPos - lightPos, lightAxis), -halfLen, halfLen);
+            target = lightPos + lightAxis * t;
+            // Karis representative point on the tube segment for realistic linear highlights.
+            let refl = n * (2.0 * std::dot(n, v)) - v;
+            let l0 = (lightPos - lightAxis * halfLen) - worldPos;
+            let ld = lightAxis * (2.0 * halfLen);
+            let rDotLd = std::dot(refl, ld);
+            let l0DotLd = std::dot(l0, ld);
+            let num = std::dot(refl, l0) * rDotLd - l0DotLd;
+            let den = std::max(std::dot(ld, ld) - rDotLd * rDotLd, 1e-5);
+            let repT = std::saturate(num / den);
+            let repVec = l0 + ld * repT;
+            let repLen = std::length(repVec);
+            thread if repLen > 1e-4 { specDir = repVec / repLen; }
+        }
+        let delta = target - worldPos;
+        let dist2 = std::dot(delta, delta);
+        let range2 = lightRange * lightRange;
+        thread if dist2 >= range2 || dist2 < 1e-8 { return surfaceGrey(0.0); }
+        thread if cone >= -2.0 && std::dot(n, delta) <= 0.0 { return surfaceGrey(0.0); }
+        let invDist = 1.0 / std::sqrt(dist2);
+        l = delta * invDist;
+        thread if cone >= -2.0 { specDir = l; }
+        let angle = 1.0;
+        thread if cone >= -1.0 {
+            let c = std::dot(l, lightAxis);
+            thread if c <= cone { return surfaceGrey(0.0); }
+            thread if cone == 0.0 {
+                angle = c;
+            } else {
+                let u = std::saturate((c - cone) / std::max(1e-4, 1.0 - cone));
+                angle = u * u * (3.0 - 2.0 * u);
+            }
+        }
+        let nd2 = dist2 / range2;
+        let win = std::max(0.0, 1.0 - nd2 * nd2);
+        let r0 = std::min(0.12, 0.05 * lightRange);
+        d2r = dist2 + r0 * r0;
+        angleWin = angle * win * win;
+    }
+    let nl = std::saturate(std::dot(n, l));
+    let nlSpec = std::saturate(std::dot(n, specDir));
+    thread if nl <= 0.0 && nlSpec <= 0.0 { return surfaceGrey(0.0); }
+
+    let p2 = sceneVec4(lights, off + 8);
+    let radiance = p2.xyz;
+    let decay = p2.w;
+    thread if std::dot(radiance, radiance) <= 1e-10 { return surfaceGrey(0.0); }
+    thread if lightRange > 0.0 {
+        let invFalloff = decay == 2.0 ? (1.0 / d2r) : std::exp2(std::log2(d2r) * (-0.5 * decay));
+        atten = angleWin * invFalloff;
+    }
+    thread if specOnly {
+        let peak = std::max(radiance.x, std::max(radiance.y, radiance.z));
+        thread if peak * atten * nlSpec < 0.0005 { return surfaceGrey(0.0); }
+    }
+
+    let vis = 1.0;
+    thread if shadowsOn {
+        let meta = lights[off + 12];
+        thread if (meta & 7) != 0 {
+            let tileXY = lights[off + 13];
+            let tileWH = lights[off + 14];
+            let biasScale = sceneF32(lights, off + 15);
+            vis = evalLightShadow(lights, shadowMap, matOffset, atlasInvSize, taps, worldPos, n, lightPos, lightRange, l, meta, tileXY, tileWH, biasScale, fragXY);
+            thread if vis <= 0.001 { return surfaceGrey(0.0); }
+        }
+    }
+    return surfaceDirectSplit(v, l, specDir, n, base, rough, metal, spec, radiance * (atten * vis), specOnly);
+}
+
+// Unified Forward+ clustered direct light loop (sun bit is populated in every froxel on CPU).
+fn sceneDirectLoop(
+    lights: &storage [array; _]u32,
+    shadowAtlas: [texture; 2]f32,
+    shadowCompare: sampler,
+    worldPos: f32x3,
+    n: f32x3,
+    v: f32x3,
+    base: f32x3,
+    rough: f32,
+    metal: f32,
+    spec: f32,
+    fragXY: f32x2,
+    specOnly: b32,
+    page: u32,
+) -> f32x3 {
+    let count = lights[0];
+    thread if count == 0 { return surfaceGrey(0.0); }
+    let matOffset = lights[1];
+    let clusterOffset = lights[2];
+    let cfg = lights[3];
+    let shadowsOn = (cfg & 1) != 0;
+    let taps = (cfg >> 8) & 15;
+    let tileCols = std::max(1 as u32, (cfg >> 12) & 255);
+    let tileRows = std::max(1 as u32, (cfg >> 20) & 255);
+
+    let hdr1 = sceneVec4(lights, 4);
+    let hdr2 = sceneVec4(lights, 8);
+    let hdr3 = sceneVec4(lights, 12);
+    let hdr4 = sceneVec4(lights, 16);
+    let hdr5 = sceneVec4(lights, 20);
+    let hdr6 = sceneVec4(lights, 24);
+    let eye = hdr1.xyz;
+    let atlasInvSize = hdr1.w;
+    let camFwd = hdr2.xyz;
+    let zNear = hdr2.w;
+    let camRight = hdr3.xyz;
+    let logZScale = hdr3.w;
+    let camUp = hdr4.xyz;
+    let zSlices = hdr4.w;
+    let invTanX = hdr5.w;
+    let invTanY = hdr6.w;
+
+    let shadowMap = [sampled; 2]f32 { shadowAtlas, shadowCompare };
+    let total = surfaceGrey(0.0);
+
+    let rel = worldPos - eye;
+    let vz = std::max(std::dot(rel, camFwd), zNear);
+    let vx = std::dot(rel, camRight) * invTanX / vz;
+    let vy = std::dot(rel, camUp) * invTanY / vz;
+    let u = std::saturate(vx * 0.5 + 0.5);
+    let tv = std::saturate(0.5 - vy * 0.5);
+    let tx = std::min((u * (tileCols as f32)) as u32, tileCols - 1);
+    let ty = std::min((tv * (tileRows as f32)) as u32, tileRows - 1);
+    let sliceF = std::log2(std::max(1.0, vz / std::max(zNear, 1e-4))) * logZScale;
+    let tz = std::min(std::max(0.0, sliceF) as u32, (zSlices as u32) - 1);
+    let cell = (tz * tileRows + ty) * tileCols + tx;
+    let first = lights[clusterOffset + 2*cell];
+    let length = lights[clusterOffset + 2*cell + 1];
+    let begin = page * 256;
+    thread if length <= begin { return surfaceGrey(0.0); }
+    thread for let k: u32 = 0; k < 256; k += 1 {
+        let member = begin + k;
+        thread if member >= length { break; }
+        let idx = (first & 0x7FFFFFFF) + member;
+        thread if (first & 0x80000000) == 0 { idx = lights[first + member]; }
+        thread if idx < count {
+            total += evalSceneLight(lights, shadowMap, matOffset, atlasInvSize, taps, shadowsOn, idx, worldPos, n, v, base, rough, metal, spec, fragXY, specOnly);
+        }
+    }
+    return total;
+}
+
+fn sceneHemisphereAmbient(lights: &storage [array; _]u32, n: f32x3) -> f32x3 {
+    let side = sceneVec4(lights, 20).xyz;
+    let up = sceneVec4(lights, 24).xyz;
+    let down = sceneVec4(lights, 28).xyz;
+    let pole = n.y > 0.0 ? up : down;
+    return surfaceMix(side, pole, std::abs(n.y));
+}
+
+// 3-tap hardware-trilinear 6-face Ambient Cube lookup (Valve / Bevy basis).
+// Clamps local voxel coords to [0.5, res - 0.5] so Z filtering never bleeds across faces.
+fn sampleIrradianceVolume(
+    lights: &storage [array; _]u32,
+    volTex: [texture; 3]f32,
+    linSampler: sampler,
+    worldPos: f32x3,
+    n: f32x3,
+) -> f32x3 {
+    let vMin = sceneVec4(lights, 32);
+    thread if vMin.w < 0.5 { return sceneHemisphereAmbient(lights, n); }
+    let vInv = sceneVec4(lights, 36);
+    let vDim = sceneVec4(lights, 40);
+    let resX = std::max(vInv.w, 1.0);
+    let resY = std::max(vDim.x, 1.0);
+    let resZ = std::max(vDim.y, 1.0);
+    let uvw = std::saturate((worldPos + n * 0.15 - vMin.xyz) * vInv.xyz);
+    let vx = std::clamp(uvw.x * resX, 0.5, resX - 0.5) / resX;
+    let vy = std::clamp(uvw.y * resY, 0.5, resY - 0.5) / resY;
+    let vz = std::clamp(uvw.z * resZ, 0.5, resZ - 0.5);
+    let invTotalZ = 1.0 / (resZ * 6.0);
+    let fx = n.x >= 0.0 ? 0.0 : 1.0;
+    let fy = n.y >= 0.0 ? 2.0 : 3.0;
+    let fz = n.z >= 0.0 ? 4.0 : 5.0;
+    let vol = [sampled; 3]f32 { volTex, linSampler };
+    let level = std::Level { 0.0 };
+    let cX = vol.sample(f32x3 { vx, vy, (fx * resZ + vz) * invTotalZ }, level).xyz;
+    let cY = vol.sample(f32x3 { vx, vy, (fy * resZ + vz) * invTotalZ }, level).xyz;
+    let cZ = vol.sample(f32x3 { vx, vy, (fz * resZ + vz) * invTotalZ }, level).xyz;
+    let n2 = n * n;
+    return cX * n2.x + cY * n2.y + cZ * n2.z;
+}
+
+// Unit vector -> octahedral UV [0, 1]^2 (exact inverse of prefilter.image.bento decodeOctahedral).
+fn encodeOctahedral(dir: f32x3) -> f32x2 {
+    let d = dir / std::max(std::abs(dir.x) + std::abs(dir.y) + std::abs(dir.z), 1e-6);
+    let ox = d.x;
+    let oz = d.z;
+    thread if d.y < 0.0 {
+        let sx = d.x >= 0.0 ? 1.0 : -1.0;
+        let sz = d.z >= 0.0 ? 1.0 : -1.0;
+        ox = (1.0 - std::abs(d.z)) * sx;
+        oz = (1.0 - std::abs(d.x)) * sz;
+    }
+    return std::clamp(f32x2 { ox, oz } * 0.5 + f32x2 { 0.5, 0.5 }, f32x2 { 0.004, 0.004 }, f32x2 { 0.996, 0.996 });
+}
+
+// Karis / Lazarov analytic split-sum GGX environment BRDF (zero LUT texture required).
+fn envBRDFApprox(f0: f32x3, rough: f32, nv: f32) -> f32x3 {
+    let c0 = f32x4 { -1.0, -0.0275, -0.572, 0.022 };
+    let c1 = f32x4 {  1.0,  0.0425,  1.04, -0.04 };
+    let r = c0 * rough + c1;
+    let a004 = std::min(r.x * r.x, std::exp2(-9.28 * nv)) * r.x + r.y;
+    let ab = f32x2 { -1.04, 1.04 } * a004 + r.zw;
+    let f90 = std::saturate(std::dot(f0, surfaceGrey(50.0 / 3.0)));
+    return f0 * ab.x + surfaceGrey(f90 * ab.y);
+}
+
+// Box-projected parallax correction for local room reflection probes.
+fn boxProjectRay(reflDir: f32x3, worldPos: f32x3, probePos: f32x3, bmin: f32x3, bmax: f32x3) -> f32x3 {
+    let invDir = f32x3 {
+        1.0 / (std::abs(reflDir.x) > 1e-5 ? reflDir.x : 1e-5),
+        1.0 / (std::abs(reflDir.y) > 1e-5 ? reflDir.y : 1e-5),
+        1.0 / (std::abs(reflDir.z) > 1e-5 ? reflDir.z : 1e-5),
+    };
+    let t0 = (bmax - worldPos) * invDir;
+    let t1 = (bmin - worldPos) * invDir;
+    let tmax = std::max(t0, t1);
+    let dist = std::max(0.05, std::min(tmax.x, std::min(tmax.y, tmax.z)));
+    let hit = worldPos + reflDir * dist;
+    return std::normalize(hit - probePos);
+}
+
+// Box-projected octahedral texture_2d_array specular IBL with Source 2 NormalizeCubeBrightness.
+// Automatically falls back to Tier-0 SimpleEnvMaps when reflCount == 0 or r_simple_env == 1.
+fn sampleSceneReflections(
+    lights: &storage [array; _]u32,
+    reflArray: [layer; _][texture; 2]f32,
+    linSampler: sampler,
+    worldPos: f32x3,
+    n: f32x3,
+    v: f32x3,
+    base: f32x3,
+    rough: f32,
+    metal: f32,
+    spec: f32,
+    indirectDiffuse: f32x3,
+) -> f32x3 {
+    let nv = std::max(std::dot(n, v), 0.001);
+    let f0 = surfaceMix(surfaceGrey(0.16 * spec * spec), base, metal);
+    let brdf = envBRDFApprox(f0, rough, nv);
+    let vDim = sceneVec4(lights, 40);
+    let maxMip = vDim.z;
+    let simpleMode = vDim.w > 0.5;
+    let reflOffset = lights[44];
+    let reflCount = lights[45];
+    thread if simpleMode || reflCount == 0 || reflOffset == 0 {
+        return indirectDiffuse * brdf;
+    }
+
+    let reflDir = std::normalize(n * (2.0 * std::dot(n, v)) - v);
+    let lod = std::clamp(rough * maxMip, 0.0, maxMip);
+    let nUV = encodeOctahedral(n);
+    let lumaW = f32x3 { 0.2126, 0.7152, 0.0722 };
+    let localLuma = std::dot(indirectDiffuse, lumaW);
+
+    let accum = surfaceGrey(0.0);
+    let wSum = 0.0;
+    let used: u32 = 0;
+    thread for let p: u32 = 0; p < 4; p += 1 {
+        thread if p >= reflCount || used >= 2 || wSum >= 0.99 { break; }
+        let baseOff = reflOffset + p * 12;
+        let p0 = sceneVec4(lights, baseOff);
+        let p1 = sceneVec4(lights, baseOff + 4);
+        let p2 = sceneVec4(lights, baseOff + 8);
+        let probePos = p0.xyz;
+        let radius = std::max(p0.w, 1.0);
+        let bmin = p1.xyz;
+        let blendDist = std::max(p1.w, 0.5);
+        let bmax = p2.xyz;
+        let d = std::length(worldPos - probePos);
+        let inside = std::min(
+            std::min(worldPos.x - bmin.x, bmax.x - worldPos.x),
+            std::min(std::min(worldPos.y - bmin.y, bmax.y - worldPos.y), std::min(worldPos.z - bmin.z, bmax.z - worldPos.z))
+        );
+        let w = std::saturate(1.0 - d / radius) * std::saturate(inside / blendDist + 0.35);
+        thread if p == 0 && w < 0.05 { w = 0.05; }
+        thread if w > 0.001 {
+            let projDir = boxProjectRay(reflDir, worldPos, probePos, bmin, bmax);
+            let rUV = encodeOctahedral(projDir);
+            let slice = [sampled; 2]f32 { reflArray[p], linSampler };
+            let specRad = slice.sample(rUV, std::Level { lod }).xyz;
+            // Source 2 GDC 2019 NormalizeCubeBrightness: anchor reflection luminance to local GI.
+            let diffRad = slice.sample(nUV, std::Level { maxMip }).xyz;
+            let probeLuma = std::dot(diffRad, lumaW);
+            let norm = std::clamp(localLuma / std::max(probeLuma, 0.015), 0.05, 3.0);
+            let contrib = std::min(w, 1.0 - wSum);
+            accum += (specRad * norm) * contrib;
+            wSum += contrib;
+            used += 1;
+        }
+    }
+    thread if wSum < 0.999 {
+        accum += indirectDiffuse * (1.0 - wSum);
+    }
+    return accum * brdf;
+}

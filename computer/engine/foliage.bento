@@ -1,0 +1,16 @@
+// Shared coverage for the colour and sunlight passes. X spans the
+// branch, Y runs from stem to tip. The stem survives between sprays.
+fn spray_uv(code: f32) -> f32x2 {
+    return f32x2 { code == -1024.0 ? -1.0 : (code == -1025.0 ? 1.0 : 0.0), code == -1026.0 ? 1.0 : 0.0 };
+}
+fn spray_density(uv: f32x2) -> f32 {
+    let x = std::abs(uv.x);
+    let y = uv.y-0.32*x;
+    let lane = y*12.0+0.33*uv.x;
+    let row = std::floor(lane);
+    let jitter = std::fract(row*row*0.173+row*0.49);
+    let phase = std::fract(lane);
+    let rib = 1.0-std::abs(phase*2.0-1.0);
+    let width = (1.0-uv.y)*(0.38+0.42*std::saturate(uv.y*5.0)+0.3*jitter);
+    return std::max(0.055-x,width*(0.33+0.67*rib)-x);
+}

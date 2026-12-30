@@ -1,0 +1,313 @@
+package simulation
+
+import "computer:canvas"
+import "shared:studio"
+import documents "shared:documents"
+import "computer:audio"
+import "computer:draw"
+import fe "computer:posix"
+
+Writer :: struct {
+    board:u32,
+    tray:audio.Hand,
+    tick:u64,
+}
+Workspace_State :: struct {
+    fields:[]canvas.Entry,
+    slots:[]u32,
+    incoming:[]byte,
+    writers:[]Writer,
+    buses: []Performance_Bus,
+    bus_count: u32,
+    count,outlets:u32,
+    revision,sent,visible:u32,
+    digest:u32,
+    // Each display numbers its board's rows densely on first sight.
+    ordinal,changed:[]u32,
+    shown,dirty:u32,
+    decisions:[]byte,
+    gestures:u32,
+    focus:u32,
+}
+workspace: Workspace_State
+
+outlet :: proc(board:u32,create:=false) -> ^Writer {
+    for &w in workspace.writers[:workspace.outlets] { if w.board==board { return &w } }
+    if !create || !grow_index(&workspace.writers,workspace.outlets+1) { return nil }
+    w:=&workspace.writers[workspace.outlets]
+    w^={board=board}
+    workspace.outlets+=1
+    return w
+}
+
+screen_center :: proc(a:^Actor) -> Vec {
+    return (a.lo+a.hi)*0.5+Vec{0,0,(a.hi.z-a.lo.z)*0.5+0.004}
+}
+
+at_board :: proc(id,board:u32) -> bool {
+    if id==0 || int(id)>len(card_seats) { return false }
+    scene:=live_scene()
+    eye:=player_eye()
+    if id!=work_seat {
+        if replication.carry_pose==nil { return false }
+        eye,_,_=replication.carry_pose(id)
+    }
+    for ref in live_room.actors {
+        a:=actor_at(ref)
+        if a.id!=board || a.kind!=.Workspace || a.gone { continue }
+        delta:=screen_center(a)-eye
+        hit:Hit
+        return delta.z<0 && length(delta)<3.8 && !trace(&scene,eye,delta,&hit)
+    }
+    return false
+}
+
+workspace_commit :: proc(id:u32,bytes:[]byte) -> bool {
+    document_edit:=canvas.batch(bytes)
+    if !document_edit && len(bytes)==size_of(audio.Eject) {
+        buf:[size_of(audio.Eject)]byte
+        copy(buf[:],bytes)
+        e:=transmute(audio.Eject)buf
+        if !audio.valid_eject(e) || !at_board(id,u32(e.board)) { return false }
+        w:=outlet(u32(e.board),true)
+        if w==nil || w.tray.occupied { return false }
+        // Capture the authority's revision, never a client's partial preview.
+        b:=performance_bus(u32(e.board),true)
+        if b==nil { return false }
+        hand:=audio.Hand{occupied=true,card={kind=int(e.kind),data=audio.initial()}}
+        if e.kind==0 { hand.card.data.song=b.live.song }
+        else {
+            if !prepare_performance(b) { return false }
+            hand.image=studio.freeze(&b.program,&b.live,int(e.kind),audio_memory)
+            if len(hand.image)==0 { return false }
+        }
+        w.tray=hand
+        w.tick=studio_tick
+        workspace.revision+=1
+        return true
+    }
+    if !document_edit || !at_board(id,u32(canvas.record(bytes).board)) { return false }
+    topology:=false
+    // Check the complete gesture before any of it becomes visible.
+    for at:=0;at<len(bytes);at+=size_of(canvas.Change) {
+        c:=canvas.record(bytes[at:])
+        if !performance_row(c) { return false }
+        if c.kind==canvas.PROPERTY && (u32(c.property)&studio.WIRE!=0 || c.property==studio.MODULE || c.property==studio.BUS) { topology=true }
+        if !canvas.note_op(c.kind) && c.kind!=canvas.CONTENT { continue }
+        serial:=c.property
+        if c.kind==canvas.CONTENT { serial/=canvas.TEXT_CHUNKS }
+        found:=false
+        if workspace.count!=0 {
+            note:=canvas.Change{c.board,canvas.NOTE,c.node,serial,0,0}
+            i,_:=documents.lookup(workspace.slots,workspace.fields[:workspace.count],note)
+            if i<int(workspace.count) {
+                if workspace.fields[i].change.kind==canvas.DELETE_NOTE { return false }
+                found=true
+            }
+        }
+        for prev:=0;prev<at;prev+=size_of(canvas.Change) {
+            k:=canvas.record(bytes[prev:])
+            if k.node==c.node && k.property==serial && canvas.note_op(k.kind) {
+                if k.kind==canvas.DELETE_NOTE { return false }
+                found=true
+            }
+        }
+        if !found && (c.kind!=canvas.NOTE || c.node!=u32le(id)) { return false }
+    }
+    if topology && !valid_patch(u32(canvas.record(bytes).board),bytes) { return false }
+    return install_fields(id,bytes)
+}
+
+// Replace one row's contribution without rescanning the rest of the board.
+entry_hash :: proc(index:int,entry:canvas.Entry) -> u32 {
+    raw:=transmute([size_of(entry)]byte)entry
+    h:=u32(2166136261)~u32(index)
+    for b in raw { h=(h~u32(b))*16777619 }
+    return documents.mix(h)
+}
+
+install_fields :: proc(id:u32,bytes:[]byte) -> bool {
+    n:=u32(len(bytes)/size_of(canvas.Change))
+    // Restores can contain more than one board, unlike a live gesture.
+    if id==0 {
+        for at:=0;at<len(bytes);at+=size_of(canvas.Change) {
+            c:=canvas.record(bytes[at:])
+            if !performance_row(c) { return false }
+        }
+    }
+    bus:^Performance_Bus
+    if n>max(u32)-workspace.count || !grow_index(&workspace.fields,workspace.count+n) { return false }
+    if workspace.visible!=0 && (!grow_index(&workspace.ordinal,workspace.count+n) ||
+       n>max(u32)-workspace.dirty || !grow_index(&workspace.changed,workspace.dirty+n)) { return false }
+    required:=documents.capacity(int(workspace.count+n))
+    if required==0 { return false }
+    if required>len(workspace.slots) {
+        if !grow_index(&workspace.slots,u32(required)) { return false }
+        workspace.slots=workspace.slots[:required]
+        documents.reindex(workspace.slots,workspace.fields[:workspace.count])
+    }
+    for at:=0;at<len(bytes);at+=size_of(canvas.Change) {
+        c:=canvas.record(bytes[at:])
+        if c.kind==canvas.CURSOR { c.node=u32le(id) }
+        if c.kind==canvas.TRANSPORT || c.kind==canvas.PROPERTY && (studio.unit_key(u32(c.property)) || c.property&0xff000000==studio.AUDIO_KEY || c.property&0xff000000==studio.PATCH_KEY) {
+            if bus==nil || bus.board!=u32(c.board) {
+                bus=performance_bus(u32(c.board),true)
+                if bus==nil { return false }
+            }
+            if !performance_edit(bus,c) { return false }
+        }
+        index,slot:=documents.lookup(workspace.slots,workspace.fields[:workspace.count],c)
+        if index<int(workspace.count) { workspace.digest~=entry_hash(index,workspace.fields[index]) }
+        workspace.fields[index]={c,u32le(id),u32le(studio_tick)}
+        workspace.digest~=entry_hash(index,workspace.fields[index])
+        if workspace.visible!=0 && workspace.visible==u32(c.board) {
+            if index==int(workspace.count) {
+                workspace.ordinal[index]=workspace.shown
+                workspace.shown+=1
+            }
+            workspace.changed[workspace.dirty]=u32(index)
+            workspace.dirty+=1
+        }
+        if index==int(workspace.count) {
+            workspace.count+=1
+            workspace.slots[slot]=workspace.count
+        }
+    }
+    workspace.revision+=1
+    return true
+}
+
+// Only the authority can frame several authenticated authors in one tick.
+workspace_input :: proc(h:fe.Host,id,size,gestures:u32,restore:bool) -> bool {
+    if !grow_index(&workspace.incoming,size) { return false }
+    data:=workspace.incoming[:size]
+    if read_chunks(h,"mnt/net/studio",data)!=i32(size) { return false }
+    if restore { return canvas.batch(data,true) && install_fields(0,data) }
+    if id==0 {
+        if gestures==0 || gestures>size/(8+size_of(canvas.Change)) || !grow_index(&workspace.decisions,gestures) { return false }
+        rest:=data
+        for i in 0..<gestures {
+            if len(rest)<8 { return false }
+            author,n:=word_at(raw_data(rest)),word_at(raw_data(rest),4)
+            rest=rest[8:]
+            if author==0 || n>u32(len(rest)) || !canvas.batch(rest[:n]) { return false }
+            workspace.decisions[i]=byte(workspace_commit(author,rest[:n]))
+            rest=rest[n:]
+        }
+        workspace.gestures=gestures
+        return len(rest)==0
+    }
+    if size==size_of(audio.Transfer) {
+        raw:[size_of(audio.Transfer)]byte
+        copy(raw[:],data)
+        return commit_studio(id,transmute(audio.Transfer)raw)
+    }
+    return workspace_commit(id,data)
+}
+
+// A projected display is leased to the nearest workstation. The ordinary
+// desktop elsewhere on the island keeps its own mesh and input mapping.
+workspace_view :: proc(r:draw.Ring,actors:[]Thing_Id) -> bool {
+    nearest:^Actor
+    best:=f32(24)
+    if session.workspace && session.display!=0 && replication.journal {
+        for ref in actors {
+            a:=actor_at(ref)
+            if a.kind!=.Workspace || a.gone { continue }
+            d:=length(screen_center(a)-player_eye())
+            if d<best { nearest,best=a,d }
+        }
+    }
+    if nearest==nil || (workspace.focus!=0 && best>3.8) {
+        if workspace.focus!=0 { workspace.focus=0 }
+        if workspace.visible!=0 {
+            event: [3]u32le={canvas.VIEW,0,0}
+            bytes:=transmute([12]byte)event
+            if draw.submit(r,.World_Event,bytes[:])!=.None { return false }
+        }
+        workspace.visible,workspace.dirty=0,0
+        return true
+    }
+    a:=nearest
+    if workspace.visible==a.id && workspace.sent==workspace.revision { return true }
+    header:=canvas.View{tag=canvas.VIEW,board=u32le(a.id),viewer=u32le(work_seat),tick=u32le(studio_tick)}
+    if w:=outlet(a.id); w!=nil { header.occupied=u32le(w.tray.occupied) }
+    copy(header.project[:],string(a.name))
+    patch:=workspace.visible==a.id
+    if patch { header.tag=canvas.PATCH }
+    bytes:=transmute([size_of(header)]byte)header
+    buf,_:=draw.tail(r)
+    if len(buf)<12+len(bytes) { return false }
+    n:=12+copy(buf[12:],bytes[:])
+    if !patch {
+        if workspace.count>0 && !grow_index(&workspace.ordinal,workspace.count) { return false }
+        workspace.shown=0
+    }
+    count:=workspace.dirty if patch else workspace.count
+    for i in 0..<count {
+        index:=workspace.changed[i] if patch else i
+        row:=workspace.fields[index]
+        if u32(row.change.board)!=a.id { continue }
+        if patch {
+            if n+4>len(buf) { return false }
+            put_word(raw_data(buf[n:]),0,workspace.ordinal[index])
+            n+=4
+        } else {
+            workspace.ordinal[index]=workspace.shown
+            workspace.shown+=1
+        }
+        data:=transmute([size_of(row)]byte)row
+        if n+len(data)>len(buf) { return false }
+        n+=copy(buf[n:],data[:])
+    }
+    p:=raw_data(buf)
+    put_word(p,0,canvas.VIEW)
+    put_word(p,4,a.id)
+    put_word(p,8,u32(n-12))
+    if draw.submit(r,.World_Event,buf[:n])!=.None { return false }
+    workspace.visible,workspace.sent,workspace.dirty=a.id,workspace.revision,0
+    return true
+}
+
+tray_center :: proc(a:^Actor) -> Vec {
+    return screen_center(a)+Vec{0,-(a.hi.y-a.lo.y)*0.5-0.135,0.096}
+}
+
+take_output :: proc(eye,ray:Vec,press:bool) -> cstring {
+    scene:=live_scene()
+    if work_seat==0 || int(work_seat)>len(card_seats) { return nil }
+    for ref in live_room.actors {
+        a:=actor_at(ref)
+        if a.kind!=.Workspace || a.gone { continue }
+        w:=outlet(a.id)
+        if w==nil || !w.tray.occupied { continue }
+        d:=tray_center(a)-eye
+        t:=dot(d,ray)
+        hit:Hit
+        if t<=0 || t>2.9 || length(d-ray*t)>0.21 || trace(&scene,eye,d,&hit) { continue }
+        held:=&card_seats[work_seat-1]
+        if held.occupied { return "Hand already full" }
+        if studio_tick-w.tick<24 { return "Ejecting cartridge" }
+        if press {
+            held^=w.tray
+            w.tray={}
+            workspace.revision+=1
+        }
+        return "E   Take cartridge"
+    }
+    return nil
+}
+
+draw_outputs :: proc(r:draw.Ring,id:u32,options:draw.Options) -> bool {
+    for ref in live_room.actors {
+        a:=actor_at(ref)
+        if a.kind!=.Workspace || a.gone { continue }
+        if !draw_work_light(r,id,options,a) { return false }
+        w:=outlet(a.id)
+        if w==nil || !w.tray.occupied { continue }
+        t:=min(1,f32(studio_tick-w.tick)/24)
+        p:=tray_center(a)-Vec{0,0,0.22*(1-t)*(1-t)}
+        if !draw_card(r,id,options,w.tray.card.kind,p,{0,0,1},false) { return false }
+    }
+    return true
+}

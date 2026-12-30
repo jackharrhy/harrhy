@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Display bench · Computer</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--paper:#f1eee5;--ink:#1a2625;--soft:#65685e;--rule:#c3c2b6;--hot:#ec572b;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
+body{margin:0 auto;padding:0 4vw 26px;max-width:1480px;background:var(--paper);color:var(--ink);font:16px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+header,footer,nav,.row,.tag,.stats{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{height:66px;border-bottom:1px solid var(--ink)}
+header b{font-size:23px;letter-spacing:-1.6px}
+header b:before{content:"";display:inline-block;width:17px;height:17px;border:5px solid var(--hot);border-radius:50%;box-sizing:border-box;margin-right:8px}
+a{color:inherit;text-underline-offset:4px}
+header a{font-size:14px}
+h1{font-size:clamp(36px,4.25vw,64px);letter-spacing:-.065em;margin:24px 0 20px;line-height:1.1}
+.meta,.tag,footer,.stats,output,label,small{font:12px/1.4 var(--mono);letter-spacing:.045em;text-transform:uppercase}
+.meta{color:var(--soft)}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(245px,24%);gap:clamp(24px,3vw,54px)}
+section{min-width:0}
+.monitor{background:#313b39;border-radius:12px;padding:13px;box-shadow:0 3px 0 #14201f,inset 0 2px 0 #53615d,0 7px 9px #19241e20;position:relative}
+canvas{display:block;width:100%;height:auto;aspect-ratio:2;border-radius:4px;background:#0b1c1e;outline:3px solid #101b1c}
+#fault{position:absolute;inset:24px;color:#f0c8ab;overflow:auto;font:14px/1.45 var(--mono);white-space:pre-wrap}
+.stats{padding:20px 0 14px;flex-wrap:wrap;letter-spacing:0}
+.stats span{color:var(--soft)}
+.stats strong{color:var(--ink);font-weight:600}
+.tag{padding:8px 0 12px;color:var(--soft)}
+nav{align-items:stretch;flex-direction:column;gap:0;border-top:1px solid var(--ink)}
+button,select{font:inherit;background:none;border:0;border-radius:0;color:inherit;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+button:hover,select:hover{background:#dfddd2}
+nav button{display:flex;text-align:left;align-items:center;gap:16px;border-bottom:1px solid var(--rule);padding:15px 12px;font-weight:550;letter-spacing:-.04em;font-size:19px}
+nav button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+nav button[aria-pressed=true]:after{content:"";margin-left:auto;width:9px;height:9px;border-radius:50%;background:#81edc7}
+nav small{opacity:.7}
+fieldset{margin:22px 0 0;padding:0;border:0}
+.row{margin-bottom:10px}
+input{width:100%;accent-color:var(--hot);cursor:pointer;margin:0}
+.actions{margin-top:18px;display:flex;gap:8px}
+.actions button,select{border:1px solid #a5a69a;border-radius:4px;font:13px var(--mono);padding:10px}
+.actions button{flex:1}
+select{width:100%;margin-top:8px}
+p{line-height:1.45;font-size:15px;margin:0 0 20px;max-width:72ch;color:#46504d}
+footer{border-top:1px solid var(--rule);padding-top:16px;margin-top:18px;flex-wrap:wrap;font-size:11px;color:var(--soft)}
+#state:before{content:"";display:inline-block;background:var(--hot);width:7px;height:7px;border-radius:50%;margin:0 7px 1px 0}
+#state[data-live]:before{background:#168061}
+@media(max-width:820px){main{grid-template-columns:1fr;gap:0}header{height:50px}nav{display:grid;grid-template-columns:1fr 1fr}nav button{font-size:16px;padding:12px 6px;gap:8px}nav button[aria-pressed=true]:after,.meta{display:none}.monitor{padding:8px}.stats{font-size:11px}.tag{padding-top:0}}
+</style>
+<script type="module" src="./gallery.js"></script>
+</head>
+<body data-gallery="./">
+<header><b>computer</b><span class="meta">Computer / Instruments</span><a href="./">Open host &#8599;</a></header>
+<div class="row"><h1>Display bench</h1><span id="state" class="meta" role="status">Starting WebGPU</span></div>
+<main>
+<section>
+<div class="monitor"><canvas width="1536" height="768" aria-label="Live Computer display"></canvas><div id="fault" hidden></div></div>
+<div class="stats"><span id="resolution"></span><span><strong id="primitives">...</strong> primitives</span><span><strong id="upload">...</strong> upload</span><span><strong id="rate">...</strong> fps</span></div>
+<p id="note"></p>
+</section>
+<aside>
+<div class="tag">Instruments <span>01 / 04</span></div>
+<nav aria-label="Display studies">
+<button id="scope"><small>01</small>Oscilloscope</button>
+<button id="mixer"><small>02</small>Meter bridge</button>
+<button id="tracker"><small>03</small>Step sequencer</button>
+<button id="mill"><small>04</small>CNC toolpath</button>
+</nav>
+<fieldset disabled>
+<div class="row"><label for="level">Frequency</label><output for="level"></output></div>
+<input id="level" type="range" min="0" max="10" value="5">
+<div class="actions"><button id="pause">Pause</button><button id="reset">Rewind</button></div>
+<select aria-label="Render resolution"><option value="1">768 × 384</option><option selected value="2">1536 × 768</option><option value="3">2304 × 1152</option></select>
+</fieldset>
+</aside>
+</main>
+<footer><span>Odin / Bento / WebGPU</span><span>1-4 select &nbsp; · &nbsp; ← → adjust &nbsp; · &nbsp; Space hold</span><a href="./apps/displays.wasm" download>Download cart ↓</a></footer>
+</body>
+</html>

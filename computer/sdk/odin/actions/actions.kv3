@@ -1,0 +1,35 @@
+// id is stable across rebinding. slot indexes the engine's held controls.
+{
+ actions = [
+  { name = "Forward" id = 257 key = 26 slot = 26 }
+  { name = "Back" id = 258 key = 22 slot = 22 }
+  { name = "Left" id = 259 key = 4 slot = 4 }
+  { name = "Right" id = 260 key = 7 slot = 7 }
+  { name = "Jump" id = 261 key = 44 slot = 44 }
+  { name = "Duck" id = 262 key = 6 slot = 6 }
+  { name = "Use" id = 263 key = 8 slot = 8 }
+  { name = "Palette" id = 264 key = 20 slot = 20 }
+  { name = "Cancel" id = 265 key = 41 slot = 41 }
+  { name = "Sprint" id = 266 key = 225 slot = 225 }
+  { name = "SprintRight" id = 267 key = 229 slot = 229 }
+  { name = "Note" id = 0 key = 17 slot = 17 }
+  { name = "Console" id = 0 key = 53 slot = 53 }
+  { name = "Save" id = 1 key = 22 slot = 22 }
+  { name = "Undo" id = 2 key = 29 slot = 29 }
+  { name = "Redo" id = 3 key = 28 slot = 28 }
+  { name = "East" id = 4 key = 79 slot = 79 }
+  { name = "West" id = 5 key = 80 slot = 80 }
+  { name = "Down" id = 6 key = 81 slot = 81 }
+  { name = "Up" id = 7 key = 82 slot = 82 }
+  { name = "Digit1" id = 280 key = 30 slot = 30 }
+  { name = "Digit2" id = 281 key = 31 slot = 31 }
+  { name = "Digit3" id = 282 key = 32 slot = 32 }
+  { name = "Digit4" id = 283 key = 33 slot = 33 }
+  { name = "Digit5" id = 284 key = 34 slot = 34 }
+  { name = "Digit6" id = 285 key = 35 slot = 35 }
+  { name = "Digit7" id = 286 key = 36 slot = 36 }
+  { name = "Digit8" id = 287 key = 37 slot = 37 }
+  { name = "Digit9" id = 288 key = 38 slot = 38 }
+  { name = "Digit0" id = 289 key = 39 slot = 39 }
+ ]
+}

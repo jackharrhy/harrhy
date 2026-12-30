@@ -1,0 +1,10 @@
+// fbag format:def version:1
+{
+    id = "visitor"
+    kind = "actor"
+    hull = { stand_height = 1.88 eye_height = 1.67 duck_height = 1.06 radius = 0.36 step_height = 0.42 }
+    movement = {
+        walk_speed = 6.4 crouch_speed = 3.0 stop_speed = 2.4 ground_acceleration = 12 ground_friction = 6
+        gravity = 20 jump_speed = 7.5 air_acceleration = 9 air_wish_cap = 1.2 floor_normal = 0.72
+    }
+}

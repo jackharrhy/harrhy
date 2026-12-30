@@ -1,0 +1,12 @@
+// fbag format:cart version:1
+{
+ id = "finish"
+ title = "Finish"
+ category = "workbench"
+ flags = "movable,material_out:1,image:pigment"
+ default_w = 360 default_h = 240
+ summary = "Plug in Pigment. Click to change stock. Drag to vary wear and scale."
+ entry = "main.odin"
+ uses = ["host.files","host.mesh","host.mesh.sampler","host.gpu.program","host.gpu.mesh_target"]
+ sources = ["field.mesh.bento"]
+}

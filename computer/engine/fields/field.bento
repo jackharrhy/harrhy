@@ -1,0 +1,59 @@
+struct FieldSample {
+    colour: f32x3,
+    rough: f32,
+    metal: f32,
+    slope: f32x2,
+}
+fn fieldDefault() -> FieldSample {
+    return {f32x3 {0.55,0.55,0.55},0.74,0.0,f32x2 {0,0}};
+}
+fn fieldMix(a: f32x3, b: f32x3, t: f32) -> f32x3 {
+    return a+(b-a)*t;
+}
+fn fieldRelief(a: FieldSample, slope: f32x2) -> FieldSample {
+    return {a.colour,a.rough,a.metal,a.slope+slope};
+}
+fn fieldBlend(a: FieldSample, b: FieldSample, mask: f32) -> FieldSample {
+    let t = std::saturate(mask);
+    return {fieldMix(a.colour,b.colour,t),std::mix(a.rough,b.rough,t),
+            std::mix(a.metal,b.metal,t),a.slope+(b.slope-a.slope)*t};
+}
+fn inspectField(f: FieldSample, settings: f32x4) -> f32x3 {
+    let channel = std::round(settings.x*255.0);
+    let slope = f.slope;
+    let n = std::normalize(f32x3 {slope,1.0});
+    thread if channel == 1.0 { return f.colour; }
+    thread if channel == 2.0 { return f32x3 {f.rough,f.rough,f.rough}; }
+    thread if channel == 3.0 { return f32x3 {f.metal,f.metal,f.metal}; }
+    thread if channel == 4.0 { return 0.5+0.5*n; }
+    let angle = settings.y * 6.283185;
+    let light = f32x3 {0.8*std::cos(angle),0.8*std::sin(angle),0.6};
+    let diffuse = std::max(0.0,std::dot(n,light));
+    let h = std::normalize(light+f32x3 {0,0,1});
+    let rough = std::clamp(f.rough,0.04,1.0);
+    let shine = std::pow(std::max(0.0,std::dot(n,h)),2.0/(rough*rough));
+    return f.colour*(0.44+0.81*diffuse)+shine*(1.0-rough)*(0.09+0.32*f.metal);
+}
+fn fieldRamp(value: f32, range: f32x2) -> f32 {
+    let w = std::max(0.001,0.5*range.y);
+    return std::smoothstep(range.x-w,range.x+w,value);
+}
+// Interpolate independent slices so slopes and vertical walls have equal scale.
+fn fieldGrain(p: f32x3) -> f32 {
+    let z = std::floor(p.z);
+    let t = p.z-z;
+    let step = f32x2 {41.73, 73.19};
+    let a = grainNoise(p.xy+z*step);
+    let b = grainNoise(p.xy+(z+1.0)*step);
+    return std::mix(a,b,t*t*(3.0-2.0*t));
+}
+fn fieldNoise(point: f32x3, width: f32, settings: f32x3) -> f32 {
+    let frequency = 0.2*std::exp2(10.0*settings.x);
+    let p = point*frequency+settings.z*147.0;
+    let w = width*frequency;
+    let d = settings.y;
+    let a = (fieldGrain(p)-0.5)*(1.0-std::smoothstep(0.35,1.0,w));
+    let b = (fieldGrain(p*2.13+17.0)-0.5)*(1.0-std::smoothstep(0.16,0.5,w));
+    let c = (fieldGrain(p*5.41+31.0)-0.5)*(1.0-std::smoothstep(0.06,0.2,w));
+    return std::saturate(0.5+a+0.5*d*b+0.28*d*d*c);
+}

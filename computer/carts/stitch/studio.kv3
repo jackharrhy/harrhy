@@ -1,0 +1,13 @@
+// fbag format:canvas version:1
+{
+    title = "Materials"
+    nodes = [
+        { app = "finish" x = 760 y = 188 w = 228 h = 222 }
+        { app = "world" x = 1080 y = 92 w = 580 h = 418 }
+    ]
+    preview = 0
+    inputs = [
+        { node = 1 socket = "wall" name = "Walls" }
+        { node = 1 socket = "floor" name = "Floor" }
+    ]
+}

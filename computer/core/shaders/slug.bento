@@ -1,0 +1,131 @@
+import std;
+import slug_math;
+
+// Pool indices are rebased on upload. Each band directory word (one per shape)
+// addresses a grid size (1, 4 or 16) followed by row-major (offset,count)
+// pairs. Each list covers both rays for that cell. All offsets count u32 words.
+[[layout(.Std140)]]
+struct SlugUniforms {
+    viewport: f32x2, scale: f32x2,
+    curve_count: u32, band_words: u32, shape_count: u32, clip_count: u32,
+    // paper is the packed active background (zero for clear).
+    instance_count: u32, paper: u32, pad0: u32, pad1: u32,
+    // Host supplies the eight packed RGBA8 pens of the active paper override.
+    ink: u32x4, accents: u32x4,
+}
+
+[[layout(.Std430)]]
+struct Shape {
+    first: u32, count: u32, lo: f32x2, hi: f32x2, pen: u32, flags: u32,
+}
+
+[[layout(.Std430)]]
+struct Instance {
+    slab: u32, shape: u32, origin: f32x2, row0: f32x2, row1: f32x2,
+    rgba: u32, clip: u32,
+}
+
+struct Geometry {
+    [[constant(0)]] frame: SlugUniforms,
+    [[storage(2)]] shapes: [array; _]Shape,
+    [[storage(4)]] instances: [array; _]Instance,
+}
+
+struct Varying {
+    [[location(0)]] em_pos: f32x2,
+    [[location(1)]] sheet: f32x2,
+    [[location(2), interpolate(.Flat)]] shape: u32,
+    [[location(3), interpolate(.Flat)]] clip: u32,
+    [[location(4), interpolate(.Flat)]] rgba: u32,
+}
+
+struct Projected {
+    [[position]] position: f32x4,
+    ...Varying,
+}
+
+struct Surface {
+    ...Varying,
+    [[constant(0)]] frame: SlugUniforms,
+    [[storage(0)]] curves: [array; _]f32x2,
+    [[storage(1)]] bands: [array; _]u32,
+    [[storage(2)]] shapes: [array; _]Shape,
+    [[storage(3)]] clips: [array; _]f32x4,
+}
+
+struct Pixel { [[color(0)]] color: f32x4, }
+
+// Draw a four-vertex triangle strip per affine instance. Project the half
+// pixel square through the inverse transform before expanding the local box.
+[[stage(.Vertex)]]
+fn slugVS(vs: Geometry) -> Projected with (v: std::Vertex) {
+    let id = v.instance as u32;
+    thread if id >= vs.frame.instance_count {
+        return { f32x4 { 2.0, 2.0, 0.0, 1.0 }, f32x2 { 0.0, 0.0 }, f32x2 { 0.0, 0.0 }, 0, 0, 0 };
+    }
+    let item = vs.instances[id];
+    let a = item.row0 * vs.frame.scale.x;
+    let b = item.row1 * vs.frame.scale.y;
+    let det = a.x * b.y - a.y * b.x;
+    thread if item.shape >= vs.frame.shape_count || det <= 0.0 {
+        return { f32x4 { 2.0, 2.0, 0.0, 1.0 }, f32x2 { 0.0, 0.0 }, f32x2 { 0.0, 0.0 }, 0, 0, 0 };
+    }
+    let shape = vs.shapes[item.shape];
+    let margin = (std::abs(a.yx) + std::abs(b.yx)) * (0.5 / det);
+    let corner = i32x2 { v.index & 1, (v.index >> 1) & 1 } as f32x2;
+    let pos = std::mix(shape.lo - margin, shape.hi + margin, corner);
+    let sheet = item.origin + f32x2 { std::dot(item.row0, pos), std::dot(item.row1, pos) };
+    let ndc = sheet * vs.frame.scale * 2.0 / vs.frame.viewport - 1.0;
+    let rgba = item.rgba;
+    thread if rgba == 0 {
+        let i = shape.pen & 3;
+        rgba = shape.pen < 4 ? vs.frame.ink[i] : vs.frame.accents[i];
+        thread if shape.pen == 6 { rgba = vs.frame.paper; }
+    }
+    return { f32x4 { ndc.x, -ndc.y, 0.0, 1.0 }, pos, sheet, item.shape, item.clip & 65535, rgba };
+}
+
+[[stage(.Fragment)]]
+fn slugFS(fs: Surface) -> Pixel {
+    let em_pos = fs.em_pos;
+    let pixel = std::fwidth(em_pos);
+    thread if fs.shape >= fs.frame.shape_count || fs.clip > fs.frame.clip_count { kill; }
+    thread if fs.clip != 0 {
+        let rect = fs.clips[fs.clip - 1];
+        thread if fs.sheet.x < rect.x || fs.sheet.y < rect.y || fs.sheet.x >= rect.z || fs.sheet.y >= rect.w { kill; }
+    }
+    let shape = fs.shapes[fs.shape];
+    let words = fs.frame.band_words;
+    thread if fs.shape >= words { kill; }
+    let base = fs.bands[fs.shape];
+    thread if base >= words { kill; }
+    let dim = fs.bands[base];
+    thread if dim != 1 && dim != 4 && dim != 16 { kill; }
+    let span = std::max(shape.hi - shape.lo, f32x2 { 0.0000001, 0.0000001 });
+    let uv = std::clamp((em_pos - shape.lo) / span, f32x2 { 0.0, 0.0 }, f32x2 { 1.0, 1.0 });
+    let cell = (uv * dim as f32) as u32x2;
+    let k = std::min(cell.y, dim - 1) * dim + std::min(cell.x, dim - 1);
+    thread if words - base < 3 + 2 * k { kill; }
+    let offset = fs.bands[base + 1 + 2 * k];
+    let band_count = fs.bands[base + 2 + 2 * k];
+    let limit = std::min(band_count, 256 as u32);
+    thread if offset > words || limit > words - offset { kill; }
+    let sum = f32x2 { 0.0, 0.0 };
+    let weight = f32x2 { 0.0, 0.0 };
+    thread for let i: u32 = 0; i < limit; i += 1 {
+        let index = fs.bands[offset + i];
+        thread if index >= fs.frame.curve_count || index < shape.first || index - shape.first >= shape.count { kill; }
+        let p = fs.curves[3 * index] - em_pos;
+        let h = fs.curves[3 * index + 1] - em_pos;
+        let r = fs.curves[3 * index + 2] - em_pos;
+        let x = slug_math::winding(p, h, r, pixel.x);
+        let y = slug_math::winding(p.yx, h.yx, r.yx, pixel.y);
+        sum += f32x2 { x.x, -y.x };
+        weight = std::max(weight, f32x2 { x.y, y.y });
+    }
+    let total = weight.x + weight.y;
+    let winding = std::min(std::abs(sum.x), std::abs(sum.y));
+    thread if total > 0.0 { winding = std::abs(std::dot(sum, weight) / total); }
+    let color = std::unpack_unorm4x8(fs.rgba);
+    return { f32x4 { color.xyz, color.w * std::clamp(winding, 0.0, 1.0) } };
+}

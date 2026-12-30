@@ -1,0 +1,16 @@
+// fbag format:cart version:1
+{
+    id = "adder"
+    title = "4-Bit Adder"
+    author = "Footbag Semiconductor"
+    category = "hardware"
+    default_h = 200
+    default_w = 320
+    flags = "contain"
+    host = { aspect = true remember = true }
+    order = 31
+    summary = "Discrete logic gate probe (cut C2)"
+    profile = "compact"
+    uses = ["ripple","host.input","host.display"]
+    sources = ["main.odin"]
+}

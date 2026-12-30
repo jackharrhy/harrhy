@@ -1,0 +1,37 @@
+// fbag format:schema version:1
+{
+	format = "fsfx"
+	version = 1
+	root = "SfxDoc"
+	types = {
+		SfxDoc = {
+			fields = {
+				defaults = { type = "SfxDefaults" required = true }
+				events = { type = "map<SfxEvent>" required = true }
+			}
+		}
+		SfxDefaults = {
+			fields = {
+				volume_db = { type = "float" required = false }
+				pitch_min = { type = "float" required = false }
+				pitch_max = { type = "float" required = false }
+				spatial = { type = "bool" required = false }
+				max_distance = { type = "float" required = false }
+				bus = { type = "string" required = false }
+			}
+		}
+		SfxEvent = {
+			fields = {
+				base = { type = "string" required = false }
+				streams = { type = "array<string>" required = false }
+				volume_db = { type = "float" required = false }
+				pitch_min = { type = "float" required = false }
+				pitch_max = { type = "float" required = false }
+				spatial = { type = "bool" required = false }
+				max_distance = { type = "float" required = false }
+				loop = { type = "bool" required = false }
+				bus = { type = "string" required = false }
+			}
+		}
+	}
+}

@@ -1,0 +1,37 @@
+// Each invocation owns one result. The device stores it at thread.id.xy.
+import std;
+[[layout(.Std140)]] struct Root { args: f32x4, extent: u32x2, }
+struct Image {
+    [[constant(0)]] root: Root,
+    [[constant(2)]] argument_words: u32,
+    [[texture(0)]] source: [texture; 2]f32,
+    [[texture(1)]] detail: [texture; 2]f32,
+    [[texture(2)]] source_depth: [texture; 2]f32,
+    [[texture(3)]] detail_depth: [texture; 2]f32,
+    // Typed alternatives for the same two inputs. Select one view per slot.
+    [[texture(4)]] source_array: [layer; _][texture; 2]f32,
+    [[texture(5)]] detail_array: [layer; _][texture; 2]f32,
+    [[texture(6)]] source_cube: [texture; 6]f32,
+    [[texture(7)]] detail_cube: [texture; 6]f32,
+    [[texture(8)]] source_volume: [texture; 3]f32,
+    [[texture(9)]] detail_volume: [texture; 3]f32,
+    [[texture(10)]] source_cubes: [layer; _][texture; 6]f32,
+    [[texture(11)]] detail_cubes: [layer; _][texture; 6]f32,
+    [[texture(12)]] source_depth_array: [layer; _][texture; 2]f32,
+    [[texture(13)]] detail_depth_array: [layer; _][texture; 2]f32,
+    [[sampler(0)]] source_filter: sampler,
+    [[sampler(1)]] detail_filter: sampler,
+    [[sampler(2)]] nearest: sampler,
+    // Each slot may filter colour or compare depth in a single program.
+    [[sampler(3)]] source_compare: sampler,
+    [[sampler(4)]] detail_compare: sampler,
+    [[storage(0)]] data0: [array; _]u32,
+    [[storage(1)]] data1: [array; _]u32,
+    [[storage(2)]] arguments: [array; _]u32,
+    [[storage(3)]] result: f32x4,
+}
+
+fn arg4(data: &storage [array; _]u32, i: u32) -> f32x4 {
+    let j = i * 4;
+    return std::uint_bits_to_float(u32x4 { data[j], data[j+1], data[j+2], data[j+3] });
+}

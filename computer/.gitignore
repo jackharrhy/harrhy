@@ -1,0 +1,4 @@
+/target/
+/hosts/web/*.wasm
+/hosts/web/apps/
+/hosts/web/surfaces.wgsl

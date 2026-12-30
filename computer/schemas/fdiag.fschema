@@ -1,0 +1,125 @@
+// fbag format:schema version:1
+{
+	format = "fdiag"
+	version = 1
+	root = "DiagramDoc"
+	types = {
+		PaperStock = { enum = ["archival_bond", "vellum", "fanfold", "anodized_al", "pcb_dark", "clear"] }
+		AccentPen = { enum = ["ink", "teal", "blue", "crimson", "muted", "orange", "silk"] }
+		WireFieldKind = { enum = ["data", "reserved", "pad", "const", "accent"] }
+		BlockDir = { enum = ["tb", "lr"] }
+		PortSide = { enum = ["n", "s", "e", "w"] }
+		EdgeStyle = { enum = ["solid", "dashed", "bus"] }
+		StateRole = { enum = ["initial", "normal", "accept", "fault"] }
+
+		WireField = {
+			fields = {
+				name = { type = "string" required = true }
+				bits = { type = "int" min = 1 required = true }
+				offset_bits = { type = "int" min = 0 required = false }
+				kind = { type = "WireFieldKind" required = false }
+				accent = { type = "AccentPen" required = false }
+				note = { type = "string" required = false }
+			}
+		}
+
+		BlockLayer = {
+			fields = {
+				id = { type = "string" required = true }
+				title = { type = "string" required = true }
+				accent = { type = "AccentPen" required = false }
+			}
+		}
+
+		BlockPort = {
+			fields = {
+				id = { type = "string" required = true }
+				side = { type = "PortSide" required = true }
+				label = { type = "string" required = false }
+			}
+		}
+
+		BlockNode = {
+			fields = {
+				id = { type = "string" required = true }
+				label = { type = "string" required = true }
+				sublabel = { type = "string" required = false }
+				layer = { type = "string" required = false }
+				accent = { type = "AccentPen" required = false }
+				ports = { type = "array<BlockPort>" required = false }
+			}
+		}
+
+		BlockEdge = {
+			fields = {
+				from = { type = "string" required = true }
+				to = { type = "string" required = true }
+				from_port = { type = "string" required = false }
+				to_port = { type = "string" required = false }
+				label = { type = "string" required = false }
+				style = { type = "EdgeStyle" required = false }
+				accent = { type = "AccentPen" required = false }
+				bidir = { type = "bool" required = false }
+			}
+		}
+
+		StateNode = {
+			fields = {
+				id = { type = "string" required = true }
+				label = { type = "string" required = true }
+				sublabel = { type = "string" required = false }
+				role = { type = "StateRole" required = false }
+				col = { type = "int" min = 0 required = false }
+				row = { type = "int" min = 0 required = false }
+				accent = { type = "AccentPen" required = false }
+			}
+		}
+
+		StateTransition = {
+			fields = {
+				from = { type = "string" required = true }
+				to = { type = "string" required = true }
+				label = { type = "string" required = false }
+				style = { type = "EdgeStyle" required = false }
+				accent = { type = "AccentPen" required = false }
+			}
+		}
+
+		DiagramDoc = {
+			tag = "kind"
+			variants = {
+				wire = {
+					id = { type = "string" required = true }
+					title = { type = "string" required = true }
+					subtitle = { type = "string" required = false }
+					paper = { type = "PaperStock" required = false }
+					sheet_mm = { type = "vec2" required = false }
+					bits_per_row = { type = "int" min = 32 max = 64 required = false }
+					from_std = { type = "string" required = false }
+					packet = { type = "string" required = false }
+					fields = { type = "array<WireField>" required = true }
+				}
+				block = {
+					id = { type = "string" required = true }
+					title = { type = "string" required = true }
+					subtitle = { type = "string" required = false }
+					paper = { type = "PaperStock" required = false }
+					sheet_mm = { type = "vec2" required = false }
+					direction = { type = "BlockDir" required = false }
+					layers = { type = "array<BlockLayer>" required = false }
+					nodes = { type = "array<BlockNode>" required = true }
+					edges = { type = "array<BlockEdge>" required = false }
+				}
+				state = {
+					id = { type = "string" required = true }
+					title = { type = "string" required = true }
+					subtitle = { type = "string" required = false }
+					paper = { type = "PaperStock" required = false }
+					sheet_mm = { type = "vec2" required = false }
+					states = { type = "array<StateNode>" required = true }
+					transitions = { type = "array<StateTransition>" required = false }
+				}
+			}
+		}
+	}
+}

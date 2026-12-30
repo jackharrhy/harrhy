@@ -1,0 +1,222 @@
+// Fine direct samples and coarse irradiance share the receiver's planar UVs.
+[[stage(.Vertex)]]
+fn meshVertex(io: VertexInput) -> Pixel {
+    let packed = std::pack_unorm4x8(io.point.color);
+    let uv = f32x2 { (packed&65535) as f32,(packed>>16) as f32 }/16.0;
+    return { io.root.view*f32x4 { io.point.world,1.0 },uv,f32x4 {io.point.uv.x,io.point.uv.y,0,0},
+             io.point.world,io.point.normal,f32x4 {0,0,0,0} };
+}
+
+fn luminance(c: f32x3) -> f32 {
+    return std::dot(c,f32x3 {0.2126,0.7152,0.0722});
+}
+fn energy(data: &storage [array; _]u32, i: u32, moment: u32) -> f32x3 {
+    let c = std::unpack_unorm4x8(data[i]);
+    let e = linear(c.xyz)/std::max(1.0/255.0,c.w);
+    thread if moment != 0 { return (std::unpack_unorm4x8(data[i+1]).xyz*2.0-1.0)*luminance(e); }
+    return e;
+}
+fn gather(data: &storage [array; _]u32, uv: f32x2, moment: u32) -> f32x3 {
+    let r = (uv.y as u32)*8;
+    let i = data[r]+2*(uv.x as u32);
+    let j = data[r+8]+2*(uv.x as u32);
+    let f = std::fract(uv);
+    let a = blend(energy(data,i,moment),energy(data,i+2,moment),f.x);
+    let b = blend(energy(data,j,moment),energy(data,j+2,moment),f.x);
+    return blend(a,b,f.y);
+}
+struct PatchFilter {
+    taps: u32x4,
+    weight: f32x2,
+}
+
+// A cell centre lies half a patch inside each chart. Continue the bilinear
+// footprint across a smooth edge, sharing the taps for energy and moment.
+fn patchFilter(rows: &storage [array; _]u32, first: u32, dims: u32x2, uv: f32x2, top: u32) -> PatchFilter {
+    let pos = std::saturate(uv)*(dims as f32x2)-0.5;
+    let xy = std::clamp(pos,f32x2 {0,0},(dims as f32x2)-1.0);
+    let a = xy as u32x2;
+    let b = std::min(a+u32x2 {1,1},dims-u32x2 {1,1});
+    let i = first+a.y*dims.x;
+    let j = first+b.y*dims.x;
+    let q = u32x4 {i+a.x,i+b.x,j+a.x,j+b.x};
+    let t = std::fract(xy);
+    let d = pos-xy;
+    thread if d.x != 0.0 {
+        let side = d.x > 0.0 ? (1 as u32) : (0 as u32);
+        let base = rows[top+8*side+6];
+        thread if base != 0 {
+            let step = rows[top+8*side+7];
+            q.y = base-1+step*a.y;
+            q.w = base-1+step*b.y;
+            t.x = std::abs(d.x);
+            return {q,t};
+        }
+    }
+    thread if d.y != 0.0 {
+        let side = d.y > 0.0 ? (3 as u32) : (2 as u32);
+        let base = rows[top+8*side+6];
+        thread if base != 0 {
+            let step = rows[top+8*side+7];
+            q.z = base-1+step*a.x;
+            q.w = base-1+step*b.x;
+            t.y = std::abs(d.y);
+        }
+    }
+    return {q,t};
+}
+
+fn indirect(data: &storage [array; _]u32, filter: PatchFilter, offset: u32, moment: u32) -> f32x3 {
+    let q = 2*(filter.taps+offset)+moment;
+    let t = filter.weight;
+    return blend(blend(arg4(data,q.x).xyz,arg4(data,q.y).xyz,t.x),
+                 blend(arg4(data,q.z).xyz,arg4(data,q.w).xyz,t.x),t.y);
+}
+
+// Per-chart masks share neither lighting resolution nor material identity.
+fn brushMask(data: &storage [array; _]u32, row: u32, uv: f32x2) -> f32x2 {
+    let at = data[row]&1073741823;
+    thread if at == 0 { return {0,0}; }
+    let dims = u32x2 { data[at],data[at+1] };
+    let xy = std::saturate(uv)*((dims-u32x2 {1,1}) as f32x2);
+    let a = std::min(xy as u32x2,dims-u32x2 {2,2});
+    let t = xy-(a as f32x2);
+    let i = at+2+a.y*dims.x+a.x;
+    let j = i+dims.x;
+    let top = blend(std::unpack_unorm4x8(data[i]).xyz,std::unpack_unorm4x8(data[i+1]).xyz,t.x);
+    let bottom = blend(std::unpack_unorm4x8(data[j]).xyz,std::unpack_unorm4x8(data[j+1]).xyz,t.x);
+    return blend(top,bottom,t.y).xy;
+}
+
+fn geometryTriple(data: &storage [array; _]u32, i: u32) -> f32x3 {
+    return f32x3 {std::uint_bits_to_float(data[i]),std::uint_bits_to_float(data[i+1]),std::uint_bits_to_float(data[i+2])};
+}
+fn seamDistanceSquared(data: &storage [array; _]u32, at: u32, p: f32x3) -> f32 {
+    let a = geometryTriple(data,at);
+    let delta = geometryTriple(data,at+3);
+    let t = std::saturate(std::dot(p-a,delta)*std::uint_bits_to_float(data[at+6]));
+    let diff = p-a-t*delta;
+    return std::dot(diff,diff);
+}
+fn nearestSeam(data: &storage [array; _]u32, at: u32, i: u32, j: u32, p: f32x3) -> f32 {
+    let a = data[i];
+    thread if a == 0 { return 1e18; }
+    let b = data[i+3];
+    let c = data[j];
+    let d = data[j+3];
+    let v = seamDistanceSquared(data,at+a,p);
+    thread if b != a { v = std::min(v,seamDistanceSquared(data,at+b,p)); }
+    thread if c != a && c != b { v = std::min(v,seamDistanceSquared(data,at+c,p)); }
+    thread if d != a && d != b && d != c { v = std::min(v,seamDistanceSquared(data,at+d,p)); }
+    return std::sqrt(v);
+}
+fn brushGeometry(data: &storage [array; _]u32, at: u32, uv: f32x2, p: f32x3) -> FinishGeometry {
+    thread if at == 0 { return noGeometry(); }
+    let dims = u32x2 {data[at],data[at+1]};
+    let xy = std::saturate(uv)*((dims-u32x2 {1,1}) as f32x2);
+    let a = std::min(xy as u32x2,dims-u32x2 {2,2});
+    let i = at+11+3*(a.y*dims.x+a.x);
+    let j = i+3*dims.x;
+    let distances = f32x3 {nearestSeam(data,at,i,j,p),nearestSeam(data,at,i+1,j+1,p),nearestSeam(data,at,i+2,j+2,p)};
+    let pos = geometryTriple(data,at+2)+uv.x*geometryTriple(data,at+5)+uv.y*geometryTriple(data,at+8);
+    return {distances,std::saturate(pos)};
+}
+
+[[stage(.Fragment)]]
+fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
+    let image = [sampled; 2]f32 {io.albedo,io.material};
+    let row = (io.uv.y as u32)*8;
+    let binding = io.data0[row+5];
+    let paint = linear(std::unpack_unorm4x8(binding).xyz);
+    let start = io.data0[row+1];
+    let size = io.data0[row+2];
+    let grid = io.data0[row+3];
+    let dims = u32x2 { grid&65535,grid>>16 };
+    let local = f32x2 {io.uv.x-1.0,io.uv.y-(size>>16) as f32-1.0};
+    let hWord = io.data0[row+4];
+    let hasExplicitUV = (hWord & 2147483648) != 0;
+    let chartH = (hWord & 2147483647) as f32;
+    let uv = local/f32x2 { (size&65535) as f32, chartH };
+    let surfUV = io.color.xy;
+    let surfDu = std::dpdx(surfUV);
+    let surfDv = std::dpdy(surfUV);
+    let worldDx = std::dpdx(io.world);
+    let worldDy = std::dpdy(io.world);
+    let top = 8*(size>>16);
+    let filter = patchFilter(&io.data0,start,dims,uv,top);
+    let direct = gather(&io.data0,io.uv,0);
+    let e = direct+indirect(&io.data1,filter,0,0);
+    let m = gather(&io.data0,io.uv,1)+indirect(&io.data1,filter,0,1);
+    // Nonnegative even values select a spill offset. An odd value
+    // selects a continuation page. Negative values inspect lighting.
+    let offset = io.root.args.w;
+    let page = 0 as u32;
+    thread if offset<0.0 {
+        offset = -offset-1.0;
+    } else {
+        let pass = offset as u32;
+        offset = offset*0.5;
+        thread if (pass & 1) != 0 { page = (pass>>1)+1; offset = 0.0; }
+    }
+    thread if offset>0.0 {
+        let live = offset as u32;
+        e += indirect(&io.data1,filter,live,0);
+        m += indirect(&io.data1,filter,live,1);
+    }
+    let n = std::normalize(io.normal);
+    let dx = std::dpdx(n);
+    let dy = std::dpdy(n);
+    let width = std::max(std::length(worldDx),std::length(worldDy));
+    let f = Data {io.world,n,f32x4 {paint,0},f32x2 {0,0},f32x4 {e,1},
+                  io.root.args.xyz-io.world,0,f32x4 {0,0,0,(binding>>24) as f32},f32x4 {m/std::max(0.00001,luminance(e)),-1}};
+    let coverage = sceneNormal(&io.feSceneLights,n,1.0,page);
+    thread if io.root.args.w<0.0 {
+        thread if io.root.args.x == 3.0 { e = direct; }
+        thread if io.root.args.x == 4.0 { e -= direct; }
+        return { f32x4 {e,coverage} };
+    }
+    let col = std::min(binding>>24,io.albedo.dimensions().x-1);
+    let recipe = std::pack_unorm4x8(texel(io.albedo,col,3))>>24;
+    let liveFinish = noFinish();
+    thread if recipe==1 { liveFinish = finishBinding(io.source); }
+    thread if recipe==2 || recipe==3 { liveFinish = finishBinding(io.detail); }
+    // The two fog rows and local view selector precede the chart directory.
+    let stroke = f32x2 {0,0};
+    let features = noGeometry();
+    let appliedField = 0 as u32;
+    let faceFeed = 0 as u32;
+    thread if io.argument_words>8 {
+        let chart = 9+3*(size>>16);
+        appliedField = io.arguments[chart+1];
+        faceFeed = io.arguments[chart]>>30;
+        stroke = brushMask(&io.arguments,chart,uv);
+        features = brushGeometry(&io.arguments,io.arguments[chart+2],uv,io.world);
+        let mode = io.arguments[8];
+        thread if mode != 0 && io.arguments[chart+2] != 0 {
+            thread if page != 0 { return {f32x4 {0,0,0,0}}; }
+            // Manual wear and repaint are premultiplied, with untouched pixels black.
+            thread if mode == 1 { return {f32x4 {stroke.x,0.12*stroke.y,stroke.y-stroke.x,1}}; }
+            thread if mode == 2 { return {f32x4 {grey(stroke.y),1}}; }
+            let axes = mode<6 ? features.coord : 1.0-std::saturate(features.distance.zyx);
+            let value = mode==7 ? std::max(axes.x,axes.y) : axes[(mode-3)%3];
+            // Contours every tenth, spanning one metre for distance fields.
+            let band = std::abs(std::fract(value*10.0+0.5)-0.5);
+            let line = (1.0-std::smoothstep(0.0,0.035,band))*std::smoothstep(0.0,0.02,value);
+            let ramp = f32x3 {value*value,value*0.75,0.04+value*(1.0-value)};
+            return {f32x4 {ramp*(1.0-0.58*line),1}};
+        }
+    }
+    let liveNormal = n;
+    // field inputs
+    let surf = coatSurfaceUV(io.albedo,image,f,liveNormal,width,std::max(std::dot(dx,dx),std::dot(dy,dy)),liveFinish,stroke,features,
+                             hasExplicitUV,surfUV,surfDu,surfDv,worldDx,worldDy);
+    let viewDir = std::normalize(io.root.args.xyz-io.world);
+    let lit = surf.color;
+    thread if io.feSceneLights[0] > 0 {
+        let specIBL = sampleSceneReflections(&io.feSceneLights,io.feReflections,io.feSceneLinear,io.world,surf.normal,viewDir,surf.base,surf.rough,surf.metal,surf.spec,surf.indirect);
+        let liveSpec = sceneDirectLoop(&io.feSceneLights,io.feShadowAtlas,io.feShadowCompare,io.world,surf.normal,viewDir,surf.base,surf.rough,surf.metal,surf.spec,frag.coord.xy,true,page);
+        lit = page == 0 ? surf.diffuseEmitted+specIBL+liveSpec : liveSpec;
+    }
+    let dist = std::length(io.root.args.xyz-io.world);
+    return { f32x4 {fogContribution(&io.arguments,io.argument_words,0,lit,dist,page!=0),coverage} };
+}

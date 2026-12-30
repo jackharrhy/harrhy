@@ -1,0 +1,84 @@
+// Octahedral Environment Map Encoder & GGX Importance-Sampled Roughness Prefilter.
+// Reads 6 captured RGBA16F cube faces from io.source_array (matching shadows.odin CUBE_* basis)
+// and outputs one octahedral mip level into io.result (RGBA16F).
+// args.x = roughness [0..1], args.y = output edge in pixels.
+
+fn decodeOctahedral(uv: f32x2) -> f32x3 {
+    let f = uv * 2.0 - f32x2 { 1.0, 1.0 };
+    let n = f32x3 { f.x, 1.0 - std::abs(f.x) - std::abs(f.y), f.y };
+    let t = std::saturate(-n.y);
+    let sx = n.x >= 0.0 ? -t : t;
+    let sz = n.z >= 0.0 ? -t : t;
+    return std::normalize(f32x3 { n.x + sx, n.y, n.z + sz });
+}
+
+fn sampleCapturedCube(faces: [layer; _][texture; 2]f32, filt: sampler, d: f32x3) -> f32x3 {
+    let ax = std::abs(d.x);
+    let ay = std::abs(d.y);
+    let az = std::abs(d.z);
+    let face: u32 = 0;
+    let sc = 0.0;
+    let tc = 0.0;
+    let ma = 1.0;
+    thread if ax >= ay && ax >= az {
+        ma = ax;
+        thread if d.x >= 0.0 { face = 0; sc = d.z; tc = d.y; }
+        else { face = 1; sc = -d.z; tc = d.y; }
+    } else if ay >= ax && ay >= az {
+        ma = ay;
+        thread if d.y >= 0.0 { face = 2; sc = d.x; tc = d.z; }
+        else { face = 3; sc = d.x; tc = -d.z; }
+    } else {
+        ma = az;
+        thread if d.z >= 0.0 { face = 4; sc = -d.x; tc = d.y; }
+        else { face = 5; sc = d.x; tc = d.y; }
+    }
+    let uv = std::clamp(f32x2 { (sc / ma) * 0.5 + 0.5, 0.5 - (tc / ma) * 0.5 }, f32x2 { 0.01, 0.01 }, f32x2 { 0.99, 0.99 });
+    let layer = [sampled; 2]f32 { faces[face], filt };
+    return layer.sample(uv, std::Level { 0.0 }).xyz;
+}
+
+fn radicalInverse(bitsIn: u32) -> f32 {
+    let b = (bitsIn << 16) | (bitsIn >> 16);
+    b = ((b & 0x55555555) << 1) | ((b & 0xAAAAAAAA) >> 1);
+    b = ((b & 0x33333333) << 2) | ((b & 0xCCCCCCCC) >> 2);
+    b = ((b & 0x0F0F0F0F) << 4) | ((b & 0xF0F0F0F0) >> 4);
+    b = ((b & 0x00FF00FF) << 8) | ((b & 0xFF00FF00) >> 8);
+    return (b as f32) * 2.3283064365386963e-10;
+}
+
+[[stage(.Compute), workgroup_size(8, 8)]]
+fn kernel(io: Image) with (t: std::Dispatch) {
+    let edge = std::max(io.root.args.y, 1.0);
+    let uv = (f32x2 { t.thread.id.x as f32, t.thread.id.y as f32 } + f32x2 { 0.5, 0.5 }) / edge;
+    let n = decodeOctahedral(uv);
+    let rough = std::clamp(io.root.args.x, 0.0, 1.0);
+    thread if rough < 0.02 {
+        let c = sampleCapturedCube(io.source_array, io.source_filter, n);
+        io.result = f32x4 { c, 1.0 };
+        return;
+    }
+    let up = std::abs(n.y) < 0.999 ? f32x3 { 0.0, 1.0, 0.0 } : f32x3 { 1.0, 0.0, 0.0 };
+    let tangent = std::normalize(std::cross(up, n));
+    let bitangent = std::cross(n, tangent);
+    let a = rough * rough;
+    let a2 = a * a;
+    let acc = f32x3 { 0.0, 0.0, 0.0 };
+    let wSum = 0.0;
+    thread for let i: u32 = 0; i < 16; i += 1 {
+        let xi0 = ((i as f32) + 0.5) / 16.0;
+        let xi1 = radicalInverse(i);
+        let phi = 6.2831853 * xi0;
+        let cosT = std::sqrt((1.0 - xi1) / std::max(1.0 + (a2 - 1.0) * xi1, 1e-5));
+        let sinT = std::sqrt(std::max(0.0, 1.0 - cosT * cosT));
+        let h = tangent * (std::cos(phi) * sinT) + bitangent * (std::sin(phi) * sinT) + n * cosT;
+        let l = std::normalize(h * (2.0 * std::dot(n, h)) - n);
+        let nl = std::saturate(std::dot(n, l));
+        thread if nl > 0.0 {
+            acc += sampleCapturedCube(io.source_array, io.source_filter, l) * nl;
+            wSum += nl;
+        }
+    }
+    let outColor = acc / std::max(wSum, 1e-4);
+    io.result = f32x4 { outColor, 1.0 };
+}

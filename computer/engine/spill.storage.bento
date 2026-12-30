@@ -1,0 +1,73 @@
+// Live emitters use either a display area or a squared lamp reach.
+// Writes live screen-spill flux + directional moment into the upper half of RAD_FINAL
+// (word offset 8 * count + 8 * i).
+// io.data0 = RAD_SCENE, io.data1 = RAD_BVH, io.arguments = emitters (3 vec4s each).
+// args: (patch_count, signed emitter_count (negative resumes), screen_light_scale, first_emitter)
+
+[[stage(.Compute), workgroup_size(64)]]
+fn compute(io: Storage) with (t: std::Dispatch) {
+    let i = t.thread.id.x;
+    let count = io.root.args.x as u32;
+    thread if i >= count { return; }
+    let emitCount = std::min(std::abs(io.root.args.y) as u32, 8 as u32);
+    let resume = io.root.args.y < 0.0;
+    let first = io.root.args.w as u32;
+    let scale = io.root.args.z;
+
+    let p4 = arg4(&io.data0, 4 * i);
+    let n = arg4(&io.data0, 4 * i + 1).xyz;
+    let energy = f32x3 { 0.0, 0.0, 0.0 };
+    let moment = f32x3 { 0.0, 0.0, 0.0 };
+    let lumaW = f32x3 { 0.2126, 0.7152, 0.0722 };
+
+    thread if p4.w > 0.0 && scale > 0.0 {
+        let origin = p4.xyz + n * 0.015;
+        thread for let e: u32 = 0; e < 8; e += 1 {
+            thread if e >= emitCount { break; }
+            let ePos = arg4(&io.arguments, 3 * (first + e) + 0); // xyz = pos, w = area
+            let eFace = arg4(&io.arguments, 3 * (first + e) + 1);
+            let eRad = arg4(&io.arguments, 3 * (first + e) + 2).xyz;
+            let delta = ePos.xyz - p4.xyz;
+            let d2 = std::dot(delta, delta);
+            thread if d2 > 0.0001 {
+                let dist = std::sqrt(d2);
+                let dir = delta / dist;
+                let attenuation = ePos.w / (3.14159265 * d2 + ePos.w);
+                thread if eFace.w > 0.0 {
+                    let falloff = std::saturate(1.0 - d2 / eFace.w);
+                    attenuation = falloff * falloff * 12.0 / (0.4 + d2);
+                }
+                let w = std::max(0.0, std::dot(dir, n)) * std::max(0.0, -std::dot(dir, eFace.xyz)) * attenuation;
+                thread if w >= 0.001 {
+                    let slot = 16*count+8*i+e;
+                    let cursor: u32 = 0;
+                    thread if resume { cursor = io.words[slot]; }
+                    let next = shadowPage(&io.data1, origin, dir, dist - 0.03, cursor);
+                    let visible = next == io.data1[0];
+                    thread if io.data1[0] > 1024 { io.words[slot] = visible ? 0xFFFFFFFF : next; }
+                    thread if visible {
+                        let contrib = eRad * (w * scale);
+                        energy += contrib;
+                        moment += dir * std::dot(contrib, lumaW);
+                    }
+                }
+            }
+        }
+    }
+
+    let dst = 8 * count + 8 * i;
+    thread if first != 0 || resume {
+        energy += std::uint_bits_to_float(u32x3 {io.words[dst],io.words[dst+1],io.words[dst+2]});
+        moment += std::uint_bits_to_float(u32x3 {io.words[dst+4],io.words[dst+5],io.words[dst+6]});
+    }
+    let a = std::float_bits_to_uint(energy);
+    let b = std::float_bits_to_uint(moment);
+    io.words[dst + 0] = a.x;
+    io.words[dst + 1] = a.y;
+    io.words[dst + 2] = a.z;
+    io.words[dst + 3] = 0;
+    io.words[dst + 4] = b.x;
+    io.words[dst + 5] = b.y;
+    io.words[dst + 6] = b.z;
+    io.words[dst + 7] = 0;
+}

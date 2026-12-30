@@ -1,0 +1,10 @@
+// Clear five fixed-point sums per pixel. One invocation per pixel.
+[[stage(.Compute), workgroup_size(64)]]
+fn compute(io: Storage) with (t: std::Dispatch) {
+    let i = 5*t.thread.id.x;
+    io.words[i] = 0;
+    io.words[i+1] = 0;
+    io.words[i+2] = 0;
+    io.words[i+3] = 0;
+    io.words[i+4] = 0;
+}

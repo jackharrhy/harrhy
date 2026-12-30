@@ -1,0 +1,26 @@
+// fbag format:schema version:1
+{
+    format = "fsurfaces"
+    version = 1
+    root = "Mount"
+    types = {
+        Mount = {
+            fields = {
+                listen = { type = "string" required = true }
+                local = { type = "string" required = true }
+                alongside = { type = "array<string>" required = false }
+                sources = { type = "array<Source>" required = true }
+            }
+        }
+        Source = {
+            fields = {
+                id = { type = "string" required = true }
+                title = { type = "string" required = true }
+                address = { type = "string" required = true }
+                key = { type = "string" required = true }
+                carts = { type = "array<string>" required = false }
+                start = { type = "bool" required = true }
+            }
+        }
+    }
+}

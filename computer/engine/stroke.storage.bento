@@ -1,0 +1,86 @@
+// GPU Coat Mask Capsule Paint Rasterizer (replaces CPU pixel loops in coat_mask.odin).
+// Stamps up to 64 brush capsule segments per dispatch directly into COAT_MASK in exact
+// draw order with zero race conditions (one thread per chart texel).
+// io.words = COAT_MASK, io.arguments = COAT_STROKES_ID.
+// Header in io.arguments:
+//   [0] = pixelBase (word offset in COAT_MASK)
+//   [1] = width (texels)
+//   [2] = height (texels)
+//   [3] = clearFirst (1 = start from 0, 0 = blend over existing COAT_MASK texels)
+//   [4..7] = uStep (f32x3, 0)
+//   [8..11] = vStep (f32x3, 0)
+//   [12 + 12*k ..] = segment k: (a.xyz, radius), (b.xyz, mode), (core, opacity, curve, first)
+// args: (total_pixels, seg_offset, seg_count, 0)
+
+[[stage(.Compute), workgroup_size(64)]]
+fn compute(io: Storage) with (t: std::Dispatch) {
+    let idx = t.thread.id.x;
+    let total = io.root.args.x as u32;
+    thread if idx >= total { return; }
+
+    let pixelBase = io.arguments[0];
+    let w = io.arguments[1];
+    let h = io.arguments[2];
+    let clearFirst = io.arguments[3];
+    thread if w == 0 || h == 0 || idx >= w * h { return; }
+
+    let segOffset = io.root.args.y as u32;
+    let segCount = std::min(io.root.args.z as u32, 64 as u32);
+    let doClear = clearFirst != 0 && io.root.args.w > 0.5;
+    let uStep = arg4(&io.arguments, 1).xyz;
+    let vStep = arg4(&io.arguments, 2).xyz;
+
+    let x = idx % w;
+    let y = idx / w;
+    let p = uStep * (x as f32) + vStep * (y as f32);
+
+    let wordIdx = pixelBase + idx;
+    let val: u32 = doClear ? 0 : io.words[wordIdx];
+    let stateIdx = wordIdx + w * h;
+    let state: u32 = doClear ? 0 : io.words[stateIdx];
+    let ink = (val & 255) as f32;
+    let alpha = ((val >> 8) & 255) as f32;
+
+    thread for let k: u32 = 0; k < 64; k += 1 {
+        thread if k >= segCount { break; }
+        let vIdx = 3 + (segOffset + k) * 3;
+        let a4 = arg4(&io.arguments, vIdx);
+        let b4 = arg4(&io.arguments, vIdx + 1);
+        let rad = a4.w;
+        let mode = b4.w;
+        thread if rad > 0.0 && mode >= 1.0 && mode <= 3.0 {
+            let delta = b4.xyz - a4.xyz;
+            let pa = p - a4.xyz;
+            let inv = 1.0 / std::max(1e-12, std::dot(delta, delta));
+            let d = pa - delta * std::clamp(std::dot(pa, delta) * inv, 0.0, 1.0);
+            let dist2 = std::dot(d, d) / (rad * rad);
+            let wgt = std::clamp((1.0 - dist2) * 1.6, 0.0, 1.0);
+            let profile = arg4(&io.arguments, vIdx + 2);
+            // Accumulate the maximum across capsules, including later dispatches.
+            thread if profile.z > 0.5 {
+                thread if profile.w > 0.5 {
+                    state = ((ink + 0.5) as u32) | (((alpha + 0.5) as u32) << 8);
+                }
+                let t = std::clamp((1.0 - std::sqrt(dist2)) / std::max(0.0001, 1.0 - profile.x), 0.0, 1.0);
+                let shape = profile.z < 1.5 ? t*t*(3.0-2.0*t) : (profile.z < 2.5 ? t : t*t);
+                let peak = (shape * profile.y * 65535.0 + 0.5) as u32;
+                wgt = 0.0;
+                thread if peak > (state >> 16) {
+                    state = (state & 65535) | (peak << 16);
+                    ink = (state & 255) as f32;
+                    alpha = ((state >> 8) & 255) as f32;
+                    wgt = (peak as f32) / 65535.0;
+                }
+            }
+            thread if wgt > 0.0 {
+                let targetInk = mode < 1.5 ? 255.0 : 0.0;
+                let targetAlpha = mode > 2.5 ? 0.0 : 255.0;
+                ink += (targetInk - ink) * wgt;
+                alpha += (targetAlpha - alpha) * wgt;
+            }
+        }
+    }
+
+    io.words[stateIdx] = state;
+    io.words[wordIdx] = ((ink + 0.5) as u32) | (((alpha + 0.5) as u32) << 8);
+}

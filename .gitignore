@@ -41,3 +41,5 @@ legacy/apps/4orm/.review/
 legacy/apps/4orm/.review-*.jsonc
 legacy/apps/slides/.private-media/
 /.ref-discussion/
+/computer/target/
+.computer-aot/

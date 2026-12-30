@@ -1,0 +1,74 @@
+import std;
+// Device-private commands. Each drawing slot starts with one dynamic
+// uniform (instance base, draw ID), followed by a native draw at byte 16.
+// The portable uniform offset alignment is 256 bytes.
+[[layout(.Std140)]]
+struct Limits {
+    instances:u32, indices:u32, vertices:u32, mode:u32,
+    start:u32, draws:u32, stride:u32, elements:u32,
+}
+struct Commands {
+    [[constant(0)]] limits: Limits,
+    [[storage(1)]] args: [array; _]u32,
+    [[storage(2)]] command: [array; _]u32,
+}
+[[stage(.Compute), workgroup_size(64)]]
+fn prepare(io: Commands) with (t: std::Dispatch) {
+    let d = t.thread.id.x;
+    thread if d >= io.limits.draws { return; }
+    thread if io.limits.vertices == 0 {
+        // Grid dispatch takes an XYZ record at the head of the argument range.
+        thread if io.limits.mode == 1 {
+            io.command[0] = std::min(io.limits.instances,io.args[0]);
+            io.command[1] = std::min(io.limits.indices,io.args[1]);
+            io.command[2] = std::min(io.limits.elements,io.args[2]);
+            return;
+        }
+        let groups = (std::min(io.limits.instances,io.args[0]) + 63) / 64;
+        let rows = std::max(1, (groups + 65534) / 65535);
+        io.command[0] = (groups + rows - 1) / rows;
+        io.command[1] = rows;
+        io.command[2] = 1;
+        return;
+    }
+
+    let count = io.limits.indices;
+    let instances = std::min(io.limits.instances,io.args[0]);
+    let first: u32 = 0;
+    let base: u32 = 0;
+    let origin: u32 = 0;
+    thread if (io.limits.mode & 128) != 0 {
+        let plain = (io.limits.mode & 8) != 0;
+        let available = std::select(plain,io.limits.vertices,io.limits.indices);
+        let i = io.limits.start + d*io.limits.stride;
+        count = io.args[i];
+        instances = io.args[i+1];
+        first = io.args[i+2];
+        thread if plain {
+            origin = io.args[i+3];
+        } else {
+            base = io.args[i+3];
+            origin = io.args[i+4];
+        }
+        // A bad live record is a no-op. Never leak guest offsets to a driver,
+        // even on devices that validate empty draws.
+        thread if count > io.limits.elements || instances > io.limits.instances ||
+           first > available || count > available-first ||
+           (std::min(base,0-base) >= io.limits.vertices) ||
+           (instances > 0 && origin > 0xffffffff-(instances-1)) {
+            count = 0;
+            instances = 0;
+            first = 0;
+            base = 0;
+            origin = 0;
+        }
+    }
+    let o = d*64;
+    io.command[o] = origin;
+    io.command[o+1] = d;
+    io.command[o+4] = count;
+    io.command[o+5] = instances;
+    io.command[o+6] = first;
+    io.command[o+7] = base;
+    io.command[o+8] = 0;
+}

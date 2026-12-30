@@ -1,0 +1,31 @@
+index.html	text/html; charset=utf-8
+displays.html	text/html; charset=utf-8
+gallery.js	application/javascript; charset=utf-8
+host.js	application/javascript; charset=utf-8
+session.wasm	application/wasm
+earshot.js	application/javascript; charset=utf-8
+session.js	application/javascript; charset=utf-8
+machine.js	application/javascript; charset=utf-8
+display.js	application/javascript; charset=utf-8
+execution.js	application/javascript; charset=utf-8
+worker.js	application/javascript; charset=utf-8
+audio-worklet.js	application/javascript; charset=utf-8
+gpu.js	application/javascript; charset=utf-8
+programs.js	application/javascript; charset=utf-8
+queries.js	application/javascript; charset=utf-8
+clip.js	application/javascript; charset=utf-8
+mipmap.wgsl	text/plain; charset=utf-8
+storage.wgsl	text/plain; charset=utf-8
+linear.wgsl	text/plain; charset=utf-8
+grid.wgsl	text/plain; charset=utf-8
+indirect.wgsl	text/plain; charset=utf-8
+compute.wgsl	text/plain; charset=utf-8
+mesh.wgsl	text/plain; charset=utf-8
+clip.wgsl	text/plain; charset=utf-8
+optics.js	application/javascript; charset=utf-8
+optics.wgsl	text/plain; charset=utf-8
+surfaces.wgsl	text/plain; charset=utf-8
+host_bios.wasm	application/wasm
+host_validator.wasm	application/wasm
+fields.js	application/javascript; charset=utf-8
+fields.wasm	application/wasm

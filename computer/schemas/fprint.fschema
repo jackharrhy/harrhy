@@ -1,0 +1,25 @@
+// fbag format:schema version:1
+{
+	format = "fprint"
+	version = 1
+	root = "PrintPosterDoc"
+	types = {
+		PrintMedium = { enum = ["pen_plotter", "dot_matrix", "etched_plate"] }
+		PaperStock = { enum = ["archival_bond", "vellum", "fanfold", "anodized_al", "pcb_dark", "clear"] }
+
+		PrintPosterDoc = {
+			fields = {
+				id = { type = "string" required = true }
+				title = { type = "string" required = true }
+				medium = { type = "PrintMedium" required = true }
+				paper = { type = "PaperStock" required = true }
+				sheet_mm = { type = "vec2" required = true }
+				frozen_plot = { type = "string" required = false }
+				source = { type = "string" required = false }
+				ink_fade = { type = "float" min = 0.0 max = 1.0 required = false }
+				fold_creases = { type = "bool" required = false }
+				tractor_holes = { type = "bool" required = false }
+			}
+		}
+	}
+}

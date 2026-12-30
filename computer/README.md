@@ -1,0 +1,62 @@
+# Computer
+
+Build the native player and browser from one project. World lives in
+[games/world](../games/world). Its Workshop and Loft are small working examples.
+The standalone desktop opens Stitch.
+
+## Build locally
+
+Use Node 24 or later, the repository pnpm version, Odin dev-2026-12a,
+Clang and LLVM tools, CMake, Git, SDL3, OpenSSL and pkg-config. Point
+`WASI_SDK_PATH` at a WASI SDK (tested with 35). The build prepares Dawn,
+WasmEdge, picoquic, picotls, Manifold and Clipper2. Use an x64 Visual Studio
+developer shell on Windows and set `OPENSSL_ROOT` and `PKG_CONFIG` if needed.
+Games with recorded sounds also require ffmpeg.
+
+From the repository root run
+
+```sh
+pnpm install --filter @harrhy/computer-host --frozen-lockfile --ignore-scripts
+cd computer
+COMPUTER_OPT=-o:minimal node build.ts native target/world ../games/world
+target/world/native/player play --map workshop --headless --quit-after 24
+node build.ts desktop
+target/desktop/player --headless 16
+```
+
+Use a new output directory per native build. The driver publishes the player
+and matching play/ directory together. Both hosts read game.pack. Native
+code and the Wasm module are built separately. Cached AOT images are local
+build products. For subsequent builds use `target/computer native OUTPUT PROJECT`
+after regenerating tools if compiler or firmware inputs changed.
+
+## Game contract
+
+Pass a project directory with game.fproj, program/game.kv3, Odin sources
+and data/. Maps live in data/maps/NAME/map.fmap. Project board declarations
+select files in data/boards. Their firmware comes from COMPUTER_FIRMWARE_DIR.
+A project owns all recordings and sound events. A silent project needs no
+bank. The runtime provides a mixer and an optional sample callback.
+
+The Odin collections are `computer` for the public SDK, `shared` for reusable
+packages and `engine` for the simulation. Run `node build.ts tools` to
+generate the SDK archive and baker. The shared libraries in this checkout
+are still required for linked native builds.
+
+## Verify multiplayer locally
+
+```sh
+pnpm --dir hosts/web test
+node tools/verify/network/room.mjs target/world/native/player
+node tools/verify/network/document.mjs target/world/native/player
+cd ../apps/hub
+node --import remix/node-tsx --test __tests__/computer.test.ts
+node --import remix/node-tsx __tests__/world-smoke.ts ../../computer/target/world/native/player
+```
+
+The last check requires Hub dependencies and Chrome. It starts temporary
+loopback authorities, runs the Hub routes over local HTTPS and sends a synthetic
+microphone through the browser voice path. The browser uses WebTransport.
+Gameplay goes directly to the room authority. Only the local Hub development
+hosts are registered. Login has no effect on room permissions in this preview.
+Never expose the authority service secret to a page or put it in a URL.

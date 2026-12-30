@@ -1,0 +1,22 @@
+// Map fog starts at row 9 of the scene or row 0 of a receiver.
+//   row 0:  { fog_color.xyz, fog_density }
+//   row 1: { fog_start, fog_end, fog_max_opacity, fog_height_falloff }
+fn fogContribution(data: &storage [array; _]u32, words: u32, first: u32, rgb: f32x3, d: f32, additional: b32) -> f32x3 {
+    thread if words < 4*(first+2) { return rgb; }
+    let f0 = arg4(data, first);
+    thread if f0.w <= 0.0 { return rgb; }
+    let f1 = arg4(data, first+1);
+    let dist = std::max(d - f1.x, 0.0);
+    // Range fog squares its normalized distance factor in linear HDR space so the
+    // sRGB-encoded falloff stays perceptually smooth instead of creating a milky jump past fog_start.
+    let exp_haze = 1.0 - std::exp(-dist * f0.w);
+    let lin_f = std::saturate((d - f1.x) / std::max(f1.y - f1.x, 0.001));
+    let lin_haze = lin_f * lin_f;
+    let haze = std::clamp(f1.y > f1.x ? lin_haze : exp_haze, 0.0, f1.z);
+    thread if additional { return rgb*(1.0-haze); }
+    return std::mix(rgb, f0.xyz, f32x3 {haze,haze,haze});
+}
+
+fn apply_fog(data: &storage [array; _]u32, words: u32, first: u32, rgb: f32x3, d: f32) -> f32x3 {
+    return fogContribution(data,words,first,rgb,d,false);
+}

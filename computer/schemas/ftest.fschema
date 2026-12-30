@@ -1,0 +1,32 @@
+// fbag format:schema version:1
+{
+	format = "ftest"
+	version = 1
+	root = "TestDoc"
+	types = {
+		TestDoc = {
+			fields = {
+				id = { type = "string" required = true }
+				scope = { type = "enum" values = ["e2e", "cluster"] required = false }
+				display_name = { type = "string" required = false }
+				description = { type = "string" required = false }
+				game = { type = "string" required = false }
+				map = { type = "string" required = false }
+				mode = { type = "string" required = false }
+				bots = { type = "array<string>" required = false }
+				bot_count = { type = "int" required = false }
+				clients = { type = "int" required = false }
+				timeout_s = { type = "float" required = false }
+				exec = { type = "array<string>" required = false }
+				max_ticks = { type = "int" required = false }
+				watch_hold = { type = "float" required = false }
+				skip_ci = { type = "bool" required = false }
+				endless = { type = "bool" required = false }
+				brushes = { type = "array<object>" required = false }
+				generators = { type = "object" required = false }
+				entity_defs = { type = "object" required = false }
+				script = { type = "string" required = false }
+			}
+		}
+	}
+}

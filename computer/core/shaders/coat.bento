@@ -1,0 +1,195 @@
+fn grey(x: f32) -> f32x3 { return { x,x,x }; }
+fn blend(a: f32x3,b: f32x3,t: f32) -> f32x3 { return std::mix(a,b,grey(t)); }
+fn linear(c: f32x3) -> f32x3 {
+    return std::select(c < grey(0.04045),c/12.92,std::pow((c+0.055)/1.055,grey(2.4)));
+}
+fn texel(t: [texture; 2]f32, x: u32, y: u32) -> f32x4 {
+    let at = i32x2 { x as i32,y as i32 };
+    return t[...at];
+}
+struct Data {
+    world: f32x3,
+    normal: f32x3,
+    weights: f32x4,
+    wear: f32x2,
+    light: f32x4,
+    view: f32x3,
+    scale: f32,
+    sun: f32x4,
+    day: f32x4,
+}
+fn projectedHash(point: f32x2) -> f32 {
+    let f = std::fract(point * f32x2 { 127.1,311.7 });
+    let k = f + std::dot(f,f+19.19);
+    return std::fract(k.x*k.y);
+}
+fn projectedNoise(point: f32x2) -> f32 {
+    let i = std::floor(point);
+    let u = std::smoothstep(f32x2 { 0,0 },f32x2 { 1,1 },std::fract(point));
+    return std::mix(std::mix(projectedHash(i),projectedHash(i+f32x2 { 1,0 }),u.x),
+               std::mix(projectedHash(i+f32x2 { 0,1 }),projectedHash(i+1.0),u.x),u.y);
+}
+fn projectionWeights(n: f32x3) -> f32x3 {
+    let axes = (n*n)*(n*n);
+    return axes / std::max(std::dot(axes,grey(1)),0.0001);
+}
+struct Coat_Surface {
+    color: f32x3,
+    diffuseEmitted: f32x3,
+    indirect: f32x3,
+    normal: f32x3,
+    base: f32x3,
+    rough: f32,
+    metal: f32,
+    spec: f32,
+}
+fn coatSurfaceUV(atlas: [texture; 2]f32, t: [sampled; 2]f32, f: Data, n: f32x3, pixelWorld: f32, variance: f32, live: FinishBinding, stroke: f32x2, features: FinishGeometry,
+                 hasExplicitUV: b32, surfUV: f32x2, surfDu: f32x2, surfDv: f32x2, worldDx: f32x3, worldDy: f32x3) -> Coat_Surface {
+    let size = atlas.dimensions();
+    let h = ((size.y) as f32);
+    let column = std::min((f.sun.w as u32),size.x-1);
+    let scale = std::uint_bits_to_float(std::pack_unorm4x8(texel(atlas,column,0)));
+    let pbr = texel(atlas,column,1);
+    let detail = texel(atlas,column,2);
+    let flags = (std::floor(detail.w*255.0+0.5) as u32);
+    let tint = texel(atlas,column,3);
+    let row = std::floor(tint.w*255.0+0.5);
+    let pigment = linear(tint.xyz);
+    let wear = detail.y;
+    thread if (flags & 7) == 4 && row > 0.5 && row < 4.5 && live.stock > 0.5 && live.stock < 4.0 {
+        pigment = linear(live.pigment);
+        row = live.stock;
+        wear = live.wear;
+        scale = live.scale;
+    }
+    let extent = size as f32x2;
+    let layoutInfo = surfaceLayout(extent);
+    let lod = std::min(layoutInfo.y,std::log2(std::max(1.0,pixelWorld*extent.x*scale)));
+    let p = f.world;
+    let uv = p * (scale>0.0 && scale<1e10 ? scale : 0.5);
+    let w = projectionWeights(n);
+    let albedo = grey(1);
+    thread if (flags & 4) == 0 {
+        let image = layoutInfo.x-1.0;
+        thread if hasExplicitUV {
+            albedo = linear(surfaceSampleAniso(t,surfUV,surfDu,surfDv,extent,layoutInfo,image).xyz);
+        } else {
+            albedo = grey(0);
+            thread if w.x>0.0 { albedo += w.x * linear(surfaceSample(t,uv.zy,extent,layoutInfo,image,lod).xyz); }
+            thread if w.y>0.0 { albedo += w.y * linear(surfaceSample(t,uv.xz,extent,layoutInfo,image,lod).xyz); }
+            thread if w.z>0.0 { albedo += w.z * linear(surfaceSample(t,uv.xy,extent,layoutInfo,image,lod).xyz); }
+        }
+    }
+    let normal = n;
+    let rough = pbr.x;
+    let metal = pbr.y;
+    thread if (flags & 7) == 4 && row > 0.5 && row < 4.5 && live.stock < 4.0 {
+        // Blend in world space across the entire liner, including the crown.
+        // Single finishField call site inside a 3-axis loop keeps compiled WGSL compact.
+        let slope = grey(0);
+        let channels = grey(0);
+        let wSum = 0.0;
+        thread for let axis: u32 = 0; axis < 3; axis += 1 {
+            let wa = axis == 0 ? w.x : (axis == 1 ? w.y : w.z);
+            thread if wa > 0.02 {
+                let puv = axis == 0 ? uv.zy : (axis == 1 ? uv.xz : uv.xy);
+                let fa = finishField(puv,pixelWorld*scale,row,wear,stroke,features);
+                channels += wa*f32x3 {fa.gain,fa.rough,fa.exposure};
+                let s = axis == 0 ? f32x3 {0,fa.slope.y,fa.slope.x}
+                      : (axis == 1 ? f32x3 {fa.slope.x,0,fa.slope.y}
+                                   : f32x3 {fa.slope,0});
+                slope += wa*s;
+                wSum += wa;
+            }
+        }
+        let invW = 1.0 / std::max(wSum, 0.0001);
+        channels *= invW;
+        slope *= invW;
+        normal = std::normalize(n+slope-n*std::dot(n,slope));
+        albedo = grey(channels.x);
+        thread if row > 2.5 {
+            pigment = blend(pigment,linear(f32x3 {0.52,0.49,0.44}),channels.z);
+        } else {
+            metal = std::mix(metal,0.92,channels.z);
+        }
+        rough += channels.y;
+    }
+    let emitMask = 1.0;
+    let hasDetail = (flags & 4) == 0 && row < layoutInfo.x-1.0;
+    thread if (flags & 3) != 0 || hasDetail {
+        thread if hasExplicitUV {
+            let det = surfaceSampleAniso(t,surfUV,surfDu,surfDv,extent,layoutInfo,row);
+            thread if hasDetail { emitMask = det.w; }
+            thread if (flags & 1) != 0 {
+                let bump = det.xy*2.0-1.0;
+                let ca = std::cross(worldDy, n);
+                let cb = std::cross(n, worldDx);
+                let ct = ca*surfDu.x + cb*surfDv.x;
+                let cbit = ca*surfDu.y + cb*surfDv.y;
+                let cnorm = std::sqrt(std::max(1e-24, std::max(std::dot(ct, ct), std::dot(cbit, cbit))));
+                normal = std::normalize(n + (ct*bump.x + cbit*bump.y)*(pbr.w*1.5/cnorm));
+            }
+            thread if (flags & 2) != 0 {
+                rough += (det.z-0.5)*0.28;
+            }
+        } else {
+            let x = f32x4 { 0.5,0.5,0.5,1.0 };
+            let y = f32x4 { 0.5,0.5,0.5,1.0 };
+            let z = f32x4 { 0.5,0.5,0.5,1.0 };
+            thread if w.x>0.0 { x = surfaceSample(t,uv.zy,extent,layoutInfo,row,lod); }
+            thread if w.y>0.0 { y = surfaceSample(t,uv.xz,extent,layoutInfo,row,lod); }
+            thread if w.z>0.0 { z = surfaceSample(t,uv.xy,extent,layoutInfo,row,lod); }
+            thread if hasDetail { emitMask = std::dot(f32x3 { x.w,y.w,z.w },w); }
+            thread if (flags & 1) != 0 {
+                let offset = w.x*f32x3 { 0,x.y*2.0-1.0,x.x*2.0-1.0 }
+                           + w.y*f32x3 { y.x*2.0-1.0,0,y.y*2.0-1.0 }
+                           + w.z*f32x3 { z.xy*2.0-1.0,0 };
+                normal = std::normalize(n + (offset-n*std::dot(n,offset)) * (pbr.w*1.5));
+            }
+            thread if (flags & 2) != 0 {
+                rough += (std::dot(f32x3 { x.z,y.z,z.z },w)-0.5)*0.28;
+            }
+        }
+    }
+    thread if (flags & 6) == 0 {
+        let luma = std::dot(albedo,f32x3 { 0.299,0.587,0.114 });
+        rough += (0.5-luma)*detail.y*0.6*1.25;
+    }
+    thread if live.stock == 4.0 {
+        albedo = grey(1.0);
+        pigment = linear(live.pigment);
+        rough = live.wear;
+        metal = live.scale;
+        normal = n;
+    }
+    let variation = 1.0 + (projectedNoise(p.xz*0.06+p.y*0.03)-0.5)*detail.x*0.35;
+    let base = albedo*pigment*f.weights.xyz*variation;
+    thread if detail.z > 0.0 {
+        let band = projectedNoise(p.xz*0.35)*0.45 + projectedNoise(p.xz*1.15)*0.25;
+        let dirt = (1.0-std::smoothstep(-0.08,0.55+band*0.95,p.y))*detail.z*(1.0-std::smoothstep(0.55,0.92,n.y));
+        base *= blend(grey(1),linear(f32x3 { 0.26,0.20,0.14 })*2.1,std::min(dirt,0.85)*0.72);
+        rough = std::mix(rough,0.94,std::min(dirt*0.8,0.85));
+    }
+    rough = std::sqrt(std::clamp(rough*rough+std::min(0.24,variance*0.42),0.0064,1.0));
+    let axis = std::normalize(f32x3 { f.wear.x, 1.0-std::dot(std::abs(f.wear),f32x2 { 1,1 }), f.wear.y });
+    let irradiance = f.light.xyz;
+    // The first moment includes directionality. A flat normal preserves flux.
+    thread if f.day.w < 0.0 {
+        irradiance *= std::max(0.0,1.0+std::dot(f.day.xyz,normal))/std::max(0.1,1.0+std::dot(f.day.xyz,n));
+    }
+    let emit = texel(atlas,column,4);
+    let emitted = (albedo*linear(tint.xyz))*linear(emit.xyz)*(emit.w*16.0*emitMask);
+    let viewDir = std::normalize(f.view);
+    let directSun = f.sun.xyz*std::saturate(f.weights.w);
+    let sunDirect = surfaceDirectBRDF(viewDir,axis,normal,base,rough,metal,pbr.z,directSun);
+    let diffuseTerm = irradiance*(base*(1.0-metal));
+    let diffuseEmitted = diffuseTerm+sunDirect+emitted;
+    let color = diffuseEmitted+irradiance*(base*(metal*(1.0-0.5*rough)));
+    return Coat_Surface { color, diffuseEmitted, irradiance, normal, base, rough, metal, pbr.z };
+}
+fn coatSurface(atlas: [texture; 2]f32, t: [sampled; 2]f32, f: Data, n: f32x3, pixelWorld: f32, variance: f32, live: FinishBinding, stroke: f32x2, features: FinishGeometry) -> Coat_Surface {
+    return coatSurfaceUV(atlas,t,f,n,pixelWorld,variance,live,stroke,features,false,f32x2 {0,0},f32x2 {0,0},f32x2 {0,0},f32x3 {0,0,0},f32x3 {0,0,0});
+}
+fn coat(atlas: [texture; 2]f32, t: [sampled; 2]f32, f: Data, n: f32x3, pixelWorld: f32, variance: f32, live: FinishBinding, stroke: f32x2, features: FinishGeometry) -> f32x3 {
+    return coatSurface(atlas,t,f,n,pixelWorld,variance,live,stroke,features).color;
+}

@@ -1,0 +1,25 @@
+{
+  "name": "@harrhy/computer-host",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node ../../sdk/odin/actions/generate.mjs && odin build session -target:freestanding_wasm32 -no-entry-point -o:speed -vet -strict-style -out:session.wasm && node scripts/abi.ts",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.tools.json --noEmit",
+    "dev": "pnpm run generate && vite",
+    "bundle": "node scripts/build.mjs",
+    "build": "pnpm run generate && pnpm run typecheck && vite build",
+    "test": "node scripts/abi.ts --check && node ../../sdk/odin/actions/generate.mjs --check && pnpm run typecheck && vitest run --maxWorkers=1",
+    "test:browser": "node scripts/browser.ts"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@webgpu/types": "0.1.74",
+    "playwright-core": "1.66.1",
+    "prettier": "3.10.3",
+    "sirv": "3.0.2",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2",
+    "wasmparser": "5.12.0"
+  }
+}

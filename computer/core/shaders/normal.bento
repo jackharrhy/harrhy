@@ -1,0 +1,6 @@
+fn feNormal(n: f32x3, s: f32x3) -> f32x3 {
+    thread if n.x >= 2.0 || (s.x == s.y && s.y == s.z && s.x >= 0.0) { return n; }
+    let safe = f32x3 { s.x == 0.0 ? 1.0 : s.x, s.y == 0.0 ? 1.0 : s.y, s.z == 0.0 ? 1.0 : s.z };
+    let v = n / safe;
+    return v * std::sqrt(std::dot(n,n) / std::max(std::dot(v,v),1e-30));
+}

@@ -1,0 +1,5 @@
+import std;
+struct Input { [[location(0)]] uv: f32x2, }
+struct Pixel { [[color(0)]] color: f32x4, }
+[[stage(.Fragment)]]
+fn surfaceFS(v: Input) -> Pixel { return { f32x4 { v.uv,0,1 } }; }

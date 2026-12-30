@@ -1,0 +1,13 @@
+// fbag format:cart version:1
+{
+    id = "stitch"
+    title = "Stitch"
+    category = "system"
+    default_w = 960
+    default_h = 600
+    profile = "stitch"
+    uses = ["host.input", "host.display", "host.surface", "vector", "host.audio", "ripple", "kv3"]
+
+    sources = ["stitch_panes.c", "stitch_panes.h", "stitch_stage_b.h",
+               "entry.odin", "studio.kv3", "finishes.kv3"]
+}

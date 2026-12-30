@@ -1,0 +1,119 @@
+// fbag format:ui version:1
+{
+	kind = "radial"
+	hub_radius = 42.0
+	inner_r0 = 46.0
+	inner_r1 = 104.0
+	outer_r0 = 110.0
+	outer_r1 = 194.0
+	modes = [
+		{
+			id = "select"
+			label = "select"
+			icon = "ui/assets/editor_icons/move.png"
+			accent = color(0.92, 0.92, 0.92, 1.0)
+			items = [
+				{ id = "save" label = "save" kind = "action" action = "save" }
+				{ id = "duplicate" label = "dup" kind = "action" action = "duplicate" }
+				{ id = "undo" label = "undo" kind = "action" action = "undo" }
+				{ id = "redo" label = "redo" kind = "action" action = "redo" }
+				{ id = "grid" label = "0.50m" kind = "action" action = "grid_step" }
+				{ id = "studio_materials" label = "materials" kind = "studio" action = "material" }
+				{ id = "studio_crosshair" label = "crosshair" kind = "studio" action = "crosshair" }
+			]
+		}
+		{
+			id = "create"
+			label = "create"
+			icon = "ui/assets/editor_icons/place.png"
+			accent = color(0.40, 0.69, 0.67, 1.0)
+			items = [
+				{ id = "box" label = "box" kind = "brush" icon = "ui/assets/editor_icons/box.png" preview = "box" }
+				{ id = "ramp" label = "ramp" kind = "brush" icon = "ui/assets/editor_icons/ramp.png" preview = "ramp" }
+				{ id = "stairs" label = "stairs" kind = "brush" icon = "ui/assets/editor_icons/stairs.png" preview = "stairs" }
+				{ id = "cylinder" label = "cylinder" kind = "brush" icon = "ui/assets/editor_icons/box.png" preview = "cylinder" }
+				{ id = "prism" label = "prism" kind = "brush" icon = "ui/assets/editor_icons/box.png" preview = "prism" }
+				{ id = "cone" label = "cone" kind = "brush" icon = "ui/assets/editor_icons/ramp.png" preview = "cone" }
+				{ id = "sphere" label = "sphere" kind = "brush" icon = "ui/assets/editor_icons/box.png" preview = "sphere" }
+				{ id = "arch" label = "arch" kind = "brush" icon = "ui/assets/editor_icons/ramp.png" preview = "arch" }
+				{ id = "calabi_yau" label = "calabi-yau" kind = "brush" icon = "ui/assets/editor_icons/box.png" preview = "calabi_yau" }
+				{ id = "text" label = "3d text" kind = "brush" icon = "ui/assets/editor_icons/box.png" preview = "box" }
+				{ id = "surf_curve" label = "surf" kind = "brush" icon = "ui/assets/editor_icons/surf_curve.png" preview = "surf" }
+				{ id = "terrain" label = "terrain" kind = "brush" icon = "ui/assets/editor_icons/ramp.png" preview = "box" }
+			]
+		}
+		{
+			id = "entities"
+			label = "entities"
+			icon = "ui/assets/editor_icons/spawn.png"
+			accent = color(0.56, 0.84, 0.62, 1.0)
+			items = [
+				{ id = "portal" label = "portal" kind = "entity" icon = "ui/assets/editor_icons/portal.png" preview = "portal" }
+				{ id = "light" label = "light" kind = "entity" icon = "ui/assets/editor_icons/light.png" preview = "light" }
+				{ id = "spawn_player" label = "player start" kind = "entity" icon = "ui/assets/editor_icons/spawn.png" preview = "player" }
+				{ id = "spawn_bag" label = "bag" kind = "entity" icon = "ui/assets/editor_icons/spawn.png" preview = "bag" }
+				{ id = "spawn_bot" label = "bot" kind = "entity" icon = "ui/assets/editor_icons/spawn.png" preview = "bot" }
+				{ id = "device_cnc" preset = "res://data/devices/fb_cnc_gen1.fdevice" label = "cnc mill" kind = "entity" icon = "ui/assets/editor_icons/box.png" preview = "device_cnc" }
+				{ id = "device_router" preset = "res://data/devices/fb_router_gen2.fdevice" label = "gen-2 router" kind = "entity" icon = "ui/assets/editor_icons/box.png" preview = "device_router" }
+				{ id = "device_fb05" preset = "res://data/devices/fb05_deck.fdevice" label = "fb-05 deck" kind = "entity" icon = "ui/assets/editor_icons/box.png" preview = "device_fb05" }
+				{ id = "custom_entities" label = "custom ->" kind = "action" action = "open_entities_menu" icon = "ui/assets/editor_icons/spawn.png" }
+			]
+		}
+		{
+			id = "shape"
+			label = "shape"
+			icon = "ui/assets/editor_icons/box.png"
+			accent = color(0.96, 0.52, 0.24, 1.0)
+			items = [
+				{ id = "toggle_csg_sub" label = "carve" kind = "action" action = "toggle_csg_sub" }
+				{ id = "bake_csg" label = "bake csg" kind = "action" action = "bake_csg" }
+				{ id = "fuse_csg" label = "fuse csg" kind = "action" action = "fuse_csg" }
+				{ id = "tool_vertex" label = "verts (V)" kind = "action" action = "tool_vertex" }
+				{ id = "tool_clip" label = "clip (C)" kind = "action" action = "tool_clip" }
+				{ id = "tool_draw_convex" label = "draw (B)" kind = "action" action = "tool_draw_convex" }
+			]
+		}
+		{
+			id = "terrain"
+			label = "terrain"
+			icon = "ui/assets/editor_icons/ramp.png"
+			accent = color(0.46, 0.86, 0.52, 1.0)
+			items = [
+				{ id = "t_new_flat" label = "new flat" kind = "action" action = "spawn_terrain_preset" preset = "flat" }
+				{ id = "t_new_bowl" label = "new bowl" kind = "action" action = "spawn_terrain_preset" preset = "bowl" }
+				{ id = "t_new_hills" label = "new hills" kind = "action" action = "spawn_terrain_preset" preset = "hills" }
+				{ id = "t_raise" label = "raise" kind = "action" action = "terrain_sculpt_mode" mode = "raise" }
+				{ id = "t_lower" label = "lower" kind = "action" action = "terrain_sculpt_mode" mode = "lower" }
+				{ id = "t_smooth" label = "smooth" kind = "action" action = "terrain_sculpt_mode" mode = "smooth" }
+				{ id = "t_flatten" label = "flatten" kind = "action" action = "terrain_sculpt_mode" mode = "flatten" }
+				{ id = "t_done" label = "exit sculpt" kind = "action" action = "terrain_exit_sculpt" }
+			]
+		}
+		{
+			id = "paint"
+			label = "paint"
+			icon = "ui/assets/editor_icons/paint.png"
+			accent = color(0.82, 0.75, 0.44, 1.0)
+			dynamic = "materials"
+			items = []
+		}
+		{
+			id = "color"
+			label = "color"
+			icon = "ui/assets/editor_icons/paint.png"
+			accent = color(0.82, 0.39, 0.27, 1.0)
+			dynamic = "palette"
+			items = []
+		}
+		{
+			id = "delete"
+			label = "delete"
+			icon = "ui/assets/editor_icons/delete.png"
+			accent = color(0.79, 0.37, 0.39, 1.0)
+			items = [
+				{ id = "delete_selected" label = "delete sel" kind = "action" action = "delete_selected" }
+				{ id = "undo" label = "undo" kind = "action" action = "undo" }
+			]
+		}
+	]
+}

@@ -1,0 +1,17 @@
+[[stage(.Vertex)]]
+fn meshVertex(io: VertexInput) -> Pixel {
+    let p = io.point.world-arg4(&io.arguments,3).xyz;
+    let x = std::dot(p,arg4(&io.arguments,0).xyz);
+    let y = std::dot(p,arg4(&io.arguments,1).xyz);
+    let z = 0.5-std::dot(p,arg4(&io.arguments,2).xyz)/2048.0;
+    thread if io.point.uv.x <= -1024.0 && io.point.uv.x >= -1026.0 {
+        return { f32x4 { x/256.0,y/256.0,z,1.0 },spray_uv(io.point.uv.x),io.point.color,p,io.point.normal,f32x4 { z,0,0,-1 } };
+    }
+    return { f32x4 { x/256.0,y/256.0,z,1.0 },io.point.uv,io.point.color,p,io.point.normal,f32x4 { z,0,0,0 } };
+}
+[[stage(.Fragment)]]
+fn meshPixel(io: PixelInput) -> Color {
+    thread if io.extra.w < 0.0 && spray_density(io.uv) < 0.0 { kill; }
+    let z = io.extra.x*255.0;
+    return { f32x4 { std::floor(z)/255.0,std::fract(z),0,1 } };
+}

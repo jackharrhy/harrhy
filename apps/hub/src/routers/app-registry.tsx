@@ -30,6 +30,7 @@ import {
 import { GardenNotFound, GardenPage } from "../views/garden.tsx";
 import { renderHtml } from "../views/html.ts";
 import { renderNowPlayingFragment } from "../views/now-playing.tsx";
+import { handleComputerRequest } from "./computer.tsx";
 import { createAuthRouter } from "./auth.ts";
 import { handleApiRequest } from "./api.tsx";
 import { handleArtbinRequest, renderArtbinErrorPage } from "./artbin/index.tsx";
@@ -466,6 +467,8 @@ export const HUB_APPS: Record<HostTargetApp, HubAppModule> = {
   artbin: artbinApp,
   auth: authApp,
   cms: cmsApp,
+  computer: { id: "computer", handle: (ctx) => handleComputerRequest("computer", ctx) },
+  world: { id: "world", handle: (ctx) => handleComputerRequest("world", ctx) },
   ui: uiApp,
   harbour: harbourApp,
   plow: plowApp,

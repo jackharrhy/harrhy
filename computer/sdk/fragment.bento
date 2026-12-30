@@ -1,0 +1,19 @@
+// Prelude for each .bento fragment in cart.kv3. The author defines surfaceFS.
+import std;
+
+[[layout(.Std140)]]
+struct Draw {
+    dst_ndc: f32x4,
+    src_uv: f32x4,
+    uv_clamp: f32x4,
+    args: f32x4,
+}
+
+struct Fragment {
+    [[location(0)]] uv: f32x2,
+    [[constant(1)]] draw: Draw,
+    [[texture(1)]] image: [texture; 2]f32,
+    [[sampler(0)]] filter: sampler,
+}
+
+struct Pixel { [[color(0)]] color: f32x4, }

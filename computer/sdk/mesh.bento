@@ -1,0 +1,87 @@
+// Mesh stages receive the standard pulled vertex and the same argument
+// range and input banks. The compiler maps point to a per-vertex value.
+import std;
+
+[[layout(.Std140)]]
+struct Root {
+    view: f32x4x4,
+    extent: u32x2,
+    count: u32x2,
+    args: f32x4,
+}
+
+struct Mesh {
+    [[constant(0)]] root: Root,
+    [[constant(2)]] argument_words: u32,
+    [[constant(3)]] draw_id: u32,
+    [[storage(0)]] data0: [array; _]u32,
+    [[storage(1)]] data1: [array; _]u32,
+    [[storage(2)]] arguments: [array; _]u32,
+    [[texture(0)]] albedo: [texture; 2]f32,
+    [[texture(1)]] source: [texture; 2]f32,
+    [[texture(2)]] detail: [texture; 2]f32,
+    [[texture(3)]] source_depth: [texture; 2]f32,
+    [[texture(4)]] detail_depth: [texture; 2]f32,
+    // Typed alternatives for the same two inputs. Select one view per slot.
+    [[texture(5)]] source_array: [layer; _][texture; 2]f32,
+    [[texture(6)]] detail_array: [layer; _][texture; 2]f32,
+    [[texture(7)]] source_cube: [texture; 6]f32,
+    [[texture(8)]] detail_cube: [texture; 6]f32,
+    [[texture(9)]] source_volume: [texture; 3]f32,
+    [[texture(10)]] detail_volume: [texture; 3]f32,
+    [[texture(11)]] source_cubes: [layer; _][texture; 6]f32,
+    [[texture(12)]] detail_cubes: [layer; _][texture; 6]f32,
+    [[texture(13)]] source_depth_array: [layer; _][texture; 2]f32,
+    [[texture(14)]] detail_depth_array: [layer; _][texture; 2]f32,
+    [[sampler(0)]] material: sampler,
+    [[sampler(1)]] nearest: sampler,
+    [[sampler(2)]] source_filter: sampler,
+    [[sampler(3)]] detail_filter: sampler,
+    // Each slot may filter colour or compare depth in a single program.
+    [[sampler(4)]] source_compare: sampler,
+    [[sampler(5)]] detail_compare: sampler,
+    // Scene-wide lighting resources (@group(1), bound via draw.scene_lighting).
+    [[storage(3)]] feSceneLights: [array; _]u32,
+    [[texture(15)]] feShadowAtlas: [texture; 2]f32,
+    [[texture(16)]] feIrradianceVol: [texture; 3]f32,
+    [[texture(17)]] feReflections: [layer; _][texture; 2]f32,
+    [[sampler(6)]] feShadowCompare: sampler,
+    [[sampler(7)]] feSceneLinear: sampler,
+}
+
+[[layout(.Std140)]]
+struct Vertex {
+    id: u32,
+    instance: u32,
+    local: f32x3,
+    world: f32x3,
+    normal: f32x3,
+    uv: f32x2,
+    color: f32x4,
+    tint: f32x4,
+}
+
+// Standard layout for existing materials. A program can spread its own
+// location fields into its vertex result and fragment input instead.
+struct Varying {
+    [[location(0), interpolate(.Smooth, .Sample)]] uv: f32x2,
+    [[location(1), interpolate(.Smooth, .Sample)]] color: f32x4,
+    [[location(2), interpolate(.Smooth, .Sample)]] world: f32x3,
+    [[location(3), interpolate(.Smooth, .Sample)]] normal: f32x3,
+    [[location(4), interpolate(.Smooth, .Sample)]] extra: f32x4,
+}
+
+struct Pixel { [[position]] clip: f32x4, ...Varying, }
+struct VertexInput { ...Mesh, [[constant(1)]] point: Vertex, }
+struct PixelInput { ...Varying, ...Mesh, }
+struct Color { [[color(0)]] color: f32x4, }
+
+// Four plain strip vertices cover the clip rectangle in order.
+fn quad_corner(id: u32) -> f32x2 {
+    return f32x2 { (id&1) as f32, ((id>>1)&1) as f32 }*2.0-1.0;
+}
+
+fn arg4(data: &storage [array; _]u32, i: u32) -> f32x4 {
+    let j = i * 4;
+    return std::uint_bits_to_float(u32x4 { data[j], data[j+1], data[j+2], data[j+3] });
+}

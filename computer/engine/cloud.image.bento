@@ -1,0 +1,26 @@
+// A seamless weather tile in the plane perpendicular to the sun.
+// Red is direct transmittance. Green retains optical thickness for the
+// bright rim and darker underside seen from below the cloud layer.
+fn cell(p: f32x2, period: f32) -> f32 {
+    let q = std::fract(p/period)*period;
+    let a = std::fract(q.xyx*f32x3 { 0.1031,0.11369,0.13787 });
+    let d = std::dot(a,a.yzx+f32x3 { 19.19,19.19,19.19 });
+    return std::fract((a.x+a.y+2.0*d)*(a.z+d));
+}
+fn octave(uv: f32x2, period: f32) -> f32 {
+    let i = std::floor(uv*period);
+    let x = std::fract(uv*period);
+    let f = x*x*(f32x2 { 3,3 }-2.0*x);
+    let a = std::mix(cell(i,period),cell(i+f32x2 { 1,0 },period),f.x);
+    let b = std::mix(cell(i+f32x2 { 0,1 },period),cell(i+f32x2 { 1,1 },period),f.x);
+    return std::mix(a,b,f.y);
+}
+[[stage(.Compute), workgroup_size(8,8)]]
+fn kernel(io: Image) with (t: std::Dispatch) {
+    let uv = ((t.thread.id.xy as f32x2)+f32x2 { 0.5,0.5 })/(io.root.extent as f32x2);
+    let q = uv+f32x2 { octave(uv,4.0),octave(uv+f32x2 { 0.31,0.14 },8.0) }*0.066;
+    let mass = 0.48*octave(q,4.0)+0.26*octave(q,8.0)+0.14*octave(q,16.0)
+             + 0.075*octave(q,32.0)+0.045*octave(q,64.0);
+    let open = 1.0-std::smoothstep(0.45,0.59,mass);
+    io.result = f32x4 { open,mass,0,1.0 };
+}

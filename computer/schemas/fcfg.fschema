@@ -1,0 +1,17 @@
+// fbag format:schema version:1
+{
+	format = "fcfg"
+	version = 1
+	root = "ConfigDoc"
+	types = {
+		ConfigDoc = {
+			fields = {
+				version = { type = "int" required = false }
+				cvars = { type = "object" required = true }
+				binds = { type = "object" required = true }
+				crosshair = { type = "object" required = true }
+				auth = { type = "object" required = false }
+			}
+		}
+	}
+}

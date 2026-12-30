@@ -1,0 +1,367 @@
+// Built-in projected materials. Keep the packed 36 B / 48 B input ABI.
+// Group 3 is the optional depth comparison view used by mesh1ProjectedFS.
+import std;
+import slug_math;
+
+// Scalar fields preserve packed_float3 and packed_float4 offsets across APIs.
+[[layout(.Std430)]]
+struct Vertex {
+    x: f32, y: f32, z: f32, nx: f32, ny: f32, nz: f32,
+    u: f32, v: f32, rgba: u32,
+}
+
+[[layout(.Std430)]]
+struct Instance {
+    x: f32, y: f32, z: f32,
+    qx: f32, qy: f32, qz: f32, qw: f32,
+    sx: f32, sy: f32, sz: f32, tint: u32, pad: u32,
+}
+
+[[layout(.Std140)]]
+struct HostUniforms {
+    camera: f32x4x4,
+    extent: u32x2,
+    vertex_count: u32,
+    instance_count: u32,
+}
+struct Pixel { [[color(0)]] color: f32x4, }
+struct Mesh {
+    [[constant(0)]] host: HostUniforms,
+    [[storage(0)]] vertices: [array; _]Vertex,
+    [[storage(1)]] rows: [array; _]Instance,
+}
+
+
+struct Surface {
+    [[location(0)]] world: f32x3,
+    [[location(1)]] normal: f32x3,
+    [[location(2)]] weights: f32x4,
+    [[location(3)]] wear: f32x2,
+    [[location(4)]] light: f32x4,
+    [[location(5)]] view: f32x3,
+    [[location(6), interpolate(.Flat)]] scale: f32,
+    [[location(7), interpolate(.Flat)]] sun: f32x4,
+    [[location(8)]] day: f32x4,
+}
+struct Projected { [[position]] clip: f32x4, ...Surface, }
+struct Position { [[position]] clip: f32x4, }
+struct Atlas {
+    [[texture(1)]] image: [texture; 2]f32,
+    [[sampler(0)]] filter: sampler,
+}
+struct Input { ...Surface, ...Atlas, }
+[[layout(.Std140)]]
+struct Camera { vp: f32x4x4, }
+struct Shadow {
+    [[constant(1)]] projection: Camera,
+    [[texture(2)]] projected_depth: [texture; 2]f32,
+    [[sampler(1)]] projected_filter: sampler,
+}
+struct Lit { ...Input, ...Shadow, }
+
+fn rotate(q: f32x4,x: f32x3) -> f32x3 {
+    return x+2.0*std::cross(q.xyz,std::cross(q.xyz,x)+q.w*x);
+}
+fn rotation(r: Instance) -> f32x4 {
+    let rot = f32x4 { r.qx,r.qy,r.qz,r.qw };
+    let a = std::abs(rot);
+    return std::normalize(rot/std::max(std::max(a.x,a.y),std::max(a.z,a.w)));
+}
+fn position(p: Vertex,r: Instance,q: f32x4) -> f32x3 {
+    return f32x3 { r.x,r.y,r.z }+rotate(q,f32x3 { p.x*r.sx,p.y*r.sy,p.z*r.sz });
+}
+[[stage(.Vertex)]]
+fn projectVS(m: Mesh) -> Position with (v: std::Vertex) {
+    let r = m.rows[v.instance as u32];
+    let p = m.vertices[v.index as u32];
+    return { m.host.camera*f32x4 { position(p,r,rotation(r)),1.0 } };
+}
+
+[[stage(.Vertex)]]
+fn mesh1VS(m: Mesh) -> Projected with (v: std::Vertex) {
+    let r = m.rows[v.instance as u32];
+    let p = m.vertices[v.index as u32];
+    let q = rotation(r);
+    let world = position(p,r,q);
+    let clip = m.host.camera*f32x4 { world,1.0 };
+    let size = f32x3 { r.sx,r.sy,r.sz };
+    let n = rotate(q,feNormal(f32x3 { p.nx,p.ny,p.nz },size));
+    let light = std::unpack_unorm4x8(p.rgba);
+    let tint = std::unpack_unorm4x8(r.tint);
+    let uv = f32x2 { p.u,p.v };
+    let day = f32x4 { 0,0,0,0 };
+    let weights = day;
+    let wear = uv;
+    let view = grey(0.0);
+    let sun = day;
+    let scale = 1.0;
+    // Packed ground normals mark print sheets and deck surfaces.
+    thread if p.nx >= 2.0 {
+        let bits = std::clamp(p.nx-2.0,0.0,16777215.0) as u32;
+        let h = f32x2 { (bits&4095) as f32,(bits>>12) as f32 }/2047.0-1.0;
+        let y = 1.0-std::abs(h.x)-std::abs(h.y);
+        let xz = h-std::sign(h)*std::max(-y,0.0);
+        n = rotate(q,feNormal(std::normalize(f32x3 { xz.x,y,xz.y }),size));
+        day = f32x4 { std::unpack_unorm4x8(p.nz as u32).xyz,std::saturate(p.ny) };
+        sun.w = r.tint == 0xffffffff ? -2.0 : -1.0;
+    } else if p.u < 0.0 && p.v < 0.0 {
+        // Negative UV pairs encode the finish column, sun and paint.
+        let key = (-p.u-1.0) as u32;
+        sun = f32x4 { linear(tint.xyz)/std::max(tint.w,1.0/255.0),(key>>17) as f32 };
+        wear = (std::unpack_unorm4x8(key).xy*255.0-127.0)/127.0;
+        weights = f32x4 { linear(std::unpack_unorm4x8((-p.v-1.0) as u32).xyz),((key>>16)&1) as f32 };
+        light = f32x4 { linear(light.xyz)/std::max(light.w,1.0/255.0),1.0 };
+        let rows = std::transpose(m.host.camera);
+        let x = rows[0].xyz;
+        let y = rows[1].xyz;
+        view = -x*(clip.x/std::max(std::dot(x,x),1e-8))-y*(clip.y/std::max(std::dot(y,y),1e-8))-rows[3].xyz*clip.w;
+        scale = 0.0;
+    } else {
+        let dir = tint.xyz*255.0-127.0;
+        let cosine = std::saturate(std::dot(n,dir)/std::max(std::length(dir),1.0));
+        day = f32x4 { std::unpack_unorm4x8(p.v as u32).xyz,cosine*tint.w };
+        scale = std::max(-1e10,p.u);
+    }
+    return { clip,world,n,weights,wear,light,view,scale,sun,day };
+}
+
+fn take(t: [sampled; 2]f32, uv: f32x2) -> f32x4 {
+    return t.sample(uv,std::Level { 0 });
+}
+fn layerHash(p: f32x2) -> f32 {
+    let f = std::fract(p * f32x2 { 123.34, 456.21 });
+    let k = f + std::dot(f, f + 45.32);
+    return std::fract(k.x * k.y);
+}
+// World-space albedo, with the fourth-power normal weights and gentle
+// macro modulation of triplanar_brush.gdshader. The sampler owns wrapping.
+fn projectedSample(t: [sampled; 2]f32, uv: f32x2) -> f32x4 {
+    let c = take(t,uv);
+    return f32x4 { linear(c.xyz),c.w };
+}
+
+fn printLoad(atlas: [texture; 2]f32, i: u32) -> f32x4 {
+    return texel(atlas,i & 511,i >> 9);
+}
+fn printWord(atlas: [texture; 2]f32, i: u32) -> u32 {
+    return std::pack_unorm4x8(printLoad(atlas, i));
+}
+fn printIndex(atlas: [texture; 2]f32, base: u32, i: u32) -> u32 {
+    return (printWord(atlas, base + (i >> 1)) >> ((i & 1) * 16)) & 65535;
+}
+fn printPair(i: u32) -> u32x2 {
+    return u32x2 { i & 65535, i >> 16 };
+}
+fn printPixel(atlas: [texture; 2]f32, p: u32x2, table: u32, stride: u32, blocks: u32, palette: u32) -> f32x3 {
+    let page = printIndex(atlas, table, (p.y >> 4) * stride + (p.x >> 4));
+    let block = printIndex(atlas, blocks + 8*page, (p.y & 12) + ((p.x >> 2) & 3));
+    let ink = printIndex(atlas, blocks + 8*block, (p.y & 3)*4 + (p.x & 3));
+    return printLoad(atlas, palette + ink).xyz;
+}
+fn printLevel(atlas: [texture; 2]f32, uv: f32x2, level: u32, blocks: u32, palette: u32) -> f32x3 {
+    let size = std::max(printPair(printWord(atlas, 4+2*level)),u32x2 { 1,1 });
+    let table = printWord(atlas, 5+2*level);
+    let stride = (size.x+15) >> 4;
+    let p = std::max(uv*(size as f32x2)-0.5,f32x2 { 0,0 });
+    let a = std::min((p as u32x2),size-1);
+    let b = std::min(a+1,size-1);
+    let t = std::fract(p);
+    let top = blend(printPixel(atlas, a,table,stride,blocks,palette),
+                  printPixel(atlas, u32x2 { b.x,a.y },table,stride,blocks,palette),t.x);
+    let bottom = blend(printPixel(atlas, u32x2 { a.x,b.y },table,stride,blocks,palette),
+                     printPixel(atlas, b,table,stride,blocks,palette),t.x);
+    return blend(top,bottom,t.y);
+}
+// The close view uses the same Bento winding function as slugFS. The
+// derivative travels through the inverse instance transform with the UV.
+fn printVec(atlas: [texture; 2]f32, at: u32) -> f32x2 {
+    return std::uint_bits_to_float(u32x2 { printWord(atlas, at), printWord(atlas, at+1) });
+}
+fn printCurves(atlas: [texture; 2]f32, base: u32, uv: f32x2, dx: f32x2, dy: f32x2, fallback: f32x3) -> f32x3 {
+    let tile = (std::clamp(uv*32.0, f32x2 { 0,0 }, f32x2 { 31,31 }) as u32x2);
+    let list = printWord(atlas, base+1+tile.y*32+tile.x);
+    thread if (list >> 24) == 254 {
+        let fine = (std::clamp(uv*128.0,f32x2 { 0,0 },f32x2 { 127,127 }) as u32x2) - tile*4;
+        list = printWord(atlas, (list & 0xffffff)+fine.y*4+fine.x);
+    }
+    let count = list >> 24;
+    thread if count > 32 { return fallback; }
+    let rgb = printLoad(atlas, base).xyz;
+    thread for let i: u32 = 0; i < std::min(count,32 as u32); i += 1 {
+        let at = printWord(atlas, (list & 0xffffff)+i);
+        let lo = std::unpack_unorm2x16(printWord(atlas, at));
+        let hi = std::unpack_unorm2x16(printWord(atlas, at+1));
+        thread if uv.x>=lo.x && uv.y>=lo.y && uv.x<=hi.x && uv.y<=hi.y {
+            let first = printWord(atlas, at+2);
+            let n = printWord(atlas, at+3);
+            thread if n>128 { return fallback; }
+            let ink = printLoad(atlas, at+4);
+            let origin = printVec(atlas, at+5);
+            let inv = std::transpose(f32x2x2 { printVec(atlas, at+7),printVec(atlas, at+9) });
+            let p = inv*(uv-origin);
+            let pixel = std::abs(inv*dx)+std::abs(inv*dy);
+            let sum = f32x2 { 0,0 };
+            let weight = f32x2 { 0,0 };
+            thread for let j: u32 = 0; j < std::min(n,128 as u32); j += 1 {
+                let k = first + 6*j;
+                let a = printVec(atlas, k)-p;
+                let b = printVec(atlas, k+2)-p;
+                let c = printVec(atlas, k+4)-p;
+                let lower = std::min(a,std::min(b,c));
+                let upper = std::max(a,std::max(b,c));
+                thread if lower.y<=0.0 && upper.y>=0.0 {
+                    let hit = slug_math::winding(a,b,c,pixel.x);
+                    sum.x += hit.x;
+                    weight.x = std::max(weight.x,hit.y);
+                }
+                thread if lower.x<=0.0 && upper.x>=0.0 {
+                    let hit = slug_math::winding(a.yx,b.yx,c.yx,pixel.y);
+                    sum.y -= hit.x;
+                    weight.y = std::max(weight.y,hit.y);
+                }
+            }
+            let total = weight.x+weight.y;
+            let cover = std::min(std::abs(sum.x),std::abs(sum.y));
+            thread if total>0.0 { cover = std::abs(std::dot(sum,weight)/total); }
+            rgb = blend(rgb,ink.xyz,ink.w*std::saturate(cover));
+        }
+    }
+    return rgb;
+}
+fn printSheet(atlas: [texture; 2]f32, uv: f32x2, dx: f32x2, dy: f32x2) -> f32x3 {
+    let palette = printWord(atlas, 0);
+    let blocks = printWord(atlas, 1);
+    let style = printWord(atlas, 2);
+    let last = std::clamp(style & 255,1,12) - 1;
+    let medium = (style >> 8) & 255;
+    let dark = (style & 65536) != 0;
+    let size = (printPair(printWord(atlas, 4)) as f32x2);
+    let footprint = std::max(std::length(dx*size),std::length(dy*size));
+    let mip = std::min(std::log2(std::max(footprint,1.0)),((last) as f32));
+    let level = (mip as u32);
+    let rgb = printLevel(atlas, uv,level,blocks,palette);
+    thread if std::fract(mip) > 0.0 {
+        rgb = blend(rgb,printLevel(atlas, uv,level+1,blocks,palette),std::fract(mip));
+    }
+    thread if footprint < 1.0 && (style & 524288) != 0 {
+        let base = printWord(atlas, 4 + 2*(last+1));
+        let close = printCurves(atlas, base,uv,dx,dy,rgb);
+        rgb = blend(close,rgb,std::smoothstep(0.5,1.0,footprint));
+    }
+    let color = linear(rgb);
+    let lum = std::dot(color,f32x3 { 0.299,0.587,0.114 });
+    let ink = std::saturate((dark ? (lum-0.18)*1.8 : (0.86-lum)*2.2));
+    let paper = dark ? f32x3 { 0.08,0.16,0.13 } : f32x3 { 0.92,0.90,0.87 };
+    color = blend(color,paper,ink * (0.45/255.0) * ((style >> 24) as f32));
+    let sheet = (printPair(printWord(atlas, 3)) as f32x2)*0.1;
+    let mm = uv*sheet;
+    let near = 1.0-std::smoothstep(1.0,4.0,footprint);
+    thread if medium == 2 {
+        let grain = layerHash(std::floor(uv*f32x2 { 16,640 }))-0.5;
+        color += grain*0.055*near*(1.0-ink*0.8);
+    } else if medium == 1 {
+        let band = std::step(0.5,std::fract(mm.y/25.4))*(1.0-ink);
+        color *= blend(grey(1),f32x3 { 0.955,0.975,0.950 },band);
+        let dotCell = std::length(std::fract(mm*2.6)-0.5);
+        color *= 1.0 - near*ink*0.077*std::smoothstep(0.24,0.56,dotCell);
+        thread if (style & 262144) != 0 {
+            let edge = std::min(mm.x,sheet.x-mm.x);
+            let hole = f32x2 { edge-5.5,(std::fract(mm.y/12.7)-0.5)*12.7 };
+            thread if std::length(hole)<2.0 { color=f32x3 { 0.16,0.17,0.19 }; }
+        }
+    } else {
+        color += (layerHash(std::floor(mm*3.0))-0.5)*0.022*near;
+        thread if (style & 131072) != 0 {
+            let fold = std::smoothstep(f32x2 { 0,0 },f32x2 { 0.006,0.008 },std::abs(uv-0.5));
+            color *= 0.94 + 0.06*std::min(fold.x,fold.y);
+        }
+    }
+    return std::saturate(color);
+}
+fn materialPixel(atlas: [texture; 2]f32, t: [sampled; 2]f32, f: Data, front: b32) -> f32x4 {
+    let p = f.world;
+    let n = std::normalize(f.normal);
+    let dx = std::dpdx(n);
+    let dy = std::dpdy(n);
+    let uvX = std::dpdx(f.wear);
+    let uvY = std::dpdy(f.wear);
+    let pixelWorld = std::max(std::length(std::dpdx(p)),std::length(std::dpdy(p)));
+    thread if f.scale == 0.0 {
+        return f32x4 { coat(atlas,t, f,n,pixelWorld,std::max(std::dot(dx,dx),std::dot(dy,dy)),noFinish(),f32x2 {0,0},noGeometry()),1 };
+    }
+    let peak = linear(f.light.xyz) / std::max(f.light.w,1.0/255.0);
+    let light = peak * (grey(1) - f.day.xyz * (1.0 - f.day.w));
+    thread if f.sun.w < -1.5 {
+        thread if !front { return f32x4 { 0,0,0,0 }; }
+        return f32x4 { printSheet(atlas, f.wear,uvX,uvY) * light,1 };
+    }
+    thread if f.sun.w < 0.0 {
+        let tile = projectedSample(t, f.wear);
+        thread if tile.w < 0.5 { return f32x4 { 0,0,0,0 }; }
+        return f32x4 { tile.xyz * light,1 };
+    }
+    thread if f.scale < 0.0 {
+        let axes = (n*n)*(n*n);
+        let w = axes / std::max(std::dot(axes,grey(1)),0.0001);
+        let uv = p * -f.scale;
+        // Flat walls and floors fetch only their contributing plane.
+        let color = f32x4 { 0,0,0,0 };
+        thread if w.x > 0.0 { color += projectedSample(t, uv.zy)*w.x; }
+        thread if w.y > 0.0 { color += projectedSample(t, uv.xz)*w.y; }
+        thread if w.z > 0.0 { color += projectedSample(t, uv.xy)*w.z; }
+        thread if color.w < 0.5 { return f32x4 { 0,0,0,0 }; }
+        let variation = 1.0 + (projectedNoise(p.xz*0.06+p.y*0.03)-0.5)*0.08;
+        return f32x4 { color.xyz * variation * light,1 };
+    }
+    return f32x4 { light,1 };
+}
+
+[[stage(.Fragment)]]
+fn mesh1FS(fs: Input) -> Pixel with (v: std::Fragment) {
+    let f = Data { fs.world,fs.normal,fs.weights,fs.wear,fs.light,fs.view,fs.scale,fs.sun,fs.day };
+    let t = [sampled; 2]f32 { fs.image,fs.filter };
+    let result = materialPixel(fs.image,t,f,v.front_facing);
+    thread if result.w == 0.0 { kill; }
+    return { result };
+}
+
+// Blend back to baked visibility at the boundary of the sun view.
+// Each tap follows the receiving plane. Bias is measured in shadow texels.
+[[stage(.Fragment)]]
+fn mesh1ProjectedFS(fs: Lit) -> Pixel with (v: std::Fragment) {
+    let f = Data { fs.world,fs.normal,fs.weights,fs.wear,fs.light,fs.view,fs.scale,fs.sun,fs.day };
+    let axes = std::transpose(fs.projection.vp);
+    let sun = -axes[2].xyz;
+    let l = sun/std::sqrt(std::max(1e-20,std::dot(sun,sun)));
+    let n = std::normalize(f.normal);
+    let du = 1.0/(fs.projected_depth.dimensions().x as f32);
+    let width = std::max(1e-8,std::length(axes[0].xyz));
+    let texelSize = 2.0*du/width;
+    let cosine = std::saturate(std::dot(n,l));
+    let bias = texelSize*(1.42*std::sqrt(1.0-cosine*cosine)*n+0.08*l);
+    let q = (fs.projection.vp*f32x4 { f.world+bias,1.0 }).xyz;
+    let uv = q.xy*f32x2 { 0.5,-0.5 }+0.5;
+    let edge = std::max(std::max(std::abs(q.x),std::abs(q.y)),std::abs(q.z*2.0-1.0));
+    thread if edge < 1.0 {
+        let weight = 1.0-std::smoothstep(0.88,1.0,edge);
+        let slope = f32x2 { std::dot(n,axes[0].xyz),-std::dot(n,axes[1].xyz) };
+        let dz = slope*(0.65*texelSize*std::length(sun)/std::max(0.00001,width*std::max(cosine,0.05)));
+        let d = f32x2 { 0.65,0.65 }*du;
+        let map = [sampled; 2]f32 { fs.projected_depth,fs.projected_filter };
+        let level = std::Level { 0.0 };
+        let visibility = 0.25*(map.compare(uv+d,q.z+dz.x+dz.y,level)
+            +map.compare(uv-d,q.z-dz.x-dz.y,level)
+            +map.compare(uv+f32x2 { d.x,-d.y },q.z+dz.x-dz.y,level)
+            +map.compare(uv+f32x2 { -d.x,d.y },q.z-dz.x+dz.y,level));
+        thread if f.scale == 0.0 {
+            f.weights.w = std::mix(f.weights.w,visibility,weight);
+            f.wear = std::mix(f.wear,l.xz/std::max(std::dot(std::abs(l),grey(1.0)),1e-8),f32x2 { weight,weight });
+        } else {
+            f.day.w = std::mix(f.day.w,cosine*visibility,weight);
+        }
+    }
+    let t = [sampled; 2]f32 { fs.image,fs.filter };
+    let result = materialPixel(fs.image,t,f,v.front_facing);
+    thread if result.w == 0.0 { kill; }
+    return { result };
+}

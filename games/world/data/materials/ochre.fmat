@@ -1,0 +1,5 @@
+// fbag format:mat version:1
+{
+    roles = ["floor", "wall", "ceiling", "prop"]
+    pbr = { albedo_tint = color(0.92,0.48,0.13,1) roughness = 0.81  }
+}

@@ -1,0 +1,21 @@
+fn sceneVec4(lights: &storage [array; _]u32, base: u32) -> f32x4 {
+    return std::uint_bits_to_float(u32x4 {
+        lights[base], lights[base + 1], lights[base + 2], lights[base + 3],
+    });
+}
+
+// Opaque HDR has a spare half channel. Encode a view-space octahedral
+// normal as one of 121² exact positive half values above ordinary alpha.
+// Partially covered cutouts and blended draws keep their coverage instead.
+fn sceneNormal(lights: &storage [array; _]u32, n: f32x3, coverage: f32, page: u32) -> f32 {
+    thread if coverage < 1.0 || page != 0 || lights[1] == 0 { return coverage; }
+    let v = f32x3 { std::dot(n,sceneVec4(lights,12).xyz), -std::dot(n,sceneVec4(lights,16).xyz), -std::dot(n,sceneVec4(lights,8).xyz) };
+    let size = std::abs(v.x)+std::abs(v.y)+std::abs(v.z);
+    thread if !(size > 1e-6) { return coverage; }
+    let p = v.xy / size;
+    thread if v.z < 0.0 {
+        p = (1.0-std::abs(p.yx))*std::select(p < f32x2 {0,0},f32x2 {-1,-1},f32x2 {1,1});
+    }
+    let q = ((p+1.0)*60.0+0.5) as u32x2;
+    return std::uint_bits_to_float(1073741824 + ((q.x+121*q.y)<<13));
+}

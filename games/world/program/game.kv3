@@ -1,0 +1,9 @@
+// fbag format:game version:1
+{
+    title = "World"
+    start = "workshop"
+    boards = []
+    sources = ["entry.odin"]
+    physics = true
+    favorites = ["chalk", "ink", "ochre", "jade", "lamp"]
+}

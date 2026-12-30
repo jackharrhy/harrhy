@@ -1,0 +1,195 @@
+package stitch
+
+import "computer:pins"
+
+import v "computer:vector"
+
+// Only a stationary pane accepts input. The copper package follows the
+// very same rectangle used for the leased surface in composite_window.
+draw_placement :: proc(b: v.Canvas, t: ^v.Theme, w: ^Window, p: u32) {
+    phase := move_fraction(w)
+    if phase >= 1 {
+        rect := content_rect(w)
+        push_hit(HIT_WIN_CONTENT,rect.x,rect.y,rect.x+rect.w,rect.y+rect.h,p)
+        return
+    }
+    if phase <= 0.18 || phase >= 0.82 { return }
+    pic := moving_rect(w)
+    if pic.w <= 40 || pic.h <= 24 { return }
+    v.rect(b,pic.x-5,pic.y-5,pic.w+10,pic.h+16,t.wire_copper)
+    cx := pic.x+pic.w*0.5
+    for pin in 0..<6 {
+        v.rect(b,cx-20+7*f32(pin),pic.y+pic.h+5,4,6,t.ink_on_accent)
+    }
+    name := host_label(w.to)
+    width := v.measure(&fonts,.Bold,13,name)
+    if w.sh > 130 && width < w.sw-12 {
+        text_run(b,.Bold,13,w.sx+0.5*w.sw-width*0.5,w.sy+0.74*w.sh,name,t.ink_primary)
+    }
+}
+
+draw_window_status :: proc(b: v.Canvas, t: ^v.Theme, w: ^Window) {
+    if w.state == STITCH_PORT_FAULTED {
+        text_clip(b,.Mono_Bold,10.5,w.sx+12,w.sy+26,w.sw-24,
+               "Cartridge faulted (right-click -> Restart)",t.signal_fault)
+    } else if w.state == STITCH_PORT_DORMANT && (w.tex_w == 0 || w.tex_h == 0) {
+        msg := "Parked pane (click to start)"
+        if w.flags & STITCH_DORMANT_REMOTE != 0 {
+            msg = "Detached remote pane"
+        } else if w.flags & STITCH_DORMANT_HAS_CHECKPOINT != 0 {
+            msg = "Frozen snapshot (click to resume)"
+        }
+        text_clip(b,.UI,12,w.sx+14,w.sy+28,w.sw-28,msg,t.ink_secondary)
+    }
+}
+
+wake_label :: proc(t: ^v.Theme, flags: u32) -> (string, u32) {
+    if flags & STITCH_DORMANT_REMOTE != 0 {
+        switch probe_status(flags) {
+        case STITCH_PROBE_LIVE_REMOTE:    return "Detached / Reattach", t.signal_ok
+        case STITCH_PROBE_STOPPED_REMOTE: return "Detached / Relaunch", t.signal_warn
+        case STITCH_PROBE_OFFLINE:        return "Detached / Offline", t.ink_muted
+        }
+        return "Detached / Probing", t.ink_muted
+    }
+    if flags & STITCH_DORMANT_HAS_CHECKPOINT != 0 { return "Frozen / Resume", t.signal_accent }
+    return "Parked / Start", t.ink_secondary
+}
+
+owner_label :: proc(t: ^v.Theme, w: ^Window) -> (string, u32) {
+    if w.notice != 0 && tick_count-w.notice < 155 { return "Move declined", t.signal_warn }
+    if w.flags & STITCH_APP_FLAG_FOREIGN != 0 { return "Pinned", t.ink_muted }
+    if w.flags & STITCH_MOVE_PENDING != 0 { return "Moving...", t.ink_secondary }
+    return host_label(owner(w.flags)), t.ink_secondary
+}
+
+draw_title :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32, height: f32, bg: u32) {
+    w := &wins[p]
+    focused := p == focused_port
+    ink := focused ? t.ink_secondary : t.ink_muted
+    y, h := w.card_y+3, height-6
+    x := w.card_x+w.card_w-25
+    close_hover := is_hov(HIT_WIN_CLOSE,p)
+    button(b,x,y,19,h,close_hover ? t.signal_fault : 0,0,close_hover ? alert_ink(t) : ink,
+           .Bold,"x",10,HIT_WIN_CLOSE,p)
+
+    x -= 21
+    solo := solo_active && focused
+    button(b,x,y,19,h,solo ? t.bg_control_active : hover_bg(t,HIT_WIN_SOLO,p),0,
+           solo ? t.ink_on_accent : ink,.Mono_Bold,solo ? "-" : "+",9.5,HIT_WIN_SOLO,p)
+
+    x -= 22
+    button(b,x,y,20,h,w.paused ? t.signal_warn : hover_bg(t,HIT_WIN_PAUSE,p),0,
+           w.paused ? t.ink_on_accent : ink,.Mono_Bold,w.paused ? ">" : "||",8,HIT_WIN_PAUSE,p)
+
+    title := window_title(w)
+    group := bundle(p)
+    if group!=nil && view==VIEW_CANVAS && !solo && w.card_w>180 && w.state==STITCH_PORT_LIVE {
+        x-=60
+        if group.folded { title=group.name }
+        button(b,x,y,54,h,hover_bg(t,HIT_GROUP,p,t.bg_control),t.border_subtle,
+               ink,.Mono,group.folded ? "Expand" : "Fold",9.5,HIT_GROUP,p)
+    } else if stage_b && w.card_w > 180 && w.state == STITCH_PORT_DORMANT {
+        name, color := wake_label(t,w.flags)
+        width := min(w.card_w*0.48,v.measure(&fonts,.Mono,9.5,name)+16)
+        x -= width+6
+        button(b,x,y,width,h,hover_bg(t,HIT_WIN_WAKE,p,t.bg_control),t.border_subtle,
+               color,.Mono,name,9.5,HIT_WIN_WAKE,p)
+    } else if stage_b && w.card_w > 220 && owner(w.flags)!=0 && w.flags & (STITCH_APP_FLAG_MOVABLE|STITCH_APP_FLAG_FOREIGN) != 0 {
+        name, color := owner_label(t,w)
+        width := min(w.card_w*0.38,v.measure(&fonts,.Mono,9.5,name)+18)
+        x -= width+6
+        button(b,x,y,width,h,hover_bg(t,HIT_OWNER,p,t.bg_control),t.border_subtle,
+               color,.Mono,name,9.5,HIT_OWNER,p)
+    }
+
+    push_hit(HIT_WIN_TITLE,w.card_x,w.card_y,x-2,w.card_y+height,p)
+    text_clip(b,focused ? .Bold : .UI,f32(t.ui_font_px),w.card_x+10,w.card_y+height*0.68,
+           max(20,x-(w.card_x+14)),title,focused ? t.ink_primary : t.ink_secondary)
+}
+
+draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
+    w := &wins[p]
+    y := w.card_y+w.card_h*0.5
+    left, right := w.card_x, w.card_x+w.card_w
+    output := output_pin(p)
+    tap := is_hov(HIT_PIN_OUT,p,output)
+    if output!=pins.TAP || port_is_slab(p) || plug_from!=NO_WINDOW {
+        socket(b,disc,right,y,tap ? 7 : 5,1.8,p==preview_port() ? SURFACE_COLOUR : t.wire_copper,t.bg_desk)
+        push_hit(HIT_PIN_OUT,right-8,y-8,right+8,y+8,p,output)
+    }
+    if p==preview_port() { return }
+    if g:=bundle(p); g!=nil && g.folded { return }
+    layout := pin_layout(p)
+    has_input := false
+    for i in u32(0)..<pins.count(layout) {
+        input := pins.input(layout,i)
+        if input == 0 { continue }
+        has_input = true
+        yy := pin_y(w,input)
+        preview := surface_query.mode==.Preview && surface_query.port==p
+        hot := is_hov(HIT_PIN_IN,p,input) || cap_kind == CAP_WIRE_DRAG &&
+               pins.matches(pin_flags(cap_target),layout,wire_drag_pin,input) &&
+               (!preview || surface_query.pin==input)
+        socket(b,disc,left,yy,hot ? 7 : 5,1.8,hot ? t.wire_copper : t.border_focus,t.bg_desk)
+        push_hit(HIT_PIN_IN,left-8,yy-8,left+8,yy+8,p,input)
+        if source,_:=pins.port(layout,i); source==pins.AUDIO || editing() && source==pins.MATERIAL {
+            label:=input_label(p,i,input)
+            width:=v.measure(&fonts,.Bold,11,label)+12
+            v.rect(b,left-width-7,yy-11,width,21,t.bg_surface)
+            colour:=source==pins.AUDIO ? LINE_INK : SURFACE_COLOUR
+            text_run(b,.Bold,11,left-width-1,yy+4,label,colour)
+            socket(b,disc,left,yy,hot ? 7 : 5,2,colour,t.bg_desk)
+            if source==pins.AUDIO { push_hit(HIT_PIN_IN,left-width-7,yy-11,left+10,yy+11,p,input) }
+        } else if hot {
+            text_run(b,.Mono_Bold,9,left+10,yy+3,input_label(p,i,input),t.ink_primary)
+        }
+    }
+    if !has_input && (port_is_probe(p) || port_is_slab(p) || plug_from!=NO_WINDOW) {
+        probe := is_hov(HIT_PIN_IN,p,STITCH_PIN_PROBE) || port_is_probe(p)
+        rim := probe || cap_kind == CAP_WIRE_DRAG ? t.wire_copper : t.border_focus
+        socket(b,disc,left,y,probe ? 6 : 4.5,1.8,rim,t.bg_desk)
+        push_hit(HIT_PIN_IN,left-8,y-8,left+8,y+8,p,STITCH_PIN_PROBE)
+    }
+}
+
+draw_window_chrome :: proc(b: v.Canvas, t: ^v.Theme, p: u32) {
+    disc := v.unit_disc(b)
+    w := &wins[p]
+    x, y, width, height := w.card_x, w.card_y, w.card_w, w.card_h
+    focused := p == focused_port
+    floating := view != VIEW_TILES && !solo_active
+    hidden := solo_active && t.flags & 2 != 0
+    edge := focused ? t.border_focus : t.border_idle
+    stroke := f32(focused ? t.border_focus_px : t.border_idle_px)
+    if hidden {
+        edge, stroke = t.border_idle, f32(t.border_idle_px)
+    } else if plug_from < u32(len(wins)) {
+        if plug_from == p {
+            edge, stroke = t.wire_copper, 2
+        } else if is_hov(HIT_WIN_CONTENT,p) || is_hov(HIT_WIN_TITLE,p) || is_hov(HIT_WIN_PLUG,p) {
+            edge, stroke = t.signal_ok, 2
+        }
+    }
+
+    v.clip(b,0,f32(t.bar_h),f32(vp_w),f32(vp_h))
+    defer v.unclip(b)
+    if floating { v.rect(b,x+4,y+4,width,height,t.scrim) }
+    v.rect(b,x,y,width,height,t.bg_win)
+    draw_placement(b,t,w,p)
+    draw_window_status(b,t,w)
+
+    title_h := f32(t.title_h)
+    if view == VIEW_CANVAS && floating { title_h *= clamp(cam_zoom,0.75,1.25) }
+    title_bg := focused ? t.bg_title_focus : t.bg_title_idle
+    if !hidden {
+        v.rect(b,x,y,width,title_h,title_bg)
+        v.rect(b,x,y+title_h-1,width,1,t.border_subtle)
+    }
+    v.border(b,x,y,width,height,stroke,edge)
+    if !hidden { draw_title(b,t,disc,p,title_h,title_bg) }
+    if floating {
+        push_hit(HIT_WIN_RESIZE,x+width-18,y+height-18,x+width+2,y+height+2,p)
+        if view == VIEW_CANVAS && stage_b { draw_pins(b,t,disc,p) }
+    }
+}

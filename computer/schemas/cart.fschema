@@ -1,0 +1,53 @@
+// fbag format:schema version:1
+{
+    format = "cart"
+    version = 1
+    root = "Cart"
+    types = {
+        File = {
+            fields = {
+                path = { type = "string" required = true }
+                url = "string"
+                builtin = { type = "enum" values = ["doom1_wad"] }
+                symbol = "string"
+                decode = { type = "enum" values = ["rgba8"] }
+                bytes = { type = "int" min = 1 }
+                paged = "bool"
+                sha256 = "string"
+            }
+        }
+        Host = { fields = { mount = "string" accept = "string" text = "bool" paste = "bool" remember = "bool" aspect = "bool" icon = "string" } }
+        Cart = {
+            fields = {
+                id = { type = "string" required = true }
+                title = { type = "string" required = true }
+                author = "string"
+                category = "string"
+                summary = "string"
+                default_w = { type = "int" min = 1 max = 8192 }
+                default_h = { type = "int" min = 1 max = 8192 }
+                flags = "string"
+                order = { type = "int" min = 0 max = 65535 }
+                pack = "string"
+                host = "Host"
+                docs_entry = "string"
+                room_ids = "string"
+                board_socket = "string"
+                primary_game = { type = "int" min = 0 max = 1 }
+                profile = { type = "enum" values = ["paint","compact","vector","vector_small","radio","scanout","raylib","sfml","doom","stitch"] }
+                uses = "array<string>"
+                entry = { type = "enum" values = ["main.c","main.cpp","main.odin"] }
+                sources = "array<string>"
+                gpu_warmup = "array<string>"
+                min_instances = { type = "int" min = 0 max = 1073741824 }
+                min_live_asset_kib = { type = "int" min = 0 max = 4194303 }
+                min_ram_kib = { type = "int" min = 1 max = 4194240 }
+                stack_kib = { type = "int" min = 1 max = 4194240 }
+                files = "array<File>"
+                fallback = "string"
+                resume = "bool"
+                fixed_grid = "bool"
+            }
+        }
+    }
+}

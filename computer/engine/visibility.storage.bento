@@ -1,0 +1,55 @@
+// One thread per ray. The links stay compact for exchange. When a scene
+// needs continuation, only the current batch has scratch beyond the links.
+// args: patch count, first ray, batch width, 0 single / 1 start / 2 resume.
+fn patchHash(p: u32) -> f32 {
+    let x = ((p * 747796405) + 2891336453) ^ (p >> 16);
+    return ((x & 0xFFFF) as f32) * (1.0 / 65536.0);
+}
+
+[[stage(.Compute), workgroup_size(64)]]
+fn compute(io: Storage) with (t: std::Dispatch) {
+    let lane = t.thread.id.x;
+    let count = io.root.args.x as u32;
+    let width = io.root.args.z as u32;
+    thread if lane >= count*width { return; }
+    let i = lane/width;
+    let r = (io.root.args.y as u32)+lane%width;
+    let link = i*64+r;
+    let scratch = count*64+3*lane;
+    let mode = io.root.args.w;
+    let state = u32x4 {0,0,std::float_bits_to_uint(64.0),0xFFFFFFFF};
+    thread if mode == 2.0 {
+        state.x = io.words[scratch];
+        thread if state.x == 0xFFFFFFFF { return; }
+        state.y = io.words[scratch+1];
+        state.z = io.words[scratch+2];
+        state.w = io.words[link];
+    }
+    let p4 = arg4(&io.data0,4*i);
+    thread if p4.w <= 0.0 {
+        io.words[link] = 0xFFFFFFFF;
+        thread if mode != 0.0 { io.words[scratch] = 0xFFFFFFFF; }
+        return;
+    }
+    let n = arg4(&io.data0,4*i+1).xyz;
+    let up = std::abs(n.y) < 0.99 ? f32x3 { 0.0, 1.0, 0.0 } : f32x3 { 1.0, 0.0, 0.0 };
+    let tangent = std::normalize(std::cross(up, n));
+    let bitangent = std::cross(n, tangent);
+    let rot = patchHash(i) * 6.2831853;
+    let origin = p4.xyz + n * 0.015;
+
+    // Cosine-weighted Fibonacci hemisphere distribution (1/pi cancels cleanly).
+    let u = ((r as f32) + 0.5) / 64.0;
+    let rad = std::sqrt(u);
+    let phi = (r as f32) * 2.39996323 + rot;
+    let z = std::sqrt(std::max(0.0, 1.0 - u));
+    let dir = std::normalize(tangent * (rad * std::cos(phi)) + bitangent * (rad * std::sin(phi)) + n * z);
+
+    state = traceLink(&io.arguments,&io.data0,origin,dir,state);
+    io.words[link] = state.w;
+    thread if mode != 0.0 {
+        io.words[scratch] = state.x;
+        io.words[scratch+1] = state.y;
+        io.words[scratch+2] = state.z;
+    }
+}

@@ -1,0 +1,100 @@
+// fbag format:schema version:1
+{
+	format = "fboard"
+	version = 1
+	root = "BoardDoc"
+	types = {
+		ChipKind = {
+			enum = [
+				"fb_w32", "fb_linux", "fb_temple", "fb_crt", "fb_dac", "fb_rom", "fb_flash",
+				"fb_pad", "fb_kbd", "fb_nic", "switch", "button", "led", "clock",
+				"nand", "and", "or", "xor", "not",
+				"sram", "decoder", "latch", "quad_xor", "quad_and", "quad_or",
+				"card_edge", "power_reg", "rf_shield", "passive", "custom_ic"
+			]
+		}
+		DisplayStyle = {
+			enum = ["crt_4_3", "led_panel"]
+		}
+		WireLayer = {
+			enum = ["top", "bot"]
+		}
+		LinkLayer = {
+			enum = ["top", "bot", "cable"]
+		}
+		CutoutSpec = {
+			fields = {
+				points = { type = "array<vec2>" required = true }
+			}
+		}
+		BoardDoc = {
+			fields = {
+				id = { type = "string" required = true }
+				name = { type = "string" required = true }
+				description = { type = "string" required = false }
+				size_mm = { type = "vec2" required = true }
+				keycap_mm = { type = "vec2" required = false }
+				mask_color = { type = "color" required = false }
+				outline_mm = { type = "array<vec2>" required = false }
+				cutouts_mm = { type = "array<CutoutSpec>" required = false }
+				mounting_holes_mm = { type = "array<vec3>" required = false }
+				attribution = { type = "string" required = false }
+				third_party = { type = "bool" required = false }
+				local_bus = { type = "bool" required = false }
+                keypad_bus = { type = "bool" required = false }
+				chips = { type = "array<ChipSpec>" required = true }
+				wires = { type = "array<WireSpec>" required = false }
+				links = { type = "array<LinkSpec>" required = false }
+			}
+		}
+		ChipSpec = {
+			fields = {
+				id = { type = "string" required = true }
+				kind = { type = "ChipKind" required = true }
+				label = { type = "string" required = false }
+				package = { type = "string" required = false }
+				pos_mm = { type = "vec2" required = true }
+				size_mm = { type = "vec2" required = false }
+				rotation_deg = { type = "int" required = false }
+				third_party = { type = "bool" required = false }
+				clock_khz = { type = "int" required = false }
+				fuel_per_tick = { type = "int" required = false }
+				max_ram_kib = { type = "int" required = false }
+				firmware = { type = "string" required = false }
+				rom = { type = "string" required = false }
+				flash_bytes = { type = "int" required = false }
+				flash_cuse = { type = "bool" required = false }
+				display_style = { type = "DisplayStyle" required = false }
+				crt_width = { type = "int" required = false }
+				crt_height = { type = "int" required = false }
+				color = { type = "color" required = false }
+				initial = { type = "bool" required = false }
+			}
+		}
+		WireSpec = {
+			fields = {
+				id = { type = "string" required = true }
+				label = { type = "string" required = false }
+				from_chip = { type = "string" required = true }
+				from_pin = { type = "int" required = true }
+				to_chip = { type = "string" required = true }
+				to_pin = { type = "int" required = true }
+				layer = { type = "WireLayer" required = false }
+				points = { type = "array<vec2>" required = false }
+			}
+		}
+		LinkSpec = {
+			fields = {
+				id = { type = "string" required = true }
+				label = { type = "string" required = false }
+				from_chip = { type = "string" required = true }
+				from_port = { type = "int" required = true }
+				to_chip = { type = "string" required = true }
+				to_port = { type = "int" required = true }
+				width = { type = "int" min = 1 max = 8 required = false }
+				layer = { type = "LinkLayer" required = false }
+				points = { type = "array<vec2>" required = false }
+			}
+		}
+	}
+}

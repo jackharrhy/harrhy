@@ -1,0 +1,44 @@
+// fbag format:net version:1
+// Core engine builtin replication schemas consumed by core/crates/footbag-net.
+{
+	version = 1
+	entities = {
+		SessionEntity = {
+			fixed_id = 1
+			authority = "server"
+			drive_mode = "synced"
+			fields = {
+				game_id = { type = "string" authority = "server" }
+				map_id = { type = "string" authority = "server" }
+				map_cas_hash = { type = "sha256" authority = "server" }
+				mode_id = { type = "string" authority = "server" }
+				match_phase = { type = "u8" authority = "server" }
+				palette_id = { type = "string" authority = "server" }
+				server_sim_tick = { type = "u32" authority = "server" }
+				schema_epoch = { type = "u16" authority = "server" }
+				match_hud_kv3 = { type = "string" authority = "server" }
+			}
+		}
+		PlayerController = {
+			authority = "server"
+			drive_mode = "synced"
+			fields = {
+				peer_id = { type = "u32" authority = "server" }
+				display_name = { type = "string" authority = "server" }
+				team = { type = "u8" authority = "server" }
+				ping_ms = { type = "u16" authority = "server" }
+				possessed_target = { type = "ehandle" authority = "server" }
+				focus_target = { type = "ehandle" authority = "server" }
+				editing_brush_id = { type = "u32" authority = "owner" }
+			}
+		}
+		DiegeticSurface = {
+			authority = "server"
+			drive_mode = "synced"
+			fields = {
+				source_uri = { type = "string" authority = "server" }
+				active = { type = "bool" authority = "server" }
+			}
+		}
+	}
+}

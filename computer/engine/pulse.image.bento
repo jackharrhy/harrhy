@@ -1,0 +1,7 @@
+[[stage(.Compute), workgroup_size(8, 8)]]
+fn kernel(io: Image) with (t: std::Dispatch) {
+    let pixel = t.thread.id.xy;
+    let angle = (((pixel.x as f32) + 0.5) / (io.root.extent.x as f32) - io.root.args.x) * 6.28318530718;
+    let level = pixel.y == 0 ? 1.0 : std::sqrt(0.86 + 0.14 * std::sin(angle));
+    io.result = f32x4 { level, level, level, 1.0 };
+}

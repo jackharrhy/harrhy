@@ -1,0 +1,14 @@
+// fbag format:schema version:1
+{
+    format = "plots"
+    version = 1
+    root = "PlotCatalog"
+    types = {
+        PlotCatalog = {
+            fields = {
+                parts = { type = "array<string>" required = true }
+                boards = { type = "array<string>" required = true }
+            }
+        }
+    }
+}

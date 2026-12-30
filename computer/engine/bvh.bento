@@ -1,0 +1,188 @@
+// Shared Stackless Flat f32 BVH Traversal + 32x16x32 Patch Spatial Grid Lookup.
+// Each page has a bounded cost for admission.
+
+fn bvhVec4(buf: &storage [array; _]u32, base: u32) -> f32x4 {
+    return std::uint_bits_to_float(u32x4 { buf[base], buf[base + 1], buf[base + 2], buf[base + 3] });
+}
+
+fn bvhHitBox(lo: f32x3, hi: f32x3, orig: f32x3, invDir: f32x3, maxT: f32) -> b32 {
+    let t0 = (lo - orig) * invDir;
+    let t1 = (hi - orig) * invDir;
+    let tmin = std::min(t0, t1);
+    let tmax = std::max(t0, t1);
+    let enter = std::max(0.0005, std::max(tmin.x, std::max(tmin.y, tmin.z)));
+    let exit = std::min(maxT, std::min(tmax.x, std::min(tmax.y, tmax.z)));
+    return enter <= exit;
+}
+
+// State is (next node, closest triangle + 1, bits of closest distance).
+// A miss can jump over an entire subtree. Every iteration advances the cursor.
+fn tracePage(bvh: &storage [array; _]u32, orig: f32x3, dir: f32x3, state: u32x3) -> u32x3 {
+    let nodeCount = bvh[0];
+    let triOffset = bvh[2];
+    let invDir = f32x3 {
+        1.0 / (std::abs(dir.x) > 1e-6 ? dir.x : (dir.x >= 0.0 ? 1e-6 : -1e-6)),
+        1.0 / (std::abs(dir.y) > 1e-6 ? dir.y : (dir.y >= 0.0 ? 1e-6 : -1e-6)),
+        1.0 / (std::abs(dir.z) > 1e-6 ? dir.z : (dir.z >= 0.0 ? 1e-6 : -1e-6)),
+    };
+    let bestT = std::uint_bits_to_float(state.z);
+    let best = state.y;
+    let idx = state.x;
+    thread for let step: u32 = 0; step < 2048; step += 1 {
+        thread if idx >= nodeCount { break; }
+        let off = 24 + idx * 8;
+        let lo = bvhVec4(bvh, off).xyz;
+        let miss = bvh[off + 3];
+        let hi = bvhVec4(bvh, off + 4).xyz;
+        let triPlus1 = bvh[off + 7];
+        thread if bvhHitBox(lo, hi, orig, invDir, bestT) {
+            thread if triPlus1 > 0 {
+                let toff = triOffset + (triPlus1 - 1) * 12;
+                let a = bvhVec4(bvh, toff).xyz;
+                let e1 = bvhVec4(bvh, toff + 4).xyz;
+                let e2 = bvhVec4(bvh, toff + 8).xyz;
+                let h = std::cross(dir, e2);
+                let det = std::dot(e1, h);
+                thread if std::abs(det) > 1e-7 {
+                    let invDet = 1.0 / det;
+                    let s = orig - a;
+                    let u = std::dot(s, h) * invDet;
+                    let q = std::cross(s, e1);
+                    let v = std::dot(dir, q) * invDet;
+                    let t = std::dot(e2, q) * invDet;
+                    thread if u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > 0.002 && t < bestT {
+                        bestT = t;
+                        best = triPlus1;
+                    }
+                }
+                idx = miss;
+            } else {
+                idx += 1;
+            }
+        } else {
+            idx = miss;
+        }
+    }
+    return {idx,best,std::float_bits_to_uint(bestT)};
+}
+
+fn hitNormal(bvh: &storage [array; _]u32, tri: u32, dir: f32x3) -> f32x3 {
+    let off = bvh[2]+(tri-1)*12;
+    let n = std::normalize(std::cross(bvhVec4(bvh,off+4).xyz,bvhVec4(bvh,off+8).xyz));
+    return std::dot(n,dir)>0.0 ? -n : n;
+}
+
+// A hit terminates the ray. Only reaching nodeCount proves visibility.
+fn shadowPage(bvh: &storage [array; _]u32, orig: f32x3, dir: f32x3, maxT: f32, cursor: u32) -> u32 {
+    let nodeCount = bvh[0];
+    let triOffset = bvh[2];
+    let invDir = f32x3 {
+        1.0 / (std::abs(dir.x) > 1e-6 ? dir.x : (dir.x >= 0.0 ? 1e-6 : -1e-6)),
+        1.0 / (std::abs(dir.y) > 1e-6 ? dir.y : (dir.y >= 0.0 ? 1e-6 : -1e-6)),
+        1.0 / (std::abs(dir.z) > 1e-6 ? dir.z : (dir.z >= 0.0 ? 1e-6 : -1e-6)),
+    };
+    let idx = cursor;
+    thread for let step: u32 = 0; step < 1024; step += 1 {
+        thread if idx >= nodeCount { break; }
+        let off = 24 + idx * 8;
+        let lo = bvhVec4(bvh, off).xyz;
+        let miss = bvh[off + 3];
+        let hi = bvhVec4(bvh, off + 4).xyz;
+        let triPlus1 = bvh[off + 7];
+        thread if bvhHitBox(lo, hi, orig, invDir, maxT) {
+            thread if triPlus1 > 0 {
+                let toff = triOffset + (triPlus1 - 1) * 12;
+                let a = bvhVec4(bvh, toff).xyz;
+                let e1 = bvhVec4(bvh, toff + 4).xyz;
+                let e2 = bvhVec4(bvh, toff + 8).xyz;
+                let h = std::cross(dir, e2);
+                let det = std::dot(e1, h);
+                thread if std::abs(det) > 1e-7 {
+                    let invDet = 1.0 / det;
+                    let s = orig - a;
+                    let u = std::dot(s, h) * invDet;
+                    let q = std::cross(s, e1);
+                    let v = std::dot(dir, q) * invDet;
+                    let t = std::dot(e2, q) * invDet;
+                    thread if u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > 0.004 && t < maxT {
+                        return 0xFFFFFFFF;
+                    }
+                }
+                idx = miss;
+            } else {
+                idx += 1;
+            }
+        } else {
+            idx = miss;
+        }
+    }
+    return idx;
+}
+
+// O(1) lookup of nearest facing lightmap patch at world hit point via the 32x16x32 Patch Spatial Grid.
+fn patchPage(bvh: &storage [array; _]u32, patches: &storage [array; _]u32, hitP: f32x3, hitN: f32x3, cursor: u32, nearest: u32) -> u32x2 {
+    let gridOffset = bvh[3];
+    let gLo = bvhVec4(bvh, 4);
+    let gInv = bvhVec4(bvh, 8);
+    let gZ = bvhVec4(bvh, 12);
+    let orderOffset = bvh[19];
+    let resX = gLo.w as u32;
+    let resY = gInv.w as u32;
+    let resZ = gZ.w as u32;
+    let uvw = std::clamp((hitP - gLo.xyz) * gInv.xyz, f32x3 { 0.0, 0.0, 0.0 }, f32x3 { 0.99999, 0.99999, 0.99999 });
+    let cx = std::min((uvw.x * gLo.w) as u32, resX - 1);
+    let cy = std::min((uvw.y * gInv.w) as u32, resY - 1);
+    let cz = std::min((uvw.z * gZ.w) as u32, resZ - 1);
+    let cell = (cz * resY + cy) * resX + cx;
+    let first = bvh[gridOffset + 2 * cell];
+    let cnt = bvh[gridOffset + 2 * cell + 1];
+    let bestId = nearest;
+    let bestD2 = 1e9;
+    thread if nearest != 0xFFFFFFFF {
+        let prev = arg4(patches,4*nearest).xyz-hitP;
+        bestD2 = std::dot(prev,prev);
+    }
+    thread for let k: u32 = 0; k < 256; k += 1 {
+        thread if cursor+k >= cnt { break; }
+        let pid = bvh[orderOffset + first + cursor + k];
+        let pPos = arg4(patches, 4 * pid).xyz;
+        let pNorm = arg4(patches, 4 * pid + 1).xyz;
+        thread if std::dot(pNorm, hitN) > 0.25 {
+            let d = pPos - hitP;
+            let d2 = std::dot(d, d);
+            thread if d2 < bestD2 {
+                bestD2 = d2;
+                bestId = pid;
+            }
+        }
+    }
+    return {bestId,cursor+256 < cnt ? cursor+256 : 0};
+}
+
+// The first three words are shared between a BVH walk and its cell search.
+// Word four holds the best patch so far or the final link. Only a completed
+// traversal can produce a sky link.
+fn traceLink(bvh: &storage [array; _]u32, patches: &storage [array; _]u32, origin: f32x3, dir: f32x3, saved: u32x4) -> u32x4 {
+    let nodes = bvh[0];
+    let state = saved.xyz;
+    thread if state.x == 0xFFFFFFFF { return saved; }
+    thread if state.x < nodes { state = tracePage(bvh,origin,dir,state); }
+    thread if state.x < nodes { return u32x4 {state,0xFFFFFFFF}; }
+    thread if state.y == 0 { return u32x4 {0xFFFFFFFF,0,0,0xFFFFFFFE}; }
+    let p = origin+dir*std::uint_bits_to_float(state.z);
+    let normal = hitNormal(bvh,state.y,dir);
+    let patch = patchPage(bvh,patches,p,normal,state.x-nodes,saved.w);
+    state.x = patch.y == 0 ? 0xFFFFFFFF : nodes+patch.y;
+    return u32x4 {state,patch.x};
+}
+
+// Pure integer IEEE-754 f32 -> f16 encoder for direct GPU RGBA16F volume staging writes.
+fn f32ToF16(val: f32) -> u32 {
+    let clamped = std::clamp(val, 0.0, 65000.0);
+    let bits = std::float_bits_to_uint(clamped);
+    let exp = ((bits >> 23) & 255) as i32 - 127;
+    let mant = bits & 0x007FFFFF;
+    thread if exp < -14 { return 0; }
+    let hExp = ((exp + 15) as u32) << 10;
+    return hExp | (mant >> 13);
+}

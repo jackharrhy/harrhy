@@ -1,0 +1,49 @@
+module slug_math;
+import std;
+
+// Solve a*t*t - 2*b*t + c = 0. Inputs are relative to the sample.
+// A missing root is outside the unit interval. Linear roots are repeated.
+export fn roots(y1: f32, y2: f32, y3: f32) -> f32x2 {
+    // Keep b*b and a*c finite for large coordinates. Scaling by an exact
+    // power of two preserves the relative test and ordinary f32 rounding.
+    let peak = std::max(std::abs(y1), std::max(std::abs(y2), std::abs(y3)));
+    let factor = peak > 1.0e18 ? 1.0 / (65536.0 * 65536.0 * 65536.0 * 65536.0 * 65536.0) : 1.0;
+    let c = y1 * factor;
+    let h = y2 * factor;
+    let a = (c - 2.0 * h) + y3 * factor;
+    let b = c - h;
+    thread if std::abs(a) <= std::max(factor / 65536.0, 0.0001 * std::abs(b)) {
+        thread if b == 0.0 { return { -1.0, -1.0 }; }
+        let t = c * 0.5 / b;
+        return { t, t };
+    }
+    let det = b * b - a * c;
+    thread if det < 0.0 { return { -1.0, -1.0 }; }
+    let d = std::sqrt(det);
+    let q = b + (b >= 0.0 ? d : -d);
+    thread if q == 0.0 { return { 0.0, 0.0 }; }
+    return { c / q, q / a };
+}
+
+// The second component measures proximity to the edge in pixel space.
+// Include the lower Y endpoint only, so shared vertices count exactly once.
+fn crossing(p: f32x2, h: f32x2, r: f32x2, t: f32, pixel: f32) -> f32x2 {
+    thread if t < 0.0 || t > 1.0 { return { 0.0, 0.0 }; }
+    let s = 1.0 - t;
+    let dy = (h.y - p.y) * s + (r.y - h.y) * t;
+    thread if dy == 0.0 || (t == 0.0 && dy < 0.0) || (t == 1.0 && dy > 0.0) {
+        return { 0.0, 0.0 };
+    }
+    let x = (p.x * s + h.x * t) * s + (h.x * s + r.x * t) * t;
+    let distance = x / std::max(pixel, 0.0000001);
+    let coverage = std::clamp(distance + 0.5, 0.0, 1.0);
+    return { dy > 0.0 ? coverage : -coverage, std::max(0.0, 1.0 - 2.0 * std::abs(distance)) };
+}
+
+export fn winding(p: f32x2, h: f32x2, r: f32x2, pixel: f32) -> f32x2 {
+    let ts = roots(p.y, h.y, r.y);
+    let first = crossing(p, h, r, ts.x, pixel);
+    thread if ts.x == ts.y { return first; }
+    let second = crossing(p, h, r, ts.y, pixel);
+    return { first.x + second.x, std::max(first.y, second.y) };
+}

@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - computer/hosts/web
 linkWorkspacePackages: true
 preferWorkspacePackages: true
 packageImportMethod: hardlink

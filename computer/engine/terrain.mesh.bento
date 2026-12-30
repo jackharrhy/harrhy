@@ -1,0 +1,132 @@
+[[stage(.Vertex)]]
+fn meshVertex(io: VertexInput) -> Pixel {
+    let p = io.point.world;
+    // Projected instance materials carry a packed sunlight direction.
+    thread if io.root.args.w == 0.0 {
+        let dir = io.point.tint.xyz*255.0-127.0;
+        let cosine = std::saturate(std::dot(io.point.normal,dir)/std::max(1.0,std::length(dir)));
+        let direct = bytes(io.point.uv.y as u32);
+        let peak = std::pow(io.point.color.xyz,splat3(2.2))/std::max(io.point.color.w,0.004);
+        thread if io.point.uv.x <= -1024.0 && io.point.uv.x >= -1026.0 {
+            let uv = spray_uv(io.point.uv.x);
+            let diffuse = 0.52+0.48*cosine;
+            let leaf = peak*(splat3(1.0)-direct*(1.0-diffuse*io.point.tint.w));
+            return { io.root.view*f32x4 { p,1.0 },uv,f32x4 { leaf,1.0 },p,io.point.normal,f32x4 { 0,0,0,-1 } };
+        }
+        let color = peak*(splat3(1.0)-direct*(1.0-cosine*io.point.tint.w));
+        thread if io.point.uv.x >= 0.0 {
+            let code = io.point.uv.x as u32;
+            let uv = f32x2 { (code&4095) as f32/4095.0,(code>>12) as f32/128.0 };
+            return { io.root.view*f32x4 { p,1.0 },uv,f32x4 { color,1.0 },p,io.point.normal,f32x4 { 0,0,0,-2 } };
+        }
+        return { io.root.view*f32x4 { p,1.0 },io.point.uv,f32x4 { color,1.0 },p,io.point.normal,io.point.tint };
+    }
+    let seaLevel = std::uint_bits_to_float(std::pack_unorm4x8(io.point.tint));
+    let lit = surfaceLight(io.point.color,io.point.normal);
+    let depth = p.y-seaLevel;
+    let surface = p;
+    let bits = std::max(io.point.normal.x-2.0,0.0) as u32;
+    let h = f32x2 { (bits&4095) as f32,(bits>>12) as f32 }/2047.0-1.0;
+    let y = 1.0-std::abs(h.x)-std::abs(h.y);
+    let xz = h-std::sign(h)*std::max(-y,0.0);
+    let n = std::normalize(f32x3 { xz.x,y,xz.y });
+    let a = bytes(io.point.uv.x as u32);
+    let b = bytes(io.point.uv.y as u32);
+    return { io.root.view*f32x4 { surface,1.0 },b.yz,f32x4 { lit,depth },surface,n,f32x4 { a,b.x } };
+}
+
+[[stage(.Fragment)]]
+fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
+    let p = io.world;
+    let delta = p-io.root.args.xyz;
+    let d = std::max(std::length(delta),0.001);
+    let v = delta/d;
+    let height = (p.y+io.root.args.y)*0.5;
+    let scale = io.root.args.w;
+    let map = [sampled; 2]f32 { io.source,io.nearest };
+    let cloud = [sampled; 2]f32 { io.detail,io.detail_filter };
+    let image = [sampled; 2]f32 { io.albedo,io.material };
+    let rgb = splat3(0.0);
+    thread if scale == 0.0 {
+        thread if io.extra.w == -2.0 {
+            let bark = image.sample(io.uv,std::Level { 0 }).xyz;
+            rgb = std::pow(bark,splat3(2.2))*io.color.xyz;
+        } else if io.extra.w < 0.0 {
+            let density = spray_density(io.uv);
+            thread if density < 0.0 { kill; }
+            let shoots = 0.35*io.uv.y+0.37*std::abs(io.uv.x)+0.28*hash(std::floor(p*11.0).xz);
+            let green = mix3(f32x3 { 0.031,0.055,0.030 },f32x3 { 0.19,0.248,0.099 },shoots);
+            rgb = green*(splat3(0.12)+io.color.xyz*0.63);
+        } else {
+            let a = io.normal*io.normal;
+            let w = a*a/std::max(0.0001,std::dot(a,a));
+            let uv = p*(-io.uv.x);
+            let tex = image.sample(uv.zy,std::Level { 0 })*w.x+
+                      image.sample(uv.xz,std::Level { 0 })*w.y+
+                      image.sample(uv.xy,std::Level { 0 })*w.z;
+            thread if tex.w < 0.5 { kill; }
+            rgb = std::pow(tex.xyz,splat3(2.2))*io.color.xyz;
+        }
+    } else {
+        let n = std::normalize(io.normal);
+        let q = p.xz+f32x2 { p.z,-p.x }*0.37;
+        let mass = noise(q*0.011);
+        let field = std::saturate((image.sample(tile(f32x2 { 0,1 },q*0.009+mass*0.35),std::Level { 0 }).x-0.85)*4.0+0.5);
+        let fleck = std::saturate((image.sample(tile(f32x2 { 0,1 },q*0.041+p.y*0.031),std::Level { 0 }).y-0.84)*4.0+0.5);
+        let cover = 0.57*mass+0.3*field+0.13*fleck;
+        let fade = std::smoothstep(12.0,105.0,d);
+        let turf = image.sample(tile(f32x2 { 0,0 },p.xz*scale),std::Level { 0 }).xyz;
+        let broad = image.sample(tile(f32x2 { 0,0 },q*0.033),std::Level { 0 }).xyz;
+        let straw = std::smoothstep(0.32,0.69,cover+0.12*(0.5-io.uv.y));
+        let grass = mix3(turf,broad,0.25+0.59*fade)*mix3(f32x3 { 0.94,1.03,0.91 },f32x3 { 1.17,1.08,0.87 },straw);
+        // Canopy density comes from the placed trunks. Blend the
+        // needle bed and moss with a broken edge.
+        let litter = image.sample(tile(f32x2 { 0,2 },q*0.67),std::Level { 0 }).xyz;
+        let moss = image.sample(tile(f32x2 { 1,2 },q*0.39),std::Level { 0 }).xyz*f32x3 { 0.58,0.71,0.39 };
+        let needles = litter*f32x3 { 0.79,0.73,0.66 };
+        let bed = mix3(needles,moss,std::smoothstep(0.43,0.61,0.7*fleck+0.3*field));
+        grass = mix3(grass,bed,std::smoothstep(0.02,0.63,io.uv.x+0.28*(fleck-0.5)));
+        let cliff = image.sample(tile(f32x2 { 1,0 },p.xy*0.13),std::Level { 0 }).xyz;
+        let side = image.sample(tile(f32x2 { 1,0 },p.zy*0.13),std::Level { 0 }).xyz;
+        let top = image.sample(tile(f32x2 { 1,0 },p.xz*0.095),std::Level { 0 }).xyz;
+        let rock = (cliff*n.z*n.z+side*n.x*n.x+top*n.y*n.y)*(0.73+0.28*field+0.12*fleck);
+        let grit = image.sample(tile(f32x2 { 0,1 },q*0.32),std::Level { 0 }).xyz;
+        let road = image.sample(tile(f32x2 { 1,1 },p.xz*0.25),std::Level { 0 }).xyz;
+        let grade = 1.0-n.y+0.07*(field-0.5)+0.038*(fleck-0.5);
+        let stone = std::smoothstep(0.031,0.134,grade);
+        let w = io.extra;
+        let base = mix3(grass,grit,std::smoothstep(0.01,0.24,grade)*0.48);
+        let albedo = mix3(base,rock,stone)*w.x+rock*w.y+grit*w.z+road*w.w;
+        // Vary the high-water line continuously across strip boundaries.
+        // Fine relief in world space. Fade before the repeat falls below
+        // a pixel, leaving the broad survey colours at distance.
+        thread if d < 36.0 {
+            let rockWeight = std::saturate(stone*w.x+w.y);
+            let grain = image.sample(tile(f32x2 { 0,0 },q*1.32),std::Level { 0 });
+            let stoneGrain = image.sample(tile(f32x2 { 1,0 },(q+p.y*f32x2 { 0.62,-0.74 })*0.86),std::Level { 0 }).xyz;
+            let detail = mix3(grain.xyz,stoneGrain,rockWeight);
+            let ny = image.sample(tile(f32x2 { 1,0 },q*1.32),std::Level { 0 }).w;
+            let uvRock = (q+p.y*f32x2 { 0.62,-0.74 })*0.86;
+            let rx = image.sample(tile(f32x2 { 0,1 },uvRock),std::Level { 0 }).w;
+            let ry = image.sample(tile(f32x2 { 1,1 },uvRock),std::Level { 0 }).w;
+            let bump = std::mix(f32x2 { grain.w,ny },f32x2 { rx,ry },splat2(rockWeight))*2.0-splat2(1.0);
+            let sun = arg4(&io.arguments,2).xyz;
+            let perturbed = std::normalize(n+0.55*f32x3 { bump.x-0.37*bump.y,0.0,bump.y+0.37*bump.x });
+            let lightDelta = std::dot(perturbed-n,sun);
+            let lum = std::dot(detail,f32x3 { 0.25,0.6,0.15 });
+            let relief = std::clamp((lum-0.36)*0.85,-0.16,0.19);
+            albedo *= 1.0+(relief+0.36*lightDelta)*(1.0-std::smoothstep(4.0,36.0,d))*(1.0-w.w);
+            // Crustose lichen follows pale mineral grain on dry exposed stone.
+            let colony = std::smoothstep(0.54,0.68,0.50*fleck+0.23*field+0.39*lum);
+            let growth = rockWeight*colony*std::smoothstep(1.5,4.5,io.color.w);
+            albedo = mix3(albedo,f32x3 { 0.63,0.65,0.52 },growth*0.49*(1.0-std::smoothstep(18.0,36.0,d)));
+        }
+        let bank = io.color.w+1.9*(field-0.5)+0.44*(fleck-0.5);
+        let damp = std::smoothstep(0.08,1.1,bank);
+        let sand = mix3(f32x3 { 0.40,0.37,0.30 },f32x3 { 0.76,0.70,0.56 },damp)*(0.69+0.56*grit);
+        let beach = (1.0-std::smoothstep(2.0,6.8,bank))*(1.0-stone)*(1.0-w.w);
+        albedo = mix3(albedo,sand,beach);
+        rgb = std::pow(albedo,splat3(2.2))*io.color.xyz*(0.83+0.36*cover);
+    }
+    return { f32x4 { sunlight(map,cloud,&io.arguments,frag.coord.xy,io.root.args.xyz,v,d,air(rgb,d,height),1.0),sceneNormal(&io.feSceneLights,io.normal,1.0,0) } };
+}

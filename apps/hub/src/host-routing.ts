@@ -13,6 +13,8 @@ export type HostTarget =
   | { app: "artbin" }
   | { app: "auth" }
   | { app: "cms" }
+  | { app: "computer" }
+  | { app: "world" }
   | { app: "fourm" }
   | { app: "garden" }
   | { app: "harbour" }
@@ -78,6 +80,9 @@ const BRAND_HOST_TARGETS: ReadonlyArray<{
 
 export function resolveHostTarget(url: URL): HostTarget {
   const host = url.hostname.toLowerCase();
+  // Local preview only. Public origins are registered at launch review.
+  if (host === "world.localhost" || host === "world.harrhy.localhost") return { app: "world" };
+  if (host === "computer.localhost" || host === "computer.harrhy.localhost") return { app: "computer" };
   if (extractFourmUserSubdomain(host)) return { app: "fourm" };
   const isLocal = host === "localhost" || host.endsWith(".localhost");
 

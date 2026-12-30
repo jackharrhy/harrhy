@@ -1,0 +1,49 @@
+// Explicit trusted build step. No boot document can invoke this.
+import {execFileSync} from "node:child_process"
+import {createHash} from "node:crypto"
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,writeFileSync} from "node:fs"
+import {join,resolve} from "node:path"
+
+const [id,source,image,...args]=process.argv.slice(2)
+const options=args.filter(arg=>!arg.startsWith("--out="))
+if(!image || !/^[a-z0-9_-]+$/.test(id)) throw Error("install.mjs id source-dir matching.wasm [--events] [--physics] [support.c ...]")
+const physics=options.includes("--physics")
+const mac=process.platform==="darwin", win=process.platform==="win32"
+const ext=mac?"dylib":win?"dll":"so"
+const sha=data=>createHash("sha256").update(data).digest("hex")
+const wasm=readFileSync(image)
+if(!wasm.subarray(0,8).equals(Buffer.from([0,97,115,109,1,0,0,0]))) throw Error("expected Wasm")
+const root=resolve(args.find(arg=>arg.startsWith("--out="))?.slice(6)??"target/desktop")
+for(const dir of ["native","programs"]) mkdirSync(join(root,dir),{recursive:true,mode:0o700})
+const tmp=mkdtempSync(join(root,".install-"))
+try {
+  const obj=join(tmp,win?"cart.obj":"cart.o"), lib=join(tmp,"cart."+ext)
+  const collections=["-collection:computer=sdk/odin"]
+  if(existsSync(join(source,"config/profile.odin"))) collections.push("-collection:direct="+resolve(source,".."))
+  if(existsSync("programs")) collections.push("-collection:programs=programs")
+  if(existsSync("shared")) collections.push("-collection:shared=shared")
+  if(existsSync("engine")) collections.push("-collection:engine=engine")
+  execFileSync(process.env.COMPUTER_ODIN||"odin",["build",source,...collections,"-build-mode:obj","-no-entry-point","-reloc-mode:pic","-o:speed","-out:"+obj],{stdio:"inherit"})
+  const files=["fb_bom","fe_posix","fb_kv3","fe_marshal","fb_vec","fb_color","fb_theme","odin/vector/bridge"].map(x=>"sdk/"+x+".c")
+  if(existsSync(join(source,"main.c"))) files.push(join(source,"main.c"))
+  for(const arg of options) {
+    if(arg.endsWith(".c")) files.push(resolve(arg))
+    else if(!["--events","--physics"].includes(arg)) throw Error("Unknown option "+arg)
+  }
+  if(physics) files.push("-DBOX3D_DISABLE_SIMD","-DB3_MAX_WORLDS=1","-Isdk/box3d/include","sdk/box3d/bridge.c",
+    ...readdirSync("sdk/box3d/src").filter(x=>x.endsWith(".c")).map(x=>"sdk/box3d/src/"+x))
+  const flags=mac?["-dynamiclib","-Wl,-exported_symbol,_fe_link_v1"]:win?["-shared","-fms-runtime-lib=dll","-D_DLL","-D_MT","-lbcrypt"]:["-shared","-fPIC","-Wl,-Bsymbolic,-z,defs","-lm","-lpthread","-ldl"]
+  execFileSync("clang",["-O2","-ffp-contract=off","-DNDEBUG","-DFB_CART_PLUGIN","-Isdk",obj,"hosts/native/odin/linked/bridge.c",...files,...flags,"-o",lib],{stdio:"inherit"})
+  if(mac) execFileSync("codesign",["--force","--sign","-","--timestamp=none",lib])
+  const library=sha(readFileSync(lib))
+  const receipt='{ id="'+id+'" library="'+library+'" events="'+Number(options.includes("--events"))+'" }\n'
+  function publish(path,data) {
+    const file=join(tmp,"next")
+    writeFileSync(file,data)
+    renameSync(file,join(root,path))
+  }
+  renameSync(lib,join(root,"native",library+"."+ext))
+  publish("native/"+sha(wasm)+".kv3",receipt)
+  publish("programs/"+id+".wasm",wasm)
+  console.log(id,sha(wasm),library)
+} finally { rmSync(tmp,{recursive:true,force:true}) }

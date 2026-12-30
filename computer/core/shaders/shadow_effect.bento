@@ -1,0 +1,8 @@
+module effect;
+import std;
+
+// A Shader Lab material hook, with no resources of its own.
+export fn shade(light: f32x4) -> f32x4 {
+    let tint = f32x4 { 0.11, 0.142, 0.216, 1.0 };
+    return tint * light;
+}

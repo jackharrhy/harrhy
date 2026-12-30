@@ -1,0 +1,39 @@
+// fbag format:schema version:1
+{
+    format = "fbootstrap"
+    version = 1
+    root = "Bootstrap"
+    types = {
+        Bootstrap = {
+            fields = {
+                version = { type = "int" min = 1 max = 1 required = true }
+                host = { type = "string" required = true }
+                tools = { type = "array<Tool>" required = true }
+                files = { type = "array<Input>" required = true }
+                external = { type = "array<string>" required = true }
+            }
+        }
+        Tool = {
+            fields = {
+                role = { type = "string" required = true }
+                path = { type = "string" required = true }
+                version = { type = "string" required = true }
+                target = { type = "string" required = true }
+                flags = { type = "string" required = false }
+            }
+        }
+        Input = {
+            fields = {
+                role = { type = "string" required = true }
+                path = { type = "string" required = true }
+                origin = { type = "string" required = true }
+                size_bytes = { type = "int" min = 0 required = true }
+                sha256 = { type = "string" required = true }
+                rebuilt = { type = "bool" required = true }
+                id = { type = "string" required = false }
+                revision = { type = "int" min = 1 required = false }
+                format_version = { type = "int" min = 1 required = false }
+            }
+        }
+    }
+}

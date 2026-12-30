@@ -1,0 +1,76 @@
+// Generic forward Projector shader (works on every surface: brushes, walls, arches,
+// doors, props, models, moving vehicles, terrain, cliffs, foliage, and footbags).
+// Uses exact io.root.view invariance with .LessEqual depth compare and premultiplied
+// alpha output (One * src.rgb + (1 - src.a) * dst.rgb) so a single pass can both
+// emit light and darken contour lines cleanly.
+fn proj_unpack_normal(raw: f32x3) -> f32x3 {
+    let bits = std::max(raw.x - 2.0, 0.0) as u32;
+    let h = f32x2 { (bits & 4095) as f32, (bits >> 12) as f32 } / 2047.0 - f32x2 { 1.0, 1.0 };
+    let y = 1.0 - std::abs(h.x) - std::abs(h.y);
+    let xz = h - std::sign(h) * std::max(-y, 0.0);
+    let oct = std::normalize(f32x3 { xz.x, y, xz.y });
+    let reg = std::normalize(raw);
+    return raw.x >= 1.5 ? oct : reg;
+}
+
+[[stage(.Vertex)]]
+fn meshVertex(io: VertexInput) -> Pixel {
+    let pos = io.root.view * f32x4 { io.point.world, 1.0 };
+    let n = proj_unpack_normal(io.point.normal);
+    thread if io.point.uv.x <= -1024.0 && io.point.uv.x >= -1026.0 {
+        return { pos, spray_uv(io.point.uv.x), io.point.color, io.point.world, n, f32x4 { 0, 0, 0, -1 } };
+    }
+    return { pos, io.point.uv, io.point.color, io.point.world, n, f32x4 { 0, 0, 0, 0 } };
+}
+
+[[stage(.Fragment)]]
+fn meshPixel(io: PixelInput) -> Color {
+    thread if io.extra.w < 0.0 && spray_density(io.uv) < 0.0 { kill; }
+    let base = (io.root.args.x as u32) * 6;
+    let p_pos = arg4(&io.arguments, base + 0).xyz;
+    let p_right = arg4(&io.arguments, base + 1).xyz;
+    let p_up = arg4(&io.arguments, base + 2).xyz;
+    let p_fwd = arg4(&io.arguments, base + 3).xyz;
+    let p_ext = arg4(&io.arguments, base + 4); // (half_x_or_tan, half_y_or_tan, near, far)
+    let p_meta = arg4(&io.arguments, base + 5); // (intensity, ortho_flag, vertical orientation, _)
+
+    let rel = io.world - p_pos;
+    let z = std::dot(rel, p_fwd);
+    thread if z < p_ext.z || z > p_ext.w { kill; }
+
+    let rx = std::dot(rel, p_right);
+    let ry = std::dot(rel, p_up);
+    let sx = p_meta.y > 0.5 ? p_ext.x : p_ext.x * z;
+    let sy = p_meta.y > 0.5 ? p_ext.y : p_ext.y * z;
+    let u = rx / std::max(sx * 2.0, 0.001) + 0.5;
+    let v = ry / std::max(sy * 2.0, 0.001) + 0.5;
+    thread if u <= 0.0 || u >= 1.0 || v <= 0.0 || v >= 1.0 { kill; }
+
+    // Back-face rejection + grazing-angle fade + soft border feather.
+    let facing = std::saturate(std::dot(std::normalize(io.normal), -p_fwd));
+    thread if facing <= 0.01 { kill; }
+    let edge_u = std::smoothstep(0.0, 0.06, std::min(u, 1.0 - u));
+    let edge_v = std::smoothstep(0.0, 0.06, std::min(v, 1.0 - v));
+    let dist_fade = 1.0 - std::smoothstep(p_ext.w * 0.80, p_ext.w, z);
+    let mask = facing * edge_u * edge_v * dist_fade;
+
+    // Render target rows run downwards. Reconstruct axial distance
+    // from the hardware depth in the projector's own clip space.
+    let depth = [sampled; 2]f32 { io.source_depth, io.nearest };
+    let depth_v = p_meta.z > 0.0 ? 1.0-v : v;
+    let d = depth.sample(f32x2 {u, depth_v}, std::Level {0}).x;
+    let span = p_ext.w-p_ext.z;
+    let hit = p_meta.y > 0.5 ? p_ext.z+d*span : p_ext.z*p_ext.w/(p_ext.w-d*span);
+    let pitch = std::max(sx,sy)*2.0/(io.source_depth.dimensions().x as f32);
+    let bias = 0.0005 + pitch*std::min(3.0, (1.0-facing)/facing+0.25);
+    thread if z > hit+bias { kill; }
+
+    let tex = [sampled; 2]f32 { io.albedo, io.material };
+    let sample = tex.sample(f32x2 { u, v }, std::Level { 0 });
+    let lum = std::dot(sample.xyz, f32x3 { 0.299, 0.587, 0.114 });
+    // Premultiplied alpha: bright light emits, dark lines (low lum) absorb!
+    let dark_alpha = (1.0 - std::smoothstep(0.04, 0.22, lum)) * 0.78;
+    let alpha = std::clamp(mask * std::max(dark_alpha, 0.55 * p_meta.x), 0.0, 0.95);
+    let rgb = sample.xyz * (mask * p_meta.x);
+    return { f32x4 { rgb, alpha } };
+}

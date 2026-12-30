@@ -1,0 +1,40 @@
+// fbag format:schema version:1
+{
+	format = "fschema"
+	version = 1
+	root = "SchemaDoc"
+	types = {
+		SchemaDoc = {
+			fields = {
+				format = { type = "string" required = true }
+				version = { type = "int" required = true }
+				root = { type = "string" required = true }
+				types = { type = "map<TypeDef>" required = true }
+			}
+		}
+		TypeDef = {
+			fields = {
+				fields = { type = "map<FieldDef>" required = false }
+				enum = { type = "array<string>" required = false }
+				tag = { type = "string" required = false }
+				variants = { type = "map<map<FieldDef>>" required = false }
+				allow_unknown = { type = "bool" required = false }
+				doc = { type = "string" required = false }
+			}
+		}
+		FieldDef = {
+			fields = {
+				type = { type = "string" required = true }
+				required = { type = "bool" required = false }
+				nullable = { type = "bool" required = false }
+				values = { type = "array<string>" required = false }
+				enum = { type = "array<string>" required = false }
+				min = { type = "float" required = false }
+				max = { type = "float" required = false }
+				default = { type = "any" required = false }
+				doc = { type = "string" required = false }
+				items = { type = "string" required = false }
+			}
+		}
+	}
+}

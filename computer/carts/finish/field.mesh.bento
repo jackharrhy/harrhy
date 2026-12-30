@@ -1,0 +1,27 @@
+// import finish.bento
+[[stage(.Vertex)]]
+fn meshVertex(io: VertexInput) -> Pixel {
+    return {f32x4 {io.point.local.xy,0.5,1.0},io.point.uv,io.point.color,io.point.world,io.point.normal,f32x4 {0,0,0,0}};
+}
+[[stage(.Fragment)]]
+fn meshPixel(io: PixelInput) -> Color {
+    let stock = std::abs(io.root.args.x);
+    let uv = io.uv*f32x2 {2.4,1.6}*io.root.args.z;
+    let width = std::length(std::fwidth(uv));
+    // field preview
+    let paint = [sampled; 2]f32 {io.albedo,io.material};
+    let pigment = paint.sample(f32x2 {0.5,0.88},std::Level {0}).xyz;
+    thread if io.albedo.dimensions().x <= 1 {
+        pigment = f32x3 {0.61,0.59,0.54};
+        thread if stock > 1.5 { pigment = f32x3 {0.31,0.36,0.35}; }
+        thread if stock > 2.5 { pigment = f32x3 {0.345,0.358,0.331}; }
+    }
+    thread if io.root.args.x < 0.0 {
+        return {finishWord(io.uv.x,FinishBinding {pigment,stock,io.root.args.y,io.root.args.z})};
+    }
+    let f = finishField(uv,width,stock,io.root.args.y,f32x2 {0,0},swatchGeometry(io.uv));
+    let c = pigment*std::sqrt(std::max(0.01,f.gain));
+    let exposed = f32x3 {0.6,0.61,0.62};
+    thread if stock > 2.5 { exposed = f32x3 {0.52,0.49,0.44}*std::sqrt(std::max(0.01,f.gain)); }
+    return {f32x4 {c*(1.0-f.exposure)+exposed*f.exposure,1.0}};
+}

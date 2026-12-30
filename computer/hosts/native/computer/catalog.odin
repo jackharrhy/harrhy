@@ -1,0 +1,135 @@
+package computer
+
+import "../odin/services"
+import "core:dynlib"
+import "core:encoding/hex"
+import "core:fmt"
+import "core:os"
+import "core:strings"
+import a "../../../core/assets"
+import kv "../../../core/kv3"
+import w "../../../core/wasm"
+
+Program :: struct {
+    id: string,
+    manifest: []byte,
+    image: []byte,
+    digest: a.Digest,
+    executor: w.Linked,
+    library: dynlib.Library,
+    events, approved: bool,
+}
+
+Link :: #type proc "c"(callback: type_of(services.direct_service), api: ^w.Linked, size: u32) -> i32
+
+valid_id :: proc(id: string) -> bool {
+    for c in id {
+        if !(c>='a' && c<='z' || c>='0' && c<='9' || c=='_' || c=='-') { return false }
+    }
+    return len(id)>0
+}
+
+// Both the game session and installed cartridges resolve from this distribution.
+resources :: proc() -> string {
+    dir, err := os.get_executable_directory(context.temp_allocator)
+    if err!=nil { return "" }
+    when ODIN_OS == .Darwin {
+        if strings.has_suffix(dir,"/Contents/Helpers") {
+            dir,_ = os.join_path({dir,"..","Resources"},context.temp_allocator)
+        }
+    }
+    return dir
+}
+
+select_program :: proc(name, path, mode: string) -> (program: Program, why: string) {
+    path := path
+    dir := resources()
+    if dir=="" { return {},"cannot locate player" }
+    if !strings.has_suffix(name,".wasm") {
+        if !valid_id(name) { return {},"unknown program" }
+        path,_ = os.join_path({dir,"programs",fmt.tprintf("%s.wasm",name)},context.temp_allocator)
+    }
+    raw, issue := os.read_entire_file(path,context.allocator)
+    if issue!=nil { return {},"unknown program or unreadable cartridge" }
+    program = {id=name,image=raw,digest=a.digest(raw)}
+    // Runtime preferences travel with the portable image. Local authority
+    // is still selected by the full digest below.
+    m,reason := a.scan(raw,.Compile)
+    if reason=="" && m.data_at>0 {
+        entries,err := a.mount(raw[m.data_at:])
+        if err=="" {
+            defer delete(entries)
+            for file in entries {
+                if file.path=="src/cart.kv3" { program.manifest=file.data; break }
+            }
+        }
+    }
+    key := string(hex.encode(program.digest[:],context.temp_allocator))
+    receipt,_ := os.join_path({dir,"native",fmt.tprintf("%s.kv3",key)},context.temp_allocator)
+    data, missing := os.read_entire_file(receipt,context.temp_allocator)
+    if missing!=nil { return program,"" }
+    doc, parse_err := kv.parse(string(data))
+    if parse_err.line!=0 { return program,"" }
+    defer delete(doc)
+    program.approved=true
+    program.events = kv.text(doc,0,"events")=="1"
+    if mode=="wasm" { return program,"" }
+    hash := kv.text(doc,0,"library")
+    id := kv.text(doc,0,"id")
+    if valid_id(id) && bind_library(&program,dir,hash) {
+        program.id = strings.clone(id)
+    } else {
+        fmt.eprintln("native library rejected, using Wasm")
+    }
+    return program,""
+}
+
+// Only the installation can authorize code. Verify before running constructors.
+bind_library :: proc(p: ^Program, dir, hash: string) -> bool {
+    if len(hash)!=64 { return false }
+    for c in hash {
+        if !(c>='a' && c<='f' || c>='0' && c<='9') { return false }
+    }
+    file := fmt.tprintf("%s.%s",hash,dynlib.LIBRARY_FILE_EXTENSION)
+    path,_ := os.join_path({dir,"native",file},context.temp_allocator)
+    bytes, err := os.read_entire_file(path,context.allocator)
+    if err!=nil { return false }
+    defer delete(bytes)
+    digest := a.digest(bytes)
+    if string(hex.encode(digest[:],context.temp_allocator))!=hash { return false }
+    lib, ok := dynlib.load_library(path)
+    if !ok { return false }
+    defer if p.library==nil { dynlib.unload_library(lib) }
+    addr, found := dynlib.symbol_address(lib,"fe_link_v1")
+    if !found { return false }
+    api: w.Linked
+    link := Link(addr)
+    if link(services.direct_service,&api,size_of(api))!=1 || api.init==nil || api.tick==nil || api.destroy==nil { return false }
+    p.library,p.executor = lib,api
+    return true
+}
+
+// A pin grants no native services. Only accept the installed compiler output
+// for this exact cart, including its archive. Ignore embedded AOT sections.
+compiled_cart :: proc(program: ^Program) -> (code,image: []byte) {
+    dir:=resources()
+    if dir=="" { return }
+    key := string(hex.encode(program.digest[:],context.temp_allocator))
+    pin,_ := os.join_path({dir,"native",fmt.tprintf("%s.pin",key)},context.temp_allocator)
+    hash,missing := os.read_entire_file(pin,context.temp_allocator)
+    if missing!=nil || len(hash)!=64 { return }
+    for c in hash {
+        if !(c>='a' && c<='f' || c>='0' && c<='9') { return }
+    }
+    path,_ := os.join_path({dir,"native",fmt.tprintf("%s.aot",hash)},context.temp_allocator)
+    bytes,issue := os.read_entire_file(path,context.allocator)
+    if issue!=nil { return }
+    digest := a.digest(bytes)
+    m,why := a.scan(program.image,.Compile)
+    if why!="" || string(hex.encode(digest[:],context.temp_allocator))!=string(hash) ||
+       len(bytes)<=m.code_end || string(bytes[:m.code_end])!=string(program.image[:m.code_end]) {
+        delete(bytes)
+        return
+    }
+    return program.image[:m.code_end],bytes
+}

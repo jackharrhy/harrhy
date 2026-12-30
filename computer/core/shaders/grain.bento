@@ -1,0 +1,65 @@
+// Coordinates are in metres. Mesh splits never enter the field.
+fn grainHash(p: f32x2) -> f32 {
+    let a = std::fract(p * f32x2 { 0.1031, 0.11369 });
+    let b = a + std::dot(a,a.yx+19.19);
+    return std::fract((b.x+b.y)*b.x);
+}
+fn grainNoise(p: f32x2) -> f32 {
+    let a = std::floor(p);
+    let t = std::smoothstep(f32x2 {0,0},f32x2 {1,1},std::fract(p));
+    return std::mix(std::mix(grainHash(a),grainHash(a+f32x2 {1,0}),t.x),
+                    std::mix(grainHash(a+f32x2 {0,1}),grainHash(a+1.0),t.x),t.y);
+}
+struct FinishField {
+    gain: f32,
+    rough: f32,
+    exposure: f32,
+    slope: f32x2,
+}
+struct FinishGeometry {
+    distance: f32x3,
+    coord: f32x3,
+}
+fn noGeometry() -> FinishGeometry {
+    return {f32x3 {1e18,1e18,1e18},f32x3 {0.5,0.5,0.5}};
+}
+// A swatch has exposed sides and a supporting plane at the bottom.
+fn swatchGeometry(uv: f32x2) -> FinishGeometry {
+    let p = std::saturate(uv);
+    let side = std::min(std::min(p.x,1.0-p.x)*2.4,p.y*1.6);
+    return {f32x3 {side,1e18,(1.0-p.y)*1.6},f32x3 {p.x,1.0-p.y,p.y}};
+}
+fn finishFalloff(d: f32, radius: f32, core: f32) -> f32 {
+    let w = std::max(radius,0.00001);
+    return radius>0.0 ? 1.0-std::smoothstep(w*std::clamp(core,0.0,0.999),w,d) : 0.0;
+}
+
+// Material wire layout. Never sample a filtered or resized display surface.
+// The program key selects only code already linked into the receiver.
+struct FinishBinding {
+    pigment: f32x3,
+    stock: f32,
+    wear: f32,
+    scale: f32,
+}
+fn noFinish() -> FinishBinding { return {f32x3 {0,0,0},0,0,0}; }
+fn finishWord(x: f32, b: FinishBinding) -> f32x4 {
+    thread if x < 0.333333 { return std::unpack_unorm4x8(finishProgram()); }
+    thread if x < 0.666667 { return f32x4 {b.pigment,b.stock/255.0}; }
+    let wear = std::round(b.wear*65535.0) as u32;
+    let scale = std::round((b.scale-0.4)*32767.5) as u32;
+    return std::unpack_unorm4x8(wear | (scale<<16));
+}
+fn finishBinding(t: [texture; 2]f32) -> FinishBinding {
+    let size = t.dimensions();
+    thread if size.x != 3 || size.y != 1 { return noFinish(); }
+    let a = i32x2 {0,0};
+    let b = i32x2 {1,0};
+    let c = i32x2 {2,0};
+    thread if std::pack_unorm4x8(t[...a]) != finishProgram() { return noFinish(); }
+    let paint = t[...b];
+    let stock = std::pack_unorm4x8(paint)>>24;
+    thread if stock < 1 || stock > 3 { return noFinish(); }
+    let args = std::pack_unorm4x8(t[...c]);
+    return {paint.xyz,stock as f32,(args&65535) as f32/65535.0,0.4+(args>>16) as f32/32767.5};
+}

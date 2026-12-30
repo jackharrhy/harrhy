@@ -1,0 +1,120 @@
+// fbag format:schema version:1
+{
+	format = "fdevice"
+	version = 1
+	root = "DeviceDoc"
+	types = {
+		DeviceDoc = {
+			fields = {
+				id = { type = "string" required = true }
+				kind = { type = "enum" values = ["cnc_mill", "cnc_router", "silicon_console", "board_wall", "music_station"] required = true }
+				model = { type = "string" required = true }
+				subtitle = { type = "string" required = false }
+				world_scale = { type = "float" required = true }
+				finish = { type = "string" required = false }
+				part = { type = "string" required = false }
+				board_preset = { type = "string" required = false }
+				panel_layout = { type = "enum" values = ["rack", "keyboard", "sequencer", "module", "gantry", "landing_selector"] required = false }
+                screen_width = { type = "float" required = false }
+				initial_switches = { type = "int" min = 0 required = false }
+				mm_scale = { type = "float" required = false }
+				start_exploded = { type = "bool" required = false }
+				sky_bind = { type = "string" required = false }
+				sky_jack = { type = "string" required = false }
+				portal_profile = { type = "string" required = false }
+				portal_jack = { type = "string" required = false }
+				enclosure = { type = "enum" values = ["closed_fascia", "open_back", "bare_pcb"] required = false }
+				scale_class = { type = "enum" values = ["wall_fixture", "machine_cabinet", "lab_board"] required = false }
+				terminal_pos_local = { type = "vec3" required = false }
+				envelope_mm = { type = "vec3" required = false }
+				min_tool_r_mm = { type = "float" required = false }
+				axes = { type = "array<DeviceAxis>" required = false }
+				deck_mm = { type = "float" required = false }
+                rail_mm = { type = "float" required = false }
+                cross_mm = { type = "float" required = false }
+                frame_mat = { type = "string" required = false }
+                deck_mat = { type = "string" required = false }
+                stock_mat = { type = "string" required = false }
+                frames = { type = "object" required = false }
+                mounts = { type = "array<DeviceMount>" required = false }
+				sockets = { type = "array<DeviceSocket>" required = false }
+				displays = { type = "array<DeviceDisplay>" required = false }
+				controls = { type = "array<DeviceControl>" required = false }
+				speaker = { type = "DeviceSpeaker" required = false }
+			}
+		}
+		DeviceAxis = {
+			fields = {
+				id = { type = "string" required = true }
+				joint = { type = "enum" values = ["linear_x", "linear_y", "linear_z", "hinge_x"] required = true }
+				body = { type = "string" required = true }
+				limits = { type = "vec2" required = true }
+				max_force = { type = "float" required = true }
+				kp = { type = "float" required = true }
+				max_vel = { type = "float" required = true }
+				reg = { type = "string" required = true }
+			}
+		}
+		DeviceMount = {
+			fields = {
+				slot = { type = "string" required = true }
+				optional = { type = "bool" required = false }
+				bolt_pattern_mm = { type = "vec3" required = false }
+				part = { type = "string" required = true }
+				group = { type = "string" required = true }
+				worktop = { type = "bool" required = false }
+				display_pocket = { type = "string" required = false }
+				spindle_bore = { type = "string" required = false }
+				pos_mm = { type = "vec3" required = true }
+				rot_deg = { type = "vec3" required = true }
+				finish_mat = { type = "string" required = false }
+			}
+		}
+		DeviceSocket = {
+			fields = {
+				id = { type = "string" required = true }
+				kind = { type = "enum" values = ["cnc_fw", "rail_fw", "fjob", "board_rom"] required = true }
+				pos = { type = "vec3" required = false }
+				pos_mm = { type = "vec2" required = false }
+				size_mm = { type = "vec2" required = false }
+				depth_mm = { type = "float" required = false }
+				rot_deg = { type = "vec3" required = false }
+				latch = { type = "bool" required = false }
+				default_cart = { type = "string" required = false }
+			}
+		}
+		DeviceDisplay = {
+			fields = {
+				id = { type = "string" required = true }
+				pos_mm = { type = "vec2" required = false }
+				size_mm = { type = "vec2" required = false }
+				depth_mm = { type = "float" required = false }
+				pos = { type = "vec3" required = false }
+				rot_deg = { type = "vec3" required = false }
+				size_m = { type = "vec2" required = false }
+			}
+		}
+		DeviceControl = {
+			fields = {
+				id = { type = "string" required = true }
+				kind = { type = "enum" values = ["dpad", "circle", "rect", "push"] required = true }
+				label = { type = "string" required = false }
+				pos_mm = { type = "vec2" required = false }
+				size_mm = { type = "vec2" required = false }
+				span_mm = { type = "float" required = false }
+				arm_mm = { type = "float" required = false }
+				r_mm = { type = "float" required = false }
+				h_mm = { type = "float" required = false }
+				color = { type = "color" required = false }
+				pad_bit = { type = "int" required = false }
+				action = { type = "string" required = false }
+			}
+		}
+		DeviceSpeaker = {
+			fields = {
+				pos_mm = { type = "vec2" required = true }
+				radius_mm = { type = "float" required = false }
+			}
+		}
+	}
+}

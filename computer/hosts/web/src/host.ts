@@ -1,0 +1,2819 @@
+import { earshot } from "./earshot.ts";
+import { shareDisplay } from "./display.ts";
+import type {
+  App,
+  Bytes,
+  Frame,
+  HostEvent,
+  Lease,
+  Placement,
+  Readback,
+  Request,
+  Response,
+  Update,
+} from "./protocol.ts";
+import type { Rect } from "./gpu.ts";
+import type { Handles } from "./programs.ts";
+type Globe = ReturnType<typeof createBrowserGlobeNet>;
+type Snapshot = {
+  feedId: number;
+  provMask: number;
+  seq: number;
+  dropped: number;
+  flags: number;
+  statusCode: number;
+  eventsPerMin: number;
+  updatedUnixS: number;
+  records: ReturnType<typeof buildReplayRecords>;
+};
+type Child =
+  | ReturnType<Awaited<ReturnType<typeof gpuDisplay>>["createChildTarget"]>
+  | ReturnType<ReturnType<typeof initCanvas2dFallback>["createChildTarget"]>;
+interface Slot {
+  port: number;
+  gen: number;
+  epoch: number;
+  handle: number;
+  state: number;
+  appIdx: number;
+  app: App | null;
+  w: number;
+  h: number;
+  texW: number;
+  texH: number;
+  flags: number;
+  worker: Worker | null;
+  gpu: Child | null;
+  pixels: Bytes | null;
+  instanceId: number;
+  revSeq: number;
+  inFlight: boolean;
+  pendingFrameSeq: number;
+  pendingEvents: HostEvent[];
+  heldMods: number;
+  watchdog: number;
+  accMs: number;
+  dtUnits: number;
+  paused: boolean;
+  publishedLive: boolean;
+  bootReady: boolean;
+  globeNet: Globe | null;
+  owner: number;
+  move: number | null;
+  movable: boolean;
+  lastMove?: Response["moved"] | null;
+  fields?: FieldPrograms;
+}
+interface Wire {
+  srcPort: number;
+  srcPin: number;
+  srcEpoch: number;
+  dstPort: number;
+  dstPin: number;
+  dstEpoch: number;
+  dstSocket: number;
+}
+type Track = { filename?: string; file?: string; src?: string; artist?: string; title?: string; id?: string };
+declare global {
+  interface Window {
+    __fbStitchDebug?: unknown;
+  }
+}
+
+import {
+  FE_INTENT_CLIPBOARD_SET,
+  FE_INTENT_ROUTE_SET,
+  FE_INTENT_OPEN_BOARD_PRESET,
+  FE_INTENT_PRINT_FGS1,
+  FE_RX_INTENT_ROUTE_OPEN,
+  FE_RX_INTENT_PASTE_UTF8,
+  FE_RX_INTENT_FIND_OPEN,
+  FE_RX_INTENT_PRINT_REQ,
+  FE_RX_INTENT_THEME_CHANGE,
+} from "./abi.ts";
+/*
+ * host.ts - Canonical WebGPU Host #5 Main-Thread Transducer
+ *
+ * Thin, framework-free ES module:
+ *   - WebGPU 1-draw-call unified Slug pipeline + RGBA8 + Indexed pipelines
+ *   - Bounded Canvas2D software-winding fallback when WebGPU is unavailable
+ *   - Dedicated terminable Web Worker + external wall-clock watchdog
+ *   - ResizeObserver, HID keyboard/text/pointer/wheel -> FE_FEATURE_RX_RING
+ *   - Zero-COOP/COEP MessagePort stereo 48 kHz AudioWorklet
+ *   - Atomic post-publish gesture-gated Layer-2 FE_CMD_HOST_INTENT executor
+ */
+import { FieldPrograms } from "./fields.ts";
+import { gpuDisplay, gpuOffer, requestGpuDevice } from "./gpu.ts";
+
+const STITCH_IMPORT_SLOT_BASE = 1;
+const STITCH_MAX_PORTS = 0x10000 - STITCH_IMPORT_SLOT_BASE;
+const STITCH_PORT_EMPTY = 0;
+const STITCH_PORT_BOOTING = 1;
+const STITCH_PORT_LIVE = 2;
+const STITCH_PORT_PAUSED = 3;
+const STITCH_PORT_FAULTED = 4;
+const STITCH_PORT_REVOKED = 5;
+
+const STITCH_CTL_SPAWN = 1;
+const STITCH_CTL_CLOSE = 2;
+const STITCH_CTL_PAUSE = 3;
+const STITCH_CTL_RESUME = 4;
+const STITCH_CTL_RESTART = 5;
+const STITCH_CTL_AUDIO_FOCUS = 6;
+const STITCH_CTL_MOVE = 7;
+const STITCH_CTL_SET_THEME = 8;
+const STITCH_CTL_WIRE_ADD = 9;
+const STITCH_CTL_WIRE_DEL = 10;
+const STITCH_PIN_TAP = 1;
+const MATERIAL_PIN = 15;
+const MATERIAL_OUT = 1 << 18;
+const sampledPins = new Map<number, [number, string]>([
+  [5, [1 << 8, "image"]],
+  [10, [1 << 9, "mask"]],
+  [MATERIAL_PIN, [MATERIAL_OUT, "material"]],
+]);
+const layout = (app: App | null) => (app?.inputs ? app.inputs.split(",") : []);
+const outputTypes = (1 << 8) | (1 << 9) | MATERIAL_OUT;
+const STITCH_PIN_PROBE = 2;
+const APP_AUDIO = 1;
+const APP_MOVABLE = 16;
+const APP_FOREIGN = 32;
+const APP_THEME = 128;
+const STITCH_AUDIO_MUTE_ALL = 0xffffffff;
+
+const STITCH_ROUTE_EV_KEY = 1;
+const STITCH_ROUTE_EV_TEXT = 2;
+const STITCH_ROUTE_EV_PTR = 3;
+const STITCH_ROUTE_EV_PICK = 6;
+const STITCH_ROUTE_EV_CANCEL = 4;
+const STITCH_ROUTE_EV_ROUTE_OPEN = 5;
+
+const F32_BITS_BUF = new ArrayBuffer(4);
+const F32_BITS_U32 = new Uint32Array(F32_BITS_BUF);
+const F32_BITS_F32 = new Float32Array(F32_BITS_BUF);
+function bitsToF32(u: number) {
+  F32_BITS_U32[0] = u >>> 0;
+  return F32_BITS_F32[0];
+}
+
+const BOOT_WATCHDOG_MS = 10000;
+const TICK_WATCHDOG_MS = 2000;
+const GESTURE_TTL_MS = 1200;
+const MAX_PENDING_EVENTS = 128;
+
+const assetBase = new URL("./", document.baseURI).href;
+const canvas = document.querySelector<HTMLCanvasElement>("#fb-canvas")!;
+const statusBar = document.getElementById("fb-status")!;
+const faultOut = document.getElementById("fb-fault")!;
+const rebootBtn = document.getElementById("fb-reboot")!;
+
+const worker = new Worker(new URL(import.meta.env.DEV ? "src/worker.ts" : "worker.js", assetBase), {
+  type: "module",
+});
+
+const sessionId =
+  (globalThis.crypto && typeof globalThis.crypto.getRandomValues === "function"
+    ? globalThis.crypto.getRandomValues(new Uint32Array(1))[0]
+    : (Date.now() ^ ((Math.random() * 0xffffffff) >>> 0)) >>> 0) || 1;
+const instanceId = 0;
+let revocationSeq = 1;
+
+let stopped = false;
+let watchdog = 0;
+let guestRemaining = 0;
+let ioRemaining = 0;
+let phaseStart = 0;
+let ioWait = false;
+
+function armWatchdog(ms: number, phase: string) {
+  clearTimeout(watchdog);
+  phaseStart = performance.now();
+  watchdog = window.setTimeout(() => quarantine("Watchdog expired during " + phase), ms);
+}
+let basePath = "";
+let dtUnits = 5;
+let softwareFallback = false;
+let gpuFeatures = 0,
+  textureEdge: number | undefined,
+  storageBytes: number | undefined,
+  deviceProfile: number[] | undefined;
+let useP3 = false;
+
+let vpW = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth || 1280));
+let vpH = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight || 800));
+let dpr = 1;
+let canvasW = vpW;
+let canvasH = vpH;
+let canvasAspect = vpW / vpH;
+let rawFrame: { w: number; h: number; paint: (rect: Rect) => void; rect: Rect } | null = null;
+
+/* Single-use user gesture window for CLIPBOARD_SET / OPEN_BOARD_PRESET / PRINT_FGS1 */
+let gestureArmed = false;
+let gestureUntil = 0;
+
+/* History rate limit (<= 10/s) */
+const routeTimestamps: number[] = [];
+
+/* Input state & RX event queue */
+const pendingEvents: HostEvent[] = [];
+let droppedEvents = 0;
+let heldButtons = 0;
+let heldMods = 0;
+let lastPtrX = 0;
+let lastPtrY = 0;
+let haveLastPtr = false;
+let relativePointer = false;
+let pointerPending = false;
+
+function lockFromGesture() {
+  if (
+    !relativePointer ||
+    stopped ||
+    !canvas.requestPointerLock ||
+    pointerPending ||
+    document.pointerLockElement ||
+    !document.hasFocus() ||
+    !navigator.userActivation?.isActive
+  )
+    return;
+  pointerPending = true;
+  try {
+    canvas.requestPointerLock()?.catch(() => {
+      pointerPending = false;
+    });
+  } catch {
+    pointerPending = false;
+  }
+}
+
+document.addEventListener("pointerlockerror", () => {
+  pointerPending = false;
+});
+document.addEventListener("pointerlockchange", () => {
+  haveLastPtr = false;
+  pointerPending = false;
+  if (document.pointerLockElement === canvas) {
+    if (stopped || !relativePointer) document.exitPointerLock();
+  } else if (!stopped && relativePointer) {
+    relativePointer = false;
+    heldButtons = 0;
+    pushEvent({ type: "ptr", x: lastPtrX, y: lastPtrY, dx: 0, dy: 0, wx: 0, wy: 0, buttons: 0, kind: 4 });
+  }
+});
+let tickStartPerf = performance.now();
+
+/* Optional stereo AudioWorklet state */
+let roomVoice: ReturnType<typeof earshot> | undefined;
+let audioCtx: AudioContext | null = null;
+let audioNode: AudioWorkletNode | null = null;
+let audioInitStarted = false;
+
+function showBanner(msg: string, isFault: boolean) {
+  faultOut.textContent = String(msg);
+  statusBar.classList.toggle("fallback", !isFault);
+  statusBar.hidden = false;
+  rebootBtn.hidden = !isFault;
+}
+
+function showTransientNotice(msg: string) {
+  if (stopped) return;
+  showBanner(msg, false);
+  setTimeout(() => {
+    if (!stopped && !softwareFallback) {
+      statusBar.hidden = true;
+    } else if (!stopped && softwareFallback) {
+      showBanner("SOFTWARE WINDING FALLBACK: WEBGPU UNAVAILABLE", false);
+    }
+  }, 2400);
+}
+
+rebootBtn.addEventListener("click", () => {
+  location.reload();
+});
+
+function stopRoot() {
+  if (stopped) return;
+  stopped = true;
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  clearTimeout(watchdog);
+  gestureArmed = false;
+  revocationSeq = (revocationSeq + 1) >>> 0;
+  try {
+    worker.onmessage = null;
+    worker.onerror = null;
+    worker.terminate();
+  } catch {
+    /* ignore */
+  }
+  roomVoice?.stop();
+  audioCtx?.close().catch(() => {});
+}
+
+function quarantine(reason: unknown) {
+  if (stopped) return;
+  stopRoot();
+  showBanner("COMPUTER HALTED: " + String(reason), true);
+  console.error("Computer fault:", reason);
+}
+
+// Capture the requesting worker and its lease without arming the input watchdog.
+function downloadTo(owner: Worker, { session, instanceId, revocationSeq }: Lease) {
+  return (download: Readback) =>
+    owner.postMessage(
+      { session, instanceId, revocationSeq, download },
+      download.bytes ? [download.bytes.buffer] : [],
+    );
+}
+
+function sendWorker(msg: Request, timeoutMs: number, transfers: Transferable[] = []) {
+  if (stopped) return;
+  guestRemaining = timeoutMs;
+  ioRemaining = BOOT_WATCHDOG_MS;
+  ioWait = false;
+  armWatchdog(timeoutMs, msg.tick ? "cartridge tick" : msg.ack ? "frame commit" : "boot");
+  worker.postMessage(
+    {
+      ...msg,
+      session: sessionId,
+      instanceId,
+      revocationSeq,
+    },
+    transfers,
+  );
+}
+
+function armGesture() {
+  gestureArmed = true;
+  gestureUntil = performance.now() + GESTURE_TTL_MS;
+  if (audioCtx && audioCtx.state === "suspended") {
+    audioCtx.resume().catch(() => {});
+  }
+}
+
+function consumeGesture() {
+  if (!gestureArmed || performance.now() > gestureUntil) {
+    gestureArmed = false;
+    return false;
+  }
+  gestureArmed = false;
+  return true;
+}
+
+function pushEvent(ev: HostEvent) {
+  if (rawFrame && ev.type === "ptr") {
+    // Invert the same physical viewport used for standalone pixels. Relative
+    // motion and wheel deltas remain in the original input units.
+    const { x, y, w, h } = rawFrame.rect;
+    ev.x = (ev.x * canvasW - x * vpW) / w;
+    ev.y = (ev.y * canvasH - y * vpH) / h;
+    if ((ev.kind === 1 || ev.kind === 3) && (ev.x < 0 || ev.x >= vpW || ev.y < 0 || ev.y >= vpH))
+      return false;
+  }
+  ev.subtickUs = Math.max(0, Math.round((performance.now() - tickStartPerf) * 1000));
+  if (pendingEvents.length < MAX_PENDING_EVENTS) {
+    pendingEvents.push(ev);
+  } else {
+    droppedEvents++;
+  }
+  return true;
+}
+
+function stripBasePath(pathname: string, base: string) {
+  let p = pathname || "/";
+  if (base && (p === base || p.startsWith(base + "/"))) {
+    p = p.slice(base.length) || "/";
+  }
+  if (!p.startsWith("/")) p = "/" + p;
+  if (p.length > 1 && p.endsWith("/")) p = p.slice(0, -1);
+  return p;
+}
+
+/* Mythos-safe static URL-hash route parser (#exhibit=<id> / #room=<id>). */
+function resolveInitialRoute() {
+  const h = location.hash || "";
+  if (h.length > 1) {
+    const m = /^#(room|exhibit)=([a-z0-9_-]{1,32})$/.exec(h);
+    if (m) return "/" + m[1] + "/" + m[2];
+  }
+  return stripBasePath(location.pathname, basePath);
+}
+
+function encodeMods(e: KeyboardEvent | MouseEvent) {
+  return (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0);
+}
+
+/* Canonical USB HID Usage Page 0x07 codes (RFD 0019 §5.5). */
+const HID_PAGE7_BY_CODE: Record<string, number> = {
+  Enter: 40,
+  NumpadEnter: 40,
+  Escape: 41,
+  Backspace: 42,
+  Tab: 43,
+  Space: 44,
+  Minus: 45,
+  Equal: 46,
+  BracketLeft: 47,
+  BracketRight: 48,
+  Backslash: 49,
+  Semicolon: 51,
+  Quote: 52,
+  Backquote: 53,
+  Comma: 54,
+  Period: 55,
+  Slash: 56,
+  CapsLock: 57,
+  Insert: 73,
+  Home: 74,
+  PageUp: 75,
+  Delete: 76,
+  End: 77,
+  PageDown: 78,
+  ArrowRight: 79,
+  ArrowLeft: 80,
+  ArrowDown: 81,
+  ArrowUp: 82,
+};
+
+function mapKeyCode(e: KeyboardEvent) {
+  const c = e.code || "";
+  if (HID_PAGE7_BY_CODE[c] !== undefined) return HID_PAGE7_BY_CODE[c];
+  if (c.startsWith("Key") && c.length === 4) {
+    const ch = c.charCodeAt(3);
+    if (ch >= 65 && ch <= 90) return 4 + (ch - 65);
+  }
+  if (c.startsWith("Digit") && c.length === 6) {
+    const d = c.charCodeAt(5);
+    if (d >= 49 && d <= 57) return 30 + (d - 49);
+    if (d === 48) return 39;
+  }
+  if (c.startsWith("F") && c.length >= 2 && c.length <= 3) {
+    const fn = parseInt(c.slice(1), 10);
+    if (fn >= 1 && fn <= 12) return 57 + fn;
+  }
+  /* Fallback for synthetic key events without KeyboardEvent.code */
+  const k = e.key || "";
+  if (HID_PAGE7_BY_CODE[k] !== undefined) return HID_PAGE7_BY_CODE[k];
+  if (k === " ") return 44;
+  if (k.length === 1) {
+    const ch = k.toUpperCase().charCodeAt(0);
+    if (ch >= 65 && ch <= 90) return 4 + (ch - 65);
+    if (ch >= 49 && ch <= 57) return 30 + (ch - 49);
+    if (ch === 48) return 39;
+    if (k === "-") return 45;
+    if (k === "=") return 46;
+    if (k === "[") return 47;
+    if (k === "]") return 48;
+    if (k === "\\") return 49;
+    if (k === ";") return 51;
+    if (k === "'") return 52;
+    if (k === "`") return 53;
+    if (k === ",") return 54;
+    if (k === ".") return 55;
+    if (k === "/") return 56;
+  }
+  return 0;
+}
+
+const reservedDownCodes = new Set<number>();
+
+// Software can cap each backing dimension independently. Fit on the visible
+// canvas, then snap the rectangle to whole backing pixels.
+function fitImage(w: number, h: number) {
+  const ratio = w / h / canvasAspect;
+  w = Math.max(1, Math.round(canvasW * Math.min(1, ratio)));
+  h = Math.max(1, Math.round(canvasH * Math.min(1, 1 / ratio)));
+  return { x: Math.floor((canvasW - w) / 2), y: Math.floor((canvasH - h) / 2), w, h };
+}
+
+function presentRaw(w: number, h: number, paint: (r: Rect) => void) {
+  const rect = fitImage(w, h);
+  rawFrame = { w, h, paint, rect };
+  paint(rect);
+}
+
+function updateCanvasSize(emitEvent: boolean) {
+  const rect = canvas.getBoundingClientRect();
+  const nextW = Math.max(1, Math.round(rect.width || window.innerWidth || 1280));
+  const nextH = Math.max(1, Math.round(rect.height || window.innerHeight || 800));
+  const rawDpr = softwareFallback ? 1 : Math.min(8, Math.max(0.25, window.devicePixelRatio || 1));
+  const clampedW = softwareFallback ? Math.min(1280, nextW) : nextW;
+  const clampedH = softwareFallback ? Math.min(800, nextH) : nextH;
+  const pxW = Math.max(1, Math.round(clampedW * rawDpr));
+  const pxH = Math.max(1, Math.round(clampedH * rawDpr));
+
+  const changed =
+    clampedW !== vpW || clampedH !== vpH || rawDpr !== dpr || pxW !== canvasW || pxH !== canvasH;
+  const aspectChanged = nextW / nextH !== canvasAspect;
+  canvasAspect = nextW / nextH;
+  vpW = clampedW;
+  vpH = clampedH;
+  dpr = rawDpr;
+  canvasW = pxW;
+  canvasH = pxH;
+
+  if (canvas.width !== canvasW) canvas.width = canvasW;
+  if (canvas.height !== canvasH) canvas.height = canvasH;
+  if (rawFrame && (changed || aspectChanged)) {
+    presentRaw(rawFrame.w, rawFrame.h, rawFrame.paint);
+  }
+
+  if (emitEvent && changed) {
+    pushEvent({
+      type: "viewport",
+      w: vpW,
+      h: vpH,
+      dprX100: Math.round(dpr * 100),
+    });
+  }
+}
+
+/* --- Input Listeners --- */
+
+window.addEventListener("keydown", (e) => {
+  if (stopped) return;
+  const mods = encodeMods(e);
+  heldMods = mods;
+  if (!e.repeat) armGesture();
+
+  const code = mapKeyCode(e);
+  if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+    const low = e.key ? e.key.toLowerCase() : "";
+    if (low === "f") {
+      e.preventDefault();
+      if (code) reservedDownCodes.add(code);
+      pushEvent({ type: "intent", intent: FE_RX_INTENT_FIND_OPEN, text: "" });
+      return;
+    }
+    if (low === "p") {
+      e.preventDefault();
+      if (code) reservedDownCodes.add(code);
+      pushEvent({ type: "intent", intent: FE_RX_INTENT_PRINT_REQ, text: "" });
+      return;
+    }
+    if (low === "c") {
+      e.preventDefault();
+      pushEvent({ type: "key", code: 6, state: e.repeat ? 2 : 1, mods });
+      return;
+    }
+    /* Reserve browser/OS chords (reload, address bar, paste, tab switch, zoom, devtools) symmetrically */
+    if (code) reservedDownCodes.add(code);
+    return;
+  }
+
+  if (code !== 0) {
+    if (
+      code === 40 ||
+      code === 41 ||
+      code === 42 ||
+      code === 43 ||
+      code === 44 ||
+      code === 56 ||
+      (code >= 74 && code <= 82)
+    ) {
+      e.preventDefault();
+    }
+    pushEvent({ type: "key", code, state: e.repeat ? 2 : 1, mods });
+  }
+
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key && e.key.length === 1) {
+    const cp = e.key.charCodeAt(0);
+    if (cp >= 0x20 && cp !== 0x7f) {
+      pushEvent({ type: "text", text: e.key });
+    }
+  }
+});
+
+window.addEventListener("keyup", (e) => {
+  if (stopped) return;
+  const mods = encodeMods(e);
+  heldMods = mods;
+  const code = mapKeyCode(e);
+  if (code !== 0) {
+    if (reservedDownCodes.delete(code)) return;
+    pushEvent({ type: "key", code, state: 0, mods });
+  }
+});
+
+window.addEventListener("blur", () => {
+  reservedDownCodes.clear();
+  if (haveLastPtr) {
+    pushEvent({
+      type: "ptr",
+      x: lastPtrX,
+      y: lastPtrY,
+      dx: 0,
+      dy: 0,
+      wx: 0,
+      wy: 0,
+      buttons: 0,
+      kind: 4,
+    });
+  }
+  heldButtons = 0;
+  heldMods = 0;
+  haveLastPtr = false;
+});
+
+window.addEventListener("paste", (e) => {
+  if (stopped) return;
+  const raw = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
+  if (!raw) return;
+  e.preventDefault();
+  const enc = new TextEncoder();
+  let bytes = enc.encode(raw);
+  if (bytes.byteLength > 14336) {
+    bytes = bytes.subarray(0, 14336);
+  }
+  const clean = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  pushEvent({ type: "intent", intent: FE_RX_INTENT_PASTE_UTF8, text: clean });
+});
+
+window.addEventListener("popstate", () => {
+  if (stopped) return;
+  pushEvent({
+    type: "intent",
+    intent: FE_RX_INTENT_ROUTE_OPEN,
+    text: resolveInitialRoute(),
+  });
+});
+
+window.addEventListener("hashchange", () => {
+  if (stopped) return;
+  pushEvent({
+    type: "intent",
+    intent: FE_RX_INTENT_ROUTE_OPEN,
+    text: resolveInitialRoute(),
+  });
+});
+
+function pointerCoords(e: MouseEvent) {
+  if (document.pointerLockElement === canvas) {
+    return { x: vpW / 2, y: vpH / 2, dx: e.movementX, dy: e.movementY };
+  }
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = rect.width > 0 ? vpW / rect.width : 1;
+  const scaleY = rect.height > 0 ? vpH / rect.height : 1;
+  const x = (e.clientX - rect.left) * scaleX;
+  const y = (e.clientY - rect.top) * scaleY;
+  const dx = haveLastPtr ? x - lastPtrX : 0;
+  const dy = haveLastPtr ? y - lastPtrY : 0;
+  lastPtrX = x;
+  lastPtrY = y;
+  haveLastPtr = true;
+  return { x, y, dx, dy };
+}
+
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+canvas.addEventListener("pointermove", (e) => {
+  if (stopped) return;
+  const p = pointerCoords(e);
+  const btns = e.buttons & 7;
+  heldButtons = btns;
+  pushEvent({ type: "ptr", x: p.x, y: p.y, dx: p.dx, dy: p.dy, wx: 0, wy: 0, buttons: btns, kind: 0 });
+});
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (stopped) return;
+  if (e.isTrusted) lockFromGesture();
+  const p = pointerCoords(e);
+  const btns = e.buttons & 7;
+  if (!pushEvent({ type: "ptr", x: p.x, y: p.y, dx: p.dx, dy: p.dy, wx: 0, wy: 0, buttons: btns, kind: 1 }))
+    return;
+  heldButtons = btns;
+  armGesture();
+  canvas.focus({ preventScroll: true });
+  try {
+    canvas.setPointerCapture(e.pointerId);
+  } catch {
+    /* ignore */
+  }
+});
+
+canvas.addEventListener("pointerup", (e) => {
+  if (stopped) return;
+  const p = pointerCoords(e);
+  const btns = e.buttons & 7;
+  heldButtons = btns;
+  pushEvent({ type: "ptr", x: p.x, y: p.y, dx: p.dx, dy: p.dy, wx: 0, wy: 0, buttons: btns, kind: 2 });
+});
+
+canvas.addEventListener("pointerleave", (e) => {
+  if (document.pointerLockElement === canvas) return;
+  if (stopped) return;
+  const p = pointerCoords(e);
+  haveLastPtr = false;
+  heldButtons = 0;
+  pushEvent({ type: "ptr", x: p.x, y: p.y, dx: 0, dy: 0, wx: 0, wy: 0, buttons: 0, kind: 4 });
+});
+
+canvas.addEventListener(
+  "wheel",
+  (e) => {
+    if (stopped) return;
+    e.preventDefault();
+    heldMods = encodeMods(e);
+    const p = pointerCoords(e);
+    let mul = 1;
+    if (e.deltaMode === 1) mul = 16;
+    else if (e.deltaMode === 2) mul = vpH;
+    pushEvent({
+      type: "ptr",
+      x: p.x,
+      y: p.y,
+      dx: 0,
+      dy: 0,
+      wx: e.deltaX * mul,
+      wy: e.deltaY * mul,
+      buttons: e.buttons & 7,
+      kind: 3,
+    });
+  },
+  { passive: false },
+);
+
+const resizeObs = new ResizeObserver(() => {
+  updateCanvasSize(true);
+});
+resizeObs.observe(canvas);
+
+/* --- AudioWorklet Lazy Setup --- */
+
+async function ensureAudio() {
+  if (audioInitStarted || typeof AudioContext === "undefined") return;
+  audioInitStarted = true;
+  try {
+    const ctx = new AudioContext({ sampleRate: 48000 });
+    await ctx.audioWorklet.addModule(
+      new URL(import.meta.env.DEV ? "src/audio-worklet.ts" : "audio-worklet.js", assetBase),
+    );
+    const node = new AudioWorkletNode(ctx, "fb-host-audio-sink", {
+      numberOfInputs: 0,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+    });
+    node.connect(ctx.destination);
+    audioCtx = ctx;
+    audioNode = node;
+  } catch (err) {
+    console.warn("AudioWorklet unavailable:", err);
+  }
+}
+
+function pushAudioChunks(chunks: Frame["audioChunks"]) {
+  if (!chunks || chunks.length === 0) return;
+  if (!audioInitStarted) {
+    ensureAudio();
+    return;
+  }
+  if (!audioCtx || !audioNode || audioCtx.state !== "running") return;
+  for (let i = 0; i < chunks.length; i++) {
+    const ch = chunks[i];
+    audioNode.port.postMessage({ type: "pcm", channels: ch.channels, samples: ch.samples }, [
+      ch.samples.buffer,
+    ]);
+  }
+}
+
+/* --- Atomic Post-Publish Layer-2 Host Intent Executor --- */
+
+function executePrintSvg(svgBytes: Bytes) {
+  const blob = new Blob([svgBytes], { type: "image/svg+xml" });
+  const blobUrl = URL.createObjectURL(blob);
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("sandbox", "allow-same-origin allow-modals");
+  iframe.style.position = "fixed";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
+  iframe.style.visibility = "hidden";
+  document.body.appendChild(iframe);
+
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    URL.revokeObjectURL(blobUrl);
+    if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+  };
+
+  const doc = iframe.contentDocument;
+  if (!doc) {
+    cleanup();
+    return;
+  }
+  doc.open();
+  doc.write(
+    "<!doctype html><style>@page{margin:0}body{margin:0}img{width:100%;height:auto;display:block}</style><body></body>",
+  );
+  doc.close();
+  const img = doc.createElement("img");
+  img.alt = "Computer display";
+  img.onload = () => {
+    try {
+      iframe.contentWindow!.addEventListener("afterprint", cleanup, { once: true });
+      iframe.contentWindow!.focus();
+      iframe.contentWindow!.print();
+    } catch (err) {
+      console.warn("Print dialog failed:", err);
+      cleanup();
+    }
+    setTimeout(cleanup, 60000);
+  };
+  img.onerror = cleanup;
+  img.src = blobUrl;
+  doc.body.appendChild(img);
+}
+
+function executeIntents(intents: Frame["intents"]) {
+  if (!intents || intents.length === 0) return;
+  let printedThisTick = false;
+
+  for (let i = 0; i < intents.length; i++) {
+    const it = intents[i];
+    if (it.kind === FE_INTENT_CLIPBOARD_SET) {
+      if (!consumeGesture()) continue;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(it.text ?? "").catch((err) => {
+          console.warn("Clipboard write denied:", err);
+          showTransientNotice("Clipboard write blocked by browser policy.");
+        });
+      }
+    } else if (it.kind === FE_INTENT_ROUTE_SET) {
+      if (typeof it.path !== "string" || !/^\/(?:[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*)?$/.test(it.path)) {
+        continue;
+      }
+      const now = performance.now();
+      while (routeTimestamps.length > 0 && now - routeTimestamps[0] > 1000) {
+        routeTimestamps.shift();
+      }
+      if (routeTimestamps.length >= 10) continue;
+      routeTimestamps.push(now);
+
+      const cleanTitle = String(it.title || "")
+        .replace(/[\x00-\x1f\x7f]/g, "")
+        .slice(0, 128);
+      if (cleanTitle) document.title = cleanTitle;
+
+      const fullPath = basePath ? (it.path === "/" ? basePath + "/" : basePath + it.path) : it.path;
+      if (fullPath !== location.pathname) {
+        history.pushState({ path: it.path }, "", fullPath);
+      }
+    } else if (it.kind === FE_INTENT_OPEN_BOARD_PRESET) {
+      if (!consumeGesture()) continue;
+      if (typeof it.preset === "string" && /^[a-z0-9_]{1,64}$/.test(it.preset)) {
+        window.open("/board?preset=" + it.preset, "_blank", "noopener,noreferrer");
+      }
+    } else if (it.kind === FE_INTENT_PRINT_FGS1) {
+      if (printedThisTick || !it.svg || !consumeGesture()) continue;
+      printedThisTick = true;
+      executePrintSvg(it.svg);
+    }
+  }
+}
+
+/* --- WebGPU Presenter (Slug + RGBA8 + Indexed) --- */
+
+async function initWebGpuDisplay() {
+  if (!navigator.gpu) return null;
+  const adapter = await navigator.gpu.requestAdapter();
+  if (!adapter) return null;
+  const device = await requestGpuDevice(adapter, true);
+  ({ gpuFeatures, storageBytes, textureEdge, deviceProfile } = gpuOffer(device));
+  device.lost.then((info) => quarantine("WebGPU device lost: " + info.message));
+  device.onuncapturederror = (e) => quarantine("WebGPU error: " + e.error.message);
+
+  const ctx = canvas.getContext("webgpu");
+  if (!ctx) return null;
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  try {
+    ctx.configure({ device, format, colorSpace: "display-p3", alphaMode: "opaque" });
+    useP3 = true;
+  } catch {
+    ctx.configure({ device, format, colorSpace: "srgb", alphaMode: "opaque" });
+    useP3 = false;
+  }
+
+  return gpuDisplay(
+    device,
+    format,
+    async (name) => {
+      const response = await fetch(new URL(name, assetBase), { cache: "no-store" });
+      if (!response.ok) throw new Error("Missing shader " + name);
+      return response.text();
+    },
+    {
+      ctx,
+      fitImage,
+      presentRaw,
+      viewport: () => ({ canvasW, canvasH, vpW, vpH, dpr }),
+      forgetRaw: () => {
+        rawFrame = null;
+      },
+    },
+  );
+}
+
+/* --- Bounded Canvas2D Fallback Presenter --- */
+
+function initCanvas2dFallback() {
+  softwareFallback = true;
+  useP3 = false;
+  updateCanvasSize(false);
+  showBanner("SOFTWARE WINDING FALLBACK: WEBGPU UNAVAILABLE", false);
+
+  const ctx2d = canvas.getContext("2d");
+  if (!ctx2d) throw new Error("Canvas2D context unavailable");
+  const scratch = document.createElement("canvas");
+  scratch.width = 320;
+  scratch.height = 240;
+  const sctx = scratch.getContext("2d")!;
+  const lastPalette = new Uint8Array(768);
+
+  function blitRgba(rgba: Bytes, w: number, h: number) {
+    if (scratch.width !== w || scratch.height !== h) {
+      scratch.width = w;
+      scratch.height = h;
+    }
+    const img = new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength), w, h);
+    sctx.putImageData(img, 0, 0);
+  }
+
+  function paintSoftware({ x, y, w, h }: Rect) {
+    ctx2d!.fillStyle = "#0f0f0f";
+    ctx2d!.fillRect(0, 0, canvasW, canvasH);
+    ctx2d!.imageSmoothingEnabled = false;
+    ctx2d!.drawImage(scratch, x, y, w, h);
+  }
+
+  function pixels(frame: Frame, palette: Bytes) {
+    const indexed = frame.indexedUploads?.at(-1);
+    if (!indexed) return frame.rgbaUploads?.at(-1) ?? frame.swFrame;
+    const { w, h, indices } = indexed;
+    if (indexed.palette?.byteLength === 768) palette.set(indexed.palette);
+    const rgba = new Uint8Array(w * h * 4);
+    for (let i = 0; i < indices.length; i++) {
+      const p = indices[i] * 3;
+      rgba[i * 4] = palette[p];
+      rgba[i * 4 + 1] = palette[p + 1];
+      rgba[i * 4 + 2] = palette[p + 2];
+      rgba[i * 4 + 3] = 255;
+    }
+    return { w, h, rgba };
+  }
+
+  return {
+    prepare() {
+      if (window.__fbFailNextPrepare) {
+        window.__fbFailNextPrepare = false;
+        return false;
+      }
+      return true;
+    },
+    drawPost(rgbaBuf: ArrayBuffer) {
+      blitRgba(new Uint8Array(rgbaBuf), 320, 240);
+      paintSoftware(fitImage(320, 240));
+    },
+    drawFrame(frame: Frame) {
+      const image = pixels(frame, lastPalette);
+      if (!image) return;
+      blitRgba(image.rgba, image.w, image.h);
+      if (image === frame.swFrame) {
+        rawFrame = null;
+        paintSoftware({ x: 0, y: 0, w: canvasW, h: canvasH });
+      } else {
+        presentRaw(image.w, image.h, paintSoftware);
+      }
+    },
+    createChildTarget() {
+      const palette = new Uint8Array(768);
+      return {
+        prepare: () => true,
+        drawPost: (bytes: ArrayBuffer) => ({ w: 320, h: 240, rgba: new Uint8Array(bytes) }),
+        drawFrame: (frame: Frame) => pixels(frame, palette),
+        destroy() {},
+      };
+    },
+    bindImportedSurface: () => {},
+    unbindImportedSurface: () => {},
+  };
+}
+
+const FBN1_MAGIC = 0x314e4246;
+const FNET_EVENT_ID = 0x464e4554;
+const FBN1_MAX_RECORDS = 256;
+
+const GLOBE_HUBS = [
+  { code: "NYC", lat: 40.71, lon: -74.01 },
+  { code: "YYZ", lat: 43.65, lon: -79.38 },
+  { code: "YYT", lat: 47.56, lon: -52.71 },
+  { code: "LON", lat: 51.51, lon: -0.13 },
+  { code: "AMS", lat: 52.37, lon: 4.9 },
+  { code: "FRA", lat: 50.11, lon: 8.68 },
+  { code: "PAR", lat: 48.86, lon: 2.35 },
+  { code: "STO", lat: 59.33, lon: 18.07 },
+  { code: "TYO", lat: 35.68, lon: 139.65 },
+  { code: "ICN", lat: 37.57, lon: 126.98 },
+  { code: "TPE", lat: 25.03, lon: 121.57 },
+  { code: "SIN", lat: 1.35, lon: 103.82 },
+  { code: "SYD", lat: -33.87, lon: 151.21 },
+  { code: "BOM", lat: 19.08, lon: 72.88 },
+  { code: "SFO", lat: 37.77, lon: -122.42 },
+  { code: "LAX", lat: 34.05, lon: -118.24 },
+  { code: "GRU", lat: -23.55, lon: -46.63 },
+  { code: "MEX", lat: 19.43, lon: -99.13 },
+  { code: "LOS", lat: 6.52, lon: 3.38 },
+  { code: "CPT", lat: -33.92, lon: 18.42 },
+];
+
+const WIKI_ORIGIN_BY_PREFIX: Record<string, number[]> = {
+  en: [37.77, -122.42],
+  de: [50.11, 8.68],
+  fr: [48.86, 2.35],
+  es: [40.42, -3.7],
+  ja: [35.68, 139.65],
+  zh: [25.03, 121.57],
+  pt: [-23.55, -46.63],
+  ru: [55.76, 37.62],
+  it: [41.9, 12.5],
+  ko: [37.57, 126.98],
+  pl: [52.23, 21.01],
+  nl: [52.37, 4.9],
+  sv: [59.33, 18.07],
+  ar: [30.04, 31.24],
+  hi: [19.08, 72.88],
+};
+
+function clampQ7Lat(deg: number) {
+  const v = Number.isFinite(deg) ? Math.round(deg * 128) : 0;
+  return Math.max(-11520, Math.min(11520, v));
+}
+
+function clampQ7Lon(deg: number) {
+  const v = Number.isFinite(deg) ? Math.round(deg * 128) : 0;
+  return Math.max(-23040, Math.min(23040, v));
+}
+
+function encodeFbn1Snapshot(st: Snapshot) {
+  const count = Math.min(FBN1_MAX_RECORDS, st.records.length);
+  const buf = new ArrayBuffer(48 + count * 32);
+  const u8 = new Uint8Array(buf);
+  const dv = new DataView(buf);
+  const unixSec = Math.max(0, Math.floor(st.updatedUnixS || Date.now() / 1000));
+  dv.setUint32(0, FBN1_MAGIC, true);
+  dv.setUint16(4, 1, true);
+  dv.setUint16(6, st.feedId & 0xffff, true);
+  dv.setUint32(8, st.provMask >>> 0, true);
+  dv.setUint32(12, st.seq >>> 0, true);
+  dv.setUint32(16, st.dropped >>> 0, true);
+  dv.setUint16(20, count, true);
+  dv.setUint16(22, st.flags & 0xffff, true);
+  dv.setUint32(24, st.statusCode >>> 0, true);
+  dv.setUint32(28, st.eventsPerMin >>> 0, true);
+  dv.setUint32(32, (unixSec % 0x100000000) >>> 0, true);
+  dv.setUint32(36, Math.floor(unixSec / 0x100000000) >>> 0, true);
+  dv.setUint32(40, 0, true);
+  dv.setUint32(44, 0, true);
+  for (let i = 0; i < count; i++) {
+    const r = st.records[i];
+    const off = 48 + i * 32;
+    dv.setUint32(off, r.timeMs >>> 0, true);
+    dv.setInt16(off + 4, clampQ7Lat(r.lat0), true);
+    dv.setInt16(off + 6, clampQ7Lon(r.lon0), true);
+    dv.setInt16(off + 8, clampQ7Lat(r.lat1), true);
+    dv.setInt16(off + 10, clampQ7Lon(r.lon1), true);
+    u8[off + 12] = r.kind & 0xff;
+    u8[off + 13] = r.flags & 0xff;
+    dv.setUint16(off + 14, Math.max(0, Math.min(1000, r.mag | 0)), true);
+    const tag = typeof r.tag === "string" ? r.tag : "";
+    for (let j = 0; j < 16 && j < tag.length; j++) {
+      const ch = tag.charCodeAt(j);
+      u8[off + 16 + j] = ch >= 0x20 && ch <= 0x7e ? ch : 0x20;
+    }
+  }
+  return u8;
+}
+
+function buildReplayRecords(feedId: number, tickSeed: number) {
+  const out = [];
+  const total = feedId === 3 ? 28 : 44;
+  let s = ((tickSeed * 2654435761) ^ (feedId === 3 ? 0x9e3779b9 : 0x517cc1b7)) >>> 0;
+  const nextU32 = () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s;
+  };
+  const asns = ["AS13335", "AS15169", "AS3356", "AS174", "AS2914", "AS6939", "AS3257", "AS1299"];
+  for (let i = 0; i < total; i++) {
+    const aIdx = nextU32() % GLOBE_HUBS.length;
+    let bIdx = nextU32() % GLOBE_HUBS.length;
+    if (bIdx === aIdx) bIdx = (bIdx + 3) % GLOBE_HUBS.length;
+    const a = GLOBE_HUBS[aIdx];
+    const b = GLOBE_HUBS[bIdx];
+    const mag = 160 + (nextU32() % 820);
+    const high = mag >= 720 ? 2 : 0;
+    const timeMs = (tickSeed * 1500 + i * 240) >>> 0;
+    if (feedId === 3) {
+      const asnA = asns[aIdx % asns.length];
+      const asnB = asns[bIdx % asns.length];
+      out.push({
+        timeMs,
+        lat0: a.lat,
+        lon0: a.lon,
+        lat1: b.lat,
+        lon1: b.lon,
+        kind: 3,
+        flags: 1 | high,
+        mag,
+        tag: (asnA + ">" + asnB).slice(0, 16),
+      });
+    } else {
+      const dollars = 18 + (nextU32() % 480);
+      out.push({
+        timeMs,
+        lat0: a.lat,
+        lon0: a.lon,
+        lat1: b.lat,
+        lon1: b.lon,
+        kind: 0,
+        flags: 1 | high,
+        mag,
+        tag: (a.code + ">" + b.code + " $" + dollars).slice(0, 16),
+      });
+    }
+  }
+  return out;
+}
+
+/* Browser RequestServer shim (RFD 0025): feeds exact FBN1 bytes into /mnt/net/0/stream.fgs1. */
+function createBrowserGlobeNet(onSnapshot: (bytes: Bytes) => void) {
+  let closed = false;
+  let feedId = 0;
+  let paused = false;
+  let seq = 0;
+  let dropped = 0;
+  let replayStep = 0;
+  let provMask = 0x06;
+  let flags = 1;
+  let statusCode = 0;
+  let eventsPerMin = 420;
+  let updatedUnixS = Math.floor(Date.now() / 1000);
+  let records = buildReplayRecords(0, 0);
+  let timer = 0;
+  let abortCtrl: AbortController | null = null;
+  let eventSrc: EventSource | null = null;
+
+  function emit() {
+    if (closed) return;
+    seq = (seq + 1) >>> 0;
+    const f = (flags & ~16) | (paused ? 16 : 0);
+    onSnapshot(
+      encodeFbn1Snapshot({
+        feedId,
+        provMask,
+        seq,
+        dropped,
+        flags: f,
+        statusCode,
+        eventsPerMin,
+        updatedUnixS,
+        records,
+      }),
+    );
+  }
+
+  function stopLive() {
+    if (abortCtrl) {
+      try {
+        abortCtrl.abort();
+      } catch {
+        /* ignore */
+      }
+      abortCtrl = null;
+    }
+    if (eventSrc) {
+      try {
+        eventSrc.close();
+      } catch {
+        /* ignore */
+      }
+      eventSrc = null;
+    }
+  }
+
+  async function fetchUsgs() {
+    stopLive();
+    const myFeed = 1;
+    flags = 2; /* FETCHING */
+    emit();
+    const ctrl = new AbortController();
+    abortCtrl = ctrl;
+    const to = window.setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const res = await fetch("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson", {
+        signal: ctrl.signal,
+        credentials: "omit",
+        cache: "no-store",
+      });
+      clearTimeout(to);
+      if (closed || feedId !== myFeed) return;
+      statusCode = res.status >>> 0;
+      if (!res.ok) throw new Error("USGS HTTP " + res.status);
+      const raw = await res.text();
+      if (raw.length > 512 * 1024) {
+        dropped++;
+        throw new Error("USGS body exceeds cap");
+      }
+      const doc = JSON.parse(raw);
+      const feats = Array.isArray(doc?.features) ? doc.features : [];
+      const nextRecs = [];
+      const nowMs = Date.now() >>> 0;
+      for (let i = 0; i < feats.length && nextRecs.length < 96; i++) {
+        const f = feats[i];
+        const coords = f?.geometry?.coordinates;
+        if (!Array.isArray(coords) || coords.length < 2) continue;
+        const lon = Number(coords[0]);
+        const lat = Number(coords[1]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+        const mRaw = Number(f?.properties?.mag);
+        const mVal = Number.isFinite(mRaw) ? Math.max(0, mRaw) : 1.0;
+        const place = String(f?.properties?.place || "SEISMIC")
+          .replace(/^.*of\s+/i, "")
+          .slice(0, 10);
+        nextRecs.push({
+          timeMs: (nowMs - i * 400) >>> 0,
+          lat0: lat,
+          lon0: lon,
+          lat1: lat,
+          lon1: lon,
+          kind: 1,
+          flags: mVal >= 3.5 ? 2 : 0,
+          mag: Math.min(1000, Math.round(mVal * 140)),
+          tag: ("M" + mVal.toFixed(1) + " " + place).slice(0, 16),
+        });
+      }
+      if (nextRecs.length === 0) {
+        nextRecs.push({
+          timeMs: nowMs,
+          lat0: 35.68,
+          lon0: 139.65,
+          lat1: 35.68,
+          lon1: 139.65,
+          kind: 1,
+          flags: 0,
+          mag: 220,
+          tag: "USGS QUIET 1H",
+        });
+      }
+      records = nextRecs;
+      provMask = 0x10;
+      flags = 1;
+      eventsPerMin = Math.max(1, nextRecs.length);
+      updatedUnixS = Math.floor(Date.now() / 1000);
+      emit();
+    } catch {
+      clearTimeout(to);
+      if (closed || feedId !== myFeed) return;
+      dropped++;
+      provMask = 0x06;
+      flags = 4; /* STALE_FALLBACK */
+      if (records.length === 0) records = buildReplayRecords(0, replayStep);
+      emit();
+    }
+  }
+
+  function startWikiSse() {
+    stopLive();
+    const myFeed = 2;
+    provMask = 0x10;
+    flags = 2;
+    statusCode = 0;
+    records = [];
+    emit();
+    if (typeof EventSource !== "function") {
+      provMask = 0x06;
+      flags = 4;
+      records = buildReplayRecords(0, replayStep);
+      emit();
+      return;
+    }
+    try {
+      const es = new EventSource("https://stream.wikimedia.org/v2/stream/recentchange");
+      eventSrc = es;
+      let lastPush = 0;
+      es.onopen = () => {
+        if (closed || feedId !== myFeed) return;
+        statusCode = 200;
+        flags = 1;
+        emit();
+      };
+      es.onmessage = (ev) => {
+        if (closed || feedId !== myFeed || paused) return;
+        if (typeof ev.data !== "string" || ev.data.length > 65536) {
+          dropped++;
+          return;
+        }
+        try {
+          const obj = JSON.parse(ev.data);
+          const srv = String(obj?.server_name || "en.wikipedia.org");
+          const pref = srv.split(".")[0].slice(0, 2).toLowerCase();
+          const orig = WIKI_ORIGIN_BY_PREFIX[pref] || [51.51, -0.13];
+          const title = String(obj?.title || "edit").slice(0, 11);
+          const delta = Math.abs((obj?.length?.new | 0) - (obj?.length?.old | 0) || 120);
+          records.unshift({
+            timeMs: Date.now() >>> 0,
+            lat0: orig[0],
+            lon0: orig[1],
+            lat1: 39.04,
+            lon1: -77.49,
+            kind: 2,
+            flags: delta >= 500 ? 3 : 1,
+            mag: Math.min(1000, 180 + Math.round(Math.min(delta, 4000) * 0.2)),
+            tag: (pref + ":" + title).slice(0, 16),
+          });
+          if (records.length > 64) records.length = 64;
+          statusCode = 200;
+          provMask = 0x10;
+          flags = 1;
+          eventsPerMin = Math.min(9999, Math.max(12, records.length * 4));
+          updatedUnixS = Math.floor(Date.now() / 1000);
+          const now = performance.now();
+          if (now - lastPush >= 250) {
+            lastPush = now;
+            emit();
+          }
+        } catch {
+          dropped++;
+        }
+      };
+      es.onerror = () => {
+        if (closed || feedId !== myFeed) return;
+        flags = 4;
+        emit();
+      };
+    } catch {
+      provMask = 0x06;
+      flags = 4;
+      emit();
+    }
+  }
+
+  function selectFeed(nextFeed: number) {
+    feedId = nextFeed & 3;
+    stopLive();
+    if (feedId === 0 || feedId === 3) {
+      provMask = 0x06;
+      flags = 1;
+      statusCode = 0;
+      eventsPerMin = feedId === 3 ? 210 : 420;
+      updatedUnixS = Math.floor(Date.now() / 1000);
+      records = buildReplayRecords(feedId, replayStep);
+      emit();
+    } else if (feedId === 1) {
+      fetchUsgs();
+    } else if (feedId === 2) {
+      startWikiSse();
+    }
+  }
+
+  timer = window.setInterval(() => {
+    if (closed || paused) return;
+    if (feedId === 0 || feedId === 3) {
+      replayStep++;
+      records = buildReplayRecords(feedId, replayStep);
+      updatedUnixS = Math.floor(Date.now() / 1000);
+      emit();
+    }
+  }, 1500);
+
+  emit();
+
+  return {
+    handleWorldEvent(ev: Frame["worldEvents"][number]) {
+      if (closed || !ev) return;
+      if (ev.eventId >>> 0 !== FNET_EVENT_ID || ev.target >>> 0 !== 0) return;
+      const bytes = ev.data;
+      if (!(bytes instanceof Uint8Array) || bytes.byteLength !== 12) return;
+      const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const op = dv.getUint32(0, true);
+      const fid = dv.getUint32(4, true);
+      const arg = dv.getUint32(8, true);
+      if (fid > 3) return;
+      if (op === 1) {
+        selectFeed(fid);
+      } else if (op === 2) {
+        selectFeed(feedId);
+      } else if (op === 3) {
+        paused = (arg & 1) !== 0;
+        emit();
+      }
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      clearInterval(timer);
+      timer = 0;
+      stopLive();
+    },
+  };
+}
+
+/* --- Main Loop & Stage B Multi-Slot Child Coordinator --- */
+
+async function start() {
+  updateCanvasSize(false);
+  let gpu = null,
+    rootFields: FieldPrograms | undefined;
+  try {
+    gpu = await initWebGpuDisplay();
+  } catch (err) {
+    console.warn("WebGPU init failed, using bounded Canvas2D fallback:", err);
+  }
+  const display = gpu ?? initCanvas2dFallback();
+  if (gpu) updateCanvasSize(false);
+
+  let accMs = 0;
+  let lastRaf = 0;
+  let inFlight = false;
+  let pendingFrameSeq = 0;
+
+  /* Stage B parent multi-cartridge state (active only when boot.json declares apps[]) */
+  let stageBActive = false;
+  let appCatalog: App[] = [];
+  let placement: Placement | null = null;
+  let nextChildInstanceId = 1;
+  let nextSlotEpoch = 1;
+  let audioFocusPort = -1;
+  let activeThemeBytes: Bytes | null = null;
+  let rootGlobeNet: Globe | null = null;
+  const pendingImportUpdates: Update[] = [];
+
+  const slots: Slot[] = [];
+  function allocateSlot() {
+    const p = slots.length;
+    slots.push({
+      port: p,
+      owner: 0,
+      move: null,
+      movable: false,
+      gen: 1,
+      epoch: 0,
+      handle: 0,
+      state: STITCH_PORT_EMPTY,
+      appIdx: 0,
+      app: null,
+      w: 320,
+      h: 240,
+      texW: 0,
+      texH: 0,
+      flags: 0,
+      worker: null,
+      gpu: null,
+      pixels: null,
+      instanceId: 0,
+      revSeq: 1,
+      inFlight: false,
+      pendingFrameSeq: 0,
+      pendingEvents: [],
+      heldMods: 0,
+      watchdog: 0,
+      accMs: 0,
+      dtUnits: 5,
+      paused: false,
+      publishedLive: false,
+      bootReady: false,
+      globeNet: null,
+    });
+  }
+
+  /* Single authoritative host-admitted connection table with resolved dstSocket (NEON.md #1/#2). */
+  let wires: Wire[] = [];
+
+  function pruneStaleWires() {
+    wires = wires.filter((w) => {
+      const src = slots[w.srcPort];
+      const dst = slots[w.dstPort];
+      if (!src || !dst) return false;
+      if (
+        src.state === STITCH_PORT_EMPTY ||
+        src.state === STITCH_PORT_FAULTED ||
+        src.state === STITCH_PORT_REVOKED
+      )
+        return false;
+      if (
+        dst.state === STITCH_PORT_EMPTY ||
+        dst.state === STITCH_PORT_FAULTED ||
+        dst.state === STITCH_PORT_REVOKED
+      )
+        return false;
+      if (!src.epoch || !dst.epoch || src.epoch !== w.srcEpoch || dst.epoch !== w.dstEpoch) return false;
+      if (dst.app && dst.app.id === "slab" && w.dstPin === STITCH_PIN_PROBE) {
+        if ((src.app && src.app.surface) || w.dstSocket < 0 || w.dstSocket >= layout(dst.app).length)
+          return false;
+      }
+      return true;
+    });
+  }
+
+  function connectWire(
+    srcPort: number,
+    srcPin: number,
+    dstPort: number,
+    dstPin: number,
+    requestedSocket: number | null = null,
+  ) {
+    if (
+      srcPort < 0 ||
+      srcPort >= slots.length ||
+      dstPort < 0 ||
+      dstPort >= slots.length ||
+      srcPort === dstPort ||
+      srcPin === 0 ||
+      dstPin === 0
+    ) {
+      return null;
+    }
+    pruneStaleWires();
+    const src = slots[srcPort];
+    const dst = slots[dstPort];
+    if (!src || !dst || !src.epoch || !dst.epoch) return null;
+    if (
+      src.state === STITCH_PORT_EMPTY ||
+      src.state === STITCH_PORT_FAULTED ||
+      src.state === STITCH_PORT_REVOKED
+    )
+      return null;
+    if (
+      dst.state === STITCH_PORT_EMPTY ||
+      dst.state === STITCH_PORT_FAULTED ||
+      dst.state === STITCH_PORT_REVOKED
+    )
+      return null;
+
+    const dstIsSlab = Boolean(dst.app && dst.app.id === "slab");
+    // See sdk/odin/pins. Only sampled views impose a dependency order.
+    if (sampledPins.has(srcPin)) {
+      const k = (dstPin - 1) >>> 4;
+      const [outputType, inputType] = sampledPins.get(srcPin)!;
+      if (
+        dstIsSlab ||
+        src.app?.surface ||
+        dst.app?.surface ||
+        dstPin !== k * 16 + srcPin + 1 ||
+        (requestedSocket !== null && requestedSocket !== k) ||
+        ((src.app?.flags ?? 0) & outputTypes) !== outputType ||
+        layout(dst.app)[k]?.split(":")[0] !== inputType
+      )
+        return null;
+      const seen = new Set([dstPort]);
+      for (const port of seen) {
+        if (port === srcPort) return null;
+        for (const w of wires) {
+          if (w.srcPin >= 5 && w.srcPort === port) seen.add(w.dstPort);
+        }
+      }
+      wires = wires.filter((w) => w.dstPort !== dstPort || w.srcPin < 5 || w.dstSocket !== k);
+      wires.push({
+        srcPort,
+        srcPin,
+        srcEpoch: src.epoch,
+        dstPort,
+        dstPin,
+        dstEpoch: dst.epoch,
+        dstSocket: k,
+      });
+      updateDebugSnapshot();
+      return k;
+    }
+    if (!(srcPin === STITCH_PIN_TAP && dstPin === STITCH_PIN_PROBE) && !(srcPin === 3 && dstPin === 4))
+      return null;
+    if (dstIsSlab && dstPin === STITCH_PIN_PROBE) {
+      /* M-12: refuse wiring foreign/surface secret-bearing panes to DiegeticSurface. */
+      if (src.app && src.app.surface) return null;
+      const existing = wires.find(
+        (w) => w.srcPort === srcPort && w.dstPort === dstPort && w.dstPin === STITCH_PIN_PROBE,
+      );
+      if (existing) {
+        if (requestedSocket !== null && requestedSocket !== existing.dstSocket) return null;
+        return existing.dstSocket;
+      }
+      let targetK = null;
+      if (requestedSocket !== null) {
+        if (requestedSocket < 0 || requestedSocket >= layout(dst.app).length) return null;
+        const busy = wires.some(
+          (w) => w.dstPort === dstPort && w.dstPin === STITCH_PIN_PROBE && w.dstSocket === requestedSocket,
+        );
+        if (busy) return null;
+        targetK = requestedSocket;
+      } else {
+        for (let k = 0; k < layout(dst.app).length; k++) {
+          if (
+            !wires.some((w) => w.dstPort === dstPort && w.dstPin === STITCH_PIN_PROBE && w.dstSocket === k)
+          ) {
+            targetK = k;
+            break;
+          }
+        }
+      }
+      if (targetK === null) return null;
+      wires.push({
+        srcPort,
+        srcPin,
+        srcEpoch: src.epoch >>> 0,
+        dstPort,
+        dstPin,
+        dstEpoch: dst.epoch >>> 0,
+        dstSocket: targetK,
+      });
+      updateDebugSnapshot();
+      return targetK;
+    }
+
+    const targetK = requestedSocket === null ? 0 : requestedSocket;
+    if (targetK !== 0) return null;
+    if (
+      wires.some(
+        (w) => w.srcPort === srcPort && w.srcPin === srcPin && w.dstPort === dstPort && w.dstPin === dstPin,
+      )
+    ) {
+      return 0;
+    }
+    wires = wires.filter((w) => w.dstPort !== dstPort || w.dstPin !== dstPin);
+    wires.push({
+      srcPort,
+      srcPin,
+      srcEpoch: src.epoch >>> 0,
+      dstPort,
+      dstPin,
+      dstEpoch: dst.epoch >>> 0,
+      dstSocket: 0,
+    });
+    updateDebugSnapshot();
+    return 0;
+  }
+
+  function disconnectWire(srcPort: number, srcPin: number, dstPort: number, dstPin: number) {
+    const before = wires.length;
+    wires = wires.filter(
+      (w) => !(w.srcPort === srcPort && w.srcPin === srcPin && w.dstPort === dstPort && w.dstPin === dstPin),
+    );
+    if (wires.length !== before) updateDebugSnapshot();
+  }
+
+  function removeWiresForPort(port: number) {
+    const before = wires.length;
+    wires = wires.filter((w) => w.srcPort !== port && w.dstPort !== port);
+    if (wires.length !== before) updateDebugSnapshot();
+  }
+
+  function activeClearRgba8() {
+    if (activeThemeBytes instanceof Uint8Array && activeThemeBytes.byteLength >= 20) {
+      const dv = new DataView(
+        activeThemeBytes.buffer,
+        activeThemeBytes.byteOffset,
+        activeThemeBytes.byteLength,
+      );
+      return dv.getUint32(16, true) >>> 0;
+    }
+    return 0xff0f0f0f >>> 0;
+  }
+
+  function slotBenchHandles(slot: Slot) {
+    const out: Handles = Array<number>(layout(slot?.app).length).fill(0);
+    if (!slot || !slot.app || !slot.epoch) return out;
+    for (let i = 0; i < wires.length; i++) {
+      const w = wires[i];
+      if (
+        w.dstPort !== slot.port ||
+        (slot.app.id === "slab" ? w.dstPin !== STITCH_PIN_PROBE : w.srcPin < 5) ||
+        w.dstEpoch !== slot.epoch >>> 0
+      )
+        continue;
+      if (w.dstSocket < 0 || w.dstSocket >= out.length) continue;
+      const src = slots[w.srcPort];
+      /* M-12: refuse wiring foreign/surface secret-bearing panes to DiegeticSurface. */
+      if (
+        !src ||
+        !src.publishedLive ||
+        !src.handle ||
+        src.epoch !== w.srcEpoch ||
+        (src.app && src.app.surface)
+      )
+        continue;
+      out[w.dstSocket] =
+        w.srcPin === MATERIAL_PIN ? { handle: src.handle, field: src.fields?.layout } : src.handle >>> 0;
+    }
+    return out;
+  }
+
+  function updateDebugSnapshot() {
+    let liveWorkers = 0;
+    const summary = [];
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i];
+      if (s.worker) liveWorkers++;
+      if (s.state !== STITCH_PORT_EMPTY) {
+        summary.push({
+          port: s.port,
+          state: s.state,
+          appId: s.app ? s.app.id : "",
+          handle: s.handle,
+          epoch: s.epoch,
+          w: s.w,
+          h: s.h,
+          texW: s.texW,
+          texH: s.texH,
+          paused: s.paused,
+          hasWorker: Boolean(s.worker),
+          executor: s.owner ? placement?.executors[s.owner - 1].id : null,
+          moving: s.move !== null,
+          lastMove: s.lastMove,
+        });
+      }
+    }
+    window.__fbStitchDebug = {
+      stageBActive,
+      catalogCount: appCatalog.length,
+      liveWorkers,
+      audioFocusPort,
+      slots: summary,
+      wires: wires.map((w) => ({
+        srcPort: w.srcPort,
+        srcPin: w.srcPin,
+        srcEpoch: w.srcEpoch,
+        dstPort: w.dstPort,
+        dstPin: w.dstPin,
+        dstEpoch: w.dstEpoch,
+        dstSocket: w.dstSocket,
+      })),
+    };
+  }
+
+  function findSlotByHandle(handle: number, epoch: number) {
+    const idx = (handle & 0xffff) - STITCH_IMPORT_SLOT_BASE;
+    if (idx < 0 || idx >= slots.length) return null;
+    const s = slots[idx];
+    if (s.handle !== handle >>> 0 || s.epoch !== epoch >>> 0) return null;
+    return s;
+  }
+
+  function emitSlotState(s: Slot) {
+    pushEvent({
+      type: "surface_state",
+      port: s.port,
+      state: s.state,
+      handle: s.handle,
+      epoch: s.epoch,
+      w: s.texW,
+      h: s.texH,
+      appIdx: s.appIdx,
+      flags:
+        s.flags |
+        (s.owner << 8) |
+        (s.move !== null ? 2048 | (s.move << 13) : 0) |
+        (s.lastMove?.ok === false ? 4096 : 0),
+    });
+    updateDebugSnapshot();
+  }
+
+  function closeSlot(port: number, emitRevoked: boolean, faulted: boolean, guestExit = false) {
+    const s = slots[port];
+    if (!s) return;
+    clearTimeout(s.watchdog);
+    s.watchdog = 0;
+    const oldHandle = s.handle;
+    s.fields = undefined;
+    const oldEpoch = s.epoch;
+    s.revSeq = (s.revSeq + 1) >>> 0;
+    if (s.worker) {
+      try {
+        s.worker.onmessage = null;
+        s.worker.onerror = null;
+        s.worker.terminate();
+      } catch {
+        /* ignore */
+      }
+      s.worker = null;
+    }
+    s.pixels = null;
+    if (oldHandle) {
+      display.unbindImportedSurface(oldHandle);
+    }
+    if (s.gpu) {
+      s.gpu.destroy();
+      s.gpu = null;
+    }
+    if (audioFocusPort === port) {
+      audioFocusPort = -1;
+    }
+    if (oldHandle && oldEpoch) {
+      pendingImportUpdates.push({
+        port,
+        handle: oldHandle,
+        epoch: oldEpoch,
+        w: 0,
+        h: 0,
+        present: false,
+      });
+    }
+    s.inFlight = false;
+    s.pendingFrameSeq = 0;
+    s.pendingEvents.length = 0;
+    s.heldMods = 0;
+    s.paused = false;
+    s.bootReady = false;
+    s.publishedLive = false;
+    s.texW = 0;
+    s.texH = 0;
+    if (faulted) {
+      s.state = STITCH_PORT_FAULTED;
+      emitSlotState(s);
+    } else if (emitRevoked) {
+      s.state = STITCH_PORT_REVOKED;
+      emitSlotState(s);
+    } else {
+      s.state = STITCH_PORT_EMPTY;
+      if (guestExit) emitSlotState(s);
+      else updateDebugSnapshot();
+    }
+    s.gen = s.gen >= 65535 ? 1 : s.gen + 1;
+    s.handle = 0;
+    s.epoch = 0;
+    s.app = null;
+    if (s.globeNet) {
+      s.globeNet.close();
+      s.globeNet = null;
+    }
+    removeWiresForPort(port);
+  }
+
+  function sendChild(s: Slot, msg: Request, timeoutMs: number) {
+    if (!s.worker) return;
+    clearTimeout(s.watchdog);
+    const curInst = s.instanceId;
+    const curRev = s.revSeq;
+    s.watchdog = window.setTimeout(() => {
+      if (s.instanceId === curInst && s.revSeq === curRev && s.worker) {
+        console.warn("Stitch child slot", s.port, "watchdog expired");
+        closeSlot(s.port, false, true);
+      }
+    }, timeoutMs);
+    s.worker.postMessage({
+      ...msg,
+      session: sessionId,
+      instanceId: curInst,
+      revocationSeq: curRev,
+    });
+  }
+
+  function scheduleChildTick(s: Slot) {
+    if (!s.worker || !s.bootReady || s.paused || s.inFlight) return;
+    s.inFlight = true;
+    s.pendingFrameSeq = 0;
+    if (s.move !== null && s.pendingEvents.length === 0) {
+      sendChild(s, { move: { to: s.move } }, 30000);
+      return;
+    }
+    const evs = s.pendingEvents.splice(0, s.owner ? 64 : s.pendingEvents.length);
+    sendChild(
+      s,
+      {
+        tick: {
+          buttons: 0,
+          keyMods: s.heldMods,
+          moveFwd: 0,
+          moveRight: 0,
+          lookYaw: 0,
+          lookPitch: 0,
+          events: evs,
+          dropped: 0,
+          dispW: s.w,
+          dispH: s.h,
+          dpr: dpr,
+          softwareFallback,
+        },
+      },
+      s.owner ? 6000 : TICK_WATCHDOG_MS,
+    );
+  }
+
+  function spawnSlot(port: number, appIdx: number, initW: number, initH: number) {
+    if (!stageBActive || port < 0 || port >= STITCH_MAX_PORTS) return;
+    if (appIdx < 0 || appIdx >= appCatalog.length) return;
+    const app = appCatalog[appIdx];
+    while (slots.length <= port) allocateSlot();
+    const s = slots[port];
+    if (s.worker || s.state !== STITCH_PORT_EMPTY) {
+      closeSlot(port, false, false);
+    }
+    const instId = nextChildInstanceId++;
+    const epoch = nextSlotEpoch++;
+    const handle = ((s.gen << 16) | (STITCH_IMPORT_SLOT_BASE + port)) >>> 0;
+
+    s.instanceId = instId;
+    s.epoch = epoch;
+    s.handle = handle;
+    s.appIdx = appIdx;
+    s.app = app;
+    s.owner = 0;
+    s.move = null;
+    s.lastMove = null;
+    s.movable = !!(
+      placement &&
+      app.flags & APP_MOVABLE &&
+      !(app.flags & APP_FOREIGN) &&
+      !app.surface &&
+      !app.pack_path &&
+      placement.executors.some((e) => e.carts.includes(app.id))
+    );
+    s.w = Math.max(64, initW | 0);
+    s.h = Math.max(64, initH | 0);
+    s.texW = 0;
+    s.texH = 0;
+    s.flags = app.flags & 255; // Pin declarations live in the catalog, above the pane state bits.
+    s.state = STITCH_PORT_BOOTING;
+    s.paused = false;
+    s.bootReady = false;
+    s.publishedLive = false;
+    s.inFlight = false;
+    s.pendingFrameSeq = 0;
+    s.pendingEvents.length = 0;
+    s.heldMods = 0;
+    s.accMs = 0;
+    s.dtUnits = 5;
+    s.gpu = display.createChildTarget();
+    s.worker = new Worker(new URL(import.meta.env.DEV ? "src/worker.ts" : "worker.js", assetBase), {
+      type: "module",
+    });
+
+    const curRev = s.revSeq;
+    s.worker.onerror = (e) => {
+      if (s.instanceId !== instId || s.revSeq !== curRev) return;
+      console.warn("Stitch child slot", port, "error:", e.message);
+      closeSlot(port, false, true);
+    };
+    s.worker.onmessage = async ({ data }: MessageEvent<Response>) => {
+      if (stopped || !data || typeof data !== "object") return;
+      if (
+        data.session >>> 0 !== sessionId ||
+        data.instanceId >>> 0 !== instId ||
+        data.revocationSeq >>> 0 !== curRev
+      ) {
+        return;
+      }
+      if (data.picked) {
+        const bytes = new Uint8Array(16);
+        const view = new DataView(bytes.buffer);
+        data.picked.forEach((word, i) => view.setUint32(i * 4, word, true));
+        pushEvent({ type: "vfs_mount", path: "/mnt/pin/pick.bin", bytes });
+        return;
+      }
+      if (data.moved) {
+        if (!s.inFlight || s.move === null || s.pendingFrameSeq) return;
+        clearTimeout(s.watchdog);
+        s.inFlight = false;
+        s.lastMove = data.moved;
+        if (data.moved.ok) {
+          if (data.moved.owner !== s.move) {
+            closeSlot(port, false, true);
+            return;
+          }
+          s.owner = s.move;
+          s.epoch = nextSlotEpoch++;
+          pendingImportUpdates.push({
+            port,
+            handle: s.handle,
+            epoch: s.epoch,
+            w: s.texW,
+            h: s.texH,
+            present: true,
+          });
+          s.pendingEvents.length = 0;
+          s.heldMods = 0;
+          s.pendingEvents.push({ type: "viewport", w: s.w, h: s.h, dprX100: Math.round(dpr * 100) });
+        }
+        if (!data.moved.ok)
+          s.pendingEvents.push({ type: "viewport", w: s.w, h: s.h, dprX100: Math.round(dpr * 100) });
+        s.move = null;
+        emitSlotState(s);
+        return;
+      }
+      if (data.post) {
+        if (s.gpu && data.rgba) {
+          const surf = s.gpu.drawPost(data.rgba);
+          if (surf) {
+            if ("rgba" in surf) s.pixels = surf.rgba;
+            else display.bindImportedSurface(s.handle, surf);
+            if (s.texW !== surf.w || s.texH !== surf.h) {
+              s.texW = surf.w;
+              s.texH = surf.h;
+              pendingImportUpdates.push({
+                port,
+                handle: s.handle,
+                epoch: s.epoch,
+                w: surf.w,
+                h: surf.h,
+                present: true,
+              });
+              emitSlotState(s);
+            }
+          }
+        }
+        return;
+      }
+      if (data.error) {
+        console.warn("Stitch child slot", port, "fault:", data.error);
+        closeSlot(port, false, true);
+        return;
+      }
+      if (data.ready) {
+        if (data.gpuPrograms?.length) {
+          try {
+            if (!s.gpu || !("installPrograms" in s.gpu)) throw Error("GPU unavailable");
+            await s.gpu.installPrograms(data.gpuPrograms);
+            if (stopped || s.instanceId !== instId || s.revSeq !== curRev) return;
+            s.fields = new FieldPrograms(s.gpu, data.gpuPrograms, s.app?.payload);
+          } catch (error) {
+            if (s.instanceId !== instId || s.revSeq !== curRev) return;
+            console.warn("Rejected cartridge program", error);
+            closeSlot(port, false, true);
+            return;
+          }
+          if (stopped || s.instanceId !== instId || s.revSeq !== curRev) return;
+        }
+        clearTimeout(s.watchdog);
+        s.watchdog = 0;
+        s.dtUnits = data.dtUnits || 5;
+        s.bootReady = true;
+        s.state = s.paused ? STITCH_PORT_PAUSED : STITCH_PORT_LIVE;
+        s.pendingEvents.push({
+          type: "viewport",
+          w: s.w,
+          h: s.h,
+          dprX100: Math.round(dpr * 100),
+        });
+        if (activeThemeBytes instanceof Uint8Array && (s.flags & APP_THEME) !== 0) {
+          s.pendingEvents.push({
+            type: "intent",
+            intent: FE_RX_INTENT_THEME_CHANGE,
+            bytes: activeThemeBytes.slice(),
+          });
+        }
+        if (s.app && s.app.id === "globe") {
+          if (s.globeNet) s.globeNet.close();
+          s.globeNet = createBrowserGlobeNet((bytes) => {
+            const idx = s.pendingEvents.findIndex(
+              (ev) => ev && ev.type === "vfs_mount" && ev.path === "/mnt/net/0/stream.fgs1",
+            );
+            const ev: HostEvent = { type: "vfs_mount", path: "/mnt/net/0/stream.fgs1", bytes };
+            if (idx >= 0) s.pendingEvents[idx] = ev;
+            else s.pendingEvents.push(ev);
+          });
+        }
+        emitSlotState(s);
+        scheduleChildTick(s);
+        return;
+      }
+      if (data.prepare) {
+        const p = data.prepare;
+        if (!s.inFlight || s.pendingFrameSeq !== 0 || !p.frameSeq) return;
+        s.pendingFrameSeq = p.frameSeq >>> 0;
+        const accept = s.gpu ? s.gpu.prepare(p.creates || []) : true;
+        sendChild(s, { ack: true, accept, frameSeq: s.pendingFrameSeq }, TICK_WATCHDOG_MS);
+        return;
+      }
+      if (data.idle) {
+        if (!s.inFlight || s.pendingFrameSeq !== 0) return;
+        clearTimeout(s.watchdog);
+        s.watchdog = 0;
+        s.inFlight = false;
+        return;
+      }
+      if (data.discarded) {
+        if (!s.inFlight || data.frameSeq >>> 0 !== s.pendingFrameSeq) return;
+        clearTimeout(s.watchdog);
+        s.watchdog = 0;
+        s.pendingFrameSeq = 0;
+        s.inFlight = false;
+        return;
+      }
+      if (data.frame) {
+        if (!s.inFlight || data.frameSeq >>> 0 !== s.pendingFrameSeq) return;
+        clearTimeout(s.watchdog);
+        s.watchdog = 0;
+        s.pendingFrameSeq = 0;
+        const feeds = slotBenchHandles(s);
+        const linking = s.fields?.update(data.frame, feeds);
+        if (linking) {
+          await linking;
+          if (stopped || s.instanceId !== instId || s.revSeq !== curRev) return;
+        }
+        s.inFlight = false;
+        if (data.frame.closeRequested) {
+          closeSlot(port, false, false, true);
+          return;
+        }
+        if (data.frame.audioChunks?.length && !(s.flags & APP_AUDIO)) {
+          s.flags |= APP_AUDIO;
+          if (s.publishedLive) emitSlotState(s);
+        }
+        if (s.gpu) {
+          const surf = s.gpu.drawFrame(data.frame, s.w, s.h, dpr, {
+            clearRgba8: activeClearRgba8(),
+            onDownload: downloadTo(s.worker!, data),
+            benchHandles: feeds,
+            publishPayload: s.app?.payload,
+          });
+          if (surf) {
+            if ("rgba" in surf) s.pixels = surf.rgba;
+            else display.bindImportedSurface(s.handle, surf);
+            if (!s.publishedLive || s.texW !== surf.w || s.texH !== surf.h) {
+              s.publishedLive = true;
+              s.texW = surf.w;
+              s.texH = surf.h;
+              pendingImportUpdates.push({
+                port,
+                handle: s.handle,
+                epoch: s.epoch,
+                w: surf.w,
+                h: surf.h,
+                present: true,
+              });
+              emitSlotState(s);
+            }
+          }
+        }
+        if (port === audioFocusPort && !s.paused && data.frame.audioChunks) {
+          pushAudioChunks(data.frame.audioChunks);
+        }
+        /* Capability-gated Web FNET action handler (RFD 0025): SystemGlobe only. */
+        if (s.app && s.app.id === "globe" && s.globeNet && Array.isArray(data.frame.worldEvents)) {
+          for (let wi = 0; wi < data.frame.worldEvents.length; wi++) {
+            s.globeNet.handleWorldEvent(data.frame.worldEvents[wi]);
+          }
+        }
+        /* Capability-gated local Run launcher handoff (RFD 0022): only the host-admitted
+         * local `run` cartridge may request a launch; Stitch retains sole slot ownership. */
+        if (s.app && s.app.id === "run" && Array.isArray(data.frame.intents)) {
+          for (let ii = 0; ii < data.frame.intents.length; ii++) {
+            const it = data.frame.intents[ii];
+            if (it && it.kind === FE_INTENT_ROUTE_SET && typeof it.path === "string") {
+              const m = /^\/launch\/([a-z0-9_]+)\/([0-7])$/.exec(it.path);
+              if (m) {
+                const targetIdx = appCatalog.findIndex((a) => a.id === m[1]);
+                const execIdx = Number(m[2]) >>> 0;
+                if (targetIdx >= 0) {
+                  pushEvent({ type: "launch_req", appIdx: targetIdx, execIdx, flags: 0 });
+                }
+              }
+            }
+          }
+        }
+      }
+    };
+
+    const childManifest = {
+      id: app.id,
+      inputs: app.inputs,
+      default_w: app.default_w,
+      default_h: app.default_h,
+      cart_path: app.cart_path,
+      cart_bytes: app.cart_bytes,
+      cart_sha256: app.cart_sha256,
+      cart_crc32: app.cart_crc32,
+      pack_path: app.pack_path || "",
+      pack_bytes: app.pack_bytes || 0,
+      pack_sha256: app.pack_sha256 || "",
+      base_path: "",
+    };
+    /* Stage B child Workers have zero host-FS access; VFS is strictly own embedded fb_data (+ optional pack_path). */
+    const childAuth =
+      app.id === "slab" || app.id === "globe" ? 8 | 16 | 4 : app.surface || s.movable ? 8 : 8 | 16;
+    sendChild(
+      s,
+      {
+        power: true,
+        assetBase,
+        manifest: childManifest,
+        surface: app.surface,
+        moveGrant: s.movable ? placement : null,
+        stageBParent: false,
+        slowBoot: false,
+        delayMs: 8,
+        hasWebGpu: !softwareFallback,
+        gpuFeatures,
+        textureEdge,
+        storageBytes,
+        deviceProfile,
+        useP3,
+        dispW: s.w,
+        dispH: s.h,
+        grantedAuthority: childAuth,
+        initialThemeBytes: activeThemeBytes instanceof Uint8Array ? activeThemeBytes.slice() : null,
+      },
+      BOOT_WATCHDOG_MS,
+    );
+    pendingImportUpdates.push({
+      port,
+      handle,
+      epoch,
+      w: 0,
+      h: 0,
+      present: true,
+    });
+    emitSlotState(s);
+  }
+
+  function applyStageBOutputs(frame: Frame) {
+    if (!stageBActive) return;
+    if (frame.sbCtls && frame.sbCtls.length > 0) {
+      for (let i = 0; i < frame.sbCtls.length; i++) {
+        const c = frame.sbCtls[i];
+        if (c.op === STITCH_CTL_SPAWN) {
+          spawnSlot(c.port, c.arg0, c.arg1, c.arg2);
+        } else if (c.op === STITCH_CTL_CLOSE) {
+          const s = findSlotByHandle(c.handle, c.arg0);
+          if (s) closeSlot(s.port, true, false);
+        } else if (c.op === STITCH_CTL_PAUSE) {
+          const s = findSlotByHandle(c.handle, c.arg0);
+          if (s && !s.paused && s.move === null) {
+            s.paused = true;
+            s.state = STITCH_PORT_PAUSED;
+            emitSlotState(s);
+          }
+        } else if (c.op === STITCH_CTL_RESUME) {
+          const s = findSlotByHandle(c.handle, c.arg0);
+          if (s && s.paused) {
+            s.paused = false;
+            s.state = s.bootReady ? STITCH_PORT_LIVE : STITCH_PORT_BOOTING;
+            emitSlotState(s);
+          }
+        } else if (c.op === STITCH_CTL_RESTART) {
+          const s = findSlotByHandle(c.handle, c.arg0);
+          if (s) {
+            const appIdx = s.appIdx;
+            const rw = c.arg1 >= 64 ? c.arg1 : s.w;
+            const rh = c.arg2 >= 64 ? c.arg2 : s.h;
+            spawnSlot(s.port, appIdx, rw, rh);
+          }
+        } else if (c.op === STITCH_CTL_MOVE) {
+          const s = findSlotByHandle(c.handle, c.arg0);
+          if (
+            !s ||
+            !s.movable ||
+            !s.publishedLive ||
+            s.paused ||
+            s.move !== null ||
+            s.owner === c.arg1 ||
+            (c.arg1 && !placement?.executors[c.arg1 - 1]?.carts.includes(s.app?.id ?? ""))
+          )
+            continue;
+          s.move = c.arg1;
+          s.lastMove = null;
+          // A single-reader grant belongs to at most one live window.
+          if (
+            s.move &&
+            slots.some(
+              (other) => other !== s && other.worker && (other.owner === s.move || other.move === s.move),
+            )
+          ) {
+            s.lastMove = { ok: false, owner: s.owner };
+            s.move = null;
+          }
+          // Stop dispatch, let the current prepare/commit finish, then freeze.
+          emitSlotState(s);
+        } else if (c.op === STITCH_CTL_AUDIO_FOCUS) {
+          audioFocusPort = c.arg0 === STITCH_AUDIO_MUTE_ALL ? -1 : c.arg0 | 0;
+          updateDebugSnapshot();
+        } else if (c.op === STITCH_CTL_SET_THEME) {
+          if (c.themeBytes instanceof Uint8Array && c.themeBytes.byteLength === 320) {
+            activeThemeBytes = c.themeBytes.slice();
+            for (let p = 0; p < slots.length; p++) {
+              const s = slots[p];
+              if (!s || !s.worker || !s.bootReady || s.move !== null) continue;
+              if ((s.flags & APP_THEME) === 0) continue;
+              s.pendingEvents.push({
+                type: "intent",
+                intent: FE_RX_INTENT_THEME_CHANGE,
+                bytes: activeThemeBytes.slice(),
+              });
+            }
+          }
+        } else if (c.op === STITCH_CTL_WIRE_ADD && slots[c.port]?.handle === c.handle) {
+          connectWire(c.port >>> 0, c.arg0 >>> 0, c.arg1 >>> 0, c.arg2 >>> 0, null);
+        } else if (c.op === STITCH_CTL_WIRE_DEL && slots[c.port]?.handle === c.handle) {
+          disconnectWire(c.port >>> 0, c.arg0 >>> 0, c.arg1 >>> 0, c.arg2 >>> 0);
+        }
+      }
+    }
+    if (frame.sbViewports && frame.sbViewports.length > 0) {
+      for (let i = 0; i < frame.sbViewports.length; i++) {
+        const vp = frame.sbViewports[i];
+        const s = findSlotByHandle(vp.handle, vp.epoch);
+        if (!s) continue;
+        s.w = vp.w;
+        s.h = vp.h;
+        if (s.move !== null) continue;
+        s.pendingEvents.push({
+          type: "viewport",
+          w: vp.w,
+          h: vp.h,
+          dprX100: vp.dprX100 || Math.round(dpr * 100),
+        });
+      }
+    }
+    if (frame.sbRoutes && frame.sbRoutes.length > 0) {
+      for (let i = 0; i < frame.sbRoutes.length; i++) {
+        const r = frame.sbRoutes[i];
+        const s = findSlotByHandle(r.handle, r.epoch);
+        if (!s || s.paused || s.move !== null) continue;
+        if (r.kind === STITCH_ROUTE_EV_PICK) {
+          if (s.worker && s.bootReady)
+            s.worker.postMessage({
+              session: sessionId,
+              instanceId: s.instanceId,
+              revocationSeq: s.revSeq,
+              pick: [r.u[0], r.handle, r.epoch, r.u[1], r.u[2], r.u[3]],
+            });
+        } else if (r.kind === STITCH_ROUTE_EV_KEY) {
+          s.heldMods = r.u[2] >>> 0;
+          s.pendingEvents.push({
+            type: "key",
+            code: r.u[0] >>> 0,
+            state: r.u[1] >>> 0,
+            mods: r.u[2] >>> 0,
+          });
+        } else if (r.kind === STITCH_ROUTE_EV_TEXT) {
+          if (r.text) {
+            s.pendingEvents.push({ type: "text", text: r.text });
+          }
+        } else if (r.kind === STITCH_ROUTE_EV_PTR) {
+          s.pendingEvents.push({
+            type: "ptr",
+            x: bitsToF32(r.u[0]),
+            y: bitsToF32(r.u[1]),
+            dx: 0,
+            dy: 0,
+            wx: bitsToF32(r.u[2]),
+            wy: bitsToF32(r.u[3]),
+            buttons: r.u[4] >>> 0,
+            kind: r.u[5] >>> 0,
+          });
+        } else if (r.kind === STITCH_ROUTE_EV_CANCEL) {
+          s.heldMods = 0;
+          s.pendingEvents.push({
+            type: "ptr",
+            x: 0,
+            y: 0,
+            dx: 0,
+            dy: 0,
+            wx: 0,
+            wy: 0,
+            buttons: 0,
+            kind: 4,
+          });
+        } else if (r.kind === STITCH_ROUTE_EV_ROUTE_OPEN) {
+          s.pendingEvents.push({
+            type: "intent",
+            intent: FE_RX_INTENT_ROUTE_OPEN,
+            text: r.text || "/",
+          });
+        }
+      }
+    }
+  }
+
+  function scheduleTick() {
+    if (stopped || inFlight) return;
+    inFlight = true;
+    pendingFrameSeq = 0;
+    const events = pendingEvents.splice(0, pendingEvents.length);
+    const importUpdates = pendingImportUpdates.splice(0, pendingImportUpdates.length);
+    // Keep only the newest pixels per live slot. The parent validator already
+    // composites imported RGBA in draw order, including clip and source rects.
+    const transfers = [];
+    if (softwareFallback) {
+      for (const s of slots) {
+        if (!s.pixels) continue;
+        importUpdates.push({
+          port: s.port,
+          handle: s.handle,
+          epoch: s.epoch,
+          w: s.texW,
+          h: s.texH,
+          present: true,
+          rgba: s.pixels,
+        });
+        transfers.push(s.pixels.buffer);
+        s.pixels = null;
+      }
+    }
+    const dropped = droppedEvents;
+    droppedEvents = 0;
+    tickStartPerf = performance.now();
+    sendWorker(
+      {
+        importUpdates,
+        tick: {
+          buttons: 0,
+          keyMods: heldMods,
+          moveFwd: 0,
+          moveRight: 0,
+          lookYaw: 0,
+          lookPitch: 0,
+          events,
+          dropped,
+          dispW: vpW,
+          dispH: vpH,
+          dpr,
+          softwareFallback,
+        },
+      },
+      TICK_WATCHDOG_MS,
+      transfers,
+    );
+  }
+
+  function rafLoop(now: number) {
+    if (stopped) return;
+    if (!softwareFallback) {
+      const curDpr = Math.min(8, Math.max(0.25, window.devicePixelRatio || 1));
+      if (curDpr !== dpr) updateCanvasSize(true);
+    }
+    const stepMs = (dtUnits * 1000) / 300;
+    if (lastRaf === 0) lastRaf = now;
+    const delta = Math.max(0, now - lastRaf);
+    lastRaf = now;
+    accMs = Math.min(accMs + delta, stepMs * 4);
+
+    if (stageBActive) {
+      for (let i = 0; i < slots.length; i++) {
+        const s = slots[i];
+        if (!s.worker || !s.bootReady || s.paused) continue;
+        const cStep = (s.dtUnits * 1000) / 300;
+        s.accMs = Math.min(s.accMs + delta, cStep * 4);
+        // An early resize or pointer event must never synthesize an extra PCM packet.
+        const inputReady = s.pendingEvents.length > 0 && !(s.flags & APP_AUDIO);
+        if (!s.inFlight && (s.accMs >= cStep || inputReady)) {
+          if (s.accMs >= cStep) s.accMs -= cStep;
+          scheduleChildTick(s);
+        }
+      }
+    }
+
+    if (!inFlight && (accMs >= stepMs || pendingEvents.length > 0 || pendingImportUpdates.length > 0)) {
+      if (accMs >= stepMs) accMs -= stepMs;
+      scheduleTick();
+    }
+    requestAnimationFrame(rafLoop);
+  }
+
+  worker.onerror = (e) => {
+    for (let i = 0; i < slots.length; i++) closeSlot(i, false, false);
+    quarantine(e.message || "Worker runtime error");
+  };
+  worker.onmessage = async ({ data }: MessageEvent<Response>) => {
+    if (stopped || !data || typeof data !== "object") return;
+    if (
+      data.session >>> 0 !== sessionId ||
+      data.instanceId >>> 0 !== instanceId ||
+      data.revocationSeq >>> 0 !== revocationSeq
+    ) {
+      return;
+    }
+    if (data.waiting) {
+      // Media is paged synchronously inside tickPrepare. Bound total wait time
+      // separately so repeated range requests cannot reset either deadline.
+      if (!inFlight || pendingFrameSeq !== 0) return;
+      const next = data.waiting !== "guest";
+      if (next === ioWait) return;
+      const elapsed = performance.now() - phaseStart;
+      if (ioWait) ioRemaining -= elapsed;
+      else guestRemaining -= elapsed;
+      if (ioRemaining <= 0 || guestRemaining <= 0) {
+        quarantine(ioWait ? "Room or media request timed out" : "Cartridge tick timed out");
+        return;
+      }
+      ioWait = next;
+      armWatchdog(next ? ioRemaining : guestRemaining, next ? data.waiting : "cartridge tick");
+      return;
+    }
+    if (data.trip) {
+      if (data.trip.room) {
+        // Carry the one-use ticket across this tab's navigation only.
+        if (data.trip.reservation) sessionStorage.setItem("world.trip." + data.trip.room, data.trip.reservation);
+        roomVoice?.stop();
+        location.assign("/play/?room=" + encodeURIComponent(data.trip.room));
+      } else {
+        const status = document.createElement("output");
+        status.role = "status";
+        status.textContent = data.trip.error || "Room unavailable";
+        document.querySelector("#fb-room")?.append(status);
+        setTimeout(() => status.remove(), 5000);
+      }
+      return;
+    }
+    if (data.present) {
+      roomVoice?.update(data.present, data.names);
+      return;
+    }
+    if (data.post) {
+      display.drawPost(data.rgba);
+      return;
+    }
+    if (data.error) {
+      for (let i = 0; i < slots.length; i++) closeSlot(i, false, false);
+      quarantine(data.error);
+      return;
+    }
+
+    if (data.ready) {
+      if (data.earshot) roomVoice = earshot(data.earshot, assetBase, (nickname) => {
+        worker.postMessage({ nickname, session: sessionId, instanceId, revocationSeq });
+      });
+      if (data.gpuPrograms?.length) {
+        try {
+          if (!gpu) throw Error("GPU unavailable");
+          await gpu.installPrograms(data.gpuPrograms);
+          if (stopped || data.revocationSeq >>> 0 !== revocationSeq) return;
+          rootFields = new FieldPrograms(gpu, data.gpuPrograms);
+        } catch (error) {
+          quarantine(
+            "Rejected cartridge program: " + (error instanceof Error ? error.message : String(error)),
+          );
+          return;
+        }
+        if (stopped || data.revocationSeq >>> 0 !== revocationSeq) return;
+      }
+      clearTimeout(watchdog);
+      dtUnits = data.dtUnits || 5;
+      basePath = data.basePath || "";
+      stageBActive = Boolean(data.stageBParent) && Array.isArray(data.apps) && data.apps.length > 0;
+      appCatalog = stageBActive ? data.apps : [];
+      placement = stageBActive ? (data.placement ?? null) : null;
+      console.info(
+        "Computer ready:",
+        data.steps,
+        "BIOS steps,",
+        data.reads,
+        "DMA reads, dt_units_300 =",
+        dtUnits,
+        stageBActive ? ", Stage B apps =" : "",
+        stageBActive ? appCatalog.length : "",
+      );
+      pushEvent({ type: "viewport", w: vpW, h: vpH, dprX100: Math.round(dpr * 100) });
+      if (stageBActive) {
+        for (const [i, target] of (placement?.executors || []).entries()) {
+          const mask = appCatalog.reduce((m, a, j) => (target.carts.includes(a.id) ? m | (1 << j) : m), 0);
+          pushEvent({ type: "executor", id: i + 1, label: target.title, mask });
+        }
+        for (let i = 0; i < appCatalog.length; i++) {
+          const a = appCatalog[i];
+          pushEvent({
+            type: "app_catalog",
+            appIdx: i,
+            totalApps: appCatalog.length,
+            category: a.category >>> 0,
+            defW: a.default_w >>> 0,
+            defH: a.default_h >>> 0,
+            flags: a.flags >>> 0,
+            title: a.title || a.id,
+            id: a.id || "app_" + i,
+          });
+        }
+      }
+      pushEvent({
+        type: "intent",
+        intent: FE_RX_INTENT_ROUTE_OPEN,
+        text: resolveInitialRoute(),
+      });
+      if (!stageBActive && cartParam === "globe") {
+        if (rootGlobeNet) rootGlobeNet.close();
+        rootGlobeNet = createBrowserGlobeNet((bytes) => {
+          if (stopped) {
+            if (rootGlobeNet) rootGlobeNet.close();
+            return;
+          }
+          pushEvent({ type: "vfs_mount", path: "/mnt/net/0/stream.fgs1", bytes });
+        });
+      }
+      updateDebugSnapshot();
+      requestAnimationFrame(rafLoop);
+      return;
+    }
+
+    if (data.prepare) {
+      const p = data.prepare;
+      if (
+        !inFlight ||
+        pendingFrameSeq !== 0 ||
+        p.session >>> 0 !== sessionId ||
+        p.instanceId >>> 0 !== instanceId ||
+        p.revocationSeq >>> 0 !== revocationSeq ||
+        !p.frameSeq
+      ) {
+        return;
+      }
+      pendingFrameSeq = p.frameSeq >>> 0;
+      const accept = display.prepare(p.creates || []);
+      sendWorker(
+        {
+          ack: true,
+          accept,
+          frameSeq: pendingFrameSeq,
+        },
+        TICK_WATCHDOG_MS,
+      );
+      return;
+    }
+
+    if (data.idle) {
+      if (!inFlight || pendingFrameSeq !== 0) return;
+      clearTimeout(watchdog);
+      inFlight = false;
+      return;
+    }
+
+    if (data.discarded) {
+      if (!inFlight || data.frameSeq >>> 0 !== pendingFrameSeq) return;
+      clearTimeout(watchdog);
+      pendingFrameSeq = 0;
+      inFlight = false;
+      return;
+    }
+
+    if (data.frame) {
+      if (!inFlight || data.frameSeq >>> 0 !== pendingFrameSeq) return;
+      clearTimeout(watchdog);
+      pendingFrameSeq = 0;
+      const linking = rootFields?.update(data.frame);
+      if (linking) {
+        await linking;
+        if (stopped || data.revocationSeq >>> 0 !== revocationSeq) return;
+      }
+      inFlight = false;
+      if (data.frame.closeRequested) {
+        for (const s of slots) closeSlot(s.port, false, false);
+        stopRoot();
+        canvas.hidden = true;
+        showBanner("Application closed", false);
+        rebootBtn.hidden = false;
+        return;
+      }
+      if (typeof data.frame.relativePointer === "boolean" && relativePointer !== data.frame.relativePointer) {
+        relativePointer = data.frame.relativePointer;
+        if (relativePointer) lockFromGesture();
+        else if (document.pointerLockElement === canvas) document.exitPointerLock();
+      }
+      display.drawFrame(data.frame, {
+        onDownload: downloadTo(worker, data),
+        clearRgba8: activeClearRgba8(),
+        benchHandles: [],
+      });
+      publish?.();
+      applyStageBOutputs(data.frame);
+      if (rootGlobeNet && Array.isArray(data.frame.worldEvents)) {
+        for (let wi = 0; wi < data.frame.worldEvents.length; wi++) {
+          rootGlobeNet.handleWorldEvent(data.frame.worldEvents[wi]);
+        }
+      }
+      // Still submit historical resource updates. Skip old sound and external
+      // actions, and drain the journal without waiting for a display refresh.
+      if (data.replaying) {
+        scheduleTick();
+        return;
+      }
+      pushAudioChunks(data.frame.audioChunks);
+      executeIntents(data.frame.intents);
+    }
+  };
+
+  const params = new URL(location.href).searchParams;
+  const publish =
+    params.get("display") === "share" && location.hostname === "127.0.0.1"
+      ? shareDisplay(assetBase, canvas, (e) => {
+          // A remote input never authorizes side effects on the presenting OS.
+          gestureArmed = false;
+          if (rawFrame && e.type === "ptr") {
+            e.x *= vpW / Math.max(1, canvas.clientWidth);
+            e.y *= vpH / Math.max(1, canvas.clientHeight);
+          }
+          pushEvent(e);
+        })
+      : null;
+  const bootMode = params.get("boot");
+  const cartParam = params.get("cart") || "";
+  const invite =
+    !cartParam && location.hostname === "127.0.0.1" && location.hash.startsWith("#join=")
+      ? location.hash.slice(6)
+      : "";
+  if (invite) history.replaceState(null, "", location.pathname + location.search);
+  const hostedRoom = !cartParam && !invite && location.pathname === "/play/" ? params.get("room") || undefined : undefined;
+  const key = "world.trip." + hostedRoom;
+  const reservation = hostedRoom ? sessionStorage.getItem(key) ?? undefined : undefined;
+  if (reservation) sessionStorage.removeItem(key);
+  const slowBoot = bootMode === "slow";
+
+  sendWorker(
+    {
+      power: true,
+      invite,
+      hostedRoom, reservation,
+      assetBase,
+      cartParam,
+      watchPatch: !cartParam && !invite && params.get("patch") === "1",
+      stageBParent: !cartParam,
+      slowBoot,
+      delayMs: slowBoot ? 45 : 0,
+      hasWebGpu: !softwareFallback,
+      gpuFeatures,
+      textureEdge,
+      storageBytes,
+      deviceProfile,
+      useP3,
+      dispW: vpW,
+      dispH: vpH,
+    },
+    BOOT_WATCHDOG_MS,
+  );
+  initAuxRadio();
+}
+
+/* Whisper-quiet opt-in CC0 Bench Radio (../audio/manifest.json, preload=none, media-src 'self'). */
+function initAuxRadio() {
+  // A mounted desktop has no surrounding publication or media directory.
+  if (document.querySelector("base")) {
+    return;
+  }
+  const bar = document.getElementById("fb-aux");
+  const btn = document.getElementById("fb-aux-toggle");
+  const lbl = document.getElementById("fb-aux-title");
+  const prevBtn = document.getElementById("fb-aux-prev");
+  const nextBtn = document.getElementById("fb-aux-next");
+  if (!bar || !btn || !lbl || !prevBtn || !nextBtn) return;
+  const audioBase = new URL("../audio/", assetBase);
+  if (audioBase.origin !== location.origin) return;
+  let tracks: Track[] = [];
+  let idx = 0;
+  const audio = new Audio();
+  audio.preload = "none";
+
+  function syncUi() {
+    const playing = !audio.paused && !!audio.currentSrc;
+    bar!.classList.toggle("playing", playing);
+    btn!.setAttribute("aria-pressed", playing ? "true" : "false");
+    const tr = tracks[idx];
+    if (tr) lbl!.textContent = (tr.artist ? tr.artist + " - " : "") + (tr.title || tr.id || "Track");
+  }
+  function loadTrack(autoPlay: boolean) {
+    const tr = tracks[idx];
+    const rel = tr && (tr.filename || tr.file || tr.src);
+    if (!rel) return;
+    const url = new URL(String(rel), audioBase);
+    if (url.origin !== location.origin) return;
+    if (audio.src !== url.href) audio.src = url.href;
+    if (autoPlay) audio.play().catch(() => {});
+    syncUi();
+  }
+  for (const ev of ["pointerdown", "keydown"]) {
+    bar.addEventListener(ev, (e) => e.stopPropagation());
+  }
+  btn.addEventListener("click", () => {
+    if (!tracks.length) return;
+    if (!audio.paused) {
+      audio.pause();
+      syncUi();
+    } else {
+      loadTrack(true);
+    }
+  });
+  prevBtn.addEventListener("click", () => {
+    if (!tracks.length) return;
+    idx = (idx + tracks.length - 1) % tracks.length;
+    loadTrack(!audio.paused);
+  });
+  nextBtn.addEventListener("click", () => {
+    if (!tracks.length) return;
+    idx = (idx + 1) % tracks.length;
+    loadTrack(!audio.paused);
+  });
+  audio.addEventListener("ended", () => {
+    if (!tracks.length) return;
+    idx = (idx + 1) % tracks.length;
+    loadTrack(true);
+  });
+  audio.addEventListener("play", syncUi);
+  audio.addEventListener("pause", syncUi);
+
+  fetch(new URL("manifest.json", audioBase), { credentials: "same-origin" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((doc) => {
+      const list = Array.isArray(doc) ? doc : doc && Array.isArray(doc.tracks) ? doc.tracks : [];
+      tracks = list.filter((t: Track) => t && (t.filename || t.file || t.src));
+      if (!tracks.length) return;
+      syncUi();
+      bar.hidden = false;
+    })
+    .catch(() => {});
+}
+
+start().catch(quarantine);

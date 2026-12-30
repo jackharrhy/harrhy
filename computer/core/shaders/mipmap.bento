@@ -1,0 +1,19 @@
+import std;
+
+// The source and destination are disjoint views of adjacent levels.
+struct Levels {
+    [[texture(0)]] src: [texture; 2]f32,
+    [[sampler(1)]] filter: sampler,
+    [[image(2)]] dst: [image; 2]f32,
+}
+[[stage(.Compute), workgroup_size(8,8)]]
+fn reduce(io: Levels) with (t: std::Dispatch) {
+    let size = io.dst.dimensions();
+    let xy = t.thread.id.xy;
+    thread if xy.x < size.x && xy.y < size.y {
+        let uv = ((xy as f32x2)+0.5)/(size as f32x2);
+        let src = [sampled; 2]f32 { io.src,io.filter };
+        let at = xy as i32x2;
+        io.dst[...at] = src.sample(uv,std::Level { 0.0 });
+    }
+}

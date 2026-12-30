@@ -1,0 +1,167 @@
+module oklab;
+import std;
+
+// Pure colorimetric Oklab / Linear sRGB / Linear Display P3 shader library (FB-STD-008).
+// Uses exact IEEE-754 bit math so CPU (c/fb_color.c), skd_vm, WGSL, SPIR-V, Metal AIR,
+// and DXIL agree to <= 1 ULP with zero driver-dependent pow/log2/exp2 drift.
+
+export fn cbrt_f32(x: f32) -> f32 {
+    thread if x == 0.0 { return 0.0; }
+    let neg = x < 0.0;
+    let ax = std::abs(x);
+    let u = std::float_bits_to_uint(ax);
+    let y = std::uint_bits_to_float(u / 3 + 0x2A517D47);
+    let y3 = y * y * y;
+    y = y * (y3 + 2.0 * ax) / (2.0 * y3 + ax);
+    y3 = y * y * y;
+    y = y * (y3 + 2.0 * ax) / (2.0 * y3 + ax);
+    y3 = y * y * y;
+    y = y * (y3 + 2.0 * ax) / (2.0 * y3 + ax);
+    return neg ? -y : y;
+}
+
+fn log2_pos(x: f32) -> f32 {
+    let u = std::float_bits_to_uint(x);
+    let e = (((u >> 23) & 255) as i32) - 127;
+    let m = std::uint_bits_to_float((u & 0x007FFFFF) | 0x3F800000);
+    let z = (m - 1.0) / (m + 1.0);
+    let z2 = z * z;
+    let ln_m = 2.0 * z * (1.0 + z2 * (0.333333343 + z2 * (0.200000003 + z2 * (0.142857149 + z2 * 0.111111112))));
+    return (e as f32) + ln_m * 1.4426950409;
+}
+
+fn exp2_bounded(x: f32) -> f32 {
+    thread if x < -126.0 { return 0.0; }
+    thread if x > 127.0 { return 3.0e38; }
+    let ik = (x >= 0.0 ? x + 0.5 : x - 0.5) as i32;
+    let f = x - (ik as f32);
+    let t = f * 0.6931471806;
+    let p = 1.0 + t * (1.0 + t * (0.5 + t * (0.166666672 + t * (0.041666668 + t * (0.008333334 + t * 0.001388889)))));
+    let scale = std::uint_bits_to_float(((ik + 127) as u32) << 23);
+    return p * scale;
+}
+
+export fn srgb_encode_f32(lin: f32) -> f32 {
+    thread if lin <= 0.0 { return 0.0; }
+    thread if lin >= 1.0 { return 1.0; }
+    thread if lin <= 0.0031308 { return 12.92 * lin; }
+    return 1.055 * exp2_bounded(log2_pos(lin) * (1.0 / 2.4)) - 0.055;
+}
+
+export fn srgb_decode_f32(s: f32) -> f32 {
+    thread if s <= 0.0 { return 0.0; }
+    thread if s >= 1.0 { return 1.0; }
+    thread if s <= 0.04045 { return s * (1.0 / 12.92); }
+    return exp2_bounded(log2_pos((s + 0.055) * (1.0 / 1.055)) * 2.4);
+}
+
+export fn srgb_encode(lin: f32x3) -> f32x3 {
+    return { srgb_encode_f32(lin.x), srgb_encode_f32(lin.y), srgb_encode_f32(lin.z) };
+}
+
+export fn srgb_decode(s: f32x3) -> f32x3 {
+    return { srgb_decode_f32(s.x), srgb_decode_f32(s.y), srgb_decode_f32(s.z) };
+}
+
+export fn oklab_to_linear_srgb(lab: f32x3) -> f32x3 {
+    let l_ = lab.x + 0.3963377922 * lab.y + 0.2158037581 * lab.z;
+    let m_ = lab.x - 0.1055613423 * lab.y - 0.0638541748 * lab.z;
+    let s_ = lab.x - 0.0894841821 * lab.y - 1.2914855379 * lab.z;
+    let l = l_ * l_ * l_;
+    let m = m_ * m_ * m_;
+    let s = s_ * s_ * s_;
+    return {
+        4.0767416613 * l - 3.3077115904 * m + 0.2309699287 * s,
+        -1.2684380041 * l + 2.6097574007 * m - 0.3413193963 * s,
+        -0.0041960865 * l - 0.7034186145 * m + 1.7076147009 * s,
+    };
+}
+
+export fn linear_srgb_to_oklab(rgb: f32x3) -> f32x3 {
+    let l = 0.4122214708 * rgb.x + 0.5363325363 * rgb.y + 0.0514459929 * rgb.z;
+    let m = 0.2119034982 * rgb.x + 0.6806995451 * rgb.y + 0.1073969566 * rgb.z;
+    let s = 0.0883024619 * rgb.x + 0.2817188376 * rgb.y + 0.6299787005 * rgb.z;
+    let l_ = cbrt_f32(l);
+    let m_ = cbrt_f32(m);
+    let s_ = cbrt_f32(s);
+    return {
+        0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
+        1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_,
+        0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_,
+    };
+}
+
+export fn oklab_to_linear_p3(lab: f32x3) -> f32x3 {
+    let l_ = lab.x + 0.3963377922 * lab.y + 0.2158037581 * lab.z;
+    let m_ = lab.x - 0.1055613423 * lab.y - 0.0638541748 * lab.z;
+    let s_ = lab.x - 0.0894841821 * lab.y - 1.2914855379 * lab.z;
+    let l = l_ * l_ * l_;
+    let m = m_ * m_ * m_;
+    let s = s_ * s_ * s_;
+    return {
+        3.1277689867 * l - 2.2571357955 * m + 0.1293668086 * s,
+        -1.0910090474 * l + 2.4133317583 * m - 0.3223227107 * s,
+        -0.0260108132 * l - 0.5080413257 * m + 1.5340521389 * s,
+    };
+}
+
+export fn linear_p3_to_oklab(rgb: f32x3) -> f32x3 {
+    let l = 0.4813798544 * rgb.x + 0.4621183697 * rgb.y + 0.0565017758 * rgb.z;
+    let m = 0.2288319449 * rgb.x + 0.6532168128 * rgb.y + 0.1179512422 * rgb.z;
+    let s = 0.0839457557 * rgb.x + 0.2241652689 * rgb.y + 0.6918889754 * rgb.z;
+    let l_ = cbrt_f32(l);
+    let m_ = cbrt_f32(m);
+    let s_ = cbrt_f32(s);
+    return {
+        0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
+        1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_,
+        0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_,
+    };
+}
+
+fn in_unit_cube(rgb: f32x3) -> u32 {
+    let ok = rgb.x >= -0.00001 && rgb.x <= 1.00001
+        && rgb.y >= -0.00001 && rgb.y <= 1.00001
+        && rgb.z >= -0.00001 && rgb.z <= 1.00001;
+    return ok ? 1 : 0;
+}
+
+export fn oklab_clip_srgb(lab: f32x3) -> f32x3 {
+    thread if lab.x <= 0.0 { return { 0.0, 0.0, 0.0 }; }
+    thread if lab.x >= 1.0 { return { 1.0, 0.0, 0.0 }; }
+    thread if in_unit_cube(oklab_to_linear_srgb(lab)) != 0 { return lab; }
+    let lo = 0.0;
+    let hi = 1.0;
+    thread for let i: u32 = 0; i < 16; i += 1 {
+        let mid = 0.5 * (lo + hi);
+        let probe = f32x3 { lab.x, lab.y * mid, lab.z * mid };
+        thread if in_unit_cube(oklab_to_linear_srgb(probe)) != 0 {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    return { lab.x, lab.y * lo, lab.z * lo };
+}
+
+export fn oklab_clip_p3(lab: f32x3) -> f32x3 {
+    thread if lab.x <= 0.0 { return { 0.0, 0.0, 0.0 }; }
+    thread if lab.x >= 1.0 { return { 1.0, 0.0, 0.0 }; }
+    thread if in_unit_cube(oklab_to_linear_p3(lab)) != 0 { return lab; }
+    let lo = 0.0;
+    let hi = 1.0;
+    thread for let i: u32 = 0; i < 16; i += 1 {
+        let mid = 0.5 * (lo + hi);
+        let probe = f32x3 { lab.x, lab.y * mid, lab.z * mid };
+        thread if in_unit_cube(oklab_to_linear_p3(probe)) != 0 {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    return { lab.x, lab.y * lo, lab.z * lo };
+}
+
+export fn oklab_mix(a: f32x3, b: f32x3, t: f32) -> f32x3 {
+    return a * (1.0 - t) + b * t;
+}

@@ -1,0 +1,89 @@
+// fbag format:schema version:1
+{
+	format = "fui"
+	version = 1
+	root = "UiDoc"
+	types = {
+		UiDoc = {
+			fields = {
+				kind = { type = "enum" values = ["theme", "screen", "hud", "radial", "studio", "mode_hud", "crosshair"] required = false }
+				primitives = { type = "object" required = false }
+				motion = { type = "object" required = false }
+				juggle = { type = "object" required = false }
+				speedometer = { type = "object" required = false }
+				health = { type = "object" required = false }
+				banner = { type = "object" required = false }
+				scale = { type = "float" required = false }
+				dot_radius = { type = "float" required = false }
+				length = { type = "float" required = false }
+				gap = { type = "float" required = false }
+				thickness = { type = "float" required = false }
+				outline = { type = "float" required = false }
+				color = { type = "color" required = false }
+				catch_ring_color = { type = "color" required = false }
+				parry_ring_color = { type = "color" required = false }
+				hitmarker_color = { type = "color" required = false }
+				kill_hitmarker_color = { type = "color" required = false }
+				jon = { type = "object" required = false }
+				arc = { type = "object" required = false }
+				hub_radius = { type = "float" required = false }
+				inner_r0 = { type = "float" required = false }
+				inner_r1 = { type = "float" required = false }
+				outer_r0 = { type = "float" required = false }
+				outer_r1 = { type = "float" required = false }
+				modes = { type = "array<RadialMode>" required = false }
+				categories = { type = "array<object>" required = false }
+				root = { type = "UiNode" required = false }
+			}
+		}
+		RadialMode = {
+			fields = {
+				id = { type = "string" required = true }
+				label = { type = "string" required = true }
+				icon = { type = "string" required = false }
+				accent = { type = "color" required = false }
+				dynamic = { type = "enum" values = ["none", "materials", "palette"] required = false }
+				items = { type = "array<RadialItem>" required = false }
+			}
+		}
+		RadialItem = {
+			fields = {
+				id = { type = "string" required = true }
+				label = { type = "string" required = true }
+				kind = { type = "enum" values = ["action", "brush", "entity", "material", "color", "studio", "cmd"] required = true }
+				action = { type = "string" required = false }
+				cmd = { type = "string" required = false }
+				icon = { type = "string" required = false }
+				preset = { type = "string" required = false }
+				mode = { type = "string" required = false }
+				preview = { type = "enum" values = ["box", "ramp", "stairs", "cylinder", "prism", "cone", "sphere", "arch", "calabi_yau", "surf", "portal", "light", "player", "bag", "bot", "device_cnc", "device_router", "device_fb05"] required = false }
+			}
+		}
+		UiNode = {
+			fields = {
+				type = { type = "enum" values = ["panel", "canvas", "row", "col", "flow", "scroll", "tabs", "label", "button", "slider", "select", "toggle", "input", "color", "texture", "spacer"] required = true }
+				id = { type = "string" required = false }
+				text = { type = "string" required = false }
+				prop = { type = "string" required = false }
+				action = { type = "string" required = false }
+				style = { type = "string" required = false }
+				align = { type = "string" required = false }
+				format = { type = "string" required = false }
+				label_width = { type = "int" required = false }
+				stretch = { type = "string" required = false }
+				placeholder = { type = "string" required = false }
+				anchor = { type = "string" required = false }
+				min = { type = "float" required = false }
+				max = { type = "float" required = false }
+				step = { type = "float" required = false }
+				options = { type = "array<string>" required = false }
+				size = { type = "vec2" required = false }
+				offset = { type = "vec2" required = false }
+				gap = { type = "int" required = false }
+				padding = { type = "int" required = false }
+				visible = { type = "bool" required = false }
+				children = { type = "array<UiNode>" required = false }
+			}
+		}
+	}
+}

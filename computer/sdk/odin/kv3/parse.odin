@@ -1,0 +1,23 @@
+package kv3_view
+
+// Local fb_arena_t. The tree borrows storage until the next parse.
+@(private)
+Arena :: struct {
+    base: [^]u8,
+    capacity, used: u32,
+    overflow: b32,
+}
+
+foreign import codec "footbag.o"
+@(private, default_calling_convention="c")
+foreign codec {
+    fb_kv3_parse :: proc(source: [^]u8, n: u32, arena: ^Arena, diagnostic: rawptr) -> ^Value ---
+}
+
+parse :: proc(source: string, storage: []u8) -> ^Value {
+    if len(source) == 0 || u64(len(source)) > 0xffffffff || u64(len(storage)) > 0xffffffff { return nil }
+    skip := (16-int(uintptr(raw_data(storage)) & 15)) & 15
+    if skip >= len(storage) { return nil }
+    a := Arena{base=raw_data(storage[skip:]), capacity=u32(len(storage)-skip)}
+    return fb_kv3_parse(raw_data(source), u32(len(source)), &a, nil)
+}

@@ -1,0 +1,48 @@
+// fbag format:schema version:1
+{
+	format = "fproj"
+	version = 1
+	root = "ProjectDoc"
+	types = {
+		ProjectDoc = {
+			fields = {
+				id = { type = "string" required = false }
+				name = { type = "string" required = true }
+				version = { type = "string" required = false }
+				data_dir = { type = "string" required = false }
+				default_map = { type = "string" required = false }
+				default_mode = { type = "string" required = false }
+				tick_hz = { type = "int" min = 30 max = 240 required = false }
+				modules = { type = "array<string>" required = false }
+				render = { type = "object" required = false }
+				physics = { type = "object" required = false }
+				physics_layers = { type = "object" required = false }
+				nav_collision_layers = { type = "array<string>" required = false }
+				maps_dir = { type = "string" required = false }
+				materials_dir = { type = "string" required = false }
+				entities_dir = { type = "string" required = false }
+				generators_dir = { type = "string" required = false }
+				schemas_dir = { type = "string" required = false }
+				player_profile = { type = "string" required = false }
+				palette = { type = "string" required = false }
+				default_sky = { type = "object" required = false }
+				material_defaults = { type = "MaterialDefaults" required = false }
+				export = { type = "ExportConfig" required = false }
+			}
+		}
+		MaterialDefaults = {
+			fields = {
+				uv_scale = { type = "float" min = 0.01 required = false }
+				triplanar = { type = "bool" required = false }
+			}
+		}
+		ExportConfig = {
+			fields = {
+				dir = { type = "string" required = false }
+				format = { type = "enum" values = ["tscn", "glb"] required = false }
+				merge_by_material = { type = "bool" required = false }
+				auto_on_save = { type = "bool" required = false }
+			}
+		}
+	}
+}

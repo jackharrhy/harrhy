@@ -1,0 +1,80 @@
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { crc32 } from "node:zlib";
+import { resolve } from "node:path";
+import { defineConfig } from "vite";
+import { serve } from "./scripts/serve.ts";
+
+const files = readFileSync("files.tsv", "utf8")
+  .trim()
+  .split("\n")
+  .map((row) => row.split("\t")[0]);
+const scripts = files.filter((name) => name.endsWith(".js"));
+const entries = Object.fromEntries(
+  scripts.map((file) => [file.slice(0, -3), resolve("src", file.slice(0, -3) + ".ts")]),
+);
+
+const cartridge = readFileSync("apps/displays.wasm");
+export default defineConfig({
+  define: {
+    __DISPLAY_CART__: JSON.stringify({
+      id: "displays",
+      cart_path: "apps/displays.wasm",
+      cart_sha256: createHash("sha256").update(cartridge).digest("hex"),
+      cart_crc32: crc32(cartridge),
+      cart_bytes: cartridge.length,
+    }),
+  },
+  base: "./",
+  resolve: { alias: { "/gallery.js": resolve("src/gallery.ts") } },
+  publicDir: false,
+  build: {
+    target: "es2023",
+    modulePreload: false,
+    rolldownOptions: {
+      // The offscreen entry is staged only for Stitch-link, outside the browser manifest.
+      input: {
+        ...entries,
+        headless: resolve("src/headless.ts"),
+        index: resolve("index.html"),
+      },
+      preserveEntrySignatures: "strict",
+      output: {
+        preserveModules: true,
+        preserveModulesRoot: "src",
+        entryFileNames: "[name].js",
+        chunkFileNames: "[name].js",
+      },
+    },
+  },
+  plugins: [
+    {
+      name: "computer-host",
+      writeBundle(_, bundle) {
+        const expected = [...scripts, "index.html", "headless.js"].sort();
+        const actual = Object.keys(bundle).sort();
+        if (actual.join() !== expected.join()) {
+          this.error("Browser assets disagree with files.tsv. Emitted " + actual.join(", "));
+        }
+      },
+      configureServer(server) {
+        const shaders = serve("../../core/shaders/gen");
+        const game = process.env.COMPUTER_WEB_BUNDLE;
+        const media = game && serve(resolve(game));
+        server.middlewares.use((req, res, next) => {
+          const path = req.url?.split("?")[0] ?? "";
+          if (path.endsWith(".wgsl") && files.includes(path.slice(1))) return shaders(req, res, next);
+          if (path === "/apps/displays.wasm") return next();
+          if (
+            media &&
+            /^\/(boot\.json|game\.(index|patch|wasm|pack)|[\da-f]{64}\.fbrom|apps\/[\w.-]+|[\w-]+\.fgs1)$/.test(
+              path,
+            )
+          )
+            return media(req, res, next);
+          next();
+        });
+      },
+    },
+  ],
+});

@@ -1,0 +1,110 @@
+fn splat2(v: f32) -> f32x2 { return { v, v }; }
+fn splat3(v: f32) -> f32x3 { return { v, v, v }; }
+fn mix3(a: f32x3, b: f32x3, t: f32) -> f32x3 { return std::mix(a, b, splat3(t)); }
+fn hash(p: f32x2) -> f32 {
+    let a = std::fract(p.xyx*f32x3 { 0.1031, 0.11369, 0.13787 });
+    a += splat3(std::dot(a, a.yzx+splat3(19.19)));
+    return std::fract((a.x+a.y)*a.z);
+}
+fn noise(p: f32x2) -> f32 {
+    let i = std::floor(p);
+    let x = std::fract(p);
+    let f = x*x*(splat2(3)-2.0*x);
+    return std::mix(std::mix(hash(i), hash(i+f32x2 { 1, 0 }), f.x), std::mix(hash(i+f32x2 { 0, 1 }), hash(i+splat2(1)), f.x), f.y);
+}
+
+fn bytes(x: u32) -> f32x3 {
+    return f32x3 { (x&255) as f32, ((x>>8)&255) as f32, ((x>>16)&255) as f32 }/255.0;
+}
+
+fn surfaceLight(color: f32x4, normal: f32x3) -> f32x3 {
+    let light = std::pow(color.xyz,splat3(2.2))/std::max(color.w,0.004);
+    let sun = bytes(normal.z as u32);
+    return light*(splat3(1.0)-sun*(1.0-normal.y));
+}
+
+fn tile(cell: f32x2, q: f32x2) -> f32x2 {
+    return (cell*130.0+1.0+std::fract(q)*128.0)/f32x2 { 260,390 };
+}
+
+// Extinction weakens above the boundary layer. Add airlight after lighting.
+fn air(rgb: f32x3, d: f32, height: f32) -> f32x3 {
+    let density = 0.00105/(1.0+0.009*std::max(height,0.0));
+    let haze = 1.0-std::pow(2.7182818,-std::max(d-15.0,0.0)*density);
+    return mix3(rgb,f32x3 { 0.32,0.43,0.53 },haze);
+}
+
+// A point along the eye ray is lit only when it sees both the sun
+// through the canopy and an opening in the advected cloud deck.
+fn visibility(map: [sampled; 2]f32, cloud: [sampled; 2]f32, q: f32x3, drift: f32x2) -> f32 {
+    let xy = q.xy/512.0;
+    let depth = map.sample(xy*f32x2 { 1,-1 }+splat2(0.5),std::Level { 0 }).xy;
+    let gap = (depth.x+depth.y/255.0-0.5)*2048.0+q.z;
+    let border = std::smoothstep(0.44,0.5,std::max(std::abs(xy.x),std::abs(xy.y)));
+    let clear = std::max(border,std::smoothstep(-1.5,-0.1,gap));
+    return clear*cloud.sample(std::fract(xy*0.5+drift),std::Level { 0 }).x;
+}
+
+fn sunlight(map: [sampled; 2]f32, cloud: [sampled; 2]f32, data: &storage [array; _]u32, pixel: f32x2, eye: f32x3, ray: f32x3, distance: f32, rgb: f32x3, surface: f32) -> f32x3 {
+    let z = arg4(data,2);
+    let result = rgb;
+    thread if z.w > 0.0 {
+        let x = arg4(data,0);
+        let y = arg4(data,1);
+        let centre = arg4(data,3).xyz;
+        let e = eye-centre;
+        let a = f32x3 { std::dot(e,x.xyz),std::dot(e,y.xyz),std::dot(e,z.xyz) };
+        let b = f32x3 { std::dot(ray,x.xyz),std::dot(ray,y.xyz),std::dot(ray,z.xyz) };
+        let drift = f32x2 { x.w,y.w }+f32x2 { std::dot(centre,x.xyz),std::dot(centre,y.xyz) }/1024.0;
+        // The sky and the ray integral meet on the same horizontal deck.
+        let deck = std::max(0.0,240.0-eye.y)/std::max(0.001,ray.y);
+        let reach = std::min(distance,std::min(360.0,deck));
+        let step = b*reach;
+        // Resolve the denser ground haze separately so a canopy a few
+        // metres away can break up a shaft even against a distant sky.
+        let close = b*std::min(42.0,reach);
+        // Interleaved gradient noise offsets the strata by less than half a
+        // step. A fixed screen pattern avoids temporal crawling at rest.
+        let jitter = std::fract(52.9829189*std::fract(std::dot(std::floor(pixel),f32x2 { 0.06711056,0.00583715 })))-0.5;
+        let lowStart = a+close*(0.18*jitter);
+        let highStart = a+step*(0.134*jitter);
+        let low = visibility(map,cloud,lowStart+close*0.095,drift)
+                 + visibility(map,cloud,lowStart+close*0.22,drift)
+                 + visibility(map,cloud,lowStart+close*0.41,drift)
+                 + visibility(map,cloud,lowStart+close*0.65,drift)
+                 + visibility(map,cloud,lowStart+close*0.88,drift);
+        let beam = visibility(map,cloud,highStart+step*0.12,drift)
+                 + visibility(map,cloud,highStart+step*0.254,drift)
+                 + visibility(map,cloud,highStart+step*0.396,drift)
+                 + visibility(map,cloud,highStart+step*0.535,drift)
+                 + visibility(map,cloud,highStart+step*0.6881,drift)
+                 + visibility(map,cloud,highStart+step*0.8076,drift)
+                 + visibility(map,cloud,highStart+step*0.9342,drift);
+        let facing = std::pow(std::saturate(b.z),9.0);
+        let mist = (0.018+0.34*facing)*(1.0-std::exp(-reach*0.045))*low/5.0;
+        let haze = (0.032+0.33*facing)*(1.0-std::exp(-reach*0.004))*beam/7.0;
+        let receiver = a+b*distance;
+        let direct = visibility(map,cloud,receiver,drift);
+        thread if surface > 0.0 && distance < 150.0 {
+            // Filter visibility after comparison. Averaging depths would
+            // invent solid geometry between branches and the ground.
+            let dx = f32x3 { 0.21,0.08,0 };
+            let dy = f32x3 { -0.08,0.21,0 };
+            direct = (direct+visibility(map,cloud,receiver+dx,drift)+visibility(map,cloud,receiver-dx,drift)
+                      +visibility(map,cloud,receiver+dy,drift)+visibility(map,cloud,receiver-dy,drift))*0.2;
+        }
+        let shade = surface*(1.0-direct)*(1.0-std::smoothstep(450.0,1500.0,distance));
+        let radiance = rgb;
+        thread if surface == 0.0 {
+            let uv = (a.xy+b.xy*deck)/1024.0+drift;
+            let weather = cloud.sample(std::fract(uv),std::Level { 0 }).xy;
+            let opening = weather.x;
+            let cover = (1.0-opening)*std::smoothstep(0.16,0.49,ray.y);
+            let lining = f32x3 { 0.36,0.42,0.52 }+f32x3 { 0.57,0.46,0.32 }*facing*(1.0-std::smoothstep(0.44,0.65,weather.y));
+            radiance = mix3(rgb,lining,cover*0.37);
+            radiance += f32x3 { 1.0,0.87,0.66 }*opening*std::pow(std::saturate(b.z),180.0)*0.85;
+        }
+        result = radiance*(splat3(1.0)-shade*f32x3 { 0.43,0.36,0.26 })+f32x3 { 1,0.86,0.62 }*(mist+haze);
+    }
+    return result;
+}

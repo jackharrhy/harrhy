@@ -1,0 +1,27 @@
+// fbag format:schema version:1
+{
+	format = "fcart"
+	version = 1
+	root = "CartridgeDoc"
+	types = {
+		CartridgeDoc = {
+			fields = {
+				id = { type = "string" required = true }
+				kind = { type = "enum" values = ["cnc_fw", "rail_fw", "fjob", "board_rom"] required = true }
+				label = { type = "string" required = true }
+				color = { type = "color" required = true }
+				finish = { type = "string" required = false }
+				scale = { type = "float" required = false }
+				part_path = { type = "string" required = false }
+				gcode_path = { type = "string" required = false }
+				cusp_mm = { type = "float" required = false }
+				arc_allowance_mm = { type = "float" required = false }
+				square_steps = { type = "bool" required = false }
+				laser_etch = { type = "bool" required = false }
+				stock_mm = { type = "vec3" required = false }
+				board_preset = { type = "string" required = false }
+				rom_builtin = { type = "string" required = false }
+			}
+		}
+	}
+}

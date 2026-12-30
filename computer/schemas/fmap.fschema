@@ -1,0 +1,204 @@
+// fbag format:schema version:1
+{
+	format = "fmap"
+	version = 1
+	root = "MapDoc"
+	types = {
+		MapDoc = {
+			fields = {
+				world = { type = "WorldInfo" required = true }
+				brushes = { type = "array<Brush>" required = true }
+				wires = { type = "array<MapWire>" required = false }
+				generators = { type = "object" required = false }
+				entity_defs = { type = "object" required = false }
+			}
+		}
+		WorldInfo = {
+			fields = {
+				display_name = { type = "string" required = false }
+				default_mode = { type = "string" required = false }
+				sky_map = { type = "string" required = false }
+				sky_scale = { type = "float" min = 1.0 required = false }
+				sky = { type = "object" required = false }
+				enclosed = { type = "bool" required = false }
+				luxel = { type = "float" min = 0.01 required = false }
+				bounds = { type = "object" required = false }
+				tags = { type = "array<string>" required = false }
+				area_palette = { type = "string" required = false }
+				music = { type = "string" required = false }
+				bake_navmesh = { type = "bool" required = false }
+				navmesh = { type = "object" required = false }
+				rank_times = { type = "object" required = false }
+			}
+		}
+		Brush = {
+			fields = {
+				id = { type = "int" required = true }
+				kind = { type = "enum" values = ["box", "ramp", "stairs", "cylinder", "prism", "cone", "sphere", "arch", "calabi_yau", "text", "gen", "path", "ent", "device", "print", "terrain", "ribbon", "scatter", "convex", "csg_mesh", "surf_curve", "portal", "spawn", "light", "trigger", "decal", "model"] required = true }
+				csg = { type = "enum" values = ["add", "sub"] required = false }
+				csg_scope = { type = "string" required = false }
+				group = { type = "string" required = false }
+				move_with = { type = "int" required = false }
+				csg_targets = { type = "array<any>" required = false }
+				solid = { type = "bool" required = false }
+				emission = { type = "float" required = false }
+				luxel = { type = "float" min = 0.01 required = false }
+				interior = { type = "bool" required = false }
+				model = { type = "string" required = false }
+				scale = { type = "any" required = false }
+				skin = { type = "int" required = false }
+				normal = { type = "vec3" required = false }
+				decal_order = { type = "int" required = false }
+				uv_rect = { type = "array<float>" required = false }
+				generator = { type = "string" required = false }
+				anchor = { type = "vec3" required = false }
+				entity_def = { type = "string" required = false }
+				device = { type = "string" required = false }
+				initial_switches = { type = "int" min = 0 required = false }
+				vacant = { type = "array<string>" required = false }
+				removable = { type = "array<string>" required = false }
+				job_cart = { type = "string" required = false }
+				print = { type = "string" required = false }
+				finish = { type = "string" required = false }
+				physics = { type = "enum" values = ["none", "static", "kinematic", "dynamic"] required = false }
+				gizmo = { type = "enum" values = ["point", "box", "path"] required = false }
+				path_id = { type = "string" required = false }
+				closed = { type = "bool" required = false }
+				smooth = { type = "bool" required = false }
+				smooth_angle = { type = "float" min = 0.0 max = 180.0 required = false }
+				script = { type = "string" required = false }
+				brushes = { type = "array<any>" required = false }
+				params = { type = "object" required = false }
+				mat = { type = "string" required = false }
+				uv_mode = { type = "enum" values = ["world", "local", "fit"] required = false }
+				uv_scale = { type = "float" min = 0.01 required = false }
+				uv_offset = { type = "vec2" required = false }
+				uv_rot = { type = "float" required = false }
+				faces = { type = "object" required = false }
+				vpaint = { type = "array<object>" required = false }
+				sound = { type = "object" required = false }
+				actuator = { type = "BrushActuator" required = false }
+				min = { type = "vec3" required = false }
+				max = { type = "vec3" required = false }
+				dir = { type = "any" required = false }
+				rot = { type = "vec3" required = false }
+				steps = { type = "int" min = 2 max = 64 required = false }
+				thickness = { type = "float" min = 0.01 required = false }
+				font = { type = "string" required = false }
+				widths = { type = "array<float>" required = false }
+				verts = { type = "array<vec3>" required = false }
+				indices = { type = "array<int>" required = false }
+				pts = { type = "array<vec3>" required = false }
+				profile = { type = "string" required = false }
+				width = { type = "float" required = false }
+				height = { type = "float" required = false }
+				angle = { type = "float" required = false }
+				order = { type = "int" min = 2 max = 6 required = false }
+				segs = { type = "int" required = false }
+				role = { type = "string" required = false }
+				tags = { type = "array<string>" required = false }
+				target_game = { type = "string" required = false }
+				target_map = { type = "string" required = false }
+				target_mode = { type = "string" required = false }
+				target_role = { type = "string" required = false }
+				dest_pos = { type = "vec3" required = false }
+				dest_yaw = { type = "float" required = false }
+				keep_velocity = { type = "bool" required = false }
+				airflow = { type = "vec3" required = false }
+				min_exit_speed = { type = "float" required = false }
+				label = { type = "string" required = false }
+				color = { type = "color" required = false }
+				energy = { type = "float" required = false }
+				range = { type = "float" required = false }
+				light_type = { type = "enum" values = ["omni", "spot", "directional"] required = false }
+				spot_angle = { type = "float" min = 1.0 max = 179.0 required = false }
+				attenuation = { type = "float" min = 0.01 required = false }
+				shadows = { type = "bool" required = false }
+				volume_db = { type = "float" required = false }
+				pos = { type = "vec3" required = false }
+				size = { type = "any" required = false }
+				yaw = { type = "float" required = false }
+				pitch = { type = "float" required = false }
+				cols = { type = "int" required = false }
+				rows = { type = "int" required = false }
+				style = { type = "enum" values = ["spruce", "pillar", "boulder", "shrub", "bush", "outcrop", "tussock", "heath"] required = false }
+				weathering = { type = "float" min = 0.0 max = 1.0 required = false }
+				yaw_spread = { type = "float" min = 0.0 max = 180.0 required = false }
+				min_slope = { type = "float" min = 0.0 max = 90.0 required = false }
+				max_slope = { type = "float" min = 0.0 max = 90.0 required = false }
+				min_y = { type = "float" required = false }
+				max_y = { type = "float" required = false }
+				cluster_scale = { type = "float" min = 0.0 required = false }
+				cluster_threshold = { type = "float" min = 0.0 max = 1.0 required = false }
+				avoid_box_min = { type = "vec3" required = false }
+				avoid_box_max = { type = "vec3" required = false }
+				paper = { type = "enum" values = ["bond", "vellum", "fanfold", "aluminum", "pcb_dark"] required = false }
+				medium = { type = "enum" values = ["pen_plotter", "dot_matrix", "etched_plate"] required = false }
+				accent = { type = "enum" values = ["ink", "teal", "blue", "crimson", "muted", "orange"] required = false }
+				double_sided = { type = "bool" required = false }
+				text = { type = "string" required = false }
+				cell_size = { type = "float" min = 0.1 required = false }
+				seed = { type = "int" required = false }
+				amplitude = { type = "float" required = false }
+				frequency = { type = "float" required = false }
+				octaves = { type = "int" min = 1 max = 16 required = false }
+				base_y = { type = "float" required = false }
+				skirt_size = { type = "float" min = 0.0 required = false }
+				skirt_mat = { type = "string" required = false }
+				heightmap = { type = "string" required = false }
+				erosion = { type = "object" required = false }
+				pads = { type = "array<any>" required = false }
+				sculpts = { type = "array<any>" required = false }
+				flatten_paths = { type = "array<any>" required = false }
+				shoulder_width = { type = "float" min = 0.0 required = false }
+				shoulder_mat = { type = "string" required = false }
+				dash_mat = { type = "string" required = false }
+				dash_length = { type = "float" min = 0.0 required = false }
+				dash_gap = { type = "float" min = 0.0 required = false }
+				dash_width = { type = "float" min = 0.0 required = false }
+				drape_terrain = { type = "bool" required = false }
+				y_offset = { type = "float" required = false }
+				portal_ends = { type = "bool" required = false }
+				count = { type = "int" min = 0 required = false }
+				density = { type = "float" min = 0.0 required = false }
+				min_scale = { type = "float" min = 0.01 required = false }
+				max_scale = { type = "float" min = 0.01 required = false }
+				snap_terrain = { type = "bool" required = false }
+				avoid_paths = { type = "array<any>" required = false }
+				avoid_radius = { type = "float" min = 0.0 required = false }
+				trunk_mat = { type = "string" required = false }
+			}
+		}
+		BrushActuator = {
+			fields = {
+				kind = { type = "enum" values = ["door_slide", "light_relay", "servo_bus", "lift_car", "lift_gate"] required = true }
+				group = { type = "string" required = false }
+				floor = { type = "int" min = 1 max = 9 required = false }
+				axis = { type = "vec3" required = false }
+				speed = { type = "float" min = 0.05 required = false }
+				approach_distance = { type = "float" min = 0.0 required = false }
+                approach_side = { type = "enum" values = ["both", "+x", "-x", "+z", "-z"] required = false }
+				off_energy = { type = "float" min = 0.0 required = false }
+				on_energy = { type = "float" min = 0.0 required = false }
+				terminal_pos = { type = "vec3" required = false }
+				terminal_normal = { type = "vec3" required = false }
+				label = { type = "string" required = false }
+			}
+		}
+		MapWire = {
+			fields = {
+				id = { type = "string" required = true }
+				from_brush = { type = "int" required = true }
+				from_port = { type = "string" required = true }
+				to_brush = { type = "int" required = true }
+				to_port = { type = "string" required = true }
+				mode = { type = "enum" values = ["gpio", "bus"] required = true }
+				style = { type = "enum" values = ["conduit", "cord"] required = true }
+				sleeve = { type = "enum" values = ["orange", "teal", "yellow", "red", "black"] required = false }
+				waypoints = { type = "array<vec3>" required = false }
+				color = { type = "color" required = false }
+				initially_plugged = { type = "bool" required = false }
+			}
+		}
+	}
+}

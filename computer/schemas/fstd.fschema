@@ -1,0 +1,139 @@
+// fbag format:schema version:1
+{
+	format = "fstd"
+	version = 1
+	root = "StandardDoc"
+	types = {
+		StdStatus = { enum = ["draft", "review", "active", "frozen", "deprecated"] }
+		AbiScalar = { enum = ["u8", "u16", "u32", "usize"] }
+		BusNamespace = { enum = ["global", "fb_crt", "fb_dac", "fb_rom", "fb_pad", "fb_kbd", "fb_nic", "fb_w32", "fb_jtag", "fb_plot", "fb_wire", "fb_flash", "fb_gpu"] }
+		PinDir = { enum = ["in", "out", "bidir"] }
+		PinAbiRepr = { enum = ["index", "mask"] }
+		PortAlloc = { enum = ["fixed", "dynamic"] }
+		WireScalar = { enum = ["u8", "i8", "u16_le", "i16_le", "u32_le", "i32_le", "bytes", "ascii", "pad"] }
+
+		StandardDoc = {
+			fields = {
+				id = { type = "string" required = true }
+				code = { type = "string" required = true }
+				title = { type = "string" required = true }
+				subtitle = { type = "string" required = false }
+				layer = { type = "int" min = 0 max = 7 required = true }
+				status = { type = "StdStatus" required = true }
+				revision = { type = "int" min = 1 required = true }
+				depends_on = { type = "array<ref<std>>" required = false }
+				c_header = { type = "string" required = false }
+				summary = { type = "string" required = true }
+				exports_required = { type = "array<string>" required = false }
+				constants = { type = "array<ConstDef>" required = false }
+				opcodes = { type = "array<OpcodeDef>" required = false }
+				pins = { type = "array<PinDef>" required = false }
+				ports = { type = "array<PortDef>" required = false }
+				packets = { type = "array<PacketDef>" required = false }
+				diagrams = { type = "array<DiagramSpec>" required = false }
+				sections = { type = "array<DocSection>" required = false }
+			}
+		}
+
+		DocSection = {
+			fields = {
+				id = { type = "string" required = true }
+				heading = { type = "string" required = true }
+				body = { type = "string" required = true }
+			}
+		}
+
+		ConstDef = {
+			fields = {
+				name = { type = "string" required = true }
+				ty = { type = "AbiScalar" required = true }
+				value = { type = "int" min = 0 required = true }
+				hex = { type = "bool" required = false }
+				unit = { type = "string" required = false }
+				doc = { type = "string" required = false }
+			}
+		}
+
+		OpcodeDef = {
+			fields = {
+				namespace = { type = "BusNamespace" required = true }
+				code = { type = "int" min = 0 max = 255 required = true }
+				name = { type = "string" required = true }
+				abi_symbol = { type = "string" required = false }
+				req_packet = { type = "string" required = false }
+				rep_packet = { type = "string" required = false }
+				doc = { type = "string" required = true }
+			}
+		}
+
+		PinDef = {
+			fields = {
+				chip_class = { type = "string" required = true }
+				bit = { type = "int" min = 0 max = 31 required = true }
+				dir = { type = "PinDir" required = true }
+				name = { type = "string" required = true }
+				abi_symbol = { type = "string" required = false }
+				abi_repr = { type = "PinAbiRepr" required = false }
+				active_low = { type = "bool" required = false }
+				doc = { type = "string" required = true }
+			}
+		}
+
+		PortDef = {
+			fields = {
+				chip_class = { type = "string" required = true }
+				port = { type = "int" min = 0 max = 15 required = true }
+				alloc = { type = "PortAlloc" required = true }
+				name = { type = "string" required = true }
+				abi_symbol = { type = "string" required = false }
+				doc = { type = "string" required = true }
+			}
+		}
+
+		PacketDef = {
+			fields = {
+				id = { type = "string" required = true }
+				title = { type = "string" required = true }
+				wire_bytes = { type = "int" min = 1 required = false }
+				variable_tail = { type = "bool" required = false }
+				abi_size_symbol = { type = "string" required = false }
+				fields = { type = "array<PacketField>" required = true }
+			}
+		}
+
+		PacketField = {
+			fields = {
+				name = { type = "string" required = true }
+				ty = { type = "WireScalar" required = true }
+				offset = { type = "int" min = 0 required = true }
+				size = { type = "int" min = 0 required = true }
+				const_val = { type = "int" required = false }
+				doc = { type = "string" required = false }
+			}
+		}
+
+		DiagramSpec = {
+			tag = "kind"
+			variants = {
+				part_ortho = {
+					id = { type = "string" required = true }
+					title = { type = "string" required = true }
+					part = { type = "ref<part>" required = true }
+				}
+				board_pcb = {
+					id = { type = "string" required = true }
+					title = { type = "string" required = true }
+					board = { type = "ref<board>" required = true }
+				}
+				packet_layout = {
+					id = { type = "string" required = true }
+					packet = { type = "string" required = true }
+				}
+				layer_dag = {
+					id = { type = "string" required = true }
+					title = { type = "string" required = false }
+				}
+			}
+		}
+	}
+}

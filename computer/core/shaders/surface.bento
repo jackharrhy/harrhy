@@ -1,0 +1,138 @@
+// Linear RGB. Direct energy is measured on a white surface at normal incidence.
+fn surfaceGrey(x: f32) -> f32x3 { return { x,x,x }; }
+fn surfaceMix(a: f32x3,b: f32x3,t: f32) -> f32x3 { return std::mix(a,b,surfaceGrey(t)); }
+fn fifth(x: f32) -> f32 {
+    let t = 1.0 - std::saturate(x);
+    return t*t*t*t*t;
+}
+
+// Geometric Specular AA (Tokuyoshi / Source 2): widen GGX roughness across
+// high-curvature silhouette edges to stop grazing specular fireflies.
+fn specularRoughness(rough: f32, variance: f32) -> f32 {
+    return std::sqrt(std::clamp(rough * rough + std::min(0.18, variance * 0.25), 0.0064, 1.0));
+}
+
+// Single-light Burley diffuse + Schlick-GGX specular evaluation.
+fn surfaceDirectBRDF(v: f32x3, l: f32x3, n: f32x3, base: f32x3, rough: f32, metal: f32, spec: f32, direct: f32x3) -> f32x3 {
+    let nl = std::saturate(std::dot(n, l));
+    thread if nl <= 0.0 || std::dot(direct, direct) <= 0.0 { return surfaceGrey(0.0); }
+    let nv = std::max(std::dot(n, v), 0.0001);
+    let diffuse = base * (1.0 - metal);
+    let f0 = surfaceMix(surfaceGrey(0.16 * spec * spec), base, metal);
+    let halfDir = (v + l) * (1.0 / std::sqrt(std::max(std::dot(v + l, v + l), 1e-8)));
+    let lh = std::saturate(std::dot(l, halfDir));
+    let edge = 2.0 * lh * lh * rough - 0.5;
+    let burley = (1.0 + edge * fifth(nv)) * (1.0 + edge * fifth(nl));
+    let a = rough * rough;
+    let nh = std::saturate(std::dot(n, halfDir));
+    let t = std::cross(n, halfDir);
+    let k = a / std::max(std::dot(t, t) + nh * nh * a * a, 1e-8);
+    let visibility = 0.5 / std::max(std::mix(2.0 * nl * nv, nl + nv, a), 1e-6);
+    let f90 = std::clamp(std::dot(f0, surfaceGrey(16.5)), metal, 1.0);
+    let fresnel = surfaceMix(f0, surfaceGrey(f90), fifth(lh));
+    return (direct * nl) * (diffuse * burley + fresnel * (visibility * k * k));
+}
+
+// Specular-only GGX term (for lightmapped surfaces whose diffuse is already in AHD charts).
+fn surfaceDirectSpec(v: f32x3, l: f32x3, n: f32x3, base: f32x3, rough: f32, metal: f32, spec: f32, direct: f32x3) -> f32x3 {
+    let nl = std::saturate(std::dot(n, l));
+    thread if nl <= 0.0 || std::dot(direct, direct) <= 0.0 { return surfaceGrey(0.0); }
+    let nv = std::max(std::dot(n, v), 0.0001);
+    let f0 = surfaceMix(surfaceGrey(0.16 * spec * spec), base, metal);
+    let halfDir = (v + l) * (1.0 / std::sqrt(std::max(std::dot(v + l, v + l), 1e-8)));
+    let lh = std::saturate(std::dot(l, halfDir));
+    let a = rough * rough;
+    let nh = std::saturate(std::dot(n, halfDir));
+    let t = std::cross(n, halfDir);
+    let k = a / std::max(std::dot(t, t) + nh * nh * a * a, 1e-8);
+    let visibility = 0.5 / std::max(std::mix(2.0 * nl * nv, nl + nv, a), 1e-6);
+    let f90 = std::clamp(std::dot(f0, surfaceGrey(16.5)), metal, 1.0);
+    let fresnel = surfaceMix(f0, surfaceGrey(f90), fifth(lh));
+    return (direct * nl) * (fresnel * (visibility * k * k));
+}
+
+// Unified single-pass direct BRDF supporting separate diffuse (l) and
+// specular representative-point (specDir) directions for linear tube lights.
+fn surfaceDirectSplit(v: f32x3, l: f32x3, specDir: f32x3, n: f32x3, base: f32x3, rough: f32, metal: f32, spec: f32, direct: f32x3, specOnly: b32) -> f32x3 {
+    let nv = std::max(std::dot(n, v), 0.0001);
+    let out = surfaceGrey(0.0);
+    let nl = std::saturate(std::dot(n, l));
+    thread if !specOnly && nl > 0.0 {
+        let hD = (v + l) * (1.0 / std::sqrt(std::max(std::dot(v + l, v + l), 1e-8)));
+        let lhD = std::saturate(std::dot(l, hD));
+        let edge = 2.0 * lhD * lhD * rough - 0.5;
+        let burley = (1.0 + edge * fifth(nv)) * (1.0 + edge * fifth(nl));
+        out += (direct * nl) * (base * (1.0 - metal) * burley);
+    }
+    let nlS = std::saturate(std::dot(n, specDir));
+    thread if nlS > 0.0 {
+        let f0 = surfaceMix(surfaceGrey(0.16 * spec * spec), base, metal);
+        let hS = (v + specDir) * (1.0 / std::sqrt(std::max(std::dot(v + specDir, v + specDir), 1e-8)));
+        let lhS = std::saturate(std::dot(specDir, hS));
+        let a = rough * rough;
+        let nh = std::saturate(std::dot(n, hS));
+        let t = std::cross(n, hS);
+        let k = a / std::max(std::dot(t, t) + nh * nh * a * a, 1e-8);
+        let visibility = 0.5 / std::max(std::mix(2.0 * nlS * nv, nlS + nv, a), 1e-6);
+        let f90 = std::clamp(std::dot(f0, surfaceGrey(16.5)), metal, 1.0);
+        let fresnel = surfaceMix(f0, surfaceGrey(f90), fifth(lhS));
+        out += (direct * nlS) * (fresnel * (visibility * k * k));
+    }
+    return out;
+}
+
+// Burley diffuse and Schlick GGX as in the reference forward light loop.
+// The sky energy here is the intensity on a white Lambertian surface at
+// normal incidence, so the shared 1/pi factor cancels.
+fn surfaceLight(v: f32x3, l: f32x3, indirect: f32x3, direct: f32x3, n: f32x3, base: f32x3, rough: f32, metal: f32, spec: f32) -> f32x3 {
+    let diffuse = base * (1.0 - metal);
+    // Baked irradiance has no reflection direction. Applying view Fresnel
+    // here puts a white rim on every wall, even with spec set to zero.
+    // Metals have no diffuse term, so retain a tinted probe approximation.
+    let ambient = indirect * (diffuse + base * (metal * (1.0 - 0.5 * rough)));
+    return ambient + surfaceDirectBRDF(v, l, n, base, rough, metal, spec, direct);
+}
+
+
+// Return the number of base layers and the last available mip level.
+// A legacy sheet has no tail and uses its original wrap rows.
+fn surfaceLayout(extent: f32x2) -> f32x2 {
+    let last = std::floor(std::log2(extent.x)+0.5);
+    let pitch = extent.x+2.0;
+    let count = std::floor((extent.y-5.0)/(pitch+extent.x*0.5+2.0*last));
+    let valid = extent.x >= 16.0 && count*(pitch+extent.x*0.5+2.0*last) == extent.y-5.0;
+    return valid ? f32x2 {count,last} : f32x2 {(extent.y-5.0)/pitch,0.0};
+}
+fn surfaceUV(uv: f32x2, extent: f32x2, layoutInfo: f32x2, layerId: f32, level: f32) -> f32x2 {
+    let side = extent.x;
+    let pitch = side+2.0;
+    let base = f32x2 {uv.x,(6.0+pitch*layerId+std::fract(uv.y)*side)/extent.y};
+    let n = side / ((1 << (level as u32)) as f32);
+    let top = 6.0+pitch*layoutInfo.x+layerId*(side*0.5+2.0*layoutInfo.y);
+    let origin = level > 1.0 ? f32x2 {side*0.5+3.0,top+side*0.5-2.0*n+2.0*(level-2.0)} : f32x2 {1.0,top};
+    return level == 0.0 ? base : (origin+std::fract(uv)*n)/extent;
+}
+fn surfaceSample(image: [sampled; 2]f32, uv: f32x2, extent: f32x2, layoutInfo: f32x2, layerId: f32, lod: f32) -> f32x4 {
+    let lo = std::floor(lod);
+    let a = image.sample(surfaceUV(uv,extent,layoutInfo,layerId,lo),std::Level { 0 });
+    let b = image.sample(surfaceUV(uv,extent,layoutInfo,layerId,std::min(lo+1.0,layoutInfo.y)),std::Level { 0 });
+    return std::mix(a,b,f32x4 { lod-lo, lod-lo, lod-lo, lod-lo });
+}
+fn surfaceSampleAniso(image: [sampled; 2]f32, uv: f32x2, du: f32x2, dv: f32x2, extent: f32x2, layoutInfo: f32x2, layerId: f32) -> f32x4 {
+    let lu = std::length(du);
+    let lv = std::length(dv);
+    let major = lu >= lv ? du : dv;
+    let lmax = std::max(lu, lv);
+    let lmin = std::max(std::min(lu, lv), 1e-8);
+    let aniso = std::clamp(lmax / lmin, 1.0, 4.0);
+    let lod = std::clamp(std::log2(std::max(1.0, (lmax / aniso) * extent.x)), 0.0, layoutInfo.y);
+    let taps: u32 = aniso <= 1.5 ? 1 : (aniso <= 2.5 ? 2 : 4);
+    let invN = 1.0 / (taps as f32);
+    let acc = f32x4 { 0.0, 0.0, 0.0, 0.0 };
+    thread for let i: u32 = 0; i < 4; i += 1 {
+        thread if i >= taps { break; }
+        let t = (((i as f32) + 0.5) * invN) - 0.5;
+        acc += surfaceSample(image, uv + major * t, extent, layoutInfo, layerId, lod);
+    }
+    return acc * invN;
+}

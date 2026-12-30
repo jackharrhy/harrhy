@@ -1,0 +1,60 @@
+// fbag format:schema version:1
+{
+	format = "frack"
+	version = 1
+	root = "RackDoc"
+	types = {
+		RackBusKind = {
+			enum = ["coax_tbus"]
+		}
+		CordMode = {
+			enum = ["connected", "noisy", "unplugged"]
+		}
+		RackDoc = {
+			fields = {
+				id = { type = "string" required = true }
+				name = { type = "string" required = true }
+				description = { type = "string" required = false }
+				boards = { type = "array<RackBoardSpec>" required = true }
+				buses = { type = "array<RackBusSpec>" required = false }
+				cords = { type = "array<CordSpec>" required = false }
+			}
+		}
+		RackBoardSpec = {
+			fields = {
+				id = { type = "string" required = true }
+				label = { type = "string" required = false }
+				board_preset = { type = "string" required = true }
+				pos_mm = { type = "vec2" required = true }
+				yaw_deg = { type = "float" required = false }
+				ip = { type = "string" required = false }
+				mask_color = { type = "color" required = false }
+				accent_color = { type = "color" required = false }
+			}
+		}
+		RackBusSpec = {
+			fields = {
+				id = { type = "string" required = true }
+				kind = { type = "RackBusKind" required = true }
+				label = { type = "string" required = false }
+				taps = { type = "int" min = 2 max = 16 required = false }
+				pos_mm = { type = "vec2" required = true }
+				size_mm = { type = "vec2" required = false }
+			}
+		}
+		CordSpec = {
+			fields = {
+				id = { type = "string" required = true }
+				label = { type = "string" required = false }
+				from_board = { type = "string" required = true }
+				from_jack = { type = "string" required = true }
+				to_board = { type = "string" required = false }
+				to_jack = { type = "string" required = false }
+				to_bus = { type = "string" required = false }
+				to_tap = { type = "int" min = 0 max = 15 required = false }
+				color = { type = "color" required = false }
+				slack = { type = "float" required = false }
+			}
+		}
+	}
+}

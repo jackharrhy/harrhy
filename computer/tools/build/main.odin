@@ -1,0 +1,138 @@
+// Run from the repository root. All intermediates belong to this invocation.
+package main
+
+import "core:fmt"
+import "core:mem/virtual"
+import "core:os"
+import "core:slice"
+import "core:strings"
+import "../../hosts/web"
+import "../../engine/project/games"
+import "../cart/wasm"
+
+Build :: struct {
+	root, out, work, project: string,
+	odin, cc, ar: string,
+	system, arch, triple: string,
+}
+
+env :: proc(key, fallback: string) -> string {
+	value := os.get_env(key, context.allocator)
+	return value if value != "" else fallback
+}
+
+path :: proc(parts: ..string) -> string {
+	return strings.join(parts, "/")
+}
+
+check :: proc(err: os.Error, name: string) {
+	if err != nil { fmt.eprintln(name, err); os.exit(1) }
+}
+
+mkdir :: proc(name: string) {
+	if err := os.make_directory_all(name); err != .Exist { check(err, name) }
+}
+
+read :: proc(name: string) -> []byte {
+	data, err := os.read_entire_file(name, context.allocator)
+	check(err, name)
+	return data
+}
+
+files :: proc(dir: string) -> []os.File_Info {
+	items, err := os.read_directory_by_path(dir, -1, context.allocator)
+	check(err, dir)
+	slice.sort_by(items, proc(a, b: os.File_Info) -> bool { return a.name < b.name })
+	return items
+}
+
+run :: proc(dir: string, args: []string) -> bool {
+	trace := env("COMPUTER_BUILD_TRACE", "") == "1"
+	if trace { fmt.eprintln(args) }
+	child, err := os.process_start({working_dir = dir, command = args, stdout = os.stdout, stderr = os.stderr})
+	check(err, args[0])
+	state, issue := os.process_wait(child)
+	check(issue, args[0])
+	ok := state.success && state.exit_code == 0
+	if !ok && !trace { fmt.eprintln("Command failed in", dir, args) }
+	return ok
+}
+
+target :: proc(b: ^Build, job: string) -> bool {
+	switch job {
+
+	case "firmware","web","native":
+		dest := b.out if job == "firmware" else b.work
+		if why := wasm.firmware(b.root,dest,wasm.clang(),wasm.linker()); why != "" { fmt.eprintln(why); return false }
+		if job == "firmware" { return true }
+		out := path(b.out,"play")
+		if job == "native" { out = path(b.work,"play") }
+		game, failure := games.read(b.project)
+        if failure != "" { fmt.eprintln(failure); return false }
+        bake := "bake.exe" if ODIN_OS == .Windows else "bake"
+        source := path(b.work,"cart")
+        if !run(b.root,[]string{path(b.root,"target/tools",bake),game.root,source,"--wasm"}) { return false }
+        id, why := web.publish(b.root,out,game.id,path(source,"target",fmt.aprintf("%s.wasm",game.id)),dest)
+		if why != "" { fmt.eprintln(why); return false }
+		if job == "native" { return native(b,out) }
+		fmt.println("Exported",id,"to",out)
+		return true
+	case "sdk": pack_sdk(b); return true
+	case "abi": return wire_constants(true)
+	case "bake":
+		if !wire_constants(false) { return false }
+		if !geometry(b) || !janet(b) || !core(b) || !image(b) || !shaders(b) { return false }
+		if !compile(b,"computer_program",[]string{path(b.root,"sdk/fe_posix.c")},[]string{"-O2"}) { return false }
+		// The Windows archives use the dynamic MSVC and Universal CRT.
+		search := "/NODEFAULTLIB:libucrt.lib /NODEFAULTLIB:libvcruntime.lib /NODEFAULTLIB:libcmt.lib ucrt.lib vcruntime.lib msvcrt.lib msvcprt.lib /LIBPATH:" if b.system == "windows" else "-fuse-ld=/usr/bin/ld -L" if b.system == "darwin" else "-L"
+		exe := "bake.exe" if b.system == "windows" else "bake"
+		return run(b.root,[]string{b.odin,"build","tools/bake",env("COMPUTER_OPT","-o:speed"),vendor(b),
+			fmt.aprintf("-out:%s",path(b.out,exe)),fmt.aprintf("-extra-linker-flags:%s\"%s\"",search,b.out)})
+    case "programs":
+        compiler := "bake.exe" if b.system == "windows" else "bake"
+        for app in ([3]string{"adder","displays","stitch"}) {
+            if !run(b.root,[]string{path(b.root,"target/tools",compiler),"--program",path("carts",app),b.work}) { return false }
+            dir := b.out if app=="stitch" else path(b.out,"apps")
+            mkdir(dir)
+            name := fmt.aprintf("%s.wasm",app)
+            check(os.rename(path(b.work,"target",name),path(dir,name)),name)
+        }
+        return true
+	}
+	fmt.eprintln("Unknown build target", job)
+	return false
+}
+
+build :: proc() -> bool {
+	is_game := len(os.args) > 1 && (os.args[1] == "native" || os.args[1] == "web")
+    if (is_game && len(os.args) != 4) || (!is_game && len(os.args) != 3) {
+		fmt.eprintln("usage: odin run tools/build -- sdk|bake|programs|firmware|web|native|abi OUTPUT [PROJECT]")
+		return false
+	}
+	if !os.is_dir("sdk/odin") || !os.is_dir("core/assets") || os.args[2] == "" {
+		fmt.eprintln("Run from the Computer checkout root with a build directory")
+		return false
+	}
+	root, err := os.get_absolute_path(".", context.allocator)
+	check(err, ".")
+	mkdir(os.args[2])
+	out, issue := os.get_absolute_path(os.args[2], context.allocator)
+	check(issue, os.args[2])
+	dir, failure := os.make_directory_temp(out, ".build-", context.allocator)
+	check(failure, out)
+	defer check(os.remove_all(dir), dir)
+	b := Build{root = root, out = out, work = dir, odin = env("COMPUTER_ODIN","odin"),
+	           system = fmt.aprintf("%s", ODIN_OS), arch = fmt.aprintf("%s", ODIN_ARCH)}
+	b.system = strings.to_lower(b.system)
+	if is_game { b.project = os.args[3] }
+	b.cc = env("CC", "clang" if b.system == "windows" || b.triple != "" else "cc")
+	b.ar = env("AR", "llvm-ar" if b.system == "windows" else "ar")
+	return target(&b, os.args[1])
+}
+
+main :: proc() {
+	arena: virtual.Arena
+	defer virtual.arena_destroy(&arena)
+	context.allocator = virtual.arena_allocator(&arena)
+	if !build() { os.exit(1) }
+}

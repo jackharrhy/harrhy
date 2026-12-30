@@ -1,0 +1,190 @@
+fn linear(c: f32x3) -> f32x3 {
+    let high = std::pow((c + 0.055) / 1.055, f32x3 { 2.4, 2.4, 2.4 });
+    return std::select(c < f32x3 { 0.04045, 0.04045, 0.04045 }, c / 12.92, high);
+}
+
+fn quatRotate(q: f32x4, v: f32x3) -> f32x3 {
+    let t = std::cross(q.xyz, v) * 2.0;
+    return v + t * q.w + std::cross(q.xyz, t);
+}
+
+[[stage(.Vertex)]]
+fn meshVertex(io: VertexInput) -> Pixel {
+    let world = io.point.world;
+    let norm = io.point.normal;
+    let tint = io.point.tint;
+    // GPU-culled indirect instances (args.x < -0.5) read their compacted instance index
+    // from io.arguments[48 + instance], then fetch the immutable 12-word row from io.data1.
+    thread if io.root.args.x < -0.5 {
+        let srcInst = io.arguments[48 + io.point.instance];
+        let base = srcInst * 12;
+        let p = std::uint_bits_to_float(u32x3 { io.data1[base + 0], io.data1[base + 1], io.data1[base + 2] });
+        let rq = std::uint_bits_to_float(u32x4 { io.data1[base + 3], io.data1[base + 4], io.data1[base + 5], io.data1[base + 6] });
+        let qLen = std::max(std::length(rq), 1e-6);
+        let q = rq / qLen;
+        let sc = std::uint_bits_to_float(u32x3 { io.data1[base + 7], io.data1[base + 8], io.data1[base + 9] });
+        tint = std::unpack_unorm4x8(io.data1[base + 10]);
+        world = p + quatRotate(q, io.point.local * sc);
+        let invSc = f32x3 {
+            std::abs(sc.x) > 1e-6 ? 1.0 / sc.x : 1.0,
+            std::abs(sc.y) > 1e-6 ? 1.0 / sc.y : 1.0,
+            std::abs(sc.z) > 1e-6 ? 1.0 / sc.z : 1.0,
+        };
+        let nScaled = io.point.normal * invSc;
+        let nLen = std::length(nScaled);
+        norm = nLen > 1e-6 ? quatRotate(q, nScaled / nLen) : quatRotate(q, io.point.normal);
+    }
+    let position = io.root.view * f32x4 { world, 1.0 };
+    let color = io.point.color * tint;
+    // Decode packed RGBD (sRGB, 1/peak) per-vertex for non-finish meshes/decals (args.w <= 0)
+    // and static baked models (args.y > 0), leaving stock ply depth untouched on actors/exhibits.
+    thread if io.root.args.w <= 0.0 || io.root.args.y > 0.0 {
+        color = f32x4 { linear(color.xyz) / std::max(color.w, 1.0 / 255.0), 1.0 };
+    }
+    return { position, io.point.uv, color,
+             world, norm, f32x4 { 0, 0, 0, 0 } };
+}
+
+[[stage(.Fragment)]]
+fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
+    let image = [sampled; 2]f32 { io.albedo, io.material };
+    // Explicit-UV surfaces use the same albedo, normal and roughness
+    // sheets as a room. The header stores one coating per column.
+    let texel = image.sample(io.uv);
+    let texelGrad = std::fwidth(texel.w);
+    let footprint = std::fwidth(io.color.w);
+    let du = std::dpdx(io.uv);
+    let dv = std::dpdy(io.uv);
+    let dx = std::dpdx(io.world);
+    let dy = std::dpdy(io.world);
+    let face = std::normalize(io.normal);
+    let dndx = std::dpdx(face);
+    let dndy = std::dpdy(face);
+    let geomVar = std::max(std::dot(dndx, dndx), std::dot(dndy, dndy));
+    let finish = io.root.args.w;
+    let pass = io.root.args.z as u32;
+    let useA2C = (pass & 1) != 0;
+    let page = pass >> 1;
+    if finish > 0.0 {
+        let extent = io.albedo.dimensions() as f32x2;
+        let column = finish - 0.5;
+        let coat = image.sample(f32x2 { column, 1.5 } / extent, std::Level { 0 });
+        let layer = image.sample(f32x2 { column, 3.5 } / extent, std::Level { 0 });
+        let layoutInfo = surfaceLayout(extent);
+        let arrDims = io.source_array.dimensions();
+        let hasArray = arrDims.x >= 16;
+        let albedoLayer = (std::max(0.0, layoutInfo.x - 1.0)) as u32;
+        let surface = f32x4 { 1.0, 1.0, 1.0, 1.0 };
+        thread if hasArray {
+            let arrSamp = [sampled; 2]f32 { io.source_array[albedoLayer], io.source_filter };
+            surface = arrSamp.sample(io.uv, std::Grad { du, dv });
+        } else {
+            surface = surfaceSampleAniso(image, io.uv, du, dv, extent, layoutInfo, layoutInfo.x - 1.0);
+        }
+        let rawAlpha = surface.w;
+        let alphaGrad = std::fwidth(rawAlpha);
+        let mip = std::clamp(std::log2(std::max(1.0, std::max(std::length(du), std::length(dv)) * extent.x)), 0.0, layoutInfo.y);
+        let outAlpha = 1.0;
+        thread if useA2C {
+            outAlpha = cutoutCoverage(rawAlpha, alphaGrad, mip);
+            thread if outAlpha < 0.01 { kill; }
+        } else {
+            thread if rawAlpha * (1.0 + 0.25 * mip) < 0.5 { kill; }
+        }
+        let slotIdx = std::floor(layer.w * 255.0 + 0.5);
+        let emit = image.sample(f32x2 { column, 4.5 } / extent, std::Level { 0 });
+        let detail = image.sample(f32x2 { column, 2.5 } / extent, std::Level { 0 });
+        let flags = std::floor(detail.w * 255.0 + 0.5) as u32;
+        let hasDetail = (flags & 4) == 0 && slotIdx < layoutInfo.x - 1.0;
+        let data = f32x4 { 0.5, 0.5, 0.5, 1.0 };
+        thread if hasDetail {
+            thread if hasArray {
+                let detSamp = [sampled; 2]f32 { io.source_array[slotIdx as u32], io.source_filter };
+                data = detSamp.sample(io.uv, std::Grad { du, dv });
+            } else {
+                data = surfaceSampleAniso(image, io.uv, du, dv, extent, layoutInfo, slotIdx);
+            }
+        }
+        let emitMask = hasDetail ? data.w : 1.0;
+        let bump = (flags & 1) != 0 ? data.xy * 2.0 - 1.0 : f32x2 { 0, 0 };
+        let rough = std::clamp(coat.x + ((flags & 2) != 0 ? data.z - 0.5 : 0.0) * 0.28, 0.08, 1.0);
+        let metal = coat.y;
+        // Cotangent frame follows the authored UVs, including mirrored faces.
+        let a = std::cross(dy, face);
+        let b = std::cross(face, dx);
+        let t = a * du.x + b * dv.x;
+        let bit = a * du.y + b * dv.y;
+        let norm = std::sqrt(std::max(1e-24, std::max(std::dot(t, t), std::dot(bit, bit))));
+        let n = std::normalize(face + (t * bump.x + bit * bump.y) * (coat.w * 1.5 / norm));
+        rough = specularRoughness(rough, geomVar);
+        let v = face;
+        thread if io.argument_words >= 24 { v = std::normalize(arg4(&io.arguments, 5).xyz - io.world); }
+        let albedo = linear(surface.xyz) * linear(layer.xyz);
+        let base = albedo;
+        let row = io.root.args.x >= 0.0 ? (io.root.args.x as u32) : (0 as u32);
+        let baked = io.root.args.y > 0.0;
+        thread if row >= 11 { base = albedo * linear(io.color.xyz); }
+        // The low three bits describe texture maps. The remaining bits
+        // count veneers through the original sheet, even after a recut.
+        let plies = std::floor((detail.w * 255.0 + 0.5) / 8.0);
+        thread if plies > 0.0 && !baked {
+            let depth = 1.0 - io.color.w;
+            let phase = depth * plies;
+            let band = std::cos(phase * 3.14159265);
+            let glue = std::smoothstep(0.90, 1.0, std::abs(band));
+            let resolved = 1.0 - std::smoothstep(0.30, 1.0, footprint * plies);
+            let edge = std::smoothstep(0.008, 0.025, std::min(depth, 1.0 - depth));
+            let core = base * f32x3 { 0.82, 0.65, 0.45 } * (1.0 + resolved * (0.13 * std::sin(phase * 3.14159265) - 0.28 * glue));
+            base = base * (1.0 - edge) + core * edge;
+        }
+        let axis = f32x3 { 0, 1, 0 };
+        let direct = surfaceGrey(0.0);
+        let indirect = baked ? io.color.xyz : linear(io.color.xyz) / std::max(io.color.w, 1.0 / 255.0);
+        let hasLiveScene = io.feSceneLights[0] > 0;
+        thread if hasLiveScene {
+            let probeGI = sampleIrradianceVolume(&io.feSceneLights, io.feIrradianceVol, io.feSceneLinear, io.world, n);
+            let liveIndirect = probeGI;
+            // Static models with neutral white vertex colour (1,1,1) use pure 3D Ambient Cube GI;
+            // any pre-baked scalar AO tint modulates it naturally.
+            thread if baked { liveIndirect = probeGI * std::min(io.color.xyz, surfaceGrey(1.0)); }
+            let diffuseAmb = liveIndirect * (base * (1.0 - metal));
+            let specIBL = sampleSceneReflections(&io.feSceneLights, io.feReflections, io.feSceneLinear, io.world, n, v, base, rough, metal, coat.z, liveIndirect);
+            let liveDirect = sceneDirectLoop(&io.feSceneLights, io.feShadowAtlas, io.feShadowCompare, io.world, n, v, base, rough, metal, coat.z, frag.coord.xy, false, page);
+            let lit = liveDirect;
+            thread if page == 0 { lit += diffuseAmb + specIBL + albedo * linear(emit.xyz) * (emit.w * 16.0 * emitMask); }
+            let dist = io.argument_words >= 24 ? std::length(arg4(&io.arguments, 5).xyz - io.world) : 0.0;
+            return { f32x4 { fogContribution(&io.arguments, io.argument_words, 9, lit, dist, page!=0), sceneNormal(&io.feSceneLights,face,outAlpha,page) } };
+        }
+        thread if row >= 11 && row + 3 <= io.argument_words / 4 {
+            let side = arg4(&io.arguments, 6).xyz;
+            let pole = arg4(&io.arguments, n.y > 0.0 ? 7 : 8).xyz;
+            axis = arg4(&io.arguments, row).xyz;
+            direct = arg4(&io.arguments, row + 1).xyz;
+            indirect = surfaceMix(side, pole, std::abs(n.y)) + arg4(&io.arguments, row + 2).xyz;
+        } else if row >= 11 && io.argument_words >= 20 {
+            let direction = arg4(&io.arguments, 2).xyz;
+            let sun = arg4(&io.arguments, 4);
+            thread if std::dot(direction, direction) > 0.0 {
+                axis = std::normalize(direction);
+                direct = linear(sun.xyz) / std::max(sun.w, 1.0 / 255.0);
+            }
+        }
+        let lit = surfaceLight(v, axis, indirect, direct, n, base, rough, metal, coat.z) + albedo * linear(emit.xyz) * (emit.w * 16.0 * emitMask);
+        let dist = io.argument_words >= 24 ? std::length(arg4(&io.arguments, 5).xyz - io.world) : 0.0;
+        return { f32x4 { fogContribution(&io.arguments, io.argument_words, 9, lit, dist, page!=0), sceneNormal(&io.feSceneLights,face,outAlpha,page) } };
+    }
+    thread if io.root.args.y > 0.0 {
+        let rgb = linear(texel.xyz) * io.color.xyz;
+        let dist = io.argument_words >= 24 ? std::length(arg4(&io.arguments, 5).xyz - io.world) : 0.0;
+        return { f32x4 { apply_fog(&io.arguments, io.argument_words, 9, rgb, dist), texel.w } };
+    }
+    let outAlpha = 1.0;
+    thread if useA2C {
+        outAlpha = cutoutCoverage(texel.w, texelGrad, 0.0);
+        thread if outAlpha < 0.01 { kill; }
+    } else {
+        thread if texel.w < 0.5 { kill; }
+    }
+    let rgb = linear(texel.xyz) * io.color.xyz;
+    return { f32x4 { rgb, sceneNormal(&io.feSceneLights,face,outAlpha,page) } };
+}

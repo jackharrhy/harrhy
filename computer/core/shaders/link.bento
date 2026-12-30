@@ -1,0 +1,29 @@
+module link;
+import std;
+
+// A linear dispatch may be spread over multiple rows of workgroups.
+export fn feIndex(id: u32x3, groups: u32x3) -> u32 {
+    return id.x + id.y * groups.x * 64;
+}
+export fn feInside(xy: u32x2, extent: u32x2) -> b32 {
+    return xy.x < extent.x && xy.y < extent.y;
+}
+export fn feRotation(raw: f32x4) -> f32x4 {
+    let a = std::abs(raw);
+    return std::normalize(raw / std::max(std::max(a.x,a.y),std::max(a.z,a.w)));
+}
+export fn rotate(q: f32x4, v: f32x3) -> f32x3 {
+    return v + 2.0 * std::cross(q.xyz, std::cross(q.xyz,v) + q.w*v);
+}
+export fn feWorld(q: f32x4, local: f32x3, scale: f32x3, origin: f32x3) -> f32x3 {
+    return origin + rotate(q, local*scale);
+}
+export fn feProject(view: f32x4x4, world: f32x3) -> f32x4 {
+    return view * f32x4 { world,1.0 };
+}
+
+export fn feAllowed(i: u32, extent: u32, indirect: u32, count: u32) -> b32 {
+    return i < extent && (indirect == 0 || i < count);
+}
+export fn feRow(j: u32, count: u32) -> u32 { return std::min(j,count-1); }
+export fn feTint(color: f32x4, tint: f32x4) -> f32x4 { return color*tint; }

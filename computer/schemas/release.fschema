@@ -1,0 +1,26 @@
+// fbag format:schema version:1
+{
+  format = "release"
+  version = 1
+  root = "Release"
+  types = {
+    Release = {
+      fields = {
+        version = { type = "string" required = true }
+        revision = { type = "string" required = true }
+        built_at = { type = "string" required = true }
+        session_protocol = { type = "string" required = true }
+        runtime_files = { type = "array<Artifact>" required = true }
+        files = { type = "array<Artifact>" required = true }
+      }
+    }
+    Artifact = {
+      fields = {
+        path = { type = "string" required = true }
+        mime = { type = "string" required = true }
+        size = { type = "int" min = 0 required = true }
+        sha256 = { type = "string" required = true }
+      }
+    }
+  }
+}

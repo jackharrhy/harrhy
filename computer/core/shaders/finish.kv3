@@ -1,0 +1,101 @@
+// fbag format:fields version:1
+// Inputs are metres, pixel footprint and wear. Each channel is a sink.
+{
+    // These sets determine only the initial grouping. Every expression is editable.
+    groups = {
+        Aggregate = ["stone","grain","fine","bump","fleck","offset","cloud","coarse","grit","pits","worn"]
+        Trowel = ["skip","rake","stroke","cross_uv","crosscut","cut","drag"]
+        Brushing = ["brush","brush_uv","scored","scrape","flake","damage_uv"]
+        Wear = ["wear","traffic","erosion","chip","scuff","scratch","steel_wear"]
+        Edges = ["base_band","edge_band","joint_band"]
+        Traffic = ["clearance","lane_offset","lane","floor_wear"]
+        Cement = ["concrete.gain","concrete.slope","concrete.rough","cement"]
+        Paint = ["painted.gain","painted.slope","painted.rough","enamel"]
+        Steel = ["steel.gain","steel.rough","steel.slope","steel_skin","bare"]
+    }
+    projects = {
+        Concrete = "cement"
+        Floor = ["blend","enamel","cement","chip"]
+        Steel = ["blend","steel_skin","bare","scratch"]
+        Burnished = ["relief",["surface",["tint",["rgb","Cement",0.61,0.59,0.54],"concrete.gain"],"Remap",0],"concrete.slope"]
+    }
+    fields = {
+        Remap = ["remap","worn",["control","Matte",0.84,0,1],["control","Worn",0.43,0,1]]
+        wear = ["control","Wear",0.65,0,1]
+        // Set either additional gain to zero to leave reveals and upper joints alone.
+        base_band = ["mul",["control","Base",0.67,0,1],["falloff","base_m",["control","Rise m",0.55,0.01,3],["control","Core",0.08,0,0.95]]]
+        edge_band = ["mul",["control","Edges",0,0,1],["falloff","edge_m",["control","Edge m",0.12,0.01,1],0]]
+        joint_band = ["mul",["control","Joints",0,0,1],["falloff","contact_m",["control","Joint m",0.25,0.01,2],0]]
+        steel_wear = ["clamp",["add",["mul",0.41,"wear"],"base_band","edge_band","joint_band"]]
+        // A lane follows local brush X. Protect the actual perimeter even on an irregular floor.
+        clearance = ["sub",1,["falloff","contact_m",["control","Margin m",0.82,0.02,3],0.22]]
+        lane_offset = ["sub","brush_x",["control","Centre",0.5,0,1]]
+        lane = ["sub",1,["smooth",0,["control","Spread",0.18,0.005,0.5],["mul","lane_offset","lane_offset"]]]
+        floor_wear = ["mul","clearance",["add",0.21,["mul",0.96,"lane"]],"wear"]
+        cement = ["relief",["surface",["tint",["rgb","Cement",0.61,0.59,0.54],"concrete.gain"],
+                  ["add",["control","Roughness",0.83,0,1],"concrete.rough"],0],"concrete.slope"]
+        enamel = ["relief",["surface",["tint",["rgb","Paint",0.72,0.46,0.17],"painted.gain"],
+                  ["add",["control","Roughness",0.59,0,1],"painted.rough"],0],"painted.slope"]
+        steel_skin = ["relief",["surface",["tint",["rgb","Enamel",0.18,0.32,0.34],"steel.gain"],
+                     ["add",["control","Roughness",0.53,0,1],"steel.rough"],0],"steel.slope"]
+        bare = ["surface",["rgb","Steel",0.66,0.63,0.60],0.38,0.92]
+        stone = ["sub", ["noise", ["mul", "uv", ["control","Cloud",2.5,0.1,15]]], 0.5]
+        grain = ["sub", ["noise", ["mul", "uv", ["control","Grain",32,4,140]]], 0.5]
+        fine = ["sub", 1, ["smooth", 0.001, 0.008, "footprint"]]
+        bump = ["mul", ["sub", ["noise", ["mul", "uv", 218]], 0.5], "fine"]
+        fleck = ["mul", ["sub", ["hash", ["floor", ["mul", "uv", 341]]], 0.5], "fine"]
+        offset = ["add", ["xy", "grain", "bump"], ["xy", "bump", "fleck"]]
+
+        // Mill direction affects the sheen. Only local damage cuts through the enamel.
+        brush_uv = ["add", "uv", ["mul", 0.006, ["xy", "grain", "stone"]]]
+        brush = ["mul", ["sub", ["noise", ["mul", "brush_uv", ["xy", 55, ["control","Brush",210,50,540]]]], 0.5], "fine"]
+        scored = ["add", ["y","uv"], ["mul", 0.29, ["x","uv"]], ["mul", 0.04, "stone"], ["mul", 0.004, "grain"]]
+        scrape = ["mul", "fine", ["smooth", 0.72, 0.95, ["noise", ["xy", ["mul", 22, ["x","uv"]], ["mul", 224, "scored"]]]],
+                  ["smooth", 0.64, 0.86, "skip"]]
+        // Opposite walls share a projection plane. Phase the breakup across the brush.
+        damage_uv = ["add","uv",["xy",["mul",5.31,"brush_x"],["mul",3.47,"brush_z"]]]
+        flake = ["add", ["mul",0.44,["sub",["noise",["mul","damage_uv",2.5]],0.5]],
+                 ["mul",0.37,["sub",["noise",["mul","damage_uv",32]],0.5]],
+                 ["mul", 0.31, "coarse"], ["mul", 0.22, "bump"], ["mul", 0.14, "fleck"]]
+        scratch = ["stroke",["smooth", 0.81, 0.99, ["add", "flake", ["mul", ["control","Scuffs",0.34,0,0.8], "scrape"], ["mul", "steel_wear", 0.82]]]]
+        // Four octaves of value noise. Frequency doubles and amplitude halves.
+        cloud = ["add", "stone", ["mul", 0.5, ["sub", ["noise", ["mul", "uv", 5]], 0.5]],
+                 ["mul", 0.25, ["sub", ["noise", ["mul", "uv", 10]], 0.5]],
+                 ["mul", 0.125, ["sub", ["noise", ["mul", "uv", 20]], 0.5]]]
+        coarse = ["sub", ["noise", ["mul", "uv", ["control","Grit",83,10,220]]], 0.5]
+        // Local patches of short trowel marks, broken up by larger grains.
+        skip = ["noise", ["mul", "uv", 9]]
+        rake = ["add", ["y", "uv"], ["mul", ["control","Slant",0.12,-1,1], ["x", "uv"]], ["mul", 0.074, "stone"], ["mul", 0.002, "grain"]]
+        stroke = ["noise", ["xy", ["mul", 28, ["x", "uv"]], ["mul", 327, "rake"]]]
+        cross_uv = ["add", ["x", "uv"], ["mul", -0.68, ["y", "uv"]], ["mul", 0.043, "stone"]]
+        crosscut = ["noise", ["xy", ["mul", 287, "cross_uv"], ["mul", 34, ["y", "uv"]]]]
+        cut = ["mul", "fine", ["smooth", 0.69, 0.95, ["add", ["mix", "stroke", "crosscut", ["smooth", 0.42, 0.68, "skip"]], ["mul", "coarse", 0.44]]]]
+        pits = ["smooth", ["control","Pores",0.41,0.05,0.75], 0.78, ["add", "bump", ["mul", "fleck", 0.58], ["mul", "coarse", 0.54]]]
+        worn = ["smooth", -0.42, 0.46, ["add", "cloud", ["mul", "grain", 0.61]]]
+        grit = ["add", ["mul", 0.19, "grain"], ["mul", 0.29, "coarse"], ["mul", 0.33, "bump"], ["mul", 0.16, "fleck"]]
+        drag = ["mul", "cut", ["add", 0.12, ["mul", ["stroke","wear"], ["control","Strength",0.58,0,1]]], ["smooth", 0.38, 0.81, "worn"]]
+        // A chipped edge across different scales, with grey cement below the pigment.
+        traffic = ["sub", ["noise", ["mul", "uv", ["xy", 1.23, 0.68]]], 0.5]
+        erosion = ["add", ["mul", "traffic", 0.64], ["mul", "cloud", 0.46], ["mul", "grain", 0.29], ["mul", "grit", 0.53], ["mul", "floor_wear", 0.76]]
+        chip = ["stroke",["smooth", 0.616, 0.675, ["add","erosion",["control","Chipping",0,-0.35,0.35]]]]
+        scuff = ["smooth", 0.35, 0.66, "erosion"]
+    }
+    painted = {
+        gain = ["sub", ["add", 0.95, ["mul", "cloud", 0.23], ["mul", "grit", 0.68], ["mul", "scuff", 0.17]], ["mul", "pits", 0.37], "drag"]
+        rough = ["add", ["mul", "chip", 0.20], ["mul", "grit", 0.16], ["mul", "cloud", 0.08]]
+        exposure = "chip"
+        slope = ["mul", "offset", ["add", 0.09, ["mul", "chip", 0.12]]]
+    }
+    steel = {
+        gain = ["add", 1, ["mul", 0.23, "cloud"], ["mul", 0.11, "grain"], ["mul", 0.06, "brush"], ["mul", 0.06, "bump"]]
+        rough = ["sub", ["add", ["mul", 0.08, "cloud"], ["mul", 0.10, "brush"], ["mul", 0.10, "bump"]], ["mul", 0.17, "scratch"]]
+        exposure = "scratch"
+        slope = ["mul", "offset", 0.055]
+    }
+    concrete = {
+        gain = ["sub", ["add", 0.99, ["mul", 0.28, "cloud"], "grit"], "drag", ["mul", 0.63, "pits"]]
+        rough = ["add", ["mul", 0.21, "grit"], ["mul", 0.07, "worn"]]
+        exposure = 0
+        slope = ["add", ["mul", "offset", 0.22], ["xy", ["mul", 0.12, "coarse"], "drag"]]
+    }
+}

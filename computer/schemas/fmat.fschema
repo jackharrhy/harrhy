@@ -1,0 +1,81 @@
+// fbag format:schema version:1
+{
+	format = "fmat"
+	version = 1
+	root = "MaterialDoc"
+	types = {
+		MaterialRole = { enum = ["floor", "wall", "ceiling", "ramp", "trim", "prop", "tool"] }
+		MaterialContact = { fields = {
+            density = { type = "float" required = false }
+            step_gain = { type = "float" required = false }
+            step_rate = { type = "float" required = false }
+        } }
+        MaterialAcoustics = { fields = {
+                absorb_low = { type = "float" required = false }
+                absorb_mid = { type = "float" required = false }
+                absorb_high = { type = "float" required = false }
+                scattering = { type = "float" required = false }
+                transmit_low = { type = "float" required = false }
+                transmit_mid = { type = "float" required = false }
+                transmit_high = { type = "float" required = false }
+        } }
+        MaterialDoc = {
+			fields = {
+				base = { type = "ref<mat>" required = false }
+				shader = { type = "ref<res>" required = false }
+				uniforms = { type = "object" required = false }
+				textures = { type = "MaterialTextures" required = false }
+				contact = { type = "MaterialContact" required = false }
+                acoustics = { type = "MaterialAcoustics" required = false }
+                pbr = { type = "MaterialPbr" required = false }
+				detail = { type = "MaterialDetail" required = false }
+				render = { type = "MaterialRender" required = false }
+				surface = { type = "enum" values = ["concrete", "metal", "wood", "glass", "dev", "grass", "stone", "dirt"] required = false }
+				roles = { type = "array<MaterialRole>" required = false }
+				uv_scale = { type = "float" required = false }
+				godot_resource = { type = "string" required = false }
+			}
+		}
+		MaterialTextures = {
+			fields = {
+				albedo = { type = "ref<res>" required = false }
+				normal = { type = "ref<res>" required = false }
+				roughness = { type = "ref<res>" required = false }
+				emissive = { type = "ref<res>" required = false }
+			}
+		}
+		MaterialPbr = {
+			fields = {
+				roughness = { type = "float" required = false }
+				metallic = { type = "float" required = false }
+				specular = { type = "float" required = false }
+				normal_scale = { type = "float" required = false }
+				albedo_tint = { type = "color" required = false }
+				albedo_token = { type = "string" required = false }
+				emissive = { type = "color" required = false }
+				emissive_strength = { type = "float" min = 0.0 required = false }
+			}
+		}
+		MaterialDetail = {
+			fields = {
+				uv_scale = { type = "float" required = false }
+				recipe = { type = "enum" values = ["painted_steel", "poured_concrete"] required = false }
+				macro_strength = { type = "float" required = false }
+				ground_grime = { type = "float" required = false }
+				luma_roughness = { type = "float" required = false }
+				triplanar = { type = "bool" required = false }
+			}
+		}
+		MaterialRender = {
+			fields = {
+				transparent = { type = "bool" required = false }
+				edit_only = { type = "bool" required = false }
+				unshaded = { type = "bool" required = false }
+				cull_disabled = { type = "bool" required = false }
+				nearest = { type = "bool" required = false }
+				alpha = { type = "enum" values = ["opaque", "mask", "blend"] required = false }
+				alpha_cutoff = { type = "float" min = 0.0 max = 1.0 required = false }
+			}
+		}
+	}
+}

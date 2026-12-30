@@ -1,0 +1,33 @@
+// One thread per unordered screen-space point. No depth test. The
+// footprint covers at most three pixel centres on either axis.
+[[stage(.Compute), workgroup_size(64)]]
+fn grid(io: Storage) with (t: std::Dispatch) {
+    let id = t.thread.id.x;
+    thread if id >= (io.root.args.z as u32) { return; }
+    let shape = arg4(&io.data0, 2*id);
+    let ink = arg4(&io.data0, 2*id+1);
+    let extent = io.root.args.xy as i32x2;
+    let centre = std::floor(shape.xy) as i32x2;
+    const for let j: i32 = -1; j <= 1; j+=1 {
+        const for let k: i32 = -1; k <= 1; k+=1 {
+            let p = centre + i32x2 { k, j };
+            let d = (p as f32x2)+f32x2 { 0.5, 0.5 }-shape.xy;
+            let dd = std::dot(d,d);
+            thread if (p.x as u32)<(extent.x as u32) && (p.y as u32)<(extent.y as u32) && dd <= ink.w*ink.w {
+                let weight = (1.0-std::smoothstep(shape.z,shape.w,std::sqrt(dd)))*io.root.args.w;
+                thread if weight >= 0.002 {
+                    let base = ((p.y*extent.x+p.x) as u32)*5;
+                    let c = (std::saturate(ink.xyz)*weight*2048.0+f32x3 {0.5,0.5,0.5}) as u32x3;
+                    let a = (weight*2048.0+0.5) as u32;
+                    // Sum optical depth to preserve the product of transmittances.
+                    let depth = (-std::log2(std::max(1.0-weight,0.000244140625))*256.0+0.5) as u32;
+                    let r = std::atomic_add(&io.words[base], c.x, .Dispatch, 0);
+                    let g = std::atomic_add(&io.words[base+1], c.y, .Dispatch, 0);
+                    let b = std::atomic_add(&io.words[base+2], c.z, .Dispatch, 0);
+                    let w = std::atomic_add(&io.words[base+3], a, .Dispatch, 0);
+                    let z = std::atomic_add(&io.words[base+4], depth, .Dispatch, 0);
+                }
+            }
+        }
+    }
+}

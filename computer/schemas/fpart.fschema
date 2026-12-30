@@ -1,0 +1,42 @@
+// fbag format:schema version:1
+{
+	format = "fpart"
+	version = 1
+	root = "PartDoc"
+	types = {
+		PartDoc = {
+			fields = {
+				id = { type = "string" required = true }
+				code = { type = "string" required = true }
+				model = { type = "string" required = true }
+				subtitle = { type = "string" required = false }
+				top_access_2_5d = { type = "bool" required = false }
+				stock_mm = { type = "vec3" required = true }
+				stock_mat = { type = "string" required = true }
+				stock_product = { type = "string" required = false }
+				chamfer_mm = { type = "float" required = true }
+				corner_r_mm = { type = "float" required = true }
+				endmill_r_mm = { type = "float" required = true }
+				finish_mat = { type = "string" required = false }
+				features = { type = "array<PartFeature>" required = true }
+				gcode = { type = "string" required = false }
+				gen_janet = { type = "string" required = false }
+			}
+		}
+		PartFeature = {
+			fields = {
+				tool = { type = "enum" values = ["flat","ball","drill","chamfer"] required = false }
+				op = { type = "enum" values = ["pocket", "bore", "drill", "cross", "slot", "sweep", "contour"] required = true }
+				from_mm = { type = "vec3" required = false }
+				to_mm = { type = "vec3" required = false }
+				label = { type = "string" required = false }
+				pos_mm = { type = "vec2" required = false }
+				size_mm = { type = "vec2" required = false }
+				r_mm = { type = "float" required = false }
+				span_mm = { type = "float" required = false }
+				arm_mm = { type = "float" required = false }
+				depth_mm = { type = "float" required = false }
+			}
+		}
+	}
+}

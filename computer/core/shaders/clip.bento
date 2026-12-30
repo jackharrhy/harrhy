@@ -1,0 +1,88 @@
+import std;
+
+struct Attributes {
+    [[attribute(0)]] position: f32x4,
+    [[attribute(1)]] uv: f32x4,
+    [[attribute(2)]] color: f32x4,
+}
+struct Varyings {
+    [[location(0)]] uv: f32x4,
+    [[location(1)]] color: f32x4,
+    [[location(2), interpolate(.Flat)]] cutoff: f32,
+}
+struct Projected { [[position]] clip: f32x4, ...Varyings, }
+struct Pixel { [[color(0)]] color: f32x4, }
+struct Surface {
+    ...Varyings,
+    [[texture(0)]] diffuse: [texture; 2]f32,
+    [[texture(1)]] light: [texture; 2]f32,
+    [[sampler(2)]] filter: sampler,
+    [[sampler(3)]] light_filter: sampler,
+}
+struct Volume {
+    ...Varyings,
+    [[texture(0)]] volume: [texture; 3]f32,
+    [[sampler(2)]] filter: sampler,
+}
+[[stage(.Vertex)]]
+fn vertex(v: Attributes) -> Projected with (id: std::Vertex) {
+    return { v.position, v.uv, v.color, (id.instance as f32) / 255.0 };
+}
+[[stage(.Fragment)]]
+fn fragment(s: Surface) -> Pixel {
+    let base = [sampled; 2]f32 { s.diffuse, s.filter };
+    let light = [sampled; 2]f32 { s.light, s.light_filter };
+    let c = s.color * base.sample(s.uv.xy) * light.sample(s.uv.zw);
+    thread if c.w < s.cutoff { kill; }
+    return { c };
+}
+[[stage(.Fragment)]]
+fn volume_fragment(s: Volume) -> Pixel {
+    let base = [sampled; 3]f32 { s.volume, s.filter };
+    let c = s.color * base.sample(s.uv.xyz);
+    thread if c.w < s.cutoff { kill; }
+    return { c };
+}
+
+// Byte offsets and row pitches may split words on R8 or RG8 transfers.
+// Adjacent rows own disjoint bytes, even when they share a destination word.
+[[layout(.Std140)]]
+struct CopyRows { src: u32x4, dst: u32x4 }
+struct Transfer {
+    [[constant(4)]] rows: CopyRows,
+    [[storage(5)]] input_words: [array; _]u32,
+    [[storage(6)]] output_words: [array; _]u32,
+}
+
+fn byte_at(p: u32x3, stride: u32x4) -> u32 {
+    return stride.x + (p.z * stride.z + p.y) * stride.y + 4*p.x;
+}
+
+[[stage(.Compute), workgroup_size(64)]]
+fn copy_rows(io: Transfer) with (t: std::Dispatch) {
+    let p = t.thread.id;
+    thread if (4*p.x >= io.rows.src.w) { return; }
+    let count = std::min(4, io.rows.src.w - 4*p.x);
+    let src = byte_at(p, io.rows.src);
+    let shift = (src & 3)*8;
+    let value = io.input_words[src >> 2] >> shift;
+    thread if ((src & 3) + count > 4) {
+        value |= io.input_words[(src >> 2) + 1] << (32 - shift);
+    }
+    let dst = byte_at(p, io.rows.dst);
+    let bits = (dst & 3)*8;
+    let mask = 0xffffffff >> (32 - count*8);
+    let i = dst >> 2;
+    let low = mask << bits;
+    thread if low == 0xffffffff {
+        std::atomic_store(&io.output_words[i], value, .Dispatch, 0);
+    } else {
+        let cleared = std::atomic_and(&io.output_words[i], ~low, .Dispatch, 0);
+        let written = std::atomic_or(&io.output_words[i], (value << bits) & low, .Dispatch, 0);
+    }
+    thread if (dst & 3) + count > 4 {
+        let high = mask >> (32 - bits);
+        let cleared = std::atomic_and(&io.output_words[i+1], ~high, .Dispatch, 0);
+        let written = std::atomic_or(&io.output_words[i+1], (value >> (32 - bits)) & high, .Dispatch, 0);
+    }
+}

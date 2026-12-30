@@ -1,0 +1,6 @@
+module shadow;
+import effect;
+
+export fn shadow(light: f32x4) -> f32x4 {
+    return effect::shade(light);
+}

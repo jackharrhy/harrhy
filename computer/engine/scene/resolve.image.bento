@@ -1,0 +1,10 @@
+// Straight alpha for the ordinary Over operation. Colours are weighted
+// by coverage. Overlapping points need no particular submission order.
+[[stage(.Compute), workgroup_size(8,8)]]
+fn kernel(io: Image) with (t: std::Dispatch) {
+    let i = (t.thread.id.x+t.thread.id.y*io.root.extent.x)*5;
+    let rgb = u32x3 { io.data0[i], io.data0[i+1], io.data0[i+2] };
+    let sum = std::max(1.0,io.data0[i+3] as f32);
+    let alpha = 1.0-std::exp2(-(io.data0[i+4] as f32)/256.0);
+    io.result = f32x4 { (rgb as f32x3)/sum, alpha };
+}

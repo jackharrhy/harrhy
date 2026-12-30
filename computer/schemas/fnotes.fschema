@@ -1,0 +1,28 @@
+// fbag format:schema version:1
+{
+	format = "fnotes"
+	version = 1
+	root = "NotesDoc"
+	types = {
+		NotesDoc = {
+			fields = {
+				notes = { type = "array<Note>" required = true }
+			}
+		}
+		Note = {
+			fields = {
+				id = { type = "int" required = true min = 1 }
+				status = { type = "enum" values = ["open", "resolved"] required = false }
+				tag = { type = "enum" values = ["clanker", "devs", "note", "bug", "geo", "art", "idea"] required = false }
+				text = { type = "string" required = true }
+				pos = { type = "vec3" required = true }
+				cam_pos = { type = "vec3" required = false }
+				cam_yaw = { type = "float" required = false }
+				cam_pitch = { type = "float" required = false }
+				target_id = { type = "int" required = false }
+				author = { type = "string" required = false }
+				created_at = { type = "string" required = false }
+			}
+		}
+	}
+}

@@ -1,0 +1,394 @@
+// A projected display runs the real compositor. It has its own BIOS sessions,
+// catalog and input queues and borrows only the presenter's GPU queue.
+package player
+
+import "core:strings"
+import "../../../../sdk/odin/pins"
+import le "core:encoding/endian"
+import w "../../../../core/wasm"
+import "../session"
+import g "../graphics"
+import p "../presenter"
+
+App :: struct {
+	info: w.Application,
+	image: Image,
+	inputs: string,
+	payload: u32,
+}
+
+Display :: struct {
+	system: System,
+	compositor: Image,
+	pack: []byte,
+	apps: []App,
+	size: [2]u32,
+}
+
+Pane :: struct {
+	guest: w.Session,
+	feeds: []u32,
+	stream: Stream,
+	controls: Controls,
+	credit: f64,
+	budget: u64,
+	held: [256]bool,
+}
+
+Desktop :: struct {
+	display: ^Display,
+	adapter: p.Adapter,
+	root: Pane,
+	slots: session.Slots,
+	links: [dynamic]session.Wire,
+	wire_file: [dynamic]byte,
+	catalog: strings.Builder,
+	panes: []Pane,
+	generation: []u16,
+	next: u32,
+	frame: p.Frame,
+	focus: f32,
+	topology: bool,
+	faults: u32,
+}
+
+@(private)
+stop :: proc(pane: ^Pane) {
+	delete(pane.feeds)
+	delete(pane.controls.events)
+	release(&pane.stream)
+	w.close(&pane.guest)
+	pane^ = {}
+}
+
+@(private)
+grow :: proc(s: ^[]$T, n: int) {
+    next:=make([]T,n)
+    copy(next,s^)
+    delete(s^)
+    s^=next
+}
+
+@(private)
+reserve_pane :: proc(d: ^Desktop, i: u32) {
+    if int(i)<len(d.slots) { return }
+    n := min(session.PORTS,max(int(i)+1,8,len(d.slots)*2))
+    grow(&d.slots,n)
+    grow(&d.panes,n)
+    grow(&d.generation,n)
+    grow(&d.frame.slots,n+1)
+}
+
+@(private)
+destroy :: proc(d: ^Desktop) {
+	stop(&d.root)
+	for &pane in d.panes { stop(&pane) }
+	delete(d.links)
+	delete(d.wire_file)
+	strings.builder_destroy(&d.catalog)
+	delete(d.slots); delete(d.panes); delete(d.generation); delete(d.frame.slots)
+	free(d)
+}
+
+@(private)
+start :: proc(display: ^Display, gpu: p.Adapter) -> (^Desktop, string) {
+	d := new(Desktop)
+	reserve_pane(d,0)
+	d.display, d.adapter, d.next = display, gpu, 1
+	stage := w.Desktop{display.pack,u32(len(display.apps))}
+	for app in display.apps {
+		strings.write_string(&d.catalog,app.info.id)
+		strings.write_byte(&d.catalog,'\t')
+		strings.write_string(&d.catalog,app.inputs)
+		strings.write_byte(&d.catalog,'\n')
+	}
+	image:=display.compositor
+	mounts:=make([]w.Mount,len(image.mounts)+1)
+	defer delete(mounts)
+	copy(mounts,image.mounts)
+	mounts[len(image.mounts)]={"sys/inputs",transmute([]byte)strings.to_string(d.catalog)}
+	image.mounts=mounts
+	if why := boot(&d.root.guest,display.system,image,display.size,gpu,&stage); why != "" {
+		destroy(d)
+		return nil, why
+	}
+	publish_wires(d)
+	viewport(&d.root.controls,{display.size.x,display.size.y,100})
+	for app, i in display.apps {
+		info := app.info
+		info.index, info.count = u32(i), stage.catalog_count
+		append(&d.root.controls.events,w.Event(info))
+	}
+	return d, ""
+}
+
+@(private)
+announce :: proc(d: ^Desktop, i: u32) {
+	slot := d.slots[i]
+	size := slot.size if slot.attached else [2]u32{}
+	state := w.Surface{i,slot.state,slot.handle,slot.epoch,size.x,size.y,slot.app,slot.flags}
+	append(&d.root.controls.events,w.Event(state))
+	d.topology = true
+}
+
+@(private)
+eject :: proc(d: ^Desktop, i: u32, failed: bool) {
+	patch(d,{op=.Remove,src=i})
+	stop(&d.panes[i])
+	slot := &d.slots[i]
+	if failed {
+		d.faults += 1
+		slot.attached, slot.state = false, session.FAULT
+	} else {
+		slot^ = {retired=session.retire(&d.generation[i])}
+	}
+	announce(d,i)
+}
+
+@(private)
+publish_wires :: proc(d: ^Desktop) {
+	resize(&d.wire_file,12+20*len(d.links))
+	buf := d.wire_file[:]
+	for n,i in ([3]u32{0x31574246,1,u32(len(d.links))}) { le.put_u32(buf[4*i:],.Little,n) }
+	for w,i in d.links {
+		for n,j in ([5]u32{w.src_port,w.src_pin,w.dst_port,w.dst_pin,u32(w.socket)}) {
+			le.put_u32(buf[12+20*i+4*j:],.Little,n)
+		}
+	}
+	d.root.guest.files["sys/wires.bin"] = buf
+}
+
+@(private)
+patch :: proc(d: ^Desktop, edit: session.Change) {
+	count := u32(len(d.links))
+	if edit.op == .Connect { append(&d.links,session.Wire{}) }
+	t := session.Table{d.links[:],count}
+	result := session.change(&d.slots,&t,edit)
+	resize(&d.links,int(t.count))
+	if result.changed {
+		d.topology = true
+		publish_wires(d)
+	}
+}
+
+@(private)
+control :: proc(d: ^Desktop, cmd: g.Control) {
+	if cmd.op==1 && cmd.port<session.PORTS { reserve_pane(d,cmd.port) }
+	decision := session.control(&d.slots,{cmd.op,cmd.port,cmd.handle,{cmd.arg0,cmd.arg1,cmd.arg2}})
+	i := decision.port
+	#partial switch decision.effect {
+	case .Link, .Unlink:
+		if int(cmd.port) >= len(d.slots) || d.slots[cmd.port].handle != cmd.handle { return }
+		patch(d,{.Connect if decision.effect == .Link else .Disconnect,cmd.port,cmd.arg0,cmd.arg1,cmd.arg2,-1})
+	case .Launch, .Start:
+		if decision.executor != 0 || decision.app >= u32(len(d.display.apps)) { return }
+		if d.slots[i].state != session.EMPTY { eject(d,i,false) }
+		if d.slots[i].retired { return }
+		if d.generation[i] == 0 { d.generation[i] = 1 }
+		epoch := session.allocate(&d.next)
+		if epoch == 0 { return }
+		opening := session.opening({port=i,generation=u32(d.generation[i]),size=decision.size})
+		slot := &d.slots[i]
+		slot^ = {handle=opening.handle,epoch=epoch,state=opening.state,size=opening.size,app=decision.app}
+		app := &d.display.apps[decision.app]
+		slot.pins = app.info.flags
+		slot.inputs = app.inputs
+		if app.info.flags & CONTAIN != 0 { slot.flags |= 4 }
+		if app.info.flags & AUDIO != 0 { slot.flags |= 1 }
+		pane := &d.panes[i]
+		pane.feeds=make([]u32,int(pins.count(app.inputs)))
+		pane.budget = max(u64)
+		image := app.image
+		mounts: []w.Mount
+		defer delete(mounts)
+		if app.inputs != "" {
+			mounts = make([]w.Mount,len(image.mounts)+1)
+			copy(mounts,image.mounts)
+			mounts[len(image.mounts)] = {"mnt/inputs",transmute([]byte)app.inputs}
+			image.mounts = mounts
+		}
+		if boot(&pane.guest,d.display.system,image,slot.size,d.adapter) != "" {
+			eject(d,i,true)
+			return
+		}
+		viewport(&pane.controls,{slot.size.x,slot.size.y,100})
+		announce(d,i)
+	case .Close:
+		eject(d,i,false)
+	case .Pause, .Resume:
+		d.slots[i].state, d.slots[i].paused = decision.state, decision.effect == .Pause
+		announce(d,i)
+	}
+}
+
+@(private)
+forward :: proc(d: ^Desktop, input: session.Input, data: []byte = nil) {
+	event := session.route(&d.slots,input,100)
+	if event.delivery == .Drop { return }
+	pane := &d.panes[event.port]
+	if pane.guest.guest.vm == nil { return }
+	c, u := &pane.controls, event.args
+	switch event.delivery {
+	case .Key:
+		if u[0] < len(pane.held) { pane.held[u[0]] = u[1] != 0 }
+		c.modifiers = u[2]
+		append(&c.events,w.Event(w.Key{u[0],u[1],u[2]}))
+	case .Text: text(c,string(data))
+	case .Pointer:
+		if event.cancel { release_input(pane); return }
+		pointer(c,{pos={transmute(f32)u[0],transmute(f32)u[1]},
+		           wheel={transmute(f32)u[2],transmute(f32)u[3]},buttons=u[4],kind=u[5]})
+	case .Resize: viewport(c,{u[0],u[1],u[2]})
+	case .Open, .Drop:
+	}
+}
+
+@(private)
+release_input :: proc(pane: ^Pane) {
+	for &held, key in pane.held {
+		if held { append(&pane.controls.events,w.Event(w.Key{u32(key),0,0})); held = false }
+	}
+	pane.controls.modifiers = 0
+	pointer(&pane.controls,{kind=4})
+}
+
+@(private)
+project_input :: proc(d: ^Desktop, source: ^Controls, size: [2]u32) {
+	if d.focus <= 0 { return }
+	root := &d.root
+	keep := 0
+	for event in source.events {
+		switch ev in event {
+		case w.Key:
+			if ev.code != 41 {
+				if ev.code < len(root.held) { root.held[ev.code] = ev.state != 0 }
+				root.controls.modifiers = ev.mods
+				append(&root.controls.events,event)
+				continue
+			}
+		case w.Text:
+			append(&root.controls.events,event)
+			continue
+		case w.Pointer:
+			pos := session.Pointer{size,d.display.size,ev.pos,ev.delta,d.focus}
+			if session.map_pointer(&pos) {
+				pointer(&root.controls,{pos.xy,pos.delta,ev.wheel,ev.buttons,ev.kind})
+			} else { pointer(&root.controls,{kind=4}) }
+			continue
+		case w.Viewport, w.Surface, w.Application:
+		}
+		source.events[keep] = event
+		keep += 1
+	}
+	resize(&source.events,keep)
+}
+
+@(private)
+step_pane :: proc(pane: ^Pane, cost: u64, parent: bool) -> string {
+	c := &pane.controls
+	input: w.Input
+	if pane.guest.ring { input = {events=c.events[:],modifiers=c.modifiers} } else { clear(&c.events) }
+	tx, why := w.step(&pane.guest,input,cost)
+	if why != "" { return why }
+	consume(c,pane.guest.received)
+	return record(&pane.stream,&pane.guest,tx,parent=parent)
+}
+
+@(private)
+run_child :: proc(d: ^Desktop, i: u32, cost: u64) {
+	pane := &d.panes[i]
+	if step_pane(pane,min(cost,pane.budget),false) != "" { eject(d,i,true); return }
+	if !pane.stream.dirty { return }
+	out := &pane.stream.submission
+	if out.close { eject(d,i,false); return }
+	slot := &d.slots[i]
+	sz := [2]u32{pane.guest.offer.width,pane.guest.offer.height}
+	if len(out.rgba_uploads) != 0 && !pane.stream.explicit { sz = out.rgba_uploads[len(out.rgba_uploads)-1].size }
+	if len(out.indexed_uploads) != 0 && !pane.stream.explicit { sz = out.indexed_uploads[len(out.indexed_uploads)-1].size }
+	if !slot.attached || slot.size != sz {
+		slot.size, slot.attached = sz, true
+		slot.state = session.ready(&slot.flags,slot.paused)
+		announce(d,i)
+	}
+}
+
+@(private)
+step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64) -> string {
+	for &slot in d.frame.slots { slot={} }
+	d.frame = {slots=d.frame.slots,pixels=d.display.size,dpr=100}
+	for &pane, i in d.panes {
+		slot := &d.slots[i]
+		if slot.paused || slot.state != session.LIVE && slot.state != session.BOOTING { continue }
+		period := f64(pane.guest.dt)*1000/300
+		pane.credit = min(pane.credit+elapsed,3*period)
+		if !slot.attached || pane.credit >= period || len(pane.controls.events)>0 && slot.flags&1 == 0 {
+			pane.credit = max(0,pane.credit-period)
+			run_child(d,u32(i),cost)
+		}
+	}
+
+	root := &d.root
+	if why := step_pane(root,cost,true); why != "" { return why }
+	if root.stream.dirty {
+		scene := &root.stream.submission.scene
+		for cmd in scene.controls { control(d,cmd) }
+		for vp in scene.viewports { forward(d,{vp.handle,vp.epoch,0,{vp.width,vp.height,vp.dpr,0,0,0},false}) }
+		for r in scene.routes { forward(d,{r.handle,r.epoch,r.kind,r.u,len(r.text)!=0},r.text) }
+		d.frame.dirty |= session.ROOT
+	}
+	if d.topology { d.frame.dirty |= session.TOPOLOGY }
+	bind(&root.stream,&d.frame.slots[len(d.slots)])
+	for &pane, i in d.panes {
+		s := &d.slots[i]
+		if !s.attached { continue }
+		slot := &d.frame.slots[i]
+		bind(&pane.stream,slot)
+		slot.feeds = pane.feeds
+		slot.payload = d.display.apps[s.app].payload
+		slot.size,slot.key = s.size,{s.handle,s.epoch}
+		t := session.Table{d.links[:],u32(len(d.links))}
+		for &feed,j in slot.feeds {
+			feed=0
+			if src := session.source(&d.slots,&t,u32(i),u32(j)); src >= 0 && d.slots[src].attached {
+				feed = d.slots[src].handle
+			}
+		}
+		if pane.stream.dirty { slot.dirty=true; d.frame.dirty |= session.CHILD }
+	}
+	return ""
+}
+
+@(private)
+finish_desktop :: proc(d: ^Desktop) {
+	submitted(&d.root.stream)
+	for &pane in d.panes { submitted(&pane.stream) }
+	d.topology = false
+	d.frame.dirty = 0
+}
+
+@(private)
+project :: proc(app: ^Player, cost: u64) -> string {
+	if app.display == nil { return "" }
+	out := &app.stream.submission
+	request := false
+	if out.focus {
+		for draw in out.mesh_draws {
+			if draw.tex_id == 0x100 { request = true; break }
+		}
+	}
+	if !request {
+		if app.desktop != nil { destroy(app.desktop); app.desktop = nil }
+		return ""
+	}
+	if app.desktop == nil {
+		adapter: p.Adapter
+		p.describe(app.host,&adapter)
+		desktop, why := start(app.display,adapter)
+		if why != "" { return why }
+		app.desktop = desktop
+	}
+	d := app.desktop
+	if d.focus > 0 && out.fraction == 0 { release_input(&d.root) }
+	d.focus = out.fraction
+	return step_desktop(d,f64(app.guest.dt)*1000/300,cost)
+}

@@ -1,0 +1,52 @@
+// One strip per display.Command. Only glyphs read the shared Spleen ROM.
+struct Ink {
+    [[location(0), interpolate(.Smooth, .Centroid)]] p: f32x2,
+    [[location(1), interpolate(.Flat)]] rgb: f32x3,
+    [[location(2), interpolate(.Flat)]] shape: f32x4,
+}
+struct PanelVertex { [[position]] clip: f32x4, ...Ink, }
+struct PanelPixel { ...Ink, ...Mesh, }
+
+[[stage(.Vertex)]]
+fn meshVertex(io: VertexInput) -> PanelVertex {
+    let j = io.point.instance*8;
+    let rect = arg4(&io.data0,io.point.instance*2);
+    let ink = io.data0[j+4];
+    let kind = io.data0[j+5];
+    let weight = std::uint_bits_to_float(io.data0[j+6]);
+    let rows = io.data0[j+7];
+    let rgb = (u32x3 { ink>>16, (ink>>8)&255, ink&255 } as f32x3)/255.0;
+    // Top-left logical origin. Reverse the strip in Y to preserve CCW winding.
+    let uv = quad_corner(io.point.id)*f32x2 { 0.5,-0.5 }+f32x2 { 0.5,0.5 };
+    let px = std::max(io.root.args.x/(io.root.extent.x as f32),io.root.args.y/(io.root.extent.y as f32));
+    let at = uv*rect.zw;
+    let local = at;
+    let length = std::length(rect.zw);
+    thread if (kind == 1) {
+        let axis = length > 0.0 ? rect.zw/length : f32x2 { 1,0 };
+        let pad = weight*0.5+px;
+        local = uv*f32x2 { length+2.0*pad, 2.0*pad }-f32x2 { pad,pad };
+        at = axis*local.x+f32x2 { -axis.y,axis.x }*local.y;
+    }
+    let ndc = (rect.xy+at)/io.root.args.xy*f32x2 { 2,-2 }+f32x2 { -1,1 };
+    return { f32x4 { ndc,0.5,1 },local,rgb,f32x4 { kind as f32,weight,rows as f32,length } };
+}
+
+[[stage(.Fragment)]]
+fn meshPixel(io: PanelPixel) -> Color {
+    let kind = io.shape.x as u32;
+    let alpha = 1.0;
+    thread if (kind == 1) {
+        let nearest = std::clamp(io.p.x,0.0,io.shape.w);
+        let d = std::length(io.p-f32x2 { nearest,0 })-io.shape.y*0.5;
+        let aa = io.root.args.y/(io.root.extent.y as f32);
+        alpha = std::clamp(0.5-d/aa,0.0,1.0);
+    }
+    thread if (kind > 1) {
+        let xy = io.p/io.shape.y;
+        let row = (io.shape.z as u32)+std::min((xy.y as u32),(kind == 8 ? 15 : 7) as u32);
+        let bits = io.data1[row>>2]>>((row&3)*8);
+        alpha = ((bits>>(kind-1-std::min((xy.x as u32),kind-1)))&1) as f32;
+    }
+    return { f32x4 { io.rgb,alpha } };
+}

@@ -1,0 +1,24 @@
+// fbag format:schema version:1
+{
+    format = "fannotation"
+    version = 1
+    root = "Annotation"
+    types = {
+        Annotation = {
+            fields = {
+                version = { type = "int" min = 1 max = 1 required = true }
+                id = { type = "int" min = 1 required = true }
+                at = { type = "int" min = 0 required = true }
+                author = { type = "string" required = true }
+                key = { type = "string" required = true }
+                subject = { type = "string" required = true }
+                quote = { type = "string" required = true }
+                sha256 = { type = "string" required = true }
+                text = { type = "string" required = true }
+                to = { type = "string" required = true }
+                links = { type = "array<string>" required = true }
+                kind = { type = "enum" values = ["note", "task", "resolve", "reopen"] required = true }
+            }
+        }
+    }
+}

@@ -1,0 +1,33 @@
+// fbag format:schema version:1
+{
+    format = "fcut"
+    version = 1
+    root = "Edit"
+    types = {
+        Edit = {
+            fields = {
+                version = { type = "int" min = 1 max = 1 required = true }
+                width = { type = "int" min = 1 required = true }
+                height = { type = "int" min = 1 required = true }
+                fps = { type = "int" min = 1 required = true }
+                music = { type = "string" }
+                shots = { type = "array<Shot>" required = true }
+            }
+        }
+        Shot = {
+            fields = {
+                id = { type = "string" required = true }
+                source = { type = "string" required = true }
+                in_frame = { type = "int" min = 0 required = true }
+                frames = { type = "int" min = 1 required = true }
+                title = { type = "string" required = true }
+                zoom = { type = "int" min = 100 }
+                focus = { type = "int" min = 0 max = 100 }
+                stamp = { type = "string" }
+                voice_delay_frames = { type = "int" min = 0 }
+                voice = { type = "string" }
+                note = { type = "string" required = true }
+            }
+        }
+    }
+}

@@ -1,0 +1,106 @@
+// GPU Scatter Culling Compute Shader (replaces per-frame CPU instance memcpy in visibility.odin).
+// Evaluates 6 camera frustum planes + up to 12 axial wall occluders + optional 6 shadow planes
+// per VIS_GROUP (4 instances), writes compacted visible instance indices directly into each
+// mesh's 256-byte-aligned slot in CULL_OUT_ID (word 0 = visible count for indirect.bento,
+// words 1..47 = sun_block header, words 48+ = visible instance indices into CULL_INSTANCES_ID).
+// io.data0 = CULL_BOUNDS_ID:
+//   [0..meshCount*8) = mesh desc { firstBlock, numBlocks, firstInst, numInst, slotWordOff, 0, 0, 0 }
+//   [meshCount*8..]  = block bounds { centre.xyz, 0, half.xyz, 0 } (8 words/block)
+// io.arguments = CULL_PARAMS_ID:
+//   vec4  0     = { eye.x, eye.y, eye.z, usedBarriers }
+//   vec4  1     = { shadowsOn, meshCount, 0, 0 }
+//   vec4  2..13 = 6 camera planes: (normal.xyz, dist), (extent.xyz, 0)
+//   vec4 14..25 = 6 light planes:  (normal.xyz, dist), (extent.xyz, 0)
+//   vec4 26..49 = 12 barriers: (axis, sign, dist, 0), (s0, s1, s2, s3)
+//   vec4 50..61 = 12 vec4s of sun_block header (words 0..47 -> copied into each indirect slot)
+// args: (meshCount, 0, 0, 0)
+
+fn cullInsidePlanes(params: &storage [array; _]u32, baseVec: u32, p: f32x3, h: f32x3) -> b32 {
+    let ok = true;
+    thread for let i: u32 = 0; i < 6; i += 1 {
+        let nd = arg4(params, baseVec + i * 2);
+        let ex = arg4(params, baseVec + i * 2 + 1).xyz;
+        thread if std::dot(nd.xyz, p) + nd.w + std::dot(ex, h) < -0.001 {
+            ok = false;
+            break;
+        }
+    }
+    return ok;
+}
+
+fn cullOccluded(params: &storage [array; _]u32, used: u32, p: f32x3, h: f32x3) -> b32 {
+    let hit = false;
+    thread for let i: u32 = 0; i < 12; i += 1 {
+        thread if i >= used { break; }
+        let meta = arg4(params, 26 + i * 2);
+        let s = arg4(params, 26 + i * 2 + 1);
+        let isZ = meta.x > 1.0;
+        let pa = isZ ? p.z : p.x;
+        let ha = isZ ? h.z : h.x;
+        let px = isZ ? p.x : p.z;
+        let hx = isZ ? h.x : h.z;
+        let t = meta.y * pa;
+        thread if t - ha > meta.z {
+            let loX = s.x * t + std::abs(s.x) * ha;
+            let hiX = s.y * t - std::abs(s.y) * ha;
+            let loY = s.z * t + std::abs(s.z) * ha;
+            let hiY = s.w * t - std::abs(s.w) * ha;
+            thread if px - hx > loX && px + hx < hiX && p.y - h.y > loY && p.y + h.y < hiY {
+                hit = true;
+                break;
+            }
+        }
+    }
+    return hit;
+}
+
+[[stage(.Compute), workgroup_size(64)]]
+fn compute(io: Storage) with (t: std::Dispatch) {
+    let slot = t.thread.id.x;
+    let meshCount = io.root.args.x as u32;
+    thread if slot >= meshCount { return; }
+
+    let dOff = slot * 8;
+    let firstBlock = io.data0[dOff + 0];
+    let numBlocks = std::min(io.data0[dOff + 1], 512 as u32);
+    let firstInst = io.data0[dOff + 2];
+    let numInst = io.data0[dOff + 3];
+    let hdr = io.data0[dOff + 4];
+    let blocksStart = meshCount * 8;
+
+    let eye4 = arg4(&io.arguments, 0);
+    let eye = eye4.xyz;
+    let usedBarriers = std::min(eye4.w as u32, 12 as u32);
+    let flags4 = arg4(&io.arguments, 1);
+    let shadowsOn = flags4.x > 0.5;
+
+    let visCount: u32 = 0;
+    thread for let b: u32 = 0; b < 512; b += 1 {
+        thread if b >= numBlocks { break; }
+        let bVec = (blocksStart + (firstBlock + b) * 8) / 4;
+        let centre = arg4(&io.data0, bVec).xyz;
+        let half = arg4(&io.data0, bVec + 1).xyz;
+        let rel = centre - eye;
+        let vis = cullInsidePlanes(&io.arguments, 2, rel, half) && !cullOccluded(&io.arguments, usedBarriers, rel, half);
+        thread if !vis && shadowsOn {
+            vis = cullInsidePlanes(&io.arguments, 14, centre, half);
+        }
+        thread if vis {
+            let groupStart = b * 4;
+            thread for let k: u32 = 0; k < 4; k += 1 {
+                let localIdx = groupStart + k;
+                thread if localIdx < numInst {
+                    io.words[hdr + 48 + visCount] = firstInst + localIdx;
+                    visCount += 1;
+                }
+            }
+        }
+    }
+
+    // Copy sun_block words 1..47 from io.arguments words 201..247 (vec4 50..61).
+    thread for let m: u32 = 1; m < 48; m += 1 {
+        io.words[hdr + m] = io.arguments[200 + m];
+    }
+    // Word 0 = visible instance count (read by indirect.bento).
+    io.words[hdr + 0] = visCount;
+}

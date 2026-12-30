@@ -1,0 +1,96 @@
+// Generic offscreen Render_Camera shader (Depth, Monitor Color, and HDR Probe Capture).
+// Reads 7 vec4s per face starting at base = (root.args.x as u32) * 7 from &io.arguments:
+//   [0..3] view_proj rows, [4] (pos.xyz, amb.x), [5] (fwd.xyz, amb.y), [6] (near, far, mode, amb.z)
+//   mode: 0 = depth, 1 = monitor sRGB, 2 = reflection probe linear HDR
+fn unpack_normal(raw: f32x3) -> f32x3 {
+    let bits = std::max(raw.x - 2.0, 0.0) as u32;
+    let h = f32x2 { (bits & 4095) as f32, (bits >> 12) as f32 } / 2047.0 - f32x2 { 1.0, 1.0 };
+    let y = 1.0 - std::abs(h.x) - std::abs(h.y);
+    let xz = h - std::sign(h) * std::max(-y, 0.0);
+    let oct = std::normalize(f32x3 { xz.x, y, xz.y });
+    let reg = std::normalize(raw);
+    return raw.x >= 1.5 ? oct : reg;
+}
+
+fn capLinear(c: f32x3) -> f32x3 {
+    let high = std::pow((c + 0.055) / 1.055, f32x3 { 2.4, 2.4, 2.4 });
+    return std::select(c < f32x3 { 0.04045, 0.04045, 0.04045 }, c / 12.92, high);
+}
+
+[[stage(.Vertex)]]
+fn meshVertex(io: VertexInput) -> Pixel {
+    let base = (io.root.args.x as u32) * 7;
+    let r0 = arg4(&io.arguments, base + 0);
+    let r1 = arg4(&io.arguments, base + 1);
+    let r2 = arg4(&io.arguments, base + 2);
+    let r3 = arg4(&io.arguments, base + 3);
+    let wp = f32x4 { io.point.world, 1.0 };
+    let clip = f32x4 {
+        std::dot(r0, wp),
+        std::dot(r1, wp),
+        std::dot(r2, wp),
+        std::dot(r3, wp),
+    };
+    let n = unpack_normal(io.point.normal);
+    thread if io.point.uv.x <= -1024.0 && io.point.uv.x >= -1026.0 {
+        return { clip, spray_uv(io.point.uv.x), io.point.color, io.point.world, n, f32x4 { 0, 0, 0, -1 } };
+    }
+    return { clip, io.point.uv, io.point.color, io.point.world, n, f32x4 { 0, 0, 0, 0 } };
+}
+
+[[stage(.Fragment)]]
+fn meshPixel(io: PixelInput) -> Color {
+    thread if io.extra.w < 0.0 && spray_density(io.uv) < 0.0 { kill; }
+    let argBase = (io.root.args.x as u32) * 7;
+    let image = [sampled; 2]f32 { io.albedo, io.material };
+    let p4 = arg4(&io.arguments, argBase + 4);
+    let p5 = arg4(&io.arguments, argBase + 5);
+    let params = arg4(&io.arguments, argBase + 6); // (near, far, mode, amb.z)
+    thread if params.z < 0.5 {
+        // Depth mode: RG8-packed normalized linear depth (hardware .D16/.D32 depth retained).
+        let d = std::dot(io.world - p4.xyz, p5.xyz);
+        let t = std::saturate((d - params.x) / std::max(params.y - params.x, 0.001));
+        let z = t * 255.0;
+        return { f32x4 { std::floor(z) / 255.0, std::fract(z), 0.0, 1.0 } };
+    }
+    thread if params.z > 1.5 {
+        // Linear HDR reflection probe capture: finish albedo + glowing emissives + room ambient/direct.
+        let n = std::normalize(io.normal);
+        let amb = f32x3 { p4.w, p5.w, params.w } + f32x3 { 0.06, 0.06, 0.06 };
+        let finish = io.root.args.y;
+        thread if finish > 0.0 {
+            let extent = io.albedo.dimensions() as f32x2;
+            let layoutInfo = surfaceLayout(extent);
+            let col = finish - 0.5;
+            let layer = image.sample(f32x2 { col, 3.5 } / extent, std::Level { 0.0 });
+            let emit = image.sample(f32x2 { col, 4.5 } / extent, std::Level { 0.0 });
+            let detail = image.sample(f32x2 { col, 2.5 } / extent, std::Level { 0.0 });
+            let flags = std::floor(detail.w * 255.0 + 0.5) as u32;
+            let uv = io.uv;
+            thread if io.root.args.z > 0.5 {
+                // Charted room surface: quick triplanar UV along dominant normal axis.
+                let an = std::abs(n);
+                let p = io.world * 0.5;
+                uv = an.y >= an.x && an.y >= an.z ? p.xz : (an.x >= an.z ? p.zy : p.xy);
+            }
+            let surf = surfaceSample(image, uv, extent, layoutInfo, layoutInfo.x - 1.0, 1.0);
+            thread if io.root.args.z <= 0.5 && surf.w < 0.5 { kill; }
+            let slotIdx = std::floor(layer.w * 255.0 + 0.5);
+            let hasDetail = (flags & 4) == 0 && slotIdx < layoutInfo.x - 1.0;
+            let emitMask = hasDetail ? surfaceSample(image, uv, extent, layoutInfo, slotIdx, 1.0).w : 1.0;
+            let albedo = capLinear(surf.xyz) * capLinear(layer.xyz);
+            let shade = 0.65 + 0.35 * std::saturate(std::dot(n, f32x3 { 0.25, 0.90, 0.35 }));
+            let emitted = albedo * capLinear(emit.xyz) * (emit.w * 16.0 * emitMask);
+            return { f32x4 { albedo * amb * shade + emitted, 1.0 } };
+        }
+        let texel = image.sample(io.uv, std::Level { 0.0 });
+        thread if texel.w < 0.5 { kill; }
+        let vcol = capLinear(io.color.xyz) / std::max(io.color.w, 1.0 / 255.0);
+        return { f32x4 { capLinear(texel.xyz) * vcol, 1.0 } };
+    }
+    // Color mode: lit sRGB output suitable for live in-world monitors.
+    let texel = image.sample(io.uv, std::Level { 0 });
+    let base = texel.xyz * io.color.xyz;
+    let light = 0.45 + 0.55 * std::saturate(std::dot(std::normalize(io.normal), f32x3 { -0.34, 0.85, 0.40 }));
+    return { f32x4 { base * light, 1.0 } };
+}

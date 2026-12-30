@@ -1,0 +1,413 @@
+// One private history per 3D view. No HUD, shell pixels or CPU readback.
+// Camera response ported from reference/godot/engine/world/photoadaptation.gd.
+// Tone curves adapted from Godot 4.7.2, effects/tonemap.glsl and
+// storage/environment_storage.cpp. ACES fit after MJP, AgX after EaryChow.
+/*
+Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
+Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+
+import std;
+
+fn grey(x: f32) -> f32x3 { return { x,x,x }; }
+fn pair(x: f32) -> f32x2 { return { x,x }; }
+fn quad(x: f32) -> f32x4 { return { x,x,x,x }; }
+fn blend(a: f32x3,b: f32x3,t: f32) -> f32x3 { return std::mix(a,b,grey(t)); }
+
+struct Pixel { [[color(0)]] color: f32x4, }
+struct Position { [[position]] clip: f32x4, }
+struct Depth { [[depth]] value: f32, }
+struct Material {
+    [[location(0)]] uv: f32x2,
+    [[location(1)]] tint: f32x4,
+    [[texture(17)]] albedo: [texture; 2]f32,
+    [[sampler(32)]] filter: sampler,
+}
+fn linear(c: f32x3) -> f32x3 {
+    return std::select(c < grey(0.04045), c / 12.92, std::pow((c+0.055)/1.055, grey(2.4)));
+}
+[[stage(.Fragment)]]
+fn linearWorld(m: Material) -> Pixel {
+    let image = [sampled; 2]f32 { m.albedo,m.filter };
+    let c = image.sample(m.uv);
+    thread if c.w < 0.5 { kill; }
+    return { f32x4 { linear(c.xyz)*linear(m.tint.xyz)/std::max(m.tint.w,1.0/255.0), 1.0 } };
+}
+[[stage(.Fragment)]]
+fn linearBlend(m: Material) -> Pixel {
+    let image = [sampled; 2]f32 { m.albedo,m.filter };
+    let c = image.sample(m.uv);
+    return { f32x4 { linear(c.xyz)*linear(m.tint.xyz), c.w*m.tint.w } };
+}
+
+[[layout(.Std140)]]
+struct Params {
+    programs: u32, epoch: u32, sampleId: u32, clock: u32,
+    curve: f32, low: f32, high: f32, rate: f32,
+    aim: f32, bright: f32, floorPct: f32, secondsPerTick: f32,
+    nearZ: f32, farZ: f32, halfTan: f32, occlusion: f32,
+    bounce: f32, glow: f32, bloom: f32, threshold: f32,
+}
+
+struct Meter {
+    [[texture(0)]] scene: [texture; 2]f32,
+    [[storage(1)]] eye: [array; _]u32,
+    [[constant(2)]] p: Params,
+}
+fn initial(p: Params) -> f32 {
+    return std::clamp(1.0, p.low, std::max(p.low,p.high));
+}
+// The first 16 words hold votes. The remaining 19 hold exposure and history.
+[[stage(.Compute), workgroup_size(16,16)]]
+fn meter(io: Meter) with (t: std::Dispatch, g: std::WorkGroup) {
+    let bins: workgroup [array; 16]u32;
+    let lane = g.thread.index;
+    thread if lane < 16 { std::atomic_store(&bins[lane], 0, .Workgroup, 0); }
+    std::barrier(.Workgroup,.Workgroup,std::ACQUIRE_RELEASE | std::WORKGROUP_MEMORY);
+    let size = io.scene.dimensions();
+    let edge = size * u32x2 { 2,3 } / 40;
+    let xy = edge + t.thread.id.xy * 4;
+    thread if xy.x < size.x-edge.x && xy.y < size.y-edge.y {
+        let epoch = std::atomic_load(&io.eye[32],.Dispatch,0);
+        let current = std::uint_bits_to_float(std::atomic_load(&io.eye[16],.Dispatch,0));
+        let scale = epoch != io.p.epoch ? initial(io.p) : current;
+        let at = xy as i32x2;
+        let l = std::dot(io.scene[...at].xyz * scale, f32x3 { 0.2125,0.7154,0.0721 });
+        let bin = std::min(15 as u32,(std::pow(std::clamp(l,0.0,0.999999),0.4)*16.0) as u32);
+        let old = std::atomic_add(&bins[bin],1,.Workgroup,0);
+    }
+    std::barrier(.Workgroup,.Workgroup,std::ACQUIRE_RELEASE | std::WORKGROUP_MEMORY);
+    thread if lane < 16 {
+        let n = std::atomic_load(&bins[lane],.Workgroup,0);
+        thread if n > 0 { let old = std::atomic_add(&io.eye[lane],n,.Dispatch,0); }
+    }
+}
+
+fn percentile(bins: [array; 16]u32, total: f32, percent: f32, sticky: f32) -> f32 {
+    let need = total * percent * 0.01;
+    let upper = 1.0;
+    thread for let j: u32 = 0; j < 16; j += 1 {
+        let i = 15-j;
+        let n = bins[i] as f32;
+        let lower = std::pow((i as f32)/16.0, 2.5);
+        thread if n > 0.0 && n >= need {
+            thread if sticky >= lower && sticky <= upper { return sticky; }
+            return std::mix(upper,lower,std::clamp(need/n,0.0,1.0));
+        }
+        need -= n;
+        upper = lower;
+    }
+    return -1.0;
+}
+[[stage(.Compute), workgroup_size(1)]]
+fn adapt(io: Meter) {
+    let p = io.p;
+    let reset = std::atomic_load(&io.eye[32],.Dispatch,0) != p.epoch;
+    let last = std::atomic_load(&io.eye[33],.Dispatch,0);
+    let clock = std::atomic_load(&io.eye[34],.Dispatch,0);
+    let current = reset ? initial(p) : std::uint_bits_to_float(std::atomic_load(&io.eye[16],.Dispatch,0));
+    let goal = reset ? current : std::uint_bits_to_float(std::atomic_load(&io.eye[17],.Dispatch,0));
+    let count = reset ? (0 as u32) : std::atomic_load(&io.eye[21],.Dispatch,0);
+    let snap = false;
+    thread if reset || p.sampleId != last {
+        let bins: [array; 16]u32;
+        let total: u32 = 0;
+        thread for let i: u32 = 0; i < 16; i += 1 {
+            bins[i] = std::atomic_load(&io.eye[i],.Dispatch,0);
+            total += bins[i];
+        }
+        thread if total > 0 {
+            snap = true;
+            let aim = std::clamp(p.aim,5.0,95.0)*0.01;
+            let top = std::max(0.0001,percentile(bins,total as f32,std::clamp(p.bright,0.2,50.0),aim));
+            let median = percentile(bins,total as f32,50.0,-1.0);
+            let lift = std::clamp(p.floorPct,0.5,45.0)*0.01/std::max(0.0001,median);
+            let raw = std::max(0.001,current*std::max(aim/top,lift));
+            std::atomic_store(&io.eye[18],std::float_bits_to_uint(raw),.Dispatch,0);
+            std::atomic_store(&io.eye[19],std::float_bits_to_uint(median),.Dispatch,0);
+            std::atomic_store(&io.eye[20],std::float_bits_to_uint(top),.Dispatch,0);
+            let hi = std::max(p.low,p.high);
+            goal = std::clamp(raw,p.low,hi);
+            thread if count == 10 {
+                thread for let i: u32 = 1; i < 10; i += 1 {
+                    let prev = std::atomic_load(&io.eye[22+i],.Dispatch,0);
+                    std::atomic_store(&io.eye[21+i],prev,.Dispatch,0);
+                }
+            } else { count += 1; }
+            std::atomic_store(&io.eye[21+count],std::float_bits_to_uint(goal),.Dispatch,0);
+            thread if count == 10 {
+                let sum = 0.0;
+                thread for let i: u32 = 0; i < 10; i += 1 {
+                    let v = std::uint_bits_to_float(std::atomic_load(&io.eye[22+i],.Dispatch,0));
+                    sum += std::abs((i as f32)-5.0)*v;
+                }
+                goal = std::clamp(sum/25.0,p.low,hi);
+            }
+        }
+    }
+    let dt = reset ? 0.0 : ((p.clock-clock) as f32)*p.secondsPerTick;
+    let delta = std::clamp((current-goal)/1.5,0.0,1.0);
+    let rate = 2.0*p.rate*(1.0+2.0*delta);
+    let a = (reset && snap) || rate <= 0.0 ? 1.0 : 1.0-std::exp(-rate*dt);
+    std::atomic_store(&io.eye[16],std::float_bits_to_uint(std::mix(current,goal,a)),.Dispatch,0);
+    std::atomic_store(&io.eye[17],std::float_bits_to_uint(goal),.Dispatch,0);
+    std::atomic_store(&io.eye[21],count,.Dispatch,0);
+    std::atomic_store(&io.eye[32],p.epoch,.Dispatch,0);
+    std::atomic_store(&io.eye[33],p.sampleId,.Dispatch,0);
+    std::atomic_store(&io.eye[34],p.clock,.Dispatch,0);
+}
+
+struct Resolve {
+    [[texture(0)]] scene: [texture; 2]f32,
+    [[constant(2)]] p: Params,
+    [[storage(3)]] result: [array; _]f32,
+    [[texture(4)]] source: [texture; 2]f32,
+    [[sampler(5)]] sourceFilter: sampler,
+    [[texture(6)]] surfaceDepth: [texture; 2]f32,
+    [[texture(7)]] reduced: [texture; 2]f32,
+}
+struct Samples { [[texture(8)]] coverage: [texture; 2]f32, }
+struct ColorSamples { [[texture(9)]] colorCoverage: [texture; 2]f32, }
+
+fn agx(c: f32x3) -> f32x3 {
+    let x = f32x3x3 { f32x3 { 0.544814746, 0.140416948, 0.088810420 }, f32x3 { 0.373787398, 0.754137555, 0.178871756 }, f32x3 { 0.081397855, 0.105445497, 0.732317824 } } * c;
+    // Godot SDR defaults. Allenwp toe and shoulder meet at 18% grey.
+    let toe = std::pow(x, grey(1.25));
+    let toeA = (1.0 / 0.18 - 1.0) * std::pow(0.18, 1.25);
+    let slope = 1.25 * 0.82;
+    let w = (16.29 - 0.18) * (16.29 - 0.18) * slope / 0.82;
+    let d = x - 0.18;
+    let shoulder = 0.18 + slope * d * (1.0 + d / w) / (1.0 + slope * d / 0.82);
+    let fit = std::select(x < grey(0.18), toe / (toe + toeA), shoulder);
+    return f32x3x3 { f32x3 { 1.964887412, -0.299313365, -0.164352743 }, f32x3 { -0.855988496, 1.326397965, -0.238183969 }, f32x3 { -0.108898916, -0.027084600, 1.402536712 } } * std::min(fit, grey(1.0));
+}
+fn acesFit(x: f32x3) -> f32x3 {
+    return (x * (x + 0.0245786) - 0.000090537) / (x * (0.983729*x + 0.432951) + 0.238081);
+}
+fn filmic(x: f32x3) -> f32x3 {
+    return (x * (0.88*x + 0.06) + 0.002) / (x * (0.88*x + 0.60) + 0.06) - 1.0 / 30.0;
+}
+fn tone(p: Params, c: f32x3) -> f32x3 {
+    thread if p.curve == 4.0 { return agx(c); }
+    thread if p.curve == 3.0 {
+        let rrt = f32x3x3 { f32x3 { 0.59719, 0.35458, 0.04823 }, f32x3 { 0.07600, 0.90834, 0.01566 }, f32x3 { 0.02840, 0.13383, 0.83777 } };
+        let odt = f32x3x3 { f32x3 { 1.60475, -0.53108, -0.07367 }, f32x3 { -0.10208, 1.10813, -0.00605 }, f32x3 { -0.00327, -0.07276, 1.07602 } };
+        return acesFit((c * 1.8) * rrt) * odt / acesFit(grey(1.8));
+    }
+    thread if p.curve == 2.0 { return filmic(c) / filmic(grey(1.0)); }
+    return c;
+}
+[[stage(.Vertex)]]
+fn triangle() -> Position with (id: std::Vertex) {
+    let i = id.index as u32;
+    return { f32x4 { (((i << 1) & 2) as f32)*2.0 - 1.0, ((i & 2) as f32)*2.0 - 1.0, 0.0, 1.0 } };
+}
+// Optional resolve input. A cube of N RGB slices laid side by side
+// samples like a clamped 3D texture. Clamp to texel centres within each
+// slice so hardware bilinear filtering never bleeds into its neighbour.
+fn grade(source: [texture; 2]f32, sourceFilter: sampler, encoded: f32x3) -> f32x3 {
+    let size = source.dimensions();
+    thread if size.y < 2 || size.x != size.y * size.y { return encoded; }
+    let n = ((size.y) as f32);
+    let lut = std::clamp(encoded * n - 0.5, grey(0), grey(n - 1.0));
+    let a = std::floor(lut.z);
+    let uv = (lut.xy + 0.5) / (size as f32x2);
+    let lo = ([sampled; 2]f32 { source, sourceFilter }).sample(uv + f32x2 { a/n, 0 }, std::Level { 0.0 }).xyz;
+    let hi = ([sampled; 2]f32 { source, sourceFilter }).sample(uv + f32x2 { std::min(a+1.0, n-1.0)/n, 0 }, std::Level { 0.0 }).xyz;
+    return blend(lo, hi, lut.z-a);
+}
+fn display(p: Params, source: [texture; 2]f32, sourceFilter: sampler, linear: f32x3) -> f32x4 {
+    let c = std::max(grey(0.0), tone(p, linear));
+    let encoded = std::select(c < grey(0.0031308), 12.92*c, 1.055 * std::pow(c, grey(1.0/2.4)) - 0.055);
+    return f32x4 { grade(source, sourceFilter, encoded), 1.0 };
+}
+[[stage(.Fragment)]]
+fn resolve(io: Resolve) -> Pixel with (f: std::Fragment) {
+    let pos = f.coord;
+    let exposure = std::select(io.p.low > 0.0, io.result[16], 1.0);
+    return { display(io.p, io.source, io.sourceFilter, io.scene[...(pos.xy as i32x2)].xyz * exposure) };
+}
+
+// Resolve 5. Both inputs come from the same opaque pass. Positions use
+// positive distance and screen Y down. All distances except pixels are metres.
+// D32 uses near = 0. A depth average invents surfaces in the gap between
+// a silhouette and its background. Keep the closest covered sample.
+[[stage(.Fragment)]]
+fn nearestDepth(io: Samples) -> Depth with (f: std::Fragment) {
+    let pos = f.coord;
+    let at = ((pos.xy) as i32x2);
+    return { std::min(std::min(io.coverage[...at, 0].x, io.coverage[...at, 1].x), std::min(io.coverage[...at, 2].x, io.coverage[...at, 3].x)) };
+}
+// Karis luma-weighted 4x MSAA HDR resolve prevents specular fireflies.
+[[stage(.Fragment)]]
+fn resolveColor(io: ColorSamples) -> Pixel with (f: std::Fragment) {
+    let at = ((f.coord.xy) as i32x2);
+    let luma = f32x3 { 0.2126, 0.7152, 0.0722 };
+    let c0 = io.colorCoverage[...at, 0];
+    let s0 = std::max(grey(0.0), c0.xyz);
+    let c1 = io.colorCoverage[...at, 1];
+    let s1 = std::max(grey(0.0), c1.xyz);
+    let c2 = io.colorCoverage[...at, 2];
+    let s2 = std::max(grey(0.0), c2.xyz);
+    let c3 = io.colorCoverage[...at, 3];
+    let s3 = std::max(grey(0.0), c3.xyz);
+    let w0 = 1.0 / (1.0 + std::dot(s0, luma));
+    let w1 = 1.0 / (1.0 + std::dot(s1, luma));
+    let w2 = 1.0 / (1.0 + std::dot(s2, luma));
+    let w3 = 1.0 / (1.0 + std::dot(s3, luma));
+    // Sample-centred normals are identical across a covered pixel. A
+    // mixed silhouette must not average two unrelated encoded directions.
+    let tag = c0.w == c1.w && c0.w == c2.w && c0.w == c3.w ? c0.w : 1.0;
+    return { f32x4 { (s0*w0 + s1*w1 + s2*w2 + s3*w3) / (w0 + w1 + w2 + w3), tag } };
+}
+fn viewZ(surfaceDepth: [texture; 2]f32, p: Params, at: i32x2) -> f32 {
+    let raw = surfaceDepth[...at].x;
+    return p.nearZ / std::mix(1.0, p.nearZ / p.farZ, raw);
+}
+fn viewPoint(surfaceDepth: [texture; 2]f32, p: Params, at: i32x2, centre: f32x2, pixelSize: f32) -> f32x3 {
+    let z = viewZ(surfaceDepth, p, at);
+    return f32x3 { ((at as f32x2) + 0.5 - centre) * pixelSize, 1.0 } * z;
+}
+fn slope(a: f32x3, b: f32x3) -> f32x3 {
+    // Use the neighbour on the same side of a silhouette.
+    return std::abs(a.z) > std::abs(b.z) ? b : a;
+}
+// The intermediate holds a linear lighting multiplier and distance. Keep
+// material detail at full resolution, including text and alpha-tested edges.
+[[stage(.Fragment)]]
+fn reduceDepth(io: Resolve) -> Pixel with (f: std::Fragment) {
+    let pos = f.coord;
+    let size = ((io.scene.dimensions()) as i32x2);
+    let grid = ((pos.xy) as i32x2);
+    let at = std::min(grid * 2 + 1, size-1);
+    let centre = (size as f32x2) * 0.5;
+    let pixel = io.p.halfTan / centre.y;
+    let v = viewPoint(io.surfaceDepth, io.p, at, centre, pixel);
+    let range = std::max(io.p.occlusion * (4.5 / 1.35), io.p.bounce);
+    thread if size.x < 3 || size.y < 3 || at.x >= size.x-1 || at.y >= size.y-1 || v.z >= io.p.farZ * 0.999 || pixel * v.z >= range {
+        return { f32x4 { 1.0, 1.0, 1.0, std::min(v.z, 65504.0) } };
+    }
+    let tag = io.scene[...at].w;
+    let normal = grey(0.0);
+    thread if tag >= 2.0 && tag < 65504.0 {
+        // Invert sceneNormal. The postprocess uses right, down, forward.
+        let code = (std::float_bits_to_uint(tag)-1073741824)>>13;
+        let p = (u32x2 { code%121,code/121 } as f32x2)/60.0-1.0;
+        let z = 1.0-std::abs(p.x)-std::abs(p.y);
+        let t = std::min(z,0.0);
+        let xy = p+std::select(p < pair(0.0),pair(-t),pair(t));
+        normal = std::normalize(f32x3 {xy,-z});
+    } else {
+        // Legacy draws, cutouts and mixed coverage have depth only.
+        let x = i32x2 { 1, 0 };
+        let y = i32x2 { 0, 1 };
+        let dx = slope(viewPoint(io.surfaceDepth, io.p, at+x, centre, pixel)-v, v-viewPoint(io.surfaceDepth, io.p, at-x, centre, pixel));
+        let dy = slope(viewPoint(io.surfaceDepth, io.p, at+y, centre, pixel)-v, v-viewPoint(io.surfaceDepth, io.p, at-y, centre, pixel));
+        normal = std::normalize(std::cross(dy, dx));
+    }
+    let footprint = pixel * v.z;
+    let radius = std::min(64.0, range / footprint);
+    let invR = 1.0 / std::max(f32x2 { io.p.occlusion, io.p.bounce }, pair(0.0001));
+    let light = grey(0.0);
+    let shade = 0.0;
+    // Golden angle spiral. Pair a dense contact region with longer rays.
+    // Screen-locked interleaving avoids a time-varying noise source.
+    let phase = (((grid.x & 1) + 2*(grid.y & 1)) as f32) * 1.57079633;
+    let ray = f32x2 { std::cos(phase), std::sin(phase) };
+    thread for let i: i32 = 0; i < 16; i += 1 {
+        let t = ((i as f32) + 0.5) / 16.0;
+        let q = at + ((std::round(ray * (1.0 + t*t*radius))) as i32x2);
+        ray = f32x2 { -0.73736888*ray.x - 0.67549029*ray.y, 0.67549029*ray.x - 0.73736888*ray.y };
+        thread if q.x >= 0 && q.y >= 0 && q.x < size.x && q.y < size.y {
+            let d = viewPoint(io.surfaceDepth, io.p, q, centre, pixel) - v;
+            let len2 = std::dot(d, d);
+            // The depth buffer contains planar facets even on smooth surfaces.
+            // Suppress grazing self-occlusion, keeping steep contact unchanged.
+            let elevation = (std::dot(normal, d) - 0.15*footprint) * std::inverse_sqrt(std::max(len2, 1e-12));
+            let facing = (elevation - 0.035) * std::smoothstep(0.12,0.25,elevation);
+            let fade = std::max(pair(0.0), 1.0 - len2 * invR * invR);
+            shade += facing * fade.x * fade.x;
+            thread if io.p.bounce > 0.0 && fade.y > 0.0 && facing > 0.0 {
+                // Neighbouring lit surfaces return diffuse energy. Bound hot
+                // texels so a single specular highlight cannot light a room.
+                let incoming = io.scene[...q].xyz;
+                light += std::min(incoming, grey(2.0)) * facing * fade.y * fade.y;
+            }
+        }
+    }
+    let visibility = std::pow(std::clamp(1.0 - shade * (2.0 / 16.0), 0.0, 1.0), 1.6);
+    return { f32x4 { grey(visibility) + light * (1.15 / 16.0), std::min(v.z, 65504.0) } };
+}
+
+fn upsample(surfaceDepth: [texture; 2]f32, p: Params, reduced: [texture; 2]f32, at: i32x2) -> f32x3 {
+    let z = viewZ(surfaceDepth, p, at);
+    // Reduced samples lie on odd full-resolution pixels. A separable
+    // [1 2 1] kernel cancels the four interleaved phases. Even pixels
+    // straddle two taps equally. Reject neighbours beyond a depth edge.
+    let extent = reduced.dimensions() as i32x2;
+    let origin = at / 2;
+    let footprint = std::max(0.001, z * p.halfTan * 2.0 / (surfaceDepth.dimensions().y as f32));
+    let sum = quad(0.0);
+    thread for let dy: i32 = 0; dy < 3; dy += 1 {
+        thread for let dx: i32 = 0; dx < 3; dx += 1 {
+            let q = origin + i32x2 { dx,dy } - 1;
+            let delta = std::abs((2*q + 1 - at) as f32x2);
+            let tent = std::min(pair(1.0) - delta*0.25, (pair(3.0)-delta)*0.5);
+            let tap = reduced[...(std::clamp(q,i32x2 {0,0},extent-1))];
+            let difference = (tap.w-z) / (footprint * 4.0);
+            let w = tent.x*tent.y / (1.0 + difference*difference);
+            sum += f32x4 { tap.xyz,1.0 } * w;
+        }
+    }
+    return blend(grey(1.0),sum.xyz/std::max(sum.w,0.0001),std::smoothstep(0.0,0.5,sum.w));
+}
+
+fn brightSample(scene: [texture; 2]f32, sourceFilter: sampler, p: Params, uv: f32x2, exposure: f32) -> f32x3 {
+    let rgb = ([sampled; 2]f32 { scene, sourceFilter }).sample(uv, std::Level { 0.0 }).xyz * exposure;
+    let peak = std::max(std::max(rgb.x, rgb.y), rgb.z);
+    return std::min(rgb, grey(8.0)) * std::max(p.bloom, std::smoothstep(p.threshold, p.threshold+1.0, peak));
+}
+fn halo(scene: [texture; 2]f32, sourceFilter: sampler, p: Params, uv: f32x2, size: f32x2, exposure: f32) -> f32x3 {
+    let r = std::max(1.0, size.y / 400.0) / size;
+    let sum = grey(0.0);
+    thread for let i: i32 = 0; i < 4; i += 1 {
+        let d = f32x2 { std::select((i & 1) != 0, 1.0, -1.0), std::select((i & 2) != 0, 1.0, -1.0) };
+        sum += brightSample(scene, sourceFilter, p, uv + r * d * 0.65, exposure) * 0.15;
+        sum += brightSample(scene, sourceFilter, p, uv + r * f32x2 { d.x + d.y, d.x - d.y } * 1.5, exposure) * 0.10;
+    }
+    return sum;
+}
+[[stage(.Fragment)]]
+fn resolveDepth(io: Resolve) -> Pixel with (f: std::Fragment) {
+    let pos = f.coord;
+    let exposure = std::select(io.p.low > 0.0, io.result[16], 1.0);
+    let at = ((pos.xy) as i32x2);
+    let size = ((io.scene.dimensions()) as i32x2);
+    let c = io.scene[...at].xyz;
+    thread if io.p.occlusion > 0.0 || io.p.bounce > 0.0 {
+        c *= upsample(io.surfaceDepth, io.p, io.reduced, at);
+    }
+    c *= exposure;
+    thread if io.p.glow > 0.0 {
+        c += io.p.glow * halo(io.scene, io.sourceFilter, io.p, pos.xy / (size as f32x2), (size as f32x2), exposure);
+    }
+    return { display(io.p, io.source, io.sourceFilter, c) };
+}

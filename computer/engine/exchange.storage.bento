@@ -1,0 +1,56 @@
+// Sparse 64-Link Multi-Bounce GPU Radiosity Gather (O(64 * N) in one dispatch per bounce).
+// Reads patch direct radiance + diffuse albedo from io.data0 (RAD_SCENE),
+// previous bounce flux from io.data1 (RAD_FINAL / RAD_FIRST),
+// and 64 cosine-weighted hit patch links from io.arguments (RAD_PATHS).
+// args: (patch_count, bounce_pass, 0, 0).
+
+[[stage(.Compute), workgroup_size(64)]]
+fn compute(io: Storage) with (t: std::Dispatch) {
+    let i = t.thread.id.x;
+    let count = io.root.args.x as u32;
+    thread if i >= count { return; }
+    let passIdx = io.root.args.y;
+
+    let receiver = arg4(&io.data0, 4 * i);
+    thread if receiver.w <= 0.0 {
+        thread for let m: u32 = 0; m < 8; m += 1 { io.words[8 * i + m] = 0; }
+        return;
+    }
+
+    let baseLink = i * 64;
+    let energy = f32x3 { 0.0, 0.0, 0.0 };
+    let moment = f32x3 { 0.0, 0.0, 0.0 };
+    let lumaW = f32x3 { 0.2126, 0.7152, 0.0722 };
+
+    thread for let r: u32 = 0; r < 64; r += 1 {
+        let link = io.arguments[baseLink + r];
+        thread if link < count {
+            let emPos = arg4(&io.data0, 4 * link).xyz;
+            let emDirect = arg4(&io.data0, 4 * link + 2).xyz;
+            let emRho = arg4(&io.data0, 4 * link + 3).xyz;
+            let incoming = emDirect;
+            thread if passIdx > 0.5 {
+                incoming += arg4(&io.data1, 2 * link).xyz;
+            }
+            let flux = incoming * emRho;
+            energy += flux;
+            let delta = emPos - receiver.xyz;
+            let dLen = std::length(delta);
+            thread if dLen > 1e-4 {
+                moment += (delta / dLen) * std::dot(flux, lumaW);
+            }
+        }
+    }
+
+    let inv64 = 1.0 / 64.0;
+    let a = std::float_bits_to_uint(energy * inv64);
+    let b = std::float_bits_to_uint(moment * inv64);
+    io.words[8 * i + 0] = a.x;
+    io.words[8 * i + 1] = a.y;
+    io.words[8 * i + 2] = a.z;
+    io.words[8 * i + 3] = 0;
+    io.words[8 * i + 4] = b.x;
+    io.words[8 * i + 5] = b.y;
+    io.words[8 * i + 6] = b.z;
+    io.words[8 * i + 7] = 0;
+}
