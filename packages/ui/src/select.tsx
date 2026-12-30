@@ -17,12 +17,14 @@ export interface SelectOption {
   disabled?: boolean;
   textValue?: string;
 }
-export type SelectProps = Omit<
+export type SelectProps<T extends SelectOption = SelectOption> = Omit<
   Props<"button">,
   "children" | "type" | "name" | "value" | "defaultValue" | "disabled"
 > & {
-  options: readonly SelectOption[];
-  optionLabelMix?: (option: SelectOption) => ReturnType<typeof css>[];
+  options: readonly T[];
+  optionLabelMix?: (option: T) => ReturnType<typeof css>[];
+  renderOption?: (option: T) => RemixNode;
+  renderValue?: (option: T | undefined, displayedLabel: string) => RemixNode;
   defaultValue?: string;
   placeholder?: string;
   name?: string;
@@ -31,11 +33,15 @@ export type SelectProps = Omit<
 };
 
 /** Uncontrolled official select composition; interaction stays upstream-owned. */
-export function Select(handle: Handle<SelectProps>) {
+export function Select<T extends SelectOption = SelectOption>(
+  handle: Handle<SelectProps<T>>,
+) {
   return () => {
     const {
       options,
       optionLabelMix,
+      renderOption,
+      renderValue,
       defaultValue,
       placeholder = "Choose an option",
       name,
@@ -59,6 +65,9 @@ export function Select(handle: Handle<SelectProps>) {
         <SelectTrigger
           {...buttonProps}
           id={triggerId}
+          options={options}
+          defaultValue={defaultValue}
+          renderValue={renderValue}
           onValueChange={onValueChange}
         />
         <select.PopoverContext>
@@ -69,7 +78,13 @@ export function Select(handle: Handle<SelectProps>) {
                   key={option.value}
                   mix={[optionStyles, select.option(option)]}
                 >
-                  <span mix={optionLabelMix?.(option)}>{option.label}</span>
+                  {renderOption ? (
+                    <span mix={customOptionSlotStyles}>
+                      {renderOption(option)}
+                    </span>
+                  ) : (
+                    <span mix={optionLabelMix?.(option)}>{option.label}</span>
+                  )}
                   <svg
                     aria-hidden="true"
                     width="16"
@@ -116,13 +131,20 @@ function SelectSurface(handle: Handle<{ children?: RemixNode }>) {
     </div>
   );
 }
-function SelectTrigger(
-  handle: Handle<Omit<SelectProps, "options" | "optionLabelMix">>,
+function SelectTrigger<T extends SelectOption = SelectOption>(
+  handle: Handle<
+    Omit<SelectProps<T>, "optionLabelMix" | "renderOption"> & {
+      options: readonly T[];
+    }
+  >,
 ) {
   const context = handle.context.get(select.Context);
   return () => {
-    const { mix, onValueChange, ...props } = handle.props;
+    const { mix, onValueChange, options, defaultValue, renderValue, ...props } =
+      handle.props;
     const field = handle.context.get(Field);
+    const activeValue = context.value ?? defaultValue;
+    const activeOption = options.find((o) => o.value === activeValue);
     return (
       <button
         {...props}
@@ -146,7 +168,11 @@ function SelectTrigger(
           mix,
         ]}
       >
-        <span>{context.displayedLabel}</span>
+        <span>
+          {renderValue
+            ? renderValue(activeOption, context.displayedLabel)
+            : context.displayedLabel}
+        </span>
         <svg
           aria-hidden="true"
           width="16"
@@ -181,10 +207,14 @@ const surfaceStyles = css({
   boxShadow: "var(--hui-overlay-shadow)",
   fontFamily: "var(--hui-font-ui)",
 });
+const customOptionSlotStyles = css({
+  flex: "1 1 auto",
+  minWidth: 0,
+});
 const listStyles = css({
   display: "grid",
   gap: "var(--hui-option-gap)",
-  maxHeight: "min(18rem, 60dvh)",
+  maxHeight: "min(26rem, 70dvh)",
   overflowY: "auto",
   padding: "var(--hui-popup-padding)",
   "&:focus-visible": {

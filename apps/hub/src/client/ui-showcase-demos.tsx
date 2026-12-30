@@ -120,30 +120,6 @@ const themePickerWrapStyles = css({
   display: "inline-flex",
   alignItems: "center",
   gap: "0.4rem",
-  "& select": {
-    appearance: "none",
-    fontFamily: tokens.font.ui,
-    fontSize: "0.78rem",
-    fontWeight: 500,
-    color: tokens.ink,
-    backgroundColor: tokens.surface,
-    border: `1px solid ${tokens.control.border}`,
-    borderRadius: tokens.control.radius,
-    padding: "0.28rem 1.75rem 0.28rem 0.6rem",
-    lineHeight: 1.3,
-    cursor: "pointer",
-    backgroundImage:
-      "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%236b7280' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")",
-    backgroundRepeat: "no-repeat",
-    backgroundPosition: "right 0.45rem center",
-    "&:hover": {
-      borderColor: tokens.accent,
-    },
-    "&:focus-visible": {
-      outline: `2px solid ${tokens.focus}`,
-      outlineOffset: "1px",
-    },
-  },
 });
 
 const themePickerLabelStyles = css({
@@ -152,9 +128,48 @@ const themePickerLabelStyles = css({
   whiteSpace: "nowrap",
 });
 
+const themeTriggerValueStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.45rem",
+  whiteSpace: "nowrap",
+});
+
+const themeSwatchDotsStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.18rem",
+  flexShrink: 0,
+});
+
+const themePreviewRowStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "0.75rem",
+  minWidth: "15.5rem",
+  padding: "0.35rem 0.5rem",
+});
+
+const themePreviewBtnsStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.3rem",
+  flexShrink: 0,
+});
+
 export interface ThemePickerOption {
   readonly id: string;
   readonly label: string;
+  readonly canvas: string;
+  readonly surface: string;
+  readonly ink: string;
+  readonly muted: string;
+  readonly border: string;
+  readonly accent: string;
+  readonly onAccent: string;
+  readonly radius: string;
+  readonly fontDisplay: string;
 }
 
 export interface ThemePickerIslandProps {
@@ -169,29 +184,66 @@ export const ThemePickerIsland = clientEntry(
   function ThemePickerIsland(handle: Handle<ThemePickerIslandProps>) {
     return () => {
       const { basePath, themeId, density, options } = handle.props;
+      const selectOptions = options.map((opt) => ({
+        ...opt,
+        value: opt.id,
+        textValue: opt.label,
+      }));
       return (
-        <label
-          mix={[
-            themePickerWrapStyles,
-            on("change", (event) => {
-              if (!(event.target instanceof HTMLSelectElement)) return;
-              const nextTheme = event.target.value;
+        <div mix={themePickerWrapStyles}>
+          <span id="ui-theme-picker-label" mix={themePickerLabelStyles}>
+            Theme
+          </span>
+          <Select
+            aria-labelledby="ui-theme-picker-label"
+            defaultValue={themeId}
+            options={selectOptions}
+            onValueChange={(nextTheme) => {
+              if (nextTheme === themeId) return;
               const sp = new URLSearchParams();
               sp.set("theme", nextTheme);
               sp.set("density", density);
               window.location.assign(`${basePath}?${sp.toString()}`);
-            }),
-          ]}
-        >
-          <span mix={themePickerLabelStyles}>Theme</span>
-          <select aria-label="Theme" value={themeId}>
-            {options.map((opt) => (
-              <option key={opt.id} value={opt.id} selected={opt.id === themeId}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </label>
+            }}
+            renderValue={(opt, fallback) => (
+              <span mix={themeTriggerValueStyles}>
+                {opt ? (
+                  <span mix={themeSwatchDotsStyles} aria-hidden="true">
+                    <span
+                      style={`width:0.6rem;height:0.6rem;border-radius:999px;background:${opt.canvas};border:1px solid ${opt.border}`}
+                    />
+                    <span
+                      style={`width:0.6rem;height:0.6rem;border-radius:999px;background:${opt.accent};border:1px solid ${opt.border}`}
+                    />
+                  </span>
+                ) : null}
+                <span>{opt?.label ?? fallback}</span>
+              </span>
+            )}
+            renderOption={(opt) => (
+              <span
+                mix={themePreviewRowStyles}
+                style={`background:${opt.canvas};color:${opt.ink};border:1px solid ${opt.border};border-radius:${opt.radius};font-family:${opt.fontDisplay}`}
+              >
+                <span style="font-weight:700;font-size:0.8rem;white-space:nowrap">
+                  {opt.label}
+                </span>
+                <span mix={themePreviewBtnsStyles} aria-hidden="true">
+                  <span
+                    style={`display:inline-flex;align-items:center;padding:0.12rem 0.42rem;font-size:0.68rem;font-weight:600;background:${opt.accent};color:${opt.onAccent};border-radius:${opt.radius}`}
+                  >
+                    Save
+                  </span>
+                  <span
+                    style={`display:inline-flex;align-items:center;padding:0.12rem 0.42rem;font-size:0.68rem;font-weight:500;background:${opt.surface};color:${opt.ink};border:1px solid ${opt.border};border-radius:${opt.radius}`}
+                  >
+                    Edit
+                  </span>
+                </span>
+              </span>
+            )}
+          />
+        </div>
       );
     };
   },

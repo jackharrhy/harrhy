@@ -202,10 +202,23 @@ export function ShowcaseWorkbenchBar(
     const { basePath, themeId, density, promptText } = handle.props;
     const themeOptions = (
       Object.keys(SHOWCASE_THEMES) as ShowcaseThemeId[]
-    ).map((id) => ({
-      id,
-      label: SHOWCASE_THEMES[id].label,
-    }));
+    ).map((id) => {
+      const meta = SHOWCASE_THEMES[id];
+      const t = meta.tokens;
+      return {
+        id,
+        label: meta.label,
+        canvas: t.canvas,
+        surface: t.surface,
+        ink: t.ink,
+        muted: t.muted,
+        border: t.controlBorder,
+        accent: t.accent,
+        onAccent: t.onAccent,
+        radius: t.controlRadius,
+        fontDisplay: t.fontDisplay,
+      };
+    });
 
     return (
       <div mix={workbenchBarStyles}>
