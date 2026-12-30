@@ -16,6 +16,7 @@ import {
 } from "@harrhy/orbit/eval";
 import type { InspectQuery } from "@harrhy/orbit/inspect";
 import type { HubContext } from "../context.ts";
+import { getSluggersDirectoryOrbStub } from "../orb-bindings.gen.ts";
 import { ORB_CATALOG, type OrbCatalogEntry } from "@harrhy/spec/catalog";
 import { PLOW_SOURCES } from "../plow/sources.ts";
 import { KNOWN_SITE_IDS } from "../shared/sites.ts";
@@ -86,9 +87,19 @@ export async function instancesOf(
     case "singleton":
       return [inst.name];
     case "keyed":
-      return entry.className === "PlowSourceOrbObject"
-        ? PLOW_SOURCES.map((s) => `${inst.prefix}${s.id}`)
-        : [];
+      if (entry.className === "PlowSourceOrbObject") {
+        return PLOW_SOURCES.map((s) => `${inst.prefix}${s.id}`);
+      }
+      if (
+        entry.className === "SluggersOrbObject" &&
+        hub.env.SLUGGERS_DIRECTORY_ORBS
+      ) {
+        const leagues = await getSluggersDirectoryOrbStub(
+          hub.env,
+        ).listAllLeagues();
+        return leagues.map((l) => `${inst.prefix}${l.slug}`);
+      }
+      return [];
     case "custom": {
       if (entry.className === "SiteOrbObject") {
         return KNOWN_SITE_IDS.map((id) => `site:${id}`);
