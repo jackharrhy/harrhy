@@ -128,6 +128,7 @@ decode :: proc(data: []byte, entries: []zip.Entry, fallback: string) -> (song.So
 	tracks := first(doc,"Tracks")
 	gains := nodes(tracks,"SequencerTrack")
 	if len(gains) > song.MAX_TRACKS { return {},TRACK_ERROR }
+	s.tracks = max(s.tracks, u8(len(gains)))
 	s.gains = make([]u16,len(gains))
 	for t,i in gains { s.gains[i] = song.gain(knob(first(t,"TrackMixerDevice"),"Volume",1)) }
 	rack: Rack

@@ -85,7 +85,7 @@ xm_pattern :: proc(data: []byte, tracks: int, p: ^Pattern) -> (int,string) {
 }
 
 @(private)
-xm_sample :: proc(s: ^Sample, h, data, keys: []byte, index: int) {
+xm_sample :: proc(s: ^Sample, h, data: []byte) {
 	wide := h[14]&16 != 0
 	n := len(data)>>u8(wide)
 	s.pcm = make([]i16,n)
@@ -106,11 +106,6 @@ xm_sample :: proc(s: ^Sample, h, data, keys: []byte, index: int) {
 		case 2,3: s.loop = .Ping_Pong
 		}
 	}
-	s.low = 119
-	for key,i in keys {
-		if int(key) == index { s.low,s.high = min(s.low,u8(i)),max(s.high,u8(i)) }
-	}
-	if s.high < s.low { s.low,s.high = 0,119 if index == 0 else 0 }
 	s.rate, s.base, s.bus = 8363,48,MASTER
 	s.transpose,s.tune = i8(h[16]),i16(i8(h[13]))
 	s.gain = u16(min(h[12],64))*4
@@ -140,14 +135,30 @@ xm_instrument :: proc(d: []byte, ins: ^Instrument) -> (int,string) {
 		}
 	}
 	pos := size+stride*n
-	ins.samples = make([]Sample,n)
-	for &s,i in ins.samples {
+	samples := make([]Sample,n)
+	for &s,i in samples {
 		h := d[size+i*stride:][:40]
 		count := int(u32_at(h,0))
 		if count > len(d)-pos { return 0,"XM truncated sample PCM data" }
-		xm_sample(&s,h,d[pos:pos+count],d[33:129],i)
+		xm_sample(&s,h,d[pos:pos+count])
 		pos += count
 	}
+	// XM maps each key independently. FBS1 plays every matching zone, so
+	// split repeated samples into disjoint runs sharing one waveform.
+	keys := d[33:129]
+	zones: [dynamic]Sample
+	for lo := 0; lo < len(keys); {
+		slot := int(keys[lo])
+		hi := lo+1
+		for hi < len(keys) && keys[hi] == keys[lo] { hi += 1 }
+		if slot < n {
+			zone := samples[slot]
+			zone.low, zone.high = u8(lo), u8(hi-1)
+			append(&zones, zone)
+		}
+		lo = hi
+	}
+	ins.samples = zones[:]
 	return pos,""
 }
 

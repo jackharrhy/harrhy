@@ -1,0 +1,45 @@
+package main
+
+import "core:fmt"
+import "core:mem/virtual"
+import "core:os"
+import "core:strings"
+import "../../core/media"
+import "../../core/media/song"
+import "../../core/media/wave"
+
+main :: proc() {
+	args := os.args
+	if len(args) < 3 || len(args) > 4 || len(args) == 4 && args[3] != "--compact" {
+		fmt.eprintln("usage: song INPUT.xrns|INPUT.xm OUTPUT.fsng [--compact]")
+		os.exit(2)
+	}
+	arena: virtual.Arena
+	defer virtual.arena_destroy(&arena)
+	context.allocator = virtual.arena_allocator(&arena)
+	context.temp_allocator = context.allocator
+
+	src, dst := args[1], args[2]
+	ext := strings.to_lower(os.ext(src))
+	if (ext != ".xrns" && ext != ".xm") || strings.to_lower(os.ext(dst)) != ".fsng" {
+		fmt.eprintln("expected .xrns or .xm input and .fsng output")
+		os.exit(2)
+	}
+	data, err := os.read_entire_file(src, context.allocator)
+	if err != nil { fmt.eprintln(src, err); os.exit(1) }
+	mode: wave.Mode = .Auto if len(args) == 4 else .Pcm16
+	p := media.pack(data, ext[1:], os.stem(src), mode)
+	if p.err != "" { fmt.eprintln(src, p.err); os.exit(1) }
+	h, issue := song.inspect(p.data)
+	if issue != "" { fmt.eprintln(issue); os.exit(1) }
+	out, open_err := os.open(dst, os.O_WRONLY | os.O_CREATE | os.O_EXCL, {.Read_User, .Write_User})
+	if open_err != nil { fmt.eprintln(dst, open_err); os.exit(1) }
+	n, write_err := os.write(out, p.data)
+	close_err := os.close(out)
+	if n != len(p.data) || write_err != nil || close_err != nil {
+		fmt.eprintln("incomplete song output", dst, n, write_err, close_err)
+		os.exit(1)
+	}
+	fmt.println(dst, n, "bytes,", h.tracks, "tracks,", h.counts[.Cells], "cells,",
+	            p.stats.unique, "unique waveforms,", p.stats.wavebank, "bank bytes", p.stats.codecs)
+}

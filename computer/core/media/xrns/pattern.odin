@@ -70,7 +70,7 @@ pattern :: proc(n: Node, active: ^u8) -> (song.Pattern,string) {
 					if x,ok := hex(text(d,"Instrument")); ok { c.instrument = min(x,254)+1 }
 					c.volume,c.level = volume(text(d,"Volume"))
 				}
-				if c.note != 0 || c.volume != .None || c.effect != .None {
+				if c.note != 0 || c.instrument != 0 || c.volume != .None || c.effect != .None {
 					append(&cells,c)
 					active^ = max(active^,u8(i+1))
 				}
