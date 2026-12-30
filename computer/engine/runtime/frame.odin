@@ -176,6 +176,7 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
     if replication.switch_view != nil { replication.switch_view() }
     defer if replication.switch_view != nil { replication.switch_view() }
     screen := workspace_screen(v.actors)
+    if !bind_workspace_optics(screen) {return .Overflow}
     prior_panel,prior_width,prior_height,prior_focus:=session.panel,session.panel_w,session.panel_h,session.using_screen
     defer { session.panel,session.panel_w,session.panel_h,session.using_screen=prior_panel,prior_width,prior_height,prior_focus }
     if screen!=nil && workspace.focus==screen.id {
@@ -225,6 +226,7 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
         if !device_audio { return frame_sound(h,r,elapsed,&cam,upload[:]) }
         return .None
     }
+    if session.using_screen && rig_active && !optics_camera_pass(r,v) {return .Overflow}
     if !session.using_screen {
         if !collect_scene_lights(v) { return .No_Memory }
         previous := sun_cache

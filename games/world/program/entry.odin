@@ -6,9 +6,20 @@ import "computer:draw"
 
 modes := [?]cstring{"sandbox"}
 
+// The monitor exposes the lens and throw as named image terminals.
+lenses := [?]rt.Workspace_Lens{
+    {"room_camera",{mode=.Color,pos={-2.6,4.45,-4.25},forward={0.88,-0.35,0.45},right={-0.45,0,0.88},
+                    fov_x=0.97,fov_y=0.55,near=0.12,far=26,size=768,period=2}},
+}
+throws := [?]rt.Workspace_Throw{
+    {"projector",{pos={0,3.5,0},forward={1,-0.13,0},right={0,0,1},up={0,1,0},
+                  fov_x=0.39,fov_y=0.22,near=0.15,far=14,resolution=768,intensity=1.25}},
+}
+
 @(export)
 fe_cart_init :: proc "c" (host: posix.Host) -> posix.Error {
     context = posix.guest_context()
+    rt.workspace_optics={project="projection",sources=lenses[:],sinks=throws[:]}
     return rt.start(host, {
         modes = modes[:],
         options = rt.party_options,

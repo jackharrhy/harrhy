@@ -76,7 +76,8 @@ open_music :: proc() {
     if !score.visible {
         x:=f32(0)
         // Shared notes and modules use one origin, independent of local windows.
-        if shared.board==0 {
+        if shared.board!=0 {x=project.origin-1900}
+        else {
             for w in wins { if w.used { x=max(x,w.cx+w.cw+500) } }
         }
         score.pos[0]={x,120}

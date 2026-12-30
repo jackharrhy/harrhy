@@ -28,6 +28,11 @@ read_inputs :: proc(h:fe.Host) {
     }
 }
 
+installed_schema :: proc(app:string) -> bool {
+    for row in schemas {if row.app==app {return true}}
+    return false
+}
+
 schema :: proc(app:string) -> string {
     for row in schemas { if row.app==app { return row.layout } }
     return ""
@@ -156,7 +161,7 @@ wire_del_idx :: proc(i: u32) {
 
 wire_add :: proc(src, pin, dst, sink: u32) {
     if src >= u32(len(wins)) || dst >= u32(len(wins)) || src == dst || !wins[src].used || !wins[dst].used ||
-       pins.kind(pin,sink)==.Invalid { return }
+       !accept_cable(src,pin,dst,sink) { return }
     socket := u32(0)
     for w in wires[:wire_count] {
         if w.to_port != dst || w.to_pin != sink { continue }

@@ -46,6 +46,7 @@ Pane :: struct {
     copy_until:u64,
     code: p.Live_Source,
     native_dsp: bool,
+    panel_route:[]byte,
     asset_revision:u32,
     asset_snapshot:[]byte,
 	guest: ^w.Session,
@@ -85,6 +86,7 @@ Desktop :: struct {
 stop :: proc(pane: ^Pane) {
 	delete(pane.feeds)
 	delete(pane.controls.events)
+    delete(pane.panel_route)
 	release(&pane.stream)
 	delete(pane.monitor)
     platform.close_capture(&pane.camera)
@@ -123,6 +125,8 @@ destroy :: proc(d: ^Desktop) {
 	stop(&d.root)
 	for &pane in d.panes { stop(&pane) }
 	delete(d.canvas.image)
+    delete(d.canvas.sockets)
+    delete(d.frame.outputs)
     delete(d.links)
 	delete(d.wire_file)
 	strings.builder_destroy(&d.catalog)
@@ -310,7 +314,13 @@ forward :: proc(d: ^Desktop, input: session.Input, data: []byte = nil) {
 		pointer(c,{pos={transmute(f32)u[0],transmute(f32)u[1]},
 		           wheel={transmute(f32)u[2],transmute(f32)u[3]},buttons=u[4],kind=u[5]})
 	case .Resize: viewport(c,{u[0],u[1],u[2]})
-	case .Open, .Drop:
+    case .Open:
+        if len(data)==15 && string(data[:7])=="/panel/" {
+            if pane.panel_route==nil {pane.panel_route=make([]byte,len(data))}
+            copy(pane.panel_route,data)
+            append(&c.events,w.Event(w.Open_Route(string(pane.panel_route[:]))))
+        }
+    case .Drop:
 	}
 }
 
@@ -362,10 +372,10 @@ step_pane :: proc(pane: ^Pane, cost: u64, parent: bool, mixer:^audio.Mixer=nil, 
 	tx, why := w.step(pane.guest,input,cost)
 	if why != "" { return why }
 	consume(c,pane.guest.received)
-    if app!=nil && app.propose!=nil && app.desktop.canvas.board!=0 {
+    if issue:=record(&pane.stream,pane.guest,tx,mixer,parent=parent); issue!="" {return issue}
+    if len(tx)>0 && app!=nil && app.propose!=nil && app.desktop.canvas.board!=0 {
         if err:=send_changes(app,tx); err!="" {return err}
     }
-    if issue:=record(&pane.stream,pane.guest,tx,mixer,parent=parent); issue!="" {return issue}
     if pane.copy_until!=0 && len(tx)>0 {
         for effect in pane.stream.submission.effects {
             if effect.kind!=.Clipboard {continue}
@@ -424,7 +434,11 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
 	mixer:=&d.rack.sound.mixer
 	audio.begin(mixer)
 	for &slot in d.frame.slots { slot={} }
-	d.frame = {slots=d.frame.slots,pixels=d.display.size,dpr=100}
+	d.frame = {slots=d.frame.slots,pixels=d.display.size,dpr=100,outputs=d.frame.outputs}
+    clear(&d.frame.outputs)
+    for &jack in d.canvas.sockets {
+        if jack.image==0 {append(&d.frame.outputs,0)}
+    }
     if d.canvas.board!=0 {
         d.frame.dpr=d.canvas.density
         for &n,i in d.frame.pixels { n=(d.canvas.layout[i]*d.frame.dpr+50)/100 }
@@ -454,7 +468,7 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
 		d.frame.dirty |= session.ROOT
 	}
 	audio.publish(mixer)
-	if why:=update_patch(d); why!="" { return why }
+	if why:=update_patch(d,elapsed); why!="" { return why }
 	if d.topology { d.frame.dirty |= session.TOPOLOGY }
     bind(&root.stream,&d.frame.slots[len(d.slots)])
     for &pane in d.panes {pane.code.connected=false}
@@ -464,6 +478,14 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
 		slot := &d.frame.slots[i]
 		bind(&pane.stream,slot)
         slot.feeds = pane.feeds
+        sink:=0
+        for &jack in d.canvas.sockets {
+            if adapter(&jack,d.display.apps[s.app].info.id) {
+                if jack.image!=0 {slot.room_image=u32(jack.image)}
+                else if d.frame.outputs[sink]==0 {d.frame.outputs[sink]=u32(i+1)}
+            }
+            if jack.image==0 {sink+=1}
+        }
         slot.code,slot.stock=nil,pane.stream.programs
 		slot.payload = d.display.apps[s.app].payload
 		slot.size,slot.key = s.size,{s.handle,s.epoch}
@@ -472,11 +494,9 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
 			feed=0
 			if src := session.source(&d.slots,&t,u32(i),u32(j)); src >= 0 && d.slots[src].attached {
                 if kind,_:=pins.port(s.inputs,u32(j)); kind==pins.BENTO {
-                    if d.standalone {
-                        editor:=&d.panes[src]
-                        if bind_document(editor,&pane,{d.slots[src].handle,d.slots[src].epoch}) {
-                            slot.code=&editor.code
-                        }
+                    editor:=&d.panes[src]
+                    if bind_document(editor,&pane,{d.slots[src].handle,d.slots[src].epoch}) {
+                        slot.code=&editor.code
                     }
                 } else {feed=d.slots[src].handle}
 			}
@@ -529,7 +549,10 @@ project :: proc(app: ^Player, cost: u64, tx:[]byte) -> string {
 		app.desktop = desktop
 	}
 	d := app.desktop
-	if d.focus > 0 && out.fraction == 0 { release_input(&d.root) }
+    // A room can create this desktop during catch-up. Do not pin it to
+    // silent replay once the player starts consuming live ticks.
+    d.audible=app.host.screen.window!=nil && !app.replaying
+    if d.focus > 0 && out.fraction == 0 { release_input(&d.root) }
 	d.focus = out.fraction
 	if why:=refresh_view(d,app,ev); why!="" {return why}
     if d.canvas.board!=0 {

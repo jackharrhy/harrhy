@@ -23,6 +23,7 @@ Workspace_State :: struct {
     count,outlets:u32,
     revision,sent,visible:u32,
     extent: [3]u32le,
+    attenuation:u32,
     digest:u32,
     // Each display numbers its board's rows densely on first sight.
     ordinal,changed:[]u32,
@@ -276,18 +277,53 @@ workspace_view :: proc(r:draw.Ring,a:^Actor,cam:^draw.Camera,fraction:f32) -> bo
         workspace.visible,workspace.dirty=0,0
         return true
     }
+    // Listener-local, never written to the replicated project. Use the
+    // mounting point even while the UI occupies the player's full view.
+    offset:=screen_center(a)-cam.pos
+    right,_,_:=scene_camera_basis(cam)
+    distance:=max(0.01,length(offset))
+    pan:=clamp(dot(right,offset)/distance,-1,1)
+    gain:=min(1,3/distance)
+    loss:=[2]f32{1,1}-[2]f32{math.sqrt(1-max(0,pan)),math.sqrt(1+min(0,pan))}*gain
+    attenuation:=u32(math.round(loss.x*255))*257 | (u32(math.round(loss.y*255))*257)<<16
     extent:=screen_extent(a,cam,fraction)
-    if workspace.visible==a.id && workspace.sent==workspace.revision && workspace.extent==extent { return true }
-    header:=canvas.View{tag=canvas.VIEW,board=u32le(a.id),viewer=u32le(work_seat),tick=u32le(studio_tick),
-                        width=extent.x,height=extent.y,density=extent.z}
+    if workspace.visible==a.id && workspace.sent==workspace.revision && workspace.extent==extent && workspace.attenuation==attenuation { return true }
+    rig:=&workspace_optics
+    count_sockets:=len(rig.sources)+len(rig.sinks) if rig_active else 0
+    header:=canvas.View{sockets=u32le(count_sockets),tag=canvas.VIEW,board=u32le(a.id),viewer=u32le(work_seat),tick=u32le(studio_tick),
+                        width=extent.x,height=extent.y,density=extent.z,attenuation=u32le(attenuation)}
     if w:=outlet(a.id); w!=nil { header.occupied=u32le(w.tray.occupied) }
     copy(header.project[:],string(a.name))
     patch:=workspace.visible==a.id
     if patch { header.tag=canvas.PATCH }
     bytes:=transmute([size_of(header)]byte)header
     buf,_:=draw.tail(r)
-    if len(buf)<12+len(bytes) { return false }
+    if len(buf)<12+len(bytes)+count_sockets*size_of(canvas.Socket) { return false }
     n:=12+copy(buf[12:],bytes[:])
+    for i in 0..<count_sockets {
+        s:canvas.Socket
+        name:string
+        target:Vec
+        if i<len(rig.sources) {
+            name,target=rig.sources[i].name,rig.sources[i].camera.pos
+            s.image=u32le(optics_cameras[i].tex_id)
+        } else {
+            output:=rig.sinks[i-len(rig.sources)]
+            name=output.name
+            target=output.emitter.pos+normal(output.emitter.forward)*length(a.hi-a.lo)
+        }
+        if name=="" || copy(s.name[:],name)!=len(name) {return false}
+        // Project the lens or direction of the illuminated spot into the
+        // monitor's local XY plane. One axis always lands on the bezel.
+        delta:=target-screen_center(a)
+        span:=a.hi-a.lo
+        x,y:=2*delta.x/max(span.x,0.01),-2*delta.y/max(span.y,0.01)
+        radius:=max(abs(x),abs(y))
+        if radius<0.001 {x,radius=-1,1}
+        s.x,s.y=f32le(x/radius),f32le(y/radius)
+        data:=transmute([size_of(canvas.Socket)]byte)s
+        n+=copy(buf[n:],data[:])
+    }
     if !patch {
         if workspace.count>0 && !grow_index(&workspace.ordinal,workspace.count) { return false }
         workspace.shown=0
@@ -314,7 +350,7 @@ workspace_view :: proc(r:draw.Ring,a:^Actor,cam:^draw.Camera,fraction:f32) -> bo
     put_word(p,4,a.id)
     put_word(p,8,u32(n-12))
     if draw.submit(r,.World_Event,buf[:n])!=.None { return false }
-    workspace.extent=extent
+    workspace.extent,workspace.attenuation=extent,attenuation
     workspace.visible,workspace.sent,workspace.dirty=a.id,workspace.revision,0
     return true
 }

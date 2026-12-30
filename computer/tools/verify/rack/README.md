@@ -96,18 +96,34 @@ deadlines in the separate 256-note, three-lane offline test. Its median
 render took 3.70–4.50 ms per 2.67 ms block across three batches. Buffering
 can absorb a short stall. Sustained throughput still needs work.
 
-## Editing and screening
+## Editing and projection
 
 Run `node tools/verify/rack/browser.mjs target/desktop/play --editor` for
 Unicode, clipboard and history checks. The test observes the browser's
 clipboard write request without touching the system clipboard. Use
-`--live` for source switching and `--screening` for the ten-pane render,
-audio output, simulated camera, Solo view and movement. After leaving Solo,
+`--live` for source switching and `--projection` for the ten-pane render,
+audio output and Solo view. After leaving Solo,
 the test opens Music and fits the whole canvas. It checks that the tracker
 is in the saved layout, all ten carts and nine connections survive and the
-AudioWorklet still receives signal. Inspect `target/rack/screening-tracker.png`.
+AudioWorklet still receives signal. Inspect `target/rack/projection-tracker.png`.
+The test adds a material preview and reloads all eleven carts.
 This exercises the standalone desktop. The Workshop projection has its own
-shared document test in `tools/verify/network/workstation.mjs`.
+shared document test. Run it against a native World bundle containing
+the matching browser build.
+
+```sh
+node tools/verify/network/workstation.mjs target/world/native/player
+COMPUTER_NATIVE_CAPTURE="$PWD/target/peer.bgra" COMPUTER_WORKSTATION_CAPTURE="$PWD/target/desk.png" node tools/verify/network/workstation.mjs target/world/native/player --browser
+```
+
+The first run joins two native clients. The second drags the CRT cable
+onto the upper projector socket in Chrome and checks for the trace in
+the native peer's main picture, outside the inset. It also checks the
+shared note, the native audio peak and the browser worklet with playback
+muted. The room must never request a hardware camera. The PNG captures
+include the initial patch, the rewired desk, the wall and the projected
+image after turning right. The peer file is 1600 × 900 BGRA8. The two
+viewers render independently, so their animations can be out of phase.
 
 Run `node tools/verify/rack/trust.ts target/desktop` for
 native installation and fallback checks in a temporary copy.

@@ -18,13 +18,17 @@ Rack :: struct {
     cables: [dynamic]chip.Cable,
     pool: processors.Pool,
     muted: bool,
+    phase:f64,
+    peak:f32,
     focus: u32,
+    reports:[dynamic][4]u32le,
 }
 
 close_rack :: proc(r:^Rack) {
     instruments.destroy(r.sound)
     processors.destroy(&r.pool)
     delete(r.nodes)
+    delete(r.reports)
     delete(r.cables)
 }
 
@@ -39,9 +43,10 @@ publish_monitor :: proc(d:^Desktop,pane:^Pane,port:u32) {
     pane.guest.files["mnt/pin/monitor"]=slice.reinterpret([]byte,pane.monitor[:])
 }
 
-update_patch :: proc(d:^Desktop) -> string {
+update_patch :: proc(d:^Desktop,elapsed_ms:f64=0) -> string {
     r:=&d.rack
     clear(&r.nodes)
+    clear(&r.reports)
     clear(&r.cables)
     clear(&r.pool.sources)
     clear(&r.pool.assets)
@@ -80,8 +85,12 @@ update_patch :: proc(d:^Desktop) -> string {
             r.pool.assets[n.port]=child.asset_snapshot
         }
         if s.pins&(1<<21)!=0 && n.words[0]&256!=0 { armed=true }
+        if d.canvas.board!=0 {
+            append(&r.reports,[4]u32le{u32le(n.port),u32le(n.epoch),u32le(n.words[0]>>8&1),u32le(n.words[1])})
+        }
         append(&r.nodes,n)
     }
+    if d.canvas.board!=0 { d.root.guest.files["mnt/pin/panels"]=slice.reinterpret([]byte,r.reports[:]) }
     for link in d.links {
         if !pins.audio_output(link.src_pin) || link.dst_pin%16!=pins.SPEAKER { continue }
         src,dst:=d.slots[link.src_port],d.slots[link.dst_port]
@@ -91,18 +100,28 @@ update_patch :: proc(d:^Desktop) -> string {
     s:=r.sound
     loader:=processors.loader(&r.pool)
     if !chip.bake(&s.mixer.chip,r.nodes[:],r.cables[:],loader) { return "DSP graph rejected" }
-    instruments.arm(s,armed)
+    chip.locate(&s.mixer.chip,d.canvas.attenuation)
+    instruments.arm(s,d.standalone && armed)
     if d.audible {
         if s.probe.audition {
             platform.update(&s.playback,&s.mixer,&s.probe)
         } else {
-            instruments.update_midi(s)
+            if d.standalone {instruments.update_midi(s)}
             platform.update(&s.playback,&s.mixer)
         }
     } else if len(r.nodes)>0 {
-        // A headless desktop advances the exact chip without opening a device.
+        // Match the 48 kHz chip clock in silent replay, carrying fractional
+        // frames between simulation ticks regardless of the display rate.
+        r.phase+=elapsed_ms*48
         samples:[chip.QUANTUM*2]f32
-        chip.render(&s.mixer.chip,samples[:])
+        for r.phase>=1 {
+            frames:=int(min(f64(chip.QUANTUM),r.phase))
+            block:=samples[:2*frames]
+            for &x in block {x=0}
+            chip.render(&s.mixer.chip,block)
+            for value in block {r.peak=max(r.peak,abs(value))}
+            r.phase-=f64(frames)
+        }
     }
     return ""
 }

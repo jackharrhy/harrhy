@@ -1,7 +1,7 @@
 package stitch
 
 import v "computer:vector"
-import "computer:pins"
+
 import "shared:studio"
 import "shared:graph"
 
@@ -85,7 +85,7 @@ jack_ink :: proc(port:graph.Port) -> u32 {
     case .Notes: return NOTE_INK
     case .Scalar: return field_ink[.Value]
     case .Colour: return field_ink[.Colour]
-    case .Audio,.Invalid,.Vector,.Surface,.Pair: return LINE_INK
+    case .Audio,.Invalid,.Vector,.Surface,.Pair,.Image,.Bento,.Mask,.Probe: return LINE_INK
     }
     return LINE_INK
 }
@@ -105,13 +105,7 @@ draw_music :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
     p:=&score.live
     ins:=&p.instrument
     linked:=music_live(score.destination)
-    if linked {
-        port:=score.destination[0]
-        w:=&wins[port]
-        index,_:=pins.lookup(pin_layout(port),"monitors")
-        x,y:=music_pin(true,10)
-        draw_wire(b,t,disc,x,y,w.card_x,pin_y(w,pins.key(pins.AUDIO,index)),"Stereo",max(u32),LINE_INK)
-    }
+
     for title,i in studio.RACK {
         x,y:=music_pos(i)
         size:=music_size(i)*z

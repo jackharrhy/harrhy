@@ -3,6 +3,7 @@
     title = "World"
     start = "workshop"
     boards = []
+    blend = true
     sources = ["entry.odin"]
     physics = true
     favorites = ["cast_in_place", "painted_concrete", "enamel", "chalk", "ink", "ochre", "jade", "lamp"]

@@ -77,7 +77,7 @@ field_exists :: proc(c:canvas.Change) -> bool {
     if c.kind==canvas.PROPERTY && (c.property==PLACE || c.property==CONTROL) {
         return doc.n>=2 && find_node(doc.nodes[:doc.n],u32(c.node))!=0
     }
-    if c.kind==canvas.ORIGIN || c.kind==canvas.BOUNDS { return pane_at(u32(c.node))!=NO_WINDOW }
+    if c.kind==canvas.PANEL || c.kind==canvas.ORIGIN || c.kind==canvas.BOUNDS { return pane_at(u32(c.node))!=NO_WINDOW }
     if c.kind==canvas.CONTENT {
         note:=c
         note.kind=canvas.NOTE

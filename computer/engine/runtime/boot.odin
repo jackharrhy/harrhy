@@ -76,6 +76,7 @@ start :: proc(h: fe.Host, callbacks: Hooks) -> fe.Error {
     }
 
     requested: [32]u8
+    room_inputs=draw.image_input(h,"mnt/display/outputs")
     session.display = draw.image_input(h,"mnt/display/main")
     _,workspaces:=fe.file_size(h,"mnt/desktop")
     session.workspace=workspaces==.None

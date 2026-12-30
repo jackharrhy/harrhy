@@ -118,7 +118,7 @@ async function verify() {
       : null;
     if (devices) await page.addInitScript(devices.endpoints);
     const song = process.argv.includes("--song");
-    const screening = process.argv.includes("--screening");
+    const projection = process.argv.includes("--projection");
     const editor = process.argv.includes("--editor");
     const live = editor || process.argv.includes("--live");
     if (editor)
@@ -149,8 +149,8 @@ async function verify() {
       "http://127.0.0.1:" +
         server.address().port +
         "/?profile=verification#canvas=" +
-        (screening
-          ? "screening"
+        (projection
+          ? "projection"
           : song
             ? "song"
             : vcv
@@ -180,7 +180,7 @@ async function verify() {
         { timeout: 4000 },
       );
     try {
-      if (screening) {
+      if (projection) {
         await page.waitForFunction(
           () => window.__fbStitchDebug?.wires.length === 9,
           null,
@@ -191,34 +191,15 @@ async function verify() {
         await page.waitForFunction(() => window.level?.() > 0.01, null, {
           timeout: 5500,
         });
-        await shot("screening");
-        await page.mouse.click(120, 668);
-        await page.waitForFunction(
-          () => window.track?.readyState === "live",
-          null,
-          { timeout: 4500 },
-        );
-        await page.waitForTimeout(600);
-        await shot("screening-input");
-        await page.mouse.click(120, 668);
-        await page.waitForFunction(
-          () => window.track?.readyState === "ended",
-          null,
-          { timeout: 4500 },
+        await shot("projection");
+        assert.equal(
+          await page.evaluate(() => window.track?.readyState),
+          undefined,
         );
         await page.mouse.click(1035, 448);
         await page.mouse.click(1080, 15);
-        await page.waitForTimeout(900);
-        await shot("screening-solo");
-        await page.keyboard.down("d");
-        await page.waitForTimeout(450);
-        await page.keyboard.up("d");
-        await page.mouse.move(640, 412);
-        await page.mouse.down();
-        await page.mouse.move(590, 423, { steps: 8 });
-        await page.mouse.up();
-        await page.waitForTimeout(450);
-        await shot("screening-walk");
+        await page.waitForTimeout(600);
+        await shot("projection-solo");
         // Leave Solo, open Music beside the running carts, then fit both groups.
         const graph = () =>
           page.evaluate(() => {
@@ -255,9 +236,45 @@ async function verify() {
           timeout: 5500,
         });
         assert.deepEqual(await graph(), running);
-        await shot("screening-tracker");
+        await shot("projection-tracker");
+        // Run a material preview on the same canvas. The first field update
+        // replaces the preview target with a texture under the same handle.
+        await page.mouse.click(56, 13, { delay: 80 });
+        await page.mouse.click(110, 104, { delay: 80 });
+        await page.waitForFunction(
+          () => window.__fbStitchDebug.slots.some((s) => s.appId === "finish"),
+          null,
+          { timeout: 6000 },
+        );
+        await page.waitForTimeout(1000);
+        assert.equal((await graph()).apps.length, 11);
+        assert.equal((await graph()).wires.length, 9);
+        assert(
+          !logs.some((line) => line.includes("Computer fault")),
+          logs.slice(-4).join("\n"),
+        );
+        // Load a nested preset next to the live tracker, then fit all groups.
+        await page.mouse.click(42, 48, { delay: 80 });
+        await page.mouse.click(100, 112, { delay: 80 });
+        await page.waitForTimeout(400);
+        await shot("projection-finish");
+        await page.mouse.click(835, 15, { delay: 80 });
+        await page.waitForTimeout(400);
+        await shot("projection-materials");
+        const all = await graph();
+        await page.reload();
+        await page.waitForFunction(
+          () =>
+            window.__fbStitchDebug?.wires.length === 9 &&
+            window.__fbStitchDebug.slots.length === 11,
+          null,
+          { timeout: 12000 },
+        );
+        assert.deepEqual((await graph()).apps, all.apps);
+        await page.waitForTimeout(500);
+        await shot("projection-restored");
         console.log(
-          "Screening",
+          "Projection",
           await page.evaluate(() =>
             window.__fbStitchDebug.slots.map((s) => s.appId),
           ),

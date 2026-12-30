@@ -127,13 +127,18 @@ draw_desktop :: proc(r: draw.Ring) -> fe.Error {
 
     // Interleave each frame and its surface so a front window occludes
     // both the title bar and pixels of every window behind it.
-    for p in z_order {
-        w := &wins[p]
-        if !w.used || !w.visible { continue }
-        frame := begin_layer(paper,1024) or_return
-        draw_window_chrome(frame,t,p)
-        submit_layer(dst,frame) or_return
-        composite_window(dst,w) or_return
+    // The physical sockets stay accessible when a pane is panned underneath.
+    fixed:=view==VIEW_CANVAS && !solo_active && world_count!=0
+    for layer in 0..<(2 if fixed else 1) {
+        for p in z_order {
+            w := &wins[p]
+            if !w.used || !w.visible { continue }
+            if (fixed && world_socket(p)!=nil)!=(layer==1) {continue}
+            frame := begin_layer(paper,1024) or_return
+            draw_window_chrome(frame,t,p)
+            submit_layer(dst,frame) or_return
+            composite_window(dst,w) or_return
+        }
     }
 
     bar := begin_layer(paper,2048) or_return

@@ -769,6 +769,7 @@ export interface ChipExports {
   midi_at(a0: number, a1: number): void;
   typing_at(a0: number, a1: number, a2: number, a3: number): void;
   pull_at(a0: number, a1: number): void;
+  locate(a0: number): void;
 }
 
 export interface SessionExports {
@@ -814,10 +815,15 @@ export interface SessionExports {
   view_receipt(): bigint;
   tick(): bigint;
   action(): number;
+  view_attenuation(): number;
   argument(): number;
+  view_sockets(): number;
   subject(): number;
+  view_socket_name(a0: number): number;
   revision(): number;
+  view_socket_length(a0: number): number;
   begin(a0: number, a1: number): void;
+  view_socket_image(a0: number): number;
   key(a0: number, a1: number, a2: number, a3: number): void;
   pointer(
     a0: number,

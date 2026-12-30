@@ -25,6 +25,7 @@ view_receive :: proc "c" (board:u32) -> int {
     context.allocator=runtime.default_wasm_allocator()
     if board==0 {
         delete(display.image)
+        delete(display.sockets)
         display={}
         return 0
     }
@@ -62,3 +63,15 @@ view_sending :: proc "c" () -> bool {
 
 @(export)
 view_receipt :: proc "c" () -> u64 {return play.accepted.tick}
+
+@(export)
+view_attenuation :: proc "c" () -> u32 {return display.attenuation}
+
+@(export)
+view_sockets :: proc "c" () -> int {return len(display.sockets)}
+@(export)
+view_socket_name :: proc "c" (i:int) -> uintptr {return uintptr(&display.sockets[i].name[0])}
+@(export)
+view_socket_length :: proc "c" (i:int) -> int {return len(canvas.socket_name(&display.sockets[i]))}
+@(export)
+view_socket_image :: proc "c" (i:int) -> u32 {return u32(display.sockets[i].image)}

@@ -153,4 +153,14 @@ poly_packet_tiles :: proc(t:^testing.T) {
     chip.render(&c,pcm[:])
     testing.expect(t,len(c.active.parts[0].indices)==3)
     testing.expect(t,c.voices.count==9 && pcm[len(pcm)-1]==45.0/4096)
+    // A projected listener can mute one ear without affecting the processor
+    // or the opposite channel. Returning to a private desk restores unity.
+    chip.locate(&c,0xffff)
+    pcm={}
+    chip.render(&c,pcm[:])
+    testing.expect(t,pcm[0]>pcm[510] && pcm[510]==0 && pcm[511]==45.0/4096)
+    chip.locate(&c,0)
+    pcm={}
+    chip.render(&c,pcm[:])
+    testing.expect(t,pcm[510]==45.0/4096 && pcm[511]==pcm[510])
 }

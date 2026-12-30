@@ -1,5 +1,6 @@
 import type { ChipExports } from "./abi.ts";
 export type ChipMessage =
+  | { type: "locate"; attenuation: number }
   | { type: "chip"; module: WebAssembly.Module }
   | {
       type: "patch";
@@ -255,12 +256,19 @@ export class AudioChip {
   }
 
   control(
-    msg: Extract<ChipMessage, { type: "monitor" | "typing" | "midi" }>,
+    msg: Extract<
+      ChipMessage,
+      { type: "monitor" | "typing" | "midi" | "locate" }
+    >,
     port: Pick<MessagePort, "postMessage">,
     stats = {},
     worklet = false,
   ) {
     const dsp = this.chip;
+    if (msg.type === "locate") {
+      dsp?.locate(msg.attenuation);
+      return;
+    }
     if (msg.type === "midi") {
       dsp?.midi_at(msg.word, (worklet ? msg.audioMs : msg.stamp) ?? 0);
       return;

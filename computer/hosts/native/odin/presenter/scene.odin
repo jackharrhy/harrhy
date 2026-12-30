@@ -22,6 +22,7 @@ Input :: struct {
     rgba: []byte,
     raster, size, key: [2]u32,
     feeds: []u32,
+    room_image: u32,
     code:^Live_Source,
     stock:[]d.Source_Code,
     payload: u32,
@@ -37,6 +38,7 @@ Frame :: struct {
     pixels: [2]u32,
     dpr, dirty, background, visible: u32,
     game, ready: bool,
+    outputs:[dynamic]u32,
 
     scan: session.Scanout,
 }
@@ -143,7 +145,7 @@ size_tree :: proc(t: ^Tree, n: int) {
     resize(&t.feeds,n)
 }
 
-compose :: proc(h: ^Host, t: ^Tree, f: ^Frame, enc: w.CommandEncoder, dst: ^d.Image) -> bool {
+compose :: proc(h: ^Host, t: ^Tree, f: ^Frame, enc: w.CommandEncoder, dst: ^d.Image, world:^d.Pane=nil) -> bool {
     gpu := &h.screen.gpu
     if f.dpr==0 || min(f.pixels.x,f.pixels.y)==0 { return false }
     if len(f.slots)==0 { return false }
@@ -155,8 +157,10 @@ compose :: proc(h: ^Host, t: ^Tree, f: ^Frame, enc: w.CommandEncoder, dst: ^d.Im
     if f.nested!=nil {
         if t.nested==nil { t.nested=new(Tree) }
         if f.nested.dirty!=0 || t.display.size!=f.nested.pixels {
+            // Previous completed world frame. Take only the selected color view.
+            parent:=&t.panes[len(t.keys)] if f.game else nil
             if !ensure(gpu,&t.display,f.nested.pixels,.BGRA8Unorm) ||
-               !compose(h,t.nested,f.nested,enc,&t.display) { return false }
+               !compose(h,t.nested,f.nested,enc,&t.display,parent) { return false }
         }
     }
     for &key,i in t.keys {
@@ -184,6 +188,11 @@ compose :: proc(h: ^Host, t: ^Tree, f: ^Frame, enc: w.CommandEncoder, dst: ^d.Im
             resize(&t.views,len(slot.feeds)+int(nested))
             views := t.views[:]
             for &v in views { v = nil }
+            if world!=nil && slot.room_image!=0 && len(views)>0 {
+                img:=world.textures.images[slot.room_image]
+                if img.format==.RGBA8Unorm {views[0]=img.view}
+                redraw=true
+            }
             layouts: [2][]byte
             for id,j in slot.feeds {
                 if id==0 { continue }
@@ -241,7 +250,19 @@ compose :: proc(h: ^Host, t: ^Tree, f: ^Frame, enc: w.CommandEncoder, dst: ^d.Im
             f.visible=1
             return fit(h,&t.splash,enc,dst,&pane.target,f.dpr,false)
         }
-        if !update(h,pane,enc,root,f.dpr,0xffc6bca3,[]w.TextureView{t.display.view},
+        clear(&t.views)
+        append(&t.views,t.display.view)
+        if f.nested!=nil && t.nested!=nil {
+            for handle in f.nested.outputs {
+                view:w.TextureView
+                i:=int(handle)-1
+                if i>=0 && i<len(t.nested.keys) && t.nested.keys[i]==f.nested.slots[i].key {
+                    view=t.nested.panes[i].target.view
+                }
+                append(&t.views,view)
+            }
+        }
+        if !update(h,pane,enc,root,f.dpr,0xffc6bca3,t.views[:],
                    output=dst,repaint=!dirty) { return false }
         f.visible=1
         return true

@@ -41,6 +41,7 @@ frame :: proc "contextless"(h:fe.Host,rx:[^]u8,n,dt:u32,r:draw.Ring) -> fe.Error
     for cursor:=u32(fe.RX_HEADER_BYTES);cursor<n; {
         ev:fe.Event
         fe.next_event(rx[:n],&cursor,&ev) or_return
+        if ev.tag==.Intent && ev.u[0]==0 {panel.apply_route(&p,rx[ev.off:ev.off+ev.len])}
         if ev.tag==.Viewport {p.size={f32(ev.u[0]),f32(ev.u[1])}}
         if ev.tag!=.Pointer || min(p.size.x,p.size.y)<=0 {continue}
         pos:=fe.pointer(&ev)

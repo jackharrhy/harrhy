@@ -126,13 +126,6 @@ draw_slab0 :: proc(b: v.Canvas, t: ^v.Theme) {
 
     if view == VIEW_CANVAS && !solo_active {
         draw_grid(b,t,width,height)
-        for &wire, i in wires[:wire_count] {
-            if wire.from_port >= u32(len(wins)) || wire.to_port >= u32(len(wins)) { continue }
-            a, z := &wins[wire.from_port], &wins[wire.to_port]
-            if !a.used || !z.used || project_hidden(wire.from_port) || project_hidden(wire.to_port) { continue }
-            draw_wire(b,t,disc,a.card_x+a.card_w,pin_y(a,wire.from_pin),
-                      z.card_x,pin_y(z,wire.to_pin),wire_label_str(&wire),u32(i),wire.from_port==preview_port() ? SURFACE_COLOUR : signal_colour(wire.from_pin,0))
-        }
         draw_canvas_graph(b,t,disc)
         for &n, i in notes {
             if n.used { draw_note(b,t,u32(i)) }

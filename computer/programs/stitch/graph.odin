@@ -33,11 +33,11 @@ init_fields :: proc() {
 }
 
 preview_port :: proc() -> u32 {
-    if shared.board!=0 {
+    if !project.active || shared.board!=0 {
         for &w in wins { if w.used && port_app(w.port)=="finish" { return w.port } }
         return NO_WINDOW
     }
-    if !project.active || project.preview<0 || project.preview>=project.n { return NO_WINDOW }
+    if project.preview<0 || project.preview>=project.n { return NO_WINDOW }
     p:=project.ports[project.preview]
     if p>=u32(len(wins)) || !wins[p].used || port_app(p)!=project.nodes[project.preview].app { return NO_WINDOW }
     return p
@@ -193,6 +193,9 @@ save_fields :: proc(data:[]byte) {
             at+=4+aligned(len(name))
         }
     }
+    // Row zero is the graph header. Its unused canvas x coordinate
+    // keeps grouped nodes aligned with the preview across a reload.
+    put(data,20,transmute(u32)project.origin)
     for x,i in doc.face { put(data,at+4*i,x) }
     put(data,at+16,doc.target)
     put(data,at+20,doc.surface)
@@ -257,6 +260,7 @@ load_fields :: proc(data:[]byte) -> bool {
         doc.single_face=word(data,stop+24)!=0
     }
     if tag!=FOOTER { doc.controls=word(data,len(data)-16) }
+    project.origin=doc.redo[0].x
     doc.on_disk=size
     doc.nodes,doc.redo=doc.redo,doc.nodes
     doc.n=n

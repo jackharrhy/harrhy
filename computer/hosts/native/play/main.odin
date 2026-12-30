@@ -254,7 +254,13 @@ run :: proc(o: Options) -> string {
 	if o.display != "" || o.cart != "" || workspace {
 		images: [dynamic][]byte
 		defer delete(images)
-		append(&images,#load("../../../hosts/web/apps/adder.wasm"))
+		for id in strings.fields(#load("../../../carts/catalog.txt",string)) {
+            found:=false
+            for file in #load_directory(DIR+"apps") {
+                if file.name==fmt.tprintf("%s.wasm",id) {append(&images,file.data); found=true; break}
+            }
+            if !found { return "missing built-in application" }
+        }
 		when SFML { append(&images,#load("../../../target/sf-games/apps/cosmoscroll.wasm")) }
 		for data in images {
 			item, why := player.application({data,a.digest(data),nil})
@@ -272,7 +278,7 @@ run :: proc(o: Options) -> string {
     if workspace || o.display!="" {
 		stitch := #load("../../../hosts/web/stitch.wasm")
 		display.compositor = {stitch,a.digest(stitch),nil}
-		append(&mounts,w.Mount{"mnt/display/main",[]byte{1,0,0,0}})
+		append(&mounts,w.Mount{"mnt/display/main",[]byte{1,0,0,0}},w.Mount{"mnt/display/outputs",[]byte{2,0,0,0}})
 	}
 	image: player.Image
 	pack: a.Paged_Archive
@@ -502,8 +508,14 @@ run :: proc(o: Options) -> string {
 	fmt.println("ticks",guest.tick,"frames",app.frames,"elapsed",time.tick_since(start),
 	            "audio",audio.snapshot(&app.audio).published,"camera",app.stream.submission.has_camera)
 	if d := app.desktop; d != nil {
-		fmt.println("display",d.root.guest.tick,"visible",d.frame.visible,"faults",d.faults)
-		if d.canvas.layout.x != 0 { fmt.println("projection",d.frame.pixels.x,d.frame.pixels.y,"layout",d.canvas.layout.x,d.canvas.layout.y,"density",d.frame.dpr) }
+		fmt.println("display",d.root.guest.tick,"visible",d.frame.visible,"faults",d.faults,"links",len(d.links),"processors",len(d.rack.nodes))
+		if o.headless && d.canvas.board!=0 {
+            fmt.println("projected PCM peak",d.rack.peak)
+            for node in d.rack.nodes {
+                fmt.println("panel",d.display.apps[d.slots[node.port].app].info.id,"playing",node.words[0]&256!=0)
+            }
+        }
+        if d.canvas.layout.x != 0 { fmt.println("projection",d.frame.pixels.x,d.frame.pixels.y,"layout",d.canvas.layout.x,d.canvas.layout.y,"density",d.frame.dpr) }
 	}
 	if o.fail_child {
 		d := app.desktop

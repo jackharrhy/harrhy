@@ -116,7 +116,7 @@ pointer_event :: proc(p: fe.Pointer, mods: u32) {
         hit := find_top_hit(p.x,p.y)
         if canvas && mods & (FE_MOD_CTRL | FE_MOD_META) != 0 {
             factor: f32 = p.wheel_y < 0 ? 1.12 : 0.89
-            zoom := clamp(cam_zoom*factor,0.25,2.5)
+            zoom := clamp(cam_zoom*factor,MIN_CANVAS_ZOOM,2.5)
             y := p.y-topbar_h()
             cam_x = cam_x+p.x/cam_zoom-p.x/zoom
             cam_y = cam_y+y/cam_zoom-y/zoom

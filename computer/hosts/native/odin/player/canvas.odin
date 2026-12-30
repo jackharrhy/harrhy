@@ -40,16 +40,19 @@ refresh_view :: proc(d:^Desktop, app:^Player, ev:w.Committed_Event) -> string {
 
 @(private)
 send_changes :: proc(app:^Player,tx:[]byte) -> string {
-    cursor:int
-    for {
-        ev,more,valid:=w.next_event(tx,&cursor)
-        if !valid { return "invalid desktop events" }
-        if !more { break }
-        if ev.target!=app.desktop.canvas.board { continue }
-        if ev.id!=canvas.PROPOSE && ev.id!=canvas.WRITE { continue }
-        serial,body,ok:=projection.proposal(ev.id,ev.target,ev.data)
-        if !ok { return "invalid canvas proposal" }
-        app.propose(app.link,ev.target,serial,body)
+    // The validator removes pane controls from the submitted TX. Only
+    // committed effect spans refer to the compacted payload.
+    for ev in app.desktop.root.stream.submission.effects {
+        if ev.kind!=.Event || ev.resource!=app.desktop.canvas.board {continue}
+        if ev.id!=canvas.PROPOSE && ev.id!=canvas.WRITE {continue}
+        data:=tx[ev.data.offset:][:ev.data.count]
+        serial,body,ok:=projection.proposal(ev.id,ev.resource,data)
+        if !ok {return "invalid canvas proposal"}
+        app.propose(app.link,ev.resource,serial,body)
     }
     return ""
+}
+
+adapter :: proc(jack:^canvas.Socket,app:string) -> bool {
+    return canvas.socket_name(jack)==app
 }

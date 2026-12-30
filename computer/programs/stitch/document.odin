@@ -76,6 +76,10 @@ apply_pane :: proc(c:canvas.Change) {
 apply_field :: proc(c:canvas.Change) {
     i:=u32(c.node)
     switch c.kind {
+    case canvas.PANEL:
+        if at:=pane_at(i);at!=NO_WINDOW && extend(&shared.panels,len(wins)) && u32(c.property)==shared.panes[at].app {
+            shared.panels[at].target=c
+        }
     case canvas.PANE,canvas.ORIGIN,canvas.BOUNDS:
         apply_pane(c)
     case canvas.WIRE,canvas.UNWIRE:
@@ -136,7 +140,7 @@ restore_links :: proc() {
             continue
         }
         shared.pending_wire[i]=false
-        wire_add(a,u32(c.x),b,u32(c.y))
+        connect_pins(a,b,u32(c.x),u32(c.y))
     }
 }
 
@@ -177,7 +181,10 @@ publish_layout :: proc(r:draw.Ring) -> fe.Error {
         known:=false
         for old in shared.links[:shared.linked] { if old==link { known=true; break } }
         if !known {
-            for row in shared.rows[:shared.count] { if row.change==link { known=true; break } }
+            for base in shared.defaults { if base==link { known=true; break } }
+            for row in shared.rows[:shared.count] {
+                if canvas.same_field(row.change,link) {known=row.change==link;break}
+            }
             if !known && !share(r,canvas.WIRE,dst,src,w.from_pin,w.to_pin) { return .Overflow }
         }
         shared.links[at]=link

@@ -1,6 +1,6 @@
 // fbag format:canvas version:1
 {
-    title = "Screening room"
+    title = "Room projection"
     nodes = [
         { app = "sweep"        x = 0    y = 0   w = 304 h = 358 }
         { app = "delay"        x = 400  y = 45  w = 285 h = 251 }
@@ -9,9 +9,9 @@
         { app = "speakers"     x = 1760 y = 0   w = 220 h = 248 }
         { app = "editor"       x = 0    y = 420 w = 675 h = 453 }
         { app = "crt"          x = 805  y = 431 w = 360 h = 253 }
-        { app = "camera"       x = 0    y = 955 w = 392 h = 259 }
+        { app = "room_camera"       x = 0    y = 955 w = 392 h = 259 }
         { app = "datamosh"     x = 740  y = 942 w = 425 h = 277 }
-        { app = "booth"        x = 1300 y = 414 w = 935 h = 641 }
+        { app = "projector"        x = 1300 y = 414 w = 935 h = 641 }
     ]
     links = [
         { from = 0 to = 1 input = "in" }
@@ -21,7 +21,7 @@
         { from = 5 to = 2 input = "shader" }
         { from = 2 to = 6 input = "in" }
         { from = 7 to = 8 input = "in" }
-        { from = 6 to = 9 input = "stage" }
-        { from = 8 to = 9 input = "preview" }
+        { from = 6 to = 9 input = "inset" }
+        { from = 8 to = 9 input = "in" }
     ]
 }

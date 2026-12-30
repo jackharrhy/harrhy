@@ -209,7 +209,7 @@ export type Update =
 type Power = Offer & {
   power: true;
   dsp?: boolean;
-  imagePanel?: boolean;
+  localPanel?: boolean;
   bentoOutput?: boolean;
   bentoInput?: boolean;
   localProfile?: string;
@@ -269,6 +269,7 @@ export type Response = Lease &
         provCoproc: number;
         gpuPrograms: Program[];
         meshSources?: (Bytes | undefined)[];
+        wall?: boolean;
         stageBParent: boolean;
         apps: App[];
         placement?: Placement | null;
@@ -306,9 +307,30 @@ export type Response = Lease &
   >;
 
 export type ProjectedFrame = {
+  attenuation: number;
+  sockets: { name: string; image: number }[];
   w: number;
   h: number;
   dpr: number;
   frame: Frame;
   programs?: Program[];
 };
+
+export function catalogEvents(appCatalog: App[]) {
+  const events: HostEvent[] = [];
+  for (let i = 0; i < appCatalog.length; i++) {
+    const a = appCatalog[i];
+    events.push({
+      type: "app_catalog",
+      appIdx: i,
+      totalApps: appCatalog.length,
+      category: a.category >>> 0,
+      defW: a.default_w >>> 0,
+      defH: a.default_h >>> 0,
+      flags: a.flags >>> 0,
+      title: a.title || a.id,
+      id: a.id || "app_" + i,
+    });
+  }
+  return events;
+}

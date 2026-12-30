@@ -137,11 +137,8 @@ refl_face_draws :: proc(r: draw.Ring, v: ^Room_View, planes: ^[6]Clip_Plane, blo
         // Each reflection draw emits 2 commands (mesh_program + draw_instances) plus 256B decoded reserve each.
         payload_bytes += u64(len(rows) if len(rows) > 0 else INSTANCE_BYTES) + 768
         if count_only { continue }
-        is_mapped := f32(1) if mapped(m) else f32(0)
-        finish := f32(m.finish)
-        if is_mapped > 0.5 && finish == 0 { finish = 1 }
-        opts := draw.Options{.Linear, .Repeat} if (sheet_texture(tex) || tile_texture(tex)) else draw.Options{}
-        if draw.mesh_program(r, cfg.CAPTURE_PROGRAM, args = {f32(face), finish, is_mapped, 0}, block = block) != .None { return }
+        args,opts:=capture_surface(m,tex,face)
+        if draw.mesh_program(r,cfg.CAPTURE_PROGRAM,args=args,block=block)!=.None {return}
         if len(rows) > 0 {
             if draw.encoded_instances(r, id, rows, tex, opts, 1) != .None { return }
         } else {

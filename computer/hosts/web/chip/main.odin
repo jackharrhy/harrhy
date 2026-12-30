@@ -129,3 +129,9 @@ pull_at :: proc "c"(frames:int,ms:f64) {
     mem.zero_slice(out)
     patch.render_at(&device,out,i64(ms*1e6))
 }
+
+@(export)
+locate :: proc "c"(attenuation:u32) {
+    context=runtime.default_context()
+    patch.locate(&device,attenuation)
+}

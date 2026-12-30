@@ -21,7 +21,7 @@ const project = dir + "/project";
 const children = [];
 function launch(profile, args) {
   const proc = spawn(player, args, {
-    timeout: 60000,
+    timeout: 180000,
     stdio: ["ignore", "pipe", "inherit"],
     env: {
       ...process.env,
@@ -76,7 +76,25 @@ try {
         focus: false,
         error: "",
         cameras: 0,
+        playing: false,
       });
+      // Observe the real worklet while keeping verification inaudible.
+      const connect = AudioWorkletNode.prototype.connect;
+      AudioWorkletNode.prototype.connect = function (dest, ...args) {
+        if (dest !== this.context.destination)
+          return connect.call(this, dest, ...args);
+        const meter = this.context.createAnalyser(),
+          silence = this.context.createGain();
+        silence.gain.value = 0;
+        connect.call(this, meter);
+        meter.connect(silence).connect(dest);
+        const pcm = new Float32Array(meter.fftSize);
+        window.level = () => {
+          meter.getFloatTimeDomainData(pcm);
+          return Math.max(...pcm.map(Math.abs));
+        };
+        return dest;
+      };
       // A projected desktop must not request a spectator's local camera.
       const media = navigator.mediaDevices;
       const open = media.getUserMedia.bind(media);
@@ -93,9 +111,12 @@ try {
           this.addEventListener("message", ({ data }) => {
             if (data.error || data.fault)
               screen.error = String(data.error || data.fault);
+            if (data.controls?.[0] & 0x80000000 && data.controls[0] & 256)
+              screen.playing = true;
             if (data.projected) {
               const { w, h, dpr } = data.projected;
               screen.draws++;
+              screen.sockets = data.projected.sockets;
               screen.layout = [w, h];
               screen.width = Math.round(w * dpr);
             }
@@ -167,6 +188,67 @@ try {
         const view = await page.evaluate(() => window.workstation);
         assert.deepEqual(view.layout, [1280, 800]);
         assert(Math.abs(view.width - 2462.4) < 7, JSON.stringify(view));
+        await page.waitForFunction(
+          () => window.__fbStitchDebug?.wires.length === 9,
+        );
+        const project = await page.evaluate(() =>
+          window.__fbStitchDebug.slots.map((s) => s.appId),
+        );
+        assert.deepEqual(project, [
+          "sweep",
+          "delay",
+          "prism",
+          "oscilloscope",
+          "speakers",
+          "editor",
+          "crt",
+          "room_camera",
+          "datamosh",
+          "projector",
+        ]);
+        // Start Sweep in the shared project, without forwarding raw input.
+        if (process.env.COMPUTER_WORKSTATION_CAPTURE)
+          await page.screenshot({
+            path: process.env.COMPUTER_WORKSTATION_CAPTURE.replace(
+              /\.png$/,
+              "-patch.png",
+            ),
+          });
+        assert.deepEqual(
+          view.sockets.map(({ name, image }) => [name, image !== 0]),
+          [
+            ["room_camera", true],
+            ["projector", false],
+          ],
+        );
+        await page.mouse.click(720, 646, { delay: 100 });
+        await page.waitForFunction(() => window.workstation.playing);
+        await page.waitForFunction(() => window.level?.() > 0.005, null, {
+          timeout: 6000,
+        });
+        // Replace the camera path with the live CRT using the physical
+        // output jack. A single-image replug leaves the inset attached.
+        await page.mouse.move(1470, 804);
+        await page.mouse.down();
+        await page.mouse.move(2282, 852, { steps: 12 });
+        await page.waitForTimeout(90);
+        await page.mouse.up();
+        await page.waitForFunction(
+          () => {
+            const { wires, slots } = window.__fbStitchDebug;
+            return (
+              wires.length === 9 &&
+              wires.some(
+                (w) =>
+                  slots[w.srcPort]?.appId === "crt" &&
+                  slots[w.dstPort]?.appId === "projector" &&
+                  w.dstSocket === 0,
+              )
+            );
+          },
+          null,
+          { timeout: 5000 },
+        );
         await page.mouse.move(2480, 68);
         await page.mouse.click(2480, 68, { delay: 100 });
         await page.waitForTimeout(200);
@@ -176,8 +258,29 @@ try {
             path: process.env.COMPUTER_WORKSTATION_CAPTURE,
           });
         }
+        if (process.env.COMPUTER_WORKSTATION_CAPTURE)
+          await page.mouse.move(960, 810);
         await page.keyboard.press("Escape");
         await page.waitForFunction(() => !window.workstation.focus);
+        if (process.env.COMPUTER_WORKSTATION_CAPTURE) {
+          await page.waitForTimeout(500);
+          await page.screenshot({
+            path: process.env.COMPUTER_WORKSTATION_CAPTURE.replace(
+              /\.png$/,
+              "-room.png",
+            ),
+          });
+          // Look across the chamber from the monitor to the actual receiving surface.
+          await page.mouse.move(960, 810);
+          await page.mouse.move(1820, 753, { steps: 18 });
+          await page.waitForTimeout(450);
+          await page.screenshot({
+            path: process.env.COMPUTER_WORKSTATION_CAPTURE.replace(
+              /\.png$/,
+              "-beam.png",
+            ),
+          });
+        }
         assert.equal(await page.evaluate(() => window.workstation.error), "");
         assert.equal(await page.evaluate(() => window.workstation.cameras), 0);
       }
@@ -188,7 +291,16 @@ try {
         projection && Math.abs(+projection[1] - 1368) < 7,
         log.slice(-500),
       );
-      assert.match(log, /display \d+ visible \d+ faults 0/);
+      assert.match(
+        log,
+        /display \d+ visible \d+ faults 0 links 9 processors 5/,
+      );
+      if (page) {
+        assert.match(log, /panel sweep playing true/);
+        const peak = Number(log.match(/projected PCM peak (\S+)/)?.[1]);
+        assert(peak > 0.005 && peak <= 1, "native mix peak " + peak);
+        console.log("Native projected PCM peak", peak);
+      }
     }),
   );
   const saved = readFileSync(dir + "/server/worlds/world/workshop/canvas.scd");
@@ -199,26 +311,46 @@ try {
   for (let i = 0; i < invitations.length; i++) {
     const before = readFileSync(dir + "/" + i + "-before");
     const after = readFileSync(dir + "/" + i + "-after");
+    if (!i && process.env.COMPUTER_NATIVE_CAPTURE)
+      writeFileSync(process.env.COMPUTER_NATIVE_CAPTURE, after);
     let changed = 0,
       ink = 0,
       mismatch = 0;
-    for (let y = 740; y < 850; y++) {
-      for (let x = mixed ? 910 : 1190; x < (mixed ? 1170 : 1450); x++) {
+    // The template is fitted to a 1280x800 logical desktop. Test the ink
+    // itself, away from the close button and the animated video behind it.
+    const left = mixed ? 1255 : 1360;
+    const top = 818;
+    for (let y = top; y < top + 11; y++) {
+      for (let x = left; x < left + 80; x++) {
         const at = (y * 1600 + x) * 4;
-        if (
-          y >= 748 &&
-          y < 768 &&
-          x >= (mixed ? 919 : 1198) &&
-          x < (mixed ? 1040 : 1320)
-        ) {
-          if (after[at] > 130) ink++;
-          if (author && after[at] > 130 !== author[at] > 130) mismatch++;
-        }
-        if (Math.abs(before[at] - after[at]) > 8) changed++;
+        const written = after[at] > 130;
+        if (before[at] > 130 !== written) changed++;
+        if (written) ink++;
+        if (author && author[at] > 130 !== written) mismatch++;
       }
     }
+    if (mixed) {
+      // Sample the main picture, above the persistent inset. The CRT's
+      // moving trace has strong chroma against the muted room camera.
+      const trace = (frame) => {
+        let pixels = 0;
+        for (let y = 472; y < 526; y++)
+          for (let x = 1290; x < 1420; x++) {
+            const i = (1600 * y + x) * 4;
+            const b = frame[i],
+              g = frame[i + 1],
+              r = frame[i + 2];
+            if (Math.max(r, g, b) - Math.min(r, g, b) > 65) pixels++;
+          }
+        return pixels;
+      };
+      const original = trace(before),
+        rewired = trace(after);
+      assert(rewired > original + 150, JSON.stringify({ original, rewired }));
+      console.log("Native projector CRT pixels", original, "→", rewired);
+    }
     const details = JSON.stringify({ viewer: i, changed, ink, mismatch });
-    if (!i) assert(changed > 10000, details);
+    if (!i) assert(changed > 50, details);
     assert(ink > 50 && mismatch === 0, details);
   }
   console.log(

@@ -492,6 +492,12 @@ export async function gpuDisplay(
   const importedSurfaces = new Map<number, Shared>();
   function inputSurface(ref: Handles[number] | undefined): Sample | undefined {
     if (typeof ref !== "object") return importedSurfaces.get(ref ?? 0);
+    if (ref.roomImage) {
+      const image = surfaces.get(ref.roomImage);
+      return image?.tex.format === "rgba8unorm"
+        ? { view: image.view }
+        : undefined;
+    }
     const view = importedSurfaces.get(ref.handle)?.payloadView;
     return view ? { view } : undefined;
   }
@@ -1068,6 +1074,7 @@ export async function gpuDisplay(
             ? 1 + Math.floor(Math.log2(Math.max(up.w, up.h)))
             : 1;
           if (
+            up.replace ||
             !plane ||
             plane.w !== up.w ||
             plane.h !== up.h ||
@@ -1075,6 +1082,8 @@ export async function gpuDisplay(
           ) {
             if (plane) {
               try {
+                plane.msaa?.destroy();
+                plane.depth?.destroy();
                 plane.tex.destroy();
               } catch {
                 /* ignore */
@@ -1118,6 +1127,8 @@ export async function gpuDisplay(
           if (!plane || plane.w !== up.w || plane.h !== up.h) {
             if (plane) {
               try {
+                plane.msaa?.destroy();
+                plane.depth?.destroy();
                 plane.tex.destroy();
               } catch {
                 /* ignore */
@@ -2724,6 +2735,7 @@ export async function gpuDisplay(
     drawPost,
     drawFrame,
     createChildTarget,
+    createCompositorTarget: () => createChildTarget(importedSurfaces),
     async installPrograms(sources: Program[]) {
       rootPrograms = await compilePrograms(sources, rootPrograms);
     },

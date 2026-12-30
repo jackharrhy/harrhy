@@ -8,19 +8,20 @@ import cp "computer:checkpoint"
 import fe "computer:posix"
 import le "core:encoding/endian"
 
-Mode :: enum { Source, Effect, Feedback }
+Mode :: enum { Source, Effect, Feedback, Overlay }
 View :: struct {
     size:[2]u32,
     uploaded,drag,move,active:bool,
     time:f32,
     anchor,xy:[2]f32,
-    input,previous,allocated,serial:u32,
+    inset,input,previous,allocated,serial:u32,
     mode:Mode,
 }
 init :: proc(v:^View,h:fe.Host,mode:Mode)->fe.Error {
     caps:=fe.display_caps(h) or_return
     v^={size={caps.display_width,caps.display_height},mode=mode,active=mode!=.Source,xy={0.55,0.5}}
     if mode!=.Source {v.input=fe.named_input(h,"image:in") or_return}
+    if mode==.Overlay {v.inset=fe.named_input(h,"image:inset") or_return}
     data:[12]byte
     n:=cp.load(h,&fields,&data)
     if n<0 {return .Invalid}
@@ -55,10 +56,11 @@ quad :: proc(r:draw.Ring)->fe.Error {
     return draw.mesh(r,1,verts[:],indices[:])
 }
 
-pass :: proc(r:draw.Ring,program,tex,previous:u32,args:[4]f32,external:bool)->fe.Error {
+pass :: proc(r:draw.Ring,program,tex,previous:u32,args:[4]f32,external:bool,overlay:=false)->fe.Error {
     draw.mesh_program(r,program,{previous,0},args) or_return
     flags:=draw.Options{.Linear}
     if external {flags+={.Input}}
+    if overlay {flags+={.Over,.Always}}
     batch,ok:=draw.begin(r,1,1,tex,flags)
     if !ok {return .Overflow}
     draw.push(&batch,draw.instance({}))
@@ -123,6 +125,10 @@ frame :: proc(v:^View,h:fe.Host,rx:[]byte,dt:u32,r:draw.Ring)->fe.Error {
             }
         } else {v.serial=0}
         return pass(r,1,u32(args.w>0),0,args,false)
+    }
+    if v.mode==.Overlay {
+        pass(r,1,v.input,0,{},true) or_return
+        return pass(r,1,v.inset,0,{1,0,0,0},true,true)
     }
     if v.mode==.Feedback {
         next:=u32(2) if v.previous==1 else u32(1)

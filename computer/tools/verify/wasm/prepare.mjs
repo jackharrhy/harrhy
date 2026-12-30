@@ -75,6 +75,19 @@ const firmware = stage
         .filter((f) => f.endsWith(".wasm"))
         .sort()
     : [];
+if (process.argv.includes("--player")) {
+  const dir = join(out, "apps");
+  mkdirSync(dir, { recursive: true });
+  // Only the reviewed build inputs can enter the player. Never embed the
+  // whole web staging directory (it can contain optional local projects).
+  for (const id of readFileSync("carts/catalog.txt", "utf8")
+    .trim()
+    .split(/\s+/)) {
+    assert(/^[a-z0-9_]+$/.test(id));
+    const name = id + ".wasm";
+    publish(join(dir, name), readFileSync(join("hosts/web/apps", name)));
+  }
+}
 if (stage) {
   mkdirSync(join(stage, "firmware"));
   mkdirSync(join(stage, "compiled"));

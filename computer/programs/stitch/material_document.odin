@@ -36,9 +36,14 @@ open_materials :: proc() {
         spawn_window_at(p,app)
         w:=&wins[p]
         if !w.used { return }
+        if shared.board==0 {
+            project.origin=0
+            for other in wins {if other.used && other.port!=p {project.origin=max(project.origin,other.cx+other.cw+160)}}
+            if score.visible {for pos in score.pos {project.origin=max(project.origin,pos.x+550)}}
+        }
         frame:=project.nodes[project.preview].box
         w.cx,w.cy,w.cw,w.ch=project.origin+frame.x,frame.y,frame.w,frame.h
-        shared.material.edited=true
+        if shared.board!=0 {shared.material.edited=true}
     }
     shared.material.view=true
     focus_window(p)

@@ -32,7 +32,7 @@ fn meshPixel(io: PixelInput) -> Color {
     let p_up = arg4(&io.arguments, base + 2).xyz;
     let p_fwd = arg4(&io.arguments, base + 3).xyz;
     let p_ext = arg4(&io.arguments, base + 4); // (half_x_or_tan, half_y_or_tan, near, far)
-    let p_meta = arg4(&io.arguments, base + 5); // (intensity, ortho_flag, vertical orientation, _)
+    let p_meta = arg4(&io.arguments, base + 5); // (intensity, ortho_flag, vertical orientation, display feed)
 
     let rel = io.world - p_pos;
     let z = std::dot(rel, p_fwd);
@@ -66,7 +66,15 @@ fn meshPixel(io: PixelInput) -> Color {
     thread if z > hit+bias { kill; }
 
     let tex = [sampled; 2]f32 { io.albedo, io.material };
-    let sample = tex.sample(f32x2 { u, v }, std::Level { 0 });
+    let sample = tex.sample(f32x2 { u, 1.0-v }, std::Level { 0 });
+    // Display surfaces store SDR code values. Add emitted linear light
+    // with zero absorption. An unlit pixel leaves the receiver untouched.
+    thread if p_meta.w > 0.5 {
+        let c = sample.xyz;
+        let high = std::pow((c + 0.055) / 1.055, f32x3 { 2.4, 2.4, 2.4 });
+        let light = std::select(c < f32x3 { 0.04045, 0.04045, 0.04045 }, c / 12.92, high);
+        return { f32x4 { light * (mask * p_meta.x), 0.0 } };
+    }
     let lum = std::dot(sample.xyz, f32x3 { 0.299, 0.587, 0.114 });
     // Premultiplied alpha: bright light emits, dark lines (low lum) absorb!
     let dark_alpha = (1.0 - std::smoothstep(0.04, 0.22, lum)) * 0.78;

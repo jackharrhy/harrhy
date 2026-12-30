@@ -11,6 +11,7 @@ display.js	application/javascript; charset=utf-8
 execution.js	application/javascript; charset=utf-8
 worker.js	application/javascript; charset=utf-8
 projection.js	application/javascript; charset=utf-8
+protocol.js	application/javascript; charset=utf-8
 audio-devices.js	application/javascript; charset=utf-8
 rack-profile.js	application/javascript; charset=utf-8
 audio-chip.js	application/javascript; charset=utf-8

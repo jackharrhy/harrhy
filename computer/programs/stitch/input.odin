@@ -19,6 +19,7 @@ route_ptr_to_win :: proc(port: u32, px, py, wx, wy: f32, btns, kind: u32) {
         width, height := child_viewport(w)
         lx := (px-r.x)*f32(width)/r.w
         ly := (py-r.y)*f32(height)/r.h
+        if shared.board!=0 && btns!=0 && port<u32(len(shared.panels)) {shared.panels[port].editing=true}
         queue_route(w.handle, w.epoch, STITCH_ROUTE_EV_PTR, {
             transmute(u32)lx, transmute(u32)ly, transmute(u32)wx, transmute(u32)wy, btns, kind,
         })
@@ -58,6 +59,7 @@ toggle_solo :: proc() {
 rio_action :: proc(action, port: u32) {
     rio_menu_open = false
     switch action {
+    case RIO_LAUNCH,RIO_PROJECT,RIO_PREVIOUS,RIO_NEXT,RIO_TRACKER,RIO_FINISH: run_action(action,port)
     case RIO_ACT_NEW:     open_or_focus_run()
     case RIO_ACT_PAUSE:   toggle_pause_window(port)
     case RIO_ACT_SOLO:    focus_window(port); toggle_solo()
@@ -104,6 +106,7 @@ handle_pointer_down :: proc(x, y: f32, btns, mods: u32) {
         return
     }
     if btns & 2 != 0 && (!content || mods & FE_MOD_ALT != 0) {
+        run_menu=false
         picker, rio_menu_open, rio_x, rio_y = NO_WINDOW, true, x, y
         rio_target_port = max(u32)
         if hr != nil {
@@ -421,7 +424,7 @@ shortcut :: proc(code: u32, alt: bool) -> bool {
         if code == 39 { fit_canvas_camera() }
         else {
             factor: f32 = code == 45 ? 0.85 : 1.18
-            cam_zoom = clamp(cam_zoom*factor, 0.25, 2.5)
+            cam_zoom = clamp(cam_zoom*factor, MIN_CANVAS_ZOOM, 2.5)
             dirty = true
         }
     case: return false

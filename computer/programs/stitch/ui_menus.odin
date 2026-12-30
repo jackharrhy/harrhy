@@ -7,6 +7,7 @@ Menu_Item :: struct { label: string, action: u32 }
 
 draw_rio_menu :: proc(b: v.Canvas, t: ^v.Theme) {
     if !rio_menu_open { return }
+    if run_menu { draw_run_menu(b,t); return }
     desk := [?]Menu_Item{
         {"New (Run)",RIO_ACT_NEW},
         {"Layout: Tiles",RIO_ACT_TILES},

@@ -371,6 +371,8 @@ function mix({ port, buffer, width, period = 128 }: Config) {
         msg.nodes.every((value, i) => i % 10 > 1 || value === patch.nodes[i]);
       patch = msg;
       if (chip.chip) await configure(reuse);
+    } else if (msg.type === "locate") {
+      chip.control(msg, port);
     } else if (msg.type === "monitor") {
       const dry = Atomics.load(c, DRY);
       adaptive = msg.adaptive !== false;

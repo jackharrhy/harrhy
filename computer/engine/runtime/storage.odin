@@ -96,6 +96,7 @@ room_bank :: proc(index: u32, revising: bool) -> Room_Bank {
         optics_ready = false
         optics_batches, optics_history, optics_count = nil,nil,0
         optics_cameras,optics_projectors = {},{}
+        rig_active=false
         light_rows = nil
         close_dynamics()
         reset_shop()

@@ -215,26 +215,36 @@ target/rack/compare production
 See the [native execution study](tools/verify/rack/README.md) for timing,
 live edits, voice retention and the trust boundary.
 
-### Screening room
+### Workshop projection
 
-Open [Screening room](http://127.0.0.1:8090/?profile=screening#canvas=screening)
-or use the native desktop from `computer/`.
+Walk up to the Workshop computer and press **E**. The [projection project](carts/stitch/projection.kv3)
+takes the room camera through DataMosh to the projector's main image.
+Sweep feeds Delay, Prism, Oscilloscope and Speakers. Prism also feeds
+CRT, which supplies the inset. Press **Play** on Sweep and step back with
+**Escape**. Look above the cabinets on the curved wall to the right.
+Repatch the cyan image leads to change what the projector shows.
+
+The game declares its image sources and sinks in
+[the World program](../games/world/program/entry.odin). Their positions
+on the rim come from the monitor plane, lens position and throw direction.
+Each name selects an adapter in the canvas project. The browser and native
+presenters bind the published images without checking for specific app IDs.
+Connect any compatible image output to the upper socket for the full
+picture, or the lower socket for the inset. Panning the graph leaves the
+physical sockets in place.
+
+The room camera samples the last completed color pass on this GPU. The
+pass excludes the desktop and projection to avoid feeding the projector
+back into itself. It has no access to a hardware camera. Both clients
+receive the same room edits and run the graph on their own clocks.
+
+To edit the patch privately, use [Run → Room projection](http://127.0.0.1:8090/?profile=projection#canvas=projection)
+or the native desktop. With no room attached the camera input is dark.
+Connect another image output to the main input to preview it.
 
 ```fish
-env COMPUTER_STITCH_PROFILE="$PWD/target/desktop/screening.json" target/desktop/player --boot tools/verify/rack/screening.kv3
+env COMPUTER_STITCH_PROFILE="$PWD/target/desktop/projection.json" target/desktop/player --boot tools/verify/rack/projection.kv3
 ```
-
-The [screening patch](carts/stitch/screening.kv3) is a standalone Stitch
-canvas. Its 3D room is a cart with two GPU image inputs. Click **Play** on
-Sweep to run its editable sequence through Delay, Prism, Oscilloscope and
-Speakers. Prism feeds CRT and the room's **stage** screen. Camera feeds
-DataMosh and the **preview** monitor. Click Camera to request or release
-the webcam. The test pattern works with no camera permission. Swap the
-cyan leads to put the camera on the projection wall.
-
-Click the room, then **Solo** to fill the window. Walk with WASD, drag to
-look and press R to reset. Click **Solo** again to patch the violet Editor
-lead into Prism, CRT, DataMosh or the room's own shader input.
 
 ## Compile a tracker song
 

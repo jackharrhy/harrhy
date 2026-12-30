@@ -65,6 +65,8 @@ Chip :: struct {
     latest, pending, active, retired:^Schedule,
     last, offset:s.Stereo,
     transition:int,
+    attenuation:u32,
+    loss:s.Stereo,
     needs_fade:bool,
     frames:u64,
 }
@@ -302,6 +304,12 @@ same_processors :: proc(old,next:^Schedule)->bool {
     return true
 }
 
+// One coherent pair per listener. Slew on the sample clock so a sudden
+// camera move cannot click. This touches only the final speaker mix.
+locate :: proc(c:^Chip, attenuation:u32) {
+    intrinsics.atomic_store(&c.attenuation,attenuation)
+}
+
 render :: proc(c:^Chip,out:[]f32) {
     // The web worker publishes with an empty pull while rebuilding its
     // mailbox. Consume the transition only when we emit its first sample.
@@ -337,6 +345,9 @@ render :: proc(c:^Chip,out:[]f32) {
             }
         }
     }
+    a:=intrinsics.atomic_load(&c.attenuation)
+    target:=s.Stereo{f32(a&65535),f32(a>>16)}/65535
+    spatial:=a!=0 || c.loss!=(s.Stereo{})
     // Tile the mix, not the device request. Keep one signal chain hot
     // across a vector instead of walking every unrelated rack per sample.
     for at:=0;at<len(out)/2;at+=128 {
@@ -365,6 +376,12 @@ render :: proc(c:^Chip,out:[]f32) {
                 c.transition-=1
             }
             c.last=sample
+            if spatial {
+                for &v,k in sample {
+                    c.loss[k]+=clamp(target[k]-c.loss[k],-1.0/256,1.0/256)
+                    v*=1-c.loss[k]
+                }
+            }
             for a,j in sample {out[2*(at+i)+j]=clamp(out[2*(at+i)+j]+a,-1,1)}
         }
     }

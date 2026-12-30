@@ -15,6 +15,7 @@ import type {
   ProjectedFrame,
   Tick,
 } from "./protocol.ts";
+import { catalogEvents } from "./protocol.ts";
 import { boot } from "./machine.ts";
 
 type Room = Awaited<ReturnType<typeof join>>;
@@ -23,6 +24,9 @@ type Room = Awaited<ReturnType<typeof join>>;
 // boundary. Local profiles, links, device requests and host intents stay out.
 export class Projection {
   private desktop?: Machine;
+  get compositor() {
+    return this.desktop;
+  }
   private board = 0;
   private w = 0;
   private h = 0;
@@ -56,7 +60,17 @@ export class Projection {
   }
 
   route(tick: Tick) {
-    if (!this.focus || !tick.events) return;
+    if (!tick.events) return;
+    tick.events = tick.events.filter((ev) => {
+      if (
+        ev.type !== "surface_state" &&
+        !(ev.type === "vfs_mount" && ev.path === "mnt/pin/panels")
+      )
+        return true;
+      if (this.desktop) this.events.push(ev);
+      return false;
+    });
+    if (!this.focus) return;
     const { w, h } = this;
     const width = tick.dispW || w,
       height = tick.dispH || h;
@@ -121,9 +135,11 @@ export class Projection {
           dispH: h,
           projected: true,
           stageBParent: true,
+          catalogCount: this.manifest.apps?.length ?? 0,
           grantedAuthority: FE_CAP_FILES | FE_CAP_EVENT | FE_CAP_HOST_INTENT,
         },
       );
+      this.events.push(...catalogEvents(this.manifest.apps ?? []));
       this.pendingPrograms = true;
       this.density = 0;
     }
@@ -193,6 +209,23 @@ export class Projection {
       ? this.desktop.gpuPrograms
       : undefined;
     this.pendingPrograms = false;
-    return { frame, programs, w, h, dpr };
+    return {
+      frame,
+      programs,
+      w,
+      h,
+      dpr,
+      attenuation: core.view_attenuation() >>> 0,
+      sockets: Array.from({ length: core.view_sockets() }, (_, i) => ({
+        name: new TextDecoder().decode(
+          new Uint8Array(
+            core.memory.buffer,
+            core.view_socket_name(i),
+            core.view_socket_length(i),
+          ),
+        ),
+        image: core.view_socket_image(i) >>> 0,
+      })),
+    };
   }
 }

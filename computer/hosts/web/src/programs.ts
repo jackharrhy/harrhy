@@ -19,7 +19,10 @@ export interface Plane extends Sample {
   bgLinear?: GPUBindGroup;
 }
 export type Images = Map<number, Plane>;
-export type Handles = (number | { handle: number; field?: Bytes })[];
+export type Handles = (
+  | number
+  | { handle: number; field?: Bytes; roomImage?: number }
+)[];
 export type Destination = Plane | { buffer: GPUBuffer; w: number; h: number };
 export type Color = GPUTextureFormat | GPUTextureFormat[];
 type Variant = { compute: GPUComputePipeline; bindings: GPUBindGroupLayout };

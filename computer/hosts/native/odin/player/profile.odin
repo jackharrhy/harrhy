@@ -30,13 +30,19 @@ checkpoint :: proc(s:^w.Session,linked:Checkpoint=nil)->[]byte {
     return e.view(s.guest.memory)[s.tx.at:][:n]
 }
 
+local_panel :: proc(flags:u32) -> bool {
+    outputs :: pins.AUDIO_OUT|pins.AUDIO_SINK|pins.IMAGE_OUT|pins.MASK_OUT|pins.MATERIAL_OUT|pins.BENTO_OUT
+    foreign_pane :: 32
+    return flags&foreign_pane==0 && flags&outputs!=0
+}
+
 store_rack :: proc(d:^Desktop)->bool {
     if d.profile=="" || d.faults!=0 || !d.root.stream.ready { return true }
     tmp:=context.temp_allocator
     panels:=make([dynamic]Saved_Panel,0,len(d.slots),tmp)
     for s,i in d.slots {
         if s.state==session.EMPTY { continue }
-        if s.secret || s.pins&(pins.AUDIO_OUT|pins.AUDIO_SINK|pins.IMAGE_OUT|pins.BENTO_OUT)==0 || s.state!=session.LIVE { return true }
+        if s.secret || !local_panel(s.pins) || s.state!=session.LIVE { return true }
         data:=checkpoint(d.panes[i].guest,d.panes[i].checkpoint)
         if len(data)==0 { return false }
         append(&panels,Saved_Panel{u32(i),d.display.apps[s.app].info.id,data})
@@ -64,7 +70,7 @@ restore_panels :: proc(d:^Desktop,saved:Saved_Rack)->string {
         if d.slots[panel.port].state!=session.EMPTY { return "duplicate saved port" }
         id:="editor" if panel.id=="bentopad" else panel.id
         for app,i in d.display.apps {
-            if app.info.id!=id || app.info.flags&(pins.AUDIO_OUT|pins.AUDIO_SINK|pins.IMAGE_OUT|pins.BENTO_OUT)==0 { continue }
+            if app.info.id!=id || !local_panel(app.info.flags) { continue }
             control(d,{op=1,port=panel.port,arg0=u32(i),arg1=app.info.width,arg2=app.info.height},panel.state)
             break
         }

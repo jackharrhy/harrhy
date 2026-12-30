@@ -38,7 +38,7 @@
         { id = 13 kind = "box" mat = "enamel" min = vec3(-3.37,0.8,-6.8) max = vec3(3.37,5.1,-6.1) }
         { id = 24 kind = "model" model = "res://data/models/wall_bezel.fbmd" pos = vec3(0,2.95,-6.065) }
         { id = 14 kind = "print" pos = vec3(0,2.95,-6.08) size = vec3(6.4,4,0.04) rot = vec3(0,0,0)
-          paper = "pcb_dark" medium = "etched_plate" accent = "muted" label = "STITCH" text = "WORKSHOP" actuator = { kind = "workspace" canvas = "music" layout_height = 800 } }
+          paper = "pcb_dark" medium = "etched_plate" accent = "muted" label = "STITCH" text = "WORKSHOP" actuator = { kind = "workspace" canvas = "projection" layout_height = 800 } }
         { id = 19 kind = "gen" generator = "transfer" pos = vec3(-4.65,0,-4.35) params = {} }
         { id = 15 kind = "portal" dir = "+z" min = vec3(-5.6,0,-4.9) max = vec3(-3.7,3,-4.35) target_map = "loft" target_mode = "sandbox" color = color(0.92,0.43,0.08,1) label = "LOFT" }
         { id = 30 kind = "gen" generator = "strip" pos = vec3(5.1265,4.35,5.1265) rot = vec3(0,45,0) pick_half = vec3(0.85,0.2,0.16) params = { bracket = true } }

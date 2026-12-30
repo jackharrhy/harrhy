@@ -61,12 +61,30 @@ save :: proc(p:^Panel,out:[^]u8,cap:u32) -> i32 {
     return cp.save(out,cap,fields[:],data[:])
 }
 
+// A named, constrained cart route, delivered only to the selected instance.
+// Keep the cart's own pattern and phase while applying shared faceplate edits.
+apply_route :: proc(p:^Panel, data:[]byte) {
+    if len(data)!=15 || string(data[:7])!="/panel/" {return}
+    value:u32
+    for digit in data[7:] {
+        if digit>='0' && digit<='9' {value=value*16+u32(digit-'0')}
+        else if digit>='a' && digit<='f' {value=value*16+10+u32(digit-'a')}
+        else {return}
+    }
+    if value>>24>1 {return}
+    decoded,ok:=audio.decode_patch({(value>>24)<<8,value&0xffffff,0,0,0})
+    if !ok {return}
+    p.controls.enabled,p.controls.knobs=decoded.enabled,decoded.knobs
+    p.dirty=true
+}
+
 frame :: proc(p:^Panel,h:fe.Host,rx:[^]u8,n:u32,r:draw.Ring,
               press:proc(Point),paint:proc(v.Canvas),refresh:proc(fe.Host)=nil,
               gesture:proc(Point,u32,u32)=nil) -> fe.Error {
     for at:=u32(fe.RX_HEADER_BYTES); at<n; {
         ev:fe.Event
         fe.next_event(rx[:n],&at,&ev) or_return
+        if ev.tag==.Intent && ev.u[0]==0 {apply_route(p,rx[ev.off:ev.off+ev.len])}
         if ev.tag==.Viewport {
             p.size={f32(ev.u[0]),f32(ev.u[1])}
             p.dirty=true

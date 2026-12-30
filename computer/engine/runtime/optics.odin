@@ -38,6 +38,7 @@ Optics_Projector :: struct {
     ortho: bool,
     tex_id: u32,
     depth_tex, resolution: u32,
+    external:bool,
     intensity: f32,
 }
 
@@ -199,11 +200,15 @@ optics_scene :: proc(r:draw.Ring,v:^Room_View,c:^Optics_Camera,program:u32,block
         opts:draw.Options
         inputs:[2]u32
         args:[4]f32
-        if program==cfg.PROJECTOR_PROGRAM {
+        if program!=cfg.CAPTURE_PROGRAM {
             p := &optics_projectors[slot]
             tex,inputs.x,args.x = p.tex_id,p.depth_tex,f32(slot)
             opts = scene_options({.Linear,.Over,.Add})
+            if p.external {opts+={.Input}}
         } else if c.mode==.Depth || tex==c.tex_id { tex=0 }
+        else if index<len(v.meshes) && tex!=0 {
+            args,opts=capture_surface(&v.meshes[index],tex,0)
+        }
         if draw.mesh_program(r,program,inputs,args,block=block)!=.None { return }
         if len(rows)>0 {
             if draw.encoded_instances(r,id,rows,tex,opts,1)!=.None { return }
@@ -290,14 +295,16 @@ optics_capture :: proc(r:draw.Ring,v:^Room_View,cam:^Optics_Camera,id:u32) -> bo
     block := draw.GPU_Range{id,0,112}
 
     vp := optics_build_view_proj(cam)
+    amb:Vec
+    if cam.mode==.Color {amb=probe_ambient_at(cam.pos)}
     data := [7][4]f32{
         vp[0],
         vp[1],
         vp[2],
         vp[3],
-        {cam.pos.x, cam.pos.y, cam.pos.z, 0},
-        {cam.forward.x, cam.forward.y, cam.forward.z, 0},
-        {cam.near, cam.far, cam.mode == .Color ? 1 : 0, 0},
+        {cam.pos.x, cam.pos.y, cam.pos.z, amb.x},
+        {cam.forward.x, cam.forward.y, cam.forward.z, amb.y},
+        {cam.near, cam.far, cam.mode == .Color ? 1 : 0, amb.z},
     }
     if draw.storage(r, id, 112, data = mem.slice_to_bytes(data[:])) != .None {
         return false
@@ -331,7 +338,7 @@ optics_projector_pass :: proc(r: draw.Ring, v: ^Room_View) -> bool {
             {p.up.x, p.up.y, p.up.z, 0},
             {p.forward.x, p.forward.y, p.forward.z, 0},
             {p.fov_x, p.fov_y, p.near, p.far},
-            {p.intensity, p.ortho ? 1 : 0, dot(p.up,linalg.cross(p.right,p.forward)), 0},
+            {p.intensity, p.ortho ? 1 : 0, dot(p.up,linalg.cross(p.right,p.forward)), p.external ? 1 : 0},
         }
         active_count += 1
     }
@@ -352,4 +359,53 @@ optics_projector_pass :: proc(r: draw.Ring, v: ^Room_View) -> bool {
         if !ok { return false }
     }
     return true
+}
+
+// A game supplies the rig in world coordinates. The display lease selects it.
+// Capture excludes the desktop and precedes projection, breaking feedback.
+Workspace_Lens :: struct { name:string, camera:Optics_Camera }
+Workspace_Throw :: struct { name:string, emitter:Optics_Projector }
+Workspace_Optics :: struct {
+    project:string,
+    sources:[]Workspace_Lens,
+    sinks:[]Workspace_Throw,
+}
+workspace_optics:Workspace_Optics
+room_inputs:draw.Image_Input
+rig_active:bool
+
+bind_workspace_optics :: proc(screen:^Actor) -> bool {
+    rig:=&workspace_optics
+    enabled:=screen!=nil && rig.project!="" && rig.project==string(screen.name)
+    if !enabled {
+        if rig_active {
+            for _,i in rig.sources {optics_camera_clear(i)}
+            for _,i in rig.sinks {optics_projector_clear(i)}
+            rig_active=false
+        }
+        return true
+    }
+    if len(rig.sources)>len(optics_cameras) || len(rig.sinks)>len(optics_projectors) {return false}
+    if !rig_active {
+        for s,i in rig.sources {optics_camera_set(i,s.camera)}
+        for s,i in rig.sinks {
+            p:=s.emitter
+            p.tex_id,p.external=u32(room_inputs)+u32(i),true
+            optics_projector_set(i,p)
+        }
+        rig_active=true
+    }
+    return true
+}
+
+// Chart UVs address lightmaps. Monitors and probes must decode the same
+// finish and mapping metadata instead of sampling them as diffuse UVs.
+capture_surface :: proc(m:^Mesh,tex,face:u32) -> (args:[4]f32,opts:draw.Options) {
+    args.x=f32(face)
+    if sheet_texture(tex) || tile_texture(tex) {opts={.Linear,.Repeat}}
+    if sheet_texture(tex) {
+        args.y=f32(m.finish)
+        if mapped(m) {args.y=max(1,args.y);args.z=1}
+    }
+    return
 }

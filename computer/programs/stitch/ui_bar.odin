@@ -76,7 +76,7 @@ draw_bar_controls :: proc(b: v.Canvas, t: ^v.Theme, right,y: f32) -> f32 {
     kv.integer(&zoom,u32(cam_zoom*100+0.5))
     kv.append(&zoom,"%")
     button(b,x,y,36,20,0,0,t.ink_muted,.Mono,kv.written(&zoom),9.5,HIT_NONE)
-    if stage_b && x > 200 && project.n>0 && available(project.nodes[:project.n]) {
+    if stage_b && x > 200 && project.n>1 && available(project.nodes[:project.n]) {
         x -= 80
         button(b,x,y,74,20,hover_bg(t,HIT_PATCH,0,t.bg_control),edge,ink,.UI,project.title,10,HIT_PATCH)
     }
@@ -129,6 +129,7 @@ draw_topbar_slab :: proc(b: v.Canvas, t: ^v.Theme) {
     x, y := f32(10), (h-20)*0.5
     for row in 0..<3 { v.rect(b,x+2,y+4+f32(row)*5,16,2,t.ink_primary) }
     if shared.board!=0 {
+        push_hit(HIT_APPS_BTN,x-4,2,x+24,h-2)
         draw_shared_bar(b,t,width,y)
         button(b,334,y,52,20,t.bg_control,t.border_subtle,t.ink_primary,.UI,"Run",11,HIT_APPS_BTN)
         button(b,396,y,66,20,t.bg_control,t.border_subtle,t.ink_primary,.UI,"Tracker",11,HIT_MUSIC)

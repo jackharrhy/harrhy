@@ -12,6 +12,14 @@ leads to Loft. In a joined room on native or WebGPU, approach the large screen, 
 lower half and press E to use Stitch. Escape steps away. Local map previews
 show the layout. Use a joined editor session for shared changes.
 
+The Workshop monitor is also a patch bay. **IN** points toward the room
+camera and **OUT** toward the projection on the curved wall. Drag a cyan
+output onto either input on the projector. The upper socket fills the
+projection and the lower one fills the inset. Try dragging the CRT output
+to the upper socket, then step away and look right. Restore the DataMosh
+output there to see the room again. Room images stay on each viewer’s GPU.
+The shared document records the cables. A room camera never opens a webcam.
+
 The passage and drum meet at the mouth of the chamber. Keep the passage
 width and crown consistent with the opening in `rotunda.fdef`. The ceiling
 and drum use the same angular divisions. The green dado, narrow stripe

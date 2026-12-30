@@ -3,7 +3,7 @@
     title = "Materials"
     nodes = [
         { app = "finish" x = 760 y = 188 w = 228 h = 222 }
-        { app = "world" x = 1080 y = 92 w = 580 h = 418 }
+        { app = "world" optional = true x = 1080 y = 92 w = 580 h = 418 }
     ]
     preview = 0
     inputs = [

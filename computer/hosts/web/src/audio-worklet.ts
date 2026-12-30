@@ -55,6 +55,7 @@ class FbHostAudioSink extends AudioWorkletProcessor {
         return;
       }
       if (
+        msg.type === "locate" ||
         msg.type === "midi" ||
         msg.type === "typing" ||
         msg.type === "monitor"

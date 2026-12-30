@@ -11,7 +11,8 @@ View :: struct {
     board: u32,
     serial: [4]byte,
     layout: [2]u32,
-    density: u32,
+    density, attenuation: u32,
+    sockets:[dynamic]canvas.Socket,
 }
 
 extent :: proc(data:[]byte) -> (size:[2]u32, density:u32, ok:bool) {
@@ -26,25 +27,48 @@ extent :: proc(data:[]byte) -> (size:[2]u32, density:u32, ok:bool) {
 }
 
 receive :: proc(view:^View, board:u32, data:[]byte) -> bool {
-    H :: size_of(canvas.View)
+    fixed :: size_of(canvas.View)
+    if len(data)<fixed {return false}
+    count:=int(le.unchecked_get_u32le(data[offset_of(canvas.View,sockets):]))
+    if count<0 || count>(len(data)-fixed)/size_of(canvas.Socket) { return false }
+    H:=fixed+count*size_of(canvas.Socket)
     E :: size_of(canvas.Entry)
     if len(data)<H || le.unchecked_get_u32le(data[4:])!=board || board==0 { return false }
     size,density,ok:=extent(data)
     if !ok { return false }
-    view.layout,view.density=size,density
+    // A malformed patch must not retarget an existing cable or partly
+    // overwrite the last accepted document. Validate the whole envelope first.
     tag:=le.unchecked_get_u32le(data)
     body:=data[H:]
     if tag==canvas.VIEW {
-        if len(body)%E!=0 { return false }
+        if len(body)%E!=0 {return false}
+    } else {
+        if tag!=canvas.PATCH || view.board!=board || len(body)%(E+4)!=0 ||
+           count!=len(view.sockets) || len(view.image)<H {return false}
+        rows:=u32((len(view.image)-H)/E)
+        for pos:=0; pos<len(body); pos+=4+E {
+            row:=le.unchecked_get_u32le(body[pos:])
+            if row>rows {return false}
+            if row==rows {rows+=1}
+        }
+    }
+    for i in 0..<count {
+        s:=canvas.socket_at(data[fixed:],i)
+        if canvas.socket_name(&s)=="" || !(abs(s.x)<=1 && abs(s.y)<=1) {return false}
+        if tag==canvas.PATCH && view.sockets[i].name!=s.name {return false}
+    }
+    if resize(&view.sockets,count)!=nil {return false}
+    for &s,i in view.sockets {s=canvas.socket_at(data[fixed:],i)}
+    view.layout,view.density=size,density
+    view.attenuation=le.unchecked_get_u32le(data[offset_of(canvas.View,attenuation):])
+    if tag==canvas.VIEW {
         clear(&view.image)
         append(&view.image,..data)
         view.board=board
         return true
     }
-    if tag!=canvas.PATCH || view.board!=board || len(body)%(E+4)!=0 { return false }
     for len(body)>0 {
         row:=le.unchecked_get_u32le(body)
-        if row>u32((len(view.image)-H)/E) { return false }
         offset:=H+int(row)*E
         if offset==len(view.image) { resize(&view.image,offset+E) }
         copy(view.image[offset:],body[4:4+E])

@@ -38,21 +38,13 @@ run(driver, "bake", "target/tools");
 run(driver, "sdk", "target/sdk");
 if (job !== "tools") {
   run(driver, "firmware", "hosts/web");
-  const rack = ["sweep", "delay", "oscilloscope", "speakers", "song", "prism"];
-  const apps = [
-    "adder",
-    "displays",
-    "finish",
-    ...rack,
-    "camera",
-    "datamosh",
-    "crt",
-    "editor",
-    "booth",
-  ];
+  const apps = readFileSync("carts/catalog.txt", "utf8").trim().split(/\s+/);
   const sources = apps.map((id) => "carts/" + id);
+  node(
+    "tools/build/dsp.mjs",
+    ...sources.filter((dir) => existsSync(dir + "/dsp")),
+  );
   if (job === "desktop") {
-    node("tools/build/dsp.mjs", ...rack.map((id) => "carts/" + id));
     const archive = process.env.COMPUTER_VCV;
     if (archive) {
       node("tools/verify/rack/vcv/import.mjs", archive);

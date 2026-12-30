@@ -1,22 +1,43 @@
 package stitch
 
 import "computer:pins"
+import "computer:canvas"
+
+// A map template is the immutable base of the room document. Its nodes
+// have the same identities on every display, independent of who joins first.
+// Apply journal rows (including deletions) over it before opening cables.
+seed_project :: proc() {
+    if !extend(&shared.panes,len(wins)) { return }
+    for p,i in rack.ports[:rack.n] {
+        w:=&wins[p]
+        shared.panes[p]={0x80000000+u32(i),app_key(w.app_idx),{w.cx,w.cy},{w.cw,w.ch}}
+    }
+    shared.defaults=take(canvas.Change,rack.e)
+    for e,i in rack.edges[:rack.e] {
+        src,dst:=rack.ports[e.from],rack.ports[e.to]
+        layout:=pin_layout(dst)
+        kind,_:=pins.port(layout,u32(e.socket))
+        pin:=pins.send(e.output) if kind==pins.AUDIO else kind
+        shared.defaults[i]={u32le(shared.board),canvas.WIRE,u32le(shared.panes[dst].id),u32le(shared.panes[src].id),u32le(pin),u32le(pins.input(layout,u32(e.socket)))}
+    }
+}
+
 
 // Save document ports and names. A stale cart or changed schema cannot
 // inherit a connection merely by reusing a former display handle.
-AUDIO_TAG :: 0x334b4352
+CABLE_TAG :: 0x334b4352
 OLD_TAG :: 0x324b4352
-Audio_Link :: struct { src,dst:u32, from,to,jack,send:string }
-restored_links:[]Audio_Link
+Cable_Record :: struct { src,dst:u32, from,to,jack,send:string }
+restored_links:[]Cable_Record
 
-link_record :: proc(src,dst,index:u32,output:u32=0) -> Audio_Link {
+link_record :: proc(src,dst,index:u32,output:u32=0) -> Cable_Record {
     kind,name:=pins.port(pin_layout(dst),index)
     send:=pin_name(kind)
     if kind==pins.AUDIO {_,send=pins.port(pins.outputs(pin_layout(src)),output)}
     return {src,dst,port_app(src),port_app(dst),name,send}
 }
 
-reconnect_audio :: proc() {
+restore_cables :: proc() {
     if len(restored_links)==0 || catalog_count<catalog_expected { return }
     for link in restored_links {
         for p in ([2]u32{link.src,link.dst}) {
@@ -36,15 +57,29 @@ reconnect_audio :: proc() {
             if !ok_send {continue}
             source=pins.send(send)
         }
-        connect_pins(l.src,l.dst,source,pins.input(pin_layout(l.dst),j))
+        key:=pins.input(pin_layout(l.dst),j)
+        if shared.board!=0 {
+            if l.src>=u32(len(shared.panes)) || l.dst>=u32(len(shared.panes)) {continue}
+            changed:=false
+            for row in shared.rows[:shared.count] {
+                c:=row.change
+                if (c.kind==canvas.UNWIRE || c.kind==canvas.WIRE) && u32(c.node)==shared.panes[l.dst].id && u32(c.y)==key &&
+                   (u32(c.property)==shared.panes[l.src].id || c.kind==canvas.WIRE && !pins.audio_output(source)) {
+                    changed=true
+                    break
+                }
+            }
+            if changed {continue}
+        }
+        connect_pins(l.src,l.dst,source,key)
     }
     restored_links=nil
 }
 
-audio_records :: proc(dst:[]byte) -> int {
+cable_records :: proc(dst:[]byte) -> int {
     at,count:=0,0
     for w in wires[:wire_count] {
-        if !pins.audio_output(w.from_pin) && w.from_pin!=pins.IMAGE && w.from_pin!=pins.BENTO { continue }
+        if _,ok:=pins.sampler(w.from_pin,w.to_pin); !ok {continue}
         l:=link_record(w.from_port,w.to_port,(w.to_pin-1)/16,w.from_pin/16)
         if len(dst)>0 { put(dst,at,l.src); put(dst,at+4,l.dst) }
         at+=8
@@ -62,24 +97,24 @@ audio_records :: proc(dst:[]byte) -> int {
     if len(dst)>0 {
         put(dst,at,u32(count))
         put(dst,at+4,u32(at))
-        put(dst,at+8,AUDIO_TAG)
+        put(dst,at+8,CABLE_TAG)
     }
     return at+12
 }
-rack_bytes :: proc() -> int {
+cable_bytes :: proc() -> int {
     if restoring_bytes>0 { return restoring_bytes }
-    return audio_records(nil)
+    return cable_records(nil)
 }
 restoring_bytes:int
 
-load_rack :: proc(b:[]byte) -> bool {
+load_cables :: proc(b:[]byte) -> bool {
     end:=len(b)-12
-    if end<0 || word(b,end+8)!=AUDIO_TAG && word(b,end+8)!=OLD_TAG { return load_score(b) }
+    if end<0 || word(b,end+8)!=CABLE_TAG && word(b,end+8)!=OLD_TAG { return load_score(b) }
     count,size:=int(word(b,end)),int(word(b,end+4))
     if size<0 || size>end-HEADER-40 || count<0 || count>size/20 { return false }
     pos:=end-size
     if !load_score(b[:pos]) { return false }
-    links:=take(Audio_Link,count)
+    links:=take(Cable_Record,count)
     if len(links)!=count { return false }
     for &l in links {
         if pos>end-8 { return false }

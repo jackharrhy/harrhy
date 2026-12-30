@@ -15,6 +15,38 @@ diagram:graph.Graph
 
 field_nodes: []int
 field_rows: []int
+cart_nodes,cart_rows:[]int
+cart_edges:[]int
+CART_KEY :: 0x43000000
+
+// Keep the complete socket index, including which output of a polyphonic
+// cart was selected. The wire protocol owns encoding and capability checks.
+cart_ports :: proc(a,pin,b,sink:u32) -> (src,dst:graph.Port,ok:bool) {
+    if a>=u32(len(wins)) || b>=u32(len(wins)) || !wins[a].used || !wins[b].used {return}
+    if s:=world_socket(a); s!=nil && s.image==0 {return}
+    if s:=world_socket(b); s!=nil && s.image!=0 {return}
+    kind:graph.Kind
+    switch pins.kind(pin,sink) {
+    case .Audio: kind=.Audio
+    case .Image: kind=.Image
+    case .Mask: kind=.Mask
+    case .Material: kind=.Surface
+    case .Bento: kind=.Bento
+    case .Probe: kind=.Probe
+    case .Invalid: return
+    }
+    if kind!=.Probe && !pins.matches(pin_flags(a),pin_layout(b),pin,sink,pin_layout(a)) {return}
+    src={cart_nodes[a],int(pin/16),kind,true}
+    dst={cart_nodes[b],int((sink-1)/16),kind,false}
+    ok=true
+    return
+}
+
+accept_cable :: proc(a,pin,b,sink:u32) -> bool {
+    if !build_diagram() {return false}
+    src,dst,ok:=cart_ports(a,pin,b,sink)
+    return ok && graph.accepts(&diagram,src,dst)
+}
 
 field_port :: proc(i,j:int,output:bool) -> graph.Port {
     if i<1 || i>=doc.n || i>=len(field_nodes) { return {} }
@@ -28,11 +60,15 @@ ports_match :: proc(src,dst,j:int) -> bool {
 }
 
 build_diagram :: proc() -> bool {
-    n:=module_count()+doc.n
+    n:=module_count()+doc.n+len(wins)
     g:=&diagram
     graph.reset(g)
     budget:=studio.edge_capacity(score.live.instrument)+network.used+network.count
     for f in doc.nodes[:doc.n] { budget+=materials.input_count(f.row)+1 }
+    budget+=int(wire_count)+2
+    if !extend(&cart_nodes,len(wins)) || !extend(&cart_rows,n) || !extend(&cart_edges,budget) {return false}
+    for &v in cart_rows[:n] {v= -1}
+    for &v in cart_edges[:budget] {v= -1}
     if !extend(&g.nodes,n) || !extend(&g.edges,budget) || !extend(&g.queue,n) ||
        !extend(&field_nodes,doc.n) || !extend(&field_rows,n) { return false }
     for &row in field_rows[:n] { row=-1 }
@@ -41,6 +77,27 @@ build_diagram :: proc() -> bool {
     for i in 0..<doc.n {
         index:=graph.node(g,{MATERIAL_KEY,doc.nodes[i].id})
         field_nodes[i],field_rows[index]=index,i
+    }
+    for w,i in wins {
+        if !w.used {continue}
+        id:=u32(i)
+        if shared.board!=0 && i<len(shared.panes) && shared.panes[i].id!=0 {id=shared.panes[i].id}
+        cart_nodes[i]=graph.node(g,{CART_KEY,id})
+        cart_rows[cart_nodes[i]]=i
+    }
+    for w,i in wires[:wire_count] {
+        src,dst,ok:=cart_ports(w.from_port,w.from_pin,w.to_port,w.to_pin)
+        if !ok {continue}
+        if !graph.link(g,src,dst) {return false}
+        cart_edges[g.used-1]=i
+    }
+    if score.visible && music_live(score.destination) {
+        p:=score.destination[0]
+        j,found:=pins.lookup(pin_layout(p),"monitors")
+        if found && !graph.link(g,studio.output(studio.STEREO),{cart_nodes[p],int(j),.Audio,false}) {return false}
+    }
+    if p:=preview_port();p!=NO_WINDOW && doc.n>=2 {
+        if !graph.link(g,{field_nodes[1],0,.Surface,true},{cart_nodes[p],0,.Surface,false}) {return false}
     }
     if score.visible && (!studio.edges(g,score.live.instrument,score.route) || !module_links(g)) { return false }
     for i in 1..<doc.n {
@@ -145,6 +202,8 @@ graph_up :: proc(x,y:f32) -> bool {
     if !build_diagram() { full_notice(); return true }
     src:=drag_source()
     if cap_kind==CAP_AUDIO && src.socket==studio.STEREO && h.kind==HIT_PIN_IN && has_return(h.a) && pins.kind(pins.AUDIO,h.b)==.Audio {
+        index,ok:=pins.lookup(pin_layout(h.a),"monitors")
+        if !ok || pins.input(pin_layout(h.a),index)!=h.b || !graph.accepts(&diagram,src,{cart_nodes[h.a],int(index),.Audio,false}) {return true}
         w:=&wins[h.a]
         score.old=score.destination
         score.destination={h.a,w.handle,w.epoch}
@@ -172,10 +231,26 @@ graph_up :: proc(x,y:f32) -> bool {
 }
 
 draw_canvas_graph :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
-    if !score.visible && !editing() { return }
+    if !score.visible && !editing() && wire_count==0 { return }
     if !build_diagram() { full_notice(); return }
     if editing() && doc.n>=2 { layout_groups() }
-    for e in diagram.edges[:diagram.used] {
+    for e,i in diagram.edges[:diagram.used] {
+        if cart_rows[e.sink.node]>=0 {
+            target:=u32(cart_rows[e.sink.node])
+            if project_hidden(target) {continue}
+            z:=&wins[target]
+            if index:=cart_edges[i];index>=0 {
+                wire:=&wires[index]
+                if project_hidden(wire.from_port) {continue}
+                a:=&wins[wire.from_port]
+                draw_wire(b,t,disc,a.card_x+a.card_w,pin_y(a,wire.from_pin),
+                          z.card_x,pin_y(z,wire.to_pin),wire_label_str(wire),u32(index),wire.from_port==preview_port() ? SURFACE_COLOUR : signal_colour(wire.from_pin,0))
+            } else if e.source.kind==.Audio {
+                x,y:=music_pin(true,e.source.socket)
+                draw_wire(b,t,disc,x,y,z.card_x,pin_y(z,pins.key(pins.AUDIO,u32(e.sink.socket))),"Stereo",max(u32),LINE_INK)
+            }
+            continue
+        }
         if field_rows[e.sink.node]>=0 { continue }
         if field_rows[e.source.node]<0 { music_link(b,t,disc,e.source.socket,e.sink.socket) }
         else if editing() {

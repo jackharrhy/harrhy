@@ -11,6 +11,13 @@ function slab(bytes: number[]) {
   );
 }
 
+// Eligibility follows the typed pins, including mask and material outputs.
+// Never checkpoint a foreign pane or an imported display.
+export function localPanel(app: App) {
+  const outputs = (3 << 8) | (7 << 18) | (1 << 22);
+  return !app.surface && !(app.flags & 32) && !!(app.flags & outputs);
+}
+
 // A profile contains the same layout and per-panel FGS1 records as native.
 // The child list is resolved against this boot's catalog before any launch.
 export function readRack(
@@ -32,12 +39,7 @@ export function readRack(
       panel.port >= ports ||
       seen.has(panel.port) ||
       !slab(panel.state) ||
-      !apps.some(
-        (app) =>
-          app.id === panel.id &&
-          app.flags & ((3 << 19) | (1 << 8) | (1 << 22)) &&
-          !app.surface,
-      )
+      !apps.some((app) => app.id === panel.id && localPanel(app))
     )
       throw Error("Invalid or unavailable patch panel");
     seen.add(panel.port);

@@ -138,19 +138,20 @@ draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
             push_hit(HIT_PIN_OUT,right-8,yy-9,right+width+8,yy+9,p,pin)
         }
     }
+    jack:=world_socket(p)
     side:=pins.output(pin_flags(p)&~pins.AUDIO_OUT)
-    if side==pins.IMAGE || side==pins.BENTO {
+    if (jack==nil || jack.image!=0) && (side==pins.IMAGE || side==pins.BENTO) {
         yy:=pin_y(w,side)
         colour:=signal_colour(side,t.wire_copper)
         socket(b,disc,right,yy,is_hov(HIT_PIN_OUT,p,side) ? 7 : 5,1.8,colour,t.bg_desk)
         push_hit(HIT_PIN_OUT,right-9,yy-10,right+12,yy+10,p,side)
-    } else if output==pins.AUDIO {
+    } else if output==pins.AUDIO || jack!=nil {
         // All sends were drawn above.
     } else if output!=pins.TAP || port_is_slab(p) || plug_from!=NO_WINDOW {
         socket(b,disc,right,y,tap ? 7 : 5,1.8,p==preview_port() ? SURFACE_COLOUR : t.wire_copper,t.bg_desk)
         push_hit(HIT_PIN_OUT,right-8,y-8,right+8,y+8,p,output)
     }
-    if p==preview_port() { return }
+    if p==preview_port() || jack!=nil && jack.image!=0 { return }
     if g:=bundle(p); g!=nil && g.folded { return }
     layout := pin_layout(p)
     has_input := false
@@ -208,6 +209,18 @@ draw_window_chrome :: proc(b: v.Canvas, t: ^v.Theme, p: u32) {
 
     v.clip(b,0,f32(t.bar_h),f32(vp_w),f32(vp_h))
     defer v.unclip(b)
+    if jack:=world_socket(p); jack!=nil && floating && view==VIEW_CANVAS {
+        v.rect(b,x,y,width,height,t.bg_win)
+        draw_placement(b,t,w,p)
+        ink:=signal_colour(pins.IMAGE,t.wire_copper)
+        v.rect(b,x,y,width,f32(t.title_h),t.bg_surface)
+        label:="IN   /   " if jack.image!=0 else "OUT   /   "
+        text_run(b,.Mono_Bold,11,x+9,y+16,label,ink)
+        text_run(b,.Bold,12,x+69,y+16,window_title(w),t.ink_primary)
+        v.border(b,x,y,width,height,1,ink)
+        draw_pins(b,t,disc,p)
+        return
+    }
     if floating { v.rect(b,x+4,y+4,width,height,t.scrim) }
     v.rect(b,x,y,width,height,t.bg_win)
     draw_placement(b,t,w,p)

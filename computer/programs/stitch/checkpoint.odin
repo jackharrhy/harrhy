@@ -8,7 +8,7 @@ import "computer:pins"
 // Save positions and project-local links. A restored pane must receive a new lease.
 LAYOUT_MAGIC :: 0x53544c31
 // One lease per node followed by name/source pairs. No runtime key survives a boot.
-graph_size :: proc() -> int { return project_size()+field_bytes()+score_bytes()+rack_bytes() }
+graph_size :: proc() -> int { return project_size()+field_bytes()+score_bytes()+cable_bytes() }
 project_size :: proc() -> int {
     n:=4
     for node in project.nodes[:project.n] {
@@ -100,10 +100,10 @@ fe_cart_checkpoint :: proc (out: [^]u8, cap: u32) -> i32 {
             }
         }
     }
-    tail:=len(b)-rack_bytes()
+    tail:=len(b)-cable_bytes()
     save_fields(b[graph+project_size():tail-score_bytes()])
     save_score(b[tail-score_bytes():tail])
-    audio_records(b[tail:])
+    cable_records(b[tail:])
     return checkpoint.save(out,cap,fields[:],b[:])
 }
 
@@ -112,7 +112,7 @@ restore_layout :: proc(h: fe.Host) -> bool {
     if err!=nil || size<HEADER+48 || size>u32(max(i32)) || !extend(&layout_data,int(size)) { return false }
     data,read_err:=fe.read_file(h,"/mnt/resume/state.fgs1",layout_data[:size])
     if read_err!=nil || len(data)!=int(size) || !checkpoint.valid(data) ||
-       !load_rack(data) { return false }
+       !load_cables(data) { return false }
     defer doc.on_disk=0
     base:=HEADER+40+graph_size()
     n:=(int(size)-base)/40
@@ -127,7 +127,7 @@ restore_layout :: proc(h: fe.Host) -> bool {
     sx, sy := scalar(b[:],20), scalar(b[:],24)
     x, y, zoom := scalar(b[:],28), scalar(b[:],32), scalar(b[:],36)
     if !(sx >= 0.15 && sx <= 0.85 && sy >= 0.15 && sy <= 0.85 &&
-         abs(x) <= 50000 && abs(y) <= 50000 && zoom >= 0.25 && zoom <= 2.5) { return false }
+         abs(x) <= 50000 && abs(y) <= 50000 && zoom >= MIN_CANVAS_ZOOM && zoom <= 2.5) { return false }
     for &v in order_check { v=0 }
     for i in 0..<n {
         a,z:=word(b,40+i*4),word(b,order+i*4)

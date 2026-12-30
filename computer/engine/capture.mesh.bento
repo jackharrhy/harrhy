@@ -53,7 +53,7 @@ fn meshPixel(io: PixelInput) -> Color {
         let z = t * 255.0;
         return { f32x4 { std::floor(z) / 255.0, std::fract(z), 0.0, 1.0 } };
     }
-    thread if params.z > 1.5 {
+    thread if params.z > 1.5 || io.root.args.y > 0.0 {
         // Linear HDR reflection probe capture: finish albedo + glowing emissives + room ambient/direct.
         let n = std::normalize(io.normal);
         let amb = f32x3 { p4.w, p5.w, params.w } + f32x3 { 0.06, 0.06, 0.06 };
@@ -81,7 +81,15 @@ fn meshPixel(io: PixelInput) -> Color {
             let albedo = capLinear(surf.xyz) * capLinear(layer.xyz);
             let shade = 0.65 + 0.35 * std::saturate(std::dot(n, f32x3 { 0.25, 0.90, 0.35 }));
             let emitted = albedo * capLinear(emit.xyz) * (emit.w * 16.0 * emitMask);
-            return { f32x4 { albedo * amb * shade + emitted, 1.0 } };
+            let rgb = albedo * amb * shade + emitted;
+            thread if params.z < 1.5 {
+                // Only the display feed needs an SDR transfer. Retain HDR for probes.
+                let mapped = rgb / (rgb + f32x3 { 0.35, 0.35, 0.35 });
+                let high = std::pow(mapped, f32x3 { 0.416667, 0.416667, 0.416667 }) * 1.055 - 0.055;
+                let srgb = std::select(mapped < f32x3 { 0.0031308, 0.0031308, 0.0031308 }, mapped * 12.92, high);
+                return { f32x4 { srgb, 1.0 } };
+            }
+            return { f32x4 { rgb, 1.0 } };
         }
         let texel = image.sample(io.uv, std::Level { 0.0 });
         thread if texel.w < 0.5 { kill; }

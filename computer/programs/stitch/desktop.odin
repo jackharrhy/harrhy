@@ -112,13 +112,14 @@ frame :: proc(h: fe.Host, rx: [^]u8, n, mods, dt: u32, r: draw.Ring) -> fe.Error
     read_canvas(h)
     if shared.binding { restore_links() }
     start_rack()
-    reconnect_audio()
+    restore_cables()
     if catalog_count>=catalog_expected && !boot_spawned && !have_restored_layout {
         spawn_default_workspace()
     }
     if drop_pending { receive_drop(h) }
     poll_target(h)
     publish_fields()
+    sync_panels(h) or_return
     play_music(h,r,audio_dt) or_return
     publish_canvas(r) or_return
     // Put this frame's edits in the authority stream before the print.

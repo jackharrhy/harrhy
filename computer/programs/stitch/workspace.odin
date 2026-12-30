@@ -16,7 +16,8 @@ native_board :: proc(id: string, present: bool = true) -> u32 {
     n := copy(exhibit_notice[:],id)
     n += copy(exhibit_notice[n:]," runs in the native board simulator. Choose a browser cart below.")
     exhibit_notice_len, dirty = u32(n), true
-    return find_catalog_by_id("run")
+    open_or_focus_run()
+    return max(u32)
 }
 
 exhibit_app :: proc(id: string) -> u32 {
@@ -30,7 +31,7 @@ exhibit_app :: proc(id: string) -> u32 {
         return native_board(id,find_catalog_by_id("doom_deck") < catalog_count)
     case "slab", "globe", "probe", "rl_cube", "rl_ball", "rl_eyes", "rl_starfield",
          "rl_palette", "rl_pendulum", "rl_bezier", "rl_keys", "sf_tennis", "harbour",
-         "sf_island", "radio", "sf_sound", "docs", "run":
+         "sf_island", "radio", "sf_sound", "docs":
         return find_catalog_by_id(id)
     }
     return resolve_exhibit_fallback("adder_4bit","adder","rl_cube")
@@ -77,6 +78,7 @@ apply_exhibit_route :: proc(route: string) -> bool {
     app: u32
     if len(route) > 9 && route[:9] == "/exhibit/" {
         exhibit_notice_len = 0
+        if route[9:]=="run" {open_or_focus_run();return true}
         app = exhibit_app(route[9:])
     } else if len(route) > 6 && route[:6] == "/room/" {
         exhibit_notice_len = 0
@@ -103,29 +105,13 @@ apply_exhibit_route :: proc(route: string) -> bool {
 spawn_default_workspace :: proc() {
     if !stage_b || boot_spawned || catalog_count == 0 { return }
     boot_spawned = true
-    paired :: STITCH_APP_FLAG_FOREIGN | STITCH_APP_FLAG_DEFAULT_BOOT
-    has_pair, has_default: bool
-    for &app in catalog[:catalog_count] {
-        if app.flags & paired == paired { has_pair = true }
-        if app.flags & STITCH_APP_FLAG_DEFAULT_BOOT != 0 { has_default = true }
+    // A catalog is a set of choices. Only explicit startup flags open panes.
+    for app,i in catalog[:catalog_count] {
+        if app.flags & STITCH_APP_FLAG_DEFAULT_BOOT == 0 {continue}
+        launch(u32(i),0)
     }
-
-    run := find_catalog_by_id("run")
-    docs := find_catalog_by_id("docs")
-    if !has_pair && run < catalog_count {
-        spawn_window_at(0,run)
-        if docs < catalog_count { spawn_window_at(1,docs) }
-    } else {
-        // Paired sessions supply their own defaults. Minimal catalogs can
-        // boot without a Run cart or any marked defaults.
-        slot: u32
-        for &app,i in catalog[:catalog_count] {
-            if has_default && app.flags & STITCH_APP_FLAG_DEFAULT_BOOT == 0 { continue }
-            spawn_window_at(slot,u32(i))
-            slot += 1
-            if slot == 4 { break }
-        }
-    }
+    if open_win_count()==0 && initial_route_len<=1 {view=VIEW_CANVAS}
+    docs:=find_catalog_by_id("docs")
     if initial_route_len > 1 {
         if apply_exhibit_route(string(initial_route[:initial_route_len])) {
             initial_route_len = 0
@@ -136,20 +122,9 @@ spawn_default_workspace :: proc() {
     focus_window(0)
 }
 
-open_or_focus_run :: proc() {
-    run := find_catalog_by_id("run")
-    if !stage_b || run >= catalog_count {
-        rio_menu_open, rio_target_port = true, max(u32)
-        rio_x, rio_y = 12, topbar_h()+6
-        dirty = true
-        return
-    }
-    rio_menu_open, solo_active = false,false
-    if port := app_port(run); port < u32(len(wins)) { focus_window(port); return }
-    port := find_free_port()
-    if port >= u32(len(wins)) { full_notice(); return }
-    spawn_window_at(port,run)
-}
+// One pixel across the serializable canvas is the numerical lower bound.
+// Fit, manual zoom and checkpoint restore must agree on valid scales.
+MIN_CANVAS_ZOOM :: 1.0 / 100000.0
 
 fit_canvas_camera :: proc() {
     left,top := f32(1e9),f32(1e9)
@@ -174,6 +149,9 @@ fit_canvas_camera :: proc() {
         right,bottom=max(right,u.pos.x+size.x),max(bottom,u.pos.y+size.y)
     }
     if editing() {
+        w:=&wins[preview_port()]
+        left=min(left,w.cx-180)
+        bottom=max(bottom,w.cy+w.ch+210)
         for f in doc.nodes[2:doc.n] {
             left,top=min(left,project.origin+f.x),min(top,f.y-42)
             right,bottom=max(right,project.origin+f.x+CARD_WIDTH),max(bottom,f.y+162)
@@ -188,7 +166,7 @@ fit_canvas_camera :: proc() {
     if left > right { cam_x, cam_y, cam_zoom = 0,0,1; return }
     width, height := f32(vp_w), f32(vp_h)-topbar_h()
     bw, bh := max(200,right-left), max(160,bottom-top)
-    cam_zoom = clamp(min(max(200,width-48)/bw,max(160,height-48)/bh),0.30,1.15)
+    cam_zoom = clamp(min(max(200,width-48)/bw,max(160,height-48)/bh),MIN_CANVAS_ZOOM,1.15)
     cam_x = left-(width/cam_zoom-bw)*0.5
     cam_y = top-(height/cam_zoom-bh)*0.5
 }
@@ -314,6 +292,15 @@ compute_window_rects :: proc() {
             b := Rect{w.fx,max(top,w.fy),max(WIN_MIN_W,w.fw),max(WIN_MIN_H,w.fh)}
             layout_card(&w,b,title,border)
         } else {
+            if s:=world_socket(w.port); s!=nil {
+                // Room connections stay on the bezel while the document moves.
+                size:=min(width*0.15,height*0.33)
+                h:=size*0.5625+title
+                x:=10+(width-size-20)*(1+f32(s.x))*0.5
+                y:=top+10+(height-h-20)*(1+f32(s.y))*0.5
+                layout_card(&w,{x,y,size,h},title,border,1)
+                continue
+            }
             pos:=display_pane(w.port,{w.cx,w.cy})
             b := Rect{(pos.x-cam_x)*cam_zoom,top+(pos.y-cam_y)*cam_zoom,w.cw*cam_zoom,w.ch*cam_zoom}
             layout_card(&w,b,title*clamp(cam_zoom,0.75,1.25),border,32)

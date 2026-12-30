@@ -2,6 +2,7 @@ package tests
 
 import "core:testing"
 import a "computer:audio"
+import "computer:canvas"
 
 @(test)
 studio_cards :: proc(t:^testing.T) {
@@ -67,4 +68,18 @@ studio_signal :: proc(t:^testing.T) {
         a.receive(&r,data[:])
     }
     testing.expect(t,r.live.song.order[0]==0)
+}
+
+@(test)
+shared_panel_fields :: proc(t:^testing.T) {
+    c:=canvas.Change{1,canvas.PANEL,3,4,1,0x646464}
+    testing.expect(t,canvas.valid(c))
+    for bad in ([4]u32le{101,101<<8,101<<16,1<<24}) {
+        c.y=bad
+        testing.expect(t,!canvas.valid(c))
+    }
+    c.x,c.y=2,0
+    testing.expect(t,!canvas.valid(c))
+    c.x,c.property=0,0
+    testing.expect(t,!canvas.valid(c))
 }

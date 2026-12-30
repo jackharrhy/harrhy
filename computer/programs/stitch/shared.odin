@@ -28,8 +28,10 @@ Canvas_Session :: struct {
     serial,ack: u32,
     tracing: bool,
     panes: []Pane_Record,
+    panels: []Panel_Control,
+    reports: []byte,
     sequence:u32,
-    links: []canvas.Change,
+    defaults,links: []canvas.Change,
     linked:int,
     next_note: u32,
     board, seat, last: u32,
@@ -107,6 +109,9 @@ apply_change :: proc(c:canvas.Change) {
 
 read_canvas :: proc(h:fe.Host) {
     if !shared.refresh { return }
+    // Do not accept the snapshot until its template can resolve every
+    // installed application. Subsequent journal rows refer to those panes.
+    if shared.board==0 && catalog_expected>catalog_count { return }
     shared.refresh=false
     if shared.board==0 {
         _,err:=fe.file_size(h,"mnt/canvas.trace")
@@ -131,10 +136,18 @@ read_canvas :: proc(h:fe.Host) {
 }
 
 consume_canvas :: proc(data:[]byte,patch:bool) -> bool {
+    if len(data)<size_of(canvas.View)+(4 if patch else 0) {return false}
     head:[size_of(canvas.View)]byte
     copy(head[:],data)
     header:=transmute(canvas.View)head
     if header.tag!=(canvas.PATCH if patch else canvas.VIEW) || header.board==0 || header.viewer==0 { return false }
+    body:=data[len(head):]
+    if patch { body=body[4:] }
+    count_io:=int(header.sockets)
+    if count_io<0 || count_io>len(body)/size_of(canvas.Socket) || !extend(&world_io,count_io) {return false}
+    world_count=count_io
+    for &s,i in world_io[:world_count] {s=canvas.socket_at(body,i)}
+    body=body[count_io*size_of(canvas.Socket):]
     if shared.board==0 {
         enter_hosted()
         shared.board,shared.seat=u32(header.board),u32(header.viewer)
@@ -144,14 +157,24 @@ consume_canvas :: proc(data:[]byte,patch:bool) -> bool {
         notes,edit_note_idx={},-1
         nbytes:=0
         for nbytes<len(header.project) && header.project[nbytes]!=0 { nbytes+=1 }
-        if string(header.project[:nbytes])=="music" { open_music() }
+        name:=string(header.project[:nbytes])
+        if name=="music" {open_music()}
+        for preset in rack_presets {
+            if len(preset.route)==len("/canvas/")+len(name) && preset.route[len("/canvas/"):]==name {
+                rack,rack_requested=preset.plan,true
+                start_rack()
+                if rack_loaded {
+                    seed_project()
+                    for w in wins {if w.used {project.origin=max(project.origin,w.cx+w.cw+1800)}}
+                }
+                break
+            }
+        }
         score.card=2
         shared.patch=score.patch
     }
     if shared.board!=u32(header.board) || shared.seat!=u32(header.viewer) { return false }
     shared.full=header.occupied!=0
-    body:=data[len(head):]
-    if patch { body=body[4:] }
     stride:=size_of(canvas.Entry)+(4 if patch else 0)
     if len(body)%stride!=0 { return false }
     count:=len(body)/stride
@@ -275,10 +298,10 @@ draw_peers :: proc(b:v.Canvas,t:^v.Theme) {
 
 draw_shared_bar :: proc(b:v.Canvas,t:^v.Theme,width,y:f32) {
     ink:=seat_colour(shared.seat)
-    text_run(b,.Bold,12,42,y+14,"Shared Canvas",t.ink_primary)
-    text_run(b,.Mono_Bold,11,153,y+14,"P",ink)
-    digits(b,163,y+14,int(shared.seat),ink,1)
-    text_run(b,.UI,11,202,y+14,"Esc to step away",t.ink_muted)
+    text_run(b,.Bold,12,42,y+14,"Shared",t.ink_primary)
+    text_run(b,.Mono_Bold,11,107,y+14,"P",ink)
+    digits(b,117,y+14,int(shared.seat),ink,1)
+    text_run(b,.UI,11,160,y+14,"Esc to step away",t.ink_muted)
     if !editing() {
         for name,i in ([2]string{"Undo","Redo"}) {
             x:=width-255+60*f32(i)
@@ -288,4 +311,16 @@ draw_shared_bar :: proc(b:v.Canvas,t:^v.Theme,width,y:f32) {
     }
     button(b,width-133,y,70,20,t.bg_control,t.border_subtle,t.ink_primary,.UI,"+ Note",11,HIT_ADD_NOTE_BTN)
     button(b,width-56,y,46,20,t.bg_control,t.border_subtle,t.ink_primary,.UI,"Fit",11,HIT_FIT_BTN)
+}
+
+world_io:[]canvas.Socket
+world_count:int
+
+world_socket :: proc(p:u32) -> ^canvas.Socket {
+    if shared.board==0 || world_count==0 {return nil}
+    id:=port_app(p)
+    for &s in world_io[:world_count] {
+        if canvas.socket_name(&s)==id {return &s}
+    }
+    return nil
 }

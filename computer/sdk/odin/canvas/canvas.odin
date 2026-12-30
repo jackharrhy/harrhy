@@ -21,6 +21,8 @@ PANE :: 12
 ORIGIN :: 13
 // An application-defined property has a stable key and two value words.
 PROPERTY :: 14
+// Cart-owned DSP1 panel state. No keyboard, camera, file or device actions.
+PANEL :: 15
 
 // A sticky belongs to (creating seat, serial). Content chunks use the
 // same creator and a consecutive range of properties within the note.
@@ -43,6 +45,8 @@ View :: struct {
     project: [32]byte,
     // Local presentation metadata only. Document entries stay in canvas units.
     width, height, density: u32le,
+    sockets:u32le, // Socket records immediately precede the document rows.
+    attenuation: u32le, // 16 bits of attenuation per ear. Zero leaves a personal desk at unity.
 }
 
 valid :: proc(c:Change) -> bool {
@@ -53,6 +57,9 @@ valid :: proc(c:Change) -> bool {
         return abs(x)<=1e7 && abs(y)<=1e7 && (c.kind==NOTE || c.property==0)
     case DELETE_NOTE: return c.x==0 && c.y==0
     case CONTENT: return true
+    case PANEL:
+        return c.node!=0 && c.property!=0 && c.x<=1 && c.y>>24==0 &&
+            (c.y&255)<=100 && (c.y>>8&255)<=100 && (c.y>>16&255)<=100
     case PROPERTY: return c.property!=0
     case PARAMETER: return c.x<=255 && c.y==0
     case BOUNDS:
@@ -93,4 +100,23 @@ same_field :: proc(a,b:Change) -> bool {
         return (b.kind==WIRE || b.kind==UNWIRE) && a.x==b.x && a.y==b.y
     }
     return a.kind==b.kind || note_op(a.kind) && note_op(b.kind)
+}
+
+// Scoped to a monitor. The name selects its adapter in the project catalog.
+// Supply a retained world image to the adapter, or take its output back into
+// the room. Coordinates are relative to the physical face of the monitor.
+Socket :: struct {
+    name:[32]byte,
+    image:u32le,
+    x,y:f32le,
+}
+socket_name :: proc "contextless" (s:^Socket) -> string {
+    n:=0
+    for n<len(s.name) && s.name[n]!=0 {n+=1}
+    return string(s.name[:n])
+}
+socket_at :: proc(data:[]byte,index:int) -> Socket {
+    bytes:[size_of(Socket)]byte
+    copy(bytes[:],data[index*size_of(Socket):])
+    return transmute(Socket)bytes
 }

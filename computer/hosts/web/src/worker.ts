@@ -420,7 +420,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
         !!data.localProfile &&
         !data.moveGrant &&
         !shared &&
-        (stageBParent || hasDSP || !!data.imagePanel || outputsBento);
+        (stageBParent || !!data.localPanel);
       const state = savePatch ? data.panelState : undefined;
       const mounts = shared
         ? { document: shared.document, preview: shared.preview }
@@ -527,7 +527,8 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           gpuPrograms: machine.gpuPrograms,
           meshSources: receivesBento ? machine.meshSources() : undefined,
           stageBParent,
-          apps: stageBParent ? apps : [],
+          wall: !!screen,
+          apps: screen ? (screen.apps ?? []) : stageBParent ? apps : [],
           placement: stageBParent ? manifest.placement : null,
         },
         earshot ? [earshot.port] : [],
@@ -677,10 +678,12 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
       if (Array.isArray(data.importUpdates)) {
         for (let i = 0; i < data.importUpdates.length; i++) {
           const u = data.importUpdates[i];
+          const parent = projection ? projection.compositor : machine;
+          if (!parent) continue;
           if (u.clearPrev) {
-            machine.clearImportPrev(u.port);
+            parent.clearImportPrev(u.port);
           } else {
-            machine.setImportSurface(
+            parent.setImportSurface(
               u.port,
               u.handle,
               u.epoch,

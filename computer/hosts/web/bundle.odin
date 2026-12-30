@@ -18,17 +18,8 @@ game_bundle :: proc(root, cart, out, firmware, prepared: string) -> string {
 	if reason := assets.restore_cart(image[m.data_at:],cart,out,.Bundle); reason != "" { return reason }
 
 	if reason := host_files(root,out,firmware,prepared); reason!="" { return reason }
-	host := fmt.aprintf("%s/hosts/web",root)
-	// The gallery and the in-world desktop use the same reviewed images as
-	// their standalone counterparts. Games never supply a compositor path.
-	stitch, read_error := os.read_entire_file(fmt.aprintf("%s/stitch.wasm",host),context.allocator)
-	if read_error != nil || !assets.write_source(fmt.aprintf("%s/stitch.wasm",out),stitch) { return "cannot publish Stitch" }
-	pin := assets.digest(stitch)
-
-	bench := "apps/displays.wasm"
-	if e := os.make_directory_all(fmt.aprintf("%s/apps",out)); e != nil && e != .Exist { return "cannot create apps directory" }
-	data, issue := os.read_entire_file(fmt.aprintf("%s/%s",host,bench),context.allocator)
-	if issue != nil || !assets.write_source(fmt.aprintf("%s/%s",out,bench),data) { return "cannot publish display bench" }
+    catalog,issue:=publish_catalog(root,out,strings.fields(CATALOG))
+    if issue!="" {return issue}
 	index, reason := assets.split_image(cart,fmt.aprintf("%s/game.pack",out),image)
 	if reason != "" { return reason }
 	release := index[:32]
@@ -37,17 +28,16 @@ game_bundle :: proc(root, cart, out, firmware, prepared: string) -> string {
 	image = image[:m.code_end]
 	if !assets.write_source(fmt.aprintf("%s/game.wasm",out),image) { return "cannot write game.wasm" }
 	digest := index[32:64]
-	Projection :: struct { id, cart_path, cart_sha256:string, cart_bytes:int, cart_crc32:u32 }
 	Boot :: struct {
 		cart_path: string,
 		cart_bytes: int,
 		cart_crc32: u32,
 		cart_sha256, index_sha256, release_sha256, options_kv3: string,
-		projection: Projection,
+		projection: Desktop,
 	}
 	manifest, fault := json.marshal(Boot{"game.wasm",len(image),hash.crc32(image),string(hex.encode(digest[:])),
 		string(hex.encode(index_digest[:])),string(hex.encode(release[:])),"{}",
-		{"stitch","stitch.wasm",string(hex.encode(pin[:])),len(stitch),hash.crc32(stitch)}})
+		catalog})
 	if fault != nil { return "cannot encode boot manifest" }
 	if !assets.write_source(fmt.aprintf("%s/boot.json",out),manifest) { return "cannot write boot.json" }
 	return ""

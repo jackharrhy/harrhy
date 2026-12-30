@@ -1373,6 +1373,7 @@ export async function boot(
   if (opts.workstation) {
     vfsMap.set("mnt/desktop", Uint8Array.of(1));
     vfsMap.set("mnt/display/main", Uint8Array.of(1, 0, 0, 0));
+    vfsMap.set("mnt/display/outputs", Uint8Array.of(2, 0, 0, 0));
   }
   // Only a host-provided document can replace the initial room. Runtime
   // input mounts remain restricted to the session and pin namespaces.
@@ -2940,9 +2941,20 @@ export async function boot(
       } else if (op === FE_CMD_TEX_UPLOAD_RGBA8) {
         const off = offset(0);
         const len = size(0);
+        // Full uploads are committed before clip commands. Fold a preceding
+        // release into the upload so it cannot delete the replacement image.
+        const id = word(0);
+        const release = clip.findLastIndex(
+          (c) =>
+            c.op === FE_CMD_TEX_UPLOAD_RGBA8 &&
+            c.words[0] === id &&
+            c.words[3] === 0xffffffff,
+        );
+        if (release >= 0) clip.splice(release, 1);
         rgbaUploads.push({
+          replace: release >= 0,
           mipmaps: !!word(4),
-          id: word(0),
+          id,
           w: word(1),
           h: word(2),
           rgba: cMem.slice(sPtr + off, sPtr + off + len),

@@ -12,6 +12,7 @@ Group :: struct {
     output: int,
     inputs: []Endpoint,
     count: int,
+    omitted:bool,
 }
 Bundle :: struct { name: string, first, end: int, folded: bool }
 Plan :: struct {
@@ -84,6 +85,12 @@ expand :: proc(p: ^Plan, scene,defs: ^kv.Value, pos: [2]f32) -> (Group,bool) {
             }
         } else {
             app := kv.text(kv.get(row,"app"))
+            if flag:=kv.get(row,"optional"); flag!=nil && flag.kind==.Bool && flag.boolean && !installed_schema(app) {
+                children[i].omitted=true
+                children[i].output= -1
+                i+=1
+                continue
+            }
             if app=="" || p.n>=STITCH_MAX_PORTS { return {},false }
             if p.n==len(p.nodes) {
                 cap:=max(4,2*p.n)
@@ -117,6 +124,7 @@ expand :: proc(p: ^Plan, scene,defs: ^kv.Value, pos: [2]f32) -> (Group,bool) {
         for it:=inputs.items; it!=nil; it=it.next {
             k := kv.unsigned(kv.get(it.value,"node"),nodes.count)
             if k>=nodes.count { return {},false }
+            if children[k].omitted {continue}
             s := endpoint(children[k],kv.get(it.value,"socket"))
             if s>=u32(children[k].count) { return {},false }
             input := children[k].inputs[s]
