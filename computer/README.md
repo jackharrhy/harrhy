@@ -61,3 +61,18 @@ microphone through the browser voice path. The browser uses WebTransport.
 Gameplay goes directly to the room authority. Only the local Hub development
 hosts are registered. Login has no effect on room permissions in this preview.
 Never expose the authority service secret to a page or put it in a URL.
+
+## External game builds
+
+Create a Computer source archive from the Harrhy root with
+`git archive -o computer.tar HEAD computer`. Extract it outside the repository.
+It includes the engine and its tools, with no World project or repository
+history. Git fills in REVISION. The check compares versions only. Obtain
+archives from a trusted build and verify their provenance separately.
+
+Run `node build.ts tools` inside the extracted computer directory for the
+baker and SDK. Provide the usual toolchain and WASI SDK. A full native or
+browser build also needs the dependencies in hosts/web and the platform
+libraries described above. The source archive requires dependency downloads
+or a prepared cache. An external project can run the version check from
+any directory with `node /path/to/computer/tools/build/verify-sdk.mjs /path/to/computer.rev`.
