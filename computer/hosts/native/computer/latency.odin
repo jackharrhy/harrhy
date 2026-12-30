@@ -2,6 +2,8 @@ package computer
 
 import "base:intrinsics"
 import "core:fmt"
+import "core:os"
+import audio "../odin/audio"
 import "core:slice"
 import "core:thread"
 import "core:time"
@@ -41,6 +43,17 @@ bench_midi :: proc(description:string,notes:int)->string {
     if d==nil {return "expected Stitch"}
     s:=d.rack.sound
     c:=&s.mixer.chip
+    mode:=os.get_env("COMPUTER_MIDI_TRACE",context.temp_allocator)
+    tracing:=mode=="1" || mode=="loss"
+    trace:=audio.Trace{loss_only=mode=="loss"}
+    edits_at:[200]i64
+    if tracing {
+        trace.calls=make([]audio.Trace_Row,audio.RATE)
+        trace.polls=make([]audio.Trace_Row,2*len(trace.calls))
+        s.workers.trace_join=&trace.join_ns
+        s.mixer.trace=&trace
+    }
+    defer {delete(trace.calls);delete(trace.polls)}
     trial:=Trial{sound=s}
     c.timeline.markers=trial.markers[:]
     c.timeline.measure_audio=true
@@ -85,6 +98,7 @@ bench_midi :: proc(description:string,notes:int)->string {
             if sdl.SetWindowSize(w.native,930+16*i32(abs(resized%18-9)),600+12*i32(abs(resized%14-7))) {resized+=1}
         }
         if ms>=edits*80 {
+            if tracing {edits_at[edits]=time.tick_now()._nsec}
             d.links[cable].src_pin=pin%16 if edits%2==0 else pin
             if why:=player.update_patch(d);why!="" {return why}
             edits+=1
@@ -96,6 +110,15 @@ bench_midi :: proc(description:string,notes:int)->string {
     p,v:=&s.probe,&c.voices
     fmt.println("frames",app.frames,"moves",moved,"resizes",resized,"rewires",edits,"lanes",v.lanes,"active",v.previous,"stolen",v.stolen,"pressure",v.pressure_cuts,"attack",v.attack_cuts,"overruns",v.overloads)
     fmt.println("callbacks",p.calls,"startup",p.startup,"underruns",p.underruns,"missing",p.missing,"peak",p.peak,"max lead",p.max_lead,"late events",c.timeline.late,"overflow",c.timeline.overflow)
+    if tracing {
+        if trace.called>len(trace.calls) || trace.polled>len(trace.polls) {return "trace storage exhausted"}
+        fmt.println("policy","loss" if trace.loss_only else "current")
+        fmt.println("chord",ns)
+        for sent,i in trial.sent {fmt.println("attack",sent,trial.delivered[i])}
+        for edit in edits_at[:edits] {fmt.println("edit",edit)}
+        for row in trace.calls[:trace.called] {fmt.println("call",row.start,row.end_ns,row.consumed,row.missing,row.left,row.goal)}
+        for row in trace.polls[:trace.polled] {fmt.println("poll",row.start,row.end_ns,row.consumed,row.missing,row.left,row.goal,row.join_ns)}
+    }
     latency:[ATTACKS]i64
     for stamp,i in trial.delivered {
         if stamp<=trial.sent[i] {return "missing MIDI marker"}

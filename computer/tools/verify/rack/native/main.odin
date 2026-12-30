@@ -43,7 +43,9 @@ main :: proc() {
     }
     profile:="production"
     if len(os.args)>1 {profile=os.args[1]}
-    fmt.println("profile",profile,"lanes",os.get_env("COMPUTER_AUDIO_LANES",context.temp_allocator))
+    if len(os.args)<=2 || os.args[2]!="recovery" {
+        fmt.println("profile",profile,"lanes",os.get_env("COMPUTER_AUDIO_LANES",context.temp_allocator))
+    }
     loader:=processors.loader(&pool)
     switch profile {
     case "linked","control":
@@ -62,6 +64,12 @@ main :: proc() {
     case: panic("unknown profile")
     }
     if len(os.args)>2 {
+        if os.args[2]=="paced-stress" {
+            paced(g,loader,256,true)
+            paced(g,loader,256,true,true)
+            return
+        }
+        if os.args[2]=="recovery" {recovery(g,loader,os.args[3:]);return}
         assert(os.args[2]=="paced")
         paced(g,loader,64)
         paced(g,loader,256)

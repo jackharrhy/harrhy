@@ -53,3 +53,17 @@ adaptive_lead :: proc(t:^testing.T) {
         testing.expect(t,goal==floor)
     }
 }
+
+@(test)
+loss_only_lead :: proc(t:^testing.T) {
+    period :: 128
+    floor :: 2*period
+    state:=Tuning{loss_only=true}
+    // Two complete reads without a producer wake leave no spare PCM.
+    goal:=tune(&state,period,floor,2*period,0,0,floor)
+    testing.expect(t,goal==floor)
+    goal=tune(&state,period,goal,3*period,period,0,floor)
+    testing.expect(t,goal==floor+patch.QUANTUM)
+    testing.expect(t,tune(&state,period,goal,3*period,period,0,floor)==goal)
+    testing.expect(t,tune(&state,period,goal,3*period+RATE,period,goal-period,floor)==floor)
+}

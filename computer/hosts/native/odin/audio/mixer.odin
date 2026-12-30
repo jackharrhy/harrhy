@@ -17,6 +17,7 @@ Block :: struct {
 
 Mixer :: struct {
     chip: Chip,
+    trace:^Trace,
     staging: Block,
     samples: [CAPACITY]f32,
     read_at, write_at, queued: int,

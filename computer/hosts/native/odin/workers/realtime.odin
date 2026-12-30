@@ -5,10 +5,11 @@ import "core:os"
 import "core:strconv"
 import "core:sync"
 import "core:thread"
+import "core:time"
 
 // One submitter. Reserve private lanes for audio so the callback can't
 // queue behind board work or take the general pool's allocator lock.
-Realtime :: struct {slots:[]Mailbox, pinned:bool}
+Realtime :: struct {slots:[]Mailbox, pinned:bool, trace_join:^i64}
 Mailbox :: struct #align(64) {
     thread:^thread.Thread,
     status:sync.Futex,
@@ -89,8 +90,11 @@ run_realtime :: proc(raw:rawptr,count,desired:int,data:rawptr,work:proc(rawptr,i
             run_slice(&m,0)
         }
     }
+    joined:time.Tick
+    if pool.trace_join!=nil {joined=time.tick_now()}
     for &m in slots {
         for intrinsics.atomic_load(&m.status)==BUSY {sync.futex_wait(&m.status,BUSY)}
     }
+    if pool.trace_join!=nil {pool.trace_join^+=i64(time.tick_since(joined))}
     return width
 }

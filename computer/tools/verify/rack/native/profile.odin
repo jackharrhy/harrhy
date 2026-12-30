@@ -79,6 +79,7 @@ bridges :: proc(pool:^processors.Pool,g:Graph) {
 // the timed comparison. Include the worker wake and join in dispatch.
 Dispatch :: struct {
     pool:workers.Realtime,
+    stall:bool,
     last:time.Duration,
     fn:proc(rawptr,int,int),
     data:rawptr,
@@ -86,6 +87,10 @@ Dispatch :: struct {
 
 step :: proc(raw:rawptr,job,lane:int) {
     d:=cast(^Dispatch)raw
+    if job==1 && intrinsics.atomic_load(&d.stall) {
+        intrinsics.atomic_store(&d.stall,false)
+        time.sleep(7*time.Millisecond)
+    }
     d.fn(d.data,job,lane)
     if lane==0 {d.last=time.Duration(time.tick_now()._nsec)}
 }
@@ -102,11 +107,17 @@ prepare :: proc(raw:rawptr)->int {
     return workers.prepare_realtime(&(cast(^Dispatch)raw).pool)
 }
 
-paced :: proc(g:Graph,loader:chip.Loader,notes:int) {
+waveform :: proc(links:[]chip.Cable)->int {
+    for x,i in links {if x.output==3 {return i}}
+    panic("starter waveform cable required")
+}
+
+paced :: proc(g:Graph,loader:chip.Loader,notes:int,stress:=false,loss_only:=false) {
     nodes:=slice.reinterpret([]chip.Node,g.nodes)
     links:=slice.reinterpret([]chip.Cable,g.links)
-    original:=links[18]
-    defer links[18]=original
+    wire:=waveform(links)
+    original:=links[wire]
+    defer links[wire]=original
     d:Dispatch
     defer workers.stop_realtime(&d.pool)
     m:=new(audio.Mixer)
@@ -127,20 +138,30 @@ paced :: proc(g:Graph,loader:chip.Loader,notes:int) {
     slice.sort(waits[:])
     fmt.println("requested",notes,"warm voices",c.voices.previous,"lanes",c.voices.lanes,"join p50/p99",waits[64],waits[126])
     r:audio.Render_Ring
+    trace:=audio.Trace{loss_only=loss_only}
+    if stress {
+        trace.calls=make([]audio.Trace_Row,4096)
+        trace.polls=make([]audio.Trace_Row,12288)
+        m.trace=&trace
+        chip.prepare_midi(c)
+    }
+    defer {delete(trace.calls);delete(trace.polls)}
     audio.start_ring(&r,m,128)
     start:=time.tick_now()
     for !intrinsics.atomic_load(&r.ready) {
         assert(time.tick_since(start)<2*time.Second)
         time.sleep(100*time.Microsecond)
     }
-    clock:=Device{ring=&r}
+    clock:=Device{ring=&r,requests=REQUESTS}
+    if stress {clock.requests=3000;clock.delay=&d.stall}
     consumer:=thread.create(drain,.High,"Test device")
     consumer.data=&clock
     thread.start(consumer)
     edits:=0
-    for i:=15;i<REQUESTS;i+=30 {
+    for i:=15;i<clock.requests;i+=30 {
         for intrinsics.atomic_load(&clock.reads)<=i {time.sleep(time.Millisecond)}
-        links[18].output=0 if links[18].output!=0 else original.output
+        if stress {assert(chip.enqueue(c,0x640090|u32(36+edits%64)<<8,time.tick_now()._nsec))}
+        links[wire].output=0 if links[wire].output!=0 else original.output
         assert(chip.bake(c,nodes,links,loader))
         edits+=1
     }
@@ -148,8 +169,17 @@ paced :: proc(g:Graph,loader:chip.Loader,notes:int) {
     reserve:=intrinsics.atomic_load(&r.goal)/2
     audio.stop_ring(&r)
     assert(clock.peak>0)
+    if stress {
+        maximum,elevated:=0,0
+        assert(trace.called==clock.requests && trace.polled<=len(trace.polls))
+        for call in trace.calls[:trace.called] {
+            maximum=max(maximum,call.goal)
+            if call.goal>256 {elevated+=1}
+        }
+        fmt.println("loss only",loss_only,"peak goal",maximum,"above floor",elevated,"misses expected during injected straggler")
+    }
     fmt.println("pressure cuts",c.voices.pressure_cuts,"last estimate us",int(c.voices.last_load_ns/1000),"attack cuts",c.voices.attack_cuts,"overruns",c.voices.overloads)
-    fmt.println("reserve frames",reserve,"edits",edits,"short reads",clock.short,"of",REQUESTS,"scheduler late",clock.late,"voices",c.voices.previous,"stolen",c.voices.stolen,"peak",clock.peak)
+    fmt.println("reserve frames",reserve,"edits",edits,"short reads",clock.short,"of",clock.requests,"scheduler late",clock.late,"voices",c.voices.previous,"stolen",c.voices.stolen,"peak",clock.peak)
 }
 
 // Match production ownership. A slow graph edit must never block the
@@ -157,6 +187,8 @@ paced :: proc(g:Graph,loader:chip.Loader,notes:int) {
 REQUESTS :: 750
 Device :: struct {
     ring:^audio.Render_Ring,
+    requests:int,
+    delay:^bool,
     reads,short,late:int,
     peak:f32,
 }
@@ -165,18 +197,20 @@ drain :: proc(t:^thread.Thread) {
     device:=cast(^Device)t.data
     pcm:[256]f32
     start:=time.tick_now()
-    period :: time.Second*128/48000
-    for i in 0..<REQUESTS {
-        due:=time.Duration(i)*period
+    for i in 0..<device.requests {
+        due:=time.Duration(ns_at(i*128))
         when ODIN_OS==.Windows {
             // Avoid coarse Sleep rounding in this test clock only.
             for time.tick_since(start)<due {intrinsics.cpu_relax()}
         } else {
             if left:=due-time.tick_since(start);left>0 {time.sleep(left)}
         }
-        if time.tick_since(start)>=due+period {device.late+=1}
+        if time.tick_since(start)>=time.Duration(ns_at((i+1)*128)) {device.late+=1}
         if audio.take(device.ring,pcm[:])<128 {device.short+=1}
-        audio.notify(device.ring)
+        // Skip one wake twice, then hold one real worker through two
+        // deadlines. The device clock continues to drain independently.
+        if device.delay!=nil && i==1500 {intrinsics.atomic_store(device.delay,true)}
+        if device.delay==nil || (i!=300 && i!=750) {audio.notify(device.ring)}
         intrinsics.atomic_store(&device.reads,i+1)
         for x in pcm {device.peak=max(device.peak,abs(x))}
     }

@@ -7,6 +7,98 @@ loader. Its historical `production` switch forces metered WasmEdge AOT.
 MIDI packet layout. The native worker can now render directly into its own
 packet. Wasm copies across the sandbox boundary.
 
+## Adaptive buffer recovery, 2026-12-30
+
+The first nine live passes below established achievable latency. Subsequent
+Newport runs found intermittent failures even with scheduling hints. Keep
+the current preemptive policy while investigating producer stalls. Waiting
+for loss saves latency after an isolated near miss but risks the next block.
+
+With the matched Rack graph and generated cartridges in place, run from
+`computer/`. The first two comparisons need no audio device. The capture
+command opens the starter and plays quiet audio through the selected output.
+Use the 128-frame ALSA setup in the next section for trace replay.
+
+```sh
+node tools/verify/rack/build-native.ts
+target/rack/compare linked recovery > scenarios.csv
+target/rack/compare linked paced-stress
+COMPUTER_MIDI_TRACE=1 ./player --boot starter.kv3 --bench-midi 256 > run.trace 2>&1
+target/rack/compare linked recovery run.trace > replay.csv 2> audit.log
+```
+
+A failed latency gate can still produce a complete trace. The benchmark
+preallocates separate producer and consumer logs and prints them after stop.
+Only the benchmark reads `COMPUTER_MIDI_TRACE`. Set it to `loss` to grow
+only on a short read. Current grows on low remaining PCM or loss. Both drain
+one quantum after a clean second. Floor holds the negotiated minimum.
+The controller consumes each device request once.
+
+### Replaying a real failure
+
+The Mac replay checked 82,053 producer observations against the recorded
+policy, then recomputed the queue using callback timing, wake delays, render
+costs, dispatch gaps, MIDI and edits. It uses the midpoint of the callback
+read to estimate the atomic queue sample. All 21 baseline short-read counts
+matched, with 13 queue or target differences across 42,678 callbacks and at
+most 70 µs difference in p95. Each alternative consumes the same sequence of
+costs, reusing the synthetic default if exhausted. It cannot predict changes
+in OS scheduling, audio driver recovery or DSP cost caused by a policy change.
+
+| Policy on identical Newport traces | Short reads | Missing frames |
+|---|---:|---:|
+| Floor | 28 | 3584 |
+| Current | 16 | 2048 |
+| Loss | 17 | 2176 |
+
+The 21 live captures include 12-lane default runs, both controller settings,
+and a process-local scheduling sweep at 6, 8, 10 and 12 lanes using
+`COMPUTER_AUDIO_LANES`. Ten runs passed both p95 below 10 ms and zero short
+reads. Ten had short reads. One had clean audio at 11.162 ms p95. Its replay
+lost a block under both alternatives. Five ALSA underruns were logged
+separately. A 6.22 ms render spent about 1 µs joining workers, while a
+6.76 ms render spent 4.49 ms there. Neither worker count nor late block
+count alone explains the misses. The sample mixes test conditions and
+does not estimate the failure rate of normal playback.
+
+All 4,200 retriggers reached the output with 256 active voices, zero steals
+and zero event queue overflows. Three runs counted 259–263 late events
+including the initial 256 simultaneous note-ons. The aggregate cannot
+attribute lateness to individual notes. Timing excludes hardware output.
+
+### Controlled faults
+
+The virtual sink follows the separation of render time and wake jitter in
+[Google SynthMark](https://github.com/google/synthmark/blob/master/docs/Introduction.md).
+It runs the actual linked graph, sample timeline and ring, with a virtual
+publication clock. Offline voice admission avoids dependence on replay CPU
+speed. Each 12-second case has 200 retriggers, periodic cable edits and a
+cumulative frame clock. The 140 case alternates 139/140 requests, 160 uses
+80-frame spans and 480 models shared output. The changing request case
+switches 128 to 129 and back within a stream. It does not reopen a device.
+
+| Synthetic case | Floor | Current | Loss |
+|---|---:|---:|---:|
+| One skipped wake every 1.2 s, p95 ms | 8.757 | 11.340 | 8.757 |
+| Same with held-out seed, p95 ms | 8.844 | 11.511 | 8.844 |
+| Two skipped wakes every 350 calls, short reads | 13 | 1 | 1 |
+| Isolated skip then two nearby skips, short reads | 6 | 0 | 6 |
+| One second at 3.1 ms per 2.667 ms block, short reads | 52 | 52 | 52 |
+
+On isolated skips Current spent 76% of frames above the minimum without
+losing samples. In the clustered case its extra lead cost 13.912 ms p95
+but prevented losses. Sustained overload exceeded throughput for all three.
+The CSV reports elapsed time above the floor for the longest excursion
+in `recovery_ms`, or -1 if still elevated at the end. It measures target
+recovery, separate from audible latency. `over10ms` counts attacks at or
+above 10 ms. `changes` counts target transitions over the case.
+
+The separate Mac paced run used a real producer and worker pool, skipped
+two wakes and delayed a DSP job by 7 ms while the simulated device kept
+draining. Each policy missed one of 3,000 requests, kept 256 voices through
+100 rewires and returned to 256 frames. Current spent 1,125 requests above
+the floor and Loss spent 375. Fault timing depends on worker scheduling.
+
 ## Live MIDI and window edits, 2026-12-30
 
 Run the desktop player with `--boot starter.kv3 --bench-midi 256` from a
@@ -43,7 +135,7 @@ Shared mode offered a minimum of 480, already 10 ms. Exclusive mode is
 opt-in and falls back to shared playback if acquisition fails. Check the
 reported driver. The endpoint was disabled again after each test.
 
-Newport's repeatable result used a shorter normal scheduling slice and
+Newport's initial three passing runs used a shorter normal scheduling slice and
 a CPU utilization floor for the test process only. This can increase power
 use. The command below reproduces this specific host configuration.
 
