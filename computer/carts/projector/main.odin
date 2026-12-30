@@ -9,7 +9,7 @@ view:video.View
 @(export)
 fe_cart_init :: proc "c"(h:fe.Host)->fe.Error {
     context=fe.guest_context()
-    return video.init(&view,h,.Overlay)
+    return video.init(&view,h,.Relay)
 }
 
 @(export)

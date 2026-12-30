@@ -188,6 +188,7 @@ async function verify() {
         "28=8,0",
         "--capture-at",
         "75=" + dir + "/" + i + "-before",
+        ...(page ? ["--capture-at", "215=" + dir + "/0-wide"] : []),
         "--capture-at",
         (page ? "372=" : "610=") + dir + "/" + i + "-after",
       ];
@@ -233,7 +234,7 @@ async function verify() {
         assert.deepEqual(view.layout, [1280, 800]);
         assert(Math.abs(view.width - 2462.4) < 7, JSON.stringify(view));
         await page.waitForFunction(
-          () => window.__fbStitchDebug?.wires.length === 9,
+          () => window.__fbStitchDebug?.wires.length === 10,
         );
         const project = await page.evaluate(() =>
           window.__fbStitchDebug.slots.map((s) => s.appId),
@@ -248,6 +249,7 @@ async function verify() {
           "crt",
           "room_camera",
           "datamosh",
+          "composite",
           "projector",
           "room_camera",
         ]);
@@ -290,6 +292,10 @@ async function verify() {
           { timeout: 8000 },
         );
         assert.notEqual(view.sockets[0].image, view.sockets[1].image);
+        // Compare like camera frames. The initial mix contains an animated
+        // CRT which continues running while we patch around it.
+        await connectMain("datamosh", 1389, 1134);
+        await peerCapture("wide");
         // Add one point to the six-point Sweep patch before starting playback.
         assert.equal(view.asset?.length, 128);
         await page.mouse.click(807, 345, { delay: 100 });
@@ -305,11 +311,11 @@ async function verify() {
           timeout: 6000,
         });
         // Replace the camera path with the live CRT using the physical
-        // output jack. A single-image replug leaves the inset attached.
+        // output jack. The compositor should keep both of its own feeds.
         async function connectMain(source, x, y) {
           await page.mouse.move(x, y);
           await page.mouse.down();
-          await page.mouse.move(2282, 852, { steps: 12 });
+          await page.mouse.move(2282, 892, { steps: 12 });
           await page.waitForTimeout(90);
           await page.mouse.up();
           await page.waitForFunction(
@@ -324,9 +330,16 @@ async function verify() {
                     w.dstSocket === socket,
                 );
               return (
-                wires.length === 9 &&
+                wires.length === 10 &&
                 connected(source, 0) &&
-                connected("crt", 1)
+                wires.filter((w) => slots[w.dstPort]?.appId === "projector")
+                  .length === 1 &&
+                wires.some(
+                  (w) =>
+                    slots[w.srcPort]?.appId === "crt" &&
+                    slots[w.dstPort]?.appId === "composite" &&
+                    w.dstSocket === 1,
+                )
               );
             },
             source,
@@ -369,6 +382,7 @@ async function verify() {
         }
         // Leave a non-template connection in the saved document.
         await peerCapture("restored");
+        await connectMain("composite", 2103, 1070);
         await connectMain("Desk lens", 597, 561);
         if (process.env.COMPUTER_WORKSTATION_CAPTURE)
           await page.mouse.move(960, 810);
@@ -405,7 +419,7 @@ async function verify() {
       );
       assert.match(
         log,
-        /display \d+ visible \d+ faults 0 links 9 processors 5/,
+        /display \d+ visible \d+ faults 0 links 10 processors 5/,
       );
       if (page) {
         assert.match(log, /panel sweep playing true/);
@@ -448,7 +462,7 @@ async function verify() {
       }
     }
     if (mixed) {
-      // Sample the main picture, above the persistent inset. The CRT's
+      // Sample the same part of the single projected image. The CRT's
       // moving trace has strong chroma against the muted room camera.
       const trace = (frame) => {
         let pixels = 0;
@@ -462,27 +476,31 @@ async function verify() {
           }
         return pixels;
       };
-      const original = trace(before),
+      const reference = readFileSync(dir + "/0-wide");
+      const original = trace(reference),
         rewired = trace(after);
       assert(rewired > original + 150, JSON.stringify({ original, rewired }));
       const desk = readFileSync(dir + "/0-desk");
       const back = readFileSync(dir + "/0-restored");
       const restored = trace(back);
       // Two instances of the same adapter must use different room images.
-      // Compare a crop above the inset, ignoring small animation differences.
+      // Compare a crop away from the title bar.
       const difference = (frame) => {
         let changed = 0;
         for (let y = 472; y < 526; y++)
           for (let x = 1290; x < 1420; x++) {
             const i = (1600 * y + x) * 4;
-            if (Math.abs(frame[i + 1] - before[i + 1]) > 16) changed++;
+            if (Math.abs(frame[i + 1] - reference[i + 1]) > 16) changed++;
           }
         return changed;
       };
+      const mixedPixels = difference(before);
       const closeup = difference(desk),
         wide = difference(back);
       assert(closeup > wide + 150, JSON.stringify({ closeup, wide }));
+      assert(mixedPixels > wide + 150, JSON.stringify({ mixedPixels, wide }));
       console.log("Native picture pixels changed from wide view", {
+        mixedPixels,
         closeup,
         wide,
       });
@@ -533,7 +551,7 @@ async function verify() {
     await late.waitForFunction(
       () =>
         window.workstation.asset?.length === 136 &&
-        window.__fbStitchDebug?.wires.length === 9 &&
+        window.__fbStitchDebug?.wires.length === 10 &&
         window.__fbStitchDebug.wires.some(
           (w) =>
             window.__fbStitchDebug.slots[w.srcPort]?.terminal === "Desk lens" &&
@@ -570,7 +588,7 @@ async function verify() {
       () => {
         const { slots, wires } = window.__fbStitchDebug;
         return (
-          wires.length === 9 &&
+          wires.length === 10 &&
           wires.some(
             (w) =>
               slots[w.srcPort]?.appId === "tracker_out" &&
@@ -605,7 +623,7 @@ async function verify() {
       output.toLowerCase().includes("panel sweep checkpoint 136 " + editHash),
       output.slice(-700),
     );
-    assert.match(output, /faults 0 links 9 processors 6/);
+    assert.match(output, /faults 0 links 10 processors 6/);
     assert.match(output, /panel tracker_out playing true/);
     assert(
       output

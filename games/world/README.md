@@ -16,10 +16,12 @@ The monitor is a patch bay. **West lens** takes in the room. **Desk lens**
 gives a closer view of the desk. The two cyan inputs sit along the left
 edge in the direction of their cameras. **East throw** on the right drives
 the projection on the curved wall. Drag a cyan
-output onto either input on the projector. The upper socket fills the
-projection and the lower one fills the inset. Try dragging the CRT output
-to the upper socket, then step away and look right. Restore the DataMosh
-output there to see the room again. Room images stay on each viewer’s GPU.
+output onto the projector’s single image input. Try CRT, then step away
+and look right. For the camera alone, wire Desk lens or DataMosh directly.
+To restore the two-feed blend, wire **Composite** back to East throw. Its
+upper input takes the background and its lower input takes the layer.
+Drag horizontally in Composite to preview the opacity locally. Click to
+bypass the layer. Room images stay on each viewer’s GPU.
 The shared document records the cables. The `terminal` on each adapter in
 [the project](../../computer/carts/stitch/projection.kv3) selects a physical
 socket by its name in [the room](program/entry.odin). Additional sockets
@@ -29,8 +31,8 @@ another copy of the camera cart from Run grants it no device.
 A room camera never opens a webcam.
 
 Try **Run → Display bench**, then **Fit**. Drag its cyan output to
-**East throw** to put the scope on the wall. The inset can keep showing
-a different signal. A display pane renders once on each client and its
+**East throw** to put just the scope on the wall. Or feed it into
+**Composite** alongside the camera. A display renders once per client and its
 image can feed several inputs.
 
 **OUT / Monitor** carries audio at the bottom of the screen. Connect an

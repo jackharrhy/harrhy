@@ -11,7 +11,8 @@
         { app = "crt"          x = 805  y = 431 w = 360 h = 253 }
         { app = "room_camera" terminal = "West lens"       x = 0    y = 955 w = 340 h = 259 }
         { app = "datamosh"     x = 428  y = 942 w = 340 h = 277 }
-        { app = "projector" terminal = "East throw"        x = 1300 y = 414 w = 935 h = 641 }
+        { app = "composite"    x = 1090 y = 850 w = 460 h = 320 }
+        { app = "projector" terminal = "East throw"        x = 1760 y = 414 w = 475 h = 335 }
     ]
     links = [
         { from = 0 to = 1 input = "in" }
@@ -21,7 +22,8 @@
         { from = 5 to = 2 input = "shader" }
         { from = 2 to = 6 input = "in" }
         { from = 7 to = 8 input = "in" }
-        { from = 6 to = 9 input = "inset" }
+        { from = 6 to = 9 input = "layer" }
         { from = 8 to = 9 input = "in" }
+        { from = 9 to = 10 input = "in" }
     ]
 }

@@ -80,7 +80,8 @@ try {
       return new Map(saved.panels.map((p) => [p.id, p.state]));
     };
     const source = panels();
-    assert.equal(source.size, 13);
+    assert.equal(source.size, 14);
+    assert(source.has("composite") && source.has("projector"));
     for (const executor of ["auto", "wasm"]) {
       const log = run(
         `{ program="stitch" route="/canvas/projection" executor="${executor}" }`,

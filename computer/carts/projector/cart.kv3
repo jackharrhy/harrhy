@@ -2,11 +2,11 @@
 {
     id = "projector"
     title = "Projector"
-    summary = "Connect the main image and an optional inset. The output shines into the room."
+    summary = "Project a single image onto the receiving surface."
     category = "workbench"
-    flags = "image_out,image:in,image:inset"
+    flags = "image_out,image:in"
     default_w = 400 default_h = 225
     entry = "main.odin"
-    uses = ["host.input","host.files","host.mesh","host.mesh.blend","host.mesh.sampler","host.gpu.program","host.gpu.formats"]
+    uses = ["host.input","host.files","host.mesh","host.mesh.sampler","host.gpu.program","host.gpu.formats"]
     sources = ["main.odin", "projector.mesh.bento"]
 }

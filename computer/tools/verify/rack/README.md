@@ -101,13 +101,13 @@ can absorb a short stall. Sustained throughput still needs work.
 Run `node tools/verify/rack/browser.mjs target/desktop/play --editor` for
 Unicode, clipboard and history checks. The test observes the browser's
 clipboard write request without touching the system clipboard. Use
-`--live` for source switching and `--projection` for the ten-pane render,
+`--live` for source switching and `--projection` for the eleven-pane render,
 audio output and Solo view. After leaving Solo,
 the test opens Music and fits the whole canvas. It checks that the tracker
-is in the saved layout, all ten carts and nine connections survive and the
+is in the saved layout, all eleven carts and ten connections survive and the
 AudioWorklet still receives signal. Inspect `target/rack/projection-tracker.png`.
 The test adds a material preview, the adder and the display bench, then
-reloads all thirteen carts. To check the same profile on native, run
+reloads all fourteen carts. To check the same profile on native, run
 `node tools/verify/rack/trust.ts target/desktop target/rack/projection-profile.json`.
 It restores the browser profile in a disposable desktop and checks the
 switches, sequencer pads and frozen clock on linked and sandboxed builds.
@@ -119,7 +119,7 @@ profile to `trust.ts` for native and Wasm restore checks. The shared Odin
 test compares the cartridge with direct studio playback across variable
 block sizes, pause, resume and stop.
 
-Use the same thirteen-pane fixture to exercise local WebTransport handoff.
+Use the same fourteen-pane fixture to exercise local WebTransport handoff.
 
 ```sh
 node tools/verify/rack/delegation.ts
@@ -130,7 +130,7 @@ The native check refuses a mismatched grant and round-trips a held display,
 then kills a second executor after its first frame and checks the resumed
 tick. The browser check drops an origin-bound grant in Chrome and observes
 the display clock during execution and after a forced disconnect. It checks
-all nine cable endpoints and the saved controls. Both tests use disposable
+all ten cable endpoints and the saved controls. Both tests use disposable
 profiles. See `target/rack/delegated.png` for the running browser desktop.
 
 The Workshop projection has its own
@@ -151,10 +151,10 @@ and loses it mid-session. The test checks that the projector still shows
 the signal on the native peer and the graph stays connected.
 
 The first run joins two native clients. The second drags the CRT cable
-onto the upper projector socket in Chrome and checks for the trace in
-the native peer's main picture, outside the inset. It then routes the
-second camera directly, restores DataMosh and checks that the trace
-disappears on native while the CRT inset stays wired. It also checks the
+onto the projector socket in Chrome and checks for the trace in
+the native peer’s picture. It then routes the
+second camera directly and restores the wide feed. It checks each against
+the original camera crop, then reconnects Composite before saving the desk feed. It also checks the
 shared note, the native audio peak and the browser worklet with playback
 muted. Chrome adds a seventh point to Sweep. The test compares the
 cartridge checkpoint with the native peer, leaves Desk lens wired into

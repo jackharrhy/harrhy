@@ -73,6 +73,39 @@ link_record :: proc(src,dst,index:u32,output:u32=0) -> Cable_Record {
     return {src,dst,port_app(src),port_app(dst),name,send}
 }
 
+// The old two-input projector stored both leads on its own pane. Insert
+// one ordinary mixer per affected personal pane before resolving the names.
+// The room template keeps the old two-input node ID on the mixer instead.
+split_legacy_projection :: proc() -> bool {
+    if shared.board!=0 {return false}
+    for l in restored_links {
+        if l.to!="projector" || l.jack!="inset" || port_app(l.dst)!=l.to || port_app(l.src)!=l.from {continue}
+        app:=find_catalog_by_id("composite")
+        if app>=catalog_count {return false}
+        p:=find_free_port()
+        if p>=u32(len(wins)) {return false}
+        links:=take(Cable_Record,len(restored_links)+1)
+        if links==nil {return false}
+        focus:=focused_port
+        spawn_window_at(p,app)
+        if !wins[p].used {return false}
+        if focus<u32(len(wins)) && wins[focus].used {focus_window(focus)}
+        w:=&wins[p]
+        dest:=wins[l.dst]
+        w.cx,w.cy=dest.cx,dest.cy+dest.ch+48
+        copy(links,restored_links)
+        for &link in links[:len(restored_links)] {
+            if link.dst!=l.dst || link.to!=l.to {continue}
+            link.dst,link.to=p,"composite"
+            if link.jack=="inset" {link.jack="layer"}
+        }
+        links[len(restored_links)]=link_record(p,l.dst,0)
+        restored_links=links
+        return true
+    }
+    return false
+}
+
 restore_cables :: proc() {
     if len(restored_links)==0 || catalog_count<catalog_expected { return }
     for link in restored_links {
@@ -82,6 +115,7 @@ restore_cables :: proc() {
             if wins[p].state==STITCH_PORT_BOOTING { return }
         }
     }
+    if split_legacy_projection() {return}
     for l in restored_links {
         legacy:=l.from=="bentopad"
         if port_app(l.src)!=("editor" if legacy else l.from) || port_app(l.dst)!=l.to { continue }

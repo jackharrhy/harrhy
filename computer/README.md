@@ -218,9 +218,11 @@ live edits, voice retention and the trust boundary.
 ### Workshop projection
 
 Walk up to the Workshop computer and press **E**. The [projection project](carts/stitch/projection.kv3)
-takes the room camera through DataMosh to the projector's main image.
-Sweep feeds Delay, Prism, Oscilloscope and Speakers. Prism also feeds
-CRT, which supplies the inset. Press **Play** on Sweep and step back with
+routes the room camera through DataMosh into **Composite**. Sweep feeds
+Delay, Prism, Oscilloscope and Speakers. Prism also feeds CRT. Composite
+blends CRT over the camera at full size and sends one image to East throw.
+Drag horizontally in Composite to set the layer opacity for your view.
+Click to bypass the layer. Press **Play** on Sweep and step back with
 **Escape**. Look above the cabinets on the curved wall to the right.
 Repatch the cyan image leads to change what the projector shows.
 Click inside Sweep to add or remove points, or drag to move them.
@@ -241,8 +243,9 @@ Stitch resolves this binding when the pane goes live and renews it after
 a restart. Both hosts check the pane lease and pin type before routing.
 The orange Monitor connection sends the mix to the speaker below the
 screen. Each listener hears the pan and attenuation for their position.
-Connect any compatible image output to the upper socket for the full
-picture, or the lower socket for the inset. Panning the graph leaves the
+Connect any cyan output directly to East throw to project just that image.
+The projector has one input. For another blend, launch Composite from Run
+and wire its output to an effect or another compositor. Panning leaves the
 physical sockets in place. Fit, Tracker and Finish leave room for the
 devices on each occupied edge.
 
@@ -272,8 +275,7 @@ env COMPUTER_STITCH_PROFILE="$PWD/target/desktop/projection.json" target/desktop
 
 A personal desktop or a focused Workshop monitor can lend an Adder or
 Display bench pane to another player process on this computer. Keep the
-pane open. To offer a Display
-bench for a browser desktop served at `http://127.0.0.1:8090`, run
+pane open. To offer a Display bench for a browser desktop served at `http://127.0.0.1:8090`, run
 
 ```fish
 target/desktop/player --offer displays 4477 http://127.0.0.1:8090

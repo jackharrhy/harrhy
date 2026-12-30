@@ -68,7 +68,7 @@ try {
       (s) => s.appId === "displays" && s.texW > 0,
     ),
   );
-  await page.waitForFunction(() => window.__fbStitchDebug?.wires.length === 9);
+  await page.waitForFunction(() => window.__fbStitchDebug?.wires.length === 10);
   const cables = () => page.evaluate(() => window.__fbStitchDebug.wires);
   const original = await cables();
   const before = await page.evaluate(snapshot);

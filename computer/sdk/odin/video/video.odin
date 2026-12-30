@@ -8,20 +8,23 @@ import cp "computer:checkpoint"
 import fe "computer:posix"
 import le "core:encoding/endian"
 
-Mode :: enum { Source, Effect, Feedback, Overlay }
+Mode :: enum { Source, Effect, Feedback, Relay, Composite }
 View :: struct {
     size:[2]u32,
     uploaded,drag,move,active:bool,
     time:f32,
     anchor,xy:[2]f32,
-    inset,input,previous,allocated,serial:u32,
+    layer,input,previous,allocated,serial:u32,
     mode:Mode,
 }
 init :: proc(v:^View,h:fe.Host,mode:Mode)->fe.Error {
     caps:=fe.display_caps(h) or_return
     v^={size={caps.display_width,caps.display_height},mode=mode,active=mode!=.Source,xy={0.55,0.5}}
     if mode!=.Source {v.input=fe.named_input(h,"image:in") or_return}
-    if mode==.Overlay {v.inset=fe.named_input(h,"image:inset") or_return}
+    if mode==.Composite {
+        v.layer=fe.named_input(h,"image:layer") or_return
+        v.xy.x=0.35
+    }
     data:[12]byte
     n:=cp.load(h,&fields,&data)
     if n<0 {return .Invalid}
@@ -76,7 +79,7 @@ frame :: proc(v:^View,h:fe.Host,rx:[]byte,dt:u32,r:draw.Ring)->fe.Error {
             v.size={ev.u[0],ev.u[1]}
             v.previous,v.allocated=0,0
         }
-        if ev.tag!=.Pointer {continue}
+        if ev.tag!=.Pointer || v.mode==.Relay {continue}
         p:=fe.pointer(&ev)
         if p.kind==1 && p.buttons&1!=0 {v.drag,v.move,v.anchor=true,false,{p.x,p.y}}
         if v.drag && p.kind==0 && abs(p.x-v.anchor.x)+abs(p.y-v.anchor.y)>3 {
@@ -126,9 +129,10 @@ frame :: proc(v:^View,h:fe.Host,rx:[]byte,dt:u32,r:draw.Ring)->fe.Error {
         } else {v.serial=0}
         return pass(r,1,u32(args.w>0),0,args,false)
     }
-    if v.mode==.Overlay {
-        pass(r,1,v.input,0,{},true) or_return
-        return pass(r,1,v.inset,0,{1,0,0,0},true,true)
+    if v.mode==.Composite {
+        pass(r,1,v.input,0,{1,0,0,0},true) or_return
+        if !v.active || v.xy.x==0 {return .None}
+        return pass(r,1,v.layer,0,{v.xy.x,0,0,0},true,true)
     }
     if v.mode==.Feedback {
         next:=u32(2) if v.previous==1 else u32(1)

@@ -261,7 +261,7 @@ async function verify() {
         return;
       } else if (projection) {
         await page.waitForFunction(
-          () => window.__fbStitchDebug?.wires.length === 9,
+          () => window.__fbStitchDebug?.wires.length === 10,
           null,
           { timeout: 12000 },
         );
@@ -286,8 +286,8 @@ async function verify() {
             return { apps: slots.map((s) => s.appId), wires };
           });
         const running = await graph();
-        assert.equal(running.apps.length, 10);
-        assert.equal(running.wires.length, 9);
+        assert.equal(running.apps.length, 11);
+        assert.equal(running.wires.length, 10);
         await page.mouse.click(1080, 15, { delay: 80 });
         await page.mouse.click(680, 15, { delay: 80 });
         await page.waitForFunction(
@@ -326,8 +326,8 @@ async function verify() {
           { timeout: 6000 },
         );
         await page.waitForTimeout(1000);
-        assert.equal((await graph()).apps.length, 11);
-        assert.equal((await graph()).wires.length, 9);
+        assert.equal((await graph()).apps.length, 12);
+        assert.equal((await graph()).wires.length, 10);
         assert(
           !logs.some((line) => line.includes("Computer fault")),
           logs.slice(-4).join("\n"),
@@ -340,7 +340,7 @@ async function verify() {
         await page.mouse.click(835, 15, { delay: 80 });
         await page.waitForTimeout(400);
         await shot("projection-materials");
-        // Plain windows without output pins must not freeze the profile of
+        // Display panes must not freeze the profile of
         // every other cart. Run both, then wait for the actual persisted graph.
         for (const [id, y] of [
           ["adder", 284],
@@ -369,7 +369,7 @@ async function verify() {
             const { panels } = JSON.parse(raw);
             const bench = panels.find((p) => p.id === "displays")?.state;
             if (
-              panels.length === 13 &&
+              panels.length === 14 &&
               bench?.at(-19) === 2 &&
               bench.at(-17) === 1
             )
@@ -386,8 +386,8 @@ async function verify() {
         await page.reload();
         await page.waitForFunction(
           () =>
-            window.__fbStitchDebug?.wires.length === 9 &&
-            window.__fbStitchDebug.slots.length === 13,
+            window.__fbStitchDebug?.wires.length === 10 &&
+            window.__fbStitchDebug.slots.length === 14,
           null,
           { timeout: 12000 },
         );

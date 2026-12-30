@@ -87,7 +87,7 @@ export async function verifyExecution(
   const wires = () => page.evaluate(() => window.__fbStitchDebug.wires);
   try {
     await page.waitForFunction(
-      () => window.__fbStitchDebug?.wires.length === 9,
+      () => window.__fbStitchDebug?.wires.length === 10,
     );
 
     await page.mouse.click(900, 69, { delay: 150 });
@@ -108,17 +108,17 @@ export async function verifyExecution(
     const before = await page.evaluate(status);
     assert(before);
     assert.equal(before.executor, null);
-    // Patch Display bench into the main beam. Keep CRT on the inset.
+    // Bypass Composite and send Display bench directly to the beam.
     await page.mouse.move(1617, 1135);
     await page.mouse.down();
-    await page.mouse.move(2282, 852, { steps: 12 });
+    await page.mouse.move(2282, 892, { steps: 12 });
     await page.waitForTimeout(100);
     await page.mouse.up();
     await page.waitForFunction(
       () => {
         const { slots, wires } = window.__fbStitchDebug;
         return (
-          wires.length === 9 &&
+          wires.length === 10 &&
           wires.some(
             (w) =>
               slots[w.srcPort]?.appId === "displays" &&
@@ -197,7 +197,7 @@ export async function verifyExecution(
     assert.equal(after.handle, before.handle);
     assert.equal(after.epoch, before.epoch);
     assert.deepEqual(await wires(), original);
-    console.log("Chrome resumed the same display, nine wires intact");
+    console.log("Chrome resumed the same display, ten wires intact");
     await page.mouse.move(960, 810);
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !window.workstation.focus);
@@ -216,9 +216,9 @@ export async function verifyExecution(
     assert.equal(code, 0);
     assert.match(log, /returning pane .* committed [1-9]/);
     assert.match(log, /resumed .* tick/);
-    assert.match(log, /faults 0 links 9/);
+    assert.match(log, /faults 0 links 10/);
     // Display bench draws a cyan curve on a near-black background.
-    // Keep the inset out of this crop of the projected main image.
+    // Sample inside the projected image, clear of the title bar.
     for (const name of ["initial", "resumed"]) {
       const pixels = readFileSync(join(dir, name));
       let trace = 0;
