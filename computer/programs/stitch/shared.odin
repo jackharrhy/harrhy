@@ -165,6 +165,7 @@ consume_canvas :: proc(data:[]byte,patch:bool) -> bool {
                 start_rack()
                 if rack_loaded {
                     seed_project()
+                    if world_count>0 {fit_canvas_camera()}
                     for w in wins {if w.used {project.origin=max(project.origin,w.cx+w.cw+1800)}}
                 }
                 break

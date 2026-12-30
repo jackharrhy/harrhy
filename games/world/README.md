@@ -33,6 +33,12 @@ orange audio output to hear it from the monitor. The spatial mix follows
 each listener’s position. An unconnected speaker cart cannot send sound
 to the room when the monitor jack is present.
 
+Try **Tracker**, click an empty note cell, then drag the right jack on
+**Stereo out** to **OUT / Monitor**. This replaces the previous speaker
+cable. Press **Play** on the pattern grid. Stitch inserts **Tracker out**
+to run the instrument on the audio clock. Its orange jack can feed any
+compatible effect. **Fit** leaves the edges clear for the room devices.
+
 The passage and drum meet at the mouth of the chamber. Keep the passage
 width and crown consistent with the opening in `rotunda.fdef`. The ceiling
 and drum use the same angular divisions. The green dado, narrow stripe

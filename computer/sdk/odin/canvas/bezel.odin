@@ -7,7 +7,8 @@ Bezel :: struct {
     order: int,
 }
 
-bezel :: proc(sockets:[]Socket, layout:[]Bezel, width,height,title:f32) {
+bezel :: proc(sockets:[]Socket, layout:[]Bezel, width,height,title:f32) -> (area:[4]f32) {
+    area={0,0,width,height}
     if len(sockets)==0 || len(layout)<len(sockets) {return}
     side :: proc(s:Socket)->int {
         if abs(s.x)>=abs(s.y) {return 0 if s.x<0 else 1}
@@ -24,6 +25,14 @@ bezel :: proc(sockets:[]Socket, layout:[]Bezel, width,height,title:f32) {
     rows:=max(count[0],count[1],1)
     spacing:=min(margin,extent.y/(2*f32(rows)))
     h:=min(size*0.5625+title,(extent.y+spacing)/f32(rows)-spacing)
+    // Keep a central authoring area even with devices on opposite edges.
+    h=min(h,extent.y*0.33)
+    if count[0]>0 {area.x=margin+size}
+    if count[1]>0 {area.z-=margin+size}
+    if count[2]>0 {area.y=margin+h}
+    if count[3]>0 {area.w-=margin+h}
+    area.z-=area.x
+    area.w-=area.y
     for n,edge in count {
         if n==0 {continue}
         vertical:=edge<2
@@ -58,4 +67,5 @@ bezel :: proc(sockets:[]Socket, layout:[]Bezel, width,height,title:f32) {
             lo=b[axis]+step
         }
     }
+    return
 }

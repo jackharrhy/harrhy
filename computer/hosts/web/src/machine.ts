@@ -1281,7 +1281,7 @@ export async function boot(
       ? opts.grantedAuthority
       : FE_CAP_FILES |
         FE_CAP_HOST_INTENT |
-        (isShippedEventCap ? FE_CAP_EVENT : 0);
+        (stageBParent || isShippedEventCap ? FE_CAP_EVENT : 0);
 
   const check = await instantiateIsolated<ValidatorExports>(files.validator);
   if (stageBParent && typeof check.set_stage_b_parent === "function") {

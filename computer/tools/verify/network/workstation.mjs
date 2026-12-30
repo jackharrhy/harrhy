@@ -175,7 +175,7 @@ try {
         "--resolution",
         "1600x900",
         "--quit-after",
-        page ? "820" : "400",
+        page ? "820" : "650",
         "--key-at",
         "25=8,1",
         "--key-at",
@@ -183,7 +183,7 @@ try {
         "--capture-at",
         "75=" + dir + "/" + i + "-before",
         "--capture-at",
-        "372=" + dir + "/" + i + "-after",
+        (page ? "372=" : "610=") + dir + "/" + i + "-after",
       ];
       if (page)
         args.push(
@@ -286,14 +286,14 @@ try {
         assert.notEqual(view.sockets[0].image, view.sockets[1].image);
         // Add one point to the six-point Sweep patch before starting playback.
         assert.equal(view.asset?.length, 128);
-        await page.mouse.click(775, 540, { delay: 100 });
+        await page.mouse.click(807, 345, { delay: 100 });
         await page.waitForFunction(
           () => window.workstation.asset?.length === 136,
           null,
           { timeout: 5000 },
         );
         editHash = hash(await page.evaluate(() => window.workstation.asset));
-        await page.mouse.click(720, 646, { delay: 100 });
+        await page.mouse.click(738, 450, { delay: 100 });
         await page.waitForFunction(() => window.workstation.playing);
         await page.waitForFunction(() => window.level?.() > 0.005, null, {
           timeout: 6000,
@@ -327,7 +327,7 @@ try {
             { timeout: 5000 },
           );
         }
-        await connectMain("crt", 1470, 804);
+        await connectMain("crt", 1749, 649);
         await page.mouse.move(2480, 68);
         await page.mouse.click(2480, 68, { delay: 100 });
         await page.waitForTimeout(200);
@@ -351,7 +351,7 @@ try {
           });
         }
         await peerCapture("desk");
-        await connectMain("datamosh", 1201, 1161);
+        await connectMain("datamosh", 1389, 1134);
         if (process.env.COMPUTER_WORKSTATION_CAPTURE) {
           await page.waitForTimeout(250);
           await page.screenshot({
@@ -423,13 +423,15 @@ try {
     const after = readFileSync(dir + "/" + i + "-after");
     if (!i && process.env.COMPUTER_NATIVE_CAPTURE)
       writeFileSync(process.env.COMPUTER_NATIVE_CAPTURE, after);
+    if (i && process.env.COMPUTER_NATIVE_CAPTURE)
+      writeFileSync(process.env.COMPUTER_NATIVE_CAPTURE + ".peer.bgra", after);
     let changed = 0,
       ink = 0,
       mismatch = 0;
     // The template is fitted to a 1280x800 logical desktop. Test the ink
     // itself, away from the close button and the animated video behind it.
-    const left = mixed ? 1255 : 1360;
-    const top = 818;
+    const left = mixed ? 1188 : 1328;
+    const top = 803;
     for (let y = top; y < top + 11; y++) {
       for (let x = left; x < left + 80; x++) {
         const at = (y * 1600 + x) * 4;
@@ -513,7 +515,7 @@ try {
       "--resolution",
       "1600x900",
       "--quit-after",
-      "145",
+      "420",
       "--key-at",
       "25=8,1",
       "--key-at",
@@ -548,12 +550,73 @@ try {
           "-rejoined.png",
         ),
       });
+    // Patch the tracker's Stereo jack straight to the physical monitor.
+    // No explicit adapter launch, terminal index or raw PCM on the wire.
+    await late.mouse.click(1030, 69, { delay: 150 });
+    await late.waitForTimeout(500);
+    await late.mouse.click(763, 564, { delay: 150 });
+    await late.mouse.move(2212, 791);
+    await late.mouse.down();
+    await late.mouse.move(1256, 1432, { steps: 14 });
+    await late.waitForTimeout(100);
+    await late.mouse.up();
+    await late.waitForFunction(
+      () => {
+        const { slots, wires } = window.__fbStitchDebug;
+        return (
+          wires.length === 9 &&
+          wires.some(
+            (w) =>
+              slots[w.srcPort]?.appId === "tracker_out" &&
+              slots[w.dstPort]?.terminal === "Monitor",
+          )
+        );
+      },
+      null,
+      { timeout: 6000 },
+    );
+    await late.waitForTimeout(500);
+    await late.waitForFunction(() => window.level?.() === 0, null, {
+      timeout: 6000,
+    });
+    await late.mouse.click(705, 501, { delay: 150 });
+    await late.waitForFunction(
+      () => window.level?.() > 0.001 && window.workstation.asset?.length > 200,
+      null,
+      { timeout: 6000 },
+    );
+    const score = await late.evaluate(() => window.workstation.asset);
+    if (process.env.COMPUTER_WORKSTATION_CAPTURE) {
+      await late.screenshot({
+        path: process.env.COMPUTER_WORKSTATION_CAPTURE.replace(
+          /\.png$/,
+          "-tracker.png",
+        ),
+      });
+    }
     assert.equal((await finished)[0], 0, output.slice(-700));
     assert(
       output.toLowerCase().includes("panel sweep checkpoint 136 " + editHash),
       output.slice(-700),
     );
-    assert.match(output, /faults 0 links 9 processors 5/);
+    assert.match(output, /faults 0 links 9 processors 6/);
+    assert.match(output, /panel tracker_out playing true/);
+    assert(
+      output
+        .toLowerCase()
+        .includes(
+          "panel tracker_out checkpoint " + score.length + " " + hash(score),
+        ),
+      output.slice(-850),
+    );
+    const peak = Number(output.match(/projected PCM peak (\S+)/)?.[1]);
+    assert(peak > 0.001 && peak <= 1, output.slice(-850));
+    console.log(
+      "Shared tracker to physical Monitor",
+      peak,
+      score.length,
+      hash(score),
+    );
     console.log(
       "Chrome and native recovered the edited Sweep patch after room restart",
       editHash,

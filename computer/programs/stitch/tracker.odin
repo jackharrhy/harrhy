@@ -175,8 +175,8 @@ draw_music :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
                     v.rect(b,x+36*z,yy-4*z,min(130,score.player.peak[6+k]*380)*z,8*z,LINE_INK)
                 }
                 by=y+121*z
-                if shared.board==0 { deck_button(b,t,x+16*z,y+139*z,153,linked ? "Unplug monitors" : "Local audition",28,linked) }
-                else { text_run(b,.UI,12*z,x+18*z,y+157*z,"Room monitors",LINE_INK) }
+                if linked {deck_button(b,t,x+16*z,y+139*z,153,"Unplug monitors",28,true)}
+                else {deck_button(b,t,x+16*z,y+139*z,153,"Patch audio",31,tracker_output()!=NO_WINDOW)}
             }
             v.rect(b,x+18*z,by,112*z,6*z,t.bg_control)
             v.rect(b,x+18*z,by,1.12*f32(value)*z,6*z,ink)
@@ -199,7 +199,7 @@ draw_music :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
         }
     }
     x,y:=music_pos(7)
-    if shared.board==0 { text_run(b,.UI,11*z,x,y+202*z,linked ? "Playing through the room" : "Drag the blue output to monitors",LINE_INK)
+    if shared.board==0 { text_run(b,.UI,11*z,x,y+202*z,linked ? "Playing through the room" : "Drag Stereo to an audio input",LINE_INK)
     text_run(b,.UI,11*z,x,y+220*z,"Click an input to clear it.",t.ink_secondary) }
     if cap_kind==CAP_AUDIO {
         x,y:=music_pin(true,drag.i)

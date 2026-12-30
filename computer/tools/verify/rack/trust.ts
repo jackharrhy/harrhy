@@ -53,6 +53,22 @@ try {
     run('{ program="stitch" route="/canvas/playground" }'),
     /desktop nodes 4 cables 3 processors 4 faults 0 .*native panes 7 native DSP 4/,
   );
+  if (process.argv[4]) {
+    for (const executor of ["auto", "wasm"]) {
+      const profile = resolve(dir, "tracker.json");
+      cpSync(process.argv[4], profile);
+      const log = run(
+        `{ program="stitch" route="/canvas/rack" executor="${executor}" }`,
+        profile,
+      );
+      assert.match(
+        log,
+        /desktop nodes 5 cables 3 processors 5 faults 0 armed false restored true/,
+      );
+      const linked = executor === "auto" ? 5 : 0;
+      assert.ok(log.includes(`native panes ${linked} native DSP ${linked}`));
+    }
+  }
   // Optionally import the real browser save into a disposable native desktop.
   if (process.argv[3]) {
     const path = resolve(dir, "projection.json");

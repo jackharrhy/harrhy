@@ -229,10 +229,7 @@ open_patch :: proc(nodes: []Node) {
     for &g in project.groups { g.folded = false }
     view,solo_active = VIEW_CANVAS,false
     focus_window(ports[0])
-    vw,vh := f32(vp_w),f32(vp_h)-topbar_h()
-    cam_zoom = clamp(min((vw-72)/width,(vh-72)/height),0.30,1.6)
-    cam_x,cam_y = origin+(width-vw/cam_zoom)*0.5,(height-vh/cam_zoom)*0.5
-    dirty = true
+    frame_graph(origin,0,width,height,72,1.6)
 }
 
 link_project :: proc() {

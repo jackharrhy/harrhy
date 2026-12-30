@@ -57,10 +57,12 @@ bezel_clusters :: proc(t:^testing.T) {
     }
     layout:[len(sockets)]canvas.Bezel
     for size in ([3][2]f32{{1280,800},{480,720},{1920,540}}) {
-        canvas.bezel(sockets[:],layout[:],size.x,size.y,24)
+        area:=canvas.bezel(sockets[:],layout[:],size.x,size.y,24)
+        testing.expect(t,area.z>0 && area.w>0)
         for a,i in layout {
             x,y,w,h:=a.box.x,a.box.y,a.box.z,a.box.w
             testing.expect(t,x>=0 && y>=0 && w>0 && h>0 && x+w<=size.x && y+h<=size.y)
+            testing.expect(t,x+w<=area.x+0.001 || area.x+area.z<=x+0.001 || y+h<=area.y+0.001 || area.y+area.w<=y+0.001)
             for b in layout[:i] {
                 r:=b.box
                 testing.expect(t,x+w<=r.x || r.x+r.z<=x || y+h<=r.y || r.y+r.w<=y)

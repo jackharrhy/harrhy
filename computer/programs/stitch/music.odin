@@ -33,6 +33,7 @@ music_cell :: proc(row,col:int,wheel:f32) {
 
 init_music :: proc() {
     score={octave=4,selection=-1}
+    output_state={}
     network.count,network.used=0,0
     network.changed,synth_reset=true,true
     score.live=audio.initial()
@@ -53,14 +54,11 @@ music_fit :: proc() {
         hi={max(hi.x,u.pos.x+186),max(hi.y,u.pos.y+118)}
     }
     for &w in wins {
-        if !w.used || !has_return(w.port) { continue }
+        if !w.used || !has_return(w.port) && port_app(w.port)!=TRACKER_OUT { continue }
         lo={min(lo.x,w.cx),min(lo.y,w.cy)}
         hi={max(hi.x,w.cx+w.cw),max(hi.y,w.cy+w.ch)}
     }
-    width,height:=f32(vp_w),f32(vp_h)-topbar_h()
-    cam_zoom=clamp(min((width-72)/(hi.x-lo.x),(height-72)/(hi.y-lo.y)),0.25,1.5)
-    cam_x,cam_y=(hi.x+lo.x-width/cam_zoom)/2,(hi.y+lo.y-height/cam_zoom)/2
-    dirty=true
+    frame_graph(lo.x,lo.y,hi.x-lo.x,hi.y-lo.y,72,1.5)
 }
 
 has_return :: proc(port:u32) -> bool {
@@ -175,7 +173,7 @@ music_command :: proc(id:int) {
     s:=&score.shelf[score.card]
     switch id {
     case 0: score.running=!score.running
-    case 1: synth_reset=true; score.player.row,score.player.peak=0,{}; score.running=false; score.restart=true
+    case 1: output_state.reset=(output_state.reset+1)%101; synth_reset=true; score.player.row,score.player.peak=0,{}; score.running=false; score.restart=true
     case 2,3: p.song.bpm=u8(clamp(int(p.song.bpm)+(id==2 ? -1 : 1),30,255))
     case 4,5: score.octave=clamp(score.octave+(id==4 ? -1 : 1),1,7)
     case 6,7,8,9: score.pattern=id-6
@@ -198,6 +196,7 @@ music_command :: proc(id:int) {
         case 2: p^=audio.initial()
         }
         synth_reset=true; score.player.row,score.player.peak=0,{}; score.restart=true; score.status="New card"
+    case 31: _=open_output(); return
     case 28: score.old=score.destination; score.destination={}; score.status="Local audition"
     }
     score.changed=true
@@ -233,13 +232,11 @@ play_music :: proc(h:fe.Host,r:draw.Ring,dt:u32) -> fe.Error {
         score.changed,score.restart=false,false
     }
     sync_audio_focus()
-    if !score.running || dt==0 { return .None }
-    dirty=true
-    packet:struct { header:[4]u32le, data:[800][2]f32le }
-    n:=int(dt)*160
-    if n>len(packet.data) { return .Unsupported }
-    packet.header={48000,2,u32le(n),0}
-    if synth_reset || network.changed || last_instrument!=score.live.instrument || synth.active==0 {
+    output:=tracker_output()
+    routed:=output!=NO_WINDOW
+    if !routed && (!score.running || dt==0) {return .None}
+    recompile:=network.changed || last_instrument!=score.live.instrument || synth.active==0
+    if synth_reset || recompile {
         if !studio.compile(&network,score.live.instrument,&synth,patch_memory) ||
            !studio.ready(&score.player,&synth,synth_reset,patch_memory) {
             score.running=false
@@ -249,6 +246,17 @@ play_music :: proc(h:fe.Host,r:draw.Ring,dt:u32) -> fe.Error {
         last_instrument=score.live.instrument
         synth_reset=false
     }
+    if routed {
+        publish_output(r,recompile) or_return
+        if score.running {follow_output(h,&wins[output])}
+        return .None
+    }
+    if !score.running || dt==0 {return .None}
+    dirty=true
+    packet:struct { header:[4]u32le, data:[800][2]f32le }
+    n:=int(dt)*160
+    if n>len(packet.data) { return .Unsupported }
+    packet.header={48000,2,u32le(n),0}
     studio.render(&score.player,&synth,&score.live.song,score.live.gain,packet.data[:n])
     if shared.board==0 && !linked && !audio_muted {
         bytes:=transmute([size_of(packet)]u8)packet

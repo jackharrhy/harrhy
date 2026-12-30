@@ -13,3 +13,4 @@ crt
 editor
 room_camera
 projector
+tracker_out

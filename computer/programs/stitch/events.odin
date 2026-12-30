@@ -72,7 +72,7 @@ accept_surface :: proc(row: []u8, u: [6]u32) {
         }
         return
     }
-    if w.handle != u[2] || w.epoch != u[3] { cancel_target_input(w.handle,w.epoch) }
+    if w.handle != u[2] || w.epoch != u[3] { cancel_target_input(w.handle,w.epoch); w.score_version=0 }
     w.state, w.handle, w.epoch, w.tex_w, w.tex_h = state, u[2], u[3], u[4], u[5]
     if flags & STITCH_MOVE_DECLINED != 0 && w.notice == 0 { w.notice = tick_count }
     if w.epoch != 0 && w.to == owner(flags) && w.from != w.to && owner(flags) != owner(w.flags) {

@@ -38,7 +38,11 @@ restore_asset :: proc(r:draw.Ring, port:u32, pane:Pane_Record, current:[]byte) -
         got+=1
     }
     if got!=chunks || !cp.valid(b[16:]) || string(current)==string(b[16:]) {return .None}
-    w:=&wins[port]
+    return send_asset(r,&wins[port],b)
+}
+
+send_asset :: proc(r:draw.Ring,w:^Window,b:[]byte) -> fe.Error {
+    n:=len(b)-16
     put(b,0,canvas.RESTORE_ASSET)
     put(b,4,w.handle)
     put(b,8,u32(n+4))
@@ -98,11 +102,14 @@ sync_panels :: proc(h:fe.Host,r:draw.Ring) -> fe.Error {
         if u32(c.node)!=shared.panes[i].id || u32(c.property)!=shared.panes[i].app {continue}
         panel.editing=false
         if panel.last==c {continue}
-        value:=u32(c.x)<<24 | u32(c.y)
-        path:[15]byte
-        copy(path[:],"/panel/")
-        hex:="0123456789abcdef"; for j in 0..<8 {path[14-j]=hex[(value>>uint(j*4))&15]}
-        queue_route(w.handle,w.epoch,STITCH_ROUTE_EV_ROUTE_OPEN,data=string(path[:]))
+        send_panel(w,u32(c.x)<<24 | u32(c.y))
     }
     return .None
+}
+
+send_panel :: proc(w:^Window,value:u32) {
+    path:[15]byte
+    copy(path[:],"/panel/")
+    hex:="0123456789abcdef"; for j in 0..<8 {path[14-j]=hex[(value>>uint(j*4))&15]}
+    queue_route(w.handle,w.epoch,STITCH_ROUTE_EV_ROUTE_OPEN,data=string(path[:]))
 }

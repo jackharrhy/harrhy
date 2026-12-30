@@ -71,8 +71,7 @@ start_rack :: proc() {
     }
     rack_loaded=true
     vw,vh:=f32(vp_w),f32(vp_h)-topbar_h()
-    gutter:=vw*0.38 if shared.board!=0 && world_count>0 else f32(76)
-    cam_zoom=clamp(min((vw-gutter)/width,(vh-80)/height),0.30,1.6)
+    cam_zoom=clamp(min((vw-76)/width,(vh-80)/height),0.30,1.6)
     cam_x,cam_y=(width-vw/cam_zoom)*0.5,origin+(height+top-vh/cam_zoom)*0.5
     focus_window(rack.ports[0])
     restored_links=take(Cable_Record,rack.e)

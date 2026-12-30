@@ -180,7 +180,86 @@ async function verify() {
         { timeout: 4000 },
       );
     try {
-      if (projection) {
+      if (process.argv.includes("--tracker")) {
+        await page.waitForFunction(
+          () => window.__fbStitchDebug?.wires.length === 3,
+        );
+        await page.mouse.click(680, 15, { delay: 90 });
+        await page.waitForTimeout(650);
+        await shot("tracker-routing");
+        await page.mouse.click(137, 310, { delay: 90 });
+        await page.mouse.click(101, 226, { delay: 90 });
+        await page.mouse.click(1125, 572, { delay: 90 });
+        await page.waitForTimeout(850);
+        await shot("tracker-adapter");
+        await page.mouse.click(835, 15, { delay: 90 });
+        await page.waitForTimeout(500);
+        await shot("tracker-fit");
+        await page.mouse.move(1255, 483);
+        await page.mouse.down();
+        await page.mouse.move(169, 399, { steps: 22 });
+        await page.mouse.up();
+        const patched = () =>
+          page.waitForFunction(
+            () => {
+              const graph = window.__fbStitchDebug;
+              return (
+                graph?.wires.length === 3 &&
+                graph.wires.some(
+                  (w) =>
+                    graph.slots[w.srcPort]?.appId === "tracker_out" &&
+                    graph.slots[w.dstPort]?.appId === "delay",
+                ) &&
+                !graph.wires.some(
+                  (w) => graph.slots[w.srcPort]?.appId === "sweep",
+                )
+              );
+            },
+            null,
+            { timeout: 9000 },
+          );
+        await patched();
+        await page.waitForFunction(
+          () => window.level?.() > 0.01 && window.trace > 0,
+          null,
+          { timeout: 6000 },
+        );
+        await shot("tracker-wired");
+        await page.mouse.click(680, 15, { delay: 90 });
+        await page.waitForTimeout(600);
+        await shot("tracker-playing");
+        const saved = await page.waitForFunction(
+          () => {
+            const key = Object.keys(localStorage).find((k) =>
+              k.startsWith("computer/rack/"),
+            );
+            if (!key) return;
+            const raw = localStorage.getItem(key);
+            if (JSON.parse(raw).panels.some((p) => p.id === "tracker_out"))
+              return raw;
+          },
+          null,
+          { timeout: 8000 },
+        );
+        writeFileSync(
+          "target/rack/tracker-profile.json",
+          await saved.jsonValue(),
+        );
+        await page.reload();
+        await patched();
+        await page.waitForFunction(
+          () => window.patch?.nodes.length === 50 && window.level?.() === 0,
+          null,
+          { timeout: 6000 },
+        );
+        await page.waitForTimeout(650);
+        await shot("tracker-restored");
+        assert.equal(await page.evaluate(() => window.level()), 0);
+        console.log(
+          "Tracker through Delay and Oscilloscope, Sweep disconnected, restored silent",
+        );
+        return;
+      } else if (projection) {
         await page.waitForFunction(
           () => window.__fbStitchDebug?.wires.length === 9,
           null,

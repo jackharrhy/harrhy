@@ -31,6 +31,7 @@ invoke :: proc(v: State, label: string, a: []u32) -> (u32, bool) {
     case "rx_push_key": if len(a) == 6 { return u32(rules.rx_push_key(lease, a[0], a[1], a[2], a[3], a[4], a[5])), true }
     case "rx_push_ptr": if len(a) == 11 { return u32(rules.rx_push_ptr(lease, a[0], a[1], transmute(f32)a[2], transmute(f32)a[3], transmute(f32)a[4], transmute(f32)a[5], transmute(f32)a[6], transmute(f32)a[7], a[8], a[9], a[10])), true }
     case "rx_push_text": if len(a) == 5 { return u32(rules.rx_push_text(lease, a[0], a[1], a[2], a[3], a[4])), true }
+    case "rx_push_intent": if len(a) == 6 { return u32(rules.rx_push_intent(lease, a[0], a[1], a[2], a[3], a[4], a[5])), true }
     case "rx_push_viewport": if len(a) == 6 { return u32(rules.rx_push_viewport(lease, a[0], a[1], a[2], a[3], a[4], a[5])), true }
     case "rx_push_app_catalog": if len(a) == 11 { return u32(rules.rx_push_app_catalog(lease, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10])), true }
     case "rx_push_surface_state": if len(a) == 11 { return u32(rules.rx_push_surface_state(lease, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10])), true }

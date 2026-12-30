@@ -47,10 +47,10 @@ open_materials :: proc() {
     }
     shared.material.view=true
     focus_window(p)
-    width,height:=f32(vp_w),f32(vp_h)-topbar_h()
-    cam_zoom=clamp(min((width-72)/1060,(height-96)/640),0.30,1.5)
-    cam_x=project.origin+(1060-width/cam_zoom)*0.5
-    cam_y=(640-(height-96)/cam_zoom)*0.5-96/cam_zoom
+    a:=canvas_area()
+    cam_zoom=clamp(min(max(1,a.w-72)/1060,max(1,a.h-96)/640),MIN_CANVAS_ZOOM,1.5)
+    cam_x=project.origin+530-(a.x+a.w*0.5)/cam_zoom
+    cam_y=320-(a.y+(a.h+96)*0.5)/cam_zoom
     dirty=true
 }
 

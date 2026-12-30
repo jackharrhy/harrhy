@@ -45,6 +45,7 @@ interface Slot {
   processorData?: Uint8Array;
   camera?: CameraInput;
   monitor?: Uint8Array<ArrayBuffer>;
+  audioCursor?: number;
   port: number;
   gen: number;
   epoch: number;
@@ -1761,7 +1762,8 @@ async function start() {
   let pendingFrameSeq = 0;
 
   /* Stage B parent multi-cartridge state (active only when boot.json declares apps[]) */
-  let panelsChanged = false;
+  let panelsChanged = false,
+    cursorsChanged = false;
   let wall = false,
     attenuation = 0xffffffff;
   let sockets: ProjectedFrame["sockets"] = [];
@@ -2000,8 +2002,19 @@ async function start() {
           slot &&
           slot.epoch === data.epoch &&
           slot.state === STITCH_PORT_LIVE
-        )
+        ) {
           slot.monitor = data.bytes;
+          if (slot.monitor && slot.monitor.length >= 4) {
+            const cursor = new DataView(
+              slot.monitor.buffer,
+              slot.monitor.byteOffset,
+            ).getUint32(0, true);
+            if (cursor !== slot.audioCursor) {
+              slot.audioCursor = cursor;
+              cursorsChanged = true;
+            }
+          }
+        }
       };
       chipPort.onmessage = receive;
       void WebAssembly.compileStreaming(fetch(new URL("chip.wasm", assetBase)))
@@ -2601,6 +2614,10 @@ async function start() {
     s.camera?.stop();
     s.camera = undefined;
     s.monitor = undefined;
+    if (s.audioCursor !== undefined) {
+      s.audioCursor = undefined;
+      cursorsChanged = true;
+    }
     s.paused = false;
     s.bootReady = false;
     s.publishedLive = false;
@@ -3164,33 +3181,32 @@ async function start() {
 
   function applyStageBOutputs(frame: Frame) {
     if (!stageBActive) return;
-    if (wall)
-      for (const ev of frame.worldEvents) {
-        if (ev.eventId !== RESTORE_ASSET || ev.data.byteLength <= 4) continue;
-        const epoch = new DataView(
-          ev.data.buffer,
-          ev.data.byteOffset,
-        ).getUint32(0, true);
-        const slot = findSlotByHandle(ev.target, epoch);
-        if (
-          !slot?.controls ||
-          !(slot.controls[0]! & 0x80000000) ||
-          slot.state !== STITCH_PORT_LIVE
-        )
-          continue;
-        slot.pendingEvents.push(
-          {
-            type: "vfs_mount",
-            path: "/mnt/pin/shared.fgs1",
-            bytes: ev.data.slice(4),
-          },
-          {
-            type: "intent",
-            intent: FE_RX_INTENT_ROUTE_OPEN,
-            text: "/panel/state",
-          },
-        );
-      }
+    for (const ev of frame.worldEvents) {
+      if (ev.eventId !== RESTORE_ASSET || ev.data.byteLength <= 4) continue;
+      const epoch = new DataView(ev.data.buffer, ev.data.byteOffset).getUint32(
+        0,
+        true,
+      );
+      const slot = findSlotByHandle(ev.target, epoch);
+      if (
+        !slot?.controls ||
+        !(slot.controls[0]! & 0x80000000) ||
+        slot.state !== STITCH_PORT_LIVE
+      )
+        continue;
+      slot.pendingEvents.push(
+        {
+          type: "vfs_mount",
+          path: "/mnt/pin/shared.fgs1",
+          bytes: ev.data.slice(4),
+        },
+        {
+          type: "intent",
+          intent: FE_RX_INTENT_ROUTE_OPEN,
+          text: "/panel/state",
+        },
+      );
+    }
     if (frame.sbCtls && frame.sbCtls.length > 0) {
       for (let i = 0; i < frame.sbCtls.length; i++) {
         const c = frame.sbCtls[i];
@@ -3406,6 +3422,23 @@ async function start() {
     if (stopped || inFlight) return;
     inFlight = true;
     pendingFrameSeq = 0;
+    if (cursorsChanged) {
+      const live = slots.filter(
+        (s) => s.audioCursor !== undefined && s.state === STITCH_PORT_LIVE,
+      );
+      const words = new Uint32Array(live.length * 3);
+      for (const [i, s] of live.entries()) {
+        words[3 * i] = s.port;
+        words[3 * i + 1] = s.epoch;
+        words[3 * i + 2] = s.audioCursor!;
+      }
+      pushEvent({
+        type: "vfs_mount",
+        path: "mnt/pin/cursors",
+        bytes: new Uint8Array(words.buffer),
+      });
+      cursorsChanged = false;
+    }
     if (wall && panelsChanged) {
       // The mount replaces a file. Never lose earlier panels when several
       // workers publish between two projected desktop ticks.

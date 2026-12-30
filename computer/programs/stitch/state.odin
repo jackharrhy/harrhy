@@ -98,6 +98,7 @@ Window :: struct {
     move_start, landing, from, to, notice, pending_move_exec: u32,
     terminal: string,
     bound_epoch, bound_handle: u32,
+    score_version,score_transport:u32,
     sent_initial_route: bool,
 }
 

@@ -138,7 +138,7 @@ canvas_bounds :: proc(candidate:^Window=nil) -> (left,top,right,bottom:f32) {
     }
     left,top,right,bottom=1e9,1e9,-1e9,-1e9
     for &w in wins {
-        if w.used && &w!=candidate {include(&left,&top,&right,&bottom,candidate,w.cx,w.cy,w.cx+w.cw,w.cy+w.ch)}
+        if w.used && &w!=candidate && world_socket(w.port)==nil {include(&left,&top,&right,&bottom,candidate,w.cx,w.cy,w.cx+w.cw,w.cy+w.ch)}
     }
     if score.visible {
         for p,i in score.pos {
@@ -166,15 +166,27 @@ canvas_bounds :: proc(candidate:^Window=nil) -> (left,top,right,bottom:f32) {
     return
 }
 
+// Pinned devices are in screen space, outside the scrollable graph.
+canvas_area :: proc() -> Rect {
+    width,height:=f32(vp_w),max(1,f32(vp_h)-topbar_h())
+    if shared.board==0 || world_count==0 {return {0,0,width,height}}
+    b:=canvas.bezel(world_io[:world_count],world_layout,width,height,win_title_h())
+    return {b.x,b.y,b.z,b.w}
+}
+
+frame_graph :: proc(x,y,w,h,margin,max_zoom:f32) {
+    a:=canvas_area()
+    cam_zoom=clamp(min(max(1,a.w-margin)/w,max(1,a.h-margin)/h),MIN_CANVAS_ZOOM,max_zoom)
+    cam_x=x+w*0.5-(a.x+a.w*0.5)/cam_zoom
+    cam_y=y+h*0.5-(a.y+a.h*0.5)/cam_zoom
+    dirty=true
+}
+
 fit_canvas_camera :: proc() {
     left,top,right,bottom:=canvas_bounds()
     dirty = true
     if left > right { cam_x, cam_y, cam_zoom = 0,0,1; return }
-    width, height := f32(vp_w), f32(vp_h)-topbar_h()
-    bw, bh := max(200,right-left), max(160,bottom-top)
-    cam_zoom = clamp(min(max(200,width-48)/bw,max(160,height-48)/bh),MIN_CANVAS_ZOOM,1.15)
-    cam_x = left-(width/cam_zoom-bw)*0.5
-    cam_y = top-(height/cam_zoom-bh)*0.5
+    frame_graph(left,top,max(200,right-left),max(160,bottom-top),48,1.15)
 }
 
 free_note :: proc() -> int {

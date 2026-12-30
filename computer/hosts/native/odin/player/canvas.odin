@@ -39,18 +39,18 @@ refresh_view :: proc(d:^Desktop, app:^Player, ev:w.Committed_Event) -> string {
 }
 
 @(private)
-send_changes :: proc(app:^Player,tx:[]byte) -> string {
+send_changes :: proc(d:^Desktop,app:^Player,tx:[]byte) -> string {
     // The validator removes pane controls from the submitted TX. Only
     // committed effect spans refer to the compacted payload.
-    for ev in app.desktop.root.stream.submission.effects {
+    for ev in d.root.stream.submission.effects {
         if ev.kind!=.Event {continue}
         if ev.id==canvas.RESTORE_ASSET {
             body:=tx[ev.data.offset:][:ev.data.count]
             if len(body)<=4 || !state_valid(body[4:]) {continue}
             epoch:=le.unchecked_get_u32le(body)
-            for slot,i in app.desktop.slots {
+            for slot,i in d.slots {
                 if slot.handle!=ev.resource || slot.epoch!=epoch {continue}
-                pane:=&app.desktop.panes[i]
+                pane:=&d.panes[i]
                 if pane.guest==nil || pane.asset_snapshot==nil {continue}
                 resize(&pane.restore_asset,len(body)-4)
                 copy(pane.restore_asset[:],body[4:])
@@ -60,7 +60,7 @@ send_changes :: proc(app:^Player,tx:[]byte) -> string {
             }
             continue
         }
-        if ev.resource!=app.desktop.canvas.board {continue}
+        if app==nil || app.propose==nil || d.canvas.board==0 || ev.resource!=d.canvas.board {continue}
         if ev.id!=canvas.PROPOSE && ev.id!=canvas.WRITE {continue}
         data:=tx[ev.data.offset:][:ev.data.count]
         serial,body,ok:=projection.proposal(ev.id,ev.resource,data)

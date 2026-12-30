@@ -111,6 +111,14 @@ reloads all thirteen carts. To check the same profile on native, run
 `node tools/verify/rack/trust.ts target/desktop target/rack/projection-profile.json`.
 It restores the browser profile in a disposable desktop and checks the
 switches, sequencer pads and frozen clock on linked and sandboxed builds.
+Run `node tools/verify/rack/browser.mjs target/desktop/play --tracker`
+to enter a note, patch Tracker out into Delay in place of Sweep, check the
+scope and muted AudioWorklet signal and reload the cables. Pass the resulting
+`target/rack/tracker-profile.json` as the argument after the projection
+profile to `trust.ts` for native and Wasm restore checks. The shared Odin
+test compares the cartridge with direct studio playback across variable
+block sizes, pause, resume and stop.
+
 Use the same thirteen-pane fixture to exercise local WebTransport handoff.
 
 ```sh
@@ -146,7 +154,10 @@ muted. Chrome adds a seventh point to Sweep. The test compares the
 cartridge checkpoint with the native peer, leaves Desk lens wired into
 East throw, restarts the authority with the same data and joins with
 fresh profiles. It checks the saved cable in Chrome and compares the
-edited checkpoint on both clients. The room must never request a hardware camera. The PNG captures
+edited checkpoint on both clients. Chrome then drags Stereo out to the
+Monitor socket, waits for silence, and starts the tracker. The test compares
+the performance checkpoint and checks native playback state and browser
+worklet output. The room must never request a hardware camera. The PNG captures
 include the initial patch, the rewired desk, the wall and the projected
 image after turning right. The peer file is 1600 × 900 BGRA8. The two
 viewers render independently, so their animations can be out of phase.

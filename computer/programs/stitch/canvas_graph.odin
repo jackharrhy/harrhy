@@ -65,7 +65,7 @@ build_diagram :: proc() -> bool {
     graph.reset(g)
     budget:=studio.edge_capacity(score.live.instrument)+network.used+network.count
     for f in doc.nodes[:doc.n] { budget+=materials.input_count(f.row)+1 }
-    budget+=int(wire_count)+2
+    budget+=int(wire_count)+2+len(wins)
     if !extend(&cart_nodes,len(wins)) || !extend(&cart_rows,n) || !extend(&cart_edges,budget) {return false}
     for &v in cart_rows[:n] {v= -1}
     for &v in cart_edges[:budget] {v= -1}
@@ -84,6 +84,9 @@ build_diagram :: proc() -> bool {
         if shared.board!=0 && i<len(shared.panes) && shared.panes[i].id!=0 {id=shared.panes[i].id}
         cart_nodes[i]=graph.node(g,{CART_KEY,id})
         cart_rows[cart_nodes[i]]=i
+        if score.visible && port_app(u32(i))==TRACKER_OUT {
+            if !graph.link(g,studio.output(studio.STEREO),{cart_nodes[i],0,.Audio,false}) {return false}
+        }
     }
     for w,i in wires[:wire_count] {
         src,dst,ok:=cart_ports(w.from_port,w.from_pin,w.to_port,w.to_pin)
@@ -201,7 +204,13 @@ graph_up :: proc(x,y:f32) -> bool {
     if h==nil { return true }
     if !build_diagram() { full_notice(); return true }
     src:=drag_source()
-    if cap_kind==CAP_AUDIO && src.socket==studio.STEREO && h.kind==HIT_PIN_IN && has_return(h.a) && pins.kind(pins.AUDIO,h.b)==.Audio {
+    if cap_kind==CAP_AUDIO && src.socket==studio.STEREO && h.kind==HIT_PIN_IN && pins.kind(pins.AUDIO,h.b)==.Audio {
+        if !has_return(h.a) {
+            if pins.kind(pins.AUDIO,h.b)==.Audio && graph.accepts(&diagram,src,{cart_nodes[h.a],int(h.b/16),.Audio,false}) {
+                tracker_to(h.a,h.b)
+            }
+            return true
+        }
         index,ok:=pins.lookup(pin_layout(h.a),"monitors")
         if !ok || pins.input(pin_layout(h.a),index)!=h.b || !graph.accepts(&diagram,src,{cart_nodes[h.a],int(index),.Audio,false}) {return true}
         w:=&wins[h.a]
@@ -247,7 +256,9 @@ draw_canvas_graph :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
                           z.card_x,pin_y(z,wire.to_pin),wire_label_str(wire),u32(index),wire.from_port==preview_port() ? SURFACE_COLOUR : signal_colour(wire.from_pin,0))
             } else if e.source.kind==.Audio {
                 x,y:=music_pin(true,e.source.socket)
-                draw_wire(b,t,disc,x,y,z.card_x,pin_y(z,pins.key(pins.AUDIO,u32(e.sink.socket))),"Stereo",max(u32),LINE_INK)
+                adapter:=port_app(target)==TRACKER_OUT
+                input:=u32(0) if adapter else pins.key(pins.AUDIO,u32(e.sink.socket))
+                draw_wire(b,t,disc,x,y,z.card_x,pin_y(z,input),"" if adapter else "Stereo",max(u32),LINE_INK)
             }
             continue
         }

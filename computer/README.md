@@ -243,7 +243,17 @@ The orange Monitor connection sends the mix to the speaker below the
 screen. Each listener hears the pan and attenuation for their position.
 Connect any compatible image output to the upper socket for the full
 picture, or the lower socket for the inset. Panning the graph leaves the
-physical sockets in place.
+physical sockets in place. Fit, Tracker and Finish leave room for the
+devices on each occupied edge.
+
+Open **Tracker** and put a note in the pattern. Drag the cyan **Stereo out**
+jack to an audio input on the canvas, including the orange **Monitor**
+input on the bottom edge. Stitch creates **Tracker out** to play the score
+on the audio clock. You can also use **Patch audio** on Stereo out and
+patch the new pane's output through other effects. Press **Play** in the
+pattern grid. The audio processor sends playhead and meter readings
+back to the canvas. The document keeps the notes and wiring, while a
+fresh desktop starts with transport stopped.
 
 The room camera samples the last completed color pass on this GPU. The
 pass excludes the desktop and projection to avoid feeding the projector

@@ -1,0 +1,14 @@
+// fbag format:cart version:1
+{
+    id = "tracker_out"
+    title = "Tracker out"
+    category = "workbench"
+    flags = "movable,audio_out"
+    default_w = 216
+    default_h = 106
+    summary = "Patch the tracker into effects, meters and speakers."
+    profile = "vector_small"
+    uses = ["host.input", "host.display", "vector", "host.files"]
+    files = [{ path = "dsp.wasm" }]
+    sources = ["main.odin"]
+}

@@ -22,6 +22,7 @@ Rack :: struct {
     peak:f32,
     focus: u32,
     reports:[dynamic]byte,
+    cursors:[dynamic][3]u32le,
 }
 
 close_rack :: proc(r:^Rack) {
@@ -29,6 +30,7 @@ close_rack :: proc(r:^Rack) {
     processors.destroy(&r.pool)
     delete(r.nodes)
     delete(r.reports)
+    delete(r.cursors)
     delete(r.cables)
 }
 
@@ -47,6 +49,7 @@ update_patch :: proc(d:^Desktop,elapsed_ms:f64=0) -> string {
     r:=&d.rack
     clear(&r.nodes)
     clear(&r.reports)
+    clear(&r.cursors)
     clear(&r.cables)
     clear(&r.pool.sources)
     clear(&r.pool.assets)
@@ -97,8 +100,12 @@ update_patch :: proc(d:^Desktop,elapsed_ms:f64=0) -> string {
             append(&r.reports,..head[:])
             append(&r.reports,..asset)
         }
+        if monitor:=d.panes[i].monitor; len(monitor)>0 {
+            append(&r.cursors,[3]u32le{u32le(i),u32le(s.epoch),u32le(monitor[0])})
+        }
         append(&r.nodes,n)
     }
+    d.root.guest.files["mnt/pin/cursors"]=slice.reinterpret([]byte,r.cursors[:])
     if d.canvas.board!=0 { d.root.guest.files["mnt/pin/panels"]=r.reports[:] }
     for link in d.links {
         if !pins.audio_output(link.src_pin) || link.dst_pin%16!=pins.SPEAKER { continue }

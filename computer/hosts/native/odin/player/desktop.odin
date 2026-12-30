@@ -387,7 +387,7 @@ project_input :: proc(d: ^Desktop, source: ^Controls, size: [2]u32) {
 }
 
 @(private)
-step_pane :: proc(pane: ^Pane, cost: u64, parent: bool, mixer:^audio.Mixer=nil, app:^Player=nil) -> string {
+step_pane :: proc(pane: ^Pane, cost: u64, parent: bool, mixer:^audio.Mixer=nil, parent_tx:^[]byte=nil) -> string {
 	c := &pane.controls
 	input: w.Input
 	if pane.guest.ring { input = {events=c.events[:],modifiers=c.modifiers} } else { clear(&c.events) }
@@ -395,9 +395,7 @@ step_pane :: proc(pane: ^Pane, cost: u64, parent: bool, mixer:^audio.Mixer=nil, 
 	if why != "" { return why }
 	consume(c,pane.guest.received)
     if issue:=record(&pane.stream,pane.guest,tx,mixer,parent=parent); issue!="" {return issue}
-    if len(tx)>0 && app!=nil && app.propose!=nil && app.desktop.canvas.board!=0 {
-        if err:=send_changes(app,tx); err!="" {return err}
-    }
+    if parent_tx!=nil {parent_tx^=tx}
     if pane.copy_until!=0 && len(tx)>0 {
         for effect in pane.stream.submission.effects {
             if effect.kind!=.Clipboard {continue}
@@ -486,7 +484,8 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
 	}
 
 	root := &d.root
-	if why := step_pane(root,cost,true,mixer,app); why != "" { return why }
+	parent_tx:[]byte
+	if why := step_pane(root,cost,true,mixer,&parent_tx); why != "" { return why }
 	if root.stream.dirty {
 		scene := &root.stream.submission.scene
 		for cmd in scene.controls { control(d,cmd) }
@@ -496,7 +495,12 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
 	}
 	audio.publish(mixer)
 	if why:=update_patch(d,elapsed); why!="" { return why }
-	if d.topology { d.frame.dirty |= session.TOPOLOGY }
+	// A child can announce LIVE in this tick. Read its processor flags
+    // before delivering a checkpoint to that exact handle and epoch.
+    if len(parent_tx)>0 {
+        if err:=send_changes(d,app,parent_tx); err!="" {return err}
+    }
+    if d.topology { d.frame.dirty |= session.TOPOLOGY }
     bind(&root.stream,&d.frame.slots[len(d.slots)])
     for &pane in d.panes {pane.code.connected=false}
 	for &pane, i in d.panes {

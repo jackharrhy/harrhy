@@ -252,3 +252,20 @@ Eject :: struct { board,kind:u32le }
 valid_eject :: proc(e:Eject) -> bool {
     return e.board!=0 && e.kind<=2
 }
+
+// Byte offset of the FMC2 performance inside a single-field FGS1 array.
+TRACKER_HEADER :: 72
+
+// Monitor data only. Six bits identify the row and each meter has eight
+// display levels. The audio path keeps its full floating point precision.
+tracker_cursor :: proc(row:int,peak:[8]f32) -> u32 {
+    value:=u32(row)&63
+    for p,i in peak {value|=u32(clamp(p*20+0.5,0,7))<<uint(6+3*i)}
+    return value
+}
+
+tracker_position :: proc(value:u32) -> (row:int,peak:[8]f32) {
+    row=int(value&63)
+    for &p,i in peak {p=f32((value>>uint(6+3*i))&7)/20}
+    return
+}
