@@ -21,49 +21,62 @@ import type { UiCatalogGroupId } from "./ui-catalog.gen.ts";
 export const SHOWCASE_THEMES = {
   clean: {
     label: "Clean",
+    tagline: "Editorial",
     description:
       "Neutral editorial light theme — default base for docs and forms.",
     tokens: cleanTheme,
   },
   harbour: {
     label: "Harbour",
+    tagline: "Silicon Harbour",
     description: "Coastal slate & maritime teal theme for Silicon Harbour.",
     tokens: harbourTheme,
   },
   garden: {
     label: "Garden",
+    tagline: "Warm paper",
     description: "Warm organic paper & botanical green theme.",
     tokens: gardenTheme,
   },
   graphite: {
     label: "Graphite",
+    tagline: "Studio",
     description:
       "Neutral high-contrast studio theme for Infra, TeaCMS, and Telemetry.",
     tokens: graphiteTheme,
   },
   brutalist: {
     label: "Brutalist",
+    tagline: "Artbin",
     description: "Hard borders, sharp corners, and stark monochrome contrast.",
     tokens: brutalistTheme,
   },
   dial: {
     label: "Dial",
+    tagline: "Radio",
     description: "Radio-room utility aesthetic with fine desktop list rules.",
     tokens: dialTheme,
   },
   jello: {
     label: "Jello",
+    tagline: "Playful",
     description: "Playful rounded surfaces and expressive accent saturation.",
     tokens: jelloTheme,
   },
   sluggers: {
     label: "Sluggers",
+    tagline: "Ballpark",
     description: "Ballpark scorebook theme crafted for Sluggers baseball UI.",
     tokens: sluggersTheme,
   },
 } as const satisfies Record<
   string,
-  { label: string; description: string; tokens: Readonly<ThemeTokens> }
+  {
+    label: string;
+    tagline: string;
+    description: string;
+    tokens: Readonly<ThemeTokens>;
+  }
 >;
 
 export type ShowcaseThemeId = keyof typeof SHOWCASE_THEMES;

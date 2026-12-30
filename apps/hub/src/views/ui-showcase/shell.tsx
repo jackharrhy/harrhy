@@ -208,13 +208,10 @@ export function ShowcaseWorkbenchBar(
       return {
         id,
         label: meta.label,
+        tagline: meta.tagline,
         canvas: t.canvas,
-        surface: t.surface,
-        ink: t.ink,
-        muted: t.muted,
-        border: t.controlBorder,
         accent: t.accent,
-        onAccent: t.onAccent,
+        ink: t.ink,
         radius: t.controlRadius,
         fontDisplay: t.fontDisplay,
       };

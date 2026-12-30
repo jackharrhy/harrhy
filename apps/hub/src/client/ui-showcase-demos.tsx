@@ -135,11 +135,13 @@ const themeTriggerValueStyles = css({
   whiteSpace: "nowrap",
 });
 
-const themeSwatchDotsStyles = css({
-  display: "inline-flex",
-  alignItems: "center",
-  gap: "0.18rem",
+const themeSwatchChipStyles = css({
+  display: "inline-grid",
+  placeItems: "center",
+  width: "1.25rem",
+  height: "1.25rem",
   flexShrink: 0,
+  boxShadow: "inset 0 0 0 1px rgba(128, 128, 128, 0.3)",
 });
 
 const themePreviewRowStyles = css({
@@ -147,27 +149,29 @@ const themePreviewRowStyles = css({
   alignItems: "center",
   justifyContent: "space-between",
   gap: "0.75rem",
-  minWidth: "15.5rem",
-  padding: "0.35rem 0.5rem",
+  minWidth: "12.5rem",
 });
 
-const themePreviewBtnsStyles = css({
+const themePreviewLeftStyles = css({
   display: "inline-flex",
   alignItems: "center",
-  gap: "0.3rem",
-  flexShrink: 0,
+  gap: "0.5rem",
+  minWidth: 0,
+});
+
+const themeTaglineStyles = css({
+  fontSize: "0.72rem",
+  color: tokens.muted,
+  whiteSpace: "nowrap",
 });
 
 export interface ThemePickerOption {
   readonly id: string;
   readonly label: string;
+  readonly tagline: string;
   readonly canvas: string;
-  readonly surface: string;
-  readonly ink: string;
-  readonly muted: string;
-  readonly border: string;
   readonly accent: string;
-  readonly onAccent: string;
+  readonly ink: string;
   readonly radius: string;
   readonly fontDisplay: string;
 }
@@ -187,7 +191,7 @@ export const ThemePickerIsland = clientEntry(
       const selectOptions = options.map((opt) => ({
         ...opt,
         value: opt.id,
-        textValue: opt.label,
+        textValue: `${opt.label} ${opt.tagline}`,
       }));
       return (
         <div mix={themePickerWrapStyles}>
@@ -208,38 +212,42 @@ export const ThemePickerIsland = clientEntry(
             renderValue={(opt, fallback) => (
               <span mix={themeTriggerValueStyles}>
                 {opt ? (
-                  <span mix={themeSwatchDotsStyles} aria-hidden="true">
+                  <span
+                    mix={themeSwatchChipStyles}
+                    aria-hidden="true"
+                    style={`width:0.9rem;height:0.9rem;background:${opt.canvas};border-radius:${opt.radius}`}
+                  >
                     <span
-                      style={`width:0.6rem;height:0.6rem;border-radius:999px;background:${opt.canvas};border:1px solid ${opt.border}`}
-                    />
-                    <span
-                      style={`width:0.6rem;height:0.6rem;border-radius:999px;background:${opt.accent};border:1px solid ${opt.border}`}
+                      style={`width:0.42rem;height:0.42rem;border-radius:999px;background:${opt.accent}`}
                     />
                   </span>
                 ) : null}
-                <span>{opt?.label ?? fallback}</span>
+                <span
+                  style={opt ? `font-family:${opt.fontDisplay}` : undefined}
+                >
+                  {opt?.label ?? fallback}
+                </span>
               </span>
             )}
             renderOption={(opt) => (
-              <span
-                mix={themePreviewRowStyles}
-                style={`background:${opt.canvas};color:${opt.ink};border:1px solid ${opt.border};border-radius:${opt.radius};font-family:${opt.fontDisplay}`}
-              >
-                <span style="font-weight:700;font-size:0.8rem;white-space:nowrap">
-                  {opt.label}
-                </span>
-                <span mix={themePreviewBtnsStyles} aria-hidden="true">
+              <span mix={themePreviewRowStyles}>
+                <span mix={themePreviewLeftStyles}>
                   <span
-                    style={`display:inline-flex;align-items:center;padding:0.12rem 0.42rem;font-size:0.68rem;font-weight:600;background:${opt.accent};color:${opt.onAccent};border-radius:${opt.radius}`}
+                    mix={themeSwatchChipStyles}
+                    aria-hidden="true"
+                    style={`background:${opt.canvas};border-radius:${opt.radius}`}
                   >
-                    Save
+                    <span
+                      style={`width:0.5rem;height:0.5rem;border-radius:999px;background:${opt.accent}`}
+                    />
                   </span>
                   <span
-                    style={`display:inline-flex;align-items:center;padding:0.12rem 0.42rem;font-size:0.68rem;font-weight:500;background:${opt.surface};color:${opt.ink};border:1px solid ${opt.border};border-radius:${opt.radius}`}
+                    style={`font-family:${opt.fontDisplay};font-weight:700;font-size:0.84rem;white-space:nowrap`}
                   >
-                    Edit
+                    {opt.label}
                   </span>
                 </span>
+                <span mix={themeTaglineStyles}>{opt.tagline}</span>
               </span>
             )}
           />
