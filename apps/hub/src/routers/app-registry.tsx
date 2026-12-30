@@ -239,6 +239,7 @@ const authApp: HubAppModule = {
         }
 
         if (isOperator) {
+          addBrandedService("hub:sluggers", "Operator");
           addBrandedService("hub:artbin", "Operator");
           addBrandedService("infra", "Operator");
         }
