@@ -14,6 +14,7 @@ import "../archive"
 import "../cartridge"
 import "../irradiance"
 import "../material"
+import "../mesh"
 import "../lighting"
 import "../print"
 import "../props"
@@ -137,6 +138,11 @@ emit :: proc(b: ^Build,r: ^Resource,src: ^Record) -> string {
 		mrot, has_rot := source.point(d,kv3.get(d,0,"rot"))
 		msc := [3]f64{1,1,1}
 		if s, ok_s := source.point(d,kv3.get(d,0,"scale")); ok_s { msc = s }
+		// Report records are optional during live edits. Read the actual map ID.
+		phase := byte((u64(source.integer(d,"id",0)) * 0x9e3779b97f4a7c15) >> 57)
+		if source.flag(d,"solid",false) {
+			model_contacts(&b.contacts, r.model, mpos, mrot, msc)
+		}
 		for sub, sub_idx in r.model.submeshes {
 			m := material.resolve(materials(b),sub.material)
 			if m.tile == 0 { append(&b.skipped,"model material"); continue }
@@ -148,12 +154,13 @@ emit :: proc(b: ^Build,r: ^Resource,src: ^Record) -> string {
 			if !exists {
 				grp = new(Model_Inst_Group)
 				grp.tex = tex_key
+				grp.wear = m.model_wear
 				grp.vertices = sub.vertices
 				grp.indices = sub.indices
 				b.model_groups[key] = grp
 				append(&b.model_group_order, key)
 			}
-			append(&grp.placements, Model_Placement{mpos, mrot, msc, has_pos, has_rot})
+			append(&grp.placements, Model_Placement{mpos, mrot, msc, has_pos, has_rot, phase})
 		}
 		return ""
 	case "decal":
@@ -428,16 +435,48 @@ euler_to_quat :: proc(angles: [3]f64) -> [4]f32 {
 	return {f32(qx), f32(qy), f32(qz), f32(qw)}
 }
 
+// Solid props use a single local box. A drawer pull or a chair hinge
+// should not snag the player or add detail triangles to the collision tree.
+@(private)
+model_contacts :: proc(dst: ^[dynamic]byte, model: ^Model_Mesh, pos,rot,scale: mesh.Point) {
+	lo,hi: mesh.Point
+	first := true
+	for sub in model.submeshes {
+		for at:=0; at+36<=len(sub.vertices); at+=36 {
+			for k in 0..<3 {
+				x,_ := le.get_f32(sub.vertices[at+4*k:],.Little)
+				value := f64(x)*scale[k]
+				if first || value < lo[k] { lo[k] = value }
+				if first || value > hi[k] { hi[k] = value }
+			}
+			first = false
+		}
+	}
+	if first || min(hi.x-lo.x,hi.y-lo.y,hi.z-lo.z) <= 0 { return }
+	for axis in 0..<3 {
+		for sign in ([2]f64{-1,1}) {
+			n: mesh.Point
+			n[axis] = sign
+			face := props.box_face(lo,hi,n,axis)
+			for &p in face { p = pos + source.rotate(p,rot) }
+			buf: [2*48]byte
+			size := mesh.collide(buf[:],face[:],source.rotate(n,rot))
+			append(dst,..buf[:size])
+		}
+	}
+}
+
 // Emit collected static models with zero CPU vertex lighting: repeated models share one
-// local-space mesh via GPU INSTANCE_GROUP; single-use models write neutral white vertices.
+// local-space mesh via GPU INSTANCE_GROUP, with wear UVs in the colour lane.
 @(private="file")
 flush_model_instances :: proc(b: ^Build) -> string {
 	if len(b.model_group_order) == 0 { return "" }
 	extra_groups: [dynamic][]byte
 	append(&extra_groups, ..b.room.groups)
 	white := [4]byte{255, 255, 255, 255}
-	for key in b.model_group_order {
-		grp := b.model_groups[key]
+	groups, err := model_finishes(b)
+	if err != "" { return err }
+	for grp in groups {
 		nv := len(grp.vertices) / 36
 		if nv == 0 || len(grp.indices) < 3 { continue }
 		if len(grp.placements) >= 2 && nv <= world.VERTICES && len(grp.indices) <= world.INDICES {
@@ -453,12 +492,15 @@ flush_model_instances :: proc(b: ^Build) -> string {
 				for k in 0..<4 { le.put_f32(dst[12+4*k:], .Little, rot[k]) }
 				for k in 0..<3 { le.put_f32(dst[28+4*k:], .Little, scl[k]) }
 				le.put_u32(dst[40:], .Little, 0xffffffff)
+				if grp.wear { dst[43] = pl.patina }
 				le.put_u32(dst[44:], .Little, 0)
 			}
 			append(&extra_groups, rows)
 			verts := make([]byte, len(grp.vertices))
 			copy(verts, grp.vertices)
-			for vi in 0..<nv { copy(verts[36*vi+32:36*vi+36], white[:]) }
+			if !grp.wear {
+				for vi in 0..<nv { copy(verts[36*vi+32:36*vi+36], white[:]) }
+			}
 			idx_bytes := make([]byte, 4 * len(grp.indices))
 			for idx, ii in grp.indices { le.put_u32(idx_bytes[4*ii:], .Little, idx) }
 			q := batch(b, {grp.tex, archive.INSTANCE_GROUP + group_idx})
@@ -473,6 +515,10 @@ flush_model_instances :: proc(b: ^Build) -> string {
 					v := transmute([9]f32)vb
 					p := [3]f64{f64(v[0])*pl.scale.x, f64(v[1])*pl.scale.y, f64(v[2])*pl.scale.z}
 					n := [3]f64{f64(v[3]), f64(v[4]), f64(v[5])}
+					// Match the instanced Bento path for nonuniform scale.
+					for scale,axis in pl.scale {
+						if abs(scale) > 1e-6 { n[axis] /= scale }
+					}
 					if pl.has_rot {
 						p = source.rotate(p, pl.rot)
 						n = source.rotate(n, pl.rot)
@@ -484,7 +530,8 @@ flush_model_instances :: proc(b: ^Build) -> string {
 					out_v[3],out_v[4],out_v[5] = f32(n.x),f32(n.y),f32(n.z)
 					out_v[6],out_v[7] = v[6],v[7]
 					out_b := transmute([36]byte)out_v
-					copy(out_b[32:36], white[:])
+					copy(out_b[32:36], vb[32:36] if grp.wear else white[:])
+					if grp.wear { out_b[35] |= pl.patina & 0x70 }
 					copy(verts[36*vi:], out_b[:])
 				}
 				if issue := append_model(b, grp.tex, verts, grp.indices); issue != "" { return issue }

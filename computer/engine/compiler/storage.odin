@@ -93,6 +93,7 @@ State :: struct {
 	meshes: map[Key]^Page(Encoded),
 	static: map[Key][]^Page(Surface),
 	groups: ^Page(world.Instances),
+	finishes: ^Page(Model_Finishes),
 	atmosphere: ^Page(archive.Batch),
 }
 
@@ -113,6 +114,7 @@ destroy :: proc(p: ^Page(State)) {
 	release(s.catalog)
 	release(s.contact)
 	release(s.groups)
+	release(s.finishes)
 	release(s.atmosphere)
 	release(p)
 }

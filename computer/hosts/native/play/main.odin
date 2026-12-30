@@ -47,6 +47,7 @@ parse :: proc(args: []string, serve: bool) -> (o: Options, ok: bool) {
 	o.size = {1280,800}
 	o.seats = 2
 	o.serve = serve
+    cursor: [2]f32
 	for i := 0; i < len(args); i += 1 {
 		flag := args[i]
 		if serve && flag != "--quit-after" && flag != "--players" && flag != "--start-marker" && flag != "--map" { return }
@@ -81,7 +82,7 @@ parse :: proc(args: []string, serve: bool) -> (o: Options, ok: bool) {
 			append(&o.captures,{u64(tick),file})
 		case "--display": o.display = value
 		case "--cart": o.cart = value
-		case "--key-at", "--look-at", "--wheel-at", "--button-at":
+		case "--key-at", "--cursor-at", "--look-at", "--wheel-at", "--button-at":
             when_str,_,pair:=strings.partition(value,"=")
             first,_,second:=strings.partition(pair,",")
             tick,ok_tick:=strconv.parse_uint(when_str,10)
@@ -92,9 +93,13 @@ parse :: proc(args: []string, serve: bool) -> (o: Options, ok: bool) {
             if flag=="--key-at" {
                 if x<=0 || x>255 || y<0 || y>1 { return }
                 event=w.Key{code=u32(x),state=u32(y)}
+            } else if flag=="--cursor-at" {
+                pos:=[2]f32{f32(x),f32(y)}
+                event=w.Pointer{pos=pos,delta=pos-cursor}
+                cursor=pos
             } else if flag=="--button-at" {
                 if x<0 || x>0xffffffff || y<1 || y>2 { return }
-                event=w.Pointer{buttons=u32(x),kind=u32(y)}
+                event=w.Pointer{pos=cursor,buttons=u32(x),kind=u32(y)}
             } else if flag=="--wheel-at" {
                 event=w.Pointer{kind=3,wheel={f32(x),f32(y)}}
             } else { event=w.Pointer{delta={f32(x),f32(y)}} }
@@ -240,12 +245,13 @@ run :: proc(o: Options) -> string {
 		}
 		append(&mounts,w.Mount{"mnt/net/input",variable[:]})
 	}
-	display := player.Display{system=sys,size={1280,800}}
+	display := player.Display{system=sys,size=o.size}
 	defer delete(display.pack)
 	apps: [dynamic]player.App
 	defer delete(apps)
 	defer for app in apps { delete(app.inputs) }
-	if o.display != "" || o.cart != "" {
+	workspace := !o.serve && o.cart=="" && o.display=="" && o.replay=="" && o.trace==""
+	if o.display != "" || o.cart != "" || workspace {
 		images: [dynamic][]byte
 		defer delete(images)
 		append(&images,#load("../../../hosts/web/apps/adder.wasm"))
@@ -261,6 +267,9 @@ run :: proc(o: Options) -> string {
 		pack, issue := os.read_entire_file(o.display,context.allocator)
 		if issue != nil { return "cannot open display pack" }
 		display.pack = pack
+    }
+    if workspace { append(&mounts,w.Mount{"mnt/desktop",[]byte{1}}) }
+    if workspace || o.display!="" {
 		stitch := #load("../../../hosts/web/stitch.wasm")
 		display.compositor = {stitch,a.digest(stitch),nil}
 		append(&mounts,w.Mount{"mnt/display/main",[]byte{1,0,0,0}})
@@ -353,7 +362,8 @@ run :: proc(o: Options) -> string {
     }
     defer if trace != nil { os.close(trace) }
     if o.join != "" { app.link, app.step = client, game.step; app.journal_clock=true }
-	if o.display != "" { app.display = &display }
+	if o.display != "" || workspace { app.display = &display }
+    if o.join!="" { app.propose,app.canvas_ack=game.propose,game.canvas_ack }
 	adapter: p.Adapter
 	if app.host != nil { p.describe(app.host,&adapter) }
     if why := player.boot_root(app,sys,image,o.size,adapter,events=o.cart==""); why != "" { return why }
@@ -493,6 +503,7 @@ run :: proc(o: Options) -> string {
 	            "audio",audio.snapshot(&app.audio).published,"camera",app.stream.submission.has_camera)
 	if d := app.desktop; d != nil {
 		fmt.println("display",d.root.guest.tick,"visible",d.frame.visible,"faults",d.faults)
+		if d.canvas.layout.x != 0 { fmt.println("projection",d.frame.pixels.x,d.frame.pixels.y,"layout",d.canvas.layout.x,d.canvas.layout.y,"density",d.frame.dpr) }
 	}
 	if o.fail_child {
 		d := app.desktop

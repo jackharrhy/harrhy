@@ -383,15 +383,19 @@ fn upsample(surfaceDepth: [texture; 2]f32, p: Params, reduced: [texture; 2]f32, 
 fn brightSample(scene: [texture; 2]f32, sourceFilter: sampler, p: Params, uv: f32x2, exposure: f32) -> f32x3 {
     let rgb = ([sampled; 2]f32 { scene, sourceFilter }).sample(uv, std::Level { 0.0 }).xyz * exposure;
     let peak = std::max(std::max(rgb.x, rgb.y), rgb.z);
-    return std::min(rgb, grey(8.0)) * std::max(p.bloom, std::smoothstep(p.threshold, p.threshold+1.0, peak));
+    let knee = std::max(0.001, p.bloom);
+    let bright = std::smoothstep(p.threshold - knee, p.threshold + 1.0, peak);
+    return std::min(rgb, grey(8.0)) * bright;
 }
 fn halo(scene: [texture; 2]f32, sourceFilter: sampler, p: Params, uv: f32x2, size: f32x2, exposure: f32) -> f32x3 {
-    let r = std::max(1.0, size.y / 400.0) / size;
-    let sum = grey(0.0);
+    // Pair adjacent texels with linear filtering. Each axis reconstructs
+    // [1,4,6,4,1]/16 without skipping pixels, even at Retina resolutions.
+    let r = 1.2 / size;
+    let sum = brightSample(scene, sourceFilter, p, uv, exposure) * (36.0 / 256.0);
     thread for let i: i32 = 0; i < 4; i += 1 {
         let d = f32x2 { std::select((i & 1) != 0, 1.0, -1.0), std::select((i & 2) != 0, 1.0, -1.0) };
-        sum += brightSample(scene, sourceFilter, p, uv + r * d * 0.65, exposure) * 0.15;
-        sum += brightSample(scene, sourceFilter, p, uv + r * f32x2 { d.x + d.y, d.x - d.y } * 1.5, exposure) * 0.10;
+        sum += brightSample(scene, sourceFilter, p, uv + r * d, exposure) * (25.0 / 256.0);
+        sum += brightSample(scene, sourceFilter, p, uv + r * f32x2 { d.x + d.y, d.x - d.y } * 0.5, exposure) * (30.0 / 256.0);
     }
     return sum;
 }

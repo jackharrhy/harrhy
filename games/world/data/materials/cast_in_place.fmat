@@ -1,0 +1,7 @@
+// fbag format:mat version:1
+{
+    roles = ["floor", "wall", "ceiling", "prop"]
+    surface = "concrete"
+    detail = { recipe = "poured_concrete" wear = 0.47 ground_grime = 0.32 }
+    pbr = { albedo_tint = color(0.62,0.60,0.55,1) roughness = 0.83 specular = 0.32 }
+}

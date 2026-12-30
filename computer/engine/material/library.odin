@@ -15,6 +15,7 @@ Entry :: struct {
 }
 
 Finish :: struct {
+	model_wear: bool,
 	metallic: f64,
     density:f32,
     stride:[2]f32,
@@ -204,6 +205,9 @@ definition :: proc(chain: []kv3.Document, root, key: string, images, maps: ^[dyn
 		case "poured_concrete": c.recipe = 1
 		case "painted_steel": c.recipe = 2
 		case "painted_concrete": c.recipe = 3
+		case "wood_grain": c.recipe = 4
+		case "woven_cloth": c.recipe = 5
+		case "moulded_plastic": c.recipe = 6
 		case: return {},{},fmt.aprintf("%s: unknown finish recipe",key)
 		}
 	}
@@ -247,6 +251,7 @@ compile :: proc(entries: []Entry, favorites: []int, game: kv3.Document, side: in
 			append(table, c)
 			f.slot = u32(len(table^))
 		}
+		f.model_wear = c.recipe != 0 && c.detail[1] != 0
 		f.metallic = f64(c.pbr[1])/255
 	f.density=2700
         f.stride={1,1}

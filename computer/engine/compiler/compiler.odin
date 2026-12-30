@@ -96,8 +96,10 @@ Model_Sub_Key :: struct {
 Model_Placement :: struct {
 	pos, rot, scale: [3]f64,
 	has_pos, has_rot: bool,
+	patina: byte,
 }
 Model_Inst_Group :: struct {
+	wear: bool,
 	tex: u32,
 	vertices: []byte,
 	indices: []u32,

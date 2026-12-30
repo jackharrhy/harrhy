@@ -312,7 +312,11 @@ boot :: proc(s: ^Session, rt: e.Runtime, offer: Offer, bios, validator, cart: []
     code := cart[:m.code_end]
     guest_runtime := rt
     local: [1]e.Artifact
-    if s.compile_guest {
+    // A projected desktop may also be shipped in the player. Prefer its
+    // byte-matched build artifact before compiling an admitted guest locally.
+    if s.compile_guest && e.has_builtin(rt,code) {
+        s.cache_hit = true
+    } else if s.compile_guest {
         image,hit,why := compile_local(code)
         if why != "" { return why }
         s.cache_hit = hit

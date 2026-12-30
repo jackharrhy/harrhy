@@ -56,8 +56,45 @@ upload_mesh :: proc(u: ^Transfers, v: ^Room_View, m: ^Mesh, i: int, dst: []u8) -
     return err
 }
 
-// Packed print curves follow the vertices. Uploading a new image at the
-// same ID replaces the old one. Release removed slots directly.
+// Expand the single-channel baked mask once for hardware linear filtering.
+// A partial upload must finish before a draw can address the new UVs.
+upload_model_wear :: proc(u: ^Transfers, v: ^Room_View) -> bool {
+    id := resource(.Model_Wear)
+    if v.wear_sent==0 && assets.model_wear_live {
+        if len(upload_space(u))<16 || draw.release_image(u.ring,id)!=.None { return false }
+        assets.model_wear_live=false
+    }
+    if len(v.wear)==0 { return true }
+    w := v.wear_width
+    h := u32(len(v.wear))/w
+    staging := resource(.Model_Wear,1)
+    if v.wear_sent<h {
+        space := upload_space(u)
+        _,sent := draw.tail(u.ring)
+        if len(space)<=512 || sent+u.events+4>assets.commands { return false }
+        rows := min(h-v.wear_sent,u32(min(len(space)-512,cfg.TEXTURE_PACKET_BYTES))/(4*w))
+        if rows==0 { return false }
+        if !assets.model_wear_live {
+            if draw.attachment_slice(u.ring,{id,w,h,.RGBA8,1},.Array,1,0,level=0,batches=0,load=.Clear)!=.None { return false }
+            assets.model_wear_live=true
+        }
+        packet,pixels := draw.texture_packet(upload_space(u),staging,w,rows)
+        if pixels==nil { return false }
+        for code,i in v.wear[v.wear_sent*w:][:rows*w] {
+            k := i*4
+            pixels[k],pixels[k+1],pixels[k+2],pixels[k+3]=255,255,255,255
+            if code>=64 { pixels[k+int(code>>6)-1]=(code & 63)*4 }
+        }
+        if !send_image(u,packet) { return false }
+        if draw.copy_box(u.ring,{staging,0,0,0},{id,v.wear_sent<<16,0,0},{w,rows,1,0,0})!=.None { return false }
+        // The copy retains its source through the end of this transaction.
+        assets.wear_staging=true
+        v.wear_sent+=rows
+    }
+    return v.wear_sent==h
+}
+
+// Packed print curves follow the vertices. Release removed slots directly.
 upload_prints :: proc(u: ^Transfers, v: ^Room_View) -> bool {
     for assets.prints > v.prints {
         if len(upload_space(u)) < 16 { return false }
@@ -227,7 +264,7 @@ upload_geometry :: proc(u: ^Transfers, v: ^Room_View, remaining: u64, commands: 
         err := upload_mesh(u,v,m,i,space)
         if err != .None { return .Upload_Only,err }
     }
-    if !upload_prints(u,v) || pending { return wait_for_space(u.ring) }
+    if !upload_model_wear(u,v) || !upload_prints(u,v) || pending { return wait_for_space(u.ring) }
     space, sent := draw.tail(u.ring)
     if sent > u.before_upload && (remaining > u64(len(space))+8 || sent+commands > assets.commands) {
         return .Upload_Only,.None
@@ -239,6 +276,11 @@ upload_frame :: proc(h: fe.Host, r: draw.Ring, v: ^Room_View, elapsed, staging: 
     u := Transfers{host=h,ring=r}
     // The multiplayer report is sent every frame and cannot be deferred.
     _, u.before_upload = draw.tail(r)
+    if assets.wear_staging {
+        err:=draw.release_texture(r,resource(.Model_Wear,1))
+        if err!=.None { return .Upload_Only,err }
+        assets.wear_staging=false
+    }
     if assets.first {
         err := start_images(h,r)
         if err != .None { return .Upload_Only,err }

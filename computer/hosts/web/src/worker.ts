@@ -1,3 +1,4 @@
+import { Projection } from "./projection.ts";
 import type { join } from "./session.ts";
 import type { Bytes, Frame, HostEvent, Lease, Machine, Reader, Request, Response, Tick } from "./protocol.ts";
 
@@ -233,6 +234,7 @@ function openSurface(base: string, id: string) {
 let surface: ReturnType<typeof openSurface> | null = null;
 let execution: ReturnType<typeof placement> | null = null;
 
+let projection: Projection | undefined;
 let machine: Machine | null = null;
 let shared: Awaited<ReturnType<typeof join>> | null = null;
 let session = 0;
@@ -319,15 +321,24 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
         data.watchPatch && !data.invite && !data.hostedRoom && manifest.index_sha256 && new URL("game.patch", assetBase);
       const patch = patchUrl ? await fetchBytes(patchUrl) : null;
       const [bios, validator, cart, index, pack] = await Promise.all(fetches);
+      const screen = !data.manifest && data.hasWebGpu && manifest.cart_path==="game.wasm" && manifest.projection;
+      const url=import.meta.env.DEV ? "./session.ts" : "./session.js";
       if (data.invite || data.hostedRoom) {
         if (stageBParent || manifest.cart_path !== "game.wasm") throw Error("Expected the game client");
         // Session imports await their Wasm codec. Register the worker handler
         // synchronously so a newly spawned pane never drops its power message.
-        const url=import.meta.env.DEV ? "./session.ts" : "./session.js";
         const {join}:typeof import("./session.ts")=await import(/* @vite-ignore */ url);
         shared = await join(data.invite || "", manifest.release_sha256 ?? manifest.cart_sha256, data.hostedRoom, data.reservation);
         manifest.options_kv3 = shared.options;
         if (shared.room) manifest.start_map = shared.room;
+      }
+      projection=undefined;
+      if (screen) {
+        if (screen.cart_path!=="stitch.wasm") throw Error("Invalid desktop cartridge");
+        const {sessionCore}:typeof import("./session.ts")=await import(/* @vite-ignore */ url);
+        const {gpuFeatures,textureEdge,storageBytes,deviceProfile}=data;
+        projection=new Projection(shared?.core ?? sessionCore(), shared, screen, bios, validator,
+          {gpuFeatures,textureEdge,storageBytes,deviceProfile},()=>fetchBytes(new URL("stitch.wasm",assetBase)));
       }
       // The main thread owns origin storage. A game, joined session or a
       // remote execution grant never restores a private desktop record.
@@ -352,7 +363,8 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
         dispH: data.dispH,
         stageBParent,
         catalogCount: apps.length,
-        grantedAuthority: shared ? 8 | 4 : data.grantedAuthority,
+        workstation: !!projection,
+        grantedAuthority: shared || projection ? 8 | 4 : data.grantedAuthority,
         initialThemeBytes: data.initialThemeBytes ?? undefined,
       });
 
@@ -477,10 +489,12 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           if (checkpoint) savedControls=controls;
           nextCheckpoint=performance.now()+500;
         }
+        const projected = await projection?.step(res);
         const transfers = collectTransfers(res);
+        if (projected) transfers.push(...collectTransfers(projected.frame));
         reply(
           {
-            frame: res,
+            frame: res, projected,
             checkpoint,
             controls,
             replaying: shared?.replaying ?? false,
@@ -525,6 +539,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           }
         }
       }
+      projection?.route(data.tick);
       if (execution?.remote) data.tick.scanout = await execution.scanout(data.tick);
       if (surface) data.tick.scanout = surface.poll(data.tick.events || []);
       if (shared) {

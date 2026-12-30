@@ -132,17 +132,22 @@ read_room :: proc(h: fe.Host, index: u32, bank: ^Room_Bank) -> []u8 {
 install_world :: proc(image: ^Room_Image, bank: ^Room_Bank, revising: bool) {
     sky_radiance, room_grade = image.sun, (image.flags>>16)&255
     session.panel, session.panel_w = vec_at(image.header,4), float_at(image.header,16)
+    session.panel_h = session.panel_w / 1.6 // Legacy panel records contain only a width.
     session.sky_only = image.flags>>31 != 0
     starts = image.markers
     stage := &pool.views[1-pool.live]
     lights := image.lighting
     relit := !revising || string(mem.slice_to_bytes(live_room.lighting)) != string(mem.slice_to_bytes(lights))
     next := Room_View{
+        wear=image.wear, wear_width=image.wear_width,
         lighting=lights,
         actors=bank.actors[:len(image.records)], wires=bank.wires[:image.links],
         meshes=image.meshes, dirty=stage.dirty[:image.slots], sweeps=stage.sweeps,
         land=image.land[:image.fields], palette=image.palette, prints=image.prints,
         instance_bytes=(image.draws-image.slots)*INSTANCE_BYTES,
+    }
+    if revising && next.wear_width==live_room.wear_width && string(next.wear)==string(live_room.wear) {
+        next.wear_sent=live_room.wear_sent
     }
     pages: []Span
     if bank.document { pages = preview.contact_pages[:] }

@@ -33,6 +33,66 @@ fn projectionWeights(n: f32x3) -> f32x3 {
     let axes = (n*n)*(n*n);
     return axes / std::max(std::dot(axes,grey(1)),0.0001);
 }
+// Material-space coordinates in metres. Fade the fine weave and growth
+// rings as the pixel footprint approaches one period.
+fn stockField(uv: f32x2, footprint: f32, stock: f32, wear: f32, stroke: f32x2, features: FinishGeometry) -> FinishField {
+    thread if stock < 3.5 {
+        let field = finishField(uv, footprint, stock, wear, stroke, features);
+        thread if stock == 2.0 {
+            // Fine directional scuffs in enamel affect reflected light before
+            // the pigment wears through to the metal below.
+            let marks = grainNoise(f32x2 {uv.x*11.0,(uv.y+0.14*uv.x)*410.0});
+            let mask = std::smoothstep(0.48,0.84,grainNoise(uv*9.0));
+            let scuff = wear * mask * std::smoothstep(0.62,0.95,marks) * (1.0-std::smoothstep(0.001,0.005,footprint));
+            return {field.gain+scuff*0.34,field.rough-0.26*scuff,field.exposure,field.slope};
+        }
+        return field;
+    }
+    let cloud = grainNoise(uv * 5.8) - 0.5;
+    let pores = grainNoise(uv * 86.0) - 0.5;
+    let fine = 1.0 - std::smoothstep(0.001,0.006,footprint);
+    let medium = 1.0 - std::smoothstep(0.005,0.032,footprint);
+    thread if stock < 4.5 {
+        // Slice through nested growth rings just off axis. A shallow cut
+        // opens out into cathedral grain, with finer pores along the cut.
+        let board = uv.y*4.5 + 0.5;
+        let seed = grainHash(f32x2 {std::floor(board),13.7});
+        let cut = uv.x+seed*9.31;
+        let bend = grainNoise(f32x2 {cut*2.7,seed*4.1})-0.5;
+        let offset = (std::fract(board)-0.5)*0.22222 + 0.12*(seed-0.5);
+        let branch = f32x2 {(std::fract(cut*0.48)-0.5)*1.04,offset-0.045};
+        let knot = std::length(branch);
+        let swell = 1.0-std::smoothstep(0.0,0.092,knot);
+        let across = offset + 0.046*bend + 0.005*cloud + branch.y*swell*1.28;
+        let depth = 0.06 + 0.053*grainNoise(f32x2 {cut*1.55,seed*6.1}) + 0.014*uv.x;
+        let radial = std::length(f32x2 {across,depth});
+        let ring = radial*106.0 + grainNoise(f32x2 {radial*43.0,cut*0.83})*1.7 + swell*1.4;
+        let latewood = std::smoothstep(0.49,0.99,std::sin(ring*6.283185));
+        let bands = grainNoise(f32x2 {uv.x*2.5,radial*54.0}) - 0.5;
+        let fibres = grainNoise(f32x2 {uv.x*35.0,across*740.0}) - 0.5;
+        let heart = 1.0-std::smoothstep(0.003,0.022,knot);
+        let streak = (seed-0.5)*0.18 + medium*(bands*0.32-0.46*heart) + fine*(fibres*0.48-(latewood-0.32)*0.25);
+        let rub = wear * std::smoothstep(-0.1,0.47,cloud + pores*medium*0.38);
+        return {1.0 + streak + cloud*0.18 + rub*0.13, -0.11*streak - 0.09*rub, 0.0,
+                f32x2 {pores*medium*0.024, streak*0.12}};
+    }
+    thread if stock > 5.5 {
+        let stipple = (grainNoise(uv*510.0)-0.5)*fine;
+        let polish = wear * std::smoothstep(-0.2,0.42,cloud+pores*medium*0.15);
+        return {1.0+stipple*0.20+pores*medium*0.08-polish*0.13,
+                stipple*0.16-polish*0.23,0.0,f32x2 {stipple,pores*fine}*0.062};
+    }
+    let threadPhase = uv * 1850.0 + cloud * 1.8;
+    let warp = std::sin(threadPhase.x);
+    let weft = std::sin(threadPhase.y);
+    let resolved = 1.0-std::smoothstep(0.0007,0.0024,footprint);
+    let yarn = (warp * weft + 0.35 * (warp+weft)) * resolved;
+    let nap = grainNoise(uv * 290.0)-0.5;
+    let fade = wear * std::smoothstep(-0.2,0.45,cloud+pores*0.32*medium);
+    return {0.92 + 0.22*fade + 0.33*yarn + 0.49*nap*fine + 0.24*pores*medium + 0.12*cloud,
+            0.06*pores*medium-0.1*fade,0.0,f32x2 {warp+nap,weft-nap} * (0.13*resolved)};
+}
+
 struct Coat_Surface {
     color: f32x3,
     diffuseEmitted: f32x3,
@@ -56,7 +116,7 @@ fn coatSurfaceUV(atlas: [texture; 2]f32, t: [sampled; 2]f32, f: Data, n: f32x3, 
     let row = std::floor(tint.w*255.0+0.5);
     let pigment = linear(tint.xyz);
     let wear = detail.y;
-    thread if (flags & 7) == 4 && row > 0.5 && row < 4.5 && live.stock > 0.5 && live.stock < 4.0 {
+    thread if (flags & 7) == 4 && row > 0.5 && row < 3.5 && live.stock > 0.5 && live.stock < 4.0 {
         pigment = linear(live.pigment);
         row = live.stock;
         wear = live.wear;
@@ -83,9 +143,9 @@ fn coatSurfaceUV(atlas: [texture; 2]f32, t: [sampled; 2]f32, f: Data, n: f32x3, 
     let normal = n;
     let rough = pbr.x;
     let metal = pbr.y;
-    thread if (flags & 7) == 4 && row > 0.5 && row < 4.5 && live.stock < 4.0 {
+    thread if (flags & 7) == 4 && row > 0.5 && row < 6.5 && live.stock < 4.0 {
         // Blend in world space across the entire liner, including the crown.
-        // Single finishField call site inside a 3-axis loop keeps compiled WGSL compact.
+        // Single stockField call site inside a 3-axis loop keeps compiled WGSL compact.
         let slope = grey(0);
         let channels = grey(0);
         let wSum = 0.0;
@@ -93,7 +153,7 @@ fn coatSurfaceUV(atlas: [texture; 2]f32, t: [sampled; 2]f32, f: Data, n: f32x3, 
             let wa = axis == 0 ? w.x : (axis == 1 ? w.y : w.z);
             thread if wa > 0.02 {
                 let puv = axis == 0 ? uv.zy : (axis == 1 ? uv.xz : uv.xy);
-                let fa = finishField(puv,pixelWorld*scale,row,wear,stroke,features);
+                let fa = stockField(puv,pixelWorld*scale,row,wear,stroke,features);
                 channels += wa*f32x3 {fa.gain,fa.rough,fa.exposure};
                 let s = axis == 0 ? f32x3 {0,fa.slope.y,fa.slope.x}
                       : (axis == 1 ? f32x3 {fa.slope.x,0,fa.slope.y}
@@ -107,7 +167,7 @@ fn coatSurfaceUV(atlas: [texture; 2]f32, t: [sampled; 2]f32, f: Data, n: f32x3, 
         slope *= invW;
         normal = std::normalize(n+slope-n*std::dot(n,slope));
         albedo = grey(channels.x);
-        thread if row > 2.5 {
+        thread if row > 2.5 && row < 3.5 {
             pigment = blend(pigment,linear(f32x3 {0.52,0.49,0.44}),channels.z);
         } else {
             metal = std::mix(metal,0.92,channels.z);

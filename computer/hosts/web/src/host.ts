@@ -1472,7 +1472,7 @@ function createBrowserGlobeNet(onSnapshot: (bytes: Bytes) => void) {
 
 async function start() {
   updateCanvasSize(false);
-  let gpu = null,
+  let gpu: Awaited<ReturnType<typeof gpuDisplay>> | null = null,
     rootFields: FieldPrograms | undefined;
   try {
     gpu = await initWebGpuDisplay();
@@ -1480,6 +1480,17 @@ async function start() {
     console.warn("WebGPU init failed, using bounded Canvas2D fallback:", err);
   }
   const display = gpu ?? initCanvas2dFallback();
+  let projected: ReturnType<Awaited<ReturnType<typeof gpuDisplay>>["createChildTarget"]> | undefined;
+  // Games and the standalone pane catalog are mutually exclusive roots.
+  // Bind the projected desktop to the first declared game image input.
+  const screen = 1;
+  function detachScreen() {
+    if (!projected) return;
+    gpu?.unbindImportedSurface(screen);
+    projected.destroy();
+    projected=undefined;
+  }
+  window.addEventListener("pagehide",detachScreen,{once:true});
   if (gpu) updateCanvasSize(false);
 
   let accMs = 0;
@@ -2896,6 +2907,24 @@ async function start() {
         await linking;
         if (stopped || data.revocationSeq >>> 0 !== revocationSeq) return;
       }
+      if (data.frame.displayFocus !== null) roomVoice?.focusDesktop(data.frame.displayFocus > 0);
+      if (data.projected===null) detachScreen();
+      if (gpu && data.projected) {
+        const {frame,programs}=data.projected;
+        if (programs) {
+          detachScreen();
+          projected=gpu.createChildTarget();
+          if (programs.length) await projected.installPrograms(programs);
+          if (stopped || data.revocationSeq >>> 0 !== revocationSeq) return;
+        }
+        if (!projected || !projected.prepare(frame.surfaceCreates)) {
+          quarantine("Cannot allocate projected Stitch display");
+          return;
+        }
+        const { w,h,dpr }=data.projected;
+        const surface=projected.drawFrame(frame,w,h,dpr);
+        if (surface) gpu.bindImportedSurface(screen,surface);
+      }
       inFlight = false;
       if (data.frame.closeRequested) {
         for (const s of slots) closeSlot(s.port, false, false);
@@ -2913,7 +2942,7 @@ async function start() {
       display.drawFrame(data.frame, {
         onDownload: downloadTo(worker, data),
         clearRgba8: activeClearRgba8(),
-        benchHandles: [],
+        benchHandles: projected ? [screen] : [],
       });
       publish?.();
       applyStageBOutputs(data.frame);

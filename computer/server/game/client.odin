@@ -23,6 +23,8 @@ Client :: struct {
 	seats, revision, spawn_seed, marker: u32,
 	confirmed: u64,
     studio_reply:u64, // Local request ticket, retained through catch-up and grouped replies.
+    tickets:[dynamic]Canvas_Ticket,
+    ack:Canvas_Ticket,
     peak,skipped,predicted:u64,
     forecast:controls.Forecast,
     presence, names: []byte,
@@ -109,6 +111,7 @@ join :: proc(c: ^Client, invite: string, pin: n.Digest, announce:=true) -> strin
 leave :: proc(c: ^Client) {
 	q.close(&c.socket)
     for field in c.payloads { delete(field) }
+    delete(c.tickets)
     delete(c.payloads)
     delete(c.names)
     delete(c.presence)
@@ -249,6 +252,11 @@ step :: proc(data:rawptr,guest:^w.Session,input:w.Input,cost:u64)->([]byte,strin
     state,found:=w.world_event(tx,n.STATE_TAG)
     if !found { return nil,"missing world event" }
     if issue=confirm_tick(c,reply,state); issue!="" { return nil,issue }
+    if c.studio_reply==next && len(c.tickets)>0 {
+        c.ack=c.tickets[0]
+        ordered_remove(&c.tickets,0)
+        c.studio_reply=0
+    }
     if !replay {
         if !n.journal_pending(&c.journal) && c.accepted.tick!=next+1 {
             if _,err:=drive(c,next+1,false,true); err!="" {return nil,err}

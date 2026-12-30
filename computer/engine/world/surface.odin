@@ -198,7 +198,7 @@ surface :: proc(d: kv3.Document, cells: []f64, resolver: material.Resolver, scen
 		for poly in faces {
 			at += mesh.collide(out.contacts[at:],poly.face.points,poly.face.normal)
 		}
-		bake_charts(&out,faces[:],plan[:],eye,has_eye,step,scene,prior,dispatch)
+		bake_charts(&out,faces[:],plan[:],eye,has_eye,solid.smooth_limit(d),step,scene,prior,dispatch)
 		return
 	}
 	for &poly in faces {
@@ -386,9 +386,41 @@ exposed :: proc(f: mesh.Face, faces: []Polygon) -> [][]mesh.Point {
 	return parts
 }
 
+// Closed subtraction cells include internal caps. Only faces left after
+// clipping share a shading normal. Use the same skin for light and geometry.
+@(private)
+smooth_charts :: proc(charts: []Chart, limit: f64) {
+	if limit > 1 || len(charts)<2 { return }
+	words := 7
+	for c in charts { for p in c.polygons { words += 5+3*len(p) } }
+	data := make([]f64,words)
+	defer delete(data)
+	data[0] = f64(words)
+	at := 7
+	for c in charts {
+		for p in c.polygons {
+			data[at] = f64(5+3*len(p))
+			for x,k in c.face.normal { data[at+1+k]=x }
+			at += 5
+			at += copy(data[at:],slice.reinterpret([]f64,p))
+		}
+	}
+	work := make([]f64,3*words)
+	count := csg.smooth(data,limit,work)
+	assert(count>=0)
+	normals := slice.reinterpret([]mesh.Point,work[:count])
+	for &c in charts {
+		for p,i in c.polygons {
+			c.sources[i].points = p
+			c.sources[i].corners = normals[:len(p)]
+			normals = normals[len(p):]
+		}
+	}
+}
+
 @(private)
 bake_charts :: proc(out: ^Surface, faces: []Polygon, plan: []Allocation, eye: mesh.Point, enclosed: bool,
-                    step: f64, scene: ^lighting.Scene, prior: Shading, dispatch: Dispatch) {
+                    limit,step: f64, scene: ^lighting.Scene, prior: Shading, dispatch: Dispatch) {
 	charts: [dynamic]Chart
 	for poly in faces {
 		f,tile := poly.face,plan[poly.slot].tile
@@ -408,6 +440,7 @@ bake_charts :: proc(out: ^Surface, faces: []Polygon, plan: []Allocation, eye: me
 		append(&charts[j].polygons,..parts)
 		for _ in parts { append(&charts[j].sources,f) }
 	}
+	smooth_charts(charts[:],limit)
 	out.sections = make([]Section,len(charts))
 	total := 0
 	for &s,i in out.sections {

@@ -9,14 +9,19 @@ FE_PTR_KIND_UP :: 2
 FE_PTR_KIND_WHEEL :: 3
 FE_PTR_KIND_LEAVE :: 4
 
+// A projected desktop may have no child app catalog. Discard the standalone
+// demo panes before fitting or publishing any shared canvas coordinates.
+enter_hosted :: proc() {
+    if stage_b { return }
+    stage_b, boot_spawned = true, false
+    for &w in wins { w={} }
+    if !have_restored_layout { init_order() }
+}
+
 accept_app :: proc(row: []u8, u: [6]u32) {
     i := u[0]
     if i >= len(catalog) { return }
-    if !stage_b {
-        stage_b, boot_spawned = true, false
-        for &w in wins { w={} }
-        if !have_restored_layout { init_order() }
-    }
+    enter_hosted()
     app := &catalog[i]
     app.app_idx, app.category, app.def_w, app.def_h, app.flags = i, u[2], u[3], u[4], u[5]
     // Catalog payloads have 32 bytes for a title and 16 for an id.

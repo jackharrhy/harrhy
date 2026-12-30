@@ -1,0 +1,23 @@
+// fbag format:def version:1
+{
+ id = "transfer"
+ display_name = "Transfer surround"
+ layout = "room"
+ params = {
+    width = { type = "float" default = 1.9 }
+    height = { type = "float" default = 3 }
+ }
+ script = """
+(defn build [p]
+  (def w (* 0.5 (p :width)))
+  (def h (p :height))
+  (def a (+ w 0.14))
+  (each s [-1 1]
+    (def x (* w s))
+    (def out (* a s))
+    (g/box [(min x out) 0 -0.7] [(max x out) h 0.05]
+      {:name (string "jamb" s) :mat "enamel"}))
+  (g/box [(- a) h -0.7] [a (+ h 0.18) 0.05] {:name "head" :mat "enamel"})
+  (g/box [(- w) 0 -0.74] [w h -0.7] {:name "back" :mat "ink"}))
+"""
+}

@@ -220,5 +220,10 @@ export function earshot(
     controls.remove();
   };
   window.addEventListener("pagehide", stop, { once: true });
-  return { update, stop, get editor() { return me.editor; } };
+  function focusDesktop(active: boolean) {
+    if (controls.classList.contains("at-desktop") === active) return;
+    if (active) people.open = false;
+    controls.classList.toggle("at-desktop", active);
+  }
+  return { update, stop, focusDesktop, get editor() { return me.editor; } };
 }

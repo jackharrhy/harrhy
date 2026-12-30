@@ -1,0 +1,7 @@
+// fbag format:mat version:1
+{
+    roles = ["prop"]
+    surface = "metal"
+    detail = { recipe = "painted_steel" wear = 0.41 uv_scale = 1.4 }
+    pbr = { albedo_tint = color(0.72,0.74,0.72,1) roughness = 0.74 specular = 0.32 metallic = 0.04 }
+}

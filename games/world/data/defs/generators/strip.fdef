@@ -1,0 +1,24 @@
+// fbag format:def version:1
+{
+ id = "strip"
+ display_name = "Twin task light"
+ layout = "room"
+ params = { bracket = { type = "bool" default = false } }
+ script = """
+(defn build [p]
+  (g/socket "fixture" {:pos [0 0.04 0]})
+  (g/socket "reflector" {:pos [0 -0.094 0]})
+  (g/socket "light" {:pos [0 -0.11 0]})
+  (g/box [-0.84 0.04 -0.15] [0.84 0.15 0.15] {:name "tray" :mat "chalk"})
+  (each s [-1 1]
+    (def a (* s 0.54))
+    (if (p :bracket)
+      (do
+        (g/box [(- a 0.03) 0.15 -0.08] [(+ a 0.03) 0.21 0.75]
+          {:name (string "arm" s) :mat "enamel"})
+        (g/box [(- a 0.075) -0.07 0.66] [(+ a 0.075) 0.27 0.75]
+          {:name (string "foot" s) :mat "enamel"}))
+      (g/box [(- a 0.03) 0.15 -0.05] [(+ a 0.03) 0.35 0.05]
+        {:name (string "mount" s) :mat "enamel"}))))
+"""
+}

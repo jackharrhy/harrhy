@@ -1,0 +1,7 @@
+// fbag format:mat version:1
+{
+    roles = ["prop"]
+    surface = "fabric"
+    detail = { recipe = "woven_cloth" wear = 0.78 uv_scale = 1.0 }
+    pbr = { albedo_tint = color(0.24,0.50,0.46,1) roughness = 0.93 specular = 0.2 metallic = 0 }
+}

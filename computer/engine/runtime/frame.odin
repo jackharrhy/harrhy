@@ -10,6 +10,7 @@ import fe "computer:posix"
 Session :: struct {
     keys: [256]u8,
     panel: Vec,
+    pixel_ratio, texture_edge, panel_h: f32,
     width, height, heading, pitch, zoom_target, panel_w: f32,
     noclip, spectating, looking, using_screen, sky_only, editing: b32,
     display: draw.Image_Input,
@@ -174,18 +175,12 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
     changed = false
     if replication.switch_view != nil { replication.switch_view() }
     defer if replication.switch_view != nil { replication.switch_view() }
-    if !workspace_view(r,v.actors) { return .Overflow }
-    // Borrow the screen projection for this local render only. The shared
-    // clock and other seats keep running while a composer is at the desk.
-    prior_panel,prior_width,prior_focus:=session.panel,session.panel_w,session.using_screen
-    defer { session.panel,session.panel_w,session.using_screen=prior_panel,prior_width,prior_focus }
-    if workspace.focus!=0 {
-        for ref in v.actors {
-            a:=actor_at(ref)
-            if a.id==workspace.focus {
-                session.panel,session.panel_w,session.using_screen=screen_center(a),a.hi.x-a.lo.x,true
-            }
-        }
+    screen := workspace_screen(v.actors)
+    prior_panel,prior_width,prior_height,prior_focus:=session.panel,session.panel_w,session.panel_h,session.using_screen
+    defer { session.panel,session.panel_w,session.panel_h,session.using_screen=prior_panel,prior_width,prior_height,prior_focus }
+    if screen!=nil && workspace.focus==screen.id {
+        span:=screen.hi-screen.lo
+        session.panel,session.panel_w,session.panel_h,session.using_screen=screen_center(screen),span.x,span.y,true
     }
     typing := bool(drawer.open) || bool(review.composing) || bool(inspector.open) || bool(board_io.focused) || bool(session.using_screen)
     if draw.ui(r,.Text_Input,f32(int(typing))) != .None { return .Overflow }
@@ -219,6 +214,7 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
         drawer.dirty = true
     }
     cam, fraction := camera_pose(v)
+    if !workspace_view(r,screen,&cam,fraction) { return .Overflow }
     ensure_material_fallbacks(r) or_return
     upload_coat(r,v) or_return
     if show_acoustics {

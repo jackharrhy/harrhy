@@ -45,7 +45,6 @@ Scene_Light_State :: struct {
 
 scene_lights: Scene_Light_State
 
-@(private="file")
 scene_camera_basis :: proc(cam: ^draw.Camera) -> (right, up, fwd: Vec) {
     q := linalg.quaternion_from_euler_angles_f32(cam.yaw, cam.pitch, cam.roll, .YXZ)
     right = linalg.quaternion_mul_vector3(q, Vec{1, 0, 0})

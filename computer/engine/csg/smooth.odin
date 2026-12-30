@@ -2,6 +2,7 @@ package csg
 
 import la "core:math/linalg"
 import "core:slice"
+import "core:math"
 
 // Round to render precision before matching corners at 0.1 mm.
 @(private)
@@ -42,14 +43,12 @@ smooth :: proc(cells: []f64, limit: f64, work: []f64) -> int {
 				slot := bucket(key(v),size)
 				links[k], links[k+1], links[k+2] = heads[slot], f64(j), 0
 				heads[slot] = f64(k)
-				if index < 2 { continue }
-				// Only the original fan contributes area. Light samples
-				// inserted later must never change a crease.
-				weight := la.length(la.cross(p[index-1]-p[0],v-p[0]))
-				if weight > EPS {
-					links[j+7] += weight
-					links[k-1] += weight
-					links[k+2] += weight
+				// Weight the actual corner. Splitting a planar face into
+				// fragments must not give it extra influence at a seam.
+				u := p[(index+len(p)-1)%len(p)]-v
+				w := p[(index+1)%len(p)]-v
+				if la.dot(u,u)>EPS*EPS && la.dot(w,w)>EPS*EPS {
+					links[k+2] = math.atan2(la.length(la.cross(u,w)),la.dot(u,w))
 				}
 			}
 		}

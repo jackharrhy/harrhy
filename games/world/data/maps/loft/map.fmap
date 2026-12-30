@@ -12,8 +12,8 @@
         { id = 7 kind = "box" mat = "chalk" finishes = ["chalk","jade","ink"] min = vec3(5,0,-5.3) max = vec3(5.3,6,5.3) }
         { id = 8 kind = "box" mat = "ink" finishes = ["chalk","jade","ink"] min = vec3(-5.3,6,-5.3) max = vec3(5.3,6.3,5.3) }
         { id = 9 kind = "box" mat = "lamp" min = vec3(-4.9,4,-3) max = vec3(-4.8,4.5,3) }
-        { id = 10 kind = "light" position = vec3(-3,3.8,0) color = color(1,0.83,0.6,1) energy = 11 range = 16 }
-        { id = 11 kind = "light" position = vec3(3,2,2) color = color(0.6,0.75,1,1) energy = 6 range = 12 }
+        { id = 10 kind = "light" pos = vec3(-3,3.8,0) color = color(1,0.83,0.6,1) energy = 11 range = 16 }
+        { id = 11 kind = "light" pos = vec3(3,2,2) color = color(0.6,0.75,1,1) energy = 6 range = 12 }
         { id = 12 kind = "portal" dir = "+z" min = vec3(-2.1,0,-4.95) max = vec3(2.1,3,-4.4) target_map = "workshop" target_mode = "sandbox" color = color(0.14,0.76,0.75,1) label = "WORKSHOP" }
     ]
 }

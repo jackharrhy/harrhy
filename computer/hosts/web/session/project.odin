@@ -1,0 +1,64 @@
+package session
+
+import "base:runtime"
+import "../../../core/projection"
+import "../../../sdk/odin/canvas"
+import controls "../../../server/game/controls"
+
+display: projection.View
+transfer: [dynamic]byte
+
+@(export)
+view_tag :: proc "c" () -> u32 { return canvas.VIEW }
+
+@(export)
+view_data :: proc "c" (size:int) -> uintptr {
+    context=runtime.default_context()
+    context.allocator=runtime.default_wasm_allocator()
+    if size<=0 || resize(&transfer,size)!=nil {return 0}
+    return uintptr(raw_data(transfer))
+}
+
+@(export)
+view_receive :: proc "c" (board:u32) -> int {
+    context=runtime.default_context()
+    context.allocator=runtime.default_wasm_allocator()
+    if board==0 {
+        delete(display.image)
+        display={}
+        return 0
+    }
+    if !projection.receive(&display,board,transfer[:]) {return -1}
+    return len(display.image)
+}
+
+@(export)
+view_width :: proc "c" () -> u32 {return display.layout.x}
+@(export)
+view_height :: proc "c" () -> u32 {return display.layout.y}
+@(export)
+view_density :: proc "c" () -> u32 {return display.density}
+
+@(export)
+view_image :: proc "c" () -> uintptr {return uintptr(raw_data(display.image))}
+
+// Return the validated payload length. The host retains the bytes until
+// this intent reaches the head of the ordinary room input queue.
+@(export)
+view_propose :: proc "c" (id,board:u32) -> int {
+    context=runtime.default_context()
+    context.allocator=runtime.default_wasm_allocator()
+    if state.guest || board!=display.board || (id!=canvas.PROPOSE && id!=canvas.WRITE) {return 0}
+    _,body,ok:=projection.proposal(id,board,transfer[:])
+    if !ok {return -1}
+    append(&play.pending,{kind=.Input,player=play.seat,action=controls.STUDIO_ACTION,argument=u32(len(body))})
+    return len(body)
+}
+
+@(export)
+view_sending :: proc "c" () -> bool {
+    return play.inflight.kind==.Input && play.inflight.action==controls.STUDIO_ACTION
+}
+
+@(export)
+view_receipt :: proc "c" () -> u64 {return play.accepted.tick}

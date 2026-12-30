@@ -5,5 +5,5 @@
     boards = []
     sources = ["entry.odin"]
     physics = true
-    favorites = ["chalk", "ink", "ochre", "jade", "lamp"]
+    favorites = ["cast_in_place", "painted_concrete", "enamel", "chalk", "ink", "ochre", "jade", "lamp"]
 }

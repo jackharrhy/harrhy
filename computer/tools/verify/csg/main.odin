@@ -50,14 +50,16 @@ digest :: proc() -> u64 {
     return h
 }
 
+TEST_BENCH :: 0
+
 check :: proc() {
     c := &sim.cutters
     // Resource bindings are assigned by the renderer after the baked mesh
     // snapshot. A live cut must not replace unrelated bindings with stale IDs.
-    bench := &sim.live_room.meshes[sim.cut_brushes[6].mesh]
+    bench := &sim.live_room.meshes[sim.cut_brushes[TEST_BENCH].mesh]
     assert(sim.mapped(bench))
     id := sim.word_at(bench.packet)
-    neighbor := &sim.live_room.meshes[sim.cut_brushes[0].mesh]
+    neighbor := &sim.live_room.meshes[sim.cut_brushes[1].mesh]
     neighbor.rad_id = 123
     a := digest()
     assert(abs(depth(0) - 0.6) < 1e-5 && abs(depth(0.75) - 0.88) < 1e-5)
@@ -120,7 +122,7 @@ main :: proc() {
         for d in sim.live_room.dirty { dirty += int(d != 0) }
         assert(dirty == 1)
         m := sim.retained
-        part := &m.banks[m.live].parts[6]
+        part := &m.banks[m.live].parts[TEST_BENCH]
         assert(part.active && len(part.contacts) > 0)
         compile, smooth, emit: time.Duration
         inputs, cuts, outputs, shifted := 0, 0, 0, 0
@@ -128,7 +130,7 @@ main :: proc() {
             assert(c.compiled == compiled+1)
             // Isolate phase timings by repeating the just-published work using
             // the same inputs. Never charge instrumentation to the actual edit.
-            brush := &sim.cut_brushes[6]
+            brush := &sim.cut_brushes[TEST_BENCH]
             work := m.workspace
             inputs, cuts, shifted = count(brush.cells), count(m.shifted[:]), size_of(m.shifted)
             start = time.tick_now()

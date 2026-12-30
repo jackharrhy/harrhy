@@ -51,12 +51,12 @@ function launch(args, project = root, stderr = "inherit") {
 }
 try {
   cpSync(resolve("../games/world"), root, { recursive: true });
-  // A subtractive pocket in the workbench. Move it while a paint layer is live.
+  // A subtractive pocket in the screen plinth. Move it while a paint layer is live.
   const original = read(map).replace(
     /brushes\s*=\s*\[/,
     (m) =>
       m +
-      '\n        { id = 203 kind = "box" csg = "sub" mat = "csg_sub" min = vec3(-0.38,0.6,-1) max = vec3(0.38,1.1,-0.3) }',
+      '\n        { id = 203 kind = "box" csg = "sub" mat = "csg_sub" min = vec3(-0.38,0.45,-6.25) max = vec3(0.38,0.78,-5.55) }',
   );
   writeFileSync(map, original);
   const viewerRoot = resolve(tmp, "viewer");
@@ -169,7 +169,11 @@ try {
     "Move, stale edit rejection, undo, redo and cross-client save passed",
   );
   // Same typed rows as Stitch. Mix two colours with an artist-painted mask.
-  const key = Buffer.from("ink").reduce(
+  const [, material, choices] = original.match(
+    /id = 3 kind = "box" mat = "([^"]+)" finishes = (\[[^\]]+\])/,
+  );
+  const finishes = JSON.parse(choices);
+  const key = Buffer.from(material).reduce(
     (h, c) => Math.imul(h ^ c, 16777619) >>> 0,
     2166136261,
   );
@@ -205,7 +209,11 @@ try {
   console.log("Shared finish applied");
   await send(1, 12, 0, 285);
   await send(1, 11, 65536 + 264);
-  await send(1, 13, 3, 0xffffffff);
+  // Scroll from the current floor finish to the first paint tool.
+  assert(finishes.includes(material));
+  for (const _ of finishes.slice(finishes.indexOf(material))) {
+    await send(1, 13, 3, 0xffffffff);
+  }
   await send(1, 11, 264);
   await send(1, 13, 1, 1);
   await send(1, 12, 64);

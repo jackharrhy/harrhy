@@ -110,19 +110,13 @@ manifest :: proc(b: ^Build, p: ^Project, game: project.Manifest) -> string {
         if f == "terrain.mesh.bento" {
             data = transmute([]byte)strings.concatenate({normals,"\n",string(data)})
         }
-        if f == "receiver.mesh.bento" {
+        if f == "receiver.mesh.bento" || f == "material.mesh.bento" {
             surface :: #load("../../core/shaders/surface.bento",string)
             lighting :: #load("../../core/shaders/lighting.bento",string)
             finish :: #load("../../core/shaders/finish.bento",string)
             coat :: #load("../../core/shaders/coat.bento",string)
             common := load(b,.Shared,"fog.bento").data
             data = transmute([]byte)strings.concatenate({string(common),"\n",surface,"\n",normals,"\n",lighting,"\n",finish,"\n",coat,"\n",string(data)})
-        }
-        if f == "material.mesh.bento" {
-            common :: #load("../../core/shaders/surface.bento",string)
-            lighting :: #load("../../core/shaders/lighting.bento",string)
-            atmo := load(b,.Shared,"fog.bento").data
-            data = transmute([]byte)strings.concatenate({string(atmo),"\n",common,"\n",normals,"\n",lighting,"\n",string(data)})
         }
         if f == "shadow_cast.mesh.bento" || f == "capture.mesh.bento" {
             common :: #load("../../core/shaders/surface.bento",string)

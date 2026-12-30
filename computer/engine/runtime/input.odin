@@ -179,6 +179,7 @@ dispatch_input :: proc(e: ^Input_Event, rx: [^]u8) {
     s := &session
     if e.tag == .Viewport {
         s.width, s.height = f32(e.u[0]), f32(e.u[1])
+        s.pixel_ratio = f32(e.u[2]) * 0.01
         return
     }
     if intermission.input != nil && intermission.input(e) { return }

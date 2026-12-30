@@ -78,6 +78,12 @@ field_exists :: proc(c:canvas.Change) -> bool {
         return doc.n>=2 && find_node(doc.nodes[:doc.n],u32(c.node))!=0
     }
     if c.kind==canvas.ORIGIN || c.kind==canvas.BOUNDS { return pane_at(u32(c.node))!=NO_WINDOW }
+    if c.kind==canvas.CONTENT {
+        note:=c
+        note.kind=canvas.NOTE
+        note.property/=canvas.TEXT_CHUNKS
+        return field_exists(note)
+    }
     if c.kind==canvas.NOTE {
         for n in notes { if n.used && canvas.same_field(c,note_location(n)) { return true } }
         return false

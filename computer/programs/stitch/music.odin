@@ -75,7 +75,10 @@ has_return :: proc(port:u32) -> bool {
 open_music :: proc() {
     if !score.visible {
         x:=f32(0)
-        for w in wins { if w.used { x=max(x,w.cx+w.cw+500) } }
+        // Shared notes and modules use one origin, independent of local windows.
+        if shared.board==0 {
+            for w in wins { if w.used { x=max(x,w.cx+w.cw+500) } }
+        }
         score.pos[0]={x,120}
         for i in 0..<4 { score.pos[i+1]={x+438,120+146*f32(i)} }
         score.pos[5]={x+742,120}

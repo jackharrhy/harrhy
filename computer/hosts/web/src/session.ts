@@ -320,6 +320,8 @@ export async function join(invite: string, cart: string, hostedRoom?: string, re
   let crossing = false;
   let edge = hello.tick;
   const core = sessionCore();
+  const edits: { board: number; bytes: Bytes; serial: number }[] = [];
+  let receipt: { board: number; tick: number; serial: number } | undefined;
   core.begin(player, Number(guest));
   const lease = await request(socket, READ, { player, action: core.state_tag() });
   assert(lease.kind === READ && lease.action === core.state_tag() && lease.player === player && lease.seq,
@@ -351,6 +353,25 @@ export async function join(invite: string, cart: string, hostedRoom?: string, re
     current: Reply | null;
   return {
     room,
+    core,
+    propose(event: Frame["worldEvents"][number]) {
+      if (guest || !event.data.length) return;
+      const at = core.view_data(event.data.length);
+      assert(at, "canvas input allocation failed");
+      new Uint8Array(core.memory.buffer, at, event.data.length).set(event.data);
+      const size = core.view_propose(event.eventId, event.target);
+      assert(size >= 0, "invalid canvas proposal");
+      if (size) edits.push({
+        board: event.target, bytes: event.data.slice(-size),
+        serial: size === event.data.length ? 0 : new DataView(event.data.buffer,event.data.byteOffset).getUint32(0,true),
+      });
+    },
+    takeReceipt(board: number) {
+      if (!receipt || receipt.tick > tick) return;
+      const serial = receipt.board === board ? receipt.serial : 0;
+      receipt = undefined;
+      return serial;
+    },
     rename(name: string) {
       if (/^[ -~]{1,32}$/.test(name)) requestedName = name;
     },
@@ -388,6 +409,11 @@ export async function join(invite: string, cart: string, hostedRoom?: string, re
         const size = core.play_step(cursor);
         assert(size >= 0, "invalid journal order or receipt");
         if (!size) break;
+        const edit = core.view_sending() ? edits.shift() : undefined;
+        if (core.view_sending()) {
+          assert(edit, "missing canvas payload");
+          await uploadField(socket, player, edit.bytes);
+        }
         await socket.send(copyPacket(core));
         const reply = await socket.read(size);
         new Uint8Array(core.memory.buffer, core.packet_ptr(), size).set(new Uint8Array(reply));
@@ -397,6 +423,7 @@ export async function join(invite: string, cart: string, hostedRoom?: string, re
           continue;
         }
         assert(length >= 0, "invalid room response at tick " + next);
+        if (edit) receipt = { board: edit.board, serial: edit.serial, tick: Number(core.view_receipt()) };
         if (length) {
           const data = await attachment(socket, length);
           const dst = core.play_body(data.length);
@@ -492,6 +519,11 @@ export async function publishFinish(
     assert(row.length === 5, "invalid row");
     row.forEach((x, j) => view.setUint32(16 + 20 * i + j * 4, x, true));
   });
+  await uploadField(socket, player, data);
+  return request(socket, INPUT, { player, seq, revision, action: 15, argument: data.length });
+}
+
+async function uploadField(socket: Channel, player: number, data: Bytes) {
   for (let off = 0; off < data.length; off += 32) {
     const ticket = data.subarray(off, off + 32);
     const reply = await request(socket, READ, {
@@ -501,9 +533,8 @@ export async function publishFinish(
       argument: ticket.length,
       ticket,
     });
-    assert(reply.subject === off + ticket.length, "finish transfer stopped");
+    assert(reply.subject === off + ticket.length, "field transfer stopped");
   }
-  return request(socket, INPUT, { player, seq, revision, action: 15, argument: data.length });
 }
 
 export async function sessionInputs(socket: Channel, player: number, event: Reply, mounts = true) {

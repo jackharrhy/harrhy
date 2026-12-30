@@ -129,6 +129,11 @@ html, body {
 #fb-room button, #fb-room summary, #fb-room output:not(:empty) {
   display: block; border: none; padding: 8px 12px; cursor: pointer; font: inherit; color: inherit;
 }
+/* Keep the microphone reachable without covering the desktop toolbar. */
+#fb-room.at-desktop { top: auto; bottom: 0; right: 0 }
+#fb-room.at-desktop details, #fb-room.at-desktop > button:first-of-type { display: none }
+#fb-room.at-desktop > button { padding: 2px 6px }
+#fb-room.at-desktop output { top: auto; bottom: 24px }
 #fb-room summary { display: list-item }
 #fb-room form { display: flex; padding: 3px 8px }
 #fb-room input { background: #101010; color: inherit; width: 14ch; font: inherit; border: 1px solid #555; padding: 3px }

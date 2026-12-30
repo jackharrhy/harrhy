@@ -27,6 +27,7 @@ configure_device :: proc(caps: ^fe.Host_Caps) -> fe.Error {
     edit_chunk = min(caps.max_syscall_io/2,caps.max_response,cfg.RESPONSE_BYTES)
     room_io = caps.max_syscall_io
     max_pcm_frames = caps.max_pcm_frames
+    session.pixel_ratio, session.texture_edge = 1, f32(caps.max_texture_edge)
     session.width, session.height = f32(caps.display_width), f32(caps.display_height)
     assets.commands = caps.max_commands
     assets.first = true

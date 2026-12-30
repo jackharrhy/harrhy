@@ -75,6 +75,7 @@ import {
   FE_CMD_SET_UI_PROP,
   FE_UI_CLOSE,
   FE_UI_RELATIVE_POINTER,
+  FE_UI_DISPLAY_FOCUS,
   FE_CMD_DRAW_DYNAMIC_TRIS,
   FE_CMD_GPU_TARGET,
   FE_CMD_GPU_RUN,
@@ -1122,6 +1123,10 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
     return new TextEncoder().encode(changed.join("\n"));
   }
   let vfsMap = initialMount;
+  if (opts.workstation) {
+    vfsMap.set("mnt/desktop", Uint8Array.of(1));
+    vfsMap.set("mnt/display/main", Uint8Array.of(1,0,0,0));
+  }
   // Only a host-provided document can replace the initial room. Runtime
   // input mounts remain restricted to the session and pin namespaces.
   if (files.document instanceof Uint8Array) {
@@ -1875,7 +1880,8 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
         }
         if (!ev || ev.type !== "vfs_mount" || typeof ev.path !== "string") continue;
         const mKey = normalizeVfsPath(ev.path);
-        if (!mKey || (!mKey.startsWith("mnt/net/") && !mKey.startsWith("mnt/pin/") && !(stageBParent && mKey==="sys/audio"))) continue;
+        const canvasFile = opts.projected && (mKey === "mnt/canvas" || mKey === "mnt/canvas.ack");
+        if (!mKey || (!canvasFile && !mKey.startsWith("mnt/net/") && !mKey.startsWith("mnt/pin/") && !(stageBParent && mKey==="sys/audio"))) continue;
         if (ev.bytes instanceof Uint8Array) {
           req(ev.bytes.byteLength <= provMaxFileBytes,
             `${mKey} needs ${ev.bytes.byteLength} bytes, file grant is ${provMaxFileBytes}`);
@@ -2050,6 +2056,7 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
     let sceneLighting = [0, 0, 0, 0];
     let closeRequested = false;
     let relativePointer = null;
+    let displayFocus: number | null = null;
     let gpuWork = null,
       gpuPass = null,
       gpuQuery = null;
@@ -2332,6 +2339,8 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
         gpuWork = cMem.slice(start, start + n - (gpuInput ? 4 : 0));
       } else if (op === FE_CMD_SET_UI_PROP) {
         if (word(0) === FE_UI_CLOSE && word(1) === 1 && scalar(0) === 1) closeRequested = true;
+        if (word(0) === FE_UI_DISPLAY_FOCUS && word(1) === 1 && Number.isFinite(scalar(0)))
+          displayFocus = Math.max(0, Math.min(1, scalar(0)));
         if (word(0) === FE_UI_RELATIVE_POINTER && word(1) === 1) relativePointer = scalar(0) === 1;
       } else if (op === FE_CMD_SET_CAMERA) {
         const cam = {
@@ -2540,6 +2549,7 @@ export async function boot(files: Files, manifest: Manifest, opts: BootOptions =
       idle,
       closeRequested,
       relativePointer,
+      displayFocus,
       slug,
       swFrame,
       drawOps: drawOpDirty ? drawOps : null,

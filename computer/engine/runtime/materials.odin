@@ -32,6 +32,7 @@ Assets :: struct {
     sheet_array_side: [cfg.ROOM_TILES]u32,
     sheet_array_layers: [cfg.ROOM_TILES]u32,
     fallbacks_ready: bool,
+    model_wear_live, wear_staging: bool,
     grade, prints: u32,
     room_slots, retiring: int,
 }
@@ -273,6 +274,8 @@ queue_sheet_array :: proc(i, w, h: u32) {
 sheet_array_for :: proc(tex: u32) -> u32 {
     if sheet_texture(tex) {
         i := image_index(tex)
+        // The last sheet is white procedural stock and needs no image array.
+        if i+1==cfg.ROOM_TILES && len(live_room.wear)!=0 { return resource(.Model_Wear) }
         if assets.sheet_array_ready[i] {
             return resource(.Sheet_Array, i)
         }

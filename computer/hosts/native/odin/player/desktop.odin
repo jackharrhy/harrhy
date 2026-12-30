@@ -13,6 +13,7 @@ import "../../../../sdk/odin/pins"
 import le "core:encoding/endian"
 import w "../../../../core/wasm"
 import "../session"
+import "../../../../core/projection"
 import g "../graphics"
 import p "../presenter"
 
@@ -49,7 +50,8 @@ Pane :: struct {
 }
 
 Desktop :: struct {
-	display: ^Display,
+	canvas: Canvas_View,
+    display: ^Display,
 	adapter: p.Adapter,
 	root: Pane,
 	slots: session.Slots,
@@ -106,7 +108,8 @@ destroy :: proc(d: ^Desktop) {
 	close_rack(&d.rack)
 	stop(&d.root)
 	for &pane in d.panes { stop(&pane) }
-	delete(d.links)
+	delete(d.canvas.image)
+    delete(d.links)
 	delete(d.wire_file)
 	strings.builder_destroy(&d.catalog)
 	delete(d.slots); delete(d.panes); delete(d.generation); delete(d.frame.slots)
@@ -338,14 +341,17 @@ project_input :: proc(d: ^Desktop, source: ^Controls, size: [2]u32) {
 }
 
 @(private)
-step_pane :: proc(pane: ^Pane, cost: u64, parent: bool, mixer:^audio.Mixer=nil) -> string {
+step_pane :: proc(pane: ^Pane, cost: u64, parent: bool, mixer:^audio.Mixer=nil, app:^Player=nil) -> string {
 	c := &pane.controls
 	input: w.Input
 	if pane.guest.ring { input = {events=c.events[:],modifiers=c.modifiers} } else { clear(&c.events) }
 	tx, why := w.step(pane.guest,input,cost)
 	if why != "" { return why }
 	consume(c,pane.guest.received)
-	return record(&pane.stream,pane.guest,tx,mixer,parent=parent)
+	if app!=nil && app.propose!=nil && app.desktop.canvas.board!=0 {
+        if err:=send_changes(app,tx); err!="" {return err}
+    }
+    return record(&pane.stream,pane.guest,tx,mixer,parent=parent)
 }
 
 @(private)
@@ -369,11 +375,15 @@ run_child :: proc(d: ^Desktop, i: u32, cost: u64) {
 }
 
 @(private)
-step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64) -> string {
+step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> string {
 	mixer:=&d.rack.sound.mixer
 	audio.begin(mixer)
 	for &slot in d.frame.slots { slot={} }
 	d.frame = {slots=d.frame.slots,pixels=d.display.size,dpr=100}
+    if d.canvas.board!=0 {
+        d.frame.dpr=d.canvas.density
+        for &n,i in d.frame.pixels { n=(d.canvas.layout[i]*d.frame.dpr+50)/100 }
+    }
 	for &pane, i in d.panes {
 		slot := &d.slots[i]
 		if slot.paused || slot.state != session.LIVE && slot.state != session.BOOTING { continue }
@@ -386,7 +396,7 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64) -> string {
 	}
 
 	root := &d.root
-	if why := step_pane(root,cost,true,mixer); why != "" { return why }
+	if why := step_pane(root,cost,true,mixer,app); why != "" { return why }
 	if root.stream.dirty {
 		scene := &root.stream.submission.scene
 		for cmd in scene.controls { control(d,cmd) }
@@ -427,21 +437,34 @@ finish_desktop :: proc(d: ^Desktop) {
 }
 
 @(private)
-project :: proc(app: ^Player, cost: u64) -> string {
+project :: proc(app: ^Player, cost: u64, tx:[]byte) -> string {
 	if app.display == nil { return "" }
 	out := &app.stream.submission
 	request := false
 	if out.focus {
 		for draw in out.mesh_draws {
-			if draw.tex_id == 0x100 { request = true; break }
+			if draw.tex_id==1 && draw.flags&g.DRAW_INPUT!=0 { request = true; break }
 		}
 	}
-	if !request {
-		if app.desktop != nil { destroy(app.desktop); app.desktop = nil }
-		return ""
-	}
-	if app.desktop == nil {
-		adapter: p.Adapter
+    // A culled display still receives deltas. Only a board change or an
+    // explicit detach retires its compositor and the retained document.
+    ev,changed:=canvas_event(tx)
+    if d:=app.desktop; d!=nil && changed && d.canvas.board!=ev.target {
+        destroy(d)
+        app.desktop=nil
+    }
+    if !request && ev.target==0 {
+        if app.desktop==nil { return "" }
+        if app.desktop.canvas.board==0 { destroy(app.desktop); app.desktop=nil }
+        return ""
+    }
+    if ev.target!=0 {
+        layout,_,ok:=projection.extent(ev.data)
+        if !ok { return "invalid projected desktop viewport" }
+        app.display.size=layout
+    }
+    if app.desktop == nil {
+        adapter: p.Adapter
 		p.describe(app.host,&adapter)
 		desktop, why := start(app.display,adapter,audible=app.host.screen.window!=nil && !app.replaying)
 		if why != "" { return why }
@@ -450,7 +473,11 @@ project :: proc(app: ^Player, cost: u64) -> string {
 	d := app.desktop
 	if d.focus > 0 && out.fraction == 0 { release_input(&d.root) }
 	d.focus = out.fraction
-	return step_desktop(d,f64(app.guest.dt)*1000/300,cost)
+	if why:=refresh_view(d,app,ev); why!="" {return why}
+    if d.canvas.board!=0 {
+        viewport(&d.root.controls,{d.canvas.layout.x,d.canvas.layout.y,d.canvas.density})
+    }
+    return step_desktop(d,f64(app.guest.dt)*1000/300,cost,app=app)
 }
 
 native_count :: proc(d:^Desktop)->int {

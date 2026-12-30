@@ -23,7 +23,9 @@ Player :: struct {
     peripherals: Peripherals,
 	link: rawptr,
 	step: proc(data: rawptr, guest: ^w.Session, input: w.Input, cost: u64) -> ([]byte,string),
-	display: ^Display,
+	propose: proc(data:rawptr,board,serial:u32,body:[]byte),
+    canvas_ack: proc(data:rawptr,board:u32)->u32,
+    display: ^Display,
 	desktop: ^Desktop,
 	audio: audio.Mixer,
 	playback: platform.Playback,
@@ -89,7 +91,7 @@ tick :: proc(player: ^Player, view: platform.Viewport, cost: u64) -> string {
     if out.has_text { c.has_text,c.typing = true,out.typing }
 	if out.has_relative { c.requested = out.relative }
 	player.closed = out.close
-	if why := project(player,cost); why != "" { return why }
+	if why := project(player,cost,tx); why != "" { return why }
 	when PROFILE { projected := time.tick_now() }
 	if mixer != nil {
 		audio.publish(mixer)

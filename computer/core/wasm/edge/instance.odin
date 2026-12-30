@@ -27,6 +27,10 @@ executable :: proc(rt: Runtime, code: []byte) -> []byte {
 	return nil
 }
 
+has_builtin :: proc(rt: Runtime, code: []byte) -> bool {
+    return rt.mode == .AOT && len(executable(rt,code)) != 0
+}
+
 Instance :: struct {
 	vm, stats, memory, env: rawptr,
 	sys: Syscall,

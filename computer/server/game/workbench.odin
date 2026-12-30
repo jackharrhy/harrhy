@@ -124,10 +124,7 @@ workbench :: proc(invite:string,pin:n.Digest) -> string {
             if !write_pipe(id[:]) { return "note receipt failed" }
         case 6:
             if (pending.tick==0 && tick==0) || size==0 { return "invalid studio packet" }
-            payload:=make([]byte,size)
-            copy(payload,body)
-            append(&c.payloads,payload)
-            append(&c.pending,n.Message{kind=.Input,player=c.seat,action=STUDIO_ACTION,argument=u32(size)})
+            propose(&c,0,0,body)
         case: return fmt.tprintf("unknown pane operation %d",op)
         }
     }
@@ -137,4 +134,23 @@ owned_client :: proc(path:string,pin:n.Digest) {
     defer delete(path)
     defer sync.atomic_store(&interrupted,true)
     if err:=workbench(path,pin); err!="" { fmt.eprintln(err) }
+}
+
+// The projected desktop shares the game's ordered input stream. Keep the
+// compositor serial local and acknowledge it only on a confirmed reply.
+Canvas_Ticket :: struct { board, serial:u32 }
+
+propose :: proc(data:rawptr,board,serial:u32,body:[]byte) {
+    c:=(^Client)(data)
+    if c.controls.guest { return }
+    payload:=make([]byte,len(body))
+    copy(payload,body)
+    append(&c.payloads,payload)
+    append(&c.pending,n.Message{kind=.Input,player=c.seat,action=STUDIO_ACTION,argument=u32(len(body))})
+    if board!=0 { append(&c.tickets,Canvas_Ticket{board,serial}) }
+}
+
+canvas_ack :: proc(data:rawptr,board:u32)->u32 {
+    c:=(^Client)(data)
+    return c.ack.serial if c.ack.board==board else 0
 }

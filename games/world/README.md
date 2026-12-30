@@ -5,6 +5,34 @@ and Loft are two shared rooms. Their maps, finishes, visitor model and portal
 destinations live here. World currently has no sound bank. Voice comes from
 the multiplayer session.
 
+## Workshop
+
+Follow the 19 m passage into the rotunda. The framed opening on the left
+leads to Loft. In a joined room on native or WebGPU, approach the large screen, look at its
+lower half and press E to use Stitch. Escape steps away. Local map previews
+show the layout. Use a joined editor session for shared changes.
+
+The passage and drum meet at the mouth of the chamber. Keep the passage
+width and crown consistent with the opening in `rotunda.fdef`. The ceiling
+and drum use the same angular divisions. The green dado, narrow stripe
+and bare concrete above it share a radius. The painted deck continues
+through the opening. Each pair of wall tubes and its light move together.
+
+The print sets the shared logical height with `actuator.layout_height` and
+the width follows its physical aspect. Each camera sets its own raster density.
+Resizing a viewer leaves the shared cable and pane positions alone.
+
+The workshop uses [CC0 models from The Base Mesh](tools/workshop-models.md).
+Place the original ZIPs in a directory and run
+`python3 tools/import_workshop.py DIRECTORY` from here to regenerate the
+FBMD meshes. The importer checks the OBJ hashes before assigning finishes
+by connected component. It projects local positions in metres so the
+worktop grain follows the desk and cloth follows the chair when rotated.
+
+Each strip has a downward area light and a short-range tube that lights
+the housing. The wall bezel frames the shared live Stitch desktop. The
+small CRT on the repair desk is an unpowered prop.
+
 ## Two local editors
 
 Build the native player as described in the Computer README. From the

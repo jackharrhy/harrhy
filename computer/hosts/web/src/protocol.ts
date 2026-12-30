@@ -85,6 +85,7 @@ export type Manifest = {
   inputs?: string;
   start_map?: string;
   options_kv3?: string;
+  projection?: Manifest;
   apps?: App[];
   placement?: Placement;
   default_w?: number;
@@ -129,6 +130,8 @@ export type BootOptions = Offer & {
   ramPages?: number;
   captureTx?: boolean;
   stageBParent?: boolean;
+  workstation?: boolean;
+  projected?: boolean;
   catalogCount?: number;
   grantedAuthority?: number;
   readMedia?: Reader;
@@ -246,10 +249,12 @@ export type Response = Lease &
     | { picked: number[] }
     | { saved: true; bytes: ArrayBuffer | null }
     | { moved: { ok: boolean; owner: number; nextTick?: number; bytes?: number; sha?: string } }
-    | { checkpoint?: Bytes; controls?: number[]; frame: Frame; replaying: boolean;
+    | { checkpoint?: Bytes; controls?: number[]; projected?: ProjectedFrame | null; frame: Frame; replaying: boolean;
       entityTicks?: number; frameSeq: number }
     | { discarded: true; frameSeq: number }
     | { waiting: "room" | "media" | "guest" }
     | { idle: true }
     | { prepare: Lease & { frameSeq: number; creates: Surface[] }; frameSeq: number }
   >;
+
+export type ProjectedFrame = { w: number; h: number; dpr: number; frame: Frame; programs?: Program[] };

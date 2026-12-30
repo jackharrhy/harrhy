@@ -135,7 +135,12 @@ actuator :: proc(out: ^Actor, b: ^props.Builder, d: kv3.Document, slot: u32) -> 
 			for x,k in source.rotate(edge,rot) { half[k] += abs(x) }
 		}
 		out.lo,out.hi = out.terminal-half,out.terminal+half
-		if rot != {} || abs(size.x/size.y-1.6)>0.001 { return "expected a front-facing 16:10 workstation" }
+		if rot != {} { return "expected a front-facing workstation" }
+        out.high = source.number(d,"layout_height",size.y*200,spec)
+        // The viewport protocol takes logical dimensions. Pixel density is local.
+        if !(out.high>=64 && out.high<=16384 && out.high*size.x/size.y>=64 && out.high*size.x/size.y<=16384) {
+            return "workstation layout outside the viewport protocol"
+        }
 		props.plaque(props.batch(b,slot,archive.DISPLAY_SURFACE),out.terminal+Point{0,0,size.z/2+0.004},{},size.x,size.y,{1,1,1})
 		return ""
 	case "lift_car", "lift_gate", "door_slide":

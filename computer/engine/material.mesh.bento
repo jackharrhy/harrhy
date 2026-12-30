@@ -1,8 +1,3 @@
-fn linear(c: f32x3) -> f32x3 {
-    let high = std::pow((c + 0.055) / 1.055, f32x3 { 2.4, 2.4, 2.4 });
-    return std::select(c < f32x3 { 0.04045, 0.04045, 0.04045 }, c / 12.92, high);
-}
-
 fn quatRotate(q: f32x4, v: f32x3) -> f32x3 {
     let t = std::cross(q.xyz, v) * 2.0;
     return v + t * q.w + std::cross(q.xyz, t);
@@ -36,13 +31,24 @@ fn meshVertex(io: VertexInput) -> Pixel {
     }
     let position = io.root.view * f32x4 { world, 1.0 };
     let color = io.point.color * tint;
+    // UV2 for the room's baked seam atlas, in half-texel units.
+    let seam = f32x4 {0,0,0,0};
+    // Static FBMD uses white otherwise. Phase 0..127 lives on the
+    // placement tint for shared prototypes, on the vertex for merged ones.
+    thread if io.root.args.w > 0.0 && io.root.args.y > 0.0 && io.point.color.w < 0.5 {
+        let address = std::pack_unorm4x8(io.point.color);
+        let phase = tint.w < 0.5 ? tint.w*31.0 : ((address>>28) as f32)*1.94;
+        let at = u32x2 {address & 16383,(address>>14) & 16383};
+        seam = f32x4 {(at as f32x2)*0.5+0.5,0.0,1.0+phase};
+        color = f32x4 {tint.xyz,1.0};
+    }
     // Decode packed RGBD (sRGB, 1/peak) per-vertex for non-finish meshes/decals (args.w <= 0)
     // and static baked models (args.y > 0), leaving stock ply depth untouched on actors/exhibits.
     thread if io.root.args.w <= 0.0 || io.root.args.y > 0.0 {
         color = f32x4 { linear(color.xyz) / std::max(color.w, 1.0 / 255.0), 1.0 };
     }
     return { position, io.point.uv, color,
-             world, norm, f32x4 { 0, 0, 0, 0 } };
+             world, norm, seam };
 }
 
 [[stage(.Fragment)]]
@@ -72,7 +78,9 @@ fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
         let layer = image.sample(f32x2 { column, 3.5 } / extent, std::Level { 0 });
         let layoutInfo = surfaceLayout(extent);
         let arrDims = io.source_array.dimensions();
-        let hasArray = arrDims.x >= 16;
+        let detail = image.sample(f32x2 { column, 2.5 } / extent, std::Level { 0 });
+        let flags = std::floor(detail.w * 255.0 + 0.5) as u32;
+        let hasArray = arrDims.x >= 16 && (flags & 4) == 0;
         let albedoLayer = (std::max(0.0, layoutInfo.x - 1.0)) as u32;
         let surface = f32x4 { 1.0, 1.0, 1.0, 1.0 };
         thread if hasArray {
@@ -93,8 +101,6 @@ fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
         }
         let slotIdx = std::floor(layer.w * 255.0 + 0.5);
         let emit = image.sample(f32x2 { column, 4.5 } / extent, std::Level { 0 });
-        let detail = image.sample(f32x2 { column, 2.5 } / extent, std::Level { 0 });
-        let flags = std::floor(detail.w * 255.0 + 0.5) as u32;
         let hasDetail = (flags & 4) == 0 && slotIdx < layoutInfo.x - 1.0;
         let data = f32x4 { 0.5, 0.5, 0.5, 1.0 };
         thread if hasDetail {
@@ -116,10 +122,64 @@ fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
         let bit = a * du.y + b * dv.y;
         let norm = std::sqrt(std::max(1e-24, std::max(std::dot(t, t), std::dot(bit, bit))));
         let n = std::normalize(face + (t * bump.x + bit * bump.y) * (coat.w * 1.5 / norm));
-        rough = specularRoughness(rough, geomVar);
+
         let v = face;
         thread if io.argument_words >= 24 { v = std::normalize(arg4(&io.arguments, 5).xyz - io.world); }
         let albedo = linear(surface.xyz) * linear(layer.xyz);
+        // Untextured stock carries the recipe in the detail slot. A model's
+        // metre UVs keep the grain attached to the part through transforms.
+        thread if (flags & 7) == 4 && slotIdx > 0.5 && slotIdx < 6.5 {
+            let scale = std::uint_bits_to_float(std::pack_unorm4x8(image.sample(f32x2 {column,0.5}/extent,std::Level {0})));
+            let features = noGeometry();
+            let pixel = std::max(std::length(dx),std::length(dy));
+            let uv = io.uv*scale;
+            thread if io.extra.w > 0.5 {
+                let mask = [sampled; 2]f32 { io.source_array[0], io.source_filter };
+                let coord = io.extra.xy / (arrDims.xy as f32x2);
+                let metres = mask.sample(coord,std::Level {0}).xyz * 0.06375;
+                // The shared stock graph uses architectural falloffs. On
+                // furniture its 55 cm foot ramp should end after 46 mm.
+                features = FinishGeometry {metres*12.0, std::fract(f32x3 {0.37,0.57,0.79}*io.extra.w)};
+            }
+            let field = stockField(uv, std::max(std::length(du),std::length(dv))*scale, slotIdx, detail.y, f32x2 {0,0}, features);
+            albedo *= field.gain;
+            rough += field.rough;
+            n = std::normalize(face + (t*field.slope.x + bit*field.slope.y)/norm);
+            thread if io.extra.w > 0.5 {
+                let dist = features.distance / 12.0;
+                let wear = detail.y;
+                let resolve = 1.0-std::smoothstep(0.003,0.022,pixel);
+                let patina = uv + f32x2 {2.73,4.71}*io.extra.w;
+                let chip = grainNoise(patina*43.0)*0.62 + grainNoise(patina*166.0)*resolve*0.38;
+                let rub = grainNoise(patina*10.0);
+                let radius = 0.001+wear*0.008*(0.21+chip);
+                let edge = finishFalloff(dist.x,radius+pixel*0.35,0.05)*wear;
+                let joint = std::min(dist.y,dist.z);
+                let recess = finishFalloff(joint,0.009+0.012*chip,0.0)*wear;
+                let touch = finishFalloff(joint,0.035+0.027*rub,0.0)*wear;
+                let polish = (touch+edge)*(0.32+rub*0.68);
+                rough -= polish*0.22;
+                albedo *= 1.0-recess*0.62;
+                thread if slotIdx == 2.0 {
+                    let loss = std::smoothstep(0.56,0.87,edge*(0.31+rub*0.60)+chip*0.58+touch*0.28);
+                    field.exposure = std::max(field.exposure,loss);
+                    albedo *= 1.0+polish*0.68;
+                } else if slotIdx == 4.0 {
+                    albedo *= 1.0+polish*0.44;
+                    albedo = blend(albedo,linear(f32x3 {0.81,0.64,0.42})*field.gain,edge*0.64);
+                } else {
+                    albedo *= 1.0+polish*0.38;
+                }
+            }
+            thread if slotIdx == 2.0 {
+                albedo = blend(albedo, f32x3 {0.32,0.30,0.26}, field.exposure);
+                metal = std::mix(metal,0.91,field.exposure);
+            }
+            thread if slotIdx == 3.0 {
+                albedo = blend(albedo, linear(f32x3 {0.52,0.49,0.44})*field.gain, field.exposure);
+            }
+        }
+        rough = specularRoughness(std::clamp(rough,0.08,1.0), geomVar);
         let base = albedo;
         let row = io.root.args.x >= 0.0 ? (io.root.args.x as u32) : (0 as u32);
         let baked = io.root.args.y > 0.0;

@@ -273,11 +273,32 @@ try {
       pages.map(async ({ page, player }) => {
         const bodies = await page.evaluate(() => window.bodies);
         assert.equal(bodies.length, 2);
-        // Choose the closest cardinal movement toward the portal. The
-        // side spawn faces across the workshop rather than along its axis.
-        const [yaw, x, , z] = bodies[player - 1];
-        const dx = (room === "loft" ? -3 : 0) - x;
-        const dz = (room === "loft" ? -5.4 : -4.4) - z;
+        // Clear the barrel before crossing the rotunda to the Loft jamb.
+        if (room === "loft") {
+          await page.keyboard.down("w");
+          try {
+            await page.waitForFunction(
+              (seat) => window.bodies[seat - 1][3] < 3, player,
+              { timeout: 15000 },
+            );
+          } finally {
+            await page.keyboard.up("w");
+          }
+          await page.keyboard.down("a");
+          try {
+            await page.waitForFunction(
+              (seat) => window.bodies[seat - 1][1] <= -3.9, player,
+              { timeout: 6000 },
+            );
+          } finally {
+            await page.keyboard.up("a");
+          }
+        }
+        const [yaw, x, , z] = await page.evaluate(
+          (seat) => window.bodies[seat - 1], player,
+        );
+        const dx = (room === "loft" ? -4.65 : 0) - x;
+        const dz = (room === "loft" ? -4.35 : -4.4) - z;
         const forward = -dx * Math.sin(yaw) - dz * Math.cos(yaw);
         const right = dx * Math.cos(yaw) - dz * Math.sin(yaw);
         const key =
@@ -290,7 +311,7 @@ try {
               : "s";
         await page.keyboard.down(key);
         try {
-          await page.waitForURL("**/play/?room=" + room, { timeout: 9000 });
+          await page.waitForURL("**/play/?room=" + room, { waitUntil: "commit", timeout: 16000 });
         } catch (error) {
           console.log(
             "Stopped",
@@ -301,7 +322,7 @@ try {
               window.problem,
               window.bodies,
               document.body.innerText.slice(0, 100),
-            ]),
+            ]).catch(() => "navigating"),
           );
           throw error;
         } finally {
@@ -415,13 +436,26 @@ try {
     receipt += chunk;
   });
   await artist.getByText(/3 here/).waitFor({ timeout: 10000 });
+  // Presence starts at admission. Wait for the native journal to catch up
+  // before issuing an edit that the visitor must see live.
+  async function waitForNative(line: string) {
+    const deadline = Date.now() + 20000;
+    while (!receipt.includes(line) && observer.exitCode === null && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert(receipt.includes(line), receipt);
+  }
+  await waitForNative("live at tick");
   const initialRevision = await artist.evaluate(() => window.revision);
+  // Aim down at the continuous deck, clear of the wall-mounted display.
+  await artist.mouse.move(540, 180);
+  await artist.mouse.move(540, 510, { steps: 4 });
   await artist.keyboard.press("Shift+e");
   await artist.keyboard.press("Shift+ArrowUp");
   await artist.waitForFunction(
-    (t) => window.live > t + 8,
-    await artist.evaluate(() => window.live),
-    { timeout: 4000 },
+    (revision) => window.revision > revision,
+    initialRevision,
+    { timeout: 12000 },
   );
   await artist.keyboard.press("Control+s");
   await artist.waitForFunction(
@@ -443,10 +477,7 @@ try {
   assert.equal((await nextRenew()).status(), 204);
   const revision = await artist.evaluate(() => window.revision);
   assert(revision > initialRevision);
-  assert(
-    receipt.includes("revision " + revision + " presence [1, 1, 1]"),
-    receipt,
-  );
+  await waitForNative("revision " + revision + " presence [1, 1, 1]");
   assert.equal(readFileSync(dir + "/edited.bgra").length, 640 * 400 * 4);
   console.log("Native visitor rendered the browser edit at revision", revision);
   await owner.reload();

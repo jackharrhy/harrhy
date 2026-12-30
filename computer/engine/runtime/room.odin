@@ -34,6 +34,8 @@ INSTANCE_BYTES :: size_of(draw.Instance)
 PRINT_STRIDE   :: 4*cfg.PRINT_WIDTH
 
 Room_Image :: struct {
+    wear: []u8,
+    wear_width: u32,
     lighting: []f64,
     header, wires, palette: [^]u8,
     markers: []u8,
@@ -137,6 +139,13 @@ instance_rows :: proc(src: ^[]u8, rows: ^Instances) -> bool {
 }
 
 room_tables :: proc(src: ^[]u8, image: ^Room_Image, diff: ^Changes) -> bool {
+    if image.flags & archive.ROOM_WEAR != 0 {
+        w := take_word(src) or_return
+        n := take_word(src) or_return
+        if w==0 || w>8192 || n==0 || n%w!=0 || n/w>8192 { return false }
+        data := take(src,n) or_return
+        image.wear,image.wear_width = data[:n],w
+    }
     image.groups = take_word(src) or_return
     if image.groups > image.slots { return false }
     for &rows in image.instances[:image.groups] {
@@ -168,8 +177,13 @@ room_material :: proc(image: ^Room_Image, m: ^Mesh, p: [^]u8, print_limit: u32) 
         slot := (tex &~ archive.UV_FINISH)>>16
         tile := tex & 65535
         if tag>>31 != 0 || slot == 0 || tile == 0 || tile > cfg.ROOM_TILES || slot > cfg.sheet_sides[tile-1] ||
-           owner >= SWEEP_MESH || value != 0 { return false }
+           (owner >= SWEEP_MESH && (owner < INSTANCE_GROUP || owner >= DECAL_MESH)) || value != 0 { return false }
         m^ = {tex=resource(.Sheet,tile-1),owner=owner,finish=slot,packet=p[12:]}
+        if owner >= INSTANCE_GROUP {
+            group := owner-INSTANCE_GROUP
+            if group>=image.groups { return false }
+            m.repeated,m.owner=image.instances[group],0
+        }
         return true
     }
     if tag == archive.DISPLAY_SURFACE {
@@ -351,7 +365,7 @@ decode_room :: proc(image: ^Room_Image, data: []u8, bank: ^Room_Bank) -> bool {
     if word_at(p) != 0x41524246 || p[HEADER-1] != 0 { return false }
     image.header = p
     image.flags = word_at(p,24)
-    image.slots = image.flags & 0x1f00ffff
+    image.slots = image.flags & (0x1f00ffff &~ archive.ROOM_WEAR)
     count := word_at(p,20)
     image.faces, image.links = word_at(p,28), word_at(p,32)
     if u64(count)*ACTOR_BYTES+u64(image.links)*WIRE_BYTES > u64(len(src)) ||

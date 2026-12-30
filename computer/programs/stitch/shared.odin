@@ -136,6 +136,7 @@ consume_canvas :: proc(data:[]byte,patch:bool) -> bool {
     header:=transmute(canvas.View)head
     if header.tag!=(canvas.PATCH if patch else canvas.VIEW) || header.board==0 || header.viewer==0 { return false }
     if shared.board==0 {
+        enter_hosted()
         shared.board,shared.seat=u32(header.board),u32(header.viewer)
         boot_spawned=true
         project.origin=1900
@@ -222,7 +223,14 @@ publish_canvas :: proc(r:draw.Ring) -> fe.Error {
                 }
                 if text!=prev {
                     v:=transmute([2]u32le)text
-                    if !share(r,canvas.CONTENT,n.creator,n.serial*canvas.TEXT_CHUNKS+u32(j),u32(v.x),u32(v.y)) { return .Overflow }
+                    // A prior chunk can arrive while the next character is
+                    // already on screen. Reconcile by receipt like a drag.
+                    next:=canvas.Change{u32le(shared.board),canvas.CONTENT,u32le(n.creator),
+                                       u32le(n.serial*canvas.TEXT_CHUNKS+u32(j)),v.x,v.y}
+                    base:=next
+                    prior:=transmute([2]u32le)prev
+                    base.x,base.y=prior.x,prior.y
+                    if !preview_change(next,base) { return .Overflow }
                 }
             }
         }

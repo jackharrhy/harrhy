@@ -22,11 +22,13 @@ try {
   cpSync("../games/world", world, { recursive: true });
   const map = resolve(world, "data/maps/workshop/map.fmap");
   const text = readFileSync(map, "utf8");
-  assert(!/\bid\s*=\s*203\b/.test(text));
+  assert(!/\bid\s*=\s*(203|204)\b/.test(text));
   const edited = text.replace(
     /brushes\s*=\s*\[/,
     (m) =>
+      // Supply the test bench first so this replay is independent of game furniture.
       m +
+      '\n        { id = 204 kind = "box" mat = "cast_in_place" min = vec3(-2,0.5,-1.4) max = vec3(2,0.88,0) }' +
       '\n        { id = 203 kind = "box" csg = "sub" mat = "csg_sub" min = vec3(-0.38,0.6,-1) max = vec3(0.38,1.1,-0.3) }',
   );
   assert.notEqual(text, edited);

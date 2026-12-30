@@ -41,6 +41,8 @@ Entry :: struct {
 View :: struct {
     tag, board, viewer, tick, occupied: u32le,
     project: [32]byte,
+    // Local presentation metadata only. Document entries stay in canvas units.
+    width, height, density: u32le,
 }
 
 valid :: proc(c:Change) -> bool {

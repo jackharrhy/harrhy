@@ -110,7 +110,7 @@ sees_panel :: proc() -> bool {
     t := (s.panel.z-eye.z)/ray.z
     if t < 0 || t > 6 { return false }
     p := eye+ray*t-s.panel
-    return abs(p.x) <= s.panel_w/2 && abs(p.y) <= s.panel_w/3.2
+    return abs(p.x) <= s.panel_w/2 && abs(p.y) <= s.panel_h/2
 }
 
 camera_pose :: proc(v: ^Room_View) -> (cam: draw.Camera, fraction: f32) {
@@ -124,7 +124,7 @@ camera_pose :: proc(v: ^Room_View) -> (cam: draw.Camera, fraction: f32) {
         cam.yaw, cam.pitch, cam.fov_deg = a.rate, 0, 60
     }
     if s.using_screen && s.width > 0 && s.height > 0 {
-        fraction = 0.95*min(1, 1.6*s.height/s.width)
+        fraction = 0.95*min(1, (s.panel_w/s.panel_h)*s.height/s.width)
         cam.pos = s.panel
         cam.pos.z += s.panel_w*s.height/(2*0.57735027*s.width*fraction)
         cam.yaw, cam.pitch, cam.fov_deg = 0, 0, 60

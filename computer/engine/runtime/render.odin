@@ -26,6 +26,8 @@ Mesh :: struct {
     lighting: Mesh_Light,
 }
 Room_View :: struct {
+    wear: []u8,
+    wear_width, wear_sent: u32,
     lighting: []f64,
     meshes: []Mesh,
     selection: []Mesh_Visibility,

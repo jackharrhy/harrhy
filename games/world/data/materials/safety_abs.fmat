@@ -1,0 +1,7 @@
+// fbag format:mat version:1
+{
+    roles = ["prop"]
+    surface = "plastic"
+    detail = { recipe = "moulded_plastic" wear = 0.56 uv_scale = 1 }
+    pbr = { albedo_tint = color(0.88,0.45,0.13,1) roughness = 0.58 specular = 0.28 metallic = 0 }
+}

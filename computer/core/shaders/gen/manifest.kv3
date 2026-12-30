@@ -43,7 +43,7 @@
         { file = "clip.bento" sha256 = "f518c30c4e0003bb7fbbe8dafb8f8053a7e46211beb43af636b143290b7c876c" },
         { file = "indirect.bento" sha256 = "fdb78be59be4921fd9a3684d736acddd4ab0a2d292fe6da356b59f3f90ce23c2" },
         { file = "mipmap.bento" sha256 = "29fd9d6ead52c1a5586021e316d2b2ad21e3dbe7de69fd9028f29f0b106b8105" },
-        { file = "optics.bento" sha256 = "1d728ef36e087f53dc4ff3eae432031e1c03e136d9aa05c100f1255d7e59ac6f" },
+        { file = "optics.bento" sha256 = "34ea882065cf5b88edf7a40f26c3523ef1e740ff753dd943877cd29253021388" },
         { file = "probe.bento" sha256 = "1afa4c7fee1f4e9e30caf412a312569704f73b7c91708ad4e25768e67841ec40" },
         { file = "normal.bento" sha256 = "a6bc8b60473f263c9640300c596a9b70f602756affb0e050304714c522ce3b47" }
     ]
@@ -67,7 +67,7 @@
         { file = "mesh3dVS.metallib" sha256 = "3549417535e4bd920629b126dce88169a03fd4c46fbeb14b85f7452cbb7f9199" },
         { file = "mesh3dVS.spv" sha256 = "d49743fd83f4bc43dc860a79cca088a1c87fb91117d485d1e8f88ec27fee6cbf" },
         { file = "mipmap.wgsl" sha256 = "37de26e4d7e720b59a12a6b458a042cc71546e22d71afbeb6a2000ab6eae6612" },
-        { file = "optics.wgsl" sha256 = "704847f9f452391e3803f6da0902ab425c0ca9f78939a8cdac94544cf2578dd6" },
+        { file = "optics.wgsl" sha256 = "ffb88ff77ef45ab4d63bdf8b0023746daf78bce12f845be5f284e4a236bdf419" },
         { file = "probe.wgsl" sha256 = "a2df01389973396e78e9723f44d3d3a188d9c7d436e213f1707caea247f9a436" },
         { file = "rgbaFS.dxil" sha256 = "79470502a1145adb846fafd30c86a0c5707e614631b6989bb3c92ea0b7db972a" },
         { file = "rgbaFS.metallib" sha256 = "78a1af6102b5f48fc2d07cace43d2787b4e8537d8da4ab082efa815260331c41" },

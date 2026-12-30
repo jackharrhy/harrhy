@@ -1,6 +1,7 @@
 package simulation
 
 import "computer:canvas"
+import "core:math"
 import "shared:studio"
 import documents "shared:documents"
 import "computer:audio"
@@ -21,6 +22,7 @@ Workspace_State :: struct {
     bus_count: u32,
     count,outlets:u32,
     revision,sent,visible:u32,
+    extent: [3]u32le,
     digest:u32,
     // Each display numbers its board's rows densely on first sight.
     ordinal,changed:[]u32,
@@ -207,19 +209,65 @@ workspace_input :: proc(h:fe.Host,id,size,gestures:u32,restore:bool) -> bool {
 
 // A projected display is leased to the nearest workstation. The ordinary
 // desktop elsewhere on the island keeps its own mesh and input mapping.
-workspace_view :: proc(r:draw.Ring,actors:[]Thing_Id) -> bool {
+workspace_screen :: proc(actors:[]Thing_Id) -> ^Actor {
     nearest:^Actor
-    best:=f32(24)
-    if session.workspace && session.display!=0 && replication.journal {
+    best:=f32(1e10)
+    if session.workspace && session.display!=0 {
         for ref in actors {
             a:=actor_at(ref)
             if a.kind!=.Workspace || a.gone { continue }
             d:=length(screen_center(a)-player_eye())
-            if d<best { nearest,best=a,d }
+            if d<best && d<max(24,6*(a.hi.x-a.lo.x)) { nearest,best=a,d }
         }
     }
     if nearest==nil || (workspace.focus!=0 && best>3.8) {
-        if workspace.focus!=0 { workspace.focus=0 }
+        workspace.focus=0
+        return nil
+    }
+    return nearest
+}
+
+// Use projected edges, including perspective at oblique angles. On approach,
+// spend at most one drawable across the longer projected axis. Focus matches
+// the actual camera fit. Stepped density with hysteresis avoids resize churn.
+screen_extent :: proc(a:^Actor,cam:^draw.Camera,fraction:f32) -> [3]u32le {
+    span:=a.hi-a.lo
+    h:=math.round(a.high if a.high>0 else span.y*200)
+    w:=math.round(h*span.x/span.y)
+    s:=&session
+    pixels:=f32(fraction)*s.width
+    if fraction==0 {
+        right,up,fwd:=scene_camera_basis(cam)
+        focal:=0.5*s.height/math.tan(cam.fov_deg*(math.PI/360))
+        centre:=screen_center(a)-cam.pos
+        corners:[4][2]f32
+        for &p,i in corners {
+            v:=centre+Vec{span.x*(f32(i&1)-0.5),span.y*(f32(i>>1)-0.5),0}
+            z:=max(cam.near_z,dot(fwd,v))
+            p={dot(right,v)*focal/z,dot(up,v)*focal/z}
+        }
+        for i in 0..<4 {
+            horizontal:=corners[i]-corners[i~1]
+            vertical:=(corners[i]-corners[i~2])*(w/h)
+            pixels=max(pixels,math.sqrt(horizontal.x*horizontal.x+horizontal.y*horizontal.y),
+                       math.sqrt(vertical.x*vertical.x+vertical.y*vertical.y))
+        }
+        if dot(centre,fwd)<=0 { pixels=0 }
+        pixels=min(pixels,max(s.width,s.height*w/h))
+    }
+    density:=100*pixels*s.pixel_ratio/w
+    if fraction==0 {
+        prev:=f32(workspace.extent.z)
+        if workspace.visible==a.id && density<=prev && density>prev-20 {
+            density=prev
+        } else { density=math.ceil(density/10)*10 }
+    }
+    limit:=math.floor(100*s.texture_edge/max(w,h))
+    return {u32le(w),u32le(h),u32le(clamp(math.round(density),25,max(25,min(800,limit))))}
+}
+
+workspace_view :: proc(r:draw.Ring,a:^Actor,cam:^draw.Camera,fraction:f32) -> bool {
+    if a==nil {
         if workspace.visible!=0 {
             event: [3]u32le={canvas.VIEW,0,0}
             bytes:=transmute([12]byte)event
@@ -228,9 +276,10 @@ workspace_view :: proc(r:draw.Ring,actors:[]Thing_Id) -> bool {
         workspace.visible,workspace.dirty=0,0
         return true
     }
-    a:=nearest
-    if workspace.visible==a.id && workspace.sent==workspace.revision { return true }
-    header:=canvas.View{tag=canvas.VIEW,board=u32le(a.id),viewer=u32le(work_seat),tick=u32le(studio_tick)}
+    extent:=screen_extent(a,cam,fraction)
+    if workspace.visible==a.id && workspace.sent==workspace.revision && workspace.extent==extent { return true }
+    header:=canvas.View{tag=canvas.VIEW,board=u32le(a.id),viewer=u32le(work_seat),tick=u32le(studio_tick),
+                        width=extent.x,height=extent.y,density=extent.z}
     if w:=outlet(a.id); w!=nil { header.occupied=u32le(w.tray.occupied) }
     copy(header.project[:],string(a.name))
     patch:=workspace.visible==a.id
@@ -265,6 +314,7 @@ workspace_view :: proc(r:draw.Ring,actors:[]Thing_Id) -> bool {
     put_word(p,4,a.id)
     put_word(p,8,u32(n-12))
     if draw.submit(r,.World_Event,buf[:n])!=.None { return false }
+    workspace.extent=extent
     workspace.visible,workspace.sent,workspace.dirty=a.id,workspace.revision,0
     return true
 }

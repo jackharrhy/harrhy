@@ -631,19 +631,29 @@ export interface ChipExports {
 
 export interface SessionExports {
   "memory": WebAssembly.Memory;
+  "view_tag"(): number;
+  "view_data"(a0: number): number;
   "packet_ptr"(): number;
   "packet_length"(): number;
+  "view_receive"(a0: number): number;
   "digest_ptr"(): number;
   "digest_length"(): number;
   "command_length"(): number;
   "minor"(): number;
   "encode"(a0: number, a1: number, a2: bigint, a3: bigint, a4: number, a5: number, a6: number, a7: number): void;
+  "view_width"(): number;
+  "view_height"(): number;
+  "view_density"(): number;
+  "view_image"(): number;
   "decode"(a0: number): number;
+  "view_propose"(a0: number, a1: number): number;
   "input"(a0: bigint, a1: number, a2: number, a3: number, a4: number, a5: number): number;
   "kind"(): number;
   "status"(): number;
+  "view_sending"(): number;
   "player"(): number;
   "sequence"(): bigint;
+  "view_receipt"(): bigint;
   "tick"(): bigint;
   "action"(): number;
   "argument"(): number;

@@ -28,6 +28,7 @@ STRIP_BUDGET :: 128
 FIELD_MESH :: 0x0800_0000
 INSTANCE_GROUP :: 0x1000_0000
 ROOM_GROUND :: 0x2000_0000
+ROOM_WEAR :: 0x0100_0000
 // Optional live lighting section between the sun and indexed contacts.
 LIGHT_SECTION :: 0x314c4246 // FBL1
 ROOM_SUN :: 0x4000_0000
@@ -55,6 +56,7 @@ Resource :: enum u32 {
 	Probe_Stage, Refl_Capture, Refl_Scratch, Refl_Params,
 	Rad_BVH, Rad_Emitters,
 	Sheet_Array, Coat_Strokes, Cull_Bounds, Cull_Instances, Cull_Params, Cull_Out,
+	Model_Wear,
 }
 
 // Retained surfaces use the FE generation/index ABI. These are created
@@ -219,6 +221,8 @@ rigid :: proc(owner: u32) -> bool {
 Room :: struct {
 	screen: [4]f32,
 	grade: u32,
+	wear_width: u32,
+	wear: []byte,
 	sky_only: bool,
 	mode: []byte,
 	actors: []Actor,
@@ -309,6 +313,7 @@ prefix :: proc(w: ^Writer, r: ^Room) -> Room_Error {
 	   len(r.batches) > 65535 || r.faces < 0 || r.field_count < 0 { return .Invalid }
 	flags := u32(len(r.batches)) | (r.grade<<16) | ROOM_GROUND | ROOM_SUN
 	if r.sky_only { flags |= 0x8000_0000 }
+	if len(r.wear)!=0 { flags |= ROOM_WEAR }
 	word(w, 0x4152_4246) // FBRA
 	for x in r.screen { number(w, x) }
 	word(w, u32(len(r.actors)))
@@ -322,6 +327,12 @@ prefix :: proc(w: ^Writer, r: ^Room) -> Room_Error {
 	}
 	emit(w, r.wires)
 	emit(w, r.markers)
+	if len(r.wear)!=0 {
+		if r.wear_width==0 || len(r.wear)%int(r.wear_width)!=0 || u64(len(r.wear))>u64(max(u32)) { return .Invalid }
+		word(w,r.wear_width)
+		word(w,u32(len(r.wear)))
+		emit(w,r.wear)
+	}
 	word(w, u32(len(r.groups)))
 	for rows in r.groups {
 		if len(rows)%48 != 0 { return .Invalid }

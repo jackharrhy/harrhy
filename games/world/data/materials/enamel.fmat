@@ -1,0 +1,7 @@
+// fbag format:mat version:1
+{
+    roles = ["wall", "prop", "ceiling"]
+    surface = "metal"
+    detail = { recipe = "painted_steel" wear = 0.23 ground_grime = 0.06 }
+    pbr = { albedo_tint = color(0.23,0.28,0.28,1) roughness = 0.66 specular = 0.34 }
+}
