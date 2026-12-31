@@ -3648,7 +3648,7 @@ Indexes: `idx_sluggers_events_season` (season_id, id)
 | `season_id`     | `INTEGER`                    | NOT NULL    | —       |
 | `event_type`    | `TEXT` (`SluggersEventType`) | NOT NULL    | —       |
 | `actor_user_id` | `INTEGER`                    | nullable    | —       |
-| `payload_json`  | `TEXT`                       | NOT NULL    | —       |
+| `payload_json`  | `TEXT`                       | NOT NULL    | `"{}"`  |
 | `created_at`    | `TEXT`                       | NOT NULL    | —       |
 
 #### `sluggers_trades` (PK: `id`)

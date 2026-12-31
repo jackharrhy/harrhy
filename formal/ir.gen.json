@@ -9941,7 +9941,7 @@
           "sqlType": "text",
           "notNull": true,
           "name": "payload_json",
-          "defaultVal": null
+          "defaultVal": "\"{}\""
         },
         {
           "tsType": null,
@@ -19787,7 +19787,7 @@
               "sqlType": "text",
               "notNull": true,
               "name": "payload_json",
-              "defaultVal": null
+              "defaultVal": "\"{}\""
             },
             {
               "tsType": null,
@@ -33036,7 +33036,7 @@
               "sqlType": "text",
               "notNull": true,
               "name": "payload_json",
-              "defaultVal": null
+              "defaultVal": "\"{}\""
             },
             {
               "tsType": null,

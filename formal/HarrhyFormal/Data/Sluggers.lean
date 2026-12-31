@@ -261,7 +261,7 @@ def sluggersEventsSpec : TableSpec :=
       , { name := "season_id", sqlType := .integer }
       , { name := "event_type", sqlType := .text, tsType := some "SluggersEventType" }
       , { name := "actor_user_id", sqlType := .integer, notNull := false }
-      , { name := "payload_json", sqlType := .text }
+      , { name := "payload_json", sqlType := .text, defaultVal := some "\"{}\"" }
       , { name := "created_at", sqlType := .text }
       ]
     pk := ["id"]

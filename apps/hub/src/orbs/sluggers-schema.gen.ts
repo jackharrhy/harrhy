@@ -332,7 +332,7 @@ export const sluggersEvents = sqliteTable(
       (): AnySQLiteColumn => sluggersUsers.id,
       { onDelete: "set null" },
     ),
-    payload_json: text("payload_json").notNull(),
+    payload_json: text("payload_json").notNull().default("{}"),
     created_at: text("created_at").notNull(),
   },
   (table) => [
