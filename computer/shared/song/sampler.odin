@@ -3,7 +3,7 @@ package playback
 import "core:math"
 
 @(private)
-xm_envelope :: proc(p: ^Player, v: ^Voice, flags: bit_set[Mod;u8]) -> f32 {
+xm_envelope :: proc(p: ^Graph, v: ^Voice, flags: bit_set[Mod;u8]) -> f32 {
 	ins := v.ins
 	first,count := read16(ins,22),int(ins[21])
 	t := p.im.t[.Envelope]
@@ -29,7 +29,7 @@ xm_envelope :: proc(p: ^Player, v: ^Voice, flags: bit_set[Mod;u8]) -> f32 {
 }
 
 @(private)
-start_tick :: proc(p: ^Player, v: ^Voice) {
+start_tick :: proc(p: ^Graph, v: ^Voice) {
 	c := &p.channels[v.channel]
 	if c.generation == v.generation {
 		v.level, v.pitch = c.level,c.pitch+c.modulation
@@ -149,7 +149,7 @@ sample :: proc(v: ^Voice, xm: bool) -> Stereo {
 }
 
 @(private)
-mix :: proc(p: ^Player, dst: []Stereo) {
+mix :: proc(p: ^Graph, dst: []Stereo) {
 	for &frame in dst {
 		for &bus in p.buses { bus = {} }
 		for &v in p.voices[:p.used] {

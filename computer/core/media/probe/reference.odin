@@ -19,7 +19,7 @@ OpenMPT :: struct {
 	get_current_row: proc "c"(rawptr) -> i32,
 }
 
-reference :: proc(path: string, src: []byte, rows: []Row, frames: u64) -> bool {
+reference :: proc(path: string, src: []byte, rows: []Row, frames: u64, graph: ^playback.Graph) -> bool {
 	lib: OpenMPT
 	n,ok := dynlib.initialize_symbols(&lib,path,"openmpt_module_","handle")
 	if !ok || n != 7 { fmt.eprintln("libopenmpt load failed",dynlib.last_error()); return false }
@@ -33,11 +33,22 @@ reference :: proc(path: string, src: []byte, rows: []Row, frames: u64) -> bool {
 	   lib.ctl_set_text(m,"play.at_end","stop") == 0 { return false }
 	ref: [dynamic]Row
 	block: [1]playback.Stereo
+	playback.stop(graph)
+	playback.play(graph)
+	actual: [128]playback.Stereo
+	product, power, error := f64(0),f64(0),f64(0)
 	at: u64
 	metrics: Metrics
 	for at < 3600*playback.RATE {
 		got := lib.read_interleaved_float_stereo(m,playback.RATE,len(block),&block[0][0])
 		if got == 0 { break }
+		if at%len(actual) == 0 { playback.render(graph,actual[:]) }
+		for value,i in actual[at%len(actual)] {
+			x,y := f64(value),f64(block[0][i])
+			product += x*y
+			power += x*x
+			error += (x-y)*(x-y)
+		}
 		order,row := int(lib.get_current_order(m)),int(lib.get_current_row(m))
 		if len(ref) == 0 || ref[len(ref)-1].order != order || ref[len(ref)-1].row != row {
 			append(&ref,Row{at,order,row,0})
@@ -57,7 +68,11 @@ reference :: proc(path: string, src: []byte, rows: []Row, frames: u64) -> bool {
 	}
 	fmt.eprintln("libopenmpt frames",at,"duration delta",i64(frames)-i64(at),"rows",len(ref),"same-position matches",matches,
 	             "max row delta (frames)",drift,"row energy-root cosine",ab/math.sqrt(aa*bb),"peak",metrics.peak,"full scale",metrics.rails)
-	return matches == len(rows) && matches == len(ref) && metrics.energy > 0 && drift == 0 && at == frames
+	if power > 0 && metrics.energy > 0 {
+		fmt.eprintln("waveform cosine",product/math.sqrt(power*metrics.energy),
+		             "least-squares gain",product/power,"raw RMS error",math.sqrt(error/f64(at*2)))
+	}
+	return matches == len(rows) && matches == len(ref) && metrics.energy > 0 && power > 0 && drift == 0 && at == frames
 }
 
 // The render has no event metadata. Compare time-aligned stereo energy over

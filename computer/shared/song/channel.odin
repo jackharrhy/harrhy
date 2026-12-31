@@ -23,7 +23,7 @@ Voice :: struct {
 }
 
 @(private)
-end_note :: proc(p: ^Player, index: int, cut, replaced: bool) {
+end_note :: proc(p: ^Graph, index: int, cut, replaced: bool) {
 	c := &p.channels[index]
 	for &v in p.voices[:p.used] {
 		if v.channel != index || v.generation != c.generation || v.dead { continue }
@@ -44,7 +44,7 @@ end_note :: proc(p: ^Player, index: int, cut, replaced: bool) {
 }
 
 @(private)
-prune :: proc(p: ^Player) {
+prune :: proc(p: ^Graph) {
 	n := 0
 	for &v,i in p.voices[:p.used] {
 		if v.dead { continue }
@@ -55,7 +55,7 @@ prune :: proc(p: ^Player) {
 }
 
 @(private)
-trigger :: proc(p: ^Player, index, key, offset: int, reset: bool) {
+trigger :: proc(p: ^Graph, index, key, offset: int, reset: bool) {
 	c := &p.channels[index]
 	if c.instrument == 0 { return }
 	end_note(p,index,false,true)
@@ -97,7 +97,7 @@ trigger :: proc(p: ^Player, index, key, offset: int, reset: bool) {
 }
 
 @(private)
-retrigger :: proc(p: ^Player, index, mode: int) {
+retrigger :: proc(p: ^Graph, index, mode: int) {
 	c := &p.channels[index]
 	for &v in p.voices[:p.used] {
 		if v.channel != index || v.generation != c.generation || v.released { continue }
@@ -116,7 +116,7 @@ retrigger :: proc(p: ^Player, index, mode: int) {
 }
 
 @(private)
-process_cell :: proc(p: ^Player, d: []byte) {
+process_cell :: proc(p: ^Graph, d: []byte) {
 	track := int(d[2])
 	index := track*p.im.columns+int(d[3])
 	c := &p.channels[index]
@@ -187,7 +187,14 @@ process_cell :: proc(p: ^Player, d: []byte) {
 		case .Porta_Down: c.pitch -= unit
 		case .Tone_Porta: c.pitch += clamp(c.target-c.pitch,-unit,unit)
 		case .Vibrato:
-			c.modulation = math.sin(c.phase)*f32(param&15)/8
+			sine := math.sin(c.phase)
+			// FT2 doVibrato works in integer periods. A longer linear
+			// period lowers the pitch by one sixty-fourth of a semitone.
+			if p.im.xm {
+				c.modulation = -math.trunc(math.round(sine*255)*f32(param&15)/32)/64
+			} else {
+				c.modulation = sine*f32(param&15)/8
+			}
 			c.phase += f32(param>>4)*(2*math.PI/64)
 		case .Arpeggio: c.modulation = f32(param>>4 if p.tick%3 == 1 else (param&15 if p.tick%3 == 2 else 0))
 		case .Volume_Slide: c.level += f32(param>>4 if param>>4 != 0 else -(param&15))/64

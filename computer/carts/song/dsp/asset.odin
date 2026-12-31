@@ -3,7 +3,7 @@ package deck
 import song "../../../shared/song"
 
 State :: struct {
-    player:song.Player,
+    player:song.Graph,
     run:bool,
     reset:u8,
     gain:f32,

@@ -30,9 +30,14 @@ const padLit = (frame, grid, row, col) => {
   return Math.max(frame[p], frame[p + 1], frame[p + 2]) > 130;
 };
 
-const imported = () =>
-  String.fromCharCode(...(window.workstation.asset?.slice(84, 93) ?? [])) ===
-  "Pulse lab";
+const imported = (sampled) =>
+  sampled
+    ? String.fromCharCode(
+        ...(window.workstation.asset?.slice(72, 76) ?? []),
+      ) === "FBS1"
+    : String.fromCharCode(
+        ...(window.workstation.asset?.slice(84, 93) ?? []),
+      ) === "Pulse lab";
 const readScore = () => window.workstation.asset.slice(72);
 const mixed = process.argv.includes("--browser");
 const recursive = process.argv.includes("--recursive");
@@ -476,13 +481,48 @@ async function verify() {
         data: { files: [resolve(file)], items: [], dragOperationsMask: 1 },
       });
     }
-    await page.waitForFunction(imported);
+    const sampled = /\.fsng$/i.test(file);
+    await page.waitForFunction(imported, sampled);
     const peer = await connectBrowser(invitations);
-    await peer.waitForFunction(imported);
+    await peer.waitForFunction(imported, sampled);
     const baseline = await page.evaluate(readScore);
+    if (sampled) assert.deepEqual(Buffer.from(baseline), readFileSync(file));
     assert.deepEqual(await peer.evaluate(readScore), baseline);
     const capture = process.env.COMPUTER_WORKSTATION_CAPTURE;
     if (capture) await page.screenshot({ path: capture });
+    if (sampled && process.argv.includes("--edit-bank")) {
+      const expected = Buffer.from(baseline);
+      const cell = expected.readUInt32LE(52);
+      const pitch = cell + 4,
+        level = cell + 7;
+      expected[pitch] = (expected[pitch] + 1) % 123;
+      expected[level] =
+        (expected[level] + 1) % (expected[cell + 6] === 1 ? 129 : 256);
+      if (capture) await peer.screenshot({ path: capture + ".peer.png" });
+      await Promise.all([
+        page.mouse.click(813, 764, { delay: 130 }),
+        peer.mouse.click(951, 764, { delay: 130 }),
+      ]);
+      for (const client of [page, peer]) {
+        await client.waitForFunction(
+          ([a, b, x, y]) => {
+            const data = window.workstation.asset;
+            return data?.[72 + a] === x && data[72 + b] === y;
+          },
+          [pitch, level, expected[pitch], expected[level]],
+          { timeout: 6500 },
+        );
+        assert.deepEqual(
+          Buffer.from(await client.evaluate(readScore)),
+          expected,
+        );
+        await client.waitForFunction(() => window.level?.() > 0.0001, null, {
+          timeout: 10000,
+        });
+      }
+      if (capture) await page.screenshot({ path: capture + ".edited.png" });
+      console.log("Concurrent pitch and level edits converged on both clients");
+    }
     console.log(
       "A late Workshop client mounted the same imported Pattern",
       baseline.length,

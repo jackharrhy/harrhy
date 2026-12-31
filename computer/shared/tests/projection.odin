@@ -140,6 +140,11 @@ panel_asset_gesture :: proc(t:^testing.T) {
 
 @(test)
 adjacent_asset_edits :: proc(t:^testing.T) {
+    testing.expect(t,canvas.byte_asset(80,8,1,8<<16|1,1,72))
+    testing.expect(t,canvas.byte_asset(96072,1,1,1<<16|1,96000,72))
+    testing.expect(t,!canvas.byte_asset(96072,1,1,1<<16|1,96000,56))
+    testing.expect(t,!canvas.byte_asset(96072,1,1,1<<16|2,96000,72))
+    testing.expect(t,!canvas.byte_asset(80,8,1,8<<16|1,1<<29|1,72))
     h:=canvas.Change{1,canvas.ASSET,17,0,8,80}
     bytes:[80]byte
     old:=canvas.asset_row(h,9,bytes[:])

@@ -143,6 +143,13 @@ asset_size :: proc(header:Change, available:int) -> int {
     return int(header.y)
 }
 
+// A validated FGS1 record is byte-editable only if its single field
+// covers every byte of every element, including arrays larger than 64 KiB.
+byte_asset :: proc(size,stride,fields,shape,count,offset:u32)->bool {
+    return size>72 && offset==72 && fields==1 && shape&65535==1 &&
+           shape>>16==stride && u64(stride)*u64(count)==u64(size-72)
+}
+
 asset_edit :: proc(row:Change,edit:Change)->Change {
     assert(row.kind==ASSET && row.property==1+edit.property/8)
     chunk:=transmute([8]byte)([2]u32le{row.x,row.y})

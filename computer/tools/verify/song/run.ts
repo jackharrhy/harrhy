@@ -9,7 +9,7 @@ try {
   copyFileSync("tools/verify/song/main.odin", stage + "/main.odin");
   manifest(
     stage,
-    ["carts/song", "carts/oscilloscope", "carts/speakers"],
+    ["carts/song", "carts/pattern", "carts/oscilloscope", "carts/speakers"],
     "main",
   );
   const lib = resolve(

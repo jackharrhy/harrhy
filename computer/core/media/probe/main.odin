@@ -7,6 +7,12 @@ import "core:os"
 import "../song"
 
 fixture :: proc(path: string) -> bool {
+	switch os.ext(path) {
+	case ".xm": return save(path,xm_probe())
+	case ".xrns": return save(path,xrns_probe())
+	case ".fsng":
+	case: fmt.eprintln("Choose a .xm, .xrns or .fsng destination"); return false
+	}
 	// One cycle of a 500 Hz test signal. The gaps and alternating pan make
 	// it easy to check onset, transport and wiring with either scope channel.
 	cycle: [96]i16
@@ -26,11 +32,16 @@ fixture :: proc(path: string) -> bool {
 	}
 	p := song.pack(&s,.Pcm16)
 	if p.err != "" { fmt.eprintln(p.err); return false }
+	return save(path,p.data)
+}
+
+save :: proc(path: string, data: []byte) -> bool {
+	if len(data) == 0 { return false }
 	f,err := os.open(path,os.O_CREATE|os.O_EXCL|os.O_WRONLY,{.Read_User,.Write_User})
 	if err != nil { fmt.eprintln(err); return false }
 	defer os.close(f)
-	n,why := os.write(f,p.data)
-	return n == len(p.data) && why == nil
+	n,why := os.write(f,data)
+	return n == len(data) && why == nil
 }
 
 main :: proc() {
@@ -47,6 +58,6 @@ main :: proc() {
 		if !verify(os.args[1],lib) { os.exit(1) }
 		return
 	}
-	fmt.eprintln("usage: probe fixture NEW.fsng | probe SOURCE.xrns|SOURCE.xm [REFERENCE.wav | LIBOPENMPT]")
+	fmt.eprintln("usage: probe fixture NEW.fsng|NEW.xm|NEW.xrns | probe SOURCE.xrns|SOURCE.xm [REFERENCE.wav | LIBOPENMPT]")
 	os.exit(2)
 }

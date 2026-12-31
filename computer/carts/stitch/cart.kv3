@@ -5,7 +5,7 @@
     category = "system"
     default_w = 960
     default_h = 600
-    host = { text = true paste = true accept = ".mid .midi .fur .pat1" }
+    host = { text = true paste = true accept = ".mid .midi .fur .pat1 .fsng" }
     profile = "stitch"
     uses = ["host.input", "host.display", "host.surface", "vector", "host.audio", "ripple", "kv3"]
 

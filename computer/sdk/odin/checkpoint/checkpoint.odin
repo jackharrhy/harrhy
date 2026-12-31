@@ -56,6 +56,15 @@ save :: proc "contextless" (out: [^]u8, cap: u32, fields: []Field, payload: []u8
     return n
 }
 
+// A byte sequence uses the allocation count. Field arity is only 16 bits.
+save_bytes :: proc "contextless"(out:[^]u8, cap:u32, payload:[]u8) -> i32 {
+    fields := [1]Field{{1,.Bytes,1,0}}
+    n := begin_array(out,cap,1,u32(len(payload)),fields[:])
+    if n < 0 { return n }
+    copy(out[int(n)-len(payload):int(n)],payload)
+    return n
+}
+
 // A missing mount means cold boot (0). A positive result means the exact
 // schema matched. Keep the cart's live state untouched on every failure.
 load :: proc "contextless" (host: fe.Host, fields: ^[$N]Field, payload: ^[$M]u8) -> i32 {

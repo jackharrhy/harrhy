@@ -109,3 +109,45 @@ pattern_projection :: proc(t:^testing.T) {
     testing.expect(t,why=="" && pattern.decode(&doc,dst[:n]),why)
     if n!=0 {testing.expect(t,doc.lanes==2 && pattern.cell(&doc,1,0,3).note==pattern.OFF)}
 }
+
+@(test)
+xrns_stereo_wav :: proc(t: ^testing.T) {
+	context.allocator = context.temp_allocator
+	xml :: `<RenoiseSong>
+		<Tracks><SequencerTrack/></Tracks>
+		<Instruments><Instrument><SampleGenerator><Samples><Sample/></Samples></SampleGenerator></Instrument></Instruments>
+		<PatternPool><Patterns><Pattern><NumberOfLines>16</NumberOfLines><Tracks>
+			<PatternTrack><Lines><Line index="0"><NoteColumns><NoteColumn>
+				<Note>C-4</Note><Instrument>00</Instrument>
+			</NoteColumn></NoteColumns></Line></Lines></PatternTrack>
+		</Tracks></Pattern></Patterns></PatternPool>
+		<PatternSequence><SequenceEntries><SequenceEntry><Pattern>0</Pattern></SequenceEntry></SequenceEntries></PatternSequence>
+	</RenoiseSong>`
+	wav: [52]u8
+	copy(wav[:],"RIFF")
+	copy(wav[8:],"WAVEfmt ")
+	copy(wav[36:],"data")
+	wav[4],wav[16],wav[20],wav[22],wav[32],wav[34],wav[40] = 44,16,1,2,4,16,8
+	le.put_u32(wav[24:],.Little,48000)
+	le.put_u32(wav[28:],.Little,192000)
+	wav[45],wav[47],wav[49],wav[51] = 1,2,3,4
+	buf: bytes.Buffer
+	w: zip.Writer
+	testing.expect(t,zip.create_from_stream(&w,bytes.buffer_to_stream(&buf)) == nil)
+	defer zip.close(&w)
+	testing.expect(t,zip.write_entry(&w,"Song.xml",transmute([]u8)string(xml)) == nil)
+	testing.expect(t,zip.write_entry(&w,"SampleData/Instrument00 (Probe)/Sample00 (Probe).wav",wav[:]) == nil)
+	testing.expect(t,zip.commit(&w) == nil)
+	p := pack(bytes.buffer_to_bytes(&buf),"xrns","probe",.Pcm16)
+	testing.expect(t,p.err == "",p.err)
+	if p.err != "" {return}
+	header,issue := song.inspect(p.data)
+	testing.expect(t,issue == "" && header.counts[.Samples] == 2 && header.decoded == 4)
+	if header.counts[.Samples] != 2 {return}
+	zones := song.u32_at(p.data,36+8*int(song.Section.Samples))
+	for i in 0..<2 {
+		offset := int(song.u32_at(p.data,int(zones)+i*song.STRIDES[.Samples]))
+		testing.expect(t,song.u16_at(p.data,offset) == u16(i+1)*256)
+		testing.expect(t,song.u16_at(p.data,offset+2) == u16(i+3)*256)
+	}
+}

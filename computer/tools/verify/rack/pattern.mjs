@@ -2,12 +2,13 @@
 // .fur from tools/song/furnace/levels.mjs. The check only uses a loopback tab.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { chromium } from "../../../hosts/web/node_modules/playwright-core/index.mjs";
 import { serve } from "../../../hosts/web/scripts/serve.ts";
 import { measureOutput } from "./output-meter.mjs";
 
-const [root, file] = process.argv.slice(2);
+const [root, moduleFile, bank = "shared/song/fixture.fsng"] =
+  process.argv.slice(2);
 const http = createServer(serve(realpathSync(root)));
 const browser = await chromium.launch({
   executablePath: process.env.COMPUTER_CHROME,
@@ -34,7 +35,11 @@ try {
         this.addEventListener("message", ({ data }) => {
           if (!(data.controls?.[0] & 0x80000000) || !data.checkpoint) return;
           const b = new Uint8Array(data.checkpoint).slice(72);
-          const text = new TextDecoder().decode(b.subarray(12, 48));
+          const sampled = String.fromCharCode(...b.subarray(0, 4)) === "FBS1";
+          if (sampled) window.bank = Array.from(b);
+          const text = new TextDecoder().decode(
+            sampled ? b.subarray(20, 36) : b.subarray(12, 48),
+          );
           window.changes.push([
             text.split("\0")[0],
             data.controls[4],
@@ -53,22 +58,25 @@ try {
   await click(322, 505);
   await page.waitForFunction(() => window.changes.at(-1)?.[0] === "Untitled");
   const cdp = await page.context().newCDPSession(page);
-  for (const type of ["dragEnter", "dragOver", "drop"]) {
-    await cdp.send("Input.dispatchDragEvent", {
-      type,
-      x: 600,
-      y: 380,
-      data: { files: [realpathSync(file)], items: [], dragOperationsMask: 1 },
-    });
-  }
+  const drop = async (file) => {
+    for (const type of ["dragEnter", "dragOver", "drop"]) {
+      await cdp.send("Input.dispatchDragEvent", {
+        type,
+        x: 600,
+        y: 380,
+        data: { files: [realpathSync(file)], items: [], dragOperationsMask: 1 },
+      });
+    }
+  };
+  await drop(moduleFile);
   await page.waitForFunction(() => window.changes.at(-1)?.[0] === "Pulse lab");
   await page.waitForFunction(() => window.level?.() > 0);
   const serial = () => page.evaluate(() => window.changes.at(-1)[1]);
   let state = await serial();
   for (const [tab, x, y] of [
-    [316, 105, 300],
-    [495, 112, 313],
-    [132, 111, 309],
+    [278, 96, 330],
+    [444, 96, 340],
+    [110, 96, 332],
   ]) {
     await click(tab, 660);
     await page.waitForTimeout(350);
@@ -80,6 +88,26 @@ try {
     );
     state = await serial();
   }
+  await drop(bank);
+  await page.waitForFunction(() => window.bank?.length);
+  const expected = readFileSync(bank);
+  const current = async () =>
+    Buffer.from(await page.evaluate(() => window.bank));
+  assert.deepEqual(await current(), expected);
+  await page.waitForTimeout(450);
+  await page.waitForFunction(() => window.level?.() > 0);
+  state = await serial();
+  await click(220, 344);
+  await page.waitForFunction((last) => window.changes.at(-1)[1] > last, state);
+  const first = expected.readUInt32LE(52);
+  expected[first + 4] = (expected[first + 4] + 1) % 123;
+  assert.deepEqual(await current(), expected);
+  if (process.env.COMPUTER_PATTERN_CAPTURE)
+    await page.screenshot({ path: process.env.COMPUTER_PATTERN_CAPTURE });
+  console.log(
+    "Edited one pitch and preserved every other byte of the sampled bank",
+    expected.length,
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Created a pattern, imported a module and edited all three views with live output",

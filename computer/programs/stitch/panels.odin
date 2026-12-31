@@ -82,7 +82,7 @@ sync_panels :: proc(h:fe.Host,r:draw.Ring) -> fe.Error {
                     panel.authoring=false
                 } else if panel.authored!=serial && panel.authoring && cp.valid(asset) {
                     if size>72 && panel.length==size && string(panel.previous[:72])==string(asset[:72]) &&
-                       word(asset,36)==1 && word(asset,44)&65535==1 && int(word(asset,44)>>16)==size-72 {
+                       canvas.byte_asset(u32(size),word(asset,32),word(asset,36),word(asset,44),word(asset,64),word(asset,68)) {
                         // Compare to this cart's last report, never to a potentially
                         // newer remote edit. Adjacent cells can share one chunk.
                         for value,j in asset[72:] {

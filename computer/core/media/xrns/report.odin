@@ -9,7 +9,8 @@ import "../zip"
 report :: proc(doc: Node, s: ^song.Song, entries: []zip.Entry) {
 	for e in entries {
 		if strings.has_prefix(e.name,"SampleData/") && !strings.has_suffix(e.name,"/") &&
-		   !strings.has_suffix(strings.to_lower(e.name),".flac") { song.warn(s,"XRNS non-FLAC sample skipped") }
+		   !strings.has_suffix(strings.to_lower(e.name),".flac") &&
+		   !strings.has_suffix(strings.to_lower(e.name),".wav") { song.warn(s,"XRNS unsupported sample format skipped") }
 	}
 	if len(nodes(first(doc,"Instruments"),"Instrument")) > 64 { song.warn(s,"XRNS only the first 64 instruments are imported") }
 	if text(first(doc,"GlobalSongData"),"ShuffleIsActive") == "true" { song.warn(s,"XRNS shuffle skipped") }

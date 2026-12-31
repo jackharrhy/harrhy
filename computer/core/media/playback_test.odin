@@ -33,7 +33,7 @@ impulse_transport :: proc(t: ^testing.T) {
 		project := impulse()
 		project.flags = u16(xm)
 		asset := song.pack(&project,.Pcm16)
-		p: player.Player
+		p: player.Graph
 		testing.expect(t,player.prepare(&p,asset.data) == "")
 		defer player.destroy(&p)
 		p.trace = make([]player.Event,16)
@@ -99,7 +99,7 @@ fractional_line_clock_and_flow :: proc(t: ^testing.T) {
 		{rows=1,cells={{note=49,instrument=1,volume=.Retrig,level=2}}},
 	}
 	project.orders = {{},{pattern=1},{pattern=2},{pattern=3}}
-	p: player.Player
+	p: player.Graph
 	testing.expect(t,player.prepare(&p,song.pack(&project,.Pcm16).data) == "")
 	defer player.destroy(&p)
 	p.looping = true
@@ -129,7 +129,7 @@ zones_envelope_and_stereo :: proc(t: ^testing.T) {
 	ins.samples = {left,right,unmatched}
 	project.gains = {128}
 	asset := song.pack(&project,.Pcm16)
-	p: player.Player
+	p: player.Graph
 	testing.expect(t,asset.stats.unique == 1 && player.prepare(&p,asset.data) == "")
 	defer player.destroy(&p)
 	dst := make([]player.Stereo,16*960)
@@ -149,7 +149,7 @@ failed_swap_preserves_current_cursor :: proc(t: ^testing.T) {
 	project.presets = {{bus=0,device=.Filter}}
 	project.gains = {256}
 	data := song.pack(&project,.Pcm16).data
-	p: player.Player
+	p: player.Graph
 	testing.expect(t,player.prepare(&p,data) == "")
 	defer player.destroy(&p)
 	dst: [19]player.Stereo
@@ -197,7 +197,7 @@ xm_loop_and_source_warnings :: proc(t: ^testing.T) {
 	asset := pack(xm[:],"xm","loop",.Pcm16)
 	testing.expect(t,asset.err == "" && len(asset.stats.warnings) == 1)
 	if asset.err != "" { return }
-	p: player.Player
+	p: player.Graph
 	testing.expect(t,player.prepare(&p,asset.data) == "")
 	defer player.destroy(&p)
 	player.play(&p)

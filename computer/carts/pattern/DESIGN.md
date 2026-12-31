@@ -9,14 +9,14 @@
 
 ## Processing and compatibility
 
-| Input                        | Time base                                   | Representation                                       |
-| ---------------------------- | ------------------------------------------- | ---------------------------------------------------- |
-| Module                       | Tick rate and ticks per row                 | Linked pattern columns and looping instrument levels |
-| MIDI clip                    | Integer BPM, sixteenths                     | Short four-lane gate arrangement                     |
-| XM and XRNS chip arrangement | Integer BPM, four rows per beat             | Explicit .pat1 extraction, one lane per note column  |
-| Sample playback              | Original player clock                       | FBS1 keeps samples and effects                       |
-| A running Clock cable        | Row index and fractional position           | Overrides the document clock                         |
-| Shared playback              | Predicted room presentation frame at 48 kHz | Reconstruct sounding rows and macro ages on join     |
+| Input                        | Time base                                   | Representation                                        |
+| ---------------------------- | ------------------------------------------- | ----------------------------------------------------- |
+| Module                       | Tick rate and ticks per row                 | Linked pattern columns and looping instrument levels  |
+| MIDI clip                    | Integer BPM, sixteenths                     | Short four-lane gate arrangement                      |
+| XM and XRNS chip arrangement | Integer BPM, four rows per beat             | Explicit .pat1 extraction, one lane per note column   |
+| Sample playback              | XM ticks or Renoise beat time               | FBS1 events, samples and effects feed the Samples pin |
+| A running Clock cable        | Row index and fractional position           | Overrides the document clock                          |
+| Shared playback              | Predicted room presentation frame at 48 kHz | Reconstruct sounding rows and macro ages on join      |
 
 One voice driver consumes a block of pitch and level events at sample offsets and emits a block of chip writes. The pitch code uses MIDI key plus 48. Lane 255 resets a bus. Levels use the full byte range. A connector with no driver supplies silence. The three driver carts share one lowering implementation. There is no per-chip code in the editor.
 

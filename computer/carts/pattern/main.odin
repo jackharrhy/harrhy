@@ -9,9 +9,20 @@ import v "computer:vector"
 import s "computer:signal"
 import score "computer:pattern"
 
+import samples "shared:song"
+
+foreign import rt "footbag.o"
+foreign rt {
+    fe_wasm_arena :: proc "c"(bytes:u32) -> rawptr ---
+}
+
+module:samples.Document
+scratch:[samples.SCRATCH_BYTES]byte
 p:panel.Panel
 song:score.Score
-buffers:[2][score.MAX_BYTES+72]byte
+buffers:[2][]byte
+blank:[score.MAX_BYTES]byte
+allocated:int
 buffer,bank,page,order,channel,inst,section,octave:int
 revision,edited:u32
 idle:[1]byte
@@ -41,14 +52,39 @@ fe_cart_parameter :: proc "c"(schema,index:u32)->u32 {
 fe_cart_checkpoint :: proc "c"(out:[^]u8,cap:u32)->i32 {
     context=fe.guest_context()
     data:=idle[:] if song.lanes==0 else song.data
-    fields:=[1]cp.Field{{1,.Bytes,u32(len(data)),0}}
-    return cp.save(out,cap,fields[:],data)
+    if len(module.data)>0 {data=module.data}
+    return cp.save_bytes(out,cap,data)
 }
 
 restore :: proc(h:fe.Host) {
     next:=1-buffer
-    data,e:=fe.read_file(h,"mnt/pin/shared.fgs1",buffers[next][:])
-    if e!=nil || len(data)<=72 || !cp.valid(data) || string(data[72:])==string(song.data) {return}
+    path :: "mnt/pin/shared.fgs1"
+    size,err:=fe.file_size(h,path)
+    if err!=nil || size<=72 {return}
+    // A remote replacement must validate before releasing the current view.
+    if int(size)>len(buffers[next]) {
+        remaining:=int(max(i32))-allocated
+        if size>u32(remaining) {return}
+        n:=max(int(size),2*min(remaining/2,len(buffers[next])))
+        base:=fe_wasm_arena(u32(allocated+n))
+        if base==nil {return}
+        buffers[next]=(cast([^]byte)base)[allocated:allocated+n]
+        allocated+=n
+    }
+    data,e:=fe.read_file(h,path,buffers[next][:size])
+    if e!=nil || len(data)!=int(size) || !cp.valid(data) {return}
+    payload:=data[72:]
+    if string(payload)==string(song.data) || string(payload)==string(module.data) {return}
+    if len(payload)>=4 && string(payload[:4])=="FBS1" {
+        doc,issue:=samples.open_document(payload,scratch[:])
+        if issue!="" {return}
+        if doc.title!=module.title || order>=samples.orders(&doc) {order,page=0,0}
+        module,buffer,song=doc,next,{}
+        page=min(page,last_page())
+        revision+=1
+        p.dirty=true
+        return
+    }
     q:score.Score
     if !score.decode(&q,data[72:]) {return}
     if song.lanes!=q.lanes || song.rows!=q.rows || song.orders!=q.orders || song.title!=q.title {
@@ -56,6 +92,7 @@ restore :: proc(h:fe.Host) {
     }
     inst=clamp(inst,0,q.instruments-1)
     section=min(section,(len(score.macro(&q,inst))-1)/16)
+    module={}
     buffer,song=next,q
     revision+=1
     p.dirty=true
@@ -89,6 +126,7 @@ layout :: proc()->score.Layout {
 }
 
 press :: proc(pt:panel.Point) {
+    if len(module.data)>0 {sample_press(pt/p.size*panel.Point{666,540});return}
     if pt.y>=p.size.y*500/540 {
         if pt.x>=0 && pt.x<p.size.x {view=score.View(clamp(int(pt.x*3/p.size.x),0,2))}
         p.dirty=true
@@ -100,7 +138,7 @@ press :: proc(pt:panel.Point) {
     if song.lanes==0 {
         if x>=188 && x<478 && y>=302 && y<360 {
             orders:=[4]u8{0,1,2,3}
-            if score.init(&song,buffers[buffer][72:],"Untitled",120,16,11,4,orders[:],16) {
+            if score.init(&song,blank[:],"Untitled",120,16,11,4,orders[:],16) {
                 revision+=1
                 edited+=1
             }
@@ -214,6 +252,7 @@ tracker_view :: proc(b:v.Canvas) {
 }
 
 paint :: proc(b:v.Canvas) {
+    if len(module.data)>0 {sample_paint(b);return}
     for name,i in tabs {
         active:=int(view)==i
         box(b,i*222+3,503,216,34,0xff443d34 if active else 0xff2c2622)
@@ -292,4 +331,66 @@ paint :: proc(b:v.Canvas) {
             if loop==idx {box(b,x,463,32,3,green)}
         }
     }
+}
+
+LINES :: 14
+last_page :: proc()->int {return max(0,samples.events(&module,order)-1)/LINES}
+
+sample_press :: proc(pt:panel.Point) {
+    x,y:=int(pt.x),int(pt.y)
+    if x<0 || x>=666 || y<0 || y>=540 {return}
+    if y<49 {
+        if x>=311 && x<471 {
+            order=clamp(order+(1 if x>=391 else -1),0,samples.orders(&module)-1)
+            page=0
+        } else if x>=490 {
+            page=clamp(page+(1 if x>=570 else -1),0,last_page())
+        }
+        p.dirty=true
+        return
+    }
+    if x<192 || x>=648 || y<94 || y>=94+LINES*27 {return}
+    column:=samples.Column((x-192)/76)
+    step:=1 if (x-192)%76>=38 else -1
+    if samples.edit(&module,order,page*LINES+(y-94)/27,column,step) {
+        revision+=1
+        edited+=1
+        p.dirty=true
+    }
+}
+
+wide_number :: proc(b:v.Canvas,x,y,n:int,color:u32) {
+    number(b,x,y,n>>8,color)
+    number(b,x+22,y,n,color)
+}
+
+sample_paint :: proc(b:v.Canvas) {
+    text(b,125,22,module.title,green)
+    select_bar(b,391,18,"ORD",order)
+    select_bar(b,570,18,"PG",page)
+    text(b,46,67,"ROW",muted)
+    text(b,105,67,"TRK",muted)
+    text(b,158,67,"COL",muted)
+    labels:=[6]string{"NOTE","INST","VOL","LVL","FX","ARG"}
+    for label,i in labels {text(b,230+i*76,67,label,inks[i/2])}
+    for i in 0..<LINES {
+        c:=samples.event(&module,order,page*LINES+i)
+        if c==nil {break}
+        y:=94+i*27
+        hot:=int(p.phase>>16)==order && int(p.phase&0xffff)==int(c.row)+1
+        if hot || i%2==0 {box(b,10,y,646,26,0xff434936 if hot else 0xff282320)}
+        wide_number(b,35,y+13,int(c.row),green if hot else muted)
+        number(b,105,y+13,int(c.track),muted)
+        number(b,158,y+13,int(c.column),muted)
+        values:=[6]u8{c.note,c.instrument,u8(c.volume),c.level,u8(c.effect),c.parameter}
+        for value,j in values {
+            x:=192+j*76
+            text(b,x+11,y+13,"-",muted)
+            number(b,x+38,y+13,int(value),inks[j/2])
+            text(b,x+65,y+13,"+",muted)
+        }
+    }
+    text(b,60,503,"PATTERN",muted)
+    wide_number(b,134,503,samples.pattern_number(&module,order),green)
+    text(b,426,503,"EDIT - / +   HEX   79 OFF   7A CUT",muted)
 }

@@ -13,6 +13,7 @@
     { id = 7 app = "sn_voice" x = 770 y = 0 w = 198 h = 158 }
     { id = 8 app = "ay_voice" x = 770 y = 210 w = 198 h = 158 }
     { id = 9 app = "gb_voice" x = 770 y = 420 w = 198 h = 158 }
+    { id = 10 app = "sum" x = 1900 y = 240 w = 200 h = 174 }
    ]
    links = [
     { from = 0 output = 0 to = 6 input = "in" }
@@ -25,14 +26,16 @@
     { from = 2 to = 4 input = "b" }
     { from = 4 to = 5 input = "a" }
     { from = 3 to = 5 input = "b" }
+    { from = 5 to = 9 input = "a" }
+    { from = 0 output = 3 to = 9 input = "b" }
    ]
-   output = 5
+   output = 9
   }
  }
  nodes = [
   { id = 1 project = "Ensemble" x = 0 y = 0 }
-  { id = 2 app = "oscilloscope" x = 1910 y = 34 w = 260 h = 202 }
-  { id = 3 app = "speakers" terminal = "Monitor" x = 1910 y = 354 w = 260 h = 202 }
+  { id = 2 app = "oscilloscope" x = 2190 y = 34 w = 260 h = 202 }
+  { id = 3 app = "speakers" terminal = "Monitor" x = 2190 y = 354 w = 260 h = 202 }
   { id = 4 app = "room_camera" terminal = "West lens" x = 1060 y = 670 w = 360 h = 204 }
   { id = 5 app = "projector" terminal = "East throw" x = 1520 y = 670 w = 360 h = 204 }
  ]

@@ -29,7 +29,7 @@ verify :: proc(path, lib: string) -> bool {
 	if err != nil { fmt.eprintln(err); return false }
 	ext := strings.to_lower(os.ext(path))
 	if ext != ".xm" && ext != ".xrns" { return false }
-	players: [2]playback.Player
+	players: [2]playback.Graph
 	metrics: [2]Metrics
 	banks: [2]int
 	defer { for &p in players { playback.destroy(&p) } }
@@ -79,7 +79,7 @@ verify :: proc(path, lib: string) -> bool {
 		           banks[i],a.frame,f64(a.frame)/playback.RATE,a.stats.rows,a.stats.ticks,a.stats.notes,a.stats.dropped,
 		           m.peak,m.rails,math.sqrt(m.energy/f64(2*a.frame)))
 	}
-	if lib != "" && ext == ".xm" { return reference(lib,src,rows[:],a.frame) }
+	if lib != "" && ext == ".xm" { return reference(lib,src,rows[:],a.frame,a) }
 	if lib != "" && ext == ".xrns" { return reference_wav(lib,rows[:],a.frame) }
 	fmt.eprintln("No independent render supplied")
 	return true

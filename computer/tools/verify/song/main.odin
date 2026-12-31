@@ -73,9 +73,9 @@ scope_signal :: proc(r: ^Rack) -> bool {
 	return false
 }
 
-run :: proc(pcm: []f32, linked: bool, data: []byte) -> int {
+run :: proc(pcm: []f32, linked: bool, data: []byte, sampled := false) -> int {
 	r := Rack{pcm=pcm}
-	for name,i in ([3]string{"song","oscilloscope","speakers"}) {
+	for name,i in ([3]string{"pattern" if sampled else "song","oscilloscope","speakers"}) {
 		code := read(fmt.tprintf("carts/%s/dsp.wasm",name))
 		m,err := assets.scan(code,.Compile)
 		assert(err == "" && m.imports == 0 && m.data_at == 0 && processors.available(code))
@@ -91,6 +91,21 @@ run :: proc(pcm: []f32, linked: bool, data: []byte) -> int {
 	defer delete(source)
 	r.pool.assets[DECK] = source
 	chain := []chip.Cable{cable(DECK,SCOPE),cable(SCOPE,SPEAKERS)}
+	if sampled {
+		chain[0].output = 3
+		r.nodes[DECK].words = {audio.CHECKPOINT_ASSET|256,0,1,0,0}
+		assert(publish(&r,chain))
+		for &v in source { v = 0 }
+		left := pull(&r,6500)
+		assert(left.x > left.y && left.y > 0 && cursor(&r) == 2 && scope_signal(&r))
+		right := pull(&r,24512-6500)
+		assert(right.y > right.x && right.x > 0 && cursor(&r) == 5)
+		for step in r.c.active.steps {
+			v := (^processors.Processor)(step.state.instance)
+			assert((v.linked != nil) == linked)
+		}
+		return r.at
+	}
 	assert(publish(&r,chain))
 	// Both the sandbox and the linked instance must own the admitted bytes.
 	for &b in source { b = 0 }
@@ -186,4 +201,12 @@ main :: proc() {
 	}
 	fmt.println("compared stereo channel samples",n,"maximum absolute difference",delta)
 	assert(delta < 0.00001)
+	asset := make([]byte,72+len(data))
+	defer delete(asset)
+	copy(asset,"FGS1")
+	copy(asset[72:],data)
+	count := run(a,true,asset,true)
+	assert(run(b,false,asset,true) == count)
+	for x,i in a[:count] { assert(abs(x-b[i]) < 0.00001) }
+	fmt.println("Pattern sampled output matched linked and WasmEdge across",count/2,"frames")
 }

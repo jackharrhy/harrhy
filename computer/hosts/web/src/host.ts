@@ -1870,7 +1870,7 @@ async function desktop(
         }
         return;
       }
-      if (file && /\.(fur|pat1|midi?)$/i.test(file.name) && stageBActive) {
+      if (file && /\.(fur|pat1|fsng|midi?)$/i.test(file.name) && stageBActive) {
         event.preventDefault();
         if (
           !event.isTrusted ||

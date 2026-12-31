@@ -6,6 +6,7 @@ import "core:fmt"
 import "core:math"
 import "core:strings"
 import "../flac"
+import "../wave"
 import "../song"
 import "../zip"
 
@@ -67,7 +68,10 @@ slot :: proc(name, key: string) -> int {
 @(private)
 load_samples :: proc(entries: []zip.Entry, instruments: []song.Instrument, rack: ^Rack) -> string {
 	for e in entries {
-		if len(e.name) < 5 || !strings.equal_fold(e.name[len(e.name)-5:],".flac") { continue }
+		if !strings.has_prefix(e.name,"SampleData/") { continue }
+		name := strings.to_lower(e.name)
+		wav := strings.has_suffix(name,".wav")
+		if !wav && !strings.has_suffix(name,".flac") { continue }
 		i,j := slot(e.name,"Instrument"),slot(e.name,"/Sample")
 		if i < 0 { return fmt.aprintf("invalid XRNS instrument in %s",e.name) }
 		if j < 0 { return fmt.aprintf("invalid XRNS sample in %s",e.name) }
@@ -77,8 +81,16 @@ load_samples :: proc(entries: []zip.Entry, instruments: []song.Instrument, rack:
 		data,ok := zip.read(e)
 		if !ok { return fmt.aprintf("failed to inflate %s",e.name) }
 		right: [dynamic]i16
-        pcm,valid := flac.decode(data,&right)
-		if !valid { return fmt.aprintf("invalid or unsupported FLAC in %s",e.name) }
+		pcm: wave.PCM
+		if wav {
+			issue: string
+			pcm,issue = wave.wav(data,right=&right)
+			if issue != "" { return fmt.aprintf("%s in %s",issue,e.name) }
+		} else {
+			valid: bool
+			pcm,valid = flac.decode(data,&right)
+			if !valid { return fmt.aprintf("invalid or unsupported FLAC in %s",e.name) }
+		}
 		s := &instruments[i].samples[j]
 		s.rate,s.pcm = pcm.rate,pcm.samples
 		if s.end == 0 || int(s.end) > len(s.pcm) { s.end = u32(len(s.pcm)) }

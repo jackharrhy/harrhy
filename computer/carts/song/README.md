@@ -4,7 +4,8 @@ The Song patch connects a stereo source through Oscilloscope to Speakers.
 Play starts or resumes it. Stop rewinds, Loop repeats the sequence, and the
 slider controls gain before the scope. Reopening a saved profile restores
 the graph and controls with playback paused at the start. The order and row
-follow the mixer cursor. The small tracker pattern card is independent.
+follow the mixer cursor. [Pattern](../pattern/README.md) uses the same playback graph.
+Drop a compiled bank there to edit events without rebuilding this patch.
 
 From `computer/`, build with Node and open the dedicated patch on a fresh
 profile. The normal build uses a synthetic test signal.

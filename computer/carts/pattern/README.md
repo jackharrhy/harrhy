@@ -23,9 +23,28 @@ COMPUTER_DATA_DIR="$(mktemp -d)" \
 target/levels/native/player serve --map workshop --players 3
 ```
 
+## Edit sampled instruments
+
+[Compile the original XM or XRNS](../../shared/song/README.md#compile-a-tracker-song)
+to `.fsng` and drop the bank onto Ensemble. The **Samples** output feeds the
+final mixer. The three chip event outputs stay idle. This shares the entire
+bank with the room, including its samples.
+
+Choose **ORD** and **PG** to find a recorded event. Click the minus or plus
+side of a column to change note, instrument, volume command, level, effect
+or argument. The numbers are hexadecimal FBS1 values. The
+[effect and volume enums](../../shared/song/format.odin) define their order.
+A repeated pattern references the same cells in every order. The editor
+changes existing cells only. It does not insert rows, edit waveforms or
+export to the source format. Keep the original project.
+
+The converter reads embedded FLAC and PCM or float WAV samples in XRNS.
+Consult its warnings for approximated effects and skipped features. The
+[renderer notes](../../shared/song/README.md) cover loop and join behaviour.
+
 ## Scope
 
-This is an editable subset for one chip of each family in the first subsong. The Odin reader accepts INFO/PATR and INFO or INF2 with PATN, notes, note-off, instrument and volume columns, and normal INS2 volume sequences at one step per tick. Use a constant row speed and integer tick rate. There is a 16 MiB file expansion limit and the score must fit a single 65,535-byte checkpoint field. Effects, legacy INST instruments and unsupported macro modes are rejected. Chip settings, wave tables, hardware envelopes, tuning, detailed mixer settings and routing from Furnace are not reproduced. The rack uses its own default voices. The [register export](../../tools/song/furnace/README.md) remains useful for reference playback.
+This is an editable subset for one chip of each family in the first subsong. The Odin reader accepts INFO/PATR and INFO or INF2 with PATN, notes, note-off, instrument and volume columns, and normal INS2 volume sequences at one step per tick. Use a constant row speed and integer tick rate. There is a 16 MiB file expansion limit and a chip arrangement is limited to 65,535 bytes. Effects, legacy INST instruments and unsupported macro modes are rejected. Chip settings, wave tables, hardware envelopes, tuning, detailed mixer settings and routing from Furnace are not reproduced. The rack uses its own default voices. The [register export](../../tools/song/furnace/README.md) remains useful for reference playback.
 
 A drop replaces the score. After that, the cart publishes only changed bytes in the current checkpoint. The room applies them in order. Edits to different cells survive even when both cells occupy the same eight-byte chunk. The last committed value wins for a byte edited twice. There is no .fur export. The source file stays on your machine. On join, the local sequencer uses the room frame to find the row, held notes, amplitudes and macro positions. It starts new oscillator phases.
 
@@ -48,6 +67,15 @@ The diagnostic needs the ordinary desktop web bundle and a generated levels fixt
 
 ```sh
 node tools/verify/rack/pattern.mjs target/desktop/play target/levels.fur
+node tools/verify/network/workstation.mjs target/levels/native/player --browser --ensemble target/levels.fur
 ```
 
-The check creates a pattern and loads the fixture with a browser file drop. It checks that selecting a view leaves the document serial alone, that editing each view advances it and that the monitor receives nonzero samples. See [the design and timing notes](DESIGN.md) for the import boundaries and interpretation of the benchmarks.
+Use the [generated XRNS signal](../../shared/song/README.md) to check two
+editors changing the pitch and level of the same event after a late join.
+
+```sh
+odin run tools/song -- target/signal.xrns target/signal.fsng
+node tools/verify/network/workstation.mjs target/levels/native/player --browser --ensemble target/signal.fsng --edit-bank
+```
+
+The check creates a pattern and loads the fixture with a browser file drop. It checks that selecting a view leaves the document serial alone, that editing each view advances it and that the monitor receives nonzero samples. It also drops a sampled fixture and verifies that a pitch edit changes exactly one byte. Pass a compiled diagnostic bank as the optional third argument to test a different sample payload. See [the design and timing notes](DESIGN.md) for the import boundaries and interpretation of the benchmarks.

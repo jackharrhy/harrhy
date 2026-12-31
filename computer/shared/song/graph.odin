@@ -1,4 +1,4 @@
-// A Player owns one bank and one cursor. Prepare and destroy offline. The
+// A Graph owns one bank and one cursor. Prepare and destroy offline. The
 // transport and render calls belong to one consumer and never allocate.
 package playback
 
@@ -15,32 +15,48 @@ Stats :: struct {
 	rows, ticks, notes, released, cuts, retriggers, dropped, peak_voices, cycles: int,
 }
 
-Player :: struct {
-	playing, looping: bool,
-	frame: u64,
-	order, row, tick: int,
-	stats: Stats,
-	// Optional bounded event sink. Consumers can drain after each pull.
-	trace: []Event,
-	written: int,
-	im: Image,
-	bank: []i16,
-	waves: [][]i16,
-	channels: []Channel,
-	voices: []Voice,
-	used: int,
-	buses: []Stereo,
-	processors: []Processor,
-	delay: []Stereo,
-	steps: []int,
-	levels: [MAX_TRACKS]f32,
-	muted: u32,
-	row_start, row_end, jump, next_row, bpm, tpl, remaining: int,
-	fraction: u64,
-	ended: bool,
+// The sequencer emits channel changes at tick boundaries. Voices persist
+// between those boundaries and feed the same bus graph for every consumer.
+Graph :: struct {
+    im: Image,
+    using clock: Sequencer,
+    using instruments: Voice_Bank,
+    using mixer: Bus_Mixer,
+    stats: Stats,
+    trace: []Event,
+    written: int,
 }
 
-destroy :: proc(p: ^Player) {
+Sequencer :: struct {
+    playing, looping, ended: bool,
+    frame, period: u64,
+    history: [2]Stereo,
+    external: bool,
+    external_step: int,
+    phase: f32,
+    order, row, tick: int,
+    channels: []Channel,
+    row_start, row_end, jump, next_row, bpm, tpl, remaining: int,
+    fraction: u64,
+}
+
+Voice_Bank :: struct {
+    bank: []i16,
+    waves: [][]i16,
+    voices: []Voice,
+    used: int,
+    steps: []int,
+}
+
+Bus_Mixer :: struct {
+    buses: []Stereo,
+    processors: []Processor,
+    delay: []Stereo,
+    levels: [MAX_TRACKS]f32,
+    muted: u32,
+}
+
+destroy :: proc(p: ^Graph) {
 	delete(p.bank)
 	delete(p.waves)
 	delete(p.channels)
@@ -54,11 +70,11 @@ destroy :: proc(p: ^Player) {
 
 // The immutable image must stay alive until destroy or successful replacement.
 // On failure the old cursor, playing state and borrowed image are untouched.
-prepare :: proc(p: ^Player, data: []byte) -> string {
+prepare :: proc(p: ^Graph, data: []byte) -> string {
 	im, sorted, issue := inspect(data)
 	if issue != "" { return issue }
 	defer delete(sorted)
-	next := Player{im=im}
+	next := Graph{im=im}
 	defer destroy(&next)
 	if err := allocate(&next); err != "" { return err }
 	last, cursor := -1,0
@@ -78,7 +94,7 @@ prepare :: proc(p: ^Player, data: []byte) -> string {
 }
 
 @(private)
-allocate :: proc(p: ^Player) -> string {
+allocate :: proc(p: ^Graph) -> string {
 	im := &p.im
 	bank,err := make([]i16,im.decoded)
 	if err != nil { return "SMP decoded bank allocation" }
@@ -101,15 +117,16 @@ allocate :: proc(p: ^Player) -> string {
 }
 
 @(private)
-pattern :: proc(p: ^Player, order: int) -> []byte {
+pattern :: proc(p: ^Graph, order: int) -> []byte {
 	return at(p.im.t[.Patterns],read16(at(p.im.t[.Orders],order),0))
 }
 
 // Seek starts a clean audition at the specified row. The clock restarts at
 // zero and the initial tempo applies until changed by the new position.
-seek :: proc(p: ^Player, order, row: int) -> bool {
+seek :: proc(p: ^Graph, order, row: int) -> bool {
 	if order < 0 || order >= p.im.t[.Orders].count || row < 0 || row >= read16(pattern(p,order),0) { return false }
 	p.order, p.row, p.tick, p.remaining = order,row,0,0
+	p.period, p.history, p.external = 0,{},false
 	p.frame, p.fraction, p.used, p.written, p.stats, p.ended = 0,1<<31,0,0,{},false
 	p.bpm, p.tpl, p.levels = p.im.bpm,p.im.tpl,p.im.gains
 	for &c in p.channels { c = {level=1} }
@@ -118,20 +135,20 @@ seek :: proc(p: ^Player, order, row: int) -> bool {
 	return true
 }
 
-stop :: proc(p: ^Player) {
+stop :: proc(p: ^Graph) {
 	p.playing = false
 	seek(p,0,0)
 }
 
-play :: proc(p: ^Player) {
+play :: proc(p: ^Graph) {
 	if p.ended { stop(p) }
 	p.playing = len(p.channels) > 0
 }
 
-pause :: proc(p: ^Player) { p.playing = false }
+pause :: proc(p: ^Graph) { p.playing = false }
 
 @(private)
-emit :: proc(p: ^Player, e: Event) {
+emit :: proc(p: ^Graph, e: Event) {
 	if p.written == len(p.trace) { return }
 	v := e
 	v.frame, v.order, v.row, v.tick = p.frame,p.order,p.row,p.tick
@@ -140,7 +157,7 @@ emit :: proc(p: ^Player, e: Event) {
 }
 
 @(private)
-begin_row :: proc(p: ^Player) {
+begin_row :: proc(p: ^Graph) {
 	p.stats.rows += 1
 	emit(p,{kind=.Row})
 	p.muted = read32(at(p.im.t[.Orders],p.order),4)
@@ -160,7 +177,7 @@ begin_row :: proc(p: ^Player) {
 }
 
 @(private)
-advance :: proc(p: ^Player) {
+advance :: proc(p: ^Graph) {
 	p.tick += 1
 	if p.tick < p.tpl { return }
 	p.tick = 0
@@ -177,7 +194,14 @@ advance :: proc(p: ^Player) {
 			p.playing, p.ended = false,true
 			return
 		}
-		next, p.row = 0,0
+		// Restart all effect and instrument memory at the loop boundary.
+		// Rejoining clients can then skip complete repetitions exactly.
+		frame, stats, written, period := p.frame,p.stats,p.written,p.period
+		history, external := p.history,p.external
+		seek(p,0,0)
+		p.frame,p.stats,p.written,p.history,p.external = frame,stats,written,history,external
+		p.period = frame if period == 0 else period
+		return
 	}
 	if next != p.order || p.row == 0 && p.jump < 0 {
 		for &c in p.channels { c.loop_row,c.repeats = 0,0 }
@@ -187,7 +211,7 @@ advance :: proc(p: ^Player) {
 }
 
 @(private)
-begin_tick :: proc(p: ^Player) {
+begin_tick :: proc(p: ^Graph) {
 	if p.tick == 0 { begin_row(p) }
 	p.stats.ticks += 1
 	for &c in p.channels { c.modulation = 0 }
@@ -206,7 +230,7 @@ begin_tick :: proc(p: ^Player) {
 	for &v in p.voices[:p.used] { start_tick(p,&v) }
 }
 
-render :: proc(p: ^Player, dst: []Stereo) {
+render :: proc(p: ^Graph, dst: []Stereo) {
 	i := 0
 	for i < len(dst) && p.playing {
 		if p.remaining == 0 { begin_tick(p) }
@@ -218,4 +242,76 @@ render :: proc(p: ^Player, dst: []Stereo) {
 		if p.remaining == 0 { advance(p) }
 	}
 	for &v in dst[i:] { v = {} }
+}
+
+// A room clock can slew back by two frames per delivery. Replay these
+// from history without resetting envelopes or retriggering the current row.
+render_at :: proc(p: ^Graph, dst: []Stereo, target: u64) {
+    frame := target
+    out := dst
+    if p.external || frame < p.frame && p.frame-frame > len(p.history) {
+        stop(p)
+        play(p)
+    }
+    if frame < p.frame {
+        used := copy(out,p.history[len(p.history)-int(p.frame-frame):])
+        out = out[used:]
+        if len(out) == 0 { return }
+        frame += u64(used)
+    }
+    // Bound the extra mix work during a late join. Never output a block
+    // with the wrong sample cursors, tick memory or delay history.
+    scratch: [128]Stereo
+    for _ in 0..<4 {
+        if !p.playing || p.frame >= frame { break }
+        if p.looping && p.period != 0 {
+            skip := (frame-p.frame)/p.period
+            p.frame += skip*p.period
+            p.stats.cycles += int(skip)
+        }
+        n := min(frame-p.frame, u64(len(scratch)))
+        render(p,scratch[:n])
+        remember(p,scratch[:n])
+    }
+    if frame != p.frame {
+        for &x in out { x = {} }
+        return
+    }
+    render(p,out)
+    remember(p,out)
+}
+
+@(private)
+remember :: proc(p: ^Graph, data: []Stereo) {
+    if len(data) >= 2 {
+        copy(p.history[:],data[len(data)-2:])
+    } else if len(data) == 1 {
+        p.history = {p.history[1],data[0]}
+    }
+}
+
+// A patched clock supplies row pulses. Pattern loops, breaks and jumps
+// still decide which row plays. Tick effects follow the incoming phase.
+pulse :: proc(p: ^Graph, step: int, phase: f32) -> Stereo {
+    if !p.external {
+        stop(p)
+        play(p)
+        p.external = true
+        begin_tick(p)
+    } else if step != p.external_step || phase < p.phase {
+        p.tick = p.tpl-1
+        advance(p)
+        if !p.playing { return {} }
+        begin_tick(p)
+    }
+    p.external_step,p.phase = step,phase
+    if !p.playing { return {} }
+    for p.tick+1 < p.tpl && f32(p.tick+1) <= phase*f32(p.tpl) {
+        advance(p)
+        begin_tick(p)
+    }
+    out: [1]Stereo
+    mix(p,out[:])
+    p.frame += 1
+    return out[0]
 }

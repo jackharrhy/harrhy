@@ -11,7 +11,7 @@ PCM :: struct {
 
 // The compiler normally folds channels to mono. The reference probe can
 // retain both channels to compare stereo energy without phase cancellation.
-wav :: proc(data: []byte, stereo := false) -> (PCM, string) {
+wav :: proc(data: []byte, stereo := false, right: ^[dynamic]i16 = nil) -> (PCM, string) {
 	if len(data) < 44 || string(data[:4]) != "RIFF" || string(data[8:12]) != "WAVE" {
 		return {}, "not a RIFF/WAVE file"
 	}
@@ -19,7 +19,7 @@ wav :: proc(data: []byte, stereo := false) -> (PCM, string) {
 	format, samples: []byte
 	for len(chunks) >= 8 {
 		n, _ := le.get_u32(chunks[4:], .Little)
-		if int(n) > len(chunks)-8 { return {}, "truncated WAV chunk" }
+		if n > u32(len(chunks)-8) { return {}, "truncated WAV chunk" }
 		body := chunks[8:8+int(n)]
 		switch string(chunks[:4]) {
 		case "fmt ": format = body
@@ -40,7 +40,9 @@ wav :: proc(data: []byte, stereo := false) -> (PCM, string) {
 	if stride == 0 || len(samples)%stride != 0 || rate == 0 || rate > 0xffffff {
 		return {}, "invalid WAV length or sample rate"
 	}
-	if stereo {
+	if right != nil && channels > 2 { return {}, "expected a mono or stereo WAV" }
+	split := right != nil && channels == 2
+	if stereo || split {
 		if channels != 2 { return {},"expected a stereo reference WAV" }
 		channels, stride = 1,step
 	}
@@ -66,5 +68,12 @@ wav :: proc(data: []byte, stereo := false) -> (PCM, string) {
 		}
 		s = i16(clamp(math.round(total/f64(channels)),-32768,32767))
 	}
-	return {max(rate,8000),buffer}, ""
+	if split {
+		for i in 0..<len(buffer)/2 {
+			buffer[i] = buffer[2*i]
+			append(right,buffer[2*i+1])
+		}
+		buffer = buffer[:len(buffer)/2]
+	}
+	return {rate if right != nil else max(rate,8000),buffer}, ""
 }

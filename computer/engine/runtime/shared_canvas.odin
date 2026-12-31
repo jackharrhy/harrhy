@@ -157,8 +157,9 @@ asset_edit_valid :: proc(c:canvas.Change)->bool {
     if !ok || h.tick!=c.x || c.property>=h.change.y {return false}
     desc,d:=asset_entry(c,5)
     shape,s:=asset_entry(c,6)
-    if !d || !s || desc.change.y!=1 || desc.change.x+72!=h.change.y ||
-       shape.change.y&65535!=1 || shape.change.y>>16!=desc.change.x {return false}
+    allocation,a:=asset_entry(c,9)
+    if !d || !s || !a || !canvas.byte_asset(u32(h.change.y),u32(desc.change.x),u32(desc.change.y),
+        u32(shape.change.y),u32(allocation.change.x),u32(allocation.change.y)) {return false}
     _,present:=asset_entry(c,1+c.property/8)
     return present
 }

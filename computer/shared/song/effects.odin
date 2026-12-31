@@ -19,7 +19,7 @@ delay_frames :: proc(d: []byte) -> int {
 }
 
 @(private)
-init_processors :: proc(p: ^Player) {
+init_processors :: proc(p: ^Graph) {
 	free_line := p.delay
 	for &fx,i in p.processors {
 		d := at(p.im.t[.DSP],i)
@@ -96,7 +96,7 @@ insert :: proc(fx: ^Processor, x: Stereo) -> Stereo {
 }
 
 @(private)
-process_buses :: proc(p: ^Player) -> Stereo {
+process_buses :: proc(p: ^Graph) -> Stereo {
 	for &fx in p.processors {
 		if fx.bus != 255 { p.buses[fx.bus] = insert(&fx,p.buses[fx.bus]) }
 	}

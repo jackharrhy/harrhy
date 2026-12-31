@@ -3,10 +3,12 @@ package stitch
 import "programs:tracker"
 import cp "computer:checkpoint"
 import score "computer:pattern"
+import samples "../../shared/song"
 import "computer:draw"
 import fe "computer:posix"
 
 incoming_score:[]byte
+sample_scratch: [samples.SCRATCH_BYTES]byte
 
 decode_drop :: proc(data,raw:[]byte)->(int,string) {
     if len(data)>=16 && string(data[:16])=="-Furnace module-" {return score.parse(data,raw)}
@@ -32,12 +34,24 @@ decode_drop :: proc(data,raw:[]byte)->(int,string) {
 }
 
 import_pattern :: proc(data:[]byte) {
-    if !extend(&incoming_score,16+72+2*score.MAX_BYTES) {show_pick("","Score allocation failed");return}
-    raw:=incoming_score[16+72+score.MAX_BYTES:][:score.MAX_BYTES]
-    n,why:=decode_drop(data,raw)
-    if n==0 {show_pick("",why);return}
-    fields:=[1]cp.Field{{1,.Bytes,u32(n),0}}
-    at:=cp.save(raw_data(incoming_score[16:]),u32(n+72),fields[:],raw[:n])
+    sampled:=len(data)>=4 && string(data[:4])=="FBS1"
+    needed:=16+72+(len(data) if sampled else 2*score.MAX_BYTES)
+    if needed>len(incoming_score) && !extend(&incoming_score,max(needed,2*len(incoming_score))) {
+        show_pick("","Score allocation failed")
+        return
+    }
+    raw:=data
+    if sampled {
+        _,issue:=samples.open_document(data,sample_scratch[:])
+        if issue!="" {show_pick("",issue);return}
+    } else {
+        buf:=incoming_score[16+72+score.MAX_BYTES:][:score.MAX_BYTES]
+        count,why:=decode_drop(data,buf)
+        if count==0 {show_pick("",why);return}
+        raw=buf[:count]
+    }
+    n:=len(raw)
+    at:=cp.save_bytes(raw_data(incoming_score[16:]),u32(n+72),raw)
     if at!=i32(n+72) {show_pick("","Could not encode pattern document");return}
     if shared.board==0 && (!rack_loaded || len(rack.nodes)==0 || rack.nodes[0].app!="pattern") {
         if !select_preset("/canvas/ensemble") {show_pick("","Missing Ensemble project");return}
