@@ -54,10 +54,13 @@ main :: proc() {
     assert(len(os.args)==3 || len(os.args)==4)
     u:=new(computer.Unit)
     defer computer.release_unit(u)
-    invitation:=os.args[3] if len(os.args)==4 else ""
+    create:=len(os.args)==4 && os.args[3]=="--atlas-create"
+    atlas:=create || len(os.args)==4 && os.args[3]=="--atlas"
+    invitation:=os.args[3] if len(os.args)==4 && !atlas else ""
     if why:=computer.launch(u,1,os.args[1],"",nil,invitation=invitation);why!="" {panic(why)}
     d:=u.app.desktop
     tick(u,16)
+    if atlas {verify_atlas(u,os.args[2],create);return}
     child:=d.panes[0].desktop
     assert(child!=nil && d.panes[0].compositor)
     if len(os.args)==3 {

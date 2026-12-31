@@ -5,46 +5,79 @@ commands from the Computer directory. One native World build can edit any number
 of surveys using the project's material library. Changes to the game code or
 its packed material catalog still require a build.
 
-## Setup
+## Open Atlas
 
-Use Node with native TypeScript support, pnpm, Odin and Computer's normal native
-build dependencies. Install GDAL 3 with the OSM and GeoJSON drivers and GEOS
-with constrained triangulation. Set `ATLAS_GDAL` and `ATLAS_GEOS` to the shared
-library paths where needed. GDAL may also need `GDAL_DATA` and `PROJ_DATA`.
+On the personal Stitch desktop, choose **Run**, type **Atlas** and press
+Return. Use **Tiles** to fill an empty desktop. Drag the map to pan, click to
+centre, scroll to zoom around the pointer, or drag a yellow corner to resize
+the survey. **Buildings** and **Labels** change only the preview.
+
+The installed native cart owns the camera and draws with Slug. It loads
+OpenFreeMap tiles on a worker with vtzero and protozero, keeping a week of
+cached tiles in `target/atlas-tiles` (override with `ATLAS_CACHE`). Dense
+views may use a lower source detail at the same scale. Browsing, creating and opening
+surveys run natively. Atlas is local to this desktop and does
+not appear on the shared Workshop wall.
+
+The arrows browse saved surveys. **Open in World editor** opens the local
+document. **Show Blender file** reveals the original metre-scale GLB. Editor
+changes update the document and do not round-trip to the GLB.
+
+## Build and import
+
+**Create World map** launches the adjacent Odin executable `atlas-import`.
+It downloads survey data, builds the editable World document and exports the
+same geometry directly to glTF. The helper exits when complete. Stitch keeps
+drawing while the import runs. The saved map appears only after publication.
+**Open in World editor** starts a separate native World window.
+
+The normal development build uses Node and Odin. No Atlas npm install or
+Node runtime is required to create, open or edit a survey. From `computer/`:
 
 ```sh
-(cd tools/atlas && pnpm --ignore-workspace install --frozen-lockfile)
-node tools/atlas/atlas.ts build
 node build.ts native target/world ../games/world
 node build.ts desktop
 ```
 
-The desktop build is needed only for Stitch. The Atlas tool has its own
-optional GIS dependencies. The World player can open a complete survey folder
-inside a World project without Node, GDAL, an internet connection or Python.
+The cart build needs clang++, curl and tar plus libcurl development headers
+on Linux. It verifies and caches the pinned headers in `target/deps/atlas`.
+The development bundle uses the checkout for World resources, osmconf.ini,
+GIS data and the project. Keep the importer alongside the desktop executable.
 
-## Select and edit
+Install these native shared libraries for **Create**, or place them under
+`target/atlas-libs`. Environment overrides take absolute library paths.
+
+- `ATLAS_GDAL` for GDAL 3.7+ with GeoTIFF, PNG, OSM, GeoJSON, PROJ and curl.
+  Provide GDAL_DATA and PROJ_DATA if needed. A private installation can use
+  `target/atlas-libs/{gdal_data,proj_data}`.
+- `ATLAS_GEOS` for the GEOS C library with constrained triangulation.
+- `ATLAS_DUCKDB` for the [DuckDB shared library](https://github.com/duckdb/duckdb/releases/tag/v2.0.1)
+  (tested with 2.0.1). Its signed httpfs and spatial extensions are cached
+  under `target/atlas-extensions`. Reimporting a cached survey uses GDAL and
+  GEOS only. Preview tiles are independent of the survey data.
+
+Run `node tools/atlas/verify-picker.ts` for a native smoke test of St. John's,
+Manhattan and Paris. Set `ATLAS_DESKTOP=computerjack` to check the installed
+CLI. After warming the cache, exercise the actual Run menu and pointer path
+from an empty personal canvas with the compositor probe.
 
 ```sh
-node tools/atlas/atlas.ts stitch
+node hosts/native/computer/build.mjs --verify-compositor $(sed 's|^|carts/|' carts/catalog.txt carts/desktop.txt)
+COMPUTER_STITCH_PROFILE='' target/desktop/verify-compositor hosts/native/boot.kv3 target/atlas-run --atlas
 ```
 
-This command starts a local survey session and opens the Atlas pane in
-Stitch. Opening Atlas from Run alone shows the launch command. The picker
-and local survey files stay off the shared Workshop wall.
-
-Click to centre the map, drag to pan, scroll to zoom, or drag a corner to
-resize. Choose **Create World map**. The arrows browse saved surveys. **Open in
-World editor** launches the existing World player. **Show Blender file** reveals
-the original import as a metre-scale GLB. Changes saved in World update the
-document and do not round-trip to the GLB.
+On macOS/Linux, run `tools/atlas/check-create.sh` after building the probe
+and World. It creates an isolated project under target, drives Run → Atlas →
+Create → Open, then uses the World console to edit a facade, save and compare
+a fresh launch at the same camera. It requires the live survey services.
+Run the offline tests with
+`odin test tools/atlas -collection:engine=engine -collection:shared=shared -vet -strict-style`.
 
 The CLI also works without Stitch. Supply latitude, longitude and width in
 metres. Select an area in the UTM range on one side of the antimeridian.
 
 ```sh
-node tools/atlas/atlas.ts survey harbour 47.56055 -52.7112 320
-node tools/atlas/atlas.ts open harbour
+target/desktop/atlas-import survey harbour 47.56055 -52.7112 320
 target/world/native/player play --map "$PWD/target/atlas-world/data/maps/harbour/map.fmap"
 ```
 
@@ -62,7 +95,7 @@ to its FBMD meshes by project-relative path and its FHM terrain by filename.
 
 ## Data and verification
 
-Node fetches OpenStreetMap XML via Overpass and uses Overture's STAC index to
+The Odin helper fetches OpenStreetMap XML via Overpass and uses Overture's STAC index to
 query intersecting building shards with DuckDB. The first query downloads its
 HTTP and spatial extensions. The importer uses OSM building parts and fills
 non-overlapping gaps from Microsoft building footprints via Overture. In the
@@ -106,7 +139,7 @@ The GLB contains the original generated brushes as separate objects. Later
 World edits live in map.fmap and do not update the GLB.
 
 ```sh
-node tools/atlas/atlas.ts import another /path/to/cached-survey
+target/desktop/atlas-import import another /path/to/cached-survey
 odin test shared/building -vet -strict-style
 odin test shared/site -vet -strict-style
 odin test engine/compiler -vet -strict-style
@@ -119,7 +152,8 @@ neither the executable nor game.pack changes.
 
 For the original 512 m MUN survey at 47.571682584715774, -52.734507023722756,
 run `node tools/atlas/qeii.ts mun-csg` after a fresh import as mun-csg. Add
-`--unscoped` for the ordinary unrestricted cutter. The test copies the
+`--unscoped` for the ordinary unrestricted cutter. Add `--enamel` to reproduce
+the heavy coating upload on four campus links in the private copy. The test copies the
 map and checks that Q changes only the targeted diagonal wall from
 cast_in_place to painted_concrete. It then
 restores the original finish, stages an additive box against the library,

@@ -1,12 +1,9 @@
 package main
 
-import "core:dynlib"
 import "core:fmt"
 import "core:os"
 import "core:strings"
 import "core:math"
-import "core:reflect"
-import "core:encoding/json"
 import geo "shared:site"
 import hf "engine:heightfield"
 
@@ -99,17 +96,14 @@ collect :: proc(osm:cstring,srs:rawptr,land,top:geo.Raster,layer_name:cstring, f
     }
 }
 
-main :: proc(){
-    if len(os.args)!=12 {fmt.eprintln("site GDAL_LIBRARY ground.tif surface.tif map.osm output_prefix osmconf.ini overture.geojson GEOS_LIBRARY output_directory map_name project");os.exit(2)}
-    write_palette(os.args[11],os.args[5])
-    count,ok:=dynlib.initialize_symbols(&api,os.args[1])
-    assert(ok && count==len(reflect.struct_fields_zipped(Gdal)),"incomplete GDAL library")
-    assert(os.exists(os.args[6]),"OSM config required for building parts")
-    api.CPLSetConfigOption("OSM_CONFIG_FILE",strings.clone_to_cstring(os.args[6]))
-    api.GDALAllRegister()
-    ground:=api.GDALOpenEx(strings.clone_to_cstring(os.args[2]),2,nil,nil,nil)
-    top:=api.GDALOpenEx(strings.clone_to_cstring(os.args[3]),2,nil,nil,nil)
-    assert(ground!=nil && top!=nil)
+build_map :: proc(geos:rawptr,dir,dest,name,project,sources:string) -> bool {
+    palette:=resolve_palette(project)
+    dtm,dsm:=path(dir,"dtm.tif"),path(dir,"dsm.tif")
+    lidar:=os.exists(dsm)
+    if !lidar {dsm=dtm}
+    ground:=api.GDALOpenEx(strings.clone_to_cstring(dtm),2,nil,nil,nil)
+    top:=api.GDALOpenEx(strings.clone_to_cstring(dsm),2,nil,nil,nil)
+    if ground==nil || top==nil {return false}
     defer api.GDALClose(ground)
     defer api.GDALClose(top)
     srs:=api.GDALGetSpatialRef(ground)
@@ -119,24 +113,22 @@ main :: proc(){
     assert(a.w==b.w && a.h==b.h && a.cell==b.cell && a.origin==b.origin,"grids differ")
     features:=make([dynamic]geo.Feature)
     for layer in ([]cstring{"multipolygons","lines","points"}) {
-        collect(strings.clone_to_cstring(os.args[4]),srs,a,b,layer,&features)
+        collect(strings.clone_to_cstring(path(dir,"map.osm")),srs,a,b,layer,&features)
     }
-    features=clip(features[:],a,b,os.args[8])
+    features=clip(features[:],a,b,geos)
     geo.assign_parents(features[:])
-    additions(os.args[7],srs,a,b,&features)
-    features=split_parents(features[:],a,b,os.args[8])
+    if !additions(path(dir,"buildings.geojson"),srs,a,b,&features,lidar) {return false}
+    features=split_parents(features[:],a,b,geos)
     h0:=a.data[a.w*(a.h/2)+a.w/2]
     for _,i in a.data {assert(geo.valid(a,i),"fill missing terrain samples first")}
-    grid:=cook(features[:],a,os.args[5],os.args[8])
+    grid:=cook(features[:],a,geos,dest,name,sources,palette)
 
-    data,err:=json.marshal(features[:])
-    assert(err==nil)
     h:=hf.Header{version=hf.VERSION,cols=u32(a.w),rows=u32(a.h),cell_size=f32(a.cell),min_x=-f32(a.w-1)*f32(a.cell)/2,min_z=-f32(a.h-1)*f32(a.cell)/2,origin_e=a.origin.x,origin_n=a.origin.y,origin_h=f64(h0),nodata=math.nan_f32()}
     size,good:=hf.encoded_size(h)
     assert(good)
     raw:=make([]byte,size)
     assert(hf.encode(raw,{h,grid.data}))
-    assert(os.write_entire_file(fmt.tprintf("%s/survey.fhm",os.args[9]),raw)==nil)
-    assert(os.write_entire_file(fmt.tprintf("%s.json",os.args[5]),data)==nil)
+    assert(os.write_entire_file(fmt.tprintf("%s/survey.fhm",dest),raw)==nil)
     fmt.println("features",len(features),"metre origin",a.origin,h0)
+    return true
 }

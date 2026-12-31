@@ -40,6 +40,8 @@ try {
     mkdirSync(join(out, dir), { recursive: true });
   for (const path of runtime) copy(path);
   copy("boot.kv3", "hosts/native/boot.kv3");
+  copy("Inter-OFL.txt", "data/fonts/inter/OFL.txt");
+  copy("Atlas-NOTICES.txt", "carts/atlas/NOTICES.txt");
   copy("play/boot.json");
   const catalog = JSON.parse(readFileSync(join(out, "play/boot.json"), "utf8"));
   if (
@@ -51,6 +53,8 @@ try {
   for (const { id, cart_sha256: digest } of catalog.apps) {
     if (!/^[a-z0-9_-]+$/.test(id)) throw Error("Invalid desktop program");
     const file = "programs/" + id + ".wasm";
+    if (id === "atlas")
+      copy(process.platform === "win32" ? "atlas-import.exe" : "atlas-import");
     copy(file);
     if (sha(join(out, file)) !== digest) throw Error("Stale program " + id);
     if (id !== "stitch") copy("play/apps/" + id + ".wasm", join(out, file));

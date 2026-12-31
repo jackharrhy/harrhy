@@ -74,6 +74,12 @@ try {
     "odin/vector/bridge",
   ].map((x) => "sdk/" + x + ".c");
   if (existsSync(join(source, "main.c"))) files.push(join(source, "main.c"));
+  if (id === "atlas" && resolve(source) === resolve("carts/atlas")) {
+    const { nativeAtlas, installImporter } =
+      await import("../../../carts/atlas/native.ts");
+    files.push(...nativeAtlas(tmp));
+    installImporter(tmp, root);
+  }
   for (const arg of options) {
     if (arg.endsWith(".c")) files.push(resolve(arg));
     else if (!["--events", "--physics"].includes(arg))

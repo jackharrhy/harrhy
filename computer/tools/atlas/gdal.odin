@@ -32,4 +32,25 @@ Gdal :: struct {
  OSRGetLinearUnits: proc "c" (a:rawptr,n:rawptr)->f64,
  OCTNewCoordinateTransformation: proc "c" (src,dst:rawptr)->rawptr,
  OCTDestroyCoordinateTransformation: proc "c" (t:rawptr),
+ OSRNewSpatialReference: proc "c" (wkt:cstring)->rawptr,
+ OSRImportFromEPSG: proc "c" (srs:rawptr,code:i32)->i32,
+ OSRSetAxisMappingStrategy: proc "c" (srs:rawptr,strategy:i32),
+ OSRDestroySpatialReference: proc "c" (srs:rawptr),
+ OCTTransform: proc "c" (tx:rawptr,count:i32,x,y,z:^f64)->i32,
+ GDALGetDriverByName: proc "c" (name:cstring)->rawptr,
+ GDALCreate: proc "c" (driver:rawptr,name:cstring,w,h,bands,kind:i32,options:rawptr)->rawptr,
+ GDALSetGeoTransform: proc "c" (ds:rawptr,gt:^f64)->i32,
+ GDALSetSpatialRef: proc "c" (ds,srs:rawptr)->i32,
+ CPLHTTPFetch: proc "c" (url:cstring,options:^cstring)->^Http_Result,
+ CPLHTTPDestroyResult: proc "c" (result:^Http_Result),
+ CPLEscapeString: proc "c" (s:cstring,n,mode:i32)->cstring,
+ VSIFree: proc "c" (p:rawptr),
+}
+
+// Prefix of CPLHTTPResult through pabyData.
+Http_Result :: struct {
+    status:i32,
+    content_type,err:cstring,
+    length,capacity:i32,
+    data:[^]byte,
 }

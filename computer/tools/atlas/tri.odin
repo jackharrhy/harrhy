@@ -26,7 +26,7 @@ GEOS :: struct {
 lib:GEOS
 start :: proc(name:string)->rawptr {
     count,ok:=dynlib.initialize_symbols(&lib,name)
-    assert(ok && count==len(reflect.struct_fields_zipped(GEOS)))
+    if !ok || count!=len(reflect.struct_fields_zipped(GEOS)) {return nil}
     return lib.GEOS_init_r()
 }
 polygon :: proc(ctx:rawptr,rings:[][]s.Point)->rawptr {
@@ -59,9 +59,7 @@ triangulate :: proc(ctx:rawptr,rings:[][]s.Point)->[][3]s.Point {
     return out
 }
 
-clip :: proc(rows:[]s.Feature,g,top:s.Raster,path:string)->[dynamic]s.Feature {
-    ctx:=start(path)
-    defer lib.GEOS_finish_r(ctx)
+clip :: proc(rows:[]s.Feature,g,top:s.Raster,ctx:rawptr)->[dynamic]s.Feature {
     out:[dynamic]s.Feature
     l:=f64(g.w-1)*g.cell/2
     for row in rows {
@@ -110,9 +108,7 @@ collect_polygons :: proc(ctx,cut:rawptr,row:s.Feature,g,top:s.Raster,out:^[dynam
 
 // Subtract the union of child footprints. Adding their areas loses uncovered
 // wings when two building parts overlap or are stacked at different heights.
-split_parents :: proc(rows:[]s.Feature,g,top:s.Raster,path:string)->[dynamic]s.Feature {
-    ctx:=start(path)
-    defer lib.GEOS_finish_r(ctx)
+split_parents :: proc(rows:[]s.Feature,g,top:s.Raster,ctx:rawptr)->[dynamic]s.Feature {
     parts:map[string][dynamic]int
     for f,i in rows {
         if f.kind=="part" && f.parent!="" && f.samples>0 && s.area(f)>=1 {

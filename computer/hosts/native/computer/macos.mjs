@@ -50,6 +50,11 @@ try {
   // ordered wall contract must agree with the native room publication.
   const desktop = JSON.parse(readFileSync(join(resources, "play/boot.json")));
   const wall = desktop.apps.find((a) => a.id === "world")?.workspace;
+  if (desktop.apps.some((app) => app.id === "atlas")) {
+    const helper = join(root, "MacOS/atlas-import");
+    renameSync(join(resources, "atlas-import"), helper);
+    sign(helper);
+  }
   const room = JSON.parse(readFileSync(join(play, "boot.json"))).projection
     .apps;
   if (

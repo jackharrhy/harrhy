@@ -2,28 +2,19 @@ package main
 import s "shared:site"
 import arch "shared:building"
 import "core:fmt"
-import "core:os"
-import "core:encoding/json"
-import "core:mem"
-
-Object :: struct {feature:int, group:string, nv,nf:int, storey,datum:f32}
-Scene :: struct {survey:Survey,objects:[dynamic]Object, bytes:[dynamic]byte}
+Scene :: struct {survey:Survey, glb:Blender}
 
 add :: proc(scene:^Scene,mesh:s.Mesh,id:int,group:string, brush:=false) {
     defer delete(mesh.f)
     defer delete(mesh.v)
     if len(mesh.f)==0 {return}
     if !brush {collect_world(&scene.survey,mesh,group)}
-    append(&scene.objects,Object{id,group,len(mesh.v),len(mesh.f),mesh.storey,mesh.datum})
-    append(&scene.bytes,..mem.slice_to_bytes(mesh.v[:]))
-    append(&scene.bytes,..mem.slice_to_bytes(mesh.f[:]))
-
+    add_mesh(&scene.glb,mesh,id,group)
 }
-cook :: proc(rows:[]s.Feature,g:s.Raster,out,path:string)->s.Raster {
-    ctx:=start(path)
-    defer lib.GEOS_finish_r(ctx)
+cook :: proc(rows:[]s.Feature,g:s.Raster,ctx:rawptr,dest,name,sources:string,palette:[len(finishes)]Preview)->s.Raster {
     limit:=f64(g.w)*g.cell/2
     sc:Scene
+    init_blender(&sc.glb,rows,palette,sources)
     origin:=g.data[g.h/2*g.w+g.w/2]
     grid:=g
     grid.data=make([]f32,len(g.data))
@@ -111,12 +102,8 @@ cook :: proc(rows:[]s.Feature,g:s.Raster,out,path:string)->s.Raster {
     }
     add(&sc,s.terrain(grid),-1,"Ground")
     fmt.println("CSG brushes",sc.survey.count)
-    write_world(&sc.survey,grid,os.args[9],os.args[10])
-    data,err:=json.marshal(sc.objects[:])
-    assert(err==nil)
-    assert(os.write_entire_file(fmt.tprintf("%s.objects",out),data)==nil)
-    assert(os.write_entire_file(fmt.tprintf("%s.mesh",out),sc.bytes[:])==nil)
-
-    fmt.println("objects",len(sc.objects),"mesh bytes",len(sc.bytes))
+    write_world(&sc.survey,grid,dest,name)
+    save_blender(&sc.glb,dest)
+    fmt.println("objects",len(sc.glb.doc.nodes),"mesh bytes",len(sc.glb.bytes))
     return grid
 }

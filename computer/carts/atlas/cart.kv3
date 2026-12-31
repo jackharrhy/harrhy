@@ -6,8 +6,7 @@
  summary = "Choose a survey area. Export to Blender and World."
  default_w = 960
  default_h = 576
- flags = "keys,contain"
- host = { aspect = true }
+ flags = "keys"
  uses = ["host.input","host.display","vector"]
- sources = ["main.odin"]
+ sources = ["main.odin","map.odin","camera.odin"]
 }

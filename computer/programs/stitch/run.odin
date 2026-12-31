@@ -128,6 +128,15 @@ run_action :: proc(action,index:u32) {
         launch(index,0)
         if view==VIEW_CANVAS && open_win_count()>before && focused_port<u32(len(wins)) {
             w:=&wins[focused_port]
+            // A first app on an empty personal canvas has room for its
+            // requested size. Keep the compact defaults for additional nodes.
+            if before==0 && shared.board==0 {
+                width,height:=default_size(index)
+                room_w:=(f32(vp_w)-64)/cam_zoom
+                room_h:=(f32(vp_h)-topbar_h()-96)/cam_zoom
+                w.cw=max(w.cw,min(f32(width)+16,room_w))
+                w.ch=max(w.ch,min(f32(height)+win_title_h()+6,room_h))
+            }
             w.cx=cam_x+(f32(vp_w)/cam_zoom-w.cw)*0.5
             height:=(f32(vp_h)-topbar_h())/cam_zoom
             w.cy=cam_y+(height-w.ch)*0.5

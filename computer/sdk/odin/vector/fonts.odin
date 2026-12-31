@@ -46,6 +46,11 @@ add_face :: proc(set: ^Fonts, face: Face, slab: []u8) -> bool {
     return true
 }
 
+// Same resident face as the World menu, for carts without a document mount.
+add_ui_face :: proc(set: ^Fonts) -> bool {
+    return add_face(set, .UI, #load("../../../data/fonts/inter/Inter-Regular.fvec"))
+}
+
 // Font bytes belong to the cartridge and must outlive all static uploads.
 load_fonts :: proc(set: ^Fonts, host: fe.Host, theme: ^Theme, storage: []u8) -> bool {
     defaults := [Face]cstring{

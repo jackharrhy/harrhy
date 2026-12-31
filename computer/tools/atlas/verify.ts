@@ -9,7 +9,6 @@ import {
   rmSync,
 } from "node:fs";
 import { resolve, join } from "node:path";
-import { area } from "./survey.ts";
 
 process.chdir(resolve(import.meta.dirname, "../.."));
 const player = resolve(
@@ -20,8 +19,6 @@ const hash = (file: string) =>
 const binary = hash(player);
 const pack = join(player, "../play/game.pack");
 const assets = hash(pack);
-assert.equal(area(47.56, -52.71, 320).epsg, 32622);
-assert.throws(() => area(89, -45, 320));
 
 // Only edit a disposable project. The source survey and its metadata stay intact.
 const tmp = mkdtempSync(resolve("target/atlas test-"));

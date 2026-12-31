@@ -7,7 +7,6 @@ import "core:strings"
 import "core:math"
 import la "core:math/linalg"
 import "core:mem"
-import "core:encoding/json"
 import "engine:author"
 import "engine:compiler"
 import s "shared:site"
@@ -29,7 +28,7 @@ Preview :: struct {
     roughness, metallic: f64,
 }
 
-write_palette :: proc(project,out:string) {
+resolve_palette :: proc(project:string) -> [len(finishes)]Preview {
     assets,err:=author.open_project(project,author.game_profile().package_limits.sheets.side,"engine")
     if err!="" {fmt.eprintln(err); os.exit(1)}
     preview:[len(finishes)]Preview
@@ -47,9 +46,7 @@ write_palette :: proc(project,out:string) {
             os.exit(1)
         }
     }
-    bytes,fault:=json.marshal(preview[:])
-    assert(fault==nil)
-    assert(os.write_entire_file(fmt.tprintf("%s.palette",out),bytes)==nil)
+    return preview
 }
 
 Batch :: struct {
