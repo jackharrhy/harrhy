@@ -13,6 +13,7 @@ import { asc, desc, eq } from "drizzle-orm";
 import {
   sluggersChemistry,
   sluggersConferences,
+  sluggersDraftPreMoves,
   sluggersEvents,
   sluggersLeagueMeta,
   sluggersMatchBattingOrders,
@@ -46,20 +47,24 @@ import {
   type SluggersImportReport,
 } from "./importer.ts";
 import {
+  controlDraftTimerSchema,
   createSeasonSchema,
   createSluggersMutations,
   deleteConferenceSchema,
   deleteMatchSchema,
   deleteTeamSchema,
+  getMyPreMovesSchema,
   makeDraftPickSchema,
   proposeTradeSchema,
   recordMatchBoxScoreSchema,
   respondTradeSchema,
   setCharacterChemistrySchema,
   setDraftOrderSchema,
+  setDraftPreMovesSchema,
   setTeamLineupSchema,
   SLUGGERS_SYSTEM_ID,
   syncAppAdminsSchema,
+  toggleDraftStarSchema,
   transitionMatchStateSchema,
   transitionSeasonStateSchema,
   undoLastDraftPickSchema,
@@ -326,6 +331,14 @@ export async function createSluggersStore(
             "Read the full per-league archive (gated on viewer for private leagues)",
         },
       ),
+      getMyPreMoves: orbQuery(
+        getMyPreMovesSchema,
+        (ctx, input) => mutations.getMyPreMoves(ctx.principal, input),
+        {
+          description:
+            "Read ONLY the authenticated caller's own private draft pre-move queue",
+        },
+      ),
     },
     methods: {
       importHistoricalArchive: orbMethod(
@@ -385,6 +398,24 @@ export async function createSluggersStore(
         undoLastDraftPickSchema,
         (ctx, input) => mutations.undoLastDraftPick(ctx.principal, input),
         { description: "Undo the latest draft pick and restore the previous manager's turn" },
+      ),
+      controlDraftTimer: orbMethod(
+        controlDraftTimerSchema,
+        (ctx, input) => mutations.controlDraftTimer(ctx.principal, input),
+        { description: "Pause, resume, or reset the live draft countdown timer" },
+      ),
+      toggleDraftStar: orbMethod(
+        toggleDraftStarSchema,
+        (ctx, input) => mutations.toggleDraftStar(ctx.principal, input),
+        { description: "Toggle star status on a drafted player on your team" },
+      ),
+      setDraftPreMoves: orbMethod(
+        setDraftPreMovesSchema,
+        (ctx, input) => mutations.setDraftPreMoves(ctx.principal, input),
+        {
+          description:
+            "Replace the authenticated caller's private ordered chess pre-move queue for the draft",
+        },
       ),
       upsertConference: orbMethod(
         upsertConferenceSchema,
@@ -535,6 +566,7 @@ export async function createSluggersStore(
     const defaultSeasonId = data.seasons[0]?.id ?? 1;
 
     // Clear existing league tables in FK-safe child-before-parent order
+    db.delete(sluggersDraftPreMoves).run();
     db.delete(sluggersTradePlayers).run();
     db.delete(sluggersTrades).run();
     // Upgrade legacy sluggers_trades table if to_user_id was NOT NULL

@@ -8,6 +8,7 @@ import { get, post, route } from "remix/routes";
 import { renderToStream } from "remix/component/server";
 import type { RemixNode } from "remix/component";
 import type { SluggersManageTab } from "../views/sluggers/manage-panels.tsx";
+import { buildDraftBootPayload } from "../views/sluggers/draft-boot.ts";
 import {
   RESERVED_LEAGUE_SLUGS,
   type InvitePreview,
@@ -189,6 +190,12 @@ const routes = route({
   seasonTeamLineupPost: post("/:league/:season/teams/:id/lineup"),
   seasonDraftPickPost: post("/:league/:season/draft/pick"),
   seasonDraftUndoPost: post("/:league/:season/draft/undo"),
+  seasonDraftState: get("/:league/:season/draft/state"),
+  seasonDraftStream: get("/:league/:season/draft/stream"),
+  seasonDraftPresencePost: post("/:league/:season/draft/presence"),
+  seasonDraftTimerPost: post("/:league/:season/draft/timer"),
+  seasonDraftStarPost: post("/:league/:season/draft/star"),
+  seasonDraftPreMovesPost: post("/:league/:season/draft/pre-moves"),
   seasonTradeProposePost: post("/:league/:season/trades/propose"),
   seasonTradeRespondPost: post("/:league/:season/trades/:id/respond"),
   leagueTeamsRedirect: get("/:league/teams"),
@@ -787,6 +794,20 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
     );
     if (!res.ok) return res.response;
     const url = new URL(request.url);
+    const activeSeasonId = res.activeSeasonId;
+    let myPreMoves: readonly number[] = [];
+    if (res.viewer && activeSeasonId !== null && deps.invokeLeagueOp) {
+      try {
+        myPreMoves = (await deps.invokeLeagueOp(
+          res.slug,
+          "getMyPreMoves",
+          { season_id: activeSeasonId },
+          { did: res.viewer.did, handle: res.viewer.handle ?? undefined },
+        )) as readonly number[];
+      } catch {
+        myPreMoves = [];
+      }
+    }
     return renderPage(
       <SluggersDraftPage
         archive={res.archive}
@@ -797,6 +818,7 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
         showManage={res.role === "commissioner"}
         actorUserId={res.actorUserId}
         isCommissioner={res.role === "commissioner"}
+        myPreMoves={myPreMoves}
         notice={url.searchParams.get("notice")}
         error={url.searchParams.get("error")}
       />,
@@ -1224,27 +1246,361 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
     }
   });
 
+  // In-process real-time SSE hub & multi-user live presence per league:season
+  type UserDraftPresence = {
+    userId: number;
+    userName: string;
+    color: string | null;
+    hoverPlayerId: number | null;
+    selectPlayerId: number | null;
+    updatedAt: number;
+  };
+  const PRESENCE_TTL_MS = 20_000;
+  const draftStreams = new Map<
+    string,
+    Set<(event: string, data: unknown) => void>
+  >();
+  const draftPresenceByRoom = new Map<
+    string,
+    Map<number, UserDraftPresence>
+  >();
+
+  function getActiveRoomPresence(roomKey: string): UserDraftPresence[] {
+    const room = draftPresenceByRoom.get(roomKey);
+    if (!room) return [];
+    const cutoff = Date.now() - PRESENCE_TTL_MS;
+    const active: UserDraftPresence[] = [];
+    for (const [uid, entry] of room) {
+      if (entry.updatedAt < cutoff) {
+        room.delete(uid);
+      } else if (
+        entry.hoverPlayerId !== null ||
+        entry.selectPlayerId !== null
+      ) {
+        active.push(entry);
+      }
+    }
+    return active;
+  }
+
+  function broadcastDraftEvent(
+    roomKey: string,
+    event: string,
+    data: unknown,
+  ): void {
+    const subs = draftStreams.get(roomKey);
+    if (!subs) return;
+    for (const send of subs) {
+      try {
+        send(event, data);
+      } catch {
+        subs.delete(send);
+      }
+    }
+  }
+
+  function wantsJson(request: Request): boolean {
+    const accept = request.headers.get("accept") ?? "";
+    const ct = request.headers.get("content-type") ?? "";
+    return accept.includes("application/json") || ct.includes("application/json");
+  }
+
+  router.map(routes.seasonDraftState, async ({ request, params }) => {
+    const res = await resolveSeasonAccess(
+      request,
+      params.league,
+      params.season,
+    );
+    if (!res.ok) return res.response;
+    const roomKey = `${res.slug}:${params.season}`;
+    let myPreMoves: readonly number[] = [];
+    if (res.viewer && res.activeSeasonId !== null && deps.invokeLeagueOp) {
+      try {
+        myPreMoves = (await deps.invokeLeagueOp(
+          res.slug,
+          "getMyPreMoves",
+          { season_id: res.activeSeasonId },
+          { did: res.viewer.did, handle: res.viewer.handle ?? undefined },
+        )) as readonly number[];
+      } catch {
+        myPreMoves = [];
+      }
+    }
+    const payload = buildDraftBootPayload({
+      archive: res.archive,
+      basePath: res.basePath,
+      actorUserId: res.actorUserId,
+      isCommissioner: res.role === "commissioner",
+      presence: getActiveRoomPresence(roomKey),
+      myPreMoves,
+    });
+    return new Response(JSON.stringify(payload), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  });
+
+  router.map(routes.seasonDraftStream, async ({ request, params }) => {
+    const res = await resolveSeasonAccess(
+      request,
+      params.league,
+      params.season,
+    );
+    if (!res.ok) return res.response;
+    const roomKey = `${res.slug}:${params.season}`;
+    const enc = new TextEncoder();
+    let cleanup: (() => void) | null = null;
+    const stream = new ReadableStream({
+      start(controller) {
+        const send = (event: string, data: unknown) => {
+          controller.enqueue(
+            enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
+          );
+        };
+        let set = draftStreams.get(roomKey);
+        if (!set) {
+          set = new Set();
+          draftStreams.set(roomKey, set);
+        }
+        set.add(send);
+        send("connected", { ok: true });
+        const keepalive = setInterval(() => {
+          try {
+            controller.enqueue(enc.encode(": keepalive\n\n"));
+          } catch {
+            clearInterval(keepalive);
+          }
+        }, 20_000);
+        cleanup = () => {
+          clearInterval(keepalive);
+          set?.delete(send);
+        };
+        request.signal?.addEventListener("abort", () => {
+          cleanup?.();
+          try {
+            controller.close();
+          } catch {}
+        });
+      },
+      cancel() {
+        cleanup?.();
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+      },
+    });
+  });
+
+  router.map(routes.seasonDraftPresencePost, async ({ request, params }) => {
+    const res = await resolveSeasonAccess(
+      request,
+      params.league,
+      params.season,
+    );
+    if (!res.ok) return res.response;
+    if (!res.viewer) return new Response("Auth required", { status: 401 });
+    const roomKey = `${res.slug}:${params.season}`;
+    const body = (await request.json().catch(() => ({}))) as {
+      kind?: string;
+      player_id?: number | null;
+    };
+    const season = res.archive.seasons[0];
+    if (!season || season.state !== "drafting" || res.actorUserId === null) {
+      return new Response(JSON.stringify({ ok: false }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    let room = draftPresenceByRoom.get(roomKey);
+    if (!room) {
+      room = new Map();
+      draftPresenceByRoom.set(roomKey, room);
+    }
+    const prev = room.get(res.actorUserId);
+    const userName =
+      res.archive.users.find((u) => u.id === res.actorUserId)?.name ??
+      res.viewer.handle ??
+      "Manager";
+    const userTeam = res.archive.teams.find(
+      (t) => t.user_id === res.actorUserId,
+    );
+    const next: UserDraftPresence = {
+      userId: res.actorUserId,
+      userName,
+      color: userTeam?.color ?? null,
+      hoverPlayerId:
+        body.kind === "hover"
+          ? (body.player_id ?? null)
+          : (prev?.hoverPlayerId ?? null),
+      selectPlayerId:
+        body.kind === "select"
+          ? (body.player_id ?? null)
+          : (prev?.selectPlayerId ?? null),
+      updatedAt: Date.now(),
+    };
+    if (next.hoverPlayerId === null && next.selectPlayerId === null) {
+      room.delete(res.actorUserId);
+    } else {
+      room.set(res.actorUserId, next);
+    }
+    const active = getActiveRoomPresence(roomKey);
+    broadcastDraftEvent(roomKey, "presence", active);
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+
+  router.map(routes.seasonDraftTimerPost, async ({ request, params }) => {
+    const viewer = await deps.getViewer(request);
+    if (!viewer) return new Response("Authentication required", { status: 401 });
+    const slug = params.league.toLowerCase();
+    const roomKey = `${slug}:${params.season}`;
+    const body = (await request.json().catch(() => ({}))) as {
+      season_id?: number;
+      action?: string;
+    };
+    try {
+      const updated = await deps.invokeLeagueOp?.(
+        slug,
+        "controlDraftTimer",
+        { season_id: Number(body.season_id), action: body.action },
+        { did: viewer.did, handle: viewer.handle ?? undefined },
+      );
+      broadcastDraftEvent(roomKey, "timer-update", { ok: true });
+      return new Response(JSON.stringify(updated), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    } catch (err) {
+      return new Response(
+        JSON.stringify({
+          error: err instanceof Error ? err.message : "Timer action failed",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      );
+    }
+  });
+
+  router.map(routes.seasonDraftStarPost, async ({ request, params }) => {
+    const viewer = await deps.getViewer(request);
+    if (!viewer) return new Response("Authentication required", { status: 401 });
+    const slug = params.league.toLowerCase();
+    const roomKey = `${slug}:${params.season}`;
+    const body = (await request.json().catch(() => ({}))) as {
+      player_id?: number;
+    };
+    try {
+      const updated = await deps.invokeLeagueOp?.(
+        slug,
+        "toggleDraftStar",
+        { player_id: Number(body.player_id) },
+        { did: viewer.did, handle: viewer.handle ?? undefined },
+      );
+      broadcastDraftEvent(roomKey, "draft-update", { ok: true });
+      return new Response(JSON.stringify(updated), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    } catch (err) {
+      return new Response(
+        JSON.stringify({
+          error: err instanceof Error ? err.message : "Star toggle failed",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      );
+    }
+  });
+
+  router.map(routes.seasonDraftPreMovesPost, async ({ request, params }) => {
+    const viewer = await deps.getViewer(request);
+    if (!viewer) return new Response("Authentication required", { status: 401 });
+    const slug = params.league.toLowerCase();
+    const body = (await request.json().catch(() => ({}))) as {
+      season_id?: number;
+      player_ids?: number[];
+    };
+    try {
+      const updated = await deps.invokeLeagueOp?.(
+        slug,
+        "setDraftPreMoves",
+        {
+          season_id: Number(body.season_id),
+          player_ids: Array.isArray(body.player_ids)
+            ? body.player_ids.map(Number)
+            : [],
+        },
+        { did: viewer.did, handle: viewer.handle ?? undefined },
+      );
+      // Intentionally NO SSE broadcast — pre-moves are strictly private!
+      return new Response(JSON.stringify(updated), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    } catch (err) {
+      return new Response(
+        JSON.stringify({
+          error: err instanceof Error ? err.message : "Pre-move update failed",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      );
+    }
+  });
+
   router.map(routes.seasonDraftPickPost, async ({ request, params }) => {
     const viewer = await deps.getViewer(request);
     if (!viewer) return new Response("Authentication required", { status: 401 });
     const slug = params.league.toLowerCase();
-    const fd = await request.formData();
+    const roomKey = `${slug}:${params.season}`;
     const back = `/${slug}/${params.season}/draft`;
+    const isJson = wantsJson(request);
+    let seasonId: number;
+    let playerId: number;
+    if (isJson) {
+      const body = (await request.json().catch(() => ({}))) as {
+        season_id?: number;
+        player_id?: number;
+      };
+      seasonId = Number(body.season_id);
+      playerId = Number(body.player_id);
+    } else {
+      const fd = await request.formData();
+      seasonId = Number(fd.get("season_id"));
+      playerId = Number(fd.get("player_id"));
+    }
     try {
-      await deps.invokeLeagueOp?.(
+      const result = await deps.invokeLeagueOp?.(
         slug,
         "makeDraftPick",
-        {
-          season_id: Number(fd.get("season_id")),
-          player_id: Number(fd.get("player_id")),
-        },
+        { season_id: seasonId, player_id: playerId },
         { did: viewer.did, handle: viewer.handle ?? undefined },
       );
+      draftPresenceByRoom.delete(roomKey);
+      broadcastDraftEvent(roomKey, "draft-update", result);
+      if (isJson) {
+        return new Response(JSON.stringify(result), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
       return redirect(`${back}?notice=${encodeURIComponent("Draft pick recorded.")}`);
     } catch (err) {
-      return redirect(
-        `${back}?error=${encodeURIComponent(err instanceof Error ? err.message : "Draft pick failed")}`,
-      );
+      const msg = err instanceof Error ? err.message : "Draft pick failed";
+      if (isJson) {
+        return new Response(JSON.stringify({ error: msg }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return redirect(`${back}?error=${encodeURIComponent(msg)}`);
     }
   });
 
@@ -1252,20 +1608,44 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
     const viewer = await deps.getViewer(request);
     if (!viewer) return new Response("Authentication required", { status: 401 });
     const slug = params.league.toLowerCase();
-    const fd = await request.formData();
+    const roomKey = `${slug}:${params.season}`;
     const back = `/${slug}/${params.season}/draft`;
+    const isJson = wantsJson(request);
+    let seasonId: number;
+    if (isJson) {
+      const body = (await request.json().catch(() => ({}))) as {
+        season_id?: number;
+      };
+      seasonId = Number(body.season_id);
+    } else {
+      const fd = await request.formData();
+      seasonId = Number(fd.get("season_id"));
+    }
     try {
-      await deps.invokeLeagueOp?.(
+      const result = await deps.invokeLeagueOp?.(
         slug,
         "undoLastDraftPick",
-        { season_id: Number(fd.get("season_id")) },
+        { season_id: seasonId },
         { did: viewer.did, handle: viewer.handle ?? undefined },
       );
+      draftPresenceByRoom.delete(roomKey);
+      broadcastDraftEvent(roomKey, "draft-update", result);
+      if (isJson) {
+        return new Response(JSON.stringify(result), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
       return redirect(`${back}?notice=${encodeURIComponent("Last draft pick undone.")}`);
     } catch (err) {
-      return redirect(
-        `${back}?error=${encodeURIComponent(err instanceof Error ? err.message : "Undo failed")}`,
-      );
+      const msg = err instanceof Error ? err.message : "Undo failed";
+      if (isJson) {
+        return new Response(JSON.stringify({ error: msg }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return redirect(`${back}?error=${encodeURIComponent(msg)}`);
     }
   });
 

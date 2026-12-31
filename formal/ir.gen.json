@@ -10060,6 +10060,48 @@
           "defaultVal": null
         }
       ]
+    },
+    {
+      "uniqueCols": [],
+      "tsIdent": "sluggersDraftPreMoves",
+      "pk": ["season_id", "user_id", "player_id"],
+      "name": "sluggers_draft_pre_moves",
+      "indexes": [
+        {
+          "name": "idx_sluggers_pre_moves_order",
+          "columns": ["season_id", "user_id", "position"]
+        }
+      ],
+      "columns": [
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "season_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "user_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "player_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "position",
+          "defaultVal": null
+        }
+      ]
     }
   ],
   "schemas": [
@@ -19906,6 +19948,48 @@
               "defaultVal": null
             }
           ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "sluggersDraftPreMoves",
+          "pk": ["season_id", "user_id", "player_id"],
+          "name": "sluggers_draft_pre_moves",
+          "indexes": [
+            {
+              "name": "idx_sluggers_pre_moves_order",
+              "columns": ["season_id", "user_id", "position"]
+            }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "season_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "user_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "player_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "position",
+              "defaultVal": null
+            }
+          ]
         }
       ],
       "sourceModule": "Sluggers",
@@ -20267,6 +20351,36 @@
           "label": "to_team",
           "fromTable": "sluggers_trade_players",
           "fromCol": "to_team_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "pre_moves_in",
+          "fromTable": "sluggers_draft_pre_moves",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_users",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "queued_by",
+          "fromTable": "sluggers_draft_pre_moves",
+          "fromCol": "user_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_players",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "targets_player",
+          "fromTable": "sluggers_draft_pre_moves",
+          "fromCol": "player_id",
           "enforcedFk": true,
           "cardinality": "oneToMany"
         }
@@ -21292,6 +21406,36 @@
       "label": "to_team",
       "fromTable": "sluggers_trade_players",
       "fromCol": "to_team_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_seasons",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "pre_moves_in",
+      "fromTable": "sluggers_draft_pre_moves",
+      "fromCol": "season_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_users",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "queued_by",
+      "fromTable": "sluggers_draft_pre_moves",
+      "fromCol": "user_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_players",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "targets_player",
+      "fromTable": "sluggers_draft_pre_moves",
+      "fromCol": "player_id",
       "enforcedFk": true,
       "cardinality": "oneToMany"
     }
@@ -33158,6 +33302,48 @@
         },
         {
           "uniqueCols": [],
+          "tsIdent": "sluggersDraftPreMoves",
+          "pk": ["season_id", "user_id", "player_id"],
+          "name": "sluggers_draft_pre_moves",
+          "indexes": [
+            {
+              "name": "idx_sluggers_pre_moves_order",
+              "columns": ["season_id", "user_id", "position"]
+            }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "season_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "user_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "player_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "position",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
           "tsIdent": "orbitTuples",
           "pk": [
             "object_type",
@@ -33691,6 +33877,36 @@
           "label": "to_team",
           "fromTable": "sluggers_trade_players",
           "fromCol": "to_team_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "pre_moves_in",
+          "fromTable": "sluggers_draft_pre_moves",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_users",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "queued_by",
+          "fromTable": "sluggers_draft_pre_moves",
+          "fromCol": "user_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_players",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "targets_player",
+          "fromTable": "sluggers_draft_pre_moves",
+          "fromCol": "player_id",
           "enforcedFk": true,
           "cardinality": "oneToMany"
         },

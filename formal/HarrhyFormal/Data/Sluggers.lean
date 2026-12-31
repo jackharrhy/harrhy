@@ -296,6 +296,19 @@ def sluggersTradePlayersSpec : TableSpec :=
     pk := ["trade_id", "player_id"]
     indexes := [] }
 
+def sluggersDraftPreMovesSpec : TableSpec :=
+  { name := "sluggers_draft_pre_moves"
+    tsIdent := "sluggersDraftPreMoves"
+    columns :=
+      [ { name := "season_id", sqlType := .integer }
+      , { name := "user_id", sqlType := .integer }
+      , { name := "player_id", sqlType := .integer }
+      , { name := "position", sqlType := .integer }
+      ]
+    pk := ["season_id", "user_id", "player_id"]
+    indexes :=
+      [{ name := "idx_sluggers_pre_moves_order", columns := ["season_id", "user_id", "position"] }] }
+
 def sluggersSeasonPlayerStatsSpec : TableSpec :=
   { name := "sluggers_season_player_stats"
     tsIdent := "sluggersSeasonPlayerStats"
@@ -350,6 +363,7 @@ def tableSpecs : List TableSpec :=
   , sluggersEventsSpec
   , sluggersTradesSpec
   , sluggersTradePlayersSpec
+  , sluggersDraftPreMovesSpec
   ]
 
 def relations : List TableRelSpec :=
@@ -389,6 +403,9 @@ def relations : List TableRelSpec :=
   , { fromTable := "sluggers_trade_players", fromCol := "player_id", toTable := "sluggers_players", toCol := "id", label := "moves", onDelete := some "cascade" }
   , { fromTable := "sluggers_trade_players", fromCol := "from_team_id", toTable := "sluggers_teams", toCol := "id", label := "from_team", onDelete := some "set null" }
   , { fromTable := "sluggers_trade_players", fromCol := "to_team_id", toTable := "sluggers_teams", toCol := "id", label := "to_team", onDelete := some "set null" }
+  , { fromTable := "sluggers_draft_pre_moves", fromCol := "season_id", toTable := "sluggers_seasons", toCol := "id", label := "pre_moves_in", onDelete := some "cascade" }
+  , { fromTable := "sluggers_draft_pre_moves", fromCol := "user_id", toTable := "sluggers_users", toCol := "id", label := "queued_by", onDelete := some "cascade" }
+  , { fromTable := "sluggers_draft_pre_moves", fromCol := "player_id", toTable := "sluggers_players", toCol := "id", label := "targets_player", onDelete := some "cascade" }
   ]
 
 def sluggersLeaguesSpec : TableSpec :=

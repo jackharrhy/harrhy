@@ -937,3 +937,150 @@ test("SluggersOrb full lifecycle + adversarial ReBAC, draft, trade double-spend,
     ),
   );
 });
+
+test("SluggersOrb chess pre-move queue: multi-turn cascade, stolen-pick skip, empty drain, and strict privacy", async () => {
+  const OP = { did: "did:plc:jack", handle: "harrhy" };
+  const ALICE = { did: "did:plc:alice", handle: "alice" };
+  const BOB = { did: "did:plc:bob", handle: "bob" };
+
+  const store = await createSluggersStore(
+    createNodeSqlStorage(new DatabaseSync(":memory:")),
+    { leagueSlug: "premove-cup", operatorDid: OP.did },
+  );
+  await store.invoke("createSeason", { draft_timer_duration: 120 }, OP);
+  const uAlice = (await store.invoke(
+    "upsertLeagueUser",
+    { name: "Alice", role: "manager", did: ALICE.did },
+    OP,
+  )) as { id: number };
+  const uBob = (await store.invoke(
+    "upsertLeagueUser",
+    { name: "Bob", role: "manager", did: BOB.did },
+    OP,
+  )) as { id: number };
+  const teamA = (await store.invoke(
+    "upsertTeam",
+    {
+      season_id: 1,
+      name: "Alice Aces",
+      abbreviation: "ALC",
+      user_id: uAlice.id,
+    },
+    OP,
+  )) as { id: number };
+  const teamB = (await store.invoke(
+    "upsertTeam",
+    {
+      season_id: 1,
+      name: "Bob Bombers",
+      abbreviation: "BOB",
+      user_id: uBob.id,
+    },
+    OP,
+  )) as { id: number };
+  const pids: number[] = [];
+  for (let i = 1; i <= 10; i++) {
+    const p = (await store.invoke(
+      "upsertPlayer",
+      { season_id: 1, name: `P${i}`, team_id: null, sort_position: i },
+      OP,
+    )) as { id: number };
+    pids.push(p.id);
+  }
+  await store.invoke(
+    "setDraftOrder",
+    {
+      season_id: 1,
+      order: [
+        { user_id: uAlice.id, drafting_turn: 1 },
+        { user_id: uBob.id, drafting_turn: 2 },
+      ],
+    },
+    OP,
+  );
+  await store.invoke(
+    "transitionSeasonState",
+    { season_id: 1, event: "start_draft" },
+    OP,
+  );
+
+  // Privacy: unauthenticated rejected; Alice & Bob only see their own queues
+  await assert.rejects(
+    () => store.invoke("getMyPreMoves", { season_id: 1 }, null),
+    OrbAuthError,
+  );
+  await store.invoke(
+    "setDraftPreMoves",
+    { season_id: 1, player_ids: [pids[1]!, pids[2]!, pids[4]!] },
+    BOB,
+  );
+  await store.invoke(
+    "setDraftPreMoves",
+    { season_id: 1, player_ids: [pids[3]!] },
+    ALICE,
+  );
+  assert.deepEqual(
+    await store.invoke("getMyPreMoves", { season_id: 1 }, ALICE),
+    [pids[3]!],
+  );
+  assert.deepEqual(
+    await store.invoke("getMyPreMoves", { season_id: 1 }, BOB),
+    [pids[1]!, pids[2]!, pids[4]!],
+  );
+
+  // Case 1: Stolen pick + multi-turn snake cascade!
+  // Alice drafts pids[1] (Bob's #1 pre-move!) on Pick #1:
+  //   - Pick #2 (Bob): skips stolen pids[1], auto-drafts pids[2]!
+  //   - Pick #3 (Bob, snake round 2!): auto-drafts pids[4]!
+  //   - Pick #4 (Alice, snake round 2): auto-drafts pids[3]!
+  //   - Lands cleanly on Pick #5 (Alice on the clock, both queues empty)!
+  const res1 = (await store.invoke(
+    "makeDraftPick",
+    { season_id: 1, player_id: pids[1]! },
+    ALICE,
+  )) as {
+    pick_number: number;
+    next_drafting_user_id: number;
+    auto_picks: Array<{ pick_number: number; player_id: number; team_id: number }>;
+  };
+  assert.equal(res1.pick_number, 1);
+  assert.equal(res1.auto_picks.length, 3);
+  assert.deepEqual(res1.auto_picks, [
+    { pick_number: 2, player_id: pids[2]!, team_id: teamB.id },
+    { pick_number: 3, player_id: pids[4]!, team_id: teamB.id },
+    { pick_number: 4, player_id: pids[3]!, team_id: teamA.id },
+  ]);
+  assert.equal(res1.next_drafting_user_id, uAlice.id);
+  assert.deepEqual(
+    await store.invoke("getMyPreMoves", { season_id: 1 }, BOB),
+    [],
+  );
+  assert.deepEqual(
+    await store.invoke("getMyPreMoves", { season_id: 1 }, ALICE),
+    [],
+  );
+
+  // Case 2: Bob queues ONLY [pids[5]], Alice steals pids[5] on Pick #5 ->
+  // Bob's queue cleanly empties and Bob lands on the clock for Pick #6 with no bug!
+  await store.invoke(
+    "setDraftPreMoves",
+    { season_id: 1, player_ids: [pids[5]!] },
+    BOB,
+  );
+  const res5 = (await store.invoke(
+    "makeDraftPick",
+    { season_id: 1, player_id: pids[5]! },
+    ALICE,
+  )) as {
+    pick_number: number;
+    next_drafting_user_id: number;
+    auto_picks: unknown[];
+  };
+  assert.equal(res5.pick_number, 5);
+  assert.equal(res5.auto_picks.length, 0);
+  assert.equal(res5.next_drafting_user_id, uBob.id);
+  assert.deepEqual(
+    await store.invoke("getMyPreMoves", { season_id: 1 }, BOB),
+    [],
+  );
+});

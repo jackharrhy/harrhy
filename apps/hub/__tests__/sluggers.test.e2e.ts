@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import * as assert from "remix/assert";
 import { createTestServer } from "remix/node-fetch-server/test";
@@ -6,6 +7,8 @@ import { createNodeSqlStorage } from "@harrhy/orbit";
 import { createSluggersDirectoryStore } from "../src/orbs/sluggers/directory-store.ts";
 import { createSluggersStore } from "../src/orbs/sluggers/store.ts";
 import { createSluggersRouter } from "../src/routers/sluggers.tsx";
+
+const ASSETS = new URL("../dist/client/", import.meta.url);
 
 const OP_DID = "did:plc:jacke2e";
 const ALICE_DID = "did:plc:alicee2e";
@@ -70,7 +73,20 @@ async function startSluggersServer() {
       (await getLeagueStore(slug)).updateLeagueMeta(input),
   });
 
-  const server = await createTestServer((req) => router.fetch(req));
+  const server = await createTestServer(async (req) => {
+    const { pathname } = new URL(req.url);
+    if (pathname.startsWith("/assets/")) {
+      const body = await readFile(new URL(`.${pathname}`, ASSETS)).catch(
+        () => null,
+      );
+      if (!body) return new Response("Not found", { status: 404 });
+      const ct = pathname.endsWith(".css")
+        ? "text/css; charset=utf-8"
+        : "text/javascript; charset=utf-8";
+      return new Response(body, { headers: { "Content-Type": ct } });
+    }
+    return router.fetch(req);
+  });
   return {
     server,
     dir,
@@ -164,17 +180,14 @@ it(
         (await page.textContent("body"))?.includes("Season 1: drafting"),
       );
 
-      // 3. Alice makes pick #1 directly on /mini-cup/s1/draft UI!
+      // 3. Alice makes pick #1 directly in the hydrated Remix 3 SluggersDraftRoom island!
       setViewer({ did: ALICE_DID, handle: "alice", isOperator: false });
       await page.goto("/mini-cup/s1/draft");
+      await page.locator('button[title="Player 1"]').waitFor();
       assert.ok((await page.textContent("body"))?.includes("Your Turn"));
-      await Promise.all([
-        page.waitForURL(/notice=/),
-        page.locator('button:has-text("Draft")').first().click(),
-      ]);
-      assert.ok(
-        (await page.textContent("body"))?.includes("Draft Board (1 picks)"),
-      );
+      await page.click('button[title="Player 1"]');
+      await page.locator('button:has-text("Draft Player 1")').click();
+      await page.locator('text=1 picks').waitFor();
 
       // Complete remaining 17 draft picks & transition to playing
       const archiveMid = store.readArchive();

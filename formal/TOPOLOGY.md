@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 131 SQLite tables (BCNF), 102 typed intra-Orb relationships (`SqlType`-matched), 88 runtime edges, 28 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 11 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 132 SQLite tables (BCNF), 105 typed intra-Orb relationships (`SqlType`-matched), 88 runtime edges, 28 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 11 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -231,7 +231,7 @@ flowchart LR
 | `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
 | `do:ArtbinOrbObject`     | `artbin_files.path`                     | `r2:artbin_media`        | R2 / Remote VersityGW object key      | Uploaded Artbin game asset blob                     |
 
-## 3. All 131 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 132 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -3171,7 +3171,7 @@ erDiagram
 | `claimed_by_did` | `TEXT`    | nullable    | —       |
 | `claimed_at`     | `INTEGER` | nullable    | —       |
 
-### SluggersOrb (Per-League Baseball Scorebook & Archive) (`do:SluggersOrbObject`) (19 tables — BCNF verified)
+### SluggersOrb (Per-League Baseball Scorebook & Archive) (`do:SluggersOrbObject`) (20 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -3376,6 +3376,12 @@ erDiagram
         INTEGER from_team_id
         INTEGER to_team_id
     }
+    SLUGGERS_DRAFT_PRE_MOVES {
+        INTEGER season_id PK
+        INTEGER user_id PK
+        INTEGER player_id PK
+        INTEGER position
+    }
     SLUGGERS_USERS ||--o{ SLUGGERS_SEASONS : "drafting"
     SLUGGERS_USERS ||--o{ SLUGGERS_USERS_SEASONS : "participates"
     SLUGGERS_SEASONS ||--o{ SLUGGERS_USERS_SEASONS : "in_season"
@@ -3412,6 +3418,9 @@ erDiagram
     SLUGGERS_PLAYERS ||--o{ SLUGGERS_TRADE_PLAYERS : "moves"
     SLUGGERS_TEAMS ||--o{ SLUGGERS_TRADE_PLAYERS : "from_team"
     SLUGGERS_TEAMS ||--o{ SLUGGERS_TRADE_PLAYERS : "to_team"
+    SLUGGERS_SEASONS ||--o{ SLUGGERS_DRAFT_PRE_MOVES : "pre_moves_in"
+    SLUGGERS_USERS ||--o{ SLUGGERS_DRAFT_PRE_MOVES : "queued_by"
+    SLUGGERS_PLAYERS ||--o{ SLUGGERS_DRAFT_PRE_MOVES : "targets_player"
 ```
 
 #### `sluggers_league_meta` (PK: `slug`)
@@ -3673,6 +3682,17 @@ Indexes: `idx_sluggers_events_season` (season_id, id)
 | `player_id`    | `INTEGER` | PK          | —       |
 | `from_team_id` | `INTEGER` | nullable    | —       |
 | `to_team_id`   | `INTEGER` | nullable    | —       |
+
+#### `sluggers_draft_pre_moves` (PK: `season_id`, `user_id`, `player_id`)
+
+Indexes: `idx_sluggers_pre_moves_order` (season_id, user_id, position)
+
+| Column      | Type      | Constraints | Default |
+| ----------- | --------- | ----------- | ------- |
+| `season_id` | `INTEGER` | PK          | —       |
+| `user_id`   | `INTEGER` | PK          | —       |
+| `player_id` | `INTEGER` | PK          | —       |
+| `position`  | `INTEGER` | NOT NULL    | —       |
 
 ## 4. Verified Domain State Machines
 

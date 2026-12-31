@@ -7353,6 +7353,31 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
         ],
       },
       {
+        name: "sluggers_draft_pre_moves",
+        columns: [
+          {
+            name: "season_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "user_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "player_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "position",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
         name: "orbit_tuples",
         columns: [
           {

@@ -10,6 +10,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import {
   sluggersChemistry,
   sluggersConferences,
+  sluggersDraftPreMoves,
   sluggersEvents,
   sluggersLeagueMeta,
   sluggersMatchBattingOrders,
@@ -212,6 +213,24 @@ export const undoLastDraftPickSchema = z.object({
   season_id: z.number().int().positive(),
 });
 
+export const controlDraftTimerSchema = z.object({
+  season_id: z.number().int().positive(),
+  action: z.enum(["pause", "resume", "reset"]),
+});
+
+export const toggleDraftStarSchema = z.object({
+  player_id: z.number().int().positive(),
+});
+
+export const getMyPreMovesSchema = z.object({
+  season_id: z.number().int().positive(),
+});
+
+export const setDraftPreMovesSchema = z.object({
+  season_id: z.number().int().positive(),
+  player_ids: z.array(z.number().int().positive()).max(200),
+});
+
 export const upsertConferenceSchema = z.object({
   id: z.number().int().positive().optional(),
   season_id: z.number().int().positive(),
@@ -270,18 +289,18 @@ export const upsertCharacterStatsSchema = z.object({
   ability: z.string().trim().max(80).default(""),
   weight: z.number().int().min(0).max(100),
   hitting_trajectory: z.string().trim().min(1).max(30),
-  slap_hit_contact_size: z.number().int().min(0).max(100),
-  charge_hit_contact_size: z.number().int().min(0).max(100),
-  slap_hit_power: z.number().int().min(0).max(100),
-  charge_hit_power: z.number().int().min(0).max(100),
-  bunting: z.number().int().min(0).max(100),
-  speed: z.number().int().min(0).max(100),
-  throwing_speed: z.number().int().min(0).max(100),
-  fielding: z.number().int().min(0).max(100),
-  curveball_speed: z.number().int().min(0).max(200),
-  fastball_speed: z.number().int().min(0).max(200),
-  curve: z.number().int().min(0).max(100),
-  stamina: z.number().int().min(0).max(100),
+  slap_hit_contact_size: z.number().int().min(0).max(255),
+  charge_hit_contact_size: z.number().int().min(0).max(255),
+  slap_hit_power: z.number().int().min(0).max(255),
+  charge_hit_power: z.number().int().min(0).max(255),
+  bunting: z.number().int().min(0).max(255),
+  speed: z.number().int().min(0).max(255),
+  throwing_speed: z.number().int().min(0).max(255),
+  fielding: z.number().int().min(0).max(255),
+  curveball_speed: z.number().int().min(0).max(255),
+  fastball_speed: z.number().int().min(0).max(255),
+  curve: z.number().int().min(0).max(255),
+  stamina: z.number().int().min(0).max(255),
   pitching_css: z.number().int().min(0).max(10),
   batting_css: z.number().int().min(0).max(10),
   fielding_css: z.number().int().min(0).max(10),
@@ -1063,6 +1082,145 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
     return { ok: true, team_id: team.id, count: input.entries.length };
   }
 
+  function executeSingleDraftPick(
+    seasonId: number,
+    teamId: number,
+    playerId: number,
+    actorUserId: number | null,
+    pickNumber: number,
+  ) {
+    db.update(sluggersPlayers)
+      .set({ team_id: teamId })
+      .where(eq(sluggersPlayers.id, playerId))
+      .run();
+
+    // Prune this drafted player from EVERY manager's private pre-move queue
+    db.delete(sluggersDraftPreMoves)
+      .where(
+        and(
+          eq(sluggersDraftPreMoves.season_id, seasonId),
+          eq(sluggersDraftPreMoves.player_id, playerId),
+        ),
+      )
+      .run();
+
+    const nextUserId = computeSnakeDraftUserId(seasonId, pickNumber + 1);
+    const nowIso = new Date(clock()).toISOString();
+    db.update(sluggersSeasons)
+      .set({
+        current_drafting_user_id: nextUserId,
+        draft_timer_started_at: nowIso,
+        draft_timer_paused_at: null,
+      })
+      .where(eq(sluggersSeasons.id, seasonId))
+      .run();
+
+    appendSluggersEvent(db, {
+      season_id: seasonId,
+      actor_user_id: actorUserId,
+      created_at: nowIso,
+      event: {
+        event_type: "draft",
+        payload: {
+          player_id: playerId,
+          team_id: teamId,
+          pick_number: pickNumber,
+        },
+      },
+    });
+
+    return {
+      pick_number: pickNumber,
+      player_id: playerId,
+      team_id: teamId,
+      next_drafting_user_id: nextUserId,
+    };
+  }
+
+  function drainPreMoves(
+    seasonId: number,
+  ): Array<{ pick_number: number; player_id: number; team_id: number }> {
+    const autoPicks: Array<{
+      pick_number: number;
+      player_id: number;
+      team_id: number;
+    }> = [];
+    // Bounded by total players in the season so the cascade always terminates.
+    const maxSteps = 250;
+    for (let step = 0; step < maxSteps; step++) {
+      const season = getSeasonOrThrow(seasonId);
+      if (season.state !== "drafting") break;
+      const curUserId = season.current_drafting_user_id;
+      if (curUserId === null) break;
+
+      const queued = db
+        .select()
+        .from(sluggersDraftPreMoves)
+        .where(
+          and(
+            eq(sluggersDraftPreMoves.season_id, seasonId),
+            eq(sluggersDraftPreMoves.user_id, curUserId),
+          ),
+        )
+        .orderBy(asc(sluggersDraftPreMoves.position))
+        .all();
+      if (queued.length === 0) break;
+
+      let chosenPlayerId: number | null = null;
+      for (const q of queued) {
+        const p = db
+          .select()
+          .from(sluggersPlayers)
+          .where(eq(sluggersPlayers.id, q.player_id))
+          .get();
+        if (!p || p.season_id !== seasonId || p.team_id !== null) {
+          // Stale / already-taken pre-move: cleanly prune and check next queued item!
+          db.delete(sluggersDraftPreMoves)
+            .where(
+              and(
+                eq(sluggersDraftPreMoves.season_id, seasonId),
+                eq(sluggersDraftPreMoves.user_id, curUserId),
+                eq(sluggersDraftPreMoves.player_id, q.player_id),
+              ),
+            )
+            .run();
+          continue;
+        }
+        chosenPlayerId = p.id;
+        break;
+      }
+
+      if (chosenPlayerId === null) break;
+
+      const targetTeam = db
+        .select()
+        .from(sluggersTeams)
+        .where(
+          and(
+            eq(sluggersTeams.season_id, seasonId),
+            eq(sluggersTeams.user_id, curUserId),
+          ),
+        )
+        .get();
+      if (!targetTeam) break;
+
+      const pickNumber = getDraftEventsForSeason(seasonId).length + 1;
+      const done = executeSingleDraftPick(
+        seasonId,
+        targetTeam.id,
+        chosenPlayerId,
+        curUserId,
+        pickNumber,
+      );
+      autoPicks.push({
+        pick_number: done.pick_number,
+        player_id: done.player_id,
+        team_id: done.team_id,
+      });
+    }
+    return autoPicks;
+  }
+
   function makeDraftPick(
     principal: OrbInvokePrincipal | null,
     raw: z.infer<typeof makeDraftPickSchema>,
@@ -1134,38 +1292,113 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
       );
     }
 
-    db.update(sluggersPlayers)
-      .set({ team_id: targetTeam.id })
-      .where(eq(sluggersPlayers.id, player.id))
-      .run();
-
-    const nextUserId = computeSnakeDraftUserId(season.id, pickNumber + 1);
-    db.update(sluggersSeasons)
-      .set({ current_drafting_user_id: nextUserId })
-      .where(eq(sluggersSeasons.id, season.id))
-      .run();
-
-    const nowIso = new Date(clock()).toISOString();
-    appendSluggersEvent(db, {
-      season_id: season.id,
-      actor_user_id: actorUserId,
-      created_at: nowIso,
-      event: {
-        event_type: "draft",
-        payload: {
-          player_id: player.id,
-          team_id: targetTeam.id,
-          pick_number: pickNumber,
-        },
-      },
-    });
+    const picked = executeSingleDraftPick(
+      season.id,
+      targetTeam.id,
+      player.id,
+      actorUserId,
+      pickNumber,
+    );
+    const autoPicks = drainPreMoves(season.id);
+    const finalSeason = getSeasonOrThrow(season.id);
 
     return {
-      pick_number: pickNumber,
-      player_id: player.id,
-      team_id: targetTeam.id,
-      next_drafting_user_id: nextUserId,
+      ...picked,
+      next_drafting_user_id: finalSeason.current_drafting_user_id,
+      auto_picks: autoPicks,
     };
+  }
+
+  function getMyPreMoves(
+    principal: OrbInvokePrincipal | null,
+    raw: z.infer<typeof getMyPreMovesSchema>,
+  ): readonly number[] {
+    const input = getMyPreMovesSchema.parse(raw);
+    const actorDid = requireAuthenticated(principal);
+    const actorUserId = resolveActorUserId(actorDid);
+    if (actorUserId === null) return [];
+    const rows = db
+      .select()
+      .from(sluggersDraftPreMoves)
+      .where(
+        and(
+          eq(sluggersDraftPreMoves.season_id, input.season_id),
+          eq(sluggersDraftPreMoves.user_id, actorUserId),
+        ),
+      )
+      .orderBy(asc(sluggersDraftPreMoves.position))
+      .all();
+    const out: number[] = [];
+    for (const r of rows) {
+      const p = db
+        .select({ id: sluggersPlayers.id, team_id: sluggersPlayers.team_id })
+        .from(sluggersPlayers)
+        .where(eq(sluggersPlayers.id, r.player_id))
+        .get();
+      if (p && p.team_id === null) out.push(p.id);
+    }
+    return out;
+  }
+
+  function setDraftPreMoves(
+    principal: OrbInvokePrincipal | null,
+    raw: z.infer<typeof setDraftPreMovesSchema>,
+  ): { readonly pre_moves: readonly number[] } {
+    const input = setDraftPreMovesSchema.parse(raw);
+    const actorDid = requireAuthenticated(principal);
+    const actorUserId = resolveActorUserId(actorDid);
+    if (actorUserId === null) {
+      throw new OrbAuthError(
+        "Your account is not linked to a manager in this league",
+      );
+    }
+    const season = getSeasonOrThrow(input.season_id);
+    if (season.state !== "pre-season" && season.state !== "drafting") {
+      failValidation(
+        `Pre-moves can only be edited before or during drafting (currently ${season.state})`,
+      );
+    }
+
+    const seen = new Set<number>();
+    const cleanIds: number[] = [];
+    for (const pid of input.player_ids) {
+      if (seen.has(pid)) continue;
+      seen.add(pid);
+      const p = db
+        .select()
+        .from(sluggersPlayers)
+        .where(eq(sluggersPlayers.id, pid))
+        .get();
+      if (!p || p.season_id !== season.id) {
+        failValidation(`Player #${pid} not found in season #${season.id}`);
+      }
+      if (p.team_id !== null) {
+        failValidation(`Player "${p.name}" has already been drafted`);
+      }
+      cleanIds.push(pid);
+    }
+
+    db.delete(sluggersDraftPreMoves)
+      .where(
+        and(
+          eq(sluggersDraftPreMoves.season_id, season.id),
+          eq(sluggersDraftPreMoves.user_id, actorUserId),
+        ),
+      )
+      .run();
+
+    cleanIds.forEach((pid, idx) => {
+      db.insert(sluggersDraftPreMoves)
+        .values({
+          season_id: season.id,
+          user_id: actorUserId,
+          player_id: pid,
+          position: idx + 1,
+        })
+        .run();
+    });
+
+    return { pre_moves: cleanIds };
   }
 
   function proposeTrade(
@@ -1598,6 +1831,8 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
         season.id,
         picks.length + 1,
       );
+      updateSet.draft_timer_started_at = nowIso;
+      updateSet.draft_timer_paused_at = null;
     } else if (input.event === "start_playing") {
       updateSet.current_drafting_user_id = null;
       if (!season.started_at) updateSet.started_at = nowIso;
@@ -1717,6 +1952,106 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
       player_id: lastPick.payload.player_id,
       restored_drafting_user_id: restoredUserId,
     };
+  }
+
+  function controlDraftTimer(
+    principal: OrbInvokePrincipal | null,
+    raw: z.infer<typeof controlDraftTimerSchema>,
+  ) {
+    const input = controlDraftTimerSchema.parse(raw);
+    requireCommissioner(principal);
+    const season = getSeasonOrThrow(input.season_id);
+    if (season.state !== "drafting") {
+      failValidation(
+        `Draft timer can only be controlled during drafting (currently ${season.state})`,
+      );
+    }
+    const nowMs = clock();
+    const nowIso = new Date(nowMs).toISOString();
+
+    if (input.action === "pause") {
+      if (!season.draft_timer_paused_at) {
+        db.update(sluggersSeasons)
+          .set({ draft_timer_paused_at: nowIso })
+          .where(eq(sluggersSeasons.id, season.id))
+          .run();
+      }
+    } else if (input.action === "resume") {
+      if (season.draft_timer_paused_at && season.draft_timer_started_at) {
+        const pausedMs =
+          nowMs - Date.parse(season.draft_timer_paused_at);
+        const shiftedStart = new Date(
+          Date.parse(season.draft_timer_started_at) + Math.max(0, pausedMs),
+        ).toISOString();
+        db.update(sluggersSeasons)
+          .set({
+            draft_timer_started_at: shiftedStart,
+            draft_timer_paused_at: null,
+          })
+          .where(eq(sluggersSeasons.id, season.id))
+          .run();
+      } else {
+        db.update(sluggersSeasons)
+          .set({
+            draft_timer_started_at: season.draft_timer_started_at ?? nowIso,
+            draft_timer_paused_at: null,
+          })
+          .where(eq(sluggersSeasons.id, season.id))
+          .run();
+      }
+    } else if (input.action === "reset") {
+      db.update(sluggersSeasons)
+        .set({
+          draft_timer_started_at: nowIso,
+          draft_timer_paused_at: null,
+        })
+        .where(eq(sluggersSeasons.id, season.id))
+        .run();
+    }
+
+    return getSeasonOrThrow(season.id);
+  }
+
+  function toggleDraftStar(
+    principal: OrbInvokePrincipal | null,
+    raw: z.infer<typeof toggleDraftStarSchema>,
+  ) {
+    const input = toggleDraftStarSchema.parse(raw);
+    const player = db
+      .select()
+      .from(sluggersPlayers)
+      .where(eq(sluggersPlayers.id, input.player_id))
+      .get();
+    if (!player || player.team_id === null) {
+      failValidation(`Drafted player #${input.player_id} not found`);
+    }
+    requireTeamEdit(principal, player.team_id);
+    const season = getSeasonOrThrow(player.season_id);
+    if (season.state === "finished") {
+      failValidation("Cannot toggle star after season has finished");
+    }
+    const existing = db
+      .select()
+      .from(sluggersTeamLineup)
+      .where(eq(sluggersTeamLineup.player_id, player.id))
+      .get();
+    const nextStarred = existing?.is_starred === 1 ? 0 : 1;
+    if (existing) {
+      db.update(sluggersTeamLineup)
+        .set({ is_starred: nextStarred })
+        .where(eq(sluggersTeamLineup.player_id, player.id))
+        .run();
+    } else {
+      db.insert(sluggersTeamLineup)
+        .values({
+          player_id: player.id,
+          batting_order: null,
+          fielding_position: null,
+          is_starred: nextStarred,
+        })
+        .run();
+    }
+    return { player_id: player.id, is_starred: nextStarred === 1 };
   }
 
   function upsertConference(
@@ -2408,6 +2743,10 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
     transitionSeasonState,
     setDraftOrder,
     undoLastDraftPick,
+    controlDraftTimer,
+    toggleDraftStar,
+    getMyPreMoves,
+    setDraftPreMoves,
     upsertConference,
     deleteConference,
     upsertLocation,

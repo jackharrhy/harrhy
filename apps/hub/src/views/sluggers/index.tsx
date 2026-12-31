@@ -36,11 +36,12 @@ import { css, type Handle, type RemixNode } from "remix/component";
 import {
   SluggersAppAdminPanel,
   SluggersCommissionerConsole,
-  SluggersLiveDraftPanel,
   SluggersTeamEditPanel,
   SluggersTradeActionPanel,
   type SluggersManageTab,
 } from "./manage-panels.tsx";
+import { buildDraftBootPayload } from "./draft-boot.ts";
+import { SluggersDraftRoom } from "../../client/sluggers/draft-room.tsx";
 import type {
   InvitePreview,
   LeagueWithRole,
@@ -590,6 +591,8 @@ export function SluggersGlobalShell(
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <title>{title} - Sluggers</title>
           <link rel="stylesheet" href="/fonts.css" />
+          <style>{`@keyframes sluggersFadeIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}::view-transition-group(*){animation-duration:220ms;animation-timing-function:cubic-bezier(0.22,1,0.36,1)}@media(prefers-reduced-motion:reduce){::view-transition-group(*){animation-duration:0ms}}`}</style>
+          <script type="module" src="/assets/sluggers-client.js" />
         </head>
         <body>
           <header data-topbar-shell mix={topbarShellStyles}>
@@ -1324,6 +1327,8 @@ function SluggersPageShell(
             {title} - {leagueName}
           </title>
           <link rel="stylesheet" href="/fonts.css" />
+          <style>{`@keyframes sluggersFadeIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}::view-transition-group(*){animation-duration:220ms;animation-timing-function:cubic-bezier(0.22,1,0.36,1)}@media(prefers-reduced-motion:reduce){::view-transition-group(*){animation-duration:0ms}}`}</style>
+          <script type="module" src="/assets/sluggers-client.js" />
         </head>
         <body>
           <header data-topbar-shell mix={topbarShellStyles}>
@@ -3587,6 +3592,7 @@ export function SluggersDraftPage(
       basePath: string;
       actorUserId?: number | null;
       isCommissioner?: boolean;
+      myPreMoves?: readonly number[];
       notice?: string | null;
       error?: string | null;
     } & LeagueSeasonProps
@@ -3602,6 +3608,7 @@ export function SluggersDraftPage(
       showManage,
       actorUserId = null,
       isCommissioner = false,
+      myPreMoves = [],
       notice,
       error,
     } = handle.props;
@@ -3620,6 +3627,18 @@ export function SluggersDraftPage(
       }))
       .toSorted((a, b) => a.pick_number - b.pick_number);
 
+    const season = archive.seasons[0];
+    const draftBoot =
+      season?.state === "drafting"
+        ? buildDraftBootPayload({
+            archive,
+            basePath,
+            actorUserId,
+            isCommissioner,
+            myPreMoves,
+          })
+        : null;
+
     return (
       <SluggersPageShell
         title="Draft"
@@ -3631,89 +3650,89 @@ export function SluggersDraftPage(
         activeSeasonId={activeSeasonId}
         showManage={showManage}
       >
-        <div mix={headerRowStyles}>
-          <Heading level={1}>Draft Board ({picks.length} picks)</Heading>
-        </div>
-        <SluggersLiveDraftPanel
-          archive={archive}
-          basePath={basePath}
-          actorUserId={actorUserId}
-          isCommissioner={isCommissioner}
-          notice={notice}
-          error={error}
-        />
-        <Panel>
-          <TableContainer>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Pick</TableHead>
-                  <TableHead>Team</TableHead>
-                  <TableHead>Player</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {picks.map((pick) => {
-                  const t = teamById.get(pick.team_id);
-                  const tLogo = teamLogoUrl(archive, pick.team_id, "small");
-                  const p = playerById.get(pick.player_id);
-                  const avatar = playerHeadshotUrl(p?.image_url ?? null);
-                  return (
-                    <TableRow key={pick.event_id}>
-                      <TableCell>
-                        <strong>#{pick.pick_number}</strong>
-                      </TableCell>
-                      <TableCell>
-                        <Inline>
-                          {tLogo ? (
-                            <img
-                              src={tLogo}
-                              alt=""
-                              width="24"
-                              height="24"
-                              mix={teamEmblemSmallStyles}
-                            />
-                          ) : null}
-                          {t ? (
-                            <a
-                              href={`${basePath}/teams/${t.id}`}
-                              mix={linkStyles}
-                            >
-                              {t.name}
-                            </a>
-                          ) : (
-                            `Team ${pick.team_id}`
-                          )}
-                        </Inline>
-                      </TableCell>
-                      <TableCell>
-                        {avatar ? (
-                          <img
-                            src={avatar}
-                            alt=""
-                            width="28"
-                            height="28"
-                            mix={avatarSmallStyles}
-                          />
-                        ) : null}
-                        {p ? (
-                          <a
-                            href={`${basePath}/players/${p.id}`}
-                            mix={linkStyles}
-                          >
-                            {p.name}
-                          </a>
-                        ) : (
-                          `Player ${pick.player_id}`
-                        )}
-                      </TableCell>
+        {notice ? <Notice tone="success">{notice}</Notice> : null}
+        {error ? <Notice tone="danger">{error}</Notice> : null}
+        {draftBoot ? (
+          <SluggersDraftRoom initial={draftBoot} />
+        ) : (
+          <>
+            <div mix={headerRowStyles}>
+              <Heading level={1}>Draft Board ({picks.length} picks)</Heading>
+            </div>
+            <Panel>
+              <TableContainer>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Pick</TableHead>
+                      <TableHead>Team</TableHead>
+                      <TableHead>Player</TableHead>
                     </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Panel>
+                  </TableHeader>
+                  <TableBody>
+                    {picks.map((pick) => {
+                      const t = teamById.get(pick.team_id);
+                      const tLogo = teamLogoUrl(archive, pick.team_id, "small");
+                      const p = playerById.get(pick.player_id);
+                      const avatar = playerHeadshotUrl(p?.image_url ?? null);
+                      return (
+                        <TableRow key={pick.event_id}>
+                          <TableCell>
+                            <strong>#{pick.pick_number}</strong>
+                          </TableCell>
+                          <TableCell>
+                            <Inline>
+                              {tLogo ? (
+                                <img
+                                  src={tLogo}
+                                  alt=""
+                                  width="24"
+                                  height="24"
+                                  mix={teamEmblemSmallStyles}
+                                />
+                              ) : null}
+                              {t ? (
+                                <a
+                                  href={`${basePath}/teams/${t.id}`}
+                                  mix={linkStyles}
+                                >
+                                  {t.name}
+                                </a>
+                              ) : (
+                                `Team ${pick.team_id}`
+                              )}
+                            </Inline>
+                          </TableCell>
+                          <TableCell>
+                            {avatar ? (
+                              <img
+                                src={avatar}
+                                alt=""
+                                width="28"
+                                height="28"
+                                mix={avatarSmallStyles}
+                              />
+                            ) : null}
+                            {p ? (
+                              <a
+                                href={`${basePath}/players/${p.id}`}
+                                mix={linkStyles}
+                              >
+                                {p.name}
+                              </a>
+                            ) : (
+                              `Player ${pick.player_id}`
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </Panel>
+          </>
+        )}
       </SluggersPageShell>
     );
   };
@@ -3726,6 +3745,7 @@ export function SluggersTradesPage(
       basePath: string;
       actorUserId?: number | null;
       isCommissioner?: boolean;
+      myPreMoves?: readonly number[];
       notice?: string | null;
       error?: string | null;
     } & LeagueSeasonProps
@@ -3741,6 +3761,7 @@ export function SluggersTradesPage(
       showManage,
       actorUserId = null,
       isCommissioner = false,
+      myPreMoves = [],
       notice,
       error,
     } = handle.props;

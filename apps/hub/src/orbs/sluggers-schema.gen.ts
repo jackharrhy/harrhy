@@ -386,6 +386,36 @@ export const sluggersTradePlayers = sqliteTable(
   (table) => [primaryKey({ columns: [table.trade_id, table.player_id] })],
 );
 
+export const sluggersDraftPreMoves = sqliteTable(
+  "sluggers_draft_pre_moves",
+  {
+    season_id: integer("season_id")
+      .notNull()
+      .references((): AnySQLiteColumn => sluggersSeasons.id, {
+        onDelete: "cascade",
+      }),
+    user_id: integer("user_id")
+      .notNull()
+      .references((): AnySQLiteColumn => sluggersUsers.id, {
+        onDelete: "cascade",
+      }),
+    player_id: integer("player_id")
+      .notNull()
+      .references((): AnySQLiteColumn => sluggersPlayers.id, {
+        onDelete: "cascade",
+      }),
+    position: integer("position").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.season_id, table.user_id, table.player_id] }),
+    index("idx_sluggers_pre_moves_order").on(
+      table.season_id,
+      table.user_id,
+      table.position,
+    ),
+  ],
+);
+
 export const sluggersSchema = {
   sluggersLeagueMeta,
   sluggersUsers,
@@ -406,4 +436,5 @@ export const sluggersSchema = {
   sluggersEvents,
   sluggersTrades,
   sluggersTradePlayers,
+  sluggersDraftPreMoves,
 };
