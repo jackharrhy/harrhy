@@ -72,6 +72,7 @@ async function pump(version) {
     active,
   });
 }
+const read = (p) => readFileSync(p);
 
 // Run after closing the live canvas. Only the browser ring pump is
 // replaced, so both hosts render identical unpaced, warmed vectors.
@@ -79,7 +80,7 @@ export async function matched(browser, f) {
   const d = "target/rack/matched/";
   mkdirSync(d, { recursive: true });
   writeFileSync(d + "graph.json", JSON.stringify(f));
-  const read = (p) => readFileSync(p);
+
   const src = (p) =>
     stripTypeScriptTypes(
       read("hosts/web/src/audio-" + p + ".ts").toString(),
@@ -139,7 +140,15 @@ export async function matched(browser, f) {
       page.on("pageerror", (e) => console.log(String(e).slice(0, 180)));
       await page.goto("http://127.0.0.1:" + server.address().port + "/");
       const result = await page.evaluate(
-        async ({ f, width, n, layers, blocks, warm }) => {
+        async ({
+          f: fixture,
+          width: laneCount,
+          n: voices,
+          layers: layerCount,
+          blocks: blockCount,
+          warm: warmup,
+        }) => {
+          // oxlint-disable-next-line unicorn/consistent-function-scoping -- Playwright serializes this closure into the page.
           const load = (key) =>
             WebAssembly.compileStreaming(fetch("/" + key + ".wasm"));
           const module = await load("chip");
@@ -149,9 +158,9 @@ export async function matched(browser, f) {
           const nodes = [],
             links = [],
             modules = [];
-          for (let layer = 0; layer < layers; layer++) {
+          for (let layer = 0; layer < layerCount; layer++) {
             nodes.push(
-              ...f.nodes.map(
+              ...fixture.nodes.map(
                 (x, i) =>
                   x +
                   (i % 10 === 0 || i % 10 === 3 || (i % 10 === 2 && x)
@@ -160,28 +169,36 @@ export async function matched(browser, f) {
               ),
             );
             links.push(
-              ...f.links.map((x, i) => x + (i % 2 === 0 ? layer * 15 : 0)),
+              ...fixture.links.map(
+                (x, i) => x + (i % 2 === 0 ? layer * 15 : 0),
+              ),
             );
             modules.push(...list);
           }
           const w = new Worker(
-            "/audio-worker.js?" + new URLSearchParams({ n, blocks, warm }),
+            "/audio-worker.js?" +
+              new URLSearchParams({
+                n: voices,
+                blocks: blockCount,
+                warm: warmup,
+              }),
             { type: "module" },
           );
           const { port1, port2 } = new MessageChannel();
           return new Promise((resolve, reject) => {
             const t = setTimeout(() => reject(Error("hung")), 28000);
-            w.onerror = (e) => reject(Error(e.message));
-            port1.onmessage = ({ data }) => {
+            w.addEventListener("error", (e) => reject(Error(e.message)));
+            port1.addEventListener("message", ({ data }) => {
               clearTimeout(t);
               w.terminate();
               if (!data.samples) reject(Error(JSON.stringify(data)));
               else resolve({ ...data, samples: Array.from(data.samples) });
-            };
+            });
+            port1.start();
             w.postMessage(
               {
                 port: port2,
-                width,
+                width: laneCount,
                 buffer: new SharedArrayBuffer(4 * (4 + 2 * 128 * 8)),
               },
               [port2],

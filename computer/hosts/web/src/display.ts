@@ -1,4 +1,6 @@
 import type { HostEvent } from "./protocol.ts";
+const wheel = (v: number) => Math.max(-4096, Math.min(4096, v));
+
 // Share only this scanout. No DOM capture, clipboard, host intents or file routes.
 // The relay grants one frame at a time and strips input from view-only peers.
 export function shareDisplay(
@@ -34,6 +36,7 @@ export function shareDisplay(
     for (const code of held) input({ type: "key", code, state: 0, mods: 0 });
     held.clear();
   }
+
   function event(e: HostEvent) {
     if (!e) return;
     if (
@@ -57,7 +60,7 @@ export function shareDisplay(
           (e.y * canvas.clientHeight) / output.height,
         ),
       );
-      const wheel = (v: number) => Math.max(-4096, Math.min(4096, v));
+
       input({
         type: "ptr",
         x,
@@ -83,14 +86,14 @@ export function shareDisplay(
     } else if (
       e.type === "text" &&
       typeof e.text === "string" &&
-      /^[^\x00-\x1f\x7f]$/u.test(e.text)
+      /^[\x20-\x7e\x80-\u{10FFFF}]$/u.test(e.text)
     ) {
       input({ type: "text", text: e.text });
     }
   }
   function listen() {
     socket = new WebSocket(target);
-    socket.onmessage = ({ data }) => {
+    socket.addEventListener("message", ({ data }) => {
       if (data === "open") active = true;
       if (data === "open" || data === "ack") {
         credit = true;
@@ -104,13 +107,13 @@ export function shareDisplay(
       } catch {
         socket.close();
       }
-    };
-    socket.onclose = () => {
+    });
+    socket.addEventListener("close", () => {
       credit = false;
       release();
       if (active) setTimeout(listen, 400);
       active = false;
-    };
+    });
   }
   listen();
 

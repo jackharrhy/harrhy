@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const wasm = (path) => new WebAssembly.Module(readFileSync(path));
+const audio = (h) => new Float32Array(h.memory.buffer, h.pcm_ptr(), 256);
+
 export function compare({ nodes, links }) {
   const module = wasm("hosts/web/chip.wasm");
   const modules = nodes
@@ -44,7 +46,7 @@ export function compare({ nodes, links }) {
     sizes[slot] = helpers[slot].work();
   };
   lead.finish = (slot) => mail[0].set(mail[slot].subarray(0, sizes[slot]));
-  const audio = (h) => new Float32Array(h.memory.buffer, h.pcm_ptr(), 256);
+
   const a = audio(serial),
     b = audio(dsp);
   const midi = (word) => {

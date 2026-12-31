@@ -79,8 +79,9 @@ try {
             timeout: 10000,
           },
         );
-        await page.evaluate(async (dev) => {
-          const path = (id: string) => (dev ? "src/" + id + ".ts" : id + ".js");
+        await page.evaluate(async (isDev) => {
+          const path = (id: string) =>
+            isDev ? "src/" + id + ".ts" : id + ".js";
           const audio = new OfflineAudioContext(2, 128, 48000);
           await audio.audioWorklet.addModule(path("audio-worklet"));
           const sink = new AudioWorkletNode(audio, "fb-host-audio-sink", {
@@ -94,18 +95,18 @@ try {
           );
           const worker = new Worker(path("fields"), { type: "module" });
           try {
-            await new Promise<void>((resolve, reject) => {
+            await new Promise<void>((done, reject) => {
               const timer = setTimeout(
                 () => reject(Error("Field worker timeout")),
                 5000,
               );
-              worker.onmessage = ({ data }) => {
+              worker.addEventListener("message", ({ data }) => {
                 clearTimeout(timer);
                 if (!data.code?.length)
                   reject(Error(data.error ?? "No material program"));
-                else resolve();
-              };
-              worker.onerror = (e) => reject(Error(e.message));
+                else done();
+              });
+              worker.addEventListener("error", (e) => reject(Error(e.message)));
               worker.postMessage({
                 module,
                 target: 1,

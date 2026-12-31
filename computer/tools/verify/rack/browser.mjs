@@ -1,5 +1,5 @@
 // Observe the real AudioWorklet output before a muted device destination.
-import { chromium } from "../../../hosts/web/node_modules/playwright-core/index.mjs";
+import { chromium } from "playwright-core";
 import { createServer } from "node:http";
 import { serve } from "../../../hosts/web/scripts/serve.ts";
 import { resolve } from "node:path";
@@ -14,6 +14,8 @@ server.listen(0, "127.0.0.1");
 await once(server, "listening");
 mkdirSync("target/rack", { recursive: true });
 let browser;
+const load = (label) => readFileSync("carts/" + label, "utf8");
+
 async function verify() {
   try {
     const channel = process.env.COMPUTER_BROWSER_CHANNEL || "chrome";
@@ -164,9 +166,9 @@ async function verify() {
       });
     const visualMode = (mode) =>
       page.waitForFunction(
-        (mode) => {
+        (audioMode) => {
           const n = window.patch?.nodes;
-          return n?.length === 40 && n[20] === 2 && n[26] >>> 16 === mode;
+          return n?.length === 40 && n[20] === 2 && n[26] >>> 16 === audioMode;
         },
         mode,
         { timeout: 4000 },
@@ -394,7 +396,8 @@ async function verify() {
           await page.mouse.click(56, 13, { delay: 80 });
           await page.mouse.click(110, y, { delay: 80 });
           await page.waitForFunction(
-            (id) => window.__fbStitchDebug.slots.some((s) => s.appId === id),
+            (appId) =>
+              window.__fbStitchDebug.slots.some((s) => s.appId === appId),
             id,
             { timeout: 6000 },
           );
@@ -456,7 +459,7 @@ async function verify() {
           );
         const patched = async (label, src) => {
           await page.waitForFunction(
-            ({ label, src }) => {
+            ({ label: deviceLabel, src: sourceText }) => {
               const key = Object.keys(localStorage).find((k) =>
                 k.startsWith("computer/rack/"),
               );
@@ -472,8 +475,8 @@ async function verify() {
                 k = view.getUint32(76 + n, true);
               return (
                 new TextDecoder().decode(bytes.slice(80 + n, 80 + n + k)) ===
-                  label &&
-                new TextDecoder().decode(bytes.slice(76, 76 + n)) === src
+                  deviceLabel &&
+                new TextDecoder().decode(bytes.slice(76, 76 + n)) === sourceText
               );
             },
             { label, src },
@@ -481,7 +484,7 @@ async function verify() {
           );
           console.log("Verified editor source", label, src.length);
         };
-        const load = (label) => readFileSync("carts/" + label, "utf8");
+
         const orbit = "prism/orbit.mesh.bento",
           ridge = "prism/ridge.mesh.bento";
         const mosh = "datamosh/datamosh.mesh.bento",
@@ -494,9 +497,9 @@ async function verify() {
             { timeout: 2500 },
           );
           await page.keyboard.press("Control+a");
-          await page.evaluate((source) => {
+          await page.evaluate((scriptText) => {
             const clipboardData = new DataTransfer();
-            clipboardData.setData("text/plain", source);
+            clipboardData.setData("text/plain", scriptText);
             window.dispatchEvent(
               new ClipboardEvent("paste", { clipboardData, bubbles: true }),
             );
@@ -509,11 +512,11 @@ async function verify() {
           await page.waitForTimeout(120);
           await page.mouse.up();
           await page.waitForFunction(
-            (port) => {
+            (portId) => {
               const cables = window.__fbStitchDebug?.wires.filter(
                 (w) => w.srcPin === 7,
               );
-              return cables?.length === 1 && cables[0].dstPort === port;
+              return cables?.length === 1 && cables[0].dstPort === portId;
             },
             port,
             { timeout: 3000 },
@@ -714,9 +717,9 @@ async function verify() {
         );
         await shot("prism");
         const drop = async (text) =>
-          page.evaluate((text) => {
+          page.evaluate((message) => {
             const dataTransfer = new DataTransfer();
-            dataTransfer.items.add(new File([text], "orbit.mesh.bento"));
+            dataTransfer.items.add(new File([message], "orbit.mesh.bento"));
             document
               .querySelector("canvas")
               .dispatchEvent(
@@ -770,12 +773,12 @@ async function verify() {
           });
         const control = (port, enabled) =>
           page.waitForFunction(
-            ([port, enabled]) => {
+            ([portId, isEnabled]) => {
               const n = window.patch?.nodes;
               return (
                 n?.length === 30 &&
-                n[port * 10] === port &&
-                !!(n[port * 10 + 5] & 256) === enabled
+                n[portId * 10] === portId &&
+                !!(n[portId * 10 + 5] & 256) === isEnabled
               );
             },
             [port, enabled],
@@ -1055,7 +1058,8 @@ async function verify() {
         // Off-grid note placement, move without adding, remove, scatter and restore.
         const count = (n) =>
           page.waitForFunction(
-            (n) => window.patch?.assets[0]?.byteLength === 80 + 8 * n,
+            (noteCount) =>
+              window.patch?.assets[0]?.byteLength === 80 + 8 * noteCount,
             n,
             { timeout: 5000 },
           );

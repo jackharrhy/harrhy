@@ -25,6 +25,8 @@ declare const window: {
   };
   workstation: { focus: boolean; cameras: number };
 };
+const status = () =>
+  window.__fbStitchDebug.slots.find((s) => s.appId === "displays");
 
 export async function verifyExecution(
   page: Page,
@@ -83,8 +85,7 @@ export async function verifyExecution(
     if (m.type() === "error" || m.text().includes("grant"))
       console.log(m.text().slice(0, 220));
   });
-  const status = () =>
-    window.__fbStitchDebug.slots.find((s) => s.appId === "displays");
+
   const wires = () => page.evaluate(() => window.__fbStitchDebug.wires);
   try {
     await page.waitForFunction(
@@ -118,10 +119,10 @@ export async function verifyExecution(
     await page.mouse.up();
     await page.waitForFunction(
       () => {
-        const { slots, wires } = window.__fbStitchDebug;
+        const { slots, wires: connections } = window.__fbStitchDebug;
         return (
-          wires.length === 10 &&
-          wires.some(
+          connections.length === 10 &&
+          connections.some(
             (w) =>
               slots[w.srcPort]?.appId === "displays" &&
               slots[w.dstPort]?.appId === "projector" &&
@@ -252,14 +253,14 @@ export async function verifyExecution(
     console.log(await page.evaluate(status));
     throw error;
   } finally {
-    for (const { child, dir } of offers) {
+    for (const { child, dir: offerDir } of offers) {
       if (child.exitCode === null && !child.signalCode) {
         const ended = once(child, "exit");
         child.kill();
         await ended;
       }
-      if (dir && basename(dir).startsWith("computer-executor-"))
-        rmSync(dir, { recursive: true, force: true });
+      if (offerDir && basename(offerDir).startsWith("computer-executor-"))
+        rmSync(offerDir, { recursive: true, force: true });
     }
   }
 }

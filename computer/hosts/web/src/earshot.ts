@@ -52,7 +52,7 @@ export function earshot(
   form.append(name, save);
   for (const event of ["keydown", "keyup", "keypress"])
     form.addEventListener(event, (e) => e.stopPropagation());
-  form.onsubmit = (e) => {
+  form.addEventListener("submit", (e) => {
     e.preventDefault();
     const value = name.value.trim();
     if (!value) return;
@@ -61,7 +61,7 @@ export function earshot(
       sessionStorage.setItem("computer.name", value);
     } catch {}
     name.blur();
-  };
+  });
   try {
     name.value = sessionStorage.getItem("computer.name") ?? "";
     if (name.value && name.validity.valid) rename(name.value);
@@ -102,11 +102,11 @@ export function earshot(
         row.textContent = title(id) + (muted.has(id) ? " · unmute" : " · mute");
         row.setAttribute("aria-pressed", String(muted.has(id)));
       };
-      row.onclick = () => {
+      row.addEventListener("click", () => {
         if (muted.has(id)) muted.delete(id);
         else muted.add(id);
         label();
-      };
+      });
       label();
       people.append(row);
     });
@@ -133,45 +133,50 @@ export function earshot(
     mutedState();
   }
   type Speech = { id: number; pcm: Float32Array<ArrayBuffer>; rate: number };
-  me.port.onmessage = ({
-    data,
-  }: MessageEvent<Speech | { type: "visitor" }>) => {
-    if ("type" in data) {
-      me.editor = false;
-      people.querySelector("#edit-help")?.remove();
-      const notice = document.createElement("span");
-      notice.textContent = "Visitor mode · Rejoin to check access";
-      controls.append(notice);
-      return;
-    }
-    const { id, pcm, rate } = data;
-    const ctx = context;
-    if (!listening || !ctx || ctx.state !== "running" || muted.has(id)) return;
-    const start = Math.max(ctx.currentTime + 0.012, cursors.get(id) ?? 0);
-    if (start - ctx.currentTime > 0.16) return;
-    const buffer = ctx.createBuffer(1, pcm.length, rate);
-    buffer.copyToChannel(pcm, 0);
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.connect(ctx.destination);
-    source.start(start);
-    cursors.set(id, start + buffer.duration);
+  me.port.addEventListener(
+    "message",
+    ({ data }: MessageEvent<Speech | { type: "visitor" }>) => {
+      if ("type" in data) {
+        me.editor = false;
+        people.querySelector("#edit-help")?.remove();
+        const notice = document.createElement("span");
+        notice.textContent = "Visitor mode · Rejoin to check access";
+        controls.append(notice);
+        return;
+      }
+      const { id, pcm, rate } = data;
+      const ctx = context;
+      if (!listening || !ctx || ctx.state !== "running" || muted.has(id))
+        return;
+      const start = Math.max(ctx.currentTime + 0.012, cursors.get(id) ?? 0);
+      if (start - ctx.currentTime > 0.16) return;
+      const buffer = ctx.createBuffer(1, pcm.length, rate);
+      buffer.copyToChannel(pcm, 0);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(start);
+      cursors.set(id, start + buffer.duration);
+    },
+  );
+  me.port.start();
+  const pulse = () => {
+    if (!capture) me.port.postMessage(new ArrayBuffer(0));
   };
+
   function join() {
     status.textContent = "";
     if (listening) return;
     listening = true;
     context = new AudioContext({ sampleRate: 48000 });
     void context.resume();
-    const pulse = () => {
-      if (!capture) me.port.postMessage(new ArrayBuffer(0));
-    };
+
     pulse();
     timer = window.setInterval(pulse, 80);
     mutedState();
   }
-  listen.onclick = () => (listening ? leave() : join());
-  mic.onclick = async () => {
+  listen.addEventListener("click", () => (listening ? leave() : join()));
+  mic.addEventListener("click", async () => {
     if (input) return silence();
     join();
     const request = ++epoch;
@@ -187,9 +192,9 @@ export function earshot(
         return;
       }
       input = stream;
-      stream.getAudioTracks()[0].onended = () => {
+      stream.getAudioTracks()[0].addEventListener("ended", () => {
         if (stream === input) silence();
-      };
+      });
       await ctx.audioWorklet.addModule(
         new URL(
           import.meta.env.DEV ? "src/audio-worklet.ts" : "audio-worklet.js",
@@ -216,7 +221,7 @@ export function earshot(
     } finally {
       if (request === epoch) mic.disabled = false;
     }
-  };
+  });
   const stop = () => {
     stopped = true;
     leave();

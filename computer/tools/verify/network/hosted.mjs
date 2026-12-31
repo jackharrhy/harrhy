@@ -74,13 +74,13 @@ try {
   const invited = await grant(editor);
   assert.equal(invited.player, 1);
   console.log("Private admission and separate guest capacity passed");
-  async function join({ player, ticket }, expected) {
+  async function join({ player, ticket: guestTicket }, expected) {
     const c = await channel(file, url, "/room");
     sockets.push(c);
     await request(
       c,
       JOIN,
-      { player, ticket: Buffer.from(ticket, "hex") },
+      { player, ticket: Buffer.from(guestTicket, "hex") },
       expected,
     );
     return c;

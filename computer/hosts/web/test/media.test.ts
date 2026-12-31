@@ -3,9 +3,9 @@ import { test, expect, vi } from "vitest";
 import { openMedia } from "../src/machine.ts";
 import { FE_ERR_AGAIN, FE_ERR_INVALID } from "../src/abi.ts";
 import type { Reader } from "../src/protocol.ts";
+const hash = (data: Uint8Array) => createHash("sha256").update(data).digest();
 
 function pack(corrupt = false) {
-  const hash = (data: Uint8Array) => createHash("sha256").update(data).digest();
   const data = Uint8Array.from({ length: 65536 * 2 + 13 }, (_, i) => i % 251);
   const pages = [
     data.slice(0, 65536),

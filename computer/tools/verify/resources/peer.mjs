@@ -96,14 +96,15 @@ try {
     if (r.status() >= 400)
       console.log("http", r.status(), new URL(r.url()).pathname);
   });
-  await page.addInitScript((mode) => {
-    window.studyMode = mode;
+  await page.addInitScript((peerMode) => {
+    window.studyMode = peerMode;
     const proof = (window.proof = {
       received: [[], []],
       peaks: [],
       tones: {},
       during: [],
     });
+    // oxlint-disable-next-line unicorn/consistent-function-scoping -- Playwright serializes this closure into the page.
     const digest = (data) => {
       let h = 2166136261;
       for (const b of data) h = Math.imul(h ^ b, 16777619);
@@ -111,6 +112,7 @@ try {
     };
     // Fingerprint the decoded inputs at
     // GPU upload and PCM delivery. Never record invitation bytes.
+    // oxlint-disable-next-line unicorn/consistent-function-scoping -- Playwright serializes this closure into the page.
     const frameBytes = () => {
       const m = window.__fbStitchDebug?.media;
       return m?.width * m?.height * 4;
@@ -141,7 +143,7 @@ try {
       if (data?.type === "pcm" && data.samples?.length === 1920) {
         const pcm = Int16Array.from(data.samples, (v) => v * 32768);
         proof.received[1].push(digest(new Uint8Array(pcm.buffer)));
-        if (mode === "cinema") {
+        if (peerMode === "cinema") {
           const media = window.__fbStitchDebug.media;
           const e = media.epochs[1];
           let crossings = 0;
@@ -271,7 +273,7 @@ try {
     }
     if (mode === "cinema") {
       const patch = (cmd) =>
-        page.evaluate((cmd) => window.__fbStitchDebug.patch(cmd), cmd);
+        page.evaluate((command) => window.__fbStitchDebug.patch(command), cmd);
 
       await page.evaluate(() => window.__fbStitchDebug.select(2, 2));
       if (name === "mac") {
@@ -305,11 +307,11 @@ try {
           }
         }
         await page.waitForFunction(
-          (epoch) => {
+          (generation) => {
             const m = window.__fbStitchDebug.media;
             return (
-              m.epochs.every((x) => x === epoch) &&
-              window.proof.tones[epoch]?.blocks >= 22 &&
+              m.epochs.every((x) => x === generation) &&
+              window.proof.tones[generation]?.blocks >= 22 &&
               window.proof.received[0].length > 3
             );
           },
@@ -387,10 +389,10 @@ try {
       await page.waitForTimeout(1200);
       await snap("projection");
     } else {
-      const patches = await page.evaluate((name) => {
+      const patches = await page.evaluate((patchName) => {
         const d = window.__fbStitchDebug;
-        if (name === "newport") d.select(2, 3);
-        else if (name === "mac") d.select(3, 1);
+        if (patchName === "newport") d.select(2, 3);
+        else if (patchName === "mac") d.select(3, 1);
         else d.select(1, 2);
         d.study?.(window.studyMode === "movie" ? "signal" : window.studyMode);
         console.log(
@@ -402,15 +404,15 @@ try {
         const slot = d.slots.find(
           (s) =>
             s.appId ===
-            (name === "newport"
+            (patchName === "newport"
               ? "crt"
-              : name === "mac" || window.studyMode === "signal"
+              : patchName === "mac" || window.studyMode === "signal"
                 ? "prism"
                 : "composite"),
         );
         return [
           d.patch(
-            window.studyMode === "movie" && name === "mac"
+            window.studyMode === "movie" && patchName === "mac"
               ? "connect /dev/movie /net/to/room/image"
               : "connect /proc/" + slot.port + "/out/image /net/to/room/image",
           ),

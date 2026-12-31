@@ -109,10 +109,8 @@ import {
   FE_CMD_HOST_INTENT,
   FE_SURF_ACT_CREATE,
   FE_SURF_ACT_UPLOAD_RECT,
-  FE_SURF_ACT_COMPOSITE,
   FE_SURF_ACT_DESTROY,
   FE_SURF_FILTER_NEAREST,
-  FE_SURF_FILTER_LINEAR,
   FE_SURF_FILTER_NEAREST_OVER,
   FE_INTENT_CLIPBOARD_SET,
   FE_INTENT_ROUTE_SET,
@@ -1266,7 +1264,7 @@ export function openMedia(
       // leaf separately before copying it. Only the final leaf stays cached.
       let run: Bytes | undefined, start: bigint;
       function fetchRun(
-        file: string,
+        fileName: string,
         at: bigint,
         count: number,
         total: bigint,
@@ -1275,7 +1273,7 @@ export function openMedia(
           start = at;
           const end = ((offset + BigInt(dst.length) + page - 1n) / page) * page;
           const n = Number((end < size ? end : size) - start);
-          run = readRange(file, start, n, total);
+          run = readRange(fileName, start, n, total);
           req(
             run instanceof Uint8Array && run.length === n,
             "short game range",
@@ -1301,6 +1299,8 @@ export function openMedia(
     },
   };
 }
+const hex = (bytes: Bytes) =>
+  Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
 // Only admission metadata is resident. Other files share one authenticated
 // range reader, including pages that straddle adjacent files.
@@ -1324,8 +1324,7 @@ async function mountGame(
     "missing game index or range reader",
   );
   const index = new Uint8Array(files.index);
-  const hex = (bytes: Bytes) =>
-    Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+
   req(
     index.length > 112 &&
       (await sha256Hex(index)) === manifest.index_sha256 &&
@@ -1364,6 +1363,8 @@ async function mountGame(
   }
   return spans;
 }
+const rect = (xy: number, wh: number) =>
+  wh ? [xy & 65535, xy >>> 16, wh & 65535, wh >>> 16] : null;
 
 export async function boot(
   files: Files,
@@ -1384,13 +1385,12 @@ export async function boot(
   const catalogCount = (opts.catalogCount ?? 0) | 0 || 0;
   let dispW = Math.max(1, Math.min(16384, (opts.dispW ?? 0) | 0 || 1280));
   let dispH = Math.max(1, Math.min(16384, (opts.dispH ?? 0) | 0 || 800));
-  const isShippedEventCap = Boolean(
+  const isShippedEventCap =
     manifest &&
     (manifest.id === "slab" ||
       manifest.cart_path === "apps/slab.wasm" ||
       manifest.id === "globe" ||
-      manifest.cart_path === "apps/globe.wasm"),
-  );
+      manifest.cart_path === "apps/globe.wasm");
   const grantedAuth =
     opts.grantedAuthority !== undefined
       ? opts.grantedAuthority
@@ -1659,9 +1659,7 @@ export async function boot(
       });
     }
   }
-  const useRxRing = Boolean(
-    hasRxCap && (provFeatures & FE_FEATURE_RX_RING) !== 0,
-  );
+  const useRxRing = hasRxCap && (provFeatures & FE_FEATURE_RX_RING) !== 0;
 
   let w: Guest;
   let guestMem: Bytes | null = null;
@@ -2617,7 +2615,7 @@ export async function boot(
     check.tx_discard();
   }
 
-  function tickCommit(opts: Tick = {}) {
+  function tickCommit(tickOptions: Tick = {}) {
     req(
       hasPrepared && preparedMeta,
       "tickCommit called without active tickPrepare",
@@ -2627,10 +2625,10 @@ export async function boot(
     preparedMeta = null;
 
     const swFallback =
-      opts.softwareFallback !== undefined
-        ? Boolean(opts.softwareFallback)
+      tickOptions.softwareFallback !== undefined
+        ? tickOptions.softwareFallback
         : meta.softwareFallback;
-    const dpr = opts.dpr !== undefined ? opts.dpr : meta.dpr;
+    const dpr = tickOptions.dpr !== undefined ? tickOptions.dpr : meta.dpr;
 
     req(
       !swFallback || !gpuPrograms.length,
@@ -2726,10 +2724,10 @@ export async function boot(
             const surf = swSurfaces.get(handle);
             if (surf) {
               const rowBytes = uw * 4;
-              const stride = surf.w * 4;
+              const rowStride = surf.w * 4;
               for (let row = 0; row < uh; row++) {
                 const srcStart = sPtr + off + row * rowBytes;
-                const dstStart = (uy + row) * stride + ux * 4;
+                const dstStart = (uy + row) * rowStride + ux * 4;
                 surf.rgba.set(
                   cMem.subarray(srcStart, srcStart + rowBytes),
                   dstStart,
@@ -2880,8 +2878,6 @@ export async function boot(
       } else if (op === FE_CMD_GPU_SCENE) {
         sceneLighting = [0, 1, 2, 3].map((i) => word(i) >>> 0);
       } else if (op === FE_CMD_GPU_VIEW) {
-        const rect = (xy: number, wh: number) =>
-          wh ? [xy & 65535, xy >>> 16, wh & 65535, wh >>> 16] : null;
         drawView = {
           viewport: rect(word(0), word(1)),
           scissor: rect(word(2), word(3)),
@@ -2907,7 +2903,7 @@ export async function boot(
           };
         }
       } else if (op === FE_CMD_GPU_QUERY) {
-        const [tag, buffer, offset, passes, draws] = [0, 2, 3, 4, 5].map(
+        const [tag, buffer, byteOffset, passes, draws] = [0, 2, 3, 4, 5].map(
           (i) => word(i) >>> 0,
         );
         if (tag) {
@@ -2917,7 +2913,7 @@ export async function boot(
         gpuQuery = {
           tag,
           buffer,
-          offset,
+          offset: byteOffset,
           passes,
           draws,
           ticket: tag ? serial : 0,

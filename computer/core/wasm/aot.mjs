@@ -32,7 +32,7 @@ const platform = process.platform + "-" + process.arch;
 assert(releases[platform], "Missing WasmEdge release for " + platform);
 export const [release, pin] = releases[platform];
 const root = "target/migration/wasm";
-const cpu = [...new Set(cpus().map((c) => c.model))].sort();
+const cpu = [...new Set(cpus().map((c) => c.model))].toSorted();
 export const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 function read(path) {

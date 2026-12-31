@@ -2,8 +2,8 @@
 // requests in memory, so no HTTP server, credentials or media are published.
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { chromium } from "../../../../../computer/hosts/web/node_modules/playwright-core/index.mjs";
-import { build } from "../../../../../computer/hosts/web/node_modules/vite/dist/node/index.js";
+import { chromium } from "playwright-core";
+import { build } from "vite";
 
 import { parseArgs } from "node:util";
 const {
@@ -101,9 +101,10 @@ try {
   const stats = await page.evaluate(
     async ({ count, names, lighting, pvs }) => {
       const { createPreview } = await import("/preview.js");
+      // oxlint-disable-next-line unicorn/consistent-function-scoping -- Playwright serializes this closure into the page.
       const bytes = async (path) =>
         new Uint8Array(await (await fetch(path)).arrayBuffer());
-      const sprites = new Map(
+      const spriteImages = new Map(
         await Promise.all(
           names.map(async (name, i) => [name, await bytes("/sprite/" + i)]),
         ),
@@ -118,7 +119,7 @@ try {
           Array.from({ length: count }, (_, i) => bytes("/wad/" + i)),
         ),
         (file) => fetch("/" + file).then((r) => r.text()),
-        { sprites, lighting },
+        { sprites: spriteImages, lighting },
       );
       window.snap = async (camera, renderer) => {
         const result = await preview.draw(camera, renderer === "lm", 0, pvs);

@@ -71,7 +71,7 @@ export function applyView(
 
 // FE sampler code. The device shares descriptors across every surface.
 export function samplerTable(device: GPUDevice) {
-  const cache = new Array<GPUSampler>(1024);
+  const cache = Array<GPUSampler | undefined>();
   const modes: GPUAddressMode[] = ["clamp-to-edge", "repeat", "mirror-repeat"];
   return (code: number) =>
     (cache[code] ??= device.createSampler({
@@ -109,6 +109,28 @@ export function imageUsage(format: GPUTextureFormat) {
     (storage ? GPUTextureUsage.STORAGE_BINDING : 0)
   );
 }
+const depthFormat = (layout: number) =>
+  ((layout >>> 14) & 3) === 2 ? "depth16unorm" : "depth32float";
+
+function level(img: Plane, index: number) {
+  if (img.tex.mipLevelCount === 1) return img.view;
+  img.levels ??= [];
+  return (img.levels[index] ??= img.tex.createView({
+    baseMipLevel: index,
+    mipLevelCount: 1,
+  }));
+}
+function sliceView(img: Plane, shape: number, mip: number, usage: number) {
+  if (shape >>> 30 === 3) return level(img, mip);
+  return img.tex.createView({
+    dimension: "2d",
+    baseMipLevel: mip,
+    mipLevelCount: 1,
+    baseArrayLayer: shape & 65535,
+    arrayLayerCount: 1,
+    usage,
+  });
+}
 
 // FE clip stream. Pipelines are shared by the device. Every surface owns its
 // images, vertex buffer and depth attachment for exactly the life of its lease.
@@ -121,25 +143,7 @@ export function clipDevice(
   const module = device.createShaderModule({ code });
   let copyRows: GPUComputePipeline;
   const samplers = [0x53, 0x50, 3, 0].map(sampler);
-  function level(img: Plane, index: number) {
-    if (img.tex.mipLevelCount === 1) return img.view;
-    img.levels ??= [];
-    return (img.levels[index] ??= img.tex.createView({
-      baseMipLevel: index,
-      mipLevelCount: 1,
-    }));
-  }
-  function sliceView(img: Plane, shape: number, mip: number, usage: number) {
-    if (shape >>> 30 === 3) return level(img, mip);
-    return img.tex.createView({
-      dimension: "2d",
-      baseMipLevel: mip,
-      mipLevelCount: 1,
-      baseArrayLayer: shape & 65535,
-      arrayLayerCount: 1,
-      usage,
-    });
-  }
+
   const pipelines = new Map<number, GPURenderPipeline>();
   const factors: (GPUBlendFactor[] | null)[] = [
     null,
@@ -185,8 +189,7 @@ export function clipDevice(
     "astc-12x10-unorm",
     "astc-12x12-unorm",
   ];
-  const depthFormat = (layout: number) =>
-    ((layout >>> 14) & 3) === 2 ? "depth16unorm" : "depth32float";
+
   function pipeline(
     flags: number,
     offscreen: boolean,
@@ -270,18 +273,18 @@ export function clipDevice(
     function allocate(
       w: number,
       h: number,
-      format: GPUTextureFormat = "rgba8unorm",
+      textureFormat: GPUTextureFormat = "rgba8unorm",
       mipLevelCount = 1,
       shape = 0,
     ) {
-      if (!shape && create) return create(w, h, mipLevelCount, format);
+      if (!shape && create) return create(w, h, mipLevelCount, textureFormat);
       const layers = (shape >>> 16) & 16383;
       const tex = device.createTexture({
         size: [w, h, layers || 1],
         dimension: shape >>> 30 === 3 ? "3d" : "2d",
-        format,
+        format: textureFormat,
         mipLevelCount,
-        usage: imageUsage(format),
+        usage: imageUsage(textureFormat),
       });
       const kind = shape >>> 30;
       const dimension = viewDimensions[kind === 2 && layers > 6 ? 4 : kind];
@@ -320,6 +323,16 @@ export function clipDevice(
         [w, rows],
       );
     }
+    const copyImage = (
+      id: number,
+      pos: number,
+      mipLevel: number,
+      z: number,
+    ): GPUTexelCopyTextureInfo => ({
+      texture: images.get(id)!.tex,
+      mipLevel,
+      origin: [pos & 65535, pos >>> 16, z],
+    });
 
     function transfer(
       encoder: GPUCommandEncoder,
@@ -345,16 +358,7 @@ export function clipDevice(
     ) {
       const a = buffers.get(src)!,
         b = buffers.get(dst)!;
-      const image = (
-        id: number,
-        pos: number,
-        mipLevel: number,
-        z: number,
-      ): GPUTexelCopyTextureInfo => ({
-        texture: images.get(id)!.tex,
-        mipLevel,
-        origin: [pos & 65535, pos >>> 16, z],
-      });
+
       const bytesPerRow = pixels
         ? (pixels * row) / width
         : Math.ceil(row / 256) * 256;
@@ -383,7 +387,7 @@ export function clipDevice(
         if (a) encoder.copyBufferToBuffer(a, from, buffer, 0, row);
         else
           encoder.copyTextureToBuffer(
-            image(src, from, srcLevel, srcZ),
+            copyImage(src, from, srcLevel, srcZ),
             { buffer, bytesPerRow, rowsPerImage },
             extent,
           );
@@ -408,14 +412,14 @@ export function clipDevice(
         encoder.copyBufferToBuffer(a, from, b, to, width * 4);
       } else if (!a && !b) {
         encoder.copyTextureToTexture(
-          image(src, from, srcLevel, srcZ),
-          image(dst, to, dstLevel, dstZ),
+          copyImage(src, from, srcLevel, srcZ),
+          copyImage(dst, to, dstLevel, dstZ),
           extent,
         );
       } else {
         const tex = a
-          ? image(dst, to, dstLevel, dstZ)
-          : image(src, from, srcLevel, srcZ);
+          ? copyImage(dst, to, dstLevel, dstZ)
+          : copyImage(src, from, srcLevel, srcZ);
         const buffer = a || b!,
           offset = a ? from : to;
         const copy = (layout: GPUTexelCopyBufferInfo, size: GPUExtent3D) => {
@@ -487,9 +491,25 @@ export function clipDevice(
       for (const c of commands) {
         if (c.op === FE_CMD_TEX_UPLOAD_RGBA8) upload(c.words, c.bytes);
         else if (c.op === FE_CMD_GPU_IMAGE) {
-          const [id, w, h, format, levels, layers] = c.words;
+          const [
+            id,
+            textureWidth,
+            textureHeight,
+            textureFormat,
+            levels,
+            layers,
+          ] = c.words;
           const shape = layers ? (1 << 30) | (layers << 16) : 0;
-          images.set(id, allocate(w, h, formats[format], levels, shape));
+          images.set(
+            id,
+            allocate(
+              textureWidth,
+              textureHeight,
+              formats[textureFormat],
+              levels,
+              shape,
+            ),
+          );
         } else if (c.op === FE_CMD_GPU_BUFFER) {
           const [id, capacity, offset] = c.words;
           if (!capacity) {
@@ -569,14 +589,14 @@ export function clipDevice(
           resolve = 0,
           store,
         ] = words ?? [0, 0, 0, 0, 0xff000000];
-        const layout = desc & 65535;
-        const retained = layout >>> 14 !== 0;
+        const bindLayout = desc & 65535;
+        const retained = bindLayout >>> 14 !== 0;
         const mip = (desc >>> 16) & 15;
-        const sampleCount = (layout >>> 8) & 63 || 1;
-        const depthOnly = (layout & 255) === 255;
-        const fmt = formats[layout & 255];
+        const sampleCount = (bindLayout >>> 8) & 63 || 1;
+        const depthOnly = (bindLayout & 255) === 255;
+        const fmt = formats[bindLayout & 255];
         let resolveTarget;
-        const offscreen = id !== 0;
+        const isOffscreen = id !== 0;
         let view = target;
         let storeOp: GPUStoreOp = "store";
         if (store !== undefined) {
@@ -609,7 +629,7 @@ export function clipDevice(
           }
           const op = store & 255;
           if (op === 1 || op === 2) storeOp = "discard";
-        } else if (offscreen) {
+        } else if (isOffscreen) {
           if (!images.has(id)) {
             if (load) throw Error("uninitialized GPU target");
             const img: Plane = depthOnly
@@ -631,7 +651,7 @@ export function clipDevice(
               const layers = (shape >>> 16) & 16383;
               const plane = device.createTexture({
                 size: [width, height, layers || 1],
-                format: depthFormat(layout),
+                format: depthFormat(bindLayout),
                 usage:
                   GPUTextureUsage.RENDER_ATTACHMENT |
                   GPUTextureUsage.TEXTURE_BINDING,
@@ -654,7 +674,7 @@ export function clipDevice(
               width,
               height,
               load,
-              layout,
+              layout: bindLayout,
               sampleCount,
               retained,
               depthOnly,
@@ -690,7 +710,7 @@ export function clipDevice(
           height,
           load,
           fmt,
-          layout,
+          layout: bindLayout,
           sampleCount,
           retained,
           attachment,
@@ -814,18 +834,19 @@ export function clipDevice(
         if (op === FE_CMD_GPU_RUN) {
           pass?.end();
           pass = null;
-          const [, id, w, h] = words;
-          if (!h) {
+          const [, id, viewportWidth, viewportHeight] = words;
+          if (!viewportHeight) {
             dispatch!(
               encoder,
               images,
               run!,
-              { buffer: buffers.get(id)!, w, h },
+              { buffer: buffers.get(id)!, w: viewportWidth, h: viewportHeight },
               queries,
             );
             continue;
           }
-          if (!images.has(id)) images.set(id, allocate(w, h));
+          if (!images.has(id))
+            images.set(id, allocate(viewportWidth, viewportHeight));
           const out = images.get(id)!;
           dispatch!(
             encoder,

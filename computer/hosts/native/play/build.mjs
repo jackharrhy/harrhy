@@ -22,20 +22,21 @@ const defines = [];
 // Use the local static VP8 library when available. Unpackaged machines
 // still negotiate lossless pixels without a new runtime dependency.
 const video = [];
+const pkg = (v) =>
+  run("pkg-config", ["--variable=" + v, "vpx"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  }).trim();
+
 if (player > 0 && !plan && process.env.COMPUTER_VPX !== "0") {
-  let inc, lib;
+  let inc, vpxLibrary;
   try {
-    const pkg = (v) =>
-      run("pkg-config", ["--variable=" + v, "vpx"], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-      }).trim();
     inc = pkg("includedir");
-    lib = resolve(pkg("libdir"), "libvpx.a");
+    vpxLibrary = resolve(pkg("libdir"), "libvpx.a");
   } catch {}
-  if (inc && existsSync(inc + "/vpx/vp8cx.h") && existsSync(lib)) {
+  if (inc && existsSync(inc + "/vpx/vp8cx.h") && existsSync(vpxLibrary)) {
     defines.push("-define:COMPUTER_VPX=true");
-    video.push("-I" + inc, "hosts/native/odin/player/video.c", lib);
+    video.push("-I" + inc, "hosts/native/odin/player/video.c", vpxLibrary);
   } else if (process.env.COMPUTER_VPX === "1")
     throw Error("Requested libvpx headers and static library unavailable");
 }

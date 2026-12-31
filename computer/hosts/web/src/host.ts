@@ -299,7 +299,6 @@ const routeTimestamps: number[] = [];
 /* Input state & RX event queue */
 const pendingEvents: HostEvent[] = [];
 let droppedEvents = 0;
-let heldButtons = 0;
 let heldMods = 0;
 let lastPtrX = 0;
 let lastPtrY = 0;
@@ -340,7 +339,6 @@ document.addEventListener("pointerlockchange", () => {
   } else if (!stopped && relativePointer) {
     quality?.release();
     relativePointer = false;
-    heldButtons = 0;
     pushEvent({
       type: "ptr",
       x: lastPtrX,
@@ -395,7 +393,7 @@ const pianoKey = (code: number) =>
   ].includes(code);
 
 function showBanner(msg: string, isFault: boolean) {
-  faultOut.textContent = String(msg);
+  faultOut.textContent = msg;
   statusBar.classList.toggle("fallback", !isFault);
   statusBar.hidden = false;
   rebootBtn.hidden = !isFault;
@@ -446,11 +444,16 @@ function quarantine(reason: unknown) {
 // Capture the requesting worker and its lease without arming the input watchdog.
 function downloadTo(
   owner: Worker,
-  { session, instanceId, revocationSeq }: Lease,
+  { session, instanceId: leaseId, revocationSeq: leaseRevocation }: Lease,
 ) {
   return (download: Readback) =>
     owner.postMessage(
-      { session, instanceId, revocationSeq, download },
+      {
+        session,
+        instanceId: leaseId,
+        revocationSeq: leaseRevocation,
+        download,
+      },
       download.bytes ? [download.bytes.buffer] : [],
     );
 }
@@ -539,10 +542,10 @@ function resolveInitialRoute() {
   if (h.length > 1) {
     const m = /^#(room|exhibit|canvas)=([a-z0-9_-]{1,32})$/.exec(h);
     if (m) return "/" + m[1] + "/" + m[2];
-    const layout = /^#(tiles|desk|canvas)=([a-z0-9_-]+(?:,[a-z0-9_-]+)*)$/.exec(
-      h,
-    );
-    if (layout && h.length <= 127) return "/" + layout[1] + "/" + layout[2];
+    const selectedLayout =
+      /^#(tiles|desk|canvas)=([a-z0-9_-]+(?:,[a-z0-9_-]+)*)$/.exec(h);
+    if (selectedLayout && h.length <= 127)
+      return "/" + selectedLayout[1] + "/" + selectedLayout[2];
   }
   return stripBasePath(location.pathname, basePath);
 }
@@ -786,7 +789,7 @@ window.addEventListener("keydown", (e) => {
     !e.metaKey &&
     (!e.altKey || editorFocused) &&
     e.key &&
-    [...e.key].length === 1
+    Array.from(e.key).length === 1
   ) {
     const cp = e.key.charCodeAt(0);
     if (cp >= 0x20 && cp !== 0x7f) {
@@ -826,7 +829,6 @@ window.addEventListener("blur", () => {
       kind: 4,
     });
   }
-  heldButtons = 0;
   heldMods = 0;
   haveLastPtr = false;
 });
@@ -903,7 +905,6 @@ canvas.addEventListener("pointermove", (e) => {
   if (stopped) return;
   const p = pointerCoords(e);
   const btns = e.buttons & 7;
-  heldButtons = btns;
   pushEvent({
     type: "ptr",
     x: p.x,
@@ -935,7 +936,6 @@ canvas.addEventListener("pointerdown", (e) => {
     })
   )
     return;
-  heldButtons = btns;
   if (e.isTrusted) lockFromGesture();
   armGesture();
   canvas.focus({ preventScroll: true });
@@ -950,7 +950,6 @@ canvas.addEventListener("pointerup", (e) => {
   if (stopped) return;
   const p = pointerCoords(e);
   const btns = e.buttons & 7;
-  heldButtons = btns;
   pushEvent({
     type: "ptr",
     x: p.x,
@@ -969,7 +968,6 @@ canvas.addEventListener("pointerleave", (e) => {
   if (stopped) return;
   const p = pointerCoords(e);
   haveLastPtr = false;
-  heldButtons = 0;
   pushEvent({
     type: "ptr",
     x: p.x,
@@ -1097,7 +1095,7 @@ function executePrintSvg(svgBytes: Bytes) {
   doc.close();
   const img = doc.createElement("img");
   img.alt = "Computer display";
-  img.onload = () => {
+  img.addEventListener("load", () => {
     try {
       iframe.contentWindow!.addEventListener("afterprint", cleanup, {
         once: true,
@@ -1109,8 +1107,8 @@ function executePrintSvg(svgBytes: Bytes) {
       cleanup();
     }
     setTimeout(cleanup, 60000);
-  };
-  img.onerror = cleanup;
+  });
+  img.addEventListener("error", cleanup);
   img.src = blobUrl;
   doc.body.appendChild(img);
 }
@@ -1146,8 +1144,8 @@ function executeIntents(intents: Frame["intents"]) {
       if (routeTimestamps.length >= 10) continue;
       routeTimestamps.push(now);
 
-      const cleanTitle = String(it.title || "")
-        .replace(/[\x00-\x1f\x7f]/g, "")
+      const cleanTitle = (it.title || "")
+        .replace(/[^\x20-\x7e\x80-\uFFFF]/g, "")
         .slice(0, 128);
       if (cleanTitle) document.title = cleanTitle;
 
@@ -1189,8 +1187,9 @@ async function initWebGpuDisplay() {
   ({ gpuFeatures, storageBytes, textureEdge, deviceProfile } =
     gpuOffer(device));
   device.lost.then((info) => quarantine("WebGPU device lost: " + info.message));
-  device.onuncapturederror = (e) =>
-    quarantine("WebGPU error: " + e.error.message);
+  device.addEventListener("uncapturederror", (e) =>
+    quarantine("WebGPU error: " + e.error.message),
+  );
 
   const ctx = canvas.getContext("webgpu");
   if (!ctx) return null;
@@ -1232,6 +1231,21 @@ async function initWebGpuDisplay() {
     },
   );
 }
+function pixels(frame: Frame, palette: Bytes) {
+  const indexed = frame.indexedUploads?.at(-1);
+  if (!indexed) return frame.rgbaUploads?.at(-1) ?? frame.swFrame;
+  const { w, h, indices } = indexed;
+  if (indexed.palette?.byteLength === 768) palette.set(indexed.palette);
+  const rgba = new Uint8Array(w * h * 4);
+  for (let i = 0; i < indices.length; i++) {
+    const p = indices[i] * 3;
+    rgba[i * 4] = palette[p];
+    rgba[i * 4 + 1] = palette[p + 1];
+    rgba[i * 4 + 2] = palette[p + 2];
+    rgba[i * 4 + 3] = 255;
+  }
+  return { w, h, rgba };
+}
 
 /* --- Bounded Canvas2D Fallback Presenter --- */
 
@@ -1267,22 +1281,6 @@ function initCanvas2dFallback() {
     ctx2d!.fillRect(0, 0, canvasW, canvasH);
     ctx2d!.imageSmoothingEnabled = false;
     ctx2d!.drawImage(scratch, x, y, w, h);
-  }
-
-  function pixels(frame: Frame, palette: Bytes) {
-    const indexed = frame.indexedUploads?.at(-1);
-    if (!indexed) return frame.rgbaUploads?.at(-1) ?? frame.swFrame;
-    const { w, h, indices } = indexed;
-    if (indexed.palette?.byteLength === 768) palette.set(indexed.palette);
-    const rgba = new Uint8Array(w * h * 4);
-    for (let i = 0; i < indices.length; i++) {
-      const p = indices[i] * 3;
-      rgba[i * 4] = palette[p];
-      rgba[i * 4 + 1] = palette[p + 1];
-      rgba[i * 4 + 2] = palette[p + 2];
-      rgba[i * 4 + 3] = 255;
-    }
-    return { w, h, rgba };
   }
 
   return {
@@ -1642,13 +1640,13 @@ function createBrowserGlobeNet(onSnapshot: (bytes: Bytes) => void) {
       );
       eventSrc = es;
       let lastPush = 0;
-      es.onopen = () => {
+      es.addEventListener("open", () => {
         if (closed || feedId !== myFeed) return;
         statusCode = 200;
         flags = 1;
         emit();
-      };
-      es.onmessage = (ev) => {
+      });
+      es.addEventListener("message", (ev) => {
         if (closed || feedId !== myFeed || paused) return;
         if (typeof ev.data !== "string" || ev.data.length > 65536) {
           dropped++;
@@ -1688,12 +1686,12 @@ function createBrowserGlobeNet(onSnapshot: (bytes: Bytes) => void) {
         } catch {
           dropped++;
         }
-      };
-      es.onerror = () => {
+      });
+      es.addEventListener("error", () => {
         if (closed || feedId !== myFeed) return;
         flags = 4;
         emit();
-      };
+      });
     } catch {
       provMask = 0x06;
       flags = 4;
@@ -1884,10 +1882,10 @@ async function desktop(
         const handle = await item?.getAsFileSystemHandle?.().catch(() => null);
         let last = -1;
         while (
-          !stopped &&
           editing.get(file.name) === ticket &&
           slots.some((s) => s.fields === editor)
         ) {
+          if (stopped) break;
           try {
             const source = handle ? await handle.getFile() : file;
             if (last !== source.lastModified) {
@@ -1992,12 +1990,12 @@ async function desktop(
       lastSample = 0;
       return 0;
     }
-    const wall = now - lastSample;
-    if (wall < 500) return 0;
+    const elapsed = now - lastSample;
+    if (elapsed < 500) return 0;
     const audio = ctx.currentTime * 1000;
     const count = ctx.playbackStats?.underrunEvents ?? 0;
-    const measured = lastSample > 0 && wall < 1500;
-    const late = count > underruns || audio - lastAudio < 0.9 * wall;
+    const measured = lastSample > 0 && elapsed < 1500;
+    const late = count > underruns || audio - lastAudio < 0.9 * elapsed;
     lastSample = now;
     lastAudio = audio;
     underruns = count;
@@ -2079,7 +2077,7 @@ async function desktop(
         navigator.hardwareConcurrency > 1
       ) {
         try {
-          const worker = new Worker(
+          const sampleWorker = new Worker(
             new URL(
               import.meta.env.DEV ? "src/audio-worker.ts" : "audio-worker.js",
               assetBase,
@@ -2094,7 +2092,7 @@ async function desktop(
           // live lead separately from the size of this backing store.
           const frames = Math.max(24, 5 * Math.ceil(period / 128)) * 128;
           const buffer = new SharedArrayBuffer(4 * (AUDIO_HEADER + 2 * frames));
-          worker.postMessage(
+          sampleWorker.postMessage(
             {
               port: channel.port2,
               buffer,
@@ -2109,7 +2107,7 @@ async function desktop(
             if (chipPort !== channel.port1) return;
             console.warn("Parallel audio unavailable", why);
             channel.port1.close();
-            worker.terminate();
+            sampleWorker.terminate();
             node.port.postMessage({ type: "ring" });
             chipPort = node.port;
             chipPort.onmessage = receive;
@@ -2118,7 +2116,7 @@ async function desktop(
             if (program)
               chipPort.postMessage({ type: "chip", module: program });
           };
-          worker.onerror = (e) => fallback(e.message);
+          sampleWorker.addEventListener("error", (e) => fallback(e.message));
           chipPort.addEventListener("message", ({ data }) => {
             if (data.type === "failed") fallback(data.error);
           });
@@ -2491,14 +2489,14 @@ async function desktop(
         if (ref.sample) return ref;
         if (ref.roomImage) {
           const source = parentPane?.gpu;
-          const image =
+          const importedImage =
             source && "roomImage" in source
               ? source.roomImage(ref.roomImage)
               : undefined;
-          return image ? { handle: 0, sample: image } : 0;
+          return importedImage ? { handle: 0, sample: importedImage } : 0;
         }
-        const view = imports.get(ref.handle)?.payloadView;
-        return view ? { ...ref, sample: { view } } : 0;
+        const payloadView = imports.get(ref.handle)?.payloadView;
+        return payloadView ? { ...ref, sample: { view: payloadView } } : 0;
       });
     }
     return out;
@@ -3263,7 +3261,7 @@ async function desktop(
         bentoOutput: !!(app.flags & BENTO_OUT) && !app.surface && !s.owner,
         localPanel: !wall && localPanel(app),
         projectFields:
-          !!wall && !!(app.flags & PROJECT_FIELDS) && !app.surface && !s.owner,
+          wall && !!(app.flags & PROJECT_FIELDS) && !app.surface && !s.owner,
         dsp: !!(app.flags & (AUDIO_OUT | AUDIO_SINK)) && !app.surface,
         surface: app.surface,
         movable: s.movable,
@@ -3500,7 +3498,7 @@ async function desktop(
         } else if (r.kind === STITCH_ROUTE_EV_TEXT) {
           if (r.text) {
             s.pendingEvents.push(
-              /[\x00-\x1f\x7f]/.test(r.text)
+              /[^\x20-\x7e\x80-\uFFFF]/.test(r.text)
                 ? {
                     type: "intent",
                     intent: FE_RX_INTENT_PASTE_UTF8,
@@ -3721,7 +3719,7 @@ async function desktop(
     if (focus !== null) desktopFocused = focus > 0;
     if (next === null) detachScreen();
     if (gpu && next) {
-      const { frame, programs, w, h, dpr } = next;
+      const { frame, programs, w, h, dpr: pixelRatio } = next;
       if (programs) {
         detachScreen();
         projected = gpu.createCompositorTarget(imports);
@@ -3732,7 +3730,7 @@ async function desktop(
       sockets = next.sockets;
       if (!projected || !projected.prepare(frame.surfaceCreates))
         throw Error("Cannot allocate projected Stitch display");
-      const surface = projected.drawFrame(frame, w, h, dpr);
+      const surface = projected.drawFrame(frame, w, h, pixelRatio);
       if (surface) bind(screen, surface);
       applyStageBOutputs(frame);
     }
@@ -3879,7 +3877,7 @@ async function desktop(
       wall = !!data.wall;
       if (wall) mountResources(data.resources);
       stageBActive =
-        (wall || Boolean(data.stageBParent)) &&
+        (wall || data.stageBParent) &&
         Array.isArray(data.apps) &&
         data.apps.length > 0;
       appCatalog = stageBActive ? data.apps : [];
@@ -4124,9 +4122,9 @@ async function desktop(
         // A room edit may replace a pane while the file is being read.
         const leases = slots
           .filter(available)
-          .map(({ app, instanceId, epoch, handle }) => ({
+          .map(({ app, instanceId: slotId, epoch, handle }) => ({
             app,
-            instanceId,
+            instanceId: slotId,
             epoch,
             handle,
           }));
@@ -4231,7 +4229,7 @@ function initAuxRadio() {
     const tr = tracks[idx];
     const rel = tr && (tr.filename || tr.file || tr.src);
     if (!rel) return;
-    const url = new URL(String(rel), audioBase);
+    const url = new URL(rel, audioBase);
     if (url.origin !== location.origin) return;
     if (audio.src !== url.href) audio.src = url.href;
     if (autoPlay) audio.play().catch(() => {});

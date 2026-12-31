@@ -13,7 +13,6 @@ import {
   type Color,
   type Handles,
   type Images,
-  type Plane,
   type Sample,
   type Table,
 } from "./programs.ts";
@@ -215,6 +214,90 @@ const DRAW_INPUT = 1 << 16;
 const DRAW_OP_SLUG = 1;
 const DRAW_OP_SURFACE = 2;
 const UNIFORM_STRIDE = 256;
+function clipEdge(e: number, phys: number, log: number) {
+  return Math.max(0, Math.min(phys, Math.ceil((e * phys) / log - 0.5))) | 0;
+}
+
+function buildCameraMatrix3d(
+  cam: NonNullable<Frame["camera"]>,
+  w: number,
+  h: number,
+  out: Float32Array,
+) {
+  const fovRad = (cam.fovDeg * Math.PI) / 180;
+  const s = 1 / Math.tan(fovRad * 0.5);
+  const aspect = Math.max(1, w) / Math.max(1, h);
+  const nearZ = Math.max(1e-4, cam.nearZ);
+  const farZ = Math.max(nearZ + 1e-3, cam.farZ);
+  const a = farZ / (nearZ - farZ);
+
+  const hy = cam.yaw * 0.5;
+  const hp = cam.pitch * 0.5;
+  const hr = cam.roll * 0.5;
+  const cy = Math.cos(hy),
+    sy = Math.sin(hy);
+  const cp = Math.cos(hp),
+    sp = Math.sin(hp);
+  const cr = Math.cos(hr),
+    sr = Math.sin(hr);
+  /* q = qYaw * qPitch * qRoll (xyzw) */
+  const ypx = cy * sp,
+    ypy = sy * cp,
+    ypz = -sy * sp,
+    ypw = cy * cp;
+  const qx = ypx * cr + ypy * sr;
+  const qy = ypy * cr - ypx * sr;
+  const qz = ypz * cr + ypw * sr;
+  const qw = ypw * cr - ypz * sr;
+  /* inverse unit quaternion: (-qx, -qy, -qz, qw) */
+  const ix = -qx,
+    iy = -qy,
+    iz = -qz,
+    iw = qw;
+  const xx = ix * ix,
+    yy = iy * iy,
+    zz = iz * iz;
+  const xy = ix * iy,
+    xz = ix * iz,
+    yz = iy * iz;
+  const wx = iw * ix,
+    wy = iw * iy,
+    wz = iw * iz;
+
+  const v00 = 1 - 2 * (yy + zz),
+    v10 = 2 * (xy + wz),
+    v20 = 2 * (xz - wy);
+  const v01 = 2 * (xy - wz),
+    v11 = 1 - 2 * (xx + zz),
+    v21 = 2 * (yz + wx);
+  const v02 = 2 * (xz + wy),
+    v12 = 2 * (yz - wx),
+    v22 = 1 - 2 * (xx + yy);
+  const px = cam.pos[0],
+    py = cam.pos[1],
+    pz = cam.pos[2];
+  const tx = -(v00 * px + v01 * py + v02 * pz);
+  const ty = -(v10 * px + v11 * py + v12 * pz);
+  const tz = -(v20 * px + v21 * py + v22 * pz);
+
+  const sx = s / aspect;
+  out[0] = sx * v00;
+  out[1] = s * v10;
+  out[2] = a * v20;
+  out[3] = -v20;
+  out[4] = sx * v01;
+  out[5] = s * v11;
+  out[6] = a * v21;
+  out[7] = -v21;
+  out[8] = sx * v02;
+  out[9] = s * v12;
+  out[10] = a * v22;
+  out[11] = -v22;
+  out[12] = sx * tx;
+  out[13] = s * ty;
+  out[14] = a * tz + a * nearZ;
+  out[15] = -tz;
+}
 
 // The same presenter drives the canvas and autonomous Stitch child targets.
 export async function gpuDisplay(
@@ -251,7 +334,7 @@ export async function gpuDisplay(
       "grid.wgsl",
       "mipmap.wgsl",
       "indirect.wgsl",
-    ].map(read),
+    ].map(async (file) => read(file)),
   );
   const module = device.createShaderModule({ code: wgsl });
 
@@ -456,19 +539,20 @@ export async function gpuDisplay(
     w: number,
     h: number,
     mipLevelCount = 1,
-    format: GPUTextureFormat = "rgba8unorm",
+    textureFormat: GPUTextureFormat = "rgba8unorm",
   ) {
     const edge = device.limits.maxTextureDimension2D;
     if (w > edge || h > edge)
       throw new RangeError(`image ${w}x${h} exceeds device edge ${edge}`);
-    const srgb = format === "rgba8unorm" || format === "bgra8unorm";
-    const linear = (format + "-srgb") as GPUTextureFormat;
+    const srgb =
+      textureFormat === "rgba8unorm" || textureFormat === "bgra8unorm";
+    const linear = (textureFormat + "-srgb") as GPUTextureFormat;
     const tex = device.createTexture({
       size: [w, h],
       mipLevelCount,
-      format,
+      format: textureFormat,
       viewFormats: srgb ? [linear] : [],
-      usage: imageUsage(format),
+      usage: imageUsage(textureFormat),
     });
     const bind = (resource: GPUTextureView) =>
       device.createBindGroup({
@@ -729,87 +813,6 @@ export async function gpuDisplay(
   const meshUniformScratch = new ArrayBuffer(96);
   const meshUniformF32 = new Float32Array(meshUniformScratch);
   const meshUniformU32 = new Uint32Array(meshUniformScratch);
-
-  function buildCameraMatrix3d(
-    cam: NonNullable<Frame["camera"]>,
-    w: number,
-    h: number,
-    out: Float32Array,
-  ) {
-    const fovRad = (cam.fovDeg * Math.PI) / 180;
-    const s = 1 / Math.tan(fovRad * 0.5);
-    const aspect = Math.max(1, w) / Math.max(1, h);
-    const nearZ = Math.max(1e-4, cam.nearZ);
-    const farZ = Math.max(nearZ + 1e-3, cam.farZ);
-    const a = farZ / (nearZ - farZ);
-
-    const hy = cam.yaw * 0.5;
-    const hp = cam.pitch * 0.5;
-    const hr = cam.roll * 0.5;
-    const cy = Math.cos(hy),
-      sy = Math.sin(hy);
-    const cp = Math.cos(hp),
-      sp = Math.sin(hp);
-    const cr = Math.cos(hr),
-      sr = Math.sin(hr);
-    /* q = qYaw * qPitch * qRoll (xyzw) */
-    const ypx = cy * sp,
-      ypy = sy * cp,
-      ypz = -sy * sp,
-      ypw = cy * cp;
-    const qx = ypx * cr + ypy * sr;
-    const qy = ypy * cr - ypx * sr;
-    const qz = ypz * cr + ypw * sr;
-    const qw = ypw * cr - ypz * sr;
-    /* inverse unit quaternion: (-qx, -qy, -qz, qw) */
-    const ix = -qx,
-      iy = -qy,
-      iz = -qz,
-      iw = qw;
-    const xx = ix * ix,
-      yy = iy * iy,
-      zz = iz * iz;
-    const xy = ix * iy,
-      xz = ix * iz,
-      yz = iy * iz;
-    const wx = iw * ix,
-      wy = iw * iy,
-      wz = iw * iz;
-
-    const v00 = 1 - 2 * (yy + zz),
-      v10 = 2 * (xy + wz),
-      v20 = 2 * (xz - wy);
-    const v01 = 2 * (xy - wz),
-      v11 = 1 - 2 * (xx + zz),
-      v21 = 2 * (yz + wx);
-    const v02 = 2 * (xz + wy),
-      v12 = 2 * (yz - wx),
-      v22 = 1 - 2 * (xx + yy);
-    const px = cam.pos[0],
-      py = cam.pos[1],
-      pz = cam.pos[2];
-    const tx = -(v00 * px + v01 * py + v02 * pz);
-    const ty = -(v10 * px + v11 * py + v12 * pz);
-    const tz = -(v20 * px + v21 * py + v22 * pz);
-
-    const sx = s / aspect;
-    out[0] = sx * v00;
-    out[1] = s * v10;
-    out[2] = a * v20;
-    out[3] = -v20;
-    out[4] = sx * v01;
-    out[5] = s * v11;
-    out[6] = a * v21;
-    out[7] = -v21;
-    out[8] = sx * v02;
-    out[9] = s * v12;
-    out[10] = a * v22;
-    out[11] = -v22;
-    out[12] = sx * tx;
-    out[13] = s * ty;
-    out[14] = a * tz + a * nearZ;
-    out[15] = -tz;
-  }
 
   function create3dScene(
     textures: Images,
@@ -1576,10 +1579,6 @@ export async function gpuDisplay(
       slot * UNIFORM_STRIDE,
       blitScratch,
     );
-  }
-
-  function clipEdge(e: number, phys: number, log: number) {
-    return Math.max(0, Math.min(phys, Math.ceil((e * phys) / log - 0.5))) | 0;
   }
 
   function clearStagedSurfaces() {
@@ -2380,7 +2379,7 @@ export async function gpuDisplay(
     }
 
     const childSurface = surfaceAllocator();
-    function prepare(creates: Surface[]) {
+    function prepareSurfaces(creates: Surface[]) {
       clearChildStaged();
       if (!creates || creates.length === 0) return true;
       try {
@@ -2395,7 +2394,7 @@ export async function gpuDisplay(
       }
     }
 
-    function drawPost(rgbaBuf: ArrayBuffer) {
+    function postFrame(rgbaBuf: ArrayBuffer) {
       if (!childPostPlane) {
         childPostPlane = makeRgbaPlane(320, 240);
       }
@@ -2411,10 +2410,10 @@ export async function gpuDisplay(
       source: GPUBindGroup,
       w: number,
       h: number,
-      sampler = nearestSamplerBG,
+      sampling = nearestSamplerBG,
     ) {
       const rt = ensureRenderTarget(w, h);
-      blitInto(source, w, h, sampler, rt.renderView);
+      blitInto(source, w, h, sampling, rt.renderView);
       activeSurface = rt;
       return rt;
     }
@@ -2422,7 +2421,7 @@ export async function gpuDisplay(
       source: GPUBindGroup,
       w: number,
       h: number,
-      sampler: GPUBindGroup,
+      sampling: GPUBindGroup,
       destination: GPUTextureView,
     ) {
       writeChildBlitUniform(
@@ -2455,13 +2454,13 @@ export async function gpuDisplay(
       pass.setPipeline(rgbaPipeline);
       pass.setBindGroup(0, childBlit.group, [0]);
       pass.setBindGroup(1, source);
-      pass.setBindGroup(2, sampler);
+      pass.setBindGroup(2, sampling);
       pass.draw(4);
       pass.end();
       device.queue.submit([encoder.finish()]);
     }
 
-    function drawFrame(
+    function renderFrame(
       frame: Frame,
       logW: number,
       logH: number,
@@ -2857,9 +2856,9 @@ export async function gpuDisplay(
     }
 
     return {
-      prepare,
-      drawPost,
-      drawFrame,
+      prepare: prepareSurfaces,
+      drawPost: postFrame,
+      drawFrame: renderFrame,
       async installPrograms(sources: Program[]) {
         programs = await compilePrograms(sources, programs);
         fingerprint = undefined;
@@ -2899,7 +2898,7 @@ export async function gpuDisplay(
     let incoming: ReturnType<typeof makeRgbaPlane> | undefined;
     const receive = () => (incoming ??= makeRgbaPlane(w, h));
     const pool: GPUBuffer[] = [];
-    let surface: GPUCanvasContext | undefined;
+    let gpuSurface: GPUCanvasContext | undefined;
     return {
       get sample() {
         return receive();
@@ -2909,9 +2908,9 @@ export async function gpuDisplay(
       capture(handle: number, timestamp: number) {
         const pane = panes.get(handle);
         if (!pane) return;
-        if (!surface) {
-          const canvas = new OffscreenCanvas(w, h);
-          const ctx = canvas.getContext("webgpu");
+        if (!gpuSurface) {
+          const offscreenCanvas = new OffscreenCanvas(w, h);
+          const ctx = offscreenCanvas.getContext("webgpu");
           if (!ctx) throw Error("No WebGPU media canvas");
           ctx.configure({
             device,
@@ -2919,16 +2918,19 @@ export async function gpuDisplay(
             alphaMode: "opaque",
             usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
           });
-          surface = ctx;
+          gpuSurface = ctx;
         }
         (target ??= createChildTarget()).blitInto(
           pane.bgNearest,
           w,
           h,
           linearSamplerBG,
-          surface.getCurrentTexture().createView(),
+          gpuSurface.getCurrentTexture().createView(),
         );
-        return new VideoFrame(surface.canvas, { timestamp, alpha: "discard" });
+        return new VideoFrame(gpuSurface.canvas, {
+          timestamp,
+          alpha: "discard",
+        });
       },
       upload(frame: VideoFrame) {
         device.queue.copyExternalImageToTexture(
@@ -3001,7 +3003,7 @@ export async function gpuDisplay(
       destroy() {
         target?.destroy();
         incoming?.tex.destroy();
-        surface?.unconfigure();
+        gpuSurface?.unconfigure();
         for (const buffer of pool) buffer.destroy();
       },
     };

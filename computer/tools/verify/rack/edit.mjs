@@ -55,7 +55,8 @@ export async function edit(page) {
     tap.connect(mute);
     mute.connect(ctx.destination);
     window.attacks = [];
-    tap.port.onmessage = (e) => window.attacks.push(e.data);
+    tap.port.addEventListener("message", (e) => window.attacks.push(e.data));
+    tap.port.start();
     window.tap = tap;
     window.tapStart = window.stats.read;
     window.chipPort.postMessage({ type: "midi", word: 0 });
@@ -79,13 +80,13 @@ export async function edit(page) {
   const held = process.argv.includes("--held-256") ? 256 : 64;
   const note = (count, key) =>
     page.evaluate(
-      ([count, key]) => {
+      ([voiceCount, noteKey]) => {
         const frame = Math.round(
           window.audio.currentTime * window.audio.sampleRate,
         );
-        for (let i = 0; i < count; i++)
+        for (let i = 0; i < voiceCount; i++)
           window.midiDevice.onmidimessage({
-            data: [0x90 + (i >> 6), key + (i % 64), 80],
+            data: [0x90 + (i >> 6), noteKey + (i % 64), 80],
           });
         return frame;
       },
@@ -172,7 +173,7 @@ export async function edit(page) {
         sleeps: end.sleeps - before.sleeps,
         pressureCuts: end.pressureCuts - before.pressureCuts,
         slow: end.slow - before.slow,
-        onset_us: onset.sort((a, b) => a - b),
+        onset_us: onset.toSorted((a, b) => a - b),
       }),
     );
     if (mode === "held") assert.equal(end.voices, held);

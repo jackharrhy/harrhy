@@ -30,7 +30,7 @@ const apps = join(temp, "apps");
 mkdirSync(apps);
 try {
   if (wants("examples")) {
-    for (const id of readdirSync("experiments/examples").sort()) {
+    for (const id of readdirSync("experiments/examples").toSorted()) {
       run(
         "target/tools/bake" + exe,
         ["--program", "experiments/examples/" + id, temp],
@@ -66,7 +66,7 @@ try {
           (wants("raylib") && id.startsWith("rl_")) ||
           (wants("sfml") && id.startsWith("sf_")),
       )
-      .sort();
+      .toSorted();
     if (ids.length) {
       // The historical compiler provides the legacy C/C++ profiles. The
       // current SDK and production build do not need those dependencies.
@@ -97,7 +97,7 @@ try {
   }
   const files = readdirSync(apps)
     .filter((name) => name.endsWith(".wasm"))
-    .sort();
+    .toSorted();
   if (files.length) {
     if (!existsSync("target/desktop/play/boot.json"))
       throw Error("Build the stock desktop first");

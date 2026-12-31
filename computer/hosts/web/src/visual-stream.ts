@@ -82,7 +82,7 @@ export function unpack(data: ArrayBuffer, codec: number) {
     const base = bins + i * record;
     const key = new Uint8Array(data, base, 32);
     const program = view.getUint32(base + 32, true);
-    const args = Array.from({ length: 4 }, (_, j) =>
+    const args = Array.from({ length: 4 }, (_argument, j) =>
       view.getFloat32(base + 36 + 4 * j, true),
     );
     if (!program || !args.every(Number.isFinite))

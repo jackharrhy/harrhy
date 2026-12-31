@@ -4,6 +4,36 @@ type Pipeline = GPUComputePipeline | GPURenderPipeline;
 type Variants = (
   descriptor: GPURenderPipelineDescriptor,
 ) => Promise<GPURenderPipeline[]>;
+function draw(
+  encoder: GPUCommandEncoder,
+  target: GPUTextureView,
+  program: GPURenderPipeline,
+  inputs: GPUBindGroup,
+  timing?: GPUQuerySet,
+) {
+  const pass = encoder.beginRenderPass({
+    timestampWrites: timing
+      ? {
+          querySet: timing,
+          beginningOfPassWriteIndex: 2,
+          endOfPassWriteIndex: 3,
+        }
+      : undefined,
+    colorAttachments: [
+      {
+        view: target,
+        loadOp: "clear",
+        storeOp: "store",
+        clearValue: [0, 0, 0, 1],
+      },
+    ],
+  });
+  pass.setPipeline(program);
+  pass.setBindGroup(0, inputs);
+  pass.draw(3);
+  pass.end();
+}
+
 // WebGPU bindings for the same per-view shader as presenter/optics.rs.
 export async function createOptics(
   device: GPUDevice,
@@ -92,6 +122,7 @@ export async function createOptics(
     minFilter: "linear",
     magFilter: "linear",
   });
+
   function createEye() {
     const params = device.createBuffer({
       size: 80,
@@ -254,35 +285,7 @@ export async function createOptics(
       if (previousDepth) draw(encoder, reducedView!, reduceDepth, reduceGroup!);
       draw(encoder, target, pipeline, output, timing);
     }
-    function draw(
-      encoder: GPUCommandEncoder,
-      target: GPUTextureView,
-      program: GPURenderPipeline,
-      inputs: GPUBindGroup,
-      timing?: GPUQuerySet,
-    ) {
-      const pass = encoder.beginRenderPass({
-        timestampWrites: timing
-          ? {
-              querySet: timing,
-              beginningOfPassWriteIndex: 2,
-              endOfPassWriteIndex: 3,
-            }
-          : undefined,
-        colorAttachments: [
-          {
-            view: target,
-            loadOp: "clear",
-            storeOp: "store",
-            clearValue: [0, 0, 0, 1],
-          },
-        ],
-      });
-      pass.setPipeline(program);
-      pass.setBindGroup(0, inputs);
-      pass.draw(3);
-      pass.end();
-    }
+
     function destroy() {
       nearest?.destroy();
       reduced?.destroy();

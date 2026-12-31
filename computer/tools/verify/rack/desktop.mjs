@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { readFileSync, mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
-import { chromium } from "../../../hosts/web/node_modules/playwright-core/index.mjs";
+import { chromium } from "playwright-core";
 import { serve } from "../../../hosts/web/scripts/serve.ts";
 
 const root = resolve(process.argv[2] ?? "target/desktop/play");
@@ -58,8 +58,8 @@ try {
   const inspect = () => page.evaluate(() => window.__fbStitchDebug);
   const ready = async (names) => {
     await page.waitForFunction(
-      (names) =>
-        names.every((id) =>
+      (appNames) =>
+        appNames.every((id) =>
           window.__fbStitchDebug?.slots.some(
             (s) => s.appId === id && s.texW > 0,
           ),
@@ -91,7 +91,7 @@ try {
       await start(layout + "=prism,crt");
       const handles = await ready(patch);
       if (layout !== "canvas") await click(877);
-      await drag(...from, ...to);
+      await drag(from[0], from[1], to[0], to[1]);
       await page.waitForFunction(
         () => window.__fbStitchDebug.wires.length === 1,
       );
@@ -106,7 +106,7 @@ try {
         await page.waitForFunction(
           () => window.__fbStitchDebug.wires.length === 0,
         );
-        await drag(...to, ...from);
+        await drag(to[0], to[1], from[0], from[1]);
         await page.waitForFunction(
           () => window.__fbStitchDebug.wires.length === 1,
         );

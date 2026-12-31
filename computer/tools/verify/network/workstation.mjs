@@ -52,6 +52,86 @@ function launch(profile, args) {
   children.push(proc);
   return proc;
 }
+const trace = (frame) => {
+  let pixels = 0;
+  for (let y = 472; y < 526; y++)
+    for (let x = 1290; x < 1420; x++) {
+      const pixelOffset = (1600 * y + x) * 4;
+      const b = frame[pixelOffset],
+        g = frame[pixelOffset + 1],
+        r = frame[pixelOffset + 2];
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 65) pixels++;
+    }
+  return pixels;
+};
+
+const read = async (p) =>
+  p.evaluate(() => {
+    const { slots, wires } = window.__fbStitchDebug;
+    return wires
+      .filter((w) => slots[w.dstPort].appId === "projector")
+      .map((w) => slots[w.srcPort].terminal || slots[w.srcPort].appId);
+  });
+
+const waitFields = async (p, enabled, high) =>
+  p.waitForFunction(
+    ({ enabled: isEnabled, high: highQuality }) => {
+      const f = window.workstation.composite;
+      const amount = new Float32Array(new Uint32Array([f[9]]).buffer)[0];
+      return (
+        f[4] === isEnabled &&
+        (highQuality ? amount > 0.85 : Math.abs(amount - 0.35) < 0.01)
+      );
+    },
+    { enabled, high },
+    { timeout: 7000 },
+  );
+
+const drag = async (p, x, y, bx, by) => {
+  await p.mouse.move(x, y);
+  await p.mouse.down();
+  await p.waitForTimeout(110);
+  await p.mouse.move(bx, by, { steps: 15 });
+  await p.waitForTimeout(150);
+  await p.mouse.up();
+};
+
+const waitGraph = async (p) =>
+  p.waitForFunction(
+    () =>
+      window.__fbStitchDebug?.wires.length === 10 &&
+      window.workstation.composite?.length === 10,
+    null,
+    { timeout: 15000 },
+  );
+
+const hash = (bytes) =>
+  createHash("sha256").update(Buffer.from(bytes)).digest("hex");
+
+const use = (tick) => [
+  "--key-at",
+  tick + "=8,1",
+  "--key-at",
+  tick + 3 + "=8,0",
+];
+
+async function startRoom() {
+  const server = launch("server", [
+    "serve",
+    "--map",
+    "workshop",
+    "--players",
+    "2",
+  ]);
+  const invitations = [];
+  for await (const line of createInterface({ input: server.stdout })) {
+    const file = line.match(/--join "([^"]+)"/)?.[1];
+    if (file) invitations.push(file);
+    if (invitations.length === 2) break;
+  }
+  assert.equal(invitations.length, 2);
+  return { server, invitations };
+}
 
 async function verify() {
   cpSync(resolve("../games/world"), project, { recursive: true });
@@ -70,23 +150,7 @@ async function verify() {
   );
   assert.equal(seat, 3);
   writeFileSync(map, fixture);
-  async function startRoom() {
-    const server = launch("server", [
-      "serve",
-      "--map",
-      "workshop",
-      "--players",
-      "2",
-    ]);
-    const invitations = [];
-    for await (const line of createInterface({ input: server.stdout })) {
-      const file = line.match(/--join "([^"]+)"/)?.[1];
-      if (file) invitations.push(file);
-      if (invitations.length === 2) break;
-    }
-    assert.equal(invitations.length, 2);
-    return { server, invitations };
-  }
+
   const { server, invitations } = await startRoom();
   if (portals) {
     // Keep a single client alive across both handoffs. A second press moves
@@ -132,12 +196,7 @@ async function verify() {
   if (hardware) {
     // One visitor patches the cabinet obliquely while the other watches
     // Stitch. Check actual scanout so a stale texture also fails the test.
-    const use = (tick) => [
-      "--key-at",
-      tick + "=8,1",
-      "--key-at",
-      tick + 3 + "=8,0",
-    ];
+
     const peer = async (i, actions, frames) => {
       const child = launch("patch" + i, [
         "play",
@@ -229,11 +288,9 @@ async function verify() {
     return startRoom();
   }
   let editHash;
-  const hash = (bytes) =>
-    createHash("sha256").update(Buffer.from(bytes)).digest("hex");
-  async function connectBrowser(invitations) {
-    const { chromium } =
-      await import("../../../hosts/web/node_modules/playwright-core/index.mjs");
+
+  async function connectBrowser(grants) {
+    const { chromium } = await import("playwright-core");
     browser ??= await chromium.launch({
       channel: "chrome",
       executablePath: process.env.COMPUTER_CHROME,
@@ -294,7 +351,7 @@ async function verify() {
         }
       };
     });
-    const url = new URL(readFileSync(invitations.pop(), "utf8").trim());
+    const url = new URL(readFileSync(grants.pop(), "utf8").trim());
     if (recursive) url.searchParams.set("desktop", "1");
     await page.goto(url.href);
     if (recursive) {
@@ -401,40 +458,14 @@ async function verify() {
     assert(page, "--concurrent requires --browser");
     const second = await connectBrowser(invitations);
     const pages = [page, second];
-    const waitGraph = async (p) =>
-      p.waitForFunction(
-        () =>
-          window.__fbStitchDebug?.wires.length === 10 &&
-          window.workstation.composite?.length === 10,
-        null,
-        { timeout: 15000 },
-      );
+
     await Promise.all(pages.map(waitGraph));
-    const drag = async (p, x, y, bx, by) => {
-      await p.mouse.move(x, y);
-      await p.mouse.down();
-      await p.waitForTimeout(110);
-      await p.mouse.move(bx, by, { steps: 15 });
-      await p.waitForTimeout(150);
-      await p.mouse.up();
-    };
+
     await Promise.all([
       page.mouse.click(1820, 1070, { delay: 90 }),
       drag(second, 1800, 1070, 2075, 1070),
     ]);
-    const waitFields = async (p, enabled, high) =>
-      p.waitForFunction(
-        ({ enabled, high }) => {
-          const f = window.workstation.composite;
-          const amount = new Float32Array(new Uint32Array([f[9]]).buffer)[0];
-          return (
-            f[4] === enabled &&
-            (high ? amount > 0.85 : Math.abs(amount - 0.35) < 0.01)
-          );
-        },
-        { enabled, high },
-        { timeout: 7000 },
-      );
+
     await Promise.all(pages.map((p) => waitFields(p, 0, true)));
     console.log("Two authors merged bypass and opacity");
     await second.mouse.click(2220, 68, { delay: 90 });
@@ -468,13 +499,7 @@ async function verify() {
       drag(page, 1675, 803, 2282, 892),
       drag(second, 1296, 245, 2282, 892),
     ]);
-    const read = async (p) =>
-      p.evaluate(() => {
-        const { slots, wires } = window.__fbStitchDebug;
-        return wires
-          .filter((w) => slots[w.dstPort].appId === "projector")
-          .map((w) => slots[w.srcPort].terminal || slots[w.srcPort].appId);
-      });
+
     await page.waitForTimeout(1700);
     const [left, right] = await Promise.all(pages.map(read));
     assert.equal(left.length, 1);
@@ -584,10 +609,10 @@ async function verify() {
         await page.waitForFunction(
           () => window.__fbStitchDebug?.wires.length === 10,
         );
-        const project = await page.evaluate(() =>
+        const projectState = await page.evaluate(() =>
           window.__fbStitchDebug.slots.map((s) => s.appId),
         );
-        assert.deepEqual(project, expectedProject);
+        assert.deepEqual(projectState, expectedProject);
         // Start Sweep in the shared project, without forwarding raw input.
         if (process.env.COMPUTER_WORKSTATION_CAPTURE)
           await page.screenshot({
@@ -681,7 +706,7 @@ async function verify() {
           await page.mouse.up();
           await page
             .waitForFunction(
-              (source) => {
+              (imageSource) => {
                 const { wires, slots } = window.__fbStitchDebug;
                 const connected = (id, socket) =>
                   wires.some(
@@ -693,7 +718,7 @@ async function verify() {
                   );
                 return (
                   wires.length === 10 &&
-                  connected(source, 0) &&
+                  connected(imageSource, 0) &&
                   wires.filter((w) => slots[w.dstPort]?.appId === "projector")
                     .length === 1 &&
                   wires.some(
@@ -861,18 +886,7 @@ async function verify() {
     if (mixed) {
       // Sample the same part of the single projected image. The CRT's
       // moving trace has strong chroma against the muted room camera.
-      const trace = (frame) => {
-        let pixels = 0;
-        for (let y = 472; y < 526; y++)
-          for (let x = 1290; x < 1420; x++) {
-            const i = (1600 * y + x) * 4;
-            const b = frame[i],
-              g = frame[i + 1],
-              r = frame[i + 2];
-            if (Math.max(r, g, b) - Math.min(r, g, b) > 65) pixels++;
-          }
-        return pixels;
-      };
+
       const reference = readFileSync(dir + "/0-wide");
       const original = trace(reference),
         rewired = trace(after);
@@ -883,13 +897,16 @@ async function verify() {
       // Two instances of the same adapter must use different room images.
       // Compare a crop away from the title bar.
       const difference = (frame) => {
-        let changed = 0;
+        let changedPixels = 0;
         for (let y = 472; y < 526; y++)
           for (let x = 1290; x < 1420; x++) {
-            const i = (1600 * y + x) * 4;
-            if (Math.abs(frame[i + 1] - reference[i + 1]) > 16) changed++;
+            const pixelOffset = (1600 * y + x) * 4;
+            if (
+              Math.abs(frame[pixelOffset + 1] - reference[pixelOffset + 1]) > 16
+            )
+              changedPixels++;
           }
-        return changed;
+        return changedPixels;
       };
       // The camera now sees the visitors, and DataMosh has temporal history.
       // Compare the CRT's saturated trace with both camera-only routes.

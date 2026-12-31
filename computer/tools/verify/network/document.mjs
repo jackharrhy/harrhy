@@ -48,6 +48,16 @@ function launch(args, project = root, stderr = "inherit") {
   children.push(p);
   return p;
 }
+const edit = (s, player, seq, argument, revision) =>
+  request(s, INPUT, {
+    player,
+    seq,
+    action: 14,
+    argument,
+    revision,
+    subject: 9,
+  });
+
 try {
   cpSync(resolve("../games/world"), root, { recursive: true });
   // A subtractive pocket in the screen plinth. Move it while a paint layer is live.
@@ -134,15 +144,7 @@ try {
   for (const n of [1, 2]) assert(read(notes).includes("seat-" + n));
   assert.equal(read(map), original);
   console.log("two notes, unchanged map");
-  const edit = (s, player, seq, argument, revision) =>
-    request(s, INPUT, {
-      player,
-      seq,
-      action: 14,
-      argument,
-      revision,
-      subject: 9,
-    });
+
   await edit(one, 1, 1, 263, 0);
   await pause(1500);
   await edit(two, 2, 1, 262, 0);

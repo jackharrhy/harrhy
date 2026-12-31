@@ -73,7 +73,7 @@ const firmware = stage
   : process.argv.includes("--player") || process.argv.includes("--boards")
     ? readdirSync(boards)
         .filter((f) => f.endsWith(".wasm"))
-        .sort()
+        .toSorted()
     : [];
 if (process.argv.includes("--player")) {
   const dir = join(out, "apps");

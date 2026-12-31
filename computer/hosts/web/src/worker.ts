@@ -9,7 +9,6 @@ import type {
   Reader,
   Request,
   Response,
-  Tick,
 } from "./protocol.ts";
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -228,12 +227,12 @@ function openSurface(base: string, id: string) {
     socket.close();
     reply({ error: reason, session, instanceId, revocationSeq });
   }
-  socket.onclose = () => fail("display disconnected");
-  socket.onerror = () => fail("display unavailable");
-  socket.onopen = () => {
+  socket.addEventListener("close", () => fail("display disconnected"));
+  socket.addEventListener("error", () => fail("display unavailable"));
+  socket.addEventListener("open", () => {
     if (size) socket.send(JSON.stringify([size]));
-  };
-  socket.onmessage = async ({ data }) => {
+  });
+  socket.addEventListener("message", async ({ data }) => {
     try {
       if (
         receiving ||
@@ -254,7 +253,7 @@ function openSurface(base: string, id: string) {
     } catch (err) {
       fail(err instanceof Error ? err.message : String(err));
     }
-  };
+  });
   return {
     poll(events: HostEvent[]) {
       const batch = [];
@@ -319,7 +318,7 @@ function tagMatches(data: Lease) {
   );
 }
 
-self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
+async function receive({ data }: MessageEvent<Lease & Request>) {
   try {
     if (!data || typeof data !== "object") return;
 
@@ -376,15 +375,16 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
         Promise<ArrayBuffer>,
         Promise<ArrayBuffer>,
         Promise<ArrayBuffer>,
-        Promise<ArrayBuffer> | null,
-        Promise<ArrayBuffer>?,
+        Promise<ArrayBuffer | null>,
+        Promise<ArrayBuffer | undefined>,
       ] = [
         fetchBytes(new URL("host_bios.wasm", assetBase)),
         fetchBytes(new URL("host_validator.wasm", assetBase)),
         fetchBytes(new URL(manifest.cart_path, assetBase)),
         manifest.index_sha256 === undefined
-          ? null
+          ? Promise.resolve(null)
           : fetchBytes(new URL("game.index", assetBase)),
+        Promise.resolve(undefined),
       ];
       let liveUrl: URL | null = null;
       if (manifest.pack_path) {
@@ -395,12 +395,10 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           throw new Error("pack_path rejected by Host #5 allowlist");
         }
         const url = new URL(manifest.pack_path, assetBase);
-        fetches.push(
-          fetchChecked(url).then((res) => {
-            if (res.headers.get("X-Footbag-Live") === "1") liveUrl = url;
-            return res.arrayBuffer();
-          }),
-        );
+        fetches[4] = fetchChecked(url).then((res) => {
+          if (res.headers.get("X-Footbag-Live") === "1") liveUrl = url;
+          return res.arrayBuffer();
+        });
       }
 
       const apps = (manifest.apps ?? []).map((app) => {
@@ -416,7 +414,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
       sentRevision = 0;
       savedDocument = 0;
       isCamera = manifest.cart_path === "apps/camera.wasm";
-      const stageBParent = Boolean(data.stageBParent) && apps.length > 0;
+      const stageBParent = data.stageBParent && apps.length > 0;
       const patchUrl =
         data.watchPatch &&
         !data.invite &&
@@ -471,7 +469,15 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
         ? { document: shared.document, preview: shared.preview }
         : {};
       machine = await boot(
-        { bios, validator, cart, index, patch, pack: pack || null, ...mounts },
+        {
+          bios,
+          validator,
+          cart,
+          index,
+          patch,
+          pack: pack || null,
+          ...mounts,
+        },
         manifest,
         {
           resume: state ? { slab: state, nextTick: 0 } : undefined,
@@ -489,14 +495,14 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
               [rgba.buffer],
             );
           },
-          slowBoot: Boolean(data.slowBoot),
+          slowBoot: data.slowBoot,
           delayMs: data.delayMs,
-          hasWebGpu: Boolean(data.hasWebGpu),
+          hasWebGpu: data.hasWebGpu,
           gpuFeatures: data.gpuFeatures,
           textureEdge: data.textureEdge,
           storageBytes: data.storageBytes,
           deviceProfile: data.deviceProfile,
-          useP3: Boolean(data.useP3),
+          useP3: data.useP3,
           dispW: data.dispW,
           dispH: data.dispH,
           stageBParent,
@@ -521,7 +527,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           readMedia: mediaReader(new URL(manifest.cart_path, assetBase)),
           dispW: data.dispW,
           dispH: data.dispH,
-          hasWebGpu: !!data.hasWebGpu,
+          hasWebGpu: data.hasWebGpu,
           gpuFeatures: data.gpuFeatures,
           textureEdge: data.textureEdge,
           storageBytes: data.storageBytes,
@@ -832,4 +838,6 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
       revocationSeq,
     });
   }
-};
+}
+
+self.addEventListener("message", receive);

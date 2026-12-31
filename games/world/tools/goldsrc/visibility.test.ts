@@ -105,7 +105,7 @@ test("the glow draw uses the supplied sprite, faces the camera and disappears be
   glows.append(cam, draws);
   assert.equal(draws.length, 1);
   assert.equal(draws[0]!.texId, 2);
-  assert.deepEqual([...draws[0]!.instances.slice(40, 44)], [240, 87, 161, 255]);
+  assert.deepEqual(draws[0]!.instances.slice(40, 44), [240, 87, 161, 255]);
   draws.length = 0;
   glows.append({ ...cam, yaw: Math.PI }, draws);
   assert.equal(draws.length, 0);

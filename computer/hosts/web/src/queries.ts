@@ -12,14 +12,15 @@ export function frameQueries(
   // WebGPU allows 4,096 queries per set. Each timed pass takes two.
   const page = 4096;
   const time: GPUQuerySet[] = [];
-  for (let i = 0; timed && i < 2 * passes; i += page) {
-    time.push(
-      device.createQuerySet({
-        type: "timestamp",
-        count: Math.min(2 * passes - i, page),
-      }),
-    );
-  }
+  if (timed)
+    for (let i = 0; i < 2 * passes; i += page) {
+      time.push(
+        device.createQuerySet({
+          type: "timestamp",
+          count: Math.min(2 * passes - i, page),
+        }),
+      );
+    }
   const visibility = draws
     ? device.createQuerySet({ type: "occlusion", count: draws })
     : undefined;
@@ -97,15 +98,16 @@ export function frameQueries(
         out.setFloat32(0, timed ? 1 : 0, true); // WebGPU returns nanoseconds.
         out.setUint32(4, passes, true);
         out.setUint32(8, draws, true);
-        for (let i = 0; timed && i < passes; ++i) {
-          const a = raw.getBigUint64(16 * i, true),
-            b = raw.getBigUint64(16 * i + 8, true);
-          out.setBigUint64(
-            16 + 8 * i,
-            a && b >= a && b !== 0xffffffffffffffffn ? b - a : 0n,
-            true,
-          );
-        }
+        if (timed)
+          for (let i = 0; i < passes; ++i) {
+            const a = raw.getBigUint64(16 * i, true),
+              b = raw.getBigUint64(16 * i + 8, true);
+            out.setBigUint64(
+              16 + 8 * i,
+              a && b >= a && b !== 0xffffffffffffffffn ? b - a : 0n,
+              true,
+            );
+          }
         for (let i = 0; i < draws; ++i) {
           out.setBigUint64(
             16 + 8 * (passes + i),

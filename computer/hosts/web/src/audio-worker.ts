@@ -98,12 +98,13 @@ function mix({ port, buffer, width, period = 128 }: Config) {
     suspendable ? Math.min(ring.frames, minimum + request) : minimum;
   // Coalesce a MIDI chord without depending on platform timer granularity.
   const wake = new MessageChannel();
-  wake.port1.onmessage = ({ data: version }) => {
+  wake.port1.addEventListener("message", ({ data: version }) => {
     if (version !== generation || failed) return;
     if (Atomics.load(c, READ) === Atomics.load(c, WRITE))
       Atomics.store(c, READY, 0);
     void pump(version).catch(fail);
-  };
+  });
+  wake.port1.start();
   let lead = minimum,
     reserve = minimum,
     lastDry = 0,
@@ -176,7 +177,8 @@ function mix({ port, buffer, width, period = 128 }: Config) {
       longest = 0,
       vectors = 0,
       behind = false;
-    while (version === generation) {
+    for (;;) {
+      if (version !== generation) break;
       const read = Atomics.load(c, READ),
         write = Atomics.load(c, WRITE);
       if (((write - read) >>> 0) + 128 > lead) {
@@ -284,7 +286,7 @@ function mix({ port, buffer, width, period = 128 }: Config) {
           type: "module",
           name: "Stitch DSP " + (i + 1),
         });
-        worker.onerror = (e) => fail(e.message);
+        worker.addEventListener("error", (e) => fail(e.message));
         pool.push(worker);
       } else {
         const previous = boxes[i];
@@ -295,7 +297,7 @@ function mix({ port, buffer, width, period = 128 }: Config) {
         boxes[i] = new Box(new SharedArrayBuffer(4 + mail.byteLength));
       const box = boxes[i];
       return new Promise<string>((resolve) => {
-        worker.onmessage = (e) => resolve(e.data);
+        worker.addEventListener("message", (e) => resolve(e.data));
         worker.postMessage({ module, patch, box: box.data.buffer });
       });
     }
@@ -403,12 +405,13 @@ function mix({ port, buffer, width, period = 128 }: Config) {
     }
   }
   let pending = Promise.resolve();
-  port.onmessage = (e) => {
+  port.addEventListener("message", (e) => {
     pending = pending.then(() => message(e.data)).catch(fail);
-  };
+  });
+  port.start();
 }
 
-scope.onmessage = (e: MessageEvent<Config | Replica>) => {
+scope.addEventListener("message", (e: MessageEvent<Config | Replica>) => {
   if ("port" in e.data) mix(e.data);
   else
     void serve(e.data).catch((error) =>
@@ -416,4 +419,4 @@ scope.onmessage = (e: MessageEvent<Config | Replica>) => {
         error instanceof RangeError ? "capacity" : String(error),
       ),
     );
-};
+});

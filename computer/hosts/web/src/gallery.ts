@@ -36,7 +36,7 @@ let page = 0,
   paused = false,
   failed = false;
 const queue: HostEvent[] = [];
-canvas.onpointerdown = (event) => {
+canvas.addEventListener("pointerdown", (event) => {
   if (event.button !== 0 || controls.disabled) return;
   const rect = canvas.getBoundingClientRect();
   const x = ((event.clientX - rect.left) * canvas.width) / rect.width;
@@ -53,9 +53,10 @@ canvas.onpointerdown = (event) => {
       buttons: kind === 1 ? 1 : 0,
       kind,
     });
-};
+});
 function tap(code: number) {
-  for (const state of [1, 0]) queue.push({ type: "key", code, state, mods: 0 });
+  for (const buttonState of [1, 0])
+    queue.push({ type: "key", code, state: buttonState, mods: 0 });
 }
 function select() {
   page = Math.max(
@@ -74,11 +75,10 @@ function select() {
   );
   tap(30 + page);
 }
-buttons.forEach(
-  (b) =>
-    (b.onclick = () => {
-      location.hash = b.id;
-    }),
+buttons.forEach((b) =>
+  b.addEventListener("click", () => {
+    location.hash = b.id;
+  }),
 );
 window.addEventListener("hashchange", select);
 select();
@@ -90,14 +90,14 @@ function adjust() {
   }
   root.querySelector("output")!.value = value + " / 10";
 }
-level.oninput = adjust;
+level.addEventListener("input", adjust);
 adjust();
-element("pause").onclick = () => {
+element("pause").addEventListener("click", () => {
   paused = !paused;
   tap(44);
   element("pause").textContent = paused ? "Resume" : "Pause";
-};
-element("reset").onclick = () => tap(21);
+});
+element("reset").addEventListener("click", () => tap(21));
 window.addEventListener("keydown", (e) => {
   if (
     e.target instanceof Element &&
@@ -144,7 +144,7 @@ async function start() {
       "WebGPU is unavailable. Open this page in a WebGPU browser on localhost or HTTPS.",
     );
   const device = await requestGpuDevice(adapter);
-  device.onuncapturederror = (e) => fault(e.error.message);
+  device.addEventListener("uncapturederror", (e) => fault(e.error.message));
   void device.lost.then((info) => fault(info.message || "GPU device lost"));
   const format = navigator.gpu.getPreferredCanvasFormat();
   ctx.configure({ device, format, alphaMode: "opaque" });
@@ -197,7 +197,7 @@ async function start() {
     });
   }
   resize();
-  scale.onchange = resize;
+  scale.addEventListener("change", resize);
   const step = (machine.dtUnits * 1000) / 300;
   function run(now: number) {
     if (failed) return;

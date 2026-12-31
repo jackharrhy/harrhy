@@ -42,7 +42,7 @@ class FbHostAudioSink extends AudioWorkletProcessor {
 
   constructor() {
     super();
-    this.port.onmessage = (ev: MessageEvent<Message>) => {
+    this.port.addEventListener("message", (ev: MessageEvent<Message>) => {
       const msg = ev.data;
       if (!msg) return;
       if (msg.type === "ring") {
@@ -106,7 +106,8 @@ class FbHostAudioSink extends AudioWorkletProcessor {
         this.rd = newRd;
         this.queued -= drop;
       }
-    };
+    });
+    this.port.start();
   }
 
   process(_inputs: Float32Array[][], outputs: Float32Array[][]) {
@@ -211,9 +212,10 @@ class MixTap extends AudioWorkletProcessor {
   pending = 0;
   constructor() {
     super();
-    this.port.onmessage = () => {
+    this.port.addEventListener("message", () => {
       this.pending--;
-    };
+    });
+    this.port.start();
   }
   process(inputs: Float32Array[][]) {
     const [l, r = l] = inputs[0];

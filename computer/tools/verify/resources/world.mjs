@@ -106,7 +106,7 @@ try {
       "93=8,0",
       ...[45, 215, 600, 865, 1100, 1410, frames - 100]
         .filter((t, i, a) => t > 0 && t < frames && a.indexOf(t) === i)
-        .sort((a, b) => a - b)
+        .toSorted((a, b) => a - b)
         .flatMap((t) => ["--capture-at", t + "=" + dir + "/mac-" + t]),
     ]);
     client.stdout.pipe(process.stdout);

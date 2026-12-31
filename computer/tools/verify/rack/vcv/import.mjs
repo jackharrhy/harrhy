@@ -102,20 +102,20 @@ for (const [i, m] of modules.entries()) {
   mkdirSync(dir + "/dsp", { recursive: true });
   const flags = [
     "movable",
-    ...ins.map((x) => "audio:" + x),
-    ...outs.map((x) => "send:" + x),
+    ...ins.map((inputPin) => "audio:" + inputPin),
+    ...outs.map((output) => "send:" + output),
   ];
   if (kind === "Out") flags.push("audio_sink");
   const values = Array(m.params.length).fill(0);
-  for (const { id, value } of m.params) {
+  for (const { id: paramId, value } of m.params) {
     if (
-      !Number.isInteger(id) ||
-      id < 0 ||
-      id >= values.length ||
+      !Number.isInteger(paramId) ||
+      paramId < 0 ||
+      paramId >= values.length ||
       !Number.isFinite(value)
     )
       throw Error("Invalid parameter");
-    values[id] = value;
+    values[paramId] = value;
   }
   const indices = Object.values(params),
     labels = Object.keys(params);
@@ -148,12 +148,15 @@ for (const [i, m] of modules.entries()) {
   );
   const knobs = [...defaults, 0, 0, 0].slice(0, 3);
   const controls = indices.length
-    ? `panel.dials(&p,b,[]string{${labels.map((x) => JSON.stringify(x))}},(p.size.y-42)*0.5)`
+    ? `panel.dials(&p,b,[]string{${labels.map((label) => JSON.stringify(label)).join(",")}},(p.size.y-42)*0.5)`
     : `panel.label(&p,b,{p.size.x/2,(p.size.y-42)/2},"White noise")`;
   const ui = template
     .slice(0, template.indexOf("press ::"))
     .replace("package speakers", "package " + id)
-    .replace("enabled=true,knobs={55,0,0}", `enabled=true,knobs={${knobs}}`);
+    .replace(
+      "enabled=true,knobs={55,0,0}",
+      `enabled=true,knobs={${knobs.join(",")}}`,
+    );
   const keys = readFileSync("tools/verify/rack/vcv/keys.odin.tmpl", "utf8");
   writeFileSync(
     dir + "/main.odin",
@@ -174,10 +177,10 @@ paint :: proc(b:v.Canvas) {
 import s "${path("sdk/odin/signal")}"
 import v "${path("tools/verify/rack/vcv/voices")}"
 
-initial:=[${values.length}]f32{${values}}
+initial:=[${values.length}]f32{${values.join(",")}}
 Voice :: struct { state:v.State, params:[${values.length}]f32 }
-indices:=[${indices.length}]int{${indices}}
-defaults:=[${defaults.length}]int{${defaults}}
+indices:=[${indices.length}]int{${indices.join(",")}}
+defaults:=[${defaults.length}]int{${defaults.join(",")}}
 kind :: v.Kind.${kind}
 kernel :: proc() -> s.Kernel {
     k,_:=v.bind(u32(kind))

@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
-import { chromium } from "../../../hosts/web/node_modules/playwright-core/index.mjs";
+import { chromium } from "playwright-core";
 
 const exe = resolve(process.argv[2]);
 // Extra bodies exercise the same wire format without simulating extra browsers.
@@ -165,7 +165,7 @@ try {
   );
 } finally {
   await browser?.close();
-  for (const child of children.reverse()) {
+  for (const child of children.toReversed()) {
     if (child.exitCode !== null || child.signalCode) continue;
     const done = once(child, "exit");
     child.kill();

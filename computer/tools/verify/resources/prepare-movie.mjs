@@ -10,7 +10,6 @@ import {
   closeSync,
   readSync,
   writeSync,
-  fstatSync,
   linkSync,
   readFileSync,
 } from "node:fs";
@@ -160,8 +159,8 @@ try {
   [w, h, frames, blocks, duration].forEach((n, i) =>
     head.writeUInt32LE(n, 4 + i * 4),
   );
-  function write(b, pos) {
-    if (writeSync(out, b, 0, b.length, pos) !== b.length)
+  function write(b, bytePosition) {
+    if (writeSync(out, b, 0, b.length, bytePosition) !== b.length)
       throw Error("Short write");
   }
   let cursor = head.length;

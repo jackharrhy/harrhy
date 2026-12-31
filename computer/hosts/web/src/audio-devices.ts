@@ -175,7 +175,7 @@ export class AudioDevices {
       const access = await navigator.requestMIDIAccess({ sysex: false });
       if (this.disposed) return;
       this.access = access;
-      access.onstatechange = this.syncInputs;
+      access.addEventListener("statechange", this.syncInputs);
       this.prefs.midi = true;
       this.save();
       this.syncInputs();
@@ -250,7 +250,7 @@ export class AudioDevices {
   close() {
     this.disposed = true;
     this.media?.removeEventListener("devicechange", this.refresh);
-    if (this.access) this.access.onstatechange = null;
+    this.access?.removeEventListener("statechange", this.syncInputs);
     this.armed = false;
     this.syncInputs();
   }

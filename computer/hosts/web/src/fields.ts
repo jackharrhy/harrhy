@@ -61,15 +61,16 @@ if (
   typeof DedicatedWorkerGlobalScope !== "undefined" &&
   self instanceof DedicatedWorkerGlobalScope
 ) {
-  self.onmessage = ({
-    data: { module, target, rows },
-  }: MessageEvent<Compile>) => {
-    try {
-      self.postMessage({ code: compileField(module, target, rows) });
-    } catch (error) {
-      self.postMessage({ error: String(error) });
-    }
-  };
+  self.addEventListener(
+    "message",
+    ({ data: { module, target, rows } }: MessageEvent<Compile>) => {
+      try {
+        self.postMessage({ code: compileField(module, target, rows) });
+      } catch (error) {
+        self.postMessage({ error: String(error) });
+      }
+    },
+  );
 }
 
 let compiler: Promise<WebAssembly.Module> | undefined;
@@ -85,9 +86,10 @@ async function compile(target: number, rows: Bytes[]) {
   const worker = new Worker(import.meta.url, { type: "module" });
   try {
     return await new Promise<string>((resolve, reject) => {
-      worker.onmessage = ({ data }) =>
-        data.error ? reject(Error(data.error)) : resolve(data.code);
-      worker.onerror = (e) => reject(Error(e.message));
+      worker.addEventListener("message", ({ data }) =>
+        data.error ? reject(Error(data.error)) : resolve(data.code),
+      );
+      worker.addEventListener("error", (e) => reject(Error(e.message)));
       worker.postMessage({ module, target, rows });
     });
   } finally {

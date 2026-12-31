@@ -29,16 +29,16 @@ export async function sweep(page) {
       level: window.level(),
     }));
   for (const copies of [1, 2, 4]) {
-    await page.evaluate((copies) => {
+    await page.evaluate((copyCount) => {
       const { nodes, links, modules } = window.patch;
       const stride = 1 + Math.max(...nodes.filter((_, i) => i % 10 === 0));
       const all = {
         type: "patch",
-        nodes: new Uint32Array(nodes.length * copies),
-        links: new Uint32Array(links.length * copies),
+        nodes: new Uint32Array(nodes.length * copyCount),
+        links: new Uint32Array(links.length * copyCount),
         modules: [],
       };
-      for (let i = 0; i < copies; i++) {
+      for (let i = 0; i < copyCount; i++) {
         const add = i * stride;
         all.nodes.set(
           nodes.map(
@@ -67,8 +67,8 @@ export async function sweep(page) {
       if (process.env.COMPUTER_OVERLOAD_EDGE && n * copies < 448) continue;
       for (const raw of [true, false]) {
         if (!raw && !stressed) continue;
-        await page.evaluate((raw) => {
-          window.raw = raw;
+        await page.evaluate((rawPatch) => {
+          window.raw = rawPatch;
           window.chipPort.postMessage({ type: "midi", word: 0 });
         }, raw);
         await page.waitForFunction(() => window.voices === 0, null, {
@@ -76,8 +76,8 @@ export async function sweep(page) {
         });
         await page.waitForTimeout(100);
         const before = await sample();
-        await page.evaluate((n) => {
-          for (let i = 0; i < n; i++)
+        await page.evaluate((voiceCount) => {
+          for (let i = 0; i < voiceCount; i++)
             window.midiDevice.onmidimessage({
               data: [
                 0x90 + ((i >> 6) % 16),

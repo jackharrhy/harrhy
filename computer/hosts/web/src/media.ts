@@ -253,7 +253,7 @@ export function resourceRoom(
     if (!file || !stats.matched[k] || localBusy[k] || !id) return;
     localBusy[k] = true;
     try {
-      do {
+      for (;;) {
         const unit = await file.read(k, 0, 0, 0, now, true);
         if (!unit || file !== movie || grants[k] !== id || !stats.matched[k])
           break;
@@ -269,7 +269,8 @@ export function resourceRoom(
           );
         }
         stats.localUnits[k]++;
-      } while (k);
+        if (!k) break;
+      }
     } catch (e) {
       if (id === grants[k] && file === movie) {
         console.warn("Local playback unavailable", String(e));
@@ -373,7 +374,7 @@ export function resourceRoom(
         stats.dropped[1]++;
         return;
       }
-      const frame = new AudioData({
+      const audioFrame = new AudioData({
         format: "s16",
         sampleRate: 48000,
         numberOfChannels: 2,
@@ -382,9 +383,9 @@ export function resourceRoom(
         data: block,
       });
       try {
-        t.audioEncoder.encode(frame);
+        t.audioEncoder.encode(audioFrame);
       } finally {
-        frame.close();
+        audioFrame.close();
       }
     } catch (error) {
       disable(error);
@@ -1013,9 +1014,9 @@ export function resourceRoom(
           delivery = delivery
             .then(async () => {
               if (id !== grants[0] || !signalReceive) return;
-              const frame = await target.render(bytes);
-              if (!frame || id !== grants[0]) return;
-              rendered = frame;
+              const renderedFrame = await target.render(bytes);
+              if (!renderedFrame || id !== grants[0]) return;
+              rendered = renderedFrame;
               timing.replays++;
               visible = true;
               stats.received[0]++;

@@ -6,7 +6,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { chromium } from "../../../hosts/web/node_modules/playwright-core/index.mjs";
+import { chromium } from "playwright-core";
 import { serve } from "../../../hosts/web/scripts/serve.ts";
 
 const desktop = resolve(process.argv[2] ?? "target/desktop");
@@ -39,6 +39,17 @@ const browser = await chromium.launch({
 });
 let dir = "",
   executor;
+const snapshot = () =>
+  window.__fbStitchDebug?.slots.find((s) => s.appId === "displays");
+const saved = () =>
+  JSON.parse(
+    localStorage.getItem("computer/rack/" + location.origin + "/verification"),
+  );
+const counter = (profile) =>
+  Buffer.from(
+    profile.panels.find((p) => p.id === "displays").state.slice(-23),
+  ).readUInt32LE();
+
 try {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },
@@ -61,8 +72,7 @@ try {
     initial,
   );
   await page.goto(origin + "/?profile=verification#canvas=projection");
-  const snapshot = () =>
-    window.__fbStitchDebug?.slots.find((s) => s.appId === "displays");
+
   await page.waitForFunction(() =>
     window.__fbStitchDebug?.slots.some(
       (s) => s.appId === "displays" && s.texW > 0,
@@ -109,16 +119,7 @@ try {
       null,
       { timeout: 9000 },
     );
-    const saved = () =>
-      JSON.parse(
-        localStorage.getItem(
-          "computer/rack/" + location.origin + "/verification",
-        ),
-      );
-    const counter = (profile) =>
-      Buffer.from(
-        profile.panels.find((p) => p.id === "displays").state.slice(-23),
-      ).readUInt32LE();
+
     const moving = await page.evaluate(snapshot);
     const checkpoint = await page.evaluate(saved);
     const advanced = async (previous) => {

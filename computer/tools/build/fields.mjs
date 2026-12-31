@@ -10,7 +10,7 @@ const includes = [skd + "/shokado", skd + "/bento"];
 const sources = [...includes, bento + "/c"].flatMap((d) =>
   readdirSync(d)
     .filter((f) => f.endsWith(".c"))
-    .sort()
+    .toSorted()
     .map((f) => join(d, f)),
 );
 const run = (cmd, args) => execFileSync(cmd, args, { stdio: "inherit" });

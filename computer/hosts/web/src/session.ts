@@ -189,7 +189,7 @@ function decodedReply(core: SessionExports) {
 }
 
 async function close(socket: { close(): void }) {
-  await socket.close();
+  socket.close();
 }
 
 function command(event: Reply) {
@@ -381,11 +381,13 @@ async function datagrams(
     new Uint8Array(core.memory.buffer, ptr, data.byteLength).set(data);
     return true;
   };
-  if (voice)
-    voice.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
+  if (voice) {
+    voice.addEventListener("message", ({ data }: MessageEvent<ArrayBuffer>) => {
       if (!data.byteLength || stage(new Uint8Array(data)))
         send(core.voice_ptr(), core.voice_encode(data.byteLength));
-    };
+    });
+    voice.start();
+  }
   try {
     for (;;) {
       const { value, done } = await reader.read();
@@ -650,14 +652,14 @@ export async function join(
         (!tick || (next >= edge && performance.now() >= pollAt))
       ) {
         if (requestedName) {
-          const ticket = new TextEncoder().encode(requestedName);
+          const encodedTicket = new TextEncoder().encode(requestedName);
           requestedName = "";
           await request(socket, READ, {
             player,
             action: 0x4e414d45,
             subject: player - 1,
-            argument: ticket.length,
-            ticket,
+            argument: encodedTicket.length,
+            ticket: encodedTicket,
           });
         }
         let version = 0;
@@ -679,8 +681,8 @@ export async function join(
               // Keep playing until the destination has reserved this visitor a seat.
               crossing = true;
               admission(destination, cart, true)
-                .then((reservation) => {
-                  trip = { room: destination, reservation };
+                .then((seatRequest) => {
+                  trip = { room: destination, reservation: seatRequest };
                 })
                 .catch(() => {
                   crossing = false;

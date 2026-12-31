@@ -61,8 +61,8 @@ export default defineConfig({
     {
       name: "computer-host",
       writeBundle(_, bundle) {
-        const expected = [...scripts, "index.html", "headless.js"].sort();
-        const actual = Object.keys(bundle).sort();
+        const expected = [...scripts, "index.html", "headless.js"].toSorted();
+        const actual = Object.keys(bundle).toSorted();
         if (actual.join() !== expected.join()) {
           this.error(
             "Browser assets disagree with files.tsv. Emitted " +
