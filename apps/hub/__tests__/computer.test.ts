@@ -49,6 +49,38 @@ test("the local preview does not register public hosts", async () => {
   }
 });
 
+test("the Workshop can load nested cart assets without forwarding credentials", async (t) => {
+  const upstream = t.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, init: RequestInit) => {
+      assert.equal(url, "http://127.0.0.1:4012/apps/room_camera.wasm");
+      assert.deepEqual(
+        [...new Headers(init.headers)],
+        [["range", "bytes=0-3"]],
+      );
+      return new Response("wasm", { status: 206 });
+    },
+  );
+  const res = await run("world", "/play/apps/room_camera.wasm", {
+    headers: {
+      Cookie: "session=private",
+      Authorization: "private",
+      Range: "bytes=0-3",
+    },
+  });
+  assert.equal(res.status, 206);
+  for (const file of [
+    "apps/sub/a.wasm",
+    "apps/a.js",
+    "apps/.env",
+    "internal/seat",
+  ]) {
+    assert.equal((await run("world", "/play/" + file)).status, 404);
+  }
+  assert.equal(upstream.mock.callCount(), 1);
+});
+
 test("a guest cannot choose a credential, origin or upstream", async (t) => {
   const headers = {
     Origin: "https://world.harrhy.localhost",

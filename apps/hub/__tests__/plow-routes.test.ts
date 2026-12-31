@@ -1047,7 +1047,7 @@ test("handlePlowRequest validates WebSocket Origin against resolved public HTTPS
   assert.equal(liveUpgrades, 1);
 });
 
-test("api.harrhy.xyz POST /mcp exposes Code Mode search + execute with public fallback on failed OAuth", async () => {
+test("api.harrhy.xyz POST /mcp allows public Code Mode calls and rejects invalid bearer tokens", async () => {
   const { client } = await setup();
   const apiRouter = createPublicApiRouter({
     plows: client,
@@ -1112,16 +1112,26 @@ test("api.harrhy.xyz POST /mcp exposes Code Mode search + execute with public fa
   ).map((t) => t.name);
   assert.deepEqual(toolNames, ["search", "execute"]);
 
-  // Failed/invalid bearer token still succeeds and falls back to public mode
-  const searchRes = await postMcp(
-    {
-      jsonrpc: "2.0",
-      id: 2,
-      method: "tools/call",
-      params: { name: "search", arguments: { domain: "weather" } },
-    },
-    { Authorization: "Bearer bad-token" },
+  const searchCall = {
+    jsonrpc: "2.0",
+    id: 2,
+    method: "tools/call",
+    params: { name: "search", arguments: { domain: "weather" } },
+  };
+  const rejected = await apiRouter.fetch(
+    new Request("https://api.harrhy.xyz/mcp", {
+      method: "POST",
+      headers: {
+        "User-Agent": "test-mcp-client/1.0 (+https://example.com)",
+        "Content-Type": "application/json",
+        Authorization: "Bearer bad-token",
+      },
+      body: JSON.stringify(searchCall),
+    }),
   );
+  assert.equal(rejected.status, 401);
+  assert.match(rejected.headers.get("WWW-Authenticate") ?? "", /invalid_token/);
+  const searchRes = await postMcp(searchCall);
   assert.equal(searchRes.result.isError, undefined);
   assert.equal(searchRes.result.structuredContent.auth_mode, "public");
   const weatherEndpoints = searchRes.result.structuredContent

@@ -70,8 +70,8 @@ const createPasswordResetLinkInputSchema = z.object({
 
 /**
  * Typed Orb runtime for operator account management & one-time password setup
- * links on `AuthStoreOrbObject`. Exposed via `describeOrb()` / `invokeOrb()`
- * on `api.harrhy.xyz` (strictly operator-gated) and called via DO RPC from
+ * links on `AuthStoreOrbObject`. The secret store is excluded from generic
+ * Orb RPC. Dedicated methods serve
  * `auth.harrhy.xyz/manage` and `auth.harrhy.xyz/reset/:token`.
  */
 export async function createAuthAdminOrb(

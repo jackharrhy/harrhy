@@ -13,7 +13,7 @@ test("isAllowedBounceOrigin rejects plaintext http: in production and allows htt
   const reqUrl = new URL("https://auth.harrhy.xyz/bounce");
 
   assert.equal(
-    isAllowedBounceOrigin(prodEnv, "https://cms.harrhy.xyz", reqUrl),
+    isAllowedBounceOrigin(prodEnv, "https://teacms.harrhy.xyz", reqUrl),
     true,
   );
   assert.equal(
@@ -33,7 +33,7 @@ test("isAllowedBounceOrigin rejects plaintext http: in production and allows htt
     false,
   );
   assert.equal(
-    isAllowedBounceOrigin(prodEnv, "http://cms.harrhy.xyz", reqUrl),
+    isAllowedBounceOrigin(prodEnv, "http://teacms.harrhy.xyz", reqUrl),
     false,
   );
   assert.equal(

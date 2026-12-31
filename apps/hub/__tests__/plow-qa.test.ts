@@ -563,11 +563,13 @@ test("numeric & timestamp edge cases never 500, and 4xx/5xx/POST responses set C
   const hugeCoverage = await fetch(
     "/api/coverage?until=99999999999999999999&hours=6",
   );
-  assert.equal(hugeCoverage.status, 200); // invalid until falls back to now()
+  assert.equal(hugeCoverage.status, 400);
+  assert.match(await hugeCoverage.text(), /until must be/);
   const hugeSinceCoverage = await fetch(
     "/api/coverage?since=99999999999999999999",
   );
-  assert.equal(hugeSinceCoverage.status, 200); // invalid since falls back to default 24h
+  assert.equal(hugeSinceCoverage.status, 400);
+  assert.match(await hugeSinceCoverage.text(), /since must be/);
 
   // 4xx and 5xx responses must carry Cache-Control: no-store so edges/browsers never cache transient or error states
   for (const [path, expectedStatus] of [

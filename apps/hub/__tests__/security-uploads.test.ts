@@ -449,8 +449,17 @@ describe("Silicon Harbour hardening", () => {
 
   it("drops invalid/non-http(s) job_url in upsertJob hook", async () => {
     const hook = harbourMutationHooks.upsertJob!;
+    const ctx = {
+      db: {
+        select: () => ({
+          from: () => ({
+            where: () => ({ get: () => ({ entity_kind: "company" }) }),
+          }),
+        }),
+      },
+    } as never;
     const bad = (await hook.before!(
-      {} as never,
+      ctx,
       {
         job_id: "j1",
         entity_id: "c1",
@@ -462,7 +471,7 @@ describe("Silicon Harbour hardening", () => {
     assert.equal(bad.job_url, null);
 
     const good = (await hook.before!(
-      {} as never,
+      ctx,
       {
         job_id: "j2",
         entity_id: "c1",

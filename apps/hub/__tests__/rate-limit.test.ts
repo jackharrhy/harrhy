@@ -13,14 +13,23 @@ test("checkRateLimit allows up to limit and blocks subsequent requests until win
 
   assert.deepEqual(checkRateLimit("plow:1.2.3.4", 3, 60_000, t0), {
     allowed: true,
+    limit: 3,
+    remaining: 2,
+    resetSec: 60,
     retryAfterSec: 0,
   });
   assert.deepEqual(checkRateLimit("plow:1.2.3.4", 3, 60_000, t0 + 1_000), {
     allowed: true,
+    limit: 3,
+    remaining: 1,
+    resetSec: 59,
     retryAfterSec: 0,
   });
   assert.deepEqual(checkRateLimit("plow:1.2.3.4", 3, 60_000, t0 + 2_000), {
     allowed: true,
+    limit: 3,
+    remaining: 0,
+    resetSec: 58,
     retryAfterSec: 0,
   });
 
@@ -31,12 +40,18 @@ test("checkRateLimit allows up to limit and blocks subsequent requests until win
   // Different key is unaffected.
   assert.deepEqual(checkRateLimit("plow:5.6.7.8", 3, 60_000, t0 + 10_500), {
     allowed: true,
+    limit: 3,
+    remaining: 2,
+    resetSec: 60,
     retryAfterSec: 0,
   });
 
   // Once the window expires, the counter resets.
   assert.deepEqual(checkRateLimit("plow:1.2.3.4", 3, 60_000, t0 + 60_000), {
     allowed: true,
+    limit: 3,
+    remaining: 2,
+    resetSec: 60,
     retryAfterSec: 0,
   });
 });

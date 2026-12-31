@@ -5,14 +5,8 @@ import {
 } from "./world-membership.ts";
 import { DurableObject } from "cloudflare:workers";
 import type { AtprotoJsonObject, PdsSession } from "@harrhy/atproto";
-import {
-  DurableObjectKVStore,
-  type DurableSqlStorage,
-  type OrbInvokePrincipal,
-  type OrbManifest,
-} from "@harrhy/orbit";
+import { DurableObjectKVStore, type DurableSqlStorage } from "@harrhy/orbit";
 import { getOperatorDid, isDevLocalPds, type HubEnv } from "../env.ts";
-import { runHubOrbOperationLog } from "../logging.ts";
 import type {
   PasswordResetRecord,
   PdsAdminAccountInfo,
@@ -118,28 +112,6 @@ export class AuthStoreOrbObject extends DurableObject<HubEnv> {
       });
     }
     return this.adminOrbPromise;
-  }
-
-  async describeOrb(): Promise<OrbManifest> {
-    return (await this.getAdminOrb()).describe();
-  }
-
-  async invokeOrb(
-    op: string,
-    params: unknown,
-    principal: OrbInvokePrincipal | null,
-  ): Promise<unknown> {
-    const orb = await this.getAdminOrb();
-    return runHubOrbOperationLog(
-      this.env,
-      (p) => this.ctx.waitUntil(p),
-      {
-        orb: "do:AuthStoreOrbObject",
-        op,
-        "orb.transport": "rpc",
-      },
-      () => orb.invoke(op, params, principal),
-    );
   }
 
   async listAccounts(): Promise<PdsAdminAccountInfo[]> {

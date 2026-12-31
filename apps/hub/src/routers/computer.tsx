@@ -93,7 +93,7 @@ export function handleComputerRequest(
   async function resource(file: string) {
     if (!enabled) return unavailable();
     if (
-      !/^(?:[a-zA-Z0-9_-]+\.(?:js|wgsl|wasm)|apps\/displays\.wasm|game\.(?:pack|index)|boot\.json|displays\.html|index\.html)$/.test(
+      !/^(?:[a-zA-Z0-9_-]+\.(?:js|wgsl|wasm)|apps\/[a-zA-Z0-9_-]+\.wasm|game\.(?:pack|index)|boot\.json|displays\.html|index\.html)$/.test(
         file,
       )
     )
