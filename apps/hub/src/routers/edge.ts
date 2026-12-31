@@ -440,10 +440,12 @@ export function createEdgeRouter(deps: {
         // Strict host isolation:
         // - TeaCMS Studio (`cms`) can serve any site's assets for editing/preview.
         // - Public TeaCMS sites (`garden` = jack, `site` = targetHost.siteId) may ONLY serve their own site's assets.
-        // - Non-site app hosts (`auth`, `infra`, `plow`, `fourm`, `lists`, `artbin`, `harbour`, `ui`) never serve TeaCMS site assets.
+        // - Standalone Ref (`ref`) is backed by site `jack`'s R2 assets, so it may ONLY serve `jack`'s assets.
+        // - Other non-site app hosts (`auth`, `infra`, `plow`, `fourm`, `lists`, `artbin`, `harbour`, `ui`) never serve TeaCMS site assets.
         const allowed =
           targetHost.app === "cms" ||
           (targetHost.app === "garden" && siteId === "jack") ||
+          (targetHost.app === "ref" && siteId === "jack") ||
           (targetHost.app === "site" && targetHost.siteId === siteId);
         if (!allowed) {
           return new Response("Not found", { status: 404 });

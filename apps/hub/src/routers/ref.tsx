@@ -15,6 +15,7 @@ import {
 } from "../plugins/ref/index.tsx";
 import { RefBoardApp, type RefInitialState } from "../plugins/ref/view.tsx";
 import { KNOWN_SITE_IDS } from "../shared/sites.ts";
+import { serveR2SiteAsset } from "../site-adapter.ts";
 import { compactGraphiteTheme, renderHtml } from "../views/html.ts";
 
 const REF_SITE_ID = "jack";
@@ -94,7 +95,15 @@ export async function handleRefRequest(
     return Response.redirect(dest.toString(), 302);
   }
 
-  if (url.pathname !== "/" && url.pathname !== "/boards") {
+  const isLegacyAsset =
+    url.pathname.startsWith("/asset/") &&
+    !url.pathname.startsWith("/asset/site/");
+
+  if (
+    url.pathname !== "/" &&
+    url.pathname !== "/boards" &&
+    !(isLegacyAsset && (request.method === "GET" || request.method === "HEAD"))
+  ) {
     return new Response("Not found", { status: 404 });
   }
 
@@ -124,6 +133,20 @@ export async function handleRefRequest(
         ? Response.json({ ok: false, error: "Forbidden." }, { status: 403 })
         : new Response("Forbidden", { status: 403 });
     }
+  }
+
+  if (isLegacyAsset) {
+    let name: string;
+    try {
+      name = url.pathname
+        .slice("/asset/".length)
+        .split("/")
+        .map(decodeURIComponent)
+        .join("/");
+    } catch {
+      return new Response("Bad path", { status: 400 });
+    }
+    return serveR2SiteAsset(hub.env, REF_SITE_ID, name);
   }
 
   const ctx: SitePluginAdminContext = {
