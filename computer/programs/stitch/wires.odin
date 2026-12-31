@@ -1,9 +1,10 @@
 package stitch
 
 import "computer:pins"
+import scene "shared:project"
 import fe "computer:posix"
 
-schemas: [STITCH_MAX_CATALOG_APPS]struct { app,layout:string }
+schemas: [STITCH_MAX_CATALOG_APPS]scene.Schema
 
 // Read once before loading projects. A name is scoped to its declaring cart.
 read_inputs :: proc(h:fe.Host) {
@@ -28,14 +29,9 @@ read_inputs :: proc(h:fe.Host) {
     }
 }
 
-installed_schema :: proc(app:string) -> bool {
-    for row in schemas {if row.app==app {return true}}
-    return false
-}
-
 schema :: proc(app:string) -> string {
-    for row in schemas { if row.app==app { return row.layout } }
-    return ""
+    layout,_:=scene.lookup(schemas[:],app)
+    return layout
 }
 
 pin_layout :: proc(port:u32) -> string {
@@ -317,6 +313,7 @@ poll_target :: proc(h:fe.Host) {
                 p:=wire.from_port
                 if !wins[p].used { continue }
                 for &g in project.groups { g.folded=false }
+                for &g in rack.groups { g.folded=false }
                 focus_window(p)
                 if !wins[p].visible {
                     cam_x=wins[p].cx+(wins[p].cw-f32(vp_w)/cam_zoom)*0.5

@@ -1,29 +1,50 @@
 // fbag format:canvas version:1
 {
     title = "Room projection"
+    projects = {
+        Instrument = {
+            nodes = [
+                { id = 1  app = "sweep"        x = 0    y = 0   w = 304 h = 358 }
+                { id = 2  app = "delay"        x = 400  y = 45  w = 285 h = 251 }
+            ]
+            links = [{ from = 0 to = 1 input = "in" }]
+            output = 1
+        }
+        LensFX = {
+            nodes = [
+                { id = 1  app = "room_camera" terminal = "West lens"       x = 0    y = 105 w = 340 h = 259 }
+                { id = 2  app = "datamosh"     x = 428  y = 92 w = 340 h = 277 }
+            ]
+            links = [{ from = 0 to = 1 input = "in" }]
+            output = 1
+        }
+        Picture = {
+            nodes = [
+                { id = 1 project = "LensFX" x = 0 y = 0 }
+                { id = 2  app = "composite"    x = 1090 y = 0 w = 460 h = 320 }
+            ]
+            inputs = [{ name = "overlay" node = 1 socket = "layer" }]
+            links = [{ from = 0 to = 1 input = "in" }]
+            output = 1
+        }
+    }
     nodes = [
-        { id = 0  app = "sweep"        x = 0    y = 0   w = 304 h = 358 }
-        { id = 1  app = "delay"        x = 400  y = 45  w = 285 h = 251 }
+        { id = 1 project = "Instrument" x = 0 y = 0 }
         { id = 2  app = "prism"        x = 805  y = 0   w = 360 h = 354 }
         { id = 3  app = "oscilloscope" x = 1280 y = 0   w = 368 h = 273 }
         { id = 4  app = "speakers" terminal = "Monitor"     x = 1760 y = 0   w = 220 h = 248 }
         { id = 5  app = "editor"       x = 0    y = 420 w = 675 h = 453 }
         { id = 6  app = "crt"          x = 805  y = 431 w = 360 h = 253 }
-        { id = 7  app = "room_camera" terminal = "West lens"       x = 0    y = 955 w = 340 h = 259 }
-        { id = 8  app = "datamosh"     x = 428  y = 942 w = 340 h = 277 }
-        { id = 9  app = "composite"    x = 1090 y = 850 w = 460 h = 320 }
-        { id = 10 app = "projector" terminal = "East throw"        x = 1760 y = 414 w = 475 h = 335 }
+        { id = 7 project = "Picture" x = 0 y = 850 }
+        { id = 8 app = "projector" terminal = "East throw"        x = 1760 y = 414 w = 475 h = 335 }
     ]
     links = [
         { from = 0 to = 1 input = "in" }
         { from = 1 to = 2 input = "in" }
         { from = 2 to = 3 input = "in" }
-        { from = 3 to = 4 input = "in" }
-        { from = 5 to = 2 input = "shader" }
-        { from = 2 to = 6 input = "in" }
-        { from = 7 to = 8 input = "in" }
-        { from = 6 to = 9 input = "layer" }
-        { from = 8 to = 9 input = "in" }
-        { from = 9 to = 10 input = "in" }
+        { from = 4 to = 1 input = "shader" }
+        { from = 1 to = 5 input = "in" }
+        { from = 5 to = 6 input = "overlay" }
+        { from = 6 to = 7 input = "in" }
     ]
 }

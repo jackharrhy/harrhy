@@ -166,7 +166,7 @@ handle_pointer_down :: proc(x, y: f32, btns, mods: u32) {
         }
         add_note(48 + f32(used%4)*292, 840 + f32(used/4)*136, "", tick_count & 3, true)
     case HIT_GROUP:
-        if g:=bundle(a); g!=nil {
+        if g:=bundle(a); g!=nil && g.foldable {
             g.folded=!g.folded
             focus_window(a)
         }

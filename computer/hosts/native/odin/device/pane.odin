@@ -3,6 +3,7 @@ package device
 import g "../graphics"
 import w "vendor:wgpu"
 import "core:time"
+import "core:math"
 
 Pane :: struct {
     canvas: Canvas,
@@ -69,6 +70,7 @@ update_pane :: proc(pane: ^Pane, d: ^Device, p: ^Programs, enc: w.CommandEncoder
     defer if !repaint { retire_surfaces(t,s) }
     pane.world = pane.world || world
     if !pane.world && output==nil {
+        if len(s.rgba_uploads)+len(s.indexed_uploads)>0 { c.retained.valid=false }
         if len(s.rgba_uploads)>0 {
             u := &s.rgba_uploads[len(s.rgba_uploads)-1]
             return ensure(d,target,u.size,.RGBA8Unorm) && upload(d,target^,{},u.size,u.rgba)
@@ -102,7 +104,14 @@ update_pane :: proc(pane: ^Pane, d: ^Device, p: ^Programs, enc: w.CommandEncoder
         }
         if transfers { return resolve_queries(&pane.bank,d,enc,s,repaint) }
         if !s.image_work || len(s.mesh_draws)>0 || s.has_camera && geo.cursor==0 || s.has_work {
-            if !draw_meshes(&pane.geometry,&pane.bank,d,p,enc,t,target^,s,inputs,clear,repaint) { d.failure="draw_meshes failed"; return false }
+            dst:=target
+            timing:w.QuerySet
+            if d.quality.enabled && output!=nil && s.has_camera && s.has_work && len(s.mesh_draws)>0 && !s.query.active && !d.borrowed {
+                dst,timing=scene_target(d,enc,target)
+                if dst==nil { d.failure="scene target failed"; return false }
+            }
+            if !draw_meshes(&pane.geometry,&pane.bank,d,p,enc,t,dst^,s,inputs,clear,repaint,timing) { d.failure="draw_meshes failed"; return false }
+            if dst!=target && !upscale_scene(d,p,enc,target) { d.failure="upscale failed"; return false }
         }
         if !resolve_queries(&pane.bank,d,enc,s,repaint) { d.failure="resolve_queries failed"; return false }
         if c.layers.draws == 0 { return true }
@@ -111,8 +120,26 @@ update_pane :: proc(pane: ^Pane, d: ^Device, p: ^Programs, enc: w.CommandEncoder
     for &v,i in logical { v = max(64,u32((u64(size[i])*100+u64(dpr)/2)/u64(dpr))) }
     supplied := pane.bank.library.fragments if len(fragments)==0 else fragments
     shown,ok := paint_canvas(c,d,p,enc,target^,logical,dpr,t,imports,supplied,clear=!pane.world,rgba=clear,
-                             lib=&pane.bank.library if len(fragments)==0 else nil)
+                             lib=&pane.bank.library if len(fragments)==0 else nil,persistent=true)
     if !ok { d.failure="canvas paint failed" }
     if visible!=nil { visible^=shown }
+    return ok
+}
+
+// POST, saved posters and scaled scenes share one pixel transform.
+fit_image :: proc(d: ^Device, p: ^Programs, c: ^Canvas, enc: w.CommandEncoder, dst, src: ^Image, dpr: u32, linear: bool) -> bool {
+    logical: [2]u32
+    for &n,i in logical { n=max(64,u32((u64(dst.size[i])*100+u64(dpr)/2)/u64(dpr))) }
+    scale := min(f32(logical.x)/f32(src.size.x),f32(logical.y)/f32(src.size.y))
+    inner := logical
+    if !linear { for &n,i in inner { n = min(logical[i],u32(math.round(f32(src.size[i])*scale))) } }
+    op := g.Composite{
+        handle=1,epoch=1,src_w=src.size.x,src_h=src.size.y,
+        dst_x=i32((logical.x-inner.x)/2),dst_y=i32((logical.y-inner.y)/2),
+        dst_w=inner.x,dst_h=inner.y,clip_w=logical.x,clip_h=logical.y,filter=g.IMPORT|u32(linear),
+    }
+    scene := g.Scene{dirty=true,ops={{.Surface,0}},composites={op}}
+    if !update_canvas(c,d,p,&scene) { return false }
+    _,ok := paint_canvas(c,d,p,enc,dst^,logical,dpr,imports={Source{key={1,1},view=src.view,linear_view=src.srgb,size=src.size}})
     return ok
 }

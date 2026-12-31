@@ -7,14 +7,47 @@ the multiplayer session.
 
 ## Workshop
 
+Turn around at spawn to see the 2 m print of the [Unified Geologic Map
+of the Moon](https://www.usgs.gov/media/images/fortezzo-et-al-2020-unified-map-moon)
+by Fortezzo, Spudis and Harrel (USGS, 2020, public domain). The
+[200 dpi reproduction](https://commons.wikimedia.org/wiki/File:Unified_Geologic_Map_of_The_Moon_200dpi.jpg)
+was filtered in linear light to 2048². The quad restores the aspect ratio.
+
 Follow the 19 m passage into the rotunda. The framed opening on the left
 leads to Loft. In a joined room on native or WebGPU, approach the large screen, look at its
 lower half and press E to use Stitch. Escape steps away. Local map previews
 show the layout. Use a joined editor session for shared changes.
 
-The monitor is a patch bay. **West lens** takes in the room. **Desk lens**
-gives a closer view of the desk. The two cyan inputs sit along the left
-edge in the direction of their cameras. **East throw** on the right drives
+The computer is the floor cabinet to the right of the screen. From left to
+right its jacks are **West lens**, **Desk lens**, **East throw**, and **display**.
+Hold the **left mouse button** on a plug, aim at another socket and release.
+The signal cuts as soon as you pull the plug. A green socket accepts the
+lead. Dropping one camera into the other input parks the displaced lead
+below its original jack. Drag that loose end to the vacant input to finish
+the swap. Release away from a compatible jack to leave a cable hanging.
+
+Alternatively, aim at a plug and press **E** to disconnect it.
+Press **E** at an empty jack to reconnect. To exchange cameras, unplug one,
+use the occupied camera input and then use the empty input. Another player
+can take a loose plug with **E**. Everyone in the room sees the new routing.
+Disconnecting the white display lead takes viewers out of Stitch and blanks
+the glass. The computer keeps running, including the separate projector.
+
+The clipped runs stay fixed. From each last guide to the plug, gravity,
+bending and contact with other leads and the room run on the simulation
+clock. Pulling feeds slack through the guide. Moving more than 3.6 m
+from the cabinet jack parks the held plug. Clients use the shared grab
+and routing state and simulate the flexible spans locally. A late joiner
+can see a different swing as the cables settle.
+
+From `computer/`, with `target/tools/bake` built, run
+`node tools/verify/rope/check.ts` for a four-lead crossing, floor and wall
+test. It times the solver in a two-triangle scene, excluding rendering.
+Use `node tools/verify/network/workstation.mjs <player> --hardware` for
+the two-player Workshop patch test.
+
+**West lens** takes in the room, including your own avatar. **Desk lens**
+gives a closer view of the desk. **East throw** on the right drives
 the projection on the curved wall. Drag a cyan
 output onto the projector’s single image input. Try CRT, then step away
 and look right. For the camera alone, wire Desk lens or DataMosh directly.
@@ -25,8 +58,9 @@ bypass the layer. Room images stay on each viewer’s GPU.
 The shared document records the cables. The `terminal` on each adapter in
 [the project](../../computer/carts/stitch/projection.kv3) selects a physical
 socket by its name in [the room](program/entry.odin). Additional sockets
-of the same type reuse the first bound adapter and start unplugged. For
-example, Desk lens only needs a camera declaration in the room. Opening
+of the same type reuse the first bound adapter and start unwired in
+the graph. Patching a different physical camera into an input leaves
+the graph's cables in place. Opening
 another copy of the camera cart from Run grants it no device.
 A room camera never opens a webcam.
 
@@ -66,6 +100,63 @@ worktop grain follows the desk and cloth follows the chair when rotated.
 Each strip has a downward area light and a short-range tube that lights
 the housing. The wall bezel frames the shared live Stitch desktop. The
 small CRT on the repair desk is an unpowered prop.
+
+## Visitor motion
+
+World plays the CC0 [Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html)
+as retargeted by [KinemIQ](https://github.com/Kinemiq/free-game-animations/releases/tag/v1.0).
+The seven tracks are relaxed idle, walk, jog, crouched idle, crouched walk,
+airborne and landing. The importer samples the GLB hierarchy at 30 Hz,
+removes horizontal travel and keeps 13 joint positions in millimetres.
+In the jog the right foot crosses the floor during swing. The importer
+mirrors the left leg half a cycle later to remove that extra contact.
+
+The stair ascent and descent come from [CMU capture 114_09](https://mocap.cs.cmu.edu/search.php?subjectnumber=114),
+using Bruce Hahne's BVH conversion. The data used in this project was
+obtained from mocap.cs.cmu.edu. The database was created with funding
+from NSF EIA-0196217. See the [conversion notes and terms](https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/READMEFIRST.txt).
+
+The offline importer uses [bvh-python](https://github.com/20tab/bvh-python)
+and SciPy to sample the skeleton. Two successive footfalls become the two
+halves of a cycle, with left contact at phase zero. This follows the
+[Esoterica sync track](https://github.com/BobbyAnguelov/Esoterica/blob/c99a946/Code/Engine/Animation/AnimationSyncTrack.h)
+convention. Flat treads at different heights select the stair blend.
+Continuous slopes keep the normal locomotion clips. At speed the actor
+can span several steps. A planted toe holds a world position through
+stance, then releases into swing. Turning beyond reach releases it early.
+
+World defines nine clip leaves and eight linear blends in
+[`motion/pose.odin`](program/motion/pose.odin). The [shared animation
+package](../../computer/shared/animation) propagates weights backwards
+from the requested output. Multiple edges into a clip contribute to one
+sample. This is valid for the imported positions and other linear tracks.
+Rotation blending, discrete events and IK need their own operations.
+
+The terrain correction follows the world height beneath each swinging
+foot. Its critically damped spring comes from Daniel Holden's
+[Motion Matching sample](https://github.com/orangeduck/Motion-Matching/blob/57b7250/spring.h)
+with the [exponential approximation](https://github.com/orangeduck/Motion-Matching/blob/57b7250/common.h).
+The spring tracks the support surface so the clip still supplies the lift.
+It yields to the ankle and toe clearance constraints and resets at contact.
+
+The controller moves the player. Distance travelled advances the stride.
+After sampling, each grounded ankle and toe probes the current collision
+scene. The foot rotates with the support normal as the sole comes down.
+Both legs share a pelvis adjustment and use the clip's bend planes and
+bone lengths for two-bone IK. Airborne poses stay authored. The solved
+pose is shared across views and never changes the movement capsule.
+The arm carrying a cable also uses two-bone IK to reach the in-world plug.
+
+The generated tracks ship with the game. To reproduce them, download
+`KinemIQ_Free_Animations_CC0_GLB.zip` from the v1.0 release and
+[114_09.bvh](https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/09a07f54f3bbb58797325f009282d0b2048a2871/data/114/114_09.bvh),
+then run these commands from `games/world`.
+
+```sh
+uv run tools/import_motion.py /path/to/KinemIQ_Free_Animations_CC0_GLB.zip
+uv run tools/import_stairs.py /path/to/114_09.bvh
+odin test program/motion -collection:shared="$PWD/../../computer/shared" -vet -strict-style
+```
 
 ## Two local editors
 

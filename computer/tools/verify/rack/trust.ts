@@ -110,12 +110,20 @@ try {
   const key = createHash("sha256").update(wasm).digest("hex");
   const receipt = join(dir, "native", key + ".kv3");
   const text = readFileSync(receipt, "utf8");
+  const rootImage = readFileSync(join(dir, "play/stitch.wasm"));
+  const rootKey = createHash("sha256").update(rootImage).digest("hex");
+  const rootReceipt = join(dir, "native", rootKey + ".kv3");
+  const original = readFileSync(rootReceipt);
+  rmSync(rootReceipt);
+  assert.throws(() => rack(4), /native cart stitch/);
+  writeFileSync(rootReceipt, original);
+  const rejected = () => assert.throws(() => rack(4), /native cart sweep/);
   rmSync(receipt);
-  rack(3);
+  rejected();
   writeFileSync(receipt, text.replace("sweep", "different_cart"));
-  rack(3);
+  rejected();
   writeFileSync(receipt, text.replace(/[0-9a-f]{64}/, "0".repeat(64)));
-  rack(3);
+  rejected();
   writeFileSync(receipt, text);
   // Leave the correct receipt in place and corrupt only the private copy.
   const hash = text.match(/[0-9a-f]{64}/)?.[0];
@@ -129,7 +137,7 @@ try {
   const library = join(dir, "native", hash + "." + ext);
   const bytes = readFileSync(library);
   writeFileSync(library, Buffer.concat([bytes, Buffer.from([0])]));
-  rack(3);
+  rejected();
   writeFileSync(library, bytes);
   rack(0, "wasm");
 } finally {

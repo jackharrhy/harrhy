@@ -56,7 +56,7 @@ receive :: proc(view:^View, board:u32, data:[]byte) -> bool {
     for i in 0..<count {
         s:=canvas.socket_at(data[fixed:],i)
         switch s.pin {
-        case pins.IMAGE: if s.image==0 {return false}
+        case pins.IMAGE: // An empty physical inlet has no image.
         case pins.IMAGE+1,pins.SPEAKER: if s.image!=0 {return false}
         case: return false
         }

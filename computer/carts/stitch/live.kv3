@@ -13,11 +13,11 @@
         }
     }
     nodes = [
-        { app = "sweep"     x = 0    y = 0   w = 308 h = 364 }
-        { app = "delay"     x = 417  y = 32  w = 267 h = 250 }
-        { app = "prism"     x = 810  y = 30  w = 420 h = 426 }
-        { app = "speakers"  x = 1390 y = 45  w = 212 h = 252 }
-        { app = "editor"    x = 0    y = 406 w = 700 h = 512 }
+        { id = 0 app = "sweep"     x = 0    y = 0   w = 308 h = 364 }
+        { id = 1 app = "delay"     x = 417  y = 32  w = 267 h = 250 }
+        { id = 2 app = "prism"     x = 810  y = 30  w = 420 h = 426 }
+        { id = 3 app = "speakers"  x = 1390 y = 45  w = 212 h = 252 }
+        { id = 4 app = "editor"    x = 0    y = 406 w = 700 h = 512 }
         { id = 5 project = "Post" x = 812 y = 552 }
     ]
     links = [

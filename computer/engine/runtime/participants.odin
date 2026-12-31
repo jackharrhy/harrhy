@@ -44,6 +44,11 @@ party_options :: proc(options: ^kv.Value) -> bool {
 }
 
 party_room :: proc(fresh: bool) -> bool {
+    if fresh {
+        for &cord,i in workspace_rig.cords {
+            cord.socket,cord.selected,cord.held=i,0,0
+        }
+    }
     n:=party.count
     if !grow_index(&party.others,n-1) || !grow_index(&party.visible,n) || !grow_index(&card_seats,n) { return false }
     party.others,party.visible,card_seats=party.others[:n-1],party.visible[:n],card_seats[:n]
@@ -125,9 +130,8 @@ party_receive :: proc(h:fe.Host) -> bool {
     op,arg,id,base:=Journal_Action(row[3]),row[4],row[5],row[6]
     if op==.Idle { return true }
     if op==.Studio {
-        restore:=party.sender==0 && id==0
-        if restore && party.tick!=1 { return false }
-        if !workspace_input(h,party.sender,arg,id,restore) {
+        if party.sender==0 && id==0 { return false }
+        if !workspace_input(h,party.sender,arg,id) {
             if party.sender==0 { return false }
             party.result=1
         }
@@ -147,6 +151,8 @@ party_receive :: proc(h:fe.Host) -> bool {
         action:=arg&65535
         key:=actions.slot(action)
         if arg==0 || action==actions.Cancel {
+            rig_drop(true)
+            pointer_buttons=0
             session.keys={}
             picker={}
             coat_cancel(true)

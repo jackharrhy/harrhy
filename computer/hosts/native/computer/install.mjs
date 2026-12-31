@@ -14,7 +14,10 @@ import {
 import { join, resolve } from "node:path";
 
 const [id, source, image, ...args] = process.argv.slice(2);
-const options = args.filter((arg) => !arg.startsWith("--out="));
+const receiptOnly = args.includes("--receipt-only");
+const options = args.filter(
+  (arg) => !arg.startsWith("--out=") && arg !== "--receipt-only",
+);
 if (!image || !/^[a-z0-9_-]+$/.test(id))
   throw Error(
     "install.mjs id source-dir matching.wasm [--events] [--physics] [support.c ...]",
@@ -30,7 +33,7 @@ if (!wasm.subarray(0, 8).equals(Buffer.from([0, 97, 115, 109, 1, 0, 0, 0])))
 const root = resolve(
   args.find((arg) => arg.startsWith("--out="))?.slice(6) ?? "target/desktop",
 );
-for (const dir of ["native", "programs"])
+for (const dir of receiptOnly ? ["native"] : ["native", "programs"])
   mkdirSync(join(root, dir), { recursive: true, mode: 0o700 });
 const tmp = mkdtempSync(join(root, ".install-"));
 try {
@@ -144,7 +147,7 @@ try {
   }
   renameSync(lib, join(root, "native", library + "." + ext));
   publish("native/" + sha(wasm) + ".kv3", receipt);
-  publish("programs/" + id + ".wasm", wasm);
+  if (!receiptOnly) publish("programs/" + id + ".wasm", wasm);
   console.log(id, sha(wasm), library);
 } finally {
   rmSync(tmp, { recursive: true, force: true });

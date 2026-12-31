@@ -2,6 +2,7 @@
 // Other carts enter through the computer's receipt-checked program catalog.
 package main
 
+import _ "direct:registry"
 import "core:fmt"
 import "core:crypto"
 import "core:encoding/hex"
@@ -19,6 +20,7 @@ import "../computer"
 import "../../../server/game"
 import world "../../../server/documents"
 import d "../odin/device"
+import ql "../../../shared/quality"
 import "../odin/platform"
 import "../odin/player"
 import "../odin/linked"
@@ -29,6 +31,7 @@ DIR :: #config(PLAYER_AOT,"../../../target/migration/wasm/aot") + "/"
 SFML :: #config(PLAYER_SFML,false)
 
 Options :: struct {
+    quality: ql.Quality,
 	text: map[u64]w.Text,
 	captures: [dynamic]struct{tick:u64, file:string},
     scripted: [dynamic]struct{tick:u64,event:w.Event},
@@ -131,6 +134,14 @@ parse :: proc(args: []string, serve: bool) -> (o: Options, ok: bool) {
 			n, valid := strconv.parse_uint(value,10)
 			if !valid { return }
 			o.warmup = u64(n)
+		case "--quality":
+            switch value {
+            case "high": o.quality=.High
+            case "medium": o.quality=.Medium
+            case "low": o.quality=.Low
+            case "auto": o.quality=.Auto
+            case: return
+            }
 		case "--resolution":
 			at := strings.index(value,"x")
 			if at < 1 { return }
@@ -228,7 +239,10 @@ run :: proc(o: Options) -> string {
 	if os.exists(fmt.tprintf("%s/../release.kv3",exe)) && !os.exists(fmt.tprintf("%s/play/game.pack",resources)) {
 		resources = fmt.tprintf("%s/..",exe)
 	}
-	folder := fmt.aprintf("%s/play",resources)
+	when ODIN_OS == .Darwin {
+        if strings.has_suffix(exe,"/Contents/MacOS") { resources=fmt.tprintf("%s/World",resources) }
+    }
+    folder := fmt.aprintf("%s/play",resources)
 	defer delete(folder)
 	path := fmt.aprintf("%s/game.pack",folder)
 	defer delete(path)
@@ -366,7 +380,19 @@ run :: proc(o: Options) -> string {
 	app.guest = &guest
 	phase(start,"world")
     if !o.serve && !player.open(app,&guest,window) { return "GPU open" }
+    if !o.serve && o.cart=="" {
+        app.host.screen.gpu.quality.enabled=true
+        app.host.screen.gpu.quality.menu.mode=o.quality
+    }
 	phase(start,"device")
+    if o.profile && !o.serve {
+        switch os.get_env("COMPUTER_CANVAS_PROFILE",context.temp_allocator) {
+        case "full": app.host.screen.gpu.canvas_mode=.Full
+        case "reuse": app.host.screen.gpu.canvas_mode=.Reuse
+        case "", "tiled": app.host.screen.gpu.canvas_mode=.Tiled
+        case: return "unknown canvas profile"
+        }
+    }
 	trace: ^os.File
     if o.trace != "" {
         file,err := os.open(o.trace,{.Write,.Create,.Excl},{.Read_User,.Write_User})
@@ -388,7 +414,7 @@ run :: proc(o: Options) -> string {
 	defer if d.trace_boot && pack.file != nil {
 		fmt.println("pack_total",pack.reads,"pages",pack.bytes,"bytes of",pack.media.length)
 	}
-    if o.serve { return game.serve(&guest,&variable,seed,o.marker,image.expected,folder,o.seats,o.limit,world.seat_note,&world.workspace.receipts,o.pane,world.pin_preview(),world.workspace.name,world.workspace.project_id) }
+    if o.serve { return game.serve(&guest,&variable,seed,o.marker,image.expected,folder,o.seats,o.limit,world.seat_note,&world.workspace.receipts,o.pane,world.pin_preview(),world.workspace.name) }
     fmt.println("boot","native" if guest.linked.init != nil else "wasm-aot",path if o.cart == "" else o.cart,o.room,adapter.name,adapter.backend,time.tick_since(start))
 	if window!=nil && o.join!="" {
         window.user=app
@@ -462,6 +488,7 @@ run :: proc(o: Options) -> string {
 			if o.gpu_profile { p.begin_profile(app.host) }
 			app.profiling = o.profile
 			measuring = true
+            app.host.screen.gpu.canvas_stats={}
 			last_submit = time.tick_now()
 		}
 		if app.profiling { app.tick_time,app.poll_time,app.submit_time = 0,0,0 }
@@ -506,7 +533,17 @@ run :: proc(o: Options) -> string {
 		fmt.println("drain_us",i64(time.tick_since(last_submit)/time.Microsecond))
 		fmt.println("submit_intervals_us",intervals[:])
 	}
-	if o.profile { fmt.println("tick_poll_submit_ns",steps[:]) }
+	if o.profile {
+        fmt.println("tick_poll_submit_ns",steps[:])
+        stats:=app.host.screen.gpu.canvas_stats
+        q:=&app.host.screen.gpu.quality
+        fmt.println("quality",q.menu.mode,"3d_frames",q.frames,"step",q.control.step,"changes",q.control.changes,
+                    "samples",q.samples,"last_ms",q.last_ms,"unavailable",q.unavailable)
+        fmt.println("canvas",app.host.screen.gpu.canvas_mode,"offered",stats.offered,"uploaded",stats.uploaded,
+                    "writes",stats.writes,"uniforms",stats.uniforms,"full",stats.full,"partial",stats.partial,
+                    "skipped",stats.skipped,"tiles",stats.tiles,"painted",stats.painted)
+        player.report_traffic(app)
+    }
 	if o.gpu_profile {
 		profile := app.host.screen.gpu.profile
 		if profile==nil { return "no measured GPU frames" }
@@ -560,9 +597,25 @@ run :: proc(o: Options) -> string {
 
 main :: proc() {
 	args := os.args[1:]
-	if len(args)>0 {
+    when ODIN_OS == .Darwin {
+        if len(args)==0 {
+            dir,_:=os.get_executable_directory(context.temp_allocator)
+            if strings.has_suffix(dir,"/Contents/MacOS") { computer.start();return }
+        }
+    }
+    if len(args)>0 {
 		switch args[0] {
-		case "workbench":
+		case "--help","help":
+            fmt.println("computerjack desktop [--boot FILE] [--headless TICKS]   Open Stitch or a cartridge")
+            fmt.println("computerjack open PROGRAM [FILE]                       Open a program in Stitch")
+            fmt.println("computerjack play [--map NAME | --join FILE]           Enter World")
+            fmt.println("computerjack serve [--map NAME] [--players COUNT]      Host a private room")
+            return
+        case "desktop":
+            os.args=os.args[1:]
+            computer.start()
+            return
+        case "workbench":
             if len(args)==1 || (len(args)==3 && args[1]=="--map") {
                 room:=args[2] if len(args)==3 else ""
                 if why:=run({serve=true,pane=true,seats=1,room=room,size={1280,800}}); why!="" { fmt.eprintln(why); os.exit(1) }
@@ -590,7 +643,7 @@ main :: proc() {
 	defer delete(o.captures)
     defer delete(o.scripted)
 	if !ok {
-		fmt.eprintln("player [serve | play --join FILE] [--map NAME] [--exec COMMAND] [--options KV3] [--cart NAME] [--display PACK] [--fail-child] [--resolution WxH] [--headless --quit-after TICKS [--capture-bgra FILE] [--capture-at TICK=FILE] [--replay FILE] [--text-at TICK=TEXT]] [--keys HEX]")
+		fmt.eprintln("computerjack [serve | play --join FILE] [--map NAME] [--exec COMMAND] [--options KV3] [--cart NAME] [--display PACK] [--fail-child] [--resolution WxH] [--quality auto|low|medium|high] [--headless --quit-after TICKS [--capture-bgra FILE] [--capture-at TICK=FILE] [--replay FILE] [--text-at TICK=TEXT]] [--keys HEX]")
 		os.exit(2)
 	}
 	if why := run(o); why != "" { fmt.eprintln(why); os.exit(1) }

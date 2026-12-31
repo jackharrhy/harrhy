@@ -47,3 +47,28 @@ bc1 :: proc(src,dst: []byte, width,height: int) -> bool {
 	}
 	return true
 }
+
+// Encode the linear-light filtered levels, largest first. The last two
+// levels still occupy one physical block each, with their edges extended.
+bc1_chain :: proc(sheet: []byte, side: int) -> []byte {
+	if mip_rows(side)==0 { return nil }
+	size:=0
+	for n:=side; n>0; n/=2 { size+=max(n,4)*max(n,4)/2 }
+	out:=make([]byte,size)
+	scratch:=make([]byte,4*side*side)
+	defer delete(scratch)
+	at:=0
+	for n:=side; n>0; n/=2 {
+		w:=max(n,4)
+		if !copy_level(sheet,side,1,0,n,scratch[:4*n*n]) { delete(out); return nil }
+		if n<4 {
+			for j:=15; j>=0; j-=1 {
+				k:=min(n-1,j/4)*n+min(n-1,j%4)
+				copy(scratch[j*4:][:4],scratch[k*4:][:4])
+			}
+		}
+		if !bc1(scratch[:4*w*w],out[at:][:w*w/2],w,w) { delete(out); return nil }
+		at+=w*w/2
+	}
+	return out
+}

@@ -1,6 +1,6 @@
 """Cook The Base Mesh CC0 exports. Run with the directory containing the original ZIPs."""
 from hashlib import sha256
-from math import hypot
+from math import hypot, cos, sin, pi
 from pathlib import Path
 from struct import pack
 from sys import argv
@@ -133,3 +133,137 @@ prop("storage_shelving_01", "36a46ff6ee494ada4a8eacd466cfb1ab9a0b2c8ee29a7e755c2
 prop("storage_box_01", "56fed8598e836e6e1082037557cfe96ec85ace77a00efe89727c2bb4c64ebf08", "aged_ivory", ink=[1])
 prop("storage_box_01", "56fed8598e836e6e1082037557cfe96ec85ace77a00efe89727c2bb4c64ebf08", "signal_enamel", output="parts_bin", ink=[1])
 prop("safety_helmet", "506550540d20bdbe26aa5482da11eaa93a7a875199a09ae7669ee8885061ad25", "safety_abs")
+
+
+# The installation is built in metres. Camera and projector origins coincide
+# with their optical pupils. Keep the mesh behind the near plane.
+
+def panel(mat, center, size, radius=0.01):
+    """Extrude a rounded rectangle along local Z with a mitred lip."""
+    x, y, z = center
+    a, b, d = (v/2 for v in size)
+    r = min(radius, a, b)
+    lip = min(d/2, r/2, .008)
+    rings = []
+    for inset, height in [(lip,-d), (0,-d+lip), (0,d-lip), (lip,d)]:
+        ring = []
+        for k,(sx,sy) in enumerate([(1,1),(-1,1),(-1,-1),(1,-1)]):
+            for i in range(4):
+                t = (k + i/3)*pi/2
+                ring.append((x+sx*(a-r)+(r-inset)*cos(t), y+sy*(b-r)+(r-inset)*sin(t), z+height))
+        rings.append(ring)
+    return loft(mat, rings)
+
+
+def barrel(mat, x, y, *profile):
+    return loft(mat, [[(x+r*cos(i*pi/12), y+r*sin(i*pi/12), z)
+                       for i in range(24)] for z,r in profile])
+
+
+def loft(mat, rings):
+    polys = [rings[0][::-1], rings[-1]]
+    for u,v in zip(rings,rings[1:]):
+        for i in range(len(u)):
+            polys.append([u[i-1],u[i],v[i],v[i-1]])
+    faces = []
+    for poly in polys:
+        a,b,c = poly[:3]
+        u = [n-m for n,m in zip(b,a)]
+        v = [n-m for n,m in zip(c,a)]
+        normal = tuple(u[i-2]*v[i-1]-u[i-1]*v[i-2] for i in range(3))
+        if hypot(*normal) > 1e-12:
+            faces.append([(p,normal) for p in poly])
+    return mat,faces,(1,1,1),(0,0,0)
+
+
+vent = islands("vent_01", "bbca231f6576abcbafef88747aa712b62bcafc52addc25599152716ffcdb652f")
+dial, = islands("knurled_knob_dial", "de0828708fa271091f2c05dd7e8687b8ba32ef8086d9572f25762e2be516b186")
+pc = islands("retro_computer", "fd8d9ef8cbb3fa1b1f4862970ea8e55ba0007d8efde1bd57b7eef52a8f769079")
+
+
+def rotate_part(part, transform):
+    return [[(transform(*p),transform(*n)) for p,n in face] for face in part]
+
+
+def grille(parts, pos, scale, side=0):
+    # Rotate the stock louvres onto either side of the projector.
+    for i,part in enumerate(vent):
+        if side:
+            part = rotate_part(part, lambda x,y,z: (side*z,y,-side*x))
+        parts.append(("gunmetal" if i==3 else "ink",part,scale,pos))
+
+
+def build_rack():
+    # A floor rack with a removable CPU, blanking plates and a recessed I/O bay.
+    parts = [
+        panel("enamel",(0,.925,-.037),(1.40,1.80,.78),.06),
+        panel("gunmetal",(0,.92,.357),(1.32,1.69,.022),.03),
+        panel("ink",(0,.064,0),(1.28,.128,.74),.024),
+        panel("cabinet_steel",(0,1.39,.398),(1.30,.36,.05)),
+        panel("aged_ivory",(0,.88,.388),(1.29,.60,.04),.02),
+        panel("ink",(0,.88,.412),(1.23,.545,.012)),
+        panel("cabinet_steel",(0,.345,.39),(1.29,.40,.042)),
+    ]
+    for i,part in enumerate(pc):
+        mat = "aged_ivory" if i in (1,9,13,14) else "jade" if i in (4,5) else "ink"
+        parts.append((mat,part,(2.54,2.37,1.45),(0,.706,.057)))
+    for x in (-.315,.315):
+        grille(parts,(x,.35,.419),(1.26,1.08,1))
+    for x in (-.664,.664):
+        parts.append(panel("powder_coat",(x,.964,.395),(.052,1.66,.08)))
+        for y in (.20,.58,1.17,1.58,1.72):
+            parts.append(barrel("gunmetal",x,y,(.434,.013),(.441,.013),(.445,.008)))
+    for i in range(4):
+        x = (i-1.5)*.34
+        parts += [
+            panel("ink",(x,1.39,.428),(.269,.308,.026)),
+            barrel("gunmetal",x,1.39,(.44,.094),(.462,.094),(.468,.081)),
+            barrel("ink",x,1.39,(.468,.063),(.469,.063)),
+            panel("aged_ivory",(x,1.509,.443),(.16,.035,.01)),
+        ]
+        # Index marks on the ceramic legends, visible from the side.
+        for k in range(i+1):
+            parts.append(panel("ink",(x+(k-i/2)*.024,1.509,.449),(.012,.021,.004),.002))
+    parts += [panel("aged_ivory",(0,1.67,.397),(1.29,.177,.07)),
+              panel("gunmetal",(-.36,1.67,.439),(.45,.103,.018)),
+              panel("ochre",(-.49,1.67,.451),(.13,.047,.008))]
+    knob = rotate_part(dial,lambda x,y,z:(x,-z,y))
+    for x in (.375,.535):
+        parts.append(("gunmetal",knob,(5,5,5),(x,1.67,.43)))
+    cook("stitch_rack",parts)
+
+
+def build_optic(projector):
+    # Asymmetric lamp bay on the throw. The lens stays on the Z axis.
+    w,h,d = (.78,.31,.64) if projector else (.305,.235,.365)
+    x = .157 if projector else 0
+    r = .117 if projector else .088
+    front = -.137
+    back = front-d
+    parts = [
+        panel("aged_ivory",(x,0,front-d/2),(w,h,d),.046),
+        panel("gunmetal",(x,0,front),(w-.023,h-.023,.036),.035),
+        panel("enamel",(x,0,back),(w-.02,h-.02,.032),.028),
+        barrel("ink",0,0,(-.127,r),(-.095,r),(-.086,r*.89),(-.02,r*.89)),
+        barrel("gunmetal",0,0,(-.028,r*.96),(-.009,r*.96),(-.002,r*.89)),
+        barrel("ink",0,0,(-.002,r*.78),(0,r*.78)),
+    ]
+    for side in (-1,1):
+        grille(parts,(x+side*w/2,0,front-d*.58),(.7,h*2.05,d*1.28),side)
+        parts.append(panel("gunmetal",(x,0,back+d*.20),(w+.012,h+.012,.016),.044))
+    for j in range(4):
+        z = -.082+j*.013
+        parts.append(barrel("gunmetal",0,0,(z,r*.94),(z+.005,r*.94)))
+    if projector:
+        grille(parts,(.322,0,-.11),(.78,.72,1))
+        for j in range(10):
+            parts.append(panel("ink",(.33,-.156,back+.12+j*.037),(.262,.007,.018),.002))
+    else:
+        parts.append(panel("enamel",(0,h*.49,-.188),(w+.033,.033,.342)))
+        parts.append(panel("ochre",(0,h*.49,-.016),(w*.67,.014,.006),.003))
+    cook("ceiling_projector" if projector else "room_camera", parts)
+
+
+build_rack()
+build_optic(False)
+build_optic(True)

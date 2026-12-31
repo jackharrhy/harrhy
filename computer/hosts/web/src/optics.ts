@@ -209,6 +209,7 @@ export async function createOptics(
       encoder: GPUCommandEncoder,
       target: GPUTextureView,
       root: Bytes,
+      timing?: GPUQuerySet,
     ) {
       if (colorResolveGroup)
         draw(encoder, view, resolveColor, colorResolveGroup);
@@ -251,15 +252,23 @@ export async function createOptics(
         pass.end();
       }
       if (previousDepth) draw(encoder, reducedView!, reduceDepth, reduceGroup!);
-      draw(encoder, target, pipeline, output);
+      draw(encoder, target, pipeline, output, timing);
     }
     function draw(
       encoder: GPUCommandEncoder,
       target: GPUTextureView,
       program: GPURenderPipeline,
       inputs: GPUBindGroup,
+      timing?: GPUQuerySet,
     ) {
       const pass = encoder.beginRenderPass({
+        timestampWrites: timing
+          ? {
+              querySet: timing,
+              beginningOfPassWriteIndex: 2,
+              endOfPassWriteIndex: 3,
+            }
+          : undefined,
         colorAttachments: [
           {
             view: target,

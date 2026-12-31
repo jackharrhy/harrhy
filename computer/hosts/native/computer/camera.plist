@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
 <dict>
-    <key>CFBundleIdentifier</key><string>computer.harrhy.stitch</string>
-    <key>CFBundleName</key><string>Stitch</string>
+    <key>CFBundleIdentifier</key><string>xyz.harrhy.computerjack</string>
+    <key>CFBundleName</key><string>ComputerJack</string>
+    <key>CFBundleExecutable</key><string>ComputerJack</string>
+    <key>CFBundleIconFile</key><string>ComputerJack.icns</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>NSHighResolutionCapable</key><true/>
     <key>NSCameraUsageDescription</key>
     <string>Send video to the Camera cart and connected image cables until you switch it off.</string>
 </dict>

@@ -10,7 +10,7 @@ Programs :: struct {
     layout: w.PipelineLayout,
     meshes: [2*g.MESH_VARIANTS]w.RenderPipeline,
     nearest_depth, resolve_color: w.RenderPipeline,
-    slug, blit, indexed, project, resolve, reduce_depth, resolve_depth: w.RenderPipeline,
+    tiles, tile_slug, tile_blit, slug, blit, indexed, project, resolve, reduce_depth, resolve_depth: w.RenderPipeline,
     meter, adapt, copy_rows, reduce: w.ComputePipeline,
 }
 
@@ -18,7 +18,7 @@ destroy :: proc(p: ^Programs) {
     for pipe in p.meshes { if pipe != nil { w.RenderPipelineRelease(pipe) } }
     if p.nearest_depth != nil { w.RenderPipelineRelease(p.nearest_depth) }
     if p.resolve_color != nil { w.RenderPipelineRelease(p.resolve_color) }
-    for pipe in ([]w.RenderPipeline{p.slug,p.blit,p.indexed,p.project,p.resolve,p.reduce_depth,p.resolve_depth}) {
+    for pipe in ([]w.RenderPipeline{p.tiles,p.tile_slug,p.tile_blit,p.slug,p.blit,p.indexed,p.project,p.resolve,p.reduce_depth,p.resolve_depth}) {
         if pipe != nil { w.RenderPipelineRelease(pipe) }
     }
     for pipe in ([]w.ComputePipeline{p.meter,p.adapt,p.copy_rows,p.reduce}) {
@@ -30,13 +30,16 @@ destroy :: proc(p: ^Programs) {
 }
 
 // Builtins belong to a single device. All creation runs on its submit thread.
-Builtin :: enum { Mesh, Slug, Blit, Indexed, Project, Nearest, Resolve_Color, Resolve, Depth, Reduce_Depth, Meter, Adapt, Rows, Mip, Clip }
+Builtin :: enum { Tiles, Tile_Slug, Tile_Blit, Mesh, Slug, Blit, Indexed, Project, Nearest, Resolve_Color, Resolve, Depth, Reduce_Depth, Meter, Adapt, Rows, Mip, Clip }
 
 require :: proc(d: ^Device, p: ^Programs, kind: Builtin, index := 0) -> bool {
     render: ^w.RenderPipeline
     kernel: ^w.ComputePipeline
     switch kind {
     case .Mesh: render=&p.meshes[index]
+    case .Tiles: render=&p.tiles
+    case .Tile_Slug: render=&p.tile_slug
+    case .Tile_Blit: render=&p.tile_blit
     case .Slug: render=&p.slug
     case .Blit: render=&p.blit
     case .Indexed: render=&p.indexed
@@ -78,6 +81,23 @@ build_builtin :: proc(d: ^Device,p: ^Programs,kind: Builtin,index: int,render: ^
     case .Mesh:
         spec=b.meshes[index%g.MESH_VARIANTS]
         if index>=g.MESH_VARIANTS { samples=4 }
+    case .Tiles:
+        module:=shader(d,#load("../../../../core/shaders/gen/tiles.wgsl",string))
+        if module==nil { return false }
+        defer w.ShaderModuleRelease(module)
+        modules:Modules; modules[.Surfaces]=module
+        spec={vertex="tileVS",fragment="tileFS",color={write_mask=15},strip=true,
+              compare=u8(w.CompareFunction.Always),write_depth=true}
+        render^=raster(d,&modules,spec)
+        return render^!=nil
+    case .Tile_Slug:
+        spec=b.slug
+        spec.compare=u8(w.CompareFunction.Equal)
+    case .Tile_Blit:
+        if p.layout==nil { p.layout=surface_layout(d) }
+        if p.layout==nil { return false }
+        spec,layout=b.blit,p.layout
+        spec.compare=u8(w.CompareFunction.Equal)
     case .Slug: spec=b.slug
     case .Blit:
         if p.layout==nil { p.layout=surface_layout(d) }

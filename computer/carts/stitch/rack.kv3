@@ -2,10 +2,10 @@
 {
     title = "Rack"
     nodes = [
-        { app = "sweep"        x = 0    y = 132 w = 312 h = 386 }
-        { app = "delay"        x = 408  y = 201 w = 308 h = 248 }
-        { app = "oscilloscope" x = 812  y = 154 w = 338 h = 342 }
-        { app = "speakers"     x = 1246 y = 201 w = 192 h = 248 }
+        { id = 0 app = "sweep"        x = 0    y = 132 w = 312 h = 386 }
+        { id = 1 app = "delay"        x = 408  y = 201 w = 308 h = 248 }
+        { id = 2 app = "oscilloscope" x = 812  y = 154 w = 338 h = 342 }
+        { id = 3 app = "speakers"     x = 1246 y = 201 w = 192 h = 248 }
     ]
     links = [
         { from = 0 to = 1 input = "in" }

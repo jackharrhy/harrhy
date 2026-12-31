@@ -41,12 +41,14 @@ remove :: proc(t: ^Textures, id: u32) {
 }
 
 @(private)
-replace :: proc(t: ^Textures, d: ^Device, id: u32, size: [2]u32, format: w.TextureFormat, levels: u32 = 1) -> bool {
+replace :: proc(t: ^Textures, d: ^Device, id: u32, size: [2]u32, format: w.TextureFormat, levels: u32 = 1, layers: u32 = 0) -> bool {
     if format==.Undefined { return false }
     usage := w.TextureUsageFlags{.TextureBinding,.CopyDst,.CopySrc}
     if format < .BC1RGBAUnorm { usage += {.RenderAttachment} }
     if format==.RGBA8Unorm || format==.RGBA16Float || format==.RGBA32Float { usage += {.StorageBinding} }
-    img := image(d,size,format,usage,levels=levels)
+    slice: g.Slice
+    if layers != 0 { slice = {kind=1, layers=layers} }
+    img := image(d,size,format,usage,levels=levels,slice=slice)
     if img.view == nil { return false }
     remove(t,id)
     t.images[id] = img
@@ -133,7 +135,7 @@ stage_textures :: proc(t: ^Textures, d: ^Device, p: ^Programs, enc: w.CommandEnc
     }
     for &req in s.images {
         cache.forget(&t.pages,req.id)
-        if !replace(t,d,req.id,req.size,texture_format(req.format)) { return false }
+        if !replace(t,d,req.id,req.size,texture_format(req.format),req.levels,req.layers) { return false }
     }
     plan := cache.plan(&t.pages,s.needed)
     completed := 0

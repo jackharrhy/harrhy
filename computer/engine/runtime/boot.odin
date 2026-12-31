@@ -57,6 +57,7 @@ start :: proc(h: fe.Host, callbacks: Hooks) -> fe.Error {
     if err != .None { return err }
     if grant := configure_device(&caps); grant != .None { return grant }
 
+    assets.idle_bytes = u64(caps.max_live_asset_bytes)/8
     scene_storage_limit = caps.max_live_asset_bytes
     if profile, enabled := fe.gpu_profile(h); enabled == .None {
         // Group 0 binds mesh inputs and geometry. Group 1 holds scene lighting.

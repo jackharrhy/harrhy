@@ -177,6 +177,13 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
     defer if replication.switch_view != nil { replication.switch_view() }
     screen := workspace_screen(v.actors)
     if !bind_workspace_rig(screen) {return .Overflow}
+    // A live scene can supply current, camera-independent instances even
+    // when a focused desktop replaces the entire first-person view.
+    if workspace_rig.prepare!=nil {
+        optics_count=0
+        if !workspace_rig.prepare(r,screen) {return .Overflow}
+        optics_ready=true
+    }
     prior_panel,prior_width,prior_height,prior_focus:=session.panel,session.panel_w,session.panel_h,session.using_screen
     defer { session.panel,session.panel_w,session.panel_h,session.using_screen=prior_panel,prior_width,prior_height,prior_focus }
     if screen!=nil && workspace.focus==screen.id {
@@ -249,8 +256,8 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
         if !publish_scene_lights(r, &cam, session.width/max(session.height,1)) { return .Overflow }
         prepare_gpu_cull(r, v, &cam, session.width/max(session.height,1)) or_return
     }
-    optics_count = 0
-    recording := optics_recording && !session.using_screen
+    if workspace_rig.prepare==nil {optics_count=0}
+    recording := optics_recording && !session.using_screen && workspace_rig.prepare==nil
     optics_recording = false
     if !submit_view(r,&cam,fraction) || !draw_room(r,v,&cam,upload[:]) { return .Overflow }
     pick_camera,pick_aspect=cam,session.width/session.height
@@ -261,7 +268,7 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
     optics_recording = recording
     if !session.using_screen && !hooks.draw(r,&cam,overlay) { return .Overflow }
     optics_recording = false
-    if !optics_save() { return .Overflow }
+    if workspace_rig.prepare==nil && !optics_save() { return .Overflow }
     if !session.using_screen && !optics_projector_pass(r, v) { return .Overflow }
     if in_document() && (session.editing || picker.id!=0) && !drawer.open && studio_draw(r) != 0 { return .Overflow }
     if (picker.id!=0 || (brush_tool.mode!=0 && !drawer.open && !session.editing)) && finish_overlay!=nil { finish_overlay(h,r) or_return }

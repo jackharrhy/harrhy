@@ -35,7 +35,7 @@ resources :: proc() -> string {
     dir, err := os.get_executable_directory(context.temp_allocator)
     if err!=nil { return "" }
     when ODIN_OS == .Darwin {
-        if strings.has_suffix(dir,"/Contents/Helpers") {
+        if strings.has_suffix(dir,"/Contents/MacOS") || strings.has_suffix(dir,"/Contents/Helpers") {
             dir,_ = os.join_path({dir,"..","Resources"},context.temp_allocator)
         }
     }
@@ -65,30 +65,46 @@ select_program :: proc(name, path, mode: string) -> (program: Program, why: stri
             }
         }
     }
-    authorize(&program,dir,mode)
+    required:=""
+    if !strings.has_suffix(name,".wasm") {required=name}
+    if why:=authorize(&program,dir,mode,required);why!=""{delete(raw);return {},why}
     return program,""
 }
 
-authorize :: proc(program:^Program,dir,mode:string,required_id:="") {
-    if dir=="" { return }
+// Native requirements are host policy. A loose Wasm file cannot declare trust.
+builtin :: proc(id:string)->bool {
+    if id=="stitch" {return true}
+    for item in strings.fields(#load("../../../../carts/catalog.txt",string),context.temp_allocator) {
+        if item==id {return true}
+    }
+    return false
+}
+
+authorize :: proc(program:^Program,dir,mode,required_id:string) -> string {
+    required := mode!="wasm" && builtin(required_id)
+    if dir=="" { return "cannot locate native resources" }
     key := string(hex.encode(program.digest[:],context.temp_allocator))
     receipt,_ := os.join_path({dir,"native",fmt.tprintf("%s.kv3",key)},context.temp_allocator)
     data, missing := os.read_entire_file(receipt,context.temp_allocator)
-    if missing!=nil { return }
+    if missing!=nil {
+        if !required && missing==.Not_Exist {return ""}
+        return fmt.aprintf("native cart %s: missing or unreadable receipt for %s",required_id,key)
+    }
     doc, parse_err := kv.parse(string(data))
-    if parse_err.line!=0 { return }
+    if parse_err.line!=0 { return fmt.aprintf("native cart %s: invalid receipt",required_id) }
     defer delete(doc)
     id := kv.text(doc,0,"id")
-    if !valid_id(id) || required_id!="" && id!=required_id { return }
+    if !valid_id(id) || required_id!="" && id!=required_id {
+        return fmt.aprintf("native cart %s: receipt identity mismatch",required_id)
+    }
     program.approved=true
     program.events = kv.text(doc,0,"events")=="1"
-    if mode=="wasm" { return }
-    hash := kv.text(doc,0,"library")
-    if bind_library(program,dir,hash) {
-        program.id = strings.clone(id)
-    } else {
-        fmt.eprintln("native library rejected, using Wasm")
+    if mode=="wasm" { return "" }
+    if !bind_library(program,dir,kv.text(doc,0,"library")) {
+        return fmt.aprintf("native cart %s: library or ABI rejected",id)
     }
+    program.id = strings.clone(id)
+    return ""
 }
 
 // Library globals belong to one running cart. On the desktop control

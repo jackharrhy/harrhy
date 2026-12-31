@@ -22,7 +22,7 @@ mailbox :: proc() -> string {
     if problem!=nil { return "" }
     hash:=a.digest(transmute([]byte)exe)
     key:=string(hex.encode(hash[:],context.temp_allocator))
-    dir,e:=os.join_path({root,"computer","windows",key},context.allocator)
+    dir,e:=os.join_path({root,"computerjack","windows",key},context.allocator)
     if e!=nil { return "" }
     if why:=os.make_directory_all(dir,{.Read_User,.Write_User,.Execute_User}); why!=nil && why!=.Exist {
         delete(dir)

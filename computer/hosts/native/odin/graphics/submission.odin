@@ -2,7 +2,7 @@ package graphics
 
 // A submission owns the data used after the validator resumes. The public
 // slices are immutable. Publish them only after the last append can move them.
-Image_Request :: struct { id: u32, size: [2]u32, format: u32 }
+Image_Request :: struct { id: u32, size: [2]u32, format, levels, layers: u32 }
 Buffer_Write :: struct { id, capacity, offset: u32, data: []byte }
 Row_Write :: struct { id: u32, size: [2]u32, first: u32, data: []byte }
 Surface_Create :: struct { handle: u32, size: [2]u32 }
@@ -170,7 +170,7 @@ record :: proc(r: ^Recording, s: ^Submission, o: ^Output, tx: []byte) -> string 
     case .Query:
         s.query = {o.size.x,o.size.y,o.origin.x,o.origin.y,true}
     case .Image:
-        if append(&r.images,Image_Request{id,o.size,res}) != 1 { return NO_MEMORY }
+        if append(&r.images,Image_Request{id,o.size,res,o.origin.x,o.origin.y}) != 1 { return NO_MEMORY }
     case .Create:
         if append(&r.surface_creates,Surface_Create{id,o.size}) != 1 { return NO_MEMORY }
     case .Surface:

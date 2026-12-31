@@ -2,8 +2,18 @@ package physics
 
 Vec :: [3]f32
 
+Closest :: struct {
+    a: Vec,
+    t: f32,
+    b: Vec,
+    u: f32,
+}
+#assert(size_of(Closest)==32)
+
 foreign import solver "footbag.o"
 foreign solver {
+    fb_link_triangle :: proc "c" (a,b:^Vec, radius:f32, triangle:^[3]Vec, contacts:^[2][4]f32) -> i32 ---
+    fb_segment_distance :: proc "c" (a,b,c,d:^Vec, result:^Closest) ---
     fb_rigid_open :: proc "c" (heap: rawptr, bytes: u32) ---
     fb_rigid_close :: proc "c" () ---
     fb_rigid_ground :: proc "c" (points: [^]Vec, n: i32) ---

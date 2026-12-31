@@ -131,7 +131,6 @@ Frame :: struct {
 	active, implicit, has_pass: bool,
 }
 
-@(private)
 tag :: proc(op: u32) -> string {
 	#partial switch Opcode(op) {
 	case .Rgba: return "TEX_RGBA8"

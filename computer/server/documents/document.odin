@@ -63,7 +63,12 @@ open_workspace :: proc(s:^w.Session,exe:string,headless:bool,viewer:^game.Client
     if issue != "" { fmt.eprintln(issue); return }
     workspace.project_id = project_info.id
     shared := os.get_env("COMPUTER_ENGINE_DIR",context.allocator)
-    if shared == "" { shared = "engine" }
+    if shared == "" {
+        shared="engine"
+        when ODIN_OS==.Darwin {
+            if strings.has_suffix(exe,"/Contents/MacOS") {shared=fmt.tprintf("%s/../Resources/World/engine",exe)}
+        }
+    }
     assets,err:=author.open_project(root,author.game_profile().package_limits.sheets.side,shared)
     if err!="" { fmt.eprintln(err); return }
     workspace.assets=assets

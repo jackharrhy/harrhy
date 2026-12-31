@@ -18,6 +18,7 @@ import {
   type Table,
 } from "./programs.ts";
 import type { Queries } from "./queries.ts";
+import type { ViewerQuality } from "./quality.ts";
 
 export interface Rect {
   x: number;
@@ -26,6 +27,7 @@ export interface Rect {
   h: number;
 }
 interface Screen {
+  quality?: ViewerQuality;
   ctx: GPUCanvasContext;
   fitImage(w: number, h: number): Rect;
   presentRaw(w: number, h: number, paint: (r: Rect) => void): void;
@@ -459,12 +461,13 @@ export async function gpuDisplay(
     const edge = device.limits.maxTextureDimension2D;
     if (w > edge || h > edge)
       throw new RangeError(`image ${w}x${h} exceeds device edge ${edge}`);
-    const srgb = format === "rgba8unorm";
+    const srgb = format === "rgba8unorm" || format === "bgra8unorm";
+    const linear = (format + "-srgb") as GPUTextureFormat;
     const tex = device.createTexture({
       size: [w, h],
       mipLevelCount,
       format,
-      viewFormats: srgb ? ["rgba8unorm-srgb"] : [],
+      viewFormats: srgb ? [linear] : [],
       usage: imageUsage(format),
     });
     const bind = (resource: GPUTextureView) =>
@@ -477,7 +480,7 @@ export async function gpuDisplay(
     const bgLinear = srgb
       ? bind(
           tex.createView({
-            format: "rgba8unorm-srgb",
+            format: linear,
             usage: GPUTextureUsage.TEXTURE_BINDING,
           }),
         )
@@ -1165,6 +1168,7 @@ export async function gpuDisplay(
       clearRgba8: number | undefined,
       benchHandles: Handles | undefined,
       queries: Queries,
+      timing?: GPUQuerySet,
     ) {
       const samples = (frame.meshDraws?.[0]?.flags ?? 0) & 64 ? 4 : 1;
       const attachment = frame.meshDraws?.[0]?.view?.state;
@@ -1212,7 +1216,15 @@ export async function gpuDisplay(
         eye ? "rgba16float" : format,
         depthFormat,
         {
-          timestampWrites: draws.length ? queries?.timestamps() : undefined,
+          timestampWrites: timing
+            ? {
+                querySet: timing,
+                beginningOfPassWriteIndex: 0,
+                endOfPassWriteIndex: 1,
+              }
+            : draws.length
+              ? queries?.timestamps()
+              : undefined,
           occlusionQuerySet: queries?.visibility,
           colorAttachments: [
             {
@@ -1241,7 +1253,8 @@ export async function gpuDisplay(
         frame,
         benchHandles,
       );
-      if (eye && frame.gpuWork) eye.finish(encoder, targetView, frame.gpuWork);
+      if (eye && frame.gpuWork)
+        eye.finish(encoder, targetView, frame.gpuWork, timing);
     }
 
     function encodeMeshes(
@@ -1769,6 +1782,52 @@ export async function gpuDisplay(
     device.queue.submit([encoder.finish()]);
   }
 
+  type Plane2D = ReturnType<typeof makeRgbaPlane>;
+  let scaled: Plane2D | undefined, panel: Plane2D | undefined;
+  let revision = 0;
+
+  function place(
+    encoder: GPUCommandEncoder,
+    view: GPUTextureView,
+    src: Plane2D,
+    slot: number,
+    linear: boolean,
+    x = 0,
+    y = 0,
+    w = 1,
+    h = 1,
+  ) {
+    const u = 0.5 / src.w,
+      v = 0.5 / src.h;
+    writeBlitUniform(
+      slot,
+      2 * x - 1,
+      1 - 2 * y,
+      2 * (x + w) - 1,
+      1 - 2 * (y + h),
+      0,
+      0,
+      1,
+      1,
+      u,
+      v,
+      1 - u,
+      1 - v,
+      Number(linear),
+    );
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [
+        { view, loadOp: linear ? "clear" : "load", storeOp: "store" },
+      ],
+    });
+    pass.setPipeline(rgbaPipeline);
+    pass.setBindGroup(0, rootBlit.group, [slot * UNIFORM_STRIDE]);
+    pass.setBindGroup(1, linear ? src.bgLinear : src.bgNearest);
+    pass.setBindGroup(2, linear ? linearSamplerBG : nearestSamplerBG);
+    pass.draw(4);
+    pass.end();
+  }
+
   function drawFrame(frame: Frame, opts: Options = {}) {
     /* 1. Install staged surfaces and issue commit-only writeTexture uploads */
     for (const [handle, surf] of stagedSurfaces.entries()) {
@@ -1850,6 +1909,18 @@ export async function gpuDisplay(
     if (is3d || frame.clip?.length || (drawOps && drawOps.length > 0)) {
       canvas().forgetRaw();
       const { canvasW, canvasH, vpW, vpH, dpr } = canvas().viewport();
+      const viewer = screen?.quality;
+      const world = !!(
+        is3d &&
+        frame.camera &&
+        frame.gpuWork &&
+        frame.meshDraws?.length &&
+        !frame.gpuQuery
+      );
+      viewer?.scene(world);
+      const quality = world ? viewer : undefined;
+      const extra = composites.length;
+      rootBlit.reserve(extra + (quality ? 2 : 0));
       if (drawOps && drawOps.length > 0) {
         if (slug && slug.drawDirty && slug.batches.length > 0) {
           const batchCount = Math.min(MAX_DRAW_BATCHES, slug.batches.length);
@@ -1890,7 +1961,6 @@ export async function gpuDisplay(
         }
 
         const compCount = composites.length;
-        rootBlit.reserve(compCount);
         for (let ci = 0; ci < compCount; ci++) {
           const c = composites[ci];
           const surf = (c.imported ? importedSurfaces : surfaces).get(
@@ -1946,16 +2016,30 @@ export async function gpuDisplay(
           opts.benchHandles,
         );
       if (is3d) {
-        root3d.encodePass(
-          encoder,
-          targetView,
+        const [width, height] = quality?.size(canvasW, canvasH) ?? [
           canvasW,
           canvasH,
+        ];
+        const clock = quality?.sample();
+        if (scaled && (scaled.w !== width || scaled.h !== height)) {
+          scaled.tex.destroy();
+          scaled = undefined;
+        }
+        if (width !== canvasW || height !== canvasH)
+          scaled ??= makeRgbaPlane(width, height, 1, format);
+        root3d.encodePass(
+          encoder,
+          scaled?.view ?? targetView,
+          width,
+          height,
           frame,
           opts.clearRgba8,
           opts.benchHandles,
           queries,
+          clock?.querySet,
         );
+        if (clock) submitted.push(clock.finish(encoder, canvasW, canvasH));
+        if (scaled) place(encoder, targetView, scaled, extra, true);
       }
       queries?.finish(encoder, submitted);
       if (drawOps && drawOps.length > 0) {
@@ -2031,6 +2115,41 @@ export async function gpuDisplay(
           }
         }
         pass.end();
+      }
+      const core = quality?.core;
+      const layout = core?.quality_layout(vpW, vpH);
+      if (core && layout) {
+        const [x, y, width, w, h, version] = new Uint32Array(
+          core.memory.buffer,
+          layout,
+          6,
+        );
+        if (!panel || panel.w !== w || panel.h !== h) {
+          panel?.tex.destroy();
+          panel = makeRgbaPlane(w, h);
+          revision = 0;
+        }
+        if (revision !== version) {
+          const ptr = core.quality_pixels();
+          device.queue.writeTexture(
+            { texture: panel.tex },
+            new Uint8Array(core.memory.buffer, ptr, w * h * 4),
+            { bytesPerRow: w * 4 },
+            [w, h],
+          );
+          revision = version;
+        }
+        place(
+          encoder,
+          targetView,
+          panel,
+          extra + 1,
+          false,
+          x / vpW,
+          y / vpH,
+          width / vpW,
+          Math.max(1, Math.floor((width * h) / w)) / vpH,
+        );
       }
       device.queue.submit([encoder.finish()]);
       for (const start of submitted) start(opts.onDownload ?? (() => {}));

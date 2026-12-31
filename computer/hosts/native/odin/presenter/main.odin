@@ -62,6 +62,7 @@ create :: proc(window: ^platform.Window, message: []byte, idle: ^^Host = nil, sh
         h:=new(Host)
         h.screen.gpu=shared.screen.gpu
         h.screen.gpu.borrowed=true
+        h.screen.gpu.quality={}
         h.screen.gpu.profile=nil
         if !sc.reattach(&h.screen,window) { sc.close(&h.screen); free(h); return nil }
         when FRAME_TRACE { fmt.println("gpu shared") }
@@ -218,6 +219,7 @@ present :: proc(h: ^Host, f: ^Frame, message: []byte) -> (ok: bool) {
         if !d.failed(gpu,message) { copy(message,gpu.failure) }
         return false
     }
+    if !d.quality_overlay(gpu,&h.programs,enc,dst,f.dpr) { return false }
     if capturing && !fit(h,&h.desktop.splash,enc,&surface,&h.output,f.dpr,false) { return false }
     h.capture_next = false
     when FRAME_TRACE { encoded := time.tick_now() }
@@ -226,6 +228,7 @@ present :: proc(h: ^Host, f: ^Frame, message: []byte) -> (ok: bool) {
     if cmd==nil { _=d.failed(gpu,message); return false }
     defer w.CommandBufferRelease(cmd)
     d.submit_frame(gpu,&h.queue,cmd)
+    d.quality_submitted(gpu)
     when FRAME_TRACE { queued := time.tick_now() }
     if d.failed(gpu,message) { return false }
     // A newly acquired swapchain image has no previous pixels to preserve.

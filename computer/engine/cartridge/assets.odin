@@ -6,7 +6,6 @@ import "core:slice"
 import "core:strings"
 import "../../core/kv3"
 import "../material"
-import "../texture"
 
 @(private)
 palette :: proc(b: ^Build, p: ^Project) -> string {
@@ -47,15 +46,6 @@ library :: proc(b: ^Build, p: ^Project, cues: []string) -> string {
 	return b.err
 }
 
-@(private)
-sample_tile :: proc(src: Payload, side: int, dst: []byte) -> bool {
-	if src.width == side && src.height == side && len(src.data) == len(dst) {
-		copy(dst,src.data)
-		return true
-	}
-	return texture.tile(src.data,{u32(src.width),u32(src.height),4},dst,side)
-}
-
 // Average diffuse texels in linear light before filtering or packing.
 mean_albedo :: proc(pixels: []byte, lut: ^[256]f64) -> [3]f32 {
 	sum: [3]f64
@@ -65,13 +55,23 @@ mean_albedo :: proc(pixels: []byte, lut: ^[256]f64) -> [3]f32 {
 	return cast([3]f32)(sum / f64(len(pixels)/4))
 }
 
-sheets :: proc(b: ^Build, p: ^Project, only := -1, previews: []byte = nil) -> string {
+// Test the resized base level. Filtered mips of a cutout can contain
+// fractional coverage, even though its original silhouette is binary.
+Coverage :: enum u8 { Blend, Cutout, Opaque }
+
+coverage :: proc(pixels: []byte) -> Coverage {
+    result := Coverage.Opaque
+    for i := 3; i < len(pixels); i += 4 {
+        if pixels[i] == 255 { continue }
+        if pixels[i] != 0 { return .Blend }
+        result = .Cutout
+    }
+    return result
+}
+
+sheets :: proc(b: ^Build, p: ^Project, only := -1, previews: []byte = nil, compress := true) -> string {
 	l := p.limits.sheets
-	lut: [256]f64
-	for &v,i in lut {
-		x := f64(i)/255
-		v = x/12.92 if x<=0.04045 else math.pow((x+0.055)/1.055,2.4)
-	}
+	lut := material.linear_table()
 	fmt.sbprintf(&b.profile,"TEXTURE_PACKET_BYTES :: %d\n",l.upload)
 	// Mirrors the recipe byte in the unmapped stock sheet for CPU picking.
     // Keep the name behind each distinct surface when GPU slots are repacked.
@@ -170,6 +170,7 @@ sheets :: proc(b: ^Build, p: ^Project, only := -1, previews: []byte = nil) -> st
 		ends[i+1] = u32(total)
 	}
 	data := make([]byte,int(ends[len(images)]))
+    alpha := make([]Coverage,len(images))
 	for coats,i in p.coatings {
 		if only >= 0 && only != i { continue }
 		side := sides[i]
@@ -179,7 +180,7 @@ sheets :: proc(b: ^Build, p: ^Project, only := -1, previews: []byte = nil) -> st
 			for id in coat.maps {
 				if id == 0 || maps[id-1] != nil { continue }
 				maps[id-1] = make([]byte,row*side)
-				if !sample_tile(details[id-1],side,maps[id-1]) { return "invalid detail map" }
+				if !material.resize_tile(details[id-1].data,details[id-1].width,details[id-1].height,maps[id-1],side,.Data) { return "invalid detail map" }
 			}
 		}
 		sheet := data[ends[i]:ends[i+1]]
@@ -192,12 +193,13 @@ sheets :: proc(b: ^Build, p: ^Project, only := -1, previews: []byte = nil) -> st
 		if white {
 			for &v in cell { v = 255 }
 		} else {
-			if !sample_tile(images[i],side,cell[row:len(cell)-row]) { return "invalid material tile" }
+			if !material.resize_tile(images[i].data,images[i].width,images[i].height,cell[row:len(cell)-row],side,.Albedo) { return "invalid material tile" }
 			copy(cell[:row],cell[side*row:])
 			copy(cell[(side+1)*row:],cell[row:])
 		}
 		strings.write_string(&b.profile,"{")
-		for value in mean_albedo(cell[row:len(cell)-row],&lut) {
+		alpha[i] = coverage(cell[row:len(cell)-row])
+        for value in mean_albedo(cell[row:len(cell)-row],&lut) {
 			literal(&b.profile,value)
 			strings.write_byte(&b.profile,',')
 		}
@@ -208,21 +210,46 @@ sheets :: proc(b: ^Build, p: ^Project, only := -1, previews: []byte = nil) -> st
 			// level as the world. Only odd-sized source sheets need resampling.
 			small := tiles[i*preview:][:preview]
 			if !material.copy_level(sheet,side,count,count-1,p.limits.sheets.side,small) &&
-			   !texture.tile(cell[row:len(cell)-row],{u32(side),u32(side),4},small,p.limits.sheets.side) {
+			   !material.resize_tile(cell[row:len(cell)-row],side,side,small,p.limits.sheets.side,.Albedo) {
 				return "invalid preview mip"
 			}
 		}
 	}
+	// The small sheet keeps the finish columns and a usable fallback while
+	// the GPU array streams. Never publish the large staging sheet as well.
+	strings.write_string(&b.profile,"}\nCoverage :: enum u8 { Blend, Cutout, Opaque }\nsheet_coverage := [ROOM_TILES]Coverage{")
+    for mode in alpha { fmt.sbprintf(&b.profile,".%v,",mode) }
+    resident:=make([][]byte,len(images))
+	strings.write_string(&b.profile,"}\nsheet_blocks := [ROOM_TILES]struct{path:cstring, side:u32}{")
+	for side,i in sides {
+		if only>=0 && only!=i { continue }
+		sheet:=data[ends[i]:ends[i+1]]
+		resident[i]=sheet
+		w:=p.limits.sheets.side
+		if compress && side>w && len(p.coatings[i])<=w && len(sheet)==4*side*(5+side+2+material.mip_rows(side)) {
+			if blocks:=material.bc1_chain(sheet,side); blocks!=nil {
+				resident[i]=material.tail_sheet(sheet,side,1,w)
+				if resident[i]==nil { return "invalid compressed material tail" }
+				sides[i]=w
+				name:=fmt.aprintf("finish_%d.bc1",i)
+				asset(b,name,blocks)
+				fmt.sbprintf(&b.profile,"{{\"assets/%s\",%d}},",name,side)
+				continue
+			}
+		}
+		strings.write_string(&b.profile,"{},")
+	}
+	for sheet,i in resident { ends[i+1]=ends[i]+u32(len(sheet)) }
 	strings.write_string(&b.profile,"}\nsheet_sides := [ROOM_TILES]u32{")
 	for side in sides { fmt.sbprintf(&b.profile,"%d,",side) }
 	strings.write_string(&b.profile,"}\nsheet_offsets := [ROOM_TILES+1]u32{")
 	for end in ends { fmt.sbprintf(&b.profile,"%d,",end) }
-	fmt.sbprintf(&b.profile,"}\nSHEET_BYTES :: %d\n",len(data))
+	fmt.sbprintf(&b.profile,"}\nSHEET_BYTES :: %d\n",ends[len(images)])
 	strings.write_string(&b.profile,"sheet_paths := [ROOM_TILES]cstring{")
 	for i in 0..<len(images) {
 		if only >= 0 && only != i { continue }
 		name := fmt.aprintf("finish_%d.rgba",i)
-		asset(b,name,data[ends[i]:ends[i+1]])
+		asset(b,name,resident[i])
 		fmt.sbprintf(&b.profile,"\"assets/%s\",",name)
 	}
 	strings.write_string(&b.profile,"}\n")
@@ -230,7 +257,7 @@ sheets :: proc(b: ^Build, p: ^Project, only := -1, previews: []byte = nil) -> st
 	for coats,i in p.coatings {
 		if only >= 0 && only != i { continue }
 		side:=sides[i]
-		sheet:=data[ends[i]:ends[i+1]]
+		sheet:=resident[i]
 		w:=p.limits.sheets.side
 		count:=(len(sheet)/(4*side)-5)/(side+2+material.mip_rows(side))
 		if side<=w || len(coats)>w || material.mip_rows(side)==0 {
@@ -249,8 +276,7 @@ sheets :: proc(b: ^Build, p: ^Project, only := -1, previews: []byte = nil) -> st
 		strings.write_string(&b.profile,"},")
 	}
 	strings.write_string(&b.profile,"}\n")
-	// Repeated props use the colour tile directly. Leave transparent tiles
-	// on the ordinary image path.
+	// Picker tiles can also be drawn independently of a finish.
 	strings.write_string(&b.profile,"tile_blocks := [ROOM_TILES]cstring{")
 	for i in 0..<len(images) {
 		if only >= 0 && only != i { continue }

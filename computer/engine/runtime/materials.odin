@@ -20,6 +20,12 @@ CULL_FALLBACK_ID :: 1 + u32(archive.Resource.Cull_Out) + len(archive.Resource)
 Assets :: struct {
     tiles: [cfg.ROOM_TILES*TILE_BYTES]u8,
     bc1: bool,
+    changed_sheet: [cfg.ROOM_TILES]bool,
+    max_edge: u32,
+    streams: [cfg.ROOM_TILES]Finish_Stream,
+    next_finish: int,
+    idle_bytes: u64,
+    retire_tile: [cfg.ROOM_TILES]bool,
     pending_blocks: [cfg.ROOM_TILES]bool,
     coarse: [cfg.ROOM_TILES]bool,
     next_row: [cfg.ROOM_TILES]u32,
@@ -50,21 +56,29 @@ refresh_assets :: proc(h: fe.Host) -> fe.Error {
     paths := string(upload[:n])
     current: [48]byte
     room_path(&current,room,".fbr")
+    invalidate :: proc(i:int) {
+        if assets.resident[i][0] {
+            assets.retire_tile[i] = true
+            assets.resident[i][0] = false
+        }
+    }
     for path in strings.split_iterator(&paths,"\n") {
         if len(path) == 0 { continue }
         if path == string(cstring(&current[0])) && !in_document() { next_room = i32(room) }
         if path == "assets/sky.rgba" { assets.panorama = false }
         if path == "assets/materials.rgba" {
             if !read_image(h,"assets/materials.rgba",assets.tiles[:len(assets.tiles)-TILE_BYTES],false) { return .Invalid }
-            for i in 0..<cfg.ROOM_TILES { assets.resident[i][0] = false }
+            for i in 0..<cfg.ROOM_TILES { invalidate(i) }
         }
         for sheet,i in cfg.sheet_paths {
-            if path == string(sheet) || path == string(cfg.sheet_tails[i].path) {
+            if path == string(sheet) || path == string(cfg.sheet_tails[i].path) || path == string(cfg.sheet_blocks[i].path) {
+                assets.streams[i].invalid = true
+                assets.changed_sheet[i] = true
                 assets.resident[i][1] = false
                 assets.sheet_array_ready[i] = false
                 assets.sheet_array_pending[i] = false
             }
-            if path == string(cfg.tile_blocks[i]) { assets.resident[i][0] = false }
+            if path == string(cfg.tile_blocks[i]) { invalidate(i) }
             if cfg.ROOM_LAYERS { assets.resident[i][2] = false }
         }
     }
@@ -102,11 +116,17 @@ start_images :: proc(h: fe.Host, r: draw.Ring) -> fe.Error {
     }
     if draw.submit(r,.Texture,packet) != .None || !hooks.upload(h,r) { return .Overflow }
     if caps,status:=draw.gpu_caps(h); status==.None {
+        assets.max_edge=caps.max_edge
         _,err:=draw.format_info(&caps,.BC1)
         assets.bc1=err==.None && cfg.TILE_SIDE%128==0 && TILE_BYTES/8<=cfg.UPLOAD_BYTES
     }
     assets.first = false
     return .None
+}
+
+opaque_tile :: proc(pixels: []u8) -> bool {
+    for i:=3; i<len(pixels); i+=4 { if pixels[i]!=255 { return false } }
+    return true
 }
 
 tile_pixels :: proc(id: u32) -> []u8 {
@@ -196,7 +216,17 @@ upload_tile :: proc(u: ^Transfers, id: u32) -> fe.Error {
     i := image_index(id)
     present := &assets.resident[i][1 if sheet else 2 if layer else 0]
     if present^ { return .None }
-    if !sheet && !layer && assets.bc1 && len(cfg.tile_blocks[i])>0 { return upload_blocks(u,id) }
+    // GPU image allocation requires a vacant handle, even for BC1 to BC1.
+    if !sheet && !layer && assets.retire_tile[i] {
+        if len(upload_space(u))<24 { return .Overflow }
+        draw.release_texture(u.ring,id) or_return
+        assets.retire_tile[i] = false
+    }
+    // A live recook may introduce transparency while the base pack still
+    // names opaque blocks. The current picker pixels own this decision.
+    if !sheet && !layer && assets.bc1 && len(cfg.tile_blocks[i])>0 && opaque_tile(tile_pixels(i+1)) {
+        return upload_blocks(u,id)
+    }
     w := u32(layer ? LAYER_SIDE : cfg.TILE_SIDE)
     h := u32(3*LAYER_CELL) if layer else w
     path: cstring
@@ -260,6 +290,7 @@ sheet_array_layout :: proc(w, h: u32) -> (layers: u32, ok: bool) {
 
 @(private="file")
 queue_sheet_array :: proc(i, w, h: u32) {
+    if cfg.sheet_blocks[i].side!=0 { return }
     layers, ok := sheet_array_layout(w, h)
     assets.sheet_array_ready[i] = false
     if !ok {
@@ -276,6 +307,7 @@ sheet_array_for :: proc(tex: u32) -> u32 {
         i := image_index(tex)
         // The last sheet is white procedural stock and needs no image array.
         if i+1==cfg.ROOM_TILES && len(live_room.wear)!=0 { return resource(.Model_Wear) }
+        if assets.streams[i].live!=0 { return assets.streams[i].live }
         if assets.sheet_array_ready[i] {
             return resource(.Sheet_Array, i)
         }
@@ -338,7 +370,7 @@ screen_id :: proc(port: u32) -> u32 {
 
 // The CRT and colour strip both replace one resident image. A disconnected
 // CRT releases its backing by publishing one transparent pixel.
-upload_images :: proc(u: ^Transfers, v: ^Room_View) -> fe.Error {
+upload_images :: proc(u: ^Transfers, v: ^Room_View, elapsed: u32) -> fe.Error {
     for &pending,i in assets.pending_blocks {
         if !pending { continue }
         if len(upload_space(u))<32 { return .Overflow }
@@ -350,9 +382,16 @@ upload_images :: proc(u: ^Transfers, v: ^Room_View) -> fe.Error {
     eye:=player_eye()
     pixels:=focal()
     near: [cfg.ROOM_TILES]bool
+    wanted: [cfg.ROOM_TILES]u32
+    present: [cfg.ROOM_TILES]bool
     for &m in v.meshes {
         if m.n==0 || !sheet_texture(m.tex) { continue }
         i:=image_index(m.tex)
+        if cfg.sheet_blocks[i].side!=0 {
+            present[i]=true
+            wanted[i]=max(wanted[i],finish_side(&m,i,eye,pixels))
+            continue
+        }
         if !m.static_surface || pixels<=0 || session.editing { near[i]=true; continue }
         delta:=eye-m.material_bounds.centre
         d2:=f32(0)
@@ -383,6 +422,35 @@ upload_images :: proc(u: ^Transfers, v: ^Room_View) -> fe.Error {
             err := upload_tile(u,m.tex)
             if err != .None { return err }
         }
+    }
+    // Interleave two compressed stripes so a large print cannot block
+    // smaller ones. Expanded bands already cost up to eight times as much.
+    // Reserve half the syscall allowance for other work, including panels.
+    // Retire obsolete images even after exhausting this frame's allowance.
+    HOLD_UNITS :: 5*300
+    start:=assets.next_finish
+    idle:=assets.idle_bytes
+    stripes:=2 if assets.bc1 else 1
+    requests:=max(1,int(room_io/2)/(cfg.UPLOAD_BYTES+528))
+    for step in 0..<len(wanted) {
+        i:=(start+step)%len(wanted)
+        if cfg.sheet_blocks[i].side==0 { continue }
+        s:=&assets.streams[i]
+        side:=wanted[i]
+        if !present[i] || side>=s.side { s.cooling=0 }
+        else {
+            // Keep recent detail for short return trips. Idle chains may
+            // only borrow a fraction of the host's live asset allowance.
+            s.cooling+=min(elapsed,HOLD_UNITS-s.cooling)
+            bytes:=u64(s.side)*u64(s.side)*(2 if assets.bc1 else 16)/3+32
+            if s.cooling<HOLD_UNITS && bytes<=idle {
+                side=s.side
+                idle-=bytes
+            }
+        }
+        before:=requests
+        stream_finish(u,u32(i),side,&requests,&stripes) or_return
+        if requests<before { assets.next_finish=(i+1)%len(wanted) }
     }
     grade := active_grade()
     if !session.using_screen && grade != 0 && grade != assets.grade {
@@ -486,5 +554,170 @@ upload_blocks :: proc(u: ^Transfers,id:u32) -> fe.Error {
     draw.gpu_copy(u.ring,staging,id,0,0,cfg.TILE_SIDE,cfg.TILE_SIDE) or_return
     assets.pending_blocks[i]=true
     assets.resident[i][0]=true
+    return .None
+}
+
+// The sheet remains usable throughout a promotion. Swap the sampled array
+// only after the last block, and retire the old handle on the next tick.
+Finish_Stream :: struct {
+    live, side, incoming, target, retire: u32,
+    offset, level, row, cooling: u32,
+    staging, invalid: bool,
+}
+
+finish_side :: proc(m: ^Mesh, i: u32, eye: Vec, pixels: f32) -> u32 {
+    limit:=cfg.sheet_blocks[i].side
+    for limit>assets.max_edge && limit>0 { limit/=2 }
+    if limit<=cfg.TILE_SIDE { return 0 }
+    if !m.has_bounds || pixels<=0 { return limit }
+    box:=m.material_bounds
+    delta:=box.centre-eye
+    if dot(delta,player_gaze()) < -(box.half.x+box.half.y+box.half.z) { return 0 }
+    d2:=f32(0)
+    for a in 0..<3 {
+        d:=max(abs(delta[a])-box.half[a],0)
+        d2+=d*d
+    }
+    // Explicit UVs span a print or prop. Tiled surfaces repeat per metre.
+    extent:=2*max(box.half.x,box.half.y,box.half.z) if m.finish!=0 else f32(1)
+    projected:=extent*pixels
+    s:=assets.streams[i]
+    side:=u32(cfg.TILE_SIDE)
+    for side<limit {
+        scale:=f32(side)
+        if max(s.target,s.side)>side { scale*=0.75 }
+        if projected*projected<=d2*scale*scale { break }
+        side*=2
+    }
+    return side if side>cfg.TILE_SIDE else 0
+}
+
+// Devices without BC support expand the same opaque blocks, one band at
+// a time. There is no second uncompressed high-resolution file.
+expand_bc1 :: proc(src,dst: []byte, w,h,pitch: u32) {
+    rgb:=proc(c:u32)->[3]u32 {
+        v:=[3]u32{c>>11,c>>5&63,c&31}
+        return {v.x<<3|v.x>>2,v.y<<2|v.y>>4,v.z<<3|v.z>>2}
+    }
+    for y:=u32(0); y<h; y+=4 {
+        for x:=u32(0); x<w; x+=4 {
+            b:=src[8*((y/4)*((w+3)/4)+x/4):]
+            a,c:=rgb(u32(b[0])|u32(b[1])<<8),rgb(u32(b[2])|u32(b[3])<<8)
+            palette:=[4][3]u32{a,c,(2*a+c)/3,(a+2*c)/3}
+            for j in 0..<min(4,h-y) {
+                for k in 0..<min(4,w-x) {
+                    colour:=palette[(b[4+j]>>(2*k))&3]
+                    out:=dst[(y+j)*pitch+(x+k)*4:]
+                    out[0],out[1],out[2],out[3]=u8(colour.r),u8(colour.g),u8(colour.b),255
+                }
+            }
+        }
+    }
+}
+
+stream_finish :: proc(u: ^Transfers,i,wanted: u32,requests,stripes: ^int) -> fe.Error {
+    s:=&assets.streams[i]
+    r:=u.ring
+    staging:=resource(.Staging,cfg.ROOM_TILES+i)
+    _,sent:=draw.tail(r)
+    chain:=cfg.sheet_blocks[i]
+    levels:=draw.mip_count(chain.side,chain.side)
+    capacity:=u32(cfg.UPLOAD_BYTES) if assets.bc1 else u32(cfg.UPLOAD_BYTES*8)
+    if sent+u.events+levels+4>assets.commands || len(upload_space(u))<int(512+64*levels+capacity) { return .None }
+    if s.retire!=0 { draw.release_image(r,s.retire) or_return; s.retire=0 }
+    if s.invalid || wanted==0 {
+        if s.incoming!=0 { draw.release_image(r,s.incoming) or_return }
+        if s.live!=0 { draw.release_image(r,s.live) or_return }
+        if s.staging { draw.storage(r,staging,0) or_return }
+        s^={}
+        return .None
+    }
+    if s.incoming!=0 && s.target>wanted {
+        draw.release_image(r,s.incoming) or_return
+        s.incoming,s.target=0,0
+    }
+    if s.incoming==0 && s.side==wanted {
+        if s.staging { draw.storage(r,staging,0) or_return; s.staging=false }
+        return .None
+    }
+    if wanted>s.side && (stripes^==0 || requests^==0) { return .None }
+    if s.incoming==0 {
+        // Publish useful intermediate levels even after a camera jump.
+        target:=min(wanted,2*max(s.side,u32(cfg.TILE_SIDE)))
+        id:=resource(.Sheet_Array,i)
+        if id==s.live { id=resource(.Sheet_Array,cfg.ROOM_TILES+1+i) }
+        img:=draw.GPU_Image{id,target,target,.BC1,draw.mip_count(target,target)}
+        if !assets.bc1 { img.format=.RGBA8 }
+        draw.allocate_image(r,img,layers=1) or_return
+        s.incoming,s.target=id,target
+        s.level,s.row,s.offset=0,0,0
+        for n:=chain.side; n>target; n/=2 { s.offset+=n*n/2 }
+    }
+    // A transfer reads one contiguous range. Pack its smaller mips into the
+    // same staging buffer, with WebGPU's 256-byte buffer-to-image row pitch.
+    Band :: struct { n, y, count, pitch, start, offset: u32 }
+    bands: [size_of(u32)*8]Band
+    total,used,count:=u32(0),u32(0),0
+    first,row:=s.level,s.row
+    for n:=s.target>>s.level; n>s.side; n/=2 {
+        stride:=max(4,n)*2
+        pitch:=(stride+255)&~u32(255) if assets.bc1 else (4*n+255)&~u32(255)
+        rows:=min((max(4,n)-s.row)/4,(cfg.UPLOAD_BYTES-total)/stride)
+        rows=min(rows,(capacity-used)/(pitch if assets.bc1 else 4*pitch))
+        if rows==0 { break }
+        bands[count]={n,s.row,rows,pitch,used,total}
+        count+=1
+        total+=rows*stride
+        used+=pitch*(rows if assets.bc1 else min(n,rows*4))
+        s.row+=rows*4
+        if s.row<n { break }
+        s.level+=1
+        s.row=0
+    }
+    if total!=0 {
+        requests^-=1
+        data_in,err:=fe.read_at64(u.host,string(chain.path),u64(s.offset),upload[:total],try_read=true)
+        if err==.Again {
+            s.level,s.row=first,row
+            return .None
+        }
+        if err!=.None || len(data_in)!=int(total) { return .Invalid }
+        stripes^-=1
+        saved:=arena.used
+        defer arena.used=saved
+        data:=upload[:total]
+        if !assets.bc1 || used!=total {
+            tmp:=cast([^]byte)room_memory(used)
+            if tmp==nil { return .No_Memory }
+            data=tmp[:used]
+            for &b in data { b=0 }
+            for band in bands[:count] {
+                src,dst:=upload[band.offset:total],data[band.start:]
+                if assets.bc1 {
+                    stride:=max(4,band.n)*2
+                    for j in 0..<band.count { copy(dst[j*band.pitch:][:stride],src[j*stride:][:stride]) }
+                } else { expand_bc1(src,dst,band.n,min(band.n,band.count*4),band.pitch) }
+            }
+        }
+        draw.storage(r,staging,capacity,data=data) or_return
+        s.staging=true
+        for band,k in bands[:count] {
+            w:=max(4,band.n) if assets.bc1 else band.n
+            draw.copy_box(r,{staging,band.start,0,0},{s.incoming,band.y<<16,first+u32(k),0},{w,min(w,band.count*4),1,0,0}) or_return
+        }
+        s.offset+=total
+    }
+    if s.target>>s.level>s.side { return .None }
+
+    // Promotions and demotions share an identical suffix. Copy those levels
+    // locally rather than fetching, decoding or uploading them again.
+    for n:=s.target>>s.level; n>0; n/=2 {
+        src_level:=draw.mip_count(s.side,s.side)-draw.mip_count(n,n)
+        w:=max(4,n) if assets.bc1 else n
+        draw.copy_box(r,{s.live,0,src_level,0},{s.incoming,0,s.level,0},{w,w,1,0,0}) or_return
+        s.level+=1
+    }
+    s.retire,s.live,s.side=s.live,s.incoming,s.target
+    s.incoming,s.target=0,0
     return .None
 }

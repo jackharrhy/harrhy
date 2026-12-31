@@ -14,6 +14,7 @@ public	engine:mesh	engine/mesh
 public	engine:physics	engine/physics
 public	engine:scene	engine/scene
 public	engine:wear	engine/wear
+public	shared:animation	shared/animation
 public	shared:graph	shared/graph
 public	shared:studio	shared/studio
 public	computer:assets	-
@@ -45,5 +46,6 @@ private	shared:documents	shared/documents
 private	programs:stitch	programs/stitch
 private	programs:tracker	programs/tracker
 private	programs:materials	programs/materials
+private	shared:project	shared/project
 private	shared:canvas	shared/canvas
 adapter	stitch	carts/stitch/entry.odin

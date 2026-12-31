@@ -66,9 +66,8 @@ restore_panels :: proc(d:^Desktop,saved:Saved_Rack)->string {
         if panel.port>=session.PORTS || len(panel.state)==0 { return "invalid saved panel" }
         reserve_pane(d,panel.port)
         if d.slots[panel.port].state!=session.EMPTY { return "duplicate saved port" }
-        id:="editor" if panel.id=="bentopad" else panel.id
         for app,i in d.display.apps {
-            if app.info.id!=id || !local_panel(app.info.flags) { continue }
+            if app.info.id!=panel.id || !local_panel(app.info.flags) { continue }
             control(d,{op=1,port=panel.port,arg0=u32(i),arg1=app.info.width,arg2=app.info.height},panel.state)
             break
         }

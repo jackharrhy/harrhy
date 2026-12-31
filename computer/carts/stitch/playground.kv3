@@ -2,13 +2,13 @@
 {
     title = "Playground"
     nodes = [
-        { app = "sweep"    x = 0    y = 132 w = 312 h = 386 }
-        { app = "delay"    x = 408  y = 201 w = 308 h = 248 }
-        { app = "prism"    x = 812  y = 109 w = 444 h = 432 }
-        { app = "speakers" x = 1352 y = 201 w = 192 h = 248 }
-        { app = "camera"   x = 0    y = 600 w = 436 h = 270 }
-        { app = "datamosh" x = 554  y = 600 w = 436 h = 270 }
-        { app = "crt"      x = 1108 y = 600 w = 436 h = 270 }
+        { id = 0 app = "sweep"    x = 0    y = 132 w = 312 h = 386 }
+        { id = 1 app = "delay"    x = 408  y = 201 w = 308 h = 248 }
+        { id = 2 app = "prism"    x = 812  y = 109 w = 444 h = 432 }
+        { id = 3 app = "speakers" x = 1352 y = 201 w = 192 h = 248 }
+        { id = 4 app = "camera"   x = 0    y = 600 w = 436 h = 270 }
+        { id = 5 app = "datamosh" x = 554  y = 600 w = 436 h = 270 }
+        { id = 6 app = "crt"      x = 1108 y = 600 w = 436 h = 270 }
     ]
     links = [
         { from = 0 to = 1 input = "in" }

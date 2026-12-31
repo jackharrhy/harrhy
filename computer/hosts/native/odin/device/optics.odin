@@ -89,13 +89,16 @@ project_layers :: proc(geo: ^Geometry, r: ^Resources, d: ^Device, p: ^Programs,
 
 @(private)
 fullscreen :: proc(slot: ^Bindings, d: ^Device, q: ^Queries, enc: w.CommandEncoder, pipe: w.RenderPipeline,
-                   dst: w.TextureView, bindings: []w.BindGroupEntry) -> bool {
+                   dst: w.TextureView, bindings: []w.BindGroupEntry, timing: w.QuerySet=nil) -> bool {
     group := cached_group(slot,d,pipe,bindings)
     if group==nil { return false }
     color := w.RenderPassColorAttachment{
         view=dst,depthSlice=w.DEPTH_SLICE_UNDEFINED,loadOp=.Clear,storeOp=.Store,clearValue={0,0,0,1},
     }
-    pass := w.CommandEncoderBeginRenderPass(enc,&w.RenderPassDescriptor{colorAttachmentCount=1,colorAttachments=&color,timestampWrites=timestamp(q)})
+    writes:=timestamp(q)
+    last_pass:=w.PassTimestampWrites{querySet=timing,beginningOfPassWriteIndex=2,endOfPassWriteIndex=3}
+    if timing!=nil { writes=&last_pass }
+    pass := w.CommandEncoderBeginRenderPass(enc,&w.RenderPassDescriptor{colorAttachmentCount=1,colorAttachments=&color,timestampWrites=writes})
     if pass==nil { return false }
     defer w.RenderPassEncoderRelease(pass)
     defer w.RenderPassEncoderEnd(pass)
@@ -133,7 +136,7 @@ resolve_color :: proc(e: ^Eye, d: ^Device, p: ^Programs, enc: w.CommandEncoder,
 }
 
 resolve_eye :: proc(e: ^Eye, r: ^Resources, d: ^Device, p: ^Programs, enc: w.CommandEncoder,
-                    plan: g.Optics, root: ^[80]byte, dst, input_view, depth: w.TextureView) -> bool {
+                    plan: g.Optics, root: ^[80]byte, dst, input_view, depth: w.TextureView, timing: w.QuerySet=nil) -> bool {
     if input_view==nil { return false }
     if e.params==nil { e.params = buffer(d,80,{.Uniform,.CopyDst}) }
     if e.state==nil { e.state = buffer(d,144,{.Storage,.CopyDst,.CopySrc}) }
@@ -164,7 +167,7 @@ resolve_eye :: proc(e: ^Eye, r: ^Resources, d: ^Device, p: ^Programs, enc: w.Com
     } else { release(&e.reduced) }
     n := 7 if plan.depth else 5
     if !require(d,p,.Depth if plan.depth else .Resolve) { return false }
-    if !fullscreen(&e.resolved_group,d,&r.queries,enc,p.resolve_depth if plan.depth else p.resolve,dst,bindings[:n]) { return false }
+    if !fullscreen(&e.resolved_group,d,&r.queries,enc,p.resolve_depth if plan.depth else p.resolve,dst,bindings[:n],timing) { return false }
     copy(e.previous[:],root[:16])
     return true
 }

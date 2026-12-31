@@ -35,7 +35,7 @@ foreign import images "footbag.o"
 @(private, default_calling_convention="c")
 foreign images {
     fe_gpu_pad_image :: proc(image: ^GPU_Image) -> i32 ---
-    fe_cmd_gpu_image :: proc(r: Ring, image: ^GPU_Image) -> i32 ---
+    fe_cmd_gpu_image_layers :: proc(r: Ring, image: ^GPU_Image, layers: u32) -> i32 ---
     fe_gpu_plan :: proc(caps: ^GPU_Caps, image: ^GPU_Image, layout: ^Image_Layout, plan: ^Image_Plan) -> i32 ---
     fe_gpu_layer_bytes :: proc(format: GPU_Format, w, h, levels: u32, kind: Image_Kind, layers: u32) -> u32 ---
     fe_gpu_depth_bytes :: proc(w, h, layers: u32, retain: Retain_Depth) -> u32 ---
@@ -57,9 +57,9 @@ pad_image :: proc(image: ^GPU_Image) -> fe.Error {
     return fe.Error(fe_gpu_pad_image(image))
 }
 
-allocate_image :: proc(r: Ring, image: GPU_Image) -> fe.Error {
+allocate_image :: proc(r: Ring, image: GPU_Image, layers: u32 = 0) -> fe.Error {
     v := image
-    return fe.Error(fe_cmd_gpu_image(r, &v))
+    return fe.Error(fe_cmd_gpu_image_layers(r, &v, layers))
 }
 
 image_plan :: proc(caps: ^GPU_Caps, image: GPU_Image, kind: Image_Kind = .Flat, layers: u32 = 1,

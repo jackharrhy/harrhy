@@ -908,6 +908,8 @@ fb_i32 fe_gpu_format(const fe_gpu_caps_t *caps, fb_u32 format, fe_gpu_format_t *
         if (!(caps->features & feature) || !(granted & FE_COPROC_COPY)) return FE_ERR_UNSUPPORTED;
         info->block = fe_gpu_block(format);
         info->uses = FE_IMAGE_SAMPLE | FE_IMAGE_LINEAR | FE_IMAGE_COPY;
+        if (granted & FE_COPROC_LAYERS) info->uses |= FE_IMAGE_LAYERS;
+        if (granted & FE_COPROC_LEVELS) info->uses |= FE_IMAGE_LEVELS;
         info->sample_counts = 1;
         return FE_OK;
     }
@@ -1024,7 +1026,7 @@ fb_i32 fe_gpu_plan(const fe_gpu_caps_t *caps, const fe_gpu_image_t *im,
             (samples != 1U && samples != 4U) || !(info.sample_counts & samples) ||
             (kind && depth)) return FE_ERR_UNSUPPORTED;
         if (!(info.uses & FE_IMAGE_COLOR) &&
-            (kind || depth || im->levels != 1U || im->w%info.block.w || im->h%info.block.h))
+            ((kind && kind != FE_IMAGE_ARRAY) || depth || im->w%info.block.w || im->h%info.block.h))
             return FE_ERR_UNSUPPORTED;
         uses = info.uses;
         if (!kind) uses &= ~FE_IMAGE_LAYERS;
@@ -1053,15 +1055,28 @@ static int image_valid(fb_u32 id, fb_u32 w, fb_u32 h, fb_u32 format) {
     return id && fe_gpu_image_bytes(format,1,w,h) && !(w%block.w) && !(h%block.h);
 }
 
-fb_i32 fe_cmd_gpu_image(fe_cmd_ring_t *r, const fe_gpu_image_t *im) {
-    fb_u8 p[16];
-    if (!im || im->levels != 1U || !image_valid(im->id,im->w,im->h,im->format))
+static int sampled_image_valid(fb_u32 id, fb_u32 w, fb_u32 h, fb_u32 format,
+                               fb_u32 levels, fb_u32 layers) {
+    return image_valid(id,w,h,format) && (layers ?
+        fe_gpu_layer_bytes(format,w,h,levels,FE_IMAGE_ARRAY,layers) :
+        fe_gpu_chain_bytes(format,w,h,levels));
+}
+
+fb_i32 fe_cmd_gpu_image_layers(fe_cmd_ring_t *r, const fe_gpu_image_t *im, fb_u32 layers) {
+    fb_u8 p[24];
+    if (!im || !sampled_image_valid(im->id,im->w,im->h,im->format,im->levels,layers))
         return invalid_ring(r,FE_RING_INVALID);
     fb_wr_u32(p,im->id);
     fb_wr_u32(p+4,im->w);
     fb_wr_u32(p+8,im->h);
     fb_wr_u32(p+12,im->format);
-    return fe_cmd_ring_push(r,FE_CMD_GPU_IMAGE,0,p,sizeof(p));
+    fb_wr_u32(p+16,im->levels);
+    fb_wr_u32(p+20,layers);
+    return fe_cmd_ring_push(r,FE_CMD_GPU_IMAGE,0,p,!layers && im->levels==1U ? 16U : 24U);
+}
+
+fb_i32 fe_cmd_gpu_image(fe_cmd_ring_t *r, const fe_gpu_image_t *im) {
+    return fe_cmd_gpu_image_layers(r,im,0);
 }
 
 fb_i32 fe_cmd_gpu_scene(fe_cmd_ring_t *r, fb_u32 lights, fb_u32 shadow_atlas,
@@ -1979,6 +1994,7 @@ int fe_syscall_allowed(fb_u32 op, fb_u32 world, fb_u32 authority) {
     case FE_SYS_DOCUMENT_REPLACE:
     case FE_SYS_DOCUMENT_PREVIEW:
     case FE_SYS_DOCUMENT_SELECT:
+    case FE_SYS_VFS_TRY_READ:
     case FE_SYS_VFS_READ: return (authority & FE_CAP_FILES) != 0;
     case FE_SYS_GPU_READ: /* Host checks the lease and delivered tag. */
     case FE_SYS_HOST_CAPS: /* Bootstrap before any guest grant is known. */
@@ -2186,7 +2202,10 @@ static int command(const fb_u8 *p, fb_u32 n, fb_u32 features, fb_u32 caps, fe_vi
         return view_rect(a,b) && view_rect(c,u[3]) && read_floats(p+16,f,2) &&
             f[0] >= 0 && f[0] <= f[1] && f[1] <= 1;
     case FE_CMD_GPU_IMAGE:
-        return n == 16U && image_valid(a,b,c,u[3]);
+        if (n != 16U && n != 24U) return 0;
+        u[4] = n == 24U ? fb_rd_u32(p+16) : 1U;
+        u[5] = n == 24U ? fb_rd_u32(p+20) : 0U;
+        return sampled_image_valid(a,b,c,u[3],u[4],u[5]);
     case FE_CMD_GPU_SCENE:
         return n == 16U;
     case FE_CMD_GPU_COPY:
@@ -2793,6 +2812,7 @@ fb_i32 fe_request_decode(fb_u32 op, const fb_u8 *p, fb_u32 n, fe_view_t *v) {
             v->off[0] = 8;
             v->len[0] = n-8;
             return FE_OK;
+        case FE_SYS_VFS_TRY_READ:
         case FE_SYS_VFS_READ:
             if (n < 8) return FE_ERR_INVALID;
             v->u[0] = fb_rd_u32(p);

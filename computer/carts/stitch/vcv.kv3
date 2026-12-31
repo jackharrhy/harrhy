@@ -2,21 +2,21 @@
 {
     title = "Rack starter"
     nodes = [
-        { app = "rack_0" x = 1560 y = 260 w = 268 h = 218 }
-        { app = "rack_1" x = 1950 y = 260 w = 268 h = 218 }
-        { app = "rack_2" x = 0 y = 0 w = 268 h = 218 }
-        { app = "rack_3" x = 1560 y = 0 w = 268 h = 218 }
-        { app = "oscilloscope" x = 2340 y = 0 w = 268 h = 340 }
-        { app = "rack_5" x = 1170 y = 0 w = 268 h = 218 }
-        { app = "rack_6" x = 1170 y = 260 w = 268 h = 218 }
-        { app = "rack_7" x = 1170 y = 520 w = 268 h = 218 }
-        { app = "rack_8" x = 390 y = 780 w = 268 h = 218 }
-        { app = "rack_9" x = 390 y = 260 w = 268 h = 218 }
-        { app = "rack_10" x = 1560 y = 780 w = 268 h = 218 }
-        { app = "rack_11" x = 0 y = 520 w = 268 h = 218 }
-        { app = "rack_12" x = 390 y = 520 w = 268 h = 218 }
-        { app = "rack_13" x = 2340 y = 520 w = 268 h = 218 }
-        { app = "rack_14" x = 1170 y = 780 w = 268 h = 218 }
+        { id = 0 app = "rack_0" x = 1560 y = 260 w = 268 h = 218 }
+        { id = 1 app = "rack_1" x = 1950 y = 260 w = 268 h = 218 }
+        { id = 2 app = "rack_2" x = 0 y = 0 w = 268 h = 218 }
+        { id = 3 app = "rack_3" x = 1560 y = 0 w = 268 h = 218 }
+        { id = 4 app = "oscilloscope" x = 2340 y = 0 w = 268 h = 340 }
+        { id = 5 app = "rack_5" x = 1170 y = 0 w = 268 h = 218 }
+        { id = 6 app = "rack_6" x = 1170 y = 260 w = 268 h = 218 }
+        { id = 7 app = "rack_7" x = 1170 y = 520 w = 268 h = 218 }
+        { id = 8 app = "rack_8" x = 390 y = 780 w = 268 h = 218 }
+        { id = 9 app = "rack_9" x = 390 y = 260 w = 268 h = 218 }
+        { id = 10 app = "rack_10" x = 1560 y = 780 w = 268 h = 218 }
+        { id = 11 app = "rack_11" x = 0 y = 520 w = 268 h = 218 }
+        { id = 12 app = "rack_12" x = 390 y = 520 w = 268 h = 218 }
+        { id = 13 app = "rack_13" x = 2340 y = 520 w = 268 h = 218 }
+        { id = 14 app = "rack_14" x = 1170 y = 780 w = 268 h = 218 }
     ]
     links = [
         { from = 2 output = 0 to = 6 input = "pitch" }

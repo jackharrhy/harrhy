@@ -35,6 +35,8 @@ invoke :: proc(v: State, label: string, a: []u32) -> (u32, bool) {
     case "rx_push_viewport": if len(a) == 6 { return u32(rules.rx_push_viewport(lease, a[0], a[1], a[2], a[3], a[4], a[5])), true }
     case "rx_push_app_catalog": if len(a) == 11 { return u32(rules.rx_push_app_catalog(lease, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10])), true }
     case "rx_push_surface_state": if len(a) == 11 { return u32(rules.rx_push_surface_state(lease, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10])), true }
+    case "set_stage_b_parent": if len(a)==1 { return rules.set_stage_b_parent(lease,a[0]), true }
+    case "set_catalog_count": if len(a)==1 { return rules.set_catalog_count(lease,a[0]), true }
     case "set_import_surface": if len(a) == 6 { return rules.set_import_surface(lease, a[0], a[1], a[2], a[3], a[4], a[5]), true }
     case "rx_finish": if len(a) == 1 { return u32(rules.rx_finish(lease, a[0])), true }
     case "encode_host_caps": if len(a) == 3 { return u32(rules.encode_host_caps(lease, a[0], a[1], a[2])), true }

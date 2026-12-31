@@ -11,6 +11,8 @@ World supplies the finishes, scale and room placement.
 - [folding chair 01](https://www.thebasemesh.com/_files/archives/b36d2d_1f44e863ec95478daae86c41752e6743.zip?dn=folding_chair_01.zip)
 - [crt monitor](https://www.thebasemesh.com/_files/archives/b36d2d_f92ce6b7c6b0406db60fcb933998eba6.zip?dn=crt_monitor.zip)
 - [retro computer](https://www.thebasemesh.com/_files/archives/b36d2d_18e7d72ac2ef445c8599cd8ac5c1216e.zip?dn=retro_computer.zip)
+- [knurled knob dial](https://www.thebasemesh.com/_files/archives/b36d2d_a03e0fe7bf724c1ea811e248667305b0.zip?dn=knurled_knob_dial.zip)
+- [vent 01](https://www.thebasemesh.com/_files/archives/b36d2d_97ecc669d61d40189ad29d71a39e1f7d.zip?dn=vent_01.zip)
 - [computer keyboard 01](https://www.thebasemesh.com/_files/archives/b36d2d_9f121e70d02f4587827c3b8a62181156.zip?dn=computer_keyboard_01.zip)
 - [computer mouse 01](https://www.thebasemesh.com/_files/archives/b36d2d_bd07bbfb91a2453c9f9d3f9fa35fd484.zip?dn=computer_mouse_01.zip)
 - [desk lamp](https://www.thebasemesh.com/_files/archives/b36d2d_f422fe738fce45f18d8679acfa42a0a5.zip?dn=desk_lamp.zip)
@@ -21,6 +23,12 @@ World supplies the finishes, scale and room placement.
 - [storage shelving 01](https://www.thebasemesh.com/_files/archives/b36d2d_4f53260967f343d2bff465ab8e064784.zip?dn=storage_shelving_01.zip)
 - [storage box 01](https://www.thebasemesh.com/_files/archives/b36d2d_f8e1dc41edb549098d2fc1d55ef18dc5.zip?dn=storage_box_01.zip)
 - [safety helmet](https://www.thebasemesh.com/_files/archives/b36d2d_2be2c461ff2a4e49924c3591c8669168.zip?dn=safety_helmet.zip)
+
+Run `python3 tools/import_workshop.py /path/to/zips` from World. The rack
+combines the computer front, dials and vents with a custom four-port panel.
+The two optical housings are original models with imported vents. Each
+origin sits on the front glass with the optical axis along local +Z.
+The moving plugs, leads and signal lights belong to the running scene.
 
 ## Finishes
 

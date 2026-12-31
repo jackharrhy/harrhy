@@ -13,6 +13,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 
 const platform = {
+  darwin: ["dylib"],
   linux: ["so", "player", "libSDL3.so.0", "libwasmedge.so.0"],
   win32: [
     "dll",
@@ -24,9 +25,7 @@ const platform = {
   ],
 }[process.platform];
 if (!platform || !process.argv[2])
-  throw Error(
-    "Run node hosts/native/computer/package.mjs OUTPUT on Linux or Windows",
-  );
+  throw Error("Run node hosts/native/computer/package.mjs OUTPUT");
 const [ext, ...runtime] = platform;
 const dest = resolve(process.argv[2]);
 if (existsSync(dest)) throw Error("Choose an empty destination path");

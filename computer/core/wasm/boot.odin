@@ -248,9 +248,10 @@ boot :: proc(s: ^Session, rt: e.Runtime, offer: Offer, bios, validator, cart: []
 	} else if a.digest(cart) != expected { return "cartridge digest mismatch" }
 	v, g := &s.validator, &s.guest
 	when LINK_VALIDATOR {
-        if s.linked.init != nil && desktop == nil && !nv.open(&s.native) { return "validator reservation" }
+        if s.linked.init != nil && !nv.open(&s.native) { return "validator reservation" }
     }
     if len(s.native.reservation) == 0 {
+        if s.linked.init != nil { return "linked cart requires the native validator" }
         if why := e.open(v,validator,rt,65535); why != "" { return why }
     }
 	start = time.tick_now()

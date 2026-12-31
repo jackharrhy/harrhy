@@ -56,9 +56,23 @@ recook :: proc(engine,game:string, profile:author.Profile, play,kind,name,dst:st
 		if n,good := assets.paged_read(pack,span,0,tiles); !good || n != len(tiles) { return "cannot read picker mips" }
 		project_data := cartridge.prepare(game,&project,nil,nil,profile.package_limits)
 		b := cartridge.Build{reader={&lib,read},profile=strings.builder_make(context.allocator),manifest=strings.builder_make(context.allocator)}
-		if why := cartridge.sheets(&b,&project_data,tile,tiles); why != "" { return why }
+		chain:=fmt.aprintf("assets/finish_%d.bc1",tile)
+		if why := cartridge.sheets(&b,&project_data,tile,tiles,chain in base.spans); why != "" { return why }
+		if chain in base.spans {
+			found:=false
+			for file in b.files { if file.path==chain { found=true } }
+			if !found { return "compressed material layout changed, republish the game" }
+		}
 		if b.err != "" { return b.err }
-		files = b.files[:]
+		// A cutout in the base release has no block slot. A later opaque
+		// revision still uses its RGBA image until the next full publish.
+		kept := 0
+		for file in b.files {
+			if strings.has_suffix(file.path,".bc1") && file.path not_in base.spans { continue }
+			b.files[kept] = file
+			kept += 1
+		}
+		files = b.files[:kept]
 	}
 	dir := os.dir(dst)
 	if dir == "" { dir = "." }

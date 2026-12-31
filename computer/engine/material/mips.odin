@@ -12,7 +12,6 @@ mip_rows :: proc(side: int) -> int {
 	return rows
 }
 
-@(private)
 linear_table :: proc() -> [256]f64 {
 	table: [256]f64
 	for &v,i in table {

@@ -8,7 +8,13 @@ Arena :: struct {
     overflow: b32,
 }
 
-foreign import codec "footbag.o"
+when ODIN_OS == .Freestanding {
+    foreign import codec "footbag.o"
+} else when ODIN_OS == .Windows {
+    foreign import codec "system:computer_core_c89.lib"
+} else {
+    foreign import codec "system:computer_core_c89"
+}
 @(private, default_calling_convention="c")
 foreign codec {
     fb_kv3_parse :: proc(source: [^]u8, n: u32, arena: ^Arena, diagnostic: rawptr) -> ^Value ---

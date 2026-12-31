@@ -73,6 +73,8 @@ shade_jobs :: proc(handle: rawptr, first, end: int) {
 	}
 }
 
+SHADE_GRAIN :: 128
+
 shade_surface :: proc(out: ^Surface, samples: []lighting.Sample, scene: ^lighting.Scene, prior: Shading,
                       dispatch: Dispatch) {
 	if len(samples) == 0 { return }
@@ -82,7 +84,7 @@ shade_surface :: proc(out: ^Surface, samples: []lighting.Sample, scene: ^lightin
 	if n < 0 { out.err = "lighting sample index allocation failed"; return }
 	out.shading = {jobs[:n],make([]lighting.Colors,n)}
 	work := Work{scene,&out.shading,prior.colors,out.sections[0].chart.x != 0}
-	parallel(dispatch,&work,n,128,shade_jobs)
+	parallel(dispatch,&work,n,SHADE_GRAIN,shade_jobs)
 	at := 0
 	for &s in out.sections {
 		end := at+len(s.samples)

@@ -7,6 +7,9 @@ import "../../core/assets"
 import "../../core/kv3"
 import "../../sdk/odin/pins"
 import "../cartridge"
+import scene "../../shared/project"
+
+scene_memory :: proc(n:int)->[]byte {return make([]byte,n)}
 
 // Bake the same catalog and template that the wall compositor will mount.
 // Only IDs, type signatures and default assignments go to the simulation.
@@ -17,10 +20,7 @@ stitch_contract :: proc(root:string, p:^cartridge.Project) -> string {
     data,err:=os.read_entire_file(fmt.aprintf("%s/carts/stitch/%s.kv3",root,name),context.allocator)
     if err!=nil {return fmt.aprintf("missing Stitch project %s",name)}
     defer delete(data)
-    scene,issue:=kv3.parse(string(data))
-    if issue.line!=0 {return fmt.aprintf("invalid Stitch template %s",name)}
-    nodes,links:=kv3.get(scene,0,"nodes"),kv3.get(scene,0,"links")
-    if nodes<0 || scene[nodes].kind!=.Array || links<0 || scene[links].kind!=.Array {return "missing Stitch graph"}
+    layouts:[dynamic]scene.Schema
     dir:=os.get_env("COMPUTER_DESKTOP_APPS",context.temp_allocator)
     if dir=="" {dir=fmt.aprintf("%s/hosts/web/apps",root)}
     catalog:map[string]assets.Description
@@ -32,51 +32,28 @@ stitch_contract :: proc(root:string, p:^cartridge.Project) -> string {
         app,why:=assets.describe_application(raw)
         if why!="" || app.info.id!=id {return fmt.aprintf("invalid Stitch app %s",id)}
         catalog[id]=app
+        append(&layouts,scene.Schema{id,app.inputs})
         fmt.sbprintf(&out,"    {{%d,%d,%q}},\n",pins.identity(id),app.info.flags,app.inputs)
         delete(raw)
     }
     strings.write_string(&out,"}\nstitch_nodes := [?]struct {id,app:u32, terminal:string}{\n")
-    ids:[dynamic]u32
-    apps:[dynamic]assets.Description
-    for i:=nodes+1;i<scene[nodes].next;i=scene[i].next {
-        app:=kv3.text(scene,i,"app")
-        desc,ok:=catalog[app]
-        if !ok {return fmt.aprintf("unknown wall cart %s",app)}
-        key:=u32(len(ids))
-        if j:=kv3.get(scene,i,"id"); j>=0 {
-            if scene[j].kind!=.Int || scene[j].value.integer<0 || scene[j].value.integer>=1<<30 {return "invalid wall node id"}
-            key=u32(scene[j].value.integer)
-        }
-        key=pins.node_id(0,key)
-        for prior in ids {if prior==key {return "duplicate wall node id"}}
-        append(&ids,key)
-        append(&apps,desc)
-        fmt.sbprintf(&out,"    {{%d,%d,%q}},\n",key,pins.identity(app),kv3.text(scene,i,"terminal"))
+    plan,ok:=scene.compile(string(data),layouts[:],scene_memory)
+    if !ok {return fmt.aprintf("invalid Stitch project %s",name)}
+    for node in plan.nodes[:plan.n] {
+        if node.app not_in catalog {return fmt.aprintf("unknown wall cart %s",node.app)}
+        fmt.sbprintf(&out,"    {{%d,%d,%q}},\n",node.id,pins.identity(node.app),node.terminal)
     }
     strings.write_string(&out,"}\nstitch_links := [?][4]u32{\n")
-    for i:=links+1;i<scene[links].next;i=scene[i].next {
-        src,dst:=kv3.get(scene,i,"from"),kv3.get(scene,i,"to")
-        for j in ([2]int{src,dst}) {
-            if j<0 || scene[j].kind!=.Int || scene[j].value.integer<0 || scene[j].value.integer>=i64(len(ids)) {return "invalid wall link"}
+    for edge in plan.edges[:plan.e] {
+        src,dst:=plan.nodes[edge.from],plan.nodes[edge.to]
+        input:=u32(edge.socket)
+        source,_:=pins.port(dst.layout,input)
+        if source==pins.AUDIO {source=pins.send(edge.output)}
+        sink:=pins.input(dst.layout,input)
+        if !pins.matches(catalog[src.app].info.flags,dst.layout,source,sink,src.layout) {
+            return fmt.aprintf("incompatible wall link %s to %s",src.app,dst.app)
         }
-        a,b:=int(scene[src].value.integer),int(scene[dst].value.integer)
-        input,ok:=pins.lookup(apps[b].inputs,kv3.text(scene,i,"input"))
-        if !ok || a==b {return "invalid wall socket"}
-        source,_:=pins.port(apps[b].inputs,input)
-        if source==pins.AUDIO {
-            output:=u32(0)
-            if j:=kv3.get(scene,i,"output");j>=0 {
-                if scene[j].kind==.Int {output=u32(scene[j].value.integer)}
-                else {
-                    output,ok=pins.lookup(pins.outputs(apps[a].inputs),kv3.text(scene,i,"output"))
-                    if !ok {return "invalid wall send"}
-                }
-            }
-            source=pins.send(output)
-        }
-        sink:=pins.input(apps[b].inputs,input)
-        if !pins.matches(apps[a].info.flags,apps[b].inputs,source,sink,apps[a].inputs) {return "incompatible wall link"}
-        fmt.sbprintf(&out,"    {{%d,%d,%d,%d}},\n",ids[b],ids[a],source,sink)
+        fmt.sbprintf(&out,"    {{%d,%d,%d,%d}},\n",dst.id,src.id,source,sink)
     }
     strings.write_string(&out,"}\n")
     p.stitch=strings.to_string(out)

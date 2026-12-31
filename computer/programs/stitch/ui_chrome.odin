@@ -86,11 +86,17 @@ draw_title :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32, height: f32, bg: u32) 
 
     title := window_title(w)
     group := bundle(p)
-    if group!=nil && view==VIEW_CANVAS && !solo && w.card_w>180 && w.state==STITCH_PORT_LIVE {
-        x-=60
-        if group.folded { title=group.name }
-        button(b,x,y,54,h,hover_bg(t,HIT_GROUP,p,t.bg_control),t.border_subtle,
-               ink,.Mono,group.folded ? "Expand" : "Fold",9.5,HIT_GROUP,p)
+    if group!=nil && view==VIEW_CANVAS && !solo && w.state==STITCH_PORT_LIVE {
+        // Keep the project visible at Fit zoom without crowding the cart controls.
+        tab:=min(w.card_w,v.measure(&fonts,.Mono,10,group.name)+18)
+        ty:=w.card_y-17
+        v.rect(b,w.card_x,ty,tab,17,t.bg_control)
+        text_clip(b,.Mono,10,w.card_x+7,ty+12,tab-12,group.name,t.ink_secondary)
+        if group.foldable {
+            x-=21
+            button(b,x,y,19,h,hover_bg(t,HIT_GROUP,p,t.bg_control),t.border_subtle,
+                   ink,.Mono,group.folded ? ">" : "v",10,HIT_GROUP,p)
+        }
     } else if stage_b && w.card_w > 180 && w.state == STITCH_PORT_DORMANT {
         name, color := wake_label(t,w.flags)
         width := min(w.card_w*0.48,v.measure(&fonts,.Mono,9.5,name)+16)

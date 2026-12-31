@@ -52,7 +52,7 @@ copper_valid :: proc(m: ^Mesh) -> bool {
 owner_valid :: proc(m: ^Mesh, records: [][^]u8, links: u32) -> bool {
     v := m.owner
     if is_sky(v) { return (m.tex == 0 || m.tex == SKY_IMAGE) && m.deltas == 0 }
-    if v >= DECAL_MESH && v < DECAL_MESH + 4096 { return tile_texture(m.tex) && m.deltas == 0 }
+    if is_decal(v) { return m.finish != 0 && sheet_texture(m.tex) && m.deltas == 0 }
     if v == PORTAL_MESH { return m.tex == 0 && m.deltas == 0 && word_at(m.packet,4)%4 == 0 }
     if v & WIRE_MESH != 0 { return v &~ WIRE_MESH < links && m.tex != CRT_TEXTURE }
     slot, part := v & 65535, v>>16

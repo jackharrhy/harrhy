@@ -177,9 +177,9 @@ room_material :: proc(image: ^Room_Image, m: ^Mesh, p: [^]u8, print_limit: u32) 
         slot := (tex &~ archive.UV_FINISH)>>16
         tile := tex & 65535
         if tag>>31 != 0 || slot == 0 || tile == 0 || tile > cfg.ROOM_TILES || slot > cfg.sheet_sides[tile-1] ||
-           (owner >= SWEEP_MESH && (owner < INSTANCE_GROUP || owner >= DECAL_MESH)) || value != 0 { return false }
+           (owner >= SWEEP_MESH && (owner < INSTANCE_GROUP || owner >= DECAL_MESH+4096)) || value != 0 { return false }
         m^ = {tex=resource(.Sheet,tile-1),owner=owner,finish=slot,packet=p[12:]}
-        if owner >= INSTANCE_GROUP {
+        if owner >= INSTANCE_GROUP && owner < DECAL_MESH {
             group := owner-INSTANCE_GROUP
             if group>=image.groups { return false }
             m.repeated,m.owner=image.instances[group],0
@@ -336,7 +336,7 @@ room_meshes :: proc(src: ^[]u8, image: ^Room_Image, bank: ^Room_Bank) -> bool {
         if m.owner >= SWEEP_MESH && m.owner < INSTANCE_GROUP {
             if !generated_mesh(src,image,&m,nv,ni,covered[:image.fields],prior,&bank.changes) { return false }
         } else if !indexed_mesh(src,&m,prior,nv,ni,&bank.changes) { return false }
-        if nv>0 && m.owner<=1 && m.repeated.count==0 {
+        if nv>0 && (m.owner<=1 || is_decal(m.owner)) && m.repeated.count==0 {
             lo,hi:=Vec{},Vec{}
             for j in 0..<nv {
                 point:=m.packet[12+36*j:]

@@ -2,6 +2,8 @@
 package compiler
 
 import "core:testing"
+import "core:slice"
+import "../world"
 import "../wear"
 
 @(test)
@@ -60,4 +62,28 @@ model_placement_wear :: proc(t: ^testing.T) {
 	fresh,moved_err:=model_finishes(b)
 	defer release(b.next.finishes)
 	testing.expect(t,moved_err=="" && b.next.finishes!=first && len(fresh)==2)
+}
+
+@(test)
+seam_order_across_workers :: proc(t: ^testing.T) {
+	// Reverse job completion and include more than one sweep range.
+	reverse :: proc(_: rawptr, user: rawptr, count, grain: int, run: world.Span) {
+		for i := count; i > 0; i -= grain { run(user, max(i-grain,0), i) }
+	}
+	tris: [300]wear.Triangle
+	for &tri,i in tris {
+		x := f32(i/2)*2
+		if i%2 == 0 {
+			tri = wear.triangle({{x,0,0},{x,0,1},{x+1,0,0}},{0,1,0},{u32(i+1),1})
+		} else {
+			tri = wear.triangle({{x,0,0},{x,-1,0},{x,0,1}},{-1,0,0},{u32(i+1),1})
+		}
+	}
+	copy := tris
+	want := make([]wear.Seam, wear.collect(copy[:],nil))
+	defer delete(want)
+	wear.collect(copy[:],want)
+	got := model_seams(tris[:],{submit=reverse})
+	defer delete(got)
+	testing.expect(t,len(want)>0 && slice.equal(want,got))
 }

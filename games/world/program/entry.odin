@@ -3,14 +3,16 @@ package world_game
 import rt "engine:runtime"
 import posix "computer:posix"
 import "computer:draw"
+import "computer:pins"
+import "core:mem"
 
 modes := [?]cstring{"sandbox"}
 
-// The monitor exposes the lens and throw as named image terminals.
+// Fixed computer inputs and outputs are independent of the attached devices.
 lenses := [?]rt.Workspace_Lens{
-    {"West lens",{mode=.Color,pos={-2.6,4.45,-4.25},forward={0.88,-0.35,0.45},right={-0.45,0,0.88},
+    {"West lens",{mode=.Color,pos={-2.78,4.64,-5.29},forward={0.71,-0.64,0.52},right={-0.52,0,0.71},
                     fov_x=0.97,fov_y=0.55,near=0.12,far=26,size=768,period=2}},
-    {"Desk lens",{mode=.Color,pos={-1.9,3.55,-4.60},forward={0.92,-0.28,0.26},right={-0.26,0,0.92},
+    {"Desk lens",{mode=.Color,pos={-1.84,5.18,-5.44},forward={0.92,-0.44,0.35},right={-0.35,0,0.92},
                     fov_x=0.25,fov_y=0.141,near=0.12,far=16,size=512,period=4}},
 }
 throws := [?]rt.Workspace_Throw{
@@ -18,15 +20,24 @@ throws := [?]rt.Workspace_Throw{
                   fov_x=0.39,fov_y=0.22,near=0.15,far=14,resolution=768,intensity=1.25}},
 }
 
+// Case front in the installation's coordinate system. Brush 25 supplies
+// its solid enclosure. From the left: camera pair, projector, desktop video.
+PANEL :: rt.Vec{4.13,-1.56,1.406}
+cords := [?]pins.Cord{{pin=.Capture},{pin=.Capture},{pin=.Projection},{pin=.Display}}
+mounts: [len(cords)]rt.Vec
+#assert(len(cords)==len(lenses)+len(throws)+1)
+
 @(export)
 fe_cart_init :: proc "c" (host: posix.Host) -> posix.Error {
     context = posix.guest_context()
-    rt.workspace_rig={project="projection",sources=lenses[:],sinks=throws[:],speaker="Monitor"}
+    for &mount,i in mounts {mount=PANEL+rt.Vec{(f32(i)-1.5)*0.34,0,0}}
+    rt.workspace_rig={project="projection",sources=lenses[:],sinks=throws[:],speaker="Monitor",
+                      mounts=mounts[:],cords=cords[:],prepare=prepare_scene}
     return rt.start(host, {
         modes = modes[:],
         options = rt.party_options,
         upload = visitor_mesh,
-        room = rt.party_room,
+        room = room_open,
         reset = proc(portal: bool) {},
         respawn = proc() { rt.restart() },
         frozen = proc() -> bool { return false },
@@ -38,12 +49,11 @@ fe_cart_init :: proc "c" (host: posix.Host) -> posix.Error {
         verb = proc(i: u32) -> cstring { return nil },
         command = proc(i: u32, args: []cstring) -> bool { return false },
         input = proc(key, pressed, released: u32) {},
-        step = rt.party_step,
+        step = room_step,
         draw = visitors,
     })
 }
 
-// A small, original jointed silhouette built from one instanced unit cube.
 visitor_mesh :: proc(h: posix.Host, r: draw.Ring) -> bool {
     vertices: [24]draw.Vertex
     indices: [36]u32
@@ -60,29 +70,146 @@ visitor_mesh :: proc(h: posix.Host, r: draw.Ring) -> bool {
         }
         for k,i in ([6]u32{0,1,2,0,2,3}) { indices[face*6+i]=u32(face*4)+k }
     }
-    return draw.mesh(r,rt.game_mesh(.Box),vertices[:],indices[:])==.None
+    loom.installed=false
+    jackets.mesh=rt.game_mesh(.Coil)
+    boxes.mesh,tubes.mesh,balls.mesh=rt.game_mesh(.Box),rt.game_mesh(.Strut),rt.game_mesh(.Sphere)
+    rims.mesh,edges.mesh=rt.game_mesh(.Bot),rt.game_mesh(.Ring)
+    joints.mesh,strokes.mesh=rims.mesh,edges.mesh
+    return draw.mesh(r,boxes.mesh,vertices[:],indices[:])==.None &&
+        round_mesh(r,tubes.mesh,.Tube) && round_mesh(r,balls.mesh,.Ball) &&
+        round_mesh(r,rims.mesh,.Ball,true) && round_mesh(r,edges.mesh,.Tube,true)
 }
 
-visitors :: proc(r:draw.Ring, cam:^draw.Camera, overlay:bool) -> bool {
-    for &other,i in rt.party.others {
-        id:=u32(i+2)
-        if id==rt.work_seat { id=1 }
-        if rt.party.visible[id-1]==0 { continue }
-        batch,ok:=rt.scene_batch(r,rt.game_mesh(.Box),6)
-        if !ok { return false }
-        height:=f32(0.56 if other.body.duck else 1)
-        for part,k in ([6][6]f32{
-            {0,1.61,0, 0.35,0.35,0.35}, {0,1.1,0, 0.46,0.64,0.34},
-            {-0.31,1.05,0, 0.13,0.58,0.22}, {0.31,1.05,0, 0.13,0.58,0.22},
-            {-0.13,0.39,0, 0.2,0.78,0.27}, {0.13,0.39,0, 0.2,0.78,0.27},
-        }) {
-            at:=other.body.p+rt.Vec{part[0],part[1]*height,part[2]}
-            it:=draw.instance(at)
-            it.scale={part[3],part[4]*height,part[5]}
-            it.tint=0xff5dbeff if k==1 else 0xffeadcc2 if k==0 else 0xff564c46
-            draw.push(&batch,it)
+// First-person instances form a prefix. Room cameras see the complete set.
+Batch :: struct {
+    parts:[]draw.Instance,
+    used, visible, mesh:u32,
+}
+boxes,tubes,balls,rims,edges,jackets,joints,strokes:Batch
+overflow:bool
+
+// The white underpainting tests against the room but never writes depth.
+// Every black stroke can cover every joint, even in a tightly folded pose.
+scene_batches :: proc() -> [8]^Batch {
+    return {&boxes,&tubes,&balls,&jackets,&rims,&edges,&joints,&strokes}
+}
+
+outline :: proc(b:^Batch) -> bool {return b==&rims || b==&edges}
+
+instance :: proc(b:^Batch,at,size:rt.Vec,tint:u32,q:[4]f32) {
+    if !rt.grow_index(&b.parts,b.used+1) {overflow=true;return}
+    b.parts[b.used]={pos=at,rot=q,scale=size,tint=tint}
+    b.used+=1
+}
+
+box :: proc(at,size:rt.Vec,tint:u32) {instance(&boxes,at,size,tint,{0,0,0,1})}
+
+along :: proc(d:rt.Vec) -> [4]f32 {
+    n:=rt.normal(d)
+    if n.z< -0.99999 {return {0,1,0,0}}
+    q:=[4]f32{-n.y,n.x,0,1+n.z}
+    return q/rt.sqrt(2*(1+n.z))
+}
+
+rod :: proc(a,b:rt.Vec,width:f32,tint:u32) {
+    d:=b-a
+    instance(&tubes,(a+b)*0.5,{width,width,rt.length(d)+width*0.18},tint,along(d))
+}
+
+DARK :: 0xff27211c
+STEEL :: 0xff776e61
+
+device :: proc(at,dir:rt.Vec,projector:bool,lit:bool) -> rt.Vec {
+    axis:=rt.normal(dir)
+    if lit {rod(at,at+axis*0.005,0.137 if projector else 0.091,0xffffe2a1 if projector else 0xffac7551)}
+    return at-axis*(0.777 if projector else 0.502)
+}
+
+hardware :: proc(r:draw.Ring,a:^rt.Actor) -> bool {
+    centre:=rt.screen_center(a)
+    if !loom.installed || loom.centre!=centre {
+        loom.installed,loom.centre,loom.nv,loom.ni=false,centre,0,0
+    }
+    held:=pins.holding(cords[:],rt.work_seat)
+    focus:=-1
+    if held>=0 {focus,_=rt.rig_target(rt.player_eye(),rt.player_gaze(),held)}
+    // The back of the glass stays dark even when there is no scanout.
+    if !rt.display_connected(a) {box(centre+rt.Vec{0,0,0.007},{6.40,4,0.01},0xff0b0a09)}
+    for c,i in cords {
+        live:=c.socket>=0
+        colour:=u32(0xff4288e8 if c.pin==.Projection else 0xffe8f0ee if c.pin==.Display else 0xffc5bf26 if i==0 else 0xffcb77af)
+        jack:=rt.rig_jack(a,i,false)
+        led:=jack+rt.Vec{0.109,0.113,-0.048}
+        ball(led,{0.034,0.034,0.034},0xff8be86c if pins.attached(cords[:],i)>=0 else 0xff4340c8)
+        if focus==i {rod(jack-rt.Vec{0,0,0.026},jack,0.132,0xff8be86c)}
+        plug,axis:=fitting(i)
+        rod(plug-axis*0.091,plug,0.069,STEEL)
+        rod(plug,plug+axis*0.138,0.118,colour)
+        rod(plug+axis*0.138,plug+axis*BOOT,0.067,DARK)
+        for band in ([3]f32{0.025,0.107,0.131}) {
+            rod(plug+axis*band,plug+axis*(band+0.008),0.123,DARK)
         }
-        if draw.finish(&batch)!=.None { return false }
+        rear:rt.Vec
+        switch c.pin {
+        case .Capture:
+            lens:=lenses[i].camera
+            rear=device(lens.pos,lens.forward,false,live)
+            mount:=rt.Vec{rear.x,rear.y,centre.z-0.14}
+            box(mount,{0.27,0.46,0.32},STEEL)
+            rod(mount,rear,0.09,DARK)
+        case .Projection:
+            beam:=throws[i-len(lenses)].emitter
+            rear=device(beam.pos,beam.forward,true,live)
+            ceiling:=rt.Vec{rear.x,9.58,rear.z}
+            rod(ceiling,rear,0.11,STEEL)
+            box(ceiling,{0.54,0.18,0.54},DARK)
+            box(rear+rt.Vec{0,0.35,0},{0.21,0.18,0.21},DARK)
+        case .Display:
+            rear=centre+rt.Vec{3.30,-1.87,0.045}
+            box(rear,{0.12,0.16,0.125},STEEL)
+        }
+        if !loom.installed {route(i,rear,colour)}
+        if !flex(r,i) {return false}
+    }
+    if !loom.installed {
+        if draw.mesh(r,jackets.mesh,loom.vertices[:loom.nv],loom.indices[:loom.ni])!=.None {return false}
+        loom.installed=true
+    }
+    instance(&jackets,{},{1,1,1},0xffffffff,{0,0,0,1})
+    return true
+}
+
+prepare_scene :: proc(r:draw.Ring,screen:^rt.Actor) -> bool {
+    batches:=scene_batches()
+    overflow=false
+    for b in batches {b.used=0}
+    if screen!=nil && rt.rig_active && leads.active && !hardware(r,screen) {return false}
+    // Visitors can share a spawn. Never put the eye inside another
+    // head. Keep those bodies in the camera feed.
+    for pass in 0..<2 {
+        if pass==1 && !rt.rig_active {break}
+        for &other,i in rt.party.others {
+            id:=u32(i+2)
+            if id==rt.work_seat {id=1}
+            if rt.party.visible[id-1]==0 {continue}
+            inside:=rt.length(other.body.p-rt.player.p)<HEAD_SIZE+BORDER && other.body.duck==rt.player.duck
+            if (pass==1)==inside {visitor(other.body,id)}
+        }
+        if pass==0 {for b in batches {b.visible=b.used}}
+    }
+    if rt.rig_active {visitor(rt.player,rt.work_seat)}
+    if overflow {return false}
+    for b in batches {
+        if b.used>0 && !rt.optics_remember(b.mesh,0,mem.slice_to_bytes(b.parts[:b.used]),outline(b)) {return false}
+    }
+    return true
+}
+
+visitors :: proc(r:draw.Ring,cam:^draw.Camera,overlay:bool) -> bool {
+    for b in scene_batches() {
+        flags:draw.Options
+        if outline(b) {flags={.Over}}
+        if b.visible>0 && draw.encoded_instances(r,b.mesh,mem.slice_to_bytes(b.parts[:b.visible]),0,rt.scene_options(flags),1)!=.None {return false}
     }
     return true
 }

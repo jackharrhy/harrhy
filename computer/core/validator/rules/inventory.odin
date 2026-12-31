@@ -344,6 +344,9 @@ copy_region :: proc "contextless"(r: [^]tracked_tex_t, b: [^]copy_box_t, start: 
         y: u32 = (start >> 16)
         width: u32 = max_u32(1, (r[0].w >> level))
         height: u32 = max_u32(1, (r[0].h >> level))
+        // Compressed copies cover whole physical blocks even at 2x2 and 1x1.
+        width = (width+b[0].block.w-1)/b[0].block.w*b[0].block.w
+        height = (height+b[0].block.h-1)/b[0].block.h*b[0].block.h
         planes: u32 = ((r[0].shape & 16383) if r[0].shape != 0 else 1)
         if ((r[0].shape >> 14) == FE_IMAGE_VOLUME) {
             planes = max_u32(1, (planes >> level))

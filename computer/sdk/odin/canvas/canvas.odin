@@ -13,7 +13,6 @@ CURSOR :: 1
 POSITION :: 2
 NOTE :: 3
 CONTENT :: 4
-PARAMETER :: 5
 TRANSPORT :: 6
 DELETE_NOTE :: 7
 VISIBLE :: 8
@@ -71,7 +70,6 @@ valid :: proc(c:Change) -> bool {
             (c.y&255)<=100 && (c.y>>8&255)<=100 && (c.y>>16&255)<=100
     case ASSET: return c.node!=0 && (c.property!=0 || c.x!=0 && c.y>0 && c.y<=u32le(max(i32)-16))
     case PROPERTY: return c.property!=0
-    case PARAMETER: return c.x<=255 && c.y==0
     case BOUNDS:
         w,h:=transmute(f32)u32(c.x),transmute(f32)u32(c.y)
         return w>=1 && h>=1 && w<=1e7 && h<=1e7 && c.property==0
@@ -90,18 +88,14 @@ record :: proc(data:[]byte) -> Change {
     return transmute(Change)raw
 }
 
-batch :: proc(data:[]byte, snapshot:=false) -> bool {
+batch :: proc(data:[]byte) -> bool {
     if len(data)==0 || len(data)%size_of(Change)!=0 { return false }
     first:=record(data)
     for at:=0;at<len(data);at+=size_of(Change) {
         c:=record(data[at:])
-        if !valid(c) || (snapshot ? !durable(c) : c.board!=first.board) { return false }
+        if !valid(c) || c.board!=first.board { return false }
     }
     return true
-}
-
-durable :: proc(c:Change) -> bool {
-    return c.kind!=CURSOR && c.kind!=TRANSPORT
 }
 
 same_field :: proc(a,b:Change) -> bool {

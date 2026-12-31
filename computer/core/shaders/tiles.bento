@@ -1,0 +1,29 @@
+import std;
+
+// One instance per invalid tile. Clear just its pixels to the canvas paper
+// and stamp depth zero. Ordered vectors and imported panes test equal to zero
+// in the same pass. Unmarked tiles retain their previous color.
+struct Damage {
+    [[storage(0)]] list: [array; _]u32,
+}
+struct Ink {
+    [[location(0), interpolate(.Flat)]] paper: u32,
+}
+struct Tile { [[position]] position: f32x4, ...Ink, }
+struct Pixel { [[color(0)]] color: f32x4, }
+
+[[stage(.Vertex)]]
+fn tileVS(d: Damage) -> Tile with (v: std::Vertex) {
+    let size = u32x2 { d.list[0], d.list[1] };
+    let edge = d.list[2];
+    let cols = (size.x + edge - 1) / edge;
+    let index = d.list[4 + v.instance as u32];
+    let corner = i32x2 { v.index & 1, (v.index >> 1) & 1 } as u32x2;
+    let xy = (u32x2 { index % cols, index / cols } + corner) * edge;
+    let uv = (xy as f32x2) / (size as f32x2);
+    return { f32x4 { uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0 }, d.list[3] };
+}
+[[stage(.Fragment)]]
+fn tileFS(f: Ink) -> Pixel {
+    return { std::unpack_unorm4x8(f.paper) };
+}

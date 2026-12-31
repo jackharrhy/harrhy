@@ -150,19 +150,20 @@ resume_local :: proc(d:^Desktop,i:u32,reason:string) -> string {
     fmt.println("returning pane",i,reason,"committed",r.committed)
     slot.flags &~= u32(1<<8)
     if r.ready {
-        next:=new(w.Session)
+        restored:Pane
         app:=d.display.apps[slot.app]
-        if err:=open_executor(next,d.display.system,app,slot.size,d.adapter,r.state[:],r.confirmed); err!="" {
-            w.close(next)
-            free(next)
+        if err:=open_executor(&restored,d.root.guest.linked.init!=nil,d.display.system,app,slot.size,d.adapter,r.state[:],r.confirmed); err!="" {
+            stop(&restored)
             return err
         }
+        next:=restored.guest
         next.sequence=r.sequence
         release(&pane.stream)
         w.close(pane.guest)
         free(pane.guest)
         installed.release(&pane.program)
-        pane.guest,pane.checkpoint,pane.parameter=next,nil,nil
+        pane.guest,pane.checkpoint,pane.parameter=next,restored.checkpoint,restored.parameter
+        pane.program=restored.program
         prior:=slot.epoch
         slot.epoch=session.allocate(&d.next)
         if slot.epoch==0 {return "no surface epoch"}

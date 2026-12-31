@@ -168,8 +168,45 @@ include the initial patch, the rewired desk, the wall and the projected
 image after turning right. The peer file is 1600 × 900 BGRA8. The two
 viewers render independently, so their animations can be out of phase.
 
-Run `node tools/verify/rack/trust.ts target/desktop` for
-native installation and fallback checks in a temporary copy.
+Run `node tools/verify/rack/trust.ts target/desktop` in a temporary copy to
+check the installed native catalog, rejection of broken installations and
+explicit portable mode.
+
+## Shared Workshop execution
+
+Run this from `computer/` with a freshly packaged native World build.
+
+```sh
+target/workshop/native/player play --map workshop --headless --resolution 1920x1080 --warmup 403 --quit-after 960 --profile
+node tools/verify/network/workstation.mjs target/workshop/native/player
+node tools/verify/network/workstation.mjs target/workshop/native/player --hardware
+node tools/verify/network/workstation.mjs target/workshop/native/player --browser
+```
+
+The stock wall should report `stitch linked true native_validator true
+native_children 12 native_dsp 5`, zero faults and ten links. The profile
+counts validated local command bytes including headers and alignment. Divide
+each source's total by measured frames to get bytes per frame. Child calls
+include each active pane. The per-opcode rows partition each total.
+Omit warmup to see initial mesh and texture transfers. Run `--gpu-profile`
+separately because query collection changes timing.
+
+The 1080p Moon walk study used a separate camera driver, three launches per
+build, three laps of 320 poses per launch, 4× MSAA, shadows and AO. Stock
+play uses the player camera. These are warm submit intervals in milliseconds
+with the wall active. They exclude startup and presentation pacing.
+
+| Device              | Original median | Updated median | Updated p95 |
+| ------------------- | --------------: | -------------: | ----------: |
+| M5 Pro Metal        |           5.508 |          3.933 |       5.952 |
+| Quadro P2000 Vulkan |          25.983 |         21.544 |      23.639 |
+| GTX 1070 DX12       |          26.466 |         11.100 |      11.851 |
+
+The walk averaged 72,483 bytes for World, 185,056 for Stitch and 47,280
+across the child carts per frame. The idle shell repeated 184,096 bytes of
+vector data per frame. Measure again during edits before introducing retained
+layers. Live child surfaces, resize, reconnect and device reset need separate
+invalidation tests.
 
 ## Whole performances
 

@@ -50,6 +50,76 @@ screen_center :: proc(a:^Actor) -> Vec {
     return (a.lo+a.hi)*0.5+Vec{0,0,(a.hi.z-a.lo.z)*0.5+0.004}
 }
 
+// Disconnecting scanout must never tear down the running computer.
+display_connected :: proc(a:^Actor) -> bool {
+    rig:=&workspace_rig
+    if rig.project=="" || rig.project!=string(a.name) {return true}
+    i:=len(rig.cords)-1
+    return i>=0 && rig.cords[i].pin==.Display && rig.cords[i].socket==i
+}
+
+rig_jack :: proc(a:^Actor, i:int, parked:bool) -> Vec {
+    pos:=screen_center(a)+workspace_rig.mounts[i]
+    if parked {pos+=Vec{0,-0.37,0.09}}
+    return pos
+}
+
+// Use the ordered world action and the acting player's pose. No client
+// supplies a port index or needs a desktop lease to touch the hardware.
+rig_target :: proc(eye,ray:Vec,held:int) -> (int,bool) {
+    rig:=&workspace_rig
+    if len(rig.cords)==0 {return -1,false}
+    scene:=live_scene()
+    for ref in live_room.actors {
+        a:=actor_at(ref)
+        if a.gone || a.kind!=.Workspace || string(a.name)!=rig.project {continue}
+        // At a grazing angle several jacks can be within reach of the aim
+        // ray. Pick the nearest to the crosshair, independent of port order.
+        best,loose,score:=-1,false,f32(1e10)
+        for c,i in rig.cords {
+            if held>=0 && c.pin!=rig.cords[held].pin {continue}
+            for parked in ([2]bool{false,true}) {
+                if parked && (held>=0 || c.socket>=0 || c.held!=0) {continue}
+                d:=rig_jack(a,i,parked)-eye
+                t:=dot(d,ray)
+                hit:Hit
+                miss:=length(d-ray*t)
+                if t<=0 || t>3.2 || miss>(0.19 if held>=0 else 0.15) || miss/t>=score || trace(&scene,eye,d,&hit) {continue}
+                best,loose,score=i,parked,miss/t
+            }
+        }
+        if best>=0 {return best,loose}
+    }
+    return -1,false
+}
+
+rig_action :: proc(eye,ray:Vec,press:bool) -> cstring {
+    cords:=workspace_rig.cords
+    held:=pins.holding(cords,work_seat)
+    best,loose:=rig_target(eye,ray,held)
+    if held>=0 {return "Release to connect" if best>=0 else "Release to park plug"}
+    msg:=pins.patch_cord(cords,best,work_seat,loose,press)
+    if press && msg!=nil {workspace.revision+=1}
+    return msg
+}
+
+rig_grab :: proc(eye,ray:Vec) -> bool {
+    best,loose:=rig_target(eye,ray,-1)
+    if !pins.grab(workspace_rig.cords,best,loose,work_seat) {return false}
+    workspace.revision+=1
+    return true
+}
+
+rig_drop :: proc(cancel:bool) {
+    cords:=workspace_rig.cords
+    held:=pins.holding(cords,work_seat)
+    if held<0 {return}
+    target:=-1
+    if !cancel {target,_=rig_target(player_eye(),player_gaze(),held)}
+    pins.release(cords,work_seat,target)
+    workspace.revision+=1
+}
+
 at_board :: proc(id,board:u32) -> bool {
     if id==0 || int(id)>len(card_seats) { return false }
     scene:=live_scene()
@@ -61,6 +131,7 @@ at_board :: proc(id,board:u32) -> bool {
     for ref in live_room.actors {
         a:=actor_at(ref)
         if a.id!=board || a.kind!=.Workspace || a.gone { continue }
+        if !display_connected(a) {return false}
         delta:=screen_center(a)-eye
         hit:Hit
         return delta.z<0 && length(delta)<3.8 && !trace(&scene,eye,delta,&hit)
@@ -198,11 +269,10 @@ install_fields :: proc(id:u32,bytes:[]byte) -> bool {
 }
 
 // Only the authority can frame several authenticated authors in one tick.
-workspace_input :: proc(h:fe.Host,id,size,gestures:u32,restore:bool) -> bool {
+workspace_input :: proc(h:fe.Host,id,size,gestures:u32) -> bool {
     if !grow_index(&workspace.incoming,size) { return false }
     data:=workspace.incoming[:size]
     if read_chunks(h,"mnt/net/studio",data)!=i32(size) { return false }
-    if restore { return canvas.batch(data,true) && install_fields(0,data) }
     if id==0 {
         if gestures==0 || gestures>size/(8+size_of(canvas.Change)) || !grow_index(&workspace.decisions,gestures) { return false }
         rest:=data
@@ -242,6 +312,7 @@ workspace_screen :: proc(actors:[]Thing_Id) -> ^Actor {
         workspace.focus=0
         return nil
     }
+    if !display_connected(nearest) {workspace.focus=0}
     return nearest
 }
 
@@ -326,7 +397,10 @@ workspace_view :: proc(r:draw.Ring,a:^Actor,cam:^draw.Camera,fraction:f32) -> bo
         target:Vec
         if i<len(rig.sources) {
             name,target=rig.sources[i].name,rig.sources[i].camera.pos
-            s.pin,s.image=pins.IMAGE,u32le(optics_cameras[i].tex_id)
+            s.pin=pins.IMAGE
+            if device:=pins.attached(rig.cords,i); device>=0 {
+                s.image=u32le(optics_cameras[device].tex_id)
+            }
         } else if i<len(rig.sources)+len(rig.sinks) {
             s.pin=pins.IMAGE+1
             output:=rig.sinks[i-len(rig.sources)]

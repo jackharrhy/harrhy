@@ -109,7 +109,7 @@ decode :: proc(frame: ^Frame, v: ^Command, tx: []byte, authority: u32, out: ^Out
 			if bytes > u64(max(u32)) { return "query readback overflow" }
 			out.readback = {u[0],u[4],u32(bytes),true}
 		}
-	case .Image: out.kind, out.size, out.resource = .Image, {u[1],u[2]}, u[3]
+	case .Image: out.kind, out.size, out.resource, out.origin = .Image, {u[1],u[2]}, u[3], {u[4],u[5]}
 	case .Scene: frame.scene_lighting = {u[0], u[1], u[2], u[3]}
 	case .Buffer: out.kind, out.size = .Buffer, {u[1],u[2]}
 	case .Rgba:

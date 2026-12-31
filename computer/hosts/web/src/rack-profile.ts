@@ -31,7 +31,6 @@ export function readRack(
   if (!slab(rack.layout) || !Array.isArray(rack.panels))
     throw Error("Invalid patch layout");
   for (const panel of rack.panels) {
-    if (panel.id === "bentopad") panel.id = "editor";
     if (
       !Number.isInteger(panel.port) ||
       panel.port < 0 ||

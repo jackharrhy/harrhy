@@ -77,17 +77,23 @@ before :: proc(a,b: Triangle) -> bool { return a.lo.x<b.lo.x }
 // Count first, then write into the caller's scratch arena.
 collect :: proc(tris: []Triangle, out: []Seam) -> int {
     if out==nil { slice.sort_by(tris,before) }
+    return collect_range(tris,0,len(tris),out)
+}
+
+// Each candidate pair belongs to its first triangle in sweep order.
+collect_range :: proc(tris: []Triangle, first,last:int, out: []Seam) -> int {
     count := 0
-    for &a,i in tris {
+    for i in first..<last {
+        a := &tris[i]
         for &b in tris[i+1:] {
             if b.lo.x>a.hi.x+EPS { break }
             if a.key=={} && b.key=={} { continue }
-            p,q,contact,ok := junction(&a,&b)
+            p,q,contact,ok := junction(a,&b)
             if !ok { continue }
-            for face,j in ([2]^Triangle{&a,&b}) {
+            for face,j in ([2]^Triangle{a,&b}) {
                 if face.key=={} { continue }
                 if count<len(out) {
-                    other := &b if j==0 else &a
+                    other := &b if j==0 else a
                     kind: Feature = .Edge
                     if contact {
                         kind = .Contact

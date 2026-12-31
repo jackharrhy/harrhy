@@ -267,7 +267,6 @@ play_music :: proc(h:fe.Host,r:draw.Ring,dt:u32) -> fe.Error {
 
 // The optional tail follows the versioned material document. No handle,
 // transient play state or delay memory crosses a workspace restore.
-OLD_SCORE_TAG :: 0x33435346
 SCORE_TAG :: 0x34435346
 ROUTE_FIELDS :: [?]u32{studio.FOLLOW,studio.DIMMER,studio.TINT,studio.LEVEL_TRIM}
 score_bytes :: proc() -> int {
@@ -290,32 +289,24 @@ save_score :: proc(data:[]byte) {
 
 load_score :: proc(data:[]byte) -> bool {
     tag:=word(data,len(data)-4)
-    if tag!=SCORE_TAG && tag!=OLD_SCORE_TAG { return load_fields(data) }
+    if tag!=SCORE_TAG { return load_fields(data) }
     score.visible=true
     ok:=false
     defer if !ok { init_music() }
     start:=len(data)-score_bytes()
-    positions:=score.pos[:]
-    if tag==OLD_SCORE_TAG {
-        positions=positions[:9]
-        start+=size_of(score.pos)-9*8+size_of(studio.Route)
-    }
     if start<HEADER+40 { return false }
     bytes:[size_of(audio.Performance)]u8
     copy(bytes[:],data[start:])
     score.live=transmute(audio.Performance)bytes
     if !audio.valid(score.live) { return false }
     off:=start+aligned(len(bytes))
-    for &p,i in positions {
+    for &p,i in score.pos {
         p={scalar(data,off+8*i),scalar(data,off+8*i+4)}
         if !(abs(p.x)<=50000 && abs(p.y)<=50000) { return false }
     }
     score.route=studio.initial()
-    if tag==OLD_SCORE_TAG { place_controls() }
-    else {
-        for key,i in ROUTE_FIELDS {
-            if !studio.set(&score.route,key,word(data,off+size_of(score.pos)+4*i)) { return false }
-        }
+    for key,i in ROUTE_FIELDS {
+        if !studio.set(&score.route,key,word(data,off+size_of(score.pos)+4*i)) { return false }
     }
     selection:=word(data,len(data)-8)
     if selection>=3 { return false }

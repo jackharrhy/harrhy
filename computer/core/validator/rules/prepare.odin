@@ -300,7 +300,10 @@ tx_prepare :: proc "contextless"(lease: ^Inventory, initial_tx_len: u32) -> i32 
             image.w = v.u[1]
             image.h = v.u[2]
             image.format = v.u[3]
-            image.levels = 1
+            image.levels = v.u[4]
+            if v.u[5] != 0 {
+                layout.kind, layout.layers = FE_IMAGE_ARRAY, v.u[5]
+            }
             idx = fe_gpu_plan(cast([^]fe_gpu_caps_t)(&lease.gpu_caps), cast([^]fe_gpu_image_t)(&image), cast([^]fe_gpu_layout_t)(&layout), cast([^]fe_gpu_plan_t)(&plan))
             if idx != 0 {
                 return idx
@@ -309,6 +312,8 @@ tx_prepare :: proc "contextless"(lease: ^Inventory, initial_tx_len: u32) -> i32 
             if idx < 0 {
                 return idx
             }
+            sim_tex[idx].last_level = image.levels-1
+            if layout.kind != 0 { sim_tex[idx].shape = layout.kind<<14 | layout.layers }
             bound[idx] = 1
             continue
         }

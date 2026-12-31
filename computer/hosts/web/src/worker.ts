@@ -54,7 +54,7 @@ function readRange(request: XMLHttpRequest) {
 }
 function mediaReader(cart: URL): Reader {
   const checked = new Set<string>();
-  return (name, offset, count, total) => {
+  function checkedURL(name: string, total: bigint) {
     if (name !== "game.pack" && !/^[a-f0-9]{64}\.fbrom$/.test(name))
       throw new Error("bad media filename");
     const url = new URL(name, cart);
@@ -73,6 +73,10 @@ function mediaReader(cart: URL): Reader {
         throw new Error("media requires a seekable response");
       checked.add(name);
     }
+    return url;
+  }
+  const reader: Reader = (name, offset, count, total) => {
+    const url = checkedURL(name, total);
     const range = offset + "-" + (offset + BigInt(count) - 1n);
     const request = new XMLHttpRequest();
     request.open("GET", url, false);
@@ -88,6 +92,27 @@ function mediaReader(cart: URL): Reader {
       throw new Error("incorrect cartridge media range");
     return new Uint8Array(request.response);
   };
+  reader.asyncRange = async (name, offset, count, total) => {
+    const url = checkedURL(name, total);
+    const range = offset + "-" + (offset + BigInt(count) - 1n);
+    const response = await fetch(url, {
+      redirect: "error",
+      mode: "same-origin",
+      headers: { Range: "bytes=" + range },
+    });
+    if (
+      response.status !== 206 ||
+      response.url !== url.href ||
+      response.headers.get("Content-Range") !==
+        "bytes " + range + "/" + total ||
+      response.headers.get("Content-Length") !== String(count)
+    ) {
+      await response.body?.cancel();
+      throw new Error("incorrect cartridge media range");
+    }
+    return new Uint8Array(await response.arrayBuffer());
+  };
+  return reader;
 }
 
 async function watchPatch(target: Machine, url: URL, digest: string) {

@@ -1,8 +1,6 @@
 // Only the clock thread enters the game. HTTP admission shares the room lock.
 package game
 
-import "../../engine/docstore"
-
 import audio "../../sdk/odin/audio"
 import canvas "../../sdk/odin/canvas"
 import actions "../../sdk/odin/actions"
@@ -12,7 +10,6 @@ import "core:encoding/hex"
 import "core:encoding/endian"
 import "core:fmt"
 import "core:os"
-import "core:mem"
 import "core:strings"
 import "core:sync"
 import "core:time"
@@ -42,7 +39,6 @@ options :: proc(seats, viewer, seed: u32, marker: u32 = 0, hosted := false) -> s
 Authority :: struct {
     pins: Pin_Log,
     entities: []byte, // Borrowed until the next machine step.
-    canvas_store: docstore.Store,
     profile_canvas: bool,
     base, base_preview: []byte,
     base_room: string,
@@ -77,11 +73,9 @@ accept :: proc(data: rawptr, input: n.Message) -> (n.Digest, n.Status) {
 	if input.action > STUDIO_ACTION { return {}, .Malformed }
 	if input.action==11 && input.argument!=0 && (input.argument>>16>1 || actions.slot(input.argument&65535)==0) { return {}, .Malformed }
     if input.action==14 && (input.argument>1023 || actions.edit_slot(input.argument&255)==0) { return {}, .Malformed }
-    document_edit:=false
     if s.profile_canvas && input.action==STUDIO_ACTION { fmt.eprintf("canvas trace phase=step tick=%d us=%d\n",input.tick,time.time_to_unix_nano(time.now())/1000) }
     grouped:=input.player==0 && input.action==STUDIO_ACTION && input.subject>0
-    restoring:=input.tick==1 && input.player==0 && input.action==STUDIO_ACTION && !grouped
-    if restoring || grouped {
+    if grouped {
         s.machine.files[STUDIO_PATH]=s.fields[input.tick]
     } else if has_payload(input.action) {
         if input.player==0 || input.player>u32(len(s.transfers)) { return {},.Denied }
@@ -90,9 +84,8 @@ accept :: proc(data: rawptr, input: n.Message) -> (n.Digest, n.Status) {
            len(pending.bytes)!=int(input.argument) { return {},.Malformed }
         if input.action==STUDIO_ACTION {
             if input.subject!=0 || input.revision!=0 { return {},.Malformed }
-            document_edit=canvas.batch(pending.bytes[:])
             switch {
-            case document_edit:
+            case canvas.batch(pending.bytes[:]):
             case len(pending.bytes)==size_of(audio.Transfer):
                 raw:[size_of(audio.Transfer)]byte
                 copy(raw[:],pending.bytes[:])
@@ -118,23 +111,6 @@ accept :: proc(data: rawptr, input: n.Message) -> (n.Digest, n.Status) {
 	state, found := w.world_event(tx,n.STATE_TAG)
 	frame, valid := n.world_frame(state)
     if !found || !valid || frame.tick != input.tick { return {}, .Fault }
-    // The FBS1 decision includes the game's distance and visibility checks.
-    if grouped {
-        // The simulation checked reach and note ownership for every gesture.
-        // Only accepted edits enter the shared durable transaction.
-        if int(input.subject)>len(state)-len(frame.entities) { return {},.Fault }
-        results:=state[len(state)-int(input.subject):]
-        data:=s.fields[input.tick]
-        edits:=make([dynamic]byte,0,len(data),context.temp_allocator)
-        for result in results {
-            size:=endian.unchecked_get_u32le(data[4:])
-            if result==1 { append(&edits,..data[8:8+size]) }
-            data=data[8+size:]
-        }
-        if len(edits)>0 && !save_canvas(s,input,edits[:]) { return {},.Fault }
-    } else if document_edit {
-        if frame.decision==0 && !save_canvas(s,input,s.fields[input.tick]) { return {},.Fault }
-    }
     if s.receipts!=nil {
         s.live_revision=frame.revision
         if receipt,ok:=s.receipts^[input.tick]; ok && receipt.saved {
@@ -146,21 +122,6 @@ accept :: proc(data: rawptr, input: n.Message) -> (n.Digest, n.Status) {
     locate(s.hosted.seats,frame)
     if s.hosted.id != "" { portal_contacts(s.hosted.seats,tx) }
     return a.digest(state), .OK
-}
-
-save_canvas :: proc(s:^Authority,input:n.Message,edits:[]byte) -> bool {
-    start:time.Tick
-    if s.profile_canvas { start=time.tick_now() }
-    if !docstore.save(&s.canvas_store,edits,u32(s.machine.max_file)) {
-        fmt.eprintln("cannot save Canvas",s.canvas_store.path)
-        return false
-    }
-    if s.profile_canvas && s.canvas_store.last_write!=0 {
-        fmt.eprintf("canvas trace phase=saved tick=%d us=%d\n",input.tick,time.time_to_unix_nano(time.now())/1000)
-        fmt.eprintf("canvas commit tick=%d bytes=%d ms=%.4f gestures=%d\n",input.tick,s.canvas_store.last_write,
-                    time.duration_milliseconds(time.tick_since(start)),max(1,input.subject))
-    }
-    return true
 }
 
 // Take consecutive ready gestures at the same board on the ordinary game tick.
@@ -360,10 +321,9 @@ stop :: proc(s: ^Authority) {
 	s.stopping = true
 }
 
-serve :: proc(machine: ^w.Session, command: ^n.Input, seed, marker: u32, pin: n.Digest, root: string, seats: u32, limit: u64, append_note:proc(seat:u32,req:[]byte)->int=nil, receipts:^map[u64]Receipt=nil, pane:=false, initial_preview:[]byte=nil, initial_room:string="", project_id:string="") -> string {
+serve :: proc(machine: ^w.Session, command: ^n.Input, seed, marker: u32, pin: n.Digest, root: string, seats: u32, limit: u64, append_note:proc(seat:u32,req:[]byte)->int=nil, receipts:^map[u64]Receipt=nil, pane:=false, initial_preview:[]byte=nil, initial_room:string="") -> string {
     s := Authority{world={cart=pin},machine=machine,command=command,spawn_seed=seed,marker=marker}
     s.profile_canvas=os.get_env("FB_CANVAS_BENCH",context.temp_allocator)=="1"
-    defer { delete(s.canvas_store.path); docstore.destroy(&s.canvas_store) }
     s.receipts=receipts
     s.append_note=append_note
     if append_note!=nil {
@@ -397,20 +357,6 @@ serve :: proc(machine: ^w.Session, command: ^n.Input, seed, marker: u32, pin: n.
     defer n.destroy(&s.world)
     defer delete(s.waiting)
     if s.machine.dt == 0 { return "invalid game clock" }
-    if append_note!=nil {
-        path:=canvas_path(project_id,s.base_room)
-        if err:=docstore.open(&s.canvas_store,path,u32(machine.max_file)); err!="" { return err }
-        if len(s.canvas_store.fields)>0 {
-            // Tick one stays immutable while the live document changes.
-            data:=mem.slice_to_bytes(s.canvas_store.fields[:])
-            s.fields[1]=make([]byte,len(data))
-            copy(s.fields[1],data)
-            m:=n.Message{kind=.Input,tick=1,action=STUDIO_ACTION,argument=u32(len(data))}
-            m.digest,m.status=accept(&s,m)
-            if m.status!=.OK { return "failed to restore Canvas" }
-            append(&s.world.journal,m)
-        }
-    }
 	period := time.Second*time.Duration(s.machine.dt)/300
 	dir, issue := os.make_directory_temp("","computer-",context.allocator)
 	if issue != nil { return "private invite directory" }

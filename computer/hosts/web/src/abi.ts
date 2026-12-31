@@ -14,6 +14,7 @@ export const FE_ERR_NOMEM = -2;
 export const FE_ERR_NOT_FOUND = -3;
 export const FE_ERR_UNSUPPORTED = -4;
 export const FE_ERR_OVERFLOW = -5;
+export const FE_ERR_AGAIN = -6;
 export const FE_RING_INVALID = 1000;
 export const FE_RING_PULL_FLAGS = 1001;
 export const FE_RING_PULL_RANGE = 1002;
@@ -201,6 +202,7 @@ export const FE_SYS_DOCUMENT_PREVIEW = 7;
 export const FE_SYS_GPU_READ = 8;
 export const FE_SYS_DOCUMENT_SELECT = 9;
 export const FE_SYS_DOCUMENT_NOTE = 10;
+export const FE_SYS_VFS_TRY_READ = 11;
 export const FE_SYS_AUDIO_BINAURAL = 0x4155;
 export const FE_SYS_AUDIO_ACOUSTIC_SCENE = 0x4156;
 export const FE_SYS_WORLD_RAYCAST = 16;
@@ -483,6 +485,7 @@ export type Syscall =
   | typeof FE_SYS_GPU_READ
   | typeof FE_SYS_DOCUMENT_SELECT
   | typeof FE_SYS_DOCUMENT_NOTE
+  | typeof FE_SYS_VFS_TRY_READ
   | typeof FE_SYS_AUDIO_BINAURAL
   | typeof FE_SYS_AUDIO_ACOUSTIC_SCENE
   | typeof FE_SYS_WORLD_RAYCAST
@@ -497,7 +500,8 @@ export type Status =
   | typeof FE_ERR_NOMEM
   | typeof FE_ERR_NOT_FOUND
   | typeof FE_ERR_UNSUPPORTED
-  | typeof FE_ERR_OVERFLOW;
+  | typeof FE_ERR_OVERFLOW
+  | typeof FE_ERR_AGAIN;
 
 export interface BiosExports {
   memory: WebAssembly.Memory;
@@ -775,10 +779,13 @@ export interface ChipExports {
 export interface SessionExports {
   memory: WebAssembly.Memory;
   view_tag(): number;
+  quality_size(a0: number, a1: number): number;
   view_data(a0: number): number;
   wire_begin(a0: number, a1: number, a2: number): number;
   packet_ptr(): number;
+  quality_auto(): number;
   packet_length(): number;
+  quality_sample(a0: number, a1: number, a2: number): void;
   view_receive(a0: number): number;
   digest_ptr(): number;
   digest_length(): number;
@@ -793,6 +800,7 @@ export interface SessionExports {
     a6: number,
     a7: number,
   ): void;
+  quality_key(a0: number, a1: number): number;
   minor(): number;
   encode(
     a0: number,
@@ -804,13 +812,24 @@ export interface SessionExports {
     a6: number,
     a7: number,
   ): void;
+  quality_pointer(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+  ): number;
   view_width(): number;
   wire_table(): number;
   view_height(): number;
+  quality_release(): void;
   wire_edit(a0: number, a1: number, a2: number, a3: number, a4: number): number;
   view_density(): number;
+  quality_hide(): void;
   view_image(): number;
   decode(a0: number): number;
+  quality_layout(a0: number, a1: number): number;
   view_image_size(): number;
   view_patch(): number;
   view_patch_size(): number;
@@ -822,6 +841,7 @@ export interface SessionExports {
     a4: number,
     a5: number,
   ): number;
+  quality_pixels(): number;
   view_propose(a0: number, a1: number): number;
   kind(): number;
   status(): number;

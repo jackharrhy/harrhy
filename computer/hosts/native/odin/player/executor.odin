@@ -55,14 +55,16 @@ packet :: proc(buf:^[dynamic]byte,tick:u32,body,state:[]byte) -> []byte {
     return buf[:]
 }
 
-open_executor :: proc(s:^w.Session,sys:System,app:App,size:[2]u32,gpu:p.Adapter,state:[]byte,tick:u32) -> string {
+open_executor :: proc(pane:^Pane,native:bool,sys:System,app:App,size:[2]u32,gpu:p.Adapter,state:[]byte,tick:u32) -> string {
     image:=app.image
     image.mounts=[]w.Mount{{"mnt/resume/state.fgs1",state}}
-    s.compile_guest=true
+    pane.guest=new(w.Session)
+    s:=pane.guest
+    if why:=select_executor(pane,app,native);why!="" {return why}
     if why:=boot(s,sys,image,size,gpu); why!="" {return why}
     delete_key(&s.files,"mnt/resume/state.fgs1")
     s.tick=tick
-    if !s.ring || !slice.equal(checkpoint(s),state) {return "checkpoint was not restored exactly"}
+    if !s.ring || !slice.equal(checkpoint(s,pane.checkpoint),state) {return "checkpoint was not restored exactly"}
     return ""
 }
 
@@ -127,10 +129,11 @@ offer :: proc(sys:System,root,id:string,port:i32,origin:string) -> string {
     state:=make([]byte,int(initial.state))
     defer delete(state)
     if !q.read_exact(&c,state) || !state_valid(state) {return "invalid checkpoint"}
-    s:=new(w.Session)
-    defer free(s)
-    defer w.close(s)
-    if why:=open_executor(s,sys,app,size,gpu,state,u32(initial.tick));why!="" {return why}
+    pane:Pane
+    defer stop(&pane)
+    if why:=open_executor(&pane,true,sys,app,size,gpu,state,u32(initial.tick));why!="" {return why}
+    s:=pane.guest
+    fmt.println("executor linked",s.linked.init!=nil)
     out:[dynamic]byte
     defer delete(out)
     if !send_bytes(&c,packet(&out,s.tick,nil,state)) {return "checkpoint acknowledgement"}
@@ -146,7 +149,7 @@ offer :: proc(sys:System,root,id:string,port:i32,origin:string) -> string {
         if !q.read_exact(&c,body) {break}
         tx,why:=w.execute_rx(s,body,fuel)
         if why!="" {return why}
-        cp:=checkpoint(s)
+        cp:=checkpoint(s,pane.checkpoint)
         if !state_valid(cp) {return "executor lost checkpoint"}
         if !send_bytes(&c,packet(&out,s.tick,tx,cp)) {break}
     }

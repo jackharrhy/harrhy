@@ -128,6 +128,9 @@ route_key :: proc(k, state, mods: u32) {
 
 route_pointer :: proc(e: ^Input_Event) {
     s := &session
+    if e.u[1]==4 || e.u[1]==2 && e.u[0]&1==0 || e.u[1]==1 && e.u[0]&2!=0 {
+        rig_drop(e.u[1]!=2)
+    }
     if picker.id != 0 && finish_pointer(e) { return }
     if board_io.focused { panel_pointer(e,s.width,s.height); return }
     if s.using_screen { return }
@@ -161,7 +164,7 @@ route_pointer :: proc(e: ^Input_Event) {
             if down&1 != 0 && !session.editing {
                 w := frame_world()
                 eye,ray := player_eye(),player_gaze()
-                if entity_input(8,&w,&eye,&ray) || lift_action(live_room.actors,8) != nil { down &~= 1 }
+                if rig_grab(eye,ray) || entity_input(8,&w,&eye,&ray) || lift_action(live_room.actors,8) != nil { down &~= 1 }
             }
             hooks.input(0,down,pointer_buttons &~ now)
         }
@@ -221,11 +224,12 @@ open_workspace :: proc() -> bool {
     defer if replication.journal && replication.switch_view!=nil { replication.switch_view() }
     w:=frame_world()
     eye,ray:=player_eye(),player_gaze()
+    if rig_action(eye,ray,false)!=nil {return false}
     hit:=aim_actor(&w,&eye,&ray)
     if hit<0 { return false }
     a:=actor_at(w.actors[hit])
     if a.kind!=.Workspace || take_output(eye,ray,false)!=nil || give_card(&w,eye,ray,false)!=nil { return false }
-    if a.id!=workspace.visible { return false }
+    if a.id!=workspace.visible || !display_connected(a) { return false }
     workspace.focus=a.id
     session.looking=false
     return true

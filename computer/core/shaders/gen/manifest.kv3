@@ -45,6 +45,7 @@
         { file = "mipmap.bento" sha256 = "29fd9d6ead52c1a5586021e316d2b2ad21e3dbe7de69fd9028f29f0b106b8105" },
         { file = "optics.bento" sha256 = "34ea882065cf5b88edf7a40f26c3523ef1e740ff753dd943877cd29253021388" },
         { file = "probe.bento" sha256 = "1afa4c7fee1f4e9e30caf412a312569704f73b7c91708ad4e25768e67841ec40" },
+        { file = "tiles.bento" sha256 = "80a644674d5f71797443fca795b03882940d4538b9d6a0b858ecea5663e7f841" },
         { file = "normal.bento" sha256 = "a6bc8b60473f263c9640300c596a9b70f602756affb0e050304714c522ce3b47" }
     ]
     artifacts = [
@@ -82,6 +83,7 @@
         { file = "slugVS.metallib" sha256 = "10951684ba872278691183e9a0993e30419e8cf0694232aad61af520562e098a" },
         { file = "slugVS.spv" sha256 = "a446ab11c3ff9d225466a7bc0007bffdcf8256ea6324563e592fa591fe46a15c" },
         { file = "storage.wgsl" sha256 = "02aa3d8d0dab1ad421a374e4a131799de971c6dbb58e59a13b563277660ec4b1" },
-        { file = "surfaces.wgsl" sha256 = "dd80589f5ba758242d42e2a41f9b69c1abb540756257fb40229e969df884eb76" }
+        { file = "surfaces.wgsl" sha256 = "dd80589f5ba758242d42e2a41f9b69c1abb540756257fb40229e969df884eb76" },
+        { file = "tiles.wgsl" sha256 = "c661c7502fdfd56cadc407c1a522dd0849fb4f6bc522f4395d06329f6c0b0afa" }
     ]
 }

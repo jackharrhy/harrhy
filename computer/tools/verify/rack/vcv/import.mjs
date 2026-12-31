@@ -95,7 +95,7 @@ for (const [i, m] of modules.entries()) {
   const [x, y] = position[i];
   const id = kind === "Scope" ? "oscilloscope" : "rack_" + i;
   nodes.push(
-    `{ app = "${id}" x = ${x * 390} y = ${y * 260} w = 268 h = ${kind === "Scope" ? 340 : 218} }`,
+    `{ id = ${nodes.length} app = "${id}" x = ${x * 390} y = ${y * 260} w = 268 h = ${kind === "Scope" ? 340 : 218} }`,
   );
   if (kind === "Scope") continue;
   const dir = "target/rack/generated/" + id;

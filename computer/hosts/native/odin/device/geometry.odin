@@ -147,7 +147,7 @@ prepare_batch :: proc(b: ^Batch, d: ^Device, p: ^Programs, r: ^Resources, enc: w
 }
 
 draw_meshes :: proc(geo: ^Geometry, r: ^Resources, d: ^Device, p: ^Programs, enc: w.CommandEncoder,
-                    t: ^Textures, dst: Image, s: ^g.Submission, inputs: []w.TextureView = nil, background := u32(0xff000000), repaint := false) -> bool {
+                    t: ^Textures, dst: Image, s: ^g.Submission, inputs: []w.TextureView = nil, background := u32(0xff000000), repaint := false, timing: w.QuerySet=nil) -> bool {
     spall_scope("draw_meshes")
     if !prepare_meshes(geo,r,d,p,enc,s.mesh_draws,dst.size,s.has_work,s.has_projection,repaint) { return false }
     if !project_layers(geo,r,d,p,enc,s) { return false }
@@ -158,7 +158,7 @@ draw_meshes :: proc(geo: ^Geometry, r: ^Resources, d: ^Device, p: ^Programs, enc
     e := &geo.eye
     plan := g.optics(dst.size,&s.work,&e.previous)
     if !ensure(d,&e.scene,dst.size,.RGBA16Float) ||
-       !render_scene(geo,r,d,p,enc,t,e.scene,s,inputs,plan.depth,background) { return false }
+       !render_scene(geo,r,d,p,enc,t,e.scene,s,inputs,plan.depth,background,timing) { return false }
     if geo.samples.view != nil {
         if !resolve_color(e,d,p,enc,geo.samples.view,e.scene.view,&r.queries) { return false }
     }
@@ -167,12 +167,12 @@ draw_meshes :: proc(geo: ^Geometry, r: ^Resources, d: ^Device, p: ^Programs, enc
         if !resolve_samples(e,d,p,enc,depth,dst.size,&r.queries) { return false }
         depth = e.nearest.view
     } else { release(&e.nearest) }
-    return resolve_eye(e,r,d,p,enc,plan,&s.work,dst.view,t.images[s.input].view,depth)
+    return resolve_eye(e,r,d,p,enc,plan,&s.work,dst.view,t.images[s.input].view,depth,timing)
 }
 
 @(private)
 render_scene :: proc(geo: ^Geometry, r: ^Resources, d: ^Device, p: ^Programs, enc: w.CommandEncoder,
-                     t: ^Textures, dst: Image, s: ^g.Submission, inputs: []w.TextureView, sample_depth: bool, background: u32) -> bool {
+                     t: ^Textures, dst: Image, s: ^g.Submission, inputs: []w.TextureView, sample_depth: bool, background: u32, timing: w.QuerySet=nil) -> bool {
     spall_scope("render_scene")
     count := u32(1)
     state: ^g.State
@@ -214,6 +214,8 @@ render_scene :: proc(geo: ^Geometry, r: ^Resources, d: ^Device, p: ^Programs, en
         colorAttachmentCount=1,colorAttachments=&color,depthStencilAttachment=&depth,
     }
     if len(s.mesh_draws)>0 { measure(&r.queries,&desc) }
+    first_pass:=w.PassTimestampWrites{querySet=timing,beginningOfPassWriteIndex=0,endOfPassWriteIndex=1}
+    if timing!=nil { desc.timestampWrites=&first_pass }
     pass := w.CommandEncoderBeginRenderPass(enc,&desc)
     if pass == nil { return false }
     defer w.RenderPassEncoderRelease(pass)

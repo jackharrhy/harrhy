@@ -1,5 +1,6 @@
 import { execFileSync as run } from "node:child_process";
-import { copyFileSync, existsSync, readdirSync } from "node:fs";
+import { manifest } from "../../../tools/build/native.ts";
+import { copyFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 const win = process.platform === "win32",
   mac = process.platform === "darwin";
@@ -73,6 +74,13 @@ if (player > 0 && !plan)
     "-define:PLAYER_SFML=" + (process.env.COMPUTER_PLAYER_SFML === "1"),
   );
 if (!process.argv.includes("--link-only")) {
+  if (player > 0 && !plan) {
+    const sources = readFileSync("carts/catalog.txt", "utf8")
+      .trim()
+      .split(/\s+/)
+      .map((id) => "carts/" + id);
+    manifest(resolve(dir, "registry"), sources);
+  }
   call(process.env.COMPUTER_ODIN || "odin", [
     "build",
     root,

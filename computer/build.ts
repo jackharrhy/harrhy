@@ -39,6 +39,7 @@ run(driver, "sdk", "target/sdk");
 if (job !== "tools") {
   run(driver, "firmware", "hosts/web");
   const apps = readFileSync("carts/catalog.txt", "utf8").trim().split(/\s+/);
+  const standardCount = apps.length;
   const sources = apps.map((id) => "carts/" + id);
   node(
     "tools/build/dsp.mjs",
@@ -85,23 +86,12 @@ if (job !== "tools") {
     ])
       node(dep + "/prepare.mjs");
     node("hosts/native/computer/build.mjs", ...sources);
-    for (const [i, id] of apps.entries()) {
-      node(
-        "hosts/native/computer/install.mjs",
-        id,
-        sources[i],
-        "target/desktop/play/apps/" + id + ".wasm",
-        "sdk/fb_ripple.c",
-      );
-    }
     node(
-      "hosts/native/computer/install.mjs",
-      "stitch",
-      "carts/stitch",
-      "hosts/web/stitch.wasm",
-      "--events",
-      "carts/stitch/stitch_panes.c",
-      "sdk/fb_ripple.c",
+      "hosts/native/computer/catalog.ts",
+      play,
+      "target/desktop",
+      "--desktop",
+      ...apps.slice(standardCount),
     );
   } else {
     if (!existsSync(resolve(project, "game.fproj")))

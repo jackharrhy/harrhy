@@ -24,7 +24,7 @@ native :: proc(b: ^Build, bundle: string) -> bool {
 }
 
 // Use the same authority, linked game and AOT pins in a standalone bundle
-// and in the private site runtime. Only the desktop needs the extra programs.
+// and in the private site runtime. The projected desktop uses the same native catalog.
 // Keep production firmware in this build's workspace. A separate full
 // diagnostics bake can coexist without expanding the player's code bank.
 player_firmware :: proc(b: ^Build, project: string, args: ^[dynamic]string) -> bool {
@@ -69,6 +69,7 @@ native_player :: proc(b: ^Build, bundle, stage, exe: string) -> bool {
 	if !run(b.root,[]string{"node","core/network/socket/prepare.mjs"}) ||
        !run(b.root,[]string{"node","core/network/quic/prepare.mjs"}) { return false }
 	mkdir(stage)
+    if !run(b.root,[]string{"node","hosts/native/computer/catalog.ts",bundle,stage}) { return false }
 	when ODIN_OS == .Windows {
 		sdk := env("WindowsSdkVerBinPath","")
 		if sdk == "" {

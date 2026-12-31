@@ -1,4 +1,4 @@
-# Computer
+# ComputerJack
 
 Build the native player and browser from one project. World lives in
 [games/world](../games/world). Its Workshop and Loft are small working examples.
@@ -30,6 +30,61 @@ code and the Wasm module are built separately. Cached AOT images are local
 build products. For subsequent builds use `target/computer native OUTPUT PROJECT`
 after regenerating tools if compiler or firmware inputs changed.
 
+## ComputerJack on macOS
+
+Build both targets above from the same catalog. From `computer/`, package
+the local World build and the receipt-checked Stitch programs together.
+For a first install, build directly into Applications. For test bundles
+use a fresh directory ending in `.noindex` to keep duplicates out of Spotlight.
+
+```sh
+node hosts/native/computer/macos.mjs /Applications/ComputerJack.app target/world/native
+```
+
+Open **ComputerJack.app** for Stitch. Link its executable to a directory on your PATH.
+
+```sh
+ln -s /Applications/ComputerJack.app/Contents/MacOS/ComputerJack ~/.local/bin/computerjack
+computerjack --help
+computerjack desktop --headless 16
+computerjack play --map workshop
+```
+
+The app and command use the same executable. This local development bundle
+uses ad hoc signing and points the World editor at the checkout's
+`games/world` project. Set `COMPUTER_PROJECT_DIR` for a scratch copy.
+Stitch starts with a fresh desktop unless you opt into a private profile
+with `COMPUTER_STITCH_PROFILE`. Audio preferences are independent of the patch.
+
+### World graphics quality
+
+In the 3D view, press **Esc** to release the pointer. Open **Quality** in
+the upper left, then pick a setting. You can also use Enter and the arrow
+keys. Click back into the world to resume. If you are using a Stitch screen,
+Esc leaves that screen first.
+
+Both native and browser viewers start on Auto. Your choice lasts for this
+session and affects only your view. To start the native player with a fixed
+setting, use e.g. `computerjack play --map workshop --quality medium`.
+
+| Setting | Internal size at 1920×1080 output |
+| --- | --- |
+| `auto` (default) | 1280×720 through 1920×1080 |
+| `low` | 1280×720 |
+| `medium` | 1600×900 |
+| `high` | 1920×1080 |
+
+The window, input coordinates, HUD and focused Stitch desktop keep their normal
+resolution. Screens seen from inside the room scale with the rest of the scene.
+
+Auto starts at full size and samples GPU time from geometry through tone mapping.
+It aims for a 14.5 ms scene budget at 60 Hz. A sustained surplus restores detail
+more slowly than a slowdown reduces it. Auto stays at full size without GPU
+timestamps. With `--gpu-profile` it holds the scale reached during warmup to
+keep profiling queries separate. Use `--headless --profile` to see the
+last scale in twelfths, sample count and changes. The presets leave lighting,
+MSAA, texture quality and simulation settings alone.
+
 ## Trusted desktop cartridges
 
 `node build.ts desktop` produces the portable catalog and host-native builds of
@@ -39,16 +94,17 @@ The optional starter uses locally generated sources from the supported template.
 A trusted native cart can do anything the player process can do.
 
 The installer pairs an exact portable cart SHA-256 with a local library digest.
-Top-level programs and standalone Stitch panes use the same loader. A second
-instance gets separate library globals. A missing or mismatched library falls
-back to WasmEdge AOT. A compiled DSP factory also requires its own exact module
-digest and an admitted parent cart. Rebuild the desktop after changing native
+Top-level programs, shared walls and local Stitch panes use the same loader.
+A second instance gets separate library globals. Built-in carts require their
+matching native receipt and library. Missing or damaged installs fail at
+startup. Unrecognized portable images run in WasmEdge AOT. A compiled DSP factory also
+requires its own exact module digest and an admitted parent cart. Rebuild the desktop after changing native
 code. Keep the installation and receipts writable only by trusted users.
 
 The browser always uses Wasm. To compare the portable desktop on a native
 host, put `executor = "wasm"` in the boot KV3. This applies to Stitch and
 its children. Use `node tools/verify/rack/trust.ts` to exercise native,
-mixed and fully portable startup in an isolated copy of the build.
+damaged and fully portable startup in an isolated copy of the build.
 
 ## Stitch audio racks
 
@@ -217,7 +273,7 @@ live edits, voice retention and the trust boundary.
 
 ### Workshop projection
 
-Walk up to the Workshop computer and press **E**. The [projection project](carts/stitch/projection.kv3)
+Face the Workshop display and press **E**. The [projection project](carts/stitch/projection.kv3)
 routes the room camera through DataMosh into **Composite**. Sweep feeds
 Delay, Prism, Oscilloscope and Speakers. Prism also feeds CRT. Composite
 blends CRT over the camera at full size and sends one image to East throw.
@@ -229,6 +285,15 @@ Click inside Sweep to add or remove points, or drag to move them.
 Releasing a point sends the whole pattern to the room as one edit.
 The last accepted pattern wins when two people change points together.
 Playback phase stays local to each viewer.
+
+The [cabinet to the right](../games/world/README.md#workshop) is the computer.
+Press **E** on its jacks to change the physical camera feeds or disconnect
+the projector or monitor. The white cable carries the desktop image. Removing
+it ends display focus and blocks edits while the projector keeps playing.
+Room actions resolve the acting player's reach and line of sight on replay.
+Run `node tools/verify/network/workstation.mjs target/workshop/native/player --hardware`
+with a World player build to check two visitors, the camera feed, display
+focus loss and independent projector output using rendered frames.
 
 The game declares its lenses, throw and monitor speaker in
 [the World program](../games/world/program/entry.odin). Their positions
@@ -255,8 +320,9 @@ input on the bottom edge. Stitch creates **Tracker out** to play the score
 on the audio clock. You can also use **Patch audio** on Stereo out and
 patch the new pane's output through other effects. Press **Play** in the
 pattern grid. The audio processor sends playhead and meter readings
-back to the canvas. The document keeps the notes and wiring, while a
-fresh desktop starts with transport stopped.
+back to the canvas. Everyone joining the running room sees its current notes,
+controls and wiring. Stopping the room discards those edits. A new room
+starts from the authored template with transport stopped.
 
 The room camera samples the last completed color pass on this GPU. The
 pass excludes the desktop and projection to avoid feeding the projector
@@ -281,11 +347,12 @@ drop another output on it. The room validates the final connections before
 publishing the edit. A late disconnect for the previous source leaves the
 new source connected.
 
-Give template nodes explicit numeric `id` values so edits survive layout and
-list changes. The links in the file still use list positions and named
-sockets. Keep those positions up to date when reordering. The [Live Bento
-project](carts/stitch/live.kv3) shows a nested effect with a named input.
-Workshop uses the flat [projection template](carts/stitch/projection.kv3).
+Each node declares a numeric `id` local to its project. Links use list
+positions and named sockets. The [Workshop template](carts/stitch/projection.kv3)
+routes Instrument through Prism. Picture takes an `overlay` from CRT and
+combines it with the nested LensFX camera chain. Both the room and the
+desktop use [one compiler](shared/project) to resolve these boundaries to
+leaf sockets. Room terminals remain visible when folding a group.
 Bake the desktop catalog before baking a game that sets `stitch_project`.
 The baker reads app pin layouts from the catalog and includes the template
 assignments in the room's validation data.

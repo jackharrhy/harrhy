@@ -157,7 +157,7 @@ publish_lights :: proc(r: draw.Ring, v: ^Room_View, eye: Vec, sky: [5]Light_Row)
     count := u32(11)
     if len(packet)>0 && !use_gpu_probes {
         for &m in v.meshes {
-            if m.finish!=0 { count+=3 }
+            if m.finish!=0 && !is_decal(m.owner) { count+=3 }
         }
     }
     if !room_reserve(&light_rows,count,0x7fffffff/size_of(Light_Row)) { return false }
@@ -173,7 +173,7 @@ publish_lights :: proc(r: draw.Ring, v: ^Room_View, eye: Vec, sky: [5]Light_Row)
     if use_gpu_probes {
         // Actors and props sample feIrradianceVol (texture_3d Ambient Cube) + Forward+ GPU lights directly.
         for &m in v.meshes {
-            if m.finish == 0 { continue }
+            if m.finish == 0 || is_decal(m.owner) { continue }
             slot := m.owner & 65535
             m.lighting.row = 11 if (slot >= 2 && slot - 2 < u32(len(v.actors))) else 0
         }
@@ -181,7 +181,7 @@ publish_lights :: proc(r: draw.Ring, v: ^Room_View, eye: Vec, sky: [5]Light_Row)
         scene := irradiance.view(packet)
         index := u32(11)
         for &m in v.meshes {
-            if m.finish==0 { continue }
+            if m.finish==0 || is_decal(m.owner) { continue }
             slot := m.owner&65535
             if slot<2 || slot-2>=u32(len(v.actors)) {
                 m.lighting.row = 0

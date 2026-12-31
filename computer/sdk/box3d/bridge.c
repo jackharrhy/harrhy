@@ -25,6 +25,36 @@ static b3WorldId world;
 static b3BodyId ground;
 static b3MeshData *terrain;
 
+/* Keep the two barycentric weights alongside the closest points. */
+void fb_segment_distance(const b3Vec3 *a, const b3Vec3 *b, const b3Vec3 *c,
+                         const b3Vec3 *d, b3SegmentDistanceResult *out) {
+    *out = b3SegmentDistance(*a, *b, *c, *d);
+}
+
+/* Return the displacement and location along the cable for each contact. */
+int fb_link_triangle(const b3Vec3 *a, const b3Vec3 *b, float radius,
+                     const b3Vec3 *triangle, float *out) {
+    b3LocalManifoldPoint points[2];
+    b3LocalManifold m = {.points = points};
+    b3SimplexCache cache = {0};
+    b3Capsule capsule = {*a, *b, radius};
+    b3CollideTriangleAndCapsule(&m, 2, triangle, &capsule, &cache);
+    int count = 0;
+    for (int i = 0; i < m.pointCount; ++i) {
+        float depth = -points[i].separation;
+        if (depth <= 0) continue;
+        b3Vec3 center = b3MulAdd(points[i].point, radius - 0.5f*depth, m.normal);
+        b3Vec3 edge = b3Sub(*b, *a);
+        float t = b3Dot(b3Sub(center, *a), edge) / b3MaxFloat(1e-10f, b3Dot(edge, edge));
+        *out++ = depth*m.normal.x;
+        *out++ = depth*m.normal.y;
+        *out++ = depth*m.normal.z;
+        *out++ = b3ClampFloat(t, 0, 1);
+        ++count;
+    }
+    return count;
+}
+
 static void clear_ground(void) {
     if (!B3_IS_NULL(ground)) b3DestroyBody(ground);
     if (terrain) b3DestroyMesh(terrain);

@@ -11,12 +11,14 @@ import "../platform"
 import "../instruments"
 import p "../presenter"
 import session "../../../../shared/session"
+import q "../../../../shared/quality"
 
 PROFILE :: #config(COMPUTER_FRAME_PROFILE, false)
 
 Player :: struct {
 	active_time, tick_time, poll_time, submit_time: time.Duration,
 	profiling: bool,
+    transactions: [3]Traffic,
     acquire_time: time.Duration,
 	host: ^p.Host,
 	guest: ^w.Session,
@@ -52,7 +54,8 @@ close :: proc(player: ^Player, idle: ^^p.Host = nil) {
     if player.guest != nil { unplug(&player.peripherals,player.guest) }
 	if player.desktop != nil { destroy(player.desktop) }
 	release(&player.stream)
-	delete(player.controls.events)
+	for meter in player.transactions { delete(meter.by_op) }
+    delete(player.controls.events)
 	if player.host != nil { p.destroy(player.host,idle) }
 	player^ = {}
 }
@@ -65,6 +68,24 @@ tick :: proc(player: ^Player, view: platform.Viewport, cost: u64) -> string {
 	input: w.Input
 	if guest.ring {
 		size := p.logical(view)
+        v:=&player.host.screen.gpu.quality
+        if v.enabled && player.stream.submission.has_work && !c.typing {
+            keep:=0
+            for event in c.events {
+                #partial switch e in event {
+                case w.Key:
+                    if q.key(&v.menu,e.code,e.state) { continue }
+                case w.Pointer:
+                    if q.pointer(&v.menu,size,e.pos,e.kind,e.buttons) {
+                        if e.kind==1 {c.armed=false}
+                        continue
+                    }
+                }
+                c.events[keep]=event
+                keep+=1
+            }
+            resize(&c.events,keep)
+        } else if v.menu.visible { q.hide(&v.menu) }
 		if player.desktop != nil { project_input(player.desktop,c,size) }
 		viewport(c,{size.x,size.y,view.dpr})
 		input.events, input.modifiers = c.events[:], c.modifiers
@@ -86,6 +107,7 @@ tick :: proc(player: ^Player, view: platform.Viewport, cost: u64) -> string {
 	if player.replaying { mixer = nil }
 	if mixer != nil { audio.begin(mixer) }
 	if why := record(&player.stream,guest,tx,mixer); why != "" { return why }
+    if player.profiling { measure_tx(&player.transactions[0],tx) }
 	when PROFILE { recorded := time.tick_now() }
 	out := &player.stream.submission
     if out.has_text { c.has_text,c.typing = true,out.typing }

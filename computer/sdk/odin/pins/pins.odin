@@ -1,6 +1,75 @@
 // Names belong to a catalog. Numeric keys are local to one pane's layout.
 package pins
 
+// The device end is captive. A parked cord stays in the room and can
+// be reselected by another visitor, including after a disconnect.
+Cord :: struct {
+    pin:enum { Capture, Projection, Display },
+    socket:int,
+    selected:u32,
+    held:u32,
+}
+
+holding :: proc(cords:[]Cord,user:u32) -> int {
+    if user!=0 {for c,i in cords {if c.held==user {return i}}}
+    return -1
+}
+
+grab :: proc(cords:[]Cord,socket:int,parked:bool,user:u32) -> bool {
+    if user==0 || socket<0 || socket>=len(cords) || holding(cords,user)>=0 {return false}
+    i:=socket if parked else attached(cords,socket)
+    if i<0 || cords[i].held!=0 || (parked && cords[i].socket>=0) {return false}
+    for &c in cords {if c.selected==user {c.selected=0}}
+    cords[i].socket,cords[i].held,cords[i].selected= -1,user,0
+    return true
+}
+
+// A missed drop leaves the plug on its hook. A displaced plug goes home too.
+release :: proc(cords:[]Cord,user:u32,socket:int) -> bool {
+    i:=holding(cords,user)
+    if i<0 {return false}
+    cords[i].held=0
+    if socket<0 || socket>=len(cords) || cords[i].pin!=cords[socket].pin {return false}
+    if prior:=attached(cords,socket); prior>=0 {cords[prior].socket= -1}
+    cords[i].socket=socket
+    return true
+}
+
+attached :: proc(cords:[]Cord,socket:int) -> int {
+    for c,i in cords { if c.socket==socket {return i} }
+    return -1
+}
+
+// A socket and its original lead always have the same direction.
+patch_cord :: proc(cords:[]Cord, socket:int, user:u32, park, commit:bool) -> cstring {
+    if user==0 || socket<0 || socket>=len(cords) || holding(cords,user)>=0 {return nil}
+    pin:=cords[socket].pin
+    selected:=-1
+    for c,i in cords {
+        if c.pin==pin && c.socket<0 && c.selected==user {selected=i}
+    }
+    if park {
+        if cords[socket].socket>=0 || cords[socket].held!=0 {return nil}
+        if commit {
+            if selected>=0 {cords[selected].selected=0}
+            cords[socket].selected=user
+        }
+        return "E   Take loose plug"
+    }
+    prior:=attached(cords,socket)
+    if selected<0 && prior<0 {
+        for c,i in cords {if c.pin==pin && c.socket<0 && c.held==0 {selected=i;break}}
+    }
+    if selected<0 && prior<0 {return nil}
+    if commit {
+        if prior>=0 {cords[prior].socket,cords[prior].selected= -1,user}
+        if selected>=0 {cords[selected].socket,cords[selected].selected=socket,0}
+    }
+    if selected<0 {return "Drag plug   /   E   Unplug"}
+    if prior>=0 {return "E   Swap cables"}
+    return "E   Plug in cable"
+}
+
 split :: proc(text:string,sep:u8) -> (string,string) {
 	for i in 0..<len(text) {
 		if text[i]==sep { return text[:i],text[i+1:] }
@@ -14,8 +83,7 @@ identity :: proc(name:string,seed:u32=2166136261) -> u32 {
     return h
 }
 
-// Top-level template IDs preserve the original ordinal keys. Fold each
-// level separately so swapping a parent ID with a child is not symmetric.
+// Scope a leaf by its project instance so repeated groups have independent pins.
 node_id :: proc(scope,local:u32) -> u32 {
     if scope==0 {return 0x80000000 | local}
     key:=scope*16777619

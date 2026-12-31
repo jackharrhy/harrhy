@@ -13,6 +13,7 @@ OVERFLOW :: -5
 
 STAT :: 1
 READ :: 2
+TRY_READ :: 11
 CVAR :: 3
 ASSET :: 4
 CAPS :: 5
@@ -97,7 +98,7 @@ service :: proc(s: ^Session, op: u32, req, out: []byte) -> i32 {
 	case 6,7,9,10:
 		if s.document==nil || s.authority&8==0 { return UNSUPPORTED }
 		return s.document(s,op,req,out)
-	case STAT, READ: return file(s,op==READ,req,out)
+	case STAT, READ, TRY_READ: return file(s,op!=STAT,req,out)
 	case CVAR:
 		if len(req)<8 || len(out)<4 || word(req)&0x7f800000==0x7f800000 { return INVALID }
 		n := word(req,4)

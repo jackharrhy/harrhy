@@ -4,6 +4,7 @@ import la "core:math/linalg"
 import "core:slice"
 import "../source"
 import "../wear"
+import "../world"
 
 @(private="file")
 model_triangle :: proc(g:^Model_Inst_Group, pl:Model_Placement, ids:[]u32, key:wear.Key) -> (vertices:[3]wear.Model_Vertex, face:wear.Triangle) {
@@ -123,10 +124,9 @@ bake_models :: proc(b:^Build) -> (groups:[dynamic]^Model_Inst_Group, err:string)
             append(&tris,wear.triangle({v[0],v[1],v[2]},v[3],{}))
         }
     }
-    count:=wear.collect(tris[:],nil)
-    all:=make([]wear.Seam,count)
+    dispatch:=world.Dispatch{} if b.input==nil else b.input.dispatch
+    all:=model_seams(tris[:],dispatch)
     defer delete(all)
-    wear.collect(tris[:],all)
     lists:map[wear.Key][dynamic]wear.Seam
     defer delete(lists)
     atlas:=wear.Atlas{width=1024}
@@ -182,4 +182,35 @@ bake_models :: proc(b:^Build) -> (groups:[dynamic]^Model_Inst_Group, err:string)
     b.room.wear=atlas.pixels[:]
     b.room.wear_width=u32(atlas.width)
     return
+}
+
+// Compute disjoint output ranges before filling them. Preserve sweep order
+// because equal-distance seams use the first matching finish.
+@(private)
+model_seams :: proc(tris:[]wear.Triangle, dispatch:world.Dispatch) -> []wear.Seam {
+    Grain :: 128
+    Work :: struct { tris:[]wear.Triangle, offsets:[]int, seams:[]wear.Seam }
+    sweep :: proc(ctx:rawptr, first,last:int) {
+        work:=cast(^Work)ctx
+        for j in first..<last {
+            lo:=j*Grain
+            hi:=min(lo+Grain,len(work.tris))
+            if work.seams==nil {
+                work.offsets[j+1]=wear.collect_range(work.tris,lo,hi,nil)
+            } else {
+                out:=work.seams[work.offsets[j]:work.offsets[j+1]]
+                if len(out)>0 { wear.collect_range(work.tris,lo,hi,out) }
+            }
+        }
+    }
+    slice.sort_by(tris,wear.before)
+    n:=(len(tris)+Grain-1)/Grain
+    work:=Work{tris=tris,offsets=make([]int,n+1)}
+    defer delete(work.offsets)
+    world.parallel(dispatch,&work,n,1,sweep)
+    for j in 0..<n { work.offsets[j+1]+=work.offsets[j] }
+    if work.offsets[n]==0 {return nil}
+    work.seams=make([]wear.Seam,work.offsets[n])
+    world.parallel(dispatch,&work,n,1,sweep)
+    return work.seams
 }

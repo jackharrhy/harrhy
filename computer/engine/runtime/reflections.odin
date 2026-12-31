@@ -108,7 +108,7 @@ refl_face_draws :: proc(r: draw.Ring, v: ^Room_View, planes: ^[6]Clip_Plane, blo
     for index in 0..<len(v.meshes) {
         m := &v.meshes[index]
         if m.owner == PORTAL_MESH || is_sky(m.owner) || (m.owner & WIRE_MESH) != 0 || m.display { continue }
-        if m.owner >= DECAL_MESH && m.owner < DECAL_MESH + 4096 { continue }
+        if is_decal(m.owner) { continue }
         id := archive.mesh_id(index + 1)
         tex := m.tex
         rows: []u8

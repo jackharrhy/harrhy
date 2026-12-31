@@ -1,4 +1,5 @@
 import { sessionCore } from "./session.ts";
+import { viewerQuality, type ViewerQuality } from "./quality.ts";
 import { approved } from "./execution.ts";
 import { catalogEvents, RESTORE_ASSET } from "./protocol.ts";
 import { CameraInput } from "./camera.ts";
@@ -279,6 +280,7 @@ let lastPtrX = 0;
 let lastPtrY = 0;
 let haveLastPtr = false;
 let relativePointer = false;
+let quality: ViewerQuality | undefined;
 let pointerPending = false;
 
 function lockFromGesture() {
@@ -311,6 +313,7 @@ document.addEventListener("pointerlockchange", () => {
   if (document.pointerLockElement === canvas) {
     if (stopped || !relativePointer) document.exitPointerLock();
   } else if (!stopped && relativePointer) {
+    quality?.release();
     relativePointer = false;
     heldButtons = 0;
     pushEvent({
@@ -469,6 +472,7 @@ function consumeGesture() {
 }
 
 function pushEvent(ev: HostEvent) {
+  if (quality?.input(ev, vpW, vpH)) return false;
   if (rawFrame && ev.type === "ptr") {
     // Invert the same physical viewport used for standalone pixels. Relative
     // motion and wheel deltas remain in the original input units.
@@ -885,7 +889,6 @@ canvas.addEventListener("pointermove", (e) => {
 
 canvas.addEventListener("pointerdown", (e) => {
   if (stopped) return;
-  if (e.isTrusted) lockFromGesture();
   const p = pointerCoords(e);
   const btns = e.buttons & 7;
   if (
@@ -903,6 +906,7 @@ canvas.addEventListener("pointerdown", (e) => {
   )
     return;
   heldButtons = btns;
+  if (e.isTrusted) lockFromGesture();
   armGesture();
   canvas.focus({ preventScroll: true });
   try {
@@ -1172,6 +1176,8 @@ async function initWebGpuDisplay() {
     useP3 = false;
   }
 
+  if (!new URL(location.href).searchParams.get("cart"))
+    quality = viewerQuality(sessionCore(), device);
   return gpuDisplay(
     device,
     format,
@@ -1184,6 +1190,7 @@ async function initWebGpuDisplay() {
     },
     {
       ctx,
+      quality,
       fitImage,
       presentRaw,
       viewport: () => ({ canvasW, canvasH, vpW, vpH, dpr }),
@@ -1891,8 +1898,7 @@ async function start() {
     underruns = 0;
   function pressure(now: number) {
     const ctx = audioCtx as
-      | (AudioContext & { playbackStats?: { underrunEvents: number } })
-      | null;
+      (AudioContext & { playbackStats?: { underrunEvents: number } }) | null;
     if (!ctx || ctx.state !== "running" || document.hidden) {
       lastSample = 0;
       return 0;

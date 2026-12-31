@@ -168,7 +168,7 @@ restore_project :: proc(rows:[]byte) {
         if word(rows,pos+4)!=u32(n) || id<2 || id/2>u32(len(wins)) || used[id/2-1]!=0 { return }
         port=id/2-1
         used[port]=1
-        project.groups[i].folded=id&1!=0 && project.groups[i].name!=""
+        project.groups[i].folded=id&1!=0 && project.groups[i].foldable
         pos+=8
         if n>(len(rows)-pos)/4 { return }
         drivers:=rows[pos:][:n*4]

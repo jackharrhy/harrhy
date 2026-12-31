@@ -202,8 +202,8 @@ launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,sha
             base:=mailbox()
             defer delete(base)
             if base!="" {
-                if profile=="" { profile=fmt.tprintf("%s/stitch.json",base) }
-                prefs=fmt.tprintf("%s.audio.json",profile)
+                if profile!="" { prefs=fmt.tprintf("%s.audio.json",profile) }
+                else { prefs=fmt.tprintf("%s/audio.json",base) }
             }
         }
         if why:=player.boot_stitch(app,sys,image,size,adapter,installed.resources(),route,prefs,profile,cp); why!="" { return why }
@@ -361,8 +361,8 @@ start :: proc() {
     }
     if audition>0 && limit==0 {fmt.eprintln("--test-playback requires --headless TICKS"); os.exit(2)}
     if len(boots)==0 {
-        dir,err := os.get_executable_directory(context.temp_allocator)
-        if err != nil { fmt.eprintln("cannot locate boot.kv3"); os.exit(1) }
+        dir:=installed.resources()
+        if dir=="" { fmt.eprintln("cannot locate boot.kv3"); os.exit(1) }
         description,_ := os.join_path({dir,"boot.kv3"},context.temp_allocator)
         append(&boots,Boot{description,input_file})
     }

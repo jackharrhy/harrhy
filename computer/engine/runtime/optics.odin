@@ -5,6 +5,7 @@ import cfg "direct:cart/config"
 import "core:math/linalg"
 import "core:mem"
 import "computer:draw"
+import "computer:pins"
 import "engine:archive"
 
 OPTICS_CAM_BLOCK_ID :: 1+u32(archive.Resource.Camera_Block)
@@ -45,6 +46,7 @@ Optics_Projector :: struct {
 Optics_Batch :: struct {
     mesh, tex: u32,
     rows: []u8,
+    color_only: bool,
 }
 optics_cameras: [MAX_OPTICS_CAMERAS]Optics_Camera
 optics_projectors: [MAX_OPTICS_PROJECTORS]Optics_Projector
@@ -103,12 +105,12 @@ optics_projector_clear :: proc(slot: int) {
 }
 
 // The offscreen pass precedes game draws. Retain the last complete set of
-// opaque instance rows. Never keep a pointer into a previous command ring.
-optics_remember :: proc(mesh,tex:u32, rows:[]u8) -> bool {
+// instance rows. Never keep a pointer into a previous command ring.
+optics_remember :: proc(mesh,tex:u32, rows:[]u8, color_only:=false) -> bool {
     old := optics_batches
     if !room_reserve(&optics_batches,optics_count+1,0x7fffffff/size_of(Optics_Batch)) { return false }
     if len(old)!=len(optics_batches) { copy(optics_batches,old) }
-    optics_batches[optics_count] = {mesh,tex,rows}
+    optics_batches[optics_count] = {mesh,tex,rows,color_only}
     optics_count += 1
     return true
 }
@@ -168,6 +170,7 @@ optics_scene :: proc(r:draw.Ring,v:^Room_View,c:^Optics_Camera,program:u32,block
     last_sight_valid = false
     for index in 0..<len(v.meshes)+int(optics_count) {
         id,tex:u32
+        color_only:=false
         rows: []u8
         it := draw.instance({})
         if index<len(v.meshes) {
@@ -193,6 +196,8 @@ optics_scene :: proc(r:draw.Ring,v:^Room_View,c:^Optics_Camera,program:u32,block
             if (!tile_texture(tex) && !sheet_texture(tex)) || !assets.resident[image_index(tex)][int(sheet_texture(tex))] { tex=0 }
         } else {
             b := optics_batches[index-len(v.meshes)]
+            color_only=b.color_only
+            if color_only && (program!=cfg.CAPTURE_PROGRAM || c.mode==.Depth) {continue}
             id,tex,rows = b.mesh,b.tex,b.rows
         }
         count += 1
@@ -205,7 +210,8 @@ optics_scene :: proc(r:draw.Ring,v:^Room_View,c:^Optics_Camera,program:u32,block
             tex,inputs.x,args.x = p.tex_id,p.depth_tex,f32(slot)
             opts = scene_options({.Linear,.Over,.Add})
             if p.external {opts+={.Input}}
-        } else if c.mode==.Depth || tex==c.tex_id { tex=0 }
+        } else if color_only { opts={.Over} }
+        else if c.mode==.Depth || tex==c.tex_id { tex=0 }
         else if index<len(v.meshes) && tex!=0 {
             args,opts=capture_surface(&v.meshes[index],tex,0)
         }
@@ -370,6 +376,11 @@ Workspace_Rig :: struct {
     sources:[]Workspace_Lens,
     sinks:[]Workspace_Throw,
     speaker:string, // the spatial mix at the foot of the monitor
+    // Capture and projection ports followed by the desktop scanout.
+    // Only the first two groups are patchable inside the graph.
+    cords:[]pins.Cord,
+    mounts:[]Vec,
+    prepare:proc(r:draw.Ring,screen:^Actor)->bool,
 }
 workspace_rig:Workspace_Rig
 room_inputs:draw.Image_Input
@@ -386,16 +397,24 @@ bind_workspace_rig :: proc(screen:^Actor) -> bool {
         }
         return true
     }
-    if len(rig.sources)>len(optics_cameras) || len(rig.sinks)>len(optics_projectors) {return false}
-    if !rig_active {
-        for s,i in rig.sources {optics_camera_set(i,s.camera)}
-        for s,i in rig.sinks {
-            p:=s.emitter
-            p.tex_id,p.external=u32(room_inputs)+u32(i),true
-            optics_projector_set(i,p)
-        }
-        rig_active=true
+    if len(rig.sources)>len(optics_cameras) || len(rig.sinks)>len(optics_projectors) ||
+       len(rig.cords)!=len(rig.sources)+len(rig.sinks)+1 || len(rig.cords)!=len(rig.mounts) ||
+       rig.prepare==nil {return false}
+    for c,i in rig.cords {
+        if c.pin!=(.Capture if i<len(rig.sources) else .Display if i==len(rig.cords)-1 else .Projection) {return false}
     }
+    for s,i in rig.sources {
+        if rig.cords[i].socket<0 {optics_camera_clear(i);continue}
+        optics_camera_set(i,s.camera)
+    }
+    for s,i in rig.sinks {
+        port:=rig.cords[len(rig.sources)+i].socket-len(rig.sources)
+        if port<0 {optics_projector_clear(i);continue}
+        p:=s.emitter
+        p.tex_id,p.external=u32(room_inputs)+u32(port),true
+        optics_projector_set(i,p)
+    }
+    rig_active=true
     return true
 }
 

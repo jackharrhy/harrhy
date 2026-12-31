@@ -21,9 +21,12 @@ trace_end :: proc(start: time.Tick, kind, name: string) {
 }
 
 Device :: struct {
+    quality: Scene_Quality,
     borrowed: bool,
     failure: string,
     profile: ^Profile,
+    canvas_mode: Canvas_Mode,
+    canvas_stats: Canvas_Stats,
     fault: ^Fault,
     instance: w.Instance,
     adapter: w.Adapter,
@@ -40,6 +43,7 @@ Device :: struct {
 close :: proc(d: ^Device) {
     if d.profile!=nil { close_profile(d.profile); free(d.profile) }
     if d.borrowed { d^={}; return }
+    close_quality(d)
     spall_close()
     if d.scene_layout != nil { w.BindGroupLayoutRelease(d.scene_layout) }
     if d.queue != nil { w.QueueRelease(d.queue) }

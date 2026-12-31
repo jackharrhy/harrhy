@@ -23,6 +23,7 @@ Input :: struct {
     raster, size, key: [2]u32,
     feeds: []u32,
     room_image: u32,
+    room_source: bool,
     code:^Live_Source,
     stock:[]d.Source_Code,
     payload: u32,
@@ -85,22 +86,8 @@ source :: proc(img: ^d.Image, key: [2]u32) -> d.Source {
     return {key=key,view=img.view,linear_view=img.srgb,size=img.size}
 }
 
-// POST and saved posters share the ordinary compositor's pixel transform.
 fit :: proc(h: ^Host, c: ^d.Canvas, enc: w.CommandEncoder, dst, src: ^d.Image, dpr: u32, linear: bool) -> bool {
-    logical: [2]u32
-    for &n,i in logical { n=max(64,u32((u64(dst.size[i])*100+u64(dpr)/2)/u64(dpr))) }
-    scale := min(f32(logical.x)/f32(src.size.x),f32(logical.y)/f32(src.size.y))
-    inner := logical
-    if !linear { for &n,i in inner { n = min(logical[i],u32(math.round(f32(src.size[i])*scale))) } }
-    op := g.Composite{
-        handle=1,epoch=1,src_w=src.size.x,src_h=src.size.y,
-        dst_x=i32((logical.x-inner.x)/2),dst_y=i32((logical.y-inner.y)/2),
-        dst_w=inner.x,dst_h=inner.y,clip_w=logical.x,clip_h=logical.y,filter=g.IMPORT|u32(linear),
-    }
-    scene := g.Scene{dirty=true,ops={{.Surface,0}},composites={op}}
-    if !d.update_canvas(c,&h.screen.gpu,&h.programs,&scene) { return false }
-    _,ok := d.paint_canvas(c,&h.screen.gpu,&h.programs,enc,dst^,logical,dpr,imports={source(src,{1,1})})
-    return ok
+    return d.fit_image(&h.screen.gpu,&h.programs,c,enc,dst,src,dpr,linear)
 }
 
 update :: proc(h: ^Host, pane: ^d.Pane, enc: w.CommandEncoder, input: ^Input, dpr, paper: u32,
@@ -115,6 +102,7 @@ update :: proc(h: ^Host, pane: ^d.Pane, enc: w.CommandEncoder, input: ^Input, dp
         }
     }
     if input.post || len(input.rgba)>0 && !input.recording.world && !input.explicit {
+        pane.canvas.retained.valid=false
         return scanout(gpu,&pane.target,input)
     }
     when CANVAS_COMPILER {
@@ -188,10 +176,11 @@ compose :: proc(h: ^Host, t: ^Tree, f: ^Frame, enc: w.CommandEncoder, dst: ^d.Im
             resize(&t.views,len(slot.feeds)+int(nested))
             views := t.views[:]
             for &v in views { v = nil }
+            // An unplugged inlet must repaint with the empty binding too.
+            if world!=nil && slot.room_source {redraw=true}
             if world!=nil && slot.room_image!=0 && len(views)>0 {
                 img:=world.textures.images[slot.room_image]
                 if img.format==.RGBA8Unorm {views[0]=img.view}
-                redraw=true
             }
             layouts: [2][]byte
             for id,j in slot.feeds {
@@ -231,12 +220,18 @@ compose :: proc(h: ^Host, t: ^Tree, f: ^Frame, enc: w.CommandEncoder, dst: ^d.Im
     }
     imports := make([]d.Source,len(t.keys))
     defer delete(imports)
-    for key,i in t.keys { imports[i]=source(&t.panes[i].target,key) }
+    for key,i in t.keys {
+        imports[i]=source(&t.panes[i].target,key)
+        imports[i].changed=changed[i]
+    }
     root := &f.slots[len(t.keys)]
     dirty := f.dirty&session.ROOT!=0 && root.present
     if dirty && root.post && !scanout(gpu,&t.post,root) { return false }
     if dirty && !root.post { d.release(&t.post) }
-    if t.post.view!=nil { return fit(h,&t.splash,enc,dst,&t.post,f.dpr,false) }
+    if t.post.view!=nil {
+        t.panes[len(t.keys)].canvas.retained.valid=false
+        return fit(h,&t.splash,enc,dst,&t.post,f.dpr,false)
+    }
     if root.recording==nil { return false }
     root.size = f.pixels
     if f.game && root.present && !root.post {
@@ -247,6 +242,7 @@ compose :: proc(h: ^Host, t: ^Tree, f: ^Frame, enc: w.CommandEncoder, dst: ^d.Im
         if !pane.world && !root.explicit && !recording.world &&
            len(recording.rgba_uploads)+len(recording.indexed_uploads)>0 {
             if dirty && !update(h,pane,enc,root,f.dpr,f.background,nil) { return false }
+            pane.canvas.retained.valid=false
             f.visible=1
             return fit(h,&t.splash,enc,dst,&pane.target,f.dpr,false)
         }

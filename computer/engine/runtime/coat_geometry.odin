@@ -11,11 +11,14 @@ Wear_Plane :: struct {
     grid: wear.Grid,
     key: wear.Key,
     first,end: int,
+    baked: int,
 }
 coat_geometry: struct {
     valid: bool,
     planes: []Wear_Plane,
     words: []u32,
+    sources: []wear.Seam,
+    source_count, plane_count: int,
 }
 
 wear_scratch :: proc($T:typeid,n:int) -> []T {
@@ -70,6 +73,10 @@ wear_frame :: proc(plane:^Wear_Plane,tris:[]wear.Triangle,dst:[]u32) {
 build_coat_geometry :: proc(v:^Room_View) -> bool {
     cache:=&coat_geometry
     if cache.valid { return true }
+    // Only reuse a complete prior bake. A failed rebuild may have
+    // overwritten some ranges, even if another edit restores the layout.
+    previous := cache.plane_count
+    cache.plane_count = 0
     count,triangles,rows:=0,0,0
     for &m in v.meshes {
         if !mapped(&m) { continue }
@@ -82,6 +89,7 @@ build_coat_geometry :: proc(v:^Room_View) -> bool {
             count+=1
         }
     }
+    if count > len(cache.planes) { previous = 0 }
     if !room_reserve(&cache.planes,u32(count),0x7fffffff/size_of(Wear_Plane)) { return false }
     planes:=cache.planes[:count]
     layers:=pack_layers(nil)>4
@@ -96,7 +104,13 @@ build_coat_geometry :: proc(v:^Room_View) -> bool {
             plane:=&planes[at]
             at+=1
             g:=wear.grid(c.p,c.u*f32(c.w-3),c.v*f32(c.h-3))
-            plane^={g,key,int(total),int(total)}
+            // A changed chart layout can shift later allocations. Only
+            // keep bytes still owned by this exact projection and range.
+            baked := 0
+            if at <= previous && plane.key == key && plane.grid == g && plane.first == int(total) {
+                baked = plane.end - plane.first
+            }
+            plane^={g,key,int(total),int(total),baked}
             if key=={} { continue }
             if g.w<2 || g.h<2 || g.w>0x1fffffff || g.h>0x1fffffff { return false }
             total+=wear.words(g)
@@ -105,6 +119,7 @@ build_coat_geometry :: proc(v:^Room_View) -> bool {
         }
     }
     if total==0 { cache.valid=true; return true }
+    if total > u64(len(cache.words)) { previous = 0 }
     if !room_reserve(&cache.words,u32(total),0x7fffffff/4) { return false }
     mark:=arena.used
     defer arena.used=mark
@@ -143,7 +158,21 @@ build_coat_geometry :: proc(v:^Room_View) -> bool {
         if plane.key=={} { continue }
         dst:=cache.words[plane.first:plane.end]
         wear_frame(&plane,tris,dst)
-        plane.end=plane.first+wear.raster(plane.grid,plane.key,seams,dst)
+        // Always update the local UV frame above. The expensive seam grid
+        // depends on the projection and this brush's ordered sources only.
+        if previous > 0 && plane.baked > 0 && wear.same_sources(plane.key,cache.sources[:cache.source_count],seams) {
+            plane.end = plane.first + plane.baked
+        } else {
+            plane.end=plane.first+wear.raster(plane.grid,plane.key,seams,dst)
+        }
+    }
+    // Keep the compact inputs for the next edit. At this point the
+    // triangle and row scratch can be reclaimed. The copy may overlap.
+    arena.used = mark
+    if room_reserve(&cache.sources,u32(size),0x7fffffff/size_of(wear.Seam)) {
+        copy(cache.sources,seams)
+        cache.source_count,cache.plane_count = size,count
+        mark = arena.used
     }
     cache.valid=true
     return true

@@ -62,7 +62,25 @@ Pane :: struct {
 	held: [256]bool,
 }
 
+// Resolve by local catalog identity on initial boot and checkpoint restore.
+// A peer supplies state, never the library or its location.
+@(private)
+select_executor :: proc(pane:^Pane, app:App, native:bool)->string {
+    if native {
+        pane.program.digest=app.image.expected
+        if why:=installed.authorize(&pane.program,installed.resources(),"auto",app.info.id);why!="" {return why}
+        if lib:=pane.program.library; lib!=nil {
+            pane.guest.linked=pane.program.executor
+            if fn,ok:=dynlib.symbol_address(lib,"fe_cart_checkpoint"); ok { pane.checkpoint=Checkpoint(fn) }
+            if fn,ok:=dynlib.symbol_address(lib,"fe_cart_parameter"); ok { pane.parameter=Parameter(fn) }
+        }
+    }
+    pane.guest.compile_guest=pane.guest.linked.init==nil
+    return ""
+}
+
 Desktop :: struct {
+    load_error: string,
 	canvas: Canvas_View,
     display: ^Display,
 	adapter: p.Adapter,
@@ -151,8 +169,16 @@ start :: proc(display: ^Display, gpu: p.Adapter, linked:=w.Linked{}, standalone:
 	d.standalone,d.audible=standalone,audible
 	d.root.guest=new(w.Session)
 	d.root.guest.linked=linked
-	d.root.guest.compile_guest=linked.init==nil
-	d.rack.sound=instruments.create()
+    d.rack.sound=instruments.create()
+    if !standalone {
+        d.root.program.digest=display.compositor.expected
+        if why:=installed.authorize(&d.root.program,installed.resources(),"auto","stitch");why!="" {
+            destroy(d)
+            return nil,why
+        }
+        d.root.guest.linked=d.root.program.executor
+    }
+    d.root.guest.compile_guest=d.root.guest.linked.init==nil
     d.rack.focus=max(u32)
 	d.display, d.adapter, d.next = display, gpu, 1
 	stage := w.Desktop{display.pack,u32(len(display.apps))}
@@ -295,23 +321,26 @@ control :: proc(d: ^Desktop, cmd: g.Control, resume:[]byte=nil) {
 		if len(resume)>0 { append(&mounts,w.Mount{"mnt/resume/state.fgs1",resume}) }
 		image.mounts=mounts[:]
 		pane.guest=new(w.Session)
-		if d.standalone && d.root.guest.linked.init!=nil {
-            pane.program.digest=image.expected
-            installed.authorize(&pane.program,installed.resources(),"auto",app.info.id)
-            if lib:=pane.program.library; lib!=nil {
-                pane.guest.linked=pane.program.executor
-                if fn,ok:=dynlib.symbol_address(lib,"fe_cart_checkpoint"); ok { pane.checkpoint=Checkpoint(fn) }
-                if fn,ok:=dynlib.symbol_address(lib,"fe_cart_parameter"); ok { pane.parameter=Parameter(fn) }
-            }
+		if why:=select_executor(pane,app^,d.root.guest.linked.init!=nil);why!="" {
+            d.load_error=why
+            return
         }
-        pane.guest.compile_guest=pane.guest.linked.init==nil
-		if why:=boot(pane.guest,d.display.system,image,slot.size,d.adapter,clipboard=d.standalone && app.info.flags&assets.KEYS!=0); why != "" {
-			fmt.eprintln("pane",app.info.id,why)
+        if why:=boot(pane.guest,d.display.system,image,slot.size,d.adapter,clipboard=d.standalone && app.info.flags&assets.KEYS!=0); why != "" {
+			if pane.guest.linked.init!=nil {d.load_error=fmt.aprintf("native pane %s: %s",app.info.id,why);return}
+            fmt.eprintln("pane",app.info.id,why)
 			eject(d,i,true)
 			return
 		}
 		if len(resume)>0 { delete_key(&pane.guest.files,"mnt/resume/state.fgs1") }
-		if pane.parameter!=nil { pane.native_dsp=processors.available(pane.guest.files["dsp.wasm"]) }
+		if pane.guest.linked.init!=nil {
+            if kernel:=pane.guest.files["dsp.wasm"]; len(kernel)>0 {
+                pane.native_dsp=processors.available(kernel)
+                if !pane.native_dsp {
+                    d.load_error=fmt.aprintf("native cart %s: unregistered DSP image",app.info.id)
+                    return
+                }
+            }
+        }
 		viewport(&pane.controls,{slot.size.x,slot.size.y,100})
 		announce(d,i)
 	case .Close:
@@ -392,7 +421,7 @@ project_input :: proc(d: ^Desktop, source: ^Controls, size: [2]u32) {
 }
 
 @(private)
-step_pane :: proc(pane: ^Pane, cost: u64, parent: bool, mixer:^audio.Mixer=nil, parent_tx:^[]byte=nil) -> string {
+step_pane :: proc(pane: ^Pane, cost: u64, parent: bool, mixer:^audio.Mixer=nil, parent_tx:^[]byte=nil, meter:^Traffic=nil) -> string {
 	c := &pane.controls
 	input: w.Input
 	if pane.guest.ring { input = {events=c.events[:],modifiers=c.modifiers} } else { clear(&c.events) }
@@ -404,6 +433,7 @@ step_pane :: proc(pane: ^Pane, cost: u64, parent: bool, mixer:^audio.Mixer=nil, 
         clear(&pane.pending_routes)
     }
     if issue:=record(&pane.stream,pane.guest,tx,mixer,parent=parent); issue!="" {return issue}
+    if meter!=nil { measure_tx(meter,tx) }
     if parent_tx!=nil {parent_tx^=tx}
     if pane.copy_until!=0 && len(tx)>0 {
         for effect in pane.stream.submission.effects {
@@ -421,7 +451,7 @@ step_pane :: proc(pane: ^Pane, cost: u64, parent: bool, mixer:^audio.Mixer=nil, 
 }
 
 @(private)
-run_child :: proc(d: ^Desktop, i: u32, cost: u64) {
+run_child :: proc(d: ^Desktop, i: u32, cost: u64, meter: ^Traffic) {
 	pane := &d.panes[i]
     if d.slots[i].pins&pins.BENTO_OUT!=0 {
         if pane.code.connected {
@@ -448,7 +478,7 @@ run_child :: proc(d: ^Desktop, i: u32, cost: u64) {
             if why:=resume_local(d,i,reason);why!="" {fmt.eprintln(why);eject(d,i,true)}
             return
         }
-    } else if why:=step_pane(pane,min(cost,pane.budget),false,mixer); why != "" { fmt.eprintln("child frame",i,why); eject(d,i,true); return }
+    } else if why:=step_pane(pane,min(cost,pane.budget),false,mixer,meter=meter); why != "" { fmt.eprintln("child frame",i,why); eject(d,i,true); return }
 	if !pane.stream.dirty { return }
 	out := &pane.stream.submission
 	if out.close { eject(d,i,false); return }
@@ -469,6 +499,8 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
 	audio.begin(mixer)
 	for &slot in d.frame.slots { slot={} }
 	d.frame = {slots=d.frame.slots,pixels=d.display.size,dpr=100,outputs=d.frame.outputs}
+    child_meter: ^Traffic
+    if app!=nil && app.profiling { child_meter=&app.transactions[2] }
     clear(&d.frame.outputs)
     for &jack in d.canvas.sockets {
         if jack.pin==pins.IMAGE+1 {append(&d.frame.outputs,0)}
@@ -488,7 +520,7 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
 		pane.credit = min(pane.credit+elapsed,3*period)
 		if !slot.attached || pane.credit >= period || len(pane.controls.events)>0 && slot.flags&1 == 0 {
 			pane.credit = max(0,pane.credit-period)
-			run_child(d,u32(i),cost)
+			run_child(d,u32(i),cost,child_meter)
 		}
 	}
 
@@ -498,9 +530,15 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
     }
     parent_tx:[]byte
 	if why := step_pane(root,cost,true,mixer,&parent_tx); why != "" { return why }
-	if root.stream.dirty {
+    if app!=nil && app.profiling {
+        measure_tx(&app.transactions[1],parent_tx,min(len(parent_tx),int(root.stream.submission.tx_length)),int(root.guest.commands))
+    }
+    if root.stream.dirty {
 		scene := &root.stream.submission.scene
-		for cmd in scene.controls { control(d,cmd) }
+		for cmd in scene.controls {
+            control(d,cmd)
+            if d.load_error!="" { return d.load_error }
+        }
 		for vp in scene.viewports { forward(d,{vp.handle,vp.epoch,0,{vp.width,vp.height,vp.dpr,0,0,0},false}) }
 		for r in scene.routes { forward(d,{r.handle,r.epoch,r.kind,r.u,len(r.text)!=0},r.text) }
 		d.frame.dirty |= session.ROOT
@@ -526,10 +564,10 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
         for &jack in d.canvas.sockets {
             if jack.pin==pins.SPEAKER {continue}
             if pane.terminal==jack.name {
-                if jack.image!=0 {slot.room_image=u32(jack.image)}
+                if jack.pin==pins.IMAGE {slot.room_source=true;slot.room_image=u32(jack.image)}
                 else if d.frame.outputs[sink]==0 {d.frame.outputs[sink]=u32(i+1)}
             }
-            if jack.image==0 {sink+=1}
+            if jack.pin==pins.IMAGE+1 {sink+=1}
         }
         slot.code,slot.stock=nil,pane.stream.programs
 		slot.payload = d.display.apps[s.app].payload

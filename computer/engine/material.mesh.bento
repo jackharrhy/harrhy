@@ -42,7 +42,7 @@ fn meshVertex(io: VertexInput) -> Pixel {
         seam = f32x4 {(at as f32x2)*0.5+0.5,0.0,1.0+phase};
         color = f32x4 {tint.xyz,1.0};
     }
-    // Decode packed RGBD (sRGB, 1/peak) per-vertex for non-finish meshes/decals (args.w <= 0)
+    // Decode packed RGBD (sRGB, 1/peak) per-vertex for non-finish meshes (args.w <= 0)
     // and static baked models (args.y > 0), leaving stock ply depth untouched on actors/exhibits.
     thread if io.root.args.w <= 0.0 || io.root.args.y > 0.0 {
         color = f32x4 { linear(color.xyz) / std::max(color.w, 1.0 / 255.0), 1.0 };
@@ -93,7 +93,10 @@ fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
         let alphaGrad = std::fwidth(rawAlpha);
         let mip = std::clamp(std::log2(std::max(1.0, std::max(std::length(du), std::length(dv)) * extent.x)), 0.0, layoutInfo.y);
         let outAlpha = 1.0;
-        thread if useA2C {
+        let decal = io.root.args.y == 2.0;
+        thread if decal {
+            outAlpha = rawAlpha;
+        } else if useA2C {
             outAlpha = cutoutCoverage(rawAlpha, alphaGrad, mip);
             thread if outAlpha < 0.01 { kill; }
         } else {
@@ -213,7 +216,7 @@ fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
             let lit = liveDirect;
             thread if page == 0 { lit += diffuseAmb + specIBL + albedo * linear(emit.xyz) * (emit.w * 16.0 * emitMask); }
             let dist = io.argument_words >= 24 ? std::length(arg4(&io.arguments, 5).xyz - io.world) : 0.0;
-            return { f32x4 { fogContribution(&io.arguments, io.argument_words, 9, lit, dist, page!=0), sceneNormal(&io.feSceneLights,face,outAlpha,page) } };
+            return { f32x4 { fogContribution(&io.arguments, io.argument_words, 9, lit, dist, page!=0), decal ? outAlpha : sceneNormal(&io.feSceneLights,face,outAlpha,page) } };
         }
         thread if row >= 11 && row + 3 <= io.argument_words / 4 {
             let side = arg4(&io.arguments, 6).xyz;
@@ -231,7 +234,7 @@ fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
         }
         let lit = surfaceLight(v, axis, indirect, direct, n, base, rough, metal, coat.z) + albedo * linear(emit.xyz) * (emit.w * 16.0 * emitMask);
         let dist = io.argument_words >= 24 ? std::length(arg4(&io.arguments, 5).xyz - io.world) : 0.0;
-        return { f32x4 { fogContribution(&io.arguments, io.argument_words, 9, lit, dist, page!=0), sceneNormal(&io.feSceneLights,face,outAlpha,page) } };
+        return { f32x4 { fogContribution(&io.arguments, io.argument_words, 9, lit, dist, page!=0), decal ? outAlpha : sceneNormal(&io.feSceneLights,face,outAlpha,page) } };
     }
     thread if io.root.args.y > 0.0 {
         let rgb = linear(texel.xyz) * io.color.xyz;

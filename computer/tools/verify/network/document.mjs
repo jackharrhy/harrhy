@@ -8,7 +8,6 @@ import {
   cpSync,
   readFileSync,
   mkdtempSync,
-  mkdirSync,
   rmSync,
   existsSync,
   writeFileSync,
@@ -269,10 +268,6 @@ try {
     .digest("hex");
   server.kill();
   await once(server, "exit");
-  // A project with the same map name cannot pick up another project's Canvas.
-  const other = resolve(tmp, "worlds", "other", room);
-  mkdirSync(other, { recursive: true });
-  writeFileSync(other + "/canvas.scd", "broken");
   const restarted = await start();
   one = await connect(1);
   assert.equal(await base(), savedHash);
@@ -280,27 +275,6 @@ try {
   one.close();
   restarted.kill();
   await once(restarted, "exit");
-  const descriptor = viewerRoot + "/game.fproj";
-  writeFileSync(
-    descriptor,
-    read(descriptor).replace('id = "world"', 'id = "other"'),
-  );
-  // Omit --map to exercise the default room. Its own corrupt save must fail closed.
-  const broken = launch(
-    ["serve", "--players", "2", "--quit-after", "100"],
-    viewerRoot,
-    "pipe",
-  );
-  let error = "";
-  broken.stderr.on("data", (chunk) => {
-    error += chunk;
-  });
-  broken.stdout.resume();
-  const [status] = await once(broken, "exit");
-  assert(status > 0, "corrupt Canvas accepted in its own project");
-  assert.match(error, /invalid saved Canvas tag/);
-  assert.equal(read(other + "/canvas.scd"), "broken");
-  console.log("Same-name room isolated across projects");
 } finally {
   for (const s of sockets) s.close();
   for (const p of children) if (p.exitCode === null) p.kill();

@@ -60,7 +60,6 @@ seed_terminals :: proc() {
 // Save document ports and names. A stale cart or changed schema cannot
 // inherit a connection merely by reusing a former display handle.
 CABLE_TAG :: 0x334b4352
-OLD_TAG :: 0x324b4352
 Cable_Record :: struct { src,dst:u32, from,to,jack,send:string }
 restored_links:[]Cable_Record
 
@@ -69,39 +68,6 @@ link_record :: proc(src,dst,index:u32,output:u32=0) -> Cable_Record {
     send:=pin_name(kind)
     if kind==pins.AUDIO {_,send=pins.port(pins.outputs(pin_layout(src)),output)}
     return {src,dst,port_app(src),port_app(dst),name,send}
-}
-
-// The old two-input projector stored both leads on its own pane. Insert
-// one ordinary mixer per affected personal pane before resolving the names.
-// The room template keeps the old two-input node ID on the mixer instead.
-split_legacy_projection :: proc() -> bool {
-    if shared.board!=0 {return false}
-    for l in restored_links {
-        if l.to!="projector" || l.jack!="inset" || port_app(l.dst)!=l.to || port_app(l.src)!=l.from {continue}
-        app:=find_catalog_by_id("composite")
-        if app>=catalog_count {return false}
-        p:=find_free_port()
-        if p>=u32(len(wins)) {return false}
-        links:=take(Cable_Record,len(restored_links)+1)
-        if links==nil {return false}
-        focus:=focused_port
-        spawn_window_at(p,app)
-        if !wins[p].used {return false}
-        if focus<u32(len(wins)) && wins[focus].used {focus_window(focus)}
-        w:=&wins[p]
-        dest:=wins[l.dst]
-        w.cx,w.cy=dest.cx,dest.cy+dest.ch+48
-        copy(links,restored_links)
-        for &link in links[:len(restored_links)] {
-            if link.dst!=l.dst || link.to!=l.to {continue}
-            link.dst,link.to=p,"composite"
-            if link.jack=="inset" {link.jack="layer"}
-        }
-        links[len(restored_links)]=link_record(p,l.dst,0)
-        restored_links=links
-        return true
-    }
-    return false
 }
 
 restore_cables :: proc() {
@@ -113,11 +79,9 @@ restore_cables :: proc() {
             if wins[p].state==STITCH_PORT_BOOTING { return }
         }
     }
-    if split_legacy_projection() {return}
     for l in restored_links {
-        legacy:=l.from=="bentopad"
-        if port_app(l.src)!=("editor" if legacy else l.from) || port_app(l.dst)!=l.to { continue }
-        j,found:=pins.lookup(pin_layout(l.dst),"shader" if legacy else l.jack)
+        if port_app(l.src)!=l.from || port_app(l.dst)!=l.to { continue }
+        j,found:=pins.lookup(pin_layout(l.dst),l.jack)
         if !found {continue}
         source,_:=pins.port(pin_layout(l.dst),j)
         if source==pins.AUDIO {
@@ -176,9 +140,9 @@ restoring_bytes:int
 
 load_cables :: proc(b:[]byte) -> bool {
     end:=len(b)-12
-    if end<0 || word(b,end+8)!=CABLE_TAG && word(b,end+8)!=OLD_TAG { return load_score(b) }
+    if end<0 || word(b,end+8)!=CABLE_TAG { return load_score(b) }
     count,size:=int(word(b,end)),int(word(b,end+4))
-    if size<0 || size>end-HEADER-40 || count<0 || count>size/20 { return false }
+    if size<0 || size>end-HEADER-40 || count<0 || count>size/40 { return false }
     pos:=end-size
     if !load_score(b[:pos]) { return false }
     links:=take(Cable_Record,count)
@@ -188,7 +152,6 @@ load_cables :: proc(b:[]byte) -> bool {
         l.src,l.dst=word(b,pos),word(b,pos+4)
         pos+=8
         for name in ([4]^string{&l.from,&l.to,&l.jack,&l.send}) {
-            if name==&l.send && word(b,end+8)==OLD_TAG {l.send="out"; break}
             if pos>end-4 { return false }
             n:=int(word(b,pos))
             pos+=4

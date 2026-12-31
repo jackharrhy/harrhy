@@ -68,27 +68,3 @@ decode :: proc(src, dst: []byte) -> (info: Info, err: Error) {
 	copy(dst,pixels[:int(w)*int(h)*4])
 	return
 }
-
-// The tile importer covers every source texel touched by a destination cell.
-// This is intentionally distinct from linear or nearest texture sampling.
-tile :: proc(src: []byte, info: Info, dst: []byte, side: int) -> bool {
-	w,h := int(info.width),int(info.height)
-	if side <= 0 || w <= 0 || h <= 0 ||
-	   u64(w)*u64(h) > u64(len(src)/4) || side > len(dst)/4/side { return false }
-	for y in 0..<side {
-		for x in 0..<side {
-			sum: [3]u64
-			n: u64
-			for v in y*h/side..<((y+1)*h+side-1)/side {
-				for u in x*w/side..<((x+1)*w+side-1)/side {
-					for c in 0..<3 { sum[c] += u64(src[4*(v*w+u)+c]) }
-					n += 1
-				}
-			}
-			i := 4*(y*side+x)
-			for c in 0..<3 { dst[i+c] = byte(sum[c]/n) }
-			dst[i+3] = 255
-		}
-	}
-	return true
-}

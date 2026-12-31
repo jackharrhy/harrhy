@@ -318,7 +318,7 @@ upload_frame :: proc(h: fe.Host, r: draw.Ring, v: ^Room_View, elapsed, staging: 
             if m.tex == SKY_IMAGE { return .Upload_Only,.None }
         }
     }
-    err := upload_images(&u,v)
+    err := upload_images(&u,v,elapsed)
     if err == .Overflow { return wait_for_space(r) }
     if err != .None { return .Upload_Only,err }
     // The probe volume needs the same mesh bounds on first load and live edits.

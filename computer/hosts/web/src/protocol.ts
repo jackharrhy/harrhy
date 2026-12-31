@@ -124,12 +124,15 @@ export type Files = {
   document?: Bytes;
   preview?: Bytes;
 };
-export type Reader = (
-  file: string,
-  at: bigint,
-  count: number,
-  total: bigint,
-) => Bytes;
+export type Reader = {
+  (file: string, at: bigint, count: number, total: bigint): Bytes;
+  asyncRange?(
+    file: string,
+    at: bigint,
+    count: number,
+    total: bigint,
+  ): Promise<Bytes>;
+};
 export type Offer = {
   gpuFeatures?: number;
   textureEdge?: number;

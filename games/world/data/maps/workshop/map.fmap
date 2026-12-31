@@ -12,6 +12,7 @@
         bounds = { min = vec3(-10,-3,-10) max = vec3(10,12,29) }
     }
     brushes = [
+        { id = 9001 kind = "decal" mat = "lunar" verts = [vec3(1,2.54725,27), vec3(1,0.85275,27), vec3(-1,0.85275,27), vec3(-1,2.54725,27)] normal = vec3(0,0,-1) }
         { id = 1 kind = "spawn" role = "player" pos = vec3(0,0,24) yaw = 0 }
         { id = 2 kind = "spawn" role = "player" pos = vec3(-1.45,0,25) yaw = 0 }
         { id = 16 kind = "spawn" role = "player" pos = vec3(1.45,0,25) yaw = 0 }
@@ -37,6 +38,11 @@
         { id = 9 kind = "box" mat = "cast_in_place" min = vec3(-3.45,0,-6.9) max = vec3(3.45,0.8,-5.8) }
         { id = 13 kind = "box" mat = "enamel" min = vec3(-3.37,0.8,-6.8) max = vec3(3.37,5.1,-6.1) }
         { id = 24 kind = "model" model = "res://data/models/wall_bezel.fbmd" pos = vec3(0,2.95,-6.065) }
+        // Optical origins match the pupils in program/entry.odin.
+        { id = 25 kind = "model" model = "res://data/models/stitch_rack.fbmd" pos = vec3(4.13,0,-5.145) solid = true }
+        { id = 26 kind = "model" model = "res://data/models/room_camera.fbmd" pos = vec3(-2.78,4.64,-5.29) rot = vec3(36.02561,53.78116,0) }
+        { id = 27 kind = "model" model = "res://data/models/room_camera.fbmd" pos = vec3(-1.84,5.18,-5.44) rot = vec3(24.08492,69.17144,0) }
+        { id = 28 kind = "model" model = "res://data/models/ceiling_projector.fbmd" pos = vec3(0,3.5,0) rot = vec3(7.40691,90,0) }
         { id = 14 kind = "print" pos = vec3(0,2.95,-6.08) size = vec3(6.4,4,0.04) rot = vec3(0,0,0)
           paper = "pcb_dark" medium = "etched_plate" accent = "muted" label = "STITCH" text = "WORKSHOP" actuator = { kind = "workspace" canvas = "projection" layout_height = 800 } }
         { id = 19 kind = "gen" generator = "transfer" pos = vec3(-4.65,0,-4.35) params = {} }

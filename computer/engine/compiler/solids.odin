@@ -48,8 +48,9 @@ Surface_Work :: struct {
 @(private)
 build_surfaces :: proc(b: ^Build) -> string {
 	b.next.enclosed = source.flag(b.input.environment,"enclosed",false)
-	work := Surface_Work{build=b}
+	work, large := Surface_Work{build=b}, Surface_Work{build=b}
 	defer delete(work.jobs)
+	defer delete(large.jobs)
 	for &step,i in b.space.plan.items {
 		if step.shape.kind != .Fixed { continue }
 		prev: ^Page(Surface)
@@ -59,10 +60,22 @@ build_surfaces :: proc(b: ^Build) -> string {
 		}
 		if prev != nil && step.same && !step.dirty {
 			b.next.fixed[i] = share(prev)
-		} else if append(&work.jobs, {i,prev}) != 1 {
+			continue
+		}
+		// The worker pool runs nested submissions inline. Shade broad
+		// lightmap charts across the pool instead of on a single worker.
+		dst := &work
+		if b.next.enclosed {
+			size := step.shape.bounds[1]-step.shape.bounds[0]
+			area := max(size.x*size.y,size.y*size.z,size.z*size.x)
+			step_size := source.number(b.resources[i].doc,"luxel",b.light.spacing)
+			if area > world.SHADE_GRAIN*step_size*step_size { dst = &large }
+		}
+		if append(&dst.jobs, {i,prev}) != 1 {
 			return "could not allocate surface jobs"
 		}
 	}
+	if len(large.jobs) != 0 { surfaces(&large,0,len(large.jobs)) }
 	if len(work.jobs) != 0 { world.parallel(b.input.dispatch,&work,len(work.jobs),4,surfaces) }
 	return ""
 }

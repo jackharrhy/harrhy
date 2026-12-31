@@ -1,4 +1,4 @@
-// From computer, run node tools/verify/network/workstation.mjs target/workshop/native/player [--browser]
+// From computer, run node tools/verify/network/workstation.mjs target/workshop/native/player [--browser | --hardware]
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -15,6 +15,7 @@ import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
 const mixed = process.argv.includes("--browser");
+const hardware = process.argv.includes("--hardware");
 let browser;
 const player = resolve(process.argv[2]);
 if (mixed) {
@@ -56,7 +57,11 @@ async function verify() {
   let seat = 0;
   const fixture = readFileSync(map, "utf8").replace(
     /role = "player" pos = vec3\([^)]+\)/g,
-    () => 'role = "player" pos = vec3(' + (seat++ - 1) * 1.2 + ",0,-3.8)",
+    () => {
+      const x = (seat++ - 1) * 1.2;
+      const position = hardware ? "2.29,0,-3.62" : x + ",0,-3.8";
+      return 'role = "player" pos = vec3(' + position + ")";
+    },
   );
   assert.equal(seat, 3);
   writeFileSync(map, fixture);
@@ -78,6 +83,95 @@ async function verify() {
     return { server, invitations };
   }
   const { server, invitations } = await startRoom();
+  if (hardware) {
+    // One visitor patches the cabinet obliquely while the other watches
+    // Stitch. Check actual scanout so a stale texture also fails the test.
+    const use = (tick) => [
+      "--key-at",
+      tick + "=8,1",
+      "--key-at",
+      tick + 3 + "=8,0",
+    ];
+    const peer = async (i, actions, frames) => {
+      const child = launch("patch" + i, [
+        "play",
+        "--join",
+        invitations[i],
+        "--headless",
+        "--resolution",
+        "1920x1080",
+        "--quit-after",
+        "970",
+        ...actions,
+        ...frames.flatMap((t) => ["--capture-at", t + "=" + dir + "/" + t]),
+      ]);
+      child.stdout.resume();
+      const [status] = await once(child, "exit");
+      assert.equal(status, 0);
+    };
+    await Promise.all([
+      peer(0, [...use(40), ...use(880)], [115, 265, 445, 665, 935]),
+      peer(
+        1,
+        [
+          "--look-at",
+          "45=396,72",
+          // Pull West, drag it into Desk, then patch the displaced lead
+          // back into West with the keyboard. Both viewers see the cut.
+          "--button-at",
+          "190=1,1",
+          "--look-at",
+          "218=47,-10",
+          "--button-at",
+          "285=0,2",
+          "--look-at",
+          "316=-47,10",
+          ...use(350),
+          "--look-at",
+          "485=107,-25",
+          ...use(560),
+          "--look-at",
+          "590=427,-111",
+          "--look-at",
+          "735=-427,111",
+          ...use(790),
+        ],
+        [304, 690],
+      ),
+    ]);
+    const lit = (tick, x, y, w, h) => {
+      const frame = readFileSync(dir + "/" + tick);
+      assert.equal(frame.length, 1920 * 1080 * 4);
+      let n = 0;
+      for (let j = y; j < y + h; j++)
+        for (let k = x; k < x + w; k++)
+          if (frame[4 * (1920 * j + k) + 1] > 35) n++;
+      return n / (w * h);
+    };
+    const camera = (tick) => lit(tick, 190, 145, 150, 84);
+    assert(camera(115) > 0.5 && camera(265) < 0.05 && camera(445) > 0.5);
+    // A missed drop also cuts West. Verify the other camera's purple
+    // plug has actually been displaced onto the hook below Desk.
+    const swap = readFileSync(dir + "/304");
+    let purple = 0;
+    for (let y = 607; y < 655; y++)
+      for (let x = 954; x < 1005; x++) {
+        const pixel = 4 * (1920 * y + x);
+        const green = swap[pixel + 1];
+        if (
+          swap[pixel] > 105 &&
+          swap[pixel] > green * 1.2 &&
+          swap[pixel + 2] > green * 1.2
+        )
+          purple++;
+      }
+    assert(purple > 100, "Drag missed the second camera socket");
+    assert(lit(665, 420, 310, 520, 240) < 0.05, "Display still connected");
+    assert(lit(690, 820, 515, 155, 85) > 0.5, "Lost the projector");
+    assert(camera(935) > 0.5, "Failed to refocus the reconnected display");
+    console.log("Camera and desktop independently disconnected and restored");
+    return;
+  }
   async function restartRoom() {
     await browser.close();
     browser = null;
@@ -253,8 +347,8 @@ async function verify() {
     }
     console.log("28 successive edits acknowledged");
     await Promise.all([
-      drag(page, 1749, 649, 2282, 892),
-      drag(second, 597, 561, 2282, 892),
+      drag(page, 1675, 803, 2282, 892),
+      drag(second, 1296, 245, 2282, 892),
     ]);
     const read = async (p) =>
       p.evaluate(() => {
@@ -283,22 +377,12 @@ async function verify() {
     const fresh = await restartRoom();
     const late = await connectBrowser(fresh.invitations);
     await waitGraph(late);
-    await waitFields(late, 0, false);
-    await late.waitForFunction(
-      (winner) => {
-        const { slots, wires } = window.__fbStitchDebug;
-        return wires.some(
-          (w) =>
-            slots[w.dstPort].appId === "projector" &&
-            (slots[w.srcPort].terminal || slots[w.srcPort].appId) === winner,
-        );
-      },
-      left[0],
-      { timeout: 5000 },
-    );
-    assert.deepEqual(await read(late), left);
+    await waitFields(late, 1, false);
+    assert.deepEqual(await read(late), ["composite"]);
     assert.equal(await late.evaluate(() => window.workstation.cameras), 0);
-    console.log("Restart retained the winner and both controls");
+    console.log(
+      "Fresh room started with the authored connections and controls",
+    );
     return;
   }
   if (process.argv.includes("--execution")) {
@@ -314,6 +398,7 @@ async function verify() {
         "--join",
         file,
         "--headless",
+        "--profile",
         "--resolution",
         "1600x900",
         "--quit-after",
@@ -463,18 +548,18 @@ async function verify() {
           });
         // Compare like camera frames. The initial mix contains an animated
         // CRT which continues running while we patch around it.
-        await connectMain("datamosh", 1389, 1134);
+        await connectMain("datamosh", 1402, 1164);
         await peerCapture("wide");
         // Add one point to the six-point Sweep patch before starting playback.
         assert.equal(view.asset?.length, 128);
-        await page.mouse.click(807, 345, { delay: 100 });
+        await page.mouse.click(963, 562, { delay: 100 });
         await page.waitForFunction(
           () => window.workstation.asset?.length === 136,
           null,
           { timeout: 5000 },
         );
         editHash = hash(await page.evaluate(() => window.workstation.asset));
-        await page.mouse.click(738, 450, { delay: 100 });
+        await page.mouse.click(904, 649, { delay: 100 });
         await page.waitForFunction(() => window.workstation.playing);
         await page.waitForFunction(() => window.level?.() > 0.005, null, {
           timeout: 6000,
@@ -528,7 +613,7 @@ async function verify() {
               throw error;
             });
         }
-        await connectMain("crt", 1749, 649);
+        await connectMain("crt", 1675, 803);
         await page.mouse.move(2480, 68);
         await page.mouse.click(2480, 68, { delay: 100 });
         await page.waitForTimeout(200);
@@ -541,7 +626,7 @@ async function verify() {
         await peerCapture("after");
         // The second input is discovered from the room, absent from the
         // project template and deliberately close to the first camera.
-        await connectMain("Desk lens", 597, 561);
+        await connectMain("Desk lens", 1296, 245);
         if (process.env.COMPUTER_WORKSTATION_CAPTURE) {
           await page.waitForTimeout(250);
           await page.screenshot({
@@ -552,7 +637,7 @@ async function verify() {
           });
         }
         await peerCapture("desk");
-        await connectMain("datamosh", 1389, 1134);
+        await connectMain("datamosh", 1402, 1164);
         if (process.env.COMPUTER_WORKSTATION_CAPTURE) {
           await page.waitForTimeout(250);
           await page.screenshot({
@@ -562,10 +647,10 @@ async function verify() {
             ),
           });
         }
-        // Leave a non-template connection in the saved document.
+        // This edit must disappear when the room stops.
         await peerCapture("restored");
-        await connectMain("composite", 2103, 1070);
-        await connectMain("Desk lens", 597, 561);
+        await connectMain("composite", 1942, 1115);
+        await connectMain("Desk lens", 1296, 245);
         if (process.env.COMPUTER_WORKSTATION_CAPTURE)
           await page.mouse.move(960, 810);
         await page.keyboard.press("Escape");
@@ -603,6 +688,27 @@ async function verify() {
         log,
         /display \d+ visible \d+ faults 0 links 10 processors 5/,
       );
+      // Native and portable walls produce the same image. Check the actual
+      // executor of each native peer independently of the pixel assertions.
+      assert.match(
+        log,
+        /^stitch linked true native_validator true native_children 12 native_dsp 5$/m,
+      );
+      // Parent controls are extracted during validation. Their original
+      // bytes still count, while the validator's command index does not.
+      const totals = new Map();
+      for (const [, source, bytes] of log.matchAll(
+        /^tx_op (\w+) \d+ \S+ \d+ (\d+)$/gm,
+      )) {
+        totals.set(source, (totals.get(source) ?? 0) + Number(bytes));
+      }
+      for (const source of ["world", "stitch", "children"]) {
+        const row = log.match(
+          new RegExp(`^tx ${source} calls \\d+ bytes (\\d+)`, "m"),
+        );
+        assert(row && Number(row[1]) > 0, source);
+        assert.equal(totals.get(source), Number(row[1]), source);
+      }
       if (page) {
         assert.match(log, /panel sweep playing true/);
         assert(
@@ -615,8 +721,7 @@ async function verify() {
       }
     }),
   );
-  const saved = readFileSync(dir + "/server/worlds/world/workshop/canvas.scd");
-  assert(saved.includes("Rotunda ") && saved.includes("check"));
+  assert(!existsSync(dir + "/server/worlds/world/workshop/canvas.scd"));
   // A late native peer may already have replayed the note at its first
   // capture. Check its text against the author's glyph mask in that case.
   const author = mixed ? null : readFileSync(dir + "/0-after");
@@ -632,8 +737,8 @@ async function verify() {
       mismatch = 0;
     // The template is fitted to a 1280x800 logical desktop. Test the ink
     // itself, away from the close button and the animated video behind it.
-    const left = mixed ? 1188 : 1328;
-    const top = 803;
+    const left = mixed ? 1254 : 1360;
+    const top = 815;
     for (let y = top; y < top + 11; y++) {
       for (let x = left; x < left + 80; x++) {
         const at = (y * 1600 + x) * 4;
@@ -676,11 +781,14 @@ async function verify() {
           }
         return changed;
       };
-      const bypass = difference(readFileSync(dir + "/0-bypass"));
+      // The camera now sees the visitors, and DataMosh has temporal history.
+      // Compare the CRT's saturated trace with both camera-only routes.
+      const bypass = trace(readFileSync(dir + "/0-bypass"));
       const blend = trace(readFileSync(dir + "/0-blend"));
-      console.log("Peer bypass and blended pixels", { bypass, blend });
+      console.log("Peer trace pixels", { original, bypass, blend, rewired });
       assert(
-        bypass < 100 && blend > original + 150,
+        Math.abs(bypass - original) < 100 &&
+          blend > Math.max(original, bypass) + 150,
         "Composite controls did not propagate",
       );
       const mixedPixels = difference(before);
@@ -731,34 +839,25 @@ async function verify() {
     peer.stdout.on("data", (b) => (output += b));
     const finished = once(peer, "exit");
     await late.waitForFunction(
-      () =>
-        window.workstation.asset?.length === 136 &&
-        window.__fbStitchDebug?.wires.length === 10 &&
-        window.__fbStitchDebug.wires.some(
-          (w) =>
-            window.__fbStitchDebug.slots[w.srcPort]?.terminal === "Desk lens" &&
-            window.__fbStitchDebug.slots[w.dstPort]?.terminal ===
-              "East throw" &&
-            w.dstSocket === 0,
-        ),
-      null,
-      { timeout: 10000 },
-    );
-    assert.equal(
-      hash(await late.evaluate(() => window.workstation.asset)),
-      editHash,
-    );
-    await late.waitForFunction(
       () => {
         const fields = window.workstation.composite;
+        const graph = window.__fbStitchDebug;
         return (
-          fields &&
-          fields[4] === 1 &&
-          new Float32Array(new Uint32Array([fields[9]]).buffer)[0] > 0.85
+          window.workstation.asset?.length === 128 &&
+          graph?.wires.length === 10 &&
+          graph.wires.some(
+            (w) =>
+              graph.slots[w.srcPort]?.appId === "composite" &&
+              graph.slots[w.dstPort]?.terminal === "East throw",
+          ) &&
+          fields?.[4] === 1 &&
+          Math.abs(
+            new Float32Array(new Uint32Array([fields[9]]).buffer)[0] - 0.35,
+          ) < 0.01
         );
       },
       null,
-      { timeout: 5000 },
+      { timeout: 10000 },
     );
     assert.equal(await late.evaluate(() => window.workstation.cameras), 0);
     if (process.env.COMPUTER_WORKSTATION_CAPTURE)
@@ -772,8 +871,8 @@ async function verify() {
     // No explicit adapter launch, terminal index or raw PCM on the wire.
     await late.mouse.click(1030, 69, { delay: 150 });
     await late.waitForTimeout(500);
-    await late.mouse.click(763, 564, { delay: 150 });
-    await late.mouse.move(2212, 791);
+    await late.mouse.click(867, 723, { delay: 150 });
+    await late.mouse.move(2094, 914);
     await late.mouse.down();
     await late.mouse.move(1256, 1432, { steps: 14 });
     await late.waitForTimeout(100);
@@ -797,7 +896,7 @@ async function verify() {
     await late.waitForFunction(() => window.level?.() === 0, null, {
       timeout: 6000,
     });
-    await late.mouse.click(705, 501, { delay: 150 });
+    await late.mouse.click(705, 636, { delay: 150 });
     await late.waitForFunction(
       () => window.level?.() > 0.001 && window.workstation.asset?.length > 200,
       null,
@@ -813,10 +912,7 @@ async function verify() {
       });
     }
     assert.equal((await finished)[0], 0, output.slice(-700));
-    assert(
-      output.toLowerCase().includes("panel sweep checkpoint 136 " + editHash),
-      output.slice(-700),
-    );
+    assert.match(output, /panel sweep checkpoint 128 /);
     assert.match(output, /faults 0 links 10 processors 6/);
     assert.match(output, /panel tracker_out playing true/);
     assert(
@@ -835,15 +931,12 @@ async function verify() {
       score.length,
       hash(score),
     );
-    console.log(
-      "Chrome and native recovered the edited Sweep patch after room restart",
-      editHash,
-    );
+    console.log("Chrome and native started a fresh Workshop patch");
   }
   console.log(
     mixed
       ? "Browser wrote a shared Stitch note visible on native"
-      : "Two native viewers focused Stitch and rendered the persisted note",
+      : "Two native viewers focused Stitch and rendered the shared note",
   );
 }
 

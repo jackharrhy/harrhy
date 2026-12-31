@@ -13,6 +13,7 @@ collect_fields :: proc(d:^Desktop)->string {
         if slot.state!=session.LIVE || slot.pins&pins.CONTROLS==0 || slot.secret {continue}
         pane:=&d.panes[i]
         if pane.remote!=nil || pane.guest==nil {continue}
+        if pane.parameter==nil && pane.guest.linked.init!=nil {return "missing native cart field export"}
         if pane.parameter==nil {e.budget(&pane.guest.guest,processors.DSP_FUEL)}
         read :: proc(p:^Pane,j:u32)->(u32,bool) {
             if p.parameter!=nil {return p.parameter(controls.SCHEMA,j),true}

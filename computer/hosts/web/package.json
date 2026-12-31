@@ -8,7 +8,7 @@
     "dev": "pnpm run generate && vite",
     "bundle": "node scripts/build.mjs",
     "build": "pnpm run generate && pnpm run typecheck && vite build",
-    "test": "node scripts/abi.ts --check && node ../../sdk/odin/actions/generate.mjs --check && pnpm run typecheck && vitest run --maxWorkers=1",
+    "test": "node ../../sdk/board/font.ts --check && node scripts/abi.ts --check && node ../../sdk/odin/actions/generate.mjs --check && pnpm run typecheck && vitest run --maxWorkers=1",
     "test:browser": "node scripts/browser.ts"
   },
   "devDependencies": {

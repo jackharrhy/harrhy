@@ -93,11 +93,11 @@ window_scale :: proc(w: ^Window) -> f32 {
 
 open :: proc(width,height: i32, desktop,dark: bool, saved: Rect) -> ^Window {
     sdl.SetMainReady()
-    _ = sdl.SetAppMetadata("Computer",nil,"xyz.harrhy.computer")
+    _ = sdl.SetAppMetadata("ComputerJack",nil,"xyz.harrhy.computerjack")
     if !sdl.InitSubSystem({.VIDEO}) { return nil }
     flags := sdl.WindowFlags{.RESIZABLE,.HIGH_PIXEL_DENSITY,.HIDDEN}
     when ODIN_OS == .Darwin { flags += {.METAL} }
-    n := sdl.CreateWindow("Computer",width,height,flags)
+    n := sdl.CreateWindow("ComputerJack",width,height,flags)
     if n == nil {
         sdl.QuitSubSystem({.VIDEO})
         return nil

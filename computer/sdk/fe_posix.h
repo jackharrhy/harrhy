@@ -22,6 +22,7 @@ typedef fb_i32 fe_status_t;
 #define FE_ERR_NOT_FOUND (-3)
 #define FE_ERR_UNSUPPORTED (-4)
 #define FE_ERR_OVERFLOW (-5)
+#define FE_ERR_AGAIN (-6)
 /* The frame adapter carries these command diagnostics as negative tick results.
  * The individual writer still returns FE_ERR_INVALID. */
 #define FE_RING_INVALID 1000U
@@ -460,6 +461,9 @@ typedef struct {
  * Returns a four-byte acknowledgement (key length). No guest paths. */
 #define FE_SYS_DOCUMENT_SELECT 9U
 #define FE_SYS_DOCUMENT_NOTE 10U
+/* Same authority and request as READ. Retry after FE_ERR_AGAIN with a
+ * fresh destination. No guest pointer survives the call. */
+#define FE_SYS_VFS_TRY_READ 11U
 #define FE_SYS_AUDIO_BINAURAL 0x4155U
 #define FE_SYS_AUDIO_ACOUSTIC_SCENE 0x4156U
 #define FE_SYS_WORLD_RAYCAST 16U
@@ -843,6 +847,8 @@ typedef struct { fb_u32 id, w, h, format, levels; } fe_gpu_image_t;
 /* Round logical dimensions up to complete blocks. Keep the original
  * rectangle for blits. Transfers and allocations use the padded extent. */
 fb_i32 fe_gpu_pad_image(fe_gpu_image_t *);
+/* Zero layers selects a plain 2D texture, one or more a sampled 2D array. */
+fb_i32 fe_cmd_gpu_image_layers(fe_cmd_ring_t *, const fe_gpu_image_t *, fb_u32 layers);
 fb_i32 fe_cmd_gpu_image(fe_cmd_ring_t *, const fe_gpu_image_t *);
 fb_i32 fe_cmd_gpu_scene(fe_cmd_ring_t *, fb_u32 lights, fb_u32 shadow_atlas,
                         fb_u32 irradiance_vol, fb_u32 reflections);

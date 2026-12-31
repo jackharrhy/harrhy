@@ -12,7 +12,6 @@ import "../../core/kv3"
 import "../actors"
 import "../archive"
 import "../cartridge"
-import "../irradiance"
 import "../material"
 import "../mesh"
 import "../lighting"
@@ -193,54 +192,24 @@ emit :: proc(b: ^Build,r: ^Resource,src: ^Record) -> string {
 		mat_name := kv3.text(d,0,"mat")
 		m := material.resolve(materials(b),mat_name)
 		if m.tile == 0 { append(&b.skipped,"decal material"); return "" }
-		q := batch(b,{m.tile,DECAL+u32(order)})
+		q := batch(b,{archive.UV_FINISH | (m.slot << 16) | m.tile,DECAL+u32(order)})
 		// Source overlay order: 0=(u0,v0), 1=(u0,v1), 2=(u1,v1), 3=(u1,v0)
 		q_uv := [4][2]f32{{f32(uvs[0]),f32(uvs[1])},{f32(uvs[0]),f32(uvs[3])},{f32(uvs[2]),f32(uvs[3])},{f32(uvs[2]),f32(uvs[1])}}
-		step := b.light.spacing if b.light.spacing > 0.05 else 0.5
-		len_u := max(la.length(pts[3]-pts[0]), la.length(pts[2]-pts[1]))
-		len_v := max(la.length(pts[1]-pts[0]), la.length(pts[2]-pts[3]))
-		nu := clamp(int(math.ceil(len_u / step)), 1, 16)
-		nv := clamp(int(math.ceil(len_v / step)), 1, 16)
+		// The finish shader lights the overlay per pixel. Keep the authored quad.
 		base := u32(len(q.vertices)/36)
-		flip := la.dot(la.cross(pts[1]-pts[0],pts[2]-pts[0]),n) < 0
-		for iv in 0..=nv {
-			tv := f64(iv) / f64(nv)
-			l_pt := pts[0] + (pts[1]-pts[0])*tv
-			r_pt := pts[3] + (pts[2]-pts[3])*tv
-			l_u := q_uv[0][0] + (q_uv[1][0]-q_uv[0][0])*f32(tv)
-			l_v := q_uv[0][1] + (q_uv[1][1]-q_uv[0][1])*f32(tv)
-			r_u := q_uv[3][0] + (q_uv[2][0]-q_uv[3][0])*f32(tv)
-			r_v := q_uv[3][1] + (q_uv[2][1]-q_uv[3][1])*f32(tv)
-			for iu in 0..=nu {
-				tu := f64(iu) / f64(nu)
-				p := l_pt + (r_pt-l_pt)*tu + n*lift
-				v: [9]f32
-				v[0],v[1],v[2] = f32(p.x),f32(p.y),f32(p.z)
-				v[3],v[4],v[5] = f32(n.x),f32(n.y),f32(n.z)
-				v[6] = l_u + (r_u-l_u)*f32(tu)
-				v[7] = l_v + (r_v-l_v)*f32(tu)
-				col_bytes: [4]byte
-				irradiance.illuminate(col_bytes[:],p,n,{1,1,1},b.light)
-				vb := transmute([36]byte)v
-				copy(vb[32:36],col_bytes[:])
-				append(&q.vertices,..vb[:])
-			}
+		for pt,corner in pts {
+			p:=pt+n*lift
+			v:=[9]f32{f32(p.x),f32(p.y),f32(p.z),f32(n.x),f32(n.y),f32(n.z),q_uv[corner].x,q_uv[corner].y,0}
+			vb:=transmute([36]byte)v
+			le.put_u32(vb[32:],.Little,0xffffffff)
+			append(&q.vertices,..vb[:])
 		}
-		stride := u32(nu + 1)
-		for iv in 0..<u32(nv) {
-			for iu in 0..<u32(nu) {
-				i00 := base + iv*stride + iu
-				i10 := i00 + 1
-				i01 := i00 + stride
-				i11 := i01 + 1
-				tris := [6]u32{i00,i01,i11,i00,i11,i10}
-				if flip { tris = {i00,i11,i01,i00,i10,i11} }
-				for idx in tris {
-					buf: [4]byte
-					le.put_u32(buf[:],.Little,idx)
-					append(&q.indices,..buf[:])
-				}
-			}
+		tris:=[6]u32{0,1,2,0,2,3}
+		if la.dot(la.cross(pts[1]-pts[0],pts[2]-pts[0]),n)<0 { tris={0,2,1,0,3,2} }
+		for idx in tris {
+			buf: [4]byte
+			le.put_u32(buf[:],.Little,base+idx)
+			append(&q.indices,..buf[:])
 		}
 		return ""
 	case "ent":

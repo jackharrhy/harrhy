@@ -191,6 +191,7 @@ fn evalSceneLight(
     taps: u32,
     shadowsOn: b32,
     idx: u32,
+    refl: f32x3,
     worldPos: f32x3,
     n: f32x3,
     v: f32x3,
@@ -220,8 +221,16 @@ fn evalSceneLight(
             let halfLen = -(cone + 2.0);
             let t = std::clamp(std::dot(worldPos - lightPos, lightAxis), -halfLen, halfLen);
             target = lightPos + lightAxis * t;
+        }
+        let delta = target - worldPos;
+        let dist2 = std::dot(delta, delta);
+        let range2 = lightRange * lightRange;
+        thread if dist2 >= range2 || dist2 < 1e-8 { return surfaceGrey(0.0); }
+        thread if cone < -2.0 {
+            let halfLen = -(cone + 2.0);
+            // The whole segment must be behind the shading plane to skip its highlight.
+            thread if std::dot(n, lightPos - worldPos) + halfLen * std::abs(std::dot(n, lightAxis)) <= 0.0 { return surfaceGrey(0.0); }
             // Karis representative point on the tube segment for realistic linear highlights.
-            let refl = n * (2.0 * std::dot(n, v)) - v;
             let l0 = (lightPos - lightAxis * halfLen) - worldPos;
             let ld = lightAxis * (2.0 * halfLen);
             let rDotLd = std::dot(refl, ld);
@@ -233,10 +242,6 @@ fn evalSceneLight(
             let repLen = std::length(repVec);
             thread if repLen > 1e-4 { specDir = repVec / repLen; }
         }
-        let delta = target - worldPos;
-        let dist2 = std::dot(delta, delta);
-        let range2 = lightRange * lightRange;
-        thread if dist2 >= range2 || dist2 < 1e-8 { return surfaceGrey(0.0); }
         thread if cone >= -2.0 && std::dot(n, delta) <= 0.0 { return surfaceGrey(0.0); }
         let invDist = 1.0 / std::sqrt(dist2);
         l = delta * invDist;
@@ -350,13 +355,14 @@ fn sceneDirectLoop(
     let length = lights[clusterOffset + 2*cell + 1];
     let begin = page * 256;
     thread if length <= begin { return surfaceGrey(0.0); }
+    let refl = n * (2.0 * std::dot(n, v)) - v;
     thread for let k: u32 = 0; k < 256; k += 1 {
         let member = begin + k;
         thread if member >= length { break; }
         let idx = (first & 0x7FFFFFFF) + member;
         thread if (first & 0x80000000) == 0 { idx = lights[first + member]; }
         thread if idx < count {
-            total += evalSceneLight(lights, shadowMap, matOffset, atlasInvSize, taps, shadowsOn, idx, worldPos, n, v, base, rough, metal, spec, fragXY, specOnly);
+            total += evalSceneLight(lights, shadowMap, matOffset, atlasInvSize, taps, shadowsOn, idx, refl, worldPos, n, v, base, rough, metal, spec, fragXY, specOnly);
         }
     }
     return total;
@@ -440,7 +446,8 @@ fn boxProjectRay(reflDir: f32x3, worldPos: f32x3, probePos: f32x3, bmin: f32x3, 
     let tmax = std::max(t0, t1);
     let dist = std::max(0.05, std::min(tmax.x, std::min(tmax.y, tmax.z)));
     let hit = worldPos + reflDir * dist;
-    return std::normalize(hit - probePos);
+    // encodeOctahedral divides by the L1 norm already.
+    return hit - probePos;
 }
 
 // Box-projected octahedral texture_2d_array specular IBL with Source 2 NormalizeCubeBrightness.
@@ -490,12 +497,13 @@ fn sampleSceneReflections(
         let bmin = p1.xyz;
         let blendDist = std::max(p1.w, 0.5);
         let bmax = p2.xyz;
-        let d = std::length(worldPos - probePos);
+        let offset = worldPos - probePos;
+        let dist2 = std::dot(offset, offset);
         let inside = std::min(
             std::min(worldPos.x - bmin.x, bmax.x - worldPos.x),
             std::min(std::min(worldPos.y - bmin.y, bmax.y - worldPos.y), std::min(worldPos.z - bmin.z, bmax.z - worldPos.z))
         );
-        let w = std::saturate(1.0 - d / radius) * std::saturate(inside / blendDist + 0.35);
+        let w = std::saturate(1.0 - std::sqrt(dist2) / radius) * std::saturate(inside / blendDist + 0.35);
         thread if p == 0 && w < 0.05 { w = 0.05; }
         thread if w > 0.001 {
             let projDir = boxProjectRay(reflDir, worldPos, probePos, bmin, bmax);

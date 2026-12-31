@@ -45,6 +45,7 @@ Room_View :: struct {
 
 PORTAL_MESH :: 0x20000000
 DECAL_MESH :: 0x18000000
+is_decal :: proc(owner: u32) -> bool { return owner >= DECAL_MESH && owner < DECAL_MESH + 4096 }
 SKY_MESH :: 0x01000000
 WIRE_MESH :: 0x80000000
 CAST_LAYER :: 2
@@ -60,8 +61,20 @@ rgb :: proc(c: Vec) -> u32 {
 is_sky :: proc(owner: u32) -> bool { return owner >= SKY_MESH && owner <= SKY_MESH+cfg.ROOM_SUNS }
 sheet_texture :: proc(tex: u32) -> bool { return is_resource(tex,.Sheet) && image_index(tex)<cfg.ROOM_TILES }
 
+// A live image replacement can introduce alpha. Until the next cook use
+// conservative coverage for that sheet only, even after promotion.
+sheet_coverage :: proc(tex: u32) -> cfg.Coverage {
+    if !sheet_texture(tex) { return .Blend }
+    i := image_index(tex)
+    if assets.changed_sheet[i] { return .Blend }
+    return cfg.sheet_coverage[i]
+}
+
 mesh_options :: proc(m: ^Mesh) -> draw.Options {
-    if m.owner >= DECAL_MESH && m.owner < DECAL_MESH + 4096 { return {.Over, .Linear} }
+    if is_decal(m.owner) {
+        if m.finish != 0 && sheet_coverage(m.tex) != .Blend { return {.Linear} }
+        return {.Over, .Linear}
+    }
     flags := transmute(draw.Options)m.program
     if layer_texture(m.tex) {
         flags -= {.Program_1}
@@ -106,7 +119,7 @@ bind_material :: proc(r: draw.Ring, tex: u32, options: draw.Options, args: [4]f3
     prog := material_program_id()
     inputs := [2]u32{sheet_array_for(tex), CULL_FALLBACK_ID}
     if .Over in options {
-        return draw.mesh_program(r,prog,inputs,args={0,1,0,0},block=&sun_block) == .None
+        return draw.mesh_program(r,prog,inputs,args={0,args.w > 0 ? 2 : 1,0,args.w},block=&sun_block) == .None
     }
     if args.w > 0 && !session.using_screen {
         return draw.mesh_program(r,prog,inputs,args=args,block=&sun_block) == .None
@@ -128,7 +141,7 @@ light_options :: proc(options: draw.Options, page: u32) -> draw.Options {
 }
 
 draw_one :: proc(r: draw.Ring, id, tex: u32, options: draw.Options, layers: u32, it: draw.Instance,args: [4]f32 = {}) -> bool {
-    cutout := args.w >= 0 && !layer_texture(tex) && .Input not_in options && .Program_1 not_in options && .Over not_in options && .Add not_in options
+    cutout := sheet_coverage(tex) != .Opaque && args.w >= 0 && !layer_texture(tex) && .Input not_in options && .Program_1 not_in options && .Over not_in options && .Add not_in options
     for page in 0..<light_draws(options,args.w>0 && !layer_texture(tex)) {
         params := args
         params.z += f32(2*page)
@@ -142,7 +155,7 @@ draw_one :: proc(r: draw.Ring, id, tex: u32, options: draw.Options, layers: u32,
 }
 
 entity_instance :: proc(v: ^Room_View, m: ^Mesh, it: ^draw.Instance) -> bool {
-    if is_sky(m.owner) || (m.owner >= DECAL_MESH && m.owner < DECAL_MESH + 4096) { return true }
+    if is_sky(m.owner) || is_decal(m.owner) { return true }
     if m.owner & WIRE_MESH != 0 {
         wire := &v.wires[m.owner &~ WIRE_MESH]
         it.pos = actor_at(v.actors[wire.source]).offset
@@ -238,7 +251,10 @@ draw_room :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera, scratch: []u8)
         if m.display {
             if session.display==0 { continue }
             if m.owner==0 && workspace.visible!=0 { continue }
-            if m.owner>=2 && actor_at(v.actors[m.owner-2]).id!=workspace.visible { continue }
+            if m.owner>=2 {
+                board:=actor_at(v.actors[m.owner-2])
+                if board.id!=workspace.visible || !display_connected(board) {continue}
+            }
         }
         sky := is_sky(m.owner)
         if sky && m.owner != SKY_MESH+board_io.sky { continue }
@@ -249,7 +265,10 @@ draw_room :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera, scratch: []u8)
         if m.finish != 0 {
             a2c := f32(1) if (lens.msaa && !session.using_screen && .Over not_in options && .Add not_in options) else f32(0)
             params = {f32(m.lighting.row), m.owner == 1 ? 1 : 0, a2c, f32(m.finish)}
-            layers |= CAST_LAYER
+            if is_decal(m.owner) {
+                if .Over not_in options { params.y = 1 }
+            } else { layers |= CAST_LAYER }
+            if sheet_coverage(m.tex) == .Opaque { params.z = 0 }
         } else if sheet_texture(m.tex) {
             it.tint = sun
             layers |= CAST_LAYER

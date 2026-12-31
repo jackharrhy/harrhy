@@ -11,6 +11,7 @@ Error :: enum i32 {
     Not_Found   = -3,
     Unsupported = -4,
     Overflow    = -5,
+    Again       = -6,
 }
 
 foreign import fe "footbag.o"
@@ -100,7 +101,7 @@ file_size64 :: proc(host: Host, path: string) -> (u64, Error) {
     return size, .None
 }
 
-read_at64 :: proc(host: Host, path: string, offset: u64, dst: []u8) -> ([]u8, Error) {
+read_at64 :: proc(host: Host, path: string, offset: u64, dst: []u8, try_read := false) -> ([]u8, Error) {
     if len(path) == 0 || len(path) > 512 || len(dst) == 0 { return nil, .Invalid }
     if len(dst) > 4<<20 || offset > max(u64)-u64(len(dst)) { return nil, .Overflow }
     req: [16+512]u8
@@ -113,6 +114,13 @@ read_at64 :: proc(host: Host, path: string, offset: u64, dst: []u8) -> ([]u8, Er
     }
     le.put_u32(req[8:], .Little, u32(len(path))|flag)
     copy(req[at:], path)
+    when ODIN_ARCH == .wasm32 {
+        VFS_TRY_READ :: 11
+        if try_read {
+            n := fe_sys(host, VFS_TRY_READ, raw_data(req[:]), u32(len(path)+at), raw_data(dst), u32(len(dst)))
+            if n != i32(Error.Unsupported) { return prefix(dst,n) }
+        }
+    }
     n := fe_sys(host, 2, raw_data(req[:]), u32(len(path)+at), raw_data(dst), u32(len(dst)))
     return prefix(dst,n)
 }

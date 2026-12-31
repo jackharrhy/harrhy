@@ -371,6 +371,7 @@ entity_input :: proc(key: u32, w: ^Actor_World, origin, ray: ^Vec) -> b32 {
         return true
     }
     if key==8 && !hand.active {
+        if rig_action(origin^,ray^,true)!=nil {return true}
         if take_output(origin^,ray^,true)!=nil || give_card(w,origin^,ray^,true)!=nil { return true }
         if target:=aim_actor(w,origin,ray); target>=0 && deck_action(actor_at(w.actors[target]),origin^,ray^,true)!=nil { return true }
     }
@@ -479,6 +480,7 @@ board_prompt :: proc(w: ^Actor_World, game_hint: cstring) -> cstring {
         a := actor_at(w.actors[hit])
         if a.kind == .Workspace {
             hint = "E   Open Stitch" if session.workspace else "Open this game in Stitch to use the workstation"
+            if !display_connected(a) {hint="No signal    Connect the display at the computer"}
         } else if a.kind == .Pull {
             hint = "Hold E   Pull"
         } else if a.kind == .Glass {
@@ -509,6 +511,7 @@ board_prompt :: proc(w: ^Actor_World, game_hint: cstring) -> cstring {
     if !drawer.open && !board_io.focused && !hand.active {
         if msg:=give_card(w,eye,gaze,false); msg!=nil { hint=msg }
         if msg:=take_output(eye,gaze,false); msg!=nil { hint=msg }
+        if msg:=rig_action(eye,gaze,false); msg!=nil { hint=msg }
     }
     if wheels.grabbed { hint = "Release to brake" }
     return hint

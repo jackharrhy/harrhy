@@ -5,7 +5,7 @@
     stitch_project = "projection"
     boards = []
     blend = true
-    sources = ["entry.odin"]
+    sources = ["entry.odin", "visitors.odin", "motion/pose.odin", "motion/feet.odin", "motion/clips.odin", "motion/stairs.odin", "cables.odin", "leads.odin"]
     physics = true
     favorites = ["cast_in_place", "painted_concrete", "enamel", "chalk", "ink", "ochre", "jade", "lamp"]
 }

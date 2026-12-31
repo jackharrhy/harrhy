@@ -85,7 +85,7 @@ pipeline :: proc(s: ^Suite, seed: ^Seed, name, source, library: string, entries:
 generate :: proc(seed: ^Seed, dir: string) -> ([]Artifact, string) {
 	names := [?]string{"slug_math.bento", "oklab.bento", "slug.bento", "fe_host.bento",
 		"shadow_host.bento", "shadow_effect.bento", "layers.bento",
-		"link.bento", "clip.bento", "indirect.bento", "mipmap.bento", "optics.bento", "probe.bento", "normal.bento"}
+		"link.bento", "clip.bento", "indirect.bento", "mipmap.bento", "optics.bento", "probe.bento", "tiles.bento", "normal.bento"}
 	src: [len(names)]string
 	records: [len(names)]string
 	for name, i in names {

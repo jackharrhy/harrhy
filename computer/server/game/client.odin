@@ -72,7 +72,8 @@ join :: proc(c: ^Client, invite: string, pin: n.Digest, announce:=true) -> strin
 	if !valid || port == 0 || port > 65535 || !known || seat < 1 || seat > 0xffff_ffff ||
 	   !decoded || len(key) != 2*len(request.digest) { return "invalid invitation" }
 	request.player = u32(seat)
-	cert := fmt.caprintf("%s/room.crt",os.dir(invite))
+	directory,_:=os.split_path(invite)
+    cert := fmt.caprintf("%s/room.crt","." if directory=="" else directory)
     defer delete(cert)
     actual,expected:n.Digest
     _,valid_hash:=hex.decode_into_buffer(transmute([]byte)hash,expected[:])

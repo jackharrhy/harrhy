@@ -1,0 +1,6 @@
+// fbag format:mat version:1
+{
+    roles = ["wall","prop"]
+    surface = "concrete"
+    textures = { albedo = "data/textures/lunar.png" }
+}

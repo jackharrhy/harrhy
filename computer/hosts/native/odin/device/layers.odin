@@ -1,13 +1,31 @@
 package device
 
+import "core:slice"
 import g "../graphics"
 import w "vendor:wgpu"
 
 @(private)
-Uniform :: struct { buffer: w.Buffer, group: w.BindGroup, source: Bindings }
+Uniform :: struct {
+    buffer: w.Buffer,
+    group, tiled: w.BindGroup,
+    source: Bindings,
+    last: w.TextureView,
+    size: [2]u32,
+    sent: bool,
+    words: [20]u32,
+}
+
+@(private)
+write_uniform :: proc(d: ^Device, u: ^Uniform, data: []u32) {
+    if d.canvas_mode!=.Full && u.sent && slice.equal(u.words[:len(data)],data) { return }
+    w.QueueWriteBuffer(d.queue,u.buffer,0,raw_data(data),uint(len(data)*4))
+    if d.canvas_mode!=.Full { copy(u.words[:],data); u.sent=true }
+    d.canvas_stats.uniforms+=1
+}
 
 Canvas :: struct {
     layers: g.Layers,
+    retained: Retained,
     storage: [5]w.Buffer,
     glyphs: [32]Uniform,
     surfaces: [dynamic]Uniform,
@@ -17,6 +35,7 @@ Canvas :: struct {
 @(private)
 drop_uniform :: proc(u: ^Uniform) {
     release_group(&u.source)
+    if u.tiled!=nil { w.BindGroupRelease(u.tiled) }
     if u.group != nil { w.BindGroupRelease(u.group) }
     if u.buffer != nil { w.BufferRelease(u.buffer) }
     u^ = {}
@@ -28,6 +47,7 @@ close_canvas :: proc(c: ^Canvas) {
     for b in c.storage { if b != nil { w.BufferRelease(b) } }
     for f in c.filters { if f != nil { w.BindGroupRelease(f) } }
     delete(c.surfaces)
+    close_retained(&c.retained)
     g.release_layers(&c.layers)
     c^ = {}
 }
@@ -36,6 +56,21 @@ close_canvas :: proc(c: ^Canvas) {
 // The producer may release the recording as soon as the writes are queued.
 update_canvas :: proc(c: ^Canvas, d: ^Device, p: ^Programs, s: ^g.Scene, world: bool = false) -> bool {
     l := &c.layers
+    r:=&c.retained
+    if r.valid && (world || s.dirty && (!slice.equal(l.order[:l.draws],s.ops) ||
+        !slice.equal(l.surfaces[:l.images],s.composites))) { r.valid=false }
+    if r.valid && s.slug.draw_dirty!=0 {
+        if len(s.slug.batches)!=int(l.batches) { r.valid=false }
+        for &b,i in s.slug.batches {
+            if !r.valid { break }
+            prev:=&l.glyphs[i]
+            if prev.first!=b.first_instance || prev.count!=b.instance_count || prev.clear!=b.clear_to_paper ||
+               prev.width!=b.width || prev.height!=b.height || prev.uniforms[9]!=b.paper_rgba8 ||
+               prev.uniforms[4]!=s.slug.curve_count || prev.uniforms[5]!=s.slug.band_words ||
+               prev.uniforms[6]!=s.slug.shape_count || prev.uniforms[7]!=s.slug.clip_count ||
+               !slice.equal(prev.uniforms[12:],b.pens[:]) { r.valid=false }
+        }
+    }
     if !g.retain(l,s,world) { return false }
     if s.slug.geom_dirty != 0 || s.slug.draw_dirty != 0 {
         if !require(d,p,.Slug) { return false }
@@ -56,6 +91,7 @@ update_canvas :: proc(c: ^Canvas, d: ^Device, p: ^Programs, s: ^g.Scene, world: 
                 w.CommandBufferRelease(cmd)
                 w.CommandEncoderRelease(enc)
                 for &u in c.glyphs {
+                    if u.tiled!=nil { w.BindGroupRelease(u.tiled); u.tiled=nil }
                     if u.group != nil { w.BindGroupRelease(u.group); u.group = nil }
                 }
                 w.BufferRelease(b)
@@ -75,7 +111,14 @@ update_canvas :: proc(c: ^Canvas, d: ^Device, p: ^Programs, s: ^g.Scene, world: 
         for b,i in s.slug.data {
             if len(b) == 0 { continue }
             offset := s.slug.offsets[i] if i < 4 else 0
-            w.QueueWriteBuffer(d.queue,c.storage[l.slots[i]],u64(offset),raw_data(b),uint(len(b)))
+            d.canvas_stats.offered+=u64(len(b))
+            data:=b
+            if d.canvas_mode!=.Full { offset,data=g.difference(&r.writes,i,offset,b) }
+            if len(data)==0 { continue }
+            r.valid=false
+            w.QueueWriteBuffer(d.queue,c.storage[l.slots[i]],u64(offset),raw_data(data),uint(len(data)))
+            d.canvas_stats.uploaded+=u64(len(data))
+            d.canvas_stats.writes+=1
         }
     }
     if l.images != 0 {
@@ -104,16 +147,17 @@ update_canvas :: proc(c: ^Canvas, d: ^Device, p: ^Programs, s: ^g.Scene, world: 
 Source :: struct {
     key: [2]u32,
     view, linear_view: w.TextureView,
+    changed: bool,
     size: [2]u32,
 }
 
 @(private)
 blit :: proc(c: ^Canvas, d: ^Device, p: ^Programs, pass: w.RenderPassEncoder, i: u32, src: ^Source,
-             logical, pixels: [2]u32, fragments: []w.RenderPipeline, lib: ^Library) -> (ok, visible: bool) {
+             logical, pixels: [2]u32, fragments: []w.RenderPipeline, lib: ^Library, tiled: bool) -> (ok, visible: bool) {
     op := &c.layers.surfaces[i]
     plan := g.composite(op,logical,pixels,src.size)
     if !plan.visible { return true,false }
-    pipe := p.blit
+    pipe := p.tile_blit if tiled else p.blit
     if plan.program != 0 {
         if int(plan.program) > len(fragments) { return false,false }
         if lib!=nil { pipe=surface_pipeline(d,p,lib,int(plan.program-1)) }
@@ -124,7 +168,8 @@ blit :: proc(c: ^Canvas, d: ^Device, p: ^Programs, pass: w.RenderPassEncoder, i:
     group := cached_group(&c.surfaces[i].source,d,p.blit,{{binding=1,textureView=view}},1)
     if group == nil { return false,false }
     u := &c.surfaces[i]
-    w.QueueWriteBuffer(d.queue,u.buffer,0,&plan.uniforms,size_of(plan.uniforms))
+    words:=transmute([16]u32)plan.uniforms
+    write_uniform(d,u,words[:])
     w.RenderPassEncoderSetPipeline(pass,pipe)
     w.RenderPassEncoderSetBindGroup(pass,0,u.group)
     w.RenderPassEncoderSetBindGroup(pass,1,group)
@@ -139,7 +184,8 @@ blit :: proc(c: ^Canvas, d: ^Device, p: ^Programs, pass: w.RenderPassEncoder, i:
 // must discard the encoder on failure. No imported view survives the pass.
 paint_canvas :: proc(c: ^Canvas, d: ^Device, p: ^Programs, enc: w.CommandEncoder, dst: Image,
                      logical: [2]u32, dpr: u32, local: ^Textures = nil, imports: []Source = nil,
-                     fragments: []w.RenderPipeline = nil, clear := true, rgba := u32(0xff000000), lib: ^Library=nil) -> (visible: u32, ok: bool) {
+                     fragments: []w.RenderPipeline = nil, clear := true, rgba := u32(0xff000000), lib: ^Library=nil,
+                     persistent := false) -> (visible: u32, ok: bool) {
     if min(logical.x,logical.y,dpr) == 0 || dst.view == nil || dst.format != .BGRA8Unorm { return 0,false }
     keys := make([][2]u32,len(imports))
     defer delete(keys)
@@ -149,15 +195,54 @@ paint_canvas :: proc(c: ^Canvas, d: ^Device, p: ^Programs, enc: w.CommandEncoder
     l := &c.layers
     g.paint(l,dst.size,dpr,keys[:len(imports)])
     paper := l.paper if l.clear else rgba
+    r:=&c.retained
+    eligible:=persistent && d.canvas_mode==.Tiled && clear && dst.texture!=nil && l.draws!=0
+    partial:=eligible && plan_tiles(c,dst,logical,dpr,paper,imports)
+    if !eligible { r.valid=false }
+    n:=u64((dst.size.x+31)/32)*u64((dst.size.y+31)/32)
+    d.canvas_stats.tiles+=n
+    if partial && len(r.grid.words)==4 {
+        for op in l.order[:l.draws] {
+            if op.kind!=.Surface { continue }
+            port:=l.ports[op.index]
+            if port<0 || seen[port] || imports[port].view==nil { continue }
+            if g.composite(&l.surfaces[op.index],logical,dst.size,imports[port].size).visible {
+                seen[port]=true
+                visible+=1
+            }
+        }
+        d.canvas_stats.skipped+=1
+        return visible,true
+    }
+    defer if !ok { r.valid=false }
     target := w.RenderPassColorAttachment{
         view=dst.view,depthSlice=w.DEPTH_SLICE_UNDEFINED,
         loadOp=.Clear if clear || l.clear else .Load,storeOp=.Store,
     }
     for &n,i in target.clearValue { n = f64(f32((paper>>(8*u32(i)))&255)/255) }
-    pass := w.CommandEncoderBeginRenderPass(enc,&w.RenderPassDescriptor{colorAttachmentCount=1,colorAttachments=&target})
+    desc:=w.RenderPassDescriptor{colorAttachmentCount=1,colorAttachments=&target}
+    depth:w.RenderPassDepthStencilAttachment
+    // Insufficient scratch space only disables partial repaint.
+    partial=partial && prepare_tiles(r,d,p)
+    if partial {
+        target.loadOp=.Load
+        depth={view=r.depth.view,depthLoadOp=.Clear,depthStoreOp=.Discard,depthClearValue=1}
+        desc.depthStencilAttachment=&depth
+        d.canvas_stats.partial+=1
+        d.canvas_stats.painted+=u64(len(r.grid.words)-4)
+    } else {
+        d.canvas_stats.full+=1
+        d.canvas_stats.painted+=n
+    }
+    pass := w.CommandEncoderBeginRenderPass(enc,&desc)
     if pass == nil { return 0,false }
     defer w.RenderPassEncoderRelease(pass)
     defer w.RenderPassEncoderEnd(pass)
+    if partial {
+        w.RenderPassEncoderSetPipeline(pass,p.tiles)
+        w.RenderPassEncoderSetBindGroup(pass,0,r.group)
+        w.RenderPassEncoderDraw(pass,4,u32(len(r.grid.words)-4),0,0)
+    }
     for op in l.order[:l.draws] {
         i := op.index
         switch op.kind {
@@ -166,9 +251,21 @@ paint_canvas :: proc(c: ^Canvas, d: ^Device, p: ^Programs, enc: w.CommandEncoder
             glyph := &l.glyphs[i]
             if glyph.count == 0 { continue }
             u := &c.glyphs[i]
-            w.QueueWriteBuffer(d.queue,u.buffer,0,&glyph.uniforms,size_of(glyph.uniforms))
-            w.RenderPassEncoderSetPipeline(pass,p.slug)
-            w.RenderPassEncoderSetBindGroup(pass,0,u.group)
+            write_uniform(d,u,glyph.uniforms[:])
+            pipe,group:=p.slug,u.group
+            if partial {
+                pipe=p.tile_slug
+                if u.tiled==nil {
+                    entries: [6]w.BindGroupEntry
+                    entries[0] = {binding=0,buffer=u.buffer,size=80}
+                    for b,j in c.storage { entries[j+1] = {binding=u32(j+1),buffer=b,size=w.BufferGetSize(b)} }
+                    u.tiled=bind(d,pipe,0,entries[:])
+                    if u.tiled==nil { return 0,false }
+                }
+                group=u.tiled
+            }
+            w.RenderPassEncoderSetPipeline(pass,pipe)
+            w.RenderPassEncoderSetBindGroup(pass,0,group)
             w.RenderPassEncoderSetScissorRect(pass,0,0,dst.size.x,dst.size.y)
             w.RenderPassEncoderDraw(pass,4,glyph.count,0,glyph.first)
         case .Surface:
@@ -185,7 +282,7 @@ paint_canvas :: proc(c: ^Canvas, d: ^Device, p: ^Programs, enc: w.CommandEncoder
                 }
             }
             if src == nil || src.view == nil { continue }
-            drawn,shown := blit(c,d,p,pass,i,src,logical,dst.size,fragments,lib)
+            drawn,shown := blit(c,d,p,pass,i,src,logical,dst.size,fragments,lib,partial)
             if !drawn { return 0,false }
             if shown && port >= 0 && !seen[port] { seen[port]=true; visible+=1 }
         }

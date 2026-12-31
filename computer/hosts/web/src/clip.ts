@@ -487,8 +487,9 @@ export function clipDevice(
       for (const c of commands) {
         if (c.op === FE_CMD_TEX_UPLOAD_RGBA8) upload(c.words, c.bytes);
         else if (c.op === FE_CMD_GPU_IMAGE) {
-          const [id, w, h, format] = c.words;
-          images.set(id, allocate(w, h, formats[format]));
+          const [id, w, h, format, levels, layers] = c.words;
+          const shape = layers ? (1 << 30) | (layers << 16) : 0;
+          images.set(id, allocate(w, h, formats[format], levels, shape));
         } else if (c.op === FE_CMD_GPU_BUFFER) {
           const [id, capacity, offset] = c.words;
           if (!capacity) {

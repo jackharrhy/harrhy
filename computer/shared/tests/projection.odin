@@ -51,6 +51,35 @@ world_socket_patch :: proc(t:^testing.T) {
     packet.header.sockets=3
     testing.expect(t,!projection.receive(&v,3,data))
     testing.expect(t,len(v.sockets)==2 && v.sockets[0].image==47 && v.sockets[1].y==0.25)
+    packet.header.sockets=2
+    packet.sockets[0].x,packet.sockets[0].image= -1,0
+    testing.expect(t,projection.receive(&v,3,data) && v.sockets[0].image==0)
+    packet.sockets[0].image=83
+    testing.expect(t,projection.receive(&v,3,data) && v.sockets[0].image==83)
+}
+
+@(test)
+physical_patch :: proc(t:^testing.T) {
+    cords:=[4]pins.Cord{{.Capture,0,0,0},{.Capture,1,0,0},{.Projection,2,0,0},{.Display,3,0,0}}
+    leads:=cords[:]
+    pins.patch_cord(leads,0,1,false,false)
+    testing.expect(t,pins.attached(leads,0)==0)
+    pins.patch_cord(leads,0,1,false,true)
+    testing.expect(t,pins.attached(leads,0)<0)
+    pins.patch_cord(leads,2,1,false,true)
+    testing.expect(t,pins.attached(leads,2)<0 && cords[0].socket<0)
+    // Another person picks up the loose camera lead and swaps the second inlet.
+    pins.patch_cord(leads,0,2,true,true)
+    pins.patch_cord(leads,1,2,false,true)
+    testing.expect(t,pins.attached(leads,1)==0 && cords[1].socket<0)
+    pins.patch_cord(leads,0,2,false,true)
+    pins.patch_cord(leads,2,1,false,true)
+    testing.expect(t,pins.attached(leads,0)==1 && pins.attached(leads,2)==2)
+    pins.patch_cord(leads,3,1,false,true)
+    testing.expect(t,pins.attached(leads,3)<0 && pins.attached(leads,2)==2)
+    pins.patch_cord(leads,3,2,false,true)
+    testing.expect(t,pins.attached(leads,3)==3 && pins.attached(leads,2)==2)
+    testing.expect(t,pins.patch_cord(leads,4,1,false,true)==nil)
 }
 
 @(test)
@@ -74,6 +103,20 @@ bezel_clusters :: proc(t:^testing.T) {
         }
         testing.expect(t,layout[1].box.y<layout[0].box.y && layout[0].box.y<layout[2].box.y && layout[2].box.y<layout[3].box.y)
     }
+}
+
+@(test)
+physical_plug_drag :: proc(t:^testing.T) {
+    leads:=[3]pins.Cord{{.Capture,0,0,0},{.Capture,1,0,0},{.Display,2,0,0}}
+    c:=leads[:]
+    testing.expect(t,pins.grab(c,0,false,1))
+    testing.expect(t,pins.attached(c,0)<0 && !pins.grab(c,0,true,2))
+    testing.expect(t,pins.patch_cord(c,0,2,false,true)==nil)
+    testing.expect(t,!pins.grab(c,1,false,1) && pins.release(c,1,1))
+    testing.expect(t,pins.attached(c,1)==0 && pins.grab(c,1,true,2))
+    testing.expect(t,!pins.release(c,2,2) && pins.attached(c,2)==2)
+    testing.expect(t,pins.grab(c,1,true,1) && !pins.release(c,1,-1))
+    testing.expect(t,pins.grab(c,1,true,2) && pins.release(c,2,0))
 }
 
 @(test)

@@ -2,7 +2,6 @@ package stitch
 
 import "shared:studio"
 
-import "computer:audio"
 import "computer:canvas"
 import "computer:pins"
 import "computer:draw"
@@ -106,16 +105,6 @@ apply_field :: proc(c:canvas.Change) {
             _=studio.set(&score.route,u32(c.property),u32(c.x))
             _=studio.set(&shared.patch.route,u32(c.property),u32(c.x))
         case MATERIAL_KEY: shared.material.incoming=true
-        }
-    case canvas.PARAMETER:
-        // Read older SCD1 compositions. New edits always use semantic properties.
-        offset:=u32(c.property)
-        if i!=0 || offset>=size_of(score.live) { return }
-        candidate:=score.live
-        (cast([^]byte)&candidate)[offset]=u8(c.x)
-        if audio.valid(candidate) {
-            score.live=candidate
-            (cast([^]byte)&shared.patch.live)[offset]=u8(c.x)
         }
     case canvas.TRANSPORT:
         score.running=c.x!=0

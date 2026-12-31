@@ -2,9 +2,9 @@
 {
     title = "Song deck"
     nodes = [
-        { app = "song"         x = 0   y = 82  w = 320 h = 296 }
-        { app = "oscilloscope" x = 412 y = 58  w = 338 h = 342 }
-        { app = "speakers"     x = 842 y = 108 w = 192 h = 248 }
+        { id = 0 app = "song"         x = 0   y = 82  w = 320 h = 296 }
+        { id = 1 app = "oscilloscope" x = 412 y = 58  w = 338 h = 342 }
+        { id = 2 app = "speakers"     x = 842 y = 108 w = 192 h = 248 }
     ]
     links = [
         { from = 0 to = 1 input = "in" }

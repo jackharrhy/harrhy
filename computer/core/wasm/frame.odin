@@ -133,15 +133,19 @@ step :: proc(s: ^Session, input: Input, cost: u64) -> (commands: []byte, reason:
 }
 
 // A delegated pane sends only the input ring produced by receive(). The
-// executor has its own sandbox, file mounts, memory and instruction budget.
+// executor independently selects its locally approved image and validates RX.
 execute_rx :: proc(s:^Session,rx:[]byte,cost:u64) -> ([]byte,string) {
-    if s.linked.init!=nil || s.guest.vm==nil || s.error!="" || !s.ring ||
+    if (s.linked.init==nil && s.guest.vm==nil) || s.error!="" || !s.ring ||
        len(rx)<rules.FE_RX_HEADER_BYTES || len(rx)>int(s.rx.size) {return nil,"executor RX extent"}
     tick:rules.fe_tick_in_t
     dropped:u32
     if rules.fe_rx_validate(raw_data(rx),u32(len(rx)),&tick,&dropped)<0 ||
-       tick.tick!=s.tick || tick.dt_units_300!=s.dt || tick.time_units_300!=s.dt*s.tick ||
-       !write(&s.guest,s.rx.at,rx) {return nil,"executor RX sequence"}
+       tick.tick!=s.tick || tick.dt_units_300!=s.dt || tick.time_units_300!=s.dt*s.tick {return nil,"executor RX sequence"}
+    if s.linked.init!=nil {
+        mem:=arena(s)
+        if !contains(mem,s.input,u32(len(rx))) {return nil,"executor RX memory"}
+        copy(mem[s.input:],rx)
+    } else if !write(&s.guest,s.rx.at,rx) {return nil,"executor RX memory"}
     s.rx_bytes=u32(len(rx))
     return execute(s,cost)
 }

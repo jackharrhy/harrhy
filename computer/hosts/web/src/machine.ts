@@ -25,9 +25,7 @@ import type {
 // Older carts may omit growth and checkpoint hooks. The editor also
 // accepts optional cart-specific parameter and picking callbacks.
 type OptionalHooks =
-  | "fe_wasm_configure"
-  | "fe_wasm_growable"
-  | "fe_wasm_checkpoint";
+  "fe_wasm_configure" | "fe_wasm_growable" | "fe_wasm_checkpoint";
 type Guest = Omit<GuestExports, OptionalHooks> &
   Partial<Pick<GuestExports, OptionalHooks>> & {
     fe_cart_parameter?(u: number, v: number): number;
@@ -46,7 +44,11 @@ type Stage = BootOptions &
     grantedAuth: number;
   };
 type Mount = Map<string, Bytes>;
-type Span = { size: bigint; read(offset: bigint, dst: Bytes): number };
+type Span = {
+  size: bigint;
+  read(offset: bigint, dst: Bytes): number;
+  tryRead?(offset: bigint, dst: Bytes): number;
+};
 type Patch = Map<string, Span & { id: string }>;
 type Composite = {
   srcX: number;
@@ -74,6 +76,8 @@ import {
   FE_SYS_DOCUMENT_REPLACE,
   FE_SYS_VFS_STAT,
   FE_SYS_VFS_READ,
+  FE_SYS_VFS_TRY_READ,
+  FE_ERR_AGAIN,
   FE_SYS_CVAR_GET_F32,
   FE_SYS_HOST_CAPS,
   FE_SYS_GPU_READ,
@@ -1094,7 +1098,12 @@ async function mountMedia(
   return files;
 }
 
-function openMedia(pin: Bytes, file: string, readRange: Reader, batch = false) {
+export function openMedia(
+  pin: Bytes,
+  file: string,
+  readRange: Reader,
+  batch = false,
+) {
   const page = 65536n;
   const dv = new DataView(pin.buffer, pin.byteOffset, pin.byteLength);
   req(
@@ -1145,8 +1154,108 @@ function openMedia(pin: Bytes, file: string, readRange: Reader, batch = false) {
     layer.bytes = bytes;
     return bytes;
   }
+  // A single in-flight range bounds outstanding I/O. A retry may use a
+  // different guest buffer. Cache only authenticated pages, local to this pin.
+  const leaves = new Map<bigint, Bytes>();
+  let pending = false;
+  let failed: bigint | undefined;
+  async function fill(first: bigint, end: bigint) {
+    const count = Number(
+      (end * page < size ? end * page : size) - first * page,
+    );
+    const data = await readRange.asyncRange!(file, first * page, count, stored);
+    req(data.byteLength === count, "short game range");
+    const pages = await Promise.all(
+      Array.from({ length: Number(end - first) }, async (_, i) => {
+        const slot = (first + BigInt(i)) * 32n;
+        const expected =
+          layers.length === 1
+            ? root
+            : load(1, slot / page).subarray(
+                Number(slot % page),
+                Number(slot % page) + 32,
+              );
+        const bytes = data.slice(i * Number(page), (i + 1) * Number(page));
+        const hash = await sha256Bytes(bytes);
+        req(
+          hash.every((b, j) => b === expected[j]),
+          "corrupt media page",
+        );
+        return bytes;
+      }),
+    );
+    for (const [i, bytes] of pages.entries()) {
+      leaves.set(first + BigInt(i), bytes);
+      if (leaves.size > (8 * FE_MAX_RESPONSE) / Number(page))
+        leaves.delete(leaves.keys().next().value!);
+    }
+  }
+  function schedule(
+    first: bigint,
+    offset: bigint,
+    bytes: number,
+    limit: bigint,
+  ) {
+    if (pending || leaves.has(first) || failed === first) return;
+    // Coalesce adjacent stripes. Never prefetch past the entry or
+    // through the already resident lower mips.
+    const ahead =
+      offset + BigInt(bytes <= FE_MAX_RESPONSE / 4 ? 4 * bytes : bytes);
+    const through = ((ahead < limit ? ahead : limit) + page - 1n) / page;
+    if (first >= through) return;
+    let last = first + 1n;
+    while (last < through && !leaves.has(last)) last++;
+    pending = true;
+    void fill(first, last)
+      .catch(() => {
+        failed = first;
+      })
+      .finally(() => {
+        pending = false;
+      });
+  }
+  function tryRead(offset: bigint, dst: Bytes, limit = size) {
+    const until = offset + BigInt(dst.length);
+    if (
+      offset < 0n ||
+      until > limit ||
+      limit > size ||
+      dst.length > FE_MAX_RESPONSE
+    )
+      return FE_ERR_INVALID;
+    if (!dst.length) return 0;
+    const end = (until + page - 1n) / page;
+    for (let i = offset / page; i < end; i++) {
+      const bytes = leaves.get(i);
+      if (bytes) {
+        leaves.delete(i);
+        leaves.set(i, bytes);
+        continue;
+      }
+      if (failed === i) {
+        failed = undefined;
+        return FE_ERR_INVALID;
+      }
+      schedule(i, offset, dst.length, limit);
+      return FE_ERR_AGAIN;
+    }
+    for (let written = 0; written < dst.length;) {
+      const at = offset + BigInt(written);
+      const start = Number(at % page);
+      const part = leaves
+        .get(at / page)!
+        .subarray(start, start + dst.length - written);
+      dst.set(part, written);
+      written += part.length;
+    }
+    // Overlap the next range with uploading the current one.
+    if (until < limit && dst.length >= Number(page))
+      schedule(end, until, dst.length, limit);
+    return dst.length;
+  }
   return {
     size,
+    tryRead: readRange.asyncRange && file === "game.pack" ? tryRead : undefined,
     read(offset: bigint, dst: Bytes) {
       if (offset < 0n || offset + BigInt(dst.length) > size)
         return FE_ERR_INVALID;
@@ -1244,6 +1353,9 @@ async function mountGame(
       spans.set(name, {
         size,
         read: (offset, dst) => pack.read(at + offset, dst),
+        tryRead: pack.tryRead
+          ? (offset, dst) => pack.tryRead!(at + offset, dst, at + size)
+          : undefined,
       });
     }
   }
@@ -1707,9 +1819,13 @@ export async function boot(
       return written;
     }
 
-    if (op === FE_SYS_VFS_STAT || op === FE_SYS_VFS_READ) {
+    if (
+      op === FE_SYS_VFS_STAT ||
+      op === FE_SYS_VFS_READ ||
+      op === FE_SYS_VFS_TRY_READ
+    ) {
       if ((provAuthority & FE_CAP_FILES) === 0) return FE_ERR_UNSUPPORTED;
-      const read = op === FE_SYS_VFS_READ;
+      const read = op !== FE_SYS_VFS_STAT;
       let header = read ? 12 : 4;
       if (len < header) return FE_ERR_INVALID;
       let plen = reqDv.getUint32(header - 4, true);
@@ -1759,7 +1875,10 @@ export async function boot(
       const n = size - offset < BigInt(count) ? Number(size - offset) : count;
       if (!blob) {
         if (n > provMaxFileBytes) return FE_ERR_OVERFLOW;
-        return device!.read(offset, mem.subarray(rspStart, rspStart + n));
+        const dst = mem.subarray(rspStart, rspStart + n);
+        if (op === FE_SYS_VFS_TRY_READ && device!.tryRead)
+          return device!.tryRead(offset, dst);
+        return device!.read(offset, dst);
       }
       const at = Number(offset);
       mem.set(blob.subarray(at, at + n), rspStart);
@@ -2778,7 +2897,7 @@ export async function boot(
           ticket: tag ? serial : 0,
         };
       } else if (op === FE_CMD_GPU_IMAGE) {
-        const words = [0, 1, 2, 3].map((i) => word(i) >>> 0);
+        const words = [0, 1, 2, 3, 4, 5].map((i) => word(i) >>> 0);
         clip.push({ op, words, bytes: new Uint8Array() });
       } else if (op === FE_CMD_GPU_COPY) {
         const words = [0, 1, 2, 3, 4, 5].map((i) => word(i) >>> 0);
