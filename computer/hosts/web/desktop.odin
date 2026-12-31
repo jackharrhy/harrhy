@@ -115,5 +115,12 @@ publish_catalog :: proc(root,out:string,ids:[]string,personal:=false) -> (Deskto
         if a.id!=ids[i] { return {}, fmt.aprintf("wrong desktop app in %s",name) }
         boot.apps[i]={a.id,a.title,desc.inputs,name,sha,hash.crc32(data),a.category,a.width,a.height,a.flags,desc.payload,len(data),nil}
     }
+    // The gallery is a host page even when the room grants no Displays cart.
+    if !seen["displays"] {
+        data,err:=os.read_entire_file(fmt.aprintf("%s/hosts/web/apps/displays.wasm",root),context.allocator)
+        if err!=nil || !assets.write_source(fmt.aprintf("%s/apps/displays.wasm",out),data) {
+            return {}, "cannot publish display gallery cartridge"
+        }
+    }
     return boot,""
 }

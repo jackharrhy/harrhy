@@ -67,7 +67,14 @@ if (job !== "tools") {
     }
   }
   if (job === "desktop") run(driver, "programs", "hosts/web", "--desktop");
-  else run(driver, "programs", "hosts/web", "stitch", ...apps);
+  // Native and web both publish the host gallery alongside the room.
+  else
+    run(
+      driver,
+      "programs",
+      "hosts/web",
+      ...new Set(["stitch", "displays", ...apps]),
+    );
   node("tools/build/fields.mjs");
   if (job === "desktop") {
     // Stage a complete catalog so removing the optional starter never
