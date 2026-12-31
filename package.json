@@ -28,10 +28,11 @@
     "deps:check": "node scripts/tooling/deps-check.mjs",
     "deps:graph": "node scripts/tooling/deps-check.mjs --mermaid",
     "ci:preflight": "pnpm run tooling:check && pnpm run deps:check && pnpm run knip:check",
-    "typecheck:tsrs": "node scripts/tooling/tsrs-check.mjs",
-    "lint": "vp lint",
+    "tooling:prepare": "node scripts/tooling/ensure-worker-types.mjs && pnpm --filter @harrhy/worldview-renderer run build",
+    "typecheck:tsrs": "pnpm run tooling:prepare && node scripts/tooling/tsrs-check.mjs",
+    "lint": "pnpm run tooling:prepare && vp lint",
     "logger:check": "pnpm run tooling:check && pnpm --filter @harrhy/logger run check",
-    "tooling:check": "node scripts/tooling/ensure-worker-types.mjs && vp check"
+    "tooling:check": "pnpm run tooling:prepare && vp check"
   },
   "devDependencies": {
     "@harrhy/orbit": "workspace:*",

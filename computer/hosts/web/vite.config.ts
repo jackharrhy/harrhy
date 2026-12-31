@@ -18,17 +18,7 @@ const entries = Object.fromEntries(
   ]),
 );
 
-const cartridge = readFileSync(here("apps/displays.wasm"));
 export default defineConfig({
-  define: {
-    __DISPLAY_CART__: JSON.stringify({
-      id: "displays",
-      cart_path: "apps/displays.wasm",
-      cart_sha256: createHash("sha256").update(cartridge).digest("hex"),
-      cart_crc32: crc32(cartridge),
-      cart_bytes: cartridge.length,
-    }),
-  },
   base: "./",
   server: {
     headers: {
@@ -60,6 +50,21 @@ export default defineConfig({
   plugins: [
     {
       name: "computer-host",
+      // The entry graph is inspectable before Odin has built the display cart.
+      config() {
+        const cartridge = readFileSync(here("apps/displays.wasm"));
+        return {
+          define: {
+            __DISPLAY_CART__: JSON.stringify({
+              id: "displays",
+              cart_path: "apps/displays.wasm",
+              cart_sha256: createHash("sha256").update(cartridge).digest("hex"),
+              cart_crc32: crc32(cartridge),
+              cart_bytes: cartridge.length,
+            }),
+          },
+        };
+      },
       writeBundle(_, bundle) {
         const expected = [...scripts, "index.html", "headless.js"].toSorted();
         const actual = Object.keys(bundle).toSorted();
