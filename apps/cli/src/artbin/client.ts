@@ -32,23 +32,47 @@ export interface ArtbinFolder {
   totalFileCount: number;
 }
 
-interface ArtbinFile {
+export interface ArtbinTag {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface ArtbinFile {
   id: string;
   folder_id: string;
   name: string;
   path: string;
+  ext?: string;
   mime_type: string;
   size: number;
   kind: string;
+  width?: number | null;
+  height?: number | null;
+  has_preview?: number;
   sha256: string | null;
   source: string | null;
   source_archive: string | null;
+  created_at?: number;
+  tags?: ArtbinTag[];
 }
 
 export interface ArtbinFileListResponse {
   files: ArtbinFile[];
   total: number;
   hasMore: boolean;
+}
+
+export interface ArtbinFacetBucket {
+  value: string;
+  count: number;
+  totalBytes: number;
+}
+
+export interface ArtbinFileFacetsResponse {
+  totalFiles: number;
+  totalBytes: number;
+  facets: Record<string, ArtbinFacetBucket[] | undefined>;
 }
 
 export interface ExistingFileIndex {
@@ -235,6 +259,41 @@ export class ArtbinHttpClient {
     return folders;
   }
 
+  getArtbinUrl(): string {
+    return this.artbinUrl;
+  }
+
+  async listFiles(
+    input: Record<string, unknown> = {},
+  ): Promise<ArtbinFileListResponse> {
+    return this.callOrb<ArtbinFileListResponse>("listFiles", input);
+  }
+
+  async fileFacets(
+    input: Record<string, unknown> = {},
+  ): Promise<ArtbinFileFacetsResponse> {
+    return this.callOrb<ArtbinFileFacetsResponse>("fileFacets", input);
+  }
+
+  async downloadObject(key: string): Promise<Uint8Array> {
+    const token = this.requireToken();
+    const url = `${this.authUrl}/api/orbs/buckets/harrhy-artbin/object?key=${encodeURIComponent(key)}`;
+    const res = await this.fetchImpl(url, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!res.ok) {
+      const msg = (await res.text().catch(() => "")).trim().slice(0, 200);
+      throw new Error(
+        `Failed to download ${key} (${res.status}): ${msg || res.statusText}`,
+      );
+    }
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
   async createFolder(input: {
     name: string;
     parentId?: string | null;
@@ -330,14 +389,6 @@ export class ArtbinHttpClient {
     return this.ensureFolderSegments(specs, { dryRun: options.dryRun });
   }
 
-  async listFiles(input: {
-    folderId?: string;
-    limit?: number;
-    offset?: number;
-  }): Promise<ArtbinFileListResponse> {
-    return this.callOrb<ArtbinFileListResponse>("listFiles", input);
-  }
-
   async listExistingFiles(folderId: string): Promise<ExistingFileIndex> {
     const paths = new Set<string>();
     const sha256s = new Set<string>();
@@ -351,6 +402,8 @@ export class ArtbinHttpClient {
     while (true) {
       const page = await this.listFiles({
         folderId,
+        includeTags: false,
+        includeTotal: false,
         limit: pageSize,
         offset,
       });

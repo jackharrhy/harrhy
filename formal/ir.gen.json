@@ -8166,6 +8166,26 @@
         {
           "name": "idx_artbin_files_status_created",
           "columns": ["status", "created_at"]
+        },
+        {
+          "name": "idx_artbin_files_status_dims_kind",
+          "columns": ["status", "width", "height", "kind"]
+        },
+        {
+          "name": "idx_artbin_files_status_ext_created",
+          "columns": ["status", "ext", "created_at"]
+        },
+        {
+          "name": "idx_artbin_files_status_size",
+          "columns": ["status", "size"]
+        },
+        {
+          "name": "idx_artbin_files_status_sha256",
+          "columns": ["status", "sha256"]
+        },
+        {
+          "name": "idx_artbin_files_status_source",
+          "columns": ["status", "source"]
         }
       ],
       "columns": [
@@ -8189,6 +8209,13 @@
           "notNull": true,
           "name": "name",
           "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "ext",
+          "defaultVal": "\"\""
         },
         {
           "tsType": null,
@@ -8318,7 +8345,12 @@
       "tsIdent": "artbinFileTags",
       "pk": ["file_id", "tag_id"],
       "name": "artbin_file_tags",
-      "indexes": [],
+      "indexes": [
+        {
+          "name": "idx_artbin_file_tags_tag_file",
+          "columns": ["tag_id", "file_id"]
+        }
+      ],
       "columns": [
         {
           "tsType": null,
@@ -17968,6 +18000,26 @@
             {
               "name": "idx_artbin_files_status_created",
               "columns": ["status", "created_at"]
+            },
+            {
+              "name": "idx_artbin_files_status_dims_kind",
+              "columns": ["status", "width", "height", "kind"]
+            },
+            {
+              "name": "idx_artbin_files_status_ext_created",
+              "columns": ["status", "ext", "created_at"]
+            },
+            {
+              "name": "idx_artbin_files_status_size",
+              "columns": ["status", "size"]
+            },
+            {
+              "name": "idx_artbin_files_status_sha256",
+              "columns": ["status", "sha256"]
+            },
+            {
+              "name": "idx_artbin_files_status_source",
+              "columns": ["status", "source"]
             }
           ],
           "columns": [
@@ -17991,6 +18043,13 @@
               "notNull": true,
               "name": "name",
               "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "ext",
+              "defaultVal": "\"\""
             },
             {
               "tsType": null,
@@ -18120,7 +18179,12 @@
           "tsIdent": "artbinFileTags",
           "pk": ["file_id", "tag_id"],
           "name": "artbin_file_tags",
-          "indexes": [],
+          "indexes": [
+            {
+              "name": "idx_artbin_file_tags_tag_file",
+              "columns": ["tag_id", "file_id"]
+            }
+          ],
           "columns": [
             {
               "tsType": null,
@@ -21958,6 +22022,7 @@
         { "policy": { "kind": "public" }, "name": "listFolders" },
         { "policy": { "kind": "public" }, "name": "getFolder" },
         { "policy": { "kind": "public" }, "name": "listFiles" },
+        { "policy": { "kind": "public" }, "name": "fileFacets" },
         { "policy": { "kind": "public" }, "name": "listFolderTreeFiles" },
         { "policy": { "kind": "public" }, "name": "getFile" },
         { "policy": { "kind": "public" }, "name": "listTags" },
@@ -31078,6 +31143,26 @@
             {
               "name": "idx_artbin_files_status_created",
               "columns": ["status", "created_at"]
+            },
+            {
+              "name": "idx_artbin_files_status_dims_kind",
+              "columns": ["status", "width", "height", "kind"]
+            },
+            {
+              "name": "idx_artbin_files_status_ext_created",
+              "columns": ["status", "ext", "created_at"]
+            },
+            {
+              "name": "idx_artbin_files_status_size",
+              "columns": ["status", "size"]
+            },
+            {
+              "name": "idx_artbin_files_status_sha256",
+              "columns": ["status", "sha256"]
+            },
+            {
+              "name": "idx_artbin_files_status_source",
+              "columns": ["status", "source"]
             }
           ],
           "columns": [
@@ -31101,6 +31186,13 @@
               "notNull": true,
               "name": "name",
               "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "ext",
+              "defaultVal": "\"\""
             },
             {
               "tsType": null,
@@ -31230,7 +31322,12 @@
           "tsIdent": "artbinFileTags",
           "pk": ["file_id", "tag_id"],
           "name": "artbin_file_tags",
-          "indexes": [],
+          "indexes": [
+            {
+              "name": "idx_artbin_file_tags_tag_file",
+              "columns": ["tag_id", "file_id"]
+            }
+          ],
           "columns": [
             {
               "tsType": null,

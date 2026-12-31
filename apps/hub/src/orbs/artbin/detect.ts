@@ -188,7 +188,7 @@ const GAME_ASSET_MIME_TYPES: Readonly<Record<string, string>> = {
   frag: "text/x-glsl",
 };
 
-function extractExtension(filename: string): string {
+export function extractExtension(filename: string): string {
   const base = filename.split(/[/\\]/).pop() ?? filename;
   const dot = base.lastIndexOf(".");
   if (dot <= 0 || dot === base.length - 1) return "";

@@ -422,6 +422,7 @@ def artbinQueryPolicies : List ViewPolicySpec :=
   [ { name := "listFolders", policy := .«public» }
   , { name := "getFolder", policy := .«public» }
   , { name := "listFiles", policy := .«public» }
+  , { name := "fileFacets", policy := .«public» }
   , { name := "listFolderTreeFiles", policy := .«public» }
   , { name := "getFile", policy := .«public» }
   , { name := "listTags", policy := .«public» }

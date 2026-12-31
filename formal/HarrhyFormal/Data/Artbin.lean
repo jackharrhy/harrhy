@@ -35,6 +35,7 @@ def tableSpecs : List TableSpec :=
         [ { name := "id", sqlType := .text }
         , { name := "path", sqlType := .text }
         , { name := "name", sqlType := .text }
+        , { name := "ext", sqlType := .text, defaultVal := some "\"\"" }
         , { name := "mime_type", sqlType := .text }
         , { name := "size", sqlType := .integer }
         , { name := "kind", sqlType := .text }
@@ -55,6 +56,11 @@ def tableSpecs : List TableSpec :=
         [ { name := "idx_artbin_files_folder_status_name", columns := ["folder_id", "status", "name", "id"] }
         , { name := "idx_artbin_files_status_kind_created", columns := ["status", "kind", "created_at"] }
         , { name := "idx_artbin_files_status_created", columns := ["status", "created_at"] }
+        , { name := "idx_artbin_files_status_dims_kind", columns := ["status", "width", "height", "kind"] }
+        , { name := "idx_artbin_files_status_ext_created", columns := ["status", "ext", "created_at"] }
+        , { name := "idx_artbin_files_status_size", columns := ["status", "size"] }
+        , { name := "idx_artbin_files_status_sha256", columns := ["status", "sha256"] }
+        , { name := "idx_artbin_files_status_source", columns := ["status", "source"] }
         ] }
   , { name := "artbin_tags"
       tsIdent := "artbinTags"
@@ -71,7 +77,10 @@ def tableSpecs : List TableSpec :=
         [ { name := "file_id", sqlType := .text }
         , { name := "tag_id", sqlType := .text }
         ]
-      pk := ["file_id", "tag_id"] }
+      pk := ["file_id", "tag_id"]
+      indexes :=
+        [ { name := "idx_artbin_file_tags_tag_file", columns := ["tag_id", "file_id"] }
+        ] }
   ]
 
 def relations : List TableRelSpec :=

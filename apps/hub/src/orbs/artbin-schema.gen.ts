@@ -33,6 +33,7 @@ export const artbinFiles = sqliteTable(
     id: text("id").primaryKey(),
     path: text("path").notNull().unique(),
     name: text("name").notNull(),
+    ext: text("ext").notNull().default(""),
     mime_type: text("mime_type").notNull(),
     size: integer("size").notNull(),
     kind: text("kind").notNull(),
@@ -62,6 +63,20 @@ export const artbinFiles = sqliteTable(
       table.created_at,
     ),
     index("idx_artbin_files_status_created").on(table.status, table.created_at),
+    index("idx_artbin_files_status_dims_kind").on(
+      table.status,
+      table.width,
+      table.height,
+      table.kind,
+    ),
+    index("idx_artbin_files_status_ext_created").on(
+      table.status,
+      table.ext,
+      table.created_at,
+    ),
+    index("idx_artbin_files_status_size").on(table.status, table.size),
+    index("idx_artbin_files_status_sha256").on(table.status, table.sha256),
+    index("idx_artbin_files_status_source").on(table.status, table.source),
   ],
 );
 
@@ -81,7 +96,10 @@ export const artbinFileTags = sqliteTable(
       .notNull()
       .references((): AnySQLiteColumn => artbinTags.id),
   },
-  (table) => [primaryKey({ columns: [table.file_id, table.tag_id] })],
+  (table) => [
+    primaryKey({ columns: [table.file_id, table.tag_id] }),
+    index("idx_artbin_file_tags_tag_file").on(table.tag_id, table.file_id),
+  ],
 );
 
 export const artbinSchema = {

@@ -9,6 +9,8 @@ import { runHubOrbOperationLog } from "../../logging.ts";
 import {
   createArtbinStore,
   type ArtbinFileDetail,
+  type ArtbinFileFacetsInput,
+  type ArtbinFileFacetsResult,
   type ArtbinFileListResult,
   type ArtbinFileRow,
   type ArtbinFileWithTags,
@@ -105,6 +107,10 @@ export class ArtbinOrbObject extends DurableObject<HubEnv> {
 
   listFiles(input?: ListArtbinFilesInput): Promise<ArtbinFileListResult> {
     return this.runLogged("listFiles", null, (s) => s.listFiles(input));
+  }
+
+  fileFacets(input?: ArtbinFileFacetsInput): Promise<ArtbinFileFacetsResult> {
+    return this.runLogged("fileFacets", null, (s) => s.fileFacets(input));
   }
 
   listFolderTreeFiles(
