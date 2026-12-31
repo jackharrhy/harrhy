@@ -340,15 +340,19 @@ test("Infra views, router JSX, client script, and rendered HTML pages only refer
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const u = String(input);
-    if (u.includes("/api/fire/bans")) return Response.json([]);
-    if (u.includes("/api/fire")) {
+    if (u.includes("/call/listBans"))
+      return Response.json({ ok: true, result: [] });
+    if (u.includes("/call/status")) {
       return Response.json({
-        version: 1,
-        modes: { feeds: "block", tripwire: "block" },
-        feeds: [],
-        active_bans: 0,
-        allow: [],
-        hits: [],
+        ok: true,
+        result: {
+          version: 1,
+          modes: { feeds: "block", tripwire: "block" },
+          feeds: [],
+          active_bans: 0,
+          allow: [],
+          hits: [],
+        },
       });
     }
     return new Response("not found", { status: 404 });

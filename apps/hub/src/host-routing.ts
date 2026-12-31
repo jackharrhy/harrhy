@@ -22,6 +22,7 @@ export type HostTarget =
   | { app: "map" }
   | { app: "plow" }
   | { app: "ref" }
+  | { app: "sluggers" }
   | { app: "ui" }
   | { app: "site"; siteId: SiteId };
 
@@ -87,6 +88,13 @@ export function resolveHostTarget(url: URL): HostTarget {
     return { app: "computer" };
   if (extractFourmUserSubdomain(host)) return { app: "fourm" };
   const isLocal = host === "localhost" || host.endsWith(".localhost");
+  if (
+    host === `sluggers.${BASE_DOMAIN}` ||
+    (isLocal &&
+      (host === "sluggers.localhost" || host === "sluggers.harrhy.localhost"))
+  ) {
+    return { app: "sluggers" };
+  }
 
   for (const rule of BRAND_HOST_TARGETS) {
     const brand = SITE_BRANDS[rule.brandId];

@@ -15,7 +15,7 @@ export type {
 };
 
 export const REBAC_DRT_SCENARIOS: readonly RebacDrtScenario<
-  "harbour" | "teacms" | "plow" | "lists"
+  "harbour" | "teacms" | "plow" | "lists" | "sluggers"
 >[] = [
   {
     tuples: [
@@ -828,6 +828,157 @@ export const REBAC_DRT_SCENARIOS: readonly RebacDrtScenario<
     name: "lists_per_list_delegation_and_isolation",
     model: "lists",
   },
+  {
+    tuples: [
+      {
+        subjectType: "did",
+        subjectId: "did:plc:jack",
+        relation: "operator",
+        objectType: "system",
+        objectId: "sluggers",
+      },
+      {
+        subjectType: "did",
+        subjectId: "did:plc:michael",
+        relation: "app_admin",
+        objectType: "system",
+        objectId: "sluggers",
+      },
+      {
+        subjectType: "system",
+        subjectId: "sluggers",
+        relation: "system",
+        objectType: "league",
+        objectId: "lil-slug-crew",
+      },
+      {
+        subjectType: "did",
+        subjectId: "did:plc:commish",
+        relation: "commissioner",
+        objectType: "league",
+        objectId: "lil-slug-crew",
+      },
+      {
+        subjectType: "did",
+        subjectId: "did:plc:alice",
+        relation: "manager",
+        objectType: "league",
+        objectId: "lil-slug-crew",
+      },
+      {
+        subjectType: "did",
+        subjectId: "did:plc:bob",
+        relation: "manager",
+        objectType: "league",
+        objectId: "lil-slug-crew",
+      },
+      {
+        subjectType: "league",
+        subjectId: "lil-slug-crew",
+        relation: "league",
+        objectType: "team",
+        objectId: "1",
+      },
+      {
+        subjectType: "league",
+        subjectId: "lil-slug-crew",
+        relation: "league",
+        objectType: "team",
+        objectId: "2",
+      },
+      {
+        subjectType: "did",
+        subjectId: "did:plc:alice",
+        relation: "manager",
+        objectType: "team",
+        objectId: "1",
+      },
+      {
+        subjectType: "did",
+        subjectId: "did:plc:bob",
+        relation: "manager",
+        objectType: "team",
+        objectId: "2",
+      },
+    ],
+    queries: [
+      {
+        subjectType: "did",
+        subjectId: "did:plc:jack",
+        relation: "commissioner",
+        objectType: "league",
+        objectId: "lil-slug-crew",
+        label: "operator holds app_admin and league commissioner",
+        expected: true,
+      },
+      {
+        subjectType: "did",
+        subjectId: "did:plc:michael",
+        relation: "edit_lineup",
+        objectType: "team",
+        objectId: "1",
+        label:
+          "delegated app_admin holds league commissioner and team edit_lineup",
+        expected: true,
+      },
+      {
+        subjectType: "did",
+        subjectId: "did:plc:michael",
+        relation: "operator",
+        objectType: "system",
+        objectId: "sluggers",
+        label: "adversarial: delegated app_admin CANNOT escalate to operator",
+        expected: false,
+      },
+      {
+        subjectType: "did",
+        subjectId: "did:plc:commish",
+        relation: "edit_lineup",
+        objectType: "team",
+        objectId: "2",
+        label: "league commissioner edits any team lineup in league",
+        expected: true,
+      },
+      {
+        subjectType: "did",
+        subjectId: "did:plc:commish",
+        relation: "app_admin",
+        objectType: "system",
+        objectId: "sluggers",
+        label: "adversarial: league commissioner CANNOT escalate to app_admin",
+        expected: false,
+      },
+      {
+        subjectType: "did",
+        subjectId: "did:plc:alice",
+        relation: "edit_lineup",
+        objectType: "team",
+        objectId: "1",
+        label: "team 1 manager edits team 1 lineup",
+        expected: true,
+      },
+      {
+        subjectType: "did",
+        subjectId: "did:plc:alice",
+        relation: "edit_lineup",
+        objectType: "team",
+        objectId: "2",
+        label: "adversarial: team 1 manager CANNOT edit team 2 lineup",
+        expected: false,
+      },
+      {
+        subjectType: "did",
+        subjectId: "did:plc:mallory",
+        relation: "viewer",
+        objectType: "league",
+        objectId: "lil-slug-crew",
+        label: "adversarial: outsider CANNOT view private league",
+        expected: false,
+      },
+    ],
+    name: "sluggers_app_admin_commissioner_and_team_isolation",
+    model: "sluggers",
+  },
 ];
 
 export const MACHINE_DRT_SUITES: readonly MachineDrtSuite<
@@ -839,6 +990,9 @@ export const MACHINE_DRT_SUITES: readonly MachineDrtSuite<
   | "PlowCampaign"
   | "Camera"
   | "ErrorIssue"
+  | "SluggersSeason"
+  | "SluggersMatch"
+  | "SluggersTrade"
 >[] = [
   {
     vectors: [
@@ -1714,6 +1868,241 @@ export const MACHINE_DRT_SUITES: readonly MachineDrtSuite<
       },
     ],
     machine: "ErrorIssue",
+  },
+  {
+    vectors: [
+      {
+        state: "pre-season",
+        expected: "drafting",
+        event: "start_draft",
+      },
+      {
+        state: "pre-season",
+        expected: null,
+        event: "pause_to_preseason",
+      },
+      {
+        state: "pre-season",
+        expected: "playing",
+        event: "start_playing",
+      },
+      {
+        state: "pre-season",
+        expected: null,
+        event: "finish_season",
+      },
+      {
+        state: "pre-season",
+        expected: null,
+        event: "reopen_playing",
+      },
+      {
+        state: "drafting",
+        expected: null,
+        event: "start_draft",
+      },
+      {
+        state: "drafting",
+        expected: "pre-season",
+        event: "pause_to_preseason",
+      },
+      {
+        state: "drafting",
+        expected: "playing",
+        event: "start_playing",
+      },
+      {
+        state: "drafting",
+        expected: null,
+        event: "finish_season",
+      },
+      {
+        state: "drafting",
+        expected: null,
+        event: "reopen_playing",
+      },
+      {
+        state: "playing",
+        expected: null,
+        event: "start_draft",
+      },
+      {
+        state: "playing",
+        expected: null,
+        event: "pause_to_preseason",
+      },
+      {
+        state: "playing",
+        expected: null,
+        event: "start_playing",
+      },
+      {
+        state: "playing",
+        expected: "finished",
+        event: "finish_season",
+      },
+      {
+        state: "playing",
+        expected: null,
+        event: "reopen_playing",
+      },
+      {
+        state: "finished",
+        expected: null,
+        event: "start_draft",
+      },
+      {
+        state: "finished",
+        expected: null,
+        event: "pause_to_preseason",
+      },
+      {
+        state: "finished",
+        expected: null,
+        event: "start_playing",
+      },
+      {
+        state: "finished",
+        expected: null,
+        event: "finish_season",
+      },
+      {
+        state: "finished",
+        expected: "playing",
+        event: "reopen_playing",
+      },
+    ],
+    machine: "SluggersSeason",
+  },
+  {
+    vectors: [
+      {
+        state: "upcoming",
+        expected: "live",
+        event: "start_match",
+      },
+      {
+        state: "upcoming",
+        expected: null,
+        event: "revert_upcoming",
+      },
+      {
+        state: "upcoming",
+        expected: null,
+        event: "finish_match",
+      },
+      {
+        state: "upcoming",
+        expected: null,
+        event: "reopen_live",
+      },
+      {
+        state: "live",
+        expected: null,
+        event: "start_match",
+      },
+      {
+        state: "live",
+        expected: "upcoming",
+        event: "revert_upcoming",
+      },
+      {
+        state: "live",
+        expected: "finished",
+        event: "finish_match",
+      },
+      {
+        state: "live",
+        expected: null,
+        event: "reopen_live",
+      },
+      {
+        state: "finished",
+        expected: null,
+        event: "start_match",
+      },
+      {
+        state: "finished",
+        expected: null,
+        event: "revert_upcoming",
+      },
+      {
+        state: "finished",
+        expected: null,
+        event: "finish_match",
+      },
+      {
+        state: "finished",
+        expected: "live",
+        event: "reopen_live",
+      },
+    ],
+    machine: "SluggersMatch",
+  },
+  {
+    vectors: [
+      {
+        state: "pending",
+        expected: "accepted",
+        event: "accept",
+      },
+      {
+        state: "pending",
+        expected: "denied",
+        event: "deny",
+      },
+      {
+        state: "pending",
+        expected: "cancelled",
+        event: "cancel",
+      },
+      {
+        state: "accepted",
+        expected: null,
+        event: "accept",
+      },
+      {
+        state: "accepted",
+        expected: null,
+        event: "deny",
+      },
+      {
+        state: "accepted",
+        expected: null,
+        event: "cancel",
+      },
+      {
+        state: "denied",
+        expected: null,
+        event: "accept",
+      },
+      {
+        state: "denied",
+        expected: null,
+        event: "deny",
+      },
+      {
+        state: "denied",
+        expected: null,
+        event: "cancel",
+      },
+      {
+        state: "cancelled",
+        expected: null,
+        event: "accept",
+      },
+      {
+        state: "cancelled",
+        expected: null,
+        event: "deny",
+      },
+      {
+        state: "cancelled",
+        expected: null,
+        event: "cancel",
+      },
+    ],
+    machine: "SluggersTrade",
   },
 ];
 

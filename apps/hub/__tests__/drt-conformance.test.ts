@@ -42,6 +42,9 @@ import {
 } from "../src/orbs/plow-ops.gen.ts";
 import { transitionPlowSourceHealth } from "../src/orbs/plow-source-health.machine.gen.ts";
 import { transitionPlowSubscriber } from "../src/orbs/plow-subscriber.machine.gen.ts";
+import { transitionSluggersMatch } from "../src/orbs/sluggers-match.machine.gen.ts";
+import { transitionSluggersSeason } from "../src/orbs/sluggers-season.machine.gen.ts";
+import { transitionSluggersTrade } from "../src/orbs/sluggers-trade.machine.gen.ts";
 import { createPlowStore, type PlowOrbEnv } from "../src/orbs/plow/store.ts";
 import { createOutboxMailer } from "../src/plow/nightmail.ts";
 
@@ -65,10 +68,13 @@ const MACHINE_TRANSITION_FNS: Record<
   PlowCampaign: transitionPlowCampaign,
   Camera: transitionCamera,
   ErrorIssue: transitionErrorIssue,
+  SluggersSeason: transitionSluggersSeason,
+  SluggersMatch: transitionSluggersMatch,
+  SluggersTrade: transitionSluggersTrade,
 };
 
-test("DRT conformance: all 8 generated transition* state machines match 100% of Lean 4 MACHINE_DRT_SUITES", () => {
-  assert.equal(MACHINE_DRT_SUITES.length, 8);
+test("DRT conformance: all 11 generated transition* state machines match 100% of Lean 4 MACHINE_DRT_SUITES", () => {
+  assert.equal(MACHINE_DRT_SUITES.length, 11);
   assert.equal(
     new Set(MACHINE_DRT_SUITES.map((s) => s.machine)).size,
     Object.keys(MACHINE_TRANSITION_FNS).length,

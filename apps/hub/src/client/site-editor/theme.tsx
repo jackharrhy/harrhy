@@ -241,7 +241,7 @@ export function TeaCmsSplitPanes(
           aria-orientation="vertical"
           aria-valuenow={Math.round(splitPct)}
           aria-label="Resize editor and preview panes"
-          title="Drag to resize · double-click to reset"
+          title="Drag to resize - double-click to reset"
           tabIndex={0}
           mix={[
             cmsSplitHandleStyles,

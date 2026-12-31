@@ -158,17 +158,17 @@ export function JobRow(
               </span>
               {job.department ? (
                 <>
-                  <span aria-hidden="true">·</span>
+                  <span aria-hidden="true">/</span>
                   <span>{job.department}</span>
                 </>
               ) : null}
               {job.job_location ? (
                 <>
-                  <span aria-hidden="true">·</span>
+                  <span aria-hidden="true">/</span>
                   <span>{job.job_location}</span>
                 </>
               ) : null}
-              <span aria-hidden="true">·</span>
+              <span aria-hidden="true">/</span>
               <span style="font-variant-numeric:tabular-nums">
                 {formatShortDate(job.posted_at)}
               </span>

@@ -32,6 +32,7 @@ export default defineConfig({
             "plow-replay-client": "src/client/plow-replay-client.ts",
             "map-client": "src/client/map-client.tsx",
             "artbin-client": "src/client/artbin-client.tsx",
+            "sluggers-client": "src/client/sluggers-client.tsx",
           },
           output: {
             entryFileNames: "assets/[name].js",

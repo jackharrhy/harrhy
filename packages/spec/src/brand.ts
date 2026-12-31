@@ -32,6 +32,7 @@ export const SITE_BRAND_IDS = [
   "hub:camera",
   "hub:map",
   "hub:ref",
+  "hub:sluggers",
 ] as const;
 
 export type SiteBrandId = (typeof SITE_BRAND_IDS)[number];
@@ -198,6 +199,16 @@ export const SITE_BRANDS: Readonly<Record<SiteBrandId, Brand>> = {
     description: "Visual reference boards backed by JSON Canvas 1.0.",
     healthPath: "/",
   },
+  "hub:sluggers": {
+    label: "Sluggers",
+    emoji: "⚾",
+    color: "#1d56bf",
+    subdomain: "sluggers",
+    managePath: "/manage",
+    description:
+      "Mario Super Sluggers draft leagues, rosters, box scores, and trade history.",
+    healthPath: "/",
+  },
 };
 
 const NODE_BRANDS: Readonly<Record<string, Brand>> = {
@@ -334,6 +345,31 @@ const NODE_BRANDS: Readonly<Record<string, Brand>> = {
     label: "ClosuresOrb",
     emoji: "🎒",
     color: "#d8c0a5",
+  },
+  "r2:sluggers_media": {
+    label: "Sluggers Media",
+    emoji: "⚾",
+    color: "#1d56bf",
+  },
+  "do:SluggersOrbObject": {
+    label: "SluggersOrb",
+    emoji: "⚾",
+    color: "#1d56bf",
+  },
+  "do:SluggersDirectoryOrbObject": {
+    label: "SluggersDirectoryOrb",
+    emoji: "🏆",
+    color: "#2d6ce0",
+  },
+  "ext:aws": {
+    label: "AWS",
+    emoji: "☁️",
+    color: "#ff9900",
+  },
+  "do:AwsOrbObject": {
+    label: "AwsOrb",
+    emoji: "☁️",
+    color: "#ff9900",
   },
   "do:TransitOrbObject": { label: "TransitOrb", emoji: "🚌", color: "#a4c3d3" },
   "do:FourmOrbObject": { label: "FourmOrb", emoji: "💬", color: "#638e99" },

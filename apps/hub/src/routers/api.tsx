@@ -579,7 +579,7 @@ function createPublicApiController(
             }
             await deps.lists.upsertList(deps.operatorDid, {
               listId,
-              name: `Harrhy API · ${domainTitle}`,
+              name: `Harrhy API - ${domainTitle}`,
               description: `Breaking-change notices for api.harrhy.xyz ${domainTitle} endpoints.`,
               fromEmail: "lists@harrhy.xyz",
               fromName: "Harrhy API",

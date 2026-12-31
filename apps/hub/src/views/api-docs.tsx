@@ -647,7 +647,7 @@ function EndpointBlock(
                     <HighlightedCode
                       label="Example"
                       language={
-                        e.method === "POST" ? "200 · event data" : "200 · JSON"
+                        e.method === "POST" ? "200 - event data" : "200 - JSON"
                       }
                       source={responseJson}
                       highlight="json"
@@ -673,7 +673,7 @@ function EndpointBlock(
             ) : responseJson !== null ? (
               <HighlightedCode
                 label="Response"
-                language={e.method === "POST" ? "200 · event data" : "200"}
+                language={e.method === "POST" ? "200 - event data" : "200"}
                 source={responseJson}
                 highlight="json"
               />
@@ -699,7 +699,7 @@ export function PlowApiPage(
     const isApiHost = props.mode === "api";
     const pageTitle = isApiHost
       ? "api.harrhy.xyz"
-      : `API reference · ${SITE_TITLE}`;
+      : `API reference - ${SITE_TITLE}`;
     const mapHref = isApiHost
       ? (props.plowOrigin ?? "https://plow.harrhy.xyz/")
       : plowRoutes.home.href();
@@ -866,7 +866,7 @@ export function PlowApiPage(
                       </>
                     )}
                     <p mix={[metaLinksStyles]}>
-                      <a href={plowRoutes.llmsTxt.href()}>llms.txt</a> ·{" "}
+                      <a href={plowRoutes.llmsTxt.href()}>llms.txt</a> -{" "}
                       <a href={SOURCE_URL}>source</a>
                     </p>
                   </div>

@@ -22,8 +22,17 @@ export function attachViewport(
   const { signal, wheelMode } = options;
   let camera: Camera = { scale: 1, offsetX: 0, offsetY: 0 };
   let frame = 0;
-  function set(next: Camera) {
+  function set(next: Camera, opts?: { immediate?: boolean }) {
     camera = next;
+    if (opts?.immediate) {
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+      world.style.transform = `translate(${camera.offsetX}px,${camera.offsetY}px) scale(${camera.scale})`;
+      options.onView?.();
+      return;
+    }
     if (!frame)
       frame = requestAnimationFrame(() => {
         frame = 0;
@@ -56,8 +65,8 @@ export function attachViewport(
       offsetY: point.y - at.y * scale,
     });
   }
-  function fit(boxes: Iterable<Box>, inset: number) {
-    set(fitCamera(boxes, viewport.getBoundingClientRect(), inset));
+  function fit(boxes: Iterable<Box>, inset: number, opts?: { immediate?: boolean }) {
+    set(fitCamera(boxes, viewport.getBoundingClientRect(), inset), opts);
   }
   function startPan(event: PointerEvent) {
     const start = camera,

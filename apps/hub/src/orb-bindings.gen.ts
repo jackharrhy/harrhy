@@ -22,6 +22,8 @@ import type { ListsOrbObject } from "./orbs/lists/index.ts";
 import type { FireOrbObject } from "./orbs/fire/index.ts";
 import type { ArtbinOrbObject } from "./orbs/artbin/index.ts";
 import type { AwsOrbObject } from "./orbs/aws/index.ts";
+import type { SluggersDirectoryOrbObject } from "./orbs/sluggers/directory-index.ts";
+import type { SluggersOrbObject } from "./orbs/sluggers/index.ts";
 
 /** Every `hub` worker Durable Object binding. */
 export interface HubOrbBindings {
@@ -48,6 +50,8 @@ export interface HubOrbBindings {
   FIRE_ORBS: DurableObjectNamespace<FireOrbObject>;
   ARTBIN_ORBS: DurableObjectNamespace<ArtbinOrbObject>;
   AWS_ORBS: DurableObjectNamespace<AwsOrbObject>;
+  SLUGGERS_DIRECTORY_ORBS: DurableObjectNamespace<SluggersDirectoryOrbObject>;
+  SLUGGERS_ORBS: DurableObjectNamespace<SluggersOrbObject>;
 }
 
 export function getAuthStoreStub(
@@ -175,6 +179,19 @@ export function getAwsOrbStub(
   env: HubOrbBindings,
 ): DurableObjectStub<AwsOrbObject> {
   return env.AWS_ORBS.getByName("aws");
+}
+
+export function getSluggersDirectoryOrbStub(
+  env: HubOrbBindings,
+): DurableObjectStub<SluggersDirectoryOrbObject> {
+  return env.SLUGGERS_DIRECTORY_ORBS.getByName("directory");
+}
+
+export function getSluggersOrbStub(
+  env: HubOrbBindings,
+  leagueSlug: string,
+): DurableObjectStub<SluggersOrbObject> {
+  return env.SLUGGERS_ORBS.getByName(`league:${leagueSlug}`);
 }
 
 /** Watchdog helper: arms every singleton Orb marked `watchdog` (keyed ones are armed per key). */

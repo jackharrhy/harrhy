@@ -41,11 +41,11 @@ export function AdminUserRow(
             webring
           </label>{" "}
           <span class="muted">
-            · {u.display_name} · {stats.file_count ?? 0} files ·{" "}
-            {humanBytes(Number(stats.total_bytes ?? 0))} ·{" "}
+            - {u.display_name} - {stats.file_count ?? 0} files -{" "}
+            {humanBytes(Number(stats.total_bytes ?? 0))} -{" "}
             {created(u.created_at)}
-            {u.is_admin ? " · admin" : ""}
-            {u.is_disabled ? " · disabled" : ""}
+            {u.is_admin ? " - admin" : ""}
+            {u.is_disabled ? " - disabled" : ""}
           </span>
         </summary>
         <div class="stack fourm-admin-row-body">

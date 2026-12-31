@@ -265,7 +265,7 @@ function TrafficChart(
                 rx={2}
                 fill={pt.views > 0 ? "#93c5fd" : "var(--hui-border, #ddd8cf)"}
               >
-                <title>{`${pt.label}: ${pt.views} views · ${pt.uniqueVisitors} unique visitors`}</title>
+                <title>{`${pt.label}: ${pt.views} views - ${pt.uniqueVisitors} unique visitors`}</title>
               </rect>
               {(i === 0 ||
                 i === Math.floor(series.length / 2) ||
@@ -437,11 +437,11 @@ export function AnalyticsBody(handle: Handle<{ data: AnalyticsSummaryData }>) {
               <span style={{ color: vitalColor("lcp", data.totals.lcpAvgMs) }}>
                 {formatAnalyticsMs(data.totals.lcpAvgMs)}
               </span>
-              {" · "}
+              {" - "}
               <span style={{ color: vitalColor("inp", data.totals.inpAvgMs) }}>
                 {formatAnalyticsMs(data.totals.inpAvgMs)}
               </span>
-              {" · "}
+              {" - "}
               <span style={{ color: vitalColor("cls", data.totals.clsAvg) }}>
                 {data.totals.clsAvg !== null
                   ? data.totals.clsAvg.toFixed(3)
@@ -544,7 +544,7 @@ export function AnalyticsBody(handle: Handle<{ data: AnalyticsSummaryData }>) {
                       <strong style={{ color: "var(--hui-ink)" }}>
                         {p.views.toLocaleString()}
                       </strong>{" "}
-                      · {p.avgMs}ms
+                      - {p.avgMs}ms
                     </span>
                   </div>
                 ))}
@@ -709,7 +709,7 @@ export function AnalyticsBody(handle: Handle<{ data: AnalyticsSummaryData }>) {
             rows={(data.top404s ?? []).map((r) => ({
               label: r.path,
               count: r.human + r.bot,
-              right: `${r.human} human · ${r.bot} bot`,
+              right: `${r.human} human - ${r.bot} bot`,
             }))}
             emptyText={
               has404s ? undefined : "Zero 404 responses in this window."

@@ -481,7 +481,7 @@ export function HarbourSitemapPage(
               Sitemap
             </h1>
             <p style="margin:0.25rem 0 0;font-size:0.875rem;color:var(--hui-muted)">
-              {total} URLs ·{" "}
+              {total} URLs -{" "}
               <a href="/sitemap.xml" mix={[footerLinkStyles]}>
                 sitemap.xml
               </a>

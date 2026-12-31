@@ -134,7 +134,7 @@ export function createPublicActions(
       page.layout === "raw"
         ? htmlResponse(rawMemberPage(page, profile))
         : await renderDoc(
-            `${page.title} · ${profile.display_name || profile.username} · 4orm`,
+            `${page.title} - ${profile.display_name || profile.username} - 4orm`,
             viewer,
             undefined,
             await pageBody(page, profile),
@@ -155,7 +155,7 @@ export function createPublicActions(
       ]);
       if (wantsJSON(request)) return Response.json(homeJSON(data));
       return renderDoc(
-        "4orm · home",
+        "4orm - home",
         viewer,
         <Home cards={data.cards} recent={data.recent} />,
         undefined,
@@ -165,17 +165,17 @@ export function createPublicActions(
 
     async howTo({ request }) {
       const viewer = await resolveViewer(request);
-      return renderDoc("how-to · 4orm", viewer, undefined, howToHTML);
+      return renderDoc("how-to - 4orm", viewer, undefined, howToHTML);
     },
 
     async cli({ request }) {
       const viewer = await resolveViewer(request);
-      return renderDoc("cli · 4orm", viewer, undefined, cliHTML);
+      return renderDoc("cli - 4orm", viewer, undefined, cliHTML);
     },
 
     async design({ request }) {
       const viewer = await resolveViewer(request);
-      return renderDoc("design · 4orm", viewer, undefined, designHTML);
+      return renderDoc("design - 4orm", viewer, undefined, designHTML);
     },
 
     login({ request, url }) {
@@ -219,7 +219,7 @@ export function createPublicActions(
         : "/register";
 
       return renderDoc(
-        "join · 4orm",
+        "join - 4orm",
         null,
         <section class="panel stack">
           <h1>join 4orm</h1>
@@ -346,7 +346,7 @@ export function createPublicActions(
 
       const renderError = async (message: string, status: number) => {
         const res = await renderDoc(
-          "join · 4orm",
+          "join - 4orm",
           null,
           <section class="panel stack">
             <h1>join 4orm</h1>
@@ -544,7 +544,7 @@ export function createPublicActions(
               }),
             )
           : await renderDoc(
-              `${profile.display_name || profile.username} · 4orm`,
+              `${profile.display_name || profile.username} - 4orm`,
               viewer,
               undefined,
               await profileBody(profile, pages),
@@ -568,7 +568,7 @@ export function createPublicActions(
         resolveViewer(request),
       ]);
       return renderDoc(
-        "lineage · 4orm",
+        "lineage - 4orm",
         viewer,
         <LineageTree nodes={inviteTree(rows)} />,
       );

@@ -61,7 +61,7 @@ export function Home(handle: Handle<{ cards: Row[]; recent: Row[] }>) {
                 <a href={`/forum/${post.thread_id}#post-${post.id}`}>
                   {post.thread_title}
                 </a>{" "}
-                · <LocalTime value={post.created_at} format="relative" />
+                - <LocalTime value={post.created_at} format="relative" />
               </div>
               <div class="fourm-activity-preview">
                 {postContent(String(post.content), String(post.content_format))

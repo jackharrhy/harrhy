@@ -1,5 +1,6 @@
 import { runArtbin } from "./artbin/index.ts";
 import { runLogin, runLogout, runWhoami } from "./commands/auth.ts";
+import { runBucket } from "./commands/bucket.ts";
 import { runEval } from "./commands/eval.ts";
 import { runFire } from "./commands/fire.ts";
 import { runInfra } from "./commands/infra.ts";
@@ -88,6 +89,14 @@ const STATIC_CLI_COMMANDS: readonly CliCommandDef[] = [
     summary: "Inspect Durable Object Orbs and invoke schema-driven operations",
     visibility: "operator",
     run: (rest) => invokeOrb(rest),
+  },
+  {
+    name: "bucket",
+    aliases: ["buckets", "r2"],
+    usage: "bucket <subcommand>",
+    summary: "List, scan, inspect, copy, move, and manage R2 buckets",
+    visibility: "operator",
+    run: (rest) => runBucket(rest, activeDispatchCtx),
   },
 ];
 

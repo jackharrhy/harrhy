@@ -271,6 +271,16 @@ test("edge /asset/site/:siteId/* enforces strict per-host isolation", async () =
   );
   assert.equal(jackCrossRes.status, 404);
 
+  // Standalone Ref serves jack's assets only
+  const refOwnRes = await edge.fetch(
+    new Request("https://ref.harrhy.xyz/asset/site/jack/og.png"),
+  );
+  assert.equal(refOwnRes.status, 200);
+  const refCrossRes = await edge.fetch(
+    new Request("https://ref.harrhy.xyz/asset/site/steve/steve.png"),
+  );
+  assert.equal(refCrossRes.status, 404);
+
   // TeaCMS Studio serves assets for any known site (editor/preview)
   const studioRes = await edge.fetch(
     new Request("https://teacms.harrhy.xyz/asset/site/steve/steve.png"),

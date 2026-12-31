@@ -4,6 +4,7 @@ import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.Lists
 import HarrhyFormal.Data.World
 import HarrhyFormal.Data.TeaCMS
+import HarrhyFormal.Data.Sluggers
 
 /-!
 # Harrhy App-Specific (`∀ tuples`) Mini-Zanzibar Security Proofs
@@ -667,5 +668,115 @@ theorem harbour_no_unilateral_parent_escalation
     (by simpa [hModel] using hNoE2Manage)
     (by simpa [hModel] using hNotBefore)
     hStep
+
+-- Sluggers Universal Non-Escalation & Team Isolation Proofs
+private theorem lookup_sluggers_operator {pType : String} {rw : Rewrite}
+    (h : lookupRewrite Data.Sluggers.sluggersModel pType "operator" = some rw) :
+    pType = "system" ∧ rw = .direct := by
+  unfold lookupRewrite Data.Sluggers.sluggersModel at h
+  by_cases hSys : pType = "system"
+  · subst hSys; simp at h; exact ⟨rfl, h.symm⟩
+  · have hne : ("system" == pType) = false := by
+      rw [beq_eq_false_iff_ne]; exact fun heq => hSys heq.symm
+    simp [hne] at h
+
+private theorem lookup_sluggers_app_admin {pType : String} {rw : Rewrite}
+    (h : lookupRewrite Data.Sluggers.sluggersModel pType "app_admin" = some rw) :
+    pType = "system" ∧ rw = .union [.direct, .computed "operator"] := by
+  unfold lookupRewrite Data.Sluggers.sluggersModel at h
+  by_cases hSys : pType = "system"
+  · subst hSys; simp at h; exact ⟨rfl, h.symm⟩
+  · have hne : ("system" == pType) = false := by
+      rw [beq_eq_false_iff_ne]; exact fun heq => hSys heq.symm
+    simp [hne] at h
+
+private theorem lookup_sluggers_commissioner {pType : String} {rw : Rewrite}
+    (h : lookupRewrite Data.Sluggers.sluggersModel pType "commissioner" = some rw) :
+    pType = "league" ∧ rw = .union [.direct, .tupleToUserset "system" "app_admin"] := by
+  unfold lookupRewrite Data.Sluggers.sluggersModel at h
+  by_cases hLg : pType = "league"
+  · subst hLg; simp at h; exact ⟨rfl, h.symm⟩
+  · have hne : ("league" == pType) = false := by
+      rw [beq_eq_false_iff_ne]; exact fun heq => hLg heq.symm
+    simp [hne] at h
+
+/-- Universal non-escalation (Sluggers): for ANY tuple graph, no combination of
+    `system#app_admin`, `league#commissioner`, or `team#manager` tuples can ever grant
+    `system:<sysId>#operator` without a direct `operator` tuple on `system:<sysId>`. -/
+theorem sluggers_no_operator_escalation (tuples : List Tuple) (sysId did : String)
+    (hNoDirect : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.objId = sysId ∧ t.rel = "operator")) :
+    ¬ Derives Data.Sluggers.sluggersModel tuples "system" sysId "operator" "did" did := by
+  intro h
+  cases h with
+  | step hlk hrw =>
+    simp [lookupRewrite, Data.Sluggers.sluggersModel] at hlk
+    subst hlk
+    cases hrw with
+    | directExact hmem => exact hNoDirect _ hmem ⟨rfl, rfl, rfl⟩
+    | directUserset hmem _ => exact hNoDirect _ hmem ⟨rfl, rfl, rfl⟩
+
+/-- Universal team edit isolation (Sluggers): for ANY tuple graph where `did` has no
+    direct `team:<teamId>#manager` tuple, no `league#commissioner` tuple, no
+    `system#app_admin` tuple, and no `system#operator` tuple, `did` can NEVER derive
+    `team:<teamId>#edit_lineup`. -/
+theorem sluggers_team_edit_isolation (tuples : List Tuple) (teamId did : String)
+    (hNoTeamMgr : ∀ t ∈ tuples, ¬(t.objType = "team" ∧ t.objId = teamId ∧ t.rel = "manager"))
+    (hNoCommish : ∀ t ∈ tuples, ¬(t.objType = "league" ∧ t.rel = "commissioner"))
+    (hNoAppAdmin : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.rel = "app_admin"))
+    (hNoOperator : ∀ t ∈ tuples, ¬(t.objType = "system" ∧ t.rel = "operator")) :
+    ¬ Derives Data.Sluggers.sluggersModel tuples "team" teamId "edit_lineup" "did" did := by
+  intro h
+  cases h with
+  | step hlk hrw =>
+    simp [lookupRewrite, Data.Sluggers.sluggersModel] at hlk
+    subst hlk
+    cases hrw with
+    | union hmem hinner =>
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+      rcases hmem with rfl | rfl
+      · cases hinner with
+        | computed hmgr =>
+          cases hmgr with
+          | step hlk2 hrw2 =>
+            simp [lookupRewrite, Data.Sluggers.sluggersModel] at hlk2
+            subst hlk2
+            cases hrw2 with
+            | directExact hm => exact hNoTeamMgr _ hm ⟨rfl, rfl, rfl⟩
+            | directUserset hm _ => exact hNoTeamMgr _ hm ⟨rfl, rfl, rfl⟩
+      · cases hinner with
+        | tupleToUserset _ hcom =>
+          cases hcom with
+          | step hlk2 hrw2 =>
+            rcases lookup_sluggers_commissioner hlk2 with ⟨hp, hr2⟩
+            subst hp; subst hr2
+            cases hrw2 with
+            | union hmem2 hinner2 =>
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem2
+              rcases hmem2 with rfl | rfl
+              · cases hinner2 with
+                | directExact hm => exact hNoCommish _ hm ⟨rfl, rfl⟩
+                | directUserset hm _ => exact hNoCommish _ hm ⟨rfl, rfl⟩
+              · cases hinner2 with
+                | tupleToUserset _ happ =>
+                  cases happ with
+                  | step hlk3 hrw3 =>
+                    rcases lookup_sluggers_app_admin hlk3 with ⟨hp3, hr3⟩
+                    subst hp3; subst hr3
+                    cases hrw3 with
+                    | union hmem3 hinner3 =>
+                      simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem3
+                      rcases hmem3 with rfl | rfl
+                      · cases hinner3 with
+                        | directExact hm => exact hNoAppAdmin _ hm ⟨rfl, rfl⟩
+                        | directUserset hm _ => exact hNoAppAdmin _ hm ⟨rfl, rfl⟩
+                      · cases hinner3 with
+                        | computed hop =>
+                          cases hop with
+                          | step hlk4 hrw4 =>
+                            rcases lookup_sluggers_operator hlk4 with ⟨_, hr4⟩
+                            subst hr4
+                            cases hrw4 with
+                            | directExact hm => exact hNoOperator _ hm ⟨rfl, rfl⟩
+                            | directUserset hm _ => exact hNoOperator _ hm ⟨rfl, rfl⟩
 
 end HarrhyFormal.Proofs.Zanzibar

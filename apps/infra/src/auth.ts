@@ -4,8 +4,20 @@ import {
   sessionCookieName,
   unsealSession,
 } from "@harrhy/atproto/session";
+import { resolvePublicRequestUrl } from "@harrhy/orbit/http";
 import { timingSafeEqualString } from "@harrhy/orbit/std";
 import type { TelemetryEnv } from "./env.ts";
+
+function isLocalHostname(hostname: string): boolean {
+  const lower = hostname.trim().toLowerCase();
+  return (
+    lower === "localhost" ||
+    lower === "127.0.0.1" ||
+    lower === "::1" ||
+    lower === "[::1]" ||
+    lower.endsWith(".localhost")
+  );
+}
 
 /**
  * Two kinds of caller:
@@ -20,10 +32,53 @@ function bearer(request: Request): string | null {
   return header.slice("Bearer ".length).trim() || null;
 }
 
-function isDevUnauth(env: TelemetryEnv): boolean {
-  return (
-    env.INFRA_DEV_ALLOW_UNAUTH === "1" &&
-    env.NODE_ENV?.trim().toLowerCase() !== "production"
+export function isDevUnauth(request: Request, env: TelemetryEnv): boolean {
+  if (env.INFRA_DEV_ALLOW_UNAUTH !== "1") return false;
+  if (env.NODE_ENV?.trim().toLowerCase() === "production") return false;
+  const host = resolvePublicRequestUrl(request).hostname;
+  return isLocalHostname(host);
+}
+
+/**
+ * Fail-closed CSRF check for cookie-authenticated unsafe requests (POST/PUT/DELETE/PATCH).
+ * Requests with an explicit `Authorization: Bearer` header bypass cookie CSRF.
+ * Cookie requests must carry either `Sec-Fetch-Site: same-origin` or an exact
+ * matching `Origin` header — requests with both headers absent are rejected.
+ */
+export function checkCookieCsrf(request: Request): Response | null {
+  const method = request.method.toUpperCase();
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+    return null;
+  }
+  if (bearer(request)) return null;
+  if (!request.headers.get("Cookie")) return null;
+
+  const publicUrl = resolvePublicRequestUrl(request);
+  const fetchSite = request.headers.get("Sec-Fetch-Site")?.trim().toLowerCase();
+  const origin = request.headers.get("Origin")?.trim();
+
+  if (fetchSite && fetchSite !== "same-origin") {
+    return Response.json(
+      { error: "Forbidden: cross-site request blocked" },
+      { status: 403 },
+    );
+  }
+  if (origin) {
+    if (origin !== publicUrl.origin) {
+      return Response.json(
+        { error: "Forbidden: cross-origin request blocked" },
+        { status: 403 },
+      );
+    }
+    return null;
+  }
+  if (fetchSite === "same-origin") {
+    return null;
+  }
+  // Both Origin and Sec-Fetch-Site are absent on a cookie-authenticated unsafe request.
+  return Response.json(
+    { error: "Forbidden: missing Origin or Sec-Fetch-Site header" },
+    { status: 403 },
   );
 }
 
@@ -44,7 +99,7 @@ export async function verifyOperator(
   request: Request,
   env: TelemetryEnv,
 ): Promise<OperatorCheck> {
-  if (isDevUnauth(env)) return { ok: true };
+  if (isDevUnauth(request, env)) return { ok: true };
   const secret = env.ORBIT_SESSION_SECRET?.trim();
   const operator = env.ORBIT_HUB_OWNER_DID?.trim();
   if (!secret || !operator) return { ok: false, reason: "misconfigured" };
@@ -65,7 +120,7 @@ export async function verifyOperator(
 
 /** The hub's OTLP exporter on /v1/*: the shared ingest token. */
 export function verifyIngest(request: Request, env: TelemetryEnv): boolean {
-  if (isDevUnauth(env)) return true;
+  if (isDevUnauth(request, env)) return true;
   const expected = env.TELEMETRY_TOKEN?.trim();
   const provided = bearer(request);
   return Boolean(
@@ -73,7 +128,6 @@ export function verifyIngest(request: Request, env: TelemetryEnv): boolean {
   );
 }
 
-/** auth.<domain>, where people sign in. */
 /** The caller's session token (cookie or bearer), to act as them on the hub. */
 export function sessionToken(request: Request): string | null {
   const token = bearer(request);
@@ -84,7 +138,7 @@ export function sessionToken(request: Request): string | null {
 /**
  * Picks a valid operator session token to forward to the hub (`__Host-harrhy_session`
  * on HTTPS, `harrhy_session` only on plain HTTP local dev, or `INFRA_DEV_HUB_TOKEN`
- * in non-production).
+ * strictly on localhost non-production).
  */
 export async function resolveSessionToken(
   request: Request,
@@ -101,16 +155,26 @@ export async function resolveSessionToken(
       return candidate;
     }
   }
-  if (env.NODE_ENV?.trim().toLowerCase() !== "production") {
+  if (
+    env.NODE_ENV?.trim().toLowerCase() !== "production" &&
+    isLocalHostname(resolvePublicRequestUrl(request).hostname)
+  ) {
     return env.INFRA_DEV_HUB_TOKEN?.trim() || null;
   }
   return null;
 }
 
 export function authOrigin(url: URL, env: TelemetryEnv): string {
-  const domain =
-    env.ORBIT_HANDLE_DOMAIN?.trim() ||
-    url.hostname.split(".").slice(1).join(".");
-  const port = url.port ? `:${url.port}` : "";
-  return `${url.protocol}//auth.${domain}${port}`;
+  const domain = env.ORBIT_HANDLE_DOMAIN?.trim();
+  if (domain) {
+    const port = url.port ? `:${url.port}` : "";
+    return `${url.protocol}//auth.${domain}${port}`;
+  }
+  if (isLocalHostname(url.hostname)) {
+    const port = url.port ? `:${url.port}` : "";
+    return `${url.protocol}//${url.hostname}${port}`;
+  }
+  throw new Error(
+    "ORBIT_HANDLE_DOMAIN must be configured outside localhost to resolve auth origin",
+  );
 }

@@ -781,7 +781,7 @@ export function ArtbinFolderPage(handle: Handle<ArtbinFolderPageProps>) {
     };
 
     const treeSummary = `${folder.totalFileCount.toLocaleString()} ${folder.totalFileCount === 1 ? "file" : "files"} in folder tree`;
-    const eyebrowText = `${folder.slug} · ${treeSummary}`;
+    const eyebrowText = `${folder.slug} - ${treeSummary}`;
 
     const folderOgImage = folder.preview_path
       ? folderPreviewHref(folder.slug)
@@ -1340,7 +1340,7 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
               ) : hasWadView ? (
                 <div mix={wadGalleryWrapStyle}>
                   <p mix={mutedTextStyle}>
-                    {wadInfo ? `${wadInfo.version} · ` : ""}
+                    {wadInfo ? `${wadInfo.version} - ` : ""}
                     {(wadTextures?.length ?? 0).toLocaleString()}{" "}
                     {(wadTextures?.length ?? 0) === 1 ? "texture" : "textures"}
                     {wadInfo
@@ -1420,7 +1420,7 @@ export function ArtbinFilePage(handle: Handle<ArtbinFilePageProps>) {
                   <p mix={fallbackBodyStyle}>
                     {textTruncated
                       ? `This file is too large to preview inline (${formatFileSize(file.size)}).`
-                      : `${formatFileSize(file.size)} · ${file.mime_type}`}
+                      : `${formatFileSize(file.size)} - ${file.mime_type}`}
                   </p>
                   <ButtonLink
                     href={downloadUrl}

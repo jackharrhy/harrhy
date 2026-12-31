@@ -126,7 +126,7 @@ export const siteChromePlugin = defineSitePlugin({
                 {previewHtml && (
                   <section mix={previewStageStyles} aria-label="Live preview">
                     <div className="preview-bar">
-                      <span>Live preview · {kit.domain}</span>
+                      <span>Live preview - {kit.domain}</span>
                       <a
                         href={ctx.sitePublicOrigin}
                         target="_blank"

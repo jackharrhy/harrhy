@@ -1310,7 +1310,7 @@ export function createHarbourMutations(params: {
       entityKind: "job",
       entityId: jobId,
       scopeEntityId: hasExistingEntity ? entityId : null,
-      reason: reasonParts.length > 0 ? reasonParts.join(" · ") : null,
+      reason: reasonParts.length > 0 ? reasonParts.join(", ") : null,
       after: {
         job_title: jobRow.job_title,
         entity_id: entityId,

@@ -90,7 +90,7 @@ export function createAdminActions(
         callOrb("getBanner", []),
       ]);
       return renderDoc(
-        "admin · 4orm",
+        "admin - 4orm",
         viewer,
         <AdminPage banner={banner} users={users} storage={storage} />,
         undefined,

@@ -57,6 +57,7 @@ export function createApiActions(
 ): Pick<
   PlowActions,
   | "apiIndex"
+  | "legacyVehicles"
   | "apiVehicles"
   | "apiSources"
   | "apiCoverage"
@@ -110,6 +111,20 @@ export function createApiActions(
         notice: PLOW_API_NOTICE,
         groups: PLOW_API_GROUPS,
       });
+    },
+
+    legacyVehicles() {
+      return jsonResponse(
+        {
+          error: "Gone",
+          message:
+            "Hey, this is the old URL! Please update to the new endpoint. The API docs are here: https://api.harrhy.xyz/ (or https://plow.harrhy.xyz/api). Cheers!",
+          new_url: "https://api.harrhy.xyz/plows/vehicles",
+          docs: "https://api.harrhy.xyz/",
+        },
+        410,
+        "public, max-age=3600",
+      );
     },
 
     async apiVehicles({ request }) {

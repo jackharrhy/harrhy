@@ -85,7 +85,7 @@ export function resolvePrimaryGearLabel(
   policies: readonly SourcePolicyRow[],
 ): string {
   const primary = policies.find((p) => p.service === "hub") ?? policies[0];
-  return primary ? gearShortLabel(primary.gear) : "1·SNZ";
+  return primary ? gearShortLabel(primary.gear) : "1 SNZ";
 }
 
 export interface TelemetryTopBarProps {
@@ -120,8 +120,8 @@ export function TelemetryTopBar(handle: Handle<TelemetryTopBarProps>) {
       ? "Connecting…"
       : live
         ? pulseCount > 0
-          ? `Live · +${pulseCount}`
-          : "Live · Cap'n Web"
+          ? `Live - +${pulseCount}`
+          : "Live - Cap'n Web"
         : "Reconnecting…";
     const policies = mergeStudioPolicies(props.initialPolicies, store);
     const primaryGear = resolvePrimaryGearLabel(policies);
@@ -169,7 +169,7 @@ export function TelemetryTopBar(handle: Handle<TelemetryTopBarProps>) {
           />
           <a href="/budget" mix={budgetPillStyles} title="Budget & Gears">
             <span>{primaryGear}</span>
-            <span mix={css({ color: tokens.muted })}>·</span>
+            <span mix={css({ color: tokens.muted })}>/</span>
             <span>{formatBytes(props.databaseSizeBytes)}</span>
           </a>
         </div>

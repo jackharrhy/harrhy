@@ -53,6 +53,14 @@ import {
   verifyLegacyPasswordHash,
   type AccountAliasRecord,
 } from "../shared/legacy-password.ts";
+import type {
+  PasswordResetLinkResult,
+  ProvisionedAccountResult,
+} from "../orbs/auth-admin-orb.ts";
+import type {
+  PasswordResetRecord,
+  PdsAdminAccountInfo,
+} from "../shared/pds-admin.ts";
 import { formatUserErrorWithRef, warnCurrentLog } from "../logging.ts";
 import { clientAddress } from "../shared/request-ip.ts";
 
@@ -62,6 +70,7 @@ const AUTH_RATE_LIMITS = {
   login: 20,
   claim: 15,
   oauth: 20,
+  reset: 10,
 } as const;
 const RESERVED_HANDLES = new Set([
   "auth",
@@ -194,6 +203,41 @@ export interface AuthRouterDeps {
     session: PdsSession;
     url: URL;
   }): Promise<Response>;
+  renderManageAccountsHtml?(props: {
+    operatorHandle: string;
+    localDomain: string;
+    accounts: readonly PdsAdminAccountInfo[];
+    csrfToken: string;
+    requestUrl: string;
+    generatedLink?: {
+      handle: string;
+      url: string;
+      createdNew?: boolean;
+    } | null;
+    error?: string | null;
+  }): Promise<Response>;
+  renderResetPasswordHtml?(props: {
+    handle: string | null;
+    token: string;
+    error?: string | null;
+    invalid?: boolean;
+  }): Promise<Response>;
+  authAdminOrb?: {
+    listAccounts(): Promise<PdsAdminAccountInfo[]>;
+    provisionAccount(
+      input: { handle: string; email: string },
+      createdByDid: string,
+    ): Promise<ProvisionedAccountResult>;
+    createPasswordResetLink(
+      input: { did: string; handle: string },
+      createdByDid: string,
+    ): Promise<PasswordResetLinkResult>;
+    lookupPasswordReset(token: string): Promise<PasswordResetRecord | null>;
+    completePasswordReset(input: {
+      token: string;
+      password: string;
+    }): Promise<{ did: string; handle: string } | null>;
+  };
   getAuthKv?(): AsyncKvAdapter;
   resolveHandle?(handle: string): Promise<string | null>;
   getManagingAppDid?(): string | undefined;
@@ -212,6 +256,11 @@ const authRoutes = route({
   oauthCallback: get("/oauth/callback"),
   claimForm: get("/claim"),
   claimSubmit: post("/claim"),
+  manageAccounts: get("/manage"),
+  manageCreateAccount: post("/manage/accounts"),
+  manageResetLink: post("/manage/accounts/reset-link"),
+  resetPasswordForm: get("/reset/:token"),
+  resetPasswordSubmit: post("/reset/:token"),
   logout: post("/logout"),
   bounce: get("/bounce"),
   cliLoginForm: get("/cli/login"),
@@ -847,6 +896,354 @@ export function createAuthRouter(deps: AuthRouterDeps) {
                 "Could not create account. Please try again.",
               ),
             });
+          }
+        },
+      },
+
+      manageAccounts: {
+        async handler({ request, url }) {
+          const session = await deps.getSession(request).catch(() => null);
+          const operatorDid = deps.getOperatorDid?.() ?? null;
+          if (!session) {
+            return Response.redirect(
+              `${url.origin}/login?next=${encodeURIComponent("/manage")}`,
+              303,
+            );
+          }
+          if (!operatorDid || session.did !== operatorDid) {
+            return new Response("Operator access required", { status: 403 });
+          }
+          if (!deps.renderManageAccountsHtml) {
+            return new Response("Not configured", { status: 501 });
+          }
+          const csrfToken = await sealCliLoginCsrfToken(
+            { did: session.did, port: 0, state: "auth-manage" },
+            deps.getSessionSecret(),
+          );
+          let accounts: PdsAdminAccountInfo[] = [];
+          let error: string | null = null;
+          try {
+            if (!deps.authAdminOrb) {
+              error = "Auth Orb is not configured.";
+            } else {
+              accounts = await deps.authAdminOrb.listAccounts();
+            }
+          } catch (err) {
+            warnCurrentLog("auth.manage_list_accounts_failed", err);
+            error = "Could not load accounts from Auth Orb.";
+          }
+          const res = await deps.renderManageAccountsHtml({
+            operatorHandle: session.handle,
+            localDomain: deps.getLocalDomain(),
+            accounts,
+            csrfToken,
+            requestUrl: url.href,
+            error,
+          });
+          res.headers.set("Cache-Control", "no-store");
+          return res;
+        },
+      },
+
+      manageCreateAccount: {
+        middleware: [authFormDataMiddleware],
+        async handler({ request, url, formData: form }) {
+          const session = await deps.getSession(request).catch(() => null);
+          const operatorDid = deps.getOperatorDid?.() ?? null;
+          if (!session) {
+            return Response.redirect(
+              `${url.origin}/login?next=${encodeURIComponent("/manage")}`,
+              303,
+            );
+          }
+          if (!operatorDid || session.did !== operatorDid) {
+            return new Response("Operator access required", { status: 403 });
+          }
+          if (!deps.renderManageAccountsHtml) {
+            return new Response("Not configured", { status: 501 });
+          }
+          const csrfTokenIn = String(form.get("csrf_token") ?? "").trim();
+          const csrfOk = await verifyCliLoginCsrfToken(
+            csrfTokenIn,
+            { did: session.did, port: 0, state: "auth-manage" },
+            deps.getSessionSecret(),
+          );
+          if (!csrfOk) {
+            return new Response("Invalid CSRF token", { status: 403 });
+          }
+          const rawHandle = String(form.get("handle") ?? "").trim();
+          const email = String(form.get("email") ?? "").trim();
+          let error: string | null = null;
+          let generatedLink: {
+            handle: string;
+            url: string;
+            createdNew?: boolean;
+          } | null = null;
+
+          try {
+            if (!deps.authAdminOrb) {
+              throw new UserFacingAuthError("Auth Orb is not configured.");
+            }
+            const localDomain = deps.getLocalDomain().toLowerCase();
+            const { handle, isLocal } = normalizeHandleInput(
+              rawHandle,
+              deps.getLocalDomain(),
+            );
+            if (!isLocal) {
+              throw new UserFacingAuthError("Invalid handle");
+            }
+            const lowerHandle = handle.toLowerCase();
+            const localPart = lowerHandle.endsWith(`.${localDomain}`)
+              ? lowerHandle.slice(0, -(localDomain.length + 1))
+              : "";
+            const topLabel = localPart.split(".")[0] ?? "";
+            if (
+              !localPart ||
+              localPart.includes(".") ||
+              RESERVED_HANDLES.has(localPart) ||
+              RESERVED_HANDLES.has(topLabel)
+            ) {
+              throw new UserFacingAuthError("Handle not available");
+            }
+            if (!email || !email.includes("@")) {
+              throw new UserFacingAuthError("Valid email is required");
+            }
+
+            const provisioned = await deps.authAdminOrb.provisionAccount(
+              { handle, email },
+              session.did,
+            );
+            generatedLink = {
+              handle: provisioned.handle,
+              url: `${url.origin}/reset/${provisioned.resetToken}`,
+              createdNew: true,
+            };
+          } catch (err) {
+            warnCurrentLog("auth.manage_create_account_failed", err);
+            error = toSafeAuthErrorMessage(
+              err,
+              "Could not create account. Please try again.",
+            );
+          }
+
+          const csrfToken = await sealCliLoginCsrfToken(
+            { did: session.did, port: 0, state: "auth-manage" },
+            deps.getSessionSecret(),
+          );
+          let accounts: PdsAdminAccountInfo[] = [];
+          try {
+            if (deps.authAdminOrb) {
+              accounts = await deps.authAdminOrb.listAccounts();
+            }
+          } catch {
+            // Keep existing error or show empty list
+          }
+          const res = await deps.renderManageAccountsHtml({
+            operatorHandle: session.handle,
+            localDomain: deps.getLocalDomain(),
+            accounts,
+            csrfToken,
+            requestUrl: url.href,
+            generatedLink,
+            error,
+          });
+          res.headers.set("Cache-Control", "no-store");
+          return res;
+        },
+      },
+
+      manageResetLink: {
+        middleware: [authFormDataMiddleware],
+        async handler({ request, url, formData: form }) {
+          const session = await deps.getSession(request).catch(() => null);
+          const operatorDid = deps.getOperatorDid?.() ?? null;
+          if (!session) {
+            return Response.redirect(
+              `${url.origin}/login?next=${encodeURIComponent("/manage")}`,
+              303,
+            );
+          }
+          if (!operatorDid || session.did !== operatorDid) {
+            return new Response("Operator access required", { status: 403 });
+          }
+          if (!deps.renderManageAccountsHtml) {
+            return new Response("Not configured", { status: 501 });
+          }
+          const csrfTokenIn = String(form.get("csrf_token") ?? "").trim();
+          const csrfOk = await verifyCliLoginCsrfToken(
+            csrfTokenIn,
+            { did: session.did, port: 0, state: "auth-manage" },
+            deps.getSessionSecret(),
+          );
+          if (!csrfOk) {
+            return new Response("Invalid CSRF token", { status: 403 });
+          }
+          const did = String(form.get("did") ?? "").trim();
+          const handle = String(form.get("handle") ?? "").trim();
+          let error: string | null = null;
+          let generatedLink: {
+            handle: string;
+            url: string;
+            createdNew?: boolean;
+          } | null = null;
+
+          try {
+            if (!deps.authAdminOrb) {
+              throw new UserFacingAuthError("Auth Orb is not configured.");
+            }
+            if (!did || !handle) {
+              throw new UserFacingAuthError("Missing account DID or handle.");
+            }
+            const minted = await deps.authAdminOrb.createPasswordResetLink(
+              { did, handle },
+              session.did,
+            );
+            generatedLink = {
+              handle: minted.handle,
+              url: `${url.origin}/reset/${minted.resetToken}`,
+              createdNew: false,
+            };
+          } catch (err) {
+            warnCurrentLog("auth.manage_reset_link_failed", err);
+            error = toSafeAuthErrorMessage(
+              err,
+              "Could not generate reset link.",
+            );
+          }
+
+          const csrfToken = await sealCliLoginCsrfToken(
+            { did: session.did, port: 0, state: "auth-manage" },
+            deps.getSessionSecret(),
+          );
+          let accounts: PdsAdminAccountInfo[] = [];
+          try {
+            if (deps.authAdminOrb) {
+              accounts = await deps.authAdminOrb.listAccounts();
+            }
+          } catch {
+            // Keep existing error or show empty list
+          }
+          const res = await deps.renderManageAccountsHtml({
+            operatorHandle: session.handle,
+            localDomain: deps.getLocalDomain(),
+            accounts,
+            csrfToken,
+            requestUrl: url.href,
+            generatedLink,
+            error,
+          });
+          res.headers.set("Cache-Control", "no-store");
+          return res;
+        },
+      },
+
+      async resetPasswordForm({ params }) {
+        if (!deps.renderResetPasswordHtml) {
+          return new Response("Not configured", { status: 501 });
+        }
+        const record = deps.authAdminOrb
+          ? await deps.authAdminOrb.lookupPasswordReset(params.token)
+          : null;
+        const res = await deps.renderResetPasswordHtml({
+          handle: record?.handle ?? null,
+          token: params.token,
+          invalid: !record,
+        });
+        res.headers.set("Cache-Control", "no-store");
+        return res;
+      },
+
+      resetPasswordSubmit: {
+        middleware: [authFormDataMiddleware],
+        async handler({ request, url, params, formData: form }) {
+          const limited = checkAuthRateLimit("reset", request);
+          if (limited) return limited;
+          if (!deps.renderResetPasswordHtml) {
+            return new Response("Not configured", { status: 501 });
+          }
+          const preview = deps.authAdminOrb
+            ? await deps.authAdminOrb.lookupPasswordReset(params.token)
+            : null;
+          if (!preview || !deps.authAdminOrb) {
+            const res = await deps.renderResetPasswordHtml({
+              handle: null,
+              token: params.token,
+              invalid: true,
+            });
+            res.headers.set("Cache-Control", "no-store");
+            return res;
+          }
+
+          const password = String(form.get("password") ?? "");
+          const confirmPassword = String(form.get("confirmPassword") ?? "");
+          if (password.length < 8) {
+            const res = await deps.renderResetPasswordHtml({
+              handle: preview.handle,
+              token: params.token,
+              error: "Password must be at least 8 characters.",
+            });
+            res.headers.set("Cache-Control", "no-store");
+            return res;
+          }
+          if (password !== confirmPassword) {
+            const res = await deps.renderResetPasswordHtml({
+              handle: preview.handle,
+              token: params.token,
+              error: "Passwords do not match.",
+            });
+            res.headers.set("Cache-Control", "no-store");
+            return res;
+          }
+
+          try {
+            const completed = await deps.authAdminOrb.completePasswordReset({
+              token: params.token,
+              password,
+            });
+            if (!completed) {
+              const res = await deps.renderResetPasswordHtml({
+                handle: null,
+                token: params.token,
+                invalid: true,
+              });
+              res.headers.set("Cache-Control", "no-store");
+              return res;
+            }
+
+            let nextSession: PdsSession;
+            if (deps.isDevLocalPds()) {
+              nextSession = await deps.createDevSession(
+                completed.handle,
+                password,
+              );
+            } else {
+              const pdsUrl = deps.getPdsUrl();
+              if (!pdsUrl) {
+                throw new UserFacingAuthError("Sign-in is not configured.");
+              }
+              const client = new AtprotoPdsClient({ pdsUrl });
+              nextSession = await client.createSession(
+                completed.handle,
+                password,
+              );
+            }
+            return await finishSignIn(
+              nextSession,
+              url,
+              deps.getDefaultAfterLoginUrl(url),
+            );
+          } catch (err) {
+            warnCurrentLog("auth.reset_password_failed", err);
+            const res = await deps.renderResetPasswordHtml({
+              handle: preview.handle,
+              token: params.token,
+              error: toSafeAuthErrorMessage(
+                err,
+                "Could not update password. Please try again.",
+              ),
+            });
+            res.headers.set("Cache-Control", "no-store");
+            return res;
           }
         },
       },

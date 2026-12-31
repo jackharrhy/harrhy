@@ -217,9 +217,59 @@ def errorIssueMachine : MachineSpec :=
       , { fromState := "ignored", event := "error_seen_after_grace", toState := "ignored" }
       ] }
 
+/-- Sluggers season lifecycle (`pre-season` -> `drafting` -> `playing` -> `finished`). -/
+def sluggersSeasonMachine : MachineSpec :=
+  { name := "Sluggers Season Lifecycle"
+    tsPrefix := "SluggersSeason"
+    ownerOrb := "do:SluggersOrbObject"
+    governsTable := "sluggers_seasons"
+    initialState := "pre-season"
+    states := ["pre-season", "drafting", "playing", "finished"]
+    events := ["start_draft", "pause_to_preseason", "start_playing", "finish_season", "reopen_playing"]
+    transitions :=
+      [ { fromState := "pre-season", event := "start_draft", toState := "drafting" }
+      , { fromState := "drafting", event := "pause_to_preseason", toState := "pre-season" }
+      , { fromState := "drafting", event := "start_playing", toState := "playing" }
+      , { fromState := "pre-season", event := "start_playing", toState := "playing" }
+      , { fromState := "playing", event := "finish_season", toState := "finished" }
+      , { fromState := "finished", event := "reopen_playing", toState := "playing" }
+      ] }
+
+/-- Sluggers match lifecycle (`upcoming` -> `live` -> `finished`, with Commissioner reopen/revert). -/
+def sluggersMatchMachine : MachineSpec :=
+  { name := "Sluggers Match Lifecycle"
+    tsPrefix := "SluggersMatch"
+    ownerOrb := "do:SluggersOrbObject"
+    governsTable := "sluggers_matches"
+    initialState := "upcoming"
+    states := ["upcoming", "live", "finished"]
+    events := ["start_match", "revert_upcoming", "finish_match", "reopen_live"]
+    transitions :=
+      [ { fromState := "upcoming", event := "start_match", toState := "live" }
+      , { fromState := "live", event := "revert_upcoming", toState := "upcoming" }
+      , { fromState := "live", event := "finish_match", toState := "finished" }
+      , { fromState := "finished", event := "reopen_live", toState := "live" }
+      ] }
+
+/-- Sluggers trade proposal lifecycle (`pending` -> `accepted` | `denied` | `cancelled`). -/
+def sluggersTradeMachine : MachineSpec :=
+  { name := "Sluggers Trade Proposal Lifecycle"
+    tsPrefix := "SluggersTrade"
+    ownerOrb := "do:SluggersOrbObject"
+    governsTable := "sluggers_trades"
+    initialState := "pending"
+    states := ["pending", "accepted", "denied", "cancelled"]
+    events := ["accept", "deny", "cancel"]
+    transitions :=
+      [ { fromState := "pending", event := "accept", toState := "accepted" }
+      , { fromState := "pending", event := "deny", toState := "denied" }
+      , { fromState := "pending", event := "cancel", toState := "cancelled" }
+      ] }
+
 def allMachines : List MachineSpec :=
   [ harbourJobMachine, teacmsPageMachine, telemetryGearMachine
   , plowSourceHealthMachine, plowSubscriberMachine, plowCampaignMachine
-  , cameraMachine, errorIssueMachine ]
+  , cameraMachine, errorIssueMachine
+  , sluggersSeasonMachine, sluggersMatchMachine, sluggersTradeMachine ]
 
 end HarrhyFormal.Data.Machines

@@ -102,7 +102,7 @@ export function TelemetryFirewallView(
           {tally.ok ? (
             <>
               <Badge>
-                feeds: {tally.modes.feeds} · tripwire: {tally.modes.tripwire}
+                feeds: {tally.modes.feeds} - tripwire: {tally.modes.tripwire}
               </Badge>
               {tally.feeds.map((f) => (
                 <Badge key={f.id}>
@@ -189,7 +189,7 @@ export function TelemetryFirewallView(
             <Stack mix={css({ gap: "0.55rem" })}>
               <Inline mix={css({ justifyContent: "space-between" })}>
                 <strong>Top Networks / ASNs</strong>
-                <span mix={kpiSubStyles}>bans · blocked hits</span>
+                <span mix={kpiSubStyles}>bans - blocked hits</span>
               </Inline>
               {tally.byNetwork.length === 0 ? (
                 <span mix={kpiSubStyles}>No active bans yet.</span>
@@ -222,7 +222,7 @@ export function TelemetryFirewallView(
                           <span mix={css({ whiteSpace: "nowrap" })}>
                             <strong>{n.bans}</strong>{" "}
                             <span mix={css({ color: tokens.muted })}>
-                              · {n.hits.toLocaleString()}
+                              - {n.hits.toLocaleString()}
                             </span>
                           </span>
                         </Inline>
@@ -243,7 +243,7 @@ export function TelemetryFirewallView(
             <Stack mix={css({ gap: "0.55rem" })}>
               <Inline mix={css({ justifyContent: "space-between" })}>
                 <strong>Top Countries</strong>
-                <span mix={kpiSubStyles}>bans · blocked hits</span>
+                <span mix={kpiSubStyles}>bans - blocked hits</span>
               </Inline>
               {tally.byCountry.length === 0 ? (
                 <span mix={kpiSubStyles}>No active bans yet.</span>
@@ -270,7 +270,7 @@ export function TelemetryFirewallView(
                           <span mix={css({ whiteSpace: "nowrap" })}>
                             <strong>{c.bans}</strong>{" "}
                             <span mix={css({ color: tokens.muted })}>
-                              · {c.hits.toLocaleString()}
+                              - {c.hits.toLocaleString()}
                             </span>
                           </span>
                         </Inline>
@@ -320,7 +320,7 @@ export function TelemetryFirewallView(
                         <span mix={css({ whiteSpace: "nowrap" })}>
                           <strong>{p.bans}</strong>{" "}
                           <span mix={css({ color: tokens.muted })}>
-                            · {p.hits.toLocaleString()}
+                            - {p.hits.toLocaleString()}
                           </span>
                         </span>
                       </Inline>
@@ -352,7 +352,7 @@ export function TelemetryFirewallView(
                         <span>
                           <strong>{r.bans}</strong>{" "}
                           <span mix={css({ color: tokens.muted })}>
-                            · {r.hits.toLocaleString()} hits
+                            - {r.hits.toLocaleString()} hits
                           </span>
                         </span>
                       </Inline>
@@ -403,7 +403,7 @@ export function TelemetryFirewallView(
                           {b.country ? (
                             <>
                               {countryFlag(b.country)} {b.country}
-                              {b.city ? ` · ${b.city}` : ""}
+                              {b.city ? ` - ${b.city}` : ""}
                             </>
                           ) : (
                             <span mix={css({ color: tokens.muted })}>—</span>

@@ -287,7 +287,7 @@ export function TeaCmsAssetGallery(handle: Handle<TeaCmsAssetGalleryProps>) {
                   })}
                 >
                   {asset
-                    ? `${asset.kind.toUpperCase()} · ${asset.sizeLabel} · ${asset.source}`
+                    ? `${asset.kind.toUpperCase()} - ${asset.sizeLabel} - ${asset.source}`
                     : ""}
                 </div>
               </div>

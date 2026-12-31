@@ -255,7 +255,7 @@ export function ReplaySidebar(handle: Handle<ReplaySidebarProps>) {
                       type="button"
                       mix={on("click", () => p.onSelectVisit(v))}
                     >
-                      {`${NL_TIME.format(v.start)} · ${formatDuration(Math.max(60_000, v.end - v.start))}`}
+                      {`${NL_TIME.format(v.start)} - ${formatDuration(Math.max(60_000, v.end - v.start))}`}
                       <small>
                         {v.vehicles.slice(0, 4).join(", ") +
                           (v.vehicles.length > 4

@@ -1612,3 +1612,99 @@ test("HubOrbsRpcTarget runs types() and Psychoscript eval() with read-only defau
   assert.equal(allowed.stats.orbCalls, 2);
   assert.equal(allowed.stats.writeEnabled, true);
 });
+
+test("HubOrbsRpcTarget SQL & bucket endpoints enforce operator auth, AuthStore exclusion, and eval write gating", async () => {
+  const { env } = await createOrbsSecurityHarness();
+  const hub = createHubContext(env);
+  const operatorToken = await sealSession(OPERATOR_SESSION, SESSION_SECRET);
+  const nonOperatorToken = await sealSession(ATTACKER_SESSION, SESSION_SECRET);
+  const rpc = new HubOrbsRpcTarget(hub, {
+    did: OPERATOR_DID,
+    handle: "jack.harrhy.xyz",
+    channel: "cli",
+  });
+
+  // AuthStoreOrbObject is permanently excluded from SQL inspect (read & write)
+  await assert.rejects(
+    () =>
+      rpc.inspect("do:AuthStoreOrbObject", "auth", {
+        kind: "sql",
+        sql: "SELECT 1",
+      }),
+    /secret store/i,
+  );
+  await assert.rejects(
+    () =>
+      rpc.inspect("do:AuthStoreOrbObject", "auth", {
+        kind: "sql",
+        sql: "DELETE FROM users",
+        allowWrite: true,
+      }),
+    /secret store/i,
+  );
+
+  // Read-only SQL works on regular Orbs; CTE write bypass is rejected
+  const sqlOk = (await rpc.inspect("lists", "lists", {
+    kind: "sql",
+    sql: "SELECT name FROM sqlite_master WHERE type = 'table'",
+  })) as { columns: string[]; rows: unknown[][] };
+  assert.deepEqual(sqlOk.columns, ["name"]);
+  assert.ok(sqlOk.rows.length > 0);
+
+  await assert.rejects(
+    () =>
+      rpc.inspect("lists", "lists", {
+        kind: "sql",
+        sql: "WITH t AS (SELECT 1) DELETE FROM sqlite_master",
+      }),
+    /not allowed in read-only mode/i,
+  );
+
+  // Binary bucket stream route enforces Bearer-only operator auth
+  for (const [label, headers, expectedStatus] of [
+    ["unauthenticated", {}, 401],
+    [
+      "cookie-only operator",
+      { Cookie: `__Host-harrhy_session=${encodeURIComponent(operatorToken)}` },
+      401,
+    ],
+    [
+      "non-operator Bearer",
+      { Authorization: `Bearer ${nonOperatorToken}` },
+      403,
+    ],
+  ] as const) {
+    for (const method of ["GET", "PUT"] as const) {
+      const url = new URL(
+        "https://auth.harrhy.xyz/api/orbs/buckets/harrhy-fourm/object?key=harrhy/a.png",
+      );
+      const res = await handleOrbsApi(
+        new Request(url, {
+          method,
+          headers,
+          ...(method === "PUT" ? { body: "abc" } : {}),
+        }),
+        url,
+        hub,
+      );
+      assert.equal(
+        res.status,
+        expectedStatus,
+        `Expected ${expectedStatus} on ${method} bucket object with ${label}, got ${res.status}`,
+      );
+    }
+  }
+
+  // Eval exposes buckets.list() read-only and blocks buckets.delete() without allowWrite
+  const evalRead = await rpc.eval(`
+    const list = await buckets.list();
+    return list.length;
+  `);
+  assert.equal(evalRead.ok, true, JSON.stringify(evalRead.error));
+  assert.ok((evalRead.value as number) > 0);
+
+  const evalBlocked = await rpc.eval(`
+    return await buckets.delete("harrhy-fourm", ["harrhy/a.png"]);
+  `);
+  assert.equal(evalBlocked.ok, false);
+});

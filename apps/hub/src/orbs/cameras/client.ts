@@ -383,7 +383,7 @@ export function parseNtvFeed(data: unknown): CameraRecord[] {
       {
         cameraId: `ntv:${place.slug}`,
         provider: "ntv" as const,
-        name: `NTV · ${title}`,
+        name: `NTV - ${title}`,
         roadway: null,
         viewNote: place.approximate ? "Location approximate" : null,
         lng: place.lng,

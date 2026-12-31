@@ -119,7 +119,7 @@ function EventsTable(handle: Handle<EventsTableProps>) {
           </thead>
           <tbody id="telemetry-stream-body">
             {events.map((ev) => {
-              const title = `${ev.service} · ${ev.operation}`;
+              const title = `${ev.service} - ${ev.operation}`;
               return (
                 <tr
                   key={ev.id}
@@ -180,7 +180,7 @@ function EventsTable(handle: Handle<EventsTableProps>) {
                   <td mix={nowrapStyles}>
                     {[ev.site_id, ev.geo_colo, ev.geo_country]
                       .filter(Boolean)
-                      .join(" · ") || "-"}
+                      .join(", ") || "-"}
                   </td>
                   <td mix={nowrapStyles}>
                     {ev.trace_id ? (

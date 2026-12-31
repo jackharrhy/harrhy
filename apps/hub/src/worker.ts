@@ -43,7 +43,9 @@ export default {
     const hostTarget = resolveHostTarget(publicUrl);
     if (isOrbsApiPath(publicUrl.pathname) && hostTarget.app === "auth") {
       // Untraced on purpose: see routers/orbs-api.ts.
-      return handleOrbsApi(request, publicUrl, createHubContext(env));
+      return handleOrbsApi(request, publicUrl, createHubContext(env), (p) =>
+        ctx.waitUntil(p),
+      );
     }
     return runHubRequestLog(
       request,

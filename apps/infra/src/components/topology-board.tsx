@@ -324,8 +324,8 @@ export function TelemetryTopologyBoard(
     const subtitle =
       props.subtitle ??
       (props.mode === "system"
-        ? `${topo.nodes.length} nodes from the model · ${activeCount} active in this window · click an Orb to open it`
-        : "OTLP span graph · drag nodes to move, scroll to zoom");
+        ? `${topo.nodes.length} nodes from the model - ${activeCount} active in this window - click an Orb to open it`
+        : "OTLP span graph - drag nodes to move, scroll to zoom");
 
     return (
       <section
@@ -548,7 +548,7 @@ export function TelemetryTopologyBoard(
           </div>
 
           <div mix={topoHintStyles}>
-            Drag canvas to pan · Scroll / pinch to zoom · Drag any node ·
+            Drag canvas to pan - Scroll / pinch to zoom - Drag any node -
             Double-click to fit
           </div>
         </div>

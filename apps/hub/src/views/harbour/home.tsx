@@ -335,7 +335,7 @@ export function HarbourHomePage(handle: Handle<HarbourHomeProps>) {
                             </h3>
                             <span style="font-size:0.875rem;color:var(--hui-muted)">
                               {job.entity_name}
-                              {job.department ? ` · ${job.department}` : ""}
+                              {job.department ? ` - ${job.department}` : ""}
                             </span>
                           </div>
                         </div>

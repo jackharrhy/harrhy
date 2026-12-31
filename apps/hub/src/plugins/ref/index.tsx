@@ -447,6 +447,34 @@ async function handleFormMutation(
     return Response.redirect(baseUrl, 303);
   }
 
+  if (intent === "uploadOverview") {
+    const file = form.get("file");
+    const boardId = String(form.get("boardId") ?? "").trim();
+    if (!(file instanceof File) || !boardId || !/^[A-Za-z0-9_-]{1,64}$/.test(boardId)) {
+      return Response.json(
+        { ok: false, error: "file and valid boardId are required" },
+        { status: 400 },
+      );
+    }
+    if (!ctx.uploadSiteAsset) {
+      return Response.json(
+        { ok: false, error: "Site media upload is not configured" },
+        { status: 500 },
+      );
+    }
+    const overviewFile = new File([file], "overview.webp", {
+      type: "image/webp",
+    });
+    const uploaded = await ctx.uploadSiteAsset(overviewFile, `ref/${boardId}`);
+    if (!uploaded.ok || !uploaded.asset) {
+      return Response.json(
+        { ok: false, error: uploaded.error ?? "Overview upload failed" },
+        { status: uploaded.status },
+      );
+    }
+    return Response.json({ ok: true, url: uploaded.asset.url });
+  }
+
   if (intent === "uploadImage") {
     const file = form.get("file");
     const boardId = String(form.get("boardId") ?? "").trim();

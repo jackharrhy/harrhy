@@ -14,7 +14,7 @@ import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { once } from "node:events";
 import assert from "node:assert/strict";
-import { chromium } from "playwright-core";
+import { chromium } from "playwright";
 import { DatabaseSync } from "node:sqlite";
 import { createNodeSqlStorage } from "@harrhy/orbit";
 import { createHubContext } from "../src/context.ts";

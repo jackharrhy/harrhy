@@ -3,6 +3,7 @@ import HarrhyFormal.Data.Harbour
 import HarrhyFormal.Data.Lists
 import HarrhyFormal.Data.TeaCMS
 import HarrhyFormal.Data.Plow
+import HarrhyFormal.Data.Sluggers
 
 /-!
 # Cedar-Style Differential Regression Testing (DRT) Scenario Definitions
@@ -202,8 +203,43 @@ def listsScenario : RebacScenario :=
           objType := "list", objId := "harbour-weekly", rel := "manage_subscribers", subjType := "did", subjId := "did:plc:mallory" }
       ] }
 
+def sluggersScenario : RebacScenario :=
+  { name := "sluggers_app_admin_commissioner_and_team_isolation"
+    modelName := "sluggers"
+    model := Sluggers.sluggersModel
+    tuples :=
+      [ { objType := "system", objId := "sluggers", rel := "operator", subjType := "did", subjId := "did:plc:jack" }
+      , { objType := "system", objId := "sluggers", rel := "app_admin", subjType := "did", subjId := "did:plc:michael" }
+      , { objType := "league", objId := "lil-slug-crew", rel := "system", subjType := "system", subjId := "sluggers" }
+      , { objType := "league", objId := "lil-slug-crew", rel := "commissioner", subjType := "did", subjId := "did:plc:commish" }
+      , { objType := "league", objId := "lil-slug-crew", rel := "manager", subjType := "did", subjId := "did:plc:alice" }
+      , { objType := "league", objId := "lil-slug-crew", rel := "manager", subjType := "did", subjId := "did:plc:bob" }
+      , { objType := "team", objId := "1", rel := "league", subjType := "league", subjId := "lil-slug-crew" }
+      , { objType := "team", objId := "2", rel := "league", subjType := "league", subjId := "lil-slug-crew" }
+      , { objType := "team", objId := "1", rel := "manager", subjType := "did", subjId := "did:plc:alice" }
+      , { objType := "team", objId := "2", rel := "manager", subjType := "did", subjId := "did:plc:bob" }
+      ]
+    queries :=
+      [ { label := "operator holds app_admin and league commissioner"
+          objType := "league", objId := "lil-slug-crew", rel := "commissioner", subjType := "did", subjId := "did:plc:jack" }
+      , { label := "delegated app_admin holds league commissioner and team edit_lineup"
+          objType := "team", objId := "1", rel := "edit_lineup", subjType := "did", subjId := "did:plc:michael" }
+      , { label := "adversarial: delegated app_admin CANNOT escalate to operator"
+          objType := "system", objId := "sluggers", rel := "operator", subjType := "did", subjId := "did:plc:michael" }
+      , { label := "league commissioner edits any team lineup in league"
+          objType := "team", objId := "2", rel := "edit_lineup", subjType := "did", subjId := "did:plc:commish" }
+      , { label := "adversarial: league commissioner CANNOT escalate to app_admin"
+          objType := "system", objId := "sluggers", rel := "app_admin", subjType := "did", subjId := "did:plc:commish" }
+      , { label := "team 1 manager edits team 1 lineup"
+          objType := "team", objId := "1", rel := "edit_lineup", subjType := "did", subjId := "did:plc:alice" }
+      , { label := "adversarial: team 1 manager CANNOT edit team 2 lineup"
+          objType := "team", objId := "2", rel := "edit_lineup", subjType := "did", subjId := "did:plc:alice" }
+      , { label := "adversarial: outsider CANNOT view private league"
+          objType := "league", objId := "lil-slug-crew", rel := "viewer", subjType := "did", subjId := "did:plc:mallory" }
+      ] }
+
 def allRebacScenarios : List RebacScenario :=
-  [harbourScenario, harbourCyclicParentScenario, teacmsScenario, plowScenario, listsScenario]
+  [harbourScenario, harbourCyclicParentScenario, teacmsScenario, plowScenario, listsScenario, sluggersScenario]
 
 def rowTransitionCases : List RowTransitionCase :=
   [ { label := "insert into authorized tenant scope"

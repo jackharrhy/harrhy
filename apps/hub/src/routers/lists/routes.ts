@@ -6,7 +6,6 @@ export const listsRoutes = route({
   logout: post("/logout"),
   manage: get("/manage"),
   manageAction: post("/manage/action"),
-  adminSyncNightmail: post("/api/admin/sync-nightmail"),
   confirm: get("/confirm"),
   unsubscribe: get("/unsubscribe"),
   unsubscribeAction: post("/unsubscribe"),

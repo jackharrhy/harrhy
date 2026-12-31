@@ -73,6 +73,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     tier: "storage",
   },
   {
+    id: "r2:sluggers_media",
+    label: "R2 Sluggers League Assets (Fonts & Portraits)",
+    tier: "storage",
+  },
+  {
     id: "atproto:pds",
     label: "ATProto PDS & Spaces (DIDs + Public/Private Records)",
     tier: "external",
@@ -290,6 +295,16 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
   {
     id: "do:AwsOrbObject",
     label: "AwsOrb (AWS Billing & Lambda Canary)",
+    tier: "orb",
+  },
+  {
+    id: "do:SluggersDirectoryOrbObject",
+    label: "SluggersDirectoryOrb (League Registry, Memberships & Invites)",
+    tier: "orb",
+  },
+  {
+    id: "do:SluggersOrbObject",
+    label: "SluggersOrb (Per-League Baseball Scorebook & Archive)",
     tier: "orb",
   },
 ];
@@ -668,6 +683,18 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     from: "hub",
   },
   {
+    to: "do:SluggersDirectoryOrbObject",
+    protocol: "do_rpc",
+    label: "League directory, memberships & invite codes",
+    from: "hub",
+  },
+  {
+    to: "do:SluggersOrbObject",
+    protocol: "do_rpc",
+    label: "Per-league Sluggers archive, rosters, box scores & chemistry",
+    from: "hub",
+  },
+  {
     to: "ext:aws",
     protocol: "http",
     label: "Keyless OIDC STS, CloudWatch Billing & canary polling",
@@ -696,6 +723,18 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     protocol: "s3",
     label: "VersityGW on terrabud over Tailscale (cached on VPS)",
     from: "r2:artbin_media",
+  },
+  {
+    to: "r2:sluggers_media",
+    protocol: "r2",
+    label: "Sluggers fonts, Mii portraits & team logos",
+    from: "hub",
+  },
+  {
+    to: "host:newport",
+    protocol: "s3",
+    label: "VersityGW on terrabud over Tailscale (cached on VPS)",
+    from: "r2:sluggers_media",
   },
   {
     to: "r2:fourm_media",

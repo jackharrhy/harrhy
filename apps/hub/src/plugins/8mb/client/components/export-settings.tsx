@@ -155,8 +155,8 @@ export function ExportSettings(handle: Handle<ExportSettingsProps>) {
           >
             Format
             <select id="format" name="format" value={format}>
-              <option value="mp4">MP4 · H.264</option>
-              <option value="webm">WebM · VP9</option>
+              <option value="mp4">MP4 - H.264</option>
+              <option value="webm">WebM - VP9</option>
             </select>
           </label>
 

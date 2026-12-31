@@ -18,7 +18,6 @@ import type {
 import { createElement } from "remix/component";
 import { renderHtml } from "../../views/html.ts";
 import { ListsMessagePage } from "../../views/lists/index.ts";
-import { createApiActions } from "./api.ts";
 import { createManageActions } from "./manage.tsx";
 import { createPublicActions } from "./public.tsx";
 import { listsRoutes } from "./routes.ts";
@@ -135,15 +134,7 @@ export interface ListsAuthDeps {
   getAuthOrigin(url: URL): string;
 }
 
-export interface ListsRouterOptions {
-  adminPassword?: string;
-}
-
-export function createListsRouter(
-  client: ListsClient,
-  auth?: ListsAuthDeps,
-  options?: ListsRouterOptions,
-) {
+export function createListsRouter(client: ListsClient, auth?: ListsAuthDeps) {
   const router = createRouter({
     defaultHandler: () =>
       renderHtml(
@@ -158,7 +149,6 @@ export function createListsRouter(
   router.map(listsRoutes, {
     actions: {
       ...createManageActions(client, auth),
-      ...createApiActions(client, options),
       ...createPublicActions(client, auth),
     },
   });
@@ -171,17 +161,11 @@ export function handleListsRequest(
   env: HubEnv,
   getSession?: (req: Request) => Promise<PdsSession | null>,
 ): Promise<Response> {
-  return createListsRouter(
-    getListsOrbStub(env),
-    {
-      getSession:
-        getSession ??
-        ((req) => readSessionFromRequest(req, getSessionSecret(env))),
-      getSessionSecret: () => getSessionSecret(env),
-      getAuthOrigin: (url) => buildSubdomainOrigin(url, env, "auth"),
-    },
-    {
-      adminPassword: env.ORBIT_PDS_ADMIN_PASSWORD,
-    },
-  ).fetch(request);
+  return createListsRouter(getListsOrbStub(env), {
+    getSession:
+      getSession ??
+      ((req) => readSessionFromRequest(req, getSessionSecret(env))),
+    getSessionSecret: () => getSessionSecret(env),
+    getAuthOrigin: (url) => buildSubdomainOrigin(url, env, "auth"),
+  }).fetch(request);
 }

@@ -176,7 +176,7 @@ function renderPerfBreakdown(p: ClientPerfGroup) {
           })}
         >
           Slowest: {p.slowestProfile.label} (
-          {p.slowestProfile.avgFps.toFixed(1)} fps · p95{" "}
+          {p.slowestProfile.avgFps.toFixed(1)} fps - p95{" "}
           {p.slowestProfile.p95FrameMs.toFixed(1)}ms)
         </div>
       ) : null}
@@ -206,11 +206,11 @@ function renderPerfBreakdown(p: ClientPerfGroup) {
                   borderRadius: "3px",
                 })}
               >
-                <span>{[item.gpu, item.browser, item.device].join(" · ")}</span>
+                <span>{[item.gpu, item.browser, item.device].join(", ")}</span>
                 <span mix={css({ whiteSpace: "nowrap" })}>
-                  {item.samples}× · {item.avgFps.toFixed(1)} fps · p95{" "}
+                  {item.samples}× - {item.avgFps.toFixed(1)} fps - p95{" "}
                   {item.p95FrameMs.toFixed(1)}ms
-                  {item.slowSessions > 0 ? ` · ${item.slowSessions} slow` : ""}
+                  {item.slowSessions > 0 ? ` - ${item.slowSessions} slow` : ""}
                 </span>
               </div>
             ))}
@@ -256,7 +256,7 @@ export function TelemetryClientHealthView(
                 {s === "all" ? "All Sites" : s}
               </a>
             ))}
-            <Badge>Client errors · WebGL / WebGPU / MapLibre</Badge>
+            <Badge>Client errors - WebGL / WebGPU / MapLibre</Badge>
           </div>
 
           <div mix={pillRowStyles}>
@@ -295,14 +295,14 @@ export function TelemetryClientHealthView(
             <span mix={kpiValueStyles}>
               {summary.totals.uniqueErrorGroups.toLocaleString()}
             </span>
-            <span mix={kpiSubStyles}>host · type · message · route</span>
+            <span mix={kpiSubStyles}>host - type - message - route</span>
           </div>
           <div mix={kpiCardStyles}>
             <span mix={kpiLabelStyles}>Render Perf Samples</span>
             <span mix={kpiValueStyles}>
               {summary.totals.perfSamples.toLocaleString()}
             </span>
-            <span mix={kpiSubStyles}>WebGL · WebGPU · MapLibre</span>
+            <span mix={kpiSubStyles}>WebGL - WebGPU - MapLibre</span>
           </div>
           <div mix={kpiCardStyles}>
             <span mix={kpiLabelStyles}>Slow Render Sessions (&lt; 30 fps)</span>
@@ -530,7 +530,7 @@ export function TelemetryClientHealthView(
                               {p.host || p.siteId || "—"}
                               {p.latestTraceId ? (
                                 <>
-                                  {" · "}
+                                  {" - "}
                                   <a
                                     href={`/traces/${encodeURIComponent(p.latestTraceId)}`}
                                   >

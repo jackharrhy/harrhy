@@ -118,7 +118,7 @@ export function createVehiclesController(
     );
     const parked = visible.filter((f) => f.properties?.depot).length;
     store.setStatusText(
-      `${visible.length - parked} on the road${parked ? ` · ${parked} parked` : ""}${connected ? " · live" : ""}`,
+      `${visible.length - parked} on the road${parked ? ` - ${parked} parked` : ""}${connected ? " - live" : ""}`,
     );
   }
 
@@ -211,7 +211,7 @@ export function createVehiclesController(
       `updated ${relativeTime(Number(p.observed_at))}`,
     ]
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
     vehiclePopup = overlays.popup(
       {
         className: "plow-vehicle-tag",

@@ -162,7 +162,7 @@ export function TelemetryTracesIndexView(
                         >
                           {[g.root.site_id, g.root.http_route]
                             .filter(Boolean)
-                            .join(" · ") || "-"}
+                            .join(", ") || "-"}
                         </td>
                         <td mix={css({ whiteSpace: "nowrap" })}>
                           <Badge>{`${g.spanCount}`}</Badge>

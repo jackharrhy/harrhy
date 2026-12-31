@@ -102,6 +102,102 @@ export const TEACMS_REBAC_MODEL: RebacModel = {
   },
 };
 
+export const SLUGGERS_REBAC_MODEL: RebacModel = {
+  team: {
+    manager: {
+      kind: "direct",
+    },
+    league: {
+      kind: "direct",
+    },
+    edit_lineup: {
+      rules: [
+        {
+          relation: "manager",
+          kind: "computed",
+        },
+        {
+          tuplesetRelation: "league",
+          kind: "tupleToUserset",
+          computedRelation: "commissioner",
+        },
+      ],
+      kind: "union",
+    },
+  },
+  system: {
+    operator: {
+      kind: "direct",
+    },
+    create_league: {
+      rules: [
+        {
+          kind: "direct",
+        },
+        {
+          relation: "app_admin",
+          kind: "computed",
+        },
+      ],
+      kind: "union",
+    },
+    app_admin: {
+      rules: [
+        {
+          kind: "direct",
+        },
+        {
+          relation: "operator",
+          kind: "computed",
+        },
+      ],
+      kind: "union",
+    },
+  },
+  league: {
+    viewer: {
+      rules: [
+        {
+          kind: "direct",
+        },
+        {
+          relation: "manager",
+          kind: "computed",
+        },
+      ],
+      kind: "union",
+    },
+    system: {
+      kind: "direct",
+    },
+    manager: {
+      rules: [
+        {
+          kind: "direct",
+        },
+        {
+          relation: "commissioner",
+          kind: "computed",
+        },
+      ],
+      kind: "union",
+    },
+    commissioner: {
+      rules: [
+        {
+          kind: "direct",
+        },
+        {
+          tuplesetRelation: "system",
+          kind: "tupleToUserset",
+          computedRelation: "app_admin",
+        },
+      ],
+      kind: "union",
+    },
+  },
+};
+
 export const PLOW_REBAC_MODEL: RebacModel = {
   system: {
     superadmin: {

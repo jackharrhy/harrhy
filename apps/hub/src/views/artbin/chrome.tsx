@@ -810,7 +810,7 @@ export function FileGrid(handle: Handle<FileGridProps>) {
               ? `${file.width} × ${file.height}`
               : formatFileSize(file.size),
           ].filter(Boolean);
-          const meta = metaParts.join(" · ");
+          const meta = metaParts.join(", ");
           const tagFooter =
             file.tags.length > 0 ? (
               <div mix={cardTagRowStyle}>

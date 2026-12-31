@@ -1814,7 +1814,7 @@ test("Hardening: public job submit validation, honeypot, XSS sanitization, unpub
   );
   assert.equal(portalAsAlice.status, 200);
   const portalAsAliceHtml = await portalAsAlice.text();
-  assert.ok(portalAsAliceHtml.includes("Preview · Exit"));
+  assert.ok(portalAsAliceHtml.includes("Preview - Exit"));
   assert.ok(portalAsAliceHtml.includes("View as"));
   const visibleText = portalAsAliceHtml
     .replace(/<style[\s\S]*?<\/style>/g, " ")

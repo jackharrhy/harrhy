@@ -214,7 +214,7 @@ export function TelemetryWaterfallPane(
             );
             const inspectSpan = () => {
               store?.openInspector(
-                `${target} · ${span.operation}`,
+                `${target} - ${span.operation}`,
                 span.trace_id,
                 span.raw_json,
               );

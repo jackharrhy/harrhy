@@ -122,7 +122,7 @@ export function CodeDiff(handle: Handle<CodeDiffProps>) {
       <figure mix={figureStyles}>
         <figcaption mix={captionStyles}>
           <span>{label}</span>
-          <span mix={metadataStyles}>Unified diff · − removed · + added</span>
+          <span mix={metadataStyles}>Unified diff - − removed - + added</span>
         </figcaption>
         <pre
           role="region"

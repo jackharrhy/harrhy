@@ -2542,7 +2542,7 @@ export function createTelemetryStore<TPrincipal = unknown>(
               worst.device !== "Unknown OS" ? worst.device : "",
             ]
               .filter(Boolean)
-              .join(" · ") || "Unknown";
+              .join(", ") || "Unknown";
           slowestProfile = {
             label,
             avgFps: worst.avgFps,

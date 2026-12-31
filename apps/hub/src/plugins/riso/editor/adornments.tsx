@@ -392,7 +392,7 @@ export function RisoInteractiveLayers(
               alt=""
               class="riso-placed-adornment-img"
               draggable={false}
-              title="Click to rotate or delete · drag to move"
+              title="Click to rotate or delete - drag to move"
               data-adorn-selected={isSelected ? "true" : undefined}
               style={layer.style}
               mix={makeLayerMixins<HTMLImageElement>(spec)}
@@ -421,7 +421,7 @@ export function RisoInteractiveLayers(
                 alt=""
                 class="riso-placed-sticker riso-placed-tape-png"
                 draggable={false}
-                title="Click to rotate or delete · drag to move"
+                title="Click to rotate or delete - drag to move"
                 data-adorn-selected={isSelected ? "true" : undefined}
                 style={stickerStyle}
                 mix={makeLayerMixins<HTMLImageElement>(spec)}
@@ -440,7 +440,7 @@ export function RisoInteractiveLayers(
               key={st.id}
               class={`riso-placed-sticker ${meta.cls}`}
               draggable={false}
-              title="Click to rotate or delete · drag to move"
+              title="Click to rotate or delete - drag to move"
               data-adorn-selected={isSelected ? "true" : undefined}
               style={stickerStyle}
               mix={makeLayerMixins<HTMLSpanElement>(spec)}
@@ -483,7 +483,7 @@ export function RisoInteractiveLayers(
             <button
               type="button"
               class="riso-adorn-rotate"
-              title="Drag to rotate · double-click to reset"
+              title="Drag to rotate - double-click to reset"
               aria-label="Drag to rotate adornment"
               data-dragging={gizmoRotating ? "true" : "false"}
               mix={[

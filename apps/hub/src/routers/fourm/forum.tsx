@@ -68,7 +68,7 @@ export function createForumActions(
       ]);
       if (wantsJSON(request)) return Response.json(forumJSON(data));
       return renderDoc(
-        "forum · 4orm",
+        "forum - 4orm",
         viewer,
         <Forum
           threads={data.threads}
@@ -90,7 +90,7 @@ export function createForumActions(
         session.did,
       );
       return renderDoc(
-        "new thread · 4orm",
+        "new thread - 4orm",
         viewer,
         <ForumEditor media={snap.media} />,
       );
@@ -163,7 +163,7 @@ export function createForumActions(
         watching: data.watching,
         media,
       });
-      return renderDoc(`${data.thread.title} · 4orm`, viewer, undefined, html);
+      return renderDoc(`${data.thread.title} - 4orm`, viewer, undefined, html);
     },
 
     async replyThread({ request, url, params }) {
@@ -248,7 +248,7 @@ export function createForumActions(
         session.did,
       );
       return renderDoc(
-        `edit thread · 4orm`,
+        `edit thread - 4orm`,
         viewer,
         <ThreadEditor thread={thread} />,
       );
@@ -288,7 +288,7 @@ export function createForumActions(
         callOrb("settingsSnapshot", [session.did], session.did),
       ]);
       return renderDoc(
-        "edit post · 4orm",
+        "edit post - 4orm",
         viewer,
         <ForumEditor media={snap.media} post={post} />,
       );

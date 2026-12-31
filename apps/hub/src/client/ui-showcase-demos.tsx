@@ -717,7 +717,7 @@ export const ComboboxDemoIsland = clientEntry(
         </Field>
 
         <span mix={feedbackMetaStyles}>
-          entity={entity || "(none)"} · tags=[{tags.join(", ")}]
+          entity={entity || "(none)"} - tags=[{tags.join(", ")}]
         </span>
       </div>
     );
@@ -736,19 +736,19 @@ const BASEBALL_SIZE_PRESETS: ReadonlyArray<{
     id: "small",
     label: "Small",
     maxWidth: "19rem",
-    note: "19rem · medallions + roster key",
+    note: "19rem - medallions + roster key",
   },
   {
     id: "medium",
     label: "Medium",
     maxWidth: "29rem",
-    note: "29rem · positions + names",
+    note: "29rem - positions + names",
   },
   {
     id: "large",
     label: "Large",
     maxWidth: "40rem",
-    note: "40rem · full pills + stats",
+    note: "40rem - full pills + stats",
   },
 ];
 
@@ -860,7 +860,7 @@ export const BaseballFieldDemoIsland = clientEntry(
           </div>
           <span mix={feedbackMetaStyles}>
             {selected
-              ? `Selected: ${selected.position} · ${selected.name}${selected.detail ? ` (${selected.detail})` : ""} — click any player on the diamond`
+              ? `Selected: ${selected.position} - ${selected.name}${selected.detail ? ` (${selected.detail})` : ""} — click any player on the diamond`
               : "Click any player on the diamond to inspect"}
           </span>
         </div>

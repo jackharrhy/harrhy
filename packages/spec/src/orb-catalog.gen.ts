@@ -5878,6 +5878,11 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
             pk: false,
           },
           {
+            name: "ext",
+            type: "text",
+            pk: false,
+          },
+          {
             name: "mime_type",
             type: "text",
             pk: false,
@@ -6140,6 +6145,1351 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
       },
     ],
   },
+  {
+    nodeId: "do:SluggersDirectoryOrbObject",
+    label: "SluggersDirectoryOrb (League Registry, Memberships & Invites)",
+    className: "SluggersDirectoryOrbObject",
+    binding: "SLUGGERS_DIRECTORY_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "directory",
+      kind: "singleton",
+    },
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "sluggers_directory",
+    pluginId: null,
+    callable: true,
+    cliCommand: "sluggers-dir",
+    cliAliases: [],
+    doc: "Registry of Sluggers leagues, per-user league memberships, and league-scoped invite codes.",
+    schedule: "none",
+    tables: [
+      {
+        name: "sluggers_leagues",
+        columns: [
+          {
+            name: "slug",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "description",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "visibility",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "emoji",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "theme",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "latest_season_number",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "latest_season_state",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "latest_season_started_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "latest_season_ended_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "owner_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "teams_count",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "matches_count",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_memberships",
+        columns: [
+          {
+            name: "did",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "league_slug",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "role",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "handle",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "joined_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_invites",
+        columns: [
+          {
+            name: "code",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "league_slug",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "role",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_by_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "expires_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "claimed_by_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "claimed_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "orbit_tuples",
+        columns: [
+          {
+            name: "object_type",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "object_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "relation",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_type",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_relation",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "created_by",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "orbit_audit_log",
+        columns: [
+          {
+            name: "audit_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "actor_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "action",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "entity_kind",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "entity_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "scope_type",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "scope_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "reason",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "before_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "after_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [],
+  },
+  {
+    nodeId: "do:SluggersOrbObject",
+    label: "SluggersOrb (Per-League Baseball Scorebook & Archive)",
+    className: "SluggersOrbObject",
+    binding: "SLUGGERS_ORBS",
+    worker: "hub",
+    instancing: {
+      prefix: "league:",
+      param: "leagueSlug",
+      kind: "keyed",
+    },
+    sqliteScope: "per-league DO SQLite",
+    telemetryId: "sluggers",
+    pluginId: null,
+    callable: true,
+    cliCommand: "sluggers",
+    cliAliases: [],
+    doc: "Multi-tenant per-league Mario Super Sluggers archive, custom Mii/character stat catalog, frozen match lineups & box scores, chemistry, trades, and draft history.",
+    schedule: "none",
+    tables: [
+      {
+        name: "sluggers_league_meta",
+        columns: [
+          {
+            name: "slug",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "visibility",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "emoji",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "theme",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "imported_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_users",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "role",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "did",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_seasons",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "state",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "started_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "ended_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "current_drafting_user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "draft_timer_started_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "draft_timer_paused_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "draft_timer_duration",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_users_seasons",
+        columns: [
+          {
+            name: "user_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "season_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "drafting_turn",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_conferences",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "color",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_teams",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "color",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "abbreviation",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "captain_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "conference_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "final_rank",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "looking_for",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "willing_to_trade",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_stats",
+        columns: [
+          {
+            name: "character",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "character_class",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "captain",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "throwing_arm",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "batting_stance",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "ability",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "weight",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "hitting_trajectory",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "slap_hit_contact_size",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "charge_hit_contact_size",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "slap_hit_power",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "charge_hit_power",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "bunting",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "speed",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "throwing_speed",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "fielding",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "curveball_speed",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "fastball_speed",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "curve",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "stamina",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "pitching_css",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "batting_css",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "fielding_css",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "speed_css",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_chemistry",
+        columns: [
+          {
+            name: "character1",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "character2",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "relationship",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_players",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "team_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "stats_character",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "sort_position",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "image_url",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_team_lineup",
+        columns: [
+          {
+            name: "player_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "fielding_position",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "batting_order",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "is_starred",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_match_days",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "date",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "order_in_season",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_match_locations",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_matches",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "match_day_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "order_in_day",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "stage",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "label",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "team_a_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "team_b_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "location_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "state",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "scheduled_date",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "team_a_score",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "team_b_score",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "video_url",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_match_batting_orders",
+        columns: [
+          {
+            name: "match_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "team_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "player_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "batting_order",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "fielding_position",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "is_starred",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_match_player_stats",
+        columns: [
+          {
+            name: "match_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "player_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "team_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "plate_appearances",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "hits",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "home_runs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "outs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "rbi",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "innings_pitched_whole",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "innings_pitched_partial",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "strikeouts",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "earned_runs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "putouts",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "assists",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "double_plays",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "triple_plays",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "errors",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_season_player_stats",
+        columns: [
+          {
+            name: "season_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "player_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "team_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "games_played",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "plate_appearances",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "runs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "hits",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "home_runs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "outs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "rbi",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "steals",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "innings_pitched_whole",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "innings_pitched_partial",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "games_pitched",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "strikeouts",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "walks",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "earned_runs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "putouts",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "assists",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "double_plays",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "triple_plays",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "buddy_jump_outs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "errors",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "hit_by_obstacles",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "mvps",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_events",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "event_type",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "actor_user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "payload_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_trades",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "week",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "from_user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "to_user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "status",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "note",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_trade_players",
+        columns: [
+          {
+            name: "trade_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "player_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "from_team_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "to_team_id",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_draft_pre_moves",
+        columns: [
+          {
+            name: "season_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "user_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "player_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "position",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "orbit_tuples",
+        columns: [
+          {
+            name: "object_type",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "object_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "relation",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_type",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_relation",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "created_by",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "orbit_audit_log",
+        columns: [
+          {
+            name: "audit_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "actor_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "action",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "entity_kind",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "entity_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "scope_type",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "scope_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "reason",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "before_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "after_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [],
+  },
 ];
 
 export type OrbNodeId =
@@ -6170,4 +7520,6 @@ export type OrbNodeId =
   | "do:ListsOrbObject"
   | "do:FireOrbObject"
   | "do:ArtbinOrbObject"
-  | "do:AwsOrbObject";
+  | "do:AwsOrbObject"
+  | "do:SluggersDirectoryOrbObject"
+  | "do:SluggersOrbObject";

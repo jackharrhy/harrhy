@@ -172,7 +172,7 @@ export function describeEntityAccessPolicy(
   if (policy.manageEvents) parts.push("Events");
   if (policy.manageAffiliations) parts.push("Affiliations");
   if (policy.manageTeam) parts.push("Team");
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 export const JOB_STATUS_LABELS: Record<HarbourJobState, string> = {
@@ -324,7 +324,7 @@ export function formatAuditTargetLabel(
     const [, entId = "", role = "", subject = ""] = roleMatch;
     const person = formatAccountLabel(subject, memberDirectory).primary;
     const roleLabel = role === "admin" ? "Admin" : "Moderator";
-    return `${resolveEntityName(entId)} · ${roleLabel} (${person})`;
+    return `${resolveEntityName(entId)} - ${roleLabel} (${person})`;
   }
 
   // Site-wide capability tuple: <cap>@entity:<entityId>#<role> or <cap>@<did>

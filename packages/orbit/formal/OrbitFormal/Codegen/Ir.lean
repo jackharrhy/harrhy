@@ -61,7 +61,8 @@ instance : ToJson TableRelSpec where
   toJson r := Json.mkObj
     [ ("fromTable", toJson r.fromTable), ("fromCol", toJson r.fromCol)
     , ("toTable", toJson r.toTable), ("toCol", toJson r.toCol), ("label", toJson r.label)
-    , ("cardinality", toJson r.cardinality), ("enforcedFk", toJson r.enforcedFk) ]
+    , ("cardinality", toJson r.cardinality), ("enforcedFk", toJson r.enforcedFk)
+    , ("onDelete", toJson r.onDelete) ]
 
 instance : ToJson DomainSchema where
   toJson s := Json.mkObj

@@ -539,7 +539,7 @@ function GardenDocument(
   return () => {
     const props = handle.props;
     const docTitle = props.title
-      ? `${props.title.replaceAll("/", " / ")} · Jack Harrhy`
+      ? `${props.title.replaceAll("/", " / ")} - Jack Harrhy`
       : "Jack Harrhy";
     return (
       <html lang="en">
@@ -644,7 +644,7 @@ export function GardenPage(
               name="viewport"
               content="width=device-width,initial-scale=1"
             />
-            <title>{`${displayName} · Jack Harrhy`}</title>
+            <title>{`${displayName} - Jack Harrhy`}</title>
             {note.subtitle && (
               <meta name="description" content={note.subtitle} />
             )}

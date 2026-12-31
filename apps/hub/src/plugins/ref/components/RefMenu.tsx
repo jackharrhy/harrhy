@@ -77,7 +77,7 @@ export function RefMenu(
               handle.update();
             })}
           >
-            ···
+            ...
           </button>
 
           {menuOpen ? (

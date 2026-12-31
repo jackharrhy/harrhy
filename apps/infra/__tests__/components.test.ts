@@ -54,8 +54,8 @@ test("TelemetryStudioStore coordinates sidebar, drawer, pane expand, inspector, 
   assert.equal(store.collapsePane(), false);
 
   // Event/Span inspector open & close
-  store.openInspector("hub · GET /", "trace-1234567890abcdef", '{"ok":true}');
-  assert.equal(store.inspector?.title, "hub · GET /");
+  store.openInspector("hub - GET /", "trace-1234567890abcdef", '{"ok":true}');
+  assert.equal(store.inspector?.title, "hub - GET /");
   assert.equal(store.closeInspector(), true);
   assert.equal(store.inspector, null);
 
@@ -137,7 +137,7 @@ test("TelemetryStudioStore coordinates sidebar, drawer, pane expand, inspector, 
 test("Remix 3 studio components render declarative inspector JSX, globe callouts, topology SVG/cards, waterfall, and policy gears", async () => {
   const store = new TelemetryStudioStore();
   store.openInspector(
-    "hub · hub.site.page",
+    "hub - hub.site.page",
     "abcdef0123456789abcdef0123456789",
     '{"route":"/about","xss":"<img src=x onerror=alert(1)>"}',
   );
@@ -204,8 +204,8 @@ test("Remix 3 studio components render declarative inspector JSX, globe callouts
     }),
   );
   assert.match(globeHtml, /id="telemetry-globe"/);
-  assert.match(globeHtml, /andrew · \/film-music · London → LHR/);
-  assert.match(globeHtml, /4 IPs · 1 places/);
+  assert.match(globeHtml, /andrew, \/film-music, London → LHR/);
+  assert.match(globeHtml, /4 IPs - 1 places/);
 
   // 3. Topology board renders tier headers, SVG edges, draggable node cards, and expanded toolbar state
   const topology = {
@@ -281,7 +281,7 @@ test("Remix 3 studio components render declarative inspector JSX, globe callouts
     }),
   );
   assert.match(topoHtml, /data-pane="topology" data-expanded="true"/);
-  assert.match(topoHtml, /3 nodes · 2 edges/);
+  assert.match(topoHtml, /3 nodes - 2 edges/);
   assert.match(topoHtml, /DURABLE ORBS/);
   assert.match(topoHtml, /data-edge="hub:jack=&gt;do:SiteOrbObject"/);
   assert.match(topoHtml, /data-topo-node="do:SiteOrbObject"/);
@@ -319,7 +319,7 @@ test("Remix 3 studio components render declarative inspector JSX, globe callouts
       store,
     }),
   );
-  assert.match(topBarHtml, /3·ECO/);
+  assert.match(topBarHtml, /3 ECO/);
   assert.match(topBarHtml, /64\.0 KB/);
 
   const sidebarHtml = await renderToString(
@@ -344,7 +344,7 @@ test("Remix 3 studio components render declarative inspector JSX, globe callouts
   );
   assert.match(sidebarHtml, /id="telemetry-simulate-btn"/);
   assert.match(sidebarHtml, /data-source-gear="hub"/);
-  assert.match(sidebarHtml, /3·ECO/);
+  assert.match(sidebarHtml, /3 ECO/);
 
   const events = parseOtlpLogsPayload([
     {

@@ -47,7 +47,7 @@ export const HUB_PROSE_COMPONENT_RENDERERS: Record<
   EightMb: createPluginCardNodeRenderer({
     title: "8mb Video Compressor",
     subtitle:
-      "Browser-local WebCodecs + FFmpeg WASM · Cross-Origin Isolated (COOP/COEP)",
+      "Browser-local WebCodecs + FFmpeg WASM - Cross-Origin Isolated (COOP/COEP)",
     fields: [
       {
         label: "Default target size (MB)",

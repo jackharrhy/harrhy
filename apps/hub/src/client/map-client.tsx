@@ -890,7 +890,7 @@ function CivicMapApp(handle: Handle<{ config: MapConfig }>) {
       upstreamName: def.upstreamName,
       upstreamUrl: def.upstreamUrl,
       snapshotNote: data
-        ? `${data.geojson.features.length} features on map${data.fetched_at ? ` · fetched ${data.fetched_at.slice(0, 19).replace("T", " ")}Z` : ""}`
+        ? `${data.geojson.features.length} features on map${data.fetched_at ? ` - fetched ${data.fetched_at.slice(0, 19).replace("T", " ")}Z` : ""}`
         : null,
       onInspect: () => {
         inspectLayer = def.id;
@@ -1656,7 +1656,7 @@ function CivicMapApp(handle: Handle<{ config: MapConfig }>) {
                                     {label}
                                   </button>
                                 ))}
-                                <span mix={[mapMutedStyles]}>·</span>
+                                <span mix={[mapMutedStyles]}>/</span>
                                 <a
                                   href="/api/map/events.ics"
                                   target="_blank"
@@ -1893,7 +1893,7 @@ function CivicMapApp(handle: Handle<{ config: MapConfig }>) {
                 <>
                   <p mix={[mapMutedStyles]}>
                     {inspected.geojson.features.length} features on map
-                    {inspected.credit ? ` · ${inspected.credit}` : ""}
+                    {inspected.credit ? ` - ${inspected.credit}` : ""}
                   </p>
                   {inspected.geojson.features.slice(0, 25).map((f) => {
                     const p = f.properties;

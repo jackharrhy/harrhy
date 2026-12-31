@@ -158,7 +158,8 @@ def tableSpecs : List TableSpec :=
 def relations : List TableRelSpec :=
   [ { fromTable := "entity_relations", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "subject" }
   , { fromTable := "entity_relations", fromCol := "related_entity_id", toTable := "entities", toCol := "entity_id", label := "related" }
-  , { fromTable := "jobs", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "posts" }
+  -- `jobs.entity_id` can hold `pending-company:<slug>` for unapproved public submissions.
+  , { fromTable := "jobs", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "posts", enforcedFk := false }
   , { fromTable := "events", fromCol := "organizer_entity_id", toTable := "entities", toCol := "entity_id", label := "organizes" }
   , { fromTable := "news_items", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "publishes" }
   , { fromTable := "entity_tags", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "tagged" }

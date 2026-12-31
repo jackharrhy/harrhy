@@ -23,7 +23,7 @@ bindTool(
     const length: number = value;
     // @ts-expect-error Handler input is the schema output, not the wire string.
     const raw: string = value;
-    void raw;
+    raw;
     return { content: [], structuredContent: { length } };
   },
   validation,

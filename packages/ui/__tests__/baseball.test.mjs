@@ -42,7 +42,7 @@ test("field markers use caller names and native optional selection without game 
     onSelect() {},
   });
   assert.match(interactive, /type="button"/);
-  assert.match(interactive, /aria-label="CF: Harbor defender · Captain"/);
+  assert.match(interactive, /aria-label="CF: Harbor defender - Captain"/);
   assert.match(interactive, /aria-pressed="true"/);
   assert.ok(!interactive.includes("<img"));
 });

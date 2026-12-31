@@ -89,7 +89,7 @@ export function TopologyHeaderToolbar(
         <div mix={topoToolbarStyles}>
           <Badge>
             <span id="telemetry-topo-counts">
-              {`${p.nodeCount} nodes · ${p.edgeCount} edges`}
+              {`${p.nodeCount} nodes - ${p.edgeCount} edges`}
             </span>
           </Badge>
           <div

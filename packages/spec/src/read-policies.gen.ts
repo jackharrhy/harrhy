@@ -132,6 +132,9 @@ export const ARTBIN_QUERY_POLICIES: Readonly<Record<string, OrbReadPolicy>> = {
   listFiles: {
     kind: "public",
   },
+  fileFacets: {
+    kind: "public",
+  },
   listFolderTreeFiles: {
     kind: "public",
   },

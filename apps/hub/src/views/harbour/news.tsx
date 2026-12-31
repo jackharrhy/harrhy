@@ -86,7 +86,7 @@ export function NewsMetaLine(
             <span>{sourceLabel}</span>
           </span>
         ) : null}
-        {sourceLabel ? <span>·</span> : null}
+        {sourceLabel ? <span>/</span> : null}
         <span>{formatShortDate(item.published_at)}</span>
         {showArticleBadge && isArticle ? (
           <span mix={[tagPillStyles]}>Article</span>
@@ -454,7 +454,7 @@ export function HarbourNewsDetailPage(
                     <span style="font-weight:500">{sourceLabel}</span>
                   )
                 ) : null}
-                {sourceLabel ? <span>·</span> : null}
+                {sourceLabel ? <span>/</span> : null}
                 <span>{formatLongDate(item.published_at)}</span>
               </div>
             </div>

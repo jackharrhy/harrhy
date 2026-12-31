@@ -20,7 +20,7 @@ import {
 
 export function PlowReplayPage(_handle: Handle) {
   return () => (
-    <PlowShell title={`Replay studio · ${SITE_TITLE}`}>
+    <PlowShell title={`Replay studio - ${SITE_TITLE}`}>
       <div id="plow-replay-root">
         <div mix={[studioStyles]}>
           <section mix={[stageStyles]} aria-label="Replay preview">

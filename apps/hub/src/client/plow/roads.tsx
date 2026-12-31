@@ -279,11 +279,11 @@ export function installRoads(
       p.updated_at ? `reported ${ago(Number(p.updated_at))}` : null,
     ]
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
     show(
       e.lngLat,
       <>
-        <strong>{[p.roadway, p.location].filter(Boolean).join(" · ")}</strong>
+        <strong>{[p.roadway, p.location].filter(Boolean).join(", ")}</strong>
         <span
           class="tag"
           style={{

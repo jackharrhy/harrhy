@@ -99,6 +99,7 @@ export function MediaPicker(
     <div
       class="media-picker"
       id={`media-picker-${handle.props.editor}`}
+      data-media-format={handle.props.format ?? "html"}
       data-state="idle"
     >
       <div class="media-picker-row">
@@ -145,7 +146,7 @@ export function MediaPicker(
               </div>
             </>
           ) : (
-            <p class="muted fourm-empty-compact">no media yet · upload one →</p>
+            <p class="muted fourm-empty-compact">no media yet - upload one →</p>
           )}
         </div>
         <div class="media-picker-upload">
@@ -163,6 +164,21 @@ export function MediaPicker(
           >
             upload
           </button>
+          <button
+            type="button"
+            class="btn-sm fourm-space-xs"
+            data-upload-cancel
+            hidden
+          >
+            cancel
+          </button>
+          <progress
+            id={`media-upload-progress-${handle.props.editor}`}
+            value="0"
+            max="100"
+            hidden
+            style="width:7rem;vertical-align:middle;margin-left:0.35rem"
+          />
           <span
             id={`media-upload-status-${handle.props.editor}`}
             role="status"
@@ -195,7 +211,7 @@ export function PagesList(handle: Handle<{ pages: Row[]; username: string }>) {
                 <span class="muted">
                   ({page.is_public ? "public" : "private"})
                 </span>{" "}
-                · <a href={`/settings/pages/${encodedSlug}/edit`}>edit</a> ·{" "}
+                - <a href={`/settings/pages/${encodedSlug}/edit`}>edit</a> -{" "}
                 <form
                   method="post"
                   action={`/settings/pages/${encodedSlug}/delete`}
@@ -341,7 +357,7 @@ export function InvitesSettings(
                     <code>{invite.code}</code>
                     <span class="muted">
                       {" "}
-                      · {invite.uses_count}/{invite.max_uses} used ·{" "}
+                      - {invite.uses_count}/{invite.max_uses} used -{" "}
                       {invite.status}
                     </span>
                   </p>
@@ -407,7 +423,7 @@ export function PageEditor(
       <>
         <h1>edit page: {page.slug}</h1>
         <p>
-          <a href="/settings">← back to settings</a> ·{" "}
+          <a href="/settings">← back to settings</a> -{" "}
           <a href={`/u/${encodedUser}/page/${encodedSlug}`}>view page →</a>
         </p>
         <section class="panel">
@@ -482,8 +498,8 @@ export function Settings(
         <p class="error">a page needs both a slug and a title.</p>
       ) : null}
       <p>
-        <a href="/settings/media">manage media library →</a> ·{" "}
-        <a href="/how-to">how-to guide →</a> ·{" "}
+        <a href="/settings/media">manage media library →</a> -{" "}
+        <a href="/how-to">how-to guide →</a> -{" "}
         <a
           href={`/u/${encodeURIComponent(String(handle.props.profile.username))}/export`}
         >

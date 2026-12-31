@@ -25,6 +25,7 @@ def hubBuckets : List BucketSpec :=
   , { binding := "PLOW_BUCKET", bucketName := "harrhy-plow", nodeId := "r2:plow_archives", tier := .vps }
   , { binding := "FOURM_BUCKET", bucketName := "harrhy-fourm", nodeId := "r2:fourm_media", tier := .vps }
   , { binding := "ARTBIN_BUCKET", bucketName := "harrhy-artbin", nodeId := "r2:artbin_media", tier := .remote }
+  , { binding := "SLUGGERS_BUCKET", bucketName := "harrhy-sluggers", nodeId := "r2:sluggers_media", tier := .remote }
   ]
 
 def remoteDefaultS3Endpoint : String := "http://100.123.66.70:3900"
@@ -48,6 +49,7 @@ def baseNodes : List ServiceNode :=
   , { id := "r2:plow_archives", label := "R2 Plow Archives (Positions, Camera + Radar Frames)", tier := .storage }
   , { id := "r2:fourm_media", label := "R2 4orm Member Uploads", tier := .storage }
   , { id := "r2:artbin_media", label := "R2 Artbin Game Asset Archive", tier := .storage }
+  , { id := "r2:sluggers_media", label := "R2 Sluggers League Assets (Fonts & Portraits)", tier := .storage }
   , { id := "atproto:pds", label := "ATProto PDS & Spaces (DIDs + Public/Private Records)", tier := .external }
   , { id := "ext:blocklists", label := "IP Blocklists (Spamhaus DROP, FireHOL level1)", tier := .external }
   , { id := "ext:nightmail", label := "nightmail.dev (Magic Links & Newsletters)", tier := .external }
@@ -134,11 +136,15 @@ def baseEdges : List ServiceEdge :=
   , { fromId := "hub", toId := "do:FourmOrbObject", protocol := "do_rpc", label := "Members, profiles, pages, forum, chat, invites" }
   , { fromId := "hub", toId := "do:ArtbinOrbObject", protocol := "do_rpc", label := "Artbin folders, assets, tags & search" }
   , { fromId := "hub", toId := "do:AwsOrbObject", protocol := "do_rpc", label := "AWS spend snapshots, alerts & Lambda canary" }
+  , { fromId := "hub", toId := "do:SluggersDirectoryOrbObject", protocol := "do_rpc", label := "League directory, memberships & invite codes" }
+  , { fromId := "hub", toId := "do:SluggersOrbObject", protocol := "do_rpc", label := "Per-league Sluggers archive, rosters, box scores & chemistry" }
   , { fromId := "do:AwsOrbObject", toId := "ext:aws", protocol := "http", label := "Keyless OIDC STS, CloudWatch Billing & canary polling" }
   , { fromId := "do:AwsOrbObject", toId := "ext:nightmail", protocol := "nightmail", label := "AWS spend-spike email alerts" }
   , { fromId := "do:AwsOrbObject", toId := "infra", protocol := "http", label := "Push live AWS spend samples to /v1/cloud/spend" }
   , { fromId := "hub", toId := "r2:artbin_media", protocol := "r2", label := "Artbin asset uploads & previews" }
   , { fromId := "r2:artbin_media", toId := "host:newport", protocol := "s3", label := "VersityGW on terrabud over Tailscale (cached on VPS)" }
+  , { fromId := "hub", toId := "r2:sluggers_media", protocol := "r2", label := "Sluggers fonts, Mii portraits & team logos" }
+  , { fromId := "r2:sluggers_media", toId := "host:newport", protocol := "s3", label := "VersityGW on terrabud over Tailscale (cached on VPS)" }
   , { fromId := "hub", toId := "r2:fourm_media", protocol := "r2", label := "4orm member media uploads" }
   , { fromId := "infra", toId := "do:InfraOrbObject", protocol := "do_rpc", label := "Hot SQLite ingest, rollups, policies" }
   , { fromId := "infra", toId := "hub", protocol := "inspect", label := "Read-only Orb inspection (untraced, operator only)" }

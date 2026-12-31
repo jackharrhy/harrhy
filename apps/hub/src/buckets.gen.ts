@@ -11,6 +11,7 @@ export interface HubBucketBindings {
   PLOW_BUCKET?: R2Bucket;
   FOURM_BUCKET?: R2Bucket;
   ARTBIN_BUCKET?: R2Bucket;
+  SLUGGERS_BUCKET?: R2Bucket;
 }
 
 export interface HubBucketSpec {
@@ -57,10 +58,17 @@ export const HUB_BUCKETS: readonly HubBucketSpec[] = [
     bucketName: "harrhy-artbin",
     binding: "ARTBIN_BUCKET",
   },
+  {
+    tier: "remote",
+    nodeId: "r2:sluggers_media",
+    bucketName: "harrhy-sluggers",
+    binding: "SLUGGERS_BUCKET",
+  },
 ];
 
 export const REMOTE_BACKED_BUCKETS = {
   ARTBIN_BUCKET: "harrhy-artbin",
+  SLUGGERS_BUCKET: "harrhy-sluggers",
 } as const satisfies Readonly<Record<string, string>>;
 
 export type RemoteBackedBucketBinding = keyof typeof REMOTE_BACKED_BUCKETS;

@@ -733,9 +733,9 @@ export function HarbourJobDetailPage(
                   >
                     {companyName}
                   </a>
-                  {job.job_location ? <span>· {job.job_location}</span> : null}
-                  {job.department ? <span>· {job.department}</span> : null}
-                  <span>· Posted {formatShortDate(job.posted_at)}</span>
+                  {job.job_location ? <span>- {job.job_location}</span> : null}
+                  {job.department ? <span>- {job.department}</span> : null}
+                  <span>- Posted {formatShortDate(job.posted_at)}</span>
                 </div>
               </div>
             </div>

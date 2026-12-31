@@ -405,11 +405,11 @@ export function createEightMbController(options: {
     getFileMeta(): string {
       if (!state.file) return "";
       if (state.meta) {
-        return `${state.meta.width} × ${state.meta.height} · ${timeLabel(state.meta.duration)} · ${formatMegabytes(state.file.size)}`;
+        return `${state.meta.width} × ${state.meta.height} - ${timeLabel(state.meta.duration)} - ${formatMegabytes(state.file.size)}`;
       }
       return state.inspectFailed
         ? formatMegabytes(state.file.size)
-        : `${formatMegabytes(state.file.size)} · Reading video…`;
+        : `${formatMegabytes(state.file.size)} - Reading video…`;
     },
     getTargetMbLabel(): string {
       const parsed = Number(state.targetInput);

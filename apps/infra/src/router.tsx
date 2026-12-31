@@ -2,19 +2,46 @@ import { hostSampleSchema, type HostSnapshot } from "./host.ts";
 import { HOSTS } from "@harrhy/host";
 import { HostsOverviewView, HostView } from "./views/host.tsx";
 import {
+  BucketAccessError,
+  buildSandboxedObjectHeaders,
+  copyBucketObject,
+  deleteBucketObjects,
+  headBucketObject,
+  listBucketObjects,
+  moveBucketObject,
+  scanBucketObjects,
+  toObjectInfo,
+  validateBucketKey,
+  type BucketLike,
+} from "@harrhy/orbit/buckets";
+import {
   createCrossOriginGuard,
   resolvePublicRequestUrl,
 } from "@harrhy/orbit/http";
 import type { OrbSummary, TableRows } from "@harrhy/orbit/inspect";
 import { newHttpBatchRpcResponse } from "@harrhy/orbit/rpc";
-import { inspectOrb, inspectOrbOps, listInstances } from "./hub-inspect.ts";
+import {
+  deleteBucket,
+  hubBase,
+  INFRA_TELEMETRY_BUCKET_DESCRIPTOR,
+  inspectOrb,
+  inspectOrbOps,
+  inspectOrbSql,
+  isInfraTelemetryBucket,
+  listAllBuckets,
+  listBucket,
+  listInstances,
+  moveBucket,
+  scanBucket,
+} from "./hub-inspect.ts";
 import { ORB_CATALOG } from "@harrhy/spec/catalog";
+import { BucketDetailView, BucketsIndexView } from "./views/buckets.tsx";
 import { OrbView } from "./views/orb.tsx";
 import { SystemView } from "./views/system.tsx";
 import { csp } from "remix/middleware/csp";
 import { formData } from "remix/middleware/form-data";
 import { createRouter } from "remix/router";
-import { get, post, route } from "remix/routes";
+import { get, post, put, route } from "remix/routes";
 import {
   buildClearSessionCookies,
   handleAuthBounceCallback,
@@ -22,6 +49,8 @@ import {
 } from "@harrhy/atproto/session";
 import {
   authOrigin,
+  checkCookieCsrf,
+  resolveSessionToken,
   verifyIngest,
   verifyOperator,
   type OperatorCheck,
@@ -67,6 +96,8 @@ export const telemetryRoutes = route({
   getPolicy: get("/v1/policy"),
   rpc: post("/rpc"),
   apiArchiveObject: get("/api/archives/object"),
+  apiBucketObjectGet: get("/api/buckets/:bucket/object"),
+  apiBucketObjectPut: put("/api/buckets/:bucket/object"),
   authCallback: get("/_auth/callback"),
   logout: post("/logout"),
   tracePage: get("/traces/:traceId"),
@@ -76,6 +107,9 @@ export const telemetryRoutes = route({
   dnsCheckAction: post("/dns/check"),
   cloudPage: get("/cloud"),
   cloudCheckAction: post("/cloud/check"),
+  bucketsIndex: get("/buckets"),
+  bucketDetail: get("/buckets/:bucket"),
+  bucketAction: post("/buckets/:bucket/action"),
   orbPage: get("/orbs/:nodeId"),
   hostsIndex: get("/hosts"),
   hostPage: get("/hosts/:name"),
@@ -408,8 +442,20 @@ const infraFormDataMiddleware = formData({ suppressErrors: true });
 export const checkInfraCsrfOrigin = infraCrossOriginGuard.check;
 
 export function createTelemetryRouter(env: TelemetryEnv) {
+  const strictCookieCsrfMiddleware = (
+    context: { request: Request },
+    next: () => Promise<Response>,
+  ) => {
+    const blocked = checkCookieCsrf(context.request);
+    if (blocked) return blocked;
+    return next();
+  };
   const router = createRouter({
-    middleware: [infraCrossOriginGuard.middleware, infraCspMiddleware],
+    middleware: [
+      infraCrossOriginGuard.middleware,
+      strictCookieCsrfMiddleware,
+      infraCspMiddleware,
+    ],
   });
   const isDev =
     env.INFRA_DEV_ALLOW_UNAUTH === "1" &&
@@ -591,8 +637,216 @@ export function createTelemetryRouter(env: TelemetryEnv) {
             }),
           backfillIssues: (sinceMs) =>
             getInfraOrbStub(env).backfillIssues(sinceMs),
+          inspectOrb: (q) => Promise.resolve(getInfraOrbStub(env).inspect(q)),
+          bucketsList: async () => [
+            {
+              ...INFRA_TELEMETRY_BUCKET_DESCRIPTOR,
+              bound: Boolean(env.TELEMETRY_BUCKET),
+            },
+          ],
+          bucketObjects: (bucket, options) => {
+            if (!isInfraTelemetryBucket(bucket)) {
+              throw new BucketAccessError(
+                404,
+                `Unknown infra bucket: ${bucket}`,
+              );
+            }
+            return listBucketObjects(
+              env.TELEMETRY_BUCKET as unknown as BucketLike,
+              "harrhy-telemetry",
+              options,
+            );
+          },
+          bucketScan: (bucket, options) => {
+            if (!isInfraTelemetryBucket(bucket)) {
+              throw new BucketAccessError(
+                404,
+                `Unknown infra bucket: ${bucket}`,
+              );
+            }
+            return scanBucketObjects(
+              env.TELEMETRY_BUCKET as unknown as BucketLike,
+              "harrhy-telemetry",
+              options,
+            );
+          },
+          bucketHead: (bucket, key) => {
+            if (!isInfraTelemetryBucket(bucket)) {
+              throw new BucketAccessError(
+                404,
+                `Unknown infra bucket: ${bucket}`,
+              );
+            }
+            return headBucketObject(
+              env.TELEMETRY_BUCKET as unknown as BucketLike,
+              key,
+            );
+          },
+          bucketCopy: (bucket, options) => {
+            if (!isInfraTelemetryBucket(bucket)) {
+              throw new BucketAccessError(
+                404,
+                `Unknown infra bucket: ${bucket}`,
+              );
+            }
+            return copyBucketObject(
+              env.TELEMETRY_BUCKET as unknown as BucketLike,
+              "harrhy-telemetry",
+              options,
+            );
+          },
+          bucketMove: (bucket, options) => {
+            if (!isInfraTelemetryBucket(bucket)) {
+              throw new BucketAccessError(
+                404,
+                `Unknown infra bucket: ${bucket}`,
+              );
+            }
+            return moveBucketObject(
+              env.TELEMETRY_BUCKET as unknown as BucketLike,
+              "harrhy-telemetry",
+              options,
+            );
+          },
+          bucketDelete: (bucket, keys) => {
+            if (!isInfraTelemetryBucket(bucket)) {
+              throw new BucketAccessError(
+                404,
+                `Unknown infra bucket: ${bucket}`,
+              );
+            }
+            return deleteBucketObjects(
+              env.TELEMETRY_BUCKET as unknown as BucketLike,
+              "harrhy-telemetry",
+              keys,
+            );
+          },
         });
         return newHttpBatchRpcResponse(request, target);
+      },
+
+      async apiBucketObjectGet({ request, url, params }) {
+        const auth = await verifyOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
+        const bucketRef = decodeURIComponent(params.bucket);
+        const rawKey = url.searchParams.get("key") ?? "";
+        const inline = url.searchParams.get("inline") === "1";
+
+        if (isInfraTelemetryBucket(bucketRef)) {
+          try {
+            const key = validateBucketKey(rawKey, "read");
+            const obj = await (
+              env.TELEMETRY_BUCKET as unknown as BucketLike
+            ).get(key);
+            if (!obj) {
+              return Response.json(
+                { error: "object not found" },
+                { status: 404 },
+              );
+            }
+            const headers = buildSandboxedObjectHeaders(key, obj, { inline });
+            return new Response(obj.body, { status: 200, headers });
+          } catch (error) {
+            if (error instanceof BucketAccessError) {
+              return Response.json(
+                { error: error.message },
+                { status: error.status },
+              );
+            }
+            return Response.json(
+              { error: error instanceof Error ? error.message : String(error) },
+              { status: 500 },
+            );
+          }
+        }
+
+        const token = await resolveSessionToken(request, env);
+        if (!token) {
+          return Response.json(
+            { error: "no session to forward to hub" },
+            { status: 401 },
+          );
+        }
+        const targetUrl = new URL(
+          `/api/orbs/buckets/${encodeURIComponent(bucketRef)}/object`,
+          hubBase(url, env),
+        );
+        targetUrl.searchParams.set("key", rawKey);
+        if (inline) targetUrl.searchParams.set("inline", "1");
+        const upstream = await fetch(targetUrl.toString(), {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const headers = new Headers(upstream.headers);
+        headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
+        headers.set("X-Content-Type-Options", "nosniff");
+        headers.set("Cross-Origin-Resource-Policy", "same-origin");
+        headers.set("Cache-Control", "private, no-store");
+        return new Response(upstream.body, {
+          status: upstream.status,
+          headers,
+        });
+      },
+
+      async apiBucketObjectPut({ request, url, params }) {
+        const auth = await verifyOperator(request, env);
+        if (!auth.ok) return deniedJson(auth.reason);
+        const bucketRef = decodeURIComponent(params.bucket);
+        const rawKey = url.searchParams.get("key") ?? "";
+        const contentType =
+          request.headers.get("Content-Type")?.trim() ||
+          "application/octet-stream";
+
+        if (isInfraTelemetryBucket(bucketRef)) {
+          try {
+            const key = validateBucketKey(rawKey, "write");
+            const putObj = await (
+              env.TELEMETRY_BUCKET as unknown as BucketLike
+            ).put(key, request.body, { httpMetadata: { contentType } });
+            if (!putObj) {
+              return Response.json(
+                { error: "failed to store object" },
+                { status: 500 },
+              );
+            }
+            return Response.json(toObjectInfo(putObj), { status: 200 });
+          } catch (error) {
+            if (error instanceof BucketAccessError) {
+              return Response.json(
+                { error: error.message },
+                { status: error.status },
+              );
+            }
+            return Response.json(
+              { error: error instanceof Error ? error.message : String(error) },
+              { status: 500 },
+            );
+          }
+        }
+
+        const token = await resolveSessionToken(request, env);
+        if (!token) {
+          return Response.json(
+            { error: "no session to forward to hub" },
+            { status: 401 },
+          );
+        }
+        const targetUrl = new URL(
+          `/api/orbs/buckets/${encodeURIComponent(bucketRef)}/object`,
+          hubBase(url, env),
+        );
+        targetUrl.searchParams.set("key", rawKey);
+        const upstream = await fetch(targetUrl.toString(), {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": contentType,
+          },
+          body: request.body,
+        });
+        return new Response(upstream.body, {
+          status: upstream.status,
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+        });
       },
 
       async apiArchiveObject({ request, url }) {
@@ -671,6 +925,121 @@ export function createTelemetryRouter(env: TelemetryEnv) {
         );
       },
 
+      async bucketsIndex({ request, url }) {
+        const check = await requireUiAuth(request);
+        if (!check.ok) return check.response;
+        const windowId = parseWindowId(url.searchParams.get("window"));
+        const [{ stats, budget, policies }, buckets] = await Promise.all([
+          loadShellData(),
+          listAllBuckets(request, env),
+        ]);
+        return renderTelemetryHtml(
+          <TelemetryShell
+            title="Buckets | Infra"
+            view="buckets"
+            crumb="buckets"
+            requestUrl={url}
+            windowId={windowId}
+            stats={stats}
+            budget={budget}
+            policies={policies}
+            devMode={isDev}
+            flash={url.searchParams.get("flash") ?? undefined}
+          >
+            <BucketsIndexView buckets={buckets} />
+          </TelemetryShell>,
+        );
+      },
+
+      async bucketDetail({ request, url, params }) {
+        const check = await requireUiAuth(request);
+        if (!check.ok) return check.response;
+        const bucketName = decodeURIComponent(params.bucket);
+        const windowId = parseWindowId(url.searchParams.get("window"));
+        const prefix = url.searchParams.get("prefix") ?? "";
+        const match = url.searchParams.get("match")?.trim() ?? "";
+        const cursor = url.searchParams.get("cursor") ?? undefined;
+        const [{ stats, budget, policies }, listResult, scanResult] =
+          await Promise.all([
+            loadShellData(),
+            match
+              ? Promise.resolve(null)
+              : listBucket(request, env, bucketName, {
+                  prefix: prefix || undefined,
+                  delimiter: "/",
+                  limit: 200,
+                  cursor,
+                }),
+            match
+              ? scanBucket(request, env, bucketName, {
+                  match,
+                  prefix: prefix || undefined,
+                  cursor,
+                  limit: 200,
+                })
+              : Promise.resolve(null),
+          ]);
+        return renderTelemetryHtml(
+          <TelemetryShell
+            title={`${bucketName} | Buckets | Infra`}
+            view="buckets"
+            crumb={`buckets / ${bucketName}`}
+            requestUrl={url}
+            windowId={windowId}
+            stats={stats}
+            budget={budget}
+            policies={policies}
+            devMode={isDev}
+            flash={url.searchParams.get("flash") ?? undefined}
+          >
+            <BucketDetailView
+              bucketName={bucketName}
+              prefix={prefix}
+              match={match}
+              listResult={listResult}
+              scanResult={scanResult}
+            />
+          </TelemetryShell>,
+        );
+      },
+
+      bucketAction: {
+        middleware: [formData()],
+        async handler({ request, url, params, get }) {
+          const check = await requireUiAuth(request);
+          if (!check.ok) return check.response;
+          const bucketName = decodeURIComponent(params.bucket);
+          const form = get(FormData);
+          const op = String(form.get("op") ?? "");
+          const returnPrefix = String(form.get("return_prefix") ?? "");
+          let flash = "Done";
+          if (op === "move") {
+            const from = String(form.get("from") ?? "");
+            const to = String(form.get("to") ?? "");
+            const res = await moveBucket(request, env, bucketName, {
+              from,
+              to,
+            });
+            flash = res.ok
+              ? `Moved ${res.data.from} -> ${res.data.to}`
+              : `Move failed: ${res.error}`;
+          } else if (op === "delete") {
+            const key = String(form.get("key") ?? "");
+            const res = await deleteBucket(request, env, bucketName, [key]);
+            flash = res.ok ? `Deleted ${key}` : `Delete failed: ${res.error}`;
+          } else {
+            flash = "Unknown bucket action";
+          }
+          const dest = new URL(
+            `/buckets/${encodeURIComponent(bucketName)}`,
+            url.origin,
+          );
+          if (returnPrefix) dest.searchParams.set("prefix", returnPrefix);
+          dest.searchParams.set("flash", flash);
+          return Response.redirect(dest.toString(), 303);
+        },
+      },
+
       async orbPage({ request, url, params }) {
         const check = await requireUiAuth(request);
         if (!check.ok) return check.response;
@@ -689,36 +1058,41 @@ export function createTelemetryRouter(env: TelemetryEnv) {
           : null;
         const table = url.searchParams.get("table");
         const offset = Number(url.searchParams.get("offset") ?? 0);
+        const sqlQuery = url.searchParams.get("sql")?.trim() || null;
 
-        const [summary, rows, ops, events, system] = await Promise.all([
-          instance
-            ? inspectOrb<OrbSummary>(request, env, entry, instance, {
-                kind: "summary",
-              })
-            : null,
-          instance && table
-            ? inspectOrb<TableRows>(request, env, entry, instance, {
-                kind: "rows",
-                table,
-                offset: Number.isFinite(offset)
-                  ? Math.max(0, Math.trunc(offset))
-                  : 0,
-                limit: 50,
-              })
-            : null,
-          instance ? inspectOrbOps(request, env, entry, instance) : null,
-          stub.queryEvents({
-            sinceMs,
-            limit: 50,
-            orb: {
-              operationPrefix: entry.telemetryId
-                ? `orb.${entry.telemetryId}.`
-                : null,
-              peerService: `do:${entry.className}`,
-            },
-          }),
-          stub.getSystem({ sinceMs }),
-        ]);
+        const [summary, rows, sqlResult, ops, events, system] =
+          await Promise.all([
+            instance
+              ? inspectOrb<OrbSummary>(request, env, entry, instance, {
+                  kind: "summary",
+                })
+              : null,
+            instance && table
+              ? inspectOrb<TableRows>(request, env, entry, instance, {
+                  kind: "rows",
+                  table,
+                  offset: Number.isFinite(offset)
+                    ? Math.max(0, Math.trunc(offset))
+                    : 0,
+                  limit: 50,
+                })
+              : null,
+            instance && sqlQuery
+              ? inspectOrbSql(request, env, entry, instance, sqlQuery)
+              : null,
+            instance ? inspectOrbOps(request, env, entry, instance) : null,
+            stub.queryEvents({
+              sinceMs,
+              limit: 50,
+              orb: {
+                operationPrefix: entry.telemetryId
+                  ? `orb.${entry.telemetryId}.`
+                  : null,
+                peerService: `do:${entry.className}`,
+              },
+            }),
+            stub.getSystem({ sinceMs }),
+          ]);
 
         return renderTelemetryHtml(
           <TelemetryShell
@@ -739,6 +1113,8 @@ export function createTelemetryRouter(env: TelemetryEnv) {
               instance={instance}
               summary={summary}
               rows={rows}
+              sqlQuery={sqlQuery}
+              sqlResult={sqlResult}
               ops={ops}
               selectedTable={table}
               events={events}

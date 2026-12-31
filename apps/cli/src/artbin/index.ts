@@ -1,7 +1,9 @@
 import { parseArgs } from "node:util";
+import { runOrb } from "../commands/orb.ts";
 import { loadConfig, type HarrhyAuthConfig } from "../config.ts";
 import { formatTable, wantsJson } from "../format.ts";
 import { ArtbinHttpClient } from "./client.ts";
+import { runArtbinFind, runArtbinStats } from "./find.ts";
 import { runArtbinScrape } from "./scrapers.ts";
 import { runArtbinUpload, type ArtbinIo } from "./upload.ts";
 
@@ -10,12 +12,37 @@ const DEFAULT_IO: ArtbinIo = {
   stderr: (t) => process.stderr.write(t),
 };
 
+const ARTBIN_ORB_OPS = new Set([
+  "listFolders",
+  "getFolder",
+  "listFiles",
+  "fileFacets",
+  "listFolderTreeFiles",
+  "getFile",
+  "listTags",
+  "stats",
+  "lucky",
+  "createFolder",
+  "updateFolder",
+  "moveFolder",
+  "deleteFolder",
+  "registerFile",
+  "updateFile",
+  "deleteFile",
+  "createTag",
+  "tagFile",
+  "untagFile",
+]);
+
 const ARTBIN_USAGE = `Usage: harrhy artbin <command> [options]
 
 Commands:
+  find [query...] [options]                 Search files via ArtbinOrb (aliases: search, f)
+  stats [query...] [options]                Faceted counts & sizes by kind/ext/resolution/source/folder (alias: facets)
+  folders [--json]                          List folders in Artbin (alias: ls)
   upload <path> --folder <slug> [options]   Upload a local file, directory tree, or archive
   scrape <site|all> [options]               Run idempotent site scrapers (sadgrl, katamari, texturetown, early-web-graphics, thejang)
-  folders [--json]                          List folders in Artbin
+  <orbOp> [args...]                         Call any ArtbinOrb operation directly (e.g. getFile, tagFile, lucky)
 
 Run \`harrhy artbin <command> --help\` for command-specific options.
 `;
@@ -99,6 +126,14 @@ export async function runArtbin(
     return 0;
   }
 
+  if (sub === "find" || sub === "search" || sub === "f") {
+    return runArtbinFind(rest, { cfg, io, client: options?.client });
+  }
+
+  if (sub === "stats" || sub === "facets") {
+    return runArtbinStats(rest, { cfg, io, client: options?.client });
+  }
+
   if (sub === "upload") {
     return runArtbinUpload(rest, { cfg, io, client: options?.client });
   }
@@ -114,6 +149,10 @@ export async function runArtbin(
 
   if (sub === "folders" || sub === "ls") {
     return runArtbinFolders(rest, { cfg, io, client: options?.client });
+  }
+
+  if (ARTBIN_ORB_OPS.has(sub)) {
+    return runOrb(["artbin", sub, ...rest], { cfg, io });
   }
 
   io.stderr(`Unknown artbin subcommand: ${sub}\n\n${ARTBIN_USAGE}`);

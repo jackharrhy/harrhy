@@ -270,7 +270,7 @@ test("Pagination top and bottom placements render accessible landmarks, summarie
   );
 
   assert.match(topHtml, /data-placement="top"/);
-  assert.match(topHtml, /Page 5 of 10 · Showing 81–100 of 200 jobs/);
+  assert.match(topHtml, /Page 5 of 10 - Showing 81–100 of 200 jobs/);
   assert.match(topHtml, /<nav[^>]*aria-label="Pagination"/);
   assert.match(topHtml, /rel="prev"[^>]*aria-label="Previous page"/);
   assert.match(topHtml, /rel="next"[^>]*aria-label="Next page"/);

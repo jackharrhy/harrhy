@@ -304,7 +304,7 @@ function RisoImageNodeView(
                 <span
                   class="riso-canvas-label"
                   draggable
-                  title="Click to edit · Drag to Trash to remove"
+                  title="Click to edit - Drag to Trash to remove"
                   mix={[
                     on("click", (e) => {
                       e.preventDefault();
@@ -353,7 +353,7 @@ function RisoImageNodeView(
               <button
                 type="button"
                 class="riso-rotate-handle"
-                title="Drag to rotate · double-click to reset"
+                title="Drag to rotate - double-click to reset"
                 aria-label="Drag to rotate image"
                 data-dragging={rotating ? "true" : "false"}
                 mix={[

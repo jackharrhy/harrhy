@@ -403,7 +403,7 @@ test("commitSha validation, note length cap, server-stamped authorDid, and idemp
   assert.equal(wildcardMatches.length, 0);
   const literalMatch = await store.queryEvents({ q: "hub.auth.callback" });
   assert.equal(literalMatch.length, 2);
-  void runtime;
+  runtime;
 });
 
 test("degraded client errors stay quiet until 1h surge threshold promotes them to an open issue", async () => {

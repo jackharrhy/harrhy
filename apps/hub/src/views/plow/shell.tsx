@@ -68,7 +68,7 @@ export function PlowMessagePage(
   return () => {
     const props = handle.props;
     return (
-      <PlowShell title={`${props.title} · ${SITE_TITLE}`}>
+      <PlowShell title={`${props.title} - ${SITE_TITLE}`}>
         <main mix={[pageStyles]}>
           <Panel>
             <h1>{props.title}</h1>
@@ -93,7 +93,7 @@ export function PlowUnsubscribePage(
   return () => {
     const props = handle.props;
     return (
-      <PlowShell title={`Unsubscribe · ${SITE_TITLE}`}>
+      <PlowShell title={`Unsubscribe - ${SITE_TITLE}`}>
         <main mix={[pageStyles]}>
           <Panel>
             <h1>Unsubscribe</h1>

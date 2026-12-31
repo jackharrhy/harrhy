@@ -166,18 +166,63 @@ function isStorageWrapper(
  * Durable Object `SqlStorage` interface so `drizzle-orm/durable-sqlite` runs
  * identically in both `workerd` Durable Objects and Node unit tests.
  */
+function splitTopLevelSqlStatements(sql: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  let inSingle = false;
+  let inDouble = false;
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i]!;
+    if (inSingle) {
+      if (ch === "'") {
+        if (sql[i + 1] === "'") i++;
+        else inSingle = false;
+      }
+      continue;
+    }
+    if (inDouble) {
+      if (ch === '"') {
+        if (sql[i + 1] === '"') i++;
+        else inDouble = false;
+      }
+      continue;
+    }
+    if (ch === "-" && sql[i + 1] === "-") {
+      i += 2;
+      while (i < sql.length && sql[i] !== "\n") i++;
+      continue;
+    }
+    if (ch === "/" && sql[i + 1] === "*") {
+      i += 2;
+      while (i + 1 < sql.length && !(sql[i] === "*" && sql[i + 1] === "/")) i++;
+      i++;
+      continue;
+    }
+    if (ch === "'") {
+      inSingle = true;
+    } else if (ch === '"') {
+      inDouble = true;
+    } else if (ch === ";") {
+      const part = sql.slice(start, i).trim();
+      if (part) out.push(part);
+      start = i + 1;
+    }
+  }
+  const tail = sql.slice(start).trim();
+  if (tail && !/^--[^\n]*$/.test(tail)) out.push(tail);
+  return out;
+}
+
 export function createNodeSqlStorage(
   db: NodeSqliteDatabase,
   options?: NodeSqlStorageOptions,
 ): DurableSqlStorage {
+  db.exec("PRAGMA foreign_keys = ON");
   return {
     exec(query: string, ...bindings: unknown[]): DurableSqlCursor {
       const trimmed = query.trim();
       if (bindings.length === 0 && trimmed.includes(";")) {
-        const statements = trimmed
-          .split(";")
-          .map((s) => s.trim())
-          .filter(Boolean);
+        const statements = splitTopLevelSqlStatements(trimmed);
         if (statements.length > 1) {
           for (const statement of statements) {
             notifySqlWrite(statement, options?.onSqlWrite);
@@ -327,9 +372,15 @@ export function syncDrizzleSchema(
     );
     for (const col of cfg.columns) {
       if (existingNames.has(col.name)) continue;
-      sql.exec(
-        `ALTER TABLE ${tableSql} ADD COLUMN ${columnDefinitionSql(col, true)}`,
-      );
+      let colSql = columnDefinitionSql(col, true);
+      if (col.notNull && !col.hasDefault) {
+        const sqlType = col.getSQLType().toLowerCase();
+        const fallback = sqlType.includes("int") || sqlType.includes("real")
+          ? "0"
+          : "''";
+        colSql += ` DEFAULT ${fallback}`;
+      }
+      sql.exec(`ALTER TABLE ${tableSql} ADD COLUMN ${colSql}`);
     }
 
     // Ensure all declared Drizzle indexes exist.

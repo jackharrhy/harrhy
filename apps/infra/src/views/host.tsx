@@ -220,7 +220,7 @@ export function HostsOverviewView(handle: Handle<HostsOverviewProps>) {
                     </Badge>
                   </Inline>
                   <span mix={subStyles}>
-                    {`${spec.provider} · ${spec.location}${spec.tailnetAddr ? ` · ${spec.tailnetAddr}` : ""}`}
+                    {`${spec.provider} - ${spec.location}${spec.tailnetAddr ? ` - ${spec.tailnetAddr}` : ""}`}
                   </span>
                   <Text mix={css({ fontSize: "0.8rem", color: tokens.muted })}>
                     {spec.role}
@@ -255,7 +255,7 @@ export function HostsOverviewView(handle: Handle<HostsOverviewProps>) {
                                   : `Disk (${d.mount})`}
                               </span>
                               <span mix={subStyles}>
-                                {`${pct.toFixed(0)}% · ${formatBytes(d.totalB - d.usedB)} free`}
+                                {`${pct.toFixed(0)}% - ${formatBytes(d.totalB - d.usedB)} free`}
                               </span>
                             </Inline>
                             <Meter pct={pct} />
@@ -263,13 +263,13 @@ export function HostsOverviewView(handle: Handle<HostsOverviewProps>) {
                         );
                       })}
                       <span mix={subStyles}>
-                        {`${s.units.filter((u) => u.active).length}/${s.units.length} units active · ${s.cpus} CPUs`}
+                        {`${s.units.filter((u) => u.active).length}/${s.units.length} units active - ${s.cpus} CPUs`}
                       </span>
                     </Stack>
                   ) : (
                     <span mix={subStyles}>
                       {spec.proxiedHosts.length > 0
-                        ? `${spec.proxiedHosts.length} proxied domains · hostd not reporting`
+                        ? `${spec.proxiedHosts.length} proxied domains - hostd not reporting`
                         : "hostd not reporting on this host"}
                     </span>
                   )}
@@ -305,7 +305,7 @@ export function HostView(handle: Handle<HostViewProps>) {
           mix={css({ alignItems: "baseline", gap: "0.6rem", flexWrap: "wrap" })}
         >
           <strong mix={css({ fontSize: "1.1rem" })}>{spec.name}</strong>
-          <Badge>{`${spec.provider} · ${spec.location}`}</Badge>
+          <Badge>{`${spec.provider} - ${spec.location}`}</Badge>
           {spec.tailnetAddr ? <Badge>{spec.tailnetAddr}</Badge> : null}
           <span mix={subStyles}>{spec.role}</span>
         </Inline>
@@ -347,7 +347,7 @@ export function HostView(handle: Handle<HostViewProps>) {
       <Stack mix={css({ gap: "0.9rem" })}>
         {header}
         <span mix={subStyles}>
-          {`last reading ${formatIsoShort(s.ts)} · up ${uptime(s.uptimeS)} · ${s.cpus} CPUs`}
+          {`last reading ${formatIsoShort(s.ts)} - up ${uptime(s.uptimeS)} - ${s.cpus} CPUs`}
         </span>
 
         <div mix={gridStyles}>
@@ -357,7 +357,7 @@ export function HostView(handle: Handle<HostViewProps>) {
               <span mix={statStyles}>{`${memPct.toFixed(0)}%`}</span>
               <Meter pct={memPct} />
               <span mix={subStyles}>
-                {`${formatBytes(s.mem.totalB - s.mem.availableB)} used of ${formatBytes(s.mem.totalB)} · swap ${formatBytes(s.mem.swapUsedB)} / ${formatBytes(s.mem.swapTotalB)}`}
+                {`${formatBytes(s.mem.totalB - s.mem.availableB)} used of ${formatBytes(s.mem.totalB)} - swap ${formatBytes(s.mem.swapUsedB)} / ${formatBytes(s.mem.swapTotalB)}`}
               </span>
               <Sparkline values={series.map(memUsedPct)} max={100} />
             </Stack>
@@ -370,7 +370,7 @@ export function HostView(handle: Handle<HostViewProps>) {
               </span>
               <Meter pct={s.cpuPct ?? 0} />
               <span mix={subStyles}>
-                {`load ${s.load.map((l) => l.toFixed(2)).join(" · ")}`}
+                {`load ${s.load.map((l) => l.toFixed(2)).join(", ")}`}
               </span>
               <Sparkline values={series.map((x) => x.cpuPct)} max={100} />
             </Stack>
@@ -408,7 +408,7 @@ export function HostView(handle: Handle<HostViewProps>) {
                       </Inline>
                       <Meter pct={pct} />
                       <span mix={subStyles}>
-                        {`${formatBytes(d.usedB)} used of ${formatBytes(d.totalB)} · ${formatBytes(d.totalB - d.usedB)} free`}
+                        {`${formatBytes(d.usedB)} used of ${formatBytes(d.totalB)} - ${formatBytes(d.totalB - d.usedB)} free`}
                       </span>
                     </Stack>
                   );
@@ -520,7 +520,7 @@ export function HostView(handle: Handle<HostViewProps>) {
                 </div>
                 {toPeer.length > 0 && (
                   <span mix={subStyles}>
-                    {toPeer.map(([h, n]) => `${h} ${n}`).join(" · ")}
+                    {toPeer.map(([h, n]) => `${h} ${n}`).join(", ")}
                   </span>
                 )}
               </Stack>

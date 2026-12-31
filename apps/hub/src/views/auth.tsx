@@ -1,4 +1,5 @@
 import { css, type Handle, type RemixNode } from "remix/component";
+import type { PdsAdminAccountInfo } from "../shared/pds-admin.ts";
 import { DomainSwitcher } from "./domain-switcher.tsx";
 
 const DOODLE_SETTINGS = JSON.stringify({
@@ -67,6 +68,104 @@ const authCardStyles = css({
   "@media (prefers-color-scheme: dark)": {
     background: "rgba(28, 32, 35, 0.97)",
     borderColor: "#3b474f",
+  },
+});
+
+const authCardWideStyles = css({
+  position: "relative",
+  zIndex: 1,
+  boxSizing: "border-box",
+  width: "calc(100% - 40px)",
+  maxWidth: "780px",
+  margin: "0 auto",
+  padding: "32px",
+  background: "rgba(255, 255, 255, 0.97)",
+  border: "1px solid #e3e8eb",
+  borderRadius: "12px",
+  "@media (max-width: 760px)": {
+    width: "calc(100% - 24px)",
+    padding: "20px",
+  },
+  "@media (prefers-color-scheme: dark)": {
+    background: "rgba(28, 32, 35, 0.97)",
+    borderColor: "#3b474f",
+  },
+});
+
+const manageHeaderRowStyles = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "12px",
+  flexWrap: "wrap",
+  marginBottom: "18px",
+});
+
+const manageSectionStyles = css({
+  marginTop: "22px",
+  paddingTop: "18px",
+  borderTop: "1px solid #e6ebf0",
+  "@media (prefers-color-scheme: dark)": {
+    borderTopColor: "#333d45",
+  },
+});
+
+const manageFormGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "1fr 1fr auto",
+  gap: "12px",
+  alignItems: "end",
+  "@media (max-width: 640px)": {
+    gridTemplateColumns: "1fr",
+  },
+});
+
+const manageTableWrapStyles = css({
+  overflowX: "auto",
+  marginTop: "12px",
+});
+
+const manageTableStyles = css({
+  width: "100%",
+  borderCollapse: "collapse",
+  fontSize: "13px",
+  "& th": {
+    textAlign: "left",
+    padding: "8px 10px",
+    borderBottom: "1px solid #dce3e8",
+    color: "#5f6a74",
+    fontWeight: 600,
+    fontSize: "12px",
+  },
+  "& td": {
+    padding: "10px",
+    borderBottom: "1px solid #eef2f5",
+    verticalAlign: "middle",
+  },
+  "@media (prefers-color-scheme: dark)": {
+    "& th": {
+      borderBottomColor: "#354048",
+      color: "#98a4ae",
+    },
+    "& td": {
+      borderBottomColor: "#2a3339",
+    },
+  },
+});
+
+const successBannerStyles = css({
+  padding: "14px 16px",
+  marginBottom: "16px",
+  borderRadius: "8px",
+  background: "#eefaf2",
+  border: "1px solid #b6e3c6",
+  color: "#15572c",
+  display: "grid",
+  gap: "8px",
+  "@media (prefers-color-scheme: dark)": {
+    background: "rgba(22, 101, 52, 0.24)",
+    borderColor: "rgba(74, 222, 128, 0.35)",
+    color: "#bbf7d0",
   },
 });
 
@@ -297,6 +396,7 @@ function todayIsoDate(): string {
 function AuthDocument(
   handle: Handle<{
     title: string;
+    wide?: boolean;
     children: RemixNode;
   }>,
 ) {
@@ -322,7 +422,11 @@ function AuthDocument(
               data-settings={DOODLE_SETTINGS}
             />
           </div>
-          <main id="main" class="auth-page" mix={authCardStyles}>
+          <main
+            id="main"
+            class="auth-page"
+            mix={props.wide ? authCardWideStyles : authCardStyles}
+          >
             {props.children}
           </main>
         </body>
@@ -337,7 +441,7 @@ export function AuthErrorPage(handle: Handle<{ status: 404 | 500 }>) {
     const { status } = handle.props;
     return (
       <AuthDocument
-        title={status === 404 ? "not found · auth" : "error · auth"}
+        title={status === 404 ? "not found - auth" : "error - auth"}
       >
         <h1 class="login-title" mix={titleStyles}>
           {status === 404 ? "not found" : "something broke"}
@@ -834,7 +938,18 @@ export function AccountHomePage(
         ) : null}
         <div mix={accountHeaderStyles}>
           <h1 mix={accountHandleStyles}>@{props.handle}</h1>
-          {props.isOperator && <span mix={accountBadgeStyles}>Operator</span>}
+          <div style="display:flex;align-items:center;gap:8px">
+            {props.isOperator ? (
+              <a
+                href="/manage"
+                mix={secondaryButtonStyles}
+                style="text-decoration:none;font-size:12px;padding:5px 10px"
+              >
+                Manage accounts
+              </a>
+            ) : null}
+            {props.isOperator && <span mix={accountBadgeStyles}>Operator</span>}
+          </div>
         </div>
         <p mix={accountSubtitleStyles}>
           Signed in. Choose a workspace or service below.
@@ -882,6 +997,252 @@ export function AccountHomePage(
             </button>
           </form>
         </div>
+      </AuthDocument>
+    );
+  };
+}
+
+export function AuthManageAccountsPage(
+  handle: Handle<{
+    operatorHandle: string;
+    localDomain: string;
+    accounts: readonly PdsAdminAccountInfo[];
+    csrfToken: string;
+    requestUrl?: string;
+    generatedLink?: {
+      handle: string;
+      url: string;
+      createdNew?: boolean;
+    } | null;
+    error?: string | null;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <AuthDocument title="Manage accounts - auth" wide>
+        {props.requestUrl ? (
+          <div style="margin-bottom:14px">
+            <DomainSwitcher
+              currentId="app:auth"
+              requestUrl={props.requestUrl}
+              enabled
+              homeHref="/"
+            />
+          </div>
+        ) : null}
+
+        <div mix={manageHeaderRowStyles}>
+          <div>
+            <h1 mix={accountHandleStyles}>Manage accounts</h1>
+            <p mix={accountSubtitleStyles} style="margin:2px 0 0">
+              {props.accounts.length} account
+              {props.accounts.length === 1 ? "" : "s"} on {props.localDomain}
+            </p>
+          </div>
+          <a href="/" mix={secondaryButtonStyles} style="text-decoration:none">
+            ← Back to account
+          </a>
+        </div>
+
+        {props.error ? <p mix={errorNoticeStyles}>{props.error}</p> : null}
+
+        {props.generatedLink ? (
+          <div mix={successBannerStyles}>
+            <div style="font-weight:600">
+              {props.generatedLink.createdNew
+                ? `Created @${props.generatedLink.handle}. Send this one-time setup link:`
+                : `One-time password reset link for @${props.generatedLink.handle}:`}
+            </div>
+            <input
+              type="text"
+              readOnly
+              value={props.generatedLink.url}
+              mix={inputStyles}
+              style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px"
+            />
+            <div style="font-size:12px;opacity:0.85">
+              Single-use link (expires in 7 days). Opening it lets them set a
+              password and sign straight in.
+            </div>
+          </div>
+        ) : null}
+
+        <section
+          mix={manageSectionStyles}
+          style="margin-top:0;padding-top:0;border-top:none"
+        >
+          <h2 style="font-size:15px;font-weight:600;margin:0 0 10px">
+            Provision account
+          </h2>
+          <form method="post" action="/manage/accounts">
+            <input type="hidden" name="csrf_token" value={props.csrfToken} />
+            <div mix={manageFormGridStyles}>
+              <label mix={fieldLabelStyles}>
+                <span>Handle</span>
+                <input
+                  type="text"
+                  name="handle"
+                  placeholder={`name or name.${props.localDomain}`}
+                  required
+                  mix={inputStyles}
+                />
+              </label>
+              <label mix={fieldLabelStyles}>
+                <span>Email</span>
+                <input
+                  type="email"
+                  name="email"
+                  placeholder="user@example.com"
+                  required
+                  mix={inputStyles}
+                />
+              </label>
+              <button
+                type="submit"
+                mix={primaryButtonStyles}
+                style="white-space:nowrap"
+              >
+                Create &amp; get setup link
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section mix={manageSectionStyles}>
+          <h2 style="font-size:15px;font-weight:600;margin:0">
+            Accounts ({props.accounts.length})
+          </h2>
+          {props.accounts.length === 0 ? (
+            <p mix={accountSubtitleStyles} style="margin-top:8px">
+              No accounts found on PDS.
+            </p>
+          ) : (
+            <div mix={manageTableWrapStyles}>
+              <table mix={manageTableStyles}>
+                <thead>
+                  <tr>
+                    <th>Account</th>
+                    <th>Email</th>
+                    <th>Created</th>
+                    <th style="text-align:right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {props.accounts.map((acc) => (
+                    <tr key={acc.did}>
+                      <td>
+                        <div style="font-weight:600">@{acc.handle}</div>
+                        <div style="font-size:11px;color:#6c7781;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">
+                          {acc.did}
+                        </div>
+                      </td>
+                      <td>{acc.email ?? "-"}</td>
+                      <td>
+                        {acc.indexedAt ? acc.indexedAt.slice(0, 10) : "-"}
+                      </td>
+                      <td style="text-align:right;white-space:nowrap">
+                        <form
+                          method="post"
+                          action="/manage/accounts/reset-link"
+                          style="display:inline"
+                        >
+                          <input
+                            type="hidden"
+                            name="csrf_token"
+                            value={props.csrfToken}
+                          />
+                          <input type="hidden" name="did" value={acc.did} />
+                          <input
+                            type="hidden"
+                            name="handle"
+                            value={acc.handle}
+                          />
+                          <button
+                            type="submit"
+                            mix={secondaryButtonStyles}
+                            style="font-size:12px;padding:6px 10px"
+                          >
+                            Reset password link
+                          </button>
+                        </form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </AuthDocument>
+    );
+  };
+}
+
+export function ResetPasswordPage(
+  handle: Handle<{
+    handle: string | null;
+    token: string;
+    error?: string | null;
+    invalid?: boolean;
+  }>,
+) {
+  return () => {
+    const props = handle.props;
+    return (
+      <AuthDocument title="Set password - auth">
+        <h1 class="login-title" mix={titleStyles}>
+          {props.invalid ? "link expired" : "set your password"}
+        </h1>
+        {props.invalid ? (
+          <>
+            <p mix={errorNoticeStyles}>
+              This password setup link is invalid, expired, or has already been
+              used. Ask your admin for a fresh link.
+            </p>
+            <p style="margin-top:16px">
+              <a href="/login">Back to sign in</a>
+            </p>
+          </>
+        ) : (
+          <>
+            <p mix={accountSubtitleStyles} style="margin-top:-12px">
+              Finish setting up <strong>@{props.handle}</strong>.
+            </p>
+            {props.error ? <p mix={errorNoticeStyles}>{props.error}</p> : null}
+            <form
+              method="post"
+              action={`/reset/${props.token}`}
+              mix={formStackStyles}
+            >
+              <label mix={fieldLabelStyles}>
+                <span>New password</span>
+                <input
+                  type="password"
+                  name="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                  mix={inputStyles}
+                />
+              </label>
+              <label mix={fieldLabelStyles}>
+                <span>Confirm password</span>
+                <input
+                  type="password"
+                  name="confirmPassword"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                  mix={inputStyles}
+                />
+              </label>
+              <button type="submit" mix={primaryButtonStyles}>
+                Set password &amp; sign in
+              </button>
+            </form>
+          </>
+        )}
       </AuthDocument>
     );
   };

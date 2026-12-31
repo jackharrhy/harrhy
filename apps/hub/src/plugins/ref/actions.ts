@@ -56,10 +56,11 @@ export async function uploadBoardFilesBatch(
   const center = deps.board.centerWorldPoint();
   let count = 0;
   for (let i = 0; i < images.length; i++) {
+    const pos = deps.board.findOpenPosition(360, 260, center);
     const created = await uploadSingleBoardImage(
       deps,
       images[i]!,
-      { x: center.x + i * 28, y: center.y + i * 28 },
+      { x: pos.x + 180, y: pos.y + 130 },
       true,
     );
     if (created) {
@@ -78,15 +79,16 @@ export async function addBoardTextOrLink(
 ): Promise<boolean> {
   const trimmed = raw.trim();
   if (!trimmed) return false;
-  const pos = deps.board.centerWorldPoint();
+  const center = deps.board.centerWorldPoint();
   const url = parseAsUrl(trimmed);
 
   if (url) {
+    const spot = deps.board.findOpenPosition(300, 180, center);
     const node: JsonCanvasNode = {
       id: uid("n"),
       type: "link",
-      x: Math.round(pos.x - 150),
-      y: Math.round(pos.y - 90),
+      x: spot.x,
+      y: spot.y,
       width: 300,
       height: 180,
       url,
@@ -121,11 +123,12 @@ export async function addBoardTextOrLink(
 
   const lines = trimmed.split("\n").length;
   const height = Math.min(360, Math.max(120, 64 + lines * 24));
+  const textSpot = deps.board.findOpenPosition(280, height, center);
   const node: JsonCanvasNode = {
     id: uid("n"),
     type: "text",
-    x: Math.round(pos.x - 140),
-    y: Math.round(pos.y - height / 2),
+    x: textSpot.x,
+    y: textSpot.y,
     width: 280,
     height,
     text: trimmed,
@@ -149,23 +152,26 @@ export async function spawnBoardQuickNode(
   deps: RefActionDeps,
   kind: "text" | "group",
 ): Promise<void> {
-  const pos = deps.board.centerWorldPoint();
+  const center = deps.board.centerWorldPoint();
   const node: JsonCanvasNode =
     kind === "text"
-      ? {
-          id: uid("n"),
-          type: "text",
-          x: Math.round(pos.x - 140),
-          y: Math.round(pos.y - 80),
-          width: 280,
-          height: 160,
-          text: "",
-        }
+      ? (() => {
+          const spot = deps.board.findOpenPosition(280, 160, center);
+          return {
+            id: uid("n"),
+            type: "text" as const,
+            x: spot.x,
+            y: spot.y,
+            width: 280,
+            height: 160,
+            text: "",
+          };
+        })()
       : {
           id: uid("n"),
           type: "group",
-          x: Math.round(pos.x - 220),
-          y: Math.round(pos.y - 160),
+          x: Math.round(center.x - 220),
+          y: Math.round(center.y - 160),
           width: 440,
           height: 320,
           label: "Group",

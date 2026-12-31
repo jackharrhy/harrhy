@@ -10,6 +10,7 @@ import HarrhyFormal.Data.World
 import HarrhyFormal.Data.Fire
 import HarrhyFormal.Data.Artbin
 import HarrhyFormal.Data.Aws
+import HarrhyFormal.Data.Sluggers
 import HarrhyFormal.Data.Cameras
 import HarrhyFormal.Data.Weather
 import HarrhyFormal.Data.Streets
@@ -275,6 +276,22 @@ def allOrbs : List OrbSpec :=
       watchdog := true
       schedule := .jobs
         [ { name := "poll", everyMs := 6 * hour, calls := some "ext:aws" } ] }
+  , { nodeId := "do:SluggersDirectoryOrbObject", telemetryId := "sluggers_directory", label := "SluggersDirectoryOrb (League Registry, Memberships & Invites)"
+      className := "SluggersDirectoryOrbObject", binding := "SLUGGERS_DIRECTORY_ORBS", worker := "hub", tsModule := "./orbs/sluggers/directory-index.ts"
+      instancing := .singleton "directory", stubFn := some "getSluggersDirectoryOrbStub"
+      sqliteScope := "singleton DO SQLite"
+      cliCommand := some "sluggers-dir"
+      doc := "Registry of Sluggers leagues, per-user league memberships, and league-scoped invite codes."
+      tables := Sluggers.directoryTableSpecs ++ Orbit.tableSpecs
+      relations := Sluggers.directoryRelations ++ Orbit.relations }
+  , { nodeId := "do:SluggersOrbObject", telemetryId := "sluggers", label := "SluggersOrb (Per-League Baseball Scorebook & Archive)"
+      className := "SluggersOrbObject", binding := "SLUGGERS_ORBS", worker := "hub", tsModule := "./orbs/sluggers/index.ts"
+      instancing := .keyed "league:" "leagueSlug", stubFn := some "getSluggersOrbStub"
+      sqliteScope := "per-league DO SQLite"
+      cliCommand := some "sluggers"
+      doc := "Multi-tenant per-league Mario Super Sluggers archive, custom Mii/character stat catalog, frozen match lineups & box scores, chemistry, trades, and draft history."
+      tables := Sluggers.tableSpecs ++ Orbit.tableSpecs
+      relations := Sluggers.relations ++ Orbit.relations }
   ]
 
 def hubOrbs : List OrbSpec := allOrbs.filter (·.worker == "hub")
@@ -317,6 +334,8 @@ def allSchemas : List DomainSchema :=
   , { id := "lists", sourceModule := "Lists", tables := Lists.tableSpecs, relations := Lists.relations }
   , { id := "artbin", sourceModule := "Artbin", tables := Artbin.tableSpecs, relations := Artbin.relations }
   , { id := "aws", sourceModule := "Aws", tables := Aws.tableSpecs, relations := Aws.relations }
+  , { id := "sluggers_directory", sourceModule := "Sluggers", tables := Sluggers.directoryTableSpecs, relations := Sluggers.directoryRelations }
+  , { id := "sluggers", sourceModule := "Sluggers", tables := Sluggers.tableSpecs, relations := Sluggers.relations }
   ]
 
 def allTables : List TableSpec :=
@@ -331,6 +350,7 @@ def allRebacModels : List (String × ModelSpec) :=
   , ("teacms", TeaCMS.teacmsModel)
   , ("plow", Plow.plowModel)
   , ("lists", Lists.listsModel)
+  , ("sluggers", Sluggers.sluggersModel)
   , ("world", World.worldModel)
   ]
 

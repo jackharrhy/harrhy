@@ -145,7 +145,7 @@ test("domain geometry, time formatting, bitrate budget, and saved command helper
   assert.deepEqual(Object.keys(renamed), [
     "H.264 video",
     "Podcast MP3",
-    "GIF · 10 fps",
+    "GIF - 10 fps",
   ]);
   assert.equal(persistSavedCommands(renamed, fakeStorage), true);
   assert.deepEqual(loadSavedCommands(fakeStorage), renamed);
@@ -264,7 +264,7 @@ test("EightMb controller drives inspect, trim/crop, export, invalidation, and ca
   workers[1].emit({
     type: "progress",
     progress: 0.5,
-    text: "Pass 1 · 1280 × 720 · 50%",
+    text: "Pass 1 - 1280 × 720 - 50%",
   });
   assert.equal(controller.state.encodeProgress?.progress, 0.5);
 

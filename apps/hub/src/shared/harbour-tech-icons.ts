@@ -227,5 +227,5 @@ export function formatTechEvidenceTooltip(
     parts.push("Over 2 years old");
   }
 
-  return parts.length > 0 ? parts.join(" · ") : "Tracked technology";
+  return parts.length > 0 ? parts.join(", ") : "Tracked technology";
 }
