@@ -1,0 +1,16 @@
+// fbag format:cart version:1
+{
+    id = "rl_eyes"
+    title = "raylib - Following Eyes"
+    author = "raylib contributors, Footbag port"
+    category = "raylib"
+    default_h = 320
+    default_w = 480
+    docs_entry = "docs/README.md"
+    flags = "contain"
+    order = 13
+    summary = "raylib example port. Pointer-tracking vector eyes"
+    profile = "raylib"
+    entry = "main.odin"
+    files = [ { path = "docs/README.md" } ]
+}

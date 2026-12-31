@@ -114,6 +114,17 @@ MATERIAL_OUT :: 1 << 18
 
 Kind :: enum { Invalid, Probe, Audio, Image, Bento, Mask, Material }
 
+// An ordinary local window already owns a rendered surface. Its image can
+// feed effects without requiring the application to implement a graph API.
+// Respect explicit output types and dedicated hardware probe sockets.
+desktop_flags :: proc(flags:u32, inputs:string) -> u32 {
+    if flags & (AUDIO_OUT | AUDIO_SINK | BENTO_OUT | MATERIAL_OUT | MASK_OUT | IMAGE_OUT)!=0 {return flags}
+    for i in u32(0)..<count(inputs) {
+        if kind,_:=port(inputs,i); kind==TAP {return flags}
+    }
+    return flags | IMAGE_OUT
+}
+
 output :: proc(flags: u32) -> u32 {
 	if flags&AUDIO_OUT!=0 {return AUDIO}
 	switch flags & (IMAGE_OUT | MASK_OUT | MATERIAL_OUT | BENTO_OUT) {
@@ -223,4 +234,11 @@ matches :: proc(flags: u32, layout:string, src,dst: u32, src_layout:string="") -
 	index,valid := sampler(src,dst)
 	if audio_output(src) && src/16>=count(outputs(src_layout)) {return false}
 	return valid && provides(flags,src) && input(layout,index)==dst
+}
+
+accepts_probe :: proc(layout:string) -> bool {
+    for i in u32(0)..<count(layout) {
+        if kind,_:=port(layout,i);kind==TAP {return true}
+    }
+    return false
 }

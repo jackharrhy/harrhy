@@ -347,6 +347,23 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           await fetchChecked(new URL(manifestRel, assetBase))
         ).json();
       }
+      if (data.roomDesktop) {
+        const room = manifest;
+        if (!room?.desktop?.apps || room.desktop.cart_path !== "stitch.wasm")
+          throw Error("Missing room desktop");
+        manifest = {
+          ...room.desktop,
+          apps: room.desktop.apps.map((app) =>
+            app.cart_path === "game.wasm"
+              ? {
+                  ...app,
+                  index_sha256: room.index_sha256,
+                  release_sha256: room.release_sha256,
+                }
+              : app,
+          ),
+        };
+      }
       if (
         !manifest ||
         typeof manifest.cart_path !== "string" ||
@@ -386,7 +403,11 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
         );
       }
 
-      const apps = manifest.apps ?? [];
+      const apps = (manifest.apps ?? []).map((app) => {
+        if (!app.workspace?.length || manifest.cart_path !== "stitch.wasm")
+          return app;
+        return { ...app, projection: { ...manifest, apps: app.workspace } };
+      });
       hasDSP = !!data.dsp;
       fieldBytes = data.projectFields ? (manifest?.cart_bytes ?? 0) : 0;
       lastFields = undefined;
@@ -404,11 +425,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
         new URL("game.patch", assetBase);
       const patch = patchUrl ? await fetchBytes(patchUrl) : null;
       const [bios, validator, cart, index, pack] = await Promise.all(fetches);
-      const screen =
-        !data.manifest &&
-        data.hasWebGpu &&
-        manifest.cart_path === "game.wasm" &&
-        manifest.projection;
+      const screen = data.hasWebGpu && manifest.projection;
       const url = import.meta.env.DEV ? "./session.ts" : "./session.js";
       if (data.invite || data.hostedRoom) {
         if (stageBParent || manifest.cart_path !== "game.wasm")
@@ -524,6 +541,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
       if (liveUrl && !stageBParent)
         followMount(machine, liveUrl, manifest.pack_sha256!);
       const earshot = shared?.earshot;
+      const resources = screen ? shared?.resources : undefined;
       reply(
         {
           ready: true,
@@ -533,6 +551,7 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
               ? await WebAssembly.compile(machine.dsp)
               : undefined,
           earshot,
+          resources,
           session,
           instanceId,
           revocationSeq,
@@ -550,7 +569,10 @@ self.onmessage = async function ({ data }: MessageEvent<Lease & Request>) {
           wall: !!screen,
           apps: screen ? (screen.apps ?? []) : stageBParent ? apps : [],
         },
-        earshot ? [earshot.port] : [],
+        [
+          ...(earshot ? [earshot.port] : []),
+          ...(resources ? [resources.readable, resources.writable] : []),
+        ],
       );
       return;
     }

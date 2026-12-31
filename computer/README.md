@@ -32,7 +32,7 @@ after regenerating tools if compiler or firmware inputs changed.
 
 ## ComputerJack on macOS
 
-Build both targets above from the same catalog. From `computer/`, package
+Build both targets above from the same sources. From `computer/`, package
 the local World build and the receipt-checked Stitch programs together.
 For a first install, build directly into Applications. For test bundles
 use a fresh directory ending in `.noindex` to keep duplicates out of Spotlight.
@@ -67,12 +67,12 @@ Both native and browser viewers start on Auto. Your choice lasts for this
 session and affects only your view. To start the native player with a fixed
 setting, use e.g. `computerjack play --map workshop --quality medium`.
 
-| Setting | Internal size at 1920×1080 output |
-| --- | --- |
-| `auto` (default) | 1280×720 through 1920×1080 |
-| `low` | 1280×720 |
-| `medium` | 1600×900 |
-| `high` | 1920×1080 |
+| Setting          | Internal size at 1920×1080 output |
+| ---------------- | --------------------------------- |
+| `auto` (default) | 1280×720 through 1920×1080        |
+| `low`            | 1280×720                          |
+| `medium`         | 1600×900                          |
+| `high`           | 1920×1080                         |
 
 The window, input coordinates, HUD and focused Stitch desktop keep their normal
 resolution. Screens seen from inside the room scale with the rest of the scene.
@@ -84,6 +84,41 @@ timestamps. With `--gpu-profile` it holds the scale reached during warmup to
 keep profiling queries separate. Use `--headless --profile` to see the
 last scale in twelfths, sample count and changes. The presets leave lighting,
 MSAA, texture quality and simulation settings alone.
+
+## Stitch windows and routing
+
+Open **Run**, type a title, ID or type, then press Return. Use **Wires**
+in Tiles or Desk to show the same typed connections you see in Canvas.
+Drag between matching pins to connect. Click a cable to disconnect.
+Changing the layout keeps running instances and their cables.
+
+To open a pair on a fresh desktop, use a boot file with
+`{ program = "stitch" route = "/tiles/adder,world" }` or visit
+`#tiles=adder,world` in the desktop web build. Replace `tiles` with
+`desk` or `canvas` for another layout. A saved profile takes precedence.
+
+Choose **Run → Stitch** to open another desktop. Each desktop has its
+own layout, focus and wires. The child sees the same personal app list,
+including Stitch itself. All levels mix through the outer audio device.
+
+To edit a shared wall from a nested World, launch the desktop with
+`target/desktop/player --join /path/to/invitation`. In a loopback browser
+invitation, insert `?desktop=1` immediately before `#join=`. Use **Run → World**
+at any depth. The first World launch consumes the invitation. Without one,
+World runs locally. Use a fresh invitation to join again.
+
+In World, walk up to the Workshop wall and press **E**. **Escape** returns
+to World. The wall uses a separate instance of Stitch on the same GPU.
+The room receives its own catalog and input focus. Personal cartridges,
+device permissions and profiles stay on the outer desktop.
+
+World ships the reachable apps in its Stitch project plus the explicit
+`stitch_available` entries in [game.kv3](../games/world/program/game.kv3).
+The desktop offers the full [application list](carts/catalog.txt). Adding
+a local application never makes it available on a shared wall.
+See [optional experiments](experiments/README.md) and the
+[desktop compatibility inventory](tools/verify/rack/library.md)
+for optional local applications, including DOS, and verification commands.
 
 ## Trusted desktop cartridges
 

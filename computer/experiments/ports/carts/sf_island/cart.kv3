@@ -1,0 +1,21 @@
+// fbag format:cart version:1
+{
+    id = "sf_island"
+    title = "SFML - Island"
+    author = "SFML contributors, Footbag port"
+    category = "sfml"
+    default_h = 300
+    default_w = 400
+    docs_entry = "docs/README.md"
+    flags = "contain,keys"
+    order = 21
+    summary = "Port of the SFML 2.6.2 Island terrain example"
+    profile = "sfml"
+    sources = ["stb_perlin.h"]
+    files = [
+        { path = "spleen.tga" }
+        { path = "docs/README.md" }
+        { path = "LICENSE.txt" }
+        { path = "Spleen-LICENSE.txt" }
+    ]
+}

@@ -1,0 +1,12 @@
+// fbag format:cart version:1
+{
+    id = "calm_field"
+    title = "Last Light"
+    category = "crucible"
+    uses = ["host.paint", "host.display"]
+    default_h = 300
+    default_w = 480
+    flags = "contain"
+    order = 63
+    summary = "Animated C89 pocket seascape with lighthouse beam, sailboat, and gulls"
+}

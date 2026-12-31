@@ -3,13 +3,14 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { stockApps } from "../../../tools/build/native.ts";
 
 const [bundle, output, ...extras] = process.argv.slice(2);
-const ids = readFileSync("carts/catalog.txt", "utf8").trim().split(/\s+/);
 const desktop = extras[0] === "--desktop";
 if (desktop) extras.shift();
 if (extras.length && !desktop) throw Error("Unexpected native program");
-for (const id of [...ids, ...extras, "stitch"]) {
+const apps = stockApps(desktop ? undefined : bundle);
+for (const id of [...apps, ...extras, "stitch"]) {
   if (!/^[a-z0-9_-]+$/.test(id)) throw Error("Invalid native program id");
   const stitch = id === "stitch";
   const path = stitch ? "stitch.wasm" : `apps/${id}.wasm`;

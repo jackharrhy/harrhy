@@ -1,0 +1,16 @@
+// fbag format:cart version:1
+{
+    id = "rl_pendulum"
+    title = "raylib - Double Pendulum"
+    author = "raylib contributors, Footbag port"
+    category = "raylib"
+    default_h = 320
+    default_w = 480
+    docs_entry = "docs/README.md"
+    flags = "contain"
+    order = 16
+    summary = "raylib example port. Chaotic double pendulum simulation"
+    profile = "raylib"
+    entry = "main.odin"
+    files = [ { path = "docs/README.md" } ]
+}

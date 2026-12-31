@@ -175,7 +175,7 @@ set_stage_b_parent :: proc "contextless"(lease: ^Inventory, enable: u32) -> u32 
 }
 
 set_catalog_count :: proc "contextless"(lease: ^Inventory, n: u32) -> u32 {
-    lease.catalog_count = (n if (n <= STITCH_MAX_CATALOG_APPS) else STITCH_MAX_CATALOG_APPS)
+    lease.catalog_count = n
     return lease.catalog_count
 }
 
@@ -283,7 +283,8 @@ rx_push_executor64 :: proc "contextless"(lease: ^Inventory, subtick_us: u32, seq
 
 rx_push_app_catalog :: proc "contextless"(lease: ^Inventory, subtick_us: u32, seq: u32, app_idx: u32, total_apps: u32, category: u32, def_w: u32, def_h: u32, flags: u32, title_len: u32, id_len: u32, max_in_cap: u32) -> i32 {
     pay: [^]u8
-    if (((lease.stage_b_parent == 0) || (title_len > 32)) || (id_len > 16)) {
+    if lease.stage_b_parent == 0 || total_apps != lease.catalog_count ||
+       app_idx >= total_apps || title_len > 32 || id_len > 16 {
         return FE_ERR_INVALID
     }
     pay = rx_alloc_rec(lease, u16(STITCH_RX_APP_CATALOG), 80, subtick_us, seq, max_in_cap)

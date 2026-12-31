@@ -28,7 +28,7 @@ collect :: proc(dir: string, entries: ^[dynamic]assets.Entry, recursive := true)
 			if !recursive { continue }
 			if dir == "sdk" {
 				switch item.name {
-				case "efi", "board", "box3d", "libc", "raylib", "gl", "sfml", "cores":
+				case "efi", "board", "box3d", "libc", "gl", "cores":
 				case: continue
 				}
 			}
@@ -40,7 +40,7 @@ collect :: proc(dir: string, entries: ^[dynamic]assets.Entry, recursive := true)
 		}
 		if item.type != .Regular || strings.has_suffix(item.name, "_test.odin") { continue }
 		switch rel {
-		case "sdk/raylib/vendor/external/rlsw.h", "sdk/raylib/vendor/platforms/rcore_memory.c", "sdk/gl/check.c": continue
+		case "sdk/gl/check.c": continue
 		}
 		dot := strings.last_index_byte(item.name, '.')
 		ext := item.name[dot+1:] if dot >= 0 else ""

@@ -13,6 +13,7 @@ Client :: struct {
     latest:n.Snapshot,
     pages:n.Pages,
     generation,snapshots:u64,
+    resource_bytes:[dynamic]byte,
     chunk, rest: []byte,
     failed, finished: bool,
     // Called synchronously by the reader. The slice is borrowed for this call.
@@ -49,6 +50,7 @@ close :: proc(c:^Client) {
     }
     stop(&c.endpoint)
     n.free_pages(&c.pages)
+    delete(c.resource_bytes)
     delete(c.latest.bytes)
     delete(c.chunk,runtime.default_context().allocator)
     c^ = {}
@@ -83,6 +85,11 @@ fill :: proc(c:^Client,timeout:time.Duration) -> bool {
             } else if c.media!=nil && n.is_speech(e.data) {
                 c.media(c.media_user,e.data)
             }
+            continue
+        }
+        if e.peer==c.peer && e.stream!=c.stream && e.stream==c.endpoint.resource_stream && e.kind==.Stream {
+            context.allocator=runtime.default_context().allocator
+            append(&c.resource_bytes,..e.data)
             continue
         }
         if e.peer!=c.peer || e.stream!=c.stream || (e.kind!=.Stream && e.kind!=.Fin) {break}

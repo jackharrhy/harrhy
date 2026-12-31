@@ -15,7 +15,6 @@
 #define STITCH_CAP_SURFACE_ROUTE     32U
 #define STITCH_MAX_PORTS             (65536U - STITCH_IMPORT_SLOT_BASE)
 #define STITCH_IMPORT_SLOT_BASE      1U
-#define STITCH_MAX_CATALOG_APPS      64U
 
 /* Stage B parent RX tags (Host -> Stitch only when stage_b_parent == 1) */
 #define STITCH_MAX_EXECUTORS         16U /* zero always means the local host */
@@ -56,8 +55,6 @@
 
 /* App catalog categories in STITCH_RX_APP_CATALOG */
 #define STITCH_CAT_SYSTEM             0U
-#define STITCH_CAT_RAYLIB             1U
-#define STITCH_CAT_SFML               2U
 #define STITCH_CAT_WORKBENCH          3U
 
 /* App catalog flags in STITCH_RX_APP_CATALOG */

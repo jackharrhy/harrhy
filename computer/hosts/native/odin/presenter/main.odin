@@ -157,13 +157,16 @@ fb_gpu_poll :: proc "c"(h: ^Host, mode: u32) {
     poll(h,mode)
 }
 
+trim_tree :: proc(tree:^Tree, now:time.Tick) {
+    d.trim_canvas(&tree.splash,now)
+    for &pane in tree.panes { d.trim_bindings(&pane,now) }
+    for child in tree.children { if child!=nil {trim_tree(child,now)} }
+}
+
 trim_idle :: proc(h: ^Host, now: time.Tick) {
     if h.trimmed && time.tick_diff(h.last_trim,now)<time.Second { return }
     h.trimmed,h.last_trim=true,now
-    for tree:=&h.desktop; tree!=nil; tree=tree.nested {
-        d.trim_canvas(&tree.splash,now)
-        for &pane in tree.panes { d.trim_bindings(&pane,now) }
-    }
+    trim_tree(&h.desktop,now)
     d.trim_programs(&h.programs,now)
 }
 

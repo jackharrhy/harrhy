@@ -60,11 +60,9 @@ player_firmware :: proc(b: ^Build, project: string, args: ^[dynamic]string) -> b
 }
 
 native_player :: proc(b: ^Build, bundle, stage, exe: string) -> bool {
-	sfml := env("COMPUTER_PLAYER_SFML","0") == "1"
 	prepare := make([dynamic]string,0,5)
 	append(&prepare,"node","tools/verify/wasm/prepare.mjs","--player",fmt.aprintf("--bundle=%s",bundle))
 	if !player_firmware(b,b.project,&prepare) { return false }
-	if sfml { append(&prepare,"--sfml") }
 	if !run(b.root,prepare[:]) || !run(b.root,[]string{"node","tools/verify/dawn/prepare.mjs"}) { return false }
 	if !run(b.root,[]string{"node","core/network/socket/prepare.mjs"}) ||
        !run(b.root,[]string{"node","core/network/quic/prepare.mjs"}) { return false }
@@ -84,6 +82,6 @@ native_player :: proc(b: ^Build, bundle, stage, exe: string) -> bool {
 	} else when ODIN_OS == .Linux {
 		check(os.copy_file(path(stage,"libwasmedge.so.0"),path(b.root,"target/migration/wasm/lib64/libwasmedge.so.0")),"WasmEdge")
 	}
-	if !run(b.root,[]string{"node","hosts/native/play/build.mjs","--player",b.work,path(stage,exe)}) { return false }
+	if !run(b.root,[]string{"node","hosts/native/play/build.mjs","--player",b.work,path(stage,exe),fmt.aprintf("--bundle=%s",bundle)}) { return false }
 	return true
 }

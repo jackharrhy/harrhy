@@ -16,7 +16,7 @@ store_pair :: #force_inline proc(p:^s.Stereo,y:Pair) {
     intrinsics.unaligned_store(cast(^Pair)p,y)
 }
 
-route :: proc(src,dst,mix:[]s.Stereo,use:Output_Use,poly,sink:bool,sounding:^bool) {
+route :: proc(src,dst,mix:[]s.Stereo,use:Output_Use,poly,sink:bool,sounding:^bool,gain:s.Stereo) {
     offset:=QUANTUM if poly else 0
     i:=0
     when ODIN_ARCH!=.wasm32 {
@@ -29,7 +29,7 @@ route :: proc(src,dst,mix:[]s.Stereo,use:Output_Use,poly,sink:bool,sounding:^boo
             if use.lane {store_pair(&dst[offset+i],y)}
             if use.sum {store_pair(&dst[i],load_pair(&dst[i])+y)}
             if sink {
-                store_pair(&mix[i],load_pair(&mix[i])+y)
+                store_pair(&mix[i],load_pair(&mix[i])+y*Pair{gain.x,gain.y,gain.x,gain.y})
                 peak=intrinsics.simd_max(peak,intrinsics.simd_abs(y))
             }
         }
@@ -41,7 +41,7 @@ route :: proc(src,dst,mix:[]s.Stereo,use:Output_Use,poly,sink:bool,sounding:^boo
         if use.lane {dst[offset+i]=y}
         if use.sum {dst[i]+=y}
         if sink {
-            mix[i]+=y
+            mix[i]+=y*gain
             if sounding!=nil && max(abs(y.x),abs(y.y))>0.000001 {sounding^=true}
         }
     }

@@ -29,34 +29,9 @@ export async function connectTransport(
       transport.createBidirectionalStream(),
       timeout,
     ]);
-    const reader = stream.readable.getReader(),
-      writer = stream.writable.getWriter();
-    let pending: Uint8Array = new Uint8Array();
     return {
+      ...channel(stream),
       transport,
-      send(data: ArrayBuffer) {
-        return writer.write(new Uint8Array(data));
-      },
-      async read(length: number) {
-        const out = new Uint8Array(length);
-        for (let at = 0; at < length;) {
-          if (!pending.length) {
-            const chunk = await reader.read();
-            if (chunk.done)
-              throw Error("WebTransport stream ended during a record");
-            pending = chunk.value;
-            continue;
-          }
-          const n = Math.min(pending.length, length - at);
-          out.set(pending.subarray(0, n), at);
-          at += n;
-          pending = pending.subarray(n);
-        }
-        return out.buffer;
-      },
-      finish() {
-        return writer.close();
-      },
       close() {
         transport.close();
       },
@@ -67,4 +42,43 @@ export async function connectTransport(
   } finally {
     clearTimeout(timer);
   }
+}
+
+export type MediaPipe = Pick<
+  WebTransportBidirectionalStream,
+  "readable" | "writable"
+>;
+export function channel(stream: MediaPipe) {
+  const reader = stream.readable.getReader(),
+    writer = stream.writable.getWriter();
+  let pending: Uint8Array = new Uint8Array();
+  return {
+    send(data: ArrayBuffer) {
+      return writer.write(new Uint8Array(data));
+    },
+    async read(length: number) {
+      const out = new Uint8Array(length);
+      for (let at = 0; at < length;) {
+        if (!pending.length) {
+          const chunk = await reader.read();
+          if (chunk.done)
+            throw Error("WebTransport stream ended during a record");
+          pending = chunk.value;
+          continue;
+        }
+        const n = Math.min(pending.length, length - at);
+        out.set(pending.subarray(0, n), at);
+        at += n;
+        pending = pending.subarray(n);
+      }
+      return out.buffer;
+    },
+    finish() {
+      return writer.close();
+    },
+    close() {
+      void writer.close().catch(() => {});
+      void reader.cancel().catch(() => {});
+    },
+  };
 }

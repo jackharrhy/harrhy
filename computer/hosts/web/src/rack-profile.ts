@@ -14,7 +14,12 @@ function slab(bytes: number[]) {
 // Local carts own their FGS1 state even when they have no output pins.
 // Never checkpoint a foreign pane or an imported display.
 export function localPanel(app: App) {
-  return !app.surface && !(app.flags & 32);
+  return (
+    !app.surface &&
+    !app.workspace?.length &&
+    app.id !== "stitch" &&
+    !(app.flags & 32)
+  );
 }
 
 // A profile contains the same layout and per-panel FGS1 records as native.

@@ -78,15 +78,23 @@ const firmware = stage
 if (process.argv.includes("--player")) {
   const dir = join(out, "apps");
   mkdirSync(dir, { recursive: true });
-  // Only the reviewed build inputs can enter the player. Never embed the
-  // whole web staging directory (it can contain optional local projects).
-  for (const id of readFileSync("carts/catalog.txt", "utf8")
-    .trim()
-    .split(/\s+/)) {
-    assert(/^[a-z0-9_]+$/.test(id));
+  assert(bundle, "A player requires the published game bundle");
+  const { projection } = JSON.parse(
+    readFileSync(join(bundle, "boot.json"), "utf8"),
+  );
+  const ids = new Set();
+  for (const { id, cart_sha256 } of projection.apps) {
+    assert(/^[a-z0-9_]+$/.test(id) && !ids.has(id));
+    ids.add(id);
     const name = id + ".wasm";
-    publish(join(dir, name), readFileSync(join("hosts/web/apps", name)));
+    const bytes = readFileSync(join(bundle, "apps", name));
+    assert.equal(sha(bytes), cart_sha256, "Mismatched room image " + id);
+    publish(join(dir, name), bytes);
   }
+  for (const name of readdirSync(dir))
+    if (name.endsWith(".wasm") && !ids.has(name.slice(0, -5)))
+      rmSync(join(dir, name));
+  publish(join(dir, "catalog.txt"), Buffer.from([...ids].join("\n") + "\n"));
 }
 if (stage) {
   mkdirSync(join(stage, "firmware"));
@@ -117,12 +125,8 @@ for (const [id, path] of Object.entries({
       }),
   ...(process.argv.includes("--player")
     ? {
-        stitch: "hosts/web/stitch.wasm",
-        adder: "hosts/web/apps/adder.wasm",
+        stitch: join(bundle, "stitch.wasm"),
       }
-    : {}),
-  ...(process.argv.includes("--sfml")
-    ? { cosmoscroll: "target/sf-games/apps/cosmoscroll.wasm" }
     : {}),
 })) {
   if (
@@ -133,6 +137,7 @@ for (const [id, path] of Object.entries({
   )
     continue;
   const raw = readFileSync(path);
+  if (id === "stitch") publish(join(out, "stitch.cart.wasm"), raw);
   const start = performance.now();
   const validator =
     id === "validator" &&

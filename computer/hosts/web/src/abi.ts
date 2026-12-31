@@ -773,34 +773,30 @@ export interface ChipExports {
   midi_at(a0: number, a1: number): void;
   typing_at(a0: number, a1: number, a2: number, a3: number): void;
   pull_at(a0: number, a1: number): void;
+  locate_output(a0: number, a1: number, a2: number): void;
   locate(a0: number): void;
 }
 
 export interface SessionExports {
   memory: WebAssembly.Memory;
+  wire_window(a0: number, a1: number, a2: number, a3: number): number;
   view_tag(): number;
   quality_size(a0: number, a1: number): number;
+  wire_formats(a0: number, a1: number, a2: number, a3: number): number;
   view_data(a0: number): number;
-  wire_begin(a0: number, a1: number, a2: number): number;
   packet_ptr(): number;
   quality_auto(): number;
+  wire_movie_buffer(): number;
   packet_length(): number;
   quality_sample(a0: number, a1: number, a2: number): void;
   view_receive(a0: number): number;
   digest_ptr(): number;
+  wire_movie_length(a0: number): number;
+  wire_room(a0: number): number;
   digest_length(): number;
   command_length(): number;
-  wire_slot(
-    a0: number,
-    a1: number,
-    a2: number,
-    a3: number,
-    a4: number,
-    a5: number,
-    a6: number,
-    a7: number,
-  ): void;
   quality_key(a0: number, a1: number): number;
+  wire_movie_reserve(a0: number): number;
   minor(): number;
   encode(
     a0: number,
@@ -820,18 +816,21 @@ export interface SessionExports {
     a4: number,
     a5: number,
   ): number;
+  wire_movie(a0: number): number;
   view_width(): number;
-  wire_table(): number;
+  wire_movie_open(a0: number): number;
   view_height(): number;
   quality_release(): void;
-  wire_edit(a0: number, a1: number, a2: number, a3: number, a4: number): number;
   view_density(): number;
   quality_hide(): void;
+  wire_offer(a0: number, a1: number): void;
   view_image(): number;
   decode(a0: number): number;
   quality_layout(a0: number, a1: number): number;
   view_image_size(): number;
   view_patch(): number;
+  wire_select(a0: number, a1: number): void;
+  wire_movie_digest(a0: number): number;
   view_patch_size(): number;
   input(
     a0: bigint,
@@ -842,26 +841,44 @@ export interface SessionExports {
     a5: number,
   ): number;
   quality_pixels(): number;
+  wire_movie_tick(a0: number): void;
+  wire_wall(a0: number): void;
   view_propose(a0: number, a1: number): number;
+  wire_movie_follow(a0: number, a1: number, a2: number, a3: number): void;
   kind(): number;
+  wire_media(a0: number): number;
   status(): number;
   player(): number;
+  wire_movie_pulse(a0: number, a1: number, a2: number): number;
   sequence(): bigint;
   tick(): bigint;
   action(): number;
   view_sending(): number;
   argument(): number;
+  wire_movie_next(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+  ): number;
   subject(): number;
   revision(): number;
   view_receipt(): bigint;
+  wire_movable(a0: number, a1: number, a2: number): number;
   view_attenuation(): number;
   begin(a0: number, a1: number): void;
   view_sockets(): number;
+  wire_exports(a0: number): number;
   view_socket_name(a0: number): number;
   view_socket_length(a0: number): number;
+  wire_transfer(a0: number): number;
+  wire_movie_info(a0: number): number;
   view_socket_pin(a0: number): number;
   key(a0: number, a1: number, a2: number, a3: number): void;
   view_socket_image(a0: number): number;
+  wire_receive(): number;
   pointer(
     a0: number,
     a1: number,
@@ -870,22 +887,46 @@ export interface SessionExports {
     a4: number,
     a5: number,
   ): void;
+  wire_command(a0: number): number;
   forecast(a0: number, a1: number): number;
+  wire_submit(a0: number): number;
   forecast_length(): number;
   datagram_ptr(a0: number): number;
+  wire_reply(): number;
+  wire_begin(a0: number, a1: number): number;
   snapshot(a0: bigint): bigint;
+  wire_slot(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+    a7: number,
+    a8: number,
+    a9: number,
+  ): void;
   state_ptr(): number;
   state_length(): number;
   feedback_ptr(): number;
   feedback_length(): number;
+  wire_gpu(a0: number): number;
+  wire_dsp(a0: number): number;
   voice_begin(a0: number): number;
+  wire_table(): number;
+  wire_image(): number;
   voice_encode(a0: number): number;
+  wire_index(): number;
+  wire_publish(): number;
   voice_ptr(): number;
   voice_decode(): number;
+  wire_edit(a0: number, a1: number, a2: number, a3: number, a4: number): void;
   audio_ptr(): number;
   audio_count(): number;
   audio_rate(): number;
   visitor(): void;
+  wire_remove(a0: number): void;
   state_tag(): number;
   play_start(a0: bigint, a1: bigint): void;
   play_step(a0: bigint): number;

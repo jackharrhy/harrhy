@@ -5,6 +5,15 @@ import "core:testing"
 import "../../sdk/odin/pins"
 
 @(test)
+ordinary_local_windows_feed_images_without_retyping_special_outputs :: proc(t:^testing.T) {
+    testing.expect(t,pins.desktop_flags(0,"")==pins.IMAGE_OUT)
+    testing.expect(t,pins.desktop_flags(0,"probe:bench")==0)
+    for f in ([]u32{pins.MATERIAL_OUT,pins.MASK_OUT,pins.AUDIO_OUT,pins.AUDIO_SINK,pins.BENTO_OUT}) {
+        testing.expect(t,pins.desktop_flags(f,"")==f)
+    }
+}
+
+@(test)
 socket_requires_current_local_lease :: proc(t: ^testing.T) {
     slots := []Slot{{state=LIVE, handle=0x10001, epoch=9}}
     bind := Request{op=11, handle=slots[0].handle, args={9, 2, 0}}

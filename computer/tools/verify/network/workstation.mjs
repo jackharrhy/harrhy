@@ -1,4 +1,5 @@
 // From computer, run node tools/verify/network/workstation.mjs target/workshop/native/player [--browser | --hardware]
+import { measureOutput } from "../rack/output-meter.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -15,6 +16,7 @@ import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
 const mixed = process.argv.includes("--browser");
+const recursive = process.argv.includes("--recursive");
 const hardware = process.argv.includes("--hardware");
 let browser;
 const player = resolve(process.argv[2]);
@@ -194,8 +196,9 @@ async function verify() {
       args: ["--enable-unsafe-webgpu"],
     });
     const page = await browser.newPage({
-      viewport: { width: 1600, height: 900 },
+      viewport: { width: 1600, height: recursive ? 940 : 900 },
     });
+    await page.addInitScript(measureOutput);
     await page.addInitScript(() => {
       const screen = (window.workstation = {
         draws: 0,
@@ -204,23 +207,6 @@ async function verify() {
         cameras: 0,
         playing: false,
       });
-      // Observe the real worklet while keeping verification inaudible.
-      const connect = AudioWorkletNode.prototype.connect;
-      AudioWorkletNode.prototype.connect = function (dest, ...args) {
-        if (dest !== this.context.destination)
-          return connect.call(this, dest, ...args);
-        const meter = this.context.createAnalyser(),
-          silence = this.context.createGain();
-        silence.gain.value = 0;
-        connect.call(this, meter);
-        meter.connect(silence).connect(dest);
-        const pcm = new Float32Array(meter.fftSize);
-        window.level = () => {
-          meter.getFloatTimeDomainData(pcm);
-          return Math.max(...pcm.map(Math.abs));
-        };
-        return dest;
-      };
       // A projected desktop must not request a spectator's local camera.
       const media = navigator.mediaDevices;
       const open = media.getUserMedia.bind(media);
@@ -264,7 +250,47 @@ async function verify() {
         }
       };
     });
-    await page.goto(readFileSync(invitations.pop(), "utf8").trim());
+    const url = new URL(readFileSync(invitations.pop(), "utf8").trim());
+    if (recursive) url.searchParams.set("desktop", "1");
+    await page.goto(url.href);
+    if (recursive) {
+      await page.waitForFunction(
+        () => window.__fbStitchDebug?.catalogCount > 0,
+      );
+      for (const [name, y, tiles] of [
+        ["stitch", 15, 1260],
+        ["world", 76, 1242],
+      ]) {
+        await page.mouse.click(tiles, y, { delay: 100 });
+        await page.mouse.click(60, y, { delay: 100 });
+        await page.keyboard.type(name, { delay: 110 });
+        await page.keyboard.press("Enter");
+        if (name === "stitch") {
+          await page.waitForFunction(
+            () =>
+              window.__fbStitchDebug.slots[0]?.workspace &&
+              window.__fbStitchDebug.slots[0].texW > 0,
+          );
+          await page.waitForTimeout(750);
+        }
+      }
+      await page.waitForFunction(
+        () =>
+          window.workstation.draws > 8 &&
+          window.__fbStitchDebug.slots[0]?.workspace?.slots[0]?.texW > 1100,
+      );
+      await page.mouse.click(806, 460);
+      await page.keyboard.press("e", { delay: 110 });
+      await page.waitForFunction(
+        () =>
+          window.workstation.focus &&
+          window.workstation.composite?.[4] === 1 &&
+          window.__fbStitchDebug.slots[0]?.workspace?.slots[0]?.workspace?.wires
+            .length === 10,
+      );
+      assert.equal(new URL(page.url()).hash, "");
+      return page;
+    }
     await page.waitForFunction(() => window.workstation.draws > 0);
     await page.keyboard.press("e");
     await page.waitForFunction(
@@ -278,7 +304,55 @@ async function verify() {
     );
     return page;
   }
+  const expectedProject = [
+    "sweep",
+    "delay",
+    "prism",
+    "oscilloscope",
+    "speakers",
+    "editor",
+    "crt",
+    "room_camera",
+    "datamosh",
+    "composite",
+    "projector",
+    "room_camera",
+    "room_camera",
+  ];
   const page = mixed ? await connectBrowser(invitations) : null;
+  if (recursive) {
+    assert(page, "--recursive requires --browser");
+    const output = process.env.COMPUTER_WORKSTATION_CAPTURE || dir;
+    const boot = resolve("tools/verify/rack/recursive.kv3");
+    const probe = resolve(
+      "target/desktop/verify-compositor" +
+        (process.platform === "win32" ? ".exe" : ""),
+    );
+    const peer = spawn(
+      probe,
+      [boot, output + "/native.bgra", invitations.pop()],
+      {
+        timeout: 60000,
+        stdio: "inherit",
+        env: { ...process.env, COMPUTER_DATA_DIR: dir + "/peer" },
+      },
+    );
+    children.push(peer);
+    const exit = once(peer, "exit");
+    await page.waitForFunction(() => window.workstation.composite[4] === 0);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: output + "/peer.png" });
+    await page.mouse.click(1010, 649, { delay: 150 });
+    await page.waitForFunction(() => window.workstation.composite[4] === 1);
+    assert.equal((await exit)[0], 0);
+    await page.screenshot({ path: output + "/restored.png" });
+    assert.equal(await page.evaluate(() => window.workstation.error), "");
+    assert.equal(await page.evaluate(() => window.workstation.cameras), 0);
+    console.log(
+      "Nested native and browser World panes confirmed both authors' edits",
+    );
+    return;
+  }
   if (process.argv.includes("--concurrent")) {
     assert(page, "--concurrent requires --browser");
     const second = await connectBrowser(invitations);
@@ -469,20 +543,7 @@ async function verify() {
         const project = await page.evaluate(() =>
           window.__fbStitchDebug.slots.map((s) => s.appId),
         );
-        assert.deepEqual(project, [
-          "sweep",
-          "delay",
-          "prism",
-          "oscilloscope",
-          "speakers",
-          "editor",
-          "crt",
-          "room_camera",
-          "datamosh",
-          "composite",
-          "projector",
-          "room_camera",
-        ]);
+        assert.deepEqual(project, expectedProject);
         // Start Sweep in the shared project, without forwarding raw input.
         if (process.env.COMPUTER_WORKSTATION_CAPTURE)
           await page.screenshot({
@@ -498,6 +559,7 @@ async function verify() {
             ["Desk lens", 5, true],
             ["East throw", 6, false],
             ["Monitor", 4, false],
+            ["Room feed", 5, false],
           ],
         );
         await page.waitForFunction(
@@ -690,10 +752,14 @@ async function verify() {
       );
       // Native and portable walls produce the same image. Check the actual
       // executor of each native peer independently of the pixel assertions.
-      assert.match(
-        log,
-        /^stitch linked true native_validator true native_children 12 native_dsp 5$/m,
+      const execution = log.match(
+        /^stitch linked true native_validator true native_children (\d+) native_dsp 5$/m,
       );
+      assert(
+        execution,
+        log.match(/^stitch linked.*$/m)?.[0] ?? "Missing native profile",
+      );
+      assert.equal(Number(execution[1]), expectedProject.length);
       // Parent controls are extracted during validation. Their original
       // bytes still count, while the validator's command index does not.
       const totals = new Map();

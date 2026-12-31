@@ -1,6 +1,7 @@
 // Bootstrap the Odin driver and build from sources in this checkout.
 import { execFileSync } from "node:child_process";
 import {
+  copyFileSync,
   mkdirSync,
   existsSync,
   mkdtempSync,
@@ -38,7 +39,14 @@ run(driver, "bake", "target/tools");
 run(driver, "sdk", "target/sdk");
 if (job !== "tools") {
   run(driver, "firmware", "hosts/web");
-  const apps = readFileSync("carts/catalog.txt", "utf8").trim().split(/\s+/);
+  const apps = (
+    job === "desktop"
+      ? readFileSync("carts/catalog.txt", "utf8")
+      : execFileSync(driver, ["catalog", project], { encoding: "utf8" })
+  )
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
   const standardCount = apps.length;
   const sources = apps.map((id) => "carts/" + id);
   node(
@@ -56,7 +64,7 @@ if (job !== "tools") {
       sources.push(...imported.map((id) => "target/rack/generated/" + id));
     }
   }
-  run(driver, "programs", "hosts/web");
+  run(driver, "programs", "hosts/web", "stitch", ...apps);
   node("tools/build/fields.mjs");
   if (job === "desktop") {
     // Stage a complete catalog so removing the optional starter never
@@ -65,7 +73,46 @@ if (job !== "tools") {
     const stage = mkdtempSync("target/desktop/.catalog-");
     const play = "target/desktop/play";
     try {
-      run(driver, "desktop", stage + "/play", ...apps);
+      // The standalone desktop can host World. Never put the game inside
+      // its own wall's catalog or point the wall at a private app folder.
+      const cart = stage + "/cart";
+      run(
+        resolve(
+          process.platform === "win32"
+            ? "target/tools/bake.exe"
+            : "target/tools/bake",
+        ),
+        "../games/world",
+        cart,
+        "--wasm",
+      );
+      const library = resolve(stage, "library");
+      mkdirSync(library);
+      for (const id of apps)
+        copyFileSync(
+          "hosts/web/apps/" + id + ".wasm",
+          library + "/" + id + ".wasm",
+        );
+      copyFileSync(cart + "/target/world.wasm", library + "/world.wasm");
+      execFileSync(driver, ["desktop", stage + "/play", ...apps, "world"], {
+        stdio: "inherit",
+        env: {
+          ...process.env,
+          COMPUTER_DESKTOP_APPS: library,
+          COMPUTER_WORKSPACE_APPS: readFileSync(
+            cart + "/workspace.txt",
+            "utf8",
+          ),
+        },
+      });
+      node(
+        "hosts/native/computer/install.mjs",
+        "world",
+        cart,
+        library + "/world.wasm",
+        "--physics",
+        "--events",
+      );
       if (existsSync(play)) renameSync(play, stage + "/previous");
       try {
         renameSync(stage + "/play", play);

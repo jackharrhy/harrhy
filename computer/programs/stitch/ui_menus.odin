@@ -13,6 +13,7 @@ draw_rio_menu :: proc(b: v.Canvas, t: ^v.Theme) {
         {"Layout: Tiles",RIO_ACT_TILES},
         {"Layout: Desk",RIO_ACT_DESK},
         {"Layout: Canvas",RIO_ACT_CANVAS},
+        {"Toggle wires",RIO_ROUTING},
         {"Wires / Subway",RIO_STYLE},
         {"Wires / Curved",RIO_STYLE+1},
         {"Wires / Manhattan",RIO_STYLE+2},

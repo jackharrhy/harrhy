@@ -64,7 +64,7 @@ rio_action :: proc(action, port: u32) {
         return
     }
     switch action {
-    case RIO_LAUNCH,RIO_PROJECT,RIO_PREVIOUS,RIO_NEXT,RIO_TRACKER,RIO_FINISH: run_action(action,port)
+    case RIO_LAUNCH,RIO_PROJECT,RIO_PREVIOUS,RIO_NEXT,RIO_TRACKER,RIO_FINISH,RIO_RESOURCES: run_action(action,port)
     case RIO_ACT_NEW:     open_or_focus_run()
     case RIO_ACT_PAUSE:   toggle_pause_window(port)
     case RIO_ACT_SOLO:    focus_window(port); toggle_solo()
@@ -76,6 +76,7 @@ rio_action :: proc(action, port: u32) {
     case RIO_ACT_TILES:   select_view(VIEW_TILES)
     case RIO_ACT_DESK:    select_view(VIEW_DESK)
     case RIO_ACT_CANVAS:  select_view(VIEW_CANVAS)
+    case RIO_ROUTING: toggle_routing()
     }
 }
 
@@ -143,6 +144,7 @@ handle_pointer_down :: proc(x, y: f32, btns, mods: u32) {
     switch hr.kind {
     case HIT_APPS_BTN, HIT_NEW_BTN: open_or_focus_run()
     case HIT_VIEW_BTN: select_view(a)
+    case HIT_ROUTING: toggle_routing()
     case HIT_PAUSE_BTN:
         if focused_port < u32(len(wins)) { toggle_pause_window(focused_port) }
     case HIT_SOLO_BTN: toggle_solo()
@@ -259,7 +261,7 @@ route_capture :: proc(x, y: f32, btns, kind: u32) {
 }
 
 update_hover :: proc(x, y: f32) {
-    if view==VIEW_CANVAS && wire_count!=0 {dirty=true}
+    if routing() && wire_count!=0 {dirty=true}
     kind, a, b: u32
     if hr := find_top_hit(x, y); hr != nil { kind, a, b = hr.kind, hr.a, hr.b }
     if kind != hover_kind || a != hover_a || b != hover_b {
@@ -320,10 +322,10 @@ handle_pointer_move :: proc(x, y: f32, btns: u32) {
         note.wx, note.wy = cap_ox + dx/cam_zoom, cap_oy + dy/cam_zoom
         dirty = true
     case CAP_SPLIT_X:
-        split_x = clamp(x/max(1, f32(vp_w)), 0.22, 0.78)
+        split_x = clamp((x-1.5*tile_gap())/max(1, f32(vp_w)-3*tile_gap()), 0.22, 0.78)
         dirty = true
     case CAP_SPLIT_Y:
-        split_y = clamp((y-topbar_h())/max(1, f32(vp_h)-topbar_h()), 0.22, 0.78)
+        split_y = clamp((y-topbar_h()-1.5*tile_gap())/max(1, f32(vp_h)-topbar_h()-3*tile_gap()), 0.22, 0.78)
         dirty = true
     case:
         update_hover(x, y)
@@ -442,6 +444,7 @@ shortcut :: proc(code: u32, alt: bool) -> bool {
 }
 
 handle_key :: proc(code, state, mods: u32) {
+    if rio_menu_open && run_menu && state!=0 {run_key(code);return}
     if state!=0 && code==41 && (cap_kind==CAP_WIRE_DRAG || cap_kind==CAP_AUDIO) {
         cap_kind,magnet,dirty=CAP_NONE,{},true
         return

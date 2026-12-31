@@ -3,6 +3,7 @@
     title = "World"
     start = "workshop"
     stitch_project = "projection"
+    stitch_available = ["tracker_out", "finish"]
     boards = []
     blend = true
     sources = ["entry.odin", "visitors.odin", "motion/pose.odin", "motion/feet.odin", "motion/clips.odin", "motion/stairs.odin", "cables.odin", "leads.odin"]

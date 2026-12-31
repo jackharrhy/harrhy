@@ -9,7 +9,7 @@ import "core:os"
 import "core:strings"
 import "../../core/assets"
 
-game_bundle :: proc(root, cart, out, firmware, prepared: string) -> string {
+game_bundle :: proc(root, cart, out, firmware, prepared: string, ids:[]string) -> string {
 	image, err := os.read_entire_file(cart,context.allocator)
 	if err != nil { return fmt.aprintf("cannot read %s, build the game first",cart) }
 	m, why := assets.scan(image,.Portable)
@@ -18,13 +18,15 @@ game_bundle :: proc(root, cart, out, firmware, prepared: string) -> string {
 	if reason := assets.restore_cart(image[m.data_at:],cart,out,.Bundle); reason != "" { return reason }
 
 	if reason := host_files(root,out,firmware,prepared); reason!="" { return reason }
-    catalog,issue:=publish_catalog(root,out,strings.fields(CATALOG))
+    catalog,issue:=publish_catalog(root,out,ids)
     if issue!="" {return issue}
 	index, reason := assets.split_image(cart,fmt.aprintf("%s/game.pack",out),image)
 	if reason != "" { return reason }
 	release := index[:32]
 	index_digest := assets.digest(index)
 	if !assets.write_source(fmt.aprintf("%s/game.index",out),index) { return "cannot write game.index" }
+    desktop,problem:=room_catalog(root,catalog,image,image[:m.code_end],string(hex.encode(index[32:64])))
+    if problem!="" {return problem}
 	image = image[:m.code_end]
 	if !assets.write_source(fmt.aprintf("%s/game.wasm",out),image) { return "cannot write game.wasm" }
 	digest := index[32:64]
@@ -34,10 +36,11 @@ game_bundle :: proc(root, cart, out, firmware, prepared: string) -> string {
 		cart_crc32: u32,
 		cart_sha256, index_sha256, release_sha256, options_kv3: string,
 		projection: Desktop,
+        desktop: Desktop,
 	}
 	manifest, fault := json.marshal(Boot{"game.wasm",len(image),hash.crc32(image),string(hex.encode(digest[:])),
 		string(hex.encode(index_digest[:])),string(hex.encode(release[:])),"{}",
-		catalog})
+		catalog,desktop})
 	if fault != nil { return "cannot encode boot manifest" }
 	if !assets.write_source(fmt.aprintf("%s/boot.json",out),manifest) { return "cannot write boot.json" }
 	return ""
@@ -83,7 +86,7 @@ host_files :: proc(root,out,firmware,prepared:string) -> string {
 	return ""
 }
 
-publish :: proc(root, out, id_in, image: string, firmware := "", prepared := "") -> (id, why: string) {
+publish :: proc(root, out, id_in, image: string, ids:[]string, firmware := "", prepared := "") -> (id, why: string) {
 	if out == "" { return "","empty output path" }
 	parent := os.dir(out)
 	if e := os.make_directory_all(parent); e != nil && e != .Exist { return "","cannot create bundle parent" }
@@ -91,7 +94,7 @@ publish :: proc(root, out, id_in, image: string, firmware := "", prepared := "")
 	stage, e := os.make_directory_temp(parent,".play-",context.allocator)
 	if e != nil { return "","cannot create private bundle directory" }
 	defer if why != "" { os.remove_all(stage) }
-	if problem := game_bundle(root,image,stage,firmware,prepared); problem != "" { return "",problem }
+	if problem := game_bundle(root,image,stage,firmware,prepared,ids); problem != "" { return "",problem }
 	if os.rename(stage,out) != nil { return "","cannot publish game bundle" }
 	return id_in,""
 }

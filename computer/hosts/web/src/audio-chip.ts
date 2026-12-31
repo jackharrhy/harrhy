@@ -1,6 +1,6 @@
 import type { ChipExports } from "./abi.ts";
 export type ChipMessage =
-  | { type: "locate"; attenuation: number }
+  | { type: "locate"; attenuation: number; output?: number; epoch?: number }
   | { type: "chip"; module: WebAssembly.Module }
   | {
       type: "patch";
@@ -266,7 +266,9 @@ export class AudioChip {
   ) {
     const dsp = this.chip;
     if (msg.type === "locate") {
-      dsp?.locate(msg.attenuation);
+      if (msg.output !== undefined && msg.epoch !== undefined)
+        dsp?.locate_output(msg.output, msg.epoch, msg.attenuation);
+      else dsp?.locate(msg.attenuation);
       return;
     }
     if (msg.type === "midi") {

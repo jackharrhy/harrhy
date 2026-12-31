@@ -122,7 +122,7 @@ Held_Key :: struct { code, handle, epoch: u32 }
 caps: fe.Host_Caps
 inited, stage_b, dark, dirty: bool
 view, vp_w, vp_h, dpr_x100, tick_count: u32
-catalog: [STITCH_MAX_CATALOG_APPS]App
+catalog: []App
 catalog_count, catalog_expected: u32
 boot_spawned, have_restored_layout: bool
 restored_geom: []Geometry
@@ -138,7 +138,8 @@ notes: []Note
 edit_note_idx: int
 wires: []Wire
 wire_count, plug_from, wire_drag_pin: u32
-have_host_wires: bool
+graph_revision: u64
+namespace_size: u32
 mouse_x, mouse_y: f32
 rio_menu_open: bool
 rio_x, rio_y: f32
@@ -157,4 +158,18 @@ active_theme :: proc() -> ^v.Theme { return &themes[int(dark)] }
 topbar_h :: proc() -> f32 { return f32(active_theme().bar_h) }
 win_title_h :: proc() -> f32 { return f32(active_theme().title_h) }
 win_border :: proc() -> f32 { return f32(active_theme().border_focus_px) }
-tile_gap :: proc() -> f32 { return f32(active_theme().tile_gap) }
+HIT_ROUTING :: 89
+RIO_ROUTING :: 18
+show_wires: [3]bool
+
+routing :: proc() -> bool { return stage_b && !solo_active && show_wires[view] }
+
+toggle_routing :: proc() {
+    if !stage_b || solo_active { return }
+    show_wires[view] = !show_wires[view]
+    magnet, dirty = {}, true
+}
+
+tile_gap :: proc() -> f32 {
+    return max(f32(active_theme().tile_gap), 48 if routing() else 0)
+}

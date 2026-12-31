@@ -21,7 +21,7 @@ enter_hosted :: proc() {
 
 accept_app :: proc(row: []u8, u: [6]u32) {
     i := u[0]
-    if i >= len(catalog) { return }
+    if u[1]!=catalog_expected || i!=catalog_count || i>=catalog_expected { return }
     enter_hosted()
     app := &catalog[i]
     app.app_idx, app.category, app.def_w, app.def_h, app.flags = i, u[2], u[3], u[4], u[5]
@@ -30,7 +30,7 @@ accept_app :: proc(row: []u8, u: [6]u32) {
     app.id_len = min(word(row,28),u32(len(row)-64))
     copy(app.title[:app.title_len],row[32:])
     copy(app.id[:app.id_len],row[64:])
-    catalog_count, catalog_expected = max(catalog_count,i+1), u[1]
+    catalog_count+=1
     dirty = true
 }
 
@@ -82,7 +82,9 @@ accept_surface :: proc(row: []u8, u: [6]u32) {
     switch state {
     case STITCH_PORT_FAULTED, STITCH_PORT_REVOKED:
         w.handle, w.epoch, w.tex_w, w.tex_h, w.pending_move_exec = 0, 0, 0, 0, 0
-        wires_remove_port(p)
+        // A failed local instance loses its host leases. It cannot delete
+        // the room's authored routes on behalf of everyone else.
+        if plug_from == p {plug_from = NO_WINDOW}
     case STITCH_PORT_LIVE:
         // Resolve the project's named terminal once per lease. No GPU
         // handle or local slot index belongs in a shared project.
@@ -119,6 +121,11 @@ pointer_event :: proc(p: fe.Pointer, mods: u32) {
     case FE_PTR_KIND_MOVE: handle_pointer_move(p.x,p.y,p.buttons)
     case FE_PTR_KIND_UP: handle_pointer_up(p.x,p.y,p.buttons)
     case FE_PTR_KIND_WHEEL:
+        if rio_menu_open && run_menu && p.wheel_y!=0 {
+            run_page+=1 if p.wheel_y>0 else -1
+            dirty=true
+            return
+        }
         canvas := view == VIEW_CANVAS && !solo_active
         hit := find_top_hit(p.x,p.y)
         if canvas && mods & (FE_MOD_CTRL | FE_MOD_META) != 0 {
@@ -141,6 +148,7 @@ pointer_event :: proc(p: fe.Pointer, mods: u32) {
 }
 
 text_event :: proc(data: []u8) {
+    if rio_menu_open && run_menu {run_text(data);return}
     if picker < NO_WINDOW || len(data) == 0 { return }
     if naming.active {
         for c in data {
@@ -176,6 +184,7 @@ canvas_refresh :: proc(rx:[]u8,ev:^fe.Event) -> bool {
 }
 
 host_intent :: proc(kind: u32, data: []u8) {
+    if kind==1 && rio_menu_open && run_menu {run_text(data);return}
     if kind==1 && stage_b && focused_port<u32(len(wins)) && pin_flags(focused_port)&STITCH_APP_FLAG_WANTS_KEYS!=0 {
         w:=&wins[focused_port]
         // A text event holds 64 bytes. Keep UTF-8 code points together.
@@ -232,6 +241,9 @@ host_intent :: proc(kind: u32, data: []u8) {
         fit_canvas_camera()
     } else if path == "/desk" {
         view, dirty = VIEW_DESK, true
+    } else if boot_spawned && !have_restored_layout && startup_layout(path) {
+        // A full catalog can put the opening intent in the next RX batch.
+        initial_route_len = 0
     } else if apply_exhibit_route(path) {
         initial_route_len = 0
     } else if stage_b && len(path) > 1 {

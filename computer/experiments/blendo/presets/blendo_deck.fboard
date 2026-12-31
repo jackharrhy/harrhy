@@ -1,0 +1,54 @@
+// fbag format:fboard version:1
+{
+	id = "blendo_deck"
+	name = "FB-BLENDO // Quake 2 BSP Cart Console (Gravity Bone & TFoL)"
+	description = "Freestanding zero-import Quake 2 IBSP v38 + MD2 engine (blendo_core.wasm) on FB-W32 silicon. Boots through FTBG SEMI BIOS with 0xFE IDENT discovery, DMAs <= 8 MiB .fb2 cartridges (Gravity Bone, Thirty Flights of Loving, or custom brush maps) once from FB-ROM, rasterizes 320x240 256-color RAMDAC brushwork + cube-head props on FB-CRT, mixes IMA-ADPCM audio on FB-DAC, and wires physical SW_COMM commentary + BTN_CHAP chapter skip."
+	size_mm = vec2(188.0, 120.0)
+	mask_color = color(0.11, 0.08, 0.12, 1.0)
+	chips = [
+		{ id = "clk0" kind = "clock" label = "256MHz OSC" package = "osc" pos_mm = vec2(58.0, 18.0) size_mm = vec2(14.0, 8.0) }
+		{ id = "rom0" kind = "fb_rom" label = "BLENDO.FB2 8MB" package = "dip28" pos_mm = vec2(58.0, 44.0) size_mm = vec2(30.0, 14.0) rom = "blendo_test_fb2" }
+		{ id = "kbd0" kind = "fb_kbd" label = "FB-KBD" package = "header" pos_mm = vec2(22.0, 26.0) size_mm = vec2(18.0, 16.0) }
+		{ id = "cpu0" kind = "fb_w32" label = "FB-W32 BLENDO" package = "qfp64" pos_mm = vec2(108.0, 46.0) size_mm = vec2(30.0, 30.0) clock_khz = 256000 fuel_per_tick = 200000000 firmware = "blendo_core" }
+		{ id = "crt0" kind = "fb_crt" label = "320x240 RAMDAC" package = "qfp64" pos_mm = vec2(30.0, 74.0) size_mm = vec2(26.0, 22.0) crt_width = 320 crt_height = 240 }
+		{ id = "dac0" kind = "fb_dac" label = "48kHz FB-DAC" package = "qfp32" pos_mm = vec2(162.0, 74.0) size_mm = vec2(18.0, 16.0) }
+		{ id = "pad0" kind = "fb_pad" label = "FB-PAD" package = "header" pos_mm = vec2(164.0, 22.0) size_mm = vec2(20.0, 14.0) }
+		{ id = "sw_pwr" kind = "switch" label = "MAIN PWR" package = "toggle" pos_mm = vec2(20.0, 102.0) size_mm = vec2(10.0, 10.0) initial = true }
+		{ id = "btn_rst" kind = "button" label = "RESET" package = "tact" pos_mm = vec2(40.0, 102.0) size_mm = vec2(10.0, 10.0) color = color(1.0, 0.24, 0.20, 1.0) }
+		{ id = "sw_comm" kind = "switch" label = "COMMENTARY" package = "toggle" pos_mm = vec2(61.0, 102.0) size_mm = vec2(10.0, 10.0) initial = false }
+		{ id = "btn_chap" kind = "button" label = "CHAPTER" package = "tact" pos_mm = vec2(81.0, 102.0) size_mm = vec2(10.0, 10.0) color = color(0.95, 0.88, 0.42, 1.0) }
+		{ id = "sw_mute" kind = "switch" label = "MUTE SFX" package = "toggle" pos_mm = vec2(102.0, 102.0) size_mm = vec2(10.0, 10.0) initial = false }
+		{ id = "btn_use" kind = "button" label = "FROB/USE" package = "tact" pos_mm = vec2(122.0, 102.0) size_mm = vec2(10.0, 10.0) color = color(0.24, 0.86, 0.84, 1.0) }
+		{ id = "led_run" kind = "led" label = "RUN" package = "smd_led" pos_mm = vec2(86.0, 16.0) size_mm = vec2(6.0, 6.0) color = color(0.18, 0.96, 0.52, 1.0) }
+		{ id = "led_dma" kind = "led" label = "DMA" package = "smd_led" pos_mm = vec2(103.0, 16.0) size_mm = vec2(6.0, 6.0) color = color(0.24, 0.86, 0.84, 1.0) }
+		{ id = "led_frob" kind = "led" label = "FROB" package = "smd_led" pos_mm = vec2(121.0, 16.0) size_mm = vec2(6.0, 6.0) color = color(0.98, 0.68, 0.16, 1.0) }
+		{ id = "led_cut" kind = "led" label = "CUT" package = "smd_led" pos_mm = vec2(138.0, 16.0) size_mm = vec2(6.0, 6.0) color = color(0.92, 0.18, 0.24, 1.0) }
+	]
+	wires = [
+		{ id = "w_clk" label = "256MHz CLK" from_chip = "clk0" from_pin = 0 to_chip = "cpu0" to_pin = 30 layer = "top" }
+		{ id = "w_pwr_cpu" label = "PWR->CPU" from_chip = "sw_pwr" from_pin = 0 to_chip = "cpu0" to_pin = 29 layer = "bot" }
+		{ id = "w_pwr_rom" label = "PWR->ROM" from_chip = "sw_pwr" from_pin = 0 to_chip = "rom0" to_pin = 29 layer = "bot" }
+		{ id = "w_pwr_crt" label = "PWR->CRT" from_chip = "sw_pwr" from_pin = 0 to_chip = "crt0" to_pin = 29 layer = "bot" }
+		{ id = "w_pwr_dac" label = "PWR->DAC" from_chip = "sw_pwr" from_pin = 0 to_chip = "dac0" to_pin = 29 layer = "bot" }
+		{ id = "w_pwr_pad" label = "PWR->PAD" from_chip = "sw_pwr" from_pin = 0 to_chip = "pad0" to_pin = 29 layer = "bot" }
+		{ id = "w_pwr_kbd" label = "PWR->KBD" from_chip = "sw_pwr" from_pin = 0 to_chip = "kbd0" to_pin = 29 layer = "bot" }
+		{ id = "w_rst" label = "BLENDO RESET" from_chip = "btn_rst" from_pin = 0 to_chip = "cpu0" to_pin = 31 layer = "top" }
+		{ id = "w_rom_chg" label = "CART_SWAP IRQ" from_chip = "rom0" from_pin = 0 to_chip = "cpu0" to_pin = 0 layer = "top" }
+		{ id = "w_sw_comm" label = "SW_COMM" from_chip = "sw_comm" from_pin = 0 to_chip = "cpu0" to_pin = 4 layer = "top" }
+		{ id = "w_btn_chap" label = "BTN_CHAP" from_chip = "btn_chap" from_pin = 0 to_chip = "cpu0" to_pin = 5 layer = "top" }
+		{ id = "w_sw_mute" label = "SW_MUTE" from_chip = "sw_mute" from_pin = 0 to_chip = "cpu0" to_pin = 6 layer = "top" }
+		{ id = "w_btn_use" label = "BTN_USE" from_chip = "btn_use" from_pin = 0 to_chip = "cpu0" to_pin = 7 layer = "top" }
+		{ id = "w_led0" label = "LED RUN" from_chip = "cpu0" from_pin = 0 to_chip = "led_run" to_pin = 0 layer = "top" }
+		{ id = "w_led1" label = "LED DMA" from_chip = "cpu0" from_pin = 1 to_chip = "led_dma" to_pin = 0 layer = "top" }
+		{ id = "w_led2" label = "LED FROB" from_chip = "cpu0" from_pin = 2 to_chip = "led_frob" to_pin = 0 layer = "top" }
+		{ id = "w_led3" label = "LED CUT" from_chip = "cpu0" from_pin = 3 to_chip = "led_cut" to_pin = 0 layer = "top" }
+	]
+	links = [
+		{ id = "link_crt" label = "RAMDAC CPU->CRT" from_chip = "cpu0" from_port = 0 to_chip = "crt0" to_port = 0 width = 8 layer = "top" }
+		{ id = "link_dac" label = "ADPCM CPU->DAC" from_chip = "cpu0" from_port = 1 to_chip = "dac0" to_port = 0 width = 8 layer = "top" }
+		{ id = "link_pad" label = "BLENDO PAD->CPU" from_chip = "pad0" from_port = 0 to_chip = "cpu0" to_port = 2 width = 8 layer = "top" }
+		{ id = "link_rom_cmd" label = "FB2 REQ CPU->ROM" from_chip = "cpu0" from_port = 3 to_chip = "rom0" to_port = 0 width = 8 layer = "top" }
+		{ id = "link_rom_dat" label = "FB2 DMA ROM->CPU" from_chip = "rom0" from_port = 0 to_chip = "cpu0" to_port = 3 width = 8 layer = "bot" }
+		{ id = "link_kbd" label = "BLENDO KBD->CPU" from_chip = "kbd0" from_port = 0 to_chip = "cpu0" to_port = 4 width = 8 layer = "top" }
+	]
+}

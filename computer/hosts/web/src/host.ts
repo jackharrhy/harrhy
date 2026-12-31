@@ -1,7 +1,8 @@
 import { sessionCore } from "./session.ts";
 import { viewerQuality, type ViewerQuality } from "./quality.ts";
+import { resourceRoom } from "./media.ts";
 import { approved } from "./execution.ts";
-import { catalogEvents, RESTORE_ASSET } from "./protocol.ts";
+import { RESTORE_ASSET, RESOURCE_REQUEST } from "./protocol.ts";
 import { CameraInput } from "./camera.ts";
 import { localPanel, readRack, storeRack } from "./rack-profile.ts";
 import { AudioDevices } from "./audio-devices.ts";
@@ -21,7 +22,7 @@ import type {
   Response,
   Update,
 } from "./protocol.ts";
-import type { Rect } from "./gpu.ts";
+import type { Rect, Shared } from "./gpu.ts";
 import type { Handles } from "./programs.ts";
 type Globe = ReturnType<typeof createBrowserGlobeNet>;
 type Snapshot = {
@@ -40,7 +41,33 @@ type Child =
   | ReturnType<ReturnType<typeof initCanvas2dFallback>["createChildTarget"]>;
 const AUDIO_OUT = 1 << 19,
   AUDIO_SINK = 1 << 20;
+type Mixer = {
+  live: Slot[];
+  links: number[];
+  armed: boolean;
+  loading: boolean;
+};
+interface Nested {
+  receive(data: Uint8Array): void;
+  collect(mix: Mixer, muted: boolean): void;
+  apply(frame: Frame): void;
+  inspect(): unknown;
+  close(): void;
+  advance(delta: number): void;
+  updates(): Update[];
+  draw(
+    projected: ProjectedFrame | null | undefined,
+    focus: number | null,
+  ): Promise<Handles>;
+}
 interface Slot {
+  visual?: { mesh: Frame["meshUploads"]; frame: Frame };
+  audioId?: number;
+  sink?: number;
+  loss?: number;
+  lastLoss?: number;
+  cursorChanged?: () => void;
+  nested?: Nested;
   checkpoint?: number[];
   controls?: number[];
   projectValues?: number[];
@@ -175,9 +202,7 @@ const MATERIAL_PIN = 15;
 const layout = (app: App | null) =>
   app?.inputs ? app.inputs.split(";")[0]!.split(",").filter(Boolean) : [];
 
-const STITCH_PIN_PROBE = 2;
 const APP_AUDIO = 1;
-const APP_MOVABLE = 16;
 const APP_THEME = 128;
 const STITCH_AUDIO_MUTE_ALL = 0xffffffff;
 
@@ -334,6 +359,7 @@ let tickStartPerf = performance.now();
 /* Optional stereo AudioWorklet state */
 let roomVoice: ReturnType<typeof earshot> | undefined;
 let audioCtx: AudioContext | null = null;
+let localMonitor: GainNode | undefined;
 let audioNode: AudioWorkletNode | null = null;
 let chipPort: MessagePort | undefined;
 let audioInitStarted = false;
@@ -507,12 +533,16 @@ function stripBasePath(pathname: string, base: string) {
   return p;
 }
 
-/* Mythos-safe static URL-hash route parser (#exhibit=<id> / #room=<id>). */
+// Pass only IDs to the compositor. It resolves them against its own catalog.
 function resolveInitialRoute() {
   const h = location.hash || "";
   if (h.length > 1) {
     const m = /^#(room|exhibit|canvas)=([a-z0-9_-]{1,32})$/.exec(h);
     if (m) return "/" + m[1] + "/" + m[2];
+    const layout = /^#(tiles|desk|canvas)=([a-z0-9_-]+(?:,[a-z0-9_-]+)*)$/.exec(
+      h,
+    );
+    if (layout && h.length <= 127) return "/" + layout[1] + "/" + layout[2];
   }
   return stripBasePath(location.pathname, basePath);
 }
@@ -1004,7 +1034,9 @@ async function ensureAudio() {
       numberOfOutputs: 1,
       outputChannelCount: [2],
     });
-    node.connect(ctx.destination);
+    localMonitor = ctx.createGain();
+    node.connect(localMonitor);
+    localMonitor.connect(ctx.destination);
     audioNode = node;
     if (patchRequested) devices.attach(ctx);
   } catch (err) {
@@ -1733,31 +1765,73 @@ function createBrowserGlobeNet(onSnapshot: (bytes: Bytes) => void) {
 
 async function start() {
   updateCanvasSize(false);
-  let gpu: Awaited<ReturnType<typeof gpuDisplay>> | null = null,
-    rootFields: FieldPrograms | undefined;
+  let gpu: Awaited<ReturnType<typeof gpuDisplay>> | null = null;
   try {
     gpu = await initWebGpuDisplay();
   } catch (err) {
     console.warn("WebGPU init failed, using bounded Canvas2D fallback:", err);
   }
+  await desktop(gpu);
+}
+
+// One set of leases, wires, surfaces and app workers per compositor.
+// Only the outer desktop owns browser input, local devices and storage.
+// The host owns grants and the device namespace. No guest receives a
+// parent's authority, profile, invitation or unscoped surface handles.
+const desktopSession = { next: STITCH_MAX_PORTS, invite: "" };
+async function desktop(
+  gpu: Awaited<ReturnType<typeof gpuDisplay>> | null,
+  parentPane?: Slot,
+  catalog: App[] = [],
+  paneImports?: Map<number, Shared>,
+  audible = (): boolean => true,
+  resources?: import("./transport.ts").MediaPipe,
+): Promise<Nested | undefined> {
+  let rootFields: FieldPrograms | undefined;
   const display = gpu ?? initCanvas2dFallback();
+  const imports = parentPane
+    ? (paneImports ?? new Map<number, Shared>())
+    : undefined;
+  const emit = (ev: HostEvent) =>
+    parentPane ? parentPane.pendingEvents.push(ev) : pushEvent(ev);
+  const bind = (id: number, surface: Shared) =>
+    imports
+      ? imports.set(id, surface)
+      : display.bindImportedSurface(id, surface);
+  const params = new URL(location.href).searchParams;
+  const cartParam = params.get("cart") || "";
+  const invite =
+    !parentPane &&
+    !cartParam &&
+    location.hostname === "127.0.0.1" &&
+    location.hash.startsWith("#join=")
+      ? location.hash.slice(6)
+      : "";
+  const roomDesktop = !!invite && params.get("desktop") === "1";
+  if (roomDesktop) desktopSession.invite = invite;
+  const hostedRoom =
+    !parentPane && !cartParam && !invite && location.pathname === "/play/"
+      ? params.get("room") || undefined
+      : undefined;
+  let localProfile: string | undefined;
   let projected:
     | ReturnType<Awaited<ReturnType<typeof gpuDisplay>>["createChildTarget"]>
     | undefined;
-  // Games and the standalone pane catalog are mutually exclusive roots.
-  // Bind the projected desktop to the first declared game image input.
+  // Screen and socket bindings follow the containing program’s own inputs.
   const screen = 1;
   function detachScreen() {
-    if (!projected) return;
+    if (!projected && !paneImports) return;
     for (const s of slots) if (s.worker) closeSlot(s.port, false, false);
-    gpu?.unbindImportedSurface(screen);
+    if (imports) imports.clear();
+    else gpu?.unbindImportedSurface(screen);
     attenuation = 0xffffffff;
     sockets = [];
-    projected.destroy();
+    projected?.destroy();
     projected = undefined;
   }
-  window.addEventListener("pagehide", detachScreen, { once: true });
-  if (gpu) updateCanvasSize(false);
+  if (!parentPane)
+    window.addEventListener("pagehide", detachScreen, { once: true });
+  if (!parentPane && gpu) updateCanvasSize(false);
 
   let accMs = 0;
   let lastRaf = 0;
@@ -1776,68 +1850,80 @@ async function start() {
   const editing = new Map<string, symbol>();
   let dropGrant = 0;
   // The desktop owns file interpretation. Never forward a drop to a child or room.
-  canvas.addEventListener("dragover", (event) => {
-    if (stageBActive && event.dataTransfer?.types.includes("Files"))
-      event.preventDefault();
-  });
-  canvas.addEventListener("drop", async (event) => {
-    if (wall || !stageBActive) return;
-    event.preventDefault();
-    const file = event.dataTransfer?.files[0];
-    if (file?.name === "grant.json") return;
-    if (file?.name.endsWith(".mesh.bento")) {
-      const editor = slots.find((s) =>
-        s.fields?.programs.some((p) => p.label.endsWith("/" + file.name)),
-      )?.fields;
-      if (!editor) return console.warn("Open the cart owning", file.name);
-      const ticket = Symbol();
-      editing.set(file.name, ticket);
-      const item = event.dataTransfer?.items[0] as DataTransferItem & {
-        getAsFileSystemHandle?: () => Promise<FileSystemFileHandle | null>;
-      };
-      const handle = await item?.getAsFileSystemHandle?.().catch(() => null);
-      let last = -1;
-      while (
-        !stopped &&
-        editing.get(file.name) === ticket &&
-        slots.some((s) => s.fields === editor)
-      ) {
+  if (!parentPane)
+    canvas.addEventListener("dragover", (event) => {
+      if (stageBActive && event.dataTransfer?.types.includes("Files"))
+        event.preventDefault();
+    });
+  if (!parentPane)
+    canvas.addEventListener("drop", async (event) => {
+      const file = event.dataTransfer?.files[0];
+      if (wall && file?.name.toLowerCase().endsWith(".cjmv")) {
+        event.preventDefault();
+        if (!event.isTrusted || !desktopFocused || !room?.stats.online) return;
         try {
-          const source = handle ? await handle.getFile() : file;
-          if (last !== source.lastModified) {
-            last = source.lastModified;
-            await editor.edit(
-              file.name,
-              new Uint8Array(await source.arrayBuffer()),
-            );
-          }
+          await room.mountMovie(file);
         } catch (e) {
-          console.warn("Keeping last good shader", e);
+          console.warn("Cannot mount movie", e);
         }
-        if (!handle) break;
-        await new Promise((resolve) => setTimeout(resolve, 250));
-      }
-      return;
-    }
-    if (!file || file.size > dropGrant) return;
-    try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      if (
-        stopped ||
-        !stageBActive ||
-        pendingEvents.length + 2 > MAX_PENDING_EVENTS
-      )
         return;
-      pushEvent({ type: "vfs_mount", path: "/mnt/pin/drop.bin", bytes });
-      pushEvent({
-        type: "intent",
-        intent: FE_RX_INTENT_ROUTE_OPEN,
-        text: "/canvas/drop",
-      });
-    } catch (error) {
-      console.warn("Desktop drop failed", error);
-    }
-  });
+      }
+      if (wall || !stageBActive) return;
+      event.preventDefault();
+      if (file?.name === "grant.json") return;
+      if (file?.name.endsWith(".mesh.bento")) {
+        const editor = slots.find((s) =>
+          s.fields?.programs.some((p) => p.label.endsWith("/" + file.name)),
+        )?.fields;
+        if (!editor) return console.warn("Open the cart owning", file.name);
+        const ticket = Symbol();
+        editing.set(file.name, ticket);
+        const item = event.dataTransfer?.items[0] as DataTransferItem & {
+          getAsFileSystemHandle?: () => Promise<FileSystemFileHandle | null>;
+        };
+        const handle = await item?.getAsFileSystemHandle?.().catch(() => null);
+        let last = -1;
+        while (
+          !stopped &&
+          editing.get(file.name) === ticket &&
+          slots.some((s) => s.fields === editor)
+        ) {
+          try {
+            const source = handle ? await handle.getFile() : file;
+            if (last !== source.lastModified) {
+              last = source.lastModified;
+              await editor.edit(
+                file.name,
+                new Uint8Array(await source.arrayBuffer()),
+              );
+            }
+          } catch (e) {
+            console.warn("Keeping last good shader", e);
+          }
+          if (!handle) break;
+          await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+        return;
+      }
+      if (!file || file.size > dropGrant) return;
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (
+          stopped ||
+          !stageBActive ||
+          pendingEvents.length + 2 > MAX_PENDING_EVENTS
+        )
+          return;
+        pushEvent({ type: "vfs_mount", path: "/mnt/pin/drop.bin", bytes });
+        pushEvent({
+          type: "intent",
+          intent: FE_RX_INTENT_ROUTE_OPEN,
+          text: "/canvas/drop",
+        });
+      } catch (error) {
+        console.warn("Desktop drop failed", error);
+      }
+    });
   let appCatalog: App[] = [];
   let nextChildInstanceId = 1;
   let nextSlotEpoch = 1;
@@ -1886,6 +1972,8 @@ async function start() {
 
   /* Single authoritative host-admitted connection table with resolved dstSocket (NEON.md #1/#2). */
   let wires: Wire[] = [];
+  const gpuFeeds = new Map<number, Wire[]>();
+  const dspFeeds: Wire[] = [];
   let patchMuted = false,
     installed = false,
     polling = false,
@@ -1898,7 +1986,8 @@ async function start() {
     underruns = 0;
   function pressure(now: number) {
     const ctx = audioCtx as
-      (AudioContext & { playbackStats?: { underrunEvents: number } }) | null;
+      | (AudioContext & { playbackStats?: { underrunEvents: number } })
+      | null;
     if (!ctx || ctx.state !== "running" || document.hidden) {
       lastSample = 0;
       return 0;
@@ -1916,14 +2005,60 @@ async function start() {
   }
   let lastAttenuation = -1,
     lastPort: MessagePort | undefined;
+  const monitors = new Map<number, Slot>();
+  function collect(mix: Mixer, muted: boolean) {
+    const speaker = sockets.find((j) => j.pin === SPEAKER_PIN);
+    for (const s of slots) {
+      if (s.paused || !s.worker) continue;
+      s.nested?.collect(mix, muted || patchMuted);
+      if (!s.app || s.app.surface || !(s.app.flags & (AUDIO_OUT | AUDIO_SINK)))
+        continue;
+      if (s.state === STITCH_PORT_BOOTING || (s.processor && !s.controls))
+        mix.loading = true;
+      if (!s.processor || !s.controls || s.state !== STITCH_PORT_LIVE) continue;
+      if (s.audioId === undefined) {
+        if (desktopSession.next > 0xffffffff)
+          throw Error("Exhausted audio port leases");
+        s.audioId = parentPane ? desktopSession.next++ : s.port;
+        s.cursorChanged = () => {
+          cursorsChanged = true;
+        };
+      }
+      s.sink = Number(
+        !muted &&
+          !patchMuted &&
+          (!speaker || s.terminal === speaker.name) &&
+          !!(s.app.flags & AUDIO_SINK),
+      );
+      s.loss = wall && parentPane ? attenuation : 0;
+      if (!wall && s.app.flags & (1 << 21) && s.controls[0] & 256)
+        mix.armed = true;
+      mix.live.push(s);
+    }
+    for (const w of dspFeeds) {
+      const src = slots[w.srcPort],
+        dst = slots[w.dstPort];
+      if (
+        src?.epoch !== w.srcEpoch ||
+        dst?.epoch !== w.dstEpoch ||
+        src.paused ||
+        dst.paused ||
+        src.state !== STITCH_PORT_LIVE ||
+        dst.state !== STITCH_PORT_LIVE ||
+        src.audioId === undefined ||
+        dst.audioId === undefined
+      )
+        continue;
+      mix.links.push(src.audioId, w.srcPin >>> 4, dst.audioId, w.dstPin >>> 4);
+    }
+  }
   function syncPatch() {
-    const live = slots.filter(
-      (s) =>
-        s.processor && s.controls && s.state === STITCH_PORT_LIVE && !s.paused,
-    );
-    const armed =
-      !wall &&
-      live.some((s) => s.app!.flags & (1 << 21) && s.controls![0] & 256);
+    const mix: Mixer = { live: [], links: [], armed: false, loading: false };
+    collect(mix, false);
+    const { live, armed, links } = mix;
+    live.sort((a, b) => a.audioId! - b.audioId!);
+    monitors.clear();
+    for (const s of live) monitors.set(s.audioId!, s);
     if (midiArmed && !armed) releaseKeys();
     midiArmed = armed;
     devices.setArmed(armed);
@@ -2002,7 +2137,7 @@ async function start() {
           console.warn("Invalid chip graph", data.reason);
           return;
         }
-        const slot = slots[data.port];
+        const slot = monitors.get(data.port);
         if (
           slot &&
           slot.epoch === data.epoch &&
@@ -2016,7 +2151,7 @@ async function start() {
             ).getUint32(0, true);
             if (cursor !== slot.audioCursor) {
               slot.audioCursor = cursor;
-              cursorsChanged = true;
+              slot.cursorChanged?.();
             }
           }
         }
@@ -2035,19 +2170,7 @@ async function start() {
     }
     // During desktop restore, publish the first complete rack once. Partial
     // racks otherwise fill the Wasm address space with redundant replicas.
-    if (
-      !previous.length &&
-      slots.some(
-        (s) =>
-          !s.paused &&
-          s.app &&
-          !s.app.surface &&
-          s.app.flags & (AUDIO_OUT | AUDIO_SINK) &&
-          (s.state === STITCH_PORT_BOOTING ||
-            (s.state === STITCH_PORT_LIVE && s.processor && !s.controls)),
-      )
-    )
-      return;
+    if (!previous.length && mix.loading) return;
     const port = chipPort!;
     if (
       wall &&
@@ -2058,26 +2181,10 @@ async function start() {
       lastAttenuation = attenuation;
       lastPort = port;
     }
-    const nodes: number[] = [],
-      links: number[] = [];
-    const speaker = sockets.find((j) => j.pin === SPEAKER_PIN);
+    const nodes: number[] = [];
     for (const s of live) {
-      const connected = !speaker || s.terminal === speaker.name;
-      const sink = Number(
-        connected && !patchMuted && !!(s.app!.flags & AUDIO_SINK),
-      );
       const key = s.controls![0]! & 0x80000000 ? s.controls![2]! : s.port;
-      nodes.push(s.port, s.epoch, 0, key, sink, ...s.controls!);
-    }
-    for (const w of wires) {
-      if (
-        w.srcPin % 16 !== 3 ||
-        w.dstPin % 16 !== 4 ||
-        !live.some((s) => s.port === w.srcPort && s.epoch === w.srcEpoch) ||
-        !live.some((s) => s.port === w.dstPort && s.epoch === w.dstEpoch)
-      )
-        continue;
-      links.push(w.srcPort, w.srcPin >>> 4, w.dstPort, w.dstPin >>> 4);
+      nodes.push(s.audioId!, s.epoch, 0, key, s.sink!, ...s.controls!);
     }
     const signature = nodes.length ? [nodes.length, ...nodes, ...links] : [];
     if (
@@ -2092,6 +2199,17 @@ async function start() {
         assets: live.map((s) => s.processorData),
       });
       previous = signature;
+      for (const s of live) s.lastLoss = undefined;
+    }
+    for (const s of live) {
+      if (!s.sink || s.loss === s.lastLoss || !chipReady) continue;
+      port.postMessage({
+        type: "locate",
+        output: s.audioId,
+        epoch: s.epoch,
+        attenuation: s.loss,
+      });
+      s.lastLoss = s.loss;
     }
     if (nodes.length && !polling && performance.now() >= nextPoll) {
       nextPoll = performance.now() + 1000 / 30;
@@ -2105,27 +2223,58 @@ async function start() {
 
   const wireText = new TextEncoder();
   let routing: ReturnType<typeof sessionCore> | undefined;
-  function editWire(
-    connect: boolean,
-    src: number,
-    output: number,
-    dst: number,
-    input: number,
-  ) {
+  let slotsDirty = true;
+  let graphDirty = true;
+  let room: ReturnType<typeof resourceRoom> | undefined;
+  function mountResources(pipe?: import("./transport.ts").MediaPipe) {
+    if (pipe && gpu && !room)
+      room = resourceRoom(
+        pipe,
+        (w, h) => gpu.mediaPreview(w, h, imports),
+        graphSlots(),
+        () => {
+          graphDirty = true;
+          updateDebugSnapshot();
+        },
+        (port) => slots[port],
+        () => slots,
+        (port) => gpuFeeds.get(port)?.find((w) => w.dstSocket === 0)?.srcPort,
+        () => gpu.createChildTarget(),
+        () => audioNode,
+        !parentPane,
+        (mute) => {
+          if (localMonitor && !parentPane)
+            localMonitor.gain.value = mute ? 0 : 1;
+        },
+      );
+  }
+  mountResources(resources);
+
+  function graphSlots() {
     const core = (routing ??= sessionCore());
-    const names = slots.map((s) => wireText.encode(s.app?.inputs ?? ""));
+    if (!slotsDirty) return core;
+    const names = slots.map(
+      (s) =>
+        [
+          wireText.encode(s.app?.inputs ?? ""),
+          wireText.encode(s.app?.id ?? ""),
+        ] as const,
+    );
     const base = core.wire_begin(
       slots.length,
-      wires.length,
-      names.reduce((n, s) => n + s.length, 0),
+      names.reduce((n, [inputs, id]) => n + inputs.length + id.length, 0),
     );
-    if (!base) throw Error("Cannot allocate Stitch wire table");
+    if (!base) throw Error("Cannot allocate Stitch port descriptors");
     let offset = 0;
     for (const [i, s] of slots.entries()) {
-      const bytes = names[i]!;
-      new Uint8Array(core.memory.buffer, base + offset, bytes.length).set(
-        bytes,
+      const [inputs, id] = names[i]!;
+      const view = new Uint8Array(
+        core.memory.buffer,
+        base + offset,
+        inputs.length + id.length,
       );
+      view.set(inputs);
+      view.set(id, inputs.length);
       core.wire_slot(
         i,
         s.epoch,
@@ -2133,31 +2282,48 @@ async function start() {
         s.app?.flags ?? 0,
         Number(s.app?.id === "slab"),
         Number(!!s.app?.surface),
+        Number(!!s.owner),
         offset,
-        bytes.length,
+        inputs.length,
+        id.length,
       );
-      offset += bytes.length;
+      offset += view.length;
     }
-    const data = new Uint32Array(
+    slotsDirty = false;
+    return core;
+  }
+
+  function publishGraph() {
+    if (!graphDirty && !slotsDirty) return;
+    const core = graphSlots();
+    if (room)
+      core.wire_wall(slots.find((s) => s.terminal === "Room feed")?.port ?? -1);
+    const count = core.wire_publish();
+    room?.sync();
+    const image = new Uint8Array(
       core.memory.buffer,
-      core.wire_table(),
-      wires.length * 7,
-    );
-    for (const [i, w] of wires.entries())
-      data.set(
-        [
-          w.srcPort,
-          w.srcPin,
-          w.srcEpoch,
-          w.dstPort,
-          w.dstPin,
-          w.dstEpoch,
-          w.dstSocket,
-        ],
-        7 * i,
-      );
-    const count = core.wire_edit(Number(connect), src, output, dst, input);
-    if (count < 0) return;
+      core.wire_image(),
+      16 + 20 * count,
+    ).slice();
+    const bytes = new DataView(image.buffer).getUint32(12, true);
+    emit({
+      type: "vfs_mount",
+      path: "sys/namespace",
+      bytes: new Uint8Array(
+        core.memory.buffer,
+        core.wire_index(),
+        bytes,
+      ).slice(),
+    });
+    emit({ type: "vfs_mount", path: "sys/graph", bytes: image });
+    graphDirty = false;
+    for (const s of slots) {
+      if (!s.nested || s.app?.id !== "stitch") continue;
+      const n = core.wire_exports(s.epoch);
+      const ptr = core.wire_transfer(n);
+      if (n && !ptr) throw Error("Cannot export namespace");
+      s.nested.receive(new Uint8Array(core.memory.buffer, ptr, n));
+    }
     const result = new Uint32Array(
       core.memory.buffer,
       core.wire_table(),
@@ -2175,13 +2341,17 @@ async function start() {
         dstSocket: result[at + 6]!,
       };
     });
+    dspFeeds.length = 0;
+    gpuFeeds.clear();
+    for (const [i, w] of wires.entries()) {
+      if (core.wire_dsp(i)) dspFeeds.push(w);
+      if (core.wire_gpu(i)) {
+        const feeds = gpuFeeds.get(w.dstPort) ?? [];
+        feeds.push(w);
+        gpuFeeds.set(w.dstPort, feeds);
+      }
+    }
     updateDebugSnapshot();
-  }
-
-  function removeWiresForPort(port: number) {
-    const before = wires.length;
-    wires = wires.filter((w) => w.srcPort !== port && w.dstPort !== port);
-    if (wires.length !== before) updateDebugSnapshot();
   }
 
   function activeClearRgba8() {
@@ -2294,17 +2464,11 @@ async function start() {
     if (!slot || !slot.app || !slot.epoch) return out;
     const image = wall && sockets.find((j) => j.name === slot.terminal)?.image;
     if (image && out.length) out[0] = { handle: 0, roomImage: image };
-    for (let i = 0; i < wires.length; i++) {
-      const w = wires[i];
-      if (
-        w.dstPort !== slot.port ||
-        w.srcPin === BENTO_PIN ||
-        (slot.app.id === "slab"
-          ? w.dstPin !== STITCH_PIN_PROBE
-          : w.srcPin < 5 || w.srcPin % 16 === 3) ||
-        w.dstEpoch !== slot.epoch >>> 0
-      )
-        continue;
+    const view = room?.sample(slot.port);
+    if (view && view.socket < out.length)
+      out[view.socket] = { handle: 0, sample: view.sample };
+    for (const w of gpuFeeds.get(slot.port) ?? []) {
+      if (w.dstEpoch !== slot.epoch) continue;
       if (w.dstSocket < 0 || w.dstSocket >= out.length) continue;
       const src = slots[w.srcPort];
       /* M-12: refuse wiring foreign/surface secret-bearing panes to DiegeticSurface. */
@@ -2321,10 +2485,35 @@ async function start() {
           ? { handle: src.handle, field: src.fields?.layout }
           : src.handle >>> 0;
     }
+    if (imports) {
+      return out.map((ref) => {
+        if (typeof ref === "number") return sample(ref);
+        if (ref.sample) return ref;
+        if (ref.roomImage) {
+          const source = parentPane?.gpu;
+          const image =
+            source && "roomImage" in source
+              ? source.roomImage(ref.roomImage)
+              : undefined;
+          return image ? { handle: 0, sample: image } : 0;
+        }
+        const view = imports.get(ref.handle)?.payloadView;
+        return view ? { ...ref, sample: { view } } : 0;
+      });
+    }
     return out;
   }
 
+  function sample(handle: number): Handles[number] {
+    if (!imports) return handle;
+    const surface = imports.get(handle);
+    return surface ? { handle, sample: surface } : 0;
+  }
+
   function updateDebugSnapshot() {
+    if (!parentPane) window.__fbStitchDebug = inspect();
+  }
+  function inspect() {
     let liveWorkers = 0;
     const summary = [];
     for (let i = 0; i < slots.length; i++) {
@@ -2335,6 +2524,9 @@ async function start() {
           port: s.port,
           state: s.state,
           appId: s.app ? s.app.id : "",
+          get workspace() {
+            return s.nested?.inspect();
+          },
           terminal: s.terminal,
           handle: s.handle,
           epoch: s.epoch,
@@ -2350,9 +2542,16 @@ async function start() {
         });
       }
     }
-    window.__fbStitchDebug = {
+    return {
       stageBActive,
+      desktopFocused,
       catalogCount: appCatalog.length,
+      media: room?.stats,
+      study: room?.study,
+      mountMovie: room?.mountMovie,
+      shareSignal: room?.shareSignal,
+      patch: room?.patch,
+      select: room?.select,
       liveWorkers,
       audioFocusPort,
       slots: summary,
@@ -2377,7 +2576,8 @@ async function start() {
   }
 
   function emitSlotState(s: Slot) {
-    pushEvent({
+    slotsDirty = true;
+    emit({
       type: "surface_state",
       port: s.port,
       state: s.state,
@@ -2421,13 +2621,16 @@ async function start() {
     }
     s.pixels = null;
     if (oldHandle) {
-      display.unbindImportedSurface(oldHandle);
+      if (imports) imports.delete(oldHandle);
+      else display.unbindImportedSurface(oldHandle);
     }
+    s.nested?.close();
+    s.nested = undefined;
     if (s.gpu) {
       s.gpu.destroy();
       s.gpu = null;
     }
-    if (audioFocusPort === port) {
+    if (!parentPane && audioFocusPort === port) {
       focusedKeys = copyGrant = undefined;
       editorFocused = false;
       audioFocusPort = -1;
@@ -2448,6 +2651,8 @@ async function start() {
     s.heldMods = 0;
     if (s.projectValues) fieldsChanged = true;
     s.projectValues = undefined;
+    s.audioId = s.lastLoss = undefined;
+    s.cursorChanged = undefined;
     s.controls = undefined;
     s.processor = undefined;
     s.processorData = undefined;
@@ -2460,6 +2665,7 @@ async function start() {
     }
     s.paused = false;
     s.bootReady = false;
+    s.visual = undefined;
     s.publishedLive = false;
     s.texW = 0;
     s.texH = 0;
@@ -2469,6 +2675,8 @@ async function start() {
     } else if (emitRevoked) {
       s.state = STITCH_PORT_REVOKED;
       emitSlotState(s);
+      // The old lease is queued. It must not survive in the saved layout.
+      s.state = STITCH_PORT_EMPTY;
     } else {
       s.state = STITCH_PORT_EMPTY;
       if (guestExit) emitSlotState(s);
@@ -2482,7 +2690,10 @@ async function start() {
       s.globeNet.close();
       s.globeNet = null;
     }
-    removeWiresForPort(port);
+    slotsDirty = true;
+    graphSlots().wire_remove(port);
+    graphDirty = true;
+    if (emitRevoked) updateDebugSnapshot();
   }
 
   function sendChild(s: Slot, msg: Request, timeoutMs: number) {
@@ -2529,6 +2740,7 @@ async function start() {
     sendChild(
       s,
       {
+        importUpdates: s.nested?.updates(),
         tick: {
           buttons: 0,
           keyMods: s.heldMods,
@@ -2583,17 +2795,18 @@ async function start() {
     s.movable = !!(
       (wall || (!invite && !hostedRoom)) &&
       !cartParam &&
-      app.flags & APP_MOVABLE &&
-      !(app.flags & ~(8 | APP_MOVABLE | 64 | IMAGE_OUT)) &&
-      !app.inputs &&
-      !app.surface &&
-      !app.pack_path
+      (routing ??= sessionCore()).wire_movable(
+        app.flags,
+        Number(!!app.inputs),
+        Number(!!app.surface || !!app.pack_path),
+      )
     );
     s.w = Math.max(64, initW | 0);
     s.h = Math.max(64, initH | 0);
     s.texW = 0;
     s.texH = 0;
     s.flags = app.flags & 255; // Pin declarations live in the catalog, above the pane state bits.
+    slotsDirty = true;
     s.state = STITCH_PORT_BOOTING;
     s.paused = false;
     s.bootReady = false;
@@ -2604,7 +2817,12 @@ async function start() {
     s.heldMods = 0;
     s.accMs = 0;
     s.dtUnits = 5;
-    s.gpu = display.createChildTarget();
+    const compositor = app.id === "stitch" && app.cart_path === "stitch.wasm";
+    const childImports = compositor ? new Map<number, Shared>() : undefined;
+    s.gpu =
+      childImports && gpu
+        ? gpu.createCompositorTarget(childImports)
+        : display.createChildTarget();
     s.worker = new Worker(
       new URL(import.meta.env.DEV ? "src/worker.ts" : "worker.js", assetBase),
       {
@@ -2631,7 +2849,7 @@ async function start() {
         const bytes = new Uint8Array(16);
         const view = new DataView(bytes.buffer);
         data.picked.forEach((word, i) => view.setUint32(i * 4, word, true));
-        pushEvent({ type: "vfs_mount", path: "/mnt/pin/pick.bin", bytes });
+        emit({ type: "vfs_mount", path: "/mnt/pin/pick.bin", bytes });
         return;
       }
       if (data.recovered) {
@@ -2662,7 +2880,7 @@ async function start() {
           const surf = s.gpu.drawPost(data.rgba);
           if (surf) {
             if ("rgba" in surf) s.pixels = surf.rgba;
-            else display.bindImportedSurface(s.handle, surf);
+            else bind(s.handle, surf);
             if (s.texW !== surf.w || s.texH !== surf.h) {
               s.texW = surf.w;
               s.texH = surf.h;
@@ -2686,6 +2904,21 @@ async function start() {
         return;
       }
       if (data.ready) {
+        if ((data.wall || compositor) && gpu) {
+          const nested = await desktop(
+            gpu,
+            s,
+            data.apps,
+            childImports,
+            () => audible() && !patchMuted && port === audioFocusPort,
+            data.resources,
+          );
+          if (s.instanceId !== instId || s.revSeq !== curRev) {
+            nested?.close();
+            return;
+          }
+          s.nested = nested;
+        }
         s.processor = data.processor;
         s.processorData = data.processorData;
         // Control changes republish the graph. Share the immutable bank with
@@ -2795,6 +3028,7 @@ async function start() {
         s.pendingFrameSeq = 0;
         if (
           !wall &&
+          !parentPane &&
           data.camera &&
           s.app?.id === "camera" &&
           !s.owner &&
@@ -2876,6 +3110,23 @@ async function start() {
           }
         }
         const feeds = slotBenchHandles(s);
+        if (s.nested && compositor) {
+          s.nested.apply(data.frame);
+        } else if (s.nested) {
+          try {
+            const outputs = await s.nested.draw(
+              data.projected,
+              data.frame.displayFocus,
+            );
+            if (s.instanceId !== instId || s.revSeq !== curRev) return;
+            feeds.push(...outputs);
+          } catch (err) {
+            console.warn("Child workspace", err);
+            if (s.instanceId === instId && s.revSeq === curRev)
+              closeSlot(port, false, true);
+            return;
+          }
+        }
         const linking = s.fields?.update(data.frame, feeds);
         if (linking) {
           await linking;
@@ -2891,6 +3142,12 @@ async function start() {
           if (s.publishedLive) emitSlotState(s);
         }
         if (s.gpu) {
+          if (room && (s.app?.id === "prism" || s.app?.id === "crt")) {
+            const mesh = data.frame.meshUploads.length
+              ? data.frame.meshUploads
+              : s.visual?.mesh;
+            if (mesh) s.visual = { mesh, frame: data.frame };
+          }
           const surf = s.gpu.drawFrame(data.frame, s.w, s.h, dpr, {
             clearRgba8: activeClearRgba8(),
             onDownload: downloadTo(s.worker!, data),
@@ -2899,7 +3156,7 @@ async function start() {
           });
           if (surf) {
             if ("rgba" in surf) s.pixels = surf.rgba;
-            else display.bindImportedSurface(s.handle, surf);
+            else bind(s.handle, surf);
             if (!s.publishedLive || s.texW !== surf.w || s.texH !== surf.h) {
               s.publishedLive = true;
               s.texW = surf.w;
@@ -2916,7 +3173,12 @@ async function start() {
             }
           }
         }
+        if (data.replaying) {
+          scheduleChildTick(s);
+          return;
+        }
         if (
+          audible() &&
           port === audioFocusPort &&
           !patchMuted &&
           !s.paused &&
@@ -2953,8 +3215,19 @@ async function start() {
       }
     };
 
+    const roomInvite =
+      app.id === "world" && app.projection && app.cart_path === "game.wasm"
+        ? desktopSession.invite
+        : "";
+    if (roomInvite) desktopSession.invite = "";
     const childManifest = {
+      apps: compositor
+        ? appCatalog.map(({ projection: _, ...entry }) => entry)
+        : undefined,
       id: app.id,
+      index_sha256: app.index_sha256,
+      release_sha256: app.release_sha256,
+      projection: app.projection,
       inputs: app.inputs,
       default_w: app.default_w,
       default_h: app.default_h,
@@ -2969,7 +3242,7 @@ async function start() {
     };
     /* Stage B child Workers have zero host-FS access; VFS is strictly own embedded fb_data (+ optional pack_path). */
     const childAuth =
-      app.id === "slab" || app.id === "globe"
+      compositor || app.id === "slab" || app.id === "globe"
         ? 8 | 16 | 4
         : app.surface || (s.movable && !(wall && app.flags & PROJECT_FIELDS))
           ? 8
@@ -2980,6 +3253,7 @@ async function start() {
         power: true,
         assetBase,
         manifest: childManifest,
+        invite: roomInvite,
         localProfile,
         panelState,
         bentoInput:
@@ -2993,7 +3267,7 @@ async function start() {
         dsp: !!(app.flags & (AUDIO_OUT | AUDIO_SINK)) && !app.surface,
         surface: app.surface,
         movable: s.movable,
-        stageBParent: false,
+        stageBParent: compositor,
         slowBoot: false,
         delayMs: 8,
         hasWebGpu: !softwareFallback,
@@ -3066,8 +3340,10 @@ async function start() {
               layout(s.app)[0]?.startsWith("image:")) ||
             (jack.pin === PROJECTOR_PIN && s.app.flags & IMAGE_OUT) ||
             (jack.pin === SPEAKER_PIN && s.app.flags & AUDIO_SINK)
-          )
+          ) {
             s.terminal = jack.name;
+            graphDirty = true;
+          }
         } else if (c.op === STITCH_CTL_CLOSE) {
           const s = findSlotByHandle(c.handle, c.arg0);
           if (s) closeSlot(s.port, true, false);
@@ -3113,7 +3389,7 @@ async function start() {
           emitSlotState(s);
         } else if (c.op === STITCH_CTL_AUDIO_FOCUS) {
           if (c.arg2 !== 0) {
-            if (wall) continue;
+            if (wall || parentPane) continue;
             if (audioCtx) devices.attach(audioCtx);
             else if (navigator.userActivation?.hasBeenActive)
               void ensureAudio();
@@ -3122,7 +3398,7 @@ async function start() {
               c.arg1 >>> 0,
               c.arg2 >>> 0 !== 0xffffffff && consumeGesture(),
             );
-            pushEvent({
+            emit({
               type: "vfs_mount",
               path: "sys/audio",
               bytes: devices.report(),
@@ -3131,6 +3407,7 @@ async function start() {
           }
           patchMuted = !!c.arg1;
           audioFocusPort = c.arg0 === STITCH_AUDIO_MUTE_ALL ? -1 : c.arg0 | 0;
+          if (parentPane) continue;
           const focus = slots[audioFocusPort];
           if (focus !== focusedKeys) copyGrant = undefined;
           editorFocused = !!((focus?.app?.flags ?? 0) & 8);
@@ -3157,8 +3434,9 @@ async function start() {
           (c.op === STITCH_CTL_WIRE_ADD || c.op === STITCH_CTL_WIRE_DEL) &&
           slots[c.port]?.handle === c.handle
         ) {
-          editWire(
-            c.op === STITCH_CTL_WIRE_ADD,
+          graphDirty = true;
+          graphSlots().wire_edit(
+            Number(c.op === STITCH_CTL_WIRE_ADD),
             c.port,
             c.arg0,
             c.arg1,
@@ -3167,6 +3445,21 @@ async function start() {
         }
       }
     }
+    for (const ev of frame.worldEvents) {
+      if (ev.eventId !== RESOURCE_REQUEST) continue;
+      const core = graphSlots();
+      const ptr = core.wire_command(ev.data.byteLength);
+      if (!ptr) continue;
+      new Uint8Array(core.memory.buffer, ptr, ev.data.byteLength).set(ev.data);
+      const n = core.wire_submit(Number(wall || roomDesktop));
+      emit({
+        type: "vfs_mount",
+        path: "sys/reply",
+        bytes: new Uint8Array(core.memory.buffer, core.wire_reply(), n).slice(),
+      });
+      graphDirty = true;
+    }
+    publishGraph();
     if (frame.sbViewports && frame.sbViewports.length > 0) {
       for (let i = 0; i < frame.sbViewports.length; i++) {
         const vp = frame.sbViewports[i];
@@ -3256,6 +3549,10 @@ async function start() {
     if (stopped || inFlight) return;
     inFlight = true;
     pendingFrameSeq = 0;
+    const importUpdates = updates();
+    rootTick(pendingEvents.splice(0), importUpdates);
+  }
+  function updates() {
     if (cursorsChanged) {
       const live = slots.filter(
         (s) => s.audioCursor !== undefined && s.state === STITCH_PORT_LIVE,
@@ -3266,7 +3563,7 @@ async function start() {
         words[3 * i + 1] = s.epoch;
         words[3 * i + 2] = s.audioCursor!;
       }
-      pushEvent({
+      emit({
         type: "vfs_mount",
         path: "mnt/pin/cursors",
         bytes: new Uint8Array(words.buffer),
@@ -3288,7 +3585,7 @@ async function start() {
       const bytes = new Uint8Array(rows.length * 4);
       const view = new DataView(bytes.buffer);
       rows.forEach((v, i) => view.setUint32(i * 4, v, true));
-      pushEvent({ type: "vfs_mount", path: "mnt/pin/fields", bytes });
+      emit({ type: "vfs_mount", path: "mnt/pin/fields", bytes });
       fieldsChanged = false;
     }
     if (wall && panelsChanged) {
@@ -3321,14 +3618,12 @@ async function start() {
           at += asset.length;
         }
       }
-      pushEvent({ type: "vfs_mount", path: "mnt/pin/panels", bytes });
+      emit({ type: "vfs_mount", path: "mnt/pin/panels", bytes });
       panelsChanged = false;
     }
-    const events = pendingEvents.splice(0, pendingEvents.length);
-    const importUpdates = pendingImportUpdates.splice(
-      0,
-      pendingImportUpdates.length,
-    );
+    return pendingImportUpdates.splice(0);
+  }
+  function rootTick(events: HostEvent[], importUpdates: Update[]) {
     // Keep only the newest pixels per live slot. The parent validator already
     // composites imported RGBA in draw order, including clip and source rects.
     const transfers = [];
@@ -3386,22 +3681,7 @@ async function start() {
     lastRaf = now;
     accMs = Math.min(accMs + delta, stepMs * 4);
 
-    if (stageBActive) {
-      syncPatch();
-      for (let i = 0; i < slots.length; i++) {
-        const s = slots[i];
-        if (!s.worker || !s.bootReady || s.paused) continue;
-        const cStep = (s.dtUnits * 1000) / 300;
-        s.accMs = Math.min(s.accMs + delta, cStep * 4);
-        // An early resize or pointer event must never synthesize an extra PCM packet.
-        const inputReady = s.pendingEvents.length > 0 && !(s.flags & APP_AUDIO);
-        if (!s.inFlight && (s.accMs >= cStep || inputReady)) {
-          if (s.accMs >= cStep) s.accMs -= cStep;
-          scheduleChildTick(s);
-        }
-      }
-    }
-
+    advance(delta);
     if (
       !inFlight &&
       (accMs >= stepMs ||
@@ -3412,6 +3692,88 @@ async function start() {
       scheduleTick();
     }
     requestAnimationFrame(rafLoop);
+  }
+
+  function advance(delta: number) {
+    if (stageBActive) {
+      if (!parentPane) syncPatch();
+      for (let i = 0; i < slots.length; i++) {
+        const s = slots[i];
+        if (!s.worker || !s.bootReady || s.paused) continue;
+        s.nested?.advance(delta);
+        const cStep = (s.dtUnits * 1000) / 300;
+        s.accMs = Math.min(s.accMs + delta, cStep * 4);
+        // An early resize or pointer event must never synthesize an extra PCM packet.
+        const inputReady = s.pendingEvents.length > 0 && !(s.flags & APP_AUDIO);
+        if (!s.inFlight && (s.accMs >= cStep || inputReady)) {
+          if (s.accMs >= cStep) s.accMs -= cStep;
+          scheduleChildTick(s);
+        }
+      }
+    }
+  }
+
+  let disposed = false;
+  async function drawProjection(
+    next: ProjectedFrame | null | undefined,
+    focus: number | null = null,
+  ): Promise<Handles> {
+    if (focus !== null) desktopFocused = focus > 0;
+    if (next === null) detachScreen();
+    if (gpu && next) {
+      const { frame, programs, w, h, dpr } = next;
+      if (programs) {
+        detachScreen();
+        projected = gpu.createCompositorTarget(imports);
+        if (programs.length) await projected.installPrograms(programs);
+        if (stopped || disposed) return [];
+      }
+      attenuation = next.attenuation;
+      sockets = next.sockets;
+      if (!projected || !projected.prepare(frame.surfaceCreates))
+        throw Error("Cannot allocate projected Stitch display");
+      const surface = projected.drawFrame(frame, w, h, dpr);
+      if (surface) bind(screen, surface);
+      applyStageBOutputs(frame);
+    }
+    return projected
+      ? [
+          sample(screen),
+          ...sockets
+            .filter((j) => j.pin === PROJECTOR_PIN)
+            .map((j) =>
+              sample(
+                slots.find((s) => s.terminal === j.name && s.publishedLive)
+                  ?.handle ?? 0,
+              ),
+            ),
+        ]
+      : [];
+  }
+  if (parentPane) {
+    stageBActive = true;
+    wall = !paneImports;
+    appCatalog = catalog;
+    return {
+      receive(data) {
+        if (wall || disposed) return;
+        const core = graphSlots();
+        const ptr = core.wire_transfer(data.length);
+        if (data.length && !ptr) throw Error("Cannot mount namespace");
+        new Uint8Array(core.memory.buffer, ptr, data.length).set(data);
+        if (core.wire_receive()) graphDirty = true;
+      },
+      inspect,
+      apply: applyStageBOutputs,
+      collect,
+      advance,
+      updates,
+      draw: drawProjection,
+      close() {
+        disposed = true;
+        detachScreen();
+      },
+    };
   }
 
   worker.onerror = (e) => {
@@ -3515,6 +3877,7 @@ async function start() {
       dropGrant = data.maxFileBytes;
       basePath = data.basePath || "";
       wall = !!data.wall;
+      if (wall) mountResources(data.resources);
       stageBActive =
         (wall || Boolean(data.stageBParent)) &&
         Array.isArray(data.apps) &&
@@ -3536,10 +3899,6 @@ async function start() {
         h: vpH,
         dprX100: Math.round(dpr * 100),
       });
-      if (stageBActive) {
-        if (!wall)
-          for (const event of catalogEvents(appCatalog)) pushEvent(event);
-      }
       if (stageBActive && savedRack) {
         for (const panel of savedRack.panels) {
           const i = appCatalog.findIndex((a) => a.id === panel.id);
@@ -3660,25 +4019,15 @@ async function start() {
         desktopFocused = data.frame.displayFocus > 0;
         roomVoice?.focusDesktop(desktopFocused);
       }
-      if (data.projected === null) detachScreen();
-      if (gpu && data.projected) {
-        const { frame, programs } = data.projected;
-
-        if (programs) {
-          detachScreen();
-          projected = gpu.createCompositorTarget();
-          if (programs.length) await projected.installPrograms(programs);
-          if (stopped || data.revocationSeq >>> 0 !== revocationSeq) return;
-        }
-        attenuation = data.projected.attenuation;
-        sockets = data.projected.sockets;
-        if (!projected || !projected.prepare(frame.surfaceCreates)) {
-          quarantine("Cannot allocate projected Stitch display");
+      let screenFeeds: Handles = [];
+      if (wall) {
+        try {
+          screenFeeds = await drawProjection(data.projected);
+        } catch (error) {
+          quarantine(error);
           return;
         }
-        const { w, h, dpr } = data.projected;
-        const surface = projected.drawFrame(frame, w, h, dpr);
-        if (surface) gpu.bindImportedSurface(screen, surface);
+        if (stopped || data.revocationSeq >>> 0 !== revocationSeq) return;
       }
       inFlight = false;
       if (data.frame.closeRequested) {
@@ -3701,22 +4050,11 @@ async function start() {
       display.drawFrame(data.frame, {
         onDownload: downloadTo(worker, data),
         clearRgba8: activeClearRgba8(),
-        benchHandles: projected
-          ? [
-              screen,
-              ...sockets
-                .filter((j) => j.pin === PROJECTOR_PIN)
-                .map(
-                  (j) =>
-                    slots.find((s) => s.terminal === j.name && s.publishedLive)
-                      ?.handle ?? 0,
-                ),
-            ]
-          : [],
+        benchHandles: screenFeeds,
       });
       publish?.();
       if (!wall) applyStageBOutputs(data.frame);
-      else if (data.projected) applyStageBOutputs(data.projected.frame);
+
       if (rootGlobeNet && Array.isArray(data.frame.worldEvents)) {
         for (let wi = 0; wi < data.frame.worldEvents.length; wi++) {
           rootGlobeNet.handleWorldEvent(data.frame.worldEvents[wi]);
@@ -3733,7 +4071,6 @@ async function start() {
     }
   };
 
-  const params = new URL(location.href).searchParams;
   const publish =
     params.get("display") === "share" && location.hostname === "127.0.0.1"
       ? shareDisplay(assetBase, canvas, (e) => {
@@ -3747,19 +4084,8 @@ async function start() {
         })
       : null;
   const bootMode = params.get("boot");
-  const cartParam = params.get("cart") || "";
-  const invite =
-    !cartParam &&
-    location.hostname === "127.0.0.1" &&
-    location.hash.startsWith("#join=")
-      ? location.hash.slice(6)
-      : "";
   if (invite)
     history.replaceState(null, "", location.pathname + location.search);
-  const hostedRoom =
-    !cartParam && !invite && location.pathname === "/play/"
-      ? params.get("room") || undefined
-      : undefined;
   const key = "world.trip." + hostedRoom;
   const reservation = hostedRoom
     ? (sessionStorage.getItem(key) ?? undefined)
@@ -3767,7 +4093,7 @@ async function start() {
   if (reservation) sessionStorage.removeItem(key);
   const slowBoot = bootMode === "slow";
   const profile = params.get("profile");
-  let localProfile =
+  localProfile =
     profile &&
     /^[a-z0-9_-]+$/i.test(profile) &&
     !cartParam &&
@@ -3789,48 +4115,49 @@ async function start() {
       !s.owner &&
       s.move === null &&
       s.state === STITCH_PORT_LIVE;
-    canvas.addEventListener("drop", async (e) => {
-      if (!e.isTrusted || !accepting()) return;
-      const file = e.dataTransfer?.files[0];
-      if (file?.name !== "grant.json") return;
-      e.preventDefault();
-      // A room edit may replace a pane while the file is being read.
-      const leases = slots
-        .filter(available)
-        .map(({ app, instanceId, epoch, handle }) => ({
-          app,
-          instanceId,
-          epoch,
-          handle,
-        }));
-      try {
-        const grant: ExecutorGrant = JSON.parse(await file.text());
-        const matches = leases.filter((l) => l.app && approved(grant, l.app));
-        if (!accepting() || matches.length !== 1)
-          throw Error("Expected one live matching pane");
-        const lease = matches[0]!;
-        const s = findSlotByHandle(lease.handle, lease.epoch);
-        if (
-          !s ||
-          !available(s) ||
-          s.instanceId !== lease.instanceId ||
-          s.app !== lease.app
-        )
-          throw Error("Stitch pane changed during grant");
-        s.grant = grant;
-        s.move = 1;
-        s.lastMove = null;
-        pushEvent({
-          type: "executor",
-          id: 1,
-          label: "Local executor",
-          mask: 0,
-        });
-        emitSlotState(s);
-      } catch (error) {
-        console.warn("Stitch declined grant", error);
-      }
-    });
+    if (!parentPane)
+      canvas.addEventListener("drop", async (e) => {
+        if (!e.isTrusted || !accepting()) return;
+        const file = e.dataTransfer?.files[0];
+        if (file?.name !== "grant.json") return;
+        e.preventDefault();
+        // A room edit may replace a pane while the file is being read.
+        const leases = slots
+          .filter(available)
+          .map(({ app, instanceId, epoch, handle }) => ({
+            app,
+            instanceId,
+            epoch,
+            handle,
+          }));
+        try {
+          const grant: ExecutorGrant = JSON.parse(await file.text());
+          const matches = leases.filter((l) => l.app && approved(grant, l.app));
+          if (!accepting() || matches.length !== 1)
+            throw Error("Expected one live matching pane");
+          const lease = matches[0]!;
+          const s = findSlotByHandle(lease.handle, lease.epoch);
+          if (
+            !s ||
+            !available(s) ||
+            s.instanceId !== lease.instanceId ||
+            s.app !== lease.app
+          )
+            throw Error("Stitch pane changed during grant");
+          s.grant = grant;
+          s.move = 1;
+          s.lastMove = null;
+          pushEvent({
+            type: "executor",
+            id: 1,
+            label: "Local executor",
+            mask: 0,
+          });
+          emitSlotState(s);
+        } catch (error) {
+          console.warn("Stitch declined grant", error);
+        }
+      });
   }
   let savedRack: ReturnType<typeof readRack>;
   let saveAfter = Infinity;
@@ -3846,7 +4173,8 @@ async function start() {
   sendWorker(
     {
       power: true,
-      invite,
+      invite: roomDesktop ? "" : invite,
+      roomDesktop,
       hostedRoom,
       reservation,
       localProfile,

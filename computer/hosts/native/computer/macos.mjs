@@ -46,11 +46,23 @@ try {
   ]);
   copyFileSync(join(native, "player"), exe);
   const play = join(native, "play");
-  // Never combine an older World wall with a newer installed Stitch catalog.
-  for (const { id } of [
-    ...JSON.parse(readFileSync(join(resources, "play/boot.json"))).apps,
-    { id: "stitch" },
-  ]) {
+  // The personal desktop is a superset. Only the compositor and the
+  // ordered wall contract must agree with the native room publication.
+  const desktop = JSON.parse(readFileSync(join(resources, "play/boot.json")));
+  const wall = desktop.apps.find((a) => a.id === "world")?.workspace;
+  const room = JSON.parse(readFileSync(join(play, "boot.json"))).projection
+    .apps;
+  if (
+    !wall ||
+    wall.length !== room.length ||
+    wall.some(
+      (a, i) => a.id !== room[i].id || a.cart_sha256 !== room[i].cart_sha256,
+    )
+  )
+    throw Error(
+      "Rebuild both targets before packaging. World catalog mismatch",
+    );
+  for (const { id } of [...wall, { id: "stitch" }]) {
     const file = id + ".wasm";
     const cart = readFileSync(join(resources, "programs", file));
     if (

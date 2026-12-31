@@ -1,6 +1,6 @@
 import { execFileSync as run } from "node:child_process";
-import { manifest } from "../../../tools/build/native.ts";
-import { copyFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import { manifest, stockApps } from "../../../tools/build/native.ts";
+import { copyFileSync, existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 const win = process.platform === "win32",
   mac = process.platform === "darwin";
@@ -14,6 +14,41 @@ const plan = computer > 0;
 const player = plan ? computer : process.argv.indexOf("--player");
 const physics = !plan;
 const defines = [];
+// Use the local static VP8 library when available. Unpackaged machines
+// still negotiate lossless pixels without a new runtime dependency.
+const video = [];
+if (player > 0 && !plan && process.env.COMPUTER_VPX !== "0") {
+  let inc, lib;
+  try {
+    const pkg = (v) =>
+      run("pkg-config", ["--variable=" + v, "vpx"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+    inc = pkg("includedir");
+    lib = resolve(pkg("libdir"), "libvpx.a");
+  } catch {}
+  if (inc && existsSync(inc + "/vpx/vp8cx.h") && existsSync(lib)) {
+    defines.push("-define:COMPUTER_VPX=true");
+    video.push("-I" + inc, "hosts/native/odin/player/video.c", lib);
+  } else if (process.env.COMPUTER_VPX === "1")
+    throw Error("Requested libvpx headers and static library unavailable");
+}
+if (player > 0 && !plan && process.env.COMPUTER_OPUS !== "0") {
+  let opus;
+  try {
+    const dir = run("pkg-config", ["--variable=libdir", "opus"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    opus = resolve(dir, "libopus.a");
+  } catch {}
+  if (opus && existsSync(opus)) {
+    defines.push("-define:COMPUTER_OPUS=true");
+    video.push(opus);
+  } else if (process.env.COMPUTER_OPUS === "1")
+    throw Error("Requested static libopus unavailable");
+}
 const gpu = player > 0 || process.argv.includes("--gpu");
 const dir = player > 0 ? process.argv[player + 1] + "/" : "target/direct/",
   obj = dir + (gpu ? "window." : "probe.") + (win ? "obj" : "o");
@@ -53,7 +88,9 @@ if (
 if (gpu && player < 0) defines.push("-define:FIRMWARE_DIAGNOSTICS=true");
 const call = (cmd, args) => run(cmd, args, { stdio: "inherit" });
 const root = plan
-  ? "hosts/native/computer/standalone"
+  ? process.argv.includes("--verify-compositor")
+    ? "tools/verify/rack/compositor"
+    : "hosts/native/computer/standalone"
   : player > 0
     ? "hosts/native/play"
     : gpu
@@ -69,16 +106,12 @@ if (physics) collections.push("engine=engine", "shared=shared");
 if (gpu && player > 0) defines.push("-define:CANVAS_COMPILER=true");
 if (gpu && (player < 0 || process.env.COMPUTER_FRAME_PROFILE === "1"))
   defines.push("-define:COMPUTER_FRAME_PROFILE=true");
-if (player > 0 && !plan)
-  defines.push(
-    "-define:PLAYER_SFML=" + (process.env.COMPUTER_PLAYER_SFML === "1"),
-  );
 if (!process.argv.includes("--link-only")) {
   if (player > 0 && !plan) {
-    const sources = readFileSync("carts/catalog.txt", "utf8")
-      .trim()
-      .split(/\s+/)
-      .map((id) => "carts/" + id);
+    const bundle = process.argv
+      .find((s) => s.startsWith("--bundle="))
+      ?.slice(9);
+    const sources = stockApps(bundle).map((id) => "carts/" + id);
     manifest(resolve(dir, "registry"), sources);
   }
   call(process.env.COMPUTER_ODIN || "odin", [
@@ -270,6 +303,7 @@ call("clang", [
   "sdk/fb_bom.c",
   obj,
   ...support,
+  ...video,
   "hosts/native/odin/linked/bridge.c",
   ...sdk,
   ...box,

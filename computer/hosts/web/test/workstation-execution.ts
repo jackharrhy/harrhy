@@ -10,6 +10,7 @@ import type { Page } from "playwright-core";
 import type { Manifest } from "../src/protocol.ts";
 
 type Pane = {
+  port: number;
   appId: string;
   texW: number;
   executor: string | null;
@@ -93,7 +94,8 @@ export async function verifyExecution(
     await page.mouse.click(900, 69, { delay: 150 });
     await page.waitForTimeout(350);
     await capture("run");
-    await page.mouse.click(420, 636, { delay: 150 });
+    await page.keyboard.type("displays", { delay: 65 });
+    await page.keyboard.press("Enter");
     await page.waitForFunction(
       () =>
         window.__fbStitchDebug.slots.some(
@@ -109,7 +111,7 @@ export async function verifyExecution(
     assert(before);
     assert.equal(before.executor, null);
     // Bypass Composite and send Display bench directly to the beam.
-    await page.mouse.move(1617, 1135);
+    await page.mouse.move(1574, 1167);
     await page.mouse.down();
     await page.mouse.move(2282, 892, { steps: 12 });
     await page.waitForTimeout(100);
@@ -182,6 +184,14 @@ export async function verifyExecution(
     await capture("delegated");
     assert.equal((await page.evaluate(status))?.executor, "local-quic");
     assert.deepEqual(await wires(), original);
+    await page.mouse.click(900, 69, { delay: 150 });
+    await page.keyboard.type("resources", { delay: 65 });
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    await page.keyboard.type(`watch /proc/${before.port}/`, { delay: 55 });
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    await capture("stream");
     web.child.kill("SIGKILL");
     await page.waitForFunction(
       () =>
@@ -198,6 +208,8 @@ export async function verifyExecution(
     assert.equal(after.epoch, before.epoch);
     assert.deepEqual(await wires(), original);
     console.log("Chrome resumed the same display, ten wires intact");
+    await page.waitForTimeout(400);
+    await capture("local");
     await page.mouse.move(960, 810);
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !window.workstation.focus);

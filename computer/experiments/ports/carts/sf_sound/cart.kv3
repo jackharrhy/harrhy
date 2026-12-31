@@ -1,0 +1,24 @@
+// fbag format:cart version:1
+{
+    id = "sf_sound"
+    title = "SFML - Sound"
+    author = "SFML contributors and Footbag"
+    category = "sfml"
+    default_h = 240
+    default_w = 464
+    docs_entry = "docs/README.md"
+    flags = "audio,keys,contain"
+    order = 22
+    summary = "SFML 2.6.2 Sound example port with playback controls"
+    profile = "sfml"
+    files = [
+        { path = "ding_flac.wav" }
+        { path = "ding_mp3.wav" }
+        { path = "docs/README.md" }
+        { path = "docs/SFML.md" }
+        { path = "docs/Spleen.txt" }
+        { path = "doodle_pop.wav" }
+        { path = "killdeer.wav" }
+        { path = "spleen.tga" }
+    ]
+}

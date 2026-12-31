@@ -43,8 +43,6 @@ describe_application :: proc(cart: []byte) -> (app: Description, why: string) {
 				if prop.key == "default_w" { info.width = u32(value) } else { info.height = u32(value) }
 			case "category":
 				switch prop.value {
-				case "raylib": info.category = 1
-				case "sfml": info.category = 2
 				case "hardware", "workbench", "dsp": info.category = 3
 				}
 			case "flags":

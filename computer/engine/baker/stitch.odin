@@ -13,20 +13,16 @@ scene_memory :: proc(n:int)->[]byte {return make([]byte,n)}
 
 // Bake the same catalog and template that the wall compositor will mount.
 // Only IDs, type signatures and default assignments go to the simulation.
-stitch_contract :: proc(root:string, p:^cartridge.Project) -> string {
+stitch_contract :: proc(root:string, p:^cartridge.Project, ids:[]string, data:[]byte) -> string {
     name:=kv3.text(p.game,0,"stitch_project")
     if name=="" {return ""}
-    if !assets.valid_id(name) {return "invalid Stitch project"}
-    data,err:=os.read_entire_file(fmt.aprintf("%s/carts/stitch/%s.kv3",root,name),context.allocator)
-    if err!=nil {return fmt.aprintf("missing Stitch project %s",name)}
-    defer delete(data)
     layouts:[dynamic]scene.Schema
     dir:=os.get_env("COMPUTER_DESKTOP_APPS",context.temp_allocator)
     if dir=="" {dir=fmt.aprintf("%s/hosts/web/apps",root)}
     catalog:map[string]assets.Description
     out:strings.Builder
     fmt.sbprintf(&out,"STITCH_PROJECT :: %q\nstitch_apps := [?]struct {{key,flags:u32, layout:string}}{{\n",name)
-    for id in strings.fields(#load("../../carts/catalog.txt",string)) {
+    for id in ids {
         raw,fault:=os.read_entire_file(fmt.aprintf("%s/%s.wasm",dir,id),context.allocator)
         if fault!=nil {return fmt.aprintf("missing Stitch app %s",id)}
         app,why:=assets.describe_application(raw)

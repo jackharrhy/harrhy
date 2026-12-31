@@ -1,0 +1,21 @@
+// fbag format:cart version:1
+{
+    id = "sf_tennis"
+    title = "SFML - Tennis"
+    author = "SFML contributors, Footbag port"
+    category = "sfml"
+    default_h = 300
+    default_w = 400
+    docs_entry = "docs/README.md"
+    flags = "audio,default_boot,keys,contain"
+    order = 20
+    summary = "Port of the SFML 2.6.2 Tennis example against a computer opponent"
+    profile = "sfml"
+    files = [
+        { path = "ball.wav" }
+        { path = "docs/README.md" }
+        { path = "LICENSE.txt" }
+        { path = "spleen.tga" }
+        { path = "Spleen-LICENSE.txt" }
+    ]
+}

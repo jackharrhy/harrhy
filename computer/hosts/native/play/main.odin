@@ -28,7 +28,6 @@ import "../odin/installed"
 import p "../odin/presenter"
 
 DIR :: #config(PLAYER_AOT,"../../../target/migration/wasm/aot") + "/"
-SFML :: #config(PLAYER_SFML,false)
 
 Options :: struct {
     quality: ql.Quality,
@@ -162,7 +161,7 @@ parse :: proc(args: []string, serve: bool) -> (o: Options, ok: bool) {
     if o.join != "" && (o.room != "" || o.cart != "" || o.replay != "" || o.options != "" || o.command != "" || o.display != "") { return }
 	if o.trace != "" && (!o.headless || o.join != "" || o.cart != "" || o.display != "" || (o.room == "" && o.replay == "")) { return }
 	if o.replay != "" && (!o.headless || o.cart != "" || o.keys != "" || o.options == "") { return }
-	ok = (o.command == "" && o.options == "" || o.cart == "") && (o.headless || o.capture == "") && (!o.headless || o.limit > 0) && (!o.fail_child || o.display != "" && SFML)
+	ok = (o.command == "" && o.options == "" || o.cart == "") && (o.headless || o.capture == "") && (!o.headless || o.limit > 0) && (!o.fail_child || o.display != "")
 	return
 }
 
@@ -211,10 +210,6 @@ run :: proc(o: Options) -> string {
 	append(&builtins,e.Artifact{validator,#load(DIR+"validator.wasm")})
 	append(&builtins,e.Artifact{#load(DIR+"game.input.wasm"),#load(DIR+"game.wasm")})
 	append(&builtins, e.Artifact{#load(DIR+"stitch.input.wasm"),#load(DIR+"stitch.wasm")})
-	append(&builtins, e.Artifact{#load(DIR+"adder.input.wasm"),#load(DIR+"adder.wasm")})
-	when SFML {
-		append(&builtins,e.Artifact{#load(DIR+"cosmoscroll.input.wasm"),#load(DIR+"cosmoscroll.wasm")})
-	}
 	sys := player.System{
 		runtime={mode=.AOT,builtins=builtins[:]},
 		validator=validator,
@@ -276,14 +271,13 @@ run :: proc(o: Options) -> string {
 	if o.display != "" || o.cart != "" || workspace {
 		images: [dynamic][]byte
 		defer delete(images)
-		for id in strings.fields(#load("../../../carts/catalog.txt",string)) {
+		for id in strings.fields(#load(DIR+"apps/catalog.txt",string)) {
             found:=false
             for file in #load_directory(DIR+"apps") {
                 if file.name==fmt.tprintf("%s.wasm",id) {append(&images,file.data); found=true; break}
             }
             if !found { return "missing built-in application" }
         }
-		when SFML { append(&images,#load("../../../target/sf-games/apps/cosmoscroll.wasm")) }
 		for data in images {
 			item, why := player.application({data,a.digest(data),nil})
 			if why != "" { return why }
@@ -298,7 +292,7 @@ run :: proc(o: Options) -> string {
     }
     if workspace { append(&mounts,w.Mount{"mnt/desktop",[]byte{1}}) }
     if workspace || o.display!="" {
-		stitch := #load("../../../hosts/web/stitch.wasm")
+		stitch := #load(DIR+"stitch.cart.wasm")
 		display.compositor = {stitch,a.digest(stitch),nil}
 		append(&mounts,w.Mount{"mnt/display/main",[]byte{1,0,0,0}},w.Mount{"mnt/display/outputs",[]byte{2,0,0,0}})
 	}

@@ -23,6 +23,7 @@ Loader :: struct {
 QUANTUM :: s.QUANTUM
 HEADER :: 8+QUANTUM
 Voice :: struct {
+    attenuation:u32,
     poly, legacy:bool,
     replicas:[dynamic]^Voice,
     instance:uintptr,
@@ -310,6 +311,15 @@ locate :: proc(c:^Chip, attenuation:u32) {
     intrinsics.atomic_store(&c.attenuation,attenuation)
 }
 
+// Room speakers share the device with other desktops. Apply listener loss
+// only at that output, leaving signal cables and sibling rooms untouched.
+locate_output :: proc(c:^Chip, port,epoch,attenuation:u32) {
+    step:=lookup(c.latest,port)
+    if step!=nil && step.node.epoch==epoch && step.node.sink!=0 {
+        intrinsics.atomic_store(&step.state.attenuation,attenuation)
+    }
+}
+
 render :: proc(c:^Chip,out:[]f32) {
     // The web worker publishes with an empty pull while rebuilding its
     // mailbox. Consume the transition only when we emit its first sample.
@@ -429,7 +439,12 @@ consume_packet :: proc(step:^Step,packet:[]u32,mix:[]s.Stereo,lane:int,sounding:
                 if max(abs(y.x),abs(y.y))>0.000001 {onset^=i+1;break}
             }
         }
-        route(src,v.frame.outputs[base:],mix,use,v.poly,sink,sounding)
+        gain:=s.Stereo{1,1}
+        if sink {
+            a:=intrinsics.atomic_load(&v.attenuation)
+            gain-=s.Stereo{f32(a&65535),f32(a>>16)}/65535
+        }
+        route(src,v.frame.outputs[base:],mix,use,v.poly,sink,sounding,gain)
     }
     for spill in step.spills {
         at:=spill.pin*stride+QUANTUM

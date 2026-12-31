@@ -1,0 +1,16 @@
+// fbag format:cart version:1
+{
+    id = "rl_bezier"
+    title = "raylib - Lines Bezier"
+    author = "raylib contributors, Footbag port"
+    category = "raylib"
+    default_h = 320
+    default_w = 480
+    docs_entry = "docs/README.md"
+    flags = "contain"
+    order = 17
+    summary = "raylib example port. Interactive cubic Bezier curve"
+    profile = "raylib"
+    entry = "main.odin"
+    files = [ { path = "docs/README.md" } ]
+}

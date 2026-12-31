@@ -1,0 +1,12 @@
+// fbag format:cart version:1
+{
+    id = "pigment"
+    title = "Pigment"
+    category = "workbench"
+    flags = "movable,image_out"
+    default_w = 280 default_h = 184
+    summary = "Drag to choose hue and saturation. Scroll to set brightness."
+    uses = ["host.files", "host.input", "host.paint", "host.display"]
+    entry = "main.odin"
+    sources = ["main.odin"]
+}

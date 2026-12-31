@@ -19,12 +19,12 @@ program :: proc(root, dir, output: string, profile: author.Profile) -> string {
     id := kv3.text(doc,0,"id")
     if !cartridge.valid_name(id) { return "invalid program id" }
     sources := cartridge.list(doc,"sources")
-    if len(sources)==0 { return "expected program sources" }
     files := make([dynamic]cartridge.File)
     append(&files,cartridge.File{"cart.kv3",manifest})
     main, c := mount.read(dir,"main.c")
     if c == .Ok { append(&files,cartridge.File{"main.c",main}) }
     else if c != .Missing { return "cannot read main.c" }
+    if c!=.Ok && len(sources)==0 { return "expected program sources" }
     if err := os.make_directory_all(output); err != nil && err != .Exist { return "cannot create program directory" }
     for name in sources {
         from := root if strings.has_prefix(name,"engine/scene/") && strings.has_suffix(name,".bento") else dir

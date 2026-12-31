@@ -16,6 +16,7 @@ Connection :: struct {
     blocked, subscribed: bool,
     ack:u64,
     payload:int,
+    media:Media_Link,
 }
 
 Room :: struct {
@@ -23,11 +24,13 @@ Room :: struct {
     endpoint: ^q.Endpoint,
     clients: map[u64]^Connection,
     base:n.Snapshot,
+    next_track:u32,
 }
 
 detach :: proc(room:^Room,id:u64) {
     c := room.clients[id]
     if c == nil {return}
+    release_media(room,id,c)
     disconnect(room.authority,&c.peer)
     delete_key(&room.clients,id)
     free(c)
@@ -96,7 +99,14 @@ pump_room :: proc(room:^Room,timeout:time.Duration) -> bool {
     }
     if e.kind!=.Stream && e.kind!=.Fin {return true}
     if c.stream==0 {c.stream=e.stream}
-    valid := c.stream==e.stream
+    if c.stream!=e.stream {
+        if !receive_media(room,c,e) {
+            q.send(room.endpoint,{kind=.Closed,peer=e.peer})
+            detach(room,e.peer)
+        }
+        return true
+    }
+    valid := true
     rest := e.data
     for valid && len(rest)>0 {
         if c.blocked {valid=false; break}

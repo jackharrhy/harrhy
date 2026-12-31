@@ -106,7 +106,8 @@ submitted :: proc(stream: ^Stream) {
 
 present :: proc(stream: ^Stream, host: ^p.Host, pixels: [2]u32, dpr: u32, message: []byte, nested: ^p.Frame = nil) -> bool {
 	inputs: [1]p.Input
-	frame := p.Frame{slots=inputs[:],pixels=pixels, dpr=dpr, game=true, nested=nested}
+	frame := p.Frame{slots=inputs[:],pixels=pixels, dpr=dpr, game=true}
+    inputs[0].nested=nested
 	if stream.dirty { frame.dirty = 1 }
 	bind(stream, &frame.slots[0])
 	if !p.present(host, &frame, message) { return false }

@@ -112,6 +112,55 @@ test("preserves sequence, tick, action and ticket at their wire offsets", () => 
 
 import { sessionCore } from "../src/session.ts";
 
+test("nested graphs import explicit grants and revoke an open file without a new child", () => {
+  const parent = sessionCore();
+  const child = sessionCore();
+  const text = new TextEncoder();
+  const id = text.encode("stitch");
+  const root = parent.wire_begin(1, id.length);
+  new Uint8Array(parent.memory.buffer, root, id.length).set(id);
+  parent.wire_slot(0, 9, 2, 0, 0, 0, 0, 0, 0, id.length);
+  parent.wire_publish();
+  child.wire_publish();
+  function command(core: typeof parent, line: string, wall = false) {
+    const bytes = text.encode(line);
+    const ptr = core.wire_command(8 + bytes.length);
+    const revision = new DataView(core.memory.buffer, core.wire_image(), 8);
+    new DataView(core.memory.buffer, ptr, 8).setBigUint64(
+      0,
+      revision.getBigUint64(0, true),
+      true,
+    );
+    new Uint8Array(core.memory.buffer, ptr + 8, bytes.length).set(bytes);
+    const n = core.wire_submit(Number(wall));
+    const reply = new TextDecoder().decode(
+      new Uint8Array(core.memory.buffer, core.wire_reply(), n),
+    );
+    core.wire_publish();
+    return reply;
+  }
+  function sync() {
+    const n = parent.wire_exports(9);
+    const src = parent.wire_transfer(n);
+    const dst = child.wire_transfer(n);
+    new Uint8Array(child.memory.buffer, dst, n).set(
+      new Uint8Array(parent.memory.buffer, src, n),
+    );
+    expect(child.wire_receive()).toBe(1);
+    child.wire_publish();
+  }
+  expect(command(parent, "write /env/style gold", true)).toBe("Denied");
+  expect(command(parent, "write /env/style graphite")).toBe("Ok");
+  expect(command(parent, "bind /env/style /child/0/theme")).toBe("Ok");
+  sync();
+  expect(command(child, "cat /env/style")).toBe("Absent");
+  expect(command(child, "open /mnt/parent/theme")).toBe("Ok");
+  expect(command(child, "read")).toBe("graphite");
+  expect(command(parent, "unbind /child/0/theme")).toBe("Ok");
+  sync();
+  expect(command(child, "read")).toBe("Stale");
+});
+
 test("the freestanding client retains input across Wasm memory growth and clears held keys", () => {
   const a = sessionCore();
   a.begin(2, 0);

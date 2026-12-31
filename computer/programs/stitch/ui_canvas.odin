@@ -40,7 +40,7 @@ stroke_path :: proc(b:v.Canvas, route:cv.Path, ink:u32, weight:f32) -> (nearest:
 clear_path :: proc(path:cv.Path,src,dst:u32) -> bool {
     for p in z_order {
         w:=&wins[p]
-        if !w.used || !w.visible || project_hidden(p) {continue}
+        if !w.used || !w.visible {continue}
         for j in 1..<path.count {
             if j==1 && p==src || j==path.count-1 && p==dst {continue}
             a,b:=path.points[j-1],path.points[j]
@@ -60,7 +60,7 @@ wire_path :: proc(src,dst:u32,a,b:cv.Point,bend:f32) -> cv.Path {
     score:=f32(1e9)
     for p in z_order {
         w:=&wins[p]
-        if !w.used || !w.visible || project_hidden(p) {continue}
+        if !w.used || !w.visible {continue}
         for y in ([2]f32{w.card_y-15,w.card_y+w.card_h+15}) {
             if y<topbar_h()+4 || y>f32(vp_h)-4 {continue}
             cost:=abs(y-a.y)+abs(y-b.y)+0.1*abs(y-lane)
@@ -173,7 +173,7 @@ draw_slab0 :: proc(b: v.Canvas, t: ^v.Theme) {
 
     if view == VIEW_CANVAS && !solo_active {
         draw_grid(b,t,width,height)
-        draw_canvas_graph(b,t,disc)
+        draw_graph(b,t,disc)
         for &n, i in notes {
             if n.used { draw_note(b,t,u32(i)) }
         }

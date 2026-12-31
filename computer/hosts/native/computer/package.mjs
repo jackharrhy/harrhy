@@ -42,10 +42,13 @@ try {
   copy("boot.kv3", "hosts/native/boot.kv3");
   copy("play/boot.json");
   const catalog = JSON.parse(readFileSync(join(out, "play/boot.json"), "utf8"));
-  for (const { id, cart_sha256: digest } of [
-    ...catalog.apps,
-    { id: "stitch", cart_sha256: catalog.cart_sha256 },
-  ]) {
+  if (
+    !catalog.apps.some(
+      (a) => a.id === "stitch" && a.cart_sha256 === catalog.cart_sha256,
+    )
+  )
+    throw Error("Rebuild the recursive desktop catalog");
+  for (const { id, cart_sha256: digest } of catalog.apps) {
     if (!/^[a-z0-9_-]+$/.test(id)) throw Error("Invalid desktop program");
     const file = "programs/" + id + ".wasm";
     copy(file);

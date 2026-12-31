@@ -13,6 +13,7 @@ Port_Contract :: struct {
 
 terminal_pin :: proc(name:string) -> u32 {
     if name=="" {return 0}
+    if workspace_rig.stream==name {return pins.IMAGE}
     if workspace_rig.speaker==name {return pins.SPEAKER}
     for lens in workspace_rig.sources {if lens.name==name {return pins.IMAGE}}
     for beam in workspace_rig.sinks {if beam.name==name {return pins.IMAGE+1}}
@@ -29,6 +30,9 @@ contract :: proc(board,node:u32le,edits:[]byte) -> (p:Port_Contract) {
             break
         }
         if port==pins.IMAGE {
+            if workspace_rig.stream!="" && pins.terminal_id(workspace_rig.stream,port)==u32(node) {
+                p.app,p.room_pin=n.app,port
+            }
             for lens in workspace_rig.sources {
                 if pins.terminal_id(lens.name,port)==u32(node) {p.app,p.room_pin=n.app,port}
             }
@@ -76,7 +80,7 @@ declared_edit :: proc(c:canvas.Change,edits:[]byte) -> bool {
         a,b:=contract(c.board,c.property,edits),contract(c.board,c.node,edits)
         if a.app==0 || b.app==0 || a.room_pin!=0 && a.room_pin!=u32(c.x) ||
             b.room_pin!=0 && b.room_pin!=u32(c.y) {return false}
-        if c.y==pins.PROBE {return b.room_pin==0 && a.room_pin==0}
+        if c.y==pins.PROBE {return b.room_pin==0 && a.room_pin==0 && pins.accepts_probe(b.layout)}
         return pins.matches(a.flags,b.layout,u32(c.x),u32(c.y),a.layout)
     }
     return true

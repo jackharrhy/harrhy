@@ -1,0 +1,16 @@
+// fbag format:cart version:1
+{
+    id = "rl_starfield"
+    title = "raylib - Starfield"
+    author = "raylib contributors, Footbag port"
+    category = "raylib"
+    default_h = 320
+    default_w = 480
+    docs_entry = "docs/README.md"
+    flags = "contain"
+    order = 14
+    summary = "raylib example port. 3D parallax starfield"
+    profile = "raylib"
+    entry = "main.odin"
+    files = [ { path = "docs/README.md" } ]
+}

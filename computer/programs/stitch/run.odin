@@ -1,6 +1,7 @@
 package stitch
 
 import v "computer:vector"
+import "computer:pins"
 
 // Run uses the host's verified catalogue. The menu never supplies a path.
 RIO_LAUNCH :: 12
@@ -9,13 +10,89 @@ RIO_PREVIOUS :: 14
 RIO_NEXT :: 15
 RIO_TRACKER :: 16
 RIO_FINISH :: 17
+RIO_RESOURCES :: 19
 
 run_menu: bool
 run_page: int
+run_query: [64]u8
+run_length: int
+
+matches_query :: proc(s:string) -> bool {
+    fold :: proc(c:u8) -> u8 {return c+32 if c>='A' && c<='Z' else c}
+    if run_length==0 {return true}
+    for at in 0..<len(s)-run_length+1 {
+        i:=0
+        for i<run_length && fold(s[at+i])==fold(run_query[i]) {i+=1}
+        if i==run_length {return true}
+    }
+    return false
+}
+
+Run_Item :: struct {name,kind:string, action,id:u32}
+
+run_item :: proc(i:int) -> (item:Run_Item, show:bool) {
+    if i<2 {
+        item={"Tracker" if i==0 else "Materials","CANVAS",RIO_TRACKER if i==0 else RIO_FINISH,0}
+    } else if i==2+len(rack_presets)+int(catalog_count) {
+        item={"Resources","TERMINAL",RIO_RESOURCES,0}
+    } else if i<2+len(rack_presets) {
+        plan:=rack_presets[i-2].plan
+        if !can_open(plan) {return}
+        item={plan.title,"PROJECT",RIO_PROJECT,u32(i-2)}
+    } else {
+        id:=u32(i-2-len(rack_presets))
+        a:=&catalog[id]
+        name:=string(a.title[:a.title_len])
+        if name=="" {name=catalog_id(id)}
+        kind:="APP"
+        if a.flags & (pins.AUDIO_OUT | pins.AUDIO_SINK)!=0 {kind="AUDIO"}
+        else if a.flags & pins.BENTO_OUT!=0 {kind="SHADER"}
+        else if a.flags & pins.MATERIAL_OUT!=0 {kind="FINISH"}
+        else if a.flags & STITCH_APP_FLAG_WANTS_KEYS!=0 {kind="KEYS"}
+        else if a.flags & pins.IMAGE_OUT!=0 {kind="IMAGE"}
+        item={name,kind,RIO_LAUNCH,id}
+        if matches_query(catalog_id(id)) {return item,true}
+    }
+    return item,matches_query(item.name) || matches_query(item.kind)
+}
+
+run_text :: proc(data:[]u8) {
+    if terminal.open {terminal_text(data);return}
+    for c in data {
+        if c>=32 && c<=126 && run_length<len(run_query) {
+            run_query[run_length]=c
+            run_length+=1
+        }
+    }
+    run_page,dirty=0,true
+}
+
+run_rows :: proc() -> int {return max(1,int(f32(vp_h)-rio_y-72)/26)}
+
+run_key :: proc(code:u32) {
+    dirty=true
+    if terminal.open {terminal_key(code);return}
+    switch code {
+    case 41: rio_menu_open=false
+    case 42: run_length,run_page=max(0,run_length-1),0
+    case 75,80: run_page=max(0,run_page-1)
+    case 78,79: run_page+=1
+    case 40:
+        skip:=run_page*run_rows()
+        for i in 0..<3+len(rack_presets)+int(catalog_count) {
+            item,ok:=run_item(i)
+            if !ok {continue}
+            if skip==0 {rio_action(item.action,item.id);return}
+            skip-=1
+        }
+    }
+}
 
 open_or_focus_run :: proc() {
     rio_menu_open = !(rio_menu_open && run_menu)
+    terminal.open=false
     run_menu,run_page,dirty = true,0,true
+    run_length=0
     rio_x,rio_y = 12,topbar_h()+4
     picker=NO_WINDOW
 }
@@ -30,6 +107,9 @@ can_open :: proc(plan:Plan) -> bool {
 
 run_action :: proc(action,index:u32) {
     switch action {
+    case RIO_RESOURCES:
+        terminal.open,rio_menu_open,run_menu=true,true,true
+        terminal.length,run_page=0,0
     case RIO_PREVIOUS, RIO_NEXT:
         run_page+=1 if action==RIO_NEXT else -1
         rio_menu_open=true
@@ -63,41 +143,35 @@ run_action :: proc(action,index:u32) {
 }
 
 draw_run_menu :: proc(b:v.Canvas,t:^v.Theme) {
+    if terminal.open {draw_terminal(b,t);return}
     x,y:=rio_x,rio_y
     width:=min(f32(276),f32(vp_w)-x-6)
-    count:=2+int(catalog_count)
-    for preset in rack_presets { if can_open(preset.plan) {count+=1} }
-    rows:=max(1,int(f32(vp_h)-y-72)/26)
-    pages:=(count+rows-1)/rows
+    count:=0
+    for i in 0..<3+len(rack_presets)+int(catalog_count) {
+        if _,ok:=run_item(i); ok {count+=1}
+    }
+    rows:=run_rows()
+    pages:=max(1,(count+rows-1)/rows)
     run_page=clamp(run_page,0,pages-1)
     first:=run_page*rows
-    h:=f32(38+26*min(count-first,rows))
+    h:=f32(38+26*max(1,min(count-first,rows)))
     if pages>1 {h+=28}
     v.rect(b,x+4,y+5,width,h,t.scrim)
     v.rect(b,x,y,width,h,t.bg_surface)
     v.border(b,x,y,width,h,1,t.border_focus)
     push_hit(HIT_MENU_BG,x,y,x+width,y+h)
     text_run(b,.Bold,13,x+12,y+21,"Run",t.ink_primary)
+    query:=string(run_query[:run_length])
+    text_clip(b,.Mono,11,x+56,y+21,width-100,"Type to filter" if query=="" else query,
+              t.ink_muted if query=="" else t.ink_primary)
     text_run(b,.Mono,10,x+width-37,y+21,"Esc",t.ink_muted)
     y+=30
+    if count==0 {text_run(b,.UI,12,x+12,y+17,"No matching applications",t.ink_muted)}
     row:=0
-    for i in 0..<2+len(rack_presets)+int(catalog_count) {
-        name,kind: string
-        action,id:u32
-        if i<2 {
-            name,kind="Tracker" if i==0 else "Materials","CANVAS"
-            action=RIO_TRACKER if i==0 else RIO_FINISH
-        }
-        else if i<2+len(rack_presets) {
-            plan:=rack_presets[i-2].plan
-            if !can_open(plan) {continue}
-            name,kind,action,id=plan.title,"PROJECT",RIO_PROJECT,u32(i-2)
-        } else {
-            id=u32(i-2-len(rack_presets))
-            a:=&catalog[id]
-            name,kind,action=string(a.title[:a.title_len]),"CART",RIO_LAUNCH
-            if name=="" {name=catalog_id(id)}
-        }
+    for i in 0..<3+len(rack_presets)+int(catalog_count) {
+        item,ok:=run_item(i)
+        if !ok {continue}
+        name,kind,action,id:=item.name,item.kind,item.action,item.id
         row+=1
         if row<=first {continue}
         if row>first+rows {break}

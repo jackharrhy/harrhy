@@ -239,18 +239,25 @@ graph_up :: proc(x,y:f32) -> bool {
     return true
 }
 
-draw_canvas_graph :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
+// Offscreen Canvas ports still have meaningful coordinates. A cable
+// crossing the viewport remains visible while either end scrolls away.
+hidden_endpoint :: proc(p:u32) -> bool {
+    return project_hidden(p) if view==VIEW_CANVAS else !wins[p].visible
+}
+
+draw_graph :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
     if !score.visible && !editing() && wire_count==0 { return }
     if !build_diagram() { full_notice(); return }
-    if editing() && doc.n>=2 { layout_groups() }
+    if view==VIEW_CANVAS && editing() && doc.n>=2 { layout_groups() }
     for e,i in diagram.edges[:diagram.used] {
+        if !routing() { break }
         if cart_rows[e.sink.node]>=0 {
             target:=u32(cart_rows[e.sink.node])
-            if project_hidden(target) {continue}
+            if hidden_endpoint(target) {continue}
             z:=&wins[target]
             if index:=cart_edges[i];index>=0 {
                 wire:=&wires[index]
-                if project_hidden(wire.from_port) {continue}
+                if hidden_endpoint(wire.from_port) {continue}
                 // Hide only the displaced assignment while the replacement
                 // is snapped. Cancel leaves the actual graph untouched.
                 if cap_kind==CAP_WIRE_DRAG && magnet.hit.kind!=0 && wire.to_pin!=pins.PROBE {
@@ -260,7 +267,7 @@ draw_canvas_graph :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
                 a:=&wins[wire.from_port]
                 draw_wire(b,t,disc,a.card_x+a.card_w,pin_y(a,wire.from_pin),
                           z.card_x,pin_y(z,wire.to_pin),wire_label_str(wire),u32(index),wire.from_port==preview_port() ? SURFACE_COLOUR : signal_colour(wire.from_pin,0))
-            } else if e.source.kind==.Audio {
+            } else if view==VIEW_CANVAS && e.source.kind==.Audio {
                 x,y:=music_pin(true,e.source.socket)
                 adapter:=port_app(target)==TRACKER_OUT
                 input:=u32(0) if adapter else pins.key(pins.AUDIO,u32(e.sink.socket))
@@ -268,7 +275,7 @@ draw_canvas_graph :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
             }
             continue
         }
-        if field_rows[e.sink.node]>=0 { continue }
+        if view!=VIEW_CANVAS || field_rows[e.sink.node]>=0 { continue }
         if field_rows[e.source.node]<0 { music_link(b,t,disc,e.source.socket,e.sink.socket) }
         else if editing() {
             x,y:=outlet(field_rows[e.source.node])
@@ -276,6 +283,7 @@ draw_canvas_graph :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
             draw_wire(b,t,disc,x,y,a,d,"",max(u32),field_ink[.Colour])
         }
     }
+    if view!=VIEW_CANVAS { return }
     draw_fields(b,t,disc)
     if score.visible { draw_music(b,t,disc) }
 }

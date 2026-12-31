@@ -6,6 +6,7 @@ import "core:os"
 import "core:fmt"
 import "core:strings"
 import a "../../../../core/assets"
+import "../../../../sdk/odin/pins"
 import w "../../../../core/wasm"
 import "../instruments"
 import sdl "vendor:sdl3"
@@ -14,6 +15,7 @@ import p "../presenter"
 
 discard_display :: proc(display:^Display) {
     for app in display.apps {
+        delete(app.projection)
         delete(app.inputs)
         delete(app.image.cart)
     }
@@ -81,7 +83,8 @@ tick_stitch :: proc(app:^Player,d:^Desktop,view:platform.Viewport,cost:u64) -> s
 }
 
 load_catalog :: proc(display:^Display,dir:string) -> string {
-    Entry :: struct { id,cart_sha256:string }
+    Ref :: struct { id,cart_sha256:string }
+    Entry :: struct { id,cart_sha256:string, workspace:[]Ref }
     Manifest :: struct { apps:[]Entry }
     tmp:=context.temp_allocator
     manifest,err:=os.read_entire_file(fmt.tprintf("%s/play/boot.json",dir),tmp)
@@ -91,6 +94,16 @@ load_catalog :: proc(display:^Display,dir:string) -> string {
     display.apps=make([]App,len(index.apps))
     for row,i in index.apps {
         if !a.valid_id(row.id) { return "invalid desktop app id" }
+        if row.id=="stitch" {
+            digest:=display.compositor.expected
+            if row.cart_sha256!=string(hex.encode(digest[:],tmp)) {return "wrong desktop compositor"}
+            child,why:=application(display.compositor)
+            if why!="" {return why}
+            child.image={}
+            child.info.flags|=pins.IMAGE_OUT|a.KEYS
+            display.apps[i]=child
+            continue
+        }
         data,issue:=os.read_entire_file(fmt.tprintf("%s/play/apps/%s.wasm",dir,row.id),context.allocator)
         if issue!=nil { return "missing desktop app" }
         digest:=a.digest(data)
@@ -101,5 +114,21 @@ load_catalog :: proc(display:^Display,dir:string) -> string {
         display.apps[i]=child
         if child.info.id!=row.id { return "desktop app identity" }
     }
+    // Children borrow verified images, never the outer profile or its grants.
+    for row,i in index.apps {
+        if len(row.workspace)==0 {continue}
+        sub:=make([]App,len(row.workspace))
+        display.apps[i].projection=sub
+        for ref,j in row.workspace {
+            for candidate,k in index.apps {
+                if candidate.id!="stitch" && candidate.id==ref.id && candidate.cart_sha256==ref.cart_sha256 && len(candidate.workspace)==0 {
+                    sub[j]=display.apps[k]
+                    break
+                }
+            }
+            if sub[j].info.id=="" {return "invalid projected desktop app"}
+        }
+    }
+    for &app in display.apps {app.info.flags=pins.desktop_flags(app.info.flags,app.inputs)}
     return ""
 }

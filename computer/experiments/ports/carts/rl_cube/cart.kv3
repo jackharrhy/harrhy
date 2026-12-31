@@ -1,0 +1,26 @@
+// fbag format:cart version:1
+{
+    id = "rl_cube"
+    title = "raylib - Rotating Cube"
+    author = "raylib contributors, Footbag port"
+    category = "raylib"
+    default_h = 320
+    default_w = 480
+    docs_entry = "docs/README.md"
+    flags = "movable,contain,default_boot"
+    order = 10
+    summary = "raylib example port. 3D cube with portable FGS1 checkpoint"
+    profile = "raylib"
+    entry = "main.odin"
+    files = [
+        { path = "docs/README.md" }
+        {
+            path = "cubicmap_atlas.png"
+            symbol = "cube_atlas"
+            bytes = 37160
+            sha256 = "055152119d4ea248d6a6f6246129cb44d1dcf9f36643e9c66c66d9f2e193bd3c"
+            url = "https://raw.githubusercontent.com/raysan5/raylib/dbc56a87da87d973a9c5baa4e7438a9d20121d28/examples/models/resources/cubicmap_atlas.png"
+        }
+    ]
+    resume = true
+}

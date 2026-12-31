@@ -375,6 +375,7 @@ Workspace_Rig :: struct {
     project:string,
     sources:[]Workspace_Lens,
     sinks:[]Workspace_Throw,
+    stream:string, // image received from the room's media stream
     speaker:string, // the spatial mix at the foot of the monitor
     // Capture and projection ports followed by the desktop scanout.
     // Only the first two groups are patchable inside the graph.

@@ -10,6 +10,7 @@ import "core:encoding/hex"
 import "core:encoding/endian"
 import "core:fmt"
 import "core:os"
+import "core:net"
 import "core:strings"
 import "core:sync"
 import "core:time"
@@ -390,6 +391,11 @@ serve :: proc(machine: ^w.Session, command: ^n.Input, seed, marker: u32, pin: n.
     interface_ip := "127.0.0.1"
     configured_ip := os.get_env("COMPUTER_QUIC_BIND",context.allocator)
     defer delete(configured_ip)
+    if !pane && s.hosted.id=="" && configured_ip!="" {
+        ip,ok:=net.parse_ip4_address(configured_ip)
+        if !ok || !room_address(configured_ip) || ip[0]!=100 || ip[1]<64 || ip[1]>127 {return "private room needs an explicit tailnet address"}
+        interface_ip=configured_ip
+    }
     if s.hosted.id!="" {
         if addr:=configured_ip; addr!="" {
             if !room_address(addr) {return "invalid room bind address"}

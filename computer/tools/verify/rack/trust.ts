@@ -53,6 +53,22 @@ try {
     run('{ program="stitch" route="/canvas/playground" }'),
     /desktop nodes 4 cables 3 processors 4 faults 0 .*native panes 7 native DSP 4/,
   );
+  // Each game has a separate generation of the same inner window handles.
+  const recursive = run('{ program="stitch" route="/tiles/stitch,stitch" }');
+  for (const port of [0, 1])
+    assert.match(
+      recursive,
+      new RegExp(`workspace ${port} live 0 wires 0 faults 0 native root true`),
+    );
+  const twins = run('{ program="stitch" route="/tiles/adder,world,world" }');
+  assert.match(twins, /desktop nodes 10 cables 8 processors 10 faults 0/);
+  for (const port of [1, 2])
+    assert.match(
+      twins,
+      new RegExp(
+        `workspace ${port} live ([1-9]\\d*) wires 10 faults 0 native root true native panes \\1\\b`,
+      ),
+    );
   if (process.argv[4]) {
     for (const executor of ["auto", "wasm"]) {
       const profile = resolve(dir, "tracker.json");

@@ -62,8 +62,12 @@ compile :: proc(root,work: string, request: Uses, sources: []string, profile: au
 		"-target:freestanding_wasm32","-target-features:bulk-memory","-build-mode:obj",
 		fmt.aprintf("-out:%s/odin.o",work),
 	}
-	if err := wasm.run(work,odin); err != "" { return nil,err }
-	append(&b.objects,"odin.o")
+	for name in sources {
+		if !strings.has_suffix(name,".odin") {continue}
+		if err := wasm.run(work,odin); err != "" { return nil,err }
+		append(&b.objects,"odin.o")
+		break
+	}
 	for name in sources {
 		if !strings.has_suffix(name,".c") { continue }
 		if err := wasm.unit(&b,join("cart",name)); err != "" { return nil,err }

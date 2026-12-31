@@ -8,6 +8,7 @@ import "core:slice"
 import "core:strings"
 import "../../hosts/web"
 import "../../engine/project/games"
+import "../../core/kv3"
 import "../cart/wasm"
 
 Build :: struct {
@@ -72,7 +73,9 @@ target :: proc(b: ^Build, job: string) -> bool {
         bake := "bake.exe" if ODIN_OS == .Windows else "bake"
         source := path(b.work,"cart")
         if !run(b.root,[]string{path(b.root,"target/tools",bake),game.root,source,"--wasm"}) { return false }
-        id, why := web.publish(b.root,out,game.id,path(source,"target",fmt.aprintf("%s.wasm",game.id)),dest)
+        catalog,err:=os.read_entire_file(path(source,"workspace.txt"),context.allocator)
+        if err!=nil {fmt.eprintln("missing baked workspace catalog");return false}
+        id, why := web.publish(b.root,out,game.id,path(source,"target",fmt.aprintf("%s.wasm",game.id)),strings.fields(string(catalog)),dest)
 		if why != "" { fmt.eprintln(why); return false }
 		if job == "native" { return native(b,out) }
 		fmt.println("Exported",id,"to",out)
@@ -94,7 +97,9 @@ target :: proc(b: ^Build, job: string) -> bool {
 			fmt.aprintf("-out:%s",path(b.out,exe)),fmt.aprintf("-extra-linker-flags:%s\"%s\"",search,b.out)})
     case "programs":
         compiler := "bake.exe" if b.system == "windows" else "bake"
-        for app in strings.fields("stitch\n"+web.CATALOG) {
+        apps:=os.args[3:] if len(os.args)>3 else strings.fields("stitch\n"+web.CATALOG)
+        for app in apps {
+            if app!="stitch" && !slice.contains(strings.fields(web.CATALOG),app) {fmt.eprintln("unknown application",app);return false}
             if _,err:=os.lstat(path(b.root,"carts",app,"dsp"),context.temp_allocator); err==nil {continue}
             if !run(b.root,[]string{path(b.root,"target/tools",compiler),"--program",path("carts",app),b.work}) { return false }
             dir := b.out if app=="stitch" else path(b.out,"apps")
@@ -109,8 +114,18 @@ target :: proc(b: ^Build, job: string) -> bool {
 }
 
 build :: proc() -> bool {
+    if len(os.args)==3 && os.args[1]=="catalog" {
+        data,fault:=os.read_entire_file(path(os.args[2],"program/game.kv3"),context.allocator)
+        if fault!=nil {fmt.eprintln("missing program/game.kv3");return false}
+        doc,issue:=kv3.parse(string(data))
+        if issue.line!=0 {fmt.eprintln(issue.message);return false}
+        ids,_,why:=games.workspace(".",doc)
+        if why!="" {fmt.eprintln(why);return false}
+        for id in ids {fmt.println(id)}
+        return true
+    }
 	is_game := len(os.args) > 1 && (os.args[1] == "native" || os.args[1] == "web")
-    if (is_game && len(os.args) != 4) || (!is_game && len(os.args) != 3 && !(len(os.args)>3 && os.args[1]=="desktop")) {
+    if (is_game && len(os.args) != 4) || (!is_game && len(os.args) != 3 && !(len(os.args)>3 && (os.args[1]=="desktop" || os.args[1]=="programs"))) {
 		fmt.eprintln("usage: odin run tools/build -- sdk|bake|shaders|desktop|programs|firmware|web|native|abi OUTPUT [PROJECT]")
 		return false
 	}

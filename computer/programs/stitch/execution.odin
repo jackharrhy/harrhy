@@ -14,6 +14,8 @@ eligible :: proc(w: ^Window, dest: u32) -> bool {
        w.flags & (STITCH_APP_FLAG_FOREIGN | STITCH_MOVE_PENDING) != 0 ||
        dest >= len(hosts) || dest == owner(w.flags) { return false }
     if dest == 0 { return true }
+    // An executor's two advertised words grant only their explicit indices.
+    if w.app_idx>=64 { return false }
     mask := w.app_idx < 32 ? hosts[dest].mask_lo : hosts[dest].mask_hi
     return mask & (1 << (w.app_idx%32)) != 0
 }

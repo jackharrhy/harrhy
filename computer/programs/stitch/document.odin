@@ -119,6 +119,8 @@ link_field :: proc(w:Wire) -> canvas.Change {
 
 // Rebind document edges only when both local leases are ready.
 restore_links :: proc() {
+    shared.receiving=true
+    defer {shared.receiving=false}
     shared.binding=false
     for entry,i in shared.rows[:shared.count] {
         if !shared.pending_wire[i] { continue }
@@ -162,34 +164,26 @@ publish_layout :: proc(r:draw.Ring) -> fe.Error {
         if (fresh || old.size!=size) && !place_pane(old.id,canvas.BOUNDS,size,old.size,fresh) { return .Overflow }
         old.pos,old.size=pos,size
     }
-    if !extend(&shared.links,int(wire_count)+shared.linked) { return .Overflow }
-    at:=shared.linked
-    for w in wires[:wire_count] {
-        dst,src:=shared.panes[w.to_port].id,shared.panes[w.from_port].id
-        if dst==0 || src==0 { continue }
-        link:=link_field(w)
-        known:=false
-        for old in shared.links[:shared.linked] { if old==link { known=true; break } }
-        if !known {
-            for base in shared.defaults { if base==link { known=true; break } }
-            for row in shared.rows[:shared.count] {
-                if canvas.same_field(row.change,link) {known=row.change==link;break}
-            }
-            if !known && !share(r,canvas.WIRE,dst,src,w.from_pin,w.to_pin) { return .Overflow }
-        }
-        shared.links[at]=link
-        at+=1
-    }
-    for old in shared.links[:shared.linked] {
-        present:=false
-        for cur in shared.links[shared.linked:at] { if canvas.same_field(cur,old) { present=true; break } }
-        if present { continue }
-        for row in shared.rows[:shared.count] {
-            if row.change!=old && canvas.same_field(row.change,old) { present=true; break }
-        }
-        if !present && !share(r,canvas.UNWIRE,u32(old.node),u32(old.property),u32(old.x),u32(old.y)) { return .Overflow }
-    }
-    shared.linked=copy(shared.links,shared.links[shared.linked:at])
     return .None
 }
 
+// Submit gestures, never a diff of a delayed host projection. Only the
+// ordered room echo is allowed to install a shared connection locally.
+propose_wire :: proc(w:Wire, remove:bool) -> bool {
+    if shared.board==0 || shared.receiving {return false}
+    if max(w.from_port,w.to_port)>=u32(len(shared.panes)) {return true}
+    c:=link_field(w)
+    if c.node==0 || c.property==0 {return true}
+    if remove {
+        c.kind=canvas.UNWIRE
+    } else if w.from_pin==pins.BENTO {
+        for old in wires[:wire_count] {
+            if old.from_port!=w.from_port || old.from_pin!=w.from_pin || old.to_port==w.to_port && old.to_pin==w.to_pin {continue}
+            prior:=link_field(old)
+            prior.kind=canvas.UNWIRE
+            if !append_change(prior) {full_notice();return true}
+        }
+    }
+    if !append_change(c) {full_notice()}
+    return true
+}

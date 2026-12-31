@@ -117,7 +117,9 @@ bake :: proc(engine, game: string, profile: author.Profile, extra := "") -> ([]c
 	if problem != "" { return nil,problem }
 	for &name in defs { name = name[:len(name)-len(".fdef")] }
 	cart := cartridge.prepare(id,&job.assets,defs,rooms,profile.package_limits)
-	if why:=stitch_contract(engine,&cart); why!="" {return nil,why}
+	ids,graph,issue:=games.workspace(engine,cart.game)
+	if issue!="" {return nil,issue}
+	if why:=stitch_contract(engine,&cart,ids,graph); why!="" {return nil,why}
 	files, fault := cartridge.build(&cart,{&lib,read})
 	if fault != "" { return nil,fault }
 	// Diagnostics live beside coverage, outside the cartridge. Test tools
@@ -129,7 +131,8 @@ bake :: proc(engine, game: string, profile: author.Profile, extra := "") -> ([]c
 	for name in archive.Surface { fmt.sbprintf(&names,",\"%v\":%d",name,archive.surface(name)) }
 	for name in archive.Game_Mesh { fmt.sbprintf(&names,",\"%v\":%d",name,archive.game_mesh(name)) }
 	strings.write_string(&names,"}\n")
-	all := make([]cartridge.File,len(files)+2)
+	all := make([]cartridge.File,len(files)+3)
+	all[len(files)+2] = {"workspace.txt",transmute([]byte)strings.join(ids,"\n")}
 	all[len(files)+1] = {"handles.json",names.buf[:]}
 	copy(all,files)
 	all[len(files)] = {"coverage.json",report.buf[:]}

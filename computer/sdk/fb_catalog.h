@@ -17,7 +17,6 @@
 
 #define FB_CART_INDEX_MAGIC    0x31434246U /* "FBC1" */
 #define FB_CART_INDEX_VERSION  1U
-#define FB_CART_INDEX_MAX      64U
 #define FB_CART_HDR_BYTES      16U
 #define FB_CART_REC_BYTES      128U
 
@@ -76,7 +75,7 @@ FB_C_LOCAL fb_u32 fb_cart_index_decode(
     if (fb_rd_u32(buf + 4U) != FB_CART_INDEX_VERSION) return 0U;
     if (fb_rd_u32(buf + 12U) != 0U) return 0U;
     count = fb_rd_u32(buf + 8U);
-    if (count > FB_CART_INDEX_MAX) return 0U;
+    if (count > (len - FB_CART_HDR_BYTES) / FB_CART_REC_BYTES) return 0U;
     if (FB_CART_HDR_BYTES + count * FB_CART_REC_BYTES != len) return 0U;
     if (count > out_cap) count = out_cap;
     for (i = 0U; i < count; ++i) {

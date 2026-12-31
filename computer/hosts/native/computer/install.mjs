@@ -45,20 +45,24 @@ try {
   if (existsSync("programs")) collections.push("-collection:programs=programs");
   if (existsSync("shared")) collections.push("-collection:shared=shared");
   if (existsSync("engine")) collections.push("-collection:engine=engine");
-  execFileSync(
-    process.env.COMPUTER_ODIN || "odin",
-    [
-      "build",
-      source,
-      ...collections,
-      "-build-mode:obj",
-      "-no-entry-point",
-      "-reloc-mode:pic",
-      "-o:speed",
-      "-out:" + obj,
-    ],
-    { stdio: "inherit" },
+  const odinSources = readdirSync(source).filter((name) =>
+    name.endsWith(".odin"),
   );
+  if (odinSources.length)
+    execFileSync(
+      process.env.COMPUTER_ODIN || "odin",
+      [
+        "build",
+        source,
+        ...collections,
+        "-build-mode:obj",
+        "-no-entry-point",
+        "-reloc-mode:pic",
+        "-o:speed",
+        "-out:" + obj,
+      ],
+      { stdio: "inherit" },
+    );
   const files = [
     "fb_bom",
     "fe_posix",
@@ -97,8 +101,7 @@ try {
           "-lpthread",
           "-ldl",
         ];
-  const sources = readdirSync(source)
-    .filter((x) => x.endsWith(".odin"))
+  const sources = odinSources
     .map((x) => readFileSync(join(source, x), "utf8"))
     .join("\n");
   for (const symbol of ["fe_cart_checkpoint", "fe_cart_parameter"]) {
@@ -114,7 +117,7 @@ try {
       "-DNDEBUG",
       "-DFB_CART_PLUGIN",
       "-Isdk",
-      obj,
+      ...(odinSources.length ? [obj] : []),
       "hosts/native/odin/linked/bridge.c",
       ...files,
       ...flags,

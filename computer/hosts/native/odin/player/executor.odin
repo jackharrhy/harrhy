@@ -10,7 +10,7 @@ import "core:slice"
 import "core:time"
 import "core:strings"
 import a "../../../../core/assets"
-import "../../../../sdk/odin/pins"
+import session "../../../../shared/session"
 import q "../../../../core/network/quic"
 import "../../../../core/validator/rules"
 import w "../../../../core/wasm"
@@ -34,8 +34,7 @@ EXECUTE :: "/stitch/1"
 movable :: proc(app:App) -> bool {
     // The initial transport carries display commands and input events.
     // The presenter can sample the resulting pixels. Inputs stay local.
-    flags:=app.info.flags
-    return flags&16!=0 && flags &~ u32(16|a.KEYS|a.CONTAIN|pins.IMAGE_OUT)==0 && app.inputs=="" && len(app.image.mounts)==0
+    return session.movable(app.info.flags,app.inputs!="",len(app.image.mounts)!=0)
 }
 
 state_valid :: proc(state:[]byte) -> bool {
@@ -71,6 +70,12 @@ open_executor :: proc(pane:^Pane,native:bool,sys:System,app:App,size:[2]u32,gpu:
 offer :: proc(sys:System,root,id:string,port:i32,origin:string) -> string {
     catalog:=new(Display)
     defer discard_display(catalog)
+    // The executor has no running compositor to lend its verified image
+    // to the recursive catalog entry. Check the installed copy instead.
+    compositor,read_error:=os.read_entire_file(fmt.tprintf("%s/play/stitch.wasm",root),context.allocator)
+    if read_error!=nil {return "missing desktop compositor"}
+    defer delete(compositor)
+    catalog.compositor={compositor,a.digest(compositor),nil}
     if why:=load_catalog(catalog,root); why!="" {return why}
     app:App
     for item in catalog.apps {

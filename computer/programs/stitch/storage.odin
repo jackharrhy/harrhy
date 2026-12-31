@@ -40,7 +40,7 @@ reserve_windows :: proc(needed:int) -> bool {
        !extend(&active_ports,n) || !extend(&order_check,n) ||
        !extend(&controls,n*(pins_per_window+2)) ||
        !extend(&wires,n*pins_per_window) || !extend(&wire_data,12+n*pins_per_window*20) ||
-       !extend(&hits,n*(16+pins_per_window)+STITCH_MAX_CATALOG_APPS*2) ||
+       !extend(&hits,n*(16+pins_per_window)+len(catalog)+len(rack_presets)+16) ||
        !extend(&layout_data,HEADER+40+n*40+graph_size()) ||
        !extend(&wins,n) { return false }
     for i in old..<n { z_order[i],tile_order[i]=u32(i),u32(i) }

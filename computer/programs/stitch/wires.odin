@@ -4,29 +4,35 @@ import "computer:pins"
 import scene "shared:project"
 import fe "computer:posix"
 
-schemas: [STITCH_MAX_CATALOG_APPS]scene.Schema
+schemas: []scene.Schema
 
 // Read once before loading projects. A name is scoped to its declaring cart.
-read_inputs :: proc(h:fe.Host) {
-    schemas={}
+read_inputs :: proc(h:fe.Host) -> bool {
+    schemas, catalog = nil, nil
     pins_per_window=2 // audio and probe
     n,err:=fe.file_size(h,"sys/inputs")
-    if err!=.None || n==0 { return }
+    if err!=.None || n==0 { return true }
     data:=take(byte,int(n))
-    if data==nil { return }
+    if data==nil { return false }
     b,e:=fe.read_file(h,"sys/inputs",data)
-    if e!=.None { return }
+    if e!=.None || len(b)!=len(data) { return false }
+    count:=0
+    for ch in b { if ch=='\n' { count+=1 } }
+    if b[len(b)-1]!='\n' {count+=1}
+    schemas=take(scene.Schema,count)
+    catalog=take(App,count)
+    if schemas==nil || catalog==nil {return false}
     rest:=string(b)
     i:=0
     for rest!="" {
         row,tail:=pins.split(rest,'\n')
         rest=tail
-        if i>=len(schemas) { break }
         id,layout:=pins.split(row,'\t')
         schemas[i]={id,layout}
         pins_per_window=max(pins_per_window,2+int(pins.count(layout)+pins.count(pins.outputs(layout))))
         i+=1
     }
+    return true
 }
 
 schema :: proc(app:string) -> string {
@@ -124,24 +130,30 @@ wire_label_str :: proc(w: ^Wire) -> string {
 
 sync_host_wires_from_vfs :: proc(h: fe.Host) {
     if !stage_b || caps.granted_authority & fe.CAP_FILES == 0 { return }
-    buf:=wire_data
-    b, err := fe.read_file(h,"/sys/wires.bin",buf[:])
-    if err != .None || len(b) < 12 || word(b,0) != 0x31574246 || word(b,4) != 1 { return }
-    count := word(b,8)
-    if count > u32(len(wires)) || len(b) < 12+int(count)*20 { return }
+    header:[16]byte
+    b,err:=fe.read_at(h,"/sys/graph",0,header[:])
+    if err!=.None || len(b)!=16 {return}
+    revision:=u64(word(b,0)) | u64(word(b,4))<<32
+    if revision==graph_revision {return}
+    count:=word(b,8)
+    if count>u32((max(i32)-16)/20) {return}
+    size:=16+20*int(count)
+    if !extend(&wire_data,size) || !extend(&wires,int(count)) {return}
+    b,err=fe.read_file(h,"/sys/graph",wire_data[:size])
+    if err!=.None || len(b)!=size {return}
     for i in 0..<int(count) {
-        row:=b[12+i*20:]
+        row:=b[16+i*20:]
         if word(row,0)>=u32(len(wins)) || word(row,8)>=u32(len(wins)) { return }
     }
     next:=wires
     for &w, i in next[:count] {
-        row := b[12+i*20:]
+        row := b[16+i*20:]
         prev:=w
         w = {word(row,0),word(row,4),word(row,8),word(row,12),word(row,16)}
         if prev!=w { dirty=true }
     }
     if count != wire_count { dirty = true }
-    wire_count, have_host_wires = count, true
+    wire_count, graph_revision, namespace_size = count, revision, word(b,12)
 }
 
 wire_handle :: proc(port: u32) -> u32 {
@@ -151,57 +163,20 @@ wire_handle :: proc(port: u32) -> u32 {
 wire_del_idx :: proc(i: u32) {
     if i >= wire_count { return }
     w := wires[i]
-    if stage_b && !queue_ctl(w.from_port, STITCH_CTL_WIRE_DEL, wire_handle(w.from_port),
-                             w.from_pin, w.to_port, w.to_pin) { return }
-    copy(wires[i:wire_count],wires[i+1:wire_count])
-    wire_count -= 1
-    dirty = true
+    if propose_wire(w,true) {return}
+    if stage_b {queue_ctl(w.from_port, STITCH_CTL_WIRE_DEL, wire_handle(w.from_port),
+                          w.from_pin, w.to_port, w.to_pin)}
 }
 
 wire_add :: proc(src, pin, dst, sink: u32) {
     if src >= u32(len(wins)) || dst >= u32(len(wins)) || src == dst || !wins[src].used || !wins[dst].used ||
        !accept_cable(src,pin,dst,sink) { return }
-    socket := u32(0)
     for w in wires[:wire_count] {
         if w.to_port != dst || w.to_pin != sink { continue }
         if w.from_port == src && w.from_pin == pin { return }
     }
-    feed,sample := pins.sampler(pin,sink)
-    single := sample || sink == STITCH_PIN_PROBE && !port_is_slab(dst)
-    if sample { socket = feed }
-    if sink == STITCH_PIN_PROBE && !single {
-        limit:=pins.count(pin_layout(dst))
-        for ; socket<limit; socket+=1 {
-            busy:=false
-            for w in wires[:wire_count] {
-                if w.to_port==dst && w.to_pin==sink && w.dst_socket==socket { busy=true; break }
-            }
-            if !busy { break }
-        }
-        if socket==limit { return }
-    } else if single && !have_host_wires {
-        for i := int(wire_count)-1; i >= 0; i -= 1 {
-            if wires[i].to_port == dst && wires[i].to_pin == sink { wire_del_idx(u32(i)) }
-        }
-    }
-    if wire_count >= u32(len(wires)) && !(single && have_host_wires) { return }
-    if stage_b && !queue_ctl(src, STITCH_CTL_WIRE_ADD, wire_handle(src), pin, dst, sink) { return }
-    // A host publishing /sys/wires.bin decides admission. Wait for the record.
-    if have_host_wires { return }
-    // A document follows one receiver. Mirror the host's atomic replug
-    // on desktops without a published wire table.
-    if pin==pins.BENTO {
-        for w,i in wires[:wire_count] {
-            if w.from_port==src && w.from_pin==pin {
-                wires[i]={src,pin,dst,sink,socket}
-                dirty=true
-                return
-            }
-        }
-    }
-    wires[wire_count] = {src,pin,dst,sink,socket}
-    wire_count += 1
-    dirty = true
+    if propose_wire({src,pin,dst,sink,0},false) {return}
+    if stage_b {queue_ctl(src, STITCH_CTL_WIRE_ADD, wire_handle(src), pin, dst, sink)}
 }
 
 wires_remove_port :: proc(port: u32) {

@@ -14,7 +14,7 @@ fb_gpu_counts :: proc "c"(h: ^Host, i: u32, stats: ^[6]u64) {
     index:=len(t.panes)-1 if i==ROOT else int(i)
     if index<0 || index>=len(t.panes) { return }
     pane:=&t.panes[index]
-    stats^={u64(len(pane.bank.buffers)),0,u64(len(pane.textures.images)),u64(t.display.view!=nil),
+    stats^={u64(len(pane.bank.buffers)),0,u64(len(pane.textures.images)),u64(t.children[index]!=nil),
             u64(pane.target.view!=nil),0}
     for f in pane.bank.library.fragments { if f!=nil { stats[5]+=1 } }
     for _,b in pane.bank.buffers { stats[1]+=w.BufferGetSize(b) }

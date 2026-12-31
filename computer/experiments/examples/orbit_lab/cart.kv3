@@ -1,0 +1,12 @@
+// fbag format:cart version:1
+{
+    id = "orbit_lab"
+    title = "Orbit Lab"
+    category = "crucible"
+    uses = ["host.paint", "host.display"]
+    default_h = 320
+    default_w = 480
+    flags = "contain"
+    order = 61
+    summary = "Retained-surface C89 orbital bands and gold ring (1 upload, 0 idle bytes)"
+}

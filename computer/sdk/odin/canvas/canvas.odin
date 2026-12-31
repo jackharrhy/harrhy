@@ -30,6 +30,7 @@ PANEL :: 15
 ASSET :: 16
 FIELD :: 17 // typed control, scoped by stable pane identity and app key
 RESTORE_ASSET :: 0x31415343 // CSA1, local handle + epoch + FGS1
+RESOURCE_REQUEST :: 0x31525343 // CSR1, namespace revision and UTF-8 command
 
 // A sticky belongs to (creating seat, serial). Content chunks use the
 // same creator and a consecutive range of properties within the note.

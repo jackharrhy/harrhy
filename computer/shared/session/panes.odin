@@ -2,6 +2,8 @@
 // focus, a poster or an asynchronous result over to another incarnation.
 package stitch_session
 
+import res "../resource"
+
 EMPTY :: 0
 BOOTING :: 1
 LIVE :: 2
@@ -18,7 +20,8 @@ Slot :: struct {
 	size: [2]u32,
 	paused, attached, shareable, secret, retired: bool,
 	pins: u32,
-	inputs: string,
+	inputs, name: string,
+    offer: res.Offer,
 }
 Slots :: []Slot
 

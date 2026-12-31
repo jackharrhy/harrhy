@@ -1,0 +1,16 @@
+// fbag format:cart version:1
+{
+    id = "rl_keys"
+    title = "raylib - Input Keys"
+    author = "raylib contributors, Footbag port"
+    category = "raylib"
+    default_h = 320
+    default_w = 480
+    docs_entry = "docs/README.md"
+    flags = "contain,keys"
+    order = 18
+    summary = "raylib example port. Keyboard HID and pointer probe"
+    profile = "raylib"
+    entry = "main.odin"
+    files = [ { path = "docs/README.md" } ]
+}

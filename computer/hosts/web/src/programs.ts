@@ -21,7 +21,7 @@ export interface Plane extends Sample {
 export type Images = Map<number, Plane>;
 export type Handles = (
   | number
-  | { handle: number; field?: Bytes; roomImage?: number }
+  | { handle: number; field?: Bytes; roomImage?: number; sample?: Sample }
 )[];
 export type Destination = Plane | { buffer: GPUBuffer; w: number; h: number };
 export type Color = GPUTextureFormat | GPUTextureFormat[];

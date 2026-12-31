@@ -1,0 +1,17 @@
+void CL_lobbyglass();
+void CL_MusicParticles();
+void CL_wineglassbreak();
+void icondraw();
+void CL_WaterfallParticles();
+void CL_HeartParticles();
+void CL_burpgas();
+void CL_cigbigsmoke();
+void CL_FreonParticles();
+void CL_bloodcough();
+void CL_cigsmoke();
+void CL_shred();
+void Sys_ShowConsole();
+void R_ScreenShot_JPG();
+void R_ScreenShot_PNG();
+void R_LoadJPG();
+void R_LoadPNG();

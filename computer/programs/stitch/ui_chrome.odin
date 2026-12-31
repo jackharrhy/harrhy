@@ -158,7 +158,7 @@ draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
         push_hit(HIT_PIN_OUT,right-8,y-8,right+8,y+8,p,output)
     }
     if p==preview_port() || jack!=nil && jack.pin==pins.IMAGE { return }
-    if g:=bundle(p); g!=nil && g.folded { return }
+    if g:=bundle(p); view==VIEW_CANVAS && g!=nil && g.folded { return }
     layout := pin_layout(p)
     has_input := false
     for i in u32(0)..<pins.count(layout) {
@@ -226,7 +226,7 @@ draw_window_chrome :: proc(b: v.Canvas, t: ^v.Theme, p: u32) {
         text_run(b,.Mono_Bold,11,x+9,y+16,label,ink)
         text_clip(b,.Bold,12,x+69,y+16,width-76,w.terminal,t.ink_primary)
         v.border(b,x,y,width,height,1,ink)
-        draw_pins(b,t,disc,p)
+        if routing() { draw_pins(b,t,disc,p) }
         return
     }
     if floating { v.rect(b,x+4,y+4,width,height,t.scrim) }
@@ -245,6 +245,6 @@ draw_window_chrome :: proc(b: v.Canvas, t: ^v.Theme, p: u32) {
     if !hidden { draw_title(b,t,disc,p,title_h,title_bg) }
     if floating {
         push_hit(HIT_WIN_RESIZE,x+width-18,y+height-18,x+width+2,y+height+2,p)
-        if view == VIEW_CANVAS && stage_b { draw_pins(b,t,disc,p) }
+        if view == VIEW_CANVAS && routing() { draw_pins(b,t,disc,p) }
     }
 }

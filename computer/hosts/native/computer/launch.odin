@@ -19,6 +19,21 @@ import "../odin/platform"
 import p "../odin/presenter"
 import d "../odin/device"
 
+@(private)
+check_desktops :: proc(desk:^player.Desktop) -> bool {
+    ok:=desk.faults==0
+    for &pane,i in desk.panes {
+        if nested:=pane.desktop; nested!=nil {
+            live:=0
+            for slot in nested.slots {if slot.attached {live+=1}}
+            fmt.println("workspace",i,"live",live,"wires",len(nested.links),"faults",nested.faults,
+                        "native root",nested.root.guest.linked.init!=nil,"native panes",player.native_count(nested))
+            if !check_desktops(nested) {ok=false}
+        }
+    }
+    return ok
+}
+
 relative :: proc(base,path: string) -> string {
     if path=="" || os.is_absolute_path(path) { return path }
     dir,_ := os.split_path(base)
@@ -70,7 +85,7 @@ release_unit :: proc(u:^Unit, idle: ^^p.Host=nil) {
     free(u)
 }
 
-launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,shared:^p.Host=nil, direct:=false, hidden:=false, bench:=false) -> string {
+launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,shared:^p.Host=nil, direct:=false, hidden:=false, bench:=false, invitation:="") -> string {
     when player.PROFILE { stamp := time.tick_now() }
     if direct {
         u.raw_config=transmute([]byte)strings.clone("{}")
@@ -228,14 +243,19 @@ launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,sha
         if accept!="" { window.drop_file = drop }
     }
     when player.PROFILE { phase(&stamp,"drop") }
+    if invitation!="" {
+        if u.app.desktop==nil {return "--join requires a Stitch desktop"}
+        u.app.desktop.invitation=invitation
+        u.app.desktop.invite=&u.app.desktop.invitation
+    }
     if window != nil && !hidden && !platform.show(window) { return "show window" }
     return ""
 }
 
-run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host, audition:=0, grant:string="", pane:u32=0) -> string {
+run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host, audition:=0, grant:string="", pane:u32=0, invitation:="") -> string {
     u:=new(Unit)
     defer release_unit(u,idle)
-    if why:=launch(u,limit,description,input_file,idle); why!="" { return why }
+    if why:=launch(u,limit,description,input_file,idle,invitation=invitation); why!="" { return why }
     app,desk,guest,window:=&u.app,&u.desk,u.app.guest,u.window
     size,selected,adapter,compiled:=u.size,u.program,u.adapter,u.compiled
     when player.PROFILE { stamp:=time.tick_now() }
@@ -264,7 +284,10 @@ run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host, auditio
     }
     fmt.println("native" if selected.executor.init!=nil else "wasm",selected.id,adapter.backend,"ticks",guest.tick,"frames",app.frames,"mounts",len(u.mounts))
     if limit != 0 {
-        if desk:=app.desktop; desk!=nil { fmt.println("desktop nodes",len(desk.rack.nodes),"cables",len(desk.rack.cables),"processors",len(desk.rack.nodes),"faults",desk.faults,"armed",desk.rack.sound.armed,"restored",desk.restored,"authority",guest.authority,"native panes",player.native_count(desk),"native DSP",len(desk.rack.pool.native)); if desk.faults!=0 { return "desktop pane faults" } }
+        if desk:=app.desktop; desk!=nil {
+            fmt.println("desktop nodes",len(desk.rack.nodes),"cables",len(desk.rack.cables),"processors",len(desk.rack.nodes),"faults",desk.faults,"armed",desk.rack.sound.armed,"restored",desk.restored,"authority",guest.authority,"native panes",player.native_count(desk),"native DSP",len(desk.rack.pool.native))
+            if !check_desktops(desk) { return "desktop pane faults" }
+        }
         if audition>0 {if why:=test_playback(app.desktop,audition); why!="" {return why}}
         if app.frames == 0 || u64(guest.tick)<limit { return "incomplete boot" }
         pixels := make([]byte,int(size.x)*int(size.y)*4)
@@ -332,11 +355,13 @@ start :: proc() {
     boots: [dynamic]Boot
     defer delete(boots)
     grant:string
+    invitation:string
     pane:u32
     input_file := ""
     for i:=1; i<len(os.args); i+=2 {
         if i+1>=len(os.args) { fmt.eprintln("missing argument"); os.exit(2) }
         switch os.args[i] {
+        case "--join": invitation=os.args[i+1]
         case "--delegate":
             port,separator,dir:=strings.partition(os.args[i+1],"=")
             n,ok:=strconv.parse_uint(port,10)
@@ -372,7 +397,8 @@ start :: proc() {
         return
     }
     if grant!="" && (len(boots)!=1 || audition!=0) {fmt.eprintln("delegate one desktop only"); os.exit(2)}
-    if len(boots)==1 && limit==0 && grant=="" {
+    if invitation!="" && len(boots)!=1 {fmt.eprintln("join from one desktop only");os.exit(2)}
+    if len(boots)==1 && limit==0 && grant=="" && invitation=="" {
         dir:=mailbox()
         if dir=="" { fmt.eprintln("no private player directory"); os.exit(1) }
         defer delete(dir)
@@ -383,7 +409,7 @@ start :: proc() {
     for boot,i in boots {
         when player.PROFILE { start:=time.tick_now() }
         slot := &idle if len(boots)>1 else nil
-        why := run(limit,boot.path,boot.file,slot,audition,grant,pane)
+        why := run(limit,boot.path,boot.file,slot,audition,grant,pane,invitation)
         if why!="" { fmt.eprintln(why); if idle!=nil { p.destroy(idle) }; os.exit(1) }
         when player.PROFILE { fmt.println("session_us",i,i64(time.tick_since(start)/time.Microsecond)) }
     }

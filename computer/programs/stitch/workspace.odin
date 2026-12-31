@@ -1,55 +1,7 @@
 package stitch
 
 import "computer:canvas"
-
-resolve_exhibit_fallback :: proc(a,b: string, c: string = "") -> u32 {
-    for id in ([3]string{a,b,c}) {
-        if id == "" { continue }
-        app := find_catalog_by_id(id)
-        if app < catalog_count { return app }
-    }
-    return max(u32)
-}
-
-// Only literal IDs admitted by the exhibit and room switches reach here.
-native_board :: proc(id: string, present: bool = true) -> u32 {
-    app := find_catalog_by_id(id)
-    if present && app < catalog_count { return app }
-    n := copy(exhibit_notice[:],id)
-    n += copy(exhibit_notice[n:]," runs in the native board simulator. Choose a browser cart below.")
-    exhibit_notice_len, dirty = u32(n), true
-    open_or_focus_run()
-    return max(u32)
-}
-
-exhibit_app :: proc(id: string) -> u32 {
-    switch id {
-    case "adder_4bit", "adder_app", "adder":
-        return resolve_exhibit_fallback("adder_4bit","adder")
-    case "qubes_bastion", "gb_deck", "doom_deck", "nes_deck", "song_box",
-         "oxide_sled", "blendo_deck", "temple_deck":
-        return native_board(id)
-    case "puredoom":
-        return native_board(id,find_catalog_by_id("doom_deck") < catalog_count)
-    case "slab", "globe", "probe", "rl_cube", "rl_ball", "rl_eyes", "rl_starfield",
-         "rl_palette", "rl_pendulum", "rl_bezier", "rl_keys", "sf_tennis", "harbour",
-         "sf_island", "radio", "sf_sound", "docs":
-        return find_catalog_by_id(id)
-    }
-    return resolve_exhibit_fallback("adder_4bit","adder","rl_cube")
-}
-
-room_app :: proc(id: string) -> u32 {
-    switch id {
-    case "slab": return find_catalog_by_id("slab")
-    case "globe", "web": return find_catalog_by_id("globe")
-    case "bench": return resolve_exhibit_fallback("adder_4bit","adder")
-    case "arcade": return resolve_exhibit_fallback("gb_deck","harbour","sf_tennis")
-    case "moat": return native_board("qubes_bastion")
-    case "reading", "table": return find_catalog_by_id("docs")
-    }
-    return resolve_exhibit_fallback("adder_4bit","adder","rl_cube")
-}
+import "computer:pins"
 
 app_port :: proc(app: u32) -> u32 {
     for &w,i in wins {
@@ -58,45 +10,25 @@ app_port :: proc(app: u32) -> u32 {
     return NO_WINDOW
 }
 
-// Never replace an open program just to fill the exhibit's optional probe.
-wire_exhibit :: proc(port: u32) {
-    for w in wires[:wire_count] {
-        if w.to_port == port && w.to_pin == STITCH_PIN_PROBE { return }
-    }
-    adder := resolve_exhibit_fallback("adder_4bit","adder")
-    if adder >= catalog_count { return }
-    src := app_port(adder)
-    if src >= u32(len(wins)) {
-        src = find_free_port()
-        if src >= u32(len(wins)) { return }
-        spawn_window_at(src,adder)
-    }
-    if src != port && wins[src].used { wire_add(src,STITCH_PIN_TAP,port,STITCH_PIN_PROBE) }
-}
-
-// Keep external routes closed even when a private catalog is mounted.
+// Old document links can focus an existing pane. They cannot launch an
+// arbitrary local cartridge or change its wiring. Use Run for new instances.
 apply_exhibit_route :: proc(route: string) -> bool {
-    if !stage_b || catalog_count == 0 { return false }
+    if !stage_b || shared.board!=0 || catalog_count == 0 { return false }
     app: u32
     if len(route) > 9 && route[:9] == "/exhibit/" {
         exhibit_notice_len = 0
         if route[9:]=="run" {open_or_focus_run();return true}
-        app = exhibit_app(route[9:])
+        app = find_catalog_by_id(route[9:])
     } else if len(route) > 6 && route[:6] == "/room/" {
         exhibit_notice_len = 0
-        app = room_app(route[6:])
+        app = find_catalog_by_id(route[6:])
     } else { return false }
     if app >= catalog_count { return true }
 
     port := app_port(app)
-    if port >= u32(len(wins)) {
-        port = find_free_port()
-        if port >= u32(len(wins)) { full_notice(); return true }
-        spawn_window_at(port,app)
-    }
+    if port >= u32(len(wins)) {open_or_focus_run();return true}
     w := &wins[port]
     if !w.used || w.app_idx != app { return true }
-    if port_is_slab(port) { wire_exhibit(port) }
     view, solo_active, cam_zoom = VIEW_CANVAS,false,1
     cam_x = w.cx+(w.cw-f32(vp_w))*0.5
     cam_y = w.cy+(w.ch-(f32(vp_h)-topbar_h()))*0.5
@@ -104,9 +36,41 @@ apply_exhibit_route :: proc(route: string) -> bool {
     return true
 }
 
+// An explicit personal boot layout names only admitted applications. Resolve
+// all names before opening a pane, and never treat a room message as a launcher.
+startup_layout :: proc(path:string) -> bool {
+    if shared.board!=0 || len(path)<2 || path[0]!='/' {return false}
+    layout,ids:=pins.split(path[1:],'/')
+    mode:u32
+    switch layout {
+    case "tiles": mode=VIEW_TILES
+    case "desk": mode=VIEW_DESK
+    case "canvas": mode=VIEW_CANVAS
+    case: return false
+    }
+    if ids=="" {return false}
+    for pass in 0..<2 {
+        rest:=ids
+        for rest!="" {
+            id,next:=pins.split(rest,',')
+            app:=find_catalog_by_id(id)
+            if app>=catalog_count {show_pick(id," unavailable in this library");return true}
+            if pass==1 {launch(app,0)}
+            rest=next
+        }
+    }
+    select_view(mode)
+    focus_window(0)
+    return true
+}
+
 spawn_default_workspace :: proc() {
     if !stage_b || boot_spawned || catalog_count == 0 { return }
     boot_spawned = true
+    if startup_layout(string(initial_route[:initial_route_len])) {
+        initial_route_len=0
+        return
+    }
     // A catalog is a set of choices. Only explicit startup flags open panes.
     for app,i in catalog[:catalog_count] {
         if app.flags & STITCH_APP_FLAG_DEFAULT_BOOT == 0 {continue}

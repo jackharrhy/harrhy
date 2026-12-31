@@ -6,7 +6,7 @@ declare abstract class AudioWorkletProcessor {
 }
 declare function registerProcessor(
   name: string,
-  processor: typeof FbHostAudioSink | typeof Speech,
+  processor: typeof FbHostAudioSink | typeof Speech | typeof MixTap,
 ): void;
 type Message =
   | ChipMessage
@@ -202,6 +202,38 @@ class FbHostAudioSink extends AudioWorkletProcessor {
   }
 }
 
+// The tap is downstream of the local chip only. Received sound never
+// re-enters this stream. Drop a block if the UI hasn't consumed the last one.
+class MixTap extends AudioWorkletProcessor {
+  dropped = 0;
+  block = new Int16Array(960 * 2);
+  pos = 0;
+  pending = 0;
+  constructor() {
+    super();
+    this.port.onmessage = () => {
+      this.pending--;
+    };
+  }
+  process(inputs: Float32Array[][]) {
+    const [l, r = l] = inputs[0];
+    if (!l) return true;
+    for (let i = 0; i < l.length; i++) {
+      this.block[this.pos++] = Math.max(-1, Math.min(1, l[i])) * 32767;
+      this.block[this.pos++] = Math.max(-1, Math.min(1, r[i])) * 32767;
+      if (this.pos === this.block.length) {
+        if (this.pending < 4) {
+          this.port.postMessage({ block: this.block, dropped: this.dropped });
+          this.dropped = 0;
+          this.pending++;
+        } else this.dropped++;
+        this.pos = 0;
+      }
+    }
+    return true;
+  }
+}
+registerProcessor("stitch-mix-tap", MixTap);
 registerProcessor("fb-host-audio-sink", FbHostAudioSink);
 
 // Integrate one 16 kHz sample per three input samples in the 48 kHz graph.

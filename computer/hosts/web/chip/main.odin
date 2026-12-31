@@ -131,6 +131,12 @@ pull_at :: proc "c"(frames:int,ms:f64) {
 }
 
 @(export)
+locate_output :: proc "c"(port,epoch,attenuation:u32) {
+    context=runtime.default_context()
+    patch.locate_output(&device,port,epoch,attenuation)
+}
+
+@(export)
 locate :: proc "c"(attenuation:u32) {
     context=runtime.default_context()
     patch.locate(&device,attenuation)

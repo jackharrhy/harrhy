@@ -380,7 +380,7 @@ workspace_view :: proc(r:draw.Ring,a:^Actor,cam:^draw.Camera,fraction:f32) -> bo
     attenuation:=u32(math.round(loss.x*255))*257 | (u32(math.round(loss.y*255))*257)<<16
     extent:=screen_extent(a,cam,fraction)
     if workspace.visible==a.id && workspace.sent==workspace.revision && workspace.extent==extent && workspace.attenuation==attenuation { return true }
-    count_sockets:=len(rig.sources)+len(rig.sinks)+int(speaker) if rig_active else 0
+    count_sockets:=len(rig.sources)+len(rig.sinks)+int(speaker)+int(rig.stream!="") if rig_active else 0
     header:=canvas.View{sockets=u32le(count_sockets),tag=canvas.VIEW,board=u32le(a.id),viewer=u32le(work_seat),tick=u32le(studio_tick),
                         width=extent.x,height=extent.y,density=extent.z,attenuation=u32le(attenuation)}
     if w:=outlet(a.id); w!=nil { header.occupied=u32le(w.tray.occupied) }
@@ -406,6 +406,9 @@ workspace_view :: proc(r:draw.Ring,a:^Actor,cam:^draw.Camera,fraction:f32) -> bo
             output:=rig.sinks[i-len(rig.sources)]
             name=output.name
             target=output.emitter.pos+normal(output.emitter.forward)*length(a.hi-a.lo)
+        } else if rig.stream!="" && i==count_sockets-1 {
+            name,target,s.pin=rig.stream,sound,pins.IMAGE
+            target.x+=(a.hi.x-a.lo.x)*0.32
         } else {
             name,target,s.pin=rig.speaker,sound,pins.SPEAKER
         }

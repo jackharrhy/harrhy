@@ -1,0 +1,12 @@
+// fbag format:cart version:1
+{
+    id = "sunset_dusk"
+    title = "Sunset Dusk"
+    category = "crucible"
+    uses = ["host.paint", "host.display"]
+    default_h = 300
+    default_w = 480
+    flags = "contain"
+    order = 60
+    summary = "Animated C89 dusk sky, stars, and sea reflections over sdk/fb_paint.h"
+}

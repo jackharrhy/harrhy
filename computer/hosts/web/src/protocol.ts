@@ -100,11 +100,13 @@ export type Manifest = {
   start_map?: string;
   options_kv3?: string;
   projection?: Manifest;
+  desktop?: Manifest;
   apps?: App[];
   default_w?: number;
   default_h?: number;
 };
 export type App = Manifest & {
+  workspace?: App[];
   title: string;
   flags: number;
   default_w: number;
@@ -227,6 +229,7 @@ type Power = Offer & {
   manifest?: Manifest;
   assetBase: string;
   invite?: string;
+  roomDesktop?: boolean;
   hostedRoom?: string;
   reservation?: string;
   cartParam?: string;
@@ -269,6 +272,7 @@ export type Response = Lease &
         ready: true;
         processor?: WebAssembly.Module;
         processorData?: Uint8Array;
+        resources?: import("./transport.ts").MediaPipe;
         earshot?: { player: number; editor: boolean; port: MessagePort };
         steps: number;
         reads: number;
@@ -348,3 +352,6 @@ export function catalogEvents(appCatalog: App[]) {
 
 // Local desktop event, addressed to a live pane generation.
 export const RESTORE_ASSET = 0x31415343;
+export const RESOURCE_REQUEST = 0x31525343;
+export const graphMount = (path: string) =>
+  path === "sys/graph" || path === "sys/namespace" || path === "sys/reply";

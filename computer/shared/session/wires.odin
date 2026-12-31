@@ -1,6 +1,8 @@
 package stitch_session
 
 import "../../sdk/odin/pins"
+import "../../sdk/odin/canvas"
+import documents "../documents"
 
 // A source owns a socket until disconnected or its lease changes. The
 // returned table is installed as one update. Failed requests never evict.
@@ -29,9 +31,11 @@ valid :: proc(s: Slot) -> bool {
 current :: proc(slots: []Slot, w: Wire) -> bool {
 	if max(w.src_port,w.dst_port) >= u32(len(slots)) { return false }
 	a,b := slots[w.src_port], slots[w.dst_port]
-	if a.epoch != w.src_epoch || b.epoch != w.dst_epoch || !valid(a) || !valid(b) { return false }
+	if a.secret || b.secret || a.epoch != w.src_epoch || b.epoch != w.dst_epoch || !valid(a) || !valid(b) { return false }
 	if _,sample := pins.sampler(w.src_pin,w.dst_pin); sample { return !a.secret && !b.secret && b.role != SLAB && pins.matches(a.pins,b.inputs,w.src_pin,w.dst_pin,a.inputs) }
-	return b.role != SLAB || w.dst_pin != 2 || (!a.secret && w.socket < pins.count(b.inputs))
+	if pins.kind(w.src_pin,w.dst_pin)!=.Probe {return false}
+	if b.role==SLAB {return w.socket<pins.count(b.inputs)}
+	return w.socket==0 && (b.role==PROBE || pins.accepts_probe(b.inputs))
 }
 
 source :: proc(slots: ^Slots, table: ^Table, port, socket: u32) -> i32 {
@@ -44,23 +48,22 @@ source :: proc(slots: ^Slots, table: ^Table, port, socket: u32) -> i32 {
 	return -1
 }
 
-// All sampled views share one dependency order, including hybrid audio/image carts.
+// Evaluate the same final assignment as the room authority. Epochs belong
+// to local leases, while the dependency test only needs stable node keys.
 would_cycle :: proc(slots: []Slot, t: ^Table, c: Change) -> bool {
-	if t.count == 0 { return false }
-	seen := make([]bool,len(slots))
-	defer delete(seen)
-	seen[c.dst] = true
-	for changed := true; changed; {
-		changed = false
-		for w in t.items[:t.count] {
-			if _,ok := pins.sampler(w.src_pin,w.dst_pin); !ok || !current(slots,w) { continue }
-			if seen[w.src_port] && !seen[w.dst_port] {
-				if w.dst_port == c.src { return true }
-				seen[w.dst_port], changed = true,true
-			}
-		}
-	}
-	return false
+    if t.count==0 {return false}
+    scratch:=make([]canvas.Change,int(t.count)+1)
+    defer delete(scratch)
+    links:=documents.Links{edges=scratch}
+    for w in t.items[:t.count] {
+        if !current(slots,w) || w.dst_port==c.dst && w.dst_pin==c.input && c.input!=pins.PROBE ||
+           c.output==pins.BENTO && w.src_port==c.src && w.src_pin==c.output {continue}
+        scratch[links.count]={1,canvas.WIRE,u32le(w.dst_port+1),u32le(w.src_port+1),u32le(w.src_pin),u32le(w.dst_pin)}
+        links.count+=1
+    }
+    scratch[links.count]={1,canvas.WIRE,u32le(c.dst+1),u32le(c.src+1),u32le(c.output),u32le(c.input)}
+    links.count+=1
+    return !documents.acyclic(&links)
 }
 
 change :: proc(slots: ^Slots, t: ^Table, c: Change) -> Changed {
@@ -72,11 +75,16 @@ change_slice :: proc(slots: []Slot, t: ^Table, c: Change) -> Changed {
 	if t.count > u32(len(t.items)) { return out }
 	feed,sample := pins.sampler(c.output,c.input)
 	if c.op == .Connect {
+		if c.socket < -1 {return out}
 		if max(c.src,c.dst) >= u32(len(slots)) || c.src == c.dst || pins.kind(c.output,c.input) == .Invalid { return out }
-		if !valid(slots[c.src]) || !valid(slots[c.dst]) { return out }
-		if sample && (slots[c.src].secret || slots[c.dst].secret || slots[c.dst].role == SLAB ||
+		if !valid(slots[c.src]) || !valid(slots[c.dst]) || slots[c.src].secret || slots[c.dst].secret { return out }
+        if !sample && slots[c.dst].role!=SLAB {
+            if c.socket>0 || slots[c.dst].role!=PROBE && !pins.accepts_probe(slots[c.dst].inputs) {return out}
+        }
+		if sample && (slots[c.dst].role == SLAB ||
 		              !pins.matches(slots[c.src].pins,slots[c.dst].inputs,c.output,c.input,slots[c.src].inputs) ||
-		              c.socket != -1 && c.socket != i32(feed) || would_cycle(slots,t,c)) { return out }
+		              c.socket != -1 && c.socket != i32(feed)) { return out }
+        if would_cycle(slots,t,c) {return out}
 	}
 	kept := u32(0)
 	found, replace := -1,-1

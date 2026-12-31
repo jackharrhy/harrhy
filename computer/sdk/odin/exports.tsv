@@ -36,7 +36,6 @@ public	computer:registry	sdk/odin/registry
 public	computer:ripple	sdk/odin/ripple
 public	computer:signal	sdk/odin/signal
 public	computer:vector	sdk/odin/vector
-public	vendor:raylib	-
 private	computer:fgs	sdk/odin/fgs
 private	computer:actions	sdk/odin/actions
 private	computer:signal/packet	sdk/odin/signal/packet

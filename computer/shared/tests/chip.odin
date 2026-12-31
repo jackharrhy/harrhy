@@ -25,9 +25,12 @@ invalid_pcm :: proc(t:^testing.T) {
     nan:=transmute(f32)u32(0x7fc01234)
     input:=[3]s.Stereo{{inf,0.25},{-0.5,nan},{nan,-inf}}
     actual,output:[3]s.Stereo
-    chip.route(input[:],output[:],actual[:],{lane=true},false,true,nil)
+    chip.route(input[:],output[:],actual[:],{lane=true},false,true,nil,{1,1})
     want:=[3]s.Stereo{{0,0.25},{-0.5,0},{}}
     testing.expect(t,actual==want && output==want)
+    actual={}
+    chip.route(input[:],output[:],actual[:],{lane=true},false,true,nil,{0.5,0})
+    testing.expect(t,output==want && actual==[3]s.Stereo{{},{-0.25,0},{}})
 }
 
 @(test)

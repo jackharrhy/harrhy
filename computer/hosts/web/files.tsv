@@ -6,6 +6,9 @@ chip.wasm	application/wasm
 session.wasm	application/wasm
 earshot.js	application/javascript; charset=utf-8
 transport.js	application/javascript; charset=utf-8
+media.js	application/javascript; charset=utf-8
+movie.js	application/javascript; charset=utf-8
+visual-stream.js	application/javascript; charset=utf-8
 session.js	application/javascript; charset=utf-8
 machine.js	application/javascript; charset=utf-8
 display.js	application/javascript; charset=utf-8

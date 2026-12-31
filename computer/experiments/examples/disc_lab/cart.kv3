@@ -1,0 +1,12 @@
+// fbag format:cart version:1
+{
+    id = "disc_lab"
+    title = "Disc Lab"
+    category = "crucible"
+    uses = ["host.paint", "host.display"]
+    default_h = 300
+    default_w = 480
+    flags = "contain"
+    order = 62
+    summary = "Retained-surface C89 striped gold disc (1 upload, 0 idle bytes)"
+}

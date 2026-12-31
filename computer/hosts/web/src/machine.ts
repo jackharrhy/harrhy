@@ -1,3 +1,4 @@
+import { catalogEvents, graphMount } from "./protocol.ts";
 import type {
   BiosExports,
   ValidatorExports,
@@ -25,7 +26,9 @@ import type {
 // Older carts may omit growth and checkpoint hooks. The editor also
 // accepts optional cart-specific parameter and picking callbacks.
 type OptionalHooks =
-  "fe_wasm_configure" | "fe_wasm_growable" | "fe_wasm_checkpoint";
+  | "fe_wasm_configure"
+  | "fe_wasm_growable"
+  | "fe_wasm_checkpoint";
 type Guest = Omit<GuestExports, OptionalHooks> &
   Partial<Pick<GuestExports, OptionalHooks>> & {
     fe_cart_parameter?(u: number, v: number): number;
@@ -1484,8 +1487,13 @@ export async function boot(
   let vfsMap = initialMount;
   if (opts.workstation) {
     vfsMap.set("mnt/desktop", Uint8Array.of(1));
-    vfsMap.set("mnt/display/main", Uint8Array.of(1, 0, 0, 0));
-    vfsMap.set("mnt/display/outputs", Uint8Array.of(2, 0, 0, 0));
+    const inputs =
+      manifest.inputs?.split(";")[0]?.split(",").filter(Boolean).length ?? 0;
+    for (const [i, name] of ["main", "outputs"].entries()) {
+      const pin = new Uint8Array(4);
+      new DataView(pin.buffer).setUint32(0, inputs + i + 1, true);
+      vfsMap.set("mnt/display/" + name, pin);
+    }
   }
   // Only a host-provided document can replace the initial room. Runtime
   // input mounts remain restricted to the session and pin namespaces.
@@ -1967,8 +1975,11 @@ export async function boot(
   let timeUnits = (tickId * provDtUnits) >>> 0;
   let prevButtons = 0;
   let rxSeq = resume?.sequence ?? 1;
+  // Deliver catalog records once, in order, directly from this machine's
+  // manifest. They must never compete with pointer moves in the UI queue.
+  let startup = stageBParent ? catalogEvents(manifest.apps ?? []) : [];
 
-  function pushEventsToRx(events: HostEvent[]) {
+  function pushEventsToRx(events: HostEvent[], starting: boolean) {
     let overflowed = 0;
     const cMem = u8View(check);
     const sPtr = check.staging_ptr();
@@ -2072,11 +2083,13 @@ export async function boot(
         const bytes = textEnc.encode(ev.label);
         req(bytes.length > 0 && bytes.length <= 20, "invalid executor label");
         cMem.set(bytes, sPtr);
-        rc = check.rx_push_executor(
+        // A grant can name the current owner without advertising new moves.
+        rc = check.rx_push_executor64(
           subUs,
           seq,
           ev.id,
           ev.mask,
+          0,
           bytes.length,
           inputCap,
         );
@@ -2114,7 +2127,15 @@ export async function boot(
       if (rc === FE_OK) {
         rxSeq = rxSeq === 0xffffffff ? 1 : (rxSeq + 1) >>> 0;
       } else if (rc === FE_ERR_OVERFLOW) {
+        // Surface leases reference catalog indices. Preserve their order
+        // even when the last app consumes exactly the remaining space.
+        if (starting && (i > 0 || ev.type === "app_catalog")) {
+          startup = events.slice(i);
+          break;
+        }
         overflowed++;
+      } else if (ev.type === "app_catalog") {
+        throw Error("Invalid desktop catalog entry " + ev.appIdx);
       }
     }
     return overflowed;
@@ -2402,7 +2423,7 @@ export async function boot(
           (!canvasFile &&
             !mKey.startsWith("mnt/net/") &&
             !mKey.startsWith("mnt/pin/") &&
-            !(stageBParent && mKey === "sys/audio"))
+            !(stageBParent && (mKey === "sys/audio" || graphMount(mKey))))
         )
           continue;
         if (ev.bytes instanceof Uint8Array) {
@@ -2452,8 +2473,13 @@ export async function boot(
         pending = null;
       } else req(rc === FE_ERR_OVERFLOW, "invalid GPU completion");
     }
-    if (useRxRing && Array.isArray(input.events) && input.events.length > 0) {
-      const ov = pushEventsToRx(input.events);
+    if (useRxRing && (startup.length || input.events?.length)) {
+      const starting = startup.length !== 0;
+      const batch = starting
+        ? startup.concat(input.events ?? [])
+        : input.events!;
+      startup = [];
+      const ov = pushEventsToRx(batch, starting);
       if (ov > 0) {
         const rxDv = new DataView(
           check.memory.buffer,

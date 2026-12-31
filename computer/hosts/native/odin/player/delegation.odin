@@ -167,12 +167,7 @@ resume_local :: proc(d:^Desktop,i:u32,reason:string) -> string {
         prior:=slot.epoch
         slot.epoch=session.allocate(&d.next)
         if slot.epoch==0 {return "no surface epoch"}
-        // Renew only cables belonging to this confirmed pane. The new
-        // surface needs its own GPU resources even though the graph survives.
-        for &link in d.links {
-            if link.src_port==i && link.src_epoch==prior {link.src_epoch=slot.epoch}
-            if link.dst_port==i && link.dst_epoch==prior {link.dst_epoch=slot.epoch}
-        }
+        session.renew(&d.graph,i,prior,slot.epoch)
         fmt.println("resumed",i,"tick",next.tick,"pending",len(r.pending))
         slot.attached,slot.state=false,session.BOOTING
     }

@@ -33,8 +33,7 @@ Canvas_Session :: struct {
     field_revision:u32,
     reports,asset: []byte,
     sequence:u32,
-    defaults,links: []canvas.Change,
-    linked:int,
+    receiving:bool,
     next_note: u32,
     board, seat, last: u32,
     refresh, full: bool,
@@ -138,6 +137,8 @@ read_canvas :: proc(h:fe.Host) {
 }
 
 consume_canvas :: proc(data:[]byte,patch:bool) -> bool {
+    shared.receiving=true
+    defer {shared.receiving=false}
     if len(data)<size_of(canvas.View)+(4 if patch else 0) {return false}
     head:[size_of(canvas.View)]byte
     copy(head[:],data)

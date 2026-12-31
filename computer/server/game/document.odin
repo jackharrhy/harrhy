@@ -146,6 +146,21 @@ document_request :: proc(s:^Authority,peer:^n.Peer,m:n.Message,attachment:^[]byt
     return reply
 }
 
+// A desktop World pane, like a browser viewer, has no project directory.
+// Read the immutable journal mounts without opening a global author workspace.
+read_mount :: proc(c:^Client,subject:u32,heap:mem.Allocator)->([]byte,bool) {
+    if subject>1 {return nil,false}
+    header:=q.request(&c.socket,{kind=.Read,player=c.seat,action=DOC_MOUNT,subject=subject})
+    if header.status!=.OK || header.kind!=.Read || header.action!=DOC_MOUNT ||
+       header.subject!=subject || header.argument==0 {return nil,false}
+    data:=make([]byte,int(header.argument),heap)
+    if !q.read_exact(&c.socket,data) || a.digest(data)!=header.digest {
+        delete(data,heap)
+        return nil,false
+    }
+    return data,true
+}
+
 fetch_base :: proc(c:^Client,local:[]byte,heap:mem.Allocator)->([]byte,bool) {
     m:=n.Message{kind=.Read,player=c.seat,action=DOC_BASE}
     info:=q.request(&c.socket,m)
@@ -153,12 +168,8 @@ fetch_base :: proc(c:^Client,local:[]byte,heap:mem.Allocator)->([]byte,bool) {
     if a.digest(local)==info.digest { return local,true }
     // Fetch the same immutable, digest-checked attachment as the browser.
     // Avoid a request/response round trip per 32 bytes of map source.
-    m.action=DOC_MOUNT
-    header:=q.request(&c.socket,m)
-    if header.status!=.OK || header.kind!=.Read || header.action!=DOC_MOUNT || header.subject!=0 ||
-       header.argument!=info.argument || header.digest!=info.digest {return nil,false}
-    data:=make([]byte,int(header.argument),heap)
-    if !q.read_exact(&c.socket,data) || a.digest(data)!=info.digest {
+    data,ok:=read_mount(c,0,heap)
+    if !ok || len(data)!=int(info.argument) || a.digest(data)!=info.digest {
         delete(data,heap)
         return nil,false
     }

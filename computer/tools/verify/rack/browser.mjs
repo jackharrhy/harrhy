@@ -5,6 +5,7 @@ import { serve } from "../../../hosts/web/scripts/serve.ts";
 import { resolve } from "node:path";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { once } from "node:events";
+import { measureOutput } from "./output-meter.mjs";
 import assert from "node:assert/strict";
 const server = createServer(
   serve(resolve(process.argv[2] ?? "target/desktop/play")),
@@ -48,6 +49,7 @@ async function verify() {
       await page.context().grantPermissions(["midi", "midi-sysex"], {
         origin: "http://127.0.0.1:" + server.address().port,
       });
+    await page.addInitScript(measureOutput);
     await page.addInitScript((real) => {
       // Loop a fake input through the actual Web MIDI message handler.
       window.midiDevice = {};
@@ -81,18 +83,8 @@ async function verify() {
       };
       const connect = AudioWorkletNode.prototype.connect;
       AudioWorkletNode.prototype.connect = function (dest, ...args) {
-        if (dest !== this.context.destination)
+        if (!(dest instanceof GainNode))
           return connect.call(this, dest, ...args);
-        const a = this.context.createAnalyser(),
-          mute = this.context.createGain();
-        mute.gain.value = 0;
-        connect.call(this, a);
-        a.connect(mute).connect(dest);
-        const data = new Float32Array(a.fftSize);
-        window.level = () => {
-          a.getFloatTimeDomainData(data);
-          return Math.max(...data.map(Math.abs));
-        };
         window.trace = 0;
         window.audio = this.context;
         window.testOutput = this;
@@ -110,7 +102,7 @@ async function verify() {
             window.trace++;
         };
         this.port.addEventListener("message", window.observe);
-        return dest;
+        return connect.call(this, dest, ...args);
       };
     }, coreMidi);
     const devices = process.argv.includes("--devices")
@@ -184,7 +176,7 @@ async function verify() {
         await page.waitForFunction(
           () => window.__fbStitchDebug?.wires.length === 3,
         );
-        await page.mouse.click(680, 15, { delay: 90 });
+        await page.mouse.click(544, 15, { delay: 90 });
         await page.waitForTimeout(650);
         await shot("tracker-routing");
         await page.mouse.click(137, 310, { delay: 90 });
@@ -192,7 +184,7 @@ async function verify() {
         await page.mouse.click(1125, 572, { delay: 90 });
         await page.waitForTimeout(850);
         await shot("tracker-adapter");
-        await page.mouse.click(835, 15, { delay: 90 });
+        await page.mouse.click(780, 15, { delay: 90 });
         await page.waitForTimeout(500);
         await shot("tracker-fit");
         await page.mouse.move(1255, 483);
@@ -225,7 +217,7 @@ async function verify() {
           { timeout: 6000 },
         );
         await shot("tracker-wired");
-        await page.mouse.click(680, 15, { delay: 90 });
+        await page.mouse.click(544, 15, { delay: 90 });
         await page.waitForTimeout(600);
         await shot("tracker-playing");
         const saved = await page.waitForFunction(
@@ -320,7 +312,7 @@ async function verify() {
         ].entries()) {
           await page.mouse.click(911, 515, { button: "right" });
           await page.waitForTimeout(120);
-          await page.mouse.click(979, 533 + (((index + 5) % 4) + 4) * 24);
+          await page.mouse.click(979, 533 + (((index + 5) % 4) + 5) * 24);
           await page.waitForTimeout(200);
           await shot("projection-" + name);
         }
@@ -342,7 +334,7 @@ async function verify() {
         assert.equal(running.apps.length, 11);
         assert.equal(running.wires.length, 10);
         await page.mouse.click(1080, 15, { delay: 80 });
-        await page.mouse.click(680, 15, { delay: 80 });
+        await page.mouse.click(544, 15, { delay: 80 });
         await page.waitForFunction(
           () => {
             const key = Object.keys(localStorage).find((k) =>
@@ -363,7 +355,7 @@ async function verify() {
           null,
           { timeout: 6000 },
         );
-        await page.mouse.click(835, 15, { delay: 80 });
+        await page.mouse.click(780, 15, { delay: 80 });
         await page.waitForFunction(() => window.level?.() > 0.01, null, {
           timeout: 5500,
         });
@@ -390,7 +382,7 @@ async function verify() {
         await page.mouse.click(100, 112, { delay: 80 });
         await page.waitForTimeout(400);
         await shot("projection-finish");
-        await page.mouse.click(835, 15, { delay: 80 });
+        await page.mouse.click(780, 15, { delay: 80 });
         await page.waitForTimeout(400);
         await shot("projection-materials");
         // Display panes must not freeze the profile of
@@ -411,7 +403,7 @@ async function verify() {
         await page.waitForTimeout(500);
         await page.keyboard.press("Digit3");
         await page.keyboard.press("Space");
-        await page.mouse.click(835, 15, { delay: 80 });
+        await page.mouse.click(780, 15, { delay: 80 });
         const saved = await page.waitForFunction(
           () => {
             const key = Object.keys(localStorage).find((k) =>

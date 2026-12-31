@@ -17,11 +17,17 @@ ROOT :: PORTS
 // Borrowed for the duration of present. The caller supplies only immutable
 // recordings and host scanouts. GPU objects never cross the session ABI.
 Input :: struct {
+    nested: ^Frame,
+    compositor: bool,
     recording: ^g.Submission,
     programs: []d.Source_Code,
     rgba: []byte,
     raster, size, key: [2]u32,
     feeds: []u32,
+    stream_rgba:[]byte,
+    stream_size:[2]u32,
+    stream_socket:u32,
+    stream_seq:u64,
     room_image: u32,
     room_source: bool,
     code:^Live_Source,
@@ -34,8 +40,6 @@ Input :: struct {
 }
 Frame :: struct {
     slots: []Input,
-    nested: ^Frame,
-    owner: [3]u32,
     pixels: [2]u32,
     dpr, dirty, background, visible: u32,
     game, ready: bool,
@@ -48,8 +52,9 @@ Tree :: struct {
     keys: [dynamic][2]u32,
     feeds: [dynamic][dynamic]u32,
     views: [dynamic]w.TextureView,
-    nested: ^Tree,
-    owner: [3]u32,
+    children: [dynamic]^Tree,
+    stream:d.Image,
+    stream_seq:u64,
     display, post: d.Image,
     splash: d.Canvas,
 }
@@ -59,14 +64,31 @@ close_tree :: proc(t: ^Tree) {
     for feeds in t.feeds { delete(feeds) }
     delete(t.views)
     delete(t.panes); delete(t.keys); delete(t.feeds)
-    close_nested(t)
+    for child in t.children { close_nested(child) }
+    delete(t.children)
+    d.release(&t.display)
     d.release(&t.post)
+    d.release(&t.stream)
     d.close_canvas(&t.splash)
 }
 
 close_nested :: proc(t: ^Tree) {
-    if t.nested!=nil { close_tree(t.nested); free(t.nested); t.nested=nil }
-    d.release(&t.display)
+    if t!=nil {close_tree(t); free(t)}
+}
+
+// The first additional input is the inner compositor. Socket outputs
+// follow in the order advertised by the same verified workspace.
+append_display :: proc(t,child:^Tree,nested:^Frame) {
+    if child==nil || nested==nil {return}
+    append(&t.views,child.display.view)
+    for handle in nested.outputs {
+        view:w.TextureView
+        i:=int(handle)-1
+        if i>=0 && i<len(child.keys) && child.keys[i]==nested.slots[i].key {
+            view=child.panes[i].target.view
+        }
+        append(&t.views,view)
+    }
 }
 
 ensure :: proc(gpu: ^d.Device, image: ^d.Image, size: [2]u32, format: w.TextureFormat) -> bool {
@@ -126,6 +148,11 @@ size_tree :: proc(t: ^Tree, n: int) {
             d.close_pane(&old)
         }
     }
+    child:^Tree
+    if len(t.children)>0 {child=pop(&t.children)}
+    for len(t.children)>n {close_nested(pop(&t.children))}
+    resize(&t.children,n+1)
+    t.children[n]=child
     resize(&t.panes,n+1)
     t.panes[n]=root
     resize(&t.keys,n)
@@ -138,25 +165,32 @@ compose :: proc(h: ^Host, t: ^Tree, f: ^Frame, enc: w.CommandEncoder, dst: ^d.Im
     if f.dpr==0 || min(f.pixels.x,f.pixels.y)==0 { return false }
     if len(f.slots)==0 { return false }
     size_tree(t,len(f.slots)-1)
-    if t.owner!=f.owner || f.nested==nil && t.nested!=nil {
-        close_nested(t)
-        t.owner=f.owner
-    }
-    if f.nested!=nil {
-        if t.nested==nil { t.nested=new(Tree) }
-        if f.nested.dirty!=0 || t.display.size!=f.nested.pixels {
-            // Previous completed world frame. Take only the selected color view.
-            parent:=&t.panes[len(t.keys)] if f.game else nil
-            if !ensure(gpu,&t.display,f.nested.pixels,.BGRA8Unorm) ||
-               !compose(h,t.nested,f.nested,enc,&t.display,parent) { return false }
-        }
-    }
-    for &key,i in t.keys {
-        input := &f.slots[i]
-        if input.key.x!=key.x || input.present && input.key!=key {
+    for &child,i in t.children {
+        input:=&f.slots[i]
+        changed:=i<len(t.keys) && input.key!=t.keys[i]
+        if changed {
             clear(&t.feeds[i])
             d.close_pane(&t.panes[i])
-            key = {}
+            t.keys[i]={}
+        }
+        if child!=nil && (changed || input.nested==nil) {
+            close_nested(child)
+            child=nil
+        }
+        if nested:=input.nested; nested!=nil {
+            if child==nil {child=new(Tree)}
+            if input.compositor {
+                dst_image:=&t.panes[i].target
+                if nested.dirty!=0 || dst_image.size!=nested.pixels {
+                    if !ensure(gpu,dst_image,nested.pixels,.BGRA8Unorm) ||
+                       !compose(h,child,nested,enc,dst_image) {return false}
+                    input.dirty=true
+                }
+            } else if nested.dirty!=0 || child.display.size!=nested.pixels {
+                // Room camera jacks sample only this game's last completed frame.
+                if !ensure(gpu,&child.display,nested.pixels,.BGRA8Unorm) ||
+                   !compose(h,child,nested,enc,&child.display,&t.panes[i]) {return false}
+            }
         }
     }
     // Render dependencies before dependants even when the ports were opened
@@ -170,10 +204,15 @@ compose :: proc(h: ^Host, t: ^Tree, f: ^Frame, enc: w.CommandEncoder, dst: ^d.Im
             if done[i] { continue }
             slot := &f.slots[i]
             if !slot.present || slot.key.x==0 { done[i]=true; remaining-=1; continue }
-            nested := f.nested!=nil && t.owner==([3]u32{u32(i),slot.key.x,slot.key.y})
-            redraw := !slice.equal(slot.feeds,t.feeds[i][:]) || nested && f.nested.dirty!=0
+            if slot.compositor {
+                key,slot.actual=slot.key,t.panes[i].target.size
+                done[i],changed[i]=true,slot.dirty
+                remaining-=1
+                continue
+            }
+            redraw := !slice.equal(slot.feeds,t.feeds[i][:]) || slot.nested!=nil && slot.nested.dirty!=0
             wait := false
-            resize(&t.views,len(slot.feeds)+int(nested))
+            resize(&t.views,len(slot.feeds))
             views := t.views[:]
             for &v in views { v = nil }
             // An unplugged inlet must repaint with the empty binding too.
@@ -181,6 +220,15 @@ compose :: proc(h: ^Host, t: ^Tree, f: ^Frame, enc: w.CommandEncoder, dst: ^d.Im
             if world!=nil && slot.room_image!=0 && len(views)>0 {
                 img:=world.textures.images[slot.room_image]
                 if img.format==.RGBA8Unorm {views[0]=img.view}
+            }
+            if len(slot.stream_rgba)!=0 && int(slot.stream_socket)<len(views) {
+                extent:=slot.stream_size
+                if t.stream_seq!=slot.stream_seq {
+                    if !ensure(gpu,&t.stream,extent,.RGBA8Unorm) || !d.upload(gpu,t.stream,{},extent,slot.stream_rgba) {return false}
+                    t.stream_seq=slot.stream_seq
+                    redraw=true
+                }
+                views[slot.stream_socket]=t.stream.view
             }
             layouts: [2][]byte
             for id,j in slot.feeds {
@@ -208,9 +256,9 @@ compose :: proc(h: ^Host, t: ^Tree, f: ^Frame, enc: w.CommandEncoder, dst: ^d.Im
             remaining-=1
             dirty := slot.dirty
             if !dirty && !redraw { continue }
-            if nested { views[len(slot.feeds)]=t.display.view }
+            append_display(t,t.children[i],slot.nested)
             pane := &t.panes[i]
-            if !update(h,pane,enc,slot,f.dpr,f.background,views,repaint=!dirty,layouts=layouts) { return false }
+            if !update(h,pane,enc,slot,f.dpr,f.background,t.views[:],repaint=!dirty,layouts=layouts) { return false }
             key,slot.actual = slot.key,pane.target.size
             changed[i] = true
             resize(&t.feeds[i],len(slot.feeds))
@@ -247,17 +295,8 @@ compose :: proc(h: ^Host, t: ^Tree, f: ^Frame, enc: w.CommandEncoder, dst: ^d.Im
             return fit(h,&t.splash,enc,dst,&pane.target,f.dpr,false)
         }
         clear(&t.views)
-        append(&t.views,t.display.view)
-        if f.nested!=nil && t.nested!=nil {
-            for handle in f.nested.outputs {
-                view:w.TextureView
-                i:=int(handle)-1
-                if i>=0 && i<len(t.nested.keys) && t.nested.keys[i]==f.nested.slots[i].key {
-                    view=t.nested.panes[i].target.view
-                }
-                append(&t.views,view)
-            }
-        }
+        append_display(t,t.children[len(t.keys)],root.nested)
+        if len(t.views)==0 {append(&t.views,w.TextureView(nil))}
         if !update(h,pane,enc,root,f.dpr,0xffc6bca3,t.views[:],
                    output=dst,repaint=!dirty) { return false }
         f.visible=1
@@ -286,7 +325,7 @@ observe :: proc(f: ^Frame) {
 }
 
 submitted :: proc(h: ^Host, t: ^Tree, f: ^Frame) {
-    if t.nested!=nil && f.nested!=nil { submitted(h,t.nested,f.nested) }
+    for child,i in t.children {if child!=nil {submitted(h,child,f.slots[i].nested)}}
     for &pane,i in t.panes {
         f.slots[i].download=enqueue(h,d.start_download(&h.screen.gpu,&pane.bank))
     }
@@ -300,18 +339,22 @@ fb_gpu_poster :: proc "c"(h: ^Host, port: u32, key: ^[2]u32, size: ^[2]u32) -> u
     if src.format!=.BGRA8Unorm { return 0 }
     scale := min(f32(1),960/f32(src.size.x),600/f32(src.size.y))
     for &n,i in size^ { n=max(1,u32(math.round(f32(src.size[i])*scale))) }
+    return enqueue(h,preview_download(h,src,size^))
+}
+
+preview_download :: proc(h:^Host,src:^d.Image,size:[2]u32)->^d.Download {
     gpu := &h.screen.gpu
-    dst := d.image(gpu,size^,.BGRA8Unorm,{.RenderAttachment,.CopySrc})
-    if dst.view==nil { return 0 }
+    dst := d.image(gpu,size,.BGRA8Unorm,{.RenderAttachment,.CopySrc})
+    if dst.view==nil { return nil }
     defer d.release(&dst)
     enc := w.DeviceCreateCommandEncoder(gpu.handle)
-    if enc==nil { return 0 }
+    if enc==nil { return nil }
     defer w.CommandEncoderRelease(enc)
     canvas: d.Canvas
     defer d.close_canvas(&canvas)
-    if !fit(h,&canvas,enc,&dst,src,100,true) { return 0 }
+    if !fit(h,&canvas,enc,&dst,src,100,true) { return nil }
     r := d.Resources{pending=d.snapshot(gpu,enc,dst)}
-    if r.pending==nil { return 0 }
-    if !d.submit(gpu,enc) { d.release_download(gpu,r.pending); return 0 }
-    return enqueue(h,d.start_download(gpu,&r))
+    if r.pending==nil { return nil }
+    if !d.submit(gpu,enc) { d.release_download(gpu,r.pending); return nil }
+    return d.start_download(gpu,&r)
 }

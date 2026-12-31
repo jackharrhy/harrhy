@@ -18,24 +18,26 @@ start :: proc(h: fe.Host, scene, finishes:string, presets:[]Preset=nil) -> fe.Er
     init_ui(h,files)
     surface_query={}
     output_panel={}
+    terminal={}
     naming={}
     shared={}
     drop_pending=false
     init_music()
     init_fields()
     read_library(finishes)
-    read_inputs(h)
+    if !read_inputs(h) {return .No_Memory}
     rack_presets=presets
     for &preset in presets { read_rack(preset.scene); preset.plan=rack }
     if len(presets)>0 { rack=presets[0].plan }
     build_scene(scene)
     view, tick_count, picker = VIEW_TILES, 0, NO_WINDOW
-    hosts, catalog = {}, {}
+    show_wires = {false,false,true}
+    hosts = {}
     if !extend(&routes,INITIAL_ROUTES) {return .No_Memory}
     if !reserve_windows(project.n) || !reserve_windows(1) { return fe.Error.Overflow }
     for &w in wins { w={} }
     for &g in restored_geom { g={} }
-    catalog_count, catalog_expected, boot_spawned = 0, 0, false
+    catalog_count, catalog_expected, boot_spawned = 0, u32(len(catalog)), false
     init_order()
     solo_active, audio_muted, audio_sent_port = false, false, STITCH_AUDIO_MUTE_ALL
     split_x, split_y = 0.5, 0.5
@@ -44,7 +46,7 @@ start :: proc(h: fe.Host, scene, finishes:string, presets:[]Preset=nil) -> fe.Er
     control_count, route_count, held_key_count = 0, 0, 0
     cam_x, cam_y, cam_zoom = 0, 0, 0.85
     notes, edit_note_idx = {}, -1
-    wire_count, have_host_wires = 0, false
+    wire_count, graph_revision, namespace_size = 0, 0, 0
     plug_from, wire_drag_pin, mouse_x, mouse_y = NO_WINDOW, 0, 0, 0
     have_restored_layout = files && restore_layout(h)
     restoring_bytes=0
@@ -77,6 +79,7 @@ frame :: proc(h: fe.Host, rx: [^]u8, n, mods, dt: u32, r: draw.Ring) -> fe.Error
     // Acknowledgments describe the frame before this input batch. Applying
     // them after a new drag can roll the control back and drop its next edit.
     // The initial mount still waits for the catalog and viewport below.
+    sync_host_wires_from_vfs(h)
     attached:=shared.board!=0
     if attached {
         for cursor:=u32(fe.RX_HEADER_BYTES);cursor<n; {
@@ -105,7 +108,7 @@ frame :: proc(h: fe.Host, rx: [^]u8, n, mods, dt: u32, r: draw.Ring) -> fe.Error
         shared.audio_fraction=min(dt*1_000_000,shared.audio_fraction-audio_dt*1_000_000)
     }
     poll_output(h,dt)
-    sync_host_wires_from_vfs(h)
+    sync_terminal(h,r) or_return
     // Consume the whole event batch before choosing the initial layout.
     // The catalog and shared document route can arrive in either order.
     if shared.material.edited { publish_material() or_return }

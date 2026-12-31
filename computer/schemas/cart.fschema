@@ -34,7 +34,7 @@
                 room_ids = "string"
                 board_socket = "string"
                 primary_game = { type = "int" min = 0 max = 1 }
-                profile = { type = "enum" values = ["paint","compact","vector","vector_small","radio","scanout","raylib","sfml","doom","stitch"] }
+                profile = { type = "enum" values = ["paint","compact","vector","vector_small","radio","scanout","doom","stitch"] }
                 uses = "array<string>"
                 entry = { type = "enum" values = ["main.c","main.cpp","main.odin"] }
                 sources = "array<string>"

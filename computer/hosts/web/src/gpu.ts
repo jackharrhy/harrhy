@@ -495,6 +495,7 @@ export async function gpuDisplay(
   const importedSurfaces = new Map<number, Shared>();
   function inputSurface(ref: Handles[number] | undefined): Sample | undefined {
     if (typeof ref !== "object") return importedSurfaces.get(ref ?? 0);
+    if (ref.sample) return ref.sample;
     if (ref.roomImage) {
       const image = surfaces.get(ref.roomImage);
       return image?.tex.format === "rgba8unorm"
@@ -2187,6 +2188,7 @@ export async function gpuDisplay(
 
   function createChildTarget(imports?: ReadonlyMap<number, Shared>) {
     let programs: Table = [{ surface: rgbaPipeline }];
+    let fingerprint: Promise<Uint8Array> | undefined;
     let renderTarget: (Shared & { renderView: GPUTextureView }) | null = null;
     let rgbaPlane: Shared | null = null;
     let idxPlane: Indexed | null = null;
@@ -2397,13 +2399,32 @@ export async function gpuDisplay(
       if (!childPostPlane) {
         childPostPlane = makeRgbaPlane(320, 240);
       }
-      const rt = ensureRenderTarget(320, 240);
       device.queue.writeTexture(
         { texture: childPostPlane.tex },
         new Uint8Array(rgbaBuf),
         { bytesPerRow: 320 * 4 },
         [320, 240],
       );
+      return blit(childPostPlane.bg, 320, 240);
+    }
+    function blit(
+      source: GPUBindGroup,
+      w: number,
+      h: number,
+      sampler = nearestSamplerBG,
+    ) {
+      const rt = ensureRenderTarget(w, h);
+      blitInto(source, w, h, sampler, rt.renderView);
+      activeSurface = rt;
+      return rt;
+    }
+    function blitInto(
+      source: GPUBindGroup,
+      w: number,
+      h: number,
+      sampler: GPUBindGroup,
+      destination: GPUTextureView,
+    ) {
       writeChildBlitUniform(
         0,
         -1,
@@ -2414,17 +2435,17 @@ export async function gpuDisplay(
         0,
         1,
         1,
-        0.5 / 320,
-        0.5 / 240,
-        319.5 / 320,
-        239.5 / 240,
+        0.5 / w,
+        0.5 / h,
+        1 - 0.5 / w,
+        1 - 0.5 / h,
         0,
       );
       const encoder = device.createCommandEncoder();
       const pass = encoder.beginRenderPass({
         colorAttachments: [
           {
-            view: rt.renderView,
+            view: destination,
             loadOp: "clear",
             clearValue: [0.106, 0.106, 0.106, 1],
             storeOp: "store",
@@ -2433,13 +2454,11 @@ export async function gpuDisplay(
       });
       pass.setPipeline(rgbaPipeline);
       pass.setBindGroup(0, childBlit.group, [0]);
-      pass.setBindGroup(1, childPostPlane.bg);
-      pass.setBindGroup(2, nearestSamplerBG);
+      pass.setBindGroup(1, source);
+      pass.setBindGroup(2, sampler);
       pass.draw(4);
       pass.end();
       device.queue.submit([encoder.finish()]);
-      activeSurface = rt;
-      return activeSurface;
     }
 
     function drawFrame(
@@ -2843,9 +2862,148 @@ export async function gpuDisplay(
       drawFrame,
       async installPrograms(sources: Program[]) {
         programs = await compilePrograms(sources, programs);
+        fingerprint = undefined;
       },
+      // Fingerprint the admitted programs, including any live Bento edits.
+      shaderKey() {
+        return (fingerprint ??= crypto.subtle
+          .digest(
+            "SHA-256",
+            new TextEncoder().encode(JSON.stringify(programs.key)),
+          )
+          .then((hash) => new Uint8Array(hash)));
+      },
+      programSources: () => programs.key,
       getSurface: () => activeSurface,
+      blit,
+      blitInto,
+      roomImage(id: number): Sample | undefined {
+        const image = childSurfaces.get(id);
+        if (image?.tex.format === "rgba8unorm") return { view: image.view };
+      },
       destroy,
+    };
+  }
+
+  function mediaPreview(w: number, h: number, panes = importedSurfaces) {
+    const pitch = Math.ceil((w * 4) / 256) * 256;
+    if (
+      !Number.isSafeInteger(w) ||
+      !Number.isSafeInteger(h) ||
+      Math.min(w, h) <= 0 ||
+      Math.max(w, h) > device.limits.maxTextureDimension2D ||
+      pitch * h > device.limits.maxBufferSize
+    )
+      throw Error("Unsupported room image size");
+    let target: ReturnType<typeof createChildTarget> | undefined;
+    let incoming: ReturnType<typeof makeRgbaPlane> | undefined;
+    const receive = () => (incoming ??= makeRgbaPlane(w, h));
+    const pool: GPUBuffer[] = [];
+    let surface: GPUCanvasContext | undefined;
+    return {
+      get sample() {
+        return receive();
+      },
+      // WebCodecs consumes a canvas or a VideoFrame, never a bare GPUTexture.
+      // Render directly to the canvas. The browser chooses the codec transfer.
+      capture(handle: number, timestamp: number) {
+        const pane = panes.get(handle);
+        if (!pane) return;
+        if (!surface) {
+          const canvas = new OffscreenCanvas(w, h);
+          const ctx = canvas.getContext("webgpu");
+          if (!ctx) throw Error("No WebGPU media canvas");
+          ctx.configure({
+            device,
+            format,
+            alphaMode: "opaque",
+            usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+          });
+          surface = ctx;
+        }
+        (target ??= createChildTarget()).blitInto(
+          pane.bgNearest,
+          w,
+          h,
+          linearSamplerBG,
+          surface.getCurrentTexture().createView(),
+        );
+        return new VideoFrame(surface.canvas, { timestamp, alpha: "discard" });
+      },
+      upload(frame: VideoFrame) {
+        device.queue.copyExternalImageToTexture(
+          { source: frame },
+          { texture: receive().tex },
+          [w, h],
+        );
+      },
+      write(bytes: ArrayBuffer) {
+        device.queue.writeTexture(
+          { texture: receive().tex },
+          bytes,
+          { bytesPerRow: w * 4 },
+          [w, h],
+        );
+      },
+      async read(handle: number, timestamp?: number) {
+        const pane = panes.get(handle);
+        if (!pane) return;
+        // Reuse one padded staging buffer per in-flight credit. The caller
+        // bounds concurrency, including frames waiting for codec output.
+        let buffer = pool.find((b) => b.mapState === "unmapped");
+        if (!buffer) {
+          buffer = device.createBuffer({
+            size: pitch * h,
+            usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+          });
+          pool.push(buffer);
+        }
+        const tex = (target ??= createChildTarget()).blit(
+          pane.bgNearest,
+          w,
+          h,
+          linearSamplerBG,
+        ).tex;
+        const encoder = device.createCommandEncoder();
+        encoder.copyTextureToBuffer(
+          { texture: tex },
+          { buffer, bytesPerRow: pitch },
+          [w, h],
+        );
+        device.queue.submit([encoder.finish()]);
+        await buffer.mapAsync(GPUMapMode.READ);
+        const rows = new Uint8Array(buffer.getMappedRange());
+        if (timestamp !== undefined) {
+          try {
+            return new VideoFrame(rows, {
+              format: format === "bgra8unorm" ? "BGRA" : "RGBA",
+              codedWidth: w,
+              codedHeight: h,
+              timestamp,
+              layout: [{ offset: 0, stride: pitch }],
+            });
+          } finally {
+            buffer.unmap();
+          }
+        }
+        const rgba = new Uint8Array(w * h * 4);
+        for (let y = 0; y < h; y++)
+          rgba.set(rows.subarray(y * pitch, y * pitch + w * 4), y * w * 4);
+        buffer.unmap();
+        if (format === "bgra8unorm")
+          for (let i = 0; i < rgba.length; i += 4) {
+            const b = rgba[i];
+            rgba[i] = rgba[i + 2];
+            rgba[i + 2] = b;
+          }
+        return rgba;
+      },
+      destroy() {
+        target?.destroy();
+        incoming?.tex.destroy();
+        surface?.unconfigure();
+        for (const buffer of pool) buffer.destroy();
+      },
     };
   }
 
@@ -2854,7 +3012,9 @@ export async function gpuDisplay(
     drawPost,
     drawFrame,
     createChildTarget,
-    createCompositorTarget: () => createChildTarget(importedSurfaces),
+    mediaPreview,
+    createCompositorTarget: (imports = importedSurfaces) =>
+      createChildTarget(imports),
     async installPrograms(sources: Program[]) {
       rootPrograms = await compilePrograms(sources, rootPrograms);
     },

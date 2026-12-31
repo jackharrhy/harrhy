@@ -142,6 +142,16 @@ draw_desktop :: proc(r: draw.Ring) -> fe.Error {
     }
 
     bar := begin_layer(paper,2048) or_return
+    draw_resize_handles(bar,t,f32(vp_w),f32(vp_h),open_win_count())
+    if routing() && view!=VIEW_CANVAS {
+        disc := v.unit_disc(bar)
+        v.clip(bar,0,topbar_h(),f32(vp_w),f32(vp_h))
+        draw_graph(bar,t,disc)
+        for p in z_order {
+            if wins[p].used && wins[p].visible { draw_pins(bar,t,disc,p) }
+        }
+        v.unclip(bar)
+    }
     draw_topbar_slab(bar,t)
     draw_field_bar(bar,t)
     submit_layer(dst,bar) or_return

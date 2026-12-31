@@ -69,6 +69,7 @@ Endpoint :: struct {
     links: map[u64]rawptr,
     states: map[u64]Publication,
     client: bool,
+    resource_stream:u64,
 }
 
 notify :: proc "c"(user, link: rawptr, kind: Kind, stream: u64, data: [^]byte, size: uint) -> i32 {
@@ -90,7 +91,13 @@ notify :: proc "c"(user, link: rawptr, kind: Kind, stream: u64, data: [^]byte, s
                 fb_quic_datagram(l, raw_data(e.data), uint(len(e.data)))
                 continue
             }
-            if fb_quic_write(l, e.stream, raw_data(e.data), uint(len(e.data)), i32(e.kind == .Fin)) != 0 {
+            id:=e.stream
+            if ep.client && id==max(u64) {
+                if ep.resource_stream==0 {ep.resource_stream=fb_quic_stream(l,8)}
+                id=ep.resource_stream
+                if id==max(u64) {fb_quic_end(l); continue}
+            }
+            if fb_quic_write(l, id, raw_data(e.data), uint(len(e.data)), i32(e.kind == .Fin)) != 0 {
                 fb_quic_end(l)
             }
         }

@@ -13,14 +13,6 @@ seed_project :: proc() {
         w.terminal=rack.nodes[i].terminal
         shared.panes[p]={rack.nodes[i].id,app_key(w.app_idx),{w.cx,w.cy},{w.cw,w.ch}}
     }
-    shared.defaults=take(canvas.Change,rack.e)
-    for e,i in rack.edges[:rack.e] {
-        src,dst:=rack.ports[e.from],rack.ports[e.to]
-        layout:=pin_layout(dst)
-        kind,_:=pins.port(layout,u32(e.socket))
-        pin:=pins.send(e.output) if kind==pins.AUDIO else kind
-        shared.defaults[i]={u32le(shared.board),canvas.WIRE,u32le(shared.panes[dst].id),u32le(shared.panes[src].id),u32le(pin),u32le(pins.input(layout,u32(e.socket)))}
-    }
     seed_terminals()
 }
 
@@ -79,6 +71,8 @@ restore_cables :: proc() {
             if wins[p].state==STITCH_PORT_BOOTING { return }
         }
     }
+    shared.receiving=true
+    defer {shared.receiving=false}
     for l in restored_links {
         if port_app(l.src)!=l.from || port_app(l.dst)!=l.to { continue }
         j,found:=pins.lookup(pin_layout(l.dst),l.jack)

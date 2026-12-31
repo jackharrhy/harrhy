@@ -434,7 +434,19 @@ export async function join(
     ({ host, invite, guest, portals, port } = decodeGrant(
       reservation ?? (await admission(hostedRoom, cart)),
     ));
-  else assert(location.hostname === "127.0.0.1", "invalid local invitation");
+  else {
+    assert(location.hostname === "127.0.0.1", "invalid local invitation");
+    const parts = invite.split("@");
+    if (parts.length === 2) {
+      assert(
+        /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}$/.test(
+          parts[1],
+        ),
+        "invalid private room address",
+      );
+      [invite, host] = parts;
+    }
+  }
   const match = /^([1-9][0-9]*)\.([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(invite);
   assert(match, "invalid invitation");
   const player = Number(match[1]);
@@ -515,9 +527,13 @@ export async function join(
   let tick = 0,
     revision = 0,
     current: Reply | null;
+  const pipe = !hostedRoom
+    ? await socket.transport.createBidirectionalStream()
+    : undefined;
   return {
     room,
     core,
+    resources: pipe && { readable: pipe.readable, writable: pipe.writable },
     propose(event: Frame["worldEvents"][number]) {
       if (guest || !event.data.length) return;
       const at = core.view_data(event.data.length);

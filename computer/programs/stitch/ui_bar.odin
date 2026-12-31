@@ -9,12 +9,13 @@ draw_resize_handles :: proc(b: v.Canvas, t: ^v.Theme, width,height: f32, count: 
     top := f32(t.bar_h)
     if view == VIEW_TILES {
         if count < 2 || count > 4 || tile_layout(int(count),width,height-top) != .Split { return }
-        gap := f32(t.tile_gap)
+        gap := tile_gap()
+        inset := max(0,gap*0.5-4)
         sx := gap+split_at(width-gap*3,split_x)
-        push_hit(HIT_SPLIT_X,sx-2,top,sx+gap+2,height)
+        push_hit(HIT_SPLIT_X,sx+inset-2,top,sx+gap-inset+2,height)
         if count >= 3 {
             sy := top+gap+split_at(height-top-gap*3,split_y)
-            push_hit(HIT_SPLIT_Y,count == 3 ? sx : 0,sy-2,width,sy+gap+2)
+            push_hit(HIT_SPLIT_Y,count == 3 ? sx : 0,sy+inset-2,width,sy+gap-inset+2)
         }
         return
     }
@@ -64,6 +65,11 @@ draw_bar_controls :: proc(b: v.Canvas, t: ^v.Theme, right,y: f32) -> f32 {
     button(b,x,y,40,20,solo_active ? t.bg_control_active : hover_bg(t,HIT_SOLO_BTN),edge,
            solo_active ? t.ink_on_accent : ink,.UI,"Solo",10,HIT_SOLO_BTN)
     x = draw_view_switch(b,t,x-10,y)
+    if stage_b && !solo_active {
+        x -= 54
+        button(b,x,y,48,20,routing() ? t.bg_control_active : hover_bg(t,HIT_ROUTING),edge,
+               routing() ? t.ink_on_accent : ink,.UI,"Wires",10,HIT_ROUTING)
+    }
     if view != VIEW_CANVAS || solo_active { return x }
 
     x -= 50
@@ -122,7 +128,6 @@ draw_topbar_slab :: proc(b: v.Canvas, t: ^v.Theme) {
     v.unit_disc(b)
     width, h := f32(vp_w), f32(t.bar_h)
     count := open_win_count()
-    draw_resize_handles(b,t,width,f32(vp_h),count)
     v.rect(b,0,0,width,h,t.bg_bar)
     v.rect(b,0,h-1,width,1,t.border_idle)
 
@@ -138,7 +143,7 @@ draw_topbar_slab :: proc(b: v.Canvas, t: ^v.Theme) {
     }
     push_hit(HIT_APPS_BTN,x-4,2,x+24,h-2)
     x += 28
-    if width < 480 || (view == VIEW_CANVAS && width < 620) {
+    if width < 540 || (view == VIEW_CANVAS && width < 680) {
         // Keep every window reachable when there is only room for one tile.
         digits := "123456789"
         if stage_b {

@@ -85,7 +85,7 @@ alert_ink :: proc(t: ^v.Theme) -> u32 { return dark ? t.ink_primary : t.ink_on_a
 // Firmware without mounted fonts uses the BIOS ink pen. Its stroke
 // glyphs have a different width and clipping rule from the UI faces.
 text_run :: proc(b: v.Canvas, face: v.Face, px,x,base: f32, text: string, color: u32) {
-    v.run(b,&fonts,face,px,x,base,text,fonts.ready ? color : 0)
+    v.run(b,&fonts,face,px,x,base,text,color)
 }
 
 text_clip :: proc(b: v.Canvas, face: v.Face, px,x,base,width: f32, text: string, color: u32) {

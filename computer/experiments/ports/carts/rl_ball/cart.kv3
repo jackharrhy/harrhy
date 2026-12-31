@@ -1,0 +1,19 @@
+// fbag format:cart version:1
+{
+    id = "rl_ball"
+    title = "raylib - Bouncing Ball"
+    author = "raylib contributors, Footbag port"
+    category = "raylib"
+    default_h = 320
+    default_w = 480
+    docs_entry = "docs/README.md"
+    flags = "movable,contain"
+    order = 11
+    summary = "raylib example port. Gravity sandbox with live CPU migration"
+    profile = "raylib"
+    entry = "main.odin"
+    files = [
+        { path = "docs/README.md" }
+    ]
+    resume = true
+}

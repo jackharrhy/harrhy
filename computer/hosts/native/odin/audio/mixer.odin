@@ -16,6 +16,7 @@ Block :: struct {
 }
 
 Mixer :: struct {
+    broadcast,reception:Room_Queue,
     chip: Chip,
     trace:^Trace,
     staging: Block,
@@ -127,6 +128,7 @@ pull :: proc(m: ^Mixer, r: ^Reader, out: []f32, input_ns:i64=0) {
     mem.zero_slice(out)
     // The patch is independent of the legacy producer queue, even on contention.
     start:=input_ns if input_ns!=0 else time.tick_now()._nsec-i64(len(out)/2)*1_000_000_000/RATE
+    defer room_mix(m,out)
     defer patch.render_at(&m.chip,out,start)
     if m.chip.active!=nil && len(m.chip.active.steps)>0 && intrinsics.atomic_load(&m.queued)==0 { return }
     if !sync.mutex_try_lock(&m.mutex) {

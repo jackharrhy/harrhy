@@ -15,7 +15,7 @@ import type {
   ProjectedFrame,
   Tick,
 } from "./protocol.ts";
-import { catalogEvents, RESTORE_ASSET } from "./protocol.ts";
+import { RESTORE_ASSET, RESOURCE_REQUEST, graphMount } from "./protocol.ts";
 import { boot } from "./machine.ts";
 
 type Room = Awaited<ReturnType<typeof join>>;
@@ -67,7 +67,8 @@ export class Projection {
         ev.type !== "executor" &&
         !(
           ev.type === "vfs_mount" &&
-          (ev.path === "mnt/pin/fields" ||
+          (graphMount(ev.path) ||
+            ev.path === "mnt/pin/fields" ||
             ev.path === "mnt/pin/panels" ||
             ev.path === "mnt/pin/cursors")
         )
@@ -152,7 +153,6 @@ export class Projection {
           grantedAuthority: FE_CAP_FILES | FE_CAP_EVENT | FE_CAP_HOST_INTENT,
         },
       );
-      this.events.push(...catalogEvents(this.manifest.apps ?? []));
       this.pendingPrograms = true;
       this.density = 0;
     }
@@ -207,7 +207,11 @@ export class Projection {
     if (this.desktop.tickPrepare(input).idle) return;
     const frame = this.desktop.tickCommit({ softwareFallback: false, dpr });
     for (const event of frame.worldEvents) {
-      if (event.eventId !== RESTORE_ASSET && event.target === this.board)
+      if (
+        event.eventId !== RESTORE_ASSET &&
+        event.eventId !== RESOURCE_REQUEST &&
+        event.target === this.board
+      )
         this.room?.propose(event);
     }
     const programs = this.pendingPrograms
