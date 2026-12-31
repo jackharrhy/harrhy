@@ -60,7 +60,11 @@ export function ForumEditor(handle: Handle<{ media: Row[]; post?: Row }>) {
               defaultValue={String(post?.content ?? "")}
             />
           </label>
-          <MediaPicker items={media} editor={editor} format="bbcode" />
+          <MediaPicker
+            items={media}
+            editor={editor}
+            format={String(post?.content_format ?? "bbcode")}
+          />
           {!post ? (
             <details class="panel">
               <summary>

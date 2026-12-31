@@ -12,7 +12,7 @@
     "build": "vite build",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "node --import remix/node-tsx --test __tests__/*.test.ts",
-    "test:browser": "npm run build && node ../ui/__tests__/run.mjs 'apps/hub/__tests__/*.test{.browser,.e2e}.{ts,tsx}'",
+    "test:browser": "pnpm run build && remix test '__tests__/*.test.{browser,e2e}.{ts,tsx}'",
     "check": "npm run typecheck && npm test && npm run build",
     "render:harbour-diagrams": "node --import remix/node-tsx scripts/render-harbour-diagrams.ts"
   },
@@ -70,6 +70,7 @@
     "@types/three": "^0.188.0",
     "beautiful-mermaid": "^1.1.3",
     "esbuild": "0.28.2",
+    "playwright": "^1.66.1",
     "vite": "8.4.6",
     "workerd": "1.20261223.1",
     "wrangler": "^4.177.0"

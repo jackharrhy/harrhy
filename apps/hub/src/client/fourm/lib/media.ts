@@ -188,12 +188,15 @@ function updateMediaButtons(textareaId: string): void {
 
 export function resolveMediaFormat(textareaId: string): string {
   const ta = document.getElementById(textareaId);
-  const formSelect = ta
-    ?.closest("form")
-    ?.querySelector(
-      'select[name="content_format"]',
-    ) as HTMLSelectElement | null;
+  const form = ta?.closest("form");
+  const formSelect = form?.querySelector(
+    'select[name="content_format"]',
+  ) as HTMLSelectElement | null;
   if (formSelect?.value) return formSelect.value;
+  const formRadio = form?.querySelector(
+    'input[name="content_format"]:checked',
+  ) as HTMLInputElement | null;
+  if (formRadio?.value) return formRadio.value;
   const picker = document.getElementById("media-picker-" + textareaId);
   const pickerFormat =
     picker?.dataset.mediaFormat ||
