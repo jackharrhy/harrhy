@@ -101,6 +101,18 @@ room_bank :: proc(index: u32, revising: bool) -> Room_Bank {
         close_dynamics()
         reset_shop()
         clear_registers()
+        // Room-owned slices expire together. A live document revision keeps
+        // the arena and must preserve its players, canvas and audio state.
+        party.others,party.visible=nil,nil
+        card_seats,studio_pending=nil,nil
+        studio_count,monitor_owner=0,0
+        studio_return={}
+        // Remember that a screen needs closing if the new room has none.
+        // Its empty extent also forces a full view for a reused board ID.
+        workspace={visible=workspace.visible}
+        contact_rows,contact_list,contact_count=nil,nil,0
+        acoustics={}
+        acoustic_vertices,acoustic_indices=nil,nil
         pool,arena,things = {},{},{}
         coat_geometry = {}
         boards,board = nil,&offline_board

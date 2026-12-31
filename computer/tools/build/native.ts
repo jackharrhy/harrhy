@@ -7,7 +7,6 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 
 // A game's projection can narrow the reviewed catalog, never extend it.
-// Read by both the receipt generator and the native DSP registry.
 export function stockApps(bundle?: string): string[] {
   const stock = readFileSync("carts/catalog.txt", "utf8").trim().split(/\s+/);
   if (!bundle) return stock;
@@ -17,6 +16,10 @@ export function stockApps(bundle?: string): string[] {
   const needed = new Set(projection.apps.map(({ id }: { id: string }) => id));
   return stock.filter((id) => needed.has(id));
 }
+
+// On macOS the World executable is also the standalone Stitch executable.
+// The wall's projection still restricts which programs it can actually open.
+export const combinedDesktop = process.platform === "darwin";
 
 export function compileSignal(
   cart: string,

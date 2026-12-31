@@ -106,6 +106,9 @@ try {
   ]);
   sign(app);
   run("codesign", ["--verify", "--strict", "--deep", app]);
+  run(process.execPath, ["tools/verify/packaged.ts", app], {
+    stdio: "inherit",
+  });
   renameSync(app, dest);
 } finally {
   rmSync(stage, { recursive: true, force: true });

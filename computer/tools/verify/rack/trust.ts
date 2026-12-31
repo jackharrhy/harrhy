@@ -69,6 +69,13 @@ try {
         `workspace ${port} live ([1-9]\\d*) wires 10 faults 0 native root true native panes \\1\\b`,
       ),
     );
+  // A desktop program can require a processor absent from the wall catalog.
+  const mixed = run('{ program="stitch" route="/tiles/world,song" }');
+  assert.match(mixed, /workspace 0 live [1-9]\d* .*faults 0 native root true/);
+  assert.match(
+    mixed,
+    /processors (\d+) faults 0 .*native panes 2 native DSP \1\b/,
+  );
   if (process.argv[4]) {
     for (const executor of ["auto", "wasm"]) {
       const profile = resolve(dir, "tracker.json");

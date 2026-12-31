@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { combinedDesktop, stockApps } from "./tools/build/native.ts";
 
 const [job = "native", output = "target/world", project = "../games/world"] =
   process.argv.slice(2);
@@ -48,7 +49,9 @@ if (job !== "tools") {
     .split(/\s+/)
     .filter(Boolean);
   const standardCount = apps.length;
-  const sources = apps.map((id) => "carts/" + id);
+  const sources = (
+    job === "native" && combinedDesktop ? stockApps() : apps
+  ).map((id) => "carts/" + id);
   node(
     "tools/build/dsp.mjs",
     ...sources.filter((dir) => existsSync(dir + "/dsp")),

@@ -1,4 +1,4 @@
-// From computer, run node tools/verify/network/workstation.mjs target/workshop/native/player [--browser | --hardware]
+// From computer, run node tools/verify/network/workstation.mjs target/workshop/native/player [--browser | --hardware | --portals]
 import { measureOutput } from "../rack/output-meter.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -18,6 +18,7 @@ import { createInterface } from "node:readline";
 const mixed = process.argv.includes("--browser");
 const recursive = process.argv.includes("--recursive");
 const hardware = process.argv.includes("--hardware");
+const portals = process.argv.includes("--portals");
 let browser;
 const player = resolve(process.argv[2]);
 if (mixed) {
@@ -61,7 +62,9 @@ async function verify() {
     /role = "player" pos = vec3\([^)]+\)/g,
     () => {
       const x = (seat++ - 1) * 1.2;
-      const position = hardware ? "2.29,0,-3.62" : x + ",0,-3.8";
+      const position = hardware
+        ? "2.29,0,-3.62"
+        : (portals ? -4.6 + x / 2 : x) + ",0,-3.8";
       return 'role = "player" pos = vec3(' + position + ")";
     },
   );
@@ -85,6 +88,47 @@ async function verify() {
     return { server, invitations };
   }
   const { server, invitations } = await startRoom();
+  if (portals) {
+    // Keep a single client alive across both handoffs. A second press moves
+    // through Loft after the first crossing resets the visitor's input.
+    const client = launch("visitor", [
+      "play",
+      "--join",
+      invitations[0],
+      "--headless",
+      "--resolution",
+      "960x600",
+      "--quit-after",
+      "440",
+      "--key-at",
+      "44=26,1",
+      "--key-at",
+      "84=26,0",
+      "--key-at",
+      "110=26,1",
+      "--key-at",
+      "255=26,0",
+    ]);
+    let log = "";
+    client.stdout.on("data", (bytes) => (log += bytes));
+    const [status] = await once(client, "close");
+    assert.equal(status, 0, log.slice(-750));
+    const views = log.split("\n").filter((line) => line.startsWith("view "));
+    // The server can assign either side spawn or the rear centre spawn.
+    const loft = views.find((line) =>
+      /\[(?:-?1, 1\.67, 2\.5|0, 1\.67, 4),/.test(line),
+    );
+    assert.ok(loft, views.filter((_, i) => i % 30 === 0).join("\n"));
+    console.log("Loft", loft, "Workshop", views.at(-1));
+    assert.match(
+      views.at(-1) ?? "",
+      /\[-[45](?:\.\d+)?, 1\.67, -3\.8,/,
+      "Workshop return",
+    );
+    assert.match(log, /display [1-9]\d* visible [1-9]\d* faults 0/);
+    console.log("Joined Workshop, visited Loft and returned to live Stitch");
+    return;
+  }
   if (hardware) {
     // One visitor patches the cabinet obliquely while the other watches
     // Stitch. Check actual scanout so a stale texture also fails the test.

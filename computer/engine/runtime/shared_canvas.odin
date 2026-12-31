@@ -385,7 +385,7 @@ workspace_view :: proc(r:draw.Ring,a:^Actor,cam:^draw.Camera,fraction:f32) -> bo
                         width=extent.x,height=extent.y,density=extent.z,attenuation=u32le(attenuation)}
     if w:=outlet(a.id); w!=nil { header.occupied=u32le(w.tray.occupied) }
     copy(header.project[:],string(a.name))
-    patch:=workspace.visible==a.id
+    patch:=workspace.visible==a.id && workspace.extent.x!=0
     if patch { header.tag=canvas.PATCH }
     bytes:=transmute([size_of(header)]byte)header
     buf,_:=draw.tail(r)

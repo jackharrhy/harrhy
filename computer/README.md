@@ -41,6 +41,12 @@ use a fresh directory ending in `.noindex` to keep duplicates out of Spotlight.
 node hosts/native/computer/macos.mjs /Applications/ComputerJack.app target/world/native
 ```
 
+Before publishing the signed bundle, the packager starts every stock program
+on the standalone Stitch desktop, runs the Song Deck graph and walks from
+Workshop to Loft and back in one process. These headless checks use Metal
+and a temporary project copy. Repeat them with
+`node tools/verify/packaged.ts /Applications/ComputerJack.app`.
+
 Open **ComputerJack.app** for Stitch. Link its executable to a directory on your PATH.
 
 ```sh

@@ -21,7 +21,13 @@ guide_position :: proc(centre:rt.Vec,i:int) -> rt.Vec {
 }
 
 room_open :: proc(fresh:bool) -> bool {
-    if fresh {leads={}}
+    if fresh {
+        // The runtime has reclaimed the room arena. Keep the uploaded mesh
+        // handles, but never write through the previous room's slices.
+        players=nil
+        leads,loom={},{}
+        for b in scene_batches() {b^={mesh=b.mesh}}
+    }
     leads.quiet=0
     if !rt.party_room(fresh) || !rt.grow_index(&players,rt.party.count) {return false}
     for &m in players {m={}}

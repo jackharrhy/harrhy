@@ -1,5 +1,9 @@
 import { execFileSync as run } from "node:child_process";
-import { manifest, stockApps } from "../../../tools/build/native.ts";
+import {
+  combinedDesktop,
+  manifest,
+  stockApps,
+} from "../../../tools/build/native.ts";
 import { copyFileSync, existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 const win = process.platform === "win32",
@@ -111,7 +115,9 @@ if (!process.argv.includes("--link-only")) {
     const bundle = process.argv
       .find((s) => s.startsWith("--bundle="))
       ?.slice(9);
-    const sources = stockApps(bundle).map((id) => "carts/" + id);
+    const sources = stockApps(combinedDesktop ? undefined : bundle).map(
+      (id) => "carts/" + id,
+    );
     manifest(resolve(dir, "registry"), sources);
   }
   call(process.env.COMPUTER_ODIN || "odin", [
