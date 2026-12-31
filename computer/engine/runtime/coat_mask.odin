@@ -95,7 +95,7 @@ coat_plane_info :: proc(c: Chart_View) -> (origin, u_step, v_step, n: Vec, w, h:
 // Pack COAT_MASK layout (headers, fog, directories, chart dimensions, zeroed pixel slots)
 // and record GPU stroke rasterization jobs without touching any pixels on CPU.
 coat_pack :: proc(v: ^Room_View, data: []u32, jobs_out: ^[]Coat_Chart_Job, job_count: ^u32) -> u64 {
-    fog := transmute([8]u32)cfg.room_fog[room]
+    fog := transmute([8]u32)room_fog()
     table := pack_layers(data)
     if table == 0 { return 0 }
     fog_start := (table + 63) &~ u64(63)

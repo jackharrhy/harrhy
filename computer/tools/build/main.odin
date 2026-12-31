@@ -97,9 +97,13 @@ target :: proc(b: ^Build, job: string) -> bool {
 			fmt.aprintf("-out:%s",path(b.out,exe)),fmt.aprintf("-extra-linker-flags:%s\"%s\"",search,b.out)})
     case "programs":
         compiler := "bake.exe" if b.system == "windows" else "bake"
-        apps:=os.args[3:] if len(os.args)>3 else strings.fields("stitch\n"+web.CATALOG)
+        desktop := len(os.args)==4 && os.args[3]=="--desktop"
+        STANDARD :: "stitch\n"+web.CATALOG
+        DESKTOP :: STANDARD+"\n"+#load("../../carts/desktop.txt",string)
+        allowed:=strings.fields(DESKTOP if desktop else STANDARD)
+        apps:=os.args[3:] if !desktop && len(os.args)>3 else allowed
         for app in apps {
-            if app!="stitch" && !slice.contains(strings.fields(web.CATALOG),app) {fmt.eprintln("unknown application",app);return false}
+            if !slice.contains(allowed,app) {fmt.eprintln("unknown application",app);return false}
             if _,err:=os.lstat(path(b.root,"carts",app,"dsp"),context.temp_allocator); err==nil {continue}
             if !run(b.root,[]string{path(b.root,"target/tools",compiler),"--program",path("carts",app),b.work}) { return false }
             dir := b.out if app=="stitch" else path(b.out,"apps")

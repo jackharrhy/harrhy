@@ -19,6 +19,7 @@ Finish :: struct {
 	metallic: f64,
     density:f32,
     stride:[2]f32,
+	needs_edges: bool,
 	tile:  u32,
 	tint:  [3]f64,
 	scale: f64,
@@ -214,6 +215,12 @@ definition :: proc(chain: []kv3.Document, root, key: string, images, maps: ^[dyn
 	return f, c, ""
 }
 
+// The editor and compiler must agree on which recipes read the seam field.
+feed :: proc(c: Coating) -> byte {
+	if c.maps != {} { return 0 }
+	return min(c.recipe,2)
+}
+
 compile :: proc(entries: []Entry, favorites: []int, game: kv3.Document, side: int) -> (Library, string) {
 	order := make([dynamic]int, 0, len(entries))
 	selected := make([]bool, len(entries))
@@ -255,6 +262,7 @@ compile :: proc(entries: []Entry, favorites: []int, game: kv3.Document, side: in
 		f.metallic = f64(c.pbr[1])/255
 	f.density=2700
         f.stride={1,1}
+		f.needs_edges = feed(c) == 2
         for field,j in ([3]string{"density","step_gain","step_rate"}) {
             if n:=property(chain,"contact",field); n!=nil {
                 x,ok:=number(n)

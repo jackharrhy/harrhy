@@ -21,6 +21,11 @@ export function stockApps(bundle?: string): string[] {
 // The wall's projection still restricts which programs it can actually open.
 export const combinedDesktop = process.platform === "darwin";
 
+export function desktopApps(): string[] {
+  const local = readFileSync("carts/desktop.txt", "utf8").trim().split(/\s+/);
+  return [...stockApps(), ...local.filter(Boolean)];
+}
+
 export function compileSignal(
   cart: string,
   file: string,

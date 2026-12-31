@@ -217,7 +217,9 @@ classify :: proc(out: ^Result, d: kv3.Document, src: []Input, active: []int) {
 	if stationary {
 		body.kind = .Fixed
 		for i in active {
-			if matches(src[i].doc,d) { body.kind = .Dynamic; break }
+			// Explicit convex hulls have no movable primitive binding.
+			// solve_one still subtracts touching cutters on every revision.
+			if closed && matches(src[i].doc,d) { body.kind = .Dynamic; break }
 		}
 	} else { body.kind = .Dynamic }
 	if !closed || body.owner == 0 || body.kind == .Fixed || !stationary ||

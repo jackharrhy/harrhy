@@ -38,7 +38,7 @@ Options :: struct {
 	profile, gpu_profile: bool,
 	warmup: u64,
 	size: [2]u32,
-	cart, room, keys, display, capture, command: string,
+	cart, room, project, keys, display, capture, command: string,
 	replay, options, join, trace: string,
 	serve, pane: bool,
 	seats, marker: u32,
@@ -152,6 +152,20 @@ parse :: proc(args: []string, serve: bool) -> (o: Options, ok: bool) {
 		case: return
 		}
 	}
+	if strings.has_suffix(o.room, ".fmap") {
+		// Resolve paths only in the local command line. Guests receive the
+		// document identifier and never get filesystem access.
+		if o.cart != "" || o.join != "" || serve { return }
+		file, _ := strings.replace_all(o.room, "\\", "/")
+		sep := strings.last_index(file, "/data/maps/")
+		if sep < 0 || !strings.has_suffix(file,"/map.fmap") { return }
+		slug := strings.trim_suffix(file[sep+len("/data/maps/"):], "/map.fmap")
+		if len(slug)==0 || len(slug)>31 || strings.contains(slug,"/") { return }
+		o.project, o.room = file[:sep], slug
+		if o.project=="" || !os.exists(file) || !os.exists(fmt.tprintf("%s/game.fproj",o.project)) { return }
+		if o.command == "" { o.command = "edit" }
+	}
+	if len(o.room)>31 { return }
 	if (o.profile || o.gpu_profile || o.warmup>0) && !o.headless { return }
 	if o.warmup > max(u64)-o.limit || o.warmup>0 && o.limit==0 { return }
 	o.limit += o.warmup
@@ -356,7 +370,7 @@ run :: proc(o: Options) -> string {
 	}
 	phase(start,"inputs")
     if o.cart=="" && o.replay=="" {
-        world.open_workspace(&guest,exe,o.headless && !o.serve && o.join=="",client if o.join!="" else nil)
+        world.open_workspace(&guest,exe,o.headless && !o.serve && o.join=="",client if o.join!="" else nil, o.project)
         if (o.join!="" || o.serve) && guest.document==nil { return "missing world project" }
     }
     defer world.close_workspace()
@@ -637,7 +651,7 @@ main :: proc() {
 	defer delete(o.captures)
     defer delete(o.scripted)
 	if !ok {
-		fmt.eprintln("computerjack [serve | play --join FILE] [--map NAME] [--exec COMMAND] [--options KV3] [--cart NAME] [--display PACK] [--fail-child] [--resolution WxH] [--quality auto|low|medium|high] [--headless --quit-after TICKS [--capture-bgra FILE] [--capture-at TICK=FILE] [--replay FILE] [--text-at TICK=TEXT]] [--keys HEX]")
+		fmt.eprintln("computerjack [serve | play --join FILE] [--map NAME|PROJECT/data/maps/NAME/map.fmap] [--exec COMMAND] [--options KV3] [--cart NAME] [--display PACK] [--fail-child] [--resolution WxH] [--quality auto|low|medium|high] [--headless --quit-after TICKS [--capture-bgra FILE] [--capture-at TICK=FILE] [--replay FILE] [--text-at TICK=TEXT]] [--keys HEX]")
 		os.exit(2)
 	}
 	if why := run(o); why != "" { fmt.eprintln(why); os.exit(1) }

@@ -294,7 +294,7 @@ draw_room :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera, scratch: []u8)
         }
         if !entity_instance(v, &m, &it) { continue }
         if m.prototype != 0 { it.pos += m.translation }
-        sea := cfg.room_sea[room]
+        sea := cfg.room_sea[room] if room < len(cfg.room_sea) else f32(-1e20)
         tide := -1-f32(view_clock%1000000)*0.001
         if sky && sea > -1e20 && cam.pos.y > sea {
             // Zero alpha identifies the eye-centred dome.

@@ -15,7 +15,7 @@ Operation :: enum { Idle, Edit, Undo, Redo, Shape, Drag, Cancel }
 Recall :: enum { None, Original, Saved }
 Document :: struct {
     source, draft, pool, work: []u8,
-    snapshot_bytes: u32,
+    snapshot_bytes, pool_end: u32,
     size, used, tail, selected, target, highest: u32,
     root, list: ^kv.Value,
     history: history.History,
@@ -37,7 +37,24 @@ busy :: proc() -> bool { return doc.pending != .Idle || doc.saving || doc.recall
 unsaved :: proc() -> bool { return doc.history.revision != doc.history.saved }
 
 parse_document :: proc(data: []u8) -> bool {
-    root := kv.parse(string(data), doc.pool)
+    // A mounted map can be much larger than any room in the game pack.
+    // Only retry a parser allocation failure. Existing room allocations stay
+    // live until an edit is accepted, including when the new tree grows.
+    root: ^kv.Value
+    mark := arena.used
+    for {
+        if len(doc.pool)>0 {
+            overflow: bool
+            root = kv.parse(string(data),doc.pool,&overflow)
+            if !overflow { break }
+        }
+        size := max(u64(len(data)),2*u64(len(doc.pool)),65536)
+        if size>u64(max(u32)) { return false }
+        arena.used = mark
+        mem := cast([^]u8)room_memory(u32(size))
+        if mem==nil { return false }
+        doc.pool,doc.pool_end = mem[:int(size)],arena.used
+    }
     f := kv.field(root, "brushes")
     if f == nil || f.value.kind != .Array || f.end == 0 ||
        int(f.end) > len(data) || data[f.end-1] != ']' { return false }

@@ -9,6 +9,11 @@ import "core:mem"
 
 rooms: [cfg.ROOM_COUNT+1][32]u8
 
+room_fog :: proc() -> [2][4]f32 {
+    if room >= len(cfg.room_fog) { return {} }
+    return cfg.room_fog[room]
+}
+
 room_name :: proc(index: u32) -> cstring {
     return cast(cstring)&rooms[index][0]
 }
@@ -81,20 +86,33 @@ start :: proc(h: fe.Host, callbacks: Hooks) -> fe.Error {
     session.display = draw.image_input(h,"mnt/display/main")
     _,workspaces:=fe.file_size(h,"mnt/desktop")
     session.workspace=workspaces==.None
-    named := read_chunks(h,"mnt/map",requested[:31]) > 0
+    length := read_chunks(h,"mnt/map",requested[:31])
+    if length == i32(fe.Error.Overflow) { return .Overflow }
+    named := length > 0
     index: u32
+    external := false
     if named {
         id := find_room(line_text(requested[:]))
-        if id < 0 { return .Invalid }
-        index = u32(id)
+        external = id < 0
+        if external {
+            // The extra document slot belongs to the mounted editor, never
+            // the release catalog. Only the host can resolve a project path.
+            index = room_count
+            rooms[index] = requested
+            room_count += 1
+        } else {
+            index = u32(id)
+        }
     }
     // Only a missing mount means play the packaged room. If the host
     // refuses an oversized document, never silently open a different one.
     if _,err:=fe.file_size(h,"mnt/author"); err==.None {
-        if fe.select_document(h,string(room_name(index)))==.None { named=true }
-    }
+        if result := fe.select_document(h,string(room_name(index))); result == .None {
+            named = true
+        } else if external { return result }
+    } else if external { return .Not_Found }
     _, mount_err := fe.file_size(h,"mnt/preview")
-    if mount_err == .Overflow { return mount_err }
+    if mount_err == .Overflow || (external && mount_err != .None) { return mount_err }
     if mount_err == .None {
         if !named {
             index = room_count
@@ -110,7 +128,7 @@ start :: proc(h: fe.Host, callbacks: Hooks) -> fe.Error {
     if n <= 0 { n = i32(copy(options[:],"{}")) }
     if !launch_options(options[:n]) { return .Invalid }
     if !start_room(h,index) { return .Not_Found }
-    next_room = -1
+    next_room, pending_document = -1, {}
     _, patch_error := fe.file_size(h,"mnt/patch")
     watch_assets = patch_error == .None
     if !console_init(h) { return .Invalid }

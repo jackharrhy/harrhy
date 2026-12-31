@@ -3,6 +3,7 @@ package lighting
 import "core:math"
 import "../../core/kv3"
 import "../irradiance"
+import "../source"
 
 CONTACT_RADIUS :: irradiance.CONTACT_RADIUS
 packet :: irradiance.packet
@@ -75,24 +76,36 @@ Sampling :: [6]int
 
 estimate :: proc(d: kv3.Document) -> Sampling {
 	cost: Sampling
-	switch kv3.text(d,0,"kind") {
+	kind := kv3.text(d,0,"kind")
+	if kv3.text(d,0,"csg")=="sub" { return {} }
+	lo,hi,ok := bounds(d)
+	minimum := 0
+	switch kind {
 	case "convex":
-		i := kv3.get(d,0,"verts")
-		if i >= 0 && d[i].kind == .Array {
-			cost = max(0,2*d[i].count-4)*(3*36+12+48)
+		// These faces are sampled on the same grid as boxes. Counting
+		// just three vertices per triangle grossly undersizes long walls.
+		a := kv3.get(d,0,"verts")
+		if a<0 || d[a].kind!=.Array { return {} }
+		ok = false
+		for i:=a+1;i<d[a].next;i=d[i].next {
+			p,valid:=source.point(d,i)
+			if !valid {continue}
+			if !ok {lo,hi,ok=p,p,true}
+			for v,k in p {lo[k],hi[k]=min(lo[k],v),max(hi[k],v)}
 		}
+		minimum=max(0,2*d[a].count-4)*(3*36+12+48)
 	case "box":
-		if kv3.text(d,0,"csg") == "sub" { return {} }
-		lo, hi, ok := bounds(d)
-		if !ok { return {} }
-		for step,i in STEPS {
-			n: [3]int
-			for size,k in hi-lo { n[k] = irradiance.segments(size,step) }
-			for x,k in n {
-				y := n[(k+1)%3]
-				cost[i] += 2*((x+1)*(y+1)*36+x*y*24+2*48)
-			}
+	case: return {}
+	}
+	if !ok { return {} }
+	for step,i in STEPS {
+		n: [3]int
+		for size,k in hi-lo { n[k] = irradiance.segments(size,step) }
+		for x,k in n {
+			y := n[(k+1)%3]
+			cost[i] += 2*((x+1)*(y+1)*36+x*y*24+2*48)
 		}
+		cost[i]=max(cost[i],minimum)
 	}
 	return cost
 }

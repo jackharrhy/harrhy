@@ -158,6 +158,8 @@ object_actions :: proc(obj: ^kv.Value) {
     case "spawn":
         wheel_add("role", "role", "field")
         wheel_add("yaw", "yaw", "field")
+    case "model":
+        wheel_add("mat", "material", "field")
     case "terrain":
         wheel_add("t_raise", "raise", "tool")
         wheel_add("t_lower", "lower", "tool")

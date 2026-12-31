@@ -95,8 +95,8 @@ sheets :: proc(b: ^Build, p: ^Project, only := -1, previews: []byte = nil, compr
 	for coats,i in p.coatings {
 		if i!=len(p.images) { continue }
 		for coat,j in coats {
-			if coat.maps=={} && coat.recipe!=0 {
-				fmt.sbprintf(&b.profile,"    if sheet==%d && slot==%d do return %d\n",i+1,j,min(coat.recipe,2))
+			if channel := material.feed(coat); channel != 0 {
+				fmt.sbprintf(&b.profile,"    if sheet==%d && slot==%d do return %d\n",i+1,j,channel)
 			}
 		}
 	}

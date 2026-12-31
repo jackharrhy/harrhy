@@ -251,3 +251,11 @@ Each ticket is single-use. Never copy a private key, server secret or
 account cookie to a visitor. Use a signed-in browser for editing and
 lease renewal. The server's printed `/session` files are separate
 operator invitations and should stay with the operator.
+
+## Local survey maps
+
+[Atlas](../../computer/tools/atlas/README.md) creates editable project maps.
+From the Computer directory open a map with
+`target/world/native/player play --map /path/to/project/data/maps/NAME/map.fmap`.
+The project must use the player's World material library. Use `map NAME` in
+the editor console to change maps within that project after saving.

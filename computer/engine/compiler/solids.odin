@@ -3,6 +3,7 @@ package compiler
 import "core:mem"
 import "core:slice"
 import "core:strings"
+import "../../core/kv3"
 import "../irradiance"
 import "../solid"
 import "../source"
@@ -109,7 +110,14 @@ fixed_surface :: proc(b: ^Build,i: int,prev: ^Page(Surface)) -> ^Page(Surface) {
 	r := Resolver{library=b.library}
 	light := b.exposure.scene
 	if len(v.cuts) == 0 && len(prior.jobs)==0 { light.all = true }
-	data := world.surface(b.resources[i].doc,v.cells,{&r,resolve},&light,prior,b.input.dispatch,b.next.enclosed)
+	d := b.resources[i].doc
+	// An outdoor cut or edge-aware stock needs a chart for the affected
+	// hull. Leave the surrounding survey on the usual outdoor path.
+	chart := b.next.enclosed
+	if !chart && kv3.text(d,0,"kind") == "convex" {
+		chart = len(v.cuts) > 0 || b.library[kv3.text(d,0,"mat")].needs_edges
+	}
+	data := world.surface(d,v.cells,{&r,resolve},&light,prior,b.input.dispatch,chart)
 	return save_surface(b,data,r.missing[:],b.input.preview && len(v.cuts) == 0 && len(light.on) == 0)
 }
 

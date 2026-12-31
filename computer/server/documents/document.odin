@@ -44,8 +44,9 @@ release_picture :: proc(ws:^Workspace,heap:mem.Allocator) {
     ws.picture_borrowed=false
 }
 
-open_workspace :: proc(s:^w.Session,exe:string,headless:bool,viewer:^game.Client=nil) {
-    root:=os.get_env("COMPUTER_PROJECT_DIR",context.allocator)
+open_workspace :: proc(s:^w.Session,exe:string,headless:bool,viewer:^game.Client=nil,project: string="") {
+    root:=project
+    if root=="" { root=os.get_env("COMPUTER_PROJECT_DIR",context.allocator) }
     if root=="" && headless { return }
     if root=="" {
         path:=fmt.tprintf("%s/../Resources/author-root",exe)
@@ -139,6 +140,8 @@ document_service :: proc(s:^w.Session,op:u32,req,out:[]byte)->i32 {
     ack:=len(req)
     switch op {
     case 9:
+        // A joined client and its authority have a single document lease.
+        if (ws.viewer!=nil || ws.pinned!=nil) && ws.name!="" && ws.name!=string(req) { return -1 }
         if len(req)==0 || len(req)>31 { return -1 }
         for c in req {
             if !(c>='a' && c<='z'||c>='A' && c<='Z'||c>='0' && c<='9'||c=='_'||c=='-') { return -1 }

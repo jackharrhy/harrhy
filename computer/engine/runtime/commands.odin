@@ -95,8 +95,18 @@ render_option :: proc(args: []cstring) -> bool {
     return true
 }
 
+pending_document: [32]byte
+
 switch_room :: proc(id: string, mode: cstring = "") -> bool {
-    return request_room(find_room(id),mode,"",false)
+    if index := find_room(id); index >= 0 && index < cfg.ROOM_COUNT {
+        pending_document = {}
+        return request_room(index,mode,"",false)
+    }
+    if preview == nil || len(id) == 0 || len(id) >= len(pending_document) || unsaved() { return false }
+    if !request_room(i32(room),mode,"",false) { return false }
+    pending_document = {}
+    copy(pending_document[:],id)
+    return true
 }
 
 lightmap_mode: u32

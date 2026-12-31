@@ -1,0 +1,13 @@
+// fbag format:cart version:1
+{
+ id = "atlas"
+ title = "Atlas"
+ category = "tools"
+ summary = "Choose a survey area. Export to Blender and World."
+ default_w = 960
+ default_h = 576
+ flags = "keys,contain"
+ host = { aspect = true }
+ uses = ["host.input","host.display","vector"]
+ sources = ["main.odin"]
+}

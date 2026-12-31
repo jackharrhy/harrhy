@@ -67,7 +67,10 @@ extend :: proc(q: ^Batch,v,i,r: []byte) {
 
 // Private keys for overflow from static props. Preserve the original
 // ownership bit on disk and keep a whole prop together on one page.
-PROP_PAGE :: STATIC + world.SLOTS
+// Charts put packed UVs where plain pages store colours. They must never
+// collide when both families overflow on the same material sheet.
+CHART_PAGE :: STATIC + world.SLOTS
+PROP_PAGE :: CHART_PAGE + world.SLOTS
 
 add_props :: proc(b: ^Build,src: props.Builder,projected := false,exhibit := false) {
 	// Exhibits merge several owners into one mesh. Keep first-use order
@@ -95,13 +98,30 @@ add_props :: proc(b: ^Build,src: props.Builder,projected := false,exhibit := fal
 }
 
 @(private)
-Partition :: struct { bytes,total,per,seen: int }
+Partition :: struct {
+	bytes,total,per,seen: int,
+	page, vertices, indices: int,
+}
+
+// Even when the editor retries without optional subdivisions, hardware mesh
+// pages still have to fit. Never break a section or its relight bindings.
+@(private)
+place_section :: proc(layout:^Partition, vertices,indices:int) -> int {
+	if layout.seen>0 && (layout.per>0 && layout.seen>=layout.per ||
+	   layout.vertices+vertices>world.VERTICES || layout.indices+indices>world.INDICES) {
+		layout.page+=1
+		layout.seen,layout.vertices,layout.indices=0,0,0
+	}
+	layout.seen+=1
+	layout.vertices+=vertices
+	layout.indices+=indices
+	return layout.page
+}
 
 // Group by brush count so edits cannot shift every following boundary.
 // The base page may contain actor geometry. Only overflow pages have
 // a single producer, and only those may skip concatenation entirely.
 partition :: proc(b: ^Build) {
-	if !b.subdivide { return }
 	parts := make(map[u32]Partition)
 	for p,i in b.fixed {
 		if p == nil || b.space.plan.items[i].shape.owner != 1 { continue }
@@ -115,7 +135,7 @@ partition :: proc(b: ^Build) {
 	size := max(1,b.input.limits.frame/16)
 	for _,&p in parts {
 		n := min((p.bytes+size-1)/size,p.total,world.SLOTS)
-		if n > 1 && p.total >= n*2 { p.per = (p.total+n-1)/n }
+		if b.subdivide && n > 1 && p.total >= n*2 { p.per = (p.total+n-1)/n }
 	}
 	table := make(map[Key][dynamic]^Page(Surface))
 	b.owners = make([][]u32,len(b.fixed))
@@ -124,9 +144,8 @@ partition :: proc(b: ^Build) {
 		for &q,j in p.value.geometry.sections {
 			if q.chart.x != 0 { continue }
 			layout := &parts[q.tile]
-			if layout.per == 0 { continue }
-			page := layout.seen/layout.per
-			layout.seen += 1
+			page := place_section(layout,len(q.vertices)/36,len(q.indices)/4)
+			if page>=world.SLOTS { b.fault="too many static geometry pages";return }
 			if page == 0 { continue }
 			if len(b.owners[i]) == 0 { b.owners[i] = make([]u32,len(p.value.geometry.sections)) }
 			id := u32(STATIC+page)
@@ -149,7 +168,7 @@ add_surface :: proc(b: ^Build,v: ^world.Surface,owner: u32) {
 		k := Key{s.tile,owner}
 		if len(b.owners) > 0 && len(b.owners[b.at]) > 0 && b.owners[b.at][j] != 0 { k.owner = b.owners[b.at][j] }
 		// Chart UVs and plain vertex colours need separate draws even on one tile.
-		if s.chart.x != 0 && k.owner == 1 { k.owner = STATIC }
+		if s.chart.x != 0 && k.owner == 1 { k.owner = CHART_PAGE }
 		q := batch(b,k)
 		if q.restored { q.retained_indices += len(s.indices)/4; continue }
 		q.raw.projected = s.tile != 0
@@ -157,7 +176,7 @@ add_surface :: proc(b: ^Build,v: ^world.Surface,owner: u32) {
 			extend(q,s.vertices,s.indices,s.relays)
 		} else {
 			placed := append_chart(q,&s,b.resources[b.at].doc)
-			for !placed && k.owner >= STATIC && k.owner+1 < STATIC+world.SLOTS {
+			for !placed && k.owner >= CHART_PAGE && k.owner+1 < PROP_PAGE {
 				k.owner += 1
 				q = batch(b,k)
 				q.raw.projected = s.tile != 0
@@ -202,7 +221,7 @@ record :: proc(b: ^Build,key: Key,slot: int) -> archive.Batch {
 	if q.restored { return b.old.meshes[key].value.input }
 	v := q.raw
 	v.texture,v.owner = key.texture,key.owner
-	if key.owner >= STATIC && key.owner < STATIC+world.SLOTS { v.owner = 1 }
+	if key.owner >= STATIC && key.owner < PROP_PAGE { v.owner = 1 }
 	else if key.owner >= PROP_PAGE && key.owner < SKY { v.owner = (key.owner-PROP_PAGE)%2 }
 	else if key.owner&0xc000_0000 == EDIT {
 		entry := &b.edits[key.owner-EDIT]

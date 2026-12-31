@@ -257,6 +257,14 @@ finish_key :: proc(key:u32, press:bool) -> bool {
     for it:=doc.list.items; it!=nil; it=it.next {
         choices:=kv.get(it.value,"finishes")
         if choices==nil || choices.items==nil { continue }
+        if kind_of(it.value)=="convex" {
+            distance:=length(hit.p-player_eye())
+            d,_,valid:=prism_hit(it.value,player_eye(),player_gaze(),distance+1)
+            if valid && abs(distance-d)<0.005 {
+                return open_palette(it.value,3,kv.text(kv.get(it.value,"mat")))
+            }
+            continue
+        }
         if kind_of(it.value)=="box" {
             obj:=it.value
             lo,hi:Vec

@@ -44,7 +44,6 @@ Preview :: struct {
     synced: bool,
     text: [2][cfg.RESPONSE_BYTES]u8,
     history: [cfg.RESPONSE_BYTES]u8,
-    pool: [cfg.TREE_BYTES+16]u8,
     contacts: [cfg.RESPONSE_BYTES/48]Face,
     contact_pages: [(cfg.RESPONSE_BYTES/48*4+CONTACT_GROUP-1)/CONTACT_GROUP]Span,
     palette: Palette_Storage,
@@ -68,9 +67,10 @@ mount_document :: proc(h: fe.Host, index, limit: u32) -> bool {
 }
 
 read_document :: proc(h: fe.Host, p: ^Preview) -> bool {
+    arena = {used=size_of(Preview)}
     doc = {
         source=p.text[0][:], draft=p.text[1][:],
-        history={bytes=p.history[:]}, pool=p.pool[:], work=packaged[:cfg.RESPONSE_BYTES],
+        history={bytes=p.history[:]}, work=packaged[:cfg.RESPONSE_BYTES],
     }
     n := read_chunks(h,"mnt/document",doc.source)
     if n == 0 { n = read_chunks(h,"mnt/source",doc.source) }
@@ -121,7 +121,7 @@ room_bank :: proc(index: u32, revising: bool) -> Room_Bank {
     if p != nil && !revising {
         // A map change ends the device and roster lifetimes. Retain only
         // the committed image of a leased document across a side trip.
-        arena = {used = size_of(Preview)}
+        arena = {used = doc.pool_end}
         if p.used > 0 {
             kept := cast([^]byte)room_memory(u32(p.used))
             if kept == nil { return {} }

@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
-import { stockApps } from "../build/native.ts";
+import { desktopApps } from "../build/native.ts";
 
 const root = resolve(process.argv[2], "Contents");
 const player = join(root, "MacOS/ComputerJack");
@@ -43,7 +43,7 @@ try {
     assert.doesNotMatch(log, /faults [1-9]/, route);
     return log;
   };
-  for (const id of [...stockApps(), "world", "stitch"]) {
+  for (const id of [...desktopApps(), "world", "stitch"]) {
     assert.ok(ids.includes(id), `Missing desktop program ${id}`);
     const log = launch("/tiles/" + id);
     assert.match(

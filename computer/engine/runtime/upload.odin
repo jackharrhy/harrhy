@@ -293,6 +293,19 @@ upload_frame :: proc(h: fe.Host, r: draw.Ring, v: ^Room_View, elapsed, staging: 
     }
     switching := next_room >= 0 && !busy()
     if switching {
+        if pending_document[0] != 0 {
+            name := line_text(pending_document[:])
+            if unsaved() || fe.select_document(h,name) != .None {
+                pending_document, next_room = {}, -1
+                console_log("Cannot open project map. Save pending changes and check the name.")
+                return .Upload_Only,.None
+            }
+            next_room = cfg.ROOM_COUNT
+            room_count = cfg.ROOM_COUNT+1
+            rooms[next_room], pending_document = pending_document, {}
+            preview.index, preview.used, preview.origin, preview.shown, preview.synced = u32(next_room),0,0,0,false
+            if !read_document(h,preview) { return .Upload_Only,.Invalid }
+        }
         if !follow_document(h,u32(next_room)) { return .Upload_Only,.Invalid }
         if state, err := stage_room(h,u32(next_room)); state != .Ready { return state,err }
         if !load_room(h,u32(next_room)) { return .Upload_Only,.Invalid }

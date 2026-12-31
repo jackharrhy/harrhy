@@ -165,7 +165,8 @@ publish_lights :: proc(r: draw.Ring, v: ^Room_View, eye: Vec, sky: [5]Light_Row)
     for row,i in sky { rows[i] = row }
     rows[5] = {eye.x,eye.y,eye.z,0}
     rows[6],rows[7],rows[8] = {},{},{}
-    rows[9],rows[10] = cfg.room_fog[room][0],cfg.room_fog[room][1]
+    fog := room_fog()
+    rows[9],rows[10] = fog[0],fog[1]
     if len(packet)>0 {
         scene := irradiance.view(packet)
         for c,i in scene.ambient { rows[6+i]=light_rgb(c) }

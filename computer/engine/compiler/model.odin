@@ -42,7 +42,7 @@ load_model_bytes :: proc(data: []byte, allocator := context.allocator) -> (model
 	magic, _ := le.get_u32(data[0:], .Little)
 	ver, _ := le.get_u32(data[4:], .Little)
 	cnt, _ := le.get_u32(data[8:], .Little)
-	if magic != FBMD_MAGIC || ver != FBMD_VERSION { return nil, false }
+	if magic != FBMD_MAGIC || ver != FBMD_VERSION || int(cnt) > (len(data)-12)/12 { return nil, false }
 
 	at := 12
 	subs := make([]Model_Submesh, int(cnt), allocator)
@@ -56,10 +56,11 @@ load_model_bytes :: proc(data: []byte, allocator := context.allocator) -> (model
 		vbytes := make([]byte, int(vlen), allocator)
 		copy(vbytes, data[at:at+int(vlen)]); at += int(vlen)
 		icnt, _ := le.get_u32(data[at:], .Little); at += 4
-		if at + int(icnt)*4 > len(data) { return nil, false }
+		if icnt%3 != 0 || at + int(icnt)*4 > len(data) { return nil, false }
 		idxs := make([]u32, int(icnt), allocator)
 		for j in 0..<int(icnt) {
 			idxs[j], _ = le.get_u32(data[at:], .Little); at += 4
+			if idxs[j] >= vlen/36 { return nil, false }
 		}
 		subs[i] = {vertices = vbytes, indices = idxs, material = mat}
 	}

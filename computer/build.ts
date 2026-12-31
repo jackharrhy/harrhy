@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { combinedDesktop, stockApps } from "./tools/build/native.ts";
+import { combinedDesktop, desktopApps } from "./tools/build/native.ts";
 
 const [job = "native", output = "target/world", project = "../games/world"] =
   process.argv.slice(2);
@@ -40,17 +40,16 @@ run(driver, "bake", "target/tools");
 run(driver, "sdk", "target/sdk");
 if (job !== "tools") {
   run(driver, "firmware", "hosts/web");
-  const apps = (
+  const apps =
     job === "desktop"
-      ? readFileSync("carts/catalog.txt", "utf8")
+      ? desktopApps()
       : execFileSync(driver, ["catalog", project], { encoding: "utf8" })
-  )
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean);
   const standardCount = apps.length;
   const sources = (
-    job === "native" && combinedDesktop ? stockApps() : apps
+    job === "native" && combinedDesktop ? desktopApps() : apps
   ).map((id) => "carts/" + id);
   node(
     "tools/build/dsp.mjs",
@@ -67,7 +66,8 @@ if (job !== "tools") {
       sources.push(...imported.map((id) => "target/rack/generated/" + id));
     }
   }
-  run(driver, "programs", "hosts/web", "stitch", ...apps);
+  if (job === "desktop") run(driver, "programs", "hosts/web", "--desktop");
+  else run(driver, "programs", "hosts/web", "stitch", ...apps);
   node("tools/build/fields.mjs");
   if (job === "desktop") {
     // Stage a complete catalog so removing the optional starter never

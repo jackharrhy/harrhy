@@ -62,6 +62,15 @@ pick_item :: proc(v: ^Editor_State, surfaces: bool) -> (pick: Pick) {
         origin := center + rotate_brush(studio.eye-center, rot, true)
         direction := rotate_brush(ray, rot, true)
         t := trace_bounds(lo-origin, hi-origin, direction, nearest)
+        if t<nearest && kind_of(obj)=="convex" {
+            hit,plane,valid:=prism_hit(obj,origin,direction,nearest)
+            if valid {
+                if hit>0.015 && hit<nearest {
+                    nearest,rotation,n,pick.id=hit,rot,plane,item_id(obj)
+                }
+                continue
+            }
+        }
         if !(t > 0.015 && t < nearest) { continue }
         nearest, rotation = t, rot
         pick.id = item_id(obj)
@@ -74,9 +83,11 @@ pick_item :: proc(v: ^Editor_State, surfaces: bool) -> (pick: Pick) {
         case: n = {0,0,direction.z > 0 ? -1 : 1}
         }
     }
+    dominant:=n
+    if abs(n.z)>abs(n.x) {dominant.x=0}
     switch {
-    case n.x < 0: pick.side = "-x"
-    case n.x > 0: pick.side = "+x"
+    case dominant.x < 0: pick.side = "-x"
+    case dominant.x > 0: pick.side = "+x"
     case n.y < 0: pick.side = "-y"
     case n.y > 0: pick.side = "+y"
     case n.z < 0: pick.side = "-z"
@@ -185,5 +196,48 @@ studio_frame :: proc(ticks: u32) {
                 studio.ghost, studio.blocked = p,!ok
             } else { studio.ghost = pick_item(&v, true).at }
         }
+    }
+}
+
+// An oblique wall's bounds can contain the camera several metres outside
+// the actual wall. Clip against paired perimeter planes for convex extrusions.
+// Unstructured vertex clouds retain the editor's existing bounds fallback.
+prism_hit :: proc(obj:^kv.Value, eye,ray:Vec, limit:f32) -> (distance:f32, axis:Vec, recognized:bool) {
+    list:=kv.get(obj,"verts")
+    if list==nil || list.count<6 || list.count%2!=0 {return}
+    first:=list.items
+    upper:=first
+    for _ in 0..<list.count/2 {upper=upper.next}
+    base,top:=kv.point(first.value),kv.point(upper.value)
+    low,high:=first,upper
+    near,far:=f32(0),limit
+    outward:Vec
+    for _ in 0..<list.count/2 {
+        a,u:=kv.point(low.value),kv.point(high.value)
+        if a.x!=u.x || a.z!=u.z || a.y!=base.y || u.y!=top.y || u.y<=a.y {return}
+        next:=low.next if low.next!=upper else first
+        after:=next.next if next.next!=upper else first
+        b:=kv.point(next.value)
+        edge:=b-a
+        // The bottom ring winds around +Y. Check orientation before
+        // trusting user-edited points as a convex extrusion.
+        n:=normal(Vec{-edge.z,0,edge.x})
+        if dot(n,kv.point(after.value)-a)>0.0001 {return}
+        prism_plane(eye,ray,a,n,&near,&far,&outward)
+        low,high=low.next,high.next
+    }
+    prism_plane(eye,ray,base,{0,-1,0},&near,&far,&outward)
+    prism_plane(eye,ray,top,{0,1,0},&near,&far,&outward)
+    return near if near<=far else limit,outward,true
+}
+
+prism_plane :: proc(eye,ray,p,n:Vec, near,far:^f32, axis:^Vec) {
+    origin,direction:=dot(n,p-eye),dot(n,ray)
+    if abs(direction)<0.000001 {
+        if origin<0 {far^= -1}
+    } else if direction<0 {
+        if t:=origin/direction; t>near^ {near^,axis^=t,n}
+    } else {
+        far^=min(far^,origin/direction)
     }
 }

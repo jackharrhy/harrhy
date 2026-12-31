@@ -1,6 +1,7 @@
 import { execFileSync as run } from "node:child_process";
 import {
   combinedDesktop,
+  desktopApps,
   manifest,
   stockApps,
 } from "../../../tools/build/native.ts";
@@ -115,7 +116,7 @@ if (!process.argv.includes("--link-only")) {
     const bundle = process.argv
       .find((s) => s.startsWith("--bundle="))
       ?.slice(9);
-    const sources = stockApps(combinedDesktop ? undefined : bundle).map(
+    const sources = (combinedDesktop ? desktopApps() : stockApps(bundle)).map(
       (id) => "carts/" + id,
     );
     manifest(resolve(dir, "registry"), sources);
