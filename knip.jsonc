@@ -12,6 +12,8 @@
     ".": {
       // Direct Node entry points and tools launched by the Odin build driver.
       "entry": [
+        "scripts/tooling/groma-odin/index.ts",
+        "scripts/tooling/groma-odin/snapshot/index.ts",
         "computer/build.ts",
         "computer/carts/atlas/native.ts",
         "computer/core/**/prepare.mjs",

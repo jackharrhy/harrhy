@@ -6,7 +6,6 @@ package simulation
 
 import cfg "direct:cart/config"
 
-import "core:math/linalg"
 import "core:mem"
 import "computer:draw"
 import "engine:archive"

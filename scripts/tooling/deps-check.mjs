@@ -451,6 +451,31 @@ function renderMermaid(adj, rawScope) {
   return lines.join("\n");
 }
 
+// The compiler-backed Groma test checks resolved calls. Catch type-only
+// dependencies in the normal preflight too, without requiring a staged game.
+function checkMapImports() {
+  const violations = [];
+  for (const name of ["runtime", "history", "mapdata"]) {
+    const dir = `computer/engine/${name}`;
+    for (const file of fs.readdirSync(path.join(ROOT, dir))) {
+      if (!file.endsWith(".odin")) continue;
+      const from = `${dir}/${file}`;
+      const source = fs.readFileSync(path.join(ROOT, from), "utf8");
+      const imports = /^\s*import\s+(?:\w+\s+)?"([^"]*[:/]kv3(?:\/[^"]*)?)"/gm;
+      for (const [, to] of source.matchAll(imports)) {
+        violations.push({
+          from,
+          to,
+          rule: "world-map-data",
+          detail:
+            "Decode authored KV3 in source or mapedit, pass typed records to gameplay",
+        });
+      }
+    }
+  }
+  return violations;
+}
+
 function main() {
   const args = process.argv.slice(2);
   const mermaidIdx = args.indexOf("--mermaid");
@@ -484,7 +509,7 @@ function main() {
 
   const nodes = [...adj.keys()].toSorted((a, b) => a.localeCompare(b));
   const cycles = findCycles(nodes, adj);
-  const violations = checkBoundaries(adj);
+  const violations = [...checkBoundaries(adj), ...checkMapImports()];
 
   if (asJson) {
     console.log(

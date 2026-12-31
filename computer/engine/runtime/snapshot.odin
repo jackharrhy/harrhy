@@ -4,17 +4,10 @@ package simulation
 
 import cfg "direct:cart/config"
 
-import kv "computer:kv3"
+import "engine:mapedit"
 import fe "computer:posix"
 
-Cut_Field :: struct {
-    begin, end: u32,
-    slot: int,
-    upper: bool,
-    p: [3]f64,
-}
-
-Cut_Table :: [2*CUT_SLOTS]Cut_Field
+Cut_Table :: [2*CUT_SLOTS]mapedit.Cut_Field
 Cut_Snapshot :: struct {
     room: u32,
     mounted: bool,
@@ -26,38 +19,9 @@ Cut_Snapshot :: struct {
 }
 snapshot: Cut_Snapshot
 
-// Copy the spans before reusing the parser arena. Retain original precision
-// and require exactly one min/max pair per cutter in the mounted room.
 index_snapshot :: proc(data: []u8, out: ^Cut_Table) -> (n: int, ok: bool) {
-    root := kv.parse(string(data), snapshot.pool[:])
-    brushes := kv.get(root, "brushes")
-    if brushes == nil || brushes.kind != .Array { return 0, false }
-    seen: [CUT_SLOTS]u8
-    for it := brushes.items; it != nil; it = it.next {
-        id := item_id(it.value)
-        for cut, i in cutters.items {
-            if cut.room != snapshot.room || cut.id != id { continue }
-            if seen[i] != 0 { return 0, false }
-            for f := it.value.fields; f != nil; f = f.next {
-                bit: u8
-                switch kv.view(f.key) {
-                case "min": bit = 1
-                case "max": bit = 2
-                case: continue
-                }
-                if seen[i] & bit != 0 || f.value.kind != .Vec3 ||
-                   f.begin >= f.end || f.end > u32(len(data)) { return 0, false }
-                seen[i] |= bit
-                p := f.value.vec
-                out[n] = {f.begin, f.end, i, bit == 2, {p.x, p.y, p.z}}
-                n += 1
-            }
-        }
-    }
-    for cut, i in cutters.items {
-        if cut.room == snapshot.room && seen[i] != 3 { return 0, false }
-    }
-    return n, n != 0
+    seen:[CUT_SLOTS]u8
+    return mapedit.index_snapshot(data,snapshot.pool[:],snapshot.room,cutters.items[:],seen[:],out[:])
 }
 
 read_snapshot :: proc(data: []u8, result: ^Cut_Positions) -> bool {
@@ -103,22 +67,13 @@ cut_mount :: proc(h: fe.Host, room: u32) -> bool {
 
 encode_snapshot :: proc() -> bool {
     s := &snapshot
-    out := kv.buffer(s.draft[:])
-    at: u32
-    for f in s.base[:s.fields] {
-        v := cutters.positions[f.slot]
-        if (v == Vec{}) { continue }
-        kv.append(&out, string(s.original[at:f.begin]))
-        kv.vector(&out, f.p.x+f64(v.x), f.p.y+f64(v.y), f.p.z+f64(v.z))
-        at = f.end
-    }
-    kv.append(&out, string(s.original[at:s.size]))
-    if out.overflow || !read_snapshot(s.draft[:out.used], &s.saving) { return false }
+    used:=mapedit.encode_snapshot(s.original[:s.size],s.draft[:],s.base[:s.fields],cutters.positions[:])
+    if used==0 || !read_snapshot(s.draft[:used], &s.saving) { return false }
     for cut, i in cutters.items {
         if cut.room != s.room { continue }
         for d in s.saving[i]-cutters.positions[i] { if abs(d) > 1e-7 { return false } }
     }
-    s.pending = int(out.used)
+    s.pending = int(used)
     return true
 }
 

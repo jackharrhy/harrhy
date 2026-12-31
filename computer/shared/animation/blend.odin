@@ -1,3 +1,4 @@
+// Combines sampled motion with linear blends and scalar spring smoothing.
 package animation
 
 // A topological schedule for linear blends. Leaves precede all operations
@@ -7,6 +8,8 @@ Blend :: struct($Node, $Control: typeid) {
     ratio: Control,
 }
 
+// first is the first non-leaf node. Each remaining node must have exactly
+// one operation, in order, whose inputs are already available.
 valid :: proc(ops: []Blend($Node,$Control), first: Node) -> bool {
     if int(first) + len(ops) != len(Node) {return false}
     for op,i in ops {

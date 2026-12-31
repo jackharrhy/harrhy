@@ -2,13 +2,13 @@ package simulation
 
 import "computer:draw"
 import fe "computer:posix"
-import kv "computer:kv3"
+import "engine:mapdata"
 
 // Bound once by the cart entry point. Each guest owns its own runtime.
 Hooks :: struct {
     modes: []cstring,
     zoom: f32,
-    options: proc(options: ^kv.Value) -> bool,
+    options: proc(options: mapdata.Options) -> bool,
     upload: proc(h: fe.Host, r: draw.Ring) -> bool,
     room: proc(fresh: bool) -> bool,
     reset: proc(portal: bool),

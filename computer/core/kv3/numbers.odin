@@ -1,6 +1,7 @@
 package kv3
 
 import "core:fmt"
+import "literal"
 import "core:math"
 import "core:strconv"
 
@@ -8,25 +9,8 @@ decimal :: #force_inline proc(c: byte) -> bool {
 	return '0' <= c && c <= '9'
 }
 
-digit :: proc(c: byte) -> int {
-	if decimal(c) { return int(c - '0') }
-	if 'a' <= c && c <= 'f' { return int(c - 'a')+10 }
-	if 'A' <= c && c <= 'F' { return int(c - 'A')+10 }
-	return 16
-}
-
-hex_color :: proc(s: string) -> (rgba: [4]f64, ok: bool) {
-	if (len(s) != 7 && len(s) != 9) || s[0] != '#' { return {}, false }
-	rgba[3] = 1
-	for i in 0..<len(s)/2 {
-		a, b := digit(s[2*i+1]), digit(s[2*i+2])
-		// The original reader accepted a leading plus on a two-byte hex pair.
-		if s[2*i+1] == '+' { a = 0 }
-		if a == 16 || b == 16 { return {}, false }
-		rgba[i] = f64(a*16 + b)/255.0
-	}
-	return rgba, true
-}
+digit :: literal.digit
+hex_color :: literal.hex_color
 
 radix :: proc(p: ^Reader, n: ^Node, start: int, negative: bool, base: i128) -> bool {
 	p.pos += 2

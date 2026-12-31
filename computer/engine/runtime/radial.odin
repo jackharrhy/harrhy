@@ -3,7 +3,6 @@ package simulation
 import cfg "direct:cart/config"
 
 import "core:math/linalg"
-import kv "computer:kv3"
 import "computer:draw"
 
 
@@ -16,10 +15,7 @@ engine_ui_bytes :: proc() -> u32 {
     return drawer.open ? CONSOLE_W*CONSOLE_H*4 : WHEEL_SIDE*WHEEL_SIDE*4
 }
 
-Choice :: struct {
-    id, label, kind, action: string,
-    color: u32,
-}
+Choice :: cfg.Radial_Choice
 
 Wheel :: struct {
     title: string,
@@ -29,7 +25,7 @@ Wheel :: struct {
     modes, items, side, page, pages, reticle: u32,
     hub, inner0, inner1, outer0, outer1: f32,
     press: [2]f32,
-    mode: [12]Choice,
+    mode: [len(cfg.radial_modes)]Choice,
     item: [20]Choice,
 }
 
@@ -294,7 +290,7 @@ paint_inspector :: proc(p: Panel, sheet: ^Inspector) {
         row := int(sheet.row)+i
         if row < 0 { continue }
         name: [48]u8
-        if inspect_row(u32(row), name[:]) == nil && i != 0 { continue }
+        if !inspect_row(u32(row), name[:]).present && i != 0 { continue }
         key := line_text(name[:])
         if len(key) == 0 { key = sheet.edit_key ? "+ property name" : line_text(sheet.name[:]) }
         center_label(p, 232, 216+27*i, key, i == 0 ? 0xffe6f4ff : 0xffaea99f)
@@ -420,35 +416,31 @@ draw_start :: proc(canvas: ^Guide_Canvas, feet: Vec, degrees: f32, color: u32) {
 paint_guides :: proc(canvas: ^Guide_Canvas, v: ^Editor_State) {
     green :: 0xffb8ff63
     amber :: 0xff6acfff
-    for it := doc.list.items; it != nil; it = it.next {
-        a, b: Vec
-        if !object_box(it.value, &a, &b) { continue }
-        selected := item_id(it.value) == doc.selected
+    for &brush in doc.index.brushes {
+        if !brush.box { continue }
+        a,b:=brush.lo,brush.hi
+        selected:=brush.id==doc.selected
         if selected {
             if studio.mode == .Move { a += studio.drag }
             if studio.mode == .Move || studio.mode == .Resize { b += studio.drag }
             draw_guide(canvas, .Box, a, b, 0xff5bdfff)
         }
-        if kind_of(it.value) == "spawn" && kv.text(kv.get(it.value,"role")) != "bag" {
+        if brush.kind == "spawn" && !brush.bag {
             p := (a+b)*0.5
-            if kv.get(it.value,"min") != nil { p.y = a.y < 0 && b.y >= 0 ? 0 : max(a.y,p.y-0.5) }
-            draw_start(canvas,p,spawn_degrees(it.value),selected ? amber : green)
+            if brush.bounded { p.y = a.y < 0 && b.y >= 0 ? 0 : max(a.y,p.y-0.5) }
+            draw_start(canvas,p,brush.yaw,selected ? amber : green)
         } else if !selected {
-            switch kind_of(it.value) {
+            switch brush.kind {
             case "light", "spawn", "device", "ent": draw_guide(canvas, .Cross, a+(b-a)*0.5, {}, 0xfface9a8)
             }
         }
     }
     if studio.tool == "color" && studio.scope == 2 { draw_guide(canvas, .Circle, studio.ghost, {}, green) }
     if studio.tool == "vertex" {
-        if points := control_points(item_value(doc.selected)); points != nil {
-            index := 0
-            for it := points.items; it != nil; it = it.next {
-                index += 1
-                a := kv.point(it.value, studio.eye)
-                if studio.mode == .Vertex && studio.vertex == index { a += studio.drag }
-                draw_guide(canvas, .Circle, a, {}, green)
-            }
+        for point,index in selected_points() {
+            a:=point
+            if studio.mode == .Vertex && studio.vertex == index+1 { a += studio.drag }
+            draw_guide(canvas, .Circle, a, {}, green)
         }
     } else {
         for point in studio.points[:studio.count] { draw_guide(canvas, .Cross, point, {}, green) }

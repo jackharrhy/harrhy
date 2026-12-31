@@ -35,6 +35,7 @@ Error :: struct {
 	message:   string,
 }
 
+// Returns the last matching direct child, or -1 for a missing key or invalid object.
 get :: proc(doc: Document, object: int, key: string) -> int {
 	if object < 0 || object >= len(doc) || doc[object].kind != .Object { return -1 }
 	found := -1
@@ -180,6 +181,8 @@ container :: proc(p: ^Reader, key: string, kind: Kind, parent_depth: int, implic
 		if depth > 64 { return fail(p, "nesting too deep") }
 	}
 	if _, err := append(&p.nodes, node); err != nil { return fail(p, "cannot allocate KV3 node") }
+	seen: map[string]bool
+	defer if seen!=nil { delete(seen) }
 	for {
 		if !skip(p, true) { return false }
 		if p.pos == len(p.src) {
@@ -193,6 +196,7 @@ container :: proc(p: ^Reader, key: string, kind: Kind, parent_depth: int, implic
 		}
 		name: string
 		if kind == .Object {
+			start := p.pos
 			if peek(p) == '"' {
 				if !quoted(p, &name) { return false }
 			} else if ident_start(peek(p)) {
@@ -200,6 +204,20 @@ container :: proc(p: ^Reader, key: string, kind: Kind, parent_depth: int, implic
 			} else {
 				return fail(p, "expected object key")
 			}
+			if node.count == 24 {
+				seen = make(map[string]bool,48)
+				for j := i+1; j < len(p.nodes); j = p.nodes[j].next { seen[p.nodes[j].key] = true }
+			}
+			duplicate := false
+			if seen!=nil {
+				duplicate = seen[name]
+				seen[name] = true
+			} else {
+				for j := i+1; j < len(p.nodes); j = p.nodes[j].next {
+					if p.nodes[j].key == name { duplicate=true; break }
+				}
+			}
+			if duplicate { return fail(p, fmt.aprintf("duplicate key '%s'", name), start) }
 			if !skip(p) { return false }
 			if peek(p) != '=' && peek(p) != ':' {
 				return fail(p, fmt.aprintf("expected '=' after key '%s'", name))

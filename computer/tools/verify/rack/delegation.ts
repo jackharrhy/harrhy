@@ -36,14 +36,19 @@ async function verify(drop: boolean) {
   if (drop) display.state[offset + 6] = 0;
   writeFileSync(profile, JSON.stringify(fixture));
   const socket = createSocket("udp4");
-  socket.bind(0, "127.0.0.1");
+  const host = process.env.LINK_HOST ?? "127.0.0.1";
+  socket.bind(0, host);
   await once(socket, "listening");
   const port = socket.address().port;
   socket.close();
-  const server = spawn(player, ["--offer", "displays", String(port)], {
-    env,
-    timeout: 60000,
-  });
+  const server = spawn(
+    player,
+    ["--offer", "displays", String(port), "--bind", host],
+    {
+      env,
+      timeout: 60000,
+    },
+  );
   const stopped = once(server, "exit");
   let log = "",
     dir = "";

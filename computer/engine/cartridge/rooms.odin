@@ -83,7 +83,7 @@ rooms :: proc(b: ^Build, p: ^Project) -> ([]byte,string) {
 		payload,issue := room_asset(room)
 		if issue != "" { return nil,issue }
 		asset(b,fmt.aprintf("%s.fbr",room.id),payload)
-		if len(room.document.brushes) > 0 {
+		if len(room.document.cuts) > 0 {
 			editable = max(editable,room.faces)
 			arena = max(arena,room.tree)
 			// A translated box replaces two vec3 tokens of up to 96 bytes.

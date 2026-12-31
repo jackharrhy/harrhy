@@ -6,7 +6,6 @@ import cfg "direct:cart/config"
 
 import "computer:draw"
 import "engine:archive"
-import fe "computer:posix"
 
 Instances :: struct { data: [^]u8, count: u32 }
 Mesh :: struct {

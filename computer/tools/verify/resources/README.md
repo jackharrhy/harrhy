@@ -153,76 +153,7 @@ Collect both JSON reports and run
 the directed routes and distinct frames and samples during the live interval.
 Remove temporary profiles and invitations after the run.
 
-### Workshop observations, 31 December 2026
-
-A headless Metal player and two Chromium clients (Newport Chrome and
-Windows Edge, both NVIDIA Pascal) joined the same private room. During the
-roughly 3.5 second measurement windows the browser probes recorded the
-following rates. The windows overlap but are timed independently. FPS
-counts delivered GPU uploads or submitted pictures, not monitor scanout.
-
-| Picture                  | Negotiated VP8     | Observed rate | Counter        |
-| ------------------------ | ------------------ | ------------: | -------------- |
-| Mac Prism to Newport     | 252 × 230 at 55 Hz |      38.2 fps | Newport upload |
-| Newport CRT to Windows   | 336 × 212 at 55 Hz |      13.9 fps | Windows upload |
-| Windows Composite to Mac | 336 × 214 at 57 Hz |      56.0 fps | Windows send   |
-
-The reverse audio routes reached about 50 blocks/s. No sender drops were
-reported during this final sample. The probes do not detect every ring
-starvation or physical playback underrun. Windows sent 1.26 Mbit/s of
-VP8 payload versus 24.49 Mbit/s in an earlier lossless run at 336 × 215
-and 38.6 fps. This compares the same project with slightly different
-cadences and negotiated dimensions. It excludes QUIC overhead and PCM.
-Newport publication remains the slow leg. This exercise tests live
-surfaces, not replication of portable cart commands.
-
-### Browser video study, 31 December 2026
-
-All three clients used the same Workshop bundle in one private World per trial.
-Mac Chrome 159 used Metal, Newport Chrome 159 ran in Xvfb on Vulkan and
-Windows Edge 159 used DX12. Mac sent Prism at 252 × 230, Newport sent
-CRT at 336 × 212 and Windows sent Composite at 336 × 214. The table shows
-outbound VP8 packets per second in separate 5.5 s intervals. No stream
-received a fixed 60 Hz promise. The old estimator negotiated just 36 Hz
-for the two Mac links. The new median estimator measured 56–60 Hz.
-These are short comparative runs. The GPU queue, compositor and other
-processes can affect them. The probes do extra hashing for CPU uploads.
-
-| Trial                                            |  Mac | Newport | Windows | Newport mean RAF to encoded output |
-| ------------------------------------------------ | ---: | ------: | ------: | ---------------------------------: |
-| Original                                         | 30.0 |    13.4 |    28.1 |                     uninstrumented |
-| Corrected pacing, CPU on both ends               | 53.6 |    14.0 |    55.7 |                            64.6 ms |
-| External upload only                             | 52.2 |    14.4 |    56.2 |                            61.8 ms |
-| Canvas capture only                              | 56.9 |    20.2 |    55.0 |                            78.6 ms |
-| Canvas capture and external upload               | 52.7 |    14.5 |    56.3 |                           108.1 ms |
-| Overlapping padded readbacks and external upload | 58.0 |    27.4 |    55.8 |                            71.6 ms |
-| Automatic selection                              | 59.4 |    28.2 |    56.3 |                            68.3 ms |
-
-The corrected CPU run on Newport saw 166 busy callbacks and zero
-credit-blocked callbacks. Its readback averaged 51.5 ms. Canvas capture
-returned in 0.28 ms but output took longer. WebCodecs can do additional
-work internally. These probes cannot establish driver zero-copy or tell
-which hardware encoder ran. Pipelining spends more of the existing credit
-on overlapping GPU work. It can improve throughput while individual frames
-still take a long time.
-
-In the automatic trial the Mac and Windows stayed on canvas and Newport
-switched to staging. Windows received 28.7 fps from Newport. No sender
-or tap drops were recorded. Skipped capture opportunities count separately.
-
-A final interoperability run kept the Mac on the native player while
-Newport and Windows used the browser. Newport received native Prism at
-50.5 fps and Windows received Newport CRT at 28.7 fps. Windows sent
-Composite to the Mac at 56.1 fps. All three used VP8 for this check.
-
-The default browser sender tries canvas capture first and samples age
-over a second. If the mean exceeds a full window of credits it switches
-that grant to concurrent mapped buffers with native stride and format.
-Later grants probe afresh. The receiver tries external image copies first.
-The wire codec stays VP8. A deadline accumulator on both native and browser
-preserves phase across late frames and skips missed capture opportunities.
-
-#### Shader replay and prepared video
+### Shader replay and prepared video
 
 The browser study offers an additional format when the local operator
 opts in with `window.__fbStitchDebug.shareSignal(true)`. The operator still
@@ -235,19 +166,6 @@ in private render targets. A missing or different shader causes video
 renegotiation. The experiment covers Prism and Prism feeding CRT. It
 renders at the negotiated resolution and can differ from scaling the
 sender's finished frame. Native viewers continue to negotiate video.
-
-| State route                   | Sent/s | Replayed/s | Distinct received updates | Outbound payload |
-| ----------------------------- | -----: | ---------: | ------------------------: | ---------------: |
-| Mac Prism → Newport           |   54.5 |       54.9 |                       302 |       134 kbit/s |
-| Newport Prism + CRT → Windows |   42.0 |       39.2 |                       216 |       121 kbit/s |
-| Windows Prism → Mac           |   56.2 |       56.2 |                       309 |       139 kbit/s |
-
-Windows changed its source to Prism for this run. The digest probe sees
-each replay's row and constants when the GPU texture is written. External
-VP8 uploads are counted using decoded timestamps. Counters measure work
-submitted, with no physical display or audio hardware timing. Payload
-rates exclude framing, transport and audio. The reverse audio streams
-delivered about 50 blocks/s in each direction.
 
 To repeat, stage `peer.mjs` and `playwright-core/` beside the player too.
 Add `--browser` after the address in the World command, set `VIDEO_MODE`
@@ -354,32 +272,6 @@ and back, and checks source identity, picture delivery, the two tracks'
 timestamps and each PCM block's tone against its position. The original
 `movie` study still exercises separate live mixer audio with a video file.
 
-### Movie and live audio checks, 31 December 2026
-
-The mixed Workshop test used native Mac, Newport Chrome and Windows Edge.
-A 75 s synthetic 320×180 clip changed between approximately 29.97 and
-14.985 frames/s. It occupied 6,317,321 bytes including the index. Opus
-averaged 122.6 kbit/s including priming versus 1,536 for stereo S16LE.
-During the native publisher run Newport decoded 295 local pictures and
-628 decoded audio blocks with 26 clock updates per track and zero media payload
-bytes. Windows received 723,434 video and 180,734 audio payload bytes,
-decoding 262 pictures and 566 decoded audio blocks. Both began the two new
-soundtrack generations at 20,000 and 4,000 ms with zero gaps or wrong tones.
-The Mac reported zero desktop faults. The browser publisher run also
-exercised switching from streaming to a matched local file after joining.
-In the final browser run the three clients decoded 2,548 soundtrack blocks
-with no gaps within a generation. The first returned block after the backward
-seek was 4,020 ms on Newport and 4,000 ms on Mac and Windows. The sampled
-picture and soundtrack timestamps differed by 33–86 ms. Picture scheduling
-intentionally trails audio by 40 ms to prime the worklet.
-
-In a separate live run the three participants sent visuals around a ring
-and mixed sound in the reverse direction. All audio links negotiated Opus.
-Both browser receivers averaged 49.9 blocks/s with zero tap and sender
-drops. The native process reported zero drops. The tests used muted outputs.
-These are delivery measurements, separate from physical speaker sync.
-Use `node tools/verify/resources/compare.mjs DIRECTORY` on the JSON reports.
-
 ## Reproduce
 
 Run from `computer` after building a matching desktop and World release.
@@ -413,17 +305,3 @@ The benchmark alternates the original linear scan and indexed lookup over
 the same live fan-out graph, checks both results and reports medians over
 nine batches. First publication includes namespace creation. Lookup times
 are CPU nanoseconds per destination, independent of rendering and networking.
-
-### M5 Pro reference run
-
-Odin dev-2026-12-nightly 0cb00f8, arm64, speed build.
-
-| Connections | Scan per lookup | Indexed per lookup | First publication |
-| ----------: | --------------: | -----------------: | ----------------: |
-|          10 |         18.2 ns |             2.5 ns |           96.9 µs |
-|          64 |         32.3 ns |             3.0 ns |          223.8 µs |
-|         256 |         84.4 ns |             3.1 ns |        1,885.9 µs |
-
-First publication is a single observation per size. This deliberately
-isolates the per-frame lookup tradeoff. Building a large namespace still
-requires conflict checks and formatting the inspector index on edits.

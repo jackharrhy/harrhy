@@ -27,6 +27,7 @@
     "knip:check": "knip",
     "deps:check": "node scripts/tooling/deps-check.mjs",
     "deps:graph": "node scripts/tooling/deps-check.mjs --mermaid",
+    "deps:odin": "node scripts/tooling/groma-odin/report.ts",
     "ci:preflight": "pnpm run tooling:check && pnpm run deps:check && pnpm run knip:check",
     "tooling:prepare": "node scripts/tooling/ensure-worker-types.mjs && pnpm --filter @harrhy/worldview-renderer run build",
     "typecheck:tsrs": "pnpm run tooling:prepare && node scripts/tooling/tsrs-check.mjs",

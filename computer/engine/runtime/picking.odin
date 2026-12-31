@@ -2,9 +2,8 @@ package simulation
 
 import cfg "direct:cart/config"
 
-import kv "computer:kv3"
+import "engine:mapedit"
 import "core:math/linalg"
-import fe "computer:posix"
 
 studio_forward :: proc() -> Vec {
     flat := sine(studio.tilt+HALF_PI)
@@ -49,31 +48,27 @@ pick_item :: proc(v: ^Editor_State, surfaces: bool) -> (pick: Pick) {
     ray := mouse_ray(v)
     nearest := f32(1800)
     n, rotation: Vec
-    for it := doc.list.items; it != nil; it = it.next {
-        obj := it.value
-        if surfaces {
-            kind := kind_of(obj)
-            if kind == "light" || kind == "spawn" || kv.text(kv.get(obj, "csg")) == "sub" { continue }
-        }
-        lo, hi: Vec
-        if !object_box(obj, &lo, &hi) { continue }
+    for &obj in doc.index.brushes {
+        if surfaces && (obj.kind=="light" || obj.kind=="spawn" || obj.subtract) { continue }
+        if !obj.box { continue }
+        lo,hi:=obj.lo,obj.hi
         center := lo+(hi-lo)*0.5
-        rot := rotation_of(obj)
+        rot := obj.rot
         origin := center + rotate_brush(studio.eye-center, rot, true)
         direction := rotate_brush(ray, rot, true)
         t := trace_bounds(lo-origin, hi-origin, direction, nearest)
-        if t<nearest && kind_of(obj)=="convex" {
-            hit,plane,valid:=prism_hit(obj,origin,direction,nearest)
+        if t<nearest && obj.kind=="convex" {
+            hit,plane,valid:=prism_hit(obj.points,origin,direction,nearest)
             if valid {
                 if hit>0.015 && hit<nearest {
-                    nearest,rotation,n,pick.id=hit,rot,plane,item_id(obj)
+                    nearest,rotation,n,pick.id=hit,rot,plane,obj.id
                 }
                 continue
             }
         }
         if !(t > 0.015 && t < nearest) { continue }
         nearest, rotation = t, rot
-        pick.id = item_id(obj)
+        pick.id = obj.id
         p := origin+direction*t
         switch {
         case abs(p.x-lo.x) < 0.002: n = {-1,0,0}
@@ -98,24 +93,20 @@ pick_item :: proc(v: ^Editor_State, surfaces: bool) -> (pick: Pick) {
     return
 }
 
-control_points :: proc(obj: ^kv.Value) -> ^kv.Value {
-    if points := kv.get(obj, "pts"); points != nil { return points }
-    return kv.get(obj, "verts")
+selected_points :: proc() -> []Vec {
+    b := mapedit.find(doc.index,doc.selected)
+    return b.points if b!=nil else nil
 }
 
-// Keep a one-based index across ticks. A KV3 item pointer expires on reparse.
 point_pick :: proc(v: ^Editor_State) -> int {
-    points := control_points(item_value(doc.selected))
-    if points == nil || points.kind != .Array { return 0 }
     ray := mouse_ray(v)
-    best, index, distance := 0, 0, f32(1)
-    for i := points.items; i != nil; i = i.next {
-        index += 1
-        delta := kv.point(i.value, studio.eye)-studio.eye
+    best,distance:=0,f32(1)
+    for p,index in selected_points() {
+        delta:=p-studio.eye
         t := dot(delta, ray)
         if t <= 0.01 { continue }
         d := length(delta-ray*t)/t
-        if d < distance { best, distance = index, d }
+        if d < distance { best, distance = index+1, d }
     }
     return best
 }
@@ -138,15 +129,15 @@ terrain_point :: proc(v: ^Editor_State) -> (best: ^Height_Field, point: Vec) {
 }
 
 paint_target :: proc(pick: Pick) -> (local, world: Vec, ok: bool) {
-    obj := item_value(pick.id)
-    lo, hi: Vec
-    if obj == nil || !object_box(obj, &lo, &hi) { return {}, studio.eye, false }
+    obj:=mapedit.find(doc.index,pick.id)
+    if obj==nil || !obj.box { return {},studio.eye,false }
+    lo,hi:=obj.lo,obj.hi
     size := hi-lo
     if min(size.x, size.y, size.z) <= 0 { return {}, studio.eye, false }
     scene := live_scene()
-    rot := rotation_of(obj)
+    rot := obj.rot
     surface := pick.surface
-    paint_anchor(&local, &scene, &surface, &lo, &hi, &rot, kind_of(obj) == "box")
+    paint_anchor(&local, &scene, &surface, &lo, &hi, &rot, obj.kind == "box")
     delta := (local-Vec{0.5,0.5,0.5})*size
     return local, lo+size*0.5+rotate_brush(delta, rot, false), true
 }
@@ -202,29 +193,23 @@ studio_frame :: proc(ticks: u32) {
 // An oblique wall's bounds can contain the camera several metres outside
 // the actual wall. Clip against paired perimeter planes for convex extrusions.
 // Unstructured vertex clouds retain the editor's existing bounds fallback.
-prism_hit :: proc(obj:^kv.Value, eye,ray:Vec, limit:f32) -> (distance:f32, axis:Vec, recognized:bool) {
-    list:=kv.get(obj,"verts")
-    if list==nil || list.count<6 || list.count%2!=0 {return}
-    first:=list.items
-    upper:=first
-    for _ in 0..<list.count/2 {upper=upper.next}
-    base,top:=kv.point(first.value),kv.point(upper.value)
-    low,high:=first,upper
+prism_hit :: proc(points:[]Vec, eye,ray:Vec, limit:f32) -> (distance:f32, axis:Vec, recognized:bool) {
+    if len(points)<6 || len(points)%2!=0 {return}
+    half:=len(points)/2
+    base,top:=points[0],points[half]
     near,far:=f32(0),limit
     outward:Vec
-    for _ in 0..<list.count/2 {
-        a,u:=kv.point(low.value),kv.point(high.value)
+    for i in 0..<half {
+        a,u:=points[i],points[i+half]
         if a.x!=u.x || a.z!=u.z || a.y!=base.y || u.y!=top.y || u.y<=a.y {return}
-        next:=low.next if low.next!=upper else first
-        after:=next.next if next.next!=upper else first
-        b:=kv.point(next.value)
+        b:=points[(i+1)%half]
+        after:=points[(i+2)%half]
         edge:=b-a
         // The bottom ring winds around +Y. Check orientation before
         // trusting user-edited points as a convex extrusion.
         n:=normal(Vec{-edge.z,0,edge.x})
-        if dot(n,kv.point(after.value)-a)>0.0001 {return}
+        if dot(n,after-a)>0.0001 {return}
         prism_plane(eye,ray,a,n,&near,&far,&outward)
-        low,high=low.next,high.next
     }
     prism_plane(eye,ray,base,{0,-1,0},&near,&far,&outward)
     prism_plane(eye,ray,top,{0,1,0},&near,&far,&outward)

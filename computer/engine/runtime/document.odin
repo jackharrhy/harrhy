@@ -5,8 +5,8 @@ package simulation
 import cfg "direct:cart/config"
 
 import "engine:history"
+import "engine:mapedit"
 
-import kv "computer:kv3"
 import "engine:archive"
 import "computer:vector/faceplate"
 import fe "computer:posix"
@@ -14,12 +14,10 @@ import fe "computer:posix"
 Operation :: enum { Idle, Edit, Undo, Redo, Shape, Drag, Cancel }
 Recall :: enum { None, Original, Saved }
 Document :: struct {
-    source, draft, pool, work: []u8,
-    snapshot_bytes, pool_end: u32,
-    size, used, tail, selected, target, highest: u32,
-    root, list: ^kv.Value,
+    using text: mapedit.Source,
+    snapshot_bytes, pool_end, used, target: u32,
     history: history.History,
-    edit: Brush_Edit,
+    edit: mapedit.Brush_Edit,
     first, stop, end: int,
     pending: Operation,
     recall: Recall,
@@ -40,13 +38,11 @@ parse_document :: proc(data: []u8) -> bool {
     // A mounted map can be much larger than any room in the game pack.
     // Only retry a parser allocation failure. Existing room allocations stay
     // live until an edit is accepted, including when the new tree grows.
-    root: ^kv.Value
     mark := arena.used
     for {
         if len(doc.pool)>0 {
-            overflow: bool
-            root = kv.parse(string(data),doc.pool,&overflow)
-            if !overflow { break }
+            ok,overflow := mapedit.mount(&doc.text,data)
+            if !overflow { return ok }
         }
         size := max(u64(len(data)),2*u64(len(doc.pool)),65536)
         if size>u64(max(u32)) { return false }
@@ -55,112 +51,17 @@ parse_document :: proc(data: []u8) -> bool {
         if mem==nil { return false }
         doc.pool,doc.pool_end = mem[:int(size)],arena.used
     }
-    f := kv.field(root, "brushes")
-    if f == nil || f.value.kind != .Array || f.end == 0 ||
-       int(f.end) > len(data) || data[f.end-1] != ']' { return false }
-    highest: u32
-    for it := f.value.items; it != nil; it = it.next {
-        if it.value.kind != .Object || it.begin >= it.end || it.end >= f.end { return false }
-        highest = max(highest, item_id(it.value))
-    }
-    doc.root, doc.list, doc.tail, doc.highest = root, f.value, f.end-1, highest
-    return true
-}
-
-// Only replace complete numeric vector tokens inside one brush. Keys and
-// strings belong to the parser arena. No pointer into scratch may survive.
-Vector_Edit :: struct {
-    field: ^kv.Field,
-    begin, end: u32,
-    value: [4]f64,
-}
-Brush_Edit :: struct {
-    item: ^kv.Item,
-    vectors: [2]Vector_Edit,
-    count: int,
-}
-
-brush_edit :: proc(next: []u8, first, stop: int) -> Brush_Edit {
-    if doc.list == nil { return {} }
-    for it := doc.list.items; it != nil; it = it.next {
-        if int(it.end) <= first { continue }
-        end := int(it.end)+len(next)-int(doc.size)
-        if first <= int(it.begin) || stop >= int(it.end) || end <= int(it.begin) { return {} }
-        obj := kv.parse(string(next[it.begin:end]), scratch())
-        if obj == nil || obj.kind != .Object { return {} }
-        edit := Brush_Edit{item=it}
-        a, b := it.begin, it.begin
-        old := it.value.fields
-        for f := obj.fields; f != nil; f = f.next {
-            if old == nil || kv.view(old.key) != kv.view(f.key) { return {} }
-            begin, finish := it.begin+f.begin, it.begin+f.end
-            if old.value.kind == .Vec3 && f.value.kind == .Vec3 &&
-               string(doc.source[old.begin:old.end]) != string(next[begin:finish]) {
-                if edit.count == len(edit.vectors) ||
-                   string(doc.source[a:old.begin]) != string(next[b:begin]) { return {} }
-                edit.vectors[edit.count] = {old,begin,finish,f.value.vec}
-                edit.count += 1
-                a, b = old.end, finish
-            }
-            old = old.next
-        }
-        if old != nil || edit.count == 0 || string(doc.source[a:it.end]) != string(next[b:end]) { return {} }
-        return edit
-    }
-    return {}
-}
-
-// Keep the byte ranges of nested fields valid when a coordinate gains a digit.
-shift_children :: proc(v: ^kv.Value, delta: int) {
-    if delta == 0 { return }
-    for f := v.fields; f != nil; f = f.next {
-        f.begin, f.end = u32(int(f.begin)+delta), u32(int(f.end)+delta)
-        shift_children(f.value,delta)
-    }
-    for it := v.items; it != nil; it = it.next {
-        it.begin, it.end = u32(int(it.begin)+delta), u32(int(it.end)+delta)
-        shift_children(it.value,delta)
-    }
-}
-
-install_brush :: proc(edit: ^Brush_Edit) {
-    it := edit.item
-    delta, i := 0, 0
-    for f := it.value.fields; f != nil; f = f.next {
-        if i < edit.count && f == edit.vectors[i].field {
-            change := edit.vectors[i]
-            delta = int(change.end)-int(f.end)
-            f.begin, f.end, f.value.vec = change.begin, change.end, change.value
-            i += 1
-        } else if delta != 0 {
-            f.begin, f.end = u32(int(f.begin)+delta), u32(int(f.end)+delta)
-            shift_children(f.value,delta)
-        }
-    }
-    if delta == 0 { return }
-    it.end = u32(int(it.end)+delta)
-    for after := it.next; after != nil; after = after.next {
-        after.begin, after.end = u32(int(after.begin)+delta), u32(int(after.end)+delta)
-        shift_children(after.value,delta)
-    }
-    list := kv.field(doc.root, "brushes")
-    list.end = u32(int(list.end)+delta)
-    doc.tail = list.end-1
-    for f := list.next; f != nil; f = f.next {
-        f.begin, f.end = u32(int(f.begin)+delta), u32(int(f.end)+delta)
-        shift_children(f.value,delta)
-    }
 }
 
 discard_draft :: proc() {
     if doc.edit.item == nil { parse_document(source()) }
 }
 
-stage :: proc(out: ^kv.Buffer, id: u32, op: Operation = .Edit, item: ^kv.Item = nil) -> bool {
-    if out.overflow || out.used == 0 { notice("Invalid edit. Kept previous map."); return false }
-    next := doc.draft[:out.used]
-    if item != nil {
-        a,b := int(item.begin), int(item.end)
+stage :: proc(change: mapedit.Candidate, op: Operation = .Edit) -> bool {
+    if change.used==0 { return false }
+    next := doc.draft[:change.used]
+    if change.end!=0 {
+        a,b := int(change.begin),int(change.end)
         start,stop,end := difference(source()[a:b],next[a:b+len(next)-int(doc.size)])
         doc.first, doc.stop, doc.end = a+start,a+stop,a+end
     } else if op == .Undo || op == .Redo {
@@ -171,23 +72,22 @@ stage :: proc(out: ^kv.Buffer, id: u32, op: Operation = .Edit, item: ^kv.Item = 
     } else {
         doc.first, doc.stop, doc.end = difference(source(),next)
     }
-    doc.edit = brush_edit(next,doc.first,doc.stop)
+    doc.edit = mapedit.brush_edit(&doc.text,next,doc.first,doc.stop)
     if doc.edit.item == nil && !parse_document(next) {
         discard_draft()
         notice("Invalid edit. Kept previous map.")
         return false
     }
-    doc.approved, doc.pending, doc.target = false, op, id
-    doc.used, doc.cursor = out.used, 0
+    doc.approved, doc.pending, doc.target = false, op, change.id
+    doc.used, doc.cursor = change.used, 0
     return true
 }
 
 doc_undo :: proc(redo: bool) -> bool {
     if busy() { return false }
-    out := kv.buffer(doc.draft)
-    id, ok := history.replay_change(&doc.history, source(), &out, redo)
+    id, count, ok := history.replay_change(&doc.history, source(), doc.draft, redo)
     if !ok { notice("End of edit history."); return true }
-    return stage(&out, id, redo ? .Redo : .Undo)
+    return stage({used=count,id=id}, redo ? .Redo : .Undo)
 }
 
 commit_document :: proc() {
@@ -204,7 +104,7 @@ commit_document :: proc() {
     case .Idle, .Shape, .Drag, .Cancel:
         return
     }
-    if doc.edit.item != nil { install_brush(&doc.edit) }
+    if doc.edit.item != nil { mapedit.install_brush(&doc.text,&doc.edit) }
     doc.edit = {}
     doc.selected, doc.size = doc.target, doc.used
     doc.source, doc.draft = doc.draft, doc.source
@@ -256,9 +156,7 @@ recall_document :: proc(h: fe.Host) -> bool {
     n := read_chunks(h, path, doc.draft)
     if n == 0 { n = read_chunks(h, "mnt/source", doc.draft) }
     if n <= 0 { notice("Cannot reopen map."); return false }
-    out := kv.buffer(doc.draft)
-    out.used = u32(n)
-    return stage(&out, doc.selected)
+    return stage({used=u32(n),id=doc.selected})
 }
 
 transfer_document :: proc(h: fe.Host) {
@@ -340,7 +238,7 @@ document_tick :: proc(h: fe.Host, editing: b32) -> b32 {
 
 // A room slot can change when the editor inserts a brush. Only authored
 // brush IDs and physical socket numbers cross the .fmap boundary.
-Route :: struct { source, tap, level, master: u32 }
+Route :: mapedit.Route
 
 route :: proc(actors: []Thing_Id, a: ^Actor, inlet: int) -> (r: Route) {
     src,tap := a.split_from,a.split_tap
@@ -367,91 +265,30 @@ patch_device :: proc(id: u32) -> ^Actor {
     return nil
 }
 
-write_patch :: proc(out: ^kv.Buffer,dst: ^Actor,r: Route,inlet: int) {
-    kv.append(out,"\n        { id = \"patch_")
-    kv.integer(out,dst.id)
-    kv.append(out,"_")
-    kv.integer(out,u32(inlet))
-    kv.append(out,"\" mode = \"patch\" from_brush = ")
-    kv.integer(out,r.source)
-    kv.append(out," tap = ")
-    kv.integer(out,r.tap)
-    kv.append(out," to_brush = ")
-    kv.integer(out,dst.id)
-    kv.append(out," inlet = ")
-    kv.integer(out,u32(inlet))
-    if inlet > 0 && dst.flags & archive.PANEL_SUM != 0 {
-        kv.append(out," level = ")
-        kv.integer(out,r.level)
-        kv.append(out," master = ")
-        kv.integer(out,r.master)
-    }
-    kv.append(out," }")
-}
-
-// Keep bench anchors fixed. The sleeve and the insert can travel separately.
 restore_racks :: proc(actors: []Thing_Id) {
-    if doc.list == nil { return }
-    for it := doc.list.items; it != nil; it = it.next {
-        placements := kv.get(it.value,"rack_offsets")
-        if placements == nil || placements.kind != .Array || placements.count != 2 { continue }
-        for ref in actors {
-            a := actor_at(ref)
-            if !rackable(a) || a.id != item_id(it.value) { continue }
-            a.bay = kv.point(placements.items.value)
-            a.offset = kv.point(placements.items.next.value)
-            break
-        }
+    for ref in actors {
+        a:=actor_at(ref)
+        if !rackable(a) { continue }
+        b:=mapedit.find(doc.index,a.id)
+        if b==nil || b.rack==nil { continue }
+        a.bay,a.offset=b.rack[0],b.rack[1]
     }
 }
 
-// Replace only the studio connections, preserving machine and lift wiring.
-// Freeze live routing for this save. Keep compiler source offsets unchanged.
+// Save the last committed location of a held assembly. Never persist drag previews.
 stage_patch :: proc() -> bool {
-    doc.snapshot_bytes = 0
-    f := kv.field(doc.root,"wires")
-    found := false
-    for ref in live_room.actors { if studio_device(actor_at(ref)) { found = true; break } }
-    if !found { return true }
-    data := source()
-    out := kv.buffer(doc.draft)
-    cursor: u32
-    // Keep a held assembly at its last committed location in the save.
-    for it := doc.list.items; it != nil; it = it.next {
-        if kind_of(it.value) != "device" { continue }
-        for ref in live_room.actors {
-            a := actor_at(ref)
-            if !studio_device(a) || a.id != item_id(it.value) { continue }
-            delta := a.offset
-            if a.lifting { delta -= hand.shift }
-            if rackable(a) {
-                bay := a.bay
-                if a.lifting_bay { bay -= hand.shift }
-                pose := kv.field(it.value,"rack_offsets")
-                if pose == nil && length(delta)<0.0001 && length(bay)<0.0001 { break }
-                start,end := it.end-1,it.end-1
-                if pose != nil { start,end = pose.begin,pose.end }
-                if start<cursor || end>doc.size || (f!=nil && end>f.begin) { return false }
-                kv.append(&out,string(data[cursor:start]))
-                if pose == nil { kv.append(&out," rack_offsets = ") }
-                kv.append(&out,"[")
-                kv.vector(&out,f64(bay.x),f64(bay.y),f64(bay.z))
-                kv.append(&out," ")
-                kv.vector(&out,f64(delta.x),f64(delta.y),f64(delta.z))
-                kv.append(&out,"]")
-                cursor = end
-                break
-            }
-            if length(delta) < 0.0001 { break }
-            field := kv.field(it.value,"pos")
-            if field == nil || field.begin < cursor || field.end > doc.size ||
-               (f != nil && field.end > f.begin) { return false }
-            kv.append(&out,string(data[cursor:field.begin]))
-            xyz := kv.point(field.value)+delta
-            kv.vector(&out,f64(xyz.x),f64(xyz.y),f64(xyz.z))
-            cursor = field.end
-            break
-        }
+    doc.snapshot_bytes=0
+    save:=mapedit.patch_begin(&doc.text)
+    for &b in doc.index.brushes {
+        if b.kind!="device" { continue }
+        a:=patch_device(b.id)
+        if a==nil { continue }
+        bay,delta:=a.bay,a.offset
+        if a.lifting { delta-=hand.shift }
+        if a.lifting_bay { bay-=hand.shift }
+        rack:=rackable(a)
+        if length(delta)<0.0001 && (!rack || (b.rack==nil && length(bay)<0.0001)) { continue }
+        if !mapedit.position(&doc.text,&save,&b,bay,delta,rack) { return false }
     }
     changed := false
     for ref in live_room.actors {
@@ -462,52 +299,26 @@ stage_patch :: proc() -> bool {
         }
         if changed { break }
     }
-    if !changed {
-        if cursor==0 { return true }
-        kv.append(&out,string(data[cursor:]))
-        if out.overflow { return false }
-        doc.snapshot_bytes = out.used
-        return true
-    }
-    last := doc.size
-    if f != nil {
-        if f.value.kind != .Array || f.end > doc.size || f.end == 0 || data[f.end-1] != ']' { return false }
-        last = f.end-1
-        for it := f.value.items; it != nil; it = it.next {
-            mode := kv.text(kv.get(it.value,"mode"))
-            if mode != "patch" && mode != "bus" { continue }
-            dst := patch_device(kv.unsigned(kv.get(it.value,"to_brush")))
-            if dst==nil || patch_device(kv.unsigned(kv.get(it.value,"from_brush")))==nil { continue }
-            inlet := 1 if mode=="bus" else int(kv.unsigned(kv.get(it.value,"inlet")))
-            if inlet<0 || inlet>input_count(dst) || route(live_room.actors,dst,inlet)==boards[dst.port].authored_patch[inlet] { continue }
-            start := it.begin
-            for start > cursor && data[start-1] <= ' ' { start -= 1 }
-            kv.append(&out,string(data[cursor:start]))
-            cursor = it.end
+    if changed {
+        for c in doc.index.connections {
+            dst:=patch_device(c.to)
+            if dst==nil || patch_device(c.from)==nil || c.inlet>u32(input_count(dst)) { continue }
+            if route(live_room.actors,dst,int(c.inlet))==boards[dst.port].authored_patch[c.inlet] { continue }
+            if !mapedit.disconnect(&doc.text,&save,c) { return false }
         }
-    } else {
-        for last > 0 && data[last-1] <= ' ' { last -= 1 }
-        if last == 0 || data[last-1] != '}' { return false }
-        last -= 1
-    }
-    trim := last
-    for trim > cursor && data[trim-1] <= ' ' { trim -= 1 }
-    kv.append(&out,string(data[cursor:trim]))
-    if f == nil { kv.append(&out,"\n    wires = [") }
-    for ref in live_room.actors {
-        a := actor_at(ref)
-        if !studio_device(a) { continue }
-        for inlet in 0..=input_count(a) {
-            current := route(live_room.actors,a,inlet)
-            if current.source!=0 && current!=boards[a.port].authored_patch[inlet] {
-                write_patch(&out,a,current,inlet)
+        if !mapedit.patch_list(&doc.text,&save) { return false }
+        for ref in live_room.actors {
+            a:=actor_at(ref)
+            if !studio_device(a) { continue }
+            for inlet in 0..=input_count(a) {
+                current:=route(live_room.actors,a,inlet)
+                if current.source!=0 && current!=boards[a.port].authored_patch[inlet] {
+                    mapedit.write_patch(&save,a.id,current,inlet,a.flags & archive.PANEL_SUM!=0)
+                }
             }
         }
     }
-    kv.append(&out,"\n    ")
-    if f == nil { kv.append(&out,"]\n") }
-    kv.append(&out,string(data[last:]))
-    if out.overflow { return false }
-    doc.snapshot_bytes = out.used
-    return true
+    ok:bool
+    doc.snapshot_bytes,ok=mapedit.patch_end(&doc.text,&save)
+    return ok
 }

@@ -24,6 +24,7 @@
 		}
 		FieldDef = {
 			fields = {
+				record = { type = "string" required = false }
 				type = { type = "string" required = true }
 				required = { type = "bool" required = false }
 				nullable = { type = "bool" required = false }

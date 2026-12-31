@@ -7,6 +7,7 @@ import "core:strings"
 import "../../core/kv3"
 import "../panel"
 import "../archive"
+import "../mapdata"
 import "../props"
 import "../mesh"
 import "../source"
@@ -141,16 +142,13 @@ connect :: proc(b: ^props.Builder, graph: []Endpoint, d: kv3.Document, pins: [][
 		request := kv3.text(d,i,"from_port")
 		switch kv3.text(d,i,"mode") {
 		case "patch":
-            inlet := source.number(d,"inlet",-1,i)
-            tap := source.number(d,"tap",0,i)
-            if archive.panel_flags(a.flags) & archive.STUDIO == 0 || z.kind != .Panel || archive.panel_flags(z.flags) & archive.STUDIO == 0 ||
-               inlet < 0 || inlet > (4 if z.flags & archive.PANEL_SUM != 0 else 1) || tap < 0 || tap > 4 ||
-               inlet != math.floor(inlet) || tap != math.floor(tap) { return nil,"invalid patch jack" }
-            level := source.number(d,"level",-1,i)
-            main := source.number(d,"master",-1,i)
-            if level < -1 || level > 127 || main < -1 || main > 127 ||
-               level != math.floor(level) || main != math.floor(main) { return nil,"invalid mixer level" }
-            pin = archive.PATCH_BUS + int(inlet)*8 + int(tap) + (int(level)+1)*64 + (int(main)+1)*16384
+			patch,err := mapdata.read_patch(source.Record{d,i},source.field)
+			if err!="" { return nil,fmt.aprintf("wire %s: %s",name,err) }
+			if archive.panel_flags(a.flags) & archive.STUDIO == 0 || z.kind != .Panel ||
+			   archive.panel_flags(z.flags) & archive.STUDIO == 0 ||
+			   (patch.inlet>1 && z.flags & archive.PANEL_SUM==0) { return nil,"invalid patch jack" }
+			pin = archive.PATCH_BUS + int(patch.inlet)*8 + int(patch.tap) +
+			      (int(patch.level)+1)*64 + (int(patch.master)+1)*16384
 		case "gpio":
 			if valid && src < len(pins) {
 				for label,k in pins[src] { if label == request { pin = k; break } }
@@ -182,8 +180,8 @@ connect :: proc(b: ^props.Builder, graph: []Endpoint, d: kv3.Document, pins: [][
 		for c in transmute([]byte)name { ok &&= panel.alphanumeric(c) || c == '_' || c == '-' }
 		if !ok { return nil,fmt.aprintf("invalid room name %q",name) }
 		start := len(out)
-		owner := 0x8000_0000 | u32(start/44)
-		resize(&out,start+44)
+		owner := 0x8000_0000 | u32(start/archive.WIRE_BYTES)
+		resize(&out,start+archive.WIRE_BYTES)
 		for n,k in ([3]int{src,dst,pin}) { le.put_u32(out[start+4*k:],.Little,u32(n)) }
 		copy(out[start+12:],name)
 		if pin >= archive.PATCH_BUS { continue }

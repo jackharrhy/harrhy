@@ -27,23 +27,27 @@ export async function inflateImage(bytes: Bytes, w: number, h: number) {
   const dv = new DataView(out.buffer);
   dv.setUint32(0, w, true);
   dv.setUint32(4, h, true);
+  await inflateInto(bytes, out.subarray(12));
+  return out;
+}
+
+async function inflateInto(bytes: Bytes, out: Bytes) {
   const stream = new Blob([bytes])
     .stream()
     .pipeThrough(new DecompressionStream("deflate"))
     .getReader();
-  let at = 12;
+  let at = 0;
   for (;;) {
     const { value, done } = await stream.read();
     if (done) break;
     if (value.length > out.length - at) {
       await stream.cancel();
-      throw Error("surface overflow");
+      throw Error("inflated data overflow");
     }
     out.set(value, at);
     at += value.length;
   }
-  ensure(at === out.length, "short surface");
-  return out;
+  ensure(at === out.length, "short inflated data");
 }
 
 // Same reliable WebTransport stream as the native owner. Only the local
@@ -63,8 +67,28 @@ function digest(bytes: number[]) {
   return bytes.map((n) => n.toString(16).padStart(2, "0")).join("");
 }
 
+export function privateHost(host: string) {
+  if (typeof host !== "string") return false;
+  const parts = host.split(".").map(Number);
+  if (
+    parts.length !== 4 ||
+    parts.join(".") !== host ||
+    !parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
+  )
+    return false;
+  const [a, b = 0] = parts;
+  return (
+    host === "127.0.0.1" ||
+    a === 10 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127)
+  );
+}
+
 export function approved(g: ExecutorGrant, m: Manifest) {
   return (
+    privateHost(g.host) &&
     g.origin === self.location.origin &&
     Number.isInteger(g.port) &&
     g.port > 0 &&
@@ -94,33 +118,72 @@ function hello(g: ExecutorGrant, o: Options) {
   return data.buffer;
 }
 
+type Sample = { raw: number; wire: number; patch: number; state: number };
+
 async function exchange(
   link: Link,
   tick: number,
   payload: Bytes,
-  init: boolean,
+  previous: Bytes | undefined,
   capacity: number,
+  observe?: (sample: Sample) => void,
 ) {
+  const init = !previous;
   const buf = new Uint8Array(packetBytes + payload.length);
   const header = new DataView(buf.buffer);
   header.setUint32(0, tick, true);
   header.setUint32(init ? 8 : 4, payload.length, true);
   buf.set(payload, packetBytes);
   await link.send(buf.buffer);
-  const data = new DataView(await link.read(packetBytes));
+  return readReply(
+    link,
+    (tick + Number(!init)) >>> 0,
+    previous,
+    capacity,
+    observe,
+  );
+}
+
+export async function readReply(
+  link: Pick<Link, "read">,
+  expected: number,
+  previous: Bytes | undefined,
+  capacity: number,
+  observe?: (sample: Sample) => void,
+) {
+  const data = new DataView(await link.read(24));
   const nextTick = data.getUint32(0, true),
     bytes = data.getUint32(4, true),
-    state = data.getUint32(8, true);
+    patch = data.getUint32(8, true),
+    raw = data.getUint32(12, true),
+    prefix = data.getUint32(16, true),
+    suffix = data.getUint32(20, true),
+    state = prefix + patch + suffix;
   ensure(
-    nextTick === (tick + Number(!init)) >>> 0 &&
-      bytes <= capacity &&
+    nextTick === expected &&
+      bytes <= raw &&
+      (bytes === 0) === (raw === 0) &&
+      raw <= capacity &&
+      prefix + suffix <= (previous?.length ?? 0) &&
       state > 0 &&
       state <= capacity &&
-      (!init || !bytes),
+      (previous || !bytes),
     "invalid executor reply",
   );
-  const tx = new Uint8Array(await link.read(bytes));
-  const slab = new Uint8Array(await link.read(state));
+  const payload =
+    bytes + patch
+      ? new Uint8Array(await link.read(bytes + patch))
+      : new Uint8Array();
+  const body = payload.subarray(0, bytes);
+  const tx = bytes === raw ? body : new Uint8Array(raw);
+  if (bytes !== raw) await inflateInto(body, tx);
+  const slab = new Uint8Array(state);
+  if (previous) {
+    slab.set(previous.subarray(0, prefix));
+    slab.set(previous.subarray(previous.length - suffix), prefix + patch);
+  }
+  slab.set(payload.subarray(bytes), prefix);
+  observe?.({ raw, wire: bytes, patch, state });
   return { nextTick, tx, slab };
 }
 
@@ -141,6 +204,7 @@ export function placement(
   manifest: Manifest,
   options: Options,
   restore: (snapshot: Resume) => Promise<Machine>,
+  observe?: (sample: Sample) => void,
 ) {
   let channel: Link | undefined,
     confirmed: Resume | undefined,
@@ -183,12 +247,12 @@ export function placement(
         ensure(slab, "missing checkpoint");
         const nextTick = machine.nextTick;
         link = await connectTransport(
-          "https://127.0.0.1:" + grant.port + "/stitch/1",
+          "https://" + grant.host + ":" + grant.port + "/stitch/2",
           new Uint8Array(grant.certificate),
         );
         await link.send(hello(grant, options));
         const ack = await within(
-          exchange(link, nextTick, slab, true, machine.cmdCap),
+          exchange(link, nextTick, slab, undefined, machine.cmdCap),
           5000,
         );
         ensure(
@@ -210,7 +274,14 @@ export function placement(
       try {
         const rx = machine.encodeInput(input);
         const { tx, slab, nextTick } = await within(
-          exchange(channel, confirmed.nextTick, rx, false, machine.cmdCap),
+          exchange(
+            channel,
+            confirmed.nextTick,
+            rx,
+            confirmed.slab,
+            machine.cmdCap,
+            observe,
+          ),
           1000,
         );
         const prep = machine.prepareReply(input, tx, slab);

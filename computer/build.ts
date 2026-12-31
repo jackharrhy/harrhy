@@ -15,9 +15,9 @@ import { combinedDesktop, desktopApps } from "./tools/build/native.ts";
 
 const [job = "native", output = "target/world", project = "../games/world"] =
   process.argv.slice(2);
-if (!["tools", "native", "web", "desktop"].includes(job))
+if (!["docs", "tools", "native", "web", "desktop"].includes(job))
   throw Error(
-    "Usage: node build.ts [tools|native|web|desktop] [output] [project]",
+    "Usage: node build.ts [docs|tools|native|web|desktop] [output] [project]",
   );
 process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 const run = (exe: string, ...args: string[]) =>
@@ -27,6 +27,10 @@ const driver = resolve(
   process.platform === "win32" ? "target/computer.exe" : "target/computer",
 );
 mkdirSync("target", { recursive: true });
+if (job === "docs") {
+  await import("./tools/build/docs.ts");
+  process.exit(0);
+}
 run(
   process.env.COMPUTER_ODIN || "odin",
   "build",
@@ -35,6 +39,17 @@ run(
   ...(process.platform === "darwin"
     ? ["-extra-linker-flags:-fuse-ld=/usr/bin/ld"]
     : []),
+);
+run(
+  process.env.COMPUTER_ODIN || "odin",
+  "run",
+  "tools/mapgen",
+  "-out:target/mapgen" + (process.platform === "win32" ? ".exe" : ""),
+  ...(process.platform === "darwin"
+    ? ["-extra-linker-flags:-fuse-ld=/usr/bin/ld"]
+    : []),
+  "--",
+  "--check",
 );
 run(driver, "bake", "target/tools");
 run(driver, "sdk", "target/sdk");

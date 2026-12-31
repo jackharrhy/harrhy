@@ -2,8 +2,6 @@
 // each side of the splice. Never retain pointers into either parser tree.
 package history
 
-import kv "../../sdk/odin/kv3"
-
 Revision :: struct {
     start, at, old_size, new_size: int,
     before, after, rev, next: u32,
@@ -50,18 +48,21 @@ store_change :: proc(h: ^History, old, next: []u8, before, after: u32, a,b,c: in
 }
 
 // Cursor movement waits for the compiler and room loader to accept the draft.
-replay_change :: proc(h: ^History, source: []u8, out: ^kv.Buffer, redo: bool) -> (selection: u32, ok: bool) {
+replay_change :: proc(h: ^History, source: []u8, out: []u8, redo: bool) -> (selection, size: u32, ok: bool) {
     i := redo ? h.cursor : h.cursor-1
-    if i < 0 || i >= h.count { return 0, false }
+    if i < 0 || i >= h.count { return 0, 0, false }
     r := h.steps[i]
     split := r.at+r.old_size
-    kv.append(out, string(source[:r.start]))
+    start, end, remove := r.at,split,r.new_size
+    selection = r.before
     if redo {
-        kv.append(out, string(h.bytes[split:revision_end(r)]))
-        kv.append(out, string(source[r.start+r.old_size:]))
-        return r.after, true
+        start,end,remove = split,revision_end(r),r.old_size
+        selection = r.after
     }
-    kv.append(out, string(h.bytes[r.at:split]))
-    kv.append(out, string(source[r.start+r.new_size:]))
-    return r.before, true
+    n := len(source)-remove+end-start
+    if n>len(out) { return 0,0,false }
+    at := copy(out,source[:r.start])
+    at += copy(out[at:],h.bytes[start:end])
+    copy(out[at:],source[r.start+remove:])
+    return selection,u32(n),true
 }

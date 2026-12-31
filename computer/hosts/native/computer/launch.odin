@@ -311,10 +311,15 @@ run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host, auditio
 
 start :: proc() {
     if len(os.args)>1 && os.args[1]=="--offer" {
-        if len(os.args)!=4 && len(os.args)!=5 {fmt.eprintln("--offer CART PORT [BROWSER_ORIGIN]");os.exit(2)}
+        argc,host:=len(os.args),"127.0.0.1"
+        if argc>=6 && os.args[argc-2]=="--bind" {
+            host=os.args[argc-1]
+            argc-=2
+        }
+        if argc!=4 && argc!=5 {fmt.eprintln("--offer CART PORT [BROWSER_ORIGIN] [--bind PRIVATE_IPV4]");os.exit(2)}
         origin:=""
         // An origin is an additional restriction on a browser grant.
-        if len(os.args)==5 {
+        if argc==5 {
             origin=os.args[4]
             base,_,suffix:=strings.partition(strings.trim_prefix(origin,"http://"),":")
             port,ok:=strconv.parse_uint(suffix,10)
@@ -329,7 +334,7 @@ start :: proc() {
         firmware:=[?]e.Artifact{{validator,#load(DIR+"validator.wasm")}}
         sys:=player.System{runtime={mode=.AOT,builtins=firmware[:]},validator=validator,available=u64(max(0,sdl.GetSystemRAM()))*1024*1024}
         e.LogOff()
-        if why:=player.offer(sys,installed.resources(),os.args[2],i32(port),origin);why!="" {fmt.eprintln(why);os.exit(1)}
+        if why:=player.offer(sys,installed.resources(),os.args[2],i32(port),origin,host);why!="" {fmt.eprintln(why);os.exit(1)}
         return
     }
     d.trace_boot = os.get_env("COMPUTER_BOOT_TRACE",context.temp_allocator)=="1"

@@ -320,42 +320,42 @@ press_board :: proc(key: u32) {
 }
 
 board_instance :: proc(a: ^Actor, part, tex: u32, it: ^draw.Instance) -> bool {
-    board := boards[a.port]
-    if board.bus.gantry && board.bus.display_mount!=0 && (part==SHELL || part==POWER) {
-        mount := &board.bus.fitted[board.bus.display_mount-1]
+    device := boards[a.port]
+    if device.bus.gantry && device.bus.display_mount!=0 && (part==SHELL || part==POWER) {
+        mount := &device.bus.fitted[device.bus.display_mount-1]
         if mount.bank==0 || mount.carrier!=0 || mount.empty { return false }
     }
     if a.flags & archive.PANEL_SELECTOR != 0 {
         it.pos = a.offset
-        if part == SHELL { return board.image != 0 && board.revision != 0 }
+        if part == SHELL { return device.image != 0 && device.revision != 0 }
         return true
     }
     if studio_device(a) {
         it.pos = a.offset
         if part == archive.BAY && rackable(a) { it.pos = a.bay; return true }
-        if is_moving_control(a,part) { it.pos += control_offset(board,a,part); return true }
+        if is_moving_control(a,part) { it.pos += control_offset(device,a,part); return true }
         if part >= archive.PATCH_IN && part <= archive.CASEWORK { return true }
-        if part == SHELL { return board.image != 0 && board.revision != 0 }
+        if part == SHELL { return device.image != 0 && device.revision != 0 }
     }
-    if part == archive.STOCK || part >= archive.FITTED { return show_stock(board,a,part,it) }
+    if part == archive.STOCK || part >= archive.FITTED { return show_stock(device,a,part,it) }
     switch part {
-    case archive.GANTRY, archive.CARRIAGE, archive.TOOL: position_tool(board,a,part,it)
+    case archive.GANTRY, archive.CARRIAGE, archive.TOOL: position_tool(device,a,part,it)
     case COPPER: return true
     case SHELL:
-        if tex == CRT_TEXTURE && (board.image == 0 || board.revision == 0) { return false }
-        it.pos = shell_offset(a,slide(board))
-    case CORD: return board.cable
-    case POWER: if !board.powered { it.tint = 0xff555555 }
-    case JACK: if board.linked { it.tint = 0xff81ff31 }
+        if tex == CRT_TEXTURE && (device.image == 0 || device.revision == 0) { return false }
+        it.pos = shell_offset(a,slide(device))
+    case CORD: return device.cable
+    case POWER: if !device.powered { it.tint = 0xff555555 }
+    case JACK: if device.linked { it.tint = 0xff81ff31 }
     case:
         if part >= archive.FIRST_BUTTON {
             bit := u32(1)<<(part-archive.FIRST_BUTTON)
-            if board.kind == .Peripheral && board.bus.switches&bit != 0 { it.tint = 0xff7fffd0 }
-            if board.pressed & bit != 0 {
+            if device.kind == .Peripheral && device.bus.switches&bit != 0 { it.tint = 0xff7fffd0 }
+            if device.pressed & bit != 0 {
                 it.pos.x, it.pos.z = -a.axis.x*0.007, -a.axis.z*0.007
                 it.tint = 0xff62cdff
             }
-        } else if board.lights & (1<<(part-1)) == 0 { it.tint = 0xff271d18 }
+        } else if device.lights & (1<<(part-1)) == 0 { it.tint = 0xff271d18 }
     }
     return true
 }
@@ -454,11 +454,11 @@ board_hint :: proc() -> cstring {
 board_step :: proc(w: ^Actor_World, player: ^Body, down: bool) {
     impact_actors(w, player.p, player.v, cfg.MOVE_RADIUS, player.duck ? cfg.MOVE_DUCK : cfg.MOVE_STAND)
 
-    for board in boards {
-        if board.kind != .Terminal { continue }
-        prev := board.travel
-        board.travel = approach(prev, board.open ? 1 : 0, 3.5*DT)
-        if prev != board.travel { copper_dirty() }
+    for terminal in boards {
+        if terminal.kind != .Terminal { continue }
+        prev := terminal.travel
+        terminal.travel = approach(prev, terminal.open ? 1 : 0, 3.5*DT)
+        if prev != terminal.travel { copper_dirty() }
     }
     pulling := i32(-1)
     if down && !drawer.open && !board_io.focused {

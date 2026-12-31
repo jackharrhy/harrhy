@@ -660,6 +660,43 @@ static fb_str_t parse_bare_key(kv_parser_t *p) {
     return fb_str_make(copy, len);
 }
 
+/* Most records are short. Wide authoring dictionaries need a linear pass.
+ * Account for the temporary table in fb_kv3_measure just like the tree. */
+static int unique_keys(kv_parser_t *p, fb_kv_val_t *obj) {
+    fb_kv_entry_t *entry, *previous;
+    fb_kv_entry_t **slots;
+    fb_u32 capacity, hash, i;
+    if (obj->count < 2U) return 1;
+    if (obj->count <= 24U) {
+        for (entry = obj->obj_head; entry; entry = entry->next) {
+            for (previous = obj->obj_head; previous != entry; previous = previous->next) {
+                if (fb_str_eq(previous->key, entry->key)) return 0;
+            }
+        }
+        return 1;
+    }
+    /* Every key already owns a larger entry in this same 32-bit arena. */
+    capacity = obj->count * 2U + 1U;
+    slots = (fb_kv_entry_t **)fb_arena_alloc_zero(p->arena, capacity * (fb_u32)sizeof(*slots));
+    if (!slots) {
+        set_err(p, p->line, p->col, "arena out of memory");
+        return 0;
+    }
+    for (entry = obj->obj_head; entry; entry = entry->next) {
+        hash = 2166136261U;
+        for (i = 0U; i < entry->key.len; ++i) {
+            hash = (hash ^ (fb_u8)entry->key.ptr[i]) * 16777619U;
+        }
+        i = hash % capacity;
+        while (slots[i]) {
+            if (fb_str_eq(slots[i]->key, entry->key)) return 0;
+            if (++i == capacity) i = 0U;
+        }
+        slots[i] = entry;
+    }
+    return 1;
+}
+
 static fb_kv_val_t *parse_object_entries(kv_parser_t *p, int expect_brace) {
     fb_kv_val_t *obj;
     fb_kv_entry_t *tail = (fb_kv_entry_t *)0;
@@ -741,6 +778,10 @@ static fb_kv_val_t *parse_object_entries(kv_parser_t *p, int expect_brace) {
         }
     }
     p->depth -= 1U;
+    if (!unique_keys(p, obj)) {
+        if (!p->failed) set_err(p, p->line, p->col, "duplicate object key");
+        return (fb_kv_val_t *)0;
+    }
     return obj;
 }
 

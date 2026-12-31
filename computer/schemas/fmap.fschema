@@ -38,12 +38,19 @@
 				csg = { type = "enum" values = ["add", "sub"] required = false }
 				csg_scope = { type = "string" required = false }
 				group = { type = "string" required = false }
-				move_with = { type = "int" required = false }
+				move_with = { type = "int" min = 1 required = false }
+				socket = { type = "string" required = false }
+				pick_half = { type = "vec3" required = false }
+				finishes = { type = "array<string>" required = false }
+				finish_profile = { type = "string" required = false }
+				finish_graphs = { type = "array<object>" required = false }
+				finish_strokes = { type = "array<object>" required = false }
+				rack_offsets = { type = "array<vec3>" required = false }
 				csg_targets = { type = "array<any>" required = false }
 				solid = { type = "bool" required = false }
 				emission = { type = "float" required = false }
 				luxel = { type = "float" min = 0.01 required = false }
-				interior = { type = "bool" required = false }
+				interior = { type = "vec3" required = false }
 				model = { type = "string" required = false }
 				scale = { type = "any" required = false }
 				skin = { type = "int" required = false }
@@ -107,13 +114,16 @@
 				airflow = { type = "vec3" required = false }
 				min_exit_speed = { type = "float" required = false }
 				label = { type = "string" required = false }
-				color = { type = "color" required = false }
-				energy = { type = "float" required = false }
-				range = { type = "float" required = false }
-				light_type = { type = "enum" values = ["omni", "spot", "directional"] required = false }
-				spot_angle = { type = "float" min = 1.0 max = 179.0 required = false }
-				attenuation = { type = "float" min = 0.01 required = false }
-				shadows = { type = "bool" required = false }
+				color = { record = "Light" type = "color" default = color(1,1,1,1) }
+				energy = { record = "Light" type = "float" default = 1.5 }
+				range = { record = "Light" type = "float" min = 0.001 }
+				light_type = { record = "Light" type = "enum" values = ["omni", "spot", "directional", "rectangle", "tube"] default = "omni" }
+				emitter_width = { record = "Light" type = "float" min = 0 }
+				emitter_depth = { record = "Light" type = "float" min = 0 }
+				emitter_length = { record = "Light" type = "float" min = 0 }
+				spot_angle = { record = "Light" type = "float" min = 1.0 max = 179.0 default = 30 }
+				attenuation = { record = "Light" type = "float" min = 0.01 default = 1 }
+				shadows = { record = "Light" type = "bool" default = false }
 				volume_db = { type = "float" required = false }
 				pos = { type = "vec3" required = false }
 				size = { type = "any" required = false }
@@ -171,7 +181,9 @@
 		}
 		BrushActuator = {
 			fields = {
-				kind = { type = "enum" values = ["door_slide", "light_relay", "servo_bus", "lift_car", "lift_gate"] required = true }
+				kind = { type = "enum" values = ["door_slide", "light_relay", "servo_bus", "lift_car", "lift_gate", "workspace"] required = true }
+				canvas = { type = "string" required = false }
+				layout_height = { type = "int" min = 1 required = false }
 				group = { type = "string" required = false }
 				floor = { type = "int" min = 1 max = 9 required = false }
 				axis = { type = "vec3" required = false }
@@ -186,18 +198,41 @@
 			}
 		}
 		MapWire = {
-			fields = {
-				id = { type = "string" required = true }
-				from_brush = { type = "int" required = true }
-				from_port = { type = "string" required = true }
-				to_brush = { type = "int" required = true }
-				to_port = { type = "string" required = true }
-				mode = { type = "enum" values = ["gpio", "bus"] required = true }
-				style = { type = "enum" values = ["conduit", "cord"] required = true }
-				sleeve = { type = "enum" values = ["orange", "teal", "yellow", "red", "black"] required = false }
-				waypoints = { type = "array<vec3>" required = false }
-				color = { type = "color" required = false }
-				initially_plugged = { type = "bool" required = false }
+			tag = "mode"
+			variants = {
+				gpio = {
+					id = { type = "string" required = true }
+					from_brush = { type = "int" required = true }
+					from_port = { type = "string" required = true }
+					to_brush = { type = "int" required = true }
+					to_port = { type = "string" required = true }
+					style = { type = "enum" values = ["conduit", "cord"] required = true }
+					sleeve = { type = "enum" values = ["orange", "teal", "yellow", "red", "black"] required = false }
+					waypoints = { type = "array<vec3>" required = false }
+					color = { type = "color" required = false }
+					initially_plugged = { type = "bool" required = false }
+				}
+				bus = {
+					id = { type = "string" required = true }
+					from_brush = { type = "int" required = true }
+					from_port = { type = "string" required = true }
+					to_brush = { type = "int" required = true }
+					to_port = { type = "string" required = true }
+					style = { type = "enum" values = ["conduit", "cord"] required = true }
+					sleeve = { type = "enum" values = ["orange", "teal", "yellow", "red", "black"] required = false }
+					waypoints = { type = "array<vec3>" required = false }
+					color = { type = "color" required = false }
+					initially_plugged = { type = "bool" required = false }
+				}
+				patch = {
+					id = { type = "string" required = true }
+					from_brush = { type = "int" required = true }
+					to_brush = { type = "int" required = true }
+					inlet = { type = "int" min = 0 max = 4 required = true }
+					tap = { type = "int" min = 0 max = 4 default = 0 }
+					level = { type = "int" min = -1 max = 127 default = -1 }
+					master = { type = "int" min = -1 max = 127 default = -1 }
+				}
 			}
 		}
 	}

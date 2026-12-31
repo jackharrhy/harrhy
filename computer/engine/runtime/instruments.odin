@@ -164,8 +164,7 @@ route_packets :: proc(h:fe.Host,actors: []Thing_Id,wires: []Connection, audio_on
                 }
                 at += 2+n
             }
-        }
-        else if dst.flags & (archive.PANEL_MONITOR|archive.PANEL_FX) != 0 {
+        } else if dst.flags & (archive.PANEL_MONITOR|archive.PANEL_FX) != 0 {
             line_input(sink,src,dst.flags & archive.PANEL_MONITOR != 0,int(max(dst.tap,1)-1)%2)
         } else if src != nil && src.powered && src.connected {
             read_packets(h,src)

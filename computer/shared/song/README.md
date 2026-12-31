@@ -35,3 +35,23 @@ cmp /tmp/new-stereo-test.fsng shared/song/fixture.fsng
 ```
 
 The bundled fixture is an original 500 Hz alternating stereo test signal.
+
+## Compile a tracker song
+
+From `computer/`, run the offline converter on a local Renoise or FastTracker
+module. Choose a new destination for each run. The tool refuses to overwrite.
+These macOS commands select the system linker for newer Xcode SDKs. Omit the
+`-extra-linker-flags` argument on Linux and Windows.
+
+```sh
+odin run tools/song -extra-linker-flags:-fuse-ld=/usr/bin/ld -- input.xrns target/reference.fsng
+odin run tools/song -extra-linker-flags:-fuse-ld=/usr/bin/ld -- input.xm target/compact.fsng --compact
+odin test core/media -extra-linker-flags:-fuse-ld=/usr/bin/ld
+```
+
+Both readers produce one FBS1 song with sequence data, instruments, supported
+effects and a shared sample bank. The default stores decoded samples as PCM16.
+Use `--compact` to allow BRR and µ-law compression. The compiler prints bank
+sizes and codec counts. Keep the source project for editing. The converter
+supports a subset of tracker features and the separate Stitch pattern card
+cannot load these song files directly.

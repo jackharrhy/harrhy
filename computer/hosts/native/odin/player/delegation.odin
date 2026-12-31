@@ -4,6 +4,8 @@ import "core:encoding/json"
 import "core:fmt"
 import "core:os"
 import "core:slice"
+import "core:strings"
+import wire "../../../../core/network/stitch"
 import "core:time"
 import q "../../../../core/network/quic"
 import w "../../../../core/wasm"
@@ -15,7 +17,8 @@ import "../installed"
 Delegation :: struct {
     client:q.Client,
     cert:cstring,
-    header:[size_of(Packet)]byte,
+    header:[size_of(wire.Reply)]byte,
+    expanded,candidate:[dynamic]byte,
     rest:[]byte,
     frame:[dynamic]byte,
     response:[dynamic]byte,
@@ -32,6 +35,8 @@ disconnect :: proc(r:^Delegation) {
     delete(r.cert)
     delete(r.frame)
     delete(r.response)
+    delete(r.expanded)
+    delete(r.candidate)
     delete(r.state)
     delete(r.pending)
     free(r)
@@ -54,7 +59,8 @@ place_executor :: proc(d:^Desktop,dir:string,port:int) -> (why:string) {
     grant:Grant
     data,err:=os.read_entire_file(fmt.tprintf("%s/grant.json",dir),context.temp_allocator)
     if err!=nil || json.unmarshal(data,&grant,.JSON,allocator=context.temp_allocator)!=nil ||
-       grant.origin!="" || grant.ticket=={} {return "invalid native executor grant"}
+       grant.origin!="" || grant.ticket=={} || grant.port<1 || grant.port>65535 ||
+       !wire.private_host(grant.host) {return "invalid native executor grant"}
     match:=-1
     for slot,j in d.slots {
         if port>=0 && j!=port {continue}
@@ -80,7 +86,8 @@ place_executor :: proc(d:^Desktop,dir:string,port:int) -> (why:string) {
     state:=checkpoint(s,pane.checkpoint)
     if !state_valid(state) {return "pane has no valid checkpoint"}
     append(&r.state,..state)
-    if !q.dial(&r.client,grant.port,cert,path=EXECUTE) {return "cannot connect executor"}
+    ip:=strings.clone_to_cstring(grant.host,context.temp_allocator)
+    if !q.dial(&r.client,grant.port,cert,ip=ip,path=EXECUTE) {return "cannot connect executor"}
     h:=Hello{ticket=grant.ticket,digest=grant.digest,width=u32le(s.offer.width),height=u32le(s.offer.height),
         features=u32le(d.adapter.features),texture_edge=u32le(d.adapter.texture_edge),storage_bytes=u32le(d.adapter.storage_bytes)}
     for n,j in d.adapter.device_profile {h.profile[j]=u32le(n)}
@@ -99,21 +106,21 @@ remote_tick :: proc(d:^Desktop,i:u32) -> string {
     pane:=&d.panes[i]
     s,r,c:=pane.guest,pane.remote,&pane.controls
     for {
-        if !q.read_into(&r.client,&r.rest,false) {
+        if len(r.rest)>0 && !q.read_into(&r.client,&r.rest,false) {
             deadline:=time.Second if r.ready else 5*time.Second
             if r.client.failed || r.client.finished || time.tick_since(r.started)>deadline {return "executor offline"}
             return ""
         }
-        reply:=transmute(Packet)r.header
+        reply:=transmute(wire.Reply)r.header
         if !r.reading_body {
-            if u32(reply.tick)!=r.next || reply.state==0 || u32(reply.state)>s.tx.size ||
-               u32(reply.bytes)>s.tx.size || (!r.ready && reply.bytes!=0) {return "invalid executor reply"}
+            if !wire.valid(reply,r.next,s.tx.size,len(r.state),!r.ready) {return "invalid executor reply"}
             if resize(&r.response,int(reply.bytes)+int(reply.state))!=nil {return "executor reply allocation"}
             r.rest,r.reading_body=r.response[:],true
             continue
         }
-        state:=r.response[int(reply.bytes):]
-        if !state_valid(state) {return "bad executor checkpoint"}
+        body,ok:=wire.decode(reply,r.response[:],r.state[:],&r.expanded,&r.candidate)
+        state:=r.candidate[:]
+        if !ok || !state_valid(state) {return "bad executor reply"}
         if !r.ready {
             if !slice.equal(state,r.state[:]) {return "checkpoint changed during transfer"}
             r.ready=true
@@ -121,12 +128,11 @@ remote_tick :: proc(d:^Desktop,i:u32) -> string {
             announce(d,i)
             fmt.println("delegated",i,"tick",s.tick)
         } else {
-            tx,err:=w.accept_tx(s,r.next-1,r.response[:int(reply.bytes)])
+            tx,err:=w.accept_tx(s,r.next-1,body)
             if err!="" {return err}
             if why:=record(&pane.stream,s,tx);why!="" {return why}
             clear(&r.pending)
-            clear(&r.state)
-            append(&r.state,..state)
+            r.state,r.candidate=r.candidate,r.state
             r.confirmed,r.sequence=s.tick,s.sequence
             r.committed+=1
             if r.committed==1 {fmt.println("executor first frame",i,"bytes",len(tx))}

@@ -6,6 +6,8 @@ Spring :: struct {
     value, velocity: f32,
 }
 
+// Advances by dt seconds. A nonpositive step leaves the spring alone.
+// A nonpositive half-life snaps to the goal and clears velocity on the next step.
 follow :: proc(s: ^Spring, goal, half_life, dt: f32) {
     if dt <= 0 {return}
     if half_life <= 0 {s^={goal,0};return}

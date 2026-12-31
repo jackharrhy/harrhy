@@ -2,6 +2,8 @@
 // the socket, input mapping, journal order, forecast and state confirmation.
 package game
 
+import "../../engine/mapdata"
+
 import "core:encoding/endian"
 import "core:fmt"
 import "core:os"
@@ -71,11 +73,10 @@ workbench :: proc(invite:string,pin:n.Digest) -> string {
     if err:=join(&c,invite,pin,false); err!="" { return err }
     base,ok:=fetch_base(&c,nil,context.allocator)
     if !ok { return "missing journal base" }
-    config:=options(c.seats,c.seat,c.spawn_seed,c.marker,c.hosted)
+    config:=mapdata.session_launch(c.seats,c.seat,c.spawn_seed,c.marker,c.hosted)
     release:=pin
-    ready:=write_pipe(release[:]) && write_block(base) && write_block(transmute([]byte)config) && write_block(c.room[:])
+    ready:=write_pipe(release[:]) && write_block(base) && write_block(config[:]) && write_block(c.room[:])
     delete(base)
-    delete(config)
     if !ready { return "pane closed during join" }
     tick:u64
     pending:n.Message

@@ -5,6 +5,7 @@ import cfg "direct:cart/config"
 
 import fe "computer:posix"
 import "computer:draw"
+import "engine:mapdata"
 import "core:mem"
 
 rooms: [cfg.ROOM_COUNT+1][32]u8
@@ -106,7 +107,7 @@ start :: proc(h: fe.Host, callbacks: Hooks) -> fe.Error {
     }
     // Only a missing mount means play the packaged room. If the host
     // refuses an oversized document, never silently open a different one.
-    if _,err:=fe.file_size(h,"mnt/author"); err==.None {
+    if _,author_err:=fe.file_size(h,"mnt/author"); author_err==.None {
         if result := fe.select_document(h,string(room_name(index))); result == .None {
             named = true
         } else if external { return result }
@@ -122,10 +123,9 @@ start :: proc(h: fe.Host, callbacks: Hooks) -> fe.Error {
         if !mount_document(h,index,caps.max_file_bytes) { return .Invalid }
     }
 
-    options: [256]u8
-    n = read_chunks(h,"mnt/options.kv3",options[:])
-    if n < 0 && n != i32(fe.Error.Not_Found) { return .Invalid }
-    if n <= 0 { n = i32(copy(options[:],"{}")) }
+    options: mapdata.Launch
+    n = read_chunks(h,"mnt/launch",options[:])
+    if n==i32(fe.Error.Not_Found) { n=0 } else if n!=len(options) { return .Invalid }
     if !launch_options(options[:n]) { return .Invalid }
     if !start_room(h,index) { return .Not_Found }
     next_room, pending_document = -1, {}

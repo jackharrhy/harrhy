@@ -779,11 +779,19 @@ export interface ChipExports {
 
 export interface SessionExports {
   memory: WebAssembly.Memory;
+  room_launch(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+  ): number;
   wire_window(a0: number, a1: number, a2: number, a3: number): number;
   view_tag(): number;
   quality_size(a0: number, a1: number): number;
   wire_formats(a0: number, a1: number, a2: number, a3: number): number;
   view_data(a0: number): number;
+  launch_size(): number;
   packet_ptr(): number;
   quality_auto(): number;
   wire_movie_buffer(): number;

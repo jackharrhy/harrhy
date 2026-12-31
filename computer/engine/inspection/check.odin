@@ -39,8 +39,8 @@ State :: struct {
 	kind: string,
 }
 @(private)
-integer :: proc(d: kv3.Document, key: string) -> (i64,bool) {
-	i := kv3.get(d,0,key)
+integer :: proc(d: kv3.Document, key: string, at:=0) -> (i64,bool) {
+	i := kv3.get(d,at,key)
 	if i < 0 || d[i].kind != .Int { return 0,false }
 	return d[i].value.integer,true
 }
@@ -98,8 +98,12 @@ cutter :: proc(s: ^State, cut: Box, boxes: []Box) -> Cutter {
 @(private)
 wires :: proc(s: ^State, d: kv3.Document) {
 	seen := make(map[string]bool)
-	for wire,i in source.elements(d,"wires") {
-		id := kv3.text(wire,0,"id")
+	a:=kv3.get(d,0,"wires")
+	if a<0 || d[a].kind!=.Array { return }
+	i:=0
+	for at:=a+1; at<d[a].next; at=d[at].next {
+		defer i+=1
+		id := kv3.text(d,at,"id")
 		q := Issue{label=id,has_label=id!=""}
 		if id != "" && seen[id] {
 			q.field,q.message = fmt.aprintf("wires[%d].id",i),fmt.aprintf("duplicate wire id '%s'",id)
@@ -107,7 +111,7 @@ wires :: proc(s: ^State, d: kv3.Document) {
 		}
 		seen[id] = true
 		for field,k in ([2]string{"from_brush","to_brush"}) {
-			q.id,q.has_id = integer(wire,field)
+			q.id,q.has_id = integer(d,field,at)
 			if !q.has_id { continue }
 			if idx,ok := s.ids[q.id]; !ok {
 				q.message = fmt.aprintf("wire '%s' references missing %s brush #%d",id,"controller" if k == 0 else "target",q.id)

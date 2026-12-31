@@ -18,6 +18,8 @@ import e "../../../core/wasm/edge"
 import "../odin/audio"
 import "../computer"
 import "../../../server/game"
+import "../../../engine/mapdata"
+import "../../../engine/source"
 import world "../../../server/documents"
 import d "../odin/device"
 import ql "../../../shared/quality"
@@ -262,8 +264,7 @@ run :: proc(o: Options) -> string {
 	defer game.leave(client)
 	variable: n.Input
     seed: u32
-    config: string
-    defer delete(config)
+    config: mapdata.Launch
 	tape: []byte
 	defer delete(tape)
 	if o.replay != "" {
@@ -319,7 +320,7 @@ run :: proc(o: Options) -> string {
 		copy(image.expected[:],#load(DIR+"game.pin"))
         if o.serve {
             crypto.rand_bytes(([^]byte)(&seed)[:size_of(u32)])
-            config = game.options(o.seats,1,seed,o.marker,os.get_env("COMPUTER_ROOM_ID",context.temp_allocator)!="")
+            config = mapdata.session_launch(o.seats,1,seed,o.marker,os.get_env("COMPUTER_ROOM_ID",context.temp_allocator)!="")
             append(&mounts,w.Mount{"mnt/net/input",variable[:]})
         } else if o.join != "" {
 			if why := game.join(client,o.join,image.expected); why != "" { return why }
@@ -331,14 +332,15 @@ run :: proc(o: Options) -> string {
 		if o.room != "" {
 			append(&mounts,w.Mount{"mnt/map",transmute([]byte)o.room})
 		}
-		if o.join != "" { config = game.options(client.seats,client.seat,client.spawn_seed,client.marker,client.hosted) }
-        if config != "" {
-            append(&mounts,w.Mount{"mnt/options.kv3",transmute([]byte)config})
-		} else if o.options != "" {
-			append(&mounts,w.Mount{"mnt/options.kv3",transmute([]byte)o.options})
-		} else if o.room == "" {
-			append(&mounts,w.Mount{"mnt/options.kv3",transmute([]byte)string("{ menu = true }")})
-		}
+		if o.join != "" { config = mapdata.session_launch(client.seats,client.seat,client.spawn_seed,client.marker,client.hosted) }
+        if !o.serve && o.join=="" && o.options!="" {
+            ok:bool
+            config,ok=source.launch(o.options)
+            if !ok { return "invalid --options" }
+        }
+        if o.serve || o.join!="" || o.options!="" {
+            append(&mounts,w.Mount{"mnt/launch",config[:]})
+        }
 		if command != "" { append(&mounts,w.Mount{"mnt/exec",transmute([]byte)command}) }
 		image.mounts = mounts[:]
 	} else {

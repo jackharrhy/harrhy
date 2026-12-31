@@ -5,7 +5,6 @@ import "core:strconv"
 import "computer:draw"
 import fe "computer:posix"
 import v "computer:vector"
-import "engine:scene"
 
 foreign import bridge "footbag.o"
 @(default_calling_convention="c")
@@ -159,7 +158,7 @@ fe_cart_tick :: proc "c" (h:fe.Host,rx:[^]u8,n:u32,tx:[^]u8,cap:u32)->i32 {
 
 frame :: proc "contextless"(h:fe.Host,rx:[^]byte,n,dt:u32,r:draw.Ring)->fe.Error {
     context=fe.guest_context()
-    scene.input(rx[:n],event) or_return
+    fe.each_event(rx[:n],event) or_return
     update(clamp(f64(dt)/300,0.001,0.05))
     if !dirty || width==0 {return .None}
     src:=Reader{data=packet[:length]}

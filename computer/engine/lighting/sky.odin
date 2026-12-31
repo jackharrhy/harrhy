@@ -34,6 +34,11 @@ color :: proc(d: kv3.Document, key: string, fallback: Point) -> Point {
 	i := kv3.get(d, 0, key)
 	c := fallback
 	if i >= 0 && d[i].kind == .Color { copy(c[:], d[i].value.vector[:3]) }
+	return linear(c)
+}
+
+linear :: proc(rgb: Point) -> Point {
+	c := rgb
 	for &x in c {
 		x = max(x, 0)/12.92 if x <= 0.04045 else math.pow((x+0.055)/1.055, 2.4)
 	}
@@ -50,30 +55,13 @@ bounds :: proc(d: kv3.Document) -> (Point, Point, bool) {
 	return lo, hi, a && b && lo.x < hi.x && lo.y < hi.y && lo.z < hi.z
 }
 
-lamp :: proc(d: kv3.Document) -> (Light, bool) {
-	kind := kv3.text(d, 0, "light_type")
-	spot := strings.equal_fold(kind, "spot")
-	sun := strings.equal_fold(kind, "directional")
-	l: Light
-	if !sun {
-		ok: bool
-		l.pos, ok = point(d, "pos")
-		if !ok {
-			lo, hi, valid := bounds(d)
-			if !valid { return {}, false }
-			l.pos = lo+(hi-lo)*0.5
-		}
-		l.range = max(0.001, number(d, "range", 12 if spot else 18))
-	}
-	l.rgb = color(d, "color", {1,1,1})
-	l.energy = number(d, "energy", 1.5)
-	rot, _ := point(d, "rot")
-	l.axis = source.rotate({0,0,1}, rot)
-	l.cone = -2
-	if spot { l.cone = math.cos(clamp(number(d, "spot_angle", 30), 1, 179)*(math.PI/180)) }
-	l.decay = max(0.01, number(d, "attenuation", 1))
-	l.shadows = flag(d, "shadows", false)
-	return l, true
+lamp :: proc(e: Emitter) -> Light {
+	l := Light{pos=e.pos, rgb=linear({e.color[0],e.color[1],e.color[2]}),
+	           energy=e.energy, axis=source.rotate({0,0,1},e.rot), cone=-2,
+	           decay=e.attenuation, shadows=e.shadows}
+	if e.light_type != .Directional { l.range = e.range }
+	if e.light_type == .Spot { l.cone = math.cos(e.spot_angle*(math.PI/180)) }
+	return l
 }
 
 // Resolve the active background source without mutating either input.
@@ -209,11 +197,8 @@ optics :: proc(d: kv3.Document, env: ^Sky) -> Optics {
 
 // Integrate a rectangular diffuser with stratified, equal-area samples.
 // The existing cosine cone uses receiver-to-lamp directions. Local -Y emits.
-rectangle :: proc(dst: ^[dynamic]Light, d: kv3.Document, lamp_value: Light) -> bool {
-	width := number(d,"emitter_width",0)
-	depth := number(d,"emitter_depth",0)
-	if !(width > 0 && depth > 0) { return false }
-	rot,_ := point(d,"rot")
+rectangle :: proc(dst: ^[dynamic]Light, e: Emitter, lamp_value: Light) {
+	width, depth, rot := e.emitter_width, e.emitter_depth, e.rot
 	sample := lamp_value
 	sample.axis = source.rotate({0,1,0},rot)
 	sample.cone = 0
@@ -239,18 +224,13 @@ rectangle :: proc(dst: ^[dynamic]Light, d: kv3.Document, lamp_value: Light) -> b
 			}
 		}
 	}
-	return true
 }
 
 // Native capsule/tube light evaluated in 1 ray via closest point on segment.
 // Encodes half-length below -1.5 so shade.odin skips the spotlight cone test.
-tube :: proc(dst: ^[dynamic]Light, d: kv3.Document, lamp_value: Light) -> bool {
-	length := number(d, "emitter_length", 0)
-	if !(length > 0) { return false }
-	rot, _ := point(d, "rot")
+tube :: proc(dst: ^[dynamic]Light, e: Emitter, lamp_value: Light) {
 	l := lamp_value
-	l.axis = source.rotate({1, 0, 0}, rot)
-	l.cone = -2.0 - length * 0.5
+	l.axis = source.rotate({1, 0, 0}, e.rot)
+	l.cone = -2.0 - e.emitter_length * 0.5
 	append(dst, l)
-	return true
 }

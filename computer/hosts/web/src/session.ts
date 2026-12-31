@@ -577,16 +577,17 @@ export async function join(
     },
     document,
     preview,
-    options:
-      "{ players = " +
-      hello.argument +
-      " viewer = " +
-      player +
-      " spawn_seed = " +
-      hello.subject +
-      " start_marker = " +
-      hello.revision +
-      (lease.argument ? " hosted = true }" : " }"),
+    launch: new Uint8Array(
+      core.memory.buffer,
+      core.room_launch(
+        hello.argument,
+        player,
+        hello.subject,
+        hello.revision,
+        lease.argument,
+      ),
+      core.launch_size(),
+    ).slice(),
     get replaying() {
       return tick < edge;
     },

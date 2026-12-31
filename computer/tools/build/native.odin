@@ -17,6 +17,14 @@ native :: proc(b: ^Build, bundle: string) -> bool {
 	stage := path(b.work,"native")
 	exe := "player.exe" if ODIN_OS == .Windows else "player"
 	if !native_player(b,bundle,stage,exe) { return false }
+	// Keep the compiler inputs for offline analysis outside the player bundle.
+	if env("COMPUTER_KEEP_STAGE","") == "1" {
+		inputs := path(b.out,"analysis")
+		mkdir(inputs)
+		for name in ([?]string{"cart","registry","aot"}) {
+			check(os.rename(path(b.work,name),path(inputs,name)),name)
+		}
+	}
 	check(os.rename(bundle,path(stage,"play")),bundle)
 	check(os.rename(stage,dest),dest)
 	fmt.println("Run",path(dest,exe))

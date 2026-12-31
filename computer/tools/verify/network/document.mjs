@@ -65,6 +65,7 @@ try {
     /brushes\s*=\s*\[/,
     (m) =>
       m +
+      '\n        { id = 204 kind = "light" pos = vec3(0,1.55,20) pick_half = vec3(2.5,0.45,0.25) energy = 1.5 }' +
       '\n        { id = 203 kind = "box" csg = "sub" mat = "csg_sub" min = vec3(-0.38,0.45,-6.25) max = vec3(0.38,0.78,-5.55) }',
   );
   writeFileSync(map, original);
@@ -232,6 +233,17 @@ try {
   await send(2, 14, 2, 0, 4);
   await saved(3, (t) => t === painted);
   console.log("Paint persisted through live CSG cutter motion and undo");
+  // The second player still faces the test lamp. The first has a paint tool active.
+  await send(2, 11, 65536 + 264);
+  await send(2, 13, 3, 1);
+  await send(2, 11, 264);
+  await saved(5, (t) => /id = 204 .*energy = 1\.75/.test(t));
+  const lit = read(map);
+  await send(1, 14, 2, 0, 5);
+  await saved(3, (t) => t === painted);
+  await send(1, 14, 3, 0, 3);
+  await saved(5, (t) => t === lit);
+  console.log("Shared light edit, undo and redo preserved the painted map");
   for (const s of sockets) s.close();
   const viewers = invites.map((file, i) =>
     launch(

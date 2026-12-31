@@ -3,30 +3,18 @@ package simulation
 import cfg "direct:cart/config"
 
 import "computer:pins"
+import "engine:mapedit"
 import "computer:draw"
 import fe "computer:posix"
-import kv "computer:kv3"
 
 // Store the graph on its owning brush. A single replace participates in the
 // same undo, source-preserving save and conflict checks as any brush edit.
-layer_face :: proc(id:u32,obj:^kv.Value) -> pins.Face {
-    if name:=kv.text(kv.get(obj,"material")); name!="" {
-        for entry in cfg.finish_keys { if entry.name==name { return {id,entry.key,0,0} } }
+layer_face :: proc(id:u32, l: ^mapedit.Layer) -> pins.Face {
+    if l.material!="" {
+        for entry in cfg.finish_keys { if entry.name==l.material { return {id,entry.key,0,0} } }
         return {}
     }
-    return {id,kv.unsigned(kv.get(obj,"part")),kv.unsigned(kv.get(obj,"normal")),kv.unsigned(kv.get(obj,"offset"))}
-}
-
-finish_faces :: proc(obj:^kv.Value) -> ^kv.Item {
-    faces:=kv.get(obj,"finish_graphs")
-    if faces==nil { return nil }
-    return faces.items
-}
-
-layer_graph :: proc(obj:^kv.Value) -> string {
-    s:=kv.text(kv.get(obj,"rows"))
-    if len(s)<104 || len(s)%52!=0 { return "" }
-    return s
+    return {id,l.part,l.normal,l.offset}
 }
 
 // The header outside all aligned ranges carries typed programs. Inside each
@@ -34,11 +22,10 @@ layer_graph :: proc(obj:^kv.Value) -> string {
 pack_layers :: proc(data:[]u32) -> u64 {
     at:=u64(4)
     count:=u32(0)
-    if in_document() && doc.list!=nil {
-        for it:=doc.list.items;it!=nil;it=it.next {
-            for a:=finish_faces(it.value);a!=nil;a=a.next {
-                s:=layer_graph(a.value)
-                if s=="" { continue }
+    if in_document() {
+        for &brush in doc.index.brushes {
+            for &layer in brush.layers {
+                s:=layer.rows
                 count+=1
                 for i:=0;i<len(s);i+=52 {
                     if len(data)>0 {
@@ -56,18 +43,15 @@ pack_layers :: proc(data:[]u32) -> u64 {
 }
 
 layer_at :: proc(face:pins.Face,surface:u32) -> u32 {
-    if !in_document() || doc.list==nil { return 0 }
-    slot,whole:=u32(0),u32(0)
-    for it:=doc.list.items;it!=nil;it=it.next {
-        for a:=finish_faces(it.value);a!=nil;a=a.next {
-            if layer_graph(a.value)=="" { continue }
-            slot+=1
-            if item_id(it.value)!=face[0] { continue }
-            target:=layer_face(face[0],a.value)
-            if !matches_target(target,face,surface) { continue }
-            if target[2]!=0 { return slot }
-            whole=slot
-        }
+    if !in_document() { return 0 }
+    brush:=mapedit.find(doc.index,face[0])
+    if brush==nil { return 0 }
+    whole:u32
+    for &layer in brush.layers {
+        target:=layer_face(face[0],&layer)
+        if !matches_target(target,face,surface) { continue }
+        if target[2]!=0 { return layer.slot }
+        whole=layer.slot
     }
     return whole
 }
@@ -87,8 +71,7 @@ face_present :: proc(face:pins.Face) -> bool {
 
 apply_finish :: proc(face:pins.Face, rows:[]pins.Row) -> bool {
     if !in_document() || busy() || !face_present(face) { return false }
-    it:=find_item(face[0])
-    if it==nil || len(rows)<2 || rows[0][0]!=pins.FIELD_TAG || int(rows[0][1])!=len(rows) ||
+    if len(rows)<2 || rows[0][0]!=pins.FIELD_TAG || int(rows[0][1])!=len(rows) ||
        rows[0][2]!=1 || (rows[1][0]!=u32(pins.Op.Output) && rows[1][0]!=u32(pins.Op.Surface)) { return false }
     work:=scratch()
     if len(rows)>len(work)/5 { return false }
@@ -111,34 +94,11 @@ apply_finish :: proc(face:pins.Face, rows:[]pins.Row) -> bool {
             depth+=1
         }
     }
-    out:=kv.buffer(work)
-    kv.append(&out,"[ ")
-    for prev:=finish_faces(it.value);prev!=nil;prev=prev.next {
-        if same_face(face,layer_face(face[0],prev.value)) { continue }
-        kv.append(&out,string(source()[prev.begin:prev.end]))
-        kv.append(&out," ")
-    }
+    material:string
     if face[2]==0 {
-        kv.append(&out,"{ scope = \"brush\" material = \"")
-        for key in cfg.finish_keys { if key.key==face[1] { kv.append(&out,key.name) } }
-        kv.append(&out,"\"")
-    } else {
-        kv.append(&out,"{ part = ")
-        kv.integer(&out,face[1])
-        kv.append(&out," normal = ")
-        kv.integer(&out,face[2])
-        kv.append(&out," offset = ")
-        kv.integer(&out,face[3])
+        for key in cfg.finish_keys { if key.key==face[1] { material=key.name; break } }
     }
-    kv.append(&out," rows = \"")
-    for row,i in rows {
-        clean:=row
-        if i==0 { clean[3],clean[4]=0,0 }
-        msg:=pins.packet(clean,u32(i))
-        kv.append(&out,string(msg[:]))
-    }
-    kv.append(&out,"\" } ]")
-    return !out.overflow && update_object(it,[]Change{{"finish_graphs",kv.written(&out)}})
+    return stage(mapedit.finish(&doc.text,face,material,rows))
 }
 
 apply_shared_finish :: proc(h:fe.Host,size:u32) -> bool {

@@ -69,8 +69,8 @@ mount_document :: proc(h: fe.Host, index, limit: u32) -> bool {
 read_document :: proc(h: fe.Host, p: ^Preview) -> bool {
     arena = {used=size_of(Preview)}
     doc = {
-        source=p.text[0][:], draft=p.text[1][:],
-        history={bytes=p.history[:]}, work=packaged[:cfg.RESPONSE_BYTES],
+        text={source=p.text[0][:], draft=p.text[1][:], work=packaged[:cfg.RESPONSE_BYTES]},
+        history={bytes=p.history[:]},
     }
     n := read_chunks(h,"mnt/document",doc.source)
     if n == 0 { n = read_chunks(h,"mnt/source",doc.source) }

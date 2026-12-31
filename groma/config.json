@@ -1,6 +1,19 @@
 {
   "scanners": [
     {
+      "id": "odin",
+      "source": "./scripts/tooling/groma-odin",
+      "include": [
+        "computer/**/*.odin",
+        "games/world/**/*.odin"
+      ],
+      "exclude": [
+        "experiments/",
+        "target/",
+        "node_modules/"
+      ]
+    },
+    {
       "id": "typescript",
       "source": "@groma/scanner-typescript@0.2.6",
       "include": [

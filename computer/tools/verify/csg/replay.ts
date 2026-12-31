@@ -60,6 +60,11 @@ try {
   execFileSync(exe, [resolve(cart, "assets/workshop.fbr")], {
     stdio: "inherit",
   });
+  // The replay's generated array sizes depend on its cutter and test bench.
+  if (process.env.COMPUTER_KEEP_STAGE === "1")
+    cpSync(resolve(cart, "config"), "target/verify/csg/cart/config", {
+      recursive: true,
+    });
 } finally {
   rmSync(stage, { recursive: true, force: true });
 }

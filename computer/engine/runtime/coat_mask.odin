@@ -11,7 +11,7 @@ import "core:math/linalg"
 import "core:mem"
 import "computer:draw"
 import fe "computer:posix"
-import kv "computer:kv3"
+import "engine:mapedit"
 
 import "engine:archive"
 
@@ -58,14 +58,14 @@ coat_room_reset :: proc() {
 
 @(private="file")
 coat_plane_info :: proc(c: Chart_View) -> (origin, u_step, v_step, n: Vec, w, h: u32, matched, is_live: bool) {
-    it := find_item(c.brush)
+    it := mapedit.find(doc.index,c.brush)
     if it == nil { return }
     b := &brush_tool
     active := b.used > 0 && b.id == c.brush && b.part == c.part
-    paths := kv.get(it.value, "finish_strokes")
+    paths := it.strokes
     if !active && paths == nil { return }
-    rot := rotation_of(it.value)
-    origin = rotate_brush(c.p - coat_origin(it.value), rot, true)
+    rot := it.rot
+    origin = rotate_brush(c.p - coat_origin(it), rot, true)
     u_dir := rotate_brush(linalg.normalize(c.u), rot, true)
     v_dir := rotate_brush(linalg.normalize(c.v), rot, true)
     n = linalg.cross(u_dir, v_dir)
@@ -76,14 +76,10 @@ coat_plane_info :: proc(c: Chart_View) -> (origin, u_step, v_step, n: Vec, w, h:
     scale := [2]f32{f32(w - 1), f32(h - 1)} / extent
     u_step = u_dir / scale.x
     v_step = v_dir / scale.y
-    if paths != nil {
-        for itp := paths.items; itp != nil; itp = itp.next {
-            path := itp.value
-            if kv.unsigned(kv.get(path, "part")) != c.part { continue }
-            if dot(kv.point(kv.get(path, "normal")), n) < 0.9999 { continue }
-            points := kv.get(path, "points")
-            if points == nil || points.items == nil || abs(dot(kv.point(points.items.value) - origin, n)) > 0.005 { continue }
-            matched = true
+    for &path in paths {
+        if path.part==c.part && dot(path.normal,n)>=0.9999 && abs(dot(path.points[0]-origin,n))<=0.005 {
+            matched=true
+            break
         }
     }
     if active && dot(b.normal, n) > 0.9999 && abs(dot(b.samples[0] - origin, n)) <= 0.005 {
@@ -197,33 +193,19 @@ write_stroke_header :: proc(dst: [^]u32, off, pixel_base, w, h: u32, clear_first
 coat_segments :: proc(job: ^Coat_Chart_Job, dst: []Coat_Segment, start: int) -> int {
     count := 0
     if start == 0 {
-        it := find_item(job.brush)
-        if it == nil { return -1 }
-        if paths := kv.get(it.value, "finish_strokes"); paths != nil {
-            for item := paths.items; item != nil; item = item.next {
-                path := item.value
-                if kv.unsigned(kv.get(path, "part")) != job.part { continue }
-                if dot(kv.point(kv.get(path, "normal")), job.normal) < 0.9999 { continue }
-                points := kv.get(path, "points")
-                if points == nil || points.items == nil { continue }
-                a := kv.point(points.items.value) - job.origin
-                if abs(dot(a, job.normal)) > 0.005 { continue }
-                seg := Coat_Segment{
-                    radius = f32(kv.number(kv.get(path, "radius"))),
-                    mode = f32(kv.unsigned(kv.get(path, "mode"))),
-                    core = clamp(f32(kv.number(kv.get(path, "hardness"))), 0, 1),
-                    opacity = clamp(f32(kv.number(kv.get(path, "opacity"), 1)), 0, 1),
-                    curve = f32(kv.unsigned(kv.get(path, "falloff"))),
-                    first = 1,
-                }
-                for pt := points.items; pt != nil; pt = pt.next {
-                    b, ok := kv.try_point(pt.value)
-                    if !ok { return -1 }
-                    seg.a, seg.b = a, b - job.origin
-                    if dst != nil { dst[count] = seg }
-                    a, seg.first = seg.b, 0
-                    count += 1
-                }
+        brush := mapedit.find(doc.index,job.brush)
+        if brush == nil { return -1 }
+        for &path in brush.strokes {
+            if path.part != job.part || dot(path.normal,job.normal)<0.9999 { continue }
+            a := path.points[0]-job.origin
+            if abs(dot(a,job.normal))>0.005 { continue }
+            seg := Coat_Segment{radius=path.radius,mode=path.mode,core=path.hardness,
+                               opacity=path.opacity,curve=path.falloff,first=1}
+            for point in path.points {
+                seg.a,seg.b=a,point-job.origin
+                if dst!=nil { dst[count]=seg }
+                a,seg.first=seg.b,0
+                count+=1
             }
         }
     }

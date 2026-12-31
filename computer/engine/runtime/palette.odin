@@ -1,16 +1,15 @@
-// Labels borrow the radial.fui tree or the game's material and sound library.
+// Labels borrow compiled radial choices or the game's material and sound library.
 // A generated entity name is copied to the active tool when selected.
 package simulation
 
 import cfg "direct:cart/config"
 
-import kv "computer:kv3"
+import "engine:mapedit"
 import fe "computer:posix"
 import "core:mem"
 
 PAGE_SIZE :: 8
 Catalog :: struct {
-    layout: ^kv.Value,
     defs, library: [][32]u8,
     finishes: [][4]u8,
     tiles: [^]u8,
@@ -31,35 +30,14 @@ swatches := [len(colors)]string{
 
 // Both radial placement and console creation resolve the same authored entry.
 device_preset :: proc(id: string) -> string {
-    if catalog.layout == nil { return "" }
-    for mode := catalog.layout.items; mode != nil; mode = mode.next {
-        items := kv.get(mode.value,"items")
-        if items == nil { continue }
-        for it := items.items; it != nil; it = it.next {
-            if kv.text(kv.get(it.value,"id")) == id {
-                return kv.text(kv.get(it.value,"preset"))
-            }
-        }
+    for items in cfg.radial_items {
+        for c in items { if c.id==id { return c.preset } }
     }
     return ""
 }
 
-choice :: proc(obj: ^kv.Value) -> Choice {
-    c := Choice{
-        id=kv.text(kv.get(obj,"id")), label=kv.text(kv.get(obj,"label")),
-        action=kv.text(kv.get(obj,"action")), kind=kv.text(kv.get(obj,"kind")),
-        color=0xffbcc2c6,
-    }
-    if a := kv.get(obj, "accent"); a != nil && a.kind == .Color {
-        c.color = 0xff000000
-        for i in 0..<3 { c.color |= u32(255*clamp(a.vec[i],0,1)) << uint(8*i) }
-    }
-    return c
-}
-
 // Only a mounted document needs the radial layout and material index.
 Palette_Storage :: struct {
-    pool: [131072+16]u8,
     defs: [20][32]u8,
     library: [cfg.MATERIAL_COUNT+cfg.SOUND_COUNT][32]u8,
     finishes: [cfg.MATERIAL_COUNT][4]u8,
@@ -74,27 +52,14 @@ load_palette :: proc(h: fe.Host, p: ^Palette_Storage) -> bool {
     if n != size_of(p.library)+size_of(p.finishes) { return false }
     copy(mem.slice_to_bytes(p.library[:]),packaged[:size_of(p.library)])
     copy(mem.slice_to_bytes(p.finishes[:]),packaged[size_of(p.library):n])
-    n = read_chunks(h,"assets/radial.fui",packaged[:])
-    if n <= 0 { return false }
-    root := kv.parse(string(packaged[:n]),p.pool[:])
-    modes := kv.get(root, "modes")
-    if modes == nil || modes.kind != .Array || modes.count == 0 ||
-       modes.count > len(wheel.mode) || cfg.MATERIAL_COUNT == 0 { return false }
+    if cfg.MATERIAL_COUNT==0 { return false }
     catalog = {
-        layout=modes, defs=p.defs[:count], library=p.library[:], finishes=p.finishes[:],
+        defs=p.defs[:count], library=p.library[:], finishes=p.finishes[:],
         tiles=raw_data(assets.tiles[:]), tile_count=cfg.ROOM_TILES, tile_side=cfg.TILE_SIDE,
     }
-    wheel = {
-        hub=f32(kv.number(kv.get(root, "hub_radius"),42)),
-        inner0=f32(kv.number(kv.get(root, "inner_r0"),46)),
-        inner1=f32(kv.number(kv.get(root, "inner_r1"),104)),
-        outer0=f32(kv.number(kv.get(root, "outer_r0"),110)),
-        outer1=f32(kv.number(kv.get(root, "outer_r1"),194)),
-    }
-    for it := modes.items; it != nil; it = it.next {
-        wheel.mode[wheel.modes] = choice(it.value)
-        wheel.modes += 1
-    }
+    r:=cfg.radial_radii
+    wheel={hub=r[0],inner0=r[1],inner1=r[2],outer0=r[3],outer1=r[4],
+           modes=len(cfg.radial_modes),mode=cfg.radial_modes}
     return true
 }
 
@@ -145,10 +110,10 @@ wheel_library :: proc(sound: bool) {
     }
 }
 
-object_actions :: proc(obj: ^kv.Value) {
+object_actions :: proc(obj: ^mapedit.Brush) {
     if obj == nil { return }
     wheel_add("move", "move", "tool")
-    switch kind_of(obj) {
+    switch obj.kind {
     case "light":
         wheel_add("energy", "energy", "field")
         wheel_add("range", "range", "field")
@@ -169,13 +134,13 @@ object_actions :: proc(obj: ^kv.Value) {
     case "device": wheel_add("device", "device", "field")
     case "ent", "gen": wheel_add("params", "params", "field")
     case:
-        sub := kv.text(kv.get(obj,"csg")) == "sub"
+        sub := obj.subtract
         wheel_add("toggle_csg_sub", sub ? "make solid" : "carve", "action")
         wheel_add("tool_vertex", "verts (V)", "action")
         wheel_add("snap", "snap", "action")
         wheel_add("smooth_angle", "smooth angle", "field")
     }
-    if kv.get(obj, "min") != nil || control_points(obj) != nil { wheel_add("resize", "resize", "tool") }
+    if obj.bounded || len(obj.points)>0 { wheel_add("resize", "resize", "tool") }
     wheel_add("rotate", "rotate", "action")
     wheel_add("duplicate", "duplicate", "action")
     wheel_add("delete_selected", "delete", "action")
@@ -189,7 +154,7 @@ wheel_stage :: proc(i: u32) {
     wheel.stage, wheel.pages, wheel.page, wheel.items = i32(i), 0, 0, 0
     studio.refresh = true
     if wheel.menu != 0 {
-        object_actions(item_value(doc.selected))
+        object_actions(mapedit.find(doc.index,doc.selected))
         return
     }
     switch wheel.mode[i].id {
@@ -197,12 +162,9 @@ wheel_stage :: proc(i: u32) {
     case "color":
         for key in colors { wheel_add(key, key, "color") }
     case:
-        mode := catalog.layout.items
-        for _ in 0..<i { mode = mode.next }
-        items := kv.get(mode.value, "items")
-        if items == nil { return }
-        for it := items.items; it != nil && wheel.items < len(wheel.item); it = it.next {
-            c := choice(it.value)
+        for entry in cfg.radial_items[i] {
+            if wheel.items==len(wheel.item) { break }
+            c:=entry
             if c.id == "grid" {
                 catalog.grid.n = 0
                 decimal(&catalog.grid, studio.grid)
@@ -226,7 +188,7 @@ entity_choice :: proc(name: string) {
 
 wheel_choose :: proc(c: Choice) {
     selected := doc.selected
-    obj := item_value(selected)
+    obj := mapedit.find(doc.index,selected)
     id := c.id
     action := len(c.action) == 0 ? id : c.action
     switch {
@@ -237,8 +199,8 @@ wheel_choose :: proc(c: Choice) {
         }
         notice(id)
     case action == "snap" && obj != nil:
-        a, b: Vec
-        if object_box(obj, &a, &b) {
+        if obj.box {
+            a:=obj.lo
             delta := snapped(a)-a
             transform_item(selected, delta, .Move)
         }
@@ -276,9 +238,7 @@ wheel_choose :: proc(c: Choice) {
         case "open_entities_menu":
             wheel.items = 0
             for &name in catalog.defs { entity_choice(line_text(name[:])) }
-            if defs := kv.get(doc.root, "entity_defs"); defs != nil {
-                for f := defs.fields; f != nil; f = f.next { entity_choice(kv.view(f.key)) }
-            }
+            for name in doc.index.entities { entity_choice(name) }
             if wheel.items > 0 { wheel.open, wheel.menu = 3, 3 }
             else { notice("Project has no custom entities.") }
         case "material", "sfx":
@@ -298,7 +258,7 @@ wheel_choose :: proc(c: Choice) {
         case "rotate": rotate_item(90)
         case "toggle_csg_sub":
             if obj != nil {
-                sub := kv.text(kv.get(obj,"csg")) == "sub"
+                sub := obj.subtract
                 set_field("csg", sub ? "\"add\"" : "\"sub\"")
             }
         case: notice(obj != nil ? "No action for this object." : "Select a brush first.")

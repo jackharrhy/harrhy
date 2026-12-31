@@ -1,5 +1,7 @@
 package simulation
 
+import "engine:mapedit"
+
 import cfg "direct:cart/config"
 
 import "core:math/linalg"
@@ -25,9 +27,9 @@ chart_face :: proc(c:Chart_View) -> pins.Face {
     if c.brush==0 { return {} }
     p:=c.p
     n:=linalg.normalize(linalg.cross(c.u,c.v))
-    if it:=find_item(c.brush); in_document() && it!=nil {
-        rot:=rotation_of(it.value)
-        p=rotate_brush(p-coat_origin(it.value),rot,true)
+    if it:=mapedit.find(doc.index,c.brush); in_document() && it!=nil {
+        rot:=it.rot
+        p=rotate_brush(p-coat_origin(it),rot,true)
         n=rotate_brush(n,rot,true)
     }
     normal:u32

@@ -74,25 +74,30 @@ zip_read :: proc(z: ^Zip_Mount, path: string, allocator := context.allocator) ->
 	norm := normalize_source_path(path)
 	e, found := z.entries[norm]
 	if !found { return nil, false }
-	lh := int(e.lh_offset)
-	if lh + 30 > len(z.data) { return nil, false }
+	lh := u64(e.lh_offset)
+	if lh + 30 > u64(len(z.data)) { return nil, false }
 	sig, _ := le.get_u32(z.data[lh:], .Little)
 	if sig != ZIP_LFH_SIG { return nil, false }
 	nl, _ := le.get_u16(z.data[lh+26:], .Little)
 	el, _ := le.get_u16(z.data[lh+28:], .Little)
-	start := lh + 30 + int(nl) + int(el)
-	end := start + int(e.comp_size)
-	if end > len(z.data) { return nil, false }
+	start := lh + 30 + u64(nl) + u64(el)
+	end := start + u64(e.comp_size)
+	if end > u64(len(z.data)) || u64(e.raw_size) > u64(max(int)) { return nil, false }
 	payload := z.data[start:end]
 	switch e.method {
 	case 0: // stored
+		if e.comp_size != e.raw_size { return nil, false }
 		out = make([]byte, len(payload), allocator)
 		copy(out, payload)
 		return out, true
 	case 8: // deflate (raw)
-		dyn := make([dynamic]u8, 0, int(e.raw_size), allocator)
-		err := deflate.inflate_raw_from_bytes(&dyn, payload, int(e.raw_size), allocator = allocator)
-		if err != nil {
+		dyn: [dynamic]u8
+		size := int(e.raw_size)
+		err := deflate.decompress_raw(
+			&dyn, payload, expected_output_size = size,
+			options = {max_output_size = max(1, size)}, allocator = allocator,
+		)
+		if err != nil || len(dyn) != size {
 			delete(dyn)
 			return nil, false
 		}

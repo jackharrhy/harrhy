@@ -42,8 +42,7 @@ library :: proc(b: ^Build, p: ^Project, cues: []string) -> string {
 		for v in item.finish.tint { append(&data,byte(math.round(clamp(v,0,1)*255))) }
 	}
 	asset(b,"library.bin",data[:])
-	asset(b,"radial.fui",load(b,.Shared,"data/ui/radial.fui").data)
-	return b.err
+	return radial(b)
 }
 
 // Average diffuse texels in linear light before filtering or packing.

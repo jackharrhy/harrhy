@@ -2,7 +2,7 @@
 // The human and bots share a rotating cursor. A tag filters the chosen role.
 package simulation
 
-import kv "computer:kv3"
+import "engine:mapdata"
 
 // Return only game-owned names. A room can be replaced during a live edit.
 resolve_mode :: proc(name: string) -> cstring {
@@ -40,24 +40,13 @@ travel :: proc(a: ^Actor) -> bool {
 }
 
 launch_options :: proc(input: []u8) -> bool {
-    pool: [2048+15]u8
-    options := kv.parse(string(input),pool[:])
-    if options == nil || options.kind != .Object { return false }
-    mode := kv.get(options,"mode")
-    name := kv.text(mode)
-    if mode != nil && (name == "" || len(name) >= len(next_mode) || resolve_mode(name) == nil) {
-        return false
-    }
-    if seed := kv.get(options,"spawn_seed"); seed != nil {
-        if seed.kind != .Int || seed.negative { return false }
-        spawn_seed = seed.magnitude
-    }
-    initial_marker = 0
-    if m := kv.get(options,"start_marker"); m != nil {
-        if m.kind != .Int || m.negative { return false }
-        initial_marker = m.magnitude
-    }
+    options,ok:=mapdata.decode_launch(input)
+    if !ok { return false }
+    name:=options.mode
+    if name!="" && (len(name)>=len(next_mode) || resolve_mode(name)==nil) { return false }
     if !hooks.options(options) { return false }
+    if options.has_seed { spawn_seed=options.seed }
+    initial_marker=options.marker
     next_mode = {}
     copy(next_mode[:],name)
     return true

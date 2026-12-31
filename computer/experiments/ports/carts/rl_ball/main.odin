@@ -71,18 +71,17 @@ raylib_app_tick :: proc "c" () {
     rl.EndDrawing()
 }
 
-// Saved coordinates always refer to the original 480 x 320 playfield.
-FIELDS :: [?]state.Field{{1, .F32, 2, 0}, {2, .F32, 2, 8}, {3, .U32, 5, 16}}
-Payload :: [36]u8
+// Remap only on a real resize. A round trip through HOME loses position bits.
+FIELDS :: [?]state.Field{{1, .F32, 2, 0}, {2, .F32, 2, 8}, {3, .U32, 5, 16}, {4, .U32, 2, 36}}
+Payload :: [44]u8
 
 @(export)
 fe_cart_checkpoint :: proc "c" (out: [^]u8, cap: u32) -> i32 {
     fields := FIELDS
-    bounds := HOME
     p: Payload
     for x, i in position {
-        home := clamp(remap(x, viewport[i], bounds[i]), RADIUS, bounds[i]-RADIUS)
-        le.put_f32(p[4*i:], .Little, home)
+        le.put_f32(p[4*i:], .Little, x)
+        le.put_u32(p[36+4*i:], .Little, u32(viewport[i]))
         le.put_f32(p[8+4*i:], .Little, speed[i])
     }
     le.put_u32(p[16:], .Little, u32(gravity))
@@ -95,7 +94,7 @@ fe_cart_checkpoint :: proc "c" (out: [^]u8, cap: u32) -> i32 {
 @(export)
 raylib_app_resume :: proc "c" (host: fe.Host) -> i32 {
     fields := FIELDS
-    bounds := HOME
+    bounds: rl.Vector2
     p: Payload
     n := state.load(host, &fields, &p)
     if n <= 0 { return n }
@@ -103,7 +102,11 @@ raylib_app_resume :: proc "c" (host: fe.Host) -> i32 {
     for i in 0..<2 {
         pos[i], _ = le.get_f32(p[4*i:], .Little)
         vel[i], _ = le.get_f32(p[8+4*i:], .Little)
-        if !(pos[i] >= RADIUS && pos[i] <= bounds[i]-RADIUS && abs(vel[i]) <= 64) {
+        extent, _ := le.get_u32(p[36+4*i:], .Little)
+        if extent == 0 || extent > u32(max(i32)) { return state.INVALID }
+        bounds[i] = f32(extent)
+        lo, hi := min(RADIUS, bounds[i]-RADIUS), max(RADIUS, bounds[i]-RADIUS)
+        if !(pos[i] >= lo && pos[i] <= hi && abs(vel[i]) <= 64) {
             return state.INVALID
         }
     }
@@ -114,7 +117,7 @@ raylib_app_resume :: proc "c" (host: fe.Host) -> i32 {
     if g > 1 || pause > 1 || frame >= 60 || time%5 != 0 || state.restore_clock(time) != 0 {
         return state.INVALID
     }
-    position, speed = pos, vel
+    position, speed, viewport = pos, vel, bounds
     gravity, paused, blink = g == 1, pause == 1, frame
     return 0
 }

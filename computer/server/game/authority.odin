@@ -32,11 +32,6 @@ Request :: struct {
 
 interrupted: bool
 
-options :: proc(seats, viewer, seed: u32, marker: u32 = 0, hosted := false) -> string {
-    route := " hosted = true" if hosted else ""
-    return fmt.aprintf("%s%d viewer = %d spawn_seed = %d start_marker = %d%s%s","{ players = ",seats,viewer,seed,marker,route," }")
-}
-
 Authority :: struct {
     pins: Pin_Log,
     entities: []byte, // Borrowed until the next machine step.

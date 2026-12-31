@@ -108,6 +108,7 @@ interface Slot {
   owner: number;
   move: number | null;
   grant?: ExecutorGrant;
+  remoteExecutor?: boolean;
   movable: boolean;
   lastMove?: Response["moved"] | null;
   fields?: FieldPrograms;
@@ -2534,7 +2535,11 @@ async function desktop(
           texH: s.texH,
           paused: s.paused,
           hasWorker: Boolean(s.worker),
-          executor: s.owner ? "local-quic" : null,
+          executor: s.owner
+            ? s.remoteExecutor
+              ? "remote-quic"
+              : "local-quic"
+            : null,
           moving: s.move !== null,
           lastMove: s.lastMove,
         });
@@ -4143,12 +4148,13 @@ async function desktop(
           )
             throw Error("Stitch pane changed during grant");
           s.grant = grant;
+          s.remoteExecutor = grant.host !== "127.0.0.1";
           s.move = 1;
           s.lastMove = null;
           pushEvent({
             type: "executor",
             id: 1,
-            label: "Local executor",
+            label: grant.host === "127.0.0.1" ? "Local executor" : grant.host,
             mask: 0,
           });
           emitSlotState(s);

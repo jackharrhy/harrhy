@@ -75,6 +75,7 @@ export type Tick = {
   dpr?: number;
 };
 export type ExecutorGrant = {
+  host: string;
   id: string;
   origin: string;
   port: number;
@@ -98,7 +99,7 @@ export type Manifest = {
   base_path?: string;
   inputs?: string;
   start_map?: string;
-  options_kv3?: string;
+  launch?: Bytes;
   projection?: Manifest;
   desktop?: Manifest;
   apps?: App[];

@@ -1,7 +1,7 @@
 // The editor owns interaction. Only the document writer publishes a revision.
 package simulation
 
-import kv "computer:kv3"
+import "engine:mapedit"
 
 Editor_State :: struct {
     first_room: cstring,
@@ -44,15 +44,6 @@ editor_toggle :: proc(on: b32) {
     session.editing, pointer_buttons, prompt = on, 0, ""
 }
 
-item_value :: proc(id: u32) -> ^kv.Value {
-    it := find_item(id)
-    return it == nil ? nil : it.value
-}
-
-kind_of :: proc(obj: ^kv.Value) -> string { return kv.text(kv.get(obj, "kind")) }
-item_id :: proc(obj: ^kv.Value) -> u32 { return kv.unsigned(kv.get(obj, "id")) }
-rotation_of :: proc(obj: ^kv.Value) -> Vec { return kv.point(kv.get(obj, "rot")) }
-
 caption :: proc() {
     v := editor()
     s := &studio.title
@@ -71,8 +62,8 @@ caption :: proc() {
         put(s, studio.shape)
         if placing_start() { put(s, studio.blocked ? "  need clear floor" : "  R turn") }
     case:
-        if obj := item_value(doc.selected); obj != nil {
-            kind := kind_of(obj)
+        if obj := mapedit.find(doc.index,doc.selected); obj != nil {
+            kind := obj.kind
             put(s, "  ")
             put(s, kind[:min(len(kind), 23)])
             put(s, " \x23")
@@ -126,13 +117,13 @@ toggle_editor :: proc(on: bool) {
 }
 
 focus_item :: proc(id: u32) {
-    obj := item_value(id)
+    obj := mapedit.find(doc.index,id)
     if obj == nil { notice("Unknown object."); return }
     v := editor()
     if !v.editing { toggle_editor(true) }
     doc.selected = id
-    lo, hi: Vec
-    if object_box(obj, &lo, &hi) {
+    if obj.box {
+        lo, hi := obj.lo, obj.hi
         size := hi-lo
         wide := size.x > size.z
         studio.axis = wide ? Vec{0,0,-1} : Vec{1,0,0}
@@ -145,9 +136,9 @@ focus_item :: proc(id: u32) {
 
 next_object :: proc(cutter: bool) {
     first, found := u32(0), false
-    for it := doc.list.items; it != nil; it = it.next {
-        if cutter && kv.text(kv.get(it.value, "csg")) != "sub" { continue }
-        id := item_id(it.value)
+    for &b in doc.index.brushes {
+        if cutter && !b.subtract { continue }
+        id := b.id
         if first == 0 { first = id }
         if found || (cutter && id > first) { focus_item(id); return }
         if id == doc.selected { found = true }
@@ -179,7 +170,7 @@ studio_command :: proc(args: [^]cstring, n: u32) -> b32 {
             put(&msg, "revision ")
             number(&msg, doc.history.revision)
             put(&msg, "  objects ")
-            number(&msg, doc.list.count)
+            number(&msg, u32(len(doc.index.brushes)))
             console_log(text(&msg))
         } else if parse_number(string(args[1]), &x) && x > 0 {
             focus_item(u32(x))
@@ -199,8 +190,8 @@ studio_command :: proc(args: [^]cstring, n: u32) -> b32 {
     id := n > 1 ? u32(x) : doc.selected
     switch cmd {
     case "unpack":
-        it := find_item(id)
-        if it==nil || kind_of(it.value)!="gen" || len(doc.draft)-len(source())<8 { return false }
+        it := mapedit.find(doc.index,id)
+        if it==nil || it.kind!="gen" || len(doc.draft)-len(source())<8 { return false }
         doc.selected = id
         copy(doc.draft,"FBU1")
         put_word(raw_data(doc.draft),4,id)

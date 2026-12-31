@@ -7,7 +7,6 @@ import layout "engine:layout"
 import cfg "direct:cart/config"
 
 import "computer:audio"
-import kv "computer:kv3"
 import "core:math/linalg"
 import "engine:archive"
 import "computer:draw"
@@ -310,34 +309,31 @@ contact_count: int
 contact_revision: u32
 contact_list: rawptr
 material_bounds :: proc() -> ([][7]f32, bool) {
-    if !in_document() || doc.list == nil {
+    if !in_document() || doc.index.brushes == nil {
         // A loose preview may occupy the slot after the packaged rooms.
         if room>=len(cfg.room_echo) { return nil,true }
         return cfg.room_echo[room],true
     }
-    if contact_revision==acoustic_revision && contact_list==rawptr(doc.list) {
+    if contact_revision==acoustic_revision && contact_list==rawptr(raw_data(doc.index.brushes)) {
         return contact_rows[:contact_count],true
     }
-    if !room_reserve(&contact_rows,u32(doc.list.count),0x7fff_ffff/28) { return nil,false }
+    if !room_reserve(&contact_rows,u32(len(doc.index.brushes)),0x7fff_ffff/28) { return nil,false }
     n := 0
-    for it := doc.list.items; it != nil; it = it.next {
-        obj := it.value
-        terrain:=kind_of(obj)=="terrain"
-        if !terrain && kind_of(obj) != "box" { continue }
-        if kv.text(kv.get(obj,"csg"))=="sub" { continue }
-        key:=kv.text(kv.get(obj,"mat"))
+    for &b in doc.index.brushes {
+        terrain:=b.kind=="terrain"
+        if (!terrain && b.kind!="box") || b.subtract || !b.box { continue }
+        key:=b.material
         id:f32
         for pair,i in cfg.acoustic_keys {
             if key!="" && (key==pair[0] || key==pair[1]) { id=f32(i+1);break }
         }
         if id==0 { continue }
-        lo, hi: Vec
-        if !object_box(obj,&lo,&hi) { continue }
+        lo,hi:=b.lo,b.hi
         if terrain { id = -id }
         contact_rows[n] = {lo.x,lo.y,lo.z,hi.x,hi.y,hi.z,id}
         n += 1
     }
-    contact_revision,contact_list,contact_count=acoustic_revision,rawptr(doc.list),n
+    contact_revision,contact_list,contact_count=acoustic_revision,rawptr(raw_data(doc.index.brushes)),n
     return contact_rows[:n], true
 }
 

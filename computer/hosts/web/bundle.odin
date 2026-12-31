@@ -34,12 +34,12 @@ game_bundle :: proc(root, cart, out, firmware, prepared: string, ids:[]string) -
 		cart_path: string,
 		cart_bytes: int,
 		cart_crc32: u32,
-		cart_sha256, index_sha256, release_sha256, options_kv3: string,
+		cart_sha256, index_sha256, release_sha256: string,
 		projection: Desktop,
         desktop: Desktop,
 	}
 	manifest, fault := json.marshal(Boot{"game.wasm",len(image),hash.crc32(image),string(hex.encode(digest[:])),
-		string(hex.encode(index_digest[:])),string(hex.encode(release[:])),"{}",
+		string(hex.encode(index_digest[:])),string(hex.encode(release[:])),
 		catalog,desktop})
 	if fault != nil { return "cannot encode boot manifest" }
 	if !assets.write_source(fmt.aprintf("%s/boot.json",out),manifest) { return "cannot write boot.json" }

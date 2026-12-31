@@ -10,6 +10,8 @@ import { chromium } from "playwright-core";
 import { serve } from "../../../hosts/web/scripts/serve.ts";
 
 const desktop = resolve(process.argv[2] ?? "target/desktop");
+const host = process.env.LINK_HOST ?? "127.0.0.1";
+const expected = host === "127.0.0.1" ? "local-quic" : "remote-quic";
 const initial = JSON.parse(
   readFileSync(
     process.argv[3] ?? "target/rack/projection-profile.json",
@@ -83,13 +85,13 @@ try {
   const original = await cables();
   const before = await page.evaluate(snapshot);
   const udp = createSocket("udp4");
-  udp.bind(0, "127.0.0.1");
+  udp.bind(0, host);
   await once(udp, "listening");
   const port = udp.address().port;
   udp.close();
   executor = spawn(
     join(desktop, "player"),
-    ["--offer", "displays", String(port), origin],
+    ["--offer", "displays", String(port), origin, "--bind", host],
     { timeout: 50000 },
   );
   executor.stderr.on("data", (b) => console.log(b.toString().slice(0, 220)));
@@ -114,9 +116,8 @@ try {
     });
   try {
     await page.waitForFunction(
-      () =>
-        window.__fbStitchDebug?.slots.some((s) => s.executor === "local-quic"),
-      null,
+      (kind) => window.__fbStitchDebug?.slots.some((s) => s.executor === kind),
+      expected,
       { timeout: 9000 },
     );
 
@@ -147,7 +148,7 @@ try {
     await page.screenshot({ path: "target/rack/delegated.png" });
     const remote = await page.evaluate(saved);
     assert(counter(remote) > counter(checkpoint));
-    assert.equal((await page.evaluate(snapshot)).executor, "local-quic");
+    assert.equal((await page.evaluate(snapshot)).executor, expected);
     assert.deepEqual(await cables(), original);
     executor.kill("SIGKILL");
     await page.waitForFunction(

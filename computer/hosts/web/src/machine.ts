@@ -1519,12 +1519,9 @@ export async function boot(
       .join("\n");
     vfsMap.set("sys/inputs", new TextEncoder().encode(catalog));
   }
-  if (manifest.options_kv3 !== undefined) {
-    req(typeof manifest.options_kv3 === "string", "expected launch options");
-    vfsMap.set(
-      "mnt/options.kv3",
-      new TextEncoder().encode(manifest.options_kv3),
-    );
+  if (manifest.launch !== undefined) {
+    req(manifest.launch instanceof Uint8Array, "expected binary launch record");
+    vfsMap.set("mnt/launch", manifest.launch);
   }
   let activeThemeBytes: Bytes | null = null;
   if (

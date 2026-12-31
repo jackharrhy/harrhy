@@ -131,17 +131,19 @@ index :: proc(src: ^Input, bindings: []material.Binding = nil) -> (out: Index, e
 		switch kind {
 		case "spawn": append(&spawns,d)
 		case "light":
-			if light,ok := lighting.lamp(d); ok {
-				if a := kv3.get(d,0,"actuator"); a >= 0 && kv3.text(d,a,"kind") == "light_relay" {
-					light.energy = source.number(d,"off_energy",0,a)
-					out.relay,out.on_energy = len(lights),source.number(d,"on_energy",1,a)
-				}
-				if kv3.text(d,0,"light_type") == "rectangle" {
-                    if out.relay == len(lights) { return out,"rectangle light cannot use a single-slot relay" }
-                    if !lighting.rectangle(&lights,d,light) { return out,"rectangle light needs positive emitter_width and emitter_depth" }
-                } else if kv3.text(d,0,"light_type") == "tube" {
-                    if !lighting.tube(&lights,d,light) { return out,"tube light needs positive emitter_length" }
-                } else { append(&lights,light) }
+			e, issue := lighting.read_emitter(d)
+			if issue != "" { return out,fmt.aprintf("light brush %d: %s",i,issue) }
+			light := lighting.lamp(e)
+			if a := kv3.get(d,0,"actuator"); a >= 0 && kv3.text(d,a,"kind") == "light_relay" {
+				light.energy = source.number(d,"off_energy",0,a)
+				out.relay,out.on_energy = len(lights),source.number(d,"on_energy",1,a)
+			}
+			#partial switch e.light_type {
+			case .Rectangle:
+				if out.relay == len(lights) { return out,"rectangle light cannot use a single-slot relay" }
+				lighting.rectangle(&lights,e,light)
+			case .Tube: lighting.tube(&lights,e,light)
+			case: append(&lights,light)
 			}
 		case "print":
 			if !contains(d,"tags","surface0",true) { append(&prints,i) }

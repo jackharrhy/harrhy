@@ -2,7 +2,6 @@
 // presentation. The board still gets one event on every committed tick.
 package simulation
 
-import "engine:scene"
 import "computer:draw"
 import fe "computer:posix"
 
@@ -143,7 +142,7 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
             review.walking,review.pending = false,false
         }
     }
-    scene.input(rx[:n], route_input) or_return
+    fe.each_event(rx[:n], route_input) or_return
     submit_note(h)
     if intermission.visible { return intermission.draw(h, r) }
     if !advance_world(h,elapsed) { return .Overflow }

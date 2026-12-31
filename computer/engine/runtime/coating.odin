@@ -2,11 +2,11 @@
 // atlas offsets or references into the current compiled room.
 package simulation
 
+import "engine:mapedit"
+
 import layout "engine:layout"
 
 import "core:math/linalg"
-import "engine:wear"
-import kv "computer:kv3"
 
 coat_tools := [?]string{"Wear","Repaint","Restore"}
 
@@ -24,10 +24,9 @@ coat_cancel :: proc(exit: bool) {
     }
 }
 
-coat_origin :: proc(obj: ^kv.Value) -> Vec {
-    lo,hi: Vec
-    if kind_of(obj)=="box" && object_box(obj,&lo,&hi) { return (lo+hi)*0.5 }
-    return kv.point(kv.get(obj,"pos"))
+coat_origin :: proc(b: ^mapedit.Brush) -> Vec {
+    if b.kind=="box" && b.box { return (b.lo+b.hi)*0.5 }
+    return b.pos
 }
 
 coat_hit :: proc() -> (Chart_View,Vec,bool) {
@@ -48,11 +47,11 @@ coat_sample :: proc() {
         coat_release()
         return
     }
-    it := find_item(c.brush)
+    it := mapedit.find(doc.index,c.brush)
     if it==nil { coat_cancel(true); return }
-    rot := rotation_of(it.value)
+    rot := it.rot
     n := rotate_brush(linalg.normalize(linalg.cross(c.u,c.v)),rot,true)
-    point := rotate_brush(p-coat_origin(it.value),rot,true)
+    point := rotate_brush(p-coat_origin(it),rot,true)
     if b.used==0 {
         b.normal=n
     } else {
@@ -85,36 +84,10 @@ coat_release :: proc() {
     b := &brush_tool
     defer coat_cancel(false)
     if b.used==0 || busy() || !in_document() || b.revision!=doc.history.revision { return }
-    it := find_item(b.id)
-    if it==nil { return }
-    out := kv.buffer(scratch())
-    if f:=kv.field(it.value,"finish_strokes"); f!=nil {
-        if f.end<=f.begin || source()[f.end-1]!=']' { notice("Invalid stroke list."); return }
-        kv.append(&out,string(source()[f.begin:f.end-1]))
-    } else {
-        kv.append(&out,"[")
-    }
-    kv.append(&out,"\n        { part = ")
-    kv.integer(&out,b.part)
-    kv.append(&out," normal = ")
-    put_point(&out,b.normal)
-    kv.append(&out," radius = ")
-    kv.coordinate(&out,f64(b.radius))
-    kv.append(&out," hardness = ")
-    kv.coordinate(&out,f64(b.profile.core))
-    kv.append(&out," opacity = ")
-    kv.coordinate(&out,f64(b.profile.opacity))
-    kv.append(&out," falloff = ")
-    kv.integer(&out,b.profile.curve)
-    kv.append(&out," mode = ")
-    kv.integer(&out,coat_mode(b))
-    kv.append(&out," points = [")
-    for p in b.samples[:b.used] {
-        kv.append(&out," ")
-        put_point(&out,p)
-    }
-    kv.append(&out," ] } ]")
-    if out.overflow || !update_object(it,[]Change{{"finish_strokes",kv.written(&out)}}) {
+    if !stage(mapedit.paint(&doc.text,b.id,{
+        part=b.part,normal=b.normal,radius=b.radius,hardness=b.profile.core,
+        opacity=b.profile.opacity,falloff=f32(b.profile.curve),mode=f32(coat_mode(b)),points=b.samples[:b.used],
+    })) {
         notice("Could not save stroke. Kept previous map.")
     }
 }

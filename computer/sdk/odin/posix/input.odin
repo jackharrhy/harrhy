@@ -31,6 +31,18 @@ next_event :: proc(rx: []u8, cursor: ^u32, ev: ^Event) -> Error {
     return fe_rx_next(raw_data(rx), u32(len(rx)), cursor, ev)
 }
 
+// Visits events in wire order until the first invalid record. The event
+// pointer and text ranges in the RX buffer are borrowed during the callback.
+each_event :: proc(rx: []u8, handle: proc(e: ^Event, rx: [^]u8)) -> Error {
+    if len(rx) < RX_HEADER_BYTES { return .Invalid }
+    for cursor := u32(RX_HEADER_BYTES); int(cursor) < len(rx); {
+        event: Event
+        next_event(rx, &cursor, &event) or_return
+        handle(&event, raw_data(rx))
+    }
+    return .None
+}
+
 // The event kind and the current button mask both equal 1 on a primary
 // press. Keep them named so a click test cannot hide swapped fields.
 Pointer :: struct {

@@ -621,9 +621,9 @@ render_shadow_atlas :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera) -> b
             if !clear_shadow_rect(r,shadow_page(p,job.layer).rect,p.kind,&block) { return false }
             drawn+=1
         }
-        n,_,_,ok:=shadow_job_draws(r,v,&job,&block,&state,false)
+        batches,_,_,ok:=shadow_job_draws(r,v,&job,&block,&state,false)
         if !ok { return false }
-        drawn+=n
+        drawn+=batches
     }
     if drawn!=q.batches { return false }
     a.ready=true

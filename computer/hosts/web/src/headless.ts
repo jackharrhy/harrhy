@@ -41,7 +41,7 @@ export async function headless(
       throw error;
     }
 
-    function draw(input: Tick) {
+    function draw(input: Tick, reply?: ReturnType<Machine["tickPrepare"]>) {
       check();
       for (const e of input.events ?? []) {
         if (e.type === "viewport") {
@@ -49,7 +49,7 @@ export async function headless(
           height = e.h;
         }
       }
-      const prepared = machine.tickPrepare(input);
+      const prepared = reply ?? machine.tickPrepare(input);
       if (prepared.idle) return null;
       if (!target.prepare(prepared.creates)) {
         machine.tickDiscard();
@@ -114,6 +114,7 @@ export async function headless(
   }
   return {
     open,
+    submitted: () => device.queue.onSubmittedWorkDone(),
     offer: { hasWebGpu: true, ...gpuOffer(device) },
     close() {
       device.destroy();

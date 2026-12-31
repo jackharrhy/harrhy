@@ -1,6 +1,5 @@
 package simulation
 
-import fe "computer:posix"
 
 foreign import typeface "footbag.o"
 foreign typeface {

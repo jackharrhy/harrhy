@@ -1,0 +1,21 @@
+{
+  "name": "@harrhy/groma-odin",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "groma": {
+    "scanner": {
+      "id": "odin",
+      "entry": "./index.ts",
+      "include": [
+        "computer/**/*.odin",
+        "games/world/**/*.odin"
+      ],
+      "exclude": [
+        "experiments/",
+        "target/",
+        "node_modules/"
+      ]
+    }
+  }
+}

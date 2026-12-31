@@ -4,6 +4,7 @@ import cfg "direct:cart/config"
 
 import "core:math/linalg"
 import "engine:wear"
+import "engine:mapedit"
 
 // One record per chart, in packet order. Reuse the distance grids across
 // stroke samples. They belong to the room arena, never to the document.
@@ -48,7 +49,7 @@ wear_target :: proc(c:Chart_View, sheet:u32, layers:bool) -> wear.Key {
 wear_frame :: proc(plane:^Wear_Plane,tris:[]wear.Triangle,dst:[]u32) {
     rot:Vec
     if in_document() {
-        if it:=find_item(plane.key[0]); it!=nil { rot=rotation_of(it.value) }
+        if it:=mapedit.find(doc.index,plane.key[0]); it!=nil { rot=it.rot }
     }
     lo,hi:=Vec{max(f32),max(f32),max(f32)},Vec{-max(f32),-max(f32),-max(f32)}
     for &t in tris {

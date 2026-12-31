@@ -5,7 +5,7 @@ package simulation
 import cfg "direct:cart/config"
 import "computer:actions"
 import "computer:draw"
-import kv "computer:kv3"
+import "engine:mapdata"
 import fe "computer:posix"
 
 Participant :: struct {
@@ -26,20 +26,11 @@ Party :: struct {
 }
 party: Party
 
-party_options :: proc(options: ^kv.Value) -> bool {
-    party = {count=1, viewer=1}
-    n, v := kv.get(options,"players"), kv.get(options,"viewer")
-    if n != nil || v != nil {
-        if n==nil || v==nil || n.kind!=.Int || v.kind!=.Int || n.negative || v.negative ||
-           v.magnitude<1 || v.magnitude>n.magnitude { return false }
-        party.count,party.viewer = n.magnitude,v.magnitude
-    }
+party_options :: proc(options: mapdata.Options) -> bool {
+    party = {count=options.players, viewer=options.viewer}
     replication = {control=party_control, receive=party_receive, publish=party_publish,
                    switch_view=party_camera, carry_pose=party_pose}
-    if hosted := kv.get(options,"hosted"); hosted != nil {
-        if hosted.kind != .Bool { return false }
-        replication.hosted = bool(hosted.boolean)
-    }
+    replication.hosted=options.hosted
     return true
 }
 

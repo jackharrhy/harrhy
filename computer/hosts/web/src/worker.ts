@@ -439,7 +439,7 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
           data.hostedRoom,
           data.reservation,
         );
-        manifest.options_kv3 = shared.options;
+        manifest.launch = shared.launch;
         if (shared.room) manifest.start_map = shared.room;
       }
       projection = undefined;

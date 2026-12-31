@@ -3,7 +3,6 @@ package bench
 import "core:math"
 import le "core:encoding/endian"
 import cp "computer:checkpoint"
-import "engine:scene"
 import d "computer:display"
 import "computer:draw"
 import fe "computer:posix"
@@ -181,7 +180,7 @@ mill :: proc(list: ^d.List,t,k: f32) {
 @(export)
 fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n,dt: u32, r: draw.Ring) -> fe.Error {
     context = fe.guest_context()
-    scene.input(rx[:n],control) or_return
+    fe.each_event(rx[:n],control) or_return
     list := d.List{storage=commands[:]}
     if !loaded { d.upload_font(r,2) or_return }
     d.box(&list,0,0,768,384,BASE)

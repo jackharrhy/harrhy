@@ -12,14 +12,15 @@ import "core:strings"
 import a "../../../../core/assets"
 import session "../../../../shared/session"
 import q "../../../../core/network/quic"
+import wire "../../../../core/network/stitch"
 import "../../../../core/validator/rules"
 import w "../../../../core/wasm"
 import p "../presenter"
 
-// The offer is a one-use local capability. The executor chooses the program
+// The offer is a one-use capability. The executor chooses the program
 // from its own verified catalog. Only the owner has a GPU and input devices.
 Grant :: struct {
-    id,origin:string,
+    id,origin,host:string,
     port:i32,
     digest,certificate,ticket:[32]byte,
 }
@@ -29,7 +30,7 @@ Hello :: struct {
     profile:[16]u32le,
 }
 Packet :: struct {tick,bytes,state:u32le}
-EXECUTE :: "/stitch/1"
+EXECUTE :: "/stitch/2"
 
 movable :: proc(app:App) -> bool {
     // The initial transport carries display commands and input events.
@@ -67,7 +68,8 @@ open_executor :: proc(pane:^Pane,native:bool,sys:System,app:App,size:[2]u32,gpu:
     return ""
 }
 
-offer :: proc(sys:System,root,id:string,port:i32,origin:string) -> string {
+offer :: proc(sys:System,root,id:string,port:i32,origin,host:string) -> string {
+    if !wire.private_host(host) {return "expected a private IPv4 interface"}
     catalog:=new(Display)
     defer discard_display(catalog)
     // The executor has no running compositor to lend its verified image
@@ -95,7 +97,7 @@ offer :: proc(sys:System,root,id:string,port:i32,origin:string) -> string {
     cert,key:=fmt.caprintf("%s/host.crt",dir),fmt.caprintf("%s/host.key",dir)
     defer delete(cert)
     defer delete(key)
-    grant:=Grant{id=id,origin=origin,port=port,digest=app.image.expected}
+    grant:=Grant{id=id,origin=origin,host=host,port=port,digest=app.image.expected}
     crypto.rand_bytes(grant.ticket[:])
     if os.write_entire_file(string(key),"",{.Read_User,.Write_User})!=nil ||
        q.fb_quic_identity(cert,key,&grant.certificate[0])!=1 {return "executor identity"}
@@ -103,7 +105,9 @@ offer :: proc(sys:System,root,id:string,port:i32,origin:string) -> string {
     allowed:cstring
     if origin!="" {allowed=strings.clone_to_cstring(origin)}
     defer if allowed!=nil {delete(allowed)}
-    if !q.start(&c.endpoint,"127.0.0.1",port,cert,key=key,path=EXECUTE,origin=allowed) {return "cannot bind executor"}
+    bind_ip:=strings.clone_to_cstring(host)
+    defer delete(bind_ip)
+    if !q.start(&c.endpoint,bind_ip,port,cert,key=key,path=EXECUTE,origin=allowed) {return "cannot bind executor"}
     defer q.close(&c)
     data,err:=json.marshal(grant)
     if err!=nil {return "grant encoding"}
@@ -139,9 +143,16 @@ offer :: proc(sys:System,root,id:string,port:i32,origin:string) -> string {
     if why:=open_executor(&pane,true,sys,app,size,gpu,state,u32(initial.tick));why!="" {return why}
     s:=pane.guest
     fmt.println("executor linked",s.linked.init!=nil)
-    out:[dynamic]byte
-    defer delete(out)
-    if !send_bytes(&c,packet(&out,s.tick,nil,state)) {return "checkpoint acknowledgement"}
+    out:wire.Encoder
+    defer wire.destroy(&out)
+    // Avoid paying codec latency where the bytes never leave this machine.
+    if host=="127.0.0.1" {out.mode=.Delta}
+    switch os.get_env("COMPUTER_STITCH_WIRE",context.temp_allocator) {
+    case "raw": out.mode=.Raw
+    case "delta": out.mode=.Delta
+    case "auto": out.mode=.Auto
+    }
+    if !send_bytes(&c,wire.encode(&out,s.tick,nil,state)) {return "checkpoint acknowledgement"}
     fmt.println("executor ready",id,"tick",s.tick)
     rx:=make([]byte,s.rx.size)
     defer delete(rx)
@@ -156,7 +167,7 @@ offer :: proc(sys:System,root,id:string,port:i32,origin:string) -> string {
         if why!="" {return why}
         cp:=checkpoint(s,pane.checkpoint)
         if !state_valid(cp) {return "executor lost checkpoint"}
-        if !send_bytes(&c,packet(&out,s.tick,tx,cp)) {break}
+        if !send_bytes(&c,wire.encode(&out,s.tick,tx,cp)) {break}
     }
     fmt.println("executor stopped",id,"ticks",s.tick-u32(initial.tick))
     return ""

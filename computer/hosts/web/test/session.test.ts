@@ -4,10 +4,25 @@ import {
   READ,
   packet,
   request,
+  sessionCore,
   sessionInputs,
   sessionMap,
   sessionMount,
 } from "../src/session.ts";
+
+test("room launch preserves a zero seed, the viewer and the authority marker", () => {
+  const core = sessionCore();
+  const offset = core.room_launch(3, 2, 0, 6619, 1);
+  const bytes = new Uint8Array(core.memory.buffer, offset, core.launch_size());
+  const expected = new Uint8Array(56);
+  expected.set(new TextEncoder().encode("CJL1"));
+  const view = new DataView(expected.buffer);
+  view.setUint32(4, 3, true);
+  view.setUint32(8, 2, true);
+  view.setUint32(16, 6619, true);
+  expected.set([1, 1], 20);
+  expect(bytes).toEqual(expected);
+});
 
 test("verifies the server's initial room attachment before replay", async () => {
   const data = new Uint8Array([42, 33, 99, 0]);
@@ -109,8 +124,6 @@ test("preserves sequence, tick, action and ticket at their wire offsets", () => 
   ).toEqual([13, 241, 11, 4]);
   expect(new Uint8Array(bytes, 40)).toEqual(ticket);
 });
-
-import { sessionCore } from "../src/session.ts";
 
 test("nested graphs import explicit grants and revoke an open file without a new child", () => {
   const parent = sessionCore();
