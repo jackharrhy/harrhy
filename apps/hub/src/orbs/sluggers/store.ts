@@ -3,6 +3,7 @@ import {
   orbMethod,
   orbQuery,
   OrbRuntime,
+  syncDrizzleSchema,
   z,
   type OrbInvokePrincipal,
   type OrbStorageInput,
@@ -472,6 +473,33 @@ export async function createSluggersStore(
 
   const db = runtime.db;
   const rebac = runtime.rebac!;
+
+  // One-time migration for pre-consolidation live DOs: drop legacy 1:1 event
+  // extension tables and relax legacy NOT NULL on sluggers_trades.to_user_id.
+  for (const legacyTable of [
+    "sluggers_event_draft",
+    "sluggers_event_season_state_change",
+    "sluggers_event_match_state_change",
+    "sluggers_event_trade",
+  ]) {
+    runtime.sql.exec(`DROP TABLE IF EXISTS "${legacyTable}"`);
+  }
+  const tradeCols = runtime.sql
+    .exec(`PRAGMA table_info("sluggers_trades")`)
+    .toArray();
+  const toUserCol = tradeCols.find((c) => c.name === "to_user_id");
+  if (toUserCol && Number(toUserCol.notnull) === 1) {
+    const tradeCount = Number(
+      runtime.sql
+        .exec(`SELECT count(*) AS c FROM "sluggers_trades"`)
+        .toArray()[0]?.c ?? 0,
+    );
+    if (tradeCount === 0) {
+      runtime.sql.exec(`DROP TABLE IF EXISTS "sluggers_trade_players"`);
+      runtime.sql.exec(`DROP TABLE IF EXISTS "sluggers_trades"`);
+      syncDrizzleSchema(runtime.sql, sluggersSchema);
+    }
+  }
 
   function getLeagueSlug(): string {
     const meta = db
