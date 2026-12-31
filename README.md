@@ -34,6 +34,6 @@ Personal platform monorepo: `workerd` / Cloudflare Worker Hub, Infra observabili
 
 ```sh
 mise run formal        # Lean 4 proofs & *.gen.ts codegen
-pnpm run ci:preflight  # formatting, tsrslint, and knip
+pnpm run ci:preflight  # formatting, type-aware Vite+ lint, dependency checks and Knip
 pnpm run typecheck:tsrs
 ```

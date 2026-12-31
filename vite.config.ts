@@ -36,10 +36,40 @@ export default defineConfig({
       "eslint/no-underscore-dangle": [
         "error",
         {
-          allow: ["_meta", "enum_", "null_"],
+          allow: [
+            "_meta",
+            "enum_",
+            "null_",
+            "_initialize",
+            "__DISPLAY_CART__",
+            "__fbStitchDebug",
+            "__fbFailNextPrepare",
+            "_cmEditors",
+          ],
         },
       ],
     },
+    overrides: [
+      // Pulumi resource constructors register resources in the current stack.
+      {
+        files: ["infra/aws/{foundation,mail}/index.ts"],
+        rules: { "eslint/no-new": "off" },
+      },
+      // Worker and MessagePort postMessage have no Window targetOrigin argument.
+      {
+        files: [
+          "computer/hosts/web/src/{audio-worker,audio-worklet,fields,media,host,earshot}.ts",
+          "computer/hosts/web/scripts/browser.ts",
+          "computer/tools/verify/rack/{limits,edit}.mjs",
+        ],
+        rules: { "unicorn/require-post-message-target-origin": "off" },
+      },
+      // These use replaceable, single-owner port handlers cleared on lease loss.
+      {
+        files: ["computer/hosts/web/src/{host,earshot,media}.ts"],
+        rules: { "unicorn/prefer-add-event-listener": "off" },
+      },
+    ],
     ignorePatterns: [
       "node_modules/**",
       "legacy/**",

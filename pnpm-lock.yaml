@@ -199,21 +199,24 @@ importers:
       '@harrhy/worldview-renderer':
         specifier: workspace:*
         version: link:packages/maps-renderer
-      '@maschwenk/tsrslint':
-        specifier: 0.1.6
-        version: 0.1.6
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
       knip:
         specifier: 6.59.0
         version: 6.59.0
+      playwright-core:
+        specifier: 1.66.1
+        version: 1.66.1
       remix:
         specifier: 3.5.0
         version: 3.5.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(playwright@1.66.1)
       tsrs:
         specifier: 7.1.0
         version: 7.1.0
+      vite:
+        specifier: 8.4.6
+        version: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
       vite-plus:
         specifier: 1.12.0
         version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.1.2)(vitest@5.1.2)(yaml@2.9.1)
@@ -1535,28 +1538,6 @@ packages:
 
   '@marijn/find-cluster-break@1.0.4':
     resolution: {integrity: sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==}
-
-  '@maschwenk/tsrslint-darwin-arm64@0.1.6':
-    resolution: {integrity: sha512-4cd/YRhspvIUxfr6xx2oWv3+WTeKLxfOe4tW49zPdo80X6rp4mxkWQg3C9vkm+1ugeAakoQgtOHNP9SnH5raLA==}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@maschwenk/tsrslint-linux-arm64@0.1.6':
-    resolution: {integrity: sha512-f2G8zGWoXHTHGegUdrqiX5EjyYDGFtk/vq0JeEAHlcjl3LtDD2cIl8kkuCypA69CohAqxm49yf2gtVyMSF/EMg==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  '@maschwenk/tsrslint-linux-x64@0.1.6':
-    resolution: {integrity: sha512-e1XeesEMB+m3LocBzjzUxZ+F0CpSZodC/Cp8EynPGA6Buz4l0rDx1bPHHZAgcq2bcKN2Mgk+ep3KY75P8UuRFA==}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
-  '@maschwenk/tsrslint@0.1.6':
-    resolution: {integrity: sha512-s/dMOF/F5gINLYMpcZpLAFVH5hWcSc4N/I8uaOkD8nMUWSFVSN/R+Jx7/rMbj5hX+ej4rthgfVhx0ZZb7/pNSg==}
-    engines: {node: '>=18'}
-    hasBin: true
 
   '@math.gl/core@4.1.1':
     resolution: {integrity: sha512-8n6D+qHxydIfwS9+4d6vib70KfzjBjbh5XtkCu/NTF1s4tAoMz+WNNbExpcLhT56NzQbvqvKb54ud3w2+oQ+mA==}
@@ -6011,21 +5992,6 @@ snapshots:
       pbf: 5.2.1
 
   '@marijn/find-cluster-break@1.0.4': {}
-
-  '@maschwenk/tsrslint-darwin-arm64@0.1.6':
-    optional: true
-
-  '@maschwenk/tsrslint-linux-arm64@0.1.6':
-    optional: true
-
-  '@maschwenk/tsrslint-linux-x64@0.1.6':
-    optional: true
-
-  '@maschwenk/tsrslint@0.1.6':
-    optionalDependencies:
-      '@maschwenk/tsrslint-darwin-arm64': 0.1.6
-      '@maschwenk/tsrslint-linux-arm64': 0.1.6
-      '@maschwenk/tsrslint-linux-x64': 0.1.6
 
   '@math.gl/core@4.1.1':
     dependencies:
