@@ -15,6 +15,13 @@ configure_device :: proc(caps: ^fe.Host_Caps) -> fe.Error {
     if caps.max_pcm_frames > cfg.PCM_LIMIT { return .Invalid }
 
     camera_init(caps.max_texture_edge,caps.max_live_asset_bytes)
+    // Share the host residency grant with colour, probes and live panes.
+    edge := u32(1)
+    for edge<=caps.max_texture_edge/2 && edge<32768 &&
+        u64(edge)*u64(edge)*16<=u64(caps.max_live_asset_bytes/4) {
+        edge*=2
+    }
+    shadow_atlas.limit=edge
     board_io.edge, board_io.bytes = caps.max_texture_edge, caps.max_texture_bytes
     port_reads = caps.max_syscalls
     board_io.granted = caps.granted_authority & fe.CAP_EVENT != 0

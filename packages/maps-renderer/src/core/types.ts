@@ -131,6 +131,8 @@ export interface LightmapPage {
 }
 
 export interface ParsedFace {
+  /** Outward plane normal in BSP axes, when supplied by the format reader. */
+  readonly normal?: Vec3Tuple;
   readonly sourceIndex: number;
   readonly modelIndex: number;
   readonly materialIndex: number;

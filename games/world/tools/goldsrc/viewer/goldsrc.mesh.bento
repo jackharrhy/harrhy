@@ -1,0 +1,32 @@
+// The mesh colour word carries two UNORM16 coordinates on the lightmap page.
+// Decode before interpolation to preserve sub-texel precision on large pages.
+[[stage(.Vertex)]]
+fn meshVertex(io: VertexInput) -> Pixel {
+    let c = io.point.color;
+    let uv2 = (c.xz + 256.0 * c.yw) / 257.0;
+    let p = io.point.world;
+    thread if io.root.args.z > 1.5 {
+        return { io.root.view * f32x4 { p, 1.0 }, io.point.uv,
+                 io.point.tint, p, io.point.normal, f32x4 { 0, 0, 0, 0 } };
+    }
+    return { io.root.view * f32x4 { p, 1.0 }, io.point.uv,
+             f32x4 { uv2, 0.0, 1.0 }, p, io.point.normal, f32x4 { 0, 0, 0, 0 } };
+}
+
+[[stage(.Fragment)]]
+fn meshPixel(io: PixelInput) -> Color {
+    let diffuse = [sampled; 2]f32 { io.albedo, io.material };
+    let page = [sampled; 2]f32 { io.source, io.source_filter };
+    let albedo = diffuse.sample(io.uv);
+    let light = page.sample(io.color.xy);
+    thread if io.root.args.z > 1.5 {
+        return { f32x4 { albedo.xyz * io.color.xyz, albedo.w * io.root.args.w } };
+    }
+    // GoldSrc trans-texture and additive brushes supply their own coverage.
+    thread if io.root.args.z > 0.5 {
+        return { f32x4 { albedo.xyz, albedo.w * io.root.args.w } };
+    }
+    thread if io.root.args.x > 0.5 && albedo.w <= 0.25 { kill; }
+    let rgb = std::mix(albedo.xyz, f32x3 { 0.5, 0.5, 0.5 }, io.root.args.yyy);
+    return { f32x4 { rgb * light.xyz * io.root.args.w, 1.0 } };
+}

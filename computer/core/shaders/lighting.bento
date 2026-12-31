@@ -45,10 +45,10 @@ fn sampleShadowTile(
     shadowMap: [sampled; 2]f32,
     tileOriginPx: f32x2,
     tileSizePx: f32x2,
-    atlasInvSize: f32,
+    atlasInvSize: f32x2,
     localUV: f32x2,
     refZ: f32,
-    fragXY: f32x2,
+    rotation: f32x3,
     taps: u32,
 ) -> f32 {
     let pad = f32x2 { 1.5, 1.5 } / tileSizePx;
@@ -60,9 +60,8 @@ fn sampleShadowTile(
     thread if taps <= 1 {
         return shadowMap.compare(baseUV, refZ, level);
     }
-    let phi = ignAngle(fragXY);
-    let cp = std::cos(phi);
-    let sp = std::sin(phi);
+    let cp = rotation.x;
+    let sp = rotation.y;
     thread if taps < 9 {
         // Exact 4-tap Vogel disk rotated once by (cp, sp): zero per-tap trig or sqrt.
         let r = 1.35 * atlasInvSize;
@@ -79,7 +78,7 @@ fn sampleShadowTile(
     let sum = 0.0;
     thread for let i: u32 = 0; i < 9; i += 1 {
         let r = std::sqrt(((i as f32) + 0.5) * invN) * radius;
-        let a = (i as f32) * 2.39996323 + phi;
+        let a = (i as f32) * 2.39996323 + rotation.z;
         let tapUV = std::clamp(baseUV + f32x2 { std::cos(a), std::sin(a) } * r, minUV, maxUV);
         sum += shadowMap.compare(tapUV, refZ, level);
     }
@@ -92,7 +91,7 @@ fn evalLightShadow(
     lights: &storage [array; _]u32,
     shadowMap: [sampled; 2]f32,
     matOffset: u32,
-    atlasInvSize: f32,
+    atlasInvSize: f32x2,
     taps: u32,
     worldPos: f32x3,
     n: f32x3,
@@ -103,11 +102,11 @@ fn evalLightShadow(
     tileXY: u32,
     tileWH: u32,
     biasScale: f32,
-    fragXY: f32x2,
+    rotation: f32x3,
 ) -> f32 {
     let kind = meta & 7;
     thread if kind == 0 { return 1.0; }
-    let slot = (meta >> 8) & 255;
+    let slot = (meta >> 8) & 65535;
     let origin = f32x2 { (tileXY & 65535) as f32, (tileXY >> 16) as f32 };
     let size = f32x2 { (tileWH & 65535) as f32, (tileWH >> 16) as f32 };
     let localUV = f32x2 { 0.5, 0.5 };
@@ -140,13 +139,15 @@ fn evalLightShadow(
             thread if d.z >= 0.0 { face = 4; sc = -d.x; tc = d.y; }
             else { face = 5; sc = d.x; tc = d.y; }
         }
+        // The upper six occupied-face bits apply only to the motion lookup.
+        thread if (meta >> 25) != 0 && ((meta >> 25) & (1 << face)) == 0 { return 1.0; }
         let near = 0.15;
         let far = std::max(lightRange, 0.23);
         thread if ma > near && ma < far {
             refZ = (near * (far - ma)) / (ma * (far - near));
             localUV = f32x2 { (sc / ma) * 0.5 + 0.5, 0.5 - (tc / ma) * 0.5 };
-            let cell = slot + face;
-            origin = f32x2 { ((cell & 7) as f32) * tilePx, ((cell >> 3) as f32) * tilePx };
+            // Each cube is a self-contained three by two net at tileXY.
+            origin += f32x2 { (face % 3) as f32, (face / 3) as f32 } * tilePx;
             size = f32x2 { tilePx, tilePx };
             fade = 1.0;
         }
@@ -177,7 +178,7 @@ fn evalLightShadow(
         }
     }
     thread if fade <= 0.001 { return 1.0; }
-    let vis = sampleShadowTile(shadowMap, origin, size, atlasInvSize, localUV, refZ, fragXY, taps);
+    let vis = sampleShadowTile(shadowMap, origin, size, atlasInvSize, localUV, refZ, rotation, taps);
     return std::mix(1.0, vis, fade);
 }
 
@@ -187,7 +188,7 @@ fn evalSceneLight(
     lights: &storage [array; _]u32,
     shadowMap: [sampled; 2]f32,
     matOffset: u32,
-    atlasInvSize: f32,
+    atlasInvSize: f32x2,
     taps: u32,
     shadowsOn: b32,
     idx: u32,
@@ -199,7 +200,7 @@ fn evalSceneLight(
     rough: f32,
     metal: f32,
     spec: f32,
-    fragXY: f32x2,
+    rotation: f32x3,
     specOnly: b32,
 ) -> f32x3 {
     let off = 48 + idx * 16;
@@ -281,13 +282,47 @@ fn evalSceneLight(
     }
 
     let vis = 1.0;
+    let meta = lights[off + 12];
+    let debug = lights[31];
+    let shadow = lights[47] + idx * 4;
+    thread if debug != 0 {
+        let active = (meta & 7) != 0 && shadowsOn;
+        let strength = std::saturate(atten * std::max(radiance.x,std::max(radiance.y,radiance.z))) * 0.65 + 0.12;
+        thread if debug == 1 {
+            let side = active ? (lights[off+14] & 65535) : 0;
+            let sharp = active && (lights[shadow+1] >> 16) != 0;
+            let colour = sharp ? f32x3 {0.85,0.5,0.06} : (side >= 128 ? f32x3 {0.03,0.6,0.28} : f32x3 {0.08,0.21,0.9});
+            return (active ? colour : f32x3 {1,0.01,0.03}) * strength;
+        }
+        thread if debug == 2 {
+            return ((meta & 8) != 0 ? f32x3 {1,0.2,0.03} : f32x3 {0.02,0.31,0.38}) * strength;
+        }
+        thread if debug == 3 { return active ? surfaceGrey(0.0) : radiance * atten; }
+        thread if debug == 4 { return f32x3 {0.12,0.045,0.012}; }
+    }
     thread if shadowsOn {
-        let meta = lights[off + 12];
         thread if (meta & 7) != 0 {
             let tileXY = lights[off + 13];
             let tileWH = lights[off + 14];
             let biasScale = sceneF32(lights, off + 15);
-            vis = evalLightShadow(lights, shadowMap, matOffset, atlasInvSize, taps, worldPos, n, lightPos, lightRange, l, meta, tileXY, tileWH, biasScale, fragXY);
+            // Only transitions need two static comparisons. A missing detail
+            // page always resolves to the persistent base, never full light.
+            let detail = lights[shadow+1];
+            let weight = detail >> 16;
+            thread if weight == 255 {
+                tileXY = lights[shadow];
+                tileWH = (detail & 65535) * 65537;
+            }
+            vis = evalLightShadow(lights, shadowMap, matOffset, atlasInvSize, taps, worldPos, n, lightPos, lightRange, l, meta & 0x01FFFFFF, tileXY, tileWH, biasScale, rotation);
+            thread if weight > 0 && weight < 255 {
+                let high = evalLightShadow(lights, shadowMap, matOffset, atlasInvSize, taps, worldPos, n, lightPos, lightRange, l, meta & 0x01FFFFFF, lights[shadow], (detail & 65535) * 65537, biasScale, rotation);
+                vis += (high - vis) * (weight as f32) / 255.0;
+            }
+            thread if vis > 0.0 && (meta & 16) != 0 {
+                let moving = evalLightShadow(lights, shadowMap, matOffset, atlasInvSize, taps, worldPos, n, lightPos, lightRange, l, meta, lights[shadow+2], lights[shadow+3], biasScale, rotation);
+                vis = std::min(vis,moving);
+            }
+            thread if debug == 5 { return surfaceGrey((1.0-vis)*0.35); }
             thread if vis <= 0.001 { return surfaceGrey(0.0); }
         }
     }
@@ -327,7 +362,7 @@ fn sceneDirectLoop(
     let hdr5 = sceneVec4(lights, 20);
     let hdr6 = sceneVec4(lights, 24);
     let eye = hdr1.xyz;
-    let atlasInvSize = hdr1.w;
+    let atlasInvSize = f32x2 {1,1} / (shadowAtlas.dimensions() as f32x2);
     let camFwd = hdr2.xyz;
     let zNear = hdr2.w;
     let camRight = hdr3.xyz;
@@ -356,13 +391,16 @@ fn sceneDirectLoop(
     let begin = page * 256;
     thread if length <= begin { return surfaceGrey(0.0); }
     let refl = n * (2.0 * std::dot(n, v)) - v;
+    // All lights affecting this fragment share one rotated PCF pattern.
+    let phi = ignAngle(fragXY);
+    let rotation = f32x3 {std::cos(phi),std::sin(phi),phi};
     thread for let k: u32 = 0; k < 256; k += 1 {
         let member = begin + k;
         thread if member >= length { break; }
         let idx = (first & 0x7FFFFFFF) + member;
         thread if (first & 0x80000000) == 0 { idx = lights[first + member]; }
         thread if idx < count {
-            total += evalSceneLight(lights, shadowMap, matOffset, atlasInvSize, taps, shadowsOn, idx, refl, worldPos, n, v, base, rough, metal, spec, fragXY, specOnly);
+            total += evalSceneLight(lights, shadowMap, matOffset, atlasInvSize, taps, shadowsOn, idx, refl, worldPos, n, v, base, rough, metal, spec, rotation, specOnly);
         }
     }
     return total;

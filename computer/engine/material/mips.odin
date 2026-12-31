@@ -1,6 +1,7 @@
 package material
 
 import "core:math"
+import "sheetlayout"
 
 // The base rows keep their wrap and header layout. In each tail, the
 // half-resolution image sits left of the smaller levels stacked vertically.
@@ -86,16 +87,9 @@ copy_level :: proc(sheet: []byte, side,count,layer,w: int, dst: []byte) -> bool 
 	if layer<0 || layer>=count || w<=0 || w>side || len(dst)!=4*w*w { return false }
 	rows := mip_rows(side)
 	if len(sheet)!=4*side*(5+count*(side+2+rows)) { return false }
-	x,y := 0,6+layer*(side+2)
-	if w!=side {
-		if rows==0 || w&(w-1)!=0 { return false }
-		x,y = 1,6+count*(side+2)+layer*rows
-		if w<side/2 {
-			x=side/2+3
-			for n:=side/4; n>w; n/=2 { y+=n+2 }
-		}
-	}
-	for i in 0..<w { copy(dst[4*i*w:][:4*w],sheet[4*((y+i)*side+x):][:4*w]) }
+	if w!=side && (rows==0 || w&(w-1)!=0) { return false }
+	x,y := sheetlayout.origin(u32(side),u32(count),u32(layer),u32(w))
+	for i in 0..<w { copy(dst[4*i*w:][:4*w],sheet[4*((int(y)+i)*side+int(x)):][:4*w]) }
 	return true
 }
 

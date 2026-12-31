@@ -97,7 +97,7 @@ verbs := [?]string{
     "respawn", "angles", "ent", "wire", "power", "edit", "move",
     "undo", "redo", "restore", "save", "loadedit", "create", "delete",
     "duplicate", "set", "size", "rotate", "bake", "fuse", "unpack",
-    "lut", "r_lut", "r_ssil", "r_ssao", "r_glow", "r_lightmap", "r_shadows", "r_msaa",
+    "lut", "r_lut", "r_ssil", "r_ssao", "r_glow", "r_lightmap", "r_shadows", "r_msaa", "r_shadowview", "r_shadowfreeze", "r_shadowstats",
 }
 
 matches_name :: proc(name, query: string, prefix: bool) -> bool {
@@ -256,6 +256,7 @@ paint_console :: proc(p: Panel, title: string) {
     ui_fill(p, 0, 0, w, 26, 0xff393027)
     ui_fill(p, 0, 26, w, h-26, 0xff221c17)
     label(p, 12, 5, title, 0xffe6dbcc)
+    if !d.open && shadow_view==6 { paint_shadow_atlas(p) }
     if !d.open || h < 80 { return }
     if review.composing {
         tags := [4]string{"art","geo","bug","idea"}
@@ -289,6 +290,9 @@ console_header :: proc(msg: ^Label) -> u32 {
         put(msg,"  /  ")
         if room < cfg.ROOM_COUNT { put(msg,cfg.ROOM_LABEL[room]) }
         else { put(msg,string(room_name(room))) }
+    } else if shadow_view!=0 {
+        shadow_title(msg)
+        return u32(min(f32(CONSOLE_W),max(1,session.width-24)))
     } else {
         if len(prompt) == 0 || hud == 0 { return 0 }
         put(msg,string(prompt))
@@ -314,6 +318,10 @@ draw_console :: proc(r: draw.Ring) -> bool {
     if width == 0 { d.dirty = true; return true }
     w := int(width)
     h := int(min(d.open ? clamp(height*0.48, 80, CONSOLE_H) : 26, max(1, height-24)))
+    if !d.open && shadow_view!=0 {
+        d.dirty=true
+        if shadow_view==6 { h=int(min(f32(CONSOLE_H),max(1,height-24))) }
+    }
     if !d.created {
         if draw.create(r, surface(.Console), CONSOLE_W, CONSOLE_H) != .None { return false }
         d.created = true

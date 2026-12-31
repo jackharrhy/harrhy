@@ -6,6 +6,8 @@ const QUAKE_PLAYER_SPAWNS = new Set([
 ]);
 const GOLDSRC_PLAYER_SPAWNS = new Set([
   ...QUAKE_PLAYER_SPAWNS,
+  "info_player_coop",
+  "info_player_dm",
   "info_player_counterterrorist",
   "info_player_terrorist",
 ]);

@@ -1,0 +1,10 @@
+// A regular material sheet still works on devices without a cache or when
+// applying this graph to a textured brush. The packed page has two gutters.
+fn cachedBands(t: [sampled; 2]f32, uv: f32x2, extent: f32x2, layer: f32, period: f32, hz: f32x4) -> f32x4 {
+    thread if extent.x != 1024.0 || extent.y != 2057.0 {
+        return f32x4 {grainNoise(uv*hz.x),grainNoise(uv*hz.y),grainNoise(uv*hz.z),grainNoise(uv*hz.w)};
+    }
+    let at = std::fract(uv/period+0.5);
+    let top = 6.0+(extent.x+2.0)*layer;
+    return t.sample(f32x2 {at.x,(top+at.y*extent.x)/extent.y},std::Level {0});
+}

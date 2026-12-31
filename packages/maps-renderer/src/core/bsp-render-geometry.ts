@@ -23,6 +23,7 @@ export interface BspLightmapMapping {
 }
 
 export interface BspRenderFace {
+  readonly normal?: Vec3Tuple;
   readonly sourceIndex: number;
   readonly modelIndex: number;
   readonly materialIndex: number;
@@ -119,6 +120,7 @@ export function buildBspRenderGeometry(
     }
     const indexCount = (face.edgeCount - 2) * 3;
     parsedFaces.push({
+      ...(face.normal && { normal: face.normal }),
       sourceIndex: face.sourceIndex,
       modelIndex: face.modelIndex,
       materialIndex: face.materialIndex,

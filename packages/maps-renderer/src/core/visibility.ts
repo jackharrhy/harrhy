@@ -1,6 +1,6 @@
 import { invariant } from "./errors.js";
 import { findBspLeaf, type ParsedBspTrace } from "./trace.js";
-import type { Vec3Tuple } from "./types.js";
+import type { Bounds, Vec3Tuple } from "./types.js";
 
 export interface ParsedBspVisibility {
   /** Number of non-solid world leaves represented by each PVS row. */
@@ -53,6 +53,15 @@ export function visibleWorldFaceMask(
   visibility: ParsedBspVisibility | null,
   point: Vec3Tuple,
 ): Uint8Array | null {
+  return visibleWorldSet(trace, visibility, point)?.faces ?? null;
+}
+
+/** PVS bits index the non-solid leaves starting at leaf 1. */
+export function visibleWorldSet(
+  trace: ParsedBspTrace | null,
+  visibility: ParsedBspVisibility | null,
+  point: Vec3Tuple,
+) {
   if (!trace || !visibility) return null;
   const leafIndex = findBspLeaf(trace, point);
   if (leafIndex === null || leafIndex <= 0 || leafIndex > visibility.leafCount)
@@ -73,5 +82,40 @@ export function visibleWorldFaceMask(
       if (faceIndex < faces.length) faces[faceIndex] = 1;
     }
   }
-  return faces;
+  return { faces, leaves: visibleLeaves };
+}
+
+// Brush models have no world marksurfaces. Test their whole box, since a
+// door or a pane of glass can straddle a split with its origin out of sight.
+export function touchesVisibleLeaf(
+  trace: ParsedBspTrace,
+  leaves: Uint8Array,
+  bounds: Bounds,
+): boolean {
+  const { min, max } = bounds;
+  const stack = [trace.headNode];
+  let budget = trace.nodes.length + 1;
+  while (stack.length) {
+    if (--budget < 0) return true;
+    const node = stack.pop()!;
+    if (node < 0) {
+      const bit = -node - 2;
+      if (bit < 0) continue;
+      if (bit >= leaves.length * 8 || leaves[bit >> 3]! & (1 << (bit & 7)))
+        return true;
+      continue;
+    }
+    const i = node * 3,
+      p = trace.nodes[i]! * 4;
+    let near = -trace.planes[p + 3]!,
+      far = near;
+    for (let axis = 0; axis < 3; axis++) {
+      const n = trace.planes[p + axis]!;
+      near += n * (n >= 0 ? min : max)[axis]!;
+      far += n * (n >= 0 ? max : min)[axis]!;
+    }
+    if (far >= -1) stack.push(trace.nodes[i + 1]!);
+    if (near <= 1) stack.push(trace.nodes[i + 2]!);
+  }
+  return false;
 }

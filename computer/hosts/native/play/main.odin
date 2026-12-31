@@ -443,12 +443,17 @@ run :: proc(o: Options) -> string {
 	// Measure submission intervals, including backpressure and transfer-only
 	// ticks. Keep logging outside the loop. These are CPU clock readings.
 	trace_frames := o.headless && o.limit > 0 && (o.profile || o.warmup>0 || p.FRAME_TRACE || os.get_env("COMPUTER_FRAME_TRACE",context.temp_allocator)=="1")
+	// Opt in only for benchmarks against renderers that fence every frame.
+	fence_frames := trace_frames && os.get_env("COMPUTER_FRAME_FENCE",context.temp_allocator)=="1"
 	measuring := false
 	steps: [dynamic][3]i64
 	defer delete(steps)
+	projection_changes: [dynamic][2]int
+	defer delete(projection_changes)
 	intervals: [dynamic]i64
 	defer delete(intervals)
 	if trace_frames {
+		if fence_frames { fmt.println("frame_fence enabled") }
 		fmt.println("gpu_offer",o.size,adapter.texture_edge,adapter.storage_bytes,adapter.features,adapter.device_profile)
 	}
 	last_submit := time.tick_now()
@@ -507,9 +512,16 @@ run :: proc(o: Options) -> string {
             grant_pending=false
         }
         if app.profiling && guest.tick!=before {
+			if desk:=app.desktop; desk!=nil {
+				scale:=int(desk.frame.dpr)
+				if len(projection_changes)==0 || projection_changes[len(projection_changes)-1].y!=scale {
+					append(&projection_changes,[2]int{len(steps),scale})
+				}
+			}
 			append(&steps,[3]i64{i64(app.tick_time),i64(app.poll_time),i64(app.submit_time)})
 		}
 		if trace_frames && measuring && frames != app.frames {
+			if fence_frames { p.poll(app.host,2) }
 			now := time.tick_now()
 			append(&intervals,i64(time.tick_diff(last_submit,now)/time.Microsecond))
 			last_submit = now
@@ -552,6 +564,7 @@ run :: proc(o: Options) -> string {
                     "skipped",stats.skipped,"tiles",stats.tiles,"painted",stats.painted)
         player.report_traffic(app)
     }
+	if len(projection_changes)>0 { fmt.println("projection_frame_density",projection_changes[:]) }
 	if o.gpu_profile {
 		profile := app.host.screen.gpu.profile
 		if profile==nil { return "no measured GPU frames" }
@@ -572,6 +585,7 @@ run :: proc(o: Options) -> string {
 	fmt.println("ticks",guest.tick,"frames",app.frames,"elapsed",time.tick_since(start),
 	            "audio",audio.snapshot(&app.audio).published,"camera",app.stream.submission.has_camera)
 	if d := app.desktop; d != nil {
+        if o.profile { fmt.println("compositor","native" if d.root.guest.linked.init!=nil else "wasm-aot","native_panes",player.native_count(d)) }
 		fmt.println("display",d.root.guest.tick,"visible",d.frame.visible,"faults",d.faults,"links",len(d.links),"processors",len(d.rack.nodes))
 		if o.headless && d.canvas.board!=0 {
             fmt.println("projected PCM peak",d.rack.peak)

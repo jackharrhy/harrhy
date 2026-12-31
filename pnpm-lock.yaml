@@ -196,6 +196,9 @@ importers:
       '@harrhy/orbit':
         specifier: workspace:*
         version: link:packages/orbit
+      '@harrhy/worldview-renderer':
+        specifier: workspace:*
+        version: link:packages/maps-renderer
       '@maschwenk/tsrslint':
         specifier: 0.1.6
         version: 0.1.6

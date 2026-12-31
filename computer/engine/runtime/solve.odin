@@ -174,6 +174,24 @@ build_cuts :: proc(back, front: ^Cut_Bank, changed: ^[cfg.CUT_BRUSHES]bool) -> b
     return true
 }
 
+// Both the old and new cut fit inside the original solid. Only lights
+// whose support intersects that solid can see a different depth.
+dirty_cut_shadows :: proc(b:^Cut_Brush) {
+    for rest:=b.cells; len(rest)>0; {
+        cell:=csg.next(&rest)
+        for &lamp in shadow_atlas.lamps[:shadow_atlas.count] {
+            if lamp.kind==0 { continue }
+            delta: Vec
+            for x,k in lamp.pos {
+                delta[k]=x-clamp(x,f32(cell[1+k]),f32(cell[4+k]))
+            }
+            if lamp.kind!=3 && dot(delta,delta)>lamp.reach*lamp.reach { continue }
+            lamp.base.dirty=true
+            if lamp.detail.rect.side!=0 { lamp.detail.dirty=true }
+        }
+    }
+}
+
 publish_cuts :: proc() -> bool {
     when cfg.CUT_COUNT == 0 { return false } else {
         m := retained
@@ -193,6 +211,7 @@ publish_cuts :: proc() -> bool {
             mesh := &live_room.meshes[b.mesh]
             part := &back.parts[i]
             if dirty[i] {
+                dirty_cut_shadows(&b)
                 live_room.dirty[b.mesh] = 1
                 mesh^ = m.baked[i]
                 // A live packet has vertex lighting and no trailing baked charts.
@@ -213,6 +232,9 @@ publish_cuts :: proc() -> bool {
         }
         index_room_contacts()
         m.live = 1-m.live
+        if shadow_atlas.ready && shadow_atlas.revision==session.revision {
+            shadow_atlas.revision+=1
+        }
         session.revision += 1
         acoustic_revision += 1
         cutters.positions = cutters.proposed

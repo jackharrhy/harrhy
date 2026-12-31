@@ -61,10 +61,20 @@ check :: proc() {
     id := sim.word_at(bench.packet)
     neighbor := &sim.live_room.meshes[sim.cut_brushes[1].mesh]
     neighbor.rad_id = 123
+    lamps:=[3]sim.Shadow_Lamp{
+        {kind=2, pos={0,2,0}, reach=6, detail={rect={0,0,128}}},
+        {kind=2, pos={80,2,0}, reach=2},
+        {kind=3},
+    }
+    sim.shadow_atlas={ready=true, revision=sim.session.revision, lamps=lamps[:], count=len(lamps)}
+    defer sim.shadow_atlas={}
     a := digest()
     assert(abs(depth(0) - 0.6) < 1e-5 && abs(depth(0.75) - 0.88) < 1e-5)
     fmt.eprintln("start", a, depth(0), depth(0.75), sim.face_count, c.revision, c.compiled)
     assert(sim.place_cut(0, {0.75, 0, 0}, true))
+    assert(lamps[0].base.dirty && lamps[0].detail.dirty && lamps[2].base.dirty)
+    assert(!lamps[1].base.dirty && sim.shadow_atlas.revision==sim.session.revision)
+    lamps[0].base.dirty=false
     b := digest()
     assert(a != b && c.compiled == 1)
     assert(sim.word_at(bench.packet) == id && !sim.mapped(bench))
@@ -72,14 +82,17 @@ check :: proc() {
     assert(abs(depth(0) - 0.88) < 1e-5 && abs(depth(0.75) - 0.6) < 1e-5)
     fmt.eprintln("moved", b, depth(0), depth(0.75), sim.face_count, c.revision, c.compiled)
     sim.undo_cut(false)
+    assert(lamps[0].base.dirty && !lamps[1].base.dirty)
     assert(digest() == a && c.hits == 1 && sim.mapped(bench))
     sim.undo_cut(true)
     assert(digest() == b && c.hits == 2)
     sim.rad_pending, sim.rad_geometry = false, false
     work := sim.retained.workspace
     sim.retained.workspace = work[:8]
+    lamps[0].base.dirty=false
     assert(!sim.place_cut(0, {0.25, 0, 0}, true))
     assert(digest() == b && c.revision == 4 && c.cursor == 1 && c.positions[0].x == 0.75)
+    assert(!lamps[0].base.dirty)
     assert(!sim.rad_pending && !sim.rad_geometry && neighbor.rad_id == 123)
     sim.retained.workspace = work
     assert(sim.place_cut(0, {}, true) && digest() == a)
@@ -98,6 +111,7 @@ count :: proc(words: []f64) -> (n: int) {
 main :: proc() {
     assert(len(os.args) == 2)
     load(os.args[1])
+    check_shadow_layout()
     check()
     c := &sim.cutters
     scratch := new(sim.Cut_Bank)

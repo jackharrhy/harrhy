@@ -214,7 +214,7 @@ fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
             let specIBL = sampleSceneReflections(&io.feSceneLights, io.feReflections, io.feSceneLinear, io.world, n, v, base, rough, metal, coat.z, liveIndirect);
             let liveDirect = sceneDirectLoop(&io.feSceneLights, io.feShadowAtlas, io.feShadowCompare, io.world, n, v, base, rough, metal, coat.z, frag.coord.xy, false, page);
             let lit = liveDirect;
-            thread if page == 0 { lit += diffuseAmb + specIBL + albedo * linear(emit.xyz) * (emit.w * 16.0 * emitMask); }
+            thread if page == 0 && io.feSceneLights[31] == 0 { lit += diffuseAmb + specIBL + albedo * linear(emit.xyz) * (emit.w * 16.0 * emitMask); }
             let dist = io.argument_words >= 24 ? std::length(arg4(&io.arguments, 5).xyz - io.world) : 0.0;
             return { f32x4 { fogContribution(&io.arguments, io.argument_words, 9, lit, dist, page!=0), decal ? outAlpha : sceneNormal(&io.feSceneLights,face,outAlpha,page) } };
         }

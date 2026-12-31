@@ -71,7 +71,7 @@ visitor_mesh :: proc(h: posix.Host, r: draw.Ring) -> bool {
         for k,i in ([6]u32{0,1,2,0,2,3}) { indices[face*6+i]=u32(face*4)+k }
     }
     loom.installed=false
-    jackets.mesh=rt.game_mesh(.Coil)
+    jackets.mesh,runs.mesh=rt.game_mesh(.Coil),rt.game_mesh(.Cable_Run)
     boxes.mesh,tubes.mesh,balls.mesh=rt.game_mesh(.Box),rt.game_mesh(.Strut),rt.game_mesh(.Sphere)
     rims.mesh,edges.mesh=rt.game_mesh(.Bot),rt.game_mesh(.Ring)
     joints.mesh,strokes.mesh=rims.mesh,edges.mesh
@@ -85,13 +85,13 @@ Batch :: struct {
     parts:[]draw.Instance,
     used, visible, mesh:u32,
 }
-boxes,tubes,balls,rims,edges,jackets,joints,strokes:Batch
+boxes,tubes,balls,rims,edges,runs,jackets,joints,strokes:Batch
 overflow:bool
 
 // The white underpainting tests against the room but never writes depth.
 // Every black stroke can cover every joint, even in a tightly folded pose.
-scene_batches :: proc() -> [8]^Batch {
-    return {&boxes,&tubes,&balls,&jackets,&rims,&edges,&joints,&strokes}
+scene_batches :: proc() -> [9]^Batch {
+    return {&boxes,&tubes,&balls,&runs,&jackets,&rims,&edges,&joints,&strokes}
 }
 
 outline :: proc(b:^Batch) -> bool {return b==&rims || b==&edges}
@@ -130,6 +130,7 @@ hardware :: proc(r:draw.Ring,a:^rt.Actor) -> bool {
     if !loom.installed || loom.centre!=centre {
         loom.installed,loom.centre,loom.nv,loom.ni=false,centre,0,0
     }
+    prior:=loom.revision
     held:=pins.holding(cords[:],rt.work_seat)
     focus:=-1
     if held>=0 {focus,_=rt.rig_target(rt.player_eye(),rt.player_gaze(),held)}
@@ -168,13 +169,27 @@ hardware :: proc(r:draw.Ring,a:^rt.Actor) -> bool {
             rear=centre+rt.Vec{3.30,-1.87,0.045}
             box(rear,{0.12,0.16,0.125},STEEL)
         }
-        if !loom.installed {route(i,rear,colour)}
-        if !flex(r,i) {return false}
+        if !loom.installed {
+            route(i,rear,colour)
+            if overflow {return false}
+            loom.nv=loom.cables[i].guide.next
+            copy(loom.cables[i].seam[:],loom.vertices[loom.nv-SIDES:loom.nv])
+        }
     }
+    // Split at the last fixed ring. Sharing the seam keeps the transported
+    // normals continuous while loose plugs move independently of the ceiling.
+    if !loom.installed {
+        if draw.mesh(r,runs.mesh,loom.vertices[:loom.nv],loom.indices[:loom.ni])!=.None {return false}
+        loom.fixed=loom_bounds()
+        loom.nv,loom.ni=0,0
+    }
+    for _,i in cords {if !flex(r,i) {return false}}
     if !loom.installed {
         if draw.mesh(r,jackets.mesh,loom.vertices[:loom.nv],loom.indices[:loom.ni])!=.None {return false}
         loom.installed=true
     }
+    if prior!=loom.revision {loom.bounds=loom_bounds()}
+    instance(&runs,{},{1,1,1},0xffffffff,{0,0,0,1})
     instance(&jackets,{},{1,1,1},0xffffffff,{0,0,0,1})
     return true
 }
@@ -200,7 +215,12 @@ prepare_scene :: proc(r:draw.Ring,screen:^rt.Actor) -> bool {
     if rt.rig_active {visitor(rt.player,rt.work_seat)}
     if overflow {return false}
     for b in batches {
-        if b.used>0 && !rt.optics_remember(b.mesh,0,mem.slice_to_bytes(b.parts[:b.used]),outline(b)) {return false}
+        if b.used==0 {continue}
+        local:=rt.Draw_Bounds{half={0.5,0.5,0.5}}
+        revision:u32
+        if b==&runs {local=loom.fixed}
+        if b==&jackets {local,revision=loom.bounds,loom.revision}
+        if !rt.optics_remember(b.mesh,0,mem.slice_to_bytes(b.parts[:b.used]),outline(b),local,revision) {return false}
     }
     return true
 }

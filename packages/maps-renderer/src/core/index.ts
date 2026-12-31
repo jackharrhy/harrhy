@@ -115,6 +115,8 @@ export {
 } from "./trace.js";
 export {
   visibleWorldFaceMask,
+  visibleWorldSet,
+  touchesVisibleLeaf,
   type ParsedBspVisibility,
 } from "./visibility.js";
 export {

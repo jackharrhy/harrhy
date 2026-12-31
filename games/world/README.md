@@ -5,6 +5,9 @@ and Loft are two shared rooms. Their maps, finishes, visitor model and portal
 destinations live here. World currently has no sound bank. Voice comes from
 the multiplayer session.
 
+To preview a custom Half-Life-era map in a separate project, see the
+[GoldSrc BSP30 importer](tools/goldsrc/README.md).
+
 ## Workshop
 
 Turn around at spawn to see the 2 m print of the [Unified Geologic Map

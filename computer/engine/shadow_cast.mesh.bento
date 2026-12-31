@@ -3,12 +3,28 @@
 // from &io.arguments. Supports alpha-tested foliage and finish cutouts.
 [[stage(.Vertex)]]
 fn meshVertex(io: VertexInput) -> Pixel {
+    thread if io.root.args.z > 0.0 {
+        return { f32x4 {io.point.local, 1.0}, io.point.uv, io.point.color, io.point.world, io.point.normal, f32x4 {0,0,0,0} };
+    }
     let base = io.root.args.x as u32;
     let r0 = arg4(&io.arguments, base);
     let r1 = arg4(&io.arguments, base + 1);
     let r2 = arg4(&io.arguments, base + 2);
     let r3 = arg4(&io.arguments, base + 3);
-    let wp = f32x4 { io.point.world, 1.0 };
+    // Each face indexes the same resident rows. The ordinary mesh path
+    // already supplied world coordinates for static and repeated meshes.
+    let world = io.point.world;
+    thread if io.root.args.w > 0.0 {
+        let row = io.data0[(io.root.args.w as u32) - 1 + io.point.instance] * 12;
+        let p = std::uint_bits_to_float(u32x3 { io.data1[row], io.data1[row+1], io.data1[row+2] });
+        let rot = std::uint_bits_to_float(u32x4 { io.data1[row+3], io.data1[row+4], io.data1[row+5], io.data1[row+6] });
+        let q = rot / std::max(std::length(rot), 1e-6);
+        let scale = std::uint_bits_to_float(u32x3 { io.data1[row+7], io.data1[row+8], io.data1[row+9] });
+        let v = io.point.local * scale;
+        let t = std::cross(q.xyz, v) * 2.0;
+        world = p + (v + t * q.w + std::cross(q.xyz, t));
+    }
+    let wp = f32x4 { world, 1.0 };
     let clip = f32x4 {
         std::dot(r0, wp),
         std::dot(r1, wp),

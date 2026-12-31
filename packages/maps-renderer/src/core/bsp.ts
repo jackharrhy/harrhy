@@ -742,7 +742,14 @@ export function parseBsp(
       pageY: allocation.pageY,
     };
     lightmaps.push(lightmap);
+    const offset = face.planeIndex * 4;
+    const sign = face.side === 1 ? -1 : 1;
     rawFaces.push({
+      normal: [
+        sign * planes[offset]!,
+        sign * planes[offset + 1]!,
+        sign * planes[offset + 2]!,
+      ],
       sourceIndex,
       modelIndex,
       materialIndex: mapping.materialIndex,

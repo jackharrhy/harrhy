@@ -307,6 +307,7 @@ draw_room :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera, scratch: []u8)
             if m.layer_scale != 0 { it.tint = transmute(u32)sea }
         }
         if mapped(&m) {
+            if assets.finish_cached && tex == resource(.Sheet,cfg.ROOM_TILES-1) { tex = resource(.Finish_Cache) }
             base := f32(rad_count) if spill_active && screen_light>0 else f32(0)
             flags := options-{.Program_1}
             lightmap_view := lightmap_mode != 0

@@ -168,7 +168,7 @@ install_world :: proc(image: ^Room_Image, bank: ^Room_Bank, revising: bool) {
         probes_room_reset()
         coat_room_reset()
         scene_lights = {buffer_bytes = scene_lights.buffer_bytes}
-        shadow_invalidate()
+        shadow_room_reset()
         cull_room_reset()
         brush_tool = {}
     }

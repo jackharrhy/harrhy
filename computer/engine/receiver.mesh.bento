@@ -10,20 +10,28 @@ fn meshVertex(io: VertexInput) -> Pixel {
 fn luminance(c: f32x3) -> f32 {
     return std::dot(c,f32x3 {0.2126,0.7152,0.0722});
 }
-fn energy(data: &storage [array; _]u32, i: u32, moment: u32) -> f32x3 {
+// Direction is weighted by the same linear energy as the diffuse sample.
+// Decode each RGBD texel only once, before filtering either quantity.
+struct DirectSample {
+    flux: f32x3,
+    moment: f32x3,
+}
+fn energy(data: &storage [array; _]u32, i: u32) -> DirectSample {
     let c = std::unpack_unorm4x8(data[i]);
     let e = linear(c.xyz)/std::max(1.0/255.0,c.w);
-    thread if moment != 0 { return (std::unpack_unorm4x8(data[i+1]).xyz*2.0-1.0)*luminance(e); }
-    return e;
+    return {e,(std::unpack_unorm4x8(data[i+1]).xyz*2.0-1.0)*luminance(e)};
 }
-fn gather(data: &storage [array; _]u32, uv: f32x2, moment: u32) -> f32x3 {
+fn mixDirect(a: DirectSample, b: DirectSample, t: f32) -> DirectSample {
+    return {blend(a.flux,b.flux,t),blend(a.moment,b.moment,t)};
+}
+fn gather(data: &storage [array; _]u32, uv: f32x2) -> DirectSample {
     let r = (uv.y as u32)*8;
     let i = data[r]+2*(uv.x as u32);
     let j = data[r+8]+2*(uv.x as u32);
     let f = std::fract(uv);
-    let a = blend(energy(data,i,moment),energy(data,i+2,moment),f.x);
-    let b = blend(energy(data,j,moment),energy(data,j+2,moment),f.x);
-    return blend(a,b,f.y);
+    let a = mixDirect(energy(data,i),energy(data,i+2),f.x);
+    let b = mixDirect(energy(data,j),energy(data,j+2),f.x);
+    return mixDirect(a,b,f.y);
 }
 struct PatchFilter {
     taps: u32x4,
@@ -144,9 +152,10 @@ fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
     let worldDy = std::dpdy(io.world);
     let top = 8*(size>>16);
     let filter = patchFilter(&io.data0,start,dims,uv,top);
-    let direct = gather(&io.data0,io.uv,0);
+    let lightSample = gather(&io.data0,io.uv);
+    let direct = lightSample.flux;
     let e = direct+indirect(&io.data1,filter,0,0);
-    let m = gather(&io.data0,io.uv,1)+indirect(&io.data1,filter,0,1);
+    let m = lightSample.moment+indirect(&io.data1,filter,0,1);
     // Nonnegative even values select a spill offset. An odd value
     // selects a continuation page. Negative values inspect lighting.
     let offset = io.root.args.w;
@@ -215,7 +224,7 @@ fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
     thread if io.feSceneLights[0] > 0 {
         let specIBL = sampleSceneReflections(&io.feSceneLights,io.feReflections,io.feSceneLinear,io.world,surf.normal,viewDir,surf.base,surf.rough,surf.metal,surf.spec,surf.indirect);
         let liveSpec = sceneDirectLoop(&io.feSceneLights,io.feShadowAtlas,io.feShadowCompare,io.world,surf.normal,viewDir,surf.base,surf.rough,surf.metal,surf.spec,frag.coord.xy,true,page);
-        lit = page == 0 ? surf.diffuseEmitted+specIBL+liveSpec : liveSpec;
+        lit = page == 0 && io.feSceneLights[31] == 0 ? surf.diffuseEmitted+specIBL+liveSpec : liveSpec;
     }
     let dist = std::length(io.root.args.xyz-io.world);
     return { f32x4 {fogContribution(&io.arguments,io.argument_words,0,lit,dist,page!=0),coverage} };

@@ -140,7 +140,12 @@ emit :: proc(b: ^Build,r: ^Resource,src: ^Record) -> string {
 		// Report records are optional during live edits. Read the actual map ID.
 		phase := byte((u64(source.integer(d,"id",0)) * 0x9e3779b97f4a7c15) >> 57)
 		if source.flag(d,"solid",false) {
-			model_contacts(&b.contacts, r.model, mpos, mrot, msc)
+			if kv3.text(d,0,"collision") == "mesh" {
+				placement := Model_Placement{mpos, mrot, msc, has_pos, has_rot, phase}
+				if why := model_mesh_contacts(&b.contacts, r.model, placement); why != "" { return why }
+			} else {
+				model_contacts(&b.contacts, r.model, mpos, mrot, msc)
+			}
 		}
 		for sub, sub_idx in r.model.submeshes {
 			m := material.resolve(materials(b),sub.material)
@@ -402,6 +407,29 @@ euler_to_quat :: proc(angles: [3]f64) -> [4]f32 {
 	qz := cy*cx*sz - sy*sx*cz
 	qw := cy*cx*cz + sy*sx*sz
 	return {f32(qx), f32(qy), f32(qz), f32(qw)}
+}
+
+// Walkable interiors need the transformed faces, including openings. Reuse
+// the same positions and normal orientation that the finish baker sees.
+@(private)
+model_mesh_contacts :: proc(dst: ^[dynamic]byte, model: ^Model_Mesh, placement: Model_Placement) -> string {
+	for sub in model.submeshes {
+		if len(sub.indices)%3 != 0 { return "incomplete model triangle" }
+		group := Model_Inst_Group{vertices = sub.vertices}
+		for i := 0; i < len(sub.indices); i += 3 {
+			ids := sub.indices[i:i+3]
+			for id in ids {
+				if int(id) >= len(sub.vertices)/36 { return "invalid model vertex index" }
+			}
+			_, tri := model_triangle(&group, placement, ids, {})
+			face: [3]mesh.Point
+			for p, j in tri.p { face[j] = mesh.Point(p) }
+			buf: [48]byte
+			size := mesh.collide(buf[:], face[:], mesh.Point(tri.n))
+			append(dst, ..buf[:size])
+		}
+	}
+	return ""
 }
 
 // Solid props use a single local box. A drawer pull or a chair hinge

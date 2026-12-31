@@ -116,6 +116,21 @@ engine_command :: proc(args: []cstring) -> bool {
     n := len(args)
     msg: Label
     switch string(args[0]) {
+    case "r_shadowview":
+        if n!=2 { return false }
+        mode:=string(args[1])
+        if len(mode)!=1 || mode[0]<'0' || mode[0]>'6' { return false }
+        shadow_view=u32(mode[0]-'0')
+        drawer.dirty=true
+        return true
+    case "r_shadowfreeze":
+        if n!=2 || (string(args[1])!="0" && string(args[1])!="1") { return false }
+        shadow_freeze=string(args[1])=="1"
+        return true
+    case "r_shadowstats":
+        shadow_title(&msg)
+        console_log(text(&msg))
+        return true
     case "r_debug":
         if n != 2 || (string(args[1])!="0" && string(args[1])!="1") { return false }
         graphics_debug = string(args[1])=="1"

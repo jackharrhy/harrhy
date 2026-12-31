@@ -1,11 +1,8 @@
-// Cached Single-Texture 2D Depth32Float Reverse-Z Shadow Atlas.
-// Packs Sun CSM (2x 512x512), Spot lights (256x256), and 6-Face Omni/Tube lights
-// (6x 256x256) into one 2048x2048 D32F atlas (8x8 tile grid).
-// Uses Godot-style 2->1->0 dirty state so static scenes issue 0 shadow draws at rest.
+// Persistent reverse-Z depth atlas. Local lights always sample their coarse
+// map, including while a higher-resolution copy is queued or retiring.
 package simulation
 
 import cfg "direct:cart/config"
-
 import "core:math"
 import "core:math/linalg"
 import "core:mem"
@@ -15,22 +12,28 @@ import "engine:archive"
 
 SHADOW_ATLAS_ID :: 1 + u32(archive.Resource.Shadow_Atlas)
 SHADOW_MAT_BUF_ID :: 1 + u32(archive.Resource.Shadow_Mats)
-MAX_SHADOW_MATS :: SHADOW_GRID*SHADOW_GRID
+CUBE_SHADOW_NEAR :: f32(0.15)
 Shadow_Rank :: struct { idx: u32, score: f32 }
-
 shadow_before :: proc(a,b: Shadow_Rank) -> bool {
     return a.score>b.score || (a.score==b.score && a.idx<b.idx)
 }
-SHADOW_GRID :: 8
-CUBE_SHADOW_NEAR :: f32(0.15)
 
-Cached_Shadow_Tile :: struct {
-    room_index: u32,
-    shadow_kind, shadow_slot: u8,
-    tile_x, tile_y, tile_w, tile_h: u16,
-    bias_scale: f32,
+Shadow_Rect :: struct { x, y, side: u32 }
+Shadow_Page :: struct {
+    rect: Shadow_Rect,
+    valid, dirty: bool,
+    updated: bool,
 }
-
+Shadow_Lamp :: struct {
+    id, kind, matrix_id: u32,
+    pos, axis: Vec,
+    reach, cone: f32,
+    base, detail, motion: Shadow_Page,
+    // A promotion slot stays owned until its weight reaches zero.
+    weight: f32,
+    wanted: bool,
+    motion_faces: u32,
+}
 Shadow_Job :: struct {
     viewport: [4]u32,
     mat_index: u32,
@@ -38,30 +41,208 @@ Shadow_Job :: struct {
     light_pos: Vec,
     light_range: f32,
     light_index: u32,
+    layer: Shadow_Layer,
+    first, end: u32,
 }
-
+Shadow_Layer :: enum { Base, Detail, Motion }
 Shadow_Atlas_State :: struct {
-    edge: u32,
-    ready: bool,
-    room_id: u32,
-    revision: u32,
-    last_moving_rev: u32,
+    edge, limit, room_id, revision: u32,
+    stream: Shadow_Stream,
+    ready, invalid, moving: bool,
+    extent, image_extent: [2]u32,
     sun_centre: Vec,
-    rank_centre: Vec,
-    dirty_count: u8, // 2 = moving, 1 = settled final pass, 0 = clean cache
-    mats: [MAX_SHADOW_MATS][4][4]f32,
-    mat_count: u32,
-    mat_buf_bytes: u32,
-    jobs: [MAX_SHADOW_MATS]Shadow_Job,
+    lamps: []Shadow_Lamp,
+    count, tick, requested, pending, updated, promoted, resident: u32,
+    detail_top, detail_side, detail_cols, detail_count: u32,
+    owners: []u32,
+    mats: [][4][4]f32,
+    mat_count, mat_buf_bytes: u32,
+    jobs: []Shadow_Job,
     job_count: u32,
-    cached: [MAX_SHADOW_MATS]Cached_Shadow_Tile,
-    cached_count: u32,
+}
+shadow_atlas: Shadow_Atlas_State
+shadow_view: u32
+shadow_freeze: bool
+
+// CPU slices belong to the room arena. GPU allocations live with the device.
+shadow_room_reset :: proc() {
+    a:=&shadow_atlas
+    a^={invalid=true,limit=a.limit,image_extent=a.image_extent,mat_buf_bytes=a.mat_buf_bytes,
+        stream={row_bytes=a.stream.row_bytes,index_bytes=a.stream.index_bytes}}
 }
 
-shadow_atlas: Shadow_Atlas_State
+shadow_invalidate :: proc() { shadow_atlas.invalid = true }
 
-shadow_invalidate :: proc() {
-    shadow_atlas.dirty_count = 1
+// The static and moving bands use matching 3x2 cube nets. Spots use one
+// square. Keep each band independent of camera position and draw order.
+Shadow_Shelf :: struct { x, y, height, width: u32 }
+
+shadow_rect :: proc(s: ^Shadow_Shelf, edge, side, cols, rows: u32) -> Shadow_Rect {
+    w,h := side*cols,side*rows
+    if s.x+w>edge { s.x=0; s.y+=s.height; s.height=0 }
+    rect := Shadow_Rect{s.x,s.y,side}
+    s.x+=w
+    s.width=max(s.width,s.x)
+    s.height=max(s.height,h)
+    return rect
+}
+
+layout_shadows :: proc(edge,side: u32, moving: bool) -> bool {
+    a := &shadow_atlas
+    shelf: Shadow_Shelf
+    for &p in a.lamps[:a.count] {
+        if p.kind==3 {
+            p.base.rect = shadow_rect(&shelf,edge,min(edge/4,side*4,512),2,1)
+        }
+    }
+    for layer in 0..<2 {
+        if layer==1 && !moving { break }
+        tile := side if layer==0 else min(side,64)
+        for kind in ([?]u32{2,1}) {
+            for &p in a.lamps[:a.count] {
+                if p.kind!=kind { continue }
+                page := &p.base if layer==0 else &p.motion
+                page.rect = shadow_rect(&shelf,edge,tile,3 if kind==2 else 1,2 if kind==2 else 1)
+                if shelf.y+shelf.height>edge { return false }
+            }
+        }
+    }
+    a.detail_top = shelf.y+shelf.height
+    a.detail_side = min(side*2,512)
+    a.detail_cols = edge/(3*a.detail_side)
+    a.detail_count = min(a.requested,a.detail_cols*((edge-a.detail_top)/(2*a.detail_side)))
+    // Reserve every possible promotion once. Switching detail owners while
+    // walking must never reallocate the backing or evict a base shadow.
+    a.extent = {shelf.width,a.detail_top}
+    if a.detail_count>0 {
+        rows:=(a.detail_count+a.detail_cols-1)/a.detail_cols
+        a.extent.x=max(shelf.width,min(a.detail_count,a.detail_cols)*3*a.detail_side)
+        a.extent.y+=rows*2*a.detail_side
+    }
+    return true
+}
+
+shadow_kind :: proc(l: ^Scene_Light, i: u32) -> u32 {
+    if !l.shadows { return 0 }
+    if i==scene_lights.sun_index { return 3 }
+    if l.range<=0 { return 0 }
+    return 1 if l.cone>0.15 else 2
+}
+
+shadow_reset :: proc(eye: Vec, moving: bool) -> bool {
+    a:=&shadow_atlas
+    n:=scene_lights.count
+    if !room_reserve(&a.lamps,n,~u32(0)) { return false }
+    a.count=n
+    a.ready=false
+    a.requested=0
+    a.mat_count=0
+    a.resident,a.promoted,a.updated,a.pending=0,0,0,0
+    a.job_count=0
+    a.moving=moving
+    a.sun_centre=eye
+    faces:=u32(0)
+    for &p,i in a.lamps[:n] {
+        l:=&scene_lights.lights[i]
+        p={id=l.room_index,kind=shadow_kind(l,u32(i)),pos=l.pos,axis=l.axis,reach=l.range,cone=l.cone}
+        if p.kind==0 { continue }
+        p.base.dirty=true
+        p.motion.dirty=moving && p.kind!=3
+        p.matrix_id=a.mat_count
+        if p.kind==3 { a.mat_count+=2; faces+=2; continue }
+        if p.kind==1 { a.mat_count+=1 }
+        faces += 6 if p.kind==2 else 1
+        a.requested+=1
+    }
+    a.detail_count=0
+    if faces==0 { a.invalid=false; return true }
+    // Prefer 128 px or better for the complete scene, then spend spare
+    // area on detail. Grow only to the host's texture and residency offer.
+    edge:=min(a.limit,2048)
+    side:=min(edge/4,256)
+    for side>=4 {
+        if layout_shadows(edge,side,moving) {
+            if a.detail_count>0 || a.requested==0 || side<=128 { break }
+        }
+        if side==128 && edge<a.limit && edge<4096 { edge*=2; continue }
+        side/=2
+    }
+    if side<4 {
+        // Try a larger backing only when the scene cannot fit at minimum detail.
+        for edge<a.limit {
+            edge*=2
+            if layout_shadows(edge,4,moving) { side=4; break }
+        }
+        if side<4 {
+            // A legal map must remain playable even on a host whose depth
+            // offer cannot represent every light at the minimum PCF size.
+            a.edge=0
+            a.pending=a.requested
+            a.mat_count,a.detail_count=0,0
+            a.room_id,a.revision=room,session.revision
+            a.invalid=false
+            return true
+        }
+    }
+    if !room_reserve(&a.owners,a.detail_count,~u32(0)) { return false }
+    for &owner in a.owners[:a.detail_count] { owner=0 }
+    // Matrices published to the light loop are only needed for spots and
+    // cascades. The remaining matrices are private to caster submissions.
+    jobs:=faces*(2 if moving else 1)+a.detail_count*6
+    if !room_reserve(&a.jobs,jobs,~u32(0)) ||
+       !room_reserve(&a.mats,a.mat_count+jobs,~u32(0)) { return false }
+    a.edge=edge
+    a.tick=view_clock
+    a.room_id=room
+    a.revision=session.revision
+    a.invalid=false
+    return true
+}
+
+shadow_rank :: proc(cam: ^draw.Camera) -> u32 {
+    a:=&shadow_atlas
+    _,_,forward:=scene_camera_basis(cam)
+    n:=u32(0)
+    for &p,i in a.lamps[:a.count] {
+        if p.kind!=1 && p.kind!=2 { continue }
+        delta:=p.pos-cam.pos
+        dist:=max(0.1,length(delta))
+        // A large light volume behind the eye may still cover the foreground.
+        coverage:=clamp((dot(delta,forward)+p.reach)/dist,0.05,1)
+        score:=coverage*p.reach/dist
+        if p.detail.rect.side!=0 { score*=1.35 }
+        scene_lights.ranks[n]={u32(i),score}
+        n+=1
+    }
+    ranked:=scene_lights.ranks[:n]
+    slice.sort_by(ranked,shadow_before)
+    if !shadow_freeze || !a.ready {
+        for &p in a.lamps[:a.count] { p.wanted=false }
+        for r in ranked[:min(n,a.detail_count)] { a.lamps[r.idx].wanted=true }
+    }
+    dt:=min(1,f32(view_clock-a.tick)/45)
+    a.tick=view_clock
+    for &owner in a.owners[:a.detail_count] {
+        if owner==0 { continue }
+        p:=&a.lamps[owner-1]
+        if p.wanted {
+            if p.detail.valid { p.weight=min(1,p.weight+dt) }
+        } else {
+            p.weight=max(0,p.weight-dt)
+            if p.weight==0 { p.detail={}; owner=0 }
+        }
+    }
+    cursor:=u32(0)
+    for r in ranked {
+        p:=&a.lamps[r.idx]
+        if !p.wanted || p.detail.rect.side!=0 { continue }
+        for cursor<a.detail_count && a.owners[cursor]!=0 { cursor+=1 }
+        if cursor==a.detail_count { break }
+        a.owners[cursor]=r.idx+1
+        side:=a.detail_side
+        p.detail={rect={(cursor%a.detail_cols)*3*side,a.detail_top+cursor/a.detail_cols*2*side,side},dirty=true}
+    }
+    return n
 }
 
 // Right-handed Reverse-Z perspective matrix (near -> 1.0, far -> 0.0).
@@ -133,261 +314,60 @@ CUBE_UP := [6]Vec{
     { 0,  1,  0}, { 0,  1,  0},
 }
 
-// Allocate atlas tiles for Sun CSM + highest-priority shadow-casting local lights.
-// Returns true if the atlas must be redrawn this frame.
-plan_shadow_atlas :: proc(eye: Vec) -> bool {
-    edge := projection_edge
-    if edge < SHADOW_GRID { shadow_atlas.ready = false; shadow_atlas.mat_count = 0; return false }
-    tile := edge / SHADOW_GRID // 256px at 2048 atlas
-
-    if moving_revision != shadow_atlas.last_moving_rev {
-        shadow_atlas.last_moving_rev = moving_revision
-        shadow_atlas.dirty_count = 2
-    }
-
-    need_redraw := !shadow_atlas.ready || shadow_atlas.edge != edge ||
-                   shadow_atlas.room_id != room || shadow_atlas.revision != session.revision ||
-                   shadow_atlas.dirty_count > 0
-
-    // Snap Sun CSM center to 8m grid so small walks do not invalidate the atlas.
-    snapped_sun := shadow_atlas.sun_centre
-    has_sun := scene_lights.sun_index < scene_lights.count &&
-               scene_lights.lights[scene_lights.sun_index].shadows
-    if has_sun {
-        for k in 0..<3 {
-            if !shadow_atlas.ready || abs(eye[k] - snapped_sun[k]) > 8.0 {
-                snapped_sun[k] = math.floor(eye[k] / 8.0 + 0.5) * 8.0
-                need_redraw = true
-            }
-        }
-    }
-    if shadow_atlas.ready && length(eye - shadow_atlas.rank_centre) > 12.0 {
-        need_redraw = true
-    }
-
-    for i in u32(0)..<scene_lights.count {
-        l := &scene_lights.lights[i]
-        l.shadow_kind, l.shadow_slot = 0, 0
-        l.tile_x, l.tile_y, l.tile_w, l.tile_h = 0, 0, 0, 0
-        l.bias_scale = 0
-    }
-
-    if !lens.shadows || scene_lights.count == 0 {
-        shadow_atlas.ready = false
-        shadow_atlas.mat_count = 0
-        shadow_atlas.cached_count = 0
-        return false
-    }
-
-    // Reuse cached tile assignments and matrices verbatim when clean (0 GPU draws at rest).
-    if !need_redraw {
-        for c in shadow_atlas.cached[:shadow_atlas.cached_count] {
-            for i in u32(0)..<scene_lights.count {
-                l := &scene_lights.lights[i]
-                if l.room_index == c.room_index {
-                    l.shadow_kind, l.shadow_slot = c.shadow_kind, c.shadow_slot
-                    l.tile_x, l.tile_y = c.tile_x, c.tile_y
-                    l.tile_w, l.tile_h = c.tile_w, c.tile_h
-                    l.bias_scale = c.bias_scale
-                    break
-                }
-            }
-        }
-        return false
-    }
-
-    shadow_atlas.mat_count = 0
-    shadow_atlas.job_count = 0
-    shadow_atlas.cached_count = 0
-
-    // Track 8x8 occupancy grid (64 cells of size tile x tile).
-    used: [MAX_SHADOW_MATS]bool
-
-    // 1. Directional Sun CSM (2 cascades of 2x2 cells = 512x512 at (0,0) and (512,0)).
-    if has_sun && shadow_atlas.mat_count + 2 <= MAX_SHADOW_MATS {
-        sl := &scene_lights.lights[scene_lights.sun_index]
-        fwd := normal(-sl.axis) // direction FROM sun TOWARD scene
-        ref := Vec{0, 1, 0}
-        if abs(fwd.y) > 0.98 { ref = {1, 0, 0} }
-        right := normal(linalg.cross(fwd, ref))
-        up := linalg.cross(right, fwd)
-        csm_px := tile * 2
-        slot := shadow_atlas.mat_count
-        halves := [2]f32{24.0, 96.0}
-        for c in u32(0)..<2 {
-            half_xy := halves[c]
-            texel := (2.0 * half_xy) / f32(csm_px)
-            // Snap cascade origin to texel increments to prevent shadow swimming.
-            cx := math.floor(dot(snapped_sun, right) / texel + 0.5) * texel
-            cy := math.floor(dot(snapped_sun, up) / texel + 0.5) * texel
-            cz := dot(snapped_sun, fwd)
-            centre := right * cx + up * cy + fwd * cz
-            half_z := f32(160.0)
-            m := shadow_ortho_rz(centre, right, up, fwd, half_xy, half_z)
-            mi := shadow_atlas.mat_count
-            shadow_atlas.mats[mi] = m
-            shadow_atlas.mat_count += 1
-            vp := [4]u32{c * csm_px, 0, csm_px, csm_px}
-            planes := shadow_frustum_planes(centre, right, up, fwd, half_xy, half_xy, -half_z, half_z, true)
-            shadow_atlas.jobs[shadow_atlas.job_count] = {vp, mi, planes, centre, half_xy * 2.0, scene_lights.sun_index}
-            shadow_atlas.job_count += 1
-        }
-        for gy in 0..<2 {
-            for gx in 0..<4 { used[gy * 8 + gx] = true }
-        }
-        sl.shadow_kind = 3
-        sl.shadow_slot = u8(slot)
-        sl.tile_x, sl.tile_y = 0, 0
-        sl.tile_w, sl.tile_h = u16(csm_px), u16(csm_px)
-        sl.bias_scale = (2.0 * halves[0]) / f32(csm_px)
-    }
-
-    // 2. Prioritize shadow-casting local lights by visual importance.
-    ranked := scene_lights.ranks
-    n_ranked := u32(0)
-    for i in u32(0)..<scene_lights.count {
-        if i == scene_lights.sun_index { continue }
-        l := &scene_lights.lights[i]
-        if !l.shadows || l.range <= 0 || l.energy <= 0 { continue }
-        dist := max(1.0, length(l.pos - eye))
-        lum := l.energy * (0.2126 * l.rgb.x + 0.7152 * l.rgb.y + 0.0722 * l.rgb.z)
-        ranked[n_ranked] = {i, lum * l.range / dist}
-        n_ranked += 1
-    }
-    slice.sort_by(ranked[:n_ranked],shadow_before)
-
-    // 3. Assign atlas tiles (1 cell for spots, 6 contiguous cells for omni/tube/hemisphere).
-    for r_idx in u32(0)..<n_ranked {
-        if shadow_atlas.mat_count == MAX_SHADOW_MATS { break }
-        l := &scene_lights.lights[ranked[r_idx].idx]
-        // Rank first so an early dim bulb cannot evict its brighter neighbour.
-        duplicate := false
-        for job in shadow_atlas.jobs[:shadow_atlas.job_count] {
-            other := &scene_lights.lights[job.light_index]
-            delta := l.pos - other.pos
-            if dot(delta,delta) < 0.75*0.75 && dot(l.axis,other.axis) > 0.95 {
-                duplicate = true
-                break
-            }
-        }
-        if duplicate { continue }
-        is_spot := l.cone > 0.15
-        if is_spot {
-            if shadow_atlas.mat_count + 1 > MAX_SHADOW_MATS || shadow_atlas.job_count + 1 > MAX_SHADOW_MATS { continue }
-            cell := -1
-            for c in 0..<64 {
-                if !used[c] { cell = c; break }
-            }
-            if cell < 0 { continue }
-            used[cell] = true
-            fwd := normal(-l.axis) // l.axis points from receiver toward light in the engine
-            ref := Vec{0, 1, 0}
-            if abs(fwd.y) > 0.98 { ref = {1, 0, 0} }
-            right := normal(linalg.cross(fwd, ref))
-            up := linalg.cross(right, fwd)
-            cos_a := clamp(l.cone, 0.15, 0.999)
-            tan_half := math.sqrt(max(0.0001, 1.0 - cos_a * cos_a)) / cos_a
-            near := CUBE_SHADOW_NEAR
-            far := max(l.range, near + 0.08)
-            mi := shadow_atlas.mat_count
-            shadow_atlas.mats[mi] = shadow_persp_rz(l.pos, right, up, fwd, tan_half, tan_half, near, far)
-            shadow_atlas.mat_count += 1
-            tx := u32(cell & 7) * tile
-            ty := u32(cell >> 3) * tile
-            planes := shadow_frustum_planes(l.pos, right, up, fwd, tan_half, tan_half, near, far, false)
-            shadow_atlas.jobs[shadow_atlas.job_count] = {{tx, ty, tile, tile}, mi, planes, l.pos, far, ranked[r_idx].idx}
-            shadow_atlas.job_count += 1
-            l.shadow_kind = 1
-            l.shadow_slot = u8(mi)
-            l.tile_x, l.tile_y = u16(tx), u16(ty)
-            l.tile_w, l.tile_h = u16(tile), u16(tile)
-            l.bias_scale = 1.65
-        } else {
-            if shadow_atlas.mat_count + 6 > MAX_SHADOW_MATS || shadow_atlas.job_count + 6 > MAX_SHADOW_MATS { continue }
-            base := -1
-            for c in 0..=58 {
-                ok := true
-                for f in 0..<6 {
-                    if used[c + f] { ok = false; break }
-                }
-                if ok { base = c; break }
-            }
-            if base < 0 { continue }
-            for f in 0..<6 { used[base + f] = true }
-            near := CUBE_SHADOW_NEAR
-            far := max(l.range, near + 0.08)
-            for f in 0..<6 {
-                mi := shadow_atlas.mat_count
-                shadow_atlas.mats[mi] = shadow_persp_rz(l.pos, CUBE_RIGHT[f], CUBE_UP[f], CUBE_FWD[f], 1.0, 1.0, near, far)
-                shadow_atlas.mat_count += 1
-                cell := base + f
-                tx := u32(cell & 7) * tile
-                ty := u32(cell >> 3) * tile
-                planes := shadow_frustum_planes(l.pos, CUBE_RIGHT[f], CUBE_UP[f], CUBE_FWD[f], 1.0, 1.0, near, far, false)
-                shadow_atlas.jobs[shadow_atlas.job_count] = {{tx, ty, tile, tile}, mi, planes, l.pos, far, ranked[r_idx].idx}
-                shadow_atlas.job_count += 1
-            }
-            l.shadow_kind = 2
-            l.shadow_slot = u8(base)
-            l.tile_x, l.tile_y = 0, 0
-            l.tile_w, l.tile_h = u16(tile), u16(tile)
-            l.bias_scale = 1.65
-        }
-    }
-
-    if shadow_atlas.job_count == 0 {
-        shadow_atlas.ready = false
-        return false
-    }
-    for i in u32(0)..<scene_lights.count {
-        l := &scene_lights.lights[i]
-        if l.shadow_kind == 0 { continue }
-        shadow_atlas.cached[shadow_atlas.cached_count] = {
-            l.room_index, l.shadow_kind, l.shadow_slot,
-            l.tile_x, l.tile_y, l.tile_w, l.tile_h, l.bias_scale,
-        }
-        shadow_atlas.cached_count += 1
-    }
-    shadow_atlas.edge = edge
-    shadow_atlas.room_id = room
-    shadow_atlas.revision = session.revision
-    shadow_atlas.sun_centre = snapped_sun
-    shadow_atlas.rank_centre = eye
-    return true
-}
-
 // Emit or count shadow-casting draws across one shadow job's frustum.
 @(private)
 shadow_job_draws :: proc(r: draw.Ring, v: ^Room_View, job: ^Shadow_Job, block: ^draw.GPU_Range,
                          state: ^draw.GPU_State, count_only: bool) -> (count: u32, payload_bytes: u64, inst_count: u32, ok: bool) {
-    for index in 0..<len(v.meshes) + int(optics_count) {
+    sun:=shadow_atlas.lamps[job.light_index].kind==3
+    if job.layer==.Motion || sun {
+        s:=&shadow_atlas.stream
+        if count_only && !shadow_select(s,job,sun) { return }
+        for first:=job.first; first<job.end; {
+            c:=s.casters[s.indices[first]]
+            last:=first+1
+            for last<job.end && last-first<max_batch {
+                next:=s.casters[s.indices[last]]
+                if next.mesh!=c.mesh || next.tex!=c.tex || next.finish!=c.finish { break }
+                last+=1
+            }
+            n:=last-first
+            count+=1
+            inst_count+=n
+            payload_bytes+=1024+INSTANCE_BYTES+u64(n)*4
+            if !count_only {
+                vp:=job.viewport
+                if draw.gpu_view(r,viewport=&vp,scissor=&vp,state=state)!=.None { return }
+                args:=[4]f32{f32(job.mat_index*4),f32(c.finish),0,f32(first+1)}
+                if draw.mesh_program(r,cfg.SHADOW_CAST_PROGRAM,{SHADOW_IDS,SHADOW_ROWS},args,repeat=n,block=block)!=.None { return }
+                opts:=draw.Options{.Linear,.Repeat} if c.finish!=0 else draw.Options{}
+                identity:=draw.instance({})
+                if draw.encoded_instances(r,c.mesh,mem.ptr_to_bytes(&identity),c.tex,opts,1)!=.None { return }
+            }
+            first=last
+        }
+        if !sun { ok=true; return }
+    }
+    for &m,index in v.meshes {
+        if shadow_skip(&m) || shadow_movable(&m) { continue }
         id, tex, finish: u32
         rows: []u8
-        it := draw.instance({})
-        if index < len(v.meshes) {
-            m := &v.meshes[index]
-            if m.owner == PORTAL_MESH || is_sky(m.owner) || (m.owner & WIRE_MESH) != 0 || m.display { continue }
-            if is_decal(m.owner) { continue }
-            id = archive.mesh_id(index + 1)
-            if m.finish != 0 { tex, finish = m.tex, m.finish }
-            if m.repeated.count > 0 {
-                rows = sun_rows(v, index, &job.planes)
-                if len(rows) == 0 { continue }
-            } else {
-                if m.prototype != 0 { id = archive.mesh_id(int(m.prototype)) }
-                else if m.n == 0 { continue }
-                if m.field != 0 && m.sweep == 0 && index < len(v.selection) {
-                    b := v.selection[index].strip
-                    if !inside_planes(&job.planes, b.centre, b.half) { continue }
-                }
-                if !entity_instance(v, m, &it) { continue }
-                if m.prototype != 0 { it.pos += m.translation }
-                source := int(m.prototype) - 1 if m.prototype != 0 else index
-                if !optics_intersects(v, source, it, &job.planes) { continue }
-            }
+        it:=draw.instance({})
+        id = archive.mesh_id(index + 1)
+        if m.finish != 0 { tex, finish = m.tex, m.finish }
+        if m.repeated.count > 0 {
+            rows = sun_rows(v, index, &job.planes)
+            if len(rows) == 0 { continue }
         } else {
-            b := optics_batches[index - len(v.meshes)]
-            id, rows = b.mesh, b.rows
+            if m.prototype != 0 { id = archive.mesh_id(int(m.prototype)) }
+            else if m.n == 0 { continue }
+            if m.field != 0 && m.sweep == 0 && index < len(v.selection) {
+                b := v.selection[index].strip
+                if !inside_planes(&job.planes, b.centre, b.half) { continue }
+            }
+            if !entity_instance(v, &m, &it) { continue }
+            if m.prototype != 0 { it.pos += m.translation }
+            source := int(m.prototype) - 1 if m.prototype != 0 else index
+            if !optics_intersects(v, source, it, &job.planes) { continue }
         }
         count += 1
         n_inst := u32(len(rows) / INSTANCE_BYTES) if len(rows) > 0 else u32(1)
@@ -413,112 +393,240 @@ shadow_job_draws :: proc(r: draw.Ring, v: ^Room_View, job: ^Shadow_Job, block: ^
     return
 }
 
-// Render all scheduled shadow atlas jobs in ONE Depth_Only Reverse-Z pass when dirty.
-// At rest (dirty_count == 0), performs ZERO GPU work and reuses the cached D32F atlas.
-render_shadow_atlas :: proc(r: draw.Ring, v: ^Room_View, eye: Vec) -> bool {
-    if !plan_shadow_atlas(eye) { return true }
+// A retained depth attachment can be loaded without discarding the other
+// lights. Clear a reused rectangle with one reverse-Z far-plane triangle.
+clear_shadow_rect :: proc(r: draw.Ring, rect: Shadow_Rect, kind: u32, block: ^draw.GPU_Range) -> bool {
+    vp:=[4]u32{rect.x,rect.y,rect.side,rect.side}
+    if kind==2 { vp[2]*=3; vp[3]*=2 }
+    if kind==3 { vp[2]*=2 }
+    state:=draw.gpu_state()
+    state.format=.D32
+    state.compare=.Always
+    state.depth_write=true
+    state.color_mask=0
+    state.clear_depth=0
+    if draw.gpu_view(r,viewport=&vp,scissor=&vp,state=&state)!=.None { return false }
+    if draw.mesh_program(r,cfg.SHADOW_CAST_PROGRAM,args={0,0,1,0},block=block)!=.None { return false }
+    batch,ok:=draw.begin(r,archive.game_mesh(.Shadow_Clear),1,0,{},1)
+    if !ok { return false }
+    draw.push(&batch,draw.instance({}))
+    return draw.finish(&batch)==.None
+}
 
-    mat_bytes := shadow_atlas.mat_count * 64
-    if shadow_atlas.mat_buf_bytes != 0 && shadow_atlas.mat_buf_bytes != mat_bytes {
-        if draw.storage(r, SHADOW_MAT_BUF_ID, 0) != .None { return false }
+shadow_page :: proc(p:^Shadow_Lamp, layer:Shadow_Layer) -> ^Shadow_Page {
+    switch layer {
+    case .Base: return &p.base
+    case .Detail: return &p.detail
+    case .Motion: return &p.motion
     }
-    shadow_atlas.mat_buf_bytes = mat_bytes
-    if draw.storage(r, SHADOW_MAT_BUF_ID, mat_bytes, data = mem.slice_to_bytes(shadow_atlas.mats[:shadow_atlas.mat_count])) != .None {
-        return false
-    }
-    block := draw.GPU_Range{SHADOW_MAT_BUF_ID, 0, mat_bytes}
+    return nil
+}
 
-    // Reverse-Z depth state with negative hardware depth bias + slope bias.
-    state := draw.gpu_state()
-    state.format = .D32
-    state.compare = .Greater_Equal
-    state.depth_write = true
-    state.color_mask = 0
-    state.clear_depth = 0.0
-    state.depth_bias = -2
-    state.depth_bias_slope = -16 // -2.0 in 1/8 units
+shadow_projection :: proc(idx:u32, layer:Shadow_Layer) {
+    a:=&shadow_atlas
+    p:=&a.lamps[idx]
+    rect:=shadow_page(p,layer).rect
+    if rect.side==0 { return }
+    faces:=6 if p.kind==2 else (2 if p.kind==3 else 1)
+    for f in 0..<faces {
+        mi:=a.mat_count+a.job_count
+        tile:=rect.side
+        tx:=rect.x+u32(f%3)*tile
+        ty:=rect.y+u32(f/3)*tile
+        pos:=p.pos
+        near:=CUBE_SHADOW_NEAR
+        far:=max(p.reach,near+0.08)
+        fwd,right,up:Vec
+        half:=f32(1)
+        if p.kind==2 {
+            fwd,right,up=CUBE_FWD[f],CUBE_RIGHT[f],CUBE_UP[f]
+        } else {
+            fwd=normal(-p.axis)
+            ref:=Vec{0,1,0}
+            if abs(fwd.y)>0.98 { ref={1,0,0} }
+            right=normal(linalg.cross(fwd,ref))
+            up=linalg.cross(right,fwd)
+            c:=clamp(p.cone,0.15,0.999)
+            half=math.sqrt(max(0.0001,1-c*c))/c
+        }
+        if p.kind==3 {
+            half=24 if f==0 else 96
+            step:=2*half/f32(tile)
+            x:=math.floor(dot(a.sun_centre,right)/step+0.5)*step
+            y:=math.floor(dot(a.sun_centre,up)/step+0.5)*step
+            pos=right*x+up*y+fwd*dot(a.sun_centre,fwd)
+            near,far=-160,160
+            a.mats[mi]=shadow_ortho_rz(pos,right,up,fwd,half,far)
+        } else {
+            a.mats[mi]=shadow_persp_rz(pos,right,up,fwd,half,half,near,far)
+        }
 
-    // Keep ample TX ring headroom (commands, bytes, and per-frame instances) for the
-    // main scene pass on giant scatter maps (e.g. relay_island). Accept lights atomically.
-    space, sent := draw.tail(r)
-    cmd_budget := (assets.commands - sent) / 2 if assets.commands > sent + 256 else u32(0)
-    byte_budget := u64(len(space)) / 2
-    inst_budget := instances_left(r) / 2
+        planes:=shadow_frustum_planes(pos,right,up,fwd,half,half,near,far,p.kind==3)
+        a.jobs[a.job_count]={{tx,ty,tile,tile},mi,planes,pos,far,idx,layer,0,0}
+        a.job_count+=1
+    }
+}
 
-    total_batches := u32(0)
-    run_jobs := u32(0)
-    est_cmds := u32(4)
-    est_bytes := u64(0)
-    est_insts := u32(0)
-    last_sight_valid = false
-    j := u32(0)
-    for j < shadow_atlas.job_count {
-        li := shadow_atlas.jobs[j].light_index
-        end := j + 1
-        for end < shadow_atlas.job_count && shadow_atlas.jobs[end].light_index == li {
-            end += 1
-        }
-        grp_batches, grp_cmds, grp_insts := u32(0), u32(0), u32(0)
-        grp_bytes := u64(0)
-        for k in j..<end {
-            n, jb, ji, ok := shadow_job_draws(r, v, &shadow_atlas.jobs[k], &block, &state, true)
-            if !ok { return false }
-            grp_batches += n
-            grp_cmds += n * 3
-            grp_insts += ji
-            grp_bytes += jb
-        }
-        if est_cmds + grp_cmds > cmd_budget ||
-           est_bytes + grp_bytes > byte_budget ||
-           est_insts + grp_insts > inst_budget {
-            break
-        }
-        total_batches += grp_batches
-        est_cmds += grp_cmds
-        est_bytes += grp_bytes
-        est_insts += grp_insts
-        run_jobs = end
-        j = end
+Shadow_Queue :: struct {
+    cmds,instances,batches:u32,
+    bytes:u64,
+}
+
+// Reserve a complete light at a time. Failed reservations leave its old
+// page intact and queued. Never publish a partly rendered cube.
+queue_shadow :: proc(q:^Shadow_Queue,r:draw.Ring,v:^Room_View,idx:u32,layer:Shadow_Layer) -> bool {
+    a:=&shadow_atlas
+    p:=&a.lamps[idx]
+    page:=shadow_page(p,layer)
+    if !page.dirty || page.rect.side==0 { return true }
+    prior:=a.stream.used
+    start:=a.job_count
+    shadow_projection(idx,layer)
+    draws,instances:=u32(0),u32(0)
+    bytes:=u64(0)
+    for j in start..<a.job_count {
+        n,b,k,ok:=shadow_job_draws(r,v,&a.jobs[j],nil,nil,true)
+        if !ok { return false }
+        draws+=n
+        instances+=k
+        bytes+=b
     }
-    if run_jobs < shadow_atlas.job_count {
-        for k in run_jobs..<shadow_atlas.job_count {
-            li := shadow_atlas.jobs[k].light_index
-            if li < scene_lights.count {
-                l := &scene_lights.lights[li]
-                l.shadow_kind, l.shadow_slot = 0, 0
-                l.tile_x, l.tile_y, l.tile_w, l.tile_h = 0, 0, 0, 0
-                l.bias_scale = 0
-            }
-        }
-        shadow_atlas.cached_count = 0
-        for i in u32(0)..<scene_lights.count {
-            l := &scene_lights.lights[i]
-            if l.shadow_kind == 0 { continue }
-            shadow_atlas.cached[shadow_atlas.cached_count] = {
-                l.room_index, l.shadow_kind, l.shadow_slot,
-                l.tile_x, l.tile_y, l.tile_w, l.tile_h, l.bias_scale,
-            }
-            shadow_atlas.cached_count += 1
-        }
-    }
-    if total_batches == 0 {
-        // Defer redraw cleanly to next frame (e.g. texture-streaming frame) without crashing.
-        shadow_atlas.dirty_count = max(shadow_atlas.dirty_count, 1)
+    if draws==0 && layer==.Motion {
+        page.valid=false
+        page.dirty=false
+        a.stream.used=prior
+        a.job_count=start
         return true
     }
+    if a.ready { draws+=1; instances+=1; bytes+=1024+INSTANCE_BYTES }
+    if draws*3>q.cmds || bytes>q.bytes || instances>q.instances {
+        a.stream.used=prior
+        a.job_count=start
+        a.pending+=1
+        return true
+    }
+    if p.kind!=2 {
+        for f in start..<a.job_count { a.mats[p.matrix_id+(f-start)]=a.mats[a.mat_count+f] }
+    }
+    q.cmds-=draws*3
+    q.instances-=instances
+    q.bytes-=bytes
+    q.batches+=draws
+    if layer==.Motion {
+        p.motion_faces=0
+        for j in start..<a.job_count {
+            if a.jobs[j].first!=a.jobs[j].end { p.motion_faces|=1<<(j-start) }
+        }
+    }
+    page.valid=true
+    page.updated=true
+    page.dirty=false
+    a.updated+=1
+    return true
+}
 
-    if draw.mesh_target(r, {SHADOW_ATLAS_ID, shadow_atlas.edge, shadow_atlas.edge, .Depth_Only, 1},
-                        total_batches, retain = .D32, load = .Clear) != .None {
-        return false
+shadow_publish :: proc() {
+    a:=&shadow_atlas
+    a.resident,a.promoted=0,0
+    for &p,i in a.lamps[:a.count] {
+        if !p.base.valid { continue }
+        l:=&scene_lights.lights[i]
+        l.shadow_kind=u8(p.kind)
+        l.shadow_slot=p.matrix_id
+        t:=p.base.rect
+        l.tile_x,l.tile_y=u16(t.x),u16(t.y)
+        l.tile_w,l.tile_h=u16(t.side),u16(t.side)
+        l.bias_scale=48/f32(t.side) if p.kind==3 else 1.65
+        if p.kind==3 { continue }
+        a.resident+=1
+        if p.detail.valid && p.weight>0 { a.promoted+=1 }
     }
-    drawn := u32(0)
-    for k in u32(0)..<run_jobs {
-        n, _, _, ok := shadow_job_draws(r, v, &shadow_atlas.jobs[k], &block, &state, false)
+}
+
+render_shadow_atlas :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera) -> bool {
+    a:=&shadow_atlas
+    if !lens.shadows || a.limit<32 || scene_lights.count==0 {
+        a.promoted,a.updated,a.pending=0,0,0
+        a.ready=false
+        a.count,a.mat_count,a.requested,a.resident=0,0,0,0
+        return true
+    }
+    moving:=len(v.actors)>0 || optics_count>0 || optics_recording
+    reset:=a.invalid || a.count!=scene_lights.count || a.room_id!=room || a.revision!=session.revision || (moving && !a.moving)
+    if !reset {
+        for &p,i in a.lamps[:a.count] {
+            l:=&scene_lights.lights[i]
+            if p.id!=l.room_index || p.kind!=shadow_kind(l,u32(i)) { reset=true; break }
+            for page in ([?]^Shadow_Page{&p.base,&p.motion,&p.detail}) { page.updated=false }
+            if p.pos!=l.pos || p.axis!=l.axis || p.reach!=l.range || p.cone!=l.cone {
+                p.pos,p.axis,p.reach,p.cone=l.pos,l.axis,l.range,l.cone
+                p.base.dirty,p.motion.dirty,p.detail.dirty=true,true,true
+            }
+        }
+    }
+    if reset && !shadow_reset(cam.pos,moving) { return false }
+    if a.edge==0 || (a.requested==0 && a.mat_count==0) { return true }
+    if !collect_shadow_instances(&a.stream,v) { return false }
+    a.updated,a.pending,a.job_count=0,0,0
+    n:=shadow_rank(cam)
+    space,sent:=draw.tail(r)
+    q:=Shadow_Queue{
+        cmds=(assets.commands-sent)/2 if assets.commands>sent+256 else 0,
+        bytes=u64(len(space))/2,instances=instances_left(r)/2,
+    }
+    last_sight_valid=false
+    sun:=scene_lights.sun_index
+    if sun<a.count && a.lamps[sun].kind==3 {
+        p:=&a.lamps[sun]
+        if !shadow_freeze && length(cam.pos-a.sun_centre)>8 {
+            for k in 0..<3 { a.sun_centre[k]=math.floor(cam.pos[k]/8+0.5)*8 }
+            p.base.dirty=true
+        }
+        if !queue_shadow(&q,r,v,sun,.Base) { return false }
+    }
+    for layer in ([?]Shadow_Layer{.Base,.Motion,.Detail}) {
+        for rank in scene_lights.ranks[:n] {
+            p:=&a.lamps[rank.idx]
+            if layer!=.Base && !p.base.valid { continue }
+            if !queue_shadow(&q,r,v,rank.idx,layer) { return false }
+        }
+    }
+    if !upload_shadow_instances(r,&a.stream) { return false }
+    if a.job_count==0 { shadow_publish(); return true }
+    mat_bytes:=(a.mat_count+a.job_count)*64
+    if mat_bytes>a.mat_buf_bytes {
+        if a.mat_buf_bytes!=0 && draw.storage(r,SHADOW_MAT_BUF_ID,0)!=.None { return false }
+        a.mat_buf_bytes=mat_bytes
+    }
+    if draw.storage(r,SHADOW_MAT_BUF_ID,a.mat_buf_bytes,data=mem.slice_to_bytes(a.mats[:a.mat_count+a.job_count]))!=.None { return false }
+    block:=draw.GPU_Range{SHADOW_MAT_BUF_ID,0,mat_bytes}
+    state:=draw.gpu_state()
+    state.format=.D32
+    state.compare=.Greater_Equal
+    state.depth_write=true
+    state.color_mask=0
+    state.clear_depth=0
+    state.depth_bias=-2
+    state.depth_bias_slope=-16
+    if a.image_extent!={} && a.image_extent!=a.extent {
+        if draw.release_image(r,SHADOW_ATLAS_ID)!=.None { return false }
+    }
+    a.image_extent=a.extent
+    if draw.mesh_target(r,{SHADOW_ATLAS_ID,a.extent.x,a.extent.y,.Depth_Only,1},q.batches,retain=.D32,
+                        load=.Load if a.ready else .Clear)!=.None { return false }
+    drawn:=u32(0)
+    for &job,i in a.jobs[:a.job_count] {
+        if a.ready && (i==0 || a.jobs[i-1].light_index!=job.light_index || a.jobs[i-1].layer!=job.layer) {
+            p:=&a.lamps[job.light_index]
+            if !clear_shadow_rect(r,shadow_page(p,job.layer).rect,p.kind,&block) { return false }
+            drawn+=1
+        }
+        n,_,_,ok:=shadow_job_draws(r,v,&job,&block,&state,false)
         if !ok { return false }
-        drawn += n
+        drawn+=n
     }
-    if drawn != total_batches { return false }
-    shadow_atlas.ready = true
-    if shadow_atlas.dirty_count > 0 { shadow_atlas.dirty_count -= 1 }
+    if drawn!=q.batches { return false }
+    a.ready=true
+    shadow_publish()
     return true
 }

@@ -16,10 +16,13 @@ Sweep :: struct {
 }
 Cable :: struct {
     guide:Sweep,
+    seam:[SIDES]draw.Vertex,
     last:[physics.LINKS+1]rt.Vec,
 }
 Loom :: struct {
     installed:bool,
+    revision:u32,
+    bounds, fixed:rt.Draw_Bounds,
     centre:rt.Vec,
     vertices:[]draw.Vertex,
     indices:[]u32,
@@ -115,10 +118,23 @@ route :: proc(i:int,rear:rt.Vec,colour:u32) {
     }
 }
 
+loom_bounds :: proc() -> rt.Draw_Bounds {
+    lo,hi:=loom.vertices[0].p,loom.vertices[0].p
+    for &v in loom.vertices[:loom.nv] {
+        for x,k in v.p {lo[k]=min(lo[k],x);hi[k]=max(hi[k],x)}
+    }
+    return {(lo+hi)*0.5,(hi-lo)*0.5}
+}
+
 flex :: proc(r:draw.Ring,i:int) -> bool {
     cord:=&loom.cables[i]
     rope:=&leads.ropes[i]
     if loom.installed && cord.last==rope.p {return true}
+    if !loom.installed {
+        if !rt.grow_index(&loom.vertices,loom.nv+SIDES) {return false}
+        copy(loom.vertices[loom.nv:],cord.seam[:])
+        cord.guide.next=loom.nv+SIDES
+    }
     s:=cord.guide
     // Interpolate the simulated centreline without feeding tessellation
     // back into contact resolution. Match the guide and plug tangents.
@@ -138,6 +154,7 @@ flex :: proc(r:draw.Ring,i:int) -> bool {
     } else {
         loom.nv=s.next
     }
+    loom.revision+=1
     cord.last=rope.p
     return true
 }

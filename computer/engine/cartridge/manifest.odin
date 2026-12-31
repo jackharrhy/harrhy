@@ -5,6 +5,7 @@ import "core:slice"
 import "core:strings"
 import "../../core/kv3"
 import "../project"
+import "../fields"
 
 SHADERS :: [?]string{
 	"pulse.image.bento",
@@ -24,6 +25,7 @@ SHADERS :: [?]string{
 	"cull.storage.bento",
 	"capture.mesh.bento",
 	"projector.mesh.bento",
+	"finish_cache.image.bento",
 }
 
 @(private)
@@ -107,6 +109,9 @@ manifest :: proc(b: ^Build, p: ^Project, game: project.Manifest) -> string {
 		fmt.sbprintf(&extra," \"%s\"",f)
 		data := load(b,.Shared,f).data
         normals :: #load("../../core/shaders/normals.bento",string)
+        if f == "finish_cache.image.bento" {
+            data = transmute([]byte)fields.bake_source(string(data))
+        }
         if f == "terrain.mesh.bento" {
             data = transmute([]byte)strings.concatenate({normals,"\n",string(data)})
         }
@@ -116,7 +121,8 @@ manifest :: proc(b: ^Build, p: ^Project, game: project.Manifest) -> string {
             finish :: #load("../../core/shaders/finish.bento",string)
             coat :: #load("../../core/shaders/coat.bento",string)
             common := load(b,.Shared,"fog.bento").data
-            data = transmute([]byte)strings.concatenate({string(common),"\n",surface,"\n",normals,"\n",lighting,"\n",finish,"\n",coat,"\n",string(data)})
+            stock := fields.receiver_stock() if f == "receiver.mesh.bento" else strings.concatenate({finish,"\n",coat})
+            data = transmute([]byte)strings.concatenate({string(common),"\n",surface,"\n",normals,"\n",lighting,"\n",stock,"\n",string(data)})
         }
         if f == "shadow_cast.mesh.bento" || f == "capture.mesh.bento" {
             common :: #load("../../core/shaders/surface.bento",string)

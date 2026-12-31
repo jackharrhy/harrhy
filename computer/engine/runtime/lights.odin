@@ -24,7 +24,7 @@ Scene_Light :: struct {
     shadows: bool,
     is_relay: bool,
     shadow_kind: u8,   // 0=none, 1=spot 2D mat, 2=6-face cube atlas, 3=2-cascade sun CSM
-    shadow_slot: u8,   // mat index (spot/CSM) or base tile index (omni)
+    shadow_slot: u32,  // spot or cascade matrix offset
     tile_x, tile_y: u16,
     tile_w, tile_h: u16,
     bias_scale: f32,
@@ -135,8 +135,9 @@ publish_scene_lights :: proc(r: draw.Ring, cam: ^draw.Camera, aspect: f32) -> bo
             if reflections.probes[i].captured { refl_count += 1 }
         }
     }
-    if u64(count)*16+48+u64(mat_count)*16+u64(refl_count)*12 > u64(scene_storage_limit)/4 { return false }
-    mat_offset := u32(48) + count * 16
+    if u64(count)*20+48+u64(mat_count)*16+u64(refl_count)*12 > u64(scene_storage_limit)/4 { return false }
+    extra := u32(48) + count * 16
+    mat_offset := extra + count*4
     refl_offset := mat_offset + mat_count * 16
     cluster_offset := refl_offset + refl_count * 12
     cam_right, cam_up, cam_fwd := scene_camera_basis(cam)
@@ -213,8 +214,7 @@ publish_scene_lights :: proc(r: draw.Ring, cam: ^draw.Camera, aspect: f32) -> bo
     w[1] = mat_offset
     w[2] = cluster_offset
     w[3] = cfg
-    inv_atlas := 1.0 / f32(max(u32(1), shadow_atlas.edge))
-    put_vec4_words(w, 4, {cam.pos.x, cam.pos.y, cam.pos.z, inv_atlas})
+    put_vec4_words(w, 4, {cam.pos.x, cam.pos.y, cam.pos.z, 0})
     put_vec4_words(w, 8, {cam_fwd.x, cam_fwd.y, cam_fwd.z, z_near})
     put_vec4_words(w, 12, {cam_right.x, cam_right.y, cam_right.z, log_z_scale * f32(grid.z) / f32(FROXEL_SLICES)})
     put_vec4_words(w, 16, {cam_up.x, cam_up.y, cam_up.z, f32(grid.z)})
@@ -228,7 +228,8 @@ publish_scene_lights :: proc(r: draw.Ring, cam: ^draw.Camera, aspect: f32) -> bo
     put_vec4_words(w, 32, {irradiance_vol.vol_min.x, irradiance_vol.vol_min.y, irradiance_vol.vol_min.z, vol_on})
     put_vec4_words(w, 36, {irradiance_vol.vol_inv_size.x, irradiance_vol.vol_inv_size.y, irradiance_vol.vol_inv_size.z, f32(PROBE_RES_X)})
     put_vec4_words(w, 40, {f32(PROBE_RES_Y), f32(PROBE_RES_Z), f32(REFL_MIPS - 1), simple_env_maps})
-    w[44], w[45], w[46], w[47] = refl_offset, refl_count, scene_lights.sun_index, 0
+    w[44], w[45], w[46], w[47] = refl_offset, refl_count, scene_lights.sun_index, extra
+    w[31] = shadow_view if shadow_view<6 else 0
 
     // Write light array.
     for i in u32(0)..<count {
@@ -238,6 +239,23 @@ publish_scene_lights :: proc(r: draw.Ring, cam: ^draw.Camera, aspect: f32) -> bo
         put_vec4_words(w, base + 4, {l.axis.x, l.axis.y, l.axis.z, l.cone})
         put_vec4_words(w, base + 8, {l.rgb.x * l.energy, l.rgb.y * l.energy, l.rgb.z * l.energy, l.decay})
         meta: u32 = u32(l.shadow_kind) | (u32(l.shadow_slot) << 8)
+        aux:=extra+i*4
+        w[aux],w[aux+1],w[aux+2],w[aux+3]=0,0,0,0
+        if l.shadow_kind!=0 {
+            p:=&shadow_atlas.lamps[i]
+            if p.base.updated || p.detail.updated || p.motion.updated { meta|=8 }
+            if p.detail.valid && p.weight>0 {
+                t:=p.detail.rect
+                w[aux]=t.x | (t.y<<16)
+                w[aux+1]=t.side | (u32(255*p.weight+0.5)<<16)
+            }
+            if p.motion.valid {
+                t:=p.motion.rect
+                meta|=16 | (p.motion_faces<<25)
+                w[aux+2]=t.x | (t.y<<16)
+                w[aux+3]=t.side | (t.side<<16)
+            }
+        }
         if l.is_relay { meta |= 1 << 24 }
         w[base + 12] = meta
         w[base + 13] = u32(l.tile_x) | (u32(l.tile_y) << 16)

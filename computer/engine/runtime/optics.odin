@@ -47,6 +47,8 @@ Optics_Batch :: struct {
     mesh, tex: u32,
     rows: []u8,
     color_only: bool,
+    local: Draw_Bounds,
+    revision: u32,
 }
 optics_cameras: [MAX_OPTICS_CAMERAS]Optics_Camera
 optics_projectors: [MAX_OPTICS_PROJECTORS]Optics_Projector
@@ -106,11 +108,11 @@ optics_projector_clear :: proc(slot: int) {
 
 // The offscreen pass precedes game draws. Retain the last complete set of
 // instance rows. Never keep a pointer into a previous command ring.
-optics_remember :: proc(mesh,tex:u32, rows:[]u8, color_only:=false) -> bool {
+optics_remember :: proc(mesh,tex:u32, rows:[]u8, color_only:=false, local:=Draw_Bounds{}, revision:u32=0) -> bool {
     old := optics_batches
     if !room_reserve(&optics_batches,optics_count+1,0x7fffffff/size_of(Optics_Batch)) { return false }
     if len(old)!=len(optics_batches) { copy(optics_batches,old) }
-    optics_batches[optics_count] = {mesh,tex,rows,color_only}
+    optics_batches[optics_count] = {mesh,tex,rows,color_only,local,revision}
     optics_count += 1
     return true
 }
@@ -145,13 +147,13 @@ optics_planes :: proc(c:^Optics_Camera) -> (planes:[6]Clip_Plane) {
 
 // Share bounds between prototype instances and reset them with the room's
 // visibility index. Deforming meshes must remain conservative.
-optics_intersects :: proc(v:^Room_View, index:int, it:draw.Instance, planes:^[6]Clip_Plane) -> bool {
+mesh_local_bounds :: proc(v:^Room_View, index:int) -> Draw_Bounds {
     m := &v.meshes[index]
-    if m.sweep!=0 || m.deltas!=0 || m.field!=0 || index>=len(v.selection) { return true }
+    if m.sweep!=0 || m.deltas!=0 || m.field!=0 || index>=len(v.selection) { return {} }
     b := &v.selection[index].strip
     if b.half==(Vec{}) {
         n := word_at(m.packet,4)
-        if n==0 || 12+u64(n)*36>u64(m.n) { return true }
+        if n==0 || 12+u64(n)*36>u64(m.n) { return {} }
         lo,hi := vec_at(m.packet,12),vec_at(m.packet,12)
         for j in 1..<n {
             p := vec_at(m.packet,12+36*j)
@@ -159,8 +161,12 @@ optics_intersects :: proc(v:^Room_View, index:int, it:draw.Instance, planes:^[6]
         }
         b^ = {(lo+hi)*0.5,(hi-lo)*0.5+Vec{0.01,0.01,0.01}}
     }
-    if it.rot!=([4]f32{0,0,0,1}) { return true }
-    return inside_planes(planes,it.pos+b.centre*it.scale,b.half*Vec{abs(it.scale.x),abs(it.scale.y),abs(it.scale.z)})
+    return b^
+}
+
+optics_intersects :: proc(v:^Room_View, index:int, it:draw.Instance, planes:^[6]Clip_Plane) -> bool {
+    b := instance_box(mesh_local_bounds(v,index),it)
+    return b.half=={} || inside_planes(planes,b.centre,b.half)
 }
 
 // Both passes visit the same transformed room geometry. Instance groups

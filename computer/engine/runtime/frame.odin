@@ -248,7 +248,7 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
         build_sheet_arrays(r) or_return
         step_radiosity(r, v) or_return
         if !optics_camera_pass(r, v) { return .Overflow }
-        if !render_shadow_atlas(r, v, cam.pos) { return .Overflow }
+        if !render_shadow_atlas(r, v, &cam) { return .Overflow }
         update_irradiance_vol(r, v, cam.pos) or_return
         update_spill(r, v) or_return
         if !update_reflections(r, v, cam.pos) { return .Overflow }

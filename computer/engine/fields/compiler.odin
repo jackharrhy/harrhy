@@ -33,7 +33,10 @@ expression :: proc(rows:Graph,name:string,inspect:=false,baked:=false,controls:^
     case .Vector,.Colour: result=fmt.aprintf("FieldSample {{%s,1,0,f32x2 {{0,0}}}}",result)
     }
     parameters:strings.Builder
-    if controls==nil && !baked {
+    if baked {
+        code=lower_grain(code)
+        strings.write_string(&parameters,"tex: [sampled; 2]f32, extent: f32x2, ")
+    } else if controls==nil {
         strings.write_string(&parameters,"tex: [texture; 2]f32, ")
     } else if controls!=nil {
         for i in controls^ { fmt.sbprintf(&parameters,"a%d: f32x4, ",i) }
@@ -49,12 +52,13 @@ expression :: proc(rows:Graph,name:string,inspect:=false,baked:=false,controls:^
 // Keep each projection's temporaries in its own call frame. Only one
 // finish is evaluated per pixel even when several graphs share a room.
 bind_surface :: proc(s,bindings:^strings.Builder,name:string,tex:="",controls:[]int=nil,inspect:=false) {
-    source,parameter:="",""
+    source,parameter:="image,io.albedo.dimensions() as f32x2,","tex: [sampled; 2]f32, extent: f32x2, "
     if tex!="" { source,parameter=fmt.aprintf("%s,",tex),"tex: [texture; 2]f32, " }
     fmt.sbprintf(s,"fn project_%s(%spos: f32x3, n: f32x3, width: f32, stroke: f32x2, features: FinishGeometry) -> ProjectedField {{\n",name,parameter)
     strings.write_string(s,"        let weights = projectionWeights(n);\n")
     // Fetch each live control once, before projecting the same graph on each plane.
     arguments:strings.Builder
+    if tex=="" { strings.write_string(&arguments,"tex,extent,") }
     for i in controls {
         fmt.sbprintf(s,"        let a%d = tex[...i32x2 {{4,%d}}];\n",i,i)
         fmt.sbprintf(&arguments,"a%d,",i)
@@ -167,7 +171,7 @@ compile :: proc(target:Target, inputs:Sources,saved:[]Graph=nil) -> (code,error:
     } else {
         main:=receiver
         if live { main,_=strings.replace(main,"// field inputs",strings.to_string(bindings),1) }
-        source=strings.concatenate({fog,"\n",surface,"\n",normals,"\n",lighting,"\n",finish,"\n",coat,"\n",strings.to_string(graph),main})
+        source=strings.concatenate({fog,"\n",surface,"\n",normals,"\n",lighting,"\n",receiver_stock(),"\n",strings.to_string(graph),main})
     }
     _,code,error=bento.cart(&seed,"program.mesh.bento",source)
     code=strings.trim_space(code)

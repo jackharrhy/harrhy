@@ -6,7 +6,7 @@ import "../source"
 import "../wear"
 import "../world"
 
-@(private="file")
+@(private)
 model_triangle :: proc(g:^Model_Inst_Group, pl:Model_Placement, ids:[]u32, key:wear.Key) -> (vertices:[3]wear.Model_Vertex, face:wear.Triangle) {
     p:[3]wear.Vec
     orientation:wear.Vec

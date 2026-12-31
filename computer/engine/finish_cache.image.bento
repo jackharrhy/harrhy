@@ -1,0 +1,28 @@
+// Wrap lattice neighbours before interpolation. Each frequency spans an
+// integral number of cells. Centre the original field at the world origin.
+fn bandNoise(uv: f32x2, cells: f32) -> f32 {
+    let p = uv*cells;
+    let a = std::floor(p);
+    let b = a+1.0;
+    let edge = cells*0.5;
+    thread if b.x >= edge { b.x = -edge; }
+    thread if b.y >= edge { b.y = -edge; }
+    let t = std::smoothstep(f32x2 {0,0},f32x2 {1,1},std::fract(p));
+    return std::mix(std::mix(grainHash(a),grainHash(f32x2 {b.x,a.y}),t.x),
+                    std::mix(grainHash(f32x2 {a.x,b.y}),grainHash(b),t.x),t.y);
+}
+[[stage(.Compute), workgroup_size(8,8)]]
+fn kernel(io: Image) with (t: std::Dispatch) {
+    let at = t.thread.id.xy;
+    let side = io.root.extent.x;
+    thread if at.y < 5 {
+        let header = i32x2 {std::min(at.x,io.source.dimensions().x-1) as i32, at.y as i32};
+        io.result = io.source[...header];
+    } else {
+        let layer = (at.y-5)/(side+2);
+        let y = (at.y-5)%(side+2);
+        let row = (y+side-1)%side;
+        let uv = (f32x2 {at.x as f32,row as f32}+0.5)/(side as f32)-0.5;
+        io.result = bakeBands(uv,layer);
+    }
+}

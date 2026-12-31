@@ -6,6 +6,7 @@ import cfg "direct:cart/config"
 
 import "core:strings"
 import "engine:archive"
+import "engine:material/sheetlayout"
 import "computer:draw"
 import fe "computer:posix"
 
@@ -37,7 +38,7 @@ Assets :: struct {
     sheet_array_allocated: [cfg.ROOM_TILES]bool,
     sheet_array_side: [cfg.ROOM_TILES]u32,
     sheet_array_layers: [cfg.ROOM_TILES]u32,
-    fallbacks_ready: bool,
+    fallbacks_ready, finish_cached: bool,
     model_wear_live, wear_staging: bool,
     grade, prints: u32,
     room_slots, retiring: int,
@@ -115,6 +116,13 @@ start_images :: proc(h: fe.Host, r: draw.Ring) -> fe.Error {
         }
     }
     if draw.submit(r,.Texture,packet) != .None || !hooks.upload(h,r) { return .Overflow }
+    // A scissored full-tile triangle clears one retained reverse-Z page.
+    points := [3]draw.Vertex{}
+    points[0].p = {-1,-1,0}
+    points[1].p = {3,-1,0}
+    points[2].p = {-1,3,0}
+    order := [3]u32{0,1,2}
+    draw.mesh(r,archive.game_mesh(.Shadow_Clear),points[:],order[:]) or_return
     if caps,status:=draw.gpu_caps(h); status==.None {
         assets.max_edge=caps.max_edge
         _,err:=draw.format_info(&caps,.BC1)
@@ -290,10 +298,12 @@ sheet_array_layout :: proc(w, h: u32) -> (layers: u32, ok: bool) {
 
 @(private="file")
 queue_sheet_array :: proc(i, w, h: u32) {
+    if i+1 == cfg.ROOM_TILES { assets.finish_cached = false }
     if cfg.sheet_blocks[i].side!=0 { return }
     layers, ok := sheet_array_layout(w, h)
     assets.sheet_array_ready[i] = false
     if !ok {
+        assets.sheet_array_layers[i] = 0
         assets.sheet_array_pending[i] = false
         return
     }
@@ -324,21 +334,27 @@ ensure_material_fallbacks :: proc(r: draw.Ring) -> fe.Error {
     return .None
 }
 
-// Promote newly uploaded power-of-two finish sheets into native mipmapped texture_2d_array
-// textures on the GPU (zero TX payload bytes via GPU-to-GPU copy_box + generate_layer_mips),
-// allowing material.mesh.bento to use 2 hardware Aniso4 taps instead of 32 software taps.
+// Copy the cooked levels directly. The packed sheet and hardware sampler
+// then share the same alpha-weighted, linear-light mip chain.
 build_sheet_arrays :: proc(r: draw.Ring) -> fe.Error {
     ensure_material_fallbacks(r) or_return
-    built := 0
+    // Only the white stock sheet can substitute a procedural cache. A
+    // reuploaded header invalidates it, a brush edit or stroke does not.
+    white :: cfg.ROOM_TILES-1
+    if !assets.finish_cached && assets.resident[white][1] && assets.max_edge >= 2057 &&
+       assets.sheet_array_side[white] <= 1024 && assets.sheet_array_layers[white] == 1 {
+        draw.dispatch(r,cfg.FINISH_CACHE_PROGRAM,resource(.Finish_Cache),1024,2057,{resource(.Sheet,white),0}) or_return
+        assets.finish_cached = true
+    }
     for i in u32(0)..<cfg.ROOM_TILES {
         if !assets.sheet_array_pending[i] || !assets.resident[i][1] { continue }
-        if built >= 2 { break }
         side := assets.sheet_array_side[i]
         layers := assets.sheet_array_layers[i]
         levels := draw.mip_count(side, side)
         space, sent := draw.tail(r)
-        need_cmds := 4 + layers + 2 * layers * max(u32(1), levels - 1)
-        if sent + need_cmds + 512 >= assets.commands || len(space) < 1024 * 1024 { break }
+        // A sheet is published atomically. Leave room for the scene pass.
+        need_cmds := 4 + layers * levels
+        if sent + need_cmds + 512 >= assets.commands || len(space) < 1024 * 1024 + int(need_cmds)*64 { break }
         arr_id := resource(.Sheet_Array, i)
         if assets.sheet_array_allocated[i] {
             draw.release_image(r, arr_id) or_return
@@ -348,17 +364,17 @@ build_sheet_arrays :: proc(r: draw.Ring) -> fe.Error {
         draw.attachment_slice(r, arr_img, .Array, layers, 0, level = 0, batches = 0, load = .Clear) or_return
         sheet_id := resource(.Sheet, i)
         for l in u32(0)..<layers {
-            src := draw.GPU_Location{sheet_id, (6 + l * (side + 2)) << 16, 0, 0}
-            dst := draw.GPU_Location{arr_id, 0, 0, l}
-            draw.copy_box(r, src, dst, {side, side, 1, 0, 0}) or_return
-        }
-        if levels > 1 {
-            draw.generate_layer_mips(r, arr_img, .Array, layers) or_return
+            for level in u32(0)..<levels {
+                width := side >> level
+                x, y := sheetlayout.origin(side, layers, l, width)
+                src := draw.GPU_Location{sheet_id, x | (y << 16), 0, 0}
+                dst := draw.GPU_Location{arr_id, 0, level, l}
+                draw.copy_box(r, src, dst, {width, width, 1, 0, 0}) or_return
+            }
         }
         assets.sheet_array_allocated[i] = true
         assets.sheet_array_ready[i] = true
         assets.sheet_array_pending[i] = false
-        built += 1
     }
     return .None
 }
