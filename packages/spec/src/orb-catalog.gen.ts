@@ -5878,6 +5878,11 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
             pk: false,
           },
           {
+            name: "ext",
+            type: "text",
+            pk: false,
+          },
+          {
             name: "mime_type",
             type: "text",
             pk: false,

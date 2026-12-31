@@ -2930,6 +2930,7 @@ erDiagram
         TEXT id PK
         TEXT path UK
         TEXT name
+        TEXT ext
         TEXT mime_type
         INTEGER size
         TEXT kind
@@ -2977,13 +2978,14 @@ Indexes: `idx_artbin_folders_parent_id` (parent_id)
 
 #### `artbin_files` (PK: `id`)
 
-Indexes: `idx_artbin_files_folder_status_name` (folder_id, status, name, id); `idx_artbin_files_status_kind_created` (status, kind, created_at); `idx_artbin_files_status_created` (status, created_at)
+Indexes: `idx_artbin_files_folder_status_name` (folder_id, status, name, id); `idx_artbin_files_status_kind_created` (status, kind, created_at); `idx_artbin_files_status_created` (status, created_at); `idx_artbin_files_status_dims_kind` (status, width, height, kind); `idx_artbin_files_status_ext_created` (status, ext, created_at); `idx_artbin_files_status_size` (status, size); `idx_artbin_files_status_sha256` (status, sha256); `idx_artbin_files_status_source` (status, source)
 
 | Column           | Type      | Constraints      | Default |
 | ---------------- | --------- | ---------------- | ------- |
 | `id`             | `TEXT`    | PK               | —       |
 | `path`           | `TEXT`    | UNIQUE, NOT NULL | —       |
 | `name`           | `TEXT`    | NOT NULL         | —       |
+| `ext`            | `TEXT`    | NOT NULL         | `""`    |
 | `mime_type`      | `TEXT`    | NOT NULL         | —       |
 | `size`           | `INTEGER` | NOT NULL         | —       |
 | `kind`           | `TEXT`    | NOT NULL         | —       |
@@ -3007,6 +3009,8 @@ Indexes: `idx_artbin_files_folder_status_name` (folder_id, status, name, id); `i
 | `slug` | `TEXT` | UNIQUE, NOT NULL | —       |
 
 #### `artbin_file_tags` (PK: `file_id`, `tag_id`)
+
+Indexes: `idx_artbin_file_tags_tag_file` (tag_id, file_id)
 
 | Column    | Type   | Constraints | Default |
 | --------- | ------ | ----------- | ------- |
