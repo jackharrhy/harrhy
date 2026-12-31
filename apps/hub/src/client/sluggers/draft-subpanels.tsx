@@ -151,7 +151,9 @@ export function TeamDugoutBoard(
           return (
             <div
               key={t.id}
-              mix={onClock ? [teamRowStyles, teamRowOnClockStyles] : teamRowStyles}
+              mix={
+                onClock ? [teamRowStyles, teamRowOnClockStyles] : teamRowStyles
+              }
             >
               <div mix={teamMetaStyles}>
                 <a
@@ -188,7 +190,10 @@ export function TeamDugoutBoard(
                         key={p.id}
                         type="button"
                         title={`${p.name} (click to toggle star)`}
-                        mix={[slotStyles, on("click", () => onToggleStar(p.id))]}
+                        mix={[
+                          slotStyles,
+                          on("click", () => onToggleStar(p.id)),
+                        ]}
                         style={`cursor:pointer;view-transition-name:sluggers-p-${p.id}`}
                       >
                         <PlayerAvatar

@@ -35,8 +35,7 @@ const inputStyle =
   "width:100%;padding:0.45rem 0.6rem;border-radius:var(--hui-control-radius,6px);border:1px solid var(--hui-border);background:var(--hui-elevated);color:var(--hui-ink);font-size:0.9rem";
 const labelStyle =
   "display:flex;flex-direction:column;gap:0.25rem;font-size:0.8rem;color:rgba(255,255,255,0.86)";
-const tabBarStyle =
-  "display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:1rem";
+const tabBarStyle = "display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:1rem";
 const tabLinkStyle = (active: boolean) =>
   `padding:0.45rem 0.85rem;border-radius:8px;text-decoration:none;font-weight:700;font-size:0.85rem;${
     active
@@ -165,7 +164,10 @@ export function SluggersTeamEditPanel(
             {roster.length === 0 ? (
               <p>No players rostered on this team yet.</p>
             ) : (
-              <form method="post" action={`${basePath}/teams/${team.id}/lineup`}>
+              <form
+                method="post"
+                action={`${basePath}/teams/${team.id}/lineup`}
+              >
                 <Stack>
                   <TableContainer>
                     <Table>
@@ -277,8 +279,7 @@ export function SluggersLiveDraftPanel(
         ? userById.get(season.current_drafting_user_id)
         : null;
     const isMyTurn =
-      actorUserId !== null &&
-      season.current_drafting_user_id === actorUserId;
+      actorUserId !== null && season.current_drafting_user_id === actorUserId;
     const canPick = isMyTurn || isCommissioner;
     const availablePlayers = archive.players.filter((p) => p.team_id === null);
 
@@ -291,9 +292,7 @@ export function SluggersLiveDraftPanel(
           <Stack>
             <Inline>
               <Heading level={2}>Live Draft</Heading>
-              <Badge>
-                On the clock: {onClockUser?.name ?? "Unassigned"}
-              </Badge>
+              <Badge>On the clock: {onClockUser?.name ?? "Unassigned"}</Badge>
               {isMyTurn ? <Badge>Your Turn</Badge> : null}
               {isCommissioner ? (
                 <form method="post" action={`${basePath}/draft/undo`}>
@@ -395,7 +394,9 @@ export function SluggersTradeActionPanel(
         {pendingTrades.length > 0 ? (
           <Panel>
             <Stack>
-              <Heading level={2}>Pending Trades ({pendingTrades.length})</Heading>
+              <Heading level={2}>
+                Pending Trades ({pendingTrades.length})
+              </Heading>
               {pendingTrades.map((tr) => {
                 const canAcceptOrDeny =
                   isCommissioner ||
@@ -655,7 +656,9 @@ export function SluggersCommissionerConsole(
             {season ? (
               <Panel>
                 <Stack>
-                  <Heading level={2}>Draft Turn Order (Season {season.id})</Heading>
+                  <Heading level={2}>
+                    Draft Turn Order (Season {season.id})
+                  </Heading>
                   <form method="post" action={actionUrl}>
                     <Stack>
                       <input type="hidden" name="op" value="setDraftOrder" />
@@ -704,17 +707,28 @@ export function SluggersCommissionerConsole(
             {season ? (
               <Panel>
                 <Stack>
-                  <Heading level={2}>Conferences ({archive.conferences.length})</Heading>
+                  <Heading level={2}>
+                    Conferences ({archive.conferences.length})
+                  </Heading>
                   {archive.conferences.length > 0 ? (
                     <Stack>
                       {archive.conferences.map((c) => (
                         <Inline key={c.id}>
                           <span>
-                            <strong>{c.name}</strong> {c.color ? `(${c.color})` : ""}
+                            <strong>{c.name}</strong>{" "}
+                            {c.color ? `(${c.color})` : ""}
                           </span>
                           <form method="post" action={actionUrl}>
-                            <input type="hidden" name="op" value="deleteConference" />
-                            <input type="hidden" name="id" value={String(c.id)} />
+                            <input
+                              type="hidden"
+                              name="op"
+                              value="deleteConference"
+                            />
+                            <input
+                              type="hidden"
+                              name="id"
+                              value={String(c.id)}
+                            />
                             <Button type="submit">Delete</Button>
                           </form>
                         </Inline>
@@ -798,7 +812,8 @@ export function SluggersCommissionerConsole(
                 {archive.users.length > 0 ? (
                   <details style={detailsStyle}>
                     <summary style={summaryStyle}>
-                      Edit Existing Managers &amp; Link DIDs ({archive.users.length})
+                      Edit Existing Managers &amp; Link DIDs (
+                      {archive.users.length})
                     </summary>
                     <Stack>
                       {archive.users.map((u) => (
@@ -808,7 +823,11 @@ export function SluggersCommissionerConsole(
                           action={actionUrl}
                           style={`${formGridStyle};margin-top:0.65rem`}
                         >
-                          <input type="hidden" name="op" value="upsertLeagueUser" />
+                          <input
+                            type="hidden"
+                            name="op"
+                            value="upsertLeagueUser"
+                          />
                           <input type="hidden" name="id" value={String(u.id)} />
                           <label style={labelStyle}>
                             <span>Name (#{u.id})</span>
@@ -823,21 +842,22 @@ export function SluggersCommissionerConsole(
                           <label style={labelStyle}>
                             <span>Role</span>
                             <select name="role" style={inputStyle}>
-                              {(["manager", "commissioner", "viewer"] as const).map(
-                                (r) => (
-                                  <option
-                                    key={r}
-                                    value={r}
-                                    selected={
-                                      u.role === r ||
-                                      (r === "commissioner" && u.role === "admin") ||
-                                      (r === "manager" && u.role === "user")
-                                    }
-                                  >
-                                    {r}
-                                  </option>
-                                ),
-                              )}
+                              {(
+                                ["manager", "commissioner", "viewer"] as const
+                              ).map((r) => (
+                                <option
+                                  key={r}
+                                  value={r}
+                                  selected={
+                                    u.role === r ||
+                                    (r === "commissioner" &&
+                                      u.role === "admin") ||
+                                    (r === "manager" && u.role === "user")
+                                  }
+                                >
+                                  {r}
+                                </option>
+                              ))}
                             </select>
                           </label>
                           <label style={labelStyle}>
@@ -932,8 +952,16 @@ export function SluggersCommissionerConsole(
                               action={actionUrl}
                               style={formGridStyle}
                             >
-                              <input type="hidden" name="op" value="upsertTeam" />
-                              <input type="hidden" name="id" value={String(t.id)} />
+                              <input
+                                type="hidden"
+                                name="op"
+                                value="upsertTeam"
+                              />
+                              <input
+                                type="hidden"
+                                name="id"
+                                value={String(t.id)}
+                              />
                               <input
                                 type="hidden"
                                 name="season_id"
@@ -1008,9 +1036,19 @@ export function SluggersCommissionerConsole(
                               action={actionUrl}
                               style="margin-top:0.35rem"
                             >
-                              <input type="hidden" name="op" value="deleteTeam" />
-                              <input type="hidden" name="id" value={String(t.id)} />
-                              <Button type="submit">Delete {t.abbreviation}</Button>
+                              <input
+                                type="hidden"
+                                name="op"
+                                value="deleteTeam"
+                              />
+                              <input
+                                type="hidden"
+                                name="id"
+                                value={String(t.id)}
+                              />
+                              <Button type="submit">
+                                Delete {t.abbreviation}
+                              </Button>
                             </form>
                           </div>
                         ))}
@@ -1079,8 +1117,16 @@ export function SluggersCommissionerConsole(
                             action={actionUrl}
                             style={`${formGridStyle};margin-top:0.55rem`}
                           >
-                            <input type="hidden" name="op" value="upsertPlayer" />
-                            <input type="hidden" name="id" value={String(p.id)} />
+                            <input
+                              type="hidden"
+                              name="op"
+                              value="upsertPlayer"
+                            />
+                            <input
+                              type="hidden"
+                              name="id"
+                              value={String(p.id)}
+                            />
                             <input
                               type="hidden"
                               name="season_id"
@@ -1203,8 +1249,8 @@ export function SluggersCommissionerConsole(
                 </form>
                 <details style={detailsStyle}>
                   <summary style={summaryStyle}>
-                    Match Days ({archive.matchDays.length}) &amp; Stadium Locations (
-                    {archive.matchLocations.length})
+                    Match Days ({archive.matchDays.length}) &amp; Stadium
+                    Locations ({archive.matchLocations.length})
                   </summary>
                   <Stack>
                     <form
@@ -1277,9 +1323,7 @@ export function SluggersCommissionerConsole(
 
             <Panel>
               <Stack>
-                <Heading level={2}>
-                  Matches ({archive.matches.length})
-                </Heading>
+                <Heading level={2}>Matches ({archive.matches.length})</Heading>
                 <TableContainer>
                   <Table>
                     <TableHeader>
@@ -1410,7 +1454,11 @@ export function SluggersCommissionerConsole(
                                       />
                                       <label style={labelStyle}>
                                         <span>Player</span>
-                                        <select name="player_id" required style={inputStyle}>
+                                        <select
+                                          name="player_id"
+                                          required
+                                          style={inputStyle}
+                                        >
                                           {archive.players
                                             .filter(
                                               (p) =>
@@ -1418,46 +1466,94 @@ export function SluggersCommissionerConsole(
                                                 p.team_id === m.team_b_id,
                                             )
                                             .map((p) => (
-                                              <option key={p.id} value={String(p.id)}>
-                                                {p.name} ({teamById.get(p.team_id!)?.abbreviation ?? ""})
+                                              <option
+                                                key={p.id}
+                                                value={String(p.id)}
+                                              >
+                                                {p.name} (
+                                                {teamById.get(p.team_id!)
+                                                  ?.abbreviation ?? ""}
+                                                )
                                               </option>
                                             ))}
                                         </select>
                                       </label>
                                       <label style={labelStyle}>
                                         <span>PA</span>
-                                        <input type="number" name="plate_appearances" min={0} style={inputStyle} />
+                                        <input
+                                          type="number"
+                                          name="plate_appearances"
+                                          min={0}
+                                          style={inputStyle}
+                                        />
                                       </label>
                                       <label style={labelStyle}>
                                         <span>H</span>
-                                        <input type="number" name="hits" min={0} style={inputStyle} />
+                                        <input
+                                          type="number"
+                                          name="hits"
+                                          min={0}
+                                          style={inputStyle}
+                                        />
                                       </label>
                                       <label style={labelStyle}>
                                         <span>HR</span>
-                                        <input type="number" name="home_runs" min={0} style={inputStyle} />
+                                        <input
+                                          type="number"
+                                          name="home_runs"
+                                          min={0}
+                                          style={inputStyle}
+                                        />
                                       </label>
                                       <label style={labelStyle}>
                                         <span>RBI</span>
-                                        <input type="number" name="rbi" min={0} style={inputStyle} />
+                                        <input
+                                          type="number"
+                                          name="rbi"
+                                          min={0}
+                                          style={inputStyle}
+                                        />
                                       </label>
                                       <label style={labelStyle}>
                                         <span>IP (whole)</span>
-                                        <input type="number" name="innings_pitched_whole" min={0} style={inputStyle} />
+                                        <input
+                                          type="number"
+                                          name="innings_pitched_whole"
+                                          min={0}
+                                          style={inputStyle}
+                                        />
                                       </label>
                                       <label style={labelStyle}>
                                         <span>K</span>
-                                        <input type="number" name="strikeouts" min={0} style={inputStyle} />
+                                        <input
+                                          type="number"
+                                          name="strikeouts"
+                                          min={0}
+                                          style={inputStyle}
+                                        />
                                       </label>
                                       <label style={labelStyle}>
                                         <span>ER</span>
-                                        <input type="number" name="earned_runs" min={0} style={inputStyle} />
+                                        <input
+                                          type="number"
+                                          name="earned_runs"
+                                          min={0}
+                                          style={inputStyle}
+                                        />
                                       </label>
                                       <label style={labelStyle}>
                                         <span>E</span>
-                                        <input type="number" name="errors" min={0} style={inputStyle} />
+                                        <input
+                                          type="number"
+                                          name="errors"
+                                          min={0}
+                                          style={inputStyle}
+                                        />
                                       </label>
                                       <div>
-                                        <Button type="submit">Save Box Score</Button>
+                                        <Button type="submit">
+                                          Save Box Score
+                                        </Button>
                                       </div>
                                     </form>
                                   </details>
@@ -1484,7 +1580,11 @@ export function SluggersCommissionerConsole(
                                 </form>
                               ) : null}
                               <form method="post" action={actionUrl}>
-                                <input type="hidden" name="op" value="deleteMatch" />
+                                <input
+                                  type="hidden"
+                                  name="op"
+                                  value="deleteMatch"
+                                />
                                 <input
                                   type="hidden"
                                   name="match_id"
@@ -1510,7 +1610,11 @@ export function SluggersCommissionerConsole(
               <Stack>
                 <Heading level={2}>Set Character Chemistry</Heading>
                 <form method="post" action={actionUrl} style={formGridStyle}>
-                  <input type="hidden" name="op" value="setCharacterChemistry" />
+                  <input
+                    type="hidden"
+                    name="op"
+                    value="setCharacterChemistry"
+                  />
                   <label style={labelStyle}>
                     <span>Character 1</span>
                     <input
@@ -1550,17 +1654,28 @@ export function SluggersCommissionerConsole(
               <Stack>
                 <details style={detailsStyle}>
                   <summary style={summaryStyle}>
-                    Create / Edit Custom Character Stats ({archive.stats.length} in catalog)
+                    Create / Edit Custom Character Stats ({archive.stats.length}{" "}
+                    in catalog)
                   </summary>
                   <form
                     method="post"
                     action={actionUrl}
                     style={`${formGridStyle};margin-top:0.75rem`}
                   >
-                    <input type="hidden" name="op" value="upsertCharacterStats" />
+                    <input
+                      type="hidden"
+                      name="op"
+                      value="upsertCharacterStats"
+                    />
                     <label style={labelStyle}>
                       <span>Character Name</span>
-                      <input type="text" name="character" required placeholder="Custom Mii" style={inputStyle} />
+                      <input
+                        type="text"
+                        name="character"
+                        required
+                        placeholder="Custom Mii"
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Class</span>
@@ -1594,7 +1709,12 @@ export function SluggersCommissionerConsole(
                     </label>
                     <label style={labelStyle}>
                       <span>Ability</span>
-                      <input type="text" name="ability" value="None" style={inputStyle} />
+                      <input
+                        type="text"
+                        name="ability"
+                        value="None"
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Trajectory</span>
@@ -1606,71 +1726,190 @@ export function SluggersCommissionerConsole(
                     </label>
                     <label style={labelStyle}>
                       <span>Weight</span>
-                      <input type="number" name="weight" value="3" min={0} max={100} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="weight"
+                        value="3"
+                        min={0}
+                        max={100}
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Pitching CSS (1-10)</span>
-                      <input type="number" name="pitching_css" value="5" min={0} max={10} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="pitching_css"
+                        value="5"
+                        min={0}
+                        max={10}
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Batting CSS (1-10)</span>
-                      <input type="number" name="batting_css" value="5" min={0} max={10} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="batting_css"
+                        value="5"
+                        min={0}
+                        max={10}
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Fielding CSS (1-10)</span>
-                      <input type="number" name="fielding_css" value="5" min={0} max={10} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="fielding_css"
+                        value="5"
+                        min={0}
+                        max={10}
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Speed CSS (1-10)</span>
-                      <input type="number" name="speed_css" value="5" min={0} max={10} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="speed_css"
+                        value="5"
+                        min={0}
+                        max={10}
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Slap Contact</span>
-                      <input type="number" name="slap_hit_contact_size" value="50" min={0} max={100} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="slap_hit_contact_size"
+                        value="50"
+                        min={0}
+                        max={100}
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Charge Contact</span>
-                      <input type="number" name="charge_hit_contact_size" value="50" min={0} max={100} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="charge_hit_contact_size"
+                        value="50"
+                        min={0}
+                        max={100}
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Slap Power</span>
-                      <input type="number" name="slap_hit_power" value="50" min={0} max={100} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="slap_hit_power"
+                        value="50"
+                        min={0}
+                        max={100}
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Charge Power</span>
-                      <input type="number" name="charge_hit_power" value="50" min={0} max={100} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="charge_hit_power"
+                        value="50"
+                        min={0}
+                        max={100}
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Bunting</span>
-                      <input type="number" name="bunting" value="50" min={0} max={100} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="bunting"
+                        value="50"
+                        min={0}
+                        max={100}
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Speed</span>
-                      <input type="number" name="speed" value="50" min={0} max={100} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="speed"
+                        value="50"
+                        min={0}
+                        max={100}
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Throw Speed</span>
-                      <input type="number" name="throwing_speed" value="50" min={0} max={100} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="throwing_speed"
+                        value="50"
+                        min={0}
+                        max={100}
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Fielding</span>
-                      <input type="number" name="fielding" value="50" min={0} max={100} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="fielding"
+                        value="50"
+                        min={0}
+                        max={100}
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Curveball Speed</span>
-                      <input type="number" name="curveball_speed" value="80" min={0} max={200} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="curveball_speed"
+                        value="80"
+                        min={0}
+                        max={200}
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Fastball Speed</span>
-                      <input type="number" name="fastball_speed" value="100" min={0} max={200} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="fastball_speed"
+                        value="100"
+                        min={0}
+                        max={200}
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Curve</span>
-                      <input type="number" name="curve" value="50" min={0} max={100} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="curve"
+                        value="50"
+                        min={0}
+                        max={100}
+                        style={inputStyle}
+                      />
                     </label>
                     <label style={labelStyle}>
                       <span>Stamina</span>
-                      <input type="number" name="stamina" value="50" min={0} max={100} style={inputStyle} />
+                      <input
+                        type="number"
+                        name="stamina"
+                        value="50"
+                        min={0}
+                        max={100}
+                        style={inputStyle}
+                      />
                     </label>
                     <div>
                       <Button type="submit">Save Character Stats</Button>

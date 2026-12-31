@@ -30,7 +30,8 @@ async function createSeededStore() {
       kind: "map",
       source: "id1",
       sourceArchive: "pak0.pak",
-      sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      sha256:
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       hasPreview: false,
     },
     OP_DID,
@@ -45,7 +46,8 @@ async function createSeededStore() {
       kind: "map",
       source: "id1",
       sourceArchive: "pak0.pak",
-      sha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      sha256:
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       hasPreview: true,
     },
     OP_DID,
@@ -62,7 +64,8 @@ async function createSeededStore() {
       height: 128,
       source: "texturetown",
       sourceArchive: "bricks-vol1.zip",
-      sha256: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      sha256:
+        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       hasPreview: true,
     },
     OP_DID,
@@ -79,7 +82,8 @@ async function createSeededStore() {
       height: 128,
       source: "texturetown",
       sourceArchive: "metal-vol2.zip",
-      sha256: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      sha256:
+        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       hasPreview: true,
     },
     OP_DID,
@@ -95,7 +99,8 @@ async function createSeededStore() {
       width: 300,
       height: 100,
       source: "sadgrl",
-      sha256: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      sha256:
+        "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
       hasPreview: true,
     },
     OP_DID,
@@ -111,7 +116,8 @@ async function createSeededStore() {
       width: 256,
       height: 256,
       source: "katamari",
-      sha256: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      sha256:
+        "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
       hasPreview: true,
     },
     OP_DID,
@@ -147,7 +153,11 @@ describe("ArtbinOrb expressive search & facets", () => {
   it("resolves folder slugs recursively, supports directOnly, pathPrefix, and normalized pathGlob", async () => {
     const { store } = await createSeededStore();
 
-    const quakeMaps = store.listFiles({ folder: "quake", ext: ".BSP", sort: "size_desc" });
+    const quakeMaps = store.listFiles({
+      folder: "quake",
+      ext: ".BSP",
+      sort: "size_desc",
+    });
     assert.deepEqual(
       quakeMaps.files.map((f) => f.name),
       ["dm6.bsp", "e1m1.bsp"],
@@ -159,7 +169,10 @@ describe("ArtbinOrb expressive search & facets", () => {
       ["README"],
     );
 
-    const byPrefix = store.listFiles({ pathPrefix: "quake/maps/", sort: "name" });
+    const byPrefix = store.listFiles({
+      pathPrefix: "quake/maps/",
+      sort: "name",
+    });
     assert.deepEqual(
       byPrefix.files.map((f) => f.name),
       ["dm6.bsp", "e1m1.bsp"],
@@ -230,7 +243,12 @@ describe("ArtbinOrb expressive search & facets", () => {
       ],
     );
 
-    const sq = store.listFiles({ squareOnly: true, minWidth: 128, maxWidth: 256, sort: "width_desc" });
+    const sq = store.listFiles({
+      squareOnly: true,
+      minWidth: 128,
+      maxWidth: 256,
+      sort: "width_desc",
+    });
     assert.deepEqual(
       sq.files.map((f) => f.name),
       ["day_up.tga", "brick_wall_01.tga"],
@@ -279,7 +297,11 @@ describe("ArtbinOrb expressive search & facets", () => {
       ["brick_wall_01.tga", "metal_trim_q1.png"],
     );
 
-    const big = store.listFiles({ minSize: 1_000_000, includeTags: false, includeTotal: false });
+    const big = store.listFiles({
+      minSize: 1_000_000,
+      includeTags: false,
+      includeTotal: false,
+    });
     assert.equal(big.files.length, 2);
     assert.deepEqual(big.files[0]?.tags, []);
   });

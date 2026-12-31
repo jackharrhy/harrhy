@@ -250,7 +250,9 @@ export const upsertLocationSchema = z.object({
 export const upsertLeagueUserSchema = z.object({
   id: z.number().int().positive().optional(),
   name: z.string().trim().min(1).max(80),
-  role: z.enum(["commissioner", "admin", "manager", "user", "viewer"]).default("manager"),
+  role: z
+    .enum(["commissioner", "admin", "manager", "user", "viewer"])
+    .default("manager"),
   did: z.string().trim().nullable().optional(),
 });
 
@@ -283,7 +285,9 @@ export const upsertPlayerSchema = z.object({
 export const upsertCharacterStatsSchema = z.object({
   character: z.string().trim().min(1).max(80),
   character_class: z.string().trim().min(1).max(40),
-  captain: z.union([z.boolean(), z.number().int()]).transform((v) => (v === true || v === 1 ? 1 : 0)),
+  captain: z
+    .union([z.boolean(), z.number().int()])
+    .transform((v) => (v === true || v === 1 ? 1 : 0)),
   throwing_arm: z.string().trim().min(1).max(20),
   batting_stance: z.string().trim().min(1).max(20),
   ability: z.string().trim().max(80).default(""),
@@ -337,7 +341,12 @@ export const upsertMatchSchema = z.object({
 
 export const transitionMatchStateSchema = z.object({
   match_id: z.number().int().positive(),
-  event: z.enum(["start_match", "revert_upcoming", "finish_match", "reopen_live"]),
+  event: z.enum([
+    "start_match",
+    "revert_upcoming",
+    "finish_match",
+    "reopen_live",
+  ]),
   team_a_score: z.number().int().min(0).max(999).optional(),
   team_b_score: z.number().int().min(0).max(999).optional(),
   confirm_discard_stats: z.boolean().default(false),
@@ -357,7 +366,13 @@ export const recordMatchBoxScoreSchema = z.object({
         outs: z.number().int().min(0).nullable().optional(),
         rbi: z.number().int().min(0).nullable().optional(),
         innings_pitched_whole: z.number().int().min(0).nullable().optional(),
-        innings_pitched_partial: z.number().int().min(0).max(2).nullable().optional(),
+        innings_pitched_partial: z
+          .number()
+          .int()
+          .min(0)
+          .max(2)
+          .nullable()
+          .optional(),
         strikeouts: z.number().int().min(0).nullable().optional(),
         earned_runs: z.number().int().min(0).nullable().optional(),
         putouts: z.number().int().min(0).nullable().optional(),
@@ -436,9 +451,7 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
     const did = requireAuthenticated(principal);
     if (isOperator(did)) return did;
     if (!rebac.check("did", did, "edit_lineup", "team", String(teamId))) {
-      throw new OrbAuthError(
-        `You are not authorized to edit team #${teamId}`,
-      );
+      throw new OrbAuthError(`You are not authorized to edit team #${teamId}`);
     }
     return did;
   }
@@ -504,7 +517,9 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
           ),
         )
         .all();
-      const desired = new Set(appAdminDids.map((d) => d.trim()).filter(Boolean));
+      const desired = new Set(
+        appAdminDids.map((d) => d.trim()).filter(Boolean),
+      );
       for (const t of existingAdmins) {
         if (!desired.has(t.subject_id)) {
           rebac.revoke({
@@ -642,8 +657,9 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
       .all();
     return rows
       .map(parseSluggersEventRow)
-      .filter((e): e is Extract<NonNullable<typeof e>, { event_type: "draft" }> =>
-        e !== null && e.event_type === "draft",
+      .filter(
+        (e): e is Extract<NonNullable<typeof e>, { event_type: "draft" }> =>
+          e !== null && e.event_type === "draft",
       );
   }
 
@@ -917,9 +933,7 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
     const team = getTeamOrThrow(input.team_id);
     const season = getSeasonOrThrow(team.season_id);
     if (season.state === "finished") {
-      failValidation(
-        "Cannot edit team profile after season has finished",
-      );
+      failValidation("Cannot edit team profile after season has finished");
     }
     const color = validateHexColor(input.color);
     if (input.captain_id !== undefined && input.captain_id !== null) {
@@ -990,9 +1004,7 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
     const team = getTeamOrThrow(input.team_id);
     const season = getSeasonOrThrow(team.season_id);
     if (season.state === "finished") {
-      failValidation(
-        "Cannot edit team lineup after season has finished",
-      );
+      failValidation("Cannot edit team lineup after season has finished");
     }
 
     const roster = db
@@ -1017,9 +1029,7 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
         );
       }
       if (seenPlayers.has(entry.player_id)) {
-        failValidation(
-          `Duplicate player #${entry.player_id} in lineup`,
-        );
+        failValidation(`Duplicate player #${entry.player_id} in lineup`);
       }
       seenPlayers.add(entry.player_id);
       if (entry.batting_order !== null) {
@@ -1240,9 +1250,7 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
       season.current_drafting_user_id ??
       computeSnakeDraftUserId(season.id, pickNumber);
     if (expectedUserId === null) {
-      failValidation(
-        "Draft order has not been configured for this season",
-      );
+      failValidation("Draft order has not been configured for this season");
     }
 
     const isCommish =
@@ -1268,9 +1276,7 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
           .get();
 
     if (!targetTeam || targetTeam.season_id !== season.id) {
-      failValidation(
-        "No team found in this season for the drafting manager",
-      );
+      failValidation("No team found in this season for the drafting manager");
     }
     if (!isCommish && targetTeam.user_id !== expectedUserId) {
       throw new OrbAuthError("You can only draft onto your own team");
@@ -1287,9 +1293,7 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
       );
     }
     if (player.team_id !== null) {
-      failValidation(
-        `Player "${player.name}" has already been drafted`,
-      );
+      failValidation(`Player "${player.name}" has already been drafted`);
     }
 
     const picked = executeSingleDraftPick(
@@ -1434,9 +1438,7 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
     const seenPlayerIds = new Set<number>();
     for (const item of input.players) {
       if (seenPlayerIds.has(item.player_id)) {
-        failValidation(
-          `Duplicate player #${item.player_id} in trade`,
-        );
+        failValidation(`Duplicate player #${item.player_id} in trade`);
       }
       seenPlayerIds.add(item.player_id);
       if (
@@ -1653,7 +1655,12 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
         .where(eq(sluggersTrades.id, trade.id))
         .run();
 
-      cancelConflictingPendingTrades(season.id, movedIds, trade.id, actorUserId);
+      cancelConflictingPendingTrades(
+        season.id,
+        movedIds,
+        trade.id,
+        actorUserId,
+      );
     } else {
       db.update(sluggersTrades)
         .set({ status: nextStatus, updated_at: nowIso })
@@ -1869,9 +1876,7 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
     requireCommissioner(principal);
     const season = getSeasonOrThrow(input.season_id);
     if (season.state === "finished" || season.state === "playing") {
-      failValidation(
-        `Cannot set draft order while season is ${season.state}`,
-      );
+      failValidation(`Cannot set draft order while season is ${season.state}`);
     }
 
     db.delete(sluggersUsersSeasons)
@@ -1907,9 +1912,7 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
     requireCommissioner(principal);
     const season = getSeasonOrThrow(input.season_id);
     if (season.state !== "drafting") {
-      failValidation(
-        `Cannot undo draft pick while season is ${season.state}`,
-      );
+      failValidation(`Cannot undo draft pick while season is ${season.state}`);
     }
 
     const picks = getDraftEventsForSeason(season.id);
@@ -1978,8 +1981,7 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
       }
     } else if (input.action === "resume") {
       if (season.draft_timer_paused_at && season.draft_timer_started_at) {
-        const pausedMs =
-          nowMs - Date.parse(season.draft_timer_paused_at);
+        const pausedMs = nowMs - Date.parse(season.draft_timer_paused_at);
         const shiftedStart = new Date(
           Date.parse(season.draft_timer_started_at) + Math.max(0, pausedMs),
         ).toISOString();
@@ -2227,9 +2229,7 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
     if (newTeamId !== null) {
       const t = getTeamOrThrow(newTeamId);
       if (t.season_id !== season.id) {
-        failValidation(
-          `Team #${newTeamId} is not in season #${season.id}`,
-        );
+        failValidation(`Team #${newTeamId} is not in season #${season.id}`);
       }
     }
 
@@ -2322,9 +2322,7 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
     const input = setCharacterChemistrySchema.parse(raw);
     requireCommissioner(principal);
     if (input.character1 === input.character2) {
-      failValidation(
-        "Cannot set chemistry between a character and themselves",
-      );
+      failValidation("Cannot set chemistry between a character and themselves");
     }
     const [c1, c2] =
       input.character1 < input.character2
@@ -2350,11 +2348,19 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
           ),
         )
         .run();
-      return { character1: c1, character2: c2, relationship: "neutral" as const };
+      return {
+        character1: c1,
+        character2: c2,
+        relationship: "neutral" as const,
+      };
     }
 
     db.insert(sluggersChemistry)
-      .values({ character1: c1, character2: c2, relationship: input.relationship })
+      .values({
+        character1: c1,
+        character2: c2,
+        relationship: input.relationship,
+      })
       .onConflictDoUpdate({
         target: [sluggersChemistry.character1, sluggersChemistry.character2],
         set: { relationship: input.relationship },
@@ -2581,7 +2587,12 @@ export function createSluggersMutations(mctx: SluggersMutationContext) {
     } else if (input.event === "finish_match") {
       const scoreA = input.team_a_score ?? match.team_a_score;
       const scoreB = input.team_b_score ?? match.team_b_score;
-      if (scoreA === null || scoreA === undefined || scoreB === null || scoreB === undefined) {
+      if (
+        scoreA === null ||
+        scoreA === undefined ||
+        scoreB === null ||
+        scoreB === undefined
+      ) {
         failValidation(
           "Both team_a_score and team_b_score are required to finish a match",
         );

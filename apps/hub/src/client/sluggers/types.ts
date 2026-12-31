@@ -126,7 +126,9 @@ export function computeSnakeQueue(
   picksMade: number,
   currentDraftingUserId: number | null,
   limit = 12,
-): ReadonlyArray<DraftOrderEntry & { readonly pickNumber: number; readonly isCurrent: boolean }> {
+): ReadonlyArray<
+  DraftOrderEntry & { readonly pickNumber: number; readonly isCurrent: boolean }
+> {
   if (order.length === 0) return [];
   const round0 = Math.floor(picksMade / order.length);
   const curRound = round0 % 2 === 0 ? [...order] : [...order].reverse();
@@ -144,7 +146,10 @@ export function computeChemistryWithTeam(
   statsCharacter: string | null,
   teamPlayers: readonly DraftPlayer[],
   chemistry: readonly DraftChemistryPair[],
-): { readonly positive: readonly string[]; readonly negative: readonly string[] } {
+): {
+  readonly positive: readonly string[];
+  readonly negative: readonly string[];
+} {
   const positive: string[] = [];
   const negative: string[] = [];
   if (!statsCharacter) return { positive, negative };
@@ -152,8 +157,10 @@ export function computeChemistryWithTeam(
     if (!mate.stats_character) continue;
     const rel = chemistry.find(
       (c) =>
-        (c.character1 === statsCharacter && c.character2 === mate.stats_character) ||
-        (c.character2 === statsCharacter && c.character1 === mate.stats_character),
+        (c.character1 === statsCharacter &&
+          c.character2 === mate.stats_character) ||
+        (c.character2 === statsCharacter &&
+          c.character1 === mate.stats_character),
     );
     if (!rel) continue;
     if (rel.relationship === "positive") positive.push(mate.name);

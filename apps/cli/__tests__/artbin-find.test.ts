@@ -43,7 +43,12 @@ describe("harrhy artbin find & stats CLI", () => {
   });
 
   it("dispatches `harrhy artbin find` over Orb RPC with full filter payload and --paths/--download", async () => {
-    const calls: Array<{ url: string; method: string; body?: unknown; auth?: string | null }> = [];
+    const calls: Array<{
+      url: string;
+      method: string;
+      body?: unknown;
+      auth?: string | null;
+    }> = [];
     const fetchImpl: typeof fetch = async (input, init) => {
       const url = String(input);
       const method = init?.method ?? "GET";
@@ -180,7 +185,8 @@ describe("harrhy artbin find & stats CLI", () => {
       authUrl: "https://auth.harrhy.xyz",
       token: "tok-123",
       fetchImpl: async (_input, init) => {
-        seenBody = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+        seenBody =
+          typeof init?.body === "string" ? JSON.parse(init.body) : null;
         return new Response(
           JSON.stringify({
             ok: true,

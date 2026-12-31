@@ -616,7 +616,10 @@ describe("Canvas URL scheme hardening & size/count caps", () => {
     assert.deepEqual(spot, { x: 178, y: -90 });
 
     const second = findOpenPlacement(
-      [...existing, { type: "link" as const, ...spot, width: 300, height: 180 }],
+      [
+        ...existing,
+        { type: "link" as const, ...spot, width: 300, height: 180 },
+      ],
       300,
       180,
       { x: 0, y: 0 },

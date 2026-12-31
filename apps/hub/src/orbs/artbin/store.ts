@@ -145,7 +145,12 @@ export type ArtbinFileSort =
 
 export type ArtbinAspectFilter = "square" | "landscape" | "portrait";
 
-export type ArtbinFacetKey = "kind" | "ext" | "resolution" | "source" | "folder";
+export type ArtbinFacetKey =
+  | "kind"
+  | "ext"
+  | "resolution"
+  | "source"
+  | "folder";
 
 export interface ArtbinFileFilterInput {
   readonly folder?: string;
@@ -399,14 +404,22 @@ const fileSortSchema = z.enum([
   "relevance",
 ]);
 const aspectFilterSchema = z.enum(["square", "landscape", "portrait"]);
-const facetKeySchema = z.enum(["kind", "ext", "resolution", "source", "folder"]);
+const facetKeySchema = z.enum([
+  "kind",
+  "ext",
+  "resolution",
+  "source",
+  "folder",
+]);
 
 const fileFilterSchemaShape = {
   folder: z
     .string()
     .max(256)
     .optional()
-    .describe("Filter to a folder by slug or ID (and its descendants by default)"),
+    .describe(
+      "Filter to a folder by slug or ID (and its descendants by default)",
+    ),
   folderId: z
     .string()
     .max(256)
@@ -415,7 +428,9 @@ const fileFilterSchemaShape = {
   directOnly: z
     .boolean()
     .optional()
-    .describe("When true with folder/folderId, return only direct files in that folder"),
+    .describe(
+      "When true with folder/folderId, return only direct files in that folder",
+    ),
   pathPrefix: z
     .string()
     .max(256)
@@ -453,22 +468,73 @@ const fileFilterSchemaShape = {
     .boolean()
     .optional()
     .describe("Filter by whether a preview thumbnail exists"),
-  width: z.number().int().min(0).max(65536).optional().describe("Exact pixel width"),
-  height: z.number().int().min(0).max(65536).optional().describe("Exact pixel height"),
-  minWidth: z.number().int().min(0).max(65536).optional().describe("Minimum pixel width"),
-  maxWidth: z.number().int().min(0).max(65536).optional().describe("Maximum pixel width"),
-  minHeight: z.number().int().min(0).max(65536).optional().describe("Minimum pixel height"),
-  maxHeight: z.number().int().min(0).max(65536).optional().describe("Maximum pixel height"),
-  squareOnly: z.boolean().optional().describe("Only assets with width = height"),
+  width: z
+    .number()
+    .int()
+    .min(0)
+    .max(65536)
+    .optional()
+    .describe("Exact pixel width"),
+  height: z
+    .number()
+    .int()
+    .min(0)
+    .max(65536)
+    .optional()
+    .describe("Exact pixel height"),
+  minWidth: z
+    .number()
+    .int()
+    .min(0)
+    .max(65536)
+    .optional()
+    .describe("Minimum pixel width"),
+  maxWidth: z
+    .number()
+    .int()
+    .min(0)
+    .max(65536)
+    .optional()
+    .describe("Maximum pixel width"),
+  minHeight: z
+    .number()
+    .int()
+    .min(0)
+    .max(65536)
+    .optional()
+    .describe("Minimum pixel height"),
+  maxHeight: z
+    .number()
+    .int()
+    .min(0)
+    .max(65536)
+    .optional()
+    .describe("Maximum pixel height"),
+  squareOnly: z
+    .boolean()
+    .optional()
+    .describe("Only assets with width = height"),
   powerOfTwo: z
     .boolean()
     .optional()
-    .describe("Only assets whose width and height are powers of two (e.g. 64x64, 128x256)"),
+    .describe(
+      "Only assets whose width and height are powers of two (e.g. 64x64, 128x256)",
+    ),
   aspect: aspectFilterSchema
     .optional()
     .describe("Filter by aspect orientation (square, landscape, portrait)"),
-  minSize: z.number().int().min(0).optional().describe("Minimum file size in bytes"),
-  maxSize: z.number().int().min(0).optional().describe("Maximum file size in bytes"),
+  minSize: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe("Minimum file size in bytes"),
+  maxSize: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe("Maximum file size in bytes"),
   tag: z.string().max(128).optional().describe("Filter by single tag slug"),
   tags: z
     .array(z.string().max(128))
@@ -479,26 +545,48 @@ const fileFilterSchemaShape = {
     .array(z.string().max(128))
     .max(25)
     .optional()
-    .describe("Filter to files having AT LEAST ONE of the specified tag slugs (OR)"),
+    .describe(
+      "Filter to files having AT LEAST ONE of the specified tag slugs (OR)",
+    ),
   excludeTags: z
     .array(z.string().max(128))
     .max(25)
     .optional()
     .describe("Exclude files having ANY of the specified tag slugs (NOT)"),
-  source: z.string().max(128).optional().describe("Filter by provenance source name"),
+  source: z
+    .string()
+    .max(128)
+    .optional()
+    .describe("Filter by provenance source name"),
   sourceArchive: z
     .string()
     .max(256)
     .optional()
     .describe("Filter by originating archive filename"),
-  sha256: z.string().max(128).optional().describe("Filter by exact SHA-256 hex digest"),
+  sha256: z
+    .string()
+    .max(128)
+    .optional()
+    .describe("Filter by exact SHA-256 hex digest"),
   duplicatesOnly: z
     .boolean()
     .optional()
     .describe("Only files whose SHA-256 appears more than once in the archive"),
-  uploaderDid: z.string().max(256).optional().describe("Filter by uploader DID"),
-  createdAfter: z.number().int().optional().describe("Created at or after epoch ms"),
-  createdBefore: z.number().int().optional().describe("Created at or before epoch ms"),
+  uploaderDid: z
+    .string()
+    .max(256)
+    .optional()
+    .describe("Filter by uploader DID"),
+  createdAfter: z
+    .number()
+    .int()
+    .optional()
+    .describe("Created at or after epoch ms"),
+  createdBefore: z
+    .number()
+    .int()
+    .optional()
+    .describe("Created at or before epoch ms"),
   q: z
     .string()
     .max(256)
@@ -613,15 +701,21 @@ const ArtbinOrb = defineOrb({
         ...fileFilterSchemaShape,
         sort: fileSortSchema
           .optional()
-          .describe("Sort order (recent, oldest, name, path, size_desc, size_asc, pixels_desc, pixels_asc, width_desc, relevance)"),
+          .describe(
+            "Sort order (recent, oldest, name, path, size_desc, size_asc, pixels_desc, pixels_asc, width_desc, relevance)",
+          ),
         includeTags: z
           .boolean()
           .optional()
-          .describe("Include tags array per file (default true; false skips tag lookup)"),
+          .describe(
+            "Include tags array per file (default true; false skips tag lookup)",
+          ),
         includeTotal: z
           .boolean()
           .optional()
-          .describe("Compute exact total count (default true; false skips COUNT(*))"),
+          .describe(
+            "Compute exact total count (default true; false skips COUNT(*))",
+          ),
         limit: z
           .number()
           .int()
@@ -1698,7 +1792,10 @@ export async function createArtbinStore(
         const upper = incrementLastCodePoint(cleanPrefix);
         if (upper) {
           conditions.push(
-            and(gte(artbinFiles.path, cleanPrefix), lt(artbinFiles.path, upper))!,
+            and(
+              gte(artbinFiles.path, cleanPrefix),
+              lt(artbinFiles.path, upper),
+            )!,
           );
         } else {
           conditions.push(gte(artbinFiles.path, cleanPrefix));
@@ -1724,10 +1821,7 @@ export async function createArtbinStore(
       conditions.push(eq(artbinFiles.kind, input.kind));
     }
 
-    const extList = [
-      ...(input.exts ?? []),
-      ...(input.ext ? [input.ext] : []),
-    ]
+    const extList = [...(input.exts ?? []), ...(input.ext ? [input.ext] : [])]
       .map(normalizeExtInput)
       .filter(Boolean);
     if (extList.length === 1) {
@@ -1812,7 +1906,9 @@ export async function createArtbinStore(
     if (input.anyTags && input.anyTags.length > 0) {
       const anyIds = [
         ...new Set(
-          input.anyTags.map(resolveTagId).filter((id): id is string => Boolean(id)),
+          input.anyTags
+            .map(resolveTagId)
+            .filter((id): id is string => Boolean(id)),
         ),
       ];
       if (anyIds.length === 0) {
@@ -1846,10 +1942,14 @@ export async function createArtbinStore(
       conditions.push(eq(artbinFiles.source, input.source.trim()));
     }
     if (input.sourceArchive?.trim()) {
-      conditions.push(eq(artbinFiles.source_archive, input.sourceArchive.trim()));
+      conditions.push(
+        eq(artbinFiles.source_archive, input.sourceArchive.trim()),
+      );
     }
     if (input.sha256?.trim()) {
-      conditions.push(eq(artbinFiles.sha256, input.sha256.trim().toLowerCase()));
+      conditions.push(
+        eq(artbinFiles.sha256, input.sha256.trim().toLowerCase()),
+      );
     }
     if (input.duplicatesOnly) {
       conditions.push(

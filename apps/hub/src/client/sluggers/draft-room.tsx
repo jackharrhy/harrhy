@@ -280,7 +280,10 @@ export const SluggersDraftRoom = clientEntry(
     }
 
     function canPickNow(): boolean {
-      return state.season.state === "drafting" && (isMyTurn() || state.isCommissioner);
+      return (
+        state.season.state === "drafting" &&
+        (isMyTurn() || state.isCommissioner)
+      );
     }
 
     function computeRemainingSec(): number {
@@ -517,10 +520,14 @@ export const SluggersDraftRoom = clientEntry(
       const freeAgents = state.players.filter((p) => p.team_id === null);
       const q = searchQuery.trim().toLowerCase();
       const filtered = freeAgents.filter((p) => {
-        const st = p.stats_character ? state.statsByChar[p.stats_character] : null;
-        if (classFilter === "captains" && (!st || st.captain !== 1)) return false;
+        const st = p.stats_character
+          ? state.statsByChar[p.stats_character]
+          : null;
+        if (classFilter === "captains" && (!st || st.captain !== 1))
+          return false;
         if (classFilter !== "all" && classFilter !== "captains") {
-          if (!st || st.character_class.toLowerCase() !== classFilter) return false;
+          if (!st || st.character_class.toLowerCase() !== classFilter)
+            return false;
         }
         if (!q) return true;
         return (
@@ -536,10 +543,10 @@ export const SluggersDraftRoom = clientEntry(
       );
       const activePid = selectedId ?? hoveredId;
       const inspected = activePid
-        ? state.players.find((p) => p.id === activePid) ?? null
+        ? (state.players.find((p) => p.id === activePid) ?? null)
         : null;
       const inspectedStats = inspected?.stats_character
-        ? state.statsByChar[inspected.stats_character] ?? null
+        ? (state.statsByChar[inspected.stats_character] ?? null)
         : null;
       const myTeam =
         state.teams.find((t) => t.user_id === state.actorUserId) ??
@@ -626,7 +633,9 @@ export const SluggersDraftRoom = clientEntry(
                   type="button"
                   title="Draft a random available player"
                   mix={[
-                    luckySelected ? [tileStyles, tileSelectedStyles] : tileStyles,
+                    luckySelected
+                      ? [tileStyles, tileSelectedStyles]
+                      : tileStyles,
                     on("click", () => {
                       luckySelected = !luckySelected;
                       selectedId = null;
@@ -790,7 +799,9 @@ export const SluggersDraftRoom = clientEntry(
                     </div>
                     <button
                       type="button"
-                      disabled={!canPickNow() || freeAgents.length === 0 || busy}
+                      disabled={
+                        !canPickNow() || freeAgents.length === 0 || busy
+                      }
                       mix={[
                         draftBtnStyles,
                         on("click", () => {
@@ -839,7 +850,8 @@ export const SluggersDraftRoom = clientEntry(
                       </div>
                     </div>
 
-                    {selectedId === inspected.id && inspected.team_id === null ? (
+                    {selectedId === inspected.id &&
+                    inspected.team_id === null ? (
                       <div style="display:flex;flex-direction:column;gap:0.45rem">
                         {canPickNow() ? (
                           <button
@@ -857,32 +869,34 @@ export const SluggersDraftRoom = clientEntry(
                                 : `Draft ${inspected.name}`}
                           </button>
                         ) : null}
-                        {state.actorUserId !== null ? (
-                          (() => {
-                            const qIdx = state.myPreMoves.indexOf(inspected.id);
-                            return (
-                              <button
-                                type="button"
-                                mix={[
-                                  preMoveActionBtnStyles,
-                                  on("click", () => {
-                                    const next =
-                                      qIdx >= 0
-                                        ? state.myPreMoves.filter(
-                                            (id) => id !== inspected.id,
-                                          )
-                                        : [...state.myPreMoves, inspected.id];
-                                    void savePreMoves(next);
-                                  }),
-                                ]}
-                              >
-                                {qIdx >= 0
-                                  ? `Remove Pre-Move #${qIdx + 1}`
-                                  : `Queue Pre-Move #${state.myPreMoves.length + 1}`}
-                              </button>
-                            );
-                          })()
-                        ) : null}
+                        {state.actorUserId !== null
+                          ? (() => {
+                              const qIdx = state.myPreMoves.indexOf(
+                                inspected.id,
+                              );
+                              return (
+                                <button
+                                  type="button"
+                                  mix={[
+                                    preMoveActionBtnStyles,
+                                    on("click", () => {
+                                      const next =
+                                        qIdx >= 0
+                                          ? state.myPreMoves.filter(
+                                              (id) => id !== inspected.id,
+                                            )
+                                          : [...state.myPreMoves, inspected.id];
+                                      void savePreMoves(next);
+                                    }),
+                                  ]}
+                                >
+                                  {qIdx >= 0
+                                    ? `Remove Pre-Move #${qIdx + 1}`
+                                    : `Queue Pre-Move #${state.myPreMoves.length + 1}`}
+                                </button>
+                              );
+                            })()
+                          : null}
                       </div>
                     ) : null}
 
@@ -912,7 +926,10 @@ export const SluggersDraftRoom = clientEntry(
                   {state.myPreMoves.length > 0 ? (
                     <button
                       type="button"
-                      mix={[pillStyles, on("click", () => void savePreMoves([]))]}
+                      mix={[
+                        pillStyles,
+                        on("click", () => void savePreMoves([])),
+                      ]}
                     >
                       Clear
                     </button>

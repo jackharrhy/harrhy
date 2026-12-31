@@ -74,10 +74,7 @@ export function PlayerAvatar(
       size === "xl" ? "1.65rem" : size === "lg" ? "1rem" : "0.75rem";
 
     return (
-      <span
-        mix={avatarWrapStyles}
-        style={`width:${px}px;height:${px}px`}
-      >
+      <span mix={avatarWrapStyles} style={`width:${px}px;height:${px}px`}>
         {isQuestionMark ? (
           <span style={`font-weight:900;color:#facc15;font-size:${fontSize}`}>
             ?

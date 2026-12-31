@@ -3,10 +3,7 @@ import { dirname, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import type { HarrhyAuthConfig } from "../config.ts";
 import { formatTable, wantsJson } from "../format.ts";
-import {
-  ArtbinHttpClient,
-  type ArtbinFile,
-} from "./client.ts";
+import { ArtbinHttpClient, type ArtbinFile } from "./client.ts";
 import type { ArtbinIo } from "./upload.ts";
 
 const FIND_USAGE = `Usage: harrhy artbin find [query...] [options]
@@ -84,7 +81,9 @@ export function parseDimSpec(raw: string): DimFilterPatch {
     if (w !== "*") out.width = Number.parseInt(w!, 10);
     if (h !== "*") out.height = Number.parseInt(h!, 10);
     if (out.width === undefined && out.height === undefined) {
-      throw new Error(`Invalid --dim "${raw}": at least one dimension must be numeric`);
+      throw new Error(
+        `Invalid --dim "${raw}": at least one dimension must be numeric`,
+      );
     }
     return out;
   }
@@ -175,7 +174,10 @@ function splitMulti(values: readonly string[] | undefined): string[] {
     .filter(Boolean);
 }
 
-function parseIntOpt(raw: string | undefined, name: string): number | undefined {
+function parseIntOpt(
+  raw: string | undefined,
+  name: string,
+): number | undefined {
   if (raw === undefined) return undefined;
   if (!/^\d+$/.test(raw.trim())) {
     throw new Error(`Invalid integer for --${name}: "${raw}"`);
@@ -220,7 +222,8 @@ function buildFilterPayload(
   positionals: readonly string[],
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {};
-  const folder = (values.in as string | undefined) ?? (values.folder as string | undefined);
+  const folder =
+    (values.in as string | undefined) ?? (values.folder as string | undefined);
   if (folder) payload.folder = folder;
   if (values.direct) payload.directOnly = true;
   if (values.prefix) payload.pathPrefix = values.prefix;
@@ -299,7 +302,9 @@ async function downloadMatchingFiles(
       const file = files[idx++]!;
       const dest = safeOutputPath(outDir, file.path);
       if (dryRun) {
-        io.stdout(`[dry-run] ${file.path} -> ${dest} (${formatBytes(file.size)})\n`);
+        io.stdout(
+          `[dry-run] ${file.path} -> ${dest} (${formatBytes(file.size)})\n`,
+        );
         downloaded += 1;
         continue;
       }
@@ -311,8 +316,9 @@ async function downloadMatchingFiles(
   }
 
   await Promise.all(
-    Array.from({ length: Math.min(concurrency, Math.max(1, files.length)) }, () =>
-      worker(),
+    Array.from(
+      { length: Math.min(concurrency, Math.max(1, files.length)) },
+      () => worker(),
     ),
   );
   return downloaded;
@@ -367,7 +373,8 @@ export async function runArtbinFind(
   const json = Boolean(vals.json);
 
   const pageLimit =
-    parseIntOpt(vals.limit as string | undefined, "limit") ?? (wantAll ? 500 : 50);
+    parseIntOpt(vals.limit as string | undefined, "limit") ??
+    (wantAll ? 500 : 50);
   let offset = parseIntOpt(vals.offset as string | undefined, "offset") ?? 0;
 
   const basePayload: Record<string, unknown> = {
@@ -389,7 +396,12 @@ export async function runArtbinFind(
     total = res.total;
     hasMore = res.hasMore;
     offset += res.files.length;
-    if (!wantAll || !hasMore || res.files.length === 0 || allFiles.length >= maxAll) {
+    if (
+      !wantAll ||
+      !hasMore ||
+      res.files.length === 0 ||
+      allFiles.length >= maxAll
+    ) {
       break;
     }
   } while (true);
@@ -514,7 +526,11 @@ export async function runArtbinStats(
     ctx.io.stdout(
       formatTable(
         [facetName.toUpperCase(), "COUNT", "SIZE"],
-        buckets.map((b) => [b.value, String(b.count), formatBytes(b.totalBytes)]),
+        buckets.map((b) => [
+          b.value,
+          String(b.count),
+          formatBytes(b.totalBytes),
+        ]),
       ),
     );
   }

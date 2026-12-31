@@ -561,7 +561,11 @@ test("SluggersOrb full lifecycle + adversarial ReBAC, draft, trade double-spend,
         from_team_id: teamA.id,
         to_team_id: null,
         players: [
-          { player_id: playerIds[0]!, from_team_id: null, to_team_id: teamA.id },
+          {
+            player_id: playerIds[0]!,
+            from_team_id: null,
+            to_team_id: teamA.id,
+          },
         ],
       },
       ALICE,
@@ -779,9 +783,7 @@ test("SluggersOrb full lifecycle + adversarial ReBAC, draft, trade double-spend,
       "recordMatchBoxScore",
       {
         match_id: match.id,
-        stats: [
-          { player_id: teamAPlayers[0]!.id, team_id: teamA.id, hits: 2 },
-        ],
+        stats: [{ player_id: teamAPlayers[0]!.id, team_id: teamA.id, hits: 2 }],
       },
       APP_ADMIN,
     ),
@@ -889,11 +891,19 @@ test("SluggersOrb full lifecycle + adversarial ReBAC, draft, trade double-spend,
   // Proposer Alice CANNOT self-accept
   await assert.rejects(
     () =>
-      store.invoke("respondTrade", { trade_id: t1.id, action: "accept" }, ALICE),
+      store.invoke(
+        "respondTrade",
+        { trade_id: t1.id, action: "accept" },
+        ALICE,
+      ),
     OrbAuthError,
   );
   // Recipient Bob accepts t1 -> moves players, clears captain & lineup, auto-cancels t2!
-  await store.invoke("respondTrade", { trade_id: t1.id, action: "accept" }, BOB);
+  await store.invoke(
+    "respondTrade",
+    { trade_id: t1.id, action: "accept" },
+    BOB,
+  );
   // Double-accept t1 rejected (terminal state)
   await assert.rejects(() =>
     store.invoke("respondTrade", { trade_id: t1.id, action: "accept" }, BOB),
@@ -1023,10 +1033,11 @@ test("SluggersOrb chess pre-move queue: multi-turn cascade, stolen-pick skip, em
     await store.invoke("getMyPreMoves", { season_id: 1 }, ALICE),
     [pids[3]!],
   );
-  assert.deepEqual(
-    await store.invoke("getMyPreMoves", { season_id: 1 }, BOB),
-    [pids[1]!, pids[2]!, pids[4]!],
-  );
+  assert.deepEqual(await store.invoke("getMyPreMoves", { season_id: 1 }, BOB), [
+    pids[1]!,
+    pids[2]!,
+    pids[4]!,
+  ]);
 
   // Case 1: Stolen pick + multi-turn snake cascade!
   // Alice drafts pids[1] (Bob's #1 pre-move!) on Pick #1:
@@ -1041,7 +1052,11 @@ test("SluggersOrb chess pre-move queue: multi-turn cascade, stolen-pick skip, em
   )) as {
     pick_number: number;
     next_drafting_user_id: number;
-    auto_picks: Array<{ pick_number: number; player_id: number; team_id: number }>;
+    auto_picks: Array<{
+      pick_number: number;
+      player_id: number;
+      team_id: number;
+    }>;
   };
   assert.equal(res1.pick_number, 1);
   assert.equal(res1.auto_picks.length, 3);

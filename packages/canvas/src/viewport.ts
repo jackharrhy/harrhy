@@ -65,7 +65,11 @@ export function attachViewport(
       offsetY: point.y - at.y * scale,
     });
   }
-  function fit(boxes: Iterable<Box>, inset: number, opts?: { immediate?: boolean }) {
+  function fit(
+    boxes: Iterable<Box>,
+    inset: number,
+    opts?: { immediate?: boolean },
+  ) {
     set(fitCamera(boxes, viewport.getBoundingClientRect(), inset), opts);
   }
   function startPan(event: PointerEvent) {

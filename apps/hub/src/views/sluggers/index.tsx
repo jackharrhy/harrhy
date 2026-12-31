@@ -1031,182 +1031,191 @@ export function SluggersManagePage(
           error={error}
           leagueSettingsSlot={
             <Stack>
-        {createdInviteCode ? (
-          <Notice tone="success">
-            Invite link:{" "}
-            <strong>
-              {origin}/invite/{createdInviteCode}
-            </strong>
-          </Notice>
-        ) : null}
+              {createdInviteCode ? (
+                <Notice tone="success">
+                  Invite link:{" "}
+                  <strong>
+                    {origin}/invite/{createdInviteCode}
+                  </strong>
+                </Notice>
+              ) : null}
 
-        <Panel>
-          <Stack>
-            <Heading level={2}>League Details</Heading>
-            <form method="post" action={`${manageRoot}/manage/settings`}>
-              <Stack>
-                <div mix={formRowStyles}>
-                  <Field id="settings-name" label="League name">
-                    <Input
-                      id="settings-name"
-                      name="name"
-                      defaultValue={league.name}
-                      required
-                    />
-                  </Field>
-                  <Field id="settings-emoji" label="Icon emoji">
-                    <Input
-                      id="settings-emoji"
-                      name="emoji"
-                      defaultValue={league.emoji || DEFAULT_LEAGUE_EMOJI}
-                      maxLength={8}
-                    />
-                  </Field>
-                  <Field id="settings-desc" label="Description">
-                    <Input
-                      id="settings-desc"
-                      name="description"
-                      defaultValue={league.description}
-                      placeholder="Short league note..."
-                    />
-                  </Field>
-                  <Field id="settings-vis" label="Visibility">
-                    <select id="settings-vis" name="visibility">
-                      <option
-                        value="public"
-                        selected={league.visibility === "public"}
-                      >
-                        Public
-                      </option>
-                      <option
-                        value="unlisted"
-                        selected={league.visibility === "unlisted"}
-                      >
-                        Unlisted
-                      </option>
-                      <option
-                        value="private"
-                        selected={league.visibility === "private"}
-                      >
-                        Private
-                      </option>
-                    </select>
-                  </Field>
-                </div>
-                <div>
-                  <Text tone="muted">Theme color</Text>
-                  <div mix={themePickerGridStyles}>
-                    {SLUGGERS_THEMES.map((preset) => (
-                      <label key={preset.id} mix={themeOptionStyles}>
-                        <input
-                          type="radio"
-                          name="theme"
-                          value={preset.id}
-                          checked={(league.theme || "sky") === preset.id}
-                        />
-                        <span
-                          style={`width:0.85rem;height:0.85rem;border-radius:999px;background:${preset.swatch};display:inline-block;border:1px solid rgba(255,255,255,0.45)`}
-                        />
-                        <span>{preset.label}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <Button type="submit" variant="primary">
-                    Save settings
-                  </Button>
-                </div>
-              </Stack>
-            </form>
-          </Stack>
-        </Panel>
+              <Panel>
+                <Stack>
+                  <Heading level={2}>League Details</Heading>
+                  <form method="post" action={`${manageRoot}/manage/settings`}>
+                    <Stack>
+                      <div mix={formRowStyles}>
+                        <Field id="settings-name" label="League name">
+                          <Input
+                            id="settings-name"
+                            name="name"
+                            defaultValue={league.name}
+                            required
+                          />
+                        </Field>
+                        <Field id="settings-emoji" label="Icon emoji">
+                          <Input
+                            id="settings-emoji"
+                            name="emoji"
+                            defaultValue={league.emoji || DEFAULT_LEAGUE_EMOJI}
+                            maxLength={8}
+                          />
+                        </Field>
+                        <Field id="settings-desc" label="Description">
+                          <Input
+                            id="settings-desc"
+                            name="description"
+                            defaultValue={league.description}
+                            placeholder="Short league note..."
+                          />
+                        </Field>
+                        <Field id="settings-vis" label="Visibility">
+                          <select id="settings-vis" name="visibility">
+                            <option
+                              value="public"
+                              selected={league.visibility === "public"}
+                            >
+                              Public
+                            </option>
+                            <option
+                              value="unlisted"
+                              selected={league.visibility === "unlisted"}
+                            >
+                              Unlisted
+                            </option>
+                            <option
+                              value="private"
+                              selected={league.visibility === "private"}
+                            >
+                              Private
+                            </option>
+                          </select>
+                        </Field>
+                      </div>
+                      <div>
+                        <Text tone="muted">Theme color</Text>
+                        <div mix={themePickerGridStyles}>
+                          {SLUGGERS_THEMES.map((preset) => (
+                            <label key={preset.id} mix={themeOptionStyles}>
+                              <input
+                                type="radio"
+                                name="theme"
+                                value={preset.id}
+                                checked={(league.theme || "sky") === preset.id}
+                              />
+                              <span
+                                style={`width:0.85rem;height:0.85rem;border-radius:999px;background:${preset.swatch};display:inline-block;border:1px solid rgba(255,255,255,0.45)`}
+                              />
+                              <span>{preset.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <Button type="submit" variant="primary">
+                          Save settings
+                        </Button>
+                      </div>
+                    </Stack>
+                  </form>
+                </Stack>
+              </Panel>
 
-        <Panel>
-          <Stack>
-            <Heading level={2}>Create League Invite</Heading>
-            <form method="post" action={`${manageRoot}/manage/invites`}>
-              <div mix={formRowStyles}>
-                <Field id="invite-role" label="Role">
-                  <select id="invite-role" name="role">
-                    <option value="manager">Manager (edit team lineup)</option>
-                    <option value="viewer">Viewer (read-only access)</option>
-                    <option value="commissioner">
-                      Commissioner (full league control &amp; invites)
-                    </option>
-                  </select>
-                </Field>
-                <Button type="submit" variant="primary">
-                  Generate invite link
-                </Button>
-              </div>
-            </form>
-          </Stack>
-        </Panel>
+              <Panel>
+                <Stack>
+                  <Heading level={2}>Create League Invite</Heading>
+                  <form method="post" action={`${manageRoot}/manage/invites`}>
+                    <div mix={formRowStyles}>
+                      <Field id="invite-role" label="Role">
+                        <select id="invite-role" name="role">
+                          <option value="manager">
+                            Manager (edit team lineup)
+                          </option>
+                          <option value="viewer">
+                            Viewer (read-only access)
+                          </option>
+                          <option value="commissioner">
+                            Commissioner (full league control &amp; invites)
+                          </option>
+                        </select>
+                      </Field>
+                      <Button type="submit" variant="primary">
+                        Generate invite link
+                      </Button>
+                    </div>
+                  </form>
+                </Stack>
+              </Panel>
 
-        <Panel>
-          <Stack>
-            <Heading level={2}>Invites ({invites.length})</Heading>
-            {invites.length === 0 ? (
-              <Text tone="muted">No invites created yet.</Text>
-            ) : (
-              <TableContainer>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Invite Link</TableHead>
-                      <TableHead>Role</TableHead>
-                      <TableHead>Status</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {invites.map((inv) => (
-                      <TableRow key={inv.code}>
-                        <TableCell>
-                          <a href={`/invite/${inv.code}`} mix={linkStyles}>
-                            /invite/{inv.code}
-                          </a>
-                        </TableCell>
-                        <TableCell>
-                          <Badge>{inv.role}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          {inv.claimed_by_did ? "Claimed" : "Active"}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            )}
-          </Stack>
-        </Panel>
+              <Panel>
+                <Stack>
+                  <Heading level={2}>Invites ({invites.length})</Heading>
+                  {invites.length === 0 ? (
+                    <Text tone="muted">No invites created yet.</Text>
+                  ) : (
+                    <TableContainer>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Invite Link</TableHead>
+                            <TableHead>Role</TableHead>
+                            <TableHead>Status</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {invites.map((inv) => (
+                            <TableRow key={inv.code}>
+                              <TableCell>
+                                <a
+                                  href={`/invite/${inv.code}`}
+                                  mix={linkStyles}
+                                >
+                                  /invite/{inv.code}
+                                </a>
+                              </TableCell>
+                              <TableCell>
+                                <Badge>{inv.role}</Badge>
+                              </TableCell>
+                              <TableCell>
+                                {inv.claimed_by_did ? "Claimed" : "Active"}
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                  )}
+                </Stack>
+              </Panel>
 
-        <Panel>
-          <Stack>
-            <Heading level={2}>Members ({members.length})</Heading>
-            <TableContainer>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Account</TableHead>
-                    <TableHead>Role</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {members.map((m) => (
-                    <TableRow key={`${m.did}-${m.league_slug}`}>
-                      <TableCell>{m.handle ? `@${m.handle}` : m.did}</TableCell>
-                      <TableCell>
-                        <Badge>{m.role}</Badge>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          </Stack>
-        </Panel>
+              <Panel>
+                <Stack>
+                  <Heading level={2}>Members ({members.length})</Heading>
+                  <TableContainer>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Account</TableHead>
+                          <TableHead>Role</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {members.map((m) => (
+                          <TableRow key={`${m.did}-${m.league_slug}`}>
+                            <TableCell>
+                              {m.handle ? `@${m.handle}` : m.did}
+                            </TableCell>
+                            <TableCell>
+                              <Badge>{m.role}</Badge>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                </Stack>
+              </Panel>
             </Stack>
           }
         />
@@ -4106,10 +4115,7 @@ export function SluggersEventsPage(
                     case "lineup_update": {
                       const t = teamById.get(ev.payload.team_id);
                       detail = t ? (
-                        <a
-                          href={`${basePath}/teams/${t.id}`}
-                          mix={linkStyles}
-                        >
+                        <a href={`${basePath}/teams/${t.id}`} mix={linkStyles}>
                           {t.name} updated starting lineup
                         </a>
                       ) : (

@@ -162,7 +162,9 @@ export async function createSluggersDirectoryStore(
       createLeague: orbMethod(
         createLeagueInputSchema,
         (ctx, input) => createLeague(input, ctx.principal?.did ?? null),
-        { description: "Operator or app-admin: register a new Sluggers league" },
+        {
+          description: "Operator or app-admin: register a new Sluggers league",
+        },
       ),
       grantSluggersAppAdmin: orbMethod(
         z.object({ did: z.string().trim().min(1) }),

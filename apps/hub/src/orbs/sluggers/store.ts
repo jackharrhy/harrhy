@@ -361,7 +361,10 @@ export async function createSluggersStore(
       setTeamLineup: orbMethod(
         setTeamLineupSchema,
         (ctx, input) => mutations.setTeamLineup(ctx.principal, input),
-        { description: "Atomically set a team's 1-9 batting order and fielding positions" },
+        {
+          description:
+            "Atomically set a team's 1-9 batting order and fielding positions",
+        },
       ),
       makeDraftPick: orbMethod(
         makeDraftPickSchema,
@@ -371,7 +374,10 @@ export async function createSluggersStore(
       proposeTrade: orbMethod(
         proposeTradeSchema,
         (ctx, input) => mutations.proposeTrade(ctx.principal, input),
-        { description: "Propose a team-to-team trade or execute a Free-Agent swap" },
+        {
+          description:
+            "Propose a team-to-team trade or execute a Free-Agent swap",
+        },
       ),
       respondTrade: orbMethod(
         respondTradeSchema,
@@ -382,27 +388,40 @@ export async function createSluggersStore(
       createSeason: orbMethod(
         createSeasonSchema,
         (ctx, input) => mutations.createSeason(ctx.principal, input),
-        { description: "Create a new season (optionally cloning managers & free-agent pool)" },
+        {
+          description:
+            "Create a new season (optionally cloning managers & free-agent pool)",
+        },
       ),
       transitionSeasonState: orbMethod(
         transitionSeasonStateSchema,
         (ctx, input) => mutations.transitionSeasonState(ctx.principal, input),
-        { description: "Transition a season through its verified Lean state machine" },
+        {
+          description:
+            "Transition a season through its verified Lean state machine",
+        },
       ),
       setDraftOrder: orbMethod(
         setDraftOrderSchema,
         (ctx, input) => mutations.setDraftOrder(ctx.principal, input),
-        { description: "Configure snake-draft manager turn order for a season" },
+        {
+          description: "Configure snake-draft manager turn order for a season",
+        },
       ),
       undoLastDraftPick: orbMethod(
         undoLastDraftPickSchema,
         (ctx, input) => mutations.undoLastDraftPick(ctx.principal, input),
-        { description: "Undo the latest draft pick and restore the previous manager's turn" },
+        {
+          description:
+            "Undo the latest draft pick and restore the previous manager's turn",
+        },
       ),
       controlDraftTimer: orbMethod(
         controlDraftTimerSchema,
         (ctx, input) => mutations.controlDraftTimer(ctx.principal, input),
-        { description: "Pause, resume, or reset the live draft countdown timer" },
+        {
+          description: "Pause, resume, or reset the live draft countdown timer",
+        },
       ),
       toggleDraftStar: orbMethod(
         toggleDraftStarSchema,
@@ -435,12 +454,18 @@ export async function createSluggersStore(
       upsertLeagueUser: orbMethod(
         upsertLeagueUserSchema,
         (ctx, input) => mutations.upsertLeagueUser(ctx.principal, input),
-        { description: "Create or update a league manager/user and sync ReBAC tuples" },
+        {
+          description:
+            "Create or update a league manager/user and sync ReBAC tuples",
+        },
       ),
       upsertTeam: orbMethod(
         upsertTeamSchema,
         (ctx, input) => mutations.upsertTeam(ctx.principal, input),
-        { description: "Create or update a team and sync ReBAC team#manager tuples" },
+        {
+          description:
+            "Create or update a team and sync ReBAC team#manager tuples",
+        },
       ),
       deleteTeam: orbMethod(
         deleteTeamSchema,
@@ -450,17 +475,26 @@ export async function createSluggersStore(
       upsertPlayer: orbMethod(
         upsertPlayerSchema,
         (ctx, input) => mutations.upsertPlayer(ctx.principal, input),
-        { description: "Create or update a player/Mii (auto-clearing lineup/captain/trades on team change)" },
+        {
+          description:
+            "Create or update a player/Mii (auto-clearing lineup/captain/trades on team change)",
+        },
       ),
       upsertCharacterStats: orbMethod(
         upsertCharacterStatsSchema,
         (ctx, input) => mutations.upsertCharacterStats(ctx.principal, input),
-        { description: "Create or update a character's Mario Sluggers attribute stats" },
+        {
+          description:
+            "Create or update a character's Mario Sluggers attribute stats",
+        },
       ),
       setCharacterChemistry: orbMethod(
         setCharacterChemistrySchema,
         (ctx, input) => mutations.setCharacterChemistry(ctx.principal, input),
-        { description: "Set positive, negative, or neutral chemistry between two characters" },
+        {
+          description:
+            "Set positive, negative, or neutral chemistry between two characters",
+        },
       ),
       upsertMatchDay: orbMethod(
         upsertMatchDaySchema,
@@ -475,7 +509,10 @@ export async function createSluggersStore(
       transitionMatchState: orbMethod(
         transitionMatchStateSchema,
         (ctx, input) => mutations.transitionMatchState(ctx.principal, input),
-        { description: "Transition a match through upcoming -> live -> finished with frozen lineups" },
+        {
+          description:
+            "Transition a match through upcoming -> live -> finished with frozen lineups",
+        },
       ),
       recordMatchBoxScore: orbMethod(
         recordMatchBoxScoreSchema,
@@ -490,7 +527,10 @@ export async function createSluggersStore(
       syncAppAdmins: orbMethod(
         syncAppAdminsSchema,
         (ctx, input) => mutations.syncAppAdmins(ctx.principal, input),
-        { description: "Operator-only: mirror system:sluggers#app_admin tuples into this league" },
+        {
+          description:
+            "Operator-only: mirror system:sluggers#app_admin tuples into this league",
+        },
       ),
     },
   });

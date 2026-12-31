@@ -127,7 +127,10 @@ export function emitDrizzleModule(
 ): string {
   const tableByName = new Map(schema.tables.map((t) => [t.name, t]));
   const enforcedRels = schema.relations.filter(
-    (r) => r.enforcedFk && tableByName.has(r.fromTable) && tableByName.has(r.toTable),
+    (r) =>
+      r.enforcedFk &&
+      tableByName.has(r.fromTable) &&
+      tableByName.has(r.toTable),
   );
   const tables = topoSortTables(schema.tables, enforcedRels);
   const exportIndividual = target.exportIndividual ?? true;
@@ -158,7 +161,9 @@ export function emitDrizzleModule(
     ...(target.extraImports ?? []),
     "",
     tables
-      .map((t) => renderDrizzleTable(exportIndividual, t, tableByName, enforcedRels))
+      .map((t) =>
+        renderDrizzleTable(exportIndividual, t, tableByName, enforcedRels),
+      )
       .join("\n\n"),
     "",
     `export const ${target.schemaExportName} = {`,

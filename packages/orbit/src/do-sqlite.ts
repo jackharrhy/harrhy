@@ -375,9 +375,8 @@ export function syncDrizzleSchema(
       let colSql = columnDefinitionSql(col, true);
       if (col.notNull && !col.hasDefault) {
         const sqlType = col.getSQLType().toLowerCase();
-        const fallback = sqlType.includes("int") || sqlType.includes("real")
-          ? "0"
-          : "''";
+        const fallback =
+          sqlType.includes("int") || sqlType.includes("real") ? "0" : "''";
         colSql += ` DEFAULT ${fallback}`;
       }
       sql.exec(`ALTER TABLE ${tableSql} ADD COLUMN ${colSql}`);

@@ -796,7 +796,9 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
     const season = res.archive.seasons[0];
     if (!season || season.state !== "drafting") {
       const seasonLabel =
-        res.activeSeasonId !== null ? `Season ${res.activeSeasonId}` : "this season";
+        res.activeSeasonId !== null
+          ? `Season ${res.activeSeasonId}`
+          : "this season";
       const notice =
         season?.state === "pre-season"
           ? `Draft hasn't started yet for ${seasonLabel}.`
@@ -887,8 +889,7 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
   async function syncDirectoryAfterMutation(slug: string) {
     if (!deps.directory.syncLeagueSeasonSummary) return;
     const full = await deps.readArchive(slug);
-    const latest = full.seasons
-      .toSorted((a, b) => b.id - a.id)[0] ?? null;
+    const latest = full.seasons.toSorted((a, b) => b.id - a.id)[0] ?? null;
     await deps.directory.syncLeagueSeasonSummary(slug, {
       latestSeasonNumber: latest?.id ?? null,
       latestSeasonState: latest?.state ?? null,
@@ -970,7 +971,8 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
     params: { league: string; season?: string };
   }) => {
     const viewer = await deps.getViewer(request);
-    if (!viewer) return new Response("Authentication required", { status: 401 });
+    if (!viewer)
+      return new Response("Authentication required", { status: 401 });
     const slug = params.league.toLowerCase();
     const fd = await request.formData();
     const op = String(fd.get("op") ?? "");
@@ -1113,8 +1115,7 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
         const full = await deps.readArchive(slug);
         const player = full.players.find((p) => p.id === playerId);
         const match = full.matches.find((m) => m.id === matchId);
-        const teamId =
-          player?.team_id ?? match?.team_a_id ?? 0;
+        const teamId = player?.team_id ?? match?.team_a_id ?? 0;
         payload = {
           match_id: matchId,
           stats: [
@@ -1199,7 +1200,8 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
 
   router.map(routes.seasonTeamProfilePost, async ({ request, params }) => {
     const viewer = await deps.getViewer(request);
-    if (!viewer) return new Response("Authentication required", { status: 401 });
+    if (!viewer)
+      return new Response("Authentication required", { status: 401 });
     const slug = params.league.toLowerCase();
     const teamId = Number(params.id);
     const fd = await request.formData();
@@ -1221,7 +1223,9 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
         },
         { did: viewer.did, handle: viewer.handle ?? undefined },
       );
-      return redirect(`${back}?notice=${encodeURIComponent("Team profile saved.")}`);
+      return redirect(
+        `${back}?notice=${encodeURIComponent("Team profile saved.")}`,
+      );
     } catch (err) {
       return redirect(
         `${back}?error=${encodeURIComponent(err instanceof Error ? err.message : "Save failed")}`,
@@ -1231,7 +1235,8 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
 
   router.map(routes.seasonTeamLineupPost, async ({ request, params }) => {
     const viewer = await deps.getViewer(request);
-    if (!viewer) return new Response("Authentication required", { status: 401 });
+    if (!viewer)
+      return new Response("Authentication required", { status: 401 });
     const slug = params.league.toLowerCase();
     const teamId = Number(params.id);
     const fd = await request.formData();
@@ -1276,10 +1281,7 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
     string,
     Set<(event: string, data: unknown) => void>
   >();
-  const draftPresenceByRoom = new Map<
-    string,
-    Map<number, UserDraftPresence>
-  >();
+  const draftPresenceByRoom = new Map<string, Map<number, UserDraftPresence>>();
 
   function getActiveRoomPresence(roomKey: string): UserDraftPresence[] {
     const room = draftPresenceByRoom.get(roomKey);
@@ -1318,7 +1320,9 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
   function wantsJson(request: Request): boolean {
     const accept = request.headers.get("accept") ?? "";
     const ct = request.headers.get("content-type") ?? "";
-    return accept.includes("application/json") || ct.includes("application/json");
+    return (
+      accept.includes("application/json") || ct.includes("application/json")
+    );
   }
 
   router.map(routes.seasonDraftState, async ({ request, params }) => {
@@ -1477,7 +1481,8 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
 
   router.map(routes.seasonDraftTimerPost, async ({ request, params }) => {
     const viewer = await deps.getViewer(request);
-    if (!viewer) return new Response("Authentication required", { status: 401 });
+    if (!viewer)
+      return new Response("Authentication required", { status: 401 });
     const slug = params.league.toLowerCase();
     const roomKey = `${slug}:${params.season}`;
     const body = (await request.json().catch(() => ({}))) as {
@@ -1508,7 +1513,8 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
 
   router.map(routes.seasonDraftStarPost, async ({ request, params }) => {
     const viewer = await deps.getViewer(request);
-    if (!viewer) return new Response("Authentication required", { status: 401 });
+    if (!viewer)
+      return new Response("Authentication required", { status: 401 });
     const slug = params.league.toLowerCase();
     const roomKey = `${slug}:${params.season}`;
     const body = (await request.json().catch(() => ({}))) as {
@@ -1538,7 +1544,8 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
 
   router.map(routes.seasonDraftPreMovesPost, async ({ request, params }) => {
     const viewer = await deps.getViewer(request);
-    if (!viewer) return new Response("Authentication required", { status: 401 });
+    if (!viewer)
+      return new Response("Authentication required", { status: 401 });
     const slug = params.league.toLowerCase();
     const body = (await request.json().catch(() => ({}))) as {
       season_id?: number;
@@ -1573,7 +1580,8 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
 
   router.map(routes.seasonDraftPickPost, async ({ request, params }) => {
     const viewer = await deps.getViewer(request);
-    if (!viewer) return new Response("Authentication required", { status: 401 });
+    if (!viewer)
+      return new Response("Authentication required", { status: 401 });
     const slug = params.league.toLowerCase();
     const roomKey = `${slug}:${params.season}`;
     const back = `/${slug}/${params.season}/draft`;
@@ -1607,7 +1615,9 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
           headers: { "Content-Type": "application/json" },
         });
       }
-      return redirect(`${back}?notice=${encodeURIComponent("Draft pick recorded.")}`);
+      return redirect(
+        `${back}?notice=${encodeURIComponent("Draft pick recorded.")}`,
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Draft pick failed";
       if (isJson) {
@@ -1622,7 +1632,8 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
 
   router.map(routes.seasonDraftUndoPost, async ({ request, params }) => {
     const viewer = await deps.getViewer(request);
-    if (!viewer) return new Response("Authentication required", { status: 401 });
+    if (!viewer)
+      return new Response("Authentication required", { status: 401 });
     const slug = params.league.toLowerCase();
     const roomKey = `${slug}:${params.season}`;
     const back = `/${slug}/${params.season}/draft`;
@@ -1652,7 +1663,9 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
           headers: { "Content-Type": "application/json" },
         });
       }
-      return redirect(`${back}?notice=${encodeURIComponent("Last draft pick undone.")}`);
+      return redirect(
+        `${back}?notice=${encodeURIComponent("Last draft pick undone.")}`,
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Undo failed";
       if (isJson) {
@@ -1667,7 +1680,8 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
 
   router.map(routes.seasonTradeProposePost, async ({ request, params }) => {
     const viewer = await deps.getViewer(request);
-    if (!viewer) return new Response("Authentication required", { status: 401 });
+    if (!viewer)
+      return new Response("Authentication required", { status: 401 });
     const slug = params.league.toLowerCase();
     const fd = await request.formData();
     const back = `/${slug}/${params.season}/trades`;
@@ -1700,7 +1714,9 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
         },
         { did: viewer.did, handle: viewer.handle ?? undefined },
       );
-      return redirect(`${back}?notice=${encodeURIComponent("Trade submitted.")}`);
+      return redirect(
+        `${back}?notice=${encodeURIComponent("Trade submitted.")}`,
+      );
     } catch (err) {
       return redirect(
         `${back}?error=${encodeURIComponent(err instanceof Error ? err.message : "Trade failed")}`,
@@ -1710,7 +1726,8 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
 
   router.map(routes.seasonTradeRespondPost, async ({ request, params }) => {
     const viewer = await deps.getViewer(request);
-    if (!viewer) return new Response("Authentication required", { status: 401 });
+    if (!viewer)
+      return new Response("Authentication required", { status: 401 });
     const slug = params.league.toLowerCase();
     const fd = await request.formData();
     const back = `/${slug}/${params.season}/trades`;

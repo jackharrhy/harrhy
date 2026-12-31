@@ -450,7 +450,11 @@ async function handleFormMutation(
   if (intent === "uploadOverview") {
     const file = form.get("file");
     const boardId = String(form.get("boardId") ?? "").trim();
-    if (!(file instanceof File) || !boardId || !/^[A-Za-z0-9_-]{1,64}$/.test(boardId)) {
+    if (
+      !(file instanceof File) ||
+      !boardId ||
+      !/^[A-Za-z0-9_-]{1,64}$/.test(boardId)
+    ) {
       return Response.json(
         { ok: false, error: "file and valid boardId are required" },
         { status: 400 },
