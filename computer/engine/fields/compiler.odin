@@ -22,7 +22,9 @@ expression :: proc(rows:Graph,name:string,inspect:=false,baked:=false,controls:^
     if _,ok:=order(rows); !ok { return "",false }
     sink:=int(rows[0][2])
     if inspect && rows[0][3]!=0 { sink=int(rows[0][3]) }
-    code,outputs,ok:=ir.emit(rows,[]int{sink},true,baked,controls)
+    specialize: ir.Specialize
+    if baked { specialize = bind_grain }
+    code,outputs,ok:=ir.emit(rows,[]int{sink},true,baked,controls,specialize)
     if !ok { return "",false }
     result:=outputs[0]
     switch pins.ops[pins.Op(rows[sink][0])].output {
@@ -34,7 +36,6 @@ expression :: proc(rows:Graph,name:string,inspect:=false,baked:=false,controls:^
     }
     parameters:strings.Builder
     if baked {
-        code=lower_grain(code)
         strings.write_string(&parameters,"tex: [sampled; 2]f32, extent: f32x2, ")
     } else if controls==nil {
         strings.write_string(&parameters,"tex: [texture; 2]f32, ")

@@ -2,6 +2,7 @@ package fields
 
 import "core:strings"
 import "core:fmt"
+import "../../sdk/odin/pins"
 
 // Only UV-scaled value noise is invariant under geometry, paint and
 // footprint changes. Pack four octaves per fetch, grouped by bandwidth.
@@ -34,10 +35,29 @@ bake_source :: proc(kernel: string) -> string {
     return strings.to_string(s)
 }
 
-// The stock module and typed graph emitter both produce straight-line
-// expressions. Only fold exact UV * constant -> Grain pairs. Values coming
-// from live controls, warped coordinates and unfamiliar scales stay live.
-lower_grain :: proc(code:string) -> string {
+// Follow actual edges. A scaled UV can feed other nodes before its Grain.
+bind_grain :: proc(rows: []Row, nodes: []int, refs: []string, prelude: ^strings.Builder) {
+    components := "xyzw"
+    used: [len(bands)]bool
+    for i in nodes {
+        if rows[i][0] != u32(pins.Op.Grain) || rows[i][1] == 0 { continue }
+        scale := rows[rows[i][1]]
+        if scale[0] != u32(pins.Op.Scale) || scale[1] == 0 || scale[2] == 0 { continue }
+        if rows[scale[1]][0] != u32(pins.Op.UV) || rows[scale[2]][0] != u32(pins.Op.Number) { continue }
+        for band, b in bands {
+            for hz, channel in band.frequencies {
+                if rows[scale[2]][4] == transmute(u32)hz {
+                    refs[i] = fmt.aprintf("band%d.%c", b, components[channel])
+                    used[b] = true
+                }
+            }
+        }
+    }
+    emit_bands(prelude, used)
+}
+
+// The pre-generated stock Bento has no typed rows at runtime.
+lower_stock_grain :: proc(code:string) -> string {
     components := "xyzw"
     scale: map[string]string
     defer delete(scale)
@@ -45,7 +65,6 @@ lower_grain :: proc(code:string) -> string {
         for hz,j in band.frequencies {
             ref := fmt.aprintf("band%d.%c",i,components[j])
             scale[fmt.aprintf("%.9f;",hz)] = ref
-            scale[fmt.aprintf("std::uint_bits_to_float(%d as u32);",transmute(u32)hz)] = ref
         }
     }
     s: strings.Builder
@@ -74,14 +93,18 @@ lower_grain :: proc(code:string) -> string {
         }
     }
     out: strings.Builder
-    for band,i in bands {
-        if !used[i] { continue }
-        hz := band.frequencies
-        fmt.sbprintf(&out,"    let band%d = cachedBands(tex,uv,extent,%.1f,%.1f,f32x4 {{%.1f,%.1f,%.1f,%.1f}});\n",i,f32(i),band.period,hz[0],hz[1],hz[2],hz[3])
-    }
+    emit_bands(&out, used)
     strings.write_string(&out,strings.to_string(s))
     strings.builder_destroy(&s)
     return strings.to_string(out)
+}
+
+emit_bands :: proc(out: ^strings.Builder, used: [len(bands)]bool) {
+    for band,i in bands {
+        if !used[i] { continue }
+        hz := band.frequencies
+        fmt.sbprintf(out,"    let band%d = cachedBands(tex,uv,extent,%.1f,%.1f,f32x4 {{%.1f,%.1f,%.1f,%.1f}});\n",i,f32(i),band.period,hz[0],hz[1],hz[2],hz[3])
+    }
 }
 
 receiver_stock :: proc() -> string {
@@ -93,7 +116,7 @@ receiver_stock :: proc() -> string {
     strings.write_string(&s,prelude)
     strings.write_string(&s,cache)
     fmt.sbprintf(&s,"fn finishField(tex: [sampled; 2]f32, extent: f32x2, %s-> FinishField {{\n",params)
-    strings.write_string(&s,lower_grain(code))
+    strings.write_string(&s,lower_stock_grain(code))
     stock, _ := strings.replace(coat, "fn stockField(", "fn stockField(tex: [sampled; 2]f32, extent: f32x2, ", 1)
     stock, _ = strings.replace(stock, "finishField(uv,", "finishField(tex,extent,uv,", 1)
     stock, _ = strings.replace(stock, "stockField(puv,", "stockField(t,extent,puv,", 1)

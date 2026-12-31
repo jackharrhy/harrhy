@@ -40,13 +40,18 @@ order :: proc(rows:[]Row, roots:[]int) -> ([]int,bool) {
     return result[:n],true
 }
 
-emit :: proc(rows:[]Row,roots:[]int,live:bool,baked:=false,controls:^[dynamic]int=nil) -> (code:string,outputs:[]string,ok:bool) {
+// Consumers may bind validated nodes directly to expressions in a shared prelude.
+Specialize :: proc(rows: []Row, nodes: []int, refs: []string, prelude: ^strings.Builder)
+
+emit :: proc(rows:[]Row,roots:[]int,live:bool,baked:=false,controls:^[dynamic]int=nil,specialize:Specialize=nil) -> (code:string,outputs:[]string,ok:bool) {
     nodes,valid:=order(rows,roots)
     if !valid { return }
     refs:=make([]string,len(rows))
     ids:=make(map[string]string)
     s:strings.Builder
+    if specialize!=nil { specialize(rows,nodes,refs,&s) }
     for i in nodes {
+        if refs[i]!="" { continue }
         r:=rows[i]
         k:=Op(r[0])
         ref:=proc(refs:[]string,j:u32,fallback:string) -> string {
