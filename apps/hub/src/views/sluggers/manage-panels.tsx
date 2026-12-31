@@ -32,7 +32,7 @@ const FIELDING_POSITIONS = [
 const formGridStyle =
   "display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0.75rem;align-items:end";
 const inputStyle =
-  "width:100%;padding:0.45rem 0.6rem;border-radius:6px;border:1px solid rgba(255,255,255,0.28);background:rgba(10,24,52,0.72);color:#fff;font-size:0.9rem";
+  "width:100%;padding:0.45rem 0.6rem;border-radius:var(--hui-control-radius,6px);border:1px solid var(--hui-border);background:var(--hui-elevated);color:var(--hui-ink);font-size:0.9rem";
 const labelStyle =
   "display:flex;flex-direction:column;gap:0.25rem;font-size:0.8rem;color:rgba(255,255,255,0.86)";
 const tabBarStyle =
@@ -40,11 +40,11 @@ const tabBarStyle =
 const tabLinkStyle = (active: boolean) =>
   `padding:0.45rem 0.85rem;border-radius:8px;text-decoration:none;font-weight:700;font-size:0.85rem;${
     active
-      ? "background:#facc15;color:#111827"
-      : "background:rgba(255,255,255,0.12);color:#fff;border:1px solid rgba(255,255,255,0.2)"
+      ? "background:var(--hui-accent);color:var(--hui-on-accent,#173866)"
+      : "background:var(--hui-elevated);color:var(--hui-ink);border:1px solid var(--hui-border)"
   }`;
 const detailsStyle =
-  "border:1px solid rgba(255,255,255,0.18);border-radius:8px;padding:0.65rem 0.85rem;background:rgba(10,24,52,0.45)";
+  "border:1px solid var(--hui-border);border-radius:var(--hui-control-radius,8px);padding:0.65rem 0.85rem;background:var(--hui-elevated)";
 const summaryStyle =
   "cursor:pointer;font-weight:700;font-size:0.9rem;color:#fff;user-select:none";
 

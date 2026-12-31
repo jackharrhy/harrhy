@@ -1,3 +1,4 @@
+import { tokens } from "@harrhy/ui/theme";
 import { clientEntry, css, on, type Handle } from "remix/component";
 import {
   CharacterCssBars,
@@ -45,11 +46,10 @@ const stickyColStyles = css({
 });
 
 const cardStyles = css({
-  background: "rgba(11, 29, 64, 0.74)",
-  border: "1px solid rgba(255, 255, 255, 0.2)",
-  borderRadius: "12px",
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
+  borderRadius: tokens.panel.radius,
   overflow: "hidden",
-  boxShadow: "0 10px 28px rgba(0, 0, 0, 0.28)",
 });
 
 const cardHeadStyles = css({
@@ -58,8 +58,8 @@ const cardHeadStyles = css({
   justifyContent: "space-between",
   gap: "0.5rem",
   padding: "0.65rem 0.9rem",
-  background: "rgba(255, 255, 255, 0.06)",
-  borderBottom: "1px solid rgba(255, 255, 255, 0.14)",
+  background: tokens.elevated,
+  borderBottom: `1px solid ${tokens.border}`,
   fontWeight: 700,
   fontSize: "0.88rem",
 });
@@ -70,35 +70,38 @@ const searchBarStyles = css({
   gap: "0.5rem",
   alignItems: "center",
   padding: "0.75rem 0.9rem",
-  borderBottom: "1px solid rgba(255, 255, 255, 0.14)",
+  borderBottom: `1px solid ${tokens.border}`,
 });
 
 const searchInputStyles = css({
   flex: "1 1 200px",
   padding: "0.5rem 0.75rem",
-  borderRadius: "8px",
-  border: "1px solid rgba(255, 255, 255, 0.28)",
-  background: "rgba(7, 19, 44, 0.85)",
-  color: "#fff",
+  borderRadius: tokens.control.radius,
+  border: `1px solid ${tokens.border}`,
+  background: "rgb(0 0 0 / 0.16)",
+  color: tokens.ink,
   fontSize: "0.92rem",
   outline: "none",
+  "&::placeholder": {
+    color: "rgb(255 255 255 / 0.62)",
+  },
 });
 
 const pillStyles = css({
   padding: "0.28rem 0.6rem",
   borderRadius: "999px",
-  border: "1px solid rgba(255, 255, 255, 0.22)",
-  background: "rgba(255, 255, 255, 0.08)",
-  color: "#e2e8f0",
+  border: `1px solid ${tokens.border}`,
+  background: tokens.elevated,
+  color: tokens.ink,
   fontSize: "0.76rem",
   fontWeight: 700,
   cursor: "pointer",
 });
 
 const pillActiveStyles = css({
-  background: "#facc15",
+  background: tokens.accent,
   color: "#0f172a",
-  borderColor: "#facc15",
+  borderColor: tokens.accent,
 });
 
 const faGridStyles = css({
@@ -118,17 +121,17 @@ const tileStyles = css({
   justifyContent: "center",
   gap: "0.2rem",
   padding: "0.35rem 0.2rem",
-  borderRadius: "8px",
-  border: "2px solid rgba(255, 255, 255, 0.16)",
-  background: "rgba(255, 255, 255, 0.07)",
-  color: "#fff",
+  borderRadius: tokens.control.radius,
+  border: `2px solid ${tokens.border}`,
+  background: tokens.elevated,
+  color: tokens.ink,
   cursor: "pointer",
   transition:
     "transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease",
   "&:hover": {
     transform: "translateY(-2px)",
-    borderColor: "rgba(255, 255, 255, 0.55)",
-    background: "rgba(255, 255, 255, 0.14)",
+    borderColor: "rgb(255 255 255 / 0.6)",
+    background: "rgb(255 255 255 / 0.14)",
   },
 });
 

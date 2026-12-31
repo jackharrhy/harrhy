@@ -1,3 +1,4 @@
+import { tokens } from "@harrhy/ui/theme";
 import { css, on, type Handle } from "remix/component";
 import { PlayerAvatar } from "./player-avatar.tsx";
 import type {
@@ -19,15 +20,15 @@ const teamRowStyles = css({
   alignItems: "center",
   gap: "0.65rem",
   padding: "0.55rem 0.7rem",
-  borderRadius: "9px",
-  background: "rgba(255, 255, 255, 0.06)",
-  border: "1px solid rgba(255, 255, 255, 0.14)",
+  borderRadius: tokens.control.radius,
+  background: tokens.elevated,
+  border: `1px solid ${tokens.border}`,
   flexWrap: "wrap",
 });
 
 const teamRowOnClockStyles = css({
-  borderColor: "#38bdf8",
-  background: "rgba(56, 189, 248, 0.14)",
+  borderColor: tokens.accent,
+  boxShadow: `0 0 0 1px ${tokens.accent}`,
 });
 
 const teamMetaStyles = css({
@@ -49,14 +50,14 @@ const slotsWrapStyles = css({
 const slotStyles = css({
   width: "44px",
   height: "44px",
-  borderRadius: "8px",
-  border: "1px solid rgba(255, 255, 255, 0.2)",
-  background: "rgba(7, 19, 44, 0.65)",
+  borderRadius: tokens.control.radius,
+  border: `1px solid ${tokens.border}`,
+  background: tokens.surface,
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
   padding: 0,
-  color: "#fff",
+  color: tokens.ink,
   textDecoration: "none",
 });
 
@@ -79,15 +80,16 @@ const queueItemStyles = css({
   alignItems: "center",
   justifyContent: "space-between",
   padding: "0.4rem 0.65rem",
-  borderRadius: "7px",
+  borderRadius: tokens.control.radius,
   fontSize: "0.82rem",
-  background: "rgba(255, 255, 255, 0.06)",
-  border: "1px solid rgba(255, 255, 255, 0.12)",
+  background: tokens.elevated,
+  border: `1px solid ${tokens.border}`,
 });
 
 const queueCurrentStyles = css({
-  background: "rgba(56, 189, 248, 0.22)",
-  borderColor: "#38bdf8",
+  background: tokens.elevated,
+  borderColor: tokens.accent,
+  boxShadow: `0 0 0 1px ${tokens.accent}`,
   fontWeight: 800,
   fontSize: "0.9rem",
 });
@@ -107,8 +109,8 @@ const feedRowStyles = css({
   alignItems: "center",
   gap: "0.45rem",
   padding: "0.3rem 0.45rem",
-  borderRadius: "6px",
-  background: "rgba(255, 255, 255, 0.05)",
+  borderRadius: tokens.control.radius,
+  background: tokens.elevated,
 });
 
 export function TeamDugoutBoard(

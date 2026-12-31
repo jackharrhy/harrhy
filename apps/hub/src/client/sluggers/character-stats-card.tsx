@@ -1,3 +1,4 @@
+import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
 import type { DraftCharacterStats } from "./types.ts";
 
@@ -36,8 +37,7 @@ const barPipOverlayStyles = css({
   position: "absolute",
   inset: 0,
   pointerEvents: "none",
-  backgroundImage:
-    "repeating-linear-gradient(to right, transparent 0, transparent calc(10% - 2px), rgba(11, 29, 64, 0.92) calc(10% - 2px), rgba(11, 29, 64, 0.92) 10%)",
+  backgroundImage: `repeating-linear-gradient(to right, transparent 0, transparent calc(10% - 2px), ${tokens.surface} calc(10% - 2px), ${tokens.surface} 10%)`,
 });
 
 const miniGridStyles = css({
@@ -49,9 +49,9 @@ const miniGridStyles = css({
 
 const miniCellStyles = css({
   padding: "0.3rem 0.45rem",
-  borderRadius: "6px",
-  background: "rgba(255, 255, 255, 0.06)",
-  border: "1px solid rgba(255, 255, 255, 0.1)",
+  borderRadius: tokens.control.radius,
+  background: tokens.elevated,
+  border: `1px solid ${tokens.border}`,
   display: "flex",
   flexDirection: "column",
 });

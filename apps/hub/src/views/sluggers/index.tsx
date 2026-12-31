@@ -42,6 +42,7 @@ import {
 } from "./manage-panels.tsx";
 import { buildDraftBootPayload } from "./draft-boot.ts";
 import { SluggersDraftRoom } from "../../client/sluggers/draft-room.tsx";
+import { FlashToaster } from "../../client/ui-islands.tsx";
 import type {
   InvitePreview,
   LeagueWithRole,
@@ -315,12 +316,11 @@ const matchCardStyles = css({
   alignItems: "center",
   gap: space(1.25),
   padding: `${space(1.25)} ${space(1.5)}`,
-  background: "rgba(59, 100, 168, 0.72)",
-  border: `1.5px solid ${tokens.border}`,
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
   borderRadius: tokens.panel.radius,
   textDecoration: "none",
   color: tokens.ink,
-  boxShadow: "0 3px 0 rgba(0,0,0,0.16)",
   transition: "transform 120ms ease, border-color 120ms ease",
   "&:hover": {
     transform: "translateY(-1px)",
@@ -343,7 +343,7 @@ const matchScoreBoxStyles = css({
   alignItems: "center",
   gap: "0.2rem",
   padding: `${space(0.5)} ${space(1)}`,
-  background: "rgba(17, 45, 112, 0.48)",
+  background: tokens.elevated,
   borderRadius: tokens.control.radius,
   border: `1px solid ${tokens.border}`,
   fontFamily: tokens.font.display,
@@ -393,8 +393,8 @@ const tradeStampStyles = css({
   letterSpacing: "0.06em",
   padding: "0.12rem 0.55rem",
   borderRadius: "999px",
-  background: "rgba(17, 45, 112, 0.55)",
-  border: "1.5px solid rgba(255,255,255,0.35)",
+  background: tokens.elevated,
+  border: `1px solid ${tokens.border}`,
 });
 
 const tradeSidesGridStyles = css({
@@ -412,9 +412,9 @@ const tradeSideBoxStyles = css({
   flexDirection: "column",
   gap: space(0.75),
   padding: space(1.25),
-  background: "rgba(17, 45, 112, 0.34)",
+  background: tokens.elevated,
   borderRadius: tokens.control.radius,
-  border: "1px solid rgba(255,255,255,0.18)",
+  border: `1px solid ${tokens.border}`,
 });
 
 const playerChipStyles = css({
@@ -422,8 +422,8 @@ const playerChipStyles = css({
   alignItems: "center",
   gap: "0.45rem",
   padding: "0.25rem 0.65rem 0.25rem 0.25rem",
-  background: "rgba(59, 100, 168, 0.85)",
-  border: "1.5px solid rgba(255,255,255,0.35)",
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
   borderRadius: "999px",
   textDecoration: "none",
   color: tokens.ink,
@@ -496,10 +496,9 @@ const leagueCardLinkStyles = css({
   flexDirection: "column",
   gap: space(1),
   padding: `${space(1.25)} ${space(1.5)}`,
-  background: "rgba(22, 46, 94, 0.62)",
-  border: `1.5px solid ${tokens.border}`,
+  background: tokens.surface,
+  border: `1px solid ${tokens.border}`,
   borderRadius: tokens.panel.radius,
-  boxShadow: "0 3px 0 rgba(0, 0, 0, 0.16)",
   textDecoration: "none",
   color: "inherit",
   transition: "transform 120ms ease, border-color 120ms ease",
@@ -535,8 +534,8 @@ const themeOptionStyles = css({
   gap: "0.45rem",
   padding: "0.4rem 0.7rem",
   borderRadius: tokens.control.radius,
-  border: `1.5px solid ${tokens.border}`,
-  background: "rgba(15, 31, 64, 0.45)",
+  border: `1px solid ${tokens.border}`,
+  background: tokens.elevated,
   cursor: "pointer",
   fontSize: "0.85rem",
   fontWeight: 600,
@@ -627,6 +626,7 @@ export function SluggersGlobalShell(
             </div>
           </header>
           <main mix={mainContainerStyles}>{children}</main>
+          <FlashToaster position="top" />
         </body>
       </html>
     );
@@ -1308,6 +1308,10 @@ function SluggersPageShell(
     const leagueName = archive.meta?.name ?? "Lil' Slug Crew";
     const leagueEmoji = archive.meta?.emoji || DEFAULT_LEAGUE_EMOJI;
     const themePreset = resolveSluggersTheme(archive.meta?.theme);
+    const isDrafting = archive.seasons[0]?.state === "drafting";
+    const visibleNavItems = NAV_ITEMS.filter(
+      (item) => item.id !== "draft" || isDrafting,
+    );
     const activeNavItem = NAV_ITEMS.find((i) => i.id === activeNavId);
     const currentTabPath =
       activeNavItem && activeNavItem.path !== "/" ? activeNavItem.path : "";
@@ -1318,7 +1322,7 @@ function SluggersPageShell(
         lang="en"
         data-rmx-document
         mix={[sluggersThemeMixin, themeRoot, docStyles]}
-        style={`--sluggers-bg:${themePreset.bg};--sluggers-header-bg:${themePreset.headerBg};--hui-surface:${themePreset.surface};--hui-surface-raised:${themePreset.surfaceRaised};--hui-accent:${themePreset.accent}`}
+        style={`--sluggers-bg:${themePreset.bg};--sluggers-header-bg:${themePreset.headerBg};--hui-surface:${themePreset.surface};--hui-elevated:${themePreset.surfaceRaised};--hui-table-surface:${themePreset.surfaceRaised};--hui-table-header:${themePreset.surfaceRaised};--hui-accent:${themePreset.accent}`}
       >
         <head>
           <meta charset="utf-8" />
@@ -1371,7 +1375,7 @@ function SluggersPageShell(
                 ) : null}
               </Inline>
               <nav aria-label="League navigation" mix={topNavStyles}>
-                {NAV_ITEMS.map((item) => (
+                {visibleNavItems.map((item) => (
                   <a
                     key={item.id}
                     href={
@@ -1394,6 +1398,7 @@ function SluggersPageShell(
             </div>
           </header>
           <main mix={mainContainerStyles}>{children}</main>
+          <FlashToaster position="top" />
         </body>
       </html>
     );
@@ -1786,9 +1791,8 @@ const teamDugoutCardStyles = css({
   gap: space(1.25),
   padding: `${space(1.5)} ${space(1.25)}`,
   borderRadius: tokens.panel.radius,
-  border: `2px solid rgba(255, 255, 255, 0.24)`,
-  background: "rgba(97, 120, 161, 0.38)",
-  boxShadow: "0 3px 0 rgba(0, 0, 0, 0.16)",
+  border: `1px solid ${tokens.border}`,
+  background: tokens.surface,
   color: "inherit",
   textAlign: "center",
 });
@@ -2615,9 +2619,9 @@ const gameLogStatPillStyles = css({
   alignItems: "center",
   minWidth: "3.1rem",
   padding: "0.22rem 0.5rem",
-  borderRadius: "8px",
-  background: "rgba(15, 31, 66, 0.36)",
-  border: "1px solid rgba(255, 255, 255, 0.12)",
+  borderRadius: tokens.control.radius,
+  background: tokens.elevated,
+  border: `1px solid ${tokens.border}`,
   fontVariantNumeric: "tabular-nums",
   lineHeight: 1.15,
   "& small": {

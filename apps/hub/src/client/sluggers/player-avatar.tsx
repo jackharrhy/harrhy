@@ -1,3 +1,4 @@
+import { tokens } from "@harrhy/ui/theme";
 import { css, type Handle } from "remix/component";
 import { headshotUrl, playerInitials } from "./types.ts";
 
@@ -15,8 +16,8 @@ const avatarWrapStyles = css({
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  borderRadius: "8px",
-  background: "rgba(0, 0, 0, 0.24)",
+  borderRadius: tokens.control.radius,
+  background: "rgb(0 0 0 / 0.14)",
   flexShrink: 0,
   overflow: "visible",
 });

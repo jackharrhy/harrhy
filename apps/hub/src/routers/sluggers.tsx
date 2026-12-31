@@ -793,6 +793,22 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
       params.season,
     );
     if (!res.ok) return res.response;
+    const season = res.archive.seasons[0];
+    if (!season || season.state !== "drafting") {
+      const seasonLabel =
+        res.activeSeasonId !== null ? `Season ${res.activeSeasonId}` : "this season";
+      const notice =
+        season?.state === "pre-season"
+          ? `Draft hasn't started yet for ${seasonLabel}.`
+          : `Draft is complete for ${seasonLabel}.`;
+      return Response.redirect(
+        new URL(
+          `${res.basePath}/players?notice=${encodeURIComponent(notice)}`,
+          request.url,
+        ).toString(),
+        302,
+      );
+    }
     const url = new URL(request.url);
     const activeSeasonId = res.activeSeasonId;
     let myPreMoves: readonly number[] = [];

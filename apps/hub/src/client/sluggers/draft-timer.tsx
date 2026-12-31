@@ -1,3 +1,4 @@
+import { tokens } from "@harrhy/ui/theme";
 import { css, on, type Handle } from "remix/component";
 
 const timerBoxStyles = css({
@@ -6,8 +7,8 @@ const timerBoxStyles = css({
   alignItems: "center",
   gap: "0.4rem",
   padding: "0.85rem",
-  borderBottom: "1px solid rgba(255, 255, 255, 0.14)",
-  background: "rgba(0, 0, 0, 0.2)",
+  borderBottom: `1px solid ${tokens.border}`,
+  background: tokens.elevated,
 });
 
 const clockStyles = css({
@@ -21,9 +22,9 @@ const clockStyles = css({
 const ctrlBtnStyles = css({
   padding: "0.28rem 0.65rem",
   borderRadius: "999px",
-  border: "1px solid rgba(255, 255, 255, 0.24)",
-  background: "rgba(255, 255, 255, 0.1)",
-  color: "#f8fafc",
+  border: `1px solid ${tokens.border}`,
+  background: tokens.surface,
+  color: tokens.ink,
   fontSize: "0.75rem",
   fontWeight: 700,
   cursor: "pointer",

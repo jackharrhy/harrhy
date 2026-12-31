@@ -509,8 +509,8 @@ export const jelloTheme = extendTheme(cleanTheme, {
 export const sluggersTheme: Readonly<ThemeTokens> = extendTheme(cleanTheme, {
   colorScheme: "dark",
   canvas: "oklch(48.197% 0.17551 261.35)",
-  surface: "#3b64a8",
-  elevated: "#416aac",
+  surface: "#234f99",
+  elevated: "#2f5fac",
   ink: "#ffffff",
   muted: "#d6e3fa",
   border: "rgb(155 181 225 / 0.55)",
@@ -548,8 +548,8 @@ export const sluggersTheme: Readonly<ThemeTokens> = extendTheme(cleanTheme, {
   },
   table: {
     cellPadding: `${space(1.25)} ${space(1.5)}`,
-    header: "#3b64a8",
-    surface: "#3b64a8",
+    header: "var(--hui-elevated)",
+    surface: "var(--hui-elevated)",
     containerSurface: "transparent",
     textSize: "0.875rem",
     headerTextSize: "0.75rem",
