@@ -293,7 +293,7 @@ export class AwsV4Signer {
     }
     this.signableHeaders = ["host", ...this.headers.keys()]
       .filter((header) => allHeaders || !UNSIGNABLE_HEADERS.has(header))
-      .sort();
+      .toSorted();
     this.signedHeaders = this.signableHeaders.join(";");
     this.canonicalHeaders = this.signableHeaders
       .map(
@@ -354,7 +354,7 @@ export class AwsV4Signer {
         encodeRfc3986(encodeURIComponent(pair[0])),
         encodeRfc3986(encodeURIComponent(pair[1])),
       ])
-      .sort(([k1, v1], [k2, v2]) =>
+      .toSorted(([k1, v1], [k2, v2]) =>
         k1 < k2 ? -1 : k1 > k2 ? 1 : v1 < v2 ? -1 : v1 > v2 ? 1 : 0,
       )
       .map((pair) => pair.join("="))

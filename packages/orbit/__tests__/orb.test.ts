@@ -176,6 +176,7 @@ test("OrbRuntime runs migrations, validates RPC, enforces authorize, and deliver
     principal: viewer,
   });
   const serverRpc = new RpcSession(serverTransport, serverSession.target);
+  assert.ok(serverRpc);
   const clientRpc = new RpcSession<OrbSessionApi>(clientTransport);
   const api = clientRpc.getRemoteMain();
 
@@ -262,7 +263,6 @@ test("OrbRuntime runs migrations, validates RPC, enforces authorize, and deliver
   await presenceWatch.dispose();
   serverSession.dispose();
   api[Symbol.dispose]();
-  serverRpc;
 });
 
 test("OrbRuntime persists view revisions across restarts and invokes aroundCall", async () => {
@@ -306,6 +306,7 @@ test("OrbRuntime persists view revisions across restarts and invokes aroundCall"
     principal: owner,
   });
   const serverRpc = new RpcSession(serverTransport, serverSession.target);
+  assert.ok(serverRpc);
   const clientRpc = new RpcSession<OrbSessionApi>(clientTransport);
   const api = clientRpc.getRemoteMain();
 
@@ -330,7 +331,7 @@ test("OrbRuntime persists view revisions across restarts and invokes aroundCall"
 
   serverSession.dispose();
   api[Symbol.dispose]();
-  serverRpc;
+
   assert.deepEqual(calls, ["rpc:addTask", "rpc:addTask", "capnweb:toggleTask"]);
 });
 
@@ -534,9 +535,8 @@ test("OrbRuntime fans one view read per revision out to every subscribed peer", 
   assert.ok(revisions.every((rev) => rev === revisions[0]));
   assert.equal(viewReads - before, 1);
 
-  for (const { session, api, serverRpc } of peers) {
+  for (const { session, api } of peers) {
     session.dispose();
     api[Symbol.dispose]();
-    serverRpc;
   }
 });

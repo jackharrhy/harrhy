@@ -1,4 +1,4 @@
-export interface DraftUser {
+interface DraftUser {
   readonly id: number;
   readonly name: string;
 }
@@ -131,10 +131,11 @@ export function computeSnakeQueue(
 > {
   if (order.length === 0) return [];
   const round0 = Math.floor(picksMade / order.length);
-  const curRound = round0 % 2 === 0 ? [...order] : [...order].reverse();
+  const curRound = round0 % 2 === 0 ? [...order] : [...order].toReversed();
   const curIdx = curRound.findIndex((x) => x.user_id === currentDraftingUserId);
   const remCur = curIdx >= 0 ? curRound.slice(curIdx) : curRound;
-  const nextRound = (round0 + 1) % 2 === 0 ? [...order] : [...order].reverse();
+  const nextRound =
+    (round0 + 1) % 2 === 0 ? [...order] : [...order].toReversed();
   return [...remCur, ...nextRound].slice(0, limit).map((entry, idx) => ({
     ...entry,
     pickNumber: picksMade + idx + 1,

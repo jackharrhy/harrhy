@@ -440,16 +440,16 @@ const infraCspMiddleware = csp({
 const infraFormDataMiddleware = formData({ suppressErrors: true });
 
 export const checkInfraCsrfOrigin = infraCrossOriginGuard.check;
+const strictCookieCsrfMiddleware = (
+  context: { request: Request },
+  next: () => Promise<Response>,
+) => {
+  const blocked = checkCookieCsrf(context.request);
+  if (blocked) return blocked;
+  return next();
+};
 
 export function createTelemetryRouter(env: TelemetryEnv) {
-  const strictCookieCsrfMiddleware = (
-    context: { request: Request },
-    next: () => Promise<Response>,
-  ) => {
-    const blocked = checkCookieCsrf(context.request);
-    if (blocked) return blocked;
-    return next();
-  };
   const router = createRouter({
     middleware: [
       infraCrossOriginGuard.middleware,
@@ -1005,11 +1005,11 @@ export function createTelemetryRouter(env: TelemetryEnv) {
 
       bucketAction: {
         middleware: [formData()],
-        async handler({ request, url, params, get }) {
+        async handler({ request, url, params, get: getContext }) {
           const check = await requireUiAuth(request);
           if (!check.ok) return check.response;
           const bucketName = decodeURIComponent(params.bucket);
-          const form = get(FormData);
+          const form = getContext(FormData);
           const op = String(form.get("op") ?? "");
           const returnPrefix = String(form.get("return_prefix") ?? "");
           let flash = "Done";

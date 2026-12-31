@@ -43,6 +43,8 @@ function unavailable(status = 503) {
   );
 }
 
+const validPort = (p: number) => Number.isInteger(p) && p > 0 && p <= 65535;
+
 // Only the local Odin room can serve the bundle and issue a grant. Never
 // forward browser credentials or let the caller select an upstream host.
 export function handleComputerRequest(
@@ -57,20 +59,20 @@ export function handleComputerRequest(
     workshop: Number(hub.env.WORLD_LOCAL_PORT),
     loft: Number(hub.env.WORLD_LOFT_PORT),
   };
-  const valid = (p: number) => Number.isInteger(p) && p > 0 && p <= 65535;
+
   const port = ports.workshop;
   const secret = hub.env.WORLD_LOCAL_SECRET;
-  const enabled = valid(port) && secret && secret.length >= 32;
+  const enabled = validPort(port) && secret && secret.length >= 32;
   const origin = "http://127.0.0.1:" + port;
   const root = world ? "index.html" : "displays.html";
   const selected =
-    world && url.searchParams.get("room") === "loft" && valid(ports.loft)
+    world && url.searchParams.get("room") === "loft" && validPort(ports.loft)
       ? "loft"
       : "workshop";
   const membership = (id: Room, did: string, change?: MembershipChange) =>
     getAuthStoreStub(hub.env).worldMembership(id, did, change);
   async function seat(id: Room, code: string, build = "", protocol = "") {
-    if (!secret || !valid(ports[id])) return unavailable();
+    if (!secret || !validPort(ports[id])) return unavailable();
     return fetch("http://127.0.0.1:" + ports[id] + "/internal/seat", {
       method: "POST",
       redirect: "error",
@@ -150,7 +152,7 @@ export function handleComputerRequest(
                     : "Try the instrument displays running on Computer in your browser."}
                 </Text>
                 {session && <Text>Signed in as {session.handle}</Text>}
-                {world && valid(ports.loft) && (
+                {world && validPort(ports.loft) && (
                   <nav aria-label="Rooms">
                     <ButtonLink
                       variant={
@@ -220,7 +222,7 @@ export function handleComputerRequest(
         const data = await request.formData();
         const id = data.get("room"),
           action = data.get("action");
-        if (!isRoom(id) || (id === "loft" && !valid(ports.loft)))
+        if (!isRoom(id) || (id === "loft" && !validPort(ports.loft)))
           return unavailable(400);
         let change: MembershipChange;
         if (action === "invite" || action === "revoke") {
@@ -266,7 +268,11 @@ export function handleComputerRequest(
       },
       play() {
         const id = url.searchParams.get("room");
-        if (world && id !== "workshop" && !(id === "loft" && valid(ports.loft)))
+        if (
+          world &&
+          id !== "workshop" &&
+          !(id === "loft" && validPort(ports.loft))
+        )
           return unavailable(404);
         return resource(root);
       },
@@ -287,7 +293,7 @@ export function handleComputerRequest(
         )
           return unavailable(403);
         const destination = ports[room];
-        if (!valid(destination)) return unavailable();
+        if (!validPort(destination)) return unavailable();
         const build = request.headers.get("x-build");
         const protocol = request.headers.get("x-protocol");
         if (
@@ -347,7 +353,7 @@ export function handleComputerRequest(
             // and bundle reads always use the loopback service above.
             host: hub.env.WORLD_QUIC_HOST || url.hostname,
             port: destination,
-            portals: valid(ports.loft)
+            portals: validPort(ports.loft)
               ? { loft: "loft", workshop: "workshop" }
               : {},
           },

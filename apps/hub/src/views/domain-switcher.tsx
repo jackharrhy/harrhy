@@ -15,10 +15,7 @@ export interface DomainSwitcherProps {
   icon?: RemixNode;
 }
 
-function parseRequestUrl(
-  input: URL | string | undefined,
-  currentId: SiteBrandId,
-): URL | null {
+function parseRequestUrl(input: URL | string | undefined): URL | null {
   if (input instanceof URL) return input;
   if (typeof input === "string" && input.trim()) {
     try {
@@ -27,7 +24,7 @@ function parseRequestUrl(
       return null;
     }
   }
-  currentId;
+
   return null;
 }
 
@@ -40,7 +37,7 @@ export function DomainSwitcher(handle: Handle<DomainSwitcherProps>) {
       homeHref,
       icon,
     } = handle.props;
-    const url = parseRequestUrl(requestUrl, currentId);
+    const url = parseRequestUrl(requestUrl);
     const currentDomain = url
       ? currentDomainLabel(url, currentId)
       : brandDomain(currentId, new URL("https://harrhy.xyz"));

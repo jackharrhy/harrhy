@@ -243,6 +243,24 @@ function redirect(location: string): Response {
     headers: { Location: location },
   });
 }
+function wantsJson(request: Request): boolean {
+  const accept = request.headers.get("accept") ?? "";
+  const ct = request.headers.get("content-type") ?? "";
+  return accept.includes("application/json") || ct.includes("application/json");
+}
+
+function parseManageTab(raw: string | null): SluggersManageTab {
+  switch (raw) {
+    case "season":
+    case "teams":
+    case "matches":
+    case "characters":
+    case "league":
+      return raw;
+    default:
+      return "season";
+  }
+}
 
 export function createSluggersRouter(deps: SluggersRouterDeps) {
   const router = createRouter();
@@ -900,19 +918,6 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
     });
   }
 
-  function parseManageTab(raw: string | null): SluggersManageTab {
-    switch (raw) {
-      case "season":
-      case "teams":
-      case "matches":
-      case "characters":
-      case "league":
-        return raw;
-      default:
-        return "season";
-    }
-  }
-
   async function renderManageView(
     request: Request,
     leagueSlug: string,
@@ -1315,14 +1320,6 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
         subs.delete(send);
       }
     }
-  }
-
-  function wantsJson(request: Request): boolean {
-    const accept = request.headers.get("accept") ?? "";
-    const ct = request.headers.get("content-type") ?? "";
-    return (
-      accept.includes("application/json") || ct.includes("application/json")
-    );
   }
 
   router.map(routes.seasonDraftState, async ({ request, params }) => {

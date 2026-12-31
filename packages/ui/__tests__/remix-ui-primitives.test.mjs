@@ -127,39 +127,38 @@ test("Popover SSR renders anchored trigger and controlled surface in closed and 
   assert.match(openHtml, /data-open/);
   assert.match(openHtml, />Apply<\/button>/);
 });
+function Harness(handle) {
+  let open = false;
+  return () =>
+    h(
+      popoverMod.Popover,
+      {},
+      h(
+        popoverMod.PopoverTrigger,
+        {
+          mix: on("click", () => {
+            open = !open;
+            handle.update();
+          }),
+        },
+        "Toggle",
+      ),
+      h(
+        popoverMod.PopoverContent,
+        {
+          open,
+          onHide() {
+            open = false;
+            handle.update();
+          },
+        },
+        h("span", {}, "Body"),
+      ),
+    );
+}
 
 test("Popover client render toggles open state cleanly via trigger", async (t) => {
   const dom = installRemixTestDom();
-
-  function Harness(handle) {
-    let open = false;
-    return () =>
-      h(
-        popoverMod.Popover,
-        {},
-        h(
-          popoverMod.PopoverTrigger,
-          {
-            mix: on("click", () => {
-              open = !open;
-              handle.update();
-            }),
-          },
-          "Toggle",
-        ),
-        h(
-          popoverMod.PopoverContent,
-          {
-            open,
-            onHide() {
-              open = false;
-              handle.update();
-            },
-          },
-          h("span", {}, "Body"),
-        ),
-      );
-  }
 
   const { $, act, cleanup } = render(h(Harness, {}));
   t.after(() => {

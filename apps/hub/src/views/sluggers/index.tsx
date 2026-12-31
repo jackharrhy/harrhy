@@ -225,12 +225,6 @@ const linkStyles = css({
   "&:hover": { textDecoration: "underline" },
 });
 
-const cardGridStyles = css({
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fill, minmax(19rem, 1fr))",
-  gap: space(1.5),
-});
-
 const teamBannerLogoStyles = css({
   height: "3.25rem",
   width: "auto",
@@ -433,22 +427,6 @@ const playerChipStyles = css({
     borderColor: tokens.accent,
     color: tokens.accent,
   },
-});
-
-const statGridStyles = css({
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fill, minmax(9.5rem, 1fr))",
-  gap: space(1),
-});
-
-const statCellStyles = css({
-  padding: `${space(0.75)} ${space(1)}`,
-  background: tokens.elevated,
-  border: `1px solid ${tokens.border}`,
-  borderRadius: tokens.control.radius,
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.15rem",
 });
 
 function formatStat(val: number | null): string {
@@ -1017,7 +995,7 @@ export function SluggersManagePage(
               /{league.slug} ({viewerRole ?? "none"})
             </Text>
           </Stack>
-          <a href={`${basePath}`} mix={linkStyles}>
+          <a href={basePath} mix={linkStyles}>
             ← Back to league
           </a>
         </div>
@@ -3774,7 +3752,7 @@ export function SluggersTradesPage(
       showManage,
       actorUserId = null,
       isCommissioner = false,
-      myPreMoves = [],
+
       notice,
       error,
     } = handle.props;

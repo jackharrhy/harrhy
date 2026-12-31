@@ -71,13 +71,13 @@ const policy = new aws.ssoadmin.ManagedPolicyAttachment(
     import: `arn:aws:iam::aws:policy/AdministratorAccess,${permissionSetArn},${instanceArn}`,
   },
 );
-const ownerAssignments = (
+(
   [
     ["management", pulumi.output(managementId)],
     ["production", production.id],
     ["sandbox", sandbox.id],
   ] as const
-).map(
+).forEach(
   ([name, accountId]) =>
     new aws.ssoadmin.AccountAssignment(
       `owner-${name}`,
@@ -99,7 +99,6 @@ const ownerAssignments = (
       },
     ),
 );
-ownerAssignments;
 
 // OIDC Identity Provider trusting https://auth.harrhy.xyz — lets Orbs assume
 // short-lived scoped IAM roles via sts:AssumeRoleWithWebIdentity (zero static AWS keys).
@@ -159,7 +158,7 @@ const awsOrbRole = new aws.iam.Role("aws-orb-billing-role", {
   },
 });
 
-const awsOrbPolicy = new aws.iam.RolePolicy("aws-orb-billing-policy", {
+new aws.iam.RolePolicy("aws-orb-billing-policy", {
   role: awsOrbRole.name,
   policy: JSON.stringify({
     Version: "2012-10-17",
@@ -178,10 +177,9 @@ const awsOrbPolicy = new aws.iam.RolePolicy("aws-orb-billing-policy", {
     ],
   }),
 });
-awsOrbPolicy;
 
 // Belt-and-suspenders free native AWS Budget (first 2 budgets are $0/mo).
-const monthlyBudget = new aws.budgets.Budget("monthly-spend-budget", {
+new aws.budgets.Budget("monthly-spend-budget", {
   name: "jack-monthly-spend-alert",
   budgetType: "COST",
   limitAmount: "10",
@@ -204,7 +202,6 @@ const monthlyBudget = new aws.budgets.Budget("monthly-spend-budget", {
     },
   ],
 });
-monthlyBudget;
 
 export const managementAccountId = managementId;
 export const productionAccountId = production.id;

@@ -2,7 +2,6 @@
  * Shared text normalization for Harbour importers.
  */
 
-import { decodeHTML } from "entities";
 import { parseHTML } from "linkedom";
 
 const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "META"]);
@@ -43,10 +42,6 @@ export function normalizeTextForDisplay(text: string): string {
     .replace(/[ \t]{2,}/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-}
-
-export function decodeHtmlEntities(text: string): string {
-  return decodeHTML(text);
 }
 
 function collectNodeText(node: Node, out: string[]): void {

@@ -186,7 +186,7 @@ function updateMediaButtons(textareaId: string): void {
   show(".media-btn-audio", isAud);
 }
 
-export function resolveMediaFormat(textareaId: string): string {
+function resolveMediaFormat(textareaId: string): string {
   const ta = document.getElementById(textareaId);
   const form = ta?.closest("form");
   const formSelect = form?.querySelector(

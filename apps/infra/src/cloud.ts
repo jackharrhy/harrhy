@@ -456,7 +456,7 @@ export function canonicalizeIpv6(raw: string): string {
   return `${head}::${tail}`;
 }
 
-export function normalizeDnsValue(type: string, raw: string): string {
+function normalizeDnsValue(type: string, raw: string): string {
   const trimmed = raw.trim();
   if (type === "TXT") {
     return trimmed.replace(/^"+|"+$/g, "").replace(/"\s+"/g, "");
@@ -539,7 +539,7 @@ async function runWithConcurrency<T, R>(
   worker: (item: T) => Promise<R>,
 ): Promise<R[]> {
   if (items.length === 0) return [];
-  const results = new Array<R>(items.length);
+  const results = Array.from<R>({ length: items.length });
   let nextIdx = 0;
   const workers = Array.from(
     { length: Math.min(limit, items.length) },

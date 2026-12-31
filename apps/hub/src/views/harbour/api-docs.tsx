@@ -816,7 +816,7 @@ const notifyDialogStyles = css({
 });
 
 export function HarbourApiPage(
-  handle: Handle<{
+  _handle: Handle<{
     mcpTools?: ReadonlyArray<{
       name: string;
       description: string;
@@ -825,7 +825,6 @@ export function HarbourApiPage(
   }>,
 ) {
   return () => {
-    handle.props.mcpTools;
     const mcpConfigJson = JSON.stringify(
       {
         mcpServers: {

@@ -21,9 +21,9 @@ bindTool(
   tool,
   ({ value }) => {
     const length: number = value;
-    // @ts-expect-error Handler input is the schema output, not the wire string.
-    const raw: string = value;
-    raw;
+    // @ts-expect-error Transformed values are numbers and cannot use string methods.
+    value.toUpperCase();
+
     return { content: [], structuredContent: { length } };
   },
   validation,

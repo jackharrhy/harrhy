@@ -131,7 +131,7 @@ export interface GetArtbinFolderInput {
   readonly offset?: number;
 }
 
-export type ArtbinFileSort =
+type ArtbinFileSort =
   | "recent"
   | "oldest"
   | "name"
@@ -143,14 +143,9 @@ export type ArtbinFileSort =
   | "width_desc"
   | "relevance";
 
-export type ArtbinAspectFilter = "square" | "landscape" | "portrait";
+type ArtbinAspectFilter = "square" | "landscape" | "portrait";
 
-export type ArtbinFacetKey =
-  | "kind"
-  | "ext"
-  | "resolution"
-  | "source"
-  | "folder";
+type ArtbinFacetKey = "kind" | "ext" | "resolution" | "source" | "folder";
 
 export interface ArtbinFileFilterInput {
   readonly folder?: string;
@@ -201,7 +196,7 @@ export interface ArtbinFileFacetsInput extends ArtbinFileFilterInput {
   readonly groupBy?: readonly ArtbinFacetKey[];
 }
 
-export interface ArtbinFacetBucket {
+interface ArtbinFacetBucket {
   readonly value: string;
   readonly count: number;
   readonly totalBytes: number;
@@ -1140,7 +1135,7 @@ function normalizeExtInput(raw: string): string {
 }
 
 function incrementLastCodePoint(str: string): string | null {
-  const cps = [...str];
+  const cps = Array.from(str);
   if (cps.length === 0) return null;
   const last = cps[cps.length - 1]!.codePointAt(0)!;
   if (last >= 0x10ffff) return null;
@@ -1973,7 +1968,7 @@ export async function createArtbinStore(
       const ftsTerms: string[] = [];
       const shortTerms: string[] = [];
       for (const t of terms) {
-        if ([...t].length >= 3) ftsTerms.push(t);
+        if (Array.from(t).length >= 3) ftsTerms.push(t);
         else shortTerms.push(t.toLowerCase());
       }
       if (ftsTerms.length > 0) {
@@ -2164,8 +2159,8 @@ export async function createArtbinStore(
           .all();
         facets.kind = rows.map((r) => ({
           value: r.value || "(none)",
-          count: Number(r.count),
-          totalBytes: Number(r.totalBytes),
+          count: r.count,
+          totalBytes: r.totalBytes,
         }));
         totalFiles = facets.kind.reduce((acc, r) => acc + r.count, 0);
         totalBytes = facets.kind.reduce((acc, r) => acc + r.totalBytes, 0);
@@ -2185,8 +2180,8 @@ export async function createArtbinStore(
           .all();
         facets.ext = rows.map((r) => ({
           value: r.value,
-          count: Number(r.count),
-          totalBytes: Number(r.totalBytes),
+          count: r.count,
+          totalBytes: r.totalBytes,
         }));
       } else if (key === "resolution") {
         const resExpr = sql<string>`CASE WHEN ${artbinFiles.width} IS NOT NULL AND ${artbinFiles.height} IS NOT NULL THEN (CAST(${artbinFiles.width} AS TEXT) || 'x' || CAST(${artbinFiles.height} AS TEXT)) ELSE '(none)' END`;
@@ -2204,8 +2199,8 @@ export async function createArtbinStore(
           .all();
         facets.resolution = rows.map((r) => ({
           value: r.value,
-          count: Number(r.count),
-          totalBytes: Number(r.totalBytes),
+          count: r.count,
+          totalBytes: r.totalBytes,
         }));
       } else if (key === "source") {
         const srcExpr = sql<string>`coalesce(${artbinFiles.source}, '(none)')`;
@@ -2223,8 +2218,8 @@ export async function createArtbinStore(
           .all();
         facets.source = rows.map((r) => ({
           value: r.value,
-          count: Number(r.count),
-          totalBytes: Number(r.totalBytes),
+          count: r.count,
+          totalBytes: r.totalBytes,
         }));
       } else if (key === "folder") {
         const rows = db
@@ -2242,8 +2237,8 @@ export async function createArtbinStore(
         const byId = filter.folderById ?? buildFolderTreeState().byId;
         facets.folder = rows.map((r) => ({
           value: byId.get(r.folderId)?.slug ?? r.folderId,
-          count: Number(r.count),
-          totalBytes: Number(r.totalBytes),
+          count: r.count,
+          totalBytes: r.totalBytes,
         }));
       }
     }
@@ -2257,8 +2252,8 @@ export async function createArtbinStore(
         .from(artbinFiles)
         .where(whereClause)
         .get();
-      totalFiles = Number(agg?.totalFiles ?? 0);
-      totalBytes = Number(agg?.totalBytes ?? 0);
+      totalFiles = agg?.totalFiles ?? 0;
+      totalBytes = agg?.totalBytes ?? 0;
     }
 
     return { totalFiles, totalBytes, facets };

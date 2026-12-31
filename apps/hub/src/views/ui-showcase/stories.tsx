@@ -1,9 +1,5 @@
 import { AnalyticsBody } from "@harrhy/ui/analytics";
-import {
-  BaseballField,
-  BaseballScoreboard,
-  type FieldPlayer,
-} from "@harrhy/ui/baseball";
+import { BaseballScoreboard, type FieldPlayer } from "@harrhy/ui/baseball";
 import { brandTileSvg } from "@harrhy/ui/brand-tile";
 import { CodeBlock, type CodeToken } from "@harrhy/ui/code";
 import { highlightCode } from "@harrhy/ui/highlight";
@@ -2151,7 +2147,7 @@ const iframeOpenLinkStyles = css({
   },
 });
 
-export function IframePreviewFrame(
+function IframePreviewFrame(
   handle: Handle<{
     title: string;
     src: string;

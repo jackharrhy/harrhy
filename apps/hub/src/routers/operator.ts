@@ -42,16 +42,3 @@ export async function resolveOperatorFromBearer(
   }
   return { status: "ok", session };
 }
-
-/**
- * True when the request carries the operator's session token as a bearer (the
- * CLI, or infra acting for a signed-in operator). Bearer-only, so a browser
- * cookie can't be used cross-site.
- */
-export async function operatorFromBearer(
-  request: Request,
-  hub: HubContext,
-): Promise<boolean> {
-  const resolved = await resolveOperatorFromBearer(request, hub);
-  return resolved.status === "ok";
-}

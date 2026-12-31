@@ -122,6 +122,15 @@ function attrToDatasetKey(attrName) {
 function datasetKeyToAttr(prop) {
   return `data-${prop.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`)}`;
 }
+const pathOf = (node) => {
+  const path = [];
+  let cur = node;
+  while (cur) {
+    path.push(cur);
+    cur = cur.parentNode;
+  }
+  return path.toReversed();
+};
 
 export function installRemixTestDom({ initialMobile = false } = {}) {
   let isMobile = initialMobile;
@@ -382,15 +391,7 @@ export function installRemixTestDom({ initialMobile = false } = {}) {
 
     compareDocumentPosition(other) {
       if (this === other) return 0;
-      const pathOf = (node) => {
-        const path = [];
-        let cur = node;
-        while (cur) {
-          path.push(cur);
-          cur = cur.parentNode;
-        }
-        return path.reverse();
-      };
+
       const a = pathOf(this);
       const b = pathOf(other);
       if (a[0] !== b[0]) return 1;

@@ -219,31 +219,3 @@ export function buildComponentPrompt(
 
   return lines.join("\n");
 }
-
-export function buildEntryPrompt(
-  entry: UiCatalogEntry,
-  origin: string,
-): string {
-  const cleanOrigin = origin.replace(/\/+$/, "");
-  const lines = [
-    `Use \`${entry.importPath}\` (${entry.title}) from \`@harrhy/ui\` in a Remix 3 (\`remix/component\`) app.`,
-    "",
-    `Summary: ${entry.summary}`,
-    `Import: \`${buildImportSnippet(entry)}\``,
-    entry.exports.length > 0 ? `Exports: ${entry.exports.join(", ")}` : null,
-    `Source: ${entry.githubUrl}`,
-    `Docs: ${cleanOrigin}/llms.txt`,
-    "",
-    "Style with `mix={css({...})}`, `tokens` (`@harrhy/ui/theme`), and `space()` (`@harrhy/ui/spacing`).",
-  ].filter((line): line is string => line !== null);
-
-  if (entry.propTypes.length > 0) {
-    lines.push("", "Prop types:", "```ts");
-    for (const pt of entry.propTypes) {
-      lines.push(pt.declaration, "");
-    }
-    lines.push("```");
-  }
-
-  return lines.join("\n").trimEnd();
-}

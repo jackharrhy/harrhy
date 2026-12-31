@@ -8,7 +8,7 @@ import { ContentType } from "remix/headers/content-type";
 import { Vary } from "remix/headers/vary";
 import { cop, type CopOptions } from "remix/middleware/cop";
 import { cors, type CorsOptions } from "remix/middleware/cors";
-import type { Middleware, RequestContext } from "remix/router";
+import { type Middleware, RequestContext } from "remix/router";
 
 export const DEFAULT_CORS_METHODS = ["GET", "POST", "OPTIONS"] as const;
 export const DEFAULT_CORS_ALLOWED_HEADERS = [
@@ -142,18 +142,18 @@ export function createCrossOriginGuard(
     }
     const copRequest =
       isWebSocket && SAFE_METHODS.has(method)
-        ? ({ method: "POST" } as Request)
+        ? new Request(url, { method: "POST", headers })
         : request;
 
     lastDenied = null;
     let allowed = false;
-    void copMiddleware(
-      { request: copRequest, headers, url } as RequestContext<any, any>,
-      async () => {
-        allowed = true;
-        return COP_OK;
-      },
-    );
+    const context = new RequestContext(copRequest);
+    context.headers = headers;
+    context.url = url;
+    void copMiddleware(context, async () => {
+      allowed = true;
+      return COP_OK;
+    });
     if (allowed) return null;
     const denied = lastDenied;
     lastDenied = null;

@@ -1,4 +1,5 @@
 import { tokens } from "../src/theme.ts";
 
 // @ts-expect-error Misspelled token names are not valid references.
-tokens.control.boder;
+if (tokens.control.boder !== undefined)
+  throw new Error("Unexpected theme token");

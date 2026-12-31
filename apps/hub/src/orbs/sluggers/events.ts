@@ -2,7 +2,7 @@ import { z, type OrbDatabase } from "@harrhy/orbit";
 import { sql } from "drizzle-orm";
 import { sluggersEvents, type sluggersSchema } from "../sluggers-schema.gen.ts";
 
-export const SLUGGERS_EVENT_TYPES = [
+const SLUGGERS_EVENT_TYPES = [
   "season_state_change",
   "draft",
   "match_state_change",
@@ -14,45 +14,45 @@ export const SLUGGERS_EVENT_TYPES = [
 
 export type SluggersEventType = (typeof SLUGGERS_EVENT_TYPES)[number];
 
-export const sluggersSeasonStateChangePayloadSchema = z.object({
+const sluggersSeasonStateChangePayloadSchema = z.object({
   from_state: z.string().nullable(),
   to_state: z.string(),
 });
 
-export const sluggersDraftPayloadSchema = z.object({
+const sluggersDraftPayloadSchema = z.object({
   player_id: z.number().int(),
   team_id: z.number().int(),
   pick_number: z.number().int(),
 });
 
-export const sluggersMatchStateChangePayloadSchema = z.object({
+const sluggersMatchStateChangePayloadSchema = z.object({
   match_id: z.number().int().nullable(),
   from_state: z.string().nullable(),
   to_state: z.string(),
 });
 
-export const sluggersTradePayloadSchema = z.object({
+const sluggersTradePayloadSchema = z.object({
   trade_id: z.number().int(),
   action: z.enum(["proposed", "accepted", "denied", "cancelled", "rejected"]),
 });
 
-export const sluggersTradePreferencesPayloadSchema = z.object({
+const sluggersTradePreferencesPayloadSchema = z.object({
   team_id: z.number().int().nullable().optional(),
   looking_for: z.string().nullable().optional(),
   willing_to_trade: z.string().nullable().optional(),
 });
 
-export const sluggersLineupUpdatePayloadSchema = z.object({
+const sluggersLineupUpdatePayloadSchema = z.object({
   team_id: z.number().int(),
 });
 
-export const sluggersRosterEditPayloadSchema = z.object({
+const sluggersRosterEditPayloadSchema = z.object({
   player_id: z.number().int(),
   team_id: z.number().int().nullable(),
   summary: z.string().optional(),
 });
 
-export const sluggersEventSchema = z.discriminatedUnion("event_type", [
+const sluggersEventSchema = z.discriminatedUnion("event_type", [
   z.object({
     event_type: z.literal("season_state_change"),
     payload: sluggersSeasonStateChangePayloadSchema,
@@ -124,9 +124,7 @@ export function parseSluggersEventRow(
   };
 }
 
-export function nextSluggersEventId(
-  db: OrbDatabase<typeof sluggersSchema>,
-): number {
+function nextSluggersEventId(db: OrbDatabase<typeof sluggersSchema>): number {
   const row = db
     .select({ maxId: sql<number>`coalesce(max(${sluggersEvents.id}), 0)` })
     .from(sluggersEvents)

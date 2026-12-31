@@ -1,7 +1,5 @@
 import {
-  copyBucketObject,
   deleteBucketObjects,
-  headBucketObject,
   listBucketObjects,
   moveBucketObject,
   scanBucketObjects,
@@ -272,29 +270,6 @@ export async function scanBucket(
   return withHubRpc(request, env, (rpc) => rpc.bucketScan(bucketRef, options));
 }
 
-export async function headBucket(
-  request: Request,
-  env: TelemetryEnv,
-  bucketRef: string,
-  key: string,
-): Promise<InspectResult<BucketObjectInfo | null>> {
-  if (isInfraTelemetryBucket(bucketRef)) {
-    try {
-      const data = await headBucketObject(
-        env.TELEMETRY_BUCKET as unknown as BucketLike,
-        key,
-      );
-      return { ok: true, data };
-    } catch (error) {
-      return {
-        ok: false,
-        error: error instanceof Error ? error.message : String(error),
-      };
-    }
-  }
-  return withHubRpc(request, env, (rpc) => rpc.bucketHead(bucketRef, key));
-}
-
 export async function moveBucket(
   request: Request,
   env: TelemetryEnv,
@@ -317,30 +292,6 @@ export async function moveBucket(
     }
   }
   return withHubRpc(request, env, (rpc) => rpc.bucketMove(bucketRef, options));
-}
-
-export async function copyBucket(
-  request: Request,
-  env: TelemetryEnv,
-  bucketRef: string,
-  options: { from: string; to: string; overwrite?: boolean },
-): Promise<InspectResult<BucketCopyResult>> {
-  if (isInfraTelemetryBucket(bucketRef)) {
-    try {
-      const data = await copyBucketObject(
-        env.TELEMETRY_BUCKET as unknown as BucketLike,
-        "harrhy-telemetry",
-        options,
-      );
-      return { ok: true, data };
-    } catch (error) {
-      return {
-        ok: false,
-        error: error instanceof Error ? error.message : String(error),
-      };
-    }
-  }
-  return withHubRpc(request, env, (rpc) => rpc.bucketCopy(bucketRef, options));
 }
 
 export async function deleteBucket(

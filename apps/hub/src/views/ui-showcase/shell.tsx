@@ -124,7 +124,7 @@ export function ShowcaseDocument(
   };
 }
 
-export function buildShowcaseNav(
+function buildShowcaseNav(
   activeId: string,
   themeId: ShowcaseThemeId,
   density: ShowcaseDensity = "compact",
@@ -190,7 +190,7 @@ export function buildShowcaseNav(
   ];
 }
 
-export function ShowcaseWorkbenchBar(
+function ShowcaseWorkbenchBar(
   handle: Handle<{
     basePath: string;
     themeId: ShowcaseThemeId;

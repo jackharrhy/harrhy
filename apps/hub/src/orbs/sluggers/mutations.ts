@@ -49,7 +49,7 @@ import { appendSluggersEvent, parseSluggersEventRow } from "./events.ts";
 
 export const SLUGGERS_SYSTEM_ID = "sluggers";
 
-export const FIELDING_POSITIONS = [
+const FIELDING_POSITIONS = [
   "P",
   "C",
   "1B",
@@ -60,8 +60,6 @@ export const FIELDING_POSITIONS = [
   "CF",
   "RF",
 ] as const;
-
-export type FieldingPosition = (typeof FIELDING_POSITIONS)[number];
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -404,24 +402,22 @@ export interface SluggersMutationContext {
   readonly operatorDid: string | null;
   readonly clock: () => number;
 }
+function actorDidOf(principal: OrbInvokePrincipal | null): string | null {
+  return principal?.did?.trim() || null;
+}
+function requireAuthenticated(principal: OrbInvokePrincipal | null): string {
+  const did = actorDidOf(principal);
+  if (!did) {
+    throw new OrbAuthError("Authentication required");
+  }
+  return did;
+}
 
 export function createSluggersMutations(mctx: SluggersMutationContext) {
   const { db, rebac, getLeagueSlug, operatorDid, clock } = mctx;
 
-  function actorDidOf(principal: OrbInvokePrincipal | null): string | null {
-    return principal?.did?.trim() || null;
-  }
-
   function isOperator(actorDid: string | null): boolean {
     return Boolean(operatorDid && actorDid && actorDid === operatorDid);
-  }
-
-  function requireAuthenticated(principal: OrbInvokePrincipal | null): string {
-    const did = actorDidOf(principal);
-    if (!did) {
-      throw new OrbAuthError("Authentication required");
-    }
-    return did;
   }
 
   function requireOperator(principal: OrbInvokePrincipal | null): string {

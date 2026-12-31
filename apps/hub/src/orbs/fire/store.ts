@@ -88,11 +88,7 @@ export interface FireStatus {
 
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-export function isFireLayer(v: unknown): v is FireLayer {
-  return FIRE_LAYERS.includes(v as FireLayer);
-}
-
-export function isFireMode(v: unknown): v is FireMode {
+function isFireMode(v: unknown): v is FireMode {
   return FIRE_MODES.includes(v as FireMode);
 }
 

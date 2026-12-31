@@ -127,13 +127,12 @@ const apiStage = new aws.apigatewayv2.Stage(
   { dependsOn: [apiRoute] },
 );
 
-const apiPermission = new aws.lambda.Permission("hello-world-api-permission", {
+new aws.lambda.Permission("hello-world-api-permission", {
   action: "lambda:InvokeFunction",
   function: helloFn.name,
   principal: "apigateway.amazonaws.com",
   sourceArn: pulumi.interpolate`${httpApi.executionArn}/*/*`,
 });
-apiPermission;
 
 const customDomain = new aws.apigatewayv2.DomainName("aws-harrhy-xyz-domain", {
   domainName: DOMAIN,
@@ -145,12 +144,11 @@ const customDomain = new aws.apigatewayv2.DomainName("aws-harrhy-xyz-domain", {
   tags: commonTags,
 });
 
-const apiMapping = new aws.apigatewayv2.ApiMapping("aws-harrhy-xyz-mapping", {
+new aws.apigatewayv2.ApiMapping("aws-harrhy-xyz-mapping", {
   apiId: httpApi.id,
   domainName: customDomain.id,
   stage: apiStage.id,
 });
-apiMapping;
 
 export const productionAccountId = expectedAccountId;
 export const acmValidationRecord = cert.domainValidationOptions[0];

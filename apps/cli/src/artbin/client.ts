@@ -32,7 +32,7 @@ export interface ArtbinFolder {
   totalFileCount: number;
 }
 
-export interface ArtbinTag {
+interface ArtbinTag {
   id: string;
   name: string;
   slug: string;
@@ -63,7 +63,7 @@ export interface ArtbinFileListResponse {
   hasMore: boolean;
 }
 
-export interface ArtbinFacetBucket {
+interface ArtbinFacetBucket {
   value: string;
   count: number;
   totalBytes: number;
@@ -114,10 +114,10 @@ export interface ArtbinHttpClientOptions {
   fetchImpl?: typeof fetch;
 }
 
-function getArtbinUrl(cfg?: HarrhyAuthConfig): string {
+function getArtbinUrl(): string {
   const fromEnv = process.env.HARRHY_ARTBIN_URL?.trim();
   if (fromEnv) return fromEnv.replace(/\/+$/, "");
-  cfg;
+
   return DEFAULT_ARTBIN_URL;
 }
 
@@ -177,10 +177,7 @@ export class ArtbinHttpClient {
   constructor(options: ArtbinHttpClientOptions = {}) {
     const cfg = options.cfg ?? loadConfig();
     this.authUrl = (options.authUrl ?? getAuthUrl(cfg)).replace(/\/+$/, "");
-    this.artbinUrl = (options.artbinUrl ?? getArtbinUrl(cfg)).replace(
-      /\/+$/,
-      "",
-    );
+    this.artbinUrl = (options.artbinUrl ?? getArtbinUrl()).replace(/\/+$/, "");
     this.token = options.token ?? getSessionToken(cfg);
     this.fetchImpl = options.fetchImpl ?? fetch;
   }

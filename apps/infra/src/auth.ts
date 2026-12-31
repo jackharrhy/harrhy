@@ -32,7 +32,7 @@ function bearer(request: Request): string | null {
   return header.slice("Bearer ".length).trim() || null;
 }
 
-export function isDevUnauth(request: Request, env: TelemetryEnv): boolean {
+function isDevUnauth(request: Request, env: TelemetryEnv): boolean {
   if (env.INFRA_DEV_ALLOW_UNAUTH !== "1") return false;
   if (env.NODE_ENV?.trim().toLowerCase() === "production") return false;
   const host = resolvePublicRequestUrl(request).hostname;

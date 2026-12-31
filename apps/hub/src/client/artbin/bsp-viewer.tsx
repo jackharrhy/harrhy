@@ -1,5 +1,5 @@
 import type { WorldSource } from "@harrhy/worldview-renderer";
-import type { MapsViewElement } from "@harrhy/worldview-renderer/element";
+
 import { clientEntry, css, ref, type Handle } from "remix/component";
 import type {
   BspViewerProps,
@@ -72,12 +72,14 @@ async function mountMapsView(
 ): Promise<void> {
   if (import.meta.env.SSR) return;
   const initStart = performance.now();
-  const { defineMapsViewElement } =
+  const { defineMapsViewElement, MapsViewElement } =
     await import("@harrhy/worldview-renderer/element");
   if (signal.aborted) return;
 
   defineMapsViewElement();
-  const mapsView = document.createElement("tea-map-view") as MapsViewElement;
+  const mapsView = document.createElement("tea-map-view");
+  if (!(mapsView instanceof MapsViewElement))
+    throw new Error("Map view failed to register");
   mapsView.style.height = `${height}px`;
   mapsView.style.width = "100%";
   mapsView.setAttribute(

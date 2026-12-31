@@ -171,7 +171,7 @@ export function validateBucketKey(
       `Object key exceeds ${MAX_KEY_BYTES} bytes`,
     );
   }
-  if (/[\x00-\x1f\x7f]/.test(rawKey)) {
+  if (/[^\x20-\x7e\x80-\uFFFF]/.test(rawKey)) {
     throw new BucketAccessError(
       400,
       "Object key must not contain control characters or NUL bytes",
@@ -321,7 +321,7 @@ export async function listBucketObjects(
   },
 ): Promise<BucketListResult> {
   const prefix = options?.prefix ?? "";
-  if (prefix.length > MAX_KEY_BYTES || /[\x00-\x1f\x7f]/.test(prefix)) {
+  if (prefix.length > MAX_KEY_BYTES || /[^\x20-\x7e\x80-\uFFFF]/.test(prefix)) {
     throw new BucketAccessError(400, "Invalid prefix");
   }
   const delimiter = options?.delimiter || undefined;
@@ -363,7 +363,7 @@ export async function scanBucketObjects(
 ): Promise<BucketScanResult> {
   const re = compileSafeScanRegex(options.match);
   const prefix = options.prefix ?? "";
-  if (prefix.length > MAX_KEY_BYTES || /[\x00-\x1f\x7f]/.test(prefix)) {
+  if (prefix.length > MAX_KEY_BYTES || /[^\x20-\x7e\x80-\uFFFF]/.test(prefix)) {
     throw new BucketAccessError(400, "Invalid prefix");
   }
   const maxMatches = Math.max(

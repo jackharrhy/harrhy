@@ -453,7 +453,7 @@ try {
       observer.exitCode === null &&
       Date.now() < deadline
     ) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await new Promise((done) => setTimeout(done, 50));
     }
     assert(receipt.includes(line), receipt);
   }

@@ -2437,7 +2437,7 @@ test("5. Orbit Code Mode (evalOrbsScript) & Cross-Orb Non-Transitivity: read-onl
   assert.equal(rpcBlocked.error?.kind, "WriteBlocked");
 
   const operatorSession = makeSession(OPERATOR_DID, "jack.harrhy.xyz");
-  const attackerSession = makeSession(ANDREW_OWNER_DID, "andrew.harrhy.xyz");
+
   const operatorCookie = await hostCookieFor(operatorSession);
 
   // ── 5D. Remaining Non-Harbour Hub Orbs (FireOrb, FourmOrb, Feed Pollers) ─

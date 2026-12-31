@@ -136,14 +136,14 @@ export function Dialog(handle: Handle<DialogProps>) {
 // The browser retargets a modal's backdrop events to the dialog. Padding
 // and descendants (including top-layer descendants) are still inside.
 function installBackdropFallback(
-  dialog: HTMLDialogElement,
+  element: HTMLDialogElement,
   signal: AbortSignal,
 ) {
   let pointer: number | undefined;
   function onBackdrop(event: PointerEvent) {
-    if (event.target !== dialog || dialog.getAttribute("closedby") !== "any")
+    if (event.target !== element || element.getAttribute("closedby") !== "any")
       return false;
-    const { left, right, top, bottom } = dialog.getBoundingClientRect();
+    const { left, right, top, bottom } = element.getBoundingClientRect();
     return (
       event.clientX < left ||
       event.clientX >= right ||
@@ -151,7 +151,7 @@ function installBackdropFallback(
       event.clientY >= bottom
     );
   }
-  dialog.addEventListener(
+  element.addEventListener(
     "pointerdown",
     (event) => {
       pointer =
@@ -161,20 +161,20 @@ function installBackdropFallback(
     },
     { signal },
   );
-  dialog.addEventListener(
+  element.addEventListener(
     "pointercancel",
     () => {
       pointer = undefined;
     },
     { signal },
   );
-  dialog.addEventListener(
+  element.addEventListener(
     "pointerup",
     (event) => {
       const dismiss = pointer === event.pointerId && onBackdrop(event);
       pointer = undefined;
       if (dismiss)
-        dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+        element.dispatchEvent(new Event("cancel", { cancelable: true }));
     },
     { signal },
   );

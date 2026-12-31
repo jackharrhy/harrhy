@@ -21,7 +21,7 @@ const missingError: ButtonProps = { action, pendingLabel: "Saving…" };
 const orphanPending: ButtonProps = { pendingLabel: "Saving…", onError };
 // @ts-expect-error The pending label is required with an action.
 const missingLabel: ButtonProps = { action, onError };
-[
+Object.freeze([
   nativeSubmit,
   nativeReset,
   asyncButton,
@@ -29,4 +29,4 @@ const missingLabel: ButtonProps = { action, onError };
   missingError,
   orphanPending,
   missingLabel,
-];
+]);

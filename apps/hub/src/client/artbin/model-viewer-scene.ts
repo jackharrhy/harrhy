@@ -40,7 +40,7 @@ export class ModelScene {
   onLoadError?: (error: string) => void;
 
   constructor(
-    private canvas: HTMLCanvasElement,
+    canvas: HTMLCanvasElement,
     private height: number,
   ) {
     const initStart = performance.now();

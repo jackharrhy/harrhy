@@ -213,7 +213,7 @@ function extractExportedSymbols(source: string): string[] {
       }
     }
   }
-  return [...symbols].sort();
+  return [...symbols].toSorted();
 }
 
 function extractPropSnippets(source: string): Array<{

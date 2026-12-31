@@ -1,5 +1,5 @@
-import { eq, getTableColumns, getTableName, isTable } from "drizzle-orm";
-import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
+import { eq, getTableColumns, getTableName, is } from "drizzle-orm";
+import { type SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { SqlWriteInfo } from "./do-sqlite.ts";
 import type {
   OrbContext,
@@ -450,8 +450,8 @@ function findDrizzleTable(
   sqlTableName: string,
 ): SQLiteTable | null {
   for (const value of Object.values(schema)) {
-    if (isTable(value) && getTableName(value) === sqlTableName) {
-      return value as SQLiteTable;
+    if (is(value, SQLiteTable) && getTableName(value) === sqlTableName) {
+      return value;
     }
   }
   return null;

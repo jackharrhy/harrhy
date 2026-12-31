@@ -145,7 +145,7 @@ export function parseByteSize(raw: string): number {
   return Math.round(value * mult);
 }
 
-export function formatBytes(bytes: number): string {
+function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "0 B";
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -390,7 +390,7 @@ export async function runArtbinFind(
   let hasMore = false;
   const maxAll = 5000;
 
-  do {
+  for (;;) {
     const res = await client.listFiles({ ...basePayload, offset });
     allFiles.push(...res.files);
     total = res.total;
@@ -404,7 +404,7 @@ export async function runArtbinFind(
     ) {
       break;
     }
-  } while (true);
+  }
 
   if (downloadDir) {
     const count = await downloadMatchingFiles(

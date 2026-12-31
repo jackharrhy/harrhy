@@ -137,7 +137,7 @@ export const COMPONENT_GROUPS: readonly ComponentGroupMeta[] = [
   },
 ] as const;
 
-export type ShowcaseComponentSectionId =
+type ShowcaseComponentSectionId =
   | "actions"
   | "forms"
   | "overlays"
@@ -773,17 +773,6 @@ export const LEGACY_PRIMITIVE_TO_COMPONENT: Readonly<
   tables: "table",
   analytics: "analytics",
   code: "code-block",
-};
-
-export const LEGACY_PRIMITIVE_TO_GROUP: Readonly<
-  Record<PrimitiveStoryId, ComponentGroupId>
-> = {
-  buttons: "actions",
-  forms: "forms",
-  feedback: "feedback",
-  tables: "layout",
-  analytics: "data",
-  code: "data",
 };
 
 export type HarbourProtoRole =

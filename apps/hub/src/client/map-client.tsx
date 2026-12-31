@@ -993,7 +993,9 @@ function CivicMapApp(handle: Handle<{ config: MapConfig }>) {
     }
 
     if (existing) {
-      (existing as maplibregl.GeoJSONSource).setData(data);
+      if (!(existing instanceof maplibregl.GeoJSONSource))
+        throw new Error("Expected a GeoJSON source");
+      existing.setData(data);
     } else {
       map.addSource(sourceId, { type: "geojson", data });
 

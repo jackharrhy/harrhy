@@ -228,7 +228,7 @@ test("auto-regression reopens resolved issues after REGRESSION_GRACE_MS while ig
 });
 
 test("commitSha validation, note length cap, server-stamped authorDid, and idempotent backfillIssues", async () => {
-  const { store, runtime } = createTestStore();
+  const { store } = createTestStore();
   const baseTs = 1_760_100_000_000;
 
   await store.ingestEvents([
@@ -403,7 +403,6 @@ test("commitSha validation, note length cap, server-stamped authorDid, and idemp
   assert.equal(wildcardMatches.length, 0);
   const literalMatch = await store.queryEvents({ q: "hub.auth.callback" });
   assert.equal(literalMatch.length, 2);
-  runtime;
 });
 
 test("degraded client errors stay quiet until 1h surge threshold promotes them to an open issue", async () => {

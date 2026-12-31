@@ -303,7 +303,7 @@ const BUCKET_ALIASES: Record<string, readonly string[]> = {
   "luke-media": ["harrhy-media-luke"],
 };
 
-export function listHubBuckets(env: HubEnv): BucketDescriptor[] {
+function listHubBuckets(env: HubEnv): BucketDescriptor[] {
   const envMap = env as unknown as Record<string, unknown>;
   const out: BucketDescriptor[] = HUB_BUCKETS.map((spec) => ({
     bucketName: spec.bucketName,
@@ -690,7 +690,7 @@ export class HubOrbsRpcTarget extends RpcTarget {
       ...options,
       maxOrbCalls: options?.maxOrbCalls ?? DEFAULT_RPC_EVAL_MAX_ORB_CALLS,
       extraGlobals: {
-        ...(options?.extraGlobals ?? {}),
+        ...options?.extraGlobals,
         buckets: bucketsGlobal,
       },
     };

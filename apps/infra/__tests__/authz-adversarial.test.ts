@@ -494,12 +494,12 @@ test("2. /v1/logs & /v1/host reject missing/wrong Bearer tokens (including opera
     );
   }
 
-  const { openInfraRpc } = await import("../src/rpc.ts");
+  const { openInfraRpc: connectInfra } = await import("../src/rpc.ts");
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
     router.fetch(new Request(input, init))) as typeof fetch;
   try {
-    const machineRpc = openInfraRpc(
+    const machineRpc = connectInfra(
       new Request("https://infra.harrhy.xyz/rpc", {
         headers: { Authorization: `Bearer ${INGEST_TOKEN}` },
       }),
@@ -509,7 +509,7 @@ test("2. /v1/logs & /v1/host reject missing/wrong Bearer tokens (including opera
         await machineRpc.setSourcePolicy({ service: "hub", gear: "shed" }),
       /operator access required/i,
     );
-    const machineRpc2 = openInfraRpc(
+    const machineRpc2 = connectInfra(
       new Request("https://infra.harrhy.xyz/rpc", {
         headers: { Authorization: `Bearer ${INGEST_TOKEN}` },
       }),
@@ -519,7 +519,7 @@ test("2. /v1/logs & /v1/host reject missing/wrong Bearer tokens (including opera
       /operator access required/i,
     );
     // Machine token CAN read site analytics via /rpc
-    const machineRpc3 = openInfraRpc(
+    const machineRpc3 = connectInfra(
       new Request("https://infra.harrhy.xyz/rpc", {
         headers: { Authorization: `Bearer ${INGEST_TOKEN}` },
       }),
@@ -563,7 +563,7 @@ test("2. /v1/logs & /v1/host reject missing/wrong Bearer tokens (including opera
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
     router.fetch(new Request(input, init))) as typeof fetch;
   try {
-    const opRpc = openInfraRpc(
+    const opRpc = connectInfra(
       new Request("https://infra.harrhy.xyz/rpc", {
         headers: { Authorization: `Bearer ${operatorToken}` },
       }),
@@ -672,12 +672,12 @@ test("3. /api/archives/object rejects path traversal and non-logs prefix escapes
 test("4. Error-issue RPC methods deny TELEMETRY_TOKEN (machine), non-operator sessions, and anonymous callers", async () => {
   const { router } = createInfraAdversarialHarness();
   const nonOperatorToken = await mintToken(NON_OPERATOR_DID);
-  const { openInfraRpc } = await import("../src/rpc.ts");
+  const { openInfraRpc: connectInfra } = await import("../src/rpc.ts");
   const realFetch = globalThis.fetch;
 
   const issueCalls: Array<{
     name: string;
-    invoke: (rpc: ReturnType<typeof openInfraRpc>) => Promise<unknown>;
+    invoke: (rpc: ReturnType<typeof connectInfra>) => Promise<unknown>;
   }> = [
     { name: "listIssues", invoke: (rpc) => rpc.listIssues({}) },
     {
@@ -703,7 +703,7 @@ test("4. Error-issue RPC methods deny TELEMETRY_TOKEN (machine), non-operator se
     router.fetch(new Request(input, init))) as typeof fetch;
   try {
     for (const call of issueCalls) {
-      const machineRpc = openInfraRpc(
+      const machineRpc = connectInfra(
         new Request("https://infra.harrhy.xyz/rpc", {
           headers: { Authorization: `Bearer ${INGEST_TOKEN}` },
         }),
@@ -717,7 +717,7 @@ test("4. Error-issue RPC methods deny TELEMETRY_TOKEN (machine), non-operator se
 
     // 4B. Non-operator session is denied at /rpc (403)
     for (const call of issueCalls) {
-      const nonOpRpc = openInfraRpc(
+      const nonOpRpc = connectInfra(
         new Request("https://infra.harrhy.xyz/rpc", {
           headers: { Authorization: `Bearer ${nonOperatorToken}` },
         }),
@@ -730,7 +730,7 @@ test("4. Error-issue RPC methods deny TELEMETRY_TOKEN (machine), non-operator se
 
     // 4C. Anonymous caller is denied at /rpc (401)
     for (const call of issueCalls) {
-      const anonRpc = openInfraRpc(new Request("https://infra.harrhy.xyz/rpc"));
+      const anonRpc = connectInfra(new Request("https://infra.harrhy.xyz/rpc"));
       await assert.rejects(
         async () => await call.invoke(anonRpc),
         `Expected anonymous caller to be denied on ${call.name}`,
