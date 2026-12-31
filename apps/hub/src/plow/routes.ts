@@ -16,6 +16,7 @@ export const plowRoutes = route({
   docs: get("/docs"),
   rpc: post("/rpc"),
   apiIndex: get("/api"),
+  legacyVehicles: get("/vehicles"),
   apiVehicles: get("/api/vehicles"),
   apiCoverage: get("/api/coverage"),
   apiSources: get("/api/sources"),
