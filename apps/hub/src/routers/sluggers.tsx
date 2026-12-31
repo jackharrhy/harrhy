@@ -966,17 +966,38 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
           confirm_reset_draft: fd.get("confirm_reset_draft") === "1",
         };
         break;
+      case "setDraftOrder": {
+        tab = "season";
+        const uids = fd.getAll("draft_user_id").map((v) => Number(v));
+        const order = uids
+          .map((uid) => ({
+            user_id: uid,
+            drafting_turn: num(`draft_turn_${uid}`),
+          }))
+          .filter(
+            (x): x is { user_id: number; drafting_turn: number } =>
+              x.drafting_turn !== undefined && x.drafting_turn > 0,
+          );
+        payload = { season_id: num("season_id"), order };
+        break;
+      }
       case "upsertConference":
         tab = "season";
         payload = {
+          id: num("id"),
           season_id: num("season_id"),
           name: str("name"),
           color: str("color") ?? null,
         };
         break;
+      case "deleteConference":
+        tab = "season";
+        payload = { id: num("id") };
+        break;
       case "upsertLeagueUser":
         tab = "teams";
         payload = {
+          id: num("id"),
           name: str("name"),
           role: str("role") ?? "manager",
           did: str("did") ?? null,
@@ -985,26 +1006,53 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
       case "upsertTeam":
         tab = "teams";
         payload = {
+          id: num("id"),
           season_id: num("season_id"),
           name: str("name"),
           abbreviation: str("abbreviation"),
           user_id: num("user_id"),
+          conference_id: num("conference_id") ?? null,
           color: str("color") ?? null,
         };
+        break;
+      case "deleteTeam":
+        tab = "teams";
+        payload = { id: num("id") };
         break;
       case "upsertPlayer":
         tab = "teams";
         payload = {
+          id: num("id"),
           season_id: num("season_id"),
           name: str("name"),
           team_id: num("team_id") ?? null,
           stats_character: str("stats_character") ?? null,
         };
         break;
+      case "upsertMatchDay":
+        tab = "matches";
+        payload = {
+          id: num("id"),
+          season_id: num("season_id"),
+          name: str("name") ?? null,
+          date: str("date") ?? null,
+          order_in_season: num("order_in_season") ?? null,
+        };
+        break;
+      case "upsertLocation":
+        tab = "matches";
+        payload = {
+          id: num("id"),
+          name: str("name"),
+        };
+        break;
       case "upsertMatch":
         tab = "matches";
         payload = {
+          id: num("id"),
           season_id: num("season_id"),
+          match_day_id: num("match_day_id") ?? null,
+          location_id: num("location_id") ?? null,
           team_a_id: num("team_a_id"),
           team_b_id: num("team_b_id"),
           video_url: str("video_url") ?? null,
@@ -1017,7 +1065,40 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
           event: str("event"),
           team_a_score: num("team_a_score"),
           team_b_score: num("team_b_score"),
+          confirm_discard_stats: fd.get("confirm_discard_stats") === "1",
         };
+        break;
+      case "recordMatchBoxScore": {
+        tab = "matches";
+        const matchId = num("match_id")!;
+        const playerId = num("player_id")!;
+        const full = await deps.readArchive(slug);
+        const player = full.players.find((p) => p.id === playerId);
+        const match = full.matches.find((m) => m.id === matchId);
+        const teamId =
+          player?.team_id ?? match?.team_a_id ?? 0;
+        payload = {
+          match_id: matchId,
+          stats: [
+            {
+              player_id: playerId,
+              team_id: teamId,
+              plate_appearances: num("plate_appearances") ?? null,
+              hits: num("hits") ?? null,
+              home_runs: num("home_runs") ?? null,
+              rbi: num("rbi") ?? null,
+              innings_pitched_whole: num("innings_pitched_whole") ?? null,
+              strikeouts: num("strikeouts") ?? null,
+              earned_runs: num("earned_runs") ?? null,
+              errors: num("errors") ?? null,
+            },
+          ],
+        };
+        break;
+      }
+      case "deleteMatch":
+        tab = "matches";
+        payload = { match_id: num("match_id") };
         break;
       case "setCharacterChemistry":
         tab = "characters";
@@ -1025,6 +1106,35 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
           character1: str("character1"),
           character2: str("character2"),
           relationship: str("relationship"),
+        };
+        break;
+      case "upsertCharacterStats":
+        tab = "characters";
+        payload = {
+          character: str("character"),
+          character_class: str("character_class"),
+          captain: num("captain") ?? 0,
+          throwing_arm: str("throwing_arm"),
+          batting_stance: str("batting_stance"),
+          ability: str("ability") ?? "",
+          weight: num("weight") ?? 3,
+          hitting_trajectory: str("hitting_trajectory"),
+          slap_hit_contact_size: num("slap_hit_contact_size") ?? 50,
+          charge_hit_contact_size: num("charge_hit_contact_size") ?? 50,
+          slap_hit_power: num("slap_hit_power") ?? 50,
+          charge_hit_power: num("charge_hit_power") ?? 50,
+          bunting: num("bunting") ?? 50,
+          speed: num("speed") ?? 50,
+          throwing_speed: num("throwing_speed") ?? 50,
+          fielding: num("fielding") ?? 50,
+          curveball_speed: num("curveball_speed") ?? 80,
+          fastball_speed: num("fastball_speed") ?? 100,
+          curve: num("curve") ?? 50,
+          stamina: num("stamina") ?? 50,
+          pitching_css: num("pitching_css") ?? 5,
+          batting_css: num("batting_css") ?? 5,
+          fielding_css: num("fielding_css") ?? 5,
+          speed_css: num("speed_css") ?? 5,
         };
         break;
       default:

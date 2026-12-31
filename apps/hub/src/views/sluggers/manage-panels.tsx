@@ -43,6 +43,10 @@ const tabLinkStyle = (active: boolean) =>
       ? "background:#facc15;color:#111827"
       : "background:rgba(255,255,255,0.12);color:#fff;border:1px solid rgba(255,255,255,0.2)"
   }`;
+const detailsStyle =
+  "border:1px solid rgba(255,255,255,0.18);border-radius:8px;padding:0.65rem 0.85rem;background:rgba(10,24,52,0.45)";
+const summaryStyle =
+  "cursor:pointer;font-weight:700;font-size:0.9rem;color:#fff;user-select:none";
 
 // ---------------------------------------------------------------------------
 // 1. In-Context Team Profile & 9-Slot Lineup Editor (/teams/:id)
@@ -651,7 +655,72 @@ export function SluggersCommissionerConsole(
             {season ? (
               <Panel>
                 <Stack>
-                  <Heading level={2}>Add Conference</Heading>
+                  <Heading level={2}>Draft Turn Order (Season {season.id})</Heading>
+                  <form method="post" action={actionUrl}>
+                    <Stack>
+                      <input type="hidden" name="op" value="setDraftOrder" />
+                      <input
+                        type="hidden"
+                        name="season_id"
+                        value={String(season.id)}
+                      />
+                      <div style={formGridStyle}>
+                        {archive.users.map((u) => {
+                          const existingTurn =
+                            archive.usersSeasons.find(
+                              (us) =>
+                                us.season_id === season.id &&
+                                us.user_id === u.id,
+                            )?.drafting_turn ?? "";
+                          return (
+                            <label key={u.id} style={labelStyle}>
+                              <span>{u.name} (turn #)</span>
+                              <input
+                                type="hidden"
+                                name="draft_user_id"
+                                value={String(u.id)}
+                              />
+                              <input
+                                type="number"
+                                name={`draft_turn_${u.id}`}
+                                min={1}
+                                value={String(existingTurn)}
+                                placeholder="Skip"
+                                style={inputStyle}
+                              />
+                            </label>
+                          );
+                        })}
+                      </div>
+                      <div>
+                        <Button type="submit">Save Draft Order</Button>
+                      </div>
+                    </Stack>
+                  </form>
+                </Stack>
+              </Panel>
+            ) : null}
+
+            {season ? (
+              <Panel>
+                <Stack>
+                  <Heading level={2}>Conferences ({archive.conferences.length})</Heading>
+                  {archive.conferences.length > 0 ? (
+                    <Stack>
+                      {archive.conferences.map((c) => (
+                        <Inline key={c.id}>
+                          <span>
+                            <strong>{c.name}</strong> {c.color ? `(${c.color})` : ""}
+                          </span>
+                          <form method="post" action={actionUrl}>
+                            <input type="hidden" name="op" value="deleteConference" />
+                            <input type="hidden" name="id" value={String(c.id)} />
+                            <Button type="submit">Delete</Button>
+                          </form>
+                        </Inline>
+                      ))}
+                    </Stack>
+                  ) : null}
                   <form method="post" action={actionUrl} style={formGridStyle}>
                     <input type="hidden" name="op" value="upsertConference" />
                     <input
@@ -726,6 +795,69 @@ export function SluggersCommissionerConsole(
                     <Button type="submit">Save Manager</Button>
                   </div>
                 </form>
+                {archive.users.length > 0 ? (
+                  <details style={detailsStyle}>
+                    <summary style={summaryStyle}>
+                      Edit Existing Managers &amp; Link DIDs ({archive.users.length})
+                    </summary>
+                    <Stack>
+                      {archive.users.map((u) => (
+                        <form
+                          key={u.id}
+                          method="post"
+                          action={actionUrl}
+                          style={`${formGridStyle};margin-top:0.65rem`}
+                        >
+                          <input type="hidden" name="op" value="upsertLeagueUser" />
+                          <input type="hidden" name="id" value={String(u.id)} />
+                          <label style={labelStyle}>
+                            <span>Name (#{u.id})</span>
+                            <input
+                              type="text"
+                              name="name"
+                              value={u.name}
+                              required
+                              style={inputStyle}
+                            />
+                          </label>
+                          <label style={labelStyle}>
+                            <span>Role</span>
+                            <select name="role" style={inputStyle}>
+                              {(["manager", "commissioner", "viewer"] as const).map(
+                                (r) => (
+                                  <option
+                                    key={r}
+                                    value={r}
+                                    selected={
+                                      u.role === r ||
+                                      (r === "commissioner" && u.role === "admin") ||
+                                      (r === "manager" && u.role === "user")
+                                    }
+                                  >
+                                    {r}
+                                  </option>
+                                ),
+                              )}
+                            </select>
+                          </label>
+                          <label style={labelStyle}>
+                            <span>ATProto DID</span>
+                            <input
+                              type="text"
+                              name="did"
+                              value={u.did ?? ""}
+                              placeholder="did:plc:..."
+                              style={inputStyle}
+                            />
+                          </label>
+                          <div>
+                            <Button type="submit">Update</Button>
+                          </div>
+                        </form>
+                      ))}
+                    </Stack>
+                  </details>
+                ) : null}
               </Stack>
             </Panel>
 
@@ -784,6 +916,107 @@ export function SluggersCommissionerConsole(
                       <Button type="submit">Create Team</Button>
                     </div>
                   </form>
+                  {archive.teams.length > 0 ? (
+                    <details style={detailsStyle}>
+                      <summary style={summaryStyle}>
+                        Edit or Delete Existing Teams ({archive.teams.length})
+                      </summary>
+                      <Stack>
+                        {archive.teams.map((t) => (
+                          <div
+                            key={t.id}
+                            style="margin-top:0.65rem;padding-top:0.65rem;border-top:1px solid rgba(255,255,255,0.12)"
+                          >
+                            <form
+                              method="post"
+                              action={actionUrl}
+                              style={formGridStyle}
+                            >
+                              <input type="hidden" name="op" value="upsertTeam" />
+                              <input type="hidden" name="id" value={String(t.id)} />
+                              <input
+                                type="hidden"
+                                name="season_id"
+                                value={String(t.season_id)}
+                              />
+                              <label style={labelStyle}>
+                                <span>Name</span>
+                                <input
+                                  type="text"
+                                  name="name"
+                                  value={t.name}
+                                  required
+                                  style={inputStyle}
+                                />
+                              </label>
+                              <label style={labelStyle}>
+                                <span>Abbr</span>
+                                <input
+                                  type="text"
+                                  name="abbreviation"
+                                  value={t.abbreviation}
+                                  maxLength={8}
+                                  required
+                                  style={inputStyle}
+                                />
+                              </label>
+                              <label style={labelStyle}>
+                                <span>Manager</span>
+                                <select name="user_id" style={inputStyle}>
+                                  {archive.users.map((u) => (
+                                    <option
+                                      key={u.id}
+                                      value={String(u.id)}
+                                      selected={u.id === t.user_id}
+                                    >
+                                      {u.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <label style={labelStyle}>
+                                <span>Conference</span>
+                                <select name="conference_id" style={inputStyle}>
+                                  <option value="">None</option>
+                                  {archive.conferences.map((c) => (
+                                    <option
+                                      key={c.id}
+                                      value={String(c.id)}
+                                      selected={c.id === t.conference_id}
+                                    >
+                                      {c.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <label style={labelStyle}>
+                                <span>Color</span>
+                                <input
+                                  type="text"
+                                  name="color"
+                                  value={t.color ?? ""}
+                                  placeholder="#2563eb"
+                                  style={inputStyle}
+                                />
+                              </label>
+                              <Inline>
+                                <Button type="submit">Update</Button>
+                              </Inline>
+                            </form>
+                            <form
+                              method="post"
+                              action={actionUrl}
+                              style="margin-top:0.35rem"
+                            >
+                              <input type="hidden" name="op" value="deleteTeam" />
+                              <input type="hidden" name="id" value={String(t.id)} />
+                              <Button type="submit">Delete {t.abbreviation}</Button>
+                            </form>
+                          </div>
+                        ))}
+                      </Stack>
+                    </details>
+                  ) : null}
                 </Stack>
               </Panel>
             ) : null}
@@ -833,6 +1066,68 @@ export function SluggersCommissionerConsole(
                       <Button type="submit">Save Player</Button>
                     </div>
                   </form>
+                  {archive.players.length > 0 ? (
+                    <details style={detailsStyle}>
+                      <summary style={summaryStyle}>
+                        Edit or Reassign Players ({archive.players.length})
+                      </summary>
+                      <Stack>
+                        {archive.players.slice(0, 120).map((p) => (
+                          <form
+                            key={p.id}
+                            method="post"
+                            action={actionUrl}
+                            style={`${formGridStyle};margin-top:0.55rem`}
+                          >
+                            <input type="hidden" name="op" value="upsertPlayer" />
+                            <input type="hidden" name="id" value={String(p.id)} />
+                            <input
+                              type="hidden"
+                              name="season_id"
+                              value={String(p.season_id)}
+                            />
+                            <label style={labelStyle}>
+                              <span>Name (#{p.id})</span>
+                              <input
+                                type="text"
+                                name="name"
+                                value={p.name}
+                                required
+                                style={inputStyle}
+                              />
+                            </label>
+                            <label style={labelStyle}>
+                              <span>Team</span>
+                              <select name="team_id" style={inputStyle}>
+                                <option value="">Free Agent</option>
+                                {archive.teams.map((t) => (
+                                  <option
+                                    key={t.id}
+                                    value={String(t.id)}
+                                    selected={t.id === p.team_id}
+                                  >
+                                    {t.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label style={labelStyle}>
+                              <span>Stats Character</span>
+                              <input
+                                type="text"
+                                name="stats_character"
+                                value={p.stats_character ?? ""}
+                                style={inputStyle}
+                              />
+                            </label>
+                            <div>
+                              <Button type="submit">Update</Button>
+                            </div>
+                          </form>
+                        ))}
+                      </Stack>
+                    </details>
+                  ) : null}
                 </Stack>
               </Panel>
             ) : null}
@@ -872,6 +1167,28 @@ export function SluggersCommissionerConsole(
                     </select>
                   </label>
                   <label style={labelStyle}>
+                    <span>Match Day (optional)</span>
+                    <select name="match_day_id" style={inputStyle}>
+                      <option value="">None</option>
+                      {archive.matchDays.map((d) => (
+                        <option key={d.id} value={String(d.id)}>
+                          {d.name ?? `Day #${d.id}`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label style={labelStyle}>
+                    <span>Stadium (optional)</span>
+                    <select name="location_id" style={inputStyle}>
+                      <option value="">None</option>
+                      {archive.matchLocations.map((loc) => (
+                        <option key={loc.id} value={String(loc.id)}>
+                          {loc.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label style={labelStyle}>
                     <span>Video URL (optional)</span>
                     <input
                       type="url"
@@ -884,6 +1201,77 @@ export function SluggersCommissionerConsole(
                     <Button type="submit">Schedule Match</Button>
                   </div>
                 </form>
+                <details style={detailsStyle}>
+                  <summary style={summaryStyle}>
+                    Match Days ({archive.matchDays.length}) &amp; Stadium Locations (
+                    {archive.matchLocations.length})
+                  </summary>
+                  <Stack>
+                    <form
+                      method="post"
+                      action={actionUrl}
+                      style={`${formGridStyle};margin-top:0.65rem`}
+                    >
+                      <input type="hidden" name="op" value="upsertMatchDay" />
+                      <input
+                        type="hidden"
+                        name="season_id"
+                        value={String(season.id)}
+                      />
+                      <label style={labelStyle}>
+                        <span>Match Day Name</span>
+                        <input
+                          type="text"
+                          name="name"
+                          required
+                          placeholder="Week 1"
+                          style={inputStyle}
+                        />
+                      </label>
+                      <label style={labelStyle}>
+                        <span>Date</span>
+                        <input
+                          type="text"
+                          name="date"
+                          placeholder="2026-04-01"
+                          style={inputStyle}
+                        />
+                      </label>
+                      <label style={labelStyle}>
+                        <span>Order</span>
+                        <input
+                          type="number"
+                          name="order_in_season"
+                          placeholder="1"
+                          style={inputStyle}
+                        />
+                      </label>
+                      <div>
+                        <Button type="submit">Add Match Day</Button>
+                      </div>
+                    </form>
+                    <form
+                      method="post"
+                      action={actionUrl}
+                      style={`${formGridStyle};margin-top:0.5rem`}
+                    >
+                      <input type="hidden" name="op" value="upsertLocation" />
+                      <label style={labelStyle}>
+                        <span>Stadium / Location Name</span>
+                        <input
+                          type="text"
+                          name="name"
+                          required
+                          placeholder="Mario Stadium"
+                          style={inputStyle}
+                        />
+                      </label>
+                      <div>
+                        <Button type="submit">Add Stadium</Button>
+                      </div>
+                    </form>
+                  </Stack>
+                </details>
               </Stack>
             </Panel>
 
@@ -939,43 +1327,171 @@ export function SluggersCommissionerConsole(
                                 </form>
                               ) : null}
                               {m.state === "live" ? (
-                                <form method="post" action={actionUrl}>
+                                <Stack>
                                   <Inline>
-                                    <input
-                                      type="hidden"
-                                      name="op"
-                                      value="transitionMatchState"
-                                    />
-                                    <input
-                                      type="hidden"
-                                      name="match_id"
-                                      value={String(m.id)}
-                                    />
-                                    <input
-                                      type="hidden"
-                                      name="event"
-                                      value="finish_match"
-                                    />
-                                    <input
-                                      type="number"
-                                      name="team_a_score"
-                                      min={0}
-                                      placeholder="A"
-                                      required
-                                      style="width:56px;padding:0.25rem;border-radius:4px;background:rgba(10,24,52,0.72);color:#fff;border:1px solid rgba(255,255,255,0.28)"
-                                    />
-                                    <input
-                                      type="number"
-                                      name="team_b_score"
-                                      min={0}
-                                      placeholder="B"
-                                      required
-                                      style="width:56px;padding:0.25rem;border-radius:4px;background:rgba(10,24,52,0.72);color:#fff;border:1px solid rgba(255,255,255,0.28)"
-                                    />
-                                    <Button type="submit">Finish</Button>
+                                    <form method="post" action={actionUrl}>
+                                      <Inline>
+                                        <input
+                                          type="hidden"
+                                          name="op"
+                                          value="transitionMatchState"
+                                        />
+                                        <input
+                                          type="hidden"
+                                          name="match_id"
+                                          value={String(m.id)}
+                                        />
+                                        <input
+                                          type="hidden"
+                                          name="event"
+                                          value="finish_match"
+                                        />
+                                        <input
+                                          type="number"
+                                          name="team_a_score"
+                                          min={0}
+                                          placeholder="A"
+                                          required
+                                          style="width:56px;padding:0.25rem;border-radius:4px;background:rgba(10,24,52,0.72);color:#fff;border:1px solid rgba(255,255,255,0.28)"
+                                        />
+                                        <input
+                                          type="number"
+                                          name="team_b_score"
+                                          min={0}
+                                          placeholder="B"
+                                          required
+                                          style="width:56px;padding:0.25rem;border-radius:4px;background:rgba(10,24,52,0.72);color:#fff;border:1px solid rgba(255,255,255,0.28)"
+                                        />
+                                        <Button type="submit">Finish</Button>
+                                      </Inline>
+                                    </form>
+                                    <form method="post" action={actionUrl}>
+                                      <input
+                                        type="hidden"
+                                        name="op"
+                                        value="transitionMatchState"
+                                      />
+                                      <input
+                                        type="hidden"
+                                        name="match_id"
+                                        value={String(m.id)}
+                                      />
+                                      <input
+                                        type="hidden"
+                                        name="event"
+                                        value="revert_upcoming"
+                                      />
+                                      <input
+                                        type="hidden"
+                                        name="confirm_discard_stats"
+                                        value="1"
+                                      />
+                                      <Button type="submit">Revert</Button>
+                                    </form>
                                   </Inline>
+                                  <details style={detailsStyle}>
+                                    <summary style={summaryStyle}>
+                                      Record Player Box Score
+                                    </summary>
+                                    <form
+                                      method="post"
+                                      action={actionUrl}
+                                      style={`${formGridStyle};margin-top:0.5rem`}
+                                    >
+                                      <input
+                                        type="hidden"
+                                        name="op"
+                                        value="recordMatchBoxScore"
+                                      />
+                                      <input
+                                        type="hidden"
+                                        name="match_id"
+                                        value={String(m.id)}
+                                      />
+                                      <label style={labelStyle}>
+                                        <span>Player</span>
+                                        <select name="player_id" required style={inputStyle}>
+                                          {archive.players
+                                            .filter(
+                                              (p) =>
+                                                p.team_id === m.team_a_id ||
+                                                p.team_id === m.team_b_id,
+                                            )
+                                            .map((p) => (
+                                              <option key={p.id} value={String(p.id)}>
+                                                {p.name} ({teamById.get(p.team_id!)?.abbreviation ?? ""})
+                                              </option>
+                                            ))}
+                                        </select>
+                                      </label>
+                                      <label style={labelStyle}>
+                                        <span>PA</span>
+                                        <input type="number" name="plate_appearances" min={0} style={inputStyle} />
+                                      </label>
+                                      <label style={labelStyle}>
+                                        <span>H</span>
+                                        <input type="number" name="hits" min={0} style={inputStyle} />
+                                      </label>
+                                      <label style={labelStyle}>
+                                        <span>HR</span>
+                                        <input type="number" name="home_runs" min={0} style={inputStyle} />
+                                      </label>
+                                      <label style={labelStyle}>
+                                        <span>RBI</span>
+                                        <input type="number" name="rbi" min={0} style={inputStyle} />
+                                      </label>
+                                      <label style={labelStyle}>
+                                        <span>IP (whole)</span>
+                                        <input type="number" name="innings_pitched_whole" min={0} style={inputStyle} />
+                                      </label>
+                                      <label style={labelStyle}>
+                                        <span>K</span>
+                                        <input type="number" name="strikeouts" min={0} style={inputStyle} />
+                                      </label>
+                                      <label style={labelStyle}>
+                                        <span>ER</span>
+                                        <input type="number" name="earned_runs" min={0} style={inputStyle} />
+                                      </label>
+                                      <label style={labelStyle}>
+                                        <span>E</span>
+                                        <input type="number" name="errors" min={0} style={inputStyle} />
+                                      </label>
+                                      <div>
+                                        <Button type="submit">Save Box Score</Button>
+                                      </div>
+                                    </form>
+                                  </details>
+                                </Stack>
+                              ) : null}
+                              {m.state === "finished" ? (
+                                <form method="post" action={actionUrl}>
+                                  <input
+                                    type="hidden"
+                                    name="op"
+                                    value="transitionMatchState"
+                                  />
+                                  <input
+                                    type="hidden"
+                                    name="match_id"
+                                    value={String(m.id)}
+                                  />
+                                  <input
+                                    type="hidden"
+                                    name="event"
+                                    value="reopen_live"
+                                  />
+                                  <Button type="submit">Reopen</Button>
                                 </form>
                               ) : null}
+                              <form method="post" action={actionUrl}>
+                                <input type="hidden" name="op" value="deleteMatch" />
+                                <input
+                                  type="hidden"
+                                  name="match_id"
+                                  value={String(m.id)}
+                                />
+                                <Button type="submit">Delete</Button>
+                              </form>
                             </Inline>
                           </TableCell>
                         </TableRow>
@@ -989,45 +1505,181 @@ export function SluggersCommissionerConsole(
         ) : null}
 
         {activeTab === "characters" ? (
-          <Panel>
-            <Stack>
-              <Heading level={2}>Set Character Chemistry</Heading>
-              <form method="post" action={actionUrl} style={formGridStyle}>
-                <input type="hidden" name="op" value="setCharacterChemistry" />
-                <label style={labelStyle}>
-                  <span>Character 1</span>
-                  <input
-                    type="text"
-                    name="character1"
-                    required
-                    placeholder="Mario"
-                    style={inputStyle}
-                  />
-                </label>
-                <label style={labelStyle}>
-                  <span>Character 2</span>
-                  <input
-                    type="text"
-                    name="character2"
-                    required
-                    placeholder="Luigi"
-                    style={inputStyle}
-                  />
-                </label>
-                <label style={labelStyle}>
-                  <span>Relationship</span>
-                  <select name="relationship" style={inputStyle}>
-                    <option value="positive">Positive</option>
-                    <option value="negative">Negative</option>
-                    <option value="neutral">Neutral (Remove)</option>
-                  </select>
-                </label>
-                <div>
-                  <Button type="submit">Save Chemistry</Button>
-                </div>
-              </form>
-            </Stack>
-          </Panel>
+          <Stack>
+            <Panel>
+              <Stack>
+                <Heading level={2}>Set Character Chemistry</Heading>
+                <form method="post" action={actionUrl} style={formGridStyle}>
+                  <input type="hidden" name="op" value="setCharacterChemistry" />
+                  <label style={labelStyle}>
+                    <span>Character 1</span>
+                    <input
+                      type="text"
+                      name="character1"
+                      required
+                      placeholder="Mario"
+                      style={inputStyle}
+                    />
+                  </label>
+                  <label style={labelStyle}>
+                    <span>Character 2</span>
+                    <input
+                      type="text"
+                      name="character2"
+                      required
+                      placeholder="Luigi"
+                      style={inputStyle}
+                    />
+                  </label>
+                  <label style={labelStyle}>
+                    <span>Relationship</span>
+                    <select name="relationship" style={inputStyle}>
+                      <option value="positive">Positive</option>
+                      <option value="negative">Negative</option>
+                      <option value="neutral">Neutral (Remove)</option>
+                    </select>
+                  </label>
+                  <div>
+                    <Button type="submit">Save Chemistry</Button>
+                  </div>
+                </form>
+              </Stack>
+            </Panel>
+
+            <Panel>
+              <Stack>
+                <details style={detailsStyle}>
+                  <summary style={summaryStyle}>
+                    Create / Edit Custom Character Stats ({archive.stats.length} in catalog)
+                  </summary>
+                  <form
+                    method="post"
+                    action={actionUrl}
+                    style={`${formGridStyle};margin-top:0.75rem`}
+                  >
+                    <input type="hidden" name="op" value="upsertCharacterStats" />
+                    <label style={labelStyle}>
+                      <span>Character Name</span>
+                      <input type="text" name="character" required placeholder="Custom Mii" style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Class</span>
+                      <select name="character_class" style={inputStyle}>
+                        <option value="Balanced">Balanced</option>
+                        <option value="Power">Power</option>
+                        <option value="Speed">Speed</option>
+                        <option value="Technique">Technique</option>
+                      </select>
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Captain</span>
+                      <select name="captain" style={inputStyle}>
+                        <option value="0">No</option>
+                        <option value="1">Yes</option>
+                      </select>
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Throwing Arm</span>
+                      <select name="throwing_arm" style={inputStyle}>
+                        <option value="Right">Right</option>
+                        <option value="Left">Left</option>
+                      </select>
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Batting Stance</span>
+                      <select name="batting_stance" style={inputStyle}>
+                        <option value="Right">Right</option>
+                        <option value="Left">Left</option>
+                      </select>
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Ability</span>
+                      <input type="text" name="ability" value="None" style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Trajectory</span>
+                      <select name="hitting_trajectory" style={inputStyle}>
+                        <option value="Medium">Medium</option>
+                        <option value="High">High</option>
+                        <option value="Low">Low</option>
+                      </select>
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Weight</span>
+                      <input type="number" name="weight" value="3" min={0} max={100} style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Pitching CSS (1-10)</span>
+                      <input type="number" name="pitching_css" value="5" min={0} max={10} style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Batting CSS (1-10)</span>
+                      <input type="number" name="batting_css" value="5" min={0} max={10} style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Fielding CSS (1-10)</span>
+                      <input type="number" name="fielding_css" value="5" min={0} max={10} style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Speed CSS (1-10)</span>
+                      <input type="number" name="speed_css" value="5" min={0} max={10} style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Slap Contact</span>
+                      <input type="number" name="slap_hit_contact_size" value="50" min={0} max={100} style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Charge Contact</span>
+                      <input type="number" name="charge_hit_contact_size" value="50" min={0} max={100} style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Slap Power</span>
+                      <input type="number" name="slap_hit_power" value="50" min={0} max={100} style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Charge Power</span>
+                      <input type="number" name="charge_hit_power" value="50" min={0} max={100} style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Bunting</span>
+                      <input type="number" name="bunting" value="50" min={0} max={100} style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Speed</span>
+                      <input type="number" name="speed" value="50" min={0} max={100} style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Throw Speed</span>
+                      <input type="number" name="throwing_speed" value="50" min={0} max={100} style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Fielding</span>
+                      <input type="number" name="fielding" value="50" min={0} max={100} style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Curveball Speed</span>
+                      <input type="number" name="curveball_speed" value="80" min={0} max={200} style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Fastball Speed</span>
+                      <input type="number" name="fastball_speed" value="100" min={0} max={200} style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Curve</span>
+                      <input type="number" name="curve" value="50" min={0} max={100} style={inputStyle} />
+                    </label>
+                    <label style={labelStyle}>
+                      <span>Stamina</span>
+                      <input type="number" name="stamina" value="50" min={0} max={100} style={inputStyle} />
+                    </label>
+                    <div>
+                      <Button type="submit">Save Character Stats</Button>
+                    </div>
+                  </form>
+                </details>
+              </Stack>
+            </Panel>
+          </Stack>
         ) : null}
 
         {activeTab === "league" ? leagueSettingsSlot : null}
