@@ -166,6 +166,7 @@ drive :: proc(c:^Client,next:u64,blocking,prefetch:bool) -> (n.Message,string) {
             }
             studio:=p.inflight.kind==.Input && p.inflight.action==STUDIO_ACTION
             if !controls.receive(p,next,m) {return {},fmt.aprintf("invalid journal reply (%v) at tick %d",m.status,next)}
+            controls.observe(&p.music_clock,c.started._nsec/1000,time.tick_now()._nsec/1000,m)
             if studio {c.studio_reply=m.tick}
             if p.edge>next {c.peak=max(c.peak,p.edge-next)}
         case .Attachment:

@@ -2,6 +2,7 @@
 // device changes or document receipts require an additional mount lookup.
 package network
 
+TIME_SAMPLE :: 0x314b4c43 // CLK1, journal envelope only
 JOURNAL :: 0x314a4246 // FBJ1
 ROW :: 1+len(Packet)
 

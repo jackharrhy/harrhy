@@ -41,8 +41,17 @@ drop :: proc(user: rawptr, path: string) {
     }
     guest := desk.app.guest
     if info.size>i64(guest.max_file) { fmt.eprintln("File exceeds guest grant",guest.max_file); return }
-    data, err := os.read_entire_file(path,context.allocator)
-    if err!=nil { fmt.eprintln("Cannot read",title); return }
+    data:[]byte
+    if strings.has_suffix(lower,".fur") {
+        decoded,why:=player.read_pattern_drop(path)
+        if why!="" {fmt.eprintln(why);return}
+        if len(decoded)>int(guest.max_file) {delete(decoded);fmt.eprintln("Score exceeds guest file grant");return}
+        data=decoded
+    } else {
+        bytes,err:=os.read_entire_file(path,context.allocator)
+        if err!=nil {fmt.eprintln("Cannot read",title);return}
+        data=bytes
+    }
     delete(desk.data)
     delete(desk.name)
     desk.name,desk.data = strings.clone(title),data

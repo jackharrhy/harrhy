@@ -1,0 +1,14 @@
+// fbag format:cart version:1
+{
+    id = "tempo"
+    title = "Clock"
+    category = "workbench"
+    flags = "controls,movable,clock_out:tick"
+    default_w = 206
+    default_h = 218
+    summary = "One sixteenth-note clock for any number of grids."
+    profile = "vector_small"
+    uses = ["host.input", "host.display", "vector", "host.files"]
+    files = [{ path = "dsp.wasm" }]
+    sources = ["main.odin"]
+}

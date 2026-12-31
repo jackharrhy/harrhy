@@ -29,7 +29,8 @@ describe_application :: proc(cart: []byte) -> (app: Description, why: string) {
 		layout, sends: strings.Builder
 		defer strings.builder_destroy(&sends)
 		defer if why!="" { strings.builder_destroy(&layout) }
-		names:=make(map[string]bool)
+		Socket_Name :: struct { name:string, output:bool }
+		names:=make(map[Socket_Name]bool)
 		defer delete(names)
 		payload: u32
 		info := Application{category=4,width=480,height=320}
@@ -71,17 +72,18 @@ describe_application :: proc(cart: []byte) -> (app: Description, why: string) {
 							payload=u32(id)
 							info.flags|=1<<18
 						} else {
-							if name=="" || (tag!="send" && tag!="bento" && tag!="audio" && tag!="image" && tag!="material" && tag!="mask" && tag!="probe") { return {},"invalid input" }
-							key := flag if tag=="send" else name
+							send := tag=="send" || tag=="clock_out" || tag=="notes_out" || tag=="registers_out" || tag=="events_out"
+							if name=="" || (!send && tag!="clock" && tag!="notes" && tag!="registers" && tag!="events" && tag!="bento" && tag!="audio" && tag!="image" && tag!="material" && tag!="mask" && tag!="probe") { return {},"invalid input" }
+							key := Socket_Name{name,send}
 							if names[key] { return {},"duplicate input" }
 							for ch in name {
 								if !(ch>='a' && ch<='z' || ch>='A' && ch<='Z' || ch>='0' && ch<='9' || ch=='_' || ch=='-') { return {},"invalid input name" }
 							}
 							names[key]=true
-							if tag=="send" {
+							if send {
 								info.flags |= 1<<19
 								strings.write_byte(&sends, ';' if strings.builder_len(sends)==0 else ',')
-								strings.write_string(&sends,"audio:")
+								strings.write_string(&sends,"audio:" if tag=="send" else "clock:" if tag=="clock_out" else "events:" if tag=="events_out" else "registers:" if tag=="registers_out" else "notes:")
 								strings.write_string(&sends,name)
 								continue
 							}

@@ -55,6 +55,7 @@ class FbHostAudioSink extends AudioWorkletProcessor {
         return;
       }
       if (
+        msg.type === "clock" ||
         msg.type === "locate" ||
         msg.type === "midi" ||
         msg.type === "typing" ||
@@ -125,6 +126,7 @@ class FbHostAudioSink extends AudioWorkletProcessor {
     if (dsp && pcm) {
       for (let start = 0; start < outL.length; start += 128) {
         const count = Math.min(128, outL.length - start);
+        dsp.present(currentTime * 1000 + start / 48);
         dsp.pull_at(count, currentTime * 1000 + (start - count) / 48);
         for (let j = 0; j < count; j++) {
           outL[start + j] = Math.max(

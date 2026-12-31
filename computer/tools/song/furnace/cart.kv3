@@ -1,0 +1,14 @@
+// fbag format:cart version:1
+{
+    id = "chipscore"
+    title = "Transport"
+    category = "workbench"
+    flags = "controls,movable,REGISTER_OUTPUTS"
+    default_w = 382
+    default_h = 314
+    summary = "Play a Furnace performance on ordered register buses."
+    profile = "vector_small"
+    uses = ["host.input", "host.display", "vector", "host.files"]
+    files = [{ path = "dsp.wasm" }, { path = "dsp.data" }, { path = "title.txt" }, { path = "levels.bin" }]
+    sources = ["main.odin"]
+}

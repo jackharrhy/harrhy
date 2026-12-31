@@ -300,6 +300,30 @@ async function verify() {
       viewport: { width: 1600, height: recursive ? 940 : 900 },
     });
     await page.addInitScript(measureOutput);
+    if (process.argv.includes("--pocket")) {
+      await page.addInitScript(() => {
+        const post = MessagePort.prototype.postMessage;
+        const aligned = new WeakSet();
+        window.clockProbe = { updates: 0, early: 0, racks: 0, cues: [] };
+        MessagePort.prototype.postMessage = function (msg, ...args) {
+          if (
+            msg?.type === "clock" &&
+            msg.origin > 0 &&
+            Number.isFinite(msg.audioOrigin)
+          ) {
+            aligned.add(this);
+            window.clockProbe.updates++;
+          }
+          if (msg?.type === "patch" && msg.nodes?.includes(0x314b4c43)) {
+            window.clockProbe.racks++;
+            // Two Step Grids in the duet, each with a cue in control word 3.
+            window.clockProbe.cues.push([msg.nodes[18], msg.nodes[28]]);
+            if (!aligned.has(this)) window.clockProbe.early++;
+          }
+          return post.call(this, msg, ...args);
+        };
+      });
+    }
     await page.addInitScript(() => {
       const screen = (window.workstation = {
         draws: 0,
@@ -421,6 +445,118 @@ async function verify() {
     "room_camera",
   ];
   const page = mixed ? await connectBrowser(invitations) : null;
+  if (process.argv.includes("--pocket")) {
+    assert(page, "--pocket requires --browser");
+    const output = process.env.COMPUTER_WORKSTATION_CAPTURE || dir;
+    const before = dir + "/pocket-before",
+      after = dir + "/pocket-after";
+    const observer = launch("observer", [
+      "play",
+      "--join",
+      invitations[0],
+      "--headless",
+      "--profile",
+      "--resolution",
+      "2560x1440",
+      "--quit-after",
+      "500",
+      "--key-at",
+      "25=8,1",
+      "--key-at",
+      "28=8,0",
+      "--capture-at",
+      "80=" + before,
+      "--capture-at",
+      "470=" + after,
+    ]);
+    let log = "";
+    observer.stdout.on("data", (bytes) => (log += bytes));
+    const closed = once(observer, "close");
+    while (!existsSync(before)) {
+      assert.equal(observer.exitCode, null, log.slice(-350));
+      assert.equal(observer.signalCode, null);
+      await page.waitForTimeout(25);
+    }
+    await page.waitForFunction(() => window.level?.() > 0.001);
+    const edits = [
+      [0, 1],
+      [0, 3],
+      [0, 8],
+      [2, 5],
+      [2, 11],
+      [3, 2],
+      [3, 7],
+      [3, 10],
+      [3, 14],
+    ];
+    // Lower grid only, in the fitted 2880x1620 browser viewport.
+    for (const [row, col] of edits) {
+      await page.mouse.click(959 + col * 19.5, 934 + row * 35, { delay: 60 });
+      await page.waitForTimeout(45);
+    }
+    // Prepare upper B silently. Both the browser and the native observer
+    // must keep the lower grid running while the upper grid switches.
+    for (const [x, y] of [
+      [974, 789],
+      [978, 640],
+      [1226, 789],
+    ]) {
+      await page.mouse.click(x, y, { delay: 100 });
+      await page.waitForTimeout(95);
+    }
+    await page.mouse.move(830, 450);
+    await page.waitForFunction(() => window.clockProbe.cues.at(-1)?.[0] === 1);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: output + "/pocket.png" });
+    assert.equal((await closed)[0], 0, log.slice(-450));
+    const start = readFileSync(before),
+      finish = readFileSync(after);
+    if (output !== dir) writeFileSync(output + "/pocket.bgra", finish);
+    const clock = await page.evaluate(() => window.clockProbe);
+    assert(
+      clock.racks && clock.updates > 1 && !clock.early,
+      JSON.stringify(clock),
+    );
+    assert(clock.cues.every(([, lower]) => lower === 0));
+    assert.match(log, /faults 0 links 15 processors 8/);
+    assert.equal((log.match(/panel pocket playing true/g) ?? []).length, 2);
+    assert.match(log, /projected PCM peak 0\.[0-9]*[1-9]/);
+    // Green underlines track the live bank independently of the tab being edited.
+    const liveBank = (frame, x) => {
+      const p = 4 * (714 * 2560 + x);
+      return frame[p + 1] > 180 && frame[p + 1] > frame[p + 2] + 50;
+    };
+    assert(liveBank(start, 827) && !liveBank(start, 866));
+    assert(!liveBank(finish, 827) && liveBank(finish, 866));
+    // Read the centres of the native observer's 2560x1440 grid buttons.
+    // A lit cell has at least one bright channel. Avoid the pitch bar.
+    const lit = (frame, grid, row, col) => {
+      const x = Math.round(852 + 17.35 * col);
+      const y = Math.round(569 + 260 * grid + 31 * row);
+      const p = 4 * (y * 2560 + x);
+      return Math.max(frame[p], frame[p + 1], frame[p + 2]) > 130;
+    };
+    for (let row = 0; row < 4; row++)
+      for (let col = 0; col < 16; col++) {
+        const changed = edits.some(([r, c]) => r === row && c === col);
+        assert.equal(
+          lit(start, 0, row, col),
+          lit(finish, 0, row, col),
+          "upper grid changed",
+        );
+        assert.equal(
+          lit(start, 1, row, col) !== lit(finish, 1, row, col),
+          changed,
+          "lower grid " + row + " / " + col,
+        );
+      }
+    console.log(
+      "Pocket duet",
+      log.match(/display \d+ visible .+\nprojected PCM peak .+/)?.[0],
+      "upper B live, 9 lower edits, 119 other bank A cells unchanged",
+    );
+    return;
+  }
   if (recursive) {
     assert(page, "--recursive requires --browser");
     const output = process.env.COMPUTER_WORKSTATION_CAPTURE || dir;

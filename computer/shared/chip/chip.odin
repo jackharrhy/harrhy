@@ -70,6 +70,8 @@ Chip :: struct {
     loss:s.Stereo,
     needs_fade:bool,
     frames:u64,
+    origin_us,room_frame:i64,
+    synced:bool,
 }
 
 release_plan :: proc(p:^Schedule) {
@@ -340,6 +342,7 @@ render :: proc(c:^Chip,out:[]f32) {
         }
     }
     if c.active==nil {return}
+    defer if c.synced {c.room_frame+=i64(len(out)/2)}
     if len(c.active.steps)>0 {intrinsics.atomic_add(&c.frames,u64(len(out)/2))}
     for &step in c.active.steps {
         v:=step.state
@@ -350,6 +353,11 @@ render :: proc(c:^Chip,out:[]f32) {
             words:s.Words
             for &w,i in words {w=intrinsics.atomic_load(&v.words[i])}
             if version==intrinsics.atomic_load(&v.version) {
+                if words[3]==s.CLOCK_REQUEST {
+                    // Word four is a local edit serial on the panel side.
+                    // The processor sees only the delivery clock.
+                    words[4]=1+u32(c.room_frame%s.ROOM_PERIOD) if c.synced else 0
+                }
                 if c.active.external {v.controls=words}
                 else {changed=step.kernel.configure(&v.frame,words) || changed}
             }
@@ -413,11 +421,14 @@ fill_packet :: proc(step:^Step,packet:[]u32,inputs:[]^s.Stereo,slot,lane:int,eve
     copy(packet[:5],v.controls[:])
     if v.poly {packet[5],packet[6],packet[7]=u32(lane),u32(event),u32(event>>32)}
     planes:=cast([^]s.Stereo)&packet[HEADER] if len(packet)>HEADER else nil
+    // Block ports (e.g. timed register bursts) can occupy the whole plane
+    // even on a one-frame tail. Mono planes always have QUANTUM storage.
+    length:=count if v.poly else QUANTUM
     for input,j in inputs {
-        dst:=planes[j*QUANTUM:j*QUANTUM+count]
+        dst:=planes[j*QUANTUM:j*QUANTUM+length]
         start:=lane*QUANTUM if step.spill_inputs[j] else 0
         if slot>=0 {start=slot*QUANTUM}
-        if input!=nil {copy(dst,(cast([^]s.Stereo)input)[start:start+count])}
+        if input!=nil {copy(dst,(cast([^]s.Stereo)input)[start:start+length])}
         else {mem.zero_slice(dst)}
     }
 }
@@ -432,7 +443,8 @@ consume_packet :: proc(step:^Step,packet:[]u32,mix:[]s.Stereo,lane:int,sounding:
         if !use.lane && !use.sum && !sink {continue}
         base:=pin*stride
         first:=(len(step.inputs)+pin)*QUANTUM
-        src:=planes[first:first+count]
+        length:=QUANTUM if !v.poly && !sink else count
+        src:=planes[first:first+length]
         if !ok {mem.zero_slice(src)}
         if sink && onset!=nil && onset^==0 {
             for y,i in src {

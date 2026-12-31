@@ -2,3 +2,4 @@
 /hosts/web/*.wasm
 /hosts/web/apps/
 /hosts/web/surfaces.wgsl
+/carts/*/dsp/support.o

@@ -1,6 +1,7 @@
 package simulation
 
 import "computer:canvas"
+import binding "computer:controls"
 import cp "computer:checkpoint"
 import "computer:pins"
 import "core:math"
@@ -17,6 +18,8 @@ Writer :: struct {
 }
 Workspace_State :: struct {
     fields:[]canvas.Entry,
+    launches:[]int,
+    pending_launches:u32,
     links:[]canvas.Change,
     slots:[]u32,
     incoming,asset:[]byte,
@@ -139,6 +142,27 @@ at_board :: proc(id,board:u32) -> bool {
     return false
 }
 
+// Edits target bytes of a single opaque byte-array checkpoint only.
+// An import replaces its header and invalidates edits from the old document.
+asset_entry :: proc(c:canvas.Change,chunk:u32le)->(canvas.Entry,bool) {
+    key:=canvas.Change{c.board,canvas.ASSET,c.node,chunk,0,0}
+    if workspace.count==0 {return {},false}
+    at,_:=documents.lookup(workspace.slots,workspace.fields[:workspace.count],key)
+    if at>=int(workspace.count) {return {},false}
+    return workspace.fields[at],true
+}
+
+asset_edit_valid :: proc(c:canvas.Change)->bool {
+    h,ok:=asset_entry(c,0)
+    if !ok || h.tick!=c.x || c.property>=h.change.y {return false}
+    desc,d:=asset_entry(c,5)
+    shape,s:=asset_entry(c,6)
+    if !d || !s || desc.change.y!=1 || desc.change.x+72!=h.change.y ||
+       shape.change.y&65535!=1 || shape.change.y>>16!=desc.change.x {return false}
+    _,present:=asset_entry(c,1+c.property/8)
+    return present
+}
+
 workspace_commit :: proc(id:u32,bytes:[]byte) -> bool {
     document_edit:=canvas.batch(bytes)
     if !document_edit && len(bytes)==size_of(audio.Eject) {
@@ -165,10 +189,18 @@ workspace_commit :: proc(id:u32,bytes:[]byte) -> bool {
     }
     if !document_edit || !at_board(id,u32(canvas.record(bytes).board)) { return false }
     topology,rewiring:=false,false
+    importing,editing:=false,false
     // Check the complete gesture before any of it becomes visible.
     for at:=0;at<len(bytes);at+=size_of(canvas.Change) {
         c:=canvas.record(bytes[at:])
+        if c.kind==canvas.ASSET_EDIT {
+            if importing || !asset_edit_valid(c) {return false}
+            editing=true
+            continue
+        }
         if c.kind==canvas.ASSET {
+            if editing {return false}
+            importing=true
             n:=canvas.asset_size(c,(len(bytes)-at)/size_of(canvas.Change)-1)
             if n==0 || !grow_index(&workspace.asset,u32(n)) ||
                !canvas.read_asset(bytes[at:],workspace.asset[:n]) || !cp.valid(workspace.asset[:n]) {return false}
@@ -235,6 +267,11 @@ install_fields :: proc(id:u32,bytes:[]byte) -> bool {
     }
     for at:=0;at<len(bytes);at+=size_of(canvas.Change) {
         c:=canvas.record(bytes[at:])
+        if c.kind==canvas.ASSET_EDIT {
+            row,ok:=asset_entry(c,1+c.property/8)
+            if !ok || id==0 {return false}
+            c=canvas.asset_edit(row.change,c)
+        }
         if c.kind==canvas.CURSOR { c.node=u32le(id) }
         if c.kind==canvas.TRANSPORT || c.kind==canvas.PROPERTY && (studio.unit_key(u32(c.property)) || c.property&0xff000000==studio.AUDIO_KEY || c.property&0xff000000==studio.PATCH_KEY) {
             if bus==nil || bus.board!=u32(c.board) {
@@ -249,6 +286,14 @@ install_fields :: proc(id:u32,bytes:[]byte) -> bool {
             if old.x!=c.x || old.property!=c.property {continue}
         }
         if index<int(workspace.count) { workspace.digest~=entry_hash(index,workspace.fields[index]) }
+        if c.kind==canvas.FIELD && u32(c.property)==binding.transport_key() {
+            old:=u32(binding.TRANSPORT_INITIAL)
+            if index<int(workspace.count) {old=u32(workspace.fields[index].change.y)}
+            c.y=u32le(binding.retime(old,u32(c.y),max(studio_tick,1)-1))
+        }
+        if c.kind==canvas.FIELD && u32(c.property)==binding.cue_key() {
+            if !schedule_launch(&c,index,id==0) {return false}
+        }
         workspace.fields[index]={c,u32le(id),u32le(studio_tick)}
         workspace.digest~=entry_hash(index,workspace.fields[index])
         if workspace.visible!=0 && workspace.visible==u32(c.board) {
@@ -494,6 +539,56 @@ draw_outputs :: proc(r:draw.Ring,id:u32,options:draw.Options) -> bool {
         t:=min(1,f32(studio_tick-w.tick)/24)
         p:=tray_center(a)-Vec{0,0,0.22*(1-t)*(1-t)}
         if !draw_card(r,id,options,w.tray.card.kind,p,{0,0,1},false) { return false }
+    }
+    return true
+}
+
+launch_clock :: proc(grid:canvas.Change)->(bar:u32,running:bool) {
+    node:=clock_source(grid)
+    if node==0 {return 0,false}
+    word:=u32(binding.TRANSPORT_INITIAL)
+    if workspace.count>0 {
+        input:=canvas.Change{grid.board,canvas.FIELD,node,u32le(binding.transport_key()),u32le(contract(grid.board,node,nil).app),0}
+        i,_:=documents.lookup(workspace.slots,workspace.fields[:workspace.count],input)
+        if i<int(workspace.count) {word=u32(workspace.fields[i].change.y)}
+    }
+    return u32(binding.position(word,max(studio_tick,1)-1)/binding.BAR),binding.transport_rate(word)>0
+}
+
+schedule_launch :: proc(c:^canvas.Change,index:int,restore:bool)->bool {
+    old:u32
+    if index<int(workspace.count) {old=u32(workspace.fields[index].change.y)}
+    bar,running:=launch_clock(c^)
+    cue:=binding.queue(old,u32(c.y),bar,running && !restore)
+    c.y=u32le(cue)
+    if cue&binding.CUE_PENDING==0 {return true}
+    for i in workspace.launches[:workspace.pending_launches] {if i==index {return true}}
+    if !grow_index(&workspace.launches,workspace.pending_launches+1) {return false}
+    workspace.launches[workspace.pending_launches]=index
+    workspace.pending_launches+=1
+    return true
+}
+
+// The audio processor already switches on the exact clock sample. Publish
+// the settled field for later joins so old cues cannot recur at clock wrap.
+settle_launches :: proc()->bool {
+    i:=u32(0)
+    for i<workspace.pending_launches {
+        index:=workspace.launches[i]
+        c:=workspace.fields[index].change
+        cue:=u32(c.y)
+        if cue&binding.CUE_PENDING!=0 {
+            bar,running:=launch_clock(c)
+            if running && binding.playing(cue,bar)!=binding.destination(cue) {
+                i+=1
+                continue
+            }
+            c.y=u32le(binding.destination(cue))
+            bytes:=transmute([size_of(canvas.Change)]byte)c
+            if !install_fields(0,bytes[:]) {return false}
+        }
+        workspace.pending_launches-=1
+        workspace.launches[i]=workspace.launches[workspace.pending_launches]
     }
     return true
 }

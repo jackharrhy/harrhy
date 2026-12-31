@@ -567,6 +567,9 @@ export async function join(
     },
     names,
     earshot: voice ? { player, editor: !guest, port: voice.port2 } : undefined,
+    get roomOrigin() {
+      return core.play_clock(0, 0);
+    },
     get entityTicks() {
       return Number(core.play_snapshots());
     },
@@ -608,12 +611,14 @@ export async function join(
           assert(edit, "missing canvas payload");
           await uploadField(socket, player, edit.bytes);
         }
+        const sent = performance.timeOrigin + performance.now();
         await socket.send(copyPacket(core));
         const reply = await socket.read(size);
         new Uint8Array(core.memory.buffer, core.packet_ptr(), size).set(
           new Uint8Array(reply),
         );
         const length = core.play_reply(cursor);
+        core.play_clock(sent, performance.timeOrigin + performance.now());
         if (length === -2 && hostedRoom) {
           visitor();
           continue;

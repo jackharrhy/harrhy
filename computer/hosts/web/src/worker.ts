@@ -708,6 +708,7 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
             fields,
             camera: isCamera && !!machine!.pickInput(0x31444956, 0, 1),
             replaying: shared?.replaying ?? false,
+            roomOrigin: shared?.roomOrigin,
             entityTicks: shared?.entityTicks,
             session,
             instanceId,

@@ -26,11 +26,55 @@ export function desktopApps(): string[] {
   return [...stockApps(), ...local.filter(Boolean)];
 }
 
+// Only a reviewed cart in this checkout can add compiled C to a kernel.
+// Downloaded cartridges provide Wasm bytes, never compiler inputs.
+function signalSupport(cart: string) {
+  const src = resolve(cart, "dsp/support.c");
+  if (!existsSync(src)) return;
+  if (
+    !["", "/sn76489", "/aypsg", "/dmgapu"].some(
+      (suffix) => resolve(cart) === resolve("tools/song/furnace" + suffix),
+    ) &&
+    !stockApps().some((id) => resolve("carts", id) === resolve(cart))
+  )
+    throw Error("Unreviewed DSP support source");
+  return src;
+}
+
 export function compileSignal(
   cart: string,
   file: string,
   instanceSafe: boolean,
+  outputs?: number,
 ) {
+  const flags: string[] = [];
+  if (outputs !== undefined) {
+    if (!Number.isSafeInteger(outputs) || outputs <= 0)
+      throw Error("Invalid signal output count");
+    flags.push("-define:SIGNAL_OUTPUTS=" + outputs);
+  }
+  const support = signalSupport(cart);
+  if (support) {
+    const sdk = resolve(process.env.WASI_SDK_PATH || "target/wasi-sdk");
+    const lib = resolve(sdk, "share/wasi-sysroot/lib");
+    const target = existsSync(resolve(lib, "wasm32-wasip1"))
+      ? "wasm32-wasip1"
+      : "wasm32-wasi";
+    execFileSync(
+      resolve(sdk, "bin/clang"),
+      [
+        "-O3",
+        "-DNDEBUG",
+        "-mbulk-memory",
+        "-c",
+        support,
+        "-o",
+        resolve(cart, "dsp/support.o"),
+      ],
+      { stdio: "inherit" },
+    );
+    flags.push('-extra-linker-flags:-L"' + resolve(lib, target) + '" -lm -lc');
+  }
   execFileSync(
     process.env.COMPUTER_ODIN ?? "odin",
     [
@@ -41,6 +85,7 @@ export function compileSignal(
       ...(existsSync(cart + "/dsp/asset.odin")
         ? ["-define:SIGNAL_ASSET=true"]
         : []),
+      ...flags,
       "-target:freestanding_wasm32",
       "-no-entry-point",
       "-o:speed",
@@ -60,10 +105,13 @@ export function compileSignal(
 export function manifest(root: string, carts: string[], name = "registry") {
   mkdirSync(root, { recursive: true });
   const path = (dir: string) => relative(root, dir).split(sep).join("/");
+  const support: string[] = [];
   const imports: string[] = [],
     entries: string[] = [];
   for (const [i, cart] of carts.entries()) {
     if (!existsSync(cart + "/dsp/kernel.odin")) continue;
+    const native = signalSupport(cart);
+    if (native) support.push(native);
     const file = root + "/dsp.wasm";
     const portable = readFileSync(cart + "/dsp.wasm");
     const instanceSafe = WebAssembly.Module.exports(
@@ -82,6 +130,10 @@ export function manifest(root: string, carts: string[], name = "registry") {
         ".kernel)",
     );
   }
+  const pocket = resolve("carts/pocket/dsp/support.c");
+  if (support.includes(resolve("carts/dmgapu/dsp/support.c")) && !support.includes(pocket))
+    support.push(pocket);
+  writeFileSync(root + "/support.json", JSON.stringify(support));
   const source = ["package " + name];
   if (entries.length)
     source.push(

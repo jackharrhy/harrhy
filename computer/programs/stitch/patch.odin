@@ -132,7 +132,7 @@ link_project :: proc() {
         for w in wires[:wire_count] { if w.to_port==b && w.to_pin==key { occupied = true } }
         if !occupied && key!=0 {
             source,_:=pins.port(pin_layout(b),u32(e.socket))
-            if source==pins.AUDIO {source=pins.send(e.output)}
+            if pins.signal_output(source) {source=pins.send(e.output,source)}
             connect_pins(a,b,source,key)
         }
     }
@@ -165,7 +165,9 @@ project_hidden :: proc(port: u32) -> bool {
         if !(plan==&rack ? rack_loaded : plan.active) || len(plan.ports)<plan.n {continue}
         for &g,i in plan.groups[:plan.n] {
             if !g.folded || plan.ports[i]==port { continue }
-            for p in plan.ports[g.first:g.end] { if p==port { return true } }
+            for p,j in plan.ports[g.first:g.end] {
+                if p==port && !plan.nodes[g.first+j].exposed {return true}
+            }
         }
     }
     return false

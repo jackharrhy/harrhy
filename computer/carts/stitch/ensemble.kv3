@@ -1,0 +1,44 @@
+// fbag format:canvas version:1
+{
+ title = "Ensemble"
+ projects = {
+  Ensemble = {
+   nodes = [
+    { id = 1 app = "pattern" exposed = true x = 0 y = 30 w = 666 h = 564 }
+    { id = 2 app = "sn76489" x = 1060 y = 0 w = 212 h = 158 }
+    { id = 3 app = "aypsg" x = 1060 y = 210 w = 212 h = 158 }
+    { id = 4 app = "dmgapu" x = 1060 y = 420 w = 212 h = 158 }
+    { id = 5 app = "sum" x = 1350 y = 92 w = 200 h = 174 }
+    { id = 6 app = "sum" x = 1630 y = 240 w = 200 h = 174 }
+    { id = 7 app = "sn_voice" x = 770 y = 0 w = 198 h = 158 }
+    { id = 8 app = "ay_voice" x = 770 y = 210 w = 198 h = 158 }
+    { id = 9 app = "gb_voice" x = 770 y = 420 w = 198 h = 158 }
+   ]
+   links = [
+    { from = 0 output = 0 to = 6 input = "in" }
+    { from = 6 to = 1 input = "reg" }
+    { from = 0 output = 1 to = 7 input = "in" }
+    { from = 7 to = 2 input = "reg" }
+    { from = 0 output = 2 to = 8 input = "in" }
+    { from = 8 to = 3 input = "reg" }
+    { from = 1 to = 4 input = "a" }
+    { from = 2 to = 4 input = "b" }
+    { from = 4 to = 5 input = "a" }
+    { from = 3 to = 5 input = "b" }
+   ]
+   output = 5
+  }
+ }
+ nodes = [
+  { id = 1 project = "Ensemble" x = 0 y = 0 }
+  { id = 2 app = "oscilloscope" x = 1910 y = 34 w = 260 h = 202 }
+  { id = 3 app = "speakers" terminal = "Monitor" x = 1910 y = 354 w = 260 h = 202 }
+  { id = 4 app = "room_camera" terminal = "West lens" x = 1060 y = 670 w = 360 h = 204 }
+  { id = 5 app = "projector" terminal = "East throw" x = 1520 y = 670 w = 360 h = 204 }
+ ]
+ links = [
+  { from = 0 to = 1 input = "in" }
+  { from = 1 to = 2 input = "in" }
+  { from = 3 to = 4 input = "in" }
+ ]
+}

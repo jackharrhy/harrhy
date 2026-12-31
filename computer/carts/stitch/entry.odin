@@ -10,6 +10,8 @@ presets := [?]stitch.Preset{
     {route="/canvas/song", scene=#load("song.kv3",string)},
     {route="/canvas/playground", scene=#load("playground.kv3",string)},
     {route="/canvas/projection", scene=#load("projection.kv3",string)},
+    {route="/canvas/ensemble", scene=#load("ensemble.kv3",string)},
+    {route="/canvas/pocket", scene=#load("pocket.kv3",string)},
     {route="/canvas/live", scene=#load("live.kv3",string)},
     {route="/canvas/prism", scene=#load("prism.kv3",string)},
 }

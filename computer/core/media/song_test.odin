@@ -1,5 +1,6 @@
 package media
 
+import pattern "../../sdk/odin/pattern"
 import "core:archive/zip"
 import "core:bytes"
 import le "core:encoding/endian"
@@ -70,4 +71,41 @@ xrns_instrument_only_and_trailing_track :: proc(t: ^testing.T) {
 	if h.counts[.Cells] != 1 { return }
 	cell := p.data[song.u32_at(p.data, 36+8*int(song.Section.Cells)):]
 	testing.expect(t, song.u16_at(cell, 0) == 12 && cell[3] == 1 && cell[4] == 0 && cell[5] == 1)
+}
+
+@(test)
+pattern_projection :: proc(t:^testing.T) {
+    context.allocator=context.temp_allocator
+    dst:[pattern.MAX_BYTES]byte
+    doc:pattern.Score
+    xm:[336+9+5]byte
+    copy(xm[:],"Extended Module: ")
+    xm[37],xm[58],xm[59]=0x1a,4,1
+    le.put_u32(xm[60:],.Little,276)
+    xm[64],xm[68],xm[70],xm[74],xm[76],xm[78]=2,1,1,1,6,120
+    xm[336],xm[341],xm[343]=9,16,5
+    xm[345],xm[347]=49,0x50
+    n,why:=extract_pattern(xm[:],"xm","test",dst[:])
+    testing.expect(t,why=="" && pattern.decode(&doc,dst[:n]),why)
+    if n==0 {return}
+    first:=pattern.cell(&doc,0,0,0)
+    testing.expect(t,first.note==108 && first.volume==15 && first==pattern.cell(&doc,0,1,0))
+    xm[348],xm[349]=0x0f,4
+    _,bad:=extract_pattern(xm[:],"xm","test",dst[:])
+    testing.expect(t,bad!="")
+    xml :: `<RenoiseSong><Tracks><SequencerTrack/></Tracks>
+      <PatternPool><Patterns><Pattern><NumberOfLines>16</NumberOfLines><Tracks>
+        <PatternTrack><Lines><Line index="3"><NoteColumns>
+          <NoteColumn/><NoteColumn><Note>OFF</Note></NoteColumn>
+        </NoteColumns></Line></Lines></PatternTrack>
+      </Tracks></Pattern></Patterns></PatternPool></RenoiseSong>`
+    buf:bytes.Buffer
+    w:zip.Writer
+    testing.expect(t,zip.create_from_stream(&w,bytes.buffer_to_stream(&buf))==nil)
+    defer zip.close(&w)
+    testing.expect(t,zip.write_entry(&w,"Song.xml",transmute([]u8)string(xml))==nil)
+    testing.expect(t,zip.commit(&w)==nil)
+    n,why=extract_pattern(bytes.buffer_to_bytes(&buf),"xrns","test",dst[:])
+    testing.expect(t,why=="" && pattern.decode(&doc,dst[:n]),why)
+    if n!=0 {testing.expect(t,doc.lanes==2 && pattern.cell(&doc,1,0,3).note==pattern.OFF)}
 }

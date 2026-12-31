@@ -5,7 +5,7 @@ import {
   manifest,
   stockApps,
 } from "../../../tools/build/native.ts";
-import { copyFileSync, existsSync, readdirSync } from "node:fs";
+import { copyFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 const win = process.platform === "win32",
   mac = process.platform === "darwin";
@@ -297,6 +297,9 @@ const flags = physics
   ? ["-DBOX3D_DISABLE_SIMD", "-DB3_MAX_WORLDS=1", "-Isdk/box3d/include"]
   : [];
 const support = physics ? [dir + "cart/main.c"] : [];
+const dspSupport = resolve(dir, "registry/support.json");
+if (player > 0 && existsSync(dspSupport))
+  support.push(...JSON.parse(readFileSync(dspSupport, "utf8")));
 if (!physics) flags.push("-DFB_NO_LINKED_ROOT");
 const output =
   player > 0

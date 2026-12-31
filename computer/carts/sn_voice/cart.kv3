@@ -1,0 +1,14 @@
+// fbag format:cart version:1
+{
+ id = "sn_voice"
+ title = "SN Voice"
+ category = "workbench"
+ flags = "controls,movable,events:in,registers_out:reg"
+ default_w = 242
+ default_h = 200
+ summary = "Translate pitched events into timed SN registers."
+ profile = "vector_small"
+ uses = ["host.input", "host.display", "vector", "host.files"]
+ files = [{ path = "dsp.wasm" }]
+ sources = ["main.odin"]
+}

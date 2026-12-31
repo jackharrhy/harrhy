@@ -117,6 +117,10 @@ draw_title :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32, height: f32, bg: u32) 
 }
 
 signal_colour :: proc(pin,default_ink:u32)->u32 {
+    if pin%16==pins.CLOCK {return 0xff80dfae}
+    if pin%16==pins.EVENTS {return 0xff8bdcf9}
+    if pin%16==pins.REGISTERS {return 0xffaceb72}
+    if pin%16==pins.NOTES {return 0xffffabe3}
     if pin==pins.BENTO {return 0xfffa9eba}
     if pin==pins.IMAGE {return 0xffd9d959}
     return default_ink
@@ -131,15 +135,16 @@ draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
     if output==pins.AUDIO {
         sends:=pins.outputs(pin_layout(p))
         for i in u32(0)..<pins.count(sends) {
-            pin:=pins.send(i)
+            source,label:=pins.port(sends,i)
+            pin:=pins.send(i,source)
+            ink:=signal_colour(pin,t.wire_copper)
             yy:=pin_y(w,pin)
-            socket(b,disc,right,yy,is_hov(HIT_PIN_OUT,p,pin) ? 7 : 5,1.8,t.wire_copper,t.bg_desk)
+            socket(b,disc,right,yy,is_hov(HIT_PIN_OUT,p,pin) ? 7 : 5,1.8,ink,t.bg_desk)
             width:=f32(8)
             if (pins.count(sends)>1 || pin_flags(p)&pins.IMAGE_OUT!=0) && (cam_zoom>=0.8 || is_hov(HIT_PIN_OUT,p,pin) || cap_kind==CAP_WIRE_DRAG && cap_target==p && wire_drag_pin==pin) {
-                _,label:=pins.port(sends,i)
                 width=v.measure(&fonts,.Bold,11,label)+12
                 v.rect(b,right+7,yy-10,width,20,t.bg_surface)
-                text_run(b,.Bold,11,right+13,yy+4,label,t.wire_copper)
+                text_run(b,.Bold,11,right+13,yy+4,label,ink)
             }
             push_hit(HIT_PIN_OUT,right-8,yy-9,right+width+8,yy+9,p,pin)
         }
@@ -176,13 +181,13 @@ draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
         if editing() && source==pins.MATERIAL {colour=SURFACE_COLOUR}
         push_hit(HIT_PIN_IN,left-8,yy-8,left+8,yy+8,p,input)
         if jack!=nil && pins.count(layout)>1 ||
-           source==pins.AUDIO && pins.count(layout)>1 && (cam_zoom>=0.8 || hot) ||
+           pins.signal_output(source) && pins.count(layout)>1 && (cam_zoom>=0.8 || hot) ||
            editing() && source==pins.MATERIAL {
             label:=input_label(p,i,input)
             width:=v.measure(&fonts,.Bold,11,label)+12
             v.rect(b,left-width-7,yy-11,width,21,t.bg_surface)
             text_run(b,.Bold,11,left-width-1,yy+4,label,colour)
-            if source==pins.AUDIO || jack!=nil { push_hit(HIT_PIN_IN,left-width-7,yy-11,left+10,yy+11,p,input) }
+            if pins.signal_output(source) || jack!=nil { push_hit(HIT_PIN_IN,left-width-7,yy-11,left+10,yy+11,p,input) }
         } else if hot {
             text_run(b,.Mono_Bold,9,left+10,yy+3,input_label(p,i,input),t.ink_primary)
         }

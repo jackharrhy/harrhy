@@ -9,6 +9,7 @@ import "core:time"
 import "core:strconv"
 import relay "../../../../shared/relay"
 import "../../../../server/game"
+import "../../../../shared/chip"
 import q "../../../../core/network/quic"
 import session "../../../../shared/session"
 import p "../presenter"
@@ -193,6 +194,9 @@ local_patch :: proc(d:^Desktop,cmd:string)->bool {
 
 pump_resources :: proc(d:^Desktop,app:^Player) {
     c:=cast(^game.Client)app.link
+    if c!=nil && d.rack.sound!=nil && d.bus==&d.rack {
+        chip.align(&d.rack.sound.mixer.chip,c.music_clock.origin_us)
+    }
     if c==nil || c.hosted || d.bus!=&d.rack {return}
     s:=&c.socket
     b:=&d.broadcast

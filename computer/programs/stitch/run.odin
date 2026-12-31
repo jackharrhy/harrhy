@@ -32,7 +32,7 @@ Run_Item :: struct {name,kind:string, action,id:u32}
 
 run_item :: proc(i:int) -> (item:Run_Item, show:bool) {
     if i<2 {
-        item={"Tracker" if i==0 else "Materials","CANVAS",RIO_TRACKER if i==0 else RIO_FINISH,0}
+        item={"Cards" if i==0 else "Materials","CANVAS",RIO_TRACKER if i==0 else RIO_FINISH,0}
     } else if i==2+len(rack_presets)+int(catalog_count) {
         item={"Resources","TERMINAL",RIO_RESOURCES,0}
     } else if i<2+len(rack_presets) {

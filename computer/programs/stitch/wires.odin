@@ -69,7 +69,11 @@ is_output :: proc(p,pin:u32) -> bool {
 }
 
 pin_name :: proc(pin: u32) -> string {
-    if pins.audio_output(pin) {return "AUDIO"}
+    if pin%16==pins.CLOCK {return "CLOCK"}
+    if pin%16==pins.EVENTS {return "EVT"}
+    if pin%16==pins.REGISTERS {return "REG"}
+    if pin%16==pins.NOTES {return "NOTES"}
+    if pins.signal_output(pin) {return "AUDIO"}
     switch pin {
     case pins.IMAGE: return "IMAGE"
     case pins.BENTO: return "BENTO"
@@ -81,11 +85,11 @@ pin_name :: proc(pin: u32) -> string {
 
 pin_y :: proc(w: ^Window, pin: u32) -> f32 {
     layout:=pin_layout(w.port)
-    if pins.audio_output(pin) || pin==pins.IMAGE || pin==pins.BENTO {
+    if pins.signal_output(pin) || pin==pins.IMAGE || pin==pins.BENTO {
         flags:=pin_flags(w.port)
         sends:=pins.count(pins.outputs(layout)) if flags&pins.AUDIO_OUT!=0 else 0
         count:=sends+u32(flags&(pins.IMAGE_OUT|pins.BENTO_OUT)!=0)
-        index:=pin/16 if pins.audio_output(pin) else sends
+        index:=pin/16 if pins.signal_output(pin) else sends
         return w.card_y+w.card_h*f32(index+1)/f32(count+1)
     }
     if pin==pins.PROBE || pin==0 { return w.card_y+w.card_h*0.5 }

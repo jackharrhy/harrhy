@@ -167,3 +167,29 @@ poly_packet_tiles :: proc(t:^testing.T) {
     chip.render(&c,pcm[:])
     testing.expect(t,pcm[510]==45.0/4096 && pcm[511]==pcm[510])
 }
+
+@(test)
+room_cursor_tracks_output_and_rejoins :: proc(t:^testing.T) {
+    c:chip.Chip
+    chip.present(&c,1_000_000)
+    testing.expect(t,!c.synced)
+    chip.align(&c,1_000_000)
+    chip.present(&c,2_500_000)
+    testing.expect_value(t,c.room_frame,72_000)
+    // Simulate a fractionally faster audio device and callback jitter.
+    for i in 1..<2001 {
+        c.room_frame+=128
+        at:=2_500_000+i64(i)*128*1_000_000/48_005+i64(i%3-1)*300
+        chip.present(&c,at)
+        testing.expect(t,abs(c.room_frame-(at-1_000_000)*48/1000)<40)
+    }
+    // Refill after losing 40 ms on a busy host should immediately rejoin.
+    stalled:=2_500_000+i64(2000)*128*1_000_000/48_005+40_000
+    chip.present(&c,stalled)
+    testing.expect_value(t,c.room_frame,(stalled-1_000_000)*48/1000)
+    chip.present(&c,125_000_000)
+    testing.expect_value(t,c.room_frame,124*48_000)
+    chip.align(&c,0)
+    chip.present(&c,125_100_000)
+    testing.expect(t,!c.synced)
+}

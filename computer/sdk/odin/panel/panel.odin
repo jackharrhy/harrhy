@@ -20,6 +20,8 @@ Panel :: struct {
     style:Style,
     controls: audio.Controls,
     fields:[4]binding.Field,
+    custom:[]binding.Field,
+    on_apply:proc(),
     gesture:u32,
     size: Point,
     features:u32,
@@ -78,6 +80,7 @@ read_controls :: proc(p:^Panel) {
 }
 
 parameter :: proc(p:^Panel,index:u32)->u32 {
+    if len(p.custom)>0 {return binding.parameter(p.custom,FIELD_SCHEMA,index)}
     if index==0 {read_controls(p)}
     return binding.parameter(p.fields[:],FIELD_SCHEMA,index)
 }
@@ -98,6 +101,13 @@ end_edit :: proc(p:^Panel) {
 // Keep the cart's own pattern and phase while applying shared faceplate edits.
 apply_route :: proc(p:^Panel, data:[]byte) {
     read_controls(p)
+    if len(p.custom)>0 {
+        if binding.apply(p.custom,data) {
+            if p.on_apply!=nil {p.on_apply()}
+            p.dirty=true
+        }
+        return
+    }
     if binding.apply(p.fields[:],data) {
         p.controls.enabled=p.fields[0].value!=0
         for &k,i in p.controls.knobs {k=u8(transmute(f32)p.fields[i+1].value*100+0.5)}
@@ -230,5 +240,14 @@ paint_dials :: proc(p:^Panel,b:v.Canvas,layout:[]Dial,scale:proc(int,int)->(int,
         }
         n:=copy(buf[6:],unit)
         label(p,b,c+Point{0,r+17},string(buf[end:6+n]),p.style.accent)
+    }
+}
+
+// Read only the latest cursor. The DSP clock never depends on repainting.
+monitor :: proc(p:^Panel,h:fe.Host) {
+    bytes:[4]u8
+    if data,err:=fe.read_file(h,"/mnt/pin/monitor",bytes[:]); err==nil && len(data)==4 {
+        next,_:=le.get_u32(data,.Little)
+        if next!=p.phase {p.phase=next; p.dirty=true}
     }
 }

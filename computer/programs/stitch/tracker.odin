@@ -1,6 +1,7 @@
 package stitch
 
 import v "computer:vector"
+import pattern "computer:pattern"
 
 import "shared:studio"
 import "shared:graph"
@@ -10,8 +11,6 @@ LINE_INK :: u32(0xffe5cf42)
 letters := [?]string{"A","B","C","D"}
 waveforms := [?]string{"Triangle","Saw","Square","Pulse"}
 cards := [?]string{"Song","Instrument","Performance"}
-pitches := [?]string{"C-","Db","D-","Eb","E-","F-","Gb","G-","Ab","A-","Bb","B-"}
-
 // Shared canvas chrome for signal processors and material operators.
 node_card :: proc(b:v.Canvas,t:^v.Theme,x,y,width,height:f32,ink:u32,title:string,selected:bool,kind,id:u32) {
     z:=cam_zoom
@@ -36,6 +35,27 @@ deck_button :: proc(b:v.Canvas,t:^v.Theme,x,y,w:f32,label:string,id:int,on:=fals
     button(b,x,y,w*z,23*z,bg,t.border_subtle,on ? t.ink_on_accent : t.ink_primary,.Bold,label,11*z,HIT_DECK,u32(id))
 }
 
+Card_View :: struct { b:v.Canvas, t:^v.Theme, x:f32 }
+card_read :: proc(row,lane:int)->pattern.Cell {
+    note:=score.live.song.patterns[score.pattern][row][lane]
+    return {note+48 if note!=0 else pattern.EMPTY,pattern.EMPTY,pattern.EMPTY}
+}
+card_row :: proc(ctx:rawptr,at:pattern.Point,row:int,active:bool) {
+    target:=cast(^Card_View)ctx
+    b,t,x,z:=target.b,target.t,target.x,cam_zoom
+    if row%4==0 || active {v.rect(b,x+6*z,at.y,326*z,23*z,t.bg_control_active if active else t.bg_control)}
+    digits(b,x+15*z,at.y+16*z,row,t.ink_on_accent if active else t.ink_secondary)
+}
+card_cell :: proc(ctx:rawptr,at:pattern.Point,row,lane:int,c:pattern.Cell,active:bool) {
+    target:=cast(^Card_View)ctx
+    b,t,z:=target.b,target.t,cam_zoom
+    push_hit(HIT_NOTE_CELL,at.x,at.y,at.x+68*z,at.y+23*z,u32(row),u32(lane))
+    if is_hov(HIT_NOTE_CELL,u32(row),u32(lane)) {v.border(b,at.x,at.y,68*z,23*z,1,NOTE_INK)}
+    buf:[3]byte
+    ink:=t.ink_on_accent if active else (t.ink_muted if c.note==pattern.EMPTY else NOTE_INK)
+    text_run(b,.Mono_Bold,12*z,at.x+20*z,at.y+16*z,pattern.pitch_label(c.note,&buf),ink)
+}
+
 tracker_grid :: proc(b:v.Canvas,t:^v.Theme,x,y:f32) {
     z:=cam_zoom
     song:=&score.live.song
@@ -55,23 +75,10 @@ tracker_grid :: proc(b:v.Canvas,t:^v.Theme,x,y:f32) {
         text_run(b,.Mono_Bold,11*z,x+(track_center(i)-3.5)*z,y+119*z,letters[i],NOTE_INK)
     }
     text_run(b,.Mono,10*z,x+151*z,y+87*z,"ORDER",t.ink_secondary)
-    for row,i in song.patterns[score.pattern] {
-        top:=y+(128+f32(i)*24)*z
-        active:=score.running && song.order[score.player.row/16]==u8(score.pattern) && score.player.row%16==i
-        if i%4==0 || active { v.rect(b,x+6*z,top,326*z,23*z,active ? t.bg_control_active : t.bg_control) }
-        digits(b,x+15*z,top+16*z,i,active ? t.ink_on_accent : t.ink_secondary)
-        for note,j in row {
-            px:=x+(track_center(j)-34)*z
-            push_hit(HIT_NOTE_CELL,px,top,px+68*z,top+23*z,u32(i),u32(j))
-            if is_hov(HIT_NOTE_CELL,u32(i),u32(j)) { v.border(b,px,top,68*z,23*z,1,NOTE_INK) }
-            c:=active ? t.ink_on_accent : NOTE_INK
-            if note==0 { text_run(b,.Mono,12*z,px+20*z,top+16*z,"...",active ? c : t.ink_muted) }
-            else {
-                text_run(b,.Mono_Bold,12*z,px+20*z,top+16*z,pitches[note%12],c)
-                digits(b,px+35*z,top+16*z,int(note/12)-1,c,1)
-            }
-        }
-    }
+    layout:=pattern.Layout{{x+(track_center(0)-34)*z,y+128*z},{69*z,24*z},16,4,.Tracker}
+    hot:=score.running && song.order[score.player.row/16]==u8(score.pattern)
+    target:=Card_View{b,t,x}
+    pattern.table({layout,0,score.player.row%16 if hot else -1,card_read,card_row,card_cell},&target)
     for label,i in letters {
         cx:=x+track_center(i)*z
         text_run(b,.Mono_Bold,12*z,cx-3.5*z,y+539*z,label,NOTE_INK)
@@ -83,9 +90,11 @@ tracker_grid :: proc(b:v.Canvas,t:^v.Theme,x,y:f32) {
 jack_ink :: proc(port:graph.Port) -> u32 {
     switch port.kind {
     case .Notes: return NOTE_INK
+    case .Events: return 0xff8bdcf9
+    case .Registers: return 0xffaceb72
     case .Scalar: return field_ink[.Value]
     case .Colour: return field_ink[.Colour]
-    case .Audio,.Invalid,.Vector,.Surface,.Pair,.Image,.Bento,.Mask,.Probe: return LINE_INK
+    case .Clock,.Audio,.Invalid,.Vector,.Surface,.Pair,.Image,.Bento,.Mask,.Probe: return LINE_INK
     }
     return LINE_INK
 }

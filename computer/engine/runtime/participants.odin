@@ -107,6 +107,7 @@ Journal_Action :: enum u32 {
 party_receive :: proc(h:fe.Host) -> bool {
     party.tick+=1
     studio_tick=party.tick
+    if !settle_launches() {return false}
     workspace.gestures=0
     defer performance_tick()
     party.result,party.sender=0,0

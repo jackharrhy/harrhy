@@ -2,7 +2,7 @@
 // next build. A node's key is stable across local sorting and recompilation.
 package graph
 
-Kind :: enum { Invalid, Scalar, Colour, Vector, Surface, Pair, Notes, Audio, Image, Bento, Mask, Probe }
+Kind :: enum { Invalid, Scalar, Colour, Vector, Surface, Pair, Notes, Clock, Audio, Image, Bento, Mask, Probe, Events, Registers }
 Key :: struct { library, id: u32 }
 Node :: struct {
     key: Key,

@@ -5,6 +5,8 @@ import "computer:canvas"
 import "computer:pins"
 import documents "shared:documents"
 
+WORKSPACE_PROJECT :: cfg.STITCH_PROJECT
+
 Port_Contract :: struct {
     app,flags:u32,
     layout:string,
@@ -106,4 +108,22 @@ valid_wiring :: proc(bytes:[]byte) -> bool {
         if !documents.assign(&g,canvas.record(bytes[at:])) {return false}
     }
     return documents.acyclic(&g)
+}
+
+// Resolve the same clock input that the graph routes. A user cable can
+// replace or unplug a project cable. Neither pane ordinal nor app name is
+// part of the transport protocol.
+clock_source :: proc(grid:canvas.Change)->u32le {
+    input:=canvas.Change{board=grid.board,kind=canvas.WIRE,node=grid.node,y=u32le(pins.key(pins.CLOCK,0))}
+    if workspace.count>0 {
+        i,_:=documents.lookup(workspace.slots,workspace.fields[:workspace.count],input)
+        if i<int(workspace.count) {
+            edge:=workspace.fields[i].change
+            return edge.property if edge.kind==canvas.WIRE else 0
+        }
+    }
+    for edge in cfg.stitch_links {
+        if edge[0]==u32(grid.node) && edge[3]==pins.key(pins.CLOCK,0) {return u32le(edge[1])}
+    }
+    return 0
 }

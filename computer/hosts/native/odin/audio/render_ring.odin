@@ -148,6 +148,7 @@ render_block :: proc(r:^Render_Ring,left,goal:int,callback_ns:i64) {
     if r.next_ns==0 || abs(drift)>1_000_000_000*patch.QUANTUM/RATE {
         r.next_ns=wanted
     } else {r.next_ns+=drift/16}
+    patch.present(&r.mixer.chip,anchor/1000+i64(left+r.device_frames)*1_000_000/RATE)
     pull(r.mixer,&r.reader,r.samples[r.write_at:][:quantum],r.next_ns)
     r.next_ns+=1_000_000_000*i64(r.block)/RATE
 }

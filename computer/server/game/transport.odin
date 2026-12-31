@@ -112,7 +112,7 @@ pump_room :: proc(room:^Room,timeout:time.Duration) -> bool {
         if c.blocked {valid=false; break}
         packet,ready := n.consume(&c.records,&rest)
         if !ready {break}
-        c.pending = {peer=&c.peer,packet=packet,window=e.window}
+        c.pending = {peer=&c.peer,packet=packet,window=e.window,arrival=time.tick_now()}
         valid = process_record(room,e.peer,c)
     }
     if e.kind==.Fin && valid && !c.blocked && c.records.used==0 {
@@ -176,6 +176,7 @@ run_room :: proc(room:^Room,period:time.Duration,limit:u64) -> string {
         free_all(context.temp_allocator)
     }
     start := time.tick_now()
+    room.authority.origin=start
     for tick:=u64(0); limit==0 || tick<limit; tick+=1 {
         for {
             if sync.atomic_load(&interrupted) {return ""}

@@ -775,6 +775,8 @@ export interface ChipExports {
   pull_at(a0: number, a1: number): void;
   locate_output(a0: number, a1: number, a2: number): void;
   locate(a0: number): void;
+  align(a0: number): void;
+  present(a0: number): void;
 }
 
 export interface SessionExports {
@@ -941,6 +943,7 @@ export interface SessionExports {
   play_reply(a0: bigint): number;
   play_body(a0: number): number;
   play_edge(): bigint;
+  play_clock(a0: number, a1: number): number;
   play_snapshots(): bigint;
   play_mounts(): number;
 }

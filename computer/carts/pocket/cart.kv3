@@ -1,0 +1,14 @@
+// fbag format:cart version:1
+{
+    id = "pocket"
+    title = "Game Boy APU"
+    category = "workbench"
+    flags = "controls,movable,audio_out,notes:p1,notes:p2,notes:wave,notes:noise"
+    default_w = 298
+    default_h = 258
+    summary = "Two pulse channels, a wavetable and noise on a DMG sound chip."
+    profile = "vector_small"
+    uses = ["host.input", "host.display", "vector", "host.files"]
+    files = [{ path = "dsp.wasm" }]
+    sources = ["main.odin"]
+}

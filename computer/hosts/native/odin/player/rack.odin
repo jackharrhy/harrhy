@@ -3,6 +3,7 @@ package player
 import "../processors"
 import audio "../audio"
 import "core:slice"
+import "core:time"
 import e "../../../../core/wasm/edge"
 import "../../../../shared/chip"
 import "../../../../sdk/odin/pins"
@@ -162,6 +163,7 @@ update_patch :: proc(d:^Desktop,elapsed_ms:f64=0) -> string {
         // Match the 48 kHz chip clock in silent replay, carrying fractional
         // frames between simulation ticks regardless of the display rate.
         r.phase+=elapsed_ms*48
+        chip.present(&s.mixer.chip,time.tick_now()._nsec/1000-i64(r.phase*1000/48))
         samples:[chip.QUANTUM*2]f32
         for r.phase>=1 {
             frames:=int(min(f64(chip.QUANTUM),r.phase))

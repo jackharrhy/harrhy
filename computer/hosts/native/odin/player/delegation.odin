@@ -50,7 +50,17 @@ delegate :: proc(d:^Desktop,i:u32,dir:string) -> (why:string) {
 // Only the viewer handling the local drop can place a shared pane.
 // The grant and checkpoint never enter the room document.
 drop_executor :: proc(d:^Desktop,path:string) -> string {
-    if os.base(path)!="grant.json" {return "expected grant.json"}
+    if is_pattern_drop(path) {
+        if d==nil || d.canvas.board==0 || d.focus<=0 {return "focus a shared Stitch monitor first"}
+        bytes,why:=read_pattern_drop(path)
+        if why!="" {return why}
+        delete(d.score_drop)
+        d.score_drop=bytes
+        d.root.guest.files["mnt/pin/drop.bin"]=d.score_drop[:]
+        append(&d.root.controls.events,w.Event(w.Open_Route("/canvas/drop")))
+        return ""
+    }
+    if os.base(path)!="grant.json" {return "expected a pattern, MIDI, .fur or grant.json"}
     if d==nil || d.canvas.board==0 || d.focus<=0 {return "focus a shared Stitch monitor first"}
     return place_executor(d,os.dir(path),-1)
 }

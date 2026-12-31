@@ -16,3 +16,14 @@ projector
 tracker_out
 composite
 pigment
+tempo
+steps
+pocket
+sum
+pattern
+sn_voice
+ay_voice
+gb_voice
+sn76489
+aypsg
+dmgapu

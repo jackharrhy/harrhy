@@ -154,7 +154,16 @@ music_move :: proc(x,y:f32) -> bool {
 music_down :: proc(h:^Hit,x,y:f32) -> bool {
     i:=int(h.a)
     switch h.kind {
-    case HIT_MUSIC: open_music()
+    case HIT_MUSIC:
+        if rack_loaded && rack.n>0 && rack.nodes[0].app=="pattern" {
+            port:=rack.ports[0]
+            if port<u32(len(wins)) && wins[port].used {
+                focus_window(port)
+                toggle_solo()
+                return true
+            }
+        }
+        open_music()
     case HIT_MATERIALS: open_materials()
     case HIT_NOTE_CELL: music_cell(i,int(h.b),0)
     case HIT_FADER:

@@ -58,7 +58,7 @@ restored_links:[]Cable_Record
 link_record :: proc(src,dst,index:u32,output:u32=0) -> Cable_Record {
     kind,name:=pins.port(pin_layout(dst),index)
     send:=pin_name(kind)
-    if kind==pins.AUDIO {_,send=pins.port(pins.outputs(pin_layout(src)),output)}
+    if pins.signal_output(kind) {_,send=pins.port(pins.outputs(pin_layout(src)),output)}
     return {src,dst,port_app(src),port_app(dst),name,send}
 }
 
@@ -78,10 +78,10 @@ restore_cables :: proc() {
         j,found:=pins.lookup(pin_layout(l.dst),l.jack)
         if !found {continue}
         source,_:=pins.port(pin_layout(l.dst),j)
-        if source==pins.AUDIO {
+        if pins.signal_output(source) {
             send,ok_send:=pins.lookup(pins.outputs(pin_layout(l.src)),l.send)
             if !ok_send {continue}
-            source=pins.send(send)
+            source=pins.send(send,source)
         }
         key:=pins.input(pin_layout(l.dst),j)
         if shared.board!=0 {

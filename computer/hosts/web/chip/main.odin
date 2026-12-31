@@ -141,3 +141,15 @@ locate :: proc "c"(attenuation:u32) {
     context=runtime.default_context()
     patch.locate(&device,attenuation)
 }
+
+@(export)
+align :: proc "c"(origin_ms:f64) {
+    context=runtime.default_context()
+    patch.align(&device,i64(origin_ms*1000))
+}
+
+@(export)
+present :: proc "c"(ms:f64) {
+    context=runtime.default_context()
+    patch.present(&device,i64(ms*1000))
+}

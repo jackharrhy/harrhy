@@ -310,6 +310,7 @@ export type Response = Lease &
         projected?: ProjectedFrame | null;
         frame: Frame;
         replaying: boolean;
+        roomOrigin?: number;
         entityTicks?: number;
         frameSeq: number;
       }

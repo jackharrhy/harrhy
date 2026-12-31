@@ -21,6 +21,7 @@ start :: proc(h: fe.Host, scene, finishes:string, presets:[]Preset=nil) -> fe.Er
     terminal={}
     naming={}
     shared={}
+    pending_score=0
     drop_pending=false
     init_music()
     init_fields()
@@ -122,6 +123,7 @@ frame :: proc(h: fe.Host, rx: [^]u8, n, mods, dt: u32, r: draw.Ring) -> fe.Error
     if drop_pending { receive_drop(h) }
     poll_target(h)
     publish_fields()
+    deliver_score(r) or_return
     sync_panels(h,r) or_return
     sync_fields(h) or_return
     play_music(h,r,audio_dt) or_return

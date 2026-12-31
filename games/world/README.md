@@ -21,6 +21,11 @@ leads to Loft. In a joined room on native or WebGPU, approach the large screen, 
 lower half and press E to use Stitch. Escape steps away. Local map previews
 show the layout. Use a joined editor session for shared changes.
 
+The shared Workshop wall runs [Ensemble](../../computer/carts/pattern/README.md).
+Focus the monitor with **E** and drop a supported .fur, .pat1 or MIDI clip onto Stitch to edit it.
+[The Pocket duet](../../computer/carts/pocket/README.md) remains a separate
+preset at `/#canvas=pocket` on the full Stitch desktop.
+
 The computer is the floor cabinet to the right of the screen. From left to
 right its jacks are **West lens**, **Desk lens**, **East throw**, and **display**.
 Hold the **left mouse button** on a plug, aim at another socket and release.
@@ -52,7 +57,9 @@ the two-player Workshop patch test.
 **West lens** takes in the room, including your own avatar. **Desk lens**
 gives a closer view of the desk. **East throw** on the right drives
 the projection on the curved wall. Drag a cyan
-output onto the projector’s single image input. Try CRT, then step away
+output onto the projector’s single image input. The duet starts with West lens
+connected directly. The following CRT and Composite controls apply to the
+separate Room projection preset. Try CRT, then step away
 and look right. For the camera alone, wire Desk lens or DataMosh directly.
 To restore the two-feed blend, wire **Composite** back to East throw. Its
 upper input takes the background and its lower input takes the layer.

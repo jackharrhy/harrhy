@@ -41,7 +41,7 @@ destroy_graph :: proc(g:^Graph) {
 
 @(private)
 resource_kind :: proc(source:u32) -> res.Kind {
-    if pins.audio_output(source) {return .Audio}
+    if pins.signal_output(source) {return .Audio}
     switch source {
     case pins.IMAGE: return .Image
     case pins.MASK: return .Mask
@@ -96,7 +96,7 @@ sync_endpoints :: proc(g:^Graph, slots:[]Slot) {
             outputs:=pins.outputs(s.inputs)
             for n in u32(0)..<pins.count(outputs) {
                 source,label:=pins.port(outputs,n)
-                if source==pins.AUDIO {endpoint(g,s,port,pins.send(n),source,label,false)}
+                if pins.signal_output(source) {endpoint(g,s,port,pins.send(n,source),source,label,false)}
             }
         }
         names:=[4]string{"image","mask","material","bento"}

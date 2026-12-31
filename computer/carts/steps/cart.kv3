@@ -1,0 +1,14 @@
+// fbag format:cart version:1
+{
+    id = "steps"
+    title = "Step Grid"
+    category = "workbench"
+    flags = "controls,movable,clock:sync,notes_out:p1,notes_out:p2,notes_out:wave,notes_out:noise"
+    default_w = 492
+    default_h = 310
+    summary = "Select A-D to edit. Queue a bank for the next bar or cancel the pending change."
+    profile = "vector_small"
+    uses = ["host.input", "host.display", "vector", "host.files"]
+    files = [{ path = "dsp.wasm" }]
+    sources = ["main.odin"]
+}

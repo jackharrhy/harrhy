@@ -44,7 +44,7 @@ stitch_contract :: proc(root:string, p:^cartridge.Project, ids:[]string, data:[]
         src,dst:=plan.nodes[edge.from],plan.nodes[edge.to]
         input:=u32(edge.socket)
         source,_:=pins.port(dst.layout,input)
-        if source==pins.AUDIO {source=pins.send(edge.output)}
+        if pins.signal_output(source) {source=pins.send(edge.output,source)}
         sink:=pins.input(dst.layout,input)
         if !pins.matches(catalog[src.app].info.flags,dst.layout,source,sink,src.layout) {
             return fmt.aprintf("incompatible wall link %s to %s",src.app,dst.app)

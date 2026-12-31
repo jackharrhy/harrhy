@@ -1,0 +1,14 @@
+// fbag format:cart version:1
+{
+    id = "sum"
+    title = "Mixer"
+    category = "workbench"
+    flags = "controls,movable,audio_out,audio:a,audio:b"
+    default_w = 225
+    default_h = 202
+    summary = "Mix two stereo pairs."
+    profile = "vector_small"
+    uses = ["host.input", "host.display", "vector", "host.files"]
+    files = [{ path = "dsp.wasm" }]
+    sources = ["main.odin"]
+}

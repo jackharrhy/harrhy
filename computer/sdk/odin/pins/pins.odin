@@ -103,6 +103,10 @@ IMAGE :: 5
 BENTO :: 7
 CONTROLS :: 1 << 23
 BENTO_OUT :: 1 << 22
+CLOCK :: 9
+EVENTS :: 8
+REGISTERS :: 11
+NOTES :: 13
 MASK :: 10
 MATERIAL :: 15
 
@@ -112,7 +116,7 @@ IMAGE_OUT :: 1 << 8
 MASK_OUT :: 1 << 9
 MATERIAL_OUT :: 1 << 18
 
-Kind :: enum { Invalid, Probe, Audio, Image, Bento, Mask, Material }
+Kind :: enum { Invalid, Probe, Audio, Clock, Notes, Image, Bento, Mask, Material, Events, Registers }
 
 // An ordinary local window already owns a rendered surface. Its image can
 // feed effects without requiring the application to implement a graph API.
@@ -141,32 +145,42 @@ output :: proc(flags: u32) -> u32 {
 key :: proc(source, index: u32) -> u32 {
 	if index >= 1<<28 { return 0 }
 	switch source {
-	case AUDIO, IMAGE, BENTO, MASK, MATERIAL: return index*16+source+1
+	case CLOCK, NOTES, EVENTS, REGISTERS, AUDIO, IMAGE, BENTO, MASK, MATERIAL: return index*16+source+1
 	}
 	return 0
 }
 
-audio_output :: proc(pin:u32) -> bool {return pin%16==AUDIO}
+// All sample-timed ports travel through the DSP schedule. Kinds remain
+// distinct through matching, serialization and graph edits.
+signal_output :: proc(pin:u32) -> bool {
+    kind := pin%16
+    return kind==AUDIO || kind==CLOCK || kind==NOTES || kind==EVENTS || kind==REGISTERS
+}
 outputs :: proc(layout:string) -> string {
     _,out:=split(layout,';')
     if out=="" {return "audio:out"}
     return out
 }
-send :: proc(i:u32) -> u32 {return AUDIO+i*16}
+send :: proc(i:u32,source:=u32(AUDIO)) -> u32 {return source+i*16}
 
 sampler :: proc(source, sink: u32) -> (u32, bool) {
 	if sink==0 { return 0,false }
 	index := (sink-1)/16
-	return index, key(AUDIO if audio_output(source) else source,index)==sink
+	return index, key(source%16 if signal_output(source) else source,index)==sink
 }
 
 kind :: proc(source, sink: u32) -> Kind {
 	if source==TAP && sink==PROBE { return .Probe }
 	
 	if _,ok:=sampler(source,sink); ok {
-        if audio_output(source) {return .Audio}
+        if signal_output(source) {
+            if source%16==CLOCK {return .Clock}
+            if source%16==EVENTS {return .Events}
+            if source%16==REGISTERS {return .Registers}
+            if source%16==NOTES {return .Notes}
+            return .Audio
+        }
 		switch source {
-		case AUDIO: return .Audio
 		case IMAGE: return .Image
 		case BENTO: return .Bento
 		case MASK: return .Mask
@@ -195,6 +209,10 @@ port :: proc(layout: string, index: u32) -> (source:u32, name:string) {
 			if label=="" { return }
 			switch tag {
 			case "audio": return AUDIO,label
+			case "clock": return CLOCK,label
+			case "events": return EVENTS,label
+			case "registers": return REGISTERS,label
+			case "notes": return NOTES,label
 			case "image": return IMAGE,label
 			case "bento": return BENTO,label
 			case "mask": return MASK,label
@@ -226,13 +244,16 @@ input :: proc(layout: string, index: u32) -> u32 {
 }
 
 provides :: proc(flags,src:u32)->bool {
-    if audio_output(src) {return flags&AUDIO_OUT!=0}
+    if signal_output(src) {return flags&AUDIO_OUT!=0}
     return src!=0 && src==output(flags &~ AUDIO_OUT)
 }
 
 matches :: proc(flags: u32, layout:string, src,dst: u32, src_layout:string="") -> bool {
 	index,valid := sampler(src,dst)
-	if audio_output(src) && src/16>=count(outputs(src_layout)) {return false}
+	if signal_output(src) {
+        declared,_:=port(outputs(src_layout),src/16)
+        if declared!=src%16 {return false}
+    }
 	return valid && provides(flags,src) && input(layout,index)==dst
 }
 

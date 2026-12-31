@@ -31,7 +31,7 @@ mounts: [len(cords)]rt.Vec
 fe_cart_init :: proc "c" (host: posix.Host) -> posix.Error {
     context = posix.guest_context()
     for &mount,i in mounts {mount=PANEL+rt.Vec{(f32(i)-1.5)*0.34,0,0}}
-    rt.workspace_rig={project="projection",sources=lenses[:],sinks=throws[:],speaker="Monitor",stream="Room feed",
+    rt.workspace_rig={project=rt.WORKSPACE_PROJECT,sources=lenses[:],sinks=throws[:],speaker="Monitor",stream="Room feed",
                       mounts=mounts[:],cords=cords[:],prepare=prepare_scene}
     return rt.start(host, {
         modes = modes[:],

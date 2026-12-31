@@ -1,0 +1,33 @@
+// fbag format:canvas version:1
+{
+    title = "Pocket duet"
+    nodes = [
+        { id = 1 app = "tempo" x = 0 y = 211 w = 206 h = 218 }
+        { id = 2 app = "steps" x = 310 y = 0 w = 492 h = 310 }
+        { id = 3 app = "steps" x = 310 y = 366 w = 492 h = 310 }
+        { id = 4 app = "pocket" x = 924 y = 0 w = 298 h = 258 }
+        { id = 5 app = "pocket" x = 924 y = 366 w = 298 h = 258 }
+        { id = 6 app = "sum" x = 1336 y = 211 w = 225 h = 202 }
+        { id = 7 app = "oscilloscope" x = 1668 y = 0 w = 310 h = 258 }
+        { id = 8 app = "speakers" terminal = "Monitor" x = 1668 y = 366 w = 310 h = 258 }
+        { id = 9 app = "room_camera" terminal = "West lens" x = 310 y = 726 w = 492 h = 286 }
+        { id = 10 app = "projector" terminal = "East throw" x = 924 y = 726 w = 492 h = 286 }
+    ]
+    links = [
+        { from = 0 to = 1 input = "sync" }
+        { from = 0 to = 2 input = "sync" }
+        { from = 1 output = 0 to = 3 input = "p1" }
+        { from = 1 output = 1 to = 3 input = "p2" }
+        { from = 1 output = 2 to = 3 input = "wave" }
+        { from = 1 output = 3 to = 3 input = "noise" }
+        { from = 2 output = 0 to = 4 input = "p1" }
+        { from = 2 output = 1 to = 4 input = "p2" }
+        { from = 2 output = 2 to = 4 input = "wave" }
+        { from = 2 output = 3 to = 4 input = "noise" }
+        { from = 3 to = 5 input = "a" }
+        { from = 4 to = 5 input = "b" }
+        { from = 5 to = 6 input = "in" }
+        { from = 6 to = 7 input = "in" }
+        { from = 8 to = 9 input = "in" }
+    ]
+}

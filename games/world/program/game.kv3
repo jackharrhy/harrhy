@@ -2,8 +2,8 @@
 {
     title = "World"
     start = "workshop"
-    stitch_project = "projection"
-    stitch_available = ["tracker_out", "finish"]
+    stitch_project = "ensemble"
+    stitch_available = ["tracker_out", "finish", "sweep", "delay", "prism", "editor", "crt", "datamosh", "composite"]
     boards = []
     blend = true
     sources = ["entry.odin", "visitors.odin", "motion/pose.odin", "motion/feet.odin", "motion/clips.odin", "motion/stairs.odin", "cables.odin", "leads.odin"]

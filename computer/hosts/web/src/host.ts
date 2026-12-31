@@ -71,6 +71,7 @@ interface Slot {
   checkpoint?: number[];
   controls?: number[];
   projectValues?: number[];
+  restoringControls?: boolean;
   processor?: WebAssembly.Module;
   processorData?: Uint8Array;
   camera?: CameraInput;
@@ -361,6 +362,8 @@ let audioCtx: AudioContext | null = null;
 let localMonitor: GainNode | undefined;
 let audioNode: AudioWorkletNode | null = null;
 let chipPort: MessagePort | undefined;
+let roomOrigin = 0;
+let lastClock = -Infinity;
 let audioInitStarted = false;
 let patchRequested = false;
 let copyGrant: Slot | undefined, focusedKeys: Slot | undefined;
@@ -1867,6 +1870,42 @@ async function desktop(
         }
         return;
       }
+      if (file && /\.(fur|pat1|midi?)$/i.test(file.name) && stageBActive) {
+        event.preventDefault();
+        if (!event.isTrusted || (wall && (!desktopFocused || !room?.stats.online))) return;
+        try {
+          const limit = 16 * 1024 * 1024;
+          if (file.size > limit) throw Error("pattern file exceeds 16 MiB");
+          let src = file.stream();
+          if (/\.fur$/i.test(file.name) && (await file.slice(0, 1).text()) !== "-")
+            src = src.pipeThrough(new DecompressionStream("deflate"));
+          const reader = src.getReader();
+          const chunks: Uint8Array[] = [];
+          let size = 0;
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            size += value.length;
+            if (size > limit) {
+              await reader.cancel();
+              throw Error("Inflated pattern file exceeds 16 MiB");
+            }
+            chunks.push(value);
+          }
+          if (stopped || (wall && !desktopFocused) || pendingEvents.length + 2 > MAX_PENDING_EVENTS) return;
+          const bytes = new Uint8Array(size);
+          let offset = 0;
+          for (const chunk of chunks) {
+            bytes.set(chunk, offset);
+            offset += chunk.length;
+          }
+          pushEvent({ type: "vfs_mount", path: "/mnt/pin/drop.bin", bytes });
+          pushEvent({ type: "intent", intent: FE_RX_INTENT_ROUTE_OPEN, text: "/canvas/drop" });
+        } catch (error) {
+          console.warn("Pattern drop failed", error);
+        }
+        return;
+      }
       if (wall || !stageBActive) return;
       event.preventDefault();
       if (file?.name === "grant.json") return;
@@ -1978,6 +2017,10 @@ async function desktop(
     polling = false,
     nextPoll = 0;
   let previous: number[] = [];
+  // The wall can boot its carts while replaying the room journal. Once the
+  // rack reports its fields, let Stitch route the live values back through
+  // one complete projection before publishing anything to the audio chip.
+  let wallStart: "request" | "pending" | "ready" | undefined;
   // Compare the audio clock to elapsed wall time over many quanta. A
   // suspended context or a background tab must not be charged as overload.
   let lastSample = 0,
@@ -1985,8 +2028,7 @@ async function desktop(
     underruns = 0;
   function pressure(now: number) {
     const ctx = audioCtx as
-      | (AudioContext & { playbackStats?: { underrunEvents: number } })
-      | null;
+      (AudioContext & { playbackStats?: { underrunEvents: number } }) | null;
     if (!ctx || ctx.state !== "running" || document.hidden) {
       lastSample = 0;
       return 0;
@@ -2170,7 +2212,38 @@ async function desktop(
     // During desktop restore, publish the first complete rack once. Partial
     // racks otherwise fill the Wasm address space with redundant replicas.
     if (!previous.length && mix.loading) return;
+    // Publish the transport before the first playable wall patch. A local
+    // desktop and an offline map have no authority clock to wait for.
+    if (wall && (invite || hostedRoom)) {
+      if (!chipReady || !roomOrigin) return;
+      if (!previous.length) {
+        wallStart ??= "request";
+        if (wallStart !== "ready" || live.some((s) => s.restoringControls))
+          return;
+      }
+    }
     const port = chipPort!;
+    if (
+      wall &&
+      chipReady &&
+      roomOrigin &&
+      audioCtx &&
+      performance.now() - lastClock > 100
+    ) {
+      lastClock = performance.now();
+      const origin =
+        roomOrigin -
+        1000 * ((audioCtx.outputLatency || 0) + (audioCtx.baseLatency || 0));
+      port.postMessage({
+        type: "clock",
+        origin,
+        audioOrigin:
+          origin -
+          performance.timeOrigin -
+          lastClock +
+          1000 * audioCtx.currentTime,
+      });
+    }
     if (
       wall &&
       chipReady &&
@@ -2654,6 +2727,7 @@ async function desktop(
     s.heldMods = 0;
     if (s.projectValues) fieldsChanged = true;
     s.projectValues = undefined;
+    s.restoringControls = false;
     s.audioId = s.lastLoss = undefined;
     s.cursorChanged = undefined;
     s.controls = undefined;
@@ -3073,6 +3147,14 @@ async function desktop(
             panelsChanged = true;
           }
           s.controls = data.controls;
+          if (
+            s.restoringControls &&
+            !s.pendingEvents.some(
+              (e) =>
+                e.type === "intent" && e.intent === FE_RX_INTENT_ROUTE_OPEN,
+            )
+          )
+            s.restoringControls = false;
         }
         if (data.checkpoint) s.checkpoint = Array.from(data.checkpoint);
         s.activeProgram = data.programId;
@@ -3538,6 +3620,7 @@ async function desktop(
             kind: 4,
           });
         } else if (r.kind === STITCH_ROUTE_EV_ROUTE_OPEN) {
+          if (wall && !previous.length) s.restoringControls = true;
           s.pendingEvents.push({
             type: "intent",
             intent: FE_RX_INTENT_ROUTE_OPEN,
@@ -3552,6 +3635,7 @@ async function desktop(
     if (stopped || inFlight) return;
     inFlight = true;
     pendingFrameSeq = 0;
+    if (wallStart === "request") wallStart = "pending";
     const importUpdates = updates();
     rootTick(pendingEvents.splice(0), importUpdates);
   }
@@ -3880,6 +3964,11 @@ async function desktop(
       dropGrant = data.maxFileBytes;
       basePath = data.basePath || "";
       wall = !!data.wall;
+      if (wall) {
+        roomOrigin = 0;
+        wallStart = undefined;
+        lastClock = -Infinity;
+      }
       if (wall) mountResources(data.resources);
       stageBActive =
         (wall || data.stageBParent) &&
@@ -4025,7 +4114,9 @@ async function desktop(
       let screenFeeds: Handles = [];
       if (wall) {
         try {
+          if (!data.replaying) roomOrigin = data.roomOrigin ?? 0;
           screenFeeds = await drawProjection(data.projected);
+          if (wallStart === "pending" && !data.replaying) wallStart = "ready";
         } catch (error) {
           quarantine(error);
           return;

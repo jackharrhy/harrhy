@@ -90,6 +90,7 @@ select_executor :: proc(pane:^Pane, app:App, native:bool)->string {
 }
 
 Desktop :: struct {
+    score_drop:[]u8,
     load_error: string,
     broadcast:Broadcast,
     invitation: string,
@@ -175,6 +176,7 @@ destroy :: proc(d: ^Desktop) {
 	stop(&d.root)
 	for &pane in d.panes { stop(&pane) }
 	delete(d.field_reports)
+    delete(d.score_drop)
     delete(d.canvas.image)
     delete(d.canvas.patch)
     delete(d.canvas.sockets)

@@ -137,3 +137,20 @@ panel_asset_gesture :: proc(t:^testing.T) {
     rows[0].y=max(u32le)
     testing.expect(t,!canvas.valid(rows[0]))
 }
+
+@(test)
+adjacent_asset_edits :: proc(t:^testing.T) {
+    h:=canvas.Change{1,canvas.ASSET,17,0,8,80}
+    bytes:[80]byte
+    old:=canvas.asset_row(h,9,bytes[:])
+    a:=canvas.Change{1,canvas.ASSET_EDIT,17,72,92,123}
+    b:=canvas.Change{1,canvas.ASSET_EDIT,17,75,92,27}
+    testing.expect(t,canvas.valid(a) && canvas.valid(b))
+    ab:=canvas.asset_edit(canvas.asset_edit(old,a),b)
+    ba:=canvas.asset_edit(canvas.asset_edit(old,b),a)
+    testing.expect(t,ab==ba && ab.x==0x1b00007b)
+    a.property=71
+    testing.expect(t,!canvas.valid(a))
+    a.property,a.y=72,256
+    testing.expect(t,!canvas.valid(a))
+}

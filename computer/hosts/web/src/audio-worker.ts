@@ -159,6 +159,7 @@ function mix({ port, buffer, width, period = 128 }: Config) {
     const now = performance.timeOrigin + begin;
     const start = Math.min(now, Math.max(now - 128 / 48, firstInput));
     firstInput = Infinity;
+    chip.chip!.present(now + ((write - Atomics.load(c, READ)) >>> 0) / 48);
     chip.chip!.pull_at(128, start);
     const ms = performance.now() - begin;
     worst = Math.max(ms, worst);
@@ -373,7 +374,7 @@ function mix({ port, buffer, width, period = 128 }: Config) {
         msg.nodes.every((value, i) => i % 10 > 1 || value === patch.nodes[i]);
       patch = msg;
       if (chip.chip) await configure(reuse);
-    } else if (msg.type === "locate") {
+    } else if (msg.type === "locate" || msg.type === "clock") {
       chip.control(msg, port);
     } else if (msg.type === "monitor") {
       const dry = Atomics.load(c, DRY);

@@ -95,6 +95,11 @@ publish_catalog :: proc(root,out:string,ids:[]string,personal:=false) -> (Deskto
         }
         source:=fmt.aprintf("%s/hosts/web/%s",root,name)
         if personal && i>=0 && app_dir!="" { source=fmt.aprintf("%s/%s.wasm",app_dir,ids[i]) }
+        // A private desktop may bake its own canvas presets into Stitch.
+        // Validate and hash the selected shell through the normal publisher.
+        if personal && i<0 {
+            if shell:=os.get_env("COMPUTER_DESKTOP_STITCH",context.temp_allocator);shell!="" {source=shell}
+        }
         data,err:=os.read_entire_file(source,context.allocator)
         if err!=nil { return {}, fmt.aprintf("cannot load %s",name) }
         if !assets.write_source(fmt.aprintf("%s/%s",out,name),data) { return {}, fmt.aprintf("cannot publish %s",name) }

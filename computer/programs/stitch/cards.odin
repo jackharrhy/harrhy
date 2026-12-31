@@ -89,13 +89,11 @@ card_action :: proc(h:fe.Host,id:int) {
     score.status=id==29 ? "Card in hand   /   E at the master rack" : "Card stowed"
 }
 
-// Only an explicit local drop creates a private shelf entry. Loading it
-// remains a separate user action so an edit in progress cannot be lost.
+// A focused display accepts local drops into the active project.
 drop_pending:bool
 drop_bytes:[]byte
 receive_drop :: proc(h:fe.Host) {
     drop_pending=false
-    if shared.board!=0 { return }
     path :: "mnt/pin/drop.bin"
     n,err:=fe.file_size(h,path)
     if err!=.None || n<14 || n>u32(max(i32)) || !extend(&drop_bytes,int(n)) {
@@ -104,19 +102,5 @@ receive_drop :: proc(h:fe.Host) {
     }
     b,e:=fe.read_file(h,path,drop_bytes[:n])
     if e!=.None { show_pick("","Could not read dropped file"); return }
-    song,ok:=tracker.import_midi(b)
-    if !ok {
-        show_pick("","Use a short MIDI clip with one tempo, up to 64 steps and four notes per step")
-        return
-    }
-    if !score.mounted { mount_shelf(h) }
-    s:=&score.shelf[0]
-    if !reserve_card(s) { full_notice(); return }
-    p:=audio.initial()
-    p.song=song
-    add_card(s,p)
-    select_view(VIEW_CANVAS)
-    open_music()
-    score.card=0
-    score.status="MIDI clip ready. Click Load to replace the current song."
+    import_pattern(b)
 }

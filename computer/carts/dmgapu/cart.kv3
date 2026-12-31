@@ -1,0 +1,14 @@
+// fbag format:cart version:1
+{
+ id = "dmgapu"
+ title = "Game Boy APU"
+ category = "workbench"
+ flags = "controls,movable,audio_out,registers:reg"
+ default_w = 242
+ default_h = 200
+ summary = "Timed register input with independent level and pan."
+ profile = "vector_small"
+ uses = ["host.input", "host.display", "vector", "host.files"]
+ files = [{ path = "dsp.wasm" }]
+ sources = ["main.odin"]
+}

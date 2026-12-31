@@ -28,6 +28,10 @@ cart_ports :: proc(a,pin,b,sink:u32) -> (src,dst:graph.Port,ok:bool) {
     kind:graph.Kind
     switch pins.kind(pin,sink) {
     case .Audio: kind=.Audio
+    case .Clock: kind=.Clock
+    case .Notes: kind=.Notes
+    case .Events: kind=.Events
+    case .Registers: kind=.Registers
     case .Image: kind=.Image
     case .Mask: kind=.Mask
     case .Material: kind=.Surface

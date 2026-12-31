@@ -225,3 +225,69 @@ explicit_subdesktop_grants :: proc(t:^testing.T) {
     publish_graph(&parent,slots)
     testing.expect(t,len(child_files(&parent,9))==0 && len(child_files(&parent,10))==0)
 }
+
+@(test)
+timed_signals_keep_their_kind_across_dsp_routes :: proc(t:^testing.T) {
+    slots:=[]Slot{
+        {offer=res.LOCAL,state=LIVE,epoch=1,pins=pins.AUDIO_OUT,inputs=";clock:tick"},
+        {offer=res.LOCAL,state=LIVE,epoch=2,pins=pins.AUDIO_OUT,inputs="clock:sync;notes:a,notes:b"},
+        {offer=res.LOCAL,state=LIVE,epoch=3,pins=pins.AUDIO_OUT,inputs="clock:sync;notes:a,notes:b"},
+        {offer=res.LOCAL,state=LIVE,epoch=4,pins=pins.AUDIO_OUT,inputs="notes:left,notes:right"},
+        {offer=res.LOCAL,state=LIVE,epoch=5,inputs="audio:main"},
+    }
+    g:Graph
+    defer destroy_graph(&g)
+    for dst in u32(1)..<3 {
+        testing.expect(t,apply_change(&g,slots,{.Connect,0,pins.CLOCK,dst,pins.input(slots[dst].inputs,0),-1}).changed)
+    }
+    testing.expect(t,apply_change(&g,slots,{.Connect,1,pins.send(1,pins.NOTES),3,pins.input(slots[3].inputs,1),-1}).changed)
+    testing.expect(t,!apply_change(&g,slots,{.Connect,1,pins.NOTES,4,pins.SPEAKER,-1}).changed)
+    testing.expect(t,!apply_change(&g,slots,{.Connect,1,pins.AUDIO,4,pins.SPEAKER,-1}).changed)
+    testing.expect(t,!apply_change(&g,slots,{.Connect,0,pins.CLOCK,3,pins.input(slots[3].inputs,0),-1}).changed)
+    publish_graph(&g,slots)
+    testing.expect(t,len(g.links)==3)
+    for backend in g.backends {testing.expect(t,backend==.DSP)}
+}
+
+@(test)
+registers_are_timed_but_never_speaker_samples :: proc(t:^testing.T) {
+    slots:=[]Slot{
+        {offer=res.LOCAL,state=LIVE,epoch=1,pins=pins.AUDIO_OUT,inputs=";registers:sn,registers:gb"},
+        {offer=res.LOCAL,state=LIVE,epoch=2,pins=pins.AUDIO_OUT,inputs="registers:reg"},
+        {offer=res.LOCAL,state=LIVE,epoch=3,inputs="audio:in"},
+        {offer=res.LOCAL,state=LIVE,epoch=4,pins=pins.AUDIO_OUT,inputs=";notes:melody"},
+    }
+    g:Graph
+    defer destroy_graph(&g)
+    pin:=pins.send(1,pins.REGISTERS)
+    dst:=pins.input(slots[1].inputs,0)
+    testing.expect(t,!apply_change(&g,slots,{.Connect,0,pin,2,pins.SPEAKER,-1}).changed)
+    testing.expect(t,!apply_change(&g,slots,{.Connect,3,pins.NOTES,1,dst,-1}).changed)
+    testing.expect(t,!apply_change(&g,slots,{.Connect,0,pins.send(2,pins.REGISTERS),1,dst,-1}).changed)
+    testing.expect(t,apply_change(&g,slots,{.Connect,0,pin,1,dst,-1}).changed)
+    publish_graph(&g,slots)
+    testing.expect(t,len(g.links)==1 && g.backends[0]==.DSP)
+}
+
+@(test)
+voice_driver_is_a_typed_boundary :: proc(t:^testing.T) {
+    slots:=[]Slot{
+        {offer=res.LOCAL,state=LIVE,epoch=1,pins=pins.AUDIO_OUT,inputs="clock:sync;events:a,events:b,events:c"},
+        {offer=res.LOCAL,state=LIVE,epoch=2,pins=pins.AUDIO_OUT,inputs="events:in;registers:reg"},
+        {offer=res.LOCAL,state=LIVE,epoch=3,pins=pins.AUDIO_OUT,inputs="registers:reg"},
+        {offer=res.LOCAL,state=LIVE,epoch=4,inputs="audio:in"},
+    }
+    g:Graph
+    defer destroy_graph(&g)
+    events:=pins.send(2,pins.EVENTS)
+    dst:=pins.input(slots[1].inputs,0)
+    reg:=pins.input(slots[2].inputs,0)
+    testing.expect(t,pins.kind(events,dst)==.Events)
+    testing.expect(t,!apply_change(&g,slots,{.Connect,0,events,3,pins.SPEAKER,-1}).changed)
+    testing.expect(t,!apply_change(&g,slots,{.Connect,0,events,2,reg,-1}).changed)
+    testing.expect(t,apply_change(&g,slots,{.Connect,0,events,1,dst,-1}).changed)
+    testing.expect(t,apply_change(&g,slots,{.Connect,1,pins.REGISTERS,2,reg,-1}).changed)
+    publish_graph(&g,slots)
+    testing.expect(t,len(g.links)==2)
+    for backend in g.backends {testing.expect(t,backend==.DSP)}
+}

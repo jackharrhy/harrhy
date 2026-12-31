@@ -12,6 +12,9 @@ Panel_Control :: struct {
     epoch:u32,
     editing,authoring,restore:bool,
     authored:u32,
+    previous:[]byte,
+    length:int,
+    generation:u32le,
 }
 
 // Compacted rows can arrive in any order, and shrinking a checkpoint
@@ -23,6 +26,7 @@ restore_asset :: proc(r:draw.Ring, port:u32, pane:Pane_Record, current:[]byte) -
         c:=row.change
         if c.kind==canvas.ASSET && u32(c.node)==pane.id && c.property==0 && u32(c.x)==pane.app {
             n=canvas.asset_size(c,len(rows))
+            shared.panels[port].generation=row.tick
             break
         }
     }
@@ -77,12 +81,21 @@ sync_panels :: proc(h:fe.Host,r:draw.Ring) -> fe.Error {
                     panel.restore=true
                     panel.authoring=false
                 } else if panel.authored!=serial && panel.authoring && cp.valid(asset) {
-                    header:=canvas.Change{c.board,canvas.ASSET,c.node,0,c.property,u32le(len(asset))}
-                    if !append_change(header) {return .Overflow}
-                    for j in 0..<(len(asset)+7)/8 {
-                        if !append_change(canvas.asset_row(header,j,asset)) {return .Overflow}
-                    }
+                    if size>72 && panel.length==size && string(panel.previous[:72])==string(asset[:72]) &&
+                       word(asset,36)==1 && word(asset,44)&65535==1 && int(word(asset,44)>>16)==size-72 {
+                        // Compare to this cart's last report, never to a potentially
+                        // newer remote edit. Adjacent cells can share one chunk.
+                        for value,j in asset[72:] {
+                            if panel.previous[j+72]==value {continue}
+                            edit:=canvas.Change{c.board,canvas.ASSET_EDIT,c.node,u32le(72+j),panel.generation,u32le(value)}
+                            if !append_change(edit) {return .Overflow}
+                        }
+                    } else if !publish_asset(pane.id,pane.app,asset) {return .Overflow}
                     panel.authoring,panel.restore=false,false
+                }
+                if size>0 {
+                    if !extend(&panel.previous,size) {return .Overflow}
+                    panel.length=copy(panel.previous,asset)
                 }
                 panel.authored=serial
                 panel.last,panel.epoch=c,epoch
@@ -112,4 +125,13 @@ send_panel :: proc(w:^Window,value:u32) {
     copy(path[:],"/panel/")
     hex:="0123456789abcdef"; for j in 0..<8 {path[14-j]=hex[(value>>uint(j*4))&15]}
     queue_route(w.handle,w.epoch,STITCH_ROUTE_EV_ROUTE_OPEN,data=string(path[:]))
+}
+
+publish_asset :: proc(id,app:u32,asset:[]byte)->bool {
+    header:=canvas.Change{u32le(shared.board),canvas.ASSET,u32le(id),0,u32le(app),u32le(len(asset))}
+    if !append_change(header) {return false}
+    for j in 0..<(len(asset)+7)/8 {
+        if !append_change(canvas.asset_row(header,j,asset)) {return false}
+    }
+    return true
 }

@@ -1,5 +1,6 @@
 import type { ChipExports } from "./abi.ts";
 export type ChipMessage =
+  | { type: "clock"; origin: number; audioOrigin: number }
   | { type: "locate"; attenuation: number; output?: number; epoch?: number }
   | { type: "chip"; module: WebAssembly.Module }
   | {
@@ -258,13 +259,17 @@ export class AudioChip {
   control(
     msg: Extract<
       ChipMessage,
-      { type: "monitor" | "typing" | "midi" | "locate" }
+      { type: "monitor" | "typing" | "midi" | "locate" | "clock" }
     >,
     port: Pick<MessagePort, "postMessage">,
     stats = {},
     worklet = false,
   ) {
     const dsp = this.chip;
+    if (msg.type === "clock") {
+      dsp?.align(worklet ? msg.audioOrigin : msg.origin);
+      return;
+    }
     if (msg.type === "locate") {
       if (msg.output !== undefined && msg.epoch !== undefined)
         dsp?.locate_output(msg.output, msg.epoch, msg.attenuation);

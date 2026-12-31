@@ -230,6 +230,16 @@ play_body :: proc "c" (size:int) -> uintptr {
 @(export)
 play_edge :: proc "c" () -> u64 {return play.edge}
 @(export)
+play_clock :: proc "c" (sent_ms,received_ms:f64) -> f64 {
+    context=runtime.default_context()
+    if received_ms>0 {
+        m,status:=n.decode(packet[:])
+        if status==.OK {controls.observe(&play.music_clock,i64(sent_ms*1000),i64(received_ms*1000),m)}
+    }
+    return f64(play.music_clock.origin_us)/1000
+}
+
+@(export)
 play_snapshots :: proc "c" () -> u64 {return play.entity_ticks}
 @(export)
 play_mounts :: proc "c" () -> bool {return play.mounts}

@@ -23,6 +23,7 @@ import q "../../core/network/quic"
 import w "../../core/wasm"
 
 Request :: struct {
+    arrival:time.Tick,
 	peer: ^n.Peer,
 	packet: []byte,
 	result: n.Message,
@@ -33,6 +34,7 @@ Request :: struct {
 interrupted: bool
 
 Authority :: struct {
+    origin:time.Tick,
     pins: Pin_Log,
     entities: []byte, // Borrowed until the next machine step.
     profile_canvas: bool,
@@ -221,6 +223,8 @@ submit :: proc(s:^Authority, req:^Request, attachment:^[]byte) -> n.Packet {
     }
     if m.kind==.Read && m.action==LIVE_READ {
         batch:=m.argument==n.JOURNAL
+        probe:=batch && m.subject==n.TIME_SAMPLE
+        if probe {m.subject=0}
         if batch {m.argument=0}
         m.action=0
         query:=n.encode(m)
@@ -230,14 +234,21 @@ submit :: proc(s:^Authority, req:^Request, attachment:^[]byte) -> n.Packet {
         if answer.status!=.OK {return n.encode(answer)}
         if batch {
             count:=n.journal_offer(int(edge-m.tick+1),req.window)
-            if edge>m.tick || mounts_changed(s,m.tick) {
+            if probe || edge>m.tick || mounts_changed(s,m.tick) {
                 if attachment==nil {return fault}
                 rows:=make([]byte,count*n.ROW,context.temp_allocator)
                 for entry,i in s.world.journal[m.tick-1:][:count] {
                     n.journal_write(rows[i*n.ROW:],entry,mounts_changed(s,entry.tick))
                 }
                 attachment^=rows
-                return n.encode({kind=.Read,action=n.JOURNAL,tick=edge,argument=u32(len(rows))})
+                envelope:=n.Message{kind=.Read,action=n.JOURNAL,tick=edge,argument=u32(len(rows))}
+                if probe && s.origin._nsec!=0 && req.arrival._nsec!=0 {
+                    now:=time.tick_now()
+                    envelope.sequence=u64((now._nsec-s.origin._nsec)/1000)
+                    envelope.subject=u32(clamp((now._nsec-req.arrival._nsec)/1000,0,i64(max(u32))))
+                    envelope.revision=n.TIME_SAMPLE
+                }
+                return n.encode(envelope)
             }
         }
         answer.tick=edge

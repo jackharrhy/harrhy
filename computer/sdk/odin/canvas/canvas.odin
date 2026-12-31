@@ -28,6 +28,9 @@ PANEL :: 15
 // A cart-owned FGS1 document, one field per eight bytes. Property zero
 // holds the app key and exact length. Shortening it retires older tail rows.
 ASSET :: 16
+// Only sent in gestures. The authority folds edits into existing ASSET
+// rows in order, so compacted documents and late joins need no edit log.
+ASSET_EDIT :: 18
 FIELD :: 17 // typed control, scoped by stable pane identity and app key
 RESTORE_ASSET :: 0x31415343 // CSA1, local handle + epoch + FGS1
 RESOURCE_REQUEST :: 0x31525343 // CSR1, namespace revision and UTF-8 command
@@ -69,6 +72,7 @@ valid :: proc(c:Change) -> bool {
     case PANEL:
         return c.node!=0 && c.property!=0 && c.x<=1 && c.y>>24==0 &&
             (c.y&255)<=100 && (c.y>>8&255)<=100 && (c.y>>16&255)<=100
+    case ASSET_EDIT: return c.node!=0 && c.property>=72 && c.y<=255
     case ASSET: return c.node!=0 && (c.property!=0 || c.x!=0 && c.y>0 && c.y<=u32le(max(i32)-16))
     case PROPERTY: return c.property!=0
     case BOUNDS:
@@ -131,12 +135,22 @@ socket_at :: proc(data:[]byte,index:int) -> Socket {
     return transmute(Socket)bytes
 }
 
-// A live edit replaces one complete asset. Journal compaction can retain
+// An import replaces one complete asset. Journal compaction can retain
 // individual changed fields, so this check belongs at gesture admission.
 asset_size :: proc(header:Change, available:int) -> int {
     if header.kind!=ASSET || header.property!=0 || !valid(header) ||
        (u64(header.y)+7)/8>u64(available) {return 0}
     return int(header.y)
+}
+
+asset_edit :: proc(row:Change,edit:Change)->Change {
+    assert(row.kind==ASSET && row.property==1+edit.property/8)
+    chunk:=transmute([8]byte)([2]u32le{row.x,row.y})
+    chunk[int(edit.property%8)]=byte(edit.y)
+    words:=transmute([2]u32le)chunk
+    out:=row
+    out.x,out.y=words.x,words.y
+    return out
 }
 
 asset_row :: proc(header:Change, index:int, bytes:[]byte) -> Change {

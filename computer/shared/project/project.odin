@@ -12,7 +12,7 @@ MAX_PORTS :: (1<<16)-1
 
 // Projects describe placement and connections. Resolve their boundaries once
 // into ordinary leaf ports. No nested presenter or intermediate canvas copy.
-Node :: struct { id:u32, app, terminal, layout: string, box: Rect, labels: []string }
+Node :: struct { id:u32, app, terminal, layout: string, box: Rect, labels: []string, exposed:bool }
 Edge :: struct { from, to, socket: int, output:u32 }
 Endpoint :: struct { node, socket: int, name:string }
 Group :: struct {
@@ -137,6 +137,11 @@ expand :: proc(p: ^Plan, scene,defs: ^kv.Value, pos: [2]f32, scope:u32=0) -> (Gr
             if w<WIN_MIN_W || h<WIN_MIN_H { return {},false }
             for prior in p.nodes[:p.n] { if prior.id==id { return {},false } }
             p.nodes[p.n] = {id=id,app=app,layout=layout,terminal=kv.text(kv.get(row,"terminal")),box={at.x,at.y,w,h}}
+            // Keep a project's designated control panels usable when folded.
+            if flag:=kv.get(row,"exposed"); flag!=nil {
+                if flag.kind!=.Bool {return {},false}
+                p.nodes[p.n].exposed=bool(flag.boolean)
+            }
             n:=int(pins.count(layout))
             p.nodes[p.n].labels=take(p,string,n)
             children[i] = {output=p.n,count=n,inputs=take(p,Endpoint,n)}

@@ -8,6 +8,8 @@ LIVE_READ :: 0x4c495645
 STUDIO_ACTION :: 16
 
 Playback :: struct {
+    music_clock:Room_Clock,
+    probe_at:u64,
     seat: u32,
     sequence, edge, entity_ticks: u64,
     pending: [dynamic]n.Message,
@@ -73,7 +75,8 @@ advance_cursor :: proc(p:^Playback,next:u64,latest:^n.Snapshot) -> Step {
         p.inflight=start_command(p,p.sequence)
         return .Send
     }
-    if next>=p.edge && latest!=nil && latest.tick==next {
+    probe:=next>=p.probe_at && (next>=p.edge || p.probe_at==0)
+    if !probe && next>=p.edge && latest!=nil && latest.tick==next {
         state,mounts:=n.entity_command(latest,next)
         if state.status==.OK {
             p.frame,p.mounts=state,mounts
@@ -83,6 +86,10 @@ advance_cursor :: proc(p:^Playback,next:u64,latest:^n.Snapshot) -> Step {
         }
     }
     p.inflight={kind=.Read,player=p.seat,tick=next,action=LIVE_READ,argument=n.JOURNAL}
+    if probe {
+        p.inflight.subject=n.TIME_SAMPLE
+        p.probe_at=next+15
+    }
     return .Send
 }
 
