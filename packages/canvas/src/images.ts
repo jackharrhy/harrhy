@@ -8,7 +8,7 @@
  */
 
 const CACHE_NAME = "ref-board-images-v2";
-const THUMB_SOURCE_RE = /^\/(?:asset\/site|media|previews)\//;
+const THUMB_SOURCE_RE = /^\/(?:asset|media|previews)\//;
 
 export interface BoardImageLoaderOptions {
   thumbWorkerUrl?: string;
@@ -48,7 +48,13 @@ export class BoardImageLoader {
             const { source, image } = event.data;
             this.requested.delete(source);
             const group = this.waiting.get(source);
-            if (!image || !group?.size) return;
+            if (!group?.size) return;
+            if (!image) {
+              for (const element of group) {
+                if (element.isConnected) this.show(element, source);
+              }
+              return;
+            }
             const url = this.saveUrl(source, image);
             for (const element of group) {
               if (element.isConnected) this.show(element, url);
@@ -87,12 +93,6 @@ export class BoardImageLoader {
     }
 
     const cacheKey = `${source}#w=${this.maxSide}`;
-    const fallback = window.setTimeout(() => {
-      if (!this.disposed && !this.urls.has(source)) {
-        this.show(element, source);
-      }
-    }, 120);
-
     void caches
       .open(CACHE_NAME)
       .then((cache) => cache.match(cacheKey))
@@ -101,20 +101,21 @@ export class BoardImageLoader {
         if (cached) {
           const url = this.saveUrl(source, await cached.blob());
           this.show(element, url);
-        } else {
-          this.show(element, source);
-          if (this.worker && !this.requested.has(source)) {
+        } else if (this.worker) {
+          // Let the worker fetch & downscale once instead of double-downloading full-res on the main thread.
+          if (!this.requested.has(source)) {
             this.requested.add(source);
             // Worker.postMessage does not take a target origin.
             // oxlint-disable-next-line unicorn/require-post-message-target-origin
             this.worker.postMessage({ source, maxSide: this.maxSide });
           }
+        } else {
+          this.show(element, source);
         }
       })
       .catch(() => {
         if (!this.disposed) this.show(element, source);
-      })
-      .finally(() => window.clearTimeout(fallback));
+      });
   }
 
   setDetail(element: HTMLImageElement, highRes: boolean): void {

@@ -66,6 +66,8 @@ export interface InteractiveBoardOptions extends InteractiveBoardCallbacks {
   canvas: JsonCanvasDocument;
   linkPreviews?: Record<string, BoardLinkPreview>;
   wheelMode?: () => "pan" | "zoom";
+  overviewUrl?: string;
+  onSaveOverview?: (blob: Blob) => Promise<void> | void;
   signal?: AbortSignal;
 }
 
@@ -401,37 +403,148 @@ export function mountInteractiveBoard(
     { once: true },
   );
 
-  const imageObserver =
-    typeof IntersectionObserver !== "undefined"
-      ? new IntersectionObserver(
-          (entries) => {
-            for (const entry of entries) {
-              if (!entry.isIntersecting) continue;
-              const img = entry.target as HTMLImageElement;
-              const pendingSrc = img.dataset.lazySrc;
-              if (pendingSrc) {
-                delete img.dataset.lazySrc;
-                images.load(img, pendingSrc);
-              }
-              imageObserver?.unobserve(img);
-            }
-          },
-          { root, rootMargin: "120px" },
-        )
-      : null;
-  if (imageObserver) {
-    signal.addEventListener("abort", () => imageObserver.disconnect(), {
-      once: true,
+  let overviewState: "none" | "loading" | "ready" | "missing" =
+    options.overviewUrl ? "loading" : "none";
+  let overviewImg: HTMLImageElement | null = null;
+  let overviewBakeTimer = 0;
+  let userMovedCamera = false;
+  let lastBakedSignature = "";
+
+  function computeMediaBounds(): {
+    minX: number;
+    minY: number;
+    width: number;
+    height: number;
+    count: number;
+  } | null {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    let count = 0;
+    for (const n of nodes.values()) {
+      const isMedia =
+        (n.type === "file" && isImageFilePath(n.file)) ||
+        (n.type === "link" &&
+          Boolean(lookupLinkPreview(linkPreviews, n.url)?.imageUrl));
+      if (!isMedia) continue;
+      count += 1;
+      if (n.x < minX) minX = n.x;
+      if (n.y < minY) minY = n.y;
+      if (n.x + n.width > maxX) maxX = n.x + n.width;
+      if (n.y + n.height > maxY) maxY = n.y + n.height;
+    }
+    if (count < 2 || !Number.isFinite(minX)) return null;
+    const width = Math.max(1, maxX - minX);
+    const height = Math.max(1, maxY - minY);
+    return { minX, minY, width, height, count };
+  }
+
+  function mediaSignature(): string {
+    const parts: string[] = [];
+    for (const n of nodes.values()) {
+      if (
+        (n.type === "file" && isImageFilePath(n.file)) ||
+        (n.type === "link" &&
+          Boolean(lookupLinkPreview(linkPreviews, n.url)?.imageUrl))
+      ) {
+        parts.push(
+          `${n.id}:${Math.round(n.x)},${Math.round(n.y)},${Math.round(n.width)},${Math.round(n.height)}`,
+        );
+      }
+    }
+    parts.sort();
+    return parts.join("|");
+  }
+
+  function positionOverviewLayer(): void {
+    if (!overviewImg) return;
+    const bounds = computeMediaBounds();
+    if (!bounds) {
+      overviewImg.style.display = "none";
+      return;
+    }
+    overviewImg.style.display = overviewState === "ready" ? "block" : "none";
+    overviewImg.style.left = `${bounds.minX}px`;
+    overviewImg.style.top = `${bounds.minY}px`;
+    overviewImg.style.width = `${bounds.width}px`;
+    overviewImg.style.height = `${bounds.height}px`;
+  }
+
+  function scheduleOverviewBake(delayMs = 2400): void {
+    if (!options.onSaveOverview || signal.aborted) return;
+    window.clearTimeout(overviewBakeTimer);
+    overviewBakeTimer = window.setTimeout(() => {
+      void bakeOverviewTexture();
+    }, delayMs);
+  }
+
+  async function bakeOverviewTexture(): Promise<void> {
+    if (!options.onSaveOverview || signal.aborted) return;
+    const bounds = computeMediaBounds();
+    if (!bounds) return;
+    const sig = mediaSignature();
+    if (sig === lastBakedSignature && overviewState === "ready") return;
+
+    const maxSide = 1600;
+    const scale = Math.min(1, maxSide / Math.max(bounds.width, bounds.height));
+    const cw = Math.max(1, Math.round(bounds.width * scale));
+    const ch = Math.max(1, Math.round(bounds.height * scale));
+    const canvasEl = document.createElement("canvas");
+    canvasEl.width = cw;
+    canvasEl.height = ch;
+    const ctx2d = canvasEl.getContext("2d");
+    if (!ctx2d) return;
+
+    let drawn = 0;
+    for (const child of Array.from(nodesLayer.children)) {
+      const el = child as HTMLElement;
+      const id = el.dataset.nodeId;
+      if (!id) continue;
+      const node = nodes.get(id);
+      const img = el.querySelector<HTMLImageElement>("img");
+      if (!node || !img || !img.complete || img.naturalWidth === 0) continue;
+      try {
+        const dx = (node.x - bounds.minX) * scale;
+        const dy = (node.y - bounds.minY) * scale;
+        const dw = node.width * scale;
+        const dh = node.height * scale;
+        const ar = img.naturalWidth / img.naturalHeight;
+        let rw = dw;
+        let rh = dw / ar;
+        if (rh > dh) {
+          rh = dh;
+          rw = dh * ar;
+        }
+        const rx = dx + (dw - rw) / 2;
+        const ry = dy + (dh - rh) / 2;
+        ctx2d.drawImage(img, rx, ry, rw, rh);
+        drawn += 1;
+      } catch {
+        // Skip cross-origin tainted images silently
+      }
+    }
+    if (drawn < Math.min(2, bounds.count)) return;
+
+    const blob = await new Promise<Blob | null>((resolve) => {
+      try {
+        canvasEl.toBlob((b) => resolve(b), "image/webp", 0.78);
+      } catch {
+        resolve(null);
+      }
     });
+    if (!blob || signal.aborted) return;
+    lastBakedSignature = sig;
+    try {
+      await options.onSaveOverview(blob);
+    } catch {
+      // Best-effort background texture cache
+    }
   }
 
   function scheduleImageLoad(img: HTMLImageElement, src: string): void {
-    if (imageObserver) {
-      img.dataset.lazySrc = src;
-      imageObserver.observe(img);
-    } else {
-      images.load(img, src);
-    }
+    img.dataset.lazySrc = src;
+    scheduleImageDetail();
   }
 
   let zoomEmitTimer = 0;
@@ -442,6 +555,7 @@ export function mountInteractiveBoard(
     () => {
       window.clearTimeout(zoomEmitTimer);
       window.clearTimeout(detailTimer);
+      window.clearTimeout(overviewBakeTimer);
     },
     { once: true },
   );
@@ -470,26 +584,45 @@ export function mountInteractiveBoard(
       if (signal.aborted) return;
       const { scale, offsetX, offsetY } = viewport.camera;
       const rect = root.getBoundingClientRect();
-      const left = (-offsetX - 160) / scale;
-      const top = (-offsetY - 160) / scale;
-      const right = (rect.width - offsetX + 160) / scale;
-      const bottom = (rect.height - offsetY + 160) / scale;
+      if (rect.width === 0 || rect.height === 0) return;
+      const left = (-offsetX - 180) / scale;
+      const top = (-offsetY - 180) / scale;
+      const right = (rect.width - offsetX + 180) / scale;
+      const bottom = (rect.height - offsetY + 180) / scale;
       const highResScale = scale > 1.35;
+      const isCompact = isMobileLayout();
+      const deferSmallWithOverview =
+        overviewState === "ready" || overviewState === "loading";
+      const minScreenPx = isCompact ? 170 : 120;
+
       for (const child of Array.from(nodesLayer.children)) {
         const el = child as HTMLElement;
         const id = el.dataset.nodeId;
         if (!id) continue;
         const node = nodes.get(id);
         const img = el.querySelector<HTMLImageElement>("img");
-        if (!node || !img?.dataset.original) continue;
+        if (!node || !img) continue;
         const visible =
           node.x + node.width >= left &&
           node.x <= right &&
           node.y + node.height >= top &&
           node.y <= bottom;
-        images.setDetail(img, highResScale && visible);
+        const pendingSrc = img.dataset.lazySrc;
+        const screenSize = Math.max(node.width, node.height) * scale;
+        const shouldLoadNow =
+          visible &&
+          (!deferSmallWithOverview ||
+            selectedNodeId === id ||
+            screenSize >= minScreenPx);
+        if (pendingSrc && shouldLoadNow) {
+          delete img.dataset.lazySrc;
+          images.load(img, pendingSrc);
+        }
+        if (img.dataset.original) {
+          images.setDetail(img, highResScale && visible);
+        }
       }
-    }, 160);
+    }, 100);
   }
 
   const viewport = attachViewport(root, world, {
@@ -509,6 +642,7 @@ export function mountInteractiveBoard(
   }
 
   function persistNodeBounds(node: JsonCanvasNode): void {
+    scheduleOverviewBake();
     if (options.onMoveNodes) {
       void options.onMoveNodes([
         {
@@ -701,6 +835,9 @@ export function mountInteractiveBoard(
         img.alt = node.file.split("/").pop() ?? "image";
         img.decoding = "async";
         img.draggable = false;
+        img.addEventListener("load", () => {
+          if (overviewState === "missing") scheduleOverviewBake(1800);
+        });
         img.addEventListener("error", () => {
           replaceBrokenFileImage(node.id, img);
         });
@@ -743,6 +880,7 @@ export function mountInteractiveBoard(
           if (img.naturalWidth > 0 && img.naturalHeight > 0) {
             applyNaturalMediaSize(node.id, img.naturalWidth, img.naturalHeight);
           }
+          if (overviewState === "missing") scheduleOverviewBake(1800);
         });
         img.addEventListener("error", () => {
           replaceBrokenLinkImage(node.id, img);
@@ -751,6 +889,13 @@ export function mountInteractiveBoard(
         mediaWrap.appendChild(img);
         if (isPlayableVideoLink(node.url, preview)) {
           mediaWrap.appendChild(createPlayBadgeElement());
+        }
+        const captionText = preview.title || site;
+        if (captionText) {
+          const cap = document.createElement("span");
+          cap.className = "hb-media-caption";
+          cap.textContent = captionText;
+          mediaWrap.appendChild(cap);
         }
         el.appendChild(mediaWrap);
       } else {
@@ -1269,6 +1414,7 @@ export function mountInteractiveBoard(
       }
 
       // Background pan (keep connectMode active while panning to reach offscreen targets)
+      userMovedCamera = true;
       selectNode(null);
       root.dataset.panning = "1";
       drag = { kind: "pan", move: viewport.startPan(event) };
@@ -1689,42 +1835,63 @@ export function mountInteractiveBoard(
     { signal },
   );
 
-  // Render nodes/edges (populates empty mount hosts or reconciles SSR static DOM) and Remix overlays
+  // Mount compressed board overview texture layer (1-request instant zoomed-out render)
+  if (options.overviewUrl) {
+    const img = document.createElement("img");
+    img.className = "hb-overview-layer";
+    img.alt = "";
+    img.decoding = "async";
+    img.draggable = false;
+    img.style.display = "none";
+    img.addEventListener(
+      "load",
+      () => {
+        if (signal.aborted) return;
+        overviewState = "ready";
+        positionOverviewLayer();
+        scheduleImageDetail();
+      },
+      { signal },
+    );
+    img.addEventListener(
+      "error",
+      () => {
+        if (signal.aborted) return;
+        overviewState = "missing";
+        img.style.display = "none";
+        scheduleImageDetail();
+        scheduleOverviewBake(2600);
+      },
+      { signal },
+    );
+    overviewImg = img;
+    world.insertBefore(img, nodesLayer);
+    positionOverviewLayer();
+    img.src = options.overviewUrl;
+  }
+
+  // Fit immediately on frame 0 (no 1-frame jump on mobile) BEFORE rendering nodes
+  if (nodes.size > 0) {
+    viewport.fit(nodes.values(), 48, { immediate: true });
+  } else {
+    viewport.set({ scale: 1, offsetX: 0, offsetY: 0 }, { immediate: true });
+  }
+
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(() => {
+      if (signal.aborted || userMovedCamera || nodes.size === 0) return;
+      viewport.fit(nodes.values(), 48, { immediate: true });
+    });
+    ro.observe(root);
+    signal.addEventListener("abort", () => ro.disconnect(), { once: true });
+  }
+
+  // Render nodes/edges and Remix overlays
   renderNodes();
   renderEdges();
   renderOverlays();
-
-  // Hydrate existing static images through BoardImageLoader & auto-fit on mount
-  for (const img of Array.from(
-    nodesLayer.querySelectorAll<HTMLImageElement>("img"),
-  )) {
-    const nodeEl = img.closest<HTMLElement>("[data-node-id]");
-    const nodeId = nodeEl?.dataset.nodeId;
-    if (img.classList.contains("hb-link-img") && nodeEl && nodeId) {
-      const fitLinkNode = () => {
-        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-          applyNaturalMediaSize(nodeId, img.naturalWidth, img.naturalHeight);
-        }
-      };
-      img.addEventListener("load", fitLinkNode, { signal });
-      img.addEventListener("error", () => replaceBrokenLinkImage(nodeId, img), {
-        signal,
-      });
-      if (img.complete && img.naturalWidth > 0) fitLinkNode();
-    } else if (img.classList.contains("hb-file-img") && nodeId) {
-      img.addEventListener("error", () => replaceBrokenFileImage(nodeId, img), {
-        signal,
-      });
-    }
-    const src = img.getAttribute("src");
-    if (src) images.load(img, src);
-  }
-
-  if (nodes.size > 0) {
-    viewport.fit(nodes.values(), 48);
-  } else {
-    viewport.set({ scale: 1, offsetX: 0, offsetY: 0 });
-  }
+  positionOverviewLayer();
+  scheduleImageDetail();
 
   return {
     fit() {
@@ -1757,6 +1924,8 @@ export function mountInteractiveBoard(
       nodes.set(node.id, { ...node });
       renderNodes();
       renderEdges();
+      positionOverviewLayer();
+      scheduleOverviewBake();
       if (select) {
         selectNode(node.id, { focusEditor: normalizedOpts.focusEditor });
       }

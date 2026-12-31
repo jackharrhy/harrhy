@@ -1,4 +1,4 @@
-import { BoardCanvas, boardRootStyles } from "@harrhy/canvas/canvas";
+import { boardRootStyles } from "@harrhy/canvas/canvas";
 import {
   mountInteractiveBoard,
   type InteractiveBoardHandle,
@@ -47,10 +47,26 @@ export function RefCanvasStage(
       onPasteText,
     } = handle.props;
 
+    const overviewUrl = `/asset/site/jack/ref/${encodeURIComponent(activeBoard.id)}/overview.webp`;
     const instance = mountInteractiveBoard(rootEl, {
       canvas: activeBoard.canvas,
       linkPreviews: activeBoard.linkPreviews,
       wheelMode: () => "pan",
+      overviewUrl,
+      async onSaveOverview(blob) {
+        const form = new FormData();
+        form.set("intent", "uploadOverview");
+        form.set("boardId", activeBoard.id);
+        form.set(
+          "file",
+          new File([blob], "overview.webp", { type: "image/webp" }),
+        );
+        await fetch(basePath, {
+          method: "POST",
+          body: form,
+          credentials: "same-origin",
+        });
+      },
       signal,
       onZoomChange(scale) {
         onZoomChange(Math.round(scale * 100));
@@ -162,11 +178,14 @@ export function RefCanvasStage(
   return () => {
     const { activeBoard } = handle.props;
     if (typeof document === "undefined") {
+      // Keep SSR stage empty so mobile browsers don't preload every full-res image
+      // before the interactive viewport fits & mounts the compressed overview texture.
       return (
-        <BoardCanvas
-          canvas={activeBoard.canvas}
-          linkPreviews={activeBoard.linkPreviews}
-          boardId={activeBoard.id}
+        <div
+          data-board-root
+          data-board-id={activeBoard.id}
+          data-readonly="0"
+          mix={boardRootStyles}
         />
       );
     }
