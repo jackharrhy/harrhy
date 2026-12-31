@@ -8857,7 +8857,7 @@
           "defaultVal": null
         },
         {
-          "tsType": null,
+          "tsType": "SluggersSeasonState",
           "sqlType": "text",
           "notNull": true,
           "name": "state",
@@ -8990,6 +8990,13 @@
         },
         {
           "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "season_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
           "sqlType": "text",
           "notNull": true,
           "name": "name",
@@ -9028,6 +9035,13 @@
           "sqlType": "integer",
           "notNull": false,
           "name": "conference_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "final_rank",
           "defaultVal": null
         },
         {
@@ -9269,6 +9283,13 @@
         },
         {
           "tsType": null,
+          "sqlType": "integer",
+          "notNull": true,
+          "name": "season_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
           "sqlType": "text",
           "notNull": true,
           "name": "name",
@@ -9425,6 +9446,13 @@
         {
           "tsType": null,
           "sqlType": "integer",
+          "notNull": true,
+          "name": "season_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
           "notNull": false,
           "name": "match_day_id",
           "defaultVal": null
@@ -9434,6 +9462,20 @@
           "sqlType": "integer",
           "notNull": false,
           "name": "order_in_day",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "stage",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
+          "name": "label",
           "defaultVal": null
         },
         {
@@ -9458,7 +9500,7 @@
           "defaultVal": null
         },
         {
-          "tsType": null,
+          "tsType": "SluggersMatchState",
           "sqlType": "text",
           "notNull": true,
           "name": "state",
@@ -9675,53 +9717,16 @@
     },
     {
       "uniqueCols": [],
-      "tsIdent": "sluggersEvents",
-      "pk": ["id"],
-      "name": "sluggers_events",
+      "tsIdent": "sluggersSeasonPlayerStats",
+      "pk": ["season_id", "player_id"],
+      "name": "sluggers_season_player_stats",
       "indexes": [],
       "columns": [
-        {
-          "tsType": null,
-          "sqlType": "integer",
-          "notNull": true,
-          "name": "id",
-          "defaultVal": null
-        },
-        {
-          "tsType": null,
-          "sqlType": "text",
-          "notNull": true,
-          "name": "event_type",
-          "defaultVal": null
-        },
         {
           "tsType": null,
           "sqlType": "integer",
           "notNull": true,
           "name": "season_id",
-          "defaultVal": null
-        },
-        {
-          "tsType": null,
-          "sqlType": "text",
-          "notNull": true,
-          "name": "created_at",
-          "defaultVal": null
-        }
-      ]
-    },
-    {
-      "uniqueCols": [],
-      "tsIdent": "sluggersEventDraft",
-      "pk": ["event_id"],
-      "name": "sluggers_event_draft",
-      "indexes": [],
-      "columns": [
-        {
-          "tsType": null,
-          "sqlType": "integer",
-          "notNull": true,
-          "name": "event_id",
           "defaultVal": null
         },
         {
@@ -9734,112 +9739,215 @@
         {
           "tsType": null,
           "sqlType": "integer",
-          "notNull": true,
+          "notNull": false,
           "name": "team_id",
           "defaultVal": null
         },
         {
           "tsType": null,
           "sqlType": "integer",
-          "notNull": true,
-          "name": "pick_number",
-          "defaultVal": null
-        }
-      ]
-    },
-    {
-      "uniqueCols": [],
-      "tsIdent": "sluggersEventSeasonStateChange",
-      "pk": ["event_id"],
-      "name": "sluggers_event_season_state_change",
-      "indexes": [],
-      "columns": [
-        {
-          "tsType": null,
-          "sqlType": "integer",
-          "notNull": true,
-          "name": "event_id",
-          "defaultVal": null
-        },
-        {
-          "tsType": null,
-          "sqlType": "text",
           "notNull": false,
-          "name": "from_state",
-          "defaultVal": null
-        },
-        {
-          "tsType": null,
-          "sqlType": "text",
-          "notNull": true,
-          "name": "to_state",
-          "defaultVal": null
-        }
-      ]
-    },
-    {
-      "uniqueCols": [],
-      "tsIdent": "sluggersEventMatchStateChange",
-      "pk": ["event_id"],
-      "name": "sluggers_event_match_state_change",
-      "indexes": [],
-      "columns": [
-        {
-          "tsType": null,
-          "sqlType": "integer",
-          "notNull": true,
-          "name": "event_id",
+          "name": "games_played",
           "defaultVal": null
         },
         {
           "tsType": null,
           "sqlType": "integer",
-          "notNull": true,
-          "name": "match_id",
-          "defaultVal": null
-        },
-        {
-          "tsType": null,
-          "sqlType": "text",
           "notNull": false,
-          "name": "from_state",
+          "name": "plate_appearances",
           "defaultVal": null
         },
         {
           "tsType": null,
-          "sqlType": "text",
-          "notNull": true,
-          "name": "to_state",
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "runs",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "hits",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "home_runs",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "outs",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "rbi",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "steals",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "innings_pitched_whole",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "innings_pitched_partial",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "games_pitched",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "strikeouts",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "walks",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "earned_runs",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "putouts",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "assists",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "double_plays",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "triple_plays",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "buddy_jump_outs",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "errors",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "hit_by_obstacles",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "mvps",
           "defaultVal": null
         }
       ]
     },
     {
       "uniqueCols": [],
-      "tsIdent": "sluggersEventTrade",
-      "pk": ["event_id"],
-      "name": "sluggers_event_trade",
-      "indexes": [],
+      "tsIdent": "sluggersEvents",
+      "pk": ["id"],
+      "name": "sluggers_events",
+      "indexes": [
+        { "name": "idx_sluggers_events_season", "columns": ["season_id", "id"] }
+      ],
       "columns": [
         {
           "tsType": null,
           "sqlType": "integer",
           "notNull": true,
-          "name": "event_id",
+          "name": "id",
           "defaultVal": null
         },
         {
           "tsType": null,
           "sqlType": "integer",
           "notNull": true,
-          "name": "trade_id",
+          "name": "season_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": "SluggersEventType",
+          "sqlType": "text",
+          "notNull": true,
+          "name": "event_type",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "actor_user_id",
           "defaultVal": null
         },
         {
           "tsType": null,
           "sqlType": "text",
           "notNull": true,
-          "name": "action",
+          "name": "payload_json",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": true,
+          "name": "created_at",
           "defaultVal": null
         }
       ]
@@ -9862,18 +9970,32 @@
           "tsType": null,
           "sqlType": "integer",
           "notNull": true,
-          "name": "from_user_id",
+          "name": "season_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "week",
           "defaultVal": null
         },
         {
           "tsType": null,
           "sqlType": "integer",
           "notNull": true,
-          "name": "to_user_id",
+          "name": "from_user_id",
           "defaultVal": null
         },
         {
           "tsType": null,
+          "sqlType": "integer",
+          "notNull": false,
+          "name": "to_user_id",
+          "defaultVal": null
+        },
+        {
+          "tsType": "SluggersTradeState",
           "sqlType": "text",
           "notNull": true,
           "name": "status",
@@ -9882,14 +10004,21 @@
         {
           "tsType": null,
           "sqlType": "text",
-          "notNull": true,
+          "notNull": false,
+          "name": "note",
+          "defaultVal": null
+        },
+        {
+          "tsType": null,
+          "sqlType": "text",
+          "notNull": false,
           "name": "created_at",
           "defaultVal": null
         },
         {
           "tsType": null,
           "sqlType": "text",
-          "notNull": true,
+          "notNull": false,
           "name": "updated_at",
           "defaultVal": null
         }
@@ -9919,14 +10048,14 @@
         {
           "tsType": null,
           "sqlType": "integer",
-          "notNull": true,
+          "notNull": false,
           "name": "from_team_id",
           "defaultVal": null
         },
         {
           "tsType": null,
           "sqlType": "integer",
-          "notNull": true,
+          "notNull": false,
           "name": "to_team_id",
           "defaultVal": null
         }
@@ -10115,6 +10244,7 @@
         {
           "toTable": "orbit_tuples",
           "toCol": "object_id",
+          "onDelete": null,
           "label": "scoped_by_rebac_tuples",
           "fromTable": "orbit_audit_log",
           "fromCol": "scope_id",
@@ -10336,6 +10466,7 @@
         {
           "toTable": "site_assets",
           "toCol": "name",
+          "onDelete": null,
           "label": "embeds_media_asset",
           "fromTable": "site_pages",
           "fromCol": "og_image",
@@ -10785,6 +10916,7 @@
         {
           "toTable": "ref_boards",
           "toCol": "id",
+          "onDelete": null,
           "label": "on_board",
           "fromTable": "ref_nodes",
           "fromCol": "board_id",
@@ -10794,6 +10926,7 @@
         {
           "toTable": "ref_boards",
           "toCol": "id",
+          "onDelete": null,
           "label": "on_board",
           "fromTable": "ref_edges",
           "fromCol": "board_id",
@@ -10803,6 +10936,7 @@
         {
           "toTable": "ref_nodes",
           "toCol": "id",
+          "onDelete": null,
           "label": "from",
           "fromTable": "ref_edges",
           "fromCol": "from_node",
@@ -10812,6 +10946,7 @@
         {
           "toTable": "ref_nodes",
           "toCol": "id",
+          "onDelete": null,
           "label": "to",
           "fromTable": "ref_edges",
           "fromCol": "to_node",
@@ -11088,6 +11223,7 @@
         {
           "toTable": "letter_issues",
           "toCol": "id",
+          "onDelete": null,
           "label": "published_in",
           "fromTable": "letter_submissions",
           "fromCol": "issue_id",
@@ -12041,6 +12177,7 @@
         {
           "toTable": "source_policies",
           "toCol": "service",
+          "onDelete": null,
           "label": "governed_by_policy",
           "fromTable": "telemetry_events",
           "fromCol": "service",
@@ -12050,6 +12187,7 @@
         {
           "toTable": "analytics_hourly",
           "toCol": "site_id",
+          "onDelete": null,
           "label": "rolls_up_hourly",
           "fromTable": "telemetry_events",
           "fromCol": "site_id",
@@ -12059,6 +12197,7 @@
         {
           "toTable": "analytics_daily_visitors",
           "toCol": "visitor_hash",
+          "onDelete": null,
           "label": "dedupes_daily_visitor",
           "fromTable": "telemetry_events",
           "fromCol": "visitor_hash",
@@ -12068,6 +12207,7 @@
         {
           "toTable": "analytics_daily_totals",
           "toCol": "site_id",
+          "onDelete": null,
           "label": "increments_daily_uniques",
           "fromTable": "analytics_daily_visitors",
           "fromCol": "site_id",
@@ -12077,6 +12217,7 @@
         {
           "toTable": "error_issues",
           "toCol": "fingerprint",
+          "onDelete": null,
           "label": "annotates_issue",
           "fromTable": "error_issue_notes",
           "fromCol": "fingerprint",
@@ -12820,6 +12961,7 @@
         {
           "toTable": "entities",
           "toCol": "entity_id",
+          "onDelete": null,
           "label": "subject",
           "fromTable": "entity_relations",
           "fromCol": "entity_id",
@@ -12829,6 +12971,7 @@
         {
           "toTable": "entities",
           "toCol": "entity_id",
+          "onDelete": null,
           "label": "related",
           "fromTable": "entity_relations",
           "fromCol": "related_entity_id",
@@ -12838,15 +12981,17 @@
         {
           "toTable": "entities",
           "toCol": "entity_id",
+          "onDelete": null,
           "label": "posts",
           "fromTable": "jobs",
           "fromCol": "entity_id",
-          "enforcedFk": true,
+          "enforcedFk": false,
           "cardinality": "oneToMany"
         },
         {
           "toTable": "entities",
           "toCol": "entity_id",
+          "onDelete": null,
           "label": "organizes",
           "fromTable": "events",
           "fromCol": "organizer_entity_id",
@@ -12856,6 +13001,7 @@
         {
           "toTable": "entities",
           "toCol": "entity_id",
+          "onDelete": null,
           "label": "publishes",
           "fromTable": "news_items",
           "fromCol": "entity_id",
@@ -12865,6 +13011,7 @@
         {
           "toTable": "entities",
           "toCol": "entity_id",
+          "onDelete": null,
           "label": "tagged",
           "fromTable": "entity_tags",
           "fromCol": "entity_id",
@@ -12874,6 +13021,7 @@
         {
           "toTable": "tags",
           "toCol": "tag_slug",
+          "onDelete": null,
           "label": "in",
           "fromTable": "entity_tags",
           "fromCol": "tag_slug",
@@ -12883,6 +13031,7 @@
         {
           "toTable": "jobs",
           "toCol": "job_id",
+          "onDelete": null,
           "label": "tagged",
           "fromTable": "job_tags",
           "fromCol": "job_id",
@@ -12892,6 +13041,7 @@
         {
           "toTable": "tags",
           "toCol": "tag_slug",
+          "onDelete": null,
           "label": "in",
           "fromTable": "job_tags",
           "fromCol": "tag_slug",
@@ -12901,6 +13051,7 @@
         {
           "toTable": "events",
           "toCol": "event_id",
+          "onDelete": null,
           "label": "tagged",
           "fromTable": "event_tags",
           "fromCol": "event_id",
@@ -12910,6 +13061,7 @@
         {
           "toTable": "tags",
           "toCol": "tag_slug",
+          "onDelete": null,
           "label": "in",
           "fromTable": "event_tags",
           "fromCol": "tag_slug",
@@ -12919,6 +13071,7 @@
         {
           "toTable": "news_items",
           "toCol": "news_id",
+          "onDelete": null,
           "label": "tagged",
           "fromTable": "news_tags",
           "fromCol": "news_id",
@@ -12928,6 +13081,7 @@
         {
           "toTable": "tags",
           "toCol": "tag_slug",
+          "onDelete": null,
           "label": "in",
           "fromTable": "news_tags",
           "fromCol": "tag_slug",
@@ -12937,6 +13091,7 @@
         {
           "toTable": "entities",
           "toCol": "entity_id",
+          "onDelete": null,
           "label": "scraped_by",
           "fromTable": "import_sources",
           "fromCol": "entity_id",
@@ -12946,6 +13101,7 @@
         {
           "toTable": "import_sources",
           "toCol": "source_id",
+          "onDelete": null,
           "label": "tracks",
           "fromTable": "imported_records",
           "fromCol": "source_id",
@@ -12955,6 +13111,7 @@
         {
           "toTable": "entities",
           "toCol": "entity_id",
+          "onDelete": null,
           "label": "scoped_to",
           "fromTable": "audit_log",
           "fromCol": "scope_entity_id",
@@ -13456,6 +13613,7 @@
         {
           "toTable": "plow_vehicles",
           "toCol": "vehicle_id",
+          "onDelete": null,
           "label": "reported",
           "fromTable": "plow_positions",
           "fromCol": "vehicle_id",
@@ -13696,6 +13854,7 @@
         {
           "toTable": "cameras",
           "toCol": "camera_id",
+          "onDelete": null,
           "label": "captured",
           "fromTable": "camera_frames",
           "fromCol": "camera_id",
@@ -13705,6 +13864,7 @@
         {
           "toTable": "cameras",
           "toCol": "camera_id",
+          "onDelete": null,
           "label": "coverage",
           "fromTable": "camera_daily_coverage",
           "fromCol": "camera_id",
@@ -14138,6 +14298,7 @@
         {
           "toTable": "street_segments",
           "toCol": "segment_id",
+          "onDelete": null,
           "label": "plowed",
           "fromTable": "street_passes",
           "fromCol": "segment_id",
@@ -14147,6 +14308,7 @@
         {
           "toTable": "snow_removal_notices",
           "toCol": "notice_id",
+          "onDelete": null,
           "label": "lists",
           "fromTable": "snow_removal_streets",
           "fromCol": "notice_id",
@@ -14407,6 +14569,7 @@
         {
           "toTable": "power_areas",
           "toCol": "area_key",
+          "onDelete": null,
           "label": "was out",
           "fromTable": "power_area_outages",
           "fromCol": "area_key",
@@ -15209,6 +15372,7 @@
         {
           "toTable": "tide_stations",
           "toCol": "station_code",
+          "onDelete": null,
           "label": "observed_at_station",
           "fromTable": "tide_obs",
           "fromCol": "station_code",
@@ -15218,6 +15382,7 @@
         {
           "toTable": "buoys",
           "toCol": "buoy_id",
+          "onDelete": null,
           "label": "observed_at_buoy",
           "fromTable": "buoy_obs",
           "fromCol": "buoy_id",
@@ -17032,6 +17197,7 @@
         {
           "toTable": "fourm_media",
           "toCol": "id",
+          "onDelete": null,
           "label": "avatar",
           "fromTable": "fourm_users",
           "fromCol": "avatar_media_id",
@@ -17041,6 +17207,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "invited_by",
           "fromTable": "fourm_users",
           "fromCol": "invited_by_user_id",
@@ -17050,6 +17217,7 @@
         {
           "toTable": "fourm_invites",
           "toCol": "id",
+          "onDelete": null,
           "label": "invite",
           "fromTable": "fourm_users",
           "fromCol": "invite_id",
@@ -17059,6 +17227,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "created_by",
           "fromTable": "fourm_invites",
           "fromCol": "created_by_user_id",
@@ -17068,6 +17237,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "used_by",
           "fromTable": "fourm_invites",
           "fromCol": "used_by_user_id",
@@ -17077,6 +17247,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "owner",
           "fromTable": "fourm_media",
           "fromCol": "user_id",
@@ -17086,6 +17257,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "owner",
           "fromTable": "fourm_pages",
           "fromCol": "user_id",
@@ -17095,6 +17267,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "card_of",
           "fromTable": "fourm_profile_cards",
           "fromCol": "user_id",
@@ -17104,6 +17277,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "counter_of",
           "fromTable": "fourm_visitor_counters",
           "fromCol": "user_id",
@@ -17113,6 +17287,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "target",
           "fromTable": "fourm_guestbook_entries",
           "fromCol": "user_id",
@@ -17122,6 +17297,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "author",
           "fromTable": "fourm_guestbook_entries",
           "fromCol": "author_id",
@@ -17131,6 +17307,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "owner",
           "fromTable": "fourm_playlist_items",
           "fromCol": "user_id",
@@ -17140,6 +17317,7 @@
         {
           "toTable": "fourm_media",
           "toCol": "id",
+          "onDelete": null,
           "label": "track",
           "fromTable": "fourm_playlist_items",
           "fromCol": "media_id",
@@ -17149,6 +17327,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "author",
           "fromTable": "fourm_forum_threads",
           "fromCol": "author_id",
@@ -17158,6 +17337,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "last_replier",
           "fromTable": "fourm_forum_threads",
           "fromCol": "last_reply_by_id",
@@ -17167,6 +17347,7 @@
         {
           "toTable": "fourm_forum_threads",
           "toCol": "id",
+          "onDelete": null,
           "label": "in_thread",
           "fromTable": "fourm_forum_posts",
           "fromCol": "thread_id",
@@ -17176,6 +17357,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "author",
           "fromTable": "fourm_forum_posts",
           "fromCol": "author_id",
@@ -17185,6 +17367,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "watcher",
           "fromTable": "fourm_thread_watchers",
           "fromCol": "user_id",
@@ -17194,6 +17377,7 @@
         {
           "toTable": "fourm_forum_threads",
           "toCol": "id",
+          "onDelete": null,
           "label": "watches",
           "fromTable": "fourm_thread_watchers",
           "fromCol": "thread_id",
@@ -17203,6 +17387,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "author",
           "fromTable": "fourm_chat_messages",
           "fromCol": "author_id",
@@ -17608,6 +17793,7 @@
         {
           "toTable": "lists",
           "toCol": "list_id",
+          "onDelete": null,
           "label": "subscribes_to_list",
           "fromTable": "list_subscriptions",
           "fromCol": "list_id",
@@ -17617,6 +17803,7 @@
         {
           "toTable": "list_subscribers",
           "toCol": "subscriber_id",
+          "onDelete": null,
           "label": "held_by_subscriber",
           "fromTable": "list_subscriptions",
           "fromCol": "subscriber_id",
@@ -17626,6 +17813,7 @@
         {
           "toTable": "lists",
           "toCol": "list_id",
+          "onDelete": null,
           "label": "sent_to_list",
           "fromTable": "list_campaigns",
           "fromCol": "list_id",
@@ -17635,6 +17823,7 @@
         {
           "toTable": "lists",
           "toCol": "list_id",
+          "onDelete": null,
           "label": "audits_list",
           "fromTable": "list_audit_log",
           "fromCol": "list_id",
@@ -17913,6 +18102,7 @@
         {
           "toTable": "artbin_folders",
           "toCol": "id",
+          "onDelete": null,
           "label": "parent",
           "fromTable": "artbin_folders",
           "fromCol": "parent_id",
@@ -17922,6 +18112,7 @@
         {
           "toTable": "artbin_folders",
           "toCol": "id",
+          "onDelete": null,
           "label": "folder",
           "fromTable": "artbin_files",
           "fromCol": "folder_id",
@@ -17931,6 +18122,7 @@
         {
           "toTable": "artbin_files",
           "toCol": "id",
+          "onDelete": null,
           "label": "file",
           "fromTable": "artbin_file_tags",
           "fromCol": "file_id",
@@ -17940,6 +18132,7 @@
         {
           "toTable": "artbin_tags",
           "toCol": "id",
+          "onDelete": null,
           "label": "tag",
           "fromTable": "artbin_file_tags",
           "fromCol": "tag_id",
@@ -18371,7 +18564,28 @@
         }
       ],
       "sourceModule": "Sluggers",
-      "relations": [],
+      "relations": [
+        {
+          "toTable": "sluggers_leagues",
+          "toCol": "slug",
+          "onDelete": "cascade",
+          "label": "member_of",
+          "fromTable": "sluggers_memberships",
+          "fromCol": "league_slug",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_leagues",
+          "toCol": "slug",
+          "onDelete": "cascade",
+          "label": "invites_to",
+          "fromTable": "sluggers_invites",
+          "fromCol": "league_slug",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        }
+      ],
       "id": "sluggers_directory"
     },
     {
@@ -18486,7 +18700,7 @@
               "defaultVal": null
             },
             {
-              "tsType": null,
+              "tsType": "SluggersSeasonState",
               "sqlType": "text",
               "notNull": true,
               "name": "state",
@@ -18619,6 +18833,13 @@
             },
             {
               "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "season_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
               "sqlType": "text",
               "notNull": true,
               "name": "name",
@@ -18657,6 +18878,13 @@
               "sqlType": "integer",
               "notNull": false,
               "name": "conference_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "final_rank",
               "defaultVal": null
             },
             {
@@ -18898,6 +19126,13 @@
             },
             {
               "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "season_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
               "sqlType": "text",
               "notNull": true,
               "name": "name",
@@ -19054,6 +19289,13 @@
             {
               "tsType": null,
               "sqlType": "integer",
+              "notNull": true,
+              "name": "season_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
               "notNull": false,
               "name": "match_day_id",
               "defaultVal": null
@@ -19063,6 +19305,20 @@
               "sqlType": "integer",
               "notNull": false,
               "name": "order_in_day",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "stage",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "label",
               "defaultVal": null
             },
             {
@@ -19087,7 +19343,7 @@
               "defaultVal": null
             },
             {
-              "tsType": null,
+              "tsType": "SluggersMatchState",
               "sqlType": "text",
               "notNull": true,
               "name": "state",
@@ -19304,53 +19560,16 @@
         },
         {
           "uniqueCols": [],
-          "tsIdent": "sluggersEvents",
-          "pk": ["id"],
-          "name": "sluggers_events",
+          "tsIdent": "sluggersSeasonPlayerStats",
+          "pk": ["season_id", "player_id"],
+          "name": "sluggers_season_player_stats",
           "indexes": [],
           "columns": [
-            {
-              "tsType": null,
-              "sqlType": "integer",
-              "notNull": true,
-              "name": "id",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "event_type",
-              "defaultVal": null
-            },
             {
               "tsType": null,
               "sqlType": "integer",
               "notNull": true,
               "name": "season_id",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "created_at",
-              "defaultVal": null
-            }
-          ]
-        },
-        {
-          "uniqueCols": [],
-          "tsIdent": "sluggersEventDraft",
-          "pk": ["event_id"],
-          "name": "sluggers_event_draft",
-          "indexes": [],
-          "columns": [
-            {
-              "tsType": null,
-              "sqlType": "integer",
-              "notNull": true,
-              "name": "event_id",
               "defaultVal": null
             },
             {
@@ -19363,112 +19582,218 @@
             {
               "tsType": null,
               "sqlType": "integer",
-              "notNull": true,
+              "notNull": false,
               "name": "team_id",
               "defaultVal": null
             },
             {
               "tsType": null,
               "sqlType": "integer",
-              "notNull": true,
-              "name": "pick_number",
-              "defaultVal": null
-            }
-          ]
-        },
-        {
-          "uniqueCols": [],
-          "tsIdent": "sluggersEventSeasonStateChange",
-          "pk": ["event_id"],
-          "name": "sluggers_event_season_state_change",
-          "indexes": [],
-          "columns": [
-            {
-              "tsType": null,
-              "sqlType": "integer",
-              "notNull": true,
-              "name": "event_id",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
               "notNull": false,
-              "name": "from_state",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "to_state",
-              "defaultVal": null
-            }
-          ]
-        },
-        {
-          "uniqueCols": [],
-          "tsIdent": "sluggersEventMatchStateChange",
-          "pk": ["event_id"],
-          "name": "sluggers_event_match_state_change",
-          "indexes": [],
-          "columns": [
-            {
-              "tsType": null,
-              "sqlType": "integer",
-              "notNull": true,
-              "name": "event_id",
+              "name": "games_played",
               "defaultVal": null
             },
             {
               "tsType": null,
               "sqlType": "integer",
-              "notNull": true,
-              "name": "match_id",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
               "notNull": false,
-              "name": "from_state",
+              "name": "plate_appearances",
               "defaultVal": null
             },
             {
               "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "to_state",
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "runs",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "hits",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "home_runs",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "outs",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "rbi",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "steals",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "innings_pitched_whole",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "innings_pitched_partial",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "games_pitched",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "strikeouts",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "walks",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "earned_runs",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "putouts",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "assists",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "double_plays",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "triple_plays",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "buddy_jump_outs",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "errors",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "hit_by_obstacles",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "mvps",
               "defaultVal": null
             }
           ]
         },
         {
           "uniqueCols": [],
-          "tsIdent": "sluggersEventTrade",
-          "pk": ["event_id"],
-          "name": "sluggers_event_trade",
-          "indexes": [],
+          "tsIdent": "sluggersEvents",
+          "pk": ["id"],
+          "name": "sluggers_events",
+          "indexes": [
+            {
+              "name": "idx_sluggers_events_season",
+              "columns": ["season_id", "id"]
+            }
+          ],
           "columns": [
             {
               "tsType": null,
               "sqlType": "integer",
               "notNull": true,
-              "name": "event_id",
+              "name": "id",
               "defaultVal": null
             },
             {
               "tsType": null,
               "sqlType": "integer",
               "notNull": true,
-              "name": "trade_id",
+              "name": "season_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": "SluggersEventType",
+              "sqlType": "text",
+              "notNull": true,
+              "name": "event_type",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "actor_user_id",
               "defaultVal": null
             },
             {
               "tsType": null,
               "sqlType": "text",
               "notNull": true,
-              "name": "action",
+              "name": "payload_json",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "created_at",
               "defaultVal": null
             }
           ]
@@ -19491,18 +19816,32 @@
               "tsType": null,
               "sqlType": "integer",
               "notNull": true,
-              "name": "from_user_id",
+              "name": "season_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "week",
               "defaultVal": null
             },
             {
               "tsType": null,
               "sqlType": "integer",
               "notNull": true,
-              "name": "to_user_id",
+              "name": "from_user_id",
               "defaultVal": null
             },
             {
               "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "to_user_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": "SluggersTradeState",
               "sqlType": "text",
               "notNull": true,
               "name": "status",
@@ -19511,14 +19850,21 @@
             {
               "tsType": null,
               "sqlType": "text",
-              "notNull": true,
+              "notNull": false,
+              "name": "note",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
               "name": "created_at",
               "defaultVal": null
             },
             {
               "tsType": null,
               "sqlType": "text",
-              "notNull": true,
+              "notNull": false,
               "name": "updated_at",
               "defaultVal": null
             }
@@ -19548,14 +19894,14 @@
             {
               "tsType": null,
               "sqlType": "integer",
-              "notNull": true,
+              "notNull": false,
               "name": "from_team_id",
               "defaultVal": null
             },
             {
               "tsType": null,
               "sqlType": "integer",
-              "notNull": true,
+              "notNull": false,
               "name": "to_team_id",
               "defaultVal": null
             }
@@ -19563,7 +19909,368 @@
         }
       ],
       "sourceModule": "Sluggers",
-      "relations": [],
+      "relations": [
+        {
+          "toTable": "sluggers_users",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "drafting",
+          "fromTable": "sluggers_seasons",
+          "fromCol": "current_drafting_user_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_users",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "participates",
+          "fromTable": "sluggers_users_seasons",
+          "fromCol": "user_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "in_season",
+          "fromTable": "sluggers_users_seasons",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "in_season",
+          "fromTable": "sluggers_conferences",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "in_season",
+          "fromTable": "sluggers_teams",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_users",
+          "toCol": "id",
+          "onDelete": null,
+          "label": "managed_by",
+          "fromTable": "sluggers_teams",
+          "fromCol": "user_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_players",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "captained_by",
+          "fromTable": "sluggers_teams",
+          "fromCol": "captain_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_conferences",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "in_conference",
+          "fromTable": "sluggers_teams",
+          "fromCol": "conference_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "in_season",
+          "fromTable": "sluggers_players",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_teams",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "rostered_on",
+          "fromTable": "sluggers_players",
+          "fromCol": "team_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_stats",
+          "toCol": "character",
+          "onDelete": null,
+          "label": "uses_stats",
+          "fromTable": "sluggers_players",
+          "fromCol": "stats_character",
+          "enforcedFk": false,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_players",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "starts",
+          "fromTable": "sluggers_team_lineup",
+          "fromCol": "player_id",
+          "enforcedFk": true,
+          "cardinality": "oneToOne"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "in_season",
+          "fromTable": "sluggers_match_days",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "in_season",
+          "fromTable": "sluggers_matches",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_match_days",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "scheduled_on",
+          "fromTable": "sluggers_matches",
+          "fromCol": "match_day_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_teams",
+          "toCol": "id",
+          "onDelete": null,
+          "label": "home_team",
+          "fromTable": "sluggers_matches",
+          "fromCol": "team_a_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_teams",
+          "toCol": "id",
+          "onDelete": null,
+          "label": "away_team",
+          "fromTable": "sluggers_matches",
+          "fromCol": "team_b_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_match_locations",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "played_at",
+          "fromTable": "sluggers_matches",
+          "fromCol": "location_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_matches",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "lineup_for",
+          "fromTable": "sluggers_match_batting_orders",
+          "fromCol": "match_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_teams",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "for_team",
+          "fromTable": "sluggers_match_batting_orders",
+          "fromCol": "team_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_players",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "bats",
+          "fromTable": "sluggers_match_batting_orders",
+          "fromCol": "player_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_matches",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "box_for",
+          "fromTable": "sluggers_match_player_stats",
+          "fromCol": "match_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_players",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "recorded_for",
+          "fromTable": "sluggers_match_player_stats",
+          "fromCol": "player_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_teams",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "for_team",
+          "fromTable": "sluggers_match_player_stats",
+          "fromCol": "team_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "rollup_for",
+          "fromTable": "sluggers_season_player_stats",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_players",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "totals_for",
+          "fromTable": "sluggers_season_player_stats",
+          "fromCol": "player_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_teams",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "for_team",
+          "fromTable": "sluggers_season_player_stats",
+          "fromCol": "team_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "in_season",
+          "fromTable": "sluggers_events",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_users",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "triggered_by",
+          "fromTable": "sluggers_events",
+          "fromCol": "actor_user_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "in_season",
+          "fromTable": "sluggers_trades",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_users",
+          "toCol": "id",
+          "onDelete": null,
+          "label": "proposed_by",
+          "fromTable": "sluggers_trades",
+          "fromCol": "from_user_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_users",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "proposed_to",
+          "fromTable": "sluggers_trades",
+          "fromCol": "to_user_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_trades",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "part_of",
+          "fromTable": "sluggers_trade_players",
+          "fromCol": "trade_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_players",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "moves",
+          "fromTable": "sluggers_trade_players",
+          "fromCol": "player_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_teams",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "from_team",
+          "fromTable": "sluggers_trade_players",
+          "fromCol": "from_team_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_teams",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "to_team",
+          "fromTable": "sluggers_trade_players",
+          "fromCol": "to_team_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        }
+      ],
       "id": "sluggers"
     }
   ],
@@ -19571,6 +20278,7 @@
     {
       "toTable": "orbit_tuples",
       "toCol": "object_id",
+      "onDelete": null,
       "label": "scoped_by_rebac_tuples",
       "fromTable": "orbit_audit_log",
       "fromCol": "scope_id",
@@ -19580,6 +20288,7 @@
     {
       "toTable": "site_assets",
       "toCol": "name",
+      "onDelete": null,
       "label": "embeds_media_asset",
       "fromTable": "site_pages",
       "fromCol": "og_image",
@@ -19589,6 +20298,7 @@
     {
       "toTable": "ref_boards",
       "toCol": "id",
+      "onDelete": null,
       "label": "on_board",
       "fromTable": "ref_nodes",
       "fromCol": "board_id",
@@ -19598,6 +20308,7 @@
     {
       "toTable": "ref_boards",
       "toCol": "id",
+      "onDelete": null,
       "label": "on_board",
       "fromTable": "ref_edges",
       "fromCol": "board_id",
@@ -19607,6 +20318,7 @@
     {
       "toTable": "ref_nodes",
       "toCol": "id",
+      "onDelete": null,
       "label": "from",
       "fromTable": "ref_edges",
       "fromCol": "from_node",
@@ -19616,6 +20328,7 @@
     {
       "toTable": "ref_nodes",
       "toCol": "id",
+      "onDelete": null,
       "label": "to",
       "fromTable": "ref_edges",
       "fromCol": "to_node",
@@ -19625,6 +20338,7 @@
     {
       "toTable": "letter_issues",
       "toCol": "id",
+      "onDelete": null,
       "label": "published_in",
       "fromTable": "letter_submissions",
       "fromCol": "issue_id",
@@ -19634,6 +20348,7 @@
     {
       "toTable": "source_policies",
       "toCol": "service",
+      "onDelete": null,
       "label": "governed_by_policy",
       "fromTable": "telemetry_events",
       "fromCol": "service",
@@ -19643,6 +20358,7 @@
     {
       "toTable": "analytics_hourly",
       "toCol": "site_id",
+      "onDelete": null,
       "label": "rolls_up_hourly",
       "fromTable": "telemetry_events",
       "fromCol": "site_id",
@@ -19652,6 +20368,7 @@
     {
       "toTable": "analytics_daily_visitors",
       "toCol": "visitor_hash",
+      "onDelete": null,
       "label": "dedupes_daily_visitor",
       "fromTable": "telemetry_events",
       "fromCol": "visitor_hash",
@@ -19661,6 +20378,7 @@
     {
       "toTable": "analytics_daily_totals",
       "toCol": "site_id",
+      "onDelete": null,
       "label": "increments_daily_uniques",
       "fromTable": "analytics_daily_visitors",
       "fromCol": "site_id",
@@ -19670,6 +20388,7 @@
     {
       "toTable": "error_issues",
       "toCol": "fingerprint",
+      "onDelete": null,
       "label": "annotates_issue",
       "fromTable": "error_issue_notes",
       "fromCol": "fingerprint",
@@ -19679,6 +20398,7 @@
     {
       "toTable": "entities",
       "toCol": "entity_id",
+      "onDelete": null,
       "label": "subject",
       "fromTable": "entity_relations",
       "fromCol": "entity_id",
@@ -19688,6 +20408,7 @@
     {
       "toTable": "entities",
       "toCol": "entity_id",
+      "onDelete": null,
       "label": "related",
       "fromTable": "entity_relations",
       "fromCol": "related_entity_id",
@@ -19697,15 +20418,17 @@
     {
       "toTable": "entities",
       "toCol": "entity_id",
+      "onDelete": null,
       "label": "posts",
       "fromTable": "jobs",
       "fromCol": "entity_id",
-      "enforcedFk": true,
+      "enforcedFk": false,
       "cardinality": "oneToMany"
     },
     {
       "toTable": "entities",
       "toCol": "entity_id",
+      "onDelete": null,
       "label": "organizes",
       "fromTable": "events",
       "fromCol": "organizer_entity_id",
@@ -19715,6 +20438,7 @@
     {
       "toTable": "entities",
       "toCol": "entity_id",
+      "onDelete": null,
       "label": "publishes",
       "fromTable": "news_items",
       "fromCol": "entity_id",
@@ -19724,6 +20448,7 @@
     {
       "toTable": "entities",
       "toCol": "entity_id",
+      "onDelete": null,
       "label": "tagged",
       "fromTable": "entity_tags",
       "fromCol": "entity_id",
@@ -19733,6 +20458,7 @@
     {
       "toTable": "tags",
       "toCol": "tag_slug",
+      "onDelete": null,
       "label": "in",
       "fromTable": "entity_tags",
       "fromCol": "tag_slug",
@@ -19742,6 +20468,7 @@
     {
       "toTable": "jobs",
       "toCol": "job_id",
+      "onDelete": null,
       "label": "tagged",
       "fromTable": "job_tags",
       "fromCol": "job_id",
@@ -19751,6 +20478,7 @@
     {
       "toTable": "tags",
       "toCol": "tag_slug",
+      "onDelete": null,
       "label": "in",
       "fromTable": "job_tags",
       "fromCol": "tag_slug",
@@ -19760,6 +20488,7 @@
     {
       "toTable": "events",
       "toCol": "event_id",
+      "onDelete": null,
       "label": "tagged",
       "fromTable": "event_tags",
       "fromCol": "event_id",
@@ -19769,6 +20498,7 @@
     {
       "toTable": "tags",
       "toCol": "tag_slug",
+      "onDelete": null,
       "label": "in",
       "fromTable": "event_tags",
       "fromCol": "tag_slug",
@@ -19778,6 +20508,7 @@
     {
       "toTable": "news_items",
       "toCol": "news_id",
+      "onDelete": null,
       "label": "tagged",
       "fromTable": "news_tags",
       "fromCol": "news_id",
@@ -19787,6 +20518,7 @@
     {
       "toTable": "tags",
       "toCol": "tag_slug",
+      "onDelete": null,
       "label": "in",
       "fromTable": "news_tags",
       "fromCol": "tag_slug",
@@ -19796,6 +20528,7 @@
     {
       "toTable": "entities",
       "toCol": "entity_id",
+      "onDelete": null,
       "label": "scraped_by",
       "fromTable": "import_sources",
       "fromCol": "entity_id",
@@ -19805,6 +20538,7 @@
     {
       "toTable": "import_sources",
       "toCol": "source_id",
+      "onDelete": null,
       "label": "tracks",
       "fromTable": "imported_records",
       "fromCol": "source_id",
@@ -19814,6 +20548,7 @@
     {
       "toTable": "entities",
       "toCol": "entity_id",
+      "onDelete": null,
       "label": "scoped_to",
       "fromTable": "audit_log",
       "fromCol": "scope_entity_id",
@@ -19823,6 +20558,7 @@
     {
       "toTable": "plow_vehicles",
       "toCol": "vehicle_id",
+      "onDelete": null,
       "label": "reported",
       "fromTable": "plow_positions",
       "fromCol": "vehicle_id",
@@ -19832,6 +20568,7 @@
     {
       "toTable": "cameras",
       "toCol": "camera_id",
+      "onDelete": null,
       "label": "captured",
       "fromTable": "camera_frames",
       "fromCol": "camera_id",
@@ -19841,6 +20578,7 @@
     {
       "toTable": "cameras",
       "toCol": "camera_id",
+      "onDelete": null,
       "label": "coverage",
       "fromTable": "camera_daily_coverage",
       "fromCol": "camera_id",
@@ -19850,6 +20588,7 @@
     {
       "toTable": "street_segments",
       "toCol": "segment_id",
+      "onDelete": null,
       "label": "plowed",
       "fromTable": "street_passes",
       "fromCol": "segment_id",
@@ -19859,6 +20598,7 @@
     {
       "toTable": "snow_removal_notices",
       "toCol": "notice_id",
+      "onDelete": null,
       "label": "lists",
       "fromTable": "snow_removal_streets",
       "fromCol": "notice_id",
@@ -19868,6 +20608,7 @@
     {
       "toTable": "power_areas",
       "toCol": "area_key",
+      "onDelete": null,
       "label": "was out",
       "fromTable": "power_area_outages",
       "fromCol": "area_key",
@@ -19877,6 +20618,7 @@
     {
       "toTable": "tide_stations",
       "toCol": "station_code",
+      "onDelete": null,
       "label": "observed_at_station",
       "fromTable": "tide_obs",
       "fromCol": "station_code",
@@ -19886,6 +20628,7 @@
     {
       "toTable": "buoys",
       "toCol": "buoy_id",
+      "onDelete": null,
       "label": "observed_at_buoy",
       "fromTable": "buoy_obs",
       "fromCol": "buoy_id",
@@ -19895,6 +20638,7 @@
     {
       "toTable": "fourm_media",
       "toCol": "id",
+      "onDelete": null,
       "label": "avatar",
       "fromTable": "fourm_users",
       "fromCol": "avatar_media_id",
@@ -19904,6 +20648,7 @@
     {
       "toTable": "fourm_users",
       "toCol": "id",
+      "onDelete": null,
       "label": "invited_by",
       "fromTable": "fourm_users",
       "fromCol": "invited_by_user_id",
@@ -19913,6 +20658,7 @@
     {
       "toTable": "fourm_invites",
       "toCol": "id",
+      "onDelete": null,
       "label": "invite",
       "fromTable": "fourm_users",
       "fromCol": "invite_id",
@@ -19922,6 +20668,7 @@
     {
       "toTable": "fourm_users",
       "toCol": "id",
+      "onDelete": null,
       "label": "created_by",
       "fromTable": "fourm_invites",
       "fromCol": "created_by_user_id",
@@ -19931,6 +20678,7 @@
     {
       "toTable": "fourm_users",
       "toCol": "id",
+      "onDelete": null,
       "label": "used_by",
       "fromTable": "fourm_invites",
       "fromCol": "used_by_user_id",
@@ -19940,6 +20688,7 @@
     {
       "toTable": "fourm_users",
       "toCol": "id",
+      "onDelete": null,
       "label": "owner",
       "fromTable": "fourm_media",
       "fromCol": "user_id",
@@ -19949,6 +20698,7 @@
     {
       "toTable": "fourm_users",
       "toCol": "id",
+      "onDelete": null,
       "label": "owner",
       "fromTable": "fourm_pages",
       "fromCol": "user_id",
@@ -19958,6 +20708,7 @@
     {
       "toTable": "fourm_users",
       "toCol": "id",
+      "onDelete": null,
       "label": "card_of",
       "fromTable": "fourm_profile_cards",
       "fromCol": "user_id",
@@ -19967,6 +20718,7 @@
     {
       "toTable": "fourm_users",
       "toCol": "id",
+      "onDelete": null,
       "label": "counter_of",
       "fromTable": "fourm_visitor_counters",
       "fromCol": "user_id",
@@ -19976,6 +20728,7 @@
     {
       "toTable": "fourm_users",
       "toCol": "id",
+      "onDelete": null,
       "label": "target",
       "fromTable": "fourm_guestbook_entries",
       "fromCol": "user_id",
@@ -19985,6 +20738,7 @@
     {
       "toTable": "fourm_users",
       "toCol": "id",
+      "onDelete": null,
       "label": "author",
       "fromTable": "fourm_guestbook_entries",
       "fromCol": "author_id",
@@ -19994,6 +20748,7 @@
     {
       "toTable": "fourm_users",
       "toCol": "id",
+      "onDelete": null,
       "label": "owner",
       "fromTable": "fourm_playlist_items",
       "fromCol": "user_id",
@@ -20003,6 +20758,7 @@
     {
       "toTable": "fourm_media",
       "toCol": "id",
+      "onDelete": null,
       "label": "track",
       "fromTable": "fourm_playlist_items",
       "fromCol": "media_id",
@@ -20012,6 +20768,7 @@
     {
       "toTable": "fourm_users",
       "toCol": "id",
+      "onDelete": null,
       "label": "author",
       "fromTable": "fourm_forum_threads",
       "fromCol": "author_id",
@@ -20021,6 +20778,7 @@
     {
       "toTable": "fourm_users",
       "toCol": "id",
+      "onDelete": null,
       "label": "last_replier",
       "fromTable": "fourm_forum_threads",
       "fromCol": "last_reply_by_id",
@@ -20030,6 +20788,7 @@
     {
       "toTable": "fourm_forum_threads",
       "toCol": "id",
+      "onDelete": null,
       "label": "in_thread",
       "fromTable": "fourm_forum_posts",
       "fromCol": "thread_id",
@@ -20039,6 +20798,7 @@
     {
       "toTable": "fourm_users",
       "toCol": "id",
+      "onDelete": null,
       "label": "author",
       "fromTable": "fourm_forum_posts",
       "fromCol": "author_id",
@@ -20048,6 +20808,7 @@
     {
       "toTable": "fourm_users",
       "toCol": "id",
+      "onDelete": null,
       "label": "watcher",
       "fromTable": "fourm_thread_watchers",
       "fromCol": "user_id",
@@ -20057,6 +20818,7 @@
     {
       "toTable": "fourm_forum_threads",
       "toCol": "id",
+      "onDelete": null,
       "label": "watches",
       "fromTable": "fourm_thread_watchers",
       "fromCol": "thread_id",
@@ -20066,6 +20828,7 @@
     {
       "toTable": "fourm_users",
       "toCol": "id",
+      "onDelete": null,
       "label": "author",
       "fromTable": "fourm_chat_messages",
       "fromCol": "author_id",
@@ -20075,6 +20838,7 @@
     {
       "toTable": "lists",
       "toCol": "list_id",
+      "onDelete": null,
       "label": "subscribes_to_list",
       "fromTable": "list_subscriptions",
       "fromCol": "list_id",
@@ -20084,6 +20848,7 @@
     {
       "toTable": "list_subscribers",
       "toCol": "subscriber_id",
+      "onDelete": null,
       "label": "held_by_subscriber",
       "fromTable": "list_subscriptions",
       "fromCol": "subscriber_id",
@@ -20093,6 +20858,7 @@
     {
       "toTable": "lists",
       "toCol": "list_id",
+      "onDelete": null,
       "label": "sent_to_list",
       "fromTable": "list_campaigns",
       "fromCol": "list_id",
@@ -20102,6 +20868,7 @@
     {
       "toTable": "lists",
       "toCol": "list_id",
+      "onDelete": null,
       "label": "audits_list",
       "fromTable": "list_audit_log",
       "fromCol": "list_id",
@@ -20111,6 +20878,7 @@
     {
       "toTable": "artbin_folders",
       "toCol": "id",
+      "onDelete": null,
       "label": "parent",
       "fromTable": "artbin_folders",
       "fromCol": "parent_id",
@@ -20120,6 +20888,7 @@
     {
       "toTable": "artbin_folders",
       "toCol": "id",
+      "onDelete": null,
       "label": "folder",
       "fromTable": "artbin_files",
       "fromCol": "folder_id",
@@ -20129,6 +20898,7 @@
     {
       "toTable": "artbin_files",
       "toCol": "id",
+      "onDelete": null,
       "label": "file",
       "fromTable": "artbin_file_tags",
       "fromCol": "file_id",
@@ -20138,9 +20908,390 @@
     {
       "toTable": "artbin_tags",
       "toCol": "id",
+      "onDelete": null,
       "label": "tag",
       "fromTable": "artbin_file_tags",
       "fromCol": "tag_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_leagues",
+      "toCol": "slug",
+      "onDelete": "cascade",
+      "label": "member_of",
+      "fromTable": "sluggers_memberships",
+      "fromCol": "league_slug",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_leagues",
+      "toCol": "slug",
+      "onDelete": "cascade",
+      "label": "invites_to",
+      "fromTable": "sluggers_invites",
+      "fromCol": "league_slug",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_users",
+      "toCol": "id",
+      "onDelete": "set null",
+      "label": "drafting",
+      "fromTable": "sluggers_seasons",
+      "fromCol": "current_drafting_user_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_users",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "participates",
+      "fromTable": "sluggers_users_seasons",
+      "fromCol": "user_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_seasons",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "in_season",
+      "fromTable": "sluggers_users_seasons",
+      "fromCol": "season_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_seasons",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "in_season",
+      "fromTable": "sluggers_conferences",
+      "fromCol": "season_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_seasons",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "in_season",
+      "fromTable": "sluggers_teams",
+      "fromCol": "season_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_users",
+      "toCol": "id",
+      "onDelete": null,
+      "label": "managed_by",
+      "fromTable": "sluggers_teams",
+      "fromCol": "user_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_players",
+      "toCol": "id",
+      "onDelete": "set null",
+      "label": "captained_by",
+      "fromTable": "sluggers_teams",
+      "fromCol": "captain_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_conferences",
+      "toCol": "id",
+      "onDelete": "set null",
+      "label": "in_conference",
+      "fromTable": "sluggers_teams",
+      "fromCol": "conference_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_seasons",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "in_season",
+      "fromTable": "sluggers_players",
+      "fromCol": "season_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_teams",
+      "toCol": "id",
+      "onDelete": "set null",
+      "label": "rostered_on",
+      "fromTable": "sluggers_players",
+      "fromCol": "team_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_stats",
+      "toCol": "character",
+      "onDelete": null,
+      "label": "uses_stats",
+      "fromTable": "sluggers_players",
+      "fromCol": "stats_character",
+      "enforcedFk": false,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_players",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "starts",
+      "fromTable": "sluggers_team_lineup",
+      "fromCol": "player_id",
+      "enforcedFk": true,
+      "cardinality": "oneToOne"
+    },
+    {
+      "toTable": "sluggers_seasons",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "in_season",
+      "fromTable": "sluggers_match_days",
+      "fromCol": "season_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_seasons",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "in_season",
+      "fromTable": "sluggers_matches",
+      "fromCol": "season_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_match_days",
+      "toCol": "id",
+      "onDelete": "set null",
+      "label": "scheduled_on",
+      "fromTable": "sluggers_matches",
+      "fromCol": "match_day_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_teams",
+      "toCol": "id",
+      "onDelete": null,
+      "label": "home_team",
+      "fromTable": "sluggers_matches",
+      "fromCol": "team_a_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_teams",
+      "toCol": "id",
+      "onDelete": null,
+      "label": "away_team",
+      "fromTable": "sluggers_matches",
+      "fromCol": "team_b_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_match_locations",
+      "toCol": "id",
+      "onDelete": "set null",
+      "label": "played_at",
+      "fromTable": "sluggers_matches",
+      "fromCol": "location_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_matches",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "lineup_for",
+      "fromTable": "sluggers_match_batting_orders",
+      "fromCol": "match_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_teams",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "for_team",
+      "fromTable": "sluggers_match_batting_orders",
+      "fromCol": "team_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_players",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "bats",
+      "fromTable": "sluggers_match_batting_orders",
+      "fromCol": "player_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_matches",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "box_for",
+      "fromTable": "sluggers_match_player_stats",
+      "fromCol": "match_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_players",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "recorded_for",
+      "fromTable": "sluggers_match_player_stats",
+      "fromCol": "player_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_teams",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "for_team",
+      "fromTable": "sluggers_match_player_stats",
+      "fromCol": "team_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_seasons",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "rollup_for",
+      "fromTable": "sluggers_season_player_stats",
+      "fromCol": "season_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_players",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "totals_for",
+      "fromTable": "sluggers_season_player_stats",
+      "fromCol": "player_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_teams",
+      "toCol": "id",
+      "onDelete": "set null",
+      "label": "for_team",
+      "fromTable": "sluggers_season_player_stats",
+      "fromCol": "team_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_seasons",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "in_season",
+      "fromTable": "sluggers_events",
+      "fromCol": "season_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_users",
+      "toCol": "id",
+      "onDelete": "set null",
+      "label": "triggered_by",
+      "fromTable": "sluggers_events",
+      "fromCol": "actor_user_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_seasons",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "in_season",
+      "fromTable": "sluggers_trades",
+      "fromCol": "season_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_users",
+      "toCol": "id",
+      "onDelete": null,
+      "label": "proposed_by",
+      "fromTable": "sluggers_trades",
+      "fromCol": "from_user_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_users",
+      "toCol": "id",
+      "onDelete": "set null",
+      "label": "proposed_to",
+      "fromTable": "sluggers_trades",
+      "fromCol": "to_user_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_trades",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "part_of",
+      "fromTable": "sluggers_trade_players",
+      "fromCol": "trade_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_players",
+      "toCol": "id",
+      "onDelete": "cascade",
+      "label": "moves",
+      "fromTable": "sluggers_trade_players",
+      "fromCol": "player_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_teams",
+      "toCol": "id",
+      "onDelete": "set null",
+      "label": "from_team",
+      "fromTable": "sluggers_trade_players",
+      "fromCol": "from_team_id",
+      "enforcedFk": true,
+      "cardinality": "oneToMany"
+    },
+    {
+      "toTable": "sluggers_teams",
+      "toCol": "id",
+      "onDelete": "set null",
+      "label": "to_team",
+      "fromTable": "sluggers_trade_players",
+      "fromCol": "to_team_id",
       "enforcedFk": true,
       "cardinality": "oneToMany"
     }
@@ -20204,6 +21355,7 @@
       "sluggers": {
         "team": {
           "manager": { "kind": "direct" },
+          "league": { "kind": "direct" },
           "edit_lineup": {
             "rules": [
               { "relation": "manager", "kind": "computed" },
@@ -20216,6 +21368,23 @@
             "kind": "union"
           }
         },
+        "system": {
+          "operator": { "kind": "direct" },
+          "create_league": {
+            "rules": [
+              { "kind": "direct" },
+              { "relation": "app_admin", "kind": "computed" }
+            ],
+            "kind": "union"
+          },
+          "app_admin": {
+            "rules": [
+              { "kind": "direct" },
+              { "relation": "operator", "kind": "computed" }
+            ],
+            "kind": "union"
+          }
+        },
         "league": {
           "viewer": {
             "rules": [
@@ -20224,6 +21393,7 @@
             ],
             "kind": "union"
           },
+          "system": { "kind": "direct" },
           "manager": {
             "rules": [
               { "kind": "direct" },
@@ -20231,7 +21401,17 @@
             ],
             "kind": "union"
           },
-          "commissioner": { "kind": "direct" }
+          "commissioner": {
+            "rules": [
+              { "kind": "direct" },
+              {
+                "tuplesetRelation": "system",
+                "kind": "tupleToUserset",
+                "computedRelation": "app_admin"
+              }
+            ],
+            "kind": "union"
+          }
         }
       },
       "plow": {
@@ -20918,6 +22098,7 @@
         {
           "toTable": "site_assets",
           "toCol": "name",
+          "onDelete": null,
           "label": "embeds_media_asset",
           "fromTable": "site_pages",
           "fromCol": "og_image",
@@ -21418,6 +22599,7 @@
         {
           "toTable": "ref_boards",
           "toCol": "id",
+          "onDelete": null,
           "label": "on_board",
           "fromTable": "ref_nodes",
           "fromCol": "board_id",
@@ -21427,6 +22609,7 @@
         {
           "toTable": "ref_boards",
           "toCol": "id",
+          "onDelete": null,
           "label": "on_board",
           "fromTable": "ref_edges",
           "fromCol": "board_id",
@@ -21436,6 +22619,7 @@
         {
           "toTable": "ref_nodes",
           "toCol": "id",
+          "onDelete": null,
           "label": "from",
           "fromTable": "ref_edges",
           "fromCol": "from_node",
@@ -21445,6 +22629,7 @@
         {
           "toTable": "ref_nodes",
           "toCol": "id",
+          "onDelete": null,
           "label": "to",
           "fromTable": "ref_edges",
           "fromCol": "to_node",
@@ -21755,6 +22940,7 @@
         {
           "toTable": "letter_issues",
           "toCol": "id",
+          "onDelete": null,
           "label": "published_in",
           "fromTable": "letter_submissions",
           "fromCol": "issue_id",
@@ -22711,6 +23897,7 @@
         {
           "toTable": "entities",
           "toCol": "entity_id",
+          "onDelete": null,
           "label": "subject",
           "fromTable": "entity_relations",
           "fromCol": "entity_id",
@@ -22720,6 +23907,7 @@
         {
           "toTable": "entities",
           "toCol": "entity_id",
+          "onDelete": null,
           "label": "related",
           "fromTable": "entity_relations",
           "fromCol": "related_entity_id",
@@ -22729,15 +23917,17 @@
         {
           "toTable": "entities",
           "toCol": "entity_id",
+          "onDelete": null,
           "label": "posts",
           "fromTable": "jobs",
           "fromCol": "entity_id",
-          "enforcedFk": true,
+          "enforcedFk": false,
           "cardinality": "oneToMany"
         },
         {
           "toTable": "entities",
           "toCol": "entity_id",
+          "onDelete": null,
           "label": "organizes",
           "fromTable": "events",
           "fromCol": "organizer_entity_id",
@@ -22747,6 +23937,7 @@
         {
           "toTable": "entities",
           "toCol": "entity_id",
+          "onDelete": null,
           "label": "publishes",
           "fromTable": "news_items",
           "fromCol": "entity_id",
@@ -22756,6 +23947,7 @@
         {
           "toTable": "entities",
           "toCol": "entity_id",
+          "onDelete": null,
           "label": "tagged",
           "fromTable": "entity_tags",
           "fromCol": "entity_id",
@@ -22765,6 +23957,7 @@
         {
           "toTable": "tags",
           "toCol": "tag_slug",
+          "onDelete": null,
           "label": "in",
           "fromTable": "entity_tags",
           "fromCol": "tag_slug",
@@ -22774,6 +23967,7 @@
         {
           "toTable": "jobs",
           "toCol": "job_id",
+          "onDelete": null,
           "label": "tagged",
           "fromTable": "job_tags",
           "fromCol": "job_id",
@@ -22783,6 +23977,7 @@
         {
           "toTable": "tags",
           "toCol": "tag_slug",
+          "onDelete": null,
           "label": "in",
           "fromTable": "job_tags",
           "fromCol": "tag_slug",
@@ -22792,6 +23987,7 @@
         {
           "toTable": "events",
           "toCol": "event_id",
+          "onDelete": null,
           "label": "tagged",
           "fromTable": "event_tags",
           "fromCol": "event_id",
@@ -22801,6 +23997,7 @@
         {
           "toTable": "tags",
           "toCol": "tag_slug",
+          "onDelete": null,
           "label": "in",
           "fromTable": "event_tags",
           "fromCol": "tag_slug",
@@ -22810,6 +24007,7 @@
         {
           "toTable": "news_items",
           "toCol": "news_id",
+          "onDelete": null,
           "label": "tagged",
           "fromTable": "news_tags",
           "fromCol": "news_id",
@@ -22819,6 +24017,7 @@
         {
           "toTable": "tags",
           "toCol": "tag_slug",
+          "onDelete": null,
           "label": "in",
           "fromTable": "news_tags",
           "fromCol": "tag_slug",
@@ -22828,6 +24027,7 @@
         {
           "toTable": "entities",
           "toCol": "entity_id",
+          "onDelete": null,
           "label": "scraped_by",
           "fromTable": "import_sources",
           "fromCol": "entity_id",
@@ -22837,6 +24037,7 @@
         {
           "toTable": "import_sources",
           "toCol": "source_id",
+          "onDelete": null,
           "label": "tracks",
           "fromTable": "imported_records",
           "fromCol": "source_id",
@@ -22846,6 +24047,7 @@
         {
           "toTable": "entities",
           "toCol": "entity_id",
+          "onDelete": null,
           "label": "scoped_to",
           "fromTable": "audit_log",
           "fromCol": "scope_entity_id",
@@ -22855,6 +24057,7 @@
         {
           "toTable": "orbit_tuples",
           "toCol": "object_id",
+          "onDelete": null,
           "label": "scoped_by_rebac_tuples",
           "fromTable": "orbit_audit_log",
           "fromCol": "scope_id",
@@ -23825,6 +25028,7 @@
         {
           "toTable": "source_policies",
           "toCol": "service",
+          "onDelete": null,
           "label": "governed_by_policy",
           "fromTable": "telemetry_events",
           "fromCol": "service",
@@ -23834,6 +25038,7 @@
         {
           "toTable": "analytics_hourly",
           "toCol": "site_id",
+          "onDelete": null,
           "label": "rolls_up_hourly",
           "fromTable": "telemetry_events",
           "fromCol": "site_id",
@@ -23843,6 +25048,7 @@
         {
           "toTable": "analytics_daily_visitors",
           "toCol": "visitor_hash",
+          "onDelete": null,
           "label": "dedupes_daily_visitor",
           "fromTable": "telemetry_events",
           "fromCol": "visitor_hash",
@@ -23852,6 +25058,7 @@
         {
           "toTable": "analytics_daily_totals",
           "toCol": "site_id",
+          "onDelete": null,
           "label": "increments_daily_uniques",
           "fromTable": "analytics_daily_visitors",
           "fromCol": "site_id",
@@ -23861,6 +25068,7 @@
         {
           "toTable": "error_issues",
           "toCol": "fingerprint",
+          "onDelete": null,
           "label": "annotates_issue",
           "fromTable": "error_issue_notes",
           "fromCol": "fingerprint",
@@ -24349,6 +25557,7 @@
         {
           "toTable": "orbit_tuples",
           "toCol": "object_id",
+          "onDelete": null,
           "label": "scoped_by_rebac_tuples",
           "fromTable": "orbit_audit_log",
           "fromCol": "scope_id",
@@ -24579,6 +25788,7 @@
         {
           "toTable": "plow_vehicles",
           "toCol": "vehicle_id",
+          "onDelete": null,
           "label": "reported",
           "fromTable": "plow_positions",
           "fromCol": "vehicle_id",
@@ -24840,6 +26050,7 @@
         {
           "toTable": "cameras",
           "toCol": "camera_id",
+          "onDelete": null,
           "label": "captured",
           "fromTable": "camera_frames",
           "fromCol": "camera_id",
@@ -24849,6 +26060,7 @@
         {
           "toTable": "cameras",
           "toCol": "camera_id",
+          "onDelete": null,
           "label": "coverage",
           "fromTable": "camera_daily_coverage",
           "fromCol": "camera_id",
@@ -25366,6 +26578,7 @@
         {
           "toTable": "street_segments",
           "toCol": "segment_id",
+          "onDelete": null,
           "label": "plowed",
           "fromTable": "street_passes",
           "fromCol": "segment_id",
@@ -25375,6 +26588,7 @@
         {
           "toTable": "snow_removal_notices",
           "toCol": "notice_id",
+          "onDelete": null,
           "label": "lists",
           "fromTable": "snow_removal_streets",
           "fromCol": "notice_id",
@@ -25677,6 +26891,7 @@
         {
           "toTable": "power_areas",
           "toCol": "area_key",
+          "onDelete": null,
           "label": "was out",
           "fromTable": "power_area_outages",
           "fromCol": "area_key",
@@ -26575,6 +27790,7 @@
         {
           "toTable": "tide_stations",
           "toCol": "station_code",
+          "onDelete": null,
           "label": "observed_at_station",
           "fromTable": "tide_obs",
           "fromCol": "station_code",
@@ -26584,6 +27800,7 @@
         {
           "toTable": "buoys",
           "toCol": "buoy_id",
+          "onDelete": null,
           "label": "observed_at_buoy",
           "fromTable": "buoy_obs",
           "fromCol": "buoy_id",
@@ -28513,6 +29730,7 @@
         {
           "toTable": "fourm_media",
           "toCol": "id",
+          "onDelete": null,
           "label": "avatar",
           "fromTable": "fourm_users",
           "fromCol": "avatar_media_id",
@@ -28522,6 +29740,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "invited_by",
           "fromTable": "fourm_users",
           "fromCol": "invited_by_user_id",
@@ -28531,6 +29750,7 @@
         {
           "toTable": "fourm_invites",
           "toCol": "id",
+          "onDelete": null,
           "label": "invite",
           "fromTable": "fourm_users",
           "fromCol": "invite_id",
@@ -28540,6 +29760,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "created_by",
           "fromTable": "fourm_invites",
           "fromCol": "created_by_user_id",
@@ -28549,6 +29770,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "used_by",
           "fromTable": "fourm_invites",
           "fromCol": "used_by_user_id",
@@ -28558,6 +29780,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "owner",
           "fromTable": "fourm_media",
           "fromCol": "user_id",
@@ -28567,6 +29790,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "owner",
           "fromTable": "fourm_pages",
           "fromCol": "user_id",
@@ -28576,6 +29800,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "card_of",
           "fromTable": "fourm_profile_cards",
           "fromCol": "user_id",
@@ -28585,6 +29810,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "counter_of",
           "fromTable": "fourm_visitor_counters",
           "fromCol": "user_id",
@@ -28594,6 +29820,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "target",
           "fromTable": "fourm_guestbook_entries",
           "fromCol": "user_id",
@@ -28603,6 +29830,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "author",
           "fromTable": "fourm_guestbook_entries",
           "fromCol": "author_id",
@@ -28612,6 +29840,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "owner",
           "fromTable": "fourm_playlist_items",
           "fromCol": "user_id",
@@ -28621,6 +29850,7 @@
         {
           "toTable": "fourm_media",
           "toCol": "id",
+          "onDelete": null,
           "label": "track",
           "fromTable": "fourm_playlist_items",
           "fromCol": "media_id",
@@ -28630,6 +29860,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "author",
           "fromTable": "fourm_forum_threads",
           "fromCol": "author_id",
@@ -28639,6 +29870,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "last_replier",
           "fromTable": "fourm_forum_threads",
           "fromCol": "last_reply_by_id",
@@ -28648,6 +29880,7 @@
         {
           "toTable": "fourm_forum_threads",
           "toCol": "id",
+          "onDelete": null,
           "label": "in_thread",
           "fromTable": "fourm_forum_posts",
           "fromCol": "thread_id",
@@ -28657,6 +29890,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "author",
           "fromTable": "fourm_forum_posts",
           "fromCol": "author_id",
@@ -28666,6 +29900,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "watcher",
           "fromTable": "fourm_thread_watchers",
           "fromCol": "user_id",
@@ -28675,6 +29910,7 @@
         {
           "toTable": "fourm_forum_threads",
           "toCol": "id",
+          "onDelete": null,
           "label": "watches",
           "fromTable": "fourm_thread_watchers",
           "fromCol": "thread_id",
@@ -28684,6 +29920,7 @@
         {
           "toTable": "fourm_users",
           "toCol": "id",
+          "onDelete": null,
           "label": "author",
           "fromTable": "fourm_chat_messages",
           "fromCol": "author_id",
@@ -28693,6 +29930,7 @@
         {
           "toTable": "orbit_tuples",
           "toCol": "object_id",
+          "onDelete": null,
           "label": "scoped_by_rebac_tuples",
           "fromTable": "orbit_audit_log",
           "fromCol": "scope_id",
@@ -29288,6 +30526,7 @@
         {
           "toTable": "lists",
           "toCol": "list_id",
+          "onDelete": null,
           "label": "subscribes_to_list",
           "fromTable": "list_subscriptions",
           "fromCol": "list_id",
@@ -29297,6 +30536,7 @@
         {
           "toTable": "list_subscribers",
           "toCol": "subscriber_id",
+          "onDelete": null,
           "label": "held_by_subscriber",
           "fromTable": "list_subscriptions",
           "fromCol": "subscriber_id",
@@ -29306,6 +30546,7 @@
         {
           "toTable": "lists",
           "toCol": "list_id",
+          "onDelete": null,
           "label": "sent_to_list",
           "fromTable": "list_campaigns",
           "fromCol": "list_id",
@@ -29315,6 +30556,7 @@
         {
           "toTable": "lists",
           "toCol": "list_id",
+          "onDelete": null,
           "label": "audits_list",
           "fromTable": "list_audit_log",
           "fromCol": "list_id",
@@ -29324,6 +30566,7 @@
         {
           "toTable": "orbit_tuples",
           "toCol": "object_id",
+          "onDelete": null,
           "label": "scoped_by_rebac_tuples",
           "fromTable": "orbit_audit_log",
           "fromCol": "scope_id",
@@ -29869,6 +31112,7 @@
         {
           "toTable": "artbin_folders",
           "toCol": "id",
+          "onDelete": null,
           "label": "parent",
           "fromTable": "artbin_folders",
           "fromCol": "parent_id",
@@ -29878,6 +31122,7 @@
         {
           "toTable": "artbin_folders",
           "toCol": "id",
+          "onDelete": null,
           "label": "folder",
           "fromTable": "artbin_files",
           "fromCol": "folder_id",
@@ -29887,6 +31132,7 @@
         {
           "toTable": "artbin_files",
           "toCol": "id",
+          "onDelete": null,
           "label": "file",
           "fromTable": "artbin_file_tags",
           "fromCol": "file_id",
@@ -29896,6 +31142,7 @@
         {
           "toTable": "artbin_tags",
           "toCol": "id",
+          "onDelete": null,
           "label": "tag",
           "fromTable": "artbin_file_tags",
           "fromCol": "tag_id",
@@ -30363,19 +31610,223 @@
               "defaultVal": null
             }
           ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "orbitTuples",
+          "pk": [
+            "object_type",
+            "object_id",
+            "relation",
+            "subject_type",
+            "subject_id",
+            "subject_relation"
+          ],
+          "name": "orbit_tuples",
+          "indexes": [
+            {
+              "name": "idx_orbit_tuples_object",
+              "columns": ["object_type", "object_id", "relation"]
+            },
+            {
+              "name": "idx_orbit_tuples_subject",
+              "columns": ["subject_type", "subject_id", "relation"]
+            }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "object_type",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "object_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "relation",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "subject_type",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "subject_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "subject_relation",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "created_by",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            }
+          ]
+        },
+        {
+          "uniqueCols": [],
+          "tsIdent": "orbitAuditLog",
+          "pk": ["audit_id"],
+          "name": "orbit_audit_log",
+          "indexes": [
+            {
+              "name": "idx_orbit_audit_scope",
+              "columns": ["scope_type", "scope_id", "created_at"]
+            },
+            { "name": "idx_orbit_audit_created", "columns": ["created_at"] }
+          ],
+          "columns": [
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "audit_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "actor_did",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "action",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "entity_kind",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "entity_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "scope_type",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "scope_id",
+              "defaultVal": "\"\""
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "reason",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "before_json",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "after_json",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "created_at",
+              "defaultVal": null
+            }
+          ]
         }
       ],
       "stubFn": "getSluggersDirectoryOrbStub",
       "sqliteScope": "singleton DO SQLite",
       "schedule": "none",
-      "relations": [],
+      "relations": [
+        {
+          "toTable": "sluggers_leagues",
+          "toCol": "slug",
+          "onDelete": "cascade",
+          "label": "member_of",
+          "fromTable": "sluggers_memberships",
+          "fromCol": "league_slug",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_leagues",
+          "toCol": "slug",
+          "onDelete": "cascade",
+          "label": "invites_to",
+          "fromTable": "sluggers_invites",
+          "fromCol": "league_slug",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "orbit_tuples",
+          "toCol": "object_id",
+          "onDelete": null,
+          "label": "scoped_by_rebac_tuples",
+          "fromTable": "orbit_audit_log",
+          "fromCol": "scope_id",
+          "enforcedFk": false,
+          "cardinality": "manyToMany"
+        }
+      ],
       "pluginId": null,
       "nodeId": "do:SluggersDirectoryOrbObject",
       "label": "SluggersDirectoryOrb (League Registry, Memberships & Invites)",
       "jobs": [],
       "instancing": { "name": "directory", "kind": "singleton" },
       "doc": "Registry of Sluggers leagues, per-user league memberships, and league-scoped invite codes.",
-      "cliCommand": null,
+      "cliCommand": "sluggers-dir",
       "cliAliases": [],
       "className": "SluggersDirectoryOrbObject",
       "callable": true,
@@ -30498,7 +31949,7 @@
               "defaultVal": null
             },
             {
-              "tsType": null,
+              "tsType": "SluggersSeasonState",
               "sqlType": "text",
               "notNull": true,
               "name": "state",
@@ -30631,6 +32082,13 @@
             },
             {
               "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "season_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
               "sqlType": "text",
               "notNull": true,
               "name": "name",
@@ -30669,6 +32127,13 @@
               "sqlType": "integer",
               "notNull": false,
               "name": "conference_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "final_rank",
               "defaultVal": null
             },
             {
@@ -30910,6 +32375,13 @@
             },
             {
               "tsType": null,
+              "sqlType": "integer",
+              "notNull": true,
+              "name": "season_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
               "sqlType": "text",
               "notNull": true,
               "name": "name",
@@ -31066,6 +32538,13 @@
             {
               "tsType": null,
               "sqlType": "integer",
+              "notNull": true,
+              "name": "season_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
               "notNull": false,
               "name": "match_day_id",
               "defaultVal": null
@@ -31075,6 +32554,20 @@
               "sqlType": "integer",
               "notNull": false,
               "name": "order_in_day",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "stage",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
+              "name": "label",
               "defaultVal": null
             },
             {
@@ -31099,7 +32592,7 @@
               "defaultVal": null
             },
             {
-              "tsType": null,
+              "tsType": "SluggersMatchState",
               "sqlType": "text",
               "notNull": true,
               "name": "state",
@@ -31316,53 +32809,16 @@
         },
         {
           "uniqueCols": [],
-          "tsIdent": "sluggersEvents",
-          "pk": ["id"],
-          "name": "sluggers_events",
+          "tsIdent": "sluggersSeasonPlayerStats",
+          "pk": ["season_id", "player_id"],
+          "name": "sluggers_season_player_stats",
           "indexes": [],
           "columns": [
-            {
-              "tsType": null,
-              "sqlType": "integer",
-              "notNull": true,
-              "name": "id",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "event_type",
-              "defaultVal": null
-            },
             {
               "tsType": null,
               "sqlType": "integer",
               "notNull": true,
               "name": "season_id",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "created_at",
-              "defaultVal": null
-            }
-          ]
-        },
-        {
-          "uniqueCols": [],
-          "tsIdent": "sluggersEventDraft",
-          "pk": ["event_id"],
-          "name": "sluggers_event_draft",
-          "indexes": [],
-          "columns": [
-            {
-              "tsType": null,
-              "sqlType": "integer",
-              "notNull": true,
-              "name": "event_id",
               "defaultVal": null
             },
             {
@@ -31375,112 +32831,218 @@
             {
               "tsType": null,
               "sqlType": "integer",
-              "notNull": true,
+              "notNull": false,
               "name": "team_id",
               "defaultVal": null
             },
             {
               "tsType": null,
               "sqlType": "integer",
-              "notNull": true,
-              "name": "pick_number",
-              "defaultVal": null
-            }
-          ]
-        },
-        {
-          "uniqueCols": [],
-          "tsIdent": "sluggersEventSeasonStateChange",
-          "pk": ["event_id"],
-          "name": "sluggers_event_season_state_change",
-          "indexes": [],
-          "columns": [
-            {
-              "tsType": null,
-              "sqlType": "integer",
-              "notNull": true,
-              "name": "event_id",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
               "notNull": false,
-              "name": "from_state",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "to_state",
-              "defaultVal": null
-            }
-          ]
-        },
-        {
-          "uniqueCols": [],
-          "tsIdent": "sluggersEventMatchStateChange",
-          "pk": ["event_id"],
-          "name": "sluggers_event_match_state_change",
-          "indexes": [],
-          "columns": [
-            {
-              "tsType": null,
-              "sqlType": "integer",
-              "notNull": true,
-              "name": "event_id",
+              "name": "games_played",
               "defaultVal": null
             },
             {
               "tsType": null,
               "sqlType": "integer",
-              "notNull": true,
-              "name": "match_id",
-              "defaultVal": null
-            },
-            {
-              "tsType": null,
-              "sqlType": "text",
               "notNull": false,
-              "name": "from_state",
+              "name": "plate_appearances",
               "defaultVal": null
             },
             {
               "tsType": null,
-              "sqlType": "text",
-              "notNull": true,
-              "name": "to_state",
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "runs",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "hits",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "home_runs",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "outs",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "rbi",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "steals",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "innings_pitched_whole",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "innings_pitched_partial",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "games_pitched",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "strikeouts",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "walks",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "earned_runs",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "putouts",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "assists",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "double_plays",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "triple_plays",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "buddy_jump_outs",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "errors",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "hit_by_obstacles",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "mvps",
               "defaultVal": null
             }
           ]
         },
         {
           "uniqueCols": [],
-          "tsIdent": "sluggersEventTrade",
-          "pk": ["event_id"],
-          "name": "sluggers_event_trade",
-          "indexes": [],
+          "tsIdent": "sluggersEvents",
+          "pk": ["id"],
+          "name": "sluggers_events",
+          "indexes": [
+            {
+              "name": "idx_sluggers_events_season",
+              "columns": ["season_id", "id"]
+            }
+          ],
           "columns": [
             {
               "tsType": null,
               "sqlType": "integer",
               "notNull": true,
-              "name": "event_id",
+              "name": "id",
               "defaultVal": null
             },
             {
               "tsType": null,
               "sqlType": "integer",
               "notNull": true,
-              "name": "trade_id",
+              "name": "season_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": "SluggersEventType",
+              "sqlType": "text",
+              "notNull": true,
+              "name": "event_type",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "actor_user_id",
               "defaultVal": null
             },
             {
               "tsType": null,
               "sqlType": "text",
               "notNull": true,
-              "name": "action",
+              "name": "payload_json",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": true,
+              "name": "created_at",
               "defaultVal": null
             }
           ]
@@ -31503,18 +33065,32 @@
               "tsType": null,
               "sqlType": "integer",
               "notNull": true,
-              "name": "from_user_id",
+              "name": "season_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "week",
               "defaultVal": null
             },
             {
               "tsType": null,
               "sqlType": "integer",
               "notNull": true,
-              "name": "to_user_id",
+              "name": "from_user_id",
               "defaultVal": null
             },
             {
               "tsType": null,
+              "sqlType": "integer",
+              "notNull": false,
+              "name": "to_user_id",
+              "defaultVal": null
+            },
+            {
+              "tsType": "SluggersTradeState",
               "sqlType": "text",
               "notNull": true,
               "name": "status",
@@ -31523,14 +33099,21 @@
             {
               "tsType": null,
               "sqlType": "text",
-              "notNull": true,
+              "notNull": false,
+              "name": "note",
+              "defaultVal": null
+            },
+            {
+              "tsType": null,
+              "sqlType": "text",
+              "notNull": false,
               "name": "created_at",
               "defaultVal": null
             },
             {
               "tsType": null,
               "sqlType": "text",
-              "notNull": true,
+              "notNull": false,
               "name": "updated_at",
               "defaultVal": null
             }
@@ -31560,14 +33143,14 @@
             {
               "tsType": null,
               "sqlType": "integer",
-              "notNull": true,
+              "notNull": false,
               "name": "from_team_id",
               "defaultVal": null
             },
             {
               "tsType": null,
               "sqlType": "integer",
-              "notNull": true,
+              "notNull": false,
               "name": "to_team_id",
               "defaultVal": null
             }
@@ -31752,8 +33335,369 @@
       "schedule": "none",
       "relations": [
         {
+          "toTable": "sluggers_users",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "drafting",
+          "fromTable": "sluggers_seasons",
+          "fromCol": "current_drafting_user_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_users",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "participates",
+          "fromTable": "sluggers_users_seasons",
+          "fromCol": "user_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "in_season",
+          "fromTable": "sluggers_users_seasons",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "in_season",
+          "fromTable": "sluggers_conferences",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "in_season",
+          "fromTable": "sluggers_teams",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_users",
+          "toCol": "id",
+          "onDelete": null,
+          "label": "managed_by",
+          "fromTable": "sluggers_teams",
+          "fromCol": "user_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_players",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "captained_by",
+          "fromTable": "sluggers_teams",
+          "fromCol": "captain_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_conferences",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "in_conference",
+          "fromTable": "sluggers_teams",
+          "fromCol": "conference_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "in_season",
+          "fromTable": "sluggers_players",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_teams",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "rostered_on",
+          "fromTable": "sluggers_players",
+          "fromCol": "team_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_stats",
+          "toCol": "character",
+          "onDelete": null,
+          "label": "uses_stats",
+          "fromTable": "sluggers_players",
+          "fromCol": "stats_character",
+          "enforcedFk": false,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_players",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "starts",
+          "fromTable": "sluggers_team_lineup",
+          "fromCol": "player_id",
+          "enforcedFk": true,
+          "cardinality": "oneToOne"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "in_season",
+          "fromTable": "sluggers_match_days",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "in_season",
+          "fromTable": "sluggers_matches",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_match_days",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "scheduled_on",
+          "fromTable": "sluggers_matches",
+          "fromCol": "match_day_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_teams",
+          "toCol": "id",
+          "onDelete": null,
+          "label": "home_team",
+          "fromTable": "sluggers_matches",
+          "fromCol": "team_a_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_teams",
+          "toCol": "id",
+          "onDelete": null,
+          "label": "away_team",
+          "fromTable": "sluggers_matches",
+          "fromCol": "team_b_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_match_locations",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "played_at",
+          "fromTable": "sluggers_matches",
+          "fromCol": "location_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_matches",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "lineup_for",
+          "fromTable": "sluggers_match_batting_orders",
+          "fromCol": "match_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_teams",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "for_team",
+          "fromTable": "sluggers_match_batting_orders",
+          "fromCol": "team_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_players",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "bats",
+          "fromTable": "sluggers_match_batting_orders",
+          "fromCol": "player_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_matches",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "box_for",
+          "fromTable": "sluggers_match_player_stats",
+          "fromCol": "match_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_players",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "recorded_for",
+          "fromTable": "sluggers_match_player_stats",
+          "fromCol": "player_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_teams",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "for_team",
+          "fromTable": "sluggers_match_player_stats",
+          "fromCol": "team_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "rollup_for",
+          "fromTable": "sluggers_season_player_stats",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_players",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "totals_for",
+          "fromTable": "sluggers_season_player_stats",
+          "fromCol": "player_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_teams",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "for_team",
+          "fromTable": "sluggers_season_player_stats",
+          "fromCol": "team_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "in_season",
+          "fromTable": "sluggers_events",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_users",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "triggered_by",
+          "fromTable": "sluggers_events",
+          "fromCol": "actor_user_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_seasons",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "in_season",
+          "fromTable": "sluggers_trades",
+          "fromCol": "season_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_users",
+          "toCol": "id",
+          "onDelete": null,
+          "label": "proposed_by",
+          "fromTable": "sluggers_trades",
+          "fromCol": "from_user_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_users",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "proposed_to",
+          "fromTable": "sluggers_trades",
+          "fromCol": "to_user_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_trades",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "part_of",
+          "fromTable": "sluggers_trade_players",
+          "fromCol": "trade_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_players",
+          "toCol": "id",
+          "onDelete": "cascade",
+          "label": "moves",
+          "fromTable": "sluggers_trade_players",
+          "fromCol": "player_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_teams",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "from_team",
+          "fromTable": "sluggers_trade_players",
+          "fromCol": "from_team_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
+          "toTable": "sluggers_teams",
+          "toCol": "id",
+          "onDelete": "set null",
+          "label": "to_team",
+          "fromTable": "sluggers_trade_players",
+          "fromCol": "to_team_id",
+          "enforcedFk": true,
+          "cardinality": "oneToMany"
+        },
+        {
           "toTable": "orbit_tuples",
           "toCol": "object_id",
+          "onDelete": null,
           "label": "scoped_by_rebac_tuples",
           "fromTable": "orbit_audit_log",
           "fromCol": "scope_id",
@@ -31771,7 +33715,7 @@
         "kind": "keyed"
       },
       "doc": "Multi-tenant per-league Mario Super Sluggers archive, custom Mii/character stat catalog, frozen match lineups & box scores, chemistry, trades, and draft history.",
-      "cliCommand": null,
+      "cliCommand": "sluggers",
       "cliAliases": [],
       "className": "SluggersOrbObject",
       "callable": true,
@@ -32765,14 +34709,29 @@
           "event": "start_draft"
         },
         {
+          "toState": "pre-season",
+          "fromState": "drafting",
+          "event": "pause_to_preseason"
+        },
+        {
           "toState": "playing",
           "fromState": "drafting",
-          "event": "start_season"
+          "event": "start_playing"
+        },
+        {
+          "toState": "playing",
+          "fromState": "pre-season",
+          "event": "start_playing"
         },
         {
           "toState": "finished",
           "fromState": "playing",
           "event": "finish_season"
+        },
+        {
+          "toState": "playing",
+          "fromState": "finished",
+          "event": "reopen_playing"
         }
       ],
       "states": ["pre-season", "drafting", "playing", "finished"],
@@ -32780,26 +34739,37 @@
       "name": "Sluggers Season Lifecycle",
       "initialState": "pre-season",
       "governsTable": "sluggers_seasons",
-      "events": ["start_draft", "start_season", "finish_season"]
+      "events": [
+        "start_draft",
+        "pause_to_preseason",
+        "start_playing",
+        "finish_season",
+        "reopen_playing"
+      ]
     },
     {
       "tsPrefix": "SluggersMatch",
       "transitions": [
         { "toState": "live", "fromState": "upcoming", "event": "start_match" },
         {
-          "toState": "finished",
-          "fromState": "upcoming",
-          "event": "finish_match"
+          "toState": "upcoming",
+          "fromState": "live",
+          "event": "revert_upcoming"
         },
         { "toState": "finished", "fromState": "live", "event": "finish_match" },
-        { "toState": "live", "fromState": "finished", "event": "reopen_match" }
+        { "toState": "live", "fromState": "finished", "event": "reopen_live" }
       ],
       "states": ["upcoming", "live", "finished"],
       "ownerOrb": "do:SluggersOrbObject",
       "name": "Sluggers Match Lifecycle",
       "initialState": "upcoming",
       "governsTable": "sluggers_matches",
-      "events": ["start_match", "finish_match", "reopen_match"]
+      "events": [
+        "start_match",
+        "revert_upcoming",
+        "finish_match",
+        "reopen_live"
+      ]
     },
     {
       "tsPrefix": "SluggersTrade",
@@ -33763,6 +35733,156 @@
         ],
         "name": "lists_per_list_delegation_and_isolation",
         "model": "lists"
+      },
+      {
+        "tuples": [
+          {
+            "subjectType": "did",
+            "subjectId": "did:plc:jack",
+            "relation": "operator",
+            "objectType": "system",
+            "objectId": "sluggers"
+          },
+          {
+            "subjectType": "did",
+            "subjectId": "did:plc:michael",
+            "relation": "app_admin",
+            "objectType": "system",
+            "objectId": "sluggers"
+          },
+          {
+            "subjectType": "system",
+            "subjectId": "sluggers",
+            "relation": "system",
+            "objectType": "league",
+            "objectId": "lil-slug-crew"
+          },
+          {
+            "subjectType": "did",
+            "subjectId": "did:plc:commish",
+            "relation": "commissioner",
+            "objectType": "league",
+            "objectId": "lil-slug-crew"
+          },
+          {
+            "subjectType": "did",
+            "subjectId": "did:plc:alice",
+            "relation": "manager",
+            "objectType": "league",
+            "objectId": "lil-slug-crew"
+          },
+          {
+            "subjectType": "did",
+            "subjectId": "did:plc:bob",
+            "relation": "manager",
+            "objectType": "league",
+            "objectId": "lil-slug-crew"
+          },
+          {
+            "subjectType": "league",
+            "subjectId": "lil-slug-crew",
+            "relation": "league",
+            "objectType": "team",
+            "objectId": "1"
+          },
+          {
+            "subjectType": "league",
+            "subjectId": "lil-slug-crew",
+            "relation": "league",
+            "objectType": "team",
+            "objectId": "2"
+          },
+          {
+            "subjectType": "did",
+            "subjectId": "did:plc:alice",
+            "relation": "manager",
+            "objectType": "team",
+            "objectId": "1"
+          },
+          {
+            "subjectType": "did",
+            "subjectId": "did:plc:bob",
+            "relation": "manager",
+            "objectType": "team",
+            "objectId": "2"
+          }
+        ],
+        "queries": [
+          {
+            "subjectType": "did",
+            "subjectId": "did:plc:jack",
+            "relation": "commissioner",
+            "objectType": "league",
+            "objectId": "lil-slug-crew",
+            "label": "operator holds app_admin and league commissioner",
+            "expected": true
+          },
+          {
+            "subjectType": "did",
+            "subjectId": "did:plc:michael",
+            "relation": "edit_lineup",
+            "objectType": "team",
+            "objectId": "1",
+            "label": "delegated app_admin holds league commissioner and team edit_lineup",
+            "expected": true
+          },
+          {
+            "subjectType": "did",
+            "subjectId": "did:plc:michael",
+            "relation": "operator",
+            "objectType": "system",
+            "objectId": "sluggers",
+            "label": "adversarial: delegated app_admin CANNOT escalate to operator",
+            "expected": false
+          },
+          {
+            "subjectType": "did",
+            "subjectId": "did:plc:commish",
+            "relation": "edit_lineup",
+            "objectType": "team",
+            "objectId": "2",
+            "label": "league commissioner edits any team lineup in league",
+            "expected": true
+          },
+          {
+            "subjectType": "did",
+            "subjectId": "did:plc:commish",
+            "relation": "app_admin",
+            "objectType": "system",
+            "objectId": "sluggers",
+            "label": "adversarial: league commissioner CANNOT escalate to app_admin",
+            "expected": false
+          },
+          {
+            "subjectType": "did",
+            "subjectId": "did:plc:alice",
+            "relation": "edit_lineup",
+            "objectType": "team",
+            "objectId": "1",
+            "label": "team 1 manager edits team 1 lineup",
+            "expected": true
+          },
+          {
+            "subjectType": "did",
+            "subjectId": "did:plc:alice",
+            "relation": "edit_lineup",
+            "objectType": "team",
+            "objectId": "2",
+            "label": "adversarial: team 1 manager CANNOT edit team 2 lineup",
+            "expected": false
+          },
+          {
+            "subjectType": "did",
+            "subjectId": "did:plc:mallory",
+            "relation": "viewer",
+            "objectType": "league",
+            "objectId": "lil-slug-crew",
+            "label": "adversarial: outsider CANNOT view private league",
+            "expected": false
+          }
+        ],
+        "name": "sluggers_app_admin_commissioner_and_team_isolation",
+        "model": "sluggers"
       }
     ],
     "parentMints": [
@@ -34191,43 +36311,82 @@
             "expected": "drafting",
             "event": "start_draft"
           },
-          { "state": "pre-season", "expected": null, "event": "start_season" },
+          {
+            "state": "pre-season",
+            "expected": null,
+            "event": "pause_to_preseason"
+          },
+          {
+            "state": "pre-season",
+            "expected": "playing",
+            "event": "start_playing"
+          },
           { "state": "pre-season", "expected": null, "event": "finish_season" },
+          {
+            "state": "pre-season",
+            "expected": null,
+            "event": "reopen_playing"
+          },
           { "state": "drafting", "expected": null, "event": "start_draft" },
           {
             "state": "drafting",
+            "expected": "pre-season",
+            "event": "pause_to_preseason"
+          },
+          {
+            "state": "drafting",
             "expected": "playing",
-            "event": "start_season"
+            "event": "start_playing"
           },
           { "state": "drafting", "expected": null, "event": "finish_season" },
+          { "state": "drafting", "expected": null, "event": "reopen_playing" },
           { "state": "playing", "expected": null, "event": "start_draft" },
-          { "state": "playing", "expected": null, "event": "start_season" },
+          {
+            "state": "playing",
+            "expected": null,
+            "event": "pause_to_preseason"
+          },
+          { "state": "playing", "expected": null, "event": "start_playing" },
           {
             "state": "playing",
             "expected": "finished",
             "event": "finish_season"
           },
+          { "state": "playing", "expected": null, "event": "reopen_playing" },
           { "state": "finished", "expected": null, "event": "start_draft" },
-          { "state": "finished", "expected": null, "event": "start_season" },
-          { "state": "finished", "expected": null, "event": "finish_season" }
+          {
+            "state": "finished",
+            "expected": null,
+            "event": "pause_to_preseason"
+          },
+          { "state": "finished", "expected": null, "event": "start_playing" },
+          { "state": "finished", "expected": null, "event": "finish_season" },
+          {
+            "state": "finished",
+            "expected": "playing",
+            "event": "reopen_playing"
+          }
         ],
         "machine": "SluggersSeason"
       },
       {
         "vectors": [
           { "state": "upcoming", "expected": "live", "event": "start_match" },
-          {
-            "state": "upcoming",
-            "expected": "finished",
-            "event": "finish_match"
-          },
-          { "state": "upcoming", "expected": null, "event": "reopen_match" },
+          { "state": "upcoming", "expected": null, "event": "revert_upcoming" },
+          { "state": "upcoming", "expected": null, "event": "finish_match" },
+          { "state": "upcoming", "expected": null, "event": "reopen_live" },
           { "state": "live", "expected": null, "event": "start_match" },
+          {
+            "state": "live",
+            "expected": "upcoming",
+            "event": "revert_upcoming"
+          },
           { "state": "live", "expected": "finished", "event": "finish_match" },
-          { "state": "live", "expected": null, "event": "reopen_match" },
+          { "state": "live", "expected": null, "event": "reopen_live" },
           { "state": "finished", "expected": null, "event": "start_match" },
+          { "state": "finished", "expected": null, "event": "revert_upcoming" },
           { "state": "finished", "expected": null, "event": "finish_match" },
-          { "state": "finished", "expected": "live", "event": "reopen_match" }
+          { "state": "finished", "expected": "live", "event": "reopen_live" }
         ],
         "machine": "SluggersMatch"
       },

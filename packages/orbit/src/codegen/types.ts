@@ -22,6 +22,13 @@ export interface IrTableSpec {
   readonly indexes: readonly IrIndexSpec[];
 }
 
+export type ForeignKeyAction =
+  | "cascade"
+  | "set null"
+  | "restrict"
+  | "no action"
+  | "set default";
+
 export interface IrTableRelSpec {
   readonly fromTable: string;
   readonly fromCol: string;
@@ -30,6 +37,7 @@ export interface IrTableRelSpec {
   readonly label: string;
   readonly cardinality: "oneToMany" | "oneToOne" | "manyToMany";
   readonly enforcedFk: boolean;
+  readonly onDelete?: ForeignKeyAction | null;
 }
 
 export interface IrDomainSchema {

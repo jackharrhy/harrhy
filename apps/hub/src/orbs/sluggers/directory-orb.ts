@@ -116,6 +116,42 @@ export class SluggersDirectoryOrbObject extends DurableObject<HubEnv> {
     (await this.getStore()).updateLeagueStats(slug, counts);
   }
 
+  async syncLeagueSeasonSummary(
+    slug: string,
+    summary: {
+      latestSeasonNumber?: number | null;
+      latestSeasonState?: string | null;
+      latestSeasonStartedAt?: string | null;
+      latestSeasonEndedAt?: string | null;
+      teamsCount?: number;
+      matchesCount?: number;
+    },
+  ): Promise<void> {
+    (await this.getStore()).syncLeagueSeasonSummary(slug, summary);
+  }
+
+  async isAppAdmin(did: string | null): Promise<boolean> {
+    return (await this.getStore()).isAppAdmin(did);
+  }
+
+  async listSluggersAppAdmins(): Promise<string[]> {
+    return (await this.getStore()).listSluggersAppAdmins();
+  }
+
+  async grantSluggersAppAdmin(
+    targetDid: string,
+    actorDid: string | null,
+  ): Promise<{ granted: true; did: string }> {
+    return (await this.getStore()).grantSluggersAppAdmin(targetDid, actorDid);
+  }
+
+  async revokeSluggersAppAdmin(
+    targetDid: string,
+    actorDid: string | null,
+  ): Promise<{ revoked: true; did: string }> {
+    return (await this.getStore()).revokeSluggersAppAdmin(targetDid, actorDid);
+  }
+
   async createInvite(
     input: {
       leagueSlug: string;

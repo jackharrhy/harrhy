@@ -483,6 +483,9 @@ function resolveScopeId(
     if (typeof raw === "string" && raw.length > 0) {
       return raw;
     }
+    if (typeof raw === "number" && Number.isSafeInteger(raw)) {
+      return String(raw);
+    }
   }
   return "";
 }
@@ -693,7 +696,11 @@ function buildUpsertMethod<
             : op.scopeCol && scopePropKey
               ? (() => {
                   const raw = existing[scopePropKey] ?? existing[op.scopeCol];
-                  return typeof raw === "string" ? raw : "";
+                  if (typeof raw === "string") return raw;
+                  if (typeof raw === "number" && Number.isSafeInteger(raw)) {
+                    return String(raw);
+                  }
+                  return "";
                 })()
               : ""
           : null;
@@ -1001,7 +1008,11 @@ function buildDeleteMethod<
             : op.scopeCol && scopePropKey
               ? (() => {
                   const raw = existing[scopePropKey] ?? existing[op.scopeCol];
-                  return typeof raw === "string" ? raw : "";
+                  if (typeof raw === "string") return raw;
+                  if (typeof raw === "number" && Number.isSafeInteger(raw)) {
+                    return String(raw);
+                  }
+                  return "";
                 })()
               : "";
         authorizedExisting = authorizeExistingRow({

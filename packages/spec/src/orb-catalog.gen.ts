@@ -6154,7 +6154,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "sluggers_directory",
     pluginId: null,
     callable: true,
-    cliCommand: null,
+    cliCommand: "sluggers-dir",
     cliAliases: [],
     doc: "Registry of Sluggers leagues, per-user league memberships, and league-scoped invite codes.",
     schedule: "none",
@@ -6314,6 +6314,111 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
           },
         ],
       },
+      {
+        name: "orbit_tuples",
+        columns: [
+          {
+            name: "object_type",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "object_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "relation",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_type",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_relation",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "created_by",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "orbit_audit_log",
+        columns: [
+          {
+            name: "audit_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "actor_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "action",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "entity_kind",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "entity_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "scope_type",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "scope_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "reason",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "before_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "after_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
     ],
     jobs: [],
   },
@@ -6332,7 +6437,7 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     telemetryId: "sluggers",
     pluginId: null,
     callable: true,
-    cliCommand: null,
+    cliCommand: "sluggers",
     cliAliases: [],
     doc: "Multi-tenant per-league Mario Super Sluggers archive, custom Mii/character stat catalog, frozen match lineups & box scores, chemistry, trades, and draft history.",
     schedule: "none",
@@ -6501,6 +6606,11 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
             pk: true,
           },
           {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+          {
             name: "name",
             type: "text",
             pk: false,
@@ -6527,6 +6637,11 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
           },
           {
             name: "conference_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "final_rank",
             type: "integer",
             pk: false,
           },
@@ -6696,6 +6811,11 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
             pk: true,
           },
           {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+          {
             name: "name",
             type: "text",
             pk: false,
@@ -6801,6 +6921,11 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
             pk: true,
           },
           {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+          {
             name: "match_day_id",
             type: "integer",
             pk: false,
@@ -6808,6 +6933,16 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
           {
             name: "order_in_day",
             type: "integer",
+            pk: false,
+          },
+          {
+            name: "stage",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "label",
+            type: "text",
             pk: false,
           },
           {
@@ -6978,6 +7113,136 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
         ],
       },
       {
+        name: "sluggers_season_player_stats",
+        columns: [
+          {
+            name: "season_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "player_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "team_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "games_played",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "plate_appearances",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "runs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "hits",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "home_runs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "outs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "rbi",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "steals",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "innings_pitched_whole",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "innings_pitched_partial",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "games_pitched",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "strikeouts",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "walks",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "earned_runs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "putouts",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "assists",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "double_plays",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "triple_plays",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "buddy_jump_outs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "errors",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "hit_by_obstacles",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "mvps",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
         name: "sluggers_events",
         columns: [
           {
@@ -6986,107 +7251,27 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
             pk: true,
           },
           {
-            name: "event_type",
-            type: "text",
-            pk: false,
-          },
-          {
             name: "season_id",
             type: "integer",
             pk: false,
           },
           {
+            name: "event_type",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "actor_user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "payload_json",
+            type: "text",
+            pk: false,
+          },
+          {
             name: "created_at",
-            type: "text",
-            pk: false,
-          },
-        ],
-      },
-      {
-        name: "sluggers_event_draft",
-        columns: [
-          {
-            name: "event_id",
-            type: "integer",
-            pk: true,
-          },
-          {
-            name: "player_id",
-            type: "integer",
-            pk: false,
-          },
-          {
-            name: "team_id",
-            type: "integer",
-            pk: false,
-          },
-          {
-            name: "pick_number",
-            type: "integer",
-            pk: false,
-          },
-        ],
-      },
-      {
-        name: "sluggers_event_season_state_change",
-        columns: [
-          {
-            name: "event_id",
-            type: "integer",
-            pk: true,
-          },
-          {
-            name: "from_state",
-            type: "text",
-            pk: false,
-          },
-          {
-            name: "to_state",
-            type: "text",
-            pk: false,
-          },
-        ],
-      },
-      {
-        name: "sluggers_event_match_state_change",
-        columns: [
-          {
-            name: "event_id",
-            type: "integer",
-            pk: true,
-          },
-          {
-            name: "match_id",
-            type: "integer",
-            pk: false,
-          },
-          {
-            name: "from_state",
-            type: "text",
-            pk: false,
-          },
-          {
-            name: "to_state",
-            type: "text",
-            pk: false,
-          },
-        ],
-      },
-      {
-        name: "sluggers_event_trade",
-        columns: [
-          {
-            name: "event_id",
-            type: "integer",
-            pk: true,
-          },
-          {
-            name: "trade_id",
-            type: "integer",
-            pk: false,
-          },
-          {
-            name: "action",
             type: "text",
             pk: false,
           },
@@ -7101,6 +7286,16 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
             pk: true,
           },
           {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "week",
+            type: "integer",
+            pk: false,
+          },
+          {
             name: "from_user_id",
             type: "integer",
             pk: false,
@@ -7112,6 +7307,11 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
           },
           {
             name: "status",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "note",
             type: "text",
             pk: false,
           },

@@ -18,7 +18,7 @@ import {
   createCameraStore,
   type CameraBucket,
 } from "../src/orbs/cameras/store.ts";
-import { cameraFrames } from "../src/orbs/camera-schema.gen.ts";
+import { cameraFrames, cameras } from "../src/orbs/camera-schema.gen.ts";
 
 const NOW = Date.UTC(2026, 11, 22, 12, 0, 0);
 // Foxtrap camera on Route 1.
@@ -361,6 +361,19 @@ test("pruning thins month-old frames to one per 30 minutes and resumes from its 
     { at: hour + 45 * 60_000 }, // mid-slot: pruned
     { at: NOW - 10 * 86_400_000 }, // under 30 days old: kept
   ];
+  store.runtime.db
+    .insert(cameras)
+    .values({
+      camera_id: "nl511:7",
+      provider: "nl511",
+      camera_name: "Test Cam 7",
+      lat: 47.56,
+      lng: -52.71,
+      image_url: "https://example.test/7.jpg",
+      camera_state: "live",
+      updated_at: NOW,
+    })
+    .run();
   for (const f of frames) {
     const key = `plow/cameras/nl511_7/${f.at}.jpg`;
     bucket.objects.set(key, new Uint8Array([1]));

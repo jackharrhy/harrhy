@@ -77,6 +77,9 @@ export const SLUGGERS_REBAC_MODEL: RebacModel = {
     manager: {
       kind: "direct",
     },
+    league: {
+      kind: "direct",
+    },
     edit_lineup: {
       rules: [
         {
@@ -87,6 +90,35 @@ export const SLUGGERS_REBAC_MODEL: RebacModel = {
           tuplesetRelation: "league",
           kind: "tupleToUserset",
           computedRelation: "commissioner",
+        },
+      ],
+      kind: "union",
+    },
+  },
+  system: {
+    operator: {
+      kind: "direct",
+    },
+    create_league: {
+      rules: [
+        {
+          kind: "direct",
+        },
+        {
+          relation: "app_admin",
+          kind: "computed",
+        },
+      ],
+      kind: "union",
+    },
+    app_admin: {
+      rules: [
+        {
+          kind: "direct",
+        },
+        {
+          relation: "operator",
+          kind: "computed",
         },
       ],
       kind: "union",
@@ -105,6 +137,9 @@ export const SLUGGERS_REBAC_MODEL: RebacModel = {
       ],
       kind: "union",
     },
+    system: {
+      kind: "direct",
+    },
     manager: {
       rules: [
         {
@@ -118,7 +153,17 @@ export const SLUGGERS_REBAC_MODEL: RebacModel = {
       kind: "union",
     },
     commissioner: {
-      kind: "direct",
+      rules: [
+        {
+          kind: "direct",
+        },
+        {
+          tuplesetRelation: "system",
+          kind: "tupleToUserset",
+          computedRelation: "app_admin",
+        },
+      ],
+      kind: "union",
     },
   },
 };

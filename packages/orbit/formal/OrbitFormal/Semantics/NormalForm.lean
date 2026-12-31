@@ -83,7 +83,10 @@ def tableRelValid (tables : List TableSpec) (r : TableRelSpec) : Bool :=
     match src.columns.find? (·.name == r.fromCol), dst.columns.find? (·.name == r.toCol) with
     | some srcCol, some dstCol =>
       srcCol.sqlType == dstCol.sqlType &&
-      (!r.enforcedFk || isSuperkey dst [r.toCol])
+      (!r.enforcedFk || isSuperkey dst [r.toCol]) &&
+      match r.onDelete with
+      | none => true
+      | some action => action ∈ ["cascade", "set null", "restrict", "no action", "set default"]
     | _, _ => false
   | _, _ => false
 

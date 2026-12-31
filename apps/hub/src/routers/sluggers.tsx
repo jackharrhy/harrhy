@@ -2,10 +2,12 @@ import {
   buildClearSessionCookies,
   handleAuthBounceCallback,
 } from "@harrhy/atproto";
+import type { OrbInvokePrincipal } from "@harrhy/orbit";
 import { createRouter } from "remix/router";
 import { get, post, route } from "remix/routes";
 import { renderToStream } from "remix/component/server";
 import type { RemixNode } from "remix/component";
+import type { SluggersManageTab } from "../views/sluggers/manage-panels.tsx";
 import {
   RESERVED_LEAGUE_SLUGS,
   type InvitePreview,
@@ -16,7 +18,10 @@ import {
   type SluggersRole,
   type SluggersVisibility,
 } from "../orbs/sluggers/directory-store.ts";
-import type { SluggersLeagueArchive } from "../orbs/sluggers/store.ts";
+import {
+  sliceArchiveForSeason,
+  type SluggersLeagueArchive,
+} from "../orbs/sluggers/store.ts";
 import {
   SluggersDraftPage,
   SluggersEventsPage,
@@ -96,6 +101,27 @@ interface SluggersDirectoryClient {
     membership: SluggersMembershipRow;
     league: SluggersLeagueRow;
   }>;
+  readonly isAppAdmin?: (did: string | null) => Promise<boolean>;
+  readonly listSluggersAppAdmins?: () => Promise<readonly string[]>;
+  readonly grantSluggersAppAdmin?: (
+    targetDid: string,
+    actorDid: string | null,
+  ) => Promise<{ granted: true; did: string }>;
+  readonly revokeSluggersAppAdmin?: (
+    targetDid: string,
+    actorDid: string | null,
+  ) => Promise<{ revoked: true; did: string }>;
+  readonly syncLeagueSeasonSummary?: (
+    slug: string,
+    summary: {
+      latestSeasonNumber?: number | null;
+      latestSeasonState?: string | null;
+      latestSeasonStartedAt?: string | null;
+      latestSeasonEndedAt?: string | null;
+      teamsCount?: number;
+      matchesCount?: number;
+    },
+  ) => Promise<void>;
 }
 
 export interface SluggersRouterDeps {
@@ -106,6 +132,12 @@ export interface SluggersRouterDeps {
   readonly buildLoginHref?: (request: Request, nextPath: string) => string;
   readonly getSessionSecret?: () => string;
   readonly readArchive: (leagueSlug: string) => Promise<SluggersLeagueArchive>;
+  readonly invokeLeagueOp?: (
+    leagueSlug: string,
+    op: string,
+    params: unknown,
+    principal: OrbInvokePrincipal | null,
+  ) => Promise<unknown>;
   readonly updateLeagueMeta?: (
     leagueSlug: string,
     input: {
@@ -144,23 +176,48 @@ const routes = route({
   imageFile: get("/images/*path"),
   operatorManage: get("/manage"),
   operatorCreateLeague: post("/manage/leagues"),
+  operatorAppAdmins: post("/manage/app-admins"),
   inviteView: get("/invite/:code"),
   inviteClaim: post("/invite/:code"),
-  leagueRoot: get("/:league"),
-  leagueRootSlash: get("/:league/"),
-  leagueTeams: get("/:league/teams"),
-  leagueTeam: get("/:league/teams/:id"),
-  leaguePlayers: get("/:league/players"),
-  leaguePlayer: get("/:league/players/:id"),
-  leagueMatches: get("/:league/matches"),
-  leagueMatch: get("/:league/matches/:id"),
-  leagueDraft: get("/:league/draft"),
-  leagueTrades: get("/:league/trades"),
-  leagueEvents: get("/:league/events"),
   leagueManage: get("/:league/manage"),
   leagueUpdateSettings: post("/:league/manage/settings"),
   leagueCreateInvite: post("/:league/manage/invites"),
+  leagueManageAction: post("/:league/manage/action"),
+  seasonManage: get("/:league/:season/manage"),
+  seasonManageAction: post("/:league/:season/manage/action"),
+  seasonTeamProfilePost: post("/:league/:season/teams/:id/profile"),
+  seasonTeamLineupPost: post("/:league/:season/teams/:id/lineup"),
+  seasonDraftPickPost: post("/:league/:season/draft/pick"),
+  seasonDraftUndoPost: post("/:league/:season/draft/undo"),
+  seasonTradeProposePost: post("/:league/:season/trades/propose"),
+  seasonTradeRespondPost: post("/:league/:season/trades/:id/respond"),
+  leagueTeamsRedirect: get("/:league/teams"),
+  leaguePlayersRedirect: get("/:league/players"),
+  leagueMatchesRedirect: get("/:league/matches"),
+  leagueDraftRedirect: get("/:league/draft"),
+  leagueTradesRedirect: get("/:league/trades"),
+  leagueEventsRedirect: get("/:league/events"),
+  leagueRoot: get("/:league"),
+  leagueRootSlash: get("/:league/"),
+  seasonRoot: get("/:league/:season"),
+  seasonRootSlash: get("/:league/:season/"),
+  seasonTeams: get("/:league/:season/teams"),
+  seasonTeam: get("/:league/:season/teams/:id"),
+  seasonPlayers: get("/:league/:season/players"),
+  seasonPlayer: get("/:league/:season/players/:id"),
+  seasonMatches: get("/:league/:season/matches"),
+  seasonMatch: get("/:league/:season/matches/:id"),
+  seasonDraft: get("/:league/:season/draft"),
+  seasonTrades: get("/:league/:season/trades"),
+  seasonEvents: get("/:league/:season/events"),
 });
+
+function parseSeasonSegment(raw: string): number | null {
+  const m = raw.trim().match(/^s(\d+)$/i);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
 
 function renderPage(node: RemixNode, status = 200): Response {
   const stream = renderToStream(node);
@@ -276,24 +333,38 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
 
   router.map(routes.operatorManage, async ({ request }) => {
     const viewer = await deps.getViewer(request);
-    if (!viewer?.isOperator) {
-      return new Response("Operator access required", { status: 403 });
+    const canAdmin =
+      Boolean(viewer?.isOperator) ||
+      Boolean(viewer && (await deps.directory.isAppAdmin?.(viewer.did)));
+    if (!viewer || !canAdmin) {
+      return new Response("Operator or app-admin access required", {
+        status: 403,
+      });
     }
     const url = new URL(request.url);
-    const leagues = await deps.directory.listAllLeagues();
+    const [leagues, appAdmins] = await Promise.all([
+      deps.directory.listAllLeagues(),
+      deps.directory.listSluggersAppAdmins?.() ?? Promise.resolve([]),
+    ]);
     return renderPage(
       <SluggersOperatorManagePage
         leagues={leagues}
         viewer={viewer}
         createdSlug={url.searchParams.get("created")}
+        appAdmins={appAdmins}
       />,
     );
   });
 
   router.map(routes.operatorCreateLeague, async ({ request }) => {
     const viewer = await deps.getViewer(request);
-    if (!viewer?.isOperator) {
-      return new Response("Operator access required", { status: 403 });
+    const canAdmin =
+      Boolean(viewer?.isOperator) ||
+      Boolean(viewer && (await deps.directory.isAppAdmin?.(viewer.did)));
+    if (!viewer || !canAdmin) {
+      return new Response("Operator or app-admin access required", {
+        status: 403,
+      });
     }
     const fd = await request.formData();
     const slug = String(fd.get("slug") ?? "").trim();
@@ -306,7 +377,40 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
       { slug, name, description, visibility },
       viewer.did,
     );
+    await deps.updateLeagueMeta?.(created.slug, {
+      slug: created.slug,
+      name: created.name,
+      visibility: created.visibility,
+      emoji: created.emoji,
+      theme: created.theme,
+    });
     return redirect(`/manage?created=${encodeURIComponent(created.slug)}`);
+  });
+
+  router.map(routes.operatorAppAdmins, async ({ request }) => {
+    const viewer = await deps.getViewer(request);
+    if (!viewer?.isOperator) {
+      return new Response("Operator access required", { status: 403 });
+    }
+    const fd = await request.formData();
+    const action = String(fd.get("action") ?? "");
+    const targetDid = String(fd.get("did") ?? "").trim();
+    if (action === "grant" && targetDid) {
+      await deps.directory.grantSluggersAppAdmin?.(targetDid, viewer.did);
+    } else if (action === "revoke" && targetDid) {
+      await deps.directory.revokeSluggersAppAdmin?.(targetDid, viewer.did);
+    }
+    const admins = (await deps.directory.listSluggersAppAdmins?.()) ?? [];
+    const leagues = await deps.directory.listAllLeagues();
+    for (const lg of leagues) {
+      await deps.invokeLeagueOp?.(
+        lg.slug,
+        "syncAppAdmins",
+        { dids: [...admins] },
+        { did: viewer.did, handle: viewer.handle ?? undefined },
+      );
+    }
+    return redirect("/manage");
   });
 
   router.map(routes.inviteView, async ({ request, params }) => {
@@ -351,13 +455,20 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
   async function resolveLeagueAccess(
     request: Request,
     rawSlug: string,
+    requestedSeasonId: number | null = null,
   ): Promise<
     | {
         ok: true;
         slug: string;
+        leagueBasePath: string;
         basePath: string;
+        fullArchive: SluggersLeagueArchive;
         archive: SluggersLeagueArchive;
+        allSeasons: readonly number[];
+        activeSeasonId: number | null;
         role: SluggersRole | null;
+        viewer: SluggersViewerSession | null;
+        actorUserId: number | null;
       }
     | { ok: false; response: Response }
   > {
@@ -405,11 +516,55 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
         ),
       };
     }
-    const [archive, role] = await Promise.all([
+    const [fullArchive, role] = await Promise.all([
       deps.readArchive(slug),
       deps.directory.getRole(slug, viewer?.did ?? null),
     ]);
-    return { ok: true, slug, basePath: `/${slug}`, archive, role };
+    const sliced = sliceArchiveForSeason(fullArchive, requestedSeasonId);
+    const leagueBasePath = `/${slug}`;
+    const basePath =
+      sliced.activeSeasonId !== null
+        ? `${leagueBasePath}/s${sliced.activeSeasonId}`
+        : leagueBasePath;
+    const actorUserId = viewer
+      ? (fullArchive.users.find((u) => u.did === viewer.did)?.id ?? null)
+      : null;
+    return {
+      ok: true,
+      slug,
+      leagueBasePath,
+      basePath,
+      fullArchive,
+      archive: sliced.view,
+      allSeasons: sliced.allSeasons,
+      activeSeasonId: sliced.activeSeasonId,
+      role,
+      viewer,
+      actorUserId,
+    };
+  }
+
+  async function resolveSeasonAccess(
+    request: Request,
+    rawSlug: string,
+    rawSeason: string,
+  ) {
+    const seasonId = parseSeasonSegment(rawSeason);
+    if (seasonId === null) {
+      return {
+        ok: false as const,
+        response: new Response("Not found", { status: 404 }),
+      };
+    }
+    const res = await resolveLeagueAccess(request, rawSlug, seasonId);
+    if (!res.ok) return res;
+    if (res.allSeasons.length > 0 && !res.allSeasons.includes(seasonId)) {
+      return {
+        ok: false as const,
+        response: new Response("Season not found", { status: 404 }),
+      };
+    }
+    return res;
   }
 
   const handleLeagueRoot = async ({
@@ -421,10 +576,16 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
   }) => {
     const res = await resolveLeagueAccess(request, params.league);
     if (!res.ok) return res.response;
+    if (res.activeSeasonId !== null) {
+      return redirect(`${res.leagueBasePath}/s${res.activeSeasonId}`);
+    }
     return renderPage(
       <SluggersOverviewPage
         archive={res.archive}
         basePath={res.basePath}
+        leagueBasePath={res.leagueBasePath}
+        allSeasons={res.allSeasons}
+        activeSeasonId={res.activeSeasonId}
         showManage={res.role === "commissioner"}
       />,
     );
@@ -433,119 +594,296 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
   router.map(routes.leagueRoot, handleLeagueRoot);
   router.map(routes.leagueRootSlash, handleLeagueRoot);
 
-  router.map(routes.leagueTeams, async ({ request, params }) => {
-    const res = await resolveLeagueAccess(request, params.league);
+  function redirectToLatestSeasonTab(tab: string) {
+    return async ({
+      request,
+      params,
+    }: {
+      request: Request;
+      params: { league: string };
+    }) => {
+      const res = await resolveLeagueAccess(request, params.league);
+      if (!res.ok) return res.response;
+      if (res.activeSeasonId !== null) {
+        return redirect(`${res.leagueBasePath}/s${res.activeSeasonId}/${tab}`);
+      }
+      return redirect(res.leagueBasePath);
+    };
+  }
+
+  router.map(routes.leagueTeamsRedirect, redirectToLatestSeasonTab("teams"));
+  router.map(
+    routes.leaguePlayersRedirect,
+    redirectToLatestSeasonTab("players"),
+  );
+  router.map(
+    routes.leagueMatchesRedirect,
+    redirectToLatestSeasonTab("matches"),
+  );
+  router.map(routes.leagueDraftRedirect, redirectToLatestSeasonTab("draft"));
+  router.map(routes.leagueTradesRedirect, redirectToLatestSeasonTab("trades"));
+  router.map(routes.leagueEventsRedirect, redirectToLatestSeasonTab("events"));
+
+  const handleSeasonRoot = async ({
+    request,
+    params,
+  }: {
+    request: Request;
+    params: { league: string; season: string };
+  }) => {
+    const res = await resolveSeasonAccess(
+      request,
+      params.league,
+      params.season,
+    );
+    if (!res.ok) return res.response;
+    return renderPage(
+      <SluggersOverviewPage
+        archive={res.archive}
+        basePath={res.basePath}
+        leagueBasePath={res.leagueBasePath}
+        allSeasons={res.allSeasons}
+        activeSeasonId={res.activeSeasonId}
+        showManage={res.role === "commissioner"}
+      />,
+    );
+  };
+
+  router.map(routes.seasonRoot, handleSeasonRoot);
+  router.map(routes.seasonRootSlash, handleSeasonRoot);
+
+  router.map(routes.seasonTeams, async ({ request, params }) => {
+    const res = await resolveSeasonAccess(
+      request,
+      params.league,
+      params.season,
+    );
     if (!res.ok) return res.response;
     return renderPage(
       <SluggersTeamsPage
         archive={res.archive}
         basePath={res.basePath}
+        leagueBasePath={res.leagueBasePath}
+        allSeasons={res.allSeasons}
+        activeSeasonId={res.activeSeasonId}
         showManage={res.role === "commissioner"}
       />,
     );
   });
 
-  router.map(routes.leagueTeam, async ({ request, params }) => {
-    const res = await resolveLeagueAccess(request, params.league);
+  router.map(routes.seasonTeam, async ({ request, params }) => {
+    const res = await resolveSeasonAccess(
+      request,
+      params.league,
+      params.season,
+    );
     if (!res.ok) return res.response;
+    const url = new URL(request.url);
+    const teamId = Number(params.id);
+    const team = res.archive.teams.find((t) => t.id === teamId);
+    const canEdit =
+      Boolean(res.viewer) &&
+      (res.role === "commissioner" ||
+        (res.actorUserId !== null && team?.user_id === res.actorUserId));
     return renderPage(
       <SluggersTeamDetailPage
         archive={res.archive}
-        teamId={Number(params.id)}
+        teamId={teamId}
         basePath={res.basePath}
+        leagueBasePath={res.leagueBasePath}
+        allSeasons={res.allSeasons}
+        activeSeasonId={res.activeSeasonId}
         showManage={res.role === "commissioner"}
+        canEdit={canEdit}
+        notice={url.searchParams.get("notice")}
+        error={url.searchParams.get("error")}
       />,
     );
   });
 
-  router.map(routes.leaguePlayers, async ({ request, params }) => {
-    const res = await resolveLeagueAccess(request, params.league);
+  router.map(routes.seasonPlayers, async ({ request, params }) => {
+    const res = await resolveSeasonAccess(
+      request,
+      params.league,
+      params.season,
+    );
     if (!res.ok) return res.response;
     return renderPage(
       <SluggersPlayersPage
         archive={res.archive}
         basePath={res.basePath}
+        leagueBasePath={res.leagueBasePath}
+        allSeasons={res.allSeasons}
+        activeSeasonId={res.activeSeasonId}
         showManage={res.role === "commissioner"}
       />,
     );
   });
 
-  router.map(routes.leaguePlayer, async ({ request, params }) => {
-    const res = await resolveLeagueAccess(request, params.league);
+  router.map(routes.seasonPlayer, async ({ request, params }) => {
+    const res = await resolveSeasonAccess(
+      request,
+      params.league,
+      params.season,
+    );
     if (!res.ok) return res.response;
     return renderPage(
       <SluggersPlayerDetailPage
         archive={res.archive}
         playerId={Number(params.id)}
         basePath={res.basePath}
+        leagueBasePath={res.leagueBasePath}
+        allSeasons={res.allSeasons}
+        activeSeasonId={res.activeSeasonId}
         showManage={res.role === "commissioner"}
       />,
     );
   });
 
-  router.map(routes.leagueMatches, async ({ request, params }) => {
-    const res = await resolveLeagueAccess(request, params.league);
+  router.map(routes.seasonMatches, async ({ request, params }) => {
+    const res = await resolveSeasonAccess(
+      request,
+      params.league,
+      params.season,
+    );
     if (!res.ok) return res.response;
     return renderPage(
       <SluggersMatchesPage
         archive={res.archive}
         basePath={res.basePath}
+        leagueBasePath={res.leagueBasePath}
+        allSeasons={res.allSeasons}
+        activeSeasonId={res.activeSeasonId}
         showManage={res.role === "commissioner"}
       />,
     );
   });
 
-  router.map(routes.leagueMatch, async ({ request, params }) => {
-    const res = await resolveLeagueAccess(request, params.league);
+  router.map(routes.seasonMatch, async ({ request, params }) => {
+    const res = await resolveSeasonAccess(
+      request,
+      params.league,
+      params.season,
+    );
     if (!res.ok) return res.response;
     return renderPage(
       <SluggersMatchDetailPage
         archive={res.archive}
         matchId={Number(params.id)}
         basePath={res.basePath}
+        leagueBasePath={res.leagueBasePath}
+        allSeasons={res.allSeasons}
+        activeSeasonId={res.activeSeasonId}
         showManage={res.role === "commissioner"}
       />,
     );
   });
 
-  router.map(routes.leagueDraft, async ({ request, params }) => {
-    const res = await resolveLeagueAccess(request, params.league);
+  router.map(routes.seasonDraft, async ({ request, params }) => {
+    const res = await resolveSeasonAccess(
+      request,
+      params.league,
+      params.season,
+    );
     if (!res.ok) return res.response;
+    const url = new URL(request.url);
     return renderPage(
       <SluggersDraftPage
         archive={res.archive}
         basePath={res.basePath}
+        leagueBasePath={res.leagueBasePath}
+        allSeasons={res.allSeasons}
+        activeSeasonId={res.activeSeasonId}
         showManage={res.role === "commissioner"}
+        actorUserId={res.actorUserId}
+        isCommissioner={res.role === "commissioner"}
+        notice={url.searchParams.get("notice")}
+        error={url.searchParams.get("error")}
       />,
     );
   });
 
-  router.map(routes.leagueTrades, async ({ request, params }) => {
-    const res = await resolveLeagueAccess(request, params.league);
+  router.map(routes.seasonTrades, async ({ request, params }) => {
+    const res = await resolveSeasonAccess(
+      request,
+      params.league,
+      params.season,
+    );
     if (!res.ok) return res.response;
+    const url = new URL(request.url);
     return renderPage(
       <SluggersTradesPage
         archive={res.archive}
         basePath={res.basePath}
+        leagueBasePath={res.leagueBasePath}
+        allSeasons={res.allSeasons}
+        activeSeasonId={res.activeSeasonId}
         showManage={res.role === "commissioner"}
+        actorUserId={res.actorUserId}
+        isCommissioner={res.role === "commissioner"}
+        notice={url.searchParams.get("notice")}
+        error={url.searchParams.get("error")}
       />,
     );
   });
 
-  router.map(routes.leagueEvents, async ({ request, params }) => {
-    const res = await resolveLeagueAccess(request, params.league);
+  router.map(routes.seasonEvents, async ({ request, params }) => {
+    const res = await resolveSeasonAccess(
+      request,
+      params.league,
+      params.season,
+    );
     if (!res.ok) return res.response;
     return renderPage(
       <SluggersEventsPage
         archive={res.archive}
         basePath={res.basePath}
+        leagueBasePath={res.leagueBasePath}
+        allSeasons={res.allSeasons}
+        activeSeasonId={res.activeSeasonId}
         showManage={res.role === "commissioner"}
       />,
     );
   });
 
-  router.map(routes.leagueManage, async ({ request, params }) => {
-    const res = await resolveLeagueAccess(request, params.league);
+  async function syncDirectoryAfterMutation(slug: string) {
+    if (!deps.directory.syncLeagueSeasonSummary) return;
+    const full = await deps.readArchive(slug);
+    const latest = full.seasons
+      .toSorted((a, b) => b.id - a.id)[0] ?? null;
+    await deps.directory.syncLeagueSeasonSummary(slug, {
+      latestSeasonNumber: latest?.id ?? null,
+      latestSeasonState: latest?.state ?? null,
+      latestSeasonStartedAt: latest?.started_at ?? null,
+      latestSeasonEndedAt: latest?.ended_at ?? null,
+      teamsCount: full.teams.length,
+      matchesCount: full.matches.length,
+    });
+  }
+
+  function parseManageTab(raw: string | null): SluggersManageTab {
+    switch (raw) {
+      case "season":
+      case "teams":
+      case "matches":
+      case "characters":
+      case "league":
+        return raw;
+      default:
+        return "season";
+    }
+  }
+
+  async function renderManageView(
+    request: Request,
+    leagueSlug: string,
+    requestedSeasonId: number | null,
+  ) {
+    const res = await resolveLeagueAccess(
+      request,
+      leagueSlug,
+      requestedSeasonId,
+    );
     if (!res.ok) return res.response;
     if (res.role !== "commissioner") {
       return new Response("Commissioner access required", { status: 403 });
@@ -562,14 +900,330 @@ export function createSluggersRouter(deps: SluggersRouterDeps) {
         league={league}
         archive={res.archive}
         basePath={res.basePath}
+        leagueBasePath={res.leagueBasePath}
+        allSeasons={res.allSeasons}
+        activeSeasonId={res.activeSeasonId}
         origin={url.origin}
         members={members}
         invites={invites}
         viewerRole={res.role}
         createdInviteCode={url.searchParams.get("created")}
         savedNotice={url.searchParams.get("saved") === "1"}
+        activeTab={parseManageTab(url.searchParams.get("tab"))}
+        notice={url.searchParams.get("notice")}
+        error={url.searchParams.get("error")}
       />,
     );
+  }
+
+  router.map(routes.leagueManage, ({ request, params }) =>
+    renderManageView(request, params.league, null),
+  );
+
+  router.map(routes.seasonManage, ({ request, params }) =>
+    renderManageView(request, params.league, parseSeasonSegment(params.season)),
+  );
+
+  const handleManageAction = async ({
+    request,
+    params,
+  }: {
+    request: Request;
+    params: { league: string; season?: string };
+  }) => {
+    const viewer = await deps.getViewer(request);
+    if (!viewer) return new Response("Authentication required", { status: 401 });
+    const slug = params.league.toLowerCase();
+    const fd = await request.formData();
+    const op = String(fd.get("op") ?? "");
+    const num = (k: string) => {
+      const v = String(fd.get(k) ?? "").trim();
+      return v ? Number(v) : undefined;
+    };
+    const str = (k: string) => {
+      const v = String(fd.get(k) ?? "").trim();
+      return v || undefined;
+    };
+    const principal: OrbInvokePrincipal = {
+      did: viewer.did,
+      handle: viewer.handle ?? undefined,
+    };
+    let tab: SluggersManageTab = "season";
+    let payload: Record<string, unknown> = {};
+    switch (op) {
+      case "createSeason":
+        tab = "season";
+        payload = {
+          draft_timer_duration: num("draft_timer_duration") ?? 120,
+          clone_from_season_id: num("clone_from_season_id"),
+        };
+        break;
+      case "transitionSeasonState":
+        tab = "season";
+        payload = {
+          season_id: num("season_id"),
+          event: str("event"),
+          confirm_reset_draft: fd.get("confirm_reset_draft") === "1",
+        };
+        break;
+      case "upsertConference":
+        tab = "season";
+        payload = {
+          season_id: num("season_id"),
+          name: str("name"),
+          color: str("color") ?? null,
+        };
+        break;
+      case "upsertLeagueUser":
+        tab = "teams";
+        payload = {
+          name: str("name"),
+          role: str("role") ?? "manager",
+          did: str("did") ?? null,
+        };
+        break;
+      case "upsertTeam":
+        tab = "teams";
+        payload = {
+          season_id: num("season_id"),
+          name: str("name"),
+          abbreviation: str("abbreviation"),
+          user_id: num("user_id"),
+          color: str("color") ?? null,
+        };
+        break;
+      case "upsertPlayer":
+        tab = "teams";
+        payload = {
+          season_id: num("season_id"),
+          name: str("name"),
+          team_id: num("team_id") ?? null,
+          stats_character: str("stats_character") ?? null,
+        };
+        break;
+      case "upsertMatch":
+        tab = "matches";
+        payload = {
+          season_id: num("season_id"),
+          team_a_id: num("team_a_id"),
+          team_b_id: num("team_b_id"),
+          video_url: str("video_url") ?? null,
+        };
+        break;
+      case "transitionMatchState":
+        tab = "matches";
+        payload = {
+          match_id: num("match_id"),
+          event: str("event"),
+          team_a_score: num("team_a_score"),
+          team_b_score: num("team_b_score"),
+        };
+        break;
+      case "setCharacterChemistry":
+        tab = "characters";
+        payload = {
+          character1: str("character1"),
+          character2: str("character2"),
+          relationship: str("relationship"),
+        };
+        break;
+      default:
+        return redirect(
+          `/${slug}/manage?tab=${tab}&error=${encodeURIComponent(`Unknown action: ${op}`)}`,
+        );
+    }
+    try {
+      await deps.invokeLeagueOp?.(slug, op, payload, principal);
+      await syncDirectoryAfterMutation(slug);
+      return redirect(
+        `/${slug}/manage?tab=${tab}&notice=${encodeURIComponent(`Saved (${op}).`)}`,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Operation failed";
+      return redirect(
+        `/${slug}/manage?tab=${tab}&error=${encodeURIComponent(msg)}`,
+      );
+    }
+  };
+
+  router.map(routes.leagueManageAction, handleManageAction);
+  router.map(routes.seasonManageAction, handleManageAction);
+
+  router.map(routes.seasonTeamProfilePost, async ({ request, params }) => {
+    const viewer = await deps.getViewer(request);
+    if (!viewer) return new Response("Authentication required", { status: 401 });
+    const slug = params.league.toLowerCase();
+    const teamId = Number(params.id);
+    const fd = await request.formData();
+    const back = `/${slug}/${params.season}/teams/${teamId}`;
+    try {
+      const capRaw = String(fd.get("captain_id") ?? "").trim();
+      await deps.invokeLeagueOp?.(
+        slug,
+        "updateTeamProfile",
+        {
+          team_id: teamId,
+          name: String(fd.get("name") ?? "").trim(),
+          abbreviation: String(fd.get("abbreviation") ?? "").trim(),
+          color: String(fd.get("color") ?? "").trim() || null,
+          captain_id: capRaw ? Number(capRaw) : null,
+          looking_for: String(fd.get("looking_for") ?? "").trim() || null,
+          willing_to_trade:
+            String(fd.get("willing_to_trade") ?? "").trim() || null,
+        },
+        { did: viewer.did, handle: viewer.handle ?? undefined },
+      );
+      return redirect(`${back}?notice=${encodeURIComponent("Team profile saved.")}`);
+    } catch (err) {
+      return redirect(
+        `${back}?error=${encodeURIComponent(err instanceof Error ? err.message : "Save failed")}`,
+      );
+    }
+  });
+
+  router.map(routes.seasonTeamLineupPost, async ({ request, params }) => {
+    const viewer = await deps.getViewer(request);
+    if (!viewer) return new Response("Authentication required", { status: 401 });
+    const slug = params.league.toLowerCase();
+    const teamId = Number(params.id);
+    const fd = await request.formData();
+    const back = `/${slug}/${params.season}/teams/${teamId}`;
+    const playerIds = fd.getAll("player_id").map((v) => Number(v));
+    const entries = playerIds.map((pid) => {
+      const bo = String(fd.get(`batting_order_${pid}`) ?? "").trim();
+      const fp = String(fd.get(`fielding_position_${pid}`) ?? "").trim();
+      return {
+        player_id: pid,
+        batting_order: bo ? Number(bo) : null,
+        fielding_position: fp || null,
+        is_starred: fd.get(`is_starred_${pid}`) === "1",
+      };
+    });
+    try {
+      await deps.invokeLeagueOp?.(
+        slug,
+        "setTeamLineup",
+        { team_id: teamId, entries },
+        { did: viewer.did, handle: viewer.handle ?? undefined },
+      );
+      return redirect(`${back}?notice=${encodeURIComponent("Lineup saved.")}`);
+    } catch (err) {
+      return redirect(
+        `${back}?error=${encodeURIComponent(err instanceof Error ? err.message : "Lineup save failed")}`,
+      );
+    }
+  });
+
+  router.map(routes.seasonDraftPickPost, async ({ request, params }) => {
+    const viewer = await deps.getViewer(request);
+    if (!viewer) return new Response("Authentication required", { status: 401 });
+    const slug = params.league.toLowerCase();
+    const fd = await request.formData();
+    const back = `/${slug}/${params.season}/draft`;
+    try {
+      await deps.invokeLeagueOp?.(
+        slug,
+        "makeDraftPick",
+        {
+          season_id: Number(fd.get("season_id")),
+          player_id: Number(fd.get("player_id")),
+        },
+        { did: viewer.did, handle: viewer.handle ?? undefined },
+      );
+      return redirect(`${back}?notice=${encodeURIComponent("Draft pick recorded.")}`);
+    } catch (err) {
+      return redirect(
+        `${back}?error=${encodeURIComponent(err instanceof Error ? err.message : "Draft pick failed")}`,
+      );
+    }
+  });
+
+  router.map(routes.seasonDraftUndoPost, async ({ request, params }) => {
+    const viewer = await deps.getViewer(request);
+    if (!viewer) return new Response("Authentication required", { status: 401 });
+    const slug = params.league.toLowerCase();
+    const fd = await request.formData();
+    const back = `/${slug}/${params.season}/draft`;
+    try {
+      await deps.invokeLeagueOp?.(
+        slug,
+        "undoLastDraftPick",
+        { season_id: Number(fd.get("season_id")) },
+        { did: viewer.did, handle: viewer.handle ?? undefined },
+      );
+      return redirect(`${back}?notice=${encodeURIComponent("Last draft pick undone.")}`);
+    } catch (err) {
+      return redirect(
+        `${back}?error=${encodeURIComponent(err instanceof Error ? err.message : "Undo failed")}`,
+      );
+    }
+  });
+
+  router.map(routes.seasonTradeProposePost, async ({ request, params }) => {
+    const viewer = await deps.getViewer(request);
+    if (!viewer) return new Response("Authentication required", { status: 401 });
+    const slug = params.league.toLowerCase();
+    const fd = await request.formData();
+    const back = `/${slug}/${params.season}/trades`;
+    const fromTeamId = Number(fd.get("from_team_id"));
+    const toTeamRaw = String(fd.get("to_team_id") ?? "").trim();
+    const toTeamId = toTeamRaw ? Number(toTeamRaw) : null;
+    const sendPlayerId = Number(fd.get("send_player_id"));
+    const receivePlayerId = Number(fd.get("receive_player_id"));
+    try {
+      await deps.invokeLeagueOp?.(
+        slug,
+        "proposeTrade",
+        {
+          season_id: Number(fd.get("season_id")),
+          from_team_id: fromTeamId,
+          to_team_id: toTeamId,
+          note: String(fd.get("note") ?? "").trim() || null,
+          players: [
+            {
+              player_id: sendPlayerId,
+              from_team_id: fromTeamId,
+              to_team_id: toTeamId,
+            },
+            {
+              player_id: receivePlayerId,
+              from_team_id: toTeamId,
+              to_team_id: fromTeamId,
+            },
+          ],
+        },
+        { did: viewer.did, handle: viewer.handle ?? undefined },
+      );
+      return redirect(`${back}?notice=${encodeURIComponent("Trade submitted.")}`);
+    } catch (err) {
+      return redirect(
+        `${back}?error=${encodeURIComponent(err instanceof Error ? err.message : "Trade failed")}`,
+      );
+    }
+  });
+
+  router.map(routes.seasonTradeRespondPost, async ({ request, params }) => {
+    const viewer = await deps.getViewer(request);
+    if (!viewer) return new Response("Authentication required", { status: 401 });
+    const slug = params.league.toLowerCase();
+    const fd = await request.formData();
+    const back = `/${slug}/${params.season}/trades`;
+    try {
+      await deps.invokeLeagueOp?.(
+        slug,
+        "respondTrade",
+        {
+          trade_id: Number(params.id),
+          action: String(fd.get("action") ?? ""),
+        },
+        { did: viewer.did, handle: viewer.handle ?? undefined },
+      );
+      return redirect(`${back}?notice=${encodeURIComponent("Trade updated.")}`);
+    } catch (err) {
+      return redirect(
+        `${back}?error=${encodeURIComponent(err instanceof Error ? err.message : "Trade action failed")}`,
+      );
+    }
   });
 
   router.map(routes.leagueUpdateSettings, async ({ request, params }) => {

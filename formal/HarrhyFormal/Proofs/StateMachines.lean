@@ -58,6 +58,17 @@ theorem error_issue_ignored_never_regresses :
 theorem error_issue_resolved_regresses_after_grace :
     step errorIssueMachine "resolved" "error_seen_after_grace" = some "open" := by decide
 
+-- Sluggers Season, Match & Trade Lifecycles
+theorem sluggers_trade_terminal_states_absorbing :
+    isAbsorbing sluggersTradeMachine "accepted" = true ∧
+    isAbsorbing sluggersTradeMachine "denied" = true ∧
+    isAbsorbing sluggersTradeMachine "cancelled" = true := by decide
+
+theorem sluggers_match_requires_live_before_finished :
+    step sluggersMatchMachine "upcoming" "finish_match" = none ∧
+    step sluggersMatchMachine "upcoming" "start_match" = some "live" ∧
+    step sluggersMatchMachine "live" "finish_match" = some "finished" := by decide
+
 structure HotEvent where
   rowid : Nat
   ts : Nat

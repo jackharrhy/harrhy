@@ -57,6 +57,7 @@ structure TableRelSpec where
   label : String
   cardinality : Cardinality := .oneToMany
   enforcedFk : Bool := true
+  onDelete : Option String := none
   deriving DecidableEq, Repr, BEq
 
 structure DomainSchema where

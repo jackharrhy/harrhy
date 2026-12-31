@@ -8,8 +8,10 @@ export type SluggersSeasonState =
   | "finished";
 export type SluggersSeasonEvent =
   | "start_draft"
-  | "start_season"
-  | "finish_season";
+  | "pause_to_preseason"
+  | "start_playing"
+  | "finish_season"
+  | "reopen_playing";
 
 export const SLUGGERSSEASON_INITIAL_STATE: SluggersSeasonState = "pre-season";
 
@@ -22,12 +24,16 @@ export function transitionSluggersSeason(
       switch (event) {
         case "start_draft":
           return "drafting";
+        case "start_playing":
+          return "playing";
         default:
           return null;
       }
     case "drafting":
       switch (event) {
-        case "start_season":
+        case "pause_to_preseason":
+          return "pre-season";
+        case "start_playing":
           return "playing";
         default:
           return null;
@@ -40,7 +46,12 @@ export function transitionSluggersSeason(
           return null;
       }
     case "finished":
-      return null;
+      switch (event) {
+        case "reopen_playing":
+          return "playing";
+        default:
+          return null;
+      }
     default:
       return null;
   }

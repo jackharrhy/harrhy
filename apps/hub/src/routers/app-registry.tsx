@@ -503,6 +503,14 @@ const sluggersApp: HubAppModule = {
         inspectInvite: (code) => dir.inspectInvite(code),
         claimInvite: (code, actorDid, actorHandle) =>
           dir.claimInvite(code, actorDid, actorHandle),
+        isAppAdmin: (did) => dir.isAppAdmin(did),
+        listSluggersAppAdmins: () => dir.listSluggersAppAdmins(),
+        grantSluggersAppAdmin: (targetDid, actorDid) =>
+          dir.grantSluggersAppAdmin(targetDid, actorDid),
+        revokeSluggersAppAdmin: (targetDid, actorDid) =>
+          dir.revokeSluggersAppAdmin(targetDid, actorDid),
+        syncLeagueSeasonSummary: (slug, summary) =>
+          dir.syncLeagueSeasonSummary(slug, summary),
       },
       getViewer: async (req) => {
         const session = await hub.auth.readSession(req);
@@ -521,6 +529,8 @@ const sluggersApp: HubAppModule = {
       },
       getSessionSecret: () => reveal(hub.secrets.sessionSecret),
       readArchive: (slug) => getSluggersOrbStub(hub.env, slug).readArchive(),
+      invokeLeagueOp: (slug, op, params, principal) =>
+        getSluggersOrbStub(hub.env, slug).invokeOrb(op, params, principal),
       updateLeagueMeta: (slug, input) =>
         getSluggersOrbStub(hub.env, slug).updateLeagueMeta(input),
       readAsset: async (key) => {

@@ -45,6 +45,7 @@ import {
   LISTS_REBAC_MODEL,
   normalizeHarbourEntityKind,
   PLOW_REBAC_MODEL,
+  SLUGGERS_REBAC_MODEL,
   TEACMS_REBAC_MODEL,
 } from "../src/rebac-models.gen.ts";
 
@@ -56,6 +57,7 @@ const REBAC_MODELS_BY_NAME: Record<
   teacms: TEACMS_REBAC_MODEL,
   plow: PLOW_REBAC_MODEL,
   lists: LISTS_REBAC_MODEL,
+  sluggers: SLUGGERS_REBAC_MODEL,
 };
 
 const HARBOUR_DRT_TUPLES = REBAC_DRT_SCENARIOS.find(
@@ -132,7 +134,25 @@ test("Cedar-style DRT: TypeScript ReBAC evaluator & SQLite store match 100% of L
 
 test("Cedar-style DRT: Lean 4 state-machine oracle matrices preserve critical absorbing & auto-brake invariants", () => {
   const byName = new Map(MACHINE_DRT_SUITES.map((s) => [s.machine, s.vectors]));
-  assert.equal(byName.size, 8);
+  assert.equal(byName.size, 11);
+
+  for (const v of byName.get("SluggersTrade")!) {
+    if (
+      v.state === "accepted" ||
+      v.state === "denied" ||
+      v.state === "cancelled"
+    ) {
+      assert.equal(
+        v.expected,
+        null,
+        `SluggersTrade '${v.state}' must be strictly absorbing (event=${v.event})`,
+      );
+    }
+  }
+  const matchFinishFromUpcoming = byName
+    .get("SluggersMatch")!
+    .find((v) => v.state === "upcoming" && v.event === "finish_match");
+  assert.equal(matchFinishFromUpcoming?.expected, null);
 
   const campaignVectors = byName.get("PlowCampaign")!;
   for (const v of campaignVectors) {

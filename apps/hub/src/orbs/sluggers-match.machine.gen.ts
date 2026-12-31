@@ -4,8 +4,9 @@
 export type SluggersMatchState = "upcoming" | "live" | "finished";
 export type SluggersMatchEvent =
   | "start_match"
+  | "revert_upcoming"
   | "finish_match"
-  | "reopen_match";
+  | "reopen_live";
 
 export const SLUGGERSMATCH_INITIAL_STATE: SluggersMatchState = "upcoming";
 
@@ -18,13 +19,13 @@ export function transitionSluggersMatch(
       switch (event) {
         case "start_match":
           return "live";
-        case "finish_match":
-          return "finished";
         default:
           return null;
       }
     case "live":
       switch (event) {
+        case "revert_upcoming":
+          return "upcoming";
         case "finish_match":
           return "finished";
         default:
@@ -32,7 +33,7 @@ export function transitionSluggersMatch(
       }
     case "finished":
       switch (event) {
-        case "reopen_match":
+        case "reopen_live":
           return "live";
         default:
           return null;

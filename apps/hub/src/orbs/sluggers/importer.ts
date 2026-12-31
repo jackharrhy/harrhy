@@ -66,12 +66,14 @@ export const historicalSluggersExportSchema = z.object({
     .array(
       z.object({
         id: z.number().int(),
+        season_id: nullableInt.optional().transform((v) => v ?? null),
         name: z.string(),
         color: nullableStr,
         user_id: z.number().int(),
         abbreviation: z.string(),
         captain_id: nullableInt,
         conference_id: nullableInt,
+        final_rank: nullableInt.optional().transform((v) => v ?? null),
         looking_for: nullableStr.optional().transform((v) => v ?? null),
         willing_to_trade: nullableStr.optional().transform((v) => v ?? null),
       }),
@@ -120,6 +122,7 @@ export const historicalSluggersExportSchema = z.object({
     .array(
       z.object({
         id: z.number().int(),
+        season_id: nullableInt.optional().transform((v) => v ?? null),
         name: z.string(),
         team_id: nullableInt,
         stats_character: nullableStr,
@@ -161,8 +164,11 @@ export const historicalSluggersExportSchema = z.object({
     .array(
       z.object({
         id: z.number().int(),
+        season_id: nullableInt.optional().transform((v) => v ?? null),
         match_day_id: nullableInt,
         order_in_day: nullableInt,
+        stage: nullableStr.optional().transform((v) => v ?? null),
+        label: nullableStr.optional().transform((v) => v ?? null),
         team_a_id: z.number().int(),
         team_b_id: z.number().int(),
         location_id: nullableInt,
@@ -209,12 +215,49 @@ export const historicalSluggersExportSchema = z.object({
       }),
     )
     .default([]),
+  season_player_stats: z
+    .array(
+      z.object({
+        season_id: z.number().int(),
+        player_id: z.number().int(),
+        team_id: nullableInt.optional().transform((v) => v ?? null),
+        games_played: nullableInt.optional().transform((v) => v ?? null),
+        plate_appearances: nullableInt.optional().transform((v) => v ?? null),
+        runs: nullableInt.optional().transform((v) => v ?? null),
+        hits: nullableInt.optional().transform((v) => v ?? null),
+        home_runs: nullableInt.optional().transform((v) => v ?? null),
+        outs: nullableInt.optional().transform((v) => v ?? null),
+        rbi: nullableInt.optional().transform((v) => v ?? null),
+        steals: nullableInt.optional().transform((v) => v ?? null),
+        innings_pitched_whole: nullableInt
+          .optional()
+          .transform((v) => v ?? null),
+        innings_pitched_partial: nullableInt
+          .optional()
+          .transform((v) => v ?? null),
+        games_pitched: nullableInt.optional().transform((v) => v ?? null),
+        strikeouts: nullableInt.optional().transform((v) => v ?? null),
+        walks: nullableInt.optional().transform((v) => v ?? null),
+        earned_runs: nullableInt.optional().transform((v) => v ?? null),
+        putouts: nullableInt.optional().transform((v) => v ?? null),
+        assists: nullableInt.optional().transform((v) => v ?? null),
+        double_plays: nullableInt.optional().transform((v) => v ?? null),
+        triple_plays: nullableInt.optional().transform((v) => v ?? null),
+        buddy_jump_outs: nullableInt.optional().transform((v) => v ?? null),
+        errors: nullableInt.optional().transform((v) => v ?? null),
+        hit_by_obstacles: nullableInt.optional().transform((v) => v ?? null),
+        mvps: nullableInt.optional().transform((v) => v ?? null),
+      }),
+    )
+    .default([]),
   events: z
     .array(
       z.object({
         id: z.number().int(),
         event_type: z.string(),
         season_id: z.number().int(),
+        actor_user_id: nullableInt.optional().transform((v) => v ?? null),
+        payload_json: nullableStr.optional().transform((v) => v ?? null),
         created_at: z.string(),
       }),
     )
@@ -242,7 +285,7 @@ export const historicalSluggersExportSchema = z.object({
     .array(
       z.object({
         event_id: z.number().int(),
-        match_id: z.number().int(),
+        match_id: nullableInt,
         from_state: nullableStr,
         to_state: z.string(),
       }),
@@ -261,11 +304,14 @@ export const historicalSluggersExportSchema = z.object({
     .array(
       z.object({
         id: z.number().int(),
+        season_id: nullableInt.optional().transform((v) => v ?? null),
+        week: nullableInt.optional().transform((v) => v ?? null),
         from_user_id: z.number().int(),
-        to_user_id: z.number().int(),
+        to_user_id: nullableInt.optional().transform((v) => v ?? null),
         status: z.string(),
-        created_at: z.string(),
-        updated_at: z.string(),
+        note: nullableStr.optional().transform((v) => v ?? null),
+        created_at: nullableStr.optional().transform((v) => v ?? null),
+        updated_at: nullableStr.optional().transform((v) => v ?? null),
       }),
     )
     .default([]),
@@ -274,8 +320,8 @@ export const historicalSluggersExportSchema = z.object({
       z.object({
         trade_id: z.number().int(),
         player_id: z.number().int(),
-        from_team_id: z.number().int(),
-        to_team_id: z.number().int(),
+        from_team_id: nullableInt.optional().transform((v) => v ?? null),
+        to_team_id: nullableInt.optional().transform((v) => v ?? null),
       }),
     )
     .default([]),
@@ -303,6 +349,7 @@ export interface SluggersImportReport {
     readonly matches: number;
     readonly matchBattingOrders: number;
     readonly matchPlayerStats: number;
+    readonly seasonPlayerStats: number;
     readonly events: number;
     readonly trades: number;
     readonly tradePlayers: number;

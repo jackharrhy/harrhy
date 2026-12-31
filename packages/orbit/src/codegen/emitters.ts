@@ -8,6 +8,7 @@ import type {
   IrOrbSpec,
   IrReadPolicy,
   IrReadPolicyCatalog,
+  IrTableRelSpec,
   IrTableSpec,
   IrTransition,
   IrViewPolicySpec,
@@ -32,7 +33,12 @@ const q = (s: string): string => JSON.stringify(s);
 // 1. Drizzle SQLite Schemas
 // ---------------------------------------------------------------------------
 
-function renderDrizzleColumn(table: IrTableSpec, col: IrColumnSpec): string {
+function renderDrizzleColumn(
+  table: IrTableSpec,
+  col: IrColumnSpec,
+  tableByName: ReadonlyMap<string, IrTableSpec>,
+  enforcedRels: readonly IrTableRelSpec[],
+): string {
   const isSinglePk = table.pk.length === 1 && table.pk[0] === col.name;
   const isUnique = table.uniqueCols.includes(col.name);
   const tsMod = col.tsType ? `.$type<${col.tsType}>()` : "";
@@ -40,15 +46,56 @@ function renderDrizzleColumn(table: IrTableSpec, col: IrColumnSpec): string {
   const nnMod = !isSinglePk && col.notNull ? ".notNull()" : "";
   const uniqMod = isUnique ? ".unique()" : "";
   const defMod = col.defaultVal !== null ? `.default(${col.defaultVal})` : "";
-  return `  ${col.name}: ${col.sqlType}(${q(col.name)})${tsMod}${pkMod}${nnMod}${uniqMod}${defMod},`;
+  const refMods = enforcedRels
+    .filter((r) => r.fromTable === table.name && r.fromCol === col.name)
+    .map((r) => {
+      const targetIdent = tableByName.get(r.toTable)!.tsIdent;
+      const opts = r.onDelete ? `, { onDelete: ${q(r.onDelete)} }` : "";
+      return `.references((): AnySQLiteColumn => ${targetIdent}.${r.toCol}${opts})`;
+    })
+    .join("");
+  return `  ${col.name}: ${col.sqlType}(${q(col.name)})${tsMod}${pkMod}${nnMod}${uniqMod}${defMod}${refMods},`;
+}
+
+function topoSortTables(
+  tables: readonly IrTableSpec[],
+  enforcedRels: readonly IrTableRelSpec[],
+): readonly IrTableSpec[] {
+  if (enforcedRels.length === 0) return tables;
+  const byName = new Map(tables.map((t) => [t.name, t]));
+  const deps = new Map<string, Set<string>>();
+  for (const t of tables) deps.set(t.name, new Set());
+  for (const r of enforcedRels) {
+    if (r.fromTable === r.toTable) continue;
+    if (!byName.has(r.fromTable) || !byName.has(r.toTable)) continue;
+    deps.get(r.fromTable)!.add(r.toTable);
+  }
+  const ordered: IrTableSpec[] = [];
+  const visited = new Set<string>();
+  const visiting = new Set<string>();
+  const visit = (name: string) => {
+    if (visited.has(name) || visiting.has(name)) return;
+    visiting.add(name);
+    for (const dep of deps.get(name) ?? []) {
+      visit(dep);
+    }
+    visiting.delete(name);
+    visited.add(name);
+    const tbl = byName.get(name);
+    if (tbl) ordered.push(tbl);
+  };
+  for (const t of tables) visit(t.name);
+  return ordered;
 }
 
 function renderDrizzleTable(
   exportIndividual: boolean,
   table: IrTableSpec,
+  tableByName: ReadonlyMap<string, IrTableSpec>,
+  enforcedRels: readonly IrTableRelSpec[],
 ): string {
   const body = table.columns
-    .map((c) => renderDrizzleColumn(table, c))
+    .map((c) => renderDrizzleColumn(table, c, tableByName, enforcedRels))
     .join("\n");
   const decl = exportIndividual
     ? `export const ${table.tsIdent}`
@@ -78,9 +125,14 @@ export function emitDrizzleModule(
   target: SchemaTarget,
   options?: EmitDrizzleOptions,
 ): string {
-  const { tables } = schema;
+  const tableByName = new Map(schema.tables.map((t) => [t.name, t]));
+  const enforcedRels = schema.relations.filter(
+    (r) => r.enforcedFk && tableByName.has(r.fromTable) && tableByName.has(r.toTable),
+  );
+  const tables = topoSortTables(schema.tables, enforcedRels);
   const exportIndividual = target.exportIndividual ?? true;
   const drizzleImports: string[] = [];
+  if (enforcedRels.length > 0) drizzleImports.push("type AnySQLiteColumn");
   if (tables.some((t) => t.indexes.length > 0)) drizzleImports.push("index");
   if (tables.some((t) => t.columns.some((c) => c.sqlType === "integer"))) {
     drizzleImports.push("integer");
@@ -105,7 +157,9 @@ export function emitDrizzleModule(
     `import { ${drizzleImports.join(", ")} } from "drizzle-orm/sqlite-core";`,
     ...(target.extraImports ?? []),
     "",
-    tables.map((t) => renderDrizzleTable(exportIndividual, t)).join("\n\n"),
+    tables
+      .map((t) => renderDrizzleTable(exportIndividual, t, tableByName, enforcedRels))
+      .join("\n\n"),
     "",
     `export const ${target.schemaExportName} = {`,
     ...tables.map((t) => `  ${t.tsIdent},`),

@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 134 SQLite tables (BCNF), 64 typed intra-Orb relationships (`SqlType`-matched), 88 runtime edges, 28 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 11 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 131 SQLite tables (BCNF), 102 typed intra-Orb relationships (`SqlType`-matched), 88 runtime edges, 28 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 11 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -231,7 +231,7 @@ flowchart LR
 | `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
 | `do:ArtbinOrbObject`     | `artbin_files.path`                     | `r2:artbin_media`        | R2 / Remote VersityGW object key      | Uploaded Artbin game asset blob                     |
 
-## 3. All 134 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
+## 3. All 131 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
 ### Orbit ReBAC (`packages/orbit`) (2 tables — BCNF verified)
 
@@ -3124,6 +3124,8 @@ erDiagram
         TEXT claimed_by_did
         INTEGER claimed_at
     }
+    SLUGGERS_LEAGUES ||--o{ SLUGGERS_MEMBERSHIPS : "member_of"
+    SLUGGERS_LEAGUES ||--o{ SLUGGERS_INVITES : "invites_to"
 ```
 
 #### `sluggers_leagues` (PK: `slug`)
@@ -3169,7 +3171,7 @@ erDiagram
 | `claimed_by_did` | `TEXT`    | nullable    | —       |
 | `claimed_at`     | `INTEGER` | nullable    | —       |
 
-### SluggersOrb (Per-League Baseball Scorebook & Archive) (`do:SluggersOrbObject`) (22 tables — BCNF verified)
+### SluggersOrb (Per-League Baseball Scorebook & Archive) (`do:SluggersOrbObject`) (19 tables — BCNF verified)
 
 ```mermaid
 erDiagram
@@ -3211,12 +3213,14 @@ erDiagram
     }
     SLUGGERS_TEAMS {
         INTEGER id PK
+        INTEGER season_id
         TEXT name
         TEXT color
         INTEGER user_id
         TEXT abbreviation
         INTEGER captain_id
         INTEGER conference_id
+        INTEGER final_rank
         TEXT looking_for
         TEXT willing_to_trade
     }
@@ -3253,6 +3257,7 @@ erDiagram
     }
     SLUGGERS_PLAYERS {
         INTEGER id PK
+        INTEGER season_id
         TEXT name
         INTEGER team_id
         TEXT stats_character
@@ -3278,8 +3283,11 @@ erDiagram
     }
     SLUGGERS_MATCHES {
         INTEGER id PK
+        INTEGER season_id
         INTEGER match_day_id
         INTEGER order_in_day
+        TEXT stage
+        TEXT label
         INTEGER team_a_id
         INTEGER team_b_id
         INTEGER location_id
@@ -3316,39 +3324,49 @@ erDiagram
         INTEGER triple_plays
         INTEGER errors
     }
+    SLUGGERS_SEASON_PLAYER_STATS {
+        INTEGER season_id PK
+        INTEGER player_id PK
+        INTEGER team_id
+        INTEGER games_played
+        INTEGER plate_appearances
+        INTEGER runs
+        INTEGER hits
+        INTEGER home_runs
+        INTEGER outs
+        INTEGER rbi
+        INTEGER steals
+        INTEGER innings_pitched_whole
+        INTEGER innings_pitched_partial
+        INTEGER games_pitched
+        INTEGER strikeouts
+        INTEGER walks
+        INTEGER earned_runs
+        INTEGER putouts
+        INTEGER assists
+        INTEGER double_plays
+        INTEGER triple_plays
+        INTEGER buddy_jump_outs
+        INTEGER errors
+        INTEGER hit_by_obstacles
+        INTEGER mvps
+    }
     SLUGGERS_EVENTS {
         INTEGER id PK
-        TEXT event_type
         INTEGER season_id
+        TEXT event_type
+        INTEGER actor_user_id
+        TEXT payload_json
         TEXT created_at
-    }
-    SLUGGERS_EVENT_DRAFT {
-        INTEGER event_id PK
-        INTEGER player_id
-        INTEGER team_id
-        INTEGER pick_number
-    }
-    SLUGGERS_EVENT_SEASON_STATE_CHANGE {
-        INTEGER event_id PK
-        TEXT from_state
-        TEXT to_state
-    }
-    SLUGGERS_EVENT_MATCH_STATE_CHANGE {
-        INTEGER event_id PK
-        INTEGER match_id
-        TEXT from_state
-        TEXT to_state
-    }
-    SLUGGERS_EVENT_TRADE {
-        INTEGER event_id PK
-        INTEGER trade_id
-        TEXT action
     }
     SLUGGERS_TRADES {
         INTEGER id PK
+        INTEGER season_id
+        INTEGER week
         INTEGER from_user_id
         INTEGER to_user_id
         TEXT status
+        TEXT note
         TEXT created_at
         TEXT updated_at
     }
@@ -3358,6 +3376,42 @@ erDiagram
         INTEGER from_team_id
         INTEGER to_team_id
     }
+    SLUGGERS_USERS ||--o{ SLUGGERS_SEASONS : "drafting"
+    SLUGGERS_USERS ||--o{ SLUGGERS_USERS_SEASONS : "participates"
+    SLUGGERS_SEASONS ||--o{ SLUGGERS_USERS_SEASONS : "in_season"
+    SLUGGERS_SEASONS ||--o{ SLUGGERS_CONFERENCES : "in_season"
+    SLUGGERS_SEASONS ||--o{ SLUGGERS_TEAMS : "in_season"
+    SLUGGERS_USERS ||--o{ SLUGGERS_TEAMS : "managed_by"
+    SLUGGERS_PLAYERS ||--o{ SLUGGERS_TEAMS : "captained_by"
+    SLUGGERS_CONFERENCES ||--o{ SLUGGERS_TEAMS : "in_conference"
+    SLUGGERS_SEASONS ||--o{ SLUGGERS_PLAYERS : "in_season"
+    SLUGGERS_TEAMS ||--o{ SLUGGERS_PLAYERS : "rostered_on"
+    SLUGGERS_STATS ||--o{ SLUGGERS_PLAYERS : "uses_stats"
+    SLUGGERS_PLAYERS ||--o| SLUGGERS_TEAM_LINEUP : "starts"
+    SLUGGERS_SEASONS ||--o{ SLUGGERS_MATCH_DAYS : "in_season"
+    SLUGGERS_SEASONS ||--o{ SLUGGERS_MATCHES : "in_season"
+    SLUGGERS_MATCH_DAYS ||--o{ SLUGGERS_MATCHES : "scheduled_on"
+    SLUGGERS_TEAMS ||--o{ SLUGGERS_MATCHES : "home_team"
+    SLUGGERS_TEAMS ||--o{ SLUGGERS_MATCHES : "away_team"
+    SLUGGERS_MATCH_LOCATIONS ||--o{ SLUGGERS_MATCHES : "played_at"
+    SLUGGERS_MATCHES ||--o{ SLUGGERS_MATCH_BATTING_ORDERS : "lineup_for"
+    SLUGGERS_TEAMS ||--o{ SLUGGERS_MATCH_BATTING_ORDERS : "for_team"
+    SLUGGERS_PLAYERS ||--o{ SLUGGERS_MATCH_BATTING_ORDERS : "bats"
+    SLUGGERS_MATCHES ||--o{ SLUGGERS_MATCH_PLAYER_STATS : "box_for"
+    SLUGGERS_PLAYERS ||--o{ SLUGGERS_MATCH_PLAYER_STATS : "recorded_for"
+    SLUGGERS_TEAMS ||--o{ SLUGGERS_MATCH_PLAYER_STATS : "for_team"
+    SLUGGERS_SEASONS ||--o{ SLUGGERS_SEASON_PLAYER_STATS : "rollup_for"
+    SLUGGERS_PLAYERS ||--o{ SLUGGERS_SEASON_PLAYER_STATS : "totals_for"
+    SLUGGERS_TEAMS ||--o{ SLUGGERS_SEASON_PLAYER_STATS : "for_team"
+    SLUGGERS_SEASONS ||--o{ SLUGGERS_EVENTS : "in_season"
+    SLUGGERS_USERS ||--o{ SLUGGERS_EVENTS : "triggered_by"
+    SLUGGERS_SEASONS ||--o{ SLUGGERS_TRADES : "in_season"
+    SLUGGERS_USERS ||--o{ SLUGGERS_TRADES : "proposed_by"
+    SLUGGERS_USERS ||--o{ SLUGGERS_TRADES : "proposed_to"
+    SLUGGERS_TRADES ||--o{ SLUGGERS_TRADE_PLAYERS : "part_of"
+    SLUGGERS_PLAYERS ||--o{ SLUGGERS_TRADE_PLAYERS : "moves"
+    SLUGGERS_TEAMS ||--o{ SLUGGERS_TRADE_PLAYERS : "from_team"
+    SLUGGERS_TEAMS ||--o{ SLUGGERS_TRADE_PLAYERS : "to_team"
 ```
 
 #### `sluggers_league_meta` (PK: `slug`)
@@ -3383,16 +3437,16 @@ erDiagram
 
 #### `sluggers_seasons` (PK: `id`)
 
-| Column                     | Type      | Constraints | Default |
-| -------------------------- | --------- | ----------- | ------- |
-| `id`                       | `INTEGER` | PK          | —       |
-| `state`                    | `TEXT`    | NOT NULL    | —       |
-| `started_at`               | `TEXT`    | nullable    | —       |
-| `ended_at`                 | `TEXT`    | nullable    | —       |
-| `current_drafting_user_id` | `INTEGER` | nullable    | —       |
-| `draft_timer_started_at`   | `TEXT`    | nullable    | —       |
-| `draft_timer_paused_at`    | `TEXT`    | nullable    | —       |
-| `draft_timer_duration`     | `INTEGER` | NOT NULL    | —       |
+| Column                     | Type                           | Constraints | Default |
+| -------------------------- | ------------------------------ | ----------- | ------- |
+| `id`                       | `INTEGER`                      | PK          | —       |
+| `state`                    | `TEXT` (`SluggersSeasonState`) | NOT NULL    | —       |
+| `started_at`               | `TEXT`                         | nullable    | —       |
+| `ended_at`                 | `TEXT`                         | nullable    | —       |
+| `current_drafting_user_id` | `INTEGER`                      | nullable    | —       |
+| `draft_timer_started_at`   | `TEXT`                         | nullable    | —       |
+| `draft_timer_paused_at`    | `TEXT`                         | nullable    | —       |
+| `draft_timer_duration`     | `INTEGER`                      | NOT NULL    | —       |
 
 #### `sluggers_users_seasons` (PK: `user_id`, `season_id`)
 
@@ -3416,12 +3470,14 @@ erDiagram
 | Column             | Type      | Constraints | Default |
 | ------------------ | --------- | ----------- | ------- |
 | `id`               | `INTEGER` | PK          | —       |
+| `season_id`        | `INTEGER` | NOT NULL    | —       |
 | `name`             | `TEXT`    | NOT NULL    | —       |
 | `color`            | `TEXT`    | nullable    | —       |
 | `user_id`          | `INTEGER` | NOT NULL    | —       |
 | `abbreviation`     | `TEXT`    | NOT NULL    | —       |
 | `captain_id`       | `INTEGER` | nullable    | —       |
 | `conference_id`    | `INTEGER` | nullable    | —       |
+| `final_rank`       | `INTEGER` | nullable    | —       |
 | `looking_for`      | `TEXT`    | nullable    | —       |
 | `willing_to_trade` | `TEXT`    | nullable    | —       |
 
@@ -3467,6 +3523,7 @@ erDiagram
 | Column            | Type      | Constraints | Default |
 | ----------------- | --------- | ----------- | ------- |
 | `id`              | `INTEGER` | PK          | —       |
+| `season_id`       | `INTEGER` | NOT NULL    | —       |
 | `name`            | `TEXT`    | NOT NULL    | —       |
 | `team_id`         | `INTEGER` | nullable    | —       |
 | `stats_character` | `TEXT`    | nullable    | —       |
@@ -3501,19 +3558,22 @@ erDiagram
 
 #### `sluggers_matches` (PK: `id`)
 
-| Column           | Type      | Constraints | Default |
-| ---------------- | --------- | ----------- | ------- |
-| `id`             | `INTEGER` | PK          | —       |
-| `match_day_id`   | `INTEGER` | nullable    | —       |
-| `order_in_day`   | `INTEGER` | nullable    | —       |
-| `team_a_id`      | `INTEGER` | NOT NULL    | —       |
-| `team_b_id`      | `INTEGER` | NOT NULL    | —       |
-| `location_id`    | `INTEGER` | nullable    | —       |
-| `state`          | `TEXT`    | NOT NULL    | —       |
-| `scheduled_date` | `TEXT`    | nullable    | —       |
-| `team_a_score`   | `INTEGER` | nullable    | —       |
-| `team_b_score`   | `INTEGER` | nullable    | —       |
-| `video_url`      | `TEXT`    | nullable    | —       |
+| Column           | Type                          | Constraints | Default |
+| ---------------- | ----------------------------- | ----------- | ------- |
+| `id`             | `INTEGER`                     | PK          | —       |
+| `season_id`      | `INTEGER`                     | NOT NULL    | —       |
+| `match_day_id`   | `INTEGER`                     | nullable    | —       |
+| `order_in_day`   | `INTEGER`                     | nullable    | —       |
+| `stage`          | `TEXT`                        | nullable    | —       |
+| `label`          | `TEXT`                        | nullable    | —       |
+| `team_a_id`      | `INTEGER`                     | NOT NULL    | —       |
+| `team_b_id`      | `INTEGER`                     | NOT NULL    | —       |
+| `location_id`    | `INTEGER`                     | nullable    | —       |
+| `state`          | `TEXT` (`SluggersMatchState`) | NOT NULL    | —       |
+| `scheduled_date` | `TEXT`                        | nullable    | —       |
+| `team_a_score`   | `INTEGER`                     | nullable    | —       |
+| `team_b_score`   | `INTEGER`                     | nullable    | —       |
+| `video_url`      | `TEXT`                        | nullable    | —       |
 
 #### `sluggers_match_batting_orders` (PK: `match_id`, `team_id`, `player_id`)
 
@@ -3548,59 +3608,62 @@ erDiagram
 | `triple_plays`            | `INTEGER` | nullable    | —       |
 | `errors`                  | `INTEGER` | nullable    | —       |
 
+#### `sluggers_season_player_stats` (PK: `season_id`, `player_id`)
+
+| Column                    | Type      | Constraints | Default |
+| ------------------------- | --------- | ----------- | ------- |
+| `season_id`               | `INTEGER` | PK          | —       |
+| `player_id`               | `INTEGER` | PK          | —       |
+| `team_id`                 | `INTEGER` | nullable    | —       |
+| `games_played`            | `INTEGER` | nullable    | —       |
+| `plate_appearances`       | `INTEGER` | nullable    | —       |
+| `runs`                    | `INTEGER` | nullable    | —       |
+| `hits`                    | `INTEGER` | nullable    | —       |
+| `home_runs`               | `INTEGER` | nullable    | —       |
+| `outs`                    | `INTEGER` | nullable    | —       |
+| `rbi`                     | `INTEGER` | nullable    | —       |
+| `steals`                  | `INTEGER` | nullable    | —       |
+| `innings_pitched_whole`   | `INTEGER` | nullable    | —       |
+| `innings_pitched_partial` | `INTEGER` | nullable    | —       |
+| `games_pitched`           | `INTEGER` | nullable    | —       |
+| `strikeouts`              | `INTEGER` | nullable    | —       |
+| `walks`                   | `INTEGER` | nullable    | —       |
+| `earned_runs`             | `INTEGER` | nullable    | —       |
+| `putouts`                 | `INTEGER` | nullable    | —       |
+| `assists`                 | `INTEGER` | nullable    | —       |
+| `double_plays`            | `INTEGER` | nullable    | —       |
+| `triple_plays`            | `INTEGER` | nullable    | —       |
+| `buddy_jump_outs`         | `INTEGER` | nullable    | —       |
+| `errors`                  | `INTEGER` | nullable    | —       |
+| `hit_by_obstacles`        | `INTEGER` | nullable    | —       |
+| `mvps`                    | `INTEGER` | nullable    | —       |
+
 #### `sluggers_events` (PK: `id`)
 
-| Column       | Type      | Constraints | Default |
-| ------------ | --------- | ----------- | ------- |
-| `id`         | `INTEGER` | PK          | —       |
-| `event_type` | `TEXT`    | NOT NULL    | —       |
-| `season_id`  | `INTEGER` | NOT NULL    | —       |
-| `created_at` | `TEXT`    | NOT NULL    | —       |
+Indexes: `idx_sluggers_events_season` (season_id, id)
 
-#### `sluggers_event_draft` (PK: `event_id`)
-
-| Column        | Type      | Constraints | Default |
-| ------------- | --------- | ----------- | ------- |
-| `event_id`    | `INTEGER` | PK          | —       |
-| `player_id`   | `INTEGER` | NOT NULL    | —       |
-| `team_id`     | `INTEGER` | NOT NULL    | —       |
-| `pick_number` | `INTEGER` | NOT NULL    | —       |
-
-#### `sluggers_event_season_state_change` (PK: `event_id`)
-
-| Column       | Type      | Constraints | Default |
-| ------------ | --------- | ----------- | ------- |
-| `event_id`   | `INTEGER` | PK          | —       |
-| `from_state` | `TEXT`    | nullable    | —       |
-| `to_state`   | `TEXT`    | NOT NULL    | —       |
-
-#### `sluggers_event_match_state_change` (PK: `event_id`)
-
-| Column       | Type      | Constraints | Default |
-| ------------ | --------- | ----------- | ------- |
-| `event_id`   | `INTEGER` | PK          | —       |
-| `match_id`   | `INTEGER` | NOT NULL    | —       |
-| `from_state` | `TEXT`    | nullable    | —       |
-| `to_state`   | `TEXT`    | NOT NULL    | —       |
-
-#### `sluggers_event_trade` (PK: `event_id`)
-
-| Column     | Type      | Constraints | Default |
-| ---------- | --------- | ----------- | ------- |
-| `event_id` | `INTEGER` | PK          | —       |
-| `trade_id` | `INTEGER` | NOT NULL    | —       |
-| `action`   | `TEXT`    | NOT NULL    | —       |
+| Column          | Type                         | Constraints | Default |
+| --------------- | ---------------------------- | ----------- | ------- |
+| `id`            | `INTEGER`                    | PK          | —       |
+| `season_id`     | `INTEGER`                    | NOT NULL    | —       |
+| `event_type`    | `TEXT` (`SluggersEventType`) | NOT NULL    | —       |
+| `actor_user_id` | `INTEGER`                    | nullable    | —       |
+| `payload_json`  | `TEXT`                       | NOT NULL    | —       |
+| `created_at`    | `TEXT`                       | NOT NULL    | —       |
 
 #### `sluggers_trades` (PK: `id`)
 
-| Column         | Type      | Constraints | Default |
-| -------------- | --------- | ----------- | ------- |
-| `id`           | `INTEGER` | PK          | —       |
-| `from_user_id` | `INTEGER` | NOT NULL    | —       |
-| `to_user_id`   | `INTEGER` | NOT NULL    | —       |
-| `status`       | `TEXT`    | NOT NULL    | —       |
-| `created_at`   | `TEXT`    | NOT NULL    | —       |
-| `updated_at`   | `TEXT`    | NOT NULL    | —       |
+| Column         | Type                          | Constraints | Default |
+| -------------- | ----------------------------- | ----------- | ------- |
+| `id`           | `INTEGER`                     | PK          | —       |
+| `season_id`    | `INTEGER`                     | NOT NULL    | —       |
+| `week`         | `INTEGER`                     | nullable    | —       |
+| `from_user_id` | `INTEGER`                     | NOT NULL    | —       |
+| `to_user_id`   | `INTEGER`                     | nullable    | —       |
+| `status`       | `TEXT` (`SluggersTradeState`) | NOT NULL    | —       |
+| `note`         | `TEXT`                        | nullable    | —       |
+| `created_at`   | `TEXT`                        | nullable    | —       |
+| `updated_at`   | `TEXT`                        | nullable    | —       |
 
 #### `sluggers_trade_players` (PK: `trade_id`, `player_id`)
 
@@ -3608,8 +3671,8 @@ erDiagram
 | -------------- | --------- | ----------- | ------- |
 | `trade_id`     | `INTEGER` | PK          | —       |
 | `player_id`    | `INTEGER` | PK          | —       |
-| `from_team_id` | `INTEGER` | NOT NULL    | —       |
-| `to_team_id`   | `INTEGER` | NOT NULL    | —       |
+| `from_team_id` | `INTEGER` | nullable    | —       |
+| `to_team_id`   | `INTEGER` | nullable    | —       |
 
 ## 4. Verified Domain State Machines
 
@@ -3818,8 +3881,11 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> pre-season
     pre-season --> drafting: start_draft
-    drafting --> playing: start_season
+    drafting --> pre-season: pause_to_preseason
+    drafting --> playing: start_playing
+    pre-season --> playing: start_playing
     playing --> finished: finish_season
+    finished --> playing: reopen_playing
 ```
 
 ### Sluggers Match Lifecycle
@@ -3832,9 +3898,9 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> upcoming
     upcoming --> live: start_match
-    upcoming --> finished: finish_match
+    live --> upcoming: revert_upcoming
     live --> finished: finish_match
-    finished --> live: reopen_match
+    finished --> live: reopen_live
 ```
 
 ### Sluggers Trade Proposal Lifecycle

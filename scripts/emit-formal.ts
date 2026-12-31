@@ -98,7 +98,14 @@ const SCHEMA_TARGETS: Readonly<Record<string, SchemaTarget>> = {
     "apps/hub/src/orbs/sluggers-directory-schema.gen.ts",
     "sluggersDirectorySchema",
   ),
-  sluggers: s("apps/hub/src/orbs/sluggers-schema.gen.ts", "sluggersSchema"),
+  sluggers: s("apps/hub/src/orbs/sluggers-schema.gen.ts", "sluggersSchema", {
+    extraImports: [
+      'import type { SluggersEventType } from "./sluggers/events.ts";',
+      'import type { SluggersMatchState } from "./sluggers-match.machine.gen.ts";',
+      'import type { SluggersSeasonState } from "./sluggers-season.machine.gen.ts";',
+      'import type { SluggersTradeState } from "./sluggers-trade.machine.gen.ts";',
+    ],
+  }),
 };
 
 const MACHINE_TARGETS: Readonly<Record<string, string>> = {

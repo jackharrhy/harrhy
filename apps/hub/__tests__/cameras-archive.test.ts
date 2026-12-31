@@ -10,7 +10,7 @@ import {
   cameraLocalDay,
   frameKey,
 } from "../src/orbs/cameras/client.ts";
-import { cameraFrames } from "../src/orbs/camera-schema.gen.ts";
+import { cameraFrames, cameras } from "../src/orbs/camera-schema.gen.ts";
 import {
   extractAnnexBKeyframeFromTs,
   extractHlsKeyframe,
@@ -405,6 +405,19 @@ test("CameraOrb tiers frames older than 24h from warm VPS to cold Newport, recov
     body: new Uint8Array([4, 5, 6]),
     contentType: "video/h264",
   });
+  store.runtime.db
+    .insert(cameras)
+    .values({
+      camera_id: "ntv:harbour",
+      provider: "ntv",
+      camera_name: "Harbour",
+      lat: 47.56,
+      lng: -52.71,
+      image_url: "https://example.test/harbour.jpg",
+      camera_state: "live",
+      updated_at: now,
+    })
+    .run();
   store.runtime.db
     .insert(cameraFrames)
     .values([

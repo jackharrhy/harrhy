@@ -225,14 +225,17 @@ def sluggersSeasonMachine : MachineSpec :=
     governsTable := "sluggers_seasons"
     initialState := "pre-season"
     states := ["pre-season", "drafting", "playing", "finished"]
-    events := ["start_draft", "start_season", "finish_season"]
+    events := ["start_draft", "pause_to_preseason", "start_playing", "finish_season", "reopen_playing"]
     transitions :=
       [ { fromState := "pre-season", event := "start_draft", toState := "drafting" }
-      , { fromState := "drafting", event := "start_season", toState := "playing" }
+      , { fromState := "drafting", event := "pause_to_preseason", toState := "pre-season" }
+      , { fromState := "drafting", event := "start_playing", toState := "playing" }
+      , { fromState := "pre-season", event := "start_playing", toState := "playing" }
       , { fromState := "playing", event := "finish_season", toState := "finished" }
+      , { fromState := "finished", event := "reopen_playing", toState := "playing" }
       ] }
 
-/-- Sluggers match lifecycle (`upcoming` -> `live` -> `finished`, with Commissioner reopen). -/
+/-- Sluggers match lifecycle (`upcoming` -> `live` -> `finished`, with Commissioner reopen/revert). -/
 def sluggersMatchMachine : MachineSpec :=
   { name := "Sluggers Match Lifecycle"
     tsPrefix := "SluggersMatch"
@@ -240,12 +243,12 @@ def sluggersMatchMachine : MachineSpec :=
     governsTable := "sluggers_matches"
     initialState := "upcoming"
     states := ["upcoming", "live", "finished"]
-    events := ["start_match", "finish_match", "reopen_match"]
+    events := ["start_match", "revert_upcoming", "finish_match", "reopen_live"]
     transitions :=
       [ { fromState := "upcoming", event := "start_match", toState := "live" }
-      , { fromState := "upcoming", event := "finish_match", toState := "finished" }
+      , { fromState := "live", event := "revert_upcoming", toState := "upcoming" }
       , { fromState := "live", event := "finish_match", toState := "finished" }
-      , { fromState := "finished", event := "reopen_match", toState := "live" }
+      , { fromState := "finished", event := "reopen_live", toState := "live" }
       ] }
 
 /-- Sluggers trade proposal lifecycle (`pending` -> `accepted` | `denied` | `cancelled`). -/

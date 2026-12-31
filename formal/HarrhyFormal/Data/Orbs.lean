@@ -279,12 +279,15 @@ def allOrbs : List OrbSpec :=
       className := "SluggersDirectoryOrbObject", binding := "SLUGGERS_DIRECTORY_ORBS", worker := "hub", tsModule := "./orbs/sluggers/directory-index.ts"
       instancing := .singleton "directory", stubFn := some "getSluggersDirectoryOrbStub"
       sqliteScope := "singleton DO SQLite"
+      cliCommand := some "sluggers-dir"
       doc := "Registry of Sluggers leagues, per-user league memberships, and league-scoped invite codes."
-      tables := Sluggers.directoryTableSpecs, relations := Sluggers.directoryRelations }
+      tables := Sluggers.directoryTableSpecs ++ Orbit.tableSpecs
+      relations := Sluggers.directoryRelations ++ Orbit.relations }
   , { nodeId := "do:SluggersOrbObject", telemetryId := "sluggers", label := "SluggersOrb (Per-League Baseball Scorebook & Archive)"
       className := "SluggersOrbObject", binding := "SLUGGERS_ORBS", worker := "hub", tsModule := "./orbs/sluggers/index.ts"
       instancing := .keyed "league:" "leagueSlug", stubFn := some "getSluggersOrbStub"
       sqliteScope := "per-league DO SQLite"
+      cliCommand := some "sluggers"
       doc := "Multi-tenant per-league Mario Super Sluggers archive, custom Mii/character stat catalog, frozen match lineups & box scores, chemistry, trades, and draft history."
       tables := Sluggers.tableSpecs ++ Orbit.tableSpecs
       relations := Sluggers.relations ++ Orbit.relations }

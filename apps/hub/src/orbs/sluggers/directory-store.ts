@@ -1,5 +1,4 @@
 import {
-  createOperatorAuthorize,
   defineOrb,
   OrbAuthError,
   orbMethod,
@@ -9,6 +8,8 @@ import {
   type OrbInvokePrincipal,
   type OrbStorageInput,
 } from "@harrhy/orbit";
+import { orbitTuples } from "@harrhy/orbit/rebac";
+import { SLUGGERS_REBAC_MODEL } from "@harrhy/spec/rebac";
 import { and, asc, desc, eq } from "drizzle-orm";
 import {
   sluggersDirectorySchema,
@@ -16,6 +17,7 @@ import {
   sluggersLeagues,
   sluggersMemberships,
 } from "../sluggers-directory-schema.gen.ts";
+import { SLUGGERS_SYSTEM_ID } from "./mutations.ts";
 
 import {
   DEFAULT_LEAGUE_EMOJI,
@@ -127,6 +129,8 @@ export async function createSluggersDirectoryStore(
   const directoryOrb = defineOrb({
     id: "harrhy.sluggers_directory",
     schema: sluggersDirectorySchema,
+    rebac: SLUGGERS_REBAC_MODEL,
+    systemId: SLUGGERS_SYSTEM_ID,
     views: {},
     queries: {
       listPublicLeagues: orbQuery(z.object({}), () => listPublicLeagues(), {
@@ -141,25 +145,134 @@ export async function createSluggersDirectoryStore(
           description: "Inspect a league invite code before claiming",
         },
       ),
+      listSluggersAppAdmins: orbQuery(
+        z.object({}),
+        (ctx) => {
+          if (!isAppAdmin(ctx.principal?.did)) {
+            throw new OrbAuthError("Sluggers app-admin privileges required");
+          }
+          return listSluggersAppAdmins();
+        },
+        {
+          description: "List delegated Sluggers app-admin DIDs",
+        },
+      ),
     },
     methods: {
       createLeague: orbMethod(
         createLeagueInputSchema,
-        (_ctx, input) => createLeague(input, operatorDid ?? "did:plc:operator"),
-        { description: "Operator-only: register a new Sluggers league" },
+        (ctx, input) => createLeague(input, ctx.principal?.did ?? null),
+        { description: "Operator or app-admin: register a new Sluggers league" },
+      ),
+      grantSluggersAppAdmin: orbMethod(
+        z.object({ did: z.string().trim().min(1) }),
+        (ctx, input) =>
+          grantSluggersAppAdmin(input.did, ctx.principal?.did ?? null),
+        {
+          description:
+            "Operator-only: delegate Sluggers app-admin privileges to a DID",
+        },
+      ),
+      revokeSluggersAppAdmin: orbMethod(
+        z.object({ did: z.string().trim().min(1) }),
+        (ctx, input) =>
+          revokeSluggersAppAdmin(input.did, ctx.principal?.did ?? null),
+        {
+          description:
+            "Operator-only: revoke Sluggers app-admin privileges from a DID",
+        },
       ),
     },
   });
 
   const runtime = new OrbRuntime(storage, directoryOrb, {
     pollIntervalMs: 0,
-    authorize:
-      options.operatorDid !== undefined
-        ? createOperatorAuthorize(options.operatorDid)
-        : undefined,
+    authorize: () => true,
   });
   await runtime.ensureMigrated();
   const db = runtime.db;
+  const rebac = runtime.rebac!;
+
+  if (operatorDid) {
+    rebac.grant(
+      {
+        objectType: "system",
+        objectId: SLUGGERS_SYSTEM_ID,
+        relation: "operator",
+        subjectType: "did",
+        subjectId: operatorDid,
+      },
+      operatorDid,
+    );
+  }
+
+  function isAppAdmin(did: string | null | undefined): boolean {
+    if (!did) return false;
+    const clean = did.trim();
+    if (!clean) return false;
+    if (isOperator(clean)) return true;
+    return rebac.check("did", clean, "app_admin", "system", SLUGGERS_SYSTEM_ID);
+  }
+
+  function listSluggersAppAdmins(): string[] {
+    return db
+      .select({ subject_id: orbitTuples.subject_id })
+      .from(orbitTuples)
+      .where(
+        and(
+          eq(orbitTuples.object_type, "system"),
+          eq(orbitTuples.object_id, SLUGGERS_SYSTEM_ID),
+          eq(orbitTuples.relation, "app_admin"),
+          eq(orbitTuples.subject_type, "did"),
+        ),
+      )
+      .all()
+      .map((t) => t.subject_id);
+  }
+
+  function grantSluggersAppAdmin(
+    targetDid: string,
+    actorDid: string | null | undefined,
+  ): { granted: true; did: string } {
+    if (!isOperator(actorDid)) {
+      throw new OrbAuthError(
+        "Only the platform operator can grant Sluggers app-admin privileges.",
+      );
+    }
+    const clean = targetDid.trim();
+    if (!clean) throw new Error("Target DID cannot be empty.");
+    rebac.grant(
+      {
+        objectType: "system",
+        objectId: SLUGGERS_SYSTEM_ID,
+        relation: "app_admin",
+        subjectType: "did",
+        subjectId: clean,
+      },
+      actorDid!,
+    );
+    return { granted: true, did: clean };
+  }
+
+  function revokeSluggersAppAdmin(
+    targetDid: string,
+    actorDid: string | null | undefined,
+  ): { revoked: true; did: string } {
+    if (!isOperator(actorDid)) {
+      throw new OrbAuthError(
+        "Only the platform operator can revoke Sluggers app-admin privileges.",
+      );
+    }
+    const clean = targetDid.trim();
+    rebac.revoke({
+      objectType: "system",
+      objectId: SLUGGERS_SYSTEM_ID,
+      relation: "app_admin",
+      subjectType: "did",
+      subjectId: clean,
+    });
+    return { revoked: true, did: clean };
+  }
 
   function getLeague(slug: string): SluggersLeagueRow | null {
     return (
@@ -213,7 +326,7 @@ export async function createSluggersDirectoryStore(
     actorDid: string | null | undefined,
   ): SluggersRole | null {
     if (!actorDid) return null;
-    if (isOperator(actorDid)) return "commissioner";
+    if (isAppAdmin(actorDid)) return "commissioner";
     const row = getMembership(actorDid, leagueSlug);
     return (row?.role as SluggersRole | undefined) ?? null;
   }
@@ -231,7 +344,7 @@ export async function createSluggersDirectoryStore(
   }
 
   function listLeaguesForDid(did: string): LeagueWithRole[] {
-    if (isOperator(did)) {
+    if (isAppAdmin(did)) {
       return listAllLeagues().map((league) => ({
         league,
         role: "commissioner" as const,
@@ -311,9 +424,9 @@ export async function createSluggersDirectoryStore(
     rawInput: z.input<typeof createLeagueInputSchema>,
     actorDid: string | null | undefined,
   ): SluggersLeagueRow {
-    if (operatorDid && !isOperator(actorDid)) {
+    if (operatorDid && !isAppAdmin(actorDid)) {
       throw new OrbAuthError(
-        "Only the platform operator can create new Sluggers leagues.",
+        "Only the platform operator or a Sluggers app-admin can create new leagues.",
       );
     }
     const input = createLeagueInputSchema.parse(rawInput);
@@ -452,6 +565,44 @@ export async function createSluggersDirectoryStore(
       .run();
   }
 
+  function syncLeagueSeasonSummary(
+    slug: string,
+    summary: {
+      latestSeasonNumber?: number | null;
+      latestSeasonState?: string | null;
+      latestSeasonStartedAt?: string | null;
+      latestSeasonEndedAt?: string | null;
+      teamsCount?: number;
+      matchesCount?: number;
+    },
+  ): void {
+    const updateSet: Partial<typeof sluggersLeagues.$inferInsert> = {
+      updated_at: clock(),
+    };
+    if (summary.latestSeasonNumber !== undefined) {
+      updateSet.latest_season_number = summary.latestSeasonNumber;
+    }
+    if (summary.latestSeasonState !== undefined) {
+      updateSet.latest_season_state = summary.latestSeasonState;
+    }
+    if (summary.latestSeasonStartedAt !== undefined) {
+      updateSet.latest_season_started_at = summary.latestSeasonStartedAt;
+    }
+    if (summary.latestSeasonEndedAt !== undefined) {
+      updateSet.latest_season_ended_at = summary.latestSeasonEndedAt;
+    }
+    if (summary.teamsCount !== undefined) {
+      updateSet.teams_count = summary.teamsCount;
+    }
+    if (summary.matchesCount !== undefined) {
+      updateSet.matches_count = summary.matchesCount;
+    }
+    db.update(sluggersLeagues)
+      .set(updateSet)
+      .where(eq(sluggersLeagues.slug, slug))
+      .run();
+  }
+
   function createInvite(
     rawInput: z.input<typeof createInviteInputSchema>,
     actorDid: string | null | undefined,
@@ -555,6 +706,11 @@ export async function createSluggersDirectoryStore(
 
   return {
     runtime,
+    rebac,
+    isAppAdmin,
+    listSluggersAppAdmins,
+    grantSluggersAppAdmin,
+    revokeSluggersAppAdmin,
     getLeague,
     listPublicLeagues,
     listAllLeagues,
@@ -566,6 +722,7 @@ export async function createSluggersDirectoryStore(
     createLeague,
     updateLeagueSettings,
     updateLeagueStats,
+    syncLeagueSeasonSummary,
     createInvite,
     inspectInvite,
     claimInvite,

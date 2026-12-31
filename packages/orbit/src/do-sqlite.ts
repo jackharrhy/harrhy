@@ -217,6 +217,7 @@ export function createNodeSqlStorage(
   db: NodeSqliteDatabase,
   options?: NodeSqlStorageOptions,
 ): DurableSqlStorage {
+  db.exec("PRAGMA foreign_keys = ON");
   return {
     exec(query: string, ...bindings: unknown[]): DurableSqlCursor {
       const trimmed = query.trim();

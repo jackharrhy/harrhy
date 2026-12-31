@@ -350,7 +350,14 @@ export async function createStreetsStore(
       const listed = parseSnowRemovalStreets(
         await (await get(snowRemovalStreetsUrl(n.id))).json(),
       );
-      // Streets first: a notice row without them would never be fetched again.
+      db.insert(snowRemovalNotices)
+        .values({
+          notice_id: n.id,
+          starts_at: n.startsAt,
+          ends_at: n.endsAt,
+          posted_at: n.postedAt,
+        })
+        .run();
       listed.forEach((s, seq) =>
         db
           .insert(snowRemovalStreets)
@@ -365,14 +372,6 @@ export async function createStreetsStore(
           .onConflictDoNothing()
           .run(),
       );
-      db.insert(snowRemovalNotices)
-        .values({
-          notice_id: n.id,
-          starts_at: n.startsAt,
-          ends_at: n.endsAt,
-          posted_at: n.postedAt,
-        })
-        .run();
       added++;
     }
     return { notices: notices.length, added };

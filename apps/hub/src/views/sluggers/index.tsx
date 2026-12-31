@@ -1,6 +1,8 @@
 import {
   BaseballField,
+  ChemistryGraph,
   type BaseballPosition,
+  type ChemistryNode,
   type FieldPlayer,
 } from "@harrhy/ui/baseball";
 import {
@@ -31,6 +33,14 @@ import {
   tokens,
 } from "@harrhy/ui/theme";
 import { css, type Handle, type RemixNode } from "remix/component";
+import {
+  SluggersAppAdminPanel,
+  SluggersCommissionerConsole,
+  SluggersLiveDraftPanel,
+  SluggersTeamEditPanel,
+  SluggersTradeActionPanel,
+  type SluggersManageTab,
+} from "./manage-panels.tsx";
 import type {
   InvitePreview,
   LeagueWithRole,
@@ -689,7 +699,6 @@ export function SluggersLandingPage(
                     key={league.slug}
                     href={`/${league.slug}`}
                     mix={leagueCardLinkStyles}
-                    style={`border-top: 4px solid ${preset.swatch}`}
                     title={status.tooltip ?? undefined}
                   >
                     <div style="display:flex;align-items:center;gap:0.75rem">
@@ -743,10 +752,11 @@ export function SluggersOperatorManagePage(
     leagues: readonly SluggersLeagueRow[];
     viewer: SluggersViewerSession;
     createdSlug?: string | null;
+    appAdmins?: readonly string[];
   }>,
 ) {
   return () => {
-    const { leagues, viewer, createdSlug } = handle.props;
+    const { leagues, viewer, createdSlug, appAdmins = [] } = handle.props;
     return (
       <SluggersGlobalShell
         title="Manage Sluggers"
@@ -865,6 +875,10 @@ export function SluggersOperatorManagePage(
             </TableContainer>
           </Stack>
         </Panel>
+        <SluggersAppAdminPanel
+          appAdmins={appAdmins}
+          isOperator={Boolean(viewer.isOperator)}
+        />
       </SluggersGlobalShell>
     );
   };
@@ -946,54 +960,74 @@ export function SluggersInvitePage(
 }
 
 export function SluggersManagePage(
-  handle: Handle<{
-    league: SluggersLeagueRow;
-    archive: SluggersLeagueArchive;
-    basePath: string;
-    origin: string;
-    members: readonly SluggersMembershipRow[];
-    invites: readonly SluggersInviteRow[];
-    viewerRole: SluggersRole | null;
-    createdInviteCode?: string | null;
-    savedNotice?: boolean;
-  }>,
+  handle: Handle<
+    {
+      league: SluggersLeagueRow;
+      archive: SluggersLeagueArchive;
+      basePath: string;
+      origin: string;
+      members: readonly SluggersMembershipRow[];
+      invites: readonly SluggersInviteRow[];
+      viewerRole: SluggersRole | null;
+      createdInviteCode?: string | null;
+      savedNotice?: boolean;
+      activeTab?: SluggersManageTab;
+      notice?: string | null;
+      error?: string | null;
+    } & LeagueSeasonProps
+  >,
 ) {
   return () => {
     const {
       league,
       archive,
       basePath,
+      leagueBasePath,
+      allSeasons,
+      activeSeasonId,
       origin,
       members,
       invites,
       viewerRole,
       createdInviteCode,
       savedNotice,
+      activeTab = "season",
+      notice,
+      error,
     } = handle.props;
+    const manageRoot = leagueBasePath ?? basePath;
     return (
       <SluggersPageShell
         title="Manage"
         activeNavId="manage"
         basePath={basePath}
+        leagueBasePath={manageRoot}
+        allSeasons={allSeasons}
+        activeSeasonId={activeSeasonId}
         archive={archive}
         showManage
       >
         <div mix={headerRowStyles}>
           <Stack>
-            <Heading level={1}>{league.name} Settings &amp; Invites</Heading>
+            <Heading level={1}>{league.name} Manage</Heading>
             <Text tone="muted">
               /{league.slug} ({viewerRole ?? "none"})
             </Text>
           </Stack>
-          <a href={`${basePath}/`} mix={linkStyles}>
+          <a href={`${basePath}`} mix={linkStyles}>
             ← Back to league
           </a>
         </div>
 
-        {savedNotice ? (
-          <Notice tone="success">League settings saved.</Notice>
-        ) : null}
-
+        <SluggersCommissionerConsole
+          archive={archive}
+          basePath={basePath}
+          leagueBasePath={manageRoot}
+          activeTab={activeTab}
+          notice={notice ?? (savedNotice ? "League settings saved." : null)}
+          error={error}
+          leagueSettingsSlot={
+            <Stack>
         {createdInviteCode ? (
           <Notice tone="success">
             Invite link:{" "}
@@ -1006,7 +1040,7 @@ export function SluggersManagePage(
         <Panel>
           <Stack>
             <Heading level={2}>League Details</Heading>
-            <form method="post" action={`${basePath}/manage/settings`}>
+            <form method="post" action={`${manageRoot}/manage/settings`}>
               <Stack>
                 <div mix={formRowStyles}>
                   <Field id="settings-name" label="League name">
@@ -1088,7 +1122,7 @@ export function SluggersManagePage(
         <Panel>
           <Stack>
             <Heading level={2}>Create League Invite</Heading>
-            <form method="post" action={`${basePath}/manage/invites`}>
+            <form method="post" action={`${manageRoot}/manage/invites`}>
               <div mix={formRowStyles}>
                 <Field id="invite-role" label="Role">
                   <select id="invite-role" name="role">
@@ -1170,27 +1204,111 @@ export function SluggersManagePage(
             </TableContainer>
           </Stack>
         </Panel>
+            </Stack>
+          }
+        />
       </SluggersPageShell>
     );
   };
 }
 
+interface LeagueSeasonProps {
+  readonly leagueBasePath?: string;
+  readonly allSeasons?: readonly number[];
+  readonly activeSeasonId?: number | null;
+  readonly showManage?: boolean;
+}
+
+const seasonDropdownStyles = css({
+  position: "relative",
+  "& summary": {
+    listStyle: "none",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "0.35rem",
+    padding: "0.26rem 0.7rem",
+    borderRadius: tokens.control.radius,
+    fontSize: "0.82rem",
+    fontWeight: 700,
+    cursor: "pointer",
+    userSelect: "none",
+    border: `1px solid ${tokens.border}`,
+    background: "rgba(0, 0, 0, 0.22)",
+    color: tokens.ink,
+    transition: "border-color 120ms ease, background 120ms ease",
+  },
+  "& summary::-webkit-details-marker": {
+    display: "none",
+  },
+  "& summary:hover, &[open] summary": {
+    borderColor: tokens.accent,
+    background: "rgba(0, 0, 0, 0.34)",
+  },
+  "& [data-season-menu]": {
+    position: "absolute",
+    top: "calc(100% + 0.35rem)",
+    left: 0,
+    minWidth: "9.5rem",
+    padding: "0.3rem",
+    borderRadius: tokens.control.radius,
+    border: `1.5px solid ${tokens.border}`,
+    background: tokens.surface,
+    boxShadow: "0 10px 24px rgba(0, 0, 0, 0.38)",
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.15rem",
+    zIndex: 50,
+  },
+  "& [data-season-menu] a": {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: "0.4rem 0.65rem",
+    borderRadius: "0.4rem",
+    fontSize: "0.84rem",
+    fontWeight: 600,
+    textDecoration: "none",
+    color: tokens.ink,
+  },
+  "& [data-season-menu] a:hover": {
+    background: "rgba(255, 255, 255, 0.12)",
+  },
+  '& [data-season-menu] a[aria-current="page"]': {
+    background: "rgba(255, 255, 255, 0.18)",
+    color: tokens.accent,
+  },
+});
+
 function SluggersPageShell(
-  handle: Handle<{
-    title: string;
-    activeNavId: string;
-    basePath: string;
-    archive: SluggersLeagueArchive;
-    showManage?: boolean;
-    children?: RemixNode;
-  }>,
+  handle: Handle<
+    {
+      title: string;
+      activeNavId: string;
+      basePath: string;
+      archive: SluggersLeagueArchive;
+      children?: RemixNode;
+    } & LeagueSeasonProps
+  >,
 ) {
   return () => {
-    const { title, activeNavId, basePath, archive, showManage, children } =
-      handle.props;
+    const {
+      title,
+      activeNavId,
+      basePath,
+      leagueBasePath,
+      archive,
+      allSeasons,
+      activeSeasonId,
+      showManage,
+      children,
+    } = handle.props;
     const leagueName = archive.meta?.name ?? "Lil' Slug Crew";
     const leagueEmoji = archive.meta?.emoji || DEFAULT_LEAGUE_EMOJI;
     const themePreset = resolveSluggersTheme(archive.meta?.theme);
+    const activeNavItem = NAV_ITEMS.find((i) => i.id === activeNavId);
+    const currentTabPath =
+      activeNavItem && activeNavItem.path !== "/" ? activeNavItem.path : "";
+    const manageRoot = leagueBasePath ?? basePath;
 
     return (
       <html
@@ -1211,22 +1329,49 @@ function SluggersPageShell(
           <header data-topbar-shell mix={topbarShellStyles}>
             <div data-topbar mix={topbarInnerStyles}>
               <Inline>
-                <a
-                  href="/"
-                  style="font-size:0.85rem;color:var(--hui-muted);text-decoration:none"
-                >
-                  Leagues /
-                </a>
                 <a href={basePath || "/"} data-brand mix={brandLinkStyles}>
                   <span>{leagueEmoji}</span>
                   <span>{leagueName}</span>
                 </a>
+                {allSeasons && allSeasons.length > 1 ? (
+                  <details mix={seasonDropdownStyles}>
+                    <summary aria-label="Switch season">
+                      <span>Season {activeSeasonId ?? allSeasons[0]}</span>
+                      <span
+                        aria-hidden="true"
+                        style="font-size:0.7rem;opacity:0.75"
+                      >
+                        ▾
+                      </span>
+                    </summary>
+                    <div
+                      data-season-menu
+                      role="navigation"
+                      aria-label="Seasons"
+                    >
+                      {allSeasons.map((sid) => (
+                        <a
+                          key={sid}
+                          href={`${manageRoot}/s${sid}${currentTabPath}`}
+                          aria-current={
+                            activeSeasonId === sid ? "page" : undefined
+                          }
+                        >
+                          <span>Season {sid}</span>
+                          {activeSeasonId === sid ? <span>✓</span> : null}
+                        </a>
+                      ))}
+                    </div>
+                  </details>
+                ) : null}
               </Inline>
               <nav aria-label="League navigation" mix={topNavStyles}>
                 {NAV_ITEMS.map((item) => (
                   <a
                     key={item.id}
-                    href={`${basePath}${item.path}`}
+                    href={
+                      item.path === "/" ? basePath : `${basePath}${item.path}`
+                    }
                     aria-current={activeNavId === item.id ? "page" : undefined}
                   >
                     {item.label}
@@ -1234,7 +1379,7 @@ function SluggersPageShell(
                 ))}
                 {showManage ? (
                   <a
-                    href={`${basePath}/manage`}
+                    href={`${manageRoot}/manage`}
                     aria-current={activeNavId === "manage" ? "page" : undefined}
                   >
                     Manage
@@ -1308,7 +1453,8 @@ function MatchCard(
             </span>
           </span>
           <span style="font-size:0.68rem;color:var(--hui-muted)">
-            {loc?.name ??
+            {m.label ??
+              loc?.name ??
               (m.state === "upcoming" ? "Upcoming" : `Match #${m.id}`)}
           </span>
         </div>
@@ -1335,15 +1481,25 @@ function MatchCard(
 }
 
 export function SluggersOverviewPage(
-  handle: Handle<{
-    archive: SluggersLeagueArchive;
-    basePath: string;
-    showManage?: boolean;
-  }>,
+  handle: Handle<
+    {
+      archive: SluggersLeagueArchive;
+      basePath: string;
+    } & LeagueSeasonProps
+  >,
 ) {
   return () => {
-    const { archive, basePath, showManage } = handle.props;
+    const {
+      archive,
+      basePath,
+      leagueBasePath,
+      allSeasons,
+      activeSeasonId,
+      showManage,
+    } = handle.props;
     const confById = new Map(archive.conferences.map((c) => [c.id, c]));
+    const teamById = new Map(archive.teams.map((t) => [t.id, t]));
+    const playerById = new Map(archive.players.map((p) => [p.id, p]));
     const season = archive.seasons[archive.seasons.length - 1];
     const seasonStatus = formatSeasonStatus({
       seasonNumber: season?.id ?? null,
@@ -1358,6 +1514,22 @@ export function SluggersOverviewPage(
       .filter((m) => m.state === "finished")
       .slice(-6)
       .toReversed();
+    const topSeasonLeaders = archive.seasonPlayerStats
+      .filter(
+        (s) =>
+          (s.home_runs ?? 0) > 0 ||
+          (s.rbi ?? 0) > 0 ||
+          (s.hits ?? 0) > 0 ||
+          (s.mvps ?? 0) > 0,
+      )
+      .toSorted(
+        (a, b) =>
+          (b.home_runs ?? 0) - (a.home_runs ?? 0) ||
+          (b.rbi ?? 0) - (a.rbi ?? 0) ||
+          (b.hits ?? 0) - (a.hits ?? 0) ||
+          (b.mvps ?? 0) - (a.mvps ?? 0),
+      )
+      .slice(0, 10);
 
     return (
       <SluggersPageShell
@@ -1365,6 +1537,9 @@ export function SluggersOverviewPage(
         activeNavId="overview"
         basePath={basePath}
         archive={archive}
+        leagueBasePath={leagueBasePath}
+        allSeasons={allSeasons}
+        activeSeasonId={activeSeasonId}
         showManage={showManage}
       >
         <div mix={headerRowStyles}>
@@ -1423,6 +1598,7 @@ export function SluggersOverviewPage(
                             : undefined;
                         const diff = row.runsFor - row.runsAgainst;
                         const logo = teamLogoUrl(archive, row.teamId, "small");
+                        const fullTeam = teamById.get(row.teamId);
                         return (
                           <TableRow key={row.teamId}>
                             <TableCell>{idx + 1}</TableCell>
@@ -1444,6 +1620,13 @@ export function SluggersOverviewPage(
                                   {row.name}
                                 </a>
                                 <Badge>{row.abbreviation}</Badge>
+                                {fullTeam?.final_rank === 1 ? (
+                                  <Badge style="border-color:rgba(255,212,59,0.7);color:#ffd43b">
+                                    🏆 Champion
+                                  </Badge>
+                                ) : fullTeam?.final_rank ? (
+                                  <Badge>#{fullTeam.final_rank} Final</Badge>
+                                ) : null}
                               </Inline>
                             </TableCell>
                             <TableCell>{conf?.name ?? "-"}</TableCell>
@@ -1484,6 +1667,76 @@ export function SluggersOverviewPage(
                 ))}
               </div>
             </Stack>
+
+            {topSeasonLeaders.length > 0 ? (
+              <Panel>
+                <Stack>
+                  <Heading level={2}>Season Leaders</Heading>
+                  <TableContainer>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Player</TableHead>
+                          <TableHead>Team</TableHead>
+                          <TableHead>G</TableHead>
+                          <TableHead>H</TableHead>
+                          <TableHead>HR</TableHead>
+                          <TableHead>RBI</TableHead>
+                          <TableHead>MVP</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {topSeasonLeaders.map((st) => {
+                          const p = playerById.get(st.player_id);
+                          const t =
+                            st.team_id !== null
+                              ? teamById.get(st.team_id)
+                              : undefined;
+                          const avatar = playerHeadshotUrl(
+                            p?.image_url ?? null,
+                          );
+                          return (
+                            <TableRow key={`${st.season_id}-${st.player_id}`}>
+                              <TableCell>
+                                {avatar ? (
+                                  <img
+                                    src={avatar}
+                                    alt=""
+                                    width="24"
+                                    height="24"
+                                    mix={avatarSmallStyles}
+                                  />
+                                ) : null}
+                                {p ? (
+                                  <a
+                                    href={`${basePath}/players/${p.id}`}
+                                    mix={linkStyles}
+                                  >
+                                    {p.name}
+                                  </a>
+                                ) : (
+                                  `#${st.player_id}`
+                                )}
+                              </TableCell>
+                              <TableCell>{t?.name ?? "Free Agent"}</TableCell>
+                              <TableCell>
+                                {formatStat(st.games_played)}
+                              </TableCell>
+                              <TableCell>{formatStat(st.hits)}</TableCell>
+                              <TableCell>
+                                <strong>{formatStat(st.home_runs)}</strong>
+                              </TableCell>
+                              <TableCell>{formatStat(st.rbi)}</TableCell>
+                              <TableCell>{formatStat(st.mvps)}</TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                </Stack>
+              </Panel>
+            ) : null}
           </>
         )}
       </SluggersPageShell>
@@ -1491,27 +1744,206 @@ export function SluggersOverviewPage(
   };
 }
 
+const conferenceSectionStyles = css({
+  border: `2px solid rgba(255, 255, 255, 0.22)`,
+  borderRadius: "12px",
+  padding: `${space(1.75)} ${space(2)} ${space(2.25)}`,
+  background: "transparent",
+  display: "flex",
+  flexDirection: "column",
+  gap: space(2),
+});
+
+const conferenceHeadingStyles = css({
+  textAlign: "center",
+  margin: 0,
+  color: tokens.ink,
+  fontFamily: '"SluggersHappiness", var(--hui-font-display)',
+  fontSize: "1.45rem",
+  fontWeight: 800,
+  letterSpacing: "0.02em",
+  textShadow: "0 2px 4px rgba(0, 0, 0, 0.28)",
+});
+
+const conferenceTeamsGridStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  justifyContent: "center",
+  gap: space(2),
+});
+
+const teamDugoutCardStyles = css({
+  position: "relative",
+  width: "min(100%, 384px)",
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  gap: space(1.25),
+  padding: `${space(1.5)} ${space(1.25)}`,
+  borderRadius: tokens.panel.radius,
+  border: `2px solid rgba(255, 255, 255, 0.24)`,
+  background: "rgba(97, 120, 161, 0.38)",
+  boxShadow: "0 3px 0 rgba(0, 0, 0, 0.16)",
+  color: "inherit",
+  textAlign: "center",
+});
+
+const teamHeaderLinkStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  gap: space(0.75),
+  textDecoration: "none",
+  color: "inherit",
+  "&::after": {
+    content: '""',
+    position: "absolute",
+    inset: 0,
+    zIndex: 1,
+    borderRadius: tokens.panel.radius,
+  },
+  "&:hover strong, &:focus-visible strong": {
+    color: tokens.accent,
+    textDecoration: "underline",
+    textUnderlineOffset: "0.18em",
+  },
+});
+
+const playerAvatarLinkStyles = css({
+  position: "relative",
+  zIndex: 2,
+  display: "inline-flex",
+  borderRadius: "999px",
+  textDecoration: "none",
+  color: "inherit",
+  transition: "transform 120ms ease",
+  "&:hover, &:focus-visible": {
+    transform: "scale(1.12)",
+  },
+  "&:hover img, &:hover span, &:focus-visible img, &:focus-visible span": {
+    outline: `2px solid ${tokens.accent}`,
+    outlineOffset: "1px",
+  },
+});
+
+const SHORT_FIELD_NAMES: Record<string, string> = {
+  "Koopa Paratroopa": "Paratroopa",
+  "Koopa Troopa": "K. Troopa",
+  "Donkey Kong": "DK",
+  "Diddy Kong": "Diddy",
+  "Dixie Kong": "Dixie",
+  "Funky Kong": "Funky",
+  "Tiny Kong": "Tiny",
+  "Baby Donkey Kong": "Baby DK",
+  "King K. Rool": "K. Rool",
+  "Petey Piranha": "Petey",
+  "Monty Mole": "Monty",
+  "Baby Mario": "B. Mario",
+  "Baby Luigi": "B. Luigi",
+  "Baby Peach": "B. Peach",
+  "Baby Daisy": "B. Daisy",
+  "Hammer Bro.": "Hammer B.",
+  "Boomerang Bro.": "Boom. Bro.",
+  "Dark Bones": "D. Bones",
+};
+
+function abbreviateFieldName(raw: string): string {
+  const base = raw.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  const mapped = SHORT_FIELD_NAMES[base];
+  if (mapped) return mapped;
+  if (base.length <= 10) return base;
+  const parts = base.split(/\s+/);
+  if (parts.length >= 2) {
+    const mlb = `${parts[0][0]}. ${parts.slice(1).join(" ")}`;
+    if (mlb.length <= 11) return mlb;
+  }
+  return base;
+}
+
+const teamOrderStripStyles = css({
+  display: "flex",
+  justifyContent: "center",
+  flexWrap: "wrap",
+  gap: "0.4rem",
+  width: "100%",
+  paddingBottom: space(1),
+  borderBottom: `1px solid ${tokens.border}`,
+});
+
+const teamOrderSlotStyles = css({
+  position: "relative",
+  zIndex: 2,
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  gap: "0.15rem",
+  fontSize: "0.72rem",
+  lineHeight: 1,
+  textDecoration: "none",
+  color: "inherit",
+  transition: "transform 120ms ease",
+  "&:hover, &:focus-visible": {
+    transform: "scale(1.1)",
+  },
+  "&:hover img, &:hover span, &:focus-visible img, &:focus-visible span": {
+    outline: `2px solid ${tokens.accent}`,
+    outlineOffset: "1px",
+  },
+});
+
+const teamBenchStripStyles = css({
+  display: "flex",
+  justifyContent: "center",
+  alignItems: "center",
+  flexWrap: "wrap",
+  gap: "0.45rem",
+  width: "100%",
+  marginTop: "auto",
+  paddingTop: space(0.75),
+  borderTop: `1px solid ${tokens.border}`,
+});
+
 export function SluggersTeamsPage(
-  handle: Handle<{
-    archive: SluggersLeagueArchive;
-    basePath: string;
-    showManage?: boolean;
-  }>,
+  handle: Handle<
+    {
+      archive: SluggersLeagueArchive;
+      basePath: string;
+    } & LeagueSeasonProps
+  >,
 ) {
   return () => {
-    const { archive, basePath, showManage } = handle.props;
+    const {
+      archive,
+      basePath,
+      leagueBasePath,
+      allSeasons,
+      activeSeasonId,
+      showManage,
+    } = handle.props;
+    const standingRankById = new Map(
+      archive.standings.map((s, idx) => [s.teamId, idx + 1]),
+    );
     const standingById = new Map(archive.standings.map((s) => [s.teamId, s]));
     const confById = new Map(archive.conferences.map((c) => [c.id, c]));
-    const playerById = new Map(archive.players.map((p) => [p.id, p]));
-    const playerCountByTeam = new Map<number, number>();
-    for (const p of archive.players) {
-      if (p.team_id !== null) {
-        playerCountByTeam.set(
-          p.team_id,
-          (playerCountByTeam.get(p.team_id) ?? 0) + 1,
-        );
-      }
+    const lineupByPlayer = new Map(
+      archive.teamLineup.map((l) => [l.player_id, l]),
+    );
+
+    // Group teams by conference, ordered by standings rank within each conference
+    const groups = new Map<number | null, (typeof archive.teams)[number][]>();
+    for (const t of archive.teams) {
+      const key = t.conference_id ?? null;
+      const list = groups.get(key) ?? [];
+      list.push(t);
+      groups.set(key, list);
     }
+    const sortedGroups = [...groups.entries()].toSorted(([a], [b]) => {
+      if (a === null) return 1;
+      if (b === null) return -1;
+      return (confById.get(a)?.name ?? "").localeCompare(
+        confById.get(b)?.name ?? "",
+      );
+    });
 
     return (
       <SluggersPageShell
@@ -1519,70 +1951,233 @@ export function SluggersTeamsPage(
         activeNavId="teams"
         basePath={basePath}
         archive={archive}
+        leagueBasePath={leagueBasePath}
+        allSeasons={allSeasons}
+        activeSeasonId={activeSeasonId}
         showManage={showManage}
       >
-        <div mix={headerRowStyles}>
-          <Heading level={1}>Teams ({archive.teams.length})</Heading>
+        <div style="text-align:center">
+          <Heading level={1}>Teams</Heading>
         </div>
-        <div mix={cardGridStyles}>
-          {archive.teams.map((t) => {
-            const st = standingById.get(t.id);
-            const conf =
-              t.conference_id !== null
-                ? confById.get(t.conference_id)
-                : undefined;
-            const captain =
-              t.captain_id !== null ? playerById.get(t.captain_id) : undefined;
-            const bannerLogo = teamLogoUrl(archive, t.id, "large");
+
+        <Stack>
+          {sortedGroups.map(([confId, groupTeams]) => {
+            const conf = confId !== null ? confById.get(confId) : undefined;
+            const confColor =
+              conf?.color && /^#[0-9a-f]{6}$/i.test(conf.color)
+                ? conf.color
+                : null;
+            const orderedTeams = groupTeams.toSorted(
+              (a, b) =>
+                (standingRankById.get(a.id) ?? 99) -
+                (standingRankById.get(b.id) ?? 99),
+            );
             return (
-              <Panel key={t.id}>
-                <Stack>
-                  {bannerLogo ? (
-                    <a href={`${basePath}/teams/${t.id}`}>
-                      <img
-                        src={bannerLogo}
-                        alt={t.name}
-                        mix={teamBannerLogoStyles}
-                      />
-                    </a>
-                  ) : null}
-                  <Inline>
-                    <a href={`${basePath}/teams/${t.id}`} mix={linkStyles}>
-                      {t.name}
-                    </a>
-                    <Badge>{t.abbreviation}</Badge>
-                  </Inline>
-                  <Text tone="muted">
-                    {st
-                      ? `${st.wins}-${st.losses}${st.ties ? `-${st.ties}` : ""}`
-                      : "0-0"}{" "}
-                    ({st?.managerName ?? "Manager"},{" "}
-                    {playerCountByTeam.get(t.id) ?? 0} players)
-                  </Text>
-                  <Inline>
-                    {conf ? <Badge>{conf.name}</Badge> : null}
-                    {captain ? <Badge>Captain: {captain.name}</Badge> : null}
-                  </Inline>
-                </Stack>
-              </Panel>
+              <section
+                key={String(confId ?? "none")}
+                data-conference
+                mix={conferenceSectionStyles}
+                style={confColor ? `border-color:${confColor}66` : undefined}
+              >
+                <h2 mix={conferenceHeadingStyles}>
+                  {conf?.name ?? "No Conference"}
+                </h2>
+                <div mix={conferenceTeamsGridStyles}>
+                  {orderedTeams.map((t) => {
+                    const st = standingById.get(t.id);
+                    const rank = standingRankById.get(t.id);
+                    const bannerLogo = teamLogoUrl(archive, t.id, "large");
+                    const roster = archive.players.filter(
+                      (p) => p.team_id === t.id,
+                    );
+                    const battingOrder = roster
+                      .map((p) => ({
+                        player: p,
+                        lineup: lineupByPlayer.get(p.id),
+                      }))
+                      .filter(
+                        (x) =>
+                          x.lineup?.batting_order !== null &&
+                          x.lineup?.batting_order !== undefined,
+                      )
+                      .toSorted(
+                        (a, b) =>
+                          (a.lineup?.batting_order ?? 99) -
+                          (b.lineup?.batting_order ?? 99),
+                      );
+                    const fieldPlayers: FieldPlayer[] = [];
+                    const bench: typeof roster = [];
+                    for (const p of roster) {
+                      const l = lineupByPlayer.get(p.id);
+                      if (l && isBaseballPosition(l.fielding_position)) {
+                        fieldPlayers.push({
+                          id: String(p.id),
+                          name: p.name,
+                          shortName: abbreviateFieldName(p.name),
+                          href: `${basePath}/players/${p.id}`,
+                          position: l.fielding_position,
+                          image: playerHeadshotUrl(p.image_url),
+                          detail: t.captain_id === p.id ? "Captain" : undefined,
+                        });
+                      } else {
+                        bench.push(p);
+                      }
+                    }
+
+                    return (
+                      <article key={t.id} mix={teamDugoutCardStyles}>
+                        <a
+                          href={`${basePath}/teams/${t.id}`}
+                          mix={teamHeaderLinkStyles}
+                        >
+                          <div style="display:flex;flex-direction:column;align-items:center;gap:0.2rem">
+                            <div style="display:flex;align-items:center;justify-content:center;gap:0.4rem;flex-wrap:wrap">
+                              {rank ? (
+                                <span style="font-size:0.8rem;font-weight:700;color:var(--hui-muted)">
+                                  #{rank}
+                                </span>
+                              ) : null}
+                              <strong style="font-family:var(--hui-font-display);font-size:1.12rem;line-height:1.2">
+                                {t.name}
+                              </strong>
+                              {t.final_rank === 1 ? (
+                                <Badge style="border-color:rgba(255,212,59,0.7);color:#ffd43b">
+                                  🏆
+                                </Badge>
+                              ) : null}
+                            </div>
+                            <div style="font-size:0.8rem;color:var(--hui-muted)">
+                              {st?.managerName ?? "Manager"} (
+                              {st
+                                ? `${st.wins}-${st.losses}${st.ties ? `-${st.ties}` : ""}`
+                                : "0-0"}
+                              )
+                            </div>
+                          </div>
+
+                          {bannerLogo ? (
+                            <img
+                              src={bannerLogo}
+                              alt={t.name}
+                              style="height:56px;width:auto;max-width:160px;object-fit:contain;filter:drop-shadow(0 3px 5px rgba(0,0,0,0.35))"
+                            />
+                          ) : null}
+                        </a>
+
+                        {battingOrder.length > 0 ? (
+                          <div mix={teamOrderStripStyles}>
+                            {battingOrder.map(({ player, lineup }) => {
+                              const avatar = playerHeadshotUrl(
+                                player.image_url,
+                              );
+                              return (
+                                <a
+                                  key={player.id}
+                                  href={`${basePath}/players/${player.id}`}
+                                  title={`#${lineup?.batting_order} ${player.name}`}
+                                  mix={teamOrderSlotStyles}
+                                >
+                                  <strong style="color:var(--hui-accent)">
+                                    {lineup?.batting_order}
+                                  </strong>
+                                  {avatar ? (
+                                    <img
+                                      src={avatar}
+                                      alt={player.name}
+                                      width="28"
+                                      height="28"
+                                      style="width:28px;height:28px;border-radius:999px;object-fit:contain;background:rgba(255,255,255,0.14)"
+                                    />
+                                  ) : (
+                                    <span style="width:28px;height:28px;border-radius:999px;display:inline-grid;place-items:center;background:rgba(255,255,255,0.14);font-size:0.65rem;font-weight:700">
+                                      {player.name.slice(0, 2).toUpperCase()}
+                                    </span>
+                                  )}
+                                </a>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+
+                        {fieldPlayers.length > 0 ? (
+                          <div style="width:100%;position:relative;z-index:2;pointer-events:none">
+                            <BaseballField
+                              label={`${t.name} defense`}
+                              players={fieldPlayers}
+                            />
+                          </div>
+                        ) : null}
+
+                        {bench.length > 0 ? (
+                          <div mix={teamBenchStripStyles}>
+                            <span style="font-size:0.7rem;color:var(--hui-muted);font-weight:700;text-transform:uppercase;letter-spacing:0.05em">
+                              Bench
+                            </span>
+                            {bench.map((p) => {
+                              const avatar = playerHeadshotUrl(p.image_url);
+                              return (
+                                <a
+                                  key={p.id}
+                                  href={`${basePath}/players/${p.id}`}
+                                  title={p.name}
+                                  mix={playerAvatarLinkStyles}
+                                >
+                                  {avatar ? (
+                                    <img
+                                      src={avatar}
+                                      alt={p.name}
+                                      width="24"
+                                      height="24"
+                                      style="width:24px;height:24px;border-radius:999px;object-fit:contain;background:rgba(255,255,255,0.12)"
+                                    />
+                                  ) : (
+                                    <span style="width:24px;height:24px;border-radius:999px;display:inline-grid;place-items:center;background:rgba(255,255,255,0.14);font-size:0.6rem;font-weight:700">
+                                      {p.name.slice(0, 2).toUpperCase()}
+                                    </span>
+                                  )}
+                                </a>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
             );
           })}
-        </div>
+        </Stack>
       </SluggersPageShell>
     );
   };
 }
 
 export function SluggersTeamDetailPage(
-  handle: Handle<{
-    archive: SluggersLeagueArchive;
-    teamId: number;
-    basePath: string;
-    showManage?: boolean;
-  }>,
+  handle: Handle<
+    {
+      archive: SluggersLeagueArchive;
+      teamId: number;
+      basePath: string;
+      canEdit?: boolean;
+      notice?: string | null;
+      error?: string | null;
+    } & LeagueSeasonProps
+  >,
 ) {
   return () => {
-    const { archive, teamId, basePath, showManage } = handle.props;
+    const {
+      archive,
+      teamId,
+      basePath,
+      leagueBasePath,
+      allSeasons,
+      activeSeasonId,
+      showManage,
+      canEdit,
+      notice,
+      error,
+    } = handle.props;
     const team = archive.teams.find((t) => t.id === teamId);
     if (!team) {
       return (
@@ -1591,6 +2186,9 @@ export function SluggersTeamDetailPage(
           activeNavId="teams"
           basePath={basePath}
           archive={archive}
+          leagueBasePath={leagueBasePath}
+          allSeasons={allSeasons}
+          activeSeasonId={activeSeasonId}
           showManage={showManage}
         >
           <Notice tone="danger">Team #{teamId} was not found.</Notice>
@@ -1634,6 +2232,9 @@ export function SluggersTeamDetailPage(
         activeNavId="teams"
         basePath={basePath}
         archive={archive}
+        leagueBasePath={leagueBasePath}
+        allSeasons={allSeasons}
+        activeSeasonId={activeSeasonId}
         showManage={showManage}
       >
         <div mix={headerRowStyles}>
@@ -1751,20 +2352,37 @@ export function SluggersTeamDetailPage(
             </Stack>
           </Panel>
         </div>
+        {canEdit ? (
+          <SluggersTeamEditPanel
+            archive={archive}
+            teamId={team.id}
+            basePath={basePath}
+            notice={notice}
+            error={error}
+          />
+        ) : null}
       </SluggersPageShell>
     );
   };
 }
 
 export function SluggersPlayersPage(
-  handle: Handle<{
-    archive: SluggersLeagueArchive;
-    basePath: string;
-    showManage?: boolean;
-  }>,
+  handle: Handle<
+    {
+      archive: SluggersLeagueArchive;
+      basePath: string;
+    } & LeagueSeasonProps
+  >,
 ) {
   return () => {
-    const { archive, basePath, showManage } = handle.props;
+    const {
+      archive,
+      basePath,
+      leagueBasePath,
+      allSeasons,
+      activeSeasonId,
+      showManage,
+    } = handle.props;
     const teamById = new Map(archive.teams.map((t) => [t.id, t]));
     const statByChar = new Map(archive.stats.map((s) => [s.character, s]));
 
@@ -1774,6 +2392,9 @@ export function SluggersPlayersPage(
         activeNavId="players"
         basePath={basePath}
         archive={archive}
+        leagueBasePath={leagueBasePath}
+        allSeasons={allSeasons}
+        activeSeasonId={activeSeasonId}
         showManage={showManage}
       >
         <div mix={headerRowStyles}>
@@ -1875,16 +2496,179 @@ export function SluggersPlayersPage(
   };
 }
 
+const playerAttrsGridStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+  gap: space(2.5),
+  "@media (max-width: 64rem)": {
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+    gap: space(2),
+  },
+  "@media (max-width: 34rem)": {
+    gridTemplateColumns: "minmax(0, 1fr)",
+  },
+  "& section": {
+    display: "flex",
+    flexDirection: "column",
+    gap: space(0.75),
+    minWidth: 0,
+  },
+  "& h3": {
+    margin: 0,
+    paddingBottom: space(0.5),
+    borderBottom: `1px solid ${tokens.border}`,
+    fontFamily: "var(--hui-font-display)",
+    fontSize: "0.95rem",
+    fontWeight: 800,
+    letterSpacing: "0.02em",
+    color: tokens.accent,
+  },
+  "& dl": {
+    margin: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.3rem",
+    fontSize: "0.86rem",
+  },
+  "& dl > div": {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: space(1),
+    paddingBlock: "0.18rem",
+    borderBottom: "1px solid rgba(255, 255, 255, 0.07)",
+  },
+  "& dl > div:last-child": {
+    borderBottom: "none",
+  },
+  "& dt": {
+    color: tokens.muted,
+  },
+  "& dd": {
+    margin: 0,
+    textAlign: "right",
+    fontWeight: 700,
+    fontVariantNumeric: "tabular-nums",
+  },
+});
+
+const cssRatingBarRowStyles = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.28rem",
+  paddingBlock: "0.22rem",
+});
+
+const cssRatingSegmentsStyles = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(10, 1fr)",
+  gap: "3px",
+  height: "9px",
+  "& span": {
+    borderRadius: "2px",
+    background: "rgba(255, 255, 255, 0.14)",
+  },
+});
+
+const gameLogResultBadgeStyles = css({
+  display: "inline-grid",
+  placeItems: "center",
+  width: "1.6rem",
+  height: "1.6rem",
+  borderRadius: "6px",
+  fontFamily: "var(--hui-font-display)",
+  fontWeight: 800,
+  fontSize: "0.75rem",
+  flexShrink: 0,
+  '&[data-result="W"]': {
+    background: "rgba(74, 222, 128, 0.22)",
+    border: "1.5px solid rgba(74, 222, 128, 0.65)",
+    color: "#86efac",
+  },
+  '&[data-result="L"]': {
+    background: "rgba(248, 113, 113, 0.22)",
+    border: "1.5px solid rgba(248, 113, 113, 0.65)",
+    color: "#fca5a5",
+  },
+  '&[data-result="T"]': {
+    background: "rgba(255, 255, 255, 0.12)",
+    border: "1.5px solid rgba(255, 255, 255, 0.3)",
+    color: tokens.muted,
+  },
+});
+
+const gameLogStatsStripStyles = css({
+  display: "flex",
+  alignItems: "center",
+  flexWrap: "wrap",
+  gap: "0.45rem",
+});
+
+const gameLogStatPillStyles = css({
+  display: "inline-flex",
+  flexDirection: "column",
+  alignItems: "center",
+  minWidth: "3.1rem",
+  padding: "0.22rem 0.5rem",
+  borderRadius: "8px",
+  background: "rgba(15, 31, 66, 0.36)",
+  border: "1px solid rgba(255, 255, 255, 0.12)",
+  fontVariantNumeric: "tabular-nums",
+  lineHeight: 1.15,
+  "& small": {
+    fontSize: "0.62rem",
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.04em",
+    color: tokens.muted,
+  },
+  "& strong": {
+    fontSize: "0.86rem",
+    fontWeight: 800,
+  },
+});
+
+const gameLogSummaryStripStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  gap: "0.5rem",
+  alignItems: "center",
+});
+
+const gameLogMatchLinkStyles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.65rem",
+  textDecoration: "none",
+  color: "inherit",
+  "&:hover [data-opp-name], &:focus-visible [data-opp-name]": {
+    color: tokens.accent,
+    textDecoration: "underline",
+    textUnderlineOffset: "0.18em",
+  },
+});
+
+const numCellStyle = "text-align:right;font-variant-numeric:tabular-nums";
+
 export function SluggersPlayerDetailPage(
-  handle: Handle<{
-    archive: SluggersLeagueArchive;
-    playerId: number;
-    basePath: string;
-    showManage?: boolean;
-  }>,
+  handle: Handle<
+    {
+      archive: SluggersLeagueArchive;
+      playerId: number;
+      basePath: string;
+    } & LeagueSeasonProps
+  >,
 ) {
   return () => {
-    const { archive, playerId, basePath, showManage } = handle.props;
+    const {
+      archive,
+      playerId,
+      basePath,
+      leagueBasePath,
+      allSeasons,
+      activeSeasonId,
+      showManage,
+    } = handle.props;
     const player = archive.players.find((p) => p.id === playerId);
     if (!player) {
       return (
@@ -1893,6 +2677,9 @@ export function SluggersPlayerDetailPage(
           activeNavId="players"
           basePath={basePath}
           archive={archive}
+          leagueBasePath={leagueBasePath}
+          allSeasons={allSeasons}
+          activeSeasonId={activeSeasonId}
           showManage={showManage}
         >
           <Notice tone="danger">Player #{playerId} was not found.</Notice>
@@ -1918,19 +2705,87 @@ export function SluggersPlayerDetailPage(
             c.character2 === player.stats_character,
         )
       : [];
-    const positiveChem = chemRows
-      .filter((c) => c.relationship === "positive")
-      .map((c) =>
-        c.character1 === player.stats_character ? c.character2 : c.character1,
-      );
-    const negativeChem = chemRows
-      .filter((c) => c.relationship === "negative")
-      .map((c) =>
-        c.character1 === player.stats_character ? c.character2 : c.character1,
-      );
+    const teamById = new Map(archive.teams.map((t) => [t.id, t]));
+    const playersByChar = new Map<string, (typeof archive.players)[number][]>();
+    for (const p of archive.players) {
+      if (p.id === player.id || !p.stats_character) continue;
+      const list = playersByChar.get(p.stats_character) ?? [];
+      list.push(p);
+      playersByChar.set(p.stats_character, list);
+    }
+    const chemNodes: ChemistryNode[] = [];
+    const seenNodeIds = new Set<string>();
+    for (const c of chemRows) {
+      const partnerChar =
+        c.character1 === player.stats_character ? c.character2 : c.character1;
+      const kind = c.relationship === "negative" ? "negative" : "positive";
+      const matched = playersByChar.get(partnerChar) ?? [];
+      if (matched.length > 0) {
+        for (const mp of matched) {
+          const id = `player-${mp.id}`;
+          if (seenNodeIds.has(id)) continue;
+          seenNodeIds.add(id);
+          const partnerTeam =
+            mp.team_id !== null ? teamById.get(mp.team_id) : undefined;
+          chemNodes.push({
+            id,
+            name: mp.name,
+            shortName: abbreviateFieldName(mp.name),
+            kind,
+            image: playerHeadshotUrl(mp.image_url),
+            href: `${basePath}/players/${mp.id}`,
+            badge: partnerTeam?.abbreviation ?? "FA",
+            active: mp.team_id !== null && mp.team_id === player.team_id,
+          });
+        }
+      } else {
+        const id = `char-${partnerChar}`;
+        if (seenNodeIds.has(id)) continue;
+        seenNodeIds.add(id);
+        chemNodes.push({
+          id,
+          name: partnerChar,
+          shortName: abbreviateFieldName(partnerChar),
+          kind,
+        });
+      }
+    }
     const playerStats = archive.matchPlayerStats.filter(
       (s) => s.player_id === player.id,
     );
+    const seasonStat = archive.seasonPlayerStats.find(
+      (s) => s.player_id === player.id,
+    );
+    const matchById = new Map(archive.matches.map((m) => [m.id, m]));
+    const locationById = new Map(archive.matchLocations.map((l) => [l.id, l]));
+    const matchBattingByMatchId = new Map(
+      archive.matchBattingOrders
+        .filter((b) => b.player_id === player.id)
+        .map((b) => [b.match_id, b]),
+    );
+    const totals = playerStats.reduce(
+      (acc, r) => {
+        acc.pa += r.plate_appearances ?? 0;
+        acc.hits += r.hits ?? 0;
+        acc.hr += r.home_runs ?? 0;
+        acc.rbi += r.rbi ?? 0;
+        acc.outs +=
+          (r.innings_pitched_whole ?? 0) * 3 + (r.innings_pitched_partial ?? 0);
+        acc.k += r.strikeouts ?? 0;
+        acc.er += r.earned_runs ?? 0;
+        acc.err += r.errors ?? 0;
+        return acc;
+      },
+      { pa: 0, hits: 0, hr: 0, rbi: 0, outs: 0, k: 0, er: 0, err: 0 },
+    );
+    const totalIp =
+      totals.outs > 0
+        ? `${Math.floor(totals.outs / 3)}.${totals.outs % 3}`
+        : null;
+    const battingAvg =
+      totals.pa > 0
+        ? (totals.hits / totals.pa).toFixed(3).replace(/^0/, "")
+        : null;
     const avatar = playerHeadshotUrl(player.image_url);
 
     return (
@@ -1939,6 +2794,9 @@ export function SluggersPlayerDetailPage(
         activeNavId="players"
         basePath={basePath}
         archive={archive}
+        leagueBasePath={leagueBasePath}
+        allSeasons={allSeasons}
+        activeSeasonId={activeSeasonId}
         showManage={showManage}
       >
         <div mix={headerRowStyles}>
@@ -1988,41 +2846,152 @@ export function SluggersPlayerDetailPage(
           <Panel>
             <Stack>
               <Heading level={2}>Character Attributes</Heading>
-              <div mix={statGridStyles}>
-                {(
-                  [
-                    ["Class", st.character_class],
-                    ["Ability", st.ability],
-                    [
-                      "Throws / Bats",
-                      `${st.throwing_arm} / ${st.batting_stance}`,
-                    ],
-                    ["Trajectory", st.hitting_trajectory],
-                    ["Weight", st.weight],
-                    ["Batting CSS", st.batting_css],
-                    ["Pitching CSS", st.pitching_css],
-                    ["Fielding CSS", st.fielding_css],
-                    ["Speed CSS", st.speed_css],
-                    ["Slap Contact", st.slap_hit_contact_size],
-                    ["Charge Contact", st.charge_hit_contact_size],
-                    ["Slap Power", st.slap_hit_power],
-                    ["Charge Power", st.charge_hit_power],
-                    ["Bunting", st.bunting],
-                    ["Speed", st.speed],
-                    ["Throw Speed", st.throwing_speed],
-                    ["Fielding", st.fielding],
-                    ["Fastball", st.fastball_speed],
-                    ["Curveball", st.curveball_speed],
-                    ["Curve / Stamina", `${st.curve} / ${st.stamina}`],
-                  ] as const
-                ).map(([label, val]) => (
-                  <div key={label} mix={statCellStyles}>
-                    <span style="font-size:0.72rem;color:var(--hui-muted)">
-                      {label}
-                    </span>
-                    <strong style="font-size:0.95rem">{String(val)}</strong>
+              <div mix={playerAttrsGridStyles}>
+                <section>
+                  <h3>Displayed Stats</h3>
+                  <div style="display:flex;flex-direction:column;gap:0.45rem">
+                    {(
+                      [
+                        ["Pitching", st.pitching_css, "#38bdf8"],
+                        ["Batting", st.batting_css, "#f87171"],
+                        ["Fielding", st.fielding_css, "#4ade80"],
+                        ["Running", st.speed_css, "#facc15"],
+                      ] as const
+                    ).map(([label, score, color]) => {
+                      const filled = Math.max(0, Math.min(10, score));
+                      return (
+                        <div key={label} mix={cssRatingBarRowStyles}>
+                          <div style="display:flex;justify-content:space-between;align-items:baseline;font-size:0.84rem">
+                            <span style="color:var(--hui-muted)">{label}</span>
+                            <strong style="font-variant-numeric:tabular-nums">
+                              {score}
+                              <span style="color:var(--hui-muted);font-weight:500;font-size:0.74rem">
+                                /10
+                              </span>
+                            </strong>
+                          </div>
+                          <div
+                            mix={cssRatingSegmentsStyles}
+                            role="meter"
+                            aria-label={label}
+                            aria-valuenow={filled}
+                            aria-valuemin={0}
+                            aria-valuemax={10}
+                          >
+                            {Array.from({ length: 10 }, (_, idx) => (
+                              <span
+                                key={idx}
+                                style={
+                                  idx < filled
+                                    ? `background:${color};box-shadow:0 0 6px ${color}55`
+                                    : undefined
+                                }
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                ))}
+                </section>
+
+                <section>
+                  <h3>Basic Info</h3>
+                  <dl>
+                    <div>
+                      <dt>Character</dt>
+                      <dd>{st.character}</dd>
+                    </div>
+                    <div>
+                      <dt>Class</dt>
+                      <dd>{st.character_class}</dd>
+                    </div>
+                    <div>
+                      <dt>Captain</dt>
+                      <dd>{st.captain ? "Yes" : "No"}</dd>
+                    </div>
+                    <div>
+                      <dt>Ability</dt>
+                      <dd>{st.ability}</dd>
+                    </div>
+                    <div>
+                      <dt>Weight</dt>
+                      <dd>{st.weight}</dd>
+                    </div>
+                    <div>
+                      <dt>Speed</dt>
+                      <dd>{st.speed}</dd>
+                    </div>
+                  </dl>
+                </section>
+
+                <section>
+                  <h3>Batting</h3>
+                  <dl>
+                    <div>
+                      <dt>Stance</dt>
+                      <dd>{st.batting_stance}</dd>
+                    </div>
+                    <div>
+                      <dt>Trajectory</dt>
+                      <dd>{st.hitting_trajectory}</dd>
+                    </div>
+                    <div>
+                      <dt>Slap Contact</dt>
+                      <dd>{st.slap_hit_contact_size}</dd>
+                    </div>
+                    <div>
+                      <dt>Charge Contact</dt>
+                      <dd>{st.charge_hit_contact_size}</dd>
+                    </div>
+                    <div>
+                      <dt>Slap Power</dt>
+                      <dd>{st.slap_hit_power}</dd>
+                    </div>
+                    <div>
+                      <dt>Charge Power</dt>
+                      <dd>{st.charge_hit_power}</dd>
+                    </div>
+                    <div>
+                      <dt>Bunting</dt>
+                      <dd>{st.bunting}</dd>
+                    </div>
+                  </dl>
+                </section>
+
+                <section>
+                  <h3>Pitching &amp; Fielding</h3>
+                  <dl>
+                    <div>
+                      <dt>Throwing Arm</dt>
+                      <dd>{st.throwing_arm}</dd>
+                    </div>
+                    <div>
+                      <dt>Throwing Speed</dt>
+                      <dd>{st.throwing_speed}</dd>
+                    </div>
+                    <div>
+                      <dt>Fielding</dt>
+                      <dd>{st.fielding}</dd>
+                    </div>
+                    <div>
+                      <dt>Fastball Speed</dt>
+                      <dd>{st.fastball_speed}</dd>
+                    </div>
+                    <div>
+                      <dt>Curveball Speed</dt>
+                      <dd>{st.curveball_speed}</dd>
+                    </div>
+                    <div>
+                      <dt>Curve</dt>
+                      <dd>{st.curve}</dd>
+                    </div>
+                    <div>
+                      <dt>Stamina</dt>
+                      <dd>{st.stamina}</dd>
+                    </div>
+                  </dl>
+                </section>
               </div>
             </Stack>
           </Panel>
@@ -2031,66 +3000,283 @@ export function SluggersPlayerDetailPage(
         <Panel>
           <Stack>
             <Heading level={2}>Chemistry</Heading>
-            <Text>
-              <strong>Positive ({positiveChem.length}):</strong>{" "}
-              {positiveChem.length > 0 ? positiveChem.join(", ") : "None"}
-            </Text>
-            <Text>
-              <strong>Negative ({negativeChem.length}):</strong>{" "}
-              {negativeChem.length > 0 ? negativeChem.join(", ") : "None"}
-            </Text>
+            <ChemistryGraph
+              label={`${player.name} chemistry`}
+              subject={{
+                id: String(player.id),
+                name: player.name,
+                image: avatar,
+                detail: team?.abbreviation,
+              }}
+              relations={chemNodes}
+            />
           </Stack>
         </Panel>
 
         <Panel>
           <Stack>
-            <Heading level={2}>
-              Recorded Match Appearances ({playerStats.length})
-            </Heading>
+            <div mix={headerRowStyles}>
+              <Heading level={2}>
+                {playerStats.length > 0
+                  ? `Match Appearances (${playerStats.length})`
+                  : seasonStat
+                    ? "Season Stats"
+                    : "Match Appearances (0)"}
+              </Heading>
+              {playerStats.length > 0 ? (
+                <div mix={gameLogSummaryStripStyles}>
+                  {totals.pa > 0 ? (
+                    <Badge>
+                      {totals.hits}-{totals.pa}
+                      {battingAvg ? ` (${battingAvg})` : ""}
+                    </Badge>
+                  ) : null}
+                  {totals.hr > 0 ? <Badge>{totals.hr} HR</Badge> : null}
+                  {totals.rbi > 0 ? <Badge>{totals.rbi} RBI</Badge> : null}
+                  {totalIp ? <Badge>{totalIp} IP</Badge> : null}
+                  {totals.k > 0 ? <Badge>{totals.k} K</Badge> : null}
+                  {totals.er > 0 ? <Badge>{totals.er} ER</Badge> : null}
+                </div>
+              ) : null}
+            </div>
+
             {playerStats.length === 0 ? (
-              <Text tone="muted">No recorded match box-score stats yet.</Text>
+              seasonStat ? (
+                <div mix={gameLogStatsStripStyles}>
+                  {(
+                    [
+                      ["GP", seasonStat.games_played],
+                      ["PA", seasonStat.plate_appearances],
+                      ["H", seasonStat.hits],
+                      ["HR", seasonStat.home_runs],
+                      ["RBI", seasonStat.rbi],
+                      ["R", seasonStat.runs],
+                      ["SB", seasonStat.steals],
+                      [
+                        "IP",
+                        seasonStat.innings_pitched_whole !== null ||
+                        seasonStat.innings_pitched_partial !== null
+                          ? `${seasonStat.innings_pitched_whole ?? 0}.${seasonStat.innings_pitched_partial ?? 0}`
+                          : null,
+                      ],
+                    ] as const
+                  )
+                    .filter(([, v]) => v !== null && v !== undefined)
+                    .map(([label, val]) => (
+                      <div key={label} mix={gameLogStatPillStyles}>
+                        <small>{label}</small>
+                        <strong>{String(val)}</strong>
+                      </div>
+                    ))}
+                </div>
+              ) : (
+                <Text tone="muted">No recorded match box-score stats yet.</Text>
+              )
             ) : (
               <TableContainer>
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead>Match</TableHead>
-                      <TableHead>PA</TableHead>
-                      <TableHead>H</TableHead>
-                      <TableHead>HR</TableHead>
-                      <TableHead>RBI</TableHead>
-                      <TableHead>IP</TableHead>
-                      <TableHead>K</TableHead>
-                      <TableHead>ER</TableHead>
-                      <TableHead>E</TableHead>
+                      <TableHead style={numCellStyle}>PA</TableHead>
+                      <TableHead style={numCellStyle}>H</TableHead>
+                      <TableHead style={numCellStyle}>HR</TableHead>
+                      <TableHead style={numCellStyle}>RBI</TableHead>
+                      <TableHead style={numCellStyle}>IP</TableHead>
+                      <TableHead style={numCellStyle}>K</TableHead>
+                      <TableHead style={numCellStyle}>ER</TableHead>
+                      <TableHead style={numCellStyle}>E</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {playerStats.map((r) => (
-                      <TableRow key={`${r.match_id}-${r.player_id}`}>
-                        <TableCell>
-                          <a
-                            href={`${basePath}/matches/${r.match_id}`}
-                            mix={linkStyles}
+                    {playerStats.map((r) => {
+                      const match = matchById.get(r.match_id);
+                      const isTeamA = match
+                        ? match.team_a_id === r.team_id
+                        : true;
+                      const oppId = match
+                        ? isTeamA
+                          ? match.team_b_id
+                          : match.team_a_id
+                        : null;
+                      const oppTeam =
+                        oppId !== null ? teamById.get(oppId) : undefined;
+                      const oppLogo =
+                        oppId !== null
+                          ? teamLogoUrl(archive, oppId, "small")
+                          : null;
+                      const myScore = match
+                        ? isTeamA
+                          ? match.team_a_score
+                          : match.team_b_score
+                        : null;
+                      const oppScore = match
+                        ? isTeamA
+                          ? match.team_b_score
+                          : match.team_a_score
+                        : null;
+                      const resultCode =
+                        myScore !== null && oppScore !== null
+                          ? myScore > oppScore
+                            ? "W"
+                            : myScore < oppScore
+                              ? "L"
+                              : "T"
+                          : null;
+                      const stadium =
+                        match?.location_id !== null &&
+                        match?.location_id !== undefined
+                          ? locationById.get(match.location_id)?.name
+                          : null;
+                      const battingRow = matchBattingByMatchId.get(r.match_id);
+                      const playedTeam =
+                        r.team_id !== player.team_id
+                          ? teamById.get(r.team_id)
+                          : undefined;
+                      const ipStr =
+                        r.innings_pitched_whole === null &&
+                        r.innings_pitched_partial === null
+                          ? "-"
+                          : `${r.innings_pitched_whole ?? 0}.${r.innings_pitched_partial ?? 0}`;
+                      const hitsVal = r.hits ?? 0;
+                      const hrVal = r.home_runs ?? 0;
+                      const rbiVal = r.rbi ?? 0;
+                      const errVal = r.errors ?? 0;
+
+                      return (
+                        <TableRow key={`${r.match_id}-${r.player_id}`}>
+                          <TableCell>
+                            <a
+                              href={`${basePath}/matches/${r.match_id}`}
+                              mix={gameLogMatchLinkStyles}
+                            >
+                              {resultCode ? (
+                                <span
+                                  data-result={resultCode}
+                                  mix={gameLogResultBadgeStyles}
+                                >
+                                  {resultCode}
+                                </span>
+                              ) : null}
+                              <div style="display:flex;flex-direction:column;gap:0.15rem;min-width:0">
+                                <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap">
+                                  {myScore !== null && oppScore !== null ? (
+                                    <strong style="font-variant-numeric:tabular-nums">
+                                      {myScore}–{oppScore}
+                                    </strong>
+                                  ) : null}
+                                  <span style="font-size:0.78rem;color:var(--hui-muted)">
+                                    vs
+                                  </span>
+                                  {oppLogo ? (
+                                    <img
+                                      src={oppLogo}
+                                      alt=""
+                                      width="22"
+                                      height="22"
+                                      mix={teamEmblemSmallStyles}
+                                    />
+                                  ) : null}
+                                  <strong data-opp-name>
+                                    {oppTeam?.name ?? `Match #${r.match_id}`}
+                                  </strong>
+                                  {match?.label ? (
+                                    <Badge>{match.label}</Badge>
+                                  ) : null}
+                                </div>
+                                <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;font-size:0.74rem;color:var(--hui-muted)">
+                                  <span>Match #{r.match_id}</span>
+                                  {battingRow?.fielding_position ? (
+                                    <span>
+                                      {battingRow.fielding_position} #
+                                      {battingRow.batting_order}
+                                      {battingRow.is_starred ? " ★" : ""}
+                                    </span>
+                                  ) : null}
+                                  {stadium ? <span>{stadium}</span> : null}
+                                  {playedTeam ? (
+                                    <span>with {playedTeam.abbreviation}</span>
+                                  ) : null}
+                                </div>
+                              </div>
+                            </a>
+                          </TableCell>
+                          <TableCell style={numCellStyle}>
+                            {formatStat(r.plate_appearances)}
+                          </TableCell>
+                          <TableCell
+                            style={
+                              hitsVal >= 3
+                                ? `${numCellStyle};color:var(--hui-accent);font-weight:800`
+                                : numCellStyle
+                            }
                           >
-                            Match #{r.match_id}
-                          </a>
-                        </TableCell>
-                        <TableCell>{formatStat(r.plate_appearances)}</TableCell>
-                        <TableCell>{formatStat(r.hits)}</TableCell>
-                        <TableCell>{formatStat(r.home_runs)}</TableCell>
-                        <TableCell>{formatStat(r.rbi)}</TableCell>
-                        <TableCell>
-                          {r.innings_pitched_whole === null &&
-                          r.innings_pitched_partial === null
-                            ? "-"
-                            : `${r.innings_pitched_whole ?? 0}.${r.innings_pitched_partial ?? 0}`}
-                        </TableCell>
-                        <TableCell>{formatStat(r.strikeouts)}</TableCell>
-                        <TableCell>{formatStat(r.earned_runs)}</TableCell>
-                        <TableCell>{formatStat(r.errors)}</TableCell>
-                      </TableRow>
-                    ))}
+                            {formatStat(r.hits)}
+                          </TableCell>
+                          <TableCell
+                            style={
+                              hrVal > 0
+                                ? `${numCellStyle};color:var(--hui-accent);font-weight:800`
+                                : numCellStyle
+                            }
+                          >
+                            {formatStat(r.home_runs)}
+                          </TableCell>
+                          <TableCell
+                            style={
+                              rbiVal >= 3
+                                ? `${numCellStyle};color:var(--hui-accent);font-weight:800`
+                                : numCellStyle
+                            }
+                          >
+                            {formatStat(r.rbi)}
+                          </TableCell>
+                          <TableCell style={numCellStyle}>{ipStr}</TableCell>
+                          <TableCell style={numCellStyle}>
+                            {formatStat(r.strikeouts)}
+                          </TableCell>
+                          <TableCell style={numCellStyle}>
+                            {formatStat(r.earned_runs)}
+                          </TableCell>
+                          <TableCell
+                            style={
+                              errVal > 0
+                                ? `${numCellStyle};color:#fca5a5;font-weight:800`
+                                : numCellStyle
+                            }
+                          >
+                            {formatStat(r.errors)}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                    <TableRow style="font-weight:800;border-top:2px solid var(--hui-border)">
+                      <TableCell>Total ({playerStats.length})</TableCell>
+                      <TableCell style={numCellStyle}>
+                        {totals.pa || "-"}
+                      </TableCell>
+                      <TableCell style={numCellStyle}>
+                        {totals.hits || "-"}
+                      </TableCell>
+                      <TableCell style={numCellStyle}>
+                        {totals.hr || "-"}
+                      </TableCell>
+                      <TableCell style={numCellStyle}>
+                        {totals.rbi || "-"}
+                      </TableCell>
+                      <TableCell style={numCellStyle}>
+                        {totalIp ?? "-"}
+                      </TableCell>
+                      <TableCell style={numCellStyle}>
+                        {totals.k || "-"}
+                      </TableCell>
+                      <TableCell style={numCellStyle}>
+                        {totals.er || "-"}
+                      </TableCell>
+                      <TableCell style={numCellStyle}>
+                        {totals.err || "-"}
+                      </TableCell>
+                    </TableRow>
                   </TableBody>
                 </Table>
               </TableContainer>
@@ -2103,14 +3289,22 @@ export function SluggersPlayerDetailPage(
 }
 
 export function SluggersMatchesPage(
-  handle: Handle<{
-    archive: SluggersLeagueArchive;
-    basePath: string;
-    showManage?: boolean;
-  }>,
+  handle: Handle<
+    {
+      archive: SluggersLeagueArchive;
+      basePath: string;
+    } & LeagueSeasonProps
+  >,
 ) {
   return () => {
-    const { archive, basePath, showManage } = handle.props;
+    const {
+      archive,
+      basePath,
+      leagueBasePath,
+      allSeasons,
+      activeSeasonId,
+      showManage,
+    } = handle.props;
     const days = archive.matchDays.toSorted(
       (a, b) => (a.order_in_season ?? 99) - (b.order_in_season ?? 99),
     );
@@ -2130,6 +3324,9 @@ export function SluggersMatchesPage(
         activeNavId="matches"
         basePath={basePath}
         archive={archive}
+        leagueBasePath={leagueBasePath}
+        allSeasons={allSeasons}
+        activeSeasonId={activeSeasonId}
         showManage={showManage}
       >
         <div mix={headerRowStyles}>
@@ -2166,15 +3363,24 @@ export function SluggersMatchesPage(
 }
 
 export function SluggersMatchDetailPage(
-  handle: Handle<{
-    archive: SluggersLeagueArchive;
-    matchId: number;
-    basePath: string;
-    showManage?: boolean;
-  }>,
+  handle: Handle<
+    {
+      archive: SluggersLeagueArchive;
+      matchId: number;
+      basePath: string;
+    } & LeagueSeasonProps
+  >,
 ) {
   return () => {
-    const { archive, matchId, basePath, showManage } = handle.props;
+    const {
+      archive,
+      matchId,
+      basePath,
+      leagueBasePath,
+      allSeasons,
+      activeSeasonId,
+      showManage,
+    } = handle.props;
     const match = archive.matches.find((m) => m.id === matchId);
     if (!match) {
       return (
@@ -2183,6 +3389,9 @@ export function SluggersMatchDetailPage(
           activeNavId="matches"
           basePath={basePath}
           archive={archive}
+          leagueBasePath={leagueBasePath}
+          allSeasons={allSeasons}
+          activeSeasonId={activeSeasonId}
           showManage={showManage}
         >
           <Notice tone="danger">Match #{matchId} was not found.</Notice>
@@ -2231,6 +3440,9 @@ export function SluggersMatchDetailPage(
         activeNavId="matches"
         basePath={basePath}
         archive={archive}
+        leagueBasePath={leagueBasePath}
+        allSeasons={allSeasons}
+        activeSeasonId={activeSeasonId}
         showManage={showManage}
       >
         <div mix={headerRowStyles}>
@@ -2369,19 +3581,44 @@ export function SluggersMatchDetailPage(
 }
 
 export function SluggersDraftPage(
-  handle: Handle<{
-    archive: SluggersLeagueArchive;
-    basePath: string;
-    showManage?: boolean;
-  }>,
+  handle: Handle<
+    {
+      archive: SluggersLeagueArchive;
+      basePath: string;
+      actorUserId?: number | null;
+      isCommissioner?: boolean;
+      notice?: string | null;
+      error?: string | null;
+    } & LeagueSeasonProps
+  >,
 ) {
   return () => {
-    const { archive, basePath, showManage } = handle.props;
+    const {
+      archive,
+      basePath,
+      leagueBasePath,
+      allSeasons,
+      activeSeasonId,
+      showManage,
+      actorUserId = null,
+      isCommissioner = false,
+      notice,
+      error,
+    } = handle.props;
     const teamById = new Map(archive.teams.map((t) => [t.id, t]));
     const playerById = new Map(archive.players.map((p) => [p.id, p]));
-    const picks = archive.eventDraft.toSorted(
-      (a, b) => a.pick_number - b.pick_number,
-    );
+    const picks = archive.typedEvents
+      .filter(
+        (ev): ev is Extract<typeof ev, { event_type: "draft" }> =>
+          ev.event_type === "draft",
+      )
+      .map((ev) => ({
+        event_id: ev.id,
+        player_id: ev.payload.player_id,
+        team_id: ev.payload.team_id,
+        pick_number: ev.payload.pick_number,
+      }))
+      .toSorted((a, b) => a.pick_number - b.pick_number);
 
     return (
       <SluggersPageShell
@@ -2389,11 +3626,22 @@ export function SluggersDraftPage(
         activeNavId="draft"
         basePath={basePath}
         archive={archive}
+        leagueBasePath={leagueBasePath}
+        allSeasons={allSeasons}
+        activeSeasonId={activeSeasonId}
         showManage={showManage}
       >
         <div mix={headerRowStyles}>
           <Heading level={1}>Draft Board ({picks.length} picks)</Heading>
         </div>
+        <SluggersLiveDraftPanel
+          archive={archive}
+          basePath={basePath}
+          actorUserId={actorUserId}
+          isCommissioner={isCommissioner}
+          notice={notice}
+          error={error}
+        />
         <Panel>
           <TableContainer>
             <Table>
@@ -2472,14 +3720,30 @@ export function SluggersDraftPage(
 }
 
 export function SluggersTradesPage(
-  handle: Handle<{
-    archive: SluggersLeagueArchive;
-    basePath: string;
-    showManage?: boolean;
-  }>,
+  handle: Handle<
+    {
+      archive: SluggersLeagueArchive;
+      basePath: string;
+      actorUserId?: number | null;
+      isCommissioner?: boolean;
+      notice?: string | null;
+      error?: string | null;
+    } & LeagueSeasonProps
+  >,
 ) {
   return () => {
-    const { archive, basePath, showManage } = handle.props;
+    const {
+      archive,
+      basePath,
+      leagueBasePath,
+      allSeasons,
+      activeSeasonId,
+      showManage,
+      actorUserId = null,
+      isCommissioner = false,
+      notice,
+      error,
+    } = handle.props;
     const userById = new Map(archive.users.map((u) => [u.id, u]));
     const teamByUserId = new Map(archive.teams.map((t) => [t.user_id, t]));
     const teamById = new Map(archive.teams.map((t) => [t.id, t]));
@@ -2491,6 +3755,9 @@ export function SluggersTradesPage(
         activeNavId="trades"
         basePath={basePath}
         archive={archive}
+        leagueBasePath={leagueBasePath}
+        allSeasons={allSeasons}
+        activeSeasonId={activeSeasonId}
         showManage={showManage}
       >
         <div mix={headerRowStyles}>
@@ -2507,6 +3774,15 @@ export function SluggersTradesPage(
           </Stack>
         </div>
 
+        <SluggersTradeActionPanel
+          archive={archive}
+          basePath={basePath}
+          actorUserId={actorUserId}
+          isCommissioner={isCommissioner}
+          notice={notice}
+          error={error}
+        />
+
         <div mix={tradeListStyles}>
           {archive.trades.map((tr) => {
             const moved = archive.tradePlayers.filter(
@@ -2514,10 +3790,16 @@ export function SluggersTradesPage(
             );
             const fromTeam =
               teamByUserId.get(tr.from_user_id) ??
-              (moved[0] ? teamById.get(moved[0].from_team_id) : undefined);
+              (moved[0]?.from_team_id != null
+                ? teamById.get(moved[0].from_team_id)
+                : undefined);
             const toTeam =
-              teamByUserId.get(tr.to_user_id) ??
-              (moved[0] ? teamById.get(moved[0].to_team_id) : undefined);
+              tr.to_user_id !== null
+                ? (teamByUserId.get(tr.to_user_id) ??
+                  (moved[0]?.to_team_id != null
+                    ? teamById.get(moved[0].to_team_id)
+                    : undefined))
+                : undefined;
             const fromLogo = fromTeam
               ? teamLogoUrl(archive, fromTeam.id, "small")
               : null;
@@ -2573,7 +3855,11 @@ export function SluggersTradesPage(
                   <strong style="font-family:var(--hui-font-display);font-size:0.9rem">
                     Trade #{tr.id}
                   </strong>
-                  <Text tone="muted">{formatDate(tr.created_at)}</Text>
+                  {tr.week !== null ? <Badge>Week {tr.week}</Badge> : null}
+                  {tr.created_at ? (
+                    <Text tone="muted">{formatDate(tr.created_at)}</Text>
+                  ) : null}
+                  {tr.note ? <Text tone="muted">{tr.note}</Text> : null}
                 </Inline>
 
                 <div mix={tradeSidesGridStyles}>
@@ -2632,12 +3918,16 @@ export function SluggersTradesPage(
                         </a>
                       ) : (
                         <strong>
-                          {userById.get(tr.to_user_id)?.name ??
-                            `User ${tr.to_user_id}`}
+                          {tr.to_user_id !== null
+                            ? (userById.get(tr.to_user_id)?.name ??
+                              `User ${tr.to_user_id}`)
+                            : "Free Agents"}
                         </strong>
                       )}
                       <Text tone="muted">
-                        ({userById.get(tr.to_user_id)?.name ?? "-"}) sends:
+                        {tr.to_user_id !== null
+                          ? `(${userById.get(tr.to_user_id)?.name ?? "-"}) sends:`
+                          : "sends:"}
                       </Text>
                     </Inline>
                     {renderChips(sentByTo)}
@@ -2653,26 +3943,22 @@ export function SluggersTradesPage(
 }
 
 export function SluggersEventsPage(
-  handle: Handle<{
-    archive: SluggersLeagueArchive;
-    basePath: string;
-    showManage?: boolean;
-  }>,
+  handle: Handle<
+    {
+      archive: SluggersLeagueArchive;
+      basePath: string;
+    } & LeagueSeasonProps
+  >,
 ) {
   return () => {
-    const { archive, basePath, showManage } = handle.props;
-    const draftByEvent = new Map(
-      archive.eventDraft.map((e) => [e.event_id, e]),
-    );
-    const matchByEvent = new Map(
-      archive.eventMatchStateChange.map((e) => [e.event_id, e]),
-    );
-    const seasonByEvent = new Map(
-      archive.eventSeasonStateChange.map((e) => [e.event_id, e]),
-    );
-    const tradeByEvent = new Map(
-      archive.eventTrade.map((e) => [e.event_id, e]),
-    );
+    const {
+      archive,
+      basePath,
+      leagueBasePath,
+      allSeasons,
+      activeSeasonId,
+      showManage,
+    } = handle.props;
     const playerById = new Map(archive.players.map((p) => [p.id, p]));
     const teamById = new Map(archive.teams.map((t) => [t.id, t]));
 
@@ -2682,10 +3968,15 @@ export function SluggersEventsPage(
         activeNavId="events"
         basePath={basePath}
         archive={archive}
+        leagueBasePath={leagueBasePath}
+        allSeasons={allSeasons}
+        activeSeasonId={activeSeasonId}
         showManage={showManage}
       >
         <div mix={headerRowStyles}>
-          <Heading level={1}>League Events ({archive.events.length})</Heading>
+          <Heading level={1}>
+            League Events ({archive.typedEvents.length})
+          </Heading>
         </div>
         <Panel>
           <TableContainer>
@@ -2699,72 +3990,115 @@ export function SluggersEventsPage(
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {archive.events.slice(0, 150).map((ev) => {
+                {archive.typedEvents.slice(0, 150).map((ev) => {
                   let detail: RemixNode = "-";
-                  const dr = draftByEvent.get(ev.id);
-                  const mc = matchByEvent.get(ev.id);
-                  const sc = seasonByEvent.get(ev.id);
-                  const tc = tradeByEvent.get(ev.id);
-                  if (dr) {
-                    const p = playerById.get(dr.player_id);
-                    const t = teamById.get(dr.team_id);
-                    const avatar = playerHeadshotUrl(p?.image_url ?? null);
-                    const logo = teamLogoUrl(archive, dr.team_id, "small");
-                    detail = (
-                      <Inline>
-                        <span>Pick #{dr.pick_number}:</span>
-                        {avatar ? (
-                          <img
-                            src={avatar}
-                            alt=""
-                            width="24"
-                            height="24"
-                            mix={avatarSmallStyles}
-                            style="margin-right:0"
-                          />
-                        ) : null}
+                  switch (ev.event_type) {
+                    case "draft": {
+                      const dr = ev.payload;
+                      const p = playerById.get(dr.player_id);
+                      const t = teamById.get(dr.team_id);
+                      const avatar = playerHeadshotUrl(p?.image_url ?? null);
+                      const logo = teamLogoUrl(archive, dr.team_id, "small");
+                      detail = (
+                        <Inline>
+                          <span>Pick #{dr.pick_number}:</span>
+                          {avatar ? (
+                            <img
+                              src={avatar}
+                              alt=""
+                              width="24"
+                              height="24"
+                              mix={avatarSmallStyles}
+                              style="margin-right:0"
+                            />
+                          ) : null}
+                          <a
+                            href={`${basePath}/players/${dr.player_id}`}
+                            mix={linkStyles}
+                          >
+                            {p?.name ?? dr.player_id}
+                          </a>
+                          <span>→</span>
+                          {logo ? (
+                            <img
+                              src={logo}
+                              alt=""
+                              width="22"
+                              height="22"
+                              mix={teamEmblemSmallStyles}
+                            />
+                          ) : null}
+                          <a
+                            href={`${basePath}/teams/${dr.team_id}`}
+                            mix={linkStyles}
+                          >
+                            {t?.name ?? dr.team_id}
+                          </a>
+                        </Inline>
+                      );
+                      break;
+                    }
+                    case "match_state_change": {
+                      const mc = ev.payload;
+                      detail =
+                        mc.match_id !== null ? (
+                          <a
+                            href={`${basePath}/matches/${mc.match_id}`}
+                            mix={linkStyles}
+                          >
+                            Match #{mc.match_id}: {mc.from_state ?? "none"} →{" "}
+                            {mc.to_state}
+                          </a>
+                        ) : (
+                          <span>
+                            Match: {mc.from_state ?? "none"} → {mc.to_state}
+                          </span>
+                        );
+                      break;
+                    }
+                    case "season_state_change": {
+                      const sc = ev.payload;
+                      detail = `Season ${ev.season_id}: ${sc.from_state ?? "none"} → ${sc.to_state}`;
+                      break;
+                    }
+                    case "trade": {
+                      const tc = ev.payload;
+                      detail = (
+                        <a href={`${basePath}/trades`} mix={linkStyles}>
+                          Trade #{tc.trade_id}: {tc.action}
+                        </a>
+                      );
+                      break;
+                    }
+                    case "trade_preferences_update": {
+                      const tp = ev.payload;
+                      const t = tp.team_id ? teamById.get(tp.team_id) : null;
+                      detail = t
+                        ? `${t.name} updated trade block`
+                        : "Updated trade preferences";
+                      break;
+                    }
+                    case "lineup_update": {
+                      const t = teamById.get(ev.payload.team_id);
+                      detail = t ? (
                         <a
-                          href={`${basePath}/players/${dr.player_id}`}
+                          href={`${basePath}/teams/${t.id}`}
                           mix={linkStyles}
                         >
-                          {p?.name ?? dr.player_id}
+                          {t.name} updated starting lineup
                         </a>
-                        <span>→</span>
-                        {logo ? (
-                          <img
-                            src={logo}
-                            alt=""
-                            width="22"
-                            height="22"
-                            mix={teamEmblemSmallStyles}
-                          />
-                        ) : null}
-                        <a
-                          href={`${basePath}/teams/${dr.team_id}`}
-                          mix={linkStyles}
-                        >
-                          {t?.name ?? dr.team_id}
-                        </a>
-                      </Inline>
-                    );
-                  } else if (mc) {
-                    detail = (
-                      <a
-                        href={`${basePath}/matches/${mc.match_id}`}
-                        mix={linkStyles}
-                      >
-                        Match #{mc.match_id}: {mc.from_state ?? "none"} →{" "}
-                        {mc.to_state}
-                      </a>
-                    );
-                  } else if (sc) {
-                    detail = `Season ${ev.season_id}: ${sc.from_state ?? "none"} → ${sc.to_state}`;
-                  } else if (tc) {
-                    detail = (
-                      <a href={`${basePath}/trades`} mix={linkStyles}>
-                        Trade #{tc.trade_id}: {tc.action}
-                      </a>
-                    );
+                      ) : (
+                        `Team #${ev.payload.team_id} updated lineup`
+                      );
+                      break;
+                    }
+                    case "roster_edit": {
+                      const p = playerById.get(ev.payload.player_id);
+                      detail =
+                        ev.payload.summary ??
+                        `Roster edit for ${p?.name ?? `#${ev.payload.player_id}`}`;
+                      break;
+                    }
                   }
                   return (
                     <TableRow key={ev.id}>

@@ -32,6 +32,8 @@ export type BaseballPosition =
 export interface FieldPlayer {
   id: string;
   name: string;
+  shortName?: string;
+  href?: string;
   position: BaseballPosition;
   image?: string | null;
   detail?: string;
@@ -223,29 +225,49 @@ export function BaseballField(handle: Handle<BaseballFieldProps>) {
               top: `${(point.y / height) * 100}%`,
             };
             const label = `${player.position}: ${player.name}${player.detail ? ` - ${player.detail}` : ""}`;
+            const markerBody = (
+              <>
+                <span data-field-portrait>
+                  {player.image ? (
+                    <img src={player.image} alt="" width="40" height="40" />
+                  ) : (
+                    <span>{player.name.slice(0, 1)}</span>
+                  )}
+                </span>
+                <strong>{player.position}</strong>
+                <span data-field-label title={player.name}>
+                  <span data-field-name>{player.name}</span>
+                  {player.shortName ? (
+                    <span data-field-short-name>{player.shortName}</span>
+                  ) : null}
+                  {player.detail ? (
+                    <span data-field-detail>{player.detail}</span>
+                  ) : null}
+                </span>
+              </>
+            );
             return (
               <>
-                <div
-                  style={style}
-                  mix={markerStyles}
-                  aria-hidden={handle.props.onSelect ? true : undefined}
-                  data-selected={handle.props.selectedId === player.id}
-                >
-                  <span data-field-portrait>
-                    {player.image ? (
-                      <img src={player.image} alt="" width="40" height="40" />
-                    ) : (
-                      <span>{player.name.slice(0, 1)}</span>
-                    )}
-                  </span>
-                  <strong>{player.position}</strong>
-                  <span data-field-label>
-                    <span data-field-name>{player.name}</span>
-                    {player.detail ? (
-                      <span data-field-detail>{player.detail}</span>
-                    ) : null}
-                  </span>
-                </div>
+                {player.href && !handle.props.onSelect ? (
+                  <a
+                    href={player.href}
+                    style={style}
+                    aria-label={label}
+                    mix={[markerStyles, markerLinkStyles, focusStyles]}
+                    data-selected={handle.props.selectedId === player.id}
+                  >
+                    {markerBody}
+                  </a>
+                ) : (
+                  <div
+                    style={style}
+                    mix={markerStyles}
+                    aria-hidden={handle.props.onSelect ? true : undefined}
+                    data-selected={handle.props.selectedId === player.id}
+                  >
+                    {markerBody}
+                  </div>
+                )}
                 {handle.props.onSelect ? (
                   <button
                     type="button"
@@ -281,6 +303,14 @@ export function BaseballField(handle: Handle<BaseballFieldProps>) {
                     {player.detail ? <small>{player.detail}</small> : null}
                   </span>
                 </button>
+              ) : player.href ? (
+                <a
+                  href={player.href}
+                  style="color:inherit;text-decoration:none"
+                >
+                  <strong>{player.position}</strong> {player.name}
+                  {player.detail ? ` - ${player.detail}` : ""}
+                </a>
               ) : (
                 <span>
                   <strong>{player.position}</strong> {player.name}
@@ -312,7 +342,7 @@ const fieldStyles = css({
     height: "100%",
     borderRadius: "50%",
   },
-  "@container baseball (max-width:24rem)": {
+  "@container baseball (max-width:19rem)": {
     marginBottom: space(0.5),
   },
 });
@@ -395,6 +425,16 @@ const markerStyles = css({
       fontSize: "0.7rem",
       color: "var(--hui-ink)",
     },
+    "& [data-field-short-name]": {
+      display: "none",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+      whiteSpace: "nowrap",
+      fontFamily: "var(--hui-font-display)",
+      fontWeight: 700,
+      fontSize: "0.62rem",
+      color: "var(--hui-ink)",
+    },
     "& [data-field-detail]": {
       display: "block",
       flexShrink: 0,
@@ -409,7 +449,7 @@ const markerStyles = css({
     borderColor: "var(--hui-accent)",
     boxShadow: "0 0 0 1px var(--hui-accent), 0 3px 0 rgba(0, 0, 0, 0.22)",
   },
-  // Medium container: drop stat details & tighten tokens so names never collide
+  // Medium container: drop stat details, prefer shortName when provided, tighten tokens so names never collide
   "@container baseball (max-width:34rem)": {
     "& [data-field-portrait]": {
       width: "min(30px,var(--baseball-portrait-size,30px))",
@@ -429,12 +469,18 @@ const markerStyles = css({
       "& [data-field-name]": {
         fontSize: "0.62rem",
       },
+      "&:has([data-field-short-name]) [data-field-name]": {
+        display: "none",
+      },
+      "& [data-field-short-name]": {
+        display: "block",
+      },
       "& [data-field-detail]": {
         display: "none",
       },
     },
   },
-  // Small container: drop on-field names & position pills, keep crisp medallions + roster key below
+  // Compact container (e.g. dugout cards ~304-384px): keep on-field position + tight shortName pill
   "@container baseball (max-width:24rem)": {
     "& [data-field-portrait]": {
       width: "min(26px,var(--baseball-portrait-size,26px))",
@@ -443,6 +489,24 @@ const markerStyles = css({
       borderWidth: "2px",
       boxShadow: "0 2px 0 rgba(0, 0, 0, 0.22)",
     },
+    "& strong": {
+      marginTop: "-0.38rem",
+      padding: "0.04rem 0.28rem",
+      fontSize: "0.52rem",
+      borderWidth: "1.5px",
+    },
+    "& [data-field-label]": {
+      top: "calc(100% + 0.08rem)",
+      padding: "0.06rem 0.3rem",
+      maxWidth: "4.8rem",
+      borderWidth: "1.5px",
+      "& [data-field-name], & [data-field-short-name]": {
+        fontSize: "0.56rem",
+      },
+    },
+  },
+  // Small container: drop on-field names & position pills, keep crisp medallions + roster key below
+  "@container baseball (max-width:19rem)": {
     "& strong": { display: "none" },
     "& [data-field-label]": { display: "none" },
   },
@@ -455,6 +519,24 @@ const markerStyles = css({
     },
   },
 });
+const markerLinkStyles = css({
+  pointerEvents: "auto",
+  textDecoration: "none",
+  color: "inherit",
+  cursor: "pointer",
+  borderRadius: "999px",
+  "&:hover, &:focus-visible": {
+    zIndex: 3,
+    transform: "translate(-50%,-50%) scale(1.08)",
+  },
+  "&:hover [data-field-portrait], &:focus-visible [data-field-portrait]": {
+    borderColor: "var(--hui-accent)",
+  },
+  "&:hover [data-field-label], &:focus-visible [data-field-label]": {
+    borderColor: "var(--hui-accent)",
+  },
+});
+
 const fieldTargetStyles = css({
   position: "absolute",
   transform: "translate(-50%,-50%)",
@@ -470,7 +552,7 @@ const fieldTargetStyles = css({
     width: "3.5rem",
     height: "3.5rem",
   },
-  "@container baseball (max-width:24rem)": { display: "none" },
+  "@container baseball (max-width:19rem)": { display: "none" },
 });
 const fieldKeyStyles = css({
   display: "none",
@@ -527,7 +609,7 @@ const fieldKeyStyles = css({
       },
     },
   },
-  "@container baseball (max-width:24rem)": {
+  "@container baseball (max-width:19rem)": {
     display: "grid",
     gridTemplateColumns: "repeat(2,minmax(0,1fr))",
   },
@@ -651,5 +733,588 @@ const scoreStyles = css({
   "& thead th:nth-last-child(3)": {
     borderLeft: "1px solid var(--hui-table-border)",
     fontWeight: 700,
+  },
+});
+
+export type ChemistryKind = "positive" | "negative";
+
+export interface ChemistrySubject {
+  id: string;
+  name: string;
+  image?: string | null;
+  detail?: string;
+}
+
+export interface ChemistryNode {
+  id: string;
+  name: string;
+  shortName?: string;
+  kind: ChemistryKind;
+  image?: string | null;
+  href?: string;
+  badge?: string;
+  active?: boolean;
+}
+
+export interface ChemistryGraphProps {
+  label: string;
+  subject: ChemistrySubject;
+  relations: readonly ChemistryNode[];
+}
+
+interface PositionedChemistryNode {
+  node: ChemistryNode;
+  x: number;
+  y: number;
+}
+
+interface ChemistryLayout {
+  width: number;
+  height: number;
+  cx: number;
+  cy: number;
+  nodes: PositionedChemistryNode[];
+}
+
+function layoutChemistryNodes(
+  relations: readonly ChemistryNode[],
+): ChemistryLayout {
+  const positives = relations
+    .filter((r) => r.kind === "positive")
+    .toSorted(
+      (a, b) =>
+        Number(Boolean(b.active)) - Number(Boolean(a.active)) ||
+        a.name.localeCompare(b.name),
+    );
+  const negatives = relations
+    .filter((r) => r.kind === "negative")
+    .toSorted(
+      (a, b) =>
+        Number(Boolean(b.active)) - Number(Boolean(a.active)) ||
+        a.name.localeCompare(b.name),
+    );
+
+  const width = 660;
+  const rowStep = 76;
+  const padY = 42;
+
+  const placeSide = (
+    items: readonly ChemistryNode[],
+    cols: readonly number[],
+    height: number,
+  ): PositionedChemistryNode[] => {
+    const n = items.length;
+    if (n === 0) return [];
+    const useTwoCols = cols.length > 1 && n > 5;
+    if (!useTwoCols) {
+      const span = Math.max(0, (n - 1) * rowStep);
+      const startY = (height - span) / 2;
+      return items.map((node, i) => ({
+        node,
+        x: cols[0],
+        y: n === 1 ? height / 2 : startY + i * rowStep,
+      }));
+    }
+    const perCol = Math.ceil(n / 2);
+    const out: PositionedChemistryNode[] = [];
+    for (let c = 0; c < 2; c++) {
+      const slice = items.slice(c * perCol, (c + 1) * perCol);
+      const span = Math.max(0, (slice.length - 1) * rowStep);
+      const startY = (height - span) / 2;
+      for (let i = 0; i < slice.length; i++) {
+        out.push({
+          node: slice[i],
+          x: cols[c],
+          y: slice.length === 1 ? height / 2 : startY + i * rowStep,
+        });
+      }
+    }
+    return out;
+  };
+
+  const posRows =
+    positives.length > 5 ? Math.ceil(positives.length / 2) : positives.length;
+  const negRows =
+    negatives.length > 5 ? Math.ceil(negatives.length / 2) : negatives.length;
+  const maxRows = Math.max(posRows, negRows, 2);
+  const height = Math.max(210, (maxRows - 1) * rowStep + padY * 2 + 24);
+  const cy = height / 2;
+
+  if (positives.length > 0 && negatives.length > 0) {
+    const cx = 330;
+    return {
+      width,
+      height,
+      cx,
+      cy,
+      nodes: [
+        ...placeSide(positives, [156, 62], height),
+        ...placeSide(negatives, [504, 598], height),
+      ],
+    };
+  }
+
+  // Only one kind: subject on the left, connections sweeping cleanly right
+  const only = positives.length > 0 ? positives : negatives;
+  const cx = 130;
+  return {
+    width,
+    height,
+    cx,
+    cy,
+    nodes: placeSide(only, [420, 560], height),
+  };
+}
+
+export function ChemistryGraph(handle: Handle<ChemistryGraphProps>) {
+  return () => {
+    const { label, subject, relations } = handle.props;
+    const layout = layoutChemistryNodes(relations);
+    const posCount = relations.filter((r) => r.kind === "positive").length;
+    const negCount = relations.filter((r) => r.kind === "negative").length;
+    const hasActive = relations.some((r) => r.active);
+    const { width, height, cx, cy, nodes: positioned } = layout;
+
+    if (relations.length === 0) {
+      return (
+        <div role="group" aria-label={label} mix={chemEmptyStyles}>
+          No recorded chemistry links.
+        </div>
+      );
+    }
+
+    return (
+      <div
+        role="group"
+        aria-label={label}
+        mix={chemWrapperStyles}
+        data-chemistry-graph
+      >
+        <div mix={chemLegendStyles}>
+          <span data-chem-legend="positive">
+            <i /> {posCount} Positive
+          </span>
+          <span data-chem-legend="negative">
+            <i /> {negCount} Negative
+          </span>
+          {hasActive ? (
+            <span data-chem-legend="active">
+              <strong>★</strong> Teammate
+            </span>
+          ) : null}
+        </div>
+
+        <div
+          mix={chemStageStyles}
+          style={`aspect-ratio: ${width} / ${height}`}
+          data-chemistry-stage
+        >
+          <svg
+            viewBox={`0 0 ${width} ${height}`}
+            aria-hidden="true"
+            focusable="false"
+            mix={css({
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              overflow: "visible",
+            })}
+          >
+            {positioned.map(({ node, x, y }) => {
+              const isPos = node.kind === "positive";
+              const stroke = isPos ? "#4ade80" : "#f87171";
+              const midX = (cx + x) / 2;
+              const d = `M ${cx} ${cy} C ${midX} ${cy}, ${midX} ${y}, ${x} ${y}`;
+              return (
+                <path
+                  key={`edge-${node.id}`}
+                  d={d}
+                  fill="none"
+                  stroke={stroke}
+                  strokeWidth={node.active ? 3.25 : 2}
+                  strokeOpacity={node.active ? 0.95 : 0.65}
+                  strokeDasharray={isPos ? undefined : "6 4"}
+                  strokeLinecap="round"
+                />
+              );
+            })}
+          </svg>
+
+          {/* Center subject */}
+          <div
+            style={{
+              left: `${(cx / width) * 100}%`,
+              top: `${(cy / height) * 100}%`,
+            }}
+            mix={chemSubjectStyles}
+          >
+            <span data-chem-portrait>
+              {subject.image ? (
+                <img src={subject.image} alt="" width="60" height="60" />
+              ) : (
+                <span>{subject.name.slice(0, 2).toUpperCase()}</span>
+              )}
+            </span>
+            <span data-chem-label>
+              <span>{subject.name}</span>
+              {subject.detail ? <small>{subject.detail}</small> : null}
+            </span>
+          </div>
+
+          {/* Satellite chemistry nodes */}
+          {positioned.map(({ node, x, y }) => {
+            const style = {
+              left: `${(x / width) * 100}%`,
+              top: `${(y / height) * 100}%`,
+            };
+            const displayName = node.shortName ?? node.name;
+            const aria = `${node.kind === "positive" ? "Positive" : "Negative"} chemistry with ${node.name}${node.badge ? ` (${node.badge})` : ""}`;
+            const inner = (
+              <>
+                <span data-chem-portrait>
+                  {node.image ? (
+                    <img src={node.image} alt="" width="38" height="38" />
+                  ) : (
+                    <span>{node.name.slice(0, 2).toUpperCase()}</span>
+                  )}
+                </span>
+                <span data-chem-label title={node.name}>
+                  <span data-chem-name>{displayName}</span>
+                  {node.badge ? (
+                    <span data-chem-badge>{node.badge}</span>
+                  ) : null}
+                </span>
+              </>
+            );
+
+            return node.href ? (
+              <a
+                key={node.id}
+                href={node.href}
+                style={style}
+                aria-label={aria}
+                data-chem-kind={node.kind}
+                data-chem-active={node.active ? "true" : undefined}
+                mix={[chemNodeStyles, chemNodeLinkStyles, focusStyles]}
+              >
+                {inner}
+              </a>
+            ) : (
+              <div
+                key={node.id}
+                style={style}
+                aria-label={aria}
+                data-chem-kind={node.kind}
+                data-chem-active={node.active ? "true" : undefined}
+                mix={chemNodeStyles}
+              >
+                {inner}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Compact mobile fallback list */}
+        <ul mix={chemFallbackListStyles} aria-label={label}>
+          {relations.map((node) => {
+            const body = (
+              <>
+                <span data-chem-chip-mark={node.kind}>
+                  {node.kind === "positive" ? "+" : "−"}
+                </span>
+                {node.image ? (
+                  <img
+                    src={node.image}
+                    alt=""
+                    width="24"
+                    height="24"
+                    style="width:24px;height:24px;border-radius:50%;object-fit:contain;background:rgba(255,255,255,0.14)"
+                  />
+                ) : null}
+                <span>{node.name}</span>
+                {node.badge ? <small>{node.badge}</small> : null}
+              </>
+            );
+            return (
+              <li
+                key={`list-${node.id}`}
+                data-chem-kind={node.kind}
+                data-chem-active={node.active ? "true" : undefined}
+              >
+                {node.href ? (
+                  <a href={node.href} mix={focusStyles}>
+                    {body}
+                  </a>
+                ) : (
+                  <span>{body}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
+  };
+}
+
+const chemEmptyStyles = css({
+  color: "var(--hui-muted)",
+  fontSize: "0.9rem",
+});
+
+const chemWrapperStyles = css({
+  containerType: "inline-size",
+  containerName: "chemistry",
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  gap: space(1),
+  minWidth: 0,
+  width: "100%",
+});
+
+const chemLegendStyles = css({
+  display: "flex",
+  flexWrap: "wrap",
+  justifyContent: "center",
+  gap: `${space(0.75)} ${space(2)}`,
+  fontSize: "0.82rem",
+  fontWeight: 700,
+  color: "var(--hui-ink)",
+  "& span": {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "0.4rem",
+  },
+  "& i": {
+    display: "inline-block",
+    width: "0.65rem",
+    height: "0.65rem",
+    borderRadius: "999px",
+  },
+  '& [data-chem-legend="positive"] i': {
+    background: "#4ade80",
+  },
+  '& [data-chem-legend="negative"] i': {
+    background: "#f87171",
+  },
+  "& strong": {
+    display: "inline-grid",
+    placeItems: "center",
+    width: "1.1rem",
+    height: "1.1rem",
+    borderRadius: "999px",
+    fontSize: "0.68rem",
+    lineHeight: 1,
+    background: "#facc15",
+    color: "#1e293b",
+  },
+});
+
+const chemStageStyles = css({
+  position: "relative",
+  width: "100%",
+  maxWidth: "44rem",
+  minWidth: 0,
+  marginBlock: space(0.5),
+  "@container chemistry (max-width:25rem)": {
+    display: "none",
+  },
+});
+
+const chemSubjectStyles = css({
+  position: "absolute",
+  transform: "translate(-50%,-50%)",
+  zIndex: 2,
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  pointerEvents: "none",
+  "& [data-chem-portrait]": {
+    width: "60px",
+    height: "60px",
+    display: "grid",
+    placeItems: "center",
+    borderRadius: "50%",
+    background: "var(--hui-surface)",
+    border: "3.5px solid #ffffff",
+    boxShadow: "0 4px 0 rgba(0, 0, 0, 0.28)",
+    overflow: "hidden",
+    fontFamily: "var(--hui-font-display)",
+    fontWeight: 800,
+    fontSize: "1rem",
+    "& img": {
+      width: "100%",
+      height: "100%",
+      objectFit: "contain",
+    },
+  },
+  "& [data-chem-label]": {
+    position: "absolute",
+    top: "calc(100% + 0.25rem)",
+    left: "50%",
+    transform: "translateX(-50%)",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "0.3rem",
+    width: "max-content",
+    maxWidth: "10rem",
+    padding: "0.18rem 0.6rem",
+    background: "var(--hui-surface)",
+    border: "2px solid #ffffff",
+    borderRadius: "999px",
+    boxShadow: "0 2px 0 rgba(0, 0, 0, 0.24)",
+    fontFamily: "var(--hui-font-display)",
+    fontWeight: 800,
+    fontSize: "0.75rem",
+    color: "var(--hui-ink)",
+    whiteSpace: "nowrap",
+    "& small": {
+      fontSize: "0.65rem",
+      color: "var(--hui-muted)",
+      fontWeight: 600,
+    },
+  },
+});
+
+const chemNodeStyles = css({
+  position: "absolute",
+  transform: "translate(-50%,-50%)",
+  zIndex: 2,
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  textAlign: "center",
+  transition: "transform 120ms cubic-bezier(0.22, 1, 0.36, 1)",
+  "& [data-chem-portrait]": {
+    width: "40px",
+    height: "40px",
+    display: "grid",
+    placeItems: "center",
+    borderRadius: "50%",
+    background: "var(--hui-surface)",
+    border: "2.5px solid #4ade80",
+    boxShadow: "0 3px 0 rgba(0, 0, 0, 0.24)",
+    overflow: "hidden",
+    fontFamily: "var(--hui-font-display)",
+    fontWeight: 800,
+    fontSize: "0.72rem",
+    color: "var(--hui-ink)",
+    "& img": {
+      width: "100%",
+      height: "100%",
+      objectFit: "contain",
+    },
+  },
+  '&[data-chem-kind="negative"] [data-chem-portrait]': {
+    borderColor: "#f87171",
+  },
+  '&[data-chem-active="true"] [data-chem-portrait]': {
+    boxShadow: "0 0 0 3px #facc15, 0 3px 0 rgba(0, 0, 0, 0.28)",
+  },
+  "& [data-chem-label]": {
+    position: "absolute",
+    top: "calc(100% + 0.16rem)",
+    left: "50%",
+    transform: "translateX(-50%)",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "0.25rem",
+    width: "max-content",
+    maxWidth: "8rem",
+    padding: "0.12rem 0.45rem",
+    background: "var(--hui-surface)",
+    border: "1.5px solid var(--hui-border)",
+    borderRadius: "999px",
+    boxShadow: "0 2px 0 rgba(0, 0, 0, 0.18)",
+    "& [data-chem-name]": {
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+      whiteSpace: "nowrap",
+      fontFamily: "var(--hui-font-display)",
+      fontWeight: 700,
+      fontSize: "0.66rem",
+      color: "var(--hui-ink)",
+    },
+    "& [data-chem-badge]": {
+      flexShrink: 0,
+      fontSize: "0.58rem",
+      fontWeight: 800,
+      color: "var(--hui-accent)",
+    },
+  },
+  "@container chemistry (max-width:34rem)": {
+    "& [data-chem-portrait]": {
+      width: "32px",
+      height: "32px",
+      fontSize: "0.65rem",
+    },
+    "& [data-chem-label]": {
+      maxWidth: "6rem",
+      padding: "0.08rem 0.35rem",
+      "& [data-chem-name]": {
+        fontSize: "0.6rem",
+      },
+    },
+  },
+});
+
+const chemNodeLinkStyles = css({
+  textDecoration: "none",
+  color: "inherit",
+  cursor: "pointer",
+  borderRadius: "999px",
+  "&:hover, &:focus-visible": {
+    zIndex: 4,
+    transform: "translate(-50%,-50%) scale(1.1)",
+  },
+  "&:hover [data-chem-label], &:focus-visible [data-chem-label]": {
+    borderColor: "var(--hui-accent)",
+  },
+});
+
+const chemFallbackListStyles = css({
+  display: "none",
+  listStyle: "none",
+  margin: 0,
+  padding: 0,
+  width: "100%",
+  flexWrap: "wrap",
+  justifyContent: "center",
+  gap: space(0.75),
+  "@container chemistry (max-width:25rem)": {
+    display: "flex",
+  },
+  "& li > a, & li > span": {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "0.4rem",
+    padding: "0.25rem 0.6rem",
+    borderRadius: "999px",
+    background: "var(--hui-surface)",
+    border: "1.5px solid var(--hui-border)",
+    color: "var(--hui-ink)",
+    textDecoration: "none",
+    fontSize: "0.8rem",
+    fontWeight: 600,
+    "& small": {
+      fontSize: "0.7rem",
+      color: "var(--hui-accent)",
+      fontWeight: 700,
+    },
+  },
+  '& li[data-chem-active="true"] > a, & li[data-chem-active="true"] > span': {
+    borderColor: "#facc15",
+  },
+  "& [data-chem-chip-mark]": {
+    fontWeight: 800,
+    fontSize: "0.85rem",
+  },
+  '& [data-chem-chip-mark="positive"]': {
+    color: "#4ade80",
+  },
+  '& [data-chem-chip-mark="negative"]': {
+    color: "#f87171",
   },
 });
