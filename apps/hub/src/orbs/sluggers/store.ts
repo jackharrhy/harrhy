@@ -537,6 +537,23 @@ export async function createSluggersStore(
     // Clear existing league tables in FK-safe child-before-parent order
     db.delete(sluggersTradePlayers).run();
     db.delete(sluggersTrades).run();
+    // Upgrade legacy sluggers_trades table if to_user_id was NOT NULL
+    const tradeInfo = runtime.sql
+      .exec(`PRAGMA table_info("sluggers_trades")`)
+      .toArray();
+    if (
+      tradeInfo.some(
+        (c) =>
+          (c.name === "to_user_id" ||
+            c.name === "created_at" ||
+            c.name === "updated_at") &&
+          Number(c.notnull) === 1,
+      )
+    ) {
+      runtime.sql.exec(`DROP TABLE IF EXISTS "sluggers_trade_players"`);
+      runtime.sql.exec(`DROP TABLE IF EXISTS "sluggers_trades"`);
+      syncDrizzleSchema(runtime.sql, sluggersSchema);
+    }
     db.delete(sluggersEvents).run();
     db.delete(sluggersSeasonPlayerStats).run();
     db.delete(sluggersMatchPlayerStats).run();
