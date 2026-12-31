@@ -31,6 +31,7 @@ Panel :: struct {
     origin:Point,
     initial:f32,
     fonts:v.Fonts,
+    face_data:[192*1024]byte,
     work:[16384]u64,
     encoded:[131072]byte,
 }
@@ -47,6 +48,7 @@ init :: proc(p:^Panel,h:fe.Host,defaults:audio.Controls,style:=DEFAULT) -> fe.Er
     p.style=style
     p.size={f32(caps.display_width),f32(caps.display_height)}
     p.features=caps.feature_bits
+    p.fonts={}
     p.dirty=true
     p.active=-1
     saved:[20]u8
@@ -163,11 +165,21 @@ frame :: proc(p:^Panel,h:fe.Host,rx:[^]u8,n:u32,r:draw.Ring,
     }
     if refresh!=nil && p.controls.enabled { refresh(h) }
     if !p.dirty || min(p.size.x,p.size.y)<1 { return .None }
+    if !p.fonts.ready {
+        skin: [320]byte
+        if data, err := fe.read_file(h, "/mnt/theme/active.fgs1", skin[:]); err == .None {
+            theme: v.Theme
+            if v.apply_theme(&theme, data) {
+                p.style = {theme.bg_surface, theme.ink_primary, theme.signal_accent, theme.bg_control, p.style.face}
+            }
+        }
+        if !v.load_face(&p.fonts,h,p.style.face,p.face_data[:]) {return .Invalid}
+    }
     b:=v.begin(p.work[:],u32(p.size.x),u32(p.size.y),.Graphite,{2048,256,0,1})
     if b==nil { return .No_Memory }
     v.rect(b,0,0,p.size.x,p.size.y,p.style.paper)
     paint(b)
-    v.submit(r,b,p.encoded[:],.Graphite,p.features) or_return
+    v.submit(r,b,p.encoded[:],.Graphite,p.features,&p.fonts) or_return
     p.dirty=false
     return .None
 }

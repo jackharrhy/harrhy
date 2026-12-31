@@ -10,6 +10,10 @@ import { measureOutput } from "./output-meter.mjs";
 const [root, moduleFile, bank = "shared/song/fixture.fsng"] =
   process.argv.slice(2);
 const http = createServer(serve(realpathSync(root)));
+let bitmapRequests = 0;
+http.on("request", (req) => {
+  if (req.url === "/system.pack") bitmapRequests++;
+});
 const browser = await chromium.launch({
   executablePath: process.env.COMPUTER_CHROME,
   channel: process.env.COMPUTER_CHROME ? undefined : "chrome",
@@ -29,10 +33,19 @@ try {
   await page.addInitScript(measureOutput);
   await page.addInitScript(() => {
     window.changes = [];
+    window.geometry = { published: 0, written: 0 };
+    const write = GPUQueue.prototype.writeBuffer;
+    GPUQueue.prototype.writeBuffer = function (buffer, offset, data, ...rest) {
+      if (buffer.label === "Slug immutable")
+        window.geometry.written += data.byteLength;
+      return write.call(this, buffer, offset, data, ...rest);
+    };
     window.Worker = class extends Worker {
       constructor(...args) {
         super(...args);
         this.addEventListener("message", ({ data }) => {
+          for (const bytes of data.frame?.slug?.fixed ?? [])
+            window.geometry.published += bytes.byteLength;
           if (!(data.controls?.[0] & 0x80000000) || !data.checkpoint) return;
           const b = new Uint8Array(data.checkpoint).slice(72);
           const sampled = String.fromCharCode(...b.subarray(0, 4)) === "FBS1";
@@ -54,6 +67,54 @@ try {
   );
   await page.waitForFunction(() => window.changes.length > 0);
   await page.waitForTimeout(1200);
+  // A closer view should redraw the panel, keeping its lease, controls and
+  // logical dimensions. The click below also checks the inverse transform.
+  const panel = () =>
+    page.evaluate(() => {
+      const s = window.__fbStitchDebug.slots.find(
+        (slot) => slot.appId === "pattern",
+      );
+      return [s.handle, s.epoch, s.w, s.h, s.texW, s.texH];
+    });
+  const start = await panel();
+  assert.equal(
+    bitmapRequests,
+    0,
+    "Ensemble fetched Unicode fallback on startup",
+  );
+  const geometry = await page.evaluate(() => window.geometry);
+  console.log("Ensemble immutable geometry", geometry);
+  assert(
+    geometry.written > 0 && geometry.written < geometry.published,
+    "matching Slug buffers were not reused",
+  );
+  assert.equal(
+    await page.evaluate(
+      () =>
+        performance
+          .getEntriesByType("resource")
+          .filter((r) => r.name.endsWith("/system.fgs1")).length,
+    ),
+    1,
+  );
+  await page.mouse.move(322, 505);
+  await page.keyboard.down("Control");
+  for (const direction of [-1, 1]) {
+    await page.mouse.wheel(0, 300 * direction);
+    await page.waitForFunction(
+      ([width, height, closer]) => {
+        const s = window.__fbStitchDebug.slots.find(
+          (slot) => slot.appId === "pattern",
+        );
+        return closer
+          ? s.texW > width && s.texH > height
+          : s.texW === width && s.texH === height;
+      },
+      [start[4], start[5], direction < 0],
+    );
+    assert.deepEqual((await panel()).slice(0, 4), start.slice(0, 4));
+  }
+  await page.keyboard.up("Control");
   const click = (x, y) => page.mouse.click(x, y, { delay: 110 });
   await click(322, 505);
   await page.waitForFunction(() => window.changes.at(-1)?.[0] === "Untitled");

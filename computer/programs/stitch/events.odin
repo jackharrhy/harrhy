@@ -129,12 +129,7 @@ pointer_event :: proc(p: fe.Pointer, mods: u32) {
         canvas := view == VIEW_CANVAS && !solo_active
         hit := find_top_hit(p.x,p.y)
         if canvas && mods & (FE_MOD_CTRL | FE_MOD_META) != 0 {
-            factor: f32 = p.wheel_y < 0 ? 1.12 : 0.89
-            zoom := clamp(cam_zoom*factor,MIN_CANVAS_ZOOM,2.5)
-            y := p.y-topbar_h()
-            cam_x = cam_x+p.x/cam_zoom-p.x/zoom
-            cam_y = cam_y+y/cam_zoom-y/zoom
-            cam_zoom, dirty = zoom, true
+            zoom_canvas(p.x,p.y,p.wheel_y)
         } else if canvas && hit!=nil && hit.kind==HIT_NOTE_CELL && p.wheel_y!=0 {
             music_cell(int(hit.a),int(hit.b),p.wheel_y)
         } else if hit != nil && hit.kind == HIT_WIN_CONTENT {

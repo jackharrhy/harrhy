@@ -1,5 +1,7 @@
 /target/
 /hosts/web/*.wasm
+/hosts/web/system.fgs1
+/hosts/web/system.pack
 /hosts/web/apps/
 /hosts/web/surfaces.wgsl
 /carts/*/dsp/support.o

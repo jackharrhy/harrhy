@@ -53,10 +53,14 @@ async function inflateInto(bytes: Bytes, out: Bytes) {
 // Same reliable WebTransport stream as the native owner. Only the local
 // installation can select a cart. A grant contains no URL or executable.
 type Link = Awaited<ReturnType<typeof connectTransport>>;
-type Options = Offer & { dispW: number; dispH: number };
+type Options = Offer & {
+  dispW: number;
+  dispH: number;
+  library?: Map<string, Uint8Array>;
+};
 const wordBytes = 4;
 const packetBytes = 3 * wordBytes;
-const helloBytes = 64 + 21 * wordBytes;
+const helloBytes = 96 + 21 * wordBytes;
 function digest(bytes: number[]) {
   ensure(
     Array.isArray(bytes) &&
@@ -95,6 +99,7 @@ export function approved(g: ExecutorGrant, m: Manifest) {
     g.port <= 65535 &&
     g.id === m.id &&
     digest(g.digest) === m.cart_sha256 &&
+    !!digest(g.library) &&
     !!digest(g.ticket) &&
     !!digest(g.certificate)
   );
@@ -104,6 +109,7 @@ function hello(g: ExecutorGrant, o: Options) {
   const data = new Uint8Array(helloBytes);
   data.set(g.ticket);
   data.set(g.digest, 32);
+  data.set(g.library, 64);
   const v = new DataView(data.buffer);
   const words = [
     o.dispW,
@@ -114,8 +120,39 @@ function hello(g: ExecutorGrant, o: Options) {
     ...(o.deviceProfile ?? []),
   ];
   ensure(words.length <= 21, "unexpected device profile");
-  words.forEach((n, i) => v.setUint32(64 + i * 4, n ?? 0, true));
+  words.forEach((n, i) => v.setUint32(96 + i * 4, n ?? 0, true));
   return data.buffer;
+}
+
+// Worker views share one FGS1 backing store. Transfer only the launch aliases,
+// and only after confirming both hosts installed the same directory.
+async function libraryBindings(
+  g: ExecutorGrant,
+  tree?: Map<string, Uint8Array>,
+) {
+  const first = tree?.values().next().value;
+  ensure(tree && first, "missing executor system library");
+  const hash = await crypto.subtle.digest(
+    "SHA-256",
+    new Uint8Array(first.buffer).slice(),
+  );
+  ensure(
+    digest(g.library) === digest(Array.from(new Uint8Array(hash))),
+    "executor system library mismatch",
+  );
+  const sources = new Map<Uint8Array, string>();
+  for (const [name, data] of tree)
+    if (name.startsWith("lib/")) sources.set(data, name);
+  let text = "";
+  for (const [alias, data] of tree) {
+    if (!alias.startsWith("mnt/")) continue;
+    const name = sources.get(data);
+    ensure(name, "unknown system library alias");
+    if (alias.startsWith("mnt/font/") && name === "lib/" + alias.slice(4))
+      continue;
+    text += alias + "\0" + name + "\0";
+  }
+  return new TextEncoder().encode(text);
 }
 
 type Sample = { raw: number; wire: number; patch: number; state: number };
@@ -127,13 +164,19 @@ async function exchange(
   previous: Bytes | undefined,
   capacity: number,
   observe?: (sample: Sample) => void,
+  bindings?: Bytes,
 ) {
   const init = !previous;
-  const buf = new Uint8Array(packetBytes + payload.length);
+  const prefix = bindings?.length ?? 0;
+  const buf = new Uint8Array(packetBytes + prefix + payload.length);
   const header = new DataView(buf.buffer);
   header.setUint32(0, tick, true);
   header.setUint32(init ? 8 : 4, payload.length, true);
-  buf.set(payload, packetBytes);
+  if (bindings) {
+    header.setUint32(4, prefix, true);
+    buf.set(bindings, packetBytes);
+  }
+  buf.set(payload, packetBytes + prefix);
   await link.send(buf.buffer);
   return readReply(
     link,
@@ -243,16 +286,25 @@ export function placement(
           to === 1 && !channel && grant && approved(grant, manifest),
           "unapproved move",
         );
+        const bindings = await libraryBindings(grant, options.library);
         const slab = machine.checkpoint();
         ensure(slab, "missing checkpoint");
         const nextTick = machine.nextTick;
         link = await connectTransport(
-          "https://" + grant.host + ":" + grant.port + "/stitch/2",
+          "https://" + grant.host + ":" + grant.port + "/stitch/3",
           new Uint8Array(grant.certificate),
         );
         await link.send(hello(grant, options));
         const ack = await within(
-          exchange(link, nextTick, slab, undefined, machine.cmdCap),
+          exchange(
+            link,
+            nextTick,
+            slab,
+            undefined,
+            machine.cmdCap,
+            undefined,
+            bindings,
+          ),
           5000,
         );
         ensure(

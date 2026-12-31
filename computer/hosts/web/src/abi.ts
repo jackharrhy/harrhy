@@ -888,7 +888,7 @@ export interface SessionExports {
   view_socket_pin(a0: number): number;
   key(a0: number, a1: number, a2: number, a3: number): void;
   view_socket_image(a0: number): number;
-  wire_receive(): number;
+  wire_library(): number;
   pointer(
     a0: number,
     a1: number,
@@ -897,14 +897,29 @@ export interface SessionExports {
     a4: number,
     a5: number,
   ): void;
-  wire_command(a0: number): number;
+  wire_theme(a0: number): number;
   forecast(a0: number, a1: number): number;
-  wire_submit(a0: number): number;
+  wire_inherit(a0: number): number;
   forecast_length(): number;
   datagram_ptr(a0: number): number;
-  wire_reply(): number;
-  wire_begin(a0: number, a1: number): number;
+  wire_aliases(): number;
   snapshot(a0: bigint): bigint;
+  state_ptr(): number;
+  state_length(): number;
+  wire_receive(): number;
+  feedback_ptr(): number;
+  feedback_length(): number;
+  wire_command(a0: number): number;
+  voice_begin(a0: number): number;
+  wire_submit(a0: number): number;
+  voice_encode(a0: number): number;
+  wire_reply(): number;
+  voice_ptr(): number;
+  wire_begin(a0: number, a1: number): number;
+  voice_decode(): number;
+  audio_ptr(): number;
+  audio_count(): number;
+  audio_rate(): number;
   wire_slot(
     a0: number,
     a1: number,
@@ -917,30 +932,19 @@ export interface SessionExports {
     a8: number,
     a9: number,
   ): void;
-  state_ptr(): number;
-  state_length(): number;
-  feedback_ptr(): number;
-  feedback_length(): number;
-  wire_gpu(a0: number): number;
-  wire_dsp(a0: number): number;
-  voice_begin(a0: number): number;
-  wire_table(): number;
-  wire_image(): number;
-  voice_encode(a0: number): number;
-  wire_index(): number;
-  wire_publish(): number;
-  voice_ptr(): number;
-  voice_decode(): number;
-  wire_edit(a0: number, a1: number, a2: number, a3: number, a4: number): void;
-  audio_ptr(): number;
-  audio_count(): number;
-  audio_rate(): number;
   visitor(): void;
-  wire_remove(a0: number): void;
   state_tag(): number;
   play_start(a0: bigint, a1: bigint): void;
+  wire_gpu(a0: number): number;
   play_step(a0: bigint): number;
+  wire_dsp(a0: number): number;
+  wire_table(): number;
+  wire_image(): number;
+  wire_index(): number;
   play_reply(a0: bigint): number;
+  wire_publish(): number;
+  wire_edit(a0: number, a1: number, a2: number, a3: number, a4: number): void;
+  wire_remove(a0: number): void;
   play_body(a0: number): number;
   play_edge(): bigint;
   play_clock(a0: number, a1: number): number;

@@ -108,32 +108,33 @@ draw_note :: proc(b: v.Canvas, t: ^v.Theme, index: u32) {
     pos:=display_position(note_location(n^))
     x := (pos.x-cam_x)*cam_zoom
     y := f32(t.bar_h)+(pos.y-cam_y)*cam_zoom
-    w, h := n.ww*cam_zoom, n.wh*cam_zoom
+    z := cam_zoom
+    w, h := n.ww*z, n.wh*z
     if x+w < 0 || x > f32(vp_w) || y+h < f32(t.bar_h) || y > f32(vp_h) { return }
     editing := edit_note_idx == int(index)
     v.rect(b,x+3,y+3,w,h,t.scrim)
     v.rect(b,x,y,w,h,t.note_bg)
     v.border(b,x,y,w,h,1,editing ? t.border_focus : t.border_idle)
-    push_hit(HIT_NOTE_BODY,x,y,x+w-18,y+h,index)
-    button(b,x+w-18,y+4,14,14,0,0,t.ink_muted,.Bold,"x",9,HIT_NOTE_CLOSE,index)
+    push_hit(HIT_NOTE_BODY,x,y,x+w-18*z,y+h,index)
+    button(b,x+w-18*z,y+4*z,14*z,14*z,0,0,t.ink_muted,.Bold,"x",9*z,HIT_NOTE_CLOSE,index)
 
-    px := clamp(11*cam_zoom,8,15)
-    baseline := y+22*clamp(cam_zoom,0.7,1.2)
-    width := max(40,w-18)
+    px := 12*z
+    baseline := y+22*z
+    width := w-18*z
     rest := string(n.text[:n.len])
     for _ in 0..<5 {
-        if len(rest) == 0 || baseline >= y+h-6 { break }
+        if len(rest) == 0 || baseline >= y+h-6*z { break }
         end := 0
         for end < len(rest) && rest[end] != '\n' { end += 1 }
         fit := v.fit(&fonts,.UI,px,width,rest[:end])
         if fit == 0 && end != 0 { fit = 1 }
-        text_clip(b,.UI,px,x+9,baseline,width,rest[:fit],t.ink_primary)
+        text_clip(b,.UI,px,x+9*z,baseline,width,rest[:fit],t.ink_primary)
         rest = rest[fit:]
         if len(rest) != 0 && rest[0] == '\n' { rest = rest[1:] }
         baseline += px*1.42
     }
     if editing {
-        text_run(b,.Mono,8.5,x+9,y+h-7,"Editing (Enter to save)",t.signal_accent)
+        text_run(b,.Mono,9*z,x+9*z,y+h-7*z,"Editing (Enter to save)",t.signal_accent)
     }
 }
 

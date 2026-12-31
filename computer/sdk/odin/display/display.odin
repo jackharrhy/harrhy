@@ -61,10 +61,10 @@ text :: proc "contextless" (d: ^List, x,y: f32, value: string, ink: u32, scale: 
 }
 
 // Upload once per residency, including after a renderer reset.
-upload_font :: proc(r: draw.Ring, font: u32) -> fe.Error {
+upload_font :: proc(h: fe.Host, r: draw.Ring, font: u32) -> fe.Error {
     rows: [95*(16+8)]u8
-    copy(rows[:],vector.rom_rows(.Regular))
-    copy(rows[95*16:],vector.rom_rows(.Small))
+    rom := fe.read_file(h,"/lib/bitmap/spleen",rows[:]) or_return
+    if len(rom) != len(rows) { return .Invalid }
     return draw.storage(r,font,size_of(rows),data=rows[:])
 }
 

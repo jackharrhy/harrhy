@@ -1,6 +1,5 @@
-/* C SDK bindings for the command ring, ROM font and QOA decoder. */
+/* C SDK bindings for the command ring and QOA decoder. */
 #include "fe_posix.h"
-#include "board/fb_bios_font.h"
 #include "board/fb_qoa.h"
 
 fb_u32 instances_left(const fe_cmd_ring_t *ring) {
@@ -16,8 +15,6 @@ fb_u32 engine_decode_stereo(const fb_u8 *src, fb_u32 size, fb_i16 *dst) {
     return 0;
   return frames;
 }
-
-const fb_u8 *engine_font(void) { return fb_spleen_8x16; }
 
 #include "odin/posix/frame.h"
 

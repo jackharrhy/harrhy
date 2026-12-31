@@ -70,6 +70,22 @@ async function verify(drop: boolean) {
     assert.equal(wrong.status, 1, wrong.stderr);
     assert.match(wrong.stderr, /grant does not match/);
     assert(existsSync(join(dir, "grant.json")));
+    if (!drop) {
+      const file = join(dir, "grant.json");
+      const original = readFileSync(file);
+      const wrongLibrary = JSON.parse(original.toString());
+      wrongLibrary.library[0] ^= 1;
+      writeFileSync(file, JSON.stringify(wrongLibrary));
+      writeFileSync(profile, JSON.stringify(fixture));
+      const mismatch = spawnSync(
+        player,
+        [...args, "12", "--delegate", display.port + "=" + dir],
+        { env, encoding: "utf8", timeout: 30000 },
+      );
+      assert.equal(mismatch.status, 1);
+      assert.match(mismatch.stderr, /system library mismatch/);
+      writeFileSync(file, original);
+    }
     writeFileSync(profile, JSON.stringify(fixture));
     const owner = spawn(
       player,

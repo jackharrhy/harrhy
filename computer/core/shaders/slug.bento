@@ -9,7 +9,7 @@ struct SlugUniforms {
     viewport: f32x2, scale: f32x2,
     curve_count: u32, band_words: u32, shape_count: u32, clip_count: u32,
     // paper is the packed active background (zero for clear).
-    instance_count: u32, paper: u32, pad0: u32, pad1: u32,
+    instance_count: u32, paper: u32, fixed_shapes: u32, pad1: u32,
     // Host supplies the eight packed RGBA8 pens of the active paper override.
     ink: u32x4, accents: u32x4,
 }
@@ -28,6 +28,7 @@ struct Instance {
 struct Geometry {
     [[constant(0)]] frame: SlugUniforms,
     [[storage(2)]] shapes: [array; _]Shape,
+    [[storage(7)]] fixed_shapes: [array; _]Shape,
     [[storage(4)]] instances: [array; _]Instance,
 }
 
@@ -47,9 +48,12 @@ struct Projected {
 struct Surface {
     ...Varying,
     [[constant(0)]] frame: SlugUniforms,
+    [[storage(5)]] fixed_curves: [array; _]f32x2,
+    [[storage(6)]] fixed_bands: [array; _]u32,
     [[storage(0)]] curves: [array; _]f32x2,
     [[storage(1)]] bands: [array; _]u32,
     [[storage(2)]] shapes: [array; _]Shape,
+    [[storage(7)]] fixed_shapes: [array; _]Shape,
     [[storage(3)]] clips: [array; _]f32x4,
 }
 
@@ -70,7 +74,9 @@ fn slugVS(vs: Geometry) -> Projected with (v: std::Vertex) {
     thread if item.shape >= vs.frame.shape_count || det <= 0.0 {
         return { f32x4 { 2.0, 2.0, 0.0, 1.0 }, f32x2 { 0.0, 0.0 }, f32x2 { 0.0, 0.0 }, 0, 0, 0 };
     }
-    let shape = vs.shapes[item.shape];
+    let shape = vs.shapes[0];
+    thread if item.shape < vs.frame.fixed_shapes { shape = vs.fixed_shapes[item.shape]; }
+    else { shape = vs.shapes[item.shape - vs.frame.fixed_shapes]; }
     let margin = (std::abs(a.yx) + std::abs(b.yx)) * (0.5 / det);
     let corner = i32x2 { v.index & 1, (v.index >> 1) & 1 } as f32x2;
     let pos = std::mix(shape.lo - margin, shape.hi + margin, corner);
@@ -94,30 +100,42 @@ fn slugFS(fs: Surface) -> Pixel {
         let rect = fs.clips[fs.clip - 1];
         thread if fs.sheet.x < rect.x || fs.sheet.y < rect.y || fs.sheet.x >= rect.z || fs.sheet.y >= rect.w { kill; }
     }
-    let shape = fs.shapes[fs.shape];
+    let fixed = fs.shape < fs.frame.fixed_shapes;
+    let sid = fixed ? fs.shape : fs.shape - fs.frame.fixed_shapes;
+    let shape = fs.shapes[0];
+    thread if fixed { shape = fs.fixed_shapes[sid]; }
+    else { shape = fs.shapes[sid]; }
     let words = fs.frame.band_words;
     thread if fs.shape >= words { kill; }
-    let base = fs.bands[fs.shape];
+    let base = 0 as u32;
+    thread if fixed { base = fs.fixed_bands[sid]; } else { base = fs.bands[sid]; }
     thread if base >= words { kill; }
-    let dim = fs.bands[base];
+    let dim = 0 as u32;
+    thread if fixed { dim = fs.fixed_bands[base]; } else { dim = fs.bands[base]; }
     thread if dim != 1 && dim != 4 && dim != 16 { kill; }
     let span = std::max(shape.hi - shape.lo, f32x2 { 0.0000001, 0.0000001 });
     let uv = std::clamp((em_pos - shape.lo) / span, f32x2 { 0.0, 0.0 }, f32x2 { 1.0, 1.0 });
     let cell = (uv * dim as f32) as u32x2;
     let k = std::min(cell.y, dim - 1) * dim + std::min(cell.x, dim - 1);
     thread if words - base < 3 + 2 * k { kill; }
-    let offset = fs.bands[base + 1 + 2 * k];
-    let band_count = fs.bands[base + 2 + 2 * k];
+    let offset = 0 as u32;
+    thread if fixed { offset = fs.fixed_bands[base + 1 + 2 * k]; } else { offset = fs.bands[base + 1 + 2 * k]; }
+    let band_count = 0 as u32;
+    thread if fixed { band_count = fs.fixed_bands[base + 2 + 2 * k]; } else { band_count = fs.bands[base + 2 + 2 * k]; }
     let limit = std::min(band_count, 256 as u32);
     thread if offset > words || limit > words - offset { kill; }
     let sum = f32x2 { 0.0, 0.0 };
     let weight = f32x2 { 0.0, 0.0 };
     thread for let i: u32 = 0; i < limit; i += 1 {
-        let index = fs.bands[offset + i];
+        let index = 0 as u32;
+        thread if fixed { index = fs.fixed_bands[offset + i]; } else { index = fs.bands[offset + i]; }
         thread if index >= fs.frame.curve_count || index < shape.first || index - shape.first >= shape.count { kill; }
-        let p = fs.curves[3 * index] - em_pos;
-        let h = fs.curves[3 * index + 1] - em_pos;
-        let r = fs.curves[3 * index + 2] - em_pos;
+        let p = f32x2 { 0.0, 0.0 };
+        thread if fixed { p = fs.fixed_curves[3 * index] - em_pos; } else { p = fs.curves[3 * index] - em_pos; }
+        let h = f32x2 { 0.0, 0.0 };
+        thread if fixed { h = fs.fixed_curves[3 * index + 1] - em_pos; } else { h = fs.curves[3 * index + 1] - em_pos; }
+        let r = f32x2 { 0.0, 0.0 };
+        thread if fixed { r = fs.fixed_curves[3 * index + 2] - em_pos; } else { r = fs.curves[3 * index + 2] - em_pos; }
         let x = slug_math::winding(p, h, r, pixel.x);
         let y = slug_math::winding(p.yx, h.yx, r.yx, pixel.y);
         sum += f32x2 { x.x, -y.x };

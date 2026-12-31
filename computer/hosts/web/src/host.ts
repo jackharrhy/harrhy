@@ -1,4 +1,5 @@
 import { sessionCore } from "./session.ts";
+import { loadLibrary } from "./machine.ts";
 import { viewerQuality, type ViewerQuality } from "./quality.ts";
 import { resourceRoom } from "./media.ts";
 import { approved } from "./execution.ts";
@@ -61,6 +62,8 @@ interface Nested {
   ): Promise<Handles>;
 }
 interface Slot {
+  density?: number;
+  tickMods?: number;
   visual?: { mesh: Frame["meshUploads"]; frame: Frame };
   audioId?: number;
   sink?: number;
@@ -990,7 +993,6 @@ canvas.addEventListener(
   (e) => {
     if (stopped) return;
     e.preventDefault();
-    heldMods = encodeMods(e);
     const p = pointerCoords(e);
     let mul = 1;
     if (e.deltaMode === 1) mul = 16;
@@ -1003,6 +1005,7 @@ canvas.addEventListener(
       dy: 0,
       wx: e.deltaX * mul,
       wy: e.deltaY * mul,
+      wheelMods: encodeMods(e),
       buttons: e.buttons & 7,
       kind: 3,
     });
@@ -1781,6 +1784,16 @@ async function start() {
 // The host owns grants and the device namespace. No guest receives a
 // parent's authority, profile, invitation or unscoped surface handles.
 const desktopSession = { next: STITCH_MAX_PORTS, invite: "" };
+let systemFiles: ReturnType<typeof loadLibrary> | undefined;
+// Pinches can send Ctrl-wheel without any keyboard events. Preserve the
+// gesture's modifiers across asynchronous parent and child ticks.
+function tickModifiers(events: HostEvent[], held: number) {
+  for (const event of events)
+    if (event.type === "ptr" && event.kind === 3)
+      return event.wheelMods ?? held;
+  return held;
+}
+
 async function desktop(
   gpu: Awaited<ReturnType<typeof gpuDisplay>> | null,
   parentPane?: Slot,
@@ -1788,6 +1801,7 @@ async function desktop(
   paneImports?: Map<number, Shared>,
   audible = (): boolean => true,
   resources?: import("./transport.ts").MediaPipe,
+  inherited = new Map<string, string>(),
 ): Promise<Nested | undefined> {
   let rootFields: FieldPrograms | undefined;
   const display = gpu ?? initCanvas2dFallback();
@@ -1839,6 +1853,7 @@ async function desktop(
   let lastRaf = 0;
   let inFlight = false;
   let pendingFrameSeq = 0;
+  let rootMods = 0;
 
   /* Stage B parent multi-cartridge state (active only when boot.json declares apps[]) */
   let fieldsChanged = false;
@@ -2311,7 +2326,44 @@ async function desktop(
   }
 
   const wireText = new TextEncoder();
-  let routing: ReturnType<typeof sessionCore> | undefined;
+  const system = await (systemFiles ??= loadLibrary(assetBase));
+  const routing = sessionCore();
+  for (const name of system.keys()) {
+    if (!name.startsWith("lib/")) continue;
+    const bytes = wireText.encode(name);
+    const ptr = routing.wire_transfer(bytes.length);
+    if (!ptr) throw Error("System directory allocation");
+    new Uint8Array(routing.memory.buffer, ptr, bytes.length).set(bytes);
+    if (!routing.wire_library()) throw Error("Invalid library name " + name);
+  }
+  for (const [alias, name] of inherited) {
+    const bytes = wireText.encode(alias + name);
+    const ptr = routing.wire_transfer(bytes.length);
+    if (!ptr) throw Error("Inherited directory allocation");
+    new Uint8Array(routing.memory.buffer, ptr, bytes.length).set(bytes);
+    if (!routing.wire_inherit(wireText.encode(alias).length))
+      throw Error("Invalid inherited resource " + alias);
+  }
+  function aliases() {
+    const n = routing.wire_aliases();
+    const result = new Map<string, string>();
+    if (!n) return result;
+    const ptr = routing.wire_transfer(n);
+    const rows = new TextDecoder()
+      .decode(new Uint8Array(routing.memory.buffer, ptr, n))
+      .split("\0");
+    for (let i = 0; i + 1 < rows.length; i += 2)
+      result.set(rows[i], rows[i + 1]);
+    return result;
+  }
+  function library(overrides: Map<string, string>) {
+    const tree = new Map(system);
+    for (const [alias, name] of overrides) {
+      const data = system.get(name);
+      if (data) tree.set(alias, data);
+    }
+    return tree;
+  }
   let slotsDirty = true;
   let graphDirty = true;
   let room: ReturnType<typeof resourceRoom> | undefined;
@@ -2340,7 +2392,7 @@ async function desktop(
   mountResources(resources);
 
   function graphSlots() {
-    const core = (routing ??= sessionCore());
+    const core = routing;
     if (!slotsDirty) return core;
     const names = slots.map(
       (s) =>
@@ -2820,6 +2872,7 @@ async function desktop(
     }
     if (s.app && s.app.flags & BENTO_OUT) followDocument(s);
     const evs = s.pendingEvents.splice(0);
+    s.tickMods = tickModifiers(evs, s.heldMods);
     const video = s.camera?.frame();
     if (video)
       evs.push({ type: "vfs_mount", path: "/mnt/pin/video", bytes: video });
@@ -2837,7 +2890,7 @@ async function desktop(
         importUpdates: s.nested?.updates(),
         tick: {
           buttons: 0,
-          keyMods: s.heldMods,
+          keyMods: s.tickMods,
           moveFwd: 0,
           moveRight: 0,
           lookYaw: 0,
@@ -2889,7 +2942,7 @@ async function desktop(
     s.movable = !!(
       (wall || (!invite && !hostedRoom)) &&
       !cartParam &&
-      (routing ??= sessionCore()).wire_movable(
+      routing.wire_movable(
         app.flags,
         Number(!!app.inputs),
         Number(!!app.surface || !!app.pack_path),
@@ -2897,6 +2950,7 @@ async function desktop(
     );
     s.w = Math.max(64, initW | 0);
     s.h = Math.max(64, initH | 0);
+    s.density = undefined;
     s.texW = 0;
     s.texH = 0;
     s.flags = app.flags & 255; // Pin declarations live in the catalog, above the pane state bits.
@@ -2912,6 +2966,8 @@ async function desktop(
     s.accMs = 0;
     s.dtUnits = 5;
     const compositor = app.id === "stitch" && app.cart_path === "stitch.wasm";
+    const childAliases =
+      app.id === "world" ? new Map<string, string>() : aliases();
     const childImports = compositor ? new Map<number, Shared>() : undefined;
     s.gpu =
       childImports && gpu
@@ -3006,6 +3062,7 @@ async function desktop(
             childImports,
             () => audible() && !patchMuted && port === audioFocusPort,
             data.resources,
+            childAliases,
           );
           if (s.instanceId !== instId || s.revSeq !== curRev) {
             nested?.close();
@@ -3250,7 +3307,12 @@ async function desktop(
               : s.visual?.mesh;
             if (mesh) s.visual = { mesh, frame: data.frame };
           }
-          const surf = s.gpu.drawFrame(data.frame, s.w, s.h, dpr, {
+          const vector =
+            data.frame.slug &&
+            !data.frame.composites?.length &&
+            !data.frame.meshDraws?.length;
+          const ratio = vector ? (s.density ?? dpr) : dpr;
+          const surf = s.gpu.drawFrame(data.frame, s.w, s.h, ratio, {
             clearRgba8: activeClearRgba8(),
             onDownload: downloadTo(s.worker!, data),
             benchHandles: feeds,
@@ -3355,6 +3417,7 @@ async function desktop(
         power: true,
         assetBase,
         manifest: childManifest,
+        library: library(childAliases),
         invite: roomInvite,
         localProfile,
         panelState,
@@ -3516,6 +3579,7 @@ async function desktop(
           focusedKeys = editorFocused ? focus : undefined;
           updateDebugSnapshot();
         } else if (c.op === STITCH_CTL_SET_THEME) {
+          if (routing.wire_theme(c.arg0)) graphDirty = true;
           if (
             c.themeBytes instanceof Uint8Array &&
             c.themeBytes.byteLength === 320
@@ -3569,6 +3633,9 @@ async function desktop(
         if (!s) continue;
         s.w = vp.w;
         s.h = vp.h;
+        s.density = vp.dprX100
+          ? Math.max(0.25, Math.min(8, vp.dprX100 / 100))
+          : dpr;
         if (s.move !== null) continue;
         s.pendingEvents.push({
           type: "viewport",
@@ -3620,6 +3687,7 @@ async function desktop(
             dy: 0,
             wx: bitsToF32(r.u[2]),
             wy: bitsToF32(r.u[3]),
+            wheelMods: parentPane?.tickMods ?? rootMods,
             buttons: r.u[4] >>> 0,
             kind: r.u[5] >>> 0,
           });
@@ -3728,6 +3796,7 @@ async function desktop(
     return pendingImportUpdates.splice(0);
   }
   function rootTick(events: HostEvent[], importUpdates: Update[]) {
+    rootMods = tickModifiers(events, heldMods);
     // Keep only the newest pixels per live slot. The parent validator already
     // composites imported RGBA in draw order, including clip and source rects.
     const transfers = [];
@@ -3755,7 +3824,7 @@ async function desktop(
         importUpdates,
         tick: {
           buttons: 0,
-          keyMods: heldMods,
+          keyMods: rootMods,
           moveFwd: 0,
           moveRight: 0,
           lookYaw: 0,
@@ -4287,6 +4356,7 @@ async function desktop(
       power: true,
       invite: roomDesktop ? "" : invite,
       roomDesktop,
+      library: library(inherited),
       hostedRoom,
       reservation,
       localProfile,

@@ -32,6 +32,7 @@ export class Projection {
   private h = 0;
   private density = 0;
   private focus = 0;
+  private keyMods = 0;
   private events: HostEvent[] = [];
   private held = new Set<number>();
   private pendingPrograms = false;
@@ -40,7 +41,11 @@ export class Projection {
   private room: Room | null;
   private manifest: Manifest;
   private load: () => Promise<ArrayBuffer>;
-  private system: { bios: ArrayBuffer; validator: ArrayBuffer };
+  private system: {
+    bios: ArrayBuffer;
+    validator: ArrayBuffer;
+    library?: Map<string, Uint8Array>;
+  };
   private offer: Offer;
   constructor(
     core: SessionExports,
@@ -50,11 +55,12 @@ export class Projection {
     validator: ArrayBuffer,
     offer: Offer,
     load: () => Promise<ArrayBuffer>,
+    library?: Map<string, Uint8Array>,
   ) {
     this.core = core;
     this.room = room;
     this.manifest = manifest;
-    this.system = { bios, validator };
+    this.system = { bios, validator, library };
     this.offer = offer;
     this.load = load;
   }
@@ -78,6 +84,7 @@ export class Projection {
       return false;
     });
     if (!this.focus) return;
+    this.keyMods = tick.keyMods ?? 0;
     const { w, h } = this;
     const width = tick.dispW || w,
       height = tick.dispH || h;
@@ -132,6 +139,7 @@ export class Projection {
     if (change && change.target !== this.board) {
       this.events = [];
       this.held.clear();
+      this.keyMods = 0;
       this.desktop = undefined;
       this.board = change.target;
       this.focus = 0;
@@ -180,6 +188,7 @@ export class Projection {
     // input until the corresponding canvas refresh is available.
     if (!this.desktop || game.displayFocus === null) return;
     if (this.focus && !game.displayFocus) {
+      this.keyMods = 0;
       for (const code of this.held)
         this.events.push({ type: "key", code, state: 0, mods: 0 });
       this.held.clear();
@@ -209,7 +218,13 @@ export class Projection {
         text: "/canvas/shared",
       });
     const dpr = density / 100;
-    const input = { events: this.events, dispW: w, dispH: h, dpr };
+    const input = {
+      events: this.events,
+      dispW: w,
+      dispH: h,
+      dpr,
+      keyMods: this.keyMods,
+    };
     this.events = [];
     if (this.desktop.tickPrepare(input).idle) return;
     const frame = this.desktop.tickCommit({ softwareFallback: false, dpr });

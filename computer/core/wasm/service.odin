@@ -41,6 +41,18 @@ file :: proc(s: ^Session, read: bool, req, out: []byte) -> i32 {
 	size := len(data)
 	span: a.File_Span
 	pack := s.pack
+	// Aliases borrow the same immutable pin. The verified page cache belongs
+	// to this session so concurrent workers never share mutable scratch.
+	if ok && len(data) != 0 && raw_data(data) == raw_data(s.library_pin) {
+		pack = &s.library_pages
+		if pack.file == nil {
+			context = runtime.default_context()
+			m, good := a.media_open(data)
+			if !good || a.open_pages(pack,s.library_path,m) != "" { return INVALID }
+		}
+		span.size = int(pack.media.length)
+		size = span.size
+	}
 	if !ok && s.patch != nil && key in s.patch.media {
 		pack = s.patch.media[key]
 		span.size = int(pack.media.length)
@@ -52,7 +64,7 @@ file :: proc(s: ^Session, read: bool, req, out: []byte) -> i32 {
 		if !ok { return NOT_FOUND }
 		size = span.size
 	}
-	if size > int(s.max_file) { return OVERFLOW }
+	if size > int(s.max_file) && (pack != &s.library_pages || r.count > s.max_file) { return OVERFLOW }
 	if !read {
 		if len(out)==8 { le.put_u64(out,.Little,u64(size)); return 8 }
 		if len(out)<4 { return OVERFLOW }
@@ -63,7 +75,7 @@ file :: proc(s: ^Session, read: bool, req, out: []byte) -> i32 {
 	if span.size != 0 {
 		n,good := a.paged_read(pack,span,r.offset,out[:r.count])
 		if !good {
-			s.error = "game.pack page read or integrity failure"
+			s.error = "paged media read or integrity failure"
 			return INVALID
 		}
 		return i32(n)

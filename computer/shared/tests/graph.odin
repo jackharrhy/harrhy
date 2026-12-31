@@ -2,6 +2,7 @@ package tests
 
 import "core:testing"
 import "../graph"
+import cv "../canvas"
 import "../studio"
 import "../../sdk/odin/audio"
 
@@ -33,6 +34,24 @@ patch :: proc(t:^testing.T) {
     testing.expect(t,abs(studio.level(r,peaks)-0.75)<0.0001)
     testing.expect(t,studio.set(&r,studio.LEVEL_TRIM,0))
     testing.expect(t,studio.level(r,peaks)==0)
+}
+
+@(test)
+canvas_zoom :: proc(t:^testing.T) {
+    view:=cv.View{{-200,320},0.75,30}
+    cursor:=[2]f32{550,221}
+    under:=cv.placement(view,cursor,{})
+    part:=view
+    for _ in 0..<30 {part=cv.zoom_at(part,cursor,-10,0.01,2.5)}
+    whole:=cv.zoom_at(view,cursor,-300,0.01,2.5)
+    testing.expect(t,abs(whole.zoom-1.5)<0.0001 && abs(part.zoom-whole.zoom)<0.0001)
+    for next in ([3]cv.View{whole,part,cv.zoom_at(whole,cursor,-1000,0.01,2.5)}) {
+        err:=cv.screen(next,under)-cursor
+        testing.expect(t,abs(err.x)<0.002 && abs(err.y)<0.002)
+    }
+    back:=cv.zoom_at(whole,cursor,300,0.01,2.5)
+    testing.expect(t,abs(view.zoom-back.zoom)<0.0001)
+    testing.expect(t,cv.zoom_at(view,cursor,0,0.01,2.5)==view)
 }
 
 @(test)

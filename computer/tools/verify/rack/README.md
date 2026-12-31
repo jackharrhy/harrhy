@@ -1,5 +1,25 @@
 # Stitch verification
 
+### System resource checks
+
+After `node build.ts desktop`, run the following from `computer/`.
+
+```sh
+pnpm --dir hosts/web test
+node tools/verify/rack/desktop.mjs target/desktop/play target/rack/desktop
+node tools/verify/rack/browser.mjs target/desktop/play --editor
+node tools/verify/rack/delegation.ts
+node tools/verify/rack/delegation-web.ts
+```
+
+The desktop check binds Italic and Bond before launching a nested desktop.
+The editor check exercises the separate Unicode pack. The Ensemble check in
+`pattern.mjs` counts requests for the library and compares published immutable
+geometry with actual buffer writes. For a native comparison, run
+`target/desktop/player --headless 90 --boot` with a boot file selecting
+the same Ensemble graph. Compare the fixed geometry counters for one device,
+excluding per-frame instances, private storage and render targets.
+
 The desktop builds trusted carts for the local architecture. Browser carts
 stay portable. The comparison executable uses the desktop's actual processor
 loader. It defaults to `linked` for the reviewed starter. The `sandbox`
@@ -168,7 +188,7 @@ The harness sets `COMPUTER_STITCH_WIRE` per executor. `raw` sends the full
 state and raw commands, `delta` sends changed state and raw commands, and
 `auto` also tries level-one zlib on commands of at least 256 bytes. If
 compression saves less than one eighth, the next seven eligible ticks
-skip compression. All three use the same `/stitch/2` protocol. With no
+skip compression. All three use the same `/stitch/3` protocol. With no
 override the player selects `delta` on loopback and `auto` on a private
 interface.
 

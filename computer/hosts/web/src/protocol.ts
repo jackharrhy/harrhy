@@ -17,6 +17,7 @@ export type Pointer = {
   dy: number;
   wx: number;
   wy: number;
+  wheelMods?: number;
   buttons: number;
   kind: number;
 };
@@ -75,6 +76,7 @@ export type Tick = {
   dpr?: number;
 };
 export type ExecutorGrant = {
+  library: number[];
   host: string;
   id: string;
   origin: string;
@@ -118,6 +120,7 @@ export type App = Manifest & {
 };
 export type Resume = { slab: Bytes; nextTick: number; sequence?: number };
 export type Files = {
+  library?: Map<string, Uint8Array>;
   bios: ArrayBuffer;
   validator: ArrayBuffer;
   cart: ArrayBuffer;
@@ -229,6 +232,7 @@ type Power = Offer & {
   panelState?: Bytes;
   manifest?: Manifest;
   assetBase: string;
+  library?: Map<string, Uint8Array>;
   invite?: string;
   roomDesktop?: boolean;
   hostedRoom?: string;

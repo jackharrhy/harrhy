@@ -107,7 +107,9 @@ start_images :: proc(h: fe.Host, r: draw.Ring) -> fe.Error {
     packet, pixels := draw.texture_packet(space,FONT_TEXTURE,cfg.TILE_SIDE,cfg.TILE_SIDE)
     if pixels == nil { return .Overflow }
     for &b in pixels { b = 0 }
-    for bits,i in engine_font()[:95*16] {
+    rows := fe.read_at(h,"/lib/bitmap/spleen",0,font_rows[:]) or_return
+    if len(rows)!=len(font_rows) { return .Invalid }
+    for bits,i in rows {
         // Sixteen glyphs per row, each with sixteen scanlines.
         x, y := i/16%16*8, i/256*16+i%16
         for j in 0..<8 {

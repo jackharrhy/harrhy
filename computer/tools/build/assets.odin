@@ -57,11 +57,6 @@ pack_sdk :: proc(b: ^Build) {
 	entries: [dynamic]assets.Entry
 	collect("sdk", &entries)
 	public, watch: strings.Builder
-	// vector.add_ui_face loads the shared menu face relative to the SDK.
-	for rel in ([2]string{"data/fonts/inter/Inter-Regular.fvec", "data/fonts/inter/OFL.txt"}) {
-		append(&entries, assets.Entry{path=rel, data=read(rel)})
-		fmt.sbprintf(&watch,"%s\n",rel)
-	}
 	seen: map[string]bool
 	for line in strings.split_lines(string(read("sdk/odin/exports.tsv"))) {
 		if line == "" { continue }

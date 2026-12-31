@@ -2,6 +2,7 @@ package stitch
 
 import "computer:canvas"
 import "computer:pins"
+import cv "shared:canvas"
 
 app_port :: proc(app: u32) -> u32 {
     for &w,i in wins {
@@ -91,6 +92,18 @@ spawn_default_workspace :: proc() {
 // One pixel across the serializable canvas is the numerical lower bound.
 // Fit, manual zoom and checkpoint restore must agree on valid scales.
 MIN_CANVAS_ZOOM :: 1.0 / 100000.0
+MAX_CANVAS_ZOOM :: 2.5
+
+zoom_canvas :: proc(x,y,delta:f32) {
+    next:=cv.zoom_at({{cam_x,cam_y},cam_zoom,topbar_h()},{x,y},delta,MIN_CANVAS_ZOOM,MAX_CANVAS_ZOOM)
+    cam_x,cam_y,cam_zoom=next.origin.x,next.origin.y,next.zoom
+    dirty=true
+}
+
+pane_scale :: proc(p:u32) -> f32 {
+    if view!=VIEW_CANVAS || solo_active || world_terminal(p)>=0 {return 1}
+    return cam_zoom
+}
 
 // Run and Fit share the same bounds, including embedded tools without a
 // host surface. With a candidate window, return just intersecting obstacles.
@@ -282,7 +295,7 @@ compute_window_rects :: proc() {
             }
             pos:=display_pane(w.port,{w.cx,w.cy})
             b := Rect{(pos.x-cam_x)*cam_zoom,top+(pos.y-cam_y)*cam_zoom,w.cw*cam_zoom,w.ch*cam_zoom}
-            layout_card(&w,b,title*clamp(cam_zoom,0.75,1.25),border,32)
+            layout_card(&w,b,title*cam_zoom,border*cam_zoom,1)
             w.visible = b.x+b.w > 0 && b.x < width && b.y+b.h > top && b.y < f32(vp_h)
         }
     }

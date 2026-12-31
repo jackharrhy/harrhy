@@ -7,6 +7,10 @@ in Tiles or Desk to show the same typed connections you see in Canvas.
 Drag between matching pins to connect. Click a cable to disconnect.
 Changing the layout keeps running instances and their cables.
 
+In Canvas, scroll over the background to pan. Hold **Command** or **Ctrl**
+and scroll to zoom around the pointer. **−** and **+** zoom around the
+workspace centre. **0** fits the graph. The toolbar and room sockets stay put.
+
 To open a pair on a fresh desktop, use a boot file with
 `{ program = "stitch" route = "/tiles/adder,world" }` or visit
 `#tiles=adder,world` in the desktop web build. Replace `tiles` with
@@ -34,6 +38,46 @@ a local application never makes it available on a shared wall.
 See [optional experiments](../../experiments/README.md) and the
 [desktop compatibility inventory](../../tools/verify/rack/library.md)
 for optional local applications, including DOS, and verification commands.
+
+## System resources
+
+ComputerJack publishes read-only files under `/lib`. A cart with file
+access reads them through the same VFS on a standalone host, on a Stitch
+desktop or on a remote executor. Use `/mnt/font/ui.fvec`, `bold.fvec`,
+`mono.fvec` and `mono-bold.fvec` for the current roles. The SDK's
+`vector.load_face` and `vector.load_fonts` take caller-owned storage.
+The renderer shares identical immutable Slug geometry on each device.
+Instances, clipping and mutable geometry remain private.
+
+Try these commands in the Stitch terminal, then launch a child Stitch.
+
+```text
+bind /lib/font/italic.fvec /mnt/font/ui.fvec
+bind /lib/theme/bond.fgs1 /mnt/theme/active.fgs1
+```
+
+The child inherits the parent's bindings at launch. Use
+`unbind /mnt/font/ui.fvec` to restore the default for subsequent launches.
+The theme button selects the theme binding. Already running children keep
+their own choices. The executor checks the library digest and receives the
+binding names. Private files and host paths never travel with these bindings.
+
+The build uses Node, Odin and `uv` to instantiate variable faces and bake
+the outlines once into `play/system.fgs1`. To include additional weights,
+set `COMPUTER_FONT_INSTANCES=inter-575,italic-675-20,mono-500` for the build.
+Inter supports weights 100–900 and optical sizes 14–32. Plex Mono supports
+weights 100–700. Bind a generated file such as `/lib/font/inter-575.fvec`
+to a role. Changing axis coordinates requires a build.
+
+For other immutable data, set `COMPUTER_LIBRARY_FILES` to a JSON object
+such as `{"lib/examples/chart":"data/chart.bin"}` at build time. A cart can
+read the published name or use an alias created with
+`bind /lib/examples/chart /mnt/lib/chart`. Publish only data intended for
+every cart with file access.
+
+The Spleen ROM is available at `/lib/bitmap/spleen`. The editor reads
+`/lib/bitmap/unifont` on demand. Serve `play/system.pack` beside the
+library with byte ranges enabled. The library pins its verified pages.
 
 ## Trusted desktop cartridges
 

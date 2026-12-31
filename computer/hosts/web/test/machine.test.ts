@@ -1,8 +1,50 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
-import { expect, test } from "vitest";
-import { boot } from "../src/machine.ts";
+import { expect, test, vi } from "vitest";
+import { boot, loadLibrary } from "../src/machine.ts";
+
+test("one host image backs font roles without embedding outlines in applications", async () => {
+  const archive = bytes("system.fgs1");
+  vi.stubGlobal(
+    "fetch",
+    async (url: URL) =>
+      new Response(url.pathname === "/system.fgs1" ? archive : files.validator),
+  );
+  try {
+    const tree = await loadLibrary("https://computer.invalid/");
+    const roles = ["ui", "bold", "italic", "mono", "mono-bold"];
+    const sheets = roles.map((role) => {
+      const file = tree.get("lib/font/" + role + ".fvec")!;
+      expect(file.length).toBeGreaterThan(0);
+      expect(tree.get("mnt/font/" + role + ".fvec")).toBe(file);
+      return file;
+    });
+    expect(new Set(sheets.map((f) => f.buffer)).size).toBe(1);
+    expect(
+      new Set(sheets.map((f) => createHash("sha256").update(f).digest("hex")))
+        .size,
+    ).toBe(roles.length);
+    const rom = tree.get("lib/bitmap/spleen")!;
+    expect(rom.length).toBe(95 * 24);
+    const unicode = readFileSync("../../sdk/odin/vector/unicode/glyphs.bin");
+    expect(tree.get("lib/bitmap/unifont")?.length).toBe(48);
+    for (const app of [
+      "stitch.wasm",
+      "apps/ay_voice.wasm",
+      "apps/pattern.wasm",
+      "apps/editor.wasm",
+      "apps/displays.wasm",
+    ]) {
+      const code = readFileSync(app);
+      expect(code.includes(rom.subarray(0, 95 * 16)), app).toBe(false);
+      expect(code.includes(unicode.subarray(0, 4096)), app).toBe(false);
+      for (const sheet of sheets) expect(code.includes(sheet), app).toBe(false);
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 const bytes = (file: string) => Uint8Array.from(readFileSync(file));
 const cart_path = "apps/adder.wasm";

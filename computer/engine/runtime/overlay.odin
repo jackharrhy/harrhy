@@ -1,10 +1,6 @@
 package simulation
 
-
-foreign import typeface "footbag.o"
-foreign typeface {
-    engine_font :: proc "c" () -> [^]u8 ---
-}
+font_rows: [95*16]byte
 
 Panel :: struct {
     pixels: []u32le,
@@ -73,14 +69,13 @@ ui_pixel :: proc(p: Panel, x, y: int, color: u32) {
 }
 
 label :: proc(p: Panel, x, y: int, s: string, color: u32) {
-    font := engine_font()
     for k in 0..<len(s) {
         ch := s[k]
         if ch < 32 || ch > 126 { continue }
         left := x + k*8
         if left >= p.w { break }
         for j in max(0, -y)..<min(16, p.h-y) {
-            bits := font[(int(ch)-32)*16+j]
+            bits := font_rows[(int(ch)-32)*16+j]
             for i in 0..<8 {
                 if bits & (128 >> uint(i)) != 0 { ui_pixel(p, left+i, y+j, color) }
             }

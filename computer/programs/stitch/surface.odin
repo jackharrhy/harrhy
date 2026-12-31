@@ -2,6 +2,7 @@ package stitch
 
 import fe "computer:posix"
 import "computer:draw"
+import "core:math"
 
 // Private Stage B parent protocol. Mirrors stitch_stage_b.h in the validator.
 FE_FEATURE_SURFACES :: 16384
@@ -123,7 +124,9 @@ pane_edge :: proc() -> f32 { return f32(caps.max_texture_edge) }
 
 child_viewport :: proc(w: ^Window) -> (u32,u32) {
     width, height := w.sw, w.sh
-    if view == VIEW_CANVAS && !solo_active { width, height = w.cw-4, w.ch-win_title_h()-4 }
+    if view == VIEW_CANVAS && !solo_active && world_terminal(w.port)<0 {
+        width, height = w.cw-2*win_border(), w.ch-win_title_h()-win_border()
+    }
     return u32(clamp(width,64,pane_edge())), u32(clamp(height,64,pane_edge()))
 }
 
@@ -137,9 +140,13 @@ flush_parent :: proc(r: draw.Ring) -> fe.Error {
         if !w.used || !w.visible || w.handle == 0 || w.epoch == 0 { continue }
         if w.state != STITCH_PORT_LIVE && w.state != STITCH_PORT_PAUSED { continue }
         x, y := child_viewport(&w)
-        if x == w.last_sent_vp_w && y == w.last_sent_vp_h && dpr_x100 == w.last_sent_dpr { continue }
-        stitch_viewport(r, w.handle, w.epoch, x, y, dpr_x100) or_return
-        w.last_sent_vp_w, w.last_sent_vp_h, w.last_sent_dpr = x, y, dpr_x100
+        // Keep the cart's coordinate system stable. Only step its pixel
+        // density when magnification crosses a half-scale boundary.
+        scale:=max(1,math.ceil(pane_scale(w.port)*2)*0.5)
+        density:=u32(clamp(f32(dpr_x100)*scale,25,800))
+        if x == w.last_sent_vp_w && y == w.last_sent_vp_h && density == w.last_sent_dpr { continue }
+        stitch_viewport(r, w.handle, w.epoch, x, y, density) or_return
+        w.last_sent_vp_w, w.last_sent_vp_h, w.last_sent_dpr = x, y, density
     }
     for &ev in routes[:route_count] {
         stitch_route(r, ev.handle, ev.epoch, ev.kind, &ev.u, raw_data(ev.data[:]), ev.len) or_return

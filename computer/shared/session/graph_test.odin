@@ -192,6 +192,45 @@ mismatched_devices_do_not_replace_a_working_link :: proc(t:^testing.T) {
 }
 
 @(test)
+library_bindings_are_local_launch_snapshots :: proc(t:^testing.T) {
+    parent, child, other: Graph
+    defer destroy_graph(&parent)
+    defer destroy_graph(&child)
+    defer destroy_graph(&other)
+    cmd :: proc(g:^Graph, command:string) -> string {
+        bytes:[128]byte
+        le.put_u64(bytes[:],.Little,g.revision)
+        copy(bytes[8:],command)
+        graph_request(g,nil,bytes[:8+len(command)],false)
+        return string(g.reply[:])
+    }
+    for graph in ([]^Graph{&parent, &child, &other}) {
+        testing.expect(t,publish_library(graph,"lib/font/italic.fvec"))
+        testing.expect(t,publish_library(graph,"lib/theme/bond.fgs1"))
+        testing.expect(t,publish_library(graph,"lib/theme/graphite.fgs1"))
+        testing.expect(t,publish_library(graph,"lib/license/Inter.txt"))
+        testing.expect(t,!publish_library(graph,"lib/../sys/audio"))
+        publish_graph(graph,nil)
+    }
+    testing.expect_value(t,cmd(&parent,"write /lib/font/italic.fvec nope"),"Denied")
+    testing.expect_value(t,cmd(&parent,"bind /lib/font/italic.fvec /mnt/font/ui.fvec"),"Ok")
+    testing.expect_value(t,cmd(&parent,"bind /lib/theme/bond.fgs1 /mnt/theme/active.fgs1"),"Ok")
+    testing.expect_value(t,cmd(&parent,"bind /lib/license/Inter.txt /mnt/lib/notice"),"Ok")
+    testing.expect(t,!bind_library(&parent,"mnt/docs/active","lib/font/italic.fvec"))
+    testing.expect(t,!bind_library(&parent,"mnt/font/ui.fvec","sys/audio"))
+    inherit_library(&child,&parent)
+    testing.expect_value(t,library_target(&child,"mnt/theme/active.fgs1"),"lib/theme/bond.fgs1")
+    testing.expect(t,select_theme(&child,0))
+    testing.expect_value(t,library_target(&child,"mnt/theme/active.fgs1"),"lib/theme/graphite.fgs1")
+    testing.expect_value(t,library_target(&parent,"mnt/theme/active.fgs1"),"lib/theme/bond.fgs1")
+    testing.expect_value(t,library_target(&child,"mnt/lib/notice"),"lib/license/Inter.txt")
+    testing.expect_value(t,cmd(&child,"unbind /mnt/font/ui.fvec"),"Ok")
+    testing.expect_value(t,library_target(&parent,"mnt/font/ui.fvec"),"lib/font/italic.fvec")
+    testing.expect_value(t,library_target(&child,"mnt/font/ui.fvec"),"")
+    testing.expect_value(t,library_target(&other,"mnt/theme/active.fgs1"),"")
+}
+
+@(test)
 explicit_subdesktop_grants :: proc(t:^testing.T) {
     parent,child:Graph
     defer destroy_graph(&parent)

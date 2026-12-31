@@ -86,7 +86,7 @@ export default defineConfig({
           if (path === "/apps/displays.wasm") return next();
           if (
             media &&
-            /^\/(boot\.json|stitch\.wasm|game\.(index|patch|wasm|pack)|[\da-f]{64}\.fbrom|apps\/[\w.-]+|[\w-]+\.fgs1)$/.test(
+            /^\/(boot\.json|system\.pack|stitch\.wasm|game\.(index|patch|wasm|pack)|[\da-f]{64}\.fbrom|apps\/[\w.-]+|[\w-]+\.fgs1)$/.test(
               path,
             )
           )

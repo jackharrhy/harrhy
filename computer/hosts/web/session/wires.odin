@@ -93,6 +93,45 @@ wire_transfer :: proc "c" (n:int) -> uintptr {
 }
 
 @(export)
+wire_library :: proc "c" () -> bool {
+    context=runtime.default_context()
+    context.allocator=runtime.default_wasm_allocator()
+    return desk.publish_library(&graph,string(graph.transfer[:]))
+}
+
+@(export)
+wire_theme :: proc "c" (preset: u32) -> bool {
+    context = runtime.default_context()
+    context.allocator = runtime.default_wasm_allocator()
+    return desk.select_theme(&graph, preset)
+}
+
+@(export)
+wire_inherit :: proc "c" (split: int) -> bool {
+    context = runtime.default_context()
+    context.allocator = runtime.default_wasm_allocator()
+    if split <= 0 || split >= len(graph.transfer) { return false }
+    return desk.bind_library(&graph, string(graph.transfer[:split]), string(graph.transfer[split:]))
+}
+
+@(export)
+wire_aliases :: proc "c" () -> int {
+    context=runtime.default_context()
+    context.allocator=runtime.default_wasm_allocator()
+    clear(&graph.transfer)
+    for &e in graph.ns.entries {
+        if e.scope!=0 || !desk.library_alias(e.name) {continue}
+        name:=desk.library_target(&graph,e.name)
+        if name=="" {continue}
+        append(&graph.transfer,..transmute([]byte)e.name)
+        append(&graph.transfer,0)
+        append(&graph.transfer,..transmute([]byte)name)
+        append(&graph.transfer,0)
+    }
+    return len(graph.transfer)
+}
+
+@(export)
 wire_receive :: proc "c" () -> bool {
     context=runtime.default_context()
     context.allocator=runtime.default_wasm_allocator()

@@ -143,10 +143,10 @@ FB_C_LOCAL void fb_theme_init_graphite(fb_theme_t *t) {
     t->reserved_metric   = 0U;
     (void)n89;
     fb_theme_copy_str(t->name, FB_THEME_NAME_CAP, "Playground Graphite");
-    fb_theme_copy_str(t->font_ui_reg, FB_THEME_FONT_CAP, "/mnt/docs/fonts/Inter-Regular.fvec");
-    fb_theme_copy_str(t->font_ui_bold, FB_THEME_FONT_CAP, "/mnt/docs/fonts/Inter-SemiBold.fvec");
-    fb_theme_copy_str(t->font_mono_reg, FB_THEME_FONT_CAP, "/mnt/docs/fonts/IBMPlexMono-Regular.fvec");
-    fb_theme_copy_str(t->font_mono_bold, FB_THEME_FONT_CAP, "/mnt/docs/fonts/IBMPlexMono-SemiBold.fvec");
+    fb_theme_copy_str(t->font_ui_reg, FB_THEME_FONT_CAP, "/mnt/font/ui.fvec");
+    fb_theme_copy_str(t->font_ui_bold, FB_THEME_FONT_CAP, "/mnt/font/bold.fvec");
+    fb_theme_copy_str(t->font_mono_reg, FB_THEME_FONT_CAP, "/mnt/font/mono.fvec");
+    fb_theme_copy_str(t->font_mono_bold, FB_THEME_FONT_CAP, "/mnt/font/mono-bold.fvec");
 }
 
 /* Built-in preset 0: Archival Bond (daylight warm paper, crisp graphite ink). */
@@ -197,10 +197,10 @@ FB_C_LOCAL void fb_theme_init_bond(fb_theme_t *t) {
     t->mono_font_px      = 10U;
     t->reserved_metric   = 0U;
     fb_theme_copy_str(t->name, FB_THEME_NAME_CAP, "Archival Bond");
-    fb_theme_copy_str(t->font_ui_reg, FB_THEME_FONT_CAP, "/mnt/docs/fonts/Inter-Regular.fvec");
-    fb_theme_copy_str(t->font_ui_bold, FB_THEME_FONT_CAP, "/mnt/docs/fonts/Inter-SemiBold.fvec");
-    fb_theme_copy_str(t->font_mono_reg, FB_THEME_FONT_CAP, "/mnt/docs/fonts/IBMPlexMono-Regular.fvec");
-    fb_theme_copy_str(t->font_mono_bold, FB_THEME_FONT_CAP, "/mnt/docs/fonts/IBMPlexMono-SemiBold.fvec");
+    fb_theme_copy_str(t->font_ui_reg, FB_THEME_FONT_CAP, "/mnt/font/ui.fvec");
+    fb_theme_copy_str(t->font_ui_bold, FB_THEME_FONT_CAP, "/mnt/font/bold.fvec");
+    fb_theme_copy_str(t->font_mono_reg, FB_THEME_FONT_CAP, "/mnt/font/mono.fvec");
+    fb_theme_copy_str(t->font_mono_bold, FB_THEME_FONT_CAP, "/mnt/font/mono-bold.fvec");
 }
 
 FB_C_LOCAL int fb_theme_validate(const fb_theme_t *t) {

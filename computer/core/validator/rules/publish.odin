@@ -29,9 +29,6 @@ tx_commit :: proc "contextless"(lease: ^Inventory) -> i32 {
     lease.pool_geom_dirty = 0
     lease.pool_draw_dirty = 0
     lease.draw_op_dirty = 0
-    lease.dirty_curve_from = lease.static_curves
-    lease.dirty_shape_from = lease.static_shapes
-    lease.dirty_band_from = lease.static_band_end
     lease.mesh_count = lease.prepared_mesh_count
     if lease.mesh_count != 0 {
         fb_mem_copy(rawptr(lease.mesh), rawptr(lease.prepared_mesh), (lease.mesh_count * size_of(mesh_binding_t)))
@@ -205,8 +202,12 @@ tx_commit :: proc "contextless"(lease: ^Inventory) -> i32 {
                         pk.band_words_cap = u32(len(lease.pack_bands))
                         fb_vec_pack_gpu(raw, slab_bytes, cast([^]fb_vec_gpu_pack_t)(&pk))
                         band_pay = (pk.band_words_written - vv.shape_count)
-                        copy_and_rebase_shapes(lease, lease.total_shapes, lease.total_curves, vv.shapes_ptr, vv.shape_count)
-                        rebase_bands_into_pool(lease, lease.total_shapes, lease.total_curves, lease.total_band_words, vv.shape_count, raw_data(lease.pack_bands[:]))
+                        // Private buffers start at zero. Their band directory
+                        // immediately precedes their payload on the device.
+                        curves:=lease.total_curves-lease.static_curves
+                        skip:=lease.static_band_end-(lease.band_base-lease.static_shapes)
+                        copy_and_rebase_shapes(lease, lease.total_shapes, curves, vv.shapes_ptr, vv.shape_count)
+                        rebase_bands_into_pool(lease, lease.total_shapes, curves, lease.total_band_words, vv.shape_count, raw_data(lease.pack_bands[:]),skip)
                         lease.total_curves += vv.curve_count
                         lease.total_shapes += vv.shape_count
                         lease.total_band_words += band_pay
@@ -292,8 +293,6 @@ tx_commit :: proc "contextless"(lease: ^Inventory) -> i32 {
         lease.prev_ephem_shapes = 0
     }
     if lease.band_moved {
-        lease.dirty_band_from = lease.band_base
-        lease.dirty_shape_from = 0
         lease.pool_geom_dirty = 2
         lease.band_moved = false
     }

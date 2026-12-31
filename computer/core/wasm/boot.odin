@@ -41,6 +41,9 @@ Session :: struct {
 	offer: Offer,
 	files: map[string][]byte,
 	pack: ^a.Paged_Archive,
+	library_pin: []byte,
+	library_path: string,
+	library_pages: a.Paged_Archive,
 	patch: ^a.Patch,
 	resident: [dynamic][]byte,
     document: proc(s:^Session,op:u32,req,out:[]byte)->i32,
@@ -75,6 +78,7 @@ close :: proc(s: ^Session) {
 	when LINK_VALIDATOR { nv.close(&s.native) }
 	e.close(&s.validator)
 	delete(s.files)
+	if s.library_pages.file != nil { a.paged_close(&s.library_pages) }
 	for data in s.resident { delete(data) }
 	delete(s.resident)
 	delete(s.programs)
@@ -184,14 +188,23 @@ mount :: proc(s: ^Session, raw: []byte) -> string {
 	if why != "" { return why }
 	defer delete(entries)
 	// assets.mount has already validated every row and all payload padding.
-	for item in entries { s.files[item.path] = item.data }
+	for item in entries {
+		if reserved_mount(item.path) { return "reserved library mount" }
+		s.files[item.path] = item.data
+	}
 	return s.error
+}
+
+reserved_mount :: proc(path: string) -> bool {
+    return strings.has_prefix(path, "lib/") || strings.has_prefix(path, "mnt/lib/") ||
+           strings.has_prefix(path, "mnt/font/") || strings.has_prefix(path, "mnt/theme/")
 }
 
 // GPU admission and hint labels need stable slices. Ordinary assets are
 // visible through STAT and READ without allocating their contents here.
 mount_paged :: proc(s: ^Session) -> string {
 	for key,span in s.pack.spans {
+        if reserved_mount(key) { return "reserved library mount" }
 		if !strings.has_prefix(key,"info/gpu/") && key != "info/gpu.names" && key != "src/cart.kv3" { continue }
 		data := make([]byte,span.size)
 		append(&s.resident,data)
@@ -270,6 +283,7 @@ boot :: proc(s: ^Session, rt: e.Runtime, offer: Offer, bios, validator, cart: []
 		if why := mount(s,cart[m.data_at:]); why != "" { return why }
 	}
 	for item in mounts {
+        if reserved_mount(item.path) { return "reserved library mount" }
 		if (!strings.has_prefix(item.path,"mnt/") && !(desktop!=nil && item.path=="sys/inputs")) || a.virtual_path(item.path) != "" { return "invalid mount" }
 		s.files[item.path] = item.data
 	}

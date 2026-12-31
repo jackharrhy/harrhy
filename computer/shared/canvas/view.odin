@@ -1,6 +1,7 @@
 package canvas_view
 
 import "../graph"
+import "core:math"
 
 View :: struct {
     origin: [2]f32,
@@ -13,6 +14,15 @@ screen :: proc(view: View, point: [2]f32) -> [2]f32 {
 
 placement :: proc(view: View, pointer, grab: [2]f32) -> [2]f32 {
     return graph.placement(pointer, grab, view.origin, view.zoom, view.bar)
+}
+
+// Wheel deltas are logical pixels. Splitting a gesture across input events
+// must preserve both its magnification and the point under the pointer.
+zoom_at :: proc(view: View, anchor: [2]f32, delta, low, high: f32) -> View {
+    z := clamp(view.zoom*math.pow(f32(2),-delta/300),low,high)
+    if z == view.zoom { return view }
+    offset := anchor-[2]f32{0,view.bar}
+    return {view.origin+offset*(1/view.zoom-1/z),z,view.bar}
 }
 
 // A program lends these slices for layout or a connection attempt. Socket

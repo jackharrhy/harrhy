@@ -51,12 +51,16 @@ function readRange(request: XMLHttpRequest) {
     waiting("guest");
   }
 }
-function mediaReader(cart: URL): Reader {
+function mediaReader(cart: URL, base: string): Reader {
   const checked = new Set<string>();
   function checkedURL(name: string, total: bigint) {
-    if (name !== "game.pack" && !/^[a-f0-9]{64}\.fbrom$/.test(name))
+    if (
+      name !== "game.pack" &&
+      name !== "system.pack" &&
+      !/^[a-f0-9]{64}\.fbrom$/.test(name)
+    )
       throw new Error("bad media filename");
-    const url = new URL(name, cart);
+    const url = new URL(name, name === "system.pack" ? base : cart);
     if (url.origin !== self.location.origin)
       throw new Error("foreign media origin");
     if (!checked.has(name)) {
@@ -172,6 +176,7 @@ function collectTransfers(res: Frame) {
   };
   if (res.slug) {
     add(res.slug.curvesDelta);
+    for (const bytes of res.slug.fixed ?? []) add(bytes);
     add(res.slug.shapesDelta);
     add(res.slug.bandsDirDelta);
     add(res.slug.bandsPayDelta);
@@ -458,6 +463,7 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
           validator,
           { gpuFeatures, textureEdge, storageBytes, deviceProfile },
           () => fetchBytes(new URL("stitch.wasm", assetBase)),
+          data.library,
         );
       }
       // The main thread owns origin storage. A game, joined session or a
@@ -476,12 +482,16 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
           index,
           patch,
           pack: pack || null,
+          library: data.library,
           ...mounts,
         },
         manifest,
         {
           resume: state ? { slab: state, nextTick: 0 } : undefined,
-          readMedia: mediaReader(new URL(manifest.cart_path, assetBase)),
+          readMedia: mediaReader(
+            new URL(manifest.cart_path, assetBase),
+            assetBase,
+          ),
           onPost: (rgba, evt) => {
             reply(
               {
@@ -524,7 +534,11 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
         !hasDSP
       ) {
         const options = {
-          readMedia: mediaReader(new URL(manifest.cart_path, assetBase)),
+          library: data.library,
+          readMedia: mediaReader(
+            new URL(manifest.cart_path, assetBase),
+            assetBase,
+          ),
           dispW: data.dispW,
           dispH: data.dispH,
           hasWebGpu: data.hasWebGpu,
@@ -535,10 +549,14 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
           grantedAuthority: 8,
         };
         execution = placement(machine, manifest, options, (resume) =>
-          boot({ bios, validator, cart, index }, manifest, {
-            ...options,
-            resume,
-          }),
+          boot(
+            { bios, validator, cart, index, library: data.library },
+            manifest,
+            {
+              ...options,
+              resume,
+            },
+          ),
         );
       }
       if (data.surface) surface = openSurface(assetBase, data.surface);

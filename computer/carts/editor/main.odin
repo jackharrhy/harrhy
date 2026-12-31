@@ -2,6 +2,8 @@ package editor
 
 import fe "computer:posix"
 import "computer:draw"
+ascii: [95*24]byte
+font_host: fe.Host
 viewport:[2]int
 features,revision,cooldown,preference_edits:u32
 dirty,dragging,clipboard,pasting:bool
@@ -12,6 +14,8 @@ notice_n:int
 @(export)
 fe_cart_init :: proc "c"(h:fe.Host)->fe.Error {
     context=fe.guest_context()
+    rows := fe.read_file(h, "/lib/bitmap/spleen", ascii[:]) or_return
+    if len(rows) != len(ascii) { return .Invalid }
     caps:=fe.display_caps(h) or_return
     viewport={int(caps.display_width),int(caps.display_height)}
     features=caps.feature_bits
@@ -98,6 +102,8 @@ frame :: proc "contextless"(h:fe.Host,rx:[^]byte,n,dt:u32,r:draw.Ring)->fe.Error
         }
     }
     if !dirty || min(viewport.x,viewport.y)<=0 {return .None}
+    font_host = h
+    defer font_host = nil
     paint(r) or_return
     dirty=false
     return .None

@@ -91,9 +91,6 @@ reset_pool_state :: proc "contextless"(lease: ^Inventory) {
     lease.static_band_end = lease.band_base
     lease.static_inst_used = 0
     lease.static_clip_used = 0
-    lease.dirty_curve_from = 0
-    lease.dirty_shape_from = 0
-    lease.dirty_band_from = lease.band_base
     lease.total_curves = 0
     lease.total_shapes = 0
     lease.total_band_words = lease.band_base
@@ -115,7 +112,7 @@ reset_pool_state :: proc "contextless"(lease: ^Inventory) {
     lease.prep_create_count = 0
 }
 
-rebase_bands_into_pool :: proc "contextless"(lease: ^Inventory, shape_base: u32, curve_base: u32, payload_dst: u32, local_s: u32, src_bands: [^]u32) {
+rebase_bands_into_pool :: proc "contextless"(lease: ^Inventory, shape_base: u32, curve_base: u32, payload_dst: u32, local_s: u32, src_bands: [^]u32, skip:u32=0) {
     ls: u32
     for ls = 0; ls < local_s; ls += 1 {
         local_base: u32 = src_bands[ls]
@@ -123,7 +120,7 @@ rebase_bands_into_pool :: proc "contextless"(lease: ^Inventory, shape_base: u32,
         cells: u32 = (dim * dim)
         global_base: u32 = (payload_dst + (local_base - local_s))
         k: u32
-        lease.pool_bands[(shape_base + ls)] = global_base
+        lease.pool_bands[(shape_base + ls)] = global_base-skip
         lease.pool_bands[global_base] = dim
         for k = 0; k < cells; k += 1 {
             local_off: u32 = src_bands[((local_base + 1) + (2 * k))]
@@ -131,7 +128,7 @@ rebase_bands_into_pool :: proc "contextless"(lease: ^Inventory, shape_base: u32,
             if b_cnt > 0 {
                 global_off: u32 = (payload_dst + (local_off - local_s))
                 j: u32
-                lease.pool_bands[((global_base + 1) + (2 * k))] = global_off
+                lease.pool_bands[((global_base + 1) + (2 * k))] = global_off-skip
                 lease.pool_bands[((global_base + 2) + (2 * k))] = b_cnt
                 for j = 0; j < b_cnt; j += 1 {
                     lease.pool_bands[(global_off + j)] = (curve_base + src_bands[(local_off + j)])
@@ -251,23 +248,8 @@ compact_static_slabs :: proc "contextless"(lease: ^Inventory) {
 remove_static_slab :: proc "contextless"(lease: ^Inventory, slab_id: u32) {
     i: u32
     found: u32 = lease.slab_order_len
-    old_c: u32
-    old_s: u32
-    old_b: u32
     if !(lease.slabs[slab_id].present != 0) {
         return
-    }
-    old_c = lease.slabs[slab_id].curve_off
-    old_s = lease.slabs[slab_id].shape_off
-    old_b = lease.slabs[slab_id].band_off
-    if old_c < lease.dirty_curve_from {
-        lease.dirty_curve_from = old_c
-    }
-    if old_s < lease.dirty_shape_from {
-        lease.dirty_shape_from = old_s
-    }
-    if old_b < lease.dirty_band_from {
-        lease.dirty_band_from = old_b
     }
     lease.live_asset_bytes -= lease.slabs[slab_id].charge_bytes
     fb_mem_zero(rawptr(cast([^]static_slab_t)(&lease.slabs[slab_id])), size_of(static_slab_t))

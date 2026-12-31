@@ -60,9 +60,40 @@ type Layer = {
   group?: GPUBindGroup;
   key?: Bytes | null;
 };
-type Pool = { uBuf: GPUBuffer; bg?: GPUBindGroup | null } & Partial<
-  Record<"cBuf" | "bBuf" | "sBuf" | "clBuf" | "iBuf", GPUBuffer>
->;
+type Fixed = { buffer: GPUBuffer; bytes: Bytes; refs: number };
+const immutable = new WeakMap<GPUDevice, Set<Fixed>>();
+function retainFixed(device: GPUDevice, bytes: Bytes) {
+  let cache = immutable.get(device);
+  if (!cache) immutable.set(device, (cache = new Set()));
+  outer: for (const item of cache) {
+    if (item.bytes.length !== bytes.length) continue;
+    for (let i = 0; i < bytes.length; i++)
+      if (item.bytes[i] !== bytes[i]) continue outer;
+    item.refs++;
+    return item;
+  }
+  const buffer = device.createBuffer({
+    label: "Slug immutable",
+    size: Math.max(64, bytes.length),
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+  });
+  if (bytes.length) device.queue.writeBuffer(buffer, 0, bytes);
+  const item = { buffer, bytes, refs: 1 };
+  cache.add(item);
+  return item;
+}
+function releaseFixed(device: GPUDevice, items?: Fixed[]) {
+  for (const item of items ?? [])
+    if (--item.refs === 0) {
+      immutable.get(device)?.delete(item);
+      item.buffer.destroy();
+    }
+}
+type Pool = {
+  uBuf: GPUBuffer;
+  bg?: GPUBindGroup | null;
+  fixed?: Fixed[];
+} & Partial<Record<"cBuf" | "bBuf" | "sBuf" | "clBuf" | "iBuf", GPUBuffer>>;
 type Slug = NonNullable<Frame["slug"]>;
 type Indexed = { tex: GPUTexture; bg: GPUBindGroup; w: number; h: number };
 export type Shared = {
@@ -165,13 +196,24 @@ function fitSlug(
       ) / 4,
     );
   const need = [
-    slug.curveCount * 24,
-    slug.bandWords * 4,
-    slug.shapeCount * 32,
+    ...slug.privateSizes,
     slug.clipCount * 16,
     slug.instanceCount * 40,
   ];
   const keys = ["cBuf", "bBuf", "sBuf", "clBuf", "iBuf"] as const;
+  if (!pool.fixed || slug.fixed) {
+    const data = slug.fixed ?? [
+      new Uint8Array(),
+      new Uint8Array(),
+      new Uint8Array(),
+    ];
+    if (data.some((b) => b.length > limit))
+      throw RangeError("Slug immutable buffer exceeds device binding limit");
+    const next = data.map((bytes) => retainFixed(device, bytes));
+    releaseFixed(device, pool.fixed);
+    pool.fixed = next;
+    pool.bg = null;
+  }
   let encoder;
   for (const [i, key] of keys.entries()) {
     const old = pool[key];
@@ -203,6 +245,10 @@ function fitSlug(
       ...keys.map((key, i) => ({
         binding: i + 1,
         resource: { buffer: pool[key]! },
+      })),
+      ...pool.fixed.map((item, i) => ({
+        binding: 6 + i,
+        resource: { buffer: item.buffer },
       })),
     ],
   });
@@ -647,6 +693,21 @@ export async function gpuDisplay(
         binding: 5,
         visibility: GPUShaderStage.VERTEX,
         buffer: { type: "read-only-storage", minBindingSize: 40 },
+      },
+      {
+        binding: 6,
+        visibility: GPUShaderStage.FRAGMENT,
+        buffer: { type: "read-only-storage", minBindingSize: 8 },
+      },
+      {
+        binding: 7,
+        visibility: GPUShaderStage.FRAGMENT,
+        buffer: { type: "read-only-storage", minBindingSize: 4 },
+      },
+      {
+        binding: 8,
+        visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+        buffer: { type: "read-only-storage", minBindingSize: 32 },
       },
     ],
   });
@@ -1942,7 +2003,7 @@ export async function gpuDisplay(
             uniformU32[7] = slug.clipCount;
             uniformU32[8] = bt.firstInstance + bt.instanceCount;
             uniformU32[9] = bt.paperRgba8 >>> 0;
-            uniformU32[10] = 0;
+            uniformU32[10] = slug.fixedShapes;
             uniformU32[11] = 0;
             uniformU32[12] = bt.pens[0] >>> 0;
             uniformU32[13] = bt.pens[1] >>> 0;
@@ -2644,7 +2705,7 @@ export async function gpuDisplay(
               uniformU32[7] = slug.clipCount;
               uniformU32[8] = bt.firstInstance + bt.instanceCount;
               uniformU32[9] = bt.paperRgba8 >>> 0;
-              uniformU32[10] = 0;
+              uniformU32[10] = slug.fixedShapes;
               uniformU32[11] = 0;
               for (let p = 0; p < 8; p++) uniformU32[12 + p] = bt.pens[p] >>> 0;
               device.queue.writeBuffer(
@@ -2822,6 +2883,7 @@ export async function gpuDisplay(
         }
       }
       if (slugPool) {
+        releaseFixed(device, slugPool.fixed);
         for (const b of [
           slugPool.uBuf,
           slugPool.cBuf,

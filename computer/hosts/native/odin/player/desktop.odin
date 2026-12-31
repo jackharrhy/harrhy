@@ -32,6 +32,7 @@ App :: struct {
 }
 
 Display :: struct {
+    parent_graph: ^session.Graph,
     ports: [2]u32le,
     local_receipts: bool,
 	system: System,
@@ -44,6 +45,8 @@ Display :: struct {
 Parameter :: #type proc "c"(schema,index:u32)->u32
 
 Pane :: struct {
+    density: u32,
+    vector_pixels: [2]u32,
     room: ^Room,
     audio_id: u32,
     compositor: bool,
@@ -218,12 +221,16 @@ start :: proc(display: ^Display, gpu: p.Adapter, linked:=w.Linked{}, standalone:
 		strings.write_byte(&d.catalog,'\n')
 	}
 	image:=display.compositor
+    for item in system_entries {
+        if !session.publish_library(&d.graph,item.path) { destroy(d);return nil,"invalid system library" }
+    }
+    if display.parent_graph!=nil {session.inherit_library(&d.graph,display.parent_graph)}
 	mounts:=make([]w.Mount,len(image.mounts)+1)
 	defer delete(mounts)
 	copy(mounts,image.mounts)
 	mounts[len(image.mounts)]={"sys/inputs",transmute([]byte)strings.to_string(d.catalog)}
 	image.mounts=mounts
-	if why := boot(d.root.guest,display.system,image,display.size,gpu,&stage,events=true); why != "" {
+	if why := boot(d.root.guest,display.system,image,display.size,gpu,&stage,events=true,graph=&d.graph); why != "" {
 		d.standalone=false
 		destroy(d)
 		return nil, why
@@ -242,6 +249,7 @@ start :: proc(display: ^Display, gpu: p.Adapter, linked:=w.Linked{}, standalone:
 announce :: proc(d: ^Desktop, i: u32) {
 	slot := d.slots[i]
 	size := slot.size if slot.attached else [2]u32{}
+    if slot.attached && d.panes[i].vector_pixels!={} {size=d.panes[i].vector_pixels}
 	state := w.Surface{i,slot.state,slot.handle,slot.epoch,size.x,size.y,slot.app,slot.flags}
 	append(&d.root.controls.events,w.Event(state))
 	d.topology = true
@@ -292,6 +300,8 @@ control :: proc(d: ^Desktop, cmd: g.Control, resume:[]byte=nil) {
 	decision := session.control(&d.slots,{cmd.op,cmd.port,cmd.handle,{cmd.arg0,cmd.arg1,cmd.arg2}})
 	i := decision.port
 	#partial switch decision.effect {
+    case .Theme:
+        if session.select_theme(&d.graph, cmd.arg0) { d.topology = true }
 	case .Audio:
 		if cmd.arg2==0 {
 			d.rack.muted=cmd.arg1!=0
@@ -349,7 +359,7 @@ control :: proc(d: ^Desktop, cmd: g.Control, resume:[]byte=nil) {
             pane.display=new(Display)
             image_ref:=d.display.compositor
             image_ref.mounts=nil
-            pane.display^={system=d.display.system,compositor=image_ref,apps=d.display.apps,
+            pane.display^={system=d.display.system,compositor=image_ref,apps=d.display.apps,parent_graph=&d.graph,
                            size=slot.size,local_receipts=d.root.guest.linked.init!=nil}
             child,why:=start(pane.display,d.adapter,bus=d.bus)
             if why!="" {fmt.eprintln("Stitch pane",why);eject(d,i,true);return}
@@ -389,7 +399,7 @@ control :: proc(d: ^Desktop, cmd: g.Control, resume:[]byte=nil) {
             d.load_error=why
             return
         }
-        if why:=boot(pane.guest,d.display.system,image,slot.size,d.adapter,events=pane.display!=nil,clipboard=d.standalone && app.info.flags&assets.KEYS!=0); why != "" {
+        if why:=boot(pane.guest,d.display.system,image,slot.size,d.adapter,events=pane.display!=nil,clipboard=d.standalone && app.info.flags&assets.KEYS!=0,graph=&d.graph); why != "" {
 			if pane.guest.linked.init!=nil {d.load_error=fmt.aprintf("native pane %s: %s",app.info.id,why);return}
             fmt.eprintln("pane",app.info.id,why)
 			eject(d,i,true)
@@ -432,7 +442,9 @@ forward :: proc(d: ^Desktop, input: session.Input, data: []byte = nil) {
 		if event.cancel { release_input(pane); return }
 		pointer(c,{pos={transmute(f32)u[0],transmute(f32)u[1]},
 		           wheel={transmute(f32)u[2],transmute(f32)u[3]},buttons=u[4],kind=u[5]})
-	case .Resize: viewport(c,{u[0],u[1],u[2]})
+	case .Resize:
+        pane.density=clamp(u[2],25,800)
+        viewport(c,{u[0],u[1],pane.density})
     case .Open:
         if len(data)==15 && string(data[:7])=="/panel/" ||
            len(data)==22 && string(data[:6])=="/edit/" && d.slots[event.port].pins&pins.CONTROLS!=0 {
@@ -596,7 +608,16 @@ run_child :: proc(d: ^Desktop, i: u32, cost: u64, meter: ^Traffic) {
 	sz := [2]u32{pane.guest.offer.width,pane.guest.offer.height}
 	if len(out.rgba_uploads) != 0 && !pane.stream.explicit { sz = out.rgba_uploads[len(out.rgba_uploads)-1].size }
 	if len(out.indexed_uploads) != 0 && !pane.stream.explicit { sz = out.indexed_uploads[len(out.indexed_uploads)-1].size }
-	if !slot.attached || slot.size != sz {
+    // Retain logical size for routing and delegation. Only pure vector
+    // submissions have a separate raster extent on the presenter.
+    pixels: [2]u32
+    if pane.density!=0 && !out.world && len(out.scene.slug.batches)>0 &&
+       len(out.scene.composites)+len(out.rgba_uploads)+len(out.indexed_uploads)==0 {
+        surface:=session.Surface{logical=sz,dpr=pane.density,slug=true}
+        pixels=session.present(&surface).size
+    }
+	if !slot.attached || slot.size != sz || pixels!=pane.vector_pixels {
+        pane.vector_pixels=pixels
 		slot.size, slot.attached = sz, true
 		slot.state = session.ready(&slot.flags,slot.paused)
 		announce(d,i)
@@ -701,6 +722,7 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
         slot.code,slot.stock=nil,pane.stream.programs
 		slot.payload = d.display.apps[s.app].payload
 		slot.size,slot.key = s.size,{s.handle,s.epoch}
+        if pane.vector_pixels!={} {slot.size=pane.vector_pixels}
         for &feed,j in slot.feeds {
             feed=0
             link,method:=session.input_route(&d.graph,u32(i),u32(j))

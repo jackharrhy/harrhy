@@ -22,15 +22,15 @@ import p "../presenter"
 Grant :: struct {
     id,origin,host:string,
     port:i32,
-    digest,certificate,ticket:[32]byte,
+    digest,certificate,ticket,library:[32]byte,
 }
 Hello :: struct {
-    ticket,digest:[32]byte,
+    ticket,digest,library:[32]byte,
     width,height,features,texture_edge,storage_bytes:u32le,
     profile:[16]u32le,
 }
 Packet :: struct {tick,bytes,state:u32le}
-EXECUTE :: "/stitch/2"
+EXECUTE :: "/stitch/3"
 
 movable :: proc(app:App) -> bool {
     // The initial transport carries display commands and input events.
@@ -55,13 +55,16 @@ packet :: proc(buf:^[dynamic]byte,tick:u32,body,state:[]byte) -> []byte {
     return buf[:]
 }
 
-open_executor :: proc(pane:^Pane,native:bool,sys:System,app:App,size:[2]u32,gpu:p.Adapter,state:[]byte,tick:u32) -> string {
+open_executor :: proc(pane:^Pane,native:bool,sys:System,app:App,size:[2]u32,gpu:p.Adapter,state:[]byte,tick:u32,bindings:[]byte) -> string {
     image:=app.image
     image.mounts=[]w.Mount{{"mnt/resume/state.fgs1",state}}
     pane.guest=new(w.Session)
     s:=pane.guest
     if why:=select_executor(pane,app,native);why!="" {return why}
-    if why:=boot(s,sys,image,size,gpu); why!="" {return why}
+    graph: session.Graph
+    defer session.destroy_graph(&graph)
+    if !restore_bindings(&graph, bindings) { return "invalid library bindings" }
+    if why:=boot(s,sys,image,size,gpu,graph=&graph); why!="" {return why}
     delete_key(&s.files,"mnt/resume/state.fgs1")
     s.tick=tick
     if !s.ring || !slice.equal(checkpoint(s,pane.checkpoint),state) {return "checkpoint was not restored exactly"}
@@ -97,7 +100,7 @@ offer :: proc(sys:System,root,id:string,port:i32,origin,host:string) -> string {
     cert,key:=fmt.caprintf("%s/host.crt",dir),fmt.caprintf("%s/host.key",dir)
     defer delete(cert)
     defer delete(key)
-    grant:=Grant{id=id,origin=origin,host=host,port=port,digest=app.image.expected}
+    grant:=Grant{id=id,origin=origin,host=host,port=port,digest=app.image.expected,library=system_digest}
     crypto.rand_bytes(grant.ticket[:])
     if os.write_entire_file(string(key),"",{.Read_User,.Write_User})!=nil ||
        q.fb_quic_identity(cert,key,&grant.certificate[0])!=1 {return "executor identity"}
@@ -127,6 +130,7 @@ offer :: proc(sys:System,root,id:string,port:i32,origin,host:string) -> string {
     if !q.read_exact(&c,hello_bytes[:]) {return "executor handshake"}
     h:=transmute(Hello)hello_bytes
     if crypto.compare_constant_time(h.ticket[:],grant.ticket[:])!=1 || h.digest!=grant.digest {return "executor grant denied"}
+    if h.library != grant.library { return "executor system library mismatch" }
     os.remove(path)
     gpu:=p.Adapter{features=u32(h.features),texture_edge=u32(h.texture_edge),storage_bytes=u32(h.storage_bytes)}
     for n,i in h.profile {gpu.device_profile[i]=u32(n)}
@@ -134,13 +138,16 @@ offer :: proc(sys:System,root,id:string,port:i32,origin,host:string) -> string {
     raw:[size_of(Packet)]byte
     if !q.read_exact(&c,raw[:]) {return "missing checkpoint"}
     initial:=transmute(Packet)raw
-    if initial.bytes!=0 || initial.state==0 || u64(initial.state)>max_state {return "checkpoint extent"}
+    if u64(initial.bytes)>max_state || initial.state==0 || u64(initial.state)>max_state {return "checkpoint extent"}
+    bindings := make([]byte, int(initial.bytes))
+    defer delete(bindings)
+    if len(bindings)>0 && !q.read_exact(&c,bindings) { return "missing resource bindings" }
     state:=make([]byte,int(initial.state))
     defer delete(state)
     if !q.read_exact(&c,state) || !state_valid(state) {return "invalid checkpoint"}
     pane:Pane
     defer stop(&pane)
-    if why:=open_executor(&pane,true,sys,app,size,gpu,state,u32(initial.tick));why!="" {return why}
+    if why:=open_executor(&pane,true,sys,app,size,gpu,state,u32(initial.tick),bindings);why!="" {return why}
     s:=pane.guest
     fmt.println("executor linked",s.linked.init!=nil)
     out:wire.Encoder

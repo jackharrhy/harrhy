@@ -285,6 +285,8 @@ run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host, auditio
     fmt.println("native" if selected.executor.init!=nil else "wasm",selected.id,adapter.backend,"ticks",guest.tick,"frames",app.frames,"mounts",len(u.mounts))
     if limit != 0 {
         if desk:=app.desktop; desk!=nil {
+            stats:=app.host.screen.gpu.canvas_stats
+            fmt.println("Slug immutable bytes uploaded",stats.fixed,"reused",stats.reused)
             fmt.println("desktop nodes",len(desk.rack.nodes),"cables",len(desk.rack.cables),"processors",len(desk.rack.nodes),"faults",desk.faults,"armed",desk.rack.sound.armed,"restored",desk.restored,"authority",guest.authority,"native panes",player.native_count(desk),"native DSP",len(desk.rack.pool.native))
             if !check_desktops(desk) { return "desktop pane faults" }
         }
@@ -310,6 +312,8 @@ run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host, auditio
 }
 
 start :: proc() {
+    if why:=player.open_library(installed.resources()); why!="" {fmt.eprintln(why); os.exit(1)}
+    defer player.close_library()
     if len(os.args)>1 && os.args[1]=="--offer" {
         argc,host:=len(os.args),"127.0.0.1"
         if argc>=6 && os.args[argc-2]=="--bind" {

@@ -182,7 +182,7 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n,dt: u32, r: draw.Ring) -> fe
     context = fe.guest_context()
     fe.each_event(rx[:n],control) or_return
     list := d.List{storage=commands[:]}
-    if !loaded { d.upload_font(r,2) or_return }
+    if !loaded { d.upload_font(h,r,2) or_return }
     d.box(&list,0,0,768,384,BASE)
     titles := [?]string{"DUAL TRACE","CHANNEL LEVELS","STEP MATRIX","TOOL PATH"}
     d.text(&list,24,15,titles[page],PAPER,2)

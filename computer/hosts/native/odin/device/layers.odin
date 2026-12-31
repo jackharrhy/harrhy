@@ -27,6 +27,7 @@ Canvas :: struct {
     layers: g.Layers,
     retained: Retained,
     storage: [5]w.Buffer,
+    fixed: [3]^Immutable,
     glyphs: [32]Uniform,
     surfaces: [dynamic]Uniform,
     filters: [2]w.BindGroup,
@@ -45,6 +46,7 @@ close_canvas :: proc(c: ^Canvas) {
     for &u in c.glyphs { drop_uniform(&u) }
     for &u in c.surfaces { drop_uniform(&u) }
     for b in c.storage { if b != nil { w.BufferRelease(b) } }
+    for it in c.fixed {release_immutable(it)}
     for f in c.filters { if f != nil { w.BindGroupRelease(f) } }
     delete(c.surfaces)
     close_retained(&c.retained)
@@ -74,8 +76,24 @@ update_canvas :: proc(c: ^Canvas, d: ^Device, p: ^Programs, s: ^g.Scene, world: 
     if !g.retain(l,s,world) { return false }
     if s.slug.geom_dirty != 0 || s.slug.draw_dirty != 0 {
         if !require(d,p,.Slug) { return false }
+        if c.fixed[0]==nil || s.slug.geom_dirty==2 {
+            for &it,i in c.fixed {
+                data:=s.slug.fixed[i]
+                d.canvas_stats.offered+=u64(len(data))
+                next:=acquire(d,data)
+                if next==nil {return false}
+                release_immutable(it)
+                it=next
+            }
+            for &u in c.glyphs {
+                if u.tiled!=nil { w.BindGroupRelease(u.tiled); u.tiled=nil }
+                if u.group!=nil { w.BindGroupRelease(u.group); u.group=nil }
+            }
+            r.valid=false
+        }
         for &b,i in c.storage {
             need := u64(l.storage[i])
+            if i<3 { need=max(64,u64(s.slug.private_sizes[i])) }
             if b != nil && w.BufferGetSize(b) >= need { continue }
             limit := min(d.limits.maxBufferSize,d.limits.maxStorageBufferBindingSize) & ~u64(3)
             if need > limit { return false }
@@ -102,7 +120,8 @@ update_canvas :: proc(c: ^Canvas, d: ^Device, p: ^Programs, s: ^g.Scene, world: 
             if u.group != nil { continue }
             if u.buffer == nil { u.buffer = buffer(d,80,{.Uniform,.CopyDst}) }
             if u.buffer == nil { return false }
-            entries: [6]w.BindGroupEntry
+            entries: [9]w.BindGroupEntry
+            for it,i in c.fixed {entries[6+i]={binding=u32(6+i),buffer=it.gpu,size=w.BufferGetSize(it.gpu)}}
             entries[0] = {binding=0,buffer=u.buffer,size=80}
             for b,i in c.storage { entries[i+1] = {binding=u32(i+1),buffer=b,size=w.BufferGetSize(b)} }
             u.group = bind(d,p.slug,0,entries[:])
@@ -256,7 +275,8 @@ paint_canvas :: proc(c: ^Canvas, d: ^Device, p: ^Programs, enc: w.CommandEncoder
             if partial {
                 pipe=p.tile_slug
                 if u.tiled==nil {
-                    entries: [6]w.BindGroupEntry
+                    entries: [9]w.BindGroupEntry
+                    for it,j in c.fixed {entries[6+j]={binding=u32(6+j),buffer=it.gpu,size=w.BufferGetSize(it.gpu)}}
                     entries[0] = {binding=0,buffer=u.buffer,size=80}
                     for b,j in c.storage { entries[j+1] = {binding=u32(j+1),buffer=b,size=w.BufferGetSize(b)} }
                     u.tiled=bind(d,pipe,0,entries[:])

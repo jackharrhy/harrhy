@@ -34,7 +34,7 @@
  }
  nodes = [
   { id = 1 project = "Ensemble" x = 0 y = 0 }
-  { id = 2 app = "oscilloscope" x = 2190 y = 34 w = 260 h = 202 }
+  { id = 2 app = "oscilloscope" x = 2190 y = 34 w = 260 h = 262 }
   { id = 3 app = "speakers" terminal = "Monitor" x = 2190 y = 354 w = 260 h = 202 }
   { id = 4 app = "room_camera" terminal = "West lens" x = 1060 y = 670 w = 360 h = 204 }
   { id = 5 app = "projector" terminal = "East throw" x = 1520 y = 670 w = 360 h = 204 }

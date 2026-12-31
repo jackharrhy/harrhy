@@ -15,7 +15,9 @@ start :: proc(h: fe.Host, scene, finishes:string, presets:[]Preset=nil) -> fe.Er
     if vp_h == 0 || vp_h > 16384 { vp_h = 800 }
     stage_b = caps.granted_authority & STITCH_CAP_SURFACE_ROUTE != 0
     files := caps.granted_authority & fe.CAP_FILES != 0
-    init_ui(h,files)
+    if !files { return .Unsupported }
+    init_ui(h)
+    if !fonts.ready { return .Invalid }
     surface_query={}
     output_panel={}
     terminal={}
@@ -49,7 +51,7 @@ start :: proc(h: fe.Host, scene, finishes:string, presets:[]Preset=nil) -> fe.Er
     notes, edit_note_idx = {}, -1
     wire_count, graph_revision, namespace_size = 0, 0, 0
     plug_from, wire_drag_pin, mouse_x, mouse_y = NO_WINDOW, 0, 0, 0
-    have_restored_layout = files && restore_layout(h)
+    have_restored_layout = restore_layout(h)
     restoring_bytes=0
     if !have_restored_layout { restored_links=nil; rack_loaded=false; if score.visible { init_music() } }
     if !stage_b && !have_restored_layout {

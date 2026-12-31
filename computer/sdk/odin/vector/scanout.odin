@@ -8,12 +8,6 @@ Scanout :: struct {
     w,h: int,
 }
 
-foreign import rom "footbag.o"
-@(private, default_calling_convention="c")
-foreign rom {
-    fb_ui_spleen_small :: proc() -> [^]u8 ---
-    fb_ui_spleen_regular :: proc() -> [^]u8 ---
-}
 
 paint :: proc "contextless" (s: Scanout, r: Cell, ink:u8) {
     if s.w <= 0 || s.h <= 0 || len(s.pixels)/s.w < s.h || ink >= 26 { return }
@@ -26,17 +20,12 @@ paint :: proc "contextless" (s: Scanout, r: Cell, ink:u8) {
 
 ROM_Face :: enum { Small, Regular }
 
-// ASCII 32 through 126, one byte per scanline, leftmost bit first.
-rom_rows :: proc "contextless" (face: ROM_Face) -> []u8 {
-    if face == .Regular { return fb_ui_spleen_regular()[:95*16] }
-    return fb_ui_spleen_small()[:95*8]
-}
 
 // Pixel-aligned Spleen ROM glyphs. No coverage values or filtered scaling.
-legend :: proc "contextless" (s: Scanout, x,y:int, str:string, ink:u8, face:ROM_Face = .Small, scale := 1) {
-    if scale <= 0 { return }
-    w,h,font := 5,8,fb_ui_spleen_small()
-    if face == .Regular { w,h,font = 8,16,fb_ui_spleen_regular() }
+legend :: proc "contextless" (s: Scanout, rows: []u8, x,y:int, str:string, ink:u8, face:ROM_Face = .Small, scale := 1) {
+    if len(rows) != 95*24 || scale <= 0 { return }
+    w,h,font := 5,8,raw_data(rows[95*16:])
+    if face == .Regular { w,h,font = 8,16,raw_data(rows) }
     // Clip once for complete lines at the two common ROM sizes.
     if scale <= 2 && x >= 0 && y >= 0 && x <= s.w && y <= s.h && h <= (s.h-y)/scale &&
        len(str) <= (s.w-x)/scale/w && s.w > 0 && len(s.pixels)/s.w >= s.h && ink < 26 {

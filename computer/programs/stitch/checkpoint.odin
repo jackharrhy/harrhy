@@ -127,7 +127,7 @@ restore_layout :: proc(h: fe.Host) -> bool {
     sx, sy := scalar(b[:],20), scalar(b[:],24)
     x, y, zoom := scalar(b[:],28), scalar(b[:],32), scalar(b[:],36)
     if !(sx >= 0.15 && sx <= 0.85 && sy >= 0.15 && sy <= 0.85 &&
-         abs(x) <= 50000 && abs(y) <= 50000 && zoom >= MIN_CANVAS_ZOOM && zoom <= 2.5) { return false }
+         abs(x) <= 50000 && abs(y) <= 50000 && zoom >= MIN_CANVAS_ZOOM && zoom <= MAX_CANVAS_ZOOM) { return false }
     for &v in order_check { v=0 }
     for i in 0..<n {
         a,z:=word(b,40+i*4),word(b,order+i*4)

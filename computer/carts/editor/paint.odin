@@ -22,11 +22,11 @@ letter :: proc(b:v.Canvas,ch:rune,x,y:int,ink:u32) {
     if ch<=32 {return}
     index:=int(ch)%len(glyph)
     if glyph[index]==0 || keys[index]!=ch {
-        keys[index]=ch
         bits:[]u8
-        if ch<127 {bits=v.rom_rows(.Regular)[(int(ch)-32)*16:][:16]}
-        else {bits=bitmap.glyph(ch)}
+        if ch<127 {bits=ascii[(int(ch)-32)*16:][:16]}
+        else {bits=bitmap.glyph(font_host,ch)}
         if len(bits)==0 {return}
+        keys[index]=ch
         stride:=len(bits)/16
         v.shape_begin(b,0)
         for row in 0..<16 {

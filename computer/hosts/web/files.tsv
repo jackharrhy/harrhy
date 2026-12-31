@@ -38,6 +38,8 @@ optics.js	application/javascript; charset=utf-8
 optics.wgsl	text/plain; charset=utf-8
 surfaces.wgsl	text/plain; charset=utf-8
 host_bios.wasm	application/wasm
+system.fgs1	application/octet-stream
+system.pack	application/octet-stream
 host_validator.wasm	application/wasm
 fields.js	application/javascript; charset=utf-8
 fields.wasm	application/wasm

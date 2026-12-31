@@ -40,9 +40,15 @@ try {
     mkdirSync(join(out, dir), { recursive: true });
   for (const path of runtime) copy(path);
   copy("boot.kv3", "hosts/native/boot.kv3");
-  copy("Inter-OFL.txt", "data/fonts/inter/OFL.txt");
+  copy("Inter-OFL.txt", "../packages/ui/src/fonts/Inter-OFL.txt");
+  copy(
+    "IBM-Plex-Mono-OFL.txt",
+    "../packages/ui/src/fonts/IBM-Plex-Mono-OFL.txt",
+  );
   copy("Atlas-NOTICES.txt", "carts/atlas/NOTICES.txt");
   copy("play/boot.json");
+  copy("play/system.fgs1");
+  copy("play/system.pack");
   const catalog = JSON.parse(readFileSync(join(out, "play/boot.json"), "utf8"));
   if (
     !catalog.apps.some(

@@ -13,7 +13,7 @@ private_host :: proc(host: string) -> bool {
         ip[0] == 100 && ip[1] >= 64 && ip[1] <= 127
 }
 
-// /stitch/2. A shorter command block is zlib. Replace the middle of
+// /stitch/3. A shorter command block is zlib. Replace the middle of
 // the preceding checkpoint. The first reply always echoes the full state.
 // The next request implicitly acknowledges the previous tick on this stream.
 Reply :: struct {tick, bytes, state, raw, prefix, suffix: u32le}

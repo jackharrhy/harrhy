@@ -434,9 +434,8 @@ shortcut :: proc(code: u32, alt: bool) -> bool {
         if view != VIEW_CANVAS || solo_active { return false }
         if code == 39 { fit_canvas_camera() }
         else {
-            factor: f32 = code == 45 ? 0.85 : 1.18
-            cam_zoom = clamp(cam_zoom*factor, MIN_CANVAS_ZOOM, 2.5)
-            dirty = true
+            a:=canvas_area()
+            zoom_canvas(a.x+a.w/2,topbar_h()+a.y+a.h/2,75 if code==45 else -75)
         }
     case: return false
     }

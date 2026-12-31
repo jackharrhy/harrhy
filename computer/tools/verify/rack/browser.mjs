@@ -10,6 +10,11 @@ import assert from "node:assert/strict";
 const server = createServer(
   serve(resolve(process.argv[2] ?? "target/desktop/play")),
 );
+const pageReads = [];
+server.on("request", (req) => {
+  if (req.url === "/system.pack" && req.method === "GET")
+    pageReads.push(req.headers.range);
+});
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 mkdirSync("target/rack", { recursive: true });
@@ -554,6 +559,15 @@ async function verify() {
           await paste(sample);
           await patched("", sample);
           await shot("unicode");
+          assert.ok(
+            pageReads.length,
+            "Unicode sample never requested fallback rows",
+          );
+          assert.ok(
+            pageReads.every((range) => range?.startsWith("bytes=")),
+            "expected paged reads",
+          );
+          console.log("Unicode bitmap range requests", pageReads.length);
           await page.keyboard.press("Backspace");
           const stem = sample.slice(0, -2);
           await patched("", stem);

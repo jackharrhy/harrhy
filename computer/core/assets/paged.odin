@@ -86,12 +86,14 @@ paged_open :: proc(p: ^Paged_Archive, path: string, index: []byte) -> (reason: s
 	return open_pages(p,path,m)
 }
 
-@(private)
 open_pages :: proc(p: ^Paged_Archive, path: string, m: Media) -> string {
 	file,issue := os.open(path)
 	if issue != nil { return "cannot open paged media" }
+	if size,e := os.file_size(file); e != nil || size != m.stored {
+		os.close(file)
+		return "paged media length mismatch"
+	}
 	p.file = file
-	if size,e := os.file_size(file); e != nil || size != m.stored { return "paged media length mismatch" }
 	p.media,p.last = m,-1
 	p.scratch = make([]byte,MEDIA_PAGE)
 	if m.length > MEDIA_PAGE { p.directory.data = make([]byte,MEDIA_PAGE) }

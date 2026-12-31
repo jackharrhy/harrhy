@@ -3,6 +3,7 @@ package player
 import "core:encoding/endian"
 import a "../../../../core/assets"
 import w "../../../../core/wasm"
+import session "../../../../shared/session"
 import e "../../../../core/wasm/edge"
 import "../memory"
 import p "../presenter"
@@ -19,7 +20,7 @@ Image :: struct {
 	mounts: []w.Mount,
 }
 
-boot :: proc(s: ^w.Session, sys: System, image: Image, size: [2]u32, gpu: p.Adapter, desktop: ^w.Desktop = nil, events := false, clipboard := false) -> string {
+boot :: proc(s: ^w.Session, sys: System, image: Image, size: [2]u32, gpu: p.Adapter, desktop: ^w.Desktop = nil, events := false, clipboard := false, graph:^session.Graph=nil) -> string {
 	m, why := a.scan(image.cart,.Compile)
 	if why != "" { return why }
 	if m.bom_end-m.bom_at != 144 { return "missing FBM1" }
@@ -36,5 +37,6 @@ boot :: proc(s: ^w.Session, sys: System, image: Image, size: [2]u32, gpu: p.Adap
 	authority := u32(FILES|INTENTS) if desktop != nil || clipboard else u32(FILES)
 	if events { authority |= EVENTS }
 	offer := w.Offer{size.x,size.y,budget.pages,budget.assets_kib,features,authority,gpu.texture_edge,gpu.storage_bytes,gpu.device_profile}
+	mount_library(s,graph)
 	return w.boot(s,sys.runtime,offer,nil,sys.validator,image.cart,image.expected,image.mounts,desktop)
 }

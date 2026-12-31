@@ -250,6 +250,8 @@ run :: proc(o: Options) -> string {
 	if os.exists(fmt.tprintf("%s/../release.kv3",exe)) && !os.exists(fmt.tprintf("%s/play/game.pack",resources)) {
 		resources = fmt.tprintf("%s/..",exe)
 	}
+    if why:=player.open_library(resources); why!="" {return why}
+    defer player.close_library()
 	when ODIN_OS == .Darwin {
         if strings.has_suffix(exe,"/Contents/MacOS") { resources=fmt.tprintf("%s/World",resources) }
     }

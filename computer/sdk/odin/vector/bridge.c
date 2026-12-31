@@ -64,21 +64,9 @@ fb_u32 fb_ui_space(const fb_vec_builder_t *b) { return b->instance_cap - b->inst
 fb_u32 fb_ui_clip_space(const fb_vec_builder_t *b) { return b->clip_cap - b->clip_count; }
 int fb_ui_overflowed(const fb_vec_builder_t *b) { return b->overflow; }
 
-void fb_ui_stroke(fb_vec_builder_t *b, float x, float y, float height,
-                  const char *text, fb_u32 n, fb_u32 color) {
-    fb_u32 i = b->instance_count;
-    fb_vec_stroke_text(b, x, y, height, FB_PLOT_PEN_INK, text, n);
-    for (; i < b->instance_count; ++i) b->instances[i].color_rgba8 = color;
-}
-
 void fb_ui_graphite(fb_theme_t *out) { fb_theme_init_graphite(out); }
 int fb_ui_theme(const fb_u8 *src, fb_u32 n, fb_theme_t *out) {
     return fb_theme_decode(src, n, out);
 }
 
-#include "board/fb_bios_font.h"
-
 void fb_ui_bond(fb_theme_t *theme) { fb_theme_init_bond(theme); }
-
-const fb_u8 *fb_ui_spleen_small(void) { return fb_spleen_5x8; }
-const fb_u8 *fb_ui_spleen_regular(void) { return fb_spleen_8x16; }

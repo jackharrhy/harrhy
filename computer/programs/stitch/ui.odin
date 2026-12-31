@@ -12,16 +12,19 @@ font_blob: [FONT_BLOB_CAP]u8
 hits: []Hit
 hit_count: u32
 
-init_ui :: proc(h: fe.Host, files: bool) {
+init_ui :: proc(h: fe.Host) {
     dark = true
     hit_count = 0
     fonts = {}
     v.bond(&themes[0])
     v.load_theme(&themes[1],h,false)
-    if !files { return }
+    load_desktop_theme(h)
+}
 
+load_desktop_theme :: proc(h: fe.Host) {
     raw: [320]u8
-    paths := [?]cstring{"/mnt/docs/theme/bond.fgs1", "/mnt/docs/theme/graphite.fgs1", "/mnt/docs/theme/active.fgs1"}
+    paths := [?]cstring{"/mnt/docs/theme/bond.fgs1", "/mnt/docs/theme/graphite.fgs1",
+                       "/mnt/docs/theme/active.fgs1", "/mnt/theme/active.fgs1"}
     for path, i in paths {
         data, err := fe.read_file(h,path,raw[:])
         decoded: v.Theme
@@ -40,7 +43,7 @@ fonts_pending :: proc() -> bool {
     if !use_layers() { return false }
     if fonts.ready {
         for &f in fonts.faces {
-            if !f.uploaded { return true }
+            if f.sheet.bytes.count != 0 && !f.uploaded { return true }
         }
     }
     return false
@@ -82,28 +85,22 @@ hover_bg :: proc(t: ^v.Theme, kind: u32, id: u32 = 0, rest: u32 = 0) -> u32 {
 
 alert_ink :: proc(t: ^v.Theme) -> u32 { return dark ? t.ink_primary : t.ink_on_accent }
 
-// Firmware without mounted fonts uses the BIOS ink pen. Its stroke
-// glyphs have a different width and clipping rule from the UI faces.
 text_run :: proc(b: v.Canvas, face: v.Face, px,x,base: f32, text: string, color: u32) {
     v.run(b,&fonts,face,px,x,base,text,color)
 }
 
 text_clip :: proc(b: v.Canvas, face: v.Face, px,x,base,width: f32, text: string, color: u32) {
     if width <= 6 || len(text) == 0 { return }
-    if fonts.ready {
-        v.text(b,&fonts,face,px,x,base,width,text,color)
-    } else {
-        fit := min(len(text),int(width/(px*0.52)))
-        text_run(b,face,px,x,base,text[:fit],color)
-    }
+    v.text(b,&fonts,face,px,x,base,width,text,color)
 }
 
 button :: proc(b: v.Canvas, x,y,w,h: f32, bg,edge,ink: u32,
                face: v.Face, text: string, px: f32, kind: u32, id: u32 = 0) {
     if bg >> 24 != 0 { v.rect(b,x,y,w,h,bg) }
     if edge >> 24 != 0 { v.border(b,x,y,w,h,1,edge) }
-    left := x+max(4,(w-v.measure(&fonts,face,px,text))*0.5)
-    text_clip(b,face,px,left,y+(h+px*0.72)*0.5,w-6,text,ink)
+    pad := min(3,0.25*px)
+    left := x+max(pad,(w-v.measure(&fonts,face,px,text))*0.5)
+    text_clip(b,face,px,left,y+(h+px*0.72)*0.5,w-2*pad,text,ink)
     if kind != HIT_NONE { push_hit(kind,x,y,x+w,y+h,id) }
 }
 

@@ -96,13 +96,21 @@ try {
         .map((x) => "sdk/box3d/src/" + x),
     );
   const flags = mac
-    ? ["-dynamiclib", "-Wl,-exported_symbol,_fe_link_v1"]
+    ? ["-dynamiclib", "-Wl,-dead_strip", "-Wl,-exported_symbol,_fe_link_v1"]
     : win
-      ? ["-shared", "-fms-runtime-lib=dll", "-D_DLL", "-D_MT", "-lbcrypt"]
+      ? [
+          "-shared",
+          "-Wl,/OPT:REF",
+          "-fms-runtime-lib=dll",
+          "-D_DLL",
+          "-D_MT",
+          "-lbcrypt",
+        ]
       : [
           "-shared",
           "-fPIC",
-          "-Wl,-Bsymbolic,-z,defs",
+          "-fvisibility=hidden",
+          "-Wl,-Bsymbolic,-z,defs,--gc-sections",
           "-lm",
           "-lpthread",
           "-ldl",
@@ -120,6 +128,8 @@ try {
     [
       "-O2",
       "-ffp-contract=off",
+      "-ffunction-sections",
+      "-fdata-sections",
       "-DNDEBUG",
       "-DFB_CART_PLUGIN",
       "-Isdk",

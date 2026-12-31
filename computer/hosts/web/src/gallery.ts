@@ -1,4 +1,4 @@
-import { boot } from "./machine.ts";
+import { boot, loadLibrary } from "./machine.ts";
 import { gpuDisplay, gpuOffer, requestGpuDevice } from "./gpu.ts";
 import type { HostEvent, Manifest } from "./protocol.ts";
 
@@ -172,7 +172,8 @@ async function start() {
       async (name) => (await fetchFile(name)).arrayBuffer(),
     ),
   );
-  const machine = await boot({ bios, validator, cart }, manifest, {
+  const library = await loadLibrary(assetBase.href);
+  const machine = await boot({ bios, validator, cart, library }, manifest, {
     ...gpuOffer(device),
     dispW: canvas.width,
     dispH: canvas.height,

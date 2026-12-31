@@ -69,6 +69,7 @@ retain :: proc(l: ^Layers, s: ^Scene, world: bool) -> bool {
             words := &glyph.uniforms
             words[4],words[5],words[6],words[7] = g.curve_count,g.band_words,g.shape_count,g.clip_count
             words[8],words[9] = glyph.first+glyph.count,b.paper_rgba8
+            words[10] = g.fixed_shapes
             copy(words[12:],b.pens[:])
         }
     }

@@ -171,10 +171,8 @@ manifest :: proc(b: ^Build, p: ^Project, game: project.Manifest) -> string {
 	if menu := kv3.text(p.game,0,"menu"); menu != "" {
 		layout := load(b,.Game,fmt.aprintf("data/ui/%s.fui",menu)).data
 		if b.err != "" { return b.err }
-		face := #load("../../data/fonts/inter/Inter-Regular.fvec")
 		asset(b,"menu.fui",layout)
-		asset(b,"ui.fvec",face)
-		fmt.sbprintf(&b.profile,"MENU_BYTES :: %d\nUI_FONT_BYTES :: %d\n",len(layout),len(face))
+		fmt.sbprintf(&b.profile,"MENU_BYTES :: %d\n",len(layout))
 	}
 	return ""
 }

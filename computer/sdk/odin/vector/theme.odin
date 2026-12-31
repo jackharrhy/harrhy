@@ -20,10 +20,15 @@ foreign import themes "footbag.o"
 @(private, default_calling_convention="c")
 foreign themes {
     fb_ui_graphite :: proc(t: ^Theme) ---
+    fb_theme_preset_bytes :: proc(preset: u32, out: [^]u8, capacity: u32) -> i32 ---
     fb_ui_theme :: proc(src: [^]u8, n: u32, t: ^Theme) -> i32 ---
 }
 
 paper :: proc(t: ^Theme) -> Paper { return t.flags & 1 != 0 ? .Graphite : .Bond }
+
+preset :: proc(dark: bool, dst: []byte) -> bool {
+    return len(dst) == 320 && fb_theme_preset_bytes(u32(dark), raw_data(dst), 320) == 1
+}
 
 apply_theme :: proc(t: ^Theme, bytes: []u8) -> bool {
     return len(bytes) == 320 && fb_ui_theme(raw_data(bytes), 320, t) == 1
@@ -33,8 +38,10 @@ load_theme :: proc(t: ^Theme, h: fe.Host, mounted: bool) {
     fb_ui_graphite(t)
     if mounted {
         buf: [320]u8
-        data, err := fe.read_file(h, "/mnt/docs/theme/active.fgs1", buf[:])
-        if err == .None { apply_theme(t, data) }
+        for path in ([?]cstring{"/mnt/theme/active.fgs1", "/mnt/docs/theme/active.fgs1"}) {
+            data, err := fe.read_file(h, path, buf[:])
+            if err == .None && apply_theme(t, data) { return }
+        }
     }
 }
 

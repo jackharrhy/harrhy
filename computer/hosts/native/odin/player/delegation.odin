@@ -71,6 +71,7 @@ place_executor :: proc(d:^Desktop,dir:string,port:int) -> (why:string) {
     if err!=nil || json.unmarshal(data,&grant,.JSON,allocator=context.temp_allocator)!=nil ||
        grant.origin!="" || grant.ticket=={} || grant.port<1 || grant.port>65535 ||
        !wire.private_host(grant.host) {return "invalid native executor grant"}
+    if grant.library != system_digest { return "executor system library mismatch" }
     match:=-1
     for slot,j in d.slots {
         if port>=0 && j!=port {continue}
@@ -98,11 +99,13 @@ place_executor :: proc(d:^Desktop,dir:string,port:int) -> (why:string) {
     append(&r.state,..state)
     ip:=strings.clone_to_cstring(grant.host,context.temp_allocator)
     if !q.dial(&r.client,grant.port,cert,ip=ip,path=EXECUTE) {return "cannot connect executor"}
-    h:=Hello{ticket=grant.ticket,digest=grant.digest,width=u32le(s.offer.width),height=u32le(s.offer.height),
+    h:=Hello{ticket=grant.ticket,digest=grant.digest,library=grant.library,width=u32le(s.offer.width),height=u32le(s.offer.height),
         features=u32le(d.adapter.features),texture_edge=u32le(d.adapter.texture_edge),storage_bytes=u32le(d.adapter.storage_bytes)}
     for n,j in d.adapter.device_profile {h.profile[j]=u32le(n)}
     hello:=transmute([size_of(Hello)]byte)h
-    if !send_bytes(&r.client,hello[:]) || !send_bytes(&r.client,packet(&r.frame,s.tick,nil,r.state[:])) {
+    bindings := library_bindings(s)
+    defer delete(bindings)
+    if !send_bytes(&r.client,hello[:]) || !send_bytes(&r.client,packet(&r.frame,s.tick,bindings,r.state[:])) {
         return "cannot send executor checkpoint"
     }
     r.next,r.started,r.rest=s.tick,time.tick_now(),r.header[:]
@@ -168,7 +171,9 @@ resume_local :: proc(d:^Desktop,i:u32,reason:string) -> string {
     if r.ready {
         restored:Pane
         app:=d.display.apps[slot.app]
-        if err:=open_executor(&restored,d.root.guest.linked.init!=nil,d.display.system,app,slot.size,d.adapter,r.state[:],r.confirmed); err!="" {
+        bindings := library_bindings(pane.guest)
+        defer delete(bindings)
+        if err:=open_executor(&restored,d.root.guest.linked.init!=nil,d.display.system,app,slot.size,d.adapter,r.state[:],r.confirmed,bindings); err!="" {
             stop(&restored)
             return err
         }

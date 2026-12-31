@@ -46,6 +46,16 @@ try {
   ]);
   copyFileSync(join(native, "player"), exe);
   const play = join(native, "play");
+  for (const name of ["system.fgs1", "system.pack"]) {
+    if (
+      !readFileSync(join(play, name)).equals(
+        readFileSync(join(resources, "play", name)),
+      )
+    )
+      throw Error(
+        "Rebuild both targets before packaging. System library mismatch",
+      );
+  }
   // The personal desktop is a superset. Only the compositor and the
   // ordered wall contract must agree with the native room publication.
   const desktop = JSON.parse(readFileSync(join(resources, "play/boot.json")));

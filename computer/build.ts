@@ -54,6 +54,7 @@ run(
 run(driver, "bake", "target/tools");
 run(driver, "sdk", "target/sdk");
 if (job !== "tools") {
+  node("tools/resources/build.mjs");
   run(driver, "firmware", "hosts/web");
   const apps =
     job === "desktop"

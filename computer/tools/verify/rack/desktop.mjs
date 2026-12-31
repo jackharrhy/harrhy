@@ -2,7 +2,8 @@
 import { measureOutput } from "./output-meter.mjs";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { readFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, mkdirSync } from "node:fs";
+import { loadLibrary } from "../../../hosts/web/src/machine.ts";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { chromium } from "playwright-core";
@@ -23,12 +24,66 @@ try {
     args: ["--mute-audio"],
   });
   const origin = "http://127.0.0.1:" + server.address().port;
+  // Inspect only the binaries selected by the current catalog. Developer
+  // installs can also hold older, unrelated content-addressed builds.
+  const mounted = await loadLibrary(origin);
+  const probes = [...mounted].filter(([path]) => path.startsWith("lib/font/"));
+  probes.push([
+    "Spleen",
+    mounted.get("lib/bitmap/spleen").subarray(0, 95 * 16),
+  ]);
+  probes.push([
+    "Unifont",
+    readFileSync("sdk/odin/vector/unicode/glyphs.bin").subarray(0, 4096),
+  ]);
+  const native = resolve(root, "../native");
+  const ext = { darwin: "dylib", linux: "so", win32: "dll" }[process.platform];
+  let checked = 0;
+  function inspectBinary(path) {
+    const data = readFileSync(path);
+    for (const [name, probe] of probes)
+      assert(!data.includes(probe), path + " embeds " + name);
+    checked++;
+  }
+  for (const { id, cart_sha256 } of apps) {
+    inspectBinary(
+      resolve(root, id === "stitch" ? "stitch.wasm" : "apps/" + id + ".wasm"),
+    );
+    if (existsSync(native)) {
+      const receipt = readFileSync(
+        resolve(native, cart_sha256 + ".kv3"),
+        "utf8",
+      );
+      const hash = receipt.match(/library="([a-f0-9]{64})"/)?.[1];
+      assert(hash, "Missing native receipt for " + id);
+      inspectBinary(resolve(native, hash + "." + ext));
+    }
+  }
+  console.log("Verified external fonts in", checked, "catalog binaries");
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor: 2,
   });
   page.setDefaultTimeout(12000);
   await page.addInitScript(measureOutput);
+  await page.addInitScript(() => {
+    window.bound = [];
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (msg, ...options) {
+      if (msg.power && msg.library) {
+        const lib = msg.library;
+        window.bound.push({
+          italic:
+            lib.has("lib/font/italic.fvec") &&
+            lib.get("mnt/font/ui.fvec") === lib.get("lib/font/italic.fvec"),
+          bond:
+            lib.has("lib/theme/bond.fgs1") &&
+            lib.get("mnt/theme/active.fgs1") === lib.get("lib/theme/bond.fgs1"),
+        });
+      }
+      return send.call(this, msg, ...options);
+    };
+  });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
@@ -160,6 +215,22 @@ try {
       console.log("Presented", group);
     }
     if (ids.includes("stitch")) {
+      await start("tiles=adder");
+      await ready(["adder"]);
+      await launch("resources");
+      await command("bind /lib/font/italic.fvec /mnt/font/ui.fvec");
+      await command("bind /lib/theme/bond.fgs1 /mnt/theme/active.fgs1");
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(240);
+      await launch("stitch");
+      await ready(["adder", "stitch"]);
+      const resources = await page.evaluate(() => window.bound);
+      assert.deepEqual(resources[0], { italic: false, bond: false });
+      assert(
+        resources.some((r) => r.italic && r.bond),
+        "child did not inherit the bound library",
+      );
+      await snap("bound");
       await start("tiles=stitch");
       const childLease = await ready(["stitch"]);
       await launch("resources");
@@ -244,20 +315,45 @@ try {
       assert(!catalog.some((a) => a.id === "msdos" || a.id === "world"));
       await start("tiles=" + peer + ",world");
       const pair = await ready([peer, "world"]);
+      // Check the actual Ensemble routes, including the sampled output.
+      const routes = [
+        "pattern/sn_voice",
+        "sn_voice/sn76489",
+        "sn76489/sum",
+        "pattern/ay_voice",
+        "ay_voice/aypsg",
+        "aypsg/sum",
+        "pattern/gb_voice",
+        "gb_voice/dmgapu",
+        "dmgapu/sum",
+        "sum/sum",
+        "sum/sum",
+        "pattern/sum",
+        "sum/oscilloscope",
+        "oscilloscope/speakers",
+        "room_camera/projector",
+      ];
       await page.waitForFunction(
-        () => {
+        (expected) => {
           const inner = window.__fbStitchDebug.slots[1]?.workspace;
           return (
             inner?.slots.some((s) => s.appId === "room_camera") &&
             inner.slots.some((s) => s.appId === "projector") &&
-            inner.wires.length === 10 &&
+            inner.wires.length === expected &&
             inner.slots.every((s) => s.texW > 0)
           );
         },
-        null,
+        routes.length,
         { timeout: 45000 },
       );
       const inner = (await inspect()).slots[1].workspace;
+      const app = (port) => inner.slots.find((s) => s.port === port).appId;
+      assert.deepEqual(
+        inner.wires
+          .map((w) => app(w.srcPort) + "/" + app(w.dstPort))
+          .toSorted(),
+        routes.toSorted(),
+      );
       assert.equal(inner.catalogCount, catalog.length);
       assert.equal((await inspect()).wires.length, 0);
       console.log(
@@ -283,6 +379,20 @@ try {
         "E focuses the nested wall",
       );
       await snap("nested");
+      const voice = (await inspect()).slots[1].workspace.slots.find(
+        (s) => s.appId === "sn_voice",
+      );
+      await page.mouse.move(915, 419);
+      await page.keyboard.down("Control");
+      await page.mouse.wheel(0, -1800);
+      await page.keyboard.up("Control");
+      await page.waitForFunction((beforeZoom) => {
+        const slot = window.__fbStitchDebug.slots[1]?.workspace?.slots.find(
+          (s) => s.handle === beforeZoom.handle && s.epoch === beforeZoom.epoch,
+        );
+        return slot && slot.w === beforeZoom.w && slot.texW > beforeZoom.texW;
+      }, voice);
+      await snap("nested-zoom");
       await page.keyboard.press("Escape");
       await page.waitForFunction(
         () => !window.__fbStitchDebug.slots[1].workspace?.desktopFocused,

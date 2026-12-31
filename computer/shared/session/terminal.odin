@@ -125,6 +125,12 @@ execute :: proc(g:^Graph,slots:[]Slot,body:[]byte,shared:bool) -> res.Status {
         scope,label,err:=child_target(slots,key)
         if err!=.Ok {return err}
         if scope==0 && (!strings.has_prefix(key,"mnt/") || key=="mnt/parent" || strings.has_prefix(key,PARENT)) {return .Denied}
+        if scope==0 && library_alias(key) {
+            source,valid:=res.canonical(path)
+            if !valid || !strings.has_prefix(source,"lib/") {return .Denied}
+            if strings.has_prefix(key,"mnt/font/") && !strings.has_prefix(source,"lib/font/") {return .Invalid}
+            if strings.has_prefix(key,"mnt/theme/") && !strings.has_prefix(source,"lib/theme/") {return .Invalid}
+        }
         if scope!=0 {key=fmt.aprintf("%s%s",PARENT,label)}
         defer if scope!=0 {delete(key)}
         src,status:=res.open(&g.ns,0,path,{.Observe,.Delegate})

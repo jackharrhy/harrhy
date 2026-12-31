@@ -7,6 +7,6 @@
  default_w = 960
  default_h = 576
  flags = "keys"
- uses = ["host.input","host.display","vector"]
+ uses = ["host.input","host.display","vector","host.files"]
  sources = ["main.odin","map.odin","camera.odin"]
 }

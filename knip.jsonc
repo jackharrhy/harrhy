@@ -23,6 +23,7 @@
         "computer/hosts/native/computer/{catalog.ts,install.mjs,macos.mjs,package.mjs,aot.mjs,runtime.mjs}",
         "computer/sdk/odin/vector/unicode/pack.mjs",
         "computer/tools/atlas/*.ts",
+        "computer/tools/resources/build.mjs",
         "computer/tools/song/furnace/**/*.mjs",
         "computer/tools/build/{dsp.mjs,fields.mjs,library.mjs,prism.ts,verify-sdk.mjs}",
         "computer/tools/verify/**/*.{ts,mjs}",

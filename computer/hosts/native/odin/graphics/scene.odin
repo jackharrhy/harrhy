@@ -13,6 +13,9 @@ Slug :: struct {
     curve_count, band_words, band_dir_words, shape_count, clip_count, instance_count: u32,
     offsets: [4]u32,
     data: [6][]byte,
+    fixed: [3][]byte,
+    fixed_shapes: u32,
+    private_sizes: [3]u32,
     batches: []Slug_Batch,
 }
 Route :: struct { handle, epoch, kind: u32, u: [6]u32, text: []byte }
@@ -32,6 +35,7 @@ Scene :: struct {
 free_scene :: proc(s: ^Scene) {
     delete(s.slug.batches)
     for b in s.slug.data { delete(b) }
+    for b in s.slug.fixed { delete(b) }
     for r in s.routes { delete(r.text) }
     delete(s.ops)
     delete(s.composites)
@@ -83,8 +87,22 @@ scene :: proc(s: ^Scene, memory, data: []byte, parent: bool) -> string {
         spans: Delta
         if !delta(p,&spans) { return "invalid vector pool length" }
         bases := [6]u32{word(data,84),word(data,88),word(data,92),word(data,92),word(data,96),word(data,100)}
+        if p.curve_from>p.curves || p.shape_from>p.shapes || p.shapes>g.band_dir_words ||
+           g.band_dir_words>p.band_from || p.band_from>p.bands {return "invalid Slug prefix"}
+        g.fixed_shapes=p.shape_from
+        g.private_sizes={(p.curves-p.curve_from)*24,(g.band_dir_words-p.shape_from+p.bands-p.band_from)*4,(p.shapes-p.shape_from)*32}
+        if g.geom_dirty==2 {
+            sizes:=[3]int{int(p.curve_from)*24,int(p.band_from)*4 if p.shape_from!=0 else 0,int(p.shape_from)*32}
+            sources:=[3]u32{bases[0],bases[2],bases[1]}
+            for n,i in sizes {
+                if !snapshot(&g.fixed[i],memory,int(sources[i]),n) {return "invalid fixed Slug data"}
+            }
+            if p.shape_from!=0 {
+                for &b in g.fixed[1][p.shape_from*4:g.band_dir_words*4] {b=0}
+            }
+        }
         for span,i in spans {
-            if i < len(g.offsets) { g.offsets[i] = span.offset }
+            if i < len(g.offsets) { g.offsets[i] = (g.band_dir_words-p.shape_from)*4 if i==3 else 0 }
             if !snapshot(&g.data[i],memory,int(bases[i])+int(span.offset),int(span.count)) {
                 return "invalid or unavailable vector pool range"
             }

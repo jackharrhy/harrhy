@@ -19,6 +19,7 @@ foreign bridge {
 viewport: [2]f32
 features: u32
 fonts: v.Fonts
+face_data: [192*1024]byte
 theme: v.Theme
 dirty: bool
 hide_names, hide_buildings: bool
@@ -52,7 +53,7 @@ fe_cart_init :: proc "c" (h:fe.Host)->fe.Error {
     saved(0)
     v.load_theme(&theme,h,false)
     fonts={}
-    if !v.add_ui_face(&fonts) { return .Invalid }
+    if !v.load_face(&fonts,h,.UI,face_data[:]) { return .Invalid }
     return .None
 }
 

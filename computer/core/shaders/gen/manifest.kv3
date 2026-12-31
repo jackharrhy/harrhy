@@ -14,7 +14,10 @@
             { name = "bands" kind = "storage_read" set = 0 binding = 2 register = 1 uniform_size = 0 element_stride = 4 stride = 4 },
             { name = "shapes" kind = "storage_read" set = 0 binding = 3 register = 2 uniform_size = 0 element_stride = 32 stride = 32 },
             { name = "clips" kind = "storage_read" set = 0 binding = 4 register = 3 uniform_size = 0 element_stride = 16 stride = 16 },
-            { name = "instances" kind = "storage_read" set = 0 binding = 5 register = 4 uniform_size = 0 element_stride = 40 stride = 40 }
+            { name = "instances" kind = "storage_read" set = 0 binding = 5 register = 4 uniform_size = 0 element_stride = 40 stride = 40 },
+            { name = "fixed_curves" kind = "storage_read" set = 0 binding = 6 register = 5 uniform_size = 0 element_stride = 8 stride = 8 },
+            { name = "fixed_bands" kind = "storage_read" set = 0 binding = 7 register = 6 uniform_size = 0 element_stride = 4 stride = 4 },
+            { name = "fixed_shapes" kind = "storage_read" set = 0 binding = 8 register = 7 uniform_size = 0 element_stride = 32 stride = 32 }
         ]
     }
     fe_host = {
@@ -34,11 +37,11 @@
     sources = [
         { file = "slug_math.bento" sha256 = "5bc5cfb184f22653197da89f7ee1d2c5eab84ce755b1795b3a2775413402f241" },
         { file = "oklab.bento" sha256 = "a3f2670cba9fef434005699d516ba11fce1ab258e3c6cb7501aea512b5e5755b" },
-        { file = "slug.bento" sha256 = "49627cf954f27c8ed46fa7085055895508429f38a504d4db6837d12aed21eb6d" },
+        { file = "slug.bento" sha256 = "be193a13c870ded70a3e19c762885b3bad4187f66f7c6d239fa36eb4a0fa1371" },
         { file = "fe_host.bento" sha256 = "c5f5186bc70c4231d9058fca4edd4e6ca024be005f73a27a391e29bbe01e26a1" },
         { file = "shadow_host.bento" sha256 = "facb4b960a51ecdcadb13934763db046f12f778d25c53589a40f30df85196375" },
         { file = "shadow_effect.bento" sha256 = "ed1ecab08dec5480bab6c69b227b9cba7d440bcad77bb95e37dab6421388a427" },
-        { file = "layers.bento" sha256 = "77732fdd6b1fd9b5ab74a68fa8b01236498167fa523dc5784a54affc9867fcff" },
+        { file = "layers.bento" sha256 = "d3bcca3816554e42f622cfa735a1dbbed7cbdb71de60a3e81c758f40be7bbb62" },
         { file = "link.bento" sha256 = "dfe43c0684052dee43fef6d30cd97a3013346e93b1b416c8f468523e7409ea8c" },
         { file = "clip.bento" sha256 = "f518c30c4e0003bb7fbbe8dafb8f8053a7e46211beb43af636b143290b7c876c" },
         { file = "indirect.bento" sha256 = "fdb78be59be4921fd9a3684d736acddd4ab0a2d292fe6da356b59f3f90ce23c2" },
@@ -76,14 +79,14 @@
         { file = "rgbaVS.dxil" sha256 = "0531530e7c25fc99737635a71ddd955a88d8c4fb6574aaf4c668f1d083eae19d" },
         { file = "rgbaVS.metallib" sha256 = "0ffb3a53ee20a61e8fc774b4dc9c88f208b94495a24f5749935f8fc25a3748c0" },
         { file = "rgbaVS.spv" sha256 = "86019489cc45907f59ae8fe25e35e725f8b758015823d5dce45d975ad4eceb0a" },
-        { file = "slugFS.dxil" sha256 = "0acc1e413b9c715a13e817a4bda03e28beae01543674abac130d4cd43b21ef8a" },
-        { file = "slugFS.metallib" sha256 = "fe2279dd0dc44ab65143fed8ac1f8ab84d90ae482d35885b1364be0419d4a00c" },
-        { file = "slugFS.spv" sha256 = "7f25555d46f5a698edb22401cdbbf735765c976b7d8e2b60cfac826c8b109139" },
-        { file = "slugVS.dxil" sha256 = "5212867a23dfe1f8db745435f163a30bc1fe1e7138c7c493da397cb8aba25d0d" },
-        { file = "slugVS.metallib" sha256 = "10951684ba872278691183e9a0993e30419e8cf0694232aad61af520562e098a" },
-        { file = "slugVS.spv" sha256 = "a446ab11c3ff9d225466a7bc0007bffdcf8256ea6324563e592fa591fe46a15c" },
+        { file = "slugFS.dxil" sha256 = "4660fdc3864ee55f2999fe1c5a497ea73ac1b368011d14995ecede979920e083" },
+        { file = "slugFS.metallib" sha256 = "ffc2a5b64d03017df68881383ff117612aba740746f2922f660c60892d75aa7d" },
+        { file = "slugFS.spv" sha256 = "4eec363dd25bcb997e5bb4427500dd3b3a70c590abf02513db04ef7c3fe8a92c" },
+        { file = "slugVS.dxil" sha256 = "5793fcf6c780fd18acf845eb7489d67cebb3af1b55bac98dcacb34513aa8802c" },
+        { file = "slugVS.metallib" sha256 = "abe348c16804a4a75725204b24d5e96095ca0517d4fb884c39d3620574318994" },
+        { file = "slugVS.spv" sha256 = "a15f48580612b333589a6bc0eb8c85df61c840e6214f62f899ab4e51002c8ee4" },
         { file = "storage.wgsl" sha256 = "02aa3d8d0dab1ad421a374e4a131799de971c6dbb58e59a13b563277660ec4b1" },
-        { file = "surfaces.wgsl" sha256 = "dd80589f5ba758242d42e2a41f9b69c1abb540756257fb40229e969df884eb76" },
+        { file = "surfaces.wgsl" sha256 = "490de340792b6bf66e9e2ea1855387595c8d6cc65d388892653e29eb2f5f6699" },
         { file = "tiles.wgsl" sha256 = "c661c7502fdfd56cadc407c1a522dd0849fb4f6bc522f4395d06329f6c0b0afa" }
     ]
 }

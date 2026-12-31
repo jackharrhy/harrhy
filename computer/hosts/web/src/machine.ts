@@ -294,6 +294,42 @@ async function instantiateIsolated<T>(wasmBytes: ArrayBuffer): Promise<T> {
   return res.instance.exports as unknown as T;
 }
 
+// Validate the directory once, then pass read-only views to worker hosts.
+// Guests can only copy through the ordinary provisioned file calls.
+export async function loadLibrary(base: string) {
+  const [bytes, validator] = await Promise.all(
+    ["system.fgs1", "host_validator.wasm"].map(async (name) => {
+      const response = await fetch(new URL(name, base));
+      if (!response.ok) throw Error("Missing " + name);
+      return response.arrayBuffer();
+    }),
+  );
+  const files = parseFgs1Mount(
+    bytes,
+    await instantiateIsolated<ValidatorExports>(validator),
+  );
+  const library = new Map<string, Uint8Array>();
+  const backing = globalThis.crossOriginIsolated
+    ? new SharedArrayBuffer(bytes.byteLength)
+    : bytes;
+  if (backing !== bytes) new Uint8Array(backing).set(new Uint8Array(bytes));
+  for (const [path, file] of files) {
+    if (
+      !path.startsWith("lib/") ||
+      path.includes(" ") ||
+      normalizeVfsPath(path) !== path
+    )
+      throw Error("Invalid system resource");
+    library.set(
+      path,
+      new Uint8Array(backing, file.byteOffset, file.byteLength),
+    );
+    if (path.startsWith("lib/font/"))
+      library.set("mnt/" + path.slice(4), library.get(path)!);
+  }
+  return library;
+}
+
 function u8View(exportsObj: { memory: WebAssembly.Memory }) {
   return new Uint8Array(exportsObj.memory.buffer);
 }
@@ -1261,7 +1297,8 @@ export function openMedia(
       if (offset < 0n || offset + BigInt(dst.length) > size)
         return FE_ERR_INVALID;
       // Coalesce the requested leaf pages into one HTTP range. Check each
-      // leaf separately before copying it. Only the final leaf stays cached.
+      // leaf separately before copying it. Retain the touched system pages
+      // so repeatedly painting a line never needs another synchronous GET.
       let run: Bytes | undefined, start: bigint;
       function fetchRun(
         fileName: string,
@@ -1285,7 +1322,10 @@ export function openMedia(
       try {
         while (done < dst.length) {
           const at = offset + BigInt(done);
-          const bytes = load(0, at / page, batch ? fetchRun : readRange);
+          const index = at / page;
+          const bytes =
+            leaves.get(index) ?? load(0, index, batch ? fetchRun : readRange);
+          if (file === "system.pack") leaves.set(index, bytes);
           const first = Number(at % page);
           const part = bytes.subarray(first, first + dst.length - done);
           dst.set(part, done);
@@ -1432,6 +1472,11 @@ export async function boot(
 
   const media = await mountGame(files, manifest, check, romMap, opts.readMedia);
   await mountMedia(romMap, opts.readMedia, media);
+  const systemPin = files.library?.get("lib/bitmap/unifont");
+  const systemPages =
+    systemPin && opts.readMedia
+      ? openMedia(Uint8Array.from(systemPin), "system.pack", opts.readMedia)
+      : undefined;
   // Only explicit author sessions watch patches. Parse on a separate
   // validator so polling cannot disturb a prepared graphics transaction.
   const patchCheck = files.patch
@@ -1536,6 +1581,9 @@ export async function boot(
     }
   }
   function vfsLookup(key: string) {
+    const system = files.library?.get(key);
+    if (system) return system === systemPin ? undefined : system;
+    if (/^(lib|mnt\/(lib|font|theme))\//.test(key)) return undefined;
     if (key === "scanout" && scanout) return scanout;
     if (key.startsWith("info/") || key.startsWith("carts/")) {
       return romMap.get(key);
@@ -1547,7 +1595,7 @@ export async function boot(
   }
   function resolveThemePreset(presetId: number) {
     const key = presetId === 1 ? "theme/bond.fgs1" : "theme/graphite.fgs1";
-    const fromMount = vfsMap.get(key);
+    const fromMount = vfsMap.get(key) ?? files.library?.get("lib/" + key);
     const cMem = u8View(check);
     const sPtr = check.staging_ptr();
     if (
@@ -1861,7 +1909,12 @@ export async function boot(
       const patchStat = patchCheck && key === "mnt/patch";
       if (patchStat && !read) notice = changes();
       const blob = patchStat ? notice : vfsLookup(key);
-      const device = activePatch.get(key) ?? media.get(key);
+      const device =
+        systemPin && files.library?.get(key) === systemPin
+          ? systemPages
+          : /^(lib|mnt\/(lib|font|theme))\//.test(key)
+            ? undefined
+            : (activePatch.get(key) ?? media.get(key));
       if (!blob && !device) return FE_ERR_NOT_FOUND;
       if (blob && blob.byteLength > provMaxFileBytes) return FE_ERR_OVERFLOW;
       const size = blob ? BigInt(blob.byteLength) : device!.size;
@@ -2298,6 +2351,26 @@ export async function boot(
       bandsPtr = u(92);
     const clipsPtr = u(96),
       instsPtr = u(100);
+    req(
+      dirtyCurveFrom <= curveCount &&
+        dirtyShapeFrom <= shapeCount &&
+        shapeCount <= bandDirWords &&
+        bandDirWords <= dirtyBandFrom &&
+        dirtyBandFrom <= bandWords,
+      "Invalid Slug pool prefix",
+    );
+    const fixed =
+      geomDirty === 2
+        ? [
+            cMem.slice(curvesPtr, curvesPtr + dirtyCurveFrom * 24),
+            cMem.slice(
+              bandsPtr,
+              bandsPtr + (dirtyShapeFrom ? dirtyBandFrom * 4 : 0),
+            ),
+            cMem.slice(shapesPtr, shapesPtr + dirtyShapeFrom * 32),
+          ]
+        : undefined;
+    fixed?.[1].fill(0, dirtyShapeFrom * 4, bandDirWords * 4);
 
     let curvesDelta = null;
     let curvesByteOff = 0;
@@ -2348,6 +2421,13 @@ export async function boot(
 
     return {
       geomDirty,
+      fixed,
+      fixedShapes: dirtyShapeFrom,
+      privateSizes: [
+        (curveCount - dirtyCurveFrom) * 24,
+        (bandDirWords - dirtyShapeFrom + bandWords - dirtyBandFrom) * 4,
+        (shapeCount - dirtyShapeFrom) * 32,
+      ],
       drawDirty: drawDirty !== 0,
       curveCount,
       bandWords,
@@ -2355,13 +2435,13 @@ export async function boot(
       shapeCount,
       clipCount,
       instanceCount,
-      curvesByteOff,
+      curvesByteOff: 0,
       curvesDelta,
-      shapesByteOff,
+      shapesByteOff: 0,
       shapesDelta,
-      bandsDirByteOff,
+      bandsDirByteOff: 0,
       bandsDirDelta,
-      bandsPayByteOff,
+      bandsPayByteOff: (bandDirWords - dirtyShapeFrom) * 4,
       bandsPayDelta,
       clips,
       instances,

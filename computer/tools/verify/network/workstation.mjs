@@ -483,6 +483,66 @@ async function verify() {
     }
     const sampled = /\.fsng$/i.test(file);
     await page.waitForFunction(imported, sampled);
+    if (process.argv.includes("--native-peer")) {
+      assert(sampled, "native comparison needs a sampled bank");
+      const capture = process.env.COMPUTER_WORKSTATION_CAPTURE;
+      const peer = launch("observer", [
+        "play",
+        "--join",
+        invitations.pop(),
+        "--headless",
+        "--profile",
+        "--resolution",
+        "1600x900",
+        "--quit-after",
+        "360",
+        ...use(25),
+        "--capture-at",
+        "85=" + dir + "/watch",
+        ...(capture ? ["--capture-bgra", capture + ".bgra"] : []),
+      ]);
+      let log = "";
+      peer.stdout.on("data", (chunk) => {
+        log += chunk;
+      });
+      const done = once(peer, "exit");
+      while (!existsSync(dir + "/watch")) {
+        assert(peer.exitCode === null && !peer.signalCode, log.slice(-800));
+        await page.waitForTimeout(75);
+      }
+      const bank = Buffer.from(await page.evaluate(readScore));
+      assert.deepEqual(bank, readFileSync(file));
+      const pitch = bank.readUInt32LE(52) + 4;
+      bank[pitch] = (bank[pitch] + 1) % 123;
+      await page.mouse.click(809, 748, { delay: 130 });
+      await page.waitForFunction(
+        ([i, v]) => window.workstation.asset[72 + i] === v,
+        [pitch, bank[pitch]],
+      );
+      if (capture) await page.screenshot({ path: capture });
+      assert.equal((await done)[0], 0, log.slice(-800));
+      assert.match(
+        log,
+        /display \d+ visible [1-9]\d* faults 0 links 15 processors 12/,
+      );
+      const checkpoint = Buffer.from(
+        await page.evaluate(() => window.workstation.asset),
+      );
+      assert.deepEqual(checkpoint.subarray(72), bank);
+      const digest = hash(checkpoint);
+      assert(
+        log.includes(
+          "panel pattern checkpoint " + checkpoint.length + " " + digest,
+        ),
+        digest + " " + log.slice(-1050),
+      );
+      console.log(
+        "Chrome edit matched native Workshop",
+        checkpoint.length,
+        digest,
+      );
+      return;
+    }
     const peer = await connectBrowser(invitations);
     await peer.waitForFunction(imported, sampled);
     const baseline = await page.evaluate(readScore);
@@ -500,8 +560,8 @@ async function verify() {
         (expected[level] + 1) % (expected[cell + 6] === 1 ? 129 : 256);
       if (capture) await peer.screenshot({ path: capture + ".peer.png" });
       await Promise.all([
-        page.mouse.click(813, 764, { delay: 130 }),
-        peer.mouse.click(951, 764, { delay: 130 }),
+        page.mouse.click(809, 748, { delay: 130 }),
+        peer.mouse.click(956, 748, { delay: 130 }),
       ]);
       for (const client of [page, peer]) {
         await client.waitForFunction(

@@ -21,6 +21,7 @@ trace_end :: proc(start: time.Tick, kind, name: string) {
 }
 
 Device :: struct {
+    immutable: ^Immutable,
     quality: Scene_Quality,
     borrowed: bool,
     failure: string,

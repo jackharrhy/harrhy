@@ -6,6 +6,7 @@ import w "vendor:wgpu"
 Canvas_Mode :: enum { Tiled, Reuse, Full }
 
 Canvas_Stats :: struct {
+    fixed, reused: u64,
     offered, uploaded, writes, uniforms: u64,
     full, partial, skipped, tiles, painted: u64,
 }

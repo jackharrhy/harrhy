@@ -29,8 +29,9 @@ draw_placement :: proc(b: v.Canvas, t: ^v.Theme, w: ^Window, p: u32) {
 }
 
 draw_window_status :: proc(b: v.Canvas, t: ^v.Theme, w: ^Window) {
+    z:=pane_scale(w.port)
     if w.state == STITCH_PORT_FAULTED {
-        text_clip(b,.Mono_Bold,10.5,w.sx+12,w.sy+26,w.sw-24,
+        text_clip(b,.Mono_Bold,10.5*z,w.sx+12*z,w.sy+26*z,w.sw-24*z,
                "Cartridge faulted (right-click -> Restart)",t.signal_fault)
     } else if w.state == STITCH_PORT_DORMANT && (w.tex_w == 0 || w.tex_h == 0) {
         msg := "Parked pane (click to start)"
@@ -39,7 +40,7 @@ draw_window_status :: proc(b: v.Canvas, t: ^v.Theme, w: ^Window) {
         } else if w.flags & STITCH_DORMANT_HAS_CHECKPOINT != 0 {
             msg = "Frozen snapshot (click to resume)"
         }
-        text_clip(b,.UI,12,w.sx+14,w.sy+28,w.sw-28,msg,t.ink_secondary)
+        text_clip(b,.UI,12*z,w.sx+14*z,w.sy+28*z,w.sw-28*z,msg,t.ink_secondary)
     }
 }
 
@@ -67,53 +68,54 @@ draw_title :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32, height: f32, bg: u32) 
     w := &wins[p]
     focused := p == focused_port
     ink := focused ? t.ink_secondary : t.ink_muted
-    y, h := w.card_y+3, height-6
-    x := w.card_x+w.card_w-25
+    z := pane_scale(p)
+    y,h := w.card_y+3*z,height-6*z
+    x := w.card_x+w.card_w-25*z
     close_hover := is_hov(HIT_WIN_CLOSE,p)
-    button(b,x,y,19,h,close_hover ? t.signal_fault : 0,0,close_hover ? alert_ink(t) : ink,
-           .Bold,"x",10,HIT_WIN_CLOSE,p)
+    button(b,x,y,19*z,h,close_hover ? t.signal_fault : 0,0,close_hover ? alert_ink(t) : ink,
+           .Bold,"x",12*z,HIT_WIN_CLOSE,p)
 
-    x -= 21
+    x -= 21*z
     solo := solo_active && focused
-    button(b,x,y,19,h,solo ? t.bg_control_active : hover_bg(t,HIT_WIN_SOLO,p),0,
-           solo ? t.ink_on_accent : ink,.Mono_Bold,solo ? "-" : "+",9.5,HIT_WIN_SOLO,p)
+    button(b,x,y,19*z,h,solo ? t.bg_control_active : hover_bg(t,HIT_WIN_SOLO,p),0,
+           solo ? t.ink_on_accent : ink,.Mono_Bold,solo ? "-" : "+",12*z,HIT_WIN_SOLO,p)
 
-    if w.card_w>145 || w.paused {
-        x -= 22
-        button(b,x,y,20,h,w.paused ? t.signal_warn : hover_bg(t,HIT_WIN_PAUSE,p),0,
-           w.paused ? t.ink_on_accent : ink,.Mono_Bold,w.paused ? ">" : "||",8,HIT_WIN_PAUSE,p)
+    if w.card_w>145*z || w.paused {
+        x -= 22*z
+        button(b,x,y,20*z,h,w.paused ? t.signal_warn : hover_bg(t,HIT_WIN_PAUSE,p),0,
+           w.paused ? t.ink_on_accent : ink,.Mono_Bold,w.paused ? ">" : "||",10*z,HIT_WIN_PAUSE,p)
     }
 
     title := window_title(w)
     group := bundle(p)
     if group!=nil && view==VIEW_CANVAS && !solo && w.state==STITCH_PORT_LIVE {
-        // Keep the project visible at Fit zoom without crowding the cart controls.
-        tab:=min(w.card_w,v.measure(&fonts,.Mono,10,group.name)+18)
-        ty:=w.card_y-17
-        v.rect(b,w.card_x,ty,tab,17,t.bg_control)
-        text_clip(b,.Mono,10,w.card_x+7,ty+12,tab-12,group.name,t.ink_secondary)
+        tab:=min(w.card_w,v.measure(&fonts,.Mono,11*z,group.name)+18*z)
+        ty:=w.card_y-17*z
+        v.rect(b,w.card_x,ty,tab,17*z,t.bg_control)
+        text_clip(b,.Mono,11*z,w.card_x+7*z,ty+12*z,tab-12*z,group.name,t.ink_secondary)
         if group.foldable {
-            x-=21
-            button(b,x,y,19,h,hover_bg(t,HIT_GROUP,p,t.bg_control),t.border_subtle,
-                   ink,.Mono,group.folded ? ">" : "v",10,HIT_GROUP,p)
+            x-=21*z
+            button(b,x,y,19*z,h,hover_bg(t,HIT_GROUP,p,t.bg_control),t.border_subtle,
+                   ink,.Mono,group.folded ? ">" : "v",10*z,HIT_GROUP,p)
         }
-    } else if stage_b && w.card_w > 180 && w.state == STITCH_PORT_DORMANT {
+    } else if stage_b && w.card_w > 180*z && w.state == STITCH_PORT_DORMANT {
         name, color := wake_label(t,w.flags)
-        width := min(w.card_w*0.48,v.measure(&fonts,.Mono,9.5,name)+16)
-        x -= width+6
+        width := min(w.card_w*0.48,v.measure(&fonts,.Mono,10*z,name)+16*z)
+        x -= width+6*z
         button(b,x,y,width,h,hover_bg(t,HIT_WIN_WAKE,p,t.bg_control),t.border_subtle,
-               color,.Mono,name,9.5,HIT_WIN_WAKE,p)
-    } else if stage_b && w.card_w > 220 && owner(w.flags)!=0 && w.flags & (STITCH_APP_FLAG_MOVABLE|STITCH_APP_FLAG_FOREIGN) != 0 {
+               color,.Mono,name,10*z,HIT_WIN_WAKE,p)
+    } else if stage_b && w.card_w > 220*z && owner(w.flags)!=0 && w.flags & (STITCH_APP_FLAG_MOVABLE|STITCH_APP_FLAG_FOREIGN) != 0 {
         name, color := owner_label(t,w)
-        width := min(w.card_w*0.38,v.measure(&fonts,.Mono,9.5,name)+18)
-        x -= width+6
+        width := min(w.card_w*0.38,v.measure(&fonts,.Mono,10*z,name)+18*z)
+        x -= width+6*z
         button(b,x,y,width,h,hover_bg(t,HIT_OWNER,p,t.bg_control),t.border_subtle,
-               color,.Mono,name,9.5,HIT_OWNER,p)
+               color,.Mono,name,10*z,HIT_OWNER,p)
     }
 
-    push_hit(HIT_WIN_TITLE,w.card_x,w.card_y,x-2,w.card_y+height,p)
-    text_clip(b,focused ? .Bold : .UI,min(f32(t.ui_font_px),10 if w.card_w<145 else 16),w.card_x+10,w.card_y+height*0.68,
-           max(20,x-(w.card_x+14)),title,focused ? t.ink_primary : t.ink_secondary)
+    push_hit(HIT_WIN_TITLE,w.card_x,w.card_y,x-2*z,w.card_y+height,p)
+    size:=min(f32(t.ui_font_px)+2,16)*z
+    text_clip(b,focused ? .Bold : .UI,size,w.card_x+9*z,w.card_y+(height+size*0.72)*0.5,
+           x-(w.card_x+12*z),title,focused ? t.ink_primary : t.ink_secondary)
 }
 
 signal_colour :: proc(pin,default_ink:u32)->u32 {
@@ -128,6 +130,7 @@ signal_colour :: proc(pin,default_ink:u32)->u32 {
 
 draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
     w := &wins[p]
+    z := pane_scale(p)
     y := w.card_y+w.card_h*0.5
     left, right := w.card_x, w.card_x+w.card_w
     output := output_pin(p)
@@ -141,12 +144,12 @@ draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
             yy:=pin_y(w,pin)
             socket(b,disc,right,yy,is_hov(HIT_PIN_OUT,p,pin) ? 7 : 5,1.8,ink,t.bg_desk)
             width:=f32(8)
-            if (pins.count(sends)>1 || pin_flags(p)&pins.IMAGE_OUT!=0) && (cam_zoom>=0.8 || is_hov(HIT_PIN_OUT,p,pin) || cap_kind==CAP_WIRE_DRAG && cap_target==p && wire_drag_pin==pin) {
-                width=v.measure(&fonts,.Bold,11,label)+12
-                v.rect(b,right+7,yy-10,width,20,t.bg_surface)
-                text_run(b,.Bold,11,right+13,yy+4,label,ink)
+            if (pins.count(sends)>1 || pin_flags(p)&pins.IMAGE_OUT!=0) && (z>=0.8 || is_hov(HIT_PIN_OUT,p,pin) || cap_kind==CAP_WIRE_DRAG && cap_target==p && wire_drag_pin==pin) {
+                width=v.measure(&fonts,.Bold,11*z,label)+12*z
+                v.rect(b,right+7*z,yy-10*z,width,20*z,t.bg_surface)
+                text_run(b,.Bold,11*z,right+13*z,yy+4*z,label,ink)
             }
-            push_hit(HIT_PIN_OUT,right-8,yy-9,right+width+8,yy+9,p,pin)
+            push_hit(HIT_PIN_OUT,right-8,yy-max(9,10*z),right+width+max(8,7*z),yy+max(9,10*z),p,pin)
         }
     }
     jack:=world_socket(p)
@@ -181,15 +184,15 @@ draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
         if editing() && source==pins.MATERIAL {colour=SURFACE_COLOUR}
         push_hit(HIT_PIN_IN,left-8,yy-8,left+8,yy+8,p,input)
         if jack!=nil && pins.count(layout)>1 ||
-           pins.signal_output(source) && pins.count(layout)>1 && (cam_zoom>=0.8 || hot) ||
+           pins.signal_output(source) && pins.count(layout)>1 && (z>=0.8 || hot) ||
            editing() && source==pins.MATERIAL {
             label:=input_label(p,i,input)
-            width:=v.measure(&fonts,.Bold,11,label)+12
-            v.rect(b,left-width-7,yy-11,width,21,t.bg_surface)
-            text_run(b,.Bold,11,left-width-1,yy+4,label,colour)
-            if pins.signal_output(source) || jack!=nil { push_hit(HIT_PIN_IN,left-width-7,yy-11,left+10,yy+11,p,input) }
+            width:=v.measure(&fonts,.Bold,11*z,label)+12*z
+            v.rect(b,left-width-7*z,yy-11*z,width,21*z,t.bg_surface)
+            text_run(b,.Bold,11*z,left-width-z,yy+4*z,label,colour)
+            if pins.signal_output(source) || jack!=nil { push_hit(HIT_PIN_IN,left-width-7*z,yy-11*z,left+10,yy+11*z,p,input) }
         } else if hot {
-            text_run(b,.Mono_Bold,9,left+10,yy+3,input_label(p,i,input),t.ink_primary)
+            text_run(b,.Mono_Bold,9*z,left+10*z,yy+3*z,input_label(p,i,input),t.ink_primary)
         }
         socket(b,disc,left,yy,hot ? 7 : 5,2,colour,t.bg_desk)
     }
@@ -239,8 +242,7 @@ draw_window_chrome :: proc(b: v.Canvas, t: ^v.Theme, p: u32) {
     draw_placement(b,t,w,p)
     draw_window_status(b,t,w)
 
-    title_h := f32(t.title_h)
-    if view == VIEW_CANVAS && floating { title_h *= clamp(cam_zoom,0.75,1.25) }
+    title_h := w.sy-w.card_y
     title_bg := focused ? t.bg_title_focus : t.bg_title_idle
     if !hidden {
         v.rect(b,x,y,width,title_h,title_bg)

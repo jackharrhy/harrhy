@@ -10,6 +10,31 @@ import {
   sessionMount,
 } from "../src/session.ts";
 
+test("inherited system names are scoped to the receiving graph", () => {
+  const child = sessionCore();
+  const sibling = sessionCore();
+  const alias = "mnt/theme/active.fgs1";
+  const name = "lib/theme/bond.fgs1";
+  const bytes = new TextEncoder();
+  function push(value: string) {
+    const b = bytes.encode(value);
+    const at = child.wire_transfer(b.length);
+    new Uint8Array(child.memory.buffer, at, b.length).set(b);
+  }
+  push(name);
+  expect(child.wire_library()).toBe(1);
+  push(alias + "sys/audio");
+  expect(child.wire_inherit(alias.length)).toBe(0);
+  push(alias + name);
+  expect(child.wire_inherit(alias.length)).toBe(1);
+  const size = child.wire_aliases();
+  const at = child.wire_transfer(size);
+  expect(
+    new TextDecoder().decode(new Uint8Array(child.memory.buffer, at, size)),
+  ).toBe(alias + "\0" + name + "\0");
+  expect(sibling.wire_aliases()).toBe(0);
+});
+
 test("room launch preserves a zero seed, the viewer and the authority marker", () => {
   const core = sessionCore();
   const offset = core.room_launch(3, 2, 0, 6619, 1);
