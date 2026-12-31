@@ -89,7 +89,61 @@ export interface InteractiveBoardHandle {
     options?: { autoSize?: boolean },
   ): void;
   centerWorldPoint(): { x: number; y: number };
+  findOpenPosition(
+    width: number,
+    height: number,
+    near?: { x: number; y: number },
+  ): { x: number; y: number };
   destroy(): void;
+}
+
+export function findOpenPlacement(
+  existing: Iterable<
+    Pick<JsonCanvasNode, "type" | "x" | "y" | "width" | "height">
+  >,
+  width: number,
+  height: number,
+  near: { x: number; y: number },
+  options?: { gap?: number; clearance?: number; maxRings?: number },
+): { x: number; y: number } {
+  const gap = options?.gap ?? 28;
+  const clearance = options?.clearance ?? 20;
+  const maxRings = options?.maxRings ?? 10;
+  const stepX = width + gap;
+  const stepY = height + gap;
+  const obstacles = [...existing].filter((item) => item.type !== "group");
+
+  for (let ring = 0; ring <= maxRings; ring++) {
+    const offsets: Array<{ x: number; y: number }> =
+      ring === 0
+        ? [{ x: 0, y: 0 }]
+        : [
+            { x: ring, y: 0 },
+            { x: -ring, y: 0 },
+            { x: 0, y: ring },
+            { x: 0, y: -ring },
+            { x: ring, y: ring },
+            { x: -ring, y: ring },
+            { x: ring, y: -ring },
+            { x: -ring, y: -ring },
+          ];
+    for (const offset of offsets) {
+      const x = Math.round(near.x - width / 2 + offset.x * stepX);
+      const y = Math.round(near.y - height / 2 + offset.y * stepY);
+      const fits = obstacles.every(
+        (item) =>
+          x + width + clearance <= item.x ||
+          item.x + item.width + clearance <= x ||
+          y + height + clearance <= item.y ||
+          item.y + item.height + clearance <= y,
+      );
+      if (fits) return { x, y };
+    }
+  }
+  return {
+    x: Math.round(near.x - width / 2),
+    y: Math.round(near.y - height / 2),
+  };
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -1070,7 +1124,13 @@ export function mountInteractiveBoard(
       ) {
         return;
       }
-      if (target.closest("video, a, button, input, textarea, select")) return;
+      if (target.closest("a, button, input, textarea, select")) return;
+      const videoEl = target.closest<HTMLVideoElement>("video");
+      if (videoEl) {
+        const rect = videoEl.getBoundingClientRect();
+        // Keep native browser controls bar at the bottom of the video player interactive.
+        if (rect.height > 0 && event.clientY >= rect.bottom - 44) return;
+      }
 
       const resizeEl = target.closest<HTMLElement>("[data-resize]");
       if (resizeEl?.dataset.resize) {
@@ -1382,7 +1442,17 @@ export function mountInteractiveBoard(
       ) {
         return;
       }
-      if (target.closest("video, a, button, input, textarea")) return;
+      if (target.closest("a, button, input, textarea")) return;
+      const dblVideo = target.closest<HTMLVideoElement>("video");
+      if (dblVideo) {
+        const rect = dblVideo.getBoundingClientRect();
+        if (rect.height > 0 && event.clientY < rect.bottom - 44) {
+          event.preventDefault();
+          if (dblVideo.paused) void dblVideo.play();
+          else dblVideo.pause();
+        }
+        return;
+      }
 
       const nodeEl = target.closest<HTMLElement>("[data-node-id]");
       if (!nodeEl?.dataset.nodeId) return;
@@ -1694,6 +1764,18 @@ export function mountInteractiveBoard(
     setNodeLoading,
     setLinkPreview,
     centerWorldPoint,
+    findOpenPosition(
+      width: number,
+      height: number,
+      near?: { x: number; y: number },
+    ) {
+      return findOpenPlacement(
+        nodes.values(),
+        width,
+        height,
+        near ?? centerWorldPoint(),
+      );
+    },
     destroy() {
       abort.abort();
     },

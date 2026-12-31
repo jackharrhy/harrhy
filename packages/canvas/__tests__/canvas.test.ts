@@ -7,7 +7,10 @@ import {
   displaySiteName,
   isPlayableVideoLink,
 } from "../src/canvas.tsx";
-import { computeAutoSizedNodeBounds } from "../src/interactive.ts";
+import {
+  computeAutoSizedNodeBounds,
+  findOpenPlacement,
+} from "../src/interactive.ts";
 import {
   MAX_CANVAS_EDGES,
   MAX_CANVAS_NODES,
@@ -601,5 +604,24 @@ describe("Canvas URL scheme hardening & size/count caps", () => {
     if (parsed.nodes[0]?.type === "text") {
       assert.equal(parsed.nodes[0].text.length, MAX_CANVAS_NODE_TEXT_LENGTH);
     }
+  });
+
+  it("findOpenPlacement spirals outward to avoid overlapping existing nodes while ignoring groups", () => {
+    const existing = [
+      { type: "group" as const, x: -500, y: -500, width: 1000, height: 1000 },
+      { type: "link" as const, x: -150, y: -90, width: 300, height: 180 },
+    ];
+    const spot = findOpenPlacement(existing, 300, 180, { x: 0, y: 0 });
+    // Center is occupied by the link node (group is ignored), so ring 1 places to the right: -150 + (300 + 28) = 178
+    assert.deepEqual(spot, { x: 178, y: -90 });
+
+    const second = findOpenPlacement(
+      [...existing, { type: "link" as const, ...spot, width: 300, height: 180 }],
+      300,
+      180,
+      { x: 0, y: 0 },
+    );
+    // Right is now occupied, so ring 1 places to the left: -150 - (300 + 28) = -478
+    assert.deepEqual(second, { x: -478, y: -90 });
   });
 });

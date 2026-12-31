@@ -299,6 +299,7 @@ export const boardRootStyles = css({
     background: "#161816",
     borderRadius: "4px",
     boxShadow: "0 4px 16px rgba(0, 0, 0, 0.14)",
+    cursor: "grab",
   },
   "& .hb-link-fallback": {
     width: "100%",
