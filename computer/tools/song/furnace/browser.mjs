@@ -50,7 +50,7 @@ try {
       pins: window.__fbStitchDebug.wires
         .filter((w) => w.srcPort === 0)
         .map((w) => w.srcPin)
-        .sort((a, b) => a - b),
+        .toSorted((a, b) => a - b),
     }));
     assert.deepEqual(state.pins, links === 11 ? [11, 27, 43] : [11, 43]);
     if (name === "paused") assert.equal(state.level, 0);

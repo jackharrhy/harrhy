@@ -131,7 +131,10 @@ export function manifest(root: string, carts: string[], name = "registry") {
     );
   }
   const pocket = resolve("carts/pocket/dsp/support.c");
-  if (support.includes(resolve("carts/dmgapu/dsp/support.c")) && !support.includes(pocket))
+  if (
+    support.includes(resolve("carts/dmgapu/dsp/support.c")) &&
+    !support.includes(pocket)
+  )
     support.push(pocket);
   writeFileSync(root + "/support.json", JSON.stringify(support));
   const source = ["package " + name];

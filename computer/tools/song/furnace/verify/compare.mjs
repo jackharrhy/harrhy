@@ -89,7 +89,7 @@ for (let i = 0; i < 6000; i++) {
   }
 }
 for (const [j, t] of times.entries()) {
-  t.sort((a, b) => a - b);
+  t.sort((left, right) => left - right);
   console.log(
     j ? "split" : "baseline",
     "us per 128 frames",

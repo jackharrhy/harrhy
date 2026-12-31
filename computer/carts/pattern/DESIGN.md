@@ -9,14 +9,14 @@
 
 ## Processing and compatibility
 
-| Input | Time base | Representation |
-| --- | --- | --- |
-| Module | Tick rate and ticks per row | Linked pattern columns and looping instrument levels |
-| MIDI clip | Integer BPM, sixteenths | Short four-lane gate arrangement |
-| XM and XRNS chip arrangement | Integer BPM, four rows per beat | Explicit .pat1 extraction, one lane per note column |
-| Sample playback | Original player clock | FBS1 keeps samples and effects |
-| A running Clock cable | Row index and fractional position | Overrides the document clock |
-| Shared playback | Predicted room presentation frame at 48 kHz | Reconstruct sounding rows and macro ages on join |
+| Input                        | Time base                                   | Representation                                       |
+| ---------------------------- | ------------------------------------------- | ---------------------------------------------------- |
+| Module                       | Tick rate and ticks per row                 | Linked pattern columns and looping instrument levels |
+| MIDI clip                    | Integer BPM, sixteenths                     | Short four-lane gate arrangement                     |
+| XM and XRNS chip arrangement | Integer BPM, four rows per beat             | Explicit .pat1 extraction, one lane per note column  |
+| Sample playback              | Original player clock                       | FBS1 keeps samples and effects                       |
+| A running Clock cable        | Row index and fractional position           | Overrides the document clock                         |
+| Shared playback              | Predicted room presentation frame at 48 kHz | Reconstruct sounding rows and macro ages on join     |
 
 One voice driver consumes a block of pitch and level events at sample offsets and emits a block of chip writes. The pitch code uses MIDI key plus 48. Lane 255 resets a bus. Levels use the full byte range. A connector with no driver supplies silence. The three driver carts share one lowering implementation. There is no per-chip code in the editor.
 
@@ -34,10 +34,10 @@ The step launcher and physical four-lane card format still have narrower editing
 
 Measured in microseconds per warmed 128-frame stereo block. Each cell gives median / p95 / p99. The rate is 48 kHz. The same Wasm kernels ran under Node on each host.
 
-| Host | Pre-split sequencer + chips | Pattern + three drivers + chips |
-| --- | ---: | ---: |
-| Mac | 26.67 / 28.92 / 42.58 | 27.04 / 29.42 / 44.50 |
-| Newport | 72.05 / 128.74 / 138.83 | 73.88 / 132.87 / 141.61 |
-| Windows | 65.70 / 86.80 / 115.40 | 67.20 / 88.90 / 117.80 |
+| Host    | Pre-split sequencer + chips | Pattern + three drivers + chips |
+| ------- | --------------------------: | ------------------------------: |
+| Mac     |       26.67 / 28.92 / 42.58 |           27.04 / 29.42 / 44.50 |
+| Newport |     72.05 / 128.74 / 138.83 |         73.88 / 132.87 / 141.61 |
+| Windows |      65.70 / 86.80 / 115.40 |          67.20 / 88.90 / 117.80 |
 
 Each machine matched all 4,900 reference blocks. The shared-room retest started from New Pattern and switched to the diagnostic module. Its final document hash was 2388683850, matching the independently edited input on all three clients. Newport reported 415 exact rows out of 428 samples and Windows 137 out of 203. The remaining samples were within one row. The new pattern ran at 125 ms per row and the imported diagnostic at 100 ms. The local Mac client verified document changes and monitor levels but provided no per-row trace. The measurements are from Chrome clients with a native server. They do not cover hardware output, speakers or the native desktop mixer.

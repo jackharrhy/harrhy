@@ -1872,12 +1872,19 @@ async function desktop(
       }
       if (file && /\.(fur|pat1|midi?)$/i.test(file.name) && stageBActive) {
         event.preventDefault();
-        if (!event.isTrusted || (wall && (!desktopFocused || !room?.stats.online))) return;
+        if (
+          !event.isTrusted ||
+          (wall && (!desktopFocused || !room?.stats.online))
+        )
+          return;
         try {
           const limit = 16 * 1024 * 1024;
           if (file.size > limit) throw Error("pattern file exceeds 16 MiB");
           let src = file.stream();
-          if (/\.fur$/i.test(file.name) && (await file.slice(0, 1).text()) !== "-")
+          if (
+            /\.fur$/i.test(file.name) &&
+            (await file.slice(0, 1).text()) !== "-"
+          )
             src = src.pipeThrough(new DecompressionStream("deflate"));
           const reader = src.getReader();
           const chunks: Uint8Array[] = [];
@@ -1892,7 +1899,12 @@ async function desktop(
             }
             chunks.push(value);
           }
-          if (stopped || (wall && !desktopFocused) || pendingEvents.length + 2 > MAX_PENDING_EVENTS) return;
+          if (
+            stopped ||
+            (wall && !desktopFocused) ||
+            pendingEvents.length + 2 > MAX_PENDING_EVENTS
+          )
+            return;
           const bytes = new Uint8Array(size);
           let offset = 0;
           for (const chunk of chunks) {
@@ -1900,7 +1912,11 @@ async function desktop(
             offset += chunk.length;
           }
           pushEvent({ type: "vfs_mount", path: "/mnt/pin/drop.bin", bytes });
-          pushEvent({ type: "intent", intent: FE_RX_INTENT_ROUTE_OPEN, text: "/canvas/drop" });
+          pushEvent({
+            type: "intent",
+            intent: FE_RX_INTENT_ROUTE_OPEN,
+            text: "/canvas/drop",
+          });
         } catch (error) {
           console.warn("Pattern drop failed", error);
         }
@@ -2028,7 +2044,8 @@ async function desktop(
     underruns = 0;
   function pressure(now: number) {
     const ctx = audioCtx as
-      (AudioContext & { playbackStats?: { underrunEvents: number } }) | null;
+      | (AudioContext & { playbackStats?: { underrunEvents: number } })
+      | null;
     if (!ctx || ctx.state !== "running" || document.hidden) {
       lastSample = 0;
       return 0;

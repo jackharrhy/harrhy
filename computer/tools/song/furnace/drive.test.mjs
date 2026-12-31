@@ -49,7 +49,7 @@ for (const [name, family, hz, writes] of devices)
       const api = new WebAssembly.Instance(module).exports;
       const base = api.setup(),
         info = new Uint32Array(api.memory.buffer, base, 5);
-      assert.deepEqual([...info.slice(1, 3)], [1, 1]);
+      assert.deepEqual([info[1], info[2]], [1, 1]);
       const head = new Uint32Array(api.memory.buffer, info[4], 136);
       const bus = new Float32Array(api.memory.buffer, info[4] + 544, 256);
       const out = new Float32Array(
@@ -81,7 +81,7 @@ for (const [name, family, hz, writes] of devices)
         [1, 0, 1],
       ]).some(Boolean),
     );
-    const start = [[255, 0], ...writes];
+    const start = [[255, 0]].concat(writes);
     assert.deepEqual(a(start, family, 1), b(start, family, 1));
     // The SN divider starts at zero. Its first edge takes 1024 chip clocks.
     for (let i = 0; i < 2; i++) assert.deepEqual(a([]), b([]));

@@ -83,8 +83,12 @@ export class Projection {
       height = tick.dispH || h;
     const scale = (this.focus * width) / w;
     tick.events = tick.events.filter((ev) => {
-      if ((ev.type === "vfs_mount" && ev.path === "/mnt/pin/drop.bin") ||
-          (ev.type === "intent" && ev.intent === FE_RX_INTENT_ROUTE_OPEN && ev.text === "/canvas/drop")) {
+      if (
+        (ev.type === "vfs_mount" && ev.path === "/mnt/pin/drop.bin") ||
+        (ev.type === "intent" &&
+          ev.intent === FE_RX_INTENT_ROUTE_OPEN &&
+          ev.text === "/canvas/drop")
+      ) {
         this.events.push(ev);
       } else if (ev.type === "ptr") {
         const x = (ev.x - width / 2) / scale + w / 2,

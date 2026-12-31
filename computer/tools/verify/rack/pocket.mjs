@@ -10,7 +10,7 @@ function processor(name, inputs, outputs, ...controls) {
   const e = new WebAssembly.Instance(mod).exports;
   const base = e.setup();
   const info = new Uint32Array(e.memory.buffer, base, 5);
-  assert.deepEqual([...info.slice(1, 3)], [inputs, outputs]);
+  assert.deepEqual([info[1], info[2]], [inputs, outputs]);
   const packet = new Uint32Array(e.memory.buffer, info[4], 136);
   packet.set([256, ...controls]);
   const channel = (i) =>
@@ -35,7 +35,7 @@ function processor(name, inputs, outputs, ...controls) {
 }
 
 const clock = processor("tempo", 0, 1, 30);
-function grid(banks) {
+function makeGrid(banks) {
   const grid = processor("steps", 1, 4);
   const bytes = new Uint8Array(72 + 257);
   const header = new DataView(bytes.buffer);
@@ -70,8 +70,8 @@ function grid(banks) {
   return grid;
 }
 const grids = [
-  grid([[5], [3]]),
-  grid([
+  makeGrid([[5], [3]]),
+  makeGrid([
     [0, 0, 8],
     [0, 3],
   ]),
@@ -163,7 +163,7 @@ assert(stamp(join, 100000, 30).every((x) => x === 0));
 
 // Queue only the upper bank. The last 64 samples before the downbeat
 // and the first 64 after it share a single block.
-const late = grid([[5], [3]]);
+const late = makeGrid([[5], [3]]);
 const crossing = stamp(clock, 95936, 158);
 for (const instance of [grids[0], late]) {
   instance.packet[3] = 0x1001;

@@ -42,7 +42,6 @@ odin run tools/song/furnace/verify -vet -strict-style -out:target/check-levels -
 
 The fixture writer follows the [Furnace file format](https://github.com/tildearrow/furnace/blob/44cae228d125bca29bb57b4ae937e73571dfe0e4/papers/format.md) and [instrument features](https://github.com/tildearrow/furnace/blob/44cae228d125bca29bb57b4ae937e73571dfe0e4/papers/newIns.md). For PATN's channel width it follows [the actual writer](https://github.com/tildearrow/furnace/blob/44cae228d125bca29bb57b4ae937e73571dfe0e4/src/engine/fileOps/fur.cpp#L2842).
 
-
 ## Verify the editor
 
 The diagnostic needs the ordinary desktop web bundle and a generated levels fixture. Run it from the computer directory. Set `COMPUTER_CHROME` if Chrome is installed outside the standard location.

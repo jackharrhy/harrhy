@@ -1,4 +1,5 @@
-import { AudioChip } from "./chip.mjs";
+// bench.mjs stages the compiled browser chip next to this portable runner.
+const { AudioChip } = await import(new URL("chip.mjs", import.meta.url).href);
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";

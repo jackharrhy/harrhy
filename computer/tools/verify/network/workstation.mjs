@@ -15,6 +15,25 @@ import {
 import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
+// Green underlines track the live bank independently of the tab being edited.
+const liveBank = (frame, x) => {
+  const p = 4 * (714 * 2560 + x);
+  return frame[p + 1] > 180 && frame[p + 1] > frame[p + 2] + 50;
+};
+
+// Read the centres of the native observer's 2560x1440 grid buttons.
+// A lit cell has at least one bright channel. Avoid the pitch bar.
+const padLit = (frame, grid, row, col) => {
+  const x = Math.round(852 + 17.35 * col);
+  const y = Math.round(569 + 260 * grid + 31 * row);
+  const p = 4 * (y * 2560 + x);
+  return Math.max(frame[p], frame[p + 1], frame[p + 2]) > 130;
+};
+
+const imported = () =>
+  String.fromCharCode(...(window.workstation.asset?.slice(84, 93) ?? [])) ===
+  "Pulse lab";
+const readScore = () => window.workstation.asset.slice(72);
 const mixed = process.argv.includes("--browser");
 const recursive = process.argv.includes("--recursive");
 const hardware = process.argv.includes("--hardware");
@@ -445,6 +464,31 @@ async function verify() {
     "room_camera",
   ];
   const page = mixed ? await connectBrowser(invitations) : null;
+  if (process.argv.includes("--ensemble")) {
+    assert(page && !recursive, "--ensemble requires --browser");
+    const file = process.argv[process.argv.indexOf("--ensemble") + 1];
+    const send = await page.context().newCDPSession(page);
+    for (const type of ["dragEnter", "dragOver", "drop"]) {
+      await send.send("Input.dispatchDragEvent", {
+        type,
+        x: 600,
+        y: 380,
+        data: { files: [resolve(file)], items: [], dragOperationsMask: 1 },
+      });
+    }
+    await page.waitForFunction(imported);
+    const peer = await connectBrowser(invitations);
+    await peer.waitForFunction(imported);
+    const baseline = await page.evaluate(readScore);
+    assert.deepEqual(await peer.evaluate(readScore), baseline);
+    const capture = process.env.COMPUTER_WORKSTATION_CAPTURE;
+    if (capture) await page.screenshot({ path: capture });
+    console.log(
+      "A late Workshop client mounted the same imported Pattern",
+      baseline.length,
+    );
+    return;
+  }
   if (process.argv.includes("--pocket")) {
     assert(page, "--pocket requires --browser");
     const output = process.env.COMPUTER_WORKSTATION_CAPTURE || dir;
@@ -521,31 +565,18 @@ async function verify() {
     assert.match(log, /faults 0 links 15 processors 8/);
     assert.equal((log.match(/panel pocket playing true/g) ?? []).length, 2);
     assert.match(log, /projected PCM peak 0\.[0-9]*[1-9]/);
-    // Green underlines track the live bank independently of the tab being edited.
-    const liveBank = (frame, x) => {
-      const p = 4 * (714 * 2560 + x);
-      return frame[p + 1] > 180 && frame[p + 1] > frame[p + 2] + 50;
-    };
     assert(liveBank(start, 827) && !liveBank(start, 866));
     assert(!liveBank(finish, 827) && liveBank(finish, 866));
-    // Read the centres of the native observer's 2560x1440 grid buttons.
-    // A lit cell has at least one bright channel. Avoid the pitch bar.
-    const lit = (frame, grid, row, col) => {
-      const x = Math.round(852 + 17.35 * col);
-      const y = Math.round(569 + 260 * grid + 31 * row);
-      const p = 4 * (y * 2560 + x);
-      return Math.max(frame[p], frame[p + 1], frame[p + 2]) > 130;
-    };
     for (let row = 0; row < 4; row++)
       for (let col = 0; col < 16; col++) {
         const changed = edits.some(([r, c]) => r === row && c === col);
         assert.equal(
-          lit(start, 0, row, col),
-          lit(finish, 0, row, col),
+          padLit(start, 0, row, col),
+          padLit(finish, 0, row, col),
           "upper grid changed",
         );
         assert.equal(
-          lit(start, 1, row, col) !== lit(finish, 1, row, col),
+          padLit(start, 1, row, col) !== padLit(finish, 1, row, col),
           changed,
           "lower grid " + row + " / " + col,
         );

@@ -56,11 +56,11 @@ across loop boundaries before rendering. Offset order matters even within
 one sample. Address 255 resets a receiver. An empty plane is disconnected,
 a valid block with zero frames pauses, and an incompatible family is silent.
 
-| Family | Device | Address |
-|---|---|---|
-| 1 | SN76489 | Serial 0 or stereo 1 |
-| 2, 3 | AY-3-8910, YM2149 | 0–15 |
-| 4 | DMG | 0–22 or 32–47 relative to NR10 |
+| Family | Device            | Address                        |
+| ------ | ----------------- | ------------------------------ |
+| 1      | SN76489           | Serial 0 or stereo 1           |
+| 2, 3   | AY-3-8910, YM2149 | 0–15                           |
+| 4      | DMG               | 0–22 or 32–47 relative to NR10 |
 
 ## Verification
 
