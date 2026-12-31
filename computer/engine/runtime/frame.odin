@@ -224,7 +224,6 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
     cam, fraction := camera_pose(v)
     if !workspace_view(r,screen,&cam,fraction) { return .Overflow }
     ensure_material_fallbacks(r) or_return
-    upload_coat(r,v) or_return
     if show_acoustics {
         audio_camera_valid,audio_camera=true,cam
         prepare_acoustics(h,cam.pos,elapsed,cam.yaw)

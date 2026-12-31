@@ -19,6 +19,7 @@ COAT_MASK :: 1+u32(archive.Resource.Coating)
 COAT_STROKES_ID :: 1+u32(archive.Resource.Coat_Strokes)
 COAT_STROKES_HEADER_WORDS :: u32(12)
 coat_bytes, coat_stroke_bytes: u32
+coat_sent: u32
 
 Coat_Segment :: struct {
     a: Vec,
@@ -240,18 +241,28 @@ coat_segments :: proc(job: ^Coat_Chart_Job, dst: []Coat_Segment, start: int) -> 
     return count
 }
 
-dispatch_coat :: proc(r: draw.Ring, jobs: []Coat_Chart_Job, start: int) -> fe.Error {
+dispatch_coat :: proc(u: ^Transfers, jobs: []Coat_Chart_Job, start: int) -> fe.Error {
     if len(jobs) == 0 { return .None }
+    r := u.ring
     dispatches := wear_scratch(Coat_Dispatch, len(jobs))
     if dispatches == nil { return .No_Memory }
-    size: u64
+    size, runs: u64
     for &job, i in jobs {
         n := coat_segments(&job, nil, start)
         if n <= 0 { return .Invalid }
+        runs += (u64(n)+63)/64
         off := (size + 63) &~ u64(63)
         size = off + u64(COAT_STROKES_HEADER_WORDS) + u64(n) * (size_of(Coat_Segment)/4)
         if size > u64(min(u32(0x7fff_ffff),scene_storage_limit))/4 { return .No_Memory }
         dispatches[i] = {u32(off), u32(size-off), job.w*job.h, u32(n)}
+    }
+    // Storage, optional release and 64-byte dispatch packets must fit
+    // together. Retry before writing anything to the checked command ring.
+    _, sent := draw.tail(r)
+    release := u64(1) if size*4 > u64(coat_stroke_bytes) && coat_stroke_bytes != 0 else u64(0)
+    need := ((24 + size*4 + 15) &~ u64(15)) + release*32 + runs*64
+    if need > u64(len(upload_space(u)))+8 || u64(sent+u.events)+1+release+runs > u64(assets.commands) {
+        return .Overflow
     }
     buf := wear_scratch(u32, int(size))
     if buf == nil { return .No_Memory }
@@ -279,8 +290,11 @@ dispatch_coat :: proc(r: draw.Ring, jobs: []Coat_Chart_Job, start: int) -> fe.Er
     return .None
 }
 
-upload_coat :: proc(r: draw.Ring, v: ^Room_View) -> fe.Error {
-    if !coat_dirty { return .None }
+upload_coat :: proc(u: ^Transfers, v: ^Room_View) -> fe.Error {
+    r := u.ring
+    // Edits and room changes invalidate the entire packed directory, even
+    // when the replacement has exactly the same byte count.
+    if coat_dirty { coat_sent = 0 }
     if !build_coat_geometry(v) { return .No_Memory }
     b, prev := &brush_tool, &coat_live.stroke
     if coat_live.job.is_live && b.used > prev.used && b.revision == prev.revision &&
@@ -289,7 +303,7 @@ upload_coat :: proc(r: draw.Ring, v: ^Room_View) -> fe.Error {
        coat_mode(b) == coat_mode(prev) {
         saved := arena.used
         defer arena.used = saved
-        dispatch_coat(r, (cast([^]Coat_Chart_Job)&coat_live.job)[:1], prev.used) or_return
+        dispatch_coat(u, (cast([^]Coat_Chart_Job)&coat_live.job)[:1], prev.used) or_return
         prev.used = b.used
         coat_dirty = false
         return .None
@@ -311,21 +325,35 @@ upload_coat :: proc(r: draw.Ring, v: ^Room_View) -> fe.Error {
         mem.zero(p, int(bytes))
         actual_jobs := u32(0)
         if coat_pack(v, p[:n], &coat_jobs, &actual_jobs) != n { return .Invalid }
-        if coat_bytes != 0 && bytes != coat_bytes { draw.storage(r, COAT_MASK, 0) or_return }
-        draw.storage(r, COAT_MASK, bytes, data = mem.slice_to_bytes(p[:n])) or_return
-        coat_bytes = bytes
-
         if actual_jobs != job_count { return .Invalid }
-        dispatch_coat(r, coat_jobs[:actual_jobs], 0) or_return
+        if coat_bytes != 0 && bytes != coat_bytes {
+            if len(upload_space(u)) < 32 { return .Overflow }
+            draw.storage(r, COAT_MASK, 0) or_return
+            coat_sent, coat_bytes = 0, 0
+        }
+        if coat_sent < bytes {
+            // tail already excludes the envelope. Reserve the storage header
+            // and align partial writes to a complete packet boundary.
+            space := len(upload_space(u))
+            if space < 32 { return .Overflow }
+            count := min(bytes-coat_sent, u32(space-16) &~ 15)
+            data := mem.slice_to_bytes(p[:n])
+            draw.storage(r, COAT_MASK, bytes, coat_sent, data[coat_sent:][:count]) or_return
+            coat_bytes, coat_dirty = bytes, false
+            coat_sent += count
+            if coat_sent < bytes { return .None }
+        }
+        dispatch_coat(u, coat_jobs[:actual_jobs], 0) or_return
         for job in coat_jobs[:actual_jobs] {
             if !job.is_live { continue }
             if coat_live.job.is_live { coat_live = {}; break }
             coat_live = {job, b^}
         }
     } else if coat_bytes != 0 {
+        if len(upload_space(u)) < 32 { return .Overflow }
         draw.storage(r, COAT_MASK, 0) or_return
         coat_bytes = 0
     }
-    coat_dirty = false
+    coat_sent, coat_dirty = 0, false
     return .None
 }

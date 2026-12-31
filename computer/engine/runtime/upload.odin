@@ -349,6 +349,20 @@ upload_frame :: proc(h: fe.Host, r: draw.Ring, v: ^Room_View, elapsed, staging: 
         state, status := upload_geometry(&u,v,remaining,commands)
         if state == .Upload_Only { return state,status }
     }
+    if coat_dirty || coat_sent != 0 {
+        err = upload_coat(&u,v)
+        if err == .Overflow {
+            _, sent := draw.tail(r)
+            if sent > u.before_upload { return .Upload_Only,.None }
+        }
+        if err != .None { return .Upload_Only,err }
+        if coat_sent != 0 { return wait_for_space(r) }
+        remaining, commands := view_reserve(&u,v,elapsed,staging)
+        space, sent := draw.tail(r)
+        if sent > u.before_upload && (remaining > u64(len(space))+8 || sent+commands > assets.commands) {
+            return .Upload_Only,.None
+        }
+    }
     for &m,i in v.meshes {
         update := update_light(&m,v.actors)
         if m.owner != PORTAL_MESH && m.n != 0 && (update || v.dirty[i] != 0) {

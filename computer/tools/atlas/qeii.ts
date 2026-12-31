@@ -20,6 +20,16 @@ cpSync("../games/world", project, { recursive: true });
 cpSync(join(src, folder), join(project, folder), { recursive: true });
 const path = join(project, folder, "map.fmap");
 const text = () => readFileSync(path, "utf8");
+if (process.argv.includes("--enamel")) {
+  // Four untagged links in the original survey used the edge-aware finish.
+  // Bring that workload back only in the disposable replay project.
+  const heavy = text().replace(
+    /(group = "way-(?:1158839899|115883991[456])" [^\n]*?mat = )"glass"/g,
+    '$1"enamel"',
+  );
+  assert((heavy.match(/mat = "enamel"/g) ?? []).length >= 119);
+  writeFileSync(path, heavy);
+}
 const original = text();
 // Identify the north-west wall by survey identity and end point, never by
 // document ordinal. The hypothetical door isn't part of OpenStreetMap.
