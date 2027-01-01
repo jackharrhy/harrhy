@@ -20,7 +20,11 @@ import assert from "node:assert/strict";
 const [build, output, mode = "bars"] = process.argv.slice(2);
 const late = mode === "late";
 const verified = mode === "verified" || late;
-const seats = verified ? 4 : 2;
+// Additional test browsers take their individual invitation over stdin.
+// Only the local operator supplies launch commands. No shell interpolation.
+const observers = JSON.parse(process.env.COMPUTER_PREVIEW_CLIENTS || "[]");
+const baseSeats = verified ? 4 : 2;
+const seats = baseSeats + observers.length;
 const dir = resolve(output);
 const native = resolve(build, "release/native");
 const exe = native + "/player";
@@ -49,7 +53,9 @@ function launch(name, args) {
     env: {
       ...process.env,
       COMPUTER_ROOM_ID: "",
-      COMPUTER_QUIC_BIND: "",
+      COMPUTER_QUIC_BIND: observers.length
+        ? process.env.COMPUTER_QUIC_BIND
+        : "",
       COMPUTER_DATA_DIR: dir + "/" + name,
       COMPUTER_PROJECT_DIR: project,
       COMPUTER_ENGINE_DIR: resolve("engine"),
@@ -106,6 +112,52 @@ try {
     for (const line of String(buf).split("\n"))
       if (/provider|duplex|fault|error/i.test(line))
         console.log(line.slice(0, 150));
+  });
+  const checks = observers.map(([command, ...args], i) => {
+    const child = spawn(command, args, {
+      stdio: ["pipe", "pipe", "inherit"],
+      timeout: 60000,
+    });
+    children.push(child);
+    const modules = Object.fromEntries(
+      ["session.js", "session.wasm", "transport.js", "movie.js"].map((file) => [
+        file,
+        readFileSync(native + "/play/" + file, "base64"),
+      ]),
+    );
+    child.stdin.on("error", () => {}); // An early exit fails the result check.
+    child.stdin.end(
+      JSON.stringify({
+        modules,
+        invite: readFileSync(tickets[baseSeats + i], "utf8"),
+        preview: true,
+      }),
+    );
+    let output = "";
+    child.stdout.on("data", (buf) => {
+      output += buf;
+    });
+    return once(child, "close")
+      .then(([code]) => {
+        const pass = output
+          .split("\n")
+          .find((line) => line.startsWith("PASS preview "));
+        if (code !== 0 || !pass) return false;
+        const report = JSON.parse(pass.slice(pass.indexOf("{")));
+        console.log(pass);
+        return (
+          report.player === baseSeats + i + 1 &&
+          report.frames >= 100 &&
+          report.packets >= 150 &&
+          report.changes >= 10 &&
+          report.peak >= 0.001 &&
+          Number.isFinite(report.peak)
+        );
+      })
+      .catch((e) => {
+        console.error("Preview observer", i, e.message);
+        return false;
+      });
   });
   let result;
   function observe() {
@@ -220,6 +272,10 @@ try {
       once(adapter, "exit").then(([code]) => assert.equal(code, 0)),
     ]);
   }
+  assert.ok(
+    (await Promise.all(checks)).every(Boolean),
+    "preview verification failed",
+  );
   assert.ok(result, "producer never reached late join");
   const [code] = await result;
   assert.equal(code, 0);

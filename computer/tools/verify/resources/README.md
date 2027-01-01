@@ -453,3 +453,27 @@ both counters stop, then switches back and requires new frames and PCM.
 This covers subscription recovery on a connected viewer. Losing the QUIC
 session, reconnecting with a new invitation and restoring GPU state are
 separate cases.
+
+### Simultaneous preview viewers
+
+`provider.mjs` accepts optional `COMPUTER_PREVIEW_CLIENTS`, a JSON array
+of argument vectors for trusted local test launchers. Each child receives
+one private JSON object on stdin with its invitation and four public
+browser modules. Forward that input over an authenticated private pipe to
+a matching `replay-web.mjs` alongside Playwright Core. Return the browser's
+stdout and exit status unmodified. Keep invitations out of command lines
+and logs. Remote viewers require the room's own private tailnet IPv4 in
+`COMPUTER_QUIC_BIND`. The room and player remain local by default.
+
+To check the extra observer on the same Mac from `computer/`, use
+
+```sh
+COMPUTER_PREVIEW_CLIENTS='[["node","tools/verify/resources/replay-web.mjs"]]' \
+  node tools/verify/resources/provider.mjs target/projection target/preview-proof bars
+```
+
+The additional viewers independently join over WebTransport, ask only for
+VP8 and Opus, and fail on a replay message. Each must decode at least 100
+frames and 150 stereo packets, detect ten changes on a reduced canvas and
+measure non-silent PCM. They test transport and decoding. The main Chrome
+observer separately exercises the Workshop, cables and projector.
