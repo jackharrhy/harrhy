@@ -2,6 +2,9 @@ package stitch
 
 import v "computer:vector"
 import "computer:pins"
+import "computer:canvas"
+import cv "shared:canvas"
+import kv "computer:kv3"
 
 // Run uses the host's verified catalogue. The menu never supplies a path.
 RIO_LAUNCH :: 12
@@ -11,6 +14,69 @@ RIO_NEXT :: 15
 RIO_TRACKER :: 16
 RIO_FINISH :: 17
 RIO_RESOURCES :: 19
+RIO_DEVICE :: RIO_STYLE+len(cv.Style)
+RIO_CLEAR :: RIO_DEVICE+1
+RIO_REVEAL :: RIO_CLEAR+1
+
+project_title :: proc(w:^Window)->string {
+    label:=kv.buffer(w.project_label[:])
+    kv.append(&label,"Song #")
+    kv.integer(&label,w.scope)
+    return kv.written(&label)
+}
+
+run_count :: proc()->int {return 3+len(rack_presets)+int(catalog_count)+world_count+(len(wins)+1)*int(shared.board!=0)}
+
+place_device :: proc(index:u32) {
+    if index>=u32(world_count) {return}
+    jack:=&world_io[index]
+    app:=canvas.adapter(u32(jack.pin))
+    id:=pins.terminal_id(canvas.socket_name(jack),u32(jack.pin))
+    if p:=pane_at(id);p!=NO_WINDOW {focus_window(p);fit_canvas_camera();return}
+    if app=="" || find_catalog_by_id(app)>=catalog_count {return}
+    size:=[2]f32{260,204}
+    pos:=[2]f32{cam_x,cam_y}+([2]f32{f32(vp_w),f32(vp_h)-topbar_h()}/cam_zoom-size)*0.5
+    left,_,right,bottom:=canvas_bounds()
+    if left<=right {pos={right+90,bottom-size.y}}
+    start:=shared.used
+    if !append_change({u32le(shared.board),canvas.PANE,u32le(id),0,u32le(pins.identity(app)),1}) ||
+       !place_pane(id,canvas.ORIGIN,pos,{},true) || !place_pane(id,canvas.BOUNDS,size,{},true) {
+        shared.used=start
+        full_notice()
+    }
+}
+
+in_project :: proc(id:u32le,scope:u32)->bool {
+    port:=pane_at(u32(id))
+    return port!=NO_WINDOW && wins[port].scope==scope
+}
+
+close_card :: proc(p:u32) {
+    if !is_outlet(p) {close_window(p);return}
+    if entered!=0 {visit(0);return}
+    if !clear_workspace(wins[p].scope) {full_notice()}
+}
+
+clear_workspace :: proc(scope:=u32(0))->(ok:bool) {
+    start:=shared.used
+    defer {if !ok {shared.used=start}}
+    if shared.board==0 {return false}
+    for row in shared.rows[:shared.count] {
+        c:=row.change
+        if scope!=0 && !in_project(c.node,scope) && !(c.kind==canvas.WIRE && in_project(c.property,scope)) {continue}
+        switch c.kind {
+        case canvas.WIRE: c.kind=canvas.UNWIRE
+        case canvas.NOTE: c.kind,c.x,c.y=canvas.DELETE_NOTE,0,0
+        case canvas.PANE:
+            if c.y==0 {continue}
+            c.y=0
+        case canvas.VISIBLE: c.x=0
+        case: continue
+        }
+        if !append_change(c) {return false}
+    }
+    return true
+}
 
 run_menu: bool
 run_page: int
@@ -30,8 +96,24 @@ matches_query :: proc(s:string) -> bool {
 
 Run_Item :: struct {name,kind:string, action,id:u32}
 
-run_item :: proc(i:int) -> (item:Run_Item, show:bool) {
-    if i<2 {
+run_item :: proc(index:int) -> (item:Run_Item, show:bool) {
+    if index<world_count {
+        if entered!=0 {return}
+        s:=&world_io[index]
+        item={canvas.socket_name(s),"DEVICE",RIO_DEVICE,u32(index)}
+        return item,matches_query(item.name) || matches_query(item.kind) || matches_query(canvas.adapter(u32(s.pin)))
+    }
+    if shared.board!=0 && index-world_count<len(wins) {
+        port:=u32(index-world_count)
+        if !wins[port].used || !is_outlet(port) {return}
+        item={project_title(&wins[port]),"REVEAL",RIO_REVEAL,wins[port].scope}
+        return item,matches_query(item.name) || matches_query(item.kind)
+    }
+    i:=index-world_count-len(wins)*int(shared.board!=0)
+    if i==3+len(rack_presets)+int(catalog_count) {
+        if entered!=0 {return}
+        item={"Clear workspace","SHARED",RIO_CLEAR,0}
+    } else if i<2 {
         item={"Cards" if i==0 else "Materials","CANVAS",RIO_TRACKER if i==0 else RIO_FINISH,0}
     } else if i==2+len(rack_presets)+int(catalog_count) {
         item={"Resources","TERMINAL",RIO_RESOURCES,0}
@@ -42,6 +124,7 @@ run_item :: proc(i:int) -> (item:Run_Item, show:bool) {
     } else {
         id:=u32(i-2-len(rack_presets))
         a:=&catalog[id]
+        for &s in world_io[:world_count] {if catalog_id(id)==canvas.adapter(u32(s.pin)) {return}}
         name:=string(a.title[:a.title_len])
         if name=="" {name=catalog_id(id)}
         kind:="APP"
@@ -79,7 +162,7 @@ run_key :: proc(code:u32) {
     case 78,79: run_page+=1
     case 40:
         skip:=run_page*run_rows()
-        for i in 0..<3+len(rack_presets)+int(catalog_count) {
+        for i in 0..<run_count() {
             item,ok:=run_item(i)
             if !ok {continue}
             if skip==0 {rio_action(item.action,item.id);return}
@@ -107,6 +190,17 @@ can_open :: proc(plan:Plan) -> bool {
 
 run_action :: proc(action,index:u32) {
     switch action {
+    case RIO_REVEAL:
+        p:=pane_at(index)
+        if p!=NO_WINDOW && is_outlet(p) {
+            select_view(VIEW_CANVAS)
+            visit(index)
+            fit_canvas_camera()
+        }
+    case RIO_DEVICE: place_device(index)
+    case RIO_CLEAR:
+        before:=shared.used
+        if !clear_workspace() {shared.used=before;full_notice()}
     case RIO_RESOURCES:
         terminal.open,rio_menu_open,run_menu=true,true,true
         terminal.length,run_page=0,0
@@ -156,7 +250,7 @@ draw_run_menu :: proc(b:v.Canvas,t:^v.Theme) {
     x,y:=rio_x,rio_y
     width:=min(f32(276),f32(vp_w)-x-6)
     count:=0
-    for i in 0..<3+len(rack_presets)+int(catalog_count) {
+    for i in 0..<run_count() {
         if _,ok:=run_item(i); ok {count+=1}
     }
     rows:=run_rows()
@@ -177,7 +271,7 @@ draw_run_menu :: proc(b:v.Canvas,t:^v.Theme) {
     y+=30
     if count==0 {text_run(b,.UI,12,x+12,y+17,"No matching applications",t.ink_muted)}
     row:=0
-    for i in 0..<3+len(rack_presets)+int(catalog_count) {
+    for i in 0..<run_count() {
         item,ok:=run_item(i)
         if !ok {continue}
         name,kind,action,id:=item.name,item.kind,item.action,item.id

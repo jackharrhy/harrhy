@@ -1,8 +1,10 @@
 # Pattern in Stitch
 
-Run `node build.ts native target/levels ../games/world` from the computer directory. The Workshop uses the [Ensemble preset](../stitch/ensemble.kv3). Focus the wall with **E** and click **Pattern** in the top bar. Choose **New Pattern** for an empty four-order document with four editable 16-step instrument envelopes, or drop a local `.fur` onto Stitch. Click **Pattern** again to see the patch. On the standalone browser desktop you can also open `/#canvas=ensemble`. Only drop a score you intend to share with everyone in the room.
+Build with `node build.ts native target/levels ../games/world`. Press **E** at the Workshop wall. A fresh session has an empty canvas. Drop a supported score on the root to create a song. Everyone in the room can see it.
 
-The wall prewires one nested Ensemble with Pattern, three voice drivers, an SN76489, an AY and a Game Boy APU. It feeds the room monitor through the oscilloscope. Dropping a file loads that project in place. It replaces the previous score and preserves your cables, level and pan settings. The chevron on Ensemble folds the chip rack. Each green register cable can be unplugged and driven from another source. Unused chips are silent.
+Choose **Open** on the song to edit its grid and cables. **Root** returns to the parent. Choose **Run → Monitor** and wire a song's output to the monitor to hear it. Each drop creates an independent performance even when the files match. A disconnected song keeps time. **Run → Clear workspace** removes the room's patch for everyone.
+
+Sampled projects expose the stereo mix and dry channel sends. Chip projects use the voice drivers and chips named by the score. The [Ensemble preset](../stitch/ensemble.kv3) remains available as an example with all three chips on the standalone desktop at `/#canvas=ensemble`.
 
 - **Order**, **Row** and **Bank** select an order, a page of 16 rows and a bank of four channels. All positions are hexadecimal. Selection is local.
 - Click a lane label to see its volume column. Click a cell to set a note using **Oct** and **Inst**. Repeated clicks advance through the semitones, OFF and empty. The green bars set row volumes. A pattern shared by several orders changes in all of them.
@@ -25,7 +27,7 @@ target/levels/native/player serve --map workshop --players 3
 
 ## Edit an XM
 
-Drop a FastTracker II XM 1.04 file directly on Ensemble. Choose **Pattern** to
+Drop a FastTracker II XM 1.04 file at the root. Open the song and use **+** to
 expand the same [tracker grid](../../sdk/odin/pattern/surface.odin) used by
 [Pattern.app](../../hosts/tracker/README.md#workshop-attachment). Select a
 field, use the arrows to move and Tab to cycle fields. Enter pitches from Z,
@@ -43,16 +45,12 @@ The compact XM grid follows the wall's audio processor. The footer shows the
 module title and live order and row in hexadecimal. Select a cell to hold the
 grid for editing, then choose **Follow** to return to playback. The expanded
 grid starts in edit mode. Pattern.app shares the score and edits with the
-room. Its transport and audio output run locally.
+room. An attached editor observes the room performance without running a local player.
 
-In Workshop, trace **Samples** to the mixer and monitor. Dim cables and
-**OFF PATH** identify chip branches outside that route. They remain wired for
-chip scores. The highlight shows connectivity, so it stays on through rests.
-Disconnecting the Samples cable silences the wall's XM output even while a
-separate Pattern.app window can still play its own monitor.
+Follow **Samples** to the song output for the complete tracker mix. **T01**, **T02** and subsequent sends carry per-track audio before bus processing. Choose a send as the input to an effect and route its result to the output. Adding a parallel send leaves the original mix intact. Disconnect **Samples** when building a replacement mix to avoid doubling that track.
 
 [Compile an XRNS](../../shared/song/README.md#compile-a-tracker-song) to
-`.fsng` for playback. A bank dropped directly into Ensemble is read-only.
+`.fsng` for playback. A bank dropped on the wall is read-only.
 The converter reads embedded FLAC and PCM or float WAV samples in XRNS.
 Consult its warnings for approximated effects and skipped features.
 

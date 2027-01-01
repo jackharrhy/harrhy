@@ -155,9 +155,11 @@ music_down :: proc(h:^Hit,x,y:f32) -> bool {
     i:=int(h.a)
     switch h.kind {
     case HIT_MUSIC:
-        if rack_loaded && rack.n>0 && rack.nodes[0].app=="pattern" {
-            port:=rack.ports[0]
-            if port<u32(len(wins)) && wins[port].used {
+        if rack_loaded {
+            for node,j in rack.nodes[:rack.n] {
+                if node.app!="pattern" {continue}
+                port:=bound_port(&rack,j)
+                if port==NO_WINDOW {continue}
                 focus_window(port)
                 toggle_solo()
                 return true

@@ -7,21 +7,20 @@ import "../../../core/assets"
 Recipe :: struct {
 	name: string,
 	stack: u32,
+	odin: string,
 	sources, exports: []string,
 }
 
 @(private)
 module :: proc(root, work, cc, ld: string, recipe: Recipe) -> string {
 	b := Build{root=root,work=work,clang=cc}
-	if recipe.name == "host_validator.wasm" {
-        args := []string{env("COMPUTER_ODIN","odin"),"build",join(root,"core/validator/firmware"),
-            "-no-entry-point","-source-code-locations:filename","-o:speed","-disable-init-fini",
-            "-disable-non-constant-globals","-target:freestanding_wasm32","-target-features:bulk-memory",
-            "-build-mode:obj","-out:validator.o"}
-        if err := run(work,args); err != "" { return err }
-        append(&b.objects,"validator.o")
-    }
-    for src in recipe.sources {
+	args := []string{env("COMPUTER_ODIN","odin"),"build",join(root,recipe.odin),
+		"-no-entry-point","-source-code-locations:filename","-o:speed","-disable-init-fini",
+		"-disable-non-constant-globals","-target:freestanding_wasm32","-target-features:bulk-memory",
+		"-build-mode:obj","-out:firmware.o"}
+	if err := run(work,args); err != "" { return err }
+	append(&b.objects,"firmware.o")
+	for src in recipe.sources {
 		if err := unit(&b,src); err != "" { return err }
 	}
 	if err := link(work,{
@@ -48,8 +47,8 @@ firmware :: proc(root, dest, cc, ld: string) -> string {
 	if e != nil { return "cannot create private firmware directory" }
 	defer os.remove_all(work)
 	recipes := [?]Recipe{
-		{"host_bios.wasm",65536,{"hosts/web/host_bios.c","sdk/fb_boot_info.c","sdk/fe_posix.c"},nil},
-		{"host_validator.wasm",131072,{
+		{"host_bios.wasm",65536,"hosts/web/ports",{"hosts/web/host_bios.c","sdk/fb_boot_info.c","sdk/fe_posix.c"},nil},
+		{"host_validator.wasm",131072,"core/validator/firmware",{
 			"sdk/fe_posix.c","sdk/fe_marshal.c","sdk/fb_bom.c",
 			"sdk/fb_vec.c","sdk/fb_color.c","sdk/fb_theme.c",
 		},{"fb_vec_paper_rgba8","fb_vec_pen_rgba8"}},

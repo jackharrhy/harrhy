@@ -1,5 +1,5 @@
-// DSP2 runs in its own import-free Wasm instance. The owner supplies the
-// signal kernel. Only this vector and the setup descriptor cross the boundary.
+// Each import-free Wasm heap owns a kernel and one packet buffer. A lane
+// processes one packet at a time, even when several panes share that heap.
 package processor
 
 import "base:runtime"
@@ -86,6 +86,7 @@ process_batch :: proc "c"(frames,count:u32) -> u32 {
 // A cart can explicitly promise that its mutable data lives in the frame.
 // Related panes may then share code and scratch space on a single lane.
 when #config(SIGNAL_INSTANCE_SAFE,false) {
+    #assert(!#config(SIGNAL_ASSET,false))
     @(export)
     create_state :: proc "c"()->^Instance {
         context=runtime.default_context()

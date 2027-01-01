@@ -97,6 +97,8 @@ const read = (file: string) =>
 const doc = JSON.parse(read(out + "/spec.ir.gen.json"));
 const { abi, nodes } = doc;
 interface Node {
+  file?: string;
+  line?: number;
   name?: string;
   args?: string;
   text?: string;
@@ -112,11 +114,34 @@ const carts: { id: string; source: string }[] = [];
 const other = new Map(checks);
 const cases: { id: string; file: string; command: string }[] = [];
 const examples: string[] = [];
-function collect(children: Node[]) {
+const requirements: {
+  id: string;
+  section: string;
+  file?: string;
+  line?: number;
+  contract: string;
+  check: string;
+  kind: string;
+}[] = [];
+function collect(children: Node[], section = "") {
   for (const n of children) {
     if (n.name === "require") {
       const id = n.args ?? "";
       const external = other.get(id);
+      const contract = n.children
+        ?.map((c) => c.text)
+        .join("")
+        .trim();
+      if (!section || !contract) throw Error("Missing requirement text " + id);
+      requirements.push({
+        id,
+        section,
+        file: n.file,
+        line: n.line,
+        contract,
+        check: external?.source ?? directory + "/" + id + ".h",
+        kind: external ? "external" : "guest",
+      });
       if (external) {
         if (!statSync(external.source, { throwIfNoEntry: false })?.isFile())
           throw Error("Missing conformance source " + external.source);
@@ -127,7 +152,9 @@ function collect(children: Node[]) {
           command:
             "node tools/verify/spec/checks.ts " +
             id +
-            (id === "network/admission" ? " PATH_TO_PLAYER" : ""),
+            (id === "network/admission" || id === "room/performances"
+              ? " PATH_TO_PLAYER"
+              : ""),
         });
       } else {
         if (!/^[a-z][a-z0-9-]*$/.test(id) || !files.delete(id + ".h"))
@@ -161,10 +188,15 @@ function collect(children: Node[]) {
           );
       }
     }
-    if (n.children) collect(n.children);
+    if (n.children)
+      collect(n.children, n.name === "section" ? n.args : section);
   }
 }
 collect(nodes);
+writeFileSync(
+  out + "/requirements.json",
+  JSON.stringify(requirements, null, 2) + "\n",
+);
 if (other.size) throw Error("Unlinked checks " + [...other.keys()].join(", "));
 if (files.size)
   throw new Error("Unlinked conformance carts " + [...files].join(", "));

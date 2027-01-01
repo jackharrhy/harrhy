@@ -119,9 +119,19 @@ try {
   await grant("revoke." + account);
   await join(pending, DENIED);
   await sockets.pop().close();
+  // Pause after transport admission, before the editor asks for its first
+  // publication. Losing access in that gap must withhold the initial state.
+  const publication = { player: 2, action: 0x50414e4c, seq: 0 };
+  const paused = await join(await grant("edit." + account));
+  await grant("revoke." + account);
+  await request(paused, READ, publication, DENIED);
+  await sockets.pop().close();
   const signed = await grant("edit." + account);
   const client = await join(signed);
   assert.equal(signed.player, 2);
+  const snapshot = await request(client, READ, publication);
+  assert.equal(snapshot.action, publication.action);
+  assert.equal(snapshot.argument, 0, "fresh room has no score yet");
   await grant("renew.2." + randomBytes(32).toString("hex"), 403);
   await grant("renew.2." + account);
   const edit = {
@@ -135,10 +145,11 @@ try {
   await request(client, INPUT, edit);
   await grant("revoke." + account);
   await grant("renew.2." + account, 403);
+  await request(client, READ, publication, DENIED);
   await request(client, INPUT, { ...edit, seq: 2, revision: 2 }, DENIED);
   await request(client, INPUT, { player: 2, seq: 2, action: 11 });
   console.log(
-    "Pending ticket revoked, signed editor accepted, live revocation blocked editing and retained movement",
+    "Revoked ticket and paused attachment refused, fresh editor accepted, live revocation blocked delivery and edits while retaining movement",
   );
 } finally {
   for (const c of sockets) await c.close();

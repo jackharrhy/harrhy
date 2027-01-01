@@ -17,7 +17,7 @@ each rule in terms a reader can test without opening another document.
 - Follow [admission](identity.fdoc), [ordered actions](network.fdoc) and [remote resources](remote.fdoc).
 - Choose a [local audio device](devices.fdoc) independently of the project.
 - Send [note signals](signals.fdoc) between processors or draw into a [surface](surfaces.fdoc).
-- Trace [Stitch routes and Pattern views](stitch.fdoc) back to a shared project.
+- Trace [Stitch routes](stitch.fdoc), [the Workshop](workshop.fdoc) and [Pattern views](pattern.fdoc) back to a shared project.
 - Compare the [World simulation clock and picking](games.fdoc) with the [Lua callbacks](callbacks.fdoc) available to a small program.
 
 ## Declarations and diagrams
@@ -59,6 +59,14 @@ For a rule outside the guest, use a scoped name such as
 `@require[network/documents]{...}`. Register the command and source in
 [checks.ts](../tools/verify/spec/checks.ts). Run it without arguments to
 list the names. Publication checks the links. Run the checks separately.
+The build writes the rule, section, file, line and associated check to
+`target/spec/requirements.json`. A link records what to run. Only a
+successful guest run writes `target/conformance/evidence.json`, with
+the hosts exercised, step counts, imports and service calls for each cart.
+The document cases also run against a separate [test provider](../tools/verify/spec/documents.ts)
+that implements grants using object references and never reuses open numbers.
+Run `node tools/verify/spec/adoption.ts target/desktop/play` for the
+separate inventory of declarations, imports and observed shipping cart calls.
 
 ### Try the smallest service
 
@@ -104,6 +112,47 @@ independent scopes. They never grant compositor access. The test for
 executor replacement interleaves two writers locally. The last command
 above runs a separate mixed native and browser Workshop with real QUIC
 grants, executor loss and local resumption.
+
+### Two performances in the Workshop
+
+On macOS, build the wall and its matching Pattern participant together.
+The test uses Python to generate a non-musical XM fixture. Chrome runs
+the actual mixer into a silent sink. Set `COMPUTER_WORKSTATION_CAPTURE`
+to a file prefix to keep screenshots and the participant's topology log.
+
+```sh
+COMPUTER_KEEP_STAGE=1 node build.ts native target/twins ../games/world
+PATTERN_ROOM=target/twins PATTERN_OUT=target/twins sh hosts/tracker/mac/build.sh
+node tools/verify/spec/checks.ts room/performances target/twins/native/player
+```
+
+Run these checks after building the participant. The bridge tests cover
+`pattern/view`, `pattern/tracks` and `pattern/performance` in a single run.
+
+```sh
+for check in stitch/boundary stitch/replacement pattern/identity pattern/tracks; do
+  node tools/verify/spec/checks.ts "$check" || exit 1
+done
+node tools/verify/spec/checks.ts workshop/device target/twins/native/player
+```
+
+Both room checks use the stock Workshop with temporary player starts near
+the equipment. The device check moves a camera card and watches the feed
+as a native player pulls and reconnects the physical cord.
+
+The two-song check starts empty, places Monitor from Run and connects
+only the first project. It pulls the Samples cable, pans inside that
+project and checks the late viewer's playback cursors. The other viewer
+moves Monitor, opens the same song by number and inserts a Delay. The
+test compares Pattern's committed route and control values, tries a stale
+replacement, revokes the editor and attaches a fresh one. After clearing
+the board it verifies an empty late join, an AY-only import and rejection
+of an unsupported chip assignment. The count-only inspection case runs
+separately in the `project-views` guest.
+
+The separate
+[offline test](../libstitch/bridge/twins_test.odin) compares each
+processor's samples with a continuously running reference.
 
 ### Check services and devices
 

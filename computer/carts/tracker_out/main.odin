@@ -84,8 +84,8 @@ frame :: proc "contextless"(h:fe.Host,rx:[^]u8,n,dt:u32,r:draw.Ring) -> fe.Error
 press :: proc(_:panel.Point) {}
 
 refresh :: proc(h:fe.Host) {
-    bytes:[4]u8
-    if data,e:=fe.read_file(h,"mnt/pin/monitor",bytes[:]); e==nil && len(data)==4 {
+    bytes:[fe.PAGE_HEADER+4]u8
+    if data,ok:=fe.read_record(h,"mnt/pin/monitor",&p.reader,bytes[:]); ok {
         next:=le.unchecked_get_u32le(data)%64
         if next!=row {row,p.dirty=next,true}
     }

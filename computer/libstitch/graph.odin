@@ -112,24 +112,3 @@ init :: proc(g:^Graph, scene:string, catalog:[]Module)->bool {
 publish :: proc(g:^Graph)->bool {
     return chip.bake(&g.device,g.nodes[:],g.cables[:],chip.Loader{context_data=uintptr(g),open=open,process=process,close=close})
 }
-
-// Keep the stable loader ports. A sampled-only document never emits chip
-// events. Follow its live output through the actual patch, including gains.
-isolate :: proc(g:^Graph,source,output:u32) {
-    live:=make([]patch.Route,len(g.modules)+1)
-    defer delete(live)
-    live[source]={selected=true,output=output,path=.Routed}
-    for changed:=true;changed; {
-        changed=false
-        for e in g.cables {
-            if patch.trace_edge(&live[e.src],&live[e.dst],e.output) {changed=true}
-        }
-    }
-    for i:=len(g.nodes)-1;i>=0;i-=1 {
-        if live[g.nodes[i].port].path!=.Routed {ordered_remove(&g.nodes,i)}
-    }
-    for i:=len(g.cables)-1;i>=0;i-=1 {
-        e:=g.cables[i]
-        if patch.path(live[e.src],e.output)!=.Routed {ordered_remove(&g.cables,i)}
-    }
-}

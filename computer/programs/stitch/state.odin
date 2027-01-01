@@ -97,6 +97,8 @@ Window :: struct {
     last_sent_vp_w, last_sent_vp_h, last_sent_dpr: u32,
     move_start, landing, from, to, notice, pending_move_exec: u32,
     terminal: string,
+    scope: u32,
+    project_label:[32]byte,
     bound_epoch, bound_handle: u32,
     score_version,score_transport:u32,
     sent_initial_route: bool,

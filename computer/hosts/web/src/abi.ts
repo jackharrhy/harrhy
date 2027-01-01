@@ -507,6 +507,13 @@ export type Status =
 
 export interface BiosExports {
   memory: WebAssembly.Memory;
+  guest_provide(a0: number, a1: number): number;
+  guest_output(): number;
+  guest_finish(a0: number): void;
+  guest_resume(a0: number): number;
+  guest_buffer(a0: number): number;
+  guest_call(a0: number, a1: number, a2: number): number;
+  guest_mount(a0: number, a1: number, a2: number): number;
   memory_limits(a0: number, a1: number): number;
   desktop_calls(): number;
   desktop_limits(): number;
@@ -795,7 +802,6 @@ export interface SessionExports {
   quality_size(a0: number, a1: number): number;
   wire_formats(a0: number, a1: number, a2: number, a3: number): number;
   view_data(a0: number): number;
-  guest_resume(a0: number): number;
   launch_size(): number;
   packet_ptr(): number;
   quality_auto(): number;
@@ -810,7 +816,6 @@ export interface SessionExports {
   command_length(): number;
   quality_key(a0: number, a1: number): number;
   wire_movie_reserve(a0: number): number;
-  guest_buffer(a0: number): number;
   minor(): number;
   encode(
     a0: number,
@@ -835,7 +840,6 @@ export interface SessionExports {
   wire_movie_open(a0: number): number;
   view_height(): number;
   quality_release(): void;
-  guest_call(a0: number, a1: number, a2: number): number;
   view_density(): number;
   quality_hide(): void;
   wire_offer(a0: number, a1: number): void;
@@ -861,7 +865,6 @@ export interface SessionExports {
   view_propose(a0: number, a1: number): number;
   wire_movie_follow(a0: number, a1: number, a2: number, a3: number): void;
   kind(): number;
-  guest_mount(a0: number, a1: number, a2: number): number;
   wire_media(a0: number): number;
   status(): number;
   player(): number;

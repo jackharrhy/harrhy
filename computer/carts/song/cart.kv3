@@ -8,7 +8,7 @@
     default_h = 296
     summary = "Play a compiled tracker song through the rack."
     profile = "vector_small"
-    uses = ["host.input", "host.display", "vector", "host.files"]
+    uses = ["guest.cj", "host.input", "host.display", "vector", "host.files"]
     files = [{ path = "dsp.wasm" }, { path = "dsp.data" }]
     sources = ["main.odin"]
 }

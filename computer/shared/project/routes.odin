@@ -5,13 +5,13 @@ package stitch_project
 Path :: enum { Other, Bypass, Routed }
 Route :: struct {
     selected:bool,
-    output:u32,
+    output, channels:u32,
     path:Path,
     reaches_sink:bool,
 }
 
 path :: proc(r:Route,output:u32)->Path {
-    if r.selected {return .Routed if r.output==output else .Bypass}
+    if r.selected {return .Routed if output>=r.output && output-r.output<=r.channels else .Bypass}
     return r.path
 }
 
@@ -23,7 +23,7 @@ trace_edge :: proc(src,dst:^Route,output:u32)->bool {
         dst.path=next
         changed=true
     }
-    if dst.reaches_sink && !src.reaches_sink && (!src.selected || src.output==output) {
+    if dst.reaches_sink && !src.reaches_sink && (!src.selected || next==.Routed) {
         src.reaches_sink=true
         changed=true
     }

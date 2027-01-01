@@ -46,13 +46,16 @@ simultaneous_repatch :: proc(t:^testing.T) {
     testing.expect(t,i==0)
     scratch:[4]canvas.Change
     g:=index.Links{edges=scratch[:]}
-    testing.expect(t,index.assign(&g,left) && index.assign(&g,right) && g.count==1)
+    testing.expect(t,index.assign(&g,left) && !index.assign(&g,right) && g.edges[0]==left)
+    testing.expect(t,index.assign(&g,old) && index.assign(&g,right) && g.count==1)
     testing.expect(t,!index.assign(&g,old) && g.edges[0]==right)
     feedback:=canvas.Change{1,canvas.WIRE,2,3,pins.AUDIO,pins.SPEAKER}
     testing.expect(t,index.assign(&g,feedback) && !index.acyclic(&g))
     g.count=0
     testing.expect(t,index.assign(&g,right) && index.assign(&g,feedback))
-    testing.expect(t,index.assign(&g,left) && index.acyclic(&g))
+    release:=right
+    release.kind=canvas.UNWIRE
+    testing.expect(t,index.assign(&g,release) && index.assign(&g,left) && index.acyclic(&g))
     left.x,left.y=pins.TAP,pins.PROBE
     right.x,right.y=pins.TAP,pins.PROBE
     testing.expect(t,!canvas.same_field(left,right))

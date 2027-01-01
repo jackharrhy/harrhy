@@ -23,7 +23,7 @@ start :: proc(h: fe.Host, scene, finishes:string, presets:[]Preset=nil) -> fe.Er
     terminal={}
     naming={}
     shared={}
-    pending_score=0
+    pending_score,entered=0,0
     drop_pending=false
     init_music()
     init_fields()

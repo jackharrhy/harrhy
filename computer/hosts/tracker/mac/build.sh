@@ -14,6 +14,8 @@ cp "$mac/Info.plist" "$bundle/"
 cp target/pattern/libstitch.dylib "$bundle/Frameworks/"
 if [ -n "${PATTERN_ROOM_PIN:-}" ]; then
   odin build hosts/tracker/participant -o:speed -out:"$bundle/MacOS/participant" \
+    "-collection:room=$(dirname "$(dirname "$(realpath "$PATTERN_ROOM_PIN")")")/cart" \
+    "-collection:engine=$PWD/engine" \
     "-define:ROOM_PIN=$(realpath "$PATTERN_ROOM_PIN")" \
     "-extra-linker-flags:-fuse-ld=/usr/bin/ld -L$PWD/target/tools"
 else

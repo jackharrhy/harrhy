@@ -7,6 +7,6 @@
     flags = "controls,movable,image_out,image:in,bento:shader"
     default_w = 400 default_h = 225
     entry = "main.odin"
-    uses = ["host.input","host.files","host.mesh","host.mesh.sampler","host.gpu.program","host.gpu.formats", "host.gpu.mesh_target"]
+    uses = ["guest.cj", "host.input","host.files","host.mesh","host.mesh.sampler","host.gpu.program","host.gpu.formats", "host.gpu.mesh_target"]
     sources = ["main.odin", "datamosh.mesh.bento", "copy.mesh.bento"]
 }

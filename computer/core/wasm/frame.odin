@@ -16,6 +16,7 @@ Pointer :: struct {pos, delta, wheel: [2]f32, buttons, kind: u32}
 Viewport :: struct {width, height, dpr: u32}
 Surface :: struct {port, state, handle, epoch, width, height, app, flags: u32}
 import "../assets"
+import control "../../shared/guest"
 Application :: assets.Application
 Open_Route :: distinct string
 Event :: union {Key, Text, Open_Route, Pointer, Viewport, Surface, Application}
@@ -174,6 +175,7 @@ execute :: proc(s:^Session,cost:u64) -> (commands:[]byte,reason:string) {
         }
     }
 	s.active = false
+    control.finish(&s.resources)
 	if s.error != "" { return nil,s.error }
 	s.tick += 1
 	s.commands = 0

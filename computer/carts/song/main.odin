@@ -5,7 +5,6 @@ import "computer:draw"
 import "computer:panel"
 import "computer:audio"
 import v "computer:vector"
-import le "core:encoding/endian"
 
 p:panel.Panel
 @(export)
@@ -47,11 +46,7 @@ frame :: proc "contextless"(h:fe.Host,rx:[^]u8,n,dt:u32,r:draw.Ring) -> fe.Error
 }
 
 refresh :: proc(h:fe.Host) {
-    bytes:[4]u8
-    if data,err:=fe.read_file(h,"/mnt/pin/monitor",bytes[:]); err==nil && len(data)==4 {
-        p.phase,_=le.get_u32(data,.Little)
-        p.dirty=true
-    }
+    panel.monitor(&p,h)
 }
 
 header:[96]byte

@@ -78,11 +78,17 @@ trace_cards :: proc(r:draw.Ring) -> fe.Error {
         draw.submit(r,.World_Event,bytes[:]) or_return
     }
     for h in hits[:hit_count] {
-        if h.kind!=HIT_FIELD_TITLE && h.kind!=HIT_TRACK { continue }
+        if h.kind!=HIT_FIELD_TITLE && h.kind!=HIT_TRACK && h.kind!=HIT_WIN_TITLE &&
+           h.kind!=HIT_APPS_BTN && h.kind!=HIT_RIO_ACT && h.kind!=HIT_PIN_IN &&
+           h.kind!=HIT_PIN_OUT && h.kind!=HIT_GROUP && h.kind!=HIT_FIT_BTN && h.kind!=HIT_WIRE_DEL {continue}
         id:=h.a
         if h.kind==HIT_FIELD_TITLE { id=doc.nodes[h.a].id }
         event:=[10]u32le{0x31544353,u32le(id),28,u32le(h.kind),transmute(u32le)h.x0,transmute(u32le)h.y0,
             transmute(u32le)h.x1,transmute(u32le)h.y1,u32le(shared.moving),u32le(shared.ack)}
+        if h.kind!=HIT_FIELD_TITLE && h.kind!=HIT_TRACK {
+            event[8]=u32le(h.b)
+            if h.a<u32(len(shared.panes)) {event[9]=u32le(shared.panes[h.a].id)}
+        }
         bytes:=transmute([size_of(event)]byte)event
         draw.submit(r,.World_Event,bytes[:]) or_return
     }

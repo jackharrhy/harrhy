@@ -112,3 +112,56 @@ child_ports :: proc(t:^testing.T) {
         testing.expect(t,wrote && loaded && restored.e==3 && restored.nodes[restored.edges[2].from].scope==group)
     }
 }
+
+@(test)
+empty_root :: proc(t:^testing.T) {
+    p,ok:=scene.compile(`{nodes=[] links=[]}`,nil,scratch)
+    testing.expect(t,ok && p.used==1 && p.n==0 && p.e==0 && p.preview== -1)
+    if ok {
+        text,wrote:=scene.encode(p.document,scratch(512))
+        saved,loaded:=scene.compile(text,nil,scratch)
+        testing.expect(t,wrote && loaded && saved.used==1 && saved.n==0)
+    }
+    for source in ([?]string{
+        `{nodes=[] links=[{from=0 to=1}]}`,
+        `{nodes=[] outputs=[{name="out" node=0}]}`,
+        `{nodes=[] preview=0}`,
+        `{nodes=[{project="P"}] projects={P={nodes=[{project="P"}]}}}`,
+    }) {
+        _,valid:=scene.compile(source,nil,scratch)
+        testing.expect(t,!valid,source)
+    }
+}
+
+@(test)
+camera_instances_survive_rename :: proc(t:^testing.T) {
+    source :: `{references="id" projects={Lens={
+        nodes=[{id=1 app="room_camera" w=340 h=259}{id=2 app="datamosh" w=340 h=277}]
+        links=[{from=1 to=2 input="in"}] outputs=[{name="image" node=2 socket="out"}]
+    }}
+    nodes=[{id=7 project="Lens"}{id=8 project="Lens"}{id=11 app="composite" w=340 h=277}]
+    links=[{from=7 output="image" to=11 input="left"}{from=8 output="image" to=11 input="right"}]}`
+    catalog:=[?]scene.Schema{{"room_camera",""},{"datamosh","image:in"},{"composite","image:left,image:right"}}
+    original,ok:=scene.compile(source,catalog[:],scratch)
+    if !ok {testing.expect(t,false);return}
+    doc:=original.document
+    doc.projects[0].name="Feed"
+    doc.projects[0].nodes[1].box.x=720
+    for &member in doc.root.nodes[:2] {member.project="Feed"}
+    text,wrote:=scene.encode(doc,scratch(4096))
+    p,built:=scene.compile(text,catalog[:],scratch)
+    if !wrote || !built {testing.expect(t,false);return}
+    testing.expect(t,p.n==5 && p.e==4 && p.nodes[1].id!=p.nodes[3].id)
+    seen:[2]bool
+    for edge in p.edges[:p.e] {
+        a,b:=p.nodes[edge.from],p.nodes[edge.to]
+        if b.app=="composite" {
+            testing.expect(t,a.app=="datamosh" && a.scope==pins.node_id(0,7+u32(edge.socket)))
+            testing.expect(t,a.id==original.nodes[edge.from].id)
+            seen[edge.socket]=true
+        } else {
+            testing.expect(t,a.scope==b.scope && a.app=="room_camera" && b.app=="datamosh")
+        }
+    }
+    testing.expect(t,seen[0] && seen[1])
+}

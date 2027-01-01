@@ -7,11 +7,11 @@ bytes. The caller owns each buffer. The host must finish using it before
 the call returns. A call that fails leaves the destination unchanged.
 The host must reject a nonempty buffer outside the caller's memory.
 
-The current cartridge transport reserves 20 bytes of each 1,024-byte
-request for control fields. A name or an atomic replacement can occupy
-up to 1,004 bytes. A response can occupy up to 4 MiB. A larger request
-fails with Exhausted. An open reports failure with a zero handle.
-An application can read larger documents in several calls.
+The cartridge transport reserves 20 bytes of each 1,024-byte request for
+control fields. A name can occupy up to 1,004 bytes. A response or a
+replacement document can occupy up to 4 MiB. The callback's call count
+and I/O budget can impose smaller limits. Exceeding a limit returns
+Exhausted. An open reports failure with a zero handle.
 
 @fn[cj_list(path: str, dst: mut_bytes, cap: u32) -> i32]{
 Return the byte count of the immediate child names, each followed by a
@@ -37,12 +37,29 @@ make progress or report an error. The C adapter rejects a capacity above
 4,194,304 bytes with Exhausted.
 }
 
+@fn[cj_read_version(handle: CJ_Handle, offset: u64, dst: mut_bytes, cap: u32) -> i32]{
+Require @ref[abi/rights]{Read}. Return a @ref[abi/page]{page header} and as
+many document bytes as fit starting at offset. The return count includes
+the 16-byte header. At the end, return the header alone. Past the end,
+report Invalid. Report Exhausted if the header or the first remaining byte
+does not fit, or if cap exceeds 4 MiB.
+}
+
 @fn[cj_write(handle: CJ_Handle, expected: u64, src: bytes, len: u32) -> i32]{
 Require @ref[abi/rights]{Write}. Replace the whole document with len bytes. An empty
 replacement clears it. If expected is nonzero and differs from the current
 revision, report a conflict. Return zero on success, including an unchanged
 write. Failure preserves both the bytes and the revision.
 }
+
+The SDK sends replacements of up to 1,004 bytes in one call to the host.
+For a larger replacement, each request carries an additional eight bytes
+for the offset and total length, leaving 996 bytes per fragment. The host
+charges each request and its one-byte response capacity to the callback.
+For example, saving 4,096 bytes uses five calls and 4,241 bytes of I/O.
+Only the last fragment can publish the replacement. The host checks the
+open and expected revision again before publishing. It discards incomplete
+data when the callback ends.
 
 @fn[cj_changed(handle: CJ_Handle) -> i32]{
 Require @ref[abi/rights]{Observe}. Return one if the revision has changed since opening or
@@ -53,13 +70,11 @@ the last successful check, otherwise zero. A failed check consumes no change.
 Release this open handle. Closing it again has no effect.
 }
 
-@fn[cj_negotiate(kind: u32, offer: bytes, accept: bytes, dst: mut_bytes) -> i32]{
-Choose a common stream profile. Kind zero means video and one means audio.
-Each buffer holds four little-endian 32-bit words. For video they give width,
-height, frames per second and formats. For audio they give sample rate,
-channels, packets per second and formats. Bit zero selects raw data, bit one
-VP8, bit four fixed VP8 dimensions and bit five Opus. Return 16 or report
-Unsupported. Selecting a format grants no access to a stream.
+@fn[cj_negotiate(offer: CJ_Endpoint, request: CJ_Endpoint, dst: mut_bytes, cap: u32) -> i32]{
+Check the two @ref[abi/endpoint]{endpoints} and select a common
+@ref[abi/stream-profile]{stream profile}. Return its 16 bytes or report
+Unsupported. A destination smaller than 16 bytes is invalid. This query
+grants no access and leaves existing connections unchanged.
 }
 }
 
@@ -75,7 +90,7 @@ checks permissions before inspecting document contents.
 -4  Stale         The handle was closed or access was revoked.
 -5  Conflict      The document changed before the write.
 -6  Unsupported   The resource cannot perform the operation.
--7  Exhausted     The host cannot allocate the required storage.
+-7  Exhausted     A buffer, storage limit or I/O budget is insufficient.
 }
 
 A stale handle must be discarded. A conflict can be resolved through
@@ -107,6 +122,15 @@ for size. Rights describe the open handle. The host must set reserved to zero.
   rights:   CJ_Rights @ 16
   kind:     CJ_Kind @ 18
   reserved: u32 @ 20
+}
+}
+
+@def[abi/page]{
+Each versioned read starts with the revision and the length of the entire
+document in bytes. The payload follows immediately at byte 16.
+@struct[CJ_Page align=8 size=16]{
+  revision: u64 @ 0
+  size:     u64 @ 8
 }
 }
 

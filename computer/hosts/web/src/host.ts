@@ -1866,6 +1866,10 @@ async function desktop(
   let stageBActive = false;
   const editing = new Map<string, symbol>();
   let dropGrant = 0;
+  // A score is a document edit. Hosted rooms grant it independently
+  // of the private media stream used by movie files.
+  const canDropScore = () =>
+    !wall || (desktopFocused && roomVoice?.editor === true);
   // The desktop owns file interpretation. Never forward a drop to a child or room.
   if (!parentPane)
     canvas.addEventListener("dragover", (event) => {
@@ -1891,11 +1895,7 @@ async function desktop(
         stageBActive
       ) {
         event.preventDefault();
-        if (
-          !event.isTrusted ||
-          (wall && (!desktopFocused || !room?.stats.online))
-        )
-          return;
+        if (!event.isTrusted || !canDropScore()) return;
         try {
           const limit = 16 * 1024 * 1024;
           if (file.size > limit) throw Error("pattern file exceeds 16 MiB");
@@ -1920,7 +1920,7 @@ async function desktop(
           }
           if (
             stopped ||
-            (wall && !desktopFocused) ||
+            !canDropScore() ||
             pendingEvents.length + 2 > MAX_PENDING_EVENTS
           )
             return;
@@ -2299,11 +2299,20 @@ async function desktop(
       signature.length !== previous.length ||
       signature.some((v, i) => v !== previous[i])
     ) {
+      // Structured clone preserves identity within one message. Only DSP
+      // modules with independent state exports can share a backing store.
+      const processors = new Map<string, WebAssembly.Module>();
       port.postMessage({
         type: "patch",
         nodes: new Uint32Array(nodes),
         links: new Uint32Array(links),
-        modules: live.map((s) => s.processor!),
+        modules: live.map((s) => {
+          const hash = s.app!.cart_sha256;
+          if (!hash) return s.processor!;
+          const module = processors.get(hash) ?? s.processor!;
+          processors.set(hash, module);
+          return module;
+        }),
         assets: live.map((s) => s.processorData),
       });
       previous = signature;
@@ -2444,6 +2453,7 @@ async function desktop(
     if (room)
       core.wire_wall(slots.find((s) => s.terminal === "Room feed")?.port ?? -1);
     const count = core.wire_publish();
+    if (count < 0) throw Error("Could not publish Stitch graph");
     room?.sync();
     const image = new Uint8Array(
       core.memory.buffer,
@@ -2532,6 +2542,7 @@ async function desktop(
     const name = source && slot?.fields?.stock[index]?.label;
     if (editor.documentName === name) return;
     editor.documentName = name;
+    editor.bento = undefined;
     editor.pendingEvents.push(
       {
         type: "vfs_mount",
@@ -2539,6 +2550,11 @@ async function desktop(
         bytes: name ? new TextEncoder().encode(name) : null,
       },
       { type: "vfs_mount", path: "/mnt/pin/source", bytes: source ?? null },
+      {
+        type: "vfs_mount",
+        path: "/mnt/pin/edit",
+        bytes: name ? new Uint8Array() : null,
+      },
       { type: "vfs_mount", path: "/mnt/pin/bento", bytes: null },
     );
   }
@@ -2671,6 +2687,9 @@ async function desktop(
           appId: s.app ? s.app.id : "",
           get workspace() {
             return s.nested?.inspect();
+          },
+          get audioCursor() {
+            return s.audioCursor;
           },
           terminal: s.terminal,
           handle: s.handle,
@@ -2994,6 +3013,8 @@ async function desktop(
       if (stopped || !data || typeof data !== "object") return;
       if (
         data.session >>> 0 !== sessionId ||
+        s.instanceId !== instId ||
+        s.revSeq !== curRev ||
         data.instanceId >>> 0 !== instId ||
         data.revocationSeq >>> 0 !== curRev
       ) {
@@ -3236,33 +3257,8 @@ async function desktop(
         }
         if (data.checkpoint) s.checkpoint = Array.from(data.checkpoint);
         s.activeProgram = data.programId;
-        if (
-          data.bentoRevision &&
-          s.bento?.revision !== data.bentoRevision &&
-          data.checkpoint &&
-          data.checkpoint.length >= 76
-        ) {
-          const bytes = data.checkpoint;
-          const n = new DataView(bytes.buffer, bytes.byteOffset).getUint32(
-            72,
-            true,
-          );
-          if (n <= bytes.length - 80) {
-            const size = new DataView(bytes.buffer, bytes.byteOffset).getUint32(
-              76 + n,
-              true,
-            );
-            if (size <= bytes.length - 80 - n) {
-              const label = new TextDecoder().decode(
-                bytes.subarray(80 + n, 80 + n + size),
-              );
-              s.bento = {
-                revision: data.bentoRevision,
-                label,
-                bytes: bytes.slice(76, 76 + n),
-              };
-            }
-          }
+        if (data.bento && s.documentName) {
+          s.bento = { ...data.bento, label: s.documentName };
         }
         if (s.fields && !s.owner) {
           const pending = patchBento(s, s.fields);

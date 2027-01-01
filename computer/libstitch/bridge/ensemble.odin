@@ -12,6 +12,7 @@ import add "../../carts/sum/dsp"
 import scope "../../carts/oscilloscope/dsp"
 import out "../../carts/speakers/dsp"
 
+sampled_scene :: #load("../../carts/stitch/sampled.kv3",string)
 scene :: #load("../../carts/stitch/ensemble.kv3",string)
 modules := [?]st.Module{
     {schema_pattern,pattern_kernel,{enabled=true},false},

@@ -8,7 +8,7 @@
  default_h = 200
  summary = "Translate pitched events into timed AY registers."
  profile = "vector_small"
- uses = ["host.input", "host.display", "vector", "host.files"]
+ uses = ["guest.cj", "host.input", "host.display", "vector", "host.files"]
  files = [{ path = "dsp.wasm" }]
  sources = ["main.odin"]
 }

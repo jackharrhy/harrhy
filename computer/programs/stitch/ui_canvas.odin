@@ -179,8 +179,9 @@ draw_slab0 :: proc(b: v.Canvas, t: ^v.Theme) {
         }
         if shared.board!=0 { draw_peers(b,t) }
     }
-    if shared.board==0 && open_win_count() == 0 && !(score.visible && view==VIEW_CANVAS) {
+    if open_win_count() == 0 && !(score.visible && view==VIEW_CANVAS) {
         msg := "Click Run or right-click the desktop to open a cartridge."
+        if shared.board!=0 {msg="Drop a song here or open Run to add a device."}
         tw := v.measure(&fonts,.UI,12.5,msg)
         text_run(b,.UI,12.5,(width-tw)*0.5,height*0.5,msg,t.ink_muted)
     }

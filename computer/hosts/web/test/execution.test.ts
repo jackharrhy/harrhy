@@ -1,6 +1,11 @@
+import { createHash } from "node:crypto";
 import { deflateSync } from "node:zlib";
-import { expect, test } from "vitest";
-import { readReply, privateHost } from "../src/execution.ts";
+import { expect, test, vi } from "vitest";
+import { placement, readReply, privateHost } from "../src/execution.ts";
+import type { Machine } from "../src/protocol.ts";
+
+const connect = vi.hoisted(() => vi.fn());
+vi.mock("../src/transport.ts", () => ({ connectTransport: connect }));
 
 function stream(words: number[], payload?: Uint8Array) {
   const header = new DataView(new ArrayBuffer(24));
@@ -105,4 +110,80 @@ test("a grant cannot redirect the viewer through a hostname, port or path", () =
     "100.128.0.1",
   ])
     expect(privateHost(ip)).toBe(false);
+});
+
+test("late output from an old stream cannot replace the current tick", async () => {
+  const origin = "https://computer.invalid";
+  vi.stubGlobal("self", { location: { origin } });
+  try {
+    const slab = new Uint8Array([4]);
+    const digest = [...createHash("sha256").update(slab).digest()];
+    const grant = {
+      origin,
+      id: "displays",
+      host: "127.0.0.1",
+      port: 3000,
+      digest,
+      library: digest,
+      certificate: digest,
+      ticket: digest,
+    };
+    const machine = {
+      cmdCap: 1024,
+      nextTick: 7,
+      checkpoint: () => slab,
+      encodeInput: () => new Uint8Array(1),
+      prepareReply: vi.fn(() => ({ idle: true })),
+    };
+    const vm = machine as unknown as Machine;
+    const restore = vi.fn(async () => vm);
+    const p = placement(
+      vm,
+      {
+        id: grant.id,
+        cart_sha256: Buffer.from(digest).toString("hex"),
+        cart_path: "",
+        cart_bytes: 1,
+        cart_crc32: 0,
+      },
+      { dispW: 1280, dispH: 800, library: new Map([["lib/data", slab]]) },
+      restore,
+    );
+    let deliver!: (data: ArrayBuffer) => void;
+    // Both streams resume tick 7 and can produce a well-formed tick 8.
+    for (const old of [true, false]) {
+      const ack = stream([7, 0, 1, 0, 0, 0], slab);
+      const tick = stream([8, 0, 1, 0, 0, 0], new Uint8Array([6]));
+      let reads = 0;
+      connect.mockResolvedValueOnce({
+        send: async () => {},
+        close() {},
+        read(n: number) {
+          if (++reads <= 2) return ack.read(n);
+          if (old && reads === 4) {
+            return new Promise<ArrayBuffer>((resolve) => {
+              deliver = resolve;
+            });
+          }
+          return tick.read(n);
+        },
+      });
+    }
+    expect((await p.move(1, grant)).ok).toBe(true);
+    const first = p.prepare({});
+    await vi.waitFor(() => expect(deliver).toBeDefined());
+    await p.move(0);
+    expect((await p.move(1, grant)).ok).toBe(true);
+    await p.prepare({});
+    deliver(new Uint8Array([5]).buffer);
+    expect(await first).toBeUndefined();
+    expect(p.checkpoint()).toEqual(new Uint8Array([6]));
+    expect(p.remote).toBe(true);
+    expect(machine.prepareReply).toHaveBeenCalledTimes(1);
+    expect(restore).toHaveBeenCalledTimes(1);
+    p.close();
+  } finally {
+    vi.unstubAllGlobals();
+    connect.mockReset();
+  }
 });

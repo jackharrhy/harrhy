@@ -1,4 +1,4 @@
-package session
+package ports
 
 import "base:runtime"
 import "../../../shared/guest"
@@ -9,6 +9,33 @@ import r "../../../shared/resource"
 port_buffer: [dynamic]byte
 ports: map[u32]^guest.Port
 mounts: r.Namespace
+
+@(export)
+guest_provide :: proc "c"(n: int, rights: u32) -> bool {
+    context = runtime.default_context()
+    context.allocator = runtime.default_wasm_allocator()
+    if n <= 0 || n > len(port_buffer) || rights > 2 {return false}
+    if ports[0] == nil {ports[0] = new(guest.Port)}
+    name := string(port_buffer[:n])
+    return guest.provide(ports[0], name, transmute(r.Rights)u16(rights), port_buffer[n:]) == .Ok
+}
+
+@(export)
+guest_output :: proc "c"() -> int {
+    context = runtime.default_context()
+    context.allocator = runtime.default_wasm_allocator()
+    if ports[0] == nil {return -1}
+    data, ok := guest.output(ports[0], string(port_buffer[:]))
+    if !ok || resize(&port_buffer, len(data)) != nil {return -1}
+    return copy(port_buffer[:], data)
+}
+
+@(export)
+guest_finish :: proc "c"(scope: u32) {
+    context = runtime.default_context()
+    context.allocator = runtime.default_wasm_allocator()
+    if p := ports[scope]; p != nil {guest.finish(p)}
+}
 
 @(export)
 guest_resume :: proc "c"(size: int) -> bool {

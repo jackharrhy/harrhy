@@ -25,7 +25,12 @@ trace_routes :: proc()->bool {
         outputs:=pins.outputs(pin_layout(u32(i)))
         index,ok:=pins.lookup(outputs,"Samples")
         if !ok {continue}
-        audio_routes[i]={selected=true,output=index,path=.Routed}
+        channels:=u32(0)
+        if comp.is_xm(payload) && len(payload)>68 {channels=u32(payload[68])}
+        else if len(payload)>12 {channels=u32(payload[12])}
+        available:=pins.count(outputs)
+        if index>=available {continue}
+        audio_routes[i]={selected=true,output=index,channels=min(channels,available-index-1),path=.Routed}
         active=true
     }
     for changed:=active; changed; {
@@ -120,13 +125,25 @@ pin_name :: proc(pin: u32) -> string {
     return "PROBE"
 }
 
+// Keep socket positions and hit targets on the same visible port range.
+visible_sends :: proc(port:u32,outputs:string)->(first,count:u32) {
+    if port<u32(len(audio_routes)) && audio_routes[port].selected {
+        return audio_routes[port].output,1+audio_routes[port].channels
+    }
+    if i,ok:=pins.lookup(outputs,"Samples");ok && pins.count(outputs)>i+1 {
+        return 0,i+1
+    }
+    return 0,pins.count(outputs)
+}
+
 pin_y :: proc(w: ^Window, pin: u32) -> f32 {
     layout:=pin_layout(w.port)
     if pins.signal_output(pin) || pin==pins.IMAGE || pin==pins.BENTO {
         flags:=pin_flags(w.port)
-        sends:=pins.count(pins.outputs(layout)) if flags&pins.AUDIO_OUT!=0 else 0
+        first,sends:=visible_sends(w.port,pins.outputs(layout))
+        if flags&pins.AUDIO_OUT==0 {sends=0}
         count:=sends+u32(flags&(pins.IMAGE_OUT|pins.BENTO_OUT)!=0)
-        index:=pin/16 if pins.signal_output(pin) else sends
+        index:=max(first,pin/16)-first if pins.signal_output(pin) else sends
         return w.card_y+w.card_h*f32(index+1)/f32(count+1)
     }
     if pin==pins.PROBE || pin==0 { return w.card_y+w.card_h*0.5 }

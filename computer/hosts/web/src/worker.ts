@@ -633,6 +633,7 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
       if (pendingPrepare || !execution)
         throw Error("move outside committed boundary");
       const moved = await execution.move(data.move.to, data.move.grant);
+      if (!tagMatches(data)) return;
       machine = execution.machine;
       reply({ moved, session, instanceId, revocationSeq });
       return;
@@ -685,11 +686,15 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
         const bentoRevision = outputsBento
           ? machine!.pickInput(0x31544e42, 0, 1)
           : 0;
+        const published =
+          bentoRevision && bentoRevision !== sentRevision
+            ? machine.editorOutput()
+            : undefined;
+        if (published) sentRevision = bentoRevision;
         // A scratch buffer or preference edit is saved without sending shader code.
         const documentRevision =
           savePatch && outputsBento ? machine!.pickInput(0x31544e42, 2, 1) : 0;
         if (
-          (bentoRevision && bentoRevision !== sentRevision) ||
           (documentRevision && documentRevision !== savedDocument) ||
           (savePatch && (changed || performance.now() >= nextCheckpoint)) ||
           (changed && controls && controls[0]! & 0x80000000)
@@ -700,7 +705,6 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
           if (checkpoint) {
             savedControls = controls;
             savedDocument = documentRevision;
-            if (bentoRevision) sentRevision = bentoRevision;
           }
           nextCheckpoint = performance.now() + 500;
         }
@@ -712,7 +716,7 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
             frame: res,
             projected,
             checkpoint,
-            bentoRevision,
+            bento: published && { revision: bentoRevision, bytes: published },
             programId: receivesBento
               ? machine!.pickInput(0x31544e42, 1, 1) || 1
               : undefined,
@@ -733,6 +737,7 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
         machine.tickDiscard();
         if (execution?.remote) {
           await execution.discard();
+          if (!tagMatches(data)) return;
           machine = execution.machine;
           reply({ recovered: true, session, instanceId, revocationSeq });
         }
@@ -814,6 +819,7 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
         execution && wasRemote
           ? await execution.prepare(data.tick)
           : machine.tickPrepare(data.tick);
+      if (!prep || !tagMatches(data)) return;
       if (execution && wasRemote && !execution.remote) {
         machine = execution.machine;
         reply({ recovered: true, session, instanceId, revocationSeq });

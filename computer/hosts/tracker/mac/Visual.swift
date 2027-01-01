@@ -57,7 +57,7 @@ final class OrderStrip: NSView {
     let x = convert(e.locationInWindow, from: nil).x - 48
     guard x >= 0, x < CGFloat(count) * pitch, !p.playing else { return }
     p.view.order = Int32(offset + Int(x / pitch))
-    if p.sampled { _ = st_cue(p.raw, p.view.order) }
+    if p.sampled && !p.attached { _ = st_cue(p.raw, p.view.order) }
     p.view.row = 0
     p.view.first = 0
     editor.sync()

@@ -136,6 +136,7 @@ read_canvas :: proc(h:fe.Host) {
 }
 
 consume_canvas :: proc(data:[]byte,patch:bool) -> bool {
+    old_count:=rack.n
     shared.receiving=true
     defer {shared.receiving=false}
     if len(data)<size_of(canvas.View)+(4 if patch else 0) {return false}
@@ -146,7 +147,7 @@ consume_canvas :: proc(data:[]byte,patch:bool) -> bool {
     body:=data[len(head):]
     if patch { body=body[4:] }
     count_io:=int(header.sockets)
-    if count_io<0 || count_io>len(body)/size_of(canvas.Socket) || !extend(&world_io,count_io) || !extend(&world_layout,count_io) {return false}
+    if count_io<0 || count_io>len(body)/size_of(canvas.Socket) || !extend(&world_io,count_io) {return false}
     if u32(header.pointer_socket)>u32(count_io) {return false}
     shared.pointer_socket=u32(header.pointer_socket)
     world_count=count_io
@@ -225,6 +226,7 @@ consume_canvas :: proc(data:[]byte,patch:bool) -> bool {
     }
     if !patch { shared.count=count; shared.field_revision+=1 }
     if shared.material.incoming { receive_material() }
+    if rack.n>old_count {fit_canvas_camera()}
     reconcile()
     shared.last=u32(header.tick)
     dirty=true
@@ -320,7 +322,6 @@ draw_shared_bar :: proc(b:v.Canvas,t:^v.Theme,width,y:f32) {
 }
 
 world_io:[]canvas.Socket
-world_layout:[]canvas.Bezel
 world_count:int
 
 world_terminal :: proc(p:u32) -> int {

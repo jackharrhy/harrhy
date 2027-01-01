@@ -81,11 +81,11 @@ final class Grid: NSView {
     } else if dy != 0 {
       model.view.first = max(0, min(model.view.rows - lines, model.view.first + (dy > 0 ? -1 : 1)))
     }
-    editor.scopes.needsDisplay = true
+    if !model.attached { editor.scopes.needsDisplay = true }
     needsDisplay = true
   }
   func edit(_ key: Int32, move: Bool = true) {
-
+    guard editor.canEdit else { return }
     let old = model.bytes
     _ = st_edit(model.raw, &model.view, key)
     editor.file.snapshot(old, name: "Edit Cell")

@@ -1,6 +1,6 @@
 # Pattern
 
-Pattern is an experimental document app for Stitch's Ensemble project. The Mac window uses AppKit with a Swift grid view and an AVAudioSourceNode. The toolbar, inspector, device and file menus belong to the host. The grid's cell geometry, paint commands, hit testing and edits come from [the Pattern SDK](../../sdk/odin/pattern/surface.odin). The wall uses the same grid for XM and the Tracker tab of chip scores.
+Pattern is an experimental document app for Stitch scores. The Mac window uses AppKit with a Swift grid view and an AVAudioSourceNode. The toolbar, inspector, device and file menus belong to the host. The grid's cell geometry, paint commands, hit testing and edits come from [the Pattern SDK](../../sdk/odin/pattern/surface.odin). The wall uses the same grid for XM and the Tracker tab of chip scores.
 
 Run commands from `computer/`. Use the repository's Odin compiler and Xcode on macOS.
 
@@ -16,7 +16,7 @@ In XM mode, enter two hex digits for the instrument, volume byte or effect argum
 
 ## What runs
 
-[libstitch](../../libstitch/graph.odin) compiles the nested Ensemble KV3 and resolves typed signal pins into the existing shared chip scheduler. The app links trusted kernels. Documents can supply data only. The [binding table](../../libstitch/bridge/ensemble.odin) selects which kernels are available and the default control values. Changing the cart defaults or the Ensemble wiring warrants rerunning the browser comparison.
+[libstitch](../../libstitch/graph.odin) compiles the sampled or chip project and resolves typed signal pins into the existing shared chip scheduler. The app links trusted kernels. Documents can supply data only. The [binding table](../../libstitch/bridge/ensemble.odin) selects which kernels are available and the default control values. Changing the cart defaults or the Ensemble wiring warrants rerunning the browser comparison.
 
 The [C interface](../../libstitch/stitch.h) owns a project per document. Publish and edit on one thread. Pull stereo floats at 48 kHz from one consumer. Stop and drain callbacks before rewinding or closing. XM documents retain the original bytes and index physical patterns. Saving a cell repacks only its pattern. All orders using that pattern hear the change. Unknown effects survive the edit. AppKit keeps changed byte ranges for undo. The document thread prepares sparse playback tables. The renderer swaps them on row boundaries without moving the active sample bank. The native sampled graph follows the Samples pin through the actual patch and skips inactive chip branches.
 
@@ -86,11 +86,17 @@ ends this temporary room. For an existing compatible private room use **File →
 Join Workshop…** with a fresh editable invitation next to its room certificate.
 The participant must be in reach of the connected desk. The participant waits
 for a score and declines ambiguous projects with multiple compositions.
+Use `--attach INVITATION --instance BOARD:NODE:GENERATION` to choose a
+specific occurrence. Dropping the same score again creates a separate
+project with its speaker output disconnected. An existing view stays
+with the original occurrence.
 
 The bundled Odin participant joins over QUIC and subscribes to accepted
 document changes. Swift sends field changes over a private pipe. There is no
 shared directory, game window or GPU requirement for this participant.
-Transport, selection and monitoring stay local. XM edits identify a physical
+An attached grid reads the room's downstream wiring without starting
+a second audio graph. The displayed tick is the room journal position.
+Selection stays local. XM edits identify a physical
 pattern, row, channel and field and carry the expected value and asset
 generation. Undo touches only still-matching fields. Conflicts on the same
 field or a replaced score can detach the app. Save your local copy before

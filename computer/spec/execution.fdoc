@@ -78,7 +78,7 @@ event count at 76. The complete buffer is exactly 80 bytes plus the
 declared event bytes. The current decoder allows up to 15,360 event bytes.
 
 @require[tick-input]{
-Accept durations from 1 through 30. Reject mismatched tick numbers,
+The tick decoder accepts durations from 1 through 30. It rejects mismatched tick numbers,
 a truncated event area, duplicate adjacent sequence numbers, nonzero
 event padding or an event past the tick. A sequence may wrap from
 4,294,967,295 to 1. At duration 1 the latest valid event is at 3,334

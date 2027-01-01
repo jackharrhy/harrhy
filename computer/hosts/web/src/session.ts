@@ -33,8 +33,12 @@ export function sessionCore() {
   return new WebAssembly.Instance(compiled)
     .exports as unknown as SessionExports;
 }
-const codec = sessionCore();
-const MINOR = codec.minor();
+// Local routers and projections use sessionCore without sending packets.
+// Give the codec its own scratch memory only when a room needs it.
+let packets: SessionExports | undefined;
+function packetCodec() {
+  return (packets ??= sessionCore());
+}
 const copyPacket = (core: SessionExports) =>
   core.memory.buffer.slice(
     core.packet_ptr(),
@@ -83,7 +87,7 @@ function packet(
     subject = 0,
     revision = 0,
     ticket,
-    minor = MINOR,
+    minor,
   }: Partial<Packet> = {},
 ) {
   assert(
@@ -93,6 +97,7 @@ function packet(
       tick >= 0,
     "bad session cursor",
   );
+  const codec = packetCodec();
   const bytes = new Uint8Array(
     codec.memory.buffer,
     codec.digest_ptr(),
@@ -111,7 +116,7 @@ function packet(
     revision,
   );
   const data = copyPacket(codec);
-  if (minor !== MINOR) new Uint8Array(data)[1] = minor; // Deliberate version mismatch in compatibility tests.
+  if (minor !== undefined) new Uint8Array(data)[1] = minor; // Deliberate version mismatch in compatibility tests.
   return data;
 }
 
@@ -132,11 +137,12 @@ function exchange(
 ) {
   const reply = socket
     .send(body)
-    .then(() => socket.read(codec.packet_length()));
+    .then(() => socket.read(packetCodec().packet_length()));
   return reply.then((data) => decodePacket(data, kind, expected));
 }
 
 function decodePacket(data: ArrayBuffer, kind: number, expected: number) {
+  const codec = packetCodec();
   assert(
     data instanceof ArrayBuffer && data.byteLength === codec.packet_length(),
     "bad packet",
@@ -165,6 +171,7 @@ async function fieldPage(
   start: number,
   upload: boolean,
 ) {
+  const codec = packetCodec();
   const row = codec.digest_length(),
     width = codec.packet_length();
   const count = Math.ceil(Math.min(data.length - start, 4096) / row);
@@ -249,6 +256,7 @@ async function close(socket: { close(): void }) {
 }
 
 function command(event: Reply) {
+  const codec = packetCodec();
   const ptr = codec.input(
     BigInt(event.tick),
     event.player,
@@ -374,7 +382,7 @@ async function admission(
     headers: {
       "X-Room": room,
       "X-Build": build,
-      "X-Protocol": "0." + MINOR,
+      "X-Protocol": "0." + packetCodec().minor(),
       "X-Travel": renew ? "renew" : reserve ? "reserve" : "join",
       ...(renew ? { "X-Player": String(renew) } : {}),
     },
@@ -588,9 +596,10 @@ export async function join(
   let tick = 0,
     revision = 0,
     current: Reply | null;
-  const pipe = !hostedRoom
-    ? await socket.transport.createBidirectionalStream()
-    : undefined;
+  const pipe =
+    !hostedRoom && !lease.argument
+      ? await socket.transport.createBidirectionalStream()
+      : undefined;
   return {
     room,
     core,

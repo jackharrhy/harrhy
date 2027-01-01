@@ -7,6 +7,16 @@ Header :: struct {
     profile:Profile,
 }
 Profile :: struct {w,h,hz,formats:u32le}
+// An endpoint carries its own direction and kind, even before it has a grant.
+Endpoint :: struct {
+    direction, kind: u32le,
+    profile: Profile,
+}
+endpoint :: proc(h: Header) -> Endpoint {
+    return {h.op, h.kind, h.profile}
+}
+IMAGE :: 0
+AUDIO :: 1
 SIZE :: size_of(Header)
 HELLO :: 0
 OFFER :: 1
@@ -48,15 +58,24 @@ read :: proc(src:[]byte)->(h:Header) {copy(bytes(&h),src);return}
 
 valid :: proc(kind:u32,p:Profile)->bool {
     if p=={} {return true}
-    if kind==1 {return p==PCM || p==OPUS_STEREO || p==AUDIO_ANY}
-    return kind==0 && p.w>0 && p.h>0 && p.hz>0 && p.formats&3!=0 &&
+    if kind==AUDIO {return p==PCM || p==OPUS_STEREO || p==AUDIO_ANY}
+    if p.formats&EXACT_VP8!=0 && p.formats!=EXACT_VP8|VP8 {return false}
+    return kind==IMAGE && p.w>0 && p.h>0 && p.hz>0 && p.formats&(PIXELS|VP8)!=0 &&
+           p.formats &~ (PIXELS|VP8|SIGNAL|FILTERED_SIGNAL|EXACT_VP8)==0 &&
            u64(p.w)*u64(p.h)<=MAX_BYTES/4
 }
 
-negotiate :: proc(kind:u32,src,dst:Profile)->Profile {
+// Match declarations before interpreting the four format words. Stereo PCM
+// and a 48000 x 2 pixel image can have identical profile bytes.
+negotiate :: proc(offer, request: Endpoint) -> Profile {
+    if offer.direction != OFFER || request.direction != REQUEST ||
+       offer.kind != request.kind || offer.kind > AUDIO {return {}}
+    kind := u32(offer.kind)
+    src, dst := offer.profile, request.profile
+    if dst.formats & EXACT_VP8 != 0 {return {}}
     formats:=src.formats & dst.formats
     if !valid(kind,src) || !valid(kind,dst) {return {}}
-    if kind==1 {
+    if kind==AUDIO {
         if formats&OPUS!=0 {return OPUS_STEREO}
         return PCM if formats&1!=0 else Profile{}
     }
@@ -87,7 +106,9 @@ limit :: proc(kind:u32,p:Profile)->int {
     return min(int((u64(p.hz)+19)/20),MAX_BYTES/4/int(p.w)/int(p.h))
 }
 fits :: proc(kind:u32,p:Profile,n:int)->bool {
-    if kind==1 {return (p==PCM && n==BLOCK) || (p==OPUS_STEREO && n>0 && n<=MAX_OPUS)}
+    if kind==AUDIO {return (p==PCM && n==BLOCK) || (p==OPUS_STEREO && n>0 && n<=MAX_OPUS)}
+    if kind!=IMAGE {return false}
     if size:=signal_bytes(p.formats);size!=0 {return n==size}
+    if p.formats!=PIXELS && p.formats!=VP8 && p.formats!=VP8|EXACT_VP8 {return false}
     return n>0 && n<=int(p.w)*int(p.h)*4
 }

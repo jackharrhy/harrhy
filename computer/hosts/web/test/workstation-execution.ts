@@ -14,7 +14,7 @@ type Pane = {
   appId: string;
   texW: number;
   executor: string | null;
-  lastMove?: { owner: number };
+  lastMove?: { owner: number; nextTick?: number };
   handle: number;
   epoch: number;
 };
@@ -169,24 +169,30 @@ export async function verifyExecution(
       if (log.includes("executor first frame") && !native.child.killed)
         native.child.kill("SIGKILL");
     });
-    const web = await offer(new URL(page.url()).origin);
     const cdp = await page.context().newCDPSession(page);
-    for (const type of ["dragEnter", "dragOver", "drop"] as const)
-      await cdp.send("Input.dispatchDragEvent", {
-        type,
-        x: 500,
-        y: 300,
-        data: { items: [], files: [web.file], dragOperationsMask: 1 },
-      });
-    await page.waitForFunction(
-      () =>
-        window.__fbStitchDebug.slots.some(
-          (s) => s.appId === "displays" && s.executor === "local-quic",
-        ),
-      null,
-      { timeout: 9000 },
-    );
-    assert(!existsSync(web.file));
+    async function delegate() {
+      const web = await offer(new URL(page.url()).origin);
+      for (const type of ["dragEnter", "dragOver", "drop"] as const)
+        await cdp.send("Input.dispatchDragEvent", {
+          type,
+          x: 500,
+          y: 300,
+          data: { items: [], files: [web.file], dragOperationsMask: 1 },
+        });
+      await page.waitForFunction(
+        () =>
+          window.__fbStitchDebug.slots.some(
+            (s) => s.appId === "displays" && s.executor === "local-quic",
+          ),
+        null,
+        { timeout: 9000 },
+      );
+      assert(!existsSync(web.file));
+      const tick = (await page.evaluate(status))?.lastMove?.nextTick;
+      assert(tick !== undefined);
+      return { child: web.child, tick };
+    }
+    const web = await delegate();
     await page.waitForTimeout(900);
     await capture("delegated");
     assert.equal((await page.evaluate(status))?.executor, "local-quic");
@@ -199,16 +205,32 @@ export async function verifyExecution(
     await page.keyboard.press("Enter");
     await page.waitForTimeout(400);
     await capture("stream");
-    web.child.kill("SIGKILL");
-    await page.waitForFunction(
-      () =>
-        window.__fbStitchDebug.slots.some(
-          (s) =>
-            s.appId === "displays" && s.lastMove?.owner === 0 && !s.executor,
-        ),
-      null,
-      { timeout: 9000 },
-    );
+    const resumed = () =>
+      page.waitForFunction(
+        () =>
+          window.__fbStitchDebug.slots.some(
+            (s) =>
+              s.appId === "displays" && s.lastMove?.owner === 0 && !s.executor,
+          ),
+        null,
+        { timeout: 9000 },
+      );
+    // Let the first executor wake up after a second process has taken over.
+    // Windows has no SIGSTOP, so exercise disconnected recovery there.
+    const suspend = process.platform !== "win32";
+    assert(web.child.kill(suspend ? "SIGSTOP" : "SIGKILL"));
+    await resumed();
+    const replacement = await delegate();
+    assert(replacement.tick > web.tick, "replacement restarted the cart");
+    if (suspend) assert(web.child.kill("SIGCONT"));
+    await page.waitForTimeout(900);
+    const current = await page.evaluate(status);
+    assert.equal(current?.executor, "local-quic");
+    assert.equal(current.lastMove?.nextTick, replacement.tick);
+    assert.deepEqual(await wires(), original);
+    console.log("Fresh executor accepted at ticks", web.tick, replacement.tick);
+    assert(replacement.child.kill("SIGKILL"));
+    await resumed();
     const after = await page.evaluate(status);
     assert(after);
     assert.equal(after.handle, before.handle);
@@ -269,7 +291,7 @@ export async function verifyExecution(
     for (const { child, dir: offerDir } of offers) {
       if (child.exitCode === null && !child.signalCode) {
         const ended = once(child, "exit");
-        child.kill();
+        child.kill("SIGKILL");
         await ended;
       }
       if (offerDir && basename(offerDir).startsWith("computer-executor-"))

@@ -19,8 +19,9 @@ probe :: proc(raw:[]u8,frame:int)->[3]signal.Register_Block {
     f:=signal.Frame{state=state}
     dsp.configure(&f,{0,0,0,signal.CLOCK_REQUEST,u32(frame+1)})
     buses:[3]signal.Register_Block
-    planes:[4]signal.Phrase
-    dsp.block(&f,cast([^]signal.Stereo)&planes,128)
+    planes:=make([]signal.Phrase,int(dsp.kernel().outputs)+1)
+    defer delete(planes)
+    dsp.block(&f,cast([^]signal.Stereo)raw_data(planes),128)
     v:=driver.State{gain=50}
     vf:=signal.Frame{state=&v}
     clocks:=[3]int{3579545,1789773,4194304}

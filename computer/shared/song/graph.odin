@@ -56,6 +56,11 @@ Bus_Mixer :: struct {
     buses: []Stereo,
     processors: []Processor,
     delay: []Stereo,
+    // Borrow planar track storage only for the current render call. Each
+    // track has its own stereo lane, even when instruments share a sample.
+    stems: []Stereo,
+    stride, offset: int,
+    previous: [MAX_TRACKS][2]Stereo,
     levels: [MAX_TRACKS]f32,
     muted: u32,
 }
@@ -132,6 +137,7 @@ seek :: proc(p: ^Graph, order, row: int) -> bool {
 	p.order, p.row, p.tick, p.remaining = order,row,0,0
 	p.extra_periods, p.held = 0,false
 	p.period, p.intro, p.history, p.external = 0,0,{},false
+	p.previous = {}
 	p.frame, p.fraction, p.used, p.written, p.stats, p.ended = 0,1<<31,0,0,{},false
 	p.bpm, p.tpl, p.levels = p.im.bpm,p.im.tpl,p.im.gains
 	for &c in p.channels { c = {level=1} }
@@ -254,6 +260,7 @@ render :: proc(p: ^Graph, dst: []Stereo) {
 			n = min(n,SCOPE_FRAMES-p.live.scopes.filled)
 		}
 		mix(p,dst[i:i+n])
+		if p.stems!=nil {p.offset+=n}
 		i += n
 		p.frame += u64(n)
 		p.remaining -= n
@@ -264,7 +271,8 @@ render :: proc(p: ^Graph, dst: []Stereo) {
 
 // A room clock can slew back by two frames per delivery. Replay these
 // from history without resetting envelopes or retriggering the current row.
-render_at :: proc(p: ^Graph, dst: []Stereo, target: u64) {
+render_at :: proc(p: ^Graph, dst: []Stereo, target: u64, stems: []Stereo=nil, stride:=0) {
+    if stems!=nil {assert(stride>=len(dst) && len(stems)>=(p.im.tracks-1)*stride+len(dst))}
     frame := target
     out := dst
     if p.external || frame < p.frame && p.frame-frame > len(p.history) {
@@ -273,6 +281,11 @@ render_at :: proc(p: ^Graph, dst: []Stereo, target: u64) {
     }
     if frame < p.frame {
         used := copy(out,p.history[len(p.history)-int(p.frame-frame):])
+        if stems!=nil {
+            for track in 0..<p.im.tracks {
+                copy(stems[track*stride:][:used],p.previous[track][2-int(p.frame-frame):])
+            }
+        }
         out = out[used:]
         if len(out) == 0 { return }
         frame += u64(used)
@@ -295,7 +308,17 @@ render_at :: proc(p: ^Graph, dst: []Stereo, target: u64) {
         for &x in out { x = {} }
         return
     }
+    start:=len(dst)-len(out)
+    p.stems,p.stride,p.offset=stems,stride,start
     render(p,out)
+    p.stems=nil
+    if stems!=nil {
+        for track in 0..<p.im.tracks {
+            data:=stems[track*stride+start:][:len(out)]
+            if len(data)>=2 {copy(p.previous[track][:],data[len(data)-2:])}
+            else if len(data)==1 {p.previous[track]={p.previous[track][1],data[0]}}
+        }
+    }
     remember(p,out)
 }
 
@@ -310,7 +333,7 @@ remember :: proc(p: ^Graph, data: []Stereo) {
 
 // A patched clock supplies row pulses. Pattern loops, breaks and jumps
 // still decide which row plays. Tick effects follow the incoming phase.
-pulse :: proc(p: ^Graph, step: int, phase: f32) -> Stereo {
+pulse :: proc(p: ^Graph, step: int, phase: f32, stems:[]Stereo=nil,stride:=0) -> Stereo {
     if !p.external {
         stop(p)
         play(p)
@@ -329,7 +352,9 @@ pulse :: proc(p: ^Graph, step: int, phase: f32) -> Stereo {
         begin_tick(p)
     }
     out: [1]Stereo
+    p.stems,p.stride,p.offset=stems,stride,0
     mix(p,out[:])
+    p.stems=nil
     p.frame += 1
     return out[0]
 }

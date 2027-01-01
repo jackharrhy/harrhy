@@ -13,6 +13,7 @@ const invite = new URL(grant);
 const port = Number(invite.port);
 const html = "http://127.0.0.1:" + port;
 const files = new URL("play/", import.meta.url);
+const cache = new Map();
 const srv = createServer((req, res) => {
   const file = req.url.split("?")[0].slice(1) || "index.html";
   if (!/^(apps\/)?[\w-]+\.[\w]+$/.test(file)) {
@@ -20,7 +21,8 @@ const srv = createServer((req, res) => {
     return;
   }
   try {
-    const bytes = readFileSync(new URL(file, files));
+    if (!cache.has(file)) cache.set(file, readFileSync(new URL(file, files)));
+    const bytes = cache.get(file);
     const mime = {
       html: "text/html",
       js: "text/javascript",
@@ -67,6 +69,13 @@ try {
     channel: process.platform === "win32" ? "msedge" : "chrome",
     args: [
       "--enable-unsafe-webgpu",
+      ...(mode === "songs"
+        ? [
+            "--disable-renderer-backgrounding",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-background-timer-throttling",
+          ]
+        : []),
       ...(process.platform === "linux"
         ? [
             "--enable-features=Vulkan",
@@ -96,6 +105,14 @@ try {
     if (r.status() >= 400)
       console.log("http", r.status(), new URL(r.url()).pathname);
   });
+  if (mode === "songs") await songs(page);
+  else await projection(page);
+} finally {
+  await browser?.close();
+  srv.close();
+}
+
+async function projection(page) {
   await page.addInitScript((peerMode) => {
     window.studyMode = peerMode;
     const proof = (window.proof = {
@@ -515,7 +532,246 @@ try {
     await snap("last");
     console.log("end", await summary());
   }
-} finally {
-  await browser?.close();
-  srv.close();
+}
+
+async function songs(page) {
+  await page.addInitScript(() => {
+    window.scene = { hits: [], draws: 0 };
+    const v = window.scene;
+    window.Worker = class extends Worker {
+      constructor(...args) {
+        const url = new URL(args[0], location.href);
+        if (url.protocol !== "blob:") {
+          url.searchParams.set("traceCanvas", "1");
+          args[0] = url;
+        }
+        super(...args);
+        this.addEventListener("message", ({ data }) => {
+          if (data.projected) {
+            const { w, h, dpr, frame } = data.projected;
+            v.sockets = data.projected.sockets;
+            v.draws++;
+            const hits = frame.worldEvents
+              .filter((e) => e.eventId === 0x31544353)
+              .map((e) => {
+                const view = new DataView(new Uint8Array(e.data).buffer);
+                return {
+                  a: e.target,
+                  k: view.getUint32(0, true),
+                  b: view.getUint32(20, true),
+                  id: view.getUint32(24, true),
+                  x:
+                    innerWidth / 2 +
+                    ((view.getFloat32(4, true) + view.getFloat32(12, true)) /
+                      2 -
+                      w / 2) *
+                      dpr,
+                  y:
+                    innerHeight / 2 +
+                    ((view.getFloat32(8, true) + view.getFloat32(16, true)) /
+                      2 -
+                      h / 2) *
+                      dpr,
+                };
+              });
+            if (hits.length) v.hits = hits;
+          }
+          if (data.frame?.displayFocus != null)
+            v.focus = data.frame.displayFocus > 0;
+          if (data.error || data.fault)
+            v.err = String(data.error || data.fault);
+        });
+      }
+    };
+  });
+  const snapshot = async (suffix) =>
+    page.screenshot({ path: name + "-" + suffix + ".png" });
+  const find = async (kind, node, pin) =>
+    await (
+      await page.waitForFunction(
+        ([k, a, b]) =>
+          scene.hits.find(
+            (h) =>
+              h.k === k && (a == null || a === h.a) && (b == null || b === h.b),
+          ),
+        [kind, node, pin],
+        { timeout: 8000 },
+      )
+    ).jsonValue();
+  async function click(k, a, b) {
+    const h = await find(k, a, b);
+    await page.mouse.click(h.x, h.y, { delay: 165 });
+    await page.waitForTimeout(500);
+  }
+  async function measure(tag) {
+    const result = await page.evaluate(async () => {
+      const f0 = scene.draws;
+      const start = performance.now();
+      let last = start;
+      const gaps = [];
+      while (last < start + 2600) {
+        const now = await new Promise(requestAnimationFrame);
+        gaps.push(now - last);
+        last = now;
+      }
+      gaps.shift();
+      gaps.sort((a, b) => a - b);
+      const { slots, wires } = __fbStitchDebug;
+      return {
+        n: gaps.length,
+        p50: gaps[Math.floor(gaps.length * 0.5)],
+        p95: gaps[Math.floor(gaps.length * 0.95)],
+        max: gaps.at(-1),
+        draws: scene.draws - f0,
+        songs: slots
+          .filter((s) => s.appId === "pattern")
+          .map((s) => s.audioCursor),
+        wires: wires.length,
+        err: scene.err,
+      };
+    });
+    console.log(tag, JSON.stringify(result));
+    assert.equal(result.err, undefined);
+    assert.equal(result.songs.length, 2);
+    assert(result.draws > 0);
+    await snapshot(tag);
+  }
+  try {
+    await page.goto(
+      html +
+        "/" +
+        invite.hash +
+        (invite.hostname === "127.0.0.1" ? "" : "@" + invite.hostname),
+    );
+    await page.waitForFunction(() => scene.draws > 0);
+    await page.waitForTimeout(800);
+    await snapshot("room");
+    await page.keyboard.press("e", { delay: 150 });
+    await page.waitForFunction(() => scene.focus);
+    console.log("focused");
+    if (name === "mac") {
+      await page.mouse.move(430, 440);
+      const c = await page.context().newCDPSession(page);
+      async function drop() {
+        for (const type of ["dragEnter", "dragOver", "drop"])
+          await c.send("Input.dispatchDragEvent", {
+            type,
+            x: 430,
+            y: 440,
+            data: {
+              files: [process.cwd() + "/vibrato.xm"],
+              items: [],
+              dragOperationsMask: 1,
+            },
+          });
+        await page.waitForTimeout(1500);
+      }
+      await drop();
+      const monitor = await page.evaluate(() =>
+        scene.sockets.findIndex((s) => s.pin === 4),
+      );
+      assert(monitor >= 0, "No physical monitor input");
+      await click(2);
+      await click(24, 24, monitor);
+      await click(10);
+      const lookupPort = (id) =>
+        page.evaluate(
+          (app) => __fbStitchDebug.slots.find((s) => s.appId === app)?.port,
+          id,
+        );
+      const song = await lookupPort("oscilloscope"),
+        device = await lookupPort("speakers");
+      assert(song != null && device != null);
+      const a = await find(30, song, 3),
+        b = await find(31, device, 4);
+      await page.mouse.move(a.x, a.y);
+      await page.mouse.down();
+      await page.waitForTimeout(150);
+      await page.mouse.move(b.x, b.y, { steps: 20 });
+      await page.waitForTimeout(150);
+      await page.mouse.up();
+      await page.waitForTimeout(1100);
+      await page.mouse.move(400, 800);
+      await drop();
+    }
+    await page.waitForFunction(
+      () =>
+        window.__fbStitchDebug?.slots.filter(
+          (s) => s.appId === "pattern" && s.audioCursor,
+        ).length === 2 &&
+        __fbStitchDebug.wires.filter((w) => w.srcPin === 51).length === 2 &&
+        __fbStitchDebug.wires.some(
+          (w) => __fbStitchDebug.slots[w.dstPort].appId === "speakers",
+        ),
+    );
+    const sampleRoutes = () =>
+      page.evaluate(() =>
+        __fbStitchDebug.wires
+          .filter((w) => w.srcPin === 51)
+          .map((w) => [w.srcPort, w.dstPort].join("/"))
+          .toSorted(),
+      );
+    const both = await sampleRoutes();
+    assert.equal(both.length, 2);
+    const project = await page.evaluate(
+      () =>
+        __fbStitchDebug.wires.find(
+          (w) => __fbStitchDebug.slots[w.dstPort].appId === "speakers",
+        ).srcPort,
+    );
+    const other = both.filter((s) => !s.endsWith("/" + project));
+    assert.equal(other.length, 1);
+    await click(10);
+    await measure("root");
+    await click(35, project);
+    await measure("open");
+    if (name === "mac") {
+      await page.waitForTimeout(13000);
+      const a = await find(30, undefined, 51),
+        b = await find(31, project, 4);
+      await page.mouse.move(a.x * 0.7 + b.x * 0.3, a.y);
+      await page.waitForTimeout(450);
+      await click(32);
+      await measure("unplug");
+      assert.deepEqual(await sampleRoutes(), other);
+      await page.waitForTimeout(4000);
+      await page.mouse.move(a.x, a.y);
+      await page.mouse.down();
+      await page.waitForTimeout(150);
+      await page.mouse.move(b.x, b.y, { steps: 20 });
+      await page.waitForTimeout(150);
+      await page.mouse.up();
+    } else {
+      await page.waitForFunction(
+        (dst) =>
+          !__fbStitchDebug.wires.some(
+            (w) => w.srcPin === 51 && w.dstPort === dst,
+          ),
+        project,
+      );
+      await measure("unplug");
+    }
+    if (name !== "mac") assert.deepEqual(await sampleRoutes(), other);
+    await page.waitForFunction(
+      (dst) =>
+        __fbStitchDebug.wires.some((w) => w.srcPin === 51 && w.dstPort === dst),
+      project,
+    );
+    await measure("restore");
+    assert.deepEqual(await sampleRoutes(), both);
+    console.log("PASS");
+    if (name === "mac") await page.waitForTimeout(3500);
+  } finally {
+    await snapshot("last");
+    console.log(
+      "last",
+      await page.evaluate(() => [
+        scene.draws,
+        scene.focus,
+        scene.err,
+        window.__fbStitchDebug?.wires.length,
+        scene.hits.slice(-3),
+      ]),
+    );
+  }
 }

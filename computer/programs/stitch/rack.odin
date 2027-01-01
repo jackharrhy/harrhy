@@ -51,6 +51,11 @@ start_rack :: proc() {
         }
         if any || have_restored_layout { return }
     }
+    if rack.n==0 {
+        boot_spawned,rack_loaded,dirty=true,true,true
+        cam_x,cam_y,cam_zoom=0,0,1
+        return
+    }
     nodes:=rack.nodes[:rack.n]
     if !assign_ports(nodes,rack.ports) { show_pick("","Rack carts unavailable"); return }
     boot_spawned=true

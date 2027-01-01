@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
 import { expect, test, vi } from "vitest";
 import { boot, loadLibrary } from "../src/machine.ts";
+import { FE_SYS_CJ } from "../src/abi.ts";
 
 test("one host image backs font roles without embedding outlines in applications", async () => {
   const archive = bytes("system.fgs1");
@@ -68,6 +69,25 @@ const options = {
   grantedAuthority: 8,
 };
 const input = { softwareFallback: true };
+
+test("a standalone pane opens resources without a room session", async () => {
+  vi.doMock("../src/session.ts", () => {
+    throw Error("resource access allocated a separate session");
+  });
+  try {
+    let opened = false;
+    const vm = await boot(files, manifest, {
+      ...options,
+      onSyscall(op, request) {
+        if (op === FE_SYS_CJ && request.getUint32(0, true) === 1) opened = true;
+      },
+    });
+    expect(opened).toBe(true);
+    expect(vm.tick(input).idle).toBeFalsy();
+  } finally {
+    vi.doUnmock("../src/session.ts");
+  }
+});
 
 test("boots firmware and commits a complete software frame without WebGPU", async () => {
   const vm = await boot(files, manifest, options);

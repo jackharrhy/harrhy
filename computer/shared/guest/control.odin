@@ -14,6 +14,7 @@ Port :: struct {
     files: [dynamic]Open,
     free: [dynamic]u32,
     resume: r.Handle,
+    pending: Replacement,
 }
 
 @(private)
@@ -42,6 +43,7 @@ resume :: proc(p: ^Port, data: []byte) -> bool {
 }
 
 resumed :: proc(p: ^Port) {
+    finish(p)
     if p.resume.generation == 0 {return}
     ns, _ := namespace(p)
     r.revoke(ns, p.resume)
@@ -81,6 +83,7 @@ keep :: proc(p: ^Port, f: r.File) -> (r.Handle, r.Status) {
 // resource failures so a budget error cannot be mistaken for a conflict.
 dispatch :: proc(p: ^Port, req, out: []byte) -> i32 {
     n, status := call(p, req, out)
+    if status != .Ok {finish(p)}
     return i32(n) if status == .Ok else -32 - i32(status)
 }
 
@@ -88,20 +91,20 @@ dispatch :: proc(p: ^Port, req, out: []byte) -> i32 {
 call :: proc(p: ^Port, req, out: []byte) -> (int, r.Status) {
     if len(req) < 20 || len(req) > 1024 || len(out) == 0 {return 0, .Invalid}
     op, _ := le.get_u32(req, .Little)
+    if op != 10 && p.pending.data != nil {finish(p)}
     slot, _ := le.get_u32(req[4:], .Little)
     gen, _ := le.get_u32(req[8:], .Little)
     arg, _ := le.get_u64(req[12:], .Little)
     body := req[20:]
     // Profile selection is pure. It neither subscribes to a track nor grants one.
     if op == 8 {
-        if arg > 1 || len(body) != 32 || len(out) < 16 {return 0, .Invalid}
-        src, dst: relay.Profile
-        copy((cast(^[16]byte)&src)[:], body[:16])
-        copy((cast(^[16]byte)&dst)[:], body[16:])
-        profile := relay.negotiate(u32(arg), src, dst)
+        pair: [2]relay.Endpoint
+        if slot != 0 || gen != 0 || arg != 0 || len(body) != size_of(pair) ||
+           len(out) < size_of(relay.Profile) {return 0, .Invalid}
+        copy((cast(^[size_of(pair)]byte)&pair)[:], body)
+        profile := relay.negotiate(pair[0], pair[1])
         if profile == {} {return 0, .Unsupported}
-        copy(out, (cast(^[16]byte)&profile)[:])
-        return 16, .Ok
+        return copy(out, (cast(^[size_of(profile)]byte)&profile)[:]), .Ok
     }
     ns, issue := namespace(p)
     if issue != .Ok {return 0, issue}
@@ -134,7 +137,8 @@ call :: proc(p: ^Port, req, out: []byte) -> (int, r.Status) {
         le.put_u32(out[4:], .Little, h.generation)
         return 8, .Ok
     }
-    if op < 2 || op > 6 || op != 4 && len(body) != 0 {return 0, .Invalid}
+    if op < 2 || op > 6 && op != 9 && op != 10 {return 0, .Invalid}
+    if op != 4 && op != 10 && len(body) != 0 {return 0, .Invalid}
     if gen == 0 || slot >= u32(len(p.files)) {return 0, .Stale}
     item := &p.files[slot]
     f := &item.file
@@ -163,6 +167,17 @@ call :: proc(p: ^Port, req, out: []byte) -> (int, r.Status) {
         r.close(f)
         if gen != max(u32) {append(&p.free, slot)}
         return 0, .Ok
+    case 9:
+        if len(out) < 16 || len(out) > MAX_DOCUMENT {return 0, .Exhausted}
+        if arg > u64(max(i32)) {return 0, .Invalid}
+        n, revision, size, status := r.read_version(ns, f^, out[16:], int(arg))
+        if status != .Ok {return 0, status}
+        if n == 0 && arg < size {return 0, .Exhausted}
+        le.put_u64(out, .Little, revision)
+        le.put_u64(out[8:], .Little, size)
+        return n + 16, .Ok
+    case 10:
+        return 0, write_part(p, ns, {slot, gen}, f^, arg, body)
     }
     return 0, .Unsupported
 }

@@ -251,7 +251,7 @@ Recording :: layout.Recording
         strings.write_string(out,p.stitch)
     } else {
         strings.write_string(out,`STITCH_PROJECT :: ""
-stitch_apps := [0]struct {key,flags:u32, layout:string}{}
+stitch_apps := [0]struct {key,flags:u32, layout,name:string}{}
 stitch_nodes := [0]struct {id,app:u32, terminal:string}{}
 stitch_links := [0][4]u32{}
 `)

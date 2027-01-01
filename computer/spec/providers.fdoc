@@ -57,7 +57,7 @@ unbind /mnt/fx
 }
 
 @require[host/routes]{
-Reject an incompatible replacement without disturbing a working link.
+The router rejects an incompatible replacement without disturbing a working link.
 Removing a local alias stops new lookup through it. Closing the source
 invalidates its routes. A new occupant of that slot must acquire its
 own connections.

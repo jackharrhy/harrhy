@@ -1,8 +1,7 @@
-import { guestCall, loadSession } from "./guest.ts";
+import { guestCall, output, provide } from "./guest.ts";
 import { catalogEvents, graphMount } from "./protocol.ts";
 import type {
   BiosExports,
-  SessionExports,
   ValidatorExports,
   GuestExports,
   CommandId,
@@ -147,6 +146,8 @@ import {
  */
 
 const DRAW_OP_SLUG = 1;
+const monitorPin = new TextEncoder().encode("mnt/pin/monitor");
+const editorPin = new TextEncoder().encode("mnt/pin/edit");
 const DRAW_OP_SURFACE = 2;
 
 const STITCH_CTL_SET_THEME = 8;
@@ -1087,8 +1088,8 @@ async function runBiosStage(
   }
 
   const readsTaken = bios.dma_reads();
-  /* Release the BIOS staging memory after handoff. */
   return {
+    bios,
     parsed,
     vfsMap,
     romMap,
@@ -1447,6 +1448,7 @@ export async function boot(
     check.set_catalog_count(catalogCount);
   }
   const {
+    bios,
     parsed,
     vfsMap: initialMount,
     romMap,
@@ -1533,6 +1535,12 @@ export async function boot(
     return new TextEncoder().encode(changed.join("\n"));
   }
   let vfsMap = initialMount;
+  if (
+    opts.projected &&
+    globalThis.location?.href &&
+    new URL(globalThis.location.href).searchParams.has("traceCanvas")
+  )
+    vfsMap.set("mnt/canvas.trace", Uint8Array.of(1));
   if (opts.workstation) {
     vfsMap.set("mnt/desktop", Uint8Array.of(1));
     const inputs =
@@ -1759,9 +1767,10 @@ export async function boot(
     return guestMem;
   }
 
-  const sessions =
-    provAuthority & FE_CAP_FILES ? await loadSession() : undefined;
-  let resources: SessionExports | undefined;
+  // The BIOS uses static staging buffers. After handoff its private heap
+  // serves this pane's grants, separate from validator and cart memory.
+  const service = provAuthority & FE_CAP_FILES ? bios : undefined;
+  let resources: BiosExports | undefined;
   function fe_sys(
     token: number,
     op: number,
@@ -1809,11 +1818,12 @@ export async function boot(
     }
 
     const reqDv = new DataView(mem.buffer, reqStart, len);
+    opts.onSyscall?.(op, reqDv, cap);
     const rspDv = new DataView(mem.buffer, rspStart, cap);
     if (op === FE_SYS_CJ) {
-      if (!sessions) return FE_ERR_UNSUPPORTED;
+      if (!service) return FE_ERR_UNSUPPORTED;
       if (!resources) {
-        resources = sessions.sessionCore();
+        resources = service;
         if (resume && vfsMap.has("mnt/resume/state.fgs1")) {
           const p = resources.guest_buffer(resume.slab.length);
           req(p !== 0, "checkpoint buffer");
@@ -2523,6 +2533,35 @@ export async function boot(
             !(stageBParent && (mKey === "sys/audio" || graphMount(mKey))))
         )
           continue;
+        if (mKey === "mnt/pin/monitor" || mKey === "mnt/pin/edit") {
+          req(
+            service && (!ev.bytes || ev.bytes.length <= provMaxFileBytes),
+            "Invalid pin grant",
+          );
+          resources ??= service;
+          if (mKey === "mnt/pin/edit") {
+            req(
+              provide(resources, editorPin, 0),
+              "Cannot retire editor output",
+            );
+            if (ev.bytes)
+              req(
+                provide(resources, editorPin, 2),
+                "Cannot grant editor output",
+              );
+          } else {
+            req(
+              provide(
+                resources,
+                monitorPin,
+                ev.bytes ? 1 : 0,
+                ev.bytes ?? undefined,
+              ),
+              "Cannot publish monitor",
+            );
+          }
+          continue;
+        }
         if (ev.bytes instanceof Uint8Array) {
           req(
             ev.bytes.byteLength <= provMaxFileBytes,
@@ -2609,6 +2648,7 @@ export async function boot(
       txLen = w.fe_wasm_tick(tickId);
     } finally {
       sysActive = false;
+      resources?.guest_finish(0);
     }
 
     return prepareCommands(input, txLen);
@@ -3446,6 +3486,7 @@ export async function boot(
   }
 
   return {
+    editorOutput: () => (resources ? output(resources, editorPin) : undefined),
     meshSources: () =>
       gpuPrograms.map(({ label }) => {
         const path = label.slice(label.indexOf("/") + 1);

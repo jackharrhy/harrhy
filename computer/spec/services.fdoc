@@ -1,6 +1,6 @@
 @section[Files and devices]{
 @require[filesystem]{
-An open must enforce its own rights. Closing it must leave other opens
+The host enforces rights per open. Closing it must leave other opens
 usable. Reusing the slot must never revive the old handle. Reading at
 the end returns zero. Reading past the end must fail.
 }
@@ -37,7 +37,8 @@ the interface for publishing new providers remain unspecified.
 
 @section[Graphics commands]{
 @require[graphics]{
-Accept a complete surface creation and pixel upload. Reject a truncated
+The command validator accepts a complete surface creation and pixel upload.
+It rejects a truncated
 upload and a payload length that would wrap the command boundary.
 }
 
@@ -70,9 +71,16 @@ the host must release held controls at the old destination before accepting
 new events there. A reconnect requires a valid grant.
 
 @require[remote-execution]{
-A replacement executor must be able to continue from the last accepted
-checkpoint using a fresh grant. The previous executor must lose permission
-to commit further changes.
+Local writer handoff. Given a committed counter, the next writer must
+read the accepted value through its own open and advance it once. A
+write through the revoked open must fail with Stale and preserve the
+new value. This cart exercises the checkpoint rule in one host.
+}
+
+@require[room/execution]{
+When a delegated processor disconnects, the Workshop must resume from
+the accepted checkpoint under a new grant. The old grant must cease to
+authorize output. Room state survives the change of executor.
 }
 
 Running a program remotely and sharing its display are independent
@@ -90,9 +98,9 @@ executor recovery protocol and work limits remain to be specified.
 
 @section[Audio processing]{
 @require[dsp]{
-For a one-frame delay, an impulse at the end of a block must appear
-at the start of the next block. A submission containing a nonfinite
-sample must fail validation.
+The delay processor must carry an impulse from the last frame of one block
+to the first frame of the next when the delay is one frame. The validator
+must reject a submission containing a nonfinite sample.
 }
 
 A processor consumes and produces samples at a shared clock. The current
@@ -122,6 +130,9 @@ host choices.
 
 @section[Media streams]{
 @require[media]{
+The media service matches an output offer to an input request of the same kind. Check both
+declarations before interpreting the format words. Refuse other pairs
+with Unsupported and preserve the previous result in the caller's buffer.
 Select Opus when both audio endpoints offer it. Fall back to PCM when
 it is their only common format. Reject disjoint offers. A fixed-size
 encoded picture that exceeds the receiver's limits must be rejected.
@@ -132,6 +143,54 @@ the receiver and sender must agree on a format, rate and dimensions or
 channel count. A host must reject an incompatible pair. A grant to receive
 one track must not permit publishing another or controlling the source.
 
+@def[abi/stream-direction]{
+Each endpoint declares its own direction.
+@enum[CJ_Stream_Direction u32]{
+  Offer = 1
+  Request = 2
+}
+}
+
+@def[abi/stream-kind]{
+These are wire tags for a stream. Resource handles use @ref[abi/kind]{CJ_Kind}.
+@enum[CJ_Stream_Kind u32]{
+  Image = 0
+  Audio = 1
+}
+}
+
+@def[abi/stream-profile]{
+For images, width and height count pixels and rate counts frames per second.
+For audio, the same fields hold sample rate, channels and packets per second.
+Formats is a mask of permitted encodings. The selected profile names one.
+@struct[CJ_Stream_Profile align=4 size=16]{
+  width:   u32 @ 0
+  height:  u32 @ 4
+  rate:    u32 @ 8
+  formats: u32 @ 12
+}
+}
+
+@def[abi/endpoint]{
+The direction and kind belong to the endpoint. The same profile words
+can describe stereo audio or a wide strip of pixels.
+@struct[CJ_Endpoint align=4 size=24]{
+  direction: CJ_Stream_Direction @ 0
+  kind:      CJ_Stream_Kind @ 4
+  profile:   CJ_Stream_Profile @ 8
+}
+}
+
+@code{
+Mask   Image                           Audio
+   1   RGBA pixels                     Signed 16-bit PCM
+   2   VP8
+   4   Visualizer, one pass
+   8   Visualizer, two passes
+  16   Fixed dimensions with VP8
+  32                                   Opus
+}
+
 The current relay offers stereo PCM and Opus at 48,000 frames per second.
 One 20 ms audio packet covers 960 frames. That packet spans several audio
 processing requests. The receiver must schedule decoded samples on the
@@ -140,7 +199,11 @@ playback clock independently of packet arrival.
 For video, a receiver can offer a maximum image size. If the sender offers
 only an already encoded VP8 stream, the receiver must accept its original
 dimensions or decline it. A relay cannot resize compressed frames by
-changing their headers.
+changing their headers. Only an offer can carry the fixed flag, paired
+with VP8 alone. Every image endpoint must support pixels or VP8. Reject
+unknown formats. When both parties agree to a visualizer plan, prefer
+two passes over one if the record fits. Otherwise prefer VP8 at even
+dimensions when available, then pixels.
 
 Revoking a subscription must stop new delivery. The receiver must discard
 late packets for that subscription after reconnecting. Packet layouts,

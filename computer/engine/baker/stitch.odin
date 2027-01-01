@@ -21,7 +21,7 @@ stitch_contract :: proc(root:string, p:^cartridge.Project, ids:[]string, data:[]
     if dir=="" {dir=fmt.aprintf("%s/hosts/web/apps",root)}
     catalog:map[string]assets.Description
     out:strings.Builder
-    fmt.sbprintf(&out,"STITCH_PROJECT :: %q\nstitch_apps := [?]struct {{key,flags:u32, layout:string}}{{\n",name)
+    fmt.sbprintf(&out,"STITCH_PROJECT :: %q\nstitch_apps := [?]struct {{key,flags:u32, layout,name:string}}{{\n",name)
     for id in ids {
         raw,fault:=os.read_entire_file(fmt.aprintf("%s/%s.wasm",dir,id),context.allocator)
         if fault!=nil {return fmt.aprintf("missing Stitch app %s",id)}
@@ -29,7 +29,7 @@ stitch_contract :: proc(root:string, p:^cartridge.Project, ids:[]string, data:[]
         if why!="" || app.info.id!=id {return fmt.aprintf("invalid Stitch app %s",id)}
         catalog[id]=app
         append(&layouts,scene.Schema{id,app.inputs})
-        fmt.sbprintf(&out,"    {{%d,%d,%q}},\n",pins.identity(id),app.info.flags,app.inputs)
+        fmt.sbprintf(&out,"    {{%d,%d,%q,%q}},\n",pins.identity(id),app.info.flags,app.inputs,id)
         delete(raw)
     }
     strings.write_string(&out,"}\nstitch_nodes := [?]struct {id,app:u32, terminal:string}{\n")

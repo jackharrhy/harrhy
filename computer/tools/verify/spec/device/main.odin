@@ -20,7 +20,12 @@ main :: proc() {
 	audio.stage(&s.mixer, pcm[:], 2, true)
 	audio.publish(&s.mixer)
 	assert(platform.update(&s.playback, &s.mixer, &s.probe) && s.playback.output != nil, "No playback device")
-	time.sleep(180 * time.Millisecond)
+	// Wait for delivery, including a cold device start. The probe mutes the
+	// callback after it checks the samples, before returning to the driver.
+	start := time.tick_now()
+	for !platform.audible(&s.playback) && time.tick_since(start) < 2*time.Second {
+		time.sleep(10*time.Millisecond)
+	}
 	when ODIN_OS == .Darwin {
 		data: [^]u8
 		n := instruments.device_report(s, max(u32), 0, &data)
@@ -42,8 +47,9 @@ main :: proc() {
 		assert(active != 0 && found)
 		fmt.println("Core Audio active output listed, rate", rate, "period", period)
 	}
-	assert(platform.audible(&s.playback), "Test impulse never reached the output callback")
+	delivered := platform.audible(&s.playback)
 	platform.stop(&s.playback)
-	assert(s.probe.calls > 0 && s.probe.frames > 0 && !s.probe.audition)
 	fmt.println("Silent output callbacks", s.probe.calls, "frames", s.probe.frames)
+	assert(s.probe.calls > 0 && s.probe.frames > 0 && !s.probe.audition, "No muted device callbacks")
+	assert(delivered, "Test impulse never reached the output callback")
 }

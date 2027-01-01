@@ -220,6 +220,11 @@ mix_runs :: proc(v: ^Voice, dst: []Stereo, gain: f32, muted: bool, trace: ^[SCOP
 @(private)
 mix :: proc(p: ^Graph, dst: []Stereo) {
 	muted := p.muted
+    if p.stems!=nil {
+        for lane in 0..<p.im.tracks {
+            for &x in p.stems[lane*p.stride+p.offset:][:len(dst)] {x={}}
+        }
+    }
 	if p.live != nil { muted |= intrinsics.atomic_load(&p.live.muted) }
 	first := 0
 	scopes: ^Scopes
@@ -236,7 +241,13 @@ mix :: proc(p: ^Graph, dst: []Stereo) {
 			active |= bit
 			trace: ^[SCOPE_FRAMES]f32
 			if scopes != nil { trace = &scopes.pages[scopes.writer][v.track] }
-			mix_span(&v, dst, p.levels[v.track], muted&bit != 0, trace, first)
+			if p.stems==nil {
+                mix_span(&v, dst, p.levels[v.track], muted&bit != 0, trace, first)
+            } else {
+                lane:=p.stems[v.track*p.stride+p.offset:][:len(dst)]
+                mix_span(&v,lane,p.levels[v.track],muted&bit!=0,trace,first)
+                for &frame,i in dst {frame+=lane[i]}
+            }
 		}
 		master := p.im.master
 		for &frame in dst { frame *= master }
@@ -262,7 +273,11 @@ mix :: proc(p: ^Graph, dst: []Stereo) {
 			y := sample(&v,p.im.xm)
 			// Multiple Renoise columns and stereo layers share a track tap.
 			if scopes != nil { scopes.pages[scopes.writer][v.track][first+i] += (y.x+y.y)*0.5 }
-			if muted&(1<<uint(v.track)) == 0 { p.buses[v.bus] += y*p.levels[v.track] }
+			if muted&(1<<uint(v.track)) == 0 {
+                dry:=y*p.levels[v.track]
+                p.buses[v.bus]+=dry
+                if p.stems!=nil {p.stems[v.track*p.stride+p.offset+i]+=dry}
+            }
 		}
 		frame = process_buses(p)
 	}

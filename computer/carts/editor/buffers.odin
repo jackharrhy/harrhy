@@ -81,7 +81,7 @@ new_document :: proc(name:string,size:int)->(result:^Document,err:fe.Error) {
 follow :: proc(h:fe.Host)->fe.Error {
     length,err:=fe.file_size(h,"mnt/pin/name")
     if err!=.None || length==0 {
-        if linked!="" {linked="";dirty=true}
+        if linked!="" {linked="";attempted,published=0,0;dirty=true}
         return .None
     }
     if length>u32(max(i32)) {return .Invalid}
@@ -97,6 +97,7 @@ follow :: proc(h:fe.Host)->fe.Error {
         dest.count=len(bytes)
     }
     linked=dest.name
+    attempted,published=0,0
     select_document(dest)
     return .None
 }

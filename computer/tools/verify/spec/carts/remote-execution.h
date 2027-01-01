@@ -1,7 +1,11 @@
-static const int actors[] = { Owner, Ada, Jo, Ada };
+static const int actors[] = { Owner, Ada, Jo, Ada, Jo };
 static int step(State *s, unsigned i, fe_cmd_ring_t *ring) {
     /* A counter checkpoint contains no handles. A replacement must reopen it. */
     uint8_t state[4];
+    if (i == 4) {
+        CHECK(cj_read(s->handle, 0, state, 4) == 4 && fb_rd_u32(state) == 3);
+        return 0;
+    }
     if (i == 3) {
         CHECK(cj_write(s->handle, 0, DATA("late")) == -4);
         return 0;

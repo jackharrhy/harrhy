@@ -1,0 +1,86 @@
+@section[The Workshop computer]{
+A Workshop is one use of Stitch. Other rooms
+may deliberately ship an authored project.
+
+@require[workshop/start]{
+A new Workshop session starts at an empty root. Run and device discovery
+are available. A connected device can be listed without adding a window,
+acquiring the device or drawing a cable. Starting the room creates no
+song, processor rack, demonstration patch or default audio route.
+
+The map identifies the workstation and its physical connections. A
+catalog describes the programs the room permits. Neither a catalog entry
+nor an attached cable launches a program. A named example such as
+Ensemble can be opened explicitly.
+}
+
+@require[workshop/device]{
+A camera, projector or speaker can be represented by a node. Place the
+node in project coordinates. Panning and zooming must move its card,
+ports and cable ends together with the rest of the canvas. Moving the
+card never moves the device in the room. Two viewers can pan and zoom
+independently while looking at the same devices.
+
+A physical disconnect stops the signal and marks the binding unavailable.
+Keep the authored node and its placement. A different device using the
+same jack must satisfy the current binding and permission checks before
+it can supply a signal. Removing a monitor only removes its view.
+}
+
+@require[workshop/drop]{
+Dropping a supported composition on the root creates one child at the
+drop position. Its audio output is available to wire. It has no speaker
+connection until an authorized edit assigns one. The first and subsequent
+drops follow the same rule.
+
+Dropping identical content twice creates independent editable projects.
+Changing one must not change the other. Linking to a shared score requires
+an explicit action. Concurrent drops either create distinct children or
+report a rejected drop with no partial project. A drop cannot replace a
+running song merely because it arrived second.
+}
+
+@pic[The parent sees two projects and their public outputs.]{
+Song A -> Crossfader : audio A
+Song B -> Crossfader : audio B
+Crossfader -> Speakers : mix
+}
+
+@require[workshop/reset]{
+Closing a view leaves the shared project running. Clearing the workspace
+is a separate authorized operation on the root. A successful clear removes
+its authored children and routes together, stops their owned work and
+invalidates old attachments. It leaves physical connections, the program
+catalog and independently saved files intact. A failed clear leaves the
+existing workspace unchanged. A late viewer sees the committed result.
+}
+}
+
+
+@section[Current Workshop evidence]{
+The room check starts at an empty workstation. One viewer places the
+Monitor from Run and connects the first child. Each drop creates an
+independent transport. An unconnected song advances in silence.
+
+@require[room/performances]{
+Load the same sampled score twice on the Workshop wall. Only A feeds the speakers.
+Attach Pattern to A. Disconnect A's Samples cable on the wall.
+The output must fall silent once queued samples drain. Both playback
+positions keep advancing. B retains its own cable. Pattern must report
+the disconnection on A. A late viewer must see the same routes and
+catch up to the room position. Reconnecting the cable must restore
+sound for both wall viewers without retargeting Pattern.
+}
+
+A second viewer finds A by the occurrence shown in Pattern. That viewer
+inserts Delay on the first track. A parameter edit must reach the same
+occurrence on both viewers and a later attachment. Revoking Pattern's
+access leaves both songs running. Clearing the root detaches the new
+view. A fresh connection must see the empty workspace and its devices.
+
+The device check uses a native player to pull the camera cord while a
+browser watches its moved card. The image disappears. Reconnecting a
+compatible camera restores the signal at the same location.
+
+The check uses software output. It does not measure physical playback.
+}

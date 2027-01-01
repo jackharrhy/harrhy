@@ -8,7 +8,7 @@ Media_Link :: struct {
     stream:u64,
     ready:bool,
     bytes:[dynamic]byte,
-    offers:[2]m.Profile,
+    offers:[2]m.Endpoint,
     requests:[2]m.Header,
     tracks:[2]Subscription,
 }
@@ -23,9 +23,15 @@ Subscription :: struct {
     identified,local:bool,
 }
 
+media_member :: proc(r:^Room,c:^Connection) -> bool {
+    return c!=nil && c.subscribed && r.authority.hosted.id=="" && !c.peer.hosted &&
+           c.peer.player!=0 && c.peer.generation!=0 &&
+           r.authority.world.members[c.peer.player].generation==c.peer.generation
+}
+
 media_send :: proc(r:^Room,id:u64,data:[]byte) -> bool {
     c:=r.clients[id]
-    return c!=nil && c.media.ready && q.send(r.endpoint,{kind=.Stream,peer=id,stream=c.media.stream,data=data})
+    return media_member(r,c) && c.media.ready && q.send(r.endpoint,{kind=.Stream,peer=id,stream=c.media.stream,data=data})
 }
 
 signal_media :: proc(r:^Room,id:u64,header:m.Header) {
@@ -35,21 +41,33 @@ signal_media :: proc(r:^Room,id:u64,header:m.Header) {
 
 // The input owns its subscription. Two viewers of one output can request
 // different profiles without resizing each other's desktops.
-reconcile :: proc(r:^Room,id:u64,k:int) {
+reconcile :: proc(r:^Room,id:u64,k:int,replacement:^m.Header=nil) {
     c:=r.clients[id]
     sub:=&c.media.tracks[k]
     req:=c.media.requests[k]
+    if replacement!=nil {req=replacement^}
     owner:u64
     profile,source:m.Profile
-    if c.media.ready && req.peer!=0 {
+    if c.media.ready && req.peer!=0 && req.profile!={} {
         for peer,src in r.clients {
-            if (peer==id && !m.movie_source(k,src.media.offers[k])) || !src.media.ready || src.peer.player!=u32(req.peer) {continue}
-            profile=m.negotiate(u32(k),src.media.offers[k],req.profile)
-            if profile!={} {owner=peer;source=src.media.offers[k]}
+            if src.peer.player!=u32(req.peer) || !src.media.ready || !media_member(r,src) {continue}
+            offer:=src.media.offers[k]
+            if peer==id && !m.movie_source(k,offer.profile) {continue}
+            profile=m.negotiate(offer,m.endpoint(req))
+            if profile!={} {owner=peer;source=offer.profile}
             break
         }
+        // An unsuccessful request cannot disturb a live grant. A publisher
+        // withdrawing its offer must still retire every dependent grant.
+        if replacement!=nil && owner==0 && sub.grant!=0 {return}
     }
-    if sub.owner==owner && sub.profile==profile && sub.source==source {return}
+    same:=sub.owner==owner && sub.profile==profile && sub.source==source
+    if !same && owner!=0 && r.next_track==max(u32) {
+        if replacement!=nil {return}
+        owner=0
+    }
+    c.media.requests[k]=req
+    if same {return}
     if sub.grant!=0 {
         if old:=r.clients[sub.owner];old!=nil && old.media.ready {
             signal_media(r,sub.owner,{op=m.START,kind=u32le(k),peer=u32le(c.peer.player),grant=u32le(sub.grant)})
@@ -59,7 +77,6 @@ reconcile :: proc(r:^Room,id:u64,k:int) {
     }
     if owner==0 {return}
     r.next_track+=1
-    if r.next_track==0 {r.next_track+=1}
     sub^={owner=owner,grant=r.next_track,profile=profile,source=source}
     signal_media(r,id,{m.MOUNT,u32le(k),req.peer,u32le(sub.grant),profile})
     signal_media(r,owner,{m.START,u32le(k),u32le(c.peer.player),u32le(sub.grant),profile})
@@ -69,12 +86,12 @@ reconcile :: proc(r:^Room,id:u64,k:int) {
 advertise :: proc(r:^Room,c:^Connection,k:int) {
     for id,dst in r.clients {
         if !dst.media.ready {continue}
-        if dst==c && c.media.offers[k]!={} && !m.movie_source(k,c.media.offers[k]) {
+        if dst==c && c.media.offers[k]!={} && !m.movie_source(k,c.media.offers[k].profile) {
             signal_media(r,id,{op=m.OFFER,kind=u32le(k),peer=u32le(c.peer.player)})
             reconcile(r,id,k)
             continue
         }
-        signal_media(r,id,{m.OFFER,u32le(k),u32le(c.peer.player),0,c.media.offers[k]})
+        signal_media(r,id,{m.OFFER,u32le(k),u32le(c.peer.player),0,c.media.offers[k].profile})
         if u32(dst.media.requests[k].peer)==c.peer.player {
             if c.media.offers[k]=={} {dst.media.requests[k]={}}
             reconcile(r,id,k)
@@ -94,8 +111,7 @@ release_media :: proc(r:^Room,id:u64,c:^Connection) {
 }
 
 receive_media :: proc(r:^Room,c:^Connection,e:q.Event)->bool {
-    if !c.subscribed || r.authority.hosted.id!="" || c.peer.hosted || c.peer.player==0 ||
-        r.authority.world.members[c.peer.player].generation!=c.peer.generation {return false}
+    if !media_member(r,c) {return false}
     link:=&c.media
     if link.stream==0 {link.stream=e.stream}
     if link.stream!=e.stream {return false}
@@ -113,9 +129,9 @@ receive_media :: proc(r:^Room,c:^Connection,e:q.Event)->bool {
         link.ready=true
         signal_media(r,e.peer,{op=m.HELLO,peer=u32le(c.peer.player)})
         for _,src in r.clients {
-            if src==c || !src.media.ready {continue}
-            for p,k in src.media.offers {
-                if p!={} {signal_media(r,e.peer,{m.OFFER,u32le(k),u32le(src.peer.player),0,p})}
+            if src==c || !src.media.ready || !media_member(r,src) {continue}
+            for p in src.media.offers {
+                if p!={} {signal_media(r,e.peer,{m.OFFER,p.kind,u32le(src.peer.player),0,p.profile})}
             }
         }
     }
@@ -126,12 +142,14 @@ receive_media :: proc(r:^Room,c:^Connection,e:q.Event)->bool {
         n:=0
         switch h.op {
         case m.OFFER:
-            if !m.valid(u32(k),h.profile) {return false}
-            if link.offers[k]!=h.profile {link.offers[k]=h.profile;advertise(r,c,k)}
+            if h.peer!=0 || h.grant!=0 {return false}
+            if m.valid(u32(k),h.profile) && link.offers[k].profile!=h.profile {
+                link.offers[k]=m.endpoint(h) if h.profile!={} else m.Endpoint{}
+                advertise(r,c,k)
+            }
         case m.REQUEST:
-            if !m.valid(u32(k),h.profile) {return false}
-            link.requests[k]=h
-            reconcile(r,e.peer,k)
+            if h.grant!=0 {return false}
+            if m.valid(u32(k),h.profile) {reconcile(r,e.peer,k,&h)}
         case m.IDENTIFY,m.CLOCK:
             if h.op==m.IDENTIFY {n=size_of(m.Digest)}
             if len(data)<m.SIZE+n {return true}

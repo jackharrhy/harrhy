@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
+import { documents } from "./documents.ts";
 import { checkPicture } from "../../../hosts/web/test/guest.ts";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { guestCall } from "../../../hosts/web/src/guest.ts";
+import { guestCall, type ResourcePort } from "../../../hosts/web/src/guest.ts";
 import type {
-  SessionExports,
   ValidatorExports,
   GuestExports,
 } from "../../../hosts/web/src/abi.ts";
@@ -72,6 +72,7 @@ type Inputs = {
 async function webTrace(
   { id, host, guest, validator, delay }: Inputs,
   invoke: typeof guestCall,
+  provider?: ReturnType<typeof documents>,
 ) {
   const [session, program, validate] = await Promise.all(
     [host, guest, validator].map((bytes) =>
@@ -79,10 +80,11 @@ async function webTrace(
     ),
   );
   const core = new WebAssembly.Instance(session)
-    .exports as unknown as SessionExports & {
+    .exports as unknown as ResourcePort & {
     project_advance(tick: number): void;
   };
   function mount(owner: number, target: number, rights: number) {
+    if (provider) return provider.mount(owner, target, rights);
     const path = new TextEncoder().encode("/project/notes");
     const p = core.guest_buffer(path.length);
     new Uint8Array(core.memory.buffer, p, path.length).set(path);
@@ -129,12 +131,11 @@ async function webTrace(
                 ],
             );
           const mem = cart.memory.buffer;
-          return invoke(
-            core,
-            index + 1,
-            new Uint8Array(mem, src, n),
-            new Uint8Array(mem, dst, cap),
-          );
+          const req = new Uint8Array(mem, src, n),
+            reply = new Uint8Array(mem, dst, cap);
+          return provider
+            ? provider.call(index + 1, req, reply)
+            : invoke(core, index + 1, req, reply);
         },
       },
     }).exports as unknown as Probe;
@@ -227,6 +228,8 @@ async function webTrace(
     rx.setUint32(16, 1, true);
     rx.setUint32(28, i, true);
     const n = cart.fe_wasm_tick(i);
+    if (provider) provider.finish(actor);
+    else core.guest_finish(actor);
     if (n < 0 || n > cart.fe_wasm_cmd_buf_cap())
       throw Error(id + " step " + i + " guest result " + n);
     const tx = new Uint8Array(
@@ -290,6 +293,9 @@ const cases = readdirSync(dir + "/carts")
   .filter((f) => f.endsWith(".h"))
   .toSorted();
 assert(cases.length);
+const evidence = [];
+const report = out + "/evidence.json";
+writeFileSync(report, "[]\n");
 for (const file of cases) {
   const id = file.slice(0, -2);
   const guest = [
@@ -354,6 +360,24 @@ for (const file of cases) {
     JSON.stringify(imports),
   );
   const web = await webTrace(inputs, guestCall);
+  const hosts = ["linked", "wasmedge", "node"];
+  if (
+    [
+      "filesystem",
+      "concurrent-edits",
+      "document-pages",
+      "document-observers",
+      "revocation",
+      "remote-execution",
+    ].includes(id)
+  ) {
+    assert.deepEqual(
+      await webTrace(inputs, guestCall, documents()),
+      native,
+      id,
+    );
+    hosts.push("independent-documents");
+  }
   if (process.env.COMPUTER_CHROME) {
     const { chromium } = await import("playwright-core");
     const browser = await chromium.launch({
@@ -384,6 +408,7 @@ for (const file of cases) {
         inputs,
       );
       assert.deepEqual(chrome, web);
+      hosts.push("chrome");
       if (id === "graphics" || id === "media")
         console.log(
           await page.evaluate(checkPicture, {
@@ -434,4 +459,12 @@ for (const file of cases) {
     console.log(id, target, trace.length, "steps passed");
   }
   assert.deepEqual(web, native, id);
+  evidence.push({
+    id,
+    hosts,
+    steps: native.length,
+    calls: native.reduce((n, row) => n + Number(row.split("\t")[2]), 0),
+    imports: imports.map((x) => x.name),
+  });
 }
+writeFileSync(report, JSON.stringify(evidence, null, 2) + "\n");

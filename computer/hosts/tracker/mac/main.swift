@@ -33,7 +33,7 @@ final class App: NSObject, NSApplicationDelegate {
     let panel = NSOpenPanel()
     panel.title = "Join Workshop with invitation"
     guard panel.runModal() == .OK, let url = panel.url else { return }
-    do { try Workshop(invite: url, proof: nil).start(ScoreFile()) } catch {
+    do { try Workshop(invite: url, proof: nil).start() } catch {
       NSApp.presentError(error)
     }
   }
@@ -42,10 +42,15 @@ final class App: NSObject, NSApplicationDelegate {
     let capture = ProcessInfo.processInfo.environment["PATTERN_TEST_CAPTURE"]
     if let i = args.firstIndex(of: "--attach"), args.count > i + 1 {
       do {
+        var selector: String?
+        if let j = args.firstIndex(of: "--instance") {
+          guard args.count > j + 1 else { throw CocoaError(.fileReadCorruptFile) }
+          selector = args[j + 1]
+        }
         let session = try Workshop(
           invite: URL(fileURLWithPath: args[i + 1]),
-          proof: capture)
-        session.start(ScoreFile())
+          proof: capture, selector: selector)
+        session.start()
       } catch {
         print(error)
         exit(1)

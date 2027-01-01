@@ -64,9 +64,9 @@ on that stream. A fresh input sets the tick and digest to zero.
 World operations define the meaning of the four action words.
 
 @require[network/journal]{
-Replace the previous connection on a successful rejoin. Reject its
+On a successful rejoin the authority replaces the previous connection. It rejects its
 next input with Replaced. An exact retry on the new connection returns
-the old receipt without executing the action again. Reject a different
+the old receipt without executing the action again. The authority rejects a different
 action at that sequence with Conflict and a skipped sequence with Gap.
 }
 

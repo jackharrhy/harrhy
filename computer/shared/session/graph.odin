@@ -2,6 +2,8 @@ package stitch_session
 
 import le "core:encoding/endian"
 import "core:fmt"
+import "core:reflect"
+import "core:strconv"
 import "core:strings"
 import res "../resource"
 import "../../sdk/odin/pins"
@@ -19,7 +21,7 @@ Graph :: struct {
     transfer: [dynamic]byte,
     import_number: u64,
     revision: u64,
-    wire_file, index: [dynamic]byte,
+    wire_file, index, status: [dynamic]byte,
     reply: [dynamic]byte,
     backends: [dynamic]res.Backend,
     incoming: map[[2]u32]int,
@@ -35,6 +37,7 @@ destroy_graph :: proc(g:^Graph) {
     delete(g.links)
     delete(g.wire_file)
     delete(g.index)
+    delete(g.status)
     delete(g.reply)
     delete(g.backends)
     delete(g.incoming)
@@ -65,8 +68,10 @@ endpoint :: proc(g:^Graph, s:Slot, port, pin, source:u32, label:string, input:bo
     res.publish(&g.ns,0,path,{.Connect,.Observe,.Delegate},info)
 }
 
-sync_endpoints :: proc(g:^Graph, slots:[]Slot) {
+sync_endpoints :: proc(g:^Graph, slots:[]Slot) -> bool {
     if len(slots)>len(g.epochs) {
+        if reserve(&g.epochs,len(slots))!=nil || reserve(&g.routes,len(slots))!=nil ||
+           reserve(&g.status_files,len(slots))!=nil {return false}
         resize(&g.epochs,len(slots))
         resize(&g.routes,len(slots))
         resize(&g.status_files,len(slots))
@@ -76,7 +81,7 @@ sync_endpoints :: proc(g:^Graph, slots:[]Slot) {
         s:=slots[i] if i<len(slots) else Slot{}
         epoch:=s.epoch if valid(s) && !s.secret else u32(0)
         if epoch!=0 && prior==epoch {
-            refresh_status(g,i,s)
+            if !refresh_status(g,i,s) {return false}
             continue
         }
         if prior==epoch {continue}
@@ -94,7 +99,7 @@ sync_endpoints :: proc(g:^Graph, slots:[]Slot) {
         routes:=fmt.aprintf("proc/%d/routes",port)
         defer delete(routes)
         g.routes[i].file,_=res.publish(&g.ns,0,routes,{.Read,.Observe,.Delegate},{kind=.Bytes,owner=res.Scope(epoch),epoch=epoch,port=port})
-        refresh_status(g,i,s)
+        if !refresh_status(g,i,s) {return false}
         for n in u32(0)..<pins.count(s.inputs) {
             source,label:=pins.port(s.inputs,n)
             endpoint(g,s,port,pins.PROBE if source==pins.TAP else pins.input(s.inputs,n),source,label,true)
@@ -114,15 +119,18 @@ sync_endpoints :: proc(g:^Graph, slots:[]Slot) {
         }
         endpoint(g,s,port,pins.TAP,pins.TAP,"events",false)
     }
+    return true
 }
 
 @(private)
-refresh_status :: proc(g:^Graph,i:int,s:Slot) {
+refresh_status :: proc(g:^Graph,i:int,s:Slot) -> bool {
     owner:="quic" if s.flags&REMOTE_MASK!=0 else "local"
     state:="paused" if s.paused || s.state==PAUSED else "live" if s.state==LIVE else "starting"
-    status:=fmt.aprintf("%s  %s  %s  epoch %d",s.name,state,owner,s.epoch)
-    defer delete(status)
-    res.update(&g.ns,g.status_files[i],transmute([]byte)status)
+    clear(&g.status)
+    digits:[10]byte
+    epoch:=strconv.write_uint(digits[:],u64(s.epoch),10)
+    if _,err:=append_string(&g.status,s.name,"  ",state,"  ",owner,"  epoch ",epoch);err!=nil {return false}
+    return res.update(&g.ns,g.status_files[i],g.status[:])==.Ok
 }
 
 REMOTE_MASK :: (7<<8) | (1<<17)
@@ -195,8 +203,14 @@ renew :: proc(g:^Graph,port,prior,next:u32) {
 // identities of its neighbours or acquiring either endpoint.
 Route_Count :: struct { file:res.Handle, inputs,outputs:int }
 
-publish_graph :: proc(g:^Graph, slots:[]Slot) {
-    sync_endpoints(g,slots)
+// Both host projections borrow graph storage until the next publication.
+// On failure neither file is usable, even if only the index ran out of space.
+publish_graph :: proc(g:^Graph, slots:[]Slot) -> (ok:bool) {
+    defer if !ok {
+        clear(&g.index)
+        clear(&g.wire_file)
+    }
+    if !sync_endpoints(g,slots) {return false}
     apply_change(g,slots,{op=.Prune})
     clear(&g.incoming)
     clear(&g.backends)
@@ -208,9 +222,9 @@ publish_graph :: proc(g:^Graph, slots:[]Slot) {
         g.links[i]=link
         g.routes[link.src_port].outputs+=1
         g.routes[link.dst_port].inputs+=1
-        append(&g.backends,method)
+        if _,err:=append(&g.backends,method);err!=nil {return false}
         if method==.GPU || method==.Document || method==.Events && slots[link.dst_port].role==SLAB {
-            g.incoming[{link.dst_port,link.socket}]=i
+            if _,err:=map_insert(&g.incoming,{link.dst_port,link.socket},i);err!=nil {return false}
         }
     }
     resize(&g.links,len(g.backends))
@@ -218,30 +232,27 @@ publish_graph :: proc(g:^Graph, slots:[]Slot) {
         if g.epochs[i]==0 {continue}
         buf:[64]byte
         summary:=fmt.bprintf(buf[:],"inputs %d outputs %d",r.inputs,r.outputs)
-        res.update(&g.ns,r.file,transmute([]byte)summary)
+        if res.update(&g.ns,r.file,transmute([]byte)summary)!=.Ok {return false}
     }
     refresh_media(g,slots)
     if g.media.wall!=0 {mount_wall(g,slots,g.media.wall-1)}
     g.revision+=1
-    resize(&g.wire_file,16+20*len(g.links))
+    if len(g.links)>(max(int)-16)/20 || resize(&g.wire_file,16+20*len(g.links))!=nil {return false}
     buf:=g.wire_file[:]
     le.put_u64(buf,.Little,g.revision)
     le.put_u32(buf[8:],.Little,u32(len(g.links)))
-    resize(&g.index,0)
+    clear(&g.index)
     for &e in g.ns.entries {
         if e.scope!=0 || e.name=="" {continue}
         info,status:=res.stat(&g.ns,{token=e.token})
         if status!=.Ok {continue}
         if info.device!=.Pane {
-            row:=fmt.aprintf("/%s\t%v\t%v\t%s\n",e.name,info.device,info.kind,"Stream" if media_active(g,e.token) else "None")
-            append(&g.index,..transmute([]byte)row)
-            delete(row)
+            method:="Stream" if media_active(g,e.token) else "None"
+            if !index_row(g,e.name,reflect.enum_string(info.device),reflect.enum_string(info.kind),method) {return false}
             continue
         }
         if info.kind==.Bytes && info.epoch==0 {
-            row:=fmt.aprintf("/%s\t%s\tBytes\tNone\n",e.name,"parent" if e.delivery!=0 else "session")
-            append(&g.index,..transmute([]byte)row)
-            delete(row)
+            if !index_row(g,e.name,"parent" if e.delivery!=0 else "session","Bytes","None") {return false}
             continue
         }
         if info.port>=u32(len(slots)) {continue}
@@ -259,14 +270,22 @@ publish_graph :: proc(g:^Graph, slots:[]Slot) {
                 break
             }
         }
-        row:=fmt.aprintf("/%s\t%s\t%v\t%v\n",e.name,slots[info.port].name,info.kind,method)
-        append(&g.index,..transmute([]byte)row)
-        delete(row)
+        if !index_row(g,e.name,slots[info.port].name,reflect.enum_string(info.kind),reflect.enum_string(method)) {return false}
     }
+    if u64(len(g.index))>u64(max(u32)) {return false}
     le.put_u32(buf[12:],.Little,u32(len(g.index)))
     for w,i in g.links {
         for n,j in ([5]u32{w.src_port,w.src_pin,w.dst_port,w.dst_pin,w.socket}) {
             le.put_u32(buf[16+20*i+4*j:],.Little,n)
         }
     }
+    return true
+}
+
+@(private)
+index_row :: proc(g:^Graph, path, owner, kind, method:string) -> bool {
+    end:=len(g.index)+len(path)+len(owner)+len(kind)+len(method)+5
+    if end>cap(g.index) && reserve(&g.index,max(end,cap(g.index)+cap(g.index)/2))!=nil {return false}
+    _,err:=append_string(&g.index,"/",path,"\t",owner,"\t",kind,"\t",method,"\n")
+    return err==nil
 }

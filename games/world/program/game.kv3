@@ -2,8 +2,8 @@
 {
     title = "World"
     start = "workshop"
-    stitch_project = "ensemble"
-    stitch_available = ["tracker_out", "finish", "sweep", "delay", "prism", "editor", "crt", "datamosh", "composite"]
+    stitch_project = "workshop"
+    stitch_available = ["pattern", "sn76489", "aypsg", "dmgapu", "sn_voice", "ay_voice", "gb_voice", "sum", "oscilloscope", "room_camera", "projector", "speakers", "tracker_out", "finish", "sweep", "delay", "prism", "editor", "crt", "datamosh", "composite"]
     boards = []
     blend = true
     sources = ["entry.odin", "visitors.odin", "motion/pose.odin", "motion/feet.odin", "motion/clips.odin", "motion/stairs.odin", "cables.odin", "leads.odin"]

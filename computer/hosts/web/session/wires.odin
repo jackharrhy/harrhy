@@ -192,7 +192,7 @@ wire_index :: proc "c" () -> uintptr {return uintptr(raw_data(graph.index))}
 wire_publish :: proc "c" () -> int {
     context=runtime.default_context()
     context.allocator=runtime.default_wasm_allocator()
-    desk.publish_graph(&graph,slots[:])
+    if !desk.publish_graph(&graph,slots[:]) {return -1}
     return len(graph.links)
 }
 

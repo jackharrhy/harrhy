@@ -66,10 +66,12 @@ requires a fresh grant. Movie identification and local replay use the
 last three operations and require separate support.
 
 @require[network/formats]{
-Fit a source image inside the requested size without upscaling it.
+The room relay must fit a source image inside the requested size without upscaling it.
 Reject a fixed encoded image that cannot fit. Verify the dimensions
-in the first VP8 keyframe before forwarding it. Never use an audio
-profile as an image offer.
+in every VP8 keyframe before forwarding it. Keep the original direction
+and kind from each header. An incompatible replacement request leaves
+the current grant and credit unchanged. An empty profile withdraws
+the endpoint. Discard late data and acknowledgements for retired grants.
 }
 
 @code[files]{
@@ -88,11 +90,11 @@ media. An executor advances state. Give each only the authority it needs.
 
 For example, an editor on one machine can change the score while another
 machine produces the mix. Losing the editor need not stop the mixer.
-Losing an executor requires @ref[remote-execution]{checkpoint recovery}.
+For executor loss in a room see @ref[room/execution]{recovery under a new grant}.
 Do not resume with the previous executor's permission or carry a local
 output device into the replacement process.
 
-The current Pattern editor can share composition changes. Opening its
-local graph does not acquire another host's running audio processor.
+An attached Pattern view observes one running performance. It does not
+acquire the executor or create an independent player.
 A score match establishes agreement on the document alone.
 }

@@ -69,7 +69,7 @@ rio_action :: proc(action, port: u32) {
         return
     }
     switch action {
-    case RIO_LAUNCH,RIO_PROJECT,RIO_PREVIOUS,RIO_NEXT,RIO_TRACKER,RIO_FINISH,RIO_RESOURCES: run_action(action,port)
+    case RIO_LAUNCH,RIO_PROJECT,RIO_PREVIOUS,RIO_NEXT,RIO_TRACKER,RIO_FINISH,RIO_RESOURCES,RIO_DEVICE,RIO_CLEAR,RIO_REVEAL: run_action(action,port)
     case RIO_ACT_NEW:     open_or_focus_run()
     case RIO_ACT_PAUSE:   toggle_pause_window(port)
     case RIO_ACT_SOLO:    focus_window(port); toggle_solo()
@@ -77,7 +77,7 @@ rio_action :: proc(action, port: u32) {
     case RIO_ACT_MOVE:    open_picker(port)
     case RIO_ACT_PLUG:    begin_plug_mode(port)
     case RIO_ACT_UNPLUG:  wires_remove_port(port)
-    case RIO_ACT_CLOSE:   close_window(port)
+    case RIO_ACT_CLOSE:   close_card(port)
     case RIO_ACT_TILES:   select_view(VIEW_TILES)
     case RIO_ACT_DESK:    select_view(VIEW_DESK)
     case RIO_ACT_CANVAS:  select_view(VIEW_CANVAS)
@@ -174,6 +174,8 @@ handle_pointer_down :: proc(x, y: f32, btns, mods: u32) {
         }
         add_note(48 + f32(used%4)*292, 840 + f32(used/4)*136, "", tick_count & 3, true)
     case HIT_GROUP:
+        if a==NO_WINDOW {visit(0);return}
+        if is_outlet(a) {visit(wins[a].scope if entered==0 else 0);return}
         if g:=bundle(a); g!=nil && g.foldable {
             g.folded=!g.folded
             focus_window(a)
@@ -201,10 +203,9 @@ handle_pointer_down :: proc(x, y: f32, btns, mods: u32) {
     case HIT_WIRE_DEL: wire_del_idx(a)
     case HIT_BANNER_CLOSE: exhibit_notice_len, dirty = 0, true
     case HIT_WIN_SOLO: focus_window(a); toggle_solo()
-    case HIT_WIN_CLOSE: close_window(a)
+    case HIT_WIN_CLOSE: close_card(a)
     case HIT_WIN_TITLE, HIT_WIN_RESIZE:
         if a >= u32(len(wins)) { return }
-        if view==VIEW_CANVAS && world_socket(a)!=nil {return}
         cap_target, cap_sx, cap_sy = a, x, y
         w := &wins[a]
         if hr.kind == HIT_WIN_TITLE {
@@ -435,7 +436,7 @@ shortcut :: proc(code: u32, alt: bool) -> bool {
     case 16: toggle_solo() // M
     case 27:
         if !alt { return false }
-        if focused_port < u32(len(wins)) { close_window(focused_port) }
+        if focused_port < u32(len(wins)) { close_card(focused_port) }
     case 30..=37:
         if !wins[code-30].used { return false }
         focus_window(code-30)

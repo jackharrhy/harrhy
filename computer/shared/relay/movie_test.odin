@@ -55,12 +55,13 @@ timed_movie :: proc(t:^testing.T) {
 
 @(test)
 codec_selection :: proc(t:^testing.T) {
-    testing.expect(t,negotiate(1,AUDIO_ANY,AUDIO_ANY)==OPUS_STEREO)
+    both := Endpoint{OFFER,AUDIO,AUDIO_ANY}
+    testing.expect(t,negotiate(both,{REQUEST,AUDIO,AUDIO_ANY})==OPUS_STEREO)
     testing.expect(t,!movie_source(1,AUDIO_ANY))
-    testing.expect(t,negotiate(1,AUDIO_ANY,PCM)==PCM)
-    testing.expect(t,negotiate(1,OPUS_STEREO,AUDIO_ANY)==OPUS_STEREO)
-    testing.expect(t,negotiate(1,OPUS_STEREO,PCM)=={})
-    testing.expect(t,negotiate(1,PCM,AUDIO_ANY)==PCM)
+    testing.expect(t,negotiate(both,{REQUEST,AUDIO,PCM})==PCM)
+    testing.expect(t,negotiate({OFFER,AUDIO,OPUS_STEREO},{REQUEST,AUDIO,AUDIO_ANY})==OPUS_STEREO)
+    testing.expect(t,negotiate({OFFER,AUDIO,OPUS_STEREO},{REQUEST,AUDIO,PCM})=={})
+    testing.expect(t,negotiate({OFFER,AUDIO,PCM},{REQUEST,AUDIO,AUDIO_ANY})==PCM)
     testing.expect(t,!fits(1,OPUS_STEREO,MAX_OPUS+1))
     testing.expect(t,image_formats(true,false,false,SIGNAL)==PIXELS|VP8)
     testing.expect(t,image_formats(true,true,false,FILTERED_SIGNAL)==PIXELS|VP8|FILTERED_SIGNAL)

@@ -7,7 +7,7 @@ ascii: [95*24]byte
 font_host: fe.Host
 theme: v.Theme
 viewport:[2]int
-features,revision,cooldown,preference_edits:u32
+features,revision,published,attempted,cooldown,preference_edits:u32
 dirty,dragging,clipboard,pasting:bool
 warning:string
 notice:[1024]byte
@@ -37,7 +37,7 @@ fe_cart_destroy :: proc "c"() {}
 fe_cart_parameter :: proc "c"(schema,index:u32)->u32 {
     if schema!=0x31544e42 || cooldown!=0 || active==nil {return 0}
     if index==2 {return revision+preference_edits}
-    if index==0 && linked!="" && linked==active.name {return revision}
+    if index==0 && linked!="" && linked==active.name {return published}
     return 0
 }
 
@@ -102,6 +102,14 @@ frame :: proc "contextless"(h:fe.Host,rx:[^]byte,n,dt:u32,r:draw.Ring)->fe.Error
                 typing=false
             } else {key(ev.u[0],ev.u[2])}
         case .Pointer: pointer(h,fe.pointer(&ev))
+        }
+    }
+    if cooldown==0 && linked!="" && linked==active.name && revision!=attempted {
+        attempted=revision
+        if fe.publish(h,"/mnt/pin/edit",doc) {published=revision}
+        else {
+            warning="Output unavailable. Edit kept locally."
+            dirty=true
         }
     }
     if !dirty || min(viewport.x,viewport.y)<=0 {return .None}

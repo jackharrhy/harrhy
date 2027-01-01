@@ -76,7 +76,7 @@ plan :: proc(doc:Document,catalog:[]Schema,memory:Memory) -> (Plan,bool) {
     }
     if doc.has_preview && index_of(doc.root,doc.preview)<0 {return {},false}
     _,ok:=expand(&p,doc.root,{},0,0)
-    if !ok || p.n==0 || !check_edges(&p) {return {},false}
+    if !ok || (p.n==0 && len(doc.root.nodes)!=0) || !check_edges(&p) {return {},false}
     for node,i in p.nodes[:p.n] {
         if node.terminal!="" {
             for prior in p.nodes[:i] {if prior.terminal==node.terminal {return {},false}}
@@ -111,10 +111,14 @@ source :: proc(p:^Plan,g:Group,s:Socket) -> (Endpoint,bool) {
 
 expand :: proc(p:^Plan,d:Definition,pos:[2]f32,scope,local:u32) -> (Group,bool) {
     group:=Group{output= -1}
-    if len(d.nodes)==0 || len(d.nodes)>MAX_PORTS || !extend(p,&p.instances,p.used+1) {return {},false}
+    if len(d.nodes)>MAX_PORTS || !extend(p,&p.instances,p.used+1) {return {},false}
     current:=p.used
     p.used+=1
     p.instances[current]={id=scope,local_id=local,name=d.name if current!=0 else p.title}
+    if len(d.nodes)==0 {
+        p.instances[current].ports=group
+        return group,current==0 && !d.has_output && len(d.links)==0 && len(d.inputs)==0 && len(d.outputs)==0
+    }
     children:=take(p,Group,len(d.nodes))
     if children==nil {return {},false}
     for row,i in d.nodes {

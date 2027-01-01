@@ -8,6 +8,6 @@
     default_h = 540
     flags = "controls,movable,keys,contain,image_out"
     order = 42
-    uses = ["host.files", "vector", "host.mesh", "host.mesh.blend", "host.gpu.pull", "host.gpu.program", "host.gpu.storage", "guest.math","guest.lua","host.input","host.display"]
+    uses = ["guest.cj", "host.files", "vector", "host.mesh", "host.mesh.blend", "host.gpu.pull", "host.gpu.program", "host.gpu.storage", "guest.math","guest.lua","host.input","host.display"]
     sources = ["main.odin","game.lua", "engine/scene/display.mesh.bento"]
 }

@@ -16,22 +16,63 @@ Attachment :: struct {
     checkpoint:[]byte,
     score:doc.Document,
     cursor:u64,
+    tick:u32le,
+    target:[3]u32le,
+    graph:^Editor_Graph,
 }
 Delta :: struct {index,before,after:u32le}
 
 receive_publications :: proc(c:^Client,a:^Attachment)->(bool,string) {
     changed:=false
+    // During discovery, ambiguity is decided at the journal cut. Keep only
+    // identities for other scores so a late join never pins all sample banks.
+    other:map[[2]u32le]u32le
+    defer delete(other)
     for {
         reply:=q.request(&c.socket,{kind=.Read,player=c.seat,action=DOC_PUBLICATION,sequence=a.cursor})
-        if reply.status!=.OK || reply.action!=DOC_PUBLICATION {return false,"document access denied or connection lost"}
-        if reply.argument==0 {return changed,""}
+        if reply.status==.Denied {return false,"document access revoked"}
+        if reply.status!=.OK || reply.action!=DOC_PUBLICATION {return false,"document connection lost"}
+        if reply.argument==0 {
+            a.tick=u32le(reply.tick)
+            if len(other)>0 {
+                if a.checkpoint!=nil || len(other)>1 {return false,"multiple compositions, refusing ambiguous attachment"}
+                // The initial candidate closed, leaving one other live score.
+                // Replay its fields once with the same pin as an explicit join.
+                for key,generation in other {a.target={key[0],key[1],generation}}
+                a.cursor=0
+                clear(&a.graph.pending)
+                return receive_publications(c,a)
+            }
+            if a.target[0]!=0 && a.checkpoint==nil {return false,"performance unavailable"}
+            return changed,""
+        }
         if reply.sequence!=a.cursor+1 || reply.argument>u32(max(i32)) {return false,"invalid publication cursor"}
         body:=make([]byte,int(reply.argument))
         defer delete(body)
         if !q.read_exact(&c.socket,body) || !canvas.batch(body) {return false,"incomplete document update"}
         a.cursor=reply.sequence
         h:=canvas.record(body)
+        if a.target[0]!=0 && h.board!=a.target[0] {continue}
+        key:=[2]u32le{h.board,h.node}
+        if h.kind==canvas.PANE || h.kind==canvas.PANEL || h.kind==canvas.FIELD || h.kind==canvas.WIRE || h.kind==canvas.UNWIRE {
+            if h.kind==canvas.PANE && h.y==0 {
+                delete_key(&other,key)
+                if h.board==a.board && h.node==a.node {
+                    if a.target[0]!=0 {return false,"performance closed"}
+                    release_candidate(a)
+                }
+            }
+            append(&a.graph.pending,h)
+            continue
+        }
+        if a.target[0]!=0 && (h.node!=a.target[1] || reply.tick<u64(a.target[2])) {continue}
         if h.kind==canvas.ASSET {
+            if a.target[0]!=0 && reply.tick!=u64(a.target[2]) {return false,"performance replaced"}
+            delete_key(&other,key)
+            if h.board==a.board && h.node==a.node {
+                if a.target[0]!=0 {return false,"document replaced"}
+                release_candidate(a)
+            }
             size:=canvas.asset_size(h,len(body)/size_of(canvas.Change)-1)
             if size<=72 {continue}
             data:=make([]byte,size)
@@ -40,14 +81,13 @@ receive_publications :: proc(c:^Client,a:^Attachment)->(bool,string) {
             xm,count:=doc.scan(raw,dense=true)
             if count==0 && (len(raw)<4 || string(raw[:4])!="PAT1") {
                 delete(data)
-                if h.board==a.board && h.node==a.node {return false,"document replaced"}
                 continue
             }
-            if a.checkpoint!=nil && (h.board!=a.board || h.node!=a.node) {
+            if a.checkpoint!=nil {
                 delete(data)
-                return false,"multiple compositions, refusing ambiguous attachment"
+                other[key]=u32le(reply.tick)
+                continue
             }
-            if a.checkpoint!=nil {delete(a.checkpoint)}
             a.board,a.node,a.generation,a.checkpoint,a.score=h.board,h.node,u32le(reply.tick),data,xm
             changed=true
         } else if h.board==a.board && h.node==a.node {
@@ -64,13 +104,20 @@ receive_publications :: proc(c:^Client,a:^Attachment)->(bool,string) {
     }
 }
 
+release_candidate :: proc(a:^Attachment) {
+    delete(a.checkpoint)
+    a.board,a.node,a.generation=0,0,0
+    a.checkpoint=nil
+    a.score={}
+}
+
 // stdin carries length-prefixed lists of source field changes. stdout sends
 // one initial document followed by changes only. Never pass room secrets to a cart.
-editor :: proc(invite:string,pin:n.Digest)->string {
+editor :: proc(invite:string,pin:n.Digest,graph:^Editor_Graph,target:[3]u32le)->string {
     c:Client
     defer leave(&c)
     if err:=join(&c,invite,pin,false);err!="" {return err}
-    a:Attachment
+    a:=Attachment{graph=graph,target=target}
     defer {if a.checkpoint!=nil {delete(a.checkpoint)}}
     known:[]byte
     defer {if known!=nil {delete(known)}}
@@ -97,7 +144,8 @@ editor :: proc(invite:string,pin:n.Digest)->string {
         if known==nil {
             known=slice.clone(current)
             generation=a.generation
-            if !write_block(known) {return ""}
+            a.target={a.board,a.node,a.generation}
+            if !write_view(&a,known) {return ""}
             continue
         }
         if size>0 {
@@ -131,6 +179,6 @@ editor :: proc(invite:string,pin:n.Digest)->string {
                 known[i]=value
             }
         }
-        if !write_block(slice.reinterpret([]byte,delta[:])) {return ""}
+        if !write_view(&a,slice.reinterpret([]byte,delta[:])) {return ""}
     }
 }

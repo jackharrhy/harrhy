@@ -2,7 +2,7 @@
 package main
 import patch "../../shared/project"
 
-schema_pattern :: patch.Schema{"pattern","clock:sync;events:A,events:B,events:C,audio:Samples"}
+schema_pattern :: patch.Schema{"pattern","clock:sync;events:A,events:B,events:C,audio:Samples,audio:T01,audio:T02,audio:T03,audio:T04,audio:T05,audio:T06,audio:T07,audio:T08,audio:T09,audio:T10,audio:T11,audio:T12,audio:T13,audio:T14,audio:T15,audio:T16,audio:T17,audio:T18,audio:T19,audio:T20,audio:T21,audio:T22,audio:T23,audio:T24,audio:T25,audio:T26,audio:T27,audio:T28,audio:T29,audio:T30,audio:T31,audio:T32"}
 schema_sn76489 :: patch.Schema{"sn76489","registers:reg"}
 schema_aypsg :: patch.Schema{"aypsg","registers:reg"}
 schema_dmgapu :: patch.Schema{"dmgapu","registers:reg"}

@@ -69,19 +69,27 @@ preserving the same observable behavior. Keep enough identity to trace a
 running processor back to its authored node. Show the difference between
 a connected cable and a signal actually flowing through it.
 
-## Where today's implementation diverges
+## What the current build does
 
 - [World](../games/world/program/game.kv3) selects Ensemble at boot. The
   [wall](programs/stitch/rack_storage.odin) seeds a board from that template.
   The [compiler](shared/project/project.odin) expands nested definitions into
   a plan. The [authoring checks](tools/verify/stitch) resolve instance paths
   and replay root cable edits against the [project contract](spec/stitch.fdoc).
-  These paths identify occurrences within one graph. An independent live
-  instance still needs an owner and a scoped grant to attach another view.
-- [Pattern's room participant](server/game/editor.odin) exchanges score
-  changes and refuses ambiguous compositions. [Pattern.app](libstitch/bridge/project.odin)
-  builds a local graph from [the bundled Ensemble](libstitch/bridge/ensemble.odin).
-  Equal scores and matching audio renders can pass while these graphs differ.
+  The first drop claims the template's empty score. Later drops create a
+  nested instance with fresh identities and its own internal cables. A
+  simultaneous claim on the same empty score can lose and needs a retry.
+  Only the first instance inherits the wall's existing speaker route.
+- [Pattern's room participant](server/game/editor.odin) follows one board,
+  node and generation. Attached Pattern displays the committed score and
+  downstream routes without starting a private player. Opening a local file
+  still builds [a local Ensemble](libstitch/bridge/ensemble.odin). Each wall
+  renders the shared schedule locally. The server owns the accepted edits.
+- [The Workshop test](tools/verify/network/two-songs.ts) exercises two
+  identical scores, an attached editor, cable removal, late arrival and
+  reconnection. [The DSP test](libstitch/bridge/twins_test.odin) checks B
+  against uninterrupted playback sample by sample. Inserting an effect from
+  another client and controlling transport from Pattern remain design goals.
 
 ## The test that distinguishes the two designs
 

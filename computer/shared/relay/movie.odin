@@ -52,7 +52,8 @@ movie_open :: proc(data:[]byte,size:u64)->(Movie,bool) {
     m:=Movie{index=data,frames=le.unchecked_get_u32le(data[12:]),blocks=le.unchecked_get_u32le(data[16:]),duration=le.unchecked_get_u32le(data[20:])}
     if m.frames==0 || m.duration==0 || m.blocks!=u32((u64(m.duration)+19)/20) {return {},false}
     m.image={u32le(le.unchecked_get_u32le(data[4:])),u32le(le.unchecked_get_u32le(data[8:])),1,EXACT_VP8|VP8}
-    if !valid(0,m.image) || negotiate(0,m.image,m.image)=={} {return {},false}
+    screen := Profile{m.image.w,m.image.h,m.image.hz,VP8}
+    if negotiate({OFFER,IMAGE,m.image},{REQUEST,IMAGE,screen})=={} {return {},false}
     offset:=u64(len(data))
     prev:u64
     for i in 0..<int(m.frames)+int(m.blocks)+1 {

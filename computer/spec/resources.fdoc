@@ -58,7 +58,7 @@ Closing the source handle leaves the binding in place. Revoking the original
 resource invalidates all its bindings.
 
 @require[revocation]{
-Revoking one binding must invalidate its open handles and every binding
+When a binding is revoked, the host must invalidate its open handles and every binding
 derived from it. Subsequent reads and change checks on those handles must
 report Stale. Independent branches must remain usable. Binding the same name
 again must never revive an old handle.
@@ -79,7 +79,7 @@ Score -> Jo : still readable
 @section[Editing a document]{
 A document is a sequence of bytes with a revision. A new document starts at
 revision 1. Each replacement that changes the bytes advances the revision
-once. Readers see either the entire old document or the entire replacement.
+once. A revision must never wrap. A save takes effect all at once.
 
 @require[concurrent-edits]{
 The host must reject a save based on a stale nonzero revision with Conflict,
@@ -89,9 +89,19 @@ revision unchanged. An observer must see the provider's revision even when
 two intervening saves restore the original bytes.
 }
 
-To edit safely, read the revision, read the bytes, then check the revision
-again. If it changed during the read, discard the bytes and retry. Pass
-the revision you read when saving. The host checks it before comparing bytes.
+@require[document-pages]{
+On a versioned read the provider returns bytes, total size and revision from one committed
+state. It leaves the observation point unchanged. A save spanning several
+requests must publish exactly one replacement or leave the document and
+revision unchanged. A stale revision or revoked binding at commit must
+prevent publication.
+}
+
+Use `cj_read_version` to read an editable document. If it takes several
+pages, compare each @ref[abi/page]{header} with the first. If the revision
+or size changes, or a shorter document makes an offset invalid, discard
+the partial copy and start again. Pass the observed revision to `cj_write`
+with the complete edited document. Keep the local edit on failure.
 
 Ada and Jo both read the word "blue" at revision 2. Each changes it to
 "red" and tries to save.
@@ -124,17 +134,11 @@ a third handle. A successful check consumes the indication for that
 observer, even if the application decides against repainting.
 
 @require[document-observers]{
-Two observers of the same document keep separate observation points.
+The provider keeps a separate observation point for each open document handle.
 Reading the document or its metadata leaves a pending indication intact.
 An Observe-only handle must reject a read. A rejected save and a repeat
 of the current bytes must leave an up-to-date observer unchanged.
 }
-
-The C adapter sends a 20-byte header and at most 1,004 bytes of request
-data per call. Its response buffer limit is 4,194,304 bytes. A large
-document can be read in parts. Each write replaces the entire document,
-so splitting an oversized save into writes would lose the earlier parts.
-On Exhausted, retain the local edit.
 
 The C functions in `sdk/cj.c` translate host failures to the errors in
 this manual. For example, -5 from cj_write means Conflict. At the

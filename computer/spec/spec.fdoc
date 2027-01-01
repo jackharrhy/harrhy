@@ -7,6 +7,43 @@ or a speaker input.
 The host controls access. Cartridges can exchange documents, draw frames,
 process sound and stream media through the resources they receive.
 
+@section[Core contract]{
+A cartridge describes what it needs. The host chooses which resources
+to grant. Only the host can publish a name, delegate access or revoke a
+grant. A declaration alone conveys no rights.
+
+@code{
+list      discover immediate names in this instance
+open      request an exact set of rights
+stat      inspect this open
+read      fetch bytes within its rights
+write     replace a document at an expected revision
+changed   consume this open's change indication
+close     release this open
+}
+
+Use a name for discovery, a handle for repeated operations and a revision
+for edits. Two opens can refer to the same bytes while observing changes
+independently. A failed call leaves the destination and the last accepted
+state intact. A revoked handle stays stale, even if the name returns.
+
+Document, graphics, audio and media services are optional. Implementing
+one places no obligation on a host to supply another. A connection
+requires compatible endpoints and permission at both ends. Once connected,
+the producer and consumer can exchange work without resolving a path for
+each frame.
+}
+
+@include[system.fdoc]
+@include[resources.fdoc]
+@include[connections.fdoc]
+
+@section[Profiles and bindings]{
+The following chapters apply when a host offers the corresponding
+service. The bindings specify memory layout, call limits and errors.
+Stitch owns project topology. World owns room admission and ordered
+actions. The SDK supplies programming conveniences.
+
 For a first cartridge, follow @ref[cart/frame]{one tick} from input to
 commands. For an instrument, start with @ref[audio/note]{note signals}.
 For a drawing tool, see @ref[graphics/surface]{retained surfaces}.
@@ -18,14 +55,30 @@ For a server, start with @ref[room/identity]{admission} and the
 see the @ref[service/stream]{three-document experiment}. For hardware,
 read the @ref[device/report]{device report}.
 
-The core calls describe what a host offers. Library pages explain how
-the SDK uses those calls. Source paths are relative to the computer
-directory. A linked conformance check exercises the rule directly above
-its link. Other examples name their own checks and limitations.
+A linked requirement names a check. The check covers its stated inputs
+and outcomes. Examples, design targets and implementation notes explain
+how to use the system. They add no conformance obligations. Source paths
+are relative to the computer directory.
+}
 
-@include[system.fdoc]
-
+@include[interface.fdoc]
 @include[execution.fdoc]
+@include[services.fdoc]
+@include[signals.fdoc]
+@include[devices.fdoc]
+@include[surfaces.fdoc]
+@include[identity.fdoc]
+@include[network.fdoc]
+@include[remote.fdoc]
+@include[stitch.fdoc]
+@include[pattern.fdoc]
+@include[workshop.fdoc]
+@include[games.fdoc]
+
+@section[Examples and implementation notes]{
+These examples use the supplied SDK, desktop and test services. The
+three-document service demonstrates a standalone adapter.
+}
 
 @section[Opening a resource]{
 Consider a text editor that opens `/project/notes`. The host chooses which
@@ -62,35 +115,9 @@ open_notes :: proc(open: cj_open_Proc) -> CJ_Handle {
 }
 }
 
-@include[resources.fdoc]
-
 @include[providers.fdoc]
-
-@include[connections.fdoc]
-
-@include[identity.fdoc]
-
-@include[network.fdoc]
-
 @include[stream.fdoc]
-
-@include[stitch.fdoc]
-
-@include[services.fdoc]
-
-@include[signals.fdoc]
-
-@include[devices.fdoc]
-
-@include[remote.fdoc]
-
-@include[surfaces.fdoc]
-
-@include[games.fdoc]
-
 @include[callbacks.fdoc]
-
-@include[interface.fdoc]
 
 @section[Conformance]{
 Guest tests run the same cartridge as native code and as a portable module.

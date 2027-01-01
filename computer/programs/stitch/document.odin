@@ -23,11 +23,12 @@ pane_at :: proc(id:u32) -> u32 {
     return NO_WINDOW
 }
 
-new_pane_id :: proc() -> u32 {
+new_pane_id :: proc(project:=false) -> u32 {
     for {
         shared.sequence+=1
         k:=shared.seat*0x9e3779b9+shared.sequence
-        if k==0 || pane_at(k)!=NO_WINDOW { continue }
+        if project {k&=0x7fffffff}
+        if k<=1 || pane_at(k)!=NO_WINDOW { continue }
         taken:=false
         for entry in shared.rows[:shared.count] {
             if entry.change.kind==canvas.PANE && u32(entry.change.node)==k { taken=true; break }
@@ -41,6 +42,7 @@ apply_pane :: proc(c:canvas.Change) {
     port:=pane_at(id)
     if c.kind==canvas.PANE {
         if c.y==0 {
+            if id==entered {visit(0)}
             if port!=NO_WINDOW { close_window(port); shared.panes[port]={} }
             return
         }
@@ -56,6 +58,15 @@ apply_pane :: proc(c:canvas.Change) {
             sync_audio_focus()
             w:=&wins[p]
             if w.used { shared.panes[p]={id,u32(c.x),{w.cx,w.cy},{w.cw,w.ch}} }
+            if w.used && c.y>1 {w.scope=u32(c.y)}
+            if w.used && c.y==1 {
+                for &jack in world_io[:world_count] {
+                    name:=canvas.socket_name(&jack)
+                    if pins.terminal_id(name,u32(jack.pin))==id && catalog_id(a)==canvas.adapter(u32(jack.pin)) {
+                        w.terminal=name
+                    }
+                }
+            }
             return
         }
         return
@@ -157,7 +168,8 @@ publish_layout :: proc(r:draw.Ring) -> fe.Error {
         if fresh {
             old.id,old.app=new_pane_id(),app_key(w.app_idx)
             if catalog_id(w.app_idx)=="finish" && pane_at(old.app)==NO_WINDOW { old.id=old.app }
-            if !share(r,canvas.PANE,old.id,0,old.app,1) { return .Overflow }
+            if entered!=0 {w.scope=entered}
+            if !share(r,canvas.PANE,old.id,0,old.app,max(1,w.scope)) { return .Overflow }
         }
         pos,size:=[2]f32{w.cx,w.cy},[2]f32{w.cw,w.ch}
         if (fresh || old.pos!=pos) && !place_pane(old.id,canvas.ORIGIN,pos,old.pos,fresh) { return .Overflow }
@@ -176,7 +188,18 @@ propose_wire :: proc(w:Wire, remove:bool) -> bool {
     if c.node==0 || c.property==0 {return true}
     if remove {
         c.kind=canvas.UNWIRE
-    } else if pins.exclusive(w.from_pin) {
+    } else {
+        before:=shared.used
+        for old in wires[:wire_count] {
+            prior:=link_field(old)
+            if !canvas.same_field(c,prior) {continue}
+            if c==prior {return true}
+            prior.kind=canvas.UNWIRE
+            if !append_change(prior) || !append_change(c) {shared.used=before;full_notice()}
+            return true
+        }
+    }
+    if !remove && pins.exclusive(w.from_pin) {
         for old in wires[:wire_count] {
             if old.from_port!=w.from_port || old.from_pin!=w.from_pin || old.to_port==w.to_port && old.to_pin==w.to_pin {continue}
             prior:=link_field(old)

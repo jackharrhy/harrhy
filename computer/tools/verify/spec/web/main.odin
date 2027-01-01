@@ -4,7 +4,7 @@ import "base:runtime"
 import "../views"
 import "../../../../shared/guest"
 import r "../../../../shared/resource"
-import host "../../../../hosts/web/session"
+import host "../../../../hosts/web/ports"
 
 project: views.Host
 

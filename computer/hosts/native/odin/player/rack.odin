@@ -6,6 +6,7 @@ import "core:slice"
 import "core:time"
 import e "../../../../core/wasm/edge"
 import "../../../../shared/chip"
+import guest_ports "../../../../shared/guest"
 import "../../../../sdk/odin/pins"
 import patch_data "../../../../sdk/odin/audio"
 import "../instruments"
@@ -47,10 +48,19 @@ publish_monitor :: proc(d:^Desktop,pane:^Pane,port:u32) {
     if d.bus==&d.rack {pane.audio_id=port}
     else if pane.audio_id==0 {return}
     count:=chip.monitor(c,pane.audio_id,s.epoch,nil)
-    if count==0 { return }
-    resize(&pane.monitor,count)
+    if count==0 {
+        if len(pane.monitor) != 0 {
+            guest_ports.provide(&pane.guest.resources, "mnt/pin/monitor", {})
+            clear(&pane.monitor)
+        }
+        return
+    }
+    if resize(&pane.monitor,count) != nil {
+        guest_ports.provide(&pane.guest.resources, "mnt/pin/monitor", {})
+        return
+    }
     chip.monitor(c,pane.audio_id,s.epoch,pane.monitor[:])
-    pane.guest.files["mnt/pin/monitor"]=slice.reinterpret([]byte,pane.monitor[:])
+    guest_ports.provide(&pane.guest.resources, "mnt/pin/monitor", {.Read}, slice.reinterpret([]byte,pane.monitor[:]))
 }
 
 // Keep local handles for panel reports. Only the device graph sees the

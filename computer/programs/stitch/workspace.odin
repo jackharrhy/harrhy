@@ -1,6 +1,5 @@
 package stitch
 
-import "computer:canvas"
 import "computer:pins"
 import cv "shared:canvas"
 
@@ -101,7 +100,7 @@ zoom_canvas :: proc(x,y,delta:f32) {
 }
 
 pane_scale :: proc(p:u32) -> f32 {
-    if view!=VIEW_CANVAS || solo_active || world_terminal(p)>=0 {return 1}
+    if view!=VIEW_CANVAS || solo_active {return 1}
     return cam_zoom
 }
 
@@ -115,7 +114,7 @@ canvas_bounds :: proc(candidate:^Window=nil) -> (left,top,right,bottom:f32) {
     }
     left,top,right,bottom=1e9,1e9,-1e9,-1e9
     for &w in wins {
-        if w.used && &w!=candidate && world_socket(w.port)==nil {include(&left,&top,&right,&bottom,candidate,w.cx,w.cy,w.cx+w.cw,w.cy+w.ch)}
+        if w.used && &w!=candidate && !project_hidden(w.port) {include(&left,&top,&right,&bottom,candidate,w.cx,w.cy,w.cx+w.cw,w.cy+w.ch)}
     }
     if score.visible {
         for p,i in score.pos {
@@ -143,12 +142,8 @@ canvas_bounds :: proc(candidate:^Window=nil) -> (left,top,right,bottom:f32) {
     return
 }
 
-// Pinned devices are in screen space, outside the scrollable graph.
 canvas_area :: proc() -> Rect {
-    width,height:=f32(vp_w),max(1,f32(vp_h)-topbar_h())
-    if shared.board==0 || world_count==0 {return {0,0,width,height}}
-    b:=canvas.bezel(world_io[:world_count],world_layout,width,height,win_title_h())
-    return {b.x,b.y,b.z,b.w}
+    return {0,0,f32(vp_w),max(1,f32(vp_h)-topbar_h())}
 }
 
 frame_graph :: proc(x,y,w,h,margin,max_zoom:f32) {
@@ -280,7 +275,6 @@ compute_window_rects :: proc() {
         }
         return
     }
-    if view==VIEW_CANVAS && shared.board!=0 {canvas.bezel(world_io[:world_count],world_layout,width,height,title)}
     for &w in wins {
         if !w.used { continue }
         if view == VIEW_CANVAS && project_hidden(w.port) { w.visible=false; continue }
@@ -288,11 +282,6 @@ compute_window_rects :: proc() {
             b := Rect{w.fx,max(top,w.fy),max(WIN_MIN_W,w.fw),max(WIN_MIN_H,w.fh)}
             layout_card(&w,b,title,border)
         } else {
-            if i:=world_terminal(w.port); i>=0 {
-                b:=world_layout[i].box
-                layout_card(&w,{b[0],top+b[1],b[2],b[3]},title,border,1)
-                continue
-            }
             pos:=display_pane(w.port,{w.cx,w.cy})
             b := Rect{(pos.x-cam_x)*cam_zoom,top+(pos.y-cam_y)*cam_zoom,w.cw*cam_zoom,w.ch*cam_zoom}
             layout_card(&w,b,title*cam_zoom,border*cam_zoom,1)

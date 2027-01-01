@@ -138,7 +138,7 @@ for (const [i, m] of modules.entries()) {
     flags = "${flags.join(",")}"
     category = "workbench"
     profile = "vector_small"
-    uses = ["host.input", "host.display", "vector", "host.files"]
+    uses = ["guest.cj", "host.input", "host.display", "vector", "host.files"]
     default_w = 260
     default_h = 186
     files = [{ path = "dsp.wasm" }]

@@ -1,22 +1,34 @@
 static const int actors[] = { Owner };
-static int choose(unsigned kind, uint32_t *src, uint32_t *dst, uint32_t *out) {
-    return cj_negotiate(kind, (uint8_t *)src, (uint8_t *)dst, (uint8_t *)out);
+static int choose(CJ_Endpoint src, CJ_Endpoint dst, CJ_Stream_Profile *out) {
+    return cj_negotiate(src, dst, (uint8_t *)out, sizeof *out);
 }
 static int step(State *s, unsigned i, fe_cmd_ring_t *ring) {
-    uint32_t a[] = {48000,2,50,33}, b[] = {48000,2,50,33}, result[4];
-    CHECK(choose(1,a,b,result) == 16 && result[3] == 32);
-    b[3] = 1;
-    CHECK(choose(1,a,b,result) == 16 && result[3] == 1);
-    a[3] = 32;
-    CHECK(choose(1,a,b,result) == -6 && result[3] == 1);
-    uint32_t src[] = {1920,1080,60,18}, dst[] = {640,480,30,2};
-    CHECK(choose(0,src,dst,result) == -6);
-    src[3] = 2;
-    CHECK(choose(0,src,dst,result) == 16);
-    CHECK(result[0] == 640 && result[1] == 360 && result[2] == 30 && result[3] == 2);
+    CJ_Endpoint a = {CJ_Stream_Direction_Offer, CJ_Stream_Kind_Audio, {48000,2,50,33}};
+    CJ_Endpoint b = {CJ_Stream_Direction_Request, CJ_Stream_Kind_Audio, a.profile};
+    CJ_Stream_Profile result;
+    CHECK(choose(a,b,&result) == 16 && result.formats == 32);
+    b.profile.formats = 1;
+    CHECK(choose(a,b,&result) == 16 && result.formats == 1);
+    a.profile.formats = 32;
+    CHECK(choose(a,b,&result) == -6 && result.formats == 1);
+    /* Identical payloads with different declarations must still fail. */
+    a.profile = b.profile;
+    b.kind = CJ_Stream_Kind_Image;
+    result.width = 77;
+    CHECK(choose(a,b,&result) == -6 && result.width == 77);
+    a.kind = CJ_Stream_Kind_Image;
+    CHECK(choose(b,a,&result) == -6 && result.width == 77);
+    CHECK(cj_negotiate(a,b,(uint8_t *)&result,15) == -1 && result.width == 77);
+    CHECK(choose(a,b,&result) == 16 && result.width == 48000);
+    a.profile = (CJ_Stream_Profile){1920,1080,60,18};
+    b.profile = (CJ_Stream_Profile){640,480,30,2};
+    CHECK(choose(a,b,&result) == -6);
+    a.profile.formats = 2;
+    CHECK(choose(a,b,&result) == 16);
+    CHECK(result.width == 640 && result.height == 360 && result.rate == 30 && result.formats == 2);
     /* Send a black and white split through the selected codec. */
-    src[0] = src[1] = 32;
-    CHECK(choose(0,src,dst,result) == 16 && result[0] == 32 && result[1] == 32 && result[3] == 2);
+    a.profile.width = a.profile.height = 32;
+    CHECK(choose(a,b,&result) == 16 && result.width == 32 && result.height == 32 && result.formats == 2);
     uint8_t pixels[32*32*4];
     for (unsigned j = 0; j < sizeof pixels; j += 4) {
         pixels[j] = pixels[j+1] = pixels[j+2] = j % 128 < 64 ? 0 : 255;

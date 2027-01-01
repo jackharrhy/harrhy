@@ -60,6 +60,16 @@ reindex :: proc(slots:[]u32, rows:[]$T) {
     }
 }
 
+// Resolve first imports against the committed header, including gestures
+// already accepted from another editor in this same authority tick.
+asset_available :: proc(slots:[]u32, rows:[]canvas.Entry, claim,header:canvas.Change)->bool {
+    if header.kind!=canvas.ASSET || header.property!=0 ||
+       header.board!=claim.board || header.node!=claim.node {return false}
+    if len(rows)==0 {return true}
+    at,_:=lookup(slots,rows,header)
+    return at==len(rows)
+}
+
 // Property IDs follow the document schema, never a machine pointer or struct offset.
 // A property can carry a pair of values that must change together.
 property :: proc(board,node,key,x:u32,y:u32=0) -> canvas.Change {

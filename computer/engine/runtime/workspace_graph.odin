@@ -8,7 +8,7 @@ import documents "shared:documents"
 WORKSPACE_PROJECT :: cfg.STITCH_PROJECT
 
 Port_Contract :: struct {
-    app,flags:u32,
+    app,flags,scope:u32,
     layout:string,
     room_pin:u32,
 }
@@ -49,15 +49,26 @@ contract :: proc(board,node:u32le,edits:[]byte) -> (p:Port_Contract) {
         i,_:=documents.lookup(workspace.slots,workspace.fields[:workspace.count],key)
         if i<int(workspace.count) {
             pane:=workspace.fields[i].change
-            if pane.y==0 {return {}}
-            p.app=u32(pane.x)
+            if pane.y==0 {p={}}
+            if pane.y!=0 {p.app,p.scope=u32(pane.x),u32(pane.y)}
         }
     }
     for at:=0;at<len(edits);at+=size_of(canvas.Change) {
         c:=canvas.record(edits[at:])
         if !canvas.same_field(key,c) {continue}
         if c.y==0 || p.app!=0 && p.app!=u32(c.x) {return {}}
-        p.app=u32(c.x)
+        p.app,p.scope=u32(c.x),u32(c.y)
+    }
+    if p.app!=0 && p.room_pin==0 {
+        for lens in workspace_rig.sources {
+            if pins.terminal_id(lens.name,pins.IMAGE)==u32(node) {p.room_pin=pins.IMAGE}
+        }
+        for beam in workspace_rig.sinks {
+            if pins.terminal_id(beam.name,pins.IMAGE+1)==u32(node) {p.room_pin=pins.IMAGE+1}
+        }
+        if workspace_rig.stream!="" && pins.terminal_id(workspace_rig.stream,pins.IMAGE)==u32(node) {p.room_pin=pins.IMAGE}
+        if workspace_rig.speaker!="" && pins.terminal_id(workspace_rig.speaker,pins.SPEAKER)==u32(node) {p.room_pin=pins.SPEAKER}
+        if p.room_pin!=0 && p.app!=pins.identity(canvas.adapter(p.room_pin)) {return {}}
     }
     for app in cfg.stitch_apps {
         if app.key==p.app {
@@ -76,12 +87,33 @@ declared_edit :: proc(c:canvas.Change,edits:[]byte) -> bool {
         return p.app==u32(c.x) && p.flags&pins.CONTROLS!=0
     case canvas.PANE:
         p:=contract(c.board,c.node,nil)
-        if c.y==0 {return p.app==u32(c.x) && p.room_pin==0}
-        return p.app==0 && contract(c.board,c.node,edits).app==u32(c.x)
+        if c.y==0 {
+            if p.app!=u32(c.x) {return false}
+            if p.scope>1 && p.scope==u32(c.node) {
+                // Deleting a project's public boundary must also retire
+                // every child, including one added by another editor.
+                for entry in workspace.fields[:workspace.count] {
+                    member:=entry.change
+                    if member.board==c.board && member.kind==canvas.PANE &&
+                       member.y==c.node && contract(c.board,member.node,edits).app!=0 {return false}
+                }
+            }
+            return true
+        }
+        added:=contract(c.board,c.node,edits)
+        if c.y>1 {
+            owner:=contract(c.board,c.y,edits)
+            if owner.scope!=u32(c.y) || owner.flags&pins.AUDIO_OUT==0 ||
+               added.room_pin!=0 || added.flags&pins.AUDIO_SINK!=0 {return false}
+        }
+        return p.app==0 && added.app==u32(c.x)
     case canvas.WIRE:
         a,b:=contract(c.board,c.property,edits),contract(c.board,c.node,edits)
         if a.app==0 || b.app==0 || a.room_pin!=0 && a.room_pin!=u32(c.x) ||
             b.room_pin!=0 && b.room_pin!=u32(c.y) {return false}
+        // A child exposes only its public output to its parent.
+        if max(a.scope,1)!=max(b.scope,1) &&
+           !(b.scope<=1 && a.scope==u32(c.property) && c.x==pins.AUDIO) {return false}
         if c.y==pins.PROBE {return b.room_pin==0 && a.room_pin==0 && pins.accepts_probe(b.layout)}
         return pins.matches(a.flags,b.layout,u32(c.x),u32(c.y),a.layout)
     }
@@ -106,6 +138,13 @@ valid_wiring :: proc(bytes:[]byte) -> bool {
     }
     for at:=0;at<len(bytes);at+=size_of(canvas.Change) {
         if !documents.assign(&g,canvas.record(bytes[at:])) {return false}
+    }
+    for edge in g.edges[:g.count] {
+        if edge.kind!=canvas.WIRE {continue}
+        for at:=0;at<len(bytes);at+=size_of(canvas.Change) {
+            c:=canvas.record(bytes[at:])
+            if c.kind==canvas.PANE && c.y==0 && (c.node==edge.node || c.node==edge.property) {return false}
+        }
     }
     return documents.acyclic(&g)
 }

@@ -15,7 +15,7 @@ import "../instruments"
 import audio "../audio"
 import "../../../../sdk/odin/pins"
 import res "../../../../shared/resource"
-import le "core:encoding/endian"
+import guest_ports "../../../../shared/guest"
 import w "../../../../core/wasm"
 import session "../../../../shared/session"
 import "../../../../core/projection"
@@ -235,7 +235,10 @@ start :: proc(display: ^Display, gpu: p.Adapter, linked:=w.Linked{}, standalone:
 		destroy(d)
 		return nil, why
 	}
-	publish_wires(d)
+	if !publish_wires(d) {
+		destroy(d)
+		return nil, "could not publish Stitch graph"
+	}
 	viewport(&d.root.controls,{display.size.x,display.size.y,100})
 	for app, i in display.apps {
 		info := app.info
@@ -270,16 +273,17 @@ eject :: proc(d: ^Desktop, i: u32, failed: bool) {
 }
 
 @(private)
-publish_wires :: proc(d: ^Desktop) {
+publish_wires :: proc(d: ^Desktop) -> bool {
     d.graph.media.wall=0
     if d.graph.media.source=="room" {
         for &pane,i in d.panes {
             if string(pane.terminal[:10])=="Room feed\x00" {d.graph.media.wall=i+1;break}
         }
     }
-    session.publish_graph(&d.graph,d.slots[:])
+    published := session.publish_graph(&d.graph,d.slots[:])
     d.root.guest.files["sys/graph"] = d.graph.wire_file[:]
     d.root.guest.files["sys/namespace"] = d.graph.index[:]
+    if !published {return false}
     d.root.guest.files["sys/reply"] = d.graph.reply[:]
     for &p,i in d.panes {
         if p.compositor && p.desktop!=nil {
@@ -287,6 +291,7 @@ publish_wires :: proc(d: ^Desktop) {
             if session.receive_files(&p.desktop.graph,data) {p.desktop.topology=true}
         }
     }
+    return true
 }
 
 @(private)
@@ -560,9 +565,15 @@ run_child :: proc(d: ^Desktop, i: u32, cost: u64, meter: ^Traffic) {
     }
     if d.slots[i].pins&pins.BENTO_OUT!=0 {
         if pane.code.connected {
+            if guest_ports.provide(&pane.guest.resources, "mnt/pin/edit", {.Write}) != .Ok {
+                fmt.eprintln("editor output grant failed")
+                eject(d,i,true)
+                return
+            }
             pane.guest.files["mnt/pin/name"]=transmute([]byte)pane.code.label
             pane.guest.files["mnt/pin/source"]=transmute([]byte)pane.code.original
         } else {
+            guest_ports.provide(&pane.guest.resources, "mnt/pin/edit", {})
             delete_key(&pane.guest.files,"mnt/pin/name")
             delete_key(&pane.guest.files,"mnt/pin/source")
         }
@@ -682,7 +693,7 @@ step_desktop :: proc(d: ^Desktop, elapsed: f64, cost: u64, app:^Player=nil) -> s
     }
     if app!=nil && app.canvas_ack!=nil && d.canvas.board!=0 {pump_resources(d,app)}
     if d.topology {
-        publish_wires(d)
+        if !publish_wires(d) {return "could not publish Stitch graph"}
         d.frame.dirty |= session.TOPOLOGY
     }
     if owner {
@@ -839,19 +850,17 @@ bind_document :: proc(editor,target:^Pane,key:[2]u32)->bool {
         code.label=strings.clone(label)
         code.original=strings.clone(string(original))
         code.revision,code.used=0,0
+        guest_ports.provide(&editor.guest.resources, "mnt/pin/edit", {})
+        delete(code.body)
+        code.body=""
     }
     code.key,code.connected,code.program=key,true,id
     rev:=bento_parameter(editor,0)
     if rev==0 || rev==code.revision {return true}
-    data:=checkpoint(editor.guest,editor.checkpoint)
-    if len(data)<80 {return true}
-    n,_:=le.get_u32(data[72:],.Little)
-    if n>u32(len(data)-80) {return true}
-    tail:=data[76+n:]
-    size,_:=le.get_u32(tail,.Little)
-    if size>u32(len(tail)-4) || string(tail[4:][:size])!=label {return true}
+    data,ok:=guest_ports.output(&editor.guest.resources,"mnt/pin/edit")
+    if !ok {return true}
     delete(code.body)
-    code.body=strings.clone(string(data[76:][:n]))
+    code.body=strings.clone(string(data))
     code.revision=rev
     return true
 }

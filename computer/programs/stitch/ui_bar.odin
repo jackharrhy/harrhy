@@ -140,7 +140,8 @@ draw_topbar_slab :: proc(b: v.Canvas, t: ^v.Theme) {
         draw_shared_bar(b,t,width,y)
         if width>=960 {button(b,562,y,52,20,t.bg_control,t.border_subtle,t.ink_primary,.UI,"Type",11,HIT_TYPE)}
         button(b,334,y,52,20,t.bg_control,t.border_subtle,t.ink_primary,.UI,"Run",11,HIT_APPS_BTN)
-        button(b,396,y,66,20,t.bg_control,t.border_subtle,t.ink_primary,.UI,"Pattern" if rack_loaded && rack.n>0 && rack.nodes[0].app=="pattern" else "Cards",11,HIT_MUSIC)
+        if entered!=0 {button(b,396,y,66,20,t.bg_control,t.border_subtle,t.ink_primary,.UI,"< Root",11,HIT_GROUP,NO_WINDOW)}
+        else {button(b,396,y,66,20,t.bg_control,t.border_subtle,t.ink_primary,.UI,"Cards",11,HIT_MUSIC)}
         button(b,466,y,92,20,t.bg_control,t.border_subtle,t.ink_primary,.UI,"Finish",11,HIT_MATERIALS)
         return
     }

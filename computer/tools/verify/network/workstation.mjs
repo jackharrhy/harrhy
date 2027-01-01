@@ -2,7 +2,7 @@
 import { measureOutput } from "../rack/output-meter.mjs";
 import { selectProjection } from "./projection.mjs";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
@@ -47,6 +47,8 @@ const imported = (sampled) =>
       ) === "Pulse lab";
 const readScore = () => window.workstation.asset.slice(72);
 const interactive = process.argv.includes("--interactive");
+const twinProjects = process.argv.includes("--two-songs");
+const serviceKey = twinProjects ? randomBytes(32).toString("hex") : "";
 const mixed = interactive || process.argv.includes("--browser");
 const recursive = process.argv.includes("--recursive");
 const hardware = process.argv.includes("--hardware");
@@ -78,7 +80,13 @@ function launch(profile, args) {
       COMPUTER_PROJECT_DIR: project,
       COMPUTER_ENGINE_DIR: resolve("engine"),
       COMPUTER_DATA_DIR: dir + "/" + profile,
-      COMPUTER_ROOM_ID: "",
+      COMPUTER_ROOM_ID: twinProjects ? "workshop" : "",
+      ...(twinProjects && {
+        COMPUTER_QUIC_BIND: "127.0.0.1",
+        COMPUTER_ROOM_SECRET: serviceKey,
+        COMPUTER_PUBLIC_ORIGIN: "https://world.harrhy.localhost",
+        COMPUTER_GUEST_SEATS: "1",
+      }),
     },
   });
   children.push(proc);
@@ -148,20 +156,24 @@ const use = (tick) => [
 ];
 
 async function startRoom() {
+  const players = twinProjects ? 3 : 2;
   const server = launch("server", [
     "serve",
     "--map",
     "workshop",
     "--players",
-    "2",
+    String(players),
   ]);
   const invitations = [];
   for await (const line of createInterface({ input: server.stdout })) {
     const file = line.match(/--join "([^"]+)"/)?.[1];
     if (file) invitations.push(file);
-    if (invitations.length === 2) break;
+    if (invitations.length === players) break;
   }
-  assert.equal(invitations.length, 2);
+  assert.equal(invitations.length, players);
+  // Use the last seat for a revocable Pattern attachment. The wall
+  // viewers use their separate direct invitations throughout the test.
+  if (twinProjects) invitations.reverse();
   return { server, invitations };
 }
 
@@ -176,7 +188,7 @@ async function verify() {
       const x = (seat++ - 1) * 1.2;
       const position = hardware
         ? "2.29,0,-3.62"
-        : (portals ? -4.6 + x / 2 : x) + ",0,-3.8";
+        : (portals ? -4.6 + x / 2 : twinProjects ? x * 0.65 : x) + ",0,-3.8";
       return 'role = "player" pos = vec3(' + position + ")";
     },
   );
@@ -276,6 +288,30 @@ async function verify() {
       const [status] = await once(child, "exit");
       assert.equal(status, 0);
     };
+    if (mixed) {
+      const page = await connectBrowser([invitations[0]]);
+      const { cameraCard } = await import("./two-songs.ts");
+      await cameraCard(page, () =>
+        peer(
+          1,
+          [
+            "--look-at",
+            "45=396,72",
+            "--button-at",
+            "190=1,1",
+            "--look-at",
+            "218=47,-10",
+            "--button-at",
+            "285=0,2",
+            "--look-at",
+            "316=-47,10",
+            ...use(350),
+          ],
+          [],
+        ),
+      );
+      return;
+    }
     await Promise.all([
       peer(0, [...use(40), ...use(880)], [115, 265, 445, 665, 935]),
       peer(
@@ -372,10 +408,20 @@ async function verify() {
       viewport: { width: 1600, height: recursive ? 940 : 900 },
     });
     if (!interactive) await page.addInitScript(measureOutput);
-    if (process.argv.includes("--compare-pcm")) {
+    if (twinProjects || process.argv.includes("--compare-pcm")) {
       const { capturePatch } =
         await import("../../../libstitch/tests/wall.mjs");
       await page.addInitScript(capturePatch);
+      if (twinProjects)
+        await page.addInitScript(() => {
+          // Run the actual worklet against Chrome's clocked silent sink.
+          // The test reads the final mix without opening a speaker.
+          window.AudioContext = class extends AudioContext {
+            constructor(options) {
+              super({ ...options, sinkId: { type: "none" } });
+            }
+          };
+        });
     }
     if (process.argv.includes("--pocket")) {
       await page.addInitScript(() => {
@@ -401,7 +447,7 @@ async function verify() {
         };
       });
     }
-    await page.addInitScript(() => {
+    await page.addInitScript((traceCanvas) => {
       const screen = (window.workstation = {
         draws: 0,
         focus: false,
@@ -421,6 +467,13 @@ async function verify() {
       };
       window.Worker = class extends Worker {
         constructor(...args) {
+          if (traceCanvas) {
+            const url = new URL(args[0], location.href);
+            if (url.protocol !== "blob:") {
+              url.searchParams.set("traceCanvas", "1");
+              args[0] = url;
+            }
+          }
           super(...args);
           this.postMessage = (
             (send) =>
@@ -441,6 +494,24 @@ async function verify() {
               screen.playing = true;
             if (data.projected) {
               const { w, h, dpr } = data.projected;
+              const hits = data.projected.frame.worldEvents
+                .filter((e) => e.eventId === 0x31544353)
+                .map((e) => {
+                  const view = new DataView(new Uint8Array(e.data).buffer);
+                  return {
+                    a: e.target,
+                    k: view.getUint32(0, true),
+                    b: view.getUint32(20, true),
+                    id: view.getUint32(24, true),
+                    x:
+                      (view.getFloat32(4, true) + view.getFloat32(12, true)) /
+                      2,
+                    y:
+                      (view.getFloat32(8, true) + view.getFloat32(16, true)) /
+                      2,
+                  };
+                });
+              if (hits.length) screen.hits = hits;
               screen.draws++;
               screen.sockets = data.projected.sockets;
               screen.layout = [w, h];
@@ -451,7 +522,7 @@ async function verify() {
           });
         }
       };
-    });
+    }, twinProjects || hardware);
     const url = new URL(readFileSync(grants.pop(), "utf8").trim());
     if (recursive) url.searchParams.set("desktop", "1");
     await page.goto(url.href);
@@ -526,6 +597,20 @@ async function verify() {
   if (process.argv.includes("--ensemble")) {
     assert(page && !recursive, "--ensemble requires --browser");
     const file = process.argv[process.argv.indexOf("--ensemble") + 1];
+    if (twinProjects) {
+      const { twoSongs } = await import("./two-songs.ts");
+      await twoSongs(
+        page,
+        resolve(file),
+        invitations,
+        connectBrowser,
+        serviceKey,
+        player,
+        children,
+        dir,
+      );
+      return;
+    }
     const send = await page.context().newCDPSession(page);
     for (const type of ["dragEnter", "dragOver", "drop"]) {
       await send.send("Input.dispatchDragEvent", {

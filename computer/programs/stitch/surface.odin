@@ -129,7 +129,7 @@ child_viewport :: proc(w: ^Window) -> (u32,u32) {
     // or pointer coordinate space of the image published into World.
     if jack:=world_socket(w.port); jack!=nil && jack.pin==pins.IMAGE+1 {
         width,height=w.cw,w.ch
-    } else if view == VIEW_CANVAS && !solo_active && world_terminal(w.port)<0 {
+    } else if view == VIEW_CANVAS && !solo_active {
         width, height = w.cw-2*win_border(), w.ch-win_title_h()-win_border()
     }
     return u32(clamp(width,64,pane_edge())), u32(clamp(height,64,pane_edge()))

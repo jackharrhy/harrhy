@@ -3,12 +3,12 @@
     id = "pattern"
     title = "Pattern"
     category = "workbench"
-    flags = "keys,controls,movable,clock:sync,events_out:A,events_out:B,events_out:C,send:Samples"
+    flags = "keys,controls,movable,clock:sync,events_out:A,events_out:B,events_out:C,send:Samples,send:T01,send:T02,send:T03,send:T04,send:T05,send:T06,send:T07,send:T08,send:T09,send:T10,send:T11,send:T12,send:T13,send:T14,send:T15,send:T16,send:T17,send:T18,send:T19,send:T20,send:T21,send:T22,send:T23,send:T24,send:T25,send:T26,send:T27,send:T28,send:T29,send:T30,send:T31,send:T32"
     default_w = 666
     default_h = 564
     summary = "Drop a module or MIDI clip onto Stitch to edit orders, patterns and volume macros."
     profile = "vector_small"
-    uses = ["host.input", "host.display", "vector", "host.files"]
+    uses = ["guest.cj", "host.input", "host.display", "vector", "host.files"]
     files = [{ path = "dsp.wasm" }]
     sources = ["main.odin"]
 }

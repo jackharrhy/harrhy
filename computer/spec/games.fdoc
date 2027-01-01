@@ -124,7 +124,7 @@ The image coordinate is (0.25, 0.5). On a 960 by 540 panel this gives
 closer hit at distance 1 hides the panel. Back faces do not accept input.
 
 @require[replay/workshop]{
-Hit the tilted triangle at the interpolated coordinates. Reject the
+World must hit the tilted triangle at the interpolated coordinates and reject the
 missing corner, a back face and a hit beyond the closest obstruction.
 }
 

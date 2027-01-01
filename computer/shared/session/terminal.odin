@@ -9,9 +9,8 @@ import res "../resource"
 // The compositor is the only sender. Guest strings identify resources in
 // its own namespace. Never parse a path as an address in the host OS.
 graph_request :: proc(g:^Graph, slots:[]Slot, body:[]byte, shared:bool) {
-    sync_endpoints(g,slots)
     clear(&g.reply)
-    status:=execute(g,slots,body,shared)
+    status:=execute(g,slots,body,shared) if sync_endpoints(g,slots) else res.Status.Exhausted
     if status!=.Ok || len(g.reply)==0 {
         msg:=fmt.aprintf("%v",status)
         defer delete(msg)

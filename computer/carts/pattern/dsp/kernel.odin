@@ -16,7 +16,7 @@ State :: struct {
 }
 
 kernel :: proc()->s.Kernel {
-    return {state_bytes=size_of(State),inputs=1,outputs=4,prepare=prepare,release=release,configure=configure,block=block}
+    return {state_bytes=size_of(State),inputs=1,outputs=4+tracker.MAX_TRACKS,prepare=prepare,release=release,configure=configure,block=block}
 }
 
 configure :: proc(f:^s.Frame,w:s.Words)->bool {
@@ -35,16 +35,18 @@ block :: proc(f:^s.Frame,planes:[^]s.Stereo,n:int) {
         for j in 0..<3 {s.phrase_push(&b[j],0,255,0,0)}
         v.reset_chips=false
     }
+    stems:=planes[5*s.QUANTUM:(5+tracker.MAX_TRACKS)*s.QUANTUM]
+    for &x in stems {x={}}
     if v.track.playing {
         start:=0
         for i in 0..<n {
             if index,fraction,running:=s.step(planes[i]); running {
-                if start<i {tracker.render_at(&v.track,samples[start:i],v.frame+u64(start))}
-                samples[i]=tracker.pulse(&v.track,index,fraction)
+                if start<i {tracker.render_at(&v.track,samples[start:i],v.frame+u64(start),stems[start:],s.QUANTUM)}
+                samples[i]=tracker.pulse(&v.track,index,fraction,stems[i:],s.QUANTUM)
                 start=i+1
             }
         }
-        if start<n {tracker.render_at(&v.track,samples[start:],v.frame+u64(start))}
+        if start<n {tracker.render_at(&v.track,samples[start:],v.frame+u64(start),stems[start:],s.QUANTUM)}
         v.frame+=u64(n)
         f.cursor=u32(v.track.order)<<16 | u32(v.track.row+1)
         return

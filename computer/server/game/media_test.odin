@@ -2,16 +2,86 @@ package game
 
 import "core:testing"
 import m "../../shared/relay"
+import q "../../core/network/quic"
+
+image_match :: proc(src,dst:m.Profile)->m.Profile {
+    return m.negotiate({m.OFFER,m.IMAGE,src},{m.REQUEST,m.IMAGE,dst})
+}
+
+@(test)
+endpoint_identity :: proc(t:^testing.T) {
+    src := m.Header{op=m.OFFER,kind=m.AUDIO,profile=m.PCM}
+    dst := m.Header{op=m.REQUEST,kind=m.IMAGE,profile=m.PCM}
+    testing.expect(t,m.negotiate(m.endpoint(src),m.endpoint(dst))=={})
+    src.kind=m.IMAGE
+    testing.expect(t,m.negotiate(m.endpoint(src),m.endpoint(dst))==m.PCM)
+    testing.expect(t,m.negotiate(m.endpoint(dst),m.endpoint(src))=={})
+    src.op=m.START
+    testing.expect(t,m.negotiate(m.endpoint(src),m.endpoint(dst))=={})
+    testing.expect(t,image_match({320,180,24,m.PIXELS|m.OPUS},{320,180,24,m.PIXELS})=={})
+    testing.expect(t,image_match({320,180,24,m.VP8},{320,180,24,m.EXACT_VP8|m.VP8})=={})
+    for n in ([]int{m.BLOCK-1,m.BLOCK,m.BLOCK+1}) {
+        testing.expect(t,m.fits(m.AUDIO,m.PCM,n)==(n==m.BLOCK))
+    }
+}
+
+@(test)
+subscription_replacement :: proc(t:^testing.T) {
+    // Exercise the room parser and grant state without a transport worker.
+    a: Authority
+    ep: q.Endpoint
+    room:=Room{authority=&a,endpoint=&ep}
+    defer delete(room.clients)
+    defer delete(a.world.members)
+    src:=Connection{peer={player=1,generation=1},subscribed=true,media={ready=true,stream=4}}
+    dst:=Connection{peer={player=2,generation=1},subscribed=true,media={ready=true,stream=4}}
+    defer delete(src.media.bytes)
+    defer delete(dst.media.bytes)
+    room.clients[11],room.clients[12]=&src,&dst
+    a.world.members[1]={generation=1}
+    a.world.members[2]={generation=1}
+    offer:=m.Header{op=m.OFFER,kind=m.IMAGE,profile={320,180,24,m.EXACT_VP8|m.VP8}}
+    request:=m.Header{op=m.REQUEST,kind=m.IMAGE,peer=1,profile={640,480,30,m.VP8}}
+    testing.expect(t,receive_media(&room,&src,{peer=11,stream=4,data=m.bytes(&offer)}))
+    testing.expect(t,receive_media(&room,&dst,{peer=12,stream=4,data=m.bytes(&request)}))
+    track:=&dst.media.tracks[m.IMAGE]
+    testing.expect(t,track.grant!=0 && track.owner==11 && track.profile.w==320)
+    track.pending=1
+    before:=track^
+    for size in ([]u32le{128,640}) {
+        failed:=request
+        failed.profile.w=size
+        if size==640 {failed.profile.formats=m.PIXELS}
+        testing.expect(t,receive_media(&room,&dst,{peer=12,stream=4,data=m.bytes(&failed)}))
+        testing.expect(t,track^==before && dst.media.requests[m.IMAGE]==request)
+    }
+    request.profile.hz=20
+    testing.expect(t,receive_media(&room,&dst,{peer=12,stream=4,data=m.bytes(&request)}))
+    testing.expect(t,track.grant!=before.grant && track.profile.hz==20 && track.pending==0)
+    ack:=m.Header{op=m.ACK,kind=m.IMAGE,grant=u32le(before.grant)}
+    testing.expect(t,receive_media(&room,&dst,{peer=12,stream=4,data=m.bytes(&ack)}))
+    // The retired grant must be discarded before validating its VP8 payload.
+    late:=m.Header{op=m.DATA,kind=m.IMAGE,grant=ack.grant,profile={w=1}}
+    packet:[m.SIZE+1]byte
+    copy(packet[:],m.bytes(&late))
+    testing.expect(t,receive_media(&room,&src,{peer=11,stream=4,data=packet[:]}))
+    testing.expect(t,track.pending==0 && !track.key)
+    offer.profile={}
+    testing.expect(t,receive_media(&room,&src,{peer=11,stream=4,data=m.bytes(&offer)}))
+    testing.expect(t,track^=={} && dst.media.requests[m.IMAGE]=={})
+    a.world.members[1]={generation=2}
+    testing.expect(t,!receive_media(&room,&src,{peer=11,stream=4,data=packet[:]}))
+}
 
 @(test)
 independent_tracks :: proc(t:^testing.T) {
     src:=m.Profile{1920,1080,60,3}
-    testing.expect_value(t,m.negotiate(0,src,{1024,768,30,1}),m.Profile{1024,576,30,1})
-    testing.expect_value(t,m.negotiate(0,src,{3840,2160,120,3}),m.Profile{1920,1080,60,2})
-    testing.expect_value(t,m.negotiate(0,src,{600,180,72,1}),m.Profile{320,180,60,1})
-    testing.expect_value(t,m.negotiate(0,src,{}),m.Profile{})
-    testing.expect_value(t,m.negotiate(0,{640,360,40,2},{800,800,90,1}),m.Profile{})
-    testing.expect_value(t,m.negotiate(1,m.PCM,m.PCM),m.PCM)
+    testing.expect_value(t,image_match(src,{1024,768,30,1}),m.Profile{1024,576,30,1})
+    testing.expect_value(t,image_match(src,{3840,2160,120,3}),m.Profile{1920,1080,60,2})
+    testing.expect_value(t,image_match(src,{600,180,72,1}),m.Profile{320,180,60,1})
+    testing.expect_value(t,image_match(src,{}),m.Profile{})
+    testing.expect_value(t,image_match({640,360,40,2},{800,800,90,1}),m.Profile{})
+    testing.expect_value(t,m.negotiate({m.OFFER,m.AUDIO,m.PCM},{m.REQUEST,m.AUDIO,m.PCM}),m.PCM)
     testing.expect(t,!m.valid(0,{max(u32le),max(u32le),10,1}))
     testing.expect(t,!m.fits(0,src,1920*1080*4+1))
     testing.expect(t,!m.valid(1,src))
@@ -21,21 +91,21 @@ independent_tracks :: proc(t:^testing.T) {
 @(test)
 visualizer_plans :: proc(t:^testing.T) {
     film:=m.Profile{320,180,24,m.EXACT_VP8|m.VP8}
-    testing.expect_value(t,m.negotiate(0,film,{336,231,60,3}),m.Profile{320,180,24,m.VP8})
-    testing.expect_value(t,m.negotiate(0,film,{200,231,60,3}),m.Profile{})
-    testing.expect_value(t,m.negotiate(0,film,{336,231,20,3}),m.Profile{320,180,20,m.VP8})
+    testing.expect_value(t,image_match(film,{336,231,60,3}),m.Profile{320,180,24,m.VP8})
+    testing.expect_value(t,image_match(film,{200,231,60,3}),m.Profile{})
+    testing.expect_value(t,image_match(film,{336,231,20,3}),m.Profile{320,180,20,m.VP8})
     src:=m.Profile{356,225,60,3|m.FILTERED_SIGNAL}
     plain:=m.Profile{336,231,60,3}
-    testing.expect_value(t,m.negotiate(0,src,plain).formats,u32le(m.VP8))
+    testing.expect_value(t,image_match(src,plain).formats,u32le(m.VP8))
     plain.formats|=m.SIGNAL
-    testing.expect_value(t,m.negotiate(0,src,plain).formats,u32le(m.VP8))
+    testing.expect_value(t,image_match(src,plain).formats,u32le(m.VP8))
     plain.formats|=m.FILTERED_SIGNAL
-    plan:=m.negotiate(0,src,plain)
+    plan:=image_match(src,plain)
     testing.expect_value(t,plan.formats,u32le(m.FILTERED_SIGNAL))
     testing.expect(t,m.fits(0,plan,360) && !m.fits(0,plan,308) && !m.fits(0,plan,361))
     src.formats=3|m.SIGNAL
-    testing.expect(t,m.fits(0,m.negotiate(0,src,plain),308))
-    testing.expect_value(t,m.negotiate(0,src,{4,4,60,7}).formats,u32le(m.VP8))
+    testing.expect(t,m.fits(0,image_match(src,plain),308))
+    testing.expect_value(t,image_match(src,{4,4,60,7}).formats,u32le(m.VP8))
 }
 
 @(test)

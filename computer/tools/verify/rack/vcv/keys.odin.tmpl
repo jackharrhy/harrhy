@@ -1,8 +1,8 @@
 lit:u32
 refresh :: proc(h:fe.Host) {
-    buf:[4]u8
-    data,err:=fe.read_file(h,"/mnt/pin/monitor",buf[:])
-    if err!=.None || len(data)!=4 {return}
+    buf:[fe.PAGE_HEADER+4]u8
+    data,ok:=fe.read_record(h,"/mnt/pin/monitor",&p.reader,buf[:])
+    if !ok {return}
     mask:=u32(data[0])|u32(data[1])<<8|u32(data[2])<<16
     if mask!=lit {lit=mask; p.dirty=true}
 }

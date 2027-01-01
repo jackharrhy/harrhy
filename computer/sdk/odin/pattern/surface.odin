@@ -20,7 +20,25 @@ columns :: proc(w:Window,q:^Score)->int {return max(0,min((w.width-48)/(117 if w
 visible :: proc(w:Window,q:^Score)->int {return max(0,min((w.height-w.top)/max(1,w.step),q.rows-w.first))}
 pitch_width :: proc(w:Window,q:^Score)->int {return (w.width-48)/max(1,columns(w,q))}
 
-hit :: proc(w:Window,q:^Score,x,y:int)->(Cursor,bool) {
+// Column order belongs to a view. Cursors, cells and output pins always
+// keep the original track index, including when the view is scrolled.
+valid_columns :: proc(order:[]u8,lanes:int)->bool {
+    if len(order)==0 {return true}
+    if len(order)!=lanes {return false}
+    seen:[256]bool
+    for id in order {
+        if int(id)>=lanes || seen[id] {return false}
+        seen[id]=true
+    }
+    return true
+}
+
+track_at :: proc(order:[]u8,column:int)->int {
+    return column if len(order)==0 else int(order[column])
+}
+
+hit :: proc(w:Window,q:^Score,x,y:int,order:[]u8=nil)->(Cursor,bool) {
+    if w.bank<0 || !valid_columns(order,q.lanes) {return {},false}
     width:=pitch_width(w,q)
     if x<48 || y<w.top || width<1 || w.step<1 {return {},false}
     lane,row:=(x-48)/width,(y-w.top)/w.step
@@ -31,7 +49,7 @@ hit :: proc(w:Window,q:^Score,x,y:int)->(Cursor,bool) {
         for start,k in XM_START[:5] {if local>=width*start/100 {field=Field(k)}}
     } else if local>=width*7/10 {field=.Level}
     else if local>=width*4/10 {field=.Instrument}
-    return {w.first+row,w.bank+lane,field},true
+    return {w.first+row,track_at(order,w.bank+lane),field},true
 }
 
 stamp :: proc(q:^Score,order:int,cursor:Cursor,key,octave,inst:int)->bool {
@@ -120,7 +138,8 @@ xm_row :: proc(p:Painter,c:[5]u8,x,y,width,step:int,focus:int,style:Grid_Style) 
     }
 }
 
-draw_tracker :: proc(p:Painter,w:Window,q:^Score,style:Grid_Style,sampled:[][5]u8=nil) {
+draw_tracker :: proc(p:Painter,w:Window,q:^Score,style:Grid_Style,sampled:[][5]u8=nil,order:[]u8=nil) {
+    if !valid_columns(order,q.lanes) {return}
     if w.order<0 || w.order>=q.orders || w.first<0 || w.bank<0 {return}
     width:=pitch_width(w,q)
     palette:=style.buses
@@ -129,7 +148,7 @@ draw_tracker :: proc(p:Painter,w:Window,q:^Score,style:Grid_Style,sampled:[][5]u
     p.emit(p.target,0,0,w.width,w.top,style.header,"")
     p.emit(p.target,24,w.top/2,0,0,dim,"ROW")
     for j in 0..<columns(w,q) {
-        lane:=j+w.bank
+        lane:=track_at(order,j+w.bank)
         accent:=style.focus if sampled!=nil else palette[q.buses[lane]]
         x:=48+j*width
         if lane==w.selected.lane {
@@ -162,7 +181,7 @@ draw_tracker :: proc(p:Painter,w:Window,q:^Score,style:Grid_Style,sampled:[][5]u
         if live {p.emit(p.target,0,y,4,w.step,style.playhead,"")}
         digits(p,24,cy,row,style.playhead if live else (ink if row%4==0 else dim))
         for j in 0..<columns(w,q) {
-            lane,x:=w.bank+j,48+j*width
+            lane,x:=track_at(order,w.bank+j),48+j*width
 
             selected:=w.selected.row==row && w.selected.lane==lane
             p.emit(p.target,x,y,1,w.step,style.divider,"")

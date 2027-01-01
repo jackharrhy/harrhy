@@ -16,6 +16,7 @@ st_mute :: proc "c"(d:^Project,mask:u32) {
 st_order :: proc "c"(d:^Project,i:i32)->i32 {
     context=runtime.default_context()
     if i<0 || i>=i32(d.score.orders) {return -1}
+    if d.graph==nil && len(d.xm.data)>0 {return i32(d.xm.data[80+i])}
     if len(d.module.data)>0 {return i32(song.pattern_number(&d.module,int(i)))}
     return i
 }
@@ -104,7 +105,7 @@ st_sample :: proc "c"(d:^Project,inst,key:i32,dst:[^]f32,width:i32,meta:[^]i32)-
 @(export)
 st_node :: proc "c"(d:^Project,id:i32,name:[^]byte,cap:i32,inputs:^u32)->i32 {
     context=runtime.default_context()
-    if id<0 || id>=i32(len(d.graph.nodes)) || name==nil || inputs==nil || cap<1 {return 0}
+    if d.graph==nil || id<0 || id>=i32(len(d.graph.nodes)) || name==nil || inputs==nil || cap<1 {return 0}
     port:=d.graph.nodes[id].port
     inputs^=0
     for e in d.graph.cables {

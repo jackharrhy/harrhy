@@ -10,12 +10,11 @@ import st ".."
 import "../../shared/chip"
 import song "../../shared/song"
 import p "../../sdk/odin/pattern"
-import "../../sdk/odin/pins"
 import s "../../sdk/odin/signal"
 
 Project :: struct {
     entry:p.Entry,
-    graph: st.Graph,
+    graph: ^st.Graph,
     score:p.Score,
     module:song.Document,
     tables:^song.Tables,
@@ -37,6 +36,7 @@ Project :: struct {
 }
 
 publish :: proc(d:^Project,reset:=false)->bool {
+    if d.graph==nil {return true}
     if reset {
         if len(d.module.data)>0 {
             song.clear_edits(&d.live)
@@ -51,7 +51,26 @@ publish :: proc(d:^Project,reset:=false)->bool {
     d.graph.assets[i]=d.module.data if len(d.module.data)>0 else d.score.data
     d.revision+=1
     for &node in d.graph.nodes {if node.port==u32(i+1) {node.key=d.revision;node.words[3]=s.CLOCK_REQUEST}}
-    return st.publish(&d.graph)
+    return st.publish(d.graph)
+}
+
+// An attached view borrows the project's execution. Only the score and
+// edit cursor live here. Loading an invalid view cannot create a new song.
+@(export)
+st_open_view :: proc "c"(src:[^]u8,count:u32)->^Project {
+    context=runtime.default_context()
+    if src==nil || count<4 {return nil}
+    d:=new(Project)
+    d.sequencer,d.scope= -1,-1
+    data:=src[:count]
+    if comp.is_xm(data) {
+        if load_view_xm(d,data) {return d}
+    } else if len(data)<=len(d.buffer) {
+        copy(d.buffer[:],data)
+        if p.decode(&d.score,d.buffer[:count]) {return d}
+    }
+    st_close(d)
+    return nil
 }
 
 @(export)
@@ -95,19 +114,15 @@ open_score :: proc(src:[^]u8,count:u32,full:bool)->^Project {
         }
         if !p.decode(&d.score,d.buffer[:len(data)]) {return nil}
     }
-    if !st.init(&d.graph,scene,modules[:]) {return nil}
+    d.graph=new(st.Graph)
+    definition:=sampled_scene if !full && len(d.module.data)>0 else scene
+    if !st.init(d.graph,definition,modules[:]) {return nil}
     d.sequencer,d.scope= -1,-1
     for m,i in d.graph.modules {if m.schema.app=="pattern" {d.sequencer=i};if m.schema.app=="oscilloscope" {d.scope=i}}
     if len(d.module.data)>0 && d.sequencer>=0 {
         song.attach_scopes(&d.live,&d.lanes)
         d.reference=full
         d.graph.owner,d.graph.attach=d,attach_sampled
-        if !full {
-            layout:=pins.outputs(d.graph.modules[d.sequencer].schema.layout)
-            index,found:=pins.lookup(layout,"Samples")
-            if !found {return nil}
-            st.isolate(&d.graph,d.graph.nodes[d.sequencer].port,index)
-        }
     }
     if d.sequencer<0 || !publish(d) {return nil}
     valid=true
@@ -118,7 +133,10 @@ open_score :: proc(src:[^]u8,count:u32,full:bool)->^Project {
 st_close :: proc "c"(d:^Project) {
     context=runtime.default_context()
     if d==nil {return}
-    st.dispose(&d.graph)
+    if d.graph!=nil {
+        st.dispose(d.graph)
+        free(d.graph)
+    }
     delete(d.module.data)
     delete(d.xm.data)
     delete(d.unpacked)
@@ -139,6 +157,7 @@ st_data :: proc "c"(d:^Project,dst:[^]u8,cap:u32)->u32 {
 @(export)
 st_play :: proc "c"(d:^Project,play:u32) {
     context=runtime.default_context()
+    if d.graph==nil {return}
     intrinsics.atomic_store(&d.playing,play)
 }
 @(export)

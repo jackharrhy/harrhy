@@ -8,7 +8,7 @@
     default_h = 310
     summary = "Select A-D to edit. Queue a bank for the next bar or cancel the pending change."
     profile = "vector_small"
-    uses = ["host.input", "host.display", "vector", "host.files"]
+    uses = ["guest.cj", "host.input", "host.display", "vector", "host.files"]
     files = [{ path = "dsp.wasm" }]
     sources = ["main.odin"]
 }

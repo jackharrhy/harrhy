@@ -27,6 +27,7 @@ Panel :: struct {
     size: Point,
     features:u32,
     phase:u32,
+    reader:fe.Reader,
     dirty:bool,
     active:int,
     origin:Point,
@@ -61,6 +62,7 @@ init_controls :: proc(p:^Panel,h:fe.Host,defaults:audio.Controls) -> fe.Error {
     caps,err:=fe.display_caps(h)
     if err!=.None { return err }
     p.controls=defaults
+    p.reader={}
     p.size={f32(caps.display_width),f32(caps.display_height)}
     p.features=caps.feature_bits
     p.fonts={}
@@ -265,8 +267,8 @@ paint_dials :: proc(p:^Panel,b:v.Canvas,layout:[]Dial,scale:proc(int,int)->(int,
 
 // Read only the latest cursor. The DSP clock never depends on repainting.
 monitor :: proc(p:^Panel,h:fe.Host) {
-    bytes:[4]u8
-    if data,err:=fe.read_file(h,"/mnt/pin/monitor",bytes[:]); err==nil && len(data)==4 {
+    bytes:[fe.PAGE_HEADER+4]u8
+    if data,ok:=fe.read_record(h,"/mnt/pin/monitor",&p.reader,bytes[:]); ok {
         next,_:=le.get_u32(data,.Little)
         if next!=p.phase {p.phase=next; p.dirty=true}
     }

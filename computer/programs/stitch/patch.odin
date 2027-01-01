@@ -25,7 +25,7 @@ build_document :: proc(doc:scene.Document) {
     pending_count=0
     plan,ok:=scene.plan(doc,schemas[:],project_memory)
     project=plan
-    if !ok {return}
+    if !ok || project.n==0 {return}
     project.ports=take(u32,project.n)
     assignments=take(u32,project.n)
     sockets:=0
@@ -144,11 +144,20 @@ link_project :: proc() {
     }
 }
 
+// Ports are reusable. Closing a pane leaves its definition available for
+// another instance, but the replacement cart must not inherit its group.
+bound_port :: proc(plan:^Plan,i:int)->u32 {
+    p:=plan.ports[i]
+    if p>=u32(len(wins)) || !wins[p].used {return NO_WINDOW}
+    if plan==&rack && shared.board!=0 && (p>=u32(len(shared.panes)) || shared.panes[p].id!=plan.nodes[i].id) {return NO_WINDOW}
+    return p
+}
+
 input_label :: proc(port,index,pin: u32) -> string {
     for plan in ([2]^Plan{&project,&rack}) {
         if !(plan==&rack ? rack_loaded : plan.active) || len(plan.ports)<plan.n {continue}
         for node,i in plan.nodes[:plan.n] {
-            if plan.ports[i]==port && node.app==port_app(port) && index<u32(len(node.labels)) && node.labels[index]!="" { return node.labels[index] }
+            if bound_port(plan,i)==port && node.app==port_app(port) && index<u32(len(node.labels)) && node.labels[index]!="" { return node.labels[index] }
         }
     }
     _,name:=pins.port(pin_layout(port),index)
@@ -160,19 +169,45 @@ bundle :: proc(port: u32) -> ^Bundle {
     for plan in ([2]^Plan{&project,&rack}) {
         if !(plan==&rack ? rack_loaded : plan.active) || len(plan.ports)<plan.n {continue}
         for &g,i in plan.groups[:plan.n] {
-            if g.name!="" && plan.ports[i]==port { return &g }
+            if g.name!="" && bound_port(plan,i)==port { return &g }
         }
     }
     return nil
 }
 
+// The public outlet has the occurrence ID. Every other leaf carries
+// that ID as its owner, independent of the original definition.
+entered:u32
+parent_view:[3]f32
+
+is_outlet :: proc(p:u32)->bool {
+    return shared.board!=0 && p<u32(len(shared.panes)) && wins[p].scope>1 && wins[p].scope==shared.panes[p].id
+}
+
+visit :: proc(scope:u32) {
+    if entered==scope {return}
+    if scope==0 {
+        cam_x,cam_y,cam_zoom=parent_view.x,parent_view.y,parent_view.z
+        entered=0
+    } else {
+        if entered==0 {parent_view={cam_x,cam_y,cam_zoom}}
+        entered=scope
+        fit_canvas_camera()
+    }
+    dirty=true
+}
+
 project_hidden :: proc(port: u32) -> bool {
+    if entered!=0 {return wins[port].scope!=entered}
+    if wins[port].scope>1 {return !is_outlet(port)}
     for plan in ([2]^Plan{&project,&rack}) {
         if !(plan==&rack ? rack_loaded : plan.active) || len(plan.ports)<plan.n {continue}
         for &g,i in plan.groups[:plan.n] {
-            if !g.folded || plan.ports[i]==port { continue }
-            for p,j in plan.ports[g.first:g.end] {
-                if p==port && !plan.nodes[g.first+j].exposed {return true}
+            if !g.folded { continue }
+            anchor:=bound_port(plan,i)
+            if anchor==NO_WINDOW || anchor==port {continue}
+            for j in g.first..<g.end {
+                if bound_port(plan,j)==port && !plan.nodes[j].exposed {return true}
             }
         }
     }

@@ -10,17 +10,18 @@ import "core:math"
 
 Signal :: struct {
     analysis:spectrum.Analysis,
-    buffer:[4+4*spectrum.N]u8,
+    reader:fe.Reader,
+    buffer:[fe.PAGE_HEADER+4+4*spectrum.N]u8,
     pcm:[spectrum.N][2]f32,
     levels:spectrum.Bins,
     peak:f32,
 }
 
 upload :: proc(v:^Signal,h:fe.Host,r:draw.Ring,texture:u32,dt:u32) -> fe.Error {
-    data,err:=fe.read_file(h,"/mnt/pin/monitor",v.buffer[:])
+    data,ok:=fe.read_record(h,"/mnt/pin/monitor",&v.reader,v.buffer[:])
     release:=math.exp(-f32(dt)/48)
     v.peak*=release
-    if err==nil && len(data)==len(v.buffer) {
+    if ok {
         v.peak=max(v.peak,spectrum.unpack(data,v.pcm[:]))
         spectrum.update(&v.analysis,v.pcm[:])
     } else {

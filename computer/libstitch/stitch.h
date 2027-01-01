@@ -2,6 +2,9 @@
 #include <stdint.h>
 typedef struct st_project st_project;
 st_project *st_open(const uint8_t *bytes, uint32_t size);
+// Attach an editor to a PAT1 or dense XM score. The owner runs the graph.
+// This view has no local transport, processors or audio output.
+st_project *st_open_view(const uint8_t *bytes, uint32_t size);
 void st_close(st_project *);
 // st_data serializes the source document, XM, PAT1 or a read-only FBS1 bank.
 st_project *st_open_full(const uint8_t *bytes,uint32_t size);

@@ -234,6 +234,12 @@ workspace_commit :: proc(id:u32,bytes:[]byte) -> bool {
     // Check the complete gesture before any of it becomes visible.
     for at:=0;at<len(bytes);at+=size_of(canvas.Change) {
         c:=canvas.record(bytes[at:])
+        if c.kind==canvas.REQUIRE_EMPTY {
+            next:=at+size_of(canvas.Change)
+            if next>=len(bytes) || !documents.asset_available(workspace.slots,
+                workspace.fields[:workspace.count],c,canvas.record(bytes[next:])) {return false}
+            continue
+        }
         if c.kind==canvas.CELL_EDIT {
             op,ok:=resolve_cell(c)
             if importing || !ok || !asset_edit_valid(op) {return false}
@@ -261,7 +267,7 @@ workspace_commit :: proc(id:u32,bytes:[]byte) -> bool {
             at+=((n+7)/8)*size_of(canvas.Change)
             continue
         }
-        if c.kind==canvas.WIRE || c.kind==canvas.UNWIRE {rewiring=true}
+        if c.kind==canvas.WIRE || c.kind==canvas.UNWIRE || c.kind==canvas.PANE && c.y==0 {rewiring=true}
         if !declared_edit(c,bytes) || !performance_row(c) { return false }
         if c.kind==canvas.PROPERTY && (u32(c.property)&studio.WIRE!=0 || c.property==studio.MODULE || c.property==studio.BUS) { topology=true }
         if !canvas.note_op(c.kind) && c.kind!=canvas.CONTENT { continue }
@@ -321,6 +327,7 @@ install_fields :: proc(id:u32,bytes:[]byte) -> bool {
     }
     for at:=0;at<len(bytes);at+=size_of(canvas.Change) {
         c:=canvas.record(bytes[at:])
+        if c.kind==canvas.REQUIRE_EMPTY {continue}
         if c.kind==canvas.ASSET_EDIT {
             row,ok:=asset_entry(c,1+c.property/8)
             if !ok || id==0 {return false}

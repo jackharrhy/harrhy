@@ -251,7 +251,8 @@ export function placement(
 ) {
   let channel: Link | undefined,
     confirmed: Resume | undefined,
-    pending: Resume | undefined;
+    pending: Resume | undefined,
+    closed = false;
   async function local() {
     channel?.close();
     channel = undefined;
@@ -263,8 +264,10 @@ export function placement(
   }
   return {
     close() {
+      closed = true;
       channel?.close();
       channel = undefined;
+      pending = undefined;
     },
     get machine() {
       return machine;
@@ -283,7 +286,12 @@ export function placement(
       let link: Link | undefined;
       try {
         ensure(
-          to === 1 && !channel && grant && approved(grant, manifest),
+          to === 1 &&
+            !closed &&
+            !channel &&
+            !confirmed &&
+            grant &&
+            approved(grant, manifest),
           "unapproved move",
         );
         const bindings = await libraryBindings(grant, options.library);
@@ -294,6 +302,7 @@ export function placement(
           "https://" + grant.host + ":" + grant.port + "/stitch/3",
           new Uint8Array(grant.certificate),
         );
+        ensure(!closed, "executor closed during connection");
         await link.send(hello(grant, options));
         const ack = await within(
           exchange(
@@ -312,6 +321,7 @@ export function placement(
             ack.slab.every((b, i) => b === slab[i]),
           "restore mismatch",
         );
+        ensure(!closed && !channel, "executor changed during transfer");
         confirmed = { nextTick, slab, sequence: machine.sequence };
         channel = link;
         return { ok: true, owner: to, nextTick, bytes: slab.length };
@@ -323,6 +333,7 @@ export function placement(
     },
     async prepare(input: Tick) {
       ensure(channel && confirmed && !pending, "invalid delegated tick");
+      const owner = channel;
       try {
         const rx = machine.encodeInput(input);
         const { tx, slab, nextTick } = await within(
@@ -336,14 +347,19 @@ export function placement(
           ),
           1000,
         );
+        // Two executors may have started from the same checkpoint and tick.
+        // Only the stream which still owns this pane may publish or recover it.
+        if (channel !== owner) return;
         const prep = machine.prepareReply(input, tx, slab);
         if (prep.idle)
           confirmed = { nextTick, slab, sequence: machine.sequence };
         else pending = { nextTick, slab, sequence: machine.sequence };
         return prep;
       } catch (error) {
+        if (channel !== owner) return;
         console.warn("Stitch resuming locally", error);
         await local();
+        if (closed) return;
         return machine.tickPrepare(input);
       }
     },

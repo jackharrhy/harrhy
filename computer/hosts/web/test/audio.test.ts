@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import {
+  AudioChip,
   AudioRing,
   READ,
   WRITE,
@@ -9,6 +11,63 @@ import {
   DRY,
   HEADER,
 } from "../src/audio-chip.ts";
+
+const module = (file: string) =>
+  new WebAssembly.Module(Uint8Array.from(readFileSync(file)));
+
+test("two Pattern chains share a mixer heap but keep independent gain and sample state", () => {
+  const chip = module("chip.wasm");
+  const pattern = module("../../carts/pattern/dsp.wasm");
+  const mixer = module("../../carts/sum/dsp.wasm");
+  const bank = readFileSync("../../shared/song/fixture.fsng");
+  const asset = new Uint8Array(72 + bank.length);
+  asset.set(new TextEncoder().encode("FGS1"));
+  asset.set(bank, 72);
+
+  function graph(pair: boolean) {
+    const audio = new AudioChip();
+    audio.install({ type: "chip", module: chip }, 8);
+    // Listen only to B. The gain ramp on A must never reach B's output.
+    const nodes = [
+      [0, 1, 0, 0, 0, 256, 0, 0, 0, 0],
+      [1, 1, 0, 1, 0, 256, 0, 0, 0, 0],
+      [2, 1, 0, 2, 0, 256, 0, 0, 0, 0],
+      [3, 1, 0, 3, 1, 256, 100, 0, 0, 0],
+    ];
+    function publish(gain: number) {
+      nodes[1][6] = gain;
+      const start = pair ? 0 : 2;
+      const patch = {
+        type: "patch" as const,
+        nodes: new Uint32Array(nodes.slice(start).flat()),
+        links: new Uint32Array([0, 3, 1, 0, 2, 3, 3, 0].slice(start * 2)),
+        modules: [pattern, mixer, pattern, mixer].slice(start),
+        assets: [asset, undefined, asset, undefined].slice(start),
+      };
+      expect(audio.install(structuredClone(patch))).toBe(true);
+    }
+    publish(0);
+    return { audio, publish };
+  }
+  const pair = graph(true),
+    solo = graph(false);
+  const heaps = new Map(
+    [...pair.audio.handles.values()].map((h) => [h.port, h.memory]),
+  );
+  expect(heaps.size).toBe(4);
+  expect(heaps.get(0)).not.toBe(heaps.get(2));
+  expect(heaps.get(1)).toBe(heaps.get(3));
+  expect(pair.audio.chip!.lanes()).toBe(1);
+  let audible = false;
+  for (let i = 0; i < 16; i++) {
+    if (i === 8) pair.publish(100);
+    pair.audio.chip!.pull_at(128, 0);
+    solo.audio.chip!.pull_at(128, 0);
+    audible ||= solo.audio.samples!.some((x) => x !== 0);
+    expect(pair.audio.samples).toEqual(solo.audio.samples);
+  }
+  expect(audible).toBe(true);
+});
 
 test("worklet preserves other sources through startup, wrap and a short read", () => {
   const ring = new AudioRing(new SharedArrayBuffer(4 * (HEADER + 8)));

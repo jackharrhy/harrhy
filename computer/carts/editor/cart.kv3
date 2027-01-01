@@ -8,6 +8,6 @@
     summary = "Text and code with optional Vim bindings. Patch to a shader to edit it live."
     entry = "main.odin"
     host = { text = true paste = true }
-    uses = ["host.input","host.display","host.files","vector"]
+    uses = ["guest.cj", "host.input","host.display","host.files","vector"]
     sources = ["main.odin","editor.odin","paint.odin","buffers.odin","vim.odin","find.odin","history.odin","text.odin"]
 }

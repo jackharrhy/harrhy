@@ -146,6 +146,7 @@ export type Offer = {
   deviceProfile?: number[];
 };
 export type BootOptions = Offer & {
+  onSyscall?: (op: number, request: DataView, capacity: number) => void;
   onPost?: (bytes: Bytes, stage: number) => void;
   slowBoot?: boolean;
   delayMs?: number;
@@ -306,7 +307,7 @@ export type Response = Lease &
       }
     | {
         checkpoint?: Bytes;
-        bentoRevision?: number;
+        bento?: { revision: number; bytes: Bytes };
         programId?: number;
         camera?: boolean;
         controls?: number[];

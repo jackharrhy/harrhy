@@ -1,0 +1,160 @@
+@section[Pattern and the score]{
+
+@require[pattern/view]{
+Pattern is an editor for a score. A score records events, their positions
+in time and their track identities. It can contain references to repeated
+sections and instruments. A view holds the selection, scroll position,
+display order and follow mode. Two people can edit the same score while
+looking at different parts of it.
+
+A score must open for inspection and editing without an audio device,
+instrument, clock or player. Opening an editor must not start playback.
+Closing it must leave the score and any running performance intact.
+}
+
+The desktop application may present the grid, mixer and transport
+together. The grid on a wall may present only a selection of tracks.
+Both use the same score operations. A transport control sends a request
+to the performance selected by the user. A cursor move by itself changes
+only the view. Editing a cell cannot grant permission to control playback.
+
+@require[pattern/identity]{
+A track has an identity independent of its displayed column. An instrument
+has an identity independent of the tracks that select it. A channel can
+change instrument during a song, and two channels can use the same
+instrument at the same time. A sounding voice belongs to a particular
+performance. Reordering columns must not redirect a connection or an edit.
+}
+
+A score edit identifies the target score, the part being edited and the
+value or revision the editor observed. If that precondition has changed,
+reject the edit and return enough information for an authorized view to
+refresh. A rejected edit must leave other edits intact. If two placements
+refer to the same pattern, a change to that pattern is visible at both.
+Making an independent copy is a separate operation.
+}
+
+@section[From a score to a signal]{
+@require[pattern/performance]{
+A performance binds a score to a transport, a sequencer and a signal
+graph. The transport supplies time. The sequencer interprets timing,
+order changes and effect commands. Instruments render events. Mixers
+and effects process signals. These roles can run together. An editor
+must be able to inspect and rewire the published parts independently.
+}
+
+@pic[Two tracks can share sample data and have separate audio paths.]{
+Score -> Sequencer : events
+Transport -> Sequencer : time
+Sequencer -> Sampler A : track A events
+Sequencer -> Sampler B : track B events
+Sampler A -> Delay : audio
+Delay -> Mixer : audio A
+Sampler B -> Mixer : audio B
+Mixer -> Song output : stereo audio
+}
+
+@require[pattern/tracks]{
+For a sampled score, an authorized editor must be able to follow each
+source channel to the instrument it selects at a given position, inspect
+its signal before the first shared mix, and route it through an effect.
+A large score may open with its channels grouped. Expanding a group must
+reveal the running parts without starting another player. A channel with
+no notes remains addressable. It need not consume a voice.
+
+Two channels may share a sample bank. Routing one through a delay must
+leave the other channel's pre-mix samples unchanged. Shared effects
+downstream of that mix may respond to the changed input. A host may batch
+processors or combine their implementation while preserving the visible
+connections, state and signal results.
+}
+
+For a chip instrument, several voices may share registers and one output.
+Show the voices feeding the shared chip and expose the signals the chip
+actually provides. Never promise isolated audio where the instrument
+only provides a combined output.
+
+@require[pattern/import]{
+Import constructs an ordinary editable project using the devices and
+instruments the source calls for. A sample-only file requires no chip
+emulator. An explicit chip assignment can add one. A missing component
+or unsupported effect must be reported before the user accepts a partial
+import. Cancellation or failure leaves the current project unchanged.
+An extracted set of notes cannot be reported as a faithful performance.
+}
+}
+
+@section[Opening and revealing a performance]{
+@require[pattern/reveal]{
+Opening a local file creates a project. The user's Play action starts
+its transport. Attaching to a running instance
+opens a view of that instance. The application must require a choice
+when several targets match. A matching filename or score digest never
+selects a replacement for a lost attachment.
+
+Reveal in Stitch opens the selected occurrence at its current location
+in the project tree. If a different editor has inserted a delay in a
+track, both views must identify the same delay and the same committed
+connections. Changing its parameter in one view changes that occurrence
+only. A viewer allowed to read the score alone cannot inspect private
+processing details.
+
+On loss of access, stop delivery and reject further changes from that
+view. Show the detached state. Do not substitute local playback. Losing a
+view's permission leaves the performance and other authorized views intact.
+}
+}
+
+
+@section[XM editing and current bindings]{
+These details apply to the XM adapter. Other formats can identify their
+events differently. A grid position is not a persistent cable endpoint.
+
+For an XM 1.04 score, the shared editor normalizes packed patterns to
+five bytes per cell. The fields in order are note, instrument, volume,
+effect and effect parameter. A local file may still contain packed
+cells. Decode those before indexing. A packed cell with a mask and four
+values also occupies five bytes, so length alone cannot identify it.
+
+Resolve the order entry to its physical pattern first. Editing that
+pattern affects every order that names it. For zero-based row, track
+and field indices within a validated pattern, locate the byte relative
+to the start of its cell data.
+
+@code{
+offset = 5 * (row * track_count + track) + field
+key    = (pattern << 16) | (row << 8) | (track << 3) | field
+}
+
+For example, the effect parameter of track 1 on row 2 of a four-track
+pattern is at byte 49. A field edit carries the expected and replacement
+bytes. Keep the sample and instrument data after the patterns intact.
+
+The current Workshop binding selects a board, a node and the generation
+of the accepted score. This identifies an attachment in that room.
+The Workshop participant reads the committed score and downstream
+connections through the same journal cursor. The attached grid does
+not start a local player. Its room tick records journal progress.
+Check the audio processor's cursor separately to verify playback.
+
+In the Workshop, use Run on the wall and search for the Song number
+shown in the attached Pattern window. Select that entry to enter the
+project. Returning to the root leaves its transport alone. These numbers
+identify occurrences in the current room.
+
+A sampled project exposes the whole mix as Samples and individual
+pre-mix signals as T01 through the last source channel, up to T32.
+Sending T01 to a delay leaves it in Samples as well. Connecting only
+the delay to the project output replaces the whole mix with that
+processed track. To mix several tracks independently, route their
+individual outputs to a mixer. Track signals share a sample bank and
+render pass. A chip with one stereo output exposes that combined signal.
+
+@code[files]{
+hosts/tracker/mac/Workshop.swift
+shared/composition/document.odin
+shared/composition/document_test.odin
+libstitch/bridge/project.odin
+libstitch/graph.odin
+}
+}

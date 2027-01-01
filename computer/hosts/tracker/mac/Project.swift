@@ -6,16 +6,20 @@ final class Project {
   var view = st_view()
   var changed: (() -> Void)?
   var playing = false
+  let attached: Bool
   var sampled: Bool { st_sampled(raw) != 0 }
   private var engine: AVAudioEngine?
-  init(data: Data?) throws {
+  init(data: Data?, attached: Bool = false) throws {
+    self.attached = attached
     let handle: OpaquePointer?
     if let data {
       guard !data.isEmpty, data.count <= 16 << 20 else { throw CocoaError(.fileReadCorruptFile) }
       handle = data.withUnsafeBytes {
-        st_open($0.bindMemory(to: UInt8.self).baseAddress, UInt32(data.count))
+        let ptr = $0.bindMemory(to: UInt8.self).baseAddress
+        return attached ? st_open_view(ptr, UInt32(data.count)) : st_open(ptr, UInt32(data.count))
       }
     } else {
+      guard !attached else { throw CocoaError(.fileReadCorruptFile) }
       handle = st_open(nil, 0)
     }
     guard let handle else { throw CocoaError(.fileReadCorruptFile) }
@@ -42,6 +46,7 @@ final class Project {
     }
   }
   func play(muted: Bool = false) throws {
+    guard !attached else { throw CocoaError(.featureUnsupported) }
     if engine == nil {
       let device = AVAudioEngine()
       let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
@@ -68,6 +73,7 @@ final class Project {
     st_play(raw, 1)
   }
   func stop(rewind: Bool = false) {
+    guard !attached else { return }
     st_play(raw, 0)
     engine?.stop()
     if rewind { st_rewind(raw) }
@@ -88,8 +94,13 @@ final class ScoreFile: NSDocument {
     project = try! Project(data: nil)
     hasUndoManager = true
   }
+  init(workshop: Workshop) {
+    super.init()
+    room = workshop
+    hasUndoManager = true
+  }
   override func read(from data: Data, ofType typeName: String) throws {
-    project = try Project(data: data)
+    project = try Project(data: data, attached: room != nil || project?.attached == true)
   }
   override func data(ofType typeName: String) throws -> Data {
     guard (typeName == "FastTracker XM") == project.sampled else {
@@ -111,7 +122,7 @@ final class ScoreFile: NSDocument {
   }
   override func close() {
     room = nil
-    project.stop()
+    project?.stop()
     super.close()
   }
   func snapshot(_ before: Data, name: String) {

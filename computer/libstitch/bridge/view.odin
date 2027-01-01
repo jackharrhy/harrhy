@@ -90,6 +90,7 @@ st_edit :: proc "c"(d:^Project,v:^View,key:i32)->i32 {
 st_replace :: proc "c"(d:^Project,src:[^]u8,count:u32)->i32 {
     context=runtime.default_context()
     if src==nil || count<1 {return 0}
+    if d.graph==nil && len(d.xm.data)>0 {return i32(load_view_xm(d,src[:count]))}
     if st_sampled(d)!=0 && len(d.xm.data)==0 {return 0}
     if st_sampled(d)!=0 {return i32(load_xm(d,src[:count]))}
     if count>p.MAX_BYTES {return 0}
@@ -139,7 +140,7 @@ st_lane :: proc "c"(d:^Project,i:i32,bus,voice:^i32) {
 @(export)
 st_cue :: proc "c"(d:^Project,order:i32)->i32 {
     context=runtime.default_context()
-    if st_sampled(d)==0 || order<0 || order>=i32(d.score.orders) || intrinsics.atomic_load(&d.playing)!=0 {return 0}
+    if d.graph==nil || st_sampled(d)==0 || order<0 || order>=i32(d.score.orders) || intrinsics.atomic_load(&d.playing)!=0 {return 0}
     d.origin=int(order)
     return i32(publish(d,true))
 }

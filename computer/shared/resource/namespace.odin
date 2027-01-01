@@ -176,7 +176,7 @@ same_endpoint :: proc(ns:^Namespace,a,b:Handle)->bool {
     return root!=nil && root==resolve(ns,b)
 }
 
-// Return borrowed, sorted immediate child names. Callers own the array.
+// The caller owns the array. Revoking a named entry invalidates its borrowed name.
 list :: proc(ns:^Namespace, scope:Scope, path:string) -> ([dynamic]string,Status) {
     dir:=""
     if path!="/" && path!="" {
@@ -184,27 +184,49 @@ list :: proc(ns:^Namespace, scope:Scope, path:string) -> ([dynamic]string,Status
         dir,var_ok=canonical(path)
         if !var_ok {return nil,.Invalid}
     }
+    // Direct leaves are unique by insertion. Small lists compact repeated
+    // prefixes in place. Large lists need scratch proportional to siblings,
+    // even when thousands of entries alternate between two subdirectories.
+    compact:=len(ns.entries)<=128
+    seen:map[string]struct{}
+    defer delete(seen)
     result:[dynamic]string
     for &e in ns.entries {
         if e.name=="" || e.scope!=scope || !under(e.name,dir) {continue}
         rest:=e.name
         if dir!="" {rest=rest[len(dir)+1:]}
         child:=rest
-        if slash:=strings.index_byte(rest,'/'); slash>=0 {child=rest[:slash]}
-        if !slice.contains(result[:],child) {append(&result,child)}
+        if slash:=strings.index_byte(rest,'/'); slash>=0 {
+            child=rest[:slash]
+            if len(result)>0 && result[len(result)-1]==child {continue}
+            if !compact {
+                _,_,fresh,err:=map_entry(&seen,child)
+                if err!=nil {delete(result);return nil,.Exhausted}
+                if !fresh {continue}
+            }
+        }
+        if _,err:=append(&result,child);err!=nil {delete(result);return nil,.Exhausted}
     }
     if len(result)==0 && dir!="" {return nil,.Absent}
     slice.sort(result[:])
+    if compact {resize(&result,len(slice.unique(result[:])))}
     return result,.Ok
 }
 
 read :: proc(ns:^Namespace, f:File, dst:[]byte, offset:=0) -> (int,Status) {
-    e:=resolve(ns,f.token)
-    if e==nil {return 0,.Stale}
-    if .Read not_in f.rights {return 0,.Denied}
-    if e.info.kind!=.Bytes {return 0,.Unsupported}
-    if offset<0 || offset>len(e.data) {return 0,.Invalid}
-    return copy(dst,e.data[offset:]),.Ok
+    n, _, _, status := read_version(ns, f, dst, offset)
+    return n, status
+}
+
+// On the namespace control thread one resolution binds the bytes and metadata
+// to the same publication. Reading never advances the observation cursor.
+read_version :: proc(ns:^Namespace, f:File, dst:[]byte, offset:int) -> (n:int, revision, size:u64, status:Status) {
+    e := resolve(ns, f.token)
+    if e == nil {return 0, 0, 0, .Stale}
+    if .Read not_in f.rights {return 0, 0, 0, .Denied}
+    if e.info.kind != .Bytes {return 0, 0, 0, .Unsupported}
+    if offset < 0 || offset > len(e.data) {return 0, 0, 0, .Invalid}
+    return copy(dst, e.data[offset:]), e.info.revision, u64(len(e.data)), .Ok
 }
 
 // A provider owns the bytes. Its readers may be granted Observe without
@@ -213,10 +235,27 @@ update :: proc(ns:^Namespace, h:Handle, data:[]byte, expected:u64=0) -> Status {
     e:=entry(ns,h)
     if e==nil {return .Stale}
     if e.parent.generation!=0 {return .Denied}
-    if e.info.kind!=.Bytes {return .Unsupported}
-    if expected!=0 && e.info.revision!=expected {return .Conflict}
+    return commit(ns, e, data, expected)
+}
+
+@(private)
+check_version :: proc(e:^Entry, expected:u64) -> Status {
+    if e.info.kind != .Bytes {return .Unsupported}
+    if expected != 0 && e.info.revision != expected {return .Conflict}
+    return .Ok
+}
+
+@(private)
+commit :: proc(ns:^Namespace, e:^Entry, data:[]byte, expected:u64, owned:^[dynamic]byte = nil) -> Status {
+    if status := check_version(e, expected); status != .Ok {return status}
     if slice.equal(e.data[:],data) {return .Ok}
     if e.info.revision==max(u64) {return .Exhausted}
+    if owned != nil {
+        e.data, owned^ = owned^, e.data
+        e.info.revision += 1
+        ns.revision += 1
+        return .Ok
+    }
     return replace_bytes(ns,e,data,e.info.revision+1)
 }
 
@@ -246,7 +285,17 @@ write :: proc(ns:^Namespace, f:File, data:[]byte, expected:u64=0) -> Status {
     e:=resolve(ns,f.token)
     if e==nil {return .Stale}
     if .Write not_in f.rights {return .Denied}
-    return update(ns,e.token,data,expected)
+    return commit(ns, e, data, expected)
+}
+
+// Check the precise lease before reserving space and again on publication.
+// The caller owns the returned storage even when the document was unchanged.
+stage_write :: proc(ns:^Namespace, f:File, expected:u64, complete:^[dynamic]byte = nil) -> Status {
+    e := resolve(ns, f.token)
+    if e == nil {return .Stale}
+    if .Write not_in f.rights {return .Denied}
+    if complete == nil {return check_version(e, expected)}
+    return commit(ns, e, complete[:], expected, complete)
 }
 
 changed :: proc(ns:^Namespace, f:^File) -> (bool,Status) {

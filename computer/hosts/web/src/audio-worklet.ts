@@ -51,7 +51,10 @@ class FbHostAudioSink extends AudioWorkletProcessor {
       }
       if (msg.type === "chip" || msg.type === "patch") {
         if (!this.local.install(msg))
-          this.port.postMessage({ type: "rejected" });
+          this.port.postMessage({
+            type: "rejected",
+            reason: String(this.local.loadError ?? "Invalid patch"),
+          });
         return;
       }
       if (

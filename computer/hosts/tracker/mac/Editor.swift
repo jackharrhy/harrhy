@@ -27,11 +27,12 @@ final class Envelope: NSView {
     }
   }
   override func mouseDown(with e: NSEvent) {
+    guard editor?.canEdit == true else { return }
     before = editor?.model.bytes
     mouseDragged(with: e)
   }
   override func mouseDragged(with e: NSEvent) {
-    guard let p = editor?.model else { return }
+    guard let p = editor?.model, editor?.canEdit == true else { return }
     let pt = convert(e.locationInWindow, from: nil)
     _ = st_macro(
       p.raw, p.view.instrument, Int32(16 * pt.x / bounds.width), min(15, max(0, Int32(pt.y / 6))))
@@ -45,6 +46,7 @@ final class Envelope: NSView {
 final class Editor: NSView {
   unowned let file: ScoreFile
   let model: Project
+  var canEdit: Bool { !model.attached || file.room != nil }
   lazy var grid = Grid(self)
   let play = NSButton(), stop = NSButton(), status = label("", 13), speed = label("", 12)
   let orders = NSPopUpButton(), inst = NSPopUpButton(), octave = NSPopUpButton()
@@ -52,6 +54,8 @@ final class Editor: NSView {
   lazy var strip = OrderStrip(self)
   lazy var scopes = Channels(self)
   lazy var output = Output(self)
+  private lazy var routes = NSTextView.scrollableTextView()
+  private let clock = label("", 12)
   let detail = NSButton()
   let modes = NSSegmentedControl(
     labels: ["Output", "Sample", "Graph"], trackingMode: .selectOne, target: nil, action: nil)
@@ -86,15 +90,30 @@ final class Editor: NSView {
       title.stringValue = file.displayName
       title.lineBreakMode = .byTruncatingMiddle
     }
-    put(self, title, 14, 16, 143, 24)
-    put(self, stop, 154, 10, 42, 35)
-    put(self, play, 196, 10, 42, 35)
+    if model.attached {
+      title.stringValue = "Workshop"
+      put(self, title, 14, 16, 232, 24)
+      clock.textColor = palette.focus
+      clock.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
+      let text = routes.documentView as! NSTextView
+      text.isEditable = false
+      text.textColor = palette.ink
+      text.backgroundColor = palette.paper
+      text.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
+      text.textContainerInset = NSSize(width: 10, height: 7)
+    } else {
+      put(self, title, 14, 16, 143, 24)
+      put(self, stop, 154, 10, 42, 35)
+      put(self, play, 196, 10, 42, 35)
+    }
     status.font = .monospacedSystemFont(ofSize: 14, weight: .semibold)
     status.textColor = palette.playhead
     put(self, status, 254, 18, 94, 20)
     put(self, orders, 350, 11, 112, 31)
     put(self, speed, 474, 18, 125, 20)
-    detail.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "Toggle monitor")
+    detail.image = NSImage(
+      systemSymbolName: model.attached ? "point.3.connected.trianglepath.dotted" : "waveform",
+      accessibilityDescription: model.attached ? "Toggle Workshop routes" : "Toggle monitor")
     detail.target = self
     detail.action = #selector(toggleMonitor)
     detail.bezelStyle = .rounded
@@ -118,6 +137,7 @@ final class Editor: NSView {
 
     if !model.sampled { put(self, env, 0, 0, 190, 96) }
     sync()
+    if model.attached { return }
     timer = Timer.scheduledTimer(withTimeInterval: 1 / 30, repeats: true) { [weak self] _ in
       guard let self, self.model.playing else { return }
       self.scopes.needsDisplay = true
@@ -136,25 +156,46 @@ final class Editor: NSView {
     put(self, inst, 722, 11, min(236, w - 788), 31)
     put(self, detail, w - 54, 10, 42, 35)
     put(self, strip, 0, 54, w, 34)
-    let top: CGFloat = model.sampled ? 136 : 88
-    if model.sampled { put(self, scopes, 0, 88, w, 48) }
-    put(self, grid, 0, top, w, h - top - (output.isHidden ? 32 : 152))
+    let localScopes = model.sampled && !model.attached
+    let top: CGFloat = localScopes ? 136 : 88
+    if localScopes { put(self, scopes, 0, 88, w, 48) }
+    let panel: NSView = model.attached ? routes : output
+    put(self, grid, 0, top, w, h - top - (panel.isHidden ? 32 : 152))
     let extra: CGFloat = model.sampled ? 0 : 220
-    put(self, output, extra, h - 152, w - extra, 120)
+    put(self, panel, extra, h - 152, w - extra, 120)
     if !model.sampled { put(self, env, 12, h - 140, 196, 96) }
     grid.clampBank()
     let controls = max(230, modes.intrinsicContentSize.width)
     put(self, foot, 14, h - 24, w - controls - 30, 18)
-    put(self, modes, w - controls - 11, h - 30, controls, 28)
+    if model.attached {
+      put(self, clock, w - controls - 11, h - 24, controls, 18)
+    } else {
+      put(self, modes, w - controls - 11, h - 30, controls, 28)
+    }
+  }
+  func workshop(_ instance: String, tick: Int, graph: String?) {
+    let tickText = "Room tick  " + String(tick)
+    if clock.stringValue != tickText { clock.stringValue = tickText }
+    guard let graph else { return }
+    title.stringValue = "Workshop  " + instance
+    (routes.documentView as? NSTextView)?.string = graph
+  }
+  func detached() {
+    clock.stringValue = "Disconnected"
+    title.stringValue = "Workshop"
+    (routes.documentView as? NSTextView)?.string = ""
+    file.undoManager?.removeAllActions()
+    tempo.isEnabled = false
   }
   @objc func changeBpm() {
+    guard canEdit else { return }
     let before = model.bytes
     _ = st_tempo(model.raw, tempo.intValue)
     file.snapshot(before, name: "Change Tempo")
   }
   @objc func selectValue() {
     if model.sampled && Int32(orders.indexOfSelectedItem) != model.view.order {
-      _ = st_cue(model.raw, Int32(orders.indexOfSelectedItem))
+      if !model.attached { _ = st_cue(model.raw, Int32(orders.indexOfSelectedItem)) }
       model.view.first = 0
       model.view.row = 0
     }
@@ -165,9 +206,10 @@ final class Editor: NSView {
     sync()
   }
   @objc func toggleMonitor() {
-    output.isHidden.toggle()
-    env.isHidden = output.isHidden
-    modes.isHidden = output.isHidden
+    let panel: NSView = model.attached ? routes : output
+    panel.isHidden.toggle()
+    env.isHidden = panel.isHidden
+    modes.isHidden = panel.isHidden
     needsLayout = true
     window?.makeFirstResponder(grid)
   }
@@ -218,19 +260,23 @@ final class Editor: NSView {
         model.view.first = max(0, min(v.rows - grid.lines, current - grid.lines / 2))
       }
     }
-    output.needsDisplay = true
+    if !model.attached {
+      output.needsDisplay = true
+      scopes.needsDisplay = true
+    }
     strip.needsDisplay = true
-    scopes.needsDisplay = true
     env.needsDisplay = true
     grid.needsDisplay = true
   }
   @objc func toggle() {
+    guard !model.attached else { return }
     do { if model.playing { model.stop() } else { try model.play() } } catch {
       NSApp.presentError(error)
     }
     sync()
   }
   @objc func halt() {
+    guard !model.attached else { return }
     model.stop(rewind: true)
     if model.sampled {
       model.view.first = 0

@@ -42,7 +42,8 @@ record_batch :: proc(s:^Authority,tick:u64,rows:[]byte) {
                 count+=size_of(canvas.Change)
             }
         }
-        if c.kind==canvas.ASSET || c.kind==canvas.CELL_EDIT || c.kind==canvas.ASSET_EDIT {
+        switch c.kind {
+        case canvas.ASSET,canvas.CELL_EDIT,canvas.ASSET_EDIT,canvas.WIRE,canvas.UNWIRE,canvas.PANE,canvas.PANEL,canvas.FIELD:
             append(&s.publications,Publication{tick,body[:count]})
         }
         body=body[count:]

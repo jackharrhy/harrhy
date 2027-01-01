@@ -11,6 +11,6 @@
     order = 31
     summary = "Discrete logic gate probe (cut C2)"
     profile = "compact"
-    uses = ["host.files", "ripple","host.input","host.display"]
+    uses = ["guest.cj", "host.files", "ripple","host.input","host.display"]
     sources = ["main.odin"]
 }

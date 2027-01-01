@@ -33,6 +33,8 @@ ASSET :: 16
 ASSET_EDIT :: 18
 // Stable (pattern,row,channel,field), asset generation, old and new value.
 CELL_EDIT :: 19
+// Gesture-only condition on the immediately following ASSET header.
+REQUIRE_EMPTY :: 20
 FIELD :: 17 // typed control, scoped by stable pane identity and app key
 RESTORE_ASSET :: 0x31415343 // CSA1, local handle + epoch + FGS1
 RESOURCE_REQUEST :: 0x31525343 // CSR1, namespace revision and UTF-8 command
@@ -77,12 +79,14 @@ valid :: proc(c:Change) -> bool {
             (c.y&255)<=100 && (c.y>>8&255)<=100 && (c.y>>16&255)<=100
     case CELL_EDIT: return c.node!=0 && c.property<1<<24 && c.property&7<5 && c.y<=65535
     case ASSET_EDIT: return c.node!=0 && c.property>=72 && c.y<=255
+    case REQUIRE_EMPTY: return c.node!=0 && c.property==0 && c.x==0 && c.y==0
     case ASSET: return c.node!=0 && (c.property!=0 || c.x!=0 && c.y>0 && c.y<=u32le(max(i32)-16))
     case PROPERTY: return c.property!=0
     case BOUNDS:
         w,h:=transmute(f32)u32(c.x),transmute(f32)u32(c.y)
         return w>=1 && h>=1 && w<=1e7 && h<=1e7 && c.property==0
-    case PANE: return c.node!=0 && c.property==0 && c.x!=0 && c.y<=1
+    // y is zero for deletion, one for a root pane, otherwise its project occurrence.
+    case PANE: return c.node!=0 && c.property==0 && c.x!=0
     case WIRE,UNWIRE: return c.node!=0 && c.property!=0 && c.node!=c.property && pins.kind(u32(c.x),u32(c.y))!=.Invalid
     case VISIBLE,TRANSPORT: return c.x<=1 && c.y==0 && c.property==0
     }
@@ -132,6 +136,15 @@ Socket :: struct {
     image:u32le,
     x,y:f32le,
 }
+adapter :: proc(pin:u32)->string {
+    switch pin {
+    case pins.IMAGE:return "room_camera"
+    case pins.IMAGE+1:return "projector"
+    case pins.SPEAKER:return "speakers"
+    }
+    return ""
+}
+
 socket_name :: proc "contextless" (s:^Socket) -> string {
     n:=0
     for n<len(s.name) && s.name[n]!=0 {n+=1}

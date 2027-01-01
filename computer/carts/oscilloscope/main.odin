@@ -48,10 +48,10 @@ frame_dt:u32
 levels:spectrum.Bins
 analysis:spectrum.Analysis
 trace:[12000][2]f32
-buffer:[4+4*len(trace)]u8
+buffer:[fe.PAGE_HEADER+4+4*len(trace)]u8
 refresh :: proc(h:fe.Host) {
-    data,err:=fe.read_file(h,"/mnt/pin/monitor",buffer[:])
-    if err!=nil || len(data)!=len(buffer) { return }
+    data,ok:=fe.read_record(h,"/mnt/pin/monitor",&p.reader,buffer[:])
+    if !ok {return}
     peak=max(0.01,spectrum.unpack(data,trace[:]))
     if p.controls.knobs.z!=0 {
         // Release 60 dB/s between transients, independently of frame rate.

@@ -87,11 +87,17 @@ draw_title :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32, height: f32, bg: u32) 
     }
 
     title := window_title(w)
+    if w.terminal!="" {title=w.terminal}
     if audio_routes[p].selected {
         title="Pattern   /   Samples" if audio_routes[p].reaches_sink else "Pattern   /   Samples disconnected"
     }
     group := bundle(p)
-    if group!=nil && view==VIEW_CANVAS && !solo && w.state==STITCH_PORT_LIVE {
+    if is_outlet(p) && view==VIEW_CANVAS && !solo {
+        title=project_title(w) if entered==0 else "Output"
+        x-=58*z
+        button(b,x,y,56*z,h,hover_bg(t,HIT_GROUP,p,t.bg_control),t.border_subtle,
+               ink,.Mono,"Open >" if entered==0 else "< Root",10*z,HIT_GROUP,p)
+    } else if group!=nil && view==VIEW_CANVAS && !solo && w.state==STITCH_PORT_LIVE {
         tab:=min(w.card_w,v.measure(&fonts,.Mono,11*z,group.name)+18*z)
         ty:=w.card_y-17*z
         v.rect(b,w.card_x,ty,tab,17*z,t.bg_control)
@@ -140,7 +146,8 @@ draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
     tap := is_hov(HIT_PIN_OUT,p,output)
     if output==pins.AUDIO {
         sends:=pins.outputs(pin_layout(p))
-        for i in u32(0)..<pins.count(sends) {
+        first,count:=visible_sends(p,sends)
+        for i in first..<first+count {
             source,label:=pins.port(sends,i)
             pin:=pins.send(i,source)
             ink:=signal_colour(t,pin,t.wire_copper)
@@ -171,6 +178,7 @@ draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
         socket(b,disc,right,y,tap ? 7 : 5,1.8,p==preview_port() ? SURFACE_COLOUR : t.wire_copper,t.bg_desk)
         push_hit(HIT_PIN_OUT,right-8,y-8,right+8,y+8,p,output)
     }
+    if is_outlet(p) && entered==0 {return}
     if p==preview_port() || jack!=nil && jack.pin==pins.IMAGE { return }
     if g:=bundle(p); view==VIEW_CANVAS && g!=nil && g.folded { return }
     layout := pin_layout(p)
@@ -231,18 +239,6 @@ draw_window_chrome :: proc(b: v.Canvas, t: ^v.Theme, p: u32) {
 
     v.clip(b,0,f32(t.bar_h),f32(vp_w),f32(vp_h))
     defer v.unclip(b)
-    if jack:=world_socket(p); jack!=nil && floating && view==VIEW_CANVAS {
-        v.rect(b,x,y,width,height,t.bg_win)
-        draw_placement(b,t,w,p)
-        ink:=signal_colour(t,pins.AUDIO if jack.pin==pins.SPEAKER else pins.IMAGE,t.wire_copper)
-        v.rect(b,x,y,width,f32(t.title_h),t.bg_surface)
-        label:="IN   /   " if jack.pin==pins.IMAGE else "OUT   /   "
-        text_run(b,.Mono_Bold,11,x+9,y+16,label,ink)
-        text_clip(b,.Bold,12,x+69,y+16,width-76,w.terminal,t.ink_primary)
-        v.border(b,x,y,width,height,1,ink)
-        if routing() { draw_pins(b,t,disc,p) }
-        return
-    }
     if floating { v.rect(b,x+4,y+4,width,height,t.scrim) }
     v.rect(b,x,y,width,height,t.bg_win)
     draw_placement(b,t,w,p)

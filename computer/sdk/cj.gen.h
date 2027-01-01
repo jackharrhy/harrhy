@@ -32,6 +32,18 @@ typedef uint16_t CJ_Kind;
 #define CJ_Kind_Mask ((CJ_Kind)7ULL)
 #define CJ_Kind_Shader ((CJ_Kind)8ULL)
 
+// [abi/stream-direction]
+// Each endpoint declares its own direction.
+typedef uint32_t CJ_Stream_Direction;
+#define CJ_Stream_Direction_Offer ((CJ_Stream_Direction)1ULL)
+#define CJ_Stream_Direction_Request ((CJ_Stream_Direction)2ULL)
+
+// [abi/stream-kind]
+// These are wire tags for a stream. Resource handles use .
+typedef uint32_t CJ_Stream_Kind;
+#define CJ_Stream_Kind_Image ((CJ_Stream_Kind)0ULL)
+#define CJ_Stream_Kind_Audio ((CJ_Stream_Kind)1ULL)
+
 // [abi/handle]
 // Treat this pair as one opaque value. A host that reuses a slot must change
 // its generation. Generation zero is reserved for invalid handles.
@@ -62,6 +74,18 @@ _Static_assert(offsetof(CJ_Stat, rights) == 16, "CJ_Stat.rights offset mismatch"
 _Static_assert(offsetof(CJ_Stat, kind) == 18, "CJ_Stat.kind offset mismatch");
 _Static_assert(offsetof(CJ_Stat, reserved) == 20, "CJ_Stat.reserved offset mismatch");
 
+// [abi/page]
+// Each versioned read starts with the revision and the length of the entire
+// document in bytes. The payload follows immediately at byte 16.
+typedef struct {
+    uint64_t revision; /* @ 0 */
+    uint64_t size; /* @ 8 */
+} CJ_Page;
+_Static_assert(_Alignof(CJ_Page) == 8, "CJ_Page alignment mismatch");
+_Static_assert(sizeof(CJ_Page) == 16, "CJ_Page size mismatch");
+_Static_assert(offsetof(CJ_Page, revision) == 0, "CJ_Page.revision offset mismatch");
+_Static_assert(offsetof(CJ_Page, size) == 8, "CJ_Page.size offset mismatch");
+
 // [abi/gpu-cmd]
 // Each graphics command starts with this eight-byte header. The byte count
 // covers the payload alone. Round the combined size up to a multiple of 16
@@ -77,6 +101,37 @@ _Static_assert(sizeof(CJ_Cmd_Header) == 8, "CJ_Cmd_Header size mismatch");
 _Static_assert(offsetof(CJ_Cmd_Header, opcode) == 0, "CJ_Cmd_Header.opcode offset mismatch");
 _Static_assert(offsetof(CJ_Cmd_Header, flags) == 2, "CJ_Cmd_Header.flags offset mismatch");
 _Static_assert(offsetof(CJ_Cmd_Header, bytes) == 4, "CJ_Cmd_Header.bytes offset mismatch");
+
+// [abi/stream-profile]
+// For images, width and height count pixels and rate counts frames per second.
+// For audio, the same fields hold sample rate, channels and packets per second.
+// Formats is a mask of permitted encodings. The selected profile names one.
+typedef struct {
+    uint32_t width; /* @ 0 */
+    uint32_t height; /* @ 4 */
+    uint32_t rate; /* @ 8 */
+    uint32_t formats; /* @ 12 */
+} CJ_Stream_Profile;
+_Static_assert(_Alignof(CJ_Stream_Profile) == 4, "CJ_Stream_Profile alignment mismatch");
+_Static_assert(sizeof(CJ_Stream_Profile) == 16, "CJ_Stream_Profile size mismatch");
+_Static_assert(offsetof(CJ_Stream_Profile, width) == 0, "CJ_Stream_Profile.width offset mismatch");
+_Static_assert(offsetof(CJ_Stream_Profile, height) == 4, "CJ_Stream_Profile.height offset mismatch");
+_Static_assert(offsetof(CJ_Stream_Profile, rate) == 8, "CJ_Stream_Profile.rate offset mismatch");
+_Static_assert(offsetof(CJ_Stream_Profile, formats) == 12, "CJ_Stream_Profile.formats offset mismatch");
+
+// [abi/endpoint]
+// The direction and kind belong to the endpoint. The same profile words
+// can describe stereo audio or a wide strip of pixels.
+typedef struct {
+    CJ_Stream_Direction direction; /* @ 0 */
+    CJ_Stream_Kind kind; /* @ 4 */
+    CJ_Stream_Profile profile; /* @ 8 */
+} CJ_Endpoint;
+_Static_assert(_Alignof(CJ_Endpoint) == 4, "CJ_Endpoint alignment mismatch");
+_Static_assert(sizeof(CJ_Endpoint) == 24, "CJ_Endpoint size mismatch");
+_Static_assert(offsetof(CJ_Endpoint, direction) == 0, "CJ_Endpoint.direction offset mismatch");
+_Static_assert(offsetof(CJ_Endpoint, kind) == 4, "CJ_Endpoint.kind offset mismatch");
+_Static_assert(offsetof(CJ_Endpoint, profile) == 8, "CJ_Endpoint.profile offset mismatch");
 
 // Return the byte count of the immediate child names, each followed by a
 // line feed. Report Exhausted without writing a partial listing.
@@ -98,6 +153,13 @@ int32_t cj_stat(CJ_Handle handle, uint8_t * dst, uint32_t cap);
 // 4,194,304 bytes with Exhausted.
 int32_t cj_read(CJ_Handle handle, uint64_t offset, uint8_t * dst, uint32_t cap);
 
+// Require Read. Return a page header and as
+// many document bytes as fit starting at offset. The return count includes
+// the 16-byte header. At the end, return the header alone. Past the end,
+// report Invalid. Report Exhausted if the header or the first remaining byte
+// does not fit, or if cap exceeds 4 MiB.
+int32_t cj_read_version(CJ_Handle handle, uint64_t offset, uint8_t * dst, uint32_t cap);
+
 // Require Write. Replace the whole document with len bytes. An empty
 // replacement clears it. If expected is nonzero and differs from the current
 // revision, report a conflict. Return zero on success, including an unchanged
@@ -111,12 +173,10 @@ int32_t cj_changed(CJ_Handle handle);
 // Release this open handle. Closing it again has no effect.
 void cj_close(CJ_Handle handle);
 
-// Choose a common stream profile. Kind zero means video and one means audio.
-// Each buffer holds four little-endian 32-bit words. For video they give width,
-// height, frames per second and formats. For audio they give sample rate,
-// channels, packets per second and formats. Bit zero selects raw data, bit one
-// VP8, bit four fixed VP8 dimensions and bit five Opus. Return 16 or report
-// Unsupported. Selecting a format grants no access to a stream.
-int32_t cj_negotiate(uint32_t kind, const uint8_t * offer, const uint8_t * accept, uint8_t * dst);
+// Check the two endpoints and select a common
+// stream profile. Return its 16 bytes or report
+// Unsupported. A destination smaller than 16 bytes is invalid. This query
+// grants no access and leaves existing connections unchanged.
+int32_t cj_negotiate(CJ_Endpoint offer, CJ_Endpoint request, uint8_t * dst, uint32_t cap);
 
 #endif /* COMPUTERJACK_SPEC_H */

@@ -4,14 +4,20 @@ checks access at both ends and verifies that the input accepts the output's
 data type before it connects them. A failed request leaves existing
 connections unchanged.
 
-The host chooses how to carry the data. It tries the most direct compatible
-path first. Images, materials and masks can stay on a shared graphics device.
-Audio can stay on a shared audio processor. Documents and shader source can use
-a document service. Events and controls can use an event service.
+Check the direction, kind, lifetime and grants of both endpoints before
+interpreting the format fields. A matching format grants no access.
+Expose any conversion as a node. If no representation is compatible,
+report Unsupported and keep the old route.
 
-If the endpoints cannot use that path, the host tries a shared memory region,
-then a stream that both endpoints support. Raw memory requires a shared region.
-If no path works, the host reports that the connection is unsupported.
+Resolve these checks when establishing a route. The host can then pass
+images or sample buffers directly until an endpoint, grant or device
+changes. Retiring a route prevents new submissions through it. A profile
+defines which accepted buffers may drain. Reusing memory cannot restore
+access to a retired route.
+
+Stitch prefers a common device, then a shared region, then a common
+stream format. A host may select a different path with the same observable
+results.
 
 Device identifiers have meaning only within the host that issued them.
 Two machines reporting the same number cannot assume they share a device.

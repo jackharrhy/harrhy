@@ -14,10 +14,14 @@ assign :: proc(g:^Links, c:canvas.Change, loading:=false) -> bool {
     if c.kind!=canvas.WIRE && c.kind!=canvas.UNWIRE {return true}
     for &old in g.edges[:g.count] {
         if !canvas.same_field(old,c) {continue}
-        if c.kind==canvas.UNWIRE && (old.property!=c.property || old.x!=c.x) {return loading}
+        if !loading && c.kind==canvas.UNWIRE && (old.kind!=canvas.WIRE || old.property!=c.property || old.x!=c.x) {return false}
+        // A live replacement first releases the exact observed source in
+        // the same proposal. Snapshots already contain the winning value.
+        if !loading && old.kind==canvas.WIRE && c.kind==canvas.WIRE && old!=c {return false}
         old=c
         return true
     }
+    if c.kind==canvas.UNWIRE && !loading {return false}
     if g.count>=len(g.edges) {return false}
     g.edges[g.count]=c
     g.count+=1

@@ -40,9 +40,11 @@ Authority --> Visitor : Accepted
 }
 
 @require[network/admission]{
-Refuse a superseded or spent hosted ticket. Deny guest edits. Revoking
+The room authority must refuse a superseded or spent ticket and deny guest edits. Revoking
 an active editor must stop further edits while ordinary movement remains
 available. A rejected edit must not consume the next action number.
+If an editor loses access between joining and requesting the first
+document, the authority must withhold that document.
 }
 
 A reconnect can keep the accepted action history. It must establish fresh

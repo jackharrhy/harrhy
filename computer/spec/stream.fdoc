@@ -54,7 +54,7 @@ Clock contains the notes revision as a u64 and has that same revision.
 It measures commits, not wall time. Identical saves leave both unchanged.
 
 @require[network/documents]{
-Reading returns up to count bytes. Reading at the end succeeds.
+The document service returns up to count bytes. Reading at the end succeeds.
 A save replaces all bytes of notes. Check a nonzero expected revision
 before comparing bytes. A changed check returns one once per observed
 revision change and zero thereafter. Several edits may coalesce.
