@@ -61,12 +61,29 @@ async function readRefSnapshot(
 
 export const MAX_CANVAS_IMPORT_BYTES = 2 * 1024 * 1024;
 
-function rowToBoardPreview(row: RefLinkPreviewRow): BoardLinkPreview {
+function normalizeRefSiteAssetUrl(
+  url: string | null | undefined,
+  siteId: string,
+): string | null {
+  if (!url) return null;
+  if (url.startsWith("/asset/") && !url.startsWith("/asset/site/")) {
+    return `/asset/site/${encodeURIComponent(siteId)}/${url.slice("/asset/".length)}`;
+  }
+  return url;
+}
+
+function rowToBoardPreview(
+  row: RefLinkPreviewRow,
+  siteId = "jack",
+): BoardLinkPreview {
   return {
     url: row.url,
     title: row.title,
     description: row.description,
-    imageUrl: sanitizePreviewImageUrl(row.image_url),
+    imageUrl: normalizeRefSiteAssetUrl(
+      sanitizePreviewImageUrl(row.image_url),
+      siteId,
+    ),
     videoUrl: sanitizePreviewVideoUrl(row.video_url),
     siteName: row.site_name,
   };
@@ -90,13 +107,25 @@ function isBetterPreviewCandidate(
 export function buildBoardCanvas(
   snapshot: RefBoardSnapshot,
   boardId: string,
+  siteId = "jack",
 ): {
   canvas: JsonCanvasDocument;
   linkPreviews: Record<string, BoardLinkPreview>;
 } {
   const boardNodes = snapshot.nodes.filter((n) => n.board_id === boardId);
   const boardEdges = snapshot.edges.filter((e) => e.board_id === boardId);
-  const canvas = serializeBoardToJsonCanvas(boardNodes, boardEdges);
+  const rawCanvas = serializeBoardToJsonCanvas(boardNodes, boardEdges);
+  const canvas: JsonCanvasDocument = {
+    ...rawCanvas,
+    nodes: rawCanvas.nodes.map((node) =>
+      node.type === "file"
+        ? {
+            ...node,
+            file: normalizeRefSiteAssetUrl(node.file, siteId) ?? node.file,
+          }
+        : node,
+    ),
+  };
 
   const byCanonical = new Map<
     string,
@@ -105,7 +134,7 @@ export function buildBoardCanvas(
   const linkPreviews: Record<string, BoardLinkPreview> = {};
 
   for (const row of snapshot.linkPreviews) {
-    const preview = rowToBoardPreview(row);
+    const preview = rowToBoardPreview(row, siteId);
     linkPreviews[row.url] = preview;
     const key = canonicalPreviewUrlKey(row.url);
     if (!key) continue;
@@ -629,7 +658,7 @@ export async function buildRefBoardView(
     null;
 
   if (activeBoard && ctx.url.searchParams.get("download") === "canvas") {
-    const { canvas } = buildBoardCanvas(snapshot, activeBoard.id);
+    const { canvas } = buildBoardCanvas(snapshot, activeBoard.id, ctx.siteId);
     const slug =
       activeBoard.title
         .toLowerCase()
@@ -657,7 +686,7 @@ export async function buildRefBoardView(
   }
 
   const activeData = activeBoard
-    ? buildBoardCanvas(snapshot, activeBoard.id)
+    ? buildBoardCanvas(snapshot, activeBoard.id, ctx.siteId)
     : null;
 
   const noticeCode = ctx.url.searchParams.get("notice");
