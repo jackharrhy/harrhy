@@ -52,6 +52,42 @@ isolation_and_revoke :: proc(t:^testing.T) {
 }
 
 @(test)
+document_editors :: proc(t: ^testing.T) {
+    ns: Namespace
+    defer destroy(&ns)
+    rights: Rights = {.Read, .Write, .Observe}
+    _, published := publish(&ns, 1, "project/notes", rights, {kind = .Bytes})
+    testing.expect_value(t, published, .Ok)
+    ada, _ := open(&ns, 1, "/project/notes", rights)
+    jo, _ := open(&ns, 1, "project/notes", rights)
+    start, _ := stat(&ns, jo)
+    testing.expect_value(t, start.revision, 1)
+    red := []byte{'r', 'e', 'd'}
+    testing.expect_value(t, write(&ns, ada, red, start.revision), .Ok)
+    testing.expect_value(t, write(&ns, jo, red, start.revision), .Conflict)
+    dirty, _ := changed(&ns, &jo)
+    testing.expect(t, dirty)
+    current, _ := stat(&ns, jo)
+    testing.expect_value(t, current.revision, start.revision + 1)
+    testing.expect_value(t, write(&ns, jo, red, current.revision), .Ok)
+    dirty, _ = changed(&ns, &jo)
+    testing.expect(t, !dirty)
+    dirty, _ = changed(&ns, &ada)
+    testing.expect(t, dirty)
+    close(&ada)
+    after, status := stat(&ns, jo)
+    testing.expect_value(t, status, .Ok)
+    testing.expect_value(t, after.revision, current.revision)
+    buf := [1]byte{42}
+    count, result := read(&ns, jo, buf[:], len(red))
+    testing.expect_value(t, result, .Ok)
+    testing.expect_value(t, count, 0)
+    _, result = read(&ns, jo, buf[:], len(red) + 1)
+    testing.expect_value(t, result, .Invalid)
+    testing.expect_value(t, buf[0], 42)
+}
+
+@(test)
 directory :: proc(t:^testing.T) {
     ns:Namespace
     defer destroy(&ns)

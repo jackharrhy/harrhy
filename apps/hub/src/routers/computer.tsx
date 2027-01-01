@@ -232,9 +232,10 @@ body {
       },
       async spec() {
         if (world) return new Response("Not found", { status: 404 });
-        const theme =
-          url.searchParams.get("theme") === "graphite" ? "graphite" : "bond";
-        return renderHtml(renderComputerSpecPage(theme));
+        const theme = url.searchParams.get("theme");
+        return renderHtml(
+          renderComputerSpecPage(theme === "dark" || theme === "graphite"),
+        );
       },
       async membership() {
         if (

@@ -37,12 +37,23 @@ function run(
 test("Computer serves the draft with the SDK colours and generated ABI", async () => {
   for (const [path, theme] of [
     ["/spec", FBT1_BOND],
-    ["/spec?theme=graphite", FBT1_GRAPHITE],
+    ["/spec?theme=dark", FBT1_GRAPHITE],
   ] as const) {
     const page = await run("computer", path);
     assert.equal(page.status, 200);
     const html = await page.text();
-    assert.match(html, /Working Draft/);
+    assert.match(html, /This draft/);
+    assert.match(html, /id="editing-a-document"/);
+    assert.match(html, /id="cj_changed"/);
+    assert.match(html, /Replace a document/);
+    assert.doesNotMatch(
+      html,
+      /FB-SPEC|FB-STD|Archival Bond|Playground Graphite|9P|clunk|\.fdoc/,
+    );
+    const [body, references] = html.split('id="references"');
+    assert(!body.includes("Plan 9"));
+    assert(references.includes("Plan 9"));
+    assert(references.includes("rfc9110#section-13.1.1"));
     assert.match(html, /CJ_Stat/);
     assert.match(html, /cj_stat/);
     assert(html.includes(theme.bgDesk));

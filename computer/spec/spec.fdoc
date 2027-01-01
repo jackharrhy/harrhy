@@ -1,22 +1,54 @@
-@title{The ComputerJack Specification}
+@title{ComputerJack specification}
 
-@note{Working draft. The generated declarations describe proposed interfaces.
-They are for review and layout testing. Shipping cartridges still use the
-existing SDK. No declaration on this page grants access to a resource.}
+ComputerJack runs programs called cartridges. Each cartridge can use only
+the resources its host makes available, such as a document, a camera feed
+or a speaker input.
 
-The core defines how a cartridge names resources and gains, uses and loses
-access to them. A host may execute work locally or remotely. The observable
-results of an operation should be independent of the implementation language.
+This draft describes how a cartridge opens a resource, shares it and loses
+access. The proposed calls are still under review.
 
-@section[Scope]{
-The namespace, handle lifetime, rights and negotiation belong to the core.
-Libraries provide reusable operations such as text shaping and widgets.
-Stitch owns project composition, typed cables and multiple views of one
-running graph. World owns physical devices, room membership and spatial
-interaction. Opening another view of a project leaves playback running
-at the same position and creates no additional audio source.
+@section[Opening a resource]{
+Consider a text editor that opens `/project/notes`. The host chooses which
+document that name refers to. Two editors can use the same name for different
+documents, or different names for the same document.
+
+The editor asks to read and write. If the host can grant only read access,
+the open fails. The editor can try again with fewer permissions. A successful
+open returns a handle, a value the editor uses on later calls.
+
+@code{
+open for reading and writing   failed
+open for reading               handle A
+read A from the start          "hello"
+write "welcome" to A           denied
+close A
+read A from the start          stale
+}
 }
 
-@include[00-control-plane.fdoc]
+@include[resources.fdoc]
 
-@include[01-data-planes.fdoc]
+@include[connections.fdoc]
+
+@include[interface.fdoc]
+
+@section[References]{
+These systems illustrate individual design choices. A ComputerJack host can
+implement the rules above without using any of them.
+
+@source[https://9p.io/sys/doc/names.html]{The Use of Name Spaces in Plan 9}
+
+Plan 9 lets each process assemble its own view of files and devices.
+ComputerJack gives each cartridge a private view and checks the rights
+requested on each open.
+
+@source[https://www.rfc-editor.org/rfc/rfc9110#section-13.1.1]{HTTP conditional requests}
+
+An HTTP client can use `If-Match` to avoid overwriting a newer version.
+A ComputerJack editor uses the document revision it read.
+
+@source[https://www.w3.org/TR/webgpu/#dom-gpuadapter-requestdevice]{WebGPU device requests}
+
+WebGPU lets an application request features from an adapter. A ComputerJack
+connection also needs agreement between the producer and the consumer.
+}

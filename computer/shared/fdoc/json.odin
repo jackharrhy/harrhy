@@ -35,48 +35,30 @@ write_json_str :: proc(b: ^strings.Builder, s: string) {
 
 @(private)
 Toc_Entry :: struct {
-	number: string,
 	id:     string,
 	title:  string,
 	depth:  int,
 }
 
 @(private)
-collect_toc :: proc(nodes: []Node, depth: int, counters: ^[dynamic]int, toc: ^[dynamic]Toc_Entry) {
+collect_toc :: proc(nodes: []Node, depth: int, toc: ^[dynamic]Toc_Entry) {
 	for n in nodes {
 		if n.kind != .Tag {
 			continue
 		}
 		if n.name == "section" {
-			for len(counters^) < depth {
-				append(counters, 0)
-			}
-			counters[depth - 1] += 1
-			// Reset deeper counters
-			for i := depth; i < len(counters^); i += 1 {
-				counters[i] = 0
-			}
-			nb: strings.Builder
-			strings.builder_init(&nb, context.temp_allocator)
-			for i := 0; i < depth; i += 1 {
-				if i > 0 {
-					strings.write_byte(&nb, '.')
-				}
-				fmt.sbprintf(&nb, "%d", counters[i])
-			}
-			num := strings.clone(strings.to_string(nb), context.temp_allocator)
-			slug, _ := strings.replace_all(num, ".", "-", context.temp_allocator)
-			id := fmt.tprintf("sec-%s", slug)
+			title := strings.trim_space(n.args)
+			words := strings.fields(strings.to_lower(title, context.temp_allocator), context.temp_allocator)
+			id := strings.join(words, "-", context.temp_allocator)
 			append(toc, Toc_Entry{
-				number = num,
 				id     = id,
-				title  = strings.trim_space(n.args),
+				title  = title,
 				depth  = depth,
 			})
-			collect_toc(n.children[:], depth + 1, counters, toc)
+			collect_toc(n.children[:], depth + 1, toc)
 			continue
 		}
-		collect_toc(n.children[:], depth, counters, toc)
+		collect_toc(n.children[:], depth, toc)
 	}
 }
 
@@ -104,8 +86,6 @@ write_json_nodes :: proc(b: ^strings.Builder, nodes: []Node, sec_idx: ^int, toc:
 				sec_idx^ += 1
 				strings.write_string(b, `,"sectionId":`)
 				write_json_str(b, entry.id)
-				strings.write_string(b, `,"sectionNumber":`)
-				write_json_str(b, entry.number)
 				fmt.sbprintf(b, `,"depth":%d`, entry.depth)
 			}
 			strings.write_string(b, `,"children":`)
@@ -122,9 +102,7 @@ emit_json :: proc(r: ^Resolved, allocator := context.allocator) -> string {
 
 	toc: [dynamic]Toc_Entry
 	defer delete(toc)
-	counters: [dynamic]int
-	defer delete(counters)
-	collect_toc(r.nodes[:], 1, &counters, &toc)
+	collect_toc(r.nodes[:], 1, &toc)
 
 	c_hdr := emit_c_header(r, allocator = context.temp_allocator)
 	odin_src := emit_odin(r, allocator = context.temp_allocator)
@@ -136,9 +114,7 @@ emit_json :: proc(r: ^Resolved, allocator := context.allocator) -> string {
 	strings.write_string(&b, `,"toc":[`)
 	for e, idx in toc {
 		if idx > 0 { strings.write_byte(&b, ',') }
-		strings.write_string(&b, `{"number":`)
-		write_json_str(&b, e.number)
-		strings.write_string(&b, `,"id":`)
+		strings.write_string(&b, `{"id":`)
 		write_json_str(&b, e.id)
 		strings.write_string(&b, `,"title":`)
 		write_json_str(&b, e.title)
@@ -210,6 +186,8 @@ emit_json :: proc(r: ^Resolved, allocator := context.allocator) -> string {
 			if iidx > 0 { strings.write_byte(&b, ',') }
 			strings.write_string(&b, `{"name":`)
 			write_json_str(&b, it.name)
+			strings.write_string(&b, `,"description":`)
+			write_json_str(&b, it.description)
 			fmt.sbprintf(&b, `,"value":%d}`, it.value)
 		}
 		strings.write_string(&b, `]}`)

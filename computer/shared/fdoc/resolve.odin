@@ -43,6 +43,7 @@ Struct_Spec :: struct {
 Flag_Item :: struct {
 	name:  string,
 	value: u64,
+	description: string,
 }
 
 Bitflags_Spec :: struct {
@@ -307,7 +308,8 @@ parse_bitflags_spec :: proc(r: ^Resolved, n: Node, anchor_id, doc_prose: string)
 			continue
 		}
 		iname := strings.trim_space(line[:eq])
-		val_str := strings.trim_space(line[eq + 1:])
+		expr, _, description := strings.partition(line[eq + 1:], "//")
+		val_str := strings.trim_space(expr)
 		val: u64
 		if shift := strings.index(val_str, "<<"); shift >= 0 {
 			lhs, ok1 := strconv.parse_u64(strings.trim_space(val_str[:shift]))
@@ -325,7 +327,7 @@ parse_bitflags_spec :: proc(r: ^Resolved, n: Node, anchor_id, doc_prose: string)
 			}
 			val = v
 		}
-		append(&spec.items, Flag_Item{name = iname, value = val})
+		append(&spec.items, Flag_Item{name = iname, value = val, description = strings.trim_space(description)})
 	}
 	append(&r.bitflags, spec)
 }

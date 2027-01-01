@@ -123,7 +123,6 @@ Layouter :: struct {
 	margin_bot: f32,
 	cursor_y:   f32,
 	indent_x:   f32,
-	section_no: int,
 }
 
 @(private)
@@ -345,7 +344,7 @@ layout_code_box :: proc(ly: ^Layouter, header: string, raw_body: string) {
 	}
 	rest := strings.trim(raw_body, "\r\n")
 	for line in strings.split_lines_iterator(&rest) {
-		append(&lines, strings.trim_left(line, " \t"))
+		append(&lines, line)
 	}
 	line_h: f32 = 13.0
 	box_h := f32(len(lines)) * line_h + 12
@@ -446,9 +445,8 @@ layout_nodes :: proc(ly: ^Layouter, nodes: []Node) {
 			emit_line(ly, content_x(ly), ly.cursor_y, content_x(ly) + content_w(ly), ly.cursor_y, COLOR_ACCENT, 1.0)
 			ly.cursor_y += 14
 		case "section":
-			ly.section_no += 1
-			heading := fmt.tprintf("%d. %s", ly.section_no, strings.trim_space(n.args))
-			ensure_space(ly, 36)
+			heading := strings.trim_space(n.args)
+			ensure_space(ly, 70)
 			ly.cursor_y += 8
 			emit_text(ly, content_x(ly), ly.cursor_y + 13.5, 13.5, .Bold, COLOR_INK, heading)
 			ly.cursor_y += 18
@@ -493,6 +491,11 @@ layout_nodes :: proc(ly: ^Layouter, nodes: []Node) {
 			}
 		case "pic":
 			layout_pic(ly, plain_text(n.children[:], context.temp_allocator))
+		case "source":
+			ensure_space(ly, 60)
+			label := strings.trim_space(plain_text(n.children[:], context.temp_allocator))
+			wrap_paragraph(ly, label, 10.2, .Bold, content_w(ly), COLOR_INK)
+			wrap_paragraph(ly, n.args, 8.8, .Regular, content_w(ly), COLOR_ACCENT)
 		case "note":
 			msg := fmt.tprintf("Note: %s", strings.trim_space(plain_text(n.children[:], context.temp_allocator)))
 			ly.indent_x += 8

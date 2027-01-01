@@ -85,7 +85,7 @@ write_doc_comment :: proc(b: ^strings.Builder, prefix, doc, anchor: string) {
 emit_c_header :: proc(r: ^Resolved, guard := "COMPUTERJACK_SPEC_H", allocator := context.allocator) -> string {
 	b: strings.Builder
 	strings.builder_init(&b, allocator)
-	fmt.sbprintf(&b, "/* Generated from .fdoc — do not hand-edit. */\n")
+	fmt.sbprintf(&b, "/* Generated from the ComputerJack specification. */\n")
 	fmt.sbprintf(&b, "#ifndef %s\n#define %s\n\n", guard, guard)
 	strings.write_string(&b, "#include <stdint.h>\n#include <stdbool.h>\n#include <stddef.h>\n\n")
 
@@ -140,7 +140,7 @@ emit_c_header :: proc(r: ^Resolved, guard := "COMPUTERJACK_SPEC_H", allocator :=
 emit_odin :: proc(r: ^Resolved, pkg := "spec", allocator := context.allocator) -> string {
 	b: strings.Builder
 	strings.builder_init(&b, allocator)
-	fmt.sbprintf(&b, "// Generated from .fdoc — do not hand-edit.\npackage %s\n\n", pkg)
+	fmt.sbprintf(&b, "// Generated from the ComputerJack specification.\npackage %s\n\n", pkg)
 
 	for bf in r.bitflags {
 		write_doc_comment(&b, "//", bf.doc, bf.anchor_id)
@@ -263,6 +263,8 @@ emit_md_nodes :: proc(b: ^strings.Builder, nodes: []Node) {
 		case "code":
 			lang := strings.trim_space(n.args)
 			fmt.sbprintf(b, "\n```%s\n%s\n```\n", lang, strings.trim_space(plain_text(n.children[:], context.temp_allocator)))
+		case "source":
+			fmt.sbprintf(b, "\n[%s](%s)\n", plain_text(n.children[:], context.temp_allocator), n.args)
 		case "note":
 			fmt.sbprintf(b, "\n> **Note:** %s\n", strings.trim_space(plain_text(n.children[:], context.temp_allocator)))
 		case:
@@ -380,6 +382,8 @@ emit_typst_nodes :: proc(b: ^strings.Builder, nodes: []Node) {
 		case "code":
 			lang := strings.trim_space(n.args)
 			fmt.sbprintf(b, "\n```%s\n%s\n```\n", lang, strings.trim_space(plain_text(n.children[:], context.temp_allocator)))
+		case "source":
+			fmt.sbprintf(b, "\n#link(\"%s\")[%s]\n", n.args, typst_escape(plain_text(n.children[:], context.temp_allocator)))
 		case "note":
 			fmt.sbprintf(b, "\n#block(inset: 8pt, fill: luma(242), radius: 2pt)[*Note:* %s]\n",
 				typst_escape(strings.trim_space(plain_text(n.children[:], context.temp_allocator))))
@@ -394,7 +398,6 @@ emit_typst :: proc(r: ^Resolved, allocator := context.allocator) -> string {
 	strings.builder_init(&b, allocator)
 	strings.write_string(&b, "#set page(paper: \"us-letter\", margin: 1in)\n")
 	strings.write_string(&b, "#set text(font: \"Inter\", size: 10.5pt)\n")
-	strings.write_string(&b, "#set heading(numbering: \"1.1\")\n\n")
 	emit_typst_nodes(&b, r.nodes[:])
 	return strings.to_string(b)
 }

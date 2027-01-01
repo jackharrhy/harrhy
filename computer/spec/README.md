@@ -3,7 +3,11 @@
 **Working draft.** Start at [spec.fdoc](spec.fdoc). Write the observable
 behavior there before choosing a host implementation. Give each declaration
 one named definition. Use `@ref` to link to it or `@transclude` to repeat
-it with its provenance. See [the control plane](00-control-plane.fdoc).
+it with its provenance. See [resources.fdoc](resources.fdoc).
+
+Use descriptive headings so links survive section reordering. Git records
+the revision history. Keep external comparisons in References and explain
+each rule in terms a reader can test without opening another document.
 
 The core owns names, rights, lifetime and negotiation. Libraries own conveniences
 such as widgets. [Stitch](../STITCH.md) owns project identity and views. World

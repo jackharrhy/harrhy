@@ -1,0 +1,41 @@
+@section[Connections]{
+A connection carries data from an output to a compatible input. The host
+checks access at both ends and verifies that the input accepts the output's
+data type before it connects them. A failed request leaves existing
+connections unchanged.
+
+The host chooses how to carry the data. It tries the most direct compatible
+path first. Images, materials and masks can stay on a shared graphics device.
+Audio can stay on a shared audio processor. Documents and shader source can use
+a document service. Events and controls can use an event service.
+
+If the endpoints cannot use that path, the host tries a shared memory region,
+then a stream that both endpoints support. Raw memory requires a shared region.
+If no path works, the host reports that the connection is unsupported.
+
+Device identifiers have meaning only within the host that issued them.
+Two machines reporting the same number cannot assume they share a device.
+
+For example, a camera and a projector on the same graphics device can pass
+an image directly. A remote projector may need a stream. Disconnecting the
+camera stops delivery in either case. The receiver must distinguish a
+disconnected input from a camera still producing the same frame.
+}
+
+@section[Projects and views]{
+Stitch groups running cartridges and their connections into projects.
+A project owns its children and exposes selected inputs and outputs.
+A view lets someone inspect or edit a project. Closing a view leaves the
+project running until its owner stops it.
+
+Suppose a room has two copies of the same song. Each copy has its own
+playback position, instruments and cables. Opening the first copy in Pattern
+must attach to that instance. It must neither restart playback nor add a
+second audio source.
+
+If another editor inserts an effect, the wall display and Pattern must both
+show the new connection. If the editor disconnects the only route to the
+speakers, sound stops once queued samples drain. The playback position
+keeps advancing. A person joining later must see the disconnected route.
+The second copy of the song stays untouched.
+}

@@ -1,0 +1,83 @@
+@section[Names and permissions]{
+A namespace is the set of names visible to one cartridge. A path selects
+a resource within that namespace. The host must resolve it there even if
+another cartridge has a resource with the same name.
+
+Paths are case sensitive. A single leading slash is optional. Each part
+must be nonempty. Reject a trailing slash, repeated slashes, the parts
+`.` and `..`, backslashes, ASCII spaces and ASCII control characters.
+The empty path and `/` designate the root for listing only.
+
+@code{
+/project/notes       same name as project/notes
+/project/Notes       different name
+/project//notes      invalid
+/project/../notes    invalid
+}
+
+An open must request at least one right. The host grants exactly the
+requested set or none of it. A right allows a particular operation only
+on a resource that supports it.
+
+@def[abi/rights]{
+Combine rights with bitwise OR. Each bit has one meaning.
+
+@bitflags[CJ_Rights u16]{
+  Read     = 1 << 0  // Read document bytes
+  Write    = 1 << 1  // Replace a document
+  Observe  = 1 << 2  // Check for changes
+  Connect  = 1 << 3  // Establish a signal connection
+  Execute  = 1 << 4  // Run a program
+  Delegate = 1 << 5  // Give another namespace a subset of these rights
+  Control  = 1 << 6  // Send commands to a device
+}
+}
+}
+
+@section[Sharing and revocation]{
+A handle belongs to one open operation. Opening the same name twice
+produces independent handles. Closing one leaves the other usable.
+A host must reject a handle from a different cartridge even if the
+numbers happen to match.
+
+To share access, the host binds a resource to a name in another namespace.
+The source handle must have `Delegate` and every right being passed on.
+The binding refers to the original resource. Changes made through either
+name are visible through both.
+
+Closing the source handle leaves the binding in place. Revoking a binding
+invalidates its open handles and every binding derived from it. Other
+branches remain usable. Revoking the original resource invalidates them all.
+
+For example, a teacher shares a score with two students. If the teacher
+revokes one student's access, that student's next read fails. The other
+student can keep reading. Republishing a score at the old name requires a
+fresh open. No old handle can regain access.
+}
+
+@section[Editing a document]{
+A document is a sequence of bytes with a revision. A new document starts at
+revision 1. Each replacement that changes the bytes advances the revision
+once. Readers see either the entire old document or the entire replacement.
+
+To edit safely, read the revision, read the bytes, then check the revision
+again. If it changed during the read, discard the bytes and retry. Pass
+the revision you read when saving. The host checks it before comparing bytes.
+
+@code{
+Ada and Jo read "blue" at revision 7.
+Ada writes "red" at 7.   Saved at 8.
+Jo writes "red" at 7.    Conflict.
+Jo reads again at 8.
+Jo writes "red" at 8.    Still at 8.
+}
+
+After a conflict the editor should keep the local edit, fetch the current
+document and let the author resolve the difference. A revision of zero in a
+write request explicitly permits overwriting any version.
+
+An observer starts at the revision present when it opens the document.
+Checking for changes advances only that handle's observation point.
+Several writes can produce one notification. To see the latest contents,
+read the document again.
+}

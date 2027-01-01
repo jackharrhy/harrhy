@@ -35,7 +35,7 @@ Scoped access bits.
 
 @bitflags[Rights u16]{
   Read  = 1 << 0
-  Write = 1 << 1
+  Write = 1 << 1  // Replace a document
 }
 }
 
@@ -59,6 +59,12 @@ Opens a scoped path in the cart namespace.
 	testing.expect_value(t, len(res.structs), 1)
 	testing.expect_value(t, len(res.bitflags), 1)
 	testing.expect_value(t, len(res.fns), 1)
+
+	json := emit_json(&res)
+	defer delete(json)
+	testing.expect(t, strings.contains(json, `"sectionId":"appendix"`))
+	testing.expect(t, !strings.contains(json, "sectionNumber"))
+	testing.expect(t, strings.contains(json, `"description":"Replace a document"`))
 
 	// Verify backlink provenance recorded on abi/handle
 	anchor, ok := res.anchors["abi/handle"]

@@ -1,0 +1,108 @@
+@section[Calls]{
+The calls below describe the proposed interface. Existing cartridges
+use the current SDK.
+
+Paths are zero-terminated UTF-8 strings. All lengths and offsets count
+bytes. The caller owns each buffer. The host must finish using it before
+the call returns. A call that fails leaves the destination unchanged.
+The host must reject a nonempty buffer outside the caller's memory.
+
+@fn[cj_open(path: str, rights: CJ_Rights) -> CJ_Handle]{
+Open a name with the requested rights. On failure return a handle with
+both fields zero. This call does not distinguish a missing resource from
+a denied request.
+}
+
+@fn[cj_stat(handle: CJ_Handle, dst: mut_bytes, cap: u32) -> i32]{
+Write one complete CJ_Stat to the destination. Return its size in bytes.
+A buffer smaller than the record is invalid.
+}
+
+@fn[cj_read(handle: CJ_Handle, offset: u64, dst: mut_bytes, cap: u32) -> i32]{
+Require Read. Copy up to cap bytes of a document starting at offset and
+return the count. Reading exactly at the end returns zero. An offset past
+the end is invalid. Return at most 2,147,483,647 bytes in one call so the
+count fits the signed result. A nonempty read before the end must make
+progress or report an error.
+}
+
+@fn[cj_write(handle: CJ_Handle, expected: u64, src: bytes, len: u32) -> i32]{
+Require Write. Replace the whole document with len bytes. An empty
+replacement clears it. If expected is nonzero and differs from the current
+revision, report a conflict. Return zero on success, including an unchanged
+write. Failure preserves both the bytes and the revision.
+}
+
+@fn[cj_changed(handle: CJ_Handle) -> i32]{
+Require Observe. Return one if the revision has changed since opening or
+the last successful check, otherwise zero. A failed check consumes no change.
+}
+
+@fn[cj_close(handle: CJ_Handle) -> void]{
+Release this open handle. Closing it again has no effect.
+}
+}
+
+@section[Errors]{
+Calls returning a signed integer use negative values for failure.
+An invalidated handle takes precedence over a permission check. The host
+checks permissions before inspecting document contents.
+
+@code{
+-1  Invalid       An argument or buffer is invalid.
+-2  Absent        The requested name does not exist here.
+-3  Denied        The handle lacks a required right.
+-4  Stale         The handle was closed or access was revoked.
+-5  Conflict      The document changed before the write.
+-6  Unsupported   The resource cannot perform the operation.
+-7  Exhausted     The host cannot allocate the required storage.
+}
+
+A stale handle must be discarded. A conflict can be resolved through
+the same handle. The open call returns only its failure handle, so callers
+cannot use it to discover names they lack permission to open.
+}
+
+@section[Data layouts]{
+Field offsets and alignment are in bytes. An unsigned integer type such
+as `u32` contains 32 bits. A signed type such as `i32` uses two's complement.
+These records use little-endian byte order. A host must translate local
+pointers and handles before exchanging data with another machine.
+
+@def[abi/handle]{
+Treat this pair as one opaque value. A host that reuses a slot must change
+its generation. Generation zero is reserved for invalid handles.
+@struct[CJ_Handle align=4 size=8]{
+  slot: u32 @ 0
+  gen:  u32 @ 4
+}
+}
+
+@def[abi/stat]{
+Size is the length of a document in bytes. Other resources report zero
+for size. Rights describe the open handle. The host must set reserved to zero.
+@struct[CJ_Stat align=8 size=24]{
+  size:     u64 @ 0
+  revision: u64 @ 8
+  rights:   u16 @ 16
+  kind:     u16 @ 18
+  reserved: u32 @ 20
+}
+}
+
+@code{
+kind    0 document    1 events    2 image    3 audio    4 shared memory
+        5 control     6 material  7 mask     8 shader source
+}
+
+@def[abi/gpu-cmd]{
+Each graphics command starts with this header. The byte count includes
+the header. Reject a count smaller than the header or larger than the bytes
+remaining in the input before reading the payload.
+@struct[CJ_Cmd_Header align=4 size=8]{
+  opcode: u16 @ 0
+  flags:  u16 @ 2
+  bytes:  u32 @ 4
+}
+}
+}
