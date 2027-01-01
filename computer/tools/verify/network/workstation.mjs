@@ -1,6 +1,6 @@
 // From computer, run node tools/verify/network/workstation.mjs target/workshop/native/player [--browser | --hardware | --portals]
 import { measureOutput } from "../rack/output-meter.mjs";
-import { selectProjection } from "./projection.mjs";
+import { assertEmptyWorkshop, selectProjection } from "./projection.mjs";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
@@ -259,7 +259,7 @@ async function verify() {
       /\[-[45](?:\.\d+)?, 1\.67, -3\.8,/,
       "Workshop return",
     );
-    assert.match(log, /display [1-9]\d* visible [1-9]\d* faults 0/);
+    assertEmptyWorkshop(log);
     console.log("Joined Workshop, visited Loft and returned to live Stitch");
     return;
   }

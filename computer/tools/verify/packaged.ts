@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { desktopApps } from "../build/native.ts";
+import { assertEmptyWorkshop } from "./network/projection.mjs";
 
 const root = resolve(process.argv[2], "Contents");
 const player = join(root, "MacOS/ComputerJack");
@@ -86,7 +87,7 @@ try {
     "Loft",
   );
   assert.match(views.at(-1) ?? "", /\[0, 1\.67, 24,/, "Workshop return");
-  assert.match(trip, /display [1-9]\d* visible [1-9]\d* faults 0/);
+  assertEmptyWorkshop(trip);
   console.log("Packaged Workshop → Loft → Workshop and wall restart passed");
 } finally {
   rmSync(scratch, { recursive: true, force: true });
