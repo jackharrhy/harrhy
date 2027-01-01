@@ -1,5 +1,7 @@
 # One pattern, several readers
 
+This document covers score data and processing. [Stitch projects and views](../../STITCH.md) explains how a composition should be shared across applications.
+
 ## Which data belongs where?
 
 - [Renoise](https://tutorials.renoise.com/pattern-matrix/) and [SunVox](https://warmplace.ru/soft/sunvox/t/SunVox%20for%20Beginners%20-%20The%20Basics.pdf#page=7) separate placement from the contents being placed. Repeated orders share the same per-lane pattern. A note edit on one repetition changes every linked placement.

@@ -1,5 +1,7 @@
 # Stitch windows and routing
 
+This guide covers current controls. See [Stitch projects and views](../../STITCH.md) for the intended ownership and sharing model.
+
 Run commands from `computer/`. See [Build locally](../../README.md#build-locally) for prerequisites.
 
 Open **Run**, type a title, ID or type, then press Return. Use **Wires**
