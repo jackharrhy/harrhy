@@ -1,0 +1,22 @@
+@title{The ComputerJack Specification}
+
+@note{Working draft. The generated declarations describe proposed interfaces.
+They are for review and layout testing. Shipping cartridges still use the
+existing SDK. No declaration on this page grants access to a resource.}
+
+The core defines how a cartridge names resources and gains, uses and loses
+access to them. A host may execute work locally or remotely. The observable
+results of an operation should be independent of the implementation language.
+
+@section[Scope]{
+The namespace, handle lifetime, rights and negotiation belong to the core.
+Libraries provide reusable operations such as text shaping and widgets.
+Stitch owns project composition, typed cables and multiple views of one
+running graph. World owns physical devices, room membership and spatial
+interaction. Opening another view of a project leaves playback running
+at the same position and creates no additional audio source.
+}
+
+@include[00-control-plane.fdoc]
+
+@include[01-data-planes.fdoc]

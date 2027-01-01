@@ -111,7 +111,7 @@ draw_plug_overlay :: proc(b: v.Canvas, t: ^v.Theme, disc: u32) {
         output:=is_output(cap_target,wire_drag_pin)
         kind:=wire_drag_pin
         if !output && kind!=pins.PROBE {kind,_=pins.port(pin_layout(cap_target),(kind-1)/16)}
-        ink:=signal_colour(kind,t.wire_copper)
+        ink:=signal_colour(t,kind,t.wire_copper)
         if kind==pins.MATERIAL {ink=SURFACE_COLOUR}
         if magnet.hit.kind!=0 {
             socket(b,disc,mx,my,12,10,ink,t.bg_desk)

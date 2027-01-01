@@ -3,8 +3,8 @@
 **Design intent.** One project can have many views. Opening another view of a
 running project must never start another performance.
 
-This note records the product decisions behind Stitch. The Computer
-specification owns interface definitions and conformance requirements as
+This note records the product decisions behind Stitch. The
+[ComputerJack specification](spec/README.md) owns interface definitions and conformance requirements as
 they are adopted. Keep the rationale and examples here. The
 [desktop guide](programs/stitch/README.md) describes what ships today.
 

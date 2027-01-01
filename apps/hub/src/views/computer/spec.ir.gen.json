@@ -1,0 +1,621 @@
+{
+  "title": "The ComputerJack Specification",
+  "toc": [
+    { "number": "1", "id": "sec-1", "title": "Scope", "depth": 1 },
+    {
+      "number": "2",
+      "id": "sec-2",
+      "title": "Resource access and data transfer",
+      "depth": 1
+    },
+    {
+      "number": "3",
+      "id": "sec-3",
+      "title": "Handles and Capabilities",
+      "depth": 1
+    },
+    {
+      "number": "4",
+      "id": "sec-4",
+      "title": "Namespace Operations",
+      "depth": 1
+    },
+    {
+      "number": "5",
+      "id": "sec-5",
+      "title": "Handle and rights reference",
+      "depth": 1
+    },
+    { "number": "6", "id": "sec-6", "title": "Data Planes", "depth": 1 }
+  ],
+  "anchors": [
+    {
+      "id": "abi/handle",
+      "file": "spec/00-control-plane.fdoc",
+      "line": 15,
+      "backlinks": [
+        {
+          "kind": "transclude",
+          "file": "spec/00-control-plane.fdoc",
+          "line": 85
+        },
+        { "kind": "ref", "file": "spec/01-data-planes.fdoc", "line": 6 }
+      ]
+    },
+    {
+      "id": "abi/rights",
+      "file": "spec/00-control-plane.fdoc",
+      "line": 25,
+      "backlinks": [
+        {
+          "kind": "transclude",
+          "file": "spec/00-control-plane.fdoc",
+          "line": 87
+        }
+      ]
+    },
+    {
+      "id": "abi/stat",
+      "file": "spec/00-control-plane.fdoc",
+      "line": 40,
+      "backlinks": [
+        { "kind": "ref", "file": "spec/00-control-plane.fdoc", "line": 65 }
+      ]
+    },
+    {
+      "id": "abi/gpu-cmd",
+      "file": "spec/01-data-planes.fdoc",
+      "line": 14,
+      "backlinks": []
+    }
+  ],
+  "abi": {
+    "cHeader": "/* Generated from .fdoc — do not hand-edit. */\n#ifndef COMPUTERJACK_SPEC_H\n#define COMPUTERJACK_SPEC_H\n\n#include <stdint.h>\n#include <stdbool.h>\n#include <stddef.h>\n\n// [abi/rights]\n// Capability bits requested at `cj_open` time and attenuated when binding a\n// resource into a child namespace.\ntypedef uint16_t CJ_Rights;\n#define CJ_Rights_Read ((CJ_Rights)1ULL)\n#define CJ_Rights_Write ((CJ_Rights)2ULL)\n#define CJ_Rights_Observe ((CJ_Rights)4ULL)\n#define CJ_Rights_Connect ((CJ_Rights)8ULL)\n#define CJ_Rights_Execute ((CJ_Rights)16ULL)\n#define CJ_Rights_Delegate ((CJ_Rights)32ULL)\n#define CJ_Rights_Control ((CJ_Rights)64ULL)\n\n// [abi/handle]\n// An opaque 64-bit capability handle scoped to one cart. Reusing a slot always\n// increments `gen`, so stale handles reliably fail with `Stale`.\ntypedef struct {\n    uint32_t slot; /* @ 0 */\n    uint32_t gen; /* @ 4 */\n} CJ_Handle;\n_Static_assert(_Alignof(CJ_Handle) == 4, \"CJ_Handle alignment mismatch\");\n_Static_assert(sizeof(CJ_Handle) == 8, \"CJ_Handle size mismatch\");\n_Static_assert(offsetof(CJ_Handle, slot) == 0, \"CJ_Handle.slot offset mismatch\");\n_Static_assert(offsetof(CJ_Handle, gen) == 4, \"CJ_Handle.gen offset mismatch\");\n\n// [abi/stat]\n// Metadata returned by `cj_stat`. A successful document replacement\n// advances its revision. Rights are limited to those of the open handle.\ntypedef struct {\n    uint64_t size; /* @ 0 */\n    uint64_t revision; /* @ 8 */\n    uint16_t rights; /* @ 16 */\n    uint16_t kind; /* @ 18 */\n    uint32_t reserved; /* @ 20 */\n} CJ_Stat;\n_Static_assert(_Alignof(CJ_Stat) == 8, \"CJ_Stat alignment mismatch\");\n_Static_assert(sizeof(CJ_Stat) == 24, \"CJ_Stat size mismatch\");\n_Static_assert(offsetof(CJ_Stat, size) == 0, \"CJ_Stat.size offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, revision) == 8, \"CJ_Stat.revision offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, rights) == 16, \"CJ_Stat.rights offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, kind) == 18, \"CJ_Stat.kind offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, reserved) == 20, \"CJ_Stat.reserved offset mismatch\");\n\n// [abi/gpu-cmd]\n// The proposed GPU command header carries the record length. Check the length\n// against the remaining bytes before advancing to the next command.\ntypedef struct {\n    uint16_t opcode; /* @ 0 */\n    uint16_t flags; /* @ 2 */\n    uint32_t bytes; /* @ 4 */\n} CJ_Cmd_Header;\n_Static_assert(_Alignof(CJ_Cmd_Header) == 4, \"CJ_Cmd_Header alignment mismatch\");\n_Static_assert(sizeof(CJ_Cmd_Header) == 8, \"CJ_Cmd_Header size mismatch\");\n_Static_assert(offsetof(CJ_Cmd_Header, opcode) == 0, \"CJ_Cmd_Header.opcode offset mismatch\");\n_Static_assert(offsetof(CJ_Cmd_Header, flags) == 2, \"CJ_Cmd_Header.flags offset mismatch\");\n_Static_assert(offsetof(CJ_Cmd_Header, bytes) == 4, \"CJ_Cmd_Header.bytes offset mismatch\");\n\n// Walks a canonical path inside the cart's private namespace and returns a\n// generation-checked handle (slot 0, gen 0 on failure).\nCJ_Handle cj_open(const char * path, CJ_Rights rights);\n\n// Releases the handle (9P `clunk`). Subsequent operations return `Stale`.\nvoid cj_close(CJ_Handle handle);\n\n// Writes one complete CJ_Stat to the caller's buffer and\n// returns its size in bytes. An invalid handle or insufficient capacity\n// returns a negative status without writing a partial record.\nint32_t cj_stat(CJ_Handle handle, uint8_t * dst, uint32_t cap);\n\n// Reads up to `cap` bytes starting at `offset`. Returns bytes read or a negative status.\nint32_t cj_read(CJ_Handle handle, uint64_t offset, uint8_t * dst, uint32_t cap);\n\n// Atomically replaces a writable byte document and returns zero on success.\n// A nonzero expected revision must equal the current revision. Zero requests\n// an unconditional replacement. Failure returns a negative status and leaves\n// the bytes and revision unchanged. A write never grants execution rights.\nint32_t cj_write(CJ_Handle handle, uint64_t expected, const uint8_t * src, uint32_t len);\n\n#endif /* COMPUTERJACK_SPEC_H */\n",
+    "odin": "// Generated from .fdoc — do not hand-edit.\npackage spec\n\n// [abi/rights]\n// Capability bits requested at `cj_open` time and attenuated when binding a\n// resource into a child namespace.\nCJ_Rights :: distinct u16\nCJ_Rights_Read :: CJ_Rights(1)\nCJ_Rights_Write :: CJ_Rights(2)\nCJ_Rights_Observe :: CJ_Rights(4)\nCJ_Rights_Connect :: CJ_Rights(8)\nCJ_Rights_Execute :: CJ_Rights(16)\nCJ_Rights_Delegate :: CJ_Rights(32)\nCJ_Rights_Control :: CJ_Rights(64)\n\n// [abi/handle]\n// An opaque 64-bit capability handle scoped to one cart. Reusing a slot always\n// increments `gen`, so stale handles reliably fail with `Stale`.\nCJ_Handle :: struct #align(4) {\n\tslot: u32, // @ 0\n\tgen: u32, // @ 4\n}\n#assert(align_of(CJ_Handle) == 4)\n#assert(size_of(CJ_Handle) == 8)\n#assert(offset_of(CJ_Handle, slot) == 0)\n#assert(offset_of(CJ_Handle, gen) == 4)\n\n// [abi/stat]\n// Metadata returned by `cj_stat`. A successful document replacement\n// advances its revision. Rights are limited to those of the open handle.\nCJ_Stat :: struct #align(8) {\n\tsize: u64, // @ 0\n\trevision: u64, // @ 8\n\trights: u16, // @ 16\n\tkind: u16, // @ 18\n\treserved: u32, // @ 20\n}\n#assert(align_of(CJ_Stat) == 8)\n#assert(size_of(CJ_Stat) == 24)\n#assert(offset_of(CJ_Stat, size) == 0)\n#assert(offset_of(CJ_Stat, revision) == 8)\n#assert(offset_of(CJ_Stat, rights) == 16)\n#assert(offset_of(CJ_Stat, kind) == 18)\n#assert(offset_of(CJ_Stat, reserved) == 20)\n\n// [abi/gpu-cmd]\n// The proposed GPU command header carries the record length. Check the length\n// against the remaining bytes before advancing to the next command.\nCJ_Cmd_Header :: struct #align(4) {\n\topcode: u16, // @ 0\n\tflags: u16, // @ 2\n\tbytes: u32, // @ 4\n}\n#assert(align_of(CJ_Cmd_Header) == 4)\n#assert(size_of(CJ_Cmd_Header) == 8)\n#assert(offset_of(CJ_Cmd_Header, opcode) == 0)\n#assert(offset_of(CJ_Cmd_Header, flags) == 2)\n#assert(offset_of(CJ_Cmd_Header, bytes) == 4)\n\n// Control-plane host interface signatures:\n// Walks a canonical path inside the cart's private namespace and returns a\n// generation-checked handle (slot 0, gen 0 on failure).\ncj_open_Proc :: #type proc \"c\" (path: cstring, rights: CJ_Rights) -> CJ_Handle\n\n// Releases the handle (9P `clunk`). Subsequent operations return `Stale`.\ncj_close_Proc :: #type proc \"c\" (handle: CJ_Handle)\n\n// Writes one complete CJ_Stat to the caller's buffer and\n// returns its size in bytes. An invalid handle or insufficient capacity\n// returns a negative status without writing a partial record.\ncj_stat_Proc :: #type proc \"c\" (handle: CJ_Handle, dst: [^]u8, cap: u32) -> i32\n\n// Reads up to `cap` bytes starting at `offset`. Returns bytes read or a negative status.\ncj_read_Proc :: #type proc \"c\" (handle: CJ_Handle, offset: u64, dst: [^]u8, cap: u32) -> i32\n\n// Atomically replaces a writable byte document and returns zero on success.\n// A nonzero expected revision must equal the current revision. Zero requests\n// an unconditional replacement. Failure returns a negative status and leaves\n// the bytes and revision unchanged. A write never grants execution rights.\ncj_write_Proc :: #type proc \"c\" (handle: CJ_Handle, expected: u64, src: [^]u8, len: u32) -> i32\n\n",
+    "structs": [
+      {
+        "name": "CJ_Handle",
+        "align": 4,
+        "size": 8,
+        "anchor": "abi/handle",
+        "doc": "An opaque 64-bit capability handle scoped to one cart. Reusing a slot always\nincrements `gen`, so stale handles reliably fail with `Stale`.",
+        "fields": [
+          { "name": "slot", "type": "u32", "offset": 0 },
+          { "name": "gen", "type": "u32", "offset": 4 }
+        ]
+      },
+      {
+        "name": "CJ_Stat",
+        "align": 8,
+        "size": 24,
+        "anchor": "abi/stat",
+        "doc": "Metadata returned by `cj_stat`. A successful document replacement\nadvances its revision. Rights are limited to those of the open handle.",
+        "fields": [
+          { "name": "size", "type": "u64", "offset": 0 },
+          { "name": "revision", "type": "u64", "offset": 8 },
+          { "name": "rights", "type": "u16", "offset": 16 },
+          { "name": "kind", "type": "u16", "offset": 18 },
+          { "name": "reserved", "type": "u32", "offset": 20 }
+        ]
+      },
+      {
+        "name": "CJ_Cmd_Header",
+        "align": 4,
+        "size": 8,
+        "anchor": "abi/gpu-cmd",
+        "doc": "The proposed GPU command header carries the record length. Check the length\nagainst the remaining bytes before advancing to the next command.",
+        "fields": [
+          { "name": "opcode", "type": "u16", "offset": 0 },
+          { "name": "flags", "type": "u16", "offset": 2 },
+          { "name": "bytes", "type": "u32", "offset": 4 }
+        ]
+      }
+    ],
+    "bitflags": [
+      {
+        "name": "CJ_Rights",
+        "backing": "u16",
+        "anchor": "abi/rights",
+        "doc": "Capability bits requested at `cj_open` time and attenuated when binding a\nresource into a child namespace.",
+        "items": [
+          { "name": "Read", "value": 1 },
+          { "name": "Write", "value": 2 },
+          { "name": "Observe", "value": 4 },
+          { "name": "Connect", "value": 8 },
+          { "name": "Execute", "value": 16 },
+          { "name": "Delegate", "value": 32 },
+          { "name": "Control", "value": 64 }
+        ]
+      }
+    ],
+    "fns": [
+      {
+        "name": "cj_open",
+        "ret": "CJ_Handle",
+        "anchor": "",
+        "doc": "Walks a canonical path inside the cart's private namespace and returns a\ngeneration-checked handle (slot 0, gen 0 on failure).",
+        "params": [
+          { "name": "path", "type": "str" },
+          { "name": "rights", "type": "CJ_Rights" }
+        ]
+      },
+      {
+        "name": "cj_close",
+        "ret": "void",
+        "anchor": "",
+        "doc": "Releases the handle (9P `clunk`). Subsequent operations return `Stale`.",
+        "params": [{ "name": "handle", "type": "CJ_Handle" }]
+      },
+      {
+        "name": "cj_stat",
+        "ret": "i32",
+        "anchor": "",
+        "doc": "Writes one complete CJ_Stat to the caller's buffer and\nreturns its size in bytes. An invalid handle or insufficient capacity\nreturns a negative status without writing a partial record.",
+        "params": [
+          { "name": "handle", "type": "CJ_Handle" },
+          { "name": "dst", "type": "mut_bytes" },
+          { "name": "cap", "type": "u32" }
+        ]
+      },
+      {
+        "name": "cj_read",
+        "ret": "i32",
+        "anchor": "",
+        "doc": "Reads up to `cap` bytes starting at `offset`. Returns bytes read or a negative status.",
+        "params": [
+          { "name": "handle", "type": "CJ_Handle" },
+          { "name": "offset", "type": "u64" },
+          { "name": "dst", "type": "mut_bytes" },
+          { "name": "cap", "type": "u32" }
+        ]
+      },
+      {
+        "name": "cj_write",
+        "ret": "i32",
+        "anchor": "",
+        "doc": "Atomically replaces a writable byte document and returns zero on success.\nA nonzero expected revision must equal the current revision. Zero requests\nan unconditional replacement. Failure returns a negative status and leaves\nthe bytes and revision unchanged. A write never grants execution rights.",
+        "params": [
+          { "name": "handle", "type": "CJ_Handle" },
+          { "name": "expected", "type": "u64" },
+          { "name": "src", "type": "bytes" },
+          { "name": "len", "type": "u32" }
+        ]
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "kind": "tag",
+      "name": "title",
+      "args": "",
+      "file": "spec/spec.fdoc",
+      "line": 1,
+      "children": [{ "kind": "text", "text": "The ComputerJack Specification" }]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "note",
+      "args": "",
+      "file": "spec/spec.fdoc",
+      "line": 3,
+      "children": [
+        {
+          "kind": "text",
+          "text": "Working draft. The generated declarations describe proposed interfaces.\nThey are for review and layout testing. Shipping cartridges still use the\nexisting SDK. No declaration on this page grants access to a resource."
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "text": "\n\nThe core defines how a cartridge names resources and gains, uses and loses\naccess to them. A host may execute work locally or remotely. The observable\nresults of an operation should be independent of the implementation language.\n\n"
+    },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Scope",
+      "file": "spec/spec.fdoc",
+      "line": 11,
+      "sectionId": "sec-1",
+      "sectionNumber": "1",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nThe namespace, handle lifetime, rights and negotiation belong to the core.\nLibraries provide reusable operations such as text shaping and widgets.\nStitch owns project composition, typed cables and multiple views of one\nrunning graph. World owns physical devices, room membership and spatial\ninteraction. Opening another view of a project leaves playback running\nat the same position and creates no additional audio source.\n"
+        }
+      ]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Resource access and data transfer",
+      "file": "spec/00-control-plane.fdoc",
+      "line": 1,
+      "sectionId": "sec-2",
+      "sectionNumber": "2",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nThe control plane resolves scoped names and checks permissions. GPU, audio\nand media work can then use negotiated data paths. A host can share memory\nwhere available. A remote transport may require encoding and copying.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "pic",
+          "args": "",
+          "file": "spec/00-control-plane.fdoc",
+          "line": 6,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nCart (Wasm / Native) -> Host Namespace : open / stat / read / write / close\nHost Namespace -> GPU Ring : resolved image & shader handles\nHost Namespace -> Audio DSP : resolved pin routes\nHost Namespace -> Remote peer : QUIC or WebTransport\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n" }
+      ]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Handles and Capabilities",
+      "file": "spec/00-control-plane.fdoc",
+      "line": 14,
+      "sectionId": "sec-3",
+      "sectionNumber": "3",
+      "depth": 1,
+      "children": [
+        { "kind": "text", "text": "\n" },
+        {
+          "kind": "tag",
+          "name": "def",
+          "args": "abi/handle",
+          "file": "spec/00-control-plane.fdoc",
+          "line": 15,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nAn opaque 64-bit capability handle scoped to one cart. Reusing a slot always\nincrements `gen`, so stale handles reliably fail with `Stale`.\n\n"
+            },
+            {
+              "kind": "tag",
+              "name": "struct",
+              "args": "CJ_Handle align=4 size=8",
+              "file": "spec/00-control-plane.fdoc",
+              "line": 19,
+              "children": [
+                {
+                  "kind": "text",
+                  "text": "\n  slot: u32 @ 0\n  gen:  u32 @ 4\n"
+                }
+              ]
+            },
+            { "kind": "text", "text": "\n" }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "def",
+          "args": "abi/rights",
+          "file": "spec/00-control-plane.fdoc",
+          "line": 25,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nCapability bits requested at `cj_open` time and attenuated when binding a\nresource into a child namespace.\n\n"
+            },
+            {
+              "kind": "tag",
+              "name": "bitflags",
+              "args": "CJ_Rights u16",
+              "file": "spec/00-control-plane.fdoc",
+              "line": 29,
+              "children": [
+                {
+                  "kind": "text",
+                  "text": "\n  Read     = 1 << 0\n  Write    = 1 << 1\n  Observe  = 1 << 2\n  Connect  = 1 << 3\n  Execute  = 1 << 4\n  Delegate = 1 << 5\n  Control  = 1 << 6\n"
+                }
+              ]
+            },
+            { "kind": "text", "text": "\n" }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "def",
+          "args": "abi/stat",
+          "file": "spec/00-control-plane.fdoc",
+          "line": 40,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nMetadata returned by `cj_stat`. A successful document replacement\nadvances its revision. Rights are limited to those of the open handle.\n\n"
+            },
+            {
+              "kind": "tag",
+              "name": "struct",
+              "args": "CJ_Stat align=8 size=24",
+              "file": "spec/00-control-plane.fdoc",
+              "line": 44,
+              "children": [
+                {
+                  "kind": "text",
+                  "text": "\n  size:     u64 @ 0\n  revision: u64 @ 8\n  rights:   u16 @ 16\n  kind:     u16 @ 18\n  reserved: u32 @ 20\n"
+                }
+              ]
+            },
+            { "kind": "text", "text": "\n" }
+          ]
+        },
+        { "kind": "text", "text": "\n" }
+      ]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Namespace Operations",
+      "file": "spec/00-control-plane.fdoc",
+      "line": 54,
+      "sectionId": "sec-4",
+      "sectionNumber": "4",
+      "depth": 1,
+      "children": [
+        { "kind": "text", "text": "\n" },
+        {
+          "kind": "tag",
+          "name": "fn",
+          "args": "cj_open(path: str, rights: CJ_Rights) -> CJ_Handle",
+          "file": "spec/00-control-plane.fdoc",
+          "line": 55,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nWalks a canonical path inside the cart's private namespace and returns a\ngeneration-checked handle (slot 0, gen 0 on failure).\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "fn",
+          "args": "cj_close(handle: CJ_Handle) -> void",
+          "file": "spec/00-control-plane.fdoc",
+          "line": 60,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nReleases the handle (9P `clunk`). Subsequent operations return `Stale`.\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "fn",
+          "args": "cj_stat(handle: CJ_Handle, dst: mut_bytes, cap: u32) -> i32",
+          "file": "spec/00-control-plane.fdoc",
+          "line": 64,
+          "children": [
+            { "kind": "text", "text": "\nWrites one complete " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "abi/stat",
+              "file": "spec/00-control-plane.fdoc",
+              "line": 65,
+              "children": [{ "kind": "text", "text": "CJ_Stat" }]
+            },
+            {
+              "kind": "text",
+              "text": " to the caller's buffer and\nreturns its size in bytes. An invalid handle or insufficient capacity\nreturns a negative status without writing a partial record.\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "fn",
+          "args": "cj_read(handle: CJ_Handle, offset: u64, dst: mut_bytes, cap: u32) -> i32",
+          "file": "spec/00-control-plane.fdoc",
+          "line": 70,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nReads up to `cap` bytes starting at `offset`. Returns bytes read or a negative status.\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "fn",
+          "args": "cj_write(handle: CJ_Handle, expected: u64, src: bytes, len: u32) -> i32",
+          "file": "spec/00-control-plane.fdoc",
+          "line": 74,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nAtomically replaces a writable byte document and returns zero on success.\nA nonzero expected revision must equal the current revision. Zero requests\nan unconditional replacement. Failure returns a negative status and leaves\nthe bytes and revision unchanged. A write never grants execution rights.\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n" }
+      ]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Handle and rights reference",
+      "file": "spec/00-control-plane.fdoc",
+      "line": 82,
+      "sectionId": "sec-5",
+      "sectionNumber": "5",
+      "depth": 1,
+      "children": [
+        { "kind": "text", "text": "\n" },
+        {
+          "kind": "tag",
+          "name": "note",
+          "args": "",
+          "file": "spec/00-control-plane.fdoc",
+          "line": 83,
+          "children": [
+            {
+              "kind": "text",
+              "text": "The following tables repeat the definitions used to generate the bindings."
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "transcluded",
+          "args": "abi/handle",
+          "file": "spec/00-control-plane.fdoc",
+          "line": 85,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nAn opaque 64-bit capability handle scoped to one cart. Reusing a slot always\nincrements `gen`, so stale handles reliably fail with `Stale`.\n\n"
+            },
+            {
+              "kind": "tag",
+              "name": "struct",
+              "args": "CJ_Handle align=4 size=8",
+              "file": "spec/00-control-plane.fdoc",
+              "line": 19,
+              "children": [
+                {
+                  "kind": "text",
+                  "text": "\n  slot: u32 @ 0\n  gen:  u32 @ 4\n"
+                }
+              ]
+            },
+            { "kind": "text", "text": "\n" }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "transcluded",
+          "args": "abi/rights",
+          "file": "spec/00-control-plane.fdoc",
+          "line": 87,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nCapability bits requested at `cj_open` time and attenuated when binding a\nresource into a child namespace.\n\n"
+            },
+            {
+              "kind": "tag",
+              "name": "bitflags",
+              "args": "CJ_Rights u16",
+              "file": "spec/00-control-plane.fdoc",
+              "line": 29,
+              "children": [
+                {
+                  "kind": "text",
+                  "text": "\n  Read     = 1 << 0\n  Write    = 1 << 1\n  Observe  = 1 << 2\n  Connect  = 1 << 3\n  Execute  = 1 << 4\n  Delegate = 1 << 5\n  Control  = 1 << 6\n"
+                }
+              ]
+            },
+            { "kind": "text", "text": "\n" }
+          ]
+        },
+        { "kind": "text", "text": "\n" }
+      ]
+    },
+    { "kind": "text", "text": "\n" },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Data Planes",
+      "file": "spec/01-data-planes.fdoc",
+      "line": 1,
+      "sectionId": "sec-6",
+      "sectionNumber": "6",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nThe proposed data paths use handles resolved by the control plane. After\nnegotiation, each path carries its own commands or samples. A host can\nreject an unsupported path before the first transfer.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "ref",
+          "args": "abi/handle",
+          "file": "spec/01-data-planes.fdoc",
+          "line": 6,
+          "children": [{ "kind": "text", "text": "Resource handle layout" }]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "pic",
+          "args": "",
+          "file": "spec/01-data-planes.fdoc",
+          "line": 8,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nGPU Command Ring -> Dawn / WebGPU : batched draw & compute buffers\nAudio DSP Graph -> 48 kHz Chip : lock-free stereo blocks\nMedia Relay (CJRM2) -> QUIC / WebTransport : VP8, Opus, synced movie\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "def",
+          "args": "abi/gpu-cmd",
+          "file": "spec/01-data-planes.fdoc",
+          "line": 14,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nThe proposed GPU command header carries the record length. Check the length\nagainst the remaining bytes before advancing to the next command.\n\n"
+            },
+            {
+              "kind": "tag",
+              "name": "struct",
+              "args": "CJ_Cmd_Header align=4 size=8",
+              "file": "spec/01-data-planes.fdoc",
+              "line": 18,
+              "children": [
+                {
+                  "kind": "text",
+                  "text": "\n  opcode: u16 @ 0\n  flags:  u16 @ 2\n  bytes:  u32 @ 4\n"
+                }
+              ]
+            },
+            { "kind": "text", "text": "\n" }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "note",
+          "args": "",
+          "file": "spec/01-data-planes.fdoc",
+          "line": 25,
+          "children": [
+            {
+              "kind": "text",
+              "text": "Moving vector text entirely into a library is an open design question.\nCurrent hosts still advertise Slug support and accept vector commands."
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n" }
+      ]
+    },
+    { "kind": "text", "text": "\n" },
+    { "kind": "text", "text": "\n" }
+  ]
+}

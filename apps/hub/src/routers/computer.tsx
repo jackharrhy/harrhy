@@ -15,6 +15,11 @@ import {
   type MembershipChange,
 } from "../orbs/world-membership.ts";
 import { worldAccess } from "../views/world-access.tsx";
+import {
+  COMPUTER_FONTS_CSS,
+  renderComputerSpecPage,
+} from "../views/computer/spec.tsx";
+import { FBT1_BOND, fbt1CssVars } from "../views/computer/fbt1-tokens.gen.ts";
 
 async function identity(room: Room, did: string) {
   const bytes = await crypto.subtle.digest(
@@ -28,6 +33,7 @@ async function identity(room: Room, did: string) {
 
 const routes = route({
   home: get("/"),
+  spec: get("/spec"),
   login: get("/login"),
   callback: get("/_auth/callback"),
   play: get("/play/"),
@@ -127,6 +133,17 @@ export function handleComputerRequest(
                 name="viewport"
                 content="width=device-width, initial-scale=1"
               />
+              {!world && (
+                <style>{`${COMPUTER_FONTS_CSS}
+:root { ${fbt1CssVars(FBT1_BOND)} }
+body {
+  margin: 0;
+  background: var(--fb-bg-desk);
+  color: var(--fb-ink-primary);
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+}
+`}</style>
+              )}
             </head>
             <body>
               <main
@@ -184,6 +201,11 @@ export function handleComputerRequest(
                 ) : (
                   <Text>The local workshop is offline.</Text>
                 )}
+                {!world && (
+                  <ButtonLink variant="secondary" href="/spec">
+                    Read the specification
+                  </ButtonLink>
+                )}
                 {!session && (
                   <ButtonLink
                     variant="secondary"
@@ -207,6 +229,12 @@ export function handleComputerRequest(
         );
         page.headers.set("Cache-Control", "private, no-store");
         return page;
+      },
+      async spec() {
+        if (world) return new Response("Not found", { status: 404 });
+        const theme =
+          url.searchParams.get("theme") === "graphite" ? "graphite" : "bond";
+        return renderHtml(renderComputerSpecPage(theme));
       },
       async membership() {
         if (

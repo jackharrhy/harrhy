@@ -12,9 +12,7 @@ p:panel.Panel
 @(export)
 fe_cart_init :: proc "c"(h:fe.Host) -> fe.Error {
     context=fe.guest_context()
-    return panel.init(&p,h,{enabled=true,knobs={50,65,0}},{
-        0xff221512,0xffefdecd,0xff61cff9,0xff412e28,.Mono,
-    })
+    return panel.init(&p,h,{enabled=true,knobs={50,65,0}})
 }
 
 @(export)
@@ -79,7 +77,7 @@ paint :: proc(b:v.Canvas) {
     panel.dials(&p,b,names[:],p.size.y-102)
     panel.button(&p,b,"Hold","Resume")
     h:=max(0,(p.size.y-194)*0.5)
-    v.rect(b,8,6,p.size.x-16,2*h+28,0xff110b08)
+    v.rect(b,8,6,p.size.x-16,2*h+28,v.surface_well(&p.theme))
     panel.label(&p,b,{p.size.x*0.5,19},"FREQUENCY  /  dB" if fft else "STEREO  /  TIME")
     for i in 1..<8 {v.rect(b,10+(p.size.x-20)*f32(i)/8,30,1,2*h,p.style.track)}
     if fft {
@@ -89,7 +87,7 @@ paint :: proc(b:v.Canvas) {
         for level,i in levels[:bands] {
             height:=spectrum.db_height(level*gain)*2*h
             x:=10+w*f32(i)
-            v.rect(b,x,30+2*h-height,max(1,w-1),height,0xffcf8a66)
+            v.rect(b,x,30+2*h-height,max(1,w-1),height,p.theme.wire_copper)
             v.rect(b,x,29+2*h-height,max(1,w-1),2,p.style.accent)
         }
         return
@@ -100,9 +98,9 @@ paint :: proc(b:v.Canvas) {
     if h>0 && columns>0 {
         for ch in 0..<2 {
             y:=f32(30)+f32(ch)*h
-            v.rect(b,10,y+h*0.5,p.size.x-20,1,panel.TRACK)
+            v.rect(b,10,y+h*0.5,p.size.x-20,1,p.style.track)
             v.trace(b,{10,y,p.size.x-20,h-2},trace[:],0,ch,240+int(p.controls.knobs.y)*117,
-                    (0.1+f32(p.controls.knobs.x)*0.014)/max(peak,0.01),panel.INK if ch==0 else panel.HOT,columns)
+                    (0.1+f32(p.controls.knobs.x)*0.014)/max(peak,0.01),p.style.text if ch==0 else p.style.accent,columns)
         }
     }
 }

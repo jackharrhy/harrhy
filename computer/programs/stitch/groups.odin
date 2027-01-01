@@ -98,7 +98,7 @@ layout_groups :: proc() {
     }
     // Sort visible groups by upstream depth. Do not expand hidden operators.
     for &g in folders[:folder_count] { g.x=0 }
-    for pass in 0..<3 {
+    for _ in 0..<3 {
         for &f,i in doc.nodes[2:doc.n] {
             dst:=membership[i+2]
             if dst<0 { continue }

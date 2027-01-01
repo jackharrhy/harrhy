@@ -57,17 +57,28 @@ digits :: proc(p:Painter,x,y,n:int,ink:u32) {
 
 XM_START := [6]int{0,26,46,66,79,100}
 
-xm_row :: proc(p:Painter,c:[5]u8,x,y,width,step:int,focus:int) {
-    colors:=[5]u32{0xfface9a4,0xffffc7ae,0xff87c3f6,0xffdda0f6,0xffdda0f6}
+Grid_Style :: struct {
+    paper,dim,ink,header,beat,selection,playing,divider:u32,
+    buses:[3]u32,
+    fields:[5]u32,
+}
+// Native toolkit clients can paint a score without mounting the cart SDK.
+DEFAULT_GRID :: Grid_Style{
+    0xff211f1d,0xff827d76,0xffe4e2df,0xff2c2926,0xff2a2825,0xff38322e,0xff394639,0xff383532,
+    {0xffb0e9a0,0xffffc7ae,0xff87c3f6},
+    {0xfface9a4,0xffffc7ae,0xff87c3f6,0xffdda0f6,0xffdda0f6},
+}
+
+xm_row :: proc(p:Painter,c:[5]u8,x,y,width,step:int,focus:int,style:Grid_Style) {
     for value,k in c {
         a,b:=x+width*XM_START[k]/100,x+width*XM_START[k+1]/100
-        ink:=colors[k]
+        ink:=style.fields[k]
         if k<3 && value==0 || k>=3 && c[3]==0 && c[4]==0 {
             if focus!=k {continue}
         }
         if focus==k {
             p.emit(p.target,a+1,y,b-a-1,step,ink,"")
-            ink=0xff211f1d
+            ink=style.paper
         }
         mid,cy:=(a+b)/2,y+step/2
         if k==0 {
@@ -82,13 +93,13 @@ xm_row :: proc(p:Painter,c:[5]u8,x,y,width,step:int,focus:int) {
     }
 }
 
-draw_tracker :: proc(p:Painter,w:Window,q:^Score,sampled:[][5]u8=nil) {
+draw_tracker :: proc(p:Painter,w:Window,q:^Score,sampled:[][5]u8=nil,style:=DEFAULT_GRID) {
     if w.order<0 || w.order>=q.orders || w.first<0 || w.bank<0 {return}
     width:=pitch_width(w,q)
-    palette:=[3]u32{0xffb0e9a0,0xffffc7ae,0xff87c3f6}
-    paper,dim,ink:=u32(0xff211f1d),u32(0xff827d76),u32(0xffe4e2df)
+    palette:=style.buses
+    paper,dim,ink:=style.paper,style.dim,style.ink
     p.emit(p.target,0,0,w.width,w.height,paper,"")
-    p.emit(p.target,0,0,w.width,w.top,0xff2c2926,"")
+    p.emit(p.target,0,0,w.width,w.top,style.header,"")
     p.emit(p.target,24,w.top/2,0,0,dim,"ROW")
     for j in 0..<columns(w,q) {
         lane:=j+w.bank
@@ -113,9 +124,9 @@ draw_tracker :: proc(p:Painter,w:Window,q:^Score,sampled:[][5]u8=nil) {
         row,y:=w.first+i,w.top+i*w.step
         live:=w.playing==w.order*q.rows+row
         base:=paper
-        if row%4==0 {base=0xff2a2825}
-        if row==w.selected.row {base=0xff38322e}
-        if live {base=0xff394639}
+        if row%4==0 {base=style.beat}
+        if row==w.selected.row {base=style.selection}
+        if live {base=style.playing}
         if base!=paper {p.emit(p.target,0,y,w.width,w.step,base,"")}
         cy:=y+w.step/2
         digits(p,24,cy,row,ink if row%4==0 || live else dim)
@@ -124,9 +135,9 @@ draw_tracker :: proc(p:Painter,w:Window,q:^Score,sampled:[][5]u8=nil) {
             accent:=palette[1] if sampled!=nil else palette[q.buses[lane]]
 
             selected:=w.selected.row==row && w.selected.lane==lane
-            p.emit(p.target,x,y,1,w.step,0xff383532,"")
+            p.emit(p.target,x,y,1,w.step,style.divider,"")
             if sampled!=nil {
-                xm_row(p,sampled[i*q.lanes+lane],x,y,width,w.step,int(w.selected.field) if selected else -1)
+                xm_row(p,sampled[i*q.lanes+lane],x,y,width,w.step,int(w.selected.field) if selected else -1,style)
                 continue
             }
             c:=cell(q,lane,w.order,row)

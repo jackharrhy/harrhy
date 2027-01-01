@@ -77,32 +77,32 @@ digits :: proc(b:v.Canvas,x,y:f32, value:u32, count:int) {
     buf:[10]byte
     n:=value
     for i in 0..<count {buf[count-1-i]='0'+u8(n%10);n/=10}
-    panel.label(&p,b,{x,y},string(buf[:count]),panel.INK)
+    panel.label(&p,b,{x,y},string(buf[:count]),p.style.text)
 }
 
 paint :: proc(b:v.Canvas) {
     w,h:=p.size.x,p.size.y
-    if w<120 || h<120 {panel.label(&p,b,{w/2,h/2},"Song",panel.HOT);return}
-    panel.label(&p,b,{w/2,22},string(header[20:36]),panel.INK)
+    if w<120 || h<120 {panel.label(&p,b,{w/2,h/2},"Song",p.style.accent);return}
+    panel.label(&p,b,{w/2,22},string(header[20:36]),p.style.text)
     bottom:=h-100
-    v.rect(b,12,42,w-24,max(0,bottom-42),0xff12120e)
+    v.rect(b,12,42,w-24,max(0,bottom-42),v.surface_well(&p.theme))
     if bottom>104 {
         for label,i in ([3]string{"ORDER","ROW","TRACKS"}) {
             x:=w*(f32(i)+0.5)/3
-            panel.label(&p,b,{x,62},label,panel.HOT)
+            panel.label(&p,b,{x,62},label,p.style.accent)
             digits(b,x,87,([3]u32{p.phase>>16,p.phase&65535,u32(header[12])})[i],3)
         }
         count:=u32(header[40])|u32(header[41])<<8
         if bottom>132 && count>0 {
-            v.rect(b,24,bottom-22,w-48,4,panel.TRACK)
-            v.rect(b,24,bottom-22,(w-48)*min(1,f32((p.phase>>16)+1)/f32(count)),4,panel.HOT)
+            v.rect(b,24,bottom-22,w-48,4,p.style.track)
+            v.rect(b,24,bottom-22,(w-48)*min(1,f32((p.phase>>16)+1)/f32(count)),4,p.style.accent)
         }
     }
-    panel.label(&p,b,{w*0.17,h-70},"Loop",panel.HOT if p.controls.knobs.y!=0 else panel.INK)
-    v.rect(b,w*0.4,h-73,w*0.55,6,panel.TRACK)
-    v.rect(b,w*0.4,h-73,w*0.55*f32(p.controls.knobs.x)/100,6,panel.INK)
-    v.rect(b,12,h-44,w*0.3-16,32,panel.TRACK)
+    panel.label(&p,b,{w*0.17,h-70},"Loop",p.style.accent if p.controls.knobs.y!=0 else p.style.text)
+    v.rect(b,w*0.4,h-73,w*0.55,6,p.style.track)
+    v.rect(b,w*0.4,h-73,w*0.55*f32(p.controls.knobs.x)/100,6,p.style.text)
+    v.rect(b,12,h-44,w*0.3-16,32,p.style.track)
     panel.label(&p,b,{w*0.15+4,h-28},"Stop")
-    v.rect(b,w*0.3+4,h-44,w*0.7-16,32,panel.HOT)
-    panel.label(&p,b,{w*0.65-4,h-28},"Pause" if p.controls.enabled else "Play",panel.PAPER)
+    v.rect(b,w*0.3+4,h-44,w*0.7-16,32,p.style.accent)
+    panel.label(&p,b,{w*0.65-4,h-28},"Pause" if p.controls.enabled else "Play",p.style.paper)
 }

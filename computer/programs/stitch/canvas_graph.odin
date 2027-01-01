@@ -166,10 +166,8 @@ graph_move :: proc(x,y:f32) -> bool {
     case CAP_TRACK,CAP_FIELD:
         p:=view_api.placement({{cam_x,cam_y},cam_zoom,topbar_h()},{x,y},{drag.dx,drag.dy})
         if cap_kind==CAP_TRACK {
-            if drag.i>=EXTRA { move_unit(drag.i,p) }
-            else { score.pos[drag.i]=p }
-        }
-        else {
+            if drag.i>=EXTRA { move_unit(drag.i,p) } else { score.pos[drag.i]=p }
+        } else {
             if !editing() || drag.i>=doc.n { cap_kind=CAP_NONE; return true }
             f:=&doc.nodes[drag.i]
             old:=documents.property(shared.board,f.id,PLACE,transmute(u32)f.x,transmute(u32)f.y)
@@ -269,7 +267,7 @@ draw_graph :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
                        magnet.hit.kind==HIT_PIN_OUT && cap_target==target && wire_drag_pin==wire.to_pin {continue}
                 }
                 a:=&wins[wire.from_port]
-                ink:=SURFACE_COLOUR if wire.from_port==preview_port() else signal_colour(wire.from_pin,0)
+                ink:=SURFACE_COLOUR if wire.from_port==preview_port() else signal_colour(t,wire.from_pin,0)
                 weight:=f32(2)
                 switch signal_path(wire.from_port,wire.from_pin) {
                 case .Bypass: ink,weight=t.border_idle,1

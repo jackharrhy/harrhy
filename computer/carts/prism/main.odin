@@ -11,7 +11,7 @@ p:panel.Panel
 fe_cart_init :: proc "c"(h:fe.Host) -> fe.Error {
     context=fe.guest_context()
     upload=true
-    return panel.init(&p,h,{enabled=true,knobs={50,50,0}})
+    return panel.init_controls(&p,h,{enabled=true,knobs={50,50,0}})
 }
 
 @(export)

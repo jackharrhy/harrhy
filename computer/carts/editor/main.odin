@@ -2,8 +2,10 @@ package editor
 
 import fe "computer:posix"
 import "computer:draw"
+import v "computer:vector"
 ascii: [95*24]byte
 font_host: fe.Host
+theme: v.Theme
 viewport:[2]int
 features,revision,cooldown,preference_edits:u32
 dirty,dragging,clipboard,pasting:bool
@@ -20,6 +22,7 @@ fe_cart_init :: proc "c"(h:fe.Host)->fe.Error {
     viewport={int(caps.display_width),int(caps.display_height)}
     features=caps.feature_bits
     clipboard=caps.granted_authority&fe.CAP_HOST_INTENT!=0
+    v.load_theme(&theme, h, true)
     restore(h) or_return
     scratch:=find_document("")
     if scratch==nil {scratch=new_document("",0) or_return}

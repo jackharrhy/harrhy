@@ -15,9 +15,10 @@ Style :: struct {
     paper, text, accent, track: u32,
     face: v.Face,
 }
-DEFAULT :: Style{PAPER,INK,HOT,TRACK,.Mono}
+DEFAULT :: Style{0, 0, 0, 0, .Mono}
 Panel :: struct {
-    style:Style,
+    theme: v.Theme,
+    style: Style,
     controls: audio.Controls,
     fields:[4]binding.Field,
     custom:[]binding.Field,
@@ -36,16 +37,30 @@ Panel :: struct {
     encoded:[131072]byte,
 }
 fields := [?]cp.Field{{1,.U32,5,0}}
-INK :: 0xffeadc9c
-HOT :: 0xff64bcff
-TRACK :: 0xff554232
-PAPER :: 0xff1e1711
+
+style_from_theme :: proc(t: ^v.Theme, face: v.Face = .Mono, accent: u32 = 0) -> Style {
+    return Style{
+        paper  = t.bg_win,
+        text   = t.ink_primary,
+        accent = accent if accent != 0 else t.signal_accent,
+        track  = t.bg_control,
+        face   = face,
+    }
+}
 
 init :: proc(p:^Panel,h:fe.Host,defaults:audio.Controls,style:=DEFAULT) -> fe.Error {
+    init_controls(p,h,defaults) or_return
+    v.load_theme(&p.theme, h, true)
+    p.style = style_from_theme(&p.theme, style.face, style.accent) if style.paper == 0 else style
+    return .None
+}
+
+// Shader-only panels share the controls and checkpoint protocol without
+// linking the vector renderer or requesting a theme mount.
+init_controls :: proc(p:^Panel,h:fe.Host,defaults:audio.Controls) -> fe.Error {
     caps,err:=fe.display_caps(h)
     if err!=.None { return err }
     p.controls=defaults
-    p.style=style
     p.size={f32(caps.display_width),f32(caps.display_height)}
     p.features=caps.feature_bits
     p.fonts={}
@@ -166,16 +181,9 @@ frame :: proc(p:^Panel,h:fe.Host,rx:[^]u8,n:u32,r:draw.Ring,
     if refresh!=nil && p.controls.enabled { refresh(h) }
     if !p.dirty || min(p.size.x,p.size.y)<1 { return .None }
     if !p.fonts.ready {
-        skin: [320]byte
-        if data, err := fe.read_file(h, "/mnt/theme/active.fgs1", skin[:]); err == .None {
-            theme: v.Theme
-            if v.apply_theme(&theme, data) {
-                p.style = {theme.bg_surface, theme.ink_primary, theme.signal_accent, theme.bg_control, p.style.face}
-            }
-        }
         if !v.load_face(&p.fonts,h,p.style.face,p.face_data[:]) {return .Invalid}
     }
-    b:=v.begin(p.work[:],u32(p.size.x),u32(p.size.y),.Graphite,{2048,256,0,1})
+    b:=v.begin(p.work[:],u32(p.size.x),u32(p.size.y),v.paper(&p.theme),{2048,256,0,1})
     if b==nil { return .No_Memory }
     v.rect(b,0,0,p.size.x,p.size.y,p.style.paper)
     paint(b)

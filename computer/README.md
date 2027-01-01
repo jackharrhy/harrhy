@@ -3,6 +3,7 @@
 [World](../games/world) runs on the native player and in a browser. The standalone desktop opens [Stitch](programs/stitch/README.md).
 See [routing and permissions](tools/verify/resources/README.md), [audio checks](tools/verify/rack/README.md) and [tracker conversion](shared/song/README.md#compile-a-tracker-song).
 
+For proposed interfaces see the [ComputerJack specification](spec/README.md).
 For design intent and known gaps, read [Stitch projects and views](STITCH.md).
 
 ## Build locally

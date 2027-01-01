@@ -1,0 +1,112 @@
+// Generate review artifacts separately from the shipping SDK and runtime.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
+import { fileURLToPath } from "node:url";
+
+process.chdir(fileURLToPath(new URL("../", import.meta.url)));
+const out = "target/spec";
+const hub = "../apps/hub/src/views/computer";
+const check = process.argv.includes("--check");
+const windows = process.platform === "win32";
+const odin = process.env.COMPUTER_ODIN || "odin";
+const run = (cmd: string, ...args: string[]) =>
+  execFileSync(cmd, args, { stdio: "inherit" });
+const linker =
+  process.platform === "darwin"
+    ? ["-extra-linker-flags:-fuse-ld=/usr/bin/ld"]
+    : [];
+const strict = ["-vet", "-strict-style"];
+const generate = (tool: string, ...args: string[]) =>
+  run(
+    odin,
+    "run",
+    "tools/" + tool,
+    ...strict,
+    ...linker,
+    "-out:" + out + "/" + tool + (windows ? ".exe" : ""),
+    "--",
+    ...args,
+  );
+
+mkdirSync(out, { recursive: true });
+generate(
+  "fdoc",
+  "spec/spec.fdoc",
+  "--json",
+  out + "/spec.ir.gen.json",
+  "--c-header",
+  out + "/computer.h",
+  "--odin",
+  out + "/control.odin",
+  "--pdf",
+  out + "/spec.pdf",
+  "--md",
+  out + "/spec.md",
+  "--typst",
+  out + "/spec.typ",
+);
+
+const objects = [
+  "sdk/fb_color.c",
+  "sdk/fb_theme.c",
+  "tools/theme/emit_fbt1.c",
+].map((source) => {
+  const obj = out + "/" + basename(source) + (windows ? ".obj" : ".o");
+  run(
+    "clang",
+    "-std=c89",
+    "-ffp-contract=off",
+    "-Isdk",
+    "-c",
+    source,
+    "-o",
+    obj,
+  );
+  return obj;
+});
+const archive = out + (windows ? "/theme.lib" : "/libtheme.a");
+rmSync(archive, { force: true });
+run(windows ? "llvm-ar" : "ar", "rcs", archive, ...objects);
+generate("theme", out + "/fbt1-tokens.gen.ts");
+
+for (const target of [
+  [],
+  ["--target=wasm32-unknown-unknown", "-ffreestanding"],
+]) {
+  run(
+    "clang",
+    ...target,
+    "-std=c11",
+    "-x",
+    "c",
+    "-fsyntax-only",
+    out + "/computer.h",
+  );
+}
+run(odin, "check", "tools/verify/spec", "-no-entry-point", ...strict);
+run(odin, "check", out, "-no-entry-point", "-target:freestanding_wasm32");
+const read = (file: string) =>
+  readFileSync(file, "utf8").replaceAll("\r\n", "\n").trimEnd();
+const { abi } = JSON.parse(read(out + "/spec.ir.gen.json"));
+if (
+  abi.cHeader !== readFileSync(out + "/computer.h", "utf8") ||
+  abi.odin !== readFileSync(out + "/control.odin", "utf8")
+)
+  throw new Error("Hub declarations differ from the checked bindings");
+for (const file of ["spec.ir.gen.json", "fbt1-tokens.gen.ts"]) {
+  const source = out + "/" + file;
+  const dest = hub + "/" + file;
+  const formatted = execFileSync(
+    process.execPath,
+    ["node_modules/vite-plus/bin/vp", "fmt", "--stdin-filepath", dest.slice(3)],
+    {
+      cwd: "..",
+      input: read(source),
+      encoding: "utf8",
+    },
+  );
+  if (!check) writeFileSync(dest, formatted);
+  else if (formatted.replaceAll("\r\n", "\n").trimEnd() !== read(dest))
+    throw new Error("Stale " + dest + ". Run node tools/spec.ts");
+}

@@ -8,6 +8,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resolveHostTarget } from "../src/host-routing.ts";
 import { handleComputerRequest } from "../src/routers/computer.tsx";
+import {
+  FBT1_BOND,
+  FBT1_GRAPHITE,
+} from "../src/views/computer/fbt1-tokens.gen.ts";
 import type { HubContext } from "../src/context.ts";
 
 const secret = "local-test".repeat(4);
@@ -29,6 +33,23 @@ function run(
     hub: context,
   });
 }
+
+test("Computer serves the draft with the SDK colours and generated ABI", async () => {
+  for (const [path, theme] of [
+    ["/spec", FBT1_BOND],
+    ["/spec?theme=graphite", FBT1_GRAPHITE],
+  ] as const) {
+    const page = await run("computer", path);
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.match(html, /Working Draft/);
+    assert.match(html, /CJ_Stat/);
+    assert.match(html, /cj_stat/);
+    assert(html.includes(theme.bgDesk));
+    assert(!html.includes(secret));
+  }
+  assert.equal((await run("world", "/spec")).status, 404);
+});
 
 test("the local preview does not register public hosts", async () => {
   for (const app of ["computer", "world"] as const) {

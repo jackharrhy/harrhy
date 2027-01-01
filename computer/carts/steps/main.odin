@@ -52,7 +52,7 @@ fe_cart_init :: proc "c"(h:fe.Host) -> fe.Error {
     sync_cells()
     p.custom=fields[:]
     p.on_apply=sync_cells
-    return panel.init(&p,h,{enabled=true,knobs={0,0,0}}, {0xff211c19,0xffe9e7e2,0xffeeb8c7,0xff3c3430,.Mono})
+    return panel.init(&p,h,{enabled=true,knobs={0,0,0}})
 }
 
 @(export)
@@ -133,26 +133,32 @@ paint :: proc(b:v.Canvas) {
     l:=layout()
     d:=l.spacing
     labels:=[4]string{"P1","P2","WAV","NSE"}
-    colors:=[4]u32{0xffedb4cf,0xffefaaa0,0xffb8df89,0xff8fb9f7}
+    colors:=[4]u32{
+        v.role_channel(&p.theme,0),
+        v.role_channel(&p.theme,1),
+        v.role_channel(&p.theme,2),
+        v.role_channel(&p.theme,3),
+    }
+    live_ink:=p.theme.signal_ok
+    queued_ink:=p.theme.signal_warn
+    beat_bg:=v.surface_beat(&p.theme)
     for j in 0..<4 {
         panel.label(&p,b,{27,origin.y+(f32(j)+0.5)*d.y},labels[j],colors[j])
     }
     for i in 0..<16 {
         x:=pattern.position(l,i,0).x
         active:=p.phase!=0 && ((p.phase&65535)-1)%16==u32(i)
-        v.rect(b,x+2,12,d.x-4,8,0xffaceb72 if active else p.style.track)
+        v.rect(b,x+2,12,d.x-4,8,live_ink if active else p.style.track)
         for color,j in colors {
             y:=pattern.position(l,i,j).y
             value:=fields[int(selected)*64+j*16+i].value&3
-            bg:=0xff483e38 if i%4==0 else p.style.track
+            bg:=beat_bg if i%4==0 else p.style.track
             v.rect(b,x+2,y+2,d.x-4,d.y-4,color if value!=0 else bg)
             if value>0 {
                 v.rect(b,x+5,y+(4-f32(value))*d.y/4-2,d.x-10,4,p.style.paper)
             }
         }
     }
-    green :: 0xffaceb72
-    amber :: 0xff75c4ff
     unit:=p.size.x/8
     y:=strip()
     current,next:=live(),binding.destination(cue)
@@ -162,12 +168,12 @@ paint :: proc(b:v.Canvas) {
         v.rect(b,x+3,y,unit-6,44,p.style.text if chosen else p.style.track)
         panel.label(&p,b,{x+unit/2,y+20},name,p.style.paper if chosen else p.style.text)
         if u32(i)==current || u32(i)==next {
-            v.rect(b,x+3,y+39,unit-6,5,green if u32(i)==current else amber)
+            v.rect(b,x+3,y+39,unit-6,5,live_ink if u32(i)==current else queued_ink)
         }
     }
     waiting:=next!=current
-    panel.label(&p,b,{5*unit,y+22},next_labels[next] if waiting else now_labels[current],amber if waiting else green)
+    panel.label(&p,b,{5*unit,y+22},next_labels[next] if waiting else now_labels[current],queued_ink if waiting else live_ink)
     v.rect(b,unit*6,y,unit*2-6,44,p.style.track)
     action:=launch_labels[selected] if selected!=next else ("Cancel" if waiting else "Playing")
-    panel.label(&p,b,{7*unit-3,y+22},action,amber if waiting && selected==next else p.style.text)
+    panel.label(&p,b,{7*unit-3,y+22},action,queued_ink if waiting && selected==next else p.style.text)
 }

@@ -2,11 +2,9 @@ package stitch
 
 import "programs:tracker"
 
-import "shared:studio"
 
 import "computer:canvas"
 import documents "shared:documents"
-import "computer:audio"
 import "computer:draw"
 import fe "computer:posix"
 import v "computer:vector"
@@ -310,8 +308,8 @@ draw_shared_bar :: proc(b:v.Canvas,t:^v.Theme,width,y:f32) {
     if !editing() {
         for name,i in ([2]string{"Undo","Redo"}) {
             x:=width-255+60*f32(i)
-            ink:=t.ink_primary if history_available(i==1) else t.ink_muted
-            button(b,x,y,54,20,t.bg_control,t.border_subtle,ink,.UI,name,11,HIT_HISTORY,u32(i))
+            history_ink:=t.ink_primary if history_available(i==1) else t.ink_muted
+            button(b,x,y,54,20,t.bg_control,t.border_subtle,history_ink,.UI,name,11,HIT_HISTORY,u32(i))
         }
     }
     button(b,width-133,y,70,20,t.bg_control,t.border_subtle,t.ink_primary,.UI,"+ Note",11,HIT_ADD_NOTE_BTN)

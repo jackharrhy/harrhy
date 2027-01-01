@@ -1,6 +1,5 @@
 package stitch
 
-import "computer:pins"
 
 import v "computer:vector"
 

@@ -34,7 +34,7 @@ idle:[1]byte
 fe_cart_init :: proc "c"(h:fe.Host)->fe.Error {
     context=fe.guest_context()
     revision,octave=1,4
-    return panel.init(&p,h,{enabled=true},{0xff1e1916,0xffeae5df,0xffaee880,0xff3c3430,.Mono})
+    return panel.init(&p,h,{enabled=true})
 }
 @(export)
 fe_cart_destroy :: proc "c"() {}
@@ -133,10 +133,20 @@ frame :: proc "contextless"(h:fe.Host,rx:[^]u8,n,dt:u32,r:draw.Ring)->fe.Error {
 refresh :: proc(h:fe.Host) {panel.monitor(&p,h)}
 
 groups := [3]string{"A","B","C"}
-inks := [3]u32{0xff8bdcf9,0xffe7b9ee,0xffe6d378}
-muted :: 0xffaaa098
-green :: 0xffaee880
-amber :: 0xff8bdcf9
+bus_ink :: proc(bus: u8) -> u32 { return v.role_channel(&p.theme, u32(bus)) }
+muted_ink :: proc() -> u32 { return p.theme.ink_muted }
+active_ink :: proc() -> u32 { return p.theme.signal_ok }
+param_ink :: proc() -> u32 { return p.theme.signal_warn }
+grid_style :: proc()->score.Grid_Style {
+    t:=&p.theme
+    fx:=v.role_signal(t,.Keyword)
+    return {
+        t.bg_win,t.ink_muted,t.ink_primary,t.bg_bar,v.surface_beat(t),v.surface_selection(t),
+        v.color_mix(t.bg_win,t.signal_ok,0.25),t.border_subtle,
+        {bus_ink(0),bus_ink(1),bus_ink(2)},
+        {t.signal_ok,v.role_signal(t,.Literal),t.signal_warn,fx,fx},
+    }
+}
 hex := "0123456789ABCDEF"
 
 view:score.View
@@ -240,15 +250,15 @@ number :: proc(b:v.Canvas,x,y,n:int,color:u32) {
     text(b,x,y,string(buf[:]),color)
 }
 select_bar :: proc(b:v.Canvas,x,y:int,name:string,n:int) {
-    text(b,x-58,y,"<",green)
-    text(b,x-13,y,name,muted)
+    text(b,x-58,y,"<",active_ink())
+    text(b,x-13,y,name,muted_ink())
     number(b,x+28,y,n,p.style.text)
-    text(b,x+58,y,">",green)
+    text(b,x+58,y,">",active_ink())
 }
 
 note_label :: proc(b:v.Canvas,x,y:int,note:u8,ink:u32) {
     buf:[3]byte
-    color:=muted if note==score.EMPTY else (amber if note==score.OFF else ink)
+    color:=muted_ink() if note==score.EMPTY else (param_ink() if note==score.OFF else ink)
     text(b,x,y,score.pitch_label(note,&buf),color)
 }
 cursor:=score.Cursor{row= -1}
@@ -263,66 +273,67 @@ tracker_draw :: proc(ctx:rawptr,x,y,w,h:int,color:u32,label:string) {
 }
 tracker_view :: proc(b:v.Canvas) {
     target:=b
-    score.draw_tracker({&target,tracker_draw},tracker_window(),&song)
-    text(b,333,472,"Click a pitch, instrument or level to advance its value",muted)
+    score.draw_tracker({&target,tracker_draw},tracker_window(),&song,style=grid_style())
+    text(b,333,472,"Click a pitch, instrument or level to advance its value",muted_ink())
 }
 
 paint :: proc(b:v.Canvas) {
     if len(xm.data)>0 {xm_paint(b);return}
     if len(module.data)>0 {
-        text(b,333,244,module.title,green)
-        text(b,333,275,"Playback bank   /   Drop the source XM to edit",muted)
+        text(b,333,244,module.title,active_ink())
+        text(b,333,275,"Playback bank   /   Drop the source XM to edit",muted_ink())
         return
     }
     for name,i in tabs {
         active:=int(view)==i
-        box(b,i*222+3,503,216,34,0xff443d34 if active else 0xff2c2622)
-        if active {box(b,i*222+3,503,216,2,green)}
-        text(b,i*222+111,520,name,green if active else muted)
+        box(b,i*222+3,503,216,34,v.surface_row_active(&p.theme) if active else v.surface_row_alt(&p.theme))
+        if active {box(b,i*222+3,503,216,2,active_ink())}
+        text(b,i*222+111,520,name,active_ink() if active else muted_ink())
     }
     if song.lanes==0 {
-        text(b,333,216,"DROP A MODULE OR MIDI CLIP",green)
+        text(b,333,216,"DROP A MODULE OR MIDI CLIP",active_ink())
         text(b,333,250,"EVENT BUS   A   /   B   /   C",p.style.text)
         box(b,188,302,290,58,p.style.track)
-        text(b,333,331,"+  NEW PATTERN",green)
+        text(b,333,331,"+  NEW PATTERN",active_ink())
         return
     }
-    text(b,108,25,song.title[:min(len(song.title),20)],green)
+    text(b,108,25,song.title[:min(len(song.title),20)],active_ink())
     select_bar(b,291,25,"ORDER",order)
     select_bar(b,441,25,"ROW",16*page)
     select_bar(b,591,25,"BANK",bank)
     if view==.Tracker {tracker_view(b);return}
-    text(b,36,61,"PAT",muted)
+    text(b,36,61,"PAT",muted_ink())
     for j in 0..<4 {
         lane:=bank*4+j
         if lane>=song.lanes {break}
         y:=76+(56 if view==.Automation else 35)*j
-        ink:=inks[song.buses[lane]]
-        if lane==channel {box(b,5,y,4,32,green)}
+        ink:=bus_ink(song.buses[lane])
+        if lane==channel {box(b,5,y,4,32,active_ink())}
         text(b,26,y+16,groups[song.buses[lane]],ink)
-        number(b,55,y+16,int(song.data[score.HEADER+lane*song.orders+order]),muted)
+        number(b,55,y+16,int(song.data[score.HEADER+lane*song.orders+order]),muted_ink())
     }
-    if view==.Grid {text(b,37,263,"VOL",green)}
+    if view==.Grid {text(b,37,263,"VOL",active_ink())}
     select_bar(b,100,333,"INST",inst)
-    text(b,286,333,"VOLUME MACRO",amber)
-    text(b,404,333,"OCT",muted)
+    text(b,286,333,"VOLUME MACRO",param_ink())
+    text(b,404,333,"OCT",muted_ink())
     number(b,443,333,octave,p.style.text)
     select_bar(b,566,333,"STEP",16*section)
     loop:=int(song.data[song.macros[inst]+1])
     seq:=score.macro(&song,inst)
+    beat_bg:=v.surface_beat(&p.theme)
     for i in 0..<16 {
         x:=74+36*i
         row:=page*16+i
         if row<song.rows {
             hot:=int(p.phase)==order*song.rows+row+1
-            number(b,x+16,59,row,green if hot else muted)
-            if hot {box(b,x,70,32,3,green)}
+            number(b,x+16,59,row,active_ink() if hot else muted_ink())
+            if hot {box(b,x,70,32,3,active_ink())}
             for j in 0..<4 {
                 lane:=bank*4+j
                 if lane>=song.lanes {break}
                 c:=score.cell(&song,lane,order,row)
                 y:=76+35*j
-                color:=inks[song.buses[lane]]
+                color:=bus_ink(song.buses[lane])
                 if view==.Automation {
                     y=76+56*j
                     box(b,x,y,32,52,p.style.track)
@@ -334,22 +345,22 @@ paint :: proc(b:v.Canvas) {
                     continue
                 }
                 active:=c.note<score.OFF
-                box(b,x,y,32,31,color if active else (0xff483f38 if i%4==0 else p.style.track))
+                box(b,x,y,32,31,color if active else (beat_bg if i%4==0 else p.style.track))
                 if c.note!=255 {note_label(b,x+16,y+15,c.note,p.style.paper)}
             }
             if view==.Grid {
                 vol:=score.cell(&song,channel,order,row).volume
                 box(b,x,237,32,64,p.style.track)
-                if vol!=255 {box(b,x,297-4*int(vol),32,4*int(vol)+4,green)}
+                if vol!=255 {box(b,x,297-4*int(vol),32,4*int(vol)+4,active_ink())}
             }
         }
         idx:=section*16+i
         if idx<len(seq) {
             height:=6*int(seq[idx])+6
             box(b,x,365,32,96,p.style.track)
-            box(b,x,461-height,32,height,amber)
-            number(b,x+16,481,idx,green if loop==idx else muted)
-            if loop==idx {box(b,x,463,32,3,green)}
+            box(b,x,461-height,32,height,param_ink())
+            number(b,x+16,481,idx,active_ink() if loop==idx else muted_ink())
+            if loop==idx {box(b,x,463,32,3,active_ink())}
         }
     }
 }
@@ -490,17 +501,17 @@ xm_paint :: proc(b:v.Canvas) {
     pattern:=comp.pattern(&xm,w.order)
     cells:=comp.cells(&xm,pattern)
     visible:=score.Score{orders=xm.orders,lanes=xm.tracks,rows=xm.height[pattern]}
-    score.draw_tracker({&target,xm_draw},w,&visible,cells[w.first*xm.tracks:])
+    score.draw_tracker({&target,xm_draw},w,&visible,cells[w.first*xm.tracks:],grid_style())
     for label,i in ([4]string{"ORD","CH","OCT","INS"}) {
         x:=f32(71+142*i)
         value:=([4]int{w.order,bank+1,octave,inst+1})[i]
         buf:=[2]byte{hex[value>>4&15],hex[value&15]}
-        panel.label(&p,b,{x-54,18},"<",green)
-        panel.label(&p,b,{x-17,18},label,muted)
-        panel.label(&p,b,{x+22,18},string(buf[:]),green)
-        panel.label(&p,b,{x+54,18},">",green)
+        panel.label(&p,b,{x-54,18},"<",active_ink())
+        panel.label(&p,b,{x-17,18},label,muted_ink())
+        panel.label(&p,b,{x+22,18},string(buf[:]),active_ink())
+        panel.label(&p,b,{x+54,18},">",active_ink())
     }
-    panel.label(&p,b,{56,p.size.y-18},"< Rows",green)
+    panel.label(&p,b,{56,p.size.y-18},"< Rows",active_ink())
     y:=p.size.y-18
     name:[20]byte
     count:=0
@@ -513,10 +524,10 @@ xm_paint :: proc(b:v.Canvas) {
     if p.size.x>=600 {panel.label(&p,b,{207,y},string(name[:count]),p.style.text)}
     if at,row,ok:=xm_playhead();ok {
         pos:=[8]byte{'X','M',' ',hex[at>>4],hex[at&15],':',hex[row>>4],hex[row&15]}
-        panel.label(&p,b,{p.size.x-246,y},string(pos[:]),green)
+        panel.label(&p,b,{p.size.x-246,y},string(pos[:]),active_ink())
     }
     v.rect(b,p.size.x-185,y-13,91,26,p.style.track)
-    panel.label(&p,b,{p.size.x-140,y},"Following" if xm_follows() else "Follow",green if xm_follows() else muted)
-    if p.size.x>=960 {panel.label(&p,b,{p.size.x/2,y},"Tab   Field     Z-M   Note     Del   Clear",muted)}
-    panel.label(&p,b,{p.size.x-56,p.size.y-18},"Rows >",green)
+    panel.label(&p,b,{p.size.x-140,y},"Following" if xm_follows() else "Follow",active_ink() if xm_follows() else muted_ink())
+    if p.size.x>=960 {panel.label(&p,b,{p.size.x/2,y},"Tab   Field     Z-M   Note     Del   Clear",muted_ink())}
+    panel.label(&p,b,{p.size.x-56,p.size.y-18},"Rows >",active_ink())
 }
