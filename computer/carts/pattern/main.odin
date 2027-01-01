@@ -22,6 +22,7 @@ xm_follow:enum {Auto,Follow,Hold}
 module:samples.Document
 scratch:[samples.SCRATCH_BYTES]byte
 p:panel.Panel
+palette:score.Grid_Style
 song:score.Score
 buffers:[2][]byte
 blank:[score.MAX_BYTES]byte
@@ -34,7 +35,10 @@ idle:[1]byte
 fe_cart_init :: proc "c"(h:fe.Host)->fe.Error {
     context=fe.guest_context()
     revision,octave=1,4
-    return panel.init(&p,h,{enabled=true})
+    panel.init(&p,h,{enabled=true}) or_return
+    palette=score.grid_style(&p.theme)
+    p.style={palette.paper,palette.ink,palette.focus,palette.header,p.style.face}
+    return .None
 }
 @(export)
 fe_cart_destroy :: proc "c"() {}
@@ -133,20 +137,10 @@ frame :: proc "contextless"(h:fe.Host,rx:[^]u8,n,dt:u32,r:draw.Ring)->fe.Error {
 refresh :: proc(h:fe.Host) {panel.monitor(&p,h)}
 
 groups := [3]string{"A","B","C"}
-bus_ink :: proc(bus: u8) -> u32 { return v.role_channel(&p.theme, u32(bus)) }
-muted_ink :: proc() -> u32 { return p.theme.ink_muted }
-active_ink :: proc() -> u32 { return p.theme.signal_ok }
-param_ink :: proc() -> u32 { return p.theme.signal_warn }
-grid_style :: proc()->score.Grid_Style {
-    t:=&p.theme
-    fx:=v.role_signal(t,.Keyword)
-    return {
-        t.bg_win,t.ink_muted,t.ink_primary,t.bg_bar,v.surface_beat(t),v.surface_selection(t),
-        v.color_mix(t.bg_win,t.signal_ok,0.25),t.border_subtle,
-        {bus_ink(0),bus_ink(1),bus_ink(2)},
-        {t.signal_ok,v.role_signal(t,.Literal),t.signal_warn,fx,fx},
-    }
-}
+bus_ink :: proc(bus: u8) -> u32 { return palette.buses[bus] }
+muted_ink :: proc() -> u32 { return palette.dim }
+active_ink :: proc() -> u32 { return palette.focus }
+param_ink :: proc() -> u32 { return palette.playhead }
 hex := "0123456789ABCDEF"
 
 view:score.View
@@ -273,7 +267,7 @@ tracker_draw :: proc(ctx:rawptr,x,y,w,h:int,color:u32,label:string) {
 }
 tracker_view :: proc(b:v.Canvas) {
     target:=b
-    score.draw_tracker({&target,tracker_draw},tracker_window(),&song,style=grid_style())
+    score.draw_tracker({&target,tracker_draw},tracker_window(),&song,palette)
     text(b,333,472,"Click a pitch, instrument or level to advance its value",muted_ink())
 }
 
@@ -286,7 +280,7 @@ paint :: proc(b:v.Canvas) {
     }
     for name,i in tabs {
         active:=int(view)==i
-        box(b,i*222+3,503,216,34,v.surface_row_active(&p.theme) if active else v.surface_row_alt(&p.theme))
+        box(b,i*222+3,503,216,34,palette.selection if active else palette.header)
         if active {box(b,i*222+3,503,216,2,active_ink())}
         text(b,i*222+111,520,name,active_ink() if active else muted_ink())
     }
@@ -320,7 +314,7 @@ paint :: proc(b:v.Canvas) {
     select_bar(b,566,333,"STEP",16*section)
     loop:=int(song.data[song.macros[inst]+1])
     seq:=score.macro(&song,inst)
-    beat_bg:=v.surface_beat(&p.theme)
+    beat_bg:=palette.beat
     for i in 0..<16 {
         x:=74+36*i
         row:=page*16+i
@@ -501,7 +495,7 @@ xm_paint :: proc(b:v.Canvas) {
     pattern:=comp.pattern(&xm,w.order)
     cells:=comp.cells(&xm,pattern)
     visible:=score.Score{orders=xm.orders,lanes=xm.tracks,rows=xm.height[pattern]}
-    score.draw_tracker({&target,xm_draw},w,&visible,cells[w.first*xm.tracks:],grid_style())
+    score.draw_tracker({&target,xm_draw},w,&visible,palette,cells[w.first*xm.tracks:])
     for label,i in ([4]string{"ORD","CH","OCT","INS"}) {
         x:=f32(71+142*i)
         value:=([4]int{w.order,bank+1,octave,inst+1})[i]

@@ -35,6 +35,7 @@ public	computer:rack	sdk/odin/rack
 public	computer:registry	sdk/odin/registry
 public	computer:ripple	sdk/odin/ripple
 public	computer:signal	sdk/odin/signal
+private	computer:theme	sdk/odin/theme
 public	computer:vector	sdk/odin/vector
 private	computer:fgs	sdk/odin/fgs
 private	computer:actions	sdk/odin/actions

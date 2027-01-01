@@ -132,11 +132,11 @@ xm_edit :: proc(d:^Project,v:^View,key:i32)->bool {
 
 sample_grid :: proc(d:^Project,w:p.Window,target:p.Painter) {
     if len(d.xm.data)==0 {
-        target.emit(target.target,w.width/2,w.height/2,0,0,p.DEFAULT_GRID.ink,d.module.title)
-        target.emit(target.target,w.width/2,w.height/2+24,0,0,p.DEFAULT_GRID.dim,"Playback bank (read only)")
+        target.emit(target.target,w.width/2,w.height/2,0,0,palette.ink,d.module.title)
+        target.emit(target.target,w.width/2,w.height/2+24,0,0,palette.dim,"Playback bank (read only)")
         return
     }
     cells:=pattern_cells(d,w.order)
     if len(cells)==0 {return}
-    p.draw_tracker(target,w,&d.score,cells[w.first*d.score.lanes:])
+    p.draw_tracker(target,w,&d.score,palette,cells[w.first*d.score.lanes:])
 }

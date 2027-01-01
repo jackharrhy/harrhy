@@ -6,7 +6,7 @@ import "core:os"
 import "core:strings"
 import "../../core/assets"
 import "../../core/media/font"
-import "computer:vector"
+import "computer:theme"
 
 main :: proc() {
     entries: [dynamic]assets.Entry
@@ -15,7 +15,7 @@ main :: proc() {
     append(&entries, assets.Entry{path="lib/bitmap/unifont", data=pin[:]})
     for name, i in ([?]string{"lib/theme/bond.fgs1", "lib/theme/graphite.fgs1"}) {
         data := make([]byte, 320)
-        assert(vector.preset(i == 1, data))
+        assert(theme.preset(i == 1, data))
         append(&entries, assets.Entry{path=name, data=data})
     }
     for arg in os.args[2:] {

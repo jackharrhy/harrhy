@@ -1,6 +1,5 @@
 import AppKit
 
-let mint = NSColor(srgbRed: 0.65, green: 0.91, blue: 0.63, alpha: 1)
 func label(_ text: String, _ size: CGFloat = 12, _ weight: NSFont.Weight = .medium) -> NSTextField {
   let a = NSTextField(labelWithString: text)
   a.font = .systemFont(ofSize: size, weight: weight)
@@ -21,7 +20,7 @@ final class Envelope: NSView {
       let w = bounds.width / 16
       for v in 0..<16 {
         (v <= level
-          ? mint.withAlphaComponent(v == level ? 1 : 0.64) : NSColor.white.withAlphaComponent(0.08))
+          ? (v == level ? palette.playhead : palette.focus) : palette.divider)
           .setFill()
         NSRect(x: CGFloat(i) * w, y: CGFloat(v) * 6, width: w - 2, height: 5).fill()
       }
@@ -68,7 +67,7 @@ final class Editor: NSView {
     model = file.project
     super.init(frame: NSRect(x: 0, y: 0, width: 1230, height: 774))
     wantsLayer = true
-    layer?.backgroundColor = NSColor(white: 0.15, alpha: 1).cgColor
+    layer?.backgroundColor = palette.header.cgColor
     model.changed = { [weak self] in self?.sync() }
     for (b, action, symbol) in [
       (play, #selector(toggle), "play.fill"), (stop, #selector(halt), "stop.fill"),
@@ -78,7 +77,10 @@ final class Editor: NSView {
       b.target = self
       b.action = action
     }
-    play.contentTintColor = mint
+    play.contentTintColor = palette.focus
+    stop.contentTintColor = palette.playhead
+    title.textColor = palette.ink
+    speed.textColor = palette.dim
     title.font = .systemFont(ofSize: 16, weight: .bold)
     if model.sampled {
       title.stringValue = file.displayName
@@ -88,7 +90,7 @@ final class Editor: NSView {
     put(self, stop, 154, 10, 42, 35)
     put(self, play, 196, 10, 42, 35)
     status.font = .monospacedSystemFont(ofSize: 14, weight: .semibold)
-    status.textColor = mint
+    status.textColor = palette.playhead
     put(self, status, 254, 18, 94, 20)
     put(self, orders, 350, 11, 112, 31)
     put(self, speed, 474, 18, 125, 20)
@@ -112,7 +114,7 @@ final class Editor: NSView {
     for i in 0..<(model.sampled ? 8 : 9) { octave.addItem(withTitle: "Octave  " + String(i)) }
     put(self, octave, 604, 11, 112, 31)
     env.editor = self
-    foot.textColor = .secondaryLabelColor
+    foot.textColor = palette.dim
 
     if !model.sampled { put(self, env, 0, 0, 190, 96) }
     sync()

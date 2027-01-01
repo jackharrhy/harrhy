@@ -3,7 +3,6 @@ package vector
 import fe "computer:posix"
 import "computer:draw"
 
-Face :: enum { UI, Bold, Mono, Mono_Bold }
 Glyph :: struct { shape: u32, advance: f32 }
 Font :: struct {
     sheet: Sheet,

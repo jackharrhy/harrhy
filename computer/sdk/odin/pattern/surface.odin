@@ -1,5 +1,7 @@
 package pattern
 
+import "../theme"
+
 // Logical points, packed ABGR and centered labels. Each host owns its fonts
 // and backing scale. Empty labels are fills. Text is borrowed for one call.
 Painter :: struct {
@@ -59,14 +61,39 @@ XM_START := [6]int{0,26,46,66,79,100}
 
 Grid_Style :: struct {
     paper,dim,ink,header,beat,selection,playing,divider:u32,
+    focus,playhead:u32,
     buses:[3]u32,
     fields:[5]u32,
 }
-// Native toolkit clients can paint a score without mounting the cart SDK.
-DEFAULT_GRID :: Grid_Style{
-    0xff211f1d,0xff827d76,0xffe4e2df,0xff2c2926,0xff2a2825,0xff38322e,0xff394639,0xff383532,
-    {0xffb0e9a0,0xffffc7ae,0xff87c3f6},
-    {0xfface9a4,0xffffc7ae,0xff87c3f6,0xffdda0f6,0xffdda0f6},
+
+// Resolve once when mounting a panel. The desktop host has no theme mount.
+grid_style :: proc "contextless"(t: ^theme.Theme = nil) -> Grid_Style {
+    fallback: theme.Theme
+    src := t
+    if src == nil {
+        theme.graphite(&fallback)
+        src = &fallback
+    }
+    dark := src.flags & 1 != 0
+    light: u32 = 5 if dark else 2
+    mix :: theme.color_mix
+    cobalt := theme.color_matrix(9, light, .Vivid_P3)
+    focus := mix(cobalt, theme.color_matrix(8, light, .Vivid_P3), 0.42)
+    playhead := mix(theme.color_matrix(1, light, .Vivid_P3), theme.color_matrix(0, light, .Vivid_P3), 0.40)
+    paper := mix(src.bg_win, cobalt, 0.075)
+    header := mix(src.bg_bar, cobalt, 0.10)
+    ink := mix(src.ink_primary, focus, 0.09)
+    return {
+        paper = paper, header = header, ink = ink,
+        dim = mix(src.ink_secondary, focus, 0.22) if dark else mix(src.ink_secondary, ink, 0.12),
+        divider = mix(src.border_subtle, cobalt, 0.14),
+        beat = mix(paper, header, 0.56),
+        selection = mix(paper, cobalt, 0.24),
+        playing = mix(paper, playhead, 0.22),
+        focus = focus, playhead = playhead,
+        buses = {focus, mix(ink, cobalt, 0.35), playhead},
+        fields = {ink, focus, mix(ink, cobalt, 0.45), playhead, mix(playhead, ink, 0.38)},
+    }
 }
 
 xm_row :: proc(p:Painter,c:[5]u8,x,y,width,step:int,focus:int,style:Grid_Style) {
@@ -77,7 +104,7 @@ xm_row :: proc(p:Painter,c:[5]u8,x,y,width,step:int,focus:int,style:Grid_Style) 
             if focus!=k {continue}
         }
         if focus==k {
-            p.emit(p.target,a+1,y,b-a-1,step,ink,"")
+            p.emit(p.target,a+1,y,b-a-1,step,style.focus,"")
             ink=style.paper
         }
         mid,cy:=(a+b)/2,y+step/2
@@ -93,7 +120,7 @@ xm_row :: proc(p:Painter,c:[5]u8,x,y,width,step:int,focus:int,style:Grid_Style) 
     }
 }
 
-draw_tracker :: proc(p:Painter,w:Window,q:^Score,sampled:[][5]u8=nil,style:=DEFAULT_GRID) {
+draw_tracker :: proc(p:Painter,w:Window,q:^Score,style:Grid_Style,sampled:[][5]u8=nil) {
     if w.order<0 || w.order>=q.orders || w.first<0 || w.bank<0 {return}
     width:=pitch_width(w,q)
     palette:=style.buses
@@ -103,9 +130,12 @@ draw_tracker :: proc(p:Painter,w:Window,q:^Score,sampled:[][5]u8=nil,style:=DEFA
     p.emit(p.target,24,w.top/2,0,0,dim,"ROW")
     for j in 0..<columns(w,q) {
         lane:=j+w.bank
-        accent:=palette[1] if sampled!=nil else palette[q.buses[lane]]
+        accent:=style.focus if sampled!=nil else palette[q.buses[lane]]
         x:=48+j*width
-        p.emit(p.target,x+1,0,width-2,2,accent,"")
+        if lane==w.selected.lane {
+            p.emit(p.target,x+1,0,width-1,w.top,style.selection,"")
+            p.emit(p.target,x+1,0,width-1,2,style.focus,"")
+        }
         if sampled!=nil {
             digits(p,x+width*13/100,w.top/2,lane+1,accent)
             label_x:=[3]int{36,56,83}
@@ -115,8 +145,8 @@ draw_tracker :: proc(p:Painter,w:Window,q:^Score,sampled:[][5]u8=nil,style:=DEFA
             continue
         }
         names:=[3]string{"SN","AY","GB"}
-        p.emit(p.target,x+width/8,w.top/2,0,0,accent,"XM" if sampled!=nil else names[q.buses[lane]])
-        digits(p,x+width*3/10,w.top/2,(lane+1 if sampled!=nil else q.voices[lane]+1),accent)
+        p.emit(p.target,x+width/8,w.top/2,0,0,accent,names[q.buses[lane]])
+        digits(p,x+width*3/10,w.top/2,q.voices[lane]+1,accent)
         p.emit(p.target,x+width*55/100,w.top/2,0,0,ink,"INS")
         p.emit(p.target,x+width*85/100,w.top/2,0,0,ink,"VOL")
     }
@@ -129,10 +159,10 @@ draw_tracker :: proc(p:Painter,w:Window,q:^Score,sampled:[][5]u8=nil,style:=DEFA
         if live {base=style.playing}
         if base!=paper {p.emit(p.target,0,y,w.width,w.step,base,"")}
         cy:=y+w.step/2
-        digits(p,24,cy,row,ink if row%4==0 || live else dim)
+        if live {p.emit(p.target,0,y,4,w.step,style.playhead,"")}
+        digits(p,24,cy,row,style.playhead if live else (ink if row%4==0 else dim))
         for j in 0..<columns(w,q) {
             lane,x:=w.bank+j,48+j*width
-            accent:=palette[1] if sampled!=nil else palette[q.buses[lane]]
 
             selected:=w.selected.row==row && w.selected.lane==lane
             p.emit(p.target,x,y,1,w.step,style.divider,"")
@@ -141,17 +171,18 @@ draw_tracker :: proc(p:Painter,w:Window,q:^Score,sampled:[][5]u8=nil,style:=DEFA
                 continue
             }
             c:=cell(q,lane,w.order,row)
+            accent:=palette[q.buses[lane]]
             if selected {
                 left:=[3]int{0,40,70}
                 k:=int(w.selected.field)
-                p.emit(p.target,x+left[k]*width/100+1,y,width*(40 if k==0 else 30)/100-1,w.step,accent,"")
+                p.emit(p.target,x+left[k]*width/100+1,y,width*(40 if k==0 else 30)/100-1,w.step,style.focus,"")
             }
             buf:[3]byte
             note:=accent if c.note!=EMPTY else dim
             if selected && w.selected.field==.Pitch {note=paper}
             p.emit(p.target,x+width/5,cy,0,0,note,pitch_label(c.note,&buf))
             for v,k in ([2]u8{c.instrument,c.volume}) {
-                color:=ink if v!=EMPTY else dim
+                color:=style.fields[k+1] if v!=EMPTY else dim
                 if selected && int(w.selected.field)==k+1 {color=paper}
                 cx:=x+width*(55+k*30)/100
                 if v!=EMPTY {digits(p,cx,cy,int(v),color)}

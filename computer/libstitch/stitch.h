@@ -16,6 +16,11 @@ typedef struct {
     int32_t order,row,lane,field,first,bank,octave,instrument;
     int32_t rows,orders,lanes,instruments,playing,bpm;
 } st_view;
+typedef struct {
+    uint32_t paper,dim,ink,header,beat,selection,playing,divider;
+    uint32_t focus,playhead,buses[3],fields[5];
+} st_grid_style;
+void st_palette(st_grid_style *out);
 typedef void (*st_emit)(void *,int32_t,int32_t,int32_t,int32_t,uint32_t,const char *,int32_t);
 void st_draw(st_project *,st_view *,int32_t width,int32_t height,void *,st_emit);
 void st_info(st_project *,st_view *);

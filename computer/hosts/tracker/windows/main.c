@@ -72,9 +72,11 @@ static void paint(HWND win,HDC dest,int capture) {
     SelectObject(dc,font);
     SetTextAlign(dc,TA_CENTER|TA_TOP);
     SetBkMode(dc,TRANSPARENT);
-    command(dc,0,0,w,42,0xff171615,NULL,0);
+    st_grid_style palette;
+    st_palette(&palette);
+    command(dc,0,0,w,42,palette.header,NULL,0);
     const char *label="PATTERN     /     SPACE   Play or pause       Click   Change value       S   Save copy";
-    command(dc,w/2,21,0,0,0xffe4e2df,label,(int)strlen(label));
+    command(dc,w/2,21,0,0,palette.ink,label,(int)strlen(label));
     SetViewportOrgEx(dc,0,42,NULL);
     st_draw(doc,&view,w,h,dc,command);
     SetViewportOrgEx(dc,0,0,NULL);

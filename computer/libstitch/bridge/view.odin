@@ -3,6 +3,13 @@ import "base:runtime"
 import "base:intrinsics"
 import p "../../sdk/odin/pattern"
 
+palette := p.grid_style()
+
+@(export)
+st_palette :: proc "c"(out: ^p.Grid_Style) {
+    out^ = palette
+}
+
 View :: struct {
     order,row,lane,field,first,bank,octave,instrument:i32,
     rows,orders,lanes,instruments,playing,bpm:i32,
@@ -46,7 +53,7 @@ st_draw :: proc "c"(d:^Project,v:^View,width,height:i32,ptr:rawptr,emit:Emit) {
     info(d,v)
     t:=Target{ptr,emit}
     if st_sampled(d)!=0 {sample_grid(d,window(d,v,width,height),{&t,send});return}
-    p.draw_tracker({&t,send},window(d,v,width,height),&d.score)
+    p.draw_tracker({&t,send},window(d,v,width,height),&d.score,palette)
 }
 @(export)
 st_point :: proc "c"(d:^Project,v:^View,width,height,x,y:i32)->i32 {

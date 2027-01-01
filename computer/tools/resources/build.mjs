@@ -78,6 +78,7 @@ for (const file of [
 for (const folder of [
   "core/media/font",
   "core/media/outline",
+  "sdk/odin/theme",
   "sdk/odin/vector",
   "tools/resources",
   "core/assets",
@@ -116,9 +117,10 @@ if (
       "tools/resources",
       "-collection:computer=" + sdk,
       "-out:" + exe,
-      ...(process.platform === "darwin"
-        ? ["-extra-linker-flags:-fuse-ld=/usr/bin/ld"]
-        : []),
+      process.platform === "win32"
+        ? "-extra-linker-flags:/LIBPATH:target/tools"
+        : "-extra-linker-flags:-Ltarget/tools" +
+          (process.platform === "darwin" ? " -fuse-ld=/usr/bin/ld" : ""),
     ]);
     run("uv", [
       "run",

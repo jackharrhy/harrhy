@@ -1,9 +1,5 @@
 import AppKit
 
-private let sky = NSColor(srgbRed: 0.53, green: 0.77, blue: 1, alpha: 1)
-private let amber = NSColor(srgbRed: 1, green: 0.76, blue: 0.49, alpha: 1)
-private let paper = NSColor(srgbRed: 0.085, green: 0.091, blue: 0.10, alpha: 1)
-
 private func caption(_ s: String, _ x: CGFloat, _ y: CGFloat, _ color: NSColor) {
   (s as NSString).draw(
     at: NSPoint(x: x, y: y),
@@ -42,18 +38,18 @@ final class OrderStrip: NSView {
   }
   override func draw(_ dirtyRect: NSRect) {
     let p = editor.model
-    paper.setFill()
+    palette.paper.setFill()
     bounds.fill()
-    caption("SEQ", 12, 10, .secondaryLabelColor)
+    caption("SEQ", 12, 10, palette.dim)
     for i in 0..<count {
       let order = Int32(offset + i)
       let x = CGFloat(i) * pitch + 48
       let current = order == p.view.order
-      (current ? mint : NSColor.white.withAlphaComponent(i % 4 == 0 ? 0.11 : 0.055)).setFill()
+      (current ? palette.focus : (i % 4 == 0 ? palette.divider : palette.header)).setFill()
       NSRect(x: x, y: 5, width: pitch - 2, height: 24).fill()
       caption(
         String(format: "%02X", st_order(p.raw, order)), x + pitch / 2 - 8, 10,
-        current ? paper : .labelColor)
+        current ? palette.paper : palette.ink)
     }
   }
   override func mouseDown(with e: NSEvent) {
@@ -97,20 +93,20 @@ final class Channels: NSView {
     needsDisplay = true
   }
   override func draw(_ dirtyRect: NSRect) {
-    paper.setFill()
+    palette.paper.setFill()
     bounds.fill()
     let p = editor.model
     var data = [Float](repeating: 0, count: 1024)
     st_scope_begin(p.raw)
-    caption("CH", 15, 17, .secondaryLabelColor)
+    caption("CH", 15, 17, palette.dim)
     for i in 0..<count {
       let lane = p.view.bank + Int32(i)
       let x = 48 + pitch * CGFloat(i)
       let w = pitch - 12
       let off = mask & (1 << lane) != 0
-      let color: NSColor = off ? .disabledControlTextColor : (lane == p.view.lane ? amber : mint)
+      let color: NSColor = off ? palette.dim : (lane == p.view.lane ? palette.playhead : palette.focus)
       let n = min(512, max(1, Int(w)))
-      NSColor.white.withAlphaComponent(0.10).setFill()
+      palette.divider.setFill()
       NSRect(x: x + 6, y: bounds.midY, width: w, height: 1).fill()
       if st_scope(p.raw, lane, &data, Int32(n)) > 0 {
         scope(data, 0, 2, n, NSRect(x: x + 6, y: 1, width: w, height: bounds.height - 2), color)
@@ -131,7 +127,7 @@ final class Output: NSView {
   override func draw(_ dirtyRect: NSRect) {
     let w = floor(bounds.width / 2)
     let n = min(2048, max(1, Int(w) - 32))
-    paper.setFill()
+    palette.paper.setFill()
     bounds.fill()
     if editor.modes.selectedSegment == 1 {
       drawSample()
@@ -144,20 +140,20 @@ final class Output: NSView {
     guard st_monitor(editor.model.raw, &data, Int32(n)) > 0 else { return }
     for ch in 0..<2 {
       let y: CGFloat = ch == 0 ? 53 : 10
-      let color = ch == 0 ? sky : mint
+      let color = ch == 0 ? palette.focus : palette.playhead
       caption(ch == 0 ? "L" : "R", 9, y + 12, color)
       scope(data, 64 + 2 * ch, 4, n, NSRect(x: 26, y: y, width: w - 32, height: 38), color)
     }
     let dx = (bounds.width - w - 38) / 64
     for i in 0..<64 {
       let h = max(1, CGFloat(data[i]) * 76)
-      sky.withAlphaComponent(0.60).setFill()
+      palette.focus.withAlphaComponent(0.60).setFill()
       NSRect(x: w + 20 + CGFloat(i) * dx, y: 10, width: dx - 2, height: h).fill()
-      mint.setFill()
+      palette.playhead.setFill()
       NSRect(x: w + 20 + CGFloat(i) * dx, y: 10 + h, width: dx - 2, height: 2).fill()
     }
-    caption("STEREO", 12, 98, .secondaryLabelColor)
-    caption("SPECTRUM     23 Hz – 24 kHz", w + 20, 98, .secondaryLabelColor)
+    caption("STEREO", 12, 98, palette.dim)
+    caption("SPECTRUM     23 Hz – 24 kHz", w + 20, 98, palette.dim)
   }
 }
 
@@ -169,26 +165,26 @@ extension Output {
     let key = min(95, p.view.octave * 12)
     let n = Int(st_sample(p.raw, p.view.instrument, key, &data, min(4096, Int32(w) - 32), &meta))
     guard n > 0 else {
-      caption("No sample mapped to this octave", 12, 60, .secondaryLabelColor)
+      caption("No sample mapped to this octave", 12, 60, palette.dim)
       return
     }
     let name = ["One shot", "Forward loop", "Ping-pong loop"][Int(meta[3])]
-    caption("C\(key/12)     \(meta[0]) frames     \(name)", 16, 98, sky)
+    caption("C\(key/12)     \(meta[0]) frames     \(name)", 16, 98, palette.focus)
     if meta[3] > 0 {
       let a = 16 + CGFloat(meta[1]) * (w - 32) / CGFloat(meta[0])
       let b = 16 + CGFloat(meta[2]) * (w - 32) / CGFloat(meta[0])
-      mint.withAlphaComponent(0.10).setFill()
+      palette.playhead.withAlphaComponent(0.10).setFill()
       NSRect(x: a, y: 10, width: b - a, height: 80).fill()
-      mint.setFill()
+      palette.playhead.setFill()
       for x in [a, b] { NSRect(x: x, y: 10, width: 1, height: 80).fill() }
     }
-    scope(data, 0, 2, n, NSRect(x: 16, y: 10, width: w - 32, height: 80), sky)
+    scope(data, 0, 2, n, NSRect(x: 16, y: 10, width: w - 32, height: 80), palette.focus)
     let count = Int(meta[4])
-    caption(count == 0 ? "VOLUME     No envelope" : "VOLUME     \(count) points", w + 16, 98, mint)
+    caption(count == 0 ? "VOLUME     No envelope" : "VOLUME     \(count) points", w + 16, 98, palette.playhead)
     guard count > 0 else { return }
     let duration = max(1, CGFloat(data[2 * (n + count - 1)]))
     let path = NSBezierPath()
-    mint.set()
+    palette.playhead.set()
     for i in 0..<count {
       let at = 2 * (n + i)
       let pt = NSPoint(
@@ -233,15 +229,15 @@ extension Output {
         cable.move(to: a)
         cable.curve(
           to: pt, controlPoint1: NSPoint(x: pt.x, y: a.y), controlPoint2: NSPoint(x: a.x, y: pt.y))
-        sky.setStroke()
+        palette.focus.setStroke()
         cable.stroke()
       }
     }
     for (name, pt) in zip(nodes.map({ $0.0 }), points) {
       let rect = NSRect(x: pt.x - block / 2, y: pt.y - 12, width: block, height: 24)
-      NSColor(white: 0.18, alpha: 1).setFill()
+      palette.header.setFill()
       rect.fill()
-      caption(name, pt.x - CGFloat(name.count) * 3.3, pt.y - 7, mint)
+      caption(name, pt.x - CGFloat(name.count) * 3.3, pt.y - 7, palette.ink)
     }
   }
 }

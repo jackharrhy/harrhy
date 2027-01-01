@@ -5,6 +5,23 @@ private func color(_ v: UInt32) -> NSColor {
     srgbRed: CGFloat(v & 255) / 255, green: CGFloat(v >> 8 & 255) / 255,
     blue: CGFloat(v >> 16 & 255) / 255, alpha: 1)
 }
+// Resolve chrome, scopes and tracker cells from the same libstitch palette.
+struct PatternColors {
+  let paper, header, ink, dim, divider, focus, playhead: NSColor
+  init() {
+    var style = st_grid_style()
+    st_palette(&style)
+    paper = color(style.paper)
+    header = color(style.header)
+    ink = color(style.ink)
+    dim = color(style.dim)
+    divider = color(style.divider)
+    focus = color(style.focus)
+    playhead = color(style.playhead)
+  }
+}
+let palette = PatternColors()
+
 private let emit: st_emit = { _, x, y, w, h, ink, str, n in
   if w > 0 {
     color(ink).setFill()
