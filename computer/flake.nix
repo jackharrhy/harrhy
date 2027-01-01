@@ -7,7 +7,7 @@
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
       llvm = pkgs.llvmPackages_21;
-      odin = pkgs.runCommand "odin-2026-12a" {
+      odin = pkgs.runCommandCC "odin-2026-12a" {
         src = pkgs.fetchurl {
           url = "https://github.com/odin-lang/Odin/releases/download/dev-2026-12a/odin-linux-amd64-dev-2026-12a-christmas.tar.gz";
           sha256 = "891edd28dd430925b1d22de0d73e731eb9a74d049bf16ee50244e970b94c00c3";
@@ -15,6 +15,13 @@
       } ''
         mkdir -p $out/bin
         tar xzf $src --strip-components=1 -C $out
+        # The Linux release ships source bindings without their native archives.
+        for unit in stb_image stb_image_write stb_image_resize2 miniaudio; do
+          vendor=stb
+          if [ "$unit" = miniaudio ]; then vendor=miniaudio; fi
+          cc -c -fPIC "$out/vendor/$vendor/src/$unit.c" -o "$unit.o"
+          ar rcs "$out/vendor/$vendor/lib/$unit.a" "$unit.o"
+        done
         ln -s ../odin $out/bin/odin
       '';
       pnpm = pkgs.stdenv.mkDerivation {
@@ -35,7 +42,7 @@
           sha256 = "92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72";
         };
         nativeBuildInputs = [ pkgs.autoPatchelfHook ];
-        buildInputs = [ pkgs.stdenv.cc.cc.lib ];
+        buildInputs = [ pkgs.stdenv.cc.cc.lib pkgs.ncurses ];
         dontStrip = true;
         installPhase = "mkdir -p $out; cp -a . $out";
       };

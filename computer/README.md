@@ -27,6 +27,30 @@ target/desktop/player --headless 16
 Use a fresh native output directory. Each build pairs the player with its own `play/` bundle.
 See [packaging and external games](hosts/native/README.md) for macOS installation, project layout and graphics settings.
 
+## Reproduce a World release
+
+On x86-64 Linux with Nix, run this from a clean, committed `computer/` checkout.
+
+```sh
+nix --extra-experimental-features 'nix-command flakes' develop . \
+  --ignore-environment --keep HOME --command bash tools/verify/reproduce.sh target/verified/play
+```
+
+The [locked shell](flake.nix) pins the portable toolchain. The [check](tools/verify/reproduce.sh)
+builds the same commit in two fresh directories, validates the Wasm, cart hashes
+and World pack pages, then compares the complete published file sets. It exports
+one `play/` only on success. Record the printed revision and SHA-256 together.
+The digest covers sorted relative paths and file contents. Archive timestamps,
+permissions, native binaries and signatures are outside this comparison.
+The builds still use the network for locked dependencies and may share download caches.
+
+On each target, run `node tools/verify/release.ts target/verified/play SHA256`
+with the digest from the trusted builder. This checks delivery. It does not
+authorize native code. Compile the player, AOT images, native carts and DSP
+registry for that platform from the same source revision. Keep receipt checks
+enabled. The normal `build.ts native` command also rebakes its own portable
+files using local tools, so its release identity can differ.
+
 ## World map data
 
 Edit [fmap.fschema](schemas/fmap.fschema) for light and patch cable fields.
