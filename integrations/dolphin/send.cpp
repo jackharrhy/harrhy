@@ -34,15 +34,10 @@ void send_chunk(S block) {
   check(fflush(wire) == 0);
 }
 static void pump() {
-  auto enc = make_unique<Encode>();
-  auto &e = *enc;
-  u32 mem[256];
-  memcpy(mem, initial.data() + 128 + 1024, 1024);
-  new (&e.cp) CPState(mem);
   Stream lanes[CNT];
-  setup(lanes);
-  e.mat.policy = 4;
-  e.h.mode = 8;
+  auto enc = encoder(initial, lanes);
+  auto &e = *enc;
+  const u32 interval = restart_interval();
   int err;
   auto opus = opus_encoder_create(48000, 2, OPUS_APPLICATION_AUDIO, &err);
   check(!err);
@@ -65,33 +60,8 @@ static void pump() {
     Frame f = borrow(p.frame);
     samples += p.pcm.size() / 2;
     audio.insert(audio.end(), p.pcm.begin(), p.pcm.end());
-    u32 flags =
-        (e.h.size > (192u << 20) ? 1 : 0) | (e.mat.bytes > (64u << 20) ? 2 : 0);
-    if (flags & 1) {
-      e.h.ids.clear();
-      e.h.size = 0;
-    }
-    if (flags & 2) {
-      e.mat.ids.clear();
-      e.mat.bytes = 0;
-    }
-    e.mat.begin();
-    e.frame(f);
     string pkt;
-    put(pkt, i);
-    put(pkt, flags);
-    put(pkt, digest(f));
-    size_t n = 0;
-    for (int k = 0; k < CNT; k++) {
-      if (k == TEX && e.b[k].size() >= 262144) {
-        n = pkt.size() + 4;
-        send_chunk(pkt);
-        pkt.clear();
-      }
-      lanes[k].encode(e.b[k], n);
-      put(pkt, e.b[k].size());
-      add(pkt, lanes[k].z);
-    }
+    const size_t n = encode_fifo(e, lanes, f, i, interval, pkt, send_chunk);
     size_t g = n + 4 + pkt.size(), au = pkt.size();
     while (audio.size() >= 1920) {
       unsigned char data[1275];

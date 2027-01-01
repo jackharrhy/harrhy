@@ -62,10 +62,6 @@ class ReportTests(unittest.TestCase):
                 report(path)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FrozenTests(unittest.TestCase):
     def test_freeze(self):
         from frozen import frozen
@@ -92,3 +88,29 @@ class FrozenTests(unittest.TestCase):
         league["matches"][0]["state"]="upcoming"
         with self.assertRaises(ValueError):
             frozen(league,4,2,characters)
+
+class CheckpointTests(unittest.TestCase):
+    def test_pixel_and_audio_evidence(self):
+        from checkpoint import compare
+
+        reference = """PIXEL 10 33177600 aabbccdd
+PCM 10 1920 12345678
+PIXEL 11 33177600 99887766
+PCM 11 0 00000000
+END frames=12 presents=12"""
+        restored = reference.replace("END frames=12", "END frames=2")
+        self.assertEqual(compare(reference, restored, 10), 2)
+        for bad in (
+            restored.replace("aabbccdd", "aabbccde"),
+            restored.replace("12345678", "12345679"),
+            restored.replace("PCM 11", "PCM 10"),
+            restored.replace("PIXEL 11", "PIXEL 8"),
+            restored.replace("33177600", "921600"),
+            restored.split("PCM 11")[0],
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                compare(reference, bad, 10)
+
+
+if __name__ == "__main__":
+    unittest.main()

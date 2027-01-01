@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Local experiment. Input only from the authenticated, pinned sender.
-#include <iostream>
-#include <atomic>
-#include <AudioToolbox/AudioToolbox.h>
-#include "wire.h"
-#include "provider.h"
+#include "VideoCommon/FrameDumper.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/Present.h"
 #include "VideoCommon/VideoEvents.h"
-#include "VideoCommon/FrameDumper.h"
+#include "checkpoint.h"
+#include "provider.h"
+#include "wire.h"
+#include <AudioToolbox/AudioToolbox.h>
+#include <atomic>
+#include <iostream>
 int frontend_main(int, char **);
 static Ring<Packet> ready(16);
 static atomic<bool> booted = false;
@@ -28,7 +29,7 @@ static void ingest() {
       unique_lock l(wire.m);
       wire.changed.wait(l, [&] {
         return wire.done || (wire.q.size() < wire.capacity &&
-               (buffered == 0 || buffered + n <= (16u << 20)));
+                             (buffered == 0 || buffered + n <= (16u << 20)));
       });
       if (wire.done)
         return;
@@ -39,6 +40,7 @@ static void ingest() {
   }
   wire.close();
 }
+
 static string chunk() {
   string data;
   if (!wire.take(data))
@@ -51,6 +53,14 @@ static string chunk() {
   wirebytes += 4 + data.size();
   return data;
 }
+// Re-anchor a local recording with the same encoder as the live sender.
+// Existing Opus packets pass through unchanged.
+static bool repack;
+static void emit(S bytes) {
+  u32 n = bytes.size();
+  check(fwrite(&n, sizeof(n), 1, stdout) == 1 &&
+        fwrite(bytes.data(), 1, n, stdout) == n);
+}
 static void pump() {
   auto d = make_unique<Receive>();
   Stream lanes[CNT];
@@ -60,14 +70,26 @@ static void pump() {
   int err;
   auto opus = opus_decoder_create(48000, 2, &err);
   check(!err);
-  auto compressed = chunk();
+  Stream output[CNT];
+  unique_ptr<Encode> enc;
+  string init;
+  const auto interval = restart_interval();
+  if (!checkpoint::resume) {
+    auto compressed = chunk();
+    init.resize(128 + 1067360);
+    check(ZSTD_decompress(init.data(), init.size(), compressed.data(),
+                          compressed.size()) == init.size());
+    check(at<u32>(init, 68) == 1 && sub(init, 96, 6) == "RMBE01");
+    if (repack) {
+      emit(compressed);
+      enc = encoder(init, output);
+    }
+  }
   epoch = Clock::now();
-  string init(128 + 1067360, 0);
-  check(ZSTD_decompress(init.data(), init.size(), compressed.data(),
-                        compressed.size()) == init.size());
-  check(at<u32>(init, 68) == 1 && sub(init, 96, 6) == "RMBE01");
-  unsigned i = 0;
+  const unsigned begin = checkpoint::resume ? checkpoint::frame : 0;
+  unsigned i = begin;
   while (true) {
+    const u64 offset = wirebytes;
     auto buffer = chunk();
     if (buffer.empty())
       break;
@@ -75,6 +97,12 @@ static void pump() {
     check(get(src) == i);
     auto flags = get(src);
     auto expected = get(src);
+    if (flags & RESET_STREAM)
+      restart(*d, lanes);
+    if (i && i == checkpoint::frame) {
+      check(flags == RESET_STREAM);
+      checkpoint::boundary(opus, buffer, offset);
+    }
     if (flags & 1)
       d->h.bank.clear();
     if (flags & 2)
@@ -92,6 +120,13 @@ static void pump() {
     }
     auto f = d->decode(parts);
     check(digest(f) == expected);
+    if (repack) {
+      string packet;
+      encode_fifo(*enc, output, f, i++, interval, packet, emit);
+      packet += src;
+      emit(packet);
+      continue;
+    }
     if (i == 0) {
       Rebuild first("start.dff", init);
       first.append(0, f);
@@ -108,6 +143,7 @@ static void pump() {
                                  MemoryUpdate::Type(w.type)});
     while (!src.empty()) {
       auto v = blob(src);
+      checkpoint::remember(v);
       auto n = p.pcm.size();
       p.pcm.resize(n + 1920);
       check(opus_decode(opus, (const u8 *)v.data(), int(v.size()), &p.pcm[n],
@@ -117,9 +153,13 @@ static void pump() {
             (unsigned long long)wirebytes, p.pcm.size() / 2);
     if (!ready.put(std::move(p)))
       break;
-    if (i++ == 0)
+    if (i++ == begin)
       booted = true;
   }
+  if (repack)
+    emit("");
+  else
+    check(booted.load());
   opus_decoder_destroy(opus);
   ready.close();
 }
@@ -148,10 +188,33 @@ static void open_audio() {
   check(!AudioQueueSetParameter(audio, kAudioQueueParam_Volume, 0.25f));
 }
 static Clock::time_point first;
+static atomic<u32> probe;
+static atomic<bool> visible;
+bool provider_visible() { return visible.load(); }
+uint32_t provider_probe() { return probe.load(); }
 bool gx_next(FifoFrameInfo &frame) {
   Packet p;
   if (!ready.take(p))
     return false;
+  static unsigned next = checkpoint::resume ? checkpoint::frame : 0;
+  const unsigned number = next++;
+  if (checkpoint::frame && number == checkpoint::frame)
+    checkpoint::transfer();
+  if (checkpoint::warm) {
+    --checkpoint::warm;
+    frame = std::move(p.frame);
+    return true;
+  }
+  visible.store(true);
+  static const char *from = getenv("GX_PROOF_FROM");
+  static const unsigned threshold =
+      from ? unsigned(strtoul(from, nullptr, 10)) : checkpoint::frame;
+  if (getenv("GX_PROOF") && number >= threshold) {
+    probe.store(number);
+    fprintf(stderr, "PCM %u %zu %08lx\n", number, p.pcm.size(),
+            crc32_z(0, reinterpret_cast<const u8 *>(p.pcm.data()),
+                    p.pcm.size() * 2));
+  }
   if (!displayed) {
     double wait = getenv("LEAD") ? atof(getenv("LEAD")) : 12;
     this_thread::sleep_until(epoch + chrono::milliseconds(int(wait * 1000)));
@@ -165,7 +228,7 @@ bool gx_next(FifoFrameInfo &frame) {
     for (auto v : p.pcm)
       nonzero += v != 0;
     submitted += p.pcm.size() / 2;
-    provider_sound(p.pcm.data(),p.pcm.size());
+    provider_sound(p.pcm.data(), p.pcm.size());
     if (audio) {
       if (audible && !queued)
         underruns++;
@@ -189,6 +252,15 @@ bool gx_next(FifoFrameInfo &frame) {
   return true;
 }
 int main(int argc, char **argv) {
+  if (argc == 2 && string_view(argv[1]) == "--repack") {
+    repack = true;
+    thread reader(ingest);
+    pump();
+    reader.join();
+    return fflush(stdout) != 0;
+  }
+  checkpoint::configure();
+  visible.store(!checkpoint::resume);
   provider_start();
   ios::sync_with_stdio(false);
   cin.tie(nullptr);
@@ -229,5 +301,7 @@ int main(int argc, char **argv) {
   producer.join();
   reader.join();
   provider_stop();
-  return code;
+  if (checkpoint::writer.joinable())
+    checkpoint::writer.join();
+  return checkpoint::frame && !checkpoint::saved ? 2 : code;
 }

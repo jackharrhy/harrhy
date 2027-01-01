@@ -15,12 +15,13 @@ import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
 
-const [build, file, offset = "0"] = process.argv.slice(2);
+const [build, file, offset = "0", suffix] = process.argv.slice(2);
 const first = Number(offset);
 assert.ok(Number.isSafeInteger(first) && first >= 0);
 const root = resolve(build, "release");
 const remote = process.env.REPLAY_SSH;
 if (remote) {
+  assert.ok(!suffix);
   assert.match(remote, /^[a-zA-Z0-9][a-zA-Z0-9._-]+$/);
   assert.ok(
     !file && !first && process.env.COMPUTER_QUIC_BIND,
@@ -118,11 +119,13 @@ try {
       pin,
       "1",
       offset,
-      "-",
+      suffix || "-",
     ]);
     rx.stdout.resume();
+    if (suffix) assert.equal(await rx.result, 0);
     let received = 0;
-    for await (const chunk of rx.stdio[3]) {
+    const transfer = suffix ? createReadStream(suffix) : rx.stdio[3];
+    for await (const chunk of transfer) {
       actual.update(chunk);
       received += chunk.length;
     }

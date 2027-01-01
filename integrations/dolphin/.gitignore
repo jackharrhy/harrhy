@@ -5,3 +5,5 @@ __pycache__/
 *.rvz
 profile/
 build/
+*.gxs
+*.gxs.part
