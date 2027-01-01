@@ -116,14 +116,14 @@ function collect(children: Node[]) {
   for (const n of children) {
     if (n.name === "require") {
       const id = n.args ?? "";
-      const check = other.get(id);
-      if (check) {
-        if (!statSync(check.source, { throwIfNoEntry: false })?.isFile())
-          throw Error("Missing conformance source " + check.source);
+      const external = other.get(id);
+      if (external) {
+        if (!statSync(external.source, { throwIfNoEntry: false })?.isFile())
+          throw Error("Missing conformance source " + external.source);
         other.delete(id);
         cases.push({
           id,
-          file: check.source,
+          file: external.source,
           command:
             "node tools/verify/spec/checks.ts " +
             id +

@@ -50,6 +50,7 @@
       // Served by the capture harness or staged on remote peers.
       "ignoreUnresolved": [
         "^/preview\\.js$",
+        "^/(session|transport|audio-devices)\\.js$",
         "^\\./playwright-core/index\\.mjs$",
       ],
     },

@@ -8,8 +8,8 @@ import assert from "node:assert/strict";
 const name = process.argv[2];
 const url = new URL(readFileSync(name + ".invite", "utf8").trim());
 const [slot, ticket, pin] = url.hash.slice(6).split(".");
-const player = Number(slot);
-assert.equal(player, name === "newport" ? 1 : 3);
+const participant = Number(slot);
+assert.equal(participant, name === "newport" ? 1 : 3);
 assert.match(url.hostname, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/);
 const server = createServer((req, res) => {
   if (req.url === "/")
@@ -36,20 +36,21 @@ try {
     if (m.text().startsWith("stage ")) console.log(m.text());
   });
   const result = await page.evaluate(
-    async ({ endpoint, player, ticket, pin }) => {
+    async ({ endpoint, player, keyBytes, ticketBytes }) => {
       const { connectTransport, request, JOIN, READ, sessionCore } =
         await import("/session.js");
       const { channel } = await import("/transport.js");
-      const unhex = (value) =>
-        Uint8Array.from(value.match(/../g), (x) => parseInt(x, 16));
-      const socket = await connectTransport(endpoint, unhex(pin));
+      const socket = await connectTransport(
+        endpoint,
+        Uint8Array.from(keyBytes),
+      );
       const requireMatch = (ok, why) => {
-        if (!ok) throw Error(why);
+        if (!ok) throw Error("Participant " + player + " - " + why);
       };
       try {
         const hello = await request(socket, JOIN, {
           player,
-          ticket: unhex(ticket),
+          ticket: Uint8Array.from(ticketBytes),
         });
         requireMatch(hello.player === player, "wrong participant");
         const state = await request(socket, READ, {
@@ -228,7 +229,12 @@ try {
         socket.close();
       }
     },
-    { endpoint: "https://" + url.host + "/session", player, ticket, pin },
+    {
+      endpoint: "https://" + url.host + "/session",
+      player: participant,
+      ticketBytes: Array.from(Buffer.from(ticket, "hex")),
+      keyBytes: Array.from(Buffer.from(pin, "hex")),
+    },
   );
   assert(result.verified.some((n) => n >= 10));
   console.log("validated", JSON.stringify(result));
