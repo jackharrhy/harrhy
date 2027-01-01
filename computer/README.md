@@ -79,7 +79,7 @@ The host provides the Vulkan driver for its GPU. On non-NixOS Linux, expose
 the matching vendor ICD and its dependencies to the player through a driver
 wrapper or a dedicated `LD_LIBRARY_PATH`. Avoid adding the entire system
 library directory, which can override the pinned runtime.
- For Windows, copy the whole output
+For Windows, copy the whole output
 including the DLLs. The player reads the sibling `play/` directory.
 Use `node tools/verify/release.ts result/play SHA256` to check delivery.
 The ordinary `node build.ts native` development command rebakes locally.

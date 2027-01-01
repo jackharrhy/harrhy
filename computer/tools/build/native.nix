@@ -97,6 +97,8 @@ assert pkgs.stdenv.hostPlatform.system == target.system;
 pkgs.stdenv.mkDerivation (common // {
   name = "computerjack-${platform}";
   src = source;
+  # The pinned Dawn archive targets macOS 26 and imports Metal log state.
+  buildInputs = common.buildInputs ++ lib.optionals mac [ pkgs.apple-sdk_26 (pkgs.darwinMinVersionHook "26.0") ];
   passthru = { inherit libraries aot; };
   buildPhase = setup + edgeSetup + ''
     cp -r ${aot} target/.computer-aot
