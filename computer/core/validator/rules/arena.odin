@@ -16,7 +16,13 @@ grow_arena :: proc "contextless"(v: ^Inventory, old, pages: u32) -> i32 {
 commit_pages :: proc "contextless"(lease: ^Inventory, old, pages: u32) -> i32 {
     if pages == 0 { return 1 }
     when ODIN_ARCH == .wasm32 {
-        if intrinsics.wasm_memory_grow(0, uintptr(pages)) < 0 { return 0 }
+        when #config(SHARED_HOST_HEAP, false) {
+            return reserve_wasm(lease,pages)
+        } else {
+            // A standalone validator owns the entire address space. Its
+            // native presenter holds staging offsets across transactions.
+            if intrinsics.wasm_memory_grow(0, uintptr(pages)) < 0 { return 0 }
+        }
     } else {
         if vm.commit(rawptr(uintptr(lease) + uintptr(old)*65536), uint(pages)*65536) != nil { return 0 }
     }
@@ -37,6 +43,7 @@ host_calls :: max(u32)
 initialize :: proc "contextless"(v: ^Inventory, pages: u32) {
     v.storage_bytes = FE_GPU_BUFFER_MAX_BYTES
     v.pages = pages
+    v.arena_start = pages
     v.tx_buf = raw_data(v.initial_stage[:])
     v.staging_bytes = len(v.initial_stage)
     memory_limits(v, max(u32)/65536, max(u32)/1024)

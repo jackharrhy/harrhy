@@ -223,6 +223,7 @@ tx_prepare :: proc "contextless"(lease: ^Inventory, initial_tx_len: u32) -> i32 
         return FE_ERR_NOMEM
     }
     sim_tex = lease.prepared_tex
+    slab_base := uintptr(lease.tx_buf)
     bound = cast([^]u8)(sim_tex[lease.tex_capacity:])
     lease.prepared_tex_count = lease.tex_count
     fb_mem_copy(rawptr(sim_tex), rawptr(lease.tex), (lease.tex_count * size_of(tracked_tex_t)))
@@ -855,6 +856,8 @@ tx_prepare :: proc "contextless"(lease: ^Inventory, initial_tx_len: u32) -> i32 
                 if !(reserve_tail(lease, lease.pack_capacity, (lease.prepared_mesh_count + 1), 0) != 0) {
                     return FE_ERR_NOMEM
                 }
+                sim_tex = lease.prepared_tex
+                bound = cast([^]u8)(sim_tex[lease.tex_capacity:])
                 for j = lease.prepared_mesh_count; (j > slot); j -= 1 {
                     lease.prepared_mesh[j] = lease.prepared_mesh[(j - 1)]
                 }
@@ -1113,6 +1116,8 @@ tx_prepare :: proc "contextless"(lease: ^Inventory, initial_tx_len: u32) -> i32 
                 continue
             }
             if !ensure_slot(lease,slot) { return FE_ERR_NOMEM }
+            sim_tex = lease.prepared_tex
+            bound = cast([^]u8)(sim_tex[lease.tex_capacity:])
             if (u32(lease.slots[slot].pending.generation) == 0) {
                 return FE_ERR_OVERFLOW
             }
@@ -1234,15 +1239,23 @@ tx_prepare :: proc "contextless"(lease: ^Inventory, initial_tx_len: u32) -> i32 
             is_draw: i32 = i32(((action == FE_VEC_ACT_DRAW_FRAME) || (action == FE_VEC_ACT_UPLOAD_AND_DRAW)))
             is_mut: i32 = i32((((action == FE_VEC_ACT_UPLOAD_STATIC) || (action == FE_VEC_ACT_UPLOAD_AND_DRAW)) || (action == FE_VEC_ACT_DESTROY_STATIC)))
             // Surface and mesh growth can move the retained pools between commands.
-            // Only the slabs already uploaded by this TX point into stable staging.
+            // Uploaded slabs follow the current staging buffer on relocation.
             for j in 0..<FE_MAX_VEC_STATIC_SLABS {
-                if sim_present[j] == 0 || sim_from_tx[j] { continue }
+                if sim_present[j] == 0 {continue}
+                if sim_from_tx[j] {
+                    if slab_base!=uintptr(lease.tx_buf) {
+                        if sim_shapes_ptr[j]!=nil {sim_shapes_ptr[j]=lease.tx_buf[uintptr(sim_shapes_ptr[j])-slab_base:]}
+                        if sim_insts_ptr[j]!=nil {sim_insts_ptr[j]=lease.tx_buf[uintptr(sim_insts_ptr[j])-slab_base:]}
+                    }
+                    continue
+                }
                 slab := &lease.slabs[j]
                 sim_shapes_ptr[j] = raw_data(lease.pool_shapes[:])[slab.shape_off*FB_VEC_SHAPE_STRIDE:]
                 if slab.inst_count > 0 {
                     sim_insts_ptr[j] = raw_data(lease.static_insts[:])[slab.inst_off*FB_VEC_INSTANCE_STRIDE:]
                 }
             }
+            slab_base=uintptr(lease.tx_buf)
             if slab_id >= FE_MAX_VEC_STATIC_SLABS {
                 return FE_ERR_INVALID
             }
@@ -1417,6 +1430,7 @@ tx_prepare :: proc "contextless"(lease: ^Inventory, initial_tx_len: u32) -> i32 
     peak[2] = max(peak[2],sim_static_shapes+sim_frame_shapes)
     peak[3],peak[4] = sim_frame_clips,sim_frame_insts
     if !reserve_slug(lease,peak) { return FE_ERR_NOMEM }
+    sim_tex = lease.prepared_tex
     lease.prep_create_count = 0
     for i = 1; (i < lease.slot_count); i += 1 {
         if (i32(lease.slots[i].pending.present) != 0 && (!(lease.slots[i].live.present != 0) || (i32(lease.slots[i].live.generation) != i32(lease.slots[i].pending.generation)))) {

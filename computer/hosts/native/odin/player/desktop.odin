@@ -61,6 +61,8 @@ Pane :: struct {
     copy_until:u64,
     code: p.Live_Source,
     native_dsp: bool,
+    document_only:bool,
+    document_port,document_epoch,document_serial,document_key:u32,
     pending_routes:[dynamic]string,
     asset_revision:u32,
     asset_snapshot:[]byte,

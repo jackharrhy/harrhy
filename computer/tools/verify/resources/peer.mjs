@@ -624,7 +624,7 @@ async function songs(page) {
         max: gaps.at(-1),
         draws: scene.draws - f0,
         songs: slots
-          .filter((s) => s.appId === "pattern")
+          .filter((s) => s.appId === "sequencer")
           .map((s) => s.audioCursor),
         wires: wires.length,
         err: scene.err,
@@ -697,9 +697,13 @@ async function songs(page) {
     await page.waitForFunction(
       () =>
         window.__fbStitchDebug?.slots.filter(
-          (s) => s.appId === "pattern" && s.audioCursor,
+          (s) => s.appId === "sequencer" && s.audioCursor,
         ).length === 2 &&
-        __fbStitchDebug.wires.filter((w) => w.srcPin === 51).length === 2 &&
+        __fbStitchDebug.wires.filter(
+          (w) =>
+            w.srcPin === 3 &&
+            __fbStitchDebug.slots[w.srcPort].appId === "track_mixer",
+        ).length === 2 &&
         __fbStitchDebug.wires.some(
           (w) => __fbStitchDebug.slots[w.dstPort].appId === "speakers",
         ),
@@ -707,7 +711,11 @@ async function songs(page) {
     const sampleRoutes = () =>
       page.evaluate(() =>
         __fbStitchDebug.wires
-          .filter((w) => w.srcPin === 51)
+          .filter(
+            (w) =>
+              w.srcPin === 3 &&
+              __fbStitchDebug.slots[w.srcPort].appId === "track_mixer",
+          )
           .map((w) => [w.srcPort, w.dstPort].join("/"))
           .toSorted(),
       );
@@ -725,9 +733,55 @@ async function songs(page) {
     await measure("root");
     await click(35, project);
     await measure("open");
+    // Break the mapping while both stereo leads stay connected. Resolve
+    // the local ports from the speaker path, never the join order.
+    const [instrument, sampler, master] = await page.evaluate((out) => {
+      const { wires, slots } = __fbStitchDebug;
+      const incoming = (destination, app) =>
+        wires.find(
+          (w) => w.dstPort === destination && slots[w.srcPort].appId === app,
+        )?.srcPort;
+      const mixer = incoming(out, "track_mixer");
+      const stream = incoming(incoming(mixer, "channel"), "sequencer");
+      const voice = incoming(stream, "sampler");
+      return [incoming(voice, "instrument"), voice, mixer];
+    }, project);
+    assert(instrument != null && sampler != null);
+    const waitMapping = (wired) =>
+      page.waitForFunction(
+        ([src, dst, live]) =>
+          __fbStitchDebug.wires.some(
+            (w) => w.srcPort === src && w.dstPort === dst,
+          ) === live,
+        [instrument, sampler, wired],
+        { timeout: 45000 },
+      );
     if (name === "mac") {
-      await page.waitForTimeout(13000);
-      const a = await find(30, undefined, 51),
+      await page.waitForTimeout(10000);
+      const map = await find(30, instrument, 11),
+        slot = await find(31, sampler, 12);
+      await page.mouse.move((map.x + slot.x) / 2, (map.y + slot.y) / 2);
+      await page.waitForTimeout(450);
+      await click(32);
+      await waitMapping(false);
+      await measure("unmapped");
+      await page.waitForTimeout(5000);
+      await page.mouse.move(map.x, map.y);
+      await page.mouse.down();
+      await page.waitForTimeout(150);
+      await page.mouse.move(slot.x, slot.y, { steps: 20 });
+      await page.waitForTimeout(150);
+      await page.mouse.up();
+    } else {
+      await waitMapping(false);
+      await measure("unmapped");
+    }
+    assert.deepEqual(await sampleRoutes(), both);
+    await waitMapping(true);
+    await measure("mapped");
+    if (name === "mac") {
+      await page.waitForTimeout(5000);
+      const a = await find(30, master, 3),
         b = await find(31, project, 4);
       await page.mouse.move(a.x * 0.7 + b.x * 0.3, a.y);
       await page.waitForTimeout(450);
@@ -745,7 +799,10 @@ async function songs(page) {
       await page.waitForFunction(
         (dst) =>
           !__fbStitchDebug.wires.some(
-            (w) => w.srcPin === 51 && w.dstPort === dst,
+            (w) =>
+              w.srcPin === 3 &&
+              __fbStitchDebug.slots[w.srcPort].appId === "track_mixer" &&
+              w.dstPort === dst,
           ),
         project,
       );
@@ -754,7 +811,12 @@ async function songs(page) {
     if (name !== "mac") assert.deepEqual(await sampleRoutes(), other);
     await page.waitForFunction(
       (dst) =>
-        __fbStitchDebug.wires.some((w) => w.srcPin === 51 && w.dstPort === dst),
+        __fbStitchDebug.wires.some(
+          (w) =>
+            w.srcPin === 3 &&
+            __fbStitchDebug.slots[w.srcPort].appId === "track_mixer" &&
+            w.dstPort === dst,
+        ),
       project,
     );
     await measure("restore");

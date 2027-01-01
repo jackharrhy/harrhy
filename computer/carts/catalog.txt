@@ -22,6 +22,11 @@ steps
 pocket
 sum
 pattern
+sequencer
+instrument
+sampler
+channel
+track_mixer
 sn_voice
 ay_voice
 gb_voice

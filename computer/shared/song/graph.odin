@@ -45,6 +45,7 @@ Sequencer :: struct {
 }
 
 Voice_Bank :: struct {
+    routes: []Sampler_Route,
     bank: []i16,
     waves: [][]i16,
     voices: []Voice,
@@ -59,7 +60,8 @@ Bus_Mixer :: struct {
     // Borrow planar track storage only for the current render call. Each
     // track has its own stereo lane, even when instruments share a sample.
     stems: []Stereo,
-    stride, offset: int,
+    stride, offset, span: int,
+    generation:u64,
     previous: [MAX_TRACKS][2]Stereo,
     levels: [MAX_TRACKS]f32,
     muted: u32,
@@ -73,6 +75,7 @@ destroy :: proc(p: ^Graph) {
 	delete(p.buses)
 	delete(p.processors)
 	delete(p.delay)
+	delete(p.routes)
 	delete(p.steps)
 	p^ = {}
 }
@@ -114,7 +117,10 @@ allocate :: proc(p: ^Graph) -> string {
 	if err != nil { return "CEL channel allocation" }
 	p.voices,err = make([]Voice,max(128,len(p.channels)))
 	if err != nil { return "INS voice allocation" }
-	p.steps,err = make([]int,im.t[.Instruments].count)
+	p.routes,err = make([]Sampler_Route,im.t[.Instruments].count)
+    if err != nil { return "INS route allocation" }
+    for &r,i in p.routes {r.source=i+1;r.gain=1}
+    p.steps,err = make([]int,im.t[.Instruments].count)
 	if err != nil { return "INS modulation allocation" }
 	p.buses,err = make([]Stereo,im.buses)
 	if err != nil { return "DSP bus allocation" }
@@ -252,6 +258,8 @@ begin_tick :: proc(p: ^Graph) {
 }
 
 render :: proc(p: ^Graph, dst: []Stereo) {
+    p.span=0
+    p.generation+=1
 	i := 0
 	for i < len(dst) && p.playing {
 		if p.remaining == 0 { begin_tick(p) }
@@ -261,6 +269,7 @@ render :: proc(p: ^Graph, dst: []Stereo) {
 		}
 		mix(p,dst[i:i+n])
 		if p.stems!=nil {p.offset+=n}
+        p.span+=n
 		i += n
 		p.frame += u64(n)
 		p.remaining -= n

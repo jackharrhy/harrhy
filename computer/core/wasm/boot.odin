@@ -151,7 +151,7 @@ post :: proc(s: ^Session, rt: e.Runtime, bios, cart: []byte, expected: a.Digest)
         }
         if call(s,&b,"desktop_executor",isa) != 1 { return "BIOS executor" }
     } else if s.linked.init != nil { return "native executor needs updated BIOS" }
-    if !limits(s,&b) { return "BIOS offer" }
+	if call(s,&b,"boot_limits",s.offer.pages,s.offer.asset_kib) != 1 { return "BIOS offer" }
 	capacity := int(call(s,&b,"rom_cap"))
 	split := len(cart) > capacity
 	size := min(capacity,len(cart))

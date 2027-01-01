@@ -1,5 +1,5 @@
 // Wasm's module instance owns a single inventory. Export only the wire ABI.
-package main
+package firmware
 import "base:intrinsics"
 import "../rules"
 

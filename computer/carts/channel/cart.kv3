@@ -1,0 +1,14 @@
+// fbag format:cart version:1
+{
+    id = "channel"
+    title = "Channel"
+    category = "workbench"
+    flags = "controls,movable,audio:in,send:PCM"
+    default_w = 225
+    default_h = 202
+    summary = "Monitor a channel and set its gain or mute."
+    profile = "vector_small"
+    uses = ["guest.cj", "host.input", "host.display", "vector", "host.files"]
+    files = [{ path = "dsp.wasm" }]
+    sources = ["main.odin"]
+}

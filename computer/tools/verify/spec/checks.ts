@@ -60,6 +60,9 @@ const wall = {
   argv: ["node", "tools/verify/network/workstation.mjs"],
 };
 export const checks = new Map([
+  ["pattern/editor", bridge("instruments_test.odin")],
+  ["pattern/instruments", bridge("instruments_test.odin")],
+  ["pattern/pcm", bridge("instruments_test.odin")],
   ["stitch/inspection", wall],
   ["pattern/identity", unit("sdk/odin/pattern", "identity_test.odin")],
   ["pattern/import", wall],

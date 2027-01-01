@@ -15,6 +15,8 @@ import session "../../../../shared/session"
 
 // Only the control thread accesses the desktop and compiles portable code.
 // Each voice has private memory, statistics and call scratch on the mixer.
+empty_document:[1]byte
+
 Rack :: struct {
     next_id:u32,
     has_focus:bool,
@@ -47,7 +49,12 @@ publish_monitor :: proc(d:^Desktop,pane:^Pane,port:u32) {
     c:=&d.bus.sound.mixer.chip
     if d.bus==&d.rack {pane.audio_id=port}
     else if pane.audio_id==0 {return}
-    count:=chip.monitor(c,pane.audio_id,s.epoch,nil)
+    id,epoch:=pane.audio_id,s.epoch
+    if pane.document_only {
+        id,epoch=pane.document_port,pane.document_epoch
+        if epoch==0 {return}
+    }
+    count:=chip.monitor(c,id,epoch,nil)
     if count==0 {
         if len(pane.monitor) != 0 {
             guest_ports.provide(&pane.guest.resources, "mnt/pin/monitor", {})
@@ -59,7 +66,7 @@ publish_monitor :: proc(d:^Desktop,pane:^Pane,port:u32) {
         guest_ports.provide(&pane.guest.resources, "mnt/pin/monitor", {})
         return
     }
-    chip.monitor(c,pane.audio_id,s.epoch,pane.monitor[:])
+    chip.monitor(c,id,epoch,pane.monitor[:])
     guest_ports.provide(&pane.guest.resources, "mnt/pin/monitor", {.Read}, slice.reinterpret([]byte,pane.monitor[:]))
 }
 
@@ -127,6 +134,17 @@ collect_patch :: proc(d:^Desktop,parent_mute:bool,armed:^bool) -> string {
         if monitor:=d.panes[i].monitor; len(monitor)>0 {
             append(&d.rack.cursors,[3]u32le{u32le(i),u32le(s.epoch),u32le(monitor[0])})
         }
+        child:=&d.panes[i]
+        child.document_only=n.words[0]&patch_data.DOCUMENT_ONLY!=0
+        if child.document_only {
+            child.document_epoch=0
+            continue
+        }
+        if n.words[0]&patch_data.BORROW_DOCUMENT!=0 {
+            // The cart stays silent until an actual document is connected.
+            n.key=0
+            r.pool.assets[n.port]=empty_document[:]
+        }
         append(&r.nodes,n)
     }
     d.root.guest.files["mnt/pin/cursors"]=slice.reinterpret([]byte,d.rack.cursors[:])
@@ -135,6 +153,21 @@ collect_patch :: proc(d:^Desktop,parent_mute:bool,armed:^bool) -> string {
         if d.graph.backends[index]!=.DSP { continue }
         src,dst:=d.slots[link.src_port],d.slots[link.dst_port]
         if src.state!=session.LIVE || dst.state!=session.LIVE || src.epoch!=link.src_epoch || dst.epoch!=link.dst_epoch { continue }
+        from,to:=&d.panes[link.src_port],&d.panes[link.dst_port]
+        if to.document_only {continue}
+        if from.document_only {
+            for &n in r.nodes {
+                if n.port!=to.audio_id || n.words[0]&patch_data.BORROW_DOCUMENT==0 || (n.words[0]&255)!=link.dst_pin/16+1 {continue}
+                if to.document_port!=from.audio_id || to.document_epoch!=src.epoch || to.document_serial!=from.asset_revision {
+                    to.document_port,to.document_epoch,to.document_serial=from.audio_id,src.epoch,from.asset_revision
+                    to.document_key=max(1,to.document_key+1)
+                }
+                n.key=to.document_key
+                r.pool.assets[n.port]=from.asset_snapshot
+                from.document_port,from.document_epoch=n.port,n.epoch
+            }
+            continue
+        }
         append(&r.cables,chip.Cable{d.panes[link.src_port].audio_id,link.src_pin/16,d.panes[link.dst_port].audio_id,link.dst_pin/16})
     }
     for &pane,i in d.panes {

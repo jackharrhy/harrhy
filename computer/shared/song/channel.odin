@@ -13,7 +13,7 @@ Channel :: struct {
 
 @(private)
 Voice :: struct {
-	channel, generation, track, bus: int,
+	channel, generation, track, bus, slot: int,
 	ins, zone: []byte,
 	pcm: []i16,
 	position, step: f64,
@@ -66,7 +66,9 @@ trigger :: proc(p: ^Graph, index, key, offset: int, reset: bool) {
 	c.generation += 1
 	c.key, c.pitch, c.target, c.phase = key,f32(key),f32(key),0
 	if reset { c.level,c.panned = 1,false }
-	ins := at(p.im.t[.Instruments],c.instrument-1)
+	source:=p.routes[c.instrument-1].source
+    if source==0 {return}
+    ins := at(p.im.t[.Instruments],source-1)
 	pan := f32(0)
 	if ins[27]&128 != 0 {
 		step := &p.steps[c.instrument-1]
@@ -90,7 +92,7 @@ trigger :: proc(p: ^Graph, index, key, offset: int, reset: bool) {
         if p.im.xm { fine &= ~i16(7) } // FT2 period table has 16 steps per semitone.
         base := f32(int(s[28])-int(i8(ins[20]))-int(i8(s[29])))-f32(fine)/128
 		p.voices[p.used] = {
-			channel=index,generation=c.generation,track=index/p.im.columns,bus=bus,
+			slot=c.instrument-1,channel=index,generation=c.generation,track=index/p.im.columns,bus=bus,
 			start=int(read32(s,12)),stop=int(read32(s,16)),loop=Loop(s[25]),
 			ins=ins,zone=s,pcm=pcm,position=f64(offset),base=base,velocity=g/32768,
 			pan=pan+f32(i16(read16(s,34)))/32767,fade=1,

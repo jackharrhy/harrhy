@@ -71,25 +71,21 @@ a connected cable and a signal actually flowing through it.
 
 ## What the current build does
 
-- [World](../games/world/program/game.kv3) selects Ensemble at boot. The
-  [wall](programs/stitch/rack_storage.odin) seeds a board from that template.
-  The [compiler](shared/project/project.odin) expands nested definitions into
-  a plan. The [authoring checks](tools/verify/stitch) resolve instance paths
-  and replay root cable edits against the [project contract](spec/stitch.fdoc).
-  The first drop claims the template's empty score. Later drops create a
-  nested instance with fresh identities and its own internal cables. A
-  simultaneous claim on the same empty score can lose and needs a retry.
-  Only the first instance inherits the wall's existing speaker route.
+- [World](../games/world/program/game.kv3) starts with an empty wall.
+  Dropping a score creates a nested project with fresh identities. The
+  [shared patch](shared/song/patch.odin) defines the instrument mappings,
+  sampler taps, channel strips and mixer used when opening an XM.
+  Connect the song output to speakers to hear it.
 - [Pattern's room participant](server/game/editor.odin) follows one board,
   node and generation. Attached Pattern displays the committed score and
   downstream routes without starting a private player. Opening a local file
-  still builds [a local Ensemble](libstitch/bridge/ensemble.odin). Each wall
+  still builds [the local patch](libstitch/bridge/ensemble.odin). Each wall
   renders the shared schedule locally. The server owns the accepted edits.
 - [The Workshop test](tools/verify/network/two-songs.ts) exercises two
   identical scores, an attached editor, cable removal, late arrival and
   reconnection. [The DSP test](libstitch/bridge/twins_test.odin) checks B
-  against uninterrupted playback sample by sample. Inserting an effect from
-  another client and controlling transport from Pattern remain design goals.
+  against uninterrupted playback sample by sample. The room check inserts a delay into a channel.
+  Transport control from the attached editor remains a design goal.
 
 ## The test that distinguishes the two designs
 

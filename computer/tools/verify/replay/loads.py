@@ -96,6 +96,18 @@ def generate(out):
 if __name__ == '__main__':
     folder = Path(sys.argv[1])
     generate(folder)
+    if '--banks' in sys.argv:
+        # Keep the twelve-channel workload. Rotate through 40 independent
+        # copies of the same bank, so the waveform stays directly comparable.
+        for count, name in [(3, 'trio.xm'), (40, 'banks.xm')]:
+            data = bytearray((folder / 'vibrato.xm').read_bytes())
+            data[72] = count
+            end = 345 + 64 * 12 * 5
+            data += data[end:] * (count - 1)
+            for i in range(64 * 12):
+                if data[346 + i * 5]:
+                    data[346 + i * 5] = (i % 12 + i // 12) % count + 1
+            (folder / name).write_bytes(data)
     if '--conformance' in sys.argv:
         # The first note repeats on tick 1 of three row periods. The
         # other lane holds a short retriggering sample over the boundary.

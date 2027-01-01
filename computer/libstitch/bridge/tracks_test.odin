@@ -4,7 +4,7 @@ import "core:testing"
 import "base:runtime"
 import st ".."
 import "../../shared/chip"
-import pat "../../carts/pattern/dsp"
+import pat "../../carts/sequencer/dsp"
 import s "../../sdk/odin/signal"
 import "../../shared/song"
 
@@ -17,10 +17,10 @@ channel_taps :: proc(t:^testing.T) {
     if !pat.prepare_score(&state,data) {testing.fail_now(t,"Could not prepare sample")}
     defer pat.release(&state)
     frame:=s.Frame{state=&state}
-    packet: [s.QUANTUM*(5+song.MAX_TRACKS)]s.Stereo
+    packet: [s.QUANTUM*(8+song.MAX_TRACKS)]s.Stereo
     kernel.block(&frame,raw_data(packet[:]),s.QUANTUM)
-    for sample,i in packet[4*s.QUANTUM:5*s.QUANTUM] {
-        testing.expect(t,sample==packet[5*s.QUANTUM+i])
+    for sample,i in packet[6*s.QUANTUM:7*s.QUANTUM] {
+        testing.expect(t,sample==packet[7*s.QUANTUM+i])
     }
 }
 
@@ -52,17 +52,17 @@ track_impulses :: proc(t:^testing.T) {
         if !pat.prepare_score(&state,data[:]) {testing.fail_now(t,"Impulse score failed validation")}
         defer pat.release(&state)
         frame:=s.Frame{state=&state}
-        packet:[s.QUANTUM*(5+song.MAX_TRACKS)]s.Stereo
+        packet:[s.QUANTUM*(8+song.MAX_TRACKS)]s.Stereo
         delay:[s.QUANTUM]s.Stereo
         for block in 0..<2 {
             pat.block(&frame,raw_data(packet[:]),s.QUANTUM)
             for i in 0..<s.QUANTUM {
-                a,b:=packet[5*s.QUANTUM+i],packet[6*s.QUANTUM+i]
+                a,b:=packet[7*s.QUANTUM+i],packet[8*s.QUANTUM+i]
                 if block==0 && i==0 {
                     testing.expect(t,b.x>0 && abs(a.x)==2*b.x)
                     testing.expect(t,(a.x>0)==(instrument==1))
                 }
-                testing.expect(t,packet[4*s.QUANTUM+i]==(a+b)*state.track.im.master)
+                testing.expect(t,packet[6*s.QUANTUM+i]==(a+b)*state.track.im.master)
                 wet:=b+delay[i]
                 if block==0 {testing.expect(t,wet==b)}
                 else {testing.expect(t,b=={} && wet==delay[i])}
@@ -87,7 +87,7 @@ delay_block :: proc(f:^s.Frame,data:[^]s.Stereo,n:int) {
 insert_on_one_track :: proc(t:^testing.T) {
     context.allocator=runtime.default_context().allocator
     scene_text :: `{
-        nodes=[{id=1 app="pattern" w=320 h=240}{id=2 app="probe_delay" w=240 h=180}
+        nodes=[{id=1 app="sequencer" w=320 h=240}{id=2 app="probe_delay" w=240 h=180}
                {id=3 app="sum" w=240 h=180}{id=4 app="speakers" w=240 h=180}]
         links=[{from=0 output="T01" to=1 input="in"}
                {from=0 output="T02" to=2 input="b"}

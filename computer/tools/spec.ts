@@ -1,7 +1,9 @@
 // Produce the SDK declarations and the review page from one specification.
 import { execFileSync } from "node:child_process";
 import {
+  closeSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -212,17 +214,26 @@ if (
   abi.odin !== readFileSync(out + "/control.odin", "utf8")
 )
   throw new Error("Hub declarations differ from the checked bindings");
+function renderDiagrams() {
+  // The expanded conformance sources can stall a synchronous stdin pipe on macOS.
+  const path = out + "/diagram-input.json";
+  writeFileSync(path, JSON.stringify({ ...doc, carts, cases }));
+  const fd = openSync(path, "r");
+  try {
+    return execFileSync(
+      process.execPath,
+      ["../apps/hub/scripts/render-computer-diagrams.ts"],
+      { stdio: [fd, "pipe", "inherit"], encoding: "utf8" },
+    );
+  } finally {
+    closeSync(fd);
+    rmSync(path);
+  }
+}
 for (const file of ["spec.ir.gen.json", "fbt1-tokens.gen.ts"]) {
   const source = out + "/" + file;
   const dest = hub + "/" + file;
-  const input =
-    file === "spec.ir.gen.json"
-      ? execFileSync(
-          process.execPath,
-          ["../apps/hub/scripts/render-computer-diagrams.ts"],
-          { input: JSON.stringify({ ...doc, carts, cases }), encoding: "utf8" },
-        )
-      : read(source);
+  const input = file === "spec.ir.gen.json" ? renderDiagrams() : read(source);
   const formatted = execFileSync(
     process.execPath,
     ["node_modules/vite-plus/bin/vp", "fmt", "--stdin-filepath", dest.slice(3)],

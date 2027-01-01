@@ -75,7 +75,7 @@ scope_signal :: proc(r: ^Rack) -> bool {
 
 run :: proc(pcm: []f32, linked: bool, data: []byte, sampled := false, replay := false) -> int {
 	r := Rack{pcm=pcm}
-	for name,i in ([3]string{"pattern" if sampled else "song","oscilloscope","speakers"}) {
+	for name,i in ([3]string{"sequencer" if sampled else "song","oscilloscope","speakers"}) {
 		code := read(fmt.tprintf("carts/%s/dsp.wasm",name))
 		m,err := assets.scan(code,.Compile)
 		assert(err == "" && m.imports == 0 && m.data_at == 0 && processors.available(code))

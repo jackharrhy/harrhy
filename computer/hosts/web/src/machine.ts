@@ -140,7 +140,7 @@ import {
  *
  * Boots host_bios.wasm (Stage 0 BIOS OPS mode), verifies boot.json + docs.fgs1
  * (SHA-256 + FGS1 structural + 4-slot Fgs1Mount schema), preflights and provisions
- * guest Wasm via host_validator.wasm (FBM1), serves FE_SYS_* syscalls, drives
+ * guest Wasm via the linked FBM1 validator, serves FE_SYS_* syscalls, drives
  * 72B tick + FE_FEATURE_RX_RING, validates tx, and emits minimal unified GPU
  * Slug pool uploads or bounded software-winding RGBA frames.
  */
@@ -821,7 +821,7 @@ function overlap(a0: number, a1: number, b0: number, b1: number) {
 async function runBiosStage(
   files: Files,
   manifest: Manifest,
-  check: ValidatorExports,
+  check: BiosExports,
   opts: Stage,
 ) {
   const {
@@ -834,7 +834,7 @@ async function runBiosStage(
     dispH,
     grantedAuth,
   } = opts;
-  const bios = await instantiateIsolated<BiosExports>(files.bios);
+  const bios = check;
   // The browser exposes no VRAM size. Offer logical address ranges, narrowed
   // by any explicit embedder policy. Resources are charged on publication.
   const assets = opts.assetKiB ?? MAX_ASSET_KIB;
@@ -846,7 +846,7 @@ async function runBiosStage(
       Number.isSafeInteger(assets) &&
       assets >= 0 &&
       assets <= MAX_ASSET_KIB &&
-      bios.memory_limits(addressPages, assets) &&
+      bios.boot_limits(addressPages, assets) &&
       check.memory_limits(addressPages, assets),
     "Invalid web memory offer",
   );
@@ -1442,7 +1442,7 @@ export async function boot(
         FE_CAP_HOST_INTENT |
         (stageBParent || isShippedEventCap ? FE_CAP_EVENT : 0);
 
-  const check = await instantiateIsolated<ValidatorExports>(files.validator);
+  const check = await instantiateIsolated<BiosExports>(files.bios);
   if (stageBParent && typeof check.set_stage_b_parent === "function") {
     check.set_stage_b_parent(1);
     check.set_catalog_count(catalogCount);

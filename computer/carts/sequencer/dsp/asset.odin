@@ -1,4 +1,4 @@
-package pattern_dsp
+package sequencer_dsp
 
 import comp "../../../shared/composition"
 import score "../../../sdk/odin/pattern"
@@ -6,6 +6,7 @@ import tracker "../../../shared/song"
 
 prepare :: proc(state:rawptr,data:[]byte)->bool {
     v:=cast(^State)state
+    if len(data)==1 {return data[0]==0}
     if len(data)<73 || string(data[:4])!="FGS1" {return false}
     if len(data)==73 {v.reset_chips=true;return data[72]==0}
     return prepare_score(state,data[72:])

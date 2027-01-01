@@ -4,7 +4,7 @@ package main
 import "core:fmt"
 import "core:os"
 import s "../../../../sdk/odin/pattern"
-import dsp "../../../../carts/pattern/dsp"
+import dsp "../../../../carts/sequencer/dsp"
 import driver "../../../../sdk/odin/voicing"
 import signal "../../../../sdk/odin/signal"
 

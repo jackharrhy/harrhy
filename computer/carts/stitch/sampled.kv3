@@ -1,11 +1,13 @@
 {
  title = "Sampled performance"
  nodes = [
-    { id = 1 app = "pattern" x = 0 y = 0 w = 666 h = 564 }
+    { id = 1 app = "sequencer" x = 450 y = 30 w = 230 h = 564 }
     { id = 2 app = "oscilloscope" x = 810 y = 40 w = 312 h = 240 }
     { id = 3 app = "speakers" x = 1230 y = 40 w = 240 h = 204 }
- ]
- links = [
+  { id = 4 app = "pattern" x = -300 y = 30 w = 666 h = 564 }
+   ]
+   links = [
+    { from = 3 output = "score" to = 0 input = "score" }
     { from = 0 output = "Samples" to = 1 input = "in" }
     { from = 1 to = 2 input = "in" }
  ]

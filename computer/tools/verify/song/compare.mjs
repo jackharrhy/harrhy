@@ -12,7 +12,7 @@ function open(name, bank) {
     info,
     5,
   );
-  const offset = name === "pattern" ? 72 : 0;
+  const offset = name === "sequencer" ? 72 : 0;
   const address = api.reserve_asset(offset + bank.length);
   const data = new Uint8Array(api.memory.buffer, address, offset + bank.length);
   if (offset) data.set(Buffer.from("FGS1"));
@@ -33,7 +33,7 @@ function open(name, bank) {
   words.set(offset ? [256, 0, 1, 0x314b4c43, 0] : [256, 100 + 25600, 0, 0, 0]);
   const samples = new Float32Array(
     api.memory.buffer,
-    packet + 544 + (inputs + outputs - 1) * 1024,
+    packet + 544 + (inputs + (offset ? 3 : outputs - 1)) * 1024,
     256,
   );
   return (n, frame) => {
@@ -56,7 +56,7 @@ function open(name, bank) {
 function compare(file) {
   const bank = readFileSync(file);
   const deck = open("song", bank);
-  const pattern = open("pattern", bank);
+  const pattern = open("sequencer", bank);
   const timings = [[], []];
   let frame = 0,
     energy = 0;
@@ -79,7 +79,7 @@ function compare(file) {
   console.log(
     file,
     frame,
-    "identical stereo frames, 128-frame p50/p95 µs (Deck, Pattern)",
+    "identical stereo frames, 128-frame p50/p95 µs (Deck, Sequencer)",
     timings.map((series) => {
       series.sort((a, b) => a - b);
       return [0.5, 0.95].map((q) =>

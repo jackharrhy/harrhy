@@ -89,7 +89,7 @@ draw_title :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32, height: f32, bg: u32) 
     title := window_title(w)
     if w.terminal!="" {title=w.terminal}
     if audio_routes[p].selected {
-        title="Pattern   /   Samples" if audio_routes[p].reaches_sink else "Pattern   /   Samples disconnected"
+        title="Sequencer + Voice bank"
     }
     group := bundle(p)
     if is_outlet(p) && view==VIEW_CANVAS && !solo {
@@ -183,7 +183,7 @@ draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
     if g:=bundle(p); view==VIEW_CANVAS && g!=nil && g.folded { return }
     layout := pin_layout(p)
     has_input := false
-    for i in u32(0)..<pins.count(layout) {
+    for i in u32(0)..<visible_inputs(p,layout) {
         input := pins.input(layout,i)
         if input == 0 { continue }
         has_input = true

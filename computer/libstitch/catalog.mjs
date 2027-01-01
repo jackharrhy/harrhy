@@ -10,6 +10,10 @@ const scene = readFileSync(
 const names = new Set(
   Array.from(scene.matchAll(/\bapp\s*=\s*"([a-z0-9_]+)"/g), (m) => m[1]),
 );
+names.add("instrument");
+names.add("sampler");
+names.add("channel");
+names.add("track_mixer");
 const { projection } = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const out = new URL("./bridge/catalog.odin", import.meta.url);
 const lines = [

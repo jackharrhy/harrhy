@@ -15,6 +15,7 @@ Recipe :: struct {
 module :: proc(root, work, cc, ld: string, recipe: Recipe) -> string {
 	b := Build{root=root,work=work,clang=cc}
 	args := []string{env("COMPUTER_ODIN","odin"),"build",join(root,recipe.odin),
+		"-define:SHARED_HOST_HEAP=true" if recipe.name=="host_bios.wasm" else "-define:SHARED_HOST_HEAP=false",
 		"-no-entry-point","-source-code-locations:filename","-o:speed","-disable-init-fini",
 		"-disable-non-constant-globals","-target:freestanding_wasm32","-target-features:bulk-memory",
 		"-build-mode:obj","-out:firmware.o"}
@@ -46,12 +47,16 @@ firmware :: proc(root, dest, cc, ld: string) -> string {
 	work, e := os.make_directory_temp(out,".firmware-",context.allocator)
 	if e != nil { return "cannot create private firmware directory" }
 	defer os.remove_all(work)
+	validation := []string{"sdk/fe_posix.c","sdk/fe_marshal.c","sdk/fb_bom.c",
+		"sdk/fb_vec.c","sdk/fb_color.c","sdk/fb_theme.c"}
+	variant: [dynamic]string
+	append(&variant,"hosts/web/host_bios.c","sdk/fb_boot_info.c")
+	defer delete(variant)
+	append(&variant,..validation)
+	exports := []string{"fb_vec_paper_rgba8","fb_vec_pen_rgba8"}
 	recipes := [?]Recipe{
-		{"host_bios.wasm",65536,"hosts/web/ports",{"hosts/web/host_bios.c","sdk/fb_boot_info.c","sdk/fe_posix.c"},nil},
-		{"host_validator.wasm",131072,"core/validator/firmware",{
-			"sdk/fe_posix.c","sdk/fe_marshal.c","sdk/fb_bom.c",
-			"sdk/fb_vec.c","sdk/fb_color.c","sdk/fb_theme.c",
-		},{"fb_vec_paper_rgba8","fb_vec_pen_rgba8"}},
+		{"host_bios.wasm",131072,"hosts/web/firmware",variant[:],exports},
+		{"host_validator.wasm",131072,"core/validator/firmware",validation,exports},
 	}
 	for r in recipes {
 		if why := module(root,work,cc,ld,r); why != "" { return why }

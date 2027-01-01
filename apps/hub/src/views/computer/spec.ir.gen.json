@@ -443,27 +443,45 @@
       "backlinks": []
     },
     {
-      "id": "pattern/performance",
+      "id": "pattern/editor",
       "file": "spec/pattern.fdoc",
       "line": 38,
       "backlinks": []
     },
     {
+      "id": "pattern/instruments",
+      "file": "spec/pattern.fdoc",
+      "line": 46,
+      "backlinks": []
+    },
+    {
+      "id": "pattern/performance",
+      "file": "spec/pattern.fdoc",
+      "line": 62,
+      "backlinks": []
+    },
+    {
+      "id": "pattern/pcm",
+      "file": "spec/pattern.fdoc",
+      "line": 70,
+      "backlinks": []
+    },
+    {
       "id": "pattern/tracks",
       "file": "spec/pattern.fdoc",
-      "line": 57,
+      "line": 108,
       "backlinks": []
     },
     {
       "id": "pattern/import",
       "file": "spec/pattern.fdoc",
-      "line": 77,
+      "line": 128,
       "backlinks": []
     },
     {
       "id": "pattern/reveal",
       "file": "spec/pattern.fdoc",
-      "line": 88,
+      "line": 139,
       "backlinks": []
     },
     {
@@ -3444,9 +3462,37 @@
         {
           "kind": "tag",
           "name": "require",
-          "args": "pattern/performance",
+          "args": "pattern/editor",
           "file": "spec/pattern.fdoc",
           "line": 38,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nPattern edits a score. It cannot own a transport, run a synthesis or\nsampling kernel, or emit a mixed signal. A host can show a playback\ncursor supplied by a performance. A desktop application can open the\neditor and a performance together. Attaching a second editor must never\nallocate another bank or start a second clock.\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "require",
+          "args": "pattern/instruments",
+          "file": "spec/pattern.fdoc",
+          "line": 46,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nOpening a sampled song reveals its instrument assignments, the samplers\nthey drive and the path to the project output. A channel selects an\ninstrument on a note. Several channels can use it at once. A sampler\nselects a sample from its bank using the note and zone mapping.\nDisconnecting a sampler silences its contribution. Reassigning it to a\ndifferent instrument changes which notes sound without rewriting cells.\n\nEach sampler has its own scope. It observes the samples the running\ngraph produced, including silence on an unplugged branch. Looking at\nthe scope cannot advance the transport. Two copies of a score must have\nindependent routing, levels, scopes and voices even when the sample\nbytes are shared. An implementation can batch voices in one render\npass if the observable connections and output agree with the graph.\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "require",
+          "args": "pattern/performance",
+          "file": "spec/pattern.fdoc",
+          "line": 62,
           "children": [
             {
               "kind": "text",
@@ -3457,18 +3503,32 @@
         { "kind": "text", "text": "\n\n" },
         {
           "kind": "tag",
-          "name": "pic",
-          "args": "Two tracks can share sample data and have separate audio paths.",
-          "mermaid": "flowchart LR\n  n0[\"Score\"]\n  n1[\"Sequencer\"]\n  n2[\"Transport\"]\n  n3[\"Sampler A\"]\n  n4[\"Sampler B\"]\n  n5[\"Delay\"]\n  n6[\"Mixer\"]\n  n7[\"Song output\"]\n  n0 -->|\"events\"| n1\n  n2 -->|\"time\"| n1\n  n1 -->|\"track A events\"| n3\n  n1 -->|\"track B events\"| n4\n  n3 -->|\"audio\"| n5\n  n5 -->|\"audio A\"| n6\n  n4 -->|\"audio B\"| n6\n  n6 -->|\"stereo audio\"| n7\n",
+          "name": "require",
+          "args": "pattern/pcm",
           "file": "spec/pattern.fdoc",
-          "line": 46,
+          "line": 70,
           "children": [
             {
               "kind": "text",
-              "text": "\nScore -> Sequencer : events\nTransport -> Sequencer : time\nSequencer -> Sampler A : track A events\nSequencer -> Sampler B : track B events\nSampler A -> Delay : audio\nDelay -> Mixer : audio A\nSampler B -> Mixer : audio B\nMixer -> Song output : stereo audio\n"
+              "text": "\nThe expanded patch is the performance. A folded song, the tracker and\nthe routing matrix are views of the same patch. Opening a song exposes\nits score, sequencer, instrument mappings, voice bank, channels and mix.\nThe host may fuse the sequencer with synthesis. It must preserve every\npublished connection, including when an effect is inserted.\n\nAn instrument maps keys to samples. A channel remembers its own\ninstrument selection and effect state across rows. A note without an\ninstrument can reuse that selection. An empty note need not stop a voice.\nThe voice bank resolves the selection when triggering each voice.\n\nA sampler audio output delivers stereo frames from all voices using\nthat slot. A channel output delivers stereo frames from all voices on\nthat channel. Both observe the same rendering before the shared mix.\nConnecting an observer must neither replay the song nor add a second\ncopy to the mix. Muting a slot silences its voices across channels.\nRemoving a channel from a mixer leaves the other inputs unchanged.\nAn unwired sampler must deliver silence, never a previous block.\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "pic",
+          "args": "Two channels can share sample data and have separate audio paths.",
+          "mermaid": "flowchart LR\n  n0[\"Score\"]\n  n1[\"Sequencer\"]\n  n2[\"Transport\"]\n  n3[\"Voice bank\"]\n  n4[\"Instrument A\"]\n  n5[\"Sampler A\"]\n  n6[\"Instrument B\"]\n  n7[\"Sampler B\"]\n  n8[\"Scope\"]\n  n9[\"Channel 1\"]\n  n10[\"Channel 2\"]\n  n11[\"Delay\"]\n  n12[\"Mixer\"]\n  n13[\"Song output\"]\n  n0 -->|\"events\"| n1\n  n2 -->|\"time\"| n1\n  n1 -->|\"channel state\"| n3\n  n4 -->|\"mapping\"| n5\n  n6 -->|\"mapping\"| n7\n  n5 -->|\"slot A\"| n3\n  n7 -->|\"slot B\"| n3\n  n5 -->|\"stereo tap\"| n8\n  n3 -->|\"stereo\"| n9\n  n3 -->|\"stereo\"| n10\n  n9 -->|\"audio\"| n11\n  n11 -->|\"audio 1\"| n12\n  n10 -->|\"audio 2\"| n12\n  n12 -->|\"stereo audio\"| n13\n",
+          "file": "spec/pattern.fdoc",
+          "line": 91,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nScore -> Sequencer : events\nTransport -> Sequencer : time\nSequencer -> Voice bank : channel state\nInstrument A -> Sampler A : mapping\nInstrument B -> Sampler B : mapping\nSampler A -> Voice bank : slot A\nSampler B -> Voice bank : slot B\nSampler A -> Scope : stereo tap\nVoice bank -> Channel 1 : stereo\nVoice bank -> Channel 2 : stereo\nChannel 1 -> Delay : audio\nDelay -> Mixer : audio 1\nChannel 2 -> Mixer : audio 2\nMixer -> Song output : stereo audio\n"
             }
           ],
-          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1182.7730000000001 156.5\" width=\"1182.7730000000001\" height=\"156.5\" style=\"--bg:THEME_BG;--fg:THEME_FG;--line:THEME_LINE;--accent:THEME_ACCENT;--muted:THEME_MUTED;--surface:THEME_SURFACE;--border:THEME_BORDER\">\n<style>\n  text { font-family: 'Inter', system-ui, sans-serif; }\n  svg {\n    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */\n    --_text:          var(--fg);\n    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));\n    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));\n    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));\n    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));\n    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));\n    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));\n    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));\n    --_group-fill:    var(--bg);\n    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));\n    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));\n    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));\n  }\n</style>\n<defs>\n  <marker id=\"arrowhead\" markerWidth=\"8\" markerHeight=\"5\" refX=\"7\" refY=\"2.5\" orient=\"auto\">\n    <polygon points=\"0 0, 8 2.5, 0 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n  <marker id=\"arrowhead-start\" markerWidth=\"8\" markerHeight=\"5\" refX=\"1\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polygon points=\"8 0, 0 2.5, 8 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n</defs>\n<polyline class=\"edge\" data-from=\"n0\" data-to=\"n1\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"events\" points=\"99.728,34.45 198.182,34.45 198.182,59.75 210.182,59.75\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n2\" data-to=\"n1\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"time\" points=\"123.43999999999998,97.35000000000001 198.182,97.35000000000001 198.182,72.05000000000001 210.182,72.05000000000001\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n1\" data-to=\"n3\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"track A events\" points=\"318.822,59.75 338.822,59.75 338.822,38.175000000000004 460.188,38.175000000000004\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n1\" data-to=\"n4\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"track B events\" points=\"318.822,72.05000000000001 514.6440000000001,72.05000000000001 514.6440000000001,93.625 648.9775000000001,93.625\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n3\" data-to=\"n5\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"audio\" points=\"562.159,38.175000000000004 648.9775000000001,38.175000000000004\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n5\" data-to=\"n6\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"audio A\" points=\"725.0135000000001,38.175000000000004 834.6770000000001,38.175000000000004 834.6770000000001,59.75 846.6770000000001,59.75\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n4\" data-to=\"n6\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"audio B\" points=\"750.9485000000001,93.625 834.6770000000001,93.625 834.6770000000001,72.05000000000001 846.6770000000001,72.05000000000001\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n6\" data-to=\"n7\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"stereo audio\" points=\"923.4540000000002,65.9 1055.91,65.9\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<g class=\"edge-label\" data-from=\"n0\" data-to=\"n1\" data-label=\"events\">\n  <rect x=\"132.456\" y=\"18.450000000000003\" width=\"49.726000000000006\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"157.319\" y=\"33.6\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">events</text>\n</g>\n<g class=\"edge-label\" data-from=\"n2\" data-to=\"n1\" data-label=\"time\">\n  <rect x=\"146.712\" y=\"81.35000000000001\" width=\"35.47\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"164.447\" y=\"96.50000000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">time</text>\n</g>\n<g class=\"edge-label\" data-from=\"n1\" data-to=\"n3\" data-label=\"track A events\">\n  <rect x=\"346.822\" y=\"22.175000000000004\" width=\"85.36600000000001\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"389.505\" y=\"37.325\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">track A events</text>\n</g>\n<g class=\"edge-label\" data-from=\"n1\" data-to=\"n4\" data-label=\"track B events\">\n  <rect x=\"522.6440000000001\" y=\"77.625\" width=\"85.36600000000001\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"565.3270000000001\" y=\"92.775\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">track B events</text>\n</g>\n<g class=\"edge-label\" data-from=\"n3\" data-to=\"n5\" data-label=\"audio\">\n  <rect x=\"590.159\" y=\"22.175000000000004\" width=\"43.786\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"612.052\" y=\"37.325\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">audio</text>\n</g>\n<g class=\"edge-label\" data-from=\"n5\" data-to=\"n6\" data-label=\"audio A\">\n  <rect x=\"765.9810000000001\" y=\"22.175000000000004\" width=\"52.696000000000005\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"792.3290000000001\" y=\"37.325\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">audio A</text>\n</g>\n<g class=\"edge-label\" data-from=\"n4\" data-to=\"n6\" data-label=\"audio B\">\n  <rect x=\"765.9810000000001\" y=\"77.625\" width=\"52.696000000000005\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"792.3290000000001\" y=\"92.775\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">audio B</text>\n</g>\n<g class=\"edge-label\" data-from=\"n6\" data-to=\"n7\" data-label=\"stereo audio\">\n  <rect x=\"951.4540000000002\" y=\"49.90000000000001\" width=\"76.456\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"989.6820000000001\" y=\"65.05000000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">stereo audio</text>\n</g>\n<g class=\"node\" data-id=\"n0\" data-label=\"Score\" data-shape=\"rectangle\">\n  <rect x=\"20.727999999999994\" y=\"16\" width=\"79\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"60.227999999999994\" y=\"34.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Score</text>\n</g>\n<g class=\"node\" data-id=\"n1\" data-label=\"Sequencer\" data-shape=\"rectangle\">\n  <rect x=\"210.182\" y=\"47.45\" width=\"108.64\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"264.502\" y=\"65.9\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Sequencer</text>\n</g>\n<g class=\"node\" data-id=\"n2\" data-label=\"Transport\" data-shape=\"rectangle\">\n  <rect x=\"20.727999999999994\" y=\"78.9\" width=\"102.71199999999999\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"72.08399999999999\" y=\"97.35000000000001\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Transport</text>\n</g>\n<g class=\"node\" data-id=\"n3\" data-label=\"Sampler A\" data-shape=\"rectangle\">\n  <rect x=\"460.188\" y=\"19.725\" width=\"101.971\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"511.1735\" y=\"38.175000000000004\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Sampler A</text>\n</g>\n<g class=\"node\" data-id=\"n4\" data-label=\"Sampler B\" data-shape=\"rectangle\">\n  <rect x=\"648.9775000000001\" y=\"75.17500000000001\" width=\"101.971\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"699.9630000000001\" y=\"93.62500000000001\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Sampler B</text>\n</g>\n<g class=\"node\" data-id=\"n5\" data-label=\"Delay\" data-shape=\"rectangle\">\n  <rect x=\"648.9775000000001\" y=\"19.725\" width=\"76.036\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"686.9955000000001\" y=\"38.175000000000004\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Delay</text>\n</g>\n<g class=\"node\" data-id=\"n6\" data-label=\"Mixer\" data-shape=\"rectangle\">\n  <rect x=\"846.6770000000001\" y=\"47.45\" width=\"76.777\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"885.0655000000002\" y=\"65.9\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Mixer</text>\n</g>\n<g class=\"node\" data-id=\"n7\" data-label=\"Song output\" data-shape=\"rectangle\">\n  <rect x=\"1055.91\" y=\"47.45\" width=\"110.863\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"1111.3415\" y=\"65.9\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Song output</text>\n</g>\n</svg>"
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1379.184 298.95000000000005\" width=\"1379.184\" height=\"298.95000000000005\" style=\"--bg:THEME_BG;--fg:THEME_FG;--line:THEME_LINE;--accent:THEME_ACCENT;--muted:THEME_MUTED;--surface:THEME_SURFACE;--border:THEME_BORDER\">\n<style>\n  text { font-family: 'Inter', system-ui, sans-serif; }\n  svg {\n    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */\n    --_text:          var(--fg);\n    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));\n    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));\n    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));\n    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));\n    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));\n    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));\n    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));\n    --_group-fill:    var(--bg);\n    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));\n    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));\n    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));\n  }\n</style>\n<defs>\n  <marker id=\"arrowhead\" markerWidth=\"8\" markerHeight=\"5\" refX=\"7\" refY=\"2.5\" orient=\"auto\">\n    <polygon points=\"0 0, 8 2.5, 0 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n  <marker id=\"arrowhead-start\" markerWidth=\"8\" markerHeight=\"5\" refX=\"1\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polygon points=\"8 0, 0 2.5, 8 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n</defs>\n<polyline class=\"edge\" data-from=\"n0\" data-to=\"n1\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"events\" points=\"104.45599999999999,114 198.182,114.00000000000001 198.182,145.1875 210.182,145.1875\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n2\" data-to=\"n1\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"time\" points=\"128.21099999999996,176.90000000000003 198.182,176.90000000000003 198.182,157.4875 210.182,157.4875\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n1\" data-to=\"n3\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"channel state\" points=\"318.822,151.3375 442.842,151.33749999999998 442.842,145.45 460.0350000000001,145.45\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n4\" data-to=\"n5\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"mapping\" points=\"139.32599999999996,51.099999999999994 252.18000000000006,51.099999999999994\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n6\" data-to=\"n7\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"mapping\" points=\"139.32599999999996,239.8 252.18000000000006,239.8\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n5\" data-to=\"n3\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"slot A\" points=\"354.15100000000007,57.24999999999999 383.65,57.24999999999999 383.65,67.75 442.842,67.75 442.842,136.22500000000002 460.0350000000001,136.22500000000002\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n7\" data-to=\"n3\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"slot B\" points=\"354.15100000000007,239.8 442.842,239.8 442.842,154.675 460.0350000000001,154.675\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n5\" data-to=\"n8\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"stereo tap\" points=\"354.15100000000007,44.94999999999999 364.65200000000016,44.94999999999999 364.65200000000016,34.449999999999996 460.0350000000001,34.45\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n3\" data-to=\"n9\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"stereo\" points=\"567.9340000000001,139.3 582.741,139.3 582.741,117.72500000000001 667.279,117.725\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n3\" data-to=\"n10\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"stereo\" points=\"567.9340000000001,151.60000000000002 750.553,151.60000000000002 750.553,173.175 849.0995,173.175\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n9\" data-to=\"n11\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"audio\" points=\"763.322,117.725 849.0995,117.725\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n11\" data-to=\"n12\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"audio 1\" points=\"925.1355000000001,117.725 1031.088,117.72500000000001 1031.088,139.3 1043.088,139.3\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n10\" data-to=\"n12\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"audio 2\" points=\"949.5885000000001,173.175 1031.088,173.175 1031.088,151.60000000000002 1043.088,151.60000000000002\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n12\" data-to=\"n13\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"stereo audio\" points=\"1119.865,145.45 1252.321,145.45\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<g class=\"edge-label\" data-from=\"n0\" data-to=\"n1\" data-label=\"events\">\n  <rect x=\"132.456\" y=\"98.00000000000001\" width=\"49.726000000000006\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"157.319\" y=\"113.15000000000002\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">events</text>\n</g>\n<g class=\"edge-label\" data-from=\"n2\" data-to=\"n1\" data-label=\"time\">\n  <rect x=\"146.712\" y=\"160.90000000000003\" width=\"35.47\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"164.447\" y=\"176.05000000000004\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">time</text>\n</g>\n<g class=\"edge-label\" data-from=\"n1\" data-to=\"n3\" data-label=\"channel state\">\n  <rect x=\"346.822\" y=\"135.33749999999998\" width=\"80.02000000000001\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"386.832\" y=\"150.48749999999998\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">channel state</text>\n</g>\n<g class=\"edge-label\" data-from=\"n4\" data-to=\"n5\" data-label=\"mapping\">\n  <rect x=\"157.8270000000001\" y=\"35.099999999999994\" width=\"56.854000000000006\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"186.2540000000001\" y=\"50.24999999999999\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">mapping</text>\n</g>\n<g class=\"edge-label\" data-from=\"n6\" data-to=\"n7\" data-label=\"mapping\">\n  <rect x=\"176.82499999999993\" y=\"223.8\" width=\"56.854000000000006\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"205.25199999999992\" y=\"238.95000000000002\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">mapping</text>\n</g>\n<g class=\"edge-label\" data-from=\"n5\" data-to=\"n3\" data-label=\"slot A\">\n  <rect x=\"391.65\" y=\"51.75000000000001\" width=\"43.192\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"413.246\" y=\"66.9\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">slot A</text>\n</g>\n<g class=\"edge-label\" data-from=\"n7\" data-to=\"n3\" data-label=\"slot B\">\n  <rect x=\"391.65\" y=\"223.8\" width=\"43.192\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"413.246\" y=\"238.95000000000002\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">slot B</text>\n</g>\n<g class=\"edge-label\" data-from=\"n5\" data-to=\"n8\" data-label=\"stereo tap\">\n  <rect x=\"372.65200000000016\" y=\"18.449999999999996\" width=\"64.57600000000001\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"404.94000000000017\" y=\"33.599999999999994\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">stereo tap</text>\n</g>\n<g class=\"edge-label\" data-from=\"n3\" data-to=\"n9\" data-label=\"stereo\">\n  <rect x=\"590.741\" y=\"101.72500000000001\" width=\"48.538000000000004\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"615.01\" y=\"116.87500000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">stereo</text>\n</g>\n<g class=\"edge-label\" data-from=\"n3\" data-to=\"n10\" data-label=\"stereo\">\n  <rect x=\"758.553\" y=\"157.175\" width=\"48.538000000000004\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"782.822\" y=\"172.32500000000002\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">stereo</text>\n</g>\n<g class=\"edge-label\" data-from=\"n9\" data-to=\"n11\" data-label=\"audio\">\n  <rect x=\"791.322\" y=\"101.72500000000001\" width=\"43.786\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"813.215\" y=\"116.87500000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">audio</text>\n</g>\n<g class=\"edge-label\" data-from=\"n11\" data-to=\"n12\" data-label=\"audio 1\">\n  <rect x=\"967.1440000000001\" y=\"101.72500000000001\" width=\"47.944\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"991.1160000000001\" y=\"116.87500000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">audio 1</text>\n</g>\n<g class=\"edge-label\" data-from=\"n10\" data-to=\"n12\" data-label=\"audio 2\">\n  <rect x=\"963.58\" y=\"157.175\" width=\"51.508\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"989.3340000000001\" y=\"172.32500000000002\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">audio 2</text>\n</g>\n<g class=\"edge-label\" data-from=\"n12\" data-to=\"n13\" data-label=\"stereo audio\">\n  <rect x=\"1147.865\" y=\"129.45\" width=\"76.456\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"1186.093\" y=\"144.6\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">stereo audio</text>\n</g>\n<g class=\"node\" data-id=\"n0\" data-label=\"Score\" data-shape=\"rectangle\">\n  <rect x=\"25.45599999999999\" y=\"95.55\" width=\"79\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"64.95599999999999\" y=\"114\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Score</text>\n</g>\n<g class=\"node\" data-id=\"n1\" data-label=\"Sequencer\" data-shape=\"rectangle\">\n  <rect x=\"210.182\" y=\"132.8875\" width=\"108.64\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"264.502\" y=\"151.33749999999998\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Sequencer</text>\n</g>\n<g class=\"node\" data-id=\"n2\" data-label=\"Transport\" data-shape=\"rectangle\">\n  <rect x=\"25.498999999999967\" y=\"158.45000000000005\" width=\"102.71199999999999\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"76.85499999999996\" y=\"176.90000000000003\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Transport</text>\n</g>\n<g class=\"node\" data-id=\"n3\" data-label=\"Voice bank\" data-shape=\"rectangle\">\n  <rect x=\"460.0350000000001\" y=\"127\" width=\"107.89899999999999\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"513.9845\" y=\"145.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Voice bank</text>\n</g>\n<g class=\"node\" data-id=\"n4\" data-label=\"Instrument A\" data-shape=\"rectangle\">\n  <rect x=\"25.498999999999967\" y=\"32.64999999999999\" width=\"113.827\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"82.41249999999997\" y=\"51.099999999999994\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Instrument A</text>\n</g>\n<g class=\"node\" data-id=\"n5\" data-label=\"Sampler A\" data-shape=\"rectangle\">\n  <rect x=\"252.18000000000006\" y=\"32.64999999999999\" width=\"101.971\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"303.16550000000007\" y=\"51.099999999999994\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Sampler A</text>\n</g>\n<g class=\"node\" data-id=\"n6\" data-label=\"Instrument B\" data-shape=\"rectangle\">\n  <rect x=\"25.498999999999967\" y=\"221.35000000000002\" width=\"113.827\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"82.41249999999997\" y=\"239.8\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Instrument B</text>\n</g>\n<g class=\"node\" data-id=\"n7\" data-label=\"Sampler B\" data-shape=\"rectangle\">\n  <rect x=\"252.18000000000006\" y=\"221.35000000000002\" width=\"101.971\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"303.16550000000007\" y=\"239.8\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Sampler B</text>\n</g>\n<g class=\"node\" data-id=\"n8\" data-label=\"Scope\" data-shape=\"rectangle\">\n  <rect x=\"460.0350000000001\" y=\"16\" width=\"80.482\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"500.27600000000007\" y=\"34.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Scope</text>\n</g>\n<g class=\"node\" data-id=\"n9\" data-label=\"Channel 1\" data-shape=\"rectangle\">\n  <rect x=\"667.279\" y=\"99.27499999999999\" width=\"96.043\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"715.3005\" y=\"117.725\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Channel 1</text>\n</g>\n<g class=\"node\" data-id=\"n10\" data-label=\"Channel 2\" data-shape=\"rectangle\">\n  <rect x=\"849.0995\" y=\"154.72500000000002\" width=\"100.489\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"899.344\" y=\"173.175\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Channel 2</text>\n</g>\n<g class=\"node\" data-id=\"n11\" data-label=\"Delay\" data-shape=\"rectangle\">\n  <rect x=\"849.0995\" y=\"99.27499999999999\" width=\"76.036\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"887.1175000000001\" y=\"117.725\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Delay</text>\n</g>\n<g class=\"node\" data-id=\"n12\" data-label=\"Mixer\" data-shape=\"rectangle\">\n  <rect x=\"1043.088\" y=\"127\" width=\"76.777\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"1081.4765\" y=\"145.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Mixer</text>\n</g>\n<g class=\"node\" data-id=\"n13\" data-label=\"Song output\" data-shape=\"rectangle\">\n  <rect x=\"1252.321\" y=\"127\" width=\"110.863\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"1307.7524999999998\" y=\"145.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Song output</text>\n</g>\n</svg>"
         },
         { "kind": "text", "text": "\n\n" },
         {
@@ -3476,7 +3536,7 @@
           "name": "require",
           "args": "pattern/tracks",
           "file": "spec/pattern.fdoc",
-          "line": 57,
+          "line": 108,
           "children": [
             {
               "kind": "text",
@@ -3493,7 +3553,7 @@
           "name": "require",
           "args": "pattern/import",
           "file": "spec/pattern.fdoc",
-          "line": 77,
+          "line": 128,
           "children": [
             {
               "kind": "text",
@@ -3510,7 +3570,7 @@
       "name": "section",
       "args": "Opening and revealing a performance",
       "file": "spec/pattern.fdoc",
-      "line": 87,
+      "line": 138,
       "sectionId": "opening-and-revealing-a-performance",
       "depth": 1,
       "children": [
@@ -3520,7 +3580,7 @@
           "name": "require",
           "args": "pattern/reveal",
           "file": "spec/pattern.fdoc",
-          "line": 88,
+          "line": 139,
           "children": [
             {
               "kind": "text",
@@ -3537,7 +3597,7 @@
       "name": "section",
       "args": "XM editing and current bindings",
       "file": "spec/pattern.fdoc",
-      "line": 109,
+      "line": 160,
       "sectionId": "xm-editing-and-current-bindings",
       "depth": 1,
       "children": [
@@ -3550,7 +3610,7 @@
           "name": "code",
           "args": "",
           "file": "spec/pattern.fdoc",
-          "line": 124,
+          "line": 175,
           "children": [
             {
               "kind": "text",
@@ -3567,7 +3627,7 @@
           "name": "code",
           "args": "files",
           "file": "spec/pattern.fdoc",
-          "line": 153,
+          "line": 204,
           "children": [
             {
               "kind": "text",
@@ -4739,9 +4799,24 @@
       "command": "node tools/verify/spec/checks.ts pattern/identity"
     },
     {
+      "id": "pattern/editor",
+      "file": "libstitch/bridge/instruments_test.odin",
+      "command": "node tools/verify/spec/checks.ts pattern/editor"
+    },
+    {
+      "id": "pattern/instruments",
+      "file": "libstitch/bridge/instruments_test.odin",
+      "command": "node tools/verify/spec/checks.ts pattern/instruments"
+    },
+    {
       "id": "pattern/performance",
       "file": "libstitch/bridge/tracks_test.odin",
       "command": "node tools/verify/spec/checks.ts pattern/performance"
+    },
+    {
+      "id": "pattern/pcm",
+      "file": "libstitch/bridge/instruments_test.odin",
+      "command": "node tools/verify/spec/checks.ts pattern/pcm"
     },
     {
       "id": "pattern/tracks",

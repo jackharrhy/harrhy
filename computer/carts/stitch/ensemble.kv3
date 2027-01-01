@@ -4,7 +4,7 @@
  projects = {
   Ensemble = {
    nodes = [
-    { id = 1 app = "pattern" exposed = true x = 0 y = 30 w = 666 h = 564 }
+    { id = 1 app = "sequencer" exposed = true x = 450 y = 30 w = 230 h = 564 }
     { id = 2 app = "sn76489" x = 1060 y = 0 w = 212 h = 158 }
     { id = 3 app = "aypsg" x = 1060 y = 210 w = 212 h = 158 }
     { id = 4 app = "dmgapu" x = 1060 y = 420 w = 212 h = 158 }
@@ -14,8 +14,10 @@
     { id = 8 app = "ay_voice" x = 770 y = 210 w = 198 h = 158 }
     { id = 9 app = "gb_voice" x = 770 y = 420 w = 198 h = 158 }
     { id = 10 app = "sum" x = 1900 y = 240 w = 200 h = 174 }
+    { id = 11 app = "pattern" x = -300 y = 30 w = 666 h = 564 }
    ]
    links = [
+    { from = 10 output = "score" to = 0 input = "score" }
     { from = 0 output = "A" to = 6 input = "in" }
     { from = 6 to = 1 input = "reg" }
     { from = 0 output = "B" to = 7 input = "in" }

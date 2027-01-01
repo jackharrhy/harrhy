@@ -91,7 +91,7 @@ async function state(page: Page) {
   return page.evaluate(() => {
     const w = window as unknown as Wall;
     const { slots, wires } = w.__fbStitchDebug;
-    const tracks = slots.filter((s) => s.appId === "pattern");
+    const tracks = slots.filter((s) => s.appId === "sequencer");
     const assets = w.scorePatch?.assets.filter((a) => a?.[72] === 69) ?? [];
     const a = assets[0],
       b = assets[1];
@@ -104,9 +104,9 @@ async function state(page: Page) {
       cables: wires
         .map((e) => [e.srcPort, e.srcPin, e.dstPort, e.dstPin].join("/"))
         .toSorted(),
-      sampled: tracks.map((s) =>
-        wires.some((e) => e.srcPort === s.port && e.srcPin === 51),
-      ),
+      sampled: slots
+        .filter((s) => s.appId === "track_mixer")
+        .map((s) => wires.some((e) => e.srcPort === s.port && e.srcPin === 3)),
     };
   });
 }
@@ -117,8 +117,8 @@ async function settle(p: Page, count: number) {
       const w = window as unknown as Wall;
       return (
         w.workstation.error ||
-        (w.__fbStitchDebug.slots.filter((s) => s.appId === "pattern").length ===
-          n &&
+        (w.__fbStitchDebug.slots.filter((s) => s.appId === "sequencer")
+          .length === n &&
           w.__fbStitchDebug.slots.filter((s) => s.appId === "oscilloscope")
             .length === n &&
           w.level?.() > 0.0001)
@@ -134,7 +134,7 @@ async function silent(p: Page) {
     () => {
       const w = window as unknown as Wall;
       const samplers = w.__fbStitchDebug.slots.filter(
-        (s) => s.appId === "pattern",
+        (s) => s.appId === "sequencer",
       );
       return (
         w.level?.() === 0 &&
@@ -274,12 +274,68 @@ export async function twoSongs(
           .map((s) => [s.port, s.appId] as const),
       );
     const firstNodes = await root(page);
+    const channels = readFileSync(file).readUInt16LE(68);
+    const master = firstNodes.find((s) => s[1] === "track_mixer")![0];
+    const checkInputs = async () => {
+      const sockets = await page.evaluate((port) => {
+        const { hits } = (window as unknown as Wall).workstation;
+        return new Set(
+          hits
+            .filter((h) => h.k === 31 && h.a === port && h.b % 16 === 4)
+            .map((h) => h.b),
+        ).size;
+      }, master);
+      assert.equal(
+        sockets,
+        channels,
+        "The mixer exposes exactly the imported channels",
+      );
+    };
+    if (process.argv.includes("--inspect-bank")) {
+      const count = readFileSync(file).readUInt16LE(72);
+      assert(count > 1, "Use an XM with multiple instruments");
+      const maps = firstNodes.filter((s) => s[1] === "instrument");
+      const slots = firstNodes.filter((s) => s[1] === "sampler");
+      assert.equal(maps.length, count);
+      assert.equal(slots.length, count);
+      const { cables } = await state(page);
+      for (const [i, [mapPort]] of maps.entries()) {
+        assert(cables.includes([mapPort, 11, slots[i]![0], 12].join("/")));
+      }
+      await click(
+        page,
+        35,
+        firstNodes.find((s) => s[1] === "oscilloscope")![0],
+      );
+      await page.waitForTimeout(1200);
+      await capture(page, "bank");
+      await checkInputs();
+      const outlet = firstNodes.find((s) => s[1] === "oscilloscope")![0];
+      const tap = slots[0]![0];
+      const input = await hit(page, 31, outlet, 4);
+      await wire(page, await hit(page, 30, tap, 19), input);
+      await page.waitForTimeout(800);
+      const tapped = await state(page);
+      assert.equal(tapped.fault, "");
+      assert(tapped.cables.includes([tap, 19, outlet, 4].join("/")));
+      assert(!tapped.cables.includes([master, 3, outlet, 4].join("/")));
+      await capture(page, "tap");
+      await wire(page, await hit(page, 30, master, 3), input);
+      await page.waitForTimeout(500);
+      assert.deepEqual((await state(page)).cables, cables);
+      console.log("Verified instrument and sampler pairs", count);
+      return;
+    }
     assert.deepEqual(firstNodes.map((s) => s[1]).toSorted(), [
+      ...Array<string>(channels).fill("channel"),
+      "instrument",
       "oscilloscope",
       "pattern",
+      "sampler",
+      "sequencer",
+      "track_mixer",
     ]);
     const A = firstNodes.find((s) => s[1] === "oscilloscope")![0];
-    const seq = firstNodes.find((s) => s[1] === "pattern")![0];
     assert.equal((await state(page)).level, 0);
     await click(page, 2);
     await capture(page, "devices");
@@ -332,7 +388,35 @@ export async function twoSongs(
     });
     await click(page, 35, A);
     await capture(page, "inside");
-    const src = await hit(page, 30, seq, 51),
+    await checkInputs();
+    // Cut the actual bank mapping. The stereo lead stays put. A keeps
+    // advancing while its sampler is silent and B remains independently wired.
+    const instrument = firstNodes.find((s) => s[1] === "instrument")![0];
+    const sampler = firstNodes.find((s) => s[1] === "sampler")![0];
+    const mapping = await hit(page, 30, instrument, 11);
+    const slot = await hit(page, 31, sampler, 12);
+    const mappingId = [instrument, 11, sampler, 12].join("/");
+    assert(both.cables.includes(mappingId));
+    await page.mouse.move((mapping.x + slot.x) / 2, (mapping.y + slot.y) / 2);
+    await page.waitForTimeout(350);
+    await click(page, 32);
+    await page.waitForFunction(
+      () => (window as unknown as Wall).level() === 0,
+      null,
+      { timeout: 5000 },
+    );
+    const unplugged = await state(page);
+    assert.deepEqual(
+      unplugged.cables,
+      both.cables.filter((id) => id !== mappingId),
+    );
+    assert(unplugged.identical);
+    await capture(page, "unmapped");
+    await wire(page, mapping, slot);
+    await settle(page, 2);
+    assert.deepEqual((await state(page)).cables, both.cables);
+    await capture(page, "mapped");
+    const src = await hit(page, 30, master, 3),
       dst = await hit(page, 31, A, 4);
     await page.mouse.move(src.x * 0.7 + dst.x * 0.3, src.y);
     await page.waitForTimeout(325);
@@ -360,7 +444,7 @@ export async function twoSongs(
     // physical device at the root without disturbing this child's camera.
     const gap = { ...src, x: (src.x + dst.x) / 2 };
     await wire(page, gap, { ...gap, y: gap.y + 80 });
-    const panned = await hit(page, 30, seq, 51);
+    const panned = await hit(page, 30, master, 3);
     assert(panned.y > src.y + 40);
     assert(
       Math.abs((await hit(page, 31, A, 4)).y - dst.y - (panned.y - src.y)) < 2,
@@ -397,7 +481,7 @@ export async function twoSongs(
     );
     await capture(late, "moved");
     await page.bringToFront();
-    assert.deepEqual(await hit(page, 30, seq, 51), panned);
+    assert.deepEqual(await hit(page, 30, master, 3), panned);
     await wire(page, panned, await hit(page, 31, A, 4));
     await page.waitForTimeout(850);
     await capture(page, "restored");
@@ -430,6 +514,8 @@ export async function twoSongs(
       (await hit(page, 35, A)).id,
     );
     assert.notEqual(child, undefined);
+    const sequencer = Number(first.graph.match(/sequencer #(\d+)/)?.[1]);
+    assert(sequencer && sequencer !== first.node);
     const project = Number(first.graph.match(/Song #(\d+)/)?.[1]);
     assert.equal(project, (await hit(page, 35, A)).id);
     await grant("renew.3." + identity);
@@ -443,18 +529,30 @@ export async function twoSongs(
     await click(late, 10);
     const members = await root(late);
     const fx = members.find((m) => m[1] === "delay")![0];
-    const playerNode = (await hit(late, 30, undefined, 51)).a;
+    const playerNode = (await hit(late, 30, undefined, 67)).a;
+    const channelPort = await late.evaluate(
+      (port) =>
+        (window as unknown as Wall).__fbStitchDebug.wires.find(
+          (w) => w.srcPort === port && w.srcPin === 67,
+        )?.dstPort,
+      playerNode,
+    );
+    assert(channelPort !== undefined);
     await capture(late, "effect");
     await wire(
       late,
       await hit(late, 30, playerNode, 67),
       await hit(late, 31, fx, 4),
     );
-    await wire(late, await hit(late, 30, fx, 3), await hit(late, 31, child, 4));
+    await wire(
+      late,
+      await hit(late, 30, fx, 3),
+      await hit(late, 31, channelPort, 4),
+    );
     await late.waitForTimeout(800);
     await capture(late, "insert");
     assert.match(events().at(-1)!.graph, /T01 → delay/);
-    assert.match(events().at(-1)!.graph, /delay #\d+.*→ oscilloscope/);
+    assert.match(events().at(-1)!.graph, /delay #\d+.*→ channel/);
     await page.bringToFront();
     await click(page, 10);
     await capture(page, "reveal");
@@ -474,7 +572,7 @@ export async function twoSongs(
     await capture(page, "adjust");
     await capture(late, "adjust-peer");
     assert.match(events().at(-1)!.graph, /delay #\d+ +(?:Control 1|On)/);
-    assert.deepEqual((await state(page)).sampled, [false, true]);
+    assert.deepEqual((await state(page)).sampled, [true, true]);
     await settle(page, 2);
     await click(page, 35, A);
     await click(page, 10);
@@ -497,7 +595,9 @@ export async function twoSongs(
     assert.equal(editor.exitCode, 0, "Revoked editor continued reading");
     const after = await state(page);
     assert(after.level > 0 && after.identical);
-    // This authorized editor still sees the original Samples connection.
+    const strip = Number(first.graph.match(/T01 → channel #(\d+)/)?.[1]);
+    assert(strip);
+    // This authorized editor still sees the original T01 connection.
     // Its competing T02 replacement must leave the new Delay route intact.
     const stale = await channel(template, local, "/room");
     try {
@@ -510,14 +610,14 @@ export async function twoSongs(
       [
         first.board,
         11,
-        project,
-        first.node,
-        51,
+        strip,
+        sequencer,
+        67,
         4,
         first.board,
         10,
-        project,
-        first.node,
+        strip,
+        sequencer,
         83,
         4,
       ].forEach((value, i) => proposal.writeUInt32LE(value, i * 4));
@@ -644,12 +744,13 @@ export async function twoSongs(
       "aypsg",
       "oscilloscope",
       "pattern",
+      "sequencer",
     ]);
     const scope = chipNodes.find((s) => s[1] === "oscilloscope")![0];
     await click(page, 35, scope);
     await capture(page, "chip");
     const routes = (await state(page)).cables;
-    assert.equal(routes.length, 3);
+    assert.equal(routes.length, 4);
     await click(page, 35, scope);
     score[9] = 0x31;
     writeFileSync(chipFile, score);

@@ -101,6 +101,8 @@ init :: proc(g:^Graph, scene:string, catalog:[]Module)->bool {
     for edge in plan.edges[:plan.e] {
         a,b:=ports[edge.from],ports[edge.to]
         if a==0 && b==0 {continue}
+        // The embedding supplies the document bytes directly, without a UI processor.
+        if a==0 && b!=0 && plan.nodes[edge.from].app=="pattern" && plan.nodes[edge.to].app=="sequencer" && edge.socket==1 {continue}
         if a==0 || b==0 {return false}
         src,_:=pins.port(pins.outputs(plan.nodes[edge.from].layout),edge.output)
         dst,_:=pins.port(plan.nodes[edge.to].layout,u32(edge.socket))

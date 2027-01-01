@@ -6,7 +6,6 @@ import "computer:draw"
 import "computer:panel"
 import cp "computer:checkpoint"
 import v "computer:vector"
-import s "computer:signal"
 import score "computer:pattern"
 
 import comp "shared:composition"
@@ -47,9 +46,8 @@ fe_cart_parameter :: proc "c"(schema,index:u32)->u32 {
     context=fe.guest_context()
     if schema!=audio.PATCH_SCHEMA {return 0}
     switch index {
-    case 0:return audio.CHECKPOINT_ASSET|256
+    case 0:return audio.CHECKPOINT_ASSET|audio.DOCUMENT_ONLY|256
     case 2:return revision
-    case 3:return s.CLOCK_REQUEST
     case 4:return edited
     }
     return 0

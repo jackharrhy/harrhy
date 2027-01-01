@@ -11,7 +11,7 @@ function open(name, knobs = 0) {
   const { exports: a } = new WebAssembly.Instance(m);
   const base = a.setup();
   const info = new Uint32Array(a.memory.buffer, base, 5).slice();
-  if (name === "pattern" || name === "baseline") {
+  if (name === "sequencer" || name === "baseline") {
     const ptr = a.reserve_asset(72 + bytes.length);
     const asset = new Uint8Array(a.memory.buffer, ptr, bytes.length + 72);
     asset.set(Buffer.from("FGS1"));
@@ -41,7 +41,7 @@ function open(name, knobs = 0) {
   };
 }
 function rack(split) {
-  const src = open(split ? "pattern" : "baseline");
+  const src = open(split ? "sequencer" : "baseline");
   const voices = split ? drivers.map((name) => open(name, 50 + 50 * 256)) : [];
   const apus = chips.map((name) => open(name, 80 + 50 * 256));
   const data = [];

@@ -79,23 +79,31 @@ import_pattern :: proc(data:[]byte) {
         return
     }
     path:="/canvas/sampled" if sampled || xm else "/canvas/ensemble"
-    if !select_preset(path) || !can_open(rack) {show_pick("","Required song components are unavailable");return}
+    if !select_preset(path) || !expand_bank(raw) || !can_open(rack) {show_pick("","Required song components are unavailable");return}
     rack_loaded=false
     open_rack()
     start_rack()
     if !rack_loaded {show_pick("","Could not open the song project");return}
     for &g in rack.groups {g.folded=false}
     fit_canvas_camera()
-    if p:=bound_port(&rack,0);p!=NO_WINDOW {focus_window(p)}
+    if p:=editor_port();p!=NO_WINDOW {focus_window(p)}
     pending_score=n+72
 }
 
 pending_score:int
 deliver_score :: proc(r:draw.Ring)->fe.Error {
     if pending_score==0 {return .None}
-    port:=bound_port(&rack,0)
+    port:=editor_port()
     if port==NO_WINDOW && shared.board==0 {pending_score=0;show_pick("","Pattern closed");return .None}
     if port!=NO_WINDOW && wins[port].state!=STITCH_PORT_LIVE {return .None}
+    for node,i in rack.nodes[:rack.n] {
+        if node.app!="instrument" && node.app!="sampler" && node.app!="channel" && node.app!="track_mixer" {continue}
+        child:=bound_port(&rack,i)
+        if child==NO_WINDOW || wins[child].state!=STITCH_PORT_LIVE {return .None}
+    }
+    for i in 0..<samples.members(pending_patch) {
+        send_panel(&wins[rack.ports[rack.n-samples.members(pending_patch)+i]],1<<24 | samples.member(pending_patch,i).controls)
+    }
     send_asset(r,&wins[port],incoming_score[:16+pending_score]) or_return
     pending_score=0
     return .None
@@ -135,8 +143,36 @@ instantiate_score :: proc(asset:[]byte)->(ok:bool) {
     tracks:=0
     if comp.is_xm(raw) && len(raw)>68 {tracks=int(raw[68])}
     else if string(raw[:4])=="FBS1" && len(raw)>12 {tracks=int(raw[12])}
-    if !member(scope,player,"pattern",at-{1120,140},{666,max(564,24*f32(tracks+2))}) {return false}
-    src,pin:=player,pins.send(3)
+    editor:=player
+    stream:=pins.node_id(scope,11)
+    patch:=score_patch(raw)
+    if patch.slots<0 {return false}
+    expanded:=patch.tracks>0
+    left:=f32(2090 if expanded else 1270)
+    engine:=f32(1310 if expanded else 446)
+    height:=max(f32(320),162*f32(patch.tracks)-30) if expanded else max(f32(240),24*f32(tracks+2))
+    if !member(scope,editor,"pattern",at-{left,0},{654,448}) ||
+       !member(scope,stream,"sequencer",at-{engine,0},{260,height}) ||
+       !link_member(editor,pins.REGISTERS,stream,1) {return false}
+    src,pin:=stream,pins.send(3)
+    if tracks>0 {
+        for i in 0..<samples.members(patch) {
+            item:=samples.member(patch,i)
+            id:=pins.node_id(scope,u32(12+i))
+            pos:=at+[2]f32{item.box.x,item.box.y}
+            if !expanded {pos.x+=820}
+            if !member(scope,id,item.app,pos,{item.box.z,item.box.w}) ||
+               !append_change({u32le(shared.board),canvas.PANEL,u32le(id),u32le(pins.identity(item.app)),1,u32le(item.controls)}) {return false}
+        }
+        for i in 0..<samples.connections(patch) {
+            e:=samples.connection(patch,i)
+            a:=stream if e.src==samples.ENGINE else pins.node_id(scope,u32(12+e.src))
+            send:=pins.send(u32(e.pin),pins.REGISTERS if e.registers else pins.AUDIO)
+            if e.dst==samples.OUTLET {src,pin=a,send;continue}
+            dst:=stream if e.dst==samples.ENGINE else pins.node_id(scope,u32(12+e.dst))
+            if !link_member(a,send,dst,u32(e.input)) {return false}
+        }
+    }
     if string(raw[:4])=="PAT1" {
         q:score.Score
         if !score.decode(&q,raw) {return false}
@@ -151,7 +187,7 @@ instantiate_score :: proc(asset:[]byte)->(ok:bool) {
             chip:=pins.node_id(scope,u32(5+i))
             pos:=at+[2]f32{-1110,520+220*f32(i)}
             if !member(scope,voice,driver,pos,{198,158}) || !member(scope,chip,devices[i],pos+{300,0},{212,158}) ||
-               !link_member(player,pins.send(u32(i),pins.EVENTS),voice) || !link_member(voice,pins.REGISTERS,chip) {return false}
+               !link_member(stream,pins.send(u32(i),pins.EVENTS),voice) || !link_member(voice,pins.REGISTERS,chip) {return false}
             if src==0 {src=chip;continue}
             mix:=pins.node_id(scope,u32(8+i))
             if !member(scope,mix,"sum",pos+{580,0},{212,180}) || !link_member(src,pin,mix) || !link_member(chip,pin,mix,1) {return false}
@@ -160,4 +196,59 @@ instantiate_score :: proc(asset:[]byte)->(ok:bool) {
     }
     return src!=0 && member(scope,scope,"oscilloscope",at,{312,240}) && link_member(src,pin,scope) &&
            publish_asset(player,pins.identity("pattern"),asset)
+}
+
+editor_port :: proc()->u32 {
+    for node,i in rack.nodes[:rack.n] {if node.app=="pattern" {return bound_port(&rack,i)}}
+    return NO_WINDOW
+}
+
+pending_patch:samples.Patch
+score_patch :: proc(raw:[]byte)->samples.Patch {
+    if comp.is_xm(raw) && len(raw)>72 {return {int(raw[72]),int(raw[68])}}
+    if len(raw)>=4 && string(raw[:4])=="FBS1" {
+        doc,issue:=samples.open_document(raw,sample_scratch[:])
+        if issue!="" {return {-1,0}}
+        im:=doc.im
+        return {im.t[.Instruments].count,im.tracks if im.xm && im.t[.DSP].count==0 else 0}
+    }
+    return {}
+}
+
+expand_bank :: proc(raw:[]byte)->bool {
+    patch:=score_patch(raw)
+    pending_patch=patch
+    if patch.slots<0 {return false}
+    if samples.members(patch)==0 {return true}
+    seq,outlet,main:=-1,-1,-1
+    for node,i in rack.nodes[:rack.n] {if node.app=="sequencer" {seq=i}}
+    for edge,i in rack.edges[:rack.e] {
+        if edge.from==seq && edge.output==samples.MIX_SEND {outlet,main=edge.to,i;break}
+    }
+    if seq<0 || main<0 {return false}
+    nodes:=take(Node,rack.n+samples.members(patch))
+    edges:=take(Edge,rack.e-1+samples.connections(patch))
+    ports:=take(u32,len(nodes))
+    if nodes==nil || edges==nil || ports==nil {return false}
+    copy(nodes,rack.nodes[:rack.n])
+    copy(edges,rack.edges[:rack.e])
+    edges[main]=edges[rack.e-1]
+    nodes[seq].box={-1310,0,260,max(320,162*f32(patch.tracks)-30)}
+    nodes[outlet].box={0,0,312,240}
+    for &node in nodes[:rack.n] {
+        if node.app=="pattern" {node.box={-2090,0,654,448}}
+    }
+    for i in 0..<samples.members(patch) {
+        item:=samples.member(patch,i)
+        nodes[rack.n+i]={id=u32(rack.n+i+1),app=item.app,layout=schema(item.app),box={item.box.x,item.box.y,item.box.z,item.box.w}}
+    }
+    for i in 0..<samples.connections(patch) {
+        e:=samples.connection(patch,i)
+        a:=seq if e.src==samples.ENGINE else rack.n+e.src
+        b:=seq if e.dst==samples.ENGINE else outlet if e.dst==samples.OUTLET else rack.n+e.dst
+        edges[rack.e-1+i]={from=a,to=b,output=u32(e.pin),socket=e.input}
+    }
+    rack.ports,rack.nodes,rack.edges=ports,nodes,edges
+    rack.n,rack.e=len(nodes),len(edges)
+    return true
 }

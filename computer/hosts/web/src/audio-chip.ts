@@ -42,6 +42,9 @@ export class AudioChip {
       memory: WebAssembly.Memory;
       close?: () => void;
       shared?: Uint32Array;
+      prefix?: Uint32Array;
+      header?: Uint32Array;
+      traceFree: boolean;
     }
   >();
   nextHandle = 1;
@@ -146,6 +149,7 @@ export class AudioChip {
             : undefined;
           this.handles.set(id, {
             store: shared,
+            traceFree: info[3] === 0,
             port,
             epoch,
             batch,
@@ -198,13 +202,32 @@ export class AudioChip {
           return 1;
         }
         if (
-          v.shared?.buffer !== this.chip!.memory.buffer ||
-          v.shared.byteOffset !== p
+          v.traceFree &&
+          (v.header?.buffer !== this.chip!.memory.buffer ||
+            v.header.byteOffset !== p)
         )
-          v.shared = new Uint32Array(this.chip!.memory.buffer, p, words);
-        packet.set(v.shared);
+          v.header = new Uint32Array(this.chip!.memory.buffer, p, 9);
+        const header = v.header;
+        const used =
+          header &&
+          header[0]! & 0x10000000 &&
+          header[8]! >= 136 &&
+          header[8]! < words
+            ? header[8]!
+            : words;
+        if (
+          v.shared?.buffer !== this.chip!.memory.buffer ||
+          v.shared.byteOffset !== p ||
+          v.shared.length !== used ||
+          v.prefix?.buffer !== packet.buffer ||
+          v.prefix.byteOffset !== packet.byteOffset
+        ) {
+          v.shared = new Uint32Array(this.chip!.memory.buffer, p, used);
+          v.prefix = used === words ? packet : packet.subarray(0, used);
+        }
+        v.prefix.set(v.shared);
         if (v.run(n) !== 1 || v.memory.buffer !== packet.buffer) return 0;
-        v.shared.set(packet);
+        v.shared.set(v.prefix);
         return 1;
       } catch {
         return 0;

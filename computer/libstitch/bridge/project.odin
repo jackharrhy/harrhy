@@ -118,8 +118,9 @@ open_score :: proc(src:[^]u8,count:u32,full:bool)->^Project {
     definition:=sampled_scene if !full && len(d.module.data)>0 else scene
     if !st.init(d.graph,definition,modules[:]) {return nil}
     d.sequencer,d.scope= -1,-1
-    for m,i in d.graph.modules {if m.schema.app=="pattern" {d.sequencer=i};if m.schema.app=="oscilloscope" {d.scope=i}}
+    for m,i in d.graph.modules {if m.schema.app=="sequencer" {d.sequencer=i};if m.schema.app=="oscilloscope" {d.scope=i}}
     if len(d.module.data)>0 && d.sequencer>=0 {
+        if !add_slots(d.graph,u32(d.sequencer+1),d.module.im.t[.Instruments].count,d.module.im.tracks if d.module.im.xm && !full && d.module.im.t[.DSP].count==0 else 0) {return nil}
         song.attach_scopes(&d.live,&d.lanes)
         d.reference=full
         d.graph.owner,d.graph.attach=d,attach_sampled

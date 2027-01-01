@@ -2,7 +2,7 @@
 package main
 import patch "../../shared/project"
 
-schema_pattern :: patch.Schema{"pattern","clock:sync;events:A,events:B,events:C,audio:Samples,audio:T01,audio:T02,audio:T03,audio:T04,audio:T05,audio:T06,audio:T07,audio:T08,audio:T09,audio:T10,audio:T11,audio:T12,audio:T13,audio:T14,audio:T15,audio:T16,audio:T17,audio:T18,audio:T19,audio:T20,audio:T21,audio:T22,audio:T23,audio:T24,audio:T25,audio:T26,audio:T27,audio:T28,audio:T29,audio:T30,audio:T31,audio:T32"}
+schema_sequencer :: patch.Schema{"sequencer","clock:sync,registers:score,registers:voices;events:A,events:B,events:C,audio:Samples,audio:T01,audio:T02,audio:T03,audio:T04,audio:T05,audio:T06,audio:T07,audio:T08,audio:T09,audio:T10,audio:T11,audio:T12,audio:T13,audio:T14,audio:T15,audio:T16,audio:T17,audio:T18,audio:T19,audio:T20,audio:T21,audio:T22,audio:T23,audio:T24,audio:T25,audio:T26,audio:T27,audio:T28,audio:T29,audio:T30,audio:T31,audio:T32,registers:meters"}
 schema_sn76489 :: patch.Schema{"sn76489","registers:reg"}
 schema_aypsg :: patch.Schema{"aypsg","registers:reg"}
 schema_dmgapu :: patch.Schema{"dmgapu","registers:reg"}
@@ -10,7 +10,12 @@ schema_sum :: patch.Schema{"sum","audio:a,audio:b"}
 schema_sn_voice :: patch.Schema{"sn_voice","events:in;registers:reg"}
 schema_ay_voice :: patch.Schema{"ay_voice","events:in;registers:reg"}
 schema_gb_voice :: patch.Schema{"gb_voice","events:in;registers:reg"}
+schema_pattern :: patch.Schema{"pattern",";registers:score"}
 schema_oscilloscope :: patch.Schema{"oscilloscope","audio:in"}
 schema_speakers :: patch.Schema{"speakers","audio:in"}
 schema_room_camera :: patch.Schema{"room_camera","image:in"}
 schema_projector :: patch.Schema{"projector","image:in"}
+schema_instrument :: patch.Schema{"instrument",";registers:map"}
+schema_sampler :: patch.Schema{"sampler","registers:map,registers:previous;registers:voices,audio:PCM"}
+schema_channel :: patch.Schema{"channel","audio:in;audio:PCM"}
+schema_track_mixer :: patch.Schema{"track_mixer","audio:T01,audio:T02,audio:T03,audio:T04,audio:T05,audio:T06,audio:T07,audio:T08,audio:T09,audio:T10,audio:T11,audio:T12,audio:T13,audio:T14,audio:T15,audio:T16,audio:T17,audio:T18,audio:T19,audio:T20,audio:T21,audio:T22,audio:T23,audio:T24,audio:T25,audio:T26,audio:T27,audio:T28,audio:T29,audio:T30,audio:T31,audio:T32;audio:Samples"}

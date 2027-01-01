@@ -82,6 +82,11 @@ project_routes :: proc(g:^Editor_Graph,board,node:u32le,sampled:bool)->string {
     // to their own views, including a second instance of the same score.
     seen:=make(map[u32le]bool,context.temp_allocator)
     seen[node]=true
+    // Include the incoming instrument branches belonging to this song.
+    // An identical score in a different occurrence has a separate patch.
+    if scope:=g.projects[u32(node)];scope!=0 {
+        for member,project in g.projects {if project==scope {seen[u32le(member)]=true}}
+    }
     text:=strings.builder_make(context.temp_allocator)
     if project:=g.projects[u32(node)];project!=0 {
         fmt.sbprintf(&text,"Run → Reveal   Song #%d   /   ",project)
@@ -91,7 +96,7 @@ project_routes :: proc(g:^Editor_Graph,board,node:u32le,sampled:bool)->string {
         advanced:=false
         for edge in g.links {
             if !seen[edge.property] || seen[edge.node] || edge.kind!=canvas.WIRE {continue}
-            if sampled && edge.property==node && edge.x%16!=pins.AUDIO {continue}
+            if sampled && edge.property==node && edge.x%16!=pins.AUDIO && edge.x%16!=pins.REGISTERS {continue}
             if u32(edge.property) not_in g.panes || u32(edge.node) not_in g.panes {continue}
             seen[edge.node]=true
             advanced=true
@@ -101,7 +106,7 @@ project_routes :: proc(g:^Editor_Graph,board,node:u32le,sampled:bool)->string {
     connected:=false
     for edge in g.links {
         if !seen[edge.property] || !pins.signal_output(u32(edge.x)) {continue}
-        if sampled && edge.property==node && edge.x%16!=pins.AUDIO {continue}
+        if sampled && edge.property==node && edge.x%16!=pins.AUDIO && edge.x%16!=pins.REGISTERS {continue}
         src:=g.catalog[g.panes[u32(edge.property)]]
         dst:=g.catalog[g.panes[u32(edge.node)]]
         if src.name=="" || dst.name=="" {continue}

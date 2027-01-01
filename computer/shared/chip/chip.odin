@@ -44,9 +44,11 @@ Step :: struct {
     // Only a cable that crosses a mono stage needs all vectors at once.
     spill_inputs:[]bool,
     outputs:[]Output_Use,
+    returns:[dynamic]Return,
     spills:[dynamic]Spill,
     group:int,
 }
+Return :: struct {target:^Voice, pcm:bool}
 Output_Use :: struct {lane,sum:bool}
 Spill :: struct {pin:int, samples:[]s.Stereo}
 Schedule :: struct {
@@ -82,6 +84,7 @@ release_plan :: proc(p:^Schedule) {
         delete(step.inputs)
         delete(step.spill_inputs)
         delete(step.outputs)
+        delete(step.returns)
         for store in step.spills {delete(store.samples)}
         delete(step.spills)
         v:=step.state
@@ -137,7 +140,7 @@ bake :: proc(c:^Chip,nodes:[]Node,cables:[]Cable,loader:Loader={},bind:Resolver=
         if i>0 && nodes[i-1].port>=n.port {same=false; break}
         old:=lookup(c.latest,n.port)
         if old==nil || old.node.epoch!=n.epoch || old.node.source!=n.source ||
-           old.node.key!=n.key || old.node.sink!=n.sink {same=false; break}
+           old.node.key!=n.key || old.node.sink!=n.sink || (old.node.words[0]~n.words[0])&(s.RETURN_PROVIDER|s.RETURN_RECEIVER)!=0 {same=false; break}
     }
     if same {
         for n in nodes {
@@ -167,6 +170,8 @@ compile :: proc(c:^Chip,nodes:[]Node,cables:[]Cable,bind:Resolver,loader:Loader=
     parent:=make([]int,len(nodes))
     defer delete(parent)
     for &v,i in parent {v=i}
+    upstream:=make([]int,len(nodes))
+    defer delete(upstream)
     degree:=make([]int,len(nodes))
     defer delete(degree)
     edges:=make([][dynamic]Cable,len(nodes))
@@ -186,7 +191,7 @@ compile :: proc(c:^Chip,nodes:[]Node,cables:[]Cable,bind:Resolver,loader:Loader=
         by_port[n.port]=i
         k:s.Kernel
         v:^Voice
-        if old:=lookup(c.latest,n.port); old!=nil && old.node.epoch==n.epoch && old.node.key==n.key {
+        if old:=lookup(c.latest,n.port); old!=nil && old.node.epoch==n.epoch && old.node.key==n.key && (old.node.words[0]~n.words[0])&s.RETURN_RECEIVER==0 {
             v,k=old.state,old.kernel
         } else {
             v=new(Voice)
@@ -200,7 +205,9 @@ compile :: proc(c:^Chip,nodes:[]Node,cables:[]Cable,bind:Resolver,loader:Loader=
                 if k.state_bytes!=0 && v.frame.state==nil {free(v);return false}
                 v.frame.outputs=make([]s.Stereo,k.outputs)
             }
-            v.frame.trace=make([]u32,k.trace)
+            points:=k.trace
+            if n.words[0]&s.RETURN_RECEIVER!=0 && points==0 {points=s.SCOPE_POINTS}
+            v.frame.trace=make([]u32,points)
         }
         v.refs+=1
         p.poly=p.poly || v.poly
@@ -221,9 +228,38 @@ compile :: proc(c:^Chip,nodes:[]Node,cables:[]Cable,bind:Resolver,loader:Loader=
         inputs[link.input]=&outputs[int(link.output)*stride+offset]
         use:=&p.steps[a].outputs[link.output]
         if poly && offset==0 {use.sum=true} else {use.lane=true}
+        if p.external && int(link.input)+1==len(inputs) && link.output==0 &&
+           nodes[a].words[0]&s.RETURN_RECEIVER!=0 && !poly && p.steps[a].kernel.trace==0 && p.steps[a].kernel.outputs==2 {
+            upstream[b]=a+1
+        }
         parent[root(parent,b)]=root(parent,a)
         degree[b]+=1
         append(&edges[a],link)
+    }
+    if p.external {
+        // The register side is evaluated before its provider. The PCM side
+        // becomes available after it. Add those dependencies before sorting
+        // so even a consumer created before the provider sees this block.
+        claimed:=make([]bool,len(nodes))
+        defer delete(claimed)
+        for &step,i in p.steps {
+            if step.node.words[0]&s.RETURN_PROVIDER==0 || step.state.poly || step.kernel.outputs<=s.BANK_SLOTS || step.kernel.inputs==0 {continue}
+            for next:=upstream[i];next!=0;next=upstream[next-1] {
+                j:=next-1
+                if claimed[j] {return false}
+                claimed[j]=true
+                branch:=&p.steps[j]
+                pcm:=branch.outputs[1].lane
+                append(&step.returns,Return{branch.state,pcm})
+                if pcm {
+                    for edge in edges[j] {
+                        if edge.output!=1 {continue}
+                        degree[by_port[edge.dst]]+=1
+                        append(&edges[i],edge)
+                    }
+                }
+            }
+        }
     }
     queue:=make([dynamic]int,0,len(nodes))
     defer delete(queue)
@@ -412,6 +448,26 @@ run_block :: proc(step:^Step,mix:[]s.Stereo,lane:int,event:u64,sounding:^bool,on
     v:=step.state
     count:=len(mix)
     fill_packet(step,v.packet,step.inputs,-1,lane,event,count)
+    if step.node.words[0]&s.RETURN_PROVIDER!=0 && !v.poly && step.kernel.trace==0 &&
+       len(step.outputs)>s.BANK_SLOTS && len(step.inputs)>0 {
+        planes:u32
+        bank:=cast(^s.Register_Bank)&v.packet[HEADER+2*QUANTUM*(len(step.inputs)-1)]
+        if bank[0]==s.BANK_MAGIC {
+            // Only the scheduler assigns return offsets, never cart data.
+            for &word in bank[1:] {word &= 65535}
+            for r in step.returns {
+                if !r.pcm {continue}
+                slot:=s.bank_address(r.target.controls)
+                if slot<=s.BANK_SLOTS && bank[slot]>>s.RETURN_SHIFT==0 {
+                    planes+=1
+                    bank[slot]|=planes<<s.RETURN_SHIFT
+                }
+            }
+        }
+        // Header word 8 is unused by trace-free kernels. Limit sandbox
+        // copies to the active prefix. The owned allocation stays fixed.
+        v.packet[8]=u32(len(v.packet))-(s.BANK_SLOTS-planes)*2*QUANTUM
+    }
     ok:=v.loader.process(v.instance,raw_data(v.packet),u32(len(v.packet)),u32(count))==1
     return consume_packet(step,v.packet,mix,lane,sounding,onset,ok)
 }
@@ -438,7 +494,11 @@ consume_packet :: proc(step:^Step,packet:[]u32,mix:[]s.Stereo,lane:int,sounding:
     count:=len(mix)
     planes:=cast([^]s.Stereo)&packet[HEADER] if len(packet)>HEADER else nil
     stride:=QUANTUM*(2 if v.poly else 1)
-    for use,pin in step.outputs {
+    outputs:=step.outputs
+    if step.node.words[0]&s.RETURN_PROVIDER!=0 && len(outputs)>s.BANK_SLOTS && !v.poly {
+        outputs=outputs[:len(outputs)-s.BANK_SLOTS]
+    }
+    for use,pin in outputs {
         sink:=pin==0 && step.node.sink!=0
         if !use.lane && !use.sum && !sink {continue}
         base:=pin*stride
@@ -462,9 +522,31 @@ consume_packet :: proc(step:^Step,packet:[]u32,mix:[]s.Stereo,lane:int,sounding:
         at:=spill.pin*stride+QUANTUM
         copy(spill.samples[lane*QUANTUM:lane*QUANTUM+count],v.frame.outputs[at:at+count])
     }
+    if step.kernel.trace==0 && len(v.frame.trace)!=0 {s.record(&v.frame,0)}
+    if len(step.returns)>0 {
+        meters:=cast(^s.Register_Bank)&planes[(len(step.inputs)+len(step.outputs)-1-s.BANK_SLOTS)*QUANTUM]
+        for r in step.returns {
+            target:=r.target
+            slot:=s.bank_address(target.controls)
+            point:u32
+            if ok && meters[0]==s.METER_MAGIC && slot<=s.BANK_SLOTS {
+                point=meters[slot]&65535
+                offset:=int(meters[slot]>>s.RETURN_SHIFT)
+                if r.pcm && offset>0 && offset<=s.BANK_SLOTS {
+                    start:=(len(step.inputs)+len(step.outputs)-1-s.BANK_SLOTS+offset)*QUANTUM
+                    copy(target.frame.outputs[QUANTUM:QUANTUM+count],planes[start:start+count])
+                }
+            }
+            // The sender already advanced once this quantum, including if
+            // unplugged. Fill the reserved point before publishing its cursor.
+            frame:=&target.frame
+            at:=(int(frame.cursor)+len(frame.trace)-1)%len(frame.trace)
+            intrinsics.atomic_store(&frame.trace[at],point | point<<16)
+        }
+    }
     if !ok {return false}
-    if len(v.frame.trace)>0 {
+    if step.kernel.trace>0 {
         for x in packet[8:8+min(int(packet[6]),count)] {s.record(&v.frame,x)}
-    } else if v.poly {v.frame.cursor|=packet[5]} else {v.frame.cursor=packet[5]}
+    } else if v.poly {v.frame.cursor|=packet[5]} else if len(v.frame.trace)==0 {v.frame.cursor=packet[5]}
     return packet[7]!=0
 }

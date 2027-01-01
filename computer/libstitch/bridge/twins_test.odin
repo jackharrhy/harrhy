@@ -7,9 +7,10 @@ import "core:testing"
 import "core:time"
 import st ".."
 import "../../shared/chip"
+import "../../shared/song"
 import "../../sdk/odin/pins"
 import s "../../sdk/odin/signal"
-import pat "../../carts/pattern/dsp"
+import pat "../../carts/sequencer/dsp"
 
 BENCH_TWINS :: #config(PATTERN_TWIN_BENCH,false)
 Twin_Ports :: struct {pattern,scope:u32, samples:chip.Cable}
@@ -21,18 +22,28 @@ add_ensemble :: proc(t:^testing.T,g:^st.Graph)->(ports:Twin_Ports) {
     if !st.init(g,definition,modules[:]) {testing.fail_now(t,"Could not compile Ensemble")}
     for &n in g.nodes[first:] {
         switch g.modules[n.port-1].schema.app {
-        case "pattern":
+        case "sequencer":
             ports.pattern=n.port
             n.words[3]=s.CLOCK_REQUEST
             g.assets[n.port-1]=#load(#config(PATTERN_TWIN_BANK,"../../shared/song/fixture.fsng"),[]byte)
         case "oscilloscope": ports.scope=n.port
         }
     }
+    data:=g.assets[ports.pattern-1]
+    slots:=0
+    if len(data)>73 && string(data[:4])=="Exte" {slots=int(data[72])}
+    else {
+        doc,issue:=song.open_document(data,make([]byte,song.SCRATCH_BYTES,context.temp_allocator))
+        if issue!="" {testing.fail_now(t,issue)}
+        slots=doc.im.t[.Instruments].count
+    }
+    tracks:=int(data[68]) if string(data[:4])=="Exte" else 0
+    if !add_slots(g,ports.pattern,slots,tracks) {testing.fail_now(t,"Cannot build sampler branches")}
     if ports.pattern==0 || ports.scope==0 {testing.fail_now(t,"Missing Pattern or scope")}
     layout:=pins.outputs(g.modules[ports.pattern-1].schema.layout)
     pin,ok:=pins.lookup(layout,"Samples")
     for link in g.cables {
-        if ok && link.src==ports.pattern && link.output==pin {ports.samples=link;return}
+        if link.dst==ports.scope && (g.modules[link.src-1].schema.app=="track_mixer" || ok && link.src==ports.pattern && link.output==pin) {ports.samples=link;return}
     }
     testing.fail_now(t,"Missing Samples connection")
 }

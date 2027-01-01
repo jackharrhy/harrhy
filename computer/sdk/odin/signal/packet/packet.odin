@@ -65,9 +65,20 @@ run :: proc(instance:^Instance,kernel:s.Kernel,packet:[]u32,n:u32)->u32 {
     controls:s.Words
     copy(controls[:],packet[:5])
     changed:=kernel.configure(frame,controls)
-    if kernel.block!=nil && kernel.trace==0 {
+    if kernel.block!=nil {
+        before:=frame.cursor
         if n>0 {kernel.block(frame,cast([^]s.Stereo)&packet[HEADER],int(n))}
-        packet[5],packet[6],packet[7]=frame.cursor,0,u32(changed)
+        count:=u32(0)
+        if kernel.trace>0 {
+            // A vector kernel can publish a decimated monitor without
+            // paying an indirect callback for every sample.
+            for before!=frame.cursor && count<n {
+                packet[8+count]=frame.trace[before]
+                before=(before+1)%u32(kernel.trace)
+                count+=1
+            }
+        }
+        packet[5],packet[6],packet[7]=frame.cursor,count,u32(changed)
         return 1
     }
     count:=0

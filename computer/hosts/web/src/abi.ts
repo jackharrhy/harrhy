@@ -507,16 +507,228 @@ export type Status =
 
 export interface BiosExports {
   memory: WebAssembly.Memory;
+  fb_vec_paper_rgba8(a0: number): number;
+  fb_vec_pen_rgba8(a0: number, a1: number): number;
   guest_provide(a0: number, a1: number): number;
-  guest_output(): number;
-  guest_finish(a0: number): void;
-  guest_resume(a0: number): number;
-  guest_buffer(a0: number): number;
-  guest_call(a0: number, a1: number, a2: number): number;
-  guest_mount(a0: number, a1: number, a2: number): number;
+  gpu_profile(a0: number, a1: number): number;
+  gpu_limits(a0: number, a1: number): number;
   memory_limits(a0: number, a1: number): number;
   desktop_calls(): number;
+  guest_output(): number;
   desktop_limits(): number;
+  staging_ptr(): number;
+  staging_cap(): number;
+  rx_ptr(): number;
+  guest_finish(a0: number): void;
+  rx_cap(): number;
+  out_ptr(): number;
+  guest_resume(a0: number): number;
+  out_cap(): number;
+  caps_ptr(): number;
+  bom_validate_and_provision(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+    a7: number,
+  ): number;
+  guest_buffer(a0: number): number;
+  prov_ram_bytes(): number;
+  prov_tx_bytes(): number;
+  prov_features(): number;
+  guest_call(a0: number, a1: number, a2: number): number;
+  prov_authority(): number;
+  prov_dt_units(): number;
+  prov_max_syscalls(): number;
+  prov_max_syscall_io(): number;
+  prov_max_init_io(): number;
+  prov_max_file_bytes(): number;
+  program_admit(a0: number): number;
+  guest_mount(a0: number, a1: number, a2: number): number;
+  program_inputs(a0: number): number;
+  prov_coproc_bits(): number;
+  encode_host_caps(a0: number, a1: number, a2: number): number;
+  fgs1_validate(a0: number): number;
+  fgs1_prefix_ptr(a0: number): number;
+  fgs1_pack_validate_prefix(a0: number, a1: number): number;
+  fgs1_pack_validate(a0: number): number;
+  fb_meta_validate(a0: number): number;
+  fb_defs_validate(a0: number): number;
+  rx_begin(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+    a7: number,
+    a8: number,
+    a9: number,
+    a10: number,
+    a11: number,
+  ): number;
+  rx_push_key(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+  ): number;
+  rx_push_text(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+  ): number;
+  rx_push_ptr(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+    a7: number,
+    a8: number,
+    a9: number,
+    a10: number,
+  ): number;
+  rx_push_viewport(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+  ): number;
+  rx_push_intent(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+  ): number;
+  theme_preset_encode(a0: number): number;
+  theme_validate_staging(a0: number): number;
+  rx_push_midi(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+    a7: number,
+    a8: number,
+  ): number;
+  set_stage_b_parent(a0: number): number;
+  set_catalog_count(a0: number): number;
+  set_import_surface(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+  ): number;
+  clear_import_prev(a0: number): number;
+  rx_push_surface_state(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+    a7: number,
+    a8: number,
+    a9: number,
+    a10: number,
+  ): number;
+  rx_push_executor(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+  ): number;
+  rx_push_executor64(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+  ): number;
+  rx_push_app_catalog(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+    a7: number,
+    a8: number,
+    a9: number,
+    a10: number,
+  ): number;
+  rx_push_launch_req(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+  ): number;
+  rx_push_gpu(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+  ): number;
+  rx_finish(a0: number): number;
+  tx_limit_kind(): number;
+  tx_limit_need(): number;
+  tx_limit_cap(): number;
+  live_assets(): number;
+  prepared_assets(): number;
+  asset_limit(): number;
+  command_limit(): number;
+  tx_prepare(a0: number): number;
+  tx_discard(): number;
+  tx_scene_ptr(): number;
+  tx_commit(): number;
+  tx_process(a0: number): number;
+  prep_create_count(): number;
+  prep_create_handle(a0: number): number;
+  prep_create_w(a0: number): number;
+  prep_create_h(a0: number): number;
+  surf_slot_gen(a0: number): number;
+  vec_paper_rgba8(a0: number): number;
+  vec_pen_rgba8(a0: number, a1: number): number;
+  vec_to_svg(a0: number, a1: number, a2: number): number;
+  vec_to_rgba(
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+  ): number;
+  pool_clear_out_rgba(a0: number, a1: number, a2: number): number;
+  pool_rasterize_batch(a0: number, a1: number, a2: number, a3: number): number;
+  pool_rasterize_rgba(a0: number, a1: number, a2: number): number;
+  boot_limits(a0: number, a1: number): number;
   desktop_executor(a0: number): number;
   rom(): number;
   rom_cap(): number;

@@ -130,7 +130,7 @@ Run these checks after building the participant. The bridge tests cover
 `pattern/view`, `pattern/tracks` and `pattern/performance` in a single run.
 
 ```sh
-for check in stitch/boundary stitch/replacement pattern/identity pattern/tracks; do
+for check in stitch/boundary stitch/replacement pattern/identity pattern/tracks pattern/pcm; do
   node tools/verify/spec/checks.ts "$check" || exit 1
 done
 node tools/verify/spec/checks.ts workshop/device target/twins/native/player

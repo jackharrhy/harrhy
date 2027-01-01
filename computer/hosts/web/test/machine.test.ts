@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
 import { expect, test, vi } from "vitest";
 import { boot, loadLibrary } from "../src/machine.ts";
-import { FE_SYS_CJ } from "../src/abi.ts";
+import { FE_SYS_CJ, type BiosExports } from "../src/abi.ts";
 
 test("one host image backs font roles without embedding outlines in applications", async () => {
   const archive = bytes("system.fgs1");
@@ -55,6 +55,25 @@ const files = {
   validator: bytes("host_validator.wasm").buffer,
   cart: cart.buffer,
 };
+test("validator growth preserves the live resource port in the same host", () => {
+  const host = new WebAssembly.Instance(new WebAssembly.Module(files.bios))
+    .exports as unknown as BiosExports;
+  expect(host.memory_limits(1024, 65536)).toBe(1);
+  const n = 48004;
+  const port = host.guest_buffer(n);
+  expect(port).toBeGreaterThan(0);
+  new Uint8Array(host.memory.buffer, port, n).fill(0x55);
+  for (const size of [65536, 262144, 1048576]) {
+    const stage = host.fgs1_prefix_ptr(size);
+    expect(stage).toBeGreaterThan(0);
+    expect(stage + size <= port || port + n <= stage).toBe(true);
+    const data = new Uint8Array(host.memory.buffer, stage, size);
+    data.fill(0xaa);
+    expect(
+      new Uint8Array(host.memory.buffer, port, n).every((v) => v === 0x55),
+    ).toBe(true);
+  }
+});
 const manifest = {
   id: "adder",
   cart_path,

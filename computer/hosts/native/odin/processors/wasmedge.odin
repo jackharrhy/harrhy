@@ -146,6 +146,10 @@ processor_run :: proc "c"(id:uintptr,ptr:[^]u32,words,frames:u32) -> u32 {
     if v.failed || frames>chip.QUANTUM || words==0 || int(words)*4%v.bytes!=0 {return 0}
     count:=int(words)*4/v.bytes
     if count>1 && count>v.width {return 0}
+    end:=v.bytes
+    if count==1 && v.header==32 && ptr[0]&0x10000000!=0 && ptr[8]<=words {
+        end=clamp(int(ptr[8])*4,v.output,v.bytes)
+    }
     block:=slice.reinterpret([]byte,ptr[:words])
     at:=v.tile if count>1 else v.offset
     memory:=e.view(v.vm.memory)[at:][:len(block)]
@@ -163,7 +167,7 @@ processor_run :: proc "c"(id:uintptr,ptr:[^]u32,words,frames:u32) -> u32 {
     for i in 0..<count {
         pos:=i*v.bytes
         copy(block[pos+20:pos+v.header],data[pos+20:pos+v.header])
-        copy(block[pos+v.output:pos+v.bytes],data[pos+v.output:pos+v.bytes])
+        copy(block[pos+v.output:pos+end],data[pos+v.output:pos+end])
     }
     return 1
 }

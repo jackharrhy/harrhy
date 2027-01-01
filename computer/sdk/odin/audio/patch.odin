@@ -36,3 +36,8 @@ decode_patch :: proc(words:[5]u32) -> (c:Controls, ok:bool) {
 // A cart opting in supplies its own FGS1 snapshot as the processor asset.
 // Word 2 is its document revision. Knobs remain ordinary control changes.
 CHECKPOINT_ASSET :: u32(1)<<31
+
+// A document producer publishes a checkpoint without scheduling a processor.
+// The consumer names its borrowed input in the low byte, plus one.
+DOCUMENT_ONLY :: u32(1)<<30
+BORROW_DOCUMENT :: u32(1)<<29

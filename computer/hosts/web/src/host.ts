@@ -76,6 +76,10 @@ interface Slot {
   projectValues?: number[];
   restoringControls?: boolean;
   processor?: WebAssembly.Module;
+  scoreSource?: Slot;
+  documentKey?: number;
+  lastDocument?: Uint8Array;
+  cursorView?: Slot;
   processorData?: Uint8Array;
   camera?: CameraInput;
   monitor?: Uint8Array<ArrayBuffer>;
@@ -2110,11 +2114,33 @@ async function desktop(
       s.loss = wall && parentPane ? attenuation : 0;
       if (!wall && s.app.flags & (1 << 21) && s.controls[0] & 256)
         mix.armed = true;
+      s.scoreSource = undefined;
+      s.cursorView = undefined;
       mix.live.push(s);
     }
     for (const w of dspFeeds) {
       const src = slots[w.srcPort],
         dst = slots[w.dstPort];
+      if (
+        src?.epoch === w.srcEpoch &&
+        dst?.epoch === w.dstEpoch &&
+        !src.paused &&
+        !dst.paused &&
+        src.state === STITCH_PORT_LIVE &&
+        dst.state === STITCH_PORT_LIVE &&
+        src.controls &&
+        src.controls[0]! & 0x40000000
+      ) {
+        if (
+          dst.controls &&
+          dst.controls[0]! & 0x20000000 &&
+          (dst.controls[0]! & 255) === (w.dstPin >>> 4) + 1
+        ) {
+          dst.scoreSource = src;
+          dst.cursorView = src;
+        }
+        continue;
+      }
       if (
         src?.epoch !== w.srcEpoch ||
         dst?.epoch !== w.dstEpoch ||
@@ -2221,6 +2247,7 @@ async function desktop(
           slot.state === STITCH_PORT_LIVE
         ) {
           slot.monitor = data.bytes;
+          if (slot.cursorView) slot.cursorView.monitor = data.bytes;
           if (slot.monitor && slot.monitor.length >= 4) {
             const cursor = new DataView(
               slot.monitor.buffer,
@@ -2228,6 +2255,10 @@ async function desktop(
             ).getUint32(0, true);
             if (cursor !== slot.audioCursor) {
               slot.audioCursor = cursor;
+              if (slot.cursorView) {
+                slot.cursorView.audioCursor = cursor;
+                cursorsChanged = true;
+              }
               slot.cursorChanged?.();
             }
           }
@@ -2291,7 +2322,15 @@ async function desktop(
     }
     const nodes: number[] = [];
     for (const s of live) {
-      const key = s.controls![0]! & 0x80000000 ? s.controls![2]! : s.port;
+      let key = s.controls![0]! & 0x80000000 ? s.controls![2]! : s.port;
+      if (s.controls![0]! & 0x20000000) {
+        const data = s.scoreSource?.processorData;
+        if (data !== s.lastDocument) {
+          s.documentKey = ((s.documentKey ?? 0) + 1) >>> 0;
+          s.lastDocument = data;
+        }
+        key = data ? s.documentKey! : 0;
+      }
       nodes.push(s.audioId!, s.epoch, 0, key, s.sink!, ...s.controls!);
     }
     const signature = nodes.length ? [nodes.length, ...nodes, ...links] : [];
@@ -2313,7 +2352,11 @@ async function desktop(
           processors.set(hash, module);
           return module;
         }),
-        assets: live.map((s) => s.processorData),
+        assets: live.map((s) =>
+          s.controls![0]! & 0x20000000
+            ? (s.scoreSource?.processorData ?? new Uint8Array(1))
+            : s.processorData,
+        ),
       });
       previous = signature;
       for (const s of live) s.lastLoss = undefined;
@@ -2823,6 +2866,7 @@ async function desktop(
     s.audioId = s.lastLoss = undefined;
     s.cursorChanged = undefined;
     s.controls = undefined;
+    s.cursorView = s.scoreSource = s.lastDocument = undefined;
     s.processor = undefined;
     s.processorData = undefined;
     s.camera?.stop();

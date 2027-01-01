@@ -241,12 +241,22 @@ mix :: proc(p: ^Graph, dst: []Stereo) {
 			active |= bit
 			trace: ^[SCOPE_FRAMES]f32
 			if scopes != nil { trace = &scopes.pages[scopes.writer][v.track] }
-			if p.stems==nil {
-                mix_span(&v, dst, p.levels[v.track], muted&bit != 0, trace, first)
+			route:=&p.routes[v.slot]
+            volume:=p.levels[v.track]*route.gain
+            silent:=muted&bit!=0 || route.source==0
+            if p.stems==nil && !route.observe {
+                mix_span(&v,dst,volume,silent,trace,first)
             } else {
-                lane:=p.stems[v.track*p.stride+p.offset:][:len(dst)]
-                mix_span(&v,lane,p.levels[v.track],muted&bit!=0,trace,first)
-                for &frame,i in dst {frame+=lane[i]}
+                temp:[SAMPLER_QUANTUM]Stereo
+                for start:=0;start<len(dst);start+=SAMPLER_QUANTUM {
+                    count:=min(len(dst)-start,SAMPLER_QUANTUM)
+                    lane:=temp[:count]
+                    if p.stems!=nil {lane=p.stems[v.track*p.stride+p.offset+start:][:count]}
+                    else {for &x in lane {x={}}}
+                    mix_span(&v,lane,volume,silent,trace,first+start)
+                    for frame,i in lane {dst[start+i]+=frame}
+                    if route.observe {record_sampler(p,route,lane,start)}
+                }
             }
 		}
 		master := p.im.master
@@ -274,7 +284,10 @@ mix :: proc(p: ^Graph, dst: []Stereo) {
 			// Multiple Renoise columns and stereo layers share a track tap.
 			if scopes != nil { scopes.pages[scopes.writer][v.track][first+i] += (y.x+y.y)*0.5 }
 			if muted&(1<<uint(v.track)) == 0 {
-                dry:=y*p.levels[v.track]
+                route:=&p.routes[v.slot]
+                if route.source==0 {continue}
+                dry:=y*(p.levels[v.track]*route.gain)
+                if route.observe {record_sample(p,route,dry,i)}
                 p.buses[v.bus]+=dry
                 if p.stems!=nil {p.stems[v.track*p.stride+p.offset+i]+=dry}
             }

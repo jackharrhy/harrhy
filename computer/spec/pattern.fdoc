@@ -35,6 +35,30 @@ Making an independent copy is a separate operation.
 }
 
 @section[From a score to a signal]{
+@require[pattern/editor]{
+Pattern edits a score. It cannot own a transport, run a synthesis or
+sampling kernel, or emit a mixed signal. A host can show a playback
+cursor supplied by a performance. A desktop application can open the
+editor and a performance together. Attaching a second editor must never
+allocate another bank or start a second clock.
+}
+
+@require[pattern/instruments]{
+Opening a sampled song reveals its instrument assignments, the samplers
+they drive and the path to the project output. A channel selects an
+instrument on a note. Several channels can use it at once. A sampler
+selects a sample from its bank using the note and zone mapping.
+Disconnecting a sampler silences its contribution. Reassigning it to a
+different instrument changes which notes sound without rewriting cells.
+
+Each sampler has its own scope. It observes the samples the running
+graph produced, including silence on an unplugged branch. Looking at
+the scope cannot advance the transport. Two copies of a score must have
+independent routing, levels, scopes and voices even when the sample
+bytes are shared. An implementation can batch voices in one render
+pass if the observable connections and output agree with the graph.
+}
+
 @require[pattern/performance]{
 A performance binds a score to a transport, a sequencer and a signal
 graph. The transport supplies time. The sequencer interprets timing,
@@ -43,14 +67,41 @@ and effects process signals. These roles can run together. An editor
 must be able to inspect and rewire the published parts independently.
 }
 
-@pic[Two tracks can share sample data and have separate audio paths.]{
+@require[pattern/pcm]{
+The expanded patch is the performance. A folded song, the tracker and
+the routing matrix are views of the same patch. Opening a song exposes
+its score, sequencer, instrument mappings, voice bank, channels and mix.
+The host may fuse the sequencer with synthesis. It must preserve every
+published connection, including when an effect is inserted.
+
+An instrument maps keys to samples. A channel remembers its own
+instrument selection and effect state across rows. A note without an
+instrument can reuse that selection. An empty note need not stop a voice.
+The voice bank resolves the selection when triggering each voice.
+
+A sampler audio output delivers stereo frames from all voices using
+that slot. A channel output delivers stereo frames from all voices on
+that channel. Both observe the same rendering before the shared mix.
+Connecting an observer must neither replay the song nor add a second
+copy to the mix. Muting a slot silences its voices across channels.
+Removing a channel from a mixer leaves the other inputs unchanged.
+An unwired sampler must deliver silence, never a previous block.
+}
+
+@pic[Two channels can share sample data and have separate audio paths.]{
 Score -> Sequencer : events
 Transport -> Sequencer : time
-Sequencer -> Sampler A : track A events
-Sequencer -> Sampler B : track B events
-Sampler A -> Delay : audio
-Delay -> Mixer : audio A
-Sampler B -> Mixer : audio B
+Sequencer -> Voice bank : channel state
+Instrument A -> Sampler A : mapping
+Instrument B -> Sampler B : mapping
+Sampler A -> Voice bank : slot A
+Sampler B -> Voice bank : slot B
+Sampler A -> Scope : stereo tap
+Voice bank -> Channel 1 : stereo
+Voice bank -> Channel 2 : stereo
+Channel 1 -> Delay : audio
+Delay -> Mixer : audio 1
+Channel 2 -> Mixer : audio 2
 Mixer -> Song output : stereo audio
 }
 

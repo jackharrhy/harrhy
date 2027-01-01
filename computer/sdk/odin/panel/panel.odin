@@ -273,3 +273,15 @@ monitor :: proc(p:^Panel,h:fe.Host) {
         if next!=p.phase {p.phase=next; p.dirty=true}
     }
 }
+
+// Three fixed digits keep narrow channel labels aligned while stepping.
+numbered :: proc(buf:[]byte,prefix:string,value:int,suffix:string)->string {
+    if len(buf)<len(prefix)+3+len(suffix) {return ""}
+    at:=copy(buf,prefix)
+    for power in ([3]int{100,10,1}) {
+        buf[at]='0'+u8(value/power%10)
+        at+=1
+    }
+    at+=copy(buf[at:],suffix)
+    return string(buf[:at])
+}

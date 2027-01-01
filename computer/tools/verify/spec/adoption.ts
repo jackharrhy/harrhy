@@ -13,9 +13,11 @@ import type { App, Bytes, HostEvent } from "../../../hosts/web/src/protocol.ts";
 const root = resolve(process.argv[2] ?? "target/desktop/play");
 const file = (name: string) =>
   Uint8Array.from(readFileSync(resolve(root, name)));
-const { apps }: { apps: App[] } = JSON.parse(
+const manifest: { apps?: App[]; projection?: { apps: App[] } } = JSON.parse(
   readFileSync(resolve(root, "boot.json"), "utf8"),
 );
+const apps = manifest.apps ?? manifest.projection?.apps;
+assert(apps, "Expected a desktop or a World projection catalog");
 const server = createServer(serve(root)).listen(0, "127.0.0.1");
 await once(server, "listening");
 const address = server.address();
@@ -27,10 +29,12 @@ const bios = file("host_bios.wasm").buffer;
 const validator = file("host_validator.wasm").buffer;
 const records = [];
 const monitors = new Map<string, number>(
-  ["sweep", "song", "steps", "pocket", "tempo", "pattern"].map(
-    (id) => [id, 4] as const,
-  ),
+  ["sweep", "pattern", "sequencer"].map((id) => [id, 4] as const),
 );
+if (manifest.apps) {
+  for (const app of ["song", "steps", "pocket", "tempo"]) monitors.set(app, 4);
+}
+for (const app of ["sampler", "channel"]) monitors.set(app, 4 + 256 * 4);
 monitors.set("oscilloscope", 48004);
 monitors.set("prism", 8196);
 const encoder = new TextEncoder();

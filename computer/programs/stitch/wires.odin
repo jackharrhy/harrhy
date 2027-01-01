@@ -12,9 +12,9 @@ schemas: []scene.Schema
 audio_routes:[]scene.Route
 trace_routes :: proc()->bool {
     if !extend(&audio_routes,len(wins)) {return false}
+    for &route in audio_routes {route={}}
     active:=false
     for &w,i in wins {
-        audio_routes[i]={}
         if !w.used {continue}
         audio_routes[i].reaches_sink=pin_flags(u32(i))&pins.AUDIO_SINK!=0
         if shared.board==0 || i>=len(shared.panels) {continue}
@@ -22,7 +22,11 @@ trace_routes :: proc()->bool {
         if report.epoch!=w.epoch || report.length<76 {continue}
         payload:=report.previous[72:report.length]
         if !comp.is_xm(payload) && string(payload[:4])!="FBS1" {continue}
-        outputs:=pins.outputs(pin_layout(u32(i)))
+        target:=u32(i)
+        for wire in wires[:wire_count] {
+            if wire.from_port==u32(i) && wire.from_pin==pins.REGISTERS && wire.to_pin==pins.key(pins.REGISTERS,1) {target=wire.to_port;break}
+        }
+        outputs:=pins.outputs(pin_layout(target))
         index,ok:=pins.lookup(outputs,"Samples")
         if !ok {continue}
         channels:=u32(0)
@@ -30,7 +34,7 @@ trace_routes :: proc()->bool {
         else if len(payload)>12 {channels=u32(payload[12])}
         available:=pins.count(outputs)
         if index>=available {continue}
-        audio_routes[i]={selected=true,output=index,channels=min(channels,available-index-1),path=.Routed}
+        audio_routes[target]={selected=true,output=index,channels=min(channels,available-index-1),path=.Routed}
         active=true
     }
     for changed:=active; changed; {
@@ -136,6 +140,20 @@ visible_sends :: proc(port:u32,outputs:string)->(first,count:u32) {
     return 0,pins.count(outputs)
 }
 
+visible_inputs :: proc(port:u32,layout:string)->u32 {
+    n:=pins.count(layout)
+    if port_app(port)!="track_mixer" {return n}
+    if shared.board!=0 && port<u32(len(shared.panels)) {
+        panel:=&shared.panels[port]
+        // The restore request is consumed after one frame. The live
+        // report keeps the strip count even with every input unplugged.
+        tracks:=u32(panel.target.y if panel.target.kind!=0 else panel.last.y)&255
+        if tracks!=0 {return min(tracks,n)}
+    }
+    if shared.board==0 && pending_patch.tracks>0 {return min(n,u32(pending_patch.tracks))}
+    return n
+}
+
 pin_y :: proc(w: ^Window, pin: u32) -> f32 {
     layout:=pin_layout(w.port)
     if pins.signal_output(pin) || pin==pins.IMAGE || pin==pins.BENTO {
@@ -148,7 +166,7 @@ pin_y :: proc(w: ^Window, pin: u32) -> f32 {
     }
     if pin==pins.PROBE || pin==0 { return w.card_y+w.card_h*0.5 }
     index:=(pin-1)/16
-    return w.card_y+w.card_h*f32(index+1)/f32(pins.count(layout)+1)
+    return w.card_y+w.card_h*f32(index+1)/f32(visible_inputs(w.port,layout)+1)
 }
 
 connect_pins :: proc(src,dst,output,input: u32) {

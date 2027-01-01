@@ -596,7 +596,12 @@ run :: proc(o: Options) -> string {
             for node in d.rack.nodes {
                 id:=d.display.apps[d.slots[node.port].app].info.id
                 fmt.println("panel",id,"playing",node.words[0]&256!=0)
-                if asset:=d.panes[node.port].asset_snapshot; len(asset)>0 {
+            }
+            // Document panes participate in the project without a processor.
+            for &pane,port in d.panes {
+                if pane.guest==nil {continue}
+                if asset:=pane.asset_snapshot; len(asset)>0 {
+                    id:=d.display.apps[d.slots[port].app].info.id
                     hash:=a.digest(asset)
                     fmt.println("panel",id,"checkpoint",len(asset),string(hex.encode(hash[:],context.temp_allocator)))
                 }

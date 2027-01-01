@@ -11,14 +11,32 @@ This document covers score data and processing. [Stitch projects and views](../.
 
 ## Processing and compatibility
 
-| Input                        | Time base                                   | Representation                                        |
-| ---------------------------- | ------------------------------------------- | ----------------------------------------------------- |
-| Module                       | Tick rate and ticks per row                 | Linked pattern columns and looping instrument levels  |
-| MIDI clip                    | Integer BPM, sixteenths                     | Short four-lane gate arrangement                      |
-| XM and XRNS chip arrangement | Integer BPM, four rows per beat             | Explicit .pat1 extraction, one lane per note column   |
-| Sample playback              | XM ticks or Renoise beat time               | FBS1 events, samples and effects feed the Samples pin |
-| A running Clock cable        | Row index and fractional position           | Overrides the document clock                          |
-| Shared playback              | Predicted room presentation frame at 48 kHz | Reconstruct sounding rows and macro ages on join      |
+The grid publishes a score document. Its cable supplies a revision to the sequencer without allocating an audio processor for the editor. Instrument nodes select bank entries and sampler nodes associate them with score slots. The sequencer reads that chain once per block and renders the active voices together. Each sampler receives a peak for the scope. Wiring its PCM output requests the slot's actual stereo samples for the same block. The scheduler puts consumers after the bank even when the destination was created first. A scope never starts a separate player.
+
+The [XM patch](../../shared/song/patch.odin) connects each track to a channel strip and each strip to an input on the mixer. The outlet takes the mixer output. Removing one strip leaves the master gain and the other tracks alone. A sampler tap can include multiple tracks, and a track can change instruments mid-song. Summing both paths at the speakers would duplicate those voices.
+
+### Native cost of the expanded patch
+
+Generate the synthetic fixtures with `python3 tools/verify/replay/loads.py target/loads --banks`. Run the [two-song bridge test](../../libstitch/bridge/twins_test.odin) with `-o:speed -define:PATTERN_TWIN_BENCH=true` and set `PATTERN_TWIN_BANK` to the fixture path relative to that test. Both songs have 12 tracks. The 40-entry file rotates notes through copies of one bank to vary routing cost while keeping the sample data comparable.
+
+Median of five runs of native offline DSP, p95 microseconds per 128 frames at 48 kHz. Each run rendered 17,219 blocks with 256 edits to the stereo cable. The last column includes publishing that edit and rendering the first affected block with 40 entries per song.
+
+| Host    | One entry before → after | 40 entries before → after | Edit and first block |
+| ------- | -----------------------: | ------------------------: | -------------------: |
+| Mac     |            10.92 → 22.17 |             50.83 → 62.54 |               182.04 |
+| Newport |            39.15 → 75.92 |           134.88 → 193.91 |               425.63 |
+| Windows |            37.50 → 70.30 |           113.50 → 184.40 |               513.00 |
+
+The baseline had a direct stereo lead. The expanded runs included all 24 channel strips, two mixers and the slot monitors. The optional sampler PCM outputs were unpatched. In the last five 40-entry runs, Mac missed one render deadline, Newport two and Windows fifteen out of 86,095 each. Windows also exceeded 2.67 ms once when including publication. Other workloads were running and the tails varied between runs. These measurements exclude browser rendering, network delivery and device buffering.
+
+| Input                        | Time base                                   | Representation                                                                        |
+| ---------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Module                       | Tick rate and ticks per row                 | Linked pattern columns and looping instrument levels                                  |
+| MIDI clip                    | Integer BPM, sixteenths                     | Short four-lane gate arrangement                                                      |
+| XM and XRNS chip arrangement | Integer BPM, four rows per beat             | Explicit .pat1 extraction, one lane per note column                                   |
+| Sample playback              | XM ticks or Renoise beat time               | XM channel strips feed the mixer. Compiled banks retain their bus effects on Samples. |
+| A running Clock cable        | Row index and fractional position           | Overrides the document clock                                                          |
+| Shared playback              | Predicted room presentation frame at 48 kHz | Reconstruct sounding rows and macro ages on join                                      |
 
 One voice driver consumes a block of pitch and level events at sample offsets and emits a block of chip writes. The pitch code uses MIDI key plus 48. Lane 255 resets a bus. Levels use the full byte range. A connector with no driver supplies silence. The three driver carts share one lowering implementation. There is no per-chip code in the editor.
 

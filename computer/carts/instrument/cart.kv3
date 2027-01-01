@@ -1,0 +1,14 @@
+// fbag format:cart version:1
+{
+    id = "instrument"
+    title = "Instrument"
+    category = "workbench"
+    flags = "controls,movable,registers_out:map"
+    default_w = 225
+    default_h = 202
+    summary = "Select a note-to-sample mapping in the connected bank."
+    profile = "vector_small"
+    uses = ["guest.cj", "host.input", "host.display", "vector", "host.files"]
+    files = [{ path = "dsp.wasm" }]
+    sources = ["main.odin"]
+}

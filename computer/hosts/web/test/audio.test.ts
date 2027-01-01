@@ -17,7 +17,7 @@ const module = (file: string) =>
 
 test("two Pattern chains share a mixer heap but keep independent gain and sample state", () => {
   const chip = module("chip.wasm");
-  const pattern = module("../../carts/pattern/dsp.wasm");
+  const pattern = module("../../carts/sequencer/dsp.wasm");
   const mixer = module("../../carts/sum/dsp.wasm");
   const bank = readFileSync("../../shared/song/fixture.fsng");
   const asset = new Uint8Array(72 + bank.length);
@@ -104,4 +104,90 @@ test("standby drains every last sample and a resumed short read is still counted
   ring.cursor[READY] = ACTIVE;
   ring.mix(left, null);
   expect(ring.cursor[DRY]).toBe(2);
+});
+
+test("a sampler follows its mapping cable without restarting the sequencer", () => {
+  const audio = new AudioChip();
+  audio.install({ type: "chip", module: module("chip.wasm") }, 1);
+  const modules = ["instrument", "sampler", "sequencer", "sum"].map((id) =>
+    module("../../carts/" + id + "/dsp.wasm"),
+  );
+  const bank = readFileSync("../../shared/song/fixture.fsng");
+  const asset = new Uint8Array(72 + bank.length);
+  asset.set(new TextEncoder().encode("FGS1"));
+  asset.set(bank, 72);
+  const nodes = new Uint32Array([
+    0,
+    1,
+    0,
+    1,
+    0,
+    256,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    1,
+    0,
+    0x08000100,
+    50 << 16,
+    0,
+    0,
+    0,
+    2,
+    1,
+    0,
+    1,
+    0,
+    0x30000102,
+    0,
+    0,
+    0,
+    0,
+    3,
+    1,
+    0,
+    1,
+    1,
+    256,
+    100,
+    0,
+    0,
+    0,
+  ]);
+  function patch(connected: boolean, tap = false) {
+    const links = new Uint32Array(
+      [0, 0, 1, 0, 1, 0, 2, 2, tap ? 1 : 2, tap ? 1 : 3, 3, 0].slice(
+        connected ? 0 : 4,
+      ),
+    );
+    expect(
+      audio.install({
+        type: "patch",
+        nodes,
+        links,
+        modules,
+        assets: [undefined, undefined, asset, undefined],
+      }),
+    ).toBe(true);
+    // Reconnecting a map affects the next note. A cut tail stays cut.
+    for (let i = 0; i < 500; i++) {
+      audio.chip!.pull_at(128, 0);
+      if (connected && audio.samples!.some((x) => x !== 0)) return true;
+      if (!connected && i >= 4)
+        expect(audio.samples!.some((x) => x !== 0)).toBe(false);
+    }
+    return audio.samples!.some((x) => x !== 0);
+  }
+  expect(patch(true)).toBe(true);
+  const running = [...audio.handles.values()].find((h) => h.port === 2);
+  expect(patch(false)).toBe(false);
+  expect(patch(true)).toBe(true);
+  expect(patch(true, true)).toBe(true);
+  expect(patch(false, true)).toBe(false);
+  expect(patch(true, true)).toBe(true);
+  expect([...audio.handles.values()].find((h) => h.port === 2)).toBe(running);
 });

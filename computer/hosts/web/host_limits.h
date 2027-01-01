@@ -9,7 +9,7 @@ static fb_u32 host_init_bytes = HOST_ADDRESS_PAGES * HOST_PAGE_BYTES;
 
 
 /* The byte fields of FBB1 and HOST_CAPS must fit without wrapping. */
-EX(memory_limits)(fb_u32 pages, fb_u32 asset_kib) {
+EX(boot_limits)(fb_u32 pages, fb_u32 asset_kib) {
     if (!pages || pages > HOST_ADDRESS_PAGES || asset_kib > FE_PREFER_HOST_KIB)
         return 0U;
     host_ram_pages = pages;
@@ -19,9 +19,6 @@ EX(memory_limits)(fb_u32 pages, fb_u32 asset_kib) {
     host_file_bytes = host_init_bytes = pages * HOST_PAGE_BYTES;
     return 1U;
 }
-/* FBM1 supplies the call count. Time and byte accounting are independent.
- * Keep the old entry points for presenters built against earlier firmware. */
+/* FBM1 supplies the call count. Time and byte accounting are independent. */
 #define HOST_COMMANDS (FE_LAB_MAX_DECODED / 256U)
 static fb_u32 host_calls = 0xffffffffU;
-EX(desktop_calls)(void) { return host_calls; }
-EX(desktop_limits)(void) { return host_ram_pages; }

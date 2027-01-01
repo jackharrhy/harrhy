@@ -177,6 +177,7 @@ Inventory :: struct #align(16) {
     limit_need: u32,
     limit_cap: u32,
     pages: u32,
+    arena_start, arena_capacity: u32,
     ram_pages: u32,
     assets: u32,
     files: u32,

@@ -6,6 +6,17 @@ Choose **Open** on the song to edit its grid and cables. **Root** returns to the
 
 Sampled projects expose the stereo mix and dry channel sends. Chip projects use the voice drivers and chips named by the score. The [Ensemble preset](../stitch/ensemble.kv3) remains available as an example with all three chips on the standalone desktop at `/#canvas=ensemble`.
 
+### Rewire a sampled song
+
+**Pattern** edits the score. **Sequencer** follows its timing and runs the voices together. Open the song to see a pair of nodes for each instrument in the file.
+
+- **Instrument** selects a bank entry with the arrows. The note chooses a sample within that entry. Drag its mapping cable to a **Sampler** to change what that slot plays without editing any notes.
+- **Sampler** selects the instrument number used in the score. Click across the level bar for 0–200% gain or use **Mute**. The scope shows the signed peak of each block, summed across the voices using that slot.
+- Pull a mapping cable to stop that slot, including release tails. Reconnect it and listen for the next note. Leave the sampler chain connected to **Sequencer** so it receives the slot assignments.
+- To send a track through an effect, use its dry channel pin on **Sequencer**. The mapping cable carries an instrument selection, not an audio signal.
+
+### Edit the score
+
 - **Order**, **Row** and **Bank** select an order, a page of 16 rows and a bank of four channels. All positions are hexadecimal. Selection is local.
 - Click a lane label to see its volume column. Click a cell to set a note using **Oct** and **Inst**. Repeated clicks advance through the semitones, OFF and empty. The green bars set row volumes. A pattern shared by several orders changes in all of them.
 - Choose **Inst** and **Step** to page through an instrument's volume macro. Click an amber bar to change its level. The green underline marks the imported loop. Changes affect every note using that instrument.
@@ -38,8 +49,9 @@ The [composition index](../../shared/composition/document.odin) keeps one
 editable XM. Shared patterns use five bytes per cell so edits leave offsets
 stable. Repeated orders reference the same physical pattern. Samples, unknown
 effect bytes and untouched instrument data stay in the document. Sample and
-envelope editing are outside this grid. The **Samples** pin plays a derived
-bank. The three chip event outputs stay idle during sample playback.
+envelope editing are outside this grid. The editor sends the score to the sequencer. The sequencer and voice bank
+process all channels in one batch. Each instrument provides a mapping to
+its sampler. Pulling that mapping silences the slot on every channel.
 
 The compact XM grid follows the wall's audio processor. The footer shows the
 module title and live order and row in hexadecimal. Select a cell to hold the
@@ -47,7 +59,13 @@ grid for editing, then choose **Follow** to return to playback. The expanded
 grid starts in edit mode. Pattern.app shares the score and edits with the
 room. An attached editor observes the room performance without running a local player.
 
-Follow **Samples** to the song output for the complete tracker mix. **T01**, **T02** and subsequent sends carry per-track audio before bus processing. Choose a send as the input to an effect and route its result to the output. Adding a parallel send leaves the original mix intact. Disconnect **Samples** when building a replacement mix to avoid doubling that track.
+Follow **T01** from the voice bank through Channel 1 to the mixer. Break
+the cable before the strip and insert a delay there to hear only the
+processed track. Each channel has its own level, mute and scope. The
+sampler's stereo output taps that instrument across all channels. Connect
+it to a scope to inspect a slot. Sending it to speakers in parallel with
+the mixer doubles that signal. A compiled bank with bus effects keeps
+its processed master on **Samples**.
 
 [Compile an XRNS](../../shared/song/README.md#compile-a-tracker-song) to
 `.fsng` for playback. A bank dropped on the wall is read-only.
