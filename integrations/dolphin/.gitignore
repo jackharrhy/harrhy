@@ -1,0 +1,7 @@
+__pycache__/
+*.iso
+*.dff
+*.gx
+*.rvz
+profile/
+build/

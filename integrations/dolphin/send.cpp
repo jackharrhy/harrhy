@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 #include "wire.h"
 #include "Core/HW/Memmap.h"
 static Ring<Packet> pending(120);

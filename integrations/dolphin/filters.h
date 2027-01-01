@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 // Keep one exact byte identity per draw. Only new literals need packing.
 static int literal = 0, texture = 0;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 // Local experiment. Input only from the authenticated, pinned sender.
 #include <iostream>
 #include <atomic>

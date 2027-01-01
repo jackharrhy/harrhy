@@ -37,3 +37,11 @@ Run `python3 -B /path/to/src/report.py /path/to/trial`. The SSH variant needs th
 The initial register image is followed by indexed frames. Each carries ordered commands, referenced RAM, reset flags and a checksum of the uncompressed GPU input. Repeated draws, matrix uploads and dynamic vertex ranges use separate dictionaries and predictors. The audio path taps emulated DMA, converts to 48 kHz and codes stereo Opus in 20 ms packets. A final partial packet can be shorter than 20 ms and is discarded.
 
 The payload pacer targets 4.7 Mbps. The receiver waits five seconds, then targets 60000/1001 presentations per second. The report divides all transmitted application bytes by the nominal game duration. Raw five-second demand can exceed the link budget. The ideal-link simulation charges each frame to a serialized queue as it becomes available at nominal speed. Its worst backlog is the minimum lead for that trace before adding encode costs or jitter. The separate real playback counters include the effects of a slow source. An empty audio queue on submission is a starvation warning, not a measurement of speaker output. MAC/IP, VPN and retransmission overhead require separate network measurement.
+
+## Reproducing the baseline
+
+Read [NOTICE.md](NOTICE.md) before building. From bench/ run
+`python3 -B test.py` for the synthetic DFF round trip and use
+`python3 -B bench.py --help` for local measurements. The silent tournament
+used short Mac captures. The two JSON summaries used longer full matches
+over SSH and TCP before the provider integration. Keep these runs distinct.

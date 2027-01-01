@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include "groups.h"
 // Both peers reconstruct the same set of contiguous spans from the address and

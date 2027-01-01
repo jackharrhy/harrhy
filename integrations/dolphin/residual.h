@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 // Binary arithmetic code with a causal model. Probabilities persist until
 // reset. All predictions affect compression only. Every word has a full-width

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 // Adapted from Starworks' setup_observation, task_graph, session and
 // game_observation. Only the emulated address space for USA revision zero is
 // touched.
