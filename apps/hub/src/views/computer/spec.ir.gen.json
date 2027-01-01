@@ -25,7 +25,11 @@
       "id": "abi/rights",
       "file": "spec/resources.fdoc",
       "line": 22,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/interface.fdoc", "line": 22 },
+        { "kind": "ref", "file": "spec/interface.fdoc", "line": 30 },
+        { "kind": "ref", "file": "spec/interface.fdoc", "line": 37 }
+      ]
     },
     {
       "id": "abi/handle",
@@ -37,18 +41,26 @@
       "id": "abi/stat",
       "file": "spec/interface.fdoc",
       "line": 81,
+      "backlinks": [
+        { "kind": "ref", "file": "spec/interface.fdoc", "line": 17 }
+      ]
+    },
+    {
+      "id": "abi/kind",
+      "file": "spec/interface.fdoc",
+      "line": 93,
       "backlinks": []
     },
     {
       "id": "abi/gpu-cmd",
       "file": "spec/interface.fdoc",
-      "line": 98,
+      "line": 109,
       "backlinks": []
     }
   ],
   "abi": {
-    "cHeader": "/* Generated from the ComputerJack specification. */\n#ifndef COMPUTERJACK_SPEC_H\n#define COMPUTERJACK_SPEC_H\n\n#include <stdint.h>\n#include <stdbool.h>\n#include <stddef.h>\n\n// [abi/rights]\n// Combine rights with bitwise OR. Each bit has one meaning.\ntypedef uint16_t CJ_Rights;\n#define CJ_Rights_Read ((CJ_Rights)1ULL)\n#define CJ_Rights_Write ((CJ_Rights)2ULL)\n#define CJ_Rights_Observe ((CJ_Rights)4ULL)\n#define CJ_Rights_Connect ((CJ_Rights)8ULL)\n#define CJ_Rights_Execute ((CJ_Rights)16ULL)\n#define CJ_Rights_Delegate ((CJ_Rights)32ULL)\n#define CJ_Rights_Control ((CJ_Rights)64ULL)\n\n// [abi/handle]\n// Treat this pair as one opaque value. A host that reuses a slot must change\n// its generation. Generation zero is reserved for invalid handles.\ntypedef struct {\n    uint32_t slot; /* @ 0 */\n    uint32_t gen; /* @ 4 */\n} CJ_Handle;\n_Static_assert(_Alignof(CJ_Handle) == 4, \"CJ_Handle alignment mismatch\");\n_Static_assert(sizeof(CJ_Handle) == 8, \"CJ_Handle size mismatch\");\n_Static_assert(offsetof(CJ_Handle, slot) == 0, \"CJ_Handle.slot offset mismatch\");\n_Static_assert(offsetof(CJ_Handle, gen) == 4, \"CJ_Handle.gen offset mismatch\");\n\n// [abi/stat]\n// Size is the length of a document in bytes. Other resources report zero\n// for size. Rights describe the open handle. The host must set reserved to zero.\ntypedef struct {\n    uint64_t size; /* @ 0 */\n    uint64_t revision; /* @ 8 */\n    uint16_t rights; /* @ 16 */\n    uint16_t kind; /* @ 18 */\n    uint32_t reserved; /* @ 20 */\n} CJ_Stat;\n_Static_assert(_Alignof(CJ_Stat) == 8, \"CJ_Stat alignment mismatch\");\n_Static_assert(sizeof(CJ_Stat) == 24, \"CJ_Stat size mismatch\");\n_Static_assert(offsetof(CJ_Stat, size) == 0, \"CJ_Stat.size offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, revision) == 8, \"CJ_Stat.revision offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, rights) == 16, \"CJ_Stat.rights offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, kind) == 18, \"CJ_Stat.kind offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, reserved) == 20, \"CJ_Stat.reserved offset mismatch\");\n\n// [abi/gpu-cmd]\n// Each graphics command starts with this header. The byte count includes\n// the header. Reject a count smaller than the header or larger than the bytes\n// remaining in the input before reading the payload.\ntypedef struct {\n    uint16_t opcode; /* @ 0 */\n    uint16_t flags; /* @ 2 */\n    uint32_t bytes; /* @ 4 */\n} CJ_Cmd_Header;\n_Static_assert(_Alignof(CJ_Cmd_Header) == 4, \"CJ_Cmd_Header alignment mismatch\");\n_Static_assert(sizeof(CJ_Cmd_Header) == 8, \"CJ_Cmd_Header size mismatch\");\n_Static_assert(offsetof(CJ_Cmd_Header, opcode) == 0, \"CJ_Cmd_Header.opcode offset mismatch\");\n_Static_assert(offsetof(CJ_Cmd_Header, flags) == 2, \"CJ_Cmd_Header.flags offset mismatch\");\n_Static_assert(offsetof(CJ_Cmd_Header, bytes) == 4, \"CJ_Cmd_Header.bytes offset mismatch\");\n\n// Open a name with the requested rights. On failure return a handle with\n// both fields zero. This call does not distinguish a missing resource from\n// a denied request.\nCJ_Handle cj_open(const char * path, CJ_Rights rights);\n\n// Write one complete CJ_Stat to the destination. Return its size in bytes.\n// A buffer smaller than the record is invalid.\nint32_t cj_stat(CJ_Handle handle, uint8_t * dst, uint32_t cap);\n\n// Require Read. Copy up to cap bytes of a document starting at offset and\n// return the count. Reading exactly at the end returns zero. An offset past\n// the end is invalid. Return at most 2,147,483,647 bytes in one call so the\n// count fits the signed result. A nonempty read before the end must make\n// progress or report an error.\nint32_t cj_read(CJ_Handle handle, uint64_t offset, uint8_t * dst, uint32_t cap);\n\n// Require Write. Replace the whole document with len bytes. An empty\n// replacement clears it. If expected is nonzero and differs from the current\n// revision, report a conflict. Return zero on success, including an unchanged\n// write. Failure preserves both the bytes and the revision.\nint32_t cj_write(CJ_Handle handle, uint64_t expected, const uint8_t * src, uint32_t len);\n\n// Require Observe. Return one if the revision has changed since opening or\n// the last successful check, otherwise zero. A failed check consumes no change.\nint32_t cj_changed(CJ_Handle handle);\n\n// Release this open handle. Closing it again has no effect.\nvoid cj_close(CJ_Handle handle);\n\n#endif /* COMPUTERJACK_SPEC_H */\n",
-    "odin": "// Generated from the ComputerJack specification.\npackage spec\n\n// [abi/rights]\n// Combine rights with bitwise OR. Each bit has one meaning.\nCJ_Rights :: distinct u16\nCJ_Rights_Read :: CJ_Rights(1)\nCJ_Rights_Write :: CJ_Rights(2)\nCJ_Rights_Observe :: CJ_Rights(4)\nCJ_Rights_Connect :: CJ_Rights(8)\nCJ_Rights_Execute :: CJ_Rights(16)\nCJ_Rights_Delegate :: CJ_Rights(32)\nCJ_Rights_Control :: CJ_Rights(64)\n\n// [abi/handle]\n// Treat this pair as one opaque value. A host that reuses a slot must change\n// its generation. Generation zero is reserved for invalid handles.\nCJ_Handle :: struct #align(4) {\n\tslot: u32, // @ 0\n\tgen: u32, // @ 4\n}\n#assert(align_of(CJ_Handle) == 4)\n#assert(size_of(CJ_Handle) == 8)\n#assert(offset_of(CJ_Handle, slot) == 0)\n#assert(offset_of(CJ_Handle, gen) == 4)\n\n// [abi/stat]\n// Size is the length of a document in bytes. Other resources report zero\n// for size. Rights describe the open handle. The host must set reserved to zero.\nCJ_Stat :: struct #align(8) {\n\tsize: u64, // @ 0\n\trevision: u64, // @ 8\n\trights: u16, // @ 16\n\tkind: u16, // @ 18\n\treserved: u32, // @ 20\n}\n#assert(align_of(CJ_Stat) == 8)\n#assert(size_of(CJ_Stat) == 24)\n#assert(offset_of(CJ_Stat, size) == 0)\n#assert(offset_of(CJ_Stat, revision) == 8)\n#assert(offset_of(CJ_Stat, rights) == 16)\n#assert(offset_of(CJ_Stat, kind) == 18)\n#assert(offset_of(CJ_Stat, reserved) == 20)\n\n// [abi/gpu-cmd]\n// Each graphics command starts with this header. The byte count includes\n// the header. Reject a count smaller than the header or larger than the bytes\n// remaining in the input before reading the payload.\nCJ_Cmd_Header :: struct #align(4) {\n\topcode: u16, // @ 0\n\tflags: u16, // @ 2\n\tbytes: u32, // @ 4\n}\n#assert(align_of(CJ_Cmd_Header) == 4)\n#assert(size_of(CJ_Cmd_Header) == 8)\n#assert(offset_of(CJ_Cmd_Header, opcode) == 0)\n#assert(offset_of(CJ_Cmd_Header, flags) == 2)\n#assert(offset_of(CJ_Cmd_Header, bytes) == 4)\n\n// Control-plane host interface signatures:\n// Open a name with the requested rights. On failure return a handle with\n// both fields zero. This call does not distinguish a missing resource from\n// a denied request.\ncj_open_Proc :: #type proc \"c\" (path: cstring, rights: CJ_Rights) -> CJ_Handle\n\n// Write one complete CJ_Stat to the destination. Return its size in bytes.\n// A buffer smaller than the record is invalid.\ncj_stat_Proc :: #type proc \"c\" (handle: CJ_Handle, dst: [^]u8, cap: u32) -> i32\n\n// Require Read. Copy up to cap bytes of a document starting at offset and\n// return the count. Reading exactly at the end returns zero. An offset past\n// the end is invalid. Return at most 2,147,483,647 bytes in one call so the\n// count fits the signed result. A nonempty read before the end must make\n// progress or report an error.\ncj_read_Proc :: #type proc \"c\" (handle: CJ_Handle, offset: u64, dst: [^]u8, cap: u32) -> i32\n\n// Require Write. Replace the whole document with len bytes. An empty\n// replacement clears it. If expected is nonzero and differs from the current\n// revision, report a conflict. Return zero on success, including an unchanged\n// write. Failure preserves both the bytes and the revision.\ncj_write_Proc :: #type proc \"c\" (handle: CJ_Handle, expected: u64, src: [^]u8, len: u32) -> i32\n\n// Require Observe. Return one if the revision has changed since opening or\n// the last successful check, otherwise zero. A failed check consumes no change.\ncj_changed_Proc :: #type proc \"c\" (handle: CJ_Handle) -> i32\n\n// Release this open handle. Closing it again has no effect.\ncj_close_Proc :: #type proc \"c\" (handle: CJ_Handle)\n\n",
+    "cHeader": "/* Generated from the ComputerJack specification. */\n#ifndef COMPUTERJACK_SPEC_H\n#define COMPUTERJACK_SPEC_H\n\n#include <stdint.h>\n#include <stdbool.h>\n#include <stddef.h>\n\n// [abi/rights]\n// Each right occupies one bit. The enum gives the bit positions. A set\n// can hold several rights at once.\ntypedef uint16_t CJ_Rights;\n#define CJ_Rights_Read ((CJ_Rights)1ULL)\n#define CJ_Rights_Write ((CJ_Rights)2ULL)\n#define CJ_Rights_Observe ((CJ_Rights)4ULL)\n#define CJ_Rights_Connect ((CJ_Rights)8ULL)\n#define CJ_Rights_Execute ((CJ_Rights)16ULL)\n#define CJ_Rights_Delegate ((CJ_Rights)32ULL)\n#define CJ_Rights_Control ((CJ_Rights)64ULL)\n\n// [abi/kind]\n// A resource has exactly one kind. The kind determines which operations\n// it supports, even when the handle grants several rights.\ntypedef uint16_t CJ_Kind;\n#define CJ_Kind_Document ((CJ_Kind)0ULL)\n#define CJ_Kind_Events ((CJ_Kind)1ULL)\n#define CJ_Kind_Image ((CJ_Kind)2ULL)\n#define CJ_Kind_Audio ((CJ_Kind)3ULL)\n#define CJ_Kind_Memory ((CJ_Kind)4ULL)\n#define CJ_Kind_Control ((CJ_Kind)5ULL)\n#define CJ_Kind_Material ((CJ_Kind)6ULL)\n#define CJ_Kind_Mask ((CJ_Kind)7ULL)\n#define CJ_Kind_Shader ((CJ_Kind)8ULL)\n\n// [abi/handle]\n// Treat this pair as one opaque value. A host that reuses a slot must change\n// its generation. Generation zero is reserved for invalid handles.\ntypedef struct {\n    uint32_t slot; /* @ 0 */\n    uint32_t gen; /* @ 4 */\n} CJ_Handle;\n_Static_assert(_Alignof(CJ_Handle) == 4, \"CJ_Handle alignment mismatch\");\n_Static_assert(sizeof(CJ_Handle) == 8, \"CJ_Handle size mismatch\");\n_Static_assert(offsetof(CJ_Handle, slot) == 0, \"CJ_Handle.slot offset mismatch\");\n_Static_assert(offsetof(CJ_Handle, gen) == 4, \"CJ_Handle.gen offset mismatch\");\n\n// [abi/stat]\n// Size is the length of a document in bytes. Other resources report zero\n// for size. Rights describe the open handle. The host must set reserved to zero.\ntypedef struct {\n    uint64_t size; /* @ 0 */\n    uint64_t revision; /* @ 8 */\n    CJ_Rights rights; /* @ 16 */\n    CJ_Kind kind; /* @ 18 */\n    uint32_t reserved; /* @ 20 */\n} CJ_Stat;\n_Static_assert(_Alignof(CJ_Stat) == 8, \"CJ_Stat alignment mismatch\");\n_Static_assert(sizeof(CJ_Stat) == 24, \"CJ_Stat size mismatch\");\n_Static_assert(offsetof(CJ_Stat, size) == 0, \"CJ_Stat.size offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, revision) == 8, \"CJ_Stat.revision offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, rights) == 16, \"CJ_Stat.rights offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, kind) == 18, \"CJ_Stat.kind offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, reserved) == 20, \"CJ_Stat.reserved offset mismatch\");\n\n// [abi/gpu-cmd]\n// Each graphics command starts with this header. The byte count includes\n// the header. Reject a count smaller than the header or larger than the bytes\n// remaining in the input before reading the payload.\ntypedef struct {\n    uint16_t opcode; /* @ 0 */\n    uint16_t flags; /* @ 2 */\n    uint32_t bytes; /* @ 4 */\n} CJ_Cmd_Header;\n_Static_assert(_Alignof(CJ_Cmd_Header) == 4, \"CJ_Cmd_Header alignment mismatch\");\n_Static_assert(sizeof(CJ_Cmd_Header) == 8, \"CJ_Cmd_Header size mismatch\");\n_Static_assert(offsetof(CJ_Cmd_Header, opcode) == 0, \"CJ_Cmd_Header.opcode offset mismatch\");\n_Static_assert(offsetof(CJ_Cmd_Header, flags) == 2, \"CJ_Cmd_Header.flags offset mismatch\");\n_Static_assert(offsetof(CJ_Cmd_Header, bytes) == 4, \"CJ_Cmd_Header.bytes offset mismatch\");\n\n// Open a name with the requested rights. On failure return a handle with\n// both fields zero. This call does not distinguish a missing resource from\n// a denied request.\nCJ_Handle cj_open(const char * path, CJ_Rights rights);\n\n// Write one complete CJ_Stat to the destination. Return its size in bytes.\n// A buffer smaller than the record is invalid.\nint32_t cj_stat(CJ_Handle handle, uint8_t * dst, uint32_t cap);\n\n// Require Read. Copy up to cap bytes of a document starting at offset and\n// return the count. Reading exactly at the end returns zero. An offset past\n// the end is invalid. Return at most 2,147,483,647 bytes in one call so the\n// count fits the signed result. A nonempty read before the end must make\n// progress or report an error.\nint32_t cj_read(CJ_Handle handle, uint64_t offset, uint8_t * dst, uint32_t cap);\n\n// Require Write. Replace the whole document with len bytes. An empty\n// replacement clears it. If expected is nonzero and differs from the current\n// revision, report a conflict. Return zero on success, including an unchanged\n// write. Failure preserves both the bytes and the revision.\nint32_t cj_write(CJ_Handle handle, uint64_t expected, const uint8_t * src, uint32_t len);\n\n// Require Observe. Return one if the revision has changed since opening or\n// the last successful check, otherwise zero. A failed check consumes no change.\nint32_t cj_changed(CJ_Handle handle);\n\n// Release this open handle. Closing it again has no effect.\nvoid cj_close(CJ_Handle handle);\n\n#endif /* COMPUTERJACK_SPEC_H */\n",
+    "odin": "// Generated from the ComputerJack specification.\npackage spec\n\n// [abi/rights]\n// Each right occupies one bit. The enum gives the bit positions. A set\n// can hold several rights at once.\nCJ_Right :: enum u8 {\n    Read     = 0,  // Read document bytes\n    Write    = 1,  // Replace a document\n    Observe  = 2,  // Check for changes\n    Connect  = 3,  // Connect signals\n    Execute  = 4,  // Run a program\n    Delegate = 5,  // Share rights\n    Control  = 6,  // Command a device\n}\n\nCJ_Rights :: bit_set[CJ_Right; u16]\n\n// [abi/kind]\n// A resource has exactly one kind. The kind determines which operations\n// it supports, even when the handle grants several rights.\nCJ_Kind :: enum u16 {\n    Document = 0,\n    Events   = 1,\n    Image    = 2,\n    Audio    = 3,\n    Memory   = 4,\n    Control  = 5,\n    Material = 6,\n    Mask     = 7,\n    Shader   = 8,\n}\n\n// [abi/handle]\n// Treat this pair as one opaque value. A host that reuses a slot must change\n// its generation. Generation zero is reserved for invalid handles.\nCJ_Handle :: struct #align(4) {\n\tslot: u32, // @ 0\n\tgen: u32, // @ 4\n}\n#assert(align_of(CJ_Handle) == 4)\n#assert(size_of(CJ_Handle) == 8)\n#assert(offset_of(CJ_Handle, slot) == 0)\n#assert(offset_of(CJ_Handle, gen) == 4)\n\n// [abi/stat]\n// Size is the length of a document in bytes. Other resources report zero\n// for size. Rights describe the open handle. The host must set reserved to zero.\nCJ_Stat :: struct #align(8) {\n\tsize: u64, // @ 0\n\trevision: u64, // @ 8\n\trights: CJ_Rights, // @ 16\n\tkind: CJ_Kind, // @ 18\n\treserved: u32, // @ 20\n}\n#assert(align_of(CJ_Stat) == 8)\n#assert(size_of(CJ_Stat) == 24)\n#assert(offset_of(CJ_Stat, size) == 0)\n#assert(offset_of(CJ_Stat, revision) == 8)\n#assert(offset_of(CJ_Stat, rights) == 16)\n#assert(offset_of(CJ_Stat, kind) == 18)\n#assert(offset_of(CJ_Stat, reserved) == 20)\n\n// [abi/gpu-cmd]\n// Each graphics command starts with this header. The byte count includes\n// the header. Reject a count smaller than the header or larger than the bytes\n// remaining in the input before reading the payload.\nCJ_Cmd_Header :: struct #align(4) {\n\topcode: u16, // @ 0\n\tflags: u16, // @ 2\n\tbytes: u32, // @ 4\n}\n#assert(align_of(CJ_Cmd_Header) == 4)\n#assert(size_of(CJ_Cmd_Header) == 8)\n#assert(offset_of(CJ_Cmd_Header, opcode) == 0)\n#assert(offset_of(CJ_Cmd_Header, flags) == 2)\n#assert(offset_of(CJ_Cmd_Header, bytes) == 4)\n\n// Control-plane host interface signatures:\n// Open a name with the requested rights. On failure return a handle with\n// both fields zero. This call does not distinguish a missing resource from\n// a denied request.\ncj_open_Proc :: #type proc \"c\" (path: cstring, rights: CJ_Rights) -> CJ_Handle\n\n// Write one complete CJ_Stat to the destination. Return its size in bytes.\n// A buffer smaller than the record is invalid.\ncj_stat_Proc :: #type proc \"c\" (handle: CJ_Handle, dst: [^]u8, cap: u32) -> i32\n\n// Require Read. Copy up to cap bytes of a document starting at offset and\n// return the count. Reading exactly at the end returns zero. An offset past\n// the end is invalid. Return at most 2,147,483,647 bytes in one call so the\n// count fits the signed result. A nonempty read before the end must make\n// progress or report an error.\ncj_read_Proc :: #type proc \"c\" (handle: CJ_Handle, offset: u64, dst: [^]u8, cap: u32) -> i32\n\n// Require Write. Replace the whole document with len bytes. An empty\n// replacement clears it. If expected is nonzero and differs from the current\n// revision, report a conflict. Return zero on success, including an unchanged\n// write. Failure preserves both the bytes and the revision.\ncj_write_Proc :: #type proc \"c\" (handle: CJ_Handle, expected: u64, src: [^]u8, len: u32) -> i32\n\n// Require Observe. Return one if the revision has changed since opening or\n// the last successful check, otherwise zero. A failed check consumes no change.\ncj_changed_Proc :: #type proc \"c\" (handle: CJ_Handle) -> i32\n\n// Release this open handle. Closing it again has no effect.\ncj_close_Proc :: #type proc \"c\" (handle: CJ_Handle)\n\n",
     "structs": [
       {
         "name": "CJ_Handle",
@@ -70,8 +82,8 @@
         "fields": [
           { "name": "size", "type": "u64", "offset": 0 },
           { "name": "revision", "type": "u64", "offset": 8 },
-          { "name": "rights", "type": "u16", "offset": 16 },
-          { "name": "kind", "type": "u16", "offset": 18 },
+          { "name": "rights", "type": "CJ_Rights", "offset": 16 },
+          { "name": "kind", "type": "CJ_Kind", "offset": 18 },
           { "name": "reserved", "type": "u32", "offset": 20 }
         ]
       },
@@ -88,32 +100,41 @@
         ]
       }
     ],
-    "bitflags": [
+    "enums": [
       {
         "name": "CJ_Rights",
         "backing": "u16",
+        "odin": "CJ_Right :: enum u8 {\n    Read     = 0,  // Read document bytes\n    Write    = 1,  // Replace a document\n    Observe  = 2,  // Check for changes\n    Connect  = 3,  // Connect signals\n    Execute  = 4,  // Run a program\n    Delegate = 5,  // Share rights\n    Control  = 6,  // Command a device\n}\n\nCJ_Rights :: bit_set[CJ_Right; u16]\n",
+        "c": "typedef uint16_t CJ_Rights;\n#define CJ_Rights_Read ((CJ_Rights)1ULL)\n#define CJ_Rights_Write ((CJ_Rights)2ULL)\n#define CJ_Rights_Observe ((CJ_Rights)4ULL)\n#define CJ_Rights_Connect ((CJ_Rights)8ULL)\n#define CJ_Rights_Execute ((CJ_Rights)16ULL)\n#define CJ_Rights_Delegate ((CJ_Rights)32ULL)\n#define CJ_Rights_Control ((CJ_Rights)64ULL)\n",
         "anchor": "abi/rights",
-        "doc": "Combine rights with bitwise OR. Each bit has one meaning.",
+        "doc": "Each right occupies one bit. The enum gives the bit positions. A set\ncan hold several rights at once.",
         "items": [
           { "name": "Read", "description": "Read document bytes", "value": 1 },
           { "name": "Write", "description": "Replace a document", "value": 2 },
           { "name": "Observe", "description": "Check for changes", "value": 4 },
-          {
-            "name": "Connect",
-            "description": "Establish a signal connection",
-            "value": 8
-          },
+          { "name": "Connect", "description": "Connect signals", "value": 8 },
           { "name": "Execute", "description": "Run a program", "value": 16 },
-          {
-            "name": "Delegate",
-            "description": "Give another namespace a subset of these rights",
-            "value": 32
-          },
-          {
-            "name": "Control",
-            "description": "Send commands to a device",
-            "value": 64
-          }
+          { "name": "Delegate", "description": "Share rights", "value": 32 },
+          { "name": "Control", "description": "Command a device", "value": 64 }
+        ]
+      },
+      {
+        "name": "CJ_Kind",
+        "backing": "u16",
+        "odin": "CJ_Kind :: enum u16 {\n    Document = 0,\n    Events   = 1,\n    Image    = 2,\n    Audio    = 3,\n    Memory   = 4,\n    Control  = 5,\n    Material = 6,\n    Mask     = 7,\n    Shader   = 8,\n}\n",
+        "c": "typedef uint16_t CJ_Kind;\n#define CJ_Kind_Document ((CJ_Kind)0ULL)\n#define CJ_Kind_Events ((CJ_Kind)1ULL)\n#define CJ_Kind_Image ((CJ_Kind)2ULL)\n#define CJ_Kind_Audio ((CJ_Kind)3ULL)\n#define CJ_Kind_Memory ((CJ_Kind)4ULL)\n#define CJ_Kind_Control ((CJ_Kind)5ULL)\n#define CJ_Kind_Material ((CJ_Kind)6ULL)\n#define CJ_Kind_Mask ((CJ_Kind)7ULL)\n#define CJ_Kind_Shader ((CJ_Kind)8ULL)\n",
+        "anchor": "abi/kind",
+        "doc": "A resource has exactly one kind. The kind determines which operations\nit supports, even when the handle grants several rights.",
+        "items": [
+          { "name": "Document", "description": "", "value": 0 },
+          { "name": "Events", "description": "", "value": 1 },
+          { "name": "Image", "description": "", "value": 2 },
+          { "name": "Audio", "description": "", "value": 3 },
+          { "name": "Memory", "description": "", "value": 4 },
+          { "name": "Control", "description": "", "value": 5 },
+          { "name": "Material", "description": "", "value": 6 },
+          { "name": "Mask", "description": "", "value": 7 },
+          { "name": "Shader", "description": "", "value": 8 }
         ]
       }
     ],
@@ -123,6 +144,7 @@
         "ret": "CJ_Handle",
         "anchor": "",
         "doc": "Open a name with the requested rights. On failure return a handle with\nboth fields zero. This call does not distinguish a missing resource from\na denied request.",
+        "refs": [],
         "params": [
           { "name": "path", "type": "str" },
           { "name": "rights", "type": "CJ_Rights" }
@@ -133,6 +155,7 @@
         "ret": "i32",
         "anchor": "",
         "doc": "Write one complete CJ_Stat to the destination. Return its size in bytes.\nA buffer smaller than the record is invalid.",
+        "refs": ["abi/stat"],
         "params": [
           { "name": "handle", "type": "CJ_Handle" },
           { "name": "dst", "type": "mut_bytes" },
@@ -144,6 +167,7 @@
         "ret": "i32",
         "anchor": "",
         "doc": "Require Read. Copy up to cap bytes of a document starting at offset and\nreturn the count. Reading exactly at the end returns zero. An offset past\nthe end is invalid. Return at most 2,147,483,647 bytes in one call so the\ncount fits the signed result. A nonempty read before the end must make\nprogress or report an error.",
+        "refs": ["abi/rights"],
         "params": [
           { "name": "handle", "type": "CJ_Handle" },
           { "name": "offset", "type": "u64" },
@@ -156,6 +180,7 @@
         "ret": "i32",
         "anchor": "",
         "doc": "Require Write. Replace the whole document with len bytes. An empty\nreplacement clears it. If expected is nonzero and differs from the current\nrevision, report a conflict. Return zero on success, including an unchanged\nwrite. Failure preserves both the bytes and the revision.",
+        "refs": ["abi/rights"],
         "params": [
           { "name": "handle", "type": "CJ_Handle" },
           { "name": "expected", "type": "u64" },
@@ -168,6 +193,7 @@
         "ret": "i32",
         "anchor": "",
         "doc": "Require Observe. Return one if the revision has changed since opening or\nthe last successful check, otherwise zero. A failed check consumes no change.",
+        "refs": ["abi/rights"],
         "params": [{ "name": "handle", "type": "CJ_Handle" }]
       },
       {
@@ -175,6 +201,7 @@
         "ret": "void",
         "anchor": "",
         "doc": "Release this open handle. Closing it again has no effect.",
+        "refs": [],
         "params": [{ "name": "handle", "type": "CJ_Handle" }]
       }
     ]
@@ -207,14 +234,33 @@
         },
         {
           "kind": "tag",
-          "name": "code",
-          "args": "",
+          "name": "sequence",
+          "args": "The second open succeeds. The handle still cannot be used to write.",
+          "mermaid": "sequenceDiagram\n  participant n0 as Editor\n  participant n1 as Host\n  n0->>n1: Open read + write\n  n1-->>n0: Open failed\n  n0->>n1: Open for reading\n  n1-->>n0: Handle A\n  n0->>n1: Read from A\n  n1-->>n0: \"hello\"\n  n0->>n1: Write to A\n  n1-->>n0: Permission denied\n",
           "file": "spec/spec.fdoc",
           "line": 19,
           "children": [
             {
               "kind": "text",
-              "text": "\nopen for reading and writing   failed\nopen for reading               handle A\nread A from the start          \"hello\"\nwrite \"welcome\" to A           denied\nclose A\nread A from the start          stale\n"
+              "text": "\nEditor -> Host : Open read + write\nHost --> Editor : Open failed\nEditor -> Host : Open for reading\nHost --> Editor : Handle A\nEditor -> Host : Read from A\nHost --> Editor : \"hello\"\nEditor -> Host : Write to A\nHost --> Editor : Permission denied\n"
+            }
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 280 440\" width=\"280\" height=\"440\" style=\"--bg:THEME_BG;--fg:THEME_FG;--line:THEME_LINE;--accent:THEME_ACCENT;--muted:THEME_MUTED;--surface:THEME_SURFACE;--border:THEME_BORDER\">\n<style>\n  text { font-family: 'Inter', system-ui, sans-serif; }\n  svg {\n    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */\n    --_text:          var(--fg);\n    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));\n    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));\n    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));\n    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));\n    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));\n    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));\n    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));\n    --_group-fill:    var(--bg);\n    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));\n    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));\n    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));\n  }\n</style>\n<defs>\n  <marker id=\"seq-arrow\" markerWidth=\"8\" markerHeight=\"5\" refX=\"8\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polygon points=\"0 0, 8 2.5, 0 5\" fill=\"var(--_arrow)\" />\n  </marker>\n  <marker id=\"seq-arrow-open\" markerWidth=\"8\" markerHeight=\"5\" refX=\"8\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polyline points=\"0 0, 8 2.5, 0 5\" fill=\"none\" stroke=\"var(--_arrow)\" stroke-width=\"1\" />\n  </marker>\n</defs>\n<line class=\"lifeline\" data-actor=\"n0\" x1=\"70\" y1=\"70\" x2=\"70\" y2=\"410\" stroke=\"var(--_line)\" stroke-width=\"0.75\" stroke-dasharray=\"6 4\" />\n<line class=\"lifeline\" data-actor=\"n1\" x1=\"210\" y1=\"70\" x2=\"210\" y2=\"410\" stroke=\"var(--_line)\" stroke-width=\"0.75\" stroke-dasharray=\"6 4\" />\n<g class=\"message\" data-from=\"n0\" data-to=\"n1\" data-label=\"Open read + write\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"70\" y1=\"90\" x2=\"210\" y2=\"90\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"80\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Open read + write</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n0\" data-label=\"Open failed\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"130\" x2=\"70\" y2=\"130\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"120\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Open failed</text>\n</g>\n<g class=\"message\" data-from=\"n0\" data-to=\"n1\" data-label=\"Open for reading\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"70\" y1=\"170\" x2=\"210\" y2=\"170\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"160\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Open for reading</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n0\" data-label=\"Handle A\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"210\" x2=\"70\" y2=\"210\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"200\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Handle A</text>\n</g>\n<g class=\"message\" data-from=\"n0\" data-to=\"n1\" data-label=\"Read from A\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"70\" y1=\"250\" x2=\"210\" y2=\"250\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"240\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Read from A</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n0\" data-label=\"hello\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"290\" x2=\"70\" y2=\"290\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"280\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">hello</text>\n</g>\n<g class=\"message\" data-from=\"n0\" data-to=\"n1\" data-label=\"Write to A\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"70\" y1=\"330\" x2=\"210\" y2=\"330\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"320\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Write to A</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n0\" data-label=\"Permission denied\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"370\" x2=\"70\" y2=\"370\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"360\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Permission denied</text>\n</g>\n<g class=\"actor\" data-id=\"n0\" data-label=\"Editor\" data-type=\"participant\">\n  <rect x=\"30\" y=\"30\" width=\"80\" height=\"40\" rx=\"4\" ry=\"4\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"1\" />\n  <text x=\"70\" y=\"50\" font-size=\"13\" text-anchor=\"middle\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Editor</text>\n</g>\n<g class=\"actor\" data-id=\"n1\" data-label=\"Host\" data-type=\"participant\">\n  <rect x=\"170\" y=\"30\" width=\"80\" height=\"40\" rx=\"4\" ry=\"4\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"1\" />\n  <text x=\"210\" y=\"50\" font-size=\"13\" text-anchor=\"middle\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Host</text>\n</g>\n</svg>"
+        },
+        {
+          "kind": "text",
+          "text": "\n\nAn editor that can work in read-only mode may retry. It must check the\nsecond result too. Both fields of a failed handle are zero.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "code",
+          "args": "odin",
+          "file": "spec/spec.fdoc",
+          "line": 33,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nopen_notes :: proc(open: cj_open_Proc) -> CJ_Handle {\n    path: cstring = \"/project/notes\"\n    h := open(path, {.Read, .Write})\n    if h == (CJ_Handle{}) {\n        return open(path, {.Read})\n    }\n    return h\n}\n"
             }
           ]
         },
@@ -261,22 +307,39 @@
           "children": [
             {
               "kind": "text",
-              "text": "\nCombine rights with bitwise OR. Each bit has one meaning.\n\n"
+              "text": "\nEach right occupies one bit. The enum gives the bit positions. A set\ncan hold several rights at once.\n\n"
             },
             {
               "kind": "tag",
               "name": "bitflags",
-              "args": "CJ_Rights u16",
+              "args": "CJ_Rights u16 CJ_Right",
               "file": "spec/resources.fdoc",
-              "line": 25,
+              "line": 26,
               "children": [
                 {
                   "kind": "text",
-                  "text": "\n  Read     = 1 << 0  // Read document bytes\n  Write    = 1 << 1  // Replace a document\n  Observe  = 1 << 2  // Check for changes\n  Connect  = 1 << 3  // Establish a signal connection\n  Execute  = 1 << 4  // Run a program\n  Delegate = 1 << 5  // Give another namespace a subset of these rights\n  Control  = 1 << 6  // Send commands to a device\n"
+                  "text": "\n  Read     = 1 << 0  // Read document bytes\n  Write    = 1 << 1  // Replace a document\n  Observe  = 1 << 2  // Check for changes\n  Connect  = 1 << 3  // Connect signals\n  Execute  = 1 << 4  // Run a program\n  Delegate = 1 << 5  // Share rights\n  Control  = 1 << 6  // Command a device\n"
                 }
               ]
             },
             { "kind": "text", "text": "\n" }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "\n\nAn editor that only displays changes needs two rights. In Odin, the\nset below has bits 0 and 2 set, giving the mask `0x0005`.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "code",
+          "args": "odin",
+          "file": "spec/resources.fdoc",
+          "line": 40,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nviewer :: CJ_Rights{.Read, .Observe}\n#assert(transmute(u16) viewer == 0x0005)\n"
+            }
           ]
         },
         { "kind": "text", "text": "\n" }
@@ -288,14 +351,30 @@
       "name": "section",
       "args": "Sharing and revocation",
       "file": "spec/resources.fdoc",
-      "line": 37,
+      "line": 46,
       "sectionId": "sharing-and-revocation",
       "depth": 1,
       "children": [
         {
           "kind": "text",
-          "text": "\nA handle belongs to one open operation. Opening the same name twice\nproduces independent handles. Closing one leaves the other usable.\nA host must reject a handle from a different cartridge even if the\nnumbers happen to match.\n\nTo share access, the host binds a resource to a name in another namespace.\nThe source handle must have `Delegate` and every right being passed on.\nThe binding refers to the original resource. Changes made through either\nname are visible through both.\n\nClosing the source handle leaves the binding in place. Revoking a binding\ninvalidates its open handles and every binding derived from it. Other\nbranches remain usable. Revoking the original resource invalidates them all.\n\nFor example, a teacher shares a score with two students. If the teacher\nrevokes one student's access, that student's next read fails. The other\nstudent can keep reading. Republishing a score at the old name requires a\nfresh open. No old handle can regain access.\n"
-        }
+          "text": "\nA handle belongs to one open operation. Opening the same name twice\nproduces independent handles. Closing one leaves the other usable.\nA host must reject a handle from a different cartridge even if the\nnumbers happen to match.\n\nTo share access, the host binds a resource to a name in another namespace.\nThe source handle must have `Delegate` and every right being passed on.\nThe binding refers to the original resource. Changes made through either\nname are visible through both.\n\nClosing the source handle leaves the binding in place. Revoking a binding\ninvalidates its open handles and every binding derived from it. Other\nbranches remain usable. Revoking the original resource invalidates them all.\n\nFor example, a teacher shares a score with two students. If the teacher\nrevokes one student's access, that student's next read fails. The other\nstudent can keep reading. Republishing a score at the old name requires a\nfresh open. No old handle can regain access.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "pic",
+          "args": "Revoking Ada's access also cuts off her viewer. Jo's access survives.",
+          "mermaid": "flowchart LR\n  n0[\"Score\"]\n  n1[\"Ada\"]\n  n2[\"Viewer\"]\n  n3[\"Jo\"]\n  n0 -->|\"revoked\"| n1\n  n1 -->|\"stale\"| n2\n  n0 -->|\"still readable\"| n3\n",
+          "file": "spec/resources.fdoc",
+          "line": 66,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nScore -> Ada : revoked\nAda -> Viewer : stale\nScore -> Jo : still readable\n"
+            }
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 470.372 156.5\" width=\"470.372\" height=\"156.5\" style=\"--bg:THEME_BG;--fg:THEME_FG;--line:THEME_LINE;--accent:THEME_ACCENT;--muted:THEME_MUTED;--surface:THEME_SURFACE;--border:THEME_BORDER\">\n<style>\n  text { font-family: 'Inter', system-ui, sans-serif; }\n  svg {\n    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */\n    --_text:          var(--fg);\n    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));\n    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));\n    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));\n    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));\n    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));\n    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));\n    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));\n    --_group-fill:    var(--bg);\n    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));\n    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));\n    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));\n  }\n</style>\n<defs>\n  <marker id=\"arrowhead\" markerWidth=\"8\" markerHeight=\"5\" refX=\"7\" refY=\"2.5\" orient=\"auto\">\n    <polygon points=\"0 0, 8 2.5, 0 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n  <marker id=\"arrowhead-start\" markerWidth=\"8\" markerHeight=\"5\" refX=\"1\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polygon points=\"8 0, 0 2.5, 8 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n</defs>\n<polyline class=\"edge\" data-from=\"n0\" data-to=\"n1\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"revoked\" points=\"95,59.75 115,59.75 115,34.45 218.84300000000002,34.45\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n1\" data-to=\"n2\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"stale\" points=\"284.505,34.45 370.926,34.45\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n0\" data-to=\"n3\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"still readable\" points=\"95,72.05000000000001 115.00000000000006,72.05000000000001 115.00000000000006,97.35000000000001 218.84300000000002,97.35000000000001\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<g class=\"edge-label\" data-from=\"n0\" data-to=\"n1\" data-label=\"revoked\">\n  <rect x=\"123.00000000000001\" y=\"18.450000000000003\" width=\"58.042\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"152.02100000000002\" y=\"33.6\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">revoked</text>\n</g>\n<g class=\"edge-label\" data-from=\"n1\" data-to=\"n2\" data-label=\"stale\">\n  <rect x=\"302.704\" y=\"18.450000000000003\" width=\"40.221999999999994\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"322.815\" y=\"33.6\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">stale</text>\n</g>\n<g class=\"edge-label\" data-from=\"n0\" data-to=\"n3\" data-label=\"still readable\">\n  <rect x=\"123.00000000000006\" y=\"81.35000000000001\" width=\"77.644\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"161.82200000000006\" y=\"96.50000000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">still readable</text>\n</g>\n<g class=\"node\" data-id=\"n0\" data-label=\"Score\" data-shape=\"rectangle\">\n  <rect x=\"16\" y=\"47.45\" width=\"79\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"55.5\" y=\"65.9\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Score</text>\n</g>\n<g class=\"node\" data-id=\"n1\" data-label=\"Ada\" data-shape=\"rectangle\">\n  <rect x=\"218.84300000000002\" y=\"16\" width=\"65.662\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"251.67400000000004\" y=\"34.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Ada</text>\n</g>\n<g class=\"node\" data-id=\"n2\" data-label=\"Viewer\" data-shape=\"rectangle\">\n  <rect x=\"370.926\" y=\"16\" width=\"83.446\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"412.649\" y=\"34.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Viewer</text>\n</g>\n<g class=\"node\" data-id=\"n3\" data-label=\"Jo\" data-shape=\"rectangle\">\n  <rect x=\"218.84300000000002\" y=\"78.9\" width=\"60\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"248.84300000000002\" y=\"97.35000000000001\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Jo</text>\n</g>\n</svg>"
+        },
+        { "kind": "text", "text": "\n" }
       ]
     },
     { "kind": "text", "text": "\n\n" },
@@ -304,26 +383,28 @@
       "name": "section",
       "args": "Editing a document",
       "file": "spec/resources.fdoc",
-      "line": 58,
+      "line": 73,
       "sectionId": "editing-a-document",
       "depth": 1,
       "children": [
         {
           "kind": "text",
-          "text": "\nA document is a sequence of bytes with a revision. A new document starts at\nrevision 1. Each replacement that changes the bytes advances the revision\nonce. Readers see either the entire old document or the entire replacement.\n\nTo edit safely, read the revision, read the bytes, then check the revision\nagain. If it changed during the read, discard the bytes and retry. Pass\nthe revision you read when saving. The host checks it before comparing bytes.\n\n"
+          "text": "\nA document is a sequence of bytes with a revision. A new document starts at\nrevision 1. Each replacement that changes the bytes advances the revision\nonce. Readers see either the entire old document or the entire replacement.\n\nTo edit safely, read the revision, read the bytes, then check the revision\nagain. If it changed during the read, discard the bytes and retry. Pass\nthe revision you read when saving. The host checks it before comparing bytes.\n\nAda and Jo both read the word \"blue\" at revision 7. Each changes it to\n\"red\" and tries to save.\n\n"
         },
         {
           "kind": "tag",
-          "name": "code",
-          "args": "",
+          "name": "sequence",
+          "args": "Jo's first save conflicts even though Ada already wrote the same word.",
+          "mermaid": "sequenceDiagram\n  participant n0 as Ada\n  participant n1 as Document\n  participant n2 as Jo\n  n0->>n1: Save red at 7\n  n1-->>n0: Saved at 8\n  n2->>n1: Save red at 7\n  n1-->>n2: Conflict\n  n2->>n1: Read again\n  n1-->>n2: red at 8\n  n2->>n1: Save red at 8\n  n1-->>n2: Unchanged at 8\n",
           "file": "spec/resources.fdoc",
-          "line": 67,
+          "line": 85,
           "children": [
             {
               "kind": "text",
-              "text": "\nAda and Jo read \"blue\" at revision 7.\nAda writes \"red\" at 7.   Saved at 8.\nJo writes \"red\" at 7.    Conflict.\nJo reads again at 8.\nJo writes \"red\" at 8.    Still at 8.\n"
+              "text": "\nAda -> Document : Save red at 7\nDocument --> Ada : Saved at 8\nJo -> Document : Save red at 7\nDocument --> Jo : Conflict\nJo -> Document : Read again\nDocument --> Jo : red at 8\nJo -> Document : Save red at 8\nDocument --> Jo : Unchanged at 8\n"
             }
-          ]
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 420 440\" width=\"420\" height=\"440\" style=\"--bg:THEME_BG;--fg:THEME_FG;--line:THEME_LINE;--accent:THEME_ACCENT;--muted:THEME_MUTED;--surface:THEME_SURFACE;--border:THEME_BORDER\">\n<style>\n  text { font-family: 'Inter', system-ui, sans-serif; }\n  svg {\n    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */\n    --_text:          var(--fg);\n    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));\n    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));\n    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));\n    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));\n    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));\n    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));\n    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));\n    --_group-fill:    var(--bg);\n    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));\n    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));\n    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));\n  }\n</style>\n<defs>\n  <marker id=\"seq-arrow\" markerWidth=\"8\" markerHeight=\"5\" refX=\"8\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polygon points=\"0 0, 8 2.5, 0 5\" fill=\"var(--_arrow)\" />\n  </marker>\n  <marker id=\"seq-arrow-open\" markerWidth=\"8\" markerHeight=\"5\" refX=\"8\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polyline points=\"0 0, 8 2.5, 0 5\" fill=\"none\" stroke=\"var(--_arrow)\" stroke-width=\"1\" />\n  </marker>\n</defs>\n<line class=\"lifeline\" data-actor=\"n0\" x1=\"70\" y1=\"70\" x2=\"70\" y2=\"410\" stroke=\"var(--_line)\" stroke-width=\"0.75\" stroke-dasharray=\"6 4\" />\n<line class=\"lifeline\" data-actor=\"n1\" x1=\"210\" y1=\"70\" x2=\"210\" y2=\"410\" stroke=\"var(--_line)\" stroke-width=\"0.75\" stroke-dasharray=\"6 4\" />\n<line class=\"lifeline\" data-actor=\"n2\" x1=\"350\" y1=\"70\" x2=\"350\" y2=\"410\" stroke=\"var(--_line)\" stroke-width=\"0.75\" stroke-dasharray=\"6 4\" />\n<g class=\"message\" data-from=\"n0\" data-to=\"n1\" data-label=\"Save red at 7\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"70\" y1=\"90\" x2=\"210\" y2=\"90\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"80\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Save red at 7</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n0\" data-label=\"Saved at 8\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"130\" x2=\"70\" y2=\"130\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"120\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Saved at 8</text>\n</g>\n<g class=\"message\" data-from=\"n2\" data-to=\"n1\" data-label=\"Save red at 7\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"350\" y1=\"170\" x2=\"210\" y2=\"170\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"160\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Save red at 7</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n2\" data-label=\"Conflict\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"210\" x2=\"350\" y2=\"210\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"200\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Conflict</text>\n</g>\n<g class=\"message\" data-from=\"n2\" data-to=\"n1\" data-label=\"Read again\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"350\" y1=\"250\" x2=\"210\" y2=\"250\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"240\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Read again</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n2\" data-label=\"red at 8\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"290\" x2=\"350\" y2=\"290\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"280\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">red at 8</text>\n</g>\n<g class=\"message\" data-from=\"n2\" data-to=\"n1\" data-label=\"Save red at 8\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"350\" y1=\"330\" x2=\"210\" y2=\"330\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"320\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Save red at 8</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n2\" data-label=\"Unchanged at 8\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"370\" x2=\"350\" y2=\"370\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"360\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Unchanged at 8</text>\n</g>\n<g class=\"actor\" data-id=\"n0\" data-label=\"Ada\" data-type=\"participant\">\n  <rect x=\"30\" y=\"30\" width=\"80\" height=\"40\" rx=\"4\" ry=\"4\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"1\" />\n  <text x=\"70\" y=\"50\" font-size=\"13\" text-anchor=\"middle\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Ada</text>\n</g>\n<g class=\"actor\" data-id=\"n1\" data-label=\"Document\" data-type=\"participant\">\n  <rect x=\"164.126\" y=\"30\" width=\"91.748\" height=\"40\" rx=\"4\" ry=\"4\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"1\" />\n  <text x=\"210\" y=\"50\" font-size=\"13\" text-anchor=\"middle\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Document</text>\n</g>\n<g class=\"actor\" data-id=\"n2\" data-label=\"Jo\" data-type=\"participant\">\n  <rect x=\"310\" y=\"30\" width=\"80\" height=\"40\" rx=\"4\" ry=\"4\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"1\" />\n  <text x=\"350\" y=\"50\" font-size=\"13\" text-anchor=\"middle\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Jo</text>\n</g>\n</svg>"
         },
         {
           "kind": "text",
@@ -344,8 +425,24 @@
       "children": [
         {
           "kind": "text",
-          "text": "\nA connection carries data from an output to a compatible input. The host\nchecks access at both ends and verifies that the input accepts the output's\ndata type before it connects them. A failed request leaves existing\nconnections unchanged.\n\nThe host chooses how to carry the data. It tries the most direct compatible\npath first. Images, materials and masks can stay on a shared graphics device.\nAudio can stay on a shared audio processor. Documents and shader source can use\na document service. Events and controls can use an event service.\n\nIf the endpoints cannot use that path, the host tries a shared memory region,\nthen a stream that both endpoints support. Raw memory requires a shared region.\nIf no path works, the host reports that the connection is unsupported.\n\nDevice identifiers have meaning only within the host that issued them.\nTwo machines reporting the same number cannot assume they share a device.\n\nFor example, a camera and a projector on the same graphics device can pass\nan image directly. A remote projector may need a stream. Disconnecting the\ncamera stops delivery in either case. The receiver must distinguish a\ndisconnected input from a camera still producing the same frame.\n"
-        }
+          "text": "\nA connection carries data from an output to a compatible input. The host\nchecks access at both ends and verifies that the input accepts the output's\ndata type before it connects them. A failed request leaves existing\nconnections unchanged.\n\nThe host chooses how to carry the data. It tries the most direct compatible\npath first. Images, materials and masks can stay on a shared graphics device.\nAudio can stay on a shared audio processor. Documents and shader source can use\na document service. Events and controls can use an event service.\n\nIf the endpoints cannot use that path, the host tries a shared memory region,\nthen a stream that both endpoints support. Raw memory requires a shared region.\nIf no path works, the host reports that the connection is unsupported.\n\nDevice identifiers have meaning only within the host that issued them.\nTwo machines reporting the same number cannot assume they share a device.\n\nFor example, a camera and a projector on the same graphics device can pass\nan image directly. A remote projector may need a stream. Disconnecting the\ncamera stops delivery in either case. The receiver must distinguish a\ndisconnected input from a camera still producing the same frame.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "pic",
+          "args": "One camera can feed a nearby projector and a remote display through different paths.",
+          "mermaid": "flowchart LR\n  n0[\"Camera\"]\n  n1[\"Projector\"]\n  n2[\"Remote display\"]\n  n0 -->|\"Shared image\"| n1\n  n0 -->|\"Video stream\"| n2\n",
+          "file": "spec/connections.fdoc",
+          "line": 24,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nCamera -> Projector : Shared image\nCamera -> Remote display : Video stream\n"
+            }
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 384.853 156.5\" width=\"384.853\" height=\"156.5\" style=\"--bg:THEME_BG;--fg:THEME_FG;--line:THEME_LINE;--accent:THEME_ACCENT;--muted:THEME_MUTED;--surface:THEME_SURFACE;--border:THEME_BORDER\">\n<style>\n  text { font-family: 'Inter', system-ui, sans-serif; }\n  svg {\n    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */\n    --_text:          var(--fg);\n    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));\n    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));\n    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));\n    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));\n    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));\n    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));\n    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));\n    --_group-fill:    var(--bg);\n    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));\n    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));\n    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));\n  }\n</style>\n<defs>\n  <marker id=\"arrowhead\" markerWidth=\"8\" markerHeight=\"5\" refX=\"7\" refY=\"2.5\" orient=\"auto\">\n    <polygon points=\"0 0, 8 2.5, 0 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n  <marker id=\"arrowhead-start\" markerWidth=\"8\" markerHeight=\"5\" refX=\"1\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polygon points=\"8 0, 0 2.5, 8 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n</defs>\n<polyline class=\"edge\" data-from=\"n0\" data-to=\"n1\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"Shared image\" points=\"103.892,59.75 123.892,59.75 123.892,34.45 240.506,34.45\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n0\" data-to=\"n2\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"Video stream\" points=\"103.892,72.05000000000001 123.892,72.05000000000001 123.892,97.35000000000001 240.506,97.35000000000001\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<g class=\"edge-label\" data-from=\"n0\" data-to=\"n1\" data-label=\"Shared image\">\n  <rect x=\"131.892\" y=\"18.450000000000003\" width=\"82.39600000000002\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"173.09\" y=\"33.6\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">Shared image</text>\n</g>\n<g class=\"edge-label\" data-from=\"n0\" data-to=\"n2\" data-label=\"Video stream\">\n  <rect x=\"131.892\" y=\"81.35000000000001\" width=\"78.832\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"171.308\" y=\"96.50000000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">Video stream</text>\n</g>\n<g class=\"node\" data-id=\"n0\" data-label=\"Camera\" data-shape=\"rectangle\">\n  <rect x=\"16\" y=\"47.45\" width=\"87.892\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"59.946\" y=\"65.9\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Camera</text>\n</g>\n<g class=\"node\" data-id=\"n1\" data-label=\"Projector\" data-shape=\"rectangle\">\n  <rect x=\"240.506\" y=\"16\" width=\"98.266\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"289.639\" y=\"34.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Projector</text>\n</g>\n<g class=\"node\" data-id=\"n2\" data-label=\"Remote display\" data-shape=\"rectangle\">\n  <rect x=\"240.506\" y=\"78.9\" width=\"130.12900000000002\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"305.57050000000004\" y=\"97.35000000000001\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Remote display</text>\n</g>\n</svg>"
+        },
+        { "kind": "text", "text": "\n" }
       ]
     },
     { "kind": "text", "text": "\n\n" },
@@ -354,13 +451,32 @@
       "name": "section",
       "args": "Projects and views",
       "file": "spec/connections.fdoc",
-      "line": 25,
+      "line": 30,
       "sectionId": "projects-and-views",
       "depth": 1,
       "children": [
         {
           "kind": "text",
-          "text": "\nStitch groups running cartridges and their connections into projects.\nA project owns its children and exposes selected inputs and outputs.\nA view lets someone inspect or edit a project. Closing a view leaves the\nproject running until its owner stops it.\n\nSuppose a room has two copies of the same song. Each copy has its own\nplayback position, instruments and cables. Opening the first copy in Pattern\nmust attach to that instance. It must neither restart playback nor add a\nsecond audio source.\n\nIf another editor inserts an effect, the wall display and Pattern must both\nshow the new connection. If the editor disconnects the only route to the\nspeakers, sound stops once queued samples drain. The playback position\nkeeps advancing. A person joining later must see the disconnected route.\nThe second copy of the song stays untouched.\n"
+          "text": "\nStitch groups running cartridges and their connections into projects.\nA project owns its children and exposes selected inputs and outputs.\nA view lets someone inspect or edit a project. Closing a view leaves the\nproject running until its owner stops it.\n\nSuppose a room has two copies of the same song. Each copy has its own\nplayback position, instruments and cables. Opening the first copy in Pattern\nmust attach to that instance. It must neither restart playback nor add a\nsecond audio source.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "pic",
+          "args": "Two views edit the same song. Only the song sends audio to the speakers.",
+          "mermaid": "flowchart LR\n  n0[\"Wall display\"]\n  n1[\"Song A\"]\n  n2[\"Pattern\"]\n  n3[\"Speakers\"]\n  n0 -->|\"edit\"| n1\n  n2 -->|\"edit\"| n1\n  n1 -->|\"audio\"| n3\n",
+          "file": "spec/connections.fdoc",
+          "line": 41,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nWall display -> Song A : edit\nPattern -> Song A : edit\nSong A -> Speakers : audio\n"
+            }
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 519.0889999999999 156.5\" width=\"519.0889999999999\" height=\"156.5\" style=\"--bg:THEME_BG;--fg:THEME_FG;--line:THEME_LINE;--accent:THEME_ACCENT;--muted:THEME_MUTED;--surface:THEME_SURFACE;--border:THEME_BORDER\">\n<style>\n  text { font-family: 'Inter', system-ui, sans-serif; }\n  svg {\n    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */\n    --_text:          var(--fg);\n    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));\n    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));\n    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));\n    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));\n    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));\n    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));\n    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));\n    --_group-fill:    var(--bg);\n    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));\n    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));\n    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));\n  }\n</style>\n<defs>\n  <marker id=\"arrowhead\" markerWidth=\"8\" markerHeight=\"5\" refX=\"7\" refY=\"2.5\" orient=\"auto\">\n    <polygon points=\"0 0, 8 2.5, 0 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n  <marker id=\"arrowhead-start\" markerWidth=\"8\" markerHeight=\"5\" refX=\"1\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polygon points=\"8 0, 0 2.5, 8 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n</defs>\n<polyline class=\"edge\" data-from=\"n0\" data-to=\"n1\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"edit\" points=\"140.942,34.45 205.88599999999997,34.45 205.88599999999997,59.75 217.88599999999997,59.75\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n2\" data-to=\"n1\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"edit\" points=\"114.26599999999999,97.35000000000001 205.88599999999997,97.35000000000001 205.88599999999997,72.05000000000001 217.88599999999997,72.05000000000001\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n1\" data-to=\"n3\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"audio\" points=\"302.073,65.9 401.859,65.9\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<g class=\"edge-label\" data-from=\"n0\" data-to=\"n1\" data-label=\"edit\">\n  <rect x=\"155.60399999999998\" y=\"18.450000000000003\" width=\"34.282\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"172.74499999999998\" y=\"33.6\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">edit</text>\n</g>\n<g class=\"edge-label\" data-from=\"n2\" data-to=\"n1\" data-label=\"edit\">\n  <rect x=\"155.60399999999998\" y=\"81.35000000000001\" width=\"34.282\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"172.74499999999998\" y=\"96.50000000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">edit</text>\n</g>\n<g class=\"edge-label\" data-from=\"n1\" data-to=\"n3\" data-label=\"audio\">\n  <rect x=\"330.073\" y=\"49.90000000000001\" width=\"43.786\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"351.966\" y=\"65.05000000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">audio</text>\n</g>\n<g class=\"node\" data-id=\"n0\" data-label=\"Wall display\" data-shape=\"rectangle\">\n  <rect x=\"29.338\" y=\"16\" width=\"111.604\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"85.14\" y=\"34.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Wall display</text>\n</g>\n<g class=\"node\" data-id=\"n1\" data-label=\"Song A\" data-shape=\"rectangle\">\n  <rect x=\"217.88599999999997\" y=\"47.45\" width=\"84.18700000000001\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"259.9795\" y=\"65.9\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Song A</text>\n</g>\n<g class=\"node\" data-id=\"n2\" data-label=\"Pattern\" data-shape=\"rectangle\">\n  <rect x=\"29.338\" y=\"78.9\" width=\"84.928\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"71.80199999999999\" y=\"97.35000000000001\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Pattern</text>\n</g>\n<g class=\"node\" data-id=\"n3\" data-label=\"Speakers\" data-shape=\"rectangle\">\n  <rect x=\"401.859\" y=\"47.45\" width=\"101.22999999999999\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"452.474\" y=\"65.9\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Speakers</text>\n</g>\n</svg>"
+        },
+        {
+          "kind": "text",
+          "text": "\n\nIf another editor inserts an effect, the wall display and Pattern must both\nshow the new connection. If the editor disconnects the only route to the\nspeakers, sound stops once queued samples drain. The playback position\nkeeps advancing. A person joining later must see the disconnected route.\nThe second copy of the song stays untouched.\n"
         }
       ]
     },
@@ -400,9 +516,18 @@
           "file": "spec/interface.fdoc",
           "line": 16,
           "children": [
+            { "kind": "text", "text": "\nWrite one complete " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "abi/stat",
+              "file": "spec/interface.fdoc",
+              "line": 17,
+              "children": [{ "kind": "text", "text": "CJ_Stat" }]
+            },
             {
               "kind": "text",
-              "text": "\nWrite one complete CJ_Stat to the destination. Return its size in bytes.\nA buffer smaller than the record is invalid.\n"
+              "text": " to the destination. Return its size in bytes.\nA buffer smaller than the record is invalid.\n"
             }
           ]
         },
@@ -414,9 +539,18 @@
           "file": "spec/interface.fdoc",
           "line": 21,
           "children": [
+            { "kind": "text", "text": "\nRequire " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "abi/rights",
+              "file": "spec/interface.fdoc",
+              "line": 22,
+              "children": [{ "kind": "text", "text": "Read" }]
+            },
             {
               "kind": "text",
-              "text": "\nRequire Read. Copy up to cap bytes of a document starting at offset and\nreturn the count. Reading exactly at the end returns zero. An offset past\nthe end is invalid. Return at most 2,147,483,647 bytes in one call so the\ncount fits the signed result. A nonempty read before the end must make\nprogress or report an error.\n"
+              "text": ". Copy up to cap bytes of a document starting at offset and\nreturn the count. Reading exactly at the end returns zero. An offset past\nthe end is invalid. Return at most 2,147,483,647 bytes in one call so the\ncount fits the signed result. A nonempty read before the end must make\nprogress or report an error.\n"
             }
           ]
         },
@@ -428,9 +562,18 @@
           "file": "spec/interface.fdoc",
           "line": 29,
           "children": [
+            { "kind": "text", "text": "\nRequire " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "abi/rights",
+              "file": "spec/interface.fdoc",
+              "line": 30,
+              "children": [{ "kind": "text", "text": "Write" }]
+            },
             {
               "kind": "text",
-              "text": "\nRequire Write. Replace the whole document with len bytes. An empty\nreplacement clears it. If expected is nonzero and differs from the current\nrevision, report a conflict. Return zero on success, including an unchanged\nwrite. Failure preserves both the bytes and the revision.\n"
+              "text": ". Replace the whole document with len bytes. An empty\nreplacement clears it. If expected is nonzero and differs from the current\nrevision, report a conflict. Return zero on success, including an unchanged\nwrite. Failure preserves both the bytes and the revision.\n"
             }
           ]
         },
@@ -442,9 +585,18 @@
           "file": "spec/interface.fdoc",
           "line": 36,
           "children": [
+            { "kind": "text", "text": "\nRequire " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "abi/rights",
+              "file": "spec/interface.fdoc",
+              "line": 37,
+              "children": [{ "kind": "text", "text": "Observe" }]
+            },
             {
               "kind": "text",
-              "text": "\nRequire Observe. Return one if the revision has changed since opening or\nthe last successful check, otherwise zero. A failed check consumes no change.\n"
+              "text": ". Return one if the revision has changed since opening or\nthe last successful check, otherwise zero. A failed check consumes no change.\n"
             }
           ]
         },
@@ -560,7 +712,7 @@
               "children": [
                 {
                   "kind": "text",
-                  "text": "\n  size:     u64 @ 0\n  revision: u64 @ 8\n  rights:   u16 @ 16\n  kind:     u16 @ 18\n  reserved: u32 @ 20\n"
+                  "text": "\n  size:     u64 @ 0\n  revision: u64 @ 8\n  rights:   CJ_Rights @ 16\n  kind:     CJ_Kind @ 18\n  reserved: u32 @ 20\n"
                 }
               ]
             },
@@ -570,15 +722,29 @@
         { "kind": "text", "text": "\n\n" },
         {
           "kind": "tag",
-          "name": "code",
-          "args": "",
+          "name": "def",
+          "args": "abi/kind",
           "file": "spec/interface.fdoc",
           "line": 93,
           "children": [
             {
               "kind": "text",
-              "text": "\nkind    0 document    1 events    2 image    3 audio    4 shared memory\n        5 control     6 material  7 mask     8 shader source\n"
-            }
+              "text": "\nA resource has exactly one kind. The kind determines which operations\nit supports, even when the handle grants several rights.\n"
+            },
+            {
+              "kind": "tag",
+              "name": "enum",
+              "args": "CJ_Kind u16",
+              "file": "spec/interface.fdoc",
+              "line": 96,
+              "children": [
+                {
+                  "kind": "text",
+                  "text": "\n  Document = 0\n  Events = 1\n  Image = 2\n  Audio = 3\n  Memory = 4\n  Control = 5\n  Material = 6\n  Mask = 7\n  Shader = 8\n"
+                }
+              ]
+            },
+            { "kind": "text", "text": "\n" }
           ]
         },
         { "kind": "text", "text": "\n\n" },
@@ -587,7 +753,7 @@
           "name": "def",
           "args": "abi/gpu-cmd",
           "file": "spec/interface.fdoc",
-          "line": 98,
+          "line": 109,
           "children": [
             {
               "kind": "text",
@@ -598,7 +764,7 @@
               "name": "struct",
               "args": "CJ_Cmd_Header align=4 size=8",
               "file": "spec/interface.fdoc",
-              "line": 102,
+              "line": 113,
               "children": [
                 {
                   "kind": "text",
@@ -619,7 +785,7 @@
       "name": "section",
       "args": "References",
       "file": "spec/spec.fdoc",
-      "line": 35,
+      "line": 51,
       "sectionId": "references",
       "depth": 1,
       "children": [
@@ -632,7 +798,7 @@
           "name": "source",
           "args": "https://9p.io/sys/doc/names.html",
           "file": "spec/spec.fdoc",
-          "line": 39,
+          "line": 55,
           "children": [
             { "kind": "text", "text": "The Use of Name Spaces in Plan 9" }
           ]
@@ -646,7 +812,7 @@
           "name": "source",
           "args": "https://www.rfc-editor.org/rfc/rfc9110#section-13.1.1",
           "file": "spec/spec.fdoc",
-          "line": 45,
+          "line": 61,
           "children": [{ "kind": "text", "text": "HTTP conditional requests" }]
         },
         {
@@ -658,7 +824,7 @@
           "name": "source",
           "args": "https://www.w3.org/TR/webgpu/#dom-gpuadapter-requestdevice",
           "file": "spec/spec.fdoc",
-          "line": 50,
+          "line": 66,
           "children": [{ "kind": "text", "text": "WebGPU device requests" }]
         },
         {

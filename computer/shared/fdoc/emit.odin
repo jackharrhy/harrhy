@@ -7,6 +7,7 @@
 package fdoc
 
 import "core:fmt"
+import "core:math/bits"
 import "core:strings"
 
 @(private)
@@ -82,6 +83,47 @@ write_doc_comment :: proc(b: ^strings.Builder, prefix, doc, anchor: string) {
 	}
 }
 
+@(private)
+c_enum :: proc(e: Enum_Spec) -> string {
+	b: strings.Builder
+	strings.builder_init(&b, context.temp_allocator)
+	fmt.sbprintf(&b, "typedef %s %s;\n", c_type(e.backing), e.name)
+	for item in e.items {
+		fmt.sbprintf(&b, "#define %s_%s ((%s)%dULL)\n", e.name, item.name, e.name, item.value)
+	}
+	return strings.to_string(b)
+}
+
+@(private)
+odin_enum :: proc(e: Enum_Spec) -> string {
+	b: strings.Builder
+	strings.builder_init(&b, context.temp_allocator)
+	flags := e.bit_name != ""
+	fmt.sbprintf(&b, "%s :: enum %s {{\n", e.bit_name if flags else e.name, "u8" if flags else e.backing)
+	width := 0
+	for it in e.items { width = max(width, len(it.name)) }
+	for it in e.items {
+		value := u64(bits.trailing_zeros(it.value)) if flags else it.value
+		fmt.sbprintf(&b, "    %-*s = %d,", width, it.name, value)
+		if it.description != "" { fmt.sbprintf(&b, "  // %s", it.description) }
+		strings.write_byte(&b, '\n')
+	}
+	strings.write_string(&b, "}\n")
+	if flags {
+		fmt.sbprintf(&b, "\n%s :: bit_set[%s; %s]\n", e.name, e.bit_name, e.backing)
+	}
+	return strings.to_string(b)
+}
+
+@(private)
+enum_block :: proc(r: ^Resolved, n: Node) -> string {
+	name, _, _ := strings.partition(n.args, " ")
+	for e in r.enums {
+		if e.name == name { return odin_enum(e) }
+	}
+	return ""
+}
+
 emit_c_header :: proc(r: ^Resolved, guard := "COMPUTERJACK_SPEC_H", allocator := context.allocator) -> string {
 	b: strings.Builder
 	strings.builder_init(&b, allocator)
@@ -89,12 +131,9 @@ emit_c_header :: proc(r: ^Resolved, guard := "COMPUTERJACK_SPEC_H", allocator :=
 	fmt.sbprintf(&b, "#ifndef %s\n#define %s\n\n", guard, guard)
 	strings.write_string(&b, "#include <stdint.h>\n#include <stdbool.h>\n#include <stddef.h>\n\n")
 
-	for bf in r.bitflags {
+	for bf in r.enums {
 		write_doc_comment(&b, "//", bf.doc, bf.anchor_id)
-		fmt.sbprintf(&b, "typedef %s %s;\n", c_type(bf.backing), bf.name)
-		for item in bf.items {
-			fmt.sbprintf(&b, "#define %s_%s ((%s)%dULL)\n", bf.name, item.name, bf.name, item.value)
-		}
+		strings.write_string(&b, c_enum(bf))
 		strings.write_byte(&b, '\n')
 	}
 
@@ -142,12 +181,9 @@ emit_odin :: proc(r: ^Resolved, pkg := "spec", allocator := context.allocator) -
 	strings.builder_init(&b, allocator)
 	fmt.sbprintf(&b, "// Generated from the ComputerJack specification.\npackage %s\n\n", pkg)
 
-	for bf in r.bitflags {
+	for bf in r.enums {
 		write_doc_comment(&b, "//", bf.doc, bf.anchor_id)
-		fmt.sbprintf(&b, "%s :: distinct %s\n", bf.name, bf.backing)
-		for item in bf.items {
-			fmt.sbprintf(&b, "%s_%s :: %s(%d)\n", bf.name, item.name, bf.name, item.value)
-		}
+		strings.write_string(&b, odin_enum(bf))
 		strings.write_byte(&b, '\n')
 	}
 
@@ -194,38 +230,7 @@ emit_odin :: proc(r: ^Resolved, pkg := "spec", allocator := context.allocator) -
 }
 
 @(private)
-pic_to_mermaid :: proc(raw: string, b: ^strings.Builder) {
-	strings.write_string(b, "```mermaid\nflowchart LR\n")
-	rest := strings.trim_space(raw)
-	node_idx := 0
-	for line in strings.split_lines_iterator(&rest) {
-		t := strings.trim_space(line)
-		if t == "" || strings.has_prefix(t, "//") {
-			continue
-		}
-		// Simple `A -> B : label` or `A -> B` syntax
-		if arrow := strings.index(t, "->"); arrow >= 0 {
-			lhs := strings.trim_space(t[:arrow])
-			rhs_all := strings.trim_space(t[arrow + 2:])
-			label := ""
-			rhs := rhs_all
-			if colon := strings.index_byte(rhs_all, ':'); colon >= 0 {
-				rhs = strings.trim_space(rhs_all[:colon])
-				label = strings.trim_space(rhs_all[colon + 1:])
-			}
-			node_idx += 1
-			if label != "" {
-				fmt.sbprintf(b, "  n%d[\"%s\"] -->|\"%s\"| m%d[\"%s\"]\n", node_idx, lhs, label, node_idx, rhs)
-			} else {
-				fmt.sbprintf(b, "  n%d[\"%s\"] --> m%d[\"%s\"]\n", node_idx, lhs, node_idx, rhs)
-			}
-		}
-	}
-	strings.write_string(b, "```\n")
-}
-
-@(private)
-emit_md_nodes :: proc(b: ^strings.Builder, nodes: []Node) {
+emit_md_nodes :: proc(b: ^strings.Builder, r: ^Resolved, nodes: []Node) {
 	for n in nodes {
 		if n.kind == .Text {
 			strings.write_string(b, n.text)
@@ -240,17 +245,17 @@ emit_md_nodes :: proc(b: ^strings.Builder, nodes: []Node) {
 			if t != "" {
 				fmt.sbprintf(b, "\n## %s\n", t)
 			}
-			emit_md_nodes(b, n.children[:])
+			emit_md_nodes(b, r, n.children[:])
 		case "def":
 			fmt.sbprintf(b, "\n<!-- def:%s -->\n", strings.trim_space(n.args))
-			emit_md_nodes(b, n.children[:])
+			emit_md_nodes(b, r, n.children[:])
 		case "transcluded":
 			fmt.sbprintf(b, "\n> *Transcluded from `%s`*\n\n", strings.trim_space(n.args))
-			emit_md_nodes(b, n.children[:])
+			emit_md_nodes(b, r, n.children[:])
 		case "struct":
 			fmt.sbprintf(b, "\n```c\n// struct %s\n%s\n```\n", n.args, strings.trim_space(plain_text(n.children[:], context.temp_allocator)))
-		case "bitflags":
-			fmt.sbprintf(b, "\n```c\n// bitflags %s\n%s\n```\n", n.args, strings.trim_space(plain_text(n.children[:], context.temp_allocator)))
+		case "bitflags", "enum":
+			fmt.sbprintf(b, "\n```odin\n%s```\n", enum_block(r, n))
 		case "fn":
 			fmt.sbprintf(b, "\n- `%s`", strings.trim_space(n.args))
 			doc := strings.trim_space(plain_text(n.children[:], context.temp_allocator))
@@ -258,8 +263,8 @@ emit_md_nodes :: proc(b: ^strings.Builder, nodes: []Node) {
 				fmt.sbprintf(b, " — %s", doc)
 			}
 			strings.write_byte(b, '\n')
-		case "pic":
-			pic_to_mermaid(plain_text(n.children[:], context.temp_allocator), b)
+		case "pic", "sequence":
+			fmt.sbprintf(b, "\n```mermaid\n%s```\n\n%s\n", mermaid(n), n.args)
 		case "code":
 			lang := strings.trim_space(n.args)
 			fmt.sbprintf(b, "\n```%s\n%s\n```\n", lang, strings.trim_space(plain_text(n.children[:], context.temp_allocator)))
@@ -268,7 +273,7 @@ emit_md_nodes :: proc(b: ^strings.Builder, nodes: []Node) {
 		case "note":
 			fmt.sbprintf(b, "\n> **Note:** %s\n", strings.trim_space(plain_text(n.children[:], context.temp_allocator)))
 		case:
-			emit_md_nodes(b, n.children[:])
+			emit_md_nodes(b, r, n.children[:])
 		}
 	}
 }
@@ -276,7 +281,7 @@ emit_md_nodes :: proc(b: ^strings.Builder, nodes: []Node) {
 emit_markdown :: proc(r: ^Resolved, allocator := context.allocator) -> string {
 	b: strings.Builder
 	strings.builder_init(&b, allocator)
-	emit_md_nodes(&b, r.nodes[:])
+	emit_md_nodes(&b, r, r.nodes[:])
 	return strings.to_string(b)
 }
 
@@ -298,7 +303,7 @@ typst_escape :: proc(s: string, allocator := context.temp_allocator) -> string {
 }
 
 @(private)
-emit_typst_nodes :: proc(b: ^strings.Builder, nodes: []Node) {
+emit_typst_nodes :: proc(b: ^strings.Builder, r: ^Resolved, nodes: []Node) {
 	for n in nodes {
 		if n.kind == .Text {
 			strings.write_string(b, typst_escape(n.text))
@@ -313,14 +318,14 @@ emit_typst_nodes :: proc(b: ^strings.Builder, nodes: []Node) {
 			if t != "" {
 				fmt.sbprintf(b, "\n= %s\n", typst_escape(t))
 			}
-			emit_typst_nodes(b, n.children[:])
+			emit_typst_nodes(b, r, n.children[:])
 		case "def":
 			fmt.sbprintf(b, "\n// def: %s\n", strings.trim_space(n.args))
-			emit_typst_nodes(b, n.children[:])
+			emit_typst_nodes(b, r, n.children[:])
 		case "transcluded":
 			id := strings.trim_space(n.args)
 			fmt.sbprintf(b, "\n#block(inset: 8pt, stroke: (left: 2pt + luma(150)), fill: luma(248))[\n  #text(size: 8pt, fill: luma(100))[Transcluded from `%s`]\n  #v(0.3em)\n", id)
-			emit_typst_nodes(b, n.children[:])
+			emit_typst_nodes(b, r, n.children[:])
 			strings.write_string(b, "\n]\n")
 		case "struct":
 			parts := strings.fields(n.args, context.temp_allocator)
@@ -342,8 +347,8 @@ emit_typst_nodes :: proc(b: ^strings.Builder, nodes: []Node) {
 				}
 			}
 			strings.write_string(b, ")\n")
-		case "bitflags":
-			fmt.sbprintf(b, "\n```c\n// bitflags %s\n%s\n```\n", n.args, strings.trim_space(plain_text(n.children[:], context.temp_allocator)))
+		case "bitflags", "enum":
+			fmt.sbprintf(b, "\n```odin\n%s```\n", enum_block(r, n))
 		case "fn":
 			doc := strings.trim_space(plain_text(n.children[:], context.temp_allocator))
 			fmt.sbprintf(b, "\n- `%s`", strings.trim_space(n.args))
@@ -351,34 +356,13 @@ emit_typst_nodes :: proc(b: ^strings.Builder, nodes: []Node) {
 				fmt.sbprintf(b, " — %s", typst_escape(doc))
 			}
 			strings.write_byte(b, '\n')
-		case "pic":
-			// Clean typographic box-and-arrow block for print without external packages
-			strings.write_string(b, "\n#block(inset: 8pt, stroke: 0.5pt + luma(180), radius: 3pt)[\n")
-			rest := strings.trim_space(plain_text(n.children[:], context.temp_allocator))
-			for line in strings.split_lines_iterator(&rest) {
-				t := strings.trim_space(line)
-				if t == "" || strings.has_prefix(t, "//") {
-					continue
-				}
-				if arrow := strings.index(t, "->"); arrow >= 0 {
-					lhs := strings.trim_space(t[:arrow])
-					rhs_all := strings.trim_space(t[arrow + 2:])
-					label := ""
-					rhs := rhs_all
-					if colon := strings.index_byte(rhs_all, ':'); colon >= 0 {
-						rhs = strings.trim_space(rhs_all[:colon])
-						label = strings.trim_space(rhs_all[colon + 1:])
-					}
-					if label != "" {
-						fmt.sbprintf(b, "  #box(stroke: 0.5pt, inset: 4pt)[%s] $-->$ #text(size: 8pt)[(%s)] $-->$ #box(stroke: 0.5pt, inset: 4pt)[%s] \\\n",
-							typst_escape(lhs), typst_escape(label), typst_escape(rhs))
-					} else {
-						fmt.sbprintf(b, "  #box(stroke: 0.5pt, inset: 4pt)[%s] $-->$ #box(stroke: 0.5pt, inset: 4pt)[%s] \\\n",
-							typst_escape(lhs), typst_escape(rhs))
-					}
-				}
+		case "pic", "sequence":
+			strings.write_string(b, "\n#block(inset: 8pt, stroke: 0.5pt + luma(180))[\n")
+			for edge in n.edges {
+				fmt.sbprintf(b, "  *%s* $arrow.r$ *%s*  %s \\\n",
+					typst_escape(edge.lhs), typst_escape(edge.rhs), typst_escape(edge.label))
 			}
-			strings.write_string(b, "]\n")
+			fmt.sbprintf(b, "]\n#emph[%s]\n", typst_escape(n.args))
 		case "code":
 			lang := strings.trim_space(n.args)
 			fmt.sbprintf(b, "\n```%s\n%s\n```\n", lang, strings.trim_space(plain_text(n.children[:], context.temp_allocator)))
@@ -388,7 +372,7 @@ emit_typst_nodes :: proc(b: ^strings.Builder, nodes: []Node) {
 			fmt.sbprintf(b, "\n#block(inset: 8pt, fill: luma(242), radius: 2pt)[*Note:* %s]\n",
 				typst_escape(strings.trim_space(plain_text(n.children[:], context.temp_allocator))))
 		case:
-			emit_typst_nodes(b, n.children[:])
+			emit_typst_nodes(b, r, n.children[:])
 		}
 	}
 }
@@ -398,7 +382,7 @@ emit_typst :: proc(r: ^Resolved, allocator := context.allocator) -> string {
 	strings.builder_init(&b, allocator)
 	strings.write_string(&b, "#set page(paper: \"us-letter\", margin: 1in)\n")
 	strings.write_string(&b, "#set text(font: \"Inter\", size: 10.5pt)\n")
-	emit_typst_nodes(&b, r.nodes[:])
+	emit_typst_nodes(&b, r, r.nodes[:])
 	return strings.to_string(b)
 }
 

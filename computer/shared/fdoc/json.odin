@@ -78,6 +78,10 @@ write_json_nodes :: proc(b: ^strings.Builder, nodes: []Node, sec_idx: ^int, toc:
 			write_json_str(b, n.name)
 			strings.write_string(b, `,"args":`)
 			write_json_str(b, n.args)
+			if len(n.edges) > 0 {
+				strings.write_string(b, `,"mermaid":`)
+				write_json_str(b, mermaid(n))
+			}
 			strings.write_string(b, `,"file":`)
 			write_json_str(b, n.span.file)
 			fmt.sbprintf(b, `,"line":%d`, n.span.line)
@@ -170,13 +174,17 @@ emit_json :: proc(r: ^Resolved, allocator := context.allocator) -> string {
 		}
 		strings.write_string(&b, `]}`)
 	}
-	strings.write_string(&b, `],"bitflags":[`)
-	for bf, idx in r.bitflags {
+	strings.write_string(&b, `],"enums":[`)
+	for bf, idx in r.enums {
 		if idx > 0 { strings.write_byte(&b, ',') }
 		strings.write_string(&b, `{"name":`)
 		write_json_str(&b, bf.name)
 		strings.write_string(&b, `,"backing":`)
 		write_json_str(&b, bf.backing)
+		strings.write_string(&b, `,"odin":`)
+		write_json_str(&b, odin_enum(bf))
+		strings.write_string(&b, `,"c":`)
+		write_json_str(&b, c_enum(bf))
 		strings.write_string(&b, `,"anchor":`)
 		write_json_str(&b, bf.anchor_id)
 		strings.write_string(&b, `,"doc":`)
@@ -203,6 +211,12 @@ emit_json :: proc(r: ^Resolved, allocator := context.allocator) -> string {
 		write_json_str(&b, fn.anchor_id)
 		strings.write_string(&b, `,"doc":`)
 		write_json_str(&b, fn.doc)
+		strings.write_string(&b, `,"refs":[`)
+		for id, i in fn.refs {
+			if i > 0 { strings.write_byte(&b, ',') }
+			write_json_str(&b, id)
+		}
+		strings.write_byte(&b, ']')
 		strings.write_string(&b, `,"params":[`)
 		for p, pidx in fn.params {
 			if pidx > 0 { strings.write_byte(&b, ',') }

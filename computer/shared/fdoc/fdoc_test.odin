@@ -57,7 +57,7 @@ Opens a scoped path in the cart namespace.
 	testing.expect_value(t, len(res.errors), 0)
 	testing.expect_value(t, res.title, "Control Plane")
 	testing.expect_value(t, len(res.structs), 1)
-	testing.expect_value(t, len(res.bitflags), 1)
+	testing.expect_value(t, len(res.enums), 1)
 	testing.expect_value(t, len(res.fns), 1)
 
 	json := emit_json(&res)
@@ -84,6 +84,7 @@ Opens a scoped path in the cart namespace.
 	odin_out := emit_odin(&res, "spec")
 	defer delete(odin_out)
 	testing.expect(t, strings.contains(odin_out, "#assert(size_of(Handle) == 8)"), "Odin output should assert Handle size")
+	testing.expect(t, strings.contains(odin_out, "Rights :: bit_set[Rights_Bit; u16]"))
 
 	// Verify Typst output expands transclusion
 	typ_out := emit_typst(&res)
@@ -107,6 +108,13 @@ test_reject_lossy_declarations :: proc(t: ^testing.T) {
 		"@fn[read(buf, len: u32) -> i32]{}",
 		"@fn[read(buf: bytes) ->]{}",
 		"@bitflags[Rights u64]{ Delegate = 1 << 64 }",
+		"@bitflags[Rights u8]{ Write = 1 << 8 }",
+		"@bitflags[Rights u8]{ Write = 3 }",
+		"@enum[Kind u8]{ A = 1\n B = 1 }",
+		"@enum[Kind u8]{ A = 1\n A = 2 }",
+		"@enum[Kind u8]{}",
+		"@sequence{A -> B}",
+		"@pic{A -> B -> C}",
 	}
 	for src in cases {
 		doc, errs := parse("bad.fdoc", src)
@@ -117,6 +125,32 @@ test_reject_lossy_declarations :: proc(t: ^testing.T) {
 		defer destroy_resolved(&res)
 		testing.expect(t, len(res.errors) > 0, src)
 	}
+}
+
+@(test)
+test_diagrams_and_explicit_uses :: proc(t: ^testing.T) {
+	doc, errs := parse("diagram.fdoc", `@def[kind]{@enum[Kind u16]{Audio = 3}}
+@fn[inspect() -> void]{See @ref[kind]{the resource type}.}
+@pic{Wall -> Song : edit
+Pattern -> Song : edit
+Song -> Speakers : audio}
+@sequence{Editor -> Host : request
+Host --> Editor : reply}`)
+	defer destroy_document(&doc)
+	defer delete(errs)
+	testing.expect_value(t, len(errs), 0)
+	res := resolve(&doc)
+	defer destroy_resolved(&res)
+	testing.expect_value(t, len(res.errors), 0)
+	md := emit_markdown(&res)
+	defer delete(md)
+	testing.expect(t, strings.contains(md, "Kind :: enum u16"))
+	testing.expect(t, strings.contains(md, "n2 -->|\"edit\"| n1"))
+	testing.expect(t, strings.contains(md, "n1 -->|\"audio\"| n3"))
+	testing.expect(t, strings.contains(md, "n1-->>n0: reply"))
+	json := emit_json(&res)
+	defer delete(json)
+	testing.expect(t, strings.contains(json, `"refs":["kind"]`))
 }
 
 @(test)

@@ -20,17 +20,26 @@ requested set or none of it. A right allows a particular operation only
 on a resource that supports it.
 
 @def[abi/rights]{
-Combine rights with bitwise OR. Each bit has one meaning.
+Each right occupies one bit. The enum gives the bit positions. A set
+can hold several rights at once.
 
-@bitflags[CJ_Rights u16]{
+@bitflags[CJ_Rights u16 CJ_Right]{
   Read     = 1 << 0  // Read document bytes
   Write    = 1 << 1  // Replace a document
   Observe  = 1 << 2  // Check for changes
-  Connect  = 1 << 3  // Establish a signal connection
+  Connect  = 1 << 3  // Connect signals
   Execute  = 1 << 4  // Run a program
-  Delegate = 1 << 5  // Give another namespace a subset of these rights
-  Control  = 1 << 6  // Send commands to a device
+  Delegate = 1 << 5  // Share rights
+  Control  = 1 << 6  // Command a device
 }
+}
+
+An editor that only displays changes needs two rights. In Odin, the
+set below has bits 0 and 2 set, giving the mask `0x0005`.
+
+@code[odin]{
+viewer :: CJ_Rights{.Read, .Observe}
+#assert(transmute(u16) viewer == 0x0005)
 }
 }
 
@@ -53,6 +62,12 @@ For example, a teacher shares a score with two students. If the teacher
 revokes one student's access, that student's next read fails. The other
 student can keep reading. Republishing a score at the old name requires a
 fresh open. No old handle can regain access.
+
+@pic[Revoking Ada's access also cuts off her viewer. Jo's access survives.]{
+Score -> Ada : revoked
+Ada -> Viewer : stale
+Score -> Jo : still readable
+}
 }
 
 @section[Editing a document]{
@@ -64,12 +79,18 @@ To edit safely, read the revision, read the bytes, then check the revision
 again. If it changed during the read, discard the bytes and retry. Pass
 the revision you read when saving. The host checks it before comparing bytes.
 
-@code{
-Ada and Jo read "blue" at revision 7.
-Ada writes "red" at 7.   Saved at 8.
-Jo writes "red" at 7.    Conflict.
-Jo reads again at 8.
-Jo writes "red" at 8.    Still at 8.
+Ada and Jo both read the word "blue" at revision 7. Each changes it to
+"red" and tries to save.
+
+@sequence[Jo's first save conflicts even though Ada already wrote the same word.]{
+Ada -> Document : Save red at 7
+Document --> Ada : Saved at 8
+Jo -> Document : Save red at 7
+Document --> Jo : Conflict
+Jo -> Document : Read again
+Document --> Jo : red at 8
+Jo -> Document : Save red at 8
+Document --> Jo : Unchanged at 8
 }
 
 After a conflict the editor should keep the local edit, fetch the current

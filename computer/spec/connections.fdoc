@@ -20,6 +20,11 @@ For example, a camera and a projector on the same graphics device can pass
 an image directly. A remote projector may need a stream. Disconnecting the
 camera stops delivery in either case. The receiver must distinguish a
 disconnected input from a camera still producing the same frame.
+
+@pic[One camera can feed a nearby projector and a remote display through different paths.]{
+Camera -> Projector : Shared image
+Camera -> Remote display : Video stream
+}
 }
 
 @section[Projects and views]{
@@ -32,6 +37,12 @@ Suppose a room has two copies of the same song. Each copy has its own
 playback position, instruments and cables. Opening the first copy in Pattern
 must attach to that instance. It must neither restart playback nor add a
 second audio source.
+
+@pic[Two views edit the same song. Only the song sends audio to the speakers.]{
+Wall display -> Song A : edit
+Pattern -> Song A : edit
+Song A -> Speakers : audio
+}
 
 If another editor inserts an effect, the wall display and Pattern must both
 show the new connection. If the editor disconnects the only route to the

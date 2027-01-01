@@ -114,6 +114,7 @@ destroy_layout :: proc(l: ^Document_Layout) {
 
 @(private)
 Layouter :: struct {
+	document: ^Resolved,
 	metrics:    ^Font_Metrics,
 	layout:     Document_Layout,
 	page_w:     f32,
@@ -363,37 +364,14 @@ layout_code_box :: proc(ly: ^Layouter, header: string, raw_body: string) {
 }
 
 @(private)
-layout_pic :: proc(ly: ^Layouter, raw: string) {
-	Edge :: struct {
-		lhs, rhs, label: string,
-	}
-	edges: [dynamic]Edge
-	defer delete(edges)
-	rest := strings.trim_space(raw)
-	for line in strings.split_lines_iterator(&rest) {
-		t := strings.trim_space(line)
-		if t == "" || strings.has_prefix(t, "//") {
-			continue
-		}
-		if arrow := strings.index(t, "->"); arrow >= 0 {
-			lhs := strings.trim_space(t[:arrow])
-			rhs_all := strings.trim_space(t[arrow + 2:])
-			label := ""
-			rhs := rhs_all
-			if colon := strings.index_byte(rhs_all, ':'); colon >= 0 {
-				rhs = strings.trim_space(rhs_all[:colon])
-				label = strings.trim_space(rhs_all[colon + 1:])
-			}
-			append(&edges, Edge{lhs = lhs, rhs = rhs, label = label})
-		}
-	}
+layout_pic :: proc(ly: ^Layouter, edges: []Edge) {
 	if len(edges) == 0 {
 		return
 	}
 
 	row_h: f32 = 28
 	box_h := f32(len(edges)) * row_h + 14
-	ensure_space(ly, box_h + 8)
+	ensure_space(ly, box_h + 36)
 
 	x := content_x(ly)
 	w := content_w(ly)
@@ -473,9 +451,8 @@ layout_nodes :: proc(ly: ^Layouter, nodes: []Node) {
 			ly.cursor_y += 4
 		case "struct":
 			layout_struct(ly, n)
-		case "bitflags":
-			hdr := fmt.tprintf("bitflags %s", strings.trim_space(n.args))
-			layout_code_box(ly, hdr, plain_text(n.children[:], context.temp_allocator))
+		case "bitflags", "enum":
+			layout_code_box(ly, "Odin", enum_block(ly.document, n))
 		case "code":
 			layout_code_box(ly, strings.trim_space(n.args), plain_text(n.children[:], context.temp_allocator))
 		case "fn":
@@ -489,8 +466,9 @@ layout_nodes :: proc(ly: ^Layouter, nodes: []Node) {
 				wrap_paragraph(ly, doc, 9.8, .Regular, content_w(ly), COLOR_INK)
 				ly.indent_x -= 10
 			}
-		case "pic":
-			layout_pic(ly, plain_text(n.children[:], context.temp_allocator))
+		case "pic", "sequence":
+			layout_pic(ly, n.edges[:])
+			if n.args != "" { wrap_paragraph(ly, n.args, 9.5, .Regular, content_w(ly), COLOR_MUTED) }
 		case "source":
 			ensure_space(ly, 60)
 			label := strings.trim_space(plain_text(n.children[:], context.temp_allocator))
@@ -509,6 +487,7 @@ layout_nodes :: proc(ly: ^Layouter, nodes: []Node) {
 
 layout_document :: proc(r: ^Resolved, metrics: ^Font_Metrics = nil) -> Document_Layout {
 	ly := Layouter{
+		document   = r,
 		metrics    = metrics,
 		page_w     = 612, // US Letter 8.5 x 11 in (pt)
 		page_h     = 792,

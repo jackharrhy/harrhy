@@ -40,19 +40,20 @@ Struct_Spec :: struct {
 	fields:    [dynamic]Struct_Field,
 }
 
-Flag_Item :: struct {
+Enum_Item :: struct {
 	name:  string,
 	value: u64,
 	description: string,
 }
 
-Bitflags_Spec :: struct {
+Enum_Spec :: struct {
+	bit_name: string, // Set elements use bit positions, ordinary enums use literal values.
 	name:      string,
 	backing:   string,
 	doc:       string,
 	anchor_id: string,
 	span:      Span,
-	items:     [dynamic]Flag_Item,
+	items:     [dynamic]Enum_Item,
 }
 
 Fn_Param :: struct {
@@ -67,6 +68,7 @@ Fn_Spec :: struct {
 	anchor_id: string,
 	span:      Span,
 	params:    [dynamic]Fn_Param,
+	refs:      [dynamic]string,
 }
 
 Resolved :: struct {
@@ -75,7 +77,7 @@ Resolved :: struct {
 	anchors:  map[string]Anchor,
 	order:    [dynamic]string, // Anchor declaration order
 	structs:  [dynamic]Struct_Spec,
-	bitflags: [dynamic]Bitflags_Spec,
+	enums: [dynamic]Enum_Spec,
 	fns:      [dynamic]Fn_Spec,
 	errors:   [dynamic]Parse_Error,
 }
@@ -95,14 +97,15 @@ destroy_resolved :: proc(r: ^Resolved) {
 		delete(s.fields)
 	}
 	delete(r.structs)
-	for &b in r.bitflags {
+	for &b in r.enums {
 		delete(b.doc)
 		delete(b.items)
 	}
-	delete(r.bitflags)
+	delete(r.enums)
 	for &f in r.fns {
 		delete(f.doc)
 		delete(f.params)
+		delete(f.refs)
 	}
 	delete(r.fns)
 	delete(r.errors)
@@ -218,6 +221,9 @@ expand_nodes :: proc(r: ^Resolved, nodes: []Node, stack: ^[dynamic]string, out: 
 			cloned.text = strings.clone(n.text)
 		} else {
 			expand_nodes(r, n.children[:], stack, &cloned.children)
+			if n.name == "pic" || n.name == "sequence" {
+				resolve_diagram(r, &cloned)
+			}
 		}
 		append(out, cloned)
 	}
@@ -279,17 +285,32 @@ parse_struct_spec :: proc(r: ^Resolved, n: Node, anchor_id, doc_prose: string) {
 
 // Parse `@bitflags[Rights u16]{ Read = 1 \n Write = 2 }` (supports `1 << N` or integer literals)
 @(private)
-parse_bitflags_spec :: proc(r: ^Resolved, n: Node, anchor_id, doc_prose: string) {
+parse_enum_spec :: proc(r: ^Resolved, n: Node, anchor_id, doc_prose: string) {
 	parts := strings.fields(n.args, context.temp_allocator)
-	if len(parts) == 0 {
-		append(&r.errors, Parse_Error{span = n.span, message = "@bitflags requires a name"})
+	if len(parts) == 0 || len(parts) > (3 if n.name == "bitflags" else 2) {
+		append(&r.errors, Parse_Error{span = n.span, message = "expected a type name, optional backing type and optional bit name for flags"})
 		return
 	}
 	backing := "u32"
 	if len(parts) >= 2 {
 		backing = parts[1]
 	}
-	spec := Bitflags_Spec{
+	width := uint(0)
+	switch backing {
+	case "u8":  width = 8
+	case "u16": width = 16
+	case "u32": width = 32
+	case "u64": width = 64
+	case:
+		append(&r.errors, Parse_Error{span = n.span, message = "expected an unsigned integer backing type"})
+		return
+	}
+	bit_name := ""
+	if n.name == "bitflags" {
+		bit_name = parts[2] if len(parts) == 3 else fmt.tprintf("%s_Bit", parts[0])
+	}
+	spec := Enum_Spec{
+		bit_name = bit_name,
 		name      = parts[0],
 		backing   = backing,
 		doc       = strings.clone(strings.trim_space(doc_prose)),
@@ -304,7 +325,7 @@ parse_bitflags_spec :: proc(r: ^Resolved, n: Node, anchor_id, doc_prose: string)
 		}
 		eq := strings.index_byte(line, '=')
 		if eq < 0 {
-			append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("invalid @bitflags line: '%s'", line)})
+			append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("invalid enum member: '%s'", line)})
 			continue
 		}
 		iname := strings.trim_space(line[:eq])
@@ -327,9 +348,22 @@ parse_bitflags_spec :: proc(r: ^Resolved, n: Node, anchor_id, doc_prose: string)
 			}
 			val = v
 		}
-		append(&spec.items, Flag_Item{name = iname, value = val, description = strings.trim_space(description)})
+		if iname == "" || val > max(u64) >> (64 - width) || bit_name != "" && (val == 0 || val & (val-1) != 0) {
+			append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("invalid %s value for %s: %s", backing, iname, val_str)})
+			continue
+		}
+		for item in spec.items {
+			if item.name == iname || item.value == val {
+				append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("duplicate name or value for %s in %s", iname, spec.name)})
+				break
+			}
+		}
+		append(&spec.items, Enum_Item{name = iname, value = val, description = strings.trim_space(description)})
 	}
-	append(&r.bitflags, spec)
+	if len(spec.items) == 0 {
+		append(&r.errors, Parse_Error{span = n.span, message = "expected at least one enum member"})
+	}
+	append(&r.enums, spec)
 }
 
 // Parse `@fn[open(path: str, rights: Rights) -> Handle]{ prose }`
@@ -379,6 +413,11 @@ parse_fn_spec :: proc(r: ^Resolved, n: Node, anchor_id, doc_prose: string) {
 			})
 		}
 	}
+	for child in n.children {
+		if child.name == "ref" {
+			append(&spec.refs, strings.trim_space(child.args))
+		}
+	}
 	append(&r.fns, spec)
 }
 
@@ -408,8 +447,8 @@ extract_abi :: proc(r: ^Resolved, nodes: []Node, anchor_id: string, sibling_pros
 		switch n.name {
 		case "struct":
 			parse_struct_spec(r, n, anchor_id, sibling_prose)
-		case "bitflags":
-			parse_bitflags_spec(r, n, anchor_id, sibling_prose)
+		case "bitflags", "enum":
+			parse_enum_spec(r, n, anchor_id, sibling_prose)
 		case "fn":
 			parse_fn_spec(r, n, anchor_id, sibling_prose)
 		case:

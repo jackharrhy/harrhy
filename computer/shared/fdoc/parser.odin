@@ -24,6 +24,7 @@ Node :: struct {
 	args:     string,        // Raw trimmed content inside [...]
 	text:     string,        // Text content (for Text nodes)
 	children: [dynamic]Node, // Nested body inside {...}
+	edges: [dynamic]Edge,
 }
 
 Document :: struct {
@@ -188,7 +189,7 @@ parse_nodes :: proc(p: ^Parser, stop_on_brace: bool) -> [dynamic]Node {
 				body_span := cur_span(p)
 				advance(p) // consume '{'
 				// Raw-body tags preserve their literal text without nested @ parsing
-				if name == "pic" || name == "code" {
+				if name == "pic" || name == "sequence" || name == "code" {
 					raw_start := p.pos
 					depth := 1
 					for p.pos < len(p.src) && depth > 0 {
@@ -260,6 +261,7 @@ destroy_node :: proc(n: ^Node) {
 		destroy_node(&c)
 	}
 	delete(n.children)
+	delete(n.edges)
 }
 
 destroy_document :: proc(doc: ^Document) {

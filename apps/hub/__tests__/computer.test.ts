@@ -46,6 +46,14 @@ test("Computer serves the draft with the SDK colours and generated ABI", async (
     assert.match(html, /id="editing-a-document"/);
     assert.match(html, /id="cj_changed"/);
     assert.match(html, /Replace a document/);
+    assert.match(
+      html,
+      /id="cj_open".*?href="#abi\/rights"[^>]*>CJ_Rights<\/a>/,
+    );
+    assert.match(html, /class="uses".*?href="#cj_open"/);
+    assert.match(html, /bit_set/);
+    assert.equal(html.match(/<img src="data:image\/svg\+xml/g)?.length, 5);
+    assert.doesNotMatch(html, /THEME_|@import|<script/);
     assert.doesNotMatch(
       html,
       /FB-SPEC|FB-STD|Archival Bond|Playground Graphite|9P|clunk|\.fdoc/,

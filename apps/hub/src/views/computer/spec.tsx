@@ -1,10 +1,18 @@
+import { CodeBlock } from "@harrhy/ui/code";
+import { highlightCode } from "@harrhy/ui/highlight";
 import type { RemixNode } from "remix/component";
-import { FBT1_BOND, FBT1_GRAPHITE, fbt1CssVars } from "./fbt1-tokens.gen.ts";
+import {
+  FBT1_BOND,
+  FBT1_GRAPHITE,
+  fbt1CssVars,
+  type Fbt1Preset,
+} from "./fbt1-tokens.gen.ts";
 import spec from "./spec.ir.gen.json" with { type: "json" };
 
 interface DocNode {
   kind: string;
   name?: string;
+  svg?: string;
   args?: string;
   text?: string;
   sectionId?: string;
@@ -56,7 +64,9 @@ nav header { display: flex; justify-content: space-between; align-items: baselin
 nav header a:first-child { font-weight: 600; color: var(--fb-ink-primary); }
 nav header a:last-child { font-size: .8125rem; }
 nav section a { display: block; padding: .32rem 0; }
-nav details { display: none; }
+nav .contents { display: none; }
+nav .index { margin-top: .85rem; border-top: 1px solid var(--fb-border-subtle); padding-top: .85rem; }
+.index a { display: block; padding-top: .35rem; }
 h1, h2, h3 { line-height: 1.2; letter-spacing: -.03em; margin: 0; }
 h1 { font-size: clamp(1.85rem, 3vw, 2.45rem); font-weight: 650; }
 article { overflow-wrap: anywhere; }
@@ -82,6 +92,25 @@ thead { font-size: .8125rem; color: var(--fb-ink-secondary); }
 .signature { margin-top: 1.6rem; padding: .65rem .85rem; background: var(--fb-bg-desk); }
 .signature a { color: inherit; text-decoration: none; }
 .signature a:hover { text-decoration: underline; }
+.signature .type { color: var(--fb-signal-link); text-decoration: underline; }
+.uses { font-size: .9rem; color: var(--fb-ink-secondary); display: flex; flex-wrap: wrap; gap: .3rem .9rem; }
+.diagram { margin: 1.5rem 0; text-align: center; }
+.diagram img { display: block; margin: auto; max-width: 100%; zoom: 1.3; }
+.diagram figcaption { margin: .6rem auto 0; color: var(--fb-ink-secondary); font-size: .9rem; max-width: 54ch; }
+.listing {
+  margin: 1.25rem 0 .8rem;
+  --hui-ink: var(--fb-ink-primary);
+  --hui-muted: var(--fb-ink-secondary);
+  --hui-space: 1rem;
+  --hui-surface: var(--fb-bg-bar);
+  --hui-font-mono: "IBM Plex Mono", monospace;
+  --hui-font-ui: Inter, sans-serif;
+  --hui-font-detail: var(--hui-font-mono);
+  --hui-border-width: 0;
+  --hui-border: var(--fb-border-idle);
+  --hui-panel-radius: 3px;
+}
+.listing figcaption { font-weight: 550; }
 .source { margin-top: 1.35rem; font-weight: 550; }
 .source + p { margin-top: .3rem; }
 summary { cursor: pointer; }
@@ -90,17 +119,17 @@ article details { margin: 1rem 0; border-top: 1px solid var(--fb-border-subtle);
   main { display: block; max-width: 46rem; padding: 1rem 1.2rem 4rem; }
   nav { position: static; max-height: none; padding: .3rem 0 1.5rem; }
   nav header + section { display: none; }
-  nav details { display: block; }
+  nav .contents { display: block; }
   nav details section { margin-top: .5rem; }
   pre { font-size: .8125rem; white-space: pre-wrap; }
-  details pre { white-space: pre; }
+  details pre, .listing pre { white-space: pre; }
   table { font-size: .875rem; }
 }
 @media print {
   nav { display: none; }
   main { display: block; padding: 0; }
   pre { white-space: pre-wrap; }
-  pre, table, h2, .signature { break-inside: avoid; }
+  figure, pre, table, h2, .signature { break-inside: avoid; }
   h2, .signature { break-after: avoid; }
 }
 `;
@@ -112,7 +141,9 @@ function textOf(nodes: readonly DocNode[] = []): string {
 function inline(text: string): RemixNode[] {
   return text
     .split(/(`[^`\n]+`)/g)
-    .map((part, i) => (i % 2 ? <code>{part.slice(1, -1)}</code> : part));
+    .map((part, i) =>
+      i % 2 ? <code>{linkedType(part.slice(1, -1))}</code> : part,
+    );
 }
 
 function layout(name: string) {
@@ -137,7 +168,7 @@ function layout(name: string) {
               <code>{f.name}</code>
             </th>
             <td>
-              <code>{f.type}</code>
+              <code>{linkedType(f.type)}</code>
             </td>
             <td>{f.offset}</td>
           </tr>
@@ -147,46 +178,100 @@ function layout(name: string) {
   );
 }
 
-function flags(name: string) {
-  const item = spec.abi.bitflags.find((s) => s.name === name);
-  if (!item) throw new Error("Missing flags for " + name);
-  return (
-    <table>
-      <caption>
-        <code>{name}</code> {item.backing}
-      </caption>
-      <thead>
-        <tr>
-          <th>Right</th>
-          <th>Value</th>
-          <th>Permitted action</th>
-        </tr>
-      </thead>
-      <tbody>
-        {item.items.map((f) => (
-          <tr>
-            <th scope="row">
-              <code>{f.name}</code>
-            </th>
-            <td>
-              <code>{"0x" + f.value.toString(16).padStart(2, "0")}</code>
-            </td>
-            <td>{f.description}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+const types = [...spec.abi.structs, ...spec.abi.enums];
+
+function linkedType(name: string) {
+  const type = types.find((t) => t.name === name);
+  return type ? (
+    <a class="type" href={"#" + type.anchor}>
+      {name}
+    </a>
+  ) : (
+    name
   );
 }
 
-function blocks(nodes: readonly DocNode[] = []): RemixNode[] {
+function usedBy(name: string) {
+  const anchor = types.find((t) => t.name === name)?.anchor;
+  const uses = [
+    ...spec.abi.fns.filter(
+      (fn) =>
+        fn.ret === name ||
+        fn.params.some((p) => p.type === name) ||
+        (anchor && (fn.refs as readonly string[]).includes(anchor)),
+    ),
+    ...spec.abi.structs.filter((s) => s.fields.some((f) => f.type === name)),
+  ];
+  return uses.length ? (
+    <p class="uses">
+      Used by{" "}
+      {uses.map((u) => (
+        <a href={"#" + (u.anchor || u.name)}>
+          <code>{u.name}</code>
+        </a>
+      ))}
+    </p>
+  ) : null;
+}
+
+function listing(
+  theme: Fbt1Preset,
+  label: string,
+  source: string,
+  language = "Odin",
+) {
+  const tokens = highlightCode(source, {
+    language: language.toLowerCase(),
+    theme: theme.dark ? "github-dark" : "github-light",
+  }).map((token) =>
+    token.text.startsWith("//")
+      ? { ...token, color: theme.inkSecondary }
+      : token,
+  );
+  return (
+    <div class="listing">
+      <CodeBlock
+        label={label}
+        language={language}
+        source={source}
+        tokens={tokens}
+      />
+    </div>
+  );
+}
+
+function diagram(node: DocNode, theme: Fbt1Preset) {
+  if (!node.svg) throw new Error("Diagram has no SVG");
+  const svg = node.svg
+    .replaceAll("THEME_BG", theme.bgSurface)
+    .replaceAll("THEME_FG", theme.inkPrimary)
+    .replaceAll("THEME_LINE", theme.inkSecondary)
+    .replaceAll("THEME_MUTED", theme.inkSecondary)
+    .replaceAll("THEME_ACCENT", theme.signalAccent)
+    .replaceAll("THEME_SURFACE", theme.bgBar)
+    .replaceAll("THEME_BORDER", theme.borderIdle);
+  return (
+    <figure class="diagram">
+      <img
+        src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)}
+        alt={textOf(node.children).trim()}
+      />
+      <figcaption>{node.args}</figcaption>
+    </figure>
+  );
+}
+
+function blocks(
+  nodes: readonly DocNode[] | undefined,
+  theme: Fbt1Preset,
+): RemixNode[] {
   const out: RemixNode[] = [];
   let paragraph: RemixNode[] = [];
   function flush() {
     if (paragraph.length) out.push(<p>{paragraph}</p>);
     paragraph = [];
   }
-  for (const node of nodes) {
+  for (const node of nodes ?? []) {
     const args = node.args?.trim() ?? "";
     if (node.kind === "text") {
       for (const [i, part] of (node.text ?? "").split(/\n\s*\n/).entries()) {
@@ -208,33 +293,57 @@ function blocks(nodes: readonly DocNode[] = []): RemixNode[] {
         out.push(
           <section id={node.sectionId}>
             {node.depth === 1 ? <h2>{heading}</h2> : <h3>{heading}</h3>}
-            {blocks(node.children)}
+            {blocks(node.children, theme)}
           </section>,
         );
         break;
       }
       case "def":
-        out.push(<div id={args}>{blocks(node.children)}</div>);
+        out.push(<div id={args}>{blocks(node.children, theme)}</div>);
         break;
-      case "struct":
-        out.push(layout(args.split(/\s+/)[0]!));
+      case "struct": {
+        const name = args.split(/\s+/)[0]!;
+        out.push(layout(name), usedBy(name));
         break;
-      case "bitflags":
-        out.push(flags(args.split(/\s+/)[0]!));
+      }
+      case "enum":
+      case "bitflags": {
+        const name = args.split(/\s+/)[0]!;
+        const item = spec.abi.enums.find((e) => e.name === name);
+        if (!item) throw new Error("Missing enum " + name);
+        out.push(listing(theme, name, item.odin.trim()), usedBy(name));
         break;
-      case "code":
+      }
+      case "code": {
+        const src = textOf(node.children).trim();
+        out.push(
+          args === "odin" ? listing(theme, "Example", src) : <pre>{src}</pre>,
+        );
+        break;
+      }
+      case "sequence":
       case "pic":
-        out.push(<pre>{textOf(node.children).trim()}</pre>);
+        out.push(diagram(node, theme));
         break;
       case "fn": {
-        const id = args.split("(")[0];
+        const id = args.split("(")[0]!;
+        const fn = spec.abi.fns.find((f) => f.name === id);
+        if (!fn) throw new Error("Missing function " + id);
         out.push(
           <div id={id} class="signature">
-            <a href={"#" + id}>
-              <code>{args}</code>
-            </a>
+            <code>
+              <a href={"#" + id}>{id}</a>(
+              {fn.params.map((p, i) => [
+                i ? ", " : "",
+                p.name,
+                ": ",
+                linkedType(p.type),
+              ])}
+              ){" -> "}
+              {linkedType(fn.ret)}
+            </code>
           </div>,
-          ...blocks(node.children),
+          ...blocks(node.children, theme),
         );
         break;
       }
@@ -249,7 +358,7 @@ function blocks(nodes: readonly DocNode[] = []): RemixNode[] {
         break;
       }
       default:
-        out.push(...blocks(node.children));
+        out.push(...blocks(node.children, theme));
     }
   }
   flush();
@@ -257,12 +366,23 @@ function blocks(nodes: readonly DocNode[] = []): RemixNode[] {
 }
 
 export function renderComputerSpecPage(dark: boolean) {
+  const theme = dark ? FBT1_GRAPHITE : FBT1_BOND;
   const links = (
     <section>
       {spec.toc.map((item) => (
         <a href={"#" + item.id}>{item.title}</a>
       ))}
       <a href="#declarations">C and Odin declarations</a>
+      <details class="index">
+        <summary>Symbol index</summary>
+        {[...types, ...spec.abi.fns]
+          .toSorted((a, b) => a.name.localeCompare(b.name, "en"))
+          .map((t) => (
+            <a href={"#" + (t.anchor || t.name)}>
+              <code>{t.name}</code>
+            </a>
+          ))}
+      </details>
     </section>
   );
   return (
@@ -271,7 +391,7 @@ export function renderComputerSpecPage(dark: boolean) {
         <meta charset="utf-8" />
         <title>{spec.title}</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <style>{`${COMPUTER_FONTS_CSS}\n:root { ${fbt1CssVars(dark ? FBT1_GRAPHITE : FBT1_BOND)} }\n${styles}`}</style>
+        <style>{`${COMPUTER_FONTS_CSS}\n:root { ${fbt1CssVars(theme)} }\n${styles}`}</style>
       </head>
       <body>
         <main>
@@ -283,25 +403,25 @@ export function renderComputerSpecPage(dark: boolean) {
               </a>
             </header>
             {links}
-            <details>
+            <details class="contents">
               <summary>Contents</summary>
               {links}
             </details>
           </nav>
           <article>
             <h1>{spec.title}</h1>
-            {blocks(spec.nodes)}
+            {blocks(spec.nodes, theme)}
             <section id="declarations">
               <h2>
                 <a href="#declarations">C and Odin declarations</a>
               </h2>
               <details>
                 <summary>C</summary>
-                <pre>{spec.abi.cHeader}</pre>
+                {listing(theme, "Declarations", spec.abi.cHeader, "C")}
               </details>
               <details>
                 <summary>Odin</summary>
-                <pre>{spec.abi.odin}</pre>
+                {listing(theme, "Declarations", spec.abi.odin)}
               </details>
             </section>
           </article>

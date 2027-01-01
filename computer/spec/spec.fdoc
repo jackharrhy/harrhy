@@ -16,13 +16,29 @@ The editor asks to read and write. If the host can grant only read access,
 the open fails. The editor can try again with fewer permissions. A successful
 open returns a handle, a value the editor uses on later calls.
 
-@code{
-open for reading and writing   failed
-open for reading               handle A
-read A from the start          "hello"
-write "welcome" to A           denied
-close A
-read A from the start          stale
+@sequence[The second open succeeds. The handle still cannot be used to write.]{
+Editor -> Host : Open read + write
+Host --> Editor : Open failed
+Editor -> Host : Open for reading
+Host --> Editor : Handle A
+Editor -> Host : Read from A
+Host --> Editor : "hello"
+Editor -> Host : Write to A
+Host --> Editor : Permission denied
+}
+
+An editor that can work in read-only mode may retry. It must check the
+second result too. Both fields of a failed handle are zero.
+
+@code[odin]{
+open_notes :: proc(open: cj_open_Proc) -> CJ_Handle {
+    path: cstring = "/project/notes"
+    h := open(path, {.Read, .Write})
+    if h == (CJ_Handle{}) {
+        return open(path, {.Read})
+    }
+    return h
+}
 }
 }
 

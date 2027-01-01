@@ -84,11 +84,32 @@ for (const target of [
     out + "/computer.h",
   );
 }
-run(odin, "check", "tools/verify/spec", "-no-entry-point", ...strict);
-run(odin, "check", out, "-no-entry-point", "-target:freestanding_wasm32");
 const read = (file: string) =>
   readFileSync(file, "utf8").replaceAll("\r\n", "\n").trimEnd();
-const { abi } = JSON.parse(read(out + "/spec.ir.gen.json"));
+const { abi, nodes } = JSON.parse(read(out + "/spec.ir.gen.json"));
+interface Node {
+  name?: string;
+  args?: string;
+  text?: string;
+  children?: Node[];
+}
+function examples(children: Node[]): string[] {
+  return children.flatMap((n) =>
+    n.name === "code" && n.args === "odin"
+      ? [n.children?.map((c) => c.text).join("") ?? ""]
+      : examples(n.children ?? []),
+  );
+}
+writeFileSync(
+  out + "/examples.odin",
+  "package spec\n" + examples(nodes).join("\n"),
+);
+run(odin, "check", "tools/verify/spec", "-no-entry-point", ...strict);
+run(odin, "check", out, "-no-entry-point", "-target:freestanding_wasm32");
+for (const item of abi.enums) {
+  if (!abi.odin.includes(item.odin) || !abi.cHeader.includes(item.c))
+    throw new Error("Unchecked declaration for " + item.name);
+}
 if (
   abi.cHeader !== readFileSync(out + "/computer.h", "utf8") ||
   abi.odin !== readFileSync(out + "/control.odin", "utf8")
@@ -97,12 +118,20 @@ if (
 for (const file of ["spec.ir.gen.json", "fbt1-tokens.gen.ts"]) {
   const source = out + "/" + file;
   const dest = hub + "/" + file;
+  const input =
+    file === "spec.ir.gen.json"
+      ? execFileSync(
+          process.execPath,
+          ["../apps/hub/scripts/render-computer-diagrams.ts"],
+          { input: read(source), encoding: "utf8" },
+        )
+      : read(source);
   const formatted = execFileSync(
     process.execPath,
     ["node_modules/vite-plus/bin/vp", "fmt", "--stdin-filepath", dest.slice(3)],
     {
       cwd: "..",
-      input: read(source),
+      input,
       encoding: "utf8",
     },
   );

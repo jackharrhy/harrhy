@@ -14,12 +14,12 @@ a denied request.
 }
 
 @fn[cj_stat(handle: CJ_Handle, dst: mut_bytes, cap: u32) -> i32]{
-Write one complete CJ_Stat to the destination. Return its size in bytes.
+Write one complete @ref[abi/stat]{CJ_Stat} to the destination. Return its size in bytes.
 A buffer smaller than the record is invalid.
 }
 
 @fn[cj_read(handle: CJ_Handle, offset: u64, dst: mut_bytes, cap: u32) -> i32]{
-Require Read. Copy up to cap bytes of a document starting at offset and
+Require @ref[abi/rights]{Read}. Copy up to cap bytes of a document starting at offset and
 return the count. Reading exactly at the end returns zero. An offset past
 the end is invalid. Return at most 2,147,483,647 bytes in one call so the
 count fits the signed result. A nonempty read before the end must make
@@ -27,14 +27,14 @@ progress or report an error.
 }
 
 @fn[cj_write(handle: CJ_Handle, expected: u64, src: bytes, len: u32) -> i32]{
-Require Write. Replace the whole document with len bytes. An empty
+Require @ref[abi/rights]{Write}. Replace the whole document with len bytes. An empty
 replacement clears it. If expected is nonzero and differs from the current
 revision, report a conflict. Return zero on success, including an unchanged
 write. Failure preserves both the bytes and the revision.
 }
 
 @fn[cj_changed(handle: CJ_Handle) -> i32]{
-Require Observe. Return one if the revision has changed since opening or
+Require @ref[abi/rights]{Observe}. Return one if the revision has changed since opening or
 the last successful check, otherwise zero. A failed check consumes no change.
 }
 
@@ -84,15 +84,26 @@ for size. Rights describe the open handle. The host must set reserved to zero.
 @struct[CJ_Stat align=8 size=24]{
   size:     u64 @ 0
   revision: u64 @ 8
-  rights:   u16 @ 16
-  kind:     u16 @ 18
+  rights:   CJ_Rights @ 16
+  kind:     CJ_Kind @ 18
   reserved: u32 @ 20
 }
 }
 
-@code{
-kind    0 document    1 events    2 image    3 audio    4 shared memory
-        5 control     6 material  7 mask     8 shader source
+@def[abi/kind]{
+A resource has exactly one kind. The kind determines which operations
+it supports, even when the handle grants several rights.
+@enum[CJ_Kind u16]{
+  Document = 0
+  Events = 1
+  Image = 2
+  Audio = 3
+  Memory = 4
+  Control = 5
+  Material = 6
+  Mask = 7
+  Shader = 8
+}
 }
 
 @def[abi/gpu-cmd]{
