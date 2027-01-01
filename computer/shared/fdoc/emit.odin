@@ -246,9 +246,15 @@ emit_md_nodes :: proc(b: ^strings.Builder, r: ^Resolved, nodes: []Node) {
 				fmt.sbprintf(b, "\n## %s\n", t)
 			}
 			emit_md_nodes(b, r, n.children[:])
-		case "def":
-			fmt.sbprintf(b, "\n<!-- def:%s -->\n", strings.trim_space(n.args))
+		case "require":
+			fmt.sbprintf(b, "\n<a id=\"%s\"></a>\n", n.args)
 			emit_md_nodes(b, r, n.children[:])
+			fmt.sbprintf(b, "\nConformance cart `%s`\n", n.args)
+		case "def":
+			fmt.sbprintf(b, "\n<a id=\"%s\"></a>\n", strings.trim_space(n.args))
+			emit_md_nodes(b, r, n.children[:])
+		case "ref":
+			fmt.sbprintf(b, "[%s](#%s)", plain_text(n.children[:], context.temp_allocator), n.args)
 		case "transcluded":
 			fmt.sbprintf(b, "\n> *Transcluded from `%s`*\n\n", strings.trim_space(n.args))
 			emit_md_nodes(b, r, n.children[:])
@@ -319,6 +325,9 @@ emit_typst_nodes :: proc(b: ^strings.Builder, r: ^Resolved, nodes: []Node) {
 				fmt.sbprintf(b, "\n= %s\n", typst_escape(t))
 			}
 			emit_typst_nodes(b, r, n.children[:])
+		case "require":
+			emit_typst_nodes(b, r, n.children[:])
+			fmt.sbprintf(b, "\nConformance cart `%s`\n", n.args)
 		case "def":
 			fmt.sbprintf(b, "\n// def: %s\n", strings.trim_space(n.args))
 			emit_typst_nodes(b, r, n.children[:])

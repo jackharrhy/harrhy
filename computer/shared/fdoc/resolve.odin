@@ -138,12 +138,12 @@ collect_anchors :: proc(r: ^Resolved, nodes: []Node) {
 			raw := plain_text(n.children[:], context.temp_allocator)
 			r.title = strings.trim_space(raw)
 		}
-		if n.name == "def" {
+		if n.name == "def" || n.name == "require" {
 			id := strings.trim_space(n.args)
 			if id == "" {
-				append(&r.errors, Parse_Error{span = n.span, message = "@def requires an anchor id, e.g. @def[abi/handle]{...}"})
+				append(&r.errors, Parse_Error{span = n.span, message = "expected an anchor id"})
 			} else if id in r.anchors {
-				append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("duplicate @def anchor '%s'", id)})
+				append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("duplicate anchor '%s'", id)})
 			} else {
 				r.anchors[id] = Anchor{id = id, span = n.span, node = &n}
 				append(&r.order, id)

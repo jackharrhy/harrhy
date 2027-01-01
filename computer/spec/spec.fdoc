@@ -4,8 +4,11 @@ ComputerJack runs programs called cartridges. Each cartridge can use only
 the resources its host makes available, such as a document, a camera feed
 or a speaker input.
 
-This draft describes how a cartridge opens a resource, shares it and loses
-access. The proposed calls are still under review.
+The host controls access. Cartridges can exchange documents, draw frames,
+process sound and stream media through the resources they receive.
+This draft distinguishes required behavior from proposed calls.
+
+@include[system.fdoc]
 
 @section[Opening a resource]{
 Consider a text editor that opens `/project/notes`. The host chooses which
@@ -46,7 +49,35 @@ open_notes :: proc(open: cj_open_Proc) -> CJ_Handle {
 
 @include[connections.fdoc]
 
+@include[services.fdoc]
+
 @include[interface.fdoc]
+
+@section[Conformance]{
+Each linked cart sends commands through the Stitch compositor in a fresh
+session. A test passes only if every reply matches its expected value on
+both targets. Agreement alone is insufficient.
+
+The native runner calls the session directly. The Wasm runner loads the
+browser session module and the cart in separate memories. Both supply the
+current graph revision at each step. The document revision comes from the
+editor. The tests interleave requests in a fixed order without network delays.
+
+Run this command from the computer directory.
+
+@code{
+node tools/verify/spec/run.ts
+}
+
+These cases cover @ref[revocation]{a revoked child grant} and
+@ref[concurrent-edits]{conflicting document writes}. They exercise session
+commands with compositor privileges. They do not grant ordinary cartridges
+that role or establish support for the proposed calls.
+
+Each row gives the desktop, command and expected reply. The parent owns
+the document. Ada and Jo are child desktops. A child receives the latest
+bindings and document bytes before its next command.
+}
 
 @section[References]{
 These systems illustrate individual design choices. A ComputerJack host can

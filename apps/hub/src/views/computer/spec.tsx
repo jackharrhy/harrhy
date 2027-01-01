@@ -94,6 +94,13 @@ thead { font-size: .8125rem; color: var(--fb-ink-secondary); }
 .signature a:hover { text-decoration: underline; }
 .signature .type { color: var(--fb-signal-link); text-decoration: underline; }
 .uses { font-size: .9rem; color: var(--fb-ink-secondary); display: flex; flex-wrap: wrap; gap: .3rem .9rem; }
+.requirement { border-left: 2px solid var(--fb-signal-accent); padding-left: 1rem; margin: 1.4rem 0; }
+.requirement a, .case-link { font-size: .9rem; }
+.requirement p { margin-bottom: .35rem; }
+.cart { margin-top: 2rem; }
+.cart h3 { margin-bottom: .4rem; }
+.cart h3::first-letter { text-transform: uppercase; }
+.cart .listing pre { max-height: none; }
 .diagram { margin: 1.5rem 0; text-align: center; }
 .diagram img { display: block; margin: auto; max-width: 100%; zoom: 1.3; }
 .diagram figcaption { margin: .6rem auto 0; color: var(--fb-ink-secondary); font-size: .9rem; max-width: 54ch; }
@@ -294,12 +301,35 @@ function blocks(
           <section id={node.sectionId}>
             {node.depth === 1 ? <h2>{heading}</h2> : <h3>{heading}</h3>}
             {blocks(node.children, theme)}
+            {node.sectionId === "conformance" &&
+              spec.carts.map((cart) => (
+                <div class="cart" id={"cart-" + cart.id}>
+                  <h3>{cart.id.replaceAll("-", " ")}</h3>
+                  <a class="case-link" href={"#" + cart.id}>
+                    Back to requirement
+                  </a>
+                  {listing(
+                    theme,
+                    "Desktop, command, expected reply",
+                    cart.source,
+                    "C",
+                  )}
+                </div>
+              ))}
           </section>,
         );
         break;
       }
       case "def":
         out.push(<div id={args}>{blocks(node.children, theme)}</div>);
+        break;
+      case "require":
+        out.push(
+          <div class="requirement" id={args}>
+            {blocks(node.children, theme)}
+            <a href={"#cart-" + args}>View conformance cart · {args}</a>
+          </div>,
+        );
         break;
       case "struct": {
         const name = args.split(/\s+/)[0]!;

@@ -115,6 +115,8 @@ test_reject_lossy_declarations :: proc(t: ^testing.T) {
 		"@enum[Kind u8]{}",
 		"@sequence{A -> B}",
 		"@pic{A -> B -> C}",
+		"@require[edit]{Save.}@def[edit]{Duplicate.}",
+		"@require[]{No name.}",
 	}
 	for src in cases {
 		doc, errs := parse("bad.fdoc", src)
@@ -151,6 +153,22 @@ Host --> Editor : reply}`)
 	json := emit_json(&res)
 	defer delete(json)
 	testing.expect(t, strings.contains(json, `"refs":["kind"]`))
+}
+
+@(test)
+test_link_requirement :: proc(t: ^testing.T) {
+	doc, errs := parse("test.fdoc", `@require[edit]{Conflicting edits fail.}See @ref[edit]{saving}.`)
+	defer destroy_document(&doc)
+	defer delete(errs)
+	testing.expect_value(t, len(errs), 0)
+	res := resolve(&doc)
+	defer destroy_resolved(&res)
+	testing.expect_value(t, len(res.errors), 0)
+	md := emit_markdown(&res)
+	defer delete(md)
+	testing.expect(t, strings.contains(md, `<a id="edit"></a>`))
+	testing.expect(t, strings.contains(md, "See [saving](#edit)."))
+	testing.expect(t, strings.contains(md, "Conformance cart `edit`"))
 }
 
 @(test)

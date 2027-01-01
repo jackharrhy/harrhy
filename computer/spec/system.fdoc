@@ -1,0 +1,29 @@
+@section[Programs and hosts]{
+A cartridge is a program with an entry point and a set of requested
+resources. A host creates a running instance, gives it a private namespace
+and decides which requests to grant. Two instances of one cartridge can
+have different documents, devices and permissions.
+
+A text editor needs a document and input events. A synthesizer can produce
+audio without opening a window. A camera can supply one image to several
+consumers. In each case the host must check access before connecting the
+program to the resource.
+
+@pic[The same host can supply several kinds of work to one cartridge.]{
+Host -> Cartridge : input
+Cartridge -> Document : save
+Cartridge -> Display : draw
+Cartridge -> Mixer : audio
+}
+
+A host may run trusted code directly or execute a portable module. A
+program must use only the memory ranges and resources granted to its
+instance. A callback borrows its input and output storage until it returns.
+A checkpoint must exclude host pointers, live device identifiers and
+credentials. A restored instance must acquire fresh access.
+
+The current SDK delivers input and collects commands on each tick. Audio
+processors use a separate sample clock. The calls in this draft describe
+a proposed common interface. A program must check the available services
+before using one.
+}

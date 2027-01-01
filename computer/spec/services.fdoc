@@ -1,0 +1,119 @@
+@section[Files and devices]{
+A directory groups names. Listing a directory returns its distinct immediate
+children in ascending byte order. A child visible through two names appears
+once under each name. A host must keep unrelated namespaces out of the
+listing. A resource cannot also serve as a directory.
+
+A provider publishes a resource. A compositor can bind it into another
+namespace with fewer rights. A cartridge can use the resulting name without
+knowing where the provider runs. A directory listing grants no right to
+open a listed resource.
+
+@code{
+/proc/0/status       state of one running pane
+/proc/0/out/image    an image output
+/env/style           a document in this session
+/mnt/parent/theme    a name supplied by a parent
+/sys/graph           the compositor's current graph
+/sys/reply           the last compositor reply
+}
+
+These names illustrate a Stitch desktop. A child receives only the names
+provided to it. For example, a parent can bind its style document as
+`/mnt/parent/theme`. The child can read that name and observe changes.
+It cannot use the binding to discover other parent files or edit the style.
+
+Opening an image output for connection does not permit reading its pixels
+as a document. A host must reject an unsupported operation even when the
+caller holds a valid handle. Directory cursors, remote mount messages and
+the interface for publishing new providers remain unspecified.
+}
+
+@section[Graphics]{
+A program submits a sequence of commands. The host must validate lengths,
+resource ownership and the ranges each command reads or writes before it
+executes the work. A command with a truncated @ref[abi/gpu-cmd]{header}
+or payload must fail. A reference to a released buffer must fail even
+after its storage has been reused.
+
+A graphics driver translates valid work for a particular device. Programs
+must query supported formats and limits before allocating resources.
+Sharing a rendered image with a second pane requires a compatible device
+and a live connection. The consumer must wait for the producing writes to
+finish. The host must retain storage while accepted work still uses it.
+
+For example, a drawing program can submit strokes to a surface and share
+the surface with a projector. Disconnecting the projector ends delivery.
+It does not delete the drawing or release the producer's own image.
+
+The command header alone does not define a driver. Opcode payloads, memory
+barriers and failure behavior for a partially valid submission still need
+individual specifications.
+}
+
+@section[Input and execution]{
+A host routes input to the instance that holds the device grant. A
+program that can display another program's output does not thereby gain
+control of its keyboard, pointer or camera. When input ownership changes,
+the host must release held controls at the old destination before accepting
+new events there. A reconnect requires a valid grant.
+
+Running a program remotely and sharing its display are independent
+decisions. A host may delegate computation while retaining ownership of
+the session. The host must reject output from a previous instance after
+replacing its executor. A restored instance must resume from an accepted
+checkpoint or report that recovery failed.
+
+In a shared room the authority orders edits to the project. A local view
+can preview an edit. Only an accepted edit changes what a new participant
+receives. The local namespace prompt cannot bypass that authority.
+The event formats, recovery protocol and limits on delegated work remain
+to be specified.
+}
+
+@section[Audio processing]{
+A processor consumes and produces samples at a shared clock. The current
+audio profile runs at 48,000 frames per second. A stereo frame contains
+two 32-bit floating point samples, left then right. A processing request
+covers at most 128 frames. The device may request a different buffer size.
+
+For a request starting at frame F and spanning N frames, apply an event
+at F before the first sample. An event at F + N belongs to the next
+request. Preserve the order of events with equal timestamps. An input
+without a source supplies silence. A processor may still emit a tail
+from its own state.
+
+@pic[The processor keeps its delay history while an editor redraws its controls.]{
+Oscillator -> Delay : samples
+Editor -> Delay : controls
+Delay -> Mixer : samples
+}
+
+The host must prepare new processor state before making a connection
+audible. A processor must finish its requested samples without waiting
+for a repaint, a file read or a network packet. The host must distinguish
+a missed deadline from a processor that intentionally outputs silence.
+Device scheduling, processor state migration and overload policy remain
+host choices.
+}
+
+@section[Media streams]{
+A stream carries timed audio or images between endpoints. Before delivery,
+the receiver and sender must agree on a format, rate and dimensions or
+channel count. A host must reject an incompatible pair. A grant to receive
+one track must not permit publishing another or controlling the source.
+
+The current relay offers stereo PCM and Opus at 48,000 frames per second.
+One 20 ms audio packet covers 960 frames. That packet spans several audio
+processing requests. The receiver must schedule decoded samples on the
+playback clock independently of packet arrival.
+
+For video, a receiver can offer a maximum image size. If the sender offers
+only an already encoded VP8 stream, the receiver must accept its original
+dimensions or decline it. A relay cannot resize compressed frames by
+changing their headers.
+
+Revoking a subscription must stop new delivery. The receiver must discard
+late packets for that subscription after reconnecting. Packet layouts,
+clock recovery and the handling of missing frames require separate tests.
+}

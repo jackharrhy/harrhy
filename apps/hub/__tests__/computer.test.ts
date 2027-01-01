@@ -52,7 +52,15 @@ test("Computer serves the draft with the SDK colours and generated ABI", async (
     );
     assert.match(html, /class="uses".*?href="#cj_open"/);
     assert.match(html, /bit_set/);
-    assert.equal(html.match(/<img src="data:image\/svg\+xml/g)?.length, 5);
+    assert.equal(html.match(/<img src="data:image\/svg\+xml/g)?.length, 7);
+    for (const id of ["revocation", "concurrent-edits"]) {
+      assert(html.includes('href="#cart-' + id + '"'));
+      assert(html.includes('id="cart-' + id + '"'));
+      assert(html.includes('href="#' + id + '"'));
+      assert(html.includes('id="' + id + '"'));
+    }
+    assert.match(html, /unbind \/child\/0\/part/);
+    assert.match(html, /write \/env\/notes red 2/);
     assert.doesNotMatch(html, /THEME_|@import|<script/);
     assert.doesNotMatch(
       html,

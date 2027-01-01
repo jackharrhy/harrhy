@@ -1,6 +1,7 @@
 {
   "title": "ComputerJack specification",
   "toc": [
+    { "id": "programs-and-hosts", "title": "Programs and hosts", "depth": 1 },
     { "id": "opening-a-resource", "title": "Opening a resource", "depth": 1 },
     {
       "id": "names-and-permissions",
@@ -15,9 +16,15 @@
     { "id": "editing-a-document", "title": "Editing a document", "depth": 1 },
     { "id": "connections", "title": "Connections", "depth": 1 },
     { "id": "projects-and-views", "title": "Projects and views", "depth": 1 },
+    { "id": "files-and-devices", "title": "Files and devices", "depth": 1 },
+    { "id": "graphics", "title": "Graphics", "depth": 1 },
+    { "id": "input-and-execution", "title": "Input and execution", "depth": 1 },
+    { "id": "audio-processing", "title": "Audio processing", "depth": 1 },
+    { "id": "media-streams", "title": "Media streams", "depth": 1 },
     { "id": "calls", "title": "Calls", "depth": 1 },
     { "id": "errors", "title": "Errors", "depth": 1 },
     { "id": "data-layouts", "title": "Data layouts", "depth": 1 },
+    { "id": "conformance", "title": "Conformance", "depth": 1 },
     { "id": "references", "title": "References", "depth": 1 }
   ],
   "anchors": [
@@ -30,6 +37,18 @@
         { "kind": "ref", "file": "spec/interface.fdoc", "line": 30 },
         { "kind": "ref", "file": "spec/interface.fdoc", "line": 37 }
       ]
+    },
+    {
+      "id": "revocation",
+      "file": "spec/resources.fdoc",
+      "line": 60,
+      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 72 }]
+    },
+    {
+      "id": "concurrent-edits",
+      "file": "spec/resources.fdoc",
+      "line": 84,
+      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 73 }]
     },
     {
       "id": "abi/handle",
@@ -55,7 +74,7 @@
       "id": "abi/gpu-cmd",
       "file": "spec/interface.fdoc",
       "line": 109,
-      "backlinks": []
+      "backlinks": [{ "kind": "ref", "file": "spec/services.fdoc", "line": 35 }]
     }
   ],
   "abi": {
@@ -217,14 +236,50 @@
     },
     {
       "kind": "text",
-      "text": "\n\nComputerJack runs programs called cartridges. Each cartridge can use only\nthe resources its host makes available, such as a document, a camera feed\nor a speaker input.\n\nThis draft describes how a cartridge opens a resource, shares it and loses\naccess. The proposed calls are still under review.\n\n"
+      "text": "\n\nComputerJack runs programs called cartridges. Each cartridge can use only\nthe resources its host makes available, such as a document, a camera feed\nor a speaker input.\n\nThe host controls access. Cartridges can exchange documents, draw frames,\nprocess sound and stream media through the resources they receive.\nThis draft distinguishes required behavior from proposed calls.\n\n"
     },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Programs and hosts",
+      "file": "spec/system.fdoc",
+      "line": 1,
+      "sectionId": "programs-and-hosts",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nA cartridge is a program with an entry point and a set of requested\nresources. A host creates a running instance, gives it a private namespace\nand decides which requests to grant. Two instances of one cartridge can\nhave different documents, devices and permissions.\n\nA text editor needs a document and input events. A synthesizer can produce\naudio without opening a window. A camera can supply one image to several\nconsumers. In each case the host must check access before connecting the\nprogram to the resource.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "pic",
+          "args": "The same host can supply several kinds of work to one cartridge.",
+          "mermaid": "flowchart LR\n  n0[\"Host\"]\n  n1[\"Cartridge\"]\n  n2[\"Document\"]\n  n3[\"Display\"]\n  n4[\"Mixer\"]\n  n0 -->|\"input\"| n1\n  n1 -->|\"save\"| n2\n  n1 -->|\"draw\"| n3\n  n1 -->|\"audio\"| n4\n",
+          "file": "spec/system.fdoc",
+          "line": 12,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nHost -> Cartridge : input\nCartridge -> Document : save\nCartridge -> Display : draw\nCartridge -> Mixer : audio\n"
+            }
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 484.272 219.4\" width=\"484.272\" height=\"219.4\" style=\"--bg:THEME_BG;--fg:THEME_FG;--line:THEME_LINE;--accent:THEME_ACCENT;--muted:THEME_MUTED;--surface:THEME_SURFACE;--border:THEME_BORDER\">\n<style>\n  text { font-family: 'Inter', system-ui, sans-serif; }\n  svg {\n    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */\n    --_text:          var(--fg);\n    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));\n    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));\n    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));\n    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));\n    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));\n    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));\n    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));\n    --_group-fill:    var(--bg);\n    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));\n    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));\n    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));\n  }\n</style>\n<defs>\n  <marker id=\"arrowhead\" markerWidth=\"8\" markerHeight=\"5\" refX=\"7\" refY=\"2.5\" orient=\"auto\">\n    <polygon points=\"0 0, 8 2.5, 0 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n  <marker id=\"arrowhead-start\" markerWidth=\"8\" markerHeight=\"5\" refX=\"1\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polygon points=\"8 0, 0 2.5, 8 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n</defs>\n<polyline class=\"edge\" data-from=\"n0\" data-to=\"n1\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"input\" points=\"84.626,97.35000000000001 180.848,97.35000000000001\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n1\" data-to=\"n2\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"save\" points=\"279.11400000000003,88.125 291.11400000000003,88.125 291.11400000000003,34.45 372.524,34.45\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n1\" data-to=\"n3\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"draw\" points=\"279.11400000000003,97.35000000000001 372.524,97.35000000000001\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n1\" data-to=\"n4\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"audio\" points=\"279.11400000000003,106.57500000000002 291.11400000000003,106.57500000000002 291.11400000000003,160.25 372.524,160.25\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<g class=\"edge-label\" data-from=\"n0\" data-to=\"n1\" data-label=\"input\">\n  <rect x=\"112.626\" y=\"81.35000000000001\" width=\"40.221999999999994\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"132.737\" y=\"96.50000000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">input</text>\n</g>\n<g class=\"edge-label\" data-from=\"n1\" data-to=\"n2\" data-label=\"save\">\n  <rect x=\"299.11400000000003\" y=\"18.450000000000003\" width=\"41.41\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"319.819\" y=\"33.6\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">save</text>\n</g>\n<g class=\"edge-label\" data-from=\"n1\" data-to=\"n3\" data-label=\"draw\">\n  <rect x=\"307.11400000000003\" y=\"81.35000000000001\" width=\"41.41\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"327.819\" y=\"96.50000000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">draw</text>\n</g>\n<g class=\"edge-label\" data-from=\"n1\" data-to=\"n4\" data-label=\"audio\">\n  <rect x=\"299.11400000000003\" y=\"144.25\" width=\"43.786\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"321.00700000000006\" y=\"159.4\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">audio</text>\n</g>\n<g class=\"node\" data-id=\"n0\" data-label=\"Host\" data-shape=\"rectangle\">\n  <rect x=\"16\" y=\"78.9\" width=\"68.626\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"50.313\" y=\"97.35000000000001\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Host</text>\n</g>\n<g class=\"node\" data-id=\"n1\" data-label=\"Cartridge\" data-shape=\"rectangle\">\n  <rect x=\"180.848\" y=\"78.9\" width=\"98.266\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"229.98100000000002\" y=\"97.35000000000001\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Cartridge</text>\n</g>\n<g class=\"node\" data-id=\"n2\" data-label=\"Document\" data-shape=\"rectangle\">\n  <rect x=\"372.524\" y=\"16\" width=\"99.748\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"422.398\" y=\"34.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Document</text>\n</g>\n<g class=\"node\" data-id=\"n3\" data-label=\"Display\" data-shape=\"rectangle\">\n  <rect x=\"372.524\" y=\"78.9\" width=\"86.41\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"415.729\" y=\"97.35000000000001\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Display</text>\n</g>\n<g class=\"node\" data-id=\"n4\" data-label=\"Mixer\" data-shape=\"rectangle\">\n  <rect x=\"372.524\" y=\"141.8\" width=\"76.777\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"410.9125\" y=\"160.25\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Mixer</text>\n</g>\n</svg>"
+        },
+        {
+          "kind": "text",
+          "text": "\n\nA host may run trusted code directly or execute a portable module. A\nprogram must use only the memory ranges and resources granted to its\ninstance. A callback borrows its input and output storage until it returns.\nA checkpoint must exclude host pointers, live device identifiers and\ncredentials. A restored instance must acquire fresh access.\n\nThe current SDK delivers input and collects commands on each tick. Audio\nprocessors use a separate sample clock. The calls in this draft describe\na proposed common interface. A program must check the available services\nbefore using one.\n"
+        }
+      ]
+    },
+    { "kind": "text", "text": "\n" },
+    { "kind": "text", "text": "\n\n" },
     {
       "kind": "tag",
       "name": "section",
       "args": "Opening a resource",
       "file": "spec/spec.fdoc",
-      "line": 10,
+      "line": 13,
       "sectionId": "opening-a-resource",
       "depth": 1,
       "children": [
@@ -238,7 +293,7 @@
           "args": "The second open succeeds. The handle still cannot be used to write.",
           "mermaid": "sequenceDiagram\n  participant n0 as Editor\n  participant n1 as Host\n  n0->>n1: Open read + write\n  n1-->>n0: Open failed\n  n0->>n1: Open for reading\n  n1-->>n0: Handle A\n  n0->>n1: Read from A\n  n1-->>n0: \"hello\"\n  n0->>n1: Write to A\n  n1-->>n0: Permission denied\n",
           "file": "spec/spec.fdoc",
-          "line": 19,
+          "line": 22,
           "children": [
             {
               "kind": "text",
@@ -256,7 +311,7 @@
           "name": "code",
           "args": "odin",
           "file": "spec/spec.fdoc",
-          "line": 33,
+          "line": 36,
           "children": [
             {
               "kind": "text",
@@ -357,7 +412,24 @@
       "children": [
         {
           "kind": "text",
-          "text": "\nA handle belongs to one open operation. Opening the same name twice\nproduces independent handles. Closing one leaves the other usable.\nA host must reject a handle from a different cartridge even if the\nnumbers happen to match.\n\nTo share access, the host binds a resource to a name in another namespace.\nThe source handle must have `Delegate` and every right being passed on.\nThe binding refers to the original resource. Changes made through either\nname are visible through both.\n\nClosing the source handle leaves the binding in place. Revoking a binding\ninvalidates its open handles and every binding derived from it. Other\nbranches remain usable. Revoking the original resource invalidates them all.\n\nFor example, a teacher shares a score with two students. If the teacher\nrevokes one student's access, that student's next read fails. The other\nstudent can keep reading. Republishing a score at the old name requires a\nfresh open. No old handle can regain access.\n\n"
+          "text": "\nA handle belongs to one open operation. Opening the same name twice\nproduces independent handles. Closing one leaves the other usable.\nA host must reject a handle from a different cartridge even if the\nnumbers happen to match.\n\nTo share access, the host binds a resource to a name in another namespace.\nThe source handle must have `Delegate` and every right being passed on.\nThe binding refers to the original resource. Changes made through either\nname are visible through both.\n\nClosing the source handle leaves the binding in place. Revoking the original\nresource invalidates all its bindings.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "require",
+          "args": "revocation",
+          "file": "spec/resources.fdoc",
+          "line": 60,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nRevoking one binding must invalidate its open handles and every binding\nderived from it. Subsequent reads and change checks on those handles must\nreport Stale. Independent branches must remain usable. Binding the same name\nagain must never revive an old handle.\n"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "\n\nFor example, a teacher shares a score with two students. If the teacher\nrevokes one student's access, that student's next read fails. The other\nstudent can keep reading. Republishing a score at the old name requires a\nfresh open. No old handle can regain access.\n\n"
         },
         {
           "kind": "tag",
@@ -365,7 +437,7 @@
           "args": "Revoking Ada's access also cuts off her viewer. Jo's access survives.",
           "mermaid": "flowchart LR\n  n0[\"Score\"]\n  n1[\"Ada\"]\n  n2[\"Viewer\"]\n  n3[\"Jo\"]\n  n0 -->|\"revoked\"| n1\n  n1 -->|\"stale\"| n2\n  n0 -->|\"still readable\"| n3\n",
           "file": "spec/resources.fdoc",
-          "line": 66,
+          "line": 72,
           "children": [
             {
               "kind": "text",
@@ -383,28 +455,45 @@
       "name": "section",
       "args": "Editing a document",
       "file": "spec/resources.fdoc",
-      "line": 73,
+      "line": 79,
       "sectionId": "editing-a-document",
       "depth": 1,
       "children": [
         {
           "kind": "text",
-          "text": "\nA document is a sequence of bytes with a revision. A new document starts at\nrevision 1. Each replacement that changes the bytes advances the revision\nonce. Readers see either the entire old document or the entire replacement.\n\nTo edit safely, read the revision, read the bytes, then check the revision\nagain. If it changed during the read, discard the bytes and retry. Pass\nthe revision you read when saving. The host checks it before comparing bytes.\n\nAda and Jo both read the word \"blue\" at revision 7. Each changes it to\n\"red\" and tries to save.\n\n"
+          "text": "\nA document is a sequence of bytes with a revision. A new document starts at\nrevision 1. Each replacement that changes the bytes advances the revision\nonce. Readers see either the entire old document or the entire replacement.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "require",
+          "args": "concurrent-edits",
+          "file": "spec/resources.fdoc",
+          "line": 84,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nThe host must reject a save based on a stale nonzero revision with Conflict,\neven if the proposed bytes already match. A rejected save preserves the\ndocument and its revision. A successful save of identical bytes leaves the\nrevision unchanged. An observer must see the provider's revision even when\ntwo intervening saves restore the original bytes.\n"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "\n\nTo edit safely, read the revision, read the bytes, then check the revision\nagain. If it changed during the read, discard the bytes and retry. Pass\nthe revision you read when saving. The host checks it before comparing bytes.\n\nAda and Jo both read the word \"blue\" at revision 2. Each changes it to\n\"red\" and tries to save.\n\n"
         },
         {
           "kind": "tag",
           "name": "sequence",
           "args": "Jo's first save conflicts even though Ada already wrote the same word.",
-          "mermaid": "sequenceDiagram\n  participant n0 as Ada\n  participant n1 as Document\n  participant n2 as Jo\n  n0->>n1: Save red at 7\n  n1-->>n0: Saved at 8\n  n2->>n1: Save red at 7\n  n1-->>n2: Conflict\n  n2->>n1: Read again\n  n1-->>n2: red at 8\n  n2->>n1: Save red at 8\n  n1-->>n2: Unchanged at 8\n",
+          "mermaid": "sequenceDiagram\n  participant n0 as Ada\n  participant n1 as Document\n  participant n2 as Jo\n  n0->>n1: Save red at 2\n  n1-->>n0: Saved at 3\n  n2->>n1: Save red at 2\n  n1-->>n2: Conflict\n  n2->>n1: Read again\n  n1-->>n2: red at 3\n  n2->>n1: Save red at 3\n  n1-->>n2: Unchanged at 3\n",
           "file": "spec/resources.fdoc",
-          "line": 85,
+          "line": 99,
           "children": [
             {
               "kind": "text",
-              "text": "\nAda -> Document : Save red at 7\nDocument --> Ada : Saved at 8\nJo -> Document : Save red at 7\nDocument --> Jo : Conflict\nJo -> Document : Read again\nDocument --> Jo : red at 8\nJo -> Document : Save red at 8\nDocument --> Jo : Unchanged at 8\n"
+              "text": "\nAda -> Document : Save red at 2\nDocument --> Ada : Saved at 3\nJo -> Document : Save red at 2\nDocument --> Jo : Conflict\nJo -> Document : Read again\nDocument --> Jo : red at 3\nJo -> Document : Save red at 3\nDocument --> Jo : Unchanged at 3\n"
             }
           ],
-          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 420 440\" width=\"420\" height=\"440\" style=\"--bg:THEME_BG;--fg:THEME_FG;--line:THEME_LINE;--accent:THEME_ACCENT;--muted:THEME_MUTED;--surface:THEME_SURFACE;--border:THEME_BORDER\">\n<style>\n  text { font-family: 'Inter', system-ui, sans-serif; }\n  svg {\n    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */\n    --_text:          var(--fg);\n    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));\n    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));\n    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));\n    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));\n    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));\n    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));\n    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));\n    --_group-fill:    var(--bg);\n    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));\n    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));\n    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));\n  }\n</style>\n<defs>\n  <marker id=\"seq-arrow\" markerWidth=\"8\" markerHeight=\"5\" refX=\"8\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polygon points=\"0 0, 8 2.5, 0 5\" fill=\"var(--_arrow)\" />\n  </marker>\n  <marker id=\"seq-arrow-open\" markerWidth=\"8\" markerHeight=\"5\" refX=\"8\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polyline points=\"0 0, 8 2.5, 0 5\" fill=\"none\" stroke=\"var(--_arrow)\" stroke-width=\"1\" />\n  </marker>\n</defs>\n<line class=\"lifeline\" data-actor=\"n0\" x1=\"70\" y1=\"70\" x2=\"70\" y2=\"410\" stroke=\"var(--_line)\" stroke-width=\"0.75\" stroke-dasharray=\"6 4\" />\n<line class=\"lifeline\" data-actor=\"n1\" x1=\"210\" y1=\"70\" x2=\"210\" y2=\"410\" stroke=\"var(--_line)\" stroke-width=\"0.75\" stroke-dasharray=\"6 4\" />\n<line class=\"lifeline\" data-actor=\"n2\" x1=\"350\" y1=\"70\" x2=\"350\" y2=\"410\" stroke=\"var(--_line)\" stroke-width=\"0.75\" stroke-dasharray=\"6 4\" />\n<g class=\"message\" data-from=\"n0\" data-to=\"n1\" data-label=\"Save red at 7\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"70\" y1=\"90\" x2=\"210\" y2=\"90\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"80\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Save red at 7</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n0\" data-label=\"Saved at 8\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"130\" x2=\"70\" y2=\"130\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"120\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Saved at 8</text>\n</g>\n<g class=\"message\" data-from=\"n2\" data-to=\"n1\" data-label=\"Save red at 7\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"350\" y1=\"170\" x2=\"210\" y2=\"170\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"160\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Save red at 7</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n2\" data-label=\"Conflict\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"210\" x2=\"350\" y2=\"210\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"200\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Conflict</text>\n</g>\n<g class=\"message\" data-from=\"n2\" data-to=\"n1\" data-label=\"Read again\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"350\" y1=\"250\" x2=\"210\" y2=\"250\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"240\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Read again</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n2\" data-label=\"red at 8\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"290\" x2=\"350\" y2=\"290\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"280\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">red at 8</text>\n</g>\n<g class=\"message\" data-from=\"n2\" data-to=\"n1\" data-label=\"Save red at 8\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"350\" y1=\"330\" x2=\"210\" y2=\"330\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"320\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Save red at 8</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n2\" data-label=\"Unchanged at 8\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"370\" x2=\"350\" y2=\"370\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"360\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Unchanged at 8</text>\n</g>\n<g class=\"actor\" data-id=\"n0\" data-label=\"Ada\" data-type=\"participant\">\n  <rect x=\"30\" y=\"30\" width=\"80\" height=\"40\" rx=\"4\" ry=\"4\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"1\" />\n  <text x=\"70\" y=\"50\" font-size=\"13\" text-anchor=\"middle\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Ada</text>\n</g>\n<g class=\"actor\" data-id=\"n1\" data-label=\"Document\" data-type=\"participant\">\n  <rect x=\"164.126\" y=\"30\" width=\"91.748\" height=\"40\" rx=\"4\" ry=\"4\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"1\" />\n  <text x=\"210\" y=\"50\" font-size=\"13\" text-anchor=\"middle\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Document</text>\n</g>\n<g class=\"actor\" data-id=\"n2\" data-label=\"Jo\" data-type=\"participant\">\n  <rect x=\"310\" y=\"30\" width=\"80\" height=\"40\" rx=\"4\" ry=\"4\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"1\" />\n  <text x=\"350\" y=\"50\" font-size=\"13\" text-anchor=\"middle\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Jo</text>\n</g>\n</svg>"
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 420 440\" width=\"420\" height=\"440\" style=\"--bg:THEME_BG;--fg:THEME_FG;--line:THEME_LINE;--accent:THEME_ACCENT;--muted:THEME_MUTED;--surface:THEME_SURFACE;--border:THEME_BORDER\">\n<style>\n  text { font-family: 'Inter', system-ui, sans-serif; }\n  svg {\n    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */\n    --_text:          var(--fg);\n    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));\n    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));\n    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));\n    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));\n    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));\n    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));\n    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));\n    --_group-fill:    var(--bg);\n    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));\n    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));\n    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));\n  }\n</style>\n<defs>\n  <marker id=\"seq-arrow\" markerWidth=\"8\" markerHeight=\"5\" refX=\"8\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polygon points=\"0 0, 8 2.5, 0 5\" fill=\"var(--_arrow)\" />\n  </marker>\n  <marker id=\"seq-arrow-open\" markerWidth=\"8\" markerHeight=\"5\" refX=\"8\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polyline points=\"0 0, 8 2.5, 0 5\" fill=\"none\" stroke=\"var(--_arrow)\" stroke-width=\"1\" />\n  </marker>\n</defs>\n<line class=\"lifeline\" data-actor=\"n0\" x1=\"70\" y1=\"70\" x2=\"70\" y2=\"410\" stroke=\"var(--_line)\" stroke-width=\"0.75\" stroke-dasharray=\"6 4\" />\n<line class=\"lifeline\" data-actor=\"n1\" x1=\"210\" y1=\"70\" x2=\"210\" y2=\"410\" stroke=\"var(--_line)\" stroke-width=\"0.75\" stroke-dasharray=\"6 4\" />\n<line class=\"lifeline\" data-actor=\"n2\" x1=\"350\" y1=\"70\" x2=\"350\" y2=\"410\" stroke=\"var(--_line)\" stroke-width=\"0.75\" stroke-dasharray=\"6 4\" />\n<g class=\"message\" data-from=\"n0\" data-to=\"n1\" data-label=\"Save red at 2\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"70\" y1=\"90\" x2=\"210\" y2=\"90\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"80\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Save red at 2</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n0\" data-label=\"Saved at 3\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"130\" x2=\"70\" y2=\"130\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"120\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Saved at 3</text>\n</g>\n<g class=\"message\" data-from=\"n2\" data-to=\"n1\" data-label=\"Save red at 2\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"350\" y1=\"170\" x2=\"210\" y2=\"170\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"160\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Save red at 2</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n2\" data-label=\"Conflict\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"210\" x2=\"350\" y2=\"210\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"200\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Conflict</text>\n</g>\n<g class=\"message\" data-from=\"n2\" data-to=\"n1\" data-label=\"Read again\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"350\" y1=\"250\" x2=\"210\" y2=\"250\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"240\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Read again</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n2\" data-label=\"red at 3\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"290\" x2=\"350\" y2=\"290\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"280\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">red at 3</text>\n</g>\n<g class=\"message\" data-from=\"n2\" data-to=\"n1\" data-label=\"Save red at 3\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"350\" y1=\"330\" x2=\"210\" y2=\"330\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"320\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Save red at 3</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n2\" data-label=\"Unchanged at 3\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"370\" x2=\"350\" y2=\"370\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"280\" y=\"360\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Unchanged at 3</text>\n</g>\n<g class=\"actor\" data-id=\"n0\" data-label=\"Ada\" data-type=\"participant\">\n  <rect x=\"30\" y=\"30\" width=\"80\" height=\"40\" rx=\"4\" ry=\"4\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"1\" />\n  <text x=\"70\" y=\"50\" font-size=\"13\" text-anchor=\"middle\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Ada</text>\n</g>\n<g class=\"actor\" data-id=\"n1\" data-label=\"Document\" data-type=\"participant\">\n  <rect x=\"164.126\" y=\"30\" width=\"91.748\" height=\"40\" rx=\"4\" ry=\"4\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"1\" />\n  <text x=\"210\" y=\"50\" font-size=\"13\" text-anchor=\"middle\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Document</text>\n</g>\n<g class=\"actor\" data-id=\"n2\" data-label=\"Jo\" data-type=\"participant\">\n  <rect x=\"310\" y=\"30\" width=\"80\" height=\"40\" rx=\"4\" ry=\"4\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"1\" />\n  <text x=\"350\" y=\"50\" font-size=\"13\" text-anchor=\"middle\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Jo</text>\n</g>\n</svg>"
         },
         {
           "kind": "text",
@@ -477,6 +566,135 @@
         {
           "kind": "text",
           "text": "\n\nIf another editor inserts an effect, the wall display and Pattern must both\nshow the new connection. If the editor disconnects the only route to the\nspeakers, sound stops once queued samples drain. The playback position\nkeeps advancing. A person joining later must see the disconnected route.\nThe second copy of the song stays untouched.\n"
+        }
+      ]
+    },
+    { "kind": "text", "text": "\n" },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Files and devices",
+      "file": "spec/services.fdoc",
+      "line": 1,
+      "sectionId": "files-and-devices",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nA directory groups names. Listing a directory returns its distinct immediate\nchildren in ascending byte order. A child visible through two names appears\nonce under each name. A host must keep unrelated namespaces out of the\nlisting. A resource cannot also serve as a directory.\n\nA provider publishes a resource. A compositor can bind it into another\nnamespace with fewer rights. A cartridge can use the resulting name without\nknowing where the provider runs. A directory listing grants no right to\nopen a listed resource.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "code",
+          "args": "",
+          "file": "spec/services.fdoc",
+          "line": 12,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\n/proc/0/status       state of one running pane\n/proc/0/out/image    an image output\n/env/style           a document in this session\n/mnt/parent/theme    a name supplied by a parent\n/sys/graph           the compositor's current graph\n/sys/reply           the last compositor reply\n"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "\n\nThese names illustrate a Stitch desktop. A child receives only the names\nprovided to it. For example, a parent can bind its style document as\n`/mnt/parent/theme`. The child can read that name and observe changes.\nIt cannot use the binding to discover other parent files or edit the style.\n\nOpening an image output for connection does not permit reading its pixels\nas a document. A host must reject an unsupported operation even when the\ncaller holds a valid handle. Directory cursors, remote mount messages and\nthe interface for publishing new providers remain unspecified.\n"
+        }
+      ]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Graphics",
+      "file": "spec/services.fdoc",
+      "line": 32,
+      "sectionId": "graphics",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nA program submits a sequence of commands. The host must validate lengths,\nresource ownership and the ranges each command reads or writes before it\nexecutes the work. A command with a truncated "
+        },
+        {
+          "kind": "tag",
+          "name": "ref",
+          "args": "abi/gpu-cmd",
+          "file": "spec/services.fdoc",
+          "line": 35,
+          "children": [{ "kind": "text", "text": "header" }]
+        },
+        {
+          "kind": "text",
+          "text": "\nor payload must fail. A reference to a released buffer must fail even\nafter its storage has been reused.\n\nA graphics driver translates valid work for a particular device. Programs\nmust query supported formats and limits before allocating resources.\nSharing a rendered image with a second pane requires a compatible device\nand a live connection. The consumer must wait for the producing writes to\nfinish. The host must retain storage while accepted work still uses it.\n\nFor example, a drawing program can submit strokes to a surface and share\nthe surface with a projector. Disconnecting the projector ends delivery.\nIt does not delete the drawing or release the producer's own image.\n\nThe command header alone does not define a driver. Opcode payloads, memory\nbarriers and failure behavior for a partially valid submission still need\nindividual specifications.\n"
+        }
+      ]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Input and execution",
+      "file": "spec/services.fdoc",
+      "line": 54,
+      "sectionId": "input-and-execution",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nA host routes input to the instance that holds the device grant. A\nprogram that can display another program's output does not thereby gain\ncontrol of its keyboard, pointer or camera. When input ownership changes,\nthe host must release held controls at the old destination before accepting\nnew events there. A reconnect requires a valid grant.\n\nRunning a program remotely and sharing its display are independent\ndecisions. A host may delegate computation while retaining ownership of\nthe session. The host must reject output from a previous instance after\nreplacing its executor. A restored instance must resume from an accepted\ncheckpoint or report that recovery failed.\n\nIn a shared room the authority orders edits to the project. A local view\ncan preview an edit. Only an accepted edit changes what a new participant\nreceives. The local namespace prompt cannot bypass that authority.\nThe event formats, recovery protocol and limits on delegated work remain\nto be specified.\n"
+        }
+      ]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Audio processing",
+      "file": "spec/services.fdoc",
+      "line": 74,
+      "sectionId": "audio-processing",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nA processor consumes and produces samples at a shared clock. The current\naudio profile runs at 48,000 frames per second. A stereo frame contains\ntwo 32-bit floating point samples, left then right. A processing request\ncovers at most 128 frames. The device may request a different buffer size.\n\nFor a request starting at frame F and spanning N frames, apply an event\nat F before the first sample. An event at F + N belongs to the next\nrequest. Preserve the order of events with equal timestamps. An input\nwithout a source supplies silence. A processor may still emit a tail\nfrom its own state.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "pic",
+          "args": "The processor keeps its delay history while an editor redraws its controls.",
+          "mermaid": "flowchart LR\n  n0[\"Oscillator\"]\n  n1[\"Delay\"]\n  n2[\"Editor\"]\n  n3[\"Mixer\"]\n  n0 -->|\"samples\"| n1\n  n2 -->|\"controls\"| n1\n  n1 -->|\"samples\"| n3\n",
+          "file": "spec/services.fdoc",
+          "line": 86,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nOscillator -> Delay : samples\nEditor -> Delay : controls\nDelay -> Mixer : samples\n"
+            }
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 508.787 156.5\" width=\"508.787\" height=\"156.5\" style=\"--bg:THEME_BG;--fg:THEME_FG;--line:THEME_LINE;--accent:THEME_ACCENT;--muted:THEME_MUTED;--surface:THEME_SURFACE;--border:THEME_BORDER\">\n<style>\n  text { font-family: 'Inter', system-ui, sans-serif; }\n  svg {\n    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */\n    --_text:          var(--fg);\n    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));\n    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));\n    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));\n    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));\n    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));\n    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));\n    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));\n    --_group-fill:    var(--bg);\n    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));\n    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));\n    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));\n  }\n</style>\n<defs>\n  <marker id=\"arrowhead\" markerWidth=\"8\" markerHeight=\"5\" refX=\"7\" refY=\"2.5\" orient=\"auto\">\n    <polygon points=\"0 0, 8 2.5, 0 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n  <marker id=\"arrowhead-start\" markerWidth=\"8\" markerHeight=\"5\" refX=\"1\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polygon points=\"8 0, 0 2.5, 8 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n</defs>\n<polyline class=\"edge\" data-from=\"n0\" data-to=\"n1\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"samples\" points=\"124.64000000000001,34.45 215.12,34.45 215.12,59.75 227.12,59.75\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n2\" data-to=\"n1\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"controls\" points=\"103.892,97.35000000000001 215.12,97.35000000000001 215.12,72.05000000000001 227.12,72.05000000000001\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n1\" data-to=\"n3\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"samples\" points=\"303.156,65.9 416.01,65.9\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<g class=\"edge-label\" data-from=\"n0\" data-to=\"n1\" data-label=\"samples\">\n  <rect x=\"142.26600000000002\" y=\"18.450000000000003\" width=\"56.854000000000006\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"170.693\" y=\"33.6\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">samples</text>\n</g>\n<g class=\"edge-label\" data-from=\"n2\" data-to=\"n1\" data-label=\"controls\">\n  <rect x=\"142.26600000000002\" y=\"81.35000000000001\" width=\"56.854000000000006\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"170.693\" y=\"96.50000000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">controls</text>\n</g>\n<g class=\"edge-label\" data-from=\"n1\" data-to=\"n3\" data-label=\"samples\">\n  <rect x=\"331.156\" y=\"49.90000000000001\" width=\"56.854000000000006\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"359.583\" y=\"65.05000000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">samples</text>\n</g>\n<g class=\"node\" data-id=\"n0\" data-label=\"Oscillator\" data-shape=\"rectangle\">\n  <rect x=\"26.374000000000002\" y=\"16\" width=\"98.266\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"75.507\" y=\"34.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Oscillator</text>\n</g>\n<g class=\"node\" data-id=\"n1\" data-label=\"Delay\" data-shape=\"rectangle\">\n  <rect x=\"227.12\" y=\"47.45\" width=\"76.036\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"265.13800000000003\" y=\"65.9\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Delay</text>\n</g>\n<g class=\"node\" data-id=\"n2\" data-label=\"Editor\" data-shape=\"rectangle\">\n  <rect x=\"26.374000000000002\" y=\"78.9\" width=\"77.518\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"65.13300000000001\" y=\"97.35000000000001\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Editor</text>\n</g>\n<g class=\"node\" data-id=\"n3\" data-label=\"Mixer\" data-shape=\"rectangle\">\n  <rect x=\"416.01\" y=\"47.45\" width=\"76.777\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"454.3985\" y=\"65.9\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Mixer</text>\n</g>\n</svg>"
+        },
+        {
+          "kind": "text",
+          "text": "\n\nThe host must prepare new processor state before making a connection\naudible. A processor must finish its requested samples without waiting\nfor a repaint, a file read or a network packet. The host must distinguish\na missed deadline from a processor that intentionally outputs silence.\nDevice scheduling, processor state migration and overload policy remain\nhost choices.\n"
+        }
+      ]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Media streams",
+      "file": "spec/services.fdoc",
+      "line": 100,
+      "sectionId": "media-streams",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nA stream carries timed audio or images between endpoints. Before delivery,\nthe receiver and sender must agree on a format, rate and dimensions or\nchannel count. A host must reject an incompatible pair. A grant to receive\none track must not permit publishing another or controlling the source.\n\nThe current relay offers stereo PCM and Opus at 48,000 frames per second.\nOne 20 ms audio packet covers 960 frames. That packet spans several audio\nprocessing requests. The receiver must schedule decoded samples on the\nplayback clock independently of packet arrival.\n\nFor video, a receiver can offer a maximum image size. If the sender offers\nonly an already encoded VP8 stream, the receiver must accept its original\ndimensions or decline it. A relay cannot resize compressed frames by\nchanging their headers.\n\nRevoking a subscription must stop new delivery. The receiver must discard\nlate packets for that subscription after reconnecting. Packet layouts,\nclock recovery and the handling of missing frames require separate tests.\n"
         }
       ]
     },
@@ -783,9 +1001,59 @@
     {
       "kind": "tag",
       "name": "section",
+      "args": "Conformance",
+      "file": "spec/spec.fdoc",
+      "line": 56,
+      "sectionId": "conformance",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nEach linked cart sends commands through the Stitch compositor in a fresh\nsession. A test passes only if every reply matches its expected value on\nboth targets. Agreement alone is insufficient.\n\nThe native runner calls the session directly. The Wasm runner loads the\nbrowser session module and the cart in separate memories. Both supply the\ncurrent graph revision at each step. The document revision comes from the\neditor. The tests interleave requests in a fixed order without network delays.\n\nRun this command from the computer directory.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "code",
+          "args": "",
+          "file": "spec/spec.fdoc",
+          "line": 68,
+          "children": [
+            { "kind": "text", "text": "\nnode tools/verify/spec/run.ts\n" }
+          ]
+        },
+        { "kind": "text", "text": "\n\nThese cases cover " },
+        {
+          "kind": "tag",
+          "name": "ref",
+          "args": "revocation",
+          "file": "spec/spec.fdoc",
+          "line": 72,
+          "children": [{ "kind": "text", "text": "a revoked child grant" }]
+        },
+        { "kind": "text", "text": " and\n" },
+        {
+          "kind": "tag",
+          "name": "ref",
+          "args": "concurrent-edits",
+          "file": "spec/spec.fdoc",
+          "line": 73,
+          "children": [
+            { "kind": "text", "text": "conflicting document writes" }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": ". They exercise session\ncommands with compositor privileges. They do not grant ordinary cartridges\nthat role or establish support for the proposed calls.\n\nEach row gives the desktop, command and expected reply. The parent owns\nthe document. Ada and Jo are child desktops. A child receives the latest\nbindings and document bytes before its next command.\n"
+        }
+      ]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
       "args": "References",
       "file": "spec/spec.fdoc",
-      "line": 51,
+      "line": 82,
       "sectionId": "references",
       "depth": 1,
       "children": [
@@ -798,7 +1066,7 @@
           "name": "source",
           "args": "https://9p.io/sys/doc/names.html",
           "file": "spec/spec.fdoc",
-          "line": 55,
+          "line": 86,
           "children": [
             { "kind": "text", "text": "The Use of Name Spaces in Plan 9" }
           ]
@@ -812,7 +1080,7 @@
           "name": "source",
           "args": "https://www.rfc-editor.org/rfc/rfc9110#section-13.1.1",
           "file": "spec/spec.fdoc",
-          "line": 61,
+          "line": 92,
           "children": [{ "kind": "text", "text": "HTTP conditional requests" }]
         },
         {
@@ -824,7 +1092,7 @@
           "name": "source",
           "args": "https://www.w3.org/TR/webgpu/#dom-gpuadapter-requestdevice",
           "file": "spec/spec.fdoc",
-          "line": 66,
+          "line": 97,
           "children": [{ "kind": "text", "text": "WebGPU device requests" }]
         },
         {
@@ -834,5 +1102,15 @@
       ]
     },
     { "kind": "text", "text": "\n" }
+  ],
+  "carts": [
+    {
+      "id": "revocation",
+      "source": "/* A parent lends two children the same document. */\n{ Parent, \"write /env/score blue\", \"Ok\" },\n{ Parent, \"bind /env/score /child/0/part\", \"Ok\" },\n{ Parent, \"bind /env/score /child/1/part\", \"Ok\" },\n{ Ada, \"cat /env/score\", \"Absent\" },\n{ Ada, \"open /mnt/parent/part\", \"Ok\" },\n{ Jo, \"open /mnt/parent/part\", \"Ok\" },\n{ Ada, \"read\", \"blue\" },\n{ Parent, \"unbind /child/0/part\", \"Ok\" },\n{ Ada, \"read\", \"Stale\" },\n{ Ada, \"changed\", \"Stale\" },\n{ Jo, \"read\", \"blue\" },\n/* Even immediate reuse of the name requires a fresh open. */\n{ Parent, \"bind /env/score /child/0/part\", \"Ok\" },\n{ Ada, \"read\", \"Stale\" },\n{ Ada, \"open /mnt/parent/part\", \"Ok\" },\n{ Parent, \"unbind /child/0/part\", \"Ok\" },\n{ Parent, \"bind /env/score /child/0/part\", \"Ok\" },\n{ Ada, \"read\", \"Stale\" },\n{ Jo, \"read\", \"blue\" },\n{ Jo, \"close\", \"Ok\" },\n{ Jo, \"read\", \"Stale\" },"
+    },
+    {
+      "id": "concurrent-edits",
+      "source": "/* Both editors read the same revision before either saves.\n   The parent serializes their requests. The child is an observer. */\n{ Parent, \"write /env/notes blue\", \"Ok\" },\n{ Parent, \"bind /env/notes /child/0/notes\", \"Ok\" },\n{ Ada, \"open /mnt/parent/notes\", \"Ok\" },\n{ Parent, \"stat /env/notes\", \"Bytes   revision 2\" },\n{ Parent, \"cat /env/notes\", \"blue\" },\n{ Parent, \"stat /env/notes\", \"Bytes   revision 2\" },\n{ Parent, \"cat /env/notes\", \"blue\" },\n{ Parent, \"write /env/notes red 2\", \"Ok\" },\n{ Parent, \"write /env/notes red 2\", \"Conflict\" },\n{ Parent, \"write /env/notes green 2\", \"Conflict\" },\n{ Parent, \"cat /env/notes\", \"red\" },\n{ Parent, \"stat /env/notes\", \"Bytes   revision 3\" },\n{ Ada, \"changed\", \"changed\" },\n{ Ada, \"changed\", \"unchanged\" },\n{ Parent, \"write /env/notes red 3\", \"Ok\" },\n{ Parent, \"stat /env/notes\", \"Bytes   revision 3\" },\n{ Ada, \"changed\", \"unchanged\" },\n/* Two commits between deliveries return to the same bytes. */\n{ Parent, \"write /env/notes green\", \"Ok\" },\n{ Parent, \"write /env/notes red\", \"Ok\" },\n{ Ada, \"changed\", \"changed\" },\n{ Ada, \"stat /mnt/parent/notes\", \"Bytes   revision 5\" },\n{ Ada, \"read\", \"red\" },\n{ Ada, \"changed\", \"unchanged\" },"
+    }
   ]
 }

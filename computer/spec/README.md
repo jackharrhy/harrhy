@@ -33,6 +33,39 @@ Host --> Editor : Handle A
 The compiler emits Mermaid for Markdown and the Hub, and draws the same
 messages in the PDF. The Hub renders SVG at build time.
 
+## Conformance
+
+Write a testable rule as `@require[revocation]{...}`. Its name is both an
+`@ref` target and the stem of a [cart case file](../tools/verify/spec/carts).
+The Hub includes the exact rows compiled into the cart. Publication rejects
+duplicate anchors, missing cases and unlinked cases. Keep the expected reply
+independent of the runtime. Never generate it from a recorded trace.
+
+Run `node tools/verify/spec/run.ts` from `computer/` with Odin, Clang,
+`ar` and `wasm-ld` available. Set `COMPUTER_CHROME` to a Chrome executable
+to repeat the Wasm run in a browser. Each build writes a native executable,
+a Wasm cart and tab-separated traces to `target/conformance/`. Columns are
+desktop index, command, expected reply and observed reply. A mismatch on
+either target or between targets fails the run.
+
+The [C cart](../tools/verify/spec/cart.c) uses the SDK command ring and the
+same compositor resource event as Stitch. The test host selects each step
+and supplies the current routing revision. Native links the cart against
+`shared/session`. Wasm uses the browser's session exports with a separate
+memory per desktop. The harness bypasses the UI, outer frame validator and
+network. The two editors' reads and saves interleave on the parent, which
+owns the writable document. The child grants are read-only.
+
+The wider contract has separate implementations and verification surfaces.
+
+| Subject                                 | Code                                                             | Current checks                                      |
+| --------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------- |
+| Names, bindings and document revisions  | [resource](../shared/resource), [session](../shared/session)     | Two linked carts and unit tests                     |
+| Graphics commands and driver validation | [SDK](../sdk/fe_posix.h), [validator](../core/validator)         | Outside these carts                                 |
+| Audio timing and processor state        | [signal](../sdk/odin/signal/kernel.odin), [chip](../shared/chip) | [Rack tests](../tools/verify/rack)                  |
+| Media profiles and delivery             | [relay](../shared/relay), [web media](../hosts/web/src/media.ts) | [Media checks](../tools/verify/resources/README.md) |
+| Delegation and room authority           | [network](../core/network), [server](../server/game)             | [Network checks](../tools/verify/network)           |
+
 The core owns names, rights, lifetime and negotiation. Libraries own conveniences
 such as widgets. [Stitch](../STITCH.md) owns project identity and views. World
 connects those projects to people and physical devices. A useful test of this

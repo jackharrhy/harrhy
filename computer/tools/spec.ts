@@ -1,6 +1,12 @@
 // Generate review artifacts separately from the shipping SDK and runtime.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -86,24 +92,35 @@ for (const target of [
 }
 const read = (file: string) =>
   readFileSync(file, "utf8").replaceAll("\r\n", "\n").trimEnd();
-const { abi, nodes } = JSON.parse(read(out + "/spec.ir.gen.json"));
+const doc = JSON.parse(read(out + "/spec.ir.gen.json"));
+const { abi, nodes } = doc;
 interface Node {
   name?: string;
   args?: string;
   text?: string;
   children?: Node[];
 }
-function examples(children: Node[]): string[] {
-  return children.flatMap((n) =>
-    n.name === "code" && n.args === "odin"
-      ? [n.children?.map((c) => c.text).join("") ?? ""]
-      : examples(n.children ?? []),
-  );
+const directory = "tools/verify/spec/carts";
+const files = new Set(readdirSync(directory).filter((f) => f.endsWith(".h")));
+const carts: { id: string; source: string }[] = [];
+const examples: string[] = [];
+function collect(children: Node[]) {
+  for (const n of children) {
+    if (n.name === "require") {
+      const id = n.args ?? "";
+      if (!/^[a-z][a-z0-9-]*$/.test(id) || !files.delete(id + ".h"))
+        throw new Error("Missing or duplicate conformance cart " + id);
+      carts.push({ id, source: read(directory + "/" + id + ".h") });
+    }
+    if (n.name === "code" && n.args === "odin")
+      examples.push(n.children?.map((c) => c.text).join("") ?? "");
+    if (n.children) collect(n.children);
+  }
 }
-writeFileSync(
-  out + "/examples.odin",
-  "package spec\n" + examples(nodes).join("\n"),
-);
+collect(nodes);
+if (files.size)
+  throw new Error("Unlinked conformance carts " + [...files].join(", "));
+writeFileSync(out + "/examples.odin", "package spec\n" + examples.join("\n"));
 run(odin, "check", "tools/verify/spec", "-no-entry-point", ...strict);
 run(odin, "check", out, "-no-entry-point", "-target:freestanding_wasm32");
 for (const item of abi.enums) {
@@ -123,7 +140,7 @@ for (const file of ["spec.ir.gen.json", "fbt1-tokens.gen.ts"]) {
       ? execFileSync(
           process.execPath,
           ["../apps/hub/scripts/render-computer-diagrams.ts"],
-          { input: read(source), encoding: "utf8" },
+          { input: JSON.stringify({ ...doc, carts }), encoding: "utf8" },
         )
       : read(source);
   const formatted = execFileSync(

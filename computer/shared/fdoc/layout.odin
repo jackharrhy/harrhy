@@ -407,9 +407,16 @@ layout_pic :: proc(ly: ^Layouter, edges: []Edge) {
 
 @(private)
 layout_nodes :: proc(ly: ^Layouter, nodes: []Node) {
-	for n in nodes {
-		if n.kind == .Text {
-			layout_prose(ly, n.text)
+	// Inline references belong to the surrounding paragraph.
+	for i := 0; i < len(nodes); {
+		n := nodes[i]
+		start := i
+		i += 1
+		if n.kind == .Text || n.name == "ref" {
+			for i < len(nodes) && (nodes[i].kind == .Text || nodes[i].name == "ref") {
+				i += 1
+			}
+			layout_prose(ly, plain_text(nodes[start:i], context.temp_allocator))
 			continue
 		}
 		switch n.name {
@@ -431,6 +438,9 @@ layout_nodes :: proc(ly: ^Layouter, nodes: []Node) {
 			emit_line(ly, content_x(ly), ly.cursor_y, content_x(ly) + content_w(ly), ly.cursor_y, COLOR_RULE, 0.5)
 			ly.cursor_y += 8
 			layout_nodes(ly, n.children[:])
+		case "require":
+			layout_nodes(ly, n.children[:])
+			wrap_paragraph(ly, fmt.tprintf("Conformance cart %s", n.args), 9.5, .Regular, content_w(ly), COLOR_MUTED)
 		case "def":
 			layout_nodes(ly, n.children[:])
 		case "transcluded":

@@ -54,9 +54,15 @@ The source handle must have `Delegate` and every right being passed on.
 The binding refers to the original resource. Changes made through either
 name are visible through both.
 
-Closing the source handle leaves the binding in place. Revoking a binding
-invalidates its open handles and every binding derived from it. Other
-branches remain usable. Revoking the original resource invalidates them all.
+Closing the source handle leaves the binding in place. Revoking the original
+resource invalidates all its bindings.
+
+@require[revocation]{
+Revoking one binding must invalidate its open handles and every binding
+derived from it. Subsequent reads and change checks on those handles must
+report Stale. Independent branches must remain usable. Binding the same name
+again must never revive an old handle.
+}
 
 For example, a teacher shares a score with two students. If the teacher
 revokes one student's access, that student's next read fails. The other
@@ -75,22 +81,30 @@ A document is a sequence of bytes with a revision. A new document starts at
 revision 1. Each replacement that changes the bytes advances the revision
 once. Readers see either the entire old document or the entire replacement.
 
+@require[concurrent-edits]{
+The host must reject a save based on a stale nonzero revision with Conflict,
+even if the proposed bytes already match. A rejected save preserves the
+document and its revision. A successful save of identical bytes leaves the
+revision unchanged. An observer must see the provider's revision even when
+two intervening saves restore the original bytes.
+}
+
 To edit safely, read the revision, read the bytes, then check the revision
 again. If it changed during the read, discard the bytes and retry. Pass
 the revision you read when saving. The host checks it before comparing bytes.
 
-Ada and Jo both read the word "blue" at revision 7. Each changes it to
+Ada and Jo both read the word "blue" at revision 2. Each changes it to
 "red" and tries to save.
 
 @sequence[Jo's first save conflicts even though Ada already wrote the same word.]{
-Ada -> Document : Save red at 7
-Document --> Ada : Saved at 8
-Jo -> Document : Save red at 7
+Ada -> Document : Save red at 2
+Document --> Ada : Saved at 3
+Jo -> Document : Save red at 2
 Document --> Jo : Conflict
 Jo -> Document : Read again
-Document --> Jo : red at 8
-Jo -> Document : Save red at 8
-Document --> Jo : Unchanged at 8
+Document --> Jo : red at 3
+Jo -> Document : Save red at 3
+Document --> Jo : Unchanged at 3
 }
 
 After a conflict the editor should keep the local edit, fetch the current
