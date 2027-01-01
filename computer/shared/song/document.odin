@@ -31,6 +31,10 @@ pattern_number :: proc(d: ^Document, order: int) -> int {
     return read16(at(d.im.t[.Orders], order), 0)
 }
 
+rows :: proc(d: ^Document, order: int) -> int {
+    return read16(at(d.im.t[.Patterns], pattern_number(d, order)), 0)
+}
+
 events :: proc(d: ^Document, order: int) -> int {
     return int(read32(at(d.im.t[.Patterns], pattern_number(d, order)), 8))
 }

@@ -83,7 +83,9 @@ trigger :: proc(p: ^Graph, index, key, offset: int, reset: bool) {
 			g = gain(ins,12)
 			if reset { c.level = gain(s,32) }
 		}
-		base := f32(int(s[28])-int(i8(ins[20]))-int(i8(s[29])))-f32(i16(read16(s,30)))/128
+		fine := i16(read16(s,30))
+        if p.im.xm { fine &= ~i16(7) } // FT2 period table has 16 steps per semitone.
+        base := f32(int(s[28])-int(i8(ins[20]))-int(i8(s[29])))-f32(fine)/128
 		p.voices[p.used] = {
 			channel=index,generation=c.generation,track=index/p.im.columns,bus=bus,
 			ins=ins,zone=s,pcm=pcm,position=f64(offset),base=base,velocity=g/32768,
@@ -137,8 +139,16 @@ process_cell :: proc(p: ^Graph, d: []byte) {
 		switch d[4] {
 		case 1..=120:
 			key := int(d[4])-1
-			if fx == .Tone_Porta && c.generation != 0 {
-				c.target = f32(key)
+			if fx == .Tone_Porta && (p.im.xm || c.generation != 0) {
+                c.target = f32(key)
+                if p.im.xm && d[5] != 0 {
+                    for &voice in p.voices[:p.used] {
+                        if voice.channel != index { continue }
+                        c.level,c.panned = gain(voice.zone,32),false
+                        voice.pan = f32(i16(read16(voice.zone,34)))/32767
+                        voice.env_tick,voice.point,voice.fade,voice.released = 0,0,1,false
+                    }
+                }
 			} else {
 				trigger(p,index,key,param*256 if fx == .Offset else 0,d[5] != 0 || !p.im.xm)
 			}
@@ -196,7 +206,14 @@ process_cell :: proc(p: ^Graph, d: []byte) {
 				c.modulation = sine*f32(param&15)/8
 			}
 			c.phase += f32(param>>4)*(2*math.PI/64)
-		case .Arpeggio: c.modulation = f32(param>>4 if p.tick%3 == 1 else (param&15 if p.tick%3 == 2 else 0))
+		case .Arpeggio:
+            phase := p.tick%3
+            if p.im.xm {
+                // FT2 indexes backwards, overrunning its 16-entry lookup at high speeds.
+                left := p.tpl-p.tick
+                phase = 2 if left > 16 else (0 if left == 16 else left%3)
+            }
+            c.modulation = f32(param>>4 if phase == 1 else (param&15 if phase == 2 else 0))
 		case .Volume_Slide: c.level += f32(param>>4 if param>>4 != 0 else -(param&15))/64
 		case .Retrig:
 			if param&15 != 0 && p.tick%(param&15) == 0 { retrigger(p,index,param>>4) }

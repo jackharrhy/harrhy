@@ -1,6 +1,7 @@
 package vector
 
 import "core:math"
+import "../spectrum"
 
 // All coordinates are local pixels. The caller owns capture, values and undo.
 dial_value :: proc(start,dx,dy,travel:f32) -> f32 {
@@ -37,16 +38,7 @@ trace :: proc(b:Canvas, box:[4]f32, samples:[][2]f32, next,channel,count:int, ga
     mid:=box[1]+h
     last: f32
     for i in 0..<w {
-        lo,hi:=f32(1),f32(-1)
-        for j in i*n/w..<(i+1)*n/w {
-            y:=clamp(samples[(first+j)%len(samples)][channel]*gain,-1,1)
-            lo,hi=min(lo,y),max(hi,y)
-        }
-        if i>0 {
-            if last<lo { lo,last=last,lo }
-            else if last>hi { hi,last=last,hi }
-            else { last=(lo+hi)*0.5 }
-        } else { last=(lo+hi)*0.5 }
+        lo,hi:=spectrum.column(samples,first,n,channel,i,w,gain,&last)
         rect(b,box.x+f32(i)*dx,mid-hi*h,dx,max(1,(hi-lo)*h),ink)
     }
 }

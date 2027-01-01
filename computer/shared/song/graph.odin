@@ -19,6 +19,8 @@ Stats :: struct {
 // between those boundaries and feed the same bus graph for every consumer.
 Graph :: struct {
     im: Image,
+    live: ^Live,
+    reference_mix: bool,
     using clock: Sequencer,
     using instruments: Voice_Bank,
     using mixer: Bus_Mixer,
@@ -29,7 +31,7 @@ Graph :: struct {
 
 Sequencer :: struct {
     playing, looping, ended: bool,
-    frame, period: u64,
+    frame, period, intro: u64,
     history: [2]Stereo,
     external: bool,
     external_step: int,
@@ -126,7 +128,7 @@ pattern :: proc(p: ^Graph, order: int) -> []byte {
 seek :: proc(p: ^Graph, order, row: int) -> bool {
 	if order < 0 || order >= p.im.t[.Orders].count || row < 0 || row >= read16(pattern(p,order),0) { return false }
 	p.order, p.row, p.tick, p.remaining = order,row,0,0
-	p.period, p.history, p.external = 0,{},false
+	p.period, p.intro, p.history, p.external = 0,0,{},false
 	p.frame, p.fraction, p.used, p.written, p.stats, p.ended = 0,1<<31,0,0,{},false
 	p.bpm, p.tpl, p.levels = p.im.bpm,p.im.tpl,p.im.gains
 	for &c in p.channels { c = {level=1} }
@@ -158,6 +160,7 @@ emit :: proc(p: ^Graph, e: Event) {
 
 @(private)
 begin_row :: proc(p: ^Graph) {
+	if p.live!=nil { apply_live(p) }
 	p.stats.rows += 1
 	emit(p,{kind=.Row})
 	p.muted = read32(at(p.im.t[.Orders],p.order),4)
@@ -198,9 +201,12 @@ advance :: proc(p: ^Graph) {
 		// Rejoining clients can then skip complete repetitions exactly.
 		frame, stats, written, period := p.frame,p.stats,p.written,p.period
 		history, external := p.history,p.external
-		seek(p,0,0)
+		intro := p.intro
+		seek(p,p.im.restart,0)
 		p.frame,p.stats,p.written,p.history,p.external = frame,stats,written,history,external
-		p.period = frame if period == 0 else period
+		// A non-zero restart makes the first pass longer than subsequent ones.
+        p.intro = frame if p.im.restart != 0 && stats.cycles == 1 else intro
+        p.period = frame-p.intro if period == 0 else period
 		return
 	}
 	if next != p.order || p.row == 0 && p.jump < 0 {

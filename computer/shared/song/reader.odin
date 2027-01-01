@@ -11,7 +11,7 @@ Table :: struct { data: []byte, count, stride: int }
 Image :: struct {
 	t: [Section]Table,
 	xm: bool,
-	bpm, lpb, tpl, tracks, columns, buses, decoded, delay: int,
+	restart, bpm, lpb, tpl, tracks, columns, buses, decoded, delay: int,
 	master: f32,
 	gains: [MAX_TRACKS]f32,
 }
@@ -89,7 +89,11 @@ directory :: proc(im: ^Image, d: []byte) -> string {
 @(private)
 sequence :: proc(im: ^Image) -> string {
 	o, pat, cells := im.t[.Orders], im.t[.Patterns], im.t[.Cells]
-	for i in 0..<o.count {
+	if im.xm {
+        im.restart = read16(at(o,0),2)
+        if im.restart >= o.count { return "ORD restart position" }
+    }
+    for i in 0..<o.count {
 		d := at(o,i)
 		if read16(d,0) >= pat.count || read32(d,4)>>uint(im.tracks) != 0 { return "ORD pattern or mute mask" }
 	}

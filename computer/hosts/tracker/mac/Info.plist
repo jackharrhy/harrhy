@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Pattern</string>
+<key>CFBundleExecutable</key><string>Pattern</string>
+<key>CFBundleIdentifier</key><string>xyz.harrhy.stitch.pattern</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+<key>CFBundleDocumentTypes</key><array><dict>
+<key>CFBundleTypeName</key><string>Pattern</string>
+<key>CFBundleTypeRole</key><string>Editor</string>
+<key>CFBundleTypeExtensions</key><array><string>pat1</string></array>
+<key>NSDocumentClass</key><string>Pattern.ScoreFile</string>
+</dict><dict>
+<key>CFBundleTypeName</key><string>FastTracker XM</string>
+<key>CFBundleTypeRole</key><string>Editor</string>
+<key>LSHandlerRank</key><string>Alternate</string>
+<key>CFBundleTypeExtensions</key><array><string>xm</string></array>
+<key>NSDocumentClass</key><string>Pattern.ScoreFile</string>
+</dict></array>
+</dict></plist>

@@ -62,8 +62,7 @@ refresh :: proc(h:fe.Host) {
     p.dirty=true
 }
 analyse :: proc(release:f32) {
-    spectrum.update(&analysis,trace[:])
-    for &level,i in levels { level=max(analysis.bins[i],level*release) }
+    spectrum.levels(&analysis,&levels,trace[:],release)
 }
 press :: proc(at:panel.Point) {
     if at.y<p.size.y-152 {

@@ -130,3 +130,23 @@ repeated_pattern_and_long_room :: proc(t: ^testing.T) {
     }
     testing.expect(t,g.frame == target+128 && g.stats.cycles == 101 && actual == expected)
 }
+
+@(test)
+xm_pitch_memory :: proc(t:^testing.T) {
+    c:[1]Channel
+    g:Graph
+    g.channels=c[:]
+    g.im.columns,g.im.xm,g.tpl=1,true,5
+    cell:[12]byte
+    cell[8],cell[9],cell[10]=u8(Effect.Arpeggio),0x37,1
+    for value,i in ([5]f32{0,3,0,7,3}) {
+        g.tick=i
+        process_cell(&g,cell[:])
+        testing.expect(t,c[0].modulation==value)
+    }
+    for effect,i in ([3]Effect{.Porta_Up,.Porta_Down,.Porta_Up}) {
+        cell[8],cell[9],cell[10]=u8(effect),u8(16+16*i),u8(i<2)
+        for tick in 0..<2 {g.tick=tick;process_cell(&g,cell[:])}
+    }
+    testing.expect(t,c[0].pitch==0)
+}

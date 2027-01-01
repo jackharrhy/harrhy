@@ -48,6 +48,30 @@ xm_effect :: proc(op,v: u8) -> (Effect,u8,u8) {
 	return .None,0,0
 }
 
+XM_Cell :: [5]u8
+
+// Preserve raw operands, even for effects the player does not yet implement.
+xm_cell :: proc(bytes: []byte) -> (XM_Cell, []byte, bool) {
+        if len(bytes) == 0 { return {},nil,false }
+        packed := bytes
+		raw: [5]u8
+		mask := packed[0]
+		if mask&128 == 0 {
+			if len(packed) < 5 { return {},nil,false }
+			copy(raw[:],packed[:5])
+			packed = packed[5:]
+		} else {
+			packed = packed[1:]
+			for &field,k in raw {
+				if mask&(1<<uint(k)) != 0 {
+					if len(packed) == 0 { return {},nil,false }
+					field, packed = packed[0], packed[1:]
+				}
+			}
+		}
+        return raw,packed,true
+}
+
 @(private)
 xm_pattern :: proc(data: []byte, tracks: int, p: ^Pattern, s: ^Song) -> (int,string) {
 	if len(data) < 9 { return 0,"XM truncated pattern header" }
@@ -58,21 +82,9 @@ xm_pattern :: proc(data: []byte, tracks: int, p: ^Pattern, s: ^Song) -> (int,str
 	packed := data[header:header+size]
 	i := 0
 	for len(packed) > 0 && i < int(p.rows)*tracks {
-		raw: [5]u8
-		mask := packed[0]
-		if mask&128 == 0 {
-			if len(packed) < 5 { return 0,"XM truncated cell" }
-			copy(raw[:],packed[:5])
-			packed = packed[5:]
-		} else {
-			packed = packed[1:]
-			for &field,k in raw {
-				if mask&(1<<uint(k)) != 0 {
-					if len(packed) == 0 { return 0,"XM truncated cell" }
-					field, packed = packed[0], packed[1:]
-				}
-			}
-		}
+        raw, rest, ok := xm_cell(packed)
+        if !ok { return 0,"XM truncated cell" }
+        packed = rest
 		c := Cell{row=u16(i/tracks), track=u8(i%tracks), instrument=raw[1]}
 		i += 1
 		if raw[0] <= 96 { c.note = raw[0] }
@@ -185,7 +197,7 @@ read_xm :: proc(data: []byte) -> (Song,string) {
 	s := Song{title=strings.trim(string(data[17:37])," \t\n\r\x00"), flags=1, tracks=u8(tracks), buses=1, gain=master,
 	          bpm=clamp(u16_at(data,78),32,255)*100, lpb=4, tpl=u8(clamp(u16_at(data,76),1,31))}
 	if u16_at(data,74)&1 == 0 { warn(&s,"XM Amiga pitch table approximated with linear periods") }
-	if u16_at(data,66) != 0 { warn(&s,"XM restart index omitted, looping restarts at order zero") }
+	if int(u16_at(data,66)) < n { s.restart = u16_at(data,66) }
 	if s.title == "" { s.title = "XM MODULE" }
 	orders: [dynamic]Order
 	for index in data[80:80+n] {

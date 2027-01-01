@@ -1,6 +1,7 @@
 package playback
 
 import "core:math"
+import "base:intrinsics"
 
 @(private)
 xm_envelope :: proc(p: ^Graph, v: ^Voice, flags: bit_set[Mod;u8]) -> f32 {
@@ -150,6 +151,38 @@ sample :: proc(v: ^Voice, xm: bool) -> Stereo {
 
 @(private)
 mix :: proc(p: ^Graph, dst: []Stereo) {
+	// XM has one column per track and a dry stereo output. Accumulate a
+    // whole render span per voice in the same summation order as the bus mixer.
+    if p.im.xm && len(p.processors)==0 && len(p.buses)==1 && p.im.columns==1 && !p.reference_mix {
+        for &frame in dst { frame={} }
+        muted:=p.muted
+        if p.live!=nil { muted|=intrinsics.atomic_load(&p.live.muted) }
+        active:=u32(0)
+        first:=int(p.frame & 511)
+        for &v in p.voices[:p.used] {
+            bit:=u32(1)<<uint(v.track)
+            active|=bit
+            for &frame,i in dst {
+                value:=sample(&v,true)*p.levels[v.track]
+                if muted&bit==0 {frame+=value}
+                if p.live!=nil {
+                    intrinsics.atomic_store(&p.live.traces[v.track][(first+i)&511],(value.x+value.y)*0.5)
+                }
+            }
+        }
+        for &frame in dst {frame*=p.im.master}
+        if p.live!=nil {
+            for lane in 0..<p.im.tracks {
+                if active&(u32(1)<<uint(lane))==0 {
+                    for i in 0..<len(dst) {intrinsics.atomic_store(&p.live.traces[lane][(first+i)&511],f32(0))}
+                }
+            }
+            intrinsics.atomic_store(&p.live.cursor,u32((first+len(dst))&511))
+            intrinsics.atomic_store(&p.live.tempo,u32((p.bpm/100)<<8|p.tpl))
+        }
+        prune(p)
+        return
+    }
 	for &frame in dst {
 		for &bus in p.buses { bus = {} }
 		for &v in p.voices[:p.used] {

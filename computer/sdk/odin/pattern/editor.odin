@@ -2,7 +2,7 @@ package pattern
 
 // The views own navigation. A document adapter supplies a cell when
 // visited, then commits only the fields the gesture actually changed.
-Field :: enum { Pitch, Instrument, Level }
+Field :: enum { Pitch, Instrument, Level, Command, Argument }
 View :: enum { Grid, Tracker, Automation }
 Point :: [2]f32
 Layout :: struct {
@@ -38,7 +38,7 @@ pick :: proc(layout:Layout,at:Point)->(row,lane:int,part:Field,level:u8,ok:bool)
 }
 
 advance :: proc(c:^Cell,field:Field,octave,instrument,count:int) {
-    switch field {
+    #partial switch field {
     case .Pitch:
         if c.note==OFF {c^={EMPTY,EMPTY,EMPTY}}
         else if c.note==EMPTY {c^={u8(60+12*octave),u8(instrument),12}}

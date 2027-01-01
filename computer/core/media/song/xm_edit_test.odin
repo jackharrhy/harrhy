@@ -1,0 +1,40 @@
+package song
+
+import "core:testing"
+
+@(test)
+pattern_round_trip :: proc(t: ^testing.T) {
+	// Two orders share a physical pattern. The second pattern is empty.
+	// A header extension and opaque tail must survive a change in packed size.
+	raw: [367]u8
+	copy(raw[:17], transmute([]u8)string("Extended Module: "))
+	raw[58], raw[59] = 4, 1
+	raw[60], raw[61] = 20, 1
+	raw[64], raw[68], raw[70] = 2, 2, 2
+	raw[336], raw[341], raw[343], raw[345] = 10, 1, 6, 42
+	copy(raw[346:], []u8{1, 2, 0x55, 0x7c, 0xa5, 0x80})
+	raw[352], raw[357] = 9, 1
+	copy(raw[361:], []u8{11, 12, 13, 14, 15, 16})
+	spans, ok := xm_index(raw[:])
+	defer delete(spans)
+	if !testing.expect(t, ok && len(spans) == 2) {return}
+	cells: [2]XM_Cell
+	testing.expect(t, xm_cells(raw[:], spans[0], cells[:]))
+	testing.expect(t, cells[0] == XM_Cell{1, 2, 0x55, 0x7c, 0xa5})
+	cells[1][0] = 97
+	data := xm_write(raw[:], spans[0], cells[:])
+	defer delete(data)
+	edited, valid := xm_index(data)
+	defer delete(edited)
+	if !testing.expect(t, valid && len(data) == len(raw) + 1) {return}
+	testing.expect(t, string(data[:343]) == string(raw[:343]) && data[345] == 42)
+	testing.expect(t, string(data[edited[1].header:]) == string(raw[352:]))
+	check: [2]XM_Cell
+	testing.expect(t, xm_cells(data, edited[0], check[:]) && check == cells)
+	testing.expect(t, xm_cells(data, edited[1], check[:]) && check == [2]XM_Cell{})
+	// Truncate a field inside a packed cell, then truncate the pattern header.
+	data[edited[0].end-2] = 0x83
+	testing.expect(t, !xm_cells(data, edited[0], check[:]))
+	bad, accepted := xm_index(data[:edited[1].header+8])
+	testing.expect(t, !accepted && bad == nil)
+}

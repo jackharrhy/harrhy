@@ -8,8 +8,8 @@ at a safe boundary and wait for readers before destroying the old player.
 
 One consumer calls `play`, `pause`, `stop`, `seek` and `render`. Stop rewinds.
 Seek takes zero-based order and row, clears voices, effects and instrument
-memory and starts a fresh clock at that position. Set `p.looping` to restart
-at order zero. Render overwrites a slice of stereo float pairs at 48 kHz.
+memory and starts a fresh clock at that position. Set `p.looping` to repeat
+from the imported XM restart order, otherwise order zero. Render overwrites a slice of stereo float pairs at 48 kHz.
 A supplied `p.trace` receives up to its length of events. Reset `p.written`
 after draining. Voice admission is bounded at max(128, tracks × columns).
 `p.stats.dropped` reports excess layers.

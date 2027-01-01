@@ -3,7 +3,7 @@ package aypsg
 import s "../../../sdk/odin/signal"
 import r "../../../tools/song/furnace/receiver"
 
-when ODIN_OS==.Freestanding {foreign import chip "support.o"} else {foreign import chip "system:aypsg"}
+when ODIN_OS==.Freestanding {foreign import chip "support.o"} else when ODIN_OS==.Windows {foreign import chip "system:aypsg.lib"} else {foreign import chip "system:aypsg"}
 @(default_calling_convention="c")
 foreign chip {
     aypsg_bytes :: proc()->u32 ---

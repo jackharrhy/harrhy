@@ -128,6 +128,8 @@ pack :: proc(song: ^Song, mode: wave.Mode) -> Packed {
 	for o,i in song.orders {
 		d := data[offsets[.Orders]+8*i:]
 		le.put_u16(d,.Little,o.pattern)
+		// The first order's reserved word carries the XM loop destination.
+		if i == 0 && int(song.restart) < len(song.orders) { le.put_u16(d[2:],.Little,song.restart) }
 		le.put_u32(d[4:],.Little,o.muted)
 	}
 	cell := 0

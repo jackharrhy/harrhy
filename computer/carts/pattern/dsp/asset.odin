@@ -7,7 +7,11 @@ prepare :: proc(state:rawptr,data:[]byte)->bool {
     v:=cast(^State)state
     if len(data)<73 || string(data[:4])!="FGS1" {return false}
     if len(data)==73 {v.reset_chips=true;return data[72]==0}
-    raw:=data[72:]
+    return prepare_score(state,data[72:])
+}
+
+prepare_score :: proc(state:rawptr,raw:[]byte)->bool {
+    v:=cast(^State)state
     if len(raw)>=4 && string(raw[:4])=="FBS1" {
         if tracker.prepare(&v.track,raw)!="" { return false }
         v.track.looping=true

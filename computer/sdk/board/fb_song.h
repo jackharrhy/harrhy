@@ -38,7 +38,7 @@
 #define FB_SONG_FLAG_MAXIMIZER  0x0002U /* 1 = Master Maximizer recommended on studio rack */
 
 /* V1 canonical minimum section strides (bytes) */
-#define FB_SONG_ORD_STRIDE      8U
+#define FB_SONG_ORD_STRIDE      8U /* u16 pattern, u16 XM restart on first order, u32 mute bits */
 #define FB_SONG_PAT_STRIDE      12U
 #define FB_SONG_CEL_STRIDE      12U
 #define FB_SONG_INS_STRIDE      64U

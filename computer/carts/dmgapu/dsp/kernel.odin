@@ -3,7 +3,7 @@ package dmgapu
 import s "../../../sdk/odin/signal"
 import r "../../../tools/song/furnace/receiver"
 
-when ODIN_OS==.Freestanding {foreign import chip "support.o"} else {foreign import chip "system:dmgapu"}
+when ODIN_OS==.Freestanding {foreign import chip "support.o"} else when ODIN_OS==.Windows {foreign import chip "system:dmgapu.lib"} else {foreign import chip "system:dmgapu"}
 @(default_calling_convention="c")
 foreign chip {
     dmgapu_bytes :: proc()->u32 ---

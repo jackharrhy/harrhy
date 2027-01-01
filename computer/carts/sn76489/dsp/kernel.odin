@@ -3,7 +3,7 @@ package sn76489
 import s "../../../sdk/odin/signal"
 import r "../../../tools/song/furnace/receiver"
 
-when ODIN_OS==.Freestanding {foreign import chip "support.o"} else {foreign import chip "system:sn76489"}
+when ODIN_OS==.Freestanding {foreign import chip "support.o"} else when ODIN_OS==.Windows {foreign import chip "system:sn76489.lib"} else {foreign import chip "system:sn76489"}
 @(default_calling_convention="c")
 foreign chip {
     sn76489_bytes :: proc()->u32 ---

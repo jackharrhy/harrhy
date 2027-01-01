@@ -81,6 +81,7 @@ restore :: proc(h:fe.Host) {
         if doc.title!=module.title || order>=samples.orders(&doc) {order,page=0,0}
         module,buffer,song=doc,next,{}
         page=min(page,last_page())
+        select_preview(page*LINES)
         revision+=1
         p.dirty=true
         return
@@ -157,6 +158,15 @@ press :: proc(pt:panel.Point) {
         }
         return
     }
+    if view==.Tracker {
+        if c,ok:=score.hit(tracker_window(),&song,x,y-48); ok {
+            cursor=c
+            channel=c.lane
+            if score.stamp(&song,order,c,-1,octave,inst) {revision+=1;edited+=1}
+            p.dirty=true
+        }
+        return
+    }
     l:=layout()
     if row,lane,part,level,ok:=score.pick(l,at);ok {
         channel=bank*4+lane
@@ -167,7 +177,6 @@ press :: proc(pt:panel.Point) {
         edited+=1
         return
     }
-    if view==.Tracker {return}
     if y>=307 && y<359 {
         if x<205 {
             inst=(inst+song.instruments+(1 if x>=100 else -1))%song.instruments
@@ -218,36 +227,19 @@ note_label :: proc(b:v.Canvas,x,y:int,note:u8,ink:u32) {
     color:=muted if note==score.EMPTY else (amber if note==score.OFF else ink)
     text(b,x,y,score.pitch_label(note,&buf),color)
 }
-read_cell :: proc(row,j:int)->score.Cell {
-    return score.cell(&song,bank*4+j,order,row)^
+cursor:=score.Cursor{row= -1}
+tracker_window :: proc()->score.Window {
+    return {width=666,height=400,top=32,step=23,first=page*16,bank=bank*4,order=order,
+        selected=cursor,playing=int(p.phase)-1}
 }
-paint_row :: proc(ctx:rawptr,at:score.Point,row:int,hot:bool) {
+tracker_draw :: proc(ctx:rawptr,x,y,w,h:int,color:u32,label:string) {
     b:=(cast(^v.Canvas)ctx)^
-    y:=int(at.y)
-    if hot || row%4==0 {box(b,4,y,655,22,0xff403930 if hot else 0xff2d2824)}
-    number(b,28,y+11,row,green if hot else muted)
-}
-paint_cell :: proc(ctx:rawptr,at:score.Point,row,j:int,c:score.Cell,hot:bool) {
-    b:=(cast(^v.Canvas)ctx)^
-    x,y:=int(at.x),int(at.y)
-    lane:=bank*4+j
-    ink:=inks[song.buses[lane]]
-    if row==16*page {
-        text(b,x+14,59,groups[song.buses[lane]],ink)
-        number(b,x+38,59,song.voices[lane]+1,ink)
-        text(b,x+80,59,"INS",muted)
-        text(b,x+126,59,"VOL",muted)
-    }
-    box(b,x,y,2,23,p.style.track)
-    note_label(b,x+30,y+11,c.note,ink)
-    if c.instrument!=255 {number(b,x+80,y+11,int(c.instrument),amber)}
-    else {text(b,x+80,y+11,"--",muted)}
-    if c.volume!=255 {number(b,x+126,y+11,int(c.volume),green)}
-    else {text(b,x+126,y+11,"--",muted)}
+    if len(label)==0 {box(b,x,48+y,w,h,color)}
+    else {text(b,x,48+y,label,color)}
 }
 tracker_view :: proc(b:v.Canvas) {
     target:=b
-    score.table({layout(),page*16,int(p.phase)-1-order*song.rows,read_cell,paint_row,paint_cell},&target)
+    score.draw_tracker({&target,tracker_draw},tracker_window(),&song)
     text(b,333,472,"Click a pitch, instrument or level to advance its value",muted)
 }
 
@@ -334,6 +326,23 @@ paint :: proc(b:v.Canvas) {
 }
 
 LINES :: 14
+preview_index:int
+preview_data:[2*224+24]f32
+preview_meta:[5]i32
+preview_size:int
+
+select_preview :: proc(index:int) {
+    preview_index,preview_size=index,0
+    for i in index..<samples.events(&module,order) {
+        c:=samples.event(&module,order,i)
+        if c.instrument==0 {continue}
+        key:=i32(c.note)-1 if c.note>0 && c.note<=120 else 48
+        preview_size=int(samples.preview(&module,i32(c.instrument)-1,key,preview_data[:],preview_meta[:]))
+        preview_index=i
+        break
+    }
+}
+
 last_page :: proc()->int {return max(0,samples.events(&module,order)-1)/LINES}
 
 sample_press :: proc(pt:panel.Point) {
@@ -346,6 +355,12 @@ sample_press :: proc(pt:panel.Point) {
         } else if x>=490 {
             page=clamp(page+(1 if x>=570 else -1),0,last_page())
         }
+        select_preview(page*LINES)
+        p.dirty=true
+        return
+    }
+    if x<192 && y>=94 && y<94+LINES*27 {
+        select_preview(page*LINES+(y-94)/27)
         p.dirty=true
         return
     }
@@ -353,6 +368,7 @@ sample_press :: proc(pt:panel.Point) {
     column:=samples.Column((x-192)/76)
     step:=1 if (x-192)%76>=38 else -1
     if samples.edit(&module,order,page*LINES+(y-94)/27,column,step) {
+        select_preview(page*LINES+(y-94)/27)
         revision+=1
         edited+=1
         p.dirty=true
@@ -379,6 +395,7 @@ sample_paint :: proc(b:v.Canvas) {
         y:=94+i*27
         hot:=int(p.phase>>16)==order && int(p.phase&0xffff)==int(c.row)+1
         if hot || i%2==0 {box(b,10,y,646,26,0xff434936 if hot else 0xff282320)}
+        if page*LINES+i==preview_index {box(b,9,y,3,26,green)}
         wide_number(b,35,y+13,int(c.row),green if hot else muted)
         number(b,105,y+13,int(c.track),muted)
         number(b,158,y+13,int(c.column),muted)
@@ -392,5 +409,18 @@ sample_paint :: proc(b:v.Canvas) {
     }
     text(b,60,503,"PATTERN",muted)
     wide_number(b,134,503,samples.pattern_number(&module,order),green)
-    text(b,426,503,"EDIT - / +   HEX   79 OFF   7A CUT",muted)
+    if preview_size>0 {
+        c:=samples.event(&module,order,preview_index)
+        text(b,225,503,"INS",muted)
+        number(b,264,503,int(c.instrument),green)
+        box(b,301,478,336,50,0xff171412)
+        for i in 0..<preview_size {
+            a,h:=int(preview_data[2*i]*23),int(preview_data[2*i+1]*23)
+            left:=i*336/preview_size
+            box(b,301+left,503-h,(i+1)*336/preview_size-left,max(1,h-a),inks[2])
+        }
+        if preview_meta[3]!=0 {
+            for k in 1..=2 {box(b,301+int(preview_meta[k])*336/int(preview_meta[0]),478,1,50,green)}
+        }
+    } else {text(b,426,503,"EDIT - / +   HEX   79 OFF   7A CUT",muted)}
 }

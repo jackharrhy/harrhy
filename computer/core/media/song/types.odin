@@ -56,7 +56,7 @@ Preset :: struct { bus: Bus, device: Device, params: [6]u16 }
 Song :: struct {
 	title: string,
 	warnings: [dynamic]string,
-	flags, bpm, gain: u16,
+	flags, bpm, gain, restart: u16,
 	lpb, tpl, tracks, buses: u8,
 	gains: []u16,
 	orders: []Order,
