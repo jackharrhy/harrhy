@@ -88,7 +88,9 @@ try {
               report.peak = Math.max(report.peak, Math.abs(x));
           }, fail);
           try {
-            let serial = 0;
+            let serial = 0,
+              audio = 0,
+              held = 0;
             while (
               report.frames < 100 ||
               report.packets < 150 ||
@@ -127,6 +129,21 @@ try {
                       data,
                     }),
                   );
+                }
+                // Keep acknowledging pictures while this viewer withholds
+                // seven audio credits. The publisher must defer only its video.
+                if (
+                  kind &&
+                  preview === "slow-audio" &&
+                  ++audio >= 30 &&
+                  audio < 37
+                ) {
+                  held++;
+                  continue;
+                }
+                if (kind && held) {
+                  await new Promise((resolve) => setTimeout(resolve, 55));
+                  for (; held; held--) await post(6, kind, 0, grant);
                 }
                 await post(6, kind, 0, grant);
               } else if (op !== 1) throw Error("unexpected preview header");

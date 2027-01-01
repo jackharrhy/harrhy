@@ -71,6 +71,8 @@ Delivery :: struct {
     cursor:relay.Cursor,
     movie,waiting,local:bool,
     pending:int,
+    audio_grant:u32,
+    sent,expired,skipped:int,
     delayed:[dynamic][relay.BLOCK]byte,
     due:time.Tick,
 }
@@ -114,6 +116,14 @@ consume_resources :: proc(d:^Desktop,s:^q.Client) {
                 encoder:=open_track(h.profile,true) if !movie else rawptr(nil)
                 if !movie && h.profile.formats==relay.VP8 && encoder==nil {b.formats=relay.PIXELS}
                 b.outputs[g]={header=h,encoder=encoder,movie=movie,waiting=movie}
+                // Pair the two streams once per mount. Revocation removes the
+                // grant from outputs, so a stale pairing cannot stall video.
+                if !movie {
+                    for id,&other in b.outputs {
+                        if other.movie || other.header.peer!=h.peer || other.header.kind==h.kind {continue}
+                        if k==1 {other.audio_grant=g} else {image:=&b.outputs[g];image.audio_grant=id}
+                    }
+                }
                 if movie {
                     id:=relay.Header{op=relay.IDENTIFY,kind=h.kind,grant=h.grant}
                     packet:[relay.SIZE+32]byte
@@ -352,6 +362,7 @@ post_image :: proc(s:^q.Client,b:^Broadcast,dst:^Delivery,buffer:[]byte) {
     copy(packet,relay.bytes(&h))
     if resource_send(s,packet) {
         b.sent[0]+=1
+        dst.sent+=1
         dst.pending+=1
         if b.sent[0]%40==1 {fmt.println("Stitch duplex sent",b.sent,"received",b.received,"peak",b.peak,b.rx_peak,"drops",b.dropped)}
     }
@@ -392,6 +403,7 @@ post_pcm :: proc(s:^q.Client,b:^Broadcast,dst:^Delivery,pcm:[]byte) {
         if len(dst.delayed)>=credit {
             ordered_remove(&dst.delayed,0)
             b.dropped[1]+=1
+            dst.expired+=1
         }
         i:=len(dst.delayed)
         resize(&dst.delayed,i+1)
@@ -406,5 +418,5 @@ post_pcm :: proc(s:^q.Client,b:^Broadcast,dst:^Delivery,pcm:[]byte) {
         h.profile.w=u32le(n)
     } else {copy(packet[relay.SIZE:],pcm)}
     copy(packet[:],relay.bytes(&h))
-    if resource_send(s,packet[:relay.SIZE+int(h.profile.w)]) {b.sent[1]+=1;dst.pending+=1}
+    if resource_send(s,packet[:relay.SIZE+int(h.profile.w)]) {b.sent[1]+=1;dst.sent+=1;dst.pending+=1}
 }

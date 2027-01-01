@@ -477,3 +477,10 @@ VP8 and Opus, and fail on a replay message. Each must decode at least 100
 frames and 150 stereo packets, detect ten changes on a reduced canvas and
 measure non-silent PCM. They test transport and decoding. The main Chrome
 observer separately exercises the Workshop, cables and projector.
+
+For a bounded backpressure check, set `COMPUTER_PREVIEW_STALL=1` with at
+least one extra observer. The first extra browser withholds seven Opus
+acknowledgements, continues accepting video, then releases the accumulated
+credits 55 ms after receiving the eighth packet. The publisher must defer
+video for that viewer and report zero audio expirations. This checks
+publisher queues. It cannot detect speaker glitches.

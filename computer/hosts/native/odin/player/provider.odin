@@ -125,6 +125,22 @@ pump_provider :: proc(d:^Desktop,s:^q.Client) {
             now:=time.tick_now()
             period:=time.Second/time.Duration(dim.hz)
             if dst.pending>=relay.limit(0,dim) || (dst.due!={} && time.tick_diff(now,dst.due)>period/4) {continue}
+            // Keep headroom for audio on this viewer's ordered stream.
+            // After a late ACK, try a single picture per audio window until
+            // sound catches up. Never block another viewer on this one.
+            if sound,ok:=&b.outputs[dst.audio_grant];ok {
+                credit:=relay.limit(relay.AUDIO,relay.PCM)
+                if sound.pending>=credit/2 {
+                    window:=time.Duration(credit)*time.Second/time.Duration(relay.PCM.hz)
+                    if dst.pending!=0 || len(sound.delayed)>0 || (dst.due!={} && time.tick_diff(dst.due,now)<window) {
+                        dst.skipped+=1
+                        continue
+                    }
+                } else if sound.pending>0 && dst.pending>0 {
+                    dst.skipped+=1
+                    continue
+                }
+            }
             packet:=make([]byte,relay.SIZE+int(dim.w)*int(dim.h)*4,context.temp_allocator)
             if !relay.fit_rgba(packet[relay.SIZE:],p.body[:],dim,p.image) {continue}
             post_image(s,b,&dst,packet)
@@ -136,7 +152,7 @@ pump_provider :: proc(d:^Desktop,s:^q.Client) {
 
 detach_provider :: proc(d:^Desktop,invalid:bool) {
     b:=&d.broadcast
-    fmt.println("Stitch provider detached",b.provider.records,"sent",b.sent,"invalid",invalid)
+    fmt.println("Stitch provider detached",b.provider.records,"sent",b.sent,"drops",b.dropped,"invalid",invalid)
     session.mount_provider(&d.graph,false)
     close_provider(&b.provider)
     d.topology=true

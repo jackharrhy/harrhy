@@ -23,6 +23,8 @@ const verified = mode === "verified" || late;
 // Additional test browsers take their individual invitation over stdin.
 // Only the local operator supplies launch commands. No shell interpolation.
 const observers = JSON.parse(process.env.COMPUTER_PREVIEW_CLIENTS || "[]");
+const slowAudio = process.env.COMPUTER_PREVIEW_STALL === "1";
+if (slowAudio) assert.ok(observers.length > 0);
 const baseSeats = verified ? 4 : 2;
 const seats = baseSeats + observers.length;
 const dir = resolve(output);
@@ -108,10 +110,17 @@ try {
     "--quit-after",
     "20000",
   ]);
-  pub.stdout.on("data", (buf) => {
-    for (const line of String(buf).split("\n"))
-      if (/provider|duplex|fault|error/i.test(line))
-        console.log(line.slice(0, 150));
+  let deferred = false,
+    dropped = false;
+  createInterface({ input: pub.stdout }).on("line", (line) => {
+    if (/provider|duplex|delivery|fault|error/i.test(line))
+      console.log(line.slice(0, 150));
+    if (
+      line.startsWith("Stitch delivery " + (baseSeats + 1) + " kind 0 ") &&
+      /video deferred [1-9]/.test(line)
+    )
+      deferred = true;
+    if (/drops \[0, [1-9]|audio expired [1-9]/.test(line)) dropped = true;
   });
   const checks = observers.map(([command, ...args], i) => {
     const child = spawn(command, args, {
@@ -130,7 +139,7 @@ try {
       JSON.stringify({
         modules,
         invite: readFileSync(tickets[baseSeats + i], "utf8"),
-        preview: true,
+        preview: slowAudio && i === 0 ? "slow-audio" : true,
       }),
     );
     let output = "";
@@ -276,6 +285,10 @@ try {
     (await Promise.all(checks)).every(Boolean),
     "preview verification failed",
   );
+  if (slowAudio) {
+    assert.ok(deferred, "no video was deferred during withheld audio credit");
+    assert.ok(!dropped, "audio credit expired");
+  }
   assert.ok(result, "producer never reached late join");
   const [code] = await result;
   assert.equal(code, 0);
