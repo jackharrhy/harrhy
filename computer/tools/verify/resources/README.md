@@ -445,3 +445,11 @@ precomputes trusted block hashes from a local fixture and verifies each
 incoming block before the external adapter receives it. It exercises a
 real cable drag from Room feed to East throw, WebGPU, and muted browser
 audio. Wide-area live input still needs a trust policy for the decoder.
+
+Use `late` in place of `verified` to wait for 24 MiB of decoded local pipe
+traffic before starting Chrome. The viewer wires the live feed to the
+projector, switches to a seat without an image or audio offer, checks that
+both counters stop, then switches back and requires new frames and PCM.
+This covers subscription recovery on a connected viewer. Losing the QUIC
+session, reconnecting with a new invitation and restoring GPU state are
+separate cases.

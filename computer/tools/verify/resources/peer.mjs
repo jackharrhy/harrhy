@@ -309,6 +309,37 @@ async function projection(page) {
       await page.keyboard.press("Escape", { delay: 110 });
       await page.waitForTimeout(1200);
       await snap("projection");
+      if (process.argv.includes("--late")) {
+        // The fourth seat carries replay records only. No implicit downgrade
+        // from an image/audio permission to executable replay is allowed.
+        await page.evaluate(() => window.__fbStitchDebug.select(4, 4));
+        await page.waitForFunction(
+          () => window.__fbStitchDebug.media.want === 0,
+          null,
+          { timeout: 2500 },
+        );
+        await page.waitForTimeout(350);
+        const stopped = await summary();
+        await page.waitForTimeout(550);
+        const paused = await summary();
+        assert.deepEqual(paused.received, stopped.received);
+        await page.evaluate(() => window.__fbStitchDebug.select(1, 1));
+        await page.waitForFunction(
+          ([frames, audio]) =>
+            window.proof.received[0].length > frames + 60 &&
+            window.proof.received[1].length > audio + 100,
+          paused.received,
+          { timeout: 6000 },
+        );
+        const resumed = await summary();
+        assert.deepEqual(resumed.media.sources, [1, 1]);
+        console.log(
+          "Recovered subscriptions",
+          paused.received,
+          resumed.received,
+        );
+        await snap("rejoined");
+      }
       if (process.argv.includes("--long")) {
         await page.waitForTimeout(11500);
         await snap("projected-replay");

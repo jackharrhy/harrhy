@@ -18,7 +18,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import assert from "node:assert/strict";
 
 const [build, output, mode = "bars"] = process.argv.slice(2);
-const verified = mode === "verified";
+const late = mode === "late";
+const verified = mode === "verified" || late;
 const seats = verified ? 4 : 2;
 const dir = resolve(output);
 const native = resolve(build, "release/native");
@@ -106,23 +107,28 @@ try {
       if (/provider|duplex|fault|error/i.test(line))
         console.log(line.slice(0, 150));
   });
-  const peer = spawn(
-    process.execPath,
-    [
-      "peer.mjs",
-      "observer",
-      "provider",
-      "--client",
-      ...(verified ? ["--long"] : []),
-    ],
-    { cwd: dir, stdio: ["ignore", "inherit", "inherit"], timeout: 75000 },
-  );
-  children.push(peer);
+  let result;
+  function observe() {
+    const peer = spawn(
+      process.execPath,
+      [
+        "peer.mjs",
+        "observer",
+        "provider",
+        "--client",
+        ...(late ? ["--late"] : verified ? ["--long"] : []),
+      ],
+      { cwd: dir, stdio: ["ignore", "inherit", "inherit"], timeout: 75000 },
+    );
+    children.push(peer);
+    result = once(peer, "exit");
+  }
+  if (!late) observe();
   if (mode === "bars") {
     pub.stdin.on("error", () => {});
     bars(pub.stdin).catch(() => {});
   }
-  const result = once(peer, "exit");
+
   if (verified) {
     // A fixture can supply a small trusted manifest before transmission.
     // Never start the native decoder with unverified peer bytes.
@@ -157,8 +163,14 @@ try {
     const start = performance.now();
     let complete = false;
     let overlapped = false;
-    adapter.stdout.once("data", () => {
-      overlapped = !complete;
+    let decoded = 0;
+    adapter.stdout.on("data", (bytes) => {
+      decoded += bytes.length;
+      if (decoded >= 2 * 1024 * 1024 && !complete) overlapped = true;
+      if (late && !result && decoded >= 24 * 1024 * 1024) {
+        console.log("Late viewer joining after", decoded, "provider bytes");
+        observe();
+      }
     });
     async function transmit() {
       let sent = 0;
@@ -208,6 +220,7 @@ try {
       once(adapter, "exit").then(([code]) => assert.equal(code, 0)),
     ]);
   }
+  assert.ok(result, "producer never reached late join");
   const [code] = await result;
   assert.equal(code, 0);
 } finally {
