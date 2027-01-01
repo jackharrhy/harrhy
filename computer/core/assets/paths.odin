@@ -69,7 +69,7 @@ relative_path :: proc(path: string) -> string {
 	switch extension(path) {
 	case ".fmap",".fmat",".fsfx",".fui",".fdef",".fcfg",".fschema",".ftest",".fhm",".fpart",
 	     ".fdevice",".fcart",".fproj",".fnet",".fboard",".frack",".fstd",".fprint",".fplot",
-	     ".fdiag",".fvec",".fgs1",".bento",".fnav",".wgsl",".janet",".gdshader",".gdshaderinc",
+	     ".fdiag",".fvec",".fgs1",".bento",".fnav",".wgsl",".lua",".gdshader",".gdshaderinc",
 	     ".png",".ogg",".opus",".wav",".mp3",".glb",".wasm":
 		return ""
 	}

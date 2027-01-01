@@ -74,7 +74,10 @@ a connected cable and a signal actually flowing through it.
 - [World](../games/world/program/game.kv3) selects Ensemble at boot. The
   [wall](programs/stitch/rack_storage.odin) seeds a board from that template.
   The [compiler](shared/project/project.odin) expands nested definitions into
-  a plan. A foldable group alone doesn't provide an addressable live project.
+  a plan. The [authoring checks](tools/verify/stitch) resolve instance paths
+  and replay root cable edits against the [project contract](spec/stitch.fdoc).
+  These paths identify occurrences within one graph. An independent live
+  instance still needs an owner and a scoped grant to attach another view.
 - [Pattern's room participant](server/game/editor.odin) exchanges score
   changes and refuses ambiguous compositions. [Pattern.app](libstitch/bridge/project.odin)
   builds a local graph from [the bundled Ensemble](libstitch/bridge/ensemble.odin).

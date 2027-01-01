@@ -13,31 +13,25 @@
     dado = { type = "float" default = 1.28 }
  }
  script = """
-(defn build [p]
-  (def r (p :radius))
-  (def h (p :spring))
-  (def v (p :rise))
-  (def a (+ r 0.35))
-  (def m (- (p :mouth) 0.018))
-  (def axis (- (p :crown) (p :mouth)))
-  (def b (p :dado))
-  (def n 40)
-  (defn band [name low high mat tint]
-    (def c (* 0.5 a))
-    (def half (* 0.5 (- high low)))
-    (def mid (* 0.5 (+ high low)))
-    (g/arch [(- a) (- mid c) (- c half)] [a (+ mid c) (+ c half)]
-      {:name name :group "drum" :rot [90 0 0] :mat mat :luxel 0.16
-       :angle 360 :segs n :thickness (/ (- a r) a) :interior [0 mid 0]
-       :color {:__kv3_type "color" :v tint}}))
-  (band "dado" 0 b "painted_concrete" [0.46 0.94 0.88 1])
-  (band "line" b (+ b 0.075) "cast_in_place" [1 0.54 0.13 1])
-  (band "liner" (+ b 0.075) h (p :wall) [1 1 1 1])
-  (g/box [(- a) h (- a)] [a (+ h v 0.3) a]
-    {:name "vault" :group "vault" :mat (p :wall) :luxel 0.16 :interior [0 1.5 0]})
-  (g/sphere [(- r) (- h v) (- r)] [r (+ h v) r]
-    {:name "intrados" :segs n :csg "sub" :csg-targets ["vault"]})
-  (g/cylinder [(- m) (- axis r) (- r m)] [m (+ axis r) (+ r m)]
-    {:name "opening" :rot [90 0 0] :segs 48 :csg "sub" :csg-targets ["drum"]}))
+function build(p)
+    local r,h,v = p.radius,p.spring,p.rise
+    local a,m,axis = r+0.35,p.mouth-0.018,p.crown-p.mouth
+    local function band(name,low,high,mat,tint)
+        local c,half,mid = a/2,(high-low)/2,(high+low)/2
+        g.arch({-a,mid-c,c-half},{a,mid+c,c+half},
+            {name=name,group="drum",rot={90,0,0},mat=mat,luxel=0.16,
+             angle=360,segs=40,thickness=(a-r)/a,interior={0,mid,0},
+             color={__kv3_type="color",v=tint}})
+    end
+    band("dado",0,p.dado,"painted_concrete",{0.46,0.94,0.88,1})
+    band("line",p.dado,p.dado+0.075,"cast_in_place",{1,0.54,0.13,1})
+    band("liner",p.dado+0.075,h,p.wall,{1,1,1,1})
+    g.box({-a,h,-a},{a,h+v+0.3,a},
+        {name="vault",group="vault",mat=p.wall,luxel=0.16,interior={0,1.5,0}})
+    g.sphere({-r,h-v,-r},{r,h+v,r},
+        {name="intrados",segs=40,csg="sub",["csg-targets"]={"vault"}})
+    g.cylinder({-m,axis-r,r-m},{m,axis+r,r+m},
+        {name="opening",rot={90,0,0},segs=48,csg="sub",["csg-targets"]={"drum"}})
+end
 """
 }

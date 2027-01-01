@@ -1,6 +1,7 @@
 package stitch
 
 import "shared:graph"
+import scene "shared:project"
 import view_api "shared:canvas"
 import "programs:materials"
 import "shared:studio"
@@ -25,24 +26,8 @@ cart_ports :: proc(a,pin,b,sink:u32) -> (src,dst:graph.Port,ok:bool) {
     if a>=u32(len(wins)) || b>=u32(len(wins)) || !wins[a].used || !wins[b].used {return}
     if s:=world_socket(a); s!=nil && s.pin!=pins.IMAGE {return}
     if s:=world_socket(b); s!=nil && s.pin==pins.IMAGE {return}
-    kind:graph.Kind
-    switch pins.kind(pin,sink) {
-    case .Audio: kind=.Audio
-    case .Clock: kind=.Clock
-    case .Notes: kind=.Notes
-    case .Events: kind=.Events
-    case .Registers: kind=.Registers
-    case .Image: kind=.Image
-    case .Mask: kind=.Mask
-    case .Material: kind=.Surface
-    case .Bento: kind=.Bento
-    case .Probe: kind=.Probe
-    case .Invalid: return
-    }
-    if kind!=.Probe && !pins.matches(pin_flags(a),pin_layout(b),pin,sink,pin_layout(a)) {return}
-    src={cart_nodes[a],int(pin/16),kind,true}
-    dst={cart_nodes[b],int((sink-1)/16),kind,false}
-    ok=true
+    src,dst,ok=scene.cable(cart_nodes[a],pin,cart_nodes[b],sink)
+    if ok && src.kind!=.Probe {ok=pins.matches(pin_flags(a),pin_layout(b),pin,sink,pin_layout(a))}
     return
 }
 

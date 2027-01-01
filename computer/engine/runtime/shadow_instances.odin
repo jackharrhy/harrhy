@@ -76,7 +76,7 @@ shadow_movable :: proc(m:^Mesh) -> bool {
 }
 
 shadow_skip :: proc(m:^Mesh) -> bool {
-    return m.owner==PORTAL_MESH || is_sky(m.owner) || m.owner&WIRE_MESH!=0 || m.display || is_decal(m.owner)
+    return m.owner==PORTAL_MESH || is_sky(m.owner) || m.owner&WIRE_MESH!=0 || m.input!="" || is_decal(m.owner)
 }
 
 // Snapshot actual transforms once, including board parts and camera-only

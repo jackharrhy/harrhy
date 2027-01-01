@@ -5,6 +5,8 @@ package simulation
 import cfg "direct:cart/config"
 
 import "core:mem"
+import "core:strings"
+import "computer:draw"
 import fe "computer:posix"
 import "engine:archive"
 import "engine:mesh"
@@ -155,6 +157,9 @@ install_world :: proc(image: ^Room_Image, bank: ^Room_Bank, revising: bool) {
     previous: ^Room_View
     if revising { previous = &live_room }
     entities_load(image.records,image.wires,&next,previous)
+    for &m,i in image.meshes[:image.slots] {
+        if m.input!="" && m.owner>=2 {actor_at(next.actors[m.owner-2]).image_mesh=u32(i+1)}
+    }
     if bank.document && !revising { restore_racks(next.actors) }
     install_geometry(&next,image.meshes[:image.slots],image.land[:image.fields],
                      revising,bank.returning,&bank.changes)
@@ -207,6 +212,13 @@ load_room :: proc(h: fe.Host, index: u32, revising: bool = false) -> bool {
     data := read_room(h,index,&bank)
     image: Room_Image
     if !decode_room(&image,data,&bank) { return false }
+    // Authoring names resolve through the game cart's own input grants.
+    // Unbound feeds stay dark. Repatching changes the texture behind the pin.
+    for &m in image.meshes[:image.slots] {
+        if strings.has_prefix(m.input,"image:") {
+            if port,err:=fe.named_input(h,m.input); err==.None {m.feed=draw.Image_Input(port)}
+        }
+    }
     mode: cstring
     if !revising {
         name := next_mode[0] != 0 ? line_text(next_mode[:]) : line_text(data[40:HEADER])

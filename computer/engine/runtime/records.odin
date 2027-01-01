@@ -57,7 +57,7 @@ owner_valid :: proc(m: ^Mesh, records: [][^]u8, links: u32) -> bool {
     if v & WIRE_MESH != 0 { return v &~ WIRE_MESH < links && m.tex != CRT_TEXTURE }
     slot, part := v & 65535, v>>16
     if slot >= u32(len(records))+2 || (part != 0 && slot < 2) { return false }
-    if m.display && slot>=2 { return word_at(records[slot-2],4)==u32(Entity_Kind.Workspace) }
+    if m.input!="" && slot>=2 { return word_at(records[slot-2],4)==u32(Entity_Kind.Workspace) }
     if m.tex == CRT_TEXTURE && part != SHELL { return false }
     if part >= SHELL {
         p := records[slot-2]

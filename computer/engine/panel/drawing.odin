@@ -14,7 +14,7 @@ drawing :: proc(d: kv3.Document, uri: string, limits := Script_Limits) -> (kv3.D
 	for i := list+1; i < d[list].next; i = d[i].next {
 		if kv3.text(d,i,"op") == "cross" { compound = true; break }
 	}
-	script := kv3.text(d,0,"gen_janet")
+	script := kv3.text(d,0,"gen_lua")
 	if !compound && script == "" { return d,"" }
 	b: kv3.Builder
 	root := kv3.begin(&b,"",.Object)

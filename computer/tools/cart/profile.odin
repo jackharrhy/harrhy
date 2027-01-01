@@ -26,7 +26,7 @@ declaration :: proc(request: Uses, profile: author.Profile) -> (string,string) {
 	gpu: u32
 	for key in request {
 		switch key {
-		case "kv3","guest.arena","guest.box3d","host.files","guest.math","host.mesh","guest.cj":
+		case "kv3","guest.arena","guest.box3d","host.files","guest.math","host.mesh","guest.cj","guest.lua":
         case "vector": features |= fe.FEATURE_VECTOR_SLAB
         case "ripple","host.paint": features |= feature(fe.CMD_TEX_UPLOAD_RGBA8)
 		case "host.input": devices |= fe.DEVICE_INPUT
@@ -46,19 +46,19 @@ declaration :: proc(request: Uses, profile: author.Profile) -> (string,string) {
 		case "host.gpu.draw": gpu |= fe.COPROC_DRAW
 		case "host.gpu.storage": gpu |= fe.COPROC_STORAGE
 		case "host.gpu.arguments": gpu |= fe.COPROC_ARGUMENTS | fe.COPROC_STORAGE
-        case "host.gpu.samplers": gpu |= fe.COPROC_SAMPLERS
-        case "host.gpu.mesh_target": gpu |= fe.COPROC_MESH_TARGET
-        case "host.gpu.sampled_depth": gpu |= fe.COPROC_SAMPLED_DEPTH
-        case "host.gpu.formats": gpu |= fe.COPROC_FORMATS
-        case "host.gpu.copy": gpu |= fe.COPROC_COPY | fe.COPROC_TARGET
-        case "host.gpu.view": gpu |= fe.COPROC_VIEW
-        case "host.gpu.state": gpu |= fe.COPROC_STATE | fe.COPROC_VIEW | fe.COPROC_FORMATS
-        case "host.gpu.levels": gpu |= fe.COPROC_LEVELS | fe.COPROC_FORMATS | fe.COPROC_TARGET
-        case "host.gpu.layers": gpu |= fe.COPROC_LAYERS | fe.COPROC_LEVELS | fe.COPROC_FORMATS | fe.COPROC_TARGET
-        case "host.gpu.grid": gpu |= fe.COPROC_GRID | fe.COPROC_STORAGE
-        case "host.gpu.indirect": gpu |= fe.COPROC_INDIRECT | fe.COPROC_ARGUMENTS | fe.COPROC_STORAGE
-        case "host.gpu.pull": gpu |= fe.COPROC_PULL | fe.COPROC_DRAW
-        case "host.gpu.mipmaps": gpu |= fe.COPROC_MIPMAPS
+		case "host.gpu.samplers": gpu |= fe.COPROC_SAMPLERS
+		case "host.gpu.mesh_target": gpu |= fe.COPROC_MESH_TARGET
+		case "host.gpu.sampled_depth": gpu |= fe.COPROC_SAMPLED_DEPTH
+		case "host.gpu.formats": gpu |= fe.COPROC_FORMATS
+		case "host.gpu.copy": gpu |= fe.COPROC_COPY | fe.COPROC_TARGET
+		case "host.gpu.view": gpu |= fe.COPROC_VIEW
+		case "host.gpu.state": gpu |= fe.COPROC_STATE | fe.COPROC_VIEW | fe.COPROC_FORMATS
+		case "host.gpu.levels": gpu |= fe.COPROC_LEVELS | fe.COPROC_FORMATS | fe.COPROC_TARGET
+		case "host.gpu.layers": gpu |= fe.COPROC_LAYERS | fe.COPROC_LEVELS | fe.COPROC_FORMATS | fe.COPROC_TARGET
+		case "host.gpu.grid": gpu |= fe.COPROC_GRID | fe.COPROC_STORAGE
+		case "host.gpu.indirect": gpu |= fe.COPROC_INDIRECT | fe.COPROC_ARGUMENTS | fe.COPROC_STORAGE
+		case "host.gpu.pull": gpu |= fe.COPROC_PULL | fe.COPROC_DRAW
+		case "host.gpu.mipmaps": gpu |= fe.COPROC_MIPMAPS
 		case: return "",fmt.aprintf("unknown engine dependency %s",key)
 		}
 	}

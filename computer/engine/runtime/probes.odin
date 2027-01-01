@@ -111,7 +111,7 @@ compute_probe_bounds :: proc(v: ^Room_View, eye: Vec) -> (lo, hi: Vec, clipmap: 
     hi = {-1e9, -1e9, -1e9}
     found := false
     for &m, i in v.meshes {
-        if m.owner == PORTAL_MESH || is_sky(m.owner) || (m.owner & WIRE_MESH) != 0 || m.display { continue }
+        if m.owner == PORTAL_MESH || is_sky(m.owner) || (m.owner & WIRE_MESH) != 0 || m.input!="" { continue }
         // Optics lazily caches padded, local-space culling bounds in strip.
         // Only terrain owns a world-space strip. Use decoded bounds for brushes.
         b := m.material_bounds

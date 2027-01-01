@@ -1,0 +1,8 @@
+// fbag format:canvas version:1
+{
+    title = "Arcade"
+    nodes = [
+        { id = 1 app = "arcade" terminal = "East throw" x = 0 y = 0 w = 960 h = 540 }
+    ]
+    links = []
+}

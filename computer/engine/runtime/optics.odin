@@ -182,7 +182,7 @@ optics_scene :: proc(r:draw.Ring,v:^Room_View,c:^Optics_Camera,program:u32,block
         if index<len(v.meshes) {
             m := &v.meshes[index]
             if m.owner==PORTAL_MESH || is_sky(m.owner) || m.owner & WIRE_MESH!=0 { continue }
-            if m.display { continue } // A capture cannot sample its own presentation input.
+            if m.input!="" { continue } // A capture cannot sample its own presentation input.
             id,tex = archive.mesh_id(index+1),m.tex
             if m.repeated.count>0 {
                 rows = sun_rows(v,index,&planes)

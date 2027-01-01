@@ -147,7 +147,39 @@ emit :: proc(b: ^Build,r: ^Resource,src: ^Record) -> string {
 				model_contacts(&b.contacts, r.model, mpos, mrot, msc)
 			}
 		}
+		image:=kv3.get(d,0,"image")
+		bound:=false
 		for sub, sub_idx in r.model.submeshes {
+			if image>=0 && sub.material==kv3.text(d,image,"material") {
+				if bound || len(sub.vertices)==0 || len(sub.indices)<3 {return "ambiguous or empty image material"}
+				bound=true
+				path:=binding_path(kv3.text(d,image,"source"))
+				if path==nil {return "invalid image binding"}
+				grp:=Model_Inst_Group{vertices=sub.vertices}
+				verts:=placed_vertices(&grp,Model_Placement{mpos,mrot,msc,has_pos,has_rot,phase})
+				defer delete(verts)
+				key:=owner
+				if key==0 {key=PROP_PAGE+2*u32(i)}
+				q:=batch(b,{archive.INPUT_IMAGE,key})
+				q.raw.image=path
+				ids:=make([]byte,len(sub.indices)*4)
+				defer delete(ids)
+				lo,hi:=[3]f64{1e20,1e20,1e20},[3]f64{-1e20,-1e20,-1e20}
+				for idx,j in sub.indices {
+					if int(idx)>=len(verts)/36 {return "invalid image vertex"}
+					le.put_u32(ids[j*4:],.Little,idx)
+					for axis in 0..<3 {
+						x:=f64(transmute(f32)le.unchecked_get_u32le(verts[int(idx)*36+4*axis:]))
+						lo[axis],hi[axis]=min(lo[axis],x),max(hi[axis],x)
+					}
+				}
+				extend(q,verts,ids,nil)
+				if owner>=2 {
+					a:=&b.actor_list[owner-2].actor
+					a.lo,a.hi=lo-mesh.Point{0.002,0.002,0.002},hi+mesh.Point{0.002,0.002,0.002}
+				}
+				continue
+			}
 			m := material.resolve(materials(b),sub.material)
 			if m.tile == 0 { append(&b.skipped,"model material"); continue }
 			nv := len(sub.vertices)/36
@@ -166,6 +198,7 @@ emit :: proc(b: ^Build,r: ^Resource,src: ^Record) -> string {
 			}
 			append(&grp.placements, Model_Placement{mpos, mrot, msc, has_pos, has_rot, phase})
 		}
+		if !bound && (image>=0 || owner>=2 && b.actor_list[owner-2].actor.kind==.Workspace) {return "missing model image material"}
 		return ""
 	case "decal":
 		va := kv3.get(d,0,"verts")
@@ -463,6 +496,38 @@ model_contacts :: proc(dst: ^[dynamic]byte, model: ^Model_Mesh, pos,rot,scale: m
 	}
 }
 
+placed_vertices :: proc(grp:^Model_Inst_Group,pl:Model_Placement)->[]byte {
+	nv:=len(grp.vertices)/36
+	white:=[4]byte{255,255,255,255}
+	verts := make([]byte, len(grp.vertices))
+	for vi in 0..<nv {
+		vb: [36]byte
+		copy(vb[:], grp.vertices[vi*36:][:36])
+		v := transmute([9]f32)vb
+		p := [3]f64{f64(v[0])*pl.scale.x, f64(v[1])*pl.scale.y, f64(v[2])*pl.scale.z}
+		n := [3]f64{f64(v[3]), f64(v[4]), f64(v[5])}
+		// Match the instanced Bento path for nonuniform scale.
+		for scale,axis in pl.scale {
+			if abs(scale) > 1e-6 { n[axis] /= scale }
+		}
+		if pl.has_rot {
+			p = source.rotate(p, pl.rot)
+			n = source.rotate(n, pl.rot)
+		}
+		if pl.has_pos { p += pl.pos }
+		if nl := la.length2(n); nl > 1e-10 { n /= la.sqrt(nl) } else { n = {0,1,0} }
+		out_v: [9]f32
+		out_v[0],out_v[1],out_v[2] = f32(p.x),f32(p.y),f32(p.z)
+		out_v[3],out_v[4],out_v[5] = f32(n.x),f32(n.y),f32(n.z)
+		out_v[6],out_v[7] = v[6],v[7]
+		out_b := transmute([36]byte)out_v
+		copy(out_b[32:36], vb[32:36] if grp.wear else white[:])
+		if grp.wear { out_b[35] |= pl.patina & 0x70 }
+		copy(verts[36*vi:], out_b[:])
+	}
+	return verts
+}
+
 // Emit collected static models with zero CPU vertex lighting: repeated models share one
 // local-space mesh via GPU INSTANCE_GROUP, with wear UVs in the colour lane.
 @(private="file")
@@ -504,33 +569,8 @@ flush_model_instances :: proc(b: ^Build) -> string {
 			extend(q, verts, idx_bytes, nil)
 		} else {
 			for pl in grp.placements {
-				verts := make([]byte, len(grp.vertices))
+				verts:=placed_vertices(grp,pl)
 				defer delete(verts)
-				for vi in 0..<nv {
-					vb: [36]byte
-					copy(vb[:], grp.vertices[vi*36:][:36])
-					v := transmute([9]f32)vb
-					p := [3]f64{f64(v[0])*pl.scale.x, f64(v[1])*pl.scale.y, f64(v[2])*pl.scale.z}
-					n := [3]f64{f64(v[3]), f64(v[4]), f64(v[5])}
-					// Match the instanced Bento path for nonuniform scale.
-					for scale,axis in pl.scale {
-						if abs(scale) > 1e-6 { n[axis] /= scale }
-					}
-					if pl.has_rot {
-						p = source.rotate(p, pl.rot)
-						n = source.rotate(n, pl.rot)
-					}
-					if pl.has_pos { p += pl.pos }
-					if nl := la.length2(n); nl > 1e-10 { n /= la.sqrt(nl) } else { n = {0,1,0} }
-					out_v: [9]f32
-					out_v[0],out_v[1],out_v[2] = f32(p.x),f32(p.y),f32(p.z)
-					out_v[3],out_v[4],out_v[5] = f32(n.x),f32(n.y),f32(n.z)
-					out_v[6],out_v[7] = v[6],v[7]
-					out_b := transmute([36]byte)out_v
-					copy(out_b[32:36], vb[32:36] if grp.wear else white[:])
-					if grp.wear { out_b[35] |= pl.patina & 0x70 }
-					copy(verts[36*vi:], out_b[:])
-				}
 				if issue := append_model(b, grp.tex, verts, grp.indices); issue != "" { return issue }
 			}
 		}

@@ -776,6 +776,9 @@ project_view :: proc(current:^^Desktop,display:^Display,adapter:p.Adapter,audibl
         destroy(d)
         current^=nil
     }
+    // A shared project can feed any number of material inputs while its
+    // desktop is hidden. As in the browser, advance it on presentation ticks.
+    if out.focus && current^!=nil && current^.canvas.board!=0 {request=true}
     if !request && ev.target==0 {
         if current^==nil { return "" }
         if current^.canvas.board==0 { destroy(current^); current^=nil }

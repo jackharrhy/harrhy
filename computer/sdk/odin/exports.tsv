@@ -22,6 +22,7 @@ public	computer:audio	sdk/odin/audio
 public	computer:canvas	sdk/odin/canvas
 public	computer:controls	sdk/odin/controls
 public	computer:checkpoint	sdk/odin/checkpoint
+public	computer:luacart	sdk/odin/luacart
 public	computer:display	sdk/odin/display
 public	computer:draw	sdk/odin/draw
 public	computer:jobs	sdk/odin/jobs

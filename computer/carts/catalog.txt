@@ -1,5 +1,6 @@
 adder
 displays
+arcade
 finish
 sweep
 delay

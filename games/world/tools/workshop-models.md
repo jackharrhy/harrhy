@@ -5,6 +5,7 @@ under [CC0](https://www.thebasemesh.com/faq). The importer reads the OBJ from
 each original ZIP. Keep the file names below with underscores in place of spaces.
 World supplies the finishes, scale and room placement.
 
+- [arcade machine 01](https://www.thebasemesh.com/_files/archives/b36d2d_86f3bc05bbed4e43b635644e1eab8208.zip?dn=arcade_machine_01.zip) for the [Lua Workshop fixture](../../../computer/sdk/lua/README.md#workshop-fixture) only
 - [computer screen 01](https://www.thebasemesh.com/_files/archives/b36d2d_fbe999d4182740a8b8475f1e934a3f72.zip?dn=computer_screen_01.zip)
 - [fluorescent light](https://www.thebasemesh.com/_files/archives/b36d2d_6d960778ebd148e6abe86dc75d3e82cf.zip?dn=fluorescent_light.zip)
 - [office desk](https://www.thebasemesh.com/_files/archives/b36d2d_af511e4da09e40b9a76c66b74d318f00.zip?dn=office_desk.zip)

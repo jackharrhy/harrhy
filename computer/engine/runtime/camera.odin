@@ -128,6 +128,12 @@ camera_pose :: proc(v: ^Room_View) -> (cam: draw.Camera, fraction: f32) {
         cam.pos = s.panel
         cam.pos.z += s.panel_w*s.height/(2*0.57735027*s.width*fraction)
         cam.yaw, cam.pitch, cam.fov_deg = 0, 0, 60
+        if workspace.focus!=0 {
+            for ref in v.actors {
+                a:=actor_at(ref)
+                if a.id==workspace.focus {face_camera(&cam,image_face(a),cam.pos.z-s.panel.z);break}
+            }
+        }
     }
     if s.editing {
         if in_document() { studio_view(&cam.pos, &cam.yaw, &cam.pitch) }

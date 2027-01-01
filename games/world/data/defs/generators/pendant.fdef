@@ -5,18 +5,19 @@
  layout = "room"
  params = {}
  script = """
-(defn build [p]
-  (defn disc [id r y top mat]
-    (g/cylinder [(- r) y (- r)] [r top r]
-      {:name id :mat mat :segs 20 :solid false}))
-  (disc "ceiling" 0.36 3.12 3.28 "enamel")
-  (disc "pipe" 0.06 0.34 3.12 "enamel")
-  (disc "ballast" 0.31 0.24 0.4 "enamel")
-  (disc "cover" 0.86 0.18 0.24 "enamel")
-  (disc "diffuser" 0.82 0.06 0.18 "lamp")
-  (disc "rim" 0.86 0 0.06 "enamel")
-  (disc "glass" 0.78 -0.06 0 "lamp")
-  (g/socket "bounce" {:pos [0 0.52 0]})
-  (g/socket "down" {:pos [0 -0.12 0]}))
+function build(p)
+    local function disc(name,r,y,top,mat)
+        g.cylinder({-r,y,-r},{r,top,r},{name=name,mat=mat,segs=20,solid=false})
+    end
+    disc("ceiling",0.36,3.12,3.28,"enamel")
+    disc("pipe",0.06,0.34,3.12,"enamel")
+    disc("ballast",0.31,0.24,0.4,"enamel")
+    disc("cover",0.86,0.18,0.24,"enamel")
+    disc("diffuser",0.82,0.06,0.18,"lamp")
+    disc("rim",0.86,0,0.06,"enamel")
+    disc("glass",0.78,-0.06,0,"lamp")
+    g.socket("bounce",{pos={0,0.52,0}})
+    g.socket("down",{pos={0,-0.12,0}})
+end
 """
 }

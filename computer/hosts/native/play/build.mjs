@@ -225,7 +225,7 @@ if (player > 0)
         "computer_core_c89",
         "computer_geometry",
         "computer_shader",
-        "computer_janet_c",
+        "computer_lua_c",
         "stb_image",
       ])
     opts.push("target/tools/" + (win ? name + ".lib" : "lib" + name + ".a"));

@@ -37,7 +37,7 @@ Workspace_State :: struct {
     shown,dirty:u32,
     decisions:[]byte,
     gestures:u32,
-    focus:u32,
+    focus,pointer_socket:u32,
 }
 workspace: Workspace_State
 
@@ -51,7 +51,7 @@ outlet :: proc(board:u32,create:=false) -> ^Writer {
 }
 
 screen_center :: proc(a:^Actor) -> Vec {
-    return (a.lo+a.hi)*0.5+Vec{0,0,(a.hi.z-a.lo.z)*0.5+0.004}
+    return image_face(a).centre
 }
 
 // Disconnecting scanout must never tear down the running computer.
@@ -419,7 +419,8 @@ workspace_screen :: proc(actors:[]Thing_Id) -> ^Actor {
 // spend at most one drawable across the longer projected axis. Focus matches
 // the actual camera fit. Stepped density with hysteresis avoids resize churn.
 screen_extent :: proc(a:^Actor,cam:^draw.Camera,fraction:f32) -> [3]u32le {
-    span:=a.hi-a.lo
+    face:=image_face(a)
+    span:=[2]f32{length(face.right),length(face.down)}
     h:=math.round(a.high if a.high>0 else span.y*200)
     w:=math.round(h*span.x/span.y)
     s:=&session
@@ -430,7 +431,7 @@ screen_extent :: proc(a:^Actor,cam:^draw.Camera,fraction:f32) -> [3]u32le {
         centre:=screen_center(a)-cam.pos
         corners:[4][2]f32
         for &p,i in corners {
-            v:=centre+Vec{span.x*(f32(i&1)-0.5),span.y*(f32(i>>1)-0.5),0}
+            v:=centre+face.right*(f32(i&1)-0.5)+face.down*(f32(i>>1)-0.5)
             z:=max(cam.near_z,dot(fwd,v))
             p={dot(right,v)*focal/z,dot(up,v)*focal/z}
         }
@@ -478,9 +479,13 @@ workspace_view :: proc(r:draw.Ring,a:^Actor,cam:^draw.Camera,fraction:f32) -> bo
     loss:=[2]f32{1,1}-[2]f32{math.sqrt(1-max(0,pan)),math.sqrt(1+min(0,pan))}*gain
     attenuation:=u32(math.round(loss.x*255))*257 | (u32(math.round(loss.y*255))*257)<<16
     extent:=screen_extent(a,cam,fraction)
-    if workspace.visible==a.id && workspace.sent==workspace.revision && workspace.extent==extent && workspace.attenuation==attenuation { return true }
+    pointer_socket:u32
+    if fraction>0 && workspace.focus==a.id && display_connected(a) {
+        _,pointer_socket=image_binding(image_face(a).source)
+    }
+    if workspace.pointer_socket==pointer_socket && workspace.visible==a.id && workspace.sent==workspace.revision && workspace.extent==extent && workspace.attenuation==attenuation { return true }
     count_sockets:=len(rig.sources)+len(rig.sinks)+int(speaker)+int(rig.stream!="") if rig_active else 0
-    header:=canvas.View{sockets=u32le(count_sockets),tag=canvas.VIEW,board=u32le(a.id),viewer=u32le(work_seat),tick=u32le(studio_tick),
+    header:=canvas.View{pointer_socket=u32le(pointer_socket),sockets=u32le(count_sockets),tag=canvas.VIEW,board=u32le(a.id),viewer=u32le(work_seat),tick=u32le(studio_tick),
                         width=extent.x,height=extent.y,density=extent.z,attenuation=u32le(attenuation)}
     if w:=outlet(a.id); w!=nil { header.occupied=u32le(w.tray.occupied) }
     copy(header.project[:],string(a.name))
@@ -549,6 +554,7 @@ workspace_view :: proc(r:draw.Ring,a:^Actor,cam:^draw.Camera,fraction:f32) -> bo
     put_word(p,4,a.id)
     put_word(p,8,u32(n-12))
     if draw.submit(r,.World_Event,buf[:n])!=.None { return false }
+    workspace.pointer_socket=pointer_socket
     workspace.extent,workspace.attenuation=extent,attenuation
     workspace.visible,workspace.sent,workspace.dirty=a.id,workspace.revision,0
     return true

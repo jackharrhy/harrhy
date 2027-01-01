@@ -34,6 +34,7 @@ Canvas_Session :: struct {
     receiving:bool,
     next_note: u32,
     board, seat, last: u32,
+    pointer_socket:u32,
     refresh, full: bool,
     bytes: []byte,
     rows: []canvas.Entry,
@@ -146,6 +147,8 @@ consume_canvas :: proc(data:[]byte,patch:bool) -> bool {
     if patch { body=body[4:] }
     count_io:=int(header.sockets)
     if count_io<0 || count_io>len(body)/size_of(canvas.Socket) || !extend(&world_io,count_io) || !extend(&world_layout,count_io) {return false}
+    if u32(header.pointer_socket)>u32(count_io) {return false}
+    shared.pointer_socket=u32(header.pointer_socket)
     world_count=count_io
     for &s,i in world_io[:world_count] {s=canvas.socket_at(body,i)}
     body=body[count_io*size_of(canvas.Socket):]

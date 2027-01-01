@@ -162,7 +162,7 @@ geometry :: proc(b: ^Build) -> bool {
 	return true
 }
 
-janet :: proc(b: ^Build) -> bool {
-	source := path(b.root, "core/janet/vendor/fbag_shim.c")
-	return compile(b, "computer_janet_c", []string{source}, []string{"-std=c99", "-O3", "-w"})
+lua :: proc(b: ^Build) -> bool {
+	source := path(b.root, "core/lua/author.c")
+	return compile(b, "computer_lua_c", []string{source}, []string{"-std=c99", "-O3", "-w"})
 }

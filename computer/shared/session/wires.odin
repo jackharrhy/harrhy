@@ -57,11 +57,11 @@ would_cycle :: proc(slots: []Slot, t: ^Table, c: Change) -> bool {
     links:=documents.Links{edges=scratch}
     for w in t.items[:t.count] {
         if !current(slots,w) || w.dst_port==c.dst && w.dst_pin==c.input && c.input!=pins.PROBE ||
-           c.output==pins.BENTO && w.src_port==c.src && w.src_pin==c.output {continue}
-        scratch[links.count]={1,canvas.WIRE,u32le(w.dst_port+1),u32le(w.src_port+1),u32le(w.src_pin),u32le(w.dst_pin)}
+           pins.exclusive(c.output) && w.src_port==c.src && w.src_pin==c.output {continue}
+        scratch[links.count]=canvas.connection(1,w.src_port+1,w.src_pin,w.dst_port+1,w.dst_pin)
         links.count+=1
     }
-    scratch[links.count]={1,canvas.WIRE,u32le(c.dst+1),u32le(c.src+1),u32le(c.output),u32le(c.input)}
+    scratch[links.count]=canvas.connection(1,c.src+1,c.output,c.dst+1,c.input)
     links.count+=1
     return !documents.acyclic(&links)
 }
@@ -99,7 +99,7 @@ change_slice :: proc(slots: []Slot, t: ^Table, c: Change) -> Changed {
 		switch c.op {
 		case .Prune, .Connect:
             // One editor follows one target. Repatching moves the document cable.
-            remove = !current(slots,w) || c.op==.Connect && c.output==pins.BENTO && same && !dest
+            remove = !current(slots,w) || c.op==.Connect && pins.exclusive(c.output) && same && !dest
 		case .Disconnect: remove = dest && same
 		case .Unplug: remove = dest && i32(w.socket) == c.socket
 		case .Remove: remove = w.src_port == c.src || w.dst_port == c.src

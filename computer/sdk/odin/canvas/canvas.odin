@@ -58,6 +58,7 @@ View :: struct {
     project: [32]byte,
     // Local presentation metadata only. Document entries stay in canvas units.
     width, height, density: u32le,
+    pointer_socket:u32le, // One-based output under local focus. Zero routes to the compositor.
     sockets:u32le, // Socket records immediately precede the document rows.
     attenuation: u32le, // 16 bits of attenuation per ear. Zero leaves a personal desk at unity.
 }
@@ -104,6 +105,10 @@ batch :: proc(data:[]byte) -> bool {
         if !valid(c) || c.board!=first.board { return false }
     }
     return true
+}
+
+connection :: proc(board,src,pin,dst,sink:u32) -> Change {
+    return {u32le(board),WIRE,u32le(dst),u32le(src),u32le(pin),u32le(sink)}
 }
 
 same_field :: proc(a,b:Change) -> bool {

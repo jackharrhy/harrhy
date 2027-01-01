@@ -20,7 +20,7 @@
 				finish_mat = { type = "string" required = false }
 				features = { type = "array<PartFeature>" required = true }
 				gcode = { type = "string" required = false }
-				gen_janet = { type = "string" required = false }
+				gen_lua = { type = "string" required = false }
 			}
 		}
 		PartFeature = {

@@ -2,7 +2,9 @@ package author
 
 import "core:fmt"
 import "core:strings"
-import "../../core/janet"
+import "../../core/lua"
+import "core:math"
+import "base:runtime"
 import "../../core/kv3"
 import "../cartridge"
 import "../compiler"
@@ -20,71 +22,68 @@ Script :: struct {
 	frame: generator.Frame,
 	survey: ^heightfield.Grid,
 	rows: [dynamic]kv3.Document,
-	remaining: int,
 }
 
 @(private)
-emit :: proc(user: rawptr, id: int, values: []janet.Value) -> (janet.Value, string) {
-	s := cast(^Script)user
-	if id == len(source.PRIMITIVES)+1 {
-		if s.survey==nil { return {},"g/survey requires a local heightmap" }
-		if len(values)!=2 || janet.val_type(values[0])!=.Number || janet.val_type(values[1])!=.Number {
-			return {},"g/survey expects local X and Z"
-		}
-		if s.frame.angles.x!=0 || s.frame.angles.z!=0 || s.frame.local { return {},"g/survey needs an upright world frame" }
-		q := s.frame.origin+generator.rotate({janet.val_as_number(values[0]),0,janet.val_as_number(values[1])},s.frame.angles)
-		x,z := f32(q.x),f32(q.z)
-		if _,ok := heightfield.sample(s.survey,x,z); !ok { return {},"g/survey outside valid survey" }
-		y,ok := heightfield.smooth_sample(s.survey,x,z)
-		if !ok { return {},"g/survey missing sample" }
-		return janet.val_number(f64(y)-s.frame.origin.y),""
-	}
-	if id < 0 || id > len(source.PRIMITIVES) { return {}, "unknown generator primitive" }
-	kinds := source.PRIMITIVES
-	kind := "socket" if id==len(kinds) else kinds[id]
-	if kind == "text" && len(values) >= 3 && janet.val_type(values[2]) == .Buffer { return {}, "g/text needs a string" }
-	args, issue := janet.decode(values, true, s.remaining)
-	if issue != "" { return {},issue }
-	s.remaining -= len(args)
-	child: kv3.Document
-	err: string
-	if kind=="socket" { child,err=generator.socket(s.frame,args) } else { child,err=generator.emit(s.frame,kind,args) }
-	if err != "" { return {},err }
-	append(&s.rows, child)
-	return janet.val_number(f64(len(s.rows))), ""
+sample :: proc "c"(user:rawptr,x,z:f64)->f64 {
+    context=runtime.default_context()
+    s:=cast(^Script)user
+    if s.survey==nil || s.frame.angles.x!=0 || s.frame.angles.z!=0 || s.frame.local {return math.nan_f64()}
+    q:=s.frame.origin+generator.rotate({x,0,z},s.frame.angles)
+    if _,ok:=heightfield.sample(s.survey,f32(q.x),f32(q.z));!ok{return math.nan_f64()}
+    y,ok:=heightfield.smooth_sample(s.survey,f32(q.x),f32(q.z))
+    if !ok {return math.nan_f64()}
+    return f64(y)-s.frame.origin.y
 }
 
 // One VM per invocation. The script receives only values and the engine's
 // primitives, never project paths or handles to the editor.
-generate :: proc(parent, def: kv3.Document, name: string, id: i64, limits: janet.Limits, stock: kv3.Document = nil, survey: ^heightfield.Grid = nil) -> ([]kv3.Document,string) {
+generate :: proc(parent, def: kv3.Document, name: string, id: i64, limits: lua.Limits, stock: kv3.Document = nil, survey: ^heightfield.Grid = nil) -> ([]kv3.Document,string) {
 	frame, params, issue := generator.parameters(parent, def, id, stock)
 	if issue != "" { return nil,issue }
-	s := Script{frame=frame, survey=survey, remaining=limits.memory/size_of(kv3.Node)}
-	names: [len(source.PRIMITIVES)+2]string
-	names[len(source.PRIMITIVES)+1]="g/survey"
-	names[len(source.PRIMITIVES)]="g/socket"
-	for kind, i in source.PRIMITIVES { names[i] = fmt.aprintf("g/%s", kind) }
-	m: janet.Machine
-	if err := janet.open(&m,limits,{&s,emit},names[:]); err != "" { return nil,err }
-	defer janet.close(&m)
-	if kv3.text(def,0,"layout") == "room" {
-		if err := janet.eval(&m,#load("../generator/room.janet",string),"room.janet",limits.instructions); err != "" { return nil,err }
-	}
-	if err := janet.eval(&m, kv3.text(def,0,"script"), strings.clone_to_cstring(name), limits.instructions); err != "" { return nil,err }
-	if _, err := janet.call(&m,"build",[]janet.Value{janet.encode(params,0,true)}); err != "" { return nil,err }
-    if err := generator.apply_overrides(frame,parent,s.rows[:]); err != "" { return nil,err }
+    s:=Script{frame=frame,survey=survey}
+    program:strings.Builder
+    defer strings.builder_destroy(&program)
+    strings.write_string(&program,#load("../generator/build.lua",string))
+    for kind in source.PRIMITIVES {fmt.sbprintf(&program,"g.%s=primitive('%s')\n",kind,kind)}
+    if kv3.text(def,0,"layout")=="room" {
+        strings.write_string(&program,#load("../generator/room.lua",string))
+    }
+    strings.write_string(&program,kv3.text(def,0,"script"))
+    strings.write_string(&program,"\nbuild(")
+    lua.literal(&program,params,0)
+    strings.write_string(&program,")\nreturn rows")
+    doc,err:=lua.run(strings.to_string(program),limits,sample,&s)
+    if err!="" {return nil,fmt.aprintf("%s: %s",name,err)}
+    if doc[0].kind!=.Array {return nil,"expected generator rows"}
+    for i:=1;i<len(doc);i=doc[i].next {
+        kind:=kv3.text(doc,i,"kind")
+        at:=kv3.get(doc,i,"args")
+        if at<0 || doc[at].kind!=.Array {return nil,"invalid generator arguments"}
+        valid:=kind=="socket"
+        for k in source.PRIMITIVES {if k==kind {valid=true}}
+        if !valid{return nil,"unknown generator primitive"}
+        args:kv3.Builder
+        kv3.put_tree(&args,"",doc,at)
+        child:kv3.Document
+        if kind=="socket" {child,err=generator.socket(frame,args.nodes[:])}
+        else {child,err=generator.emit(frame,kind,args.nodes[:])}
+        if err!="" {return nil,err}
+        append(&s.rows,child)
+    }
+    if err = generator.apply_overrides(frame,parent,s.rows[:]); err != "" { return nil,err }
 	if kv3.text(def,0,"joints") == "connected_boxes" {
-        if err := generator.connected_boxes(frame,s.rows[:]); err != "" { return nil,err }
+        if err = generator.connected_boxes(frame,s.rows[:]); err != "" { return nil,err }
     }
     if !frame.local { return s.rows[:],"" }
 	b: kv3.Builder
 	at := kv3.begin(&b,"",.Array)
 	for d in s.rows { kv3.put_tree(&b,"",d,0) }
 	kv3.finish(&b,at)
-	d, err := generator.attach(parent,b.nodes[:],id)
+	d, attach_err := generator.attach(parent,b.nodes[:],id)
 	rows := make([]kv3.Document,1)
 	rows[0] = d
-	return rows, err
+	return rows, attach_err
 }
 
 @(private)
@@ -105,7 +104,7 @@ expand :: proc(user: rawptr, parent, inline_def: kv3.Document) -> ([]kv3.Documen
 		if err != "" { return nil,err }
 		def = d
 	}
-	// Resolve catalogue data before checking the cached expansion. Janet
+	// Resolve catalogue data before checking the cached expansion. Lua
 	// receives the settings as values, never a filesystem capability.
 	stock: kv3.Document
 	if kv3.get(def,0,"stock_product") >= 0 {

@@ -57,11 +57,7 @@ groma:
     - scanner: odin
       file: computer/engine/inspection/zoo.odin
     - scanner: odin
-      file: computer/core/janet/native.odin
-    - scanner: odin
-      file: computer/core/janet/values.odin
-    - scanner: odin
-      file: computer/core/janet/vm.odin
+      file: computer/core/lua/author.odin
     - scanner: odin
       file: computer/shared/documents/document.odin
     - scanner: odin

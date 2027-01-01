@@ -32,6 +32,8 @@ receive :: proc(view:^View, board:u32, data:[]byte) -> bool {
     if len(data)<fixed {return false}
     count:=int(le.unchecked_get_u32le(data[offset_of(canvas.View,sockets):]))
     if count<0 || count>(len(data)-fixed)/size_of(canvas.Socket) { return false }
+    pointer:=int(le.unchecked_get_u32le(data[offset_of(canvas.View,pointer_socket):]))
+    if pointer<0 || pointer>count {return false}
     H:=fixed+count*size_of(canvas.Socket)
     E :: size_of(canvas.Entry)
     if len(data)<H || le.unchecked_get_u32le(data[4:])!=board || board==0 { return false }
@@ -55,6 +57,7 @@ receive :: proc(view:^View, board:u32, data:[]byte) -> bool {
     }
     for i in 0..<count {
         s:=canvas.socket_at(data[fixed:],i)
+        if pointer==i+1 && s.pin!=pins.IMAGE+1 {return false}
         switch s.pin {
         case pins.IMAGE: // An empty physical inlet has no image.
         case pins.IMAGE+1,pins.SPEAKER: if s.image!=0 {return false}

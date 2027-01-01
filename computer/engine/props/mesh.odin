@@ -16,6 +16,7 @@ Axes :: [3]Point{X,Y,Z}
 Key :: struct { texture, owner: u32 }
 Batch :: struct {
 	vertices, indices: [dynamic]byte,
+	input: string,
 }
 Builder :: struct {
 	batches: map[Key]^Batch,

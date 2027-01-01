@@ -51,7 +51,7 @@ const strict = ["-vet", "-strict-style"];
 run(
   odin,
   "build",
-  "hosts/web/session",
+  dir + "/web",
   "-target:freestanding_wasm32",
   "-source-code-locations:filename",
   "-no-entry-point",
@@ -79,7 +79,9 @@ async function webTrace(
     ),
   );
   const core = new WebAssembly.Instance(session)
-    .exports as unknown as SessionExports;
+    .exports as unknown as SessionExports & {
+    project_advance(tick: number): void;
+  };
   function mount(owner: number, target: number, rights: number) {
     const path = new TextEncoder().encode("/project/notes");
     const p = core.guest_buffer(path.length);
@@ -207,6 +209,7 @@ async function webTrace(
     };
   }
   for (let i = 0; ; i++) {
+    if (id === "project-views") core.project_advance(i);
     const actor = carts[0].cart.probe_select(i);
     if (actor < 0) break;
     if (

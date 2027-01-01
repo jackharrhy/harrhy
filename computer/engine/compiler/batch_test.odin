@@ -2,6 +2,7 @@ package compiler
 
 import "core:testing"
 import "../world"
+import "../archive"
 import "../../core/kv3"
 
 @(test)
@@ -30,4 +31,23 @@ static_page_boundaries :: proc(t:^testing.T) {
     testing.expect(t,place_section(&layout,4,world.INDICES)==1)
     testing.expect(t,place_section(&layout,3,3)==2)
     testing.expect(t,layout.vertices==3 && layout.indices==3)
+}
+
+@(test)
+image_bindings_keep_names_separate_from_local_handles :: proc(t:^testing.T) {
+    context.allocator=context.temp_allocator
+    b:=new(Build)
+    names:=[]string{"mnt/display/main","output/East throw","image:video"}
+    for name,i in names {
+        key:=Key{archive.INPUT_IMAGE,PROP_PAGE+u32(2*i)}
+        batch(b,key).raw.image=binding_path(name)
+    }
+    for name,i in names {
+        q:=record(b,Key{archive.INPUT_IMAGE,PROP_PAGE+u32(2*i)},i)
+        testing.expect(t,q.owner==0 && len(q.image)==archive.IMAGE_PATH &&
+            string(cast(cstring)raw_data(q.image))==name)
+    }
+    for name in ([]string{"","1","output/","image:","image:one,image:two","image:a\x00b","mnt/desktop","mnt/display/outputs"}) {
+        testing.expect(t,binding_path(name)==nil)
+    }
 }

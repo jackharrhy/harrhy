@@ -12,23 +12,18 @@
     chamber = { type = "float" default = 8 }
  }
  script = """
-(defn build [p]
-  (def r (* 0.5 (p :width)))
-  (def y (- (p :height) r))
-  (def end (* 0.5 (p :length)))
-  (def outer (+ r 0.22))
-  (def chamber (p :chamber))
-  (assert (and (> r y) (> y 0) (> end 0) (> chamber outer)) "invalid barrel")
-  # The room generator cuts the mouth. Trim the liner to the matching
-  # circular return, leaving 50 mm inside the thickness of the drum.
-  (g/arch [(- outer) y (- 0 end chamber)] [outer (+ y outer) end]
-    {:group "liner" :name "liner" :mat (p :wall) :luxel 0.125 :angle 360
-     :segs (p :segments) :interior [0 y 0] :thickness (/ 0.22 outer)})
-  (def trim (+ chamber 0.05))
-  (def z (- 0 end chamber))
-  (g/cylinder [(- trim) (- y outer) (- z trim)] [trim (+ y outer) (+ z trim)]
-    {:name "trim" :segs 40 :csg "sub" :csg-targets ["liner"]})
-  (g/box [(- r) 0 end] [r (p :height) (+ end 0.25)]
-    {:name "rear" :mat (p :wall) :interior [0 y 0]}))
+function build(p)
+    local r,back = p.width/2,p.length/2
+    local y,outer = p.height-r,r+0.22
+    assert(r>y and y>0 and back>0 and p.chamber>outer,"invalid barrel")
+    -- Leave 50 mm of liner inside the return of the drum.
+    local trim,z = p.chamber+0.05,-back-p.chamber
+    g.arch({-outer,y,z},{outer,y+outer,back},
+        {group="liner",name="liner",mat=p.wall,luxel=0.125,angle=360,
+         segs=p.segments,interior={0,y,0},thickness=0.22/outer})
+    g.cylinder({-trim,y-outer,z-trim},{trim,y+outer,z+trim},
+        {name="trim",segs=40,csg="sub",["csg-targets"]={"liner"}})
+    g.box({-r,0,back},{r,p.height,back+0.25},{name="rear",mat=p.wall,interior={0,y,0}})
+end
 """
 }

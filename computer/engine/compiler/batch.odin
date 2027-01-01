@@ -72,6 +72,13 @@ extend :: proc(q: ^Batch,v,i,r: []byte) {
 CHART_PAGE :: STATIC + world.SLOTS
 PROP_PAGE :: CHART_PAGE + world.SLOTS
 
+binding_path :: proc(path:string) -> []byte {
+	if !archive.valid_image_binding(path) {return nil}
+	data := make([]byte,archive.IMAGE_PATH)
+	copy(data,path)
+	return data
+}
+
 add_props :: proc(b: ^Build,src: props.Builder,projected := false,exhibit := false) {
 	// Exhibits merge several owners into one mesh. Keep first-use order
 	// so independent builds produce identical vertex and index streams.
@@ -91,6 +98,9 @@ add_props :: proc(b: ^Build,src: props.Builder,projected := false,exhibit := fal
 				if len(q.vertices)==0 || PROP_PAGE+2*page+1 >= SKY { break }
 				q = batch(b,{k.texture, PROP_PAGE+2*page+k.owner})
 			}
+		}
+		if p.input!="" {
+			q.raw.image = binding_path(p.input)
 		}
 		extend(q,p.vertices[:],p.indices[:],nil)
 		if projected { q.raw.projected = k.texture != 0 }

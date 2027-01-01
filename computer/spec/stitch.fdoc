@@ -1,0 +1,107 @@
+@section[Stitch projects]{
+Open a song twice to play two independent copies. Open two views of the
+first copy to edit one performance together. Stitch must distinguish these
+operations even when the file, title and initial arrangement are identical.
+
+A project definition describes a graph. Each node names either a cartridge
+or another definition. Each connection names a source node and output, and
+a destination node and input. A definition can give a public name to a port
+of one of its children. The parent can wire that port without reaching into
+the child.
+
+An instance is one running occurrence of a definition. It owns its children,
+connections and playback state. A view attaches to a particular instance.
+Opening, folding or closing a view must leave the instance running. The owner
+stops the instance and invalidates its bindings when the performance ends.
+
+@pic[The wall and Pattern edit one performance. The second copy has its own output.]{
+Wall display -> Song A : Edit
+Pattern -> Song A : Edit
+Song A -> Speakers : Audio
+Song B -> Recorder : Audio
+}
+}
+
+@section[Authoring a graph]{
+A text file, a script and a canvas gesture can all produce the same project
+definition. The authoring language has no role in running a saved definition.
+An editor must be able to reopen the resulting graph without evaluating the
+script. Saving preserves the expanded result of the script, including nested
+definitions, exposed ports, connections, placement and physical terminal names.
+A saved project carries no live devices, permissions or playback handles.
+
+A node has a stable identifier within its definition. Consider an instrument
+whose delay has identifier 2. If nodes 7 and 8 both instantiate the instrument,
+the paths 7/2 and 8/2 identify different delays. Moving a window, sorting the
+node list or changing a title must preserve both paths. Reordering a file
+that uses array positions requires resolving those positions before the edit.
+
+A public input forwards to one child input. Each public output selects one
+child output. Different outputs can come from different children. Names must
+be unique within each direction. Following a chain of exposed ports must end
+at a cartridge and preserve the port type. Exposing a camera port gives it
+a name. Access to the physical camera still requires a grant.
+}
+
+@section[Inspecting a project]{
+An inspector can resolve a definition against a catalog of cartridge
+interfaces. It must be possible to enumerate the instances, terminal names
+and resolved connections without starting cartridges, acquiring permissions
+or allocating devices. A host can flatten the connections for execution if
+it preserves the mapping back to each occurrence.
+
+Reject duplicate identifiers, recursive inclusion, unresolved connections,
+incompatible types, multiple assignments to one input and cycles in the
+dependency graph. A missing optional cartridge can omit its exposed ports.
+A connection that requires one of those ports must still fail. When the
+catalog lacks a device capability, the inspector must leave it unconfirmed.
+A successful inspection alone cannot authorize execution.
+}
+
+@section[Editing a running project]{
+Each instance has one authority. A view identifies the instance and proposes
+a change against an observed revision. The authority checks the editor's
+rights, revision and resulting graph before publishing the change. Replacing
+an input is one operation. A rejected replacement leaves the old route
+intact. An editor can preview an unconfirmed change locally. Other views
+must see only committed changes.
+
+@require[project-views]{
+A viewer joining after a rewire must observe the current routes of its chosen
+instance. Revoking one viewer must invalidate that viewer's access without
+disconnecting the instance or other viewers. Closing the last view must
+leave the routes intact.
+}
+
+For example, the compositor can grant a view read access to a pane's route
+counts. The counts include only accepted incoming and outgoing connections.
+They give the viewer no right to edit and disclose no neighbouring identities.
+The conformance cart checks this limited view with two copies and one receiver.
+
+A full editor also needs the identities and ports it can inspect. If a
+collaborator inserts a delay, both editors must show it. Disconnecting the
+only path to the speakers silences the song once queued samples drain.
+Playback position keeps advancing. The other song is unaffected. A late
+editor must see the delay and the disconnected output. Reopening a revoked
+binding requires a new grant.
+}
+
+@section[Showing an image in a room]{
+A material can name a published image. The name selects a producer in the
+running project. Each viewer resolves that name to a local image. A saved
+room must never contain a device handle. A producer can keep drawing while
+the desktop is hidden. Resizing a preview must leave the published image's
+logical dimensions unchanged.
+
+For example, an arcade cabinet can display one cartridge on its glass.
+The same output can feed a projector. Both views follow the same board.
+Only the cabinet needs to accept input.
+
+An interactive panel uses the material's texture coordinates. The top left
+of the image is (0, 0) and the bottom right is (1, 1). Focusing a flat panel
+aligns the view with these axes. A press one quarter across and halfway down
+a 960 by 540 image must reach the publisher at (240, 270), even when the
+glass is tilted. A press outside the image must never reach the desktop
+behind it. Leaving focus returns control to the room without resetting
+the cartridge.
+}

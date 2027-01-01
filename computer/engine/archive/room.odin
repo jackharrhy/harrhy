@@ -4,6 +4,7 @@
 package archive
 
 import "core:math"
+import "core:strings"
 
 // A compiled page and a program mesh can grow independently. The low
 // bit records ownership, so room retirement never frees program geometry.
@@ -36,14 +37,26 @@ LIGHTMAP :: 0x8000_0000
 PROJECTED :: 0x8000_0000
 // Explicit UVs with the same finish sheet used by projected surfaces.
 UV_FINISH :: 0x4000_0000
-// A surface role in the room file. No mounted handle is persisted.
-DISPLAY_SURFACE :: 0x2000_0000
+// External material images carry a UTF-8 binding name after the indices.
+// GPU handles are local to each viewer and never enter a cooked room.
+INPUT_IMAGE :: 0x1000_0000
+IMAGE_PATH :: 64
+
+valid_image_binding :: proc(path:string) -> bool {
+	if len(path)==0 || len(path)>=IMAGE_PATH {return false}
+	for c in path {if c<32 {return false}}
+	if path=="mnt/display/main" {return true}
+	if strings.has_prefix(path,"output/") {return len(path)>7 && len(path)<=39}
+	return strings.has_prefix(path,"image:") && len(path)>6 && !strings.contains_any(path,",;")
+}
+
+RESOURCES :: 0x2000_0000
 // Archive roles are not GPU handles. UV finishes keep their existing u16 tile.
-FONT_SURFACE :: DISPLAY_SURFACE+1
-BOARD_SURFACE :: DISPLAY_SURFACE+2
-SKY_SURFACE :: DISPLAY_SURFACE+3
-LAYER_SURFACE :: DISPLAY_SURFACE+(1<<16)
-PRINT_SURFACE :: DISPLAY_SURFACE+(2<<16)
+FONT_SURFACE :: RESOURCES+1
+BOARD_SURFACE :: RESOURCES+2
+SKY_SURFACE :: RESOURCES+3
+LAYER_SURFACE :: RESOURCES+(1<<16)
+PRINT_SURFACE :: RESOURCES+(2<<16)
 
 // Dense interleaved families. A new tile, camera or board cannot run into
 // another family. The wire format keeps zero for "no resource".
@@ -374,7 +387,9 @@ mesh :: proc(w: ^Writer, r: ^Room, slot: int, lim: Limits, totals: ^Layout) -> R
 		}
 	} else {
 		if b.projected { tex |= PROJECTED }
-		if len(b.image)>0 && b.projected && b.owner==1 {
+		if tex == INPUT_IMAGE {
+			if len(b.image)!=IMAGE_PATH || b.image[0]==0 || b.image[IMAGE_PATH-1]!=0 || len(b.relight)!=0 || b.layer_scale!=0 {return .Material}
+		} else if len(b.image)>0 && b.projected && b.owner==1 {
 			if len(b.relight)!=0 || u64(len(b.image))>=LIGHTMAP { return .Material }
 			value = LIGHTMAP | u32(len(b.image))
 		} else if len(b.image) > 0 {

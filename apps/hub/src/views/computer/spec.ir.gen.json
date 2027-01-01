@@ -15,7 +15,23 @@
     },
     { "id": "editing-a-document", "title": "Editing a document", "depth": 1 },
     { "id": "connections", "title": "Connections", "depth": 1 },
-    { "id": "projects-and-views", "title": "Projects and views", "depth": 1 },
+    { "id": "stitch-projects", "title": "Stitch projects", "depth": 1 },
+    { "id": "authoring-a-graph", "title": "Authoring a graph", "depth": 1 },
+    {
+      "id": "inspecting-a-project",
+      "title": "Inspecting a project",
+      "depth": 1
+    },
+    {
+      "id": "editing-a-running-project",
+      "title": "Editing a running project",
+      "depth": 1
+    },
+    {
+      "id": "showing-an-image-in-a-room",
+      "title": "Showing an image in a room",
+      "depth": 1
+    },
     { "id": "files-and-devices", "title": "Files and devices", "depth": 1 },
     { "id": "graphics-commands", "title": "Graphics commands", "depth": 1 },
     { "id": "input-and-execution", "title": "Input and execution", "depth": 1 },
@@ -42,13 +58,19 @@
       "id": "revocation",
       "file": "spec/resources.fdoc",
       "line": 60,
-      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 68 }]
+      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 70 }]
     },
     {
       "id": "concurrent-edits",
       "file": "spec/resources.fdoc",
       "line": 84,
-      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 68 }]
+      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 70 }]
+    },
+    {
+      "id": "project-views",
+      "file": "spec/stitch.fdoc",
+      "line": 69,
+      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 71 }]
     },
     {
       "id": "filesystem",
@@ -584,38 +606,117 @@
         { "kind": "text", "text": "\n" }
       ]
     },
+    { "kind": "text", "text": "\n" },
     { "kind": "text", "text": "\n\n" },
     {
       "kind": "tag",
       "name": "section",
-      "args": "Projects and views",
-      "file": "spec/connections.fdoc",
-      "line": 30,
-      "sectionId": "projects-and-views",
+      "args": "Stitch projects",
+      "file": "spec/stitch.fdoc",
+      "line": 1,
+      "sectionId": "stitch-projects",
       "depth": 1,
       "children": [
         {
           "kind": "text",
-          "text": "\nStitch groups running cartridges and their connections into projects.\nA project owns its children and exposes selected inputs and outputs.\nA view lets someone inspect or edit a project. Closing a view leaves the\nproject running until its owner stops it.\n\nSuppose a room has two copies of the same song. Each copy has its own\nplayback position, instruments and cables. Opening the first copy in Pattern\nmust attach to that instance. It must neither restart playback nor add a\nsecond audio source.\n\n"
+          "text": "\nOpen a song twice to play two independent copies. Open two views of the\nfirst copy to edit one performance together. Stitch must distinguish these\noperations even when the file, title and initial arrangement are identical.\n\nA project definition describes a graph. Each node names either a cartridge\nor another definition. Each connection names a source node and output, and\na destination node and input. A definition can give a public name to a port\nof one of its children. The parent can wire that port without reaching into\nthe child.\n\nAn instance is one running occurrence of a definition. It owns its children,\nconnections and playback state. A view attaches to a particular instance.\nOpening, folding or closing a view must leave the instance running. The owner\nstops the instance and invalidates its bindings when the performance ends.\n\n"
         },
         {
           "kind": "tag",
           "name": "pic",
-          "args": "Two views edit the same song. Only the song sends audio to the speakers.",
-          "mermaid": "flowchart LR\n  n0[\"Wall display\"]\n  n1[\"Song A\"]\n  n2[\"Pattern\"]\n  n3[\"Speakers\"]\n  n0 -->|\"edit\"| n1\n  n2 -->|\"edit\"| n1\n  n1 -->|\"audio\"| n3\n",
-          "file": "spec/connections.fdoc",
-          "line": 41,
+          "args": "The wall and Pattern edit one performance. The second copy has its own output.",
+          "mermaid": "flowchart LR\n  n0[\"Wall display\"]\n  n1[\"Song A\"]\n  n2[\"Pattern\"]\n  n3[\"Speakers\"]\n  n4[\"Song B\"]\n  n5[\"Recorder\"]\n  n0 -->|\"Edit\"| n1\n  n2 -->|\"Edit\"| n1\n  n1 -->|\"Audio\"| n3\n  n4 -->|\"Audio\"| n5\n",
+          "file": "spec/stitch.fdoc",
+          "line": 17,
           "children": [
             {
               "kind": "text",
-              "text": "\nWall display -> Song A : edit\nPattern -> Song A : edit\nSong A -> Speakers : audio\n"
+              "text": "\nWall display -> Song A : Edit\nPattern -> Song A : Edit\nSong A -> Speakers : Audio\nSong B -> Recorder : Audio\n"
             }
           ],
-          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 519.0889999999999 156.5\" width=\"519.0889999999999\" height=\"156.5\" style=\"--bg:THEME_BG;--fg:THEME_FG;--line:THEME_LINE;--accent:THEME_ACCENT;--muted:THEME_MUTED;--surface:THEME_SURFACE;--border:THEME_BORDER\">\n<style>\n  text { font-family: 'Inter', system-ui, sans-serif; }\n  svg {\n    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */\n    --_text:          var(--fg);\n    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));\n    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));\n    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));\n    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));\n    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));\n    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));\n    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));\n    --_group-fill:    var(--bg);\n    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));\n    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));\n    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));\n  }\n</style>\n<defs>\n  <marker id=\"arrowhead\" markerWidth=\"8\" markerHeight=\"5\" refX=\"7\" refY=\"2.5\" orient=\"auto\">\n    <polygon points=\"0 0, 8 2.5, 0 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n  <marker id=\"arrowhead-start\" markerWidth=\"8\" markerHeight=\"5\" refX=\"1\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polygon points=\"8 0, 0 2.5, 8 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n</defs>\n<polyline class=\"edge\" data-from=\"n0\" data-to=\"n1\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"edit\" points=\"140.942,34.45 205.88599999999997,34.45 205.88599999999997,59.75 217.88599999999997,59.75\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n2\" data-to=\"n1\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"edit\" points=\"114.26599999999999,97.35000000000001 205.88599999999997,97.35000000000001 205.88599999999997,72.05000000000001 217.88599999999997,72.05000000000001\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n1\" data-to=\"n3\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"audio\" points=\"302.073,65.9 401.859,65.9\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<g class=\"edge-label\" data-from=\"n0\" data-to=\"n1\" data-label=\"edit\">\n  <rect x=\"155.60399999999998\" y=\"18.450000000000003\" width=\"34.282\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"172.74499999999998\" y=\"33.6\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">edit</text>\n</g>\n<g class=\"edge-label\" data-from=\"n2\" data-to=\"n1\" data-label=\"edit\">\n  <rect x=\"155.60399999999998\" y=\"81.35000000000001\" width=\"34.282\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"172.74499999999998\" y=\"96.50000000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">edit</text>\n</g>\n<g class=\"edge-label\" data-from=\"n1\" data-to=\"n3\" data-label=\"audio\">\n  <rect x=\"330.073\" y=\"49.90000000000001\" width=\"43.786\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"351.966\" y=\"65.05000000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">audio</text>\n</g>\n<g class=\"node\" data-id=\"n0\" data-label=\"Wall display\" data-shape=\"rectangle\">\n  <rect x=\"29.338\" y=\"16\" width=\"111.604\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"85.14\" y=\"34.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Wall display</text>\n</g>\n<g class=\"node\" data-id=\"n1\" data-label=\"Song A\" data-shape=\"rectangle\">\n  <rect x=\"217.88599999999997\" y=\"47.45\" width=\"84.18700000000001\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"259.9795\" y=\"65.9\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Song A</text>\n</g>\n<g class=\"node\" data-id=\"n2\" data-label=\"Pattern\" data-shape=\"rectangle\">\n  <rect x=\"29.338\" y=\"78.9\" width=\"84.928\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"71.80199999999999\" y=\"97.35000000000001\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Pattern</text>\n</g>\n<g class=\"node\" data-id=\"n3\" data-label=\"Speakers\" data-shape=\"rectangle\">\n  <rect x=\"401.859\" y=\"47.45\" width=\"101.22999999999999\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"452.474\" y=\"65.9\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Speakers</text>\n</g>\n</svg>"
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 521.465 219.4\" width=\"521.465\" height=\"219.4\" style=\"--bg:THEME_BG;--fg:THEME_FG;--line:THEME_LINE;--accent:THEME_ACCENT;--muted:THEME_MUTED;--surface:THEME_SURFACE;--border:THEME_BORDER\">\n<style>\n  text { font-family: 'Inter', system-ui, sans-serif; }\n  svg {\n    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */\n    --_text:          var(--fg);\n    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));\n    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));\n    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));\n    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));\n    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));\n    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));\n    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));\n    --_group-fill:    var(--bg);\n    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));\n    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));\n    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));\n  }\n</style>\n<defs>\n  <marker id=\"arrowhead\" markerWidth=\"8\" markerHeight=\"5\" refX=\"7\" refY=\"2.5\" orient=\"auto\">\n    <polygon points=\"0 0, 8 2.5, 0 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n  <marker id=\"arrowhead-start\" markerWidth=\"8\" markerHeight=\"5\" refX=\"1\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polygon points=\"8 0, 0 2.5, 8 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n</defs>\n<polyline class=\"edge\" data-from=\"n0\" data-to=\"n1\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"Edit\" points=\"140.942,34.45 207.074,34.45 207.074,59.75 210.11750000000006,59.75\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n2\" data-to=\"n1\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"Edit\" points=\"114.26599999999999,97.35000000000001 207.074,97.35000000000001 207.074,72.05000000000001 210.11750000000006,72.05000000000001\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n1\" data-to=\"n3\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"Audio\" points=\"294.3045000000001,65.9 404.235,65.9\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n4\" data-to=\"n5\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"Audio\" points=\"113.525,160.25 210.11750000000006,160.25\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<g class=\"edge-label\" data-from=\"n0\" data-to=\"n1\" data-label=\"Edit\">\n  <rect x=\"155.60399999999998\" y=\"18.450000000000003\" width=\"35.47\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"173.339\" y=\"33.6\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">Edit</text>\n</g>\n<g class=\"edge-label\" data-from=\"n2\" data-to=\"n1\" data-label=\"Edit\">\n  <rect x=\"155.60399999999998\" y=\"81.35000000000001\" width=\"35.47\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"173.339\" y=\"96.50000000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">Edit</text>\n</g>\n<g class=\"edge-label\" data-from=\"n1\" data-to=\"n3\" data-label=\"Audio\">\n  <rect x=\"331.261\" y=\"49.90000000000001\" width=\"44.974\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"353.74800000000005\" y=\"65.05000000000001\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">Audio</text>\n</g>\n<g class=\"edge-label\" data-from=\"n4\" data-to=\"n5\" data-label=\"Audio\">\n  <rect x=\"128.18700000000013\" y=\"144.25\" width=\"44.974\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"150.67400000000012\" y=\"159.4\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">Audio</text>\n</g>\n<g class=\"node\" data-id=\"n0\" data-label=\"Wall display\" data-shape=\"rectangle\">\n  <rect x=\"29.338\" y=\"16\" width=\"111.604\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"85.14\" y=\"34.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Wall display</text>\n</g>\n<g class=\"node\" data-id=\"n1\" data-label=\"Song A\" data-shape=\"rectangle\">\n  <rect x=\"210.11750000000006\" y=\"47.45\" width=\"84.18700000000001\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"252.21100000000007\" y=\"65.9\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Song A</text>\n</g>\n<g class=\"node\" data-id=\"n2\" data-label=\"Pattern\" data-shape=\"rectangle\">\n  <rect x=\"29.338\" y=\"78.9\" width=\"84.928\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"71.80199999999999\" y=\"97.35000000000001\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Pattern</text>\n</g>\n<g class=\"node\" data-id=\"n3\" data-label=\"Speakers\" data-shape=\"rectangle\">\n  <rect x=\"404.235\" y=\"47.45\" width=\"101.22999999999999\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"454.85\" y=\"65.9\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Speakers</text>\n</g>\n<g class=\"node\" data-id=\"n4\" data-label=\"Song B\" data-shape=\"rectangle\">\n  <rect x=\"29.338\" y=\"141.8\" width=\"84.18700000000001\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"71.4315\" y=\"160.25\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Song B</text>\n</g>\n<g class=\"node\" data-id=\"n5\" data-label=\"Recorder\" data-shape=\"rectangle\">\n  <rect x=\"210.11750000000006\" y=\"141.8\" width=\"99.74799999999999\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"259.9915000000001\" y=\"160.25\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Recorder</text>\n</g>\n</svg>"
+        },
+        { "kind": "text", "text": "\n" }
+      ]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Authoring a graph",
+      "file": "spec/stitch.fdoc",
+      "line": 25,
+      "sectionId": "authoring-a-graph",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nA text file, a script and a canvas gesture can all produce the same project\ndefinition. The authoring language has no role in running a saved definition.\nAn editor must be able to reopen the resulting graph without evaluating the\nscript. Saving preserves the expanded result of the script, including nested\ndefinitions, exposed ports, connections, placement and physical terminal names.\nA saved project carries no live devices, permissions or playback handles.\n\nA node has a stable identifier within its definition. Consider an instrument\nwhose delay has identifier 2. If nodes 7 and 8 both instantiate the instrument,\nthe paths 7/2 and 8/2 identify different delays. Moving a window, sorting the\nnode list or changing a title must preserve both paths. Reordering a file\nthat uses array positions requires resolving those positions before the edit.\n\nA public input forwards to one child input. Each public output selects one\nchild output. Different outputs can come from different children. Names must\nbe unique within each direction. Following a chain of exposed ports must end\nat a cartridge and preserve the port type. Exposing a camera port gives it\na name. Access to the physical camera still requires a grant.\n"
+        }
+      ]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Inspecting a project",
+      "file": "spec/stitch.fdoc",
+      "line": 46,
+      "sectionId": "inspecting-a-project",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nAn inspector can resolve a definition against a catalog of cartridge\ninterfaces. It must be possible to enumerate the instances, terminal names\nand resolved connections without starting cartridges, acquiring permissions\nor allocating devices. A host can flatten the connections for execution if\nit preserves the mapping back to each occurrence.\n\nReject duplicate identifiers, recursive inclusion, unresolved connections,\nincompatible types, multiple assignments to one input and cycles in the\ndependency graph. A missing optional cartridge can omit its exposed ports.\nA connection that requires one of those ports must still fail. When the\ncatalog lacks a device capability, the inspector must leave it unconfirmed.\nA successful inspection alone cannot authorize execution.\n"
+        }
+      ]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Editing a running project",
+      "file": "spec/stitch.fdoc",
+      "line": 61,
+      "sectionId": "editing-a-running-project",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nEach instance has one authority. A view identifies the instance and proposes\na change against an observed revision. The authority checks the editor's\nrights, revision and resulting graph before publishing the change. Replacing\nan input is one operation. A rejected replacement leaves the old route\nintact. An editor can preview an unconfirmed change locally. Other views\nmust see only committed changes.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "require",
+          "args": "project-views",
+          "file": "spec/stitch.fdoc",
+          "line": 69,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nA viewer joining after a rewire must observe the current routes of its chosen\ninstance. Revoking one viewer must invalidate that viewer's access without\ndisconnecting the instance or other viewers. Closing the last view must\nleave the routes intact.\n"
+            }
+          ]
         },
         {
           "kind": "text",
-          "text": "\n\nIf another editor inserts an effect, the wall display and Pattern must both\nshow the new connection. If the editor disconnects the only route to the\nspeakers, sound stops once queued samples drain. The playback position\nkeeps advancing. A person joining later must see the disconnected route.\nThe second copy of the song stays untouched.\n"
+          "text": "\n\nFor example, the compositor can grant a view read access to a pane's route\ncounts. The counts include only accepted incoming and outgoing connections.\nThey give the viewer no right to edit and disclose no neighbouring identities.\nThe conformance cart checks this limited view with two copies and one receiver.\n\nA full editor also needs the identities and ports it can inspect. If a\ncollaborator inserts a delay, both editors must show it. Disconnecting the\nonly path to the speakers silences the song once queued samples drain.\nPlayback position keeps advancing. The other song is unaffected. A late\neditor must see the delay and the disconnected output. Reopening a revoked\nbinding requires a new grant.\n"
+        }
+      ]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Showing an image in a room",
+      "file": "spec/stitch.fdoc",
+      "line": 89,
+      "sectionId": "showing-an-image-in-a-room",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nA material can name a published image. The name selects a producer in the\nrunning project. Each viewer resolves that name to a local image. A saved\nroom must never contain a device handle. A producer can keep drawing while\nthe desktop is hidden. Resizing a preview must leave the published image's\nlogical dimensions unchanged.\n\nFor example, an arcade cabinet can display one cartridge on its glass.\nThe same output can feed a projector. Both views follow the same board.\nOnly the cabinet needs to accept input.\n\nAn interactive panel uses the material's texture coordinates. The top left\nof the image is (0, 0) and the bottom right is (1, 1). Focusing a flat panel\naligns the view with these axes. A press one quarter across and halfway down\na 960 by 540 image must reach the publisher at (240, 270), even when the\nglass is tilted. A press outside the image must never reach the desktop\nbehind it. Leaving focus returns control to the room without resetting\nthe cartridge.\n"
         }
       ]
     },
@@ -1154,7 +1255,7 @@
       "name": "section",
       "args": "Conformance",
       "file": "spec/spec.fdoc",
-      "line": 55,
+      "line": 57,
       "sectionId": "conformance",
       "depth": 1,
       "children": [
@@ -1167,7 +1268,7 @@
           "name": "code",
           "args": "",
           "file": "spec/spec.fdoc",
-          "line": 64,
+          "line": 66,
           "children": [
             { "kind": "text", "text": "\nnode tools/verify/spec/run.ts\n" }
           ]
@@ -1178,7 +1279,7 @@
           "name": "ref",
           "args": "revocation",
           "file": "spec/spec.fdoc",
-          "line": 68,
+          "line": 70,
           "children": [{ "kind": "text", "text": "revocation" }]
         },
         { "kind": "text", "text": " and " },
@@ -1187,12 +1288,24 @@
           "name": "ref",
           "args": "concurrent-edits",
           "file": "spec/spec.fdoc",
-          "line": 68,
+          "line": 70,
           "children": [{ "kind": "text", "text": "concurrent edit" }]
         },
         {
           "kind": "text",
-          "text": "\ncases interleave independent callers in a fixed order. The checkpoint case\nchanges the writer locally. The audio test sends an impulse through the\nDelay processor. The media test checks a VP8 round trip. The graphics\ntest reads back an uploaded image using the native driver and, when\nenabled, Chrome WebGPU.\nNetwork recovery and playback on a physical device need separate tests.\n"
+          "text": "\ncases interleave independent callers in a fixed order. The "
+        },
+        {
+          "kind": "tag",
+          "name": "ref",
+          "args": "project-views",
+          "file": "spec/spec.fdoc",
+          "line": 71,
+          "children": [{ "kind": "text", "text": "project views" }]
+        },
+        {
+          "kind": "text",
+          "text": " case checks that two readers observe\na host rewire and that revoking one leaves the other connected. The checkpoint case\nchanges the writer locally. The audio test sends an impulse through the\nDelay processor. The media test checks a VP8 round trip. The graphics\ntest reads back an uploaded image using the native driver and, when\nenabled, Chrome WebGPU.\nNetwork recovery and playback on a physical device need separate tests.\n"
         }
       ]
     },
@@ -1202,7 +1315,7 @@
       "name": "section",
       "args": "References",
       "file": "spec/spec.fdoc",
-      "line": 77,
+      "line": 80,
       "sectionId": "references",
       "depth": 1,
       "children": [
@@ -1215,7 +1328,7 @@
           "name": "source",
           "args": "https://9p.io/sys/doc/names.html",
           "file": "spec/spec.fdoc",
-          "line": 81,
+          "line": 84,
           "children": [
             { "kind": "text", "text": "The Use of Name Spaces in Plan 9" }
           ]
@@ -1229,7 +1342,7 @@
           "name": "source",
           "args": "https://www.rfc-editor.org/rfc/rfc9110#section-13.1.1",
           "file": "spec/spec.fdoc",
-          "line": 87,
+          "line": 90,
           "children": [{ "kind": "text", "text": "HTTP conditional requests" }]
         },
         {
@@ -1241,12 +1354,36 @@
           "name": "source",
           "args": "https://www.w3.org/TR/webgpu/#dom-gpuadapter-requestdevice",
           "file": "spec/spec.fdoc",
-          "line": 92,
+          "line": 95,
           "children": [{ "kind": "text", "text": "WebGPU device requests" }]
         },
         {
           "kind": "text",
-          "text": "\n\nWebGPU lets an application request features from an adapter. A ComputerJack\nconnection also needs agreement between the producer and the consumer.\n"
+          "text": "\n\nWebGPU lets an application request features from an adapter. A ComputerJack\nconnection also needs agreement between the producer and the consumer.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "source",
+          "args": "https://github.com/inferno-os/inferno-os/blob/36616fe590c21a8d04981dcce15db66639f7bbd7/man/2/alphabet-intro",
+          "file": "spec/spec.fdoc",
+          "line": 100,
+          "children": [{ "kind": "text", "text": "Inferno Alphabet" }]
+        },
+        {
+          "kind": "text",
+          "text": "\n\nAlphabet describes how operations compose through typed inputs and outputs.\nStitch resolves the selected ports before any cartridge runs. Converting\nbetween types requires an explicit node.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "source",
+          "args": "https://github.com/inferno-os/inferno-os/blob/36616fe590c21a8d04981dcce15db66639f7bbd7/man/2/spree",
+          "file": "spec/spec.fdoc",
+          "line": 106,
+          "children": [{ "kind": "text", "text": "Inferno Spree" }]
+        },
+        {
+          "kind": "text",
+          "text": "\n\nSpree separates the shared activity from each participant's view. Stitch\nkeeps the running project alive independently of any particular editor.\n"
         }
       ]
     },
@@ -1260,6 +1397,10 @@
     {
       "id": "concurrent-edits",
       "source": "static const int actors[] = { Ada, Jo, Ada, Jo, Ada, Jo };\nstatic int step(State *p, unsigned i, fe_cmd_ring_t *ring) {\n    CJ_Handle h = p->handle;\n    if (i < 2) {\n        p->handle = cj_open(DOC, RW);\n        CHECK(STAT_IN(p->handle, p->seen) == 24 && p->seen.revision == 1);\n    } else if (i == 2) {\n        CHECK(cj_write(h, p->seen.revision, DATA(\"A\")) == 0);\n    } else if (i == 3) {\n        CHECK(cj_write(h, p->seen.revision, DATA(\"B\")) == -5);\n        CHECK(cj_write(h, p->seen.revision, DATA(\"A\")) == -5);\n        CHECK(cj_changed(h) == 1 && cj_changed(h) == 0);\n        CHECK(STAT_IN(h, p->seen) == 24 && p->seen.revision == 2);\n        uint8_t b;\n        CHECK(cj_read(h, 0, &b, 1) == 1 && b == 'A');\n        CHECK(cj_write(h, 2, DATA(\"A\")) == 0 && cj_changed(h) == 0);\n    } else if (i == 4) {\n        CHECK(cj_write(h, 2, DATA(\"B\")) == 0);\n        CHECK(cj_write(h, 3, DATA(\"A\")) == 0);\n    } else {\n        CHECK(cj_changed(h) == 1 && cj_changed(h) == 0);\n        CHECK(STAT_IN(h, p->seen) == 24 && p->seen.revision == 4);\n        CHECK(cj_write(h, p->seen.revision, DATA(\"C\")) == 0);\n    }\n    return 0;\n}"
+    },
+    {
+      "id": "project-views",
+      "source": "/* Ada follows the first instance. Jo joins after its receiver switches\n   to another source. Neither view can see or modify the topology. */\nstatic const int actors[] = { Ada, Ada, Jo, Ada, Jo, Ada, Jo, Jo };\nstatic int step(State *p, unsigned i, fe_cmd_ring_t *ring) {\n    const char *path = \"/mnt/parent/song\";\n    if (i == 0 || i == 2) {\n        CHECK(!cj_open(\"/proc/1/routes\", CJ_Rights_Read).gen);\n        CHECK(!cj_open(path, CJ_Rights_Write).gen);\n        p->handle = cj_open(path, CJ_Rights_Read | CJ_Rights_Observe);\n        CHECK(p->handle.gen);\n    }\n    uint8_t data[64];\n    if (i == 5) {\n        CHECK(cj_read(p->handle, 0, data, sizeof data) == -4);\n        CHECK(cj_changed(p->handle) == -4);\n        CHECK(!cj_open(path, CJ_Rights_Read).gen);\n        return 0;\n    }\n    if (i == 7) {\n        cj_close(p->handle);\n        CHECK(cj_read(p->handle, 0, data, sizeof data) < 0);\n        return 0;\n    }\n    const char *expected = i == 1 || i == 2 ? \"inputs 0 outputs 0\" : \"inputs 0 outputs 1\";\n    int n = cj_read(p->handle, 0, data, sizeof data);\n    CHECK(n == sizeof(\"inputs 0 outputs 1\") - 1);\n    for (int j = 0; j < n; ++j) CHECK(data[j] == expected[j]);\n    return 0;\n}"
     },
     {
       "id": "filesystem",

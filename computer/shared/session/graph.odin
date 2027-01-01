@@ -13,6 +13,7 @@ Graph :: struct {
     ns: res.Namespace,
     links: [dynamic]Wire,
     epochs: [dynamic]u32,
+    routes: [dynamic]Route_Count,
     status_files: [dynamic]res.Handle,
     reader: res.File,
     transfer: [dynamic]byte,
@@ -28,6 +29,7 @@ destroy_graph :: proc(g:^Graph) {
     detach_media(g)
     res.destroy(&g.ns)
     delete(g.epochs)
+    delete(g.routes)
     delete(g.status_files)
     delete(g.transfer)
     delete(g.links)
@@ -66,6 +68,7 @@ endpoint :: proc(g:^Graph, s:Slot, port, pin, source:u32, label:string, input:bo
 sync_endpoints :: proc(g:^Graph, slots:[]Slot) {
     if len(slots)>len(g.epochs) {
         resize(&g.epochs,len(slots))
+        resize(&g.routes,len(slots))
         resize(&g.status_files,len(slots))
     }
     for &prior,i in g.epochs {
@@ -83,10 +86,14 @@ sync_endpoints :: proc(g:^Graph, slots:[]Slot) {
             }
         }
         prior=epoch
+        g.routes[i]={}
         if epoch==0 {continue}
         path:=fmt.aprintf("proc/%d/status",port)
         defer delete(path)
         g.status_files[i],_=res.publish(&g.ns,0,path,{.Read,.Observe,.Delegate},{kind=.Bytes,owner=res.Scope(epoch),epoch=epoch,port=port})
+        routes:=fmt.aprintf("proc/%d/routes",port)
+        defer delete(routes)
+        g.routes[i].file,_=res.publish(&g.ns,0,routes,{.Read,.Observe,.Delegate},{kind=.Bytes,owner=res.Scope(epoch),epoch=epoch,port=port})
         refresh_status(g,i,s)
         for n in u32(0)..<pins.count(s.inputs) {
             source,label:=pins.port(s.inputs,n)
@@ -184,22 +191,35 @@ renew :: proc(g:^Graph,port,prior,next:u32) {
     }
 }
 
+// A view may learn whether this pane is patched without learning the
+// identities of its neighbours or acquiring either endpoint.
+Route_Count :: struct { file:res.Handle, inputs,outputs:int }
+
 publish_graph :: proc(g:^Graph, slots:[]Slot) {
     sync_endpoints(g,slots)
     apply_change(g,slots,{op=.Prune})
     clear(&g.incoming)
     clear(&g.backends)
+    for &r in g.routes {r.inputs,r.outputs=0,0}
     for link in g.links {
         method:=backend(slots[link.src_port],slots[link.dst_port],link.src_pin)
         if !supported(method) {continue}
         i:=len(g.backends)
         g.links[i]=link
+        g.routes[link.src_port].outputs+=1
+        g.routes[link.dst_port].inputs+=1
         append(&g.backends,method)
         if method==.GPU || method==.Document || method==.Events && slots[link.dst_port].role==SLAB {
             g.incoming[{link.dst_port,link.socket}]=i
         }
     }
     resize(&g.links,len(g.backends))
+    for r,i in g.routes {
+        if g.epochs[i]==0 {continue}
+        buf:[64]byte
+        summary:=fmt.bprintf(buf[:],"inputs %d outputs %d",r.inputs,r.outputs)
+        res.update(&g.ns,r.file,transmute([]byte)summary)
+    }
     refresh_media(g,slots)
     if g.media.wall!=0 {mount_wall(g,slots,g.media.wall-1)}
     g.revision+=1

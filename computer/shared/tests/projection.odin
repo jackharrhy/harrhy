@@ -31,6 +31,13 @@ world_socket_patch :: proc(t:^testing.T) {
     packet.sockets[1]=old
     packet.header.tag=canvas.PATCH
     packet.header.tick=73
+    // Input may only follow an actual image sink. Reject a camera, speaker
+    // or unknown slot without replacing the last good view.
+    packet.header.pointer_socket=1
+    testing.expect(t,!projection.receive(&v,3,data))
+    packet.header.pointer_socket=3
+    testing.expect(t,!projection.receive(&v,3,data))
+    packet.header.pointer_socket=2
     packet.sockets[1].pin=pins.SPEAKER
     testing.expect(t,!projection.receive(&v,3,data))
     packet.sockets[1]=old

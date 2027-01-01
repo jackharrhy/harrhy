@@ -48,6 +48,8 @@ open_notes :: proc(open: cj_open_Proc) -> CJ_Handle {
 
 @include[connections.fdoc]
 
+@include[stitch.fdoc]
+
 @include[services.fdoc]
 
 @include[interface.fdoc]
@@ -66,7 +68,8 @@ node tools/verify/spec/run.ts
 }
 
 The @ref[revocation]{revocation} and @ref[concurrent-edits]{concurrent edit}
-cases interleave independent callers in a fixed order. The checkpoint case
+cases interleave independent callers in a fixed order. The @ref[project-views]{project views} case checks that two readers observe
+a host rewire and that revoking one leaves the other connected. The checkpoint case
 changes the writer locally. The audio test sends an impulse through the
 Delay processor. The media test checks a VP8 round trip. The graphics
 test reads back an uploaded image using the native driver and, when
@@ -93,4 +96,15 @@ A ComputerJack editor uses the document revision it read.
 
 WebGPU lets an application request features from an adapter. A ComputerJack
 connection also needs agreement between the producer and the consumer.
+
+@source[https://github.com/inferno-os/inferno-os/blob/36616fe590c21a8d04981dcce15db66639f7bbd7/man/2/alphabet-intro]{Inferno Alphabet}
+
+Alphabet describes how operations compose through typed inputs and outputs.
+Stitch resolves the selected ports before any cartridge runs. Converting
+between types requires an explicit node.
+
+@source[https://github.com/inferno-os/inferno-os/blob/36616fe590c21a8d04981dcce15db66639f7bbd7/man/2/spree]{Inferno Spree}
+
+Spree separates the shared activity from each participant's view. Stitch
+keeps the running project alive independently of any particular editor.
 }

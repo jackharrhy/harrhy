@@ -42,11 +42,8 @@ stitch_contract :: proc(root:string, p:^cartridge.Project, ids:[]string, data:[]
     strings.write_string(&out,"}\nstitch_links := [?][4]u32{\n")
     for edge in plan.edges[:plan.e] {
         src,dst:=plan.nodes[edge.from],plan.nodes[edge.to]
-        input:=u32(edge.socket)
-        source,_:=pins.port(dst.layout,input)
-        if pins.signal_output(source) {source=pins.send(edge.output,source)}
-        sink:=pins.input(dst.layout,input)
-        if !pins.matches(catalog[src.app].info.flags,dst.layout,source,sink,src.layout) {
+        source,sink,valid:=scene.route(src,dst,edge,catalog[src.app].info.flags)
+        if !valid {
             return fmt.aprintf("incompatible wall link %s to %s",src.app,dst.app)
         }
         fmt.sbprintf(&out,"    {{%d,%d,%d,%d}},\n",dst.id,src.id,source,sink)

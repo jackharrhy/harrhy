@@ -2,6 +2,7 @@ package stitch
 
 import fe "computer:posix"
 import "computer:draw"
+import "computer:pins"
 import "core:math"
 
 // Private Stage B parent protocol. Mirrors stitch_stage_b.h in the validator.
@@ -124,7 +125,11 @@ pane_edge :: proc() -> f32 { return f32(caps.max_texture_edge) }
 
 child_viewport :: proc(w: ^Window) -> (u32,u32) {
     width, height := w.sw, w.sh
-    if view == VIEW_CANVAS && !solo_active && world_terminal(w.port)<0 {
+    // The bezel is a thumbnail. Its size must never become the resolution
+    // or pointer coordinate space of the image published into World.
+    if jack:=world_socket(w.port); jack!=nil && jack.pin==pins.IMAGE+1 {
+        width,height=w.cw,w.ch
+    } else if view == VIEW_CANVAS && !solo_active && world_terminal(w.port)<0 {
         width, height = w.cw-2*win_border(), w.ch-win_title_h()-win_border()
     }
     return u32(clamp(width,64,pane_edge())), u32(clamp(height,64,pane_edge()))

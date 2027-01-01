@@ -1,0 +1,31 @@
+@title{Lua cartridge library}
+
+@section[Cartridge lifetime]{
+A module returns callbacks. The host supplies an integer control value
+and local pointer state. An input callback can propose a new value. Drawing
+receives the accepted or locally predicted value, an animation clock in
+seconds and a read-only meter. Drawing must never submit shared changes.
+Each instance owns its module state. A new view attaches to an instance.
+
+The following signatures describe library operations. They add no system
+calls. Each graphics operation appends to the current frame. Coordinates
+are logical pixels, with positive Y down. Colours use packed RGB.
+}
+
+@section[Graphics]{
+@fn[graphics_rect(x: f32, y: f32, w: f32, h: f32, color: u32)]{Fill a rectangle from its top left corner.}
+@fn[graphics_line(x: f32, y: f32, x2: f32, y2: f32, width: f32, color: u32)]{Draw a line between two points.}
+@fn[graphics_circle(x: f32, y: f32, radius: f32, color: u32)]{Fill a disc centred at the given point.}
+@fn[graphics_text(x: f32, y: f32, text: str, scale: f32, color: u32)]{Draw text with the granted bitmap face.}
+}
+
+@section[Pointer]{
+@fn[input_pressed() -> i32]{Return one on the primary button down transition.}
+@fn[input_held() -> i32]{Return one while the primary button is down.}
+@fn[input_x() -> f32]{Horizontal pointer coordinate.}
+@fn[input_y() -> f32]{Vertical pointer coordinate.}
+}
+
+@section[Signal monitor]{
+@fn[signal_sample(index: u32) -> f32]{Read a normalized sample from the latest monitor block. Indices start at zero. Missing samples read as zero.}
+}

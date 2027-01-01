@@ -16,8 +16,14 @@ assignments: []u32
 project_memory :: proc(n:int)->[]byte {return take(byte,n)}
 
 build_scene :: proc(source:string) {
+    doc,ok:=scene.decode(source,project_memory)
+    if !ok {project={};pending_count=0;return}
+    build_document(doc)
+}
+
+build_document :: proc(doc:scene.Document) {
     pending_count=0
-    plan,ok:=scene.compile(source,schemas[:],project_memory)
+    plan,ok:=scene.plan(doc,schemas[:],project_memory)
     project=plan
     if !ok {return}
     project.ports=take(u32,project.n)

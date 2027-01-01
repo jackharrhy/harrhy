@@ -102,7 +102,7 @@ parameters :: proc(parent, def: kv3.Document, owner: i64, stock: kv3.Document = 
 emit :: proc(frame: Frame, kind: string, args: kv3.Document) -> (kv3.Document, string) {
 	n := 3 if kind == "text" else 2
 	if len(args) == 0 || args[0].kind != .Array || args[0].count < n || args[0].count > n+1 {
-		return nil, fmt.aprintf("g/%s needs two corners, a label for text and optional properties", kind)
+		return nil, fmt.aprintf("g.%s needs two corners, a label for text and optional properties", kind)
 	}
 	second := args[1].next
 	lo, low := source.point(args, 1)
@@ -117,7 +117,7 @@ emit :: proc(frame: Frame, kind: string, args: kv3.Document) -> (kv3.Document, s
 	kv3.put_point(&b, "max", hi+shift)
 	opts := args[second].next
 	if kind == "text" {
-		if args[opts].kind != .String { return nil, "g/text needs a string" }
+		if args[opts].kind != .String { return nil, "g.text needs a string" }
 		kv3.put_tree(&b, "text", args, opts)
 		opts = args[opts].next
 	}

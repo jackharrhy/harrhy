@@ -26,27 +26,3 @@ Camera -> Projector : Shared image
 Camera -> Remote display : Video stream
 }
 }
-
-@section[Projects and views]{
-Stitch groups running cartridges and their connections into projects.
-A project owns its children and exposes selected inputs and outputs.
-A view lets someone inspect or edit a project. Closing a view leaves the
-project running until its owner stops it.
-
-Suppose a room has two copies of the same song. Each copy has its own
-playback position, instruments and cables. Opening the first copy in Pattern
-must attach to that instance. It must neither restart playback nor add a
-second audio source.
-
-@pic[Two views edit the same song. Only the song sends audio to the speakers.]{
-Wall display -> Song A : edit
-Pattern -> Song A : edit
-Song A -> Speakers : audio
-}
-
-If another editor inserts an effect, the wall display and Pattern must both
-show the new connection. If the editor disconnects the only route to the
-speakers, sound stops once queued samples drain. The playback position
-keeps advancing. A person joining later must see the disconnected route.
-The second copy of the song stays untouched.
-}

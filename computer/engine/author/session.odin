@@ -5,13 +5,13 @@ package author
 
 import "base:runtime"
 import "core:strings"
-import "../../core/janet"
+import "../../core/lua"
 import "../../core/kv3"
 import "../compiler"
 import "../source"
 
 Settings :: struct {
-	scripts: janet.Limits,
+	scripts: lua.Limits,
 	texture: int,
 }
 Session :: struct {

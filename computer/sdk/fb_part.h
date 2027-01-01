@@ -1,8 +1,8 @@
 /*
  * fb_part.h - Strict ISO C89 `.fpart` 2-View ASME Y14.3 Orthographic Blueprint Plotter
  *
- * Operates strictly on resolved `.fpart` feature structs (optional `gen_janet` is
- * expanded by the host caller via `footbag-janet` so `janet.c` is never duplicated).
+ * Operates strictly on resolved `.fpart` feature structs (optional `gen_lua` is
+ * expanded by the host caller before the part reaches this library).
  * Emits canonical `FGS1` vector slabs (`sdk/fb_vec.h`) for both ISO A3 technical
  * blueprints and transparent CNC billet top-face etch overlays.
  */

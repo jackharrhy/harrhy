@@ -47,7 +47,7 @@ def islands(name, digest):
     return list(groups.values())
 
 
-def cook(name, parts):
+def cook(name, parts, uv_maps=None):
     # FBMD v1, one indexed submesh per finish.
     buffers = {}
     for finish, faces, scale, offset in parts:
@@ -64,7 +64,8 @@ def cook(name, parts):
                 p = [v*s+d for v, s, d in zip(position, scale, offset)]
                 n = [v/s for v, s in zip(normal, scale)]
                 length = hypot(*n)
-                key = pack("<8fI", *p, *(v/length for v in n), p[u], p[v], 0xffffffff)
+                uv = uv_maps[finish](position) if uv_maps and finish in uv_maps else (p[u],p[v])
+                key = pack("<8fI", *p, *(v/length for v in n), *uv, 0xffffffff)
                 polygon.append(vertices.setdefault(key, len(vertices)))
             # All faces in the pinned exports are triangles or convex polygons.
             for i in range(2, len(polygon)):
@@ -77,6 +78,29 @@ def cook(name, parts):
             out.write(pack("<I", len(finish)) + finish.encode())
             out.write(pack("<I", 36*len(vertices)) + b"".join(vertices))
             out.write(pack(f"<I{len(indices)}I", len(indices), *indices))
+
+
+if len(argv) == 4 and argv[2] == "--arcade":
+    DATA = Path(argv[3])
+    parts = islands("arcade_machine_01", "256d1c8d0f4bedca3e98b66ff41cb2b207b9a1c80073693d30dd9e7b54e51c58")
+    # Front, edge strips, sides, console, then two sets of controls.
+    finishes = ["ink", "ochre", "ochre", "enamel", "enamel", "gunmetal",
+                "signal_enamel", *(["safety_abs"] * 6), "aged_ivory",
+                *(["aged_ivory"] * 6), "safety_abs", "signal_enamel"]
+    # The two halves of the glass share a centre seam in the original OBJ.
+    # Preserve all four original faces, their tilt and winding. Give the
+    # material a single continuous UV rectangle independent of model scale.
+    panel = parts[5]
+    glass = [panel[i] for i in (112, 113, 114, 115)]
+    parts[5] = [face for face in panel if face not in glass]
+    xs, ys, _ = zip(*(p for face in glass for p, _ in face))
+    def screen_uv(p):
+        return ((p[0]-min(xs))/(max(xs)-min(xs)),(max(ys)-p[1])/(max(ys)-min(ys)))
+    scale = (1.36,) * 3
+    cook("arcade_machine_01", [
+        (finish, faces, scale, (0, 0, 0)) for finish, faces in zip(finishes, parts, strict=True)
+    ] + [("glass", glass, scale, (0,0,0))], {"glass": screen_uv})
+    raise SystemExit
 
 
 back, case, bulb = islands("fluorescent_light", "812ca871bebfd6abb8ae5c8dbe69846d759889b241731680344bff48af631743")

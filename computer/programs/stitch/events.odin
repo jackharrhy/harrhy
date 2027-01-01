@@ -1,6 +1,7 @@
 package stitch
 
 import fe "computer:posix"
+import "computer:pins"
 import v "computer:vector"
 
 
@@ -105,7 +106,23 @@ accept_surface :: proc(row: []u8, u: [6]u32) {
     dirty = true
 }
 
+// Only the publisher of the bound texture receives input. A compositor
+// can decide how to dispatch into its own layers, just like an ordinary pane.
+image_pointer :: proc(p:fe.Pointer) {
+    if vp_w==0 || vp_h==0 {return}
+    for &win,i in wins {
+        if !win.used || !win.visible || win.handle==0 || world_terminal(u32(i))!=int(shared.pointer_socket)-1 {continue}
+        if p.kind==FE_PTR_KIND_LEAVE {cancel_target_input(win.handle,win.epoch);return}
+        // World frames the material along U and V. Both hosts remove
+        // the bars outside that viewport before delivering the event.
+        u,v:=p.x/f32(vp_w),p.y/f32(vp_h)
+        if u>=0 && u<1 && v>=0 && v<1 {route_uv(u32(i),u,v,p.wheel_x,p.wheel_y,p.buttons,p.kind)}
+        return
+    }
+}
+
 pointer_event :: proc(p: fe.Pointer, mods: u32) {
+    if shared.board!=0 && shared.pointer_socket!=0 {image_pointer(p);return}
     switch p.kind {
     case FE_PTR_KIND_LEAVE:
         surface_query={}

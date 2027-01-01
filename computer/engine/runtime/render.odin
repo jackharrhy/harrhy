@@ -19,7 +19,9 @@ Mesh :: struct {
     packet: [^]u8,
     clip: Clip,
     material_bounds: Draw_Bounds,
-    has_bounds, static_surface, display: bool,
+    has_bounds, static_surface: bool,
+    input: string,
+    feed: draw.Image_Input,
     updates: Span, // indices into vertex_runs
     loose_revision: u32,
     lighting: Mesh_Light,
@@ -233,7 +235,7 @@ draw_room :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera, scratch: []u8)
         }
     }
     for &m, i in v.meshes {
-        if m.owner == PORTAL_MESH || (session.using_screen && !m.display) { continue }
+        if m.owner == PORTAL_MESH || (session.using_screen && m.input=="") { continue }
         fallback: Mesh_Visibility
         part := &fallback
         if i < len(v.selection) { part = &v.selection[i] }
@@ -247,14 +249,7 @@ draw_room :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera, scratch: []u8)
         }
         if m.prototype != 0 { id = archive.mesh_id(int(m.prototype)) }
         else if m.n == 0 { continue }
-        if m.display {
-            if session.display==0 { continue }
-            if m.owner==0 && workspace.visible!=0 { continue }
-            if m.owner>=2 {
-                board:=actor_at(v.actors[m.owner-2])
-                if board.id!=workspace.visible || !display_connected(board) {continue}
-            }
-        }
+        if session.using_screen && m.owner!=0 && actor_at(v.actors[m.owner-2]).id!=workspace.focus {continue}
         sky := is_sky(m.owner)
         if sky && m.owner != SKY_MESH+board_io.sky { continue }
         it := draw.instance({})
@@ -274,12 +269,22 @@ draw_room :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera, scratch: []u8)
         } else if m.layer_scale != 0 || m.field != 0 || m.sweep != 0 {
             it.tint = m.layer_scale
             layers |= CAST_LAYER
-        } else if lens.msaa && !session.using_screen && .Over not_in options && .Add not_in options && !m.display && !sky {
+        } else if lens.msaa && !session.using_screen && .Over not_in options && .Add not_in options && m.input=="" && !sky {
             params.z = 1
         }
         tex := m.tex
-        if m.display { tex = u32(session.display); options += {.Input} }
-        if tex == CRT_TEXTURE && !m.display { tex = screen_id(actor_at(v.actors[(m.owner&65535)-2]).port) }
+        if m.input!="" {
+            if m.owner>=2 {
+                board:=actor_at(v.actors[m.owner-2])
+                if board.id!=workspace.visible || !display_connected(board) {continue}
+            }
+            input:=m.feed
+            if input==0 {input,_=image_binding(m.input)}
+            if input==0 {continue}
+            tex=u32(input)
+            options+={.Input}
+        }
+        if tex == CRT_TEXTURE && m.input=="" { tex = screen_id(actor_at(v.actors[(m.owner&65535)-2]).port) }
         if m.owner>>16 == archive.LEAD && (m.owner&65535) >= 2 {
             slot := (m.owner&65535)-2
             if studio_device(actor_at(v.actors[slot])) {
@@ -299,7 +304,7 @@ draw_room :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera, scratch: []u8)
             // Zero alpha identifies the eye-centred dome.
             it.tint = 0
             params = {cam.pos.x,cam.pos.y-sea,cam.pos.z,tide}
-        } else if !m.display && layer_texture(tex) {
+        } else if m.input=="" && layer_texture(tex) {
             params = {cam.pos.x,cam.pos.y,cam.pos.z,transmute(f32)m.layer_scale}
             // Surface draws have no instance colour. Supply the water plane
             // in the same packed lane that carries material scale elsewhere.

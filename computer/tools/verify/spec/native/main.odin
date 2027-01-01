@@ -1,5 +1,6 @@
 package main
 
+import "../views"
 import "core:fmt"
 import "core:os"
 import le "core:encoding/endian"
@@ -100,12 +101,14 @@ main :: proc() {
         for _ in 0..<2 {assert(packet.run(&effect,kernel,words[:],128)==1)}
     }
     defer if os.args[1] == "dsp" {packet.destroy(&effect)}
+    project: views.Host
     sessions: [5]w.Session
     defer for &s in sessions {w.close(&s)}
     offer := w.Offer{width=640, height=480, pages=1024, asset_kib=65536, features=0x3fffff, authority=8}
     for &s, i in sessions {
         if i == 0 {continue}
         s.resources.shared = &ns
+        if os.args[1] == "project-views" {s.resources.shared = &project.graph.ns}
         s.resources.scope = r.Scope(i)
         if os.args[3] == "native" {
             s.linked = {init=fe_cart_init, tick=fe_cart_tick, destroy=fe_cart_destroy}
@@ -118,6 +121,7 @@ main :: proc() {
         }
     }
     for i: u32 = 0; ; i += 1 {
+        if os.args[1] == "project-views" {views.advance(&project, i)}
         actor := probe_select(i)
         if actor < 0 {break}
         if os.args[1] == "revocation" && i == 4 || os.args[1] == "remote-execution" && i == 2 {

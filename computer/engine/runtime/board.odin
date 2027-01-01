@@ -480,6 +480,7 @@ board_prompt :: proc(w: ^Actor_World, game_hint: cstring) -> cstring {
         a := actor_at(w.actors[hit])
         if a.kind == .Workspace {
             hint = "E   Open Stitch" if session.workspace else "Open this game in Stitch to use the workstation"
+            if m:=image_mesh(a); session.workspace && m!=nil && m.input!="mnt/display/main" {hint="E   Use screen"}
             if !display_connected(a) {hint="No signal    Connect the display at the computer"}
         } else if a.kind == .Pull {
             hint = "Hold E   Pull"

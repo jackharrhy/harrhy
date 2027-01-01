@@ -35,8 +35,8 @@ program :: proc(root, dir, output: string, profile: author.Profile) -> string {
     if list := kv3.get(doc,0,"files"); list >= 0 {
         for i := list+1; i < doc[list].next; i = doc[i].next {
             name := kv3.text(doc,i,"path")
-            data, status := mount.read(dir,name)
-            if status != .Ok { return fmt.aprintf("cannot read asset %s", name) }
+            data, asset_status := mount.read(dir,name)
+            if asset_status != .Ok { return fmt.aprintf("cannot read asset %s", name) }
             append(&files,cartridge.File{name,data})
         }
     }

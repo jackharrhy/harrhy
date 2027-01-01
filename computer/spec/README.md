@@ -65,7 +65,9 @@ executor replacement interleaves two writers locally. The last command
 above runs a separate mixed native and browser Workshop with real QUIC
 grants, executor loss and local resumption.
 
-The wider contract has separate implementations and verification surfaces.
+For [Stitch projects](stitch.fdoc), run [the authoring experiments](../tools/verify/stitch)
+to compare Lua, KV3 and a canvas edit. The views cart checks scoped route
+counts. It does not exercise a room transport or an audio device.
 
 | Subject                                 | Code                                                             | Current checks                                      |
 | --------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------- |

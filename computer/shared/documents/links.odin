@@ -29,7 +29,7 @@ assign :: proc(g:^Links, c:canvas.Change, loading:=false) -> bool {
 acyclic :: proc(g:^Links) -> bool {
     edges:=g.edges[:g.count]
     for e,i in edges {
-        if e.kind!=canvas.WIRE || e.x!=pins.BENTO {continue}
+        if e.kind!=canvas.WIRE || !pins.exclusive(u32(e.x)) {continue}
         for other in edges[:i] {
             if other.kind==canvas.WIRE && other.property==e.property && other.x==e.x {return false}
         }

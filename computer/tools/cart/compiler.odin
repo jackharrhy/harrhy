@@ -74,6 +74,9 @@ compile :: proc(root,work: string, request: Uses, sources: []string, profile: au
 		if err := wasm.unit(&b,join("cart",name),.C11 if request["guest.cj"] else .SDK); err != "" { return nil,err }
 	}
 	if err := wasm.run(work,[]string{b.clang,"--target=wasm32-unknown-unknown","-c","bom.s","-o","bom.o"}); err != "" { return nil,err }
+    if request["guest.lua"] {
+        if issue = wasm.lua(&b); issue != "" { return nil,issue }
+    }
 	append(&b.objects,"bom.o")
 	if err := wasm.link(work,{
 		linker=wasm.linker(),output="code.wasm",objects=b.objects[:],

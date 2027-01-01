@@ -263,3 +263,6 @@ accepts_probe :: proc(layout:string) -> bool {
     }
     return false
 }
+
+// The editable shader binding follows one target. Its rendered image can fan out.
+exclusive :: proc(output_pin:u32)->bool {return output_pin==BENTO}

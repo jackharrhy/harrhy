@@ -7,7 +7,7 @@ import "../source"
 // collision bounds so reject a rotated frame until the solver supports it.
 socket :: proc(frame: Frame, args: kv3.Document) -> (kv3.Document,string) {
     if frame.local || len(args)<3 || args[0].count!=2 || args[1].kind!=.String || args[2].kind!=.Object {
-        return nil,"g/socket requires a name and a pose on a world generator"
+        return nil,"g.socket requires a name and a pose on a world generator"
     }
     name,_ := kv3.as_string(args,1)
     if name=="" { return nil,"empty socket name" }

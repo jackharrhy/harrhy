@@ -5,6 +5,7 @@ import "computer:draw"
 import "programs:stitch"
 
 presets := [?]stitch.Preset{
+    {route="/canvas/arcade", scene=#load("arcade.kv3",string)},
     {route="/canvas/rack", scene=#load("rack.kv3",string)},
     {route="/canvas/vcv", scene=#load("vcv.kv3",string)},
     {route="/canvas/song", scene=#load("song.kv3",string)},

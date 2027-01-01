@@ -186,9 +186,9 @@ room_material :: proc(image: ^Room_Image, m: ^Mesh, p: [^]u8, print_limit: u32) 
         }
         return true
     }
-    if tag == archive.DISPLAY_SURFACE {
+    if tag == archive.INPUT_IMAGE {
         if owner>65535 || owner==1 || value!=0 { return false }
-        m^ = {owner=owner,display=true,packet=p[12:]}
+        m^ = {owner=owner,packet=p[12:]}
         return true
     }
     layer := tex>archive.LAYER_SURFACE && tex<=archive.LAYER_SURFACE+cfg.ROOM_TILES
@@ -313,6 +313,8 @@ room_meshes :: proc(src: ^[]u8, image: ^Room_Image, bank: ^Room_Bank) -> bool {
     for &m,i in image.meshes[:image.slots] {
         p := take(src,24) or_return
         if word_at(p,12) != archive.mesh_id(i+1) || !room_material(image,&m,p,bank.print_limit) { return false }
+        mounted:=word_at(p)==archive.INPUT_IMAGE
+        if mounted && word_at(p,16)==0 {return false}
         draws := max(m.repeated.count,1)
         if draws > bank.max_draws-image.draws { return false }
         image.draws += draws
@@ -336,6 +338,12 @@ room_meshes :: proc(src: ^[]u8, image: ^Room_Image, bank: ^Room_Bank) -> bool {
         if m.owner >= SWEEP_MESH && m.owner < INSTANCE_GROUP {
             if !generated_mesh(src,image,&m,nv,ni,covered[:image.fields],prior,&bank.changes) { return false }
         } else if !indexed_mesh(src,&m,prior,nv,ni,&bank.changes) { return false }
+        if mounted {
+            path:=take(src,archive.IMAGE_PATH) or_return
+            if path[0]==0 || path[archive.IMAGE_PATH-1]!=0 {return false}
+            m.input=string(cast(cstring)path)
+            if !archive.valid_image_binding(m.input) {return false}
+        }
         if nv>0 && (m.owner<=1 || is_decal(m.owner)) && m.repeated.count==0 {
             lo,hi:=Vec{},Vec{}
             for j in 0..<nv {

@@ -186,7 +186,8 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
     prior_panel,prior_width,prior_height,prior_focus:=session.panel,session.panel_w,session.panel_h,session.using_screen
     defer { session.panel,session.panel_w,session.panel_h,session.using_screen=prior_panel,prior_width,prior_height,prior_focus }
     if screen!=nil && workspace.focus==screen.id {
-        span:=screen.hi-screen.lo
+        face:=image_face(screen)
+        span:=[2]f32{length(face.right),length(face.down)}
         session.panel,session.panel_w,session.panel_h,session.using_screen=screen_center(screen),span.x,span.y,true
     }
     typing := bool(drawer.open) || bool(review.composing) || bool(inspector.open) || bool(board_io.focused) || bool(session.using_screen)

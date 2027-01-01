@@ -119,14 +119,21 @@ actuator :: proc(out: ^Actor, b: ^props.Builder, d: kv3.Document, slot: u32) -> 
 	switch kv3.text(d,spec,"kind") {
 	case "workspace":
 		size, sized := vector(d,"size")
-		if kv3.text(d,0,"kind") != "print" || !sized || min(size.x,size.y,size.z) <= 0 {
-			return "a workspace needs a printed screen with positive dimensions"
+		model:=kv3.text(d,0,"kind")=="model"
+		if !model && (kv3.text(d,0,"kind") != "print" || !sized || min(size.x,size.y,size.z) <= 0) {
+			return "a workspace needs a screen or a model image material"
 		}
 		rot,_ := vector(d,"rot")
 		out.kind,out.target = .Workspace,kv3.text(d,spec,"canvas")
 		if len(out.target) == 0 || len(out.target) > 31 { return "invalid canvas name" }
 		for c in out.target {
 			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-') { return "invalid canvas name" }
+		}
+		if model {
+			// The model compiler supplies bounds from the bound material triangles.
+			out.high=source.number(d,"layout_height",800,spec)
+			if !(out.high>=64 && out.high<=16384) {return "invalid workspace height"}
+			return ""
 		}
 		half := Point{}
 		for i in 0..<3 {
@@ -135,13 +142,18 @@ actuator :: proc(out: ^Actor, b: ^props.Builder, d: kv3.Document, slot: u32) -> 
 			for x,k in source.rotate(edge,rot) { half[k] += abs(x) }
 		}
 		out.lo,out.hi = out.terminal-half,out.terminal+half
-		if rot != {} { return "expected a front-facing workstation" }
         out.high = source.number(d,"layout_height",size.y*200,spec)
         // The viewport protocol takes logical dimensions. Pixel density is local.
         if !(out.high>=64 && out.high<=16384 && out.high*size.x/size.y>=64 && out.high*size.x/size.y<=16384) {
             return "workstation layout outside the viewport protocol"
         }
-		props.plaque(props.batch(b,slot,archive.DISPLAY_SURFACE),out.terminal+Point{0,0,size.z/2+0.004},{},size.x,size.y,{1,1,1})
+		image:=props.batch(b,slot,archive.INPUT_IMAGE)
+		image.input="mnt/display/main"
+		if spec_image:=kv3.get(d,0,"image"); spec_image>=0 {
+			image.input=kv3.text(d,spec_image,"source")
+			if !archive.valid_image_binding(image.input) {return "invalid workspace image source"}
+		}
+		props.plaque(image,out.terminal+source.rotate(Point{0,0,size.z/2+0.004},rot),rot,size.x,size.y,{1,1,1})
 		return ""
 	case "lift_car", "lift_gate", "door_slide":
 		out.kind = .Slide

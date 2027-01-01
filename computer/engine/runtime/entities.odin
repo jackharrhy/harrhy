@@ -15,6 +15,7 @@ Entity_Event :: enum i32 { Entered, Pulled, Broken, Departing }
 Patch :: struct { patch_source,via,tap: u32 }
 Actor :: struct {
     id: u32,
+    image_mesh: u32,
     kind: Entity_Kind,
     flags, first, count, port: u32,
     split_from, split_tap: u32, // upstream multiple, zero selects the normalled output
@@ -119,6 +120,7 @@ aim_actor :: proc(w: ^Actor_World, origin, ray: ^Vec) -> i32 {
         a := actor_at(ref)
         if a.gone || (a.kind != .Board && a.kind != .Pull && a.kind != .Glass && a.kind != .Workspace) { continue }
         t := trace_box(a, origin^, ray^, best)
+        if a.kind == .Workspace { t,_=image_hit(a,origin^,ray^,best) }
         if a.kind == .Board && boards[a.port].bus.gantry {
             // The bed and the apron are part of the same work station.
             w := &boards[a.port].bus.stock

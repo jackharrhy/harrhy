@@ -1,26 +1,23 @@
 package panel
 
 import "core:fmt"
-import "../../core/janet"
+import "../../core/lua"
 import "../../core/kv3"
 import "../source"
 
 // Parts and map generators use the same managed VM and accounting.
-Script_Limits :: janet.Limits{memory=16*1024*1024, instructions=2_000_000}
+Script_Limits :: lua.Limits{memory=16*1024*1024, instructions=2_000_000}
 
 @(private)
-pattern :: proc(b: ^kv3.Builder, d: kv3.Document, script: string, limits: janet.Limits) -> string {
+pattern :: proc(b: ^kv3.Builder, d: kv3.Document, script: string, limits: lua.Limits) -> string {
     stock := kv3.get(d,0,"stock_mm")
     if stock < 0 || d[stock].kind != .Vec3 { return "missing pattern stock" }
     size := d[stock].value.vector
-    vm: janet.Machine
-    if issue := janet.open(&vm,limits,{},nil); issue != "" { return issue }
-    defer janet.close(&vm)
-    program := fmt.aprintf("(def stock (struct :w %.4f :h %.4f :d %.4f))\n(defn generate-part []\n%s\n)",size.x,size.y,size.z,script)
-    if issue := janet.eval(&vm,program,"part_gen",limits.instructions); issue != "" { return issue }
-    result,issue := janet.call(&vm,"generate-part",nil)
-    if issue != "" { return issue }
-    rows,problem := janet.decode([]janet.Value{result},false,limits.memory/size_of(kv3.Node))
+    buf:[3][350]byte
+    program:=fmt.aprintf("local stock=%sw=%s,h=%s,d=%s}\n%s","{",
+        kv3.decimal_text(buf[0][:],size.x),kv3.decimal_text(buf[1][:],size.y),
+        kv3.decimal_text(buf[2][:],size.z),script)
+    rows,problem:=lua.run(program,limits)
     if problem != "" { return problem }
     if len(rows)==0 || rows[0].kind != .Array { return "part generator must return an array" }
     for i := 1; i < len(rows); i = rows[i].next {

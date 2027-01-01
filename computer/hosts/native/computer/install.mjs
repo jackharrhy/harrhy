@@ -121,6 +121,7 @@ try {
   const sources = odinSources
     .map((x) => readFileSync(join(source, x), "utf8"))
     .join("\n");
+  if (sources.includes('"computer:luacart"')) files.push("sdk/lua/cartridge.c");
   for (const symbol of ["fe_cart_checkpoint", "fe_cart_parameter"]) {
     if (!new RegExp("^" + symbol + "\\s*::", "m").test(sources)) continue;
     if (mac) flags.push("-Wl,-exported_symbol,_" + symbol);

@@ -54,7 +54,9 @@ display :: proc(b: ^props.Builder, d: kv3.Document) -> ([4]f64,string) {
 	w,h := s.x,s.y
 	if w <= 0 || h == 0 || abs(w/h-1.6) > 0.001 { return {},"expected a single 16:10 screen" }
 	props.label(b,0,p-Point{0,0,0.009},{},{w*0.68,h*0.115},"DISPLAY 0   /   UNPLUGGED",{0.72,0.78,0.8})
-	props.plaque(props.batch(b,0,archive.DISPLAY_SURFACE),p,{},w,h,{1,1,1})
+	image:=props.batch(b,0,archive.INPUT_IMAGE)
+	image.input="mnt/display/main"
+	props.plaque(image,p,{},w,h,{1,1,1})
 	return {p.x,p.y,p.z,w},""
 }
 

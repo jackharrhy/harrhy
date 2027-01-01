@@ -254,7 +254,7 @@ async function verify() {
   if (hardware) {
     // One visitor patches the cabinet obliquely while the other watches
     // Stitch. Check actual scanout so a stale texture also fails the test.
-
+    const starts = [];
     const peer = async (i, actions, frames) => {
       const child = launch("patch" + i, [
         "play",
@@ -268,7 +268,11 @@ async function verify() {
         ...actions,
         ...frames.flatMap((t) => ["--capture-at", t + "=" + dir + "/" + t]),
       ]);
-      child.stdout.resume();
+      const lines = createInterface({ input: child.stdout });
+      lines.on("line", (line) => {
+        const start = /^live at tick (\d+)/.exec(line);
+        if (start) starts[i] = Number(start[1]);
+      });
       const [status] = await once(child, "exit");
       assert.equal(status, 0);
     };
@@ -312,7 +316,16 @@ async function verify() {
       return n / (w * h);
     };
     const camera = (tick) => lit(tick, 190, 145, 150, 84);
-    assert(camera(115) > 0.5 && camera(265) < 0.05 && camera(445) > 0.5);
+    const west = [115, 265, 445, 935].map(camera);
+    console.log(
+      "Hardware viewer and operator start ticks",
+      starts,
+      "West lens lit fractions",
+      west,
+    );
+    assert(west[0] > 0.5, "West lens dark before unplug");
+    assert(west[1] < 0.05, "West lens still lit while unplugged");
+    assert(west[2] > 0.5, "West lens dark after repatching");
     // A missed drop also cuts West. Verify the other camera's purple
     // plug has actually been displaced onto the hook below Desk.
     const swap = readFileSync(dir + "/304");
@@ -331,7 +344,7 @@ async function verify() {
     assert(purple > 100, "Drag missed the second camera socket");
     assert(lit(665, 420, 310, 520, 240) < 0.05, "Display still connected");
     assert(lit(690, 820, 515, 155, 85) > 0.5, "Lost the projector");
-    assert(camera(935) > 0.5, "Failed to refocus the reconnected display");
+    assert(west[3] > 0.5, "Failed to refocus the reconnected display");
     console.log("Camera and desktop independently disconnected and restored");
     return;
   }

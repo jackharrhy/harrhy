@@ -16,18 +16,23 @@ route_ptr_to_win :: proc(port: u32, px, py, wx, wy: f32, btns, kind: u32) {
     if !w.used || !w.visible { return }
     r := content_rect(w)
     if r.w <= 0 || r.h <= 0 { return }
+    route_uv(port,(px-r.x)/r.w,(py-r.y)/r.h,wx,wy,btns,kind)
+}
+
+route_uv :: proc(port:u32,u,v,wx,wy:f32,btns,kind:u32) {
+    w:=&wins[port]
     if stage_b {
         width, height := child_viewport(w)
-        lx := (px-r.x)*f32(width)/r.w
-        ly := (py-r.y)*f32(height)/r.h
+        lx := u*f32(width)
+        ly := v*f32(height)
         if shared.board!=0 && btns!=0 && port<u32(len(shared.panels)) {shared.panels[port].editing=pin_flags(port)&pins.CONTROLS==0;shared.panels[port].authoring=true}
         queue_route(w.handle, w.epoch, STITCH_ROUTE_EV_PTR, {
             transmute(u32)lx, transmute(u32)ly, transmute(u32)wx, transmute(u32)wy, btns, kind,
         })
     } else if port < STAGE_A_COUNT {
         pw, ph := pane_size(port)
-        sx := (px-r.x)*f32(pw)/r.w
-        sy := (py-r.y)*f32(ph)/r.h
+        sx := u*f32(pw)
+        sy := v*f32(ph)
         if 0 <= sx && sx < f32(pw) && 0 <= sy && sy < f32(ph) {
             if pane_pointer(port, u32(sx), u32(sy), btns, kind) { dirty = true }
         }

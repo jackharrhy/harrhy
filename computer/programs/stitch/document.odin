@@ -114,7 +114,7 @@ apply_field :: proc(c:canvas.Change) {
 }
 
 link_field :: proc(w:Wire) -> canvas.Change {
-    return {u32le(shared.board),canvas.WIRE,u32le(shared.panes[w.to_port].id),u32le(shared.panes[w.from_port].id),u32le(w.from_pin),u32le(w.to_pin)}
+    return canvas.connection(shared.board,shared.panes[w.from_port].id,w.from_pin,shared.panes[w.to_port].id,w.to_pin)
 }
 
 // Rebind document edges only when both local leases are ready.
@@ -176,7 +176,7 @@ propose_wire :: proc(w:Wire, remove:bool) -> bool {
     if c.node==0 || c.property==0 {return true}
     if remove {
         c.kind=canvas.UNWIRE
-    } else if w.from_pin==pins.BENTO {
+    } else if pins.exclusive(w.from_pin) {
         for old in wires[:wire_count] {
             if old.from_port!=w.from_port || old.from_pin!=w.from_pin || old.to_port==w.to_port && old.to_pin==w.to_pin {continue}
             prior:=link_field(old)
