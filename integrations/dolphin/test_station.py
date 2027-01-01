@@ -64,3 +64,31 @@ class ReportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FrozenTests(unittest.TestCase):
+    def test_freeze(self):
+        from frozen import frozen
+
+        source = json.loads(Path(__file__).with_name("match.json").read_text())
+        league = dict(matches=[dict(id=4, team_a_id=1, team_b_id=2, state="live")],
+                      teams=[], teamLineup=[], matchBattingOrders=[])
+        characters = {}
+        for team, side in [(1,"away"),(2,"home")]:
+            order = source[side]["battingOrder"]
+            ids = {name: team*100+i for i,name in enumerate(order)}
+            characters.update({str(i):name for name,i in ids.items()})
+            league["teams"].append(dict(id=team, captain_id=ids[source[side]["captain"]]))
+            for position,name in source[side]["fielding"].items():
+                league["matchBattingOrders"].append(dict(match_id=4, team_id=team,
+                    player_id=ids[name], batting_order=order.index(name)+1,
+                    fielding_position=position,is_starred=0))
+        self.assertEqual(list(compile_match(frozen(league,4,2,characters))),list(compile_match(source)))
+        with self.assertRaises(ValueError):
+            frozen(league,4,5,characters)
+        league["matchBattingOrders"][0]["is_starred"]=1
+        with self.assertRaises(ValueError):
+            frozen(league,4,2,characters)
+        league["matches"][0]["state"]="upcoming"
+        with self.assertRaises(ValueError):
+            frozen(league,4,2,characters)

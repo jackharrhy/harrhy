@@ -42,7 +42,7 @@ def sender(args):
     shutil.copy(src / "exhibition.tsv", out)
     with (out / "lineups").open("wb") as f:
         subprocess.run(
-            [sys.executable, "-B", src / "lineup.py", src / "match.json"],
+            [sys.executable, "-B", src / "lineup.py", args.fixture or src / "match.json"],
             check=True,
             stdout=f,
         )
@@ -155,6 +155,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("peer", type=endpoint)
     parser.add_argument("port", type=int)
+    parser.add_argument("--fixture", type=Path)
     parser.add_argument("--run", default="match")
     parser.add_argument("--innings", type=int, default=1)
     parser.add_argument("--local", type=endpoint)

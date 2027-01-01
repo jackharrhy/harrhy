@@ -46,7 +46,7 @@ else:
     generate(
         "VideoBackends/Metal/MTLMain.mm",
         "[view setLayer:layer];",
-        "[view setLayer:layer];\n  [layer setDrawableSize:CGSizeMake(3840,2160)];",
+        "[view setLayer:layer];\n  if (getenv(\"GX_PROVIDER\")) [layer setFramebufferOnly:NO];\n  [layer setDrawableSize:CGSizeMake(3840,2160)];",
         "",
     )
     generate(
@@ -68,5 +68,14 @@ else:
     """
         + key,
     )
-    metal.write_text(source)
+    marker = "      // PresentDrawable refuses"
+    assert source.count(marker)==1
+    source = source.replace(marker, "      export_preview(g_state_tracker->GetRenderCmdBuf(),[m_drawable texture]);\n" + marker)
+    metal.write_text('#include <vector>\n#include "preview.inc"\n' + source)
     Path("FifoPlayer.cpp").rename("FifoPlayer.mm")
+    generate(
+        "DolphinNoGUI/PlatformMacos.mm",
+        "  [m_window makeKeyAndOrderFront:NSApp];",
+        '  if (getenv("GX_PROVIDER")) return true;\n  [m_window makeKeyAndOrderFront:NSApp];',
+        "#include <cstdlib>",
+    )

@@ -4,20 +4,52 @@
 #include <atomic>
 #include <AudioToolbox/AudioToolbox.h>
 #include "wire.h"
+#include "provider.h"
 #include "VideoCommon/FramebufferManager.h"
 #include "VideoCommon/Present.h"
 #include "VideoCommon/VideoEvents.h"
 #include "VideoCommon/FrameDumper.h"
 int frontend_main(int, char **);
-static Ring<Packet> ready(400);
+static Ring<Packet> ready(16);
 static atomic<bool> booted = false;
 static Clock::time_point epoch;
 static u64 wirebytes = 0;
+// Buffer the compressed records, not hundreds of decoded FIFO frames.
+// One exceptional record can exceed the regular budget when the queue is empty.
+static Ring<string> wire(2048);
+static size_t buffered = 0;
+static void ingest() {
+  while (true) {
+    const auto n = load<u32>(cin);
+    check(n < (64u << 20));
+    if (!n)
+      break;
+    {
+      unique_lock l(wire.m);
+      wire.changed.wait(l, [&] {
+        return wire.done || (wire.q.size() < wire.capacity &&
+               (buffered == 0 || buffered + n <= (16u << 20)));
+      });
+      if (wire.done)
+        return;
+      buffered += n;
+    }
+    if (!wire.put(fetch(cin, n)))
+      return;
+  }
+  wire.close();
+}
 static string chunk() {
-  u32 n = load<u32>(cin);
-  check(n < (64u << 20));
-  wirebytes += 4 + n;
-  return fetch(cin, n);
+  string data;
+  if (!wire.take(data))
+    return {};
+  {
+    lock_guard l(wire.m);
+    buffered -= data.size();
+    wire.changed.notify_one();
+  }
+  wirebytes += 4 + data.size();
+  return data;
 }
 static void pump() {
   auto d = make_unique<Receive>();
@@ -121,7 +153,7 @@ bool gx_next(FifoFrameInfo &frame) {
   if (!ready.take(p))
     return false;
   if (!displayed) {
-    double wait = getenv("LEAD") ? atof(getenv("LEAD")) : 5;
+    double wait = getenv("LEAD") ? atof(getenv("LEAD")) : 12;
     this_thread::sleep_until(epoch + chrono::milliseconds(int(wait * 1000)));
     first = Clock::now();
   }
@@ -133,6 +165,7 @@ bool gx_next(FifoFrameInfo &frame) {
     for (auto v : p.pcm)
       nonzero += v != 0;
     submitted += p.pcm.size() / 2;
+    provider_sound(p.pcm.data(),p.pcm.size());
     if (audio) {
       if (audible && !queued)
         underruns++;
@@ -156,13 +189,15 @@ bool gx_next(FifoFrameInfo &frame) {
   return true;
 }
 int main(int argc, char **argv) {
+  provider_start();
   ios::sync_with_stdio(false);
   cin.tie(nullptr);
   setenv("GX_RECEIVE", "1", 1);
+  thread reader(ingest);
   thread producer(pump);
   while (!booted)
     this_thread::sleep_for(chrono::milliseconds(5));
-  if (!getenv("FAST"))
+  if (!getenv("FAST") && !getenv("GX_PROVIDER"))
     open_audio();
   int presents = 0;
   auto hook = Core::System::GetInstance()
@@ -190,6 +225,9 @@ int main(int argc, char **argv) {
           "END frames=%d presents=%d samples=%llu nonzero=%llu dry=%llu\n",
           displayed, presents, (unsigned long long)submitted,
           (unsigned long long)nonzero, (unsigned long long)underruns);
+  wire.close();
   producer.join();
+  reader.join();
+  provider_stop();
   return code;
 }
