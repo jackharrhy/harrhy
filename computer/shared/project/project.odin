@@ -188,11 +188,21 @@ expand :: proc(p: ^Plan, scene,defs: ^kv.Value, pos: [2]f32, scope:u32=0) -> (Gr
             src,dst := children[a].output,children[b].inputs[k]
             if src<0 || src==dst.node { return {},false }
             out:=kv.get(it.value,"output")
-            send:=kv.unsigned(out,0)
+            send:=u32(0)
             if label:=kv.text(out);label!="" {
                 index,ok:=pins.lookup(pins.outputs(p.nodes[src].layout),label)
                 if !ok {return {},false}
                 send=index
+            } else if out!=nil {
+                send=kv.unsigned(out,max(u32))
+                if send==max(u32) {return {},false}
+            }
+            // Visual outputs are negotiated separately by the presenter.
+            // Resolve audio, event and register cables before creating panes.
+            kind,_:=pins.port(p.nodes[dst.node].layout,u32(dst.socket))
+            if pins.signal_output(kind) {
+                from,_:=pins.port(pins.outputs(p.nodes[src].layout),send)
+                if from!=kind {return {},false}
             }
             for prior in p.edges[:p.e] {
                 if prior.to==dst.node && prior.socket==dst.socket {return {},false}

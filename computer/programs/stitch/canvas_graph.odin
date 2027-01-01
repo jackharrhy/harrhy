@@ -269,8 +269,15 @@ draw_graph :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
                        magnet.hit.kind==HIT_PIN_OUT && cap_target==target && wire_drag_pin==wire.to_pin {continue}
                 }
                 a:=&wins[wire.from_port]
+                ink:=SURFACE_COLOUR if wire.from_port==preview_port() else signal_colour(wire.from_pin,0)
+                weight:=f32(2)
+                switch signal_path(wire.from_port,wire.from_pin) {
+                case .Bypass: ink,weight=t.border_idle,1
+                case .Routed: ink,weight=t.wire_copper,3
+                case .Other:
+                }
                 draw_wire(b,t,disc,a.card_x+a.card_w,pin_y(a,wire.from_pin),
-                          z.card_x,pin_y(z,wire.to_pin),wire_label_str(wire),u32(index),wire.from_port==preview_port() ? SURFACE_COLOUR : signal_colour(wire.from_pin,0))
+                          z.card_x,pin_y(z,wire.to_pin),wire_label_str(wire),u32(index),ink,weight)
             } else if view==VIEW_CANVAS && e.source.kind==.Audio {
                 x,y:=music_pin(true,e.source.socket)
                 adapter:=port_app(target)==TRACKER_OUT

@@ -122,6 +122,12 @@ final class Workshop {
           if proof == nil { file.showWindows() }
           editor.layoutSubtreeIfNeeded()
           editor.title.stringValue = "Workshop"
+          editor.modes.setLabel("Local graph", forSegment: 2)
+          editor.modes.toolTip =
+            "This monitor uses the local patch. Rewire the room on the Workshop wall."
+          editor.play.toolTip =
+            "Play or pause this Mac’s preview. The room shares score edits and keeps playing independently."
+          editor.stop.toolTip = "Stop this Mac’s preview."
           if proof != nil {
             editor.grid.edit(-1, move: false)
             if file.project.sampled

@@ -11,6 +11,8 @@ flags=''
 if [ "$(uname)" = Darwin ]; then flags='-extra-linker-flags:-fuse-ld=/usr/bin/ld'; fi
 odin build core/media/probe -out:"$dir/probe" -o:speed $flags
 "$dir/probe" fixture "$dir/clock.xm"
+PATTERN_ROUTE_XM="$module" odin test libstitch/bridge -define:PATTERN_ROUTE_TEST=true \
+  "-extra-linker-flags:-L$out -lpocket ${flags#-extra-linker-flags:}"
 for source in "$dir/clock.xm" "$module"; do
   log="$dir/$(basename "$source").log"
   "$dir/probe" "$source" "$reference" >"$log" 2>&1
@@ -32,6 +34,7 @@ if [ "$#" -gt 2 ]; then
   "${CC:-cc}" -O2 libstitch/tests/pcm.c -L"$out" -lstitch -Wl,-rpath,"$out" -lm -o "$dir/pcm"
   "$dir/pcm" "$module" "$dir/reference.bin"
   COMPUTER_WORKSTATION_CAPTURE="$dir/web.png" node tools/verify/network/workstation.mjs "$3" --browser --ensemble "$module" --compare-pcm "$dir/reference.bin"
+  COMPUTER_WORKSTATION_CAPTURE="$dir/peer.png" node tools/verify/network/workstation.mjs "$3" --browser --ensemble "$module" --native-peer
   if [ "$(uname)" = Darwin ]; then
     COMPUTER_WORKSTATION_CAPTURE="$dir/wall.png" node tools/verify/network/workstation.mjs "$3" --browser --ensemble "$module" --native-pattern --undo
   fi

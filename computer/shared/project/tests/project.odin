@@ -1,9 +1,33 @@
 package tests
 
 import "core:testing"
+import "core:strings"
 import scene ".."
 
 scratch :: proc(n:int) -> []byte {return make([]byte,n,context.temp_allocator)}
+
+@(test)
+sample_route :: proc(t:^testing.T) {
+    catalog:=[?]scene.Schema{{"src","clock:sync;events:A,audio:Samples"},{"dst","audio:in"}}
+    for out,i in ([?]string{`"Samples"`,"1",`"A"`,"0","2","-1",`"Missing"`}) {
+        input:=strings.concatenate({
+            `{nodes=[{id=1 app="src" w=200 h=150}{id=2 app="dst" w=200 h=150}] links=[{from=0 to=1 input="in" output=`,
+            out,`}]}`},context.temp_allocator)
+        _,ok:=scene.compile(input,catalog[:],scratch)
+        testing.expect(t,ok==(i<2),out)
+    }
+    source:=scene.Route{selected=true,output=1,path=.Routed}
+    voice,mix,sink:=scene.Route{},scene.Route{},scene.Route{reaches_sink=true}
+    scene.trace_edge(&source,&voice,0)
+    scene.trace_edge(&voice,&mix,0)
+    scene.trace_edge(&mix,&sink,0)
+    scene.trace_edge(&voice,&mix,0)
+    scene.trace_edge(&source,&voice,0)
+    testing.expect(t,voice.path==.Bypass && mix.path==.Bypass && !source.reaches_sink)
+    scene.trace_edge(&source,&mix,1)
+    scene.trace_edge(&mix,&sink,0)
+    testing.expect(t,voice.path==.Bypass && sink.path==.Routed && source.reaches_sink)
+}
 
 @(test)
 workshop :: proc(t:^testing.T) {

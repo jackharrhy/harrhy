@@ -39,6 +39,18 @@ effect bytes and untouched instrument data stay in the document. Sample and
 envelope editing are outside this grid. The **Samples** pin plays a derived
 bank. The three chip event outputs stay idle during sample playback.
 
+The compact XM grid follows the wall's audio processor. The footer shows the
+module title and live order and row in hexadecimal. Select a cell to hold the
+grid for editing, then choose **Follow** to return to playback. The expanded
+grid starts in edit mode. Pattern.app shares the score and edits with the
+room. Its transport and audio output run locally.
+
+In Workshop, trace **Samples** to the mixer and monitor. Dim cables and
+**OFF PATH** identify chip branches outside that route. They remain wired for
+chip scores. The highlight shows connectivity, so it stays on through rests.
+Disconnecting the Samples cable silences the wall's XM output even while a
+separate Pattern.app window can still play its own monitor.
+
 [Compile an XRNS](../../shared/song/README.md#compile-a-tracker-song) to
 `.fsng` for playback. A bank dropped directly into Ensemble is read-only.
 The converter reads embedded FLAC and PCM or float WAV samples in XRNS.

@@ -723,8 +723,9 @@ async function verify() {
         "--quit-after",
         "360",
         ...use(25),
+        ...(xm ? ["--capture-at", "85=" + dir + "/before"] : []),
         "--capture-at",
-        "85=" + dir + "/watch",
+        (xm ? "200=" : "85=") + dir + "/watch",
         ...(capture ? ["--capture-bgra", capture + ".bgra"] : []),
       ]);
       let log = "";
@@ -738,6 +739,23 @@ async function verify() {
       }
       const bank = Buffer.from(await page.evaluate(readScore));
       if (xm) {
+        // The 1600×900 late joiner sees the compact Ensemble. Compare before
+        // editing so the incoming note or animated scope can't fake progress.
+        const before = readFileSync(dir + "/before");
+        const after = readFileSync(dir + "/watch");
+        const moved = (x, y, w, h) => {
+          for (let row = y; row < y + h; row++) {
+            const start = (row * 1600 + x) * 4;
+            const end = start + w * 4;
+            if (!before.subarray(start, end).equals(after.subarray(start, end)))
+              return true;
+          }
+          return false;
+        };
+        assert.equal(before.length, 1600 * 900 * 4);
+        assert.equal(after.length, before.length);
+        assert(moved(490, 559, 36, 13), "XM order/row stayed frozen");
+        assert(moved(378, 406, 206, 144), "XM grid failed to follow playback");
         await page.mouse.click(335, 259, { delay: 160 });
         await page.waitForFunction(
           (old) =>
@@ -817,6 +835,36 @@ async function verify() {
       if (capture) await page.screenshot({ path: capture + ".solo.png" });
     }
     if (xm && process.argv.includes("--edit-cells")) {
+      // Pull Samples on the late joiner's canvas, leaving the chip voices
+      // connected. Both clients must hear the route change, even in solo.
+      const clients = [peer, page];
+      const sounding = () =>
+        Promise.all(
+          clients.map((client) =>
+            client.waitForFunction(() => window.level?.() > 0.0001),
+          ),
+        );
+      await sounding();
+      await peer.mouse.move(1480, 1048);
+      await peer.waitForTimeout(250);
+      await peer.mouse.click(1480, 1048, { delay: 150 });
+      await peer.mouse.move(1390, 1140);
+      await peer.waitForTimeout(850);
+      for (let i = 0; i < 4; i++) {
+        for (const client of clients)
+          assert.equal(await client.evaluate(() => window.level()), 0);
+        await peer.waitForTimeout(100);
+      }
+      if (capture) await peer.screenshot({ path: capture + ".off.png" });
+      await peer.mouse.move(1075, 958);
+      await peer.mouse.down();
+      await peer.mouse.move(1878, 878, { steps: 18 });
+      await peer.waitForTimeout(170);
+      await peer.mouse.up();
+      await peer.mouse.move(1380, 1180);
+      await sounding();
+      if (capture) await peer.screenshot({ path: capture + ".on.png" });
+      console.log("Samples unplug and reconnect reached both browser outputs");
       await peer.mouse.click(1023, 69, { delay: 180 });
       await peer.waitForTimeout(900);
       const expected = Buffer.from(baseline);

@@ -104,10 +104,11 @@ sync_panels :: proc(h:fe.Host,r:draw.Ring) -> fe.Error {
                     } else if !publish_asset(pane.id,pane.app,asset) {return .Overflow}
                     panel.authoring,panel.restore=false,false
                 }
+                if panel.length!=size || panel.epoch!=epoch {dirty=true}
                 if size>0 {
                     if !extend(&panel.previous,size) {return .Overflow}
                     panel.length=copy(panel.previous,asset)
-                }
+                } else {panel.length=0}
                 panel.authored=serial
                 panel.last,panel.epoch=c,epoch
                 if panel.restore && size!=0 && wins[port].state==STITCH_PORT_LIVE {

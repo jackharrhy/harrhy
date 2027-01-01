@@ -22,6 +22,11 @@ The [C interface](../../libstitch/stitch.h) owns a project per document. Publish
 
 ### XM checks
 
+The route check in `check-xm.sh` opens the full Ensemble, pulls audio, removes
+the Samples cable and reconnects it. With a test module audible in both outer
+windows, the middle window must be silent after the transition fade. Use a
+module with sound in the first and sixth seconds for this regression check.
+
 Use your own module and a local libopenmpt shared library. The long regression test expects E1M777's sequence and restart. The small reference fixture runs alongside it.
 
 ```sh
@@ -102,7 +107,10 @@ node tools/verify/network/workstation.mjs "$player" --browser --ensemble /path/t
 The browser comparison replays the 12-node, 14-link Workshop patch at a common
 clock origin before listener attenuation. The XM run agreed for all 131,072
 stereo frames. The mixed test checks AppKit and Chrome edits, undo and redo
-during muted playback. The two-browser check deliberately overlaps two edits.
+during muted playback. A native late joiner checks for movement in both the
+XM counter and grid before any edit. The two-browser check disconnects and
+reconnects Samples through the canvas, measures both clients' outputs, then
+deliberately overlaps two edits.
 
 In one private three-machine run, Mac Pattern changed the first channel,
 Newport Chrome changed the second and Windows Chrome changed the third.

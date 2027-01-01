@@ -87,6 +87,9 @@ draw_title :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32, height: f32, bg: u32) 
     }
 
     title := window_title(w)
+    if audio_routes[p].selected {
+        title="Pattern   /   Samples" if audio_routes[p].reaches_sink else "Pattern   /   Samples disconnected"
+    }
     group := bundle(p)
     if group!=nil && view==VIEW_CANVAS && !solo && w.state==STITCH_PORT_LIVE {
         tab:=min(w.card_w,v.measure(&fonts,.Mono,11*z,group.name)+18*z)
@@ -141,10 +144,13 @@ draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
             source,label:=pins.port(sends,i)
             pin:=pins.send(i,source)
             ink:=signal_colour(pin,t.wire_copper)
+            if signal_path(p,pin)==.Bypass {ink=t.ink_muted}
+            selected:=audio_routes[p].selected && i==audio_routes[p].output
+            if selected && !audio_routes[p].reaches_sink {ink=t.signal_warn}
             yy:=pin_y(w,pin)
             socket(b,disc,right,yy,is_hov(HIT_PIN_OUT,p,pin) ? 7 : 5,1.8,ink,t.bg_desk)
             width:=f32(8)
-            if (pins.count(sends)>1 || pin_flags(p)&pins.IMAGE_OUT!=0) && (z>=0.8 || is_hov(HIT_PIN_OUT,p,pin) || cap_kind==CAP_WIRE_DRAG && cap_target==p && wire_drag_pin==pin) {
+            if (pins.count(sends)>1 || pin_flags(p)&pins.IMAGE_OUT!=0) && (selected || z>=0.8 || is_hov(HIT_PIN_OUT,p,pin) || cap_kind==CAP_WIRE_DRAG && cap_target==p && wire_drag_pin==pin) {
                 width=v.measure(&fonts,.Bold,11*z,label)+12*z
                 v.rect(b,right+7*z,yy-10*z,width,20*z,t.bg_surface)
                 text_run(b,.Bold,11*z,right+13*z,yy+4*z,label,ink)
@@ -250,6 +256,9 @@ draw_window_chrome :: proc(b: v.Canvas, t: ^v.Theme, p: u32) {
     }
     v.border(b,x,y,width,height,stroke,edge)
     if !hidden { draw_title(b,t,disc,p,title_h,title_bg) }
+    if floating && view==VIEW_CANVAS && audio_routes[p].path==.Bypass && width>=58 {
+        text_run(b,.Mono_Bold,9,x,y-4,"OFF PATH",t.ink_muted)
+    }
     if floating {
         push_hit(HIT_WIN_RESIZE,x+width-18,y+height-18,x+width+2,y+height+2,p)
         if view == VIEW_CANVAS && routing() { draw_pins(b,t,disc,p) }

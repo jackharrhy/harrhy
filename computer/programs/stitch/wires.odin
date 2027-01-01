@@ -2,9 +2,46 @@ package stitch
 
 import "computer:pins"
 import scene "shared:project"
+import comp "shared:composition"
 import fe "computer:posix"
 
 schemas: []scene.Schema
+
+// Read the reported checkpoint, including on late join. The room retains
+// its other instruments so replacing an XM with a chip score is safe.
+audio_routes:[]scene.Route
+trace_routes :: proc()->bool {
+    if !extend(&audio_routes,len(wins)) {return false}
+    active:=false
+    for &w,i in wins {
+        audio_routes[i]={}
+        if !w.used {continue}
+        audio_routes[i].reaches_sink=pin_flags(u32(i))&pins.AUDIO_SINK!=0
+        if shared.board==0 || i>=len(shared.panels) {continue}
+        report:=&shared.panels[i]
+        if report.epoch!=w.epoch || report.length<76 {continue}
+        payload:=report.previous[72:report.length]
+        if !comp.is_xm(payload) && string(payload[:4])!="FBS1" {continue}
+        outputs:=pins.outputs(pin_layout(u32(i)))
+        index,ok:=pins.lookup(outputs,"Samples")
+        if !ok {continue}
+        audio_routes[i]={selected=true,output=index,path=.Routed}
+        active=true
+    }
+    for changed:=active; changed; {
+        changed=false
+        for wire in wires[:wire_count] {
+            if !pins.signal_output(wire.from_pin) {continue}
+            if scene.trace_edge(&audio_routes[wire.from_port],&audio_routes[wire.to_port],wire.from_pin/16) {changed=true}
+        }
+    }
+    return true
+}
+
+signal_path :: proc(port,pin:u32)->scene.Path {
+    if !pins.signal_output(pin) {return .Other}
+    return scene.path(audio_routes[port],pin/16)
+}
 
 // Read once before loading projects. A name is scoped to its declaring cart.
 read_inputs :: proc(h:fe.Host) -> bool {
@@ -126,6 +163,13 @@ wire_label_str :: proc(w: ^Wire) -> string {
         return "PROBE"
     }
     if w.from_port==preview_port() { return "Live" }
+    if pins.signal_output(w.from_pin) {
+        outputs:=pins.outputs(pin_layout(w.from_port))
+        if pins.count(outputs)>1 {
+            _,name:=pins.port(outputs,w.from_pin/16)
+            return name
+        }
+    }
     if world_socket(w.to_port)!=nil && pins.count(pin_layout(w.to_port))>1 {
         return input_label(w.to_port,w.dst_socket,w.to_pin)
     }

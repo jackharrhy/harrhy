@@ -18,6 +18,7 @@ foreign rt {
 }
 
 xm:comp.Document
+xm_follow:enum {Auto,Follow,Hold}
 module:samples.Document
 scratch:[samples.SCRATCH_BYTES]byte
 p:panel.Panel
@@ -83,6 +84,7 @@ restore :: proc(h:fe.Host) {
         if n==0 || string(payload)==string(xm.data) {return}
         if xm.orders!=doc.orders || xm.tracks!=doc.tracks || string(xm.data[:min(37,len(xm.data))])!=string(payload[:37]) {
             order,page,bank,cursor,inst=0,0,0,{row=0},0
+            xm_follow=.Auto
         }
         xm,buffer,module=doc,next,{}
         song={orders=doc.orders,lanes=doc.tracks,instruments=doc.instruments}
@@ -359,6 +361,31 @@ xm_window :: proc()->score.Window {
             order=order,selected=cursor,playing=(int(p.phase)>>16)*song.rows+(int(p.phase)&65535)-1,compact=true}
 }
 
+// Compact panes monitor the room. A wider editor keeps its own selection.
+// Never chase playback by moving the cell that a keyboard edit will write.
+xm_follows :: proc()->bool {
+    return xm_follow==.Follow || xm_follow==.Auto && p.size.x<=666
+}
+
+xm_playhead :: proc()->(int,int,bool) {
+    at,row:=int(p.phase>>16),int(p.phase&65535)-1
+    if at>=xm.orders || row<0 || row>=xm.height[comp.pattern(&xm,at)] {return 0,0,false}
+    return at,row,true
+}
+
+xm_view :: proc()->score.Window {
+    w:=xm_window()
+    at,row,ok:=xm_playhead()
+    if ok && xm_follows() {
+        rows:=xm.height[comp.pattern(&xm,at)]
+        lines:=max(1,(w.height-w.top)/w.step)
+        w.order,w.playing=at,at*rows+row
+        w.first=clamp(row-lines/3,0,max(0,rows-lines))
+        w.selected.row= -1
+    } else if !ok || at!=w.order {w.playing= -1}
+    return w
+}
+
 xm_bounds :: proc() {
     order=clamp(order,0,xm.orders-1)
     song.rows=xm.height[comp.pattern(&xm,order)]
@@ -384,6 +411,18 @@ xm_stamp :: proc(key:int) {
 
 xm_press :: proc(pt:panel.Point) {
     entry={}
+    if pt.y>=p.size.y-36 && pt.x>=p.size.x-185 && pt.x<p.size.x-94 {
+        xm_follow=.Hold if xm_follows() else .Follow
+        return
+    }
+    following:=xm_follows()
+    if following {
+        w:=xm_view()
+        order,page=w.order,w.first
+        song.rows=xm.height[comp.pattern(&xm,order)]
+        cursor.row=page
+        xm_follow=.Hold
+    }
     if pt.y<36 {
         i:=int(pt.x)/142
         step:=1 if int(pt.x)%142>=71 else -1
@@ -396,7 +435,7 @@ xm_press :: proc(pt:panel.Point) {
     } else if pt.y>=p.size.y-36 {
         cursor.row+=(1 if pt.x>p.size.x/2 else -1)*max(1,(int(p.size.y)-108)/24)
     } else if c,ok:=score.hit(xm_window(),&song,int(pt.x),int(pt.y)-36);ok {
-        again:=c==cursor
+        again:=!following && c==cursor
         cursor=c
         if again {xm_stamp(-1)}
     }
@@ -404,6 +443,11 @@ xm_press :: proc(pt:panel.Point) {
 }
 
 xm_key :: proc(code:u32) {
+    if xm_follows() {
+        if at,row,ok:=xm_playhead();ok {order,cursor.row=at,row}
+        xm_follow=.Hold
+        xm_bounds()
+    }
     switch code {
     case 79:cursor.lane+=1
     case 80:cursor.lane-=1
@@ -442,11 +486,14 @@ xm_draw :: proc(ctx:rawptr,x,y,w,h:int,color:u32,label:string) {
 xm_paint :: proc(b:v.Canvas) {
     target:=b
     xm_bounds()
-    cells:=comp.cells(&xm,comp.pattern(&xm,order))
-    score.draw_tracker({&target,xm_draw},xm_window(),&song,cells[page*song.lanes:])
+    w:=xm_view()
+    pattern:=comp.pattern(&xm,w.order)
+    cells:=comp.cells(&xm,pattern)
+    visible:=score.Score{orders=xm.orders,lanes=xm.tracks,rows=xm.height[pattern]}
+    score.draw_tracker({&target,xm_draw},w,&visible,cells[w.first*xm.tracks:])
     for label,i in ([4]string{"ORD","CH","OCT","INS"}) {
         x:=f32(71+142*i)
-        value:=([4]int{order,bank+1,octave,inst+1})[i]
+        value:=([4]int{w.order,bank+1,octave,inst+1})[i]
         buf:=[2]byte{hex[value>>4&15],hex[value&15]}
         panel.label(&p,b,{x-54,18},"<",green)
         panel.label(&p,b,{x-17,18},label,muted)
@@ -454,6 +501,22 @@ xm_paint :: proc(b:v.Canvas) {
         panel.label(&p,b,{x+54,18},">",green)
     }
     panel.label(&p,b,{56,p.size.y-18},"< Rows",green)
-    panel.label(&p,b,{p.size.x/2,p.size.y-18},"Tab   Field     Z-M   Note     Del   Clear",muted)
+    y:=p.size.y-18
+    name:[20]byte
+    count:=0
+    for c in xm.data[17:37] {
+        if c==0 {break}
+        name[count]=c if c>=32 && c<127 else '?'
+        count+=1
+    }
+    for count>0 && name[count-1]==' ' {count-=1}
+    if p.size.x>=600 {panel.label(&p,b,{207,y},string(name[:count]),p.style.text)}
+    if at,row,ok:=xm_playhead();ok {
+        pos:=[8]byte{'X','M',' ',hex[at>>4],hex[at&15],':',hex[row>>4],hex[row&15]}
+        panel.label(&p,b,{p.size.x-246,y},string(pos[:]),green)
+    }
+    v.rect(b,p.size.x-185,y-13,91,26,p.style.track)
+    panel.label(&p,b,{p.size.x-140,y},"Following" if xm_follows() else "Follow",green if xm_follows() else muted)
+    if p.size.x>=960 {panel.label(&p,b,{p.size.x/2,y},"Tab   Field     Z-M   Note     Del   Clear",muted)}
     panel.label(&p,b,{p.size.x-56,p.size.y-18},"Rows >",green)
 }

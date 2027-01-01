@@ -108,6 +108,7 @@ composite_window :: proc(dst: Display, w: ^Window) -> fe.Error {
 }
 
 draw_desktop :: proc(r: draw.Ring) -> fe.Error {
+    if !trace_routes() {return .Overflow}
     hit_count = 0
     t := active_theme()
     paper := v.paper(t)

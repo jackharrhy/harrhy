@@ -141,8 +141,9 @@ final class Editor: NSView {
     put(self, output, extra, h - 152, w - extra, 120)
     if !model.sampled { put(self, env, 12, h - 140, 196, 96) }
     grid.clampBank()
-    put(self, foot, 14, h - 24, w - 260, 18)
-    put(self, modes, w - 241, h - 30, 230, 28)
+    let controls = max(230, modes.intrinsicContentSize.width)
+    put(self, foot, 14, h - 24, w - controls - 30, 18)
+    put(self, modes, w - controls - 11, h - 30, controls, 28)
   }
   @objc func changeBpm() {
     let before = model.bytes
