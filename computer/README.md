@@ -51,6 +51,13 @@ registry for that platform from the same source revision. Keep receipt checks
 enabled. The normal `build.ts native` command also rebakes its own portable
 files using local tools, so its release identity can differ.
 
+When linking a native player against the verified bundle, run
+`node tools/verify/release.ts target/verified/play SHA256 --align-profile target/stage/cart`
+after staging the cart with the baker and before linking. This synchronizes
+only the generated `ROOM_BYTES` and `ROOM_FACES` capacities in the temporary
+cart. A mismatch elsewhere in the profile stops the build. Use the same
+verified `play/` for AOT compilation, native receipts and runtime.
+
 ## World map data
 
 Edit [fmap.fschema](schemas/fmap.fschema) for light and patch cable fields.

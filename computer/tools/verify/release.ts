@@ -2,9 +2,10 @@
 // boot.json identifies the game cartridge, not all the files that deliver it.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { openMedia } from "../../hosts/web/src/machine.ts";
+import type { ValidatorExports } from "../../hosts/web/src/abi.ts";
+import { openMedia, parseFgs1Mount } from "../../hosts/web/src/machine.ts";
 
 const sha = (data: Uint8Array | string) =>
   createHash("sha256").update(data).digest("hex");
@@ -81,9 +82,54 @@ function inventory(dir: string) {
   return files;
 }
 
-const [first, second] = process.argv.slice(2);
-if (!first)
-  throw Error("Usage: node tools/verify/release.ts PLAY [OTHER_PLAY | SHA256]");
+// Native staging also runs the geometry compiler. A different host can count
+// different faces. Only the capacities of the shipped maps may come from it.
+async function alignProfile(dir: string, stage: string) {
+  const packed = readFileSync(join(dir, "game.pack"));
+  const index = readFileSync(join(dir, "game.index"));
+  const validator = await WebAssembly.instantiate(
+    readFileSync(join(dir, "host_validator.wasm")),
+    {},
+  );
+  const mount = parseFgs1Mount(
+    index.subarray(112),
+    validator.instance.exports as unknown as ValidatorExports,
+  );
+  const span = mount.get("src/config/profile.odin");
+  assert(span && span.length === 8, "Missing World profile");
+  const entry = Buffer.from(span);
+  const start = entry.readUInt32LE(0);
+  const end = start + entry.readUInt32LE(4);
+  assert(
+    BigInt(end) <= index.readBigUInt64LE(72),
+    "Invalid World profile span",
+  );
+  const profile = packed.toString("utf8", start, end);
+  const path = join(stage, "config/profile.odin");
+  const local = readFileSync(path, "utf8");
+  if (local === profile) return;
+  const capacities = /^ROOM_(FACES|BYTES) :: [0-9]+$/gm;
+  assert(
+    local.replace(capacities, "ROOM_$1") ===
+      profile.replace(capacities, "ROOM_$1"),
+    "Native profile differs beyond map capacities",
+  );
+  writeFileSync(path, profile);
+}
+
+const [first, second, flag, stage, ...extra] = process.argv.slice(2);
+if (
+  !first ||
+  (flag !== undefined &&
+    (flag !== "--align-profile" ||
+      !stage ||
+      !second ||
+      !/^[0-9a-f]{64}$/.test(second) ||
+      extra.length))
+)
+  throw Error(
+    "Usage: node tools/verify/release.ts PLAY [OTHER_PLAY | SHA256 [--align-profile STAGED_CART]]",
+  );
 const a = inventory(first);
 const list = Array.from(a.keys())
   .toSorted()
@@ -104,4 +150,5 @@ if (second) {
     );
   }
 }
+if (stage) await alignProfile(first, stage);
 console.log(`${digest}  ${a.size} files`);
