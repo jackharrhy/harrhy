@@ -112,6 +112,10 @@ pkgs.stdenv.mkDerivation (common // {
     cp ${dawn} target/migration/dawn/dawn.tar.gz
     cp ${networkArchives}/civetweb.tar.gz target/migration/network/
   '' + lib.optionalString win ''
+    # clang-cl records these exact /DEFAULTLIB spellings in COFF objects.
+    # LLD searches the filesystem directly, outside Clang's header overlay.
+    ln -s msvcrt.lib "$SDK/lib/x64/MSVCRT.lib"
+    ln -s oldnames.lib "$SDK/lib/x64/OLDNAMES.lib"
     # Odin checks the whole stb image package, including its unused writers.
     # The Linux distribution only ships the C sources for those MSVC archives.
     stb=target/migration/dawn/vendor/stb
