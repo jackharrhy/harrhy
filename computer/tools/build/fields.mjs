@@ -18,6 +18,7 @@ try {
   run(process.env.COMPUTER_ODIN || "odin", [
     "build",
     "hosts/web/fields",
+    "-source-code-locations:filename",
     "-target:wasi_wasm32",
     "-build-mode:obj",
     "-no-entry-point",
