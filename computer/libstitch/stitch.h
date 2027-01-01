@@ -31,6 +31,8 @@ void st_planar(st_project *,float *,float *,uint32_t);
 void st_lane(st_project *,int32_t lane,int32_t *bus,int32_t *voice);
 // Main-thread monitors. st_scope writes 2*width values, st_monitor writes
 // 64 FFT bins followed by 4*width stereo extrema. st_name takes 12 bytes.
+// Latch the latest completed block once before reading any visible lanes.
+void st_scope_begin(st_project *);
 int32_t st_scope(st_project *,int32_t lane,float *,int32_t width);
 int32_t st_monitor(st_project *,float *,int32_t width);
 int32_t st_name(st_project *,int32_t instrument,uint8_t *);

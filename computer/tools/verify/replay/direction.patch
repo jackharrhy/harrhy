@@ -1,0 +1,35 @@
+--- a/shared/song/sampler.odin
++++ b/shared/song/sampler.odin
+@@ -152,7 +152,7 @@
+ // Four audible frames with unity track gain. Add step in scalar order so the
+ // fractional phase at a loop edge is identical across blocks and targets.
+ @(private)
+-mix_quads :: #force_inline proc(pcm: []i16, dst: []Stereo, amplitude: Stereo, pos, step, limit: f64, end: int, reverse: bool, trace: ^[SCOPE_FRAMES]f32, first: int, $capture: bool) -> (int, f64) {
++mix_quads :: #force_inline proc(pcm: []i16, dst: []Stereo, amplitude: Stereo, pos, step, limit: f64, end: int, $reverse: bool, trace: ^[SCOPE_FRAMES]f32, first: int, $capture: bool) -> (int, f64) {
+ 	i, cursor := 0, pos
+ 	for i+4 <= len(dst) {
+ 		p1 := cursor+step
+@@ -160,7 +160,7 @@
+ 		p3 := p2+step
+ 		if p3 >= limit { break }
+ 		loc := simd.f64x4{cursor, p1, p2, p3}
+-		if reverse { loc = f64(end*2-1)-loc }
++		when reverse { loc = f64(end*2-1)-loc }
+ 		idx := simd.u32x4(simd.i32x4(loc))
+ 		frac := simd.f32x4(loc-simd.floor(loc))
+ 
+@@ -222,7 +222,13 @@
+ 		} else {
+ 			when ODIN_ARCH == .amd64 || ODIN_ARCH == .arm64 {
+ 				if !muted && gain == 1 && end <= int(max(i32)) {
+-					n, next := mix_quads(pcm, dst[i:], amplitude, pos, step, limit, end, reverse, trace, first+i, capture)
++					n: int
++					next: f64
++					if reverse {
++						n, next = mix_quads(pcm, dst[i:], amplitude, pos, step, limit, end, true, trace, first+i, capture)
++					} else {
++						n, next = mix_quads(pcm, dst[i:], amplitude, pos, step, limit, end, false, trace, first+i, capture)
++					}
+ 					i += n
+ 					pos = next
+ 				}

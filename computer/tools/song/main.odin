@@ -8,7 +8,12 @@ import "../../core/media"
 import pattern "../../sdk/odin/pattern"
 import playback "../../shared/song"
 import "../../core/media/song"
+import "../../core/media/tracker"
 import "../../core/media/wave"
+
+// Opt in on native asset builders with a pinned libxmp archive. The default
+// portable build has no C tracker dependency.
+USE_XMP :: tracker.ENABLED
 
 main :: proc() {
 	args := os.args
@@ -20,6 +25,7 @@ main :: proc() {
 		return
 	}
 	if len(args) < 3 || len(args) > 4 || len(args) == 4 && args[3] != "--compact" {
+		when USE_XMP { fmt.eprintln("Native module import enabled. Use song INPUT.mod OUTPUT.fsng for a sample-based module.") }
 		fmt.eprintln("usage: song INPUT.xrns|INPUT.xm OUTPUT.fsng [--compact] or song INPUT.xrns|INPUT.xm OUTPUT.pat1 or song --check INPUT.fsng")
 		os.exit(2)
 	}
@@ -31,7 +37,8 @@ main :: proc() {
 	src, dst := args[1], args[2]
 	ext := strings.to_lower(os.ext(src))
 	out_ext:=strings.to_lower(os.ext(dst))
-	if (ext != ".xrns" && ext != ".xm") || (out_ext != ".fsng" && out_ext != ".pat1") {
+	use_module := USE_XMP && out_ext == ".fsng" && ext != ".xrns" && ext != ".wav"
+	if (!use_module && ext != ".xrns" && ext != ".xm") || (out_ext != ".fsng" && out_ext != ".pat1") {
 		fmt.eprintln("expected .xrns or .xm input and .fsng or .pat1 output")
 		os.exit(2)
 	}
@@ -51,7 +58,13 @@ main :: proc() {
 		return
 	}
 	mode: wave.Mode = .Auto if len(args) == 4 else .Pcm16
-	p := media.pack(data, ext[1:], os.stem(src), mode)
+	p: song.Packed
+	when USE_XMP {
+		if use_module { p = tracker.pack(data, mode) }
+	}
+	if !use_module {
+		p = media.pack(data, ext[1:], os.stem(src), mode)
+	}
 	if p.err != "" { fmt.eprintln(src, p.err); os.exit(1) }
 	for warning in p.stats.warnings { fmt.eprintln("warning", warning) }
 	h, issue := song.inspect(p.data)

@@ -44,15 +44,21 @@ st_name :: proc "c"(d:^Project,i:i32,dst:[^]u8)->i32 {
 }
 
 @(export)
+st_scope_begin :: proc "c"(d:^Project) {
+    context=runtime.default_context()
+    song.acquire_scopes(&d.lanes)
+}
+
+@(export)
 st_scope :: proc "c"(d:^Project,lane:i32,dst:[^]f32,columns:i32)->i32 {
     context=runtime.default_context()
     n:=int(columns)
     if dst==nil || n<1 || n>512 || lane>=i32(d.score.lanes) || lane<0 || len(d.xm.data)==0 {return 0}
-    wave:[512][2]f32
-    cursor:=int(intrinsics.atomic_load(&d.live.cursor))
+    wave:[song.SCOPE_FRAMES][2]f32
+    page:=&d.lanes.pages[d.lanes.reader]
     peak:=f32(0.04)
     for &x,i in wave {
-        x.x=intrinsics.atomic_load(&d.live.traces[lane][(cursor+i)&511])
+        x.x=page[lane][i]
         peak=max(peak,abs(x.x))
     }
     last:f32

@@ -22,7 +22,5 @@ pack :: proc(data: []byte, ext, stem: string, mode: wave.Mode) -> song.Packed {
 	case: return {err=fmt.aprintf("unsupported song extension '%s' (expected xm or xrns)",ext)}
 	}
 	if err != "" { return {err=err} }
-	packed := song.pack(&s,mode)
-	if packed.err == "" { _,packed.err = song.inspect(packed.data) }
-	return packed
+	return song.pack_checked(&s, mode)
 }

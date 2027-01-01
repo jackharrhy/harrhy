@@ -15,8 +15,7 @@ xm_volume :: proc(v: u8) -> (Volume,u8) {
 	return .None,0
 }
 
-@(private)
-xm_effect :: proc(op,v: u8) -> (Effect,u8,u8) {
+tracker_effect :: proc(op,v: u8) -> (Effect,u8,u8) {
 	set := u8(v != 0)
 	switch op {
 	case 0: if v != 0 { return .Arpeggio,v,1 }
@@ -90,7 +89,7 @@ xm_pattern :: proc(data: []byte, tracks: int, p: ^Pattern, s: ^Song) -> (int,str
 		if raw[0] <= 96 { c.note = raw[0] }
 		else if raw[0] == 97 { c.note = NOTE_OFF }
 		c.volume, c.level = xm_volume(raw[2])
-		c.effect, c.param, c.present = xm_effect(raw[3],raw[4])
+		c.effect, c.param, c.present = tracker_effect(raw[3],raw[4])
 		if raw[0] > 97 { warn(s,"XM invalid note skipped") }
 		if raw[2] != 0 && c.volume == .None { warn(s,fmt.aprintf("XM volume column %Xx skipped",raw[2]>>4)) }
 		if raw[3] != 0 && c.effect == .None { warn(s,fmt.aprintf("XM effect %X skipped",raw[3])) }

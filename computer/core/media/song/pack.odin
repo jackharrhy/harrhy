@@ -168,3 +168,10 @@ pack :: proc(song: ^Song, mode: wave.Mode) -> Packed {
 	for _,b in blobs { copy(data[b.offset:],b.encoded.data) }
 	return {data, stats, ""}
 }
+
+// Never publish a converted bank until the runtime reader accepts it.
+pack_checked :: proc(s: ^Song, mode: wave.Mode) -> Packed {
+	image := pack(s, mode)
+	if image.err == "" { _, image.err = inspect(image.data) }
+	return image
+}

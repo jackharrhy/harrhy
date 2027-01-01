@@ -10,8 +10,41 @@ Tables :: struct {patterns,cells:Table}
 Live :: struct {
     pending,current,retired:^Tables,
     muted,tempo:u32,
-    cursor:u32,
-    traces:[MAX_TRACKS][512]f32,
+    scopes:^Scopes,
+}
+
+// Audio and UI each own one page. Only the mailbox page changes hands.
+// A slow display skips stale pages without ever blocking the renderer.
+SCOPE_FRAMES :: 512
+Scopes :: struct {
+    pages:[3][MAX_TRACKS][SCOPE_FRAMES]f32,
+    writer,reader,mailbox:u32,
+    filled:int,
+}
+
+@(private)
+FRESH :: u32(4)
+
+// Attach or reset only while stopped.
+attach_scopes :: proc(l:^Live,s:^Scopes) {
+    s^={reader=1,writer=2}
+    l.scopes=s
+}
+
+@(private)
+advance_scopes :: proc(s:^Scopes,n:int) {
+    s.filled+=n
+    if s.filled==SCOPE_FRAMES {
+        s.writer=intrinsics.atomic_exchange(&s.mailbox,s.writer|FRESH)&~FRESH
+        s.filled=0
+    }
+}
+
+// Called by the single UI reader once before drawing all visible lanes.
+acquire_scopes :: proc(s:^Scopes) {
+    if intrinsics.atomic_load(&s.mailbox)&FRESH!=0 {
+        s.reader=intrinsics.atomic_exchange(&s.mailbox,s.reader)&~FRESH
+    }
 }
 
 free_tables :: proc(t:^Tables) {

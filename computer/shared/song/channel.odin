@@ -16,6 +16,8 @@ Voice :: struct {
 	ins, zone: []byte,
 	pcm: []i16,
 	position, step: f64,
+	start, stop: int,
+	loop: Loop,
 	age, release, env_tick, point, segment: int,
 	released, dead: bool,
 	pan, base, velocity, pitch, level, envelope, fade: f32,
@@ -88,6 +90,7 @@ trigger :: proc(p: ^Graph, index, key, offset: int, reset: bool) {
         base := f32(int(s[28])-int(i8(ins[20]))-int(i8(s[29])))-f32(fine)/128
 		p.voices[p.used] = {
 			channel=index,generation=c.generation,track=index/p.im.columns,bus=bus,
+			start=int(read32(s,12)),stop=int(read32(s,16)),loop=Loop(s[25]),
 			ins=ins,zone=s,pcm=pcm,position=f64(offset),base=base,velocity=g/32768,
 			pan=pan+f32(i16(read16(s,34)))/32767,fade=1,
 		}

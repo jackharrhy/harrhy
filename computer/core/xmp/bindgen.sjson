@@ -1,0 +1,19 @@
+inputs = ["xmp.h"]
+output_folder = "."
+package_name = "xmp"
+remove_type_prefix = "xmp_"
+remove_macro_prefix = "XMP_"
+remove_function_prefix = "xmp_"
+force_ada_case_types = true
+import_lib = "system:xmp"
+struct_field_overrides = {
+    "xmp_module.xxp" = "[^]"
+    "xmp_module.xxt" = "[^]"
+    "xmp_module.xxi" = "[^]"
+    "xmp_module.xxs" = "[^]"
+    "xmp_instrument.sub" = "[^]"
+    "xmp_sample.data" = "[^]"
+}
+type_overrides = {
+    "xmp_context" = "distinct rawptr"
+}

@@ -47,7 +47,8 @@ int main(int argc,char **argv) {
     st_play(p[0],1);st_play(p[1],1);
     float buf[2][256],scope[64+4*256];
     float peak=0;
-    double taps[2048];
+    double taps[N * 128 / 1600 + 1];
+    float lane_peak=0;
     int displays=0;
     for(int i=0;i<N;i++){
         for(int j=0;j<2;j++){
@@ -61,14 +62,19 @@ int main(int argc,char **argv) {
             assert(isfinite(buf[1][j]));
             peak=fmaxf(peak,fabsf(buf[1][j]));
         }
-        if(i%64==0) {
+        // Emulate the 30 Hz host clock independently of 128-frame pulls.
+        if((i+1)*128 >= (displays+1)*1600) {
             double start=now();
             assert(st_monitor(p[1],scope,256)==256);
-            for(int lane=0;lane<10;lane++) assert(st_scope(p[1],lane,scope,100)==100);
+            st_scope_begin(p[1]);
+            for(int lane=0;lane<10;lane++) {
+                assert(st_scope(p[1],lane,scope,100)==100);
+                if(lane_peak==0) for(int x=0;x<200;x++) lane_peak=fmaxf(lane_peak,fabsf(scope[x]));
+            }
             taps[displays++]=now()-start;
         }
     }
-    assert(peak>0);
+    assert(peak>0 && lane_peak>0);
     printf("exact %d frames peak %.6f\n",128*N,peak);
     report("full",times_us[0]+WARM,N-WARM);
     report("live",times_us[1]+WARM,N-WARM);

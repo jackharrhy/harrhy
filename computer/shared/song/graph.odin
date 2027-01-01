@@ -241,6 +241,9 @@ render :: proc(p: ^Graph, dst: []Stereo) {
 	for i < len(dst) && p.playing {
 		if p.remaining == 0 { begin_tick(p) }
 		n := min(len(dst)-i,p.remaining)
+		if p.live != nil && p.live.scopes != nil {
+			n = min(n,SCOPE_FRAMES-p.live.scopes.filled)
+		}
 		mix(p,dst[i:i+n])
 		i += n
 		p.frame += u64(n)

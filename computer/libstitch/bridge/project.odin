@@ -21,6 +21,7 @@ Project :: struct {
     xm:comp.Document,
     unpacked:[]comp.Cell,
     live:song.Live,
+    lanes:song.Scopes,
     scope:int,
     reference:bool,
     origin:int,
@@ -39,7 +40,8 @@ publish :: proc(d:^Project,reset:=false)->bool {
         if len(d.xm.data)>0 {
             song.clear_edits(&d.live)
             if d.tables!=nil {song.queue(&d.live,&d.module)}
-            d.live.tempo,d.live.cursor,d.live.traces=0,0,{}
+            d.live.tempo=0
+            song.attach_scopes(&d.live,&d.lanes)
         }
         intrinsics.atomic_store(&d.frames,0)
         for &n in d.graph.nodes {n.epoch+=1}
@@ -74,6 +76,7 @@ open_score :: proc(src:[^]u8,count:u32,full:bool)->^Project {
         if !p.init(&d.score,d.buffer[:],"Untitled",120,32,11,8,orders[:],16) {return nil}
     } else if count>=17 && string(src[:17])=="Extended Module: " {
         if !load_xm(d,src[:count]) {return nil}
+        song.attach_scopes(&d.live,&d.lanes)
     } else {
         data:=src[:count]
         if len(data)>=16 && string(data[:16])=="-Furnace module-" {

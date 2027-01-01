@@ -101,6 +101,7 @@ final class Channels: NSView {
     bounds.fill()
     let p = editor.model
     var data = [Float](repeating: 0, count: 1024)
+    st_scope_begin(p.raw)
     caption("CH", 15, 17, .secondaryLabelColor)
     for i in 0..<count {
       let lane = p.view.bank + Int32(i)
