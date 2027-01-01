@@ -11,6 +11,7 @@ import {
   existsSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { openSSLDlls } from "./windows.mjs";
 
 const platform = {
   darwin: ["dylib"],
@@ -38,7 +39,7 @@ const copy = (path, from = join(src, path)) =>
 try {
   for (const dir of ["programs", "native", "play/apps"])
     mkdirSync(join(out, dir), { recursive: true });
-  for (const path of runtime) copy(path);
+  for (const path of [...runtime, ...openSSLDlls(src)]) copy(path);
   copy("boot.kv3", "hosts/native/boot.kv3");
   copy("Inter-OFL.txt", "../packages/ui/src/fonts/Inter-OFL.txt");
   copy(

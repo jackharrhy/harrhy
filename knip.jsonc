@@ -37,6 +37,8 @@
         "clang++",
         "iconutil",
         "ldd",
+        "dumpbin",
+        "where.exe",
         "otool",
         "install_name_tool",
         "pkg-config",

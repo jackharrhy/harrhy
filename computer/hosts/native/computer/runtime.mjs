@@ -2,6 +2,7 @@
 import { copyFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { resolve, join } from "node:path";
+import { openSSLDlls } from "./windows.mjs";
 
 const out = resolve("target/desktop");
 if (process.platform === "linux") {
@@ -33,6 +34,15 @@ if (process.platform === "win32") {
     );
   for (const name of ["dxcompiler.dll", "dxil.dll"])
     copyFileSync(join(sdk, "x64", name), join(out, name));
+  for (const name of openSSLDlls(out)) {
+    const source = process.env.OPENSSL_ROOT
+      ? join(process.env.OPENSSL_ROOT, "bin", name)
+      : execFileSync("where.exe", [name], { encoding: "utf8" }).split(
+          /\r?\n/,
+        )[0];
+    if (resolve(source) !== join(out, name))
+      copyFileSync(source, join(out, name));
+  }
   const odin = execFileSync(process.env.COMPUTER_ODIN || "odin", ["root"], {
     encoding: "utf8",
   }).trim();
