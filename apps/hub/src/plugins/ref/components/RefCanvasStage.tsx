@@ -52,6 +52,7 @@ export function RefCanvasStage(
       canvas: activeBoard.canvas,
       linkPreviews: activeBoard.linkPreviews,
       wheelMode: () => "pan",
+      syncUrlState: true,
       overviewUrl,
       async onSaveOverview(blob) {
         const form = new FormData();

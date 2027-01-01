@@ -68,7 +68,63 @@ export interface InteractiveBoardOptions extends InteractiveBoardCallbacks {
   wheelMode?: () => "pan" | "zoom";
   overviewUrl?: string;
   onSaveOverview?: (blob: Blob) => Promise<void> | void;
+  /** Sync viewport center (x, y, z) and selection (node, edge) with URL query params. */
+  syncUrlState?: boolean;
   signal?: AbortSignal;
+}
+
+export interface BoardUrlState {
+  readonly view: { readonly x: number; readonly y: number; readonly scale: number } | null;
+  readonly nodeId: string | null;
+  readonly edgeId: string | null;
+}
+
+export function parseBoardUrlState(search: string): BoardUrlState {
+  const params = new URLSearchParams(search);
+  const rawX = params.get("x");
+  const rawY = params.get("y");
+  const rawZ = params.get("z");
+  let view: BoardUrlState["view"] = null;
+  if (rawX !== null && rawY !== null && rawZ !== null) {
+    const x = Number(rawX);
+    const y = Number(rawY);
+    const z = Number(rawZ);
+    if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) && z > 0) {
+      view = { x, y, scale: Math.max(0.1, Math.min(5, z)) };
+    }
+  }
+  const nodeId = params.get("node")?.trim() || null;
+  const edgeId = params.get("edge")?.trim() || null;
+  return { view, nodeId, edgeId };
+}
+
+export function buildBoardUrlSearch(
+  currentSearch: string,
+  state: {
+    readonly x: number;
+    readonly y: number;
+    readonly scale: number;
+    readonly nodeId: string | null;
+    readonly edgeId: string | null;
+  },
+): string {
+  const params = new URLSearchParams(currentSearch);
+  if (
+    Number.isFinite(state.x) &&
+    Number.isFinite(state.y) &&
+    Number.isFinite(state.scale) &&
+    state.scale > 0
+  ) {
+    params.set("x", String(Math.round(state.x)));
+    params.set("y", String(Math.round(state.y)));
+    params.set("z", String(Number(state.scale.toFixed(2))));
+  }
+  if (state.nodeId) params.set("node", state.nodeId);
+  else params.delete("node");
+  if (state.edgeId) params.set("edge", state.edgeId);
+  else params.delete("edge");
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
 }
 
 export interface AddBoardNodeOptions {
@@ -550,15 +606,44 @@ export function mountInteractiveBoard(
   let zoomEmitTimer = 0;
   let lastZoomEmitAt = -Infinity;
   let detailTimer = 0;
+  let urlSyncTimer = 0;
   signal.addEventListener(
     "abort",
     () => {
       window.clearTimeout(zoomEmitTimer);
       window.clearTimeout(detailTimer);
       window.clearTimeout(overviewBakeTimer);
+      window.clearTimeout(urlSyncTimer);
     },
     { once: true },
   );
+
+  function scheduleUrlSync(): void {
+    if (!options.syncUrlState || typeof window === "undefined" || signal.aborted) {
+      return;
+    }
+    window.clearTimeout(urlSyncTimer);
+    urlSyncTimer = window.setTimeout(() => {
+      if (signal.aborted || root.clientWidth === 0 || root.clientHeight === 0) {
+        return;
+      }
+      const center = centerWorldPoint();
+      const nextSearch = buildBoardUrlSearch(window.location.search, {
+        x: center.x,
+        y: center.y,
+        scale: viewport.camera.scale,
+        nodeId: selectedNodeId,
+        edgeId: selectedEdgeId,
+      });
+      if (nextSearch !== window.location.search) {
+        window.history.replaceState(
+          null,
+          "",
+          window.location.pathname + nextSearch + window.location.hash,
+        );
+      }
+    }, 220);
+  }
 
   function scheduleZoomNotify(): void {
     if (!options.onZoomChange) return;
@@ -630,6 +715,7 @@ export function mountInteractiveBoard(
     onView: () => {
       scheduleZoomNotify();
       scheduleImageDetail();
+      scheduleUrlSync();
     },
     signal,
   });
@@ -1071,6 +1157,7 @@ export function mountInteractiveBoard(
     if (opts?.focusEditor) {
       focusToken += 1;
     }
+    scheduleUrlSync();
     renderNodes();
     renderEdges();
     renderOverlays();
@@ -1869,10 +1956,39 @@ export function mountInteractiveBoard(
     img.src = options.overviewUrl;
   }
 
+  const initialUrlState =
+    options.syncUrlState && typeof window !== "undefined"
+      ? parseBoardUrlState(window.location.search)
+      : null;
+
+  if (initialUrlState?.nodeId && nodes.has(initialUrlState.nodeId)) {
+    selectedNodeId = initialUrlState.nodeId;
+    inspectorOpen = !isMobileLayout();
+  } else if (initialUrlState?.edgeId && edges.has(initialUrlState.edgeId)) {
+    selectedEdgeId = initialUrlState.edgeId;
+    inspectorOpen = !isMobileLayout();
+  }
+
   // Fit immediately on frame 0 (no 1-frame jump on mobile) BEFORE rendering nodes.
-  // If the host isn't laid out yet (0x0), fit once as soon as ResizeObserver reports non-zero size,
-  // then disconnect so ResizeObserver can NEVER fight user pan/zoom.
+  // If URL specifies ?x=&y=&z= (or ?node=), center directly on that spot instead of fitting all.
   const doInitialFit = () => {
+    if (initialUrlState?.view) {
+      const { x, y, scale } = initialUrlState.view;
+      viewport.set(
+        {
+          scale,
+          offsetX: root.clientWidth / 2 - x * scale,
+          offsetY: root.clientHeight / 2 - y * scale,
+        },
+        { immediate: true },
+      );
+      return;
+    }
+    if (initialUrlState?.nodeId && nodes.has(initialUrlState.nodeId)) {
+      const n = nodes.get(initialUrlState.nodeId)!;
+      viewport.fit([n], 80, { immediate: true });
+      return;
+    }
     if (nodes.size > 0) {
       viewport.fit(nodes.values(), 48, { immediate: true });
     } else {

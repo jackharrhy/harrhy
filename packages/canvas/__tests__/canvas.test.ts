@@ -8,8 +8,10 @@ import {
   isPlayableVideoLink,
 } from "../src/canvas.tsx";
 import {
+  buildBoardUrlSearch,
   computeAutoSizedNodeBounds,
   findOpenPlacement,
+  parseBoardUrlState,
 } from "../src/interactive.ts";
 import {
   MAX_CANVAS_EDGES,
@@ -623,5 +625,32 @@ describe("Canvas URL scheme hardening & size/count caps", () => {
     );
     // Right is now occupied, so ring 1 places to the left: -150 - (300 + 28) = -478
     assert.deepEqual(second, { x: -478, y: -90 });
+  });
+
+  it("round-trips Google-Maps-style board viewport & selection URL query params", () => {
+    const qs = buildBoardUrlSearch("?board=stuff", {
+      x: 420.4,
+      y: -180.6,
+      scale: 0.654,
+      nodeId: "n_abc",
+      edgeId: null,
+    });
+    assert.equal(qs, "?board=stuff&x=420&y=-181&z=0.65&node=n_abc");
+
+    const parsed = parseBoardUrlState(qs);
+    assert.deepEqual(parsed, {
+      view: { x: 420, y: -181, scale: 0.65 },
+      nodeId: "n_abc",
+      edgeId: null,
+    });
+
+    const cleared = buildBoardUrlSearch(qs, {
+      x: 0,
+      y: 0,
+      scale: 1,
+      nodeId: null,
+      edgeId: null,
+    });
+    assert.equal(cleared, "?board=stuff&x=0&y=0&z=1");
   });
 });
