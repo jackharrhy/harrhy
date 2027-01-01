@@ -89,6 +89,10 @@
         inherit (browserDeps) pnpmWorkspaces;
         pnpmDeps = browserDeps;
         pnpmInstallFlags = [ "--config.enable-global-virtual-store=false" ];
+        # pnpm run would otherwise try to install the rest of the monorepo
+        # after pnpmConfigHook has already done a frozen, filtered install.
+        pnpm_config_verify_deps_before_run = "false";
+        pnpm_config_offline = "true";
         dontUseCmakeConfigure = true;
         ODIN_ROOT = odin;
         COMPUTER_GEOMETRY_ARCHIVES = archives;
