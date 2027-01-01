@@ -21,6 +21,10 @@ static int step(State *p, unsigned i, fe_cmd_ring_t *ring) {
         CHECK(cj_read(p->handle, 0, data, sizeof data) < 0);
         return 0;
     }
+    /* Joining starts at the published revision. A later rewire
+       changes the counts once for each existing observer. */
+    CHECK(cj_changed(p->handle) == (i == 1 || i == 3 || i == 4));
+    CHECK(cj_changed(p->handle) == 0);
     const char *expected = i == 1 || i == 2 ? "inputs 0 outputs 0" : "inputs 0 outputs 1";
     int n = cj_read(p->handle, 0, data, sizeof data);
     CHECK(n == sizeof("inputs 0 outputs 1") - 1);

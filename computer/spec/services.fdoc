@@ -57,9 +57,9 @@ For example, a drawing program can submit strokes to a surface and share
 the surface with a projector. Disconnecting the projector ends delivery.
 It does not delete the drawing or release the producer's own image.
 
-The command header alone does not define a driver. Opcode payloads, memory
-barriers and failure behavior for a partially valid submission still need
-individual specifications.
+See @ref[graphics/surface]{surface commands} for the retained image
+payloads. Storage barriers, the remaining GPU opcodes and recovery from
+a partially executed driver submission require further specification.
 }
 
 @section[Input and execution]{
@@ -84,8 +84,8 @@ checkpoint or report that recovery failed.
 In a shared room the authority orders edits to the project. A local view
 can preview an edit. Only an accepted edit changes what a new participant
 receives. The local namespace prompt cannot bypass that authority.
-The event formats, recovery protocol and limits on delegated work remain
-to be specified.
+The @ref[room/record]{journal} carries shared actions. The complete
+executor recovery protocol and work limits remain to be specified.
 }
 
 @section[Audio processing]{

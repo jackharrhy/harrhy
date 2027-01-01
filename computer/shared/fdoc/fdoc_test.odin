@@ -168,7 +168,7 @@ test_link_requirement :: proc(t: ^testing.T) {
 	defer delete(md)
 	testing.expect(t, strings.contains(md, `<a id="edit"></a>`))
 	testing.expect(t, strings.contains(md, "See [saving](#edit)."))
-	testing.expect(t, strings.contains(md, "Conformance cart `edit`"))
+	testing.expect(t, strings.contains(md, "Conformance check `edit`"))
 }
 
 @(test)

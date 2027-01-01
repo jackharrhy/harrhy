@@ -89,7 +89,7 @@ Hosted public rooms do not have a media policy yet, so this is disabled there.
 
 To publish a pane and the wall mixer from the top-level Workshop, use
 Resources on the publishing client. Check the slot number with `ls /proc`.
-Prism occupies port 2 in the stock project. For the native player the local
+Prism occupies port 2 in the Projection fixture. For the native player the local
 `COMPUTER_STITCH_SHARE=prism` setting requests both of these connections
 once, as soon as the pane is live.
 
@@ -133,12 +133,24 @@ The local mix tap precedes monitor mute and excludes received audio.
 
 ## Three-machine check
 
-Use a new private directory for each run. Stage the identical browser
-`play/` bundle, `peer.mjs` and resolved `playwright-core/` package on each
-browser host. On the Mac run the following from `computer`.
+Use a new private directory for each run. The default Workshop is Ensemble.
+Build Projection separately so the baked player, browser and live authority
+agree about Prism, CRT and Composite. From `computer/` on the Mac, build the
+tools once, then prepare a fresh fixture.
 
 ```sh
-node tools/verify/resources/world.mjs PATH_TO_PLAYER target/room-test TAILNET_IP
+node build.ts native target/manual-room ../games/world
+node tools/verify/resources/fixture.mjs target/manual-projection
+```
+
+Stage `target/manual-projection/release/native/play/`, the peer script and
+the resolved `playwright-core/` package side by side on each browser host.
+Choose `peer.mjs` for the full wall or `stream-peer.mjs` for the protocol
+check below. Use the same mode for both peers. Start the Mac last.
+
+```sh
+COMPUTER_PROJECT_DIR=target/manual-projection/world FRAMES=1450 \
+  node tools/verify/resources/world.mjs target/manual-projection/release/native/player target/room-test TAILNET_IP
 ```
 
 The test copies World into a disposable project and moves the three
@@ -159,6 +171,17 @@ Collect both JSON reports and run
 `node tools/verify/resources/compare.mjs DIRECTORY`. The comparison checks
 the directed routes and distinct frames and samples during the live interval.
 Remove temporary profiles and invitations after the run.
+
+### Protocol without a display
+
+For this run substitute `stream-peer.mjs` in both browser commands. Collect
+the same two JSON reports and run the same comparison. Each browser uses
+the packaged session and transport modules to join World, then opens a
+CJRM2 stream. The browsers send marked 64×48 RGBA images and stereo PCM.
+Each withdraws both subscriptions after four packets and requests them
+again. The test checks fresh grants, sources, acknowledgements and markers
+on browser-to-browser packets. The native sender uses the actual wall.
+This run does not exercise browser drawing, patch edits or speaker output.
 
 ### Shader replay and prepared video
 

@@ -1,0 +1,57 @@
+@section[Joining a room]{
+A room authority accepts actions and orders the shared results.
+Admission decides who may join. The web service can remember membership
+across visits. A private room can instead issue a local invitation.
+A guest needs no persistent account.
+
+@def[room/identity]{
+A principal is the person or service recognized by an issuer.
+A player number identifies a participant within one room. A generation
+identifies the current connection for that player. A display name proves
+nothing about the sender.
+}
+
+@code{
+Value                 Who checks it                When it stops working
+Room ticket           Authority on join            Use or invalidation
+Connection generation Authority on each action     Replacement
+Editing lease         Authority on edits           Revocation or expiry
+Subscription grant    Sender, relay and receiver   Withdrawal or replacement
+Open handle           Host in the caller's scope   Close or revocation
+}
+
+The hosted implementation reserves guest capacity separately from invited
+places. The admission service checks the room and ticket. A hosted ticket
+must match the issuing generation and be less than 30 seconds old.
+Consumption clears it. The current hosted editing lease lasts 30 seconds
+from its last renewal. A trusted service rechecks membership to renew it.
+These durations describe this server. They do not define a network timeout.
+
+@sequence[A visitor loses edit access while staying in the room.]{
+Visitor -> Service : Request admission
+Service --> Visitor : Short lived ticket
+Visitor -> Authority : Join
+Authority --> Visitor : Accepted
+Service -> Authority : Revoke editing
+Visitor -> Authority : Change the score
+Authority --> Visitor : Denied
+Visitor -> Authority : Move
+Authority --> Visitor : Accepted
+}
+
+@require[network/admission]{
+Refuse a superseded or spent hosted ticket. Deny guest edits. Revoking
+an active editor must stop further edits while ordinary movement remains
+available. A rejected edit must not consume the next action number.
+}
+
+A reconnect can keep the accepted action history. It must establish fresh
+authority for the connection. Never put tickets into shared documents,
+checkpoint data or test reports.
+
+@code[files]{
+server/game/admission.odin
+core/network/session.odin
+tools/verify/network/hosted.mjs
+}
+}

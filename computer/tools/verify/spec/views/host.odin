@@ -11,10 +11,10 @@ Host :: struct {
     ada: r.Handle,
 }
 
-request :: proc(h: ^Host, cmd, expected: string) {
+request :: proc(h: ^Host, cmd, expected: string, revision := max(u64)) {
     g := &h.graph
     buf: [128]byte
-    le.put_u64(buf[:], .Little, g.revision)
+    le.put_u64(buf[:], .Little, g.revision if revision == max(u64) else revision)
     copy(buf[8:], cmd)
     desk.graph_request(g, h.slots[:], buf[:8+len(cmd)], false)
     assert(string(g.reply[:]) == expected)
@@ -44,7 +44,10 @@ advance :: proc(h: ^Host, tick: u32) {
         h.ada = attach(h, 2)
         request(h, "cat /proc/1/routes", "inputs 0 outputs 0")
     case 1:
+        previous := h.graph.revision
         request(h, "connect /proc/1/out/out /proc/2/in/in", "Ok")
+        request(h, first, "Stale", previous)
+        request(h, "cat /proc/0/routes", "inputs 0 outputs 0")
     case 2:
         attach(h, 3)
     case 3:

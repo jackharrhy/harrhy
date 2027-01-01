@@ -111,6 +111,7 @@ count :: proc(words: []f64) -> (n: int) {
 main :: proc() {
     assert(len(os.args) == 2)
     load(os.args[1])
+    check_image_panel()
     check_shadow_layout()
     check()
     c := &sim.cutters

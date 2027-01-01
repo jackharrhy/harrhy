@@ -1,0 +1,96 @@
+@section[Connecting an instrument]{
+A cable has a signal type. The processor library stores a pair of binary32
+values for each frame of each port. Only an audio port interprets that
+pair as left and right sound. Playing a clock or a note as audio would
+turn control values into large sample amplitudes.
+
+@pic[An instrument can change without changing the sequencer.]{
+Tempo -> Steps : clock
+Steps -> Pocket : four note lanes
+Pocket -> Sum : stereo audio
+}
+
+A clock frame holds the step number plus one and the fraction of the
+current step. Step zero starts at (1, 0). Send a whole first component
+from 1 through 16,777,216 and a fraction from zero inclusive to one
+exclusive. The decoder reports a stopped clock outside those ranges.
+A disconnected input supplies (0, 0). With Steps connected, stopping
+the clock releases the notes on every lane.
+
+@def[audio/note]{
+Each note lane carries at most one key per frame. For MIDI key k, send
+-(k + 1) on an attack and k + 1 while holding. The second value is the
+velocity, greater than zero and at most one. A silent frame releases
+the lane. Key zero remains playable because its encoded magnitude is one.
+}
+
+@code{
+Frame       Lane            Interpretation
+    0       (-61, 0.8)      attack key 60
+    1       ( 61, 0.8)      hold key 60
+    2       (-61, 0.8)      attack key 60 again
+    3       (  0, 0  )      release
+}
+
+The note writer emits silence for keys outside 0 through 127 or a
+nonpositive velocity. It clamps velocities above one. A reader rejects
+magnitudes outside 1 through 128 and velocities outside (0, 1].
+Writers must use integer keys. A receiver may continue to sound its
+release envelope after the lane falls silent.
+
+@code[files]{
+sdk/odin/signal/events.odin
+sdk/odin/tests/signals.odin
+carts/steps/dsp/kernel.odin
+carts/pocket/dsp/kernel.odin
+tools/verify/rack/pocket.mjs
+}
+}
+
+@section[Processing a block]{
+The portable processor exports setup and process. Call setup once per
+instance. Its result points to five little-endian 32-bit words in that
+module's memory. Read the signature, input count, output count, trace
+capacity and packet address in that order. DSP2 identifies the ordinary
+processor. DSP4 adds per-voice selection. Never pass the packet address
+to a different module. Refresh memory views after allocations.
+
+@code{
+Packet word    Ordinary processor
+0..4           control words supplied to configure
+5              returned cursor
+6              returned trace count
+7              returned control change flag
+8..135         space for trace words
+136 onward     input ports, followed by output ports
+}
+
+In the polyphonic profile, supply a lane index in word 5 and the low
+and high halves of the note state in words 6 and 7 before each request.
+These fields are overwritten on return. A lane has its own processor
+state and cursor. Changing the note generation clears that lane's state.
+
+For a request of N frames, put the first input at word 136. Each port
+occupies 256 words even when N is smaller than 128. Within the port,
+frame i starts at word 2 times i. For a processor with one input, its
+first output always begins at word 392. Read only the first N frames.
+
+A successful process returns one. A request above 128 frames returns
+zero. A processor that needs an asset must finish binding it before its
+first successful request. Reuse the instance across calls. Reopening
+it each block would discard the history tested by @ref[dsp]{Delay}.
+
+The control packet differs from an audio playback command. For opcode 5,
+write four 32-bit words giving rate 48000, channel count 1 or 2, frame
+count 1 through 4096 and zero. Follow with exactly frames times channels
+finite binary32 samples, interleaved by frame. The host can impose a
+lower budget. A 128-frame stereo payload occupies 1,040 bytes before
+adding the command header and padding.
+
+@code[files]{
+sdk/odin/signal/kernel.odin
+sdk/odin/signal/module/main.odin
+sdk/odin/signal/packet/packet.odin
+tools/verify/spec/carts/dsp.h
+}
+}

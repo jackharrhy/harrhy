@@ -1,0 +1,114 @@
+@section[Choosing speakers and MIDI inputs]{
+Select a device on the machine doing the listening. Sharing a project
+does not change anyone else's default output. A remote editor can
+change a shared note without receiving permission to open a microphone.
+
+@pic[The same mix can play locally and feed a room.]{
+Instrument -> Mixer : Samples
+Mixer -> Speakers : Local output
+Mixer -> Relay : Granted publication
+Relay -> Listener : Negotiated track
+}
+
+The current desktop separates two tasks. Connect /dev/mix or
+/dev/speakers to route a signal. Use the local audio settings panel
+to choose hardware. The settings report belongs to the top-level
+desktop. Credentials, saved device identifiers and preferences stay
+on the host.
+
+@def[device/report]{
+The desktop reads sys/audio after a device request. Require at least
+48 bytes. Read twelve little-endian u32 words, followed by zero or
+more labelled devices. Values describe the last observation. A change
+can complete after this observation.
+}
+
+@code{
+Byte   Value
+ 0     Actual device period in hardware frames
+ 4     Hardware or browser context rate in Hz
+ 8     Minimum period
+12     Maximum period
+16     Original period
+20     Output underruns
+24     Preferred output
+28     Preferred MIDI input
+32     Active output
+36     Connected MIDI inputs
+40     Received MIDI messages
+44     Flags
+48     First row, if present
+
+Row    Kind u32, identifier u32, UTF-8 length u32, label bytes
+Kind   1 output, 2 MIDI input
+}
+
+A label can contain non-ASCII text. Advance by its byte length, without
+padding. Reject a short header or a length past the remaining bytes.
+A row may represent a browser chooser. Use the identifier returned by
+the same host. Zero follows the default output or selects all MIDI inputs.
+The all-ones input value selects none.
+
+Flag masks are 1 for armed, 2 for a failed request, 4 for MIDI access,
+8 for a browser, 16 for a browser MIDI request API, 32 for browser output
+selection and 128 for unavailable preference storage. A browser can
+report zero period fields. Zero there means unknown.
+
+@require[browser/devices]{
+When a preferred browser output disappears, fall back to the default.
+Keep the preference so that reconnecting can restore it. On MIDI removal,
+release the keys and sustain held by that source. Ignore later messages
+from that removed input. Preserve other controllers' held keys.
+}
+
+The current adapter sends STITCH_CTL_AUDIO_FOCUS. With argument two
+equal to zero, arguments zero and one select focus and mute. Otherwise
+argument two selects a device request. The maximum u32 queries the
+report. One less selects an output and two less select a MIDI input.
+Argument one supplies the identifier. Smaller positive requests ask
+the macOS presenter for a period. These are desktop controls. A cartridge
+cannot issue them by writing the report.
+
+@code[files]{
+programs/stitch/audio_settings.odin
+hosts/native/odin/player/desktop.odin
+hosts/native/odin/instruments/midi_darwin.odin
+hosts/web/src/audio-devices.ts
+hosts/web/src/host.ts
+}
+}
+
+@section[Measuring playback]{
+Keep three clocks separate. The processor counts frames at 48 kHz.
+The output consumes hardware frames at its negotiated rate. A remote
+sender timestamps its own media. A processor deadline measures work
+available before a block is due. It cannot tell when a listener hears it.
+
+At 44,100 Hz a device period of 512 frames lasts about 11.61 ms.
+The equivalent at 48,000 Hz is about 557.28 mix frames. Keep fractional
+time across requests. Rounding the conversion independently on every
+callback accumulates error.
+
+@require[device/output]{
+A test pulse must reach a real output callback. Silence the buffer
+before sending it to the device. On the macOS presenter, a query must
+report the active output among the available outputs, a positive rate
+and a period within its range. Querying must preserve that period.
+}
+
+The Mac probe checks Core Audio. Linux and Windows use the native output
+adapter where available. The Windows low-latency path can request an
+exclusive output for an instrument. The generic path uses SDL. The
+macOS period selector is specific to that presenter.
+
+An advancing browser clock verifies scheduling. A muted callback verifies
+delivery to the host. Measuring sound at the output needs a separate
+loopback or listener. Record those results separately.
+
+@code[files]{
+hosts/native/odin/platform/sound.odin
+hosts/native/odin/platform/sound_darwin.odin
+hosts/native/odin/platform/exclusive_windows.odin
+hosts/native/odin/audio/render_ring.odin
+}
+}

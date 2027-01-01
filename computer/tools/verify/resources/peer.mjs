@@ -410,6 +410,12 @@ try {
                 ? "prism"
                 : "composite"),
         );
+        if (!slot && !(window.studyMode === "movie" && patchName === "mac"))
+          throw Error(
+            "Missing media source for " +
+              patchName +
+              ". Bake the projection fixture and start the server with its World project.",
+          );
         return [
           d.patch(
             window.studyMode === "movie" && patchName === "mac"

@@ -116,3 +116,34 @@ Checking for changes advances only that handle's observation point.
 Several writes can produce one notification. To see the latest contents,
 read the document again.
 }
+
+@section[Watching a document]{
+Open a monitor with Observe alone when it only needs to light a change
+indicator. A preview needs Read as well. The editor can write through
+a third handle. A successful check consumes the indication for that
+observer, even if the application decides against repainting.
+
+@require[document-observers]{
+Two observers of the same document keep separate observation points.
+Reading the document or its metadata leaves a pending indication intact.
+An Observe-only handle must reject a read. A rejected save and a repeat
+of the current bytes must leave an up-to-date observer unchanged.
+}
+
+The C adapter sends a 20-byte header and at most 1,004 bytes of request
+data per call. Its response buffer limit is 4,194,304 bytes. A large
+document can be read in parts. Each write replaces the entire document,
+so splitting an oversized save into writes would lose the earlier parts.
+On Exhausted, retain the local edit.
+
+The C functions in `sdk/cj.c` translate host failures to the errors in
+this manual. For example, -5 from cj_write means Conflict. At the
+cartridge frame boundary -5 means output overflow. Interpret a result
+in the interface that returned it.
+
+@code[files]{
+sdk/cj.c
+shared/resource/namespace.odin
+tools/verify/spec/carts/document-observers.h
+}
+}

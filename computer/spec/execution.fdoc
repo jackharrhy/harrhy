@@ -1,0 +1,133 @@
+@section[Writing a cartridge]{
+@def[cart/frame]{
+A cartridge receives a host handle at initialization and again on each
+tick. The host supplies input bytes and writable space for commands.
+Return the number of command bytes written, zero for an empty frame or
+a negative status on failure. A tick can update state without drawing.
+}
+
+The following complete C cartridge accepts a tick and produces no output.
+It includes the SDK header so the compiler can check the three entry
+points. The first 72 bytes are common to both input forms.
+
+@code[c]{
+#include "fe_posix.h"
+
+fb_i32 fe_cart_init(fe_host_h host) {
+    return FE_OK;
+}
+
+fb_i32 fe_cart_tick(fe_host_h host, const fb_u8 *rx, fb_u32 n,
+                    fb_u8 *out, fb_u32 cap) {
+    fe_tick_in_t tick;
+    if (n == FE_TICK_BYTES)
+        return fe_tick_decode(rx, n, &tick);
+    return fe_rx_validate(rx, n, &tick, 0) < 0 ? FE_ERR_INVALID : 0;
+}
+
+void fe_cart_destroy(void) {}
+}
+
+Keep persistent state in the instance. Copy any text needed after the
+tick. The host owns both buffers and may reuse them immediately. A Wasm
+guest receives zero as its host token. A linked C cartridge using cj
+calls saves the result of cj_enter(host) and restores it with cj_enter
+on every exit, including errors.
+
+The Odin adapter in `sdk/odin/posix/frame.h` handles validation and
+initializes the output ring. Its fe_cart_frame callback returns a status.
+On success the adapter returns the ring's byte count to the host. A
+negative frame result is an error, never a length for a partial drawing.
+
+An Odin guest entering through a foreign callback calls guest_context.
+By default its allocators refuse allocations. Supply independent storage
+for the persistent allocator and the optional scratch arena. Calling
+guest_context again with the same scratch storage resets its allocation
+position. Discard pointers into scratch storage when the callback returns.
+
+@code[files]{
+sdk/odin/posix/context.odin
+sdk/odin/tests/context.odin
+}
+}
+
+@section[Tick and event records]{
+All offsets below count bytes from the beginning of the tick. Integers
+are unsigned little-endian words of 32 bits unless indicated otherwise.
+The prefix represents one local input sample.
+
+@code{
+ 0      tick number
+ 4      elapsed clock in units of 1/300 second
+ 8      zero
+12      tick duration in the same units
+16      one
+20,24   zero
+28      same tick number as at offset 0
+32,36   zero
+40      held buttons
+44      pressed buttons
+48      released buttons
+52      key modifiers
+56..71  forward, right, yaw, pitch as four finite binary32 values
+}
+
+Five time units give a 60 Hz tick. Use the duration supplied by the host.
+The longer form adds an event byte count at offset 72 and the dropped
+event count at 76. The complete buffer is exactly 80 bytes plus the
+declared event bytes. The current decoder allows up to 15,360 event bytes.
+
+@require[tick-input]{
+Accept durations from 1 through 30. Reject mismatched tick numbers,
+a truncated event area, duplicate adjacent sequence numbers, nonzero
+event padding or an event past the tick. A sequence may wrap from
+4,294,967,295 to 1. At duration 1 the latest valid event is at 3,334
+microseconds.
+}
+
+Each event starts on a 16-byte boundary. Its header holds a 16-bit tag,
+16 zero bits, payload byte count, microseconds into the tick and sequence
+number. Pad the payload with zeros to the next 16-byte boundary. The last
+valid time is the ceiling of duration times 1,000,000 divided by 300.
+Sequence numbers are nonzero. Subtract the previous number modulo 2^32.
+The difference must be between 1 and 2,147,483,647 inclusive.
+
+For example, a text event (tag 2) carries 1 to 64 bytes of UTF-8 without
+control characters. A pointer event (tag 3) carries six binary32 values
+for x, y, movement x and y, and wheel x and y. Two words follow for
+the current buttons and the event kind. Kinds 0 through 4 mean move,
+down, up, wheel and leave. Distinguish a down event from motion with
+a held button. Both can carry the same button mask.
+
+@code[files]{
+sdk/fe_posix.h
+sdk/fe_posix.c
+sdk/odin/posix/frame.h
+sdk/odin/posix/input.odin
+}
+}
+
+@section[Returning commands]{
+Initialize a fresh fe_cmd_ring_t over the host's 16-byte-aligned
+output storage. Use the supplied capacity and check each writer's
+status. A command occupies the @ref[abi/gpu-cmd]{eight-byte header},
+its payload and zero padding to the next 16-byte boundary. Capacity
+includes the padding. The host also budgets decoded commands.
+
+@require[frame-output]{
+A failed append for lack of room must leave the written length and
+command count unchanged. Even a smaller append must then fail until
+the writer is initialized again. Surface uploads must copy their pixels
+before returning and zero the padding.
+}
+
+For example, a create occupies 32 bytes. A one-pixel upload needs
+48 bytes, including 12 bytes of padding. These operations cannot both
+fit in a 64-byte ring. Return the error to the host. Retrying on a
+fresh ring requires rebuilding the submission in order.
+
+@code[files]{
+sdk/fe_posix.c
+tools/verify/spec/carts/frame-output.h
+}
+}

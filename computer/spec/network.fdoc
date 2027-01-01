@@ -1,0 +1,132 @@
+@section[Choosing delivery]{
+Choose delivery by asking what the receiver should do after losing a message.
+If a missing message changes the meaning of the next one, preserve order or
+supply a new starting point.
+
+@code{
+Traffic                 After loss                        World binding
+Edit or action          Retry the same sequence           Journal stream
+Document attachment     Finish the declared byte count    Journal stream
+Player state            Recover with a newer baseline     Datagrams
+Proximity speech        Skip an obsolete packet           Datagrams
+Room image or mix       Respect subscription credit       Media stream
+}
+
+A document service needs only a reliable sequence of bytes. A complete
+World participant also needs admission, action receipts, snapshots and
+the services advertised by that room. A transport name alone says nothing
+about which of those operations a server implements.
+
+The current remote binding uses QUIC. Browsers use WebTransport.
+The host owns certificate checks, connection limits and admission.
+A transport handshake establishes a channel. Joining the room and
+opening a resource are separate decisions.
+
+The @ref[service/stream]{document experiment} also runs over a private
+TCP loopback adapter. It cannot join World. A future binding using
+TCP and UDP would need to associate datagrams with the authenticated
+session, protect both channels, bound queues and handle congestion.
+No such World binding is specified here.
+}
+
+@section[Sending an action]{
+An action is a request to change shared state. Number each player's
+actions from one. The authority assigns the journal tick. A participant
+can display an edit while waiting for a receipt. Only accepted edits
+belong to the journal.
+
+@def[room/record]{
+The current World journal header is 72 bytes. All multibyte values
+use little-endian order. Offsets are in bytes. One stream read can
+end partway through a record or contain several records. Consume any
+attachment specified by the operation before reading the next header.
+}
+
+@code{
+Offset   Type       Meaning
+ 0       u8, u8     Wire major and minor, currently 0 and 12
+ 2       u8         Join 0, Input 1 or Read 2
+ 3       u8         Status, zero on requests
+ 4       u32        Player number
+ 8       u64        Player sequence
+16       u64        Journal tick
+24       u32        Action
+28       u32        Argument
+32       u32        Subject
+36       u32        Revision
+40       32 bytes   Ticket on join, cart digest on admission
+}
+
+Join with a nonzero player number and a ticket. Set other request
+fields to zero. The reply returns the last accepted sequence and
+current tick. Resume at the next sequence. Keep one action outstanding
+on that stream. A fresh input sets the tick and digest to zero.
+World operations define the meaning of the four action words.
+
+@require[network/journal]{
+Replace the previous connection on a successful rejoin. Reject its
+next input with Replaced. An exact retry on the new connection returns
+the old receipt without executing the action again. Reject a different
+action at that sequence with Conflict and a skipped sequence with Gap.
+}
+
+@sequence[The first receipt was lost after commit.]{
+Viewer -> Room : Input 8
+Room -> Journal : Apply once
+Viewer -> Room : Rejoin with a fresh ticket
+Room --> Viewer : Last sequence 8
+Viewer -> Room : Repeat input 8
+Room --> Viewer : Original receipt
+}
+
+Journal status values are distinct from guest call errors. In wire order
+from zero they are OK, Malformed, Version, Denied, Replaced, Gap, Conflict,
+Pending and Fault. A receipt is not a display or playback deadline.
+
+@code[files]{
+core/network/wire.odin
+core/network/records.odin
+core/network/session.odin
+server/game/transport.odin
+}
+}
+
+@section[Receiving a pose]{
+A snapshot replaces an older view of the entities in the room.
+It can arrive after a newer one. Check the connection generation and
+tick before changing any displayed state.
+
+@def[room/baseline]{
+A complete snapshot has a 28-byte header. It starts with the four bytes
+FBS1, followed by three little-endian u64 values giving generation,
+tick and base tick. A zero base introduces a full array of 32-bit words.
+For a delta, read one bit per baseline word, low bit first. Round the
+mask up to whole bytes. Each set bit consumes one replacement word
+in ascending order. Unused mask bits must be zero.
+}
+
+A sender may split the frame into FBP1 ranges to fit the datagrams.
+Reassemble before applying it. Reject the wrong generation, a tick at or
+before the displayed tick, an unknown baseline or an inconsistent length.
+Keep the last good pose on failure. Acknowledge only a complete result.
+
+For example, a receiver has tick 8. The update for tick 9 disappears.
+The server's latest baseline is now 9, but the receiver acknowledged 8.
+The server sends tick 10 in full. The receiver can resume without tick 9.
+The @ref[network/journal]{network checks} deliver the last page twice
+before the first and check that no partial state becomes visible.
+
+Speech has its own sequence. A listener can send an eight-byte header
+alone. A speaking client adds 320 mono 16-bit samples at 16 kHz.
+The authority supplies speaker identity, generation and attenuation.
+This 20 ms packet belongs to proximity voice. The room mix uses a
+different format and a different permission. Track the last accepted
+sequence per speaker and generation. Refuse a duplicate or an older
+generation. A new generation may restart at sequence one.
+
+@code[files]{
+core/network/snapshots.odin
+core/network/pages.odin
+core/network/voice.odin
+}
+}

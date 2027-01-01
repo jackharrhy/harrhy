@@ -1,7 +1,8 @@
 @section[Stitch projects]{
-Open a song twice to play two independent copies. Open two views of the
-first copy to edit one performance together. Stitch must distinguish these
-operations even when the file, title and initial arrangement are identical.
+Creating a second instance can start a second performance. Attaching a
+second view should leave the first performance running. These operations
+can use the same file, title and arrangement. Pattern currently shares
+score edits. Its local graph is a separate instance.
 
 A project definition describes a graph. Each node names either a cartridge
 or another definition. Each connection names a source node and output, and
@@ -70,7 +71,9 @@ must see only committed changes.
 A viewer joining after a rewire must observe the current routes of its chosen
 instance. Revoking one viewer must invalidate that viewer's access without
 disconnecting the instance or other viewers. Closing the last view must
-leave the routes intact.
+leave the routes intact. Reject a stale replacement without disturbing
+the current route. A change to the published counts is observable once
+per open handle.
 }
 
 For example, the compositor can grant a view read access to a pane's route
@@ -78,12 +81,63 @@ counts. The counts include only accepted incoming and outgoing connections.
 They give the viewer no right to edit and disclose no neighbouring identities.
 The conformance cart checks this limited view with two copies and one receiver.
 
-A full editor also needs the identities and ports it can inspect. If a
+A complete shared performance editor would also need the identities and
+ports it can inspect. The following is a design target. If a
 collaborator inserts a delay, both editors must show it. Disconnecting the
 only path to the speakers silences the song once queued samples drain.
 Playback position keeps advancing. The other song is unaffected. A late
 editor must see the delay and the disconnected output. Reopening a revoked
 binding requires a new grant.
+}
+
+@section[Reading the running graph]{
+Inspecting a saved definition answers which connections can be built.
+On a running desktop, open Resources from Run. The compositor publishes
+the current nonprivate panes in its own namespace. Each pane has an
+epoch. Replacing a pane revokes bindings to its previous occurrence even
+if the new pane has the same slot and name.
+
+For a local desktop with a source in slot 0, the following commands
+inspect its outgoing connections. The terminal retains a single open
+reader. The line after read is the reply in this example.
+
+@code{
+open /proc/0/routes
+read
+inputs 0 outputs 1
+changed
+close
+}
+
+After a rewire, changed reports changed or unchanged and advances this
+reader's observation point. Reading the counts alone leaves the
+indication pending. Two different destinations can give identical
+counts. A view with only the counts cannot identify either destination.
+
+The desktop uses an eight-byte little-endian graph revision followed
+by command text for requests. The local command below assigns an input.
+Replace the slot numbers and labels with those from the current graph.
+
+@code{
+connect /proc/0/out/out /proc/2/in/in
+}
+
+A stale revision returns Stale. Refresh the graph before proposing
+another edit. Shared Workshop document edits go through the room
+authority. The graph revision, a score revision and a playback position
+measure different things.
+
+The transport shown next to a port describes a negotiated route.
+One output can have several routes and the current index shows the
+first matching transport. A route count does not establish that a
+processor produced samples or a device presented them.
+
+@code[files]{
+programs/stitch/resources.odin
+shared/session/graph.odin
+shared/session/terminal.odin
+tools/verify/spec/views/host.odin
+}
 }
 
 @section[Showing an image in a room]{
@@ -104,4 +158,51 @@ a 960 by 540 image must reach the publisher at (240, 270), even when the
 glass is tilted. A press outside the image must never reach the desktop
 behind it. Leaving focus returns control to the room without resetting
 the cartridge.
+}
+
+@section[Editing a composition]{
+A Pattern document records the score. A view chooses a cursor, selection
+and scroll position. Changing one cell is a proposed edit to that score.
+The document, running processors and currently audible device can each
+have a different owner.
+
+For an XM 1.04 score, the shared editor normalizes packed patterns to
+five bytes per cell. The fields in order are note, instrument, volume,
+effect and effect parameter. A local file may still contain packed
+cells. Decode those before indexing. A packed cell with a mask and four
+values also occupies five bytes, so length alone cannot identify it.
+
+Resolve the order entry to its physical pattern first. Editing that
+pattern affects every order that names it. For zero-based row, track
+and field indices within a validated pattern, locate the byte relative
+to the start of its cell data.
+
+@code{
+offset = 5 * (row * track_count + track) + field
+key    = (pattern << 16) | (row << 8) | (track << 3) | field
+}
+
+For example, the effect parameter of track 1 on row 2 of a four-track
+pattern is at byte 49. A field edit carries the expected and replacement
+bytes. Keep the sample and instrument data after the patterns intact.
+
+In the current Mac Workshop client, the participant receives shared
+document data and changes. Opening the local graph prepares the bundled
+Ensemble graph. The sample path can be isolated for playback. An edit
+arriving at the grid demonstrates document delivery. It cannot confirm
+which processors ran in the room or which speaker produced the sound.
+
+The project rules describe the intended behaviour of a view attached
+to the running instance. The current route-count test exercises the
+compositor grant. It does not attach Pattern to a remote audio graph.
+A reader checking a shared score should distinguish that limitation
+from a missed audio deadline.
+
+@code[files]{
+hosts/tracker/mac/Workshop.swift
+shared/composition/document.odin
+shared/composition/document_test.odin
+libstitch/bridge/project.odin
+libstitch/graph.odin
+}
 }

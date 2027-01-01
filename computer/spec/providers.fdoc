@@ -1,0 +1,74 @@
+@section[Providing a service]{
+A service supplies resources. A host runs processes and decides what
+each can see. A server accepts requests on behalf of a service. These
+roles can share a process. A local editor needs no network listener.
+
+@def[service/names]{
+To find a resource, use its name. To use it again, keep the open handle.
+To detect a changed document, keep its revision. To move access into a
+child, ask the parent to bind a name. Copying the handle cannot do that.
+}
+
+For example, let two editors open the same score. They can save separate
+scroll positions while sharing the score revision. An audio processor
+connected to that score keeps its own playback position.
+
+@code{
+Question                              Use
+What can this process see?            list
+What can this open do?                stat and rights
+Can I save the bytes I edited?        write with the revision I read
+Has the provider changed its data?    changed on my own open
+Can these signals travel together?    endpoint kinds and offers
+May I use the route?                  grants at both ends
+}
+
+A grant permits a particular use. A name gives a way to find it.
+An open records the rights used and its own observation cursor.
+The compositor can establish a route and then let a processor consume
+it without searching the namespace on every sample.
+
+@require[host/resources]{
+Two scopes can resolve a name differently. A derived grant can narrow
+rights. Revoking it invalidates its descendants and leaves unrelated
+opens usable. Reusing its storage must not restore the revoked rights.
+}
+
+@code[files]{
+shared/resource/namespace.odin
+shared/resource/transport.odin
+shared/session/graph.odin
+}
+}
+
+@section[Following a connection]{
+Open Prism and CRT in a fresh local Stitch desktop. Check the slots
+with ls before using this example. The commands belong to Resources.
+A guest has no general right to rewire its neighbours.
+
+@code{
+ls /proc
+ls /proc/0/out
+bind /proc/0/out/image /mnt/fx
+connect /mnt/fx /proc/1/in/in
+stat /mnt/fx
+disconnect /mnt/fx /proc/1/in/in
+unbind /mnt/fx
+}
+
+@require[host/routes]{
+Reject an incompatible replacement without disturbing a working link.
+Removing a local alias stops new lookup through it. Closing the source
+invalidates its routes. A new occupant of that slot must acquire its
+own connections.
+}
+
+The parent can also provide a child with a read-only document. Removing
+that grant revokes the child's access. A mounted room inlet follows a
+selected peer. Neither operation exports the host filesystem.
+
+@code[files]{
+shared/session/media.odin
+shared/session/graph_test.odin
+}
+}

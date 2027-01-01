@@ -1,0 +1,107 @@
+@section[Drawing a display list]{
+For a meter or simple instrument panel, supply a slice of Command records
+to the Odin display library. Reset the list count before each redraw.
+Use logical pixel coordinates and 0xRRGGBB colours. A box records its
+origin and positive extent. A line records the first endpoint and the
+vector to the second, so a line drawn leftward has a negative x extent.
+
+The list counts every required record even after storage fills. For
+example, the text A B uses two records. Its space advances the pen
+without drawing. Add a line and a box with room for three records.
+The count is now four. Submit returns Overflow. Resize the storage
+and repeat the drawing operations to recover the missing record.
+
+The regular bitmap face advances by 8 times scale and is 16 pixels
+high at unit scale. The small face uses 5 by 8 cells. Upload the
+granted bitmap from /lib/bitmap/spleen once per residency and again
+after a renderer reset. An empty list with a valid display size
+requires no submission. The program, buffer and font names belong to
+the caller. This library draws the marks on a display. To position
+its image in another window, use the surface operations below.
+
+@code[files]{
+sdk/odin/display/display.odin
+sdk/odin/tests/display.odin
+}
+}
+
+@section[Drawing into a surface]{
+@def[graphics/surface]{
+A surface retains pixels between frames. Create it once, upload the
+regions that changed and composite it whenever it should be visible.
+A clean frame can reuse the previous upload. Destroy the surface when
+the owner no longer needs it.
+}
+
+The C writer packs a nonzero index into the low 16 bits of a surface
+handle and a nonzero generation into the high 16 bits. Use FE_ALLOC_MAKE
+with an index within the surface limit. This is a graphics allocation.
+A @ref[abi/handle]{resource handle} belongs to a separate interface.
+
+Opcode 15 uses the shared @ref[abi/gpu-cmd]{command header}. For each
+action the first two payload words are the action number and handle.
+The remaining words follow in this order.
+
+@code{
+Action    Payload bytes       Remaining fields
+0 create  24                  width, height, zero, zero
+1 upload  24 + 4*w*h          x, y, w, h, then pixel bytes
+2 draw    64                  filter, epoch, source, destination, clip
+3 free     8                  none
+}
+
+Dimensions must be positive. Stay within the allocated image and the
+host limits. An upload contains consecutive rows of RGBA bytes, one
+byte per channel, with no row padding. The writer copies them before
+returning. In Odin, draw.upload takes little-endian words packed as
+0xAABBGGRR. Use draw.upload_bytes for unaligned input. Both reject a
+length that differs from the area. The caller may then reuse the source.
+
+For example, create a 2 by 2 surface and upload four different pixels.
+The create command occupies bytes 0 through 31. The upload header
+starts at byte 32, and its first red byte is at 64. The entire stream
+has 80 bytes. The @ref[graphics]{graphics cartridge} sends this stream
+to the validator. The device check compares all 16 pixel bytes.
+
+Each drawing rectangle consists of x, y, width and height. Source
+coordinates are unsigned. Destination and clip origins are signed,
+from -32768 through 32767. Their widths and heights are 1 through
+32768. Supply a nonzero epoch. Filters 0 and 1 select nearest and
+linear sampling. Filter 2 selects nearest with source-over blending.
+The imported-image flag occupies bit 7. For a fragment program, place
+its one-based program number above the low eight bits and append four
+finite binary32 parameters. This makes an 80-byte payload. The fragment
+writer accepts only filters 0 and 1.
+
+@code[files]{
+sdk/fe_posix.h
+sdk/fe_posix.c
+sdk/odin/draw/surfaces.odin
+tools/verify/spec/carts/graphics.h
+}
+}
+
+@section[Pointer coordinates on a surface]{
+@require[surface-hit]{
+The SDK function fe_surface_locate accepts a point only inside both the
+clip and destination. Include the left and top edges and exclude the
+right and bottom edges. A miss leaves the output coordinates untouched.
+Clipping a destination must preserve the original scaling.
+}
+
+Subtract the destination origin, multiply by the source size, divide by
+the destination size rounding down, then add the source origin. Apply
+this calculation independently on both axes.
+
+@code{
+source        (10, 20)   size  8 by 4
+destination   (-4,  2)   size 16 by 8
+clip          ( 0,  0)   size 10 by 12
+pointer       ( 0,  2)   maps to (12, 20)
+pointer       (10,  2)   outside the clip
+}
+
+The function answers a geometry question. The caller still needs the
+input grant. For a tilted image in a room, first intersect the image
+geometry as described under @ref[engine/pick]{picking a screen}.
+}

@@ -69,6 +69,18 @@ function makeGrid(banks) {
   grid.load(bytes);
   return grid;
 }
+// The signal contract is per frame. A short call must preserve the
+// sequencer's cursor, and a stopped clock must release an active key.
+const probe = makeGrid([[5]]);
+const first = probe.run(2, [1, 0, 1, 0.1])[0];
+assert.deepEqual([...first], [-61, Math.fround(0.8), 61, Math.fround(0.8)]);
+const next = probe.run(3, [1, 0.2, 2, 0, 0, 0])[0];
+assert.deepEqual(
+  [...next],
+  [61, Math.fround(0.8), -61, Math.fround(0.8), 0, 0],
+);
+assert.equal(probe.run(1, [2, 0])[0][0], -61);
+
 const grids = [
   makeGrid([[5], [3]]),
   makeGrid([

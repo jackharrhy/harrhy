@@ -1,5 +1,4 @@
-// Spawn a real World clock and player. Only the disposable map's spawn
-// points differ from the Workshop, to put everyone at the wall.
+// Keep the baked socket contract and the live wall on the same project.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import {
@@ -16,7 +15,9 @@ const [player, folder, address] = process.argv.slice(2);
 const dir = resolve(folder),
   project = dir + "/project";
 mkdirSync(dir, { mode: 0o700 });
-cpSync(resolve("../games/world"), project, { recursive: true });
+cpSync(resolve(process.env.COMPUTER_PROJECT_DIR || "../games/world"), project, {
+  recursive: true,
+});
 const map = project + "/data/maps/workshop/map.fmap";
 let seat = 0;
 writeFileSync(

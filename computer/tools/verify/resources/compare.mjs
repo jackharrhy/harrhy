@@ -9,6 +9,34 @@ const clients = ["newport", "windows"];
 if (existsSync(resolve(dir, "mac.json"))) clients.push("mac");
 for (const [i, name] of clients.entries()) {
   const result = JSON.parse(readFileSync(resolve(dir, name + ".json"), "utf8"));
+  if (result.verified) {
+    // The native sender has no diagnostic marker. Check its source and
+    // grant here and verify the marker on the browser-to-browser route.
+    assert.equal(result.player, [1, 3][i]);
+    assert.deepEqual(
+      result.sources,
+      [
+        [2, 3],
+        [1, 2],
+      ][i],
+    );
+    for (const k of [0, 1]) {
+      assert.ok(result.received[k] >= 10 && result.sent[k] >= 10);
+      assert.ok(result.ack[k] >= 8);
+      assert.ok(result.retired[k] > 0 && result.inbound[k] > 0);
+      assert.notEqual(result.retired[k], result.inbound[k]);
+      assert.equal(
+        result.verified[k],
+        result.sources[k] === 2 ? 0 : result.received[k],
+      );
+    }
+    console.log(
+      name,
+      "transport only, received image/audio",
+      ...result.received,
+    );
+    continue;
+  }
   if (result.captures) {
     const { captures, report } = result;
     assert.equal(captures.length, 3);

@@ -1,4 +1,4 @@
-@title{ComputerJack specification}
+@title{ComputerJack programmer's manual}
 
 ComputerJack runs programs called cartridges. Each cartridge can use only
 the resources its host makes available, such as a document, a camera feed
@@ -7,7 +7,25 @@ or a speaker input.
 The host controls access. Cartridges can exchange documents, draw frames,
 process sound and stream media through the resources they receive.
 
+For a first cartridge, follow @ref[cart/frame]{one tick} from input to
+commands. For an instrument, start with @ref[audio/note]{note signals}.
+For a drawing tool, see @ref[graphics/surface]{retained surfaces}.
+The @ref[engine/steps]{room clock} and @ref[library/lua]{Lua callbacks}
+describe two ways to write a game.
+
+For a server, start with @ref[room/identity]{admission} and the
+@ref[room/record]{journal}. To try an independent implementation,
+see the @ref[service/stream]{three-document experiment}. For hardware,
+read the @ref[device/report]{device report}.
+
+The core calls describe what a host offers. Library pages explain how
+the SDK uses those calls. Source paths are relative to the computer
+directory. A linked conformance check exercises the rule directly above
+its link. Other examples name their own checks and limitations.
+
 @include[system.fdoc]
+
+@include[execution.fdoc]
 
 @section[Opening a resource]{
 Consider a text editor that opens `/project/notes`. The host chooses which
@@ -46,16 +64,36 @@ open_notes :: proc(open: cj_open_Proc) -> CJ_Handle {
 
 @include[resources.fdoc]
 
+@include[providers.fdoc]
+
 @include[connections.fdoc]
+
+@include[identity.fdoc]
+
+@include[network.fdoc]
+
+@include[stream.fdoc]
 
 @include[stitch.fdoc]
 
 @include[services.fdoc]
 
+@include[signals.fdoc]
+
+@include[devices.fdoc]
+
+@include[remote.fdoc]
+
+@include[surfaces.fdoc]
+
+@include[games.fdoc]
+
+@include[callbacks.fdoc]
+
 @include[interface.fdoc]
 
 @section[Conformance]{
-Each test runs a cartridge as native code and as a portable module.
+Guest tests run the same cartridge as native code and as a portable module.
 The host grants access to a document, schedules the instances and revokes
 access between ticks. Only the host can change these grants. Each cart
 checks the results of its own calls. The runner also compares the number
@@ -74,7 +112,31 @@ changes the writer locally. The audio test sends an impulse through the
 Delay processor. The media test checks a VP8 round trip. The graphics
 test reads back an uploaded image using the native driver and, when
 enabled, Chrome WebGPU.
-Network recovery and playback on a physical device need separate tests.
+
+Checks with a slash in the name use an external runner. List them by
+running the first command below. Pass a name to run one check. The
+admission check needs a matching World player. Run the output probe
+on a machine with a playback device and no period override.
+
+@code{
+node tools/verify/spec/checks.ts
+node tools/verify/spec/checks.ts network/documents
+node tools/verify/spec/checks.ts network/admission PATH_TO_PLAYER
+node tools/verify/spec/checks.ts device/output
+}
+
+The following checks exercise the libraries and room runtime. They use
+the built processors, World catalog and Lua SDK. The Pocket test runs a
+pair of instruments without a sound card. The room replay picks a tilted
+panel before exercising the Workshop geometry. The Lua check reads the
+indicator example from the published library input and checks its frames.
+
+@code{
+node tools/verify/rack/pocket.mjs
+node tools/verify/stitch/run.ts
+node tools/verify/csg/replay.ts
+node tools/verify/lua/sdk.mjs
+}
 }
 
 @section[References]{
@@ -107,4 +169,45 @@ between types requires an explicit node.
 
 Spree separates the shared activity from each participant's view. Stitch
 keeps the running project alive independently of any particular editor.
+
+@source[https://github.com/plan9foundation/plan9/blob/main/sys/man/5/walk]{Plan 9 walk}
+
+The protocol page describes which state survives a failed traversal.
+For a failed save or rewire, check the surviving state as well as the error.
+
+@source[https://github.com/9mirrors/plan9front/blob/front/sys/man/3/audio]{9front audio device}
+
+Device queue depth is an observation made at the sink. A processor
+finishing its block cannot establish when the listener heard it.
+
+@source[https://9p.io/magic/man2html/1/cpu]{Plan 9 cpu}
+
+A remote process can use selected resources from its terminal.
+Placement and permission to use a device are separate choices.
+
+@source[https://9p.io/magic/man2html/5/intro]{Plan 9 file protocol}
+
+Distinguish the user attached to a service from an open file and from
+one outstanding request. The document experiment uses ordered replies
+and needs no request tags.
+
+@source[https://inferno-os.org/inferno/man/3/audio.html]{Inferno audio}
+
+An audio endpoint carries samples while the associated control file
+describes the device. Stitch similarly separates a mix from its sink.
+
+@source[https://docs.pipewire.org/page_objects_design.html]{PipeWire objects}
+
+Ports describe endpoints. A link describes a connection. Changing a
+link need not reconfigure the physical device.
+
+@source[https://www.rfc-editor.org/rfc/rfc9221.html]{QUIC datagrams}
+
+An authenticated connection can carry ordered byte streams and
+unreliable datagrams. World uses them for different kinds of traffic.
+
+@source[https://github.com/inferno-os/inferno-os/blob/36616fe590c21a8d04981dcce15db66639f7bbd7/man/2/draw-rect]{Inferno rectangles}
+
+The drawing manual specifies which edges belong to a rectangle. This
+also matters when adjacent surfaces share a pointer boundary.
 }

@@ -440,7 +440,7 @@ layout_nodes :: proc(ly: ^Layouter, nodes: []Node) {
 			layout_nodes(ly, n.children[:])
 		case "require":
 			layout_nodes(ly, n.children[:])
-			wrap_paragraph(ly, fmt.tprintf("Conformance cart %s", n.args), 9.5, .Regular, content_w(ly), COLOR_MUTED)
+			wrap_paragraph(ly, fmt.tprintf("Conformance check %s", n.args), 9.5, .Regular, content_w(ly), COLOR_MUTED)
 		case "def":
 			layout_nodes(ly, n.children[:])
 		case "transcluded":

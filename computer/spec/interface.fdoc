@@ -32,9 +32,9 @@ A buffer smaller than the record is invalid.
 @fn[cj_read(handle: CJ_Handle, offset: u64, dst: mut_bytes, cap: u32) -> i32]{
 Require @ref[abi/rights]{Read}. Copy up to cap bytes of a document starting at offset and
 return the count. Reading exactly at the end returns zero. An offset past
-the end is invalid. Return at most 2,147,483,647 bytes in one call so the
-count fits the signed result. A nonempty read before the end must make
-progress or report an error.
+the end is invalid. With nonzero capacity, a read before the end must
+make progress or report an error. The C adapter rejects a capacity above
+4,194,304 bytes with Exhausted.
 }
 
 @fn[cj_write(handle: CJ_Handle, expected: u64, src: bytes, len: u32) -> i32]{

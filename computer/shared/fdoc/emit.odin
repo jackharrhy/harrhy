@@ -249,7 +249,7 @@ emit_md_nodes :: proc(b: ^strings.Builder, r: ^Resolved, nodes: []Node) {
 		case "require":
 			fmt.sbprintf(b, "\n<a id=\"%s\"></a>\n", n.args)
 			emit_md_nodes(b, r, n.children[:])
-			fmt.sbprintf(b, "\nConformance cart `%s`\n", n.args)
+			fmt.sbprintf(b, "\nConformance check `%s`\n", n.args)
 		case "def":
 			fmt.sbprintf(b, "\n<a id=\"%s\"></a>\n", strings.trim_space(n.args))
 			emit_md_nodes(b, r, n.children[:])
@@ -327,7 +327,7 @@ emit_typst_nodes :: proc(b: ^strings.Builder, r: ^Resolved, nodes: []Node) {
 			emit_typst_nodes(b, r, n.children[:])
 		case "require":
 			emit_typst_nodes(b, r, n.children[:])
-			fmt.sbprintf(b, "\nConformance cart `%s`\n", n.args)
+			fmt.sbprintf(b, "\nConformance check `%s`\n", n.args)
 		case "def":
 			fmt.sbprintf(b, "\n// def: %s\n", strings.trim_space(n.args))
 			emit_typst_nodes(b, r, n.children[:])

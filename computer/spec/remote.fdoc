@@ -1,0 +1,98 @@
+@section[Publishing a room feed]{
+Joining a private Workshop publishes nothing. Choose a source in the
+local Resources prompt. The Projection fixture has Prism in slot two.
+Check the slot before using this example.
+
+@code{
+ls /proc
+cat /proc/2/status
+connect /proc/2/out/image /net/to/room/image
+connect /dev/mix /net/to/room/audio
+}
+
+A receiver can select an image from one peer and sound from another.
+The catalog names each publication. The room inlet follows the selected
+source. With no preference the current host chooses the lowest numbered
+available player separately for each kind.
+
+@code{
+/net/from/player2/image     One peer's picture
+/net/from/player3/audio     Another peer's sound
+/mnt/room/image             Local picture selection
+/mnt/room/audio             Local sound selection
+}
+
+Connecting Room feed to East throw changes a shared cable. Each viewer
+still chooses the local source feeding that inlet. Disconnecting a
+publication withdraws that output. It leaves the publisher's local
+processor running. The hosted room service currently declines this
+media channel.
+
+@sequence[The relay gives each receiver a separate grant.]{
+Source -> Relay : Offer image
+Relay -> Viewer : Advertise source
+Viewer -> Relay : Request a size and rate
+Relay --> Viewer : Mount selected format
+Relay --> Source : Start subscription
+Source -> Relay : Picture
+Relay -> Viewer : Picture
+Viewer --> Relay : Acknowledge
+Relay --> Source : Return credit
+}
+
+The private room binding opens a second bidirectional stream after
+the first state read. Send the five ASCII bytes CJRM2. Each header
+then contains eight little-endian u32 words. Wait for a complete
+record and its payload before consuming either.
+
+@code{
+Word   Value
+0      Operation
+1      Kind, zero for image or one for audio
+2      Peer as assigned by the authority
+3      Grant for one directed subscription
+4..7   Four operation-specific words
+
+0 Hello       1 Offer      2 Request     3 Start    4 Mount
+5 Data        6 Ack        7 Identify    8 Have     9 Clock
+}
+
+Offers and requests describe width, height, rate and formats for images,
+or sample rate, channels, packets per second and formats for audio.
+Data uses word four for the following byte count. The relay checks the
+source connection, grant, payload limits and outstanding credit. An Ack
+returns one credit to the corresponding sender. Replacing a subscription
+requires a fresh grant. Movie identification and local replay use the
+last three operations and require separate support.
+
+@require[network/formats]{
+Fit a source image inside the requested size without upscaling it.
+Reject a fixed encoded image that cannot fit. Verify the dimensions
+in the first VP8 keyframe before forwarding it. Never use an audio
+profile as an image offer.
+}
+
+@code[files]{
+shared/session/media.odin
+shared/relay/profile.odin
+server/game/media.odin
+tools/verify/resources/stream-peer.mjs
+tools/verify/resources/compare.mjs
+}
+}
+
+@section[Moving a performance]{
+Opening a view, connecting a signal and moving execution have different
+effects. An additional view can inspect a project. A subscription receives
+media. An executor advances state. Give each only the authority it needs.
+
+For example, an editor on one machine can change the score while another
+machine produces the mix. Losing the editor need not stop the mixer.
+Losing an executor requires @ref[remote-execution]{checkpoint recovery}.
+Do not resume with the previous executor's permission or carry a local
+output device into the replacement process.
+
+The current Pattern editor can share composition changes. Opening its
+local graph does not acquire another host's running audio processor.
+A score match establishes agreement on the document alone.
+}

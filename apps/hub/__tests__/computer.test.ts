@@ -8,6 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resolveHostTarget } from "../src/host-routing.ts";
 import { handleComputerRequest } from "../src/routers/computer.tsx";
+import manual from "../src/views/computer/spec.ir.gen.json" with { type: "json" };
 import {
   FBT1_BOND,
   FBT1_GRAPHITE,
@@ -52,16 +53,20 @@ test("Computer serves the draft with the SDK colours and generated ABI", async (
     );
     assert.match(html, /class="uses".*?href="#cj_open"/);
     assert.match(html, /bit_set/);
-    assert.equal(html.match(/<img src="data:image\/svg\+xml/g)?.length, 7);
-    for (const id of [
-      "revocation",
-      "concurrent-edits",
-      "filesystem",
-      "graphics",
-      "dsp",
-      "media",
-      "remote-execution",
-    ]) {
+    const diagrams =
+      JSON.stringify(manual.nodes).match(/"mermaid":/g)?.length ?? 0;
+    assert(diagrams >= 7);
+    assert.equal(
+      html.match(/<img src="data:image\/svg\+xml/g)?.length,
+      diagrams,
+    );
+    assert(manual.carts.length >= 12);
+    for (const check of manual.cases) {
+      assert(html.includes('id="' + check.id + '"'));
+      assert(html.includes(check.command));
+      assert(html.includes(check.file));
+    }
+    for (const { id } of manual.carts) {
       assert(html.includes('href="#cart-' + id + '"'));
       assert(html.includes('id="cart-' + id + '"'));
       assert(html.includes('href="#' + id + '"'));

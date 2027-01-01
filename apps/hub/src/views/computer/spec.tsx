@@ -318,14 +318,24 @@ function blocks(
       case "def":
         out.push(<div id={args}>{blocks(node.children, theme)}</div>);
         break;
-      case "require":
+      case "require": {
+        const check = spec.cases.find((entry) => entry.id === args);
         out.push(
           <div class="requirement" id={args}>
             {blocks(node.children, theme)}
-            <a href={"#cart-" + args}>View conformance cart · {args}</a>
+            {check ? (
+              <details>
+                <summary>Run {args}</summary>
+                <pre>{check.command}</pre>
+                <code>{check.file}</code>
+              </details>
+            ) : (
+              <a href={"#cart-" + args}>View conformance cart · {args}</a>
+            )}
           </div>,
         );
         break;
+      }
       case "struct": {
         const name = args.split(/\s+/)[0]!;
         out.push(layout(name), usedBy(name));

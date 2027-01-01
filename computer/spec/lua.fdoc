@@ -1,16 +1,6 @@
 @title{Lua cartridge library}
 
-@section[Cartridge lifetime]{
-A module returns callbacks. The host supplies an integer control value
-and local pointer state. An input callback can propose a new value. Drawing
-receives the accepted or locally predicted value, an animation clock in
-seconds and a read-only meter. Drawing must never submit shared changes.
-Each instance owns its module state. A new view attaches to an instance.
-
-The following signatures describe library operations. They add no system
-calls. Each graphics operation appends to the current frame. Coordinates
-are logical pixels, with positive Y down. Colours use packed RGB.
-}
+@include[callbacks.fdoc]
 
 @section[Graphics]{
 @fn[graphics_rect(x: f32, y: f32, w: f32, h: f32, color: u32)]{Fill a rectangle from its top left corner.}

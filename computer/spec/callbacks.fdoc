@@ -1,0 +1,75 @@
+@section[Writing a Lua cartridge]{
+@def[library/lua]{
+A Lua cartridge returns a table with a required draw function and an
+optional press function. The host loads the module once per instance.
+The Lua library translates calls to the display and control interfaces.
+A Lua script that constructs a saved Stitch project runs during authoring
+and has a separate environment.
+}
+
+Here is a complete indicator. Press once to move the bright square.
+Holding the button leaves the square in place.
+
+@code[lua]{
+local g = cj.graphics
+return {
+    press = function(value)
+        return 1 - value
+    end,
+    draw = function(value, seconds, meter)
+        g.rect(0, 0, 480, 270, 0x181629)
+        g.rect(24 + 48 * value, 24, 32, 32, 0xffce63)
+    end
+}
+}
+
+Start with the control value zero. When the adapter receives a press,
+it calls press(value) once before drawing. Return a Lua integer between
+zero and 4,294,967,295 inclusive. The VM passes the proposed value to
+draw in the same frame. It returns the value to the adapter only after
+draw succeeds. Treat the proposal as a preview until the authority
+accepts it. An ordinary redraw cannot change the shared value.
+
+The desktop adapter maps the viewport onto a logical 480 by 270 area,
+with x increasing rightward and y downward. It collects primary down
+events into one press for this tick. Movement with the button held
+updates the pointer without repeating the press. The keyboard activation
+can also request a press. Local hover, animation time and Lua variables
+are private. The current adapter checkpoints one 32-bit control field.
+
+@code{
+cj.input.x() and y()       logical pointer coordinates
+cj.input.pressed()         1 for a press in this tick, otherwise 0
+cj.input.held()            1 while the pointer button is held
+cj.graphics.rect(...)      x, y, width, height, RGB
+cj.graphics.line(...)      x1, y1, x2, y2, width, RGB
+cj.graphics.circle(...)    centre x, centre y, radius, RGB
+cj.graphics.text(...)      x, y, string, scale, RGB
+cj.signal.sample(i)        zero-based sample in the copied trace
+}
+
+Test input flags against 1. Lua treats the number zero as true. Drawing
+commands use packed 0xRRGGBB colours. Nonpositive rectangle dimensions
+and line widths produce no commands. Text advances by eight logical
+pixels times the scale per byte. The current bitmap alphabet substitutes
+a question mark for bytes outside printable ASCII.
+
+The monitor copies at most 128 samples and fills unused positions with
+zeros. A missing sample reads as zero. The standard room adapter passes
+zero for the meter. A quiet trace alone cannot establish whether a
+processor is connected.
+
+Loading fails for an invalid callback table. The current VM exposes
+tostring and a restricted math library without random or randomseed.
+It bounds memory and callback instruction use. The adapter accepts
+2,048 display commands per frame. A disc expands to horizontal spans,
+so one Lua call can exhaust that space. Stop using a failed frame. A
+script error can trap the portable guest.
+
+@code[files]{
+sdk/lua/cartridge.c
+sdk/odin/luacart/cart.odin
+sdk/lua/cj.gen.lua
+tools/verify/lua/sdk.mjs
+}
+}

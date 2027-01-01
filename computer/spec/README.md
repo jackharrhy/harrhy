@@ -1,4 +1,4 @@
-# ComputerJack specification
+# ComputerJack programmer's manual
 
 **Working draft.** Start at [spec.fdoc](spec.fdoc). Write the observable
 behavior there before choosing a host implementation. Give each declaration
@@ -9,6 +9,17 @@ Use descriptive headings so links survive section reordering. Git records
 the revision history. Keep external comparisons in References and explain
 each rule in terms a reader can test without opening another document.
 
+## Reading paths
+
+- Follow a [cartridge tick](execution.fdoc) from input through command submission.
+- Open a [resource](resources.fdoc), observe changes and handle loss of access.
+- Trace a [service](providers.fdoc) or implement the [three-document experiment](stream.fdoc).
+- Follow [admission](identity.fdoc), [ordered actions](network.fdoc) and [remote resources](remote.fdoc).
+- Choose a [local audio device](devices.fdoc) independently of the project.
+- Send [note signals](signals.fdoc) between processors or draw into a [surface](surfaces.fdoc).
+- Trace [Stitch routes and Pattern views](stitch.fdoc) back to a shared project.
+- Compare the [World simulation clock and picking](games.fdoc) with the [Lua callbacks](callbacks.fdoc) available to a small program.
+
 ## Declarations and diagrams
 
 Use `@enum[CJ_Kind u16]` for a single choice and `@bitflags[CJ_Rights u16 CJ_Right]`
@@ -18,6 +29,9 @@ page shows the checked Odin declaration. Fields, parameters, return types
 and explicit `@ref` links in a call produce links back to the users of a type.
 Each `@code[odin]` example is checked at package scope with the generated
 bindings on the build host and wasm32. Use distinct names across examples.
+Clang checks the syntax of `@code[c]` examples on both targets. List source
+paths relative to `computer/` in `@code[files]` so the build catches missing
+files. The Lua SDK test executes the indicator example from the manual.
 
 Use `@pic` for connections and `@sequence` for exchanges in time order. A
 repeated name denotes one participant. Put one message on each line and
@@ -40,6 +54,32 @@ Write a testable rule as `@require[revocation]{...}`. Its name is both an
 The Hub includes the C source that runs in the guest. Publication rejects
 duplicate anchors, missing cases and unlinked cases. Each cart asserts its
 own expected results. The runner independently checks command payloads.
+
+For a rule outside the guest, use a scoped name such as
+`@require[network/documents]{...}`. Register the command and source in
+[checks.ts](../tools/verify/spec/checks.ts). Run it without arguments to
+list the names. Publication checks the links. Run the checks separately.
+
+### Try the smallest service
+
+With Node and Clang, run this from `computer/`.
+
+```sh
+node tools/verify/spec/checks.ts network/documents
+```
+
+The [C service](../tools/verify/spec/stream/service.c) and
+[Node client](../tools/verify/spec/stream/client.mjs) share no headers or
+runtime. One writer saves notes while another open observes the revision.
+Both private pipes and a loopback TCP adapter carry the same bytes.
+This experiment does not connect to a World room.
+
+To check your own implementation, copy just `client.mjs` and run
+`node client.mjs ./my-service`. The executable reads standard input,
+writes replies to standard output and exits successfully on end of
+stream or invalid framing. Keep diagnostics on standard error.
+
+### Run the guest carts
 
 Build the desktop first to produce the baker, validator, WasmEdge runtime
 and Delay module. Install Clang, Odin, pkg-config and libvpx. Run the
@@ -65,9 +105,52 @@ executor replacement interleaves two writers locally. The last command
 above runs a separate mixed native and browser Workshop with real QUIC
 grants, executor loss and local resumption.
 
+### Check services and devices
+
+Use a fresh output directory for the native build. Run the hardware
+probe on a Mac with a working output and no `COMPUTER_AUDIO_FRAMES`
+override. It checks a muted impulse at the callback. The browser device
+suite simulates hot-plug and MIDI events. The separate browser probe
+compares the reported sample rate with a live, silent AudioContext.
+
+```sh
+node build.ts native target/manual-room ../games/world
+for check in host/resources host/routes network/journal network/formats \
+  network/documents network/admission browser/devices device/output replay/workshop
+do
+  node tools/verify/spec/checks.ts "$check" target/manual-room/native/player || exit 1
+done
+node tools/verify/spec/device/browser.mjs target/manual-room/native/play
+```
+
+The full web unit suite also uses Adder. If you built only World,
+run `target/computer programs hosts/web adder` before `pnpm --dir hosts/web test`.
+
+See the [private room check](../tools/verify/resources/README.md#three-machine-check)
+for both the full wall and a transport-only run. Neither measures
+speaker latency or verifies a physical MIDI keyboard.
+
 For [Stitch projects](stitch.fdoc), run [the authoring experiments](../tools/verify/stitch)
 to compare Lua, KV3 and a canvas edit. The views cart checks scoped route
-counts. It does not exercise a room transport or an audio device.
+counts and verifies that a stale edit leaves the accepted route intact.
+It does not exercise a room transport or an audio device.
+
+Run the chapter checks after building the desktop and the World catalog.
+The replay uses the Workshop bake and checks picking without a renderer.
+The signal tests process samples in memory. Each linked cart covers only
+its named requirement.
+
+```sh
+node tools/verify/stitch/run.ts
+node tools/verify/csg/replay.ts >target/csg.csv
+node tools/build/dsp.mjs carts/tempo carts/steps carts/pocket carts/sum carts/oscilloscope
+node tools/verify/rack/pocket.mjs
+node tools/verify/lua/sdk.mjs
+for package in sdk/odin/tests shared/composition shared/fdoc; do
+  odin test "$package" -collection:computer=sdk/odin -collection:shared=shared \
+    -vet -strict-style "-extra-linker-flags:-fuse-ld=/usr/bin/ld -L$PWD/target/tools" || exit 1
+done
+```
 
 | Subject                                 | Code                                                             | Current checks                                      |
 | --------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------- |

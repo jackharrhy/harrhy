@@ -1,0 +1,141 @@
+@section[Writing a room cartridge]{
+World exports fe_cart_init, sets the room's workspace connections and
+calls the runtime's start procedure with a table of Hooks. The runtime
+reads the capabilities, resolves the requested room and owns the
+input and command buffers. The game supplies the rules. In World,
+room_step advances the participants and cables, and visitors draws
+their bodies.
+
+A game implementing the same interface supplies room(fresh) to prepare
+the current room, step(world, before) for simulation and draw(ring,
+camera, overlay) for presentation. The previous body is sampled after
+platform and board updates and before player movement. The arguments
+are borrowed for the call. Room edits can replace the storage behind
+a mesh or actor between calls. Keep identifiers and resolve them again.
+
+@def[engine/steps]{
+The room clock accumulates the duration from @ref[tick-input]{each tick}.
+Every three units of the 300 Hz clock consume one simulation interval
+of 10 milliseconds. Carry the remainder into the next tick. Two ticks
+of five units therefore consume one interval then two, leaving one unit.
+}
+
+While using a screen or editing the room, the local movement simulation
+returns early. Time still advances. Closing a screen must never replay
+all the movement skipped while it was open. A frozen body and a paused
+simulation differ. The game step can still run while movement is frozen.
+
+@sequence[The normal shared room path can finish without drawing a new view.]{
+Host -> Runtime : tick and events
+Runtime -> Session : receive updates
+Runtime -> Game : consume simulation intervals
+Runtime -> Session : publish result
+Runtime -> Renderer : prepare uploads
+Renderer --> Host : commands
+}
+
+An intermission can take over input and presentation before the room
+advances. During ordinary play the runtime publishes the shared result
+before checking whether this frame only has room for uploads. Advance
+game rules from simulation. A draw callback may be skipped or replaced
+by a screen view.
+
+On entering a room, the runtime calls room(true) before reset(portal).
+A committed replacement of the current editable room can call
+room(false). Reacquire the scene on either path. A game can receive
+the same room name with new geometry.
+
+@code[files]{
+engine/runtime/hooks.odin
+engine/runtime/boot.odin
+engine/runtime/frame.odin
+engine/runtime/spawn.odin
+../games/world/program/entry.odin
+../games/world/program/leads.odin
+}
+}
+
+@section[Predicting a view]{
+An accepted movement command advances the body at 100 Hz. The local
+camera can borrow a copy of that body, apply outstanding look input
+and interpolate part of a movement step. Use the committed body for
+collision, possession and published snapshots.
+
+For example, a visitor can see a portal before the next room update.
+The authority decides when the visitor entered it. A late participant
+must not travel because it replayed someone else's old contact. When
+the visitor operates a screen, pointer input belongs to that screen.
+Suppress the ordinary walking forecast until focus returns.
+
+Keep the journal and the @ref[room/baseline]{latest pose} separate.
+Accepting a newer pose does not acknowledge an outstanding edit.
+
+@code[files]{
+engine/runtime/camera.odin
+engine/runtime/movement.odin
+engine/runtime/participants.odin
+}
+}
+
+@section[Moving a cut]{
+A subtractive brush removes part of another solid. Keep the cutter's
+identity when moving it. Replace the affected geometry and collision
+surface together. Invalidate the shadows of affected lamps. Unrelated
+surfaces can retain their cached lighting.
+
+The Workshop replay supplies a bench with its top at 0.88 and the
+bottom of a recess at 0.60. Move the cutter 0.75 along X. The old
+centre now hits the top and the new centre hits the recess. Undo
+restores the first geometry. Redo restores the second.
+
+If the edit runs out of workspace, preserve the last committed geometry,
+revision, history cursor and light invalidation state. A failed edit
+must not leave a hole visible only to the collision system.
+
+@code[files]{
+engine/runtime/cutters.odin
+engine/runtime/history.odin
+engine/runtime/shadows.odin
+tools/verify/csg/main.odin
+}
+}
+
+@section[Picking a screen]{
+@def[engine/pick]{
+A surface on a room mesh has two coordinate systems. The ray intersects
+positions in the room. The hit's triangle weights interpolate the three
+texture coordinates. Use those coordinates to address the image. A
+rectangular approximation of the screen would make holes clickable.
+}
+
+For a tilted triangle, assign the following vertices in order.
+
+@code{
+Position      Texture coordinate
+(0,  0, 0)    (0, 0)
+(0, -2, 1)    (0, 1)
+(4,  0, 0)    (1, 0)
+}
+
+A ray from (1, -1, 2) pointing along negative Z reaches the triangle
+at distance 1.5. The weights are one quarter, one half and one quarter.
+The image coordinate is (0.25, 0.5). On a 960 by 540 panel this gives
+(240, 270). At x = 3 the ray passes through the missing corner. A
+closer hit at distance 1 hides the panel. Back faces do not accept input.
+
+@require[replay/workshop]{
+Hit the tilted triangle at the interpolated coordinates. Reject the
+missing corner, a back face and a hit beyond the closest obstruction.
+}
+
+The image_hit routine returns the supplied distance limit on a miss.
+Use the coordinates only when the returned distance is strictly less
+than that limit. The replay verifies this geometry and camera framing.
+Device grants and delivery to a live room require separate checks.
+
+@code[files]{
+engine/runtime/image_material.odin
+engine/runtime/entities.odin
+tools/verify/csg/panel.odin
+}
+}

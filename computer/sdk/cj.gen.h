@@ -93,9 +93,9 @@ int32_t cj_stat(CJ_Handle handle, uint8_t * dst, uint32_t cap);
 
 // Require Read. Copy up to cap bytes of a document starting at offset and
 // return the count. Reading exactly at the end returns zero. An offset past
-// the end is invalid. Return at most 2,147,483,647 bytes in one call so the
-// count fits the signed result. A nonempty read before the end must make
-// progress or report an error.
+// the end is invalid. With nonzero capacity, a read before the end must
+// make progress or report an error. The C adapter rejects a capacity above
+// 4,194,304 bytes with Exhausted.
 int32_t cj_read(CJ_Handle handle, uint64_t offset, uint8_t * dst, uint32_t cap);
 
 // Require Write. Replace the whole document with len bytes. An empty

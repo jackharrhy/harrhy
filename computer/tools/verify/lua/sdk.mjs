@@ -60,12 +60,41 @@ function open(script) {
   new Uint8Array(e.memory.buffer, src, bytes.length).set(bytes);
   return e.cj_open_game(src, bytes.length);
 }
-function frame(g, v = 0, pressed = 0, x = 0, y = 0, t = 1.25) {
+function frame(g, v = 0, pressed = 0, x = 0, y = 0, t = 1.25, held = pressed) {
   new Uint32Array(e.memory.buffer, value, 1)[0] = v;
-  const count = e.cj_frame(g, cmd, 2048, value, t, x, y, pressed, pressed, 0);
+  const count = e.cj_frame(g, cmd, 2048, value, t, x, y, pressed, held, 0);
   assert.ok(count > 0);
   return [count, new Uint32Array(e.memory.buffer, value, 1)[0]];
 }
+
+// Exercise the exact example printed in the programmer's manual.
+const library = JSON.parse(readFileSync("target/lua-api/library.json", "utf8"));
+const example = library.nodes
+  .flatMap((node) => node.children ?? [])
+  .find((node) => node.name === "code" && node.args === "lua");
+assert.ok(example, "Missing indicator example");
+const indicator = open(example.children.map((n) => n.text).join(""));
+assert.ok(indicator);
+let control = 0;
+for (const [press, held, expected] of [
+  [0, 0, 0],
+  [1, 1, 1],
+  [0, 1, 1],
+  [0, 0, 1],
+  [1, 1, 0],
+]) {
+  const [count, next] = frame(indicator, control, press, 0, 0, 0, held);
+  assert.equal(count, 2);
+  assert.equal(next, expected);
+  const square = new DataView(e.memory.buffer, cmd + 32, 32);
+  assert.equal(square.getFloat32(0, true), expected ? 72 : 24);
+  assert.equal(square.getUint32(16, true), 0xffce63);
+  control = next;
+}
+e.cj_close_game(indicator);
+console.log(
+  "Manual indicator: idle, press, hold, release and second press passed",
+);
 function stats(samples) {
   const sorted = samples.toSorted((a, b) => a - b);
   return [sorted[10], sorted[19]].map((n) => n.toFixed(2)).join("/");

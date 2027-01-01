@@ -1,0 +1,99 @@
+@section[Serving three documents]{
+This experiment tests whether a second implementer can serve documents
+using only an ordered byte stream. It is separate from the World protocol.
+The launcher gives one client a private pipe to one fresh service.
+The pipe is the entire grant. There is no listener, authentication exchange
+or access to host files. Never expose this example as a public service.
+
+@def[service/stream]{
+Each request and reply starts with a little-endian u32 body length.
+Count only bytes following that word. Request bodies contain a one-byte
+operation followed by its arguments. Reply bodies contain a signed i32
+status followed by the result. All integers use little-endian encoding.
+Status zero means success. Errors carry no result.
+
+Read exactly the declared bytes, even across short reads. Process one
+request at a time, in order. Flush each reply. Reject lengths outside
+1 through 4109 by closing the stream without a reply. Close on incomplete
+input. End of stream releases every open and discards the documents.
+The test launcher uses standard input and output. Exit successfully
+on end of stream or invalid framing. Keep diagnostics on standard error.
+}
+
+@code{
+Op  Name     Arguments                          Result
+1   List     none                               names
+2   Open     rights:u16 path:bytes              open:u32
+3   Stat     open:u32                           CJ_Stat
+4   Read     open:u32 offset:u64 count:u32      bytes
+5   Write    open:u32 expected:u64 data:bytes   none
+6   Changed  open:u32                           changed:u8
+7   Close    open:u32                           none
+}
+
+Bytes occupy the remaining body. Names are ASCII with a single line
+feed after each. The root lists clock, hello and notes in that order.
+Open accepts these exact names with or without one leading slash.
+Use @ref[abi/rights]{Read, Write and Observe} and the 24-byte
+@ref[abi/stat]{document status} layout. Each open gets an independent
+observation cursor at the current revision. Its nonzero number belongs
+only to this stream and must never be reused. Support eight simultaneous
+opens. Closing an unknown number succeeds.
+
+All three names allow Read and Observe. Only notes allows Write.
+Open grants the exact requested subset or fails. Stat returns the
+document length, revision, granted rights and document kind. Read
+requires Read, Write requires Write and Changed requires Observe.
+An offset past the end is invalid. A zero expected revision skips
+the revision check. Write accepts arbitrary bytes, including zeroes.
+
+All three documents start at revision one. The read-only hello contains
+the six bytes 68 65 6c 6c 6f 0a. Notes starts empty. Every save that
+changes notes advances its revision once and updates the read-only clock.
+Clock contains the notes revision as a u64 and has that same revision.
+It measures commits, not wall time. Identical saves leave both unchanged.
+
+@require[network/documents]{
+Reading returns up to count bytes. Reading at the end succeeds.
+A save replaces all bytes of notes. Check a nonzero expected revision
+before comparing bytes. A changed check returns one once per observed
+revision change and zero thereafter. Several edits may coalesce.
+An error must leave all opens and both revisions unchanged.
+}
+
+Reject an unknown operation with Unsupported (-6) and wrong argument
+lengths with Invalid (-1). Open returns Denied (-3) for unknown names,
+empty masks or unsupported rights. Check handle lifetime (Stale, -4)
+before rights (Denied), then offsets (Invalid) or expected revision
+(Conflict, -5). Status needs only a live open. Limit notes to 4096 bytes.
+Use Exhausted (-7) for resource or counter exhaustion. Never wrap.
+
+@code{
+List     01 00 00 00 01
+Reply    16 00 00 00 00 00 00 00 63 6c 6f 63 6b 0a
+         68 65 6c 6c 6f 0a 6e 6f 74 65 73 0a
+}
+
+@sequence[A writer and an observer share one stream.]{
+Client -> Service : Open notes for writing
+Service --> Client : A
+Client -> Service : Open clock for reading and observation
+Service --> Client : B
+Client -> Service : Replace notes through A at revision one
+Service --> Client : Saved
+Client -> Service : Changed through B
+Service --> Client : One
+}
+
+To check another implementation, give the client a path to the service
+executable. The client starts a new process for each test stream.
+
+@code{
+node tools/verify/spec/stream/client.mjs ./my-service
+}
+
+@code[files]{
+tools/verify/spec/stream/service.c
+tools/verify/spec/stream/client.mjs
+}
+}

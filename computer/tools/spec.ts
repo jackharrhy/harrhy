@@ -5,10 +5,12 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checks } from "./verify/spec/checks.ts";
 
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const out = "target/spec";
@@ -107,21 +109,63 @@ else if (readFileSync("sdk/cj.gen.h", "utf8") !== header)
 const directory = "tools/verify/spec/carts";
 const files = new Set(readdirSync(directory).filter((f) => f.endsWith(".h")));
 const carts: { id: string; source: string }[] = [];
+const other = new Map(checks);
+const cases: { id: string; file: string; command: string }[] = [];
 const examples: string[] = [];
 function collect(children: Node[]) {
   for (const n of children) {
     if (n.name === "require") {
       const id = n.args ?? "";
-      if (!/^[a-z][a-z0-9-]*$/.test(id) || !files.delete(id + ".h"))
-        throw new Error("Missing or duplicate conformance cart " + id);
-      carts.push({ id, source: read(directory + "/" + id + ".h") });
+      const check = other.get(id);
+      if (check) {
+        if (!statSync(check.source, { throwIfNoEntry: false })?.isFile())
+          throw Error("Missing conformance source " + check.source);
+        other.delete(id);
+        cases.push({
+          id,
+          file: check.source,
+          command:
+            "node tools/verify/spec/checks.ts " +
+            id +
+            (id === "network/admission" ? " PATH_TO_PLAYER" : ""),
+        });
+      } else {
+        if (!/^[a-z][a-z0-9-]*$/.test(id) || !files.delete(id + ".h"))
+          throw new Error("Missing or duplicate conformance check " + id);
+        carts.push({ id, source: read(directory + "/" + id + ".h") });
+      }
     }
-    if (n.name === "code" && n.args === "odin")
-      examples.push(n.children?.map((c) => c.text).join("") ?? "");
+    if (n.name === "code") {
+      const body = n.children?.map((c) => c.text).join("") ?? "";
+      if (n.args === "odin") examples.push(body);
+      if (n.args === "files") {
+        for (const file of body.trim().split(/\r?\n/))
+          if (!statSync(file.trim(), { throwIfNoEntry: false })?.isFile())
+            throw Error("Missing manual source " + file);
+      }
+      if (n.args === "c") {
+        for (const target of [[], ["--target=wasm32-unknown-unknown"]])
+          execFileSync(
+            "clang",
+            [
+              ...target,
+              "-Isdk",
+              "-ffreestanding",
+              "-std=c11",
+              "-fsyntax-only",
+              "-x",
+              "c",
+              "-",
+            ],
+            { input: body, stdio: ["pipe", "inherit", "inherit"] },
+          );
+      }
+    }
     if (n.children) collect(n.children);
   }
 }
 collect(nodes);
+if (other.size) throw Error("Unlinked checks " + [...other.keys()].join(", "));
 if (files.size)
   throw new Error("Unlinked conformance carts " + [...files].join(", "));
 writeFileSync(out + "/examples.odin", "package spec\n" + examples.join("\n"));
@@ -144,7 +188,7 @@ for (const file of ["spec.ir.gen.json", "fbt1-tokens.gen.ts"]) {
       ? execFileSync(
           process.execPath,
           ["../apps/hub/scripts/render-computer-diagrams.ts"],
-          { input: JSON.stringify({ ...doc, carts }), encoding: "utf8" },
+          { input: JSON.stringify({ ...doc, carts, cases }), encoding: "utf8" },
         )
       : read(source);
   const formatted = execFileSync(
