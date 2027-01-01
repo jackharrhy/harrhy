@@ -375,10 +375,10 @@ A cartridge cannot name an executable or read host files through this path.
 Each record starts with ASCII CJP1 followed by five little-endian u32
 words, then the declared bytes. Only a complete record is delivered.
 
-| Kind | Width or rate | Height or channels | Frequency | Byte count | Payload |
-|---|---:|---:|---:|---:|---|
-| 0 | w | h | frames per second | 4 × w × h | tightly packed RGBA8, top row first |
-| 1 | 48000 | 2 | 50 | 3840 | 960 stereo frames, signed 16-bit little endian |
+| Kind | Width or rate | Height or channels |         Frequency | Byte count | Payload                                        |
+| ---- | ------------: | -----------------: | ----------------: | ---------: | ---------------------------------------------- |
+| 0    |             w |                  h | frames per second |  4 × w × h | tightly packed RGBA8, top row first            |
+| 1    |         48000 |                  2 |                50 |       3840 | 960 stereo frames, signed 16-bit little endian |
 
 The image profile stays fixed until EOF. Malformed headers and truncated
 records retire both endpoints. A stalled pipe must let the host continue
@@ -405,18 +405,18 @@ private World membership and ordered CJRM2 channel as the display and mixer.
 It is outside the portable cart ABI. Only a local operator can attach a pipe
 or start the external processor. Room packets never select an executable.
 
-* Track 2 requests a combined recording. Image and audio grants cannot
+- Track 2 requests a combined recording. Image and audio grants cannot
   request it. Both sides name the other participant. The room only advertises
   this track to requesters, so older viewers still see the two ordinary tracks.
-* The offer profile is `[32768, 0, 1, 64]`. A request places the starting
+- The offer profile is `[32768, 0, 1, 64]`. A request places the starting
   block in word two. A new position replaces the grant. Eight blocks may be
   outstanding. The DATA profile contains the record size and absolute block
   index. A zero byte precedes each full block. A one byte precedes the final
   short block, which is empty for an exact multiple. ACK follows output.
-* A recording can resume from a verified, block-aligned prefix. The receiver
+- A recording can resume from a verified, block-aligned prefix. The receiver
   writes only the suffix. A live pipe starts at block zero. Replay data is
   opaque. A transfer boundary alone cannot restore a renderer or decoder.
-* The native receiver creates a new, private destination file. A dash selects
+- The native receiver creates a new, private destination file. A dash selects
   a supervised binary pipe on file descriptor 3 on POSIX. Standard output is
   reserved for diagnostics. Keep input on a separate participant from the app
   with a display. The command-line participant has one selected remote peer.

@@ -226,7 +226,9 @@ export function timedStereo(
       source.buffer = clip;
       source.connect(sink);
       active.add(source);
-      source.onended = () => active.delete(source);
+      source.addEventListener("ended", () => active.delete(source), {
+        once: true,
+      });
       source.start(deadlineMs / 1000);
     },
     close() {

@@ -6,10 +6,11 @@ import { once } from "node:events";
 import assert from "node:assert/strict";
 let text = "";
 for await (const buf of process.stdin) text += buf;
-const { modules, invite, size, preview, entities, lead } = JSON.parse(text);
+const options = JSON.parse(text);
+const { modules, invite } = options;
 const url = new URL(invite);
 const [seat, ticket, pin] = url.hash.slice(6).split(".");
-if (!preview) assert.equal(seat, "2");
+if (!options.preview) assert.equal(seat, "2");
 const http = createServer((req, res) => {
   if (req.url === "/")
     return res.end("<!doctype html><title>Replay check</title>");
@@ -39,11 +40,22 @@ try {
     "http://127.0.0.1:" + url.port + (local ? "/transport.js" : "/"),
   );
   const summary = await page.evaluate(
-    async ({ endpoint, key, token, size, player, preview, entities, lead }) => {
+    async ({
+      endpoint,
+      cert,
+      token,
+      size,
+      player,
+      preview,
+      entities,
+      lead,
+    }) => {
       const { connectTransport, request, JOIN, READ, sessionCore } =
-        await import("/session.js");
-      const { channel, openMediaStreams } = await import("/transport.js");
-      const socket = await connectTransport(endpoint, new Uint8Array(key));
+        await import(new URL("/session.js", location.origin).href);
+      const { channel, openMediaStreams } = await import(
+        new URL("/transport.js", location.origin).href
+      );
+      const socket = await connectTransport(endpoint, new Uint8Array(cert));
       try {
         const member = await request(socket, JOIN, {
           player,
@@ -77,8 +89,9 @@ try {
             await socket.transport.createBidirectionalStream(),
           );
           if (self !== player || !lane) throw Error("Audio stream not bound");
-          const { movieAudio, spectatorBuffer, timedStereo } =
-            await import("/movie.js");
+          const { movieAudio, spectatorBuffer, timedStereo } = await import(
+            new URL("/movie.js", location.origin).href
+          );
           const ids = [0, 0];
           const report = {
             player,
@@ -296,19 +309,19 @@ try {
     },
     {
       endpoint: "https://" + url.host + "/session",
-      key: [...Buffer.from(pin, "hex")],
+      cert: [...Buffer.from(pin, "hex")],
       token: [...Buffer.from(ticket, "hex")],
-      size,
+      size: options.size,
       player: Number(seat),
-      preview,
-      entities,
-      lead,
+      preview: options.preview,
+      entities: options.entities,
+      lead: options.lead,
     },
   );
-  if (preview)
+  if (options.preview)
     console.log("PASS preview", browser.version(), JSON.stringify(summary));
   else {
-    assert.equal(summary.total, size);
+    assert.equal(summary.total, options.size);
     console.log("PASS browser QUIC transport", browser.version(), summary);
   }
 } finally {

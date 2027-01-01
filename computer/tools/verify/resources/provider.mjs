@@ -17,7 +17,8 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import assert from "node:assert/strict";
 
-const [build, output, mode = "bars"] = process.argv.slice(2);
+const hash = (b) => createHash("sha256").update(b).digest("hex");
+const [build, proofPath, mode = "bars"] = process.argv.slice(2);
 const late = mode === "late";
 const verified = mode === "verified" || late;
 // Additional test browsers take their individual invitation over stdin.
@@ -27,7 +28,7 @@ const slowAudio = process.env.COMPUTER_PREVIEW_STALL === "1";
 if (slowAudio) assert.ok(observers.length > 0);
 const baseSeats = verified ? 4 : 2;
 const seats = baseSeats + observers.length;
-const dir = resolve(output);
+const dir = resolve(proofPath);
 const native = resolve(build, "release/native");
 const exe = native + "/player";
 const project = dir + "/world";
@@ -170,7 +171,7 @@ try {
         return false;
       });
   });
-  let result;
+  const observation = {};
   function observe() {
     const peer = spawn(
       process.execPath,
@@ -184,7 +185,7 @@ try {
       { cwd: dir, stdio: ["ignore", "inherit", "inherit"], timeout: 75000 },
     );
     children.push(peer);
-    result = once(peer, "exit");
+    observation.result = once(peer, "exit");
   }
   if (!late) observe();
   if (mode === "bars") {
@@ -199,14 +200,20 @@ try {
     const file = process.argv[5];
     const block = 32768;
     const hashes = [];
-    const hash = (b) => createHash("sha256").update(b).digest("hex");
     for await (const bytes of createReadStream(file, { highWaterMark: block }))
       hashes.push(hash(bytes));
     const run = (args) => {
-      const child = spawn("target/tools/replay", args, {
-        stdio: ["pipe", "ignore", "inherit", "pipe"],
-        timeout: 65000,
-      });
+      const child = spawn(
+        resolve(
+          "target/tools",
+          process.platform === "win32" ? "replay.exe" : "replay",
+        ),
+        args,
+        {
+          stdio: ["pipe", "ignore", "inherit", "pipe"],
+          timeout: 65000,
+        },
+      );
       children.push(child);
       child.result = once(child, "exit").then(([code]) =>
         assert.equal(code, 0),
@@ -230,7 +237,7 @@ try {
     adapter.stdout.on("data", (bytes) => {
       decoded += bytes.length;
       if (decoded >= 2 * 1024 * 1024 && !complete) overlapped = true;
-      if (late && !result && decoded >= 24 * 1024 * 1024) {
+      if (late && !observation.result && decoded >= 24 * 1024 * 1024) {
         console.log("Late viewer joining after", decoded, "provider bytes");
         observe();
       }
@@ -287,15 +294,15 @@ try {
     (await Promise.all(checks)).every(Boolean),
     "preview verification failed",
   );
-  assert.ok(result, "producer never reached late join");
-  const [code] = await result;
+  assert.ok(observation.result, "producer never reached late join");
+  const [code] = await observation.result;
   assert.equal(code, 0);
   if (slowAudio) {
     assert.ok(deferred, "no video was deferred during withheld audio credit");
     assert.ok(!dropped, "audio credit expired");
   }
 } finally {
-  for (const p of children.reverse()) p.kill();
+  for (const p of children.toReversed()) p.kill();
   await Promise.allSettled(
     children.map((p) =>
       p.exitCode === null && p.signalCode === null

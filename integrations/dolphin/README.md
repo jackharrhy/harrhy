@@ -158,10 +158,10 @@ Each run delivered all 337 verified blocks on the Mac and the adapter
 lost zero input records. The numbers below count 20 ms blocks that expired
 in the publisher's per-viewer audio queue after the adapter.
 
-| Run | Mac Chrome | Newport Chrome | Windows Edge | Elapsed presentation |
-| --- | ---: | ---: | ---: | ---: |
-| First | 0 | 0 | 1 | 23.45 s |
-| Repeat | 0 | 11 | 38 | 23.44 s |
+| Run    | Mac Chrome | Newport Chrome | Windows Edge | Elapsed presentation |
+| ------ | ---------: | -------------: | -----------: | -------------------: |
+| First  |          0 |              0 |            1 |              23.45 s |
+| Repeat |          0 |             11 |           38 |              23.44 s |
 
 Both runs failed the zero-expiration test. A separate local moving-bars
 control with the same credit hold deferred six pictures with no audio
@@ -185,12 +185,12 @@ browser tests monitored a shorter playout interval and then revoked both
 tracks. Audio was scheduled into a muted sink. Slack is measured at the
 time of scheduling against the browser audio clock.
 
-| Observer | Entity bytes | Pictures / audio blocks tested | Max picture / audio arrival gap | Minimum audio scheduling slack |
-| --- | ---: | ---: | ---: | ---: |
-| Newport Chrome | 0 | 100 / 254 | 463 / 355 ms | 58 ms |
-| Windows Edge | 0 | 103 / 317 | 967 / 326 ms | 68 ms |
-| Newport Chrome | 574,080 | 103 / 224 | 371 / 333 ms | 57 ms |
-| Windows Edge | 554,496 | 101 / 245 | 608 / 325 ms | 70 ms |
+| Observer       | Entity bytes | Pictures / audio blocks tested | Max picture / audio arrival gap | Minimum audio scheduling slack |
+| -------------- | -----------: | -----------------------------: | ------------------------------: | -----------------------------: |
+| Newport Chrome |            0 |                      100 / 254 |                    463 / 355 ms |                          58 ms |
+| Windows Edge   |            0 |                      103 / 317 |                    967 / 326 ms |                          68 ms |
+| Newport Chrome |      574,080 |                      103 / 224 |                    371 / 333 ms |                          57 ms |
+| Windows Edge   |      554,496 |                      101 / 245 |                    608 / 325 ms |                          70 ms |
 
 The source was a private recording sent on the Mac. This test measures
 the browser fallback in a shared room. The Mac's earlier direct Windows

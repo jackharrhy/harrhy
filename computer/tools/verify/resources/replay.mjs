@@ -92,9 +92,9 @@ try {
         ' | base64 --decode)"',
     ]);
     const modules = Object.fromEntries(
-      ["session.js", "session.wasm", "transport.js"].map((file) => [
-        file,
-        readFileSync(root + "/native/play/" + file, "base64"),
+      ["session.js", "session.wasm", "transport.js"].map((moduleName) => [
+        moduleName,
+        readFileSync(root + "/native/play/" + moduleName, "base64"),
       ]),
     );
     rx.stdin.end(

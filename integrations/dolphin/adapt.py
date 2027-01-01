@@ -103,7 +103,7 @@ else:
     else if (m_drawable)
     {""",
     )
-    metal.write_text('#include <vector>\n#include "preview.inc"\n' + source)
+    metal.write_text('#include <vector>\n#include "preview.h"\n' + source)
     Path("FifoPlayer.cpp").rename("FifoPlayer.mm")
     generate(
         "DolphinNoGUI/PlatformMacos.mm",

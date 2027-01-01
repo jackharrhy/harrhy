@@ -1,13 +1,7 @@
 {
   "buffer_needed_at_4700kbps_s": 9.897,
   "buffer_needed_at_5Mbps_s": 8.4833,
-  "result": [
-    "t=43626",
-    "state=09",
-    "inning=3",
-    "away=3",
-    "home=0"
-  ],
+  "result": ["t=43626", "state=09", "inning=3", "away=3", "home=0"],
   "frames": 38900,
   "nominal_s": 648.9816666666667,
   "sender_s": 1224.9163489999999,
