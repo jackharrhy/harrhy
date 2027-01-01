@@ -37,6 +37,7 @@ Player :: struct {
 	last: time.Tick,
 	frames: u64,
 	closed, replaying: bool,
+    provider: Provider_State,
     journal_clock: bool,
 	message: [4096]byte,
 }

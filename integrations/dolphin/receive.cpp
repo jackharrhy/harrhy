@@ -347,12 +347,12 @@ int main(int argc, char **argv) {
   wire.close();
   producer.join();
   reader.join();
-  provider_stop();
+  const bool delivered = provider_stop();
   if (getenv("GX_PROVIDER")) provider_activity(false);
   if (checkpoint::writer.joinable())
     checkpoint::writer.join();
   // The frontend can return success after a termination signal.
-  if (getenv("GX_PROVIDER") && !drained)
+  if (!delivered || (getenv("GX_PROVIDER") && !drained))
     return 3;
   return checkpoint::frame && !checkpoint::saved ? 2 : code;
 }

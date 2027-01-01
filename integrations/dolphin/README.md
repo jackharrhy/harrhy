@@ -57,6 +57,43 @@ or `MATCH_FIXTURE` for server.sh. This validates frozen orders for a live
 match. Home team is explicit and starred settings are rejected. The
 exhibition still uses the fixture stadium and rules.
 
+## Viewing an existing room
+
+Run the Mac receiver in a private working directory. The operator needs
+two distinct invitations, one to receive replay bytes and another to
+publish a normal Stitch feed. Both must belong to the same trusted room.
+The sender needs its own invitation and the replay receiver's participant
+number. Use the same one-use key on those two replay endpoints only.
+Set the paths below to absolute paths. The local player needs the same
+World build as the authority. Use a room with a shared Stitch board.
+
+```bash
+set -eo pipefail
+"$REPLAY" receive "$RECEIVER_INVITE" "$PIN" "$SENDER_NUMBER" 0 - \
+  --live-key "$MATCH_KEY" 3>&1 1>&2 |
+  GX_PROVIDER=1 sh "$ADAPTER/watch.sh" "$RECEIVE" |
+  "$PLAYER" play --join "$PUBLISHER_INVITE" --provider-stdin
+```
+
+Descriptor 3 carries verified replay bytes. Diagnostics stay off the
+media pipe. The Mac renders GX locally and publishes image and audio
+to subscribers. A spectator selects that publishing participant's Room
+feed on the shared board, then connects it to a projector. No game disc,
+key or Dolphin executable is needed on preview clients.
+
+Check every process's exit status. In provider mode a broken pipe or an
+overflow in either adapter queue fails the receiver even if Metal
+presented every frame. Stitch counters only cover what reached its pipe.
+The native participant exits on complete input and fails a partial record.
+
+The direct pipe above ran on Mac with the unmodified Workshop spawn points
+and a 1,400-frame recording, with no spectator connected. The provider
+mounted and consumed 701 images and 1,168 stereo blocks. A separate test
+with Chrome viewers forced a 20 s replay outage, resumed at page 243 and
+delivered the same record counts with no drops in the adapter or publisher.
+The browser observations cover part of the clip. They do not prove
+continuous playout through a 20 s outage.
+
 ## Native room publisher
 
 Run `station.py --room REPLAY TICKET GAME_PIN VIEWER` on the producer.

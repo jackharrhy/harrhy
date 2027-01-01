@@ -22,6 +22,7 @@ struct Output {
   FILE* pipe = nullptr;
   std::thread writer;
   bool done = false;
+  bool failed = false;
   unsigned drops[2]{};
 
   void push(unsigned kind, const void* data, size_t bytes) {
@@ -52,6 +53,7 @@ struct Output {
           fwrite(r.bytes.data(),1,r.bytes.size(),pipe)!=r.bytes.size() ||
           fflush(pipe)) {
         guard.lock();
+        failed = true;
         done = true;
         return;
       }
@@ -81,15 +83,16 @@ void provider_image(const uint8_t* rgba) {
   out.push(0,rgba,640*360*4);
 }
 
-void provider_stop() {
+bool provider_stop() {
   if (!out.writer.joinable())
-    return;
+    return true;
   {
     std::lock_guard guard(out.lock);
     out.done=true;
     out.changed.notify_one();
   }
   out.writer.join();
-  fclose(out.pipe);
+  const bool closed = fclose(out.pipe) == 0;
   fprintf(stderr,"Provider drops image=%u audio=%u\n",out.drops[0],out.drops[1]);
+  return closed && !out.failed && !out.drops[0] && !out.drops[1];
 }

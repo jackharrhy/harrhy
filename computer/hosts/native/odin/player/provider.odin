@@ -9,6 +9,8 @@ import "../../../../shared/relay"
 import "../../../../shared/session"
 import q "../../../../core/network/quic"
 
+Provider_State :: enum { Off, Waiting, Streaming, Finished, Failed }
+
 Provider :: struct {
     active:bool,
     input:^Provider_Pipe,
@@ -17,6 +19,7 @@ Provider :: struct {
     body:[dynamic]byte,
     image:relay.Profile,
     records:[2]int,
+    next_audio:time.Tick,
 }
 
 // A kernel pipe may hold only a fraction of a frame. Draining it once
@@ -90,28 +93,52 @@ open_provider :: proc(d:^Desktop) {
     d.topology=true
 }
 
-pump_provider :: proc(d:^Desktop,s:^q.Client) {
+pump_provider :: proc(d:^Desktop,s:^q.Client) -> (state:Provider_State) {
+    state=.Streaming
     b:=&d.broadcast
     p:=&b.provider
-    if !p.active {return}
+    if !p.active {return .Failed}
     // Limit work per host tick even for an unpaced pipe.
     for _ in 0..<128 {
         header:=(cast(^[size_of(relay.Provider_Header)]byte)&p.header)[:]
         reading:=p.used<len(header)
+        // Input can accumulate during startup. Keep the interleaved records
+        // in the pipe until this block is due instead of spending every
+        // subscriber's audio credit in a single tick.
+        if !reading && p.header.kind==relay.AUDIO && p.next_audio!={} &&
+           time.tick_diff(time.tick_now(),p.next_audio)>0 {return}
         dest:=header[p.used:] if reading else p.body[p.used-len(header):]
         n:=provider_read(p.input,dest)
         if n==0 {return}
-        if n<0 {detach_provider(d,p.used!=0);return}
+        if n<0 {
+            invalid:=p.used!=0 || p.records=={}
+            detach_provider(d,invalid)
+            return .Failed if invalid else .Finished
+        }
         p.used+=n
         if n<len(dest) {continue}
         if reading {
-            if !relay.provider_valid(p.header,p.image) {detach_provider(d,true);return}
+            if !relay.provider_valid(p.header,p.image) {detach_provider(d,true);return .Failed}
             resize(&p.body,int(p.header.bytes))
             continue
         }
         p.used=0
         h:=p.header
         k:=int(h.kind)
+        if h.kind==relay.AUDIO {
+            now:=time.tick_now()
+            period:=time.Second/time.Duration(h.rate)
+            // A 30 Hz host must deliver more than one 20 ms block per tick.
+            // Allow catch-up within half the ordinary live credit window.
+            credit:=time.Duration(relay.limit(relay.AUDIO,relay.PCM))
+            if p.next_audio=={} || time.tick_diff(p.next_audio,now)>=period*(credit/2) {
+                p.next_audio=now
+            }
+            // Allow one extra block per window when a source is recovering.
+            // The source still clocks normal playback. A second rigid 50 Hz
+            // clock here makes the adapter queue grow after every outage.
+            p.next_audio=time.tick_add(p.next_audio,period*credit/(credit+1))
+        }
         if k==0 {p.image={h.w,h.h,h.rate,relay.PIXELS}}
         p.records[k]+=1
         if !session.provider_track(&d.graph,k) {continue}
@@ -148,6 +175,7 @@ pump_provider :: proc(d:^Desktop,s:^q.Client) {
             dst.due=time.tick_add(dst.due,period)
         }
     }
+    return
 }
 
 detach_provider :: proc(d:^Desktop,invalid:bool) {

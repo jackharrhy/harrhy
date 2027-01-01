@@ -36,7 +36,7 @@ Options :: struct {
 	text: map[u64]w.Text,
 	captures: [dynamic]struct{tick:u64, file:string},
     scripted: [dynamic]struct{tick:u64,event:w.Event},
-	headless, fail_child: bool,
+	headless, fail_child, provider_stdin: bool,
 	profile, gpu_profile: bool,
 	warmup: u64,
 	size: [2]u32,
@@ -60,6 +60,7 @@ parse :: proc(args: []string, serve: bool) -> (o: Options, ok: bool) {
 		if !serve && (flag == "--players" || flag == "--start-marker") { return }
 		if flag == "--fail-child" { o.fail_child = true; continue }
 		if flag == "--headless" { o.headless = true; continue }
+		if flag == "--provider-stdin" { o.provider_stdin = true; o.headless = true; continue }
 		if flag == "--profile" { o.profile = true; continue }
 		if flag == "--gpu-profile" { o.gpu_profile = true; continue }
 		i += 1
@@ -177,7 +178,11 @@ parse :: proc(args: []string, serve: bool) -> (o: Options, ok: bool) {
     if o.join != "" && (o.room != "" || o.cart != "" || o.replay != "" || o.options != "" || o.command != "" || o.display != "") { return }
 	if o.trace != "" && (!o.headless || o.join != "" || o.cart != "" || o.display != "" || (o.room == "" && o.replay == "")) { return }
 	if o.replay != "" && (!o.headless || o.cart != "" || o.keys != "" || o.options == "") { return }
-	ok = (o.command == "" && o.options == "" || o.cart == "") && (o.headless || o.capture == "") && (!o.headless || o.limit > 0) && (!o.fail_child || o.display != "")
+	if o.provider_stdin {
+		if o.join == "" || o.limit != 0 || o.keys != "" || len(o.scripted) != 0 || len(o.text) != 0 ||
+		   o.capture != "" || len(o.captures) != 0 { return }
+	}
+	ok = (o.command == "" && o.options == "" || o.cart == "") && (o.headless || o.capture == "") && (!o.headless || o.limit > 0 || o.provider_stdin) && (!o.fail_child || o.display != "")
 	return
 }
 
@@ -390,6 +395,7 @@ run :: proc(o: Options) -> string {
 		if app.message[0] != 0 { fmt.eprintln(string(cstring(&app.message[0]))) }
 	}
 	app.guest = &guest
+	if o.provider_stdin { app.provider = .Waiting }
 	phase(start,"world")
     if !o.serve && !player.open(app,&guest,window) { return "GPU open" }
     if !o.serve && o.cart=="" {
@@ -511,6 +517,8 @@ run :: proc(o: Options) -> string {
 		if app.profiling { app.tick_time,app.poll_time,app.submit_time = 0,0,0 }
         // A guest diagnostic may live in this tick's temporary arena.
         if why := player.drive(app,window,view); why != "" { return strings.clone(why) }
+		if app.provider == .Failed { return "invalid or unavailable Stitch provider" }
+		if app.provider == .Finished { return "" }
 		if grant_pending && !app.replaying && u64(guest.tick)-live_start>=o.grant_at {
             if why:=player.drop_executor(app.desktop,o.grant_file);why!="" {return why}
             grant_pending=false
@@ -551,6 +559,7 @@ run :: proc(o: Options) -> string {
         }
     }
 	phase(start,"submitted")
+	if o.provider_stdin { return "room closed before provider finished" }
     p.poll(app.host,2)
 	phase(start,"drained")
 	if trace_frames {
@@ -640,6 +649,7 @@ main :: proc() {
             fmt.println("computerjack desktop [--boot FILE] [--headless TICKS]   Open Stitch or a cartridge")
             fmt.println("computerjack open PROGRAM [FILE]                       Open a program in Stitch")
             fmt.println("computerjack play [--map NAME | --join FILE]           Enter World")
+            fmt.println("computerjack play --join FILE --provider-stdin         Publish a local Stitch feed until EOF")
             fmt.println("computerjack serve [--map NAME] [--players COUNT]      Host a private room")
             return
         case "desktop":

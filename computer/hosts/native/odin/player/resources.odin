@@ -220,8 +220,9 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
         b.source=os.get_env("COMPUTER_STITCH_SHARE",context.allocator)
     }
     consume_resources(d,s)
-    if b.ready && !b.patched && os.get_env("COMPUTER_STITCH_PROVIDER",context.temp_allocator)=="stdin" {
+    if b.ready && app.provider==.Waiting {
         open_provider(d)
+        app.provider=.Streaming if b.provider.active else .Failed
     }
     if b.ready && b.file==nil && !b.patched {
         path:=os.get_env("COMPUTER_STITCH_LOCAL",context.temp_allocator)
@@ -256,7 +257,7 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
             }
         }
     }
-    pump_provider(d,s)
+    if app.provider==.Streaming {app.provider=pump_provider(d,s)}
     m:=&d.graph.media
     offers:[2]relay.Profile
     requests:[2]relay.Profile

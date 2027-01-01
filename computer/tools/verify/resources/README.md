@@ -364,9 +364,18 @@ checkout. The default fixture remains the small sample bank.
 
 ## External provider on a private Workshop
 
-Set `COMPUTER_STITCH_PROVIDER=stdin` only for the publishing native player.
-This opts that player into mounting a local provider and connecting both
-outputs to the room. Never inherit this switch from a remote invitation.
+Use a private invitation for a participant in a room with a shared Stitch
+board. The local operator supplies the source and the switch explicitly.
+
+```sh
+producer | computerjack play --join /private/publisher.invite --provider-stdin
+```
+
+The player runs offscreen, mounts the provider on its local Stitch graph
+and connects both outputs to the room. It needs no keyboard or mouse input.
+EOF after complete records ends the participant. A denied mount, empty
+input, invalid header or partial final record returns an error. Do not
+combine this mode with a tick limit or scripted input.
 The producer owns the write end of a private pipe and paces the records.
 Closing it withdraws the offer. The room client handles negotiation, VP8
 or lossless video, Opus or PCM audio and separate credits per recipient.
@@ -392,6 +401,7 @@ fixture. Use a fresh output directory for each run.
 ```sh
 node tools/verify/resources/fixture.mjs target/projection
 node tools/verify/resources/provider.mjs target/projection target/test-bars
+node tools/verify/resources/provider.mjs target/projection target/test-truncated truncated
 ```
 
 For a different local producer pipe its output into the second command

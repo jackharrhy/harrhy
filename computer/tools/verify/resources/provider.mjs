@@ -85,7 +85,6 @@ function launch(name, args) {
       COMPUTER_DATA_DIR: dir + "/" + name,
       COMPUTER_PROJECT_DIR: project,
       COMPUTER_ENGINE_DIR: resolve("engine"),
-      COMPUTER_STITCH_PROVIDER: pub ? "stdin" : "",
       COMPUTER_STITCH_SHARE: "",
       COMPUTER_STITCH_MOVIE: "",
       COMPUTER_STITCH_LOCAL: "",
@@ -124,19 +123,16 @@ try {
     "play",
     "--join",
     tickets[0],
-    "--headless",
+    "--provider-stdin",
     "--resolution",
     "960x540",
-    "--key-at",
-    "90=8,1",
-    "--key-at",
-    "93=8,0",
-    "--quit-after",
-    live ? "2000000" : "20000",
   ]);
+  const publisherExit = once(pub, "close");
+  let detached;
   let deferred = false,
     dropped = false;
   createInterface({ input: pub.stdout }).on("line", (line) => {
+    if (line.startsWith("Stitch provider detached ")) detached = line;
     if (/provider|duplex|delivery|fault|error/i.test(line))
       console.log(line.slice(0, 150));
     if (
@@ -219,7 +215,7 @@ try {
     observation.result = once(peer, "exit");
   }
   if (!late) observe();
-  if (mode === "bars") {
+  if (mode === "bars" || mode === "truncated") {
     pub.stdin.on("error", () => {});
     bars(pub.stdin).catch(() => {});
   }
@@ -372,6 +368,18 @@ try {
   assert.ok(observation.result, "producer never reached late join");
   const [code] = await observation.result;
   assert.equal(code, 0);
+  if (mode === "bars" || mode === "truncated") {
+    pub.stdin.end(mode === "truncated" ? Buffer.from("CJP") : undefined);
+  }
+  if (mode !== "stdin") {
+    const [exit] = await publisherExit;
+    assert.equal(exit, mode === "truncated" ? 1 : 0);
+    assert.ok(detached, "provider never detached");
+    assert.ok(detached.endsWith("invalid " + (mode === "truncated")));
+    if (mode === "bars" || mode === "truncated")
+      assert.ok(!dropped, "startup exhausted audio credit");
+    console.log("PASS provider exit", exit);
+  }
   if (slowAudio) {
     assert.ok(deferred, "no video was deferred during withheld audio credit");
     assert.ok(!dropped, "audio credit expired");
@@ -401,7 +409,7 @@ try {
 }
 
 async function bars(out) {
-  for (let i = 0; i < 4000 && !out.destroyed; i++) {
+  for (let i = 0; i < 4000 && !out.destroyed && !out.writableEnded; i++) {
     for (const k of i % 2 ? [1] : [0, 1]) {
       const record = Buffer.alloc(24 + (k ? 3840 : 320 * 180 * 4));
       record.write("CJP1");
