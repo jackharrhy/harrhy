@@ -118,13 +118,13 @@ draw_title :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32, height: f32, bg: u32) 
            x-(w.card_x+12*z),title,focused ? t.ink_primary : t.ink_secondary)
 }
 
-signal_colour :: proc(pin,default_ink:u32)->u32 {
-    if pin%16==pins.CLOCK {return 0xff80dfae}
-    if pin%16==pins.EVENTS {return 0xff8bdcf9}
-    if pin%16==pins.REGISTERS {return 0xffaceb72}
-    if pin%16==pins.NOTES {return 0xffffabe3}
-    if pin==pins.BENTO {return 0xfffa9eba}
-    if pin==pins.IMAGE {return 0xffd9d959}
+signal_colour :: proc(t: ^v.Theme, pin, default_ink: u32) -> u32 {
+    if pin%16==pins.CLOCK {return v.role_signal(t, .Clock)}
+    if pin%16==pins.EVENTS {return v.role_signal(t, .Events)}
+    if pin%16==pins.REGISTERS {return v.role_signal(t, .Registers)}
+    if pin%16==pins.NOTES {return v.role_signal(t, .Notes)}
+    if pin==pins.BENTO {return v.role_signal(t, .Shader)}
+    if pin==pins.IMAGE {return v.role_signal(t, .Image)}
     return default_ink
 }
 
@@ -140,7 +140,7 @@ draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
         for i in u32(0)..<pins.count(sends) {
             source,label:=pins.port(sends,i)
             pin:=pins.send(i,source)
-            ink:=signal_colour(pin,t.wire_copper)
+            ink:=signal_colour(t,pin,t.wire_copper)
             yy:=pin_y(w,pin)
             socket(b,disc,right,yy,is_hov(HIT_PIN_OUT,p,pin) ? 7 : 5,1.8,ink,t.bg_desk)
             width:=f32(8)
@@ -156,7 +156,7 @@ draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
     side:=pins.output(pin_flags(p)&~pins.AUDIO_OUT)
     if (jack==nil || jack.pin==pins.IMAGE) && (side==pins.IMAGE || side==pins.BENTO) {
         yy:=pin_y(w,side)
-        colour:=signal_colour(side,t.wire_copper)
+        colour:=signal_colour(t,side,t.wire_copper)
         socket(b,disc,right,yy,is_hov(HIT_PIN_OUT,p,side) ? 7 : 5,1.8,colour,t.bg_desk)
         push_hit(HIT_PIN_OUT,right-9,yy-10,right+12,yy+10,p,side)
     } else if output==pins.AUDIO || jack!=nil {
@@ -179,7 +179,7 @@ draw_pins :: proc(b: v.Canvas, t: ^v.Theme, disc,p: u32) {
                pins.matches(pin_flags(cap_target),layout,wire_drag_pin,input,pin_layout(cap_target)) &&
                (!preview || surface_query.pin==input)
         source,_:=pins.port(layout,i)
-        colour:=signal_colour(source,t.border_focus)
+        colour:=signal_colour(t,source,t.border_focus)
         if source==pins.AUDIO {colour=t.wire_copper}
         if editing() && source==pins.MATERIAL {colour=SURFACE_COLOUR}
         push_hit(HIT_PIN_IN,left-8,yy-8,left+8,yy+8,p,input)
@@ -228,7 +228,7 @@ draw_window_chrome :: proc(b: v.Canvas, t: ^v.Theme, p: u32) {
     if jack:=world_socket(p); jack!=nil && floating && view==VIEW_CANVAS {
         v.rect(b,x,y,width,height,t.bg_win)
         draw_placement(b,t,w,p)
-        ink:=signal_colour(pins.AUDIO if jack.pin==pins.SPEAKER else pins.IMAGE,t.wire_copper)
+        ink:=signal_colour(t,pins.AUDIO if jack.pin==pins.SPEAKER else pins.IMAGE,t.wire_copper)
         v.rect(b,x,y,width,f32(t.title_h),t.bg_surface)
         label:="IN   /   " if jack.pin==pins.IMAGE else "OUT   /   "
         text_run(b,.Mono_Bold,11,x+9,y+16,label,ink)

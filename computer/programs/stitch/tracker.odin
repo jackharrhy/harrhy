@@ -87,16 +87,16 @@ tracker_grid :: proc(b:v.Canvas,t:^v.Theme,x,y:f32) {
     text_run(b,.UI,11*z,x+180*z,y+19*z,"Click note / scroll pitch",t.ink_secondary)
 }
 
-jack_ink :: proc(port:graph.Port) -> u32 {
+jack_ink :: proc(t:^v.Theme, port:graph.Port) -> u32 {
     switch port.kind {
-    case .Notes: return NOTE_INK
-    case .Events: return 0xff8bdcf9
-    case .Registers: return 0xffaceb72
+    case .Notes: return v.role_signal(t, .Notes)
+    case .Events: return v.role_signal(t, .Events)
+    case .Registers: return v.role_signal(t, .Registers)
     case .Scalar: return field_ink[.Value]
     case .Colour: return field_ink[.Colour]
-    case .Clock,.Audio,.Invalid,.Vector,.Surface,.Pair,.Image,.Bento,.Mask,.Probe: return LINE_INK
+    case .Clock,.Audio,.Invalid,.Vector,.Surface,.Pair,.Image,.Bento,.Mask,.Probe: return t.wire_copper
     }
-    return LINE_INK
+    return t.wire_copper
 }
 
 music_link :: proc(b:v.Canvas,t:^v.Theme,disc:u32,src,dst:int) {
@@ -106,7 +106,7 @@ music_link :: proc(b:v.Canvas,t:^v.Theme,disc:u32,src,dst:int) {
         draw_track_lead(b,t,src,ax,ay,bx,by)
         return
     }
-    draw_wire(b,t,disc,ax,ay,bx,by,"",max(u32),jack_ink(module_port(true,src)),bend=f32(int(src%4)-2)*6*cam_zoom)
+    draw_wire(b,t,disc,ax,ay,bx,by,"",max(u32),jack_ink(t,module_port(true,src)),bend=f32(int(src%4)-2)*6*cam_zoom)
 }
 
 draw_music :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
@@ -133,7 +133,7 @@ draw_music :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
         case studio.LIGHT:
             text_run(b,.UI,13*z,x+16*z,y+58*z,"Level",ink)
             text_run(b,.UI,13*z,x+16*z,y+95*z,"Colour",field_ink[.Colour])
-            col:=u32(0xff69afff)
+            col:=t.signal_accent
             if score.route.tint!=0 {
                 for f in doc.nodes[:doc.n] { if f.id==score.route.tint { col=f.row[4]|0xff000000; break } }
             }
@@ -200,7 +200,7 @@ draw_music :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
             port:=module_port(output,k)
             if port.kind==.Invalid { continue }
             x,y:=music_pin(output,k)
-            colour:=jack_ink(port)
+            colour:=jack_ink(t,port)
             kind:=output ? u32(HIT_JACK) : u32(HIT_RETURN)
             if !output && (cap_kind==CAP_LINK || cap_kind==CAP_AUDIO) && !can_patch(drag_source(),port) { colour=t.border_subtle }
             socket(b,disc,x,y,is_hov(kind,u32(k)) ? 8 : 6,2,colour,t.bg_desk)
@@ -214,7 +214,7 @@ draw_music :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
         mx,my:=lead_tip()
         x,y:=music_pin(true,drag.i)
         if drag.i<4 { draw_track_lead(b,t,drag.i,x,y,mx,my) }
-        else { draw_wire(b,t,disc,x,y,mx,my,"",max(u32),jack_ink(drag_source())) }
+        else { draw_wire(b,t,disc,x,y,mx,my,"",max(u32),jack_ink(t,drag_source())) }
     }
 }
 

@@ -270,7 +270,7 @@ draw_graph :: proc(b:v.Canvas,t:^v.Theme,disc:u32) {
                 }
                 a:=&wins[wire.from_port]
                 draw_wire(b,t,disc,a.card_x+a.card_w,pin_y(a,wire.from_pin),
-                          z.card_x,pin_y(z,wire.to_pin),wire_label_str(wire),u32(index),wire.from_port==preview_port() ? SURFACE_COLOUR : signal_colour(wire.from_pin,0))
+                          z.card_x,pin_y(z,wire.to_pin),wire_label_str(wire),u32(index),wire.from_port==preview_port() ? SURFACE_COLOUR : signal_colour(t,wire.from_pin,0))
             } else if view==VIEW_CANVAS && e.source.kind==.Audio {
                 x,y:=music_pin(true,e.source.socket)
                 adapter:=port_app(target)==TRACKER_OUT

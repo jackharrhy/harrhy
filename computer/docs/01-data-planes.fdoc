@@ -1,0 +1,24 @@
+@section[Data Planes]{
+Hot-loop pixels, audio samples, and compressed media never travel through the
+Control Plane. Instead, the Control Plane resolves capability handles (such as
+@ref[abi/handle]{CJ_Handle}) and hands them to three specialized lanes:
+
+@pic{
+GPU Command Ring -> Dawn / WebGPU : batched draw & compute buffers
+Audio DSP Graph -> 48 kHz Chip : lock-free stereo blocks
+Media Relay (CJRM2) -> QUIC / WebTransport : VP8, Opus, synced movie
+}
+
+@def[abi/gpu-cmd]{
+Every GPU command in the per-tick TX ring starts with an 8-byte header so any
+runtime (Odin, C, C# AOT, or Browser) can validate and skip commands in O(1).
+
+@struct[CJ_Cmd_Header align=4 size=8]{
+  opcode: u16 @ 0
+  flags:  u16 @ 2
+  bytes:  u32 @ 4
+}
+}
+
+@note{Slug vector fonts and UI widgets live in userspace cart libraries on top of generic GPU storage buffers and shaders — never as hardcoded host opcodes.}
+}

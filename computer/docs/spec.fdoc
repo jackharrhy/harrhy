@@ -1,0 +1,10 @@
+@title{The ComputerJack Specification}
+
+ComputerJack is a portable, Plan 9-shaped virtual computer with a minimal
+Control Plane and three specialized, zero-copy Data Planes. This living
+specification is authored in `.fdoc`: every definition (`@def`) is the single
+source of truth for prose, print PDF, C/Odin ABI headers, and the web slab.
+
+@include[00-control-plane.fdoc]
+
+@include[01-data-planes.fdoc]

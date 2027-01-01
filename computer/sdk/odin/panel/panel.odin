@@ -15,9 +15,10 @@ Style :: struct {
     paper, text, accent, track: u32,
     face: v.Face,
 }
-DEFAULT :: Style{PAPER,INK,HOT,TRACK,.Mono}
+DEFAULT :: Style{0, 0, 0, 0, .Mono}
 Panel :: struct {
-    style:Style,
+    theme: v.Theme,
+    style: Style,
     controls: audio.Controls,
     fields:[4]binding.Field,
     custom:[]binding.Field,
@@ -36,16 +37,23 @@ Panel :: struct {
     encoded:[131072]byte,
 }
 fields := [?]cp.Field{{1,.U32,5,0}}
-INK :: 0xffeadc9c
-HOT :: 0xff64bcff
-TRACK :: 0xff554232
-PAPER :: 0xff1e1711
+
+style_from_theme :: proc(t: ^v.Theme, face: v.Face = .Mono, accent: u32 = 0) -> Style {
+    return Style{
+        paper  = t.bg_win,
+        text   = t.ink_primary,
+        accent = accent if accent != 0 else t.signal_accent,
+        track  = t.bg_control,
+        face   = face,
+    }
+}
 
 init :: proc(p:^Panel,h:fe.Host,defaults:audio.Controls,style:=DEFAULT) -> fe.Error {
     caps,err:=fe.display_caps(h)
     if err!=.None { return err }
+    v.load_theme(&p.theme, h, true)
     p.controls=defaults
-    p.style=style
+    p.style = style_from_theme(&p.theme, style.face, style.accent) if style.paper == 0 else style
     p.size={f32(caps.display_width),f32(caps.display_height)}
     p.features=caps.feature_bits
     p.fonts={}

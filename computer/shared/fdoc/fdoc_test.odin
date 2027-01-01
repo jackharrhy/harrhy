@@ -1,0 +1,99 @@
+package fdoc
+
+import "core:strings"
+import "core:testing"
+
+@(test)
+test_parse_transclude_and_emit :: proc(t: ^testing.T) {
+	src := `@title{Control Plane}
+
+Intro prose with \@literal sign.
+
+@def[abi/handle]{
+Opaque 64-bit capability handle.
+
+@struct[Handle align=4 size=8]{
+  slot: u32 @ 0
+  gen:  u32 @ 4
+}
+}
+
+@def[abi/rights]{
+Scoped access bits.
+
+@bitflags[Rights u16]{
+  Read  = 1 << 0
+  Write = 1 << 1
+}
+}
+
+@fn[cj_open(path: str, rights: Rights) -> Handle]{
+Opens a scoped path in the cart namespace.
+}
+
+@section[Appendix]{
+@transclude[abi/handle]
+}
+`
+	doc, errs := parse("test.fdoc", src)
+	defer destroy_document(&doc)
+	defer delete(errs)
+	testing.expect_value(t, len(errs), 0)
+
+	res := resolve(&doc)
+	defer destroy_resolved(&res)
+	testing.expect_value(t, len(res.errors), 0)
+	testing.expect_value(t, res.title, "Control Plane")
+	testing.expect_value(t, len(res.structs), 1)
+	testing.expect_value(t, len(res.bitflags), 1)
+	testing.expect_value(t, len(res.fns), 1)
+
+	// Verify backlink provenance recorded on abi/handle
+	anchor, ok := res.anchors["abi/handle"]
+	testing.expect(t, ok, "abi/handle anchor should exist")
+	testing.expect_value(t, len(anchor.backlinks), 1)
+
+	// Verify C header output has _Static_assert and transcluded doc comment
+	c_hdr := emit_c_header(&res, "TEST_H")
+	defer delete(c_hdr)
+	testing.expect(t, strings.contains(c_hdr, "_Static_assert(sizeof(Handle) == 8"), "C header should assert Handle size")
+	testing.expect(t, strings.contains(c_hdr, "offsetof(Handle, gen) == 4"), "C header should assert gen offset")
+	testing.expect(t, strings.contains(c_hdr, "#define Rights_Write ((Rights)2ULL)"), "C header should emit bitflags")
+	testing.expect(t, strings.contains(c_hdr, "Handle cj_open(const char * path, Rights rights);"), "C header should emit fn")
+
+	// Verify Odin output
+	odin_out := emit_odin(&res, "spec")
+	defer delete(odin_out)
+	testing.expect(t, strings.contains(odin_out, "#assert(size_of(Handle) == 8)"), "Odin output should assert Handle size")
+
+	// Verify Typst output expands transclusion
+	typ_out := emit_typst(&res)
+	defer delete(typ_out)
+	testing.expect(t, strings.contains(typ_out, "Transcluded from `abi/handle`"), "Typst output should show transclusion")
+
+	// Verify Display List layout + PDF output
+	layout := layout_document(&res)
+	defer destroy_layout(&layout)
+	testing.expect(t, len(layout.pages) >= 1, "layout should produce at least one page")
+	pdf := emit_pdf(&layout)
+	defer delete(pdf)
+	pdf_str := string(pdf)
+	testing.expect(t, strings.has_prefix(pdf_str, "%PDF-1.4"), "PDF should start with %PDF-1.4 header")
+	testing.expect(t, strings.contains(pdf_str, "%%EOF"), "PDF should end with %%EOF")
+}
+
+@(test)
+test_cycle_detection :: proc(t: ^testing.T) {
+	src := `@def[a]{ @transclude[b] }
+@def[b]{ @transclude[a] }
+@transclude[a]
+`
+	doc, errs := parse("cycle.fdoc", src)
+	defer destroy_document(&doc)
+	defer delete(errs)
+	testing.expect_value(t, len(errs), 0)
+
+	res := resolve(&doc)
+	defer destroy_resolved(&res)
+	testing.expect(t, len(res.errors) > 0, "cyclic transclusion should report an error")
+}

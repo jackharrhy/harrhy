@@ -31,7 +31,7 @@ idle:[1]byte
 fe_cart_init :: proc "c"(h:fe.Host)->fe.Error {
     context=fe.guest_context()
     revision,octave=1,4
-    return panel.init(&p,h,{enabled=true},{0xff1e1916,0xffeae5df,0xffaee880,0xff3c3430,.Mono})
+    return panel.init(&p,h,{enabled=true})
 }
 @(export)
 fe_cart_destroy :: proc "c"() {}
@@ -109,10 +109,10 @@ frame :: proc "contextless"(h:fe.Host,rx:[^]u8,n,dt:u32,r:draw.Ring)->fe.Error {
 refresh :: proc(h:fe.Host) {panel.monitor(&p,h)}
 
 groups := [3]string{"A","B","C"}
-inks := [3]u32{0xff8bdcf9,0xffe7b9ee,0xffe6d378}
-muted :: 0xffaaa098
-green :: 0xffaee880
-amber :: 0xff8bdcf9
+bus_ink :: proc(bus: u8) -> u32 { return v.role_channel(&p.theme, u32(bus)) }
+muted_ink :: proc() -> u32 { return p.theme.ink_muted }
+active_ink :: proc() -> u32 { return p.theme.signal_ok }
+param_ink :: proc() -> u32 { return p.theme.signal_warn }
 hex := "0123456789ABCDEF"
 
 view:score.View
@@ -207,15 +207,15 @@ number :: proc(b:v.Canvas,x,y,n:int,color:u32) {
     text(b,x,y,string(buf[:]),color)
 }
 select_bar :: proc(b:v.Canvas,x,y:int,name:string,n:int) {
-    text(b,x-58,y,"<",green)
-    text(b,x-13,y,name,muted)
+    text(b,x-58,y,"<",active_ink())
+    text(b,x-13,y,name,muted_ink())
     number(b,x+28,y,n,p.style.text)
-    text(b,x+58,y,">",green)
+    text(b,x+58,y,">",active_ink())
 }
 
 note_label :: proc(b:v.Canvas,x,y:int,note:u8,ink:u32) {
     buf:[3]byte
-    color:=muted if note==score.EMPTY else (amber if note==score.OFF else ink)
+    color:=muted_ink() if note==score.EMPTY else (param_ink() if note==score.OFF else ink)
     text(b,x,y,score.pitch_label(note,&buf),color)
 }
 read_cell :: proc(row,j:int)->score.Cell {
@@ -224,84 +224,85 @@ read_cell :: proc(row,j:int)->score.Cell {
 paint_row :: proc(ctx:rawptr,at:score.Point,row:int,hot:bool) {
     b:=(cast(^v.Canvas)ctx)^
     y:=int(at.y)
-    if hot || row%4==0 {box(b,4,y,655,22,0xff403930 if hot else 0xff2d2824)}
-    number(b,28,y+11,row,green if hot else muted)
+    if hot || row%4==0 {box(b,4,y,655,22,v.surface_row_active(&p.theme) if hot else v.surface_row_alt(&p.theme))}
+    number(b,28,y+11,row,active_ink() if hot else muted_ink())
 }
 paint_cell :: proc(ctx:rawptr,at:score.Point,row,j:int,c:score.Cell,hot:bool) {
     b:=(cast(^v.Canvas)ctx)^
     x,y:=int(at.x),int(at.y)
     lane:=bank*4+j
-    ink:=inks[song.buses[lane]]
+    ink:=bus_ink(song.buses[lane])
     if row==16*page {
         text(b,x+14,59,groups[song.buses[lane]],ink)
         number(b,x+38,59,song.voices[lane]+1,ink)
-        text(b,x+80,59,"INS",muted)
-        text(b,x+126,59,"VOL",muted)
+        text(b,x+80,59,"INS",muted_ink())
+        text(b,x+126,59,"VOL",muted_ink())
     }
     box(b,x,y,2,23,p.style.track)
     note_label(b,x+30,y+11,c.note,ink)
-    if c.instrument!=255 {number(b,x+80,y+11,int(c.instrument),amber)}
-    else {text(b,x+80,y+11,"--",muted)}
-    if c.volume!=255 {number(b,x+126,y+11,int(c.volume),green)}
-    else {text(b,x+126,y+11,"--",muted)}
+    if c.instrument!=255 {number(b,x+80,y+11,int(c.instrument),param_ink())}
+    else {text(b,x+80,y+11,"--",muted_ink())}
+    if c.volume!=255 {number(b,x+126,y+11,int(c.volume),active_ink())}
+    else {text(b,x+126,y+11,"--",muted_ink())}
 }
 tracker_view :: proc(b:v.Canvas) {
     target:=b
     score.table({layout(),page*16,int(p.phase)-1-order*song.rows,read_cell,paint_row,paint_cell},&target)
-    text(b,333,472,"Click a pitch, instrument or level to advance its value",muted)
+    text(b,333,472,"Click a pitch, instrument or level to advance its value",muted_ink())
 }
 
 paint :: proc(b:v.Canvas) {
     if len(module.data)>0 {sample_paint(b);return}
     for name,i in tabs {
         active:=int(view)==i
-        box(b,i*222+3,503,216,34,0xff443d34 if active else 0xff2c2622)
-        if active {box(b,i*222+3,503,216,2,green)}
-        text(b,i*222+111,520,name,green if active else muted)
+        box(b,i*222+3,503,216,34,v.surface_row_active(&p.theme) if active else v.surface_row_alt(&p.theme))
+        if active {box(b,i*222+3,503,216,2,active_ink())}
+        text(b,i*222+111,520,name,active_ink() if active else muted_ink())
     }
     if song.lanes==0 {
-        text(b,333,216,"DROP A MODULE OR MIDI CLIP",green)
+        text(b,333,216,"DROP A MODULE OR MIDI CLIP",active_ink())
         text(b,333,250,"EVENT BUS   A   /   B   /   C",p.style.text)
         box(b,188,302,290,58,p.style.track)
-        text(b,333,331,"+  NEW PATTERN",green)
+        text(b,333,331,"+  NEW PATTERN",active_ink())
         return
     }
-    text(b,108,25,song.title[:min(len(song.title),20)],green)
+    text(b,108,25,song.title[:min(len(song.title),20)],active_ink())
     select_bar(b,291,25,"ORDER",order)
     select_bar(b,441,25,"ROW",16*page)
     select_bar(b,591,25,"BANK",bank)
     if view==.Tracker {tracker_view(b);return}
-    text(b,36,61,"PAT",muted)
+    text(b,36,61,"PAT",muted_ink())
     for j in 0..<4 {
         lane:=bank*4+j
         if lane>=song.lanes {break}
         y:=76+(56 if view==.Automation else 35)*j
-        ink:=inks[song.buses[lane]]
-        if lane==channel {box(b,5,y,4,32,green)}
+        ink:=bus_ink(song.buses[lane])
+        if lane==channel {box(b,5,y,4,32,active_ink())}
         text(b,26,y+16,groups[song.buses[lane]],ink)
-        number(b,55,y+16,int(song.data[score.HEADER+lane*song.orders+order]),muted)
+        number(b,55,y+16,int(song.data[score.HEADER+lane*song.orders+order]),muted_ink())
     }
-    if view==.Grid {text(b,37,263,"VOL",green)}
+    if view==.Grid {text(b,37,263,"VOL",active_ink())}
     select_bar(b,100,333,"INST",inst)
-    text(b,286,333,"VOLUME MACRO",amber)
-    text(b,404,333,"OCT",muted)
+    text(b,286,333,"VOLUME MACRO",param_ink())
+    text(b,404,333,"OCT",muted_ink())
     number(b,443,333,octave,p.style.text)
     select_bar(b,566,333,"STEP",16*section)
     loop:=int(song.data[song.macros[inst]+1])
     seq:=score.macro(&song,inst)
+    beat_bg:=v.surface_beat(&p.theme)
     for i in 0..<16 {
         x:=74+36*i
         row:=page*16+i
         if row<song.rows {
             hot:=int(p.phase)==order*song.rows+row+1
-            number(b,x+16,59,row,green if hot else muted)
-            if hot {box(b,x,70,32,3,green)}
+            number(b,x+16,59,row,active_ink() if hot else muted_ink())
+            if hot {box(b,x,70,32,3,active_ink())}
             for j in 0..<4 {
                 lane:=bank*4+j
                 if lane>=song.lanes {break}
                 c:=score.cell(&song,lane,order,row)
                 y:=76+35*j
-                color:=inks[song.buses[lane]]
+                color:=bus_ink(song.buses[lane])
                 if view==.Automation {
                     y=76+56*j
                     box(b,x,y,32,52,p.style.track)
@@ -313,22 +314,22 @@ paint :: proc(b:v.Canvas) {
                     continue
                 }
                 active:=c.note<score.OFF
-                box(b,x,y,32,31,color if active else (0xff483f38 if i%4==0 else p.style.track))
+                box(b,x,y,32,31,color if active else (beat_bg if i%4==0 else p.style.track))
                 if c.note!=255 {note_label(b,x+16,y+15,c.note,p.style.paper)}
             }
             if view==.Grid {
                 vol:=score.cell(&song,channel,order,row).volume
                 box(b,x,237,32,64,p.style.track)
-                if vol!=255 {box(b,x,297-4*int(vol),32,4*int(vol)+4,green)}
+                if vol!=255 {box(b,x,297-4*int(vol),32,4*int(vol)+4,active_ink())}
             }
         }
         idx:=section*16+i
         if idx<len(seq) {
             height:=6*int(seq[idx])+6
             box(b,x,365,32,96,p.style.track)
-            box(b,x,461-height,32,height,amber)
-            number(b,x+16,481,idx,green if loop==idx else muted)
-            if loop==idx {box(b,x,463,32,3,green)}
+            box(b,x,461-height,32,height,param_ink())
+            number(b,x+16,481,idx,active_ink() if loop==idx else muted_ink())
+            if loop==idx {box(b,x,463,32,3,active_ink())}
         }
     }
 }
@@ -365,32 +366,32 @@ wide_number :: proc(b:v.Canvas,x,y,n:int,color:u32) {
 }
 
 sample_paint :: proc(b:v.Canvas) {
-    text(b,125,22,module.title,green)
+    text(b,125,22,module.title,active_ink())
     select_bar(b,391,18,"ORD",order)
     select_bar(b,570,18,"PG",page)
-    text(b,46,67,"ROW",muted)
-    text(b,105,67,"TRK",muted)
-    text(b,158,67,"COL",muted)
+    text(b,46,67,"ROW",muted_ink())
+    text(b,105,67,"TRK",muted_ink())
+    text(b,158,67,"COL",muted_ink())
     labels:=[6]string{"NOTE","INST","VOL","LVL","FX","ARG"}
-    for label,i in labels {text(b,230+i*76,67,label,inks[i/2])}
+    for label,i in labels {text(b,230+i*76,67,label,bus_ink(u8(i/2)))}
     for i in 0..<LINES {
         c:=samples.event(&module,order,page*LINES+i)
         if c==nil {break}
         y:=94+i*27
         hot:=int(p.phase>>16)==order && int(p.phase&0xffff)==int(c.row)+1
-        if hot || i%2==0 {box(b,10,y,646,26,0xff434936 if hot else 0xff282320)}
-        wide_number(b,35,y+13,int(c.row),green if hot else muted)
-        number(b,105,y+13,int(c.track),muted)
-        number(b,158,y+13,int(c.column),muted)
+        if hot || i%2==0 {box(b,10,y,646,26,v.surface_row_active(&p.theme) if hot else v.surface_row_alt(&p.theme))}
+        wide_number(b,35,y+13,int(c.row),active_ink() if hot else muted_ink())
+        number(b,105,y+13,int(c.track),muted_ink())
+        number(b,158,y+13,int(c.column),muted_ink())
         values:=[6]u8{c.note,c.instrument,u8(c.volume),c.level,u8(c.effect),c.parameter}
         for value,j in values {
             x:=192+j*76
-            text(b,x+11,y+13,"-",muted)
-            number(b,x+38,y+13,int(value),inks[j/2])
-            text(b,x+65,y+13,"+",muted)
+            text(b,x+11,y+13,"-",muted_ink())
+            number(b,x+38,y+13,int(value),bus_ink(u8(j/2)))
+            text(b,x+65,y+13,"+",muted_ink())
         }
     }
-    text(b,60,503,"PATTERN",muted)
-    wide_number(b,134,503,samples.pattern_number(&module,order),green)
-    text(b,426,503,"EDIT - / +   HEX   79 OFF   7A CUT",muted)
+    text(b,60,503,"PATTERN",muted_ink())
+    wide_number(b,134,503,samples.pattern_number(&module,order),active_ink())
+    text(b,426,503,"EDIT - / +   HEX   79 OFF   7A CUT",muted_ink())
 }

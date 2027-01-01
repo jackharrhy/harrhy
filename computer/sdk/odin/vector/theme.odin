@@ -48,7 +48,64 @@ load_theme :: proc(t: ^Theme, h: fe.Host, mounted: bool) {
 @(private, default_calling_convention="c")
 foreign themes {
     fb_ui_bond :: proc(t: ^Theme) ---
+    fb_ui_color_mix :: proc(a, b: u32, t: f32) -> u32 ---
+    fb_ui_color_matrix :: proc(hue, light, grade: u32) -> u32 ---
+    fb_ui_color_neutral :: proc(step: u32) -> u32 ---
+    fb_ui_color_warm :: proc(step: u32) -> u32 ---
 }
 
 bond :: proc(t: ^Theme) { fb_ui_bond(t) }
+
+// FB-STD-008 Oklab/OKLCH color derivations — use these instead of hardcoded hex literals.
+Color_Grade :: enum u32 { Muted = 0, Standard = 1, Vivid_P3 = 2 }
+
+color_mix :: proc(a, b: u32, t: f32) -> u32 { return fb_ui_color_mix(a, b, t) }
+color_matrix :: proc(hue, light: u32, grade: Color_Grade = .Standard) -> u32 { return fb_ui_color_matrix(hue, light, u32(grade)) }
+color_neutral :: proc(step: u32) -> u32 { return fb_ui_color_neutral(step) }
+color_warm :: proc(step: u32) -> u32 { return fb_ui_color_warm(step) }
+color_alpha :: proc(rgba: u32, alpha: u8) -> u32 { return (rgba & 0x00FFFFFF) | (u32(alpha) << 24) }
+
+// Semantic, hue-agnostic surface & state roles derived mathematically from the active Theme.
+surface_well :: proc(t: ^Theme) -> u32       { return color_mix(t.bg_win, t.bg_desk, 0.60) }
+surface_row_alt :: proc(t: ^Theme) -> u32    { return color_mix(t.bg_win, t.bg_surface, 0.45) }
+surface_row_active :: proc(t: ^Theme) -> u32 { return color_mix(t.bg_win, t.bg_surface, 0.85) }
+surface_beat :: proc(t: ^Theme) -> u32       { return color_mix(t.bg_control, t.border_idle, 0.45) }
+surface_selection :: proc(t: ^Theme) -> u32  { return color_mix(t.bg_win, t.wire_copper, 0.35) }
+surface_toggle :: proc(t: ^Theme) -> u32     { return color_mix(t.bg_bar, t.wire_copper, 0.35) }
+grid_minor :: proc(t: ^Theme) -> u32         { return color_mix(t.bg_win, t.border_idle, 0.60) }
+grid_major :: proc(t: ^Theme) -> u32         { return color_mix(t.bg_win, t.border_focus, 0.45) }
+
+// Semantic signal & syntax roles (never name a hue in a cart; let the theme decide).
+Signal_Role :: enum u32 {
+    Clock,
+    Events,
+    Registers,
+    Notes,
+    Shader,
+    Image,
+    Keyword,
+    Literal,
+}
+
+role_signal :: proc(t: ^Theme, role: Signal_Role) -> u32 {
+    l: u32 = 6 if paper(t) == .Graphite else 3
+    switch role {
+    case .Clock:     return color_matrix(5, l)
+    case .Events:    return color_matrix(8, l)
+    case .Registers: return t.signal_ok
+    case .Notes:     return color_matrix(10, l)
+    case .Shader:    return color_matrix(11, l)
+    case .Image:     return t.signal_warn
+    case .Keyword:   return color_matrix(11, l)
+    case .Literal:   return color_matrix(8, l)
+    }
+    return t.signal_accent
+}
+
+// Deterministic semantic channel/track colors for multi-lane instruments & trackers.
+role_channel :: proc(t: ^Theme, index: u32) -> u32 {
+    l: u32 = 6 if paper(t) == .Graphite else 3
+    hues := [8]u32{8, 10, 3, 5, 11, 2, 7, 1}
+    return color_matrix(hues[index % 8], l)
+}
 

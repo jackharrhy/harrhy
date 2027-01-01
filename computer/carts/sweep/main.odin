@@ -12,9 +12,7 @@ p:panel.Panel
 @(export)
 fe_cart_init :: proc "c"(h:fe.Host) -> fe.Error {
     context=fe.guest_context()
-    err:=panel.init(&p,h,{pattern={0=4,4=2,7=8,12=1,16=4,21=2},knobs={50,50,0}},{
-        0xff1e241a,0xffc5dabd,0xff7effbf,0xff344b33,.Mono,
-    })
+    err:=panel.init(&p,h,{pattern={0=4,4=2,7=8,12=1,16=4,21=2},knobs={50,50,0}})
     if p.controls.knobs.z==0 {p.controls.knobs={50,50,1}}
     p.controls.enabled=false // restoring a patch never starts playback
     if err!=nil {return err}
@@ -73,33 +71,37 @@ knobs :: proc() -> [2]panel.Dial {
 paint :: proc(b:v.Canvas) {
     c,r:=center(),radius()
     dot:=v.unit_disc(b)
-    v.disc(b,dot,c,r,0xff142414)
+    well:=v.surface_well(&p.theme)
+    major:=v.grid_major(&p.theme)
+    minor:=v.grid_minor(&p.theme)
+    v.disc(b,dot,c,r,well)
     for i in 0..<4 {
         d:=v.polar_point(i,4)
         a:=c+d*(r*0.95)
         z:=c+d*r
-        v.segment(b,a.x,a.y,z.x,z.y,1,0xff709577)
-        v.segment(b,c.x,c.y,a.x,a.y,1,0xff28502b)
+        v.segment(b,a.x,a.y,z.x,z.y,1,major)
+        v.segment(b,c.x,c.y,a.x,a.y,1,minor)
     }
     for i in 0..<5 {
-        v.circle(b,c,r*(0.175+0.21*f32(i)),1,0xff305330)
+        v.circle(b,c,r*(0.175+0.21*f32(i)),1,minor)
     }
     phase:=f32(p.phase)/audio.SWEEP_PERIOD
     for k in 0..<80 {
         angle:=(phase-f32(k)/640)*2*math.PI
         z:=c+Point{math.sin(angle),-math.cos(angle)}*(r*0.98)
-        v.segment(b,c.x,c.y,z.x,z.y,1.6,0xff204020+u32((79-k)*90/79)*0x0101)
+        v.segment(b,c.x,c.y,z.x,z.y,1.6,v.color_mix(well,p.style.accent,f32(79-k)/79.0*0.45))
     }
     beam:=c+v.polar_point(int(p.phase),audio.SWEEP_PERIOD)*r
     v.segment(b,c.x,c.y,beam.x,beam.y,1.5,p.style.accent)
+    halo:=v.color_mix(well,p.theme.signal_ok,0.55)
     for z,i in notes {
         if v.space(b)<256 {break}
         q:=c+z*r
         delta:=phase-math.atan2(z.x,-z.y)/(2*math.PI)
         age:=delta-math.floor(delta)
         hit:=p.controls.enabled && age<0.09
-        if hit {v.disc(b,dot,q,11-50*age,0xff459450)}
-        v.disc(b,dot,q,7 if i==selected else 5,0xffcaffec if hit else 0xff55e798)
+        if hit {v.disc(b,dot,q,11-50*age,halo)}
+        v.disc(b,dot,q,7 if i==selected else 5,p.theme.ink_primary if hit else p.theme.signal_ok)
     }
     for d,j in knobs() {
         v.knob(b,d.center,d.radius,f32(p.controls.knobs[j])*0.01,p.style.accent,p.style.track)

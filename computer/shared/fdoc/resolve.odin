@@ -1,0 +1,421 @@
+// Xanadu-style transclusion, provenance tracking, and ABI item extraction.
+// Every `@def[id]{...}` registers an addressable anchor. `@transclude[id]`
+// embeds that anchor live (with cycle detection) and records a backlink.
+package fdoc
+
+import "core:fmt"
+import "core:strconv"
+import "core:strings"
+
+Backlink_Kind :: enum {
+	Transclude,
+	Ref,
+}
+
+Backlink :: struct {
+	kind: Backlink_Kind,
+	span: Span,
+}
+
+Anchor :: struct {
+	id:        string,
+	span:      Span,
+	node:      ^Node,
+	backlinks: [dynamic]Backlink,
+}
+
+Struct_Field :: struct {
+	name:   string,
+	ty:     string,
+	offset: int,
+}
+
+Struct_Spec :: struct {
+	name:      string,
+	align:     int,
+	size:      int,
+	doc:       string,
+	anchor_id: string,
+	span:      Span,
+	fields:    [dynamic]Struct_Field,
+}
+
+Flag_Item :: struct {
+	name:  string,
+	value: u64,
+}
+
+Bitflags_Spec :: struct {
+	name:      string,
+	backing:   string,
+	doc:       string,
+	anchor_id: string,
+	span:      Span,
+	items:     [dynamic]Flag_Item,
+}
+
+Fn_Param :: struct {
+	name: string,
+	ty:   string,
+}
+
+Fn_Spec :: struct {
+	name:      string,
+	ret:       string,
+	doc:       string,
+	anchor_id: string,
+	span:      Span,
+	params:    [dynamic]Fn_Param,
+}
+
+Resolved :: struct {
+	title:    string,
+	nodes:    [dynamic]Node,
+	anchors:  map[string]Anchor,
+	order:    [dynamic]string, // Anchor declaration order
+	structs:  [dynamic]Struct_Spec,
+	bitflags: [dynamic]Bitflags_Spec,
+	fns:      [dynamic]Fn_Spec,
+	errors:   [dynamic]Parse_Error,
+}
+
+destroy_resolved :: proc(r: ^Resolved) {
+	for &n in r.nodes {
+		destroy_node(&n)
+	}
+	delete(r.nodes)
+	for _, &a in r.anchors {
+		delete(a.backlinks)
+	}
+	delete(r.anchors)
+	delete(r.order)
+	for &s in r.structs {
+		delete(s.doc)
+		delete(s.fields)
+	}
+	delete(r.structs)
+	for &b in r.bitflags {
+		delete(b.doc)
+		delete(b.items)
+	}
+	delete(r.bitflags)
+	for &f in r.fns {
+		delete(f.doc)
+		delete(f.params)
+	}
+	delete(r.fns)
+	delete(r.errors)
+}
+
+@(private)
+clone_node :: proc(n: Node) -> Node {
+	out := Node{
+		kind = n.kind,
+		span = n.span,
+		name = n.name,
+		args = n.args,
+	}
+	if n.kind == .Text {
+		out.text = strings.clone(n.text)
+	}
+	for c in n.children {
+		append(&out.children, clone_node(c))
+	}
+	return out
+}
+
+@(private)
+collect_anchors :: proc(r: ^Resolved, nodes: []Node) {
+	for &n in nodes {
+		if n.kind != .Tag {
+			continue
+		}
+		if n.name == "title" && r.title == "" {
+			raw := plain_text(n.children[:], context.temp_allocator)
+			r.title = strings.trim_space(raw)
+		}
+		if n.name == "def" {
+			id := strings.trim_space(n.args)
+			if id == "" {
+				append(&r.errors, Parse_Error{span = n.span, message = "@def requires an anchor id, e.g. @def[abi/handle]{...}"})
+			} else if id in r.anchors {
+				append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("duplicate @def anchor '%s'", id)})
+			} else {
+				r.anchors[id] = Anchor{id = id, span = n.span, node = &n}
+				append(&r.order, id)
+			}
+		}
+		collect_anchors(r, n.children[:])
+	}
+}
+
+@(private)
+expand_nodes :: proc(r: ^Resolved, nodes: []Node, stack: ^[dynamic]string, out: ^[dynamic]Node) {
+	for n in nodes {
+		if n.kind == .Tag && n.name == "ref" {
+			id := strings.trim_space(n.args)
+			if id == "" {
+				append(&r.errors, Parse_Error{span = n.span, message = "@ref requires an anchor id"})
+				continue
+			}
+			anchor, ok := &r.anchors[id]
+			if !ok {
+				append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("unknown @ref target '%s'", id)})
+				continue
+			}
+			append(&anchor.backlinks, Backlink{kind = .Ref, span = n.span})
+			cloned := Node{kind = .Tag, span = n.span, name = "ref", args = id}
+			expand_nodes(r, n.children[:], stack, &cloned.children)
+			append(out, cloned)
+			continue
+		}
+		if n.kind == .Tag && n.name == "transclude" {
+			id := strings.trim_space(n.args)
+			if id == "" {
+				append(&r.errors, Parse_Error{span = n.span, message = "@transclude requires an anchor id"})
+				continue
+			}
+			cyclic := false
+			for active in stack^ {
+				if active == id {
+					append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("cyclic @transclude for '%s'", id)})
+					cyclic = true
+					break
+				}
+			}
+			if cyclic {
+				continue
+			}
+			anchor, ok := &r.anchors[id]
+			if !ok {
+				append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("unknown @transclude target '%s'", id)})
+				continue
+			}
+			append(&anchor.backlinks, Backlink{kind = .Transclude, span = n.span})
+			// Wrap expanded content in a synthetic `transcluded` tag so emitters
+			// can show provenance if desired.
+			wrapper := Node{
+				kind = .Tag,
+				span = n.span,
+				name = "transcluded",
+				args = id,
+			}
+			append(stack, id)
+			expand_nodes(r, anchor.node.children[:], stack, &wrapper.children)
+			pop(stack)
+			append(out, wrapper)
+			continue
+		}
+
+		cloned := Node{
+			kind = n.kind,
+			span = n.span,
+			name = n.name,
+			args = n.args,
+		}
+		if n.kind == .Text {
+			cloned.text = strings.clone(n.text)
+		} else {
+			expand_nodes(r, n.children[:], stack, &cloned.children)
+		}
+		append(out, cloned)
+	}
+}
+
+// Parse `@struct[Handle align=4 size=8]{ slot: u32 @ 0 \n gen: u32 @ 4 }`
+@(private)
+parse_struct_spec :: proc(r: ^Resolved, n: Node, anchor_id, doc_prose: string) {
+	parts := strings.fields(n.args, context.temp_allocator)
+	if len(parts) == 0 {
+		append(&r.errors, Parse_Error{span = n.span, message = "@struct requires a name"})
+		return
+	}
+	spec := Struct_Spec{
+		name      = parts[0],
+		align     = 4,
+		size      = 0,
+		doc       = strings.clone(strings.trim_space(doc_prose)),
+		anchor_id = anchor_id,
+		span      = n.span,
+	}
+	for tok in parts[1:] {
+		if strings.has_prefix(tok, "align=") {
+			if v, ok := strconv.parse_int(tok[len("align="):]); ok {
+				spec.align = v
+			}
+		} else if strings.has_prefix(tok, "size=") {
+			if v, ok := strconv.parse_int(tok[len("size="):]); ok {
+				spec.size = v
+			}
+		}
+	}
+
+	body := plain_text(n.children[:], context.temp_allocator)
+	for raw_line in strings.split_lines_iterator(&body) {
+		line := strings.trim_space(raw_line)
+		if line == "" || strings.has_prefix(line, "//") {
+			continue
+		}
+		// Expected: `name: type @ offset`
+		colon := strings.index_byte(line, ':')
+		at := strings.index_byte(line, '@')
+		if colon < 0 || at < 0 || at < colon {
+			append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("invalid @struct field line: '%s'", line)})
+			continue
+		}
+		fname := strings.trim_space(line[:colon])
+		fty := strings.trim_space(line[colon + 1:at])
+		foff_str := strings.trim_space(line[at + 1:])
+		foff, ok := strconv.parse_int(foff_str)
+		if !ok {
+			append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("invalid byte offset '%s' in @struct %s", foff_str, spec.name)})
+			continue
+		}
+		append(&spec.fields, Struct_Field{name = fname, ty = fty, offset = foff})
+	}
+	append(&r.structs, spec)
+}
+
+// Parse `@bitflags[Rights u16]{ Read = 1 \n Write = 2 }` (supports `1 << N` or integer literals)
+@(private)
+parse_bitflags_spec :: proc(r: ^Resolved, n: Node, anchor_id, doc_prose: string) {
+	parts := strings.fields(n.args, context.temp_allocator)
+	if len(parts) == 0 {
+		append(&r.errors, Parse_Error{span = n.span, message = "@bitflags requires a name"})
+		return
+	}
+	backing := "u32"
+	if len(parts) >= 2 {
+		backing = parts[1]
+	}
+	spec := Bitflags_Spec{
+		name      = parts[0],
+		backing   = backing,
+		doc       = strings.clone(strings.trim_space(doc_prose)),
+		anchor_id = anchor_id,
+		span      = n.span,
+	}
+	body := plain_text(n.children[:], context.temp_allocator)
+	for raw_line in strings.split_lines_iterator(&body) {
+		line := strings.trim_space(raw_line)
+		if line == "" || strings.has_prefix(line, "//") {
+			continue
+		}
+		eq := strings.index_byte(line, '=')
+		if eq < 0 {
+			append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("invalid @bitflags line: '%s'", line)})
+			continue
+		}
+		iname := strings.trim_space(line[:eq])
+		val_str := strings.trim_space(line[eq + 1:])
+		val: u64
+		if shift := strings.index(val_str, "<<"); shift >= 0 {
+			lhs, ok1 := strconv.parse_u64(strings.trim_space(val_str[:shift]))
+			rhs, ok2 := strconv.parse_u64(strings.trim_space(val_str[shift + 2:]))
+			if !ok1 || !ok2 {
+				append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("invalid shift expr '%s'", val_str)})
+				continue
+			}
+			val = lhs << rhs
+		} else {
+			v, ok := strconv.parse_u64(val_str)
+			if !ok {
+				append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("invalid integer '%s'", val_str)})
+				continue
+			}
+			val = v
+		}
+		append(&spec.items, Flag_Item{name = iname, value = val})
+	}
+	append(&r.bitflags, spec)
+}
+
+// Parse `@fn[open(path: str, rights: Rights) -> Handle]{ prose }`
+@(private)
+parse_fn_spec :: proc(r: ^Resolved, n: Node, anchor_id, doc_prose: string) {
+	sig := strings.trim_space(n.args)
+	lp := strings.index_byte(sig, '(')
+	rp := strings.index_byte(sig, ')')
+	if lp < 0 || rp < lp {
+		append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("invalid @fn signature: '%s'", sig)})
+		return
+	}
+	fname := strings.trim_space(sig[:lp])
+	params_str := strings.trim_space(sig[lp + 1:rp])
+	ret := "void"
+	if arrow := strings.index(sig[rp + 1:], "->"); arrow >= 0 {
+		ret = strings.trim_space(sig[rp + 1 + arrow + 2:])
+	}
+	body_doc := strings.trim_space(plain_text(n.children[:], context.temp_allocator))
+	if body_doc == "" {
+		body_doc = strings.trim_space(doc_prose)
+	}
+	spec := Fn_Spec{
+		name      = fname,
+		ret       = ret,
+		doc       = strings.clone(body_doc),
+		anchor_id = anchor_id,
+		span      = n.span,
+	}
+	if params_str != "" {
+		rest := params_str
+		for raw_p in strings.split_iterator(&rest, ",") {
+			p := strings.trim_space(raw_p)
+			colon := strings.index_byte(p, ':')
+			if colon < 0 {
+				continue
+			}
+			append(&spec.params, Fn_Param{
+				name = strings.trim_space(p[:colon]),
+				ty   = strings.trim_space(p[colon + 1:]),
+			})
+		}
+	}
+	append(&r.fns, spec)
+}
+
+// Extract ABI items from canonical (non-transcluded) nodes only so every
+// struct/bitflags/fn is emitted exactly once even if transcluded many times.
+@(private)
+extract_abi :: proc(r: ^Resolved, nodes: []Node, anchor_id: string, sibling_prose: string) {
+	for n in nodes {
+		if n.kind != .Tag {
+			continue
+		}
+		if n.name == "transcluded" {
+			continue
+		}
+		if n.name == "def" {
+			// Gather leading prose inside @def so nested @struct/@bitflags/@fn inherit it as their docstring.
+			b: strings.Builder
+			strings.builder_init(&b, context.temp_allocator)
+			for c in n.children {
+				if c.kind == .Text {
+					strings.write_string(&b, c.text)
+				}
+			}
+			extract_abi(r, n.children[:], strings.trim_space(n.args), strings.to_string(b))
+			continue
+		}
+		switch n.name {
+		case "struct":
+			parse_struct_spec(r, n, anchor_id, sibling_prose)
+		case "bitflags":
+			parse_bitflags_spec(r, n, anchor_id, sibling_prose)
+		case "fn":
+			parse_fn_spec(r, n, anchor_id, sibling_prose)
+		case:
+			extract_abi(r, n.children[:], anchor_id, sibling_prose)
+		}
+	}
+}
+
+resolve :: proc(doc: ^Document) -> Resolved {
+	r: Resolved
+	collect_anchors(&r, doc.nodes[:])
+	stack: [dynamic]string
+	defer delete(stack)
+	expand_nodes(&r, doc.nodes[:], &stack, &r.nodes)
+	extract_abi(&r, r.nodes[:], "", "")
+	return r
+}
