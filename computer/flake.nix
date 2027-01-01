@@ -66,7 +66,7 @@
       checks.${system} = {
         inherit baker;
         solid = pkgs.runCommandCC "computerjack-solid-tests" {
-          nativeBuildInputs = [ odin llvm.lld ];
+          nativeBuildInputs = [ odin llvm.clang llvm.lld ];
           ODIN_ROOT = odin;
         } ''
           odin test ${./.}/engine/solid -vet -strict-style -out:$PWD/solid-tests
