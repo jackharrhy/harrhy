@@ -40,9 +40,10 @@ tracker_effect :: proc(op,v: u8) -> (Effect,u8,u8) {
 		case 11: return .Volume_Down,x,u8(x!=0)
 		case 12: return .Cut,x,1
 		case 13: return .Delay,x,1
+		case 14: return .Pattern_Delay,x,1
 		}
 	case 15: return .Speed,v,1
-	case 27: return .Retrig,v,set
+	case 27: return .Multi_Retrig,v,set
 	}
 	return .None,0,0
 }

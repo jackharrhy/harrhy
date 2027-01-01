@@ -17,7 +17,9 @@ after draining. Voice admission is bounded at max(128, tracks × columns).
 The canonical writer and player share FBS1 v1 table and command definitions.
 Playback accepts PCM16, BRR and µ-law, up to 16 MiB of decoded audio, 4,096
 sample descriptors, 255 instruments and four seconds of total delay storage.
-XM E6x uses effect 23. Recompile older modules to retain these pattern loops.
+XM E6x uses effect 23. EEx uses effect 24 and holds the row for x extra
+periods. EDx notes on nonzero ticks repeat during the hold. Recompile older
+modules to retain these commands.
 Native Renoise processors, modulation and third-party effects are approximate.
 Use the offline converter's per-project warnings and retain the source project.
 

@@ -31,6 +31,9 @@ decode :: proc(data: []byte, right: ^[dynamic]i16) -> (wave.PCM, bool) {
 		}
 		if result == .AT_END { break }
 	}
+	if len(pcm) == 0 && bits == 32 && ch == 1 && expected <= 65535 {
+		return legacy_fixed(data,int(expected))
+	}
 	if len(pcm) == 0 || expected != 0 && expected != u64(len(pcm)) { return {},false }
 	return {d.outputSampleRate,pcm[:]},true
 }

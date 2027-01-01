@@ -73,6 +73,7 @@ st_type :: proc "c"(d:^Project,v:^View,ch:i32)->i32 {
 st_edit :: proc "c"(d:^Project,v:^View,key:i32)->i32 {
     context=runtime.default_context()
     info(d,v)
+    if st_sampled(d)!=0 && len(d.xm.data)==0 {return 0}
     if st_sampled(d)!=0 {return i32(xm_edit(d,v,key))}
     if v.field<0 || v.field>2 {return 0}
     if !p.stamp(&d.score,int(v.order),cursor(v),int(key),int(v.octave),int(v.instrument)) {return 0}
@@ -82,6 +83,7 @@ st_edit :: proc "c"(d:^Project,v:^View,key:i32)->i32 {
 st_replace :: proc "c"(d:^Project,src:[^]u8,count:u32)->i32 {
     context=runtime.default_context()
     if src==nil || count<1 {return 0}
+    if st_sampled(d)!=0 && len(d.xm.data)==0 {return 0}
     if st_sampled(d)!=0 {return i32(load_xm(d,src[:count]))}
     if count>p.MAX_BYTES {return 0}
     q:p.Score

@@ -71,10 +71,13 @@ verify :: proc(path, lib: string) -> bool {
 		}
 	}
 	fmt.eprintln("transport",a.stats)
-	fmt.eprintln("compact SNR dB",10*math.log10(metrics[0].energy/noise))
+	if noise == 0 { fmt.eprintln("compact PCM identical") }
+	else if metrics[0].energy > 0 { fmt.eprintln("compact SNR dB",10*math.log10(metrics[0].energy/noise)) }
 	fmt.println("source,bank,bytes,frames,seconds,rows,ticks,voices_started,voice_drops,peak,full_scale_samples,rms")
 	for m,i in metrics {
-		if m.energy <= 0 || math.is_nan(m.energy) || math.is_inf(m.energy) || players[i].stats.dropped != 0 { return false }
+		// Some XM diagnostics deliberately schedule every note outside the row.
+		if m.energy == 0 && (ext != ".xm" || lib == "" || noise != 0) { return false }
+		if math.is_nan(m.energy) || math.is_inf(m.energy) || players[i].stats.dropped != 0 { return false }
 		fmt.printf("%s,%s,%d,%d,%.8f,%d,%d,%d,%d,%.8f,%d,%.8f\n",ext[1:],"pcm16" if i == 0 else "compact",
 		           banks[i],a.frame,f64(a.frame)/playback.RATE,a.stats.rows,a.stats.ticks,a.stats.notes,a.stats.dropped,
 		           m.peak,m.rails,math.sqrt(m.energy/f64(2*a.frame)))

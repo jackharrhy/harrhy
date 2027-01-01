@@ -16,14 +16,14 @@ st_mute :: proc "c"(d:^Project,mask:u32) {
 st_order :: proc "c"(d:^Project,i:i32)->i32 {
     context=runtime.default_context()
     if i<0 || i>=i32(d.score.orders) {return -1}
-    if len(d.xm.data)>0 {return i32(song.pattern_number(&d.module,int(i)))}
+    if len(d.module.data)>0 {return i32(song.pattern_number(&d.module,int(i)))}
     return i
 }
 
 @(export)
 st_speed :: proc "c"(d:^Project)->i32 {
     context=runtime.default_context()
-    if len(d.xm.data)==0 {return i32(d.score.speed)}
+    if len(d.module.data)==0 {return i32(d.score.speed)}
     t:=intrinsics.atomic_load(&d.live.tempo)
     return i32(t&255) if t!=0 else i32(d.module.im.tpl)
 }
@@ -31,7 +31,7 @@ st_speed :: proc "c"(d:^Project)->i32 {
 @(export)
 st_name :: proc "c"(d:^Project,i:i32,dst:[^]u8)->i32 {
     context=runtime.default_context()
-    if dst==nil || i<0 || i>=i32(d.score.instruments) || len(d.xm.data)==0 {return 0}
+    if dst==nil || i<0 || i>=i32(d.score.instruments) || len(d.module.data)==0 {return 0}
     t:=d.module.im.t[.Instruments]
     n:=0
     for v in t.data[int(i)*t.stride:][:12] {
@@ -53,7 +53,7 @@ st_scope_begin :: proc "c"(d:^Project) {
 st_scope :: proc "c"(d:^Project,lane:i32,dst:[^]f32,columns:i32)->i32 {
     context=runtime.default_context()
     n:=int(columns)
-    if dst==nil || n<1 || n>512 || lane>=i32(d.score.lanes) || lane<0 || len(d.xm.data)==0 {return 0}
+    if dst==nil || n<1 || n>512 || lane>=i32(d.score.lanes) || lane<0 || len(d.module.data)==0 {return 0}
     wave:[song.SCOPE_FRAMES][2]f32
     page:=&d.lanes.pages[d.lanes.reader]
     peak:=f32(0.04)
@@ -97,7 +97,7 @@ st_monitor :: proc "c"(d:^Project,dst:[^]f32,columns:i32)->i32 {
 @(export)
 st_sample :: proc "c"(d:^Project,inst,key:i32,dst:[^]f32,width:i32,meta:[^]i32)->i32 {
     context=runtime.default_context()
-    if dst==nil || meta==nil || width<=0 || width>4096 || inst<0 || inst>=i32(d.score.instruments) || len(d.xm.data)==0 {return 0}
+    if dst==nil || meta==nil || width<=0 || width>4096 || inst<0 || inst>=i32(d.score.instruments) || len(d.module.data)==0 {return 0}
     return song.preview(&d.module,inst,key,dst[:2*width+24],meta[:5])
 }
 

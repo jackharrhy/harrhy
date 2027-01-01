@@ -66,7 +66,9 @@ slot :: proc(name, key: string) -> int {
 }
 
 @(private)
-load_samples :: proc(entries: []zip.Entry, instruments: []song.Instrument, rack: ^Rack) -> string {
+load_samples :: proc(entries: []zip.Entry, instruments: []song.Instrument, defs: []Node, rack: ^Rack) -> string {
+	rights := make([][][]i16,len(instruments))
+	for ins,i in instruments { rights[i] = make([][]i16,len(ins.samples)) }
 	for e in entries {
 		if !strings.has_prefix(e.name,"SampleData/") { continue }
 		name := strings.to_lower(e.name)
@@ -92,34 +94,78 @@ load_samples :: proc(entries: []zip.Entry, instruments: []song.Instrument, rack:
 			if !valid { return fmt.aprintf("invalid or unsupported FLAC in %s",e.name) }
 		}
 		s := &instruments[i].samples[j]
+		if len(s.pcm) != 0 { return "duplicate XRNS sample slot" }
 		s.rate,s.pcm = pcm.rate,pcm.samples
+		rights[i][j] = right[:]
+	}
+	for &ins,i in instruments {
+		samples := nodes(first(defs[i],"Samples"),"Sample")
+		if err := resolve_slices(samples,ins.samples,rights[i]); err != "" { return err }
+		if err := stereo_layers(&ins,rights[i],rack); err != "" { return err }
+	}
+	return ""
+}
+
+// Renoise stores the audio once. Slice positions are absolute frames in
+// the parent, while each alias owns its mapping, gain and local loop.
+@(private)
+resolve_slices :: proc(defs: []Node, samples: []song.Sample, rights: [][]i16) -> string {
+	parent, next := -1,0
+	markers: []Node
+	for d,i in defs {
+		s := &samples[i]
+		if text(d,"IsAlias") == "true" {
+			if next >= len(markers) || len(s.pcm) != 0 { return "invalid XRNS slice alias" }
+			src := samples[parent]
+			start := num(markers[next],"SamplePosition",-1)
+			next += 1
+			stop := len(src.pcm)
+			if next < len(markers) { stop = num(markers[next],"SamplePosition",-1) }
+			if start < 0 || stop <= start || stop > len(src.pcm) { return "invalid XRNS slice bounds" }
+			if text(d,"SingleSliceTriggerEnabled") == "false" { stop = len(src.pcm) }
+			s.rate,s.pcm = src.rate,src.pcm[start:stop]
+			if len(rights[parent]) > 0 { rights[i] = rights[parent][start:stop] }
+		} else {
+			parent,next = i,0
+			markers = nodes(first(d,"SliceMarkers"),"SliceMarker")
+		}
 		if s.end == 0 || int(s.end) > len(s.pcm) { s.end = u32(len(s.pcm)) }
 		if s.start >= s.end { s.start = 0 }
-        if len(right)>0 {
-            // Two key-matched layers retain the source stereo image. Allocate
-            // the extra lane after all original strips to keep patch IDs stable.
-            copy_s := s^
-            copy_s.pcm=right[:]
-            copy_s.bus=allocate_lane(rack)
-            if rack.err!="" { return rack.err }
-            for op in rack.presets[:] {
-                if op.bus==s.bus {
-                    clone:=op
-                    clone.bus=copy_s.bus
-                    append(&rack.presets,clone)
-                }
-            }
-            balance:=f32(s.pan)/32767
-            s.gain=u16(math.round(f32(s.gain)*math.sqrt((1-balance)*0.5)))
-            copy_s.gain=u16(math.round(f32(copy_s.gain)*math.sqrt((1+balance)*0.5)))
-            s.pan,copy_s.pan=-32767,32767
-            previous:=instruments[i].samples
-            expanded:=make([]song.Sample,len(previous)+1)
-            copy(expanded,previous)
-            expanded[len(previous)]=copy_s
-            instruments[i].samples=expanded
-        }
 	}
+	return ""
+}
+
+@(private)
+stereo_layers :: proc(ins: ^song.Instrument, rights: [][]i16, rack: ^Rack) -> string {
+	n := len(ins.samples)
+	for r in rights { if len(r) > 0 { n += 1 } }
+	if n == len(ins.samples) { return "" }
+	buf := make([]song.Sample,n)
+	j := copy(buf,ins.samples)
+	// Keep all slices of the same stereo source on the same pair of buses.
+	mates: [256]song.Bus
+	for r,i in rights {
+		if len(r) == 0 { continue }
+		s := &buf[i]
+		if mates[s.bus] == song.DRY {
+			mates[s.bus] = allocate_lane(rack)
+			if rack.err != "" { return rack.err }
+			for op in rack.presets[:] {
+				if op.bus != s.bus { continue }
+				clone := op
+				clone.bus = mates[s.bus]
+				append(&rack.presets,clone)
+			}
+		}
+		buf[j] = s^
+		buf[j].pcm,buf[j].bus = r,mates[s.bus]
+		balance := f32(s.pan)/32767
+		s.gain = u16(math.round(f32(s.gain)*math.sqrt((1-balance)*0.5)))
+		buf[j].gain = u16(math.round(f32(buf[j].gain)*math.sqrt((1+balance)*0.5)))
+		s.pan,buf[j].pan = -32767,32767
+		j += 1
+	}
+	ins.samples = buf
 	return ""
 }
 
@@ -150,7 +196,7 @@ decode :: proc(data: []byte, entries: []zip.Entry, fallback: string) -> (song.So
 	s.instruments = make([]song.Instrument,min(len(inst),64))
 	for &ins,i in s.instruments { ins = instrument(inst[i],bpm,&rack) }
 	if rack.err != "" { return {},rack.err }
-	if err := load_samples(entries,s.instruments,&rack); err != "" { return {},err }
+	if err := load_samples(entries,s.instruments,inst,&rack); err != "" { return {},err }
     presets := rack.presets
 	s.buses = rack.lanes + 1
 	master := first(first(tracks,"SequencerMasterTrack"),"MaximizerDevice")

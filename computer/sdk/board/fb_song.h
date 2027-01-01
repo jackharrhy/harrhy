@@ -86,6 +86,8 @@
 #define FB_FX_RENOISE_FADE_OUT  21U     /* 0Oxx */
 #define FB_FX_RENOISE_TRK_LVL   22U     /* 0Lxx */
 #define FB_FX_PATTERN_LOOP      23U     /* XM E6x */
+#define FB_FX_PATTERN_DELAY     24U     /* XM EEx, extra row periods */
+#define FB_FX_MULTI_RETRIG     25U     /* XM Rxy */
 
 #define FB_FX_FLAG_HAS_VAL      0x01U
 

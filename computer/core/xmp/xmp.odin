@@ -359,4 +359,3 @@ foreign lib {
 	smix_load_sample     :: proc(Context, i32, cstring) -> i32 ---
 	smix_release_sample  :: proc(Context, i32) -> i32 ---
 }
-

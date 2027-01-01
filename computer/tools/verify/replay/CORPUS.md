@@ -1,5 +1,7 @@
 # What slows XM playback on Apple Silicon?
 
+These measurements predate integration. The EEx, slice and FLAC failures below are regression cases in [the current suite](README.md). To reproduce the direction experiment on a disposable checkout, run `git apply --unidiff-zero tools/verify/replay/direction.patch` from `computer/`.
+
 The M5 Pro benefits from moving the direction choice outside the four-frame loop. Keep that change experimental. It costs time on the Xeon, offers little on Windows and has no intended effect on the XRNS bus mixer. All results are offline, with the native graph built from Odin and a 48 kHz stereo output. No hardware latency or audible playback was measured.
 
 [Per-file comparison](workloads.md) · [Long playback](authored.csv) · [Short playback](workloads.csv) · [Public tests](probes.csv) · [Sources and SHA-256](probe-sources.tsv)
@@ -18,11 +20,11 @@ There are 27 XM and 13 XRNS files. Three are local songs, 14 are generated engin
 
 Following [active benchmarking](https://www.brendangregg.com/activebenchmarking.html), we recorded CPU Profiler traces with Xcode xctrace on an M5 Pro in separate processes from the benchmark. The driver repeated 85,000 pulls of E1M777 per pass with no audio device. It reopened the Odin song or restarted the libxmp module. Sample weights came from the cpu-profile table, resolving frame and backtrace references. Percentages use named leaves. No comparison of raw cycle totals between recordings of different lengths.
 
-| Recording | Rows | Largest leaf by cycle weight | Weight |
-|---|---:|---|---:|
-| Current | 13,555 | playback::render | 96.11% |
-| Split | 16,775 | playback::render | 95.91% |
-| libxmp | 20,622 | 8-bit mono linear mixer into stereo | 83.60% |
+| Recording |   Rows | Largest leaf by cycle weight        | Weight |
+| --------- | -----: | ----------------------------------- | -----: |
+| Current   | 13,555 | playback::render                    | 96.11% |
+| Split     | 16,775 | playback::render                    | 95.91% |
+| libxmp    | 20,622 | 8-bit mono linear mixer into stereo | 83.60% |
 
 The current dry SIMD loop at image offsets 0x3e0d4 through 0x3e1c0 accounted for 72.6% of named weight in that build. The arm64 disassembly showed a comparison, mask creation, two reflected-position subtracts and two selects even on forward spans. The split forward loop at 0x3dfd0 through 0x3e0a0 removed those seven instructions, reducing the loop body from 60 to 53 instructions. The split keeps all sequential double-precision increments and packed interpolation. libxmp instead used [integer linear interpolation](https://github.com/libxmp/libxmp/blob/5d4f6aa2c7dcdf8e9cd8129fe579d45b36a302da/src/mix_all.c#L48-L59). The Apple trace concentrated many samples at single PCs, so the direct A/B is stronger evidence than assigning a cost to any one instruction.
 

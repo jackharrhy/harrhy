@@ -94,4 +94,15 @@ def generate(out):
 
 
 if __name__ == '__main__':
-    generate(Path(sys.argv[1]))
+    folder = Path(sys.argv[1])
+    generate(folder)
+    if '--conformance' in sys.argv:
+        # The first note repeats on tick 1 of three row periods. The
+        # other lane holds a short retriggering sample over the boundary.
+        path = folder / 'delay.xm'
+        xm(path, 4, 1536, 0, 4)
+        module = bytearray(path.read_bytes())
+        module[348:350] = bytes([14, 0xd1])
+        module[353:355] = bytes([14, 0xe2])
+        module[358:360] = bytes([27, 0x82])
+        path.write_bytes(module)

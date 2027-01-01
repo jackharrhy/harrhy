@@ -206,6 +206,87 @@ xm_loop_and_source_warnings :: proc(t: ^testing.T) {
 }
 
 @(test)
+columns_share_a_pre_mute_scope :: proc(t: ^testing.T) {
+	context.allocator = context.temp_allocator
+	s := impulse()
+	s.patterns[0] = {rows=1,cells={{note=49,instrument=1},{column=1,note=49,instrument=1}}}
+	bank := song.pack(&s,.Pcm16)
+	p: player.Graph
+	testing.expect(t,player.prepare(&p,bank.data) == "")
+	defer player.destroy(&p)
+	taps: player.Scopes
+	live := player.Live{muted=1}
+	player.attach_scopes(&live,&taps)
+	p.live = &live
+	player.play(&p)
+	out: [player.SCOPE_FRAMES]player.Stereo
+	player.render(&p,out[:127])
+	player.render(&p,out[127:])
+	player.acquire_scopes(&taps)
+	testing.expect(t,out[0] == {} && taps.pages[taps.reader][0][0] == 0.5)
+	live.muted = 0
+	player.render(&p,out[:])
+	testing.expect(t,out[0].x == 1 && out[1].x == 0)
+}
+
+@(test)
+held_rows_and_delayed_notes :: proc(t: ^testing.T) {
+	context.allocator = context.temp_allocator
+	s := impulse()
+	s.flags,s.tracks = 1,3
+	fx,value,present := song.tracker_effect(14,0xe2)
+	s.patterns[0] = {rows=2,cells={
+		{note=49,instrument=1,effect=fx,param=value,present=present},
+		{track=1,note=49,instrument=1,effect=.Delay,param=1,present=1},
+		{track=2,note=49,instrument=1,effect=.Delay,param=2,present=1},
+	}}
+	bank := song.pack(&s,.Pcm16)
+	p: player.Graph
+	testing.expect(t,player.prepare(&p,bank.data) == "")
+	defer player.destroy(&p)
+	p.trace = make([]player.Event,16)
+	output := make([]player.Stereo,8*960)
+	for quantum in ([3]int{1,73,128}) {
+		player.play(&p)
+		for i := 0; i < len(output); i += quantum {
+			player.render(&p,output[i:min(len(output),i+quantum)])
+		}
+		testing.expect(t,p.ended && p.stats.rows == 2 && p.stats.ticks == 8 && p.stats.notes == 4)
+		// ED1 repeats on each pass. ED2 is outside speed 2, even with EE2.
+		for tick,i in ([4]int{0,1,3,5}) {
+			testing.expect(t,p.trace[i+1].kind == .Note && p.trace[i+1].frame == u64(tick*960))
+		}
+		testing.expect(t,p.trace[5].kind == .Row && p.trace[5].frame == 6*960)
+	}
+	player.play(&p)
+	player.render(&p,output[:2*960])
+	testing.expect(t,p.held && player.seek(&p,0,1))
+	player.render(&p,output[:2*960])
+	testing.expect(t,p.ended && p.stats.rows == 1 && p.used == 0)
+}
+
+@(test)
+single_tick_retrigger :: proc(t: ^testing.T) {
+	context.allocator = context.temp_allocator
+	s := impulse()
+	s.flags = 1
+	s.instruments[0].samples[0].loop = .Off
+	fx,value,present := song.tracker_effect(14,0x90)
+	s.patterns[0] = {rows=2,cells={
+		{note=49,instrument=1},
+		{row=1,effect=fx,param=value,present=present},
+	}}
+	bank := song.pack(&s,.Pcm16)
+	p: player.Graph
+	testing.expect(t,player.prepare(&p,bank.data) == "")
+	defer player.destroy(&p)
+	player.play(&p)
+	out := make([]player.Stereo,4*960)
+	player.render(&p,out)
+	testing.expect(t,p.stats.retriggers == 1 && out[0].x > 0 && out[2*960] == out[0] && out[3*960].x == 0)
+}
+
+@(test)
 malformed_alias_and_envelope :: proc(t: ^testing.T) {
 	context.allocator = context.temp_allocator
 	s := impulse()

@@ -37,6 +37,8 @@ Sequencer :: struct {
     external_step: int,
     phase: f32,
     order, row, tick: int,
+    extra_periods: int,
+    held: bool,
     channels: []Channel,
     row_start, row_end, jump, next_row, bpm, tpl, remaining: int,
     fraction: u64,
@@ -128,6 +130,7 @@ pattern :: proc(p: ^Graph, order: int) -> []byte {
 seek :: proc(p: ^Graph, order, row: int) -> bool {
 	if order < 0 || order >= p.im.t[.Orders].count || row < 0 || row >= read16(pattern(p,order),0) { return false }
 	p.order, p.row, p.tick, p.remaining = order,row,0,0
+	p.extra_periods, p.held = 0,false
 	p.period, p.intro, p.history, p.external = 0,0,{},false
 	p.frame, p.fraction, p.used, p.written, p.stats, p.ended = 0,1<<31,0,0,{},false
 	p.bpm, p.tpl, p.levels = p.im.bpm,p.im.tpl,p.im.gains
@@ -184,6 +187,12 @@ advance :: proc(p: ^Graph) {
 	p.tick += 1
 	if p.tick < p.tpl { return }
 	p.tick = 0
+	// EEx extends this row without consuming a pending break or jump.
+	p.held = p.extra_periods > 0
+	if p.held {
+		p.extra_periods -= 1
+		return
+	}
 	next := p.order
 	p.row += 1
 	if p.jump >= 0 || p.next_row >= 0 || p.row >= read16(pattern(p,p.order),0) {
@@ -218,7 +227,7 @@ advance :: proc(p: ^Graph) {
 
 @(private)
 begin_tick :: proc(p: ^Graph) {
-	if p.tick == 0 { begin_row(p) }
+	if p.tick == 0 && !p.held { begin_row(p) }
 	p.stats.ticks += 1
 	for &c in p.channels { c.modulation = 0 }
 	for i in p.row_start..<p.row_end { process_cell(p,at(p.im.t[.Cells],i)) }

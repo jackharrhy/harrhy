@@ -40,7 +40,7 @@ try {
     ],
     { stdio: "inherit" },
   );
-  execFileSync(exe, [], { stdio: "inherit" });
+  execFileSync(exe, process.argv.slice(2), { stdio: "inherit" });
 } finally {
   rmSync(stage, { recursive: true, force: true });
 }

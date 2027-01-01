@@ -67,12 +67,13 @@ reference :: proc(path: string, src: []byte, rows: []Row, frames: u64, graph: ^p
 		ab += math.sqrt(r.energy*rows[i].energy)
 	}
 	fmt.eprintln("libopenmpt frames",at,"duration delta",i64(frames)-i64(at),"rows",len(ref),"same-position matches",matches,
-	             "max row delta (frames)",drift,"row energy-root cosine",ab/math.sqrt(aa*bb),"peak",metrics.peak,"full scale",metrics.rails)
+	             "max row delta (frames)",drift,"peak",metrics.peak,"full scale",metrics.rails)
+	if aa*bb > 0 { fmt.eprintln("row energy-root cosine",ab/math.sqrt(aa*bb)) }
 	if power > 0 && metrics.energy > 0 {
 		fmt.eprintln("waveform cosine",product/math.sqrt(power*metrics.energy),
 		             "least-squares gain",product/power,"raw RMS error",math.sqrt(error/f64(at*2)))
 	}
-	return matches == len(rows) && matches == len(ref) && metrics.energy > 0 && power > 0 && drift == 0 && at == frames
+	return matches == len(rows) && matches == len(ref) && (metrics.energy > 0) == (power > 0) && drift == 0 && at == frames
 }
 
 // The render has no event metadata. Compare time-aligned stereo energy over

@@ -3,7 +3,7 @@
 typedef struct st_project st_project;
 st_project *st_open(const uint8_t *bytes, uint32_t size);
 void st_close(st_project *);
-// st_data serializes the source document, XM or PAT1.
+// st_data serializes the source document, XM, PAT1 or a read-only FBS1 bank.
 st_project *st_open_full(const uint8_t *bytes,uint32_t size);
 int32_t st_sampled(st_project *);
 uint32_t st_data(st_project *, uint8_t *dst, uint32_t cap);

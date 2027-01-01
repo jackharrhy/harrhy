@@ -72,9 +72,10 @@ edit :: proc(d: ^Document, order, index: int, column: Column, step: int) -> bool
         c.level = cycle(c.level, step, 128 if c.volume == .Set else 255)
     case .Command, .Parameter:
         if column == .Command {
-            c.effect = Effect(cycle(u8(c.effect), step, int(Effect.Pattern_Loop)))
+            c.effect = Effect(cycle(u8(c.effect), step, int(Effect.Multi_Retrig)))
         }
         last := 128 if c.effect == .Volume else min(255, orders(d)-1) if c.effect == .Jump else 255
+        if c.effect == .Pattern_Delay { last = 15 }
         c.parameter = cycle(c.parameter, step, last) if column == .Parameter else min(c.parameter,u8(last))
         c.explicit = u8(c.effect != .None)
     }

@@ -73,7 +73,7 @@ scope_signal :: proc(r: ^Rack) -> bool {
 	return false
 }
 
-run :: proc(pcm: []f32, linked: bool, data: []byte, sampled := false) -> int {
+run :: proc(pcm: []f32, linked: bool, data: []byte, sampled := false, replay := false) -> int {
 	r := Rack{pcm=pcm}
 	for name,i in ([3]string{"pattern" if sampled else "song","oscilloscope","speakers"}) {
 		code := read(fmt.tprintf("carts/%s/dsp.wasm",name))
@@ -96,10 +96,20 @@ run :: proc(pcm: []f32, linked: bool, data: []byte, sampled := false) -> int {
 		r.nodes[DECK].words = {audio.CHECKPOINT_ASSET|256,0,1,0,0}
 		assert(publish(&r,chain))
 		for &v in source { v = 0 }
-		left := pull(&r,6500)
-		assert(left.x > left.y && left.y > 0 && cursor(&r) == 2 && scope_signal(&r))
-		right := pull(&r,24512-6500)
-		assert(right.y > right.x && right.x > 0 && cursor(&r) == 5)
+		if replay {
+			// Different pull boundaries must agree even across tick transitions.
+			for r.at < 2*131072 {
+				frames := min(131072-r.at/2,511 if linked else 128)
+				chip.render(&r.c,r.pcm[r.at:][:2*frames])
+				r.at += 2*frames
+			}
+			assert(cursor(&r)>1 && scope_signal(&r))
+		} else {
+			left := pull(&r,6500)
+			assert(left.x > left.y && left.y > 0 && cursor(&r) == 2 && scope_signal(&r))
+			right := pull(&r,24512-6500)
+			assert(right.y > right.x && right.x > 0 && cursor(&r) == 5)
+		}
 		for step in r.c.active.steps {
 			v := (^processors.Processor)(step.state.instance)
 			assert((v.linked != nil) == linked)
@@ -209,4 +219,22 @@ main :: proc() {
 	assert(run(b,false,asset,true) == count)
 	for x,i in a[:count] { assert(abs(x-b[i]) < 0.00001) }
 	fmt.println("Pattern sampled output matched linked and WasmEdge across",count/2,"frames")
+	for path in os.args[1:] {
+		bytes := read(path)
+		defer delete(bytes)
+		payload := make([]byte,72+len(bytes))
+		defer delete(payload)
+		copy(payload,"FGS1")
+		copy(payload[72:],bytes)
+		used := run(a,true,payload,true,true)
+		assert(run(b,false,payload,true,true) == used)
+		peak,err := f32(0),f32(0)
+		for x,i in a[:used] {
+			diff := abs(x-b[i])
+			assert(!math.is_nan(diff) && !math.is_inf(diff))
+			peak,err = max(peak,abs(x)),max(err,diff)
+		}
+		fmt.println(path,"frames",used/2,"peak",peak,"maximum native/WasmEdge difference",err)
+		assert(peak>0 && err<0.00001)
+	}
 }

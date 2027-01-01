@@ -3,6 +3,7 @@ package main
 import "base:runtime"
 import "base:intrinsics"
 import "core:mem"
+import "core:slice"
 import "../../sdk/odin/spectrum"
 import comp "../../shared/composition"
 import st ".."
@@ -37,7 +38,7 @@ Project :: struct {
 
 publish :: proc(d:^Project,reset:=false)->bool {
     if reset {
-        if len(d.xm.data)>0 {
+        if len(d.module.data)>0 {
             song.clear_edits(&d.live)
             if d.tables!=nil {song.queue(&d.live,&d.module)}
             d.live.tempo=0
@@ -76,7 +77,12 @@ open_score :: proc(src:[^]u8,count:u32,full:bool)->^Project {
         if !p.init(&d.score,d.buffer[:],"Untitled",120,32,11,8,orders[:],16) {return nil}
     } else if count>=17 && string(src[:17])=="Extended Module: " {
         if !load_xm(d,src[:count]) {return nil}
-        song.attach_scopes(&d.live,&d.lanes)
+    } else if count>=4 && string(src[:4])=="FBS1" {
+        data:=slice.clone(src[:count])
+        scratch:[song.SCRATCH_BYTES]byte
+        doc,issue:=song.open_document(data,scratch[:])
+        if issue!="" {delete(data);return nil}
+        set_module(d,doc)
     } else {
         data:=src[:count]
         if len(data)>=16 && string(data[:16])=="-Furnace module-" {
@@ -92,7 +98,8 @@ open_score :: proc(src:[^]u8,count:u32,full:bool)->^Project {
     if !st.init(&d.graph,scene,modules[:]) {return nil}
     d.sequencer,d.scope= -1,-1
     for m,i in d.graph.modules {if m.schema.app=="pattern" {d.sequencer=i};if m.schema.app=="oscilloscope" {d.scope=i}}
-    if len(d.xm.data)>0 && d.sequencer>=0 {
+    if len(d.module.data)>0 && d.sequencer>=0 {
+        song.attach_scopes(&d.live,&d.lanes)
         d.reference=full
         d.graph.owner,d.graph.attach=d,attach_sampled
         if !full {
@@ -122,7 +129,9 @@ st_close :: proc "c"(d:^Project) {
 @(export)
 st_data :: proc "c"(d:^Project,dst:[^]u8,cap:u32)->u32 {
     context=runtime.default_context()
-    bytes:=d.xm.data if len(d.xm.data)>0 else d.score.data
+    bytes:=d.score.data
+    if len(d.module.data)>0 {bytes=d.module.data}
+    if len(d.xm.data)>0 {bytes=d.xm.data}
     n:=u32(len(bytes))
     if dst!=nil && cap>=n {copy(dst[:n],bytes)}
     return n

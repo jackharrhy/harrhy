@@ -13,6 +13,7 @@ Effect :: enum u8 {
 	None, Arpeggio, Porta_Up, Porta_Down, Tone_Porta, Vibrato, Volume_Slide,
 	Pan, Offset, Jump, Volume, Break, Speed, Retrig, Cut, Delay,
 	Fine_Up, Fine_Down, Volume_Up, Volume_Down, Fade_In, Fade_Out, Track_Level, Pattern_Loop,
+	Pattern_Delay, Multi_Retrig,
 }
 Mod :: enum u8 { AHDSR, Volume, Pitch, LFO0, LFO1, Envelope, Sustain, Loop }
 Bus :: distinct u8

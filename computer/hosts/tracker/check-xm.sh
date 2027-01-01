@@ -25,7 +25,7 @@ for source in "$dir/clock.xm" "$module"; do
   END {if(!clock || !audio) exit 1}' "$log"
 done
 "${CC:-cc}" -O2 libstitch/tests/xm.c -L"$out" -lstitch -Wl,-rpath,"$out" -lm -o "$dir/bench"
-"$dir/bench" "$module"
+"$dir/bench" "$module" 43
 if [ "$(uname)" = Darwin ]; then
   PATTERN_TEST_CAPTURE="$dir/desktop.png" "${PATTERN_APP:-$out/Pattern.app/Contents/MacOS/Pattern}" --proof "$module"
 fi

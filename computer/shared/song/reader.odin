@@ -114,7 +114,8 @@ sequence :: proc(im: ^Image) -> string {
 			last = key
 			im.columns = max(im.columns,int(c[3])+1)
 			if c[4] > 122 || int(c[5]) > im.t[.Instruments].count { return "CEL note or instrument" }
-			if c[6] > u8(Volume.Pan) || c[8] > u8(Effect.Pattern_Loop) || c[10] > 1 ||
+			if c[6] > u8(Volume.Pan) || c[8] > u8(Effect.Multi_Retrig) || c[10] > 1 ||
+			   Effect(c[8]) == .Pattern_Delay && (c[9] > 15 || c[10] != 1) ||
 			   Volume(c[6]) == .Set && c[7] > 128 || Effect(c[8]) == .Volume && c[9] > 128 ||
 			   Effect(c[8]) == .Jump && int(c[9]) >= o.count { return "CEL volume, effect or jump" }
 		}

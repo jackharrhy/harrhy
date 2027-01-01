@@ -5,6 +5,7 @@ import "core:math"
 @(private)
 Channel :: struct {
 	instrument, key, generation, loop_row, repeats: int,
+	retrig_count: int,
 	memory: [Effect]u8,
 	level, pan, pitch, target, phase, modulation: f32,
 	panned: bool,
@@ -104,9 +105,15 @@ trigger :: proc(p: ^Graph, index, key, offset: int, reset: bool) {
 @(private)
 retrigger :: proc(p: ^Graph, index, mode: int) {
 	c := &p.channels[index]
+	active := false
 	for &v in p.voices[:p.used] {
 		if v.channel != index || v.generation != c.generation || v.released { continue }
+		active = true
 		v.position, v.age = 0,0
+	}
+	// Short XM one-shots can finish between two retriggers.
+	if !active && p.im.xm && c.generation != 0 {
+		trigger(p,index,c.key,0,false)
 	}
 	switch mode {
 	case 1..=5: c.level -= f32(int(1)<<uint(mode-1))/64
@@ -127,8 +134,9 @@ process_cell :: proc(p: ^Graph, d: []byte) {
 	c := &p.channels[index]
 	v, level, fx := Volume(d[6]),int(d[7]),Effect(d[8])
 	param := int(d[9])
-	if p.tick == 0 && d[10] != 0 {
-		if fx == .Vibrato {
+	first := p.tick == 0 && !p.held
+	if first && d[10] != 0 {
+		if fx == .Vibrato || fx == .Multi_Retrig {
 			if param&15 == 0 { param |= int(c.memory[fx])&15 }
 			if param>>4 == 0 { param |= int(c.memory[fx])&240 }
 		}
@@ -137,7 +145,7 @@ process_cell :: proc(p: ^Graph, d: []byte) {
 	param = int(c.memory[fx])
 	f := f32(param)
 	when_note := param if fx == .Delay else 0
-	if p.tick == when_note {
+	if p.tick == when_note && (first || when_note != 0) {
 		if d[5] != 0 { c.instrument = int(d[5]) }
 		switch d[4] {
 		case 1..=120:
@@ -166,14 +174,29 @@ process_cell :: proc(p: ^Graph, d: []byte) {
 		if v == .Set { c.level = f32(level)/128 }
 		if v == .Pan { c.pan,c.panned = f32(level)/127.5-1,true }
 	}
-	if p.tick == 0 {
+	// FT2 uses a running counter for Rxy, but E9x counts ticks from
+	// the row boundary. See OpenMPT's CSoundFile::RetrigNote.
+	if fx == .Multi_Retrig {
+		if first && d[5] != 0 { c.retrig_count = 1 }
+		if !(first && v == .Set && level != 0) {
+			if c.retrig_count >= param&15 && (!first || d[4] == 0) {
+				retrigger(p,index,param>>4)
+				c.retrig_count = 0
+			}
+			c.retrig_count += 1
+		}
+	}
+	if first {
 		#partial switch fx {
+		case .Retrig:
+			if p.im.xm && param == 0 && d[4] == 0 { retrigger(p,index,0) }
 		case .Speed:
 			if param >= 32 { p.bpm = param*100 }
 			else if param > 0 { p.tpl = param }
 			else { p.next_row = 0; p.jump = p.im.t[.Orders].count }
 		case .Jump: p.jump = param
 		case .Break: p.next_row = param
+		case .Pattern_Delay: p.extra_periods = param
 		case .Pattern_Loop:
 			if param == 0 {
 				c.loop_row = p.row
@@ -189,7 +212,7 @@ process_cell :: proc(p: ^Graph, d: []byte) {
 		case .Volume_Up: c.level += f/64
 		case .Volume_Down: c.level -= f/64
 		}
-	} else {
+	} else if p.tick != 0 {
 		if v == .Down { c.level -= f32(level)/128 }
 		if v == .Up { c.level += f32(level)/128 }
 		if v == .Retrig && level > 0 && p.tick%level == 0 { retrigger(p,index,0) }

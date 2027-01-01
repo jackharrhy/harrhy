@@ -4,17 +4,17 @@ See the [reverse spans, SIMD and fixed-point follow-up](PHASE.md) for the latest
 
 This follow-up uses the existing playback graph and a native import experiment. See [the individual runs](import.csv) and [original methodology](README.md). Each value below is the median of three block means in microseconds for a stereo 128-frame pull at 48 kHz. Each run has 66,750 timed pulls after warm-up. We rotated test order. These are offline wall times.
 
-| Case | M5 Pro | Newport W-2133 | Windows i7-6700K |
-|---|---:|---:|---:|
-| E1M777, original Odin | 4.838 | 16.100 | 13.253 |
-| Odin with cached loop bounds and span mixing | 1.314 | 5.357 | 4.094 |
-| libxmp import into the same optimized graph | 1.312 | 5.271 | 4.099 |
-| Optimized Odin with per-sample atomic scope writes | 1.597 | 10.470 | 9.404 |
-| Optimized Odin with scope pages | 1.510 | 6.221 | 5.027 |
-| libxmp playback reference | 0.980 | 2.672 | 2.292 |
-| libopenmpt playback reference | 1.383 | 4.603 | 3.801 |
-| XRNS, original Odin | 13.694 | 39.994 | 36.509 |
-| XRNS, cached loop bounds | 10.474 | 27.939 | 28.502 |
+| Case                                               | M5 Pro | Newport W-2133 | Windows i7-6700K |
+| -------------------------------------------------- | -----: | -------------: | ---------------: |
+| E1M777, original Odin                              |  4.838 |         16.100 |           13.253 |
+| Odin with cached loop bounds and span mixing       |  1.314 |          5.357 |            4.094 |
+| libxmp import into the same optimized graph        |  1.312 |          5.271 |            4.099 |
+| Optimized Odin with per-sample atomic scope writes |  1.597 |         10.470 |            9.404 |
+| Optimized Odin with scope pages                    |  1.510 |          6.221 |            5.027 |
+| libxmp playback reference                          |  0.980 |          2.672 |            2.292 |
+| libopenmpt playback reference                      |  1.383 |          4.603 |            3.801 |
+| XRNS, original Odin                                | 13.694 |         39.994 |           36.509 |
+| XRNS, cached loop bounds                           | 10.474 |         27.939 |           28.502 |
 
 The atomic scope row uses the first pass. All other rows use the second pass. The atomic pass used a slightly earlier importer that differed in inactive envelope flags. The scope cases use the built-in reader in both passes. Dry times also vary between passes. The Mac scope change is small enough to warrant caution. We discarded and reran both Windows passes with absolute executable paths after a relative path selected the new DLL during baseline timing. We checked the two DLL hashes against the builds.
 
