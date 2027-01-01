@@ -15,6 +15,12 @@ import {
 import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
+const xmLoaded = () =>
+  window.workstation.asset?.[72] === 69 &&
+  window.workstation.asset?.[73] === 120;
+
+const delta = (a, b) => Array.from(a.keys()).filter((i) => a[i] !== b[i]);
+
 // Green underlines track the live bank independently of the tab being edited.
 const liveBank = (frame, x) => {
   const p = 4 * (714 * 2560 + x);
@@ -554,11 +560,8 @@ async function verify() {
     if (xm) {
       const capture =
         process.env.COMPUTER_WORKSTATION_CAPTURE ?? dir + "/xm.png";
-      const loaded = () =>
-        window.workstation.asset?.[72] === 69 &&
-        window.workstation.asset?.[73] === 120;
       await page
-        .waitForFunction(loaded, null, { timeout: 60000 })
+        .waitForFunction(xmLoaded, null, { timeout: 60000 })
         .catch(async (e) => {
           await page.screenshot({ path: capture + ".fail.png" });
           console.error(
@@ -612,7 +615,6 @@ async function verify() {
       );
       children.push(editor);
       const done = once(editor, "exit");
-      const delta = (a, b) => Array.from(a.keys()).filter((i) => a[i] !== b[i]);
       for (let i = 0; i < 80; i++) {
         await page.waitForTimeout(200);
         assert.equal(editor.exitCode, null, "editor disconnected");
@@ -621,7 +623,7 @@ async function verify() {
             () =>
               window.sourceScore &&
               window.workstation.asset.some(
-                (v, i) => v !== window.sourceScore[i],
+                (v, index) => v !== window.sourceScore[index],
               ),
           )
         )

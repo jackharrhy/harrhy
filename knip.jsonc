@@ -21,6 +21,7 @@
         "computer/experiments/{build,verify,blendo/verify}.mjs",
         "computer/hosts/native/{computer,play}/build.mjs",
         "computer/hosts/native/computer/{catalog.ts,install.mjs,macos.mjs,package.mjs,aot.mjs,runtime.mjs}",
+        "computer/libstitch/catalog.mjs",
         "computer/sdk/odin/vector/unicode/pack.mjs",
         "computer/tools/atlas/*.ts",
         "computer/tools/resources/build.mjs",
