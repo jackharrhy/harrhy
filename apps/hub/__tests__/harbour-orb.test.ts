@@ -490,7 +490,9 @@ test("Uniform JSON API, RSS 2.0 feeds, and @harrhy/mcp share the same query laye
   assert.equal(apiIndexBody.endpoints.mcp, "/mcp");
 });
 
-test("Public Silicon Harbour SSR HTML routes render harbourTheme views without leaking pending jobs", async () => {
+test("Public Silicon Harbour SSR HTML routes render harbourTheme views without leaking pending jobs", async (t) => {
+  // The calendar assertion needs both the event ten days ago and tomorrow's listing in the same month.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 5, 15, 15) });
   const store = await setupStore();
   await seedEcosystem(store);
 
