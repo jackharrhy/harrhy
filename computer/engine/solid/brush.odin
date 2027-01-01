@@ -30,7 +30,7 @@ extrude :: proc(w: ^Writer, ring: []Point, axis: int, top: f64, tip: ^Point = ni
 arc :: proc(center,size,lo: Point, angle: f64, i,n: int, radius: f64) -> Point {
 	k := 0 if i == n && angle >= 359.5*(math.PI/180) else i
 	t := math.PI/2+angle*(f64(k)/f64(n)-0.5)
-	return {center.x+radius*math.cos(t)*size.x*0.5,lo.y+radius*math.sin(t)*size.y,lo.z}
+	return {center.x+radius*csg.direction_component(math.cos(t))*size.x*0.5,lo.y+radius*csg.direction_component(math.sin(t))*size.y,lo.z}
 }
 
 brush :: proc(d: kv3.Document) -> []f64 {
@@ -96,7 +96,7 @@ brush :: proc(d: kv3.Document) -> []f64 {
 		ring: [64]Point
 		for &v,i in ring[:n] {
 			t := 2*math.PI*f64(i)/f64(n)
-			v = {center.x+math.cos(t)*size.x*0.5,lo.y,center.z+math.sin(t)*size.z*0.5}
+			v = {center.x+csg.direction_component(math.cos(t))*size.x*0.5,lo.y,center.z+csg.direction_component(math.sin(t))*size.z*0.5}
 		}
 		extrude(&w,ring[:n],1,hi.y,&center if kind == "cone" else nil)
 	}

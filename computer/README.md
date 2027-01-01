@@ -29,7 +29,13 @@ See [packaging and external games](hosts/native/README.md) for macOS installatio
 
 ## Reproduce a World release
 
-On x86-64 Linux with Nix, run this from a clean, committed `computer/` checkout.
+On x86-64 Linux with Nix and flakes enabled, run `nix build` in `computer/` to
+get `result/bin/bake`. Run `nix flake check` to build the baker and exercise
+the solid geometry tests. The package and the local build share
+[Manifold and Clipper2 pins](tools/build/geometry/sources.json). For a strict
+Linux builder set `sandbox = true` and `sandbox-fallback = false` in nix.conf.
+
+For the complete browser release, use a clean, committed checkout.
 
 ```sh
 nix --extra-experimental-features 'nix-command flakes' develop . \
@@ -51,12 +57,12 @@ registry for that platform from the same source revision. Keep receipt checks
 enabled. The normal `build.ts native` command also rebakes its own portable
 files using local tools, so its release identity can differ.
 
-When linking a native player against the verified bundle, run
-`node tools/verify/release.ts target/verified/play SHA256 --align-profile target/stage/cart`
-after staging the cart with the baker and before linking. This synchronizes
-only the generated `ROOM_BYTES` and `ROOM_FACES` capacities in the temporary
-cart. A mismatch elsewhere in the profile stops the build. Use the same
-verified `play/` for AOT compilation, native receipts and runtime.
+After staging a cart with the native baker, run
+`node tools/verify/release.ts target/verified/play SHA256 --check-stage target/stage/cart`
+before linking. This checks the generated profile and every room archive
+against the verified pack. A mismatch fails the check and leaves both
+inputs intact. Use the same verified `play/` for AOT compilation, native
+receipts and runtime.
 
 ## World map data
 

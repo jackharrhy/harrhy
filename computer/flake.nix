@@ -46,7 +46,33 @@
         dontStrip = true;
         installPhase = "mkdir -p $out; cp -a . $out";
       };
+      geometry = builtins.fromJSON (builtins.readFile ./tools/build/geometry/sources.json);
+      archives = pkgs.linkFarm "geometry-archives" (pkgs.lib.mapAttrsToList (name: pin: {
+        name = "${name}.tar.gz";
+        path = pkgs.fetchurl pin;
+      }) geometry);
+      baker = pkgs.stdenv.mkDerivation {
+        name = "computerjack-baker";
+        src = ./.;
+        nativeBuildInputs = [ odin pkgs.nodejs_26 pkgs.cmake llvm.clang llvm.lld llvm.bintools ];
+        ODIN_ROOT = odin;
+        COMPUTER_GEOMETRY_ARCHIVES = archives;
+        dontConfigure = true;
+        buildPhase = "node build.ts tools";
+        installPhase = "install -Dm755 target/tools/bake $out/bin/bake";
+      };
     in {
+      packages.${system}.default = baker;
+      checks.${system} = {
+        inherit baker;
+        solid = pkgs.runCommandCC "computerjack-solid-tests" {
+          nativeBuildInputs = [ odin llvm.lld ];
+          ODIN_ROOT = odin;
+        } ''
+          odin test ${./.}/engine/solid -vet -strict-style -out:$PWD/solid-tests
+          touch $out
+        '';
+      };
       devShells.${system}.default = pkgs.mkShell {
         packages = [
           odin pkgs.nodejs_26 pnpm pkgs.python313 pkgs.uv pkgs.cmake

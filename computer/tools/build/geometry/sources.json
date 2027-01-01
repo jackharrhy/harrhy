@@ -1,0 +1,10 @@
+{
+  "manifold": {
+    "url": "https://codeload.github.com/elalish/manifold/tar.gz/ce50d78021d64507f89e8c9fc2c2e51018117857",
+    "sha256": "c7b3626593380866b599f7b5927de857d4780e94fdb97bf2f015a879d7084537"
+  },
+  "clipper": {
+    "url": "https://codeload.github.com/AngusJohnson/Clipper2/tar.gz/46f639177fe418f9689e8ddb74f08a870c71f5b4",
+    "sha256": "73f5783e0c88299976334f48e3e356c756b96212c652ecc8bceec3bd99455bcb"
+  }
+}

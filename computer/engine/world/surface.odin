@@ -133,6 +133,7 @@ emit_faces :: proc(out: ^Surface, faces: []Polygon, stamps: []f64, light: irradi
 		n.indices += count.indices
 		if len(out.contacts) > 0 { at += int(count.faces)*48 }
 	}
+	out.contacts = out.contacts[:at]
 }
 
 surface :: proc(d: kv3.Document, cells: []f64, resolver: material.Resolver, scene: ^lighting.Scene,
@@ -200,6 +201,7 @@ surface :: proc(d: kv3.Document, cells: []f64, resolver: material.Resolver, scen
 		for poly in faces {
 			at += mesh.collide(out.contacts[at:],poly.face.points,poly.face.normal)
 		}
+		out.contacts = out.contacts[:at]
 		bake_charts(&out,faces[:],plan[:],eye,has_eye,solid.smooth_limit(d),step,scene,prior,dispatch)
 		return
 	}

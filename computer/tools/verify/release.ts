@@ -2,7 +2,7 @@
 // boot.json identifies the game cartridge, not all the files that deliver it.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { ValidatorExports } from "../../hosts/web/src/abi.ts";
 import { openMedia, parseFgs1Mount } from "../../hosts/web/src/machine.ts";
@@ -82,9 +82,9 @@ function inventory(dir: string) {
   return files;
 }
 
-// Native staging also runs the geometry compiler. A different host can count
-// different faces. Only the capacities of the shipped maps may come from it.
-async function alignProfile(dir: string, stage: string) {
+// Compare the linked player's generated limits and room bytes with the
+// verified cartridge before compiling any target-specific code.
+async function checkStage(dir: string, stage: string) {
   const packed = readFileSync(join(dir, "game.pack"));
   const index = readFileSync(join(dir, "game.index"));
   const validator = await WebAssembly.instantiate(
@@ -95,40 +95,43 @@ async function alignProfile(dir: string, stage: string) {
     index.subarray(112),
     validator.instance.exports as unknown as ValidatorExports,
   );
-  const span = mount.get("src/config/profile.odin");
-  assert(span && span.length === 8, "Missing World profile");
-  const entry = Buffer.from(span);
-  const start = entry.readUInt32LE(0);
-  const end = start + entry.readUInt32LE(4);
-  assert(
-    BigInt(end) <= index.readBigUInt64LE(72),
-    "Invalid World profile span",
+  const rooms = readdirSync(join(stage, "assets"))
+    .filter((name) => name.endsWith(".fbr"))
+    .map((name) => "assets/" + name);
+  const shipped = Array.from(mount.keys()).filter(
+    (name) => name.startsWith("assets/") && name.endsWith(".fbr"),
   );
-  const profile = packed.toString("utf8", start, end);
-  const path = join(stage, "config/profile.odin");
-  const local = readFileSync(path, "utf8");
-  if (local === profile) return;
-  const capacities = /^ROOM_(FACES|BYTES) :: [0-9]+$/gm;
-  assert(
-    local.replace(capacities, "ROOM_$1") ===
-      profile.replace(capacities, "ROOM_$1"),
-    "Native profile differs beyond map capacities",
-  );
-  writeFileSync(path, profile);
+  assert(shipped.length, "No rooms in World cartridge");
+  assert.deepEqual(rooms.toSorted(), shipped.toSorted(), "Native room list");
+  for (const name of ["config/profile.odin", ...rooms]) {
+    const span = mount.get(name.startsWith("config/") ? "src/" + name : name);
+    assert(span && span.length === 8, "Missing " + name);
+    const entry = Buffer.from(span);
+    const start = entry.readUInt32LE(0);
+    const end = start + entry.readUInt32LE(4);
+    assert(
+      BigInt(end) <= index.readBigUInt64LE(72),
+      "Invalid span for " + name,
+    );
+    assert(
+      packed.subarray(start, end).equals(readFileSync(join(stage, name))),
+      "Native bake differs for " + name,
+    );
+  }
 }
 
 const [first, second, flag, stage, ...extra] = process.argv.slice(2);
 if (
   !first ||
   (flag !== undefined &&
-    (flag !== "--align-profile" ||
+    (flag !== "--check-stage" ||
       !stage ||
       !second ||
       !/^[0-9a-f]{64}$/.test(second) ||
       extra.length))
 )
   throw Error(
-    "Usage: node tools/verify/release.ts PLAY [OTHER_PLAY | SHA256 [--align-profile STAGED_CART]]",
+    "Usage: node tools/verify/release.ts PLAY [OTHER_PLAY | SHA256 [--check-stage STAGED_CART]]",
   );
 const a = inventory(first);
 const list = Array.from(a.keys())
@@ -150,5 +153,5 @@ if (second) {
     );
   }
 }
-if (stage) await alignProfile(first, stage);
+if (stage) await checkStage(first, stage);
 console.log(`${digest}  ${a.size} files`);

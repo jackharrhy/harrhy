@@ -93,7 +93,7 @@ target :: proc(b: ^Build, job: string) -> bool {
 		// The Windows archives use the dynamic MSVC and Universal CRT.
 		search := "/NODEFAULTLIB:libucrt.lib /NODEFAULTLIB:libvcruntime.lib /NODEFAULTLIB:libcmt.lib ucrt.lib vcruntime.lib msvcrt.lib msvcprt.lib /LIBPATH:" if b.system == "windows" else "-fuse-ld=/usr/bin/ld -L" if b.system == "darwin" else "-L"
 		exe := "bake.exe" if b.system == "windows" else "bake"
-		return run(b.root,[]string{b.odin,"build","tools/bake",env("COMPUTER_OPT","-o:speed"),vendor(b),
+		return run(b.root,[]string{b.odin,"build","tools/bake","-define:ODIN_MATH_PURE=true",env("COMPUTER_OPT","-o:speed"),vendor(b),
 			fmt.aprintf("-out:%s",path(b.out,exe)),fmt.aprintf("-extra-linker-flags:%s\"%s\"",search,b.out)})
     case "programs":
         compiler := "bake.exe" if b.system == "windows" else "bake"

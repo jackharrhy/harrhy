@@ -7,10 +7,7 @@ import "../csg"
 import "../source"
 
 @(private)
-Bits :: [3]u64
-
-@(private)
-less :: proc(a,b: Bits) -> bool {
+less :: proc(a,b: Point) -> bool {
 	for v,i in a { if v != b[i] { return v < b[i] } }
 	return false
 }
@@ -22,7 +19,15 @@ exterior :: proc(cells: []f64) -> []f64 {
 	keys: [dynamic]string
 	for rest := cells; len(rest) > 0; {
 		for faces := csg.next(&rest)[7:]; len(faces) > 0; {
-			values := slice.clone(slice.reinterpret([]Bits,csg.next(&faces)[5:]))
+			// Adjacent cells clip the same edge in opposite directions. Compare
+			// at clipping precision without snapping the actual mesh or planes.
+			values := slice.clone(slice.reinterpret([]Point,csg.next(&faces)[5:]))
+			for &point in values {
+				for &x in point {
+					x = math.round(x/csg.EPS)
+					if x == 0 { x = 0 } // Canonicalize negative zero for the byte key.
+				}
+			}
 			slice.sort_by(values,less)
 			key := string(slice.reinterpret([]byte,values))
 			counts[key] += 1

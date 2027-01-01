@@ -16,6 +16,14 @@ close_face :: proc(face: []f64, mid: Point) -> bool {
 	return true
 }
 
+// Trig libraries can differ by an ulp. Keep 40 fractional bits of the
+// direction before constructing planes that feed repeated half-space cuts.
+direction_component :: proc(x: f64) -> f64 {
+	scale :: 1 << 40
+	v := math.round(x*scale)
+	return 0 if v == 0 else v/scale
+}
+
 // A sine-spaced triangular lattice on each octant of the ellipsoid.
 sphere :: proc(center, size: Point, n: int, dst: []f64) -> int {
 	if n < 2 || n > 12 { return 0 }
@@ -24,7 +32,7 @@ sphere :: proc(center, size: Point, n: int, dst: []f64) -> int {
 	dst[0] = f64(words)
 	for x,k in size { dst[1+k], dst[4+k] = center[k]-0.5*x, center[k]+0.5*x }
 	arc: [13]f64
-	for i in 0..=n { arc[i] = math.sin(1.5707963267948966*f64(i)/f64(n)) }
+	for i in 0..=n { arc[i] = direction_component(math.sin((math.PI/2)*f64(i)/f64(n))) }
 	at := 7
 	for oct in 0..<8 {
 		r: Point
