@@ -40,6 +40,7 @@ foreign lib {
     fb_quic_payload :: proc(link: rawptr) -> uint ---
     fb_quic_window :: proc(link: rawptr) -> u64 ---
     fb_quic_stream :: proc(link: rawptr, priority: u8) -> u64 ---
+    fb_quic_priority :: proc(link:rawptr,stream:u64,priority:u8) -> i32 ---
     fb_quic_write :: proc(link: rawptr, stream: u64, data: [^]byte, size: uint, fin: i32) -> i32 ---
     fb_quic_datagram :: proc(link: rawptr, data: [^]byte, size: uint) -> i32 ---
     fb_quic_ready :: proc(link: rawptr) -> i32 ---
@@ -51,6 +52,7 @@ Event :: struct {
     kind: Kind,
     peer, stream, window: u64,
     payload: int,
+    priority:u8, // Set once on the first write. Zero leaves the stream unchanged.
     data: []byte,
 }
 Publication :: struct {
@@ -96,6 +98,10 @@ notify :: proc "c"(user, link: rawptr, kind: Kind, stream: u64, data: [^]byte, s
                 if ep.resource_stream==0 {ep.resource_stream=fb_quic_stream(l,8)}
                 id=ep.resource_stream
                 if id==max(u64) {fb_quic_end(l); continue}
+            }
+            if e.priority!=0 && fb_quic_priority(l,id,e.priority)!=0 {
+                fb_quic_end(l)
+                continue
             }
             if fb_quic_write(l, id, raw_data(e.data), uint(len(e.data)), i32(e.kind == .Fin)) != 0 {
                 fb_quic_end(l)
@@ -202,7 +208,7 @@ send :: proc(ep: ^Endpoint, e: Event) -> bool {
     sync.mutex_lock(&ep.lock)
     defer sync.mutex_unlock(&ep.lock)
     if ep.pump == nil || ep.links[e.peer] == nil {return false}
-    copy := Event{kind=e.kind, peer=e.peer, stream=e.stream}
+    copy := Event{kind=e.kind, peer=e.peer, stream=e.stream, priority=e.priority}
     if len(e.data) > 0 {copy.data = slice.clone(e.data)}
     append(&ep.outgoing, copy)
     if len(ep.outgoing) > 1 || fb_quic_wake(ep.pump) == 0 {return true}

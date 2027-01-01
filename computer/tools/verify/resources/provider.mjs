@@ -139,6 +139,8 @@ try {
       JSON.stringify({
         modules,
         invite: readFileSync(tickets[baseSeats + i], "utf8"),
+        entities: process.env.COMPUTER_PREVIEW_ENTITIES === "1",
+        lead: mode === "bars" ? 2000 : 10000,
         preview: slowAudio && i === 0 ? "slow-audio" : true,
       }),
     );
@@ -285,13 +287,13 @@ try {
     (await Promise.all(checks)).every(Boolean),
     "preview verification failed",
   );
+  assert.ok(result, "producer never reached late join");
+  const [code] = await result;
+  assert.equal(code, 0);
   if (slowAudio) {
     assert.ok(deferred, "no video was deferred during withheld audio credit");
     assert.ok(!dropped, "audio credit expired");
   }
-  assert.ok(result, "producer never reached late join");
-  const [code] = await result;
-  assert.equal(code, 0);
 } finally {
   for (const p of children.reverse()) p.kill();
   await Promise.allSettled(

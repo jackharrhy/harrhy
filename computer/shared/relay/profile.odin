@@ -60,6 +60,11 @@ PCM :: Profile{48000,2,50,1}
 // A local movie can subscribe to its own tracks without mixer feedback.
 OPUS_STEREO :: Profile{48000,2,50,OPUS}
 AUDIO_ANY :: Profile{48000,2,50,OPUS|1}
+// A timed provider stamps DATA.hz in source milliseconds plus one on
+// both tracks. Ordinary receivers retain the live Opus window.
+BUFFERED :: 128
+TIMED_OPUS :: Profile{48000,2,50,OPUS|BUFFERED}
+PROVIDER_AUDIO :: Profile{48000,2,50,OPUS|BUFFERED|1}
 movie_source :: proc(kind:int,p:Profile)->bool {
     return p==OPUS_STEREO if kind==1 else p.formats==VP8|EXACT_VP8
 }
@@ -73,7 +78,7 @@ read :: proc(src:[]byte)->(h:Header) {copy(bytes(&h),src);return}
 valid :: proc(kind:u32,p:Profile)->bool {
     if p=={} {return true}
     if kind==REPLAY {return replay_profile(p)}
-    if kind==AUDIO {return p==PCM || p==OPUS_STEREO || p==AUDIO_ANY}
+    if kind==AUDIO {return p==PCM || p==OPUS_STEREO || p==AUDIO_ANY || p==TIMED_OPUS || p==PROVIDER_AUDIO}
     if p.formats&EXACT_VP8!=0 && p.formats!=EXACT_VP8|VP8 {return false}
     return kind==IMAGE && p.w>0 && p.h>0 && p.hz>0 && p.formats&(PIXELS|VP8)!=0 &&
            p.formats &~ (PIXELS|VP8|SIGNAL|FILTERED_SIGNAL|EXACT_VP8)==0 &&
@@ -92,6 +97,8 @@ negotiate :: proc(offer, request: Endpoint) -> Profile {
     formats:=src.formats & dst.formats
     if !valid(kind,src) || !valid(kind,dst) {return {}}
     if kind==AUDIO {
+        if src==TIMED_OPUS || dst==PROVIDER_AUDIO {return {}}
+        if dst==TIMED_OPUS {return TIMED_OPUS if src==PROVIDER_AUDIO else Profile{}}
         if formats&OPUS!=0 {return OPUS_STEREO}
         return PCM if formats&1!=0 else Profile{}
     }
@@ -118,13 +125,14 @@ negotiate :: proc(offer, request: Endpoint) -> Profile {
 // one admission window of decoded pictures. Sound has 160 ms of credit.
 limit :: proc(kind:u32,p:Profile)->int {
     if kind==REPLAY {return PAGES_IN_FLIGHT if replay_profile(p) else 0}
-    if kind==1 {return 8}
+    // A spectator can retain one second of encoded sound in flight.
+    if kind==AUDIO {return int(p.hz) if p==TIMED_OPUS else 8}
     if p.w==0 || p.h==0 {return 0}
     return min(int((u64(p.hz)+19)/20),MAX_BYTES/4/int(p.w)/int(p.h))
 }
 fits :: proc(kind:u32,p:Profile,n:int)->bool {
     if kind==REPLAY {return replay_profile(p) && n>=1 && n<=PAGE+1}
-    if kind==AUDIO {return (p==PCM && n==BLOCK) || (p==OPUS_STEREO && n>0 && n<=MAX_OPUS)}
+    if kind==AUDIO {return (p==PCM && n==BLOCK) || ((p==OPUS_STEREO || p==TIMED_OPUS) && n>0 && n<=MAX_OPUS)}
     if kind!=IMAGE {return false}
     if size:=signal_bytes(p.formats);size!=0 {return n==size}
     if p.formats!=PIXELS && p.formats!=VP8 && p.formats!=VP8|EXACT_VP8 {return false}

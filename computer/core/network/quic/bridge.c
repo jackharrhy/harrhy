@@ -209,6 +209,11 @@ uint64_t fb_quic_stream(link_ctx *link, uint8_t priority)
     return s->stream_id;
 }
 
+int fb_quic_priority(link_ctx *link, uint64_t id, uint8_t priority)
+{
+    return picoquic_set_stream_priority(link->cnx, id, priority);
+}
+
 int fb_quic_write(link_ctx *link, uint64_t id, const uint8_t *data, size_t len, int fin)
 {
     h3zero_stream_ctx_t *s = h3zero_find_stream(link->http, id);

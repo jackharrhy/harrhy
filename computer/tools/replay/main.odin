@@ -50,7 +50,7 @@ run :: proc() -> string {
     defer {if source!=os.stdin {os.close(source)}}
     client:game.Client
     defer game.leave(&client)
-    if reason:=game.join(&client,os.args[2],(cast(^[32]byte)raw_data(pin))^,false);reason!="" {return reason}
+    if reason:=game.join(&client,os.args[2],(cast(^[32]byte)raw_data(pin))^,announce=false,media_only=true);reason!="" {return reason}
     if client.hosted || client.seat==u32(peer) || peer>uint(client.seats) {return "invalid participant"}
     c:=&client.socket
     if !send(c,transmute([]byte)string("CJRM2")) {return "media stream unavailable"}

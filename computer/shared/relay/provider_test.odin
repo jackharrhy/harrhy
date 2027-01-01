@@ -22,3 +22,16 @@ provider_records :: proc(t:^testing.T) {
     testing.expect(t,fit_rgba(dst[:],src[:],{1,1,30,PIXELS},{2,2,30,PIXELS}))
     testing.expect(t,dst==[4]byte{1,2,3,4})
 }
+
+@(test)
+provider_buffering_is_opt_in :: proc(t:^testing.T) {
+    source:=Endpoint{OFFER,AUDIO,PROVIDER_AUDIO}
+    timed:=Endpoint{REQUEST,AUDIO,TIMED_OPUS}
+    testing.expect(t,negotiate(source,timed)==TIMED_OPUS)
+    testing.expect(t,negotiate(source,{REQUEST,AUDIO,AUDIO_ANY})==OPUS_STEREO)
+    testing.expect(t,negotiate(source,{REQUEST,AUDIO,PCM})==PCM)
+    testing.expect(t,negotiate({OFFER,AUDIO,OPUS_STEREO},timed)=={})
+    testing.expect(t,negotiate({OFFER,AUDIO,AUDIO_ANY},timed)=={})
+    testing.expect(t,limit(AUDIO,OPUS_STEREO)==8 && limit(AUDIO,TIMED_OPUS)==50)
+    testing.expect(t,fits(AUDIO,TIMED_OPUS,MAX_OPUS) && !fits(AUDIO,TIMED_OPUS,MAX_OPUS+1))
+}

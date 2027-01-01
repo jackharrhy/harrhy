@@ -1,6 +1,12 @@
 import { test, expect } from "vitest";
+import { channel, openMediaStreams, type MediaPipe } from "../src/transport.ts";
 import { sessionCore } from "../src/session.ts";
-import { openMovie, readRange, opusPacket } from "../src/movie.ts";
+import {
+  openMovie,
+  readRange,
+  opusPacket,
+  spectatorBuffer,
+} from "../src/movie.ts";
 import { unpack, SIGNAL, FILTERED } from "../src/visual-stream.ts";
 import { advanceDeadline, sampleCapture } from "../src/media.ts";
 
@@ -88,4 +94,74 @@ test("a transient late output doesn't switch capture backends", () => {
   for (let i = 0; i < 20; i++)
     expect(sampleCapture(p, 1100 + i * 50, 75, 50)).toBe(false);
   expect(sampleCapture(p, 2100, 75, 50)).toBe(true);
+});
+
+test("a split room keeps the next grant with its fragmented audio hello", async () => {
+  const sent: string[] = [];
+  function lane(kind: number, peer: number, flags = 0): MediaPipe {
+    const header = new Uint8Array(36);
+    header.set([kind], 4);
+    header.set([peer], 8);
+    header.set([flags], 28);
+    header.set([4, 0, 0, 0], 32);
+    return {
+      readable: new ReadableStream({
+        start(c) {
+          c.enqueue(header.slice(0, 9));
+          c.enqueue(header.slice(9));
+          c.close();
+        },
+      }),
+      writable: new WritableStream({
+        write(data) {
+          sent.push(new TextDecoder().decode(data));
+        },
+      }),
+    };
+  }
+  const primary = channel(lane(0, 3, 1));
+  const result = await openMediaStreams(primary, lane(1, 3));
+  expect(result.peer).toBe(3);
+  expect(sent).toEqual(["CJRM2", "CJRA2"]);
+  for (const source of [primary, result.sound!]) {
+    expect(new DataView(await source.read(4)).getUint32(0, true)).toBe(4);
+    source.close();
+  }
+  sent.length = 0;
+  const single = channel(lane(0, 3));
+  expect(await openMediaStreams(single, lane(1, 3))).toEqual({ peer: 3 });
+  expect(sent).toEqual(["CJRM2"]);
+  single.close();
+  const invalid = channel(lane(0, 3, 1));
+  await expect(openMediaStreams(invalid, lane(1, 7))).rejects.toThrow(
+    "identity",
+  );
+  invalid.close();
+});
+
+test("late audio bursts keep the same playout clock as pictures", () => {
+  const b = spectatorBuffer(2000),
+    bytes = new ArrayBuffer(10),
+    emitted: number[] = [];
+  const tick = (ms: number) =>
+    b.drain(ms, (_k, _p, deadline) => emitted.push(deadline));
+  b.admit(0, 201, bytes, true);
+  tick(100);
+  b.admit(1, 221, bytes);
+  tick(400);
+  for (let i = 1; i <= 24; i++) b.admit(1, 221 + i * 20, bytes);
+  tick(900);
+  expect(emitted).toEqual([]);
+  tick(2320);
+  expect(emitted).toEqual([2420]);
+  tick(2400);
+  expect(emitted).toEqual([2420, 2440, 2460, 2480, 2500, 2400]);
+  expect(() => b.admit(1, 741, bytes)).toThrow(/clock/);
+  b.reset();
+  b.admit(1, 1, bytes);
+  tick(15000);
+  expect(emitted.length).toBe(6);
+  expect(() => b.admit(0, 0, bytes)).toThrow(/clock/);
+  expect(() => b.admit(1, 21, new ArrayBuffer(1276))).toThrow(/packet/);
+  expect(() => spectatorBuffer(NaN)).toThrow();
 });

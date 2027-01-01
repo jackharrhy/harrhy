@@ -169,3 +169,29 @@ expiration. The remote tests demonstrate simultaneous decoding, with
 unresolved pressure on the room delivery path. The three computers did
 not run three copies of Dolphin. A replay of a recorded segment does not
 establish the full-match live wire rate.
+
+### Buffered preview measurements
+
+Splitting delivery streams alone left 10 expired Opus blocks on Newport
+and 279 on Windows in one run. Disabling entity traffic still left 17 and
+58 in the next run. Packet gaps exceeded 400 ms. These observations vary
+with the network and do not isolate the cause of the gaps.
+
+Two further runs used timed subscriptions, ten seconds of compressed
+preview buffering, and the same withheld audio acknowledgements. Both
+delivered all 337 replay blocks to the Mac and presented all 1,400 frames
+with zero dry reads, provider drops, or publisher expirations. The remote
+browser tests monitored a shorter playout interval and then revoked both
+tracks. Audio was scheduled into a muted sink. Slack is measured at the
+time of scheduling against the browser audio clock.
+
+| Observer | Entity bytes | Pictures / audio blocks tested | Max picture / audio arrival gap | Minimum audio scheduling slack |
+| --- | ---: | ---: | ---: | ---: |
+| Newport Chrome | 0 | 100 / 254 | 463 / 355 ms | 58 ms |
+| Windows Edge | 0 | 103 / 317 | 967 / 326 ms | 68 ms |
+| Newport Chrome | 574,080 | 103 / 224 | 371 / 333 ms | 57 ms |
+| Windows Edge | 554,496 | 101 / 245 | 608 / 325 ms | 70 ms |
+
+The source was a private recording sent on the Mac. This test measures
+the browser fallback in a shared room. The Mac's earlier direct Windows
+transmission and 4K replay measurements are separate experiments.

@@ -3,6 +3,7 @@ package game
 import "core:testing"
 import m "../../shared/relay"
 import q "../../core/network/quic"
+import n "../../core/network"
 
 image_match :: proc(src,dst:m.Profile)->m.Profile {
     return m.negotiate({m.OFFER,m.IMAGE,src},{m.REQUEST,m.IMAGE,dst})
@@ -171,4 +172,54 @@ replay_revoke_and_resume :: proc(t:^testing.T) {
     offer.profile={}
     testing.expect(t,receive_media(&room,&src,{peer=11,stream=4,data=m.bytes(&offer)}))
     testing.expect(t,track^=={} && dst.media.requests[m.REPLAY]=={})
+}
+
+@(test)
+audio_stream_binding :: proc(t:^testing.T) {
+    link:=Media_Link{stream=4}
+    part:=q.Event{kind=.Stream,stream=8,data=transmute([]byte)string("CJR")}
+    testing.expect(t,!attach_audio(&link,part))
+    link.ready=true
+    testing.expect(t,attach_audio(&link,part))
+    testing.expect(t,!audio_lane(&link,{op=m.DATA,kind=m.AUDIO}))
+    part.data=transmute([]byte)string("A2")
+    part.stream=12
+    testing.expect(t,!attach_audio(&link,part))
+    part.stream=8
+    testing.expect(t,attach_audio(&link,part))
+    testing.expect(t,!attach_audio(&link,part))
+    for op in ([]u32le{m.DATA,m.MOUNT,m.IDENTIFY,m.CLOCK}) {
+        testing.expect(t,audio_lane(&link,{op=op,kind=m.AUDIO}))
+        testing.expect(t,!audio_lane(&link,{op=op,kind=m.IMAGE}))
+        testing.expect(t,!audio_lane(&link,{op=op,kind=m.REPLAY}))
+    }
+    testing.expect(t,!audio_lane(&link,{op=m.ACK,kind=m.AUDIO}))
+    link=Media_Link{stream=4,ready=true}
+    part.data=transmute([]byte)string("CJRA2x")
+    testing.expect(t,!attach_audio(&link,part))
+    part.data=transmute([]byte)string("CJRA2")
+    link.tracks[m.AUDIO].grant=3
+    testing.expect(t,!attach_audio(&link,part))
+    link.tracks[m.AUDIO]={}
+    link.requests[m.AUDIO].peer=1
+    testing.expect(t,!attach_audio(&link,part))
+}
+
+@(test)
+media_only_lease :: proc(t:^testing.T) {
+    a:Authority
+    defer delete(a.world.members)
+    a.world.members[1]={generation=4}
+    peer:=n.Peer{player=1,generation=4}
+    req:=n.Message{kind=.Read,action=n.STATE_TAG,player=1}
+    for mode in ([]u32{0,n.MEDIA_ONLY}) {
+        req.argument=mode
+        packet:=generation_lease(&a,&peer,req)
+        reply,ok:=n.decode(packet[:])
+        testing.expect(t,ok==.OK && reply.status==.OK && reply.sequence==4 && reply.subject==mode)
+    }
+    peer.generation=3
+    packet:=generation_lease(&a,&peer,req)
+    denied,_:=n.decode(packet[:])
+    testing.expect(t,denied.status==.Denied)
 }

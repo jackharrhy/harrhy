@@ -44,11 +44,9 @@ export async function connectTransport(
   }
 }
 
-export type MediaPipe = Pick<
-  WebTransportBidirectionalStream,
-  "readable" | "writable"
->;
-export function channel(stream: MediaPipe) {
+type Lane = Pick<WebTransportBidirectionalStream, "readable" | "writable">;
+export type MediaPipe = Lane & { audio?: Lane };
+export function channel(stream: Lane) {
   const reader = stream.readable.getReader(),
     writer = stream.writable.getWriter();
   let pending: Uint8Array = new Uint8Array();
@@ -81,4 +79,33 @@ export function channel(stream: MediaPipe) {
       void reader.cancel().catch(() => {});
     },
   };
+}
+
+// Negotiate after the main HELLO so independent streams cannot race for
+// the control role. No grant can be requested until this exchange finishes.
+export async function openMediaStreams(
+  control: ReturnType<typeof channel>,
+  audio?: Lane,
+) {
+  await control.send(new TextEncoder().encode("CJRM2").buffer);
+  const hello = new DataView(await control.read(32));
+  const peer = hello.getUint32(8, true);
+  if (hello.getUint32(0, true) !== 0 || hello.getUint32(4, true) !== 0 || !peer)
+    throw Error("Missing room identity");
+  if (!audio || !(hello.getUint32(28, true) & 1)) return { peer };
+  const sound = channel(audio);
+  try {
+    await sound.send(new TextEncoder().encode("CJRA2").buffer);
+    const reply = new DataView(await sound.read(32));
+    if (
+      reply.getUint32(0, true) !== 0 ||
+      reply.getUint32(4, true) !== 1 ||
+      reply.getUint32(8, true) !== peer
+    )
+      throw Error("Invalid audio stream identity");
+    return { peer, sound };
+  } catch (error) {
+    sound.close();
+    throw error;
+  }
 }

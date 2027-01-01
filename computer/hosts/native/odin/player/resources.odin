@@ -276,6 +276,7 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
         offers[0]=b.provider.image
         offers[0].formats=b.formats
     }
+    if external_audio && HAS_OPUS && offers[1]!={} {offers[1]=relay.PROVIDER_AUDIO}
     if film {offers[0]=m.film.image}
     if sound {offers[1]=relay.OPUS_STEREO}
     if m.rx[1].src.token.generation!=0 {requests[1]=relay.AUDIO_ANY if HAS_OPUS else relay.PCM}
@@ -338,6 +339,9 @@ post_image :: proc(s:^q.Client,b:^Broadcast,dst:^Delivery,buffer:[]byte) {
     pixels:=packet[relay.SIZE:]
     dim:=dst.header.profile
     h:=relay.Header{op=relay.DATA,grant=dst.header.grant}
+    if b.provider.active && b.offers[1]==relay.PROVIDER_AUDIO {
+        h.profile.hz=u32le(1+b.provider.records[1]*20)
+    }
     if dim.formats==relay.VP8 {
         when HAS_VPX {
             compressed:=make([]byte,len(pixels),context.temp_allocator)
@@ -398,7 +402,7 @@ start_preview :: proc(b:^Broadcast,app:^Player,key:[2]u32,img:^dev.Image) {
 // Retain at most one credit window per subscriber on a late ACK.
 // Expire the oldest block rather than delaying every other listener.
 post_pcm :: proc(s:^q.Client,b:^Broadcast,dst:^Delivery,pcm:[]byte) {
-    credit:=relay.limit(1,relay.PCM)
+    credit:=relay.limit(1,dst.header.profile)
     if dst.pending>=credit {
         if len(dst.delayed)>=credit {
             ordered_remove(&dst.delayed,0)
@@ -412,7 +416,12 @@ post_pcm :: proc(s:^q.Client,b:^Broadcast,dst:^Delivery,pcm:[]byte) {
     }
     packet:[relay.SIZE+relay.BLOCK]byte
     h:=relay.Header{op=relay.DATA,kind=1,grant=dst.header.grant,profile={w=relay.BLOCK}}
-    if dst.header.profile.formats==relay.OPUS {
+    if dst.header.profile==relay.TIMED_OPUS {
+        // ACK drains the oldest queued block before removing it.
+        index:=b.provider.records[1]-max(1,len(dst.delayed))
+        h.profile.hz=u32le(index*20+1)
+    }
+    if dst.header.profile.formats&relay.OPUS!=0 {
         n:=encode_live(dst,pcm,packet[relay.SIZE:])
         if n<=0 {b.dropped[1]+=1;return}
         h.profile.w=u32le(n)

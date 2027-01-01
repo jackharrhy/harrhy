@@ -590,6 +590,9 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
         [
           ...(earshot ? [earshot.port] : []),
           ...(resources ? [resources.readable, resources.writable] : []),
+          ...(resources?.audio
+            ? [resources.audio.readable, resources.audio.writable]
+            : []),
         ],
       );
       return;

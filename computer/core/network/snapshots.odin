@@ -12,6 +12,8 @@ Snapshot :: struct {
 }
 Feedback :: [20]byte
 STATE_TAG :: u32(0x31534246) // FBS1
+// A private observer can acquire its room generation without a game feed.
+MEDIA_ONLY :: u32(1) // STATE_TAG read argument, echoed in the response subject
 ACK_TAG :: u32(0x31414246) // FBA1
 HEADER :: 28
 

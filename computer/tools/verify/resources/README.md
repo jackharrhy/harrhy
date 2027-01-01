@@ -484,3 +484,26 @@ acknowledgements, continues accepting video, then releases the accumulated
 credits 55 ms after receiving the eighth packet. The publisher must defer
 video for that viewer and report zero audio expirations. This checks
 publisher queues. It cannot detect speaker glitches.
+
+The additional observers request a private media-only lease by default.
+This suppresses the periodic game snapshots without changing membership or
+grant checks. Set `COMPUTER_PREVIEW_ENTITIES=1` to restore them as a control.
+The observer checks the datagram byte count in both modes.
+
+A compatible browser opens a second bidirectional WebTransport stream on
+the same connection after the room HELLO. Only audio deliveries and their
+mount and revocation messages move to this stream. Grant requests and
+acknowledgements still go through the control stream. Each viewer can
+request timed Opus from an external provider. The relay retains up to 50
+outstanding packets for that profile. Ordinary interactive audio keeps
+eight. In timed mode the DATA rate word is a presentation timestamp in
+milliseconds plus one, from the source PCM clock on both tracks.
+
+The preview harness queues encoded VP8 and Opus for ten seconds (two for
+test bars) before playout. The shared browser module schedules PCM into a
+muted Web Audio sink, measuring the smallest scheduling margin. A missing
+20 ms block, a missed scheduling deadline, or an oversized queue fails
+the probe. A late video frame can still leave a held picture. The ten
+seconds apply to preview viewers only and are additional to any startup
+buffer inside a producer. Normal Workshop clients continue to use live
+media.

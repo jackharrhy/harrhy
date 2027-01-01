@@ -5,7 +5,8 @@ import q "../../core/network/quic"
 import m "../../shared/relay"
 
 Media_Link :: struct {
-    stream:u64,
+    stream,audio_stream:u64,
+    audio_prefix:int,
     ready:bool,
     bytes:[dynamic]byte,
     offers:[m.TRACKS]m.Endpoint,
@@ -29,9 +30,33 @@ media_member :: proc(r:^Room,c:^Connection) -> bool {
            r.authority.world.members[c.peer.player].generation==c.peer.generation
 }
 
+// Only the receiver's audio lifecycle moves. Its mount, packets and
+// revocation stay in order even when the image stream loses a packet.
+audio_lane :: proc(link:^Media_Link,h:m.Header)->bool {
+    return link.audio_prefix==len("CJRA2") && h.kind==m.AUDIO &&
+           (h.op==m.MOUNT || h.op==m.DATA || h.op==m.IDENTIFY || h.op==m.CLOCK)
+}
+
 media_send :: proc(r:^Room,id:u64,data:[]byte) -> bool {
     c:=r.clients[id]
-    return media_member(r,c) && c.media.ready && q.send(r.endpoint,{kind=.Stream,peer=id,stream=c.media.stream,data=data})
+    if !media_member(r,c) || !c.media.ready || len(data)<m.SIZE {return false}
+    stream:=c.media.audio_stream if audio_lane(&c.media,m.read(data)) else c.media.stream
+    return q.send(r.endpoint,{kind=.Stream,peer=id,stream=stream,data=data})
+}
+
+// A second WebTransport stream may be attached only before subscribing.
+// It cannot create grants, carry requests or move an active subscription.
+attach_audio :: proc(link:^Media_Link,e:q.Event)->bool {
+    prefix := "CJRA2"
+    if !link.ready || e.kind!=.Stream || e.stream==0 ||
+       link.requests[m.AUDIO]!={} || link.tracks[m.AUDIO].grant!=0 ||
+       link.audio_prefix==len(prefix) || len(e.data)>len(prefix)-link.audio_prefix {return false}
+    if link.audio_stream!=0 && e.stream!=link.audio_stream {return false}
+    end:=link.audio_prefix+len(e.data)
+    if string(e.data)!=prefix[link.audio_prefix:end] {return false}
+    link.audio_stream=e.stream
+    link.audio_prefix=end
+    return true
 }
 
 signal_media :: proc(r:^Room,id:u64,header:m.Header) {
@@ -116,7 +141,13 @@ receive_media :: proc(r:^Room,c:^Connection,e:q.Event)->bool {
     if !media_member(r,c) {return false}
     link:=&c.media
     if link.stream==0 {link.stream=e.stream}
-    if link.stream!=e.stream {return false}
+    if link.stream!=e.stream {
+        if !attach_audio(link,e) {return false}
+        if link.audio_prefix<len("CJRA2") {return true}
+        hello:=m.Header{op=m.HELLO,kind=m.AUDIO,peer=u32le(c.peer.player)}
+        // Datagram priority 2, journal 4, audio 6, bulk resources 8/9.
+        return q.send(r.endpoint,{kind=.Stream,peer=e.peer,stream=e.stream,priority=6,data=m.bytes(&hello)})
+    }
     if e.kind==.Fin {release_media(r,e.peer,c);return true}
     append(&link.bytes,..e.data)
     data:=link.bytes[:]
@@ -129,7 +160,7 @@ receive_media :: proc(r:^Room,c:^Connection,e:q.Event)->bool {
         if string(data[:5])!="CJRM2" {return false}
         data=data[5:]
         link.ready=true
-        signal_media(r,e.peer,{op=m.HELLO,peer=u32le(c.peer.player)})
+        signal_media(r,e.peer,{op=m.HELLO,peer=u32le(c.peer.player),profile={formats=1}})
         for _,src in r.clients {
             if src==c || !src.media.ready || !media_member(r,src) {continue}
             for p in src.media.offers {

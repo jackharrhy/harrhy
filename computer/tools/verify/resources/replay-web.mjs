@@ -6,7 +6,7 @@ import { once } from "node:events";
 import assert from "node:assert/strict";
 let text = "";
 for await (const buf of process.stdin) text += buf;
-const { modules, invite, size, preview } = JSON.parse(text);
+const { modules, invite, size, preview, entities, lead } = JSON.parse(text);
 const url = new URL(invite);
 const [seat, ticket, pin] = url.hash.slice(6).split(".");
 if (!preview) assert.equal(seat, "2");
@@ -32,16 +32,17 @@ try {
   browser = await chromium.launch({
     channel: process.platform === "win32" ? "msedge" : "chrome",
     headless: true,
+    args: ["--autoplay-policy=no-user-gesture-required"],
   });
   const page = await browser.newPage();
   await page.goto(
     "http://127.0.0.1:" + url.port + (local ? "/transport.js" : "/"),
   );
   const summary = await page.evaluate(
-    async ({ endpoint, key, token, size, player, preview }) => {
+    async ({ endpoint, key, token, size, player, preview, entities, lead }) => {
       const { connectTransport, request, JOIN, READ, sessionCore } =
         await import("/session.js");
-      const { channel } = await import("/transport.js");
+      const { channel, openMediaStreams } = await import("/transport.js");
       const socket = await connectTransport(endpoint, new Uint8Array(key));
       try {
         const member = await request(socket, JOIN, {
@@ -49,19 +50,47 @@ try {
           ticket: new Uint8Array(token),
         });
         if (member.player !== player) throw Error("seat mismatch");
+        let datagramBytes = 0;
+        void socket.transport.datagrams.readable
+          .pipeTo(
+            new WritableStream({
+              write(data) {
+                datagramBytes += data.byteLength;
+              },
+            }),
+          )
+          .catch(() => {});
+        const mode = entities ? 0 : 1;
         const state = await request(socket, READ, {
+          argument: mode,
           player,
           action: sessionCore().state_tag(),
         });
+        if (state.subject !== mode) throw Error("wrong delivery mode");
         if (!state.seq) throw Error("missing generation");
         const pipe = channel(
           await socket.transport.createBidirectionalStream(),
         );
-        await pipe.send(new TextEncoder().encode("CJRM2").buffer);
         if (preview) {
-          const { movieAudio } = await import("/movie.js");
+          const { peer: self, sound: lane } = await openMediaStreams(
+            pipe,
+            await socket.transport.createBidirectionalStream(),
+          );
+          if (self !== player || !lane) throw Error("Audio stream not bound");
+          const { movieAudio, spectatorBuffer, timedStereo } =
+            await import("/movie.js");
           const ids = [0, 0];
-          const report = { player, frames: 0, packets: 0, changes: 0, peak: 0 };
+          const report = {
+            player,
+            lead,
+            minSlack: Infinity,
+            frames: 0,
+            packets: 0,
+            changes: 0,
+            peak: 0,
+            videoGap: 0,
+            audioGap: 0,
+          };
           const post = (op, kind, peer, grant, ...profile) => {
             const h = new Uint32Array(8);
             h.set([op, kind, peer, grant, ...profile]);
@@ -88,80 +117,142 @@ try {
             },
             error: fail,
           });
-          const sound = movieAudio((pcm) => {
+          const queue = spectatorBuffer(lead);
+          const clock = new AudioContext({ sampleRate: 48000 });
+          const mute = clock.createGain();
+          mute.gain.value = 0;
+          mute.connect(clock.destination);
+          await clock.resume();
+          const sink = timedStereo(clock, mute, fail);
+          const sound = movieAudio((pcm, deadline) => {
+            if (problem) return;
+            report.minSlack = Math.min(
+              report.minSlack,
+              Math.floor(deadline - clock.currentTime * 1000),
+            );
+            sink.play(pcm, deadline);
             report.packets++;
             for (const x of pcm)
               report.peak = Math.max(report.peak, Math.abs(x));
           }, fail);
-          try {
-            let serial = 0,
-              audio = 0,
-              held = 0;
-            while (
-              report.frames < 100 ||
-              report.packets < 150 ||
-              report.changes < 10 ||
-              report.peak < 0.001
-            ) {
-              if (problem) throw problem;
-              const [op, kind, peer, grant, n, flag, hz, codec] =
-                new Uint32Array(await pipe.read(32));
-              if (kind > 1) throw Error("unexpected replay on preview");
-              if (op === 0) {
-                await post(2, 0, 1, 0, 640, 360, 30, 2);
-                await post(2, 1, 1, 0, 48000, 2, 50, 32);
-              } else if (op === 4 && peer === 1 && grant && n) {
-                if (codec !== (kind ? 32 : 2)) throw Error("unexpected codec");
-                ids[kind] = grant;
-                if (!kind) {
-                  if (n > 640 || flag > 360 || hz > 30)
-                    throw Error("oversized mount");
-                  video.configure({
-                    codec: "vp8",
-                    codedWidth: n,
-                    codedHeight: flag,
-                  });
-                }
-              } else if (op === 5 && grant && grant === ids[kind]) {
-                if (!n || n > (kind ? 1275 : 640 * 360 * 4))
-                  throw Error("bad media length");
-                const data = await pipe.read(n);
-                if (kind) sound.push(data, 0, 0, !!flag);
-                else {
-                  video.decode(
-                    new EncodedVideoChunk({
-                      type: flag || serial === 0 ? "key" : "delta",
-                      timestamp: serial++ * 33333,
-                      data,
-                    }),
-                  );
-                }
-                // Keep acknowledging pictures while this viewer withholds
-                // seven audio credits. The publisher must defer only its video.
-                if (
-                  kind &&
-                  preview === "slow-audio" &&
-                  ++audio >= 30 &&
-                  audio < 37
-                ) {
-                  held++;
-                  continue;
-                }
-                if (kind && held) {
-                  await new Promise((resolve) => setTimeout(resolve, 55));
-                  for (; held; held--) await post(6, kind, 0, grant);
-                }
-                await post(6, kind, 0, grant);
-              } else if (op !== 1) throw Error("unexpected preview header");
+          const timer = setInterval(() => {
+            if (problem) return;
+            try {
+              queue.drain(
+                clock.currentTime * 1000,
+                (kind, { bytes, key, at }, deadline) => {
+                  if (kind) sound.push(bytes, deadline, 0, false);
+                  else
+                    video.decode(
+                      new EncodedVideoChunk({
+                        type: key ? "key" : "delta",
+                        timestamp: at * 1000,
+                        data: bytes,
+                      }),
+                    );
+                },
+              );
+            } catch (e) {
+              fail(e);
             }
+          }, 5);
+          try {
+            let audio = 0,
+              held = 0;
+            await post(2, 0, 1, 0, 640, 360, 30, 2);
+            await post(2, 1, 1, 0, 48000, 2, 50, 160);
+            async function consume(source, track) {
+              let last;
+              while (
+                report.frames < 100 ||
+                report.packets < 150 ||
+                report.changes < 10 ||
+                report.peak < 0.001
+              ) {
+                if (problem) throw problem;
+                const [op, kind, peer, grant, n, flag, hz, codec] =
+                  new Uint32Array(await source.read(32));
+                if (kind > 1) throw Error("unexpected replay on preview");
+                if (op === 1 && !track) continue;
+                if (kind !== track) throw Error("unexpected delivery stream");
+                if (op === 4 && peer === 1 && grant && n) {
+                  if (codec !== (kind ? 160 : 2))
+                    throw Error("unexpected codec");
+                  ids[kind] = grant;
+                  if (!kind) {
+                    if (n > 640 || flag > 360 || hz > 30)
+                      throw Error("oversized mount");
+                    video.configure({
+                      codec: "vp8",
+                      codedWidth: n,
+                      codedHeight: flag,
+                    });
+                  }
+                } else if (op === 5 && grant && grant === ids[kind]) {
+                  if (!n || n > (kind ? 1275 : 640 * 360 * 4))
+                    throw Error("bad media length");
+                  const data = await source.read(n);
+                  const now = performance.now(),
+                    key = track ? "audioGap" : "videoGap";
+                  if (last)
+                    report[key] = Math.max(report[key], Math.round(now - last));
+                  last = now;
+                  queue.admit(kind, hz, data, !!flag);
+                  // Keep acknowledging pictures while this viewer withholds
+                  // seven audio credits. The publisher must defer only its video.
+                  if (
+                    kind &&
+                    preview === "slow-audio" &&
+                    ++audio >= 30 &&
+                    audio < 37
+                  ) {
+                    held++;
+                    continue;
+                  }
+                  if (kind && held) {
+                    await new Promise((resolve) => setTimeout(resolve, 55));
+                    for (; held; held--) await post(6, kind, 0, grant);
+                  }
+                  await post(6, kind, 0, grant);
+                } else throw Error("unexpected preview header");
+              }
+            }
+            await Promise.all([consume(pipe, 0), consume(lane, 1)]);
+            clearInterval(timer);
+            queue.reset();
+            // Retire both mounts before closing the connection. Each revoke
+            // must follow any outstanding payloads on that track's own stream.
+            async function release(source, track) {
+              await post(2, track, 0, 0);
+              for (;;) {
+                const [op, kind, , grant, n] = new Uint32Array(
+                  await source.read(32),
+                );
+                if (op === 1 && !track && kind < 2) continue;
+                if (kind !== track || grant !== ids[track])
+                  throw Error("Unexpected grant");
+                if (op === 4 && !n) return;
+                if (op !== 5 || !n || n > (track ? 1275 : 640 * 360 * 4))
+                  throw Error("Unexpected payload during revoke");
+                await source.read(n);
+              }
+            }
+            await Promise.all([release(pipe, 0), release(lane, 1)]);
             if (problem || !Number.isFinite(report.peak))
               throw problem || Error("invalid audio");
-            return report;
+            if (entities ? !datagramBytes : datagramBytes)
+              throw Error("Unexpected entity traffic");
+            return { ...report, datagramBytes };
           } finally {
+            clearInterval(timer);
+            queue.reset();
+            sink.close();
             sound.close();
+            await clock.close();
             if (video.state !== "closed") video.close();
           }
         }
+        await pipe.send(new TextEncoder().encode("CJRM2").buffer);
         const send = (op, peer, grant, ...extra) => {
           const h = new Uint32Array(8);
           h.set([op, 2, peer, grant, ...extra]);
@@ -210,6 +301,8 @@ try {
       size,
       player: Number(seat),
       preview,
+      entities,
+      lead,
     },
   );
   if (preview)
