@@ -47,7 +47,7 @@ export function RefCanvasStage(
       onPasteText,
     } = handle.props;
 
-    const overviewUrl = `/asset/site/jack/ref/${encodeURIComponent(activeBoard.id)}/overview.webp`;
+    const overviewUrl = `/asset/site/jack/ref/${encodeURIComponent(activeBoard.id)}/overview-v2.webp`;
     const instance = mountInteractiveBoard(rootEl, {
       canvas: activeBoard.canvas,
       linkPreviews: activeBoard.linkPreviews,
@@ -59,7 +59,7 @@ export function RefCanvasStage(
         form.set("boardId", activeBoard.id);
         form.set(
           "file",
-          new File([blob], "overview.webp", { type: "image/webp" }),
+          new File([blob], "overview-v2.webp", { type: "image/webp" }),
         );
         await fetch(basePath, {
           method: "POST",

@@ -407,7 +407,6 @@ export function mountInteractiveBoard(
     options.overviewUrl ? "loading" : "none";
   let overviewImg: HTMLImageElement | null = null;
   let overviewBakeTimer = 0;
-  let userMovedCamera = false;
   let lastBakedSignature = "";
 
   function computeMediaBounds(): {
@@ -524,7 +523,8 @@ export function mountInteractiveBoard(
         // Skip cross-origin tainted images silently
       }
     }
-    if (drawn < Math.min(2, bounds.count)) return;
+    // Never save a half-loaded overview texture; wait until almost all media nodes have decoded.
+    if (drawn < Math.max(2, Math.ceil(bounds.count * 0.9))) return;
 
     const blob = await new Promise<Blob | null>((resolve) => {
       try {
@@ -592,8 +592,8 @@ export function mountInteractiveBoard(
       const highResScale = scale > 1.35;
       const isCompact = isMobileLayout();
       const deferSmallWithOverview =
-        overviewState === "ready" || overviewState === "loading";
-      const minScreenPx = isCompact ? 170 : 120;
+        isCompact && overviewState === "ready";
+      const minScreenPx = 170;
 
       for (const child of Array.from(nodesLayer.children)) {
         const el = child as HTMLElement;
@@ -1414,7 +1414,6 @@ export function mountInteractiveBoard(
       }
 
       // Background pan (keep connectMode active while panning to reach offscreen targets)
-      userMovedCamera = true;
       selectNode(null);
       root.dataset.panning = "1";
       drag = { kind: "pan", move: viewport.startPan(event) };
@@ -1870,20 +1869,31 @@ export function mountInteractiveBoard(
     img.src = options.overviewUrl;
   }
 
-  // Fit immediately on frame 0 (no 1-frame jump on mobile) BEFORE rendering nodes
-  if (nodes.size > 0) {
-    viewport.fit(nodes.values(), 48, { immediate: true });
-  } else {
-    viewport.set({ scale: 1, offsetX: 0, offsetY: 0 }, { immediate: true });
-  }
-
-  if (typeof ResizeObserver !== "undefined") {
-    const ro = new ResizeObserver(() => {
-      if (signal.aborted || userMovedCamera || nodes.size === 0) return;
+  // Fit immediately on frame 0 (no 1-frame jump on mobile) BEFORE rendering nodes.
+  // If the host isn't laid out yet (0x0), fit once as soon as ResizeObserver reports non-zero size,
+  // then disconnect so ResizeObserver can NEVER fight user pan/zoom.
+  const doInitialFit = () => {
+    if (nodes.size > 0) {
       viewport.fit(nodes.values(), 48, { immediate: true });
+    } else {
+      viewport.set({ scale: 1, offsetX: 0, offsetY: 0 }, { immediate: true });
+    }
+  };
+  if (root.clientWidth > 0 && root.clientHeight > 0) {
+    doInitialFit();
+  } else if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(() => {
+      if (signal.aborted) return;
+      if (root.clientWidth > 0 && root.clientHeight > 0) {
+        ro.disconnect();
+        doInitialFit();
+        scheduleImageDetail();
+      }
     });
     ro.observe(root);
     signal.addEventListener("abort", () => ro.disconnect(), { once: true });
+  } else {
+    doInitialFit();
   }
 
   // Render nodes/edges and Remix overlays
