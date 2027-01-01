@@ -21,6 +21,7 @@ Buffer :: struct {
 
 @(private, default_calling_convention="c")
 foreign codec {
+    cj_load_checkpoint :: proc(host: fe.Host, dst: [^]u8, size: u32) -> i32 ---
     fe_marshal_array :: proc(out: Buffer, stride, count: u32, fields: [^]Field, n: u32) -> i32 ---
     fe_marshal_validate_bytes :: proc(p:[^]u8, n:u32) -> i32 ---
     fb_libc_time_units_300 :: proc() -> u64 ---
@@ -71,15 +72,15 @@ load :: proc "contextless" (host: fe.Host, fields: ^[$N]Field, payload: ^[$M]u8)
     HEADER :: 56 + 16*N
     SIZE :: HEADER + M
     slab, expected: [SIZE]u8
-    data, err := fe.read_file(host, "/mnt/resume/state.fgs1", slab[:])
-    if err == .Not_Found { return 0 }
-    if err != nil || len(data) != SIZE || fe_marshal_validate_bytes(raw_data(data), SIZE) != 0 { return INVALID }
+    n := cj_load_checkpoint(host, &slab[0], SIZE)
+    if n == 0 {return 0}
+    if n != SIZE || fe_marshal_validate_bytes(&slab[0], SIZE) != 0 {return INVALID}
     if fe_marshal_array({raw_data(expected[:]), SIZE}, M, 1, raw_data(fields[:]), N) != SIZE {
         return INVALID
     }
     for i in 0..<HEADER {
         if slab[i] != expected[i] { return INVALID }
     }
-    copy(payload[:], data[HEADER:])
+    copy(payload[:], slab[HEADER:])
     return SIZE
 }

@@ -12,7 +12,7 @@ Download :: struct {
     staging: w.Buffer,
     tag, row, pitch, rows: u32,
     reply: Reply,
-    armed, poster: bool,
+    armed, poster, bgra: bool,
     mapped: []byte,
 }
 
@@ -77,7 +77,7 @@ download_bytes :: proc(t: ^Download, data: []byte) -> bool {
     for y in 0..<int(t.rows) {
         copy(data[y*int(t.row):][:t.row],src[y*int(t.pitch):][:t.row])
     }
-    if t.poster {
+    if t.bgra {
         for i:=0; i<len(data); i+=4 { data[i],data[i+2]=data[i+2],data[i] }
     }
     return true
@@ -186,7 +186,7 @@ transfer :: proc(r: ^Resources, d: ^Device, p: ^Programs, enc: w.CommandEncoder,
 }
 
 snapshot :: proc(d: ^Device, enc: w.CommandEncoder, img: Image) -> ^Download {
-    if img.format!=.BGRA8Unorm || img.texture==nil { return nil }
+    if (img.format!=.BGRA8Unorm && img.format!=.RGBA8Unorm) || img.texture==nil { return nil }
     row := img.size.x*4
     pitch := (row+255)&~u32(255)
     staging := buffer(d,u64(pitch)*u64(img.size.y),{.MapRead,.CopyDst})
@@ -195,6 +195,6 @@ snapshot :: proc(d: ^Device, enc: w.CommandEncoder, img: Image) -> ^Download {
         &w.TexelCopyBufferInfo{buffer=staging,layout={bytesPerRow=pitch,rowsPerImage=img.size.y}},
         &w.Extent3D{img.size.x,img.size.y,1})
     t := new(Download)
-    t^ = {poster=true,row=row,pitch=pitch,rows=img.size.y,staging=staging}
+    t^ = {poster=true,bgra=img.format==.BGRA8Unorm,row=row,pitch=pitch,rows=img.size.y,staging=staging}
     return t
 }

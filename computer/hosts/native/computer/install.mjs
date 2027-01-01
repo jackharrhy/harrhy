@@ -67,6 +67,7 @@ try {
   const files = [
     "fb_bom",
     "fe_posix",
+    "cj",
     "fb_kv3",
     "fe_marshal",
     "fb_vec",

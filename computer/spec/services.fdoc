@@ -1,4 +1,10 @@
 @section[Files and devices]{
+@require[filesystem]{
+An open must enforce its own rights. Closing it must leave other opens
+usable. Reusing the slot must never revive the old handle. Reading at
+the end returns zero. Reading past the end must fail.
+}
+
 A directory groups names. Listing a directory returns its distinct immediate
 children in ascending byte order. A child visible through two names appears
 once under each name. A host must keep unrelated namespaces out of the
@@ -29,7 +35,12 @@ caller holds a valid handle. Directory cursors, remote mount messages and
 the interface for publishing new providers remain unspecified.
 }
 
-@section[Graphics]{
+@section[Graphics commands]{
+@require[graphics]{
+Accept a complete surface creation and pixel upload. Reject a truncated
+upload and a payload length that would wrap the command boundary.
+}
+
 A program submits a sequence of commands. The host must validate lengths,
 resource ownership and the ranges each command reads or writes before it
 executes the work. A command with a truncated @ref[abi/gpu-cmd]{header}
@@ -58,6 +69,12 @@ control of its keyboard, pointer or camera. When input ownership changes,
 the host must release held controls at the old destination before accepting
 new events there. A reconnect requires a valid grant.
 
+@require[remote-execution]{
+A replacement executor must be able to continue from the last accepted
+checkpoint using a fresh grant. The previous executor must lose permission
+to commit further changes.
+}
+
 Running a program remotely and sharing its display are independent
 decisions. A host may delegate computation while retaining ownership of
 the session. The host must reject output from a previous instance after
@@ -72,6 +89,12 @@ to be specified.
 }
 
 @section[Audio processing]{
+@require[dsp]{
+For a one-frame delay, an impulse at the end of a block must appear
+at the start of the next block. A submission containing a nonfinite
+sample must fail validation.
+}
+
 A processor consumes and produces samples at a shared clock. The current
 audio profile runs at 48,000 frames per second. A stereo frame contains
 two 32-bit floating point samples, left then right. A processing request
@@ -98,6 +121,12 @@ host choices.
 }
 
 @section[Media streams]{
+@require[media]{
+Select Opus when both audio endpoints offer it. Fall back to PCM when
+it is their only common format. Reject disjoint offers. A fixed-size
+encoded picture that exceeds the receiver's limits must be rejected.
+}
+
 A stream carries timed audio or images between endpoints. Before delivery,
 the receiver and sender must agree on a format, rate and dimensions or
 channel count. A host must reject an incompatible pair. A grant to receive

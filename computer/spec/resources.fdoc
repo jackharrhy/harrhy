@@ -46,8 +46,8 @@ viewer :: CJ_Rights{.Read, .Observe}
 @section[Sharing and revocation]{
 A handle belongs to one open operation. Opening the same name twice
 produces independent handles. Closing one leaves the other usable.
-A host must reject a handle from a different cartridge even if the
-numbers happen to match.
+The host must look up a handle only in the calling instance. Identical
+numbers in another instance give no access to the caller's open.
 
 To share access, the host binds a resource to a name in another namespace.
 The source handle must have `Delegate` and every right being passed on.

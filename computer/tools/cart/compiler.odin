@@ -39,8 +39,9 @@ providers :: proc(b: ^wasm.Build, request: Uses, profile: author.Profile) -> str
 		if issue := wasm.unit(b,join("sdk",src)); issue != "" { return issue }
 	}
 	if request["ripple"] { if issue := wasm.unit(b,"sdk/fb_ripple.c"); issue != "" { return issue } }
+	if issue := wasm.unit(b,"sdk/cj.c",.C11); issue != "" {return issue}
 	if os.is_file(join(b.work,"cart/main.c")) {
-		if issue := wasm.unit(b,"cart/main.c"); issue != "" { return issue }
+		if issue := wasm.unit(b,"cart/main.c",.C11 if request["guest.cj"] else .SDK); issue != "" {return issue}
 	}
 	if request["vector"] { return wasm.unit(b,"sdk/odin/vector/bridge.c") }
 	return ""
@@ -70,7 +71,7 @@ compile :: proc(root,work: string, request: Uses, sources: []string, profile: au
 	}
 	for name in sources {
 		if !strings.has_suffix(name,".c") { continue }
-		if err := wasm.unit(&b,join("cart",name)); err != "" { return nil,err }
+		if err := wasm.unit(&b,join("cart",name),.C11 if request["guest.cj"] else .SDK); err != "" { return nil,err }
 	}
 	if err := wasm.run(work,[]string{b.clang,"--target=wasm32-unknown-unknown","-c","bom.s","-o","bom.o"}); err != "" { return nil,err }
 	append(&b.objects,"bom.o")

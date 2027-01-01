@@ -308,12 +308,7 @@ function blocks(
                   <a class="case-link" href={"#" + cart.id}>
                     Back to requirement
                   </a>
-                  {listing(
-                    theme,
-                    "Desktop, command, expected reply",
-                    cart.source,
-                    "C",
-                  )}
+                  {listing(theme, "Guest cartridge", cart.source, "C")}
                 </div>
               ))}
           </section>,

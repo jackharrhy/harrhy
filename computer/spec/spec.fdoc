@@ -6,7 +6,6 @@ or a speaker input.
 
 The host controls access. Cartridges can exchange documents, draw frames,
 process sound and stream media through the resources they receive.
-This draft distinguishes required behavior from proposed calls.
 
 @include[system.fdoc]
 
@@ -54,14 +53,11 @@ open_notes :: proc(open: cj_open_Proc) -> CJ_Handle {
 @include[interface.fdoc]
 
 @section[Conformance]{
-Each linked cart sends commands through the Stitch compositor in a fresh
-session. A test passes only if every reply matches its expected value on
-both targets. Agreement alone is insufficient.
-
-The native runner calls the session directly. The Wasm runner loads the
-browser session module and the cart in separate memories. Both supply the
-current graph revision at each step. The document revision comes from the
-editor. The tests interleave requests in a fixed order without network delays.
+Each test runs a cartridge as native code and as a portable module.
+The host grants access to a document, schedules the instances and revokes
+access between ticks. Only the host can change these grants. Each cart
+checks the results of its own calls. The runner also compares the number
+of calls and every command byte across targets.
 
 Run this command from the computer directory.
 
@@ -69,14 +65,13 @@ Run this command from the computer directory.
 node tools/verify/spec/run.ts
 }
 
-These cases cover @ref[revocation]{a revoked child grant} and
-@ref[concurrent-edits]{conflicting document writes}. They exercise session
-commands with compositor privileges. They do not grant ordinary cartridges
-that role or establish support for the proposed calls.
-
-Each row gives the desktop, command and expected reply. The parent owns
-the document. Ada and Jo are child desktops. A child receives the latest
-bindings and document bytes before its next command.
+The @ref[revocation]{revocation} and @ref[concurrent-edits]{concurrent edit}
+cases interleave independent callers in a fixed order. The checkpoint case
+changes the writer locally. The audio test sends an impulse through the
+Delay processor. The media test checks a VP8 round trip. The graphics
+test reads back an uploaded image using the native driver and, when
+enabled, Chrome WebGPU.
+Network recovery and playback on a physical device need separate tests.
 }
 
 @section[References]{

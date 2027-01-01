@@ -1,26 +1,26 @@
-/* Both editors read the same revision before either saves.
-   The parent serializes their requests. The child is an observer. */
-{ Parent, "write /env/notes blue", "Ok" },
-{ Parent, "bind /env/notes /child/0/notes", "Ok" },
-{ Ada, "open /mnt/parent/notes", "Ok" },
-{ Parent, "stat /env/notes", "Bytes   revision 2" },
-{ Parent, "cat /env/notes", "blue" },
-{ Parent, "stat /env/notes", "Bytes   revision 2" },
-{ Parent, "cat /env/notes", "blue" },
-{ Parent, "write /env/notes red 2", "Ok" },
-{ Parent, "write /env/notes red 2", "Conflict" },
-{ Parent, "write /env/notes green 2", "Conflict" },
-{ Parent, "cat /env/notes", "red" },
-{ Parent, "stat /env/notes", "Bytes   revision 3" },
-{ Ada, "changed", "changed" },
-{ Ada, "changed", "unchanged" },
-{ Parent, "write /env/notes red 3", "Ok" },
-{ Parent, "stat /env/notes", "Bytes   revision 3" },
-{ Ada, "changed", "unchanged" },
-/* Two commits between deliveries return to the same bytes. */
-{ Parent, "write /env/notes green", "Ok" },
-{ Parent, "write /env/notes red", "Ok" },
-{ Ada, "changed", "changed" },
-{ Ada, "stat /mnt/parent/notes", "Bytes   revision 5" },
-{ Ada, "read", "red" },
-{ Ada, "changed", "unchanged" },
+static const int actors[] = { Ada, Jo, Ada, Jo, Ada, Jo };
+static int step(State *p, unsigned i, fe_cmd_ring_t *ring) {
+    CJ_Handle h = p->handle;
+    if (i < 2) {
+        p->handle = cj_open(DOC, RW);
+        CHECK(STAT_IN(p->handle, p->seen) == 24 && p->seen.revision == 1);
+    } else if (i == 2) {
+        CHECK(cj_write(h, p->seen.revision, DATA("A")) == 0);
+    } else if (i == 3) {
+        CHECK(cj_write(h, p->seen.revision, DATA("B")) == -5);
+        CHECK(cj_write(h, p->seen.revision, DATA("A")) == -5);
+        CHECK(cj_changed(h) == 1 && cj_changed(h) == 0);
+        CHECK(STAT_IN(h, p->seen) == 24 && p->seen.revision == 2);
+        uint8_t b;
+        CHECK(cj_read(h, 0, &b, 1) == 1 && b == 'A');
+        CHECK(cj_write(h, 2, DATA("A")) == 0 && cj_changed(h) == 0);
+    } else if (i == 4) {
+        CHECK(cj_write(h, 2, DATA("B")) == 0);
+        CHECK(cj_write(h, 3, DATA("A")) == 0);
+    } else {
+        CHECK(cj_changed(h) == 1 && cj_changed(h) == 0);
+        CHECK(STAT_IN(h, p->seen) == 24 && p->seen.revision == 4);
+        CHECK(cj_write(h, p->seen.revision, DATA("C")) == 0);
+    }
+    return 0;
+}

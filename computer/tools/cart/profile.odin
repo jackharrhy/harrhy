@@ -26,7 +26,7 @@ declaration :: proc(request: Uses, profile: author.Profile) -> (string,string) {
 	gpu: u32
 	for key in request {
 		switch key {
-		case "kv3","guest.arena","guest.box3d","host.files","guest.math","host.mesh":
+		case "kv3","guest.arena","guest.box3d","host.files","guest.math","host.mesh","guest.cj":
         case "vector": features |= fe.FEATURE_VECTOR_SLAB
         case "ripple","host.paint": features |= feature(fe.CMD_TEX_UPLOAD_RGBA8)
 		case "host.input": devices |= fe.DEVICE_INPUT

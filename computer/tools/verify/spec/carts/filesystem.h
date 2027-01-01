@@ -1,0 +1,32 @@
+static const int actors[] = { Owner };
+static int step(State *state, unsigned i, fe_cmd_ring_t *ring) {
+    uint8_t buf[16] = {99};
+    CHECK(cj_list("/project", buf, 4) == -7 && buf[0] == 99);
+    CHECK(cj_list("/project", buf, sizeof buf) == 6);
+    CHECK(buf[0] == 'n' && buf[4] == 's' && buf[5] == '\n');
+    CHECK(!cj_open("/project/../notes", RW).gen);
+    CHECK(!cj_open("/sys/graph", CJ_Rights_Read).gen);
+    CHECK(!cj_open(DOC, CJ_Rights_Execute).gen);
+    CHECK(!cj_open(DOC, 0x8000).gen);
+    CJ_Handle a = cj_open(DOC, RW), b = cj_open(DOC, CJ_Rights_Read);
+    CHECK(a.gen && b.gen && a.slot != b.slot);
+    CHECK(cj_write(a, 1, DATA("hello")) == 0);
+    uint8_t oversized[1005] = {0};
+    CHECK(cj_write(a, 2, oversized, sizeof oversized) == -7);
+    CHECK(cj_write(b, 2, DATA("oops")) == -3);
+    CHECK(cj_changed(b) == -3);
+    CJ_Stat s;
+    CHECK(STAT_IN(b, s) == 24 && s.rights == CJ_Rights_Read);
+    CHECK(s.size == 5 && s.revision == 2 && !s.reserved && s.kind == CJ_Kind_Document);
+    CHECK(cj_read(b, 3, buf, 8) == 2 && buf[0] == 'l' && buf[1] == 'o');
+    CHECK(cj_read(b, 5, buf, 8) == 0 && cj_read(b, 6, buf, 8) == -1);
+    cj_close(a);
+    cj_close(a);
+    CJ_Handle c = cj_open(DOC, RW);
+    CHECK(c.slot == a.slot && c.gen != a.gen);
+    CHECK(cj_write(a, 0, DATA("oops")) == -4);
+    CHECK(cj_write(c, 2, 0, 0) == 0 && cj_read(b, 0, buf, 8) == 0);
+    cj_close(b);
+    cj_close(c);
+    return 0;
+}

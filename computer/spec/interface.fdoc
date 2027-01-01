@@ -1,11 +1,22 @@
 @section[Calls]{
-The calls below describe the proposed interface. Existing cartridges
-use the current SDK.
+The C SDK supplies these calls inside a cartridge callback. The host
+selects the namespace. The caller cannot supply a scope or a provider ID.
 
 Paths are zero-terminated UTF-8 strings. All lengths and offsets count
 bytes. The caller owns each buffer. The host must finish using it before
 the call returns. A call that fails leaves the destination unchanged.
 The host must reject a nonempty buffer outside the caller's memory.
+
+The current cartridge transport reserves 20 bytes of each 1,024-byte
+request for control fields. A name or an atomic replacement can occupy
+up to 1,004 bytes. A response can occupy up to 4 MiB. A larger request
+fails with Exhausted. An open reports failure with a zero handle.
+An application can read larger documents in several calls.
+
+@fn[cj_list(path: str, dst: mut_bytes, cap: u32) -> i32]{
+Return the byte count of the immediate child names, each followed by a
+line feed. Report Exhausted without writing a partial listing.
+}
 
 @fn[cj_open(path: str, rights: CJ_Rights) -> CJ_Handle]{
 Open a name with the requested rights. On failure return a handle with
@@ -40,6 +51,15 @@ the last successful check, otherwise zero. A failed check consumes no change.
 
 @fn[cj_close(handle: CJ_Handle) -> void]{
 Release this open handle. Closing it again has no effect.
+}
+
+@fn[cj_negotiate(kind: u32, offer: bytes, accept: bytes, dst: mut_bytes) -> i32]{
+Choose a common stream profile. Kind zero means video and one means audio.
+Each buffer holds four little-endian 32-bit words. For video they give width,
+height, frames per second and formats. For audio they give sample rate,
+channels, packets per second and formats. Bit zero selects raw data, bit one
+VP8, bit four fixed VP8 dimensions and bit five Opus. Return 16 or report
+Unsupported. Selecting a format grants no access to a stream.
 }
 }
 
@@ -107,9 +127,10 @@ it supports, even when the handle grants several rights.
 }
 
 @def[abi/gpu-cmd]{
-Each graphics command starts with this header. The byte count includes
-the header. Reject a count smaller than the header or larger than the bytes
-remaining in the input before reading the payload.
+Each graphics command starts with this eight-byte header. The byte count
+covers the payload alone. Round the combined size up to a multiple of 16
+bytes. Reject a short header, an overlong payload or missing padding before
+reading the command. Check lengths without wrapping a 32-bit addition.
 @struct[CJ_Cmd_Header align=4 size=8]{
   opcode: u16 @ 0
   flags:  u16 @ 2

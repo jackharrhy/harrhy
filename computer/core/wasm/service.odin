@@ -4,6 +4,7 @@ import "base:runtime"
 import le "core:encoding/endian"
 import "core:strings"
 import a "../assets"
+import "../../shared/guest"
 
 INVALID :: -1
 NO_MEMORY :: -2
@@ -107,6 +108,9 @@ service :: proc(s: ^Session, op: u32, req, out: []byte) -> i32 {
 		s.bytes_left -= u32(charge)
 	}
 	switch op {
+	case 12:
+        if s.authority & 8 == 0 {return UNSUPPORTED}
+        return guest.dispatch(&s.resources, req, out)
 	case 6,7,9,10:
 		if s.document==nil || s.authority&8==0 { return UNSUPPORTED }
 		return s.document(s,op,req,out)

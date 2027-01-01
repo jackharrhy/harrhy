@@ -26,7 +26,7 @@ Build :: struct {
 	root, work, clang: string,
 	objects: [dynamic]string,
 }
-Dialect :: enum { SDK, Libc, Box }
+Dialect :: enum { SDK, Libc, Box, C11 }
 join :: proc(paths: ..string) -> string { return strings.join(paths,"/") }
 
 unit :: proc(b: ^Build, file: string, dialect := Dialect.SDK, flags: ..string) -> string {
@@ -37,6 +37,8 @@ unit :: proc(b: ^Build, file: string, dialect := Dialect.SDK, flags: ..string) -
 	append(&args,b.clang,"--target=wasm32-unknown-unknown","-ffreestanding","-ffp-contract=off","-fno-math-errno",
 	       "-mbulk-memory","-mno-simd128","-ffunction-sections","-fdata-sections","-O2","-I",join(b.root,"sdk"))
 	switch dialect {
+	case .C11:
+		append(&args,"-std=c11","-nostdlib","-fno-builtin","-Wall","-Werror")
 	case .SDK,.Libc:
 		append(&args,"-fno-builtin","-nostdlib","-pedantic","-Wall","-Wextra","-Werror")
 		if dialect == .SDK { append(&args,"-std=c89","-Wcast-align","-nostdinc") }

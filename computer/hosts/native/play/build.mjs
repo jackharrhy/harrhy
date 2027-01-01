@@ -136,6 +136,7 @@ if (!process.argv.includes("--link-only")) {
 }
 const sdk = [
   "fe_posix",
+  "cj",
   "fb_kv3",
   "fe_marshal",
   "fb_vec",

@@ -203,6 +203,7 @@ export const FE_SYS_GPU_READ = 8;
 export const FE_SYS_DOCUMENT_SELECT = 9;
 export const FE_SYS_DOCUMENT_NOTE = 10;
 export const FE_SYS_VFS_TRY_READ = 11;
+export const FE_SYS_CJ = 12;
 export const FE_SYS_AUDIO_BINAURAL = 0x4155;
 export const FE_SYS_AUDIO_ACOUSTIC_SCENE = 0x4156;
 export const FE_SYS_WORLD_RAYCAST = 16;
@@ -486,6 +487,7 @@ export type Syscall =
   | typeof FE_SYS_DOCUMENT_SELECT
   | typeof FE_SYS_DOCUMENT_NOTE
   | typeof FE_SYS_VFS_TRY_READ
+  | typeof FE_SYS_CJ
   | typeof FE_SYS_AUDIO_BINAURAL
   | typeof FE_SYS_AUDIO_ACOUSTIC_SCENE
   | typeof FE_SYS_WORLD_RAYCAST
@@ -793,6 +795,7 @@ export interface SessionExports {
   quality_size(a0: number, a1: number): number;
   wire_formats(a0: number, a1: number, a2: number, a3: number): number;
   view_data(a0: number): number;
+  guest_resume(a0: number): number;
   launch_size(): number;
   packet_ptr(): number;
   quality_auto(): number;
@@ -807,6 +810,7 @@ export interface SessionExports {
   command_length(): number;
   quality_key(a0: number, a1: number): number;
   wire_movie_reserve(a0: number): number;
+  guest_buffer(a0: number): number;
   minor(): number;
   encode(
     a0: number,
@@ -831,6 +835,7 @@ export interface SessionExports {
   wire_movie_open(a0: number): number;
   view_height(): number;
   quality_release(): void;
+  guest_call(a0: number, a1: number, a2: number): number;
   view_density(): number;
   quality_hide(): void;
   wire_offer(a0: number, a1: number): void;
@@ -856,6 +861,7 @@ export interface SessionExports {
   view_propose(a0: number, a1: number): number;
   wire_movie_follow(a0: number, a1: number, a2: number, a3: number): void;
   kind(): number;
+  guest_mount(a0: number, a1: number, a2: number): number;
   wire_media(a0: number): number;
   status(): number;
   player(): number;

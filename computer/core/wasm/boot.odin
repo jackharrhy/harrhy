@@ -9,6 +9,7 @@ import "core:unicode/utf8"
 import le "core:encoding/endian"
 import a "../assets"
 import e "edge"
+import control "../../shared/guest"
 import nv "../validator"
 LINK_VALIDATOR :: #config(LINK_VALIDATOR,false)
 
@@ -40,6 +41,7 @@ Session :: struct {
 	validator, guest: e.Instance,
 	offer: Offer,
 	files: map[string][]byte,
+    resources: control.Port,
 	pack: ^a.Paged_Archive,
 	library_pin: []byte,
 	library_path: string,
@@ -73,6 +75,7 @@ overlap :: proc(a,b: Region) -> bool {
 }
 
 close :: proc(s: ^Session) {
+    control.destroy(&s.resources)
     if s.initialized && s.linked.destroy != nil { s.linked.destroy() }
 	e.close(&s.guest)
 	when LINK_VALIDATOR { nv.close(&s.native) }
@@ -282,8 +285,10 @@ boot :: proc(s: ^Session, rt: e.Runtime, offer: Offer, bios, validator, cart: []
 	} else if m.data_at > 0 {
 		if why := mount(s,cart[m.data_at:]); why != "" { return why }
 	}
+    defer control.resumed(&s.resources)
 	for item in mounts {
         if reserved_mount(item.path) { return "reserved library mount" }
+        if item.path == "mnt/resume/state.fgs1" && !control.resume(&s.resources, item.data) {return "invalid checkpoint mount"}
 		if (!strings.has_prefix(item.path,"mnt/") && !(desktop!=nil && item.path=="sys/inputs")) || a.virtual_path(item.path) != "" { return "invalid mount" }
 		s.files[item.path] = item.data
 	}

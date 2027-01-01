@@ -37,31 +37,40 @@ messages in the PDF. The Hub renders SVG at build time.
 
 Write a testable rule as `@require[revocation]{...}`. Its name is both an
 `@ref` target and the stem of a [cart case file](../tools/verify/spec/carts).
-The Hub includes the exact rows compiled into the cart. Publication rejects
-duplicate anchors, missing cases and unlinked cases. Keep the expected reply
-independent of the runtime. Never generate it from a recorded trace.
+The Hub includes the C source that runs in the guest. Publication rejects
+duplicate anchors, missing cases and unlinked cases. Each cart asserts its
+own expected results. The runner independently checks command payloads.
 
-Run `node tools/verify/spec/run.ts` from `computer/` with Odin, Clang,
-`ar` and `wasm-ld` available. Set `COMPUTER_CHROME` to a Chrome executable
-to repeat the Wasm run in a browser. Each build writes a native executable,
-a Wasm cart and tab-separated traces to `target/conformance/`. Columns are
-desktop index, command, expected reply and observed reply. A mismatch on
-either target or between targets fails the run.
+Build the desktop first to produce the baker, validator, WasmEdge runtime
+and Delay module. Install Clang, Odin, pkg-config and libvpx. Run the
+following from `computer/` on macOS.
 
-The [C cart](../tools/verify/spec/cart.c) uses the SDK command ring and the
-same compositor resource event as Stitch. The test host selects each step
-and supplies the current routing revision. Native links the cart against
-`shared/session`. Wasm uses the browser's session exports with a separate
-memory per desktop. The harness bypasses the UI, outer frame validator and
-network. The two editors' reads and saves interleave on the parent, which
-owns the writable document. The child grants are read-only.
+```sh
+node build.ts desktop
+COMPUTER_CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" node tools/verify/spec/run.ts
+node tools/verify/resources/execution.mjs
+```
+
+Run these in order. The desktop build replaces the shared catalog and native
+libraries. The standalone runner builds the [C guest](../tools/verify/spec/cart.c)
+with the normal baker and links the same source into the trusted native host.
+Both linked and WasmEdge AOT guests enter through `wasm.boot` and `wasm.step`.
+Node and Chrome instantiate the packaged guest, browser validator and session
+in separate memories. Omit `COMPUTER_CHROME` for Node alone on the web side.
+
+The TSV files in `target/conformance/` record tick, actor, charged service
+calls and command bytes in hexadecimal. The fixtures bind a document to
+independent scopes. They never grant compositor access. The test for
+executor replacement interleaves two writers locally. The last command
+above runs a separate mixed native and browser Workshop with real QUIC
+grants, executor loss and local resumption.
 
 The wider contract has separate implementations and verification surfaces.
 
 | Subject                                 | Code                                                             | Current checks                                      |
 | --------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------- |
-| Names, bindings and document revisions  | [resource](../shared/resource), [session](../shared/session)     | Two linked carts and unit tests                     |
-| Graphics commands and driver validation | [SDK](../sdk/fe_posix.h), [validator](../core/validator)         | Outside these carts                                 |
+| Names, bindings and document revisions  | [resource](../shared/resource), [session](../shared/session)     | Guest files, revocation and concurrent edits        |
+| Graphics commands and driver validation | [SDK](../sdk/fe_posix.h), [validator](../core/validator)         | Native Dawn and Chrome WebGPU readback              |
 | Audio timing and processor state        | [signal](../sdk/odin/signal/kernel.odin), [chip](../shared/chip) | [Rack tests](../tools/verify/rack)                  |
 | Media profiles and delivery             | [relay](../shared/relay), [web media](../hosts/web/src/media.ts) | [Media checks](../tools/verify/resources/README.md) |
 | Delegation and room authority           | [network](../core/network), [server](../server/game)             | [Network checks](../tools/verify/network)           |
@@ -90,12 +99,20 @@ the handle layout and rights bits with [the live namespace](../shared/resource/n
 
 Read the result at `/spec` on the local Computer host. The same build writes
 `spec.pdf`, `spec.typ`, `spec.md`, `computer.h` and `control.odin` under
-`target/spec/`. Only the verification package imports the draft bindings.
+`target/spec/`. The generator also checks in
+[`sdk/cj.gen.h`](../sdk/cj.gen.h). Never edit that header by hand.
 
-## Adoption
+## Writing a C guest
 
-The shipping SDK still defines the runtime calls. Before adopting a draft
-operation, specify its error codes, buffer rules and effects on other handles.
-Exercise it from an independent cartridge on native and browser hosts.
-Include denied access, stale handles, revocation and conflicting writes.
-Layout checks alone cannot establish any of these behaviors.
+Add `guest.cj` and `host.files` to the manifest's `uses` array. Include
+[`cj.h`](../sdk/cj.h). A native callback must save the previous context
+with `fe_host_h old = cj_enter(host)` and restore it with `cj_enter(old)`
+before returning. A Wasm instance already has a private host. Scope and
+grant management stay on the host side. The same guest code works in both.
+
+The standalone namespace provides a private `/env/scratch` document.
+The host can supply a shared namespace instead. During restore, the
+read-only checkpoint at `/mnt/resume/state.fgs1` expires after init.
+The cart archive and streamed assets retain their existing positional I/O.
+Command rings carry surfaces and PCM. The DSP packet runs independently
+of display ticks. Negotiating a profile cannot subscribe to a stream.

@@ -1,3 +1,5 @@
+import { guestCall } from "./guest.ts";
+import { sessionCore } from "./session.ts";
 import { catalogEvents, graphMount } from "./protocol.ts";
 import type {
   BiosExports,
@@ -80,6 +82,7 @@ import {
   FE_SYS_VFS_STAT,
   FE_SYS_VFS_READ,
   FE_SYS_VFS_TRY_READ,
+  FE_SYS_CJ,
   FE_ERR_AGAIN,
   FE_SYS_CVAR_GET_F32,
   FE_SYS_HOST_CAPS,
@@ -1756,6 +1759,7 @@ export async function boot(
     return guestMem;
   }
 
+  let resources: ReturnType<typeof sessionCore> | undefined;
   function fe_sys(
     token: number,
     op: number,
@@ -1767,12 +1771,7 @@ export async function boot(
     if (!sysActive || token !== 0) return FE_ERR_INVALID;
     const mem = refreshGuestMem();
     if (!mem || mem.byteLength > provRam) return FE_ERR_NOMEM;
-    if (
-      len === 0 ||
-      len > FE_MAX_REQUEST ||
-      cap === 0 ||
-      cap > FE_MAX_RESPONSE
-    ) {
+    if (len <= 0 || len > FE_MAX_REQUEST || cap <= 0 || cap > FE_MAX_RESPONSE) {
       return FE_ERR_INVALID;
     }
     const reqStart = ptr >>> 0;
@@ -1809,6 +1808,26 @@ export async function boot(
 
     const reqDv = new DataView(mem.buffer, reqStart, len);
     const rspDv = new DataView(mem.buffer, rspStart, cap);
+    if (op === FE_SYS_CJ) {
+      if (!(provAuthority & FE_CAP_FILES)) return FE_ERR_UNSUPPORTED;
+      if (!resources) {
+        resources = sessionCore();
+        if (resume && vfsMap.has("mnt/resume/state.fgs1")) {
+          const p = resources.guest_buffer(resume.slab.length);
+          req(p !== 0, "checkpoint buffer");
+          new Uint8Array(resources.memory.buffer, p, resume.slab.length).set(
+            resume.slab,
+          );
+          req(resources.guest_resume(resume.slab.length), "checkpoint grant");
+        }
+      }
+      return guestCall(
+        resources,
+        0,
+        mem.subarray(reqStart, reqEnd),
+        mem.subarray(rspStart, rspEnd),
+      );
+    }
 
     if (op === FE_SYS_DOCUMENT_PREVIEW || op === FE_SYS_DOCUMENT_REPLACE) {
       if (!files.document || !(provAuthority & FE_CAP_FILES))
@@ -2013,6 +2032,7 @@ export async function boot(
     initRc = w.fe_wasm_init();
   } finally {
     sysActive = false;
+    resources?.guest_resume(0);
   }
   if (resume) vfsMap.delete("mnt/resume/state.fgs1");
   req(initRc === FE_OK, "fe_wasm_init returned " + initRc);

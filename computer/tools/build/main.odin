@@ -100,7 +100,7 @@ target :: proc(b: ^Build, job: string) -> bool {
 	case "bake","libraries":
 		if !wire_constants(false) { return false }
 		if !geometry(b) || !janet(b) || !core(b) || !image(b) || !shaders(b) { return false }
-		if !compile(b,"computer_program",[]string{path(b.root,"sdk/fe_posix.c")},[]string{"-O2"}) { return false }
+		if !compile(b,"computer_program",[]string{path(b.root,"sdk/fe_posix.c"),path(b.root,"sdk/cj.c")},[]string{"-O2"}) { return false }
 		if job == "libraries" { return true }
 		// The Windows archives use the dynamic MSVC and Universal CRT.
 		search := "/NODEFAULTLIB:libucrt.lib /NODEFAULTLIB:libvcruntime.lib /NODEFAULTLIB:libcmt.lib ucrt.lib vcruntime.lib msvcrt.lib msvcprt.lib /LIBPATH:" if b.system == "windows" else "-fuse-ld=/usr/bin/ld -L" if b.system == "darwin" else "-L"

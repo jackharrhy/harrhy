@@ -1,60 +1,41 @@
-/* Headless compositor cartridge. The harness selects a step and supplies
-   the graph revision. Only the SDK command ring crosses into the session. */
-#include "fe_posix.h"
+#include "cj.h"
 
-enum { Parent, Ada, Jo };
-static const struct {
-    int desktop;
-    const char *command, *expected;
-} steps[] = {
+/* Driver supplies a tick to one instance at a time. Native instances have
+   separate storage, Wasm instances also have separate linear memories. */
+enum { Owner = 1, Ada, Jo, Viewer };
+#define CHECK(predicate) do { if (!(predicate)) return -__LINE__; } while (0)
+#define RW (CJ_Rights_Read | CJ_Rights_Write | CJ_Rights_Observe)
+#define DOC "/project/notes"
+#define STAT_IN(h, s) cj_stat(h, (uint8_t *)&(s), sizeof(s))
+#define DATA(s) (const uint8_t *)(s), sizeof(s)-1
+
+typedef struct {
+    CJ_Handle handle;
+    CJ_Stat seen;
+    float delay;
+} State;
+static State instances[5];
+
 #include SCENARIO
-};
 
-static fb_u32 step, low, high;
-static fb_u8 tx[512];
-
-int probe_select(fb_u32 index) {
-    if (index >= sizeof steps / sizeof steps[0]) return -1;
-    step = index;
-    return steps[index].desktop;
+#ifdef __wasm__
+__attribute__((export_name("probe_select")))
+#endif
+int probe_select(fb_u32 i) {
+    return i < sizeof actors / sizeof actors[0] ? actors[i] : -1;
 }
-const char *probe_expected(void) { return steps[step].expected; }
-const fb_u8 *probe_tx(void) { return tx; }
-
-fb_i32 fe_cart_init(fe_host_h h) { (void)h; step = 0; return FE_OK; }
+fb_i32 fe_cart_init(fe_host_h h) { (void)h; fb_mem_zero((uint8_t *)instances, sizeof instances); return FE_OK; }
 void fe_cart_destroy(void) {}
 
 fb_i32 fe_cart_tick(fe_host_h h, const fb_u8 *rx, fb_u32 n, fb_u8 *out, fb_u32 cap) {
-    fe_cmd_ring_t ring;
     fe_tick_in_t tick;
-    const char *cmd = steps[step].command;
-    fb_u8 packet[sizeof tx - FE_CMD_HEADER_BYTES];
-    fb_u32 size = 0;
-    (void)h;
-    if (fe_tick_decode(rx, n, &tick)) return FE_ERR_INVALID;
-    while (cmd[size]) {
-        if (size >= sizeof packet - 20) return FE_ERR_OVERFLOW;
-        packet[20 + size] = (fb_u8)cmd[size];
-        size++;
-    }
-    fb_wr_u32(packet, 0x31525343U); /* CSR1 */
-    fb_wr_u32(packet + 4, 0);
-    fb_wr_u32(packet + 8, 8 + size);
-    fb_wr_u32(packet + 12, low);
-    fb_wr_u32(packet + 16, high);
+    if (n < FE_TICK_BYTES || fe_tick_decode(rx, FE_TICK_BYTES, &tick)) return FE_ERR_INVALID;
+    int actor = probe_select(tick.tick);
+    if (actor < Owner || actor > Viewer) return FE_ERR_INVALID;
+    fe_cmd_ring_t ring;
     fe_cmd_ring_init(&ring, out, cap);
-    if (fe_cmd_ring_push(&ring, FE_CMD_WORLD_EVENT, 0, packet, 20 + size))
-        return FE_ERR_OVERFLOW;
-    return (fb_i32)ring.write_pos;
-}
-
-int probe_tick(fb_u32 lo, fb_u32 hi) {
-    fe_tick_in_t tick = {0};
-    fb_u8 rx[FE_TICK_BYTES];
-    tick.tick = step;
-    tick.dt_units_300 = 5;
-    low = lo;
-    high = hi;
-    if (fe_tick_encode(rx, sizeof rx, &tick)) return FE_ERR_INVALID;
-    return fe_cart_tick(0, rx, sizeof rx, tx, sizeof tx);
+    fe_host_h previous = cj_enter(h);
+    int result = step(&instances[actor], tick.tick, &ring);
+    cj_enter(previous);
+    return result ? result : (int)ring.write_pos;
 }

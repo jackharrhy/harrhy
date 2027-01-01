@@ -1995,6 +1995,7 @@ int fe_syscall_allowed(fb_u32 op, fb_u32 world, fb_u32 authority) {
     case FE_SYS_DOCUMENT_PREVIEW:
     case FE_SYS_DOCUMENT_SELECT:
     case FE_SYS_VFS_TRY_READ:
+    case FE_SYS_CJ:
     case FE_SYS_VFS_READ: return (authority & FE_CAP_FILES) != 0;
     case FE_SYS_GPU_READ: /* Host checks the lease and delivered tag. */
     case FE_SYS_HOST_CAPS: /* Bootstrap before any guest grant is known. */

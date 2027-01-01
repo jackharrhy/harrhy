@@ -163,6 +163,11 @@ stat :: proc(ns:^Namespace, f:File) -> (Description,Status) {
     return e.info,.Ok
 }
 
+document_size :: proc(ns:^Namespace, f:File) -> u64 {
+    e := resolve(ns, f.token)
+    return u64(len(e.data)) if e != nil && e.info.kind == .Bytes else 0
+}
+
 // Aliases identify the same endpoint for inspection only. Access checks
 // and revocation still use the precise lease that opened the connection.
 same_endpoint :: proc(ns:^Namespace,a,b:Handle)->bool {

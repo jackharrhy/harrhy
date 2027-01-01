@@ -1,4 +1,4 @@
-// Generate review artifacts separately from the shipping SDK and runtime.
+// Produce the SDK declarations and the review page from one specification.
 import { execFileSync } from "node:child_process";
 import {
   mkdirSync,
@@ -100,6 +100,10 @@ interface Node {
   text?: string;
   children?: Node[];
 }
+const header = readFileSync(out + "/computer.h", "utf8");
+if (!check) writeFileSync("sdk/cj.gen.h", header);
+else if (readFileSync("sdk/cj.gen.h", "utf8") !== header)
+  throw new Error("Regenerate sdk/cj.gen.h with node tools/spec.ts");
 const directory = "tools/verify/spec/carts";
 const files = new Set(readdirSync(directory).filter((f) => f.endsWith(".h")));
 const carts: { id: string; source: string }[] = [];

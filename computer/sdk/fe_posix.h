@@ -464,6 +464,7 @@ typedef struct {
 /* Same authority and request as READ. Retry after FE_ERR_AGAIN with a
  * fresh destination. No guest pointer survives the call. */
 #define FE_SYS_VFS_TRY_READ 11U
+#define FE_SYS_CJ 12U
 #define FE_SYS_AUDIO_BINAURAL 0x4155U
 #define FE_SYS_AUDIO_ACOUSTIC_SCENE 0x4156U
 #define FE_SYS_WORLD_RAYCAST 16U

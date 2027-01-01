@@ -23,7 +23,6 @@ A checkpoint must exclude host pointers, live device identifiers and
 credentials. A restored instance must acquire fresh access.
 
 The current SDK delivers input and collects commands on each tick. Audio
-processors use a separate sample clock. The calls in this draft describe
-a proposed common interface. A program must check the available services
-before using one.
+processors use a separate sample clock. A program must check the available
+services before using one.
 }

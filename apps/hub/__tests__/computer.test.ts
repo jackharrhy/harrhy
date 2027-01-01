@@ -42,7 +42,7 @@ test("Computer serves the draft with the SDK colours and generated ABI", async (
     const page = await run("computer", path);
     assert.equal(page.status, 200);
     const html = await page.text();
-    assert.match(html, /This draft/);
+    assert.match(html, /id="cj_negotiate"/);
     assert.match(html, /id="editing-a-document"/);
     assert.match(html, /id="cj_changed"/);
     assert.match(html, /Replace a document/);
@@ -53,14 +53,24 @@ test("Computer serves the draft with the SDK colours and generated ABI", async (
     assert.match(html, /class="uses".*?href="#cj_open"/);
     assert.match(html, /bit_set/);
     assert.equal(html.match(/<img src="data:image\/svg\+xml/g)?.length, 7);
-    for (const id of ["revocation", "concurrent-edits"]) {
+    for (const id of [
+      "revocation",
+      "concurrent-edits",
+      "filesystem",
+      "graphics",
+      "dsp",
+      "media",
+      "remote-execution",
+    ]) {
       assert(html.includes('href="#cart-' + id + '"'));
       assert(html.includes('id="cart-' + id + '"'));
       assert(html.includes('href="#' + id + '"'));
       assert(html.includes('id="' + id + '"'));
     }
-    assert.match(html, /unbind \/child\/0\/part/);
-    assert.match(html, /write \/env\/notes red 2/);
+    const code = html.replace(/<\/?span\b[^>]*>/g, "").replaceAll("&gt;", ">");
+    assert.match(code, /cj_changed\(p->handle\)/);
+    assert.match(code, /cj_write\(h, p->seen.revision/);
+    assert.doesNotMatch(html, /Desktop, command, expected reply/);
     assert.doesNotMatch(html, /THEME_|@import|<script/);
     assert.doesNotMatch(
       html,

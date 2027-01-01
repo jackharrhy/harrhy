@@ -17,7 +17,7 @@
     { "id": "connections", "title": "Connections", "depth": 1 },
     { "id": "projects-and-views", "title": "Projects and views", "depth": 1 },
     { "id": "files-and-devices", "title": "Files and devices", "depth": 1 },
-    { "id": "graphics", "title": "Graphics", "depth": 1 },
+    { "id": "graphics-commands", "title": "Graphics commands", "depth": 1 },
     { "id": "input-and-execution", "title": "Input and execution", "depth": 1 },
     { "id": "audio-processing", "title": "Audio processing", "depth": 1 },
     { "id": "media-streams", "title": "Media streams", "depth": 1 },
@@ -33,53 +33,78 @@
       "file": "spec/resources.fdoc",
       "line": 22,
       "backlinks": [
-        { "kind": "ref", "file": "spec/interface.fdoc", "line": 22 },
-        { "kind": "ref", "file": "spec/interface.fdoc", "line": 30 },
-        { "kind": "ref", "file": "spec/interface.fdoc", "line": 37 }
+        { "kind": "ref", "file": "spec/interface.fdoc", "line": 33 },
+        { "kind": "ref", "file": "spec/interface.fdoc", "line": 41 },
+        { "kind": "ref", "file": "spec/interface.fdoc", "line": 48 }
       ]
     },
     {
       "id": "revocation",
       "file": "spec/resources.fdoc",
       "line": 60,
-      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 72 }]
+      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 68 }]
     },
     {
       "id": "concurrent-edits",
       "file": "spec/resources.fdoc",
       "line": 84,
-      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 73 }]
+      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 68 }]
+    },
+    {
+      "id": "filesystem",
+      "file": "spec/services.fdoc",
+      "line": 2,
+      "backlinks": []
+    },
+    {
+      "id": "graphics",
+      "file": "spec/services.fdoc",
+      "line": 39,
+      "backlinks": []
+    },
+    {
+      "id": "remote-execution",
+      "file": "spec/services.fdoc",
+      "line": 72,
+      "backlinks": []
+    },
+    { "id": "dsp", "file": "spec/services.fdoc", "line": 92, "backlinks": [] },
+    {
+      "id": "media",
+      "file": "spec/services.fdoc",
+      "line": 124,
+      "backlinks": []
     },
     {
       "id": "abi/handle",
       "file": "spec/interface.fdoc",
-      "line": 72,
+      "line": 92,
       "backlinks": []
     },
     {
       "id": "abi/stat",
       "file": "spec/interface.fdoc",
-      "line": 81,
+      "line": 101,
       "backlinks": [
-        { "kind": "ref", "file": "spec/interface.fdoc", "line": 17 }
+        { "kind": "ref", "file": "spec/interface.fdoc", "line": 28 }
       ]
     },
     {
       "id": "abi/kind",
       "file": "spec/interface.fdoc",
-      "line": 93,
+      "line": 113,
       "backlinks": []
     },
     {
       "id": "abi/gpu-cmd",
       "file": "spec/interface.fdoc",
-      "line": 109,
-      "backlinks": [{ "kind": "ref", "file": "spec/services.fdoc", "line": 35 }]
+      "line": 129,
+      "backlinks": [{ "kind": "ref", "file": "spec/services.fdoc", "line": 46 }]
     }
   ],
   "abi": {
-    "cHeader": "/* Generated from the ComputerJack specification. */\n#ifndef COMPUTERJACK_SPEC_H\n#define COMPUTERJACK_SPEC_H\n\n#include <stdint.h>\n#include <stdbool.h>\n#include <stddef.h>\n\n// [abi/rights]\n// Each right occupies one bit. The enum gives the bit positions. A set\n// can hold several rights at once.\ntypedef uint16_t CJ_Rights;\n#define CJ_Rights_Read ((CJ_Rights)1ULL)\n#define CJ_Rights_Write ((CJ_Rights)2ULL)\n#define CJ_Rights_Observe ((CJ_Rights)4ULL)\n#define CJ_Rights_Connect ((CJ_Rights)8ULL)\n#define CJ_Rights_Execute ((CJ_Rights)16ULL)\n#define CJ_Rights_Delegate ((CJ_Rights)32ULL)\n#define CJ_Rights_Control ((CJ_Rights)64ULL)\n\n// [abi/kind]\n// A resource has exactly one kind. The kind determines which operations\n// it supports, even when the handle grants several rights.\ntypedef uint16_t CJ_Kind;\n#define CJ_Kind_Document ((CJ_Kind)0ULL)\n#define CJ_Kind_Events ((CJ_Kind)1ULL)\n#define CJ_Kind_Image ((CJ_Kind)2ULL)\n#define CJ_Kind_Audio ((CJ_Kind)3ULL)\n#define CJ_Kind_Memory ((CJ_Kind)4ULL)\n#define CJ_Kind_Control ((CJ_Kind)5ULL)\n#define CJ_Kind_Material ((CJ_Kind)6ULL)\n#define CJ_Kind_Mask ((CJ_Kind)7ULL)\n#define CJ_Kind_Shader ((CJ_Kind)8ULL)\n\n// [abi/handle]\n// Treat this pair as one opaque value. A host that reuses a slot must change\n// its generation. Generation zero is reserved for invalid handles.\ntypedef struct {\n    uint32_t slot; /* @ 0 */\n    uint32_t gen; /* @ 4 */\n} CJ_Handle;\n_Static_assert(_Alignof(CJ_Handle) == 4, \"CJ_Handle alignment mismatch\");\n_Static_assert(sizeof(CJ_Handle) == 8, \"CJ_Handle size mismatch\");\n_Static_assert(offsetof(CJ_Handle, slot) == 0, \"CJ_Handle.slot offset mismatch\");\n_Static_assert(offsetof(CJ_Handle, gen) == 4, \"CJ_Handle.gen offset mismatch\");\n\n// [abi/stat]\n// Size is the length of a document in bytes. Other resources report zero\n// for size. Rights describe the open handle. The host must set reserved to zero.\ntypedef struct {\n    uint64_t size; /* @ 0 */\n    uint64_t revision; /* @ 8 */\n    CJ_Rights rights; /* @ 16 */\n    CJ_Kind kind; /* @ 18 */\n    uint32_t reserved; /* @ 20 */\n} CJ_Stat;\n_Static_assert(_Alignof(CJ_Stat) == 8, \"CJ_Stat alignment mismatch\");\n_Static_assert(sizeof(CJ_Stat) == 24, \"CJ_Stat size mismatch\");\n_Static_assert(offsetof(CJ_Stat, size) == 0, \"CJ_Stat.size offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, revision) == 8, \"CJ_Stat.revision offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, rights) == 16, \"CJ_Stat.rights offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, kind) == 18, \"CJ_Stat.kind offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, reserved) == 20, \"CJ_Stat.reserved offset mismatch\");\n\n// [abi/gpu-cmd]\n// Each graphics command starts with this header. The byte count includes\n// the header. Reject a count smaller than the header or larger than the bytes\n// remaining in the input before reading the payload.\ntypedef struct {\n    uint16_t opcode; /* @ 0 */\n    uint16_t flags; /* @ 2 */\n    uint32_t bytes; /* @ 4 */\n} CJ_Cmd_Header;\n_Static_assert(_Alignof(CJ_Cmd_Header) == 4, \"CJ_Cmd_Header alignment mismatch\");\n_Static_assert(sizeof(CJ_Cmd_Header) == 8, \"CJ_Cmd_Header size mismatch\");\n_Static_assert(offsetof(CJ_Cmd_Header, opcode) == 0, \"CJ_Cmd_Header.opcode offset mismatch\");\n_Static_assert(offsetof(CJ_Cmd_Header, flags) == 2, \"CJ_Cmd_Header.flags offset mismatch\");\n_Static_assert(offsetof(CJ_Cmd_Header, bytes) == 4, \"CJ_Cmd_Header.bytes offset mismatch\");\n\n// Open a name with the requested rights. On failure return a handle with\n// both fields zero. This call does not distinguish a missing resource from\n// a denied request.\nCJ_Handle cj_open(const char * path, CJ_Rights rights);\n\n// Write one complete CJ_Stat to the destination. Return its size in bytes.\n// A buffer smaller than the record is invalid.\nint32_t cj_stat(CJ_Handle handle, uint8_t * dst, uint32_t cap);\n\n// Require Read. Copy up to cap bytes of a document starting at offset and\n// return the count. Reading exactly at the end returns zero. An offset past\n// the end is invalid. Return at most 2,147,483,647 bytes in one call so the\n// count fits the signed result. A nonempty read before the end must make\n// progress or report an error.\nint32_t cj_read(CJ_Handle handle, uint64_t offset, uint8_t * dst, uint32_t cap);\n\n// Require Write. Replace the whole document with len bytes. An empty\n// replacement clears it. If expected is nonzero and differs from the current\n// revision, report a conflict. Return zero on success, including an unchanged\n// write. Failure preserves both the bytes and the revision.\nint32_t cj_write(CJ_Handle handle, uint64_t expected, const uint8_t * src, uint32_t len);\n\n// Require Observe. Return one if the revision has changed since opening or\n// the last successful check, otherwise zero. A failed check consumes no change.\nint32_t cj_changed(CJ_Handle handle);\n\n// Release this open handle. Closing it again has no effect.\nvoid cj_close(CJ_Handle handle);\n\n#endif /* COMPUTERJACK_SPEC_H */\n",
-    "odin": "// Generated from the ComputerJack specification.\npackage spec\n\n// [abi/rights]\n// Each right occupies one bit. The enum gives the bit positions. A set\n// can hold several rights at once.\nCJ_Right :: enum u8 {\n    Read     = 0,  // Read document bytes\n    Write    = 1,  // Replace a document\n    Observe  = 2,  // Check for changes\n    Connect  = 3,  // Connect signals\n    Execute  = 4,  // Run a program\n    Delegate = 5,  // Share rights\n    Control  = 6,  // Command a device\n}\n\nCJ_Rights :: bit_set[CJ_Right; u16]\n\n// [abi/kind]\n// A resource has exactly one kind. The kind determines which operations\n// it supports, even when the handle grants several rights.\nCJ_Kind :: enum u16 {\n    Document = 0,\n    Events   = 1,\n    Image    = 2,\n    Audio    = 3,\n    Memory   = 4,\n    Control  = 5,\n    Material = 6,\n    Mask     = 7,\n    Shader   = 8,\n}\n\n// [abi/handle]\n// Treat this pair as one opaque value. A host that reuses a slot must change\n// its generation. Generation zero is reserved for invalid handles.\nCJ_Handle :: struct #align(4) {\n\tslot: u32, // @ 0\n\tgen: u32, // @ 4\n}\n#assert(align_of(CJ_Handle) == 4)\n#assert(size_of(CJ_Handle) == 8)\n#assert(offset_of(CJ_Handle, slot) == 0)\n#assert(offset_of(CJ_Handle, gen) == 4)\n\n// [abi/stat]\n// Size is the length of a document in bytes. Other resources report zero\n// for size. Rights describe the open handle. The host must set reserved to zero.\nCJ_Stat :: struct #align(8) {\n\tsize: u64, // @ 0\n\trevision: u64, // @ 8\n\trights: CJ_Rights, // @ 16\n\tkind: CJ_Kind, // @ 18\n\treserved: u32, // @ 20\n}\n#assert(align_of(CJ_Stat) == 8)\n#assert(size_of(CJ_Stat) == 24)\n#assert(offset_of(CJ_Stat, size) == 0)\n#assert(offset_of(CJ_Stat, revision) == 8)\n#assert(offset_of(CJ_Stat, rights) == 16)\n#assert(offset_of(CJ_Stat, kind) == 18)\n#assert(offset_of(CJ_Stat, reserved) == 20)\n\n// [abi/gpu-cmd]\n// Each graphics command starts with this header. The byte count includes\n// the header. Reject a count smaller than the header or larger than the bytes\n// remaining in the input before reading the payload.\nCJ_Cmd_Header :: struct #align(4) {\n\topcode: u16, // @ 0\n\tflags: u16, // @ 2\n\tbytes: u32, // @ 4\n}\n#assert(align_of(CJ_Cmd_Header) == 4)\n#assert(size_of(CJ_Cmd_Header) == 8)\n#assert(offset_of(CJ_Cmd_Header, opcode) == 0)\n#assert(offset_of(CJ_Cmd_Header, flags) == 2)\n#assert(offset_of(CJ_Cmd_Header, bytes) == 4)\n\n// Control-plane host interface signatures:\n// Open a name with the requested rights. On failure return a handle with\n// both fields zero. This call does not distinguish a missing resource from\n// a denied request.\ncj_open_Proc :: #type proc \"c\" (path: cstring, rights: CJ_Rights) -> CJ_Handle\n\n// Write one complete CJ_Stat to the destination. Return its size in bytes.\n// A buffer smaller than the record is invalid.\ncj_stat_Proc :: #type proc \"c\" (handle: CJ_Handle, dst: [^]u8, cap: u32) -> i32\n\n// Require Read. Copy up to cap bytes of a document starting at offset and\n// return the count. Reading exactly at the end returns zero. An offset past\n// the end is invalid. Return at most 2,147,483,647 bytes in one call so the\n// count fits the signed result. A nonempty read before the end must make\n// progress or report an error.\ncj_read_Proc :: #type proc \"c\" (handle: CJ_Handle, offset: u64, dst: [^]u8, cap: u32) -> i32\n\n// Require Write. Replace the whole document with len bytes. An empty\n// replacement clears it. If expected is nonzero and differs from the current\n// revision, report a conflict. Return zero on success, including an unchanged\n// write. Failure preserves both the bytes and the revision.\ncj_write_Proc :: #type proc \"c\" (handle: CJ_Handle, expected: u64, src: [^]u8, len: u32) -> i32\n\n// Require Observe. Return one if the revision has changed since opening or\n// the last successful check, otherwise zero. A failed check consumes no change.\ncj_changed_Proc :: #type proc \"c\" (handle: CJ_Handle) -> i32\n\n// Release this open handle. Closing it again has no effect.\ncj_close_Proc :: #type proc \"c\" (handle: CJ_Handle)\n\n",
+    "cHeader": "/* Generated from the ComputerJack specification. */\n#ifndef COMPUTERJACK_SPEC_H\n#define COMPUTERJACK_SPEC_H\n\n#include <stdint.h>\n#include <stdbool.h>\n#include <stddef.h>\n\n// [abi/rights]\n// Each right occupies one bit. The enum gives the bit positions. A set\n// can hold several rights at once.\ntypedef uint16_t CJ_Rights;\n#define CJ_Rights_Read ((CJ_Rights)1ULL)\n#define CJ_Rights_Write ((CJ_Rights)2ULL)\n#define CJ_Rights_Observe ((CJ_Rights)4ULL)\n#define CJ_Rights_Connect ((CJ_Rights)8ULL)\n#define CJ_Rights_Execute ((CJ_Rights)16ULL)\n#define CJ_Rights_Delegate ((CJ_Rights)32ULL)\n#define CJ_Rights_Control ((CJ_Rights)64ULL)\n\n// [abi/kind]\n// A resource has exactly one kind. The kind determines which operations\n// it supports, even when the handle grants several rights.\ntypedef uint16_t CJ_Kind;\n#define CJ_Kind_Document ((CJ_Kind)0ULL)\n#define CJ_Kind_Events ((CJ_Kind)1ULL)\n#define CJ_Kind_Image ((CJ_Kind)2ULL)\n#define CJ_Kind_Audio ((CJ_Kind)3ULL)\n#define CJ_Kind_Memory ((CJ_Kind)4ULL)\n#define CJ_Kind_Control ((CJ_Kind)5ULL)\n#define CJ_Kind_Material ((CJ_Kind)6ULL)\n#define CJ_Kind_Mask ((CJ_Kind)7ULL)\n#define CJ_Kind_Shader ((CJ_Kind)8ULL)\n\n// [abi/handle]\n// Treat this pair as one opaque value. A host that reuses a slot must change\n// its generation. Generation zero is reserved for invalid handles.\ntypedef struct {\n    uint32_t slot; /* @ 0 */\n    uint32_t gen; /* @ 4 */\n} CJ_Handle;\n_Static_assert(_Alignof(CJ_Handle) == 4, \"CJ_Handle alignment mismatch\");\n_Static_assert(sizeof(CJ_Handle) == 8, \"CJ_Handle size mismatch\");\n_Static_assert(offsetof(CJ_Handle, slot) == 0, \"CJ_Handle.slot offset mismatch\");\n_Static_assert(offsetof(CJ_Handle, gen) == 4, \"CJ_Handle.gen offset mismatch\");\n\n// [abi/stat]\n// Size is the length of a document in bytes. Other resources report zero\n// for size. Rights describe the open handle. The host must set reserved to zero.\ntypedef struct {\n    uint64_t size; /* @ 0 */\n    uint64_t revision; /* @ 8 */\n    CJ_Rights rights; /* @ 16 */\n    CJ_Kind kind; /* @ 18 */\n    uint32_t reserved; /* @ 20 */\n} CJ_Stat;\n_Static_assert(_Alignof(CJ_Stat) == 8, \"CJ_Stat alignment mismatch\");\n_Static_assert(sizeof(CJ_Stat) == 24, \"CJ_Stat size mismatch\");\n_Static_assert(offsetof(CJ_Stat, size) == 0, \"CJ_Stat.size offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, revision) == 8, \"CJ_Stat.revision offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, rights) == 16, \"CJ_Stat.rights offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, kind) == 18, \"CJ_Stat.kind offset mismatch\");\n_Static_assert(offsetof(CJ_Stat, reserved) == 20, \"CJ_Stat.reserved offset mismatch\");\n\n// [abi/gpu-cmd]\n// Each graphics command starts with this eight-byte header. The byte count\n// covers the payload alone. Round the combined size up to a multiple of 16\n// bytes. Reject a short header, an overlong payload or missing padding before\n// reading the command. Check lengths without wrapping a 32-bit addition.\ntypedef struct {\n    uint16_t opcode; /* @ 0 */\n    uint16_t flags; /* @ 2 */\n    uint32_t bytes; /* @ 4 */\n} CJ_Cmd_Header;\n_Static_assert(_Alignof(CJ_Cmd_Header) == 4, \"CJ_Cmd_Header alignment mismatch\");\n_Static_assert(sizeof(CJ_Cmd_Header) == 8, \"CJ_Cmd_Header size mismatch\");\n_Static_assert(offsetof(CJ_Cmd_Header, opcode) == 0, \"CJ_Cmd_Header.opcode offset mismatch\");\n_Static_assert(offsetof(CJ_Cmd_Header, flags) == 2, \"CJ_Cmd_Header.flags offset mismatch\");\n_Static_assert(offsetof(CJ_Cmd_Header, bytes) == 4, \"CJ_Cmd_Header.bytes offset mismatch\");\n\n// Return the byte count of the immediate child names, each followed by a\n// line feed. Report Exhausted without writing a partial listing.\nint32_t cj_list(const char * path, uint8_t * dst, uint32_t cap);\n\n// Open a name with the requested rights. On failure return a handle with\n// both fields zero. This call does not distinguish a missing resource from\n// a denied request.\nCJ_Handle cj_open(const char * path, CJ_Rights rights);\n\n// Write one complete CJ_Stat to the destination. Return its size in bytes.\n// A buffer smaller than the record is invalid.\nint32_t cj_stat(CJ_Handle handle, uint8_t * dst, uint32_t cap);\n\n// Require Read. Copy up to cap bytes of a document starting at offset and\n// return the count. Reading exactly at the end returns zero. An offset past\n// the end is invalid. Return at most 2,147,483,647 bytes in one call so the\n// count fits the signed result. A nonempty read before the end must make\n// progress or report an error.\nint32_t cj_read(CJ_Handle handle, uint64_t offset, uint8_t * dst, uint32_t cap);\n\n// Require Write. Replace the whole document with len bytes. An empty\n// replacement clears it. If expected is nonzero and differs from the current\n// revision, report a conflict. Return zero on success, including an unchanged\n// write. Failure preserves both the bytes and the revision.\nint32_t cj_write(CJ_Handle handle, uint64_t expected, const uint8_t * src, uint32_t len);\n\n// Require Observe. Return one if the revision has changed since opening or\n// the last successful check, otherwise zero. A failed check consumes no change.\nint32_t cj_changed(CJ_Handle handle);\n\n// Release this open handle. Closing it again has no effect.\nvoid cj_close(CJ_Handle handle);\n\n// Choose a common stream profile. Kind zero means video and one means audio.\n// Each buffer holds four little-endian 32-bit words. For video they give width,\n// height, frames per second and formats. For audio they give sample rate,\n// channels, packets per second and formats. Bit zero selects raw data, bit one\n// VP8, bit four fixed VP8 dimensions and bit five Opus. Return 16 or report\n// Unsupported. Selecting a format grants no access to a stream.\nint32_t cj_negotiate(uint32_t kind, const uint8_t * offer, const uint8_t * accept, uint8_t * dst);\n\n#endif /* COMPUTERJACK_SPEC_H */\n",
+    "odin": "// Generated from the ComputerJack specification.\npackage spec\n\n// [abi/rights]\n// Each right occupies one bit. The enum gives the bit positions. A set\n// can hold several rights at once.\nCJ_Right :: enum u8 {\n    Read     = 0,  // Read document bytes\n    Write    = 1,  // Replace a document\n    Observe  = 2,  // Check for changes\n    Connect  = 3,  // Connect signals\n    Execute  = 4,  // Run a program\n    Delegate = 5,  // Share rights\n    Control  = 6,  // Command a device\n}\n\nCJ_Rights :: bit_set[CJ_Right; u16]\n\n// [abi/kind]\n// A resource has exactly one kind. The kind determines which operations\n// it supports, even when the handle grants several rights.\nCJ_Kind :: enum u16 {\n    Document = 0,\n    Events   = 1,\n    Image    = 2,\n    Audio    = 3,\n    Memory   = 4,\n    Control  = 5,\n    Material = 6,\n    Mask     = 7,\n    Shader   = 8,\n}\n\n// [abi/handle]\n// Treat this pair as one opaque value. A host that reuses a slot must change\n// its generation. Generation zero is reserved for invalid handles.\nCJ_Handle :: struct #align(4) {\n\tslot: u32, // @ 0\n\tgen: u32, // @ 4\n}\n#assert(align_of(CJ_Handle) == 4)\n#assert(size_of(CJ_Handle) == 8)\n#assert(offset_of(CJ_Handle, slot) == 0)\n#assert(offset_of(CJ_Handle, gen) == 4)\n\n// [abi/stat]\n// Size is the length of a document in bytes. Other resources report zero\n// for size. Rights describe the open handle. The host must set reserved to zero.\nCJ_Stat :: struct #align(8) {\n\tsize: u64, // @ 0\n\trevision: u64, // @ 8\n\trights: CJ_Rights, // @ 16\n\tkind: CJ_Kind, // @ 18\n\treserved: u32, // @ 20\n}\n#assert(align_of(CJ_Stat) == 8)\n#assert(size_of(CJ_Stat) == 24)\n#assert(offset_of(CJ_Stat, size) == 0)\n#assert(offset_of(CJ_Stat, revision) == 8)\n#assert(offset_of(CJ_Stat, rights) == 16)\n#assert(offset_of(CJ_Stat, kind) == 18)\n#assert(offset_of(CJ_Stat, reserved) == 20)\n\n// [abi/gpu-cmd]\n// Each graphics command starts with this eight-byte header. The byte count\n// covers the payload alone. Round the combined size up to a multiple of 16\n// bytes. Reject a short header, an overlong payload or missing padding before\n// reading the command. Check lengths without wrapping a 32-bit addition.\nCJ_Cmd_Header :: struct #align(4) {\n\topcode: u16, // @ 0\n\tflags: u16, // @ 2\n\tbytes: u32, // @ 4\n}\n#assert(align_of(CJ_Cmd_Header) == 4)\n#assert(size_of(CJ_Cmd_Header) == 8)\n#assert(offset_of(CJ_Cmd_Header, opcode) == 0)\n#assert(offset_of(CJ_Cmd_Header, flags) == 2)\n#assert(offset_of(CJ_Cmd_Header, bytes) == 4)\n\n// Control-plane host interface signatures:\n// Return the byte count of the immediate child names, each followed by a\n// line feed. Report Exhausted without writing a partial listing.\ncj_list_Proc :: #type proc \"c\" (path: cstring, dst: [^]u8, cap: u32) -> i32\n\n// Open a name with the requested rights. On failure return a handle with\n// both fields zero. This call does not distinguish a missing resource from\n// a denied request.\ncj_open_Proc :: #type proc \"c\" (path: cstring, rights: CJ_Rights) -> CJ_Handle\n\n// Write one complete CJ_Stat to the destination. Return its size in bytes.\n// A buffer smaller than the record is invalid.\ncj_stat_Proc :: #type proc \"c\" (handle: CJ_Handle, dst: [^]u8, cap: u32) -> i32\n\n// Require Read. Copy up to cap bytes of a document starting at offset and\n// return the count. Reading exactly at the end returns zero. An offset past\n// the end is invalid. Return at most 2,147,483,647 bytes in one call so the\n// count fits the signed result. A nonempty read before the end must make\n// progress or report an error.\ncj_read_Proc :: #type proc \"c\" (handle: CJ_Handle, offset: u64, dst: [^]u8, cap: u32) -> i32\n\n// Require Write. Replace the whole document with len bytes. An empty\n// replacement clears it. If expected is nonzero and differs from the current\n// revision, report a conflict. Return zero on success, including an unchanged\n// write. Failure preserves both the bytes and the revision.\ncj_write_Proc :: #type proc \"c\" (handle: CJ_Handle, expected: u64, src: [^]u8, len: u32) -> i32\n\n// Require Observe. Return one if the revision has changed since opening or\n// the last successful check, otherwise zero. A failed check consumes no change.\ncj_changed_Proc :: #type proc \"c\" (handle: CJ_Handle) -> i32\n\n// Release this open handle. Closing it again has no effect.\ncj_close_Proc :: #type proc \"c\" (handle: CJ_Handle)\n\n// Choose a common stream profile. Kind zero means video and one means audio.\n// Each buffer holds four little-endian 32-bit words. For video they give width,\n// height, frames per second and formats. For audio they give sample rate,\n// channels, packets per second and formats. Bit zero selects raw data, bit one\n// VP8, bit four fixed VP8 dimensions and bit five Opus. Return 16 or report\n// Unsupported. Selecting a format grants no access to a stream.\ncj_negotiate_Proc :: #type proc \"c\" (kind: u32, offer: [^]u8, accept: [^]u8, dst: [^]u8) -> i32\n\n",
     "structs": [
       {
         "name": "CJ_Handle",
@@ -111,7 +136,7 @@
         "align": 4,
         "size": 8,
         "anchor": "abi/gpu-cmd",
-        "doc": "Each graphics command starts with this header. The byte count includes\nthe header. Reject a count smaller than the header or larger than the bytes\nremaining in the input before reading the payload.",
+        "doc": "Each graphics command starts with this eight-byte header. The byte count\ncovers the payload alone. Round the combined size up to a multiple of 16\nbytes. Reject a short header, an overlong payload or missing padding before\nreading the command. Check lengths without wrapping a 32-bit addition.",
         "fields": [
           { "name": "opcode", "type": "u16", "offset": 0 },
           { "name": "flags", "type": "u16", "offset": 2 },
@@ -158,6 +183,18 @@
       }
     ],
     "fns": [
+      {
+        "name": "cj_list",
+        "ret": "i32",
+        "anchor": "",
+        "doc": "Return the byte count of the immediate child names, each followed by a\nline feed. Report Exhausted without writing a partial listing.",
+        "refs": [],
+        "params": [
+          { "name": "path", "type": "str" },
+          { "name": "dst", "type": "mut_bytes" },
+          { "name": "cap", "type": "u32" }
+        ]
+      },
       {
         "name": "cj_open",
         "ret": "CJ_Handle",
@@ -222,6 +259,19 @@
         "doc": "Release this open handle. Closing it again has no effect.",
         "refs": [],
         "params": [{ "name": "handle", "type": "CJ_Handle" }]
+      },
+      {
+        "name": "cj_negotiate",
+        "ret": "i32",
+        "anchor": "",
+        "doc": "Choose a common stream profile. Kind zero means video and one means audio.\nEach buffer holds four little-endian 32-bit words. For video they give width,\nheight, frames per second and formats. For audio they give sample rate,\nchannels, packets per second and formats. Bit zero selects raw data, bit one\nVP8, bit four fixed VP8 dimensions and bit five Opus. Return 16 or report\nUnsupported. Selecting a format grants no access to a stream.",
+        "refs": [],
+        "params": [
+          { "name": "kind", "type": "u32" },
+          { "name": "offer", "type": "bytes" },
+          { "name": "accept", "type": "bytes" },
+          { "name": "dst", "type": "mut_bytes" }
+        ]
       }
     ]
   },
@@ -236,7 +286,7 @@
     },
     {
       "kind": "text",
-      "text": "\n\nComputerJack runs programs called cartridges. Each cartridge can use only\nthe resources its host makes available, such as a document, a camera feed\nor a speaker input.\n\nThe host controls access. Cartridges can exchange documents, draw frames,\nprocess sound and stream media through the resources they receive.\nThis draft distinguishes required behavior from proposed calls.\n\n"
+      "text": "\n\nComputerJack runs programs called cartridges. Each cartridge can use only\nthe resources its host makes available, such as a document, a camera feed\nor a speaker input.\n\nThe host controls access. Cartridges can exchange documents, draw frames,\nprocess sound and stream media through the resources they receive.\n\n"
     },
     {
       "kind": "tag",
@@ -268,7 +318,7 @@
         },
         {
           "kind": "text",
-          "text": "\n\nA host may run trusted code directly or execute a portable module. A\nprogram must use only the memory ranges and resources granted to its\ninstance. A callback borrows its input and output storage until it returns.\nA checkpoint must exclude host pointers, live device identifiers and\ncredentials. A restored instance must acquire fresh access.\n\nThe current SDK delivers input and collects commands on each tick. Audio\nprocessors use a separate sample clock. The calls in this draft describe\na proposed common interface. A program must check the available services\nbefore using one.\n"
+          "text": "\n\nA host may run trusted code directly or execute a portable module. A\nprogram must use only the memory ranges and resources granted to its\ninstance. A callback borrows its input and output storage until it returns.\nA checkpoint must exclude host pointers, live device identifiers and\ncredentials. A restored instance must acquire fresh access.\n\nThe current SDK delivers input and collects commands on each tick. Audio\nprocessors use a separate sample clock. A program must check the available\nservices before using one.\n"
         }
       ]
     },
@@ -279,7 +329,7 @@
       "name": "section",
       "args": "Opening a resource",
       "file": "spec/spec.fdoc",
-      "line": 13,
+      "line": 12,
       "sectionId": "opening-a-resource",
       "depth": 1,
       "children": [
@@ -293,7 +343,7 @@
           "args": "The second open succeeds. The handle still cannot be used to write.",
           "mermaid": "sequenceDiagram\n  participant n0 as Editor\n  participant n1 as Host\n  n0->>n1: Open read + write\n  n1-->>n0: Open failed\n  n0->>n1: Open for reading\n  n1-->>n0: Handle A\n  n0->>n1: Read from A\n  n1-->>n0: \"hello\"\n  n0->>n1: Write to A\n  n1-->>n0: Permission denied\n",
           "file": "spec/spec.fdoc",
-          "line": 22,
+          "line": 21,
           "children": [
             {
               "kind": "text",
@@ -311,7 +361,7 @@
           "name": "code",
           "args": "odin",
           "file": "spec/spec.fdoc",
-          "line": 36,
+          "line": 35,
           "children": [
             {
               "kind": "text",
@@ -412,7 +462,7 @@
       "children": [
         {
           "kind": "text",
-          "text": "\nA handle belongs to one open operation. Opening the same name twice\nproduces independent handles. Closing one leaves the other usable.\nA host must reject a handle from a different cartridge even if the\nnumbers happen to match.\n\nTo share access, the host binds a resource to a name in another namespace.\nThe source handle must have `Delegate` and every right being passed on.\nThe binding refers to the original resource. Changes made through either\nname are visible through both.\n\nClosing the source handle leaves the binding in place. Revoking the original\nresource invalidates all its bindings.\n\n"
+          "text": "\nA handle belongs to one open operation. Opening the same name twice\nproduces independent handles. Closing one leaves the other usable.\nThe host must look up a handle only in the calling instance. Identical\nnumbers in another instance give no access to the caller's open.\n\nTo share access, the host binds a resource to a name in another namespace.\nThe source handle must have `Delegate` and every right being passed on.\nThe binding refers to the original resource. Changes made through either\nname are visible through both.\n\nClosing the source handle leaves the binding in place. Revoking the original\nresource invalidates all its bindings.\n\n"
         },
         {
           "kind": "tag",
@@ -580,16 +630,30 @@
       "sectionId": "files-and-devices",
       "depth": 1,
       "children": [
+        { "kind": "text", "text": "\n" },
+        {
+          "kind": "tag",
+          "name": "require",
+          "args": "filesystem",
+          "file": "spec/services.fdoc",
+          "line": 2,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nAn open must enforce its own rights. Closing it must leave other opens\nusable. Reusing the slot must never revive the old handle. Reading at\nthe end returns zero. Reading past the end must fail.\n"
+            }
+          ]
+        },
         {
           "kind": "text",
-          "text": "\nA directory groups names. Listing a directory returns its distinct immediate\nchildren in ascending byte order. A child visible through two names appears\nonce under each name. A host must keep unrelated namespaces out of the\nlisting. A resource cannot also serve as a directory.\n\nA provider publishes a resource. A compositor can bind it into another\nnamespace with fewer rights. A cartridge can use the resulting name without\nknowing where the provider runs. A directory listing grants no right to\nopen a listed resource.\n\n"
+          "text": "\n\nA directory groups names. Listing a directory returns its distinct immediate\nchildren in ascending byte order. A child visible through two names appears\nonce under each name. A host must keep unrelated namespaces out of the\nlisting. A resource cannot also serve as a directory.\n\nA provider publishes a resource. A compositor can bind it into another\nnamespace with fewer rights. A cartridge can use the resulting name without\nknowing where the provider runs. A directory listing grants no right to\nopen a listed resource.\n\n"
         },
         {
           "kind": "tag",
           "name": "code",
           "args": "",
           "file": "spec/services.fdoc",
-          "line": 12,
+          "line": 18,
           "children": [
             {
               "kind": "text",
@@ -607,22 +671,36 @@
     {
       "kind": "tag",
       "name": "section",
-      "args": "Graphics",
+      "args": "Graphics commands",
       "file": "spec/services.fdoc",
-      "line": 32,
-      "sectionId": "graphics",
+      "line": 38,
+      "sectionId": "graphics-commands",
       "depth": 1,
       "children": [
+        { "kind": "text", "text": "\n" },
+        {
+          "kind": "tag",
+          "name": "require",
+          "args": "graphics",
+          "file": "spec/services.fdoc",
+          "line": 39,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nAccept a complete surface creation and pixel upload. Reject a truncated\nupload and a payload length that would wrap the command boundary.\n"
+            }
+          ]
+        },
         {
           "kind": "text",
-          "text": "\nA program submits a sequence of commands. The host must validate lengths,\nresource ownership and the ranges each command reads or writes before it\nexecutes the work. A command with a truncated "
+          "text": "\n\nA program submits a sequence of commands. The host must validate lengths,\nresource ownership and the ranges each command reads or writes before it\nexecutes the work. A command with a truncated "
         },
         {
           "kind": "tag",
           "name": "ref",
           "args": "abi/gpu-cmd",
           "file": "spec/services.fdoc",
-          "line": 35,
+          "line": 46,
           "children": [{ "kind": "text", "text": "header" }]
         },
         {
@@ -637,13 +715,30 @@
       "name": "section",
       "args": "Input and execution",
       "file": "spec/services.fdoc",
-      "line": 54,
+      "line": 65,
       "sectionId": "input-and-execution",
       "depth": 1,
       "children": [
         {
           "kind": "text",
-          "text": "\nA host routes input to the instance that holds the device grant. A\nprogram that can display another program's output does not thereby gain\ncontrol of its keyboard, pointer or camera. When input ownership changes,\nthe host must release held controls at the old destination before accepting\nnew events there. A reconnect requires a valid grant.\n\nRunning a program remotely and sharing its display are independent\ndecisions. A host may delegate computation while retaining ownership of\nthe session. The host must reject output from a previous instance after\nreplacing its executor. A restored instance must resume from an accepted\ncheckpoint or report that recovery failed.\n\nIn a shared room the authority orders edits to the project. A local view\ncan preview an edit. Only an accepted edit changes what a new participant\nreceives. The local namespace prompt cannot bypass that authority.\nThe event formats, recovery protocol and limits on delegated work remain\nto be specified.\n"
+          "text": "\nA host routes input to the instance that holds the device grant. A\nprogram that can display another program's output does not thereby gain\ncontrol of its keyboard, pointer or camera. When input ownership changes,\nthe host must release held controls at the old destination before accepting\nnew events there. A reconnect requires a valid grant.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "require",
+          "args": "remote-execution",
+          "file": "spec/services.fdoc",
+          "line": 72,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nA replacement executor must be able to continue from the last accepted\ncheckpoint using a fresh grant. The previous executor must lose permission\nto commit further changes.\n"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "\n\nRunning a program remotely and sharing its display are independent\ndecisions. A host may delegate computation while retaining ownership of\nthe session. The host must reject output from a previous instance after\nreplacing its executor. A restored instance must resume from an accepted\ncheckpoint or report that recovery failed.\n\nIn a shared room the authority orders edits to the project. A local view\ncan preview an edit. Only an accepted edit changes what a new participant\nreceives. The local namespace prompt cannot bypass that authority.\nThe event formats, recovery protocol and limits on delegated work remain\nto be specified.\n"
         }
       ]
     },
@@ -653,13 +748,27 @@
       "name": "section",
       "args": "Audio processing",
       "file": "spec/services.fdoc",
-      "line": 74,
+      "line": 91,
       "sectionId": "audio-processing",
       "depth": 1,
       "children": [
+        { "kind": "text", "text": "\n" },
+        {
+          "kind": "tag",
+          "name": "require",
+          "args": "dsp",
+          "file": "spec/services.fdoc",
+          "line": 92,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nFor a one-frame delay, an impulse at the end of a block must appear\nat the start of the next block. A submission containing a nonfinite\nsample must fail validation.\n"
+            }
+          ]
+        },
         {
           "kind": "text",
-          "text": "\nA processor consumes and produces samples at a shared clock. The current\naudio profile runs at 48,000 frames per second. A stereo frame contains\ntwo 32-bit floating point samples, left then right. A processing request\ncovers at most 128 frames. The device may request a different buffer size.\n\nFor a request starting at frame F and spanning N frames, apply an event\nat F before the first sample. An event at F + N belongs to the next\nrequest. Preserve the order of events with equal timestamps. An input\nwithout a source supplies silence. A processor may still emit a tail\nfrom its own state.\n\n"
+          "text": "\n\nA processor consumes and produces samples at a shared clock. The current\naudio profile runs at 48,000 frames per second. A stereo frame contains\ntwo 32-bit floating point samples, left then right. A processing request\ncovers at most 128 frames. The device may request a different buffer size.\n\nFor a request starting at frame F and spanning N frames, apply an event\nat F before the first sample. An event at F + N belongs to the next\nrequest. Preserve the order of events with equal timestamps. An input\nwithout a source supplies silence. A processor may still emit a tail\nfrom its own state.\n\n"
         },
         {
           "kind": "tag",
@@ -667,7 +776,7 @@
           "args": "The processor keeps its delay history while an editor redraws its controls.",
           "mermaid": "flowchart LR\n  n0[\"Oscillator\"]\n  n1[\"Delay\"]\n  n2[\"Editor\"]\n  n3[\"Mixer\"]\n  n0 -->|\"samples\"| n1\n  n2 -->|\"controls\"| n1\n  n1 -->|\"samples\"| n3\n",
           "file": "spec/services.fdoc",
-          "line": 86,
+          "line": 109,
           "children": [
             {
               "kind": "text",
@@ -688,13 +797,27 @@
       "name": "section",
       "args": "Media streams",
       "file": "spec/services.fdoc",
-      "line": 100,
+      "line": 123,
       "sectionId": "media-streams",
       "depth": 1,
       "children": [
+        { "kind": "text", "text": "\n" },
+        {
+          "kind": "tag",
+          "name": "require",
+          "args": "media",
+          "file": "spec/services.fdoc",
+          "line": 124,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nSelect Opus when both audio endpoints offer it. Fall back to PCM when\nit is their only common format. Reject disjoint offers. A fixed-size\nencoded picture that exceeds the receiver's limits must be rejected.\n"
+            }
+          ]
+        },
         {
           "kind": "text",
-          "text": "\nA stream carries timed audio or images between endpoints. Before delivery,\nthe receiver and sender must agree on a format, rate and dimensions or\nchannel count. A host must reject an incompatible pair. A grant to receive\none track must not permit publishing another or controlling the source.\n\nThe current relay offers stereo PCM and Opus at 48,000 frames per second.\nOne 20 ms audio packet covers 960 frames. That packet spans several audio\nprocessing requests. The receiver must schedule decoded samples on the\nplayback clock independently of packet arrival.\n\nFor video, a receiver can offer a maximum image size. If the sender offers\nonly an already encoded VP8 stream, the receiver must accept its original\ndimensions or decline it. A relay cannot resize compressed frames by\nchanging their headers.\n\nRevoking a subscription must stop new delivery. The receiver must discard\nlate packets for that subscription after reconnecting. Packet layouts,\nclock recovery and the handling of missing frames require separate tests.\n"
+          "text": "\n\nA stream carries timed audio or images between endpoints. Before delivery,\nthe receiver and sender must agree on a format, rate and dimensions or\nchannel count. A host must reject an incompatible pair. A grant to receive\none track must not permit publishing another or controlling the source.\n\nThe current relay offers stereo PCM and Opus at 48,000 frames per second.\nOne 20 ms audio packet covers 960 frames. That packet spans several audio\nprocessing requests. The receiver must schedule decoded samples on the\nplayback clock independently of packet arrival.\n\nFor video, a receiver can offer a maximum image size. If the sender offers\nonly an already encoded VP8 stream, the receiver must accept its original\ndimensions or decline it. A relay cannot resize compressed frames by\nchanging their headers.\n\nRevoking a subscription must stop new delivery. The receiver must discard\nlate packets for that subscription after reconnecting. Packet layouts,\nclock recovery and the handling of missing frames require separate tests.\n"
         }
       ]
     },
@@ -711,14 +834,28 @@
       "children": [
         {
           "kind": "text",
-          "text": "\nThe calls below describe the proposed interface. Existing cartridges\nuse the current SDK.\n\nPaths are zero-terminated UTF-8 strings. All lengths and offsets count\nbytes. The caller owns each buffer. The host must finish using it before\nthe call returns. A call that fails leaves the destination unchanged.\nThe host must reject a nonempty buffer outside the caller's memory.\n\n"
+          "text": "\nThe C SDK supplies these calls inside a cartridge callback. The host\nselects the namespace. The caller cannot supply a scope or a provider ID.\n\nPaths are zero-terminated UTF-8 strings. All lengths and offsets count\nbytes. The caller owns each buffer. The host must finish using it before\nthe call returns. A call that fails leaves the destination unchanged.\nThe host must reject a nonempty buffer outside the caller's memory.\n\nThe current cartridge transport reserves 20 bytes of each 1,024-byte\nrequest for control fields. A name or an atomic replacement can occupy\nup to 1,004 bytes. A response can occupy up to 4 MiB. A larger request\nfails with Exhausted. An open reports failure with a zero handle.\nAn application can read larger documents in several calls.\n\n"
         },
+        {
+          "kind": "tag",
+          "name": "fn",
+          "args": "cj_list(path: str, dst: mut_bytes, cap: u32) -> i32",
+          "file": "spec/interface.fdoc",
+          "line": 16,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nReturn the byte count of the immediate child names, each followed by a\nline feed. Report Exhausted without writing a partial listing.\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
         {
           "kind": "tag",
           "name": "fn",
           "args": "cj_open(path: str, rights: CJ_Rights) -> CJ_Handle",
           "file": "spec/interface.fdoc",
-          "line": 10,
+          "line": 21,
           "children": [
             {
               "kind": "text",
@@ -732,7 +869,7 @@
           "name": "fn",
           "args": "cj_stat(handle: CJ_Handle, dst: mut_bytes, cap: u32) -> i32",
           "file": "spec/interface.fdoc",
-          "line": 16,
+          "line": 27,
           "children": [
             { "kind": "text", "text": "\nWrite one complete " },
             {
@@ -740,7 +877,7 @@
               "name": "ref",
               "args": "abi/stat",
               "file": "spec/interface.fdoc",
-              "line": 17,
+              "line": 28,
               "children": [{ "kind": "text", "text": "CJ_Stat" }]
             },
             {
@@ -755,7 +892,7 @@
           "name": "fn",
           "args": "cj_read(handle: CJ_Handle, offset: u64, dst: mut_bytes, cap: u32) -> i32",
           "file": "spec/interface.fdoc",
-          "line": 21,
+          "line": 32,
           "children": [
             { "kind": "text", "text": "\nRequire " },
             {
@@ -763,7 +900,7 @@
               "name": "ref",
               "args": "abi/rights",
               "file": "spec/interface.fdoc",
-              "line": 22,
+              "line": 33,
               "children": [{ "kind": "text", "text": "Read" }]
             },
             {
@@ -778,7 +915,7 @@
           "name": "fn",
           "args": "cj_write(handle: CJ_Handle, expected: u64, src: bytes, len: u32) -> i32",
           "file": "spec/interface.fdoc",
-          "line": 29,
+          "line": 40,
           "children": [
             { "kind": "text", "text": "\nRequire " },
             {
@@ -786,7 +923,7 @@
               "name": "ref",
               "args": "abi/rights",
               "file": "spec/interface.fdoc",
-              "line": 30,
+              "line": 41,
               "children": [{ "kind": "text", "text": "Write" }]
             },
             {
@@ -801,7 +938,7 @@
           "name": "fn",
           "args": "cj_changed(handle: CJ_Handle) -> i32",
           "file": "spec/interface.fdoc",
-          "line": 36,
+          "line": 47,
           "children": [
             { "kind": "text", "text": "\nRequire " },
             {
@@ -809,7 +946,7 @@
               "name": "ref",
               "args": "abi/rights",
               "file": "spec/interface.fdoc",
-              "line": 37,
+              "line": 48,
               "children": [{ "kind": "text", "text": "Observe" }]
             },
             {
@@ -824,11 +961,25 @@
           "name": "fn",
           "args": "cj_close(handle: CJ_Handle) -> void",
           "file": "spec/interface.fdoc",
-          "line": 41,
+          "line": 52,
           "children": [
             {
               "kind": "text",
               "text": "\nRelease this open handle. Closing it again has no effect.\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "fn",
+          "args": "cj_negotiate(kind: u32, offer: bytes, accept: bytes, dst: mut_bytes) -> i32",
+          "file": "spec/interface.fdoc",
+          "line": 56,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nChoose a common stream profile. Kind zero means video and one means audio.\nEach buffer holds four little-endian 32-bit words. For video they give width,\nheight, frames per second and formats. For audio they give sample rate,\nchannels, packets per second and formats. Bit zero selects raw data, bit one\nVP8, bit four fixed VP8 dimensions and bit five Opus. Return 16 or report\nUnsupported. Selecting a format grants no access to a stream.\n"
             }
           ]
         },
@@ -841,7 +992,7 @@
       "name": "section",
       "args": "Errors",
       "file": "spec/interface.fdoc",
-      "line": 46,
+      "line": 66,
       "sectionId": "errors",
       "depth": 1,
       "children": [
@@ -854,7 +1005,7 @@
           "name": "code",
           "args": "",
           "file": "spec/interface.fdoc",
-          "line": 51,
+          "line": 71,
           "children": [
             {
               "kind": "text",
@@ -874,7 +1025,7 @@
       "name": "section",
       "args": "Data layouts",
       "file": "spec/interface.fdoc",
-      "line": 66,
+      "line": 86,
       "sectionId": "data-layouts",
       "depth": 1,
       "children": [
@@ -887,7 +1038,7 @@
           "name": "def",
           "args": "abi/handle",
           "file": "spec/interface.fdoc",
-          "line": 72,
+          "line": 92,
           "children": [
             {
               "kind": "text",
@@ -898,7 +1049,7 @@
               "name": "struct",
               "args": "CJ_Handle align=4 size=8",
               "file": "spec/interface.fdoc",
-              "line": 75,
+              "line": 95,
               "children": [
                 {
                   "kind": "text",
@@ -915,7 +1066,7 @@
           "name": "def",
           "args": "abi/stat",
           "file": "spec/interface.fdoc",
-          "line": 81,
+          "line": 101,
           "children": [
             {
               "kind": "text",
@@ -926,7 +1077,7 @@
               "name": "struct",
               "args": "CJ_Stat align=8 size=24",
               "file": "spec/interface.fdoc",
-              "line": 84,
+              "line": 104,
               "children": [
                 {
                   "kind": "text",
@@ -943,7 +1094,7 @@
           "name": "def",
           "args": "abi/kind",
           "file": "spec/interface.fdoc",
-          "line": 93,
+          "line": 113,
           "children": [
             {
               "kind": "text",
@@ -954,7 +1105,7 @@
               "name": "enum",
               "args": "CJ_Kind u16",
               "file": "spec/interface.fdoc",
-              "line": 96,
+              "line": 116,
               "children": [
                 {
                   "kind": "text",
@@ -971,18 +1122,18 @@
           "name": "def",
           "args": "abi/gpu-cmd",
           "file": "spec/interface.fdoc",
-          "line": 109,
+          "line": 129,
           "children": [
             {
               "kind": "text",
-              "text": "\nEach graphics command starts with this header. The byte count includes\nthe header. Reject a count smaller than the header or larger than the bytes\nremaining in the input before reading the payload.\n"
+              "text": "\nEach graphics command starts with this eight-byte header. The byte count\ncovers the payload alone. Round the combined size up to a multiple of 16\nbytes. Reject a short header, an overlong payload or missing padding before\nreading the command. Check lengths without wrapping a 32-bit addition.\n"
             },
             {
               "kind": "tag",
               "name": "struct",
               "args": "CJ_Cmd_Header align=4 size=8",
               "file": "spec/interface.fdoc",
-              "line": 113,
+              "line": 134,
               "children": [
                 {
                   "kind": "text",
@@ -1003,47 +1154,45 @@
       "name": "section",
       "args": "Conformance",
       "file": "spec/spec.fdoc",
-      "line": 56,
+      "line": 55,
       "sectionId": "conformance",
       "depth": 1,
       "children": [
         {
           "kind": "text",
-          "text": "\nEach linked cart sends commands through the Stitch compositor in a fresh\nsession. A test passes only if every reply matches its expected value on\nboth targets. Agreement alone is insufficient.\n\nThe native runner calls the session directly. The Wasm runner loads the\nbrowser session module and the cart in separate memories. Both supply the\ncurrent graph revision at each step. The document revision comes from the\neditor. The tests interleave requests in a fixed order without network delays.\n\nRun this command from the computer directory.\n\n"
+          "text": "\nEach test runs a cartridge as native code and as a portable module.\nThe host grants access to a document, schedules the instances and revokes\naccess between ticks. Only the host can change these grants. Each cart\nchecks the results of its own calls. The runner also compares the number\nof calls and every command byte across targets.\n\nRun this command from the computer directory.\n\n"
         },
         {
           "kind": "tag",
           "name": "code",
           "args": "",
           "file": "spec/spec.fdoc",
-          "line": 68,
+          "line": 64,
           "children": [
             { "kind": "text", "text": "\nnode tools/verify/spec/run.ts\n" }
           ]
         },
-        { "kind": "text", "text": "\n\nThese cases cover " },
+        { "kind": "text", "text": "\n\nThe " },
         {
           "kind": "tag",
           "name": "ref",
           "args": "revocation",
           "file": "spec/spec.fdoc",
-          "line": 72,
-          "children": [{ "kind": "text", "text": "a revoked child grant" }]
+          "line": 68,
+          "children": [{ "kind": "text", "text": "revocation" }]
         },
-        { "kind": "text", "text": " and\n" },
+        { "kind": "text", "text": " and " },
         {
           "kind": "tag",
           "name": "ref",
           "args": "concurrent-edits",
           "file": "spec/spec.fdoc",
-          "line": 73,
-          "children": [
-            { "kind": "text", "text": "conflicting document writes" }
-          ]
+          "line": 68,
+          "children": [{ "kind": "text", "text": "concurrent edit" }]
         },
         {
           "kind": "text",
-          "text": ". They exercise session\ncommands with compositor privileges. They do not grant ordinary cartridges\nthat role or establish support for the proposed calls.\n\nEach row gives the desktop, command and expected reply. The parent owns\nthe document. Ada and Jo are child desktops. A child receives the latest\nbindings and document bytes before its next command.\n"
+          "text": "\ncases interleave independent callers in a fixed order. The checkpoint case\nchanges the writer locally. The audio test sends an impulse through the\nDelay processor. The media test checks a VP8 round trip. The graphics\ntest reads back an uploaded image using the native driver and, when\nenabled, Chrome WebGPU.\nNetwork recovery and playback on a physical device need separate tests.\n"
         }
       ]
     },
@@ -1053,7 +1202,7 @@
       "name": "section",
       "args": "References",
       "file": "spec/spec.fdoc",
-      "line": 82,
+      "line": 77,
       "sectionId": "references",
       "depth": 1,
       "children": [
@@ -1066,7 +1215,7 @@
           "name": "source",
           "args": "https://9p.io/sys/doc/names.html",
           "file": "spec/spec.fdoc",
-          "line": 86,
+          "line": 81,
           "children": [
             { "kind": "text", "text": "The Use of Name Spaces in Plan 9" }
           ]
@@ -1080,7 +1229,7 @@
           "name": "source",
           "args": "https://www.rfc-editor.org/rfc/rfc9110#section-13.1.1",
           "file": "spec/spec.fdoc",
-          "line": 92,
+          "line": 87,
           "children": [{ "kind": "text", "text": "HTTP conditional requests" }]
         },
         {
@@ -1092,7 +1241,7 @@
           "name": "source",
           "args": "https://www.w3.org/TR/webgpu/#dom-gpuadapter-requestdevice",
           "file": "spec/spec.fdoc",
-          "line": 97,
+          "line": 92,
           "children": [{ "kind": "text", "text": "WebGPU device requests" }]
         },
         {
@@ -1106,11 +1255,31 @@
   "carts": [
     {
       "id": "revocation",
-      "source": "/* A parent lends two children the same document. */\n{ Parent, \"write /env/score blue\", \"Ok\" },\n{ Parent, \"bind /env/score /child/0/part\", \"Ok\" },\n{ Parent, \"bind /env/score /child/1/part\", \"Ok\" },\n{ Ada, \"cat /env/score\", \"Absent\" },\n{ Ada, \"open /mnt/parent/part\", \"Ok\" },\n{ Jo, \"open /mnt/parent/part\", \"Ok\" },\n{ Ada, \"read\", \"blue\" },\n{ Parent, \"unbind /child/0/part\", \"Ok\" },\n{ Ada, \"read\", \"Stale\" },\n{ Ada, \"changed\", \"Stale\" },\n{ Jo, \"read\", \"blue\" },\n/* Even immediate reuse of the name requires a fresh open. */\n{ Parent, \"bind /env/score /child/0/part\", \"Ok\" },\n{ Ada, \"read\", \"Stale\" },\n{ Ada, \"open /mnt/parent/part\", \"Ok\" },\n{ Parent, \"unbind /child/0/part\", \"Ok\" },\n{ Parent, \"bind /env/score /child/0/part\", \"Ok\" },\n{ Ada, \"read\", \"Stale\" },\n{ Jo, \"read\", \"blue\" },\n{ Jo, \"close\", \"Ok\" },\n{ Jo, \"read\", \"Stale\" },"
+      "source": "static const int actors[] = { Owner, Ada, Jo, Viewer, Ada, Viewer, Jo, Ada };\nstatic int step(State *p, unsigned i, fe_cmd_ring_t *ring) {\n    uint8_t b;\n    if (i == 0) {\n        CJ_Handle root = cj_open(DOC, RW);\n        CHECK(cj_write(root, 1, DATA(\"A\")) == 0);\n        cj_close(root);\n    } else if (i <= 3) {\n        p->handle = cj_open(DOC, CJ_Rights_Read | CJ_Rights_Observe);\n        CHECK(cj_read(p->handle, 0, &b, 1) == 1 && b == 'A');\n    } else if (i <= 5) {\n        /* The host has revoked Ada's grant. Viewer was bound through Ada. */\n        CHECK(cj_read(p->handle, 0, &b, 1) == -4);\n        CHECK(cj_changed(p->handle) == -4);\n        CHECK(!cj_open(DOC, CJ_Rights_Read).gen);\n    } else if (i == 6) {\n        CHECK(cj_read(p->handle, 0, &b, 1) == 1 && b == 'A');\n    } else {\n        /* Restoring the name gives Ada a new lease. */\n        CHECK(cj_read(p->handle, 0, &b, 1) == -4);\n        CJ_Handle fresh = cj_open(DOC, CJ_Rights_Read);\n        CHECK(cj_read(fresh, 0, &b, 1) == 1 && b == 'A');\n    }\n    return 0;\n}"
     },
     {
       "id": "concurrent-edits",
-      "source": "/* Both editors read the same revision before either saves.\n   The parent serializes their requests. The child is an observer. */\n{ Parent, \"write /env/notes blue\", \"Ok\" },\n{ Parent, \"bind /env/notes /child/0/notes\", \"Ok\" },\n{ Ada, \"open /mnt/parent/notes\", \"Ok\" },\n{ Parent, \"stat /env/notes\", \"Bytes   revision 2\" },\n{ Parent, \"cat /env/notes\", \"blue\" },\n{ Parent, \"stat /env/notes\", \"Bytes   revision 2\" },\n{ Parent, \"cat /env/notes\", \"blue\" },\n{ Parent, \"write /env/notes red 2\", \"Ok\" },\n{ Parent, \"write /env/notes red 2\", \"Conflict\" },\n{ Parent, \"write /env/notes green 2\", \"Conflict\" },\n{ Parent, \"cat /env/notes\", \"red\" },\n{ Parent, \"stat /env/notes\", \"Bytes   revision 3\" },\n{ Ada, \"changed\", \"changed\" },\n{ Ada, \"changed\", \"unchanged\" },\n{ Parent, \"write /env/notes red 3\", \"Ok\" },\n{ Parent, \"stat /env/notes\", \"Bytes   revision 3\" },\n{ Ada, \"changed\", \"unchanged\" },\n/* Two commits between deliveries return to the same bytes. */\n{ Parent, \"write /env/notes green\", \"Ok\" },\n{ Parent, \"write /env/notes red\", \"Ok\" },\n{ Ada, \"changed\", \"changed\" },\n{ Ada, \"stat /mnt/parent/notes\", \"Bytes   revision 5\" },\n{ Ada, \"read\", \"red\" },\n{ Ada, \"changed\", \"unchanged\" },"
+      "source": "static const int actors[] = { Ada, Jo, Ada, Jo, Ada, Jo };\nstatic int step(State *p, unsigned i, fe_cmd_ring_t *ring) {\n    CJ_Handle h = p->handle;\n    if (i < 2) {\n        p->handle = cj_open(DOC, RW);\n        CHECK(STAT_IN(p->handle, p->seen) == 24 && p->seen.revision == 1);\n    } else if (i == 2) {\n        CHECK(cj_write(h, p->seen.revision, DATA(\"A\")) == 0);\n    } else if (i == 3) {\n        CHECK(cj_write(h, p->seen.revision, DATA(\"B\")) == -5);\n        CHECK(cj_write(h, p->seen.revision, DATA(\"A\")) == -5);\n        CHECK(cj_changed(h) == 1 && cj_changed(h) == 0);\n        CHECK(STAT_IN(h, p->seen) == 24 && p->seen.revision == 2);\n        uint8_t b;\n        CHECK(cj_read(h, 0, &b, 1) == 1 && b == 'A');\n        CHECK(cj_write(h, 2, DATA(\"A\")) == 0 && cj_changed(h) == 0);\n    } else if (i == 4) {\n        CHECK(cj_write(h, 2, DATA(\"B\")) == 0);\n        CHECK(cj_write(h, 3, DATA(\"A\")) == 0);\n    } else {\n        CHECK(cj_changed(h) == 1 && cj_changed(h) == 0);\n        CHECK(STAT_IN(h, p->seen) == 24 && p->seen.revision == 4);\n        CHECK(cj_write(h, p->seen.revision, DATA(\"C\")) == 0);\n    }\n    return 0;\n}"
+    },
+    {
+      "id": "filesystem",
+      "source": "static const int actors[] = { Owner };\nstatic int step(State *state, unsigned i, fe_cmd_ring_t *ring) {\n    uint8_t buf[16] = {99};\n    CHECK(cj_list(\"/project\", buf, 4) == -7 && buf[0] == 99);\n    CHECK(cj_list(\"/project\", buf, sizeof buf) == 6);\n    CHECK(buf[0] == 'n' && buf[4] == 's' && buf[5] == '\\n');\n    CHECK(!cj_open(\"/project/../notes\", RW).gen);\n    CHECK(!cj_open(\"/sys/graph\", CJ_Rights_Read).gen);\n    CHECK(!cj_open(DOC, CJ_Rights_Execute).gen);\n    CHECK(!cj_open(DOC, 0x8000).gen);\n    CJ_Handle a = cj_open(DOC, RW), b = cj_open(DOC, CJ_Rights_Read);\n    CHECK(a.gen && b.gen && a.slot != b.slot);\n    CHECK(cj_write(a, 1, DATA(\"hello\")) == 0);\n    uint8_t oversized[1005] = {0};\n    CHECK(cj_write(a, 2, oversized, sizeof oversized) == -7);\n    CHECK(cj_write(b, 2, DATA(\"oops\")) == -3);\n    CHECK(cj_changed(b) == -3);\n    CJ_Stat s;\n    CHECK(STAT_IN(b, s) == 24 && s.rights == CJ_Rights_Read);\n    CHECK(s.size == 5 && s.revision == 2 && !s.reserved && s.kind == CJ_Kind_Document);\n    CHECK(cj_read(b, 3, buf, 8) == 2 && buf[0] == 'l' && buf[1] == 'o');\n    CHECK(cj_read(b, 5, buf, 8) == 0 && cj_read(b, 6, buf, 8) == -1);\n    cj_close(a);\n    cj_close(a);\n    CJ_Handle c = cj_open(DOC, RW);\n    CHECK(c.slot == a.slot && c.gen != a.gen);\n    CHECK(cj_write(a, 0, DATA(\"oops\")) == -4);\n    CHECK(cj_write(c, 2, 0, 0) == 0 && cj_read(b, 0, buf, 8) == 0);\n    cj_close(b);\n    cj_close(c);\n    return 0;\n}"
+    },
+    {
+      "id": "graphics",
+      "source": "static const int actors[] = { Owner };\nstatic int step(State *s, unsigned i, fe_cmd_ring_t *ring) {\n    uint8_t rgba[] = {255,0,0,255, 0,255,0,255, 0,0,255,255, 255,255,255,255};\n    uint32_t id = FE_ALLOC_MAKE(1, 1);\n    CHECK(!fe_cmd_push_surface_create(ring, id, 2, 2));\n    CHECK(!fe_cmd_push_surface_upload_rect(ring, id, 0, 0, 2, 2, rgba, sizeof rgba));\n    CHECK(fb_rd_u32(ring->buf+4) == 24);\n    CHECK(fe_tx_validate(ring->buf, ring->write_pos, 0) == (int)ring->count);\n    CHECK(fe_tx_validate(ring->buf, ring->write_pos-16, 0) < 0);\n    fb_wr_u32(ring->buf+4, 0xffffffff);\n    CHECK(fe_tx_validate(ring->buf, ring->write_pos, 0) < 0);\n    fb_wr_u32(ring->buf+4, 24);\n    return 0;\n}"
+    },
+    {
+      "id": "remote-execution",
+      "source": "static const int actors[] = { Owner, Ada, Jo, Ada };\nstatic int step(State *s, unsigned i, fe_cmd_ring_t *ring) {\n    /* A counter checkpoint contains no handles. A replacement must reopen it. */\n    uint8_t state[4];\n    if (i == 3) {\n        CHECK(cj_write(s->handle, 0, DATA(\"late\")) == -4);\n        return 0;\n    }\n    s->handle = cj_open(DOC, RW);\n    CHECK(STAT_IN(s->handle, s->seen) == 24);\n    uint32_t counter = 0;\n    if (i) {\n        CHECK(cj_read(s->handle, 0, state, 4) == 4);\n        counter = fb_rd_u32(state);\n    }\n    CHECK(counter == i);\n    fb_wr_u32(state, counter + 1);\n    CHECK(cj_write(s->handle, s->seen.revision, state, 4) == 0);\n    return fe_cmd_push_surface_create(ring, FE_ALLOC_MAKE(1,1), counter + 1, 1);\n}"
+    },
+    {
+      "id": "dsp",
+      "source": "static const int actors[] = { Owner, Owner };\nstatic int step(State *s, unsigned i, fe_cmd_ring_t *ring) {\n    /* One-sample stereo delay. The impulse falls on the last input frame. */\n    uint8_t pcm[16 + 128*8];\n    fb_wr_u32(pcm, 48000);\n    fb_wr_u32(pcm+4, 2);\n    fb_wr_u32(pcm+8, 128);\n    fb_wr_u32(pcm+12, 0);\n    for (unsigned frame = 0; frame < 128; frame++) {\n        float input = i == 0 && frame == 127 ? 0.5f : 0;\n        fb_wr_f32(pcm+16+frame*8, input);\n        fb_wr_f32(pcm+20+frame*8, s->delay);\n        s->delay = input;\n    }\n    CHECK(!fe_cmd_ring_push(ring, FE_CMD_AUDIO_PCM_PUSH, 0, pcm, sizeof pcm));\n    CHECK(fe_tx_validate(ring->buf, ring->write_pos, 0) == (int)ring->count);\n    fb_wr_u32(ring->buf+24, 0x7fc00000);\n    CHECK(fe_tx_validate(ring->buf, ring->write_pos, 0) < 0);\n    fb_wr_u32(ring->buf+24, 0);\n    return 0;\n}"
+    },
+    {
+      "id": "media",
+      "source": "static const int actors[] = { Owner };\nstatic int choose(unsigned kind, uint32_t *src, uint32_t *dst, uint32_t *out) {\n    return cj_negotiate(kind, (uint8_t *)src, (uint8_t *)dst, (uint8_t *)out);\n}\nstatic int step(State *s, unsigned i, fe_cmd_ring_t *ring) {\n    uint32_t a[] = {48000,2,50,33}, b[] = {48000,2,50,33}, result[4];\n    CHECK(choose(1,a,b,result) == 16 && result[3] == 32);\n    b[3] = 1;\n    CHECK(choose(1,a,b,result) == 16 && result[3] == 1);\n    a[3] = 32;\n    CHECK(choose(1,a,b,result) == -6 && result[3] == 1);\n    uint32_t src[] = {1920,1080,60,18}, dst[] = {640,480,30,2};\n    CHECK(choose(0,src,dst,result) == -6);\n    src[3] = 2;\n    CHECK(choose(0,src,dst,result) == 16);\n    CHECK(result[0] == 640 && result[1] == 360 && result[2] == 30 && result[3] == 2);\n    /* Send a black and white split through the selected codec. */\n    src[0] = src[1] = 32;\n    CHECK(choose(0,src,dst,result) == 16 && result[0] == 32 && result[1] == 32 && result[3] == 2);\n    uint8_t pixels[32*32*4];\n    for (unsigned j = 0; j < sizeof pixels; j += 4) {\n        pixels[j] = pixels[j+1] = pixels[j+2] = j % 128 < 64 ? 0 : 255;\n        pixels[j+3] = 255;\n    }\n    uint32_t surface = FE_ALLOC_MAKE(1,1);\n    CHECK(!fe_cmd_push_surface_create(ring, surface, 32, 32));\n    CHECK(!fe_cmd_push_surface_upload_rect(ring, surface, 0, 0, 32, 32, pixels, sizeof pixels));\n    return 0;\n}"
     }
   ]
 }

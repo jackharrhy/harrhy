@@ -22,6 +22,7 @@ audio-chip.js	application/javascript; charset=utf-8
 audio-worker.js	application/javascript; charset=utf-8
 audio-worklet.js	application/javascript; charset=utf-8
 gpu.js	application/javascript; charset=utf-8
+guest.js	application/javascript; charset=utf-8
 quality.js	application/javascript; charset=utf-8
 programs.js	application/javascript; charset=utf-8
 queries.js	application/javascript; charset=utf-8
