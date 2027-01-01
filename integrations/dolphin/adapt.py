@@ -46,7 +46,7 @@ else:
     generate(
         "VideoBackends/Metal/MTLMain.mm",
         "[view setLayer:layer];",
-        "[view setLayer:layer];\n  if (getenv(\"GX_PROVIDER\")) [layer setFramebufferOnly:NO];\n  [layer setDrawableSize:CGSizeMake(3840,2160)];",
+        "[view setLayer:layer];\n  [layer setDrawableSize:CGSizeMake(3840,2160)];",
         "",
     )
     generate(
@@ -58,19 +58,51 @@ else:
 
     metal = Path("MTLGfx.mm")
     source = metal.read_text()
-    key = "m_backbuffer->UpdateBackbufferTexture([m_drawable texture]);"
+    # An invisible layer can throttle nextDrawable. In provider mode the
+    # consumer is the preview pass on the same ordered Metal queue.
+    key = "    m_drawable = MRCRetain([m_layer nextDrawable]);"
     assert source.count(key) == 1
     source = source.replace(
         key,
-        """static int measured=0;
+        """    if (getenv("GX_PROVIDER"))
+    {
+      static auto target = [this] {
+        auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:[m_layer pixelFormat]
+                     width:3840 height:2160 mipmapped:NO];
+        desc.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+        desc.storageMode = MTLStorageModePrivate;
+        return MRCTransfer([[m_layer device] newTextureWithDescriptor:desc]);
+      }();
+      if (!target)
+        return false;
+      m_backbuffer->UpdateBackbufferTexture(target);
+      SetAndClearFramebuffer(m_backbuffer.get(), clear_color);
+      return true;
+    }
+""" + key,
+    )
+    key = "    m_backbuffer->UpdateBackbufferTexture([m_drawable texture]);"
+    assert source.count(key) == 1
+    source = source.replace(
+        key,
+        """    static int measured=0;
     if (m_drawable && measured++%300==0)
       fprintf(stderr,"DRAWABLE %lu %lu\\n",(unsigned long)[[m_drawable texture] width],(unsigned long)[[m_drawable texture] height]);
-    """
-        + key,
+""" + key,
     )
-    marker = "      // PresentDrawable refuses"
-    assert source.count(marker)==1
-    source = source.replace(marker, "      export_preview(g_state_tracker->GetRenderCmdBuf(),[m_drawable texture]);\n" + marker)
+    marker = "    if (m_drawable)\n    {"
+    assert source.count(marker) == 1
+    source = source.replace(
+        marker,
+        """    if (getenv("GX_PROVIDER"))
+    {
+      auto tex = [m_backbuffer->PassDesc() colorAttachments][0].texture;
+      export_preview(g_state_tracker->GetRenderCmdBuf(),tex);
+      m_backbuffer->UpdateBackbufferTexture(nullptr);
+    }
+    else if (m_drawable)
+    {""",
+    )
     metal.write_text('#include <vector>\n#include "preview.inc"\n' + source)
     Path("FifoPlayer.cpp").rename("FifoPlayer.mm")
     generate(
