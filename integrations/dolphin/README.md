@@ -57,6 +57,26 @@ or `MATCH_FIXTURE` for server.sh. This validates frozen orders for a live
 match. Home team is explicit and starred settings are rejected. The
 exhibition still uses the fixture stadium and rules.
 
+## Native room publisher
+
+Run `station.py --room REPLAY TICKET GAME_PIN VIEWER` on the producer.
+The arguments identify the local ComputerJack replay binary, private room
+invitation file, matching game pin file and intended viewer number.
+Only the external participant handles the invitation. No second socket
+carries logs. Use `--emulator` and `--fixture` for a fresh private match or
+`--recording` for a previously captured stream. Only a known recording has
+a precomputed trusted page index on the viewer. Never automatically open a
+remote capture in the native emulator.
+
+This loopback check from `computer/` runs the paced sender through a private
+Workshop, severs the receiver path and checks every byte after reconnection.
+
+```sh
+export REPLAY_PUBLISHER='["python3","-B","../integrations/dolphin/station.py","--recording","/private/clip","--room"]'
+REPLAY_DISCONNECT=1 node tools/verify/resources/replay.mjs target/projection /private/clip
+unset REPLAY_PUBLISHER
+```
+
 ## Historical direct transport benchmark
 
 Use a new private working directory on the Mac. For Linux pipe sender output to `sh /path/to/src/watch.sh /absolute/path/to/receive macos` there. For Windows use these endpoints on a private tailnet, substituting the two device IPs and an unused high port. Only the selected sender address can connect. The second connection carries diagnostics after the game.
@@ -126,7 +146,9 @@ its audio history on startup. Keep the initial `start.dff` and the private
 indexed replay bytes travel on the room channel. The test verifies the
 original prefix plus the received suffix against the local recording before
 launching the decoder. The harness supplies the requested block explicitly.
-It does not automatically reconnect a broken live pipe.
+With `REPLAY_DISCONNECT=1`, the receiver can also reopen its connection
+mid-suffix using the trusted recording index and a replacement grant.
+This preserves a running decoder. A cold start still needs the local checkpoint.
 
 On a 1,400-frame Mac run, adding one restart increased the recording from
 11,036,675 to 12,701,855 bytes. Rejoining at block 287 transferred 3,297,439
@@ -219,3 +241,50 @@ in 24.12 seconds of presentation, with the same frame and sample counts,
 no expired audio and 90 ms minimum scheduling slack for 192 monitored
 Opus packets. These last two tests used a local Mac authority, a local
 late-joining Chrome projector and a separate local Chrome spectator.
+
+## Forced network interruption
+
+On a Mac loopback run, the test dropped the replay receiver's UDP path after
+a third of the recording, then blocked all replacement paths for 20 seconds.
+The replacement grant resumed at page 113. All 337 blocks arrived. The
+receiver presented 1,400 frames and emitted 1,121,280 stereo sample frames.
+The live projector visibly paused and resumed. Its six-second throughput
+check passed after the first refill. A separate muted Chrome viewer with
+10 seconds of playout lead saw a 3,961 ms gap in arriving audio and
+scheduled 102 blocks after it with at least 88 ms of slack across the test.
+Maximum decoded picture hold was 156 ms. The outage affected the upstream
+replay link only. This measures scheduling, not physical speaker output.
+
+To repeat, add `REPLAY_PROVE_GAP=1 REPLAY_DISCONNECT=1 REPLAY_OUTAGE_MS=20000`
+to the local `late` provider test with `COMPUTER_PREVIEW_STALL=1` and
+`COMPUTER_PREVIEW_CLIENTS='[["node","tools/verify/resources/replay-web.mjs"]]'`.
+
+## Windows to Mac over QUIC
+
+A native Windows replay publisher ran the Python station with a private copy
+of the same 1,400-frame recording in two six-participant Workshop tests.
+The Windows participant was linked on Newport with the pinned Windows SDK,
+picoquic and OpenSSL. The Mac ran the authority, native receiver, external
+Metal adapter, native preview publisher and a late Chrome projector client.
+Newport Chrome and Windows Edge were additional preview-only participants.
+
+| Run                          | Replay blocks verified | Mac pictures / stereo frames | Newport minimum audio slack / longest picture hold | Windows minimum audio slack / longest picture hold |
+| ---------------------------- | ---------------------- | ---------------------------- | -------------------------------------------------- | -------------------------------------------------- |
+| Normal                       | 337                    | 1,400 / 1,121,280            | 25 / 121 ms                                        | 57 / 120 ms                                        |
+| Delayed Newport audio credit | 337                    | 1,400 / 1,121,280            | 18 / 214 ms                                        | 67 / 1,343 ms                                      |
+
+The Mac provider reported zero image and audio drops in both runs. It deferred
+video for individual subscribers. The stalled run included a visible freeze
+on Edge. Browser values cover the muted observation intervals, not the entire
+recording. The 4.7 Mbit/s pacer applies only to the input. This does not
+measure total network cost, delivery to multiple previews or a new live match.
+
+For a split-machine test, set `COMPUTER_QUIC_BIND` to the authority's private
+tailnet address and use a local `REPLAY_PUBLISHER` launcher with the provider
+harness. Forward the producer's invitation, the adjacent public `room.crt`
+and matching game pin over a private control channel. Keep the room key on
+the authority. Select a locally built Windows executable and start the
+station on Windows with the same private clip, assigned viewer number and
+the three local files. Pass the invitation and pin as file paths. Place the
+certificate beside the invitation. Keep the independently trusted index
+on the receiver. Remove temporary invitations after the test.

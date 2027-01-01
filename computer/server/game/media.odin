@@ -159,6 +159,14 @@ receive_media :: proc(r:^Room,c:^Connection,e:q.Event)->bool {
         if len(data)<5 {return true}
         if string(data[:5])!="CJRM2" {return false}
         data=data[5:]
+        // A reconnect may finish before the old path times out. Send the
+        // former grant's revocation before the new viewer can request one.
+        for id,prior in r.clients {
+            if prior!=c && prior.peer.player==c.peer.player &&
+               prior.peer.generation<c.peer.generation && prior.media.ready {
+                release_media(r,id,prior)
+            }
+        }
         link.ready=true
         signal_media(r,e.peer,{op=m.HELLO,peer=u32le(c.peer.player),profile={formats=1}})
         for _,src in r.clients {

@@ -1,4 +1,4 @@
-"""Pace the private SSH channel on the sending machine. No disk spool."""
+"""Pace the private replay stream on the sending machine. No disk spool."""
 
 import sys, threading, queue, time
 

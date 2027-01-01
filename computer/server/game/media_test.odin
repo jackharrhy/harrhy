@@ -223,3 +223,31 @@ media_only_lease :: proc(t:^testing.T) {
     denied,_:=n.decode(packet[:])
     testing.expect(t,denied.status==.Denied)
 }
+
+@(test)
+replacement_viewer_retires_stalled_media :: proc(t:^testing.T) {
+    a:Authority
+    ep:q.Endpoint
+    room:=Room{authority=&a,endpoint=&ep}
+    defer delete(room.clients)
+    defer delete(a.world.members)
+    a.world.members[1]={generation=1}
+    a.world.members[2]={generation=2}
+    src:=Connection{peer={player=1,generation=1},subscribed=true,media={ready=true,stream=4}}
+    src.media.offers[m.REPLAY]={m.OFFER,m.REPLAY,m.RECORDS}
+    old:=Connection{peer={player=2,generation=1},subscribed=true,media={ready=true,stream=4}}
+    old.media.tracks[m.REPLAY]={grant=9,owner=11,profile=m.RECORDS,pending=3}
+    fresh:=Connection{peer={player=2,generation=2},subscribed=true}
+    room.clients[11],room.clients[12],room.clients[13]=&src,&old,&fresh
+    room.next_track=9
+    defer delete(fresh.media.bytes)
+    hello:=transmute([]byte)string("CJRM2")
+    testing.expect(t,receive_media(&room,&fresh,{peer=13,stream=4,data=hello}))
+    testing.expect(t,!old.media.ready && old.media.tracks[m.REPLAY]=={})
+    testing.expect(t,!receive_media(&room,&old,{peer=12,stream=4,data=hello}))
+    want:=m.Header{op=m.REQUEST,kind=m.REPLAY,peer=1,profile=m.RECORDS}
+    want.profile.h=18
+    testing.expect(t,receive_media(&room,&fresh,{peer=13,stream=4,data=m.bytes(&want)}))
+    sub:=fresh.media.tracks[m.REPLAY]
+    testing.expect(t,sub.grant==10 && sub.pending==0 && sub.profile.h==18)
+}

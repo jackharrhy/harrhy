@@ -49,6 +49,7 @@ try {
       preview,
       entities,
       lead,
+      continuity,
     }) => {
       const { connectTransport, request, JOIN, READ, sessionCore } =
         await import(new URL("/session.js", location.origin).href);
@@ -97,6 +98,8 @@ try {
             player,
             lead,
             minSlack: Infinity,
+            afterGap: 0,
+            maxPictureHold: 0,
             frames: 0,
             packets: 0,
             changes: 0,
@@ -111,7 +114,8 @@ try {
           };
           const surface = new OffscreenCanvas(16, 9);
           const ctx = surface.getContext("2d", { willReadFrequently: true });
-          let prior, problem;
+          let prior, problem, lastPicture, resumePacket;
+          let receivedAudio = 0;
           const fail = (e) => {
             problem = e;
           };
@@ -123,6 +127,13 @@ try {
                 if (prior && sample.some((x, i) => Math.abs(x - prior[i]) > 8))
                   report.changes++;
                 prior = sample;
+                const at = performance.now();
+                if (lastPicture !== undefined)
+                  report.maxPictureHold = Math.max(
+                    report.maxPictureHold,
+                    Math.round(at - lastPicture),
+                  );
+                lastPicture = at;
                 report.frames++;
               } finally {
                 frame.close();
@@ -145,6 +156,8 @@ try {
             );
             sink.play(pcm, deadline);
             report.packets++;
+            if (resumePacket !== undefined)
+              report.afterGap = Math.max(0, report.packets - resumePacket);
             for (const x of pcm)
               report.peak = Math.max(report.peak, Math.abs(x));
           }, fail);
@@ -176,9 +189,11 @@ try {
             await post(2, 1, 1, 0, 48000, 2, 50, 160);
             async function consume(source, track) {
               let last;
+              const afterGapTarget = continuity ? 100 : 0;
               while (
                 report.frames < 100 ||
                 report.packets < 150 ||
+                report.afterGap < afterGapTarget ||
                 report.changes < 10 ||
                 report.peak < 0.001
               ) {
@@ -209,6 +224,10 @@ try {
                     key = track ? "audioGap" : "videoGap";
                   if (last)
                     report[key] = Math.max(report[key], Math.round(now - last));
+                  if (kind) {
+                    if (last && now - last > 1000) resumePacket = receivedAudio;
+                    receivedAudio++;
+                  }
                   last = now;
                   queue.admit(kind, hz, data, !!flag);
                   // Keep acknowledging pictures while this viewer withholds
@@ -316,6 +335,7 @@ try {
       preview: options.preview,
       entities: options.entities,
       lead: options.lead,
+      continuity: options.continuity,
     },
   );
   if (options.preview)

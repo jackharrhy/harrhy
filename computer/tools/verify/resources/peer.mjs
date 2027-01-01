@@ -324,11 +324,33 @@ async function projection(page) {
         const paused = await summary();
         assert.deepEqual(paused.received, stopped.received);
         await page.evaluate(() => window.__fbStitchDebug.select(1, 1));
+        let baseline = paused.received;
+        if (process.argv.includes("--recover")) {
+          // Require a real interruption on the reselected live feed. Start
+          // the normal six-second throughput check again at the first refill.
+          await page.waitForFunction(
+            () => {
+              const p = window.proof;
+              const count = p.received[1].length;
+              const now = performance.now();
+              if (count !== p.lastCount) {
+                if (now - p.lastChange >= 1000) return true;
+                p.lastCount = count;
+                p.lastChange = now;
+              }
+              return false;
+            },
+            null,
+            { timeout: 18000, polling: 50 },
+          );
+          baseline = (await summary()).received;
+          console.log("Live feed resumed after outage", baseline);
+        }
         await page.waitForFunction(
           ([frames, audio]) =>
             window.proof.received[0].length > frames + 60 &&
             window.proof.received[1].length > audio + 100,
-          paused.received,
+          baseline,
           { timeout: 6000 },
         );
         const resumed = await summary();

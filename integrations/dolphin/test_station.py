@@ -2,10 +2,51 @@ import copy
 import json
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 from pathlib import Path
 
 from lineup import compile_match
 from report import report
+from station import publication
+
+
+class PublisherTests(unittest.TestCase):
+    def setUp(self):
+        self.args = SimpleNamespace(room=["replay", "local.invite", "game.pin", "4"])
+
+    @patch("station.subprocess.Popen")
+    def test_room_writes_every_byte(self, spawn):
+        child = spawn.return_value.__enter__.return_value
+        child.wait.return_value = 0
+        output = bytearray()
+
+        def partial(data):
+            output.extend(data[:3])
+            return min(3, len(data))
+
+        child.stdin.write.side_effect = partial
+        with publication(self.args) as publish:
+            publish(b"first")
+            publish(b"second")
+        self.assertEqual(output, b"firstsecond")
+        self.assertEqual(
+            spawn.call_args.args[0][1:],
+            ["send", "local.invite", "game.pin", "4", "-", "--resume"],
+        )
+        child.stdin.close.assert_called_once()
+        child.kill.assert_not_called()
+
+    @patch("station.subprocess.Popen")
+    def test_closed_or_failed_room_is_not_success(self, spawn):
+        child = spawn.return_value.__enter__.return_value
+        child.stdin.write.return_value = 0
+        with self.assertRaises(BrokenPipeError), publication(self.args) as publish:
+            publish(b"data")
+        child.kill.assert_called_once()
+        child.wait.return_value = 2
+        with self.assertRaisesRegex(RuntimeError, "exited 2"), publication(self.args):
+            pass
 
 
 class FixtureTests(unittest.TestCase):

@@ -1,11 +1,17 @@
 // Private Workshop with one publishing native participant and a Chrome viewer.
 // Feed a paced CJP1 producer on stdin, or use the moving test bars below.
-import { createHash } from "node:crypto";
+import {
+  externalPublisher,
+  interruptible,
+  indexRecording,
+  replay,
+} from "./replay-path.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import {
   cpSync,
+  statSync,
   mkdirSync,
   createReadStream,
   readFileSync,
@@ -17,7 +23,9 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import assert from "node:assert/strict";
 
-const hash = (b) => createHash("sha256").update(b).digest("hex");
+const disconnect = process.env.REPLAY_DISCONNECT === "1";
+let link;
+const continuity = process.env.REPLAY_PROVE_GAP === "1";
 const [build, proofPath, mode = "bars"] = process.argv.slice(2);
 const late = mode === "late";
 const verified = mode === "verified" || late;
@@ -27,6 +35,7 @@ const observers = JSON.parse(process.env.COMPUTER_PREVIEW_CLIENTS || "[]");
 const pauseMs = Number(process.env.COMPUTER_PROVIDER_PAUSE || 0);
 assert.ok(Number.isInteger(pauseMs) && pauseMs >= 0 && pauseMs <= 2000);
 if (pauseMs) assert.ok(verified && process.platform !== "win32");
+if (continuity) assert.ok(disconnect && verified && observers.length > 0);
 const slowAudio = process.env.COMPUTER_PREVIEW_STALL === "1";
 if (slowAudio) assert.ok(observers.length > 0);
 const baseSeats = verified ? 4 : 2;
@@ -59,9 +68,10 @@ function launch(name, args) {
     env: {
       ...process.env,
       COMPUTER_ROOM_ID: "",
-      COMPUTER_QUIC_BIND: observers.length
-        ? process.env.COMPUTER_QUIC_BIND
-        : "",
+      COMPUTER_QUIC_BIND:
+        observers.length || process.env.REPLAY_PUBLISHER
+          ? process.env.COMPUTER_QUIC_BIND
+          : "",
       COMPUTER_DATA_DIR: dir + "/" + name,
       COMPUTER_PROJECT_DIR: project,
       COMPUTER_ENGINE_DIR: resolve("engine"),
@@ -144,6 +154,7 @@ try {
         modules,
         invite: readFileSync(tickets[baseSeats + i], "utf8"),
         entities: process.env.COMPUTER_PREVIEW_ENTITIES === "1",
+        continuity,
         lead: mode === "bars" ? 2000 : 10000,
         preview: slowAudio && i === 0 ? "slow-audio" : true,
       }),
@@ -163,6 +174,7 @@ try {
         return (
           report.player === baseSeats + i + 1 &&
           report.frames >= 100 &&
+          (!continuity || report.afterGap >= 100) &&
           report.packets >= 150 &&
           report.changes >= 10 &&
           report.peak >= 0.001 &&
@@ -183,6 +195,7 @@ try {
         "observer",
         "provider",
         "--client",
+        ...(continuity ? ["--recover"] : []),
         ...(late ? ["--late"] : verified ? ["--long"] : []),
       ],
       { cwd: dir, stdio: ["ignore", "inherit", "inherit"], timeout: 75000 },
@@ -202,29 +215,33 @@ try {
     const pin = resolve(build, "release/analysis/aot/game.pin");
     const file = process.argv[5];
     const block = 32768;
-    const hashes = [];
-    for await (const bytes of createReadStream(file, { highWaterMark: block }))
-      hashes.push(hash(bytes));
-    const run = (args) => {
-      const child = spawn(
-        resolve(
-          "target/tools",
-          process.platform === "win32" ? "replay.exe" : "replay",
-        ),
-        args,
-        {
-          stdio: ["pipe", "ignore", "inherit", "pipe"],
-          timeout: 65000,
-        },
-      );
+    const manifest = indexRecording(file, dir);
+    const size = statSync(file).size;
+    if (disconnect) link = await interruptible(tickets[3]);
+    const run = (args, bin = replay) => {
+      const child = spawn(bin, args, {
+        stdio: ["pipe", "ignore", "inherit", "pipe"],
+        timeout: 65000,
+      });
       children.push(child);
       child.result = once(child, "exit").then(([code]) =>
         assert.equal(code, 0),
       );
       return child;
     };
-    const tx = run(["send", tickets[2], pin, "4", "-"]);
-    const rx = run(["receive", tickets[3], pin, "3", "0", "-"]);
+    const command = externalPublisher(tickets[2], pin, 4);
+    const tx = command
+      ? run(command.slice(1), command[0])
+      : run(["send", tickets[2], pin, "4", "-", "--resume"]);
+    const rx = run([
+      "receive",
+      link?.route ?? tickets[3],
+      pin,
+      "3",
+      "0",
+      "-",
+      manifest,
+    ]);
     const adapterTimeout = 70000;
     const adapter = spawn(process.argv[6], process.argv.slice(7), {
       cwd: dir,
@@ -252,6 +269,7 @@ try {
     adapter.once("exit", resumeProvider);
     adapter.stdout.on("data", (bytes) => {
       decoded += bytes.length;
+      if (!continuity && decoded >= 80 * 1024 * 1024) link?.drop();
       if (pauseMs && !paused && decoded >= 80 * 1024 * 1024) {
         paused = adapter.kill("SIGSTOP");
         if (paused) {
@@ -266,6 +284,10 @@ try {
       }
     });
     async function transmit() {
+      if (command) {
+        tx.stdin.end();
+        return;
+      }
       let sent = 0;
       for await (const bytes of createReadStream(file, {
         highWaterMark: block,
@@ -279,26 +301,20 @@ try {
       tx.stdin.end();
     }
     async function receive() {
-      let next = 0;
-      let pending = Buffer.alloc(0);
-      async function deliver(bytes) {
-        assert.equal(hash(bytes), hashes[next++]);
+      let received = 0;
+      for await (const bytes of rx.stdio[3]) {
+        received += bytes.length;
+        if (continuity && received >= size / 3) link.drop();
         if (!adapter.stdin.write(bytes)) await once(adapter.stdin, "drain");
       }
-      for await (const bytes of rx.stdio[3]) {
-        pending = Buffer.concat([pending, bytes]);
-        while (pending.length >= block) {
-          await deliver(pending.subarray(0, block));
-          pending = pending.subarray(block);
-        }
-      }
-      if (pending.length) await deliver(pending);
-      assert.equal(next, hashes.length);
+      assert.equal(received, size);
+      link?.verify();
       adapter.stdin.end();
       complete = true;
       console.log(
         "PASS verified room replay",
-        next,
+        Math.ceil(received / block),
+
         "blocks in",
         Math.round(performance.now() - start),
         "ms",
@@ -336,6 +352,8 @@ try {
     assert.ok(!dropped, "audio credit expired");
   }
 } finally {
+  link?.close();
+  rmSync(resolve(dir, "trusted.sha256"), { force: true });
   for (const p of children.toReversed()) p.kill();
   await Promise.allSettled(
     children.map((p) =>

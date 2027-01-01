@@ -1,6 +1,12 @@
 // Exercise the native participant against a disposable, private World room.
 // Read a local fixture or generate test bytes. Never execute received data.
 import { spawn } from "node:child_process";
+import {
+  externalPublisher,
+  interruptible,
+  indexRecording,
+  replay,
+} from "./replay-path.mjs";
 import { once } from "node:events";
 import { createHash } from "node:crypto";
 import {
@@ -38,6 +44,10 @@ if (!file)
 const size = statSync(input).size;
 const begin = first * 32768;
 assert.ok(begin <= size);
+const disconnect = process.env.REPLAY_DISCONNECT === "1";
+if (disconnect) assert.ok(!remote && size - begin >= 8 * 32768);
+let link;
+
 const peers = [];
 const start = (bin, args, env = {}) => {
   const p = spawn(bin, args, {
@@ -70,13 +80,18 @@ try {
   assert.equal(tickets.length, 2);
   host.stdout.resume();
   const pin = root + "/analysis/aot/game.pin";
-  const tx = start("target/tools/replay", [
-    "send",
-    tickets[0],
-    pin,
-    "2",
-    input,
-  ]);
+  const command = externalPublisher(tickets[0], pin, 2);
+  if (command) assert.ok(!remote && !first && !suffix);
+  const tx = command
+    ? start(command[0], command.slice(1))
+    : start(replay, [
+        "send",
+        tickets[0],
+        pin,
+        "2",
+        input,
+        ...(disconnect ? ["--resume"] : []),
+      ]);
   tx.stdout.resume();
   if (remote) {
     const program = readFileSync(
@@ -113,24 +128,36 @@ try {
     if (begin)
       for await (const chunk of createReadStream(input, { end: begin - 1 }))
         actual.update(chunk);
-    const rx = start("target/tools/replay", [
+    let manifest;
+    if (disconnect) {
+      link = await interruptible(tickets[1]);
+      manifest = indexRecording(input, tmp);
+    }
+    const direct = suffix && !disconnect;
+    const rx = start(replay, [
       "receive",
-      tickets[1],
+      link?.route ?? tickets[1],
       pin,
       "1",
       offset,
-      suffix || "-",
+      direct ? suffix : "-",
+      ...(disconnect ? [manifest] : []),
     ]);
     rx.stdout.resume();
-    if (suffix) assert.equal(await rx.result, 0);
+    if (direct) assert.equal(await rx.result, 0);
+    if (suffix && !direct)
+      writeFileSync(suffix, new Uint8Array(), { mode: 0o600, flag: "wx" });
     let received = 0;
-    const transfer = suffix ? createReadStream(suffix) : rx.stdio[3];
+    const transfer = direct ? createReadStream(suffix) : rx.stdio[3];
     for await (const chunk of transfer) {
       actual.update(chunk);
       received += chunk.length;
+      if (received >= 2 * 32768) link?.drop();
+      if (suffix && !direct) writeFileSync(suffix, chunk, { flag: "a" });
     }
     const codes = await Promise.all([tx.result, rx.result]);
     assert.deepEqual(codes, [0, 0]);
+    link?.verify();
     assert.equal(received, size - begin);
     for await (const chunk of createReadStream(input)) expected.update(chunk);
     assert.equal(actual.digest("hex"), expected.digest("hex"));
@@ -138,10 +165,12 @@ try {
       size,
       received,
       first,
+      disconnect,
       ms: Math.round(performance.now() - startTime),
     });
   }
 } finally {
+  link?.close();
   for (const p of peers) p.kill();
   await Promise.allSettled(peers.map((p) => p.result));
   rmSync(tmp, { recursive: true, force: true });

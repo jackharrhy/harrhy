@@ -1,6 +1,7 @@
-"""Run one private Windows to macOS trial over Tailscale. Use only trusted peers."""
+"""Run a private GX producer over a ComputerJack room or the TCP baseline."""
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import ipaddress
 import json
@@ -19,11 +20,62 @@ def endpoint(address):
     return address
 
 
+@contextmanager
+def publication(args):
+    if args.room:
+        replay, ticket, pin, viewer = args.room
+        # The emulator never reads the host invitation. Only
+        # the local ComputerJack participant owns the QUIC connection.
+        command = [str(Path(replay).resolve()), "send", ticket, pin, viewer, "-", "--resume"]
+        # An unbuffered pipe avoids flushing failed data again on exit.
+        # The underlying write may complete only part of a packet.
+        with subprocess.Popen(command, stdin=subprocess.PIPE, bufsize=0) as participant:
+            def write_all(data):
+                remaining = memoryview(data)
+                while remaining:
+                    n = participant.stdin.write(remaining)
+                    if not n:
+                        raise BrokenPipeError("ComputerJack publisher closed")
+                    remaining = remaining[n:]
+
+            try:
+                yield write_all
+                participant.stdin.close()
+                code = participant.wait(timeout=60)
+                if code:
+                    raise RuntimeError(f"ComputerJack publisher exited {code}")
+            except BaseException:
+                participant.kill()
+                raise
+    else:
+        with socket.create_connection((args.peer, args.port), timeout=30) as conn:
+            conn.settimeout(90)
+            yield conn.sendall
+
+
+def send_recording(args):
+    # Use the same paced pipe and participant as a live match. The replay
+    # publisher never sees a path to the original disc or a saved profile.
+    pacer = Path(__file__).with_name("throttle.py")
+    with args.recording.open("rb") as recording, publication(args) as publish:
+        with subprocess.Popen(
+            [sys.executable, "-B", pacer], stdin=recording, stdout=subprocess.PIPE
+        ) as paced:
+            try:
+                while data := paced.stdout.read1(65536):
+                    publish(data)
+            except BaseException:
+                paced.kill()
+                raise
+        if paced.returncode:
+            raise RuntimeError(f"pacer exited {paced.returncode}")
+
+
 def sender(args):
     root = Path.cwd()
     out = root / args.run
     out.mkdir()
-    exe = root / "build/Binaries/DolphinNoGUI.exe"
+    exe = (args.emulator or root / "build/Binaries/DolphinNoGUI.exe").resolve()
     assert exe.is_file()
     src = Path(__file__).resolve().parent
     disc = root / "disc.iso"
@@ -64,10 +116,9 @@ def sender(args):
     command.extend(["-e", disc])
     start = time.monotonic()
     with (
-        socket.create_connection((args.peer, args.port), timeout=30) as conn,
+        publication(args) as publish,
         (out / "run.log").open("wb") as log,
     ):
-        conn.settimeout(90)
         with subprocess.Popen(
             command,
             stdout=subprocess.PIPE,
@@ -83,14 +134,16 @@ def sender(args):
                 emu.stdout.close()
                 try:
                     while data := paced.stdout.read1(65536):
-                        conn.sendall(data)
+                        publish(data)
                 except BaseException:
                     paced.kill()
                     emu.kill()
                     raise
             if emu.wait() or paced.returncode:
                 raise RuntimeError(f"sender {emu.returncode} pacer {paced.returncode}")
-        print("match sent", time.monotonic() - start)
+    print("match sent", time.monotonic() - start)
+    if args.room:
+        return
     # Out-of-band validation data is excluded from the media byte count.
     with socket.create_connection((args.peer, args.port), timeout=15) as stats:
         with (out / "run.log").open("rb") as f:
@@ -153,15 +206,29 @@ def listen(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("peer", type=endpoint)
-    parser.add_argument("port", type=int)
+    parser.add_argument("peer", type=endpoint, nargs="?")
+    parser.add_argument("port", type=int, nargs="?")
+    parser.add_argument("--room", nargs=4, metavar=("REPLAY", "TICKET", "GAME_PIN", "VIEWER"))
+    parser.add_argument("--emulator", type=Path)
+    parser.add_argument("--recording", type=Path)
     parser.add_argument("--fixture", type=Path)
     parser.add_argument("--run", default="match")
     parser.add_argument("--innings", type=int, default=1)
     parser.add_argument("--local", type=endpoint)
     parser.add_argument("--receiver")
     args = parser.parse_args()
-    if args.receiver:
+    if args.room:
+        if args.peer or args.port is not None or args.local or args.receiver:
+            parser.error("use either a private room or the historical TCP endpoints")
+        if not args.room[3].isdecimal() or int(args.room[3]) < 1:
+            parser.error("expected a positive viewer number")
+    elif not (args.peer and args.port):
+        parser.error("supply --room or the two TCP arguments")
+    if args.recording:
+        if not args.room or args.fixture or args.emulator:
+            parser.error("use --recording with --room only")
+        send_recording(args)
+    elif args.receiver:
         listen(args)
     else:
         sender(args)
