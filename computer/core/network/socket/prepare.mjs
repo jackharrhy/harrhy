@@ -6,19 +6,15 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 
 const dir = "target/migration/network";
-const rev = "d7ba35bbb649209c66e582d5a0244ba988a15159";
-const sha = "d21a21f793fbe86f57dc15c788407b332582b6d4e5a22382143641f9dce77b35";
+import sources from "../sources.json" with { type: "json" };
+import { win } from "../../../tools/build/target.ts";
+const { url, sha256: sha } = sources.civetweb;
+const rev = url.split("/").at(-1);
 const file = join(dir, "civetweb.tar.gz"),
   src = "civetweb-" + rev;
 const run = (tool, args) => execFileSync(tool, args, { stdio: "inherit" });
 mkdirSync(dir, { recursive: true });
-if (!existsSync(file))
-  run("curl", [
-    "-fsSL",
-    "https://codeload.github.com/civetweb/civetweb/tar.gz/" + rev,
-    "-o",
-    file,
-  ]);
+if (!existsSync(file)) run("curl", ["-fsSL", url, "-o", file]);
 if (createHash("sha256").update(readFileSync(file)).digest("hex") !== sha)
   throw Error("Unexpected CivetWeb source");
 run("tar", [
@@ -37,7 +33,7 @@ const flags = process.argv.includes("--tls")
       "-I" + process.env.OPENSSL_ROOT + "/include",
     ]
   : ["-DNO_SSL"];
-if (process.platform === "win32")
+if (win)
   flags.push(
     "-D_WIN32_WINNT=0x0A00",
     "-D_MT",

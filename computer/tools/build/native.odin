@@ -15,7 +15,7 @@ native :: proc(b: ^Build, bundle: string) -> bool {
 		return false
 	}
 	stage := path(b.work,"native")
-	exe := "player.exe" if ODIN_OS == .Windows else "player"
+	exe := "player.exe" if b.system == "windows" else "player"
 	if !native_player(b,bundle,stage,exe) { return false }
 	// Keep the compiler inputs for offline analysis outside the player bundle.
 	if env("COMPUTER_KEEP_STAGE","") == "1" {
@@ -76,7 +76,7 @@ native_player :: proc(b: ^Build, bundle, stage, exe: string) -> bool {
        !run(b.root,[]string{"node","core/network/quic/prepare.mjs"}) { return false }
 	mkdir(stage)
     if !run(b.root,[]string{"node","hosts/native/computer/catalog.ts",bundle,stage}) { return false }
-	when ODIN_OS == .Windows {
+	if b.system == "windows" {
 		sdk := env("WindowsSdkVerBinPath","")
 		if sdk == "" {
 			fmt.eprintln("Build from an x64 Visual Studio Developer shell with the Windows SDK")
@@ -86,8 +86,8 @@ native_player :: proc(b: ^Build, bundle, stage, exe: string) -> bool {
 			check(os.copy_file(path(stage,file),path(sdk,"x64",file)),file)
 		}
 		check(os.copy_file(path(stage,"wasmedge.dll"),path(b.root,"target/migration/wasm/bin/wasmedge.dll")),"WasmEdge")
-		check(os.copy_file(path(stage,"SDL3.dll"),path(ODIN_ROOT,"vendor/sdl3/SDL3.dll")),"SDL3")
-	} else when ODIN_OS == .Linux {
+		check(os.copy_file(path(stage,"SDL3.dll"),path(env("COMPUTER_SDL_DIR",path(ODIN_ROOT,"vendor/sdl3")),"SDL3.dll")),"SDL3")
+	} else if b.system == "linux" {
 		check(os.copy_file(path(stage,"libwasmedge.so.0"),path(b.root,"target/migration/wasm/lib64/libwasmedge.so.0")),"WasmEdge")
 	}
 	if !run(b.root,[]string{"node","hosts/native/play/build.mjs","--player",b.work,path(stage,exe),fmt.aprintf("--bundle=%s",bundle)}) { return false }

@@ -23,8 +23,7 @@ if (!image || !/^[a-z0-9_-]+$/.test(id))
     "install.mjs id source-dir matching.wasm [--events] [--physics] [support.c ...]",
   );
 const physics = options.includes("--physics");
-const mac = process.platform === "darwin",
-  win = process.platform === "win32";
+import { mac, win, odinTarget } from "../../../tools/build/target.ts";
 const ext = mac ? "dylib" : win ? "dll" : "so";
 const sha = (data) => createHash("sha256").update(data).digest("hex");
 const wasm = readFileSync(image);
@@ -54,6 +53,8 @@ try {
       [
         "build",
         source,
+        ...odinTarget,
+        "-source-code-locations:filename",
         ...collections,
         "-build-mode:obj",
         "-no-entry-point",
@@ -92,6 +93,7 @@ try {
       "-Isdk/box3d/include",
       "sdk/box3d/bridge.c",
       ...readdirSync("sdk/box3d/src")
+        .toSorted()
         .filter((x) => x.endsWith(".c"))
         .map((x) => "sdk/box3d/src/" + x),
     );
@@ -124,7 +126,7 @@ try {
     if (win) flags.push("-Wl,/EXPORT:" + symbol);
   }
   execFileSync(
-    "clang",
+    process.env.COMPUTER_LINKER || "clang",
     [
       "-O2",
       "-ffp-contract=off",
@@ -142,7 +144,7 @@ try {
     ],
     { stdio: "inherit" },
   );
-  if (mac)
+  if (mac && process.env.COMPUTER_RELEASE !== "1")
     execFileSync("codesign", [
       "--force",
       "--sign",

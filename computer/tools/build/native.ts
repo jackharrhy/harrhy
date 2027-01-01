@@ -27,7 +27,9 @@ export function stockApps(bundle?: string): string[] {
 
 // On macOS the World executable is also the standalone Stitch executable.
 // The wall's projection still restricts which programs it can actually open.
-export const combinedDesktop = process.platform === "darwin";
+// The Nix target ships just the World player on every platform.
+export const combinedDesktop =
+  process.platform === "darwin" && process.env.COMPUTER_RELEASE !== "1";
 
 export function desktopApps(): string[] {
   const local = readFileSync("carts/desktop.txt", "utf8").trim().split(/\s+/);

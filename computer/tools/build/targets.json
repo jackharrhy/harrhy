@@ -1,0 +1,62 @@
+{
+  "darwin-arm64": {
+    "odin": "darwin_arm64",
+    "triple": "arm64-apple-macos",
+    "system": "aarch64-darwin",
+    "edge": {
+      "url": "https://github.com/WasmEdge/WasmEdge/releases/download/0.18.0/WasmEdge-0.18.0-darwin_arm64.tar.gz",
+      "sha256": "e38eaef92d18f2f1c6c216172e2976153faecfe6bf68532bf7e1064e8c683239"
+    },
+    "dawn": {
+      "url": "https://github.com/google/dawn/releases/download/v20261223.164059/Dawn-5f44e9a4bbf8a56a2829486be47347f532fe0df6-macos-latest-Release.tar.gz",
+      "sha256": "984be03516fc108935e657d6dbdf998e9183c2317ebc526a50df4afd0c33dfb2"
+    },
+    "lib": "lib/libwebgpu_dawn.a",
+    "dependencies": [
+      "system:c++",
+      "system:CoreFoundation.framework",
+      "system:Foundation.framework",
+      "system:IOSurface.framework",
+      "system:QuartzCore.framework",
+      "system:Cocoa.framework",
+      "system:IOKit.framework",
+      "system:Metal.framework"
+    ]
+  },
+  "linux-x64": {
+    "odin": "linux_amd64",
+    "triple": "x86_64-linux-gnu",
+    "system": "x86_64-linux",
+    "edge": {
+      "url": "https://github.com/WasmEdge/WasmEdge/releases/download/0.18.0/WasmEdge-0.18.0-manylinux_2_28_x86_64.tar.gz",
+      "sha256": "d0b0468efa11dc27a31aad120dddab9b35bc1e604792e5a0ea68048bd7a22801"
+    },
+    "dawn": {
+      "url": "https://github.com/google/dawn/releases/download/v20261223.164059/Dawn-5f44e9a4bbf8a56a2829486be47347f532fe0df6-ubuntu-latest-Release.tar.gz",
+      "sha256": "494fb97a073638089a12a6b0f0e5597023386c07781cd78b900cf196a8f24ce5"
+    },
+    "lib": "lib64/libwebgpu_dawn.a",
+    "dependencies": ["system:stdc++", "system:dl", "system:pthread"]
+  },
+  "win32-x64": {
+    "odin": "windows_amd64",
+    "triple": "x86_64-pc-windows-msvc",
+    "system": "x86_64-linux",
+    "edge": {
+      "url": "https://github.com/WasmEdge/WasmEdge/releases/download/0.18.0/WasmEdge-0.18.0-windows-msvc.zip",
+      "sha256": "b0c44e9b679da5655129ec96a0394401e241dbb76febeb432661542afb90ed6e"
+    },
+    "dawn": {
+      "url": "https://github.com/google/dawn/releases/download/v20261223.164059/Dawn-5f44e9a4bbf8a56a2829486be47347f532fe0df6-windows-latest-Release.tar.gz",
+      "sha256": "04a2b688d6a519cb5933f2b701697d2219d5230c32b1bc33da9662c753dd9b21"
+    },
+    "lib": "lib/webgpu_dawn.lib",
+    "dependencies": [
+      "system:dxgi.lib",
+      "system:d3d12.lib",
+      "system:dxguid.lib",
+      "system:user32.lib",
+      "system:advapi32.lib"
+    ]
+  }
+}

@@ -62,7 +62,15 @@ run :: proc(dir: string, args: []string) -> bool {
 target :: proc(b: ^Build, job: string) -> bool {
 	switch job {
 
-	case "firmware","web","native":
+	case "assemble":
+        // The release builder stages only the outputs of its own clean web bake.
+        bundle := path(b.work,"play")
+        source := path(b.work,"cart")
+        check(os.rename(path(b.root,"target/release/play"),bundle),bundle)
+        check(os.rename(path(b.root,"target/release/cart"),source),source)
+        if !run(b.root,[]string{"node","tools/verify/release.ts",bundle,env("COMPUTER_PLAY_SHA256",""),"--check-stage",source}) { return false }
+        return native(b,bundle)
+    case "firmware","web","native":
 		dest := b.out if job == "firmware" else b.work
 		if why := wasm.firmware(b.root,dest,wasm.clang(),wasm.linker()); why != "" { fmt.eprintln(why); return false }
 		if job == "firmware" { return true }
@@ -78,7 +86,10 @@ target :: proc(b: ^Build, job: string) -> bool {
         id, why := web.publish(b.root,out,game.id,path(source,"target",fmt.aprintf("%s.wasm",game.id)),strings.fields(string(catalog)),dest)
 		if why != "" { fmt.eprintln(why); return false }
 		if job == "native" { return native(b,out) }
-		fmt.println("Exported",id,"to",out)
+		if env("COMPUTER_KEEP_STAGE","") == "1" {
+            check(os.rename(source,path(b.out,"cart")),source)
+        }
+        fmt.println("Exported",id,"to",out)
 		return true
 	case "desktop":
 		if why := web.desktop(b.root,b.out,os.args[3:]); why!="" { fmt.eprintln(why); return false }
@@ -86,10 +97,11 @@ target :: proc(b: ^Build, job: string) -> bool {
 	case "sdk": pack_sdk(b); return true
 	case "abi": return wire_constants(true)
 	case "shaders": return shaders(b)
-	case "bake":
+	case "bake","libraries":
 		if !wire_constants(false) { return false }
 		if !geometry(b) || !janet(b) || !core(b) || !image(b) || !shaders(b) { return false }
 		if !compile(b,"computer_program",[]string{path(b.root,"sdk/fe_posix.c")},[]string{"-O2"}) { return false }
+		if job == "libraries" { return true }
 		// The Windows archives use the dynamic MSVC and Universal CRT.
 		search := "/NODEFAULTLIB:libucrt.lib /NODEFAULTLIB:libvcruntime.lib /NODEFAULTLIB:libcmt.lib ucrt.lib vcruntime.lib msvcrt.lib msvcprt.lib /LIBPATH:" if b.system == "windows" else "-fuse-ld=/usr/bin/ld -L" if b.system == "darwin" else "-L"
 		exe := "bake.exe" if b.system == "windows" else "bake"
@@ -128,7 +140,7 @@ build :: proc() -> bool {
         for id in ids {fmt.println(id)}
         return true
     }
-	is_game := len(os.args) > 1 && (os.args[1] == "native" || os.args[1] == "web")
+	is_game := len(os.args) > 1 && (os.args[1] == "native" || os.args[1] == "web" || os.args[1] == "assemble")
     if (is_game && len(os.args) != 4) || (!is_game && len(os.args) != 3 && !(len(os.args)>3 && (os.args[1]=="desktop" || os.args[1]=="programs"))) {
 		fmt.eprintln("usage: odin run tools/build -- sdk|bake|shaders|desktop|programs|firmware|web|native|abi OUTPUT [PROJECT]")
 		return false
@@ -149,7 +161,19 @@ build :: proc() -> bool {
 	           system = fmt.aprintf("%s", ODIN_OS), arch = fmt.aprintf("%s", ODIN_ARCH)}
 	b.system = strings.to_lower(b.system)
 	if is_game { b.project = os.args[3] }
-	b.cc = env("CC", "clang" if b.system == "windows" || b.triple != "" else "cc")
+	if os.args[1] == "libraries" || os.args[1] == "assemble" {
+        if name := env("COMPUTER_ODIN_TARGET",""); name != "" {
+            parts := strings.split(name,"_")
+            if len(parts) != 2 {return false}
+            system, arch := parts[0], parts[1]
+            if system != b.system || arch != b.arch {
+                b.triple = env("COMPUTER_TRIPLE","")
+                if b.triple == "" {return false}
+                b.system, b.arch = system, arch
+            }
+        }
+    }
+    b.cc = env("CC", "clang" if b.system == "windows" || b.triple != "" else "cc")
 	b.ar = env("AR", "llvm-ar" if b.system == "windows" else "ar")
 	return target(&b, os.args[1])
 }

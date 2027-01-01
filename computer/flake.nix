@@ -1,11 +1,14 @@
 {
-  description = "ComputerJack portable World build tools for x86_64 Linux";
+  description = "ComputerJack portable World and target-native players";
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
   outputs = { nixpkgs, ... }:
     let
       system = "x86_64-linux";
-      pkgs = import nixpkgs { inherit system; };
+      pkgs = import nixpkgs {
+        inherit system;
+        config.allowUnfreePredicate = pkg: pkg.name == "win-dev.tgz";
+      };
       llvm = pkgs.llvmPackages_21;
       odin = pkgs.runCommandCC "odin-2026-12a" {
         src = pkgs.fetchurl {
@@ -76,12 +79,23 @@
           sha256 = "264fd5b200f6f6170cb551a4b9fcaabf8aa846ddaefe72db4d5f49f9d3743df9";
         }
       ]);
+      sourceFor = computer: fs.toSource {
+        root = ../.;
+        fileset = fs.unions [ manifests computer ../games/world ../packages/ui/src/fonts ];
+      };
+      # Editing a target linker or a Nix recipe must not recook every cart.
+      portable = fs.difference ./. (fs.unions [
+        ./flake.nix ./flake.lock ./README.md ./hosts/native
+        ./tools/build/native.nix ./tools/build/windows.sh
+        ./tools/build/targets.json ./tools/build/target.ts
+        ./tools/verify/reproduce.sh ./tools/verify/wasm ./tools/verify/dawn
+        ./core/wasm/aot.mjs ./core/network/socket/prepare.mjs
+        ./core/network/quic/prepare.mjs ./core/network/sources.json
+      ]);
       world = pkgs.stdenv.mkDerivation {
         name = "computerjack-world";
-        src = fs.toSource {
-          root = ../.;
-          fileset = fs.unions [ manifests ./. ../games/world ../packages/ui/src/fonts ];
-        };
+        outputs = [ "out" "stage" ];
+        src = sourceFor portable;
         nativeBuildInputs = [
           odin pkgs.nodejs_26 pnpm pkgs.pnpmConfigHook pkgs.python313 pkgs.uv
           pkgs.cmake llvm.clang llvm.lld llvm.bintools
@@ -106,19 +120,27 @@
         UV_FIND_LINKS = fontWheels;
         buildPhase = ''
           cd computer
-          node build.ts web target/web ../games/world
+          COMPUTER_KEEP_STAGE=1 node build.ts web target/web ../games/world
           node tools/verify/release.ts target/web/play
         '';
-        installPhase = "cp -R target/web/play $out";
+        installPhase = ''
+          cp -R target/web/play $out
+          mkdir -p "$stage/hosts/web"
+          cp -R target/web/cart "$stage/cart"
+          rm -rf "$stage/cart/target"
+          cp -R hosts/web/{apps,stitch.wasm,host_bios.wasm,host_validator.wasm,system.fgs1,system.pack} "$stage/hosts/web/"
+          for file in carts/*/dsp.wasm; do install -Dm644 "$file" "$stage/$file"; done
+        '';
         # Publish exactly the bytes the release verifier inspected.
         dontFixup = true;
         allowedReferences = [ ];
         allowSubstitutes = false;
       };
       geometry = builtins.fromJSON (builtins.readFile ./tools/build/geometry/sources.json);
-      archives = pkgs.linkFarm "geometry-archives" (pkgs.lib.mapAttrsToList (name: pin: {
+      archives = geometryFor pkgs;
+      geometryFor = buildPkgs: buildPkgs.linkFarm "geometry-archives" (buildPkgs.lib.mapAttrsToList (name: pin: {
         name = "${name}.tar.gz";
-        path = pkgs.fetchurl pin;
+        path = buildPkgs.fetchurl pin;
       }) geometry);
       baker = pkgs.stdenv.mkDerivation {
         name = "computerjack-baker";
@@ -130,9 +152,47 @@
         buildPhase = "node build.ts tools";
         installPhase = "install -Dm755 target/tools/bake $out/bin/bake";
       };
-    in {
-      packages.${system} = {
+      darwin = import nixpkgs { system = "aarch64-darwin"; };
+      playerSource = sourceFor (fs.difference ./. (fs.unions [
+        ./flake.nix ./flake.lock ./README.md ./tools/build/native.nix ./tools/verify/reproduce.sh
+      ]));
+      macPlayer = import ./tools/build/native.nix {
+        pkgs = darwin;
+        platform = "darwin-arm64";
         inherit world;
+        archives = geometryFor darwin;
+        source = playerSource;
+        odin = darwin.runCommand "odin-2026-12a" {
+          src = darwin.fetchurl {
+            url = "https://github.com/odin-lang/Odin/releases/download/dev-2026-12a/odin-macos-arm64-dev-2026-12a-christmas.tar.gz";
+            sha256 = "01f5c5149b86472ada5637d78bd8f21d65ff33c50039516bcc6358f321c138a1";
+          };
+        } ''
+          mkdir -p $out/bin
+          tar xzf $src --strip-components=1 -C $out
+          ln -s ../odin $out/bin/odin
+        '';
+        wasi = darwin.runCommand "wasi-sdk-35.0" {
+          src = darwin.fetchurl {
+            url = "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-arm64-macos.tar.gz";
+            sha256 = "257b6c4cf1fa06006418c59e7c53a5ccf7d7020a8f18698ddef5550c17db3109";
+          };
+        } ''
+          mkdir -p $out
+          tar xzf $src --strip-components=1 -C $out
+        '';
+      };
+      native = platform: import ./tools/build/native.nix {
+        inherit pkgs platform world odin wasi archives;
+        source = playerSource;
+      };
+    in {
+      packages.aarch64-darwin.native = macPlayer;
+      packages.${system} = {
+        mac = macPlayer;
+        inherit world;
+        native = native "linux-x64";
+        windows = native "win32-x64";
         default = baker;
       };
       checks.${system} = {

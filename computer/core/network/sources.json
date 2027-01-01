@@ -1,0 +1,18 @@
+{
+  "picoquic": {
+    "url": "https://codeload.github.com/private-octopus/picoquic/tar.gz/10be0f5b8187136f868c94a980be18c9f7461806",
+    "sha256": "f842d1d58893effa9649c5b882fd8ae8ca6ef309a044aed774b45c6f8a340b88"
+  },
+  "ptls": {
+    "url": "https://codeload.github.com/h2o/picotls/tar.gz/e446233b4100ebcdec60901c05bfb7f4cd369c5d",
+    "sha256": "e59194fb970484377ac5c7e39522bbb4103b1e0721d6c409d7b45bb34f8a6f49"
+  },
+  "picotest": {
+    "url": "https://codeload.github.com/h2o/picotest/tar.gz/a99858e0c33b97b24cd09ceae729f2be33ec01e1",
+    "sha256": "f3c42d988c8cd1af24dee2e66ce832f3e257bb7766e34167499954c1604c82c0"
+  },
+  "civetweb": {
+    "url": "https://codeload.github.com/civetweb/civetweb/tar.gz/d7ba35bbb649209c66e582d5a0244ba988a15159",
+    "sha256": "d21a21f793fbe86f57dc15c788407b332582b6d4e5a22382143641f9dce77b35"
+  }
+}

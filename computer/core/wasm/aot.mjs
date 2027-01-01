@@ -14,25 +14,13 @@ import { dirname, join } from "node:path";
 import assert from "node:assert/strict";
 import { executable } from "./artifact.mjs";
 
-const releases = {
-  "darwin-arm64": [
-    "darwin_arm64.tar.gz",
-    "e38eaef92d18f2f1c6c216172e2976153faecfe6bf68532bf7e1064e8c683239",
-  ],
-  "linux-x64": [
-    "manylinux_2_28_x86_64.tar.gz",
-    "d0b0468efa11dc27a31aad120dddab9b35bc1e604792e5a0ea68048bd7a22801",
-  ],
-  "win32-x64": [
-    "windows-msvc.zip",
-    "b0c44e9b679da5655129ec96a0394401e241dbb76febeb432661542afb90ed6e",
-  ],
-};
-const platform = process.platform + "-" + process.arch;
-assert(releases[platform], "Missing WasmEdge release for " + platform);
-export const [release, pin] = releases[platform];
+import { platform, target, cross } from "../../tools/build/target.ts";
+export const pin = target.edge.sha256;
 const root = "target/migration/wasm";
-const cpu = [...new Set(cpus().map((c) => c.model))].toSorted();
+const generic = process.env.COMPUTER_RELEASE === "1";
+const cpu = generic
+  ? "generic"
+  : [...new Set(cpus().map((c) => c.model))].toSorted();
 export const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 function read(path) {
@@ -65,6 +53,7 @@ export function compile(
     assert(code.equals(readFileSync("hosts/web/host_validator.wasm")));
   const flags = [
     "--interruptible",
+    ...(generic ? ["--generic-binary"] : []),
     ...(validator ? [] : ["--enable-gas-measuring"]),
     "--optimize",
     "3",
@@ -89,13 +78,14 @@ export function compile(
     const input = join(tmp, "source.wasm"),
       output = join(tmp, "image.wasm");
     writeFileSync(input, code);
+    const exe = join(
+      root,
+      "bin",
+      platform === "win32-x64" ? "wasmedge.exe" : "wasmedge",
+    );
     execFileSync(
-      join(
-        root,
-        "bin",
-        process.platform === "win32" ? "wasmedge.exe" : "wasmedge",
-      ),
-      ["compile", ...flags, input, output],
+      cross ? "wine" : exe,
+      [...(cross ? [exe] : []), "compile", ...flags, input, output],
       { stdio: "inherit" },
     );
     const image = readFileSync(output);

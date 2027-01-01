@@ -3,7 +3,12 @@
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 revision=$(git rev-parse HEAD)
-out=${1:?Pass a new directory for the verified browser build}
+out=${1:?Pass a new output directory and optionally world, native or windows}
+package=${2:-world}
+case "$package" in
+  world|native|windows) ;;
+  *) echo "Expected world, native or windows" >&2; exit 1 ;;
+esac
 if [[ -e "$out" || -L "$out" ]]; then
   echo "Output already exists: $out" >&2
   exit 1
@@ -18,16 +23,24 @@ for checkout in a longer-world-build; do
     cd "$work/$checkout"
     git checkout --quiet --detach "$revision"
     cd computer
-    if [[ "$checkout" == a ]]; then
-      # Do not count a previous invocation or a binary substitute as a fresh build.
-      if nix path-info "${flags[@]}" .#world >/dev/null 2>&1; then
-        flags+=(--rebuild)
+    build() {
+      local selector=$1 link=$2
+      local options=("${flags[@]}")
+      if [[ "$checkout" != a ]]; then
+        options+=(--offline --rebuild)
+      elif nix path-info "${flags[@]}" ".#$selector" >/dev/null 2>&1; then
+        options+=(--rebuild)
       fi
-    else
-      flags+=(--offline --rebuild)
+      echo "Building $selector at $revision in $checkout"
+      nix build "${options[@]}" -L --out-link "$link" ".#$selector"
+    }
+    if [[ "$package" != world ]]; then
+      build "$package.libraries" "$work/$checkout-libraries" &
+      libraries=$!
+      build "$package.aot" "$work/$checkout-aot" || { wait "$libraries" || true; exit 1; }
+      wait "$libraries"
     fi
-    echo "Building World at $revision in $checkout"
-    nix build "${flags[@]}" -L --out-link "$work/$checkout-result" .#world
+    build "$package" "$work/$checkout-result"
     git -C .. diff --exit-code HEAD --
   )
 done
@@ -38,4 +51,9 @@ second=$work/longer-world-build-result
 test "$(readlink "$first")" = "$(readlink "$second")"
 nix hash path "$(readlink "$first")"
 mkdir -p "$(dirname "$out")"
-cp -R "$first/." "$out"
+if [[ "$package" == native ]]; then
+  # Keep a GC root for the ELF interpreter and runtime dependencies.
+  nix-store --add-root "$out" --indirect -r "$(readlink "$first")" >/dev/null
+else
+  cp -R "$first/." "$out"
+fi

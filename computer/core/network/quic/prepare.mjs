@@ -1,13 +1,31 @@
 // Build pinned upstream sources only during development or packaging.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 const dir = resolve("target/quic");
 mkdirSync(dir, { recursive: true });
 function run(file, ...args) {
   execFileSync(file, args, { cwd: dir, stdio: "inherit" });
 }
-function source(path, repo, sha) {
+import sources from "../sources.json" with { type: "json" };
+import { win as windows, cross } from "../../../tools/build/target.ts";
+function source(path, pin) {
+  const archives = process.env.COMPUTER_NETWORK_ARCHIVES;
+  if (archives) {
+    mkdirSync(resolve(dir, path), { recursive: true });
+    run(
+      "tar",
+      "-xzf",
+      resolve(archives, pin + ".tar.gz"),
+      "-C",
+      path,
+      "--strip-components=1",
+    );
+    return;
+  }
+  const [repo, sha] = sources[pin].url
+    .slice("https://codeload.github.com/".length)
+    .split("/tar.gz/");
   if (!existsSync(resolve(dir, path))) {
     run("git", "clone", "--no-checkout", "https://github.com/" + repo, path);
     run("git", "-C", path, "checkout", "--detach", sha);
@@ -19,17 +37,43 @@ function source(path, repo, sha) {
   if (tip !== sha) throw Error("Unexpected revision in " + path);
   run("git", "-C", path, "diff", "--exit-code", "HEAD");
 }
-source(
-  "picoquic",
-  "private-octopus/picoquic",
-  "10be0f5b8187136f868c94a980be18c9f7461806",
-);
-source("ptls", "h2o/picotls", "e446233b4100ebcdec60901c05bfb7f4cd369c5d");
-run("git", "-C", "ptls", "submodule", "update", "--init", "--depth=1");
+source("picoquic", "picoquic");
+source("ptls", "ptls");
+if (process.env.COMPUTER_NETWORK_ARCHIVES)
+  source("ptls/deps/picotest", "picotest");
+else run("git", "-C", "ptls", "submodule", "update", "--init", "--depth=1");
+if (cross) {
+  // clang-cl supports the builtins used by picotls but omits __GNUC__.
+  // Keep its compile-time array check active in both macro definitions.
+  if (!process.env.COMPUTER_NETWORK_ARCHIVES)
+    throw Error("Cross builds require pinned archives");
+  // MSVC's compatibility shim would erase Clang's SIMD vector attributes.
+  for (const file of [
+    "picoquic/picoquic/wincompat.h",
+    "ptls/picotlsvs/picotls/wincompat.h",
+  ]) {
+    const header = resolve(dir, file);
+    writeFileSync(
+      header,
+      readFileSync(header, "utf8").replace("#define __attribute__(X)", ""),
+    );
+  }
+  const header = resolve(dir, "ptls/include/picotls.h");
+  const contents = readFileSync(header, "utf8");
+  const guard = "#if __GNUC__ >= 3";
+  if (!contents.includes(guard))
+    throw Error("Review the clang-cl picotls guard");
+  writeFileSync(
+    header,
+    contents.replace(guard, guard + " || defined(__clang__)"),
+  );
+}
 const root =
   process.env.OPENSSL_ROOT ||
-  (process.platform === "darwin" ? "/opt/homebrew/opt/openssl" : "");
-const windows = process.platform === "win32";
+  (process.platform === "darwin" && process.env.COMPUTER_RELEASE !== "1"
+    ? "/opt/homebrew/opt/openssl"
+    : "");
+
 run(
   "cmake",
   "-S",
@@ -37,6 +81,14 @@ run(
   "-B",
   "build",
   "-DCMAKE_BUILD_TYPE=Release",
+  ...(cross
+    ? [
+        "-DCMAKE_TOOLCHAIN_FILE=" + process.env.CMAKE_TOOLCHAIN_FILE,
+        "-DOPENSSL_SSL_LIBRARY=" + root + "/lib/libssl.lib",
+        "-DOPENSSL_CRYPTO_LIBRARY=" + root + "/lib/libcrypto.lib",
+        "-DOPENSSL_INCLUDE_DIR=" + root + "/include",
+      ]
+    : []),
   ...(windows
     ? [
         `-DCMAKE_C_FLAGS=/I"${resolve(dir, "ptls/picotlsvs/picotls").replaceAll("\\", "/")}" /D_WINDOWS /D_CRT_SECURE_NO_WARNINGS`,

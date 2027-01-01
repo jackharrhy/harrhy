@@ -15,13 +15,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 
-import {
-  compile,
-  publish,
-  release,
-  pin,
-  sha,
-} from "../../../core/wasm/aot.mjs";
+import { compile, publish, pin, sha } from "../../../core/wasm/aot.mjs";
+import { target, cross } from "../../build/target.ts";
 const root = "target/migration/wasm";
 // Pin inputs to this build, even when multiple games build in parallel.
 const stage = process.argv
@@ -34,18 +29,15 @@ const cache = stage
 mkdirSync(root, { recursive: true });
 mkdirSync(out, { recursive: true });
 const run = (file, args) => execFileSync(file, args, { stdio: "inherit" });
-const tar = join(root, release.endsWith(".zip") ? "edge.zip" : "edge.tar.gz");
+const tar = join(
+  root,
+  target.edge.url.endsWith(".zip") ? "edge.zip" : "edge.tar.gz",
+);
 if (!existsSync(tar)) {
   const download = mkdtempSync(join(root, ".download-"));
   try {
     const file = join(download, "archive");
-    run("curl", [
-      "-fsSL",
-      "https://github.com/WasmEdge/WasmEdge/releases/download/0.18.0/WasmEdge-0.18.0-" +
-        release,
-      "-o",
-      file,
-    ]);
+    run("curl", ["-fsSL", target.edge.url, "-o", file]);
     if (sha(readFileSync(file)) !== pin)
       throw Error("Unexpected WasmEdge 0.18.0 archive");
     renameSync(file, tar);
@@ -55,7 +47,18 @@ if (!existsSync(tar)) {
 }
 if (sha(readFileSync(tar)) !== pin)
   throw Error("Unexpected WasmEdge 0.18.0 archive");
-run("tar", ["-xf", tar, "-C", root]);
+if (cross) run("unzip", ["-qo", tar, "-d", root]);
+else run("tar", ["-xf", tar, "-C", root]);
+if (
+  process.platform === "linux" &&
+  !cross &&
+  process.env.COMPUTER_RELEASE === "1"
+)
+  run("patchelf", [
+    "--set-interpreter",
+    process.env.NIX_DYNAMIC_LINKER,
+    join(root, "bin/wasmedge"),
+  ]);
 if (process.argv.includes("--runtime")) process.exit(0);
 
 const bundle = process.argv

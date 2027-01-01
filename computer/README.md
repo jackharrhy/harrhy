@@ -55,19 +55,66 @@ independent of file permissions, timestamps and packaging.
 `nix build` without a selector still builds the standalone baker.
 `nix flake check` builds both packages and runs the solid geometry tests.
 
-On each target, run `node tools/verify/release.ts target/verified/play SHA256`
-with the digest from the trusted builder. This checks delivery. It does not
-authorize native code. Compile the player, AOT images, native carts and DSP
-registry for that platform from the same source revision. Keep receipt checks
-enabled. The normal `build.ts native` command also rebakes its own portable
-files using local tools, so its release identity can differ.
+## Native World players
 
-After staging a cart with the native baker, run
-`node tools/verify/release.ts target/verified/play SHA256 --check-stage target/stage/cart`
-before linking. This checks the generated profile and every room archive
-against the verified pack. A mismatch fails the check and leaves both
-inputs intact. Use the same verified `play/` for AOT compilation, native
-receipts and runtime.
+The Linux builder also produces the portable inputs for all three native
+targets. The `stage` output of `world` keeps the matching generated sources,
+trusted cart images and DSP kernels out of the browser download. Each player
+checks the room archives, compiles its own generic-CPU WasmEdge images and
+rebuilds the projected DSP kernels before linking. The Nix packages use the
+lossless media path with optional VPX and Opus disabled. These are World
+players. The standalone desktop and signed installers have separate packaging.
+
+```sh
+nix build .#native                       # Linux x86-64
+nix build .#windows                      # Windows x64 from Linux
+nix build .#mac                          # requires an aarch64-darwin builder
+bash tools/verify/reproduce.sh target/verified/linux native
+```
+
+The native check rebuilds the libraries, AOT cache and final player in both
+clones. Linux needs its runtime closure, so the verified path is a Nix GC root.
+Use `nix copy` for another Nix machine. For Windows, copy the whole output
+including the DLLs. The player reads the sibling `play/` directory.
+Use `node tools/verify/release.ts result/play SHA256` to check delivery.
+The ordinary `node build.ts native` development command rebakes locally.
+
+Windows requires a private `win-dev.tgz` from the x64 Visual Studio developer
+shell with `OPENSSL_ROOT` pointing to the x64 Windows vcpkg prefix. The
+current input uses MSVC 14.51.36231, SDK 10.0.26100.0, OpenSSL 3.6.3 and
+Odin dev-2026-12a. Keep the archive private. Register it on the builder with
+`nix-store --add-fixed sha256 win-dev.tgz`. Review and update the pin in
+[the native derivation](tools/build/native.nix) when repacking.
+
+```bat
+tar.exe -czf win-dev.tgz ^
+  -C "%VCToolsInstallDir%." include lib/x64 ^
+  -C "%WindowsSdkDir%Include\%WindowsSDKVersion%." ucrt um shared ^
+  -C "%WindowsSdkDir%Lib\%WindowsSDKVersion%." ucrt/x64 um/x64 ^
+  -C "%WindowsSdkVerBinPath%x64" dxcompiler.dll dxil.dll ^
+  -C "%OPENSSL_ROOT%\.." x64-windows ^
+  -C "%LOCALAPPDATA%\mise\installs\odin\dev-2026-12a\vendor\sdl3" SDL3.dll SDL3.lib ^
+  -C "%VCToolsRedistDir%x64\Microsoft.VC145.CRT" msvcp140.dll vcruntime140.dll vcruntime140_1.dll
+```
+
+The cross build uses Clang and LLD with that SDK. Wine runs the pinned Windows
+WasmEdge compiler because it emits code for the platform it runs on.
+For a [remote Mac builder](https://nix.dev/manual/nix/stable/advanced-topics/distributed-builds.html),
+enable sandboxing and disable fallback on the Mac too. Verify the SSH host key
+and restrict builder access to a trusted account. Check with `nix store info
+--store ssh://USER@MAC`. With limited Linux disk space, send the two verified
+World outputs to the Mac store first so Darwin tool dependencies stay there.
+
+```sh
+store='ssh-ng://USER@MAC?remote-program=/nix/var/nix/profiles/default/bin/nix-daemon'
+nix build '.#world^out,stage' -o portable
+nix copy --to "$store" portable portable-stage
+nix build --store "$store" .#mac --no-link --print-out-paths
+```
+
+Use a trusted cache signature for distribution. For unsigned outputs built
+locally on the trusted coordinator, `--no-check-sigs` can be scoped to that
+one copy over authenticated SSH. Keep signature checking enabled globally.
 
 ## World map data
 

@@ -7,13 +7,10 @@ import {
 } from "../../../tools/build/native.ts";
 import { copyFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-const win = process.platform === "win32",
-  mac = process.platform === "darwin";
+import { win, mac, odinTarget, target } from "../../../tools/build/target.ts";
 const lib =
   process.env.EDGE_LIB ||
-  process.cwd() +
-    "/target/migration/wasm/" +
-    (process.platform === "linux" ? "lib64" : "lib");
+  process.cwd() + "/target/migration/wasm/" + (!mac && !win ? "lib64" : "lib");
 const computer = process.argv.indexOf("--computer");
 const plan = computer > 0;
 const player = plan ? computer : process.argv.indexOf("--player");
@@ -125,6 +122,8 @@ if (!process.argv.includes("--link-only")) {
   call(process.env.COMPUTER_ODIN || "odin", [
     "build",
     root,
+    ...odinTarget,
+    "-source-code-locations:filename",
     ...gpuFlags,
     ...defines,
     "-define:LINK_VALIDATOR=true",
@@ -148,6 +147,7 @@ const sdk = [
 const box = !physics
   ? []
   : readdirSync("sdk/box3d/src")
+      .toSorted()
       .filter((x) => !x.startsWith(".") && x.endsWith(".c"))
       .map((x) => "sdk/box3d/src/" + x);
 const opts = win
@@ -167,7 +167,12 @@ const opts = win
     ]
   : [
       "-L" + lib,
-      "-Wl,-rpath," + (player > 0 && !mac ? "$ORIGIN" : resolve(lib)),
+      "-Wl,-rpath," +
+        (player > 0 && !mac
+          ? "$ORIGIN"
+          : mac && process.env.COMPUTER_RELEASE === "1"
+            ? "@executable_path"
+            : resolve(lib)),
       "-lwasmedge",
       "-lm",
       ...(mac ? [] : ["-lpthread", "-ldl", "-no-pie"]),
@@ -207,7 +212,7 @@ if (player > 0) {
       ...["openssl", "minicrypto", "core"].map(
         (name) => ptls + "libpicotls-" + name + ".a",
       ),
-      ...(mac
+      ...(mac && process.env.COMPUTER_RELEASE !== "1"
         ? [ssl + "/lib/libssl.a", ssl + "/lib/libcrypto.a"]
         : ["-lssl", "-lcrypto", "-lpthread", "-ldl"]),
     );
@@ -235,12 +240,13 @@ if (gpu) {
     ? ""
     : dawn + "/" + readdirSync(dawn).find((n) => n.startsWith("Dawn-"));
   const sdl =
+    process.env.COMPUTER_SDL_DIR ||
     run(process.env.COMPUTER_ODIN || "odin", ["root"], {
       encoding: "utf8",
     }).trim() + "/vendor/sdl3";
   if (win)
     opts.push(
-      stock ? process.env.WGPU_LIB : release + "/lib/webgpu_dawn.lib",
+      stock ? process.env.WGPU_LIB : release + "/" + target.lib,
       "-ld3dcompiler",
       "-luserenv",
       "-lopengl32",
@@ -261,8 +267,8 @@ if (gpu) {
     );
   else if (mac)
     opts.push(
-      release + "/lib/libwebgpu_dawn.a",
-      "-L/opt/homebrew/lib",
+      release + "/" + target.lib,
+      ...(process.env.COMPUTER_RELEASE === "1" ? [] : ["-L/opt/homebrew/lib"]),
       "-lSDL3",
       "-lc++",
       ...[
@@ -281,7 +287,7 @@ if (gpu) {
     );
   else
     opts.push(
-      release + "/lib64/libwebgpu_dawn.a",
+      release + "/" + target.lib,
       "-lSDL3",
       "-lstdc++",
       "-ldl",
@@ -305,7 +311,7 @@ const output =
   player > 0
     ? process.argv[player + 2]
     : dir + (gpu ? "game" : "run") + (win ? ".exe" : "");
-call("clang", [
+call(process.env.COMPUTER_LINKER || "clang", [
   "-O2",
   "-ffp-contract=off",
   ...flags,

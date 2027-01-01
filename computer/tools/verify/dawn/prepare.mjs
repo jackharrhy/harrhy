@@ -14,66 +14,19 @@ import {
 import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
 
-const releases = {
-  "darwin-arm64": [
-    "macos",
-    "984be03516fc108935e657d6dbdf998e9183c2317ebc526a50df4afd0c33dfb2",
-    "lib/libwebgpu_dawn.a",
-    [
-      "system:c++",
-      ...[
-        "CoreFoundation",
-        "Foundation",
-        "IOSurface",
-        "QuartzCore",
-        "Cocoa",
-        "IOKit",
-        "Metal",
-      ].map((f) => "system:" + f + ".framework"),
-    ],
-  ],
-  "linux-x64": [
-    "ubuntu",
-    "494fb97a073638089a12a6b0f0e5597023386c07781cd78b900cf196a8f24ce5",
-    "lib64/libwebgpu_dawn.a",
-    ["system:stdc++", "system:dl", "system:pthread"],
-  ],
-  "win32-x64": [
-    "windows",
-    "04a2b688d6a519cb5933f2b701697d2219d5230c32b1bc33da9662c753dd9b21",
-    "lib/webgpu_dawn.lib",
-    [
-      "system:dxgi.lib",
-      "system:d3d12.lib",
-      "system:dxguid.lib",
-      "system:user32.lib",
-      "system:advapi32.lib",
-    ],
-  ],
-};
-const platform = process.platform + "-" + process.arch;
-assert(releases[platform], "Missing Dawn release for " + platform);
-const [os, pin, lib, dependencies] = releases[platform];
+import { target } from "../../build/target.ts";
+const { dawn, lib, dependencies } = target;
 const run = (file, args) =>
   execFileSync(file, args, { encoding: "utf8" }).trim();
 const sha = (data) => createHash("sha256").update(data).digest("hex");
 const dir = resolve("target/migration/dawn");
 const vendor = join(dir, "vendor");
 const pkg = join(vendor, "wgpu");
-const revision = "5f44e9a4bbf8a56a2829486be47347f532fe0df6";
-const release = "Dawn-" + revision + "-" + os + "-latest-Release";
+const release = dawn.url.split("/").at(-1).slice(0, -7);
 const archive = join(dir, "dawn.tar.gz");
 mkdirSync(pkg, { recursive: true });
-if (!existsSync(archive))
-  run("curl", [
-    "-fsSL",
-    "https://github.com/google/dawn/releases/download/v20261223.164059/" +
-      release +
-      ".tar.gz",
-    "-o",
-    archive,
-  ]);
-assert.equal(sha(readFileSync(archive)), pin);
+if (!existsSync(archive)) run("curl", ["-fsSL", dawn.url, "-o", archive]);
+assert.equal(sha(readFileSync(archive)), dawn.sha256);
 run("tar", ["-xf", archive, "-C", dir]);
 const compiler = process.env.COMPUTER_ODIN || "odin";
 const odin = join(run(compiler, ["root"]), "vendor");
@@ -98,7 +51,7 @@ for (const name of [
     // A compiler upgrade can leave a valid link to the previous vendor tree.
     unlinkSync(dest);
   }
-  symlinkSync(src, dest, os === "windows" ? "junction" : "dir");
+  symlinkSync(src, dest, process.platform === "win32" ? "junction" : "dir");
 }
 const source = readFileSync(join(odin, "wgpu/wgpu.odin"), "utf8").replaceAll(
   "\r\n",
@@ -122,4 +75,4 @@ writeFileSync(
     "\n}\n" +
     standard,
 );
-console.log("Dawn", revision, "Odin", run(compiler, ["version"]));
+console.log("Dawn", release, "Odin", run(compiler, ["version"]));
