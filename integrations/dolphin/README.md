@@ -24,7 +24,7 @@ Pin [Dolphin](https://github.com/dolphin-emu/dolphin/tree/c0e9ed325a686c258f0273
 The supported test path uses the [private room transport](../../computer/tools/verify/resources/README.md).
 Dolphin is an external process. ComputerJack knows only ordered replay bytes,
 RGBA8 preview frames and stereo PCM. The optional receiver runs on macOS.
-Its Metal target is 3840×2160. It publishes a reduced 640×360 preview
+In provider mode it renders into a private 3840×2160 Metal texture on the same command queue as the preview pass. It publishes a reduced 640×360 preview
 every second presentation, plus 48 kHz sound. The subscriber can negotiate
 a smaller viewport. The preview uses the ordinary VP8 and Opus paths.
 
@@ -116,7 +116,7 @@ The harness resets the encoder dictionaries eight frames before the chosen
 presentation. It compares uninterrupted playback of the original with both
 the indexed playback and a fresh process reading only the granted suffix.
 The first eight presentations after recovery stay hidden. Check mode reads
-back the entire 3840×2160 drawable and records CRCs of both pixels and stereo
+back the entire 3840×2160 render target and records CRCs of both pixels and stereo
 PCM. Normal preview playback avoids this full readback.
 
 The checkpoint belongs to this viewer, recording and executable. It holds
@@ -136,3 +136,36 @@ GPU and RAM snapshot paused playback for 146 ms even with compression
 on a worker. Restore took 342 ms excluding process startup and warm-up.
 This is a correctness test. Periodic foreground snapshots remain too
 expensive for smooth live playback.
+
+## Simultaneous spectator test
+
+A Mac authority ran the native replay participants, Metal receiver and
+provider. Mac Chrome patched the preview onto the projector, left its
+subscriptions and resumed. Newport Chrome and Windows Edge joined this
+same room as preview-only clients. They used WebTransport, VP8 and Opus.
+They never received the replay grant. The additional browser tests stopped
+after decoding at least 100 images and 150 audio packets with changes in
+the picture and non-silent output. No speakers were tested.
+
+The offscreen renderer matched the previous window renderer for the 200
+tested 4K and audio checksums. The first measured window run under load
+took 26.14 seconds for a 23.36 second recording. A subsequent offscreen
+run took 23.38 seconds. These single runs include variable system load.
+
+With early video deferral, two separate runs withheld seven audio credits
+on Newport using the [pressure test](../../computer/tools/verify/resources/README.md#simultaneous-preview-viewers).
+Each run delivered all 337 verified blocks on the Mac and the adapter
+lost zero input records. The numbers below count 20 ms blocks that expired
+in the publisher's per-viewer audio queue after the adapter.
+
+| Run | Mac Chrome | Newport Chrome | Windows Edge | Elapsed presentation |
+| --- | ---: | ---: | ---: | ---: |
+| First | 0 | 0 | 1 | 23.45 s |
+| Repeat | 0 | 11 | 38 | 23.44 s |
+
+Both runs failed the zero-expiration test. A separate local moving-bars
+control with the same credit hold deferred six pictures with no audio
+expiration. The remote tests demonstrate simultaneous decoding, with
+unresolved pressure on the room delivery path. The three computers did
+not run three copies of Dolphin. A replay of a recorded segment does not
+establish the full-match live wire rate.

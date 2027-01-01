@@ -21,8 +21,12 @@ const http = createServer((req, res) => {
   );
   res.end(Buffer.from(modules[file], "base64"));
 });
-http.listen(Number(url.port), "127.0.0.1");
-await once(http, "listening");
+// The native authority already serves its matching build on loopback.
+const local = url.hostname === "127.0.0.1";
+if (!local) {
+  http.listen(Number(url.port), "127.0.0.1");
+  await once(http, "listening");
+}
 let browser;
 try {
   browser = await chromium.launch({
@@ -30,7 +34,9 @@ try {
     headless: true,
   });
   const page = await browser.newPage();
-  await page.goto("http://127.0.0.1:" + url.port);
+  await page.goto(
+    "http://127.0.0.1:" + url.port + (local ? "/transport.js" : "/"),
+  );
   const summary = await page.evaluate(
     async ({ endpoint, key, token, size, player, preview }) => {
       const { connectTransport, request, JOIN, READ, sessionCore } =
@@ -214,5 +220,5 @@ try {
   }
 } finally {
   await browser?.close();
-  http.close();
+  if (!local) http.close();
 }
